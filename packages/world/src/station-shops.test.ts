@@ -11,6 +11,7 @@ vi.mock("spacetimedb/server", () => {
 });
 vi.mock("./auth", () => ({ requireGame: () => {}, canReadGame: () => true }));
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { stationSections } from "@sidereal/sim/station-sections";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { shopOffers, stationShop } from "@sidereal/content/station-shops";
 import { wingToStation } from "@sidereal/sim/station-structure";
@@ -73,6 +74,7 @@ function fixture() {
     stationPlanHost: table("stationId"),
     stationVisit: table("characterId", { by_station: "stationId" }),
     stationTester: table("owner"),
+    stationSectionPower: table("id", { by_station: "stationId" }),
     constructionLocation: table("characterId"),
     inventoryItem: table("id", mine),
     inventoryContainer: table("id", { ...mine, by_ship: "shipId" }),
@@ -88,10 +90,15 @@ function fixture() {
     stationShopStock: table("id", { by_shop: "shopKey" }),
     stationShopState: table("shopKey"),
     armouryCopy: table("itemId", mine),
+    itemRoll: table("itemId"),
+    itemOrigin: table("eventKey"),
+    itemRollChain: table("id"),
+    itemBinding: table("itemId", mine),
     stationFreight: table("id", mine),
     stationBerthClaim: table("shipId", { by_station: "stationId" }),
     ship: table("id"),
     inventoryContainerSlotPolicy: table("containerId"),
+    shipCargoContainer: table("id", { by_ship: "shipId" }),
   };
   db.character.insert({
     id: "me",
@@ -161,6 +168,33 @@ beforeEach(() => {
   f = fixture();
   claimTestAllowance(f.ctx, { operationId: "a" });
 });
+
+/** Keystone itself instead of the test place, which has no floor. */
+function moor() {
+  f.ctx.env = {};
+  f.db.stationPlanHost.insert({
+    stationId: "s1",
+    planId: "keystone",
+    planRevision: 1,
+  });
+}
+/** Stand on the real station, in this room. */
+const at = (room: string, point: readonly number[]) => {
+  const spot = KEYSTONE_PLAN.rooms.find((r) => r.id === room)!;
+  const wing = KEYSTONE_PLAN.wings.find((w) => w.id === spot.wing)!;
+  const [localX, localY] = wingToStation(wing, [point[0]!, point[1]!]);
+  f.db.character.id.update({
+    ...f.db.character.id.find("me"),
+    localX,
+    localY,
+  });
+  f.db.stationVisit.characterId.update({
+    characterId: "me",
+    stationId: "s1",
+    deck: spot.deck,
+    z: 0,
+  });
+};
 
 describe("station shops", () => {
   it("sells a rifle: credits, bag, pin, shelf and receipt change together", () => {
@@ -276,6 +310,71 @@ describe("station shops", () => {
     const issued = f.items("carbine")[0];
     expect(() => f.sell("weapons", issued.id, 1n)).toThrow(/do not buy/);
   });
+  it("makes a bought gun in the quality and at the level it was sold as", () => {
+    const uncommon = shopOffers(weapons).find(
+      (o) => o.definitionId === "rifle" && o.quality === "uncommon",
+    )!;
+    expect(uncommon).toMatchObject({ price: 1080, full: 2, level: 1 });
+    const wrong = { quality: "uncommon" };
+    expect(() => f.buy("weapons", "rifle", 1, 720, wrong)).toThrow(/price/);
+    f.buy("weapons", "rifle", 2, 1080, { quality: "uncommon" });
+    f.buy("weapons", "rifle", 1, 720);
+    const rolls = f
+      .items("rifle")
+      .map((i: any) => f.db.itemRoll.itemId.find(i.id));
+    expect(rolls).toMatchObject([
+      {
+        quality: "uncommon",
+        itemLevel: 1,
+        source: "shop",
+        qualityChosen: true,
+      },
+      { quality: "uncommon", itemLevel: 1 },
+      { quality: "common", itemLevel: 1 },
+    ]);
+    expect(rolls[0].seed).not.toBe(rolls[1].seed);
+    // Each quality has its own shelf.
+    expect(visibleShopShelves(f.ctx)).toMatchObject([
+      { quality: "uncommon", quantity: 0 },
+      { quality: "common", quantity: 3 },
+    ]);
+    // Ammunition cannot have a quality.
+    f.buy("weapons", "ammo-mag-carbine", 1, 12);
+    expect(f.db.itemRoll.iter()).toHaveLength(3);
+  });
+  it("pays for the quality and level of the item itself, and its roll goes with it", () => {
+    f.buy("weapons", "rifle", 1, 1080, { quality: "uncommon" });
+    const rifle = f.items("rifle")[0];
+    expect(ownResaleOffers(f.ctx)).toEqual([
+      { itemId: rifle.id, credits: 432n },
+    ]);
+    f.sell("weapons", rifle.id, 432n);
+    expect(f.db.itemRoll.iter()).toEqual([]);
+    // Its receipt stays, so the same sale cannot make it again.
+    expect(f.db.itemOrigin.iter()).toHaveLength(1);
+    expect(visibleShopShelves(f.ctx)).toEqual([]);
+
+    // One that was found: a better one is worth more, and fills no shelf.
+    f.buy("weapons", "rifle", 1, 720);
+    const found = f.items("rifle")[0];
+    f.db.itemRoll.itemId.update({
+      ...f.db.itemRoll.itemId.find(found.id),
+      quality: "rare",
+      itemLevel: 11,
+    });
+    f.sell("weapons", found.id, 1728n);
+    expect(visibleShopShelves(f.ctx)).toMatchObject([
+      { quality: "common", quantity: 3 },
+    ]);
+  });
+  it("never buys a bound item, and says why", () => {
+    f.buy("weapons", "rifle", 1, 720);
+    const rifle = f.items("rifle")[0];
+    f.db.itemBinding.insert({ itemId: rifle.id, characterId: "me" });
+    expect(ownResaleOffers(f.ctx)).toEqual([]);
+    expect(() => f.sell("weapons", rifle.id, 288n)).toThrow(/bound to you/);
+    expect(f.items("rifle")).toHaveLength(1);
+  });
   it("never pays for a free test item, nor adds bought goods to one", () => {
     const mark = (itemId: string) =>
       f.db.armouryCopy.insert({ itemId, characterId: "me" });
@@ -308,29 +407,7 @@ describe("station shops", () => {
   });
   it("serves only near the counter or the display with that item", () => {
     const layout = shopLayout(KEYSTONE, weapons)!;
-    f.ctx.env = {};
-    f.db.stationPlanHost.insert({
-      stationId: "s1",
-      planId: "keystone",
-      planRevision: 1,
-    });
-    /** Stand on the real station, in this room. */
-    const at = (room: string, point: readonly number[]) => {
-      const spot = KEYSTONE_PLAN.rooms.find((r) => r.id === room)!;
-      const wing = KEYSTONE_PLAN.wings.find((w) => w.id === spot.wing)!;
-      const [localX, localY] = wingToStation(wing, [point[0]!, point[1]!]);
-      f.db.character.id.update({
-        ...f.db.character.id.find("me"),
-        localX,
-        localY,
-      });
-      f.db.stationVisit.characterId.update({
-        characterId: "me",
-        stationId: "s1",
-        deck: spot.deck,
-        z: 0,
-      });
-    };
+    moor();
     at("guns", layout.desks[0]!.at);
     f.buy("weapons", "rifle", 1, 720);
     const [x0, y0, x1, y1] = KEYSTONE_PLAN.rooms.find(
@@ -430,6 +507,30 @@ describe("station shops", () => {
       ).toBe(2n);
       expect(ownStationFreight(f.ctx)).toEqual([]);
     });
+    it("go into a cargo crate before the ship's own cabinet", () => {
+      dock(500);
+      f.db.inventoryContainer.insert({
+        ...f.db.inventoryContainer.id.find("crate-wren"),
+        id: "cargo",
+        maxMassKg: 600,
+      });
+      f.db.inventoryContainerScope.insert({
+        ...f.db.inventoryContainerScope.containerId.find("crate-wren"),
+        containerId: "cargo",
+        rootContainerId: "cargo",
+      });
+      f.db.shipCargoContainer.insert({
+        id: "cargo",
+        shipId: "wren",
+        revision: 1n,
+      });
+      const where = () => f.items(ENGINE).map((i: any) => i.containerId);
+      f.buy("engines", ENGINE, 1, 5500);
+      expect(where()).toEqual(["cargo"]);
+      // The crate has no room for a second one of 430 kg.
+      f.buy("engines", ENGINE, 1, 5500);
+      expect(where()).toEqual(["cargo", "crate-wren"]);
+    });
     it("load once the crate has room, never twice and never over its limit", () => {
       dock(900);
       // Two engines weigh 860 kg, the third stays behind.
@@ -483,6 +584,61 @@ describe("station shops", () => {
       });
       expect(ownStationFreight(f.ctx)).toEqual([]);
     });
+  });
+  it("serves nobody while its section has too little power", () => {
+    moor();
+    at("guns", shopLayout(KEYSTONE, weapons)!.desks[0]!.at);
+    const open = () =>
+      visibleStationShops(f.ctx).find((s) => s.shopId === "weapons")!.open;
+    const power = (level: string) =>
+      f.db.stationSectionPower.id.update({
+        id: "s1/market",
+        stationId: "s1",
+        sectionId: "market",
+        level,
+        // Doors and lifts still move while the shops go without.
+        motion: level !== "emergency",
+        sinceMicros: 0n,
+      });
+    f.buy("weapons", "rifle", 1, 720);
+    const [rifle] = f.items("rifle");
+    for (const level of ["low", "emergency"]) {
+      power(level);
+      expect(open()).toBe(false);
+      const before = f.snapshot();
+      expect(() => f.buy("weapons", "rifle", 1, 720)).toThrow(/no power/);
+      expect(() => f.sell("weapons", rifle.id, 288n)).toThrow(/no power/);
+      expect(f.snapshot()).toBe(before);
+    }
+    power("mains");
+    expect(open()).toBe(true);
+    f.sell("weapons", rifle.id, 288n);
+  });
+  it("keeps paid freight until the Freight exchange has power again", () => {
+    f.buy("engines", "part.rcs.sm", 1, 900);
+    const [waiting] = f.db.stationFreight.iter();
+    moor();
+    const freight = shopLayout(KEYSTONE, stationShop("freight")!)!;
+    at(freight.rooms[0]!, freight.desks[0]!.at);
+    const section = stationSections(KEYSTONE_PLAN)!.ofRoom.get(
+      freight.rooms[0]!,
+    )!;
+    f.db.stationSectionPower.insert({
+      id: `s1/${section}`,
+      stationId: "s1",
+      sectionId: section,
+      level: "low",
+      motion: true,
+      sinceMicros: 0n,
+    });
+    expect(() =>
+      loadStationFreight(f.ctx, {
+        freightId: waiting.id,
+        shipId: "wren",
+        operationId: "dark",
+      }),
+    ).toThrow(/no power/);
+    expect(f.db.stationFreight.iter()).toHaveLength(1);
   });
   it("lets staff shut a shop and nobody else", () => {
     const shut = { stationId: "test:keystone", shopId: "weapons", open: false };

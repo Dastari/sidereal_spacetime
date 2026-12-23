@@ -35,6 +35,8 @@ import {
   legacyInventorySnapshot,
   synchronizeLegacyInventory,
 } from "./scoped-inventory-authority";
+import { characterLevel } from "./item-gear";
+import { createRoll, forgetRoll } from "./item-rolls";
 import { stationPlaceOf, stationReach } from "./station-visit";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -347,7 +349,8 @@ export function takeFromArmoury(
     validateInventory({ items, containers }, ...limits);
 
     const before = new Map(a.data.items.map((i) => [i.id, i as ItemRow])),
-      known = new Set(a.data.containers.map((c) => c.id));
+      known = new Set(a.data.containers.map((c) => c.id)),
+      level = characterLevel(ctx, a.actor.id);
     for (const box of containers)
       if (!known.has(box.id)) ctx.db.inventoryContainer.insert(box);
     for (const row of items) {
@@ -355,6 +358,13 @@ export function takeFromArmoury(
       if (!old) {
         ctx.db.inventoryItem.insert(row);
         commitPin(ctx, a.defs, row.id);
+        createRoll(ctx, {
+          itemId: row.id,
+          definitionId: row.definitionId,
+          level,
+          source: "test",
+          event: "",
+        });
         ctx.db.armouryCopy.insert({
           itemId: row.id,
           characterId: a.actor.id,
@@ -584,6 +594,7 @@ function eraseHeld(ctx: Context, holder: string, ids: ReadonlySet<string>) {
     ctx.db.inventoryItem.id.delete(id);
     ctx.db.armouryCopy.itemId.delete(id);
     ctx.db.inventoryItemPin?.itemId.delete(id);
+    forgetRoll(ctx, id);
     ctx.db.weaponEnergy?.itemId.delete(id);
     if (!holder) ctx.db.inventoryItemMembership?.itemId.delete(id);
     else

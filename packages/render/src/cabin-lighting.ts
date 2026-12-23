@@ -9,6 +9,8 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Scene } from "@babylonjs/core/scene";
 import { isCabinVisual } from "./cabin-visibility";
 import { protectPbrLight } from "./pbr-light-budget";
+import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
+import { DARK_ROOM, toDark } from "./prefab-ship/running-dark";
 
 // Babylon cameras use the low 28 bits. Do not change camera visibility or
 // allocate a second shadow map for a roof only hidden by the cutaway.
@@ -22,6 +24,9 @@ export function cabinReceiver(m: AbstractMesh) {
     m.name.includes(":batch:deck|")
   );
 }
+/** Outer doors belong to the hull and take the sun. In the dark they would stand bright
+ * between blue walls, so there they are lit like the room. */
+const outerDoor = (m: AbstractMesh) => !!m.metadata?.authoredAccessDoor;
 
 export interface ParkedCabinLighting {
   dispose(): void;
@@ -29,6 +34,7 @@ export interface ParkedCabinLighting {
 
 type ParkedCabinState = {
   deck: AbstractMesh[];
+  doors: AbstractMesh[];
   copies: Map<PBRMaterial, PBRMaterial>;
   originals: Map<AbstractMesh, PBRMaterial>;
   covered: Set<AbstractMesh>;
@@ -45,7 +51,62 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
   fill.specular = Color3.Black();
   fill.groundColor = new Color3(0.23, 0.26, 0.33);
   protectPbrLight(fill, 0);
+  const normal = {
+      intensity: fill.intensity,
+      sky: fill.diffuse.clone(),
+      ground: fill.groundColor.clone(),
+    },
+    night = {
+      sky: Color3.FromArray(DARK_ROOM.fill),
+      ground: Color3.FromArray(DARK_ROOM.up),
+    };
+  let darkness = 0,
+    rim: DirectionalLight | undefined;
+  const forward = new Vector3();
+  /** Only people get the rim, and only while the rooms are dark. */
+  function rimPeople() {
+    if (!rim) return;
+    rim.includedOnlyMeshes = [
+      ...new Set(
+        crew
+          .filter((m) => !m.isDisposed())
+          .map((m) => (m instanceof InstancedMesh ? m.sourceMesh : m)),
+      ),
+    ];
+  }
+  function dim(amount: number) {
+    if (amount && !rim) {
+      const { colour, shine } = DARK_ROOM.rim;
+      rim = new DirectionalLight("cabin-rim", Vector3.Down(), scene);
+      rim.diffuse = Color3.FromArray(colour);
+      rim.specular = rim.diffuse.scale(shine);
+      rim.shadowEnabled = false;
+      protectPbrLight(rim, 1);
+      rimPeople();
+    }
+    if (rim && amount) {
+      // From behind the subject, whichever way the camera looks.
+      scene.activeCamera?.getDirectionToRef(
+        Vector3.Forward(scene.useRightHandedSystem),
+        forward,
+      );
+      forward.y = 0;
+      if (forward.lengthSquared() < 1e-6) forward.set(0, 0, 1);
+      forward.normalize();
+      rim.direction.set(-forward.x, -DARK_ROOM.rim.lift, -forward.z);
+    }
+    if (amount === darkness) return;
+    if (!amount !== !darkness) dirty = true;
+    darkness = amount;
+    fill.intensity = toDark(normal.intensity, DARK_ROOM.fillIntensity, amount);
+    Color3.LerpToRef(normal.sky, night.sky, amount, fill.diffuse);
+    Color3.LerpToRef(normal.ground, night.ground, amount, fill.groundColor);
+    if (!rim) return;
+    rim.intensity = DARK_ROOM.rim.intensity * amount;
+    rim.setEnabled(amount > 0);
+  }
   for (const light of exterior) light.excludeWithLayerMask |= COVERED;
+  let doors: AbstractMesh[] = [];
   let deck: AbstractMesh[] = [],
     deckSet = new Set<AbstractMesh>(),
     crew: AbstractMesh[] = [];
@@ -88,8 +149,6 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
       let copy = copies.get(source);
       if (!copy) {
         copy = source.clone(source.name);
-        copy.albedoColor = source.albedoColor;
-        copy.emissiveColor = source.emissiveColor;
         copies.set(source, copy);
       }
       copyCabinBounce(mesh, source, copy);
@@ -105,11 +164,15 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
     for (const [source, copy] of copies) {
       if (
         copy.emissiveIntensity !== source.emissiveIntensity ||
-        copy.alpha !== source.alpha
+        copy.alpha !== source.alpha ||
+        !copy.emissiveColor.equals(source.emissiveColor) ||
+        !copy.albedoColor.equals(source.albedoColor)
       ) {
         if (copy.isFrozen) copy.unfreeze();
         copy.emissiveIntensity = source.emissiveIntensity;
         copy.alpha = source.alpha;
+        copy.emissiveColor.copyFrom(source.emissiveColor);
+        copy.albedoColor.copyFrom(source.albedoColor);
       }
     }
   });
@@ -122,7 +185,9 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
     visible = next;
     const receivers = new Set(
       next
-        ? [...deck, ...crew].filter((m) => !m.isDisposed() && m.layerMask !== 0)
+        ? [...deck, ...crew, ...(darkness ? doors : [])].filter(
+            (m) => !m.isDisposed() && m.layerMask !== 0,
+          )
         : [],
     );
     // Hardware instances draw with their source material and light list.
@@ -200,6 +265,7 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
     structure(meshes: AbstractMesh[]) {
       release();
       deck = meshes.filter(cabinReceiver);
+      doors = meshes.filter((m) => outerDoor(m) && !cabinReceiver(m));
       deckSet = new Set(deck);
       dirty = true;
     },
@@ -229,13 +295,16 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
       const parkedCopies = copies;
       const parkedOriginals = originals;
       const parkedDeck = deck;
+      const parkedDoors = doors;
       copies = new Map();
       originals = new Map();
       deck = [];
+      doors = [];
       deckSet = new Set();
       dirty = true;
       const state: ParkedCabinState = {
         deck: parkedDeck,
+        doors: parkedDoors,
         copies: parkedCopies,
         originals: parkedOriginals,
         covered: parkedCovered,
@@ -248,6 +317,7 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
           state.covered.clear();
           state.finish.clear();
           state.deck.length = 0;
+          state.doors.length = 0;
         },
       };
       return state;
@@ -256,6 +326,7 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
       const state = parked as ParkedCabinState;
       release();
       deck = state.deck;
+      doors = state.doors;
       deckSet = new Set(deck);
       copies = state.copies;
       originals = state.originals;
@@ -267,6 +338,7 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
     },
     actors(meshes: AbstractMesh[]) {
       crew = meshes;
+      rimPeople();
       dirty = true;
     },
     refresh() {
@@ -276,5 +348,7 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
       dirty = true;
     },
     update,
+    /** 0: normal room light, 1: the low blue light of a ship that runs dark. */
+    dim,
   };
 }

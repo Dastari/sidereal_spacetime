@@ -1,6 +1,7 @@
 import type { Facility } from "@sidereal/content/industry-core";
 import type { MachineSize } from "@sidereal/content/factory";
 import type { SoundState, MountAudio } from "./game-sound";
+import { muffled } from "./muffle";
 import { sampleBank } from "./sample-bank";
 import {
   takes,
@@ -16,8 +17,13 @@ export type DriveSound = {
   x: number;
   z: number;
 };
-type Located = { distance: number; pan: number };
-type Machine = Located & {
+type Located = {
+  distance: number;
+  pan: number;
+  /** Shut doors and walls on the way, see `muffled`. */
+  muffle?: number;
+};
+export type Machine = Located & {
   id: string;
   facility: Facility;
   size: MachineSize;
@@ -32,7 +38,7 @@ type Machine = Located & {
     | "batch-done";
   power: number;
 };
-type Belt = Located & {
+export type Belt = Located & {
   kind:
     | "straight"
     | "corner-left"
@@ -102,16 +108,21 @@ export type ShipTelemetry = {
 const finite = (v: number) => (Number.isFinite(v) ? v : 0);
 const unit = (v: number) => Math.min(1, Math.max(0, finite(v)));
 const range = (v: Located) => 1 / (1 + Math.max(0, finite(v.distance)) / 8);
+/** Range and what is in the way: how loud it arrives. */
+const heard = (v: Located) => range(v) * muffled(v.muffle).gain;
 export function beltMix(belts: readonly Belt[]) {
   let weight = 0,
     load = 0,
     pan = 0,
     speed = 0,
-    lift = 0;
+    lift = 0,
+    muffle = 0;
   for (const b of belts) {
     if (b.state !== "running" || !(b.speed > 0)) continue;
-    const w = range(b) ** 2;
+    const w = heard(b) ** 2;
+    if (!w) continue;
     weight += w;
+    muffle += (b.muffle ?? 0) * w;
     load += unit(b.load) * w;
     speed += finite(b.speed) * w;
     pan += finite(b.pan) * w;
@@ -124,6 +135,7 @@ export function beltMix(belts: readonly Belt[]) {
     pan: pan / divisor,
     rate: Math.min(1.8, 0.46 + (0.42 * speed) / divisor),
     lift,
+    muffle: muffle / divisor,
   };
 }
 export const shipUrl = (key: ShipCue | ShipLoop) =>
@@ -161,7 +173,14 @@ export function shipSamples(ctx: BaseAudioContext) {
 export function shipBeds(
   ctx: BaseAudioContext,
   output: AudioNode,
-  play: (cue: ShipCue, level?: number, pan?: number, delay?: number) => void,
+  play: (
+    cue: ShipCue,
+    level?: number,
+    pan?: number,
+    delay?: number,
+    rate?: number,
+    from?: { muffle?: number },
+  ) => void,
 ) {
   const bank = sampleBank(ctx);
   const filter = ctx.createBiquadFilter();
@@ -174,6 +193,8 @@ export function shipBeds(
       source: AudioBufferSourceNode;
       volume: GainNode;
       pan: StereoPannerNode;
+      /** Only for a bed that stands somewhere. */
+      dull?: BiquadFilterNode;
       release: () => void;
     }
   >();
@@ -190,7 +211,14 @@ export function shipBeds(
   let current: SoundState | undefined;
   let disposed = false;
   const waiting = new Set<ShipLoop>();
-  function bed(key: ShipLoop, level: number, rate = 1, pan = 0) {
+  /** `level` is what arrives; `muffle` only makes it dull. */
+  function bed(
+    key: ShipLoop,
+    level: number,
+    rate = 1,
+    pan = 0,
+    muffle?: number,
+  ) {
     if (!(level > 0.0005)) return;
     used.add(key);
     let v = voices.get(key);
@@ -215,12 +243,22 @@ export function shipBeds(
       source.loopStart = LOOP_GUARD;
       source.loopEnd = LOOP_GUARD + LOOP_SECONDS;
       source.buffer = buffer;
-      source.connect(volume).connect(stereo).connect(filter);
+      let dull: BiquadFilterNode | undefined;
+      if (muffle !== undefined) {
+        dull = ctx.createBiquadFilter();
+        dull.type = "lowpass";
+        dull.Q.value = -3;
+        dull.frequency.value = muffled(muffle).cutoff;
+      }
+      const side = source.connect(volume).connect(stereo);
+      (dull ? side.connect(dull) : side).connect(filter);
       source.start(0, LOOP_GUARD + Math.random() * LOOP_SECONDS);
-      v = { source, volume, pan: stereo, release: bank.hold(buffer) };
+      v = { source, volume, pan: stereo, dull, release: bank.hold(buffer) };
       voices.set(key, v);
     }
     target(v.volume.gain, unit(level));
+    // With the leaves: nine tenths of the way in 0.3 s.
+    if (v.dull) target(v.dull.frequency, muffled(muffle).cutoff);
     target(v.source.playbackRate, rate, 0.21);
     target(v.pan.pan, Math.max(-1, Math.min(1, pan)), 0.045);
   }
@@ -295,15 +333,13 @@ export function shipBeds(
     for (const e of next.events) {
       if (
         e.distance < 18 &&
-        e.distance < (nearest.get(e.cue)?.distance ?? Infinity)
+        heard(e) > (nearest.has(e.cue) ? heard(nearest.get(e.cue)!) : 0)
       )
         nearest.set(e.cue, e);
     }
-    const ranked = [...nearest.values()].sort(
-      (a, b) => a.distance - b.distance,
-    );
+    const ranked = [...nearest.values()].sort((a, b) => heard(b) - heard(a));
     for (const [i, e] of ranked.slice(0, 2).entries())
-      play(e.cue, 0.62 * range(e), e.pan, i * 0.058);
+      play(e.cue, 0.62 * range(e), e.pan, i * 0.058, 1, e);
   }
   const previous = new Map<string, Machine["state"]>();
   function update(s: SoundState) {
@@ -335,28 +371,30 @@ export function shipBeds(
       }
       beltEvents(s.beltBeat);
       const b = beltMix(s.belts ?? []);
-      bed("belt", b.level * (0.51 + 0.49 * b.load), b.rate, b.pan);
-      bed("rollers", b.load * b.level * 0.73, b.rate * 1.03, b.pan);
-      bed("lift", b.lift * 0.48, b.rate, b.pan);
-      // A swarm is one bed at its nearest member, not a pile of copies.
+      bed("belt", b.level * (0.51 + 0.49 * b.load), b.rate, b.pan, b.muffle);
+      bed("rollers", b.load * b.level * 0.73, b.rate * 1.03, b.pan, b.muffle);
+      bed("lift", b.lift * 0.48, b.rate, b.pan, b.muffle);
+      // A swarm is one bed at its loudest member, not a pile of copies.
       const near = new Map<LocatedLoop["kind"], LocatedLoop>();
-      for (const l of s.loops ?? [])
-        if (l.distance < (near.get(l.kind)?.distance ?? 60))
+      for (const l of s.loops ?? []) {
+        const best = near.get(l.kind);
+        if (l.distance < 60 && heard(l) > (best ? heard(best) : 0))
           near.set(l.kind, l);
+      }
       for (const [kind, l] of near)
         bed(
           kind,
-          range(l) * unit(l.level ?? 1),
+          heard(l) * unit(l.level ?? 1),
           Math.min(1.5, Math.max(0.6, finite(l.rate ?? 1) || 1)),
           l.pan,
+          l.muffle ?? 0,
         );
       const close = [...(s.machines ?? [])]
-        .sort((a, b) => a.distance - b.distance)
+        .sort((a, b) => heard(b) - heard(a))
         .slice(0, 3);
-      const heard = new Set<ShipLoop>();
+      const running = new Set<ShipLoop>();
       for (const m of close) {
-        const level = range(m),
-          key = m.state === "working" ? m.facility : "machine-idle";
+        const key = m.state === "working" ? m.facility : "machine-idle";
         const last = previous.get(m.id);
         if (
           last &&
@@ -364,16 +402,28 @@ export function shipBeds(
           m.state !== "working" &&
           m.state !== "idle"
         )
-          play(m.state === "start" ? "machine-start" : m.state, level, m.pan);
-        if (!heard.has(key) && m.state !== "stopping" && m.state !== "fault") {
+          play(
+            m.state === "start" ? "machine-start" : m.state,
+            range(m),
+            m.pan,
+            0,
+            1,
+            m,
+          );
+        if (
+          !running.has(key) &&
+          m.state !== "stopping" &&
+          m.state !== "fault"
+        ) {
           const speed = { sm: 1.23, md: 1, lg: 0.83, xl: 0.69 }[m.size];
           bed(
             key,
-            level * unit(m.power) * 0.81,
+            heard(m) * unit(m.power) * 0.81,
             speed * (0.67 + 0.33 * unit(m.power)),
             m.pan,
+            m.muffle ?? 0,
           );
-          heard.add(key);
+          running.add(key);
         }
       }
       previous.clear();
@@ -400,6 +450,7 @@ export function shipBeds(
           v.release();
           v.source.onended = null;
           v.source.disconnect();
+          v.dull?.disconnect();
           v.volume.disconnect();
           v.pan.disconnect();
         };
@@ -423,6 +474,7 @@ export function shipBeds(
         v.release();
         v.source.stop();
         v.source.disconnect();
+        v.dull?.disconnect();
         v.volume.disconnect();
         v.pan.disconnect();
       }

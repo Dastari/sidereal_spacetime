@@ -21,6 +21,7 @@ import {
 import { chartHull, publishedChartHull } from "@sidereal/render/chart-hull";
 import { sentinelApproach } from "./faction-navigation";
 import type { MissileVariant } from "@sidereal/sim/ship-defense";
+import { weaponsCold } from "@sidereal/sim/running-dark";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { hostedStation, stationDeckId } from "@sidereal/sim/station-structure";
 import { helmLayout, helmTrigger } from "./helm-mounts";
@@ -49,6 +50,7 @@ import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import type { EntryState } from "@sidereal/canvas-ui/entry";
 import { equipmentAppearance } from "./inventory";
 import { progressState } from "./progress";
+import { createEffectClock } from "./item-effects";
 import { createMedkitClock, crewWithMedkit, medkitInHand } from "./medkit-use";
 import type { ObjectPlacementState } from "@sidereal/canvas-ui";
 import { FurnishingPlacement, preparePlacement } from "./FurnishingPlacement";
@@ -449,6 +451,7 @@ export default function App({
   const reloadingUntil = useRef(0);
   const reloadSeen = useRef<bigint | undefined>(undefined);
   const medkitClock = useRef(createMedkitClock());
+  const effectClock = useRef(createEffectClock());
   const [modelStatus, setModelStatus] = useState("Loading vessel"),
     [pending, setPending] = useState(false);
   const connection = useRef<DbConnection | null>(null);
@@ -492,6 +495,19 @@ export default function App({
     () =>
       createVersionedCache((conn: DbConnection | null) =>
         remoteExhaustByShip(conn?.db.visibleActuatorExhaust.iter() ?? []),
+      ),
+    [],
+  );
+  const runningDarkCache = useMemo(
+    () =>
+      createVersionedCache(
+        (conn: DbConnection | null) =>
+          new Set(
+            Array.from(
+              conn?.db.visibleShipsRunningDark.iter() ?? [],
+              (row) => row.shipId,
+            ),
+          ),
       ),
     [],
   );
@@ -1752,6 +1768,11 @@ export default function App({
     actor?.id,
     ready && !!actor?.connected,
   );
+  const itemEffects = effectClock.current(
+    c && ready && actor?.connected
+      ? c.db.visibleActiveEffects.iter()
+      : undefined,
+  );
   const ownVitals =
     c && ready && actor?.connected
       ? [...c.db.ownCharacterVitals.iter()].find(
@@ -2281,6 +2302,14 @@ export default function App({
                   lastDamage: 0,
                 })
               : undefined,
+          dark:
+            seated && c && ready && prefabShip
+              ? {
+                  row:
+                    c.db.ownShipRunningDark.shipId.find(actor.shipId) ??
+                    undefined,
+                }
+              : undefined,
           integrity: shipComponentIntegrity(
             actor.shipId,
             !!gameShipAccess,
@@ -2398,6 +2427,7 @@ export default function App({
       medkit,
       repairBays: ready && c ? [...c.db.ownRepairBays.iter()] : [],
     },
+    effects: itemEffects.filter((e) => e.targetId === actor?.id),
     status,
     error: cargoFailure(error),
     modelStatus,
@@ -2557,6 +2587,18 @@ export default function App({
       conn.reducers.setShipDefense({
         shipId: ship.id,
         enabled: !defense.enabled,
+      }),
+    );
+  };
+  const toggleDark = () => {
+    const { ship, uiState } = live.current;
+    const conn = connection.current;
+    const dark = uiState.shipHud?.dark;
+    if (!conn?.isActive || !ship || !dark || !uiState.seated) return;
+    void perform(() =>
+      conn.reducers.setRunningDark({
+        shipId: ship.id,
+        enabled: !dark.row?.dark,
       }),
     );
   };
@@ -3123,6 +3165,13 @@ export default function App({
                         getDomainRevisions(conn).exhaust,
                       );
                     },
+                    runningDark: () => {
+                      const conn = connection.current;
+                      return runningDarkCache.get(
+                        conn,
+                        getDomainRevisions(conn).shipLogic,
+                      );
+                    },
                     exteriorLogic: () => {
                       const conn = connection.current;
                       const revisions = getDomainRevisions(conn);
@@ -3315,6 +3364,7 @@ export default function App({
                     refresh((v) => v + 1);
                   },
                   defense: () => toggleDefense(),
+                  dark: () => toggleDark(),
                   cruise: () => toggleCruise(),
                   supercruise: () => {
                     if (!stopField()) requestField(true);
@@ -3717,6 +3767,13 @@ export default function App({
                           ...inventoryCommand(),
                         }),
                       ),
+                    destroyItem: (itemId) =>
+                      void perform(() =>
+                        connection.current!.reducers.destroyInventoryItem({
+                          itemId,
+                          ...inventoryCommand(),
+                        }),
+                      ),
                     equipItem: (itemId) =>
                       void perform(async () => {
                         const current = connection.current!;
@@ -3983,6 +4040,7 @@ export default function App({
     sceneState.current = {
       weaponAudio: worldSound.weaponEvent,
       stationAudio: worldSound.stationMoment,
+      factoryAudio: worldSound.factoryMoment,
       shipSystems:
         deliverInterior &&
         c &&
@@ -3993,6 +4051,7 @@ export default function App({
           ? {
               shipId: ship.id,
               revision: constructionInstance.revision,
+              dark: !!c.db.ownShipRunningDark.shipId.find(ship.id)?.dark,
               pressureWarnings: pressureWarnings(
                 ship.id,
                 c.db.ownShipAtmosphere.iter(),
@@ -4369,6 +4428,7 @@ export default function App({
       arenaBoard:
         c && stationVisit ? [...c.db.arenaBoard.iter()][0] : undefined,
       medkitUses,
+      itemEffects,
       vistaId: systemScape ? DEFAULT_SPACE_VISTA : vistaId,
       spaceRegion: activeSpaceRegion,
       transitSpeed: transit?.speed,
@@ -4383,6 +4443,14 @@ export default function App({
     view.current?.update(sceneState.current);
     worldSound(sceneState.current, {
       weaponDefinitionId: combat?.weaponDefinitionId,
+      cabin:
+        !stationHere && constructionInstance && constructionVisit
+          ? {
+              documentJson: constructionInstance.documentJson,
+              deckId: constructionVisit.deckId,
+              prefab: prefabShip,
+            }
+          : undefined,
       cruise: !!transit || cruise.active || autopilot.stage === "Cruising",
       locked: lock?.ready,
       contacts: sharedEntry.state.contactCount,
@@ -4694,6 +4762,14 @@ export default function App({
         setError(group.blocked ?? "Leave cruise and autopilot before firing.");
         return;
       }
+      // The first shot from the dark only lights the ship up. Keep the trigger held
+      // until the weapons are warm.
+      const darkness = uiState.shipHud?.dark?.row;
+      if (
+        !darkness?.dark &&
+        weaponsCold(darkness, BigInt(Math.round(Date.now() * 1000)))
+      )
+        return;
       const { variant, warhead, lock } = live.current;
       const guided =
         variant !== "standard" &&
@@ -4717,6 +4793,7 @@ export default function App({
           const row = live.current.weaponRows.find((w) => w.mountId === id);
           if (
             row &&
+            !darkness?.dark &&
             (row.heatJ + row.heatPerShotJ > row.heatCapacityJ ||
               (row.energyPerShotJ && !row.powered))
           )
@@ -4816,6 +4893,11 @@ export default function App({
       if (e.code === "KeyT" && seated) {
         e.preventDefault();
         if (!e.repeat) toggleDefense();
+        return;
+      }
+      if (e.code === "KeyG" && seated) {
+        e.preventDefault();
+        if (!e.repeat) toggleDark();
         return;
       }
       if (e.code === "Space" && seated) {

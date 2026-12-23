@@ -55,6 +55,8 @@ import {
   type StationContainerTransferPolicy,
   type StationRoomAccessPolicy,
 } from "@sidereal/sim/station-hosting";
+import { requireItemLevel, settleWornHealth } from "./item-gear";
+import { bindPickedUp, bindWorn, requireBoundMove } from "./item-binding";
 import {
   CHARACTER_CARRY_LIMIT_KG,
   LIQUID_DENSITY_KG_PER_LITRE,
@@ -164,6 +166,7 @@ export function synchronizeLegacyInventory(
     plan.removedContainerIds.length ||
     plan.removedItemIds.length
   ) {
+    settleWornHealth(ctx, characterId);
     markCharacterFlightDirty(ctx, characterId);
     for (const shipId of new Set(
       [...before.containers, ...after.containers]
@@ -721,6 +724,20 @@ function executeScopedCargoTransfer(
     reader.rootForContainer(request.sourceContainerId),
     reader.rootForContainer(request.destinationContainerId),
   ].filter((id): id is string => !!id);
+  const aboard = (containerId: string) => {
+    const scope = ctx.db.inventoryContainerScope.containerId.find(containerId);
+    return scope?.rootKind === "instance" ? scope.instanceId : "";
+  };
+  if (mover)
+    requireBoundMove(
+      ctx,
+      mover,
+      request.itemId,
+      aboard(request.destinationContainerId),
+    );
+  const pickedUp =
+    !!aboard(request.sourceContainerId) &&
+    !aboard(request.destinationContainerId);
   // A line that fills or empties these crates counts up to now first.
   beforeCrateChange(ctx, affectedRoots);
   const result = transferScopedCargo(repo, request, options);
@@ -734,6 +751,10 @@ function executeScopedCargoTransfer(
         markShipFlightDirty(ctx, root.instanceId);
       if (root?.rootCharacterId)
         markCharacterFlightDirty(ctx, root.rootCharacterId);
+    }
+    if (mover) {
+      if (pickedUp) bindPickedUp(ctx, mover, request.itemId);
+      settleWornHealth(ctx, mover);
     }
   }
   return result;
@@ -761,6 +782,13 @@ function executeScopedEquip(ctx: Context, request: ScopedEquipIntent) {
     reader.rootForContainer(request.sourceContainerId),
     pocketsId ? reader.rootForContainer(pocketsId) : undefined,
   ].filter((id): id is string => !!id);
+  const wornBefore = new Set(
+    actor
+      ? [...ctx.db.inventoryItem.by_character.filter(actor.id)].flatMap((i) =>
+          i.equipmentSlot ? [i.id] : [],
+        )
+      : [],
+  );
   beforeCrateChange(ctx, affectedRoots);
   const result = equipScopedCargo(repo, request);
   if (!result.ok) fail(result.error.code + ": " + result.error.message);
@@ -772,6 +800,24 @@ function executeScopedEquip(ctx: Context, request: ScopedEquipIntent) {
         markShipFlightDirty(ctx, root.instanceId);
       if (root?.rootCharacterId)
         markCharacterFlightDirty(ctx, root.rootCharacterId);
+    }
+    if (actor) {
+      for (const item of ctx.db.inventoryItem.by_character.filter(actor.id))
+        if (item.equipmentSlot && !wornBefore.has(item.id)) {
+          requireItemLevel(ctx, actor.id, item);
+          requireBoundMove(ctx, actor.id, item.id, "");
+          bindWorn(ctx, actor.id, item.id);
+          bindPickedUp(ctx, actor.id, item.id);
+        }
+      // What it replaced may lie in the hold now.
+      const from = ctx.db.inventoryContainerScope.containerId.find(
+        request.sourceContainerId,
+      );
+      if (from?.rootKind === "instance")
+        for (const id of wornBefore)
+          if (ctx.db.inventoryItem.id.find(id)?.characterId === "")
+            requireBoundMove(ctx, actor.id, id, from.instanceId);
+      settleWornHealth(ctx, actor.id);
     }
   }
 }

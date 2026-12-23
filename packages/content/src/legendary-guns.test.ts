@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { crewArmedClass, crewItem } from "./crew-items";
 import { CREW_STUDY, crewStudyUrl, LEGENDARY_GUN_CATALOG } from "./crew-study";
-import { inventoryDefinition, OPERATOR_ITEM_KITS } from "./inventory";
+import { inventoryDefinition } from "./inventory";
 import { INVENTORY_PHYSICAL_DEFINITIONS } from "./inventory-physical-definitions";
 import { LEGENDARY_GUNS } from "./legendary-guns";
 import { LAMP_CHANNEL } from "./weapon-lights";
@@ -36,7 +36,6 @@ describe.each(LEGENDARY_GUNS.map((g) => [g.id, g] as const))("%s", (id, g) => {
       INVENTORY_PHYSICAL_DEFINITIONS.find((p) => p.id === "inventory:" + id)
         ?.massKg,
     ).toBe(item.massKg);
-    expect(OPERATOR_ITEM_KITS["unique-guns"]).toContain(id);
   });
 
   it("is held, carried in the bag and heard like its class", () => {

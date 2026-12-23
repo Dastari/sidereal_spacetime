@@ -42,6 +42,8 @@ import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { resolveInteriorVisibility } from "./interior-visibility";
 import { itemDefinitions } from "./item-definitions";
 import { recordItemMove } from "./lifecycle";
+import { createRoll, forgetRoll } from "./item-rolls";
+import { bindPickedUp, holdsBoundItem, requireBoundMove } from "./item-binding";
 import { spaceObserver } from "./shared-world-views";
 import { shipMotionOf } from "./ship-motion";
 export {
@@ -442,6 +444,8 @@ export function spawnShipWreckSalvage(
   y: number,
   lootTableJson?: string,
   cause?: { readonly causationId: string; readonly actorId?: string },
+  /** Item level of what the loot table gives. */
+  lootLevel = 1,
 ): SalvageRow {
   if (!systemId) fail("Ship wreck requires a valid system ID");
   let cell: { cellX: number; cellY: number };
@@ -530,6 +534,8 @@ export function spawnShipWreckSalvage(
         if (placedItems >= SALVAGE_LIMITS.maxItemsPerSalvage)
           break cargoTransfer;
         if (item.characterId !== "" || item.equipmentSlot) continue;
+        // Nobody else could use it, so it stays in its crate aboard.
+        if (holdsBoundItem(ctx, item.id)) continue;
         const def = defs?.find(item);
         const w = def?.width ?? 1;
         const h = def?.height ?? 1;
@@ -633,6 +639,14 @@ export function spawnShipWreckSalvage(
         rotated: slot.rotated,
         quantity: drop.quantity,
       });
+      createRoll(ctx, {
+        itemId,
+        definitionId: drop.itemId,
+        level: lootLevel,
+        source: "found",
+        event: `wreck:${salvageId}:${placedItems}`,
+        characterId: cause?.actorId,
+      });
       if (ctx.db.inventoryItemMembership) {
         ctx.db.inventoryItemMembership.insert({
           itemId,
@@ -734,6 +748,8 @@ export function lootSalvageItem(ctx: Context, args: LootSalvageItemArgs) {
   if (!item || item.containerId !== salvage.containerId || item.equipmentSlot)
     fail("Item not found in salvage container");
 
+  requireBoundMove(ctx, actor.id, item.id, "");
+
   if (args.targetContainerId === salvage.containerId)
     fail("Target container must differ from the salvage container");
   const dest = ctx.db.inventoryContainer.id.find(args.targetContainerId);
@@ -832,6 +848,7 @@ export function lootSalvageItem(ctx: Context, args: LootSalvageItemArgs) {
     rotated: placement.rotated,
   };
   ctx.db.inventoryItem.id.update(moved);
+  if (destCarried) bindPickedUp(ctx, actor.id, item.id);
 
   if (ctx.db.objectLifecycle)
     recordItemMove(ctx, item, moved, {
@@ -1022,6 +1039,7 @@ export function expireSalvageContainers(ctx: Context) {
         ctx.db.inventoryItemMembership.itemId.delete(item.id);
       if (ctx.db.inventoryItemPin?.itemId.find(item.id))
         ctx.db.inventoryItemPin.itemId.delete(item.id);
+      forgetRoll(ctx, item.id);
     }
 
     if (ctx.db.inventoryContainerScope?.containerId.find(row.containerId))

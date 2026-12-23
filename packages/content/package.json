@@ -6,6 +6,11 @@
   "exports": {
     "./navigation-operator-activation.generated": "./src/navigation-operator-activation.generated.ts",
     ".": "./src/index.ts",
+    "./item-rolls": "./src/item-rolls.ts",
+    "./item-effects": "./src/item-effects.ts",
+    "./uniques": "./src/uniques.ts",
+    "./roll-models": "./src/roll-models.ts",
+    "./armor-rating": "./src/armor-rating.ts",
     "./ship-layout": "./src/ship-layout.ts",
     "./station-space": "./src/station-space.ts",
     "./station-plan": "./src/station-plan.ts",

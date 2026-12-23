@@ -29,6 +29,15 @@ import {
   stationSight,
 } from "./station-visit";
 import { commitPin } from "./item-definitions";
+import { missingItemLevel } from "./item-gear";
+import {
+  bindPickedUp,
+  bindWorn,
+  requireBoundMove,
+  requireUnbound,
+  wouldBind,
+} from "./item-binding";
+import { forgetRoll } from "./item-rolls";
 import { recordItemMove, recordLifecycleEvent } from "./lifecycle";
 import { resolveCargoAccess } from "./scoped-inventory";
 import {
@@ -92,6 +101,8 @@ export function transferItem(
         !args.containerId &&
         ground(a, item.containerId) &&
         a.defs.item(item).equipSlot === "back" &&
+        !missingItemLevel(ctx, a.actor.id, item) &&
+        !wouldBind(ctx, item) &&
         !a.data.items.some((i) => i.equipmentSlot === "back")
       ) {
         equip(ctx, a, item.id);
@@ -177,6 +188,7 @@ export function dropItem(ctx: Context, args: Mutation & { itemId: string }) {
     const item = a.data.items.find((i) => i.id === args.itemId)!;
     if (ground(a, item.containerId))
       throw new SenderError("Item is already on the ground");
+    requireUnbound(ctx, item.id);
     const { container, binding } = prepareGroundDrop(ctx, a, item.id);
     const next = {
       ...a,
@@ -198,6 +210,45 @@ export function dropItem(ctx: Context, args: Mutation & { itemId: string }) {
     commitItems(ctx, next, items);
     ctx.db.inventoryContainer.insert(container);
     ctx.db.storageBinding.insert(binding);
+  });
+}
+/** Get rid of an item that is bound to the character, because it cannot be dropped or given away. */
+export function destroyItem(ctx: Context, args: Mutation & { itemId: string }) {
+  transaction(ctx, args, "destroy-item", [args.itemId], (a) => {
+    if (!a.canItem(args.itemId)) throw new SenderError("Item is out of reach");
+    const item = ctx.db.inventoryItem.id.find(args.itemId)!;
+    if (ctx.db.itemBinding.itemId.find(item.id)?.characterId !== a.actor.id)
+      throw new SenderError(
+        "Only an item that is bound to you can be destroyed",
+      );
+    if (item.equipmentSlot)
+      throw new SenderError("Take it off before you destroy it");
+    const boxes = a.data.containers.filter((c) => c.parentItemId === item.id);
+    if (a.data.items.some((i) => boxes.some((c) => c.id === i.containerId)))
+      throw new SenderError("Empty it before you destroy it");
+    for (const box of boxes) ctx.db.inventoryContainer.id.delete(box.id);
+    for (const h of ctx.db.inventoryHotbar.by_character.filter(a.actor.id))
+      if (h.itemId === item.id)
+        ctx.db.inventoryHotbar.id.update({ ...h, itemId: "" });
+    ctx.db.inventoryItem.id.delete(item.id);
+    ctx.db.inventoryItemPin?.itemId.delete(item.id);
+    ctx.db.weaponEnergy?.itemId.delete(item.id);
+    forgetRoll(ctx, item.id);
+    recordLifecycleEvent(
+      ctx,
+      {
+        objectId: item.id,
+        objectKind: "item",
+        definitionRef: item.definitionId,
+        frameId: item.containerId,
+      },
+      "object.destroyed",
+      {
+        causationId: a.causationId ?? `inventory:${a.actor.id}`,
+        actorId: a.actor.id,
+      },
+      { reason: "destroyed-by-owner" },
+    );
   });
 }
 export const groundItemProjection = t.row("VisibleGroundItem", {
@@ -432,6 +483,8 @@ export function pickupGroundItem(
       if (!placement || placement.itemId !== item.id)
         throw new SenderError("Ground item is no longer available");
 
+      requireBoundMove(ctx, a.actor.id, item.id, "");
+
       const now = ctx.timestamp.microsSinceUnixEpoch;
       const oldOwnerId = item.characterId;
       const crossActor = oldOwnerId !== a.actor.id;
@@ -542,6 +595,8 @@ export function pickupGroundItem(
         !args.destinationContainerId &&
         a.defs.item(item).equipSlot === "back" &&
         (item.quantity ?? 1) === 1 &&
+        !missingItemLevel(ctx, a.actor.id, item) &&
+        !wouldBind(ctx, item) &&
         !a.data.items.some((i) => i.equipmentSlot === "back")
       ) {
         placed = {
@@ -617,6 +672,8 @@ export function pickupGroundItem(
               ctx.db.inventoryHotbar.id.update({ ...h, itemId: "" });
         }
       }
+      if (updatedRoot.equipmentSlot) bindWorn(ctx, a.actor.id, item.id);
+      bindPickedUp(ctx, a.actor.id, item.id);
       ctx.db.storageBinding.id.delete(binding.id);
       ctx.db.inventoryContainer.id.delete(container.id);
       recordItemMove(ctx, item, updatedRoot, {

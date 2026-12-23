@@ -1,0 +1,83 @@
+"""Bake the inventory picture of every ship part from the model that a ship shows when the part is installed.
+
+python3 scripts/build_ship_part_icons.py [PART ...]     needs numpy and Pillow; no Blender
+
+Each picture is pinned to the checksum of its model (packages/content/src/ship-part-icons.catalog.json), so a test
+fails when a model changes and its picture does not. Run scripts/build_inventory_icon_bounds.py afterwards.
+"""
+from concurrent.futures import ProcessPoolExecutor
+import gzip
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+from build_item_icons import picture
+
+ROOT = Path(__file__).resolve().parents[1]
+CATALOG = ROOT / "packages/content/src/ship-part-icons.catalog.json"
+OUT = ROOT / "assets/runtime/ship-components/icons-r001"
+KIT = ROOT / "assets/source/ship-kit/orbital-r001/orbital.kit.gz"
+# Three textures of the ship kit come before its models.
+MAPS = 512 * 512 * 4 * 3
+# The longest side of a picture in pixels; a big part covers many squares of a bag.
+LONG_PX = 256
+TILT = 26
+# Degrees round the upright: what does the work shows. Guns point away from the mount, engines out of the hull.
+VIEW = {"weapon": 143, "other": -37}
+GUNS = re.compile(r"^(point-defense|autocannon|laser-cannon|railgun|missile-pod|flak-cannon|plasma-turret)\.")
+
+
+def models():
+    """Every ship part for sale: its bag squares and the model of the same name in the ship kit."""
+    wanted = json.loads(subprocess.check_output([ROOT / "node_modules/.bin/tsx", "-e", """
+        import {INVENTORY_DEFINITIONS} from './packages/content/src/inventory';
+        import {shipPart} from './packages/content/src/ship-part-items';
+        console.log(JSON.stringify(Object.fromEntries(INVENTORY_DEFINITIONS.flatMap(d => {
+          const part = shipPart(d.id);
+          return part ? [[part.id, [d.width, d.height]]] : [];
+        }))));"""], cwd=ROOT))
+    data = gzip.decompress(KIT.read_bytes())
+    pieces, at, found = json.loads((ROOT / "packages/render/src/prefab-ship/orbital-kit.json").read_text())["pieces"], MAPS, {}
+    for piece in pieces:
+        part = re.sub(r"^(drive|module)\.", "", piece["id"])
+        if part in wanted:
+            found[part] = {"cells": wanted[part], "model": piece["sha256"], "bytes": data[at:at + piece["bytes"]]}
+        at += piece["bytes"]
+    if found.keys() != wanted.keys():
+        raise SystemExit(f"No model for {sorted(wanted.keys() - found.keys())}")
+    return found
+
+
+def bake(job):
+    part, spec = job
+    if hashlib.sha256(spec["bytes"]).hexdigest() != spec["model"]:
+        raise SystemExit(f"{part}: not the pinned model")
+    with tempfile.NamedTemporaryFile(suffix=".glb", dir=OUT) as model:
+        model.write(spec["bytes"])
+        model.flush()
+        view = VIEW["weapon" if GUNS.match(part) else "other"]
+        # `picture` counts from the left side of a hand item.
+        image = picture(part, Path(model.name), {}, spec["cells"], -108 - view, TILT, LONG_PX // max(spec["cells"]))
+    file = OUT / f"{part}.webp"
+    image.save(file, quality=90, method=6)
+    return part, {"sha256": hashlib.sha256(file.read_bytes()).hexdigest(), "model": spec["model"]}
+
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    jobs = models()
+    old = json.loads(CATALOG.read_text())["parts"] if CATALOG.exists() else {}
+    kept = {k: v for k, v in old.items() if k in jobs}
+    todo = [(k, v) for k, v in jobs.items() if not sys.argv[1:] or k in sys.argv[1:]]
+    with ProcessPoolExecutor(3) as pool:
+        kept |= dict(pool.map(bake, todo))
+    CATALOG.write_text(json.dumps({"parts": dict(sorted(kept.items()))}, indent=2) + "\n")
+    print(len(todo), "pictures;", len(kept), "in the catalogue")
+
+
+if __name__ == "__main__":
+    main()
