@@ -13,6 +13,7 @@ import {
   resetTestShip,
   setShipAmmoTest,
 } from "./ship-rearm";
+import { shipAmmoPrice } from "@sidereal/content/ship-ammunition";
 import { expect, test, vi } from "vitest";
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -52,6 +53,7 @@ import {
   prefabEvaModel,
 } from "@sidereal/sim/eva";
 import { ARMOUR_HP } from "@sidereal/sim/structure-strike";
+const MISSILE = shipAmmoPrice("missile-std");
 
 vi.mock("spacetimedb/server", () => {
   const chain: any = new Proxy({}, { get: () => () => chain });
@@ -719,7 +721,7 @@ function serviceFixture(prefab = prefabById("rj.m.marauder")!) {
     characterId: f.actor.id,
     owner,
     revision: 1n,
-    credits: 1000n,
+    credits: 3000n,
   });
   db.stores = new Map<string, number>([
     ["ship-ammo-missile-std", 3],
@@ -754,7 +756,7 @@ test("missile reload consumes only matching units up to capacity and keeps fract
   expect(ownShipRearm(ctx)[0]).toMatchObject({
     missilesLeft: 1,
     missileSpares: 3,
-    missilePrice: 400,
+    missilePrice: 8 * MISSILE,
   });
   rearmShip(ctx, reload);
   rearmShip(ctx, reload);
@@ -792,7 +794,7 @@ test("hosted station rechecks motion, active radius, quote and wallet before deb
     ...reload,
     source: "station",
     stationId: "host",
-    expectedPrice: 400,
+    expectedPrice: 8 * MISSILE,
   };
   expect(ownRearmStation(ctx)[0].stationId).toBe("host");
   motion.x = 81;
@@ -807,9 +809,9 @@ test("hosted station rechecks motion, active radius, quote and wallet before deb
   hosted.lifecycle = "active";
   expect(() => rearmShip(ctx, { ...buy, expectedPrice: 1 })).toThrow(/quote/);
   const wallet = db.characterWallet.characterId.find("pilot");
-  wallet.credits = 399n;
+  wallet.credits = BigInt(8 * MISSILE - 1);
   expect(() => rearmShip(ctx, buy)).toThrow(/credits/);
-  wallet.credits = 400n;
+  wallet.credits = BigInt(8 * MISSILE);
   rearmShip(ctx, buy);
   rearmShip(ctx, buy);
   expect(ownShipRearm(ctx)[0]).toMatchObject({
@@ -848,7 +850,7 @@ test("pre-upgrade spent mass can be restored with compatible stored missiles", (
   db.shipReserve.insert({ key: "wren/ammo", spentGrams: 360000n });
   rearmShip(ctx, reload);
   expect(ownShipRearm(ctx)[0]).toMatchObject({
-    missilePrice: 250,
+    missilePrice: 5 * MISSILE,
     missileSpares: 0,
   });
 });
@@ -885,10 +887,10 @@ test("Marauder rotating guns debit different calibres and reload from the same m
     ammoLeft: 4996,
     lastFiredMicros: 1000000n,
   });
-  expect(ownShipRearm(ctx)[0]).toMatchObject({ gunPrice: 6, missilesLeft: 2 });
+  expect(ownShipRearm(ctx)[0]).toMatchObject({ gunPrice: 14, missilesLeft: 2 });
   db.stores.set("ship-ammo-flak-40mm", 1);
   rearmShip(ctx, { ...reload, bank: "guns" });
-  expect(ownShipRearm(ctx)[0].gunPrice).toBe(2);
+  expect(ownShipRearm(ctx)[0].gunPrice).toBe(4);
   expect(read("guns")?.ammoLeft).toBe(4999);
   db.stores.set("ship-ammo-ac-30mm", 1);
   rearmShip(ctx, { ...reload, bank: "guns", operationId: "ac" });
@@ -2057,7 +2059,7 @@ test("Bastion range reset recovers a disabled helm and both banks without a pilo
   expect(db.shipReserve.key.find("other/ammo").spentGrams).toBe(1000n);
   for (const slot of ["ammo", "mag"])
     expect(db.shipReserve.key.find(shipId + "/" + slot).spentGrams).toBe(0n);
-  expect(db.characterWallet.characterId.find(actor.id).credits).toBe(1000n);
+  expect(db.characterWallet.characterId.find(actor.id).credits).toBe(3000n);
   expect(db.stores.get("ship-ammo-missile-std")).toBe(3);
   expect(seat.occupantId).toBe("");
   expect(db.shieldSector.key.find(shipId + "|0")).toMatchObject({

@@ -6,6 +6,11 @@
  * slot, and non-straddling slot placement across stocking, take, return, and equip-swap paths.
  */
 import { CHARACTER_EQUIPMENT_SLOTS } from "@sidereal/content/character-components";
+import {
+  RACK_KINDS,
+  rackKindOf,
+  type RackKind,
+} from "@sidereal/content/rack-kinds";
 import { itemSize, type GridDefinition, type GridItem } from "./inventory";
 
 export const CONTAINER_SLOT_POLICY_SCHEMA =
@@ -27,6 +32,8 @@ export interface ContainerSlotSpec {
   readonly allowedDefinitionIds?: readonly string[];
   readonly allowedCategories?: readonly string[];
   readonly allowedEquipSlots?: readonly string[];
+  /** The kinds of weapon or tool the hooks here are made for. */
+  readonly allowedKinds?: readonly RackKind[];
   readonly allowNestedStorage?: boolean;
   readonly allowReservoir?: boolean;
 }
@@ -35,7 +42,11 @@ export interface ContainerSlotPolicy {
   readonly schema: typeof CONTAINER_SLOT_POLICY_SCHEMA;
   readonly fixtureKind: string;
   readonly maxItemsPerSlot: 1;
-  readonly maxQuantityPerSlot: 1;
+  /** One thing in each place. A shelf also takes a stack. */
+  readonly maxQuantityPerSlot: number;
+  /** A suit stand changes only these body slots, and any other it holds something
+   * for. Without it the whole outfit changes places. */
+  readonly swapSlots?: readonly string[];
   readonly allowedDefinitionIds?: readonly string[];
   readonly allowedCategories?: readonly string[];
   readonly allowedEquipSlots?: readonly string[];
@@ -105,6 +116,74 @@ export function buildSuitLockerPolicy(
   };
 }
 
+export const WEAPON_RACK_KIND = "weapon-rack";
+export const GOODS_SHELF_KIND = "goods-shelf";
+/** A stack on a shelf may be as large as the largest of the game. */
+export const SHELF_STACK = 999;
+/** One place in a row: its size in cells, and what may go there. */
+export type PlaceSpec = Omit<ContainerSlotSpec, "slotId" | "x" | "y">;
+
+/** Places in rows, as they are on the furniture. */
+export function buildPlacesPolicy(
+  fixtureKind: string,
+  rows: readonly (readonly PlaceSpec[])[],
+  maxQuantityPerSlot = 1,
+): Omit<DisplayFixturePreset, "maxMassKg"> {
+  let width = 0,
+    y = 0;
+  const slots: ContainerSlotSpec[] = [];
+  for (const row of rows) {
+    let x = 0;
+    for (const place of row) {
+      slots.push({ slotId: `place-${slots.length + 1}`, x, y, ...place });
+      x += place.width;
+    }
+    width = Math.max(width, x);
+    y += Math.max(...row.map(({ height }) => height));
+  }
+  const policy: ContainerSlotPolicy = {
+    schema: CONTAINER_SLOT_POLICY_SCHEMA,
+    fixtureKind,
+    maxItemsPerSlot: 1,
+    maxQuantityPerSlot,
+    slots,
+  };
+  validateContainerSlotPolicy(policy, { width, height: y });
+  return { width, height: y, policy };
+}
+/** A place on a rack takes these kinds of weapon, and is as large as the largest. */
+export function rackPlace(
+  kinds: readonly RackKind[],
+  /** Guns stand on end, muzzle up. */
+  upright = false,
+): PlaceSpec {
+  const width = Math.max(...kinds.map((kind) => RACK_KINDS[kind].width)),
+    height = Math.max(...kinds.map((kind) => RACK_KINDS[kind].height));
+  return {
+    ...(upright ? { width: height, height: width } : { width, height }),
+    allowedKinds: kinds,
+  };
+}
+/** The hooks of a rack in rows, one kind of weapon for each. */
+export function buildWeaponRackPolicy(
+  rows: readonly (readonly RackKind[])[],
+  upright = false,
+): DisplayFixturePreset {
+  const rack = buildPlacesPolicy(
+    WEAPON_RACK_KIND,
+    rows.map((row) => row.map((kind) => rackPlace([kind], upright))),
+  );
+  return { ...rack, maxMassKg: 20 * rack.policy.slots.length };
+}
+/** "Long guns only", or nothing for a place that takes anything. */
+export function slotRule(slot: ContainerSlotSpec): string | undefined {
+  if (!slot.allowedKinds) return undefined;
+  const words = slot.allowedKinds.map((kind) => RACK_KINDS[kind].many),
+    last = words.pop()!,
+    text = words.length ? `${words.join(", ")} and ${last}` : last;
+  return `${text[0]!.toUpperCase()}${text.slice(1)} only`;
+}
+
 const VALID_ID_RE = /^[a-zA-Z0-9:._-]{1,80}$/;
 
 function validStringList(list: unknown): list is readonly string[] {
@@ -141,10 +220,16 @@ export function validateContainerSlotPolicy(
   ) {
     throw new Error("Invalid container slot policy schema or fixtureKind");
   }
-  if (policy.maxItemsPerSlot !== 1 || policy.maxQuantityPerSlot !== 1) {
-    throw new Error(
-      "Container slot policy requires 1 item UUID and quantity 1 per slot",
-    );
+  if (
+    policy.maxItemsPerSlot !== 1 ||
+    !Number.isInteger(policy.maxQuantityPerSlot) ||
+    policy.maxQuantityPerSlot < 1 ||
+    policy.maxQuantityPerSlot > SHELF_STACK
+  ) {
+    throw new Error("Container slot policy requires 1 item UUID per slot");
+  }
+  if (policy.swapSlots !== undefined && !validStringList(policy.swapSlots)) {
+    throw new Error("Invalid container slot policy swapSlots");
   }
   if (
     policy.allowedDefinitionIds !== undefined &&
@@ -224,6 +309,17 @@ export function validateContainerSlotPolicy(
       !validStringList(slot.allowedEquipSlots)
     ) {
       throw new Error(`Invalid allowedEquipSlots on slot ${slot.slotId}`);
+    }
+    if (
+      slot.allowedKinds !== undefined &&
+      !(
+        validStringList(slot.allowedKinds) &&
+        (slot.allowedKinds as readonly string[]).every((kind) =>
+          Object.hasOwn(RACK_KINDS, kind),
+        )
+      )
+    ) {
+      throw new Error(`Invalid allowedKinds on slot ${slot.slotId}`);
     }
     for (let j = 0; j < i; j++) {
       const other = policy.slots[j];
@@ -372,6 +468,15 @@ export function checkDefinitionCompatibleWithSlot(
       code: "slot-incompatible",
       message: `Item ${definition.id} equipment slot is not allowed in slot ${slot.slotId}`,
     };
+  }
+  if (slot.allowedKinds) {
+    const kind = rackKindOf(definition);
+    if (!kind || !slot.allowedKinds.includes(kind))
+      return {
+        ok: false,
+        code: "slot-incompatible",
+        message: slotRule(slot)!,
+      };
   }
   const requiredSize = slot.sizeClass ?? "any";
   if (requiredSize !== "any") {

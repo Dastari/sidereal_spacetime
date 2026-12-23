@@ -29,6 +29,8 @@ export interface GridDefinition {
   equipSlot?: string;
   maxStack?: number;
   category?: string;
+  twoHanded?: boolean;
+  pose?: "pistol" | "rifle";
   storage?: { width: number; height: number; maxMassKg: number };
   reservoir?: { capacityLitres: number; liquidType: string };
 }

@@ -8,7 +8,6 @@ import { stationStructure } from "@sidereal/sim/station-structure";
 import { serviceTestUi } from "@sidereal/canvas-ui/test-ui";
 import {
   DRONE_ARMOUR_CHOICES,
-  openArmouryService,
   openDroneService,
   stationFixtureAction,
   watchNotice,
@@ -44,6 +43,10 @@ it("offers each case, the consoles and the board from beside them", () => {
     expect(action?.service, id).toBe("armoury");
     expect(armouryOf(hosted).get(action!.id)!.room).toBe(crate.room);
   }
+  // What hangs in a rack changes, so the prompt does not name it.
+  expect(stationFixtureAction(beside("armoury/rack.gun-1"))?.label).toBe(
+    "Gun rack",
+  );
   const near = (deck: number, x: number, y: number) =>
     stationFixtureAction({ station, deck, x, y })?.label;
   expect(near(2, 114, 46.2)).toBe("Drone console");
@@ -176,98 +179,6 @@ it("names the drone and the weapon of each fall, not their ids", () => {
   expect(all).toContain("Trooper 2");
   expect(all).toContain(inventoryDefinition("carbine")!.name);
   expect(all).toContain("close up");
-});
-
-/** Everything the window writes. */
-function words(service: ReturnType<typeof openArmouryService>) {
-  const painted: string[] = [],
-    ui = serviceTestUi({});
-  const { ctx } = ui;
-  Object.assign(ui, {
-    ctx: new Proxy(ctx, {
-      get: (target, key) =>
-        key === "fillText"
-          ? (text: string) => void painted.push(text)
-          : Reflect.get(target, key),
-    }),
-  });
-  ui.text = ((text: string) => void painted.push(text)) as typeof ui.text;
-  service.display.draw(ui);
-  return painted.join(" ");
-}
-
-it("takes from the case in reach and gives everything back", async () => {
-  const reducers = {
-    takeFromArmoury: vi.fn(() => Promise.resolve()),
-    returnTestItems: vi.fn(() => Promise.resolve()),
-  };
-  const [id, crate] = [...crates].find(
-      ([, c]) => c.entries[0]!.group === "weapon",
-    )!,
-    entry = crate.entries[0]!;
-  const held = {
-    id: "item",
-    definitionId: entry.items[0],
-    equipmentSlot: "hand",
-    containerId: "",
-  };
-  let testing: { itemId: string }[] = [],
-    here = beside(id);
-  const service = openArmouryService(
-    {
-      isActive: true,
-      reducers,
-      db: db({
-        ownTestItems: () => testing,
-        ownInventoryItems: () => [
-          held,
-          { id: "worn", definitionId: "field-pack", equipmentSlot: "back" },
-          { id: "packed", definitionId: "field-pack", containerId: "bag" },
-        ],
-        ownInventoryState: () => [{ revision: 4n, pocketsId: "pockets" }],
-        ownInventoryContainers: () => [
-          { id: "bag", parentItemId: "worn", carried: true },
-          { id: "spare", parentItemId: "packed", carried: true },
-          { id: "floor", parentItemId: "", carried: false },
-        ],
-      }),
-    } as never,
-    vi.fn(),
-    vi.fn(),
-    () => here,
-    () => id,
-  );
-  const card = `armoury-${entry.id}`;
-  expect(shown(service).get("armoury-return")!.off).toBe(true);
-  shown(service).get(card)!.run();
-  expect(reducers.takeFromArmoury).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({
-      crateId: id,
-      entryId: entry.id,
-      expectedRevision: 4n,
-    }),
-  );
-  await vi.waitFor(() => expect(shown(service).get(card)!.off).toBe(false));
-  // An own copy of the item does not count: only a test copy is "had".
-  testing = [{ itemId: "item" }];
-  expect(shown(service).get(card)!.off).toBe(true);
-  expect(words(service)).toContain("In your hands");
-  // Put away, the window says where, and it can be taken out again.
-  Object.assign(held, { equipmentSlot: "", containerId: "spare" });
-  expect(shown(service).get(card)!.off).toBe(false);
-  expect(words(service)).toContain("In a packed bag");
-  held.containerId = "bag";
-  expect(words(service)).toContain("In your backpack");
-  held.containerId = "pockets";
-  expect(words(service)).toContain("In your pockets");
-  held.containerId = "floor";
-  expect(words(service)).toContain("Put down nearby");
-  expect(shown(service).get(card)!.off).toBe(true);
-  shown(service).get("armoury-return")!.run();
-  expect(reducers.returnTestItems).toHaveBeenCalledOnce();
-  testing = [];
-  here = { ...beside(id), x: 144, y: 30 };
-  await vi.waitFor(() => expect(shown(service).get(card)!.off).toBe(true));
 });
 
 it("has every armoury entry in some case", () => {

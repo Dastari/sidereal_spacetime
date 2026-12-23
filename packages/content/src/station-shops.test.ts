@@ -17,6 +17,8 @@ import { PROVISIONS } from "./provisions";
 import { KEYSTONE_PLAN } from "./station-plan";
 import {
   buildShopOffers,
+  SHOP_BUY_LIMIT,
+  SHOP_METALS,
   shopGoods,
   shopModels,
   shopOffers,
@@ -135,7 +137,7 @@ describe("station shops", () => {
     );
     expect(levels).toEqual(new Set([1, 10]));
   });
-  it("neither sells nor buys faction Uniques, issued uniforms and factory goods", () => {
+  it("neither sells nor buys faction Uniques, issued uniforms and most factory goods", () => {
     const issued = INVENTORY_DEFINITIONS.filter(({ id }) =>
       Object.entries(ARSENAL_PARTS).some(
         ([part, { issue }]) =>
@@ -148,7 +150,7 @@ describe("station shops", () => {
     const never = [
       ...issued.map((d) => d.id),
       ...FACTION_UNIQUES.map((g) => g.id),
-      ...FACTORY_GOODS_IDS,
+      ...FACTORY_GOODS_IDS.filter((id) => !SHOP_METALS.includes(id)),
     ];
     for (const { id } of issued)
       expect(shopGoods(inventoryDefinition(id)!), id).toBeUndefined();
@@ -158,6 +160,22 @@ describe("station shops", () => {
         never.filter((id) => sold.has(id)),
         shop.id,
       ).toEqual([]);
+    }
+  });
+  it("sells the metal for a small production line in the general store only", () => {
+    const sellers = STATION_SHOPS.filter((s) =>
+      shopOffers(s).some((o) => SHOP_METALS.includes(o.definitionId)),
+    );
+    expect(sellers.map((s) => s.id)).toEqual(["general"]);
+    const metals = shopOffers(sellers[0]!).filter((o) => o.goods === "metal");
+    expect(metals.map((o) => o.definitionId)).toEqual(SHOP_METALS);
+    for (const metal of metals) {
+      expect(metal).toMatchObject({ section: "Metal", price: 4 });
+      expect(metal.freight).toBeUndefined();
+      // Whole stacks, and enough for several lines of about 40.
+      const stack = inventoryDefinition(metal.definitionId)!.maxStack!;
+      expect(SHOP_BUY_LIMIT % stack).toBe(0);
+      expect(metal.full).toBeGreaterThanOrEqual(100);
     }
   });
   it("keeps fine and legendary pieces off the shelves", () => {

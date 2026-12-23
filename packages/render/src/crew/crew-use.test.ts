@@ -360,3 +360,26 @@ it("keeps its head below the upper bunk on the way in and out", async () => {
   }
   body.crew.dispose();
 }, 60000);
+
+it("sits bent forward on the edge of a lower bunk, clear of the upper one", async () => {
+  const body = await standing();
+  // As the ships have it: the mattress at 0.48 gives way to 0.42, and the next bunk is 0.58 above.
+  const height = 0.42,
+    above = 0.48 + 0.58,
+    edge = -0.17;
+  const use = { kind: "bench", height, behind: edge, under: true } as const;
+  body.step({ use }, 100);
+  for (const p of body.skin(/^(head|hair|neck|chest|spine)/))
+    if (p.z > edge) expect(p.y).toBeLessThan(above - 0.1);
+  const hips = lowest(body.skin(/^pelvis/).filter((p) => p.z > edge)) - height;
+  expect(hips).toBeGreaterThan(-0.005);
+  expect(hips).toBeLessThan(0.03);
+  for (const side of ["R", "L"])
+    expect(
+      Math.abs(lowest(body.skin(new RegExp(`^(foot|toe).${side}`)))),
+    ).toBeLessThan(0.015);
+  body.step({}, 90);
+  expect(body.jump()).toBeLessThan(0.075);
+  expect(body.crew.activeClips).toEqual(["idle"]);
+  body.crew.dispose();
+}, 60000);
