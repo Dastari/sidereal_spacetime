@@ -46,6 +46,9 @@ export interface ShipTheme {
   defaultEmblem: EmblemId;
   /** Engine plume colour (presentation only). */
   plume: [number, number, number];
+  /** How much the hull plastic mirrors, 1 unless set. A dark paint needs less: the
+   * star's reflection on it is brighter than the paint and turns it silver. */
+  gloss?: number;
   /** Pattern band on large outer plates; only some factions have one. */
   pattern?: SurfacePattern;
   /** Only the faction's own ships and issue wear it and show its emblem. Players
@@ -276,9 +279,10 @@ export const SHIP_THEMES: Record<ShipThemeId, ShipTheme> = {
     "security",
     "Common Watch (security)",
     {
-      // Near-black navy with white checks (owner choice 2026-12-23).
-      primary: [0.0123, 0.0152, 0.0242],
-      secondary: [0.00439, 0.00561, 0.00913],
+      // Dark navy with white checks (owner choice 2026-12-23). In the game's light a
+      // near-black one turns grey, as it did on the uniforms.
+      primary: [0.008, 0.0176, 0.0782],
+      secondary: [0.0033, 0.006, 0.0212],
       accent: [0.855, 0.88, 0.913],
       trim: [0.171, 0.195, 0.242],
       metal: [0.266, 0.309, 0.381],
@@ -292,6 +296,7 @@ export const SHIP_THEMES: Record<ShipThemeId, ShipTheme> = {
     },
     {
       wear: 0,
+      gloss: 0.3,
       wearColour: [0.05, 0.05, 0.055],
       inkOnDark: [0.855, 0.88, 0.913],
       inkOnLight: [0.007, 0.0103, 0.0222],

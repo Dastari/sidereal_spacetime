@@ -34,6 +34,10 @@ function fakeFx() {
     feel: {
       reload: vi.fn(),
       stunned: vi.fn(),
+      burning: vi.fn(),
+      shielded: vi.fn(),
+      knocked: vi.fn(),
+      groundFault: vi.fn(),
       fuse: vi.fn(),
       blast: vi.fn(),
       handle: vi.fn(),
@@ -96,6 +100,57 @@ describe("combat FX from accepted combat actions", () => {
     combat.dispose();
     scene.dispose();
     engine.dispose();
+  });
+
+  it("draws a fire, a shield and a knock-out for as long as the server says", () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const fx = fakeFx();
+    const body = { root: new TransformNode("body", scene) };
+    let clock = 1000;
+    vi.spyOn(performance, "now").mockImplementation(() => clock);
+    const combat = createCombatFx(
+      scene,
+      new TransformNode("ship", scene),
+      fx as never,
+      (id) => (id === "drone" ? (body as never) : undefined),
+    );
+    const row = (effect: string, endsAt: number, targetId = "drone") => ({
+      key: `${targetId}|${effect}@1`,
+      targetId,
+      effect,
+      endsAt,
+    });
+    const fire = row("burning", 4000);
+    combat.syncEffects([fire, row("shield", 6000, "out of sight")]);
+    combat.syncEffects([fire]);
+    expect(fx.feel.burning).toHaveBeenCalledTimes(1);
+    expect(fx.feel.shielded).not.toHaveBeenCalled();
+    const at = fx.feel.burning.mock.calls[0][1];
+    expect(at()).toBe(body.root.position);
+    clock = 4000;
+    expect(at()).toBeUndefined();
+    // A shield that is used up ends with its row.
+    combat.syncEffects([
+      row("shield", 9000),
+      row("knockout", 5000),
+      row("groundfault", 4700),
+    ]);
+    expect(fx.feel.groundFault).toHaveBeenCalledWith(
+      "drone",
+      body.root.position,
+      3.5,
+    );
+    expect(fx.feel.knocked).toHaveBeenCalledTimes(1);
+    expect(fx.feel.stunned).toHaveBeenCalledTimes(1);
+    const shield = fx.feel.shielded.mock.calls[0][1];
+    expect(shield()).toBeTruthy();
+    combat.syncEffects([]);
+    expect(shield()).toBeUndefined();
+    combat.dispose();
+    scene.dispose();
+    engine.dispose();
+    vi.restoreAllMocks();
   });
 
   it("a swing says whether it struck; a thrown charge blasts at the server's detonation", () => {

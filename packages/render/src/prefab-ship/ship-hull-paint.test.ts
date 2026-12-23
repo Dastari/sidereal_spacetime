@@ -119,7 +119,7 @@ function patterns(root: TransformNode) {
     const paint =
       mesh.material?.pluginManager?.getPlugin<PatternPaint>("PatternPaint");
     if (paint && marks?.some((v, i) => i % 3 === 2 && v > 0))
-      shown.set(mesh.material!.name, !!paint.mean());
+      shown.set(mesh.material!.name, !!paint.getPattern());
   }
   return [...shown.values()];
 }

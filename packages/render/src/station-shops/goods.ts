@@ -22,7 +22,6 @@ import {
 } from "@sidereal/content/inventory";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import type { StationShop } from "@sidereal/content/station-shops";
-import { componentVisualUrl } from "@sidereal/content/ship-prefab-catalog";
 import { shipPart } from "@sidereal/content/ship-part-items";
 import { CREW_STUDY, crewStudyPartFile } from "@sidereal/content/crew-study";
 import { provision } from "@sidereal/content/provisions";
@@ -35,6 +34,7 @@ import type {
 import { flightlinePaint, loadFlightlinePart } from "../crew/crew-flightline";
 import { studyMaterials } from "../crew/crew-study-materials";
 import { groundItemMeshUrl } from "../ground-items";
+import { fleetBytes, fleetModel } from "../prefab-ship/fleet-components";
 import { stationFurnitureIsNear } from "../station/furniture";
 import { bake, dress, type Finishes, type GoodsBox, type Model } from "./bake";
 import { createShopKeepers } from "./keeper";
@@ -94,17 +94,6 @@ export function seatGood(
 /** A figure on its round plinth fits under the lamp of the stand. */
 const FIGURE_SCALE = 0.94;
 
-/** Ship parts whose published model set has no file for them yet. */
-const NO_MODEL = new Set([
-  "solar-array.sm",
-  "solar-array.md",
-  "aux-generator.sm",
-  "heat-sink.sm",
-  "heat-sink.md",
-  "railgun.md",
-  "missile-pod.sm",
-  "shield-generator.sm",
-]);
 /** A piece of clothing or armour in its own colours, as on a body. */
 async function wornModel(scene: Scene, id: string) {
   const { palette = {}, families } = CREW_STUDY.parts[id]!;
@@ -117,14 +106,15 @@ async function wornModel(scene: Scene, id: string) {
   studyMaterials(asset.materials, palette, families);
   return asset;
 }
-/** The file that shows a good which is not worn. */
-function modelOf(d: InventoryDefinition): string | undefined {
-  if (provision(d.id) || foldedColors(d)) return undefined;
+/** What shows a good that is not worn: the address of a file or, for a part of
+ * a ship, the bytes that the ships themselves are drawn from. */
+function modelOf(
+  d: InventoryDefinition,
+): string | Promise<Uint8Array> | undefined {
   const part = shipPart(d.id);
-  if (!part) return groundItemMeshUrl(d);
-  return part.art.glb && !NO_MODEL.has(part.id)
-    ? componentVisualUrl(part.id)
-    : undefined;
+  const kit = part && fleetModel(part.id);
+  if (kit) return fleetBytes(kit.sha256, kit.bytes);
+  return provision(d.id) || foldedColors(d) ? undefined : groundItemMeshUrl(d);
 }
 
 /** Grey bodies of the furniture, one per kind, until the kit has them. */
@@ -212,9 +202,9 @@ export function createShopGoods(scene: Scene) {
   }
   async function load(d: InventoryDefinition): Promise<Model | undefined> {
     const worn = foldedColors(d) ? undefined : wornPart(d);
-    const url = worn ? undefined : modelOf(d);
+    const source = worn ? undefined : modelOf(d);
     const name = `shop-model:${d.id}`;
-    if (!url && !worn) {
+    if (!source && !worn) {
       const meshes = await standIn(scene, d);
       const baked =
         disposed || !meshes.length
@@ -228,7 +218,7 @@ export function createShopGoods(scene: Scene) {
         ? await wornModel(scene, worn)
         : await SceneLoader.LoadAssetContainerAsync(
             "",
-            url!,
+            await source!,
             scene,
             undefined,
             ".glb",
