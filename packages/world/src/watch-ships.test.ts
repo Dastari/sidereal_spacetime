@@ -41,19 +41,16 @@ const offers = (id: string) =>
     closed: new Set(),
   });
 
-test("the patrol ship fits every collar of Keystone", () => {
-  expect(
-    offers("cw.s.patrol")
-      .filter(({ kind, state }) => kind === "collar" && state === "free")
-      .map(({ berthId }) => berthId),
-  ).toEqual(["N1", "N2", "N3", "N4"]);
-  // Like the Orion Crest it is built on, the cutter has no working airlock yet.
-  expect(
-    offers("cw.m.cutter").filter(
-      ({ kind, state }) => kind === "collar" && state === "free",
-    ),
-  ).toEqual([]);
-});
+test.each(["cw.s.patrol", "cw.m.cutter"])(
+  "%s fits every collar of Keystone",
+  (id) => {
+    expect(
+      offers(id)
+        .filter(({ kind, state }) => kind === "collar" && state === "free")
+        .map(({ berthId }) => berthId),
+    ).toEqual(["N1", "N2", "N3", "N4"]);
+  },
+);
 
 test("a ship of the Watch is known by its design", () => {
   for (const { id } of WATCH_SHIPS) expect(isWatchShip({ db }, id)).toBe(true);
