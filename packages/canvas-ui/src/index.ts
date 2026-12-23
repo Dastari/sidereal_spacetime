@@ -2394,6 +2394,11 @@ export function createGameUI(
   };
   return {
     invalidate: () => ui.invalidate(),
+    /** The game goes on while another tool has the screen. */
+    setVisible(visible: boolean) {
+      if (ui.layer) ui.layer.isEnabled = visible;
+      ui.invalidate();
+    },
     paintMetrics(): CanvasUIPaintMetrics {
       const metrics = ui.paintMetrics?.();
       return metrics
