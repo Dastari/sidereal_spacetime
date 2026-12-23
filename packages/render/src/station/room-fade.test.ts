@@ -69,3 +69,13 @@ it("covers the room, its outer walls, the edge of its floor and what hangs above
   expect(minimumWorld.y).toBeCloseTo(-1);
   expect(maximumWorld.y).toBeGreaterThan(4);
 });
+it("leaves the wall to a room that shows alone", () => {
+  // The gallery lies south of the ring, with a wall between them.
+  fade.update(new Set(["ring", "v-atrium", "view"]), "ring", 0.1);
+  const mesh = scene.meshes.find((m) => m.isEnabled())!,
+    { minimumWorld, maximumWorld } = (mesh.computeWorldMatrix(true),
+    mesh.getBoundingInfo()).boundingBox;
+  // North is -z. The south wall has nothing behind it.
+  expect(minimumWorld.z).toBeCloseTo(-54);
+  expect(maximumWorld.z).toBeGreaterThan(-46 + STATION_WALL_HALF_M);
+});
