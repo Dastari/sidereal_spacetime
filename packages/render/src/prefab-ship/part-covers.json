@@ -1,0 +1,29 @@
+{
+  "revision": "covers-r001",
+  "pieces": [
+    {
+      "part": "radiator.md",
+      "sha256": "284bb72f2694021a84599e586af307aae76721d64349dec061466577511e86b8",
+      "triangles": 1188,
+      "bytes": 57888
+    },
+    {
+      "part": "rcs.md",
+      "sha256": "fca1ea752c1b8de2e95ccbc107b1128d37d454af6047b1ee12e45c3143e3d532",
+      "triangles": 740,
+      "bytes": 35216
+    },
+    {
+      "part": "sensor-dish.sm",
+      "sha256": "0bcb3d99e76777d662fce93abe674338bee54cbfc6c787fb23a27d436024c028",
+      "triangles": 1140,
+      "bytes": 56836
+    },
+    {
+      "part": "thrust-block.sm",
+      "sha256": "8477e6d14b6c7b4159ebd718103df92afaa9a1345f17691c60f91e7a40e6e185",
+      "triangles": 988,
+      "bytes": 45808
+    }
+  ]
+}
