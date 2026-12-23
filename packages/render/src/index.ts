@@ -2449,7 +2449,10 @@ async function buildWorld(
     });
     prefabView?.updatePanels(state.shipLogic?.panels, Date.now());
     camera.getViewMatrix(true);
-    if (stationVessel) surround.prepare();
+    if (stationVessel) {
+      surround.prepare();
+      surround.berths(docksNow?.ships);
+    }
     const seenFromInside = () =>
       vesselPresented && state.interior && !state.eva && !focusedBodyId
         ? stationVessel?.inside(state)

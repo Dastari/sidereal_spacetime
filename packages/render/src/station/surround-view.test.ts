@@ -38,8 +38,7 @@ function look(
         number,
       ];
   let leaves = -1,
-    sky = false,
-    below: number | undefined;
+    sky = false;
   for (let i = 0; i < counts.x; i++) {
     const [x, z, c, s] = row("roomPlace", i),
       [halfU, halfV, from, to] = row("roomSize", i),
@@ -62,7 +61,7 @@ function look(
   }
   for (let i = 0; i < counts.y; i++) {
     const [ax, az, bx, bz] = row("openingEnds", i),
-      [floor, shown, top, drawn] = row("openingSize", i),
+      [floor, , top, drawn] = row("openingSize", i),
       width = Math.hypot(bx - ax, bz - az),
       [ux, uz] = [(bx - ax) / width, (bz - az) / width],
       out = (x: number, z: number) => (z - az) * ux - (x - ax) * uz,
@@ -84,23 +83,19 @@ function look(
       )
         sky = true;
     }
-    const ground = at((floor - eye.y) / dir.y),
-      away = out(ground.x, ground.z),
-      side = Math.abs(along(ground.x, ground.z) - width / 2) - width / 2;
-    if (
-      dir.y < 0 &&
-      away > 0 &&
-      away < 75 &&
-      side < 2 + away * 0.35 &&
-      shown > 0.5
-    )
-      below = Math.min(below ?? 0, floor);
   }
-  const black = Math.max(
-    leaves,
-    below === undefined ? 0 : (below - 5 - eye.y) / dir.y,
-  );
-  return { sky, black, ships: below !== undefined };
+  let under = 0;
+  for (let i = 0; i < 16; i++) {
+    const [x, z, outX, outZ] = row("shipPlace", i),
+      [half, long, floor] = row("shipSize", i),
+      ground = (floor - eye.y) / dir.y,
+      at = eye.add(dir.scale(ground)),
+      away = (at.x - x) * outX + (at.z - z) * outZ,
+      side = Math.abs((at.z - z) * outX - (at.x - x) * outZ);
+    if (half > 0 && dir.y < 0 && away > -5 && away < long && side < half)
+      under = Math.max(under, ground - 5 / dir.y);
+  }
+  return { sky, black: Math.max(leaves, under), ships: under > 0 };
 }
 
 describe("what a player on the station sees of the outside, zoomed out", () => {
@@ -206,9 +201,31 @@ describe("what a player on the station sees of the outside, zoomed out", () => {
     from(270);
     expect(surround.skyless).toBe(false);
   });
+  it("hides a ship outside that is not docked, and the empty gates", () => {
+    const { surround, from } = stand(2, [100, 134]);
+    surround.berths([
+      { berthId: "N1", phase: "assigned" },
+      // Another room's ship, out of view.
+      { berthId: "L1", phase: "docked" },
+    ]);
+    for (const degrees of [270, 0, 90, 180]) {
+      const eye = from(degrees);
+      for (const [x, y, z] of [
+        [100, 143, 1],
+        [100, 160, 4],
+        [80, 165, 3],
+        [134, 142, 1],
+      ] as const) {
+        const way = new Vector3(x, z, -y).subtract(eye),
+          { sky, black } = look(surround, way.normalizeToNew());
+        expect(sky || black < way.length(), `${degrees}: ${x},${y}`).toBe(true);
+      }
+    }
+  });
   it("shows a docked ship over the wall, on black", () => {
-    const { surround, from } = stand(2, [100, 134]),
-      eye = from(270),
+    const { surround, from } = stand(2, [100, 134]);
+    surround.berths([{ berthId: "N1", phase: "docked" }]);
+    const eye = from(270),
       way = new Vector3(100, 3, -150).subtract(eye),
       { sky, black, ships } = look(surround, way.normalizeToNew());
     expect({ sky, ships }).toEqual({ sky: false, ships: true });
