@@ -1310,6 +1310,7 @@ export function createGameUI(
             (i) => i.equipmentSlot === "back",
           ),
           avoid: hudReadings && [hudReadings],
+          appearance,
         },
       );
     else dismissGroundLootMenu(ui);

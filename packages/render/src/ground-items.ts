@@ -7,6 +7,7 @@ import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import { Vector3, Matrix } from "@babylonjs/core/Maths/math.vector";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { itemModel, wornModel } from "@sidereal/content/item-models";
+import { looseLook, type CrewAppearance } from "./crew/appearance";
 import { loadWornItem } from "./crew/worn-item-view";
 import { placeItemModel } from "./item-model-view";
 export type GroundItem = {
@@ -31,9 +32,13 @@ export function groundItemMeshUrl(d: InventoryDefinition): string {
   if (d.characterComponentId) return d.iconUrl!.replace(".png", ".glb");
   return "/assets/equipment/" + d.assetId + ".glb";
 }
-async function loadGroundItem(scene: Scene, d: InventoryDefinition) {
+async function loadGroundItem(
+  scene: Scene,
+  d: InventoryDefinition,
+  own?: CrewAppearance,
+) {
   const worn = wornModel(d);
-  if (worn) return loadWornItem(scene, worn);
+  if (worn) return loadWornItem(scene, d, worn, own);
   const asset = await SceneLoader.LoadAssetContainerAsync(
     "",
     groundItemMeshUrl(d)!,
@@ -53,7 +58,12 @@ const LAID_DOWN = new Set(["uniform", "chest", "legs"]);
 const LABEL_OFFSET = new Vector3(0, 0.75, 0);
 
 /** Presentation only. Ground positions and item discovery are supplied by authority. */
-export function createGroundItems(scene: Scene, ship: TransformNode) {
+export function createGroundItems(
+  scene: Scene,
+  ship: TransformNode,
+  /** The look of the player at this screen. */
+  viewer?: () => CrewAppearance | undefined,
+) {
   const entries = new Map<
     string,
     {
@@ -68,7 +78,8 @@ export function createGroundItems(scene: Scene, ship: TransformNode) {
     }
   >();
   const labelWorld = new Vector3();
-  let disposed = false,
+  let own: CrewAppearance | undefined,
+    disposed = false,
     visible = false,
     updateStamp = 0;
   const remove = (id: string) => {
@@ -81,6 +92,18 @@ export function createGroundItems(scene: Scene, ship: TransformNode) {
   };
   function update(rows: readonly GroundItem[], shown: boolean) {
     visible = shown;
+    const look = viewer?.();
+    if (look !== own) {
+      for (const [id, { row }] of entries) {
+        const pack = { id: row.definitionId };
+        if (
+          JSON.stringify(looseLook(pack, look)) !==
+          JSON.stringify(looseLook(pack, own))
+        )
+          remove(id); // Loaded again below, in the new colours.
+      }
+      own = look;
+    }
     const stamp = ++updateStamp;
     const previousSize = entries.size;
     let matchedExisting = 0;
@@ -103,7 +126,7 @@ export function createGroundItems(scene: Scene, ship: TransformNode) {
         };
         entries.set(row.id, entry);
         const owned = entry;
-        void loadGroundItem(scene, d)
+        void loadGroundItem(scene, d, own)
           .then(({ asset, root: placement }) => {
             if (disposed || entries.get(row.id) !== owned) {
               placement.dispose();

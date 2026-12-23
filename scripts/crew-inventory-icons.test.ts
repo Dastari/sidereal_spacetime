@@ -7,12 +7,15 @@ import {
   REPAIR_STOCK_ITEM_IDS,
 } from "@sidereal/content/inventory";
 import { gunIconUrl, gunItem } from "@sidereal/content/gun-items";
+import itemIcons from "../packages/content/src/item-icons.catalog.json";
 import { itemModel, wornModel } from "@sidereal/content/item-models";
 import { GEAR_ICON_SHEETS } from "../packages/canvas-ui/src/gear-icon-sheets";
 import {
   gearPicture,
   inventoryIconUrl,
 } from "../packages/canvas-ui/src/inventory";
+import { schemeColours } from "../packages/render/src/crew/appearance";
+import { wornItemPalette } from "../packages/render/src/crew/worn-item-view";
 import { groundItemMeshUrl } from "../packages/render/src/ground-items";
 import {
   gearIconPlan,
@@ -86,4 +89,29 @@ it("gives every item a rendered picture of the model that is worn, held and drop
       fault(d.id, "is pictured as another model than the one worn");
   }
   expect(wrong).toEqual([]);
+});
+
+it("shows the backpack of a new character in the colours of the suit they start with", () => {
+  const { suit } = schemeColours({});
+  const pack = INVENTORY_DEFINITIONS.find((d) => d.id === "field-pack")!;
+  expect(wornItemPalette(pack, wornModel(pack)!).suit_primary).toBe(suit);
+  expect(
+    itemIcons.items["item.field_pack"].suit,
+    "run: python3 scripts/build_item_icons.py field_pack",
+  ).toBe(suit);
+  // Any other pack is known by its own colours.
+  const other = INVENTORY_DEFINITIONS.find(
+    (d) => d.id === "wardrobe-armor-back-strider-rare",
+  )!;
+  expect(wornItemPalette(other, wornModel(other)!).suit_primary).not.toBe(suit);
+  // Whoever looks at a dropped one sees it in their own suit colours, if they chose any.
+  const palette = (d: typeof pack) =>
+    wornItemPalette(d, wornModel(d)!, { suit: "#f2f4f8" }).suit_primary;
+  expect(palette(pack)).toBe("#f2f4f8");
+  expect(palette(other)).toBe(
+    wornItemPalette(other, wornModel(other)!).suit_primary,
+  );
+  // On a character, the sheet's colour mask follows the wearer.
+  expect(gearPicture(pack)).toBeUndefined();
+  expect(gearPicture(pack, true)?.sheet.maskUrl).toBeDefined();
 });

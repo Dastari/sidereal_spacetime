@@ -20920,14 +20920,14 @@
       ]
     },
     {
-      "path": "assets/ci/field-pack-r001-lfs.tar.xz",
-      "bytes": 31104,
-      "sha256": "b54c3b93bb5b75f8052e69af3e9c95979f2209f0b6e25bf32328fd9b4a436c45",
+      "path": "assets/ci/field-pack-r002-lfs.tar.xz",
+      "bytes": 37824,
+      "sha256": "f7f20ebacb29c7fad5e5946801ca5ef45bcf4b56ecaac908634f7454ad989f6a",
       "status": "Field pack icon rendered from the worn model, provisional; CI hydration only",
       "objects": [
         {
-          "sha256": "486f22d5f60187cb2c7f3428e75ab36e0d1f8db0ce4869aadace45400b3f9b34",
-          "bytes": 31068
+          "sha256": "035464b8dd5c53f8539f5307d5492a7824c12fdc2a5fff5ff3eb6fa6b4d082c3",
+          "bytes": 37838
         }
       ]
     }

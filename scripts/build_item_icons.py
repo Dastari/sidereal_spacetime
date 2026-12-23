@@ -40,9 +40,9 @@ def wanted():
     return json.loads(subprocess.check_output([ROOT / "node_modules/.bin/tsx", "-e", """
         import {INVENTORY_DEFINITIONS} from './packages/content/src/inventory';
         import {itemModel, wornModel} from './packages/content/src/item-models';
-        import {CREW_STUDY} from './packages/content/src/crew-study';
         import {gunItem} from './packages/content/src/gun-items';
         import {CREW_ITEMS} from './packages/content/src/crew-items';
+        import {wornItemPalette} from './packages/render/src/crew/worn-item-view';
         import {handheldPalette} from './packages/render/src/equipment/handheld-style';
         const out = {};
         for (const d of INVENTORY_DEFINITIONS) {
@@ -51,8 +51,8 @@ def wanted():
           const item = CREW_ITEMS.find(i => i.id === d.crewItemId);
           const cells = item ? item.grid : d;
           const worn = !m.item && wornModel(d);
-          const palette = worn ? CREW_STUDY.parts[worn.part].palette : item && handheldPalette(item);
-          out[m.key] = {url: m.near, palette: palette ?? {}, cells: [cells.width, cells.height]};
+          const palette = worn ? wornItemPalette(d, worn) : item && handheldPalette(item);
+          out[m.key] = {url: m.near, palette: palette ?? {}, cells: [cells.width, cells.height], ...(worn && {suit: palette.suit_primary})};
         }
         console.log(JSON.stringify(out));"""], cwd=ROOT))
 
@@ -169,7 +169,7 @@ def bake(job):
     OUT.mkdir(parents=True, exist_ok=True)
     image.save(OUT / f"{name}.png", optimize=True)
     pin = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()  # noqa: E731
-    return key, {"sha256": pin(OUT / f"{name}.png"), "model": pin(model), "cells": spec["cells"]}
+    return key, {"sha256": pin(OUT / f"{name}.png"), "model": pin(model), "cells": spec["cells"], **({"suit": spec["suit"]} if "suit" in spec else {})}
 
 
 def main():

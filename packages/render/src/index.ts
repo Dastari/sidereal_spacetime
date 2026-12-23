@@ -1197,7 +1197,11 @@ async function buildWorld(
     prefabPicker ? pickExterior : undefined,
     () => !state.interior && vesselPresented && !state.eva && !focusedBodyId,
   );
-  const groundItems = createGroundItems(scene, shipRoot);
+  const groundItems = createGroundItems(
+    scene,
+    shipRoot,
+    () => state.crewAppearance,
+  );
   const repairDrones = createRepairDroneView(scene, shipRoot);
   const arenaDrones = createArenaDrones(scene, shipRoot, () => stationVessel, {
     onLoss: (event) => fxPlayer?.feel.droneLoss(event),
