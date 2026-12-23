@@ -69,6 +69,7 @@ export function routeMap(
     facing,
     signColor(color),
     0,
+    false,
   );
   boardLegs(out, spec.at, facing, width, floorZ, foot);
   page.text(

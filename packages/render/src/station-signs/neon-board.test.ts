@@ -10,7 +10,10 @@ const drawn = vi.hoisted(() => [] as { sign: string; neon: number }[]);
 vi.mock("./overhead", async (original) => {
   const real = await original<typeof Overhead>();
   const doorSign: typeof real.doorSign = (...args) => {
-    drawn.push({ sign: `${args[1].door} from ${args[1].from}`, neon: args[5] });
+    drawn.push({
+      sign: `${args[1].door} from ${args[1].from}`,
+      neon: args[4].neon,
+    });
     real.doorSign(...args);
   };
   return { ...real, doorSign };

@@ -28,6 +28,7 @@
     "./station-medical-mark": "./src/station-medical-mark.ts",
     "./station-berth-board": "./src/station-berth-board.ts",
     "./station-wayfinding": "./src/station-wayfinding.ts",
+    "./station-sign-rules": "./src/station-sign-rules.ts",
     "./station-sign-text": "./src/station-sign-text.ts",
     "./station-sign-layout": "./src/station-sign-layout.ts",
     "./station-neon-strokes": "./src/station-neon-strokes.ts",

@@ -7,49 +7,47 @@ import {
   type StationRect,
 } from "@sidereal/content/station-plan";
 import {
+  STATION_SIGN_RULES,
+  stationSignGaps,
+} from "@sidereal/content/station-sign-rules";
+import {
   FLOOR_LINE_WIDTH_M,
+  stationDoorSigns,
   stationSigns,
+  stationWays,
 } from "@sidereal/content/station-wayfinding";
 import {
   FLOOR_CAPS,
   FLOOR_LEAST_CAP_M,
   floorCapPixels,
   floorPrintSize,
+  floorWords,
   segmentHits,
   stationFloor,
   type FloorPrint,
 } from "./station-floor-signs";
-import { stationSignShadows, tallShadows } from "./station-sign-shadow";
+import {
+  stationNeons,
+  stationSignShadows,
+  tallShadows,
+} from "./station-sign-shadow";
 import { wallPrintsOf } from "./station-wall-signs";
-import { walkByFloor } from "./station-floor-walk";
 import { compileStation, stationFixtureSize } from "./station-structure";
 
-/** As the game draws it: words along the picture of a camera to the south. */
-const inPicture = stationFloor(plan, KEYSTONE_FURNISH, 0);
+const floor = stationFloor(plan, KEYSTONE_FURNISH);
 const roomOf = new Map(plan.rooms.map((r) => [r.id, r]));
 const box = (p: FloorPrint): StationRect => {
-  const [w, d] = p.laid ? [p.depth, p.width] : [p.width, p.depth];
+  const [w, d] = p.facing % 2 ? [p.depth, p.width] : [p.width, p.depth];
   return [p.at[0] - w / 2, p.at[1] - d / 2, p.at[0] + w / 2, p.at[1] + d / 2];
 };
 const overlap = (a: StationRect, b: StationRect) =>
   Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 1e-6 &&
   Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 1e-6;
-/** Where people come ashore. At a cargo bay the ship keeps its distance and only
- * crates cross. */
-const docks = plan.berths.filter((b) => b.kind !== "cargo");
-/** Doors only staff may use: nobody arriving there can walk on. */
-const closedIn = (berth: string) => {
-  const room = plan.berths.find((b) => b.id === berth)!.room;
-  return plan.doors
-    .filter((d) => d.a === room || d.b === room)
-    .every((d) => d.kind === "staff" || d.kind === "window");
-};
-
 it("keeps the plan sound", () => expect(stationPlanErrors(plan)).toEqual([]));
 
 it("lays few words behind lifts, stairs, kiosks and high furniture", () => {
   const tall = tallShadows(plan, KEYSTONE_FURNISH);
-  const behind = inPicture.prints.filter((p) => {
+  const behind = floor.prints.filter((p) => {
     const [x0, y0, x1, y1] = roomOf.get(p.room)!.rect;
     return tall.some(
       ({ wing, deck, rect: [a, b, c, d] }) =>
@@ -57,39 +55,159 @@ it("lays few words behind lifts, stairs, kiosks and high furniture", () => {
         deck === p.deck &&
         Math.max(a, x0) < Math.min(c, x1) &&
         Math.max(b, y0) < Math.min(d, y1) &&
-        Math.abs(p.at[0] - (a + c) / 2) < (p.width + c - a) / 2 &&
-        Math.abs(p.at[1] - (b + d) / 2) < (p.depth + d - b) / 2,
+        overlap(box(p), [a, b, c, d]),
     );
   });
   // Where a room has no other place; it was 80 before words kept off.
   expect(behind.length).toBeLessThanOrEqual(30);
 });
 
-describe.each([
-  ["laid along the picture", inPicture],
-  ["laid for a camera from the side", stationFloor(plan, KEYSTONE_FURNISH, 1)],
-  ["laid for each walker", stationFloor(plan, KEYSTONE_FURNISH)],
-])("Keystone's floor, %s", (_, floor) => {
-  it("leads a new player from every dock to every area by the floor alone", () => {
-    const lost = docks
-      .filter((b) => !closedIn(b.id))
-      .flatMap((b) =>
-        plan.districts
-          .map((d) => walkByFloor(plan, b.id, d.id, floor))
-          .filter((w) => !w.ok)
-          .map((w) => `${w.from} to ${w.to}: ${w.why}`),
+describe("Keystone's floor", () => {
+  it("shows the way at every junction from each berth to each area", () => {
+    const { gaps, junctions } = stationSignGaps(
+      plan,
+      stationWays(plan),
+      stationSigns(plan),
+      floor.lines,
+    );
+    expect(junctions).toBeGreaterThan(150);
+    // Hanging signs and lines do nearly all of it; a floor word does the rest.
+    expect(gaps.length).toBeLessThan(junctions / 20);
+    const untold = gaps.filter(
+      ({ room, onward, district }) =>
+        !floor.prints.some(
+          (p) => p.id === `way/${room}/${onward.id}/${district}` && p.name,
+        ),
+    );
+    expect(untold.map((g) => `${g.room} to ${g.district}`)).toEqual([]);
+    // The check does see a way that nothing shows.
+    expect(
+      stationSignGaps(plan, stationWays(plan), [], []).gaps.length,
+    ).toBeGreaterThan(50);
+  });
+
+  it("says at most four things on the floor in any normal view, none twice", () => {
+    const [w, h] = STATION_SIGN_RULES.view;
+    const faults = new Set<string>();
+    let most = 0;
+    for (const { wing, decks, bounds } of plan.wings.map((x) => ({
+      ...x,
+      wing: x.id,
+    })))
+      for (const deck of decks) {
+        const here = floor.prints.filter(
+          (p) => p.wing === wing && p.deck === deck,
+        );
+        for (let x = bounds[0] - w; x < bounds[2]; x += 1)
+          for (let y = bounds[1] - h; y < bounds[3]; y += 1) {
+            const seen = here.filter(
+              ({ at }) =>
+                at[0] >= x && at[0] < x + w && at[1] >= y && at[1] < y + h,
+            );
+            most = Math.max(most, seen.length);
+            const words = seen.map(floorWords);
+            words.forEach((word, i) => {
+              if (words.indexOf(word) !== i)
+                faults.add(`${seen[i].id} says ${word} again`);
+            });
+          }
+      }
+    expect([...faults]).toEqual([]);
+    expect(most).toBeLessThanOrEqual(STATION_SIGN_RULES.words);
+  });
+
+  it("lays at most three lines side by side", () => {
+    const { linesBeside, besideM } = STATION_SIGN_RULES;
+    const faults: string[] = [];
+    for (const line of floor.lines)
+      for (let i = 1; i < line.points.length; i++) {
+        const [a, b] = [line.points[i - 1], line.points[i]];
+        const axis = Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1]) ? 0 : 1;
+        for (let t = 0.05; t < 1; t += 0.1) {
+          const p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+          const beside = floor.lines.filter(
+            (other) =>
+              other.wing === line.wing &&
+              other.deck === line.deck &&
+              other.points.some((d, k) => {
+                const c = other.points[k - 1];
+                if (!c || Math.abs(d[1 - axis] - c[1 - axis]) > 0.1)
+                  return false;
+                return (
+                  Math.min(c[axis], d[axis]) <= p[axis] &&
+                  Math.max(c[axis], d[axis]) >= p[axis] &&
+                  // The whole bundle, from the line at one side of it.
+                  d[1 - axis] >= p[1 - axis] - 1e-6 &&
+                  d[1 - axis] <= p[1 - axis] + besideM
+                );
+              }),
+          );
+          if (beside.length > linesBeside)
+            faults.push(
+              `${beside.map((l) => l.id).join()} at ${p.map(Math.round)}`,
+            );
+        }
+      }
+    expect([...new Set(faults)]).toEqual([]);
+  });
+
+  it("puts one large code of each area at an entrance on every deck it has", () => {
+    const doors = stationDoorSigns(plan);
+    for (const { id, letter } of plan.districts) {
+      const decks = new Set(
+        plan.rooms
+          .filter((r) => r.district === id && r.access === "public")
+          .filter((r) => r.kind !== "void")
+          .map((r) => r.deck),
       );
-    expect(lost).toEqual([]);
-    // Nobody is shut in at a berth.
-    expect(docks.filter((b) => closedIn(b.id))).toEqual([]);
+      const codes = floor.prints.filter(
+        (p) => p.kind === "area" && p.tile.district === id,
+      );
+      expect(codes.map((p) => p.deck).sort(), id).toEqual([...decks].sort());
+      for (const p of codes) {
+        expect(p.icon === "medical" ? undefined : p.code, p.id).toBe(
+          p.icon === "medical" ? undefined : letter,
+        );
+        const near = [
+          ...doors
+            .filter((d) => d.deck === p.deck && d.to === p.room)
+            .map((d) => Math.hypot(d.at[0] - p.at[0], d.at[1] - p.at[1])),
+          ...plan.links
+            .filter((l) => l.stops.some((s) => s.deck === p.deck))
+            .map(({ rect: [a, b, c, d] }) =>
+              Math.hypot((a + c) / 2 - p.at[0], (b + d) / 2 - p.at[1]),
+            ),
+        ];
+        expect(Math.min(...near), p.id).toBeLessThan(15);
+      }
+    }
   });
 
-  it("does not find the way when the names are taken off the floor", () => {
-    const bare = { ...floor, prints: [] };
-    expect(walkByFloor(plan, "N2", "market", bare).ok).toBe(false);
+  it("paints a room's name only where no board or wall says it", () => {
+    const doors = stationDoorSigns(plan),
+      neons = new Set(stationNeons(plan, doors).map(({ door }) => door));
+    const told = new Set([
+      ...doors
+        .filter((d) => d.kind !== "arch" || neons.has(d))
+        .map(({ to }) => to),
+      ...wallPrintsOf(plan, KEYSTONE_FURNISH).map(({ room }) => room),
+    ]);
+    for (const p of floor.prints)
+      if (p.kind === "room") expect(told.has(p.room), p.id).toBe(false);
+    // No public room is without a name anywhere.
+    const named = new Set([
+      ...told,
+      ...floor.prints
+        .filter((p) => p.kind !== "way" && p.kind !== "deck")
+        .map((p) => p.room),
+    ]);
+    const bare = plan.rooms.filter(
+      (r) => r.kind !== "void" && r.access === "public" && !named.has(r.id),
+    );
+    expect(bare.map((r) => r.id)).toEqual([]);
   });
 
-  it("ends each coloured line inside its own area or at its door", () => {
+  it("ends each coloured line at its own area, a lift or a line that leads on", () => {
     for (const line of floor.lines) {
       if (!line.oneWay) continue;
       const [x, y] = line.points.at(-1)!;
@@ -111,7 +229,26 @@ describe.each([
           y > l.rect[1] - 2.5 &&
           y < l.rect[3] + 2.5,
       );
-      expect(near || link, line.id).toBe(true);
+      // A line back to the middle joins the one that runs there.
+      const joins =
+        line.tile.district === "atrium" &&
+        floor.lines.some(
+          (other) =>
+            other !== line &&
+            other.wing === line.wing &&
+            other.deck === line.deck &&
+            other.points.some(
+              (p, k) =>
+                k > 0 &&
+                segmentHits(
+                  other.points[k - 1],
+                  p,
+                  [x, y, x, y],
+                  STATION_SIGN_RULES.besideM,
+                ),
+            ),
+        );
+      expect(near || link || joins, line.id).toBe(true);
     }
   });
 
@@ -187,9 +324,13 @@ describe.each([
     expect(faults).toEqual([]);
     // Seen north and down at 35.26 degrees, 1 m up hides floor 1.41 m on, in
     // the middle of the picture; and less than that nearer to the camera.
-    const sign = stationSigns(plan).find((s) => s.room === "promw")!;
+    const sign = stationSigns(plan).find((s) => s.across[0] === 0)!;
     const { rect } = shadows.find((s) => s.sign === sign.id)!;
     expect(rect[1]).toBeCloseTo(sign.at[1] + 2.45 * 1.2 - 0.2);
+    // One that hangs across an east-west street is seen from its end.
+    const end = stationSigns(plan).find((s) => s.across[0] === 1)!,
+      strip = shadows.find((s) => s.sign === end.id)!.rect;
+    expect(strip[2] - strip[0]).toBeLessThan(1.5);
   });
 
   it("hangs at most one direction sign at a crossing", () => {
@@ -226,36 +367,8 @@ describe.each([
     }
   });
 
-  it("names every public room on its floor", () => {
-    const named = new Set(
-      floor.prints
-        .filter((p) => p.kind === "room" || p.kind === "berth")
-        // From the side the longest name has only room for its code.
-        .filter((p) => p.name || (floor !== inPicture && p.code))
-        .map((p) => p.room),
-    );
-    const bare = plan.rooms
-      .filter((r) => r.kind !== "void" && r.access === "public")
-      .filter((r) => !named.has(r.id));
-    // All floor there lies behind the lift frames; the wall over them names it.
-    expect(bare.map((r) => r.id)).toEqual(floor === inPicture ? ["flift"] : []);
-    expect(
-      wallPrintsOf(plan, KEYSTONE_FURNISH).some(
-        (p) => p.room === "flift" && p.facing === 0 && !p.bare,
-      ),
-    ).toBe(true);
-  });
-
-  it("paints a shield at Security and a number at every stair and lift", () => {
-    const security = plan.rooms.find((r) => r.name === "Security")!;
-    expect(
-      floor.prints.find((p) => p.kind === "room" && p.room === security.id)
-        ?.icon,
-    ).toBe("shield");
-    expect(
-      inPicture.missing.filter((id) => /^(deck|door|room|berth)/.test(id)),
-    ).toEqual([]);
-  });
+  it("finds a place for every word the rules leave", () =>
+    expect(floor.missing).toEqual([]));
 
   it("writes a word beside every arrow, never a letter alone", () => {
     for (const print of floor.prints)
@@ -286,22 +399,6 @@ describe.each([
       expect(p.depth).toBeCloseTo(d * p.scale);
     }
   });
-});
-
-it("names each shop on the floor before it", () => {
-  const shops = plan.doors.filter(
-    ({ kind, b }) =>
-      (kind === "glass" || kind === "counter") &&
-      plan.fixtures.some((f) => f.kind === "neon" && f.room === b),
-  );
-  expect(shops.length).toBeGreaterThan(8);
-  for (const { id, at } of shops) {
-    const print = inPicture.prints.find((p) => p.id === `door/${id}`);
-    expect(print?.name, id).toBeTruthy();
-    // An arrow across the way points at the shop, not past it.
-    if (print!.arrow !== undefined)
-      expect(Math.abs(print!.at[0] - at[0]), id).toBeLessThanOrEqual(5);
-  }
 });
 
 it("works on a small station with a turned second wing", () => {
@@ -415,12 +512,12 @@ it("works on a small station with a turned second wing", () => {
   const { prints, runs, missing } = stationFloor(small);
   expect(missing).toEqual([]);
   expect(new Set(runs.map((r) => r.wing))).toEqual(new Set(["one", "two"]));
-  expect(
-    prints.filter((p) => p.kind === "way" && p.name === "Market").length,
-  ).toBeGreaterThanOrEqual(2);
-  expect(
-    new Set(prints.filter((p) => p.kind === "room").map((p) => p.room)),
-  ).toEqual(new Set(["Dock", "Hall", "Shop"]));
+  // The area's code inside its door, and names where no door has a board.
+  expect(prints.filter((p) => p.kind === "area").map((p) => p.room)).toEqual([
+    "Hall",
+    "Shop",
+  ]);
+  expect(prints.length).toBeLessThanOrEqual(2 * STATION_SIGN_RULES.words);
 });
 
 it("keeps the posts of the overhead signs in the plan, where nobody walks through them", () => {
