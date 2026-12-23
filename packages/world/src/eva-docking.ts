@@ -30,6 +30,7 @@ import { spaceObserver } from "./shared-world-views";
 import { recordLifecycleEvent } from "./lifecycle";
 import { grantShipPassenger } from "./construction-passenger-authority";
 import { canConsumeConstructionPilot } from "./construction-pilot-authority";
+import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -152,7 +153,7 @@ function hasShipDockAuthority(
 function loadDockableShip(db: Db, shipId: string, entryId: string) {
   const ship = db.ship.id.find(shipId);
   const instance = db.constructionInstance.id.find(shipId);
-  const motion = db.shipWorldMotion.shipId.find(shipId);
+  const motion = shipMotionOf(db, shipId);
   if (!ship || !instance || !motion) {
     throw new SenderError(`Ship ${shipId} is not available for docking`);
   }
@@ -185,7 +186,7 @@ function loadDockableShip(db: Db, shipId: string, entryId: string) {
 
 export function updateShipWorldPose(
   ctx: Context,
-  motion: NonNullable<ReturnType<Db["shipWorldMotion"]["shipId"]["find"]>>,
+  motion: ShipMotionRow,
   pose: {
     x: number;
     y: number;
@@ -496,8 +497,8 @@ export function undockShip(
   clearDockedBoardingRequestsForLink(ctx, link.id);
 
   if (wasDocked) {
-    const motionA = ctx.db.shipWorldMotion.shipId.find(link.shipAId);
-    const motionB = ctx.db.shipWorldMotion.shipId.find(link.shipBId);
+    const motionA = shipMotionOf(ctx.db, link.shipAId);
+    const motionB = shipMotionOf(ctx.db, link.shipBId);
     const bindingA = shipPrefabBinding(ctx.db, link.shipAId);
     const entryA = bindingA?.eva.entries.find((e) => e.id === link.entryAId);
     if (motionA && motionB && entryA) {
@@ -565,8 +566,8 @@ export function stepDockedShips(ctx: Context) {
   }
   links.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   for (const link of links) {
-    const motionA = ctx.db.shipWorldMotion.shipId.find(link.shipAId);
-    const motionB = ctx.db.shipWorldMotion.shipId.find(link.shipBId);
+    const motionA = shipMotionOf(ctx.db, link.shipAId);
+    const motionB = shipMotionOf(ctx.db, link.shipBId);
     if (!motionA || !motionB || motionA.systemId !== motionB.systemId) {
       ctx.db.shipDockingLink.id.delete(link.id);
       clearDockedBoardingRequestsForLink(ctx, link.id);
@@ -1021,8 +1022,8 @@ export function visibleShipDockingLinks(ctx: ReadContext) {
     if (++examined > 128) break;
     if (row.state !== "docked") continue;
     const center = origin.point;
-    const motionA = ctx.db.shipWorldMotion.shipId.find(row.shipAId);
-    const motionB = ctx.db.shipWorldMotion.shipId.find(row.shipBId);
+    const motionA = shipMotionOf(ctx.db, row.shipAId);
+    const motionB = shipMotionOf(ctx.db, row.shipBId);
     if (
       (motionA && withinSpaceDiscovery(center, motionA)) ||
       (motionB && withinSpaceDiscovery(center, motionB))

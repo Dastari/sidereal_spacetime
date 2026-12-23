@@ -38,6 +38,7 @@ import { evaReturnAboard, restoreEvaSuitOnRespawn } from "./eva";
 import { recordLifecycleEvent } from "./lifecycle";
 import { spawnCorpseSalvage } from "./salvage";
 import { releaseTractorBeamForCharacter } from "./tractor-beam";
+import { shipMotionOf } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type CharacterRow = NonNullable<
@@ -159,7 +160,7 @@ export function respawnPlacement(
     binding = ctx.db.gameShipAccess.shipId.find(actor.shipId),
     location = ctx.db.constructionLocation.characterId.find(actor.id),
     admission = ctx.db.worldAdmission.characterId.find(actor.id),
-    motion = ctx.db.shipWorldMotion.shipId.find(actor.shipId),
+    motion = shipMotionOf(ctx.db, actor.shipId),
     deck = binding && ctx.db.constructionDeck.id.find(binding.deckId);
   if (!instance || !ship || !binding || !deck || !location || !admission)
     return;

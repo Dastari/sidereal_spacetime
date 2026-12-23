@@ -12,6 +12,7 @@ import {
   priorOperation,
   requireShipOperator,
 } from "./ship-operator";
+import { shipMotionOf } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 
@@ -59,7 +60,7 @@ export function issuePrefabShip(
     location.deckId !== access.deckId ||
     admission?.shipId !== source ||
     !admission.owner.isEqual(actor.owner) ||
-    admission.systemId !== db.shipWorldMotion.shipId.find(source)?.systemId ||
+    admission.systemId !== shipMotionOf(db, source)?.systemId ||
     db.retiredIdentity.source.find(actor.owner)
   )
     throw new SenderError("Owned ship or admission changed");

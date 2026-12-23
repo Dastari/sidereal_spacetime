@@ -61,8 +61,8 @@ describe("one model per item", () => {
 
   it("bakes each picture from the model it stands for", () => {
     for (const { d, m } of modelled) {
-      // A packed box shows its contents. Our own guns come with pictures of their own.
-      if (!m || m.packed || gunItem(d.id)) continue;
+      // Our own guns come with pictures of their own.
+      if (!m || gunItem(d.id)) continue;
       expect(m.icon, `${d.id} has no picture of its model`).toBeDefined();
       expect(sha(file(m.icon!)), d.id).toBe(icons[m.key].sha256);
       expect(
@@ -77,7 +77,7 @@ describe("one model per item", () => {
     // Saved items can carry the old address of their own or of another item.
     const saved = "/assets/crew/items/r001/icons/grid/medkit.png?revision=r001";
     for (const { d, m } of modelled)
-      if (m?.key && !m.packed && !gunItem(d.id))
+      if (m?.key && !gunItem(d.id))
         expect(itemModelIcon({ ...d, iconUrl: saved }), d.id).toBe(m.icon);
     const own = "/assets/crew/other/picture.png";
     expect(itemModelIcon({ ...modelled[0].d, iconUrl: own })).toBeUndefined();

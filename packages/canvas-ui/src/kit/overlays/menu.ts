@@ -65,7 +65,13 @@ export type MenuEntry =
       readonly kind: "submenu";
       readonly entries: readonly MenuEntry[];
     })
-  | { readonly kind: "label"; readonly id: string; readonly label: string }
+  | {
+      readonly kind: "label";
+      readonly id: string;
+      readonly label: string;
+      /** A reading, not a heading: as written, so "km" stays "km". */
+      readonly plain?: boolean;
+    }
   | { readonly kind: "separator"; readonly id: string };
 type MenuRow = Exclude<MenuEntry, { kind: "label" | "separator" }>;
 
@@ -116,7 +122,17 @@ function menuSize(ui: CanvasUI, entries: readonly MenuEntry[], title = "") {
   for (const e of entries) {
     h += entryHeight(ui, e);
     if (!isRow(e)) {
-      if (e.kind === "label") w = Math.max(w, textWidth(ui, e.label, 12) + 60);
+      if (e.kind === "label")
+        w = Math.max(
+          w,
+          e.plain
+            ? textWidth(ui, e.label, 13) + 20 + PAD * 2
+            : // The capitals are drawn spaced apart.
+              textWidth(ui, e.label.toUpperCase(), 11) +
+                e.label.length * 2.8 +
+                20 +
+                PAD * 2,
+        );
       continue;
     }
     const end =
@@ -295,6 +311,15 @@ export function drawMenu(
               y += h;
               if (e.kind === "separator")
                 return rule(ui, row.x + 6, row.y + 4, row.w - 12);
+              if (e.kind === "label" && e.plain)
+                return ui.text(
+                  e.label,
+                  row.x + 10,
+                  row.y + 6,
+                  13,
+                  colors.textMuted,
+                  row.w - 20,
+                );
               if (e.kind === "label")
                 return overline(
                   ui,

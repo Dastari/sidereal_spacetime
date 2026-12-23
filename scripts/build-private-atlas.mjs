@@ -139,7 +139,7 @@ for (const dir of ["reviewed-planets", "reviewed-stars"])
   });
 for (const path of [
   "materials/frontier-workshop.hdr",
-  "environment/orion-veil-v1.png",
+  "environment/orion-veil-v1.webp",
   "wayfarer-access/r002",
   "hull-access/r001",
   "ship-access/r002",

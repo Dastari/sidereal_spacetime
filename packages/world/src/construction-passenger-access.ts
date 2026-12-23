@@ -6,6 +6,7 @@ import type {
 } from "./construction-passenger-tables";
 import { passengerAdmission } from "@sidereal/sim/passenger-admission";
 import type { PassengerAdmissionFacts } from "@sidereal/sim/passenger-admission";
+import { shipMotionOf } from "./ship-motion";
 type Find<T> = { find(id: string): T | undefined | null };
 type Owned<T> = Omit<T, "ownerId"> & { owner: Identity };
 type Fact<K extends keyof PassengerAdmissionFacts> = NonNullable<
@@ -91,7 +92,7 @@ export function acceptedPassengerAccess(
     admission: m ? { ...m, ownerId: m.owner.toHexString() } : undefined,
     location:
       ctx.db.constructionLocation.characterId.find(characterId) ?? undefined,
-    motion: ctx.db.shipWorldMotion.shipId.find(v.shipId) ?? undefined,
+    motion: shipMotionOf(ctx.db, v.shipId) ?? undefined,
     deck: ctx.db.constructionDeck.id.find(v.deckId) ?? undefined,
   });
 }

@@ -37,6 +37,7 @@ import { isShipLockedInTransit } from "./transit-gate";
 import { stationShotModel } from "./station-visit";
 import { droneInRay } from "./drones";
 import type { LifecycleCause } from "./lifecycle";
+import { shipMotionOf } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Instance = { id: string; revision: bigint; documentJson: string };
@@ -211,7 +212,7 @@ export function applyEvaHullHit(
 ) {
   if (hit.kind !== "ship" || !(damage > 0)) return;
   const shipId = hit.targetId;
-  const motion = ctx.db.shipWorldMotion.shipId.find(shipId);
+  const motion = shipMotionOf(ctx.db, shipId);
   if (
     !motion ||
     motion.systemId !== shooter.systemId ||

@@ -2,17 +2,17 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
 import { ARSENAL_CATALOGUES } from "@sidereal/content/crew-arsenal";
-import {
-  INVENTORY_DEFINITIONS,
-  REPAIR_STOCK_ITEM_IDS,
-} from "@sidereal/content/inventory";
+import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import { gunIconUrl, gunItem } from "@sidereal/content/gun-items";
+import itemIcons from "../packages/content/src/item-icons.catalog.json";
 import { itemModel, wornModel } from "@sidereal/content/item-models";
 import { GEAR_ICON_SHEETS } from "../packages/canvas-ui/src/gear-icon-sheets";
 import {
   gearPicture,
   inventoryIconUrl,
 } from "../packages/canvas-ui/src/inventory";
+import { schemeColours } from "../packages/render/src/crew/appearance";
+import { wornItemPalette } from "../packages/render/src/crew/worn-item-view";
 import { groundItemMeshUrl } from "../packages/render/src/ground-items";
 import {
   gearIconPlan,
@@ -37,9 +37,6 @@ it.each([undefined, ...ARSENAL_CATALOGUES.map((c) => c.revision)])(
   },
 );
 
-// Shown as a supply box on the floor, with a picture of its contents, until they have models of
-// their own (issue 636). Remove them from here with that change.
-const BOXED: readonly string[] = REPAIR_STOCK_ITEM_IDS;
 // Old armour that no crew body can wear. It still has the mesh and the picture it was made with.
 const UNWEARABLE = [
   "crew-legacy-armor-expedition-chest",
@@ -56,7 +53,7 @@ it("gives every item a rendered picture of the model that is worn, held and drop
   const wrong: string[] = [];
   const fault = (id: string, what: string) => wrong.push(`${id}: ${what}`);
   for (const d of INVENTORY_DEFINITIONS) {
-    if (BOXED.includes(d.id) || UNWEARABLE.includes(d.id)) continue;
+    if (UNWEARABLE.includes(d.id)) continue;
     const model = itemModel(d),
       worn = wornModel(d),
       gun = gunItem(d.id),
@@ -86,4 +83,29 @@ it("gives every item a rendered picture of the model that is worn, held and drop
       fault(d.id, "is pictured as another model than the one worn");
   }
   expect(wrong).toEqual([]);
+});
+
+it("shows the backpack of a new character in the colours of the suit they start with", () => {
+  const { suit } = schemeColours({});
+  const pack = INVENTORY_DEFINITIONS.find((d) => d.id === "field-pack")!;
+  expect(wornItemPalette(pack, wornModel(pack)!).suit_primary).toBe(suit);
+  expect(
+    itemIcons.items["item.field_pack"].suit,
+    "run: python3 scripts/build_item_icons.py field_pack",
+  ).toBe(suit);
+  // Any other pack is known by its own colours.
+  const other = INVENTORY_DEFINITIONS.find(
+    (d) => d.id === "wardrobe-armor-back-strider-rare",
+  )!;
+  expect(wornItemPalette(other, wornModel(other)!).suit_primary).not.toBe(suit);
+  // Whoever looks at a dropped one sees it in their own suit colours, if they chose any.
+  const palette = (d: typeof pack) =>
+    wornItemPalette(d, wornModel(d)!, { suit: "#f2f4f8" }).suit_primary;
+  expect(palette(pack)).toBe("#f2f4f8");
+  expect(palette(other)).toBe(
+    wornItemPalette(other, wornModel(other)!).suit_primary,
+  );
+  // On a character, the sheet's colour mask follows the wearer.
+  expect(gearPicture(pack)).toBeUndefined();
+  expect(gearPicture(pack, true)?.sheet.maskUrl).toBeDefined();
 });

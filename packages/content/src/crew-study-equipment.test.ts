@@ -57,14 +57,13 @@ describe("provisional game-owned study equipment", () => {
     }
   });
 
-  it("RP eyewear and face accessories replace the helmet and grant no seal", () => {
+  it("RP eyewear and face accessories replace the helmet, scarves do not, and none grants a seal", () => {
     const rp = STUDY_EQUIPMENT_KITS["study-rp-wearables"];
     expect(rp).toHaveLength(15);
     for (const id of rp) {
-      expect(inventoryDefinition(id)?.equipSlot).toBe("helmet");
-      expect(evaSuitCheck([{ slot: "helmet", id }]).missing).toContain(
-        "helmet",
-      );
+      const slot = id.includes("-scarf_") ? "neck" : "helmet";
+      expect(inventoryDefinition(id)?.equipSlot).toBe(slot);
+      expect(evaSuitCheck([{ slot, id }]).missing).toContain("helmet");
     }
     expect(
       STUDY_WEARABLES.filter(

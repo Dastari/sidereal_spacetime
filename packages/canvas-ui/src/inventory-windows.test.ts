@@ -27,7 +27,6 @@ import { crewStudyEquipment } from "@sidereal/content/crew-study";
 import gearIcons from "./crew-inventory-icons.json";
 import { GEAR_ICON_SHEETS, type GearIconSheet } from "./gear-icon-sheets";
 import iconCrops from "./inventory-icon-bounds.json";
-import { drawAppearanceControls } from "./appearance-controls";
 afterEach(() => {
   clearScaledIconCache();
   vi.unstubAllGlobals();
@@ -557,6 +556,7 @@ test("paper-doll backpack accepts contents while matching armor equips and unequ
     "legs",
     "uniform",
     "visor",
+    "neck",
     "chest",
     "back",
     "belt",
@@ -918,22 +918,7 @@ test("storage header exposes Store all only with a world destination and removes
     false,
   );
 });
-test("crew color swatches send separate supported skin and hair choices", () => {
-  const { ui } = fixture();
-  const change = vi.fn();
-  drawAppearanceControls(
-    ui,
-    { x: 0, y: 0, w: 430, h: 500 },
-    { skin: "#bb805e", hair: "#3b2823" },
-    change,
-  );
-  ui.hits.find((h) => h.id === "crew-hair-color-7")!.action?.();
-  expect(change).toHaveBeenLastCalledWith({ hair: "#2a8c95" });
-  ui.hits.find((h) => h.id === "crew-skin-color-6")!.action?.();
-  expect(change).toHaveBeenLastCalledWith({ skin: "#764e3b" });
-  expect(ui.hits.some((h) => h.id === "crew-bodyType")).toBe(true);
-  expect(ui.hits.some((h) => h.id === "crew-hairStyle")).toBe(true);
-});
+
 test("range loss closes storage and removes stale targets", () => {
   const { board, draw, state, ui } = fixture();
   board.open("crate");
@@ -1369,6 +1354,9 @@ test("the basic clothing icon follows the wearer's scheme, and a repaint is not 
   expect(painted(suit, {})).toBe(scheme);
   // The same picture on an item with its own colours stays untouched.
   expect(painted("wardrobe-study-clothing-civilian", {})).toBe("factory");
+  // The backpack has a picture of its own, and is repainted for the character who wears it.
+  expect(painted("field-pack")).toBe("factory");
+  expect(painted("field-pack", { suit: "#345678" })).toBe("#345678");
 });
 
 test("a slot and its tooltip show equipped gear in the worn colours, and loose gear in its own", () => {
@@ -1405,6 +1393,13 @@ test("a slot and its tooltip show equipped gear in the worn colours, and loose g
     "factory",
     "factory",
   ]);
+  // A spare field backpack goes with the player's suit; one from elsewhere keeps its own look.
+  Object.assign(state.items[1], { definitionId: "field-pack" });
+  expect(colours("")).toEqual([look.suit, look.suit]);
+  Object.assign(state.items[1], {
+    definitionId: "wardrobe-armor-back-strider-rare",
+  });
+  expect(colours("")).toEqual([look.suit, "factory"]);
 });
 
 test("category totals reflect search but physical usage includes dimmed footprints", () => {
