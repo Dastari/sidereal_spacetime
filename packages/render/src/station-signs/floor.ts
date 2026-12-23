@@ -172,14 +172,16 @@ export function floorPrint(out: SignQuads, print: FloorPrint, z: number) {
     );
   }
   if (print.icon && !print.code) {
-    const bottom = line(1.7);
+    const bottom = line(1.7),
+      medical = print.icon === "medical";
     page.mark(
       print.icon,
       0,
       bottom + 0.85 * scale,
-      1.35 * scale,
-      1.7 * scale,
-      print.icon === "no-entry" ? RED : PAINT,
+      (medical ? FLOOR_ICON_M : 1.35) * scale,
+      // The medical mark is never stretched, even on the floor.
+      (medical ? FLOOR_ICON_M : 1.7) * scale,
+      print.icon === "no-entry" ? RED : medical ? MINT : PAINT,
     );
   }
   if (print.code) {
@@ -193,7 +195,6 @@ export function floorPrint(out: SignQuads, print: FloorPrint, z: number) {
         (-width / 2 + FLOOR_ICON_M / 2) * scale,
         bottom + (c.code / 2) * scale,
         FLOOR_ICON_M * scale,
-        // The medical mark is never stretched, even on the floor.
         (medical ? FLOOR_ICON_M : c.code * 0.92) * scale,
         medical ? MINT : PAINT,
       );
@@ -268,10 +269,9 @@ export function floorPrint(out: SignQuads, print: FloorPrint, z: number) {
       x += 0.72 * scale;
     }
   }
-  if (print.kind !== "deck" && print.kind !== "lane") {
+  if (print.kind !== "deck") {
     const bottom = line(0.34);
-    const color =
-      print.kind === "way" ? tint : print.kind === "room" ? RED : tint;
+    const color = print.kind === "room" ? RED : tint;
     page.mark(
       "slashes",
       0,
