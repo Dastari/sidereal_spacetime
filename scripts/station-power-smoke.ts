@@ -15,6 +15,8 @@ type Wait = (fn: () => boolean, message: string) => Promise<void>;
 export const WAY_TO_THE_PANEL: readonly (readonly [number, number])[] = [
   [124, 86],
   [144.5, 86],
+  // The foot of the stair: from there on the works deck is the floor.
+  [144.5, 98],
   [144.5, 101],
   [138, 101],
   [134, 95],
@@ -52,6 +54,7 @@ export async function stationPowerSmoke(
   const market = stationBreakerId("market");
   await assert.rejects(flip(market, false));
   await one.walkTo(WAY_TO_THE_PANEL);
+  assert.equal([...one.c.db.ownStationVisit.iter()][0]?.deck, 1);
   await assert.rejects(flip(market, false, stranger));
   await flip(market, false);
   await wait(
