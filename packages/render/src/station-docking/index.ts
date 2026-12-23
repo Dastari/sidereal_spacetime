@@ -15,7 +15,6 @@ import {
   type StationPlan,
   type StationPoint,
 } from "@sidereal/content/station-plan";
-import { STATION_ARM_TOP_M } from "@sidereal/content/station-services";
 import {
   berthFrame,
   collarExtension,
@@ -362,10 +361,8 @@ export function roofHeight(plan: StationPlan, at: StationPoint) {
   return top;
 }
 
-const STEEL = "#8d99ad",
-  DARK = "#2b3547",
-  PALE = "#dfe6f0",
-  YELLOW = "#ffcb2e";
+const DARK = "#2b3547",
+  PALE = "#dfe6f0";
 
 function placeSolids(plan: StationPlan, scene: Scene, root: TransformNode) {
   const material = solidMaterial(scene);
@@ -391,33 +388,6 @@ function placeSolids(plan: StationPlan, scene: Scene, root: TransformNode) {
       );
     // High above the ships that fly through.
     s.box([at[0], at[1], GATE_POST_M - 1], [0.9, halfM * 2, 0.7], PALE, dir);
-  }
-  for (const item of plan.outside ?? []) {
-    const [x, y] = item.at;
-    if (item.kind === "turret") {
-      // On the roof a gun stands on its own mounts.
-      const { mount } = item;
-      if (!mount) continue;
-      const dx = mount[0] - x,
-        dy = mount[1] - y,
-        l = Math.hypot(dx, dy) || 1,
-        aim = ((item.rotationDeg ?? 0) * Math.PI) / 180,
-        dir: StationPoint = [Math.cos(aim), Math.sin(aim)];
-      s.box([(x + mount[0]) / 2, (y + mount[1]) / 2, -1], [l, 2.6, 2], STEEL, [
-        dx / l,
-        dy / l,
-      ]);
-      // The platform; its guns are in guns.ts.
-      s.drum([x, y, -2], 5.4, STATION_ARM_TOP_M + 1.2, DARK, 8);
-      s.drum([x, y, STATION_ARM_TOP_M - 0.8], 5.6, 0.8, PALE, 8, 5.4);
-      s.drum([x, y, STATION_ARM_TOP_M - 0.1], 4.9, 0.1, STEEL, 8);
-      s.box(
-        [x + dir[0] * 4.2, y + dir[1] * 4.2, STATION_ARM_TOP_M],
-        [0.5, 2.6, 0.06],
-        YELLOW,
-        dir,
-      );
-    }
   }
   const mesh = s.build("station-dock-solids", scene, material);
   mesh.parent = root;
