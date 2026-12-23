@@ -141,9 +141,17 @@ export function freeWall(
     }
   }
   for (const [a, b, c, d, height] of (foot && furnish?.high[room.id]) || [])
-    // The small name of a high print is gone behind the first few centimetres.
-    if (height > foot! + (foot! < HIGH_FOOT_M ? 0.2 : 0.01))
+    if (height > foot! + (foot! < HIGH_FOOT_M ? 0.2 : 0))
       block([a, b, c, d], height);
+  // The top board of an open rack hides next to nothing, but the small name high
+  // on the wall stands just behind it.
+  if (foot && foot >= HIGH_FOOT_M)
+    for (const [x, y, w, d, top, turnDeg = 0] of furnish?.blockers[room.id] ??
+      []) {
+      const [hw, hd] =
+        Math.round(turnDeg / 90) % 2 ? [d / 2, w / 2] : [w / 2, d / 2];
+      if (top > foot) block([x - hw, y - hd, x + hw, y + hd], top);
+    }
   return { line, axis, spans: spans.sort((a, b) => b[1] - b[0] - a[1] + a[0]) };
 }
 

@@ -126,6 +126,8 @@ it("leaves the small name out where a shelf would hide it", () => {
   const bare = prints.filter((p) => p.bare);
   expect(bare.length).toBeGreaterThan(0);
   expect(bare.every((p) => p.high && p.code)).toBe(true);
+  // The Armoury: its racks are open, but their tops stand before the name.
+  expect(prints.find((p) => p.id === "room/armoury/0")?.bare).toBe(true);
   // The weapon shop: its cases reach 2.4 m, over the name.
   expect(prints.find((p) => p.id === "room/guns/0")).toMatchObject({
     high: true,
