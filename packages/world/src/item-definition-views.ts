@@ -11,7 +11,7 @@ import { stationPlace } from "./station-visit";
 import { resolveInteriorVisibility } from "./interior-visibility";
 import { inspectableCargo } from "./scoped-inventory";
 import { readCargoBase } from "./scoped-inventory-authority";
-import { visibleGroundItemsView } from "./inventory-operations";
+import { groundItemsInSight } from "./inventory-operations";
 
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 
@@ -72,7 +72,7 @@ export function visibleItemIds(ctx: ReadContext) {
     for (const item of ctx.db.inventoryItem.by_character.filter(character.id))
       ids.add(item.id);
   for (const id of deckCargoItemIds(ctx)) ids.add(id);
-  for (const item of visibleGroundItemsView(ctx)) ids.add(item.id);
+  for (const item of groundItemsInSight(ctx)) ids.add(item.id);
   return ids;
 }
 /** Items in the crates of the viewer's deck, near or far, that would open for them. Aboard a ship

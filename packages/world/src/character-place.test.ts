@@ -65,7 +65,8 @@ describe("a scenario with an owner, a guest and a stranger", () => {
     untrue: string[] = [],
     upgraded: string[] = [],
     seen = new Map<string, Set<string>>(),
-    reads: Record<string, Set<string>> = { owner: new Set(), guest: new Set() };
+    reads: Record<string, Set<string>> = { owner: new Set(), guest: new Set() },
+    readsNearItem = { owner: new Set<string>(), guest: new Set<string>() };
   let guestSaw = 0,
     guestDidNotSee = 0,
     moments = 0,
@@ -167,10 +168,15 @@ describe("a scenario with an owner, a guest and a stranger", () => {
             different.push(`${what}: ${name} for ${who}`);
           if (!seen.has(name)) seen.set(name, new Set());
           seen.get(name)!.add(now);
-          if (reads[who] && what.startsWith("both walk"))
+          const read = what.startsWith("both walk")
+            ? reads[who]
+            : what.startsWith("walking near a dropped item")
+              ? readsNearItem[who as "owner" | "guest"]
+              : undefined;
+          if (read)
             show(
               name,
-              watched(ctx, () => reads[who]!.add(name)),
+              watched(ctx, () => read.add(name)),
             );
           if (
             who === "guest" &&
@@ -236,6 +242,20 @@ describe("a scenario with an owner, a guest and a stranger", () => {
       owner: [...reads.owner!].sort(),
       guest: [...reads.guest!].sort(),
     }).toEqual({ owner: own, guest });
+  });
+  test("near a dropped item the views of what it is stay out", () => {
+    const more = (who: "owner" | "guest") =>
+      [...readsNearItem[who]].filter((name) => !reads[who]!.has(name)).sort();
+    expect({ owner: more("owner"), guest: more("guest") }).toEqual({
+      // It is the owner's own item, so it is part of their inventory while it lies there.
+      owner: [
+        "ownGroundItems",
+        "ownInventoryContainers",
+        "ownInventoryItems",
+        "visibleGroundItems",
+      ],
+      guest: ["visibleGroundItems"],
+    });
   });
 });
 
