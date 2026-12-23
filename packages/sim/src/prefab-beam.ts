@@ -39,7 +39,8 @@ export const BEAM_HEIGHT_M = 1.3;
 export const SHELL_INSET_M = 0.25;
 const PARTITION_HALF_M = 0.0625;
 const TEXEL = 1 / 16;
-const FLOOR_TOP_M = G.deck.floorTopTexels * TEXEL;
+/** Heights in a beam model count from the bottom of the deck, this far below its floor. */
+export const FLOOR_TOP_M = G.deck.floorTopTexels * TEXEL;
 
 export type BeamHitKind =
   "wall" | "glass" | "hull" | "hatch" | "object" | "ship" | "none";

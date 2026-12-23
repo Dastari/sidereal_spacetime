@@ -11,6 +11,7 @@ import {
   type ReducerCtx,
   type ViewCtx,
 } from "spacetimedb/server";
+import { STATION_DEFENCE } from "@sidereal/sim/station-defence";
 import type world from "./index";
 import {
   stationServicesOf,
@@ -32,6 +33,10 @@ import {
   type StationSectionState,
 } from "@sidereal/sim/station-sections";
 import {
+  stationShields,
+  type StationShields,
+} from "@sidereal/sim/station-shields";
+import {
   wingToStation,
   type CompiledStation,
 } from "@sidereal/sim/station-structure";
@@ -42,6 +47,7 @@ import {
   requireShipOperator,
 } from "./ship-operator";
 import { onStationSectionPower } from "./station-hooks";
+import { syncStationShields } from "./station-shield-rows";
 import {
   stationPlaceOf,
   stationStructureOf,
@@ -127,6 +133,30 @@ export function stationPowered(
     : power.supply(id) >= 0.5;
 }
 
+/** Part of its demand that a gun or a computer needs. All of it, as on ships; the
+ * network solver may be a rounding error short. */
+export const FULL_SUPPLY = 0.999;
+/** Could a gun of the station shoot now? One needs its power and a working station
+ * computer. What is switched off, broken or not delivered yet gets no power. */
+export function stationArmed(
+  ctx: PowerContext,
+  station: CompiledStation,
+  stationId: string,
+): boolean {
+  const net = netOf(station),
+    works = (id: string) =>
+      (ctx.db.stationPowerDevice?.id.find(keyOf(stationId, id))?.supply ?? 0) >=
+      FULL_SUPPLY;
+  return (
+    !!net &&
+    [...net.guns].some(works) &&
+    net.services.equipment.some(
+      ({ id, component }) =>
+        component.startsWith("computer-core.") && works(id),
+    )
+  );
+}
+
 // -------------------------------------------------------------------- the solve
 
 function read(ctx: Context, row: Row): StationPowerState {
@@ -176,6 +206,9 @@ function save(
 ) {
   const { db } = ctx,
     changes: { sectionId: string; level: StationPowerLevel; at: bigint }[] = [];
+  const station = stationStructureOf(ctx, stationId),
+    armed = () => !!station && stationArmed(ctx, station, stationId),
+    wasArmed = armed();
   const put = <T extends { id: string }>(
     table: {
       id: { find(id: string): T | null; update(row: T): T };
@@ -202,6 +235,16 @@ function save(
       supply: solve.supply[deviceId] ?? 1,
     });
   }
+  // The guns wake, by a switch or because the power is back: whoever is marked is
+  // warned before the first shot.
+  if (!wasArmed && armed())
+    for (const mark of [
+      ...(db.stationAttacker?.by_station.filter(stationId) ?? []),
+    ])
+      db.stationAttacker.id.update({
+        ...mark,
+        sinceMicros: ctx.timestamp.microsSinceUnixEpoch,
+      });
   for (const [sectionId, s] of solve.sections) {
     const id = keyOf(stationId, sectionId),
       old = db.stationSectionPower.id.find(id);
@@ -241,6 +284,12 @@ function save(
   if (db.stationPower.stationId.find(stationId))
     db.stationPower.stationId.update(row);
   else db.stationPower.insert(row);
+  if (station)
+    syncStationShields(
+      ctx,
+      stationId,
+      stationShields(station.plan, net, read(ctx, row), solve),
+    );
   // Last, so that whoever listens reads the station as it is now.
   changes.sort((p, q) => Number(p.at - q.at));
   for (const { sectionId, level, at } of changes)
@@ -255,6 +304,12 @@ function install(ctx: Context, stationId: string, net: StationPowerNet): Row {
     old = db.stationPower.stationId.find(stationId),
     now = ctx.timestamp.microsSinceUnixEpoch;
   const start = freshStationPower(net);
+  // Guns that nobody has seen here yet are delivered switched off.
+  const holding = STATION_DEFENCE.gunsStartOn
+    ? []
+    : [...net.guns].filter(
+        (id) => !db.stationPowerDevice.id.find(keyOf(stationId, id)),
+      );
   let state = start;
   if (old) {
     const equipment = new Set(net.services.equipment.map(({ id }) => id)),
@@ -274,7 +329,19 @@ function install(ctx: Context, stationId: string, net: StationPowerNet): Row {
       ),
     };
   }
-  const { solve } = changeStationPower(net, state, undefined, 0, {});
+  for (const targetId of holding) {
+    const id = `${stationId}/off/${targetId}`;
+    if (!db.stationPowerFault.id.find(id))
+      db.stationPowerFault.insert({
+        id,
+        stationId,
+        kind: "off",
+        targetId,
+        sinceMicros: now,
+      });
+  }
+  const off = new Set([...state.off, ...holding]);
+  const { solve } = changeStationPower(net, state, undefined, 0, { off });
   return save(ctx, net, stationId, solve, {
     revision: (old?.revision ?? 0n) + 1n,
     mode: state.mode,
@@ -288,6 +355,12 @@ const targets = (net: StationPowerNet, kind: FaultKind): ReadonlySet<string> =>
       ? net.routes
       : new Set(net.services.equipment.map(({ id }) => id));
 
+/** Many hits land between two changes of the power. Not a row: if it is lost it
+ * is worked out again. One entry for each station. */
+const shieldsAsOf = new Map<
+  string,
+  { as: string; now: NonNullable<ReturnType<typeof stationShieldsNow>> }
+>();
 /** Bring a station up to date. Runs each world step while people are on it, and
  * a turret or a factory line calls it for an empty one. After a long time without
  * anybody, each change keeps the time when it happened. */
@@ -325,6 +398,40 @@ export function stepStationPower(ctx: Context, stationId: string) {
       steps.map(({ atS, sections }) => ({ atMicros: moment(atS), sections })),
     ),
   };
+}
+/** What holds the station's fields now, for a hit on its hull. */
+export function stationShieldsNow(
+  ctx: Context,
+  stationId: string,
+):
+  | {
+      net: StationPowerNet;
+      broken: ReadonlySet<string>;
+      shields: StationShields;
+    }
+  | undefined {
+  const current = stepStationPower(ctx, stationId),
+    plan = stationStructureOf(ctx, stationId)?.plan;
+  if (!current || !plan) return undefined;
+  const { net, row } = current,
+    // Switches and supplies change only together with this row.
+    as = [row.services, row.revision, row.mode, row.solvedMicros].join("/"),
+    known = shieldsAsOf.get(stationId);
+  if (known?.as === as) return known.now;
+  const state = read(ctx, row),
+    supply = Object.fromEntries(
+      [...ctx.db.stationPowerDevice.by_station.filter(stationId)].map((d) => [
+        d.deviceId,
+        d.supply,
+      ]),
+    ),
+    now = {
+      net,
+      broken: state.broken,
+      shields: stationShields(plan, net, state, { supply }),
+    };
+  shieldsAsOf.set(stationId, { as, now });
+  return now;
 }
 /** Switch, cut, break or mend one thing now. False: it already was so. */
 export function changeStationFault(
@@ -370,6 +477,31 @@ export function changeStationFault(
     solvedMicros: now,
   });
   return true;
+}
+
+/** Action stations, or back to work: guns and shields draw what they need. */
+export function setStationMode(
+  ctx: Context,
+  stationId: string,
+  mode: "industry" | "combat",
+) {
+  const current = stepStationPower(ctx, stationId);
+  if (!current || current.row.mode === mode) return;
+  const { net, row } = current,
+    now = ctx.timestamp.microsSinceUnixEpoch;
+  const { solve } = changeStationPower(
+    net,
+    read(ctx, row),
+    nextOf(row),
+    secondsBetween(row.solvedMicros, now),
+    { mode },
+  );
+  // No switch was touched: whoever stands at a console may go on.
+  save(ctx, net, stationId, solve, {
+    revision: row.revision,
+    mode,
+    solvedMicros: now,
+  });
 }
 
 // ------------------------------------------------------------------- requests

@@ -1,6 +1,21 @@
 import type { Scene } from "@babylonjs/core/scene";
+import { STRUCTURAL_HIDDEN } from "./structural-hidden";
 import type { AuthoredPrimitive } from "./wayfarer-authored-study";
 
+/** The pieces that repeat over whole ships. */
+export const STRUCTURAL_PIECES = [
+  "hull.straight.a",
+  "hull.straight.b",
+  "hull.straight.c",
+  "wall.straight.a",
+  "wall.straight.b",
+  "wall.straight.c",
+  "canopy.straight",
+  "post.normal",
+  "floor.square.plate",
+  "roof.square.plate",
+] as const;
+const structural = new Set<string>(STRUCTURAL_PIECES);
 const gameplay = new WeakSet<Scene>();
 export function configureStructuralDetail(
   scene: Scene,
@@ -15,17 +30,18 @@ export const usesStructuralDetail = (scene: Scene) => gameplay.has(scene);
 // Cache only the immutable local shape. Clips, transforms, UVs and placement
 // ranges are still resolved independently for each occurrence.
 const cache = new WeakMap<AuthoredPrimitive, AuthoredPrimitive>();
+const closed = new WeakMap<AuthoredPrimitive, AuthoredPrimitive>();
+/** A piece that a plane cuts open shows its inside, so it keeps every triangle. */
 export function structuralDetail(
   scene: Scene,
   piece: string,
   material: string,
   source: AuthoredPrimitive,
+  cut = false,
 ) {
   if (
     !gameplay.has(scene) ||
-    !/^(hull\.straight\.[abc]|floor\.square\.plate|wall\.straight\.[abc]|canopy\.straight|post\.normal|roof\.square\.plate)$/.test(
-      piece,
-    ) ||
+    !structural.has(piece) ||
     material.startsWith("glass")
   )
     return source;
@@ -34,7 +50,44 @@ export function structuralDetail(
     result = reduceMicroBevels(source);
     cache.set(source, result);
   }
-  return result;
+  if (cut) return result;
+  let outside = closed.get(source);
+  if (!outside) {
+    outside = dropHidden(piece, material, result);
+    closed.set(source, outside);
+  }
+  return outside;
+}
+
+/** Tells the parts of a piece apart: their triangles and where those lie. */
+export function partMark(positions: number[], indices: number[]) {
+  let sum = 0;
+  for (let i = 0; i < indices.length; i++) {
+    const at = indices[i] * 3;
+    sum +=
+      ((i % 7) + 1) *
+      (positions[at] + 2 * positions[at + 1] + 3 * positions[at + 2]);
+  }
+  return `${indices.length / 3}:${sum.toFixed(3)}`;
+}
+
+/** A third of a wall piece lies inside other parts of the same piece: the backs
+ * of fittings, the ends of ribs. An unknown part stays as it is. */
+export function dropHidden(
+  piece: string,
+  material: string,
+  source: AuthoredPrimitive,
+) {
+  const mark = partMark(source.positions, source.indices);
+  const mask = STRUCTURAL_HIDDEN[piece]?.parts.find(
+    ([name, shape]) => name === material && shape === mark,
+  )?.[2];
+  if (!mask) return source;
+  const bits = atob(mask);
+  return keepTriangles(
+    source,
+    (t) => !((bits.charCodeAt(t >> 3) >> (t & 7)) & 1),
+  );
 }
 
 // Recover connected shells across normal/UV splits without welding those
@@ -142,20 +195,28 @@ export function reduceMicroBevels(
     for (const [i, corner] of box.corners) moved.set(i, corner);
   }
   if (!drop.size) return source;
+  return keepTriangles(source, (t) => !drop.has(t * 3), moved);
+}
+
+function keepTriangles(
+  source: AuthoredPrimitive,
+  keep: (triangle: number) => boolean,
+  moved?: ReadonlyMap<number, number[]>,
+): AuthoredPrimitive {
   const out: AuthoredPrimitive = { positions: [], normals: [], indices: [] };
   if (source.uvs) out.uvs = [];
   if (source.uvs2) out.uvs2 = [];
   if (source.tangents) out.tangents = [];
   const remap = new Map<number, number>();
   for (let i = 0; i < source.indices.length; i++) {
-    if (drop.has(i - (i % 3))) continue;
+    if (!keep((i - (i % 3)) / 3)) continue;
     const old = source.indices[i];
     let id = remap.get(old);
     if (id === undefined) {
       id = remap.size;
       remap.set(old, id);
       out.positions.push(
-        ...(moved.get(old) ?? source.positions.slice(old * 3, old * 3 + 3)),
+        ...(moved?.get(old) ?? source.positions.slice(old * 3, old * 3 + 3)),
       );
       out.normals.push(...source.normals.slice(old * 3, old * 3 + 3));
       out.uvs?.push(...source.uvs!.slice(old * 2, old * 2 + 2));

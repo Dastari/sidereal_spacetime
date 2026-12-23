@@ -46,6 +46,7 @@ import {
 import {
   clipAuthoredGeometry,
   authoredProfilePoint,
+  cuttingPlanes,
   prefabClipPlanes,
 } from "./authored-template-geometry";
 import {
@@ -471,12 +472,21 @@ export async function buildAuthoredTemplateView(
             reuseSources: true,
             parent,
             transformGeometry: (row, geometry, transform, materialName) => {
-              if (!review && !local.has(row.piece))
+              const modifier = byObject.get(row.object);
+              // Only the native kit states exact bounds for its pieces.
+              const structure = !review && !local.has(row.piece);
+              const planes = modifier?.clipPlanes ?? [];
+              const cuts =
+                structure && !modifier?.verticalProfile
+                  ? cuttingPlanes(source.get(row.piece)!, row.matrix, planes)
+                  : planes;
+              if (structure)
                 geometry = structuralDetail(
                   scene,
                   row.piece,
                   materialName,
                   geometry,
+                  cuts.length > 0,
                 );
               if (geometry.uvs && local.has(row.piece)) {
                 geometry = {
@@ -505,7 +515,6 @@ export async function buildAuthoredTemplateView(
                   positions: portalCrown(geometry.positions),
                 };
               }
-              const modifier = byObject.get(row.object);
               const swept =
                 rake &&
                 modifier &&
@@ -514,16 +523,12 @@ export async function buildAuthoredTemplateView(
                   Math.abs(modifier.matrix[0][0]) +
                   Math.abs(modifier.matrix[0][1]) >=
                   rake.start;
-              if (
-                !swept &&
-                !modifier?.clipPlanes?.length &&
-                !modifier?.verticalProfile
-              )
+              if (!swept && !cuts.length && !modifier?.verticalProfile)
                 return { geometry, transform };
               const clipped = clipAuthoredGeometry(
                 geometry,
                 transform,
-                prefabClipPlanes(modifier?.clipPlanes ?? [], origin),
+                prefabClipPlanes(cuts, origin),
                 modifier?.verticalProfile,
                 origin,
               );
