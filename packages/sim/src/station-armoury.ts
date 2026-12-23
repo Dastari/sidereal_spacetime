@@ -102,15 +102,15 @@ const ISLAND_BAYS = 4;
 
 /** Gun racks in this paint belong to the factions' Uniques. */
 const UNIQUES_PAINT = "fit:dark";
-/** Two columns of four guns lying on their side, under the sign of the faction.
- * The board of the rack leans back. */
-const UNIQUES_SLOTS: readonly ShopSlot[] = [1.71, 1.37, 1.03, 0.69].flatMap(
+/** Two columns of four guns lying on their side. They end below 1.9 m, where the
+ * sign of the faction would hide them from the camera. The board leans back. */
+const UNIQUES_SLOTS: readonly ShopSlot[] = [1.59, 1.29, 0.99, 0.69].flatMap(
   (heightM) =>
     [-0.465, 0.465].map((x) => ({
       at: [x, -0.14 + (heightM - 0.69) * 0.072] as [number, number],
       heightM,
       turnDeg: 0,
-      box: [0.9, 0.33, 0.22] as [number, number, number],
+      box: [0.9, 0.29, 0.22] as [number, number, number],
       hold: "flat" as const,
     })),
 );
