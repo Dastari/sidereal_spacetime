@@ -2,6 +2,7 @@ import { inHelmBatch, jointVertices } from "./prefab-ship/helm-detail-batches";
 import { glowPalette } from "./ship-glow-palette";
 import { createMaskThinner } from "./glow-mask-detail";
 import type { Scene } from "@babylonjs/core/scene";
+import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -340,6 +341,14 @@ export function createShipGlowOccluders(
           proxyIndicesMap.delete(mask);
           lastMask = -Infinity;
         },
+        () => {
+          const camera = scene.activeCamera;
+          if (!(camera instanceof ArcRotateCamera)) return 0;
+          return (
+            (2 * camera.radius * Math.tan(camera.fov / 2)) /
+            layer.mainTexture.getSize().height
+          );
+        },
       )
     : undefined;
   const registeredPatchSources: Mesh[] = [];
@@ -557,6 +566,7 @@ export function createShipGlowOccluders(
   }
   function clear() {
     unregisterPatchSources();
+    thinner?.clear();
     for (const palette of palettes) palette.dispose();
     palettes.length = 0;
     for (const proxy of proxies) {
