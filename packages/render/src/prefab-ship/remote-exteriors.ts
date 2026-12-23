@@ -63,6 +63,7 @@ import {
 import { createRemoteDarkness } from "./remote-dark";
 import { advanceDark } from "./running-dark";
 import { createPrefabShipView } from "./ship-view";
+import { usesShipStructure } from "../structure/switch";
 import {
   createFederationFleetAccessDoors,
   isFederationFleet,
@@ -423,6 +424,16 @@ async function createExteriorAccess(
   resolved: ResolvedExterior,
   resolver?: (piece: ShipAccessDoorPiece) => Promise<Uint8Array>,
 ): Promise<ExteriorAccessHandle> {
+  if (usesShipStructure(scene, resolved.doc))
+    return (await import("../structure/doors")).createStructureDoors(
+      scene,
+      root,
+      resolved.doc,
+      resolved.catalog,
+      {
+        exteriorOnly: true,
+      },
+    );
   if (
     isFederationFleet(resolved.doc) ||
     (resolver && resolved.exact && usesFleetAccessDoors(resolved.doc))

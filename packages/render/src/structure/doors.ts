@@ -1,0 +1,302 @@
+/**
+ * The moving leaves of a ship whose structure is built from layers (issue #509).
+ * The leaves are the ones the rules draw; when and how fast they open, how far they
+ * go and where they vanish into the wall is as on every other ship (`doors.ts`).
+ * All leaves are thin instances of one box: two draws for a ship, panes included.
+ */
+import type { Scene } from "@babylonjs/core/scene";
+import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { Matrix } from "@babylonjs/core/Maths/math.vector";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import {
+  prefabOrigin,
+  type PrefabComponentCatalog,
+  type ShipPrefabDocumentV1,
+  type ShipThemeId,
+} from "@sidereal/content/ship-prefab";
+import { shipStructurePaint } from "@sidereal/content/ship-structure-paint";
+import { WAYFARER_ACCESS_DOORS } from "@sidereal/content/wayfarer-access-profile";
+import { usesFleetAccessDoors } from "@sidereal/sim/authored-template-plan";
+import { structureLeaves } from "@sidereal/sim/structure/build";
+import { structureOfShip } from "@sidereal/sim/structure/from-ship";
+import {
+  TEXELS,
+  type StructureFrame,
+  type StructureLayer,
+} from "@sidereal/sim/structure/layers";
+import { applySurfaceFinish } from "../molded-plastic";
+import { setMeshRole } from "../mesh-roles";
+import { staysSolid } from "../see-player";
+import { accessDoorPlacements } from "../prefab-ship/authored-access-doors";
+import { createDoorFields } from "../prefab-ship/door-fields";
+import {
+  doorTarget,
+  prefabDoorSpecs,
+  rememberDoorPose,
+  stepDoor,
+  type DoorUpdate,
+  type PrefabDoorSpec,
+} from "../prefab-ship/doors";
+import { STRUCTURE_CUT } from "./switch";
+
+type View = "deck" | "flight";
+/** One box of a leaf, metres: `u` along the wall from the middle of the door. */
+interface Board {
+  frame: StructureFrame;
+  /** Middle of the door along the frame. */
+  middle: number;
+  u: [number, number];
+  across: number;
+  thick: number;
+  y: number;
+  high: number;
+  side: -1 | 1;
+  glass: boolean;
+  colour: [number, number, number];
+  /** Where it is now, for the outline of a chosen door. */
+  pose: Matrix;
+}
+interface Door {
+  spec: PrefabDoorSpec;
+  open: number;
+  /** By view; made when first shown. */
+  boards: Partial<Record<View, { list: Board[]; half: number }>>;
+}
+
+export function createStructureDoors(
+  scene: Scene,
+  parent: TransformNode,
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  options: { theme?: ShipThemeId; exteriorOnly?: boolean; view?: View } = {},
+) {
+  const theme = options.theme ?? doc.theme,
+    paint = shipStructurePaint(theme),
+    [ox, oy] = prefabOrigin(doc),
+    specs = prefabDoorSpecs(doc, catalog).filter(
+      (spec) => !options.exteriorOnly || spec.exterior,
+    ),
+    /** Outer doors of these ships follow the ship's logic and hold the air back. */
+    fleet = usesFleetAccessDoors(doc),
+    fields = fleet
+      ? createDoorFields(
+          scene,
+          parent,
+          accessDoorPlacements(specs),
+          WAYFARER_ACCESS_DOORS,
+        )
+      : undefined,
+    doors: Door[] = specs.map((spec) => ({
+      spec,
+      open: 0,
+      boards: {},
+    })),
+    materials: PBRMaterial[] = [];
+  const box = (name: string, glass: boolean) => {
+    const mesh = CreateBox(
+        `prefab-doors:${doc.id}:${name}`,
+        { size: 1 },
+        scene,
+      ),
+      material = new PBRMaterial(`structure-door-${name}`, scene);
+    material.albedoColor.set(1, 1, 1);
+    material.metallic = 0;
+    material.roughness = 0.4;
+    applySurfaceFinish(material, glass ? "glass" : "plastic-light", {
+      clearCoat: false,
+    });
+    materials.push(material);
+    mesh.material = material;
+    mesh.parent = parent;
+    mesh.isPickable = false;
+    mesh.alwaysSelectAsActiveMesh = true;
+    setMeshRole(mesh, "equipment");
+    staysSolid(mesh);
+    return mesh;
+  };
+  const leaves = box("leaf", false),
+    panes = box("pane", true);
+  const read = new Set<View>();
+  /** The boards of every door in one view, from the same rules as its walls. */
+  function readBoards(view: View) {
+    if (read.has(view)) return;
+    read.add(view);
+    const byDoor = new Map<string, StructureLayer[]>();
+    for (const layer of structureLeaves(
+      structureOfShip(
+        { ...doc, theme },
+        catalog,
+        0,
+        view === "deck" ? STRUCTURE_CUT : undefined,
+      ),
+    )) {
+      const id = layer.run!.slice("door:".length),
+        list = byDoor.get(id);
+      if (list) list.push(layer);
+      else byDoor.set(id, [layer]);
+    }
+    for (const door of doors) {
+      const list = (byDoor.get(door.spec.id) ?? []).map((layer): Board => {
+        const { frame, points, from, to, part } = layer,
+          us = points.map((p) => p[0] / TEXELS),
+          vs = points.map((p) => p[1] / TEXELS),
+          [u0, u1] = [Math.min(...us), Math.max(...us)],
+          [v0, v1] = [Math.min(...vs), Math.max(...vs)],
+          // The middle of the door, seen from this frame.
+          px = ox + door.spec.center[1] - frame.x,
+          py = oy - door.spec.center[0] - frame.y,
+          middle = px * Math.cos(frame.turn) + py * Math.sin(frame.turn),
+          own = paint.parts[part],
+          slot = own?.[0] ?? layer.slot,
+          shade = (layer.shade ?? 1) * (own?.[1] ?? 1),
+          [r, g, b] = (layer.zone === "outside" ? paint.hull : paint.rooms)[
+            slot
+          ],
+          glass = layer.slot === "glass",
+          pose = Matrix.Zero();
+        rememberDoorPose(glass ? panes : leaves, door.spec.id, pose);
+        return {
+          frame,
+          middle,
+          u: [u0 - middle, u1 - middle],
+          across: (from + to) / 2 / TEXELS,
+          thick: (to - from) / TEXELS,
+          y: (v0 + v1) / 2,
+          high: v1 - v0,
+          side: (u0 + u1) / 2 < middle ? -1 : 1,
+          glass,
+          pose,
+          colour: [r * shade, g * shade, b * shade],
+        };
+      });
+      door.boards[view] = {
+        list,
+        half: Math.max(0, ...list.flatMap(({ u }) => u.map(Math.abs))),
+      };
+    }
+  }
+  let view: View = options.exteriorOnly ? "flight" : (options.view ?? "deck"),
+    shown: ((x: number, y: number) => boolean) | undefined,
+    dirty = true,
+    instances = 0;
+  function rebuild() {
+    readBoards(view);
+    const matrices = new Map<Mesh, number[]>([
+        [leaves, []],
+        [panes, []],
+      ]),
+      colours = new Map<Mesh, number[]>([
+        [leaves, []],
+        [panes, []],
+      ]);
+    for (const { boards } of doors)
+      for (const { list } of Object.values(boards))
+        for (const { pose } of list) Matrix.ScalingToRef(0, 0, 0, pose);
+    for (const { spec, open, boards } of doors) {
+      if (view === "flight" && !spec.exterior) continue;
+      if (shown && !spec.exterior && !shown(spec.center[0], spec.center[1]))
+        continue;
+      const { list, half } = boards[view]!;
+      for (const board of list) {
+        const mesh = board.glass ? panes : leaves;
+        // Into the wall beside it: what has passed the jamb is not drawn.
+        const by = board.side * open * half,
+          u0 = Math.max(-half, board.u[0] + by),
+          u1 = Math.min(half, board.u[1] + by),
+          { frame, across, middle } = board,
+          c = Math.cos(frame.turn),
+          s = Math.sin(frame.turn);
+        if (u1 - u0 <= 1e-6) continue;
+        const u = middle + (u0 + u1) / 2,
+          x = frame.x + u * c - across * s,
+          y = frame.y + u * s + across * c,
+          w = u1 - u0,
+          to = matrices.get(mesh)!;
+        // prettier-ignore
+        to.push(
+          -s * w, 0, -c * w, 0,
+          0, board.high, 0, 0,
+          c * board.thick, 0, -s * board.thick, 0,
+          oy - y, board.y, ox - x, 1,
+        );
+        Matrix.FromArrayToRef(to, to.length - 16, board.pose);
+        colours.get(mesh)!.push(...board.colour, 1);
+      }
+    }
+    instances = 0;
+    for (const [mesh, list] of matrices) {
+      const n = list.length / 16;
+      instances += n;
+      mesh.setEnabled(n > 0);
+      if (!n) {
+        mesh.thinInstanceCount = 0;
+        continue;
+      }
+      mesh.thinInstanceSetBuffer("matrix", new Float32Array(list), 16, false);
+      mesh.thinInstanceSetBuffer(
+        "color",
+        new Float32Array(colours.get(mesh)!),
+        4,
+        false,
+      );
+    }
+    dirty = false;
+  }
+  rebuild();
+  return {
+    doors: () =>
+      doors.map(({ spec, open }) => ({
+        id: spec.id,
+        open,
+        airlock: spec.airlock,
+      })),
+    meshes: () => [leaves, panes],
+    instances: () => instances,
+    fields: () => fields?.states() ?? [],
+    setView(next: View) {
+      if (options.exteriorOnly || next === view) return;
+      view = next;
+      rebuild();
+    },
+    /** Which interior doors a visitor may see (ship-local metres); every door when absent. */
+    setShown(next: typeof shown) {
+      if (!next && !shown) return;
+      shown = next;
+      rebuild();
+    },
+    update(input: DoorUpdate) {
+      for (const door of doors) {
+        const { spec } = door,
+          logic = fleet && spec.exterior,
+          next =
+            logic && !input.logic
+              ? 0
+              : stepDoor(
+                  door.open,
+                  logic
+                    ? Number(!!input.logic!.get(spec.id))
+                    : doorTarget(spec, input),
+                  input.dt,
+                );
+        if (next === door.open) continue;
+        door.open = next;
+        dirty = true;
+      }
+      if (dirty) rebuild();
+      fields?.update(
+        input.fields?.size
+          ? doors.map(({ spec, open }) => ({ id: spec.id, open }))
+          : [],
+        input.fields,
+      );
+    },
+    dispose() {
+      fields?.dispose();
+      leaves.dispose();
+      panes.dispose();
+      for (const material of materials) material.dispose();
+    },
+  };
+}

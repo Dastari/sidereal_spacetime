@@ -114,6 +114,7 @@ import type { AntialiasingSettings } from "./antialiasing-settings";
 import { configureShipGlass } from "./prefab-ship/ship-glass";
 import { configureShipBatches } from "./prefab-ship/ship-palette";
 import { configureStructuralDetail } from "./prefab-ship/structural-detail";
+import { configureShipStructure } from "./structure/switch";
 import { maintainSceneTransmission } from "./transmission-lifecycle";
 import {
   createGraphicsSettings,
@@ -692,6 +693,7 @@ async function buildWorld(
   configureShipGlass(scene, pageUrl?.searchParams);
   configureShipBatches(scene, pageUrl?.searchParams);
   configureStructuralDetail(scene, pageUrl?.searchParams);
+  configureShipStructure(scene, pageUrl?.searchParams);
   const pbrLights = createPbrLightBudget(scene, () =>
     drawMeshCandidates.receivers(),
   );

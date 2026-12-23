@@ -695,6 +695,7 @@ async function createPrefabShipViewImpl(
         dressed,
         theme,
         !!out.authored,
+        out.authored?.layered,
       ).map((h) => ({
         ...h,
         tag: h.decal.view,
@@ -960,6 +961,8 @@ async function createPrefabShipViewImpl(
     const byPiece = new Map<string, Buckets>();
     for (const k of out.dressed.kit) {
       if (out.separateAccess && k.piece === "exterior.airlock") continue;
+      // Of the kit's pieces only gun mounts stand on a hull built from layers.
+      if (out.authored?.layered && !k.piece.startsWith("mount.")) continue;
       if (
         out.authored &&
         !retainedAuthoredTemplateKitPlacement(out.authored.plan, k)
@@ -1150,7 +1153,11 @@ async function createPrefabShipViewImpl(
     const standins: ComponentPlacement[] = [];
     for (const c of out.dressed.components) {
       // The exact native frame and moving leaves are owned by the access adapter.
-      if (out.separateAccess && c.placement.mount.attach === "edge") continue;
+      if (
+        (out.separateAccess || out.authored?.layered) &&
+        c.placement.mount.attach === "edge"
+      )
+        continue;
       if (
         out.authored &&
         !options.standinComponents &&
@@ -1957,6 +1964,12 @@ async function createPrefabShipViewImpl(
             .reduce((sum, r) => sum + r.indexCount / 3, 0);
           glbTriangles += nativeTriangles;
           meshes += bank.loaded.meshes.length;
+          for (const mesh of bank.structure?.meshes ?? []) {
+            const count = mesh.getTotalIndices() / 3;
+            meshes++;
+            triangles += count;
+            generatedTriangles += count;
+          }
           if (view === "deck" && b.authored.cargoFloor) {
             meshes++;
             const count = b.authored.cargoFloor.getTotalIndices() / 3;
