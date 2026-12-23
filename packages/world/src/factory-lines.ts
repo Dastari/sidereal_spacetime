@@ -12,7 +12,6 @@ import {
   type ReducerCtx,
   type ViewCtx,
 } from "spacetimedb/server";
-import { ScheduleAt } from "spacetimedb";
 import type world from "./index";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 import { createFloor, type Floor } from "@sidereal/sim/factory-floor";
@@ -46,7 +45,9 @@ import {
   requireShipOperator,
 } from "./ship-operator";
 import { layoutOf } from "./factory-floor-space";
-import { stationPowered } from "./station-hooks";
+import { stationLinePowered } from "./factory-station-power";
+import { wakeAt } from "./factory-timer";
+import { stepStationPower } from "./station-power";
 import {
   stationPeople,
   stationPlace,
@@ -239,14 +240,29 @@ const stockJson = ({ state }: Floor) =>
       ]),
     ),
   );
-/** Power of the place now. Later the station says when it changed as well. */
-const powered = (ctx: Context, line: LineRow) => {
-  const at = readStationDeckId(line.deckId);
-  return (
-    !at ||
-    stationPowered(ctx, line.instanceId, { kind: "machine", id: line.id })
-  );
-};
+/** Power of the place now. */
+const powered = (ctx: Context, line: LineRow) =>
+  !readStationDeckId(line.deckId) || stationLinePowered(ctx, line);
+
+/** Run a floor from one moment to another. Power that came or went on the way
+ * counts from its own moment on. What the step budget leaves stays for later. */
+function replay(floor: Floor, run: RunRow, now: bigint) {
+  const turns = [...run.turns];
+  let at = run.savedMicros;
+  let budget = STEP_BUDGET;
+  for (;;) {
+    const [turn] = turns;
+    const until = turn && turn.atMicros < now ? turn.atMicros : now;
+    const ticks = ticksBetween(at, until);
+    const done = advanceFloor(floor, ticks, { budget });
+    at += BigInt(done.ticks) * TICK_MICROS;
+    budget -= done.steps;
+    if (done.ticks < ticks) return { at, turns, behind: true };
+    if (!turn) return { at, turns, behind: false };
+    floor.state.powered = turn.on;
+    turns.shift();
+  }
+}
 
 /**
  * Bring a line up to now, then let `change` alter it. A line whose saved state
@@ -259,14 +275,17 @@ export function settleLine(
   change?: (floor: Floor) => void,
 ): Floor | undefined {
   const line = ctx.db.factoryLine.id.find(lineId);
+  if (!line) return undefined;
+  // Nobody counts the power of an empty station. This notes each change on the
+  // line, with its time.
+  if (readStationDeckId(line.deckId)) stepStationPower(ctx, line.instanceId);
   const run = ctx.db.factoryRun.lineId.find(lineId);
-  if (!line || !run) return undefined;
+  if (!run) return undefined;
   let open: ReturnType<typeof openLine>;
-  let covered: number;
-  const ticks = ticksBetween(run.savedMicros, nowOf(ctx));
+  let done: ReturnType<typeof replay>;
   try {
     open = openLine(ctx, line, run);
-    covered = advanceFloor(open.floor, ticks).ticks;
+    done = replay(open.floor, run, nowOf(ctx));
   } catch (error) {
     console.error(`Factory line ${lineId} cannot go on: ${String(error)}`);
     return undefined;
@@ -274,16 +293,21 @@ export function settleLine(
   const { defs, floor, stock, crates } = open;
   for (const [id, crate] of crates)
     writeCrate(ctx, defs, crate, stock[id]!.stock, floor.state.bins[id]!.stock);
-  const on = powered(ctx, line);
-  const turned = floor.state.powered !== on;
-  floor.state.powered = on;
+  const { at, turns, behind } = done;
+  let turned = turns.length < run.turns.length;
+  if (!behind) {
+    // The same already, unless a new plan put the room into another section.
+    const on = powered(ctx, line);
+    turned ||= floor.state.powered !== on;
+    floor.state.powered = on;
+  }
   change?.(floor);
-  const behind = covered < ticks;
   ctx.db.factoryRun.lineId.update({
     lineId,
     stateJson: saveLine(floor),
     stockJson: stockJson(floor),
-    savedMicros: run.savedMicros + BigInt(covered) * TICK_MICROS,
+    savedMicros: at,
+    turns,
     restMicros: change || turned || behind ? 0n : run.restMicros,
   });
   if (change || turned || behind) wakeAt(ctx, lineId, nowOf(ctx) + SOON_MICROS);
@@ -295,28 +319,9 @@ export function settleLine(
 /** After a change, the next stop is worked out this much later, not in the
  * transaction of the person who made the change. */
 const SOON_MICROS = 200_000n;
-/** Timers keep this distance, so that lines due together never share a step. */
-const APART_MICROS = 100_000n;
 /** Look again at a line whose stop is too far off to work out in one go. */
 const UNKNOWN_REST_MICROS = 600_000_000n;
 
-export function wakeAt(ctx: Context, lineId: string, at: bigint) {
-  const old = ctx.db.factoryWake.lineId.find(lineId);
-  if (old) ctx.db.factoryWake.scheduledId.delete(old.scheduledId);
-  const others = [...ctx.db.factoryWake.iter()]
-    .map(({ scheduledAt }) =>
-      scheduledAt.tag === "Time" ? scheduledAt.value.microsSinceUnixEpoch : 0n,
-    )
-    .sort((a, b) => (a < b ? -1 : 1));
-  for (const other of others)
-    if (at < other + APART_MICROS && other < at + APART_MICROS)
-      at = other + APART_MICROS;
-  ctx.db.factoryWake.insert({
-    scheduledId: 0n,
-    scheduledAt: ScheduleAt.time(at),
-    lineId,
-  });
-}
 /** The timer of a line: it stops now, or somebody changed it a moment ago. */
 export function wakeLine(ctx: Context, { wake }: { wake: { lineId: string } }) {
   if (!ctx.sender.isEqual(ctx.databaseIdentity)) fail("Server schedule only");
@@ -400,7 +405,8 @@ export function lookAtFactory(ctx: Context) {
   for (const line of linesInView(ctx)) {
     const run = ctx.db.factoryRun.lineId.find(line.id);
     if (!run || nowOf(ctx) - run.savedMicros < 1_000_000n) continue;
-    const resting = run.restMicros && run.savedMicros >= run.restMicros;
+    const resting =
+      run.restMicros && run.savedMicros >= run.restMicros && !run.turns.length;
     if (resting && JSON.parse(run.stateJson).powered === powered(ctx, line))
       continue;
     settleLine(ctx, line.id);
@@ -535,6 +541,7 @@ export function placeFactoryLine(
       stockJson: "{}",
       savedMicros: nowOf(ctx),
       restMicros: 0n,
+      turns: [],
     });
     settleLine(ctx, id, () => {});
     return { lineId: id };
