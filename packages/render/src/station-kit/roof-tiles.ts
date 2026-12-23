@@ -26,7 +26,7 @@ const FIELDS = [
   { theme: "calm", tone: "dark" },
   { theme: "lights", tone: "mid" },
   { theme: "calm", tone: "steel" },
-  { theme: "tanks", tone: "dark" },
+  { theme: "tanks", tone: "pale" },
   { theme: "calm", tone: "mid" },
   { theme: "mark", tone: "steel" },
 ] as const;
@@ -39,7 +39,6 @@ const SHADE = { pale: 1.2, mid: 0.88, dark: 1, steel: 1 } as const;
 const LANDMARKS = [
   ["roof.landmark.turbine", 4, 3],
   ["roof.landmark.garden", 4, 3],
-  ["roof.landmark.dish", 3, 3],
 ] as const;
 const LANDMARK_ROOF_M2 = 900;
 
@@ -167,6 +166,16 @@ export function roofTiles(
     for (let a = 0; a < n; a++)
       for (let b = 0; b < m; b++) used.add((j + b) * columns + i + a);
   }
+  // Behind something large, one piece of a street would lead nowhere.
+  const built = new Set(used),
+    isStump = (i: number, j: number, alongX: boolean) => {
+      const at = alongX ? i : j,
+        last = (alongX ? columns : rows) - 1,
+        next = [at - 1, at + 1].filter((n) => n >= 0 && n <= last),
+        isBuilt = (n: number) =>
+          built.has(alongX ? j * columns + n : n * columns + i);
+      return next.some(isBuilt) && next.every(isBuilt);
+    };
   for (const place of clear) {
     const [i, j, n, m] = cellsUnder(cells, place);
     if (n <= 0 || m <= 0) continue;
@@ -188,6 +197,7 @@ export function roofTiles(
     for (let i = 0; i < columns; i++) {
       const [alongY, alongX] = [isStreet(across, i), isStreet(up, j)];
       if (alongY && alongX) put("roof.street.cross", i, j);
+      else if ((alongX || alongY) && isStump(i, j, alongX)) continue;
       else if (alongX) put("roof.street.x.4", i, j);
       else if (alongY) put(rows > 1 ? "roof.street.y.4" : "vents", i, j);
     }
@@ -207,7 +217,7 @@ export function roofTiles(
 
   /** In the largest field that has room for it. */
   function landmark() {
-    const first = (seed >>> 4) % LANDMARKS.length;
+    const first = (seed >>> 5) % LANDMARKS.length;
     for (const { cells } of [...fields].sort(
       (a, b) => b.cells[2] * b.cells[3] - a.cells[2] * a.cells[3],
     ))

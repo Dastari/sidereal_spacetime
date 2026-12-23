@@ -568,11 +568,11 @@
       "name": "Solar panel 1",
       "wing": "main",
       "deck": 3,
-      "room": "hotel",
+      "room": "office",
       "mount": "roof",
-      "at": [175, 118],
+      "at": [89, 115],
       "quarterTurns": 0,
-      "size": [2, 2, 0.65],
+      "size": [8, 16, 2],
       "board": "main-a"
     },
     {
@@ -581,11 +581,11 @@
       "name": "Solar panel 2",
       "wing": "main",
       "deck": 3,
-      "room": "hotel",
+      "room": "office",
       "mount": "roof",
-      "at": [177, 118],
+      "at": [97, 115],
       "quarterTurns": 0,
-      "size": [2, 2, 0.65],
+      "size": [8, 16, 2],
       "board": "main-b"
     },
     {
@@ -594,11 +594,11 @@
       "name": "Solar panel 3",
       "wing": "main",
       "deck": 3,
-      "room": "hotel",
+      "room": "office",
       "mount": "roof",
-      "at": [175, 116],
+      "at": [105, 115],
       "quarterTurns": 0,
-      "size": [2, 2, 0.65],
+      "size": [8, 16, 2],
       "board": "main-a"
     },
     {
@@ -607,11 +607,11 @@
       "name": "Solar panel 4",
       "wing": "main",
       "deck": 3,
-      "room": "hotel",
+      "room": "office",
       "mount": "roof",
-      "at": [177, 116],
+      "at": [113, 115],
       "quarterTurns": 0,
-      "size": [2, 2, 0.65],
+      "size": [8, 16, 2],
       "board": "main-b"
     },
     {
@@ -622,9 +622,9 @@
       "deck": 3,
       "room": "hotel",
       "mount": "roof",
-      "at": [163.5, 113.5],
+      "at": [168, 115],
       "quarterTurns": 0,
-      "size": [3, 3, 1.2],
+      "size": [4, 16, 3],
       "board": "main-a"
     },
     {
@@ -635,9 +635,9 @@
       "deck": 3,
       "room": "hotel",
       "mount": "roof",
-      "at": [166.5, 113.5],
+      "at": [172, 115],
       "quarterTurns": 0,
-      "size": [3, 3, 1.2],
+      "size": [4, 16, 3],
       "board": "main-a"
     },
     {
@@ -648,9 +648,9 @@
       "deck": 3,
       "room": "hotel",
       "mount": "roof",
-      "at": [169.5, 113.5],
+      "at": [176, 115],
       "quarterTurns": 0,
-      "size": [3, 3, 1.2],
+      "size": [4, 16, 3],
       "board": "main-a"
     },
     {
@@ -661,9 +661,9 @@
       "deck": 3,
       "room": "hotel",
       "mount": "roof",
-      "at": [172.5, 113.5],
+      "at": [180, 115],
       "quarterTurns": 0,
-      "size": [3, 3, 1.2],
+      "size": [4, 16, 3],
       "board": "main-a"
     },
     {
@@ -674,9 +674,9 @@
       "deck": 3,
       "room": "hotel",
       "mount": "roof",
-      "at": [163.5, 116.5],
+      "at": [184, 115],
       "quarterTurns": 0,
-      "size": [3, 3, 1.2],
+      "size": [4, 16, 3],
       "board": "main-b"
     },
     {
@@ -687,9 +687,9 @@
       "deck": 3,
       "room": "hotel",
       "mount": "roof",
-      "at": [166.5, 116.5],
+      "at": [188, 115],
       "quarterTurns": 0,
-      "size": [3, 3, 1.2],
+      "size": [4, 16, 3],
       "board": "main-b"
     },
     {
@@ -700,9 +700,9 @@
       "deck": 3,
       "room": "hotel",
       "mount": "roof",
-      "at": [169.5, 116.5],
+      "at": [192, 115],
       "quarterTurns": 0,
-      "size": [3, 3, 1.2],
+      "size": [4, 16, 3],
       "board": "main-b"
     },
     {
@@ -713,9 +713,9 @@
       "deck": 3,
       "room": "hotel",
       "mount": "roof",
-      "at": [172.5, 116.5],
+      "at": [196, 115],
       "quarterTurns": 0,
-      "size": [3, 3, 1.2],
+      "size": [4, 16, 3],
       "board": "main-b"
     },
     {
@@ -984,12 +984,12 @@
       "name": "Radar 1",
       "wing": "main",
       "deck": 3,
-      "room": "hq",
+      "room": "fcontrol",
       "mount": "roof",
-      "at": [88.5, 39.5],
+      "at": [75, 90],
       "quarterTurns": 0,
-      "size": [3, 3, 2.7],
-      "board": "board-proving"
+      "size": [16, 16, 12],
+      "board": "board-freight"
     },
     {
       "id": "beacon-1",
@@ -999,9 +999,9 @@
       "deck": 3,
       "room": "zenith",
       "mount": "roof",
-      "at": [217, 64],
+      "at": [210, 69],
       "quarterTurns": 0,
-      "size": [2, 2, 3.38],
+      "size": [8, 8, 16],
       "board": "board-market"
     },
     {
@@ -2372,16 +2372,16 @@
       "trunk": "SM"
     },
     {
-      "id": "power:board-proving:radar-1",
+      "id": "power:board-freight:radar-1",
       "channel": "power",
-      "from": "board-proving",
+      "from": "board-freight",
       "to": "radar-1",
       "trunk": "SM"
     },
     {
-      "id": "data:board-proving:radar-1",
+      "id": "data:board-freight:radar-1",
       "channel": "data",
-      "from": "board-proving",
+      "from": "board-freight",
       "to": "radar-1",
       "trunk": "SM"
     },

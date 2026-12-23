@@ -78,9 +78,8 @@ it("stands everything installed on whole tiles of a roof, clear of glass and of 
     expect(Number.isInteger(at[0] - width / 2), name).toBe(true);
     expect(Number.isInteger(at[1] - depth / 2), name).toBe(true);
     expect(room.roof, name).not.toBe("glass");
-    // Alone it takes one plate of the roof away; a bank of radiators lies together.
-    if (!item.component.startsWith("radiator."))
-      expect([n, m], name).toEqual([1, 1]);
+    // It takes no more plates of the roof away than it needs: 4 m each.
+    expect([n, m], name).toEqual([Math.ceil(width / 4), Math.ceil(depth / 4)]);
     const piece = KIT_ROOF_ITEMS[item.component]!;
     expect(index.pieces, name).toHaveProperty([piece]);
     for (const field of fields.filter((f) => isOnRoof(station, f, room))) {
