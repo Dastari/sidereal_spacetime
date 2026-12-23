@@ -259,6 +259,8 @@ export interface EffectKit {
   ): void;
   /** Fewer, steadier flashes were asked for. */
   calm(): boolean;
+  /** Fewer pieces were asked for. */
+  reduced(): boolean;
 }
 
 const BRASS = new Color3(0.86, 0.6, 0.24);
@@ -1688,6 +1690,7 @@ export function createFeelPlayer(
     anchor: anchorAt,
     pieces,
     calm: () => flashReduced(settings) || settings.reducedMotion,
+    reduced,
   };
   const effects = createCloseEffects(kit),
     droneLoses = createDroneEffects(kit);

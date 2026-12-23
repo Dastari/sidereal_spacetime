@@ -27,6 +27,8 @@ export const enum Shape {
   Bolt = 21,
   Slug = 22,
   Arc = 23,
+  /** One short piece of a curve. Its ends meet the next pieces, so many of them read as one ribbon. */
+  Ribbon = 24,
   Pool = 32,
   Scorch = 33,
   Dent = 34,
@@ -61,6 +63,7 @@ void main(){
   vec3 eye;
   float along=q.y;
   float ratio=1.0;
+  float age=fxSize.z;
   float c=cos(fxAxis.w);
   float s=sin(fxAxis.w);
   if(shape<15.5){
@@ -77,9 +80,17 @@ void main(){
     vec3 dir=axis/len;
     vec3 side=cross(dir,normalize(tail+axis*0.5));
     side=side/max(length(side),0.02);
+    float t=q.y*0.5+0.5;
     // The strip runs one width past both ends for round caps.
-    float at=mix(-fxSize.x,len+fxSize.x,q.y*0.5+0.5);
-    eye=tail+dir*at+side*q.x*fxSize.x;
+    float at=mix(-fxSize.x,len+fxSize.x,t);
+    float wide=fxSize.x;
+    if(shape>23.5){
+      // A ribbon piece stops at its ends, and carries the width and strength of both.
+      at=len*t;
+      wide=mix(fxSize.y,fxSize.x,t);
+      age=mix(fxAxis.w,1.0,t);
+    }
+    eye=tail+dir*at+side*q.x*wide;
     ratio=len/fxSize.x;
     along=at/fxSize.x;
   } else {
@@ -91,7 +102,7 @@ void main(){
   }
   vCoord=vec4(q.x,along,ratio,shape);
   vTint=fxTint;
-  vLook=vec4(hot,fxSize.z,fxSize.w,0.0);
+  vLook=vec4(hot,age,fxSize.w,0.0);
   gl_Position=projection*vec4(eye,1.0);
 }`;
 
@@ -247,6 +258,13 @@ void main(){
     col=tint*(exp(-22.0*d*d)*0.6*inside(abs(p.x),0.8,0.18)+line+twig*0.9);
     col=mix(col,vec3(1.0),line*0.9)*on;
     cover=max(line,twig*0.5)*0.7*on;
+  } else if(shape<24.5){
+    // Ribbon: a thin white edge in soft light. Here age is its strength along the curve.
+    float d=abs(p.x);
+    float soft=max(0.0,1.0-d);
+    col=tint*(soft*soft*0.75+inside(d,0.4,0.25)*0.5);
+    col=mix(col,vec3(1.0),inside(d,0.17,0.13)*hot*age)*age;
+    cover=inside(d,0.4,0.25)*0.65*age;
   } else if(shape<32.5){
     float f=max(0.0,1.0-r*r);
     col=tint*f*f*f;

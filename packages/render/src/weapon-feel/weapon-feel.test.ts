@@ -19,6 +19,7 @@ import {
 } from "@sidereal/content/weapon-feel";
 import { createLocalLightBudget } from "../local-light-budget";
 import type { WeaponEvent } from "../weapon-events";
+import { Shape } from "./batch";
 import { createCameraKick, MAX_KICK_M } from "./camera-kick";
 import {
   createDroneHits,
@@ -609,6 +610,84 @@ describe("stun gun, baton and grenade", () => {
     expect(heard.at(-1)).toMatchObject({ kind: "impact", profile: BATON.id });
     expect(blade.color).not.toBe(BATON.color);
   });
+  it.each([
+    [60, "baton"],
+    [60, "legend-cb1-shearline"],
+    [30, "legend-cb1-shearline"],
+  ])(
+    "a swing at %i frames a second leaves one smooth, tapering arc: %s",
+    (rate, id) => {
+      delta = 1000 / rate;
+      const drawn: number[][][] = [];
+      vi.spyOn(Buffer.prototype, "updateDirectly").mockImplementation(
+        (data, _offset, count = 0) => {
+          const d = data as Float32Array;
+          if (d.length < FEEL_CAPS.core * 16) return;
+          const rows = Array.from({ length: count }, (_, i) =>
+            Array.from(d.subarray(i * 16, i * 16 + 16)),
+          ).filter((r) => Math.floor(r[3]) === Shape.Ribbon);
+          if (rows.length) drawn.push(rows);
+        },
+      );
+      const { player } = listen();
+      // Over the head and down in 0.15 s: most of a half circle in a handful of frames.
+      let t = 0;
+      const tip = () => {
+        const angle = Math.min(1, t / 0.15) ** 2 * 2.6;
+        return new Vector3(0, 1.2 + Math.cos(angle), -Math.sin(angle));
+      };
+      player.swing(
+        {
+          ...close,
+          rays: [],
+          muzzle: {
+            ...close.muzzle,
+            follow: () => {
+              t += 1 / rate;
+              return { position: tip(), direction: new Vector3(0, 0, -1) };
+            },
+          },
+        },
+        swingFeel(id)!,
+      );
+      tick(Math.round(0.15 * rate));
+      const arc = drawn.at(-1)!;
+      expect(arc.length).toBeGreaterThan(8);
+      expect(arc.length).toBeLessThanOrEqual(24);
+      for (let i = 1; i < arc.length; i++) {
+        const [a, b] = [arc[i - 1], arc[i]].map(
+          (r) => new Vector3(r[4], r[5], r[6]),
+        );
+        const from = new Vector3(
+          ...(arc[i - 1].slice(0, 3) as [number, number, number]),
+        );
+        // Each piece starts where the last one ends, with the width and strength it ended with.
+        expect(
+          Vector3.Distance(
+            from.add(a),
+            new Vector3(...(arc[i].slice(0, 3) as [number, number, number])),
+          ),
+        ).toBeLessThan(1e-4);
+        expect(arc[i][13]).toBeCloseTo(arc[i - 1][12], 4);
+        expect(arc[i][7] * arc[i][11]).toBeCloseTo(arc[i - 1][11], 4);
+        // No corner to be seen.
+        expect(Vector3.Dot(a.normalize(), b.normalize())).toBeGreaterThan(
+          Math.cos(0.26),
+        );
+        expect(arc[i][11]).toBeGreaterThan(arc[i - 1][11]);
+      }
+      expect(arc[0][12]).toBeLessThan(0.5 * Math.max(...arc.map((r) => r[12])));
+      // It lies on the circle the tip took, also between the frames.
+      for (const [x, y, z] of arc) {
+        expect(x).toBeCloseTo(0);
+        expect(Math.abs(Math.hypot(y - 1.2, z) - 1)).toBeLessThan(
+          rate < 60 ? 0.04 : 0.02,
+        );
+      }
+      tick(rate);
+      expect(player.stats().core).toBe(0);
+    },
+  );
   it("a swing at nothing strikes nothing", () => {
     const { player, kinds } = listen();
     player.swing({

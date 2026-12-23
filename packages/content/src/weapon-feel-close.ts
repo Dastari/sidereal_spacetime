@@ -54,6 +54,8 @@ export const BATON = {
   color: SHOCK_COLOR,
   /** The tip leaves a trail for this long; it follows the arm, whatever the clip does. */
   trailS: 0.3,
+  /** Each point of the trail thins and fades away in this time. */
+  tailS: 0.13,
   trailM: 0.05,
   /** The body's swing takes this long and comes down at `contactS`; its clip alone takes 1 s. */
   swingS: 0.38,
@@ -65,6 +67,7 @@ export const BLADE = {
   ...BATON,
   color: "#1fb6ff",
   trailS: 0.26,
+  tailS: 0.15,
   trailM: 0.085,
   impact: {
     ...shock(0.17, 22),
