@@ -26,6 +26,10 @@ def lin(h):
     return tuple(v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in c)
 
 
+# Lamps of public rooms are cool white; a warm white plate under them does not turn grey.
+WARM = (1.07, 0.975, 0.83)
+
+
 def faction(name):
     if name in OWN:
         return OWN[name]
@@ -33,14 +37,16 @@ def faction(name):
     vec = lambda k: tuple(float(v) for v in re.search(r"\b%s: \[([^\]]+)\]" % k, block)[1].split(","))
     num = lambda k: float(re.search(r"\b%s: ([\d.]+)" % k, block)[1])
     out = {k: vec(k) for k in ("primary", "secondary", "accent", "trim", "metal", "dark", "glass")}
-    # Stations are neutral graphite and warm white first. The faction tints the frame lightly and keeps its
-    # full colour in accent, trim, light line, glass and badge; ships wear the raw theme.
+    # A station wears the colours of its ships. Wall plates keep their hue but stay calm, so that people, signs
+    # and goods stand out; frames are darker than on a ship; stripe, trim and light line are the strongest colours.
     grey = lambda c: 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
     blend = lambda c, to, k: tuple(a * (1 - k) + b * k for a, b in zip(c, to))
-    out["secondary"] = blend(out["secondary"], (0.026, 0.026, 0.027), 0.80)
-    out["dark"] = blend(out["dark"], (0.006, 0.006, 0.006), 0.85)
-    out["metal"] = blend(out["metal"], (grey(out["metal"]),) * 3, 0.75)
-    out["primary"] = tuple(a * b for a, b in zip(blend(out["primary"], (grey(out["primary"]),) * 3, 0.35), (1.03, 0.975, 0.885)))
+    vivid = lambda c, k: tuple(max(0.0, min(1.0, grey(c) + (v - grey(c)) * k)) for v in c)
+    out["secondary"] = vivid(blend(out["secondary"], (0.026, 0.026, 0.027), 0.35), 1.25)
+    out["dark"] = blend(out["dark"], (0.006, 0.006, 0.006), 0.45)
+    out["metal"] = blend(out["metal"], (grey(out["metal"]),) * 3, 0.40)
+    out["primary"] = tuple(a * b for a, b in zip(blend(out["primary"], (grey(out["primary"]),) * 3, 0.10), WARM))
+    out["accent"], out["trim"] = vivid(out["accent"], 1.25), vivid(out["trim"], 1.2)
     # emit_a is the faction's own light line, emit_b its lamps.
     out["emit_a"], (out["emit_b"], lamp) = vec("emitA"), LAMPS[name]
     out["strength"] = dict(emit_a=num("emitAStrength") * 0.20, emit_b=lamp)
@@ -48,12 +54,17 @@ def faction(name):
 
 
 # How light the wall plates are, against the ship's paint: public rooms are never dark, works rooms always darker.
-PLATE = dict(public=dict(riftjack=2.0), works=dict(federation=0.62, riftjack=0.85, aurelian=0.62, industrial=0.70, crystalline=0.55, security=0.62))
+PLATE = dict(public=dict(riftjack=2.0), works=dict(federation=0.86, riftjack=1.10, aurelian=0.86, industrial=0.92, crystalline=0.78, security=0.62))
+
+# The light in works rooms is weak: frames and stripe are lighter paint there and look as strong as elsewhere.
+LIFT = {name: dict(secondary=1.9, accent=1.5) for name in ("federation", "riftjack", "aurelian", "industrial", "crystalline")}
 
 
 def works(paint, name):
     """The same faction in a works room: darker plates under amber lamps."""
-    return {**paint, "primary": tuple(v * PLATE["works"][name] for v in paint["primary"]), "emit_b": AMBER, "strength": {**paint["strength"], "emit_b": 3.2}}
+    factor = {"primary": PLATE["works"][name], **LIFT.get(name, {})}
+    return {**paint, **{slot: tuple(min(1.0, v * k) for v in paint[slot]) for slot, k in factor.items()},
+            "emit_b": AMBER, "strength": {**paint["strength"], "emit_b": 3.2}}
 
 
 def public(paint, name):

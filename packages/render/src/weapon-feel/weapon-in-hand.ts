@@ -90,6 +90,13 @@ export function createWeaponInHand(
           .normalize(),
       };
     },
+    /** World pose of the heat vent, for the few weapons that have one. */
+    vent(): FeelPose | undefined {
+      const visual = body.visual();
+      return visual && !visual.root.isDisposed()
+        ? visual.socketWorld?.("vent")
+        : undefined;
+    },
     dispose() {
       recoil?.dispose();
       light.dispose();
