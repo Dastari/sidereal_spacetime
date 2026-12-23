@@ -278,6 +278,28 @@ describe("station shops", () => {
       90_000n - 370n * BigInt(f.items("mining-drill").length),
     );
   });
+  it("sells iron by the stack until it is too heavy, and no shop takes it back", () => {
+    const before = f.credits();
+    f.buy("general", "iron-ingot", 10, 4);
+    const [stack] = f.items("iron-ingot");
+    expect(f.items("iron-ingot").map((i: any) => i.quantity)).toEqual([10]);
+    expect(f.credits()).toBe(before - 40n);
+    expect(ownResaleOffers(f.ctx).some((o) => o.itemId === stack.id)).toBe(
+      false,
+    );
+    // One at a time onto a stack that has room left, in a pack that has no more.
+    let refused = "";
+    for (let i = 0; i < 20 && !refused; i++) {
+      const kept = f.snapshot();
+      try {
+        f.buy("general", "iron-ingot", 1, 4);
+      } catch (error) {
+        refused = (error as Error).message;
+        expect(f.snapshot()).toBe(kept);
+      }
+    }
+    expect(refused).toBe("Too heavy to carry");
+  });
   it("sells a pack with its own empty storage and takes it back empty", () => {
     f.buy("general", "resource-canister", 1, 63);
     const [bought] = f
