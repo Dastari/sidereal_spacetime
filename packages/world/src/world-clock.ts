@@ -1,19 +1,38 @@
-/** The world's one row that is written on every step is `simulation_window`. Its `last` is
- * the time of the latest step. Everything else that used to store "I ran at this tick"
- * reads that instead of writing a row of its own (#501). */
+import type { TickWindow } from "./simulation-stats";
+/** The world's one row that is written on every step is `world_step`. Its `last` is the time of
+ * the latest step. Everything else that used to store "I ran at this tick" reads that instead of
+ * writing a row of its own (#501). Before #558 the same figures were in the wider
+ * `simulation_window`, which counts until the first step writes the new row. */
 export const STEP_MICROS = 50_000n;
 /** With nobody online the world runs this much time in one transaction. */
 export const SLEEP_MICROS = 1_000_000n;
 
-interface ClockDatabase {
-  simulationWindow?: {
-    id: { find(id: number): { last: bigint } | null | undefined };
+interface WindowTable {
+  insert(row: TickWindow): unknown;
+  id: {
+    find(id: number): TickWindow | null | undefined;
+    update(row: TickWindow): unknown;
   };
+}
+interface ClockDatabase {
+  worldStep?: WindowTable;
+  simulationWindow?: WindowTable;
+}
+export function stepWindow(db: object): TickWindow | undefined {
+  const { worldStep, simulationWindow } = db as ClockDatabase;
+  return worldStep?.id.find(0) ?? simulationWindow?.id.find(0) ?? undefined;
+}
+export function saveStepWindow(db: object, row: TickWindow) {
+  // Small databases of older tests have only the old table.
+  const { worldStep, simulationWindow } = db as ClockDatabase,
+    table = worldStep ?? simulationWindow;
+  if (table?.id.find(0)) table.id.update(row);
+  else table?.insert(row);
 }
 
 /** Time of the latest world step, or undefined before the first one. */
 export function lastStepMicros(db: object): bigint | undefined {
-  return (db as ClockDatabase).simulationWindow?.id.find(0)?.last;
+  return stepWindow(db)?.last;
 }
 
 /** Tick up to which a system has been simulated. The row keeps only a clock that ran

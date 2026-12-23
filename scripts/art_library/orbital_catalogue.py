@@ -425,6 +425,19 @@ def classify(path, crew):
     raise ValueError(f"Unclassified asset {path}")
 
 
+def replaced(path):
+    """Item models that stay as files but are no longer drawn in the game."""
+    file = Path(path)
+    # The effects of the first handhelds (fx/) are still in use.
+    if file.parent.as_posix() == "crew/items/r001":
+        return True
+    # The field items took the place of some items of the body study.
+    return (
+        file.parent.as_posix() == CREW + "/items"
+        and (RUNTIME / FIELD / "field" / file.name).is_file()
+    )
+
+
 def include(path):
     # Use the active heads, newest body study and full-detail visual meshes.
     if path.startswith(
@@ -443,6 +456,8 @@ def include(path):
         path,
     ):
         return False
+    if replaced(path):
+        return False
     # The dorsal study repeats some of the complete ship's original GLBs.
     if path.startswith("ship-study/wayfarer-dorsal-"):
         original = RUNTIME / path.replace("wayfarer-dorsal-", "wayfarer-authored-")
@@ -460,6 +475,9 @@ def icon_path(path, crew):
     if path.parts[0] == "equipment":
         return f"equipment/icons/{path.stem}.png"
     if path.parent.as_posix() == CREW + "/items":
+        icon = f"{FIELD}/icons/{path.stem}.png"
+        if (RUNTIME / icon).is_file():
+            return icon
         key = crew["items"]["item." + path.stem].get("live_id")
         if key:
             return f"crew/items/r001/icons/{key}.png"
@@ -467,8 +485,6 @@ def icon_path(path, crew):
         return f"{path.parent.parent.as_posix()}/icons/{path.stem.replace('_', '-')}.png"
     if path.parent.as_posix() == FIELD + "/field":
         return f"{FIELD}/icons/{path.stem}.png"
-    if path.parent.as_posix() == "crew/items/r001":
-        return f"crew/items/r001/icons/{path.stem}.png"
 
 
 def build():
@@ -564,6 +580,7 @@ def build():
             (COMPONENTS, "ship-objects/", TEMPLATE, CREW + "/parts/", CREW + "/items/")
         )
         and ".lod" not in p
+        and not replaced(p)
     }
     assert not required.difference(p.removeprefix("/assets/") for p in paths)
     assert {r["kitId"] for r in rows if "kitId" in r} == set(kit.values())

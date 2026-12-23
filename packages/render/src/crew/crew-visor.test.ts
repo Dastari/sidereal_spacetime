@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import "@babylonjs/loaders/glTF";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
@@ -15,16 +16,19 @@ import {
 } from "@sidereal/content/crew-study";
 import { visorContract } from "@sidereal/content/eva-rating";
 import { createStudyCrewOutfit } from "./crew-study-outfit";
+import { neckwearWidth } from "./crew-neckwear";
 import type { VisorEvent } from "./crew-visor";
 import { createVoxelCrewVisual } from "./voxel-crew";
 
-const read = (url: string) =>
-  readFileSync(
+const read = (url: string) => {
+  const data = readFileSync(
     new URL(
       "../../../../assets/runtime/" + url.slice("/assets/".length),
       import.meta.url,
     ),
   );
+  return url.endsWith(".pack") ? gunzipSync(data) : data;
+};
 const bytes = (file: string) => new Uint8Array(read(crewStudyUrl(file)));
 const HELMETS = Object.keys(CREW_VISORS.parts);
 /** A worn item for each drawn helmet. */
@@ -307,4 +311,70 @@ it("reduced motion shows the new state at once, and makes no move to hear", asyn
   expect(turned(eva)[0]).toBeGreaterThan(50);
   expect(stage.observers()).toBe(idle);
   expect(stage.events).toEqual([]);
+});
+
+it("hides neckwear under a sealed helmet, also with its visor open, and shows it with any hat", async () => {
+  const scarf = "wear.scarf.layover.common";
+  const dress = async (helmet?: string, visorOpen = false) => {
+    stage.outfit.apply({
+      bodyType: "male",
+      hairStyle: "none",
+      equippedComponents: {
+        neck: "wardrobe-wear-scarf-layover-common",
+        ...(helmet ? { helmet } : {}),
+      },
+      visorOpen,
+    });
+    await settled();
+    return enabled(scarf).length > 0;
+  };
+  expect(await dress()).toBe(true);
+  expect(await dress("wardrobe-wear-hat-drifter-common")).toBe(true);
+  expect(await dress("wardrobe-study-goggles_blue")).toBe(true);
+  for (const helmet of [
+    "wardrobe-suit-helmet",
+    "crew-marine-helmet",
+    "wardrobe-armor-helmet-cordon-common",
+  ]) {
+    expect(await dress(helmet), helmet).toBe(false);
+    expect(await dress(helmet, true), helmet).toBe(false);
+    // Still worn, and back at once when the helmet comes off.
+    expect(stage.outfit.armour.neck).toBe(scarf);
+    expect(await dress(), helmet).toBe(true);
+  }
+});
+
+it("widens neckwear for a collar and hides it where no width clears the collar", async () => {
+  const width = async (chest?: string) => {
+    stage.outfit.apply({
+      bodyType: "male",
+      hairStyle: "none",
+      equippedComponents: {
+        neck: "wardrobe-wear-scarf-layover-common",
+        ...(chest ? { chest } : {}),
+      },
+    });
+    await settled();
+    const shown = enabled("wear.scarf.layover.common");
+    if (!shown.length) return;
+    return Math.max(
+      ...shown.flatMap((mesh) =>
+        Array.from(mesh.getVerticesData("position")!).filter(
+          (_, i) => i % 3 === 0,
+        ),
+      ),
+    );
+  };
+  const bare = (await width())!;
+  const wide = (await width("wardrobe-armor-chest-beacon-rare"))!;
+  expect(wide / bare).toBeCloseTo(
+    1 +
+      neckwearWidth("wear.scarf.layover.common", ["armor.chest.beacon.rare"])! /
+        100,
+    4,
+  );
+  expect(wide).toBeGreaterThan(bare);
+  expect(await width("wardrobe-armor-chest-sapper-rare")).toBeUndefined();
+  expect(stage.outfit.armour.neck).toBe("wear.scarf.layover.common");
+  expect(await width()).toBeCloseTo(bare, 6);
 });
