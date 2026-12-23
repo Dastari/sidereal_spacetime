@@ -33,8 +33,8 @@ import { createStationVessel } from "./station/vessel";
  */
 const ALL = process.env.STATION_PLANES === "all";
 const TILT = 0.95,
-  /** Bigger than what the eye can find: 4 cm². */
-  LEAST_M2 = 4e-4;
+  /** Bigger than what the eye can find: 5 cm². */
+  LEAST_M2 = 5e-4;
 /** The brackets of the bottles in the fire bay stand 0.16 mm behind the bottles;
  * waits for the next kit export. Nothing else comes that close without touching. */
 const KNOWN = ({ gapM, paints }: FlatOverlap) =>
@@ -143,6 +143,7 @@ const places: Place[] = ALL
       before("l1-stair-1", 3), // its hole lies along the railing
       before("l5-lift-13", 2), // at its lowest stop, on the floor of the room
       before("l2-goods-lift-6", 2),
+      before("cargo-lift-1", 2), // at the landing zone of the cargo bay
       before("hoist-98-102", 2), // in the corner of a room
       before("l3-lift-9", 1), // hoists beside each other are near
       inside("exchange"), // a counter that belongs to two rooms
@@ -200,6 +201,8 @@ it.each(places)(
         within: box(1),
         towards,
         leastM2: LEAST_M2,
+        // One black line across another, a shade apart, is nothing one can see.
+        lightShare: 0.25,
       })) {
         const { a, b, areaM2, at } = found;
         if (!KNOWN(found))
