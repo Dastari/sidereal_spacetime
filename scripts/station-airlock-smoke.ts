@@ -159,6 +159,8 @@ export async function stationAirlockSmoke(
     assert(inside.out > 1.5, "in the chamber on their own feet");
     await c.reducers.useStationAirlock({ stationId });
     const body = () => [...c.db.ownEvaBody.iter()][0];
+    const at = () => worldToStation(host, [body()!.x, body()!.y]);
+    const outM = () => hatchOffsets(frame, at()).out;
     await wait(() => phase() === "venting", "the air goes");
     assert.equal(body(), undefined, "not outside yet");
     let first: ReturnType<typeof hatchOffsets> | undefined;
@@ -177,7 +179,6 @@ export async function stationAirlockSmoke(
     assert.equal(c.db.ownStationVisit.count(), 0n);
     assert.equal(p.actor().shipId, shipId, "their ship is their home again");
     assert.throws(() => put(lock.room), "nobody is taken out of space");
-    const at = () => worldToStation(host, [body()!.x, body()!.y]);
     /** Float to a place this far out from the middle of the hatch. The suit keeps
      * the speed one asks for: slow enough that late news never carries it past, and
      * the way is looked up afresh each time, so a drift to the side is put right. */
@@ -193,7 +194,6 @@ export async function stationAirlockSmoke(
       }
       await p.push(0, 0);
     };
-    const outM = () => hatchOffsets(frame, at()).out;
     await floatTo(
       endM + STATION_AIRLOCK.outsideM + 5,
       () => outM() > endM + STATION_AIRLOCK.outsideM + 3,
