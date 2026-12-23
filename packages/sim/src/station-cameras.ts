@@ -99,9 +99,9 @@ export function beamAround(
 /** Hits this near its middle break a camera; it hangs on the wall that would
  * otherwise have stopped the shot. */
 const CAMERA_HIT_M = 0.4;
-export const CAMERA_HEALTH = 30;
-/** The station hangs a new one after this long. */
-export const CAMERA_REPAIR_MS = 10 * 60_000;
+/** All values of a camera stand in `SIGHT.camera`. */
+export const CAMERA_HEALTH = SIGHT.camera.health;
+export const CAMERA_REPAIR_MS = SIGHT.camera.repairMs;
 /** The camera a shot ends at, which came this far along its line. */
 export function cameraInRay(
   station: CompiledStation,

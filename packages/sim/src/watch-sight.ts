@@ -26,6 +26,9 @@ export interface SightProfile {
   eyeM: number;
   /** Seconds to notice somebody who walks upright, close by. */
   noticeS: number;
+  /** A thing on a wall: how much damage breaks it, and when a new one hangs. */
+  health?: number;
+  repairMs?: number;
 }
 const deg = Math.PI / 180;
 const drone = (
@@ -53,6 +56,8 @@ export const SIGHT = {
     blindM: 1.2,
     eyeM: 2.7,
     noticeS: 1.6,
+    health: 30,
+    repairMs: 10 * 60_000,
   },
   keeper: { rangeM: 10, halfAngle: 80 * deg, nearM: 2, eyeM: 1.6, noticeS: 1 },
 } satisfies Record<string, SightProfile>;
