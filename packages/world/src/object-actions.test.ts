@@ -3,17 +3,24 @@
 import { beforeAll, describe, expect, test } from "vitest";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import {
+  ACTION_RULES,
   type ActionVerb,
   type ActorCondition,
   objectActions,
 } from "@sidereal/sim/object-actions";
+import { FIXTURE_REACH_M, fixtureSide } from "@sidereal/sim/station-armoury";
 import { rackContainerId, stationRacks } from "@sidereal/sim/station-racks";
+import { POWER_CONSOLE_REACH_M } from "@sidereal/sim/station-sections";
 import { shuttleStop } from "@sidereal/sim/station-shuttle";
 import { allStationSeats, stationSeatExits } from "@sidereal/sim/station-seats";
 import {
   stationStructure,
   wingToStation,
 } from "@sidereal/sim/station-structure";
+import {
+  DOOR_BUTTON_REACH_M,
+  LIFT_CALL_REACH_M,
+} from "@sidereal/sim/station-ways";
 import { stationWaysOf } from "@sidereal/sim/station-ways-passages";
 import * as worldModule from "./index";
 import {
@@ -23,7 +30,7 @@ import {
 } from "./module-test-harness";
 import { shipPrefabBinding } from "./ship-logic";
 import { placeOnStation } from "./station-plan-host";
-import { stationSeatObject } from "./station-seats";
+import { stationSeatObject } from "./seat-reach";
 
 const STATION = "keystone-actions";
 const keystone = stationStructure(KEYSTONE_PLAN.id, KEYSTONE_PLAN.revision)!;
@@ -67,6 +74,10 @@ interface Case {
   /** Go where somebody standing can do it. */
   go: () => void;
   request: (ctx: Ctx) => void;
+  /** Metres from where the character is now, and from where it can be done on
+   * foot. Without them it is close by. */
+  gap?: () => number;
+  reachM?: number;
 }
 type Pose = readonly [
   name: string,
@@ -76,6 +87,7 @@ type Pose = readonly [
 /** One row for each pose: does the list offer it, and does the server do it? */
 function compare(one: Case, poses: readonly Pose[]) {
   one.go();
+  const distanceM = one.gap?.() ?? 0.5;
   expect(ask(one.request), `${one.verb}, standing`).toBeUndefined();
   return poses.map(([pose, actor, into]) => {
     expect(ask(into), `to be ${pose}`).toBeUndefined();
@@ -85,8 +97,8 @@ function compare(one: Case, poses: readonly Pose[]) {
           id: "it",
           verb: one.verb,
           label: "It",
-          distanceM: 0.5,
-          reachM: 1.8,
+          distanceM,
+          reachM: one.reachM ?? 1.8,
         },
       ],
       actor,
@@ -337,19 +349,71 @@ describe("on a station", () => {
         throw Error(`no room at ${x} ${y}`);
     });
   };
-  const around = (deck: number, [ax, ay]: Point, request: Case["request"]) => {
-    for (const away of [0.8, 1.2, 1.6, 2])
-      for (let turn = 0; turn < 16; turn++) {
-        const a = (turn * Math.PI) / 8;
+  const here = (): Point => {
+    const { localX, localY } = db().character.id.find(me);
+    return [localX, localY];
+  };
+  /** Somewhere about a point where it can be done, as near or far as asked. */
+  const around = (
+    deck: number,
+    [ax, ay]: Point,
+    request: Case["request"],
+    fits: () => boolean = () => true,
+  ) => {
+    for (const away of [0.8, 1, 1.2, 1.4, 1.6, 1.8, 2, 2.2, 2.4])
+      for (let turn = 0; turn < 24; turn++) {
+        const a = (turn * Math.PI) / 12;
         try {
           put(deck, [ax + Math.cos(a) * away, ay + Math.sin(a) * away]);
         } catch {
           continue;
         }
-        if (ask(request) === undefined) return;
+        if (fits() && ask(request) === undefined) return;
       }
     throw Error("no place to do it from");
   };
+  /** Once within an arm's length, and once where only the feet reach it: there
+   * whoever sits may do nothing, whatever the verb. */
+  const armAndFeet = (
+    one: Omit<Case, "go"> & { gap: () => number; reachM: number },
+    deck: number,
+    point: Point,
+    poses: readonly Pose[],
+    ranges: readonly Point[] = [ARM, [ARM[1] + 0.3, one.reachM - 0.15]],
+  ) => {
+    for (const [from, to] of ranges)
+      agree(
+        compare(
+          {
+            ...one,
+            go: () =>
+              around(deck, point, one.request, () => {
+                const gap = one.gap();
+                return gap >= from && gap <= to;
+              }),
+          },
+          poses,
+        ),
+      );
+  };
+  /** Clear of the margin by which the list is more careful than the server. */
+  const ARM: Point = [0, ACTION_RULES.armM - 0.15];
+  /** To a line on the plan of a wing, such as a door. */
+  const lineGap =
+    (wing: Parameters<typeof wingToStation>[0], a: Point, b: Point) => () => {
+      const [x, y] = here(),
+        [ax, ay] = wingToStation(wing, [...a]),
+        [bx, by] = wingToStation(wing, [...b]),
+        [dx, dy] = [bx - ax, by - ay],
+        t = Math.min(
+          1,
+          Math.max(
+            0,
+            ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1),
+          ),
+        );
+      return Math.hypot(ax + dx * t - x, ay + dy * t - y);
+    };
   const on =
     (seat: typeof chair): Pose[2] =>
     (ctx) => {
@@ -453,15 +517,16 @@ describe("on a station", () => {
       ]);
     const request = (ctx: Ctx) =>
       worldModule.pressStationDoor(ctx, { doorId: id });
-    agree(
-      compare(
-        {
-          verb: "door",
-          go: () => around(way.door.deck, middle, request),
-          request,
-        },
-        poses,
-      ),
+    armAndFeet(
+      {
+        verb: "door",
+        request,
+        gap: lineGap(wing, way.a as Point, way.b as Point),
+        reachM: DOOR_BUTTON_REACH_M,
+      },
+      way.door.deck,
+      middle,
+      poses,
     );
   });
   test("a lift, called from the landing and from inside", () => {
@@ -477,11 +542,16 @@ describe("on a station", () => {
       ]);
     const request = (ctx: Ctx) =>
       worldModule.callStationLift(ctx, { liftId: id, deck });
-    agree(
-      compare(
-        { verb: "lift", go: () => around(deck, middle, request), request },
-        [...poses, link],
-      ),
+    armAndFeet(
+      {
+        verb: "lift",
+        request,
+        gap: lineGap(wing, door.a as Point, door.b as Point),
+        reachM: LIFT_CALL_REACH_M,
+      },
+      deck,
+      middle,
+      [...poses, link],
     );
   });
   test("a power console", () => {
@@ -506,35 +576,72 @@ describe("on a station", () => {
           throw error;
       }
     };
-    agree(
-      compare(
-        {
-          verb: "screen",
-          go: () => around(desk.deck, wingToStation(wing, desk.at), works),
-          request: works,
-        },
-        poses,
-      ),
+    // Its middle is what counts, and that is farther away than an arm.
+    const middle = wingToStation(wing, desk.at);
+    armAndFeet(
+      {
+        verb: "screen",
+        request: works,
+        gap: () => Math.hypot(here()[0] - middle[0], here()[1] - middle[1]),
+        reachM: POWER_CONSOLE_REACH_M,
+      },
+      desk.deck,
+      middle,
+      poses,
+      [[ARM[1] + 0.3, POWER_CONSOLE_REACH_M - 0.15]],
     );
   });
   test("a rack, opened and looked into", () => {
-    const [rackId, { crate }] = [...stationRacks(keystone)][0]!;
+    // A bench of the armoury stands right in front of it.
+    const rackId = "armoury/rack.gun-7",
+      { crate } = stationRacks(keystone).get(rackId)!,
+      places = seats.filter((s) => s.piece === "armoury/bench.2-1"),
+      side = (x: number, y: number) => {
+        const at = fixtureSide(crate, x, y);
+        return Math.hypot(at.x - x, at.y - y);
+      };
+    const onBench =
+      (pose: "sit" | "lie"): Pose[2] =>
+      (ctx) => {
+        const seat = places
+          .filter((s) => s.spec.pose === pose)
+          .sort((a, b) => side(a.x, a.y) - side(b.x, b.y))[0]!;
+        expect(side(seat.x, seat.y)).toBeLessThan(ARM[1]);
+        on(seat)(ctx);
+        ctx.db.character.id.update({
+          ...ctx.db.character.id.find(me),
+          localX: seat.x,
+          localY: seat.y,
+        });
+      };
     const request = (ctx: Ctx) => {
       worldModule.openStationRack(ctx, { rackId });
       const rows = (worldModule.ownReachableCargoContainers as any)(ctx);
       if (!rows.some((r: any) => r.id === rackContainerId(STATION, rackId)))
         throw Error("shut again at once");
     };
-    agree(
-      compare(
-        {
-          verb: "rack",
-          go: () => around(crate.deck, crate.at as Point, request),
-          request,
-        },
-        poses,
-      ),
+    const one = {
+        verb: "rack",
+        request,
+        gap: () => side(...(here() as [number, number])),
+        reachM: FIXTURE_REACH_M,
+      } as const,
+      at = crate.at as Point;
+    armAndFeet(
+      one,
+      crate.deck,
+      at,
+      [
+        crouched,
+        ["seated", { pose: "seated" }, onBench("sit")],
+        ["lying", { pose: "lying" }, onBench("lie")],
+        dead,
+      ],
+      [ARM],
     );
+    armAndFeet(one, crate.deck, at, poses, [
+      [ARM[1] + 0.3, FIXTURE_REACH_M - 0.15],
+    ]);
   });
   test("the shuttle at the berth boards", () => {
     const board = keystone.plan.fixtures.find(

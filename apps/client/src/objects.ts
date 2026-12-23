@@ -109,9 +109,7 @@ export function objectDetails(
           actor.localY - placement.position[1],
         )
       : undefined,
-    reachable:
-      row?.reachable ??
-      (knownStorage ? !!storage : undefined),
+    reachable: row?.reachable ?? (knownStorage ? !!storage : undefined),
     status: row
       ? row.seatedByYou
         ? "You are seated here"

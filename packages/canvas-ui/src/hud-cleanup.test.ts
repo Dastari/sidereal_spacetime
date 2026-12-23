@@ -34,6 +34,7 @@ import {
   createGameUI,
   type GameUIActions,
   type GameUIState,
+  type ObjectTipState,
 } from "./index";
 
 afterEach(() => {
@@ -117,6 +118,7 @@ function hud(
     {
       measureText: (text: string) => ({ width: text.length * 7 }),
       createLinearGradient: () => ({ addColorStop: noop }),
+      createRadialGradient: () => ({ addColorStop: noop }),
     },
     {
       get: (o, k) => Reflect.get(o, k) ?? noop,
@@ -165,7 +167,8 @@ function hud(
           activateHotbar: noop,
         }
       : undefined,
-    ...more,
+    // As plain functions they would hide what the mocks can do.
+    ...(more as object),
   } satisfies GameUIActions;
   const state: GameUIState = {
     status: "ready",
@@ -546,25 +549,28 @@ test.each([
 ])(
   "paging destinations leaves room for the station and status at %i×%i",
   (width, height) => {
-    const { ui, draw, actions } = hud({
-      seated: true,
-      interior: false,
-      x: 0,
-      y: 0,
-      heading: 0,
-      shipHud: {
-        flight: "Core powered",
-        cruiseAvailable: true,
-        cruiseActive: false,
-      },
-      destinations: Array.from({ length: 11 }, (_, i) => ({
-        id: String(i),
-        name: "Dock " + i,
-        kind: "station",
+    const { ui, draw, actions } = hud(
+      {
+        seated: true,
+        interior: false,
         x: 0,
-        y: 10 + i,
-      })),
-    }, { objectTip: helmTip });
+        y: 0,
+        heading: 0,
+        shipHud: {
+          flight: "Core powered",
+          cruiseAvailable: true,
+          cruiseActive: false,
+        },
+        destinations: Array.from({ length: 11 }, (_, i) => ({
+          id: String(i),
+          name: "Dock " + i,
+          kind: "station",
+          x: 0,
+          y: 10 + i,
+        })),
+      },
+      { objectTip: helmTip },
+    );
     ui.width = width;
     ui.height = height;
     ui.shortcut("KeyN");
@@ -602,31 +608,34 @@ test.each([
     for (const seated of [true, false])
       for (const interior of [true, false])
         for (const admitted of [true, false]) {
-          const { ui, draw } = hud({
-            seated,
-            interior,
-            progress,
-            x: 0,
-            y: 0,
-            heading: 0,
-            shipHud: {
-              flight: "Core powered",
-              cruiseAvailable: true,
-              cruiseActive: false,
+          const { ui, draw } = hud(
+            {
+              seated,
+              interior,
+              progress,
+              x: 0,
+              y: 0,
+              heading: 0,
+              shipHud: {
+                flight: "Core powered",
+                cruiseAvailable: true,
+                cruiseActive: false,
+              },
+              destinations: [
+                { id: "dock", name: "Dock", kind: "station", x: 0, y: 10 },
+              ],
+              sharedEntry: {
+                admitted,
+                ready: true,
+                canJoin: false,
+                pending: false,
+                contactCount: 1,
+                message: "Return from construction review first.",
+                reviewRequired: false,
+              },
             },
-            destinations: [
-              { id: "dock", name: "Dock", kind: "station", x: 0, y: 10 },
-            ],
-            sharedEntry: {
-              admitted,
-              ready: true,
-              canJoin: false,
-              pending: false,
-              contactCount: 1,
-              message: "Return from construction review first.",
-              reviewRequired: false,
-            },
-          }, { objectTip: helmTip });
+            { objectTip: helmTip },
+          );
           ui.width = width;
           ui.height = height;
           ui.shortcut("KeyN");
@@ -918,9 +927,13 @@ test("what is asked for but not in the picture has no tooltip, the own seat keep
 });
 
 test("the tooltip hides with the menu, a window, death and a lost connection", () => {
-  const { ui, game, draw, state, actions } = hud({}, {
-    objectTip: () => bunk({ anchor: beside }),
-  });
+  vi.stubGlobal("requestAnimationFrame", () => 0);
+  const { ui, game, draw, state, actions } = hud(
+    {},
+    {
+      objectTip: () => bunk({ anchor: beside }),
+    },
+  );
   const shows = (next: Partial<GameUIState> = {}) => {
     game.update({ ...state, ...next }, actions);
     draw();
@@ -942,9 +955,12 @@ test("the tooltip hides with the menu, a window, death and a lost connection", (
 
 test("the picture is painted again when the object moved a pixel, not for less", () => {
   let x = 600;
-  const { ui } = hud({}, {
-    objectTip: () => bunk({ anchor: { ...beside, x } }),
-  });
+  const { ui } = hud(
+    {},
+    {
+      objectTip: () => bunk({ anchor: { ...beside, x } }),
+    },
+  );
   const first = ui.frameRevision!();
   x = 600.3;
   expect(ui.frameRevision!()).toBe(first);
@@ -955,10 +971,13 @@ test("the picture is painted again when the object moved a pixel, not for less",
 test("climbing over is offered in the corner, or above the tooltip that stands there", () => {
   const vault = vi.fn();
   let tip: ObjectTipState | undefined = bunk();
-  const { ui, draw } = hud({ vaultPrompt: true }, {
-    vault,
-    objectTip: () => tip,
-  });
+  const { ui, draw } = hud(
+    { vaultPrompt: true },
+    {
+      vault,
+      objectTip: () => tip,
+    },
+  );
   const rect = (id: string) => ui.hits.find((h) => h.id === id)!.rect;
   draw();
   const above = rect("vault");
@@ -973,22 +992,25 @@ test("climbing over is offered in the corner, or above the tooltip that stands t
 test("airlock timer repaints only on tenths, leaves E in charge and hides with menu", () => {
   const now = vi.spyOn(Date, "now").mockReturnValue(1000);
   try {
-    const { ui, draw, actions } = hud({
-      airlock: {
-        phase: "Depressurising",
-        pressureKpa: 59.99,
-        unsafe: true,
-        cycle: { endsMicros: 3100000n, cycleMicros: 3000000 },
+    const { ui, draw, actions } = hud(
+      {
+        airlock: {
+          phase: "Depressurising",
+          pressureKpa: 59.99,
+          unsafe: true,
+          cycle: { endsMicros: 3100000n, cycleMicros: 3000000 },
+        },
       },
-    }, {
-      objectTip: () => ({
-        name: "Wall button",
-        brief: true,
-        rows: [
-          { id: "button", label: "Cycle airlock", key: "E", allowed: true },
-        ],
-      }),
-    });
+      {
+        objectTip: () => ({
+          name: "Wall button",
+          brief: true,
+          rows: [
+            { id: "button", label: "Cycle airlock", key: "E", allowed: true },
+          ],
+        }),
+      },
+    );
     const text = vi.spyOn(ui, "text");
     const first = ui.frameRevision();
     draw();

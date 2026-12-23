@@ -131,9 +131,7 @@ function makeActions(overrides: Partial<GameUIActions> = {}): GameUIActions {
     objectTip: () => ({
       name: "Helm",
       brief: true,
-      rows: [
-        { id: "helm", label: "Take the helm", key: "E", allowed: true },
-      ],
+      rows: [{ id: "helm", label: "Take the helm", key: "E", allowed: true }],
     }),
     objectAction: vi.fn(),
     enter: vi.fn(),

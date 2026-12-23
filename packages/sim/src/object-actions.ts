@@ -163,13 +163,8 @@ function refusal(
       return "aboard";
   } else if (offer.outside) return "space";
   const reach = poseReachM(pose, verb, offer.reachM, rules);
-  // From far away only the distance is certain, and it comes first.
-  if (
-    !(
-      offer.distanceM <=
-      (reach ?? Math.min(offer.reachM, rules.armM)) - REACH_MARGIN_M
-    )
-  )
+  // Out of reach on foot as well: then getting up alone would not help.
+  if (!(offer.distanceM <= (reach ?? offer.reachM) - REACH_MARGIN_M))
     return "far";
   if (reach === undefined) return pose === "helm" ? "leave-helm" : "stand-up";
   if (way === "link" && !rules.link.has(verb)) return "way";

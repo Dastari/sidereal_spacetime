@@ -4,7 +4,10 @@
  * server works out every change; this shows it.
  */
 import { lineDesign, machineGapM } from "@sidereal/sim/factory-line-designs";
-import { machineCells, type FactoryLayout } from "@sidereal/sim/conveyor-layout";
+import {
+  machineCells,
+  type FactoryLayout,
+} from "@sidereal/sim/conveyor-layout";
 import type { Floor } from "@sidereal/sim/factory-floor";
 import type { LineStock } from "@sidereal/sim/factory-line";
 import {

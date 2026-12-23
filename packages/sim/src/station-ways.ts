@@ -769,6 +769,7 @@ export function stationShaftBlocked(
       return true;
   return false;
 }
+export const DOOR_BUTTON_REACH_M = 2.2;
 export const LIFT_CALL_REACH_M = 2.5;
 /** Metres from somebody on a deck to the doors of a lift there. */
 export function stationLiftGapM(shaft: StationShaft, place: StationPlace) {

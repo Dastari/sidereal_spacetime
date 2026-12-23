@@ -162,7 +162,10 @@ describe("what the body is doing", () => {
       door = [offer("door", { distanceM: 1.6, reachM: 2.2 })];
     expect(objectActions(door, seated, rules)[0]!.why).toBe("Too far away");
     expect(objectActions(door, standing, rules)[0]!.key).toBe("E");
-    expect(objectActions(door, seated)[0]!.key).toBe("E");
+    // A little farther away than the owner's 1.3 m, and just within it.
+    expect(objectActions(door, seated)[0]!.why).toBe("Too far away");
+    const near = [offer("door", { distanceM: 1.15, reachM: 2.2 })];
+    expect(objectActions(near, seated)[0]!.key).toBe("E");
   });
 });
 

@@ -41,6 +41,7 @@ import {
 } from "@sidereal/sim/station-visibility";
 import {
   liftOf,
+  DOOR_BUTTON_REACH_M,
   LIFT_CALL_REACH_M,
   stationLiftInReach,
   stationPlaceRooms,
@@ -523,7 +524,6 @@ export function sendGoods(
   if (next !== state) saveLift(ctx, stationId, liftId, next);
   return true;
 }
-const DOOR_BUTTON_REACH_M = 2.2;
 /** The door and how far the person stands from it, whatever side they are on. */
 function doorInReach(
   ctx: Context,

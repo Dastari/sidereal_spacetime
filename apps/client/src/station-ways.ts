@@ -21,6 +21,7 @@ import {
   type StationLiftRow,
 } from "@sidereal/sim/station-ways-client";
 import {
+  DOOR_BUTTON_REACH_M,
   LIFT_CALL_REACH_M,
   liftOf,
   stationLiftGapM,
@@ -63,8 +64,6 @@ export interface StationWaysView {
   /** The lock or barrier that staff can work from here. */
   staff?: StationStaffControl;
 }
-/** Metres from a door or gate where it concerns the person. */
-const DOOR_M = 2.2;
 /** Staff stand closer to work a lock, so it is not offered in passing by. */
 const LOCK_M = 1.6;
 
@@ -158,7 +157,7 @@ export function stationWaysView(
       across - a[axis === 0 ? 1 : 0],
     );
   };
-  let nearest = DOOR_M;
+  let nearest = DOOR_BUTTON_REACH_M;
   for (const [id, way] of ways.doorways) {
     if (way.door.wing !== place.wing || way.door.deck !== place.deck) continue;
     const metres = off(way);
@@ -211,7 +210,7 @@ export function stationWaysView(
         way.door.wing === place.wing && way.door.deck === place.deck
           ? off(way)
           : Infinity,
-      reachM: DOOR_M,
+      reachM: DOOR_BUTTON_REACH_M,
       refusal,
       run: { kind: "door", id },
     };
@@ -227,7 +226,7 @@ export function stationWaysView(
       metres = off(gate);
     if (input.staff && metres <= LOCK_M)
       view.staff = { kind: "gate", id, shut: !!state?.closed };
-    if (!state || metres > DOOR_M) continue;
+    if (!state || metres > DOOR_BUTTON_REACH_M) continue;
     if (state.closed) view.notice = { kind: "gate-closed" };
     else if (state.shows === "refused")
       view.notice = { kind: "gate", reasons: [] };

@@ -222,9 +222,41 @@ function thingsOf(station: CompiledStation) {
       }
       return made;
     };
+    /** A counter is a row of parts, and all of them are one thing. */
+    const counterThing = (piece: string) => {
+      const known = add(piece),
+        counter = layout.pieces.find(({ id }) => id === piece),
+        room = layout.rooms[0]!;
+      if (known || !counter) return known;
+      const turned = ((counter.rotationDeg + wing.angleDeg) * Math.PI) / 180,
+        [w, d] = counter.size,
+        [c, n] = [Math.abs(Math.cos(turned)), Math.abs(Math.sin(turned))],
+        [hx, hy] = [(w * c + d * n) / 2, (w * n + d * c) / 2],
+        [x, y] = wingToStation(wing, counter.at);
+      const made: Thing = {
+        id: stationThingId("piece", piece),
+        name: shop.name,
+        deck: layout.deck,
+        room,
+        box: [x - hx, y - hy, 0, x + hx, y + hy, counter.size[2]],
+        accent:
+          colourOf(shop.faction) ??
+          colourOf(station.rooms.get(room)?.factionId),
+        shop: { shop, rooms: layout.rooms, desks: [], wares: [] },
+      };
+      byId.set(made.id, made);
+      byDeck.set(made.deck, [...(byDeck.get(made.deck) ?? []), made]);
+      for (const { id, row } of stationPieceRows(station.furnish, room))
+        if (/^(till|hero|bar)\.(end|mid)\./.test(row[0]) && !row[3]) {
+          const [px, py] = wingToStation(wing, [row[1], row[2]]);
+          if (Math.abs(px - x) <= hx && Math.abs(py - y) <= hy)
+            byId.set(stationThingId("piece", id), made);
+        }
+      return made;
+    };
     for (const desk of layout.desks)
       if (desk.service === "shop") {
-        const made = add(desk.piece),
+        const made = counterThing(desk.piece),
           [x, y] = wingToStation(wing, desk.at);
         if (!made) continue;
         made.shop!.desks.push({ x, y });
@@ -543,7 +575,7 @@ export function stationTips(
         case "piece":
         case "fixture": {
           const thing = byId.get(id);
-          return thing && read(thing);
+          return thing && { ...read(thing), id };
         }
         case "door":
           return doorThing(about.id);

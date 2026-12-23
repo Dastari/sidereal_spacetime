@@ -3534,7 +3534,6 @@ export default function App({
                     join: () => sharedEntryActions.current.join(),
                     review: () => sharedEntryActions.current.review(),
                   },
-                  interact,
                   objectTip,
                   objectAction: runTip,
                   vault,
