@@ -144,7 +144,24 @@ export async function stationDefenceSmoke(
     );
     const { charge: left, capacity: full } = field();
     assert(full > 0, "the station has no field");
-    assert(left < full, `the field lost nothing: ${left} of ${full}`);
+    if (left >= full) {
+      const now = motion(one),
+        other = motion(stranger);
+      throw Error(
+        `the field lost nothing: ${JSON.stringify({
+          moved: [
+            now.x - start.x,
+            now.y - start.y,
+            now.heading - start.heading,
+          ],
+          stranger: Math.hypot(other.x - now.x, other.y - now.y),
+          traces: rows("SELECT * FROM ship_mount_trace"),
+          sectors: rows("SELECT * FROM shield_sector"),
+          damaged: rows("SELECT * FROM ship_component_damage"),
+          now: Date.now(),
+        })}`,
+      );
+    }
     assert.deepEqual(broken(), []);
     // The flash on the field, for those who know the station.
     const flashes = (p: StationPlayer) =>

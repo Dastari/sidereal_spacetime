@@ -1239,6 +1239,37 @@ test("a station marks the ship that fires or launches near it, once the shot has
   launchShipMissile(rockets.ctx, rocket);
   expect(launched()).toEqual(["keystone/" + shipId]);
 });
+test("a shot at the wall of a station meets it and drains its field", () => {
+  const { ctx } = fixture();
+  const marks = nearStation(ctx),
+    host = ctx.db.stationPlanHost.stationId.find();
+  // 32 m from the wall in front of emitter 13, nose to the wall.
+  Object.assign(host, { x: 159.5, y: 170, heading: Math.PI });
+  for (const [name, key] of [
+    ["stationPower", "stationId"],
+    ["stationPowerDevice", "id"],
+    ["stationPowerFault", "id"],
+    ["stationSectionPower", "id"],
+  ] as const) {
+    const table: any = rows(key);
+    table.by_station = {
+      filter: (id: string) =>
+        [...table.values.values()].filter((r) => r.stationId === id),
+    };
+    ctx.db[name] = table;
+  }
+  for (const mountId of ["turret", "guns-a", "guns-b"])
+    fireShipMountAt(ctx, { ...cmd, mountId, localHeading: 0 });
+  expect(marks()).toEqual(["keystone/" + shipId]);
+  for (const { hit, distanceM } of ctx.db.shipMountTrace.iter()) {
+    expect(hit).toBe(true);
+    expect(distanceM).toBeGreaterThan(29);
+    expect(distanceM).toBeLessThan(33);
+  }
+  const field = [...ctx.db.shieldSector.iter()];
+  expect(field).toHaveLength(8);
+  expect(field.filter((r: any) => r.chargeHp < r.capacityHp)).toHaveLength(1);
+});
 test("breaking up a missile near a station offends nobody", () => {
   const { ctx } = lockFixture(),
     marks = nearStation(ctx),
