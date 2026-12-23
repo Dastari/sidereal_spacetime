@@ -41,6 +41,7 @@ function world(options: {
   crates?: Record<string, unknown>[];
   own?: Record<string, unknown>[];
   aboard?: Record<string, unknown>[];
+  warnings?: Record<string, unknown>[];
 }) {
   const host = { x: 900, y: -400, heading: 0.6 },
     [x, y] = options.at ?? [134, 147.5],
@@ -94,6 +95,7 @@ function world(options: {
     visibleStationHatches: table("key"),
     visibleStationCargo: table("containerId", options.crates),
     ownStationCargo: table("containerId", options.own),
+    ownStationWarnings: table("stationId", options.warnings),
     ownShipCargoContainers: table("id", options.aboard),
   };
   return db as unknown as DbConnection["db"];
@@ -191,6 +193,17 @@ describe("the cargo bay", () => {
     expect(cargo!.rows[0]!.markSeconds).toBe(5000);
     expect(cargo!.serverSeconds).toBeGreaterThanOrEqual(5000);
     expect([...cratesInBeams(db)]).toEqual(["a", "z"]);
+  });
+});
+
+describe("the guns of the station", () => {
+  const powered = (...warnings: Record<string, unknown>[]) =>
+    stationDockingScene(world({ warnings }), false)!.gunsPowered;
+  it("stand dark only for the pilot who was told that they have no power", () => {
+    expect(powered()).toBe(true);
+    expect(powered({ stationId: "keystone", armed: true })).toBe(true);
+    expect(powered({ stationId: "other", armed: false })).toBe(true);
+    expect(powered({ stationId: "keystone", armed: false })).toBe(false);
   });
 });
 

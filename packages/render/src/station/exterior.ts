@@ -33,7 +33,7 @@ import { ROOF_DROP_M, stationRoomStyle, stationSeed } from "./layout";
 import { createFadeIn, fadeableMaterial } from "./fade";
 import { createGlassFade, GLASS_FADE_MS } from "./glass-fade";
 import { createStationGlow, stationGlowCards } from "./glow-cards";
-import { stationRoofFields } from "./roof-fields";
+import { stationRoofBatteries, stationRoofFields } from "./roof-fields";
 import { createStationRoofPrint } from "./roof-print";
 import { createStationRoom, type StationRoomView } from "./room-mesh";
 import {
@@ -130,6 +130,21 @@ export function isOnRoof(
       room.deck < under.deck + under.storeys)
   );
 }
+
+/** The batteries that reach over a roof; level roof may belong to several rooms. */
+export const batteriesOver = (
+  station: CompiledStation,
+  batteries: readonly StationRoofField[],
+  { room, rect: [x0, y0, x1, y1] }: StationRoof,
+): StationRoofField[] =>
+  batteries.filter(
+    ({ room: under, at: [x, y], width, depth }) =>
+      station.rooms.get(under)?.wing === room.wing &&
+      x + width / 2 > x0 &&
+      x - width / 2 < x1 &&
+      y + depth / 2 > y0 &&
+      y - depth / 2 < y1,
+  );
 
 /**
  * What is painted large on the outside: the code of the room behind a wall, as
@@ -254,7 +269,8 @@ function* buildExterior(
   // Bays keep a roof of their own, so a ship flying in can look inside.
   const shell = createStationGeometry(STATION_OUTSIDE_ROW);
   const bayRoofs = new Map<string, StationGeometry>();
-  const pylons = stationRoofPylons(plan);
+  const pylons = stationRoofPylons(plan),
+    batteries = stationRoofBatteries(plan);
   for (const { room, rect } of stationRoofs(station)) {
     const own = room.kind === "bay";
     if (own && !bayRoofs.has(room.id))
@@ -294,7 +310,10 @@ function* buildExterior(
         clear: fields
           .filter((field) => isOnRoof(station, field, room))
           .map(rectOf),
-        taken: standing.map(rectOf),
+        taken: [
+          ...standing,
+          ...batteriesOver(station, batteries, { room, rect }),
+        ].map(rectOf),
       });
     for (const { at } of standing)
       pieces.pylon?.(

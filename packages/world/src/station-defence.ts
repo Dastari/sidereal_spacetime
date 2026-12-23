@@ -12,7 +12,11 @@ import {
 } from "@sidereal/sim/combat-damage";
 import type { Contact } from "@sidereal/sim/ship-defense";
 import { mountSlotKey } from "@sidereal/sim/ship-mounts";
-import { stationServicesOf } from "@sidereal/content/station-services";
+import type { StationOutsideItem } from "@sidereal/content/station-plan";
+import {
+  STATION_ARM_HEAD_M,
+  stationServicesOf,
+} from "@sidereal/content/station-services";
 import { worldToShip } from "@sidereal/sim/eva";
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
 import {
@@ -109,7 +113,16 @@ export function applyStationStrike(
   );
   const damage =
     physical > 0
-      ? damageEquipment(ctx, stationId, wing, now, local, physical, arm)
+      ? damageEquipment(
+          ctx,
+          stationId,
+          wing,
+          now,
+          local,
+          physical,
+          (id) => plan.outside!.find((o) => o.id === id)!,
+          arm,
+        )
       : 0;
   return { damage, offsetM, structural: 0, cell: undefined };
 }
@@ -121,16 +134,29 @@ function damageEquipment(
   { net, broken }: NonNullable<ReturnType<typeof stationShieldsNow>>,
   [x, y]: P2,
   physical: number,
-  /** The arm it hit: its guns are all in reach, and nothing in the hull is. */
+  batteryAt: (arm: string) => Pick<StationOutsideItem, "at" | "mount">,
+  /** The strut it hit: its guns are all in reach, and nothing in the hull is. */
   arm?: string,
 ): number {
   const [hit] = net.services.equipment
-    .filter((e) => e.wing === wing.id && e.arm === arm && !broken.has(e.id))
+    .filter(
+      (e) =>
+        e.wing === wing.id &&
+        (e.arm && batteryAt(e.arm).mount ? e.arm : undefined) === arm &&
+        !broken.has(e.id),
+    )
     .map((e) => {
       const [ex, ey] = wingToStation(wing, e.at);
-      return { e, d: Math.hypot(ex - x, ey - y) };
+      const d = Math.hypot(ex - x, ey - y);
+      let reach = d;
+      if (e.arm) {
+        // A battery on the roof is one target: a hit reaches all of it or nothing.
+        const [bx, by] = batteryAt(e.arm).at;
+        reach = Math.hypot(bx - x, by - y) - STATION_ARM_HEAD_M;
+      }
+      return { e, d, reach };
     })
-    .filter(({ d }) => arm || d <= STATION_STRIKE_REACH_M)
+    .filter(({ reach }) => arm || reach <= STATION_STRIKE_REACH_M)
     .sort((a, b) => a.d - b.d || (a.e.id < b.e.id ? -1 : 1));
   if (!hit) return 0;
   const catalog = shipComponentCatalogFor(net.services.catalog),

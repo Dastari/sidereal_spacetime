@@ -193,7 +193,8 @@ export interface StationOutsideItem {
   /** mooring: a ship may be parked here for good, clear of every lane. */
   kind: "turret" | "shield-pylon" | "hold" | "mooring";
   at: StationPoint;
-  /** Turrets and pylons: where the arm meets the hull. */
+  /** On a strut: where that meets the hull. A turret without it stands on the
+   * roof at `at`, on whole tiles, which is the normal case. */
   mount?: StationPoint;
   /** Turrets: the aim, counter-clockwise from +x. */
   rotationDeg?: number;
