@@ -492,7 +492,7 @@ export function startCanvasClient(parent: HTMLElement) {
         actions: [
           {
             id: "reload",
-            label: "Reload",
+            label: interrupted ? "Load again" : "Reload",
             action: () => location.reload(),
             variant: "primary",
           },
