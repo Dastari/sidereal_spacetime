@@ -63,7 +63,7 @@ def liner():
     run = r.along(["hero.end.l", "hero.mid.2", "hero.mid.2", "hero.end.r"], 24.0, 14.6)
     for i in (1, 2):
         r.on(run[i], "top.1", "top.monitor", 180)
-        r.put("chair.desk", 24 + 2 * i, 15.7, 180)
+        r.put("chair.desk", 24 + 2 * i, 15.7, 0)
     r.on(run[0], "top.1", "top.trays")
     for x in (23.4, 25.6, 27.8, 30.0, 32.2):
         r.put("post.queue", x, 12.2)
@@ -260,7 +260,7 @@ def hall():
     run = r.along(["hero.end.l", "hero.mid.2", "hero.mid.1", "hero.mid.2", "hero.end.r"], 18.5, 37.0)
     r.on(run[1], "top.1", "top.monitor", 180)
     r.on(run[3], "top.1", "top.monitor", 180)
-    r.put("chair.desk", 20.5, 38.2, 180)
+    r.put("chair.desk", 20.5, 38.2, 0)
     r.wall("n", 10.0, ["slats.2", "chart.orbit", "slats.2", "chart.orbit", "slats.2", "chart.orbit", "slats.2"])
     r.wall("w", 26.8, ["vend.drink", "vend.snack"])
     for s in r.wall("w", 30.0, ["shelf"] * 6):
@@ -428,8 +428,8 @@ def exchange():
     r.wall("w", 10.4, ["vend.drink", 0.3, "bench.2"])
     t = r.put("table.council", 9.0, 9.8)
     for x in (-1.8, -0.6, 0.6, 1.8):
-        r.put("chair.desk", 9 + x, 8.2, 0)
-        r.put("chair.desk", 9 + x, 11.4, 180)
+        r.put("chair.desk", 9 + x, 8.2, 180)
+        r.put("chair.desk", 9 + x, 11.4, 0)
     r.on(t, "top.2", "top.tablet")
     r.on(t, "top.5", "top.mug")
     r.green(1.0, 5.6)
@@ -612,8 +612,8 @@ def council():
     for x in (9.0, 15.05):
         t = r.put("table.council", x, 7.0)
         for k in (-1.8, -0.6, 0.6, 1.8):
-            r.put("chair.desk", x + k, 5.4, 0)
-            r.put("chair.desk", x + k, 8.6, 180)
+            r.put("chair.desk", x + k, 5.4, 180)
+            r.put("chair.desk", x + k, 8.6, 0)
         r.on(t, "top.1", "top.tablet")
         r.on(t, "top.4", "top.mug")
         r.on(t, "top.6", "top.lamp")
@@ -733,8 +733,8 @@ def fcontrol():
         r.put("console.end", 21.5, y, 0)
     t = r.put("table.council", 14.4, 14.6)
     for k in (-1.8, -0.6, 0.6, 1.8):
-        r.put("chair.desk", 14.4 + k, 13.0, 0)
-        r.put("chair.desk", 14.4 + k, 16.2, 180)
+        r.put("chair.desk", 14.4 + k, 13.0, 180)
+        r.put("chair.desk", 14.4 + k, 16.2, 0)
     r.on(t, "top.2", "top.tablet")
     for i, x in enumerate((4.0, 8.0, 12.0, 16.0, 20.0)):
         r.desk(x, 6.0)
@@ -884,8 +884,8 @@ def hq():
     r.put("rug.6", 9.0, 8.4)
     t = r.put("table.council", 9.0, 8.4)
     for k in (-1.8, -0.6, 0.6, 1.8):
-        r.put("chair.desk", 9 + k, 6.8, 0)
-        r.put("chair.desk", 9 + k, 10.0, 180)
+        r.put("chair.desk", 9 + k, 6.8, 180)
+        r.put("chair.desk", 9 + k, 10.0, 0)
     r.on(t, "top.3", "top.tablet")
     r.on(t, "top.6", "top.mug")
     r.wall("n", 0.7, ["screen.wall.4", "slats.2", 6.4, "slats.2", "screen.wall.4"])
@@ -1132,7 +1132,7 @@ def wlobby():
     run = r.along(["hero.end.l", "hero.mid.2", "hero.end.r"], 7.0, 7.4)
     r.on(run[1], "top.1", "top.monitor", 180)
     r.on(run[0], "top.1", "top.trays")
-    r.put("chair.desk", 9.0, 8.5, 180)
+    r.put("chair.desk", 9.0, 8.5, 0)
     r.wall("n", 1.0, ["slats.2", "chart.orbit", "slats.2", "shelf.office", 0.4, "locker.row.2"])
     r.wall("n", 20.4, ["locker.row.2"])
     r.wall("n", 31.2, ["vend.drink", "vend.snack", 0.2, "bin.sort"])
