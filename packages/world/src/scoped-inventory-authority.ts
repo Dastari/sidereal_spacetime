@@ -197,7 +197,10 @@ export function readCargoBase(
    * the rules for goods are the same; only racks are in reach of an arm. */
   let floor: { beside?: { x: number; y: number } } | undefined;
   const beside = () =>
-    (floor ??= { beside: besideSeat(ctx, onStation()) }).beside;
+    // The small databases of some tests have no people.
+    (floor ??= {
+      beside: ctx.db.character ? besideSeat(ctx, onStation()) : undefined,
+    }).beside;
   const geometry = (instanceId: string, deckId: string) => {
     if (
       onStation()?.visit.instanceId === instanceId &&

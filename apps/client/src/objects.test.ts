@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { objectDetails } from "./objects";
 import { LAB_FLIGHT_ACTUATORS } from "@sidereal/content/flight";
-import { LAB_STORAGE_FIXTURES } from "../../../packages/content/src/storage-fixtures";
+import { LAB_STORAGE_FIXTURES } from "@sidereal/content/storage-fixtures";
 import type { EquipmentCatalog } from "./objects";
 const placementId = LAB_STORAGE_FIXTURES[0].placementId;
 const catalog: EquipmentCatalog = {
