@@ -339,7 +339,7 @@ export function drawTransferSlot(
     hovered,
     focused: ui.focus === id,
     selected: drag?.source === id,
-    rarity: stack && itemRarity(stack.definitionId),
+    rarity: stack && itemRarity(stack.definitionId, stack.id),
     feedback: target?.disabled
       ? "disabled"
       : target?.reason

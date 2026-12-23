@@ -9,6 +9,10 @@ import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
+import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
+import { shipPart } from "@sidereal/content/ship-part-items";
+import { fleetModel } from "../prefab-ship/fleet-components";
+import { fleetAsset } from "../prefab-ship/fleet-test-assets";
 import { createShopGoods } from "./goods";
 
 vi.mock("./keeper", () => ({
@@ -33,7 +37,9 @@ beforeEach(() => {
     (root, file, ...rest) =>
       load(root, typeof file === "string" ? bytes(file) : file, ...rest),
   );
-  vi.stubGlobal("fetch", async (url: string) => new Response(bytes(url)));
+  vi.stubGlobal("fetch", async (url: string) =>
+    url.includes("/fleet/") ? fleetAsset(url) : new Response(bytes(url)),
+  );
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -64,3 +70,9 @@ it.each(STATION_SHOPS.filter((s) => s.kind !== "kiosk"))(
     expect(bare.map((d) => d.definitionId)).toEqual([]);
   },
 );
+
+it("finds every ship part for sale among the models of the ships", () => {
+  const parts = INVENTORY_DEFINITIONS.flatMap((d) => shipPart(d.id) ?? []);
+  expect(parts.length).toBeGreaterThan(40);
+  expect(parts.filter((p) => !fleetModel(p.id)).map((p) => p.id)).toEqual([]);
+});

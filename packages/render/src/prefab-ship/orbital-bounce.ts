@@ -5,6 +5,7 @@ import type { MaterialDefines } from "@babylonjs/core/Materials/materialDefines"
 import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Playback } from "../orbital-motion";
+import { DARK_ROOM, toDark } from "./running-dark";
 
 const receivers = new WeakSet<AbstractMesh>();
 // Pack four channels for cool, warm, monitor and
@@ -64,18 +65,24 @@ export class CabinBounce extends MaterialPluginBase {
     const power = c.state === "off" ? 0 : (c.supply ?? 1);
     // Diffuse ceiling panels and emergency floor lights share the ship's
     // supply envelope. The bake already carries contact and normal shading.
-    buffer.updateFloat("cabinCeiling", 0.19 + 0.89 * power);
+    const dark = c.darkRooms ?? 0;
+    // Without power there is no low light either.
+    const low = (i: number, share: number) => DARK_ROOM.low[i] * share * power;
+    buffer.updateFloat(
+      "cabinCeiling",
+      toDark(0.19 + 0.89 * power, DARK_ROOM.ceiling, dark),
+    );
     buffer.updateFloat3(
       "cabinWarm",
-      this.warm[0] * power,
-      this.warm[1] * power,
-      this.warm[2] * power,
+      toDark(this.warm[0] * power, low(0, DARK_ROOM.warm), dark),
+      toDark(this.warm[1] * power, low(1, DARK_ROOM.warm), dark),
+      toDark(this.warm[2] * power, low(2, DARK_ROOM.warm), dark),
     );
     buffer.updateFloat3(
       "cabinCool",
-      this.cool[0] * power,
-      this.cool[1] * power,
-      this.cool[2] * power,
+      toDark(this.cool[0] * power, low(0, DARK_ROOM.cool), dark),
+      toDark(this.cool[1] * power, low(1, DARK_ROOM.cool), dark),
+      toDark(this.cool[2] * power, low(2, DARK_ROOM.cool), dark),
     );
     buffer.updateFloat(
       "cabinDisplay",

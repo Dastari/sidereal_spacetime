@@ -1,6 +1,7 @@
 import { actionActive, launchPeriod, articulateParts } from "./orbital-parts";
 import { registerLocalPbrLight } from "./pbr-light-budget";
 import { advanceIonHeat, ionColour } from "./prefab-ship/ion-colour";
+import { EMBER_LAMP, emberColour, toDark } from "./prefab-ship/running-dark";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
@@ -42,6 +43,9 @@ export type Playback = {
   redline?: boolean;
   display?: number;
   supply?: number;
+  /** How far the ship has gone dark (0 to 1): its engines, and its rooms. */
+  dark?: number;
+  darkRooms?: number;
 };
 export const playback = (): Playback => ({ state: "running", paused: false });
 
@@ -261,8 +265,10 @@ export function machineryMotion(
         lamp.albedoColor,
       );
       if (broken) lamp.emissiveColor.set(1, 0.09, 0.012);
-      else if (drive) ionColour(lamp.emissiveColor, driveHeat);
-      else if (state === "overload") lamp.emissiveColor.set(1, 0.32, 0.025);
+      else if (drive) {
+        ionColour(lamp.emissiveColor, driveHeat);
+        if (controls.dark) emberColour(lamp.emissiveColor, controls.dark);
+      } else if (state === "overload") lamp.emissiveColor.set(1, 0.32, 0.025);
       else lamp.emissiveColor.copyFrom(colour);
       lamp.emissiveIntensity =
         state === "off" || output === 0
@@ -278,6 +284,7 @@ export function machineryMotion(
                   ? 1.3
                   : 0.91 +
                     0.09 * Math.cos(drive ? settings.phase : clock * 2.8));
+      if (drive) lamp.emissiveIntensity *= toDark(1, EMBER_LAMP, controls.dark);
       if (pulse && lamp.name === "emit_a")
         lamp.emissiveIntensity *= 1 + 1.75 * pulse;
     }

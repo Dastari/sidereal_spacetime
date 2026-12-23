@@ -1,9 +1,23 @@
 import type { EquipmentSlot } from "@sidereal/content/character-components";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
-import { itemDefinitionOf } from "@sidereal/content/item-presentation";
+import {
+  itemDefinitionOf,
+  itemRollOf,
+  type ItemRollView,
+  weaponDefinitionOf,
+} from "@sidereal/content/item-presentation";
+import { ITEM_STATS } from "@sidereal/content/item-rolls";
+import type { WeaponDefinition } from "@sidereal/content/weapons";
+import {
+  promisedRoll,
+  requiredLevel,
+  rolledWeapon,
+  statFigure,
+} from "@sidereal/sim/item-rolls";
 import { createCrewFigure } from "./crew-figure";
 import { drawInventoryIcon } from "./inventory";
 import { itemCard, itemDetails } from "./item-details";
+import { ITEM_RARITY_PALETTES, itemRarity } from "./item-frame";
 import { createQuantityPicker } from "./kit/choices/quantity";
 import { createScrollArea } from "./kit/data/scroll-area";
 import { drawButton } from "./kit/display/button";
@@ -29,6 +43,7 @@ import { createWindowManager } from "./window-manager";
 
 type Worn = ShopView["items"][number];
 const TILE_H = 132;
+const BACK_W = 88;
 const ALL = "All";
 const lowerIsBetter = new Set([
   "Reload",
@@ -40,21 +55,37 @@ const lowerIsBetter = new Set([
 /** Named after a size, but a bigger one is not a better one. */
 const notASum = new Set(["Footprint", "Size", "Supply"]);
 
+/** What a real item adds to its model. */
+interface Figures {
+  readonly weapon?: WeaponDefinition;
+  readonly roll?: Pick<ItemRollView, "points">;
+}
 /** The numbers two items share, as "yours to this". */
 export function compareItems(
   mine: InventoryDefinition,
   other: InventoryDefinition,
+  figures: { mine?: Figures; other?: Figures } = {},
 ) {
-  const read = (d: InventoryDefinition) => [
-    ...itemDetails(d).stats,
+  // A bonus counts as nothing where the other item has none.
+  const health = !!(figures.mine?.roll || figures.other?.roll);
+  const read = (d: InventoryDefinition, f: Figures = {}) => [
+    ...itemDetails(d, f.weapon).stats,
+    ...(health && d.category !== "weapon"
+      ? [
+          {
+            label: "Bonus health",
+            value: `${statFigure("health", f.roll?.points.health ?? 0)}`,
+          },
+        ]
+      : []),
     { label: "Mass", value: `${d.massKg} kg` },
   ];
-  const old = new Map(read(mine).map((s) => [s.label, s.value]));
+  const old = new Map(read(mine, figures.mine).map((s) => [s.label, s.value]));
   const total = (text: string) => {
     const parts = text.split("×").map((n) => parseFloat(n));
     return parts.some(Number.isNaN) ? NaN : parts.reduce((a, b) => a * b, 1);
   };
-  return read(other).flatMap(({ label, value }) => {
+  return read(other, figures.other).flatMap(({ label, value }) => {
     const before = old.get(label);
     if (before === undefined || before === value) return [];
     // "4 / 120" and "2 × 3" sizes are not one number, so they are shown plainly.
@@ -77,6 +108,13 @@ export function compareItems(
   });
 }
 
+/** The quality of an owned item in words and colour. Common says nothing. */
+const rarityNote = ({ definition, itemId }: ShopResale) => {
+  const rarity = itemRarity(definition.id, itemId);
+  const { label, edge } = ITEM_RARITY_PALETTES[rarity];
+  return rarity === "common" ? { note: "" } : { note: label, noteColor: edge };
+};
+
 /** Everything a full shop sells, one good in detail, and what it takes back. */
 export function createShopWindow(
   read: () => ShopView,
@@ -95,6 +133,7 @@ export function createShopWindow(
     /** A good asked for by name opens in its own section, so it is in sight. */
     section = sectionOf(start.definitionId),
     chosen = start.definitionId ?? "",
+    quality: ShopGood["quality"] = "common",
     offered = "",
     quantity = 1,
     trying = false,
@@ -117,12 +156,10 @@ export function createShopWindow(
     slot ? items.find((i) => i.equipmentSlot === slot) : undefined;
   /** What the good would replace: the same slot, or a carried weapon. */
   const rival = (view: ShopView, d: InventoryDefinition) => {
-    const worn = itemDefinitionOf(wornIn(view.items, d.equipSlot));
+    const worn = wornIn(view.items, d.equipSlot);
     if (d.category !== "weapon") return worn;
-    if (worn?.category === "weapon") return worn;
-    return view.items
-      .map((i) => itemDefinitionOf(i))
-      .find((i) => i?.category === "weapon");
+    const isWeapon = (i?: Worn) => itemDefinitionOf(i)?.category === "weapon";
+    return isWeapon(worn) ? worn : view.items.find(isWeapon);
   };
 
   function tiles(
@@ -133,6 +170,7 @@ export function createShopWindow(
       definition: InventoryDefinition;
       price: string;
       note: string;
+      noteColor?: string;
       dim: boolean;
       selected: boolean;
       run: () => void;
@@ -194,7 +232,7 @@ export function createShopWindow(
               drawText(ui, tile.note, b.x + b.w - 8, b.y + TILE_H - 20, {
                 size: 13,
                 align: "right",
-                color: palette.muted,
+                color: tile.noteColor ?? palette.muted,
                 width: Math.max(0, b.w - 70),
               });
             ui.ctx.restore();
@@ -232,12 +270,28 @@ export function createShopWindow(
       );
     } else {
       figure?.release();
-      const mine = rival(view, d);
-      const rows = mine && mine.id !== d.id ? compareItems(mine, d) : [];
+      const held = rival(view, d);
+      const mine = itemDefinitionOf(held);
+      // The rest of its bonuses is drawn when it is bought.
+      const promise = promisedRoll(d.id, good.level ?? 1, "shop", good.quality);
+      const roll = promise && { ...promise, makerName: "" };
+      const model = weaponDefinitionOf({ definitionId: d.id });
+      const weapon = model && rolledWeapon(model, roll);
+      const rows = mine
+        ? compareItems(mine, d, {
+            mine: { weapon: weaponDefinitionOf(held), roll: itemRollOf(held) },
+            other: { weapon, roll },
+          })
+        : [];
+      const needed = roll ? requiredLevel(roll.itemLevel) : 0;
       about.draw(area, (page) => {
         const card = itemCard(ui, d, page.w, {
           icon: drawInventoryIcon,
-          level: good.level === undefined ? undefined : `Level ${good.level}`,
+          roll,
+          weapon,
+          promise: promise && [
+            `+${promise.more} more ${promise.more === 1 ? "bonus" : "bonuses"}, drawn when you buy`,
+          ],
         });
         const at = { x: page.x, y: page.y, w: page.w, h: card.height };
         drawSurface(ui, at, { kind: "raised" });
@@ -251,6 +305,11 @@ export function createShopWindow(
           });
           y += 24;
         };
+        if (view.level !== undefined && view.level < needed)
+          line(
+            `Needs level ${needed}. You are level ${view.level}.`,
+            palette.red,
+          );
         if (good.freight) {
           line("Too heavy to carry.", palette.gold);
           line("It goes into your docked ship if a crate has room.");
@@ -258,10 +317,10 @@ export function createShopWindow(
         }
         if (mine)
           line(
-            mine.id === d.id
-              ? "You already have one of these"
-              : rows.length
-                ? `Compared with your ${mine.name}`
+            rows.length
+              ? `Compared with your ${mine.name}`
+              : mine.id === d.id
+                ? "You already have one of these"
                 : `Same values as your ${mine.name}`,
           );
         for (const row of rows) {
@@ -338,7 +397,7 @@ export function createShopWindow(
         ? block
         : `Buy for ${creditText(good.price * quantity)}`,
       { x: r.x + tryW + gap, y, w: r.w - tryW - gap, h },
-      () => actions.buy(d.id, quantity, good.price),
+      () => actions.buy(d.id, quantity, good.price, good.quality),
       {
         variant: "primary",
         pending: view.pending,
@@ -353,8 +412,11 @@ export function createShopWindow(
     figure?.release();
     const h = controlHeight(ui, "lg");
     about.draw({ ...r, h: r.h - h - 14 }, (page) => {
+      const ref = { id: item.itemId, definitionId: item.definition.id };
       const card = itemCard(ui, item.definition, page.w, {
         icon: drawInventoryIcon,
+        itemId: item.itemId,
+        weapon: weaponDefinitionOf(ref),
       });
       const at = { x: page.x, y: page.y, w: page.w, h: card.height };
       drawSurface(ui, at, { kind: "raised" });
@@ -380,7 +442,10 @@ export function createShopWindow(
   function paint(ui: CanvasUI, r: Rect) {
     const view = read();
     const control = controlHeight(ui);
-    const front = { x: r.x, y: r.y, w: r.w, h: 52 };
+    const wide = r.w >= 700;
+    // A phone held sideways: every row counts, so two of them share one.
+    const low = r.h < 360 && r.w >= 560;
+    const front = { x: r.x, y: r.y, w: r.w, h: low ? 44 : 52 };
     drawShopFront(
       ui,
       front,
@@ -388,52 +453,58 @@ export function createShopWindow(
       "shop",
       view.allowance ? actions.allowance : undefined,
     );
-    let y = r.y + 60;
-    drawTabs(
-      ui,
-      "shop-mode",
-      { x: r.x, y, w: Math.min(r.w, 230), h: control },
-      {
-        variant: "pill",
-        items: [
-          { id: "buy", label: "Buy", icon: iconPainter("cart") },
-          {
-            id: "sell",
-            label: "Sell",
-            icon: iconPainter("credits"),
-            count: view.resale.length,
-          },
-        ],
-        value: mode,
-        change: (id) => {
-          mode = id as typeof mode;
-          opened = false;
-          ui.invalidate();
+    let y = front.y + front.h + 8;
+    const modes = { x: r.x, y, w: Math.min(r.w, 230), h: control };
+    drawTabs(ui, "shop-mode", modes, {
+      variant: "pill",
+      items: [
+        { id: "buy", label: "Buy", icon: iconPainter("cart") },
+        {
+          id: "sell",
+          label: "Sell",
+          icon: iconPainter("credits"),
+          count: view.resale.length,
         },
+      ],
+      value: mode,
+      change: (id) => {
+        mode = id as typeof mode;
+        opened = false;
+        ui.invalidate();
       },
-    );
+    });
+    y += control + 10;
     if (view.notice) {
-      const x = r.x + Math.min(r.w, 230) + 14;
-      drawText(ui, view.notice.text, x, y + (control - 15) / 2, {
+      const x = low ? r.x : modes.x + modes.w + 14;
+      const top = low ? y : modes.y + (control - 15) / 2;
+      drawText(ui, view.notice.text, x, top, {
         size: 15,
         color: view.notice.tone === "success" ? palette.green : palette.red,
         width: Math.max(0, r.x + r.w - x),
       });
+      if (low) y += 22;
     }
-    y += control + 10;
     const body = { x: r.x, y, w: r.w, h: r.y + r.h - y };
-    const wide = r.w >= 700;
     const panel = wide ? 344 : r.w;
     const left = wide ? { ...body, w: body.w - panel - 17 } : body;
+    const under = { y: body.y + control + 8, h: body.h - control - 8 };
     const right = wide
       ? { ...body, x: body.x + body.w - panel, w: panel }
-      : { ...body, y: body.y + control + 8, h: body.h - control - 8 };
+      : { ...body, ...(low ? {} : under) };
+    /** The row with the way back and the choice of quality. */
+    const barX = wide ? right.x : low ? modes.x + modes.w + 8 : body.x;
+    const bar = {
+      x: barX,
+      y: low ? modes.y : body.y,
+      w: r.x + r.w - barX,
+      h: control,
+    };
     const back = () => {
       drawButton(
         ui,
         "shop-back",
-        "All goods",
-        { x: body.x, y: body.y, w: 124, h: control },
+        "Back",
+        { ...bar, w: BACK_W },
         () => {
           opened = false;
           figure?.release();
@@ -465,7 +536,7 @@ export function createShopWindow(
       if (!list.length)
         return empty(
           "Nothing to sell here",
-          "This shop buys the kind of goods it sells. Things you were given for free have no price.",
+          "This shop buys the kind of goods it sells. Bound items and things you were given for free have no price.",
         );
       if (wide || !opened)
         tiles(
@@ -475,7 +546,7 @@ export function createShopWindow(
             id: `shop-resale-${i.itemId}`,
             definition: i.definition,
             price: creditText(i.credits),
-            note: "",
+            ...rarityNote(i),
             dim: false,
             selected: wide && i === item,
             run: () => {
@@ -493,11 +564,24 @@ export function createShopWindow(
       return empty(view.closed ?? "The shelves are empty", "");
     const kinds = [...new Set(view.goods.map((g) => g.section))];
     const sections = kinds.length > 1 ? [ALL, ...kinds] : kinds;
-    const good = view.goods.find((g) => g.definition.id === chosen);
+    /** Every quality of one model that is for sale here. */
+    const versions = (id?: string) =>
+      view.goods.filter((g) => g.definition.id === id);
+    const version = (id?: string) => {
+      const all = versions(id);
+      return all.find((g) => g.quality === quality) ?? all[0];
+    };
+    const good = version(chosen);
     if (!sections.includes(section)) section = sections[0]!;
     const inSection = (g: ShopGood) => section === ALL || g.section === section;
-    const shown = view.goods.filter(inSection);
-    const current = good ?? (wide ? shown[0] : undefined);
+    // One tile for a model; its details offer the qualities.
+    const shown = view.goods.filter(
+      (g, i, all) =>
+        inSection(g) &&
+        all.findIndex((o) => o.definition.id === g.definition.id) === i,
+    );
+    const current =
+      good ?? (wide ? version(shown[0]?.definition.id) : undefined);
     if (wide || !opened || !current) {
       const tabs = sections.length > 1 ? control + 8 : 0;
       if (tabs)
@@ -520,19 +604,49 @@ export function createShopWindow(
       tiles(
         ui,
         { ...left, y: left.y + tabs, h: left.h - tabs },
-        shown.map((g) => ({
-          id: `shop-good-${g.definition.id}`,
-          definition: g.definition,
-          price: creditText(g.price),
-          note: g.left === 0 ? "Sold out" : g.left <= 5 ? `${g.left} left` : "",
-          dim: g.left === 0,
-          selected: wide && g === current,
-          run: () => pick(g),
-        })),
+        shown.map((g) => {
+          const { id } = g.definition;
+          const left = versions(id).reduce((sum, v) => sum + v.left, 0);
+          return {
+            id: `shop-good-${id}`,
+            definition: g.definition,
+            price: creditText(g.price),
+            note: left === 0 ? "Sold out" : left <= 5 ? `${left} left` : "",
+            dim: left === 0,
+            selected: wide && id === current?.definition.id,
+            run: () => pick(g),
+          };
+        }),
       );
     }
-    if (!wide && opened && current) back();
-    if (current && (wide || opened)) details(ui, right, view, current);
+    if (!current || (!wide && !opened)) return;
+    if (!wide) back();
+    const choice = versions(current.definition.id);
+    let room = right;
+    if (choice.length > 1) {
+      // Beside the way back on a narrow screen, above the card on a wide one.
+      const used = wide ? 0 : BACK_W + 8;
+      drawTabs(
+        ui,
+        "shop-quality",
+        { ...bar, x: bar.x + used, w: bar.w - used },
+        {
+          variant: "pill",
+          items: choice.map((v) => ({
+            id: v.quality,
+            label: ITEM_RARITY_PALETTES[v.quality].label,
+          })),
+          value: current.quality,
+          change: (id) => {
+            quality = id as typeof quality;
+            quantity = 1;
+            ui.invalidate();
+          },
+        },
+      );
+      if (wide && !low) room = { ...right, ...under };
+    }
+    details(ui, room, view, current);
   }
 
   function adopt(ui: CanvasUI) {
@@ -572,8 +686,9 @@ export function createShopWindow(
       adopt(ui);
       const view = read();
       const w = Math.min(980, ui.width - 24),
-        h = Math.min(660, ui.height - 92);
-      const rect = { x: (ui.width - w) / 2, y: 56, w, h };
+        low = ui.height < 480,
+        h = Math.min(660, ui.height - (low ? 12 : 92));
+      const rect = { x: (ui.width - w) / 2, y: low ? 6 : 56, w, h };
       if (!manager.isOpen("shop")) manager.open("shop", rect);
       manager.draw(
         [

@@ -139,7 +139,7 @@ export function parseLootTableJson(json: string): LootTableDocument {
  * Deterministic 32-bit xoshiro128** PRNG seeded from SHA-256(seedHex).
  * Produces uniform doubles in [0, 1) identically across every JS runtime.
  */
-function createSeededPrng(seedHex: string): () => number {
+export function createSeededPrng(seedHex: string): () => number {
   const digest = sha256(utf8ToBytes(seedHex));
   const view = new DataView(
     digest.buffer,

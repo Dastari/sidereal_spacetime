@@ -76,6 +76,7 @@ import {
 import { currentShipPower, prefabPowerReady } from "./ship-power";
 import { prefabBindingOf } from "./combat-damage";
 import { itemDefinitions } from "./item-definitions";
+import { requireUnbound } from "./item-binding";
 import { recordItemMove } from "./lifecycle";
 import {
   markCharacterFlightDirty,
@@ -1936,6 +1937,7 @@ export function enqueueInventoryConveyorParcel(
   }
   if (membership.revision !== args.expectedItemRevision)
     fail("Stale inventory item revision");
+  requireUnbound(ctx, item.id);
 
   const defs = itemDefinitions(ctx);
   const def = defs.find(item);

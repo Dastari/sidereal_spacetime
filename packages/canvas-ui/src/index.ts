@@ -1,3 +1,4 @@
+import { askBeforeBinding } from "./item-binding";
 import {
   drawMarker,
   edgeLayout,
@@ -164,9 +165,11 @@ export { carriedRefills } from "./combat-feedback";
 export type { CombatHitFeedback, VitalsFeedback } from "./combat-feedback";
 import { cargoReload, type RearmIntent } from "./ship-rearm";
 import { actionBarRect, playerStatusRect, contextHudRects } from "./action-bar";
+import { drawEffectStatus, type EffectStatus } from "./effect-status";
 import { drawMedkitHud, medkitName, medkitPanel } from "./medkit-hud";
 import {
   drawHudStatus,
+  darkReading,
   drawShipActions,
   drawShipNavigation,
   shipActionRects,
@@ -286,6 +289,8 @@ export type GameUIState = {
   };
   /** Own authoritative health (own_character_vitals). */
   vitals?: VitalsFeedback;
+  /** Fires, stuns and shields at work on the player. */
+  effects?: readonly EffectStatus[];
   suit?: CrewStatus["suit"];
   flightTelemetry?: { id: string; read(): FlightReading };
   networkTelemetry?: () => NetworkReading | undefined;
@@ -392,6 +397,7 @@ export type GameUIActions = FireActions &
     cancelMedkit?: () => void;
     selectShipWeapon?: (group: ShipWeaponGroup) => void;
     defense?: () => void;
+    dark?: () => void;
     cruise?: () => void;
     supercruise?: () => void;
     /** Open a canvas service window by id ("account", "ship-systems", …). */
@@ -477,9 +483,6 @@ export function createGameUI(
 ) {
   let currentActions = initialActions;
   const actions = createLiveActionProxy(() => currentActions);
-  const liveInventoryActions = createLiveActionProxy(
-    () => currentActions.inventory,
-  );
   const liveObjectDetailsActions = createLiveActionProxy(
     () => currentActions.objectDetails,
   );
@@ -488,6 +491,11 @@ export function createGameUI(
   );
   const ui = new CanvasUI(canvas, sceneSurface(scene));
   ui.reducedMotion = () => state.reducedMotion;
+  const liveInventoryActions = askBeforeBinding(
+    ui,
+    createLiveActionProxy(() => currentActions.inventory),
+    () => state.inventory,
+  );
   const diagnostics = createDiagnosticsUI(
     ui,
     (enabled) => currentActions.diagnostics?.(enabled),
@@ -793,7 +801,8 @@ export function createGameUI(
       !shipHudContext(state.interior, state.eva, !!state.shipHud) &&
       /^Digit[1-5]$/.test(code)
     ) {
-      actions.inventory?.activateHotbar(Number(code.slice(-1)) - 1);
+      if (actions.inventory)
+        liveInventoryActions.activateHotbar(Number(code.slice(-1)) - 1);
       return true;
     }
     if (
@@ -1019,6 +1028,7 @@ export function createGameUI(
       ? actions.docking?.read()
       : undefined;
   let breathTimer: ReturnType<typeof setTimeout> | undefined;
+  let darkTimer: ReturnType<typeof setTimeout> | undefined;
   let lastService: CanvasServiceView | undefined =
     currentActions.readService?.();
   let lastGraphicsAntialiasing: AntialiasingSnapshot | undefined;
@@ -1259,6 +1269,7 @@ export function createGameUI(
     if (networkInfo.draw() || flightInfo.draw(state)) return;
     if (tactical.draw(state)) return;
     const { framed, edge } = bearings();
+    const berth = dockingState();
     if (overlay && !menu && !inventory?.isOpen())
       drawEnvelope(
         ui,
@@ -1266,6 +1277,8 @@ export function createGameUI(
         state.shipHud?.fire?.missile,
         framed.map((m) => reticleLayout(ui.width, ui.height, m.frame, 2).box),
         [...instruments, ...edge.map(markerBounds)],
+        // On the way to a berth and at it the docking panel has the word.
+        !berth?.berthId || berth.phase === "hold",
       );
     for (const marker of framed) drawTargetReticle(ui, marker, marker.frame);
     for (const marker of edge) drawMarker(ui, marker, marker.x, marker.y);
@@ -1399,6 +1412,7 @@ export function createGameUI(
     const zoneLeft = vessel.x + vessel.w + 12;
     const zoneSpace = firstButton.x - zoneLeft - 12;
     clearTimeout(breathTimer);
+    clearTimeout(darkTimer);
     let messageTop = topHud.bottom + 8;
     const warning = state.suitWarning;
     if (
@@ -1705,6 +1719,18 @@ export function createGameUI(
           waiting ? palette.gold : palette.blue,
         );
     }
+    // The damage taken shows above what is at work on the player.
+    const effectsTop =
+      readings && state.connected && state.vitals?.state !== "dead"
+        ? drawEffectStatus(
+            ui,
+            readings.x,
+            readings.y,
+            state.effects,
+            undefined,
+            topHud.bottom + 4,
+          )
+        : readings?.y;
     if (state.hasActor && !menu)
       drawFeedback(
         ui,
@@ -1712,7 +1738,7 @@ export function createGameUI(
         h,
         state,
         change,
-        readings?.y,
+        effectsTop,
         // On a phone the prompt sits above the weapon.
         prompt && w < 600 ? Math.min(interaction.y, weapon.y) : weapon.y,
       );
@@ -1737,9 +1763,9 @@ export function createGameUI(
         },
       );
     }
-    const berth = dockingState();
+    let berthPanel: Rect | undefined;
     if (berth && actions.docking && topHud.bottom + 180 < status.y)
-      docking.draw(
+      berthPanel = docking.draw(
         ui,
         {
           x: 12,
@@ -2112,11 +2138,12 @@ export function createGameUI(
           ...(lock ? [airlock] : []),
           ...(payload ? [payload] : []),
           ...(destinationPanel ? [destinationPanel] : []),
+          ...(berthPanel ? [berthPanel] : []),
         ]
       : [];
-    // The markers above were placed around the panels of the last frame.
+    // The markers and the aim readout above were placed around the panels of the last frame.
     if (
-      edge.length &&
+      (edge.length || overlay) &&
       placed !== String(instruments.map((r) => Object.values(r)))
     )
       ui.invalidate();
@@ -2163,14 +2190,18 @@ export function createGameUI(
       !menu &&
       !inventory?.isOpen()
     ) {
-      if (helm && state.shipHud)
+      if (helm && state.shipHud) {
         drawShipActions(ui, helm.weapons, state.shipHud, {
           aim: helmAim,
           selectGroup: atHelm() ? actions.selectGroup : undefined,
           selectShipWeapon: atHelm() ? actions.selectShipWeapon : undefined,
           defense: atHelm() ? actions.defense : undefined,
+          dark: atHelm() ? actions.dark : undefined,
         });
-      else if (inventory && state.inventory && state.vitals?.state !== "dead")
+        // The heat runs on without a new row from the server.
+        const { next } = darkReading(state.shipHud.dark) ?? {};
+        if (next) darkTimer = setTimeout(() => ui.invalidate(), next);
+      } else if (inventory && state.inventory && state.vitals?.state !== "dead")
         inventory.hotbar(
           state.inventory,
           actionBarRect(w, h),
@@ -2415,6 +2446,7 @@ export function createGameUI(
       ui.pointerBlocked(),
     dispose: () => {
       clearTimeout(breathTimer);
+      clearTimeout(darkTimer);
       releaseCharacterPreview?.();
       tactical.close();
       inventory?.dispose();

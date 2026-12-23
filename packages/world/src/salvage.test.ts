@@ -80,6 +80,8 @@ const PRIMARY: Record<string, string> = {
   inventoryContainerScope: "containerId",
   inventoryItemMembership: "itemId",
   inventoryItemPin: "itemId",
+  itemRoll: "itemId",
+  itemOrigin: "eventKey",
   contentDefinition: "definitionRef",
   contentDefinitionHead: "definitionKey",
   constructionFlightBinding: "shipId",
@@ -411,6 +413,37 @@ describe("salvage world authority", () => {
       characterId: "char-other",
       containerId: "pockets-other",
     });
+  });
+
+  it("gives guns and armour in the loot a roll and a receipt, and nothing else", () => {
+    const { db, ctxFor } = makeFixture();
+    const spawn = (shipId: string, x: number, itemId: string) =>
+      spawnShipWreckSalvage(
+        ctxFor(OWNER),
+        shipId,
+        "sys-1",
+        x,
+        400,
+        JSON.stringify({
+          rolls: 2,
+          entries: [{ itemId, weight: 1, minQuantity: 1, maxQuantity: 1 }],
+        }),
+        { causationId: "test", actorId: "char-owner" },
+        14,
+      );
+    spawn("ship-tools", 400, "wrench");
+    expect([...db.itemRoll.iter()]).toHaveLength(0);
+    const guns = spawn("ship-guns", 900, "carbine");
+    expect([...db.itemRoll.iter()].map((r) => [r.source, r.itemLevel])).toEqual(
+      [
+        ["found", 14],
+        ["found", 14],
+      ],
+    );
+    expect([...db.itemOrigin.iter()].map((o) => o.eventKey)).toEqual([
+      `wreck:${guns.id}:0`,
+      `wreck:${guns.id}:1`,
+    ]);
   });
 
   it("spawns ship wrecks in space, rolls loot deterministically, filters views, and loots race-safely in EVA", () => {

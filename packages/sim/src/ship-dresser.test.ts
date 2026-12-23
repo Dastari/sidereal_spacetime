@@ -7,7 +7,11 @@ import {
   polygonTiles,
   edge,
 } from "@sidereal/content/prefabs/builders";
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import {
+  FED_SENTINEL,
+  FEDERATION_FLEET,
+  PREFAB_SHIPS,
+} from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { shipKitPiecesFile } from "@sidereal/content/ship-kit";
 import piecesJson from "@sidereal/content/ship-kit-pieces.v1.json";
@@ -40,6 +44,39 @@ const manifest = JSON.parse(
 describe("ship dresser", () => {
   it("the pinned kit piece list matches the generator", () => {
     expect(piecesJson).toEqual(JSON.parse(JSON.stringify(shipKitPiecesFile())));
+  });
+
+  it("no gun or machine stands on the number or the emblem of a ship", () => {
+    for (const doc of [...PREFAB_SHIPS, ...FEDERATION_FLEET, FED_SENTINEL]) {
+      const { decals, components } = dressShip(doc, { catalog });
+      for (const { kind, corners } of decals) {
+        if (kind === "name") continue; // On the side of the hull.
+        const [a, , b] = corners;
+        const on = components.filter(({ placement: { mount, rect, z } }) => {
+          const [x0, y0, x1, y1] = rect;
+          return (
+            mount.attach !== "interior" &&
+            z[1] / 16 > a![2] &&
+            x0 < b![0] - 1e-6 &&
+            x1 > a![0] + 1e-6 &&
+            y0 < b![1] - 1e-6 &&
+            y1 > a![1] + 1e-6
+          );
+        });
+        expect(
+          on.map((c) => c.component),
+          `${doc.id}: ${kind}`,
+        ).toEqual([]);
+      }
+    }
+  });
+
+  it("a mark that is clear stays in the middle of its plate", () => {
+    const wren = PREFAB_SHIPS.find((s) => s.id === "fed.s.wren")!;
+    const emblem = dressShip(wren, { catalog }).decals.find(
+      (d) => d.kind === "emblem",
+    )!;
+    expect(emblem.corners[0]!.slice(0, 2)).toEqual([1.3, 7.3]);
   });
 
   for (const prefab of PREFAB_SHIPS)
