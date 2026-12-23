@@ -33,7 +33,7 @@ export function groundItemMeshUrl(d: InventoryDefinition): string {
 }
 async function loadGroundItem(scene: Scene, d: InventoryDefinition) {
   const worn = wornModel(d);
-  if (worn) return loadWornItem(scene, worn);
+  if (worn) return loadWornItem(scene, d, worn);
   const asset = await SceneLoader.LoadAssetContainerAsync(
     "",
     groundItemMeshUrl(d)!,

@@ -391,7 +391,7 @@ const garments = new Map<
 >();
 for (const d of INVENTORY_DEFINITIONS) {
   const sheet = GEAR_ICON_SHEETS.find((s) => Object.hasOwn(s.cells, d.id));
-  if (!sheet || itemModel(d)?.icon) continue;
+  if (!sheet) continue;
   const cell = sheet.cells[d.id],
     { columns, size } = sheet;
   const x = (cell % columns) * size,
@@ -523,8 +523,10 @@ function getScaledIcon(
 }
 
 /** Where the bag finds the picture of a worn item: a cell of a sheet drawn from the worn models.
- * Undefined for an item with a picture file of its own (`inventoryIconUrl`). */
-export function gearPicture(d: InventoryDefinition) {
+ * Undefined for an item with a picture file of its own (`inventoryIconUrl`). The backpack has both:
+ * only the sheet can show it in the colours of the character who wears it. */
+export function gearPicture(d: InventoryDefinition, worn = false) {
+  if (!worn && itemModel(d)?.icon) return undefined;
   const garment = garments.get(d.id);
   return garment && (!d.iconUrl || d.iconUrl === garment.source)
     ? garment
@@ -539,7 +541,7 @@ function icon(
   look?: CrewAppearance,
 ) {
   if (r.w <= 0 || r.h <= 0) return;
-  const drawn = gearPicture(d);
+  const drawn = gearPicture(d, !!look);
   const crop = drawn?.bounds;
   const key = drawn ? drawn.sheet.url : inventoryIconUrl(d);
   const bitmap = requestIcon(ui, key);

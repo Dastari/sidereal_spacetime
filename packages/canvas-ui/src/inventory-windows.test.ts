@@ -1369,6 +1369,9 @@ test("the basic clothing icon follows the wearer's scheme, and a repaint is not 
   expect(painted(suit, {})).toBe(scheme);
   // The same picture on an item with its own colours stays untouched.
   expect(painted("wardrobe-study-clothing-civilian", {})).toBe("factory");
+  // The backpack has a picture of its own, and is repainted for the character who wears it.
+  expect(painted("field-pack")).toBe("factory");
+  expect(painted("field-pack", { suit: "#345678" })).toBe("#345678");
 });
 
 test("a slot and its tooltip show equipped gear in the worn colours, and loose gear in its own", () => {
