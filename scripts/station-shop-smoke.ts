@@ -1,0 +1,105 @@
+/**
+ * Station shops (#490) over a real websocket: a tester walks to a kiosk on the
+ * Wharf, takes test credits and buys. The wallet, bag and shelf move together,
+ * and no order is served twice, at an old price, or away from the counter.
+ */
+import assert from "node:assert/strict";
+import { KEYSTONE_PLAN } from "../packages/content/src/station-plan";
+import { shopLayout } from "../packages/content/src/station-shop-layout";
+import { shopOffers, stationShop } from "../packages/content/src/station-shops";
+import { tables } from "../packages/net/src/generated";
+import { wingToStation } from "../packages/sim/src/station-structure";
+import type { StationPlayer } from "./station-smoke";
+import { KEYSTONE_FURNISH } from "../packages/content/src/station-furnish";
+const KEYSTONE = { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH };
+
+export async function stationShopSmoke(
+  p: StationPlayer,
+  wait: (fn: () => boolean, message: string) => Promise<void>,
+) {
+  const { c } = p;
+  let applied = false;
+  c.subscriptionBuilder()
+    .onApplied(() => (applied = true))
+    .subscribe([
+      tables.visibleStationShops,
+      tables.visibleShopShelves,
+      tables.ownResaleOffers,
+      tables.ownCharacterWallet,
+      tables.ownInventoryState,
+      tables.ownInventoryItems,
+    ]);
+  await wait(() => applied, "shop views");
+  const shop = stationShop("kiosk-2")!;
+  const layout = shopLayout(KEYSTONE, shop)!;
+  const wing = KEYSTONE_PLAN.wings.find((w) => w.id === layout.wing)!;
+  const desk = wingToStation(wing, layout.desks[0]!.at);
+  /** One credit for goods this kiosk does not sell. */
+  const price = (id: string) =>
+    BigInt(shopOffers(shop).find((o) => o.definitionId === id)?.price ?? 1);
+  const credits = () => [...c.db.ownCharacterWallet.iter()][0]!.credits;
+  const carried = (id: string) =>
+    [...c.db.ownInventoryItems.iter()]
+      .filter((i) => i.definitionId === id)
+      .reduce((n, i) => n + i.quantity, 0);
+  let n = 0;
+  const run = `shop-smoke-${Date.now()}`;
+  const order = (definitionId: string, over = {}) => ({
+    shopId: shop.id,
+    definitionId,
+    quality: "common",
+    quantity: 1,
+    expectedUnitPrice: price(definitionId),
+    expectedRevision: [...c.db.ownInventoryState.iter()][0]!.revision,
+    operationId: `${run}-${++n}`,
+    ...over,
+  });
+
+  await wait(
+    () => [...c.db.visibleStationShops.iter()].some((s) => s.testCredits),
+    "a tester is offered test credits",
+  );
+  await assert.rejects(c.reducers.buyShopItem(order("medkit")), /counter/);
+  await p.walkTo([
+    [p.at()[0], desk[1]],
+    [desk[0], desk[1]],
+  ]);
+  await assert.rejects(c.reducers.buyShopItem(order("medkit")), /credits/i);
+  await c.reducers.claimTestAllowance({ operationId: `${run}-allowance` });
+  await wait(() => credits() === 25_000n, "test credits");
+
+  const medkits = carried("medkit");
+  const first = order("medkit");
+  await c.reducers.buyShopItem(first);
+  await wait(
+    () => credits() === 25_000n - price("medkit"),
+    "the wallet goes down",
+  );
+  await wait(() => carried("medkit") === medkits + 1, "the medkit is carried");
+  await wait(
+    () =>
+      [...c.db.visibleShopShelves.iter()].some(
+        (s) => s.shopId === shop.id && s.definitionId === "medkit",
+      ),
+    "the shelf went down",
+  );
+  // The same order sent again is the same sale.
+  await c.reducers.buyShopItem(first);
+  await assert.rejects(
+    c.reducers.buyShopItem(
+      order("medkit", { expectedUnitPrice: price("medkit") - 1n }),
+    ),
+    /price/i,
+  );
+  await assert.rejects(
+    c.reducers.buyShopItem(order("medkit", { quantity: 0 })),
+  );
+  await assert.rejects(c.reducers.buyShopItem(order("rifle")));
+  const drink = order("drink-water");
+  await c.reducers.buyShopItem(drink);
+  const spent = price("medkit") + price("drink-water");
+  await wait(() => credits() === 25_000n - spent, "the drink is paid once");
+  assert.equal(carried("medkit"), medkits + 1);
+  assert.equal(carried("drink-water"), 1);
+  return { spent: Number(spent), servedOnce: true };
+}

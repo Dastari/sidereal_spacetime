@@ -7,7 +7,7 @@ import { objectMaterial, SURFACE_FEEL } from "@sidereal/content/weapon-feel";
 import { castPrefabBeam, prefabBeamModel } from "@sidereal/sim/prefab-beam";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { prefabOrigin } from "@sidereal/content/ship-prefab";
-import { createHitSurface } from "./hit-surface";
+import { createHitSurface, createWallQuery } from "./hit-surface";
 
 const catalog = defaultPrefabComponentCatalog();
 const EXPECTED: Record<string, string[]> = {
@@ -120,6 +120,36 @@ describe("face of an accepted hit", () => {
     expect(at([0, 0], [0, 2], 1.2)).toBeUndefined();
     expect(at([0, 0], [0, 0], 1.2)).toBeUndefined();
   });
+});
+
+it("tells loose pieces how far the next wall is, in every ship", () => {
+  let walls = 0;
+  for (const ship of PREFAB_SHIPS) {
+    const model = prefabBeamModel(ship, catalog);
+    const wall = createWallQuery(model);
+    const [ox, oy] = prefabOrigin(ship);
+    for (const [i, f] of deriveInterior(ship, 0, catalog).floors.entries()) {
+      const from: [number, number] = [
+        -(f.cell[1] + 0.5 - oy),
+        f.cell[0] + 0.5 - ox,
+      ];
+      const angle = i * 0.7;
+      const hit = castPrefabBeam(model, from, angle, 30);
+      if (hit.kind !== "wall" && hit.kind !== "hull" && hit.kind !== "glass")
+        continue;
+      if (hit.distanceM < 0.2) continue;
+      walls++;
+      const way = [
+        (hit.point[0] - from[0]) / hit.distanceM,
+        (hit.point[1] - from[1]) / hit.distanceM,
+      ] as const;
+      const room = wall(from, way, 30);
+      // A piece stops on this side of what stops a beam, and not far from it.
+      expect(room, `${ship.id} ${i}`).toBeLessThan(hit.distanceM + 1e-6);
+      expect(wall(from, way, 0.01)).toBeLessThanOrEqual(0.01);
+    }
+  }
+  expect(walls).toBeGreaterThan(100);
 });
 
 it("leaves no mark on anything that moves or gives way", () => {

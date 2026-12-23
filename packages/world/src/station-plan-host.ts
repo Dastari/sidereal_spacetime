@@ -588,6 +588,16 @@ export function ownStationVisit(ctx: ReadContext) {
       ]
     : [];
 }
+/** Tells staff that they are staff; the reducers check it again. */
+export function ownStationRole(ctx: ReadContext) {
+  return ownStationVisit(ctx)
+    .filter(() => ctx.db.stationTester.owner.find(ctx.sender))
+    .map(({ characterId, stationId }) => ({
+      characterId,
+      stationId,
+      role: "staff",
+    }));
+}
 /** World point of a place on a station, for the space view and for docking. */
 export const stationToWorld = (host: Host, at: { x: number; y: number }) =>
   shipToWorld(poseOf(host), [at.x, at.y]);

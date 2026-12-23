@@ -15,8 +15,9 @@ import {
 } from "@sidereal/content/weapon-feel";
 import { weaponSound } from "@sidereal/content/weapon-sound";
 import type { ManagedLocalLight } from "../local-light-budget";
+import type { WallQuery } from "../hit-surface";
 import type { WeaponEvent, WeaponEventListener } from "../weapon-events";
-import { createFeelBatch, Part, Shape } from "./batch";
+import { createFeelBatch, Part, Shape, type FeelBatch } from "./batch";
 import { createCloseEffects, type CloseShot } from "./close-effects";
 import { createDroneEffects, type DroneBreak } from "./drone-effects";
 import { createRandom } from "./impulse";
@@ -30,6 +31,8 @@ export const FEEL_CAPS = {
   ambient: 256,
   solids: 72,
   rounds: 64,
+  /** Pieces of swing trails in one frame. */
+  ribbon: 192,
   /** Particles alive with the reduced setting. */
   reducedCore: 160,
   reducedAmbient: 40,
@@ -166,6 +169,8 @@ interface Solid {
   g: number;
   b: number;
   floor: number;
+  /** Level distance left to the next wall, metres. */
+  room: number;
   bounces: number;
   rest: boolean;
   age: number;
@@ -242,6 +247,8 @@ export interface EffectKit {
   emit(event: WeaponEvent): void;
   hit(input: HitInput): void;
   later(seconds: number, run: () => void): void;
+  /** One piece of a curve, in this frame only. */
+  ribbon(...piece: Parameters<FeelBatch["ribbon"]>): void;
   /** Runs every frame until it returns false. */
   each(step: (dt: number) => boolean): void;
   anchor(pose: FeelPose, follow?: () => FeelPose | undefined): Anchor;
@@ -259,6 +266,8 @@ export interface EffectKit {
   ): void;
   /** Fewer, steadier flashes were asked for. */
   calm(): boolean;
+  /** Fewer pieces were asked for. */
+  reduced(): boolean;
 }
 
 const BRASS = new Color3(0.86, 0.6, 0.24);
@@ -279,6 +288,8 @@ export interface FeelPlayerOptions {
   /** Presentation time scale (slow motion in review). */
   timeScale?: number;
   onEvent?: WeaponEventListener;
+  /** Level distance to the next wall, so that cases and broken parts stay on their side of it. */
+  wall?: WallQuery;
 }
 
 /**
@@ -294,7 +305,11 @@ export function createFeelPlayer(
   const settings = weaponFeelSettings(scene);
   const batch = createFeelBatch(scene, parent, {
     // Rounds draw up to four shapes each beside the particles.
-    soft: FEEL_CAPS.core + FEEL_CAPS.ambient + FEEL_CAPS.rounds * 4,
+    soft:
+      FEEL_CAPS.core +
+      FEEL_CAPS.ambient +
+      FEEL_CAPS.rounds * 4 +
+      FEEL_CAPS.ribbon,
     solid: FEEL_CAPS.solids,
   });
   const random = createRandom(1229);
@@ -368,6 +383,7 @@ export function createFeelPlayer(
     g: 1,
     b: 1,
     floor: 0,
+    room: Infinity,
     bounces: 0,
     rest: false,
     age: 0,
@@ -376,6 +392,7 @@ export function createFeelPlayer(
   const rounds: Round[] = [];
   const pending: { at: number; run: () => void }[] = [];
   const steps: ((dt: number) => boolean)[] = [];
+  const ribbons: Parameters<FeelBatch["ribbon"]>[] = [];
   const shooters = new Map<string, Shooter>();
   const listeners = new Set<WeaponEventListener>();
   if (options.onEvent) listeners.add(options.onEvent);
@@ -577,6 +594,7 @@ export function createFeelPlayer(
     c.g = metal.g * tone;
     c.b = metal.b * tone;
     c.floor = deck;
+    c.room = roomFor(c);
     c.bounces = 0;
     c.rest = false;
     c.age = 0;
@@ -768,6 +786,13 @@ export function createFeelPlayer(
       ? out.set(-Math.sign(dx), 0, 0)
       : out.set(0, 0, -Math.sign(dz) || 1);
   }
+  /** How far a piece can fly. It flies straight over the deck, so asking once is enough. */
+  const roomFor = ({ x, z, vx, vz }: Solid) => {
+    const v = Math.hypot(vx, vz);
+    return v > 0.01 && options.wall
+      ? options.wall([x, -z], [vx / v, -vz / v], 8)
+      : Infinity;
+  };
   /** Solid scrap knocked off along `away`. */
   function pieces(
     count: number,
@@ -807,6 +832,7 @@ export function createFeelPlayer(
       c.g = color.g * shade;
       c.b = color.b * shade;
       c.floor = deck;
+      c.room = roomFor(c);
       c.bounces = 0;
       c.rest = false;
       c.age = 0;
@@ -1182,9 +1208,18 @@ export function createFeelPlayer(
     }
     if (c.rest) return;
     c.vy -= 9.8 * dt;
-    c.x += c.vx * dt;
     c.y += c.vy * dt;
-    c.z += c.vz * dt;
+    const go = Math.hypot(c.vx, c.vz) * dt,
+      part = go > c.room ? c.room / go : 1;
+    c.x += c.vx * dt * part;
+    c.z += c.vz * dt * part;
+    c.room -= go;
+    if (part < 1) {
+      // Off the wall with little left, and down.
+      c.vx *= -0.2;
+      c.vz *= -0.2;
+      c.room = Infinity;
+    }
     // Spin as a small rotation applied in world axes.
     const hx = c.wx * dt * 0.5,
       hy = c.wy * dt * 0.5,
@@ -1430,6 +1465,8 @@ export function createFeelPlayer(
       drawRound(b, gain);
       b.shown = true;
     }
+    for (const piece of ribbons) batch.ribbon(...piece);
+    ribbons.length = 0;
     for (const c of solids) {
       if (!c.live) continue;
       const fade = Math.min(1, (c.life - c.age) / 0.3);
@@ -1684,6 +1721,9 @@ export function createFeelPlayer(
     emit,
     hit: strike,
     later,
+    ribbon(...piece) {
+      if (ribbons.length < FEEL_CAPS.ribbon) ribbons.push(piece);
+    },
     each(step) {
       steps.push(step);
       if (steps.length > PENDING_CAP) steps.shift();
@@ -1691,6 +1731,7 @@ export function createFeelPlayer(
     anchor: anchorAt,
     pieces,
     calm: () => flashReduced(settings) || settings.reducedMotion,
+    reduced,
   };
   const effects = createCloseEffects(kit),
     droneLoses = createDroneEffects(kit);

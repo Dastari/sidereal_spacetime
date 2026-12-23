@@ -1047,7 +1047,6 @@ describe("immutable provisional crew study", () => {
     const { scene, engine, crew } = await load();
     const prop = crew.joints.get("prop.R")!;
     const item = await createVoxelItemVisual(scene, prop, "rifle", {
-      study: true,
       source: bytes("items/rifle.glb"),
     });
     const itemMesh = item.root
