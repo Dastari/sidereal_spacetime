@@ -132,6 +132,25 @@ const STRONG: Record<ShipThemeId, Strong> = {
     },
   },
 };
+/** Ships that wear the structure built from layers in the game. Empty: a ship is
+ * named here only after the owner has said yes to it. */
+const WEARS: ReadonlySet<string> = new Set<string>();
+export const shipWearsStructure = (id: string) => WEARS.has(id);
+/** The renderer lifts strong colours and leaves greys alone, so a large field of
+ * blue or red starts a little darker. */
+const LIFT = 0.3;
+const settle = (slots: Record<ShipKitSlot, RGB>) =>
+  Object.fromEntries(
+    Object.entries(slots).map(([slot, colour]) => {
+      const high = Math.max(...colour),
+        strength = high ? 1 - Math.min(...colour) / high : 0,
+        lamp = slot.startsWith("emit");
+      return [
+        slot,
+        lamp ? colour : colour.map((part) => part * (1 - LIFT * strength)),
+      ];
+    }),
+  ) as Record<ShipKitSlot, RGB>;
 /** What the structure of a ship with this theme looks like. */
 export function shipStructurePaint(theme: ShipThemeId): ShipStructurePaint {
   const base = Object.fromEntries(
@@ -142,8 +161,8 @@ export function shipStructurePaint(theme: ShipThemeId): ShipStructurePaint {
     ) as Record<ShipKitSlot, RGB>,
     { hull, rooms, pane, parts = {} } = STRONG[theme];
   return {
-    hull: { ...base, ...hull },
-    rooms: { ...base, glass: hull.glass ?? base.glass, ...rooms },
+    hull: settle({ ...base, ...hull }),
+    rooms: settle({ ...base, glass: hull.glass ?? base.glass, ...rooms }),
     pane,
     parts,
   };

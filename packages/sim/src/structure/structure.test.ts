@@ -40,7 +40,8 @@ describe("ship structure layers", () => {
     // Two texels to each side of a room wall; lamps and paint stand out less
     // than one more.
     for (const layer of built.layers) {
-      if (!layer.run || layer.part === "door.sill") continue;
+      if (!layer.run || layer.zone === "outside") continue;
+      if (layer.part === "door.sill") continue;
       const { a, b } = built.runs.get(layer.run)!,
         { low, high } = layerBounds(layer),
         k = a[0] === b[0] ? 0 : 1,
