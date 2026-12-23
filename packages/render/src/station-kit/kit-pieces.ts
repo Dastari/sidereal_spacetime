@@ -71,10 +71,10 @@ type Kinds =
 /** The look of each ship component on a roof mount of a station. */
 export const KIT_ROOF_ITEMS: Readonly<Record<string, string>> = {
   "shield-emitter.lg": "platform.pylon.roof",
-  "radiator.lg": "roof.equip.radiator.lg",
-  "solar-array.md": "roof.equip.solar.md",
-  "radar-array.lg": "roof.equip.radar.lg",
-  "relay-beacon.md": "roof.equip.beacon.md",
+  "radiator.xxl": "roof.equip.radiator.xxl",
+  "solar-array.xxl": "roof.equip.solar.xxl",
+  "radar-array.xxl": "roof.equip.radar.xxl",
+  "relay-beacon.xxl": "roof.equip.beacon.xxl",
 };
 /** Where the arm leaves the platform of a pylon, and the length of its piece. */
 const PYLON_ARM = { from: 3, step: 1.8 } as const;
