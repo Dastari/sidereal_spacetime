@@ -1106,7 +1106,7 @@ export function visibleSalvageContainers(ctx: ReadContext) {
         if (row.shipId !== "" || row.systemId !== origin.admitted.systemId)
           continue;
         try {
-          if (withinSpaceDiscovery(origin.point, row))
+          if (withinSpaceDiscovery(origin.point, row) && origin.sees(row))
             found.set(row.id, projectSalvage(row));
         } catch {
           continue;

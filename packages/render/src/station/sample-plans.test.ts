@@ -153,5 +153,19 @@ it("stays within what a view may cost, one and a half times as wide", () => {
   expect(drawn.length).toBeLessThan(300);
   expect(triangles).toBeGreaterThan(100_000);
   expect(triangles).toBeLessThan(600_000);
+  // Far off: the plates in one draw, and the soft light of the lamps.
+  const far = () => scene.getMeshByName("station-exterior:far");
+  camera.position.y = 9000;
+  camera.computeWorldMatrix();
+  const update = () =>
+    outside.update([pose], { x: 0, y: 0 }, undefined, camera, 720);
+  while (!far()) update();
+  update();
+  expect(
+    scene.meshes.filter((mesh) => mesh.isEnabled()).map(({ name }) => name),
+  ).toEqual(expect.arrayContaining(["station-exterior:far", "station-glow"]));
+  expect(scene.meshes.filter((mesh) => mesh.isEnabled())).toHaveLength(2);
+  expect(far()!.getIndices()!.length / 3).toBeGreaterThan(2000);
+  expect(far()!.getIndices()!.length / 3).toBeLessThan(5500);
   engine.dispose();
 });

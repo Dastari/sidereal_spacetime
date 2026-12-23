@@ -58,6 +58,8 @@ export interface StationSink {
     normals: ArrayLike<number>;
     uvs?: ArrayLike<number>;
     shades?: ArrayLike<number>;
+    /** Colour the paint is multiplied by, three numbers each, for `shades`. */
+    tints?: ArrayLike<number>;
     /** Row of the paint table, when it is not the one of the room. */
     palette?: number;
     indices: ArrayLike<number>;
@@ -397,8 +399,8 @@ export function createStationGeometry(palette: number): StationGeometry {
       },
       mesh(part) {
         const first = positions.length / 3;
-        for (let i = 0; i < part.positions.length / 3; i++)
-          vertex(
+        for (let i = 0; i < part.positions.length / 3; i++) {
+          const at = vertex(
             part.slot,
             part.positions[i * 3]!,
             part.positions[i * 3 + 1]!,
@@ -411,6 +413,10 @@ export function createStationGeometry(palette: number): StationGeometry {
             part.shades?.[i] ?? 1,
             part.palette,
           );
+          if (part.tints)
+            for (let k = 0; k < 3; k++)
+              colors[at * 4 + k] = part.tints[i * 3 + k]!;
+        }
         for (let i = 0; i < part.indices.length; i += 3)
           indices.push(
             first + part.indices[i]!,

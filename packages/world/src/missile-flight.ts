@@ -454,7 +454,10 @@ export function visibleMissiles(ctx: Reader) {
       updatedMicros,
       travelM,
     }) => {
-      if (Math.hypot(x - point.x, y - point.y) > SPACE_DISCOVERY_RADIUS_METERS)
+      if (
+        Math.hypot(x - point.x, y - point.y) > SPACE_DISCOVERY_RADIUS_METERS ||
+        !observer.sees({ x, y })
+      )
         return [];
       const { speed, top } = motor(vx, vy, travelM);
       return [
@@ -488,7 +491,8 @@ export function visibleOrdnanceImpacts(ctx: Reader) {
   const { point } = observer;
   const impacts = recent.filter(
     ({ x, y }) =>
-      Math.hypot(x - point.x, y - point.y) <= SPACE_DISCOVERY_RADIUS_METERS,
+      Math.hypot(x - point.x, y - point.y) <= SPACE_DISCOVERY_RADIUS_METERS &&
+      observer.sees({ x, y }),
   );
   if (!impacts.length) return [];
   const known = new Set(visibleShipIds(ctx));
