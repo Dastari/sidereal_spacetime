@@ -9,7 +9,7 @@ import { createLocalLightBudget } from "../local-light-budget";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { CHARACTER_MAX_HEALTH } from "@sidereal/sim/combat-damage";
-import { arenaOutfit, arenaOutfits } from "./arena-outfits";
+import { arenaOutfit, arenaOutfits, hasVisor } from "./arena-outfits";
 import type { CharacterPreviewAppearance } from "../character-preview";
 import { createArenaCrew } from "../crew-arena";
 import { createCrewDisplay } from "../crew-displays";
@@ -34,6 +34,8 @@ export type Reading = {
   notice: string;
   outfit: string;
   worn: string;
+  /** The helmet has a visor that opens. */
+  visor: boolean;
 };
 export function storeItems(store: (typeof stores)[number]) {
   if (!("index" in store)) return [];
@@ -51,7 +53,10 @@ export function createRange(
   const suits = ["marine", "engineer", "uniform-medical"];
   let worn = "original";
   function layer(next: CharacterPreviewAppearance) {
-    return fitPracticeOutfit(next, arenaOutfit(worn, initial));
+    return {
+      ...fitPracticeOutfit(next, arenaOutfit(worn, initial)),
+      visorOpen: !!next.visorOpen,
+    };
   }
   const mannequins: Actor[] = [];
   const props: NonNullable<Awaited<ReturnType<typeof createCrewDisplay>>>[] =
@@ -184,6 +189,7 @@ export function createRange(
         notice: time < until ? notice : "",
         outfit: arenaOutfits.find((o) => o.id === suits[near])?.label ?? "",
         worn,
+        visor: hasVisor(arenaOutfit(worn, initial)),
       };
       const stamp = JSON.stringify(reading);
       if (stamp === last) return;

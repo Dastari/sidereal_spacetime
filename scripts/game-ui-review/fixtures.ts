@@ -11,6 +11,7 @@ import {
   type ServiceRow,
 } from "../../packages/canvas-ui/src/service-window";
 import type { CanvasServiceView } from "../../packages/canvas-ui/src/ship-systems";
+import { flightReading, networkReading, readingActions } from "./readings";
 
 const items = [
   ["carbine", "hand_r"],
@@ -234,6 +235,8 @@ const helm: GameUIState = {
   speed: 142.6,
   heading: 318,
   shipHud: ship,
+  networkTelemetry: networkReading,
+  flightTelemetry: { id: "wayfarer", read: () => flightReading() },
 };
 const missile = {
   variant: "seeker",
@@ -362,6 +365,14 @@ export const states: Record<string, GameUIState> = {
     },
   },
   sentinel: { ...helm, factions: { ...foot.factions!, sentinel } },
+  /** The chart: a station two kilometres off and a way to it. */
+  chart: {
+    ...helm,
+    factions: {
+      ...foot.factions!,
+      sentinel: { factionId: "federation", distanceM: 1530, x: 60, y: -1330 },
+    },
+  },
   offer: { ...foot, nearStation: true, sharedEntry: offer },
   "offer-helm": { ...helm, sharedEntry: offer },
   "one-faction": {
@@ -374,6 +385,7 @@ export const states: Record<string, GameUIState> = {
   },
   damaged: {
     ...helm,
+    flightTelemetry: { id: "wayfarer", read: () => flightReading(true) },
     shipHud: {
       ...ship,
       integrity: { hp: 2100, maxHp: 10000, damaged: 19, count: 48 },
@@ -553,6 +565,8 @@ export function fixtureActions(
     setStanding: (id, yours) => changeFaction(id, { yours }),
     setWar: (id, yourWar) => changeFaction(id, { yourWar }),
     sentinelWaypoint: call("sentinel-waypoint"),
+    waypoint: call("waypoint"),
+    ...readingActions,
     sharedEntry: { join: call("join"), review: call("review") },
     readOverlay: () =>
       read().shipHud?.fire && aim ? envelope(aim) : undefined,

@@ -1,3 +1,7 @@
+import {
+  looseLook,
+  type CrewAppearance,
+} from "@sidereal/render/crew/appearance";
 import type { GroundItemLabel } from "@sidereal/render/ground-items";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import {
@@ -51,6 +55,8 @@ export function drawGroundLoot(
     backpackEquipped?: boolean;
     /** Parts of the HUD that labels stay clear of. */
     avoid?: readonly Rect[];
+    /** The player's own look, for a dropped backpack. */
+    appearance?: CrewAppearance;
   },
 ) {
   const closeMenu = () => dismissGroundLootMenu(ui);
@@ -139,12 +145,12 @@ export function drawGroundLoot(
     drawSurface(ui, plate, { kind: "raised", active, opacity: 0.92, cut: 6 });
     drawRarity(ui, plate, rarity, { cut: 6, lit: active });
     const icon = plate.h - 6;
-    drawInventoryIcon(ui, d, {
-      x: plate.x + 7,
-      y: plate.y + 3,
-      w: icon,
-      h: icon,
-    });
+    drawInventoryIcon(
+      ui,
+      d,
+      { x: plate.x + 7, y: plate.y + 3, w: icon, h: icon },
+      looseLook(d, equipment?.appearance),
+    );
     const size = touch ? 16 : 15;
     drawText(
       ui,
@@ -227,7 +233,8 @@ export function drawGroundLoot(
     dismissGroundLootMenu(ui);
     if (hover)
       drawItemTooltip(ui, hover.d, hover.r, {
-        icon: drawInventoryIcon,
+        icon: (ui, d, r) =>
+          drawInventoryIcon(ui, d, r, looseLook(d, equipment?.appearance)),
         itemId: hover.id,
         weapon: weaponDefinitionOf({ id: hover.id, definitionId: hover.d.id }),
       });

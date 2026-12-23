@@ -451,7 +451,7 @@ export function createDroneConsole(
       if (!manager || owner !== ui) {
         manager?.closeContextMenu();
         owner = ui;
-        manager = createWindowManager(ui, { layout: "free" });
+        manager = createWindowManager(ui);
         setup = createDroneSetup(ui, "drone-setup");
         board = createDroneBoard(ui, "drone-board");
       }

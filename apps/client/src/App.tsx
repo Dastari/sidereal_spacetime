@@ -108,6 +108,9 @@ import { SHIP_FLIGHT_SPEED } from "@sidereal/content/physical-definitions";
 import { LAB_STORAGE_FIXTURES } from "@sidereal/content/storage-fixtures";
 import { openShipReviewService, testShipCount } from "./ship-review-service";
 import { PILOT_LAYOUT } from "@sidereal/content/pilot-layout";
+import { downloads } from "@sidereal/render/asset-downloads";
+import { loadProgress } from "@sidereal/render/load-progress";
+import { failureText } from "./entry-progress";
 import { accountSummary, openAccountService } from "./account-service";
 import { openInventoryOperations } from "./inventory-operations";
 import {
@@ -277,6 +280,8 @@ export type GamePresentation = {
   customize: (look: CrewAppearance) => Promise<boolean>;
   account: () => void;
   service: () => CanvasServiceView | undefined;
+  /** Flying, fighting, outside the ship or in a window: no moment for a message. */
+  busy: () => boolean;
 };
 export default function App({
   canvasElement,
@@ -408,7 +413,8 @@ export default function App({
   const reducedFlash = flashChoice ?? reducedMotion;
   const [loadedSceneKey, setLoadedSceneKey] = useState<string>();
   const [worldReady, setWorldReady] = useState(false);
-  const [loadStage, setLoadStage] = useState("connecting");
+  /** The station whose rooms are built and on the picture. */
+  const [shownStation, setShownStation] = useState<string>();
   const [loadFailure, setLoadFailure] = useState<string>();
   const loadingRef = useRef(true);
   const [enteredWorld, setEnteredWorld] = useState(false);
@@ -788,6 +794,23 @@ export default function App({
   const stationHere =
     stationVisit &&
     stationRows.find((row) => row.stationId === stationVisit.stationId);
+  // Its parts come in next to the rest instead of after it.
+  const aboardStation = !!stationHere;
+  useEffect(() => {
+    if (!aboardStation) return;
+    let release: (() => void) | undefined,
+      left = false;
+    void renderModulePreloader.load().then(
+      ({ fetchStationFiles }) => {
+        if (!left) release = fetchStationFiles();
+      },
+      () => undefined,
+    );
+    return () => {
+      left = true;
+      release?.();
+    };
+  }, [aboardStation]);
   const spotHere: StationSpot | undefined = stationVisit &&
     stationHere &&
     actor && {
@@ -945,7 +968,13 @@ export default function App({
   requestedVessel.current = { key: sceneKey, input: vesselInput };
   acceptedSceneKey.current = sceneKey;
   loadingRef.current =
-    !worldReady || loadedSceneKey !== sceneKey || status !== "ready";
+    !worldReady ||
+    loadedSceneKey !== sceneKey ||
+    status !== "ready" ||
+    // Only on the way in: later the rooms appear round the player.
+    (!enteredWorld &&
+      !!vesselInput.station &&
+      shownStation !== vesselInput.station.id);
   localShipId.current =
     acceptedInterior && installedSceneKey.current === sceneKey
       ? ship?.id
@@ -1887,12 +1916,14 @@ export default function App({
                 ?.displayName ?? "Contact",
           }))
       : [];
-  // One cone per selected mount with a limited arc. An inspected mount or a
-  // launcher leads the cursor readout.
-  const leadMount =
+  // Every selected mount, so the readout counts the same guns as the group
+  // title. An inspected mount owns the readout; else a launcher leads, then
+  // the guns with limits, then the all-round turrets.
+  const pinnedMount =
     inspected && weapons.active.enabled.includes(inspected)
       ? inspected
-      : launcher;
+      : undefined;
+  const leadMount = pinnedMount ?? launcher;
   const lockedContact = contacts.find((t) => t.shipId === lockedShip);
   const lockedKey = "space:ship:" + lockedShip;
   const markerTarget =
@@ -1909,7 +1940,9 @@ export default function App({
       : undefined;
   const envelopeMounts = [
     ...(leadMount ? [leadMount] : []),
-    ...weapons.active.enabled.filter((m) => m !== leadMount && m.arcDeg < 360),
+    ...weapons.active.enabled
+      .filter((m) => m !== leadMount)
+      .sort((a, b) => Number(a.arcDeg >= 360) - Number(b.arcDeg >= 360)),
   ];
   const magazine =
     seated && ready && c && ship && helmMounts.length
@@ -2130,6 +2163,9 @@ export default function App({
                         warhead,
                         target: lock?.targetShipId,
                         ready: lock?.ready,
+                        alone: weapons.active.enabled.every(
+                          (m) => m.group === "missiles",
+                        ),
                         name: contacts.find(
                           (t) => t.shipId === lock?.targetShipId,
                         )?.name,
@@ -2274,7 +2310,7 @@ export default function App({
       repairBays: ready && c ? [...c.db.ownRepairBays.iter()] : [],
     },
     status,
-    error,
+    error: cargoFailure(error),
     modelStatus,
     hasActor: !!actor,
     connected: ready && !!actor?.connected,
@@ -2329,7 +2365,7 @@ export default function App({
     lock,
     contacts,
     envelopeMounts,
-    leadMount,
+    pinnedMount,
     cruiseRelation,
     helmIdentity,
     transit,
@@ -2372,7 +2408,7 @@ export default function App({
     lock,
     contacts,
     envelopeMounts,
-    leadMount,
+    pinnedMount,
     cruiseRelation,
     helmIdentity,
     transit,
@@ -2909,7 +2945,7 @@ export default function App({
   useEffect(() => {
     setLoadFailure(undefined);
     setWorldReady(false);
-    setLoadStage(ready ? "ship" : "connecting");
+    setShownStation(undefined);
     if (!ready) return;
     // Start the account world once. Its accepted private vessel is installed
     // separately as keyed projections arrive, and revoked without restarting.
@@ -2924,6 +2960,7 @@ export default function App({
       .load()
       .then(async ({ createWorld }) => {
         if (lifecycle.disposed) return null;
+        loadProgress.end("program");
         return createWorld(
           element,
           (text) => {
@@ -2934,8 +2971,8 @@ export default function App({
           },
           {
             signal: abort.signal,
-            onLoadStage: (stage) => {
-              if (!lifecycle.disposed) setLoadStage(stage);
+            onStationShown: (id) => {
+              if (!lifecycle.disposed) setShownStation(id);
             },
             sharedWorld: sharedEnabled
               ? {
@@ -2998,14 +3035,14 @@ export default function App({
                   combat: () => setCombatEnabled((v) => !v),
                   targetFrames: (tracks) => view.current?.targetFrames(tracks),
                   readOverlay: () => {
-                    const { envelopeMounts, leadMount, variant, contacts } =
+                    const { envelopeMounts, pinnedMount, variant, contacts } =
                       live.current;
                     if (envelopeMounts.length)
                       return view.current?.fireOverlay(
                         envelopeMounts.map((m) =>
                           m.group === "missiles" ? { ...m, variant } : m,
                         ),
-                        !!leadMount,
+                        !!pinnedMount,
                         contacts,
                       );
                   },
@@ -3057,10 +3094,15 @@ export default function App({
                     );
                   },
                   readHelmAim: () => {
-                    const { ship, weapons } = live.current;
+                    const { ship, weapons, lock } = live.current;
                     const group = weapons.active;
                     if (!ship || group.blocked || !group.count || !view.current)
                       return;
+                    if (
+                      lock?.targetShipId &&
+                      group.enabled.every((m) => m.group === "missiles")
+                    )
+                      return lock.ready ? "Locked" : "Locking";
                     let turning = false;
                     for (const m of group.enabled) {
                       const bearing = view.current.helmBearing(
@@ -4964,6 +5006,19 @@ export default function App({
     setEnteredWorld(true);
     requestAnimationFrame(() => canvas.current?.focus());
   }, [canEnter, enteredWorld]);
+  // For the bar of the loading screen.
+  useEffect(() => {
+    if (enteredWorld) return;
+    if (!ready) loadProgress.begin("connect");
+    else {
+      loadProgress.end("connect");
+      loadProgress.begin("join");
+    }
+  }, [ready, enteredWorld]);
+  const placed = ready && (acceptedInterior || !!evaBody);
+  useEffect(() => {
+    if (placed) loadProgress.end("join");
+  }, [placed]);
   const worldEntryReportedRef = useRef(false);
   useLayoutEffect(() => {
     if (enteredWorld && worldEntryReportedRef.current) return;
@@ -4994,10 +5049,10 @@ export default function App({
           }
         : {
             kind: "loading",
-            stage: ready ? loadStage : "connecting",
-            shipName: ship?.name ?? "",
-            awaitingShip,
-            error: (ready && loadFailure) || "",
+            error:
+              ready && loadFailure
+                ? failureText(loadFailure, downloads.state().failed)
+                : "",
             reconnecting: !ready && wasReady.current,
             cancellable: ready,
           };
@@ -5007,6 +5062,15 @@ export default function App({
       state,
       account: () => setServicePanel("account"),
       service: () => serviceDisplay.current,
+      busy: () =>
+        !!live.current.uiState.seated ||
+        !!live.current.combatEnabled ||
+        !!live.current.evaPhase ||
+        !!live.current.transit ||
+        cruise.active ||
+        autopilot.active ||
+        gui.current?.blocked() === true ||
+        gui.current?.movementBlocked() === true,
       enter: () => {
         if (actor && !entryBusy) setEntering(true);
       },
@@ -5041,10 +5105,10 @@ export default function App({
     ready,
     revision,
     sharedAdmission,
-    loadStage,
     loadFailure,
     loadedSceneKey,
     worldReady,
+    shownStation,
     rendererFailed,
     onPresentation,
     canvasElement,

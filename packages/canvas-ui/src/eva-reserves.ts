@@ -1,7 +1,7 @@
 import { uiTheme } from "@sidereal/ui/theme";
 import { evaPieceHelps, evaSuitCheck } from "@sidereal/content/crew-wardrobe";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
-import type { drawResourceMeter } from "./glass-controls";
+import type { HudIconKind } from "./hud-icons";
 import type { InventoryState } from "./inventory";
 import { drawButton } from "./kit/display/button";
 import type { Rect } from "./layout";
@@ -14,7 +14,15 @@ export type EvaReserves = {
   propellantKg: Reserve;
 };
 
-type Meter = Parameters<typeof drawResourceMeter>[2];
+/** A reading without a current value or a maximum is not known. */
+type Meter = {
+  label: string;
+  color: string;
+  icon: HudIconKind;
+  unit?: string;
+  current?: number;
+  max?: number;
+};
 
 /** Both sides of the join must be present in the current actor's reachable
  * projections. A distance or permission change need not bump inventory revision. */

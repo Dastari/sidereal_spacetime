@@ -1,9 +1,10 @@
 import type { InferSchema, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import { SHARED_SYSTEM_SEED } from "@sidereal/content/shared-system";
+import { shipMotionOf } from "./ship-motion";
 type Reader = Pick<ViewCtx<InferSchema<typeof world>>, "db">;
 export function serviceStation(db: Reader["db"], shipId: string) {
-  const motion = db.shipWorldMotion.shipId.find(shipId);
+  const motion = shipMotionOf(db, shipId);
   if (!motion || !(Math.hypot(motion.vx, motion.vy) <= 1)) return;
   let best:
     { stationId: string; stationName: string; distance: number } | undefined;

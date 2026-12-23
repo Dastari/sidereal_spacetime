@@ -3485,6 +3485,18 @@ export const ShipMissileLock = __t.object("ShipMissileLock", {
 });
 export type ShipMissileLock = __Infer<typeof ShipMissileLock>;
 
+export const ShipMotion = __t.object("ShipMotion", {
+  id: __t.u32(),
+  x: __t.f64(),
+  y: __t.f64(),
+  vx: __t.f64(),
+  vy: __t.f64(),
+  heading: __t.f64(),
+  omega: __t.f64(),
+  serverTick: __t.u64(),
+});
+export type ShipMotion = __Infer<typeof ShipMotion>;
+
 export const ShipMountActivation = __t.object("ShipMountActivation", {
   key: __t.string(),
   shipId: __t.string(),
@@ -4132,6 +4144,7 @@ export const ShipWorldMotion = __t.object("ShipWorldMotion", {
   serverTick: __t.u64(),
   cellX: __t.i64(),
   cellY: __t.i64(),
+  motionId: __t.u32(),
 });
 export type ShipWorldMotion = __Infer<typeof ShipWorldMotion>;
 
@@ -5374,6 +5387,20 @@ export const WorldJoinReceipt = __t.object("WorldJoinReceipt", {
   createdMicros: __t.u64(),
 });
 export type WorldJoinReceipt = __Infer<typeof WorldJoinReceipt>;
+
+export const WorldStep = __t.object("WorldStep", {
+  id: __t.u8(),
+  last: __t.u64(),
+  elapsed: __t.f32(),
+  count: __t.u8(),
+  peak: __t.f32(),
+  missed: __t.f32(),
+  overloads: __t.u8(),
+  steps: __t.u8(),
+  impacts: __t.u32(),
+  physicsSteps: __t.u32(),
+});
+export type WorldStep = __Infer<typeof WorldStep>;
 
 export const WorldSystem = __t.object("WorldSystem", {
   id: __t.string(),
