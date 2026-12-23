@@ -1,8 +1,9 @@
 """Preview renders of the furnish pieces with the game's camera.
 
-blender -b --factory-startup -P show.py -- OUT.png --lib DIR --kit DIR (--room id | --row a,b,c | --sheet)
+blender -b --factory-startup -P show.py -- OUT.png --lib DIR --kit DIR (--room id | --row a,b,c | --sides a,b,c | --sheet)
   --room   a dressed room of rooms.py inside walls and floors of the station kit
   --row    pieces side by side with a person of the game for scale
+  --sides  pieces from the front, from the back and lying on their back
   --sheet  every piece with its id
 The kit folder holds a built kit (kit.blend) and its sources; people and stock come from private .blend files."""
 
@@ -22,6 +23,7 @@ ap.add_argument("--lib", type=Path, required=True)
 ap.add_argument("--kit", type=Path, required=True)
 ap.add_argument("--room")
 ap.add_argument("--row")
+ap.add_argument("--sides", help="a,b,c: each piece from the front, from the back and tipped over")
 ap.add_argument("--sheet", action="store_true")
 ap.add_argument("--faction", default="federation")
 ap.add_argument("--lod", type=int, default=0)
@@ -78,7 +80,7 @@ def matrices(rows):
                 s = next(s for s in FACTS[row["on"]["piece"]]["sockets"] if s["name"] == row["socket"])
                 done[k] = of(row["on"]) @ Matrix.Translation(s["at"]) @ Matrix.Rotation(s.get("turn", 0), 4, "Z") @ spin(s.get("turnDeg", 0) + row["turn"])
             else:
-                done[k] = Matrix.Translation((row["x"], row["y"], row["z"])) @ spin(row["turn"])
+                done[k] = Matrix.Translation((row["x"], row["y"], row["z"])) @ spin(row["turn"]) @ Matrix.Rotation(math.radians(row.get("tip", 0)), 4, "X")
         return done[k]
 
     return [of(r) for r in rows], of
@@ -259,6 +261,17 @@ def label(text, x, y, size=0.13, z=0.012):
     bpy.context.scene.collection.objects.link(ob)
 
 
+def one_sided():
+    """As in the game: the inside of a face cannot be seen."""
+    for m in bpy.data.materials:
+        out = m.use_nodes and next((n for n in m.node_tree.nodes if n.type == "OUTPUT_MATERIAL"), None)
+        if out and out.inputs["Surface"].links:
+            t, old = m.node_tree, out.inputs["Surface"].links[0].from_socket
+            mix, back, clear = (t.nodes.new("ShaderNode" + k) for k in ("MixShader", "NewGeometry", "BsdfTransparent"))
+            for a_, b_ in ((back.outputs["Backfacing"], mix.inputs[0]), (old, mix.inputs[1]), (clear.outputs[0], mix.inputs[2]), (mix.outputs[0], out.inputs["Surface"])):
+                t.links.new(a_, b_)
+
+
 def ground(x0, y0, x1, y1):
     me = bpy.data.meshes.new("ground")
     me.from_pydata([(x0, y0, 0), (x1, y0, 0), (x1, y1, 0), (x0, y1, 0)], [], [(0, 1, 2, 3)])
@@ -298,6 +311,21 @@ def main():
         print(f"ROOM {a.room}: {len(room.rows)} pieces of {len({r['piece'] for r in room.rows})} kinds, {tri} triangles, {lit} lamp hints; walls and floor {walls['triangles']} triangles")
         half = max((y1 - y0) * 0.36 + (x1 - x0) * 0.12, (x1 - x0) * 0.30 + (y1 - y0) * 0.10) * 1.12
         view = ((x0 + x1) / 2, (y0 + y1) / 2 + 0.2, 0.9), half, kitshow.ORBIT, kitshow.ELEVATION, kitshow.FOV
+    elif a.sides:
+        kitshow.FIXED.update(PAINTS)
+        get, themes = kitshow.materials(a.faction)
+        rows, x = [], 0.0
+        for n in a.sides.split(","):
+            w, d, h = FACTS[n]["size"]
+            step = max(w, d) + 0.7
+            for y, turn, tip in ((0, 0, 0), (-3.6, 180, 0), (-7.4, 0, -90)):
+                rows.append(dict(piece=n, x=x + step / 2, y=y, z=FACTS[n]["bounds"][1][1] if tip else 0.0, turn=turn, tip=tip, paint=FACTS[n]["paint"]))
+            label(n, x + step / 2, -8.2, 0.13)
+            x += step
+        ground(-30, -40, x + 30, 40)
+        furnish(rows, get, themes, lights=False)
+        one_sided()
+        view = (x / 2, -3.2, 0.6), max(4.4, x / 2 * size[1] / size[0] * 1.08), 0.0, math.radians(35), 0.3
     else:
         kitshow.FIXED.update(PAINTS)
         get, themes = kitshow.materials(a.faction)
