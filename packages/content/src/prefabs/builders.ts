@@ -5,6 +5,7 @@
  */
 import type {
   LogicFacing,
+  PrefabLogic,
   PrefabLogicDevice,
   PrefabLogicLink,
 } from "../ship-logic";
@@ -355,4 +356,64 @@ export function airlockLogic(
       wire(`${ctl}.light`, `${b.id}.light`),
     ]),
   ];
+}
+
+const MAX_LINK_ID = 60;
+
+/** One lock: a controller, its two doors, and a button inside, on the hull and on the inner side. */
+export interface LockControls {
+  /** The door edge inwards and the opening in the hull. */
+  inner: string;
+  outer: string;
+  /** Side of the ship the opening is in. */
+  normal: LogicFacing;
+  /** On the hull wall: pressed from inside the lock and, on its other face, from outside. */
+  hullButton: [number, number];
+  /** On the inner wall, pressed from the rest of the ship. */
+  hallButton: [number, number];
+  hallNormal: LogicFacing;
+}
+const OPPOSITE: Record<LogicFacing, LogicFacing> = {
+  port: "starboard",
+  starboard: "port",
+  fore: "aft",
+  aft: "fore",
+};
+export function lockControls(
+  id: string,
+  lock: LockControls,
+): { devices: PrefabLogicDevice[]; links: PrefabLogicLink[] } {
+  const inside = button(`${id}-inside`, lock.hullButton, OPPOSITE[lock.normal]),
+    outside = button(`${id}-outside`, lock.hullButton, lock.normal),
+    hall = button(`${id}-hall`, lock.hallButton, lock.hallNormal);
+  return {
+    devices: [
+      airlockController(`${id}-controller`, 3),
+      doorActuator(`${id}-inner-actuator`, lock.inner),
+      doorActuator(`${id}-outer-actuator`, lock.outer),
+      inside,
+      outside,
+      hall,
+    ],
+    links: airlockLogic(
+      `${id}-controller`,
+      `${id}-inner-actuator`,
+      `${id}-outer-actuator`,
+      [
+        [inside, "cycle"],
+        [outside, "cycle"],
+        [hall, "open_inner"],
+      ],
+    ).map((link) => ({ ...link, id: link.id.slice(0, MAX_LINK_ID) })),
+  };
+}
+/** The logic of a ship from its locks. */
+export function lockLogic(locks: Record<string, LockControls>): PrefabLogic {
+  const sets = Object.entries(locks).map(([id, lock]) =>
+    lockControls(id, lock),
+  );
+  return {
+    devices: sets.flatMap(({ devices }) => devices),
+    links: sets.flatMap(({ links }) => links),
+  };
 }

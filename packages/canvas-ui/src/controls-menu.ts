@@ -50,9 +50,8 @@ export const CONTROL_GROUPS: readonly {
   {
     title: "EVA",
     keys: [
-      ["KeyW+KeyS", "Thrust"],
-      ["KeyA+KeyD", "Turn"],
-      ["Shift+KeyA+KeyD", "Strafe"],
+      ["KeyW+KeyA+KeyS+KeyD", "Fly the way you press on the screen"],
+      ["Shift+KeyA+KeyD", "Turn on the spot"],
       ["KeyX", "Stabilise"],
       ["KeyB", "Rescue beacon when stranded"],
     ],
@@ -71,7 +70,8 @@ export const CONTROL_GROUPS: readonly {
       ["KeyV", "Combat mode"],
       ["Tab", "Deck or outside view, at the helm"],
       ["KeyZ", "Loot labels"],
-      ["Right-drag", "Orbit the camera"],
+      ["Right-drag", "Turn the view, on foot and in EVA"],
+      ["KeyO", "Turn the view back. North up in EVA and on a station"],
       ["Wheel", "Zoom"],
       ["Escape", "Menu, or close a window"],
       ["F2", "Ship diagnostics"],

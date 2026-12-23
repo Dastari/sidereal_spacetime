@@ -17,6 +17,8 @@
     "./station-cameras": "./src/station-cameras.ts",
     "./station-watch": "./src/station-watch.ts",
     "./station-services": "./src/station-services.ts",
+    "./currencies": "./src/currencies.ts",
+    "./station-jobs": "./src/station-jobs.ts",
     "./station-shops": "./src/station-shops.ts",
     "./station-shop-pieces": "./src/station-shop-pieces.ts",
     "./station-shop-layout": "./src/station-shop-layout.ts",

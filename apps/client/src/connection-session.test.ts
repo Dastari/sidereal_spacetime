@@ -228,3 +228,26 @@ it("terminates cleanly if a pending connection hits a terminal auth failure", ()
   expect(f.connections).toHaveLength(2);
   f.session.dispose();
 });
+
+it("follows a drop with a new connection and keeps the old rows until it is ready", () => {
+  const f = fixture(),
+    old = f.connections[0];
+  old.status("ready");
+  old.status("connecting", "Reconnecting to your account…");
+  // The server answers again: this one hands over with the token it was given.
+  old.status("offline", "Reconnecting to your account…", { token: "fresh" });
+  vi.advanceTimersByTime(0);
+  expect(f.connections).toHaveLength(2);
+  expect(f.connections[1].auth).toMatchObject({ token: "fresh" });
+  expect(f.selected()).toBe(old);
+  expect(f.statuses).toHaveBeenLastCalledWith(
+    "connecting",
+    "Reconnecting to your account…",
+  );
+  // The account's own renewal reports that same token: no third connection.
+  f.session.authenticate({ kind: "oidc", token: "fresh" });
+  expect(f.connections).toHaveLength(2);
+  f.connections[1].status("ready");
+  expect(f.selected()).toBe(f.connections[1]);
+  f.session.dispose();
+});

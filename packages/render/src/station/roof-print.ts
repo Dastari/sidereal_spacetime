@@ -84,12 +84,15 @@ export function createStationRoofPrint(
 ) {
   const prints = stationPrintsBesideCodes(plan);
   let built: ReturnType<typeof build> | undefined,
-    lifted: ReadonlySet<string> = new Set(),
     disposed = false,
     news = false;
-  const show = () => {
-    for (const [room, mesh] of built?.meshes ?? [])
-      mesh.setEnabled(!lifted.has(room));
+  /** How much is left of the print of a room, where that is not all of it. */
+  const left = new Map<string, number>();
+  const show = (room: string) => {
+    const mesh = built?.meshes.get(room),
+      part = left.get(room) ?? 1;
+    mesh?.setEnabled(part > 0);
+    if (mesh) mesh.visibility = part || 1;
   };
   const fonts = globalThis.document?.fonts;
   if (fonts && prints.length)
@@ -101,16 +104,16 @@ export function createStationRoofPrint(
         if (disposed) return;
         built = build(scene, parent, plan, elevationM, prints);
         news = true;
-        show();
+        for (const room of left.keys()) show(room);
       })
       .catch((error: unknown) =>
         console.warn("station roof print unavailable", error),
       );
   return {
-    /** Hangars whose roof is off, with the number on it. */
-    lift(rooms: ReadonlySet<string> = new Set()) {
-      lifted = rooms;
-      show();
+    /** How much of the print of a room is drawn, 0 to 1. A hangar's number goes with its roof. */
+    show(room: string, part: number) {
+      left.set(room, part);
+      show(room);
     },
     /** True once after the print has come. */
     sync() {

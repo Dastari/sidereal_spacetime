@@ -36,6 +36,20 @@ const boundInside = (ctx: Db, itemId: string) =>
         (id) => ctx.db.itemBinding.itemId.find(id) ?? [],
       )
     : [];
+/** The character bought this for the money of a faction. It is theirs at once, in every quality. */
+export function bindBought(
+  ctx: Pick<Context, "db" | "timestamp">,
+  characterId: string,
+  itemId: string,
+) {
+  if (ctx.db.itemBinding.itemId.find(itemId)) return;
+  ctx.db.itemBinding.insert({
+    itemId,
+    characterId,
+    cause: "purchase",
+    boundMicros: ctx.timestamp.microsSinceUnixEpoch,
+  });
+}
 export const holdsBoundItem = (ctx: Db, itemId: string) =>
   boundInside(ctx, itemId).length > 0;
 

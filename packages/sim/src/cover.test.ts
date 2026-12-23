@@ -210,6 +210,26 @@ describe("things made as cover", () => {
           if (!sizes.some((s) => `${s}` === `${[w, d, h]}`))
             furniture.set(piece, [...sizes, [w, d, h]]);
         }
+  /** Low in front and high behind: two boxes, one behind the other, that one goes over at once. */
+  for (const [room, rows] of Object.entries(KEYSTONE_FURNISH.rooms))
+    for (const [piece, x, y] of rows) {
+      if (
+        furniture.has(piece) ||
+        !/^(seat\.row|booth\.seat|bed\.medical)/.test(piece)
+      )
+        continue;
+      const [a, b] = (KEYSTONE_FURNISH.blockers[room] ?? []).filter(
+        ([bx, by]) =>
+          Math.min(Math.abs(bx - x), Math.abs(by - y)) < 0.01 &&
+          Math.hypot(bx - x, by - y) < 0.8,
+      );
+      if (a && b)
+        furniture.set(piece, [
+          a[0] === b[0]
+            ? [a[2], a[3] + b[3], Math.max(a[4], b[4])]
+            : [a[2] + b[2], a[3], Math.max(a[4], b[4])],
+        ]);
+    }
   /** By how much a thing is not to be gone over, metres; empty when it is. */
   const misses = (deepM: number, heightM: number) =>
     [
@@ -259,12 +279,7 @@ describe("things made as cover", () => {
     expect(missed.sort()).toEqual([
       "camera.stand: 0.15 too high",
       "cooler.1: 0.20 too high",
-      "divider.2: 0.05 too high",
-      "divider.post: 0.15 too high",
       "island: 0.05 too high, 0.10 too deep",
-      "kitchen.prep.2: 0.10 too high",
-      "lectern.1: 0.05 too high",
-      "rack.luggage.2: 0.15 too high",
       "stand.part.4: 2.00 too deep",
       "table.council: 0.40 too deep",
     ]);
