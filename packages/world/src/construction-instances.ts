@@ -26,6 +26,7 @@ import {
   ownedGameShipAccess,
   GAME_OWNED_TEMPLATE_NAMESPACE,
 } from "./game-ship-access-authority";
+import type { StepOver } from "./crew-stance";
 import { createConstructionStandingSupport } from "./construction-standing-support";
 import {
   installConstructionStair,
@@ -963,6 +964,8 @@ export function stepActor(
   seconds = 0.05,
   /** World step whose power solve covers this time; a late step must not read as lost gravity. */
   poweredAt = ctx.timestamp,
+  /** Asked instead of walking: a way over an obstacle. */
+  over?: StepOver,
 ) {
   const location = ctx.db.constructionLocation.characterId.find(actor.id);
   if (!location) return false;
@@ -996,7 +999,11 @@ export function stepActor(
           ).walkDeck
         : stairHooks.mayEnter(actor.owner, instance.workspaceId));
   if (!mayWalk) return true;
-  if (!passenger && tryEnterConstructionStair(ctx, stairHooks, actor.id))
+  if (
+    !passenger &&
+    !over &&
+    tryEnterConstructionStair(ctx, stairHooks, actor.id)
+  )
     return true;
   const start = {
     shipId: instance.id,
@@ -1033,12 +1040,17 @@ export function stepActor(
       : FLOAT_DECK_SPEED_MPS;
   const norm = Math.max(1, Math.hypot(command.dx, command.dy)),
     distance = speed * seconds;
-  let next = sweepDeckCircle(
-    frame,
-    start,
-    [(command.dx / norm) * distance, (command.dy / norm) * distance],
-    0.3,
-  );
+  // Going over something needs weight on the feet.
+  const landing = over && gravity ? over(frame, start.position) : undefined;
+  if (over && !landing) return true;
+  let next = landing
+    ? { position: [...landing] as [number, number] }
+    : sweepDeckCircle(
+        frame,
+        start,
+        [(command.dx / norm) * distance, (command.dy / norm) * distance],
+        0.3,
+      );
   if (
     stationAccess.walkDeck &&
     !stationVisitorPositionAllowed(

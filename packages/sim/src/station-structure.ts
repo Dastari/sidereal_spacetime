@@ -27,6 +27,7 @@ import {
 import {
   KEYSTONE_FURNISH,
   type StationFurnish,
+  STATION_FURNISH_NOT_OVER,
 } from "@sidereal/content/station-furnish";
 import type {
   DeckColliderSegment,
@@ -98,6 +99,8 @@ export interface StationBlocker {
   polygon: StationPoint[];
   /** Height above the floor. Shots pass over it. 0 for a hole. */
   heightM: number;
+  /** Not to be climbed over, whatever its size. */
+  notOver?: true;
 }
 export interface CompiledStationRoom extends StationRoom {
   /** Outline in the station frame, counter-clockwise. */
@@ -639,7 +642,10 @@ export function compileStation(
   for (const [id, boxes] of Object.entries(furnish?.blockers ?? {})) {
     const room = plan.rooms.find((spec) => spec.id === id);
     if (!room) continue;
-    const wing = wings.get(room.wing)!;
+    const wing = wings.get(room.wing)!,
+      kept = (furnish!.rooms[id] ?? []).filter(
+        ([piece]) => piece in STATION_FURNISH_NOT_OVER,
+      );
     boxes.forEach(([x, y, w, d, heightM, turnDeg = 0], i) => {
       const c = Math.cos((turnDeg * Math.PI) / 180),
         s = Math.sin((turnDeg * Math.PI) / 180);
@@ -649,6 +655,9 @@ export function compileStation(
         room: id,
         kind: "furnish",
         heightM,
+        ...(kept.some((row) => Math.hypot(row[1] - x, row[2] - y) < 0.05) && {
+          notOver: true,
+        }),
         polygon: corners([-w / 2, -d / 2, w / 2, d / 2]).map(([u, v]) =>
           wingToStation(wing, [x + c * u - s * v, y + s * u + c * v]),
         ),

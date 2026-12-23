@@ -10,6 +10,7 @@
  * Watchers who talk to each other are one group and notice together.
  * All numbers are provisional.
  */
+import { CROUCHED_AIM_M, MUZZLE_HEIGHT_M } from "./body";
 import { castPrefabBeam, type PrefabBeamModel } from "./prefab-beam";
 import { bearing } from "./station-arena";
 
@@ -59,8 +60,8 @@ export type SightKind = keyof typeof SIGHT;
 const profile = (kind: SightKind): SightProfile => SIGHT[kind];
 
 /** What a line of sight must reach: the chest, as shots do. */
-export const STANDING_M = 1.3;
-export const CROUCHED_M = 0.7;
+export const STANDING_M: number = MUZZLE_HEIGHT_M;
+export const CROUCHED_M: number = CROUCHED_AIM_M;
 
 export interface Conduct {
   crouched?: boolean;

@@ -182,6 +182,31 @@ const lift: KitPage = {
           },
         },
         {
+          label: "What a station tells a ship that fired near it",
+          height: 206,
+          draw: (r) => {
+            const now = performance.now();
+            for (const [i, [armed, hostileAtMs]] of (
+              [
+                [true, now + 4000],
+                [true, now - 1000],
+                [false, now - 1000],
+              ] as const
+            ).entries())
+              drawStationWayNotice(
+                ui,
+                { ...r, y: r.y + i * 66, h: 58 },
+                {
+                  kind: "attacker",
+                  station: "Keystone",
+                  armed,
+                  hostileAtMs,
+                  untilMs: now + 112_000,
+                },
+              );
+          },
+        },
+        {
           label: "What staff can press at a door and a gate",
           height: 90,
           draw: (r) => {

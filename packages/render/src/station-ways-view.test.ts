@@ -17,6 +17,8 @@ import {
   stationShownDeck,
   stationGroundNear,
   stationStairGround,
+  type StationCabinLook,
+  type StationDeckLook,
 } from "./station-ways-view";
 
 const engines: NullEngine[] = [];
@@ -73,6 +75,69 @@ it("draws no cabin of a shaft whose rooms are out of sight, except one's own", (
   const own = cabins(118, 92, []);
   expect(own).toBeGreaterThan(0);
   expect(own).toBeLessThanOrEqual(one);
+});
+
+it("shows every stair and shaft that goes down, without the room below", () => {
+  const world = new StationWaysDouble(),
+    { ways } = world,
+    looks = new Map<number, StationDeckLook>();
+  let cabins: readonly StationCabinLook[] = [];
+  const engine = new NullEngine();
+  engines.push(engine);
+  const scene = new Scene(engine),
+    made = createStationWaysView(
+      scene,
+      ways,
+      "main",
+      new TransformNode("station", scene),
+      {
+        deck: (_, deck) => ({
+          still: (look) => void looks.set(deck, look),
+          moving: () => {},
+        }),
+        cabins: () => (list) => void (cabins = list),
+      },
+    );
+  const links = [...ways.stairs.values(), ...ways.shafts.values()];
+  let checked = 0;
+  for (const { link } of links)
+    for (const above of link.stops) {
+      const below = link.stops.find((s) => s.deck === above.deck - 1);
+      if (!below) continue;
+      checked++;
+      const see = (...rooms: string[]) => {
+        made.update(world.live, world.now, {
+          wing: "main",
+          x: 0,
+          y: 0,
+          height: (above.deck - ways.zeroDeck) * ways.plan.deckPitchM,
+          rooms: new Set(rooms),
+        });
+        const { flights, landings, pits } = looks.get(below.deck)!;
+        return {
+          pit: [...pits.stairs, ...pits.shafts].some((s) => s.link === link),
+          whole:
+            flights.some((s) => s.link === link) ||
+            landings.some(({ shaft }) => shaft.link === link),
+        };
+      };
+      const name = `${link.id} below deck ${above.deck}`;
+      expect(see(above.room), name).toEqual({ pit: true, whole: false });
+      // Nothing else of the deck below comes with it.
+      expect(looks.get(below.deck)!.doors, name).toEqual([]);
+      const rests = ways.shafts.get(link.id)?.home === below.deck;
+      if (rests)
+        expect(
+          cabins.some(({ shaft }) => shaft.link === link),
+          name,
+        ).toBe(true);
+      expect(see(above.room, below.room), name).toEqual({
+        pit: false,
+        whole: true,
+      });
+      expect(see("nowhere"), name).toEqual({ pit: false, whole: false });
+    }
+  expect(checked).toBeGreaterThan(20);
 });
 
 it("writes nothing to the GPU while nothing changes", () => {

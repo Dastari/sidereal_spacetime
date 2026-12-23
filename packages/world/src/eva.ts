@@ -1,4 +1,5 @@
 import { stationContact } from "./station-hull";
+import { rockInStation } from "./station-rocks";
 import { isBackdrop } from "@sidereal/content/shared-system";
 import { saveCharacter } from "./character-place";
 import { requireShipOperator } from "./ship-operator";
@@ -1387,6 +1388,8 @@ export function commitAboard(
       dx: 0,
       dy: 0,
       sprint: false,
+      // A spacewalker at the hull already used the directions of this ship (walk-floor.ts).
+      walkFloorId: body && input.walkFloorId ? shipId : input.walkFloorId,
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
     });
   commitFlightCharacter(
@@ -2143,6 +2146,7 @@ export function resolveEvaShot(
   const circles: CircleBeamTarget[] = [];
   const cells = neighboringSpatialCells(spatialCell(body));
   if (ctx.db.fieldAsteroid?.by_cell) {
+    const inStation = rockInStation(ctx.db, ctx.sender, body.systemId);
     let scanned = 0;
     for (const cell of cells) {
       for (const rock of ctx.db.fieldAsteroid.by_cell.filter([
@@ -2151,7 +2155,11 @@ export function resolveEvaShot(
         BigInt(cell.cellY),
       ])) {
         if (++scanned > 512) break;
-        if (rock.systemId === body.systemId && rock.radius > 0)
+        if (
+          rock.systemId === body.systemId &&
+          rock.radius > 0 &&
+          !inStation(rock)
+        )
           circles.push({
             id: rock.id,
             x: rock.x,
@@ -2563,6 +2571,7 @@ export function visibleEvaBodies(ctx: ReadContext) {
           visibleEquipment(
             ctx.db.inventoryItem.by_character.filter(body.characterId),
             itemDefinitions(ctx).find,
+            ctx.db,
           ),
         ),
         aimActive,

@@ -106,6 +106,7 @@ function world() {
     input: table("characterId"),
     combatAim: table("characterId"),
     couchSeat: table("characterId"),
+    crewStance: table("characterId", { by_ship: "shipId" }),
     station: table("shipId"),
     constructionPilotSeat: table("characterId"),
     constructionInstance: table("id"),
@@ -385,6 +386,34 @@ describe("cameras (#728)", () => {
     ]);
     // Being noticed is no crime.
     expect(stage(1)).toBe("");
+  });
+  test("so is somebody who sneaks, until they stand up to aim", () => {
+    const crouch = () => {
+      w.db.crewStance.insert({
+        characterId: "c1",
+        shipId: STATION,
+        crouched: true,
+        vaultMicros: 0n,
+        fromX: 0,
+        fromY: 0,
+        toX: 0,
+        toY: 0,
+        nearM: 0,
+        farM: 0,
+        heightM: 0,
+        highNearM: 0,
+        highFarM: 0,
+        quick: false,
+      });
+    };
+    stand(5);
+    crouch();
+    w.run(12_000);
+    expect(ownStationNotices(w.as(1))).toMatchObject([{ reason: "sneaking" }]);
+    // Whoever aims stands up for it, and is seen as somebody who aims.
+    aim();
+    w.run(1_000);
+    expect(ownStationNotices(w.as(1))).toMatchObject([{ reason: "armed" }]);
   });
   test("one breaks from shots, sees nothing then, and is replaced later", () => {
     expect(fire(5, 10)).toBe(true);

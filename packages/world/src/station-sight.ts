@@ -37,6 +37,7 @@ import {
 } from "@sidereal/sim/watch-sight";
 import { aimIsFresh } from "@sidereal/sim/combat";
 import { activeCharacterFor } from "./active-character";
+import { bodyInStance } from "./crew-stance";
 import { stationPassages } from "./station-passages";
 import { stationPower } from "./station-power";
 import { stationPlaceOf } from "./station-visit";
@@ -67,9 +68,13 @@ export const looksNow = (now: number, sinceMs: number) =>
 
 // --------------------------------------------------------------------- conduct
 
-/** Until crouching is on the server (#715) everybody stands. The one place that
- * has to learn it. */
-const isCrouched = (_ctx: Context, _characterId: string) => false;
+/** Crouching as the shots know it: aiming, a vault and a seat all stand up. */
+const isCrouched = (ctx: Context, id: string) =>
+  bodyInStance(
+    ctx.db,
+    { id, localX: 0, localY: 0 },
+    ctx.timestamp.microsSinceUnixEpoch,
+  ).crouched;
 
 export function conductOf(
   ctx: Context,

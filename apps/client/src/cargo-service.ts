@@ -21,6 +21,7 @@ import {
   CARGO_STANDING_OFFSET_M,
   cargoContainerSpec,
   cargoFootprintForRotation,
+  crateNames,
   isPlayerCargoSizeClass,
   validateCargoGridPlacement,
 } from "@sidereal/sim/cargo-containers";
@@ -41,13 +42,19 @@ export function shipCargoRows(
   shipId: string,
   deckId?: string,
 ) {
-  return [...connection.db.ownShipCargoContainers.iter()]
+  const all = [...connection.db.ownShipCargoContainers.iter()];
+  const names = crateNames(all);
+  return all
     .filter(
       (row) =>
         row.shipId === shipId &&
         (deckId === undefined || row.deckId === deckId),
     )
-    .map((row) => ({ ...row, baseZM: row.baseZm }));
+    .map((row) => ({
+      ...row,
+      label: names.get(row.id)!,
+      baseZM: row.baseZm,
+    }));
 }
 
 function freightImage(spec: CargoContainerSpec, key: string) {
@@ -478,7 +485,7 @@ export function openCargoService(
           };
           const hold = placements.get(root.id);
           const spec = hold && cargoContainerSpec(hold.sizeClass);
-          const name = root.name || "Ship storage";
+          const name = hold?.label || root.name || "Ship storage";
           if (!hold || !spec || spec.mountKind !== "floor") {
             button("open-" + root.id, "Open  ·  " + name, open);
             continue;
@@ -853,15 +860,7 @@ export function openCargoService(
       itemDefinitionOf(i)?.name ?? i.definitionId;
     const gridName = (id: string) => {
       const hold = holds.find((h) => h.id === id);
-      return hold
-        ? hold.label +
-            " (" +
-            hold.x +
-            ", " +
-            hold.y +
-            (hold.baseZM ? `  ↑ ${hold.baseZM} m` : "") +
-            ")"
-        : (grids.get(id)?.name ?? "Storage");
+      return hold?.label ?? grids.get(id)?.name ?? "Storage";
     };
     if (page === "items") {
       view.title = "Transfer items";

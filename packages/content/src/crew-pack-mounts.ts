@@ -847,6 +847,14 @@ export const CREW_PACK_MOUNTS: Record<string, PackMount | null> = {
     rear: 10,
     lid: 48,
   },
+  "armor.back.orbit_crest.rare": {
+    side: 9,
+    top: 35.25,
+    bottom: 26.25,
+    front: 6,
+    rear: 10,
+    lid: 48,
+  },
   "armor.back.scrapjack.common": {
     side: 5.6,
     top: 34,

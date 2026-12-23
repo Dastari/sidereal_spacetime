@@ -1,3 +1,4 @@
+import { COVER_HEIGHT_M } from "./cover";
 import { describe, expect, it } from "vitest";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { castPrefabBeam } from "./prefab-beam";
@@ -87,8 +88,8 @@ describe("arena", () => {
           ).toBeLessThan(UNREACHABLE);
       }
   });
-  it("sees over 1 m cover when standing, and not when ducked", () => {
-    const low = arena.obstacles.find((o) => o.heightM === 1)!,
+  it("sees over low cover when standing, and not when ducked", () => {
+    const low = arena.obstacles.find((o) => o.heightM === COVER_HEIGHT_M)!,
       x = (low.rect[0] + low.rect[2]) / 2,
       a = low.rect[1] - 1,
       b = low.rect[3] + 0.6;
@@ -290,5 +291,24 @@ describe("drones", () => {
       undefined,
     );
     expect(castDrones([120.5, 8.5], 0, 60, [d], 0.4)).toBe(undefined);
+  });
+});
+
+describe("somebody crouched", () => {
+  const low = arena.obstacles.find((o) => o.heightM === COVER_HEIGHT_M)!,
+    x = (low.rect[0] + low.rect[2]) / 2,
+    fire = (at: { x: number; y: number }, crouched: boolean) =>
+      run(
+        [solo({ x, y: low.rect[1] - 5, yaw: 0, aim: 0 })],
+        () => [{ id: "p", ...at, crouched }],
+        12_000,
+      ).shots.filter((s) => s.targetId === "p").length;
+  it("is safe behind low cover, and not when standing up there", () => {
+    const behind = { x, y: low.rect[3] + 0.45 };
+    expect(fire(behind, false)).toBeGreaterThan(0);
+    expect(fire(behind, true)).toBe(0);
+  });
+  it("is still hit in the open", () => {
+    expect(fire({ x, y: low.rect[1] - 1 }, true)).toBeGreaterThan(0);
   });
 });

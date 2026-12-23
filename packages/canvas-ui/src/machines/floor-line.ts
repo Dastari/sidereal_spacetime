@@ -1,8 +1,8 @@
 /** Read the conveyor test floor as a line, and one of its machines as a window.
  * A server that reports the same facts can fill `LineView` directly. */
 import { BUFFER_UNITS } from "@sidereal/content/conveyor";
-import type { Product } from "@sidereal/content/industry-core";
 import { floorReport, type Floor } from "@sidereal/sim/factory-floor";
+import { orderOpen } from "@sidereal/sim/factory-orders";
 import type { PieceState } from "@sidereal/sim/conveyor-network";
 import {
   neighbours,
@@ -13,9 +13,8 @@ import {
 } from "./line";
 import {
   machineView,
-  productName,
+  productItem,
   type LinkState,
-  type MachineItem,
   type MachineLink,
   type MachineSnapshot,
 } from "./view";
@@ -151,6 +150,16 @@ function runState(states: readonly PieceState[]): LinkState {
   return seen.find((s) => s === "broken") ?? seen[0];
 }
 
+/** What the floor itself does not know of a machine, or how to work it out from
+ * what it does know. */
+type MachineFacts = Readonly<
+  Record<
+    string,
+    | Partial<MachineSnapshot>
+    | ((own: MachineSnapshot) => Partial<MachineSnapshot>)
+  >
+>;
+
 export function createFloorLine(
   floor: Floor,
   names: Readonly<Record<string, string>>,
@@ -159,16 +168,9 @@ export function createFloorLine(
     goods = goodsOn(floor, runs),
     net = floor.net;
   const nameOf = (id: string) => names[id] ?? id;
-  const itemOf = (id: string): MachineItem => {
-    const p: Product | undefined = floor.catalog.get(id);
-    return {
-      id,
-      name: p ? productName(p) : id,
-      via: p ? transportFor(p) : "belt",
-    };
-  };
+  const itemOf = (id: string) => productItem(floor.catalog, id);
 
-  function read(over: Readonly<Record<string, Partial<MachineSnapshot>>> = {}) {
+  function read(over: MachineFacts = {}) {
     if (net !== floor.net) {
       net = floor.net;
       runs = readRuns(floor);
@@ -269,19 +271,28 @@ export function createFloorLine(
           },
         ];
       });
-    const snapshot = (
-      m: (typeof report.machines)[number],
-    ): MachineSnapshot => ({
-      id: m.id,
-      name: nameOf(m.id),
-      plant: state.plants[m.id],
-      catalog: floor.catalog,
-      status: m.status === "off" ? undefined : m.status,
-      on: m.status === "off" ? false : undefined,
-      links: linksOf(m.id),
-      mixedBelts: true,
-      ...over[m.id],
-    });
+    const snapshot = (m: (typeof report.machines)[number]): MachineSnapshot => {
+      const own: MachineSnapshot = {
+        id: m.id,
+        name: nameOf(m.id),
+        plant: state.plants[m.id],
+        catalog: floor.catalog,
+        status: m.status === "off" ? undefined : m.status,
+        on: m.status === "off" ? false : undefined,
+        damaged: m.status === "damaged",
+        order: {
+          batches: m.job?.batches ?? 0,
+          endless: !m.job?.batches,
+          done: m.job?.done ?? 0,
+          active: orderOpen(m.job),
+          paused: m.job?.paused,
+        },
+        links: linksOf(m.id),
+        mixedBelts: true,
+      };
+      const more = over[m.id];
+      return { ...own, ...(typeof more === "function" ? more(own) : more) };
+    };
     const line: LineView = {
       belts,
       stops: [

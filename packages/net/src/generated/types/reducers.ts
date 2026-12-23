@@ -30,6 +30,7 @@ import CancelMedkitUseReducer from "../cancel_medkit_use_reducer";
 import CancelShipTransitReducer from "../cancel_ship_transit_reducer";
 import CancelStationBerthReducer from "../cancel_station_berth_reducer";
 import CaptureConstructionBlueprintReducer from "../capture_construction_blueprint_reducer";
+import ChangeFactoryOrderReducer from "../change_factory_order_reducer";
 import ChangeShipFlightFittingReducer from "../change_ship_flight_fitting_reducer";
 import ClaimCharacterArmoryReducer from "../claim_character_armory_reducer";
 import ClaimInputControlReducer from "../claim_input_control_reducer";
@@ -115,6 +116,8 @@ import OperatorRestoreSentinelReducer from "../operator_restore_sentinel_reducer
 import OperatorResyncItemDefinitionsReducer from "../operator_resync_item_definitions_reducer";
 import OperatorSetDefinitionGrantReducer from "../operator_set_definition_grant_reducer";
 import OperatorSetFactionPolicyReducer from "../operator_set_faction_policy_reducer";
+import OperatorSetFactoryCratePolicyReducer from "../operator_set_factory_crate_policy_reducer";
+import OperatorSetItemLookReducer from "../operator_set_item_look_reducer";
 import OperatorSetShipAmmoTestAccessReducer from "../operator_set_ship_ammo_test_access_reducer";
 import OperatorSetStarterPrefabReducer from "../operator_set_starter_prefab_reducer";
 import OperatorSetStationBerthClosedReducer from "../operator_set_station_berth_closed_reducer";
@@ -127,6 +130,7 @@ import OperatorSupplyFactoryLineReducer from "../operator_supply_factory_line_re
 import OperatorSupplyRepairBayReducer from "../operator_supply_repair_bay_reducer";
 import OperatorUpgradePrefabShipReducer from "../operator_upgrade_prefab_ship_reducer";
 import OperatorWipePlayerShipsReducer from "../operator_wipe_player_ships_reducer";
+import OrderFactoryMachineReducer from "../order_factory_machine_reducer";
 import PickupGroundItemReducer from "../pickup_ground_item_reducer";
 import PlaceCargoContainerReducer from "../place_cargo_container_reducer";
 import PressShipButtonReducer from "../press_ship_button_reducer";
@@ -172,6 +176,7 @@ import SetConstructionComputerPowerReducer from "../set_construction_computer_po
 import SetConstructionDoorReducer from "../set_construction_door_reducer";
 import SetConstructionEnginePowerReducer from "../set_construction_engine_power_reducer";
 import SetConstructionGrantReducer from "../set_construction_grant_reducer";
+import SetCrouchReducer from "../set_crouch_reducer";
 import SetEvaTetherModeReducer from "../set_eva_tether_mode_reducer";
 import SetExplorationFocusReducer from "../set_exploration_focus_reducer";
 import SetFactionStandingReducer from "../set_faction_standing_reducer";
@@ -191,6 +196,7 @@ import SetStationShopOpenReducer from "../set_station_shop_open_reducer";
 import SetStationSwitchReducer from "../set_station_switch_reducer";
 import SetSupercruiseReducer from "../set_supercruise_reducer";
 import SetTransitGateServiceReducer from "../set_transit_gate_service_reducer";
+import SetWalkFloorReducer from "../set_walk_floor_reducer";
 import SnapTractorCargoToGridReducer from "../snap_tractor_cargo_to_grid_reducer";
 import SocketShipComponentReducer from "../socket_ship_component_reducer";
 import SpawnConstructionBlueprintReducer from "../spawn_construction_blueprint_reducer";
@@ -214,6 +220,7 @@ import UpdateTractorTargetReducer from "../update_tractor_target_reducer";
 import UseInventoryItemReducer from "../use_inventory_item_reducer";
 import UseStationReducer from "../use_station_reducer";
 import UseStationAirlockReducer from "../use_station_airlock_reducer";
+import VaultReducer from "../vault_reducer";
 import WithdrawStationCargoReducer from "../withdraw_station_cargo_reducer";
 
 export type AcceptDockedBoardingRequestParams = __Infer<typeof AcceptDockedBoardingRequestReducer>;
@@ -240,6 +247,7 @@ export type CancelMedkitUseParams = __Infer<typeof CancelMedkitUseReducer>;
 export type CancelShipTransitParams = __Infer<typeof CancelShipTransitReducer>;
 export type CancelStationBerthParams = __Infer<typeof CancelStationBerthReducer>;
 export type CaptureConstructionBlueprintParams = __Infer<typeof CaptureConstructionBlueprintReducer>;
+export type ChangeFactoryOrderParams = __Infer<typeof ChangeFactoryOrderReducer>;
 export type ChangeShipFlightFittingParams = __Infer<typeof ChangeShipFlightFittingReducer>;
 export type ClaimCharacterArmoryParams = __Infer<typeof ClaimCharacterArmoryReducer>;
 export type ClaimInputControlParams = __Infer<typeof ClaimInputControlReducer>;
@@ -325,6 +333,8 @@ export type OperatorRestoreSentinelParams = __Infer<typeof OperatorRestoreSentin
 export type OperatorResyncItemDefinitionsParams = __Infer<typeof OperatorResyncItemDefinitionsReducer>;
 export type OperatorSetDefinitionGrantParams = __Infer<typeof OperatorSetDefinitionGrantReducer>;
 export type OperatorSetFactionPolicyParams = __Infer<typeof OperatorSetFactionPolicyReducer>;
+export type OperatorSetFactoryCratePolicyParams = __Infer<typeof OperatorSetFactoryCratePolicyReducer>;
+export type OperatorSetItemLookParams = __Infer<typeof OperatorSetItemLookReducer>;
 export type OperatorSetShipAmmoTestAccessParams = __Infer<typeof OperatorSetShipAmmoTestAccessReducer>;
 export type OperatorSetStarterPrefabParams = __Infer<typeof OperatorSetStarterPrefabReducer>;
 export type OperatorSetStationBerthClosedParams = __Infer<typeof OperatorSetStationBerthClosedReducer>;
@@ -337,6 +347,7 @@ export type OperatorSupplyFactoryLineParams = __Infer<typeof OperatorSupplyFacto
 export type OperatorSupplyRepairBayParams = __Infer<typeof OperatorSupplyRepairBayReducer>;
 export type OperatorUpgradePrefabShipParams = __Infer<typeof OperatorUpgradePrefabShipReducer>;
 export type OperatorWipePlayerShipsParams = __Infer<typeof OperatorWipePlayerShipsReducer>;
+export type OrderFactoryMachineParams = __Infer<typeof OrderFactoryMachineReducer>;
 export type PickupGroundItemParams = __Infer<typeof PickupGroundItemReducer>;
 export type PlaceCargoContainerParams = __Infer<typeof PlaceCargoContainerReducer>;
 export type PressShipButtonParams = __Infer<typeof PressShipButtonReducer>;
@@ -382,6 +393,7 @@ export type SetConstructionComputerPowerParams = __Infer<typeof SetConstructionC
 export type SetConstructionDoorParams = __Infer<typeof SetConstructionDoorReducer>;
 export type SetConstructionEnginePowerParams = __Infer<typeof SetConstructionEnginePowerReducer>;
 export type SetConstructionGrantParams = __Infer<typeof SetConstructionGrantReducer>;
+export type SetCrouchParams = __Infer<typeof SetCrouchReducer>;
 export type SetEvaTetherModeParams = __Infer<typeof SetEvaTetherModeReducer>;
 export type SetExplorationFocusParams = __Infer<typeof SetExplorationFocusReducer>;
 export type SetFactionStandingParams = __Infer<typeof SetFactionStandingReducer>;
@@ -401,6 +413,7 @@ export type SetStationShopOpenParams = __Infer<typeof SetStationShopOpenReducer>
 export type SetStationSwitchParams = __Infer<typeof SetStationSwitchReducer>;
 export type SetSupercruiseParams = __Infer<typeof SetSupercruiseReducer>;
 export type SetTransitGateServiceParams = __Infer<typeof SetTransitGateServiceReducer>;
+export type SetWalkFloorParams = __Infer<typeof SetWalkFloorReducer>;
 export type SnapTractorCargoToGridParams = __Infer<typeof SnapTractorCargoToGridReducer>;
 export type SocketShipComponentParams = __Infer<typeof SocketShipComponentReducer>;
 export type SpawnConstructionBlueprintParams = __Infer<typeof SpawnConstructionBlueprintReducer>;
@@ -424,5 +437,6 @@ export type UpdateTractorTargetParams = __Infer<typeof UpdateTractorTargetReduce
 export type UseInventoryItemParams = __Infer<typeof UseInventoryItemReducer>;
 export type UseStationParams = __Infer<typeof UseStationReducer>;
 export type UseStationAirlockParams = __Infer<typeof UseStationAirlockReducer>;
+export type VaultParams = __Infer<typeof VaultReducer>;
 export type WithdrawStationCargoParams = __Infer<typeof WithdrawStationCargoReducer>;
 
