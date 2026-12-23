@@ -15,6 +15,7 @@
     "./contraband": "./src/contraband.ts",
     "./supercruise": "./src/supercruise.ts",
     "./station-seats": "./src/station-seats.ts",
+    "./object-actions": "./src/object-actions.ts",
     "./body": "./src/body.ts",
     "./cover": "./src/cover.ts",
     "./vault": "./src/vault.ts",
