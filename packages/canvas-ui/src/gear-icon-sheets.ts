@@ -1,6 +1,7 @@
 import arsenalArmor from "./gear-icons-arsenal-armor-r001.json";
 import arsenalClothing from "./gear-icons-arsenal-clothing-r001.json";
 import arsenalLooks from "./gear-icons-arsenal-looks-r001.json";
+import arsenalSignature from "./gear-icons-arsenal-signature-r001.json";
 import arsenalStandard from "./gear-icons-arsenal-standard-r001.json";
 import arsenalEpics from "./gear-icons-arsenal-epics-r001.json";
 import arsenalSecurity from "./gear-icons-arsenal-security-r001.json";
@@ -31,4 +32,5 @@ export const GEAR_ICON_SHEETS: readonly GearIconSheet[] = [
   { catalogue: "arsenal-epics-r001", ...arsenalEpics },
   { catalogue: "arsenal-security-r001", ...arsenalSecurity },
   { catalogue: "arsenal-epics-r002", ...arsenalEpicPacks },
+  { catalogue: "arsenal-signature-r001", ...arsenalSignature },
 ];
