@@ -343,7 +343,12 @@ it("says where a part too heavy to carry went", async () => {
   await settled();
   expect(windows.read().notice.text).toMatch(/Freight exchange/);
   expect(
-    windows.read().goods.every((g: { freight?: boolean }) => g.freight),
+    windows
+      .read()
+      .goods.every(
+        (g: { freight?: boolean; definition: { id: string } }) =>
+          !!g.freight === g.definition.id.startsWith("part."),
+      ),
   ).toBe(true);
 });
 it("lists what waits at this station and loads it into the ship docked here", async () => {
