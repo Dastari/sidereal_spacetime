@@ -7,10 +7,17 @@ import {
   STUNNED_S,
   type HitMaterial,
   type ImpactFeel,
+  type SwingFeel,
 } from "@sidereal/content/weapon-feel";
 import type { WeaponEvent } from "../weapon-events";
 import { Shape } from "./batch";
-import { Fade, type EffectKit, type FeelPose, type FeelRay } from "./player";
+import {
+  Fade,
+  type EffectKit,
+  type FeelPose,
+  type FeelRay,
+  type HitLook,
+} from "./player";
 
 export interface CloseShot {
   shooterId?: string;
@@ -56,12 +63,14 @@ export function createCloseEffects(kit: EffectKit) {
     source: { id: string; impact: ImpactFeel },
     shot: CloseShot,
     ray: FeelRay,
+    look: HitLook = "shock",
+    color = shock,
   ) =>
     kit.hit({
       id: source.id,
-      look: "shock",
+      look,
       impact: source.impact,
-      color: shock,
+      color,
       shooterId: shot.shooterId ?? "",
       from: shot.muzzle.position,
       at: ray.end,
@@ -185,15 +194,16 @@ export function createCloseEffects(kit: EffectKit) {
       touch(STUN_GUN, shot, ray);
     },
 
-    swing(shot: CloseShot) {
+    swing(shot: CloseShot, look: SwingFeel = BATON) {
       const { muzzle, rays } = shot;
+      const color = look === BATON ? shock : linear(look.color);
       say(BATON.id, shot.shooterId, muzzle.position, { kind: "swing" });
       if (muzzle.follow)
         trail(
           () => muzzle.follow!()?.position,
-          BATON.trailS,
+          look.trailS,
           (a, b) => {
-            add(Shape.Beam, shock, {
+            add(Shape.Beam, color, {
               fade: Fade.Quick,
               hot: 0.7,
               x: a.x,
@@ -202,12 +212,12 @@ export function createCloseEffects(kit: EffectKit) {
               ax: b.x - a.x,
               ay: b.y - a.y,
               az: b.z - a.z,
-              size: BATON.trailM,
+              size: look.trailM,
               life: 0.13,
               power: 0.75,
             });
             if (random() < 0.4)
-              add(Shape.Spark, shock, {
+              add(Shape.Spark, color, {
                 hot: 1,
                 x: b.x,
                 y: b.y,
@@ -224,7 +234,12 @@ export function createCloseEffects(kit: EffectKit) {
           },
         );
       const ray = rays[0];
-      if (ray?.struck) later(BATON.contactS, () => touch(BATON, shot, ray));
+      if (ray?.struck)
+        later(look.contactS, () =>
+          look === BATON
+            ? touch(look, shot, ray)
+            : touch(look, shot, ray, "laser", color),
+        );
     },
 
     /** A stun landed: charge crawls over the body for a moment. */
@@ -288,22 +303,21 @@ export function createCloseEffects(kit: EffectKit) {
           kit.calm() ? 0.3 : 0.3 + random() * 0.15,
           2,
         );
-        for (let n = 2; n > 0; n--) {
+        // Tongues of fire that lick up the body and lean as they go.
+        for (let n = kit.calm() ? 2 : 3; n > 0; n--) {
           const a = random() * 6.28,
-            high = 0.2 + random() * 1.35,
-            out = 0.2 + random() * 0.1;
-          add(Shape.Flame, flame, {
-            fade: Fade.Puff,
-            hot: 0.35,
-            x: feet.x + Math.cos(a) * out,
-            y: feet.y + high,
-            z: feet.z + Math.sin(a) * out,
-            vy: 0.7 + random() * 0.5,
-            size: 0.26 + random() * 0.14,
-            grow: 0.5,
-            tall: 1.5,
-            roll: spread(0.35),
-            life: 0.24 + random() * 0.16,
+            tall = 0.42 + random() * 0.4;
+          add(Shape.Plume, flame, {
+            hot: 0.55,
+            x: feet.x + Math.cos(a) * 0.24,
+            y: feet.y + 0.05 + random() * 1.15,
+            z: feet.z + Math.sin(a) * 0.24,
+            ax: spread(0.12),
+            ay: tall,
+            az: spread(0.12),
+            vy: 0.5 + random() * 0.4,
+            size: 0.13 + random() * 0.06,
+            life: kit.calm() ? 0.34 : 0.2 + random() * 0.12,
             power: 0.95,
             bright: true,
           });
@@ -344,19 +358,54 @@ export function createCloseEffects(kit: EffectKit) {
       });
     },
 
-    /** A knock-out landed: the hit itself. `stunned` draws the time it lasts. */
-    knocked(id: string, feet: Vector3) {
-      touchSound(id, "plasma.melee", "body", feet);
+    /** A knock-out: the hit, then a crackling ring over the head for as long as it lasts. */
+    knocked(id: string, at: () => Vector3 | undefined) {
+      const LINKS = 5,
+        STEP_S = kit.calm() ? 0.14 : 0.07;
+      const first = at();
+      if (!first) return;
+      touchSound(id, "plasma.melee", "body", first);
       add(Shape.Glow, shock, {
         fade: Fade.Quick,
         hot: 0.7,
-        x: feet.x,
-        y: feet.y + 1.2,
-        z: feet.z,
-        size: 0.9,
-        life: 0.22,
-        power: 0.8,
+        x: first.x,
+        y: first.y + 1.2,
+        z: first.z,
+        size: 1.2,
+        life: 0.25,
+        power: 0.9,
         bright: true,
+      });
+      let age = 0,
+        due = 0;
+      kit.each((dt) => {
+        const feet = at();
+        if (!feet) return false;
+        age += dt;
+        if (age < due) return true;
+        due = age + STEP_S;
+        pool(shock, feet.x, feet.y, feet.z, 1.3, STEP_S * 2, 0.4, 2);
+        const turn = kit.calm() ? 0 : age * 2.2,
+          y = feet.y + 1.78;
+        for (let i = 0; i < LINKS; i++) {
+          const a = turn + (i / LINKS) * 6.283,
+            b = turn + ((i + 1) / LINKS) * 6.283,
+            x = feet.x + Math.cos(a) * 0.42,
+            z = feet.z + Math.sin(a) * 0.42;
+          add(Shape.Arc, shock, {
+            hot: kit.calm() ? 0 : 1,
+            x,
+            y,
+            z,
+            ax: feet.x + Math.cos(b) * 0.42 - x,
+            ay: 0,
+            az: feet.z + Math.sin(b) * 0.42 - z,
+            size: 0.13,
+            life: STEP_S * 1.7,
+            bright: true,
+          });
+        }
+        return true;
       });
     },
 

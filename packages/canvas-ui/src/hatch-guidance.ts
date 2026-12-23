@@ -1,4 +1,6 @@
 import { uiTheme } from "@sidereal/ui/theme";
+import { drawPlate } from "./kit/display/hud";
+import { drawText } from "./kit/display/text";
 import { palette, type CanvasUI } from "./toolkit";
 
 export interface HatchCue {
@@ -117,8 +119,12 @@ export function drawHatchGuidance(
     )
       continue;
     occupied.push({ x: left, y: top });
-    ui.panel({ x: left, y: top, w, h: 24 });
-    ui.text(label, left + 10, top + 4, 14, colour, w - 16);
+    drawPlate(ui, { x: left, y: top, w, h: 24 }, { accent: colour });
+    drawText(ui, label, left + 10, top + 4, {
+      size: 14,
+      color: colour,
+      width: w - 16,
+    });
   }
   // Use the normal HUD cadence, without forcing projection changes every frame.
   if (animating) ui.invalidate();

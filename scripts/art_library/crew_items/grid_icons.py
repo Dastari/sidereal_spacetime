@@ -1,7 +1,7 @@
 """Render the r001 inventory GRID icons: one transparent PNG per item at its grid footprint aspect.
 
   nice -n 15 blender -b --factory-startup --python-exit-code 1 -P scripts/art_library/crew_items/grid_icons.py -- \
-      -t 2 [--out assets/runtime/crew/items/r001/icons/grid] [--px 96] [--samples 16] [--only pistol,rifle]
+      -t 2 --out <folder> [--px 96] [--samples 16] [--only pistol,rifle]
 
 Each icon is `grid.width * px` x `grid.height * px` (footprint.py): the natural view of the item
 (side view with the muzzle/front to the right, or front view for wide flat items) with a light 3/4
@@ -27,7 +27,7 @@ from crew_items import blend, body_frames, footprint, items as ITEMS, render as 
 def args():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     p = argparse.ArgumentParser()
-    p.add_argument("--out", default=os.path.join(ROOT, "assets/runtime/crew/items/r001/icons/grid"))
+    p.add_argument("--out", required=True, help="the game no longer ships these pictures (see scripts/build_item_icons.py)")
     p.add_argument("--px", type=int, default=96, help="pixels per grid cell")
     p.add_argument("--samples", type=int, default=16)
     p.add_argument("--only", default="")

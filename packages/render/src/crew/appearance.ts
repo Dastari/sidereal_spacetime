@@ -164,6 +164,16 @@ export function schemeColours(look: CrewAppearance): CrewAppearance {
     light: look.light ?? role.light,
   };
 }
+/** The field backpack is handed out with the suit, so a loose one shows the suit colours of the
+ * player who looks at it. Any other gear keeps its own colours while nobody wears it. */
+export function looseLook(
+  d: { id: string },
+  own: CrewAppearance | undefined,
+): CrewAppearance | undefined {
+  return own && d.id === "field-pack"
+    ? { visor: own.visor, ...schemeColours(own) }
+    : undefined;
+}
 const CLOTHING = new Set(["uniform", "chest", "legs"]);
 /** A character in basic clothing, or in none, wears its scheme from head to foot. Any
  * other clothing keeps its own colours, and only the basic pieces follow the scheme. */

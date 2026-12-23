@@ -453,7 +453,7 @@ export function createCombatFx(
         else if (effect === "groundfault")
           fx.feel.groundFault(targetId, place, GROUND_FAULT.radiusM);
         else if (effect === "knockout") {
-          fx.feel.knocked(targetId, place);
+          fx.feel.knocked(targetId, at);
           // The accepted stun of a character draws its own charge.
           if (!seen.get(targetId)?.stun) fx.feel.stunned(at);
         }

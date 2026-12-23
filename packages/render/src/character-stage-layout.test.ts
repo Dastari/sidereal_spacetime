@@ -9,6 +9,7 @@ import {
   plateProjection,
   platePoint,
   projectStage,
+  stagePauseMs,
   STAGE_SUBJECTS,
   type StageRect,
 } from "./character-stage-layout";
@@ -258,4 +259,10 @@ describe("standing places", () => {
     layout.resetTurn("a");
     expect(layout.turnOf("a")).toBe(0);
   });
+});
+
+it("leaves a slow computer to the loading, and a quick one alone", () => {
+  expect(stagePauseMs(16)).toBe(0);
+  expect(stagePauseMs(60)).toBe(240);
+  expect(stagePauseMs(5000)).toBe(400);
 });
