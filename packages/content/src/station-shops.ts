@@ -10,7 +10,9 @@ import {
   LEGACY_CREW_WARDROBE,
 } from "./crew-wardrobe";
 import { STUDY_RP_WEARABLES } from "./crew-study-equipment";
-import { ARSENAL_PARTS, type ArsenalQuality } from "./crew-arsenal";
+import { ARSENAL_PARTS } from "./crew-arsenal";
+import { type ItemQuality, QUALITY_PRICE, uniqueQuality } from "./item-rolls";
+import { rollModel } from "./roll-models";
 import { provision } from "./provisions";
 import { SHIP_AMMO_DEFINITIONS, shipAmmoPrice } from "./ship-ammunition";
 import { shipPart } from "./ship-part-items";
@@ -56,7 +58,7 @@ export interface ShopRule {
   goods?: readonly ShopGoods[];
   /** Exact goods, in this order. */
   ids?: readonly string[];
-  /** Only items up to this level, once items have one. */
+  /** Only items up to this level. */
   maxLevel?: number;
   /** Only goods of at least this mass. */
   minMassKg?: number;
@@ -86,8 +88,9 @@ export interface StationShop {
   service?: "freight";
 }
 export type ItemLevelSource = (definitionId: string) => number | undefined;
-/** Items have no level yet. The item-level work replaces this one function. */
-export const itemLevelOf: ItemLevelSource = () => undefined;
+/** Shops sell a weapon or armour piece at the lowest level its model is made at. Other goods have
+ * no level. */
+export const itemLevelOf: ItemLevelSource = (id) => rollModel(id)?.firstLevel;
 
 /** Glasses, scarves, headsets: worn on the head for looks. */
 const HEADWEAR = new Set(STUDY_RP_WEARABLES.map((w) => w.id));
@@ -101,21 +104,18 @@ const arsenalPart = (d: InventoryDefinition) => {
   const part = d.wardrobeId && crewWardrobeItem(d.wardrobeId)?.study?.id;
   return part ? ARSENAL_PARTS[part] : undefined;
 };
-/** Finer pieces are found or made, not bought new; shops do buy them used. */
-const SHOP_QUALITIES = new Set(["common", "uncommon"]);
+/** Better items are found or made, not bought new; shops do buy them used. */
+const SHOP_QUALITIES = ["common", "uncommon"] as const;
+/** The plainer shapes of an armour family, Mk 1 and Mk 2. A shape says nothing about the quality. */
+const SHOP_SHAPES = new Set(["common", "uncommon"]);
 /** The first wardrobe, whose pieces have newer ones in the same slots. */
 const OUTDATED = new Set(LEGACY_CREW_WARDROBE.map((item) => item.id));
-/** Until items carry their own quality, that of the one version there is. */
-const qualityOf = (d: InventoryDefinition): ArsenalQuality =>
-  arsenalPart(d)?.quality ?? "common";
-/** A Unique has one source and is never traded: no shop sells or buys it. */
-export const isUniqueGun = ({ id }: InventoryDefinition) =>
-  /^(legend|unique)-/.test(id);
-const isShopQuality = (d: InventoryDefinition) =>
+/** Models a shop sells new. A Unique has one source and is never traded. */
+const isShopModel = (d: InventoryDefinition) =>
   !OUTDATED.has(d.wardrobeId ?? "") &&
-  !isUniqueGun(d) &&
+  !uniqueQuality(d.id) &&
   !d.id.startsWith("epic-") &&
-  SHOP_QUALITIES.has(qualityOf(d));
+  SHOP_SHAPES.has(arsenalPart(d)?.quality ?? "common");
 
 /** What kind of goods an item is. Undefined: no shop carries it. */
 export function shopGoods(d: InventoryDefinition): ShopGoods | undefined {
@@ -188,7 +188,7 @@ const FIXED_PRICE: Readonly<Record<string, number>> = {
 const round = (value: number) =>
   Math.max(1, value < 100 ? Math.round(value) : Math.round(value / 10) * 10);
 
-/** Proposed price of one, in credits, before a shop's markup. */
+/** Proposed price of a common one, in credits, before a shop's markup. */
 export function basePrice(
   d: InventoryDefinition,
   levelOf: ItemLevelSource = itemLevelOf,
@@ -251,7 +251,7 @@ export interface ShopOffer {
   definitionId: string;
   /** Quality belongs to the single item, not to its model: one model can be
    * for sale in several, each with its own price and shelf. */
-  quality: ArsenalQuality;
+  quality: ItemQuality;
   section: string;
   goods: ShopGoods;
   /** Credits for one. */
@@ -576,7 +576,7 @@ export function buildShopOffers(
           return (
             goods &&
             rule.goods?.includes(goods) &&
-            isShopQuality(d) &&
+            isShopModel(d) &&
             !(
               d.legacy &&
               d.crewItemId &&
@@ -596,20 +596,26 @@ export function buildShopOffers(
       )
         return [];
       seen.add(d.id);
-      const full = FULL_STOCK[goods];
-      return [
-        {
+      const price = basePrice(d, levelOf) * shop.markup;
+      // Goods that cannot have a quality are sold as common, and nothing else.
+      return SHOP_QUALITIES.filter(
+        (q) => q === "common" || rollModel(d.id),
+      ).map((quality) => {
+        const full = Math.ceil(
+          FULL_STOCK[goods] / (quality === "common" ? 1 : 2),
+        );
+        return {
           definitionId: d.id,
-          quality: qualityOf(d),
+          quality,
           section: rule.section,
           goods,
-          price: round(basePrice(d, levelOf) * shop.markup),
+          price: round(price * QUALITY_PRICE[quality]),
           full,
           batch: Math.ceil(full / 4),
           ...(level === undefined ? {} : { level }),
           ...(d.massKg > SHOP_CARRY_MAX_KG ? { freight: true as const } : {}),
-        },
-      ];
+        };
+      });
     });
   });
 }
@@ -620,3 +626,6 @@ export function shopOffers(shop: StationShop): readonly ShopOffer[] {
   if (!offers) built.set(key, (offers = buildShopOffers(shop)));
   return offers;
 }
+/** One offer for each model: what stands on the shelves. */
+export const shopModels = (shop: StationShop) =>
+  shopOffers(shop).filter((o) => o.quality === "common");

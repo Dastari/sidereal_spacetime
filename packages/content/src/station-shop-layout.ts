@@ -16,7 +16,7 @@ import {
   type ShopPlace,
   turned as turn,
 } from "./station-shop-pieces";
-import { shopOffers, type ShopOffer, type StationShop } from "./station-shops";
+import { shopModels, type ShopOffer, type StationShop } from "./station-shops";
 export {
   DISPLAY_REACH_M,
   SHOP_PIECE_SLOTS,
@@ -311,7 +311,7 @@ export function buildShopLayout(
       desks,
       // A plain box has no counter to put goods on.
       displays: furnish
-        ? shelve(placesOn(body, KIOSK_SLOTS), shopOffers(shop))
+        ? shelve(placesOn(body, KIOSK_SLOTS), shopModels(shop))
         : [],
     };
   }
@@ -367,7 +367,7 @@ export function buildShopLayout(
   };
   // Where the opening sits along the front wall, seen from inside the frame.
   const doorAt = turn([front.at[0] - cx, front.at[1] - cy], -turnDeg)[0];
-  const offers = shopOffers(shop);
+  const offers = shopModels(shop);
   const stands = roomToStand(furnish, roomId);
   const standing = furnish?.rooms[roomId]
     ? placedShopPieces(furnish, roomId)

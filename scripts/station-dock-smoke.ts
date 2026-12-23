@@ -197,14 +197,28 @@ async function visitBerth(
   const c = Math.cos(toHeading),
     s = Math.sin(toHeading),
     home = [toX + lock[0] * c - lock[1] * s, toY + lock[0] * s + lock[1] * c];
-  for (let i = 0; i < 300 && p.actor().shipId === stationId; i++) {
+  // By the clock: a busy server moves people much less with every push.
+  for (
+    const end = Date.now() + 60_000;
+    Date.now() < end && p.actor().shipId === stationId;
+  ) {
     const [x, y] = p.at(),
       d = Math.hypot(home[0]! - x, home[1]! - y) || 1;
     await p.push((home[0]! - x) / d, (home[1]! - y) / d);
     await sleep(60);
   }
   await p.push(0, 0);
-  assert.equal(p.actor().shipId, shipId, "back aboard");
+  const doors = () =>
+    JSON.stringify(
+      [...p.c.db.visibleShipLogic.iter()],
+      (_key, value: unknown) =>
+        typeof value === "bigint" ? String(value) : value,
+    );
+  assert.equal(
+    p.actor().shipId,
+    shipId,
+    `back aboard: at ${p.at().join()}, home ${home.join()}, ${doors()}`,
+  );
 
   await takeSeat(p);
   await p.c.reducers.leaveStationBerth({ operationId: operation() });
