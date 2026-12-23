@@ -1,11 +1,7 @@
 import { protectPbrLight } from "./pbr-light-budget";
 import { createShadowCasterTransformCache } from "./shadow-transform-refresh";
-import { INSET_VISUAL_PARTS } from "./inset-visual-registry";
 import { createLayoutFloorSlabs } from "./layout-floor-slabs";
 import { CONSTRUCTION_INSET_VISUAL_PIN } from "@sidereal/content/construction-inset-visuals";
-import { planLayoutInsetVisuals } from "./layout-inset-visual-plan";
-import { loadInsetNativeVisuals } from "./inset-native-visuals";
-import { createInsetWallCutaway } from "./inset-wall-cutaway";
 import { createEquipmentLighting } from "./equipment-lighting";
 import { setMeshRole } from "./mesh-roles";
 import {
@@ -252,8 +248,9 @@ export async function loadConstructionInstance(
     );
     const isInset =
       document.boundaryKit?.id === CONSTRUCTION_INSET_VISUAL_PIN.id;
-    const insetPlan = isInset
-      ? planLayoutInsetVisuals({
+    const insetKit = isInset ? await import("./inset-instance") : undefined;
+    const insetPlan = insetKit
+      ? insetKit.planLayoutInsetVisuals({
           document: document.layout,
           compiled,
           deckId: input.deckId,
@@ -261,18 +258,20 @@ export async function loadConstructionInstance(
       : undefined;
     if (insetPlan?.issues.length)
       throw Error(insetPlan.issues.map((i) => i.message).join("; "));
-    const inset = insetPlan
-      ? await loadInsetNativeVisuals(
-          scene,
-          parent,
-          insetPlan.requests.filter(
-            (request) =>
-              !shapedFloors ||
-              INSET_VISUAL_PARTS.find((part) => part.key === request.key)
-                ?.kind !== "floor",
-          ),
-        )
-      : undefined;
+    const inset =
+      insetKit && insetPlan
+        ? await insetKit.loadInsetNativeVisuals(
+            scene,
+            parent,
+            insetPlan.requests.filter(
+              (request) =>
+                !shapedFloors ||
+                insetKit.INSET_VISUAL_PARTS.find(
+                  (part) => part.key === request.key,
+                )?.kind !== "floor",
+            ),
+          )
+        : undefined;
     if (inset) release.push(() => inset.dispose());
     if (scene.isDisposed || parent.isDisposed())
       throw Error("Construction load cancelled");
@@ -307,9 +306,10 @@ export async function loadConstructionInstance(
       };
       mesh.isPickable = true;
     }
-    const insetCutaway = inset
-      ? createInsetWallCutaway(scene, parent, inset)
-      : undefined;
+    const insetCutaway =
+      insetKit && inset
+        ? insetKit.createInsetWallCutaway(scene, parent, inset)
+        : undefined;
     const familyPlan =
       document.boundaryKit?.revision === "r004"
         ? planPinnedBoundaryFamily(document.layout, input.deckId)

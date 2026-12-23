@@ -25,7 +25,10 @@ import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-cat
 import { publishedShipAccessBytes } from "./wayfarer-access-assets";
 import { WAYFARER_ACCESS_DOORS } from "@sidereal/content/wayfarer-access-profile";
 import { SHIP_KIT_REVISION } from "@sidereal/content/ship-kit";
-import { SHIP_COMPONENT_CATALOG_REVISIONS } from "@sidereal/content/ship-components-source";
+import {
+  SHIP_COMPONENT_CATALOG_REVISION,
+  SHIP_COMPONENT_CATALOG_REVISIONS,
+} from "@sidereal/content/ship-components-source";
 import { fleetModel } from "./fleet-components";
 
 /** Source-qualified admission envelopes avoid changing LOD when a peer warms the bank. */
@@ -41,7 +44,10 @@ export function exteriorAdmissionKey(resolved: ResolvedExterior) {
           WAYFARER_ACCESS_DOORS,
           WAYFARER_AUTHORED_STUDY_PINS,
           SHIP_KIT_REVISION,
-          SHIP_COMPONENT_CATALOG_REVISIONS,
+          // Newer ones are read by stations only and change no ship.
+          SHIP_COMPONENT_CATALOG_REVISIONS.filter(
+            (revision) => revision <= SHIP_COMPONENT_CATALOG_REVISION,
+          ),
           resolved.doc.mounts.map((m) => fleetModel(m.component)?.sha256),
         ]),
       ),

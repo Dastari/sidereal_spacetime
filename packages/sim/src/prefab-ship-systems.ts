@@ -83,6 +83,8 @@ const PASSIVE_REJECTION_KW: Record<ShipSizeClass, number> = {
   MD: 30,
   LG: 60,
   XL: 120,
+  // No ship hull is that large yet.
+  XXL: 240,
 };
 
 /** The hardpoint the mount was validated against: the component's own size, or for edge

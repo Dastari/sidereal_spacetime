@@ -19,6 +19,9 @@ export const STATION_DEFENCE: {
   readonly gunsStartOn: boolean;
 } = { inZone: "mark", attackerS: 120, warningS: 5, gunsStartOn: false };
 
+/** Equipment this close to the struck place takes what the shield lets through. */
+export const STATION_STRIKE_REACH_M = 4;
+
 export interface StationAttacker {
   /** First offence of this fight; the warning starts here. */
   sinceMicros: bigint;

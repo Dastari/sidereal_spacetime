@@ -1333,6 +1333,18 @@ export interface PrefabMountArc extends MountArc {
   at: [number, number];
   /** The same place in the game frame, where no prefab gives it: stations. */
   origin?: [number, number];
+  /** The hull it must not fire through and its barrels over the datum of that
+   * hull, where no prefab gives them: stations. */
+  own?: {
+    hull: readonly {
+      outline: {
+        outer: readonly (readonly [number, number])[];
+        holes: readonly (readonly (readonly [number, number])[])[];
+      };
+      roofM: number;
+    }[];
+    heightM: number;
+  };
   rangeM: number;
   /** Linked items fire together; this is the number on the tile. */
   linked: number;

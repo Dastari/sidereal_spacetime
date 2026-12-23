@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import index from "../../../../assets/runtime/station/kit-r001/index.json";
-import { roofTiles, type KitRoofTile } from "./roof-tiles";
+import {
+  cellsUnder,
+  roofCells,
+  roofTiles,
+  type KitRoofTile,
+} from "./roof-tiles";
 
 const pieces: Record<string, { cells: number[]; triangles: number[] }> =
     index.pieces,
@@ -12,7 +17,7 @@ const pieces: Record<string, { cells: number[]; triangles: number[] }> =
     new Set(
       tiles
         .map(({ id }) => id)
-        .filter((id) => /house|ridge|cooler|mark|dark\.8x8/.test(id)),
+        .filter((id) => /house|ridge|tanks|mark|dark\.8x8/.test(id)),
     );
 
 describe("roofs", () => {
@@ -80,4 +85,25 @@ describe("roofs", () => {
       }
     }
   });
+});
+
+it("leaves the bare deck where something else stands", () => {
+  for (const bay of [false, true]) {
+    const grid = roofCells(40, 24, bay),
+      [x, y] = [grid.x0 + 4 * grid.cw, grid.y0 + 2 * grid.cd],
+      place = [x + 0.4, y + 0.4, x + 3.4, y + 3.4] as const,
+      over = (tiles: KitRoofTile[]) =>
+        tiles.filter(({ id, x: tx, y: ty, stretch }) => {
+          const [w, d] = pieces[id]!.cells;
+          return (
+            tx < place[2] &&
+            tx + w! * stretch[0] > place[0] &&
+            ty < place[3] &&
+            ty + d! * stretch[1] > place[1]
+          );
+        });
+    expect(cellsUnder(grid, place)).toEqual([4, 2, 1, 1]);
+    expect(over(roofTiles(40, 24, 7, bay))).toHaveLength(1);
+    expect(over(roofTiles(40, 24, 7, bay, [], [place]))).toEqual([]);
+  }
 });

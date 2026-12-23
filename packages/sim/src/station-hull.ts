@@ -7,6 +7,7 @@
 import {
   berthOpensToSpace,
   type StationPlan,
+  type StationPoint,
   type StationRect,
 } from "@sidereal/content/station-plan";
 import { contactOutline, type RigidBody } from "./collision";
@@ -131,6 +132,37 @@ const insideLoop = (loop: readonly P2[], [px, py]: P2) => {
   });
   return hit;
 };
+
+const roofs = new WeakMap<StationPlan, EvaHullPart[]>();
+/** Every room under its own roof, station frame. Heights are over the deck that
+ * ships dock at, as a ship's are over its own. */
+export function stationRoofs(plan: StationPlan): readonly EvaHullPart[] {
+  let parts = roofs.get(plan);
+  if (parts) return parts;
+  const wings = new Map(plan.wings.map((wing) => [wing.id, wing])),
+    dock =
+      plan.rooms.find(({ id }) => id === plan.berths[0]?.room)?.deck ??
+      plan.wings[0]!.decks[0]!;
+  parts = plan.rooms
+    .filter(({ kind }) => kind !== "void")
+    .map(({ id, wing, rect: [x0, y0, x1, y1], deck, storeys = 1 }) => ({
+      id,
+      outline: {
+        outer: (
+          [
+            [x0, y0],
+            [x1, y0],
+            [x1, y1],
+            [x0, y1],
+          ] as StationPoint[]
+        ).map((p): P2 => wingToStation(wings.get(wing)!, p)),
+        holes: [],
+      },
+      roofM: (deck - dock + storeys) * plan.deckPitchM,
+    }));
+  roofs.set(plan, parts);
+  return parts;
+}
 
 const models = new WeakMap<CompiledStation, EvaShipModel>();
 /** Station frame, metres. Without entries: nobody walks in from space here. */

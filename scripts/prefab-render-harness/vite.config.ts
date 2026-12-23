@@ -32,6 +32,7 @@ const MOUNTS: [string, string[]][] = [
   ["/reviewed-planets/", ["assets/reviewed-celestials/reviewed-planets"]],
   ["/assets/ship-kit/", ["assets/runtime/ship-kit"]],
   ["/assets/materials/", ["assets/runtime/materials"]],
+  ["/assets/gun-kit/", ["assets/runtime/gun-kit"]],
   ["/assets/environment/", ["assets/runtime/environment"]],
   // Component GLBs: the published runtime copy first, else the art-library export.
   [

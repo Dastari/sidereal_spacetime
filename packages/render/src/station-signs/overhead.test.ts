@@ -6,38 +6,8 @@ import { FACING_DIR, stationFloor } from "@sidereal/sim/station-floor-signs";
 import { overheadBox, SIGN_LEAN } from "@sidereal/sim/station-sign-shadow";
 import type { SignAtlas } from "./atlas";
 import { floorPrint, floorRuns } from "./floor";
-import {
-  boardFacings,
-  frontFacing,
-  overheadSign,
-  signHides,
-  type SignCover,
-} from "./overhead";
+import { boardFacings, frontFacing, overheadSign } from "./overhead";
 import { SignQuads } from "./quads";
-
-const cover: SignCover = { at: [10, 10], facing: 0, width: 8, height: 2 };
-
-const south: [number, number] = [0, -1];
-it("gives way only to people it really hides from the camera", () => {
-  // In front of it, right under it, behind it, and far behind.
-  expect(signHides(cover, [10, 8], south)).toBe(false);
-  expect(signHides(cover, [10, 10.5], south)).toBe(false);
-  expect(signHides(cover, [10, 13], south)).toBe(true);
-  expect(signHides(cover, [10, 18], south)).toBe(false);
-  // Beside it.
-  expect(signHides(cover, [16, 13], south)).toBe(false);
-});
-it("stays where it is and hides others when the camera goes round", () => {
-  // From the north it hides who stands south of it.
-  expect(signHides(cover, [10, 7], [0, 1])).toBe(true);
-  expect(signHides(cover, [10, 13], [0, 1])).toBe(false);
-  // From its end it is a narrow strip.
-  expect(signHides(cover, [15, 10], [-1, 0])).toBe(true);
-  expect(signHides(cover, [15, 11], [-1, 0])).toBe(false);
-  // From a corner.
-  const c = Math.SQRT1_2;
-  expect(signHides(cover, [12, 12], [-c, -c])).toBe(true);
-});
 
 it("gives a standing board two faces, and a rack one", () => {
   expect(boardFacings(0)).toEqual([0, 2]);

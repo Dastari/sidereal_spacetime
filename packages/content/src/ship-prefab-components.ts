@@ -23,7 +23,7 @@ export interface ShipComponentLike {
   family: string;
   kind: string;
   variant: string;
-  sizeClass: MountSizeId;
+  sizeClass: MountSizeId | "XXL";
   mount: {
     sockets: readonly string[];
     cells: readonly [number, number];
@@ -64,6 +64,7 @@ export function prefabSpecFromComponent(
   c: ShipComponentLike,
   visual?: ComponentVisualResolver,
 ): PrefabComponentSpec {
+  if (c.sizeClass === "XXL") throw Error(`${c.id} has no frame on a ship yet`);
   const [lo, hi] = c.mount.envelopeM;
   const attach: PrefabComponentSpec["attach"] = [];
   for (const s of c.mount.sockets)
@@ -127,13 +128,18 @@ export function prefabSpecFromComponent(
   };
 }
 
-/** Future-flagged components stay out of the prefab palette unless explicitly allowed. */
+/** Future-flagged components stay out of the prefab palette unless explicitly allowed. So do
+ * XXL parts: the shipyard has no place for them yet. */
 export function prefabCatalogFromShipComponents(
   catalog: ShipComponentCatalogLike,
   options: { visual?: ComponentVisualResolver; includeFuture?: boolean } = {},
 ): PrefabComponentCatalog {
   const specs = catalog.components
-    .filter((c) => options.includeFuture || c.status !== "future")
+    .filter(
+      (c) =>
+        c.sizeClass !== "XXL" &&
+        (options.includeFuture || c.status !== "future"),
+    )
     .map((c) => prefabSpecFromComponent(c, options.visual));
   return componentCatalogFrom(`${catalog.id}@${catalog.revision}`, specs);
 }

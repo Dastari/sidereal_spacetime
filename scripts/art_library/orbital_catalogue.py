@@ -384,6 +384,9 @@ def classify(path, crew):
         )
     if family == "equipment":
         return "Equipment", "Equipment models", name
+    if family == "gun-kit":
+        # Guns and mounts of ships and stations.
+        return "Equipment", "Gun mounts" if kind == "mount" else "Mounted guns", name
     if family == "ship-kit":
         category = {
             "hull": "Hull profiles",

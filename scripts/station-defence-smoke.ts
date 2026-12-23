@@ -8,6 +8,7 @@
 import assert from "node:assert/strict";
 import { KEYSTONE_SERVICES } from "../packages/content/src/station-services";
 import { tables } from "../packages/net/src/generated";
+import { spatialCell } from "../packages/sim/src/spatial-cells";
 import { STATION_DEFENCE } from "../packages/sim/src/station-defence";
 import { takeSeat } from "./station-dock-smoke";
 import { isStaleShipPowerError } from "./smoke-phase";
@@ -43,26 +44,19 @@ async function subscribeGuns(p: StationPlayer, wait: Wait) {
     ]);
   await wait(() => applied, "gun rows");
 }
-/** Ahead, and a little to the side if a rock lies in the way. A Wren's fixed
- * guns turn 12 degrees. */
-function clearHeading(
-  { x, y, heading }: { x: number; y: number; heading: number },
-  rocks: readonly { x: number; y: number; radius: number }[],
-) {
-  const clear = [0, 0.18, -0.18].find((turn) => {
-    const a = heading + turn,
-      [dx, dy] = [-Math.sin(a), Math.cos(a)];
-    return rocks.every((r) => {
-      const ahead = (r.x - x) * dx + (r.y - y) * dy,
-        aside = Math.abs((r.x - x) * dy - (r.y - y) * dx);
-      return ahead < 0 || ahead > 60 || aside > r.radius + 2;
-    });
-  });
-  assert(clear !== undefined, "rocks in every line of fire");
-  return clear;
+/**
+ * A place with nothing in 600 m. An earlier part of the smoke test rams a rock,
+ * which then drifts for minutes, and a new station pushes rocks out of its walls:
+ * among the ships that start together, a rock may lie before the wall, or before
+ * the guns, and how far it has come depends on how busy the computer is.
+ */
+function openSpace(things: readonly (readonly [number, number])[]) {
+  for (let y = -1000; ; y -= 600)
+    if (things.every(([tx, ty]) => Math.hypot(tx, ty - y) > 600))
+      return { x: 0, y };
 }
 /** `volleys` rounds of every gun, as fast as the guns allow. */
-async function fire(p: StationPlayer, volleys: number, localHeading = 0) {
+async function fire(p: StationPlayer, volleys: number) {
   const shipId = p.actor().shipId;
   for (let i = 0; i < volleys; i++) {
     for (const mountId of GUNS)
@@ -72,7 +66,7 @@ async function fire(p: StationPlayer, volleys: number, localHeading = 0) {
             shipId,
             mountId,
             operationId: `defence-smoke-${Date.now()}-${++serial}`,
-            localHeading,
+            localHeading: 0,
           });
           break;
         } catch (error) {
@@ -101,19 +95,16 @@ export async function stationDefenceSmoke(
       .filter((line) => line.includes("|") || line.trim())
       .map((line) => line.split("|").map((v) => v.trim().replace(/"/g, "")));
   /** The station's fields. Nobody keeps count of them before the first visit or hit.
-   * `growsAtMs`: when the sector hit last starts to charge again. */
+   * The stored charge grows only with the next hit or change of power. */
   const field = () =>
-    rows(
-      "SELECT ship_id, charge_hp, capacity_hp, recharge_at_micros FROM shield_sector",
-    )
+    rows("SELECT ship_id, charge_hp, capacity_hp FROM shield_sector")
       .filter(([id]) => id!.startsWith(`station:${STATION}/`))
       .reduce(
-        ({ charge, capacity, growsAtMs }, [, hp, full, grows]) => ({
+        ({ charge, capacity }, [, hp, full]) => ({
           charge: charge + Number(hp),
           capacity: capacity + Number(full),
-          growsAtMs: Math.max(growsAtMs, Number(grows) / 1e3),
         }),
-        { charge: 0, capacity: 0, growsAtMs: 0 },
+        { charge: 0, capacity: 0 },
       );
   const broken = () =>
     rows("SELECT station_id, kind, target_id FROM station_power_fault")
@@ -136,22 +127,31 @@ export async function stationDefenceSmoke(
   try {
     const motion = (p: StationPlayer) =>
       p.c.db.visibleShipMotion.shipId.find(p.actor().shipId)!;
-    const start = motion(one),
-      emitter = KEYSTONE_SERVICES.equipment.find(({ id }) => id === TARGET)!;
-    const sizes = new Map(
-        rows("SELECT id, radius FROM system_body WHERE kind = 'asteroid'").map(
-          ([id, radius]) => [id, Number(radius)],
+    const emitter = KEYSTONE_SERVICES.equipment.find(
+      ({ id }) => id === TARGET,
+    )!;
+    const space = openSpace(
+      ["body_world_motion", "ship_world_motion"].flatMap((name) =>
+        rows(`SELECT x, y FROM ${name}`).map(
+          ([x, y]) => [Number(x), Number(y)] as const,
         ),
       ),
-      aim = clearHeading(
-        start,
-        rows("SELECT body_id, x, y FROM body_world_motion").flatMap(
-          ([id, x, y]) =>
-            sizes.has(id)
-              ? [{ x: Number(x), y: Number(y), radius: sizes.get(id)! }]
-              : [],
-        ),
+    );
+    // The stranger lies beside One, away from the station's guns.
+    for (const [p, x] of [
+      [one, space.x],
+      [stranger, space.x + 50],
+    ] as const) {
+      const cell = spatialCell({ x, y: space.y });
+      sql(
+        `UPDATE ship_world_motion SET x = ${x}, y = ${space.y}, cell_x = ${cell.cellX}, cell_y = ${cell.cellY}, vx = 0, vy = 0, omega = 0, motion_id = 0 WHERE ship_id = '${p.actor().shipId}'`,
       );
+      await wait(
+        () => motion(p)?.x === x && motion(p).y === space.y,
+        `${p.name} in open space`,
+      );
+    }
+    const start = motion(one);
     // The guns point at the wall in front of the emitter, 32 m away.
     placeKeystone(
       operator,
@@ -159,10 +159,7 @@ export async function stationDefenceSmoke(
       start.systemId,
       [one.actor().id],
       undefined,
-      {
-        at: [emitter.at[0] - 32 * Math.tan(aim), 170],
-        heading: start.heading + Math.PI,
-      },
+      { at: [emitter.at[0], 170], heading: start.heading + Math.PI },
     );
     await Promise.all([one, stranger].map((p) => subscribeGuns(p, wait)));
     await wait(
@@ -177,7 +174,7 @@ export async function stationDefenceSmoke(
     const untouched = field();
     assert.equal(untouched.charge, untouched.capacity);
 
-    await fire(one, 4, aim);
+    await fire(one, 4);
     const [trace] = [...one.c.db.visibleShipMountTraces.iter()].filter(
       ({ shipId }) => shipId === one.actor().shipId,
     );
@@ -186,18 +183,12 @@ export async function stationDefenceSmoke(
       trace.distanceM > 28 && trace.distanceM < 36,
       `hit after ${trace.distanceM} m`,
     );
-    const { charge: left, capacity: full, growsAtMs } = field(),
-      late = Date.now() - growsAtMs;
+    const { charge: left, capacity: full } = field();
     assert(full > 0, "the station has no field");
-    // A hit always moves this time, however late the field is read.
+    // Also a rock counts as a hit in the trace, so this says what the shots met.
     assert(
-      growsAtMs > untouched.growsAtMs,
+      left < full,
       `the field took no hit: ${left} of ${full}, shot at ${trace.distanceM} m`,
-    );
-    // On a busy computer the field may have charged again before it is read.
-    assert(
-      left < full || late > 0,
-      `the field lost nothing: ${left} of ${full}, ${late} ms`,
     );
     assert.deepEqual(broken(), []);
     // The flash on the field, for those who know the station.
@@ -231,7 +222,7 @@ export async function stationDefenceSmoke(
     assert.equal(field().charge, 0);
     for (let tries = 0; !broken().length; tries++) {
       assert(tries < 10, "nothing behind the wall breaks");
-      await fire(one, 3, aim);
+      await fire(one, 3);
     }
     const [first] = [...one.c.db.ownStationWarnings.iter()];
     assert.equal(first!.hostileMicros, warning!.hostileMicros);

@@ -61,6 +61,8 @@ import { createFeelPlayer } from "./weapon-feel/player";
 import { createFogVolume } from "./environment/fog-volume";
 import { PATTERN_ATTRIBUTE, PatternPaint } from "./surface-pattern";
 import { createSignalBars } from "./signal-lights";
+import { createSeePlayer } from "./see-player";
+import { setMeshRole } from "./mesh-roles";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { createStationSurround } from "./station/surround";
@@ -152,6 +154,30 @@ describe("custom shaders compile on the WebGPU GLSL path (glslang + twgsl)", () 
     const { failures, modules } = await compileScene(scene);
     expectClean(failures, "surface pattern");
     expect(modules).toBeGreaterThan(0);
+    scene.dispose();
+  }, 30_000);
+
+  it("compiles the dots around a hidden player in both kinds of paint", async () => {
+    const scene = sceneWithCamera();
+    createSeePlayer(scene);
+    const paints = [
+      new PBRMaterial("wall", scene),
+      new StandardMaterial("sign", scene),
+    ];
+    for (const paint of paints) {
+      const mesh = CreateBox(paint.name, {}, scene);
+      mesh.material = paint;
+      setMeshRole(mesh, "wall");
+    }
+    const { failures, modules } = await compileScene(scene);
+    expectClean(failures, "dots around the player");
+    expect(modules).toBeGreaterThan(0);
+    for (const paint of paints) {
+      const sub = scene.getMeshByName(paint.name)!.subMeshes[0]!;
+      expect(paint.isReadyForSubMesh(sub.getMesh(), sub)).toBe(true);
+      expect(sub.effect!.defines).toMatch(/#define SEE_PLAYER\b/);
+      expect(sub.effect!.fragmentSourceCode).toContain("seePlayerDots");
+    }
     scene.dispose();
   }, 30_000);
 

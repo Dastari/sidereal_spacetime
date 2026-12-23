@@ -17,11 +17,13 @@ import cargo  # noqa: E402,F401
 from mathutils import Vector  # noqa: E402
 
 import docks  # noqa: E402,F401
+import equipment  # noqa: E402,F401
 import facade  # noqa: E402,F401
 import floors  # noqa: E402,F401
 import glb  # noqa: E402
 import hull  # noqa: E402,F401
 import openings  # noqa: E402
+import platforms  # noqa: E402,F401
 import rooftops  # noqa: E402,F401
 import walls  # noqa: E402,F401
 import ways  # noqa: E402,F401
@@ -41,7 +43,7 @@ GROUPS = {
     "facade": ("facade.",),
     "roof": ("roof.deck", "roof.armour", "roof.sheet", "roof.repair", "roof.bay", "roof.radiator", "roof.tanks", "roof.walk", "roof.lamp", "roof.mount",
              "roof.turret.tower", "roof.glass", "roof.dome.quarter", "roof.trench", "roof.vent", "roof.machine", "roof.hatch", "roof.skylight",
-             "roof.mast", "roof.dish", "roof.pipe", "roof.street", "roof.house", "roof.cooler", "roof.ridge", "roof.landmark"),
+             "roof.mast", "roof.equip", "roof.dish", "roof.pipe", "roof.street", "roof.house", "roof.cooler", "roof.ridge", "roof.landmark"),
     "docks": ("dock.", "truss.", "platform.", "aerial.", "sign.frame.", "joint.collar"),
     "services": ("service.", "riser.", "tray.", "plinth.", "battery.rack", "breaker.box"),
 }

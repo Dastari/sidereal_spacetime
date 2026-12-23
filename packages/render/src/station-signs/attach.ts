@@ -80,16 +80,11 @@ export function attachStationSigns(
     },
     /** Once a frame, after the station view's own `update`. */
     update(
-      frame: Pick<StationViewFrame, "deck" | "people" | "toCamera">,
+      frame: Pick<StationViewFrame, "toCamera">,
       seconds: number,
       still: boolean,
     ) {
       signs.setView(Math.atan2(-frame.toCamera[0], -frame.toCamera[1]));
-      signs.setPeople(
-        frame.people
-          .filter(({ deck }) => deck === frame.deck)
-          .map(({ x, y }) => [x, y]),
-      );
       return signs.update(seconds, still);
     },
     dispose() {

@@ -521,6 +521,7 @@ export function resolve(
       : undefined;
   const hit = intercept ? undefined : trace?.hit;
   if (target && !intercept && hit?.shipId !== target) return "Blocked";
+  if (trace?.ownHull) return "Own hull in the way";
   // Shooting down a missile harms nobody. A missile counts from its launch.
   const peace =
     field && !intercept

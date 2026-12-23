@@ -194,6 +194,34 @@ export type EvaAccessLookup = (
 ) => { kind: string; cycleS: number } | null | undefined;
 
 const cache = new WeakMap<ShipPrefabDocumentV1, EvaShipModel>();
+const hulls = new WeakMap<ShipPrefabDocumentV1, EvaHullPart[]>();
+
+/** Every volume outline of a prefab ship (deck hull, pods, wings, plates) and its roof. */
+export function prefabHull(doc: ShipPrefabDocumentV1): EvaHullPart[] {
+  let hull = hulls.get(doc);
+  if (hull) return hull;
+  const [ox, oy] = prefabOrigin(doc),
+    toShip = (p: readonly number[]): P2 => [
+      zero(-(p[1] - oy)),
+      zero(p[0] - ox),
+    ];
+  hull = doc.volumes.map(volumeGeometry).flatMap((g) =>
+    g.outline
+      ? [
+          {
+            id: g.volume.id,
+            outline: {
+              outer: g.outline.outer.map(toShip),
+              holes: g.outline.holes.map((h) => h.map(toShip)),
+            },
+            roofM: g.z[1] / 16,
+          },
+        ]
+      : [],
+  );
+  hulls.set(doc, hull);
+  return hull;
+}
 
 /**
  * EVA geometry of a prefab ship, derived from grammar data only (deterministic):
@@ -245,19 +273,13 @@ export function prefabEvaModel(
     });
   }
   entries.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  const hull: EvaHullPart[] = [];
-  let radiusM = 0;
-  for (const g of doc.volumes.map(volumeGeometry)) {
-    if (!g.outline) continue;
-    const outer = g.outline.outer.map(toShip);
-    const holes = g.outline.holes.map((h) => h.map(toShip));
-    for (const p of outer) radiusM = Math.max(radiusM, Math.hypot(p[0], p[1]));
-    hull.push({
-      id: g.volume.id,
-      outline: { outer, holes },
-      roofM: g.z[1] / 16,
-    });
-  }
+  const hull = prefabHull(doc);
+  const radiusM = Math.max(
+    0,
+    ...hull.flatMap(({ outline }) =>
+      outline.outer.map((p) => Math.hypot(p[0], p[1])),
+    ),
+  );
   const model = { entries, airlocks: entries, hull, radiusM };
   cache.set(doc, model);
   return model;
@@ -270,7 +292,7 @@ const asOutline = (o: EvaHullPart["outline"]): Outline => ({
 
 /** Roof height of the highest hull part under a ship-local point, or undefined off the hull. */
 export function hullSurfaceAt(
-  model: EvaShipModel,
+  model: Pick<EvaShipModel, "hull">,
   local: readonly [number, number],
 ): number | undefined {
   let top: number | undefined;

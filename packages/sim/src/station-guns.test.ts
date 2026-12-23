@@ -5,18 +5,22 @@ import {
   withStationArms,
 } from "@sidereal/content/station-services";
 import { expect, it } from "vitest";
-import { castEvaHullBeam } from "./eva";
+import { arcAllows } from "@sidereal/content/ship-mount-tiles";
+import { castEvaHullBeam, hullSurfaceAt, type P2 } from "./eva";
+import { clearsOwnHull } from "./own-hull";
 import { gunMayFire } from "./station-docking";
 import {
+  gunFloorM,
   stationArmAt,
   stationBatteries,
   stationTargetModel,
 } from "./station-guns";
-import { stationHullModel } from "./station-hull";
+import { stationHullModel, stationRoofs } from "./station-hull";
 import { stationStructure } from "./station-structure";
 
 const batteries = stationBatteries(KEYSTONE_PLAN, KEYSTONE_SERVICES),
-  arms = KEYSTONE_PLAN.outside!.filter(({ kind }) => kind === "turret");
+  arms = KEYSTONE_PLAN.outside!.filter(({ kind }) => kind === "turret"),
+  onRoof = arms.filter(({ mount }) => !mount);
 
 it("puts three ship weapons and a magazine on every arm of the plan", () => {
   expect(batteries.map(({ arm }) => arm)).toEqual(arms.map(({ id }) => id));
@@ -27,9 +31,75 @@ it("puts three ship weapons and a magazine on every arm of the plan", () => {
       "point-defense.md",
     ]);
     expect(mounts).toHaveLength(4);
+    const strut = arms.find(({ id }) => id === arm)!.mount ? arm : undefined;
     for (const { origin } of guns)
-      expect(stationArmAt(KEYSTONE_PLAN, origin!)?.id).toBe(arm);
+      expect(stationArmAt(KEYSTONE_PLAN, origin!)?.id).toBe(strut);
   }
+});
+
+it("stands on the roof, and on a strut only where no roof can see", () => {
+  expect(onRoof.map(({ id }) => id)).toEqual([
+    "turret-1",
+    "turret-2",
+    "turret-3",
+    "turret-5",
+    "turret-6",
+  ]);
+  const roofs = stationRoofs(KEYSTONE_PLAN),
+    top = (at: P2) => hullSurfaceAt({ hull: [...roofs] }, at);
+  for (const place of onRoof) {
+    const { guns } = batteries.find(({ arm }) => arm === place.id)!;
+    expect(place.rotationDeg! % 90).toBe(0);
+    for (const { mount, component, origin, own } of guns) {
+      // Whole tiles: a ring is one size larger than its gun.
+      const half = component.endsWith(".md") ? 1.5 : 2;
+      for (const v of origin!)
+        expect(v + half, mount).toBeCloseTo(Math.round(v + half));
+      // Level all round, and no part of the station in it.
+      for (const dx of [-half, half])
+        for (const dy of [-half, half])
+          expect(
+            top([origin![0] + dx * 0.999, origin![1] + dy * 0.999]),
+            mount,
+          ).toBe(gunFloorM(KEYSTONE_PLAN, place));
+      expect(own!.heightM).toBeGreaterThan(gunFloorM(KEYSTONE_PLAN, place) + 1);
+    }
+  }
+  // The strut covers the gates and the refit bay in the east wall from close by.
+  const sees = ({ guns, arm }: (typeof batteries)[number], [x, y]: P2) =>
+    guns.some((gun) => {
+      const [gx, gy] = gun.origin!,
+        away = Math.hypot(x - gx, y - gy),
+        heading = Math.atan2(gx - x, y - gy);
+      return (
+        arcAllows(gun, heading) &&
+        gunMayFire(KEYSTONE_PLAN, arm, [x, y]) &&
+        clearsOwnHull(
+          gun.own!.hull,
+          gun.origin!,
+          gun.own!.heightM,
+          [(x - gx) / away, (y - gy) / away],
+          away,
+        )
+      );
+    });
+  const seenBy = (at: P2) =>
+    batteries.filter((battery) => sees(battery, at)).map(({ arm }) => arm);
+  expect(seenBy([227, 112])).toEqual(["turret-4"]);
+  // Everywhere farther out at least one battery sees a ship, except behind the
+  // parked ship in the south, and mostly two.
+  let places = 0,
+    two = 0;
+  for (let degrees = 0; degrees < 360; degrees += 10) {
+    const a = (degrees * Math.PI) / 180,
+      at: P2 = [110 + 260 * Math.cos(a), 70 + 220 * Math.sin(a)];
+    if (Math.abs(at[0] - 95) < 60 && at[1] < 0) continue;
+    const n = seenBy(at).length;
+    expect(n, `${degrees}`).toBeGreaterThan(0);
+    places++;
+    if (n > 1) two++;
+  }
+  expect(two / places).toBeGreaterThan(0.85);
 });
 
 it("turns every gun the way the arm looks, by the weapon's own arc", () => {
@@ -42,8 +112,7 @@ it("turns every gun the way the arm looks, by the weapon's own arc", () => {
       expect(gun.arcDeg).toBeGreaterThanOrEqual(270);
       expect(gun.traverseDegPerS).toBeGreaterThan(0);
     }
-    // Lanes and moorings leave it some of what it looks at. Turret 5 has the
-    // least: a ship is moored in front of it.
+    // Lanes and moorings leave it some of what it looks at.
     const { at } = arms[i]!,
       clear = Array.from({ length: 19 }, (_, k) => {
         const a = ((rotationDeg! - 90 + k * 10) * Math.PI) / 180;

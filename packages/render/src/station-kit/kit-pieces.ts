@@ -64,8 +64,20 @@ type Kinds =
   | "roofGlass"
   | "roofEdge"
   | "front"
+  | "pylon"
+  | "roofItem"
   | "cargoBay";
 
+/** The look of each ship component on a roof mount of a station. */
+export const KIT_ROOF_ITEMS: Readonly<Record<string, string>> = {
+  "shield-emitter.lg": "platform.pylon.roof",
+  "radiator.xxl": "roof.equip.radiator.xxl",
+  "solar-array.xxl": "roof.equip.solar.xxl",
+  "radar-array.xxl": "roof.equip.radar.xxl",
+  "relay-beacon.xxl": "roof.equip.beacon.xxl",
+};
+/** Where the arm leaves the platform of a pylon, and the length of its piece. */
+const PYLON_ARM = { from: 3, step: 1.8 } as const;
 /** Walls whose lower plates, bare metal in the kit file, wear the colour of the
  * faction's frames: where the plates stand, and how light the paint is. */
 const PAINTED = /^face\.(wall|low|window|glass)\./;
@@ -472,6 +484,28 @@ export function stationKitPieces(
       stampFacade(kit, sink, front.facade, layer, own);
       stampFacadeCorner(kit, sink, front, layer, own);
     },
+    roofItem(sink, { component }) {
+      const id = KIT_ROOF_ITEMS[component];
+      if (id) kit.stamp(sink, id, 0, 0, 0, 0, { lod: options.hullLod });
+    },
+    pylon(sink, { armM }) {
+      const lod = options.hullLod;
+      // From under the rim to a little way into the wall.
+      const length = armM - PYLON_ARM.from + 0.3,
+        count = Math.max(1, Math.round(length / PYLON_ARM.step)),
+        step = length / count;
+      kit.stamp(sink, "platform.pylon", 0, 0, 0, 0, { lod });
+      for (let i = 0; i < count; i++)
+        kit.stamp(
+          sink,
+          "platform.pylon.arm",
+          0,
+          PYLON_ARM.from + i * step,
+          0,
+          0,
+          { lod, stretch: [1, step / PYLON_ARM.step, 1] },
+        );
+    },
     /** Outside of a glass wall: tall panes, a rib where two groups meet. */
     hullGlass(sink, { length, part, seed }) {
       for (const { id, at, stretch } of glassRun(length, seed))
@@ -509,7 +543,7 @@ export function stationKitPieces(
           });
       }
     },
-    roof(sink, { w, d, room, bay, clear }) {
+    roof(sink, { w, d, room, bay, clear, taken }) {
       let seed = w * 31 + d;
       for (const c of room) seed = (seed * 33 + c.charCodeAt(0)) >>> 0;
       // A slab closes the roof and shows as seams between sheets of 4 m, small
@@ -543,6 +577,7 @@ export function stationKitPieces(
         seed,
         bay,
         clear,
+        taken,
       ))
         for (const layer of ["solid", "glow"] as const)
           kit.stamp(sink, id, x, y, z, 0, {

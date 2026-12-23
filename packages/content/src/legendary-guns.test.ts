@@ -2,7 +2,12 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { crewArmedClass, crewItem } from "./crew-items";
-import { CREW_STUDY, crewStudyUrl, LEGENDARY_GUN_CATALOG } from "./crew-study";
+import {
+  CREW_STUDY,
+  crewStudyUrl,
+  LEGENDARY_GUN_CATALOG,
+  type PinnedStudyFile,
+} from "./crew-study";
 import { inventoryDefinition } from "./inventory";
 import { INVENTORY_PHYSICAL_DEFINITIONS } from "./inventory-physical-definitions";
 import { LEGENDARY_GUNS } from "./legendary-guns";
@@ -77,7 +82,7 @@ describe.each(LEGENDARY_GUNS.map((g) => [g.id, g] as const))("%s", (id, g) => {
       const url = crewStudyUrl(file.file);
       expect(url).toContain(LEGENDARY_GUN_CATALOG.revision);
       expect(createHash("sha256").update(asset(url)).digest("hex")).toBe(
-        file.sha256,
+        (file as PinnedStudyFile).sha256,
       );
     }
     const item = inventoryDefinition(id),

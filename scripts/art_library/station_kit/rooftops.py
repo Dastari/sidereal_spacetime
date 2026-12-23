@@ -426,27 +426,6 @@ def _(p):
     p.light(8, -0.4, 1.8, "emit_b", 40, 0.6)
 
 
-@piece("roof.landmark.dish", (12, 12, 8), "Great tracking dish, ten metres across, on an armoured turntable", ("light",))
-def _(p):
-    slab(p, "metal", 0.3, 0.3, 11.7, 11.7, 2.6, 0, 0.35, 0.08, GRAPHITE * 1.4)
-    slab(p, "secondary", 1.2, 1.2, 10.8, 10.8, 2.6, 0.3, 1.1, 0.14)
-    p.lathe("primary", [(3.4, 1.05), (3.4, 1.55), (3.1, 1.80), (0, 1.80)], (6, 6), 28, shade=WEATHERED * 1.15, sharp=0.5)
-    for side in (-1, 1):
-        p.prism("secondary", [(4.6, 1.7), (7.4, 1.7), (6.5, 3.3), (5.5, 3.3)], 6 + side * 1.9 - 0.35, 6 + side * 1.9 + 0.35, "x", 0.1, 1)
-    with p.at(6, 6.1, 3.9, 0, 0.62):
-        n = 20 if p.lod else 36
-        p.lathe("primary", [(5.0, 1.55), (4.2, 1.05), (2.2, 0.28), (0.0, 0.0)], (0, 0), n, shade=WEATHERED * 1.5, sharp=0.2)
-        p.lathe("secondary", [(0, -0.4), (2.2, -0.15), (4.3, 0.75), (5.12, 1.40), (5.0, 1.55)], (0, 0), n, sharp=0.2)
-        p.lathe("accent", [(5.16, 1.38), (5.16, 1.62), (4.98, 1.60)], (0, 0), n)
-        for a in range(3):
-            t = 2 * pi * a / 3 + pi / 2
-            p.tube("metal", [(3.9 * cos(t), 3.9 * sin(t), 1.0), (0, 0, 4.3)], 0.10, 6, shade=0.6)
-        p.cylinder("accent", (0, 0), 0.42, (4.0, 4.7), 12, 0.06)
-    for x, y in ((1.8, 1.8), (10.2, 1.8)):
-        p.box("emit_b", (x - 0.35, x + 0.35), (y - 0.06, y + 0.06), (1.10, 1.17), 0, skip="d")
-    p.light(6, 0.4, 1.8, "emit_b", 30, 0.6)
-
-
 @piece("roof.landmark.garden", (16, 12, 5), "Glasshouse: beds of green under a long vault of ribs, warm light inside", ("light",))
 def _(p):
     slab(p, "metal", 0.2, 0.2, 15.8, 11.8, 1.4, 0, 0.30, 0.06, GRAPHITE * 1.4)

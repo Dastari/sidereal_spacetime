@@ -19,7 +19,11 @@ import medical from "./crew-medical.catalog.json";
 import medicalCap from "./crew-medical-cap.catalog.json";
 import { ARSENAL_PARTS, arsenalPackUrl } from "./crew-arsenal";
 
-export type StudyFile = { file: string; sha256: string; bytes: number };
+/** A model file. Its checksum and size stand beside its name in the catalogues, for tests and tools:
+ * the program a player downloads leaves them out (`scripts/lean-catalogues.ts`). */
+export type StudyFile = { file: string };
+/** A file as the catalogue on disk lists it. */
+export type PinnedStudyFile = StudyFile & { sha256: string; bytes: number };
 export type StudyPart = {
   slot: string;
   palette: Record<string, string>;
