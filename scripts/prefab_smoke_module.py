@@ -223,7 +223,7 @@ export const exerciseObserverVisibilitySmoke = db.reducer({phase:t.string()},aut
     for(const [name,id,x] of [["home","00000000-0000-4000-8000-000000000001",motion.x+200],["positive","00000000-0000-4000-8000-000000000002",1300],["negative","00000000-0000-4000-8000-000000000003",-1300]] as const){
       shipIds.push(id);
       ctx.db.ship.insert({...ship,id,owner:ctx.identity,name:"Visibility fixture "+name,x,y:motion.y});
-      ctx.db.shipWorldMotion.insert({...motion,shipId:id,x,cellX:BigInt(Math.floor(x/400))});
+      ctx.db.shipWorldMotion.insert({...motion,motionId:0,shipId:id,x,cellX:BigInt(Math.floor(x/400))});
     }
     ctx.db.observerVisibilitySmokeSnapshot.insert({characterId:actor.id,locationJson:encode(location),hadTimer,crewIds,deckId,shipIds});
     return;

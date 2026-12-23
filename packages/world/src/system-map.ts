@@ -28,6 +28,7 @@ import {
   spatialCell,
 } from "@sidereal/sim/spatial-cells";
 import { requireGrant, operation, receipt } from "./construction";
+import { allShipMotions, shipMotionOf, shipMotionsIn } from "./ship-motion";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 export const mapProjection = t.row("SystemMapProjection", {
@@ -112,7 +113,7 @@ export function ownMaps(ctx: ReadContext) {
 }
 export function ownMapShips(ctx: ReadContext) {
   if (!canRead(ctx)) return [];
-  return [...ctx.db.shipWorldMotion.iter()].map((s) => ({
+  return [...allShipMotions(ctx.db)].map((s) => ({
     shipId: s.shipId,
     systemId: s.systemId,
     name: ctx.db.ship.id.find(s.shipId)?.name ?? "Ship",
@@ -167,7 +168,7 @@ export function admittedSystemScapes(ctx: ReadContext) {
   const ids = new Set<string>();
   for (const a of activeAdmissions(ctx)) {
     const actor = ctx.db.character.id.find(a.characterId),
-      ship = ctx.db.shipWorldMotion.shipId.find(a.shipId);
+      ship = shipMotionOf(ctx.db, a.shipId);
     if (
       actor?.connected &&
       actor.owner.isEqual(ctx.sender) &&
@@ -236,7 +237,7 @@ export function applySystemMap(
     );
   if (!system && [...ctx.db.worldSystem.iter()].length >= 32)
     throw new SenderError("System budget exceeded");
-  const ships = [...ctx.db.shipWorldMotion.by_system.filter(doc.id)];
+  const ships = [...shipMotionsIn(ctx.db, doc.id)];
   for (const b of doc.bodies) {
     const prior = bodies.find((p) => p.id === b.id)!;
     const appearance = b.appearance ?? prior.appearance;
@@ -364,7 +365,7 @@ export function nearbyFieldAsteroids(ctx: ReadContext) {
   }[] = [];
   for (const admission of activeAdmissions(ctx)) {
     const actor = ctx.db.character.id.find(admission.characterId),
-      ship = ctx.db.shipWorldMotion.shipId.find(admission.shipId);
+      ship = shipMotionOf(ctx.db, admission.shipId);
     if (
       !actor?.connected ||
       actor.shipId !== admission.shipId ||

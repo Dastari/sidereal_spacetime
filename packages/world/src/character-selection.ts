@@ -20,6 +20,7 @@ import { alignPilotLayout } from "./pilot-layout";
 import { giveStarterClothing } from "./personal-kit";
 import { isAwaitingShip } from "./ship-policy";
 import { releaseTractorBeamForCharacter } from "./tractor-beam";
+import { shipMotionOf } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -31,7 +32,7 @@ const OPERATION_ID_RE = /^[a-zA-Z0-9:_-]{1,80}$/;
 const MAX_SELECTION_RECEIPTS_PER_OWNER = 256;
 
 function seedLegacyLabBodies(ctx: Context, shipId: string) {
-  if (ctx.db.shipWorldMotion.shipId.find(shipId)) return;
+  if (shipMotionOf(ctx.db, shipId)) return;
   const keys = new Set(
     [...ctx.db.spaceBody.by_ship.filter(shipId)].map((b) => b.key),
   );

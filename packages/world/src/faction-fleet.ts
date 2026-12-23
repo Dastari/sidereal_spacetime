@@ -17,6 +17,7 @@ import {
   priorOperation,
   requireShipOperator,
 } from "./ship-operator";
+import { shipMotionOf, shipMotionsAt } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 export interface FleetFootprint {
@@ -127,7 +128,7 @@ export function installFactionFleet(
   if (args.expectedFleetPinSet !== FEDERATION_FLEET_PIN_SET)
     throw new SenderError("Fleet design revision changed");
   const actor = ctx.db.character.id.find(args.characterId);
-  const source = actor && ctx.db.shipWorldMotion.shipId.find(actor.shipId);
+  const source = actor && shipMotionOf(ctx.db, actor.shipId);
   const instance = actor && ctx.db.constructionInstance.id.find(actor.shipId);
   const location =
     actor && ctx.db.constructionLocation.characterId.find(actor.id);
@@ -170,7 +171,7 @@ export function installFactionFleet(
   const obstacles: FleetFootprint[] = [];
   let foundSource = false;
   for (const cell of neighboringSpatialCells(spatialCell(source)))
-    for (const motion of ctx.db.shipWorldMotion.by_cell.filter([
+    for (const motion of shipMotionsAt(ctx.db, [
       source.systemId,
       BigInt(cell.cellX),
       BigInt(cell.cellY),

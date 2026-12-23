@@ -12,8 +12,9 @@ import { LAB_HULL } from "@sidereal/content/space";
 import { constructionHash } from "@sidereal/sim/construction-transactions";
 import { spatialCell, validateSpacePoint } from "@sidereal/sim/spatial-cells";
 import type * as tables from "./shared-world-tables";
+import { shipMotionOf, shipMotionsIn, type ShipMotionRow } from "./ship-motion";
 export type SystemRow = Infer<typeof tables.worldSystem.rowType>;
-export type ShipMotionRow = Infer<typeof tables.shipWorldMotion.rowType>;
+export type { ShipMotionRow } from "./ship-motion";
 export type BodyMotionRow = Infer<typeof tables.bodyWorldMotion.rowType>;
 export type SystemBodyRow = Infer<typeof tables.systemBody.rowType>;
 export type AdmissionRow = Infer<typeof tables.worldAdmission.rowType>;
@@ -287,7 +288,7 @@ export function reserveBerth(
   ownRadiusM?: number,
 ) {
   const ships = bounded(
-    db.shipWorldMotion.by_system.filter(systemId),
+    shipMotionsIn(db, systemId),
     SHARED_SYSTEM_MAX_SHIPS,
     "Shared ship",
   );
@@ -366,7 +367,7 @@ export function joinSharedSystem(
     (admission?.revision ?? 0n) !== args.expectedAdmissionRevision
   )
     throw new SenderError("Shared join revision conflict");
-  if (admission || ctx.db.shipWorldMotion.shipId.find(ship.id))
+  if (admission || shipMotionOf(ctx.db, ship.id))
     throw new SenderError("Ship already admitted; explicit transfer required");
   if (
     bounded(

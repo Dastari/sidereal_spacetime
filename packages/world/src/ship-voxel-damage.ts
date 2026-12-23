@@ -36,6 +36,7 @@ import {
   type VoxelDamageCell,
   type VoxelImpact,
 } from "@sidereal/sim/ship-voxel-damage";
+import { shipMotionOf } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -275,7 +276,7 @@ export function repairShipVoxel(
       actorLocalX = eva.localX;
       actorLocalY = eva.localY;
     } else {
-      const motion = ctx.db.shipWorldMotion?.shipId.find(args.shipId);
+      const motion = shipMotionOf(ctx.db, args.shipId);
       if (motion && eva.systemId && motion.systemId !== eva.systemId)
         throw new SenderError("Out of repair reach");
       const pose = motion ?? ship;
