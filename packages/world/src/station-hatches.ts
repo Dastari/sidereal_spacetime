@@ -6,13 +6,18 @@
  */
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
-import type { StationBerth, StationPlan } from "@sidereal/content/station-plan";
+import type {
+  StationBerth,
+  StationPlan,
+  StationPoint,
+} from "@sidereal/content/station-plan";
 import { evaSuitCheck } from "@sidereal/content/crew-wardrobe";
 import { EVA_SUIT_RESOURCES } from "@sidereal/sim/eva-suit";
 import { headingOf, rotate } from "@sidereal/sim/eva";
 import {
   STATION_AIRLOCK as LOCK,
   chamberDrift,
+  chamberHold,
   chamberPull,
   chamberSpot,
   hatchFromInside,
@@ -285,6 +290,10 @@ function stepCycle(
       }
       if (elapsed >= LOCK.visorMicros)
         for (const { body } of chamber) closeVisor(ctx, body.id);
+      if (!out)
+        for (const { body, at } of bodiesNear(ctx, host))
+          if (body.characterId === row.characterId && waits(ctx, body))
+            drift(ctx, host, body, chamberHold(plan, hatch, at, "outside"));
       if (elapsed < LOCK.airMicros) return;
       write(ctx, row, { ...row, phase: "space" });
       for (const person of chamber) floatOut(ctx, host, plan, hatch, person);
@@ -301,15 +310,10 @@ function stepCycle(
               ? undefined
               : chamberDrift(plan, hatch, at);
         if (v && v !== "there") {
-          const [vx, vy] = rotate(v, host.heading);
-          ctx.db.evaBody.characterId.update({
-            ...body,
-            vx,
-            vy,
-            revision: body.revision + 1n,
-          });
+          drift(ctx, host, body, v);
           busy = true;
-        }
+        } else if (v && waits(ctx, body))
+          drift(ctx, host, body, chamberHold(plan, hatch, at, "inside"));
         if (!outerDoorClear(plan, hatch, at)) busy = true;
       }
       if (
@@ -330,6 +334,26 @@ function stepCycle(
   }
 }
 
+/** Does nothing themselves: whoever uses their jets may leave. */
+function waits(ctx: Context, { characterId }: Body) {
+  const keys = ctx.db.input.characterId.find(characterId);
+  return (
+    !!ctx.db.character.id.find(characterId)?.connected &&
+    !isDead(ctx, characterId) &&
+    !keys?.dx &&
+    !keys?.dy
+  );
+}
+function drift(ctx: Context, host: Host, body: Body, v?: StationPoint) {
+  if (!v) return;
+  const [vx, vy] = rotate(v, host.heading);
+  ctx.db.evaBody.characterId.update({
+    ...body,
+    vx,
+    vy,
+    revision: body.revision + 1n,
+  });
+}
 /** Bodies outside in this system, in the station's frame. Near a ship they ride in its frame (eva.ts),
  * and the next docked ship is near enough for that. */
 function bodiesNear(ctx: Context, host: Host) {
