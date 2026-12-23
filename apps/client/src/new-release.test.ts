@@ -127,3 +127,41 @@ it("keeps what it knows when the server gives no answer", async () => {
   watch.dispose();
   expect(f.dispose).toHaveBeenCalledOnce();
 });
+
+it("asks at once and often while the connection is gone, and lets the outage speak", async () => {
+  const { f, watch } = create();
+  watch.outage(true);
+  await Promise.resolve();
+  expect(f.read).toHaveBeenCalledTimes(1);
+  f.live = page("b");
+  for (let i = 0; i < 11; i++) {
+    f.pass(1_000);
+    await new Promise((done) => setTimeout(done));
+  }
+  expect(f.read).toHaveBeenCalledTimes(2);
+  expect(watch.newer).toBe(true);
+  expect(f.show).not.toHaveBeenCalled();
+  // Back at the helm of the old page: the message does not wait for calm hours.
+  f.busy = true;
+  watch.outage(false);
+  f.pass(5_000);
+  expect(f.show).toHaveBeenCalledExactlyOnceWith(expect.anything(), true);
+});
+
+it("finds a page that is released a little after its world", async () => {
+  const { f, watch } = create();
+  watch.outage(true);
+  watch.outage(false);
+  await new Promise((done) => setTimeout(done));
+  f.live = page("b");
+  f.pass(11_000);
+  await new Promise((done) => setTimeout(done));
+  f.pass(4_000);
+  expect(f.show).toHaveBeenCalledOnce();
+  const asked = f.read.mock.calls.length;
+  for (let i = 0; i < 30; i++) {
+    f.pass(10_000);
+    await new Promise((done) => setTimeout(done));
+  }
+  expect(f.read.mock.calls.length - asked).toBeLessThan(13);
+});

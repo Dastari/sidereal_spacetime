@@ -35,6 +35,7 @@ import {
   plates,
   shipCard,
 } from "./gallery-data";
+import { drawConnectionLost } from "../../connection-lost";
 import { createToasts, drawBanner } from "./toast";
 import { createTour } from "./tour";
 
@@ -949,6 +950,19 @@ const feedback: KitPage = {
             if (banners !== y - r.y + 8) ui.invalidate();
             banners = y - r.y + 8;
           },
+        },
+        {
+          label: "Connection lost",
+          height: 260,
+          wide: true,
+          draw: (r) =>
+            void drawConnectionLost(
+              ui,
+              "gallery-lost",
+              { ...r, h: 250 },
+              { seconds: 72 },
+              () => {},
+            ),
         },
         {
           label: "Tour",
