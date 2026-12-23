@@ -5,7 +5,6 @@
  */
 import { CHARACTER_COMPONENT_SETS } from "./character-components";
 import { crewWardrobeItem, EVA_SUIT_SET } from "./crew-wardrobe";
-import { factionUnique, UNIQUE_FACTIONS } from "./faction-uniques";
 import { INVENTORY_DEFINITIONS, type InventoryDefinition } from "./inventory";
 import { AMMO_ITEM_IDS } from "./weapon-ammunition";
 import { LAB_WEAPONS } from "./weapons";
@@ -127,8 +126,7 @@ export const ARMOURY_ENTRIES: readonly ArmouryEntry[] = (() => {
 })();
 
 /** One thing to look at: a gun, a tool, or a figure in a set. Grades of a set
- * look the same, so they share one. So do a faction's Uniques: its biggest gun
- * stands for the eight. */
+ * look the same, so they share one. */
 export interface ArmouryLook {
   id: string;
   name: string;
@@ -146,22 +144,9 @@ export function armouryLooks(
   entries: readonly ArmouryEntry[] = ARMOURY_ENTRIES,
 ): ArmouryLook[] {
   const looks = new Map<string, ArmouryLook & { entries: ArmouryEntry[] }>();
-  const area = ({ items }: ArmouryEntry) => {
-    const first = INVENTORY_DEFINITIONS.find((d) => d.id === items[0]);
-    return first ? first.width * first.height : 1;
-  };
-  const mine = entries.filter(({ id }) => factionUnique(id));
-  for (const entry of [
-    ...entries.filter((e) => !mine.includes(e)),
-    ...mine.sort((a, b) => area(b) - area(a)),
-  ]) {
-    const faction = factionUnique(entry.id)?.faction;
-    const name = faction
-        ? `${UNIQUE_FACTIONS[faction].name} Uniques`
-        : entry.name.replace(GRADE, ""),
-      id = faction
-        ? `uniques-${faction}`
-        : entry.id.replace(/\.(common|uncommon|superior|rare)$/, "");
+  for (const entry of entries) {
+    const name = entry.name.replace(GRADE, ""),
+      id = entry.id.replace(/\.(common|uncommon|superior|rare)$/, "");
     const same = looks.get(id);
     if (same) {
       same.entries.push(entry);
@@ -178,7 +163,7 @@ export function armouryLooks(
           : entry.group === "weapon" && cells >= LONG_CELLS
             ? "long"
             : "small",
-      special: !!faction || entry.id.startsWith("legend-"),
+      special: entry.id.startsWith("legend-"),
       wide: cells > 2,
       entries: [entry],
     });

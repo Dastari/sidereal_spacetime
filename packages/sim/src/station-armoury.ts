@@ -152,8 +152,7 @@ export function stockArmoury(
     [
       ...as("small"),
       ...others.slice(wall.length).map((l) => ({ ...l, wide: true })),
-      // Pairs first: a wide thing between two small ones would waste two halves.
-    ].sort((a, b) => Number(a.wide) - Number(b.wide)),
+    ],
     of("island"),
     true,
   );
