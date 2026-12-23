@@ -312,11 +312,24 @@ describe("ship triangles by room", () => {
       { corners: floor(3.9, 7.7, 4.1, 7.9, 1.75), normal: up, role: "wall" },
       { corners: floor(3.9, -0.1, 4.1, 0.1, 2), normal: up, role: "hull" },
       { corners: floor(1, -0.1, 3, 0.1, 2), normal: up, role: "hull" },
+      // The upright face of that end, and the hull skin cut at the same height.
+      {
+        corners: upright(8.02, 1, 8.02, 2, 0.2, 1.75),
+        normal: [1, 0, 0],
+        role: "wall",
+      },
+      {
+        corners: upright(8.02, 1, 8.02, 2, 0.2, 1.75),
+        normal: [1, 0, 0],
+        role: "hull",
+      },
     ]);
     expect(seenFrom(0)).toEqual(["a", "b"]);
     expect(seenFrom(1)).toEqual(["c"]);
     expect(seenFrom(2)).toBe("always");
     expect(seenFrom(3)).toBe("always");
+    expect(seenFrom(4)).toEqual(["b"]);
+    expect(seenFrom(5)).toBe("always");
   });
 
   it("packs exactly the drawn triangles and keeps the source untouched", () => {

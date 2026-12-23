@@ -10,6 +10,8 @@ const WALL_RUN_M = 0.4;
 const WALL_BLOCK_REACH_M = 0.2;
 /** Inner walls are cut this little above the covers (1.75 m), the hull well above them (2 m). */
 const INNER_CUT_BAND_M = 0.05;
+/** Reach from the end of an inner wall at the hull to the nearest room. */
+const WALL_NEAR_M = 0.6;
 /** Reach through an exterior wall from its cabin face to open space. */
 const HULL_REACH_M = 0.95;
 /** A fitted placement larger than this is a run (pipes, cables): sort it triangle by triangle. */
@@ -150,7 +152,7 @@ export function sortTriangles(
     });
     return seen.length === 1 ? groupOfRoom(seen[0]) : groupOf(seen);
   };
-  const structure = (triangle: number) => {
+  const structure = (triangle: number, role?: string) => {
     const ux = p[3] - p[0],
       uy = p[4] - p[1],
       uz = p[5] - p[2],
@@ -211,10 +213,27 @@ export function sortTriangles(
       });
     probe(WALL_REACH_M);
     if (!side) probe(-WALL_REACH_M);
+    const top = Math.max(p[1], p[4], p[7]);
+    // The end of an inner wall at a slanted hull looks out through it. It stands just above the
+    // covers, so it belongs to the rooms around it and not to the hull.
+    if (
+      outside &&
+      (role === "wall" || role === "post") &&
+      top > COVER_HEIGHT_M &&
+      top < COVER_HEIGHT_M + INNER_CUT_BAND_M
+    ) {
+      const x = (p[0] + p[3] + p[6]) / 3,
+        y = -(p[2] + p[5] + p[8]) / 3;
+      for (const reach of [WALL_REACH_M, -WALL_REACH_M])
+        samples((sx, sy) => look(sx + dx * reach, sy + dy * reach));
+      const beside = map.nearest(x, y, WALL_NEAR_M);
+      if (beside !== undefined) seen.push(map.ids.indexOf(beside));
+      return groupOf(seen);
+    }
     if (outside) return ALWAYS;
     // The cabin face of an exterior wall rises above the covers there. Keep that strip, or the far
     // hull side would show open space over a hidden room.
-    if (Math.max(p[1], p[4], p[7]) > COVER_HEIGHT_M + INNER_CUT_BAND_M) {
+    if (top > COVER_HEIGHT_M + INNER_CUT_BAND_M) {
       const beside = [...seen];
       probe(-HULL_REACH_M);
       if (outside) return ALWAYS;
@@ -254,7 +273,7 @@ export function sortTriangles(
     }
     for (let t = range.first; t < range.first + range.count; t++) {
       read(t);
-      add(t, 1, loose ? flat() : structure(t));
+      add(t, 1, loose ? flat() : structure(t, range.role));
     }
   }
   return { groups, runs };
