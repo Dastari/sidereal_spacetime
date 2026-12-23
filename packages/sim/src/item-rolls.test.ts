@@ -118,6 +118,7 @@ test("stacks, thrown charges and Uniques never roll; heavy armour rolls no armou
     if ((d.maxStack ?? 1) > 1 || uniqueQuality(d.id))
       expect([d.id, rollModel(d.id)]).toEqual([d.id, undefined]);
   expect(rollModel("legend-br71-treeline")).toBeUndefined();
+  expect(uniqueQuality("unique-federation-escarp")).toBe("epic");
   expect(rollModel("wardrobe-epic-kilnborn-chest")).toBeUndefined();
   expect(rollModel("wardrobe-epic-standfast-chest")).toMatchObject({
     firstLevel: 20,
