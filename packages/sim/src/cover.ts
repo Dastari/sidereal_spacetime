@@ -15,7 +15,7 @@ export const COVER_HEIGHT_M = 1.1;
 
 /** What a body can go over, by its size alone. */
 export const VAULTABLE = Object.freeze({
-  lowestM: 0.4,
+  lowestM: 0.3,
   highestM: 1.2,
   deepestM: 1.3,
 });
@@ -190,6 +190,7 @@ export function findVault(
     .sort((a, b) => a.part[0] - b.part[0]);
   let far = near,
     heightM = 0;
+  const gone: { part: [number, number]; topM: number }[] = [];
   for (const { o, part } of way) {
     if (part[0] > far + GAP_M) break;
     // Too high, or a hole in the floor.
@@ -197,7 +198,11 @@ export function findVault(
       return undefined;
     far = Math.max(far, part[1]);
     heightM = Math.max(heightM, o.topM);
+    gone.push({ part, topM: o.topM });
   }
+  const high = gone.filter(({ topM }) => topM > heightM - 0.05),
+    highNearM = Math.min(...high.map(({ part }) => part[0])),
+    highFarM = Math.max(...high.map(({ part }) => part[1]));
   if (far - near > VAULTABLE.deepestM + 1e-6 || !vaultableHeight(heightM))
     return undefined;
   const ownEdge = (id: string) =>
@@ -229,6 +234,8 @@ export function findVault(
       nearM: near,
       farM: far,
       heightM,
+      highNearM,
+      highFarM,
       quick,
     };
   };

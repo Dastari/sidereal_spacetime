@@ -25,6 +25,8 @@ export const crewStance = table(
     nearM: t.f64(),
     farM: t.f64(),
     heightM: t.f64(),
+    highNearM: t.f64(),
+    highFarM: t.f64(),
     quick: t.bool(),
   },
 );

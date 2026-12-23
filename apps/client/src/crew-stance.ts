@@ -12,6 +12,8 @@ export interface CrewStanceRow {
   nearM: number;
   farM: number;
   heightM: number;
+  highNearM: number;
+  highFarM: number;
   quick: boolean;
 }
 export interface Stance {

@@ -92,7 +92,8 @@ describe("what can be gone over", () => {
       !!findVault(deck([box("o", [-3, 0, 3, depth], topM)]), at, 0, false);
     expect(over(1, VAULTABLE.highestM)).toBe(true);
     expect(over(1, 1.3)).toBe(false);
-    expect(over(1, 0.3)).toBe(false);
+    expect(over(1, 0.3)).toBe(true);
+    expect(over(1, 0.25)).toBe(false);
     expect(over(VAULTABLE.deepestM, 1)).toBe(true);
     expect(over(1.5, 1)).toBe(false);
     // A hole in the floor, or a thing of unknown height.

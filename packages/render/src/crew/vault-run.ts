@@ -64,6 +64,8 @@ export function createVaultRun() {
               fromY: from.y,
               nearM: over.nearM - gone,
               farM: over.farM - gone,
+              highNearM: over.highNearM - gone,
+              highFarM: over.highFarM - gone,
             }
           : over,
         seconds: 0,

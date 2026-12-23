@@ -12,6 +12,9 @@ export interface Vault {
   nearM: number;
   farM: number;
   heightM: number;
+  /** Its highest part, on the same way: the back of a couch, or all of it. Hands go there. */
+  highNearM: number;
+  highFarM: number;
   /** From a sprint: over in one leap on one hand. Otherwise climbed with both. */
   quick: boolean;
 }
@@ -48,12 +51,16 @@ export const VAULT_LANDING_M = { climb: 0.4, leap: 0.7 } as const;
 export const vaultLengthM = (v: Vault) =>
   Math.hypot(v.toX - v.fromX, v.toY - v.fromY);
 
+/** Too thin on top to stand on, as the back of a couch: the legs swing over it. */
+export const vaultSwings = (v: Vault) =>
+  !v.quick && v.highFarM - v.highNearM < 0.45;
+
 /** Seconds from the first step to standing on the other side. */
 export function vaultSeconds(v: Vault) {
   const over = v.farM - v.nearM;
   return v.quick
     ? Math.min(0.85, Math.max(0.6, vaultLengthM(v) / 3.7))
-    : 1.02 + 0.15 * Math.min(1.2, over);
+    : (vaultSwings(v) ? 0.85 : 1.02) + 0.15 * Math.min(1.2, over);
 }
 
 /** Metres along the way at a share `u` (0 to 1) of that time. */
@@ -63,13 +70,21 @@ export function vaultAlong(v: Vault, u: number): number {
   if (u >= 1) return length;
   // A leap keeps the pace of the run.
   if (v.quick) return length * u;
-  const on = Math.min(0.28, (v.farM - v.nearM) / 2);
+  if (vaultSwings(v))
+    return vaultCurve([
+      [0, 0],
+      [0.2, Math.max(0.03, v.nearM - 0.32)],
+      [0.52, (v.nearM + v.farM) / 2],
+      [0.78, v.farM + 0.12],
+      [1, length],
+    ])(u);
+  const on = Math.min(0.28, (v.highFarM - v.highNearM) / 2);
   return vaultCurve([
     [0, 0],
     [0.16, Math.max(0, v.nearM - 0.3) * 0.7],
     [0.28, Math.max(0.02, v.nearM - 0.24)],
-    [0.47, v.nearM + on],
-    [0.62, v.farM - on + 0.01],
+    [0.47, v.highNearM + on],
+    [0.62, v.highFarM - on + 0.01],
     [0.74, v.farM + (length - v.farM) * 0.3],
     [0.88, v.farM + (length - v.farM) * 0.85],
     [1, length],

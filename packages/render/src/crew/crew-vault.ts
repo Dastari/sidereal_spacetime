@@ -5,6 +5,7 @@ import {
   vaultCurve,
   vaultLengthM,
   vaultSeconds,
+  vaultSwings,
   type Vault,
 } from "@sidereal/sim/vault";
 import {
@@ -53,10 +54,10 @@ const smooth = (t: number) => {
 function climb(v: Vault): Moves {
   const h = v.heightM,
     length = vaultLengthM(v),
-    deep = v.farM - v.nearM,
-    top = v.nearM + Math.min(0.42, deep / 2),
+    deep = v.highFarM - v.highNearM,
+    top = v.highNearM + Math.min(0.42, deep / 2),
     // Sloping sides and rounded edges: the palms are flat a little further in.
-    grip = v.nearM + Math.min(0.2, deep * 0.28);
+    grip = v.highNearM + Math.min(0.2, deep * 0.28);
   const foot = (late: number, side: number): Limb => ({
     along: c([
       [0, 0.02 + late * 2],
@@ -159,15 +160,20 @@ function climb(v: Vault): Moves {
   };
 }
 
-/** Off one foot, over on one hand with the legs out to the side, and running on. */
+/**
+ * Off one foot, over on one hand with the legs out to the side, and running on. The same without a
+ * run goes over what is too thin to stand on; its curves are over the way then, not over the time.
+ */
 function leap(v: Vault): Moves {
-  const h = v.heightM,
+  const runs = v.quick,
+    h = v.heightM,
     length = vaultLengthM(v),
     // Up before the chest reaches the obstacle, and not down until the back has left it.
     a = Math.max(0.12, (v.nearM - 0.3) / length),
     b = Math.min(0.88, (v.farM + 0.14) / length),
     mid = (a + b) / 2,
     centre = (v.nearM + v.farM) / 2,
+    grip = (v.highNearM + v.highFarM) / 2,
     push = v.nearM - Math.min(0.36, v.nearM * 0.6);
   /** A hand stays before the obstacle until it is above it. */
   const clear = (u: number) =>
@@ -183,18 +189,18 @@ function leap(v: Vault): Moves {
       [1, 0.47],
     ]),
     lead: c([
-      [0, 0.02],
-      [a, -0.02],
+      [0, runs ? 0.02 : 0],
+      [a, runs ? -0.02 : -0.12],
       [b, -0.08],
       [1, 0],
     ]),
     pitch: c([
-      [0, 0.15],
-      [a * 0.6, 0.3],
-      [a, 0.4],
+      [0, runs ? 0.15 : 0],
+      [a * 0.6, runs ? 0.3 : 0.05],
+      [a, runs ? 0.4 : 0.2],
       [mid, 0.5],
       [b, 0.3],
-      [1, 0.15],
+      [1, runs ? 0.15 : 0],
     ]),
     roll: c([
       [0, 0],
@@ -207,7 +213,7 @@ function leap(v: Vault): Moves {
       // The outer leg swings up first and lands first.
       R: {
         along: c([
-          [0, -0.25],
+          [0, runs ? -0.25 : 0.02],
           [a * 0.5, push * 0.6],
           [a, v.nearM - 0.22],
           [mid, centre + 0.12],
@@ -216,7 +222,7 @@ function leap(v: Vault): Moves {
           [1, length + 0.02],
         ]),
         up: c([
-          [0, ANKLE + 0.12],
+          [0, ANKLE + (runs ? 0.12 : 0)],
           [a * 0.5, ANKLE + 0.2],
           [a, h + 0.16],
           [mid, h + 0.26],
@@ -232,7 +238,7 @@ function leap(v: Vault): Moves {
           [1, 0.08],
         ]),
         tip: c([
-          [0, 0.3],
+          [0, runs ? 0.3 : 0],
           [a, 0],
           [mid, 0.2],
           [b, 0.1],
@@ -241,12 +247,12 @@ function leap(v: Vault): Moves {
       },
       L: {
         along: c([
-          [0, push],
+          [0, runs ? push : Math.min(0.02, push)],
           [a * 0.75, push],
           [a, v.nearM - 0.34],
           [mid, centre - 0.1],
           [b, v.farM + 0.04],
-          [1, length + 0.3],
+          [1, length + (runs ? 0.3 : -0.03)],
         ]),
         up: c([
           [0, ANKLE],
@@ -254,7 +260,7 @@ function leap(v: Vault): Moves {
           [a, h * 0.7],
           [mid, h + 0.17],
           [b, h + 0.15],
-          [1, ANKLE + 0.05],
+          [1, ANKLE + (runs ? 0.05 : 0)],
         ]),
         out: c([
           [0, 0.09],
@@ -268,13 +274,13 @@ function leap(v: Vault): Moves {
           [a * 0.75, 0.5],
           [mid, 0.4],
           [b, 0.3],
-          [1, -0.1],
+          [1, runs ? -0.1 : 0],
         ]),
       },
     },
     hands: {
       L: {
-        along: (u) => Math.min(centre - 0.1, clear(u)),
+        along: (u) => Math.min(grip - (runs ? 0.1 : 0), clear(u)),
         up: c([
           [0, h + 0.2],
           [a, h + 0.14],
@@ -373,11 +379,14 @@ export function createCrewVault(
       }
       if (vault.over !== shown || !moves) {
         shown = vault.over;
-        moves = shown.quick ? leap(shown) : climb(shown);
+        moves =
+          shown.quick || vaultSwings(shown) ? leap(shown) : climb(shown);
       }
       const whole = vaultSeconds(shown),
         t = Math.min(whole, Math.max(0, vault.seconds)),
-        u = t / whole,
+        s = vaultAlong(shown, t / whole),
+        // How far it is into its moves: by the way, or by the clock where it waits on the top.
+        u = vaultSwings(shown) ? s / vaultLengthM(shown) : t / whole,
         w = smooth(t / BLEND_S) * smooth((whole - t) / BLEND_S);
       // ------------------------------------------------ the body, turned about its hips
       visual.rotationQuaternion ??= new Quaternion();
@@ -407,7 +416,6 @@ export function createCrewVault(
       lean(root, neck, up * 0.4);
       lean(root, head, up * 0.6);
       // ------------------------------------------------ feet and hands
-      const s = vaultAlong(shown, u);
       Vector3.TransformNormalToRef(
         at.set(0, moves.knees[1], -moves.knees[0]),
         root.getWorldMatrix(),

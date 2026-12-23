@@ -32,7 +32,15 @@ const vaultOf = (
   nearM,
   farM: nearM + deep,
   heightM,
+  highNearM: nearM,
+  highFarM: nearM + deep,
   quick,
+});
+/** A couch: 1 m deep, a seat with a back 0.35 m thick, from the front or from behind. */
+const couch = (quick: boolean, nearM: number, behind: boolean): Vault => ({
+  ...vaultOf(quick, nearM, 1, 0.8),
+  highNearM: nearM + (behind ? 0 : 0.65),
+  highFarM: nearM + (behind ? 0.35 : 1),
 });
 
 describe("a body going over an obstacle", () => {
@@ -64,6 +72,11 @@ describe("a body going over an obstacle", () => {
     ["climbs over thin cover", vaultOf(false, 0.4, 0.7, COVER_HEIGHT_M)],
     ["climbs over a low crate", vaultOf(false, 0.35, 0.5, 0.5)],
     ["leaps over cover", vaultOf(true, 0.9, 0.7, COVER_HEIGHT_M)],
+    ["swings over a low wall", vaultOf(false, 0.4, 0.2, COVER_HEIGHT_M)],
+    ["swings over a couch from the front", couch(false, 0.45, false)],
+    ["swings over a couch from behind", couch(false, 0.4, true)],
+    ["leaps over a couch", couch(true, 1, false)],
+    ["steps over a bench", vaultOf(false, 0.4, 0.8, 0.3)],
     ["leaps over a deep bench", vaultOf(true, 1.1, 1.2, 1)],
   ])("%s without passing through it", async (_name, over) => {
     const crew = await createVoxelCrewVisual(
@@ -108,7 +121,8 @@ describe("a body going over an obstacle", () => {
     let last: Vector3[] | undefined,
       rates: Vector3[] | undefined,
       jump = 0,
-      highest = 0;
+      highest = 0,
+      worst = "";
     for (let t = 0; t < whole; t += DT) {
       y = start + vaultPlace(over, t).y;
       step({ moving: false, vault: { over, seconds: t } });
@@ -122,8 +136,8 @@ describe("a body going over an obstacle", () => {
       now.forEach((p, i) => {
         const along = -p.z - start,
           inside = Math.min(
-            along - over.nearM,
-            over.farM - along,
+            along - over.highNearM,
+            over.highFarM - along,
             over.heightM - p.y,
           );
         // The joint is in the middle of the limb; its surface may touch.
@@ -133,14 +147,16 @@ describe("a body going over an obstacle", () => {
       const rate = last && now.map((p, i) => p.subtract(last![i]!).scale(60));
       if (rate && rates)
         rate.forEach((r, i) => {
-          jump = Math.max(jump, Vector3.Distance(r, rates![i]!));
+          const by = Vector3.Distance(r, rates![i]!);
+          if (by > jump) worst = `${parts[i]} at ${t.toFixed(2)} s`;
+          jump = Math.max(jump, by);
         });
       last = now;
       rates = rate;
     }
     expect(highest).toBeGreaterThan(over.heightM + 0.1);
     // Metres per second gained by a joint within one frame.
-    expect(jump).toBeLessThan(30);
+    expect(jump, worst).toBeLessThan(30);
     y = start + over.toY;
     for (let i = 0; i < 30; i++) {
       if (over.quick) y += SPRINT_SPEED_MPS * DT;

@@ -42,6 +42,8 @@ const NO_VAULT = {
   nearM: 0,
   farM: 0,
   heightM: 0,
+  highNearM: 0,
+  highFarM: 0,
   quick: false,
 };
 /** The server is a little behind the player who pressed the key, metres. */
@@ -204,6 +206,8 @@ export const crewStanceProjection = t.row("CrewStanceReading", {
   nearM: t.f64(),
   farM: t.f64(),
   heightM: t.f64(),
+  highNearM: t.f64(),
+  highFarM: t.f64(),
   quick: t.bool(),
 });
 /** The caller's own row and those of the bodies the caller sees. Reads nobody's position while
