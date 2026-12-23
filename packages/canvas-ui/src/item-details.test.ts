@@ -222,6 +222,34 @@ describe("item card", () => {
       setItemPresentationSource(null);
     }
   });
+  it("splits a card that is too tall for a phone lying flat", () => {
+    const roll = {
+      quality: "legendary" as const,
+      itemLevel: 34,
+      points: { damage: 60, reload: 9, health: 9, stun: 9, medicine: 9 },
+      makerName: "",
+    };
+    setItemPresentationSource({
+      roll: () => roll,
+      item: () => undefined,
+      weapon: () => LAB_WEAPONS.carbine,
+    });
+    try {
+      const { ui } = kitFixture(844, 390),
+        carbine = inventoryDefinition("carbine"),
+        options = {
+          icon: () => {},
+          itemId: "rolled",
+          weapon: LAB_WEAPONS.carbine,
+        },
+        card = (split: boolean) =>
+          itemCard(ui, carbine, ITEM_CARD_WIDTH * 2, options, 374, split);
+      expect(card(false).height).toBeGreaterThan(374);
+      expect(card(true).height).toBeLessThanOrEqual(374);
+    } finally {
+      setItemPresentationSource(null);
+    }
+  });
   it("gives the mass of the whole stack and shortens the text to fit", () => {
     const stack = painted({ quantity: 4 });
     expect(stack.lines).toContain("Stack mass");

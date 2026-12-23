@@ -327,22 +327,27 @@ export interface ItemCardOptions {
 }
 const CARD_PAD = 16;
 export const ITEM_CARD_WIDTH = 344;
+const SPLIT_GAP = 24;
 
 /** Everything about one item, for the hover card and the touch details. Lay it out
- * once, place it by `height`, then `draw` it. `room` limits the description. */
+ * once, place it by `height`, then `draw` it. `room` limits the description. A `split` card is low
+ * and wide: what the item is on the left, its figures on the right. */
 export function itemCard(
   ui: CanvasUI,
   d: InventoryDefinition,
   width: number,
   options: ItemCardOptions,
   room = Infinity,
+  split = false,
 ) {
   const data = itemDetails(d, options.weapon);
   const roll =
     options.roll ?? itemRollOf({ id: options.itemId, definitionId: d.id });
   const own = itemRollText(d, roll, !!options.itemId);
   const quality = roll?.quality ?? itemRarity(d.id);
-  const inner = width - CARD_PAD * 2;
+  const inner = split
+    ? (width - CARD_PAD * 2 - SPLIT_GAP) / 2
+    : width - CARD_PAD * 2;
   const name = clampLines(ui, d.name, inner - 78, 2, 20, "label").lines;
   const quantity = options.quantity ?? 1;
   const mass =
@@ -382,15 +387,21 @@ export function itemCard(
   const effectsH = effects.length ? effects.length * 21 + 13 : 0;
   const factsH = Math.ceil(facts.length / columns) * 43 + 5;
   const hintsH = options.hints?.length ? 35 : 0;
-  const fixed = CARD_PAD * 2 + headH + 13 + effectsH + factsH + 13 + hintsH;
+  // A split card has no line under the effects.
+  const leftH = headH + 13 + effectsH - (split && effectsH ? 13 : 0);
+  const rightH = factsH + 13 + hintsH;
+  const fixed = CARD_PAD * 2 + rightH + (split ? 0 : leftH);
   const lines = Math.min(6, Math.floor((room - fixed) / 20));
   const about =
     lines > 0 ? clampLines(ui, data.description, inner, lines, 14).lines : [];
-  const height = fixed + about.length * 20;
+  const height = Math.max(
+    fixed + about.length * 20,
+    split ? CARD_PAD * 2 + leftH : 0,
+  );
   return {
     height,
     draw(r: Rect) {
-      const x = r.x + CARD_PAD;
+      let x = r.x + CARD_PAD;
       let y = r.y + CARD_PAD;
       const art = { x, y, w: 64, h: 64 };
       drawSurface(ui, art, { kind: "inset" });
@@ -432,7 +443,13 @@ export function itemCard(
           drawText(ui, line, x, y, { size: 15, color: palette.green });
           y += 21;
         }
-        rule();
+        if (!split) rule();
+      }
+      if (split) {
+        x += inner + SPLIT_GAP;
+        y = r.y + CARD_PAD;
+        const line = { x: x - SPLIT_GAP / 2, y, w: 1, h: r.h - CARD_PAD * 2 };
+        drawSeparator(ui, line, { vertical: true });
       }
       facts.forEach((fact, i) => {
         const fx = x + (i % columns) * (inner / columns);
@@ -473,8 +490,14 @@ export function drawItemTooltip(
   anchor: Rect,
   options: ItemCardOptions,
 ) {
-  const w = Math.min(ITEM_CARD_WIDTH, ui.width - 16);
-  const card = itemCard(ui, d, w, options, ui.height - 16);
+  const room = ui.height - 16;
+  let w = Math.min(ITEM_CARD_WIDTH, ui.width - 16),
+    card = itemCard(ui, d, w, options, room);
+  // A phone lying flat is too low for all the lines of a good weapon.
+  if (card.height > room && ui.width > ITEM_CARD_WIDTH * 1.6) {
+    w = Math.min(ITEM_CARD_WIDTH * 2, ui.width - 16);
+    card = itemCard(ui, d, w, options, room, true);
+  }
   const placed = placePopup(
     anchor,
     { w, h: card.height },
