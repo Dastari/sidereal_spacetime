@@ -1,4 +1,5 @@
 import type { InventoryDefinition } from "@sidereal/content/inventory";
+import type { ItemQuality } from "@sidereal/content/item-rolls";
 import { uiTheme } from "@sidereal/ui/theme";
 import type { CharacterCosmetics } from "./character-sheet";
 import type { InventoryState } from "./inventory";
@@ -8,14 +9,16 @@ import { drawText, textWidth } from "./kit/display/text";
 import type { Rect } from "./layout";
 import { type CanvasUI, type GridNavigation, palette, rgba } from "./toolkit";
 
-/** One good on the shelf. */
+/** One good on the shelf: a model in one quality. */
 export interface ShopGood {
   readonly definition: InventoryDefinition;
+  readonly quality: ItemQuality;
   readonly section: string;
   /** Credits for one. */
   readonly price: number;
   /** Units left now, and the most one purchase may take. */
   readonly left: number;
+  /** Item level, for goods that have one. */
   readonly level?: number;
   /** Too heavy to carry; it is delivered. */
   readonly freight?: boolean;
@@ -49,13 +52,20 @@ export interface ShopView extends ShopFront {
   readonly goods: readonly ShopGood[];
   readonly resale: readonly ShopResale[];
   readonly buyLimit: number;
+  /** The customer's own level, when it is known. */
+  readonly level?: number;
   readonly items: InventoryState["items"];
   readonly cosmetics?: CharacterCosmetics;
   /** Shown only to an account that may ask for test credits. */
   readonly allowance?: boolean;
 }
 export interface ShopActions {
-  buy(definitionId: string, quantity: number, price: number): void;
+  buy(
+    definitionId: string,
+    quantity: number,
+    price: number,
+    quality: ItemQuality,
+  ): void;
   sell(itemId: string, credits: number): void;
   allowance?(): void;
   close(): void;
