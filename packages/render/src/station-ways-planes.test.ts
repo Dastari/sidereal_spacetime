@@ -1,0 +1,233 @@
+import { readFileSync } from "node:fs";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Scene } from "@babylonjs/core/scene";
+import { afterAll, expect, it } from "vitest";
+import {
+  stationLinkOpening,
+  type StationRect,
+} from "@sidereal/content/station-plan";
+import { stationDeckId } from "@sidereal/sim/station-structure";
+import { StationWaysDouble } from "@sidereal/sim/station-ways-double";
+import { createStationKit, readStationKitFile } from "./station-kit/kit-file";
+import { sidesOf } from "./station-ways-pieces";
+import {
+  flatOverlaps,
+  meshFaces,
+  openBacks,
+  type FlatOverlap,
+} from "./station/flat-overlaps";
+import { createStationVessel } from "./station/vessel";
+
+/**
+ * No two surfaces of ways, walls and floors in one plane (#769): a graphics card
+ * draws such a pair in shreds that change with every step of the camera, and the
+ * software pictures of a review hardly show it. Everything here is what the game
+ * draws, from all four sides, so with the near side cut low.
+ *
+ * `STATION_PLANES=all` asks every stop of every stair, lift and hoist and every
+ * room; that takes minutes. Furniture and devices have their own test (#768).
+ */
+const ALL = process.env.STATION_PLANES === "all";
+const TILT = 0.95,
+  /** Bigger than what the eye can find: 5 cm². */
+  LEAST_M2 = 5e-4;
+/** The brackets of the bottles in the fire bay stand 0.16 mm behind the bottles;
+ * waits for the next kit export. Nothing else comes that close without touching. */
+const KNOWN = ({ gapM, paints }: FlatOverlap) =>
+  paints[0] !== paints[1] && gapM > 1e-4 && gapM < 2e-4;
+
+const kit = createStationKit(
+  ["structure", "ways", "docks"].flatMap((group) => {
+    const file = readFileSync(
+      new URL(
+        `../../../assets/runtime/station/kit-r001/${group}.glb`,
+        import.meta.url,
+      ),
+    );
+    return readStationKitFile(
+      file.buffer.slice(
+        file.byteOffset,
+        file.byteOffset + file.byteLength,
+      ) as ArrayBuffer,
+    );
+  }),
+);
+const game = new StationWaysDouble(),
+  { ways } = game,
+  { plan } = game.station,
+  engine = new NullEngine(),
+  scene = new Scene(engine);
+scene.useRightHandedSystem = true;
+const camera = new ArcRotateCamera(
+    "camera",
+    0,
+    TILT,
+    30,
+    Vector3.Zero(),
+    scene,
+  ),
+  vessel = createStationVessel(
+    scene,
+    new TransformNode("ship", scene),
+    { id: "s", planId: plan.id, planRevision: plan.revision },
+    { kit, localMs: () => Number(game.now) / 1000 },
+  );
+afterAll(() => {
+  vessel.dispose();
+  engine.dispose();
+});
+
+interface Place {
+  id: string;
+  deck: number;
+  at: [number, number];
+  /** How far around it to look. */
+  reachM: number;
+  /** Of a lift. */
+  shaft?: StationRect;
+}
+/** Before the door or the open end of a link. */
+function before(id: string, deck: number): Place {
+  const link = plan.links.find((l) => l.id === id)!,
+    [x0, y0, x1, y1] = link.rect,
+    side =
+      ways.shafts.get(id)?.doors.get(deck)?.side ??
+      stationLinkOpening(link, deck)!.side,
+    [, , , , , [nx, ny]] = sidesOf(link.rect).find(([name]) => name === side)!;
+  return {
+    id: `${id} on deck ${deck}`,
+    deck,
+    at: [
+      (x0 + x1) / 2 + nx * ((x1 - x0) / 2 + 1.2),
+      (y0 + y1) / 2 + ny * ((y1 - y0) / 2 + 1.2),
+    ],
+    reachM: Math.max(x1 - x0, y1 - y0) + 2,
+    shaft: /lift$/.test(link.kind) ? link.rect : undefined,
+  };
+}
+/** Somewhere in a room, not on a stair or in a shaft. */
+function inside(id: string): Place {
+  const room = plan.rooms.find((r) => r.id === id)!,
+    [x0, y0, x1, y1] = room.rect;
+  for (let i = 5; i < 137; i++) {
+    const x = x0 + ((x1 - x0) * (((i * 5) % 12) + 0.5)) / 12,
+      y = y0 + ((y1 - y0) * (((i * 7) % 11) + 0.5)) / 11;
+    if (
+      !plan.links.some(
+        ({ wing, rect: [a, b, c, d] }) =>
+          wing === room.wing &&
+          x > a - 1 &&
+          x < c + 1 &&
+          y > b - 1 &&
+          y < d + 1,
+      )
+    )
+      return { id, deck: room.deck, at: [x, y], reachM: 14 };
+  }
+  throw Error(`No free place in ${id}`);
+}
+const places: Place[] = ALL
+  ? [
+      ...plan.links.flatMap(({ id, stops }) =>
+        stops.map(({ deck }) => before(id, deck)),
+      ),
+      ...plan.rooms.filter((r) => r.kind !== "void").map((r) => inside(r.id)),
+    ]
+  : [
+      before("l1-lift-2", 3), // free on three sides, at the railing of the Atrium
+      before("l4-lift-11", 3), // in the corner of a room, a stair beside it
+      before("l1-stair-1", 3), // its hole lies along the railing
+      before("l5-lift-13", 2), // at its lowest stop, on the floor of the room
+      before("l2-goods-lift-6", 2),
+      before("cargo-lift-1", 2), // at the landing zone of the cargo bay
+      before("hoist-98-102", 2), // in the corner of a room
+      before("l3-lift-9", 1), // hoists beside each other are near
+      inside("exchange"), // a counter that belongs to two rooms
+    ];
+let visits = 0;
+
+it.each(places)(
+  "lays nothing in the plane of something else: $id",
+  ({ deck, at: [x, y], reachM, shaft }) => {
+    game.add("me", deck, x, y);
+    visits++;
+    const floor = (deck - ways.zeroDeck) * plan.deckPitchM,
+      box = (down: number) =>
+        [
+          x - reachM,
+          floor - down,
+          -y - reachM,
+          x + reachM,
+          floor + 6,
+          -y + reachM,
+        ] as const,
+      flicker: string[] = [],
+      open: string[] = [];
+    for (const side of [0, 1, 2, 3]) {
+      camera.alpha = (side * Math.PI) / 2;
+      const towards = [
+        [
+          Math.cos(camera.alpha) * Math.sin(TILT),
+          Math.cos(TILT),
+          Math.sin(camera.alpha) * Math.sin(TILT),
+        ],
+      ] as const;
+      // Rooms around are built one after another.
+      for (let i = 0; i < 3; i++) {
+        const displayed = { localX: x, localY: y, heading: 0 },
+          state = {
+            constructionDeckId: stationDeckId("s", deck),
+            ...displayed,
+            stationWays: { visit: `me/s/${visits}`, deck, ...game.rows() },
+          };
+        vessel.begin(state, displayed, 0.05);
+        vessel.standing(displayed);
+        vessel.update(state, displayed, camera, 0.05);
+      }
+      const faces = (scene.meshes as Mesh[])
+        .filter(
+          (mesh) =>
+            mesh.isEnabled() &&
+            mesh.getTotalVertices() &&
+            !/surround|glow|furniture/.test(mesh.name),
+        )
+        .flatMap(meshFaces);
+      expect(faces.length).toBeGreaterThan(3);
+      for (const found of flatOverlaps(faces, {
+        within: box(1),
+        towards,
+        leastM2: LEAST_M2,
+        // One black line across another, a shade apart, is nothing one can see.
+        lightShare: 0.25,
+      })) {
+        const { a, b, areaM2, at } = found;
+        if (!KNOWN(found))
+          flicker.push(
+            `from side ${side}: ${a} and ${b}, ${(areaM2 * 1e4).toFixed(0)} cm² at ${at[0].toFixed(2)}, ${(-at[2]).toFixed(2)}, ${(at[1] - floor).toFixed(3)} up`,
+          );
+      }
+      // A cut pane, a rail or a band must end in something.
+      if (shaft)
+        for (const { name, areaM2, at } of openBacks(
+          faces.filter(({ name }) => !/ clear$/.test(name)),
+          { within: box(0.1), towards },
+        ))
+          if (/^station (ways|cabin)/.test(name) && nearShaft(shaft, at))
+            open.push(
+              `from side ${side}: ${name}, ${(areaM2 * 1e4).toFixed(0)} cm² at ${at[0].toFixed(2)}, ${(-at[2]).toFixed(2)}, ${(at[1] - floor).toFixed(2)} up`,
+            );
+    }
+    expect(flicker).toEqual([]);
+    expect(open).toEqual([]);
+  },
+  60_000,
+);
+/** Whether a point belongs to a shaft. */
+const nearShaft = (
+  [x0, y0, x1, y1]: StationRect,
+  [x, , z]: readonly [number, number, number],
+) => x > x0 - 0.3 && x < x1 + 0.3 && -z > y0 - 0.3 && -z < y1 + 0.3;
