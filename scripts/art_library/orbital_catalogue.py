@@ -424,7 +424,7 @@ def classify(path, crew):
 def replaced(path):
     """Item models that stay as files but are no longer drawn in the game."""
     file = Path(path)
-    # The effects of the first handhelds (fx/) are still in use.
+    # The armed clips there are motion, not a model. The effects (fx/) are drawn.
     if file.parent.as_posix() == "crew/items/r001":
         return True
     # The field items took the place of some items of the body study.

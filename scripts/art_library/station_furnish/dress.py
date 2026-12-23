@@ -329,6 +329,13 @@ def check(room, placed, facts):
             x, y = b["at"][0] - r["rect"][0] - 1.5 * b["normal"][0], b["at"][1] - r["rect"][1] - 1.5 * b["normal"][1]
             if hits(mine, x, y, 1.4):
                 bad.append(f"furniture stands in front of berth {b['id']} at {x:.1f},{y:.1f}")
+    for bay in PLAN.get("cargoBays", ()):
+        if any(b["id"] == bay["berth"] and b["room"] == room for b in PLAN["berths"]):
+            a, b, c, d = (v - r["rect"][i % 2] for i, v in enumerate(bay["landing"]))
+            for cx, cy, hw, hd, cos_, sin_, _ in mine:
+                ex, ey = hw * abs(cos_) + hd * abs(sin_), hw * abs(sin_) + hd * abs(cos_)
+                if cx + ex > a and cx - ex < c and cy + ey > b and cy - ey < d:
+                    bad.append(f"furniture stands where crates land at {cx:.1f},{cy:.1f}")
     for route in PLAN["routes"]:
         if route["deck"] != r["deck"]:
             continue

@@ -1,6 +1,8 @@
 import { inHelmBatch, jointVertices } from "./prefab-ship/helm-detail-batches";
 import { glowPalette } from "./ship-glow-palette";
+import { createMaskThinner } from "./glow-mask-detail";
 import type { Scene } from "@babylonjs/core/scene";
+import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -346,6 +348,30 @@ export function createShipGlowOccluders(
     Mesh,
     { data: Uint16Array | Uint32Array; updatable: boolean }
   >();
+  /** Masks of standing parts; lamps and moving parts keep every triangle. */
+  const still: Mesh[] = [];
+  const thinner = batchMask
+    ? createMaskThinner(
+        // The lamps of the other view are never seen together with this mask.
+        (mask) =>
+          [...emitters].filter((lamp) => {
+            const bank = viewBank(lamp);
+            return !lamp.isDisposed() && (!bank || bank === mask.parent);
+          }),
+        (mask) => {
+          proxyIndicesMap.delete(mask);
+          lastMask = -Infinity;
+        },
+        () => {
+          const camera = scene.activeCamera;
+          if (!(camera instanceof ArcRotateCamera)) return 0;
+          return (
+            (2 * camera.radius * Math.tan(camera.fov / 2)) /
+            layer.mainTexture.getSize().height
+          );
+        },
+      )
+    : undefined;
   const registeredPatchSources: Mesh[] = [];
   const patchPreviewPlacement: PreviewPatcher = (source, objectId, hidden) => {
     if (disposed || dirty) return;
@@ -561,6 +587,7 @@ export function createShipGlowOccluders(
   }
   function clear() {
     unregisterPatchSources();
+    thinner?.clear();
     for (const palette of palettes) palette.dispose();
     palettes.length = 0;
     for (const proxy of proxies) {
@@ -572,6 +599,7 @@ export function createShipGlowOccluders(
     fullHullMasks.clear();
     proxySet.clear();
     proxies = [];
+    still.length = 0;
     batched.clear();
     rigidGroups.length = 0;
     movingMasks.length = 0;
@@ -797,7 +825,10 @@ export function createShipGlowOccluders(
         black.emissiveTexture = palette.texture;
         black.emissiveColor.set(1, 1, 1);
         data.uvs = uv;
-      } else if (!moving) compactMask(data);
+      } else if (!moving) {
+        compactMask(data);
+        still.push(proxy);
+      }
       data.applyToMesh(proxy);
       proxy.parent = parent;
       if (moving) movingMasks.push(jointVertices(proxy, group, false));
@@ -825,6 +856,7 @@ export function createShipGlowOccluders(
     rememberTransforms();
     moved();
     dirty = false;
+    thinner?.start(still);
   }
   // The blurred halo can be reused briefly when ship and camera are stationary
   // in render space. Keep composing it every frame. Never reuse across a view
@@ -930,6 +962,7 @@ export function createShipGlowOccluders(
       lastMask = -Infinity;
     }
     for (const move of movingMasks) move();
+    thinner?.step(patchedRanges.size > 0);
   }
   const observer = scene.onBeforeRenderObservable.add(update);
   const beforeCamera = batchMask
