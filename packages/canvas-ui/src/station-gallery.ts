@@ -1,5 +1,6 @@
 /** Gallery samples of the station screens. Nothing is sent. */
 import { MAX_DRONES } from "@sidereal/sim/drones";
+import { drawBuildLine, type BuildLineState } from "./build-line";
 import { createDockingPanel, type DockingPanelState } from "./docking-panel";
 import {
   createDroneBoard,
@@ -104,6 +105,59 @@ const drones: KitPage = {
         : { x: r.x, y: r.y + height + 24 };
       board.draw({ ...at, w: column, h: 260 }, state);
       return wide ? Math.max(height, 260) : height + 24 + 260;
+    };
+  },
+};
+
+const buildLine: KitPage = {
+  id: "build-line",
+  title: "Build a line",
+  create: (ui) => {
+    let selected = "belt",
+      planned = true;
+    const state = (): BuildLineState => ({
+      tools: [
+        { id: "belt", name: "Belt", text: "1 iron ingot each", icon: "move" },
+        { id: "crate", name: "Crate", text: "8 iron ingots", icon: "crate" },
+        {
+          id: "smelter",
+          name: "Small smelter",
+          text: "16 iron ingots, 4 copper cathodes",
+          icon: "smelter",
+        },
+        {
+          id: "take",
+          name: "Take away",
+          text: "Gives its materials back",
+          icon: "trash",
+        },
+      ],
+      selected,
+      choose: (id) => {
+        selected = id;
+        ui.invalidate();
+      },
+      note: "A whole line fits into this room.",
+      status: planned ? "Fits: 1 belt and a crate" : "Choose a piece",
+      tone: planned ? "ok" : "idle",
+      price: planned ? "Costs 24 iron ingots and 4 copper cathodes" : "",
+      metal:
+        "Carried: 10 iron ingots and 4 copper cathodes. In crates here: 30 iron ingots and 12 copper cathodes.",
+      planned,
+      plan: String(planned),
+      canBuild: planned,
+      pending: false,
+      turn: () => {},
+      clear: () => {
+        planned = false;
+        ui.invalidate();
+      },
+      build: () => {},
+    });
+    return ({ area: r }) => {
+      const h = r.w >= 900 ? 640 : 700;
+      drawBuildLine(ui, state, () => {}, { ...r, h });
+      return h;
     };
   },
 };
@@ -289,4 +343,4 @@ const docking: KitPage = {
   },
 };
 
-export const pages: readonly KitPage[] = [drones, lift, docking];
+export const pages: readonly KitPage[] = [drones, lift, docking, buildLine];

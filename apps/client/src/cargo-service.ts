@@ -94,6 +94,8 @@ const clearHeight = (ceiling: number) =>
 const reach = SCOPED_INVENTORY_LIMITS.reachM;
 export type CargoServiceHost = DeckCargoHost & {
   openStorage?(id: string): boolean;
+  /** Goes on to building production lines (#699). */
+  buildLine?(): void;
   /** Open straight into a held world-view drag of this placed container. */
   drag?: DeckCargoDrag & { containerId: string };
   /** Reports why a direct drag could not start or was rejected. */
@@ -468,6 +470,8 @@ export function openCargoService(
         () => navigate("items"),
         !reachable.length,
       );
+      if (host?.buildLine)
+        button("build-line", "Build a production line", host.buildLine);
       if (host?.openStorage) {
         const placements = new Map(here.map((h) => [h.id, h]));
         const paintKey = placements.size ? currentLayout().paintKey : "";

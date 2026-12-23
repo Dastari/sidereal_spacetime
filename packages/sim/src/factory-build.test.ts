@@ -1,0 +1,309 @@
+/** Building a line in the cargo rooms of real ships (#699). */
+import { expect, test, vi } from "vitest";
+import { manufacturingCatalog } from "@sidereal/content/manufacturing";
+import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
+import type { StationPoint } from "@sidereal/content/station-plan";
+import {
+  addBills,
+  BUILD_MACHINES,
+  buildRooms,
+  createBuildSite,
+  pieceAt,
+  readBuildEdits,
+  roomFits,
+  snapFixture,
+  type BuildEdit,
+} from "./factory-build";
+import { census, createFloor, rebuildFloor, type Floor } from "./factory-floor";
+import { advanceFloor } from "./factory-line";
+import { lineDesign } from "./factory-line-designs";
+import {
+  changeOrder,
+  handLoad,
+  handRoom,
+  handStock,
+  handTake,
+  orderLimit,
+  serveOrders,
+  startOrder,
+} from "./factory-orders";
+import { prefabComponentCatalogFor } from "./prefab-catalog";
+import { SCOPED_INVENTORY_LIMITS } from "./scoped-inventory";
+import { prefabWalkFrame } from "./prefab-construction";
+
+vi.setConfig({ testTimeout: 30_000 });
+const components = prefabComponentCatalogFor("ship-components-v1@4");
+const catalog = manufacturingCatalog();
+const any = () => true;
+
+type Input = Parameters<typeof createBuildSite>[0];
+function siteOf(ship: string, roomId: string, over: Partial<Input> = {}) {
+  const doc = prefabById(ship)!;
+  const room = buildRooms(doc, components).find(({ id }) => id === roomId)!;
+  const [door] = room.doors;
+  const builder: StationPoint = door
+    ? [(door.x0 + door.x1) / 2, (door.y0 + door.y1) / 2]
+    : [(room.x0 + room.x1) / 2, (room.y0 + room.y1) / 2];
+  return createBuildSite({
+    room,
+    frame: prefabWalkFrame(doc, components),
+    builder,
+    people: [builder],
+    ...over,
+  });
+}
+/** Crate, belt, smelter, belt, crate along the starboard cargo wing. */
+const LINE: BuildEdit[] = [
+  { do: "crate", x: 2, y: 2, turns: 1 },
+  { do: "smelter", x: 1.5, y: 5.5, turns: 1 },
+  { do: "crate", x: 2, y: 9, turns: 1 },
+  { do: "belt", from: [1, 2], to: [1, 4] },
+  { do: "belt", from: [1, 6], to: [1, 8] },
+];
+const wing = (over: Partial<Input> = {}) =>
+  siteOf("fed.l.bastion", "cargo-s", over);
+function run(edits = LINE): Floor {
+  const { layout, problem } = wing().draft(edits);
+  expect(problem).toBeUndefined();
+  const floor = createFloor(catalog, { ...layout, ...EMPTY }, {}, {});
+  rebuildFloor(floor, layout, () => BUILD_MACHINES.smelter.target);
+  for (const bin of Object.values(floor.state.bins)) bin.capacity = 1000;
+  return floor;
+}
+const EMPTY = { pieces: [], machines: [], stores: [] };
+
+test("what fits into the cargo rooms of every ship", () => {
+  const fits: Record<string, string[]> = { line: [], smelter: [], nothing: [] };
+  for (const doc of PREFAB_SHIPS)
+    for (const { id } of buildRooms(doc, components))
+      fits[roomFits(siteOf(doc.id, id))]!.push(`${doc.id} ${id}`);
+  // The window tells the player which of these their room is.
+  expect(fits).toEqual({
+    line: [
+      "fed.l.bastion cargo-s",
+      "fed.l.bastion cargo-p",
+      "fed.m.heron-fleet cargo",
+      "fed.l.albatross-fleet cargo",
+      "fed.l.albatross-fleet stores",
+      "fed.l.albatross-fleet forward-hold",
+    ],
+    smelter: [
+      "fed.m.meridian cargo",
+      "fed.l.bastion cargo",
+      "rj.l.maw cargo",
+      "rj.l.maw cargo-2",
+      "au.l.cathedral cargo",
+      "fed.m.wayfarer-fleet cargo",
+      "fed.l.kestrel-fleet cargo",
+    ],
+    nothing: [
+      "fed.s.wren hold",
+      "fed.m.crest cargo",
+      "rj.s.jackal hold",
+      "rj.m.marauder cargo",
+      "ind.m.mule ore",
+      "ind.m.mule bay",
+      "fed.m.wayfarer cargo",
+      "fed.s.wren-fleet hold",
+    ],
+  });
+});
+
+test("a whole line in one go: its price, its pieces and the ways to its crates", () => {
+  const draft = wing().draft(LINE);
+  expect(draft.problem).toBeUndefined();
+  expect(draft.added.map(({ kind }) => kind).sort()).toEqual([
+    "belt",
+    "belt",
+    "crate",
+    "crate",
+    "smelter",
+  ]);
+  expect(draft.cost).toEqual({ "iron-ingot": 34, "copper-cathode": 4 });
+  expect(draft.access.size).toBe(2);
+  expect(draft.layout).not.toHaveProperty("taken");
+  // The server gets the same answer from the text the client sends.
+  const again = wing().draft(readBuildEdits(JSON.stringify(LINE)));
+  expect(again.layout).toEqual(draft.layout);
+});
+
+test("a crate opens from its front and from the side, wherever it stands", () => {
+  const near = ([x, y]: StationPoint, at: StationPoint) =>
+    Math.hypot(x - at[0], y - at[1]) <= SCOPED_INVENTORY_LIMITS.reachM;
+  // Against the end wall: the front looks along the wing to the door.
+  for (const turns of [0, 1] as const) {
+    const { access, problem } = wing().draft([
+      { do: "crate", x: 2, y: 2, turns },
+    ]);
+    expect(problem).toBeUndefined();
+    const [at] = [...access.values()];
+    for (const from of [
+      [8, -8.5],
+      [6.6, -9.2],
+      [9.2, -8.5],
+    ] as StationPoint[])
+      expect([turns, from, near(at!, from)]).toEqual([turns, from, true]);
+  }
+});
+
+test("a built line waits for an order, then turns ore into ingots", () => {
+  const floor = run();
+  const [machine] = Object.keys(floor.state.plants);
+  expect(floor.state.status[machine!]).toBe("idle");
+  const ore = floor.state.layout.stores[0]!.id;
+  floor.state.bins[ore]!.stock = { "iron-ore": 200 };
+  advanceFloor(floor, 2000);
+  expect(floor.state.bins[ore]!.stock).toEqual({ "iron-ore": 200 });
+  startOrder(floor, machine!, "iron-ingot", 5, any);
+  advanceFloor(floor, 20_000);
+  const goods = floor.state.layout.stores[1]!.id;
+  expect(floor.state.bins[goods]!.stock).toEqual({ "iron-ingot": 40 });
+});
+
+test("a belt laid while a machine has an order brings what it needs", () => {
+  const floor = run(LINE.slice(0, 3));
+  const [machine] = Object.keys(floor.state.plants);
+  const [ore] = floor.state.layout.stores;
+  floor.state.bins[ore!.id]!.stock = { "iron-ore": 200 };
+  startOrder(floor, machine!, "iron-ingot", 0, any);
+  advanceFloor(floor, 1000);
+  expect(floor.state.status[machine!]).toBe("starved");
+  const site = wing({ line: { x: 6, y: -12, layout: floor.state.layout } });
+  const { layout, problem } = site.draft([LINE[3]!]);
+  expect(problem).toBeUndefined();
+  rebuildFloor(floor, layout, () => "");
+  serveOrders(floor, any);
+  advanceFloor(floor, 2000);
+  expect(floor.state.plants[machine!]!.output["iron-ingot"]).toBeGreaterThan(0);
+});
+
+test("a small smelter works alone by hand", () => {
+  const floor = run([LINE[1]!]);
+  const [m] = Object.keys(floor.state.plants) as [string];
+  expect(orderLimit(floor, m, "iron-ingot", any)).toBeUndefined();
+  startOrder(floor, m, "iron-ingot", 0, any);
+  expect(handRoom(floor, m, "nickel-ore").reason).toMatch(/no use/);
+  expect(handRoom(floor, m, "iron-ore").room).toBe(64);
+  handLoad(floor, m, "iron-ore", 25);
+  expect(handRoom(floor, m, "iron-ore").room).toBe(39);
+  advanceFloor(floor, 20_000);
+  // Two batches of ten; five are left over.
+  expect(handStock(floor, m, "out")).toEqual({ "iron-ingot": 16 });
+  expect(handStock(floor, m, "in")).toEqual({ "iron-ore": 5 });
+  handTake(floor, m, "out", { "iron-ingot": 10 });
+  expect(handStock(floor, m, "out")).toEqual({ "iron-ingot": 6 });
+  expect(() => handTake(floor, m, "out", { "iron-ingot": 7 })).toThrow();
+  // Another order asks for the ore back, which a person takes out by hand.
+  changeOrder(floor, m, "stop");
+  handTake(floor, m, "in", { "iron-ore": 5 });
+  handTake(floor, m, "out", { "iron-ingot": 6 });
+  expect(startOrder(floor, m, "copper-cathode", 1, any).goods).toEqual({});
+  handLoad(floor, m, "copper-ore", 10);
+  advanceFloor(floor, 20_000);
+  expect(handStock(floor, m, "out")).toHaveProperty("copper-cathode");
+});
+
+test("nothing is lost when pieces are taken away at work", () => {
+  const floor = run();
+  const [machine] = Object.keys(floor.state.plants);
+  const [ore, goods] = floor.state.layout.stores;
+  floor.state.bins[ore!.id]!.stock = { "iron-ore": 200 };
+  startOrder(floor, machine!, "iron-ingot", 0, any);
+  for (const ticks of [130, 611, 1777]) {
+    advanceFloor(floor, ticks);
+    const copy: Floor = { ...floor, state: structuredClone(floor.state) };
+    const before = census(copy);
+    const site = wing({ line: { x: 6, y: -12, layout: copy.state.layout } });
+    const { layout, problem, removed } = site.draft([
+      { do: "take", x: 1, y: 5 },
+      { do: "take", x: 1, y: 3 },
+      { do: "take", x: 1, y: 7 },
+    ]);
+    expect(problem).toBeUndefined();
+    expect(removed).toHaveLength(3);
+    const back = rebuildFloor(copy, layout, () => "");
+    expect(addBills([back, census(copy)])).toEqual(before);
+    expect(Object.keys(copy.state.plants)).toEqual([]);
+    expect(Object.keys(copy.state.bins).sort()).toEqual(
+      [ore!.id, goods!.id].sort(),
+    );
+  }
+});
+
+test("why something cannot stand there", () => {
+  const site = wing();
+  const why = (...edits: BuildEdit[]) => site.draft(edits).problem;
+  const [door] = site.room.doors;
+  const cell = (x: number, y: number) =>
+    [Math.floor(x - site.at[0]), Math.floor(y - site.at[1])] as const;
+  const [dx, dy] = cell(door!.x0 + 0.1, (door!.y0 + door!.y1) / 2);
+  expect(why({ do: "belt", from: [40, 1], to: [41, 1] })).toBe(
+    "That is outside this room.",
+  );
+  expect(why({ do: "take", x: 1, y: 1 })).toMatch(/Nothing of this line/);
+  expect(why(LINE[0]!, LINE[0]!)).toMatch(/own floor space/);
+  // The builder stands in the door; somebody else in the middle of the room.
+  const [px, py] = [site.at[0] + 1.5, site.at[1] + 5];
+  const crowd = wing({ people: [[px, py]] });
+  expect(crowd.draft([LINE[1]!]).problem).toBe("Someone stands there.");
+  expect(
+    crowd.draft([{ do: "belt", from: [dx, dy], to: [dx, dy + 1] }]).problem,
+  ).toBe("Keep the floor in front of the door free.");
+  // A wall of crates across the room would shut off its far end.
+  const thing = { x0: 7.5, y0: -11.5, x1: 8, y1: -11 };
+  const shut = wing({ things: [thing] });
+  expect(shut.draft([LINE[2]!]).problem).toBeUndefined();
+  expect(
+    shut.draft([
+      { do: "crate", x: 1, y: 5, turns: 0 },
+      { do: "crate", x: 3, y: 5, turns: 0 },
+    ]).problem,
+  ).toBe("Nobody could reach what stands behind it.");
+  // Flat belts never branch in this release.
+  expect(why(...LINE, { do: "belt", from: [1, 3], to: [3, 3] })).toBeDefined();
+  expect(
+    wing({ elsewhere: { machines: 4, belts: 0 } }).draft([LINE[1]!]).problem,
+  ).toBe("A ship may have 4 machines.");
+});
+
+test("the line an operator set up can be changed in the same way", () => {
+  const { layout, origin } = lineDesign("bastion-iron")!;
+  const line = { x: origin[0], y: origin[1], layout };
+  const site = siteOf("fed.l.bastion", "cargo-p", { line });
+  expect(site.at).toEqual(origin);
+  expect(site.draft([]).problem).toBeUndefined();
+  const more = [13.5, 14.5, 15.5, 16.5, 17.5]
+    .flatMap((y) => [1.5, 2.5].map((x) => ({ x, y })))
+    .map((at) => site.draft([{ do: "smelter", ...at, turns: 1 }]))
+    .find(({ problem }) => !problem)!;
+  expect(more.layout.machines).toHaveLength(2);
+  const all = site.draft([
+    { do: "take", x: 1, y: 1 },
+    { do: "take", x: 1, y: 11 },
+  ]);
+  expect(all.removed.sort()).toEqual(["goods", "ore"]);
+  expect(all.cost).toEqual({});
+});
+
+test("a piece snaps to the grid under the cursor", () => {
+  expect(snapFixture("crate", 0, [2.2, 3.9])).toEqual([2, 4]);
+  expect(snapFixture("smelter", 1, [1.4, 6.6])).toEqual([1.5, 6.5]);
+  const { layout } = wing().draft(LINE);
+  expect(pieceAt(layout, 1, 5)).toBe(layout.machines[0]!.id);
+  expect(pieceAt(layout, 3, 5)).toBeUndefined();
+});
+
+test("a request with anything else in it is refused", () => {
+  for (const bad of [
+    "[]",
+    "{}",
+    '[{"do":"splitter","x":1,"y":1,"turns":0}]',
+    '[{"do":"crate","x":1,"y":1,"turns":7}]',
+    '[{"do":"crate","x":1.2,"y":1,"turns":0}]',
+    '[{"do":"belt","from":[0,0.5],"to":[1,1]}]',
+    '[{"do":"toString","x":1,"y":1,"turns":0}]',
+    "[null]",
+    JSON.stringify(Array(65).fill({ do: "take", x: 1, y: 1 })),
+  ])
+    expect(() => readBuildEdits(bad), bad).toThrow();
+});

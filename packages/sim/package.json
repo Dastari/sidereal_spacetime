@@ -173,6 +173,7 @@
     "./factory": "./src/factory.ts",
     "./conveyor-layout": "./src/conveyor-layout.ts",
     "./conveyor-network": "./src/conveyor-network.ts",
+    "./factory-build": "./src/factory-build.ts",
     "./factory-floor": "./src/factory-floor.ts",
     "./factory-line": "./src/factory-line.ts",
     "./factory-orders": "./src/factory-orders.ts",

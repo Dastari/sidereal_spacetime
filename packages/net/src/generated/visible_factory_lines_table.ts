@@ -24,4 +24,6 @@ export default __t.row({
   savedMicros: __t.u64().name("saved_micros"),
   cratesJson: __t.string().name("crates_json"),
   mayOrder: __t.bool().name("may_order"),
+  mayUse: __t.bool().name("may_use"),
+  paidJson: __t.string().name("paid_json"),
 });

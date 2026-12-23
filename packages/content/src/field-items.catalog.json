@@ -1697,7 +1697,8 @@
         "suit_primary": "plastic",
         "suit_secondary": "plastic_dark",
         "dark": "rubber",
-        "visor": "visor"
+        "visor": "visor",
+        "metal": "plastic"
       },
       "fixedGlow": true
     },
@@ -1765,7 +1766,8 @@
         "suit_primary": "plastic",
         "suit_secondary": "plastic_dark",
         "dark": "rubber",
-        "visor": "visor"
+        "visor": "visor",
+        "metal": "plastic"
       },
       "fixedGlow": true
     },
@@ -1833,7 +1835,8 @@
         "suit_primary": "plastic",
         "suit_secondary": "plastic_dark",
         "dark": "rubber",
-        "visor": "visor"
+        "visor": "visor",
+        "metal": "plastic"
       },
       "fixedGlow": true
     }

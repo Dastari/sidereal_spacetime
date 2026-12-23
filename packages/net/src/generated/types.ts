@@ -1380,6 +1380,15 @@ export const CouchSeat = __t.object("CouchSeat", {
 });
 export type CouchSeat = __Infer<typeof CouchSeat>;
 
+export const CrateWithMetal = __t.object("CrateWithMetal", {
+  containerId: __t.string(),
+  deckId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  goodsJson: __t.string(),
+});
+export type CrateWithMetal = __Infer<typeof CrateWithMetal>;
+
 export const CrewPresentation = __t.object("CrewPresentation", {
   characterId: __t.string(),
   shipId: __t.string(),
@@ -1838,6 +1847,12 @@ export const FactionStance = __t.object("FactionStance", {
   atWar: __t.bool(),
 });
 export type FactionStance = __Infer<typeof FactionStance>;
+
+export const FactoryBuild = __t.object("FactoryBuild", {
+  lineId: __t.string(),
+  paidJson: __t.string(),
+});
+export type FactoryBuild = __Infer<typeof FactoryBuild>;
 
 export const FactoryLine = __t.object("FactoryLine", {
   id: __t.string(),
@@ -2412,6 +2427,9 @@ export type OwnAuthoredFlightPowerFittings = __Infer<typeof OwnAuthoredFlightPow
 
 export const OwnAuthoredFlights = __t.object("OwnAuthoredFlights", {});
 export type OwnAuthoredFlights = __Infer<typeof OwnAuthoredFlights>;
+
+export const OwnBuildingMetal = __t.object("OwnBuildingMetal", {});
+export type OwnBuildingMetal = __Infer<typeof OwnBuildingMetal>;
 
 export const OwnCargoCarriers = __t.object("OwnCargoCarriers", {});
 export type OwnCargoCarriers = __Infer<typeof OwnCargoCarriers>;
@@ -5562,6 +5580,8 @@ export const VisibleFactoryLine = __t.object("VisibleFactoryLine", {
   savedMicros: __t.u64(),
   cratesJson: __t.string(),
   mayOrder: __t.bool(),
+  mayUse: __t.bool(),
+  paidJson: __t.string(),
 });
 export type VisibleFactoryLine = __Infer<typeof VisibleFactoryLine>;
 

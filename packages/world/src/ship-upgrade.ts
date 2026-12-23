@@ -215,6 +215,7 @@ export const UPGRADE_KEPT_SHIP_TABLES = [
   "factoryStore",
   "factoryWake",
   "factoryOrder",
+  "factoryBuild",
 ] as const satisfies readonly (keyof Db)[];
 
 /** Cold instance customization is retained only after target geometry qualification. */

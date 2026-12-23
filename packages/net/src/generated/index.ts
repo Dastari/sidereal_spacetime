@@ -50,6 +50,7 @@ import BindGameSessionReducer from "./bind_game_session_reducer";
 import BindStationConveyorContainersReducer from "./bind_station_conveyor_containers_reducer";
 import BoardShipPassengerReducer from "./board_ship_passenger_reducer";
 import BoardTetheredRescueReducer from "./board_tethered_rescue_reducer";
+import BuildFactoryLineReducer from "./build_factory_line_reducer";
 import BuyShopItemReducer from "./buy_shop_item_reducer";
 import CallStationLiftReducer from "./call_station_lift_reducer";
 import CancelConstructionTraversalReducer from "./cancel_construction_traversal_reducer";
@@ -116,6 +117,7 @@ import LeaveConstructionReviewReducer from "./leave_construction_review_reducer"
 import LeaveStationReducer from "./leave_station_reducer";
 import LeaveStationBerthReducer from "./leave_station_berth_reducer";
 import LeaveStationVisitorReducer from "./leave_station_visitor_reducer";
+import LoadFactoryMachineReducer from "./load_factory_machine_reducer";
 import LoadStationFreightReducer from "./load_station_freight_reducer";
 import LockStationDoorReducer from "./lock_station_door_reducer";
 import LookAtFactoryReducer from "./look_at_factory_reducer";
@@ -245,6 +247,7 @@ import TransferRepairStockReducer from "./transfer_repair_stock_reducer";
 import TransferScopedCargoItemReducer from "./transfer_scoped_cargo_item_reducer";
 import UndockShipReducer from "./undock_ship_reducer";
 import UnequipInventoryItemReducer from "./unequip_inventory_item_reducer";
+import UnloadFactoryMachineReducer from "./unload_factory_machine_reducer";
 import UnloadStationConveyorParcelReducer from "./unload_station_conveyor_parcel_reducer";
 import UnsocketShipComponentReducer from "./unsocket_ship_component_reducer";
 import UpdateTractorTargetReducer from "./update_tractor_target_reducer";
@@ -275,6 +278,7 @@ import OwnAuthoredFlightFittingsRow from "./own_authored_flight_fittings_table";
 import OwnAuthoredFlightPhysicsRow from "./own_authored_flight_physics_table";
 import OwnAuthoredFlightPowerFittingsRow from "./own_authored_flight_power_fittings_table";
 import OwnAuthoredFlightsRow from "./own_authored_flights_table";
+import OwnBuildingMetalRow from "./own_building_metal_table";
 import OwnCargoCarriersRow from "./own_cargo_carriers_table";
 import OwnCargoGridsRow from "./own_cargo_grids_table";
 import OwnCarriedInventoryRevisionsRow from "./own_carried_inventory_revisions_table";
@@ -559,6 +563,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnAuthoredFlightsRow),
+  ownBuildingMetal: __table({
+    name: 'own_building_metal',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnBuildingMetalRow),
   ownCargoCarriers: __table({
     name: 'own_cargo_carriers',
     indexes: [
@@ -1650,6 +1661,7 @@ const reducersSchema = __reducers(
   __reducerSchema("bind_station_conveyor_containers", BindStationConveyorContainersReducer),
   __reducerSchema("board_ship_passenger", BoardShipPassengerReducer),
   __reducerSchema("board_tethered_rescue", BoardTetheredRescueReducer),
+  __reducerSchema("build_factory_line", BuildFactoryLineReducer),
   __reducerSchema("buy_shop_item", BuyShopItemReducer),
   __reducerSchema("call_station_lift", CallStationLiftReducer),
   __reducerSchema("cancel_construction_traversal", CancelConstructionTraversalReducer),
@@ -1716,6 +1728,7 @@ const reducersSchema = __reducers(
   __reducerSchema("leave_station", LeaveStationReducer),
   __reducerSchema("leave_station_berth", LeaveStationBerthReducer),
   __reducerSchema("leave_station_visitor", LeaveStationVisitorReducer),
+  __reducerSchema("load_factory_machine", LoadFactoryMachineReducer),
   __reducerSchema("load_station_freight", LoadStationFreightReducer),
   __reducerSchema("lock_station_door", LockStationDoorReducer),
   __reducerSchema("look_at_factory", LookAtFactoryReducer),
@@ -1845,6 +1858,7 @@ const reducersSchema = __reducers(
   __reducerSchema("transfer_scoped_cargo_item", TransferScopedCargoItemReducer),
   __reducerSchema("undock_ship", UndockShipReducer),
   __reducerSchema("unequip_inventory_item", UnequipInventoryItemReducer),
+  __reducerSchema("unload_factory_machine", UnloadFactoryMachineReducer),
   __reducerSchema("unload_station_conveyor_parcel", UnloadStationConveyorParcelReducer),
   __reducerSchema("unsocket_ship_component", UnsocketShipComponentReducer),
   __reducerSchema("update_tractor_target", UpdateTractorTargetReducer),

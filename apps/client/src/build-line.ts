@@ -1,0 +1,663 @@
+/**
+ * The build view (#699): a player lays belts, crates and a smelter on the metre
+ * grid of a cargo room. The rules are those of the server, which checks the whole
+ * plan again and takes the price. Nothing changes until it has answered.
+ */
+import {
+  createBuildLineView,
+  type BuildLineState,
+  type BuildTool,
+} from "@sidereal/canvas-ui/build-line";
+import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
+import type { Heading } from "@sidereal/content/conveyor";
+import type { Bill } from "@sidereal/content/industry-core";
+import { inventoryDefinition } from "@sidereal/content/inventory";
+import type { StationPoint } from "@sidereal/content/station-plan";
+import { tables, type DbConnection } from "@sidereal/net";
+import type { LinePlan } from "@sidereal/render";
+import { planRun, type FactoryLayout } from "@sidereal/sim/conveyor-layout";
+import {
+  addBills,
+  BUILD_MACHINES,
+  BUILD_PRICES,
+  buildRooms,
+  cargoBoxes,
+  createBuildSite,
+  inBox,
+  MAX_BUILD_EDITS,
+  pieceAt,
+  roomFits,
+  snapFixture,
+  type BuildDraft,
+  type BuildEdit,
+  type BuildKind,
+  type BuildRoom,
+  type BuildSite,
+} from "@sidereal/sim/factory-build";
+import { emptyLayout } from "@sidereal/sim/factory-floor-demo";
+import { lineObstacles, withLines } from "@sidereal/sim/factory-line-designs";
+import {
+  prefabToShipMetres,
+  prefabWalkFrame,
+} from "@sidereal/sim/prefab-construction";
+import { carriedStacks } from "./carried-goods";
+import { activeCharacter } from "./character-roster";
+import { shipCargoRows } from "./cargo-service";
+import { furnishingPlanePoint, type FurnishingRay } from "./furnishing-drag";
+import { createOperationId } from "./operation-id";
+import { prefabShipOf } from "./prefab-objects";
+
+export interface BuildLineRenderer {
+  cargoRay(
+    x: number,
+    y: number,
+  ): (FurnishingRay & { floor: number }) | undefined;
+  planLine(plan: LinePlan | undefined): void;
+}
+export interface BuildLineHost {
+  canvas: HTMLCanvasElement;
+  renderer(): BuildLineRenderer | undefined;
+  /** A window lies under the pointer. */
+  blocked(): boolean;
+}
+
+type Tool = BuildKind | "take";
+const goodsName = (id: string, n: number) => {
+  const name = (inventoryDefinition(id)?.name ?? id).toLowerCase();
+  return n === 1 || / ore$/.test(name) ? name : name + "s";
+};
+const goodsText = (bill: Bill) =>
+  Object.entries(bill)
+    .filter(([, n]) => n > 0)
+    .map(([id, n]) => `${n} ${goodsName(id, n)}`)
+    .join(" and ");
+/** What anything here is paid with. */
+const METALS = Object.keys(addBills(Object.values(BUILD_PRICES)));
+const TOOLS: readonly BuildTool[] = [
+  {
+    id: "belt",
+    name: "Belt",
+    text: goodsText(BUILD_PRICES.belt) + " each",
+    icon: "move",
+  },
+  {
+    id: "crate",
+    name: "Crate",
+    text: goodsText(BUILD_PRICES.crate),
+    icon: "crate",
+  },
+  {
+    id: "smelter",
+    name: "Small smelter",
+    text: goodsText(BUILD_PRICES.smelter).replace(" and ", ", "),
+    icon: "smelter",
+  },
+  {
+    id: "take",
+    name: "Take away",
+    text: "Gives its materials back",
+    icon: "trash",
+  },
+];
+const NOTES = {
+  line: "A whole line fits here: crate, belt, smelter, belt, crate.",
+  smelter:
+    "This room is too small for belts. A smelter fits: put ore in and take the ingots out by hand.",
+  nothing: "This room is too small, or too full, for a smelter.",
+} as const;
+
+const pieceNames: Record<BuildKind, readonly [string, string]> = {
+  belt: ["1 belt", "belts"],
+  crate: ["a crate", "crates"],
+  smelter: ["a smelter", "smelters"],
+};
+/** `3 belts, a crate and a smelter` */
+export function piecesText(kinds: readonly BuildKind[]) {
+  const parts = (["belt", "crate", "smelter"] as const).flatMap((kind) => {
+    const n = kinds.filter((k) => k === kind).length;
+    const [one, many] = pieceNames[kind];
+    return n ? [n === 1 ? one : `${n} ${many}`] : [];
+  });
+  const last = parts.pop() ?? "";
+  return parts.length ? `${parts.join(", ")} and ${last}` : last;
+}
+const only = (layout: FactoryLayout, ids: ReadonlySet<string>) => ({
+  ...layout,
+  tanks: [],
+  pieces: layout.pieces.filter(({ id }) => ids.has(id)),
+  machines: layout.machines.filter(({ id }) => ids.has(id)),
+  stores: layout.stores.filter(({ id }) => ids.has(id)),
+});
+/** A piece by itself, for a place where it cannot be. */
+function alone(edit: BuildEdit): Partial<FactoryLayout> {
+  if (edit.do === "take") return {};
+  if (edit.do === "belt") {
+    const [from, to] = [edit.from, edit.to].map(([x, y]) => ({
+      x,
+      y,
+      level: 0,
+    }));
+    const at = { x0: from!.x, y0: from!.y, x1: from!.x, y1: from!.y };
+    const reach = 64;
+    const layout = {
+      ...emptyLayout(0, 0),
+      bounds: {
+        x0: at.x0 - reach,
+        y0: at.y0 - reach,
+        x1: at.x1 + reach,
+        y1: at.y1 + reach,
+      },
+    };
+    const { pieces } = planRun(layout, from!, to!, (n) => "not" + n, {
+      flat: true,
+    });
+    return { pieces };
+  }
+  const spot = { id: "not", x: edit.x, y: edit.y, turns: edit.turns };
+  if (edit.do === "crate") return { stores: [spot] };
+  const { facility, size } = BUILD_MACHINES[edit.do];
+  return { machines: [{ ...spot, facility, size }] };
+}
+
+type Mine = readonly { definitionId: string; quantity: number }[];
+/** What the plan costs, against what the player carries and what lies in the
+ * crates of this room. Carried metal is used first. */
+export function priceOf(
+  draft: BuildDraft,
+  paid: Record<string, Bill>,
+  mine: Mine,
+  crates: Bill = {},
+) {
+  const back = addBills(draft.removed.map((id) => paid[id] ?? {}));
+  const due: Bill = {};
+  const gain: Bill = {};
+  for (const id of new Set([
+    ...Object.keys(draft.cost),
+    ...Object.keys(back),
+  ])) {
+    const n = (draft.cost[id] ?? 0) - (back[id] ?? 0);
+    if (n > 0) due[id] = n;
+    if (n < 0) gain[id] = -n;
+  }
+  const carried = (id: string) =>
+    mine
+      .filter(({ definitionId }) => definitionId === id)
+      .reduce((sum, { quantity }) => sum + quantity, 0);
+  const missing: Bill = {};
+  for (const [id, n] of Object.entries(due)) {
+    const short = n - carried(id) - (crates[id] ?? 0);
+    if (short > 0) missing[id] = short;
+  }
+  const has = (count: (id: string) => number) =>
+    goodsText(Object.fromEntries(METALS.map((id) => [id, count(id)]))) ||
+    "no metal";
+  const metal = `Carried: ${has(carried)}. In crates here: ${has((id) => crates[id] ?? 0)}.`;
+  const text = [
+    goodsText(due) && "Costs " + goodsText(due),
+    goodsText(gain) && "Gives back " + goodsText(gain),
+  ]
+    .filter(Boolean)
+    .join(". ");
+  return { text, metal, missing: goodsText(missing) };
+}
+
+export function openBuildLineService(
+  connection: DbConnection,
+  close: () => void,
+  invalidate: () => void,
+  host: BuildLineHost,
+): { display: CanvasServiceView; dispose: () => void } {
+  const { db, reducers } = connection;
+  const { canvas } = host;
+  let tool: Tool = "belt";
+  let turns: Heading = 0;
+  let edits: BuildEdit[] = [];
+  /** The pointer, in metres of the ship, and where it was pressed. */
+  let pointer: StationPoint | undefined;
+  let pressed: { id: number; at: StationPoint } | undefined;
+  let pending = false;
+  let refused = "";
+  let disposed = false;
+
+  // --------------------------------------------------------------- the room
+  let ship: ReturnType<typeof prefabShipOf>;
+  let rooms: BuildRoom[] = [];
+  let frame: ReturnType<typeof prefabWalkFrame> | undefined;
+  let read: { document?: string; furnishings?: string } = {};
+  function shipHere(shipId: string) {
+    const row = [...db.ownConstructionInstances.iter()].find(
+      ({ id }) => id === shipId,
+    );
+    const document = row?.documentJson;
+    const furnishings = row?.furnishingsJson;
+    if (document !== read.document || furnishings !== read.furnishings) {
+      read = { document, furnishings };
+      ship = prefabShipOf(document, furnishings);
+      rooms = ship ? buildRooms(ship.doc, ship.catalog) : [];
+      frame = undefined;
+    }
+    return ship;
+  }
+  type Place = {
+    room: BuildRoom;
+    deckId: string;
+    site: BuildSite;
+    seenJson: string;
+    paid: Record<string, Bill>;
+  };
+  let place: Place | undefined;
+  let placeKey = "";
+  let placedMs = -Infinity;
+  /** What fits, by room: worked out once, while no line stands in it. */
+  const fits = new Map<string, string>();
+  /** The room the player stands in, or why there is none. */
+  function here(): Place | string {
+    const actor = connection.isActive ? activeCharacter(db) : undefined;
+    const visit =
+      actor?.connected &&
+      [...db.ownConstructionLocation.iter()].find(
+        (v) => v.characterId === actor.id && v.instanceId === actor.shipId,
+      );
+    if (!actor || !visit || !shipHere(actor.shipId))
+      return "Board a ship to build a line";
+    if (!rooms.length) return "This ship has no cargo room for a line";
+    const { deckId } = visit;
+    const elevation = [...db.ownConstructionDecks.iter()].find(
+      ({ id }) => id === deckId,
+    )?.elevation;
+    const { localX, localY } = actor;
+    const room = rooms.find((r) => !elevation && inBox(r, localX, localY));
+    if (!room) return "Go into a cargo room to build a line";
+    const lines = [...db.visibleFactoryLines.iter()]
+      .filter((row) => row.deckId === deckId)
+      .map((row) => ({
+        row,
+        layout: JSON.parse(row.layoutJson) as FactoryLayout,
+      }));
+    const mine = lines.find(({ row, layout: { bounds } }) =>
+      inBox(
+        room,
+        row.x + (bounds.x0 + bounds.x1) / 2,
+        row.y + (bounds.y0 + bounds.y1) / 2,
+      ),
+    );
+    const crates = shipCargoRows(connection, actor.shipId, deckId);
+    const key = JSON.stringify([
+      room.id,
+      read.document?.length,
+      read.furnishings,
+      lines.map(({ row }) => [row.id, row.layoutJson, row.paidJson]),
+      crates.map((c) => [c.id, c.x, c.y, c.quarterTurns, c.baseZM]),
+      [localX, localY].map((n) => Math.round(n * 5)),
+    ]);
+    const now = performance.now();
+    // Somebody who walks changes it many times in a second.
+    const walking =
+      place?.room.id === room.id &&
+      place.seenJson === (mine?.row.layoutJson ?? "") &&
+      now - placedMs < 250;
+    if (place && (key === placeKey || walking)) return place;
+    placeKey = key;
+    placedMs = now;
+    const { doc, catalog, furnishings } = ship!;
+    frame ??= prefabWalkFrame(doc, catalog, furnishings);
+    const things = cargoBoxes(doc, crates);
+    const others = lines.filter((line) => line !== mine);
+    const site = createBuildSite({
+      room,
+      line: mine && { x: mine.row.x, y: mine.row.y, layout: mine.layout },
+      frame: withLines(frame, [
+        ...things.map(({ x0, y0, x1, y1 }, i) => ({
+          id: "crate:" + i,
+          definitionId: "cargo",
+          vertices: [
+            [x0, y0],
+            [x1, y0],
+            [x1, y1],
+            [x0, y1],
+          ] as [number, number][],
+        })),
+        ...others.flatMap(({ row, layout }) =>
+          lineObstacles(row.id, layout, [row.x, row.y]),
+        ),
+      ]),
+      builder: [localX, localY],
+      people: [[localX, localY]],
+      things,
+      elsewhere: {
+        machines: others.reduce(
+          (n, { layout }) => n + layout.machines.length,
+          0,
+        ),
+        belts: others.reduce((n, { layout }) => n + layout.pieces.length, 0),
+      },
+    });
+    if (place?.room.id !== room.id) {
+      edits = [];
+      // Machines begin with their belts along the room, not into its walls.
+      turns = room.y1 - room.y0 > room.x1 - room.x0 ? 1 : 0;
+    }
+    if (mine)
+      fits.set(
+        room.id,
+        "All of a piece's price comes back when you take it away.",
+      );
+    else if (!fits.has(room.id)) fits.set(room.id, NOTES[roomFits(site)]);
+    place = {
+      room,
+      deckId,
+      site,
+      seenJson: mine?.row.layoutJson ?? "",
+      paid: JSON.parse(mine?.row.paidJson ?? "{}"),
+    };
+    return place;
+  }
+
+  // --------------------------------------------------------------- the plan
+  const lineAt = ({ site }: Place, [x, y]: StationPoint): StationPoint => [
+    x - site.at[0],
+    y - site.at[1],
+  ];
+  const cell = ([x, y]: StationPoint): StationPoint => [
+    Math.floor(x),
+    Math.floor(y),
+  ];
+  /** What a press at the pointer would do. */
+  function hovered(now: Place, layout: FactoryLayout): BuildEdit | undefined {
+    if (!pointer) return undefined;
+    // Beside the room it only means something while a belt is drawn.
+    if (!pressed && !inBox(now.room, ...pointer)) return undefined;
+    const at = lineAt(now, pointer);
+    const [x, y] = cell(at);
+    if (tool === "take")
+      return pieceAt(layout, x, y) ? { do: "take", x, y } : undefined;
+    if (tool === "belt")
+      return {
+        do: "belt",
+        from: pressed ? cell(lineAt(now, pressed.at)) : [x, y],
+        to: [x, y],
+      };
+    const [fx, fy] = snapFixture(tool, turns, at);
+    return { do: tool, x: fx, y: fy, turns };
+  }
+  type Look = {
+    draft?: BuildDraft;
+    hover?: BuildEdit;
+    problem?: string;
+    plan?: LinePlan;
+  };
+  let look: Look = {};
+  let lookKey = "";
+  function planned(now: Place): Look {
+    const key = JSON.stringify([
+      placeKey,
+      edits,
+      pointer,
+      pressed,
+      tool,
+      turns,
+    ]);
+    if (key === lookKey) return look;
+    lookKey = key;
+    const { site } = now;
+    let draft = site.draft(edits);
+    if (draft.problem && edits.length) {
+      // What stands in the room has changed under the plan.
+      refused = draft.problem;
+      edits = [];
+      draft = site.draft(edits);
+    }
+    const hover = hovered(now, draft.layout);
+    const next = hover && site.draft([...edits, hover]);
+    const good = next && !next.problem ? next : draft;
+    const gone = only(site.layout, new Set(good.removed));
+    const wrong = hover && next?.problem ? alone(hover) : {};
+    look = {
+      draft,
+      hover,
+      problem: next?.problem,
+      plan: {
+        deckId: now.deckId,
+        x: site.at[0],
+        y: site.at[1],
+        add: only(good.layout, new Set(good.added.map(({ id }) => id))),
+        not: {
+          ...gone,
+          pieces: [...gone.pieces, ...(wrong.pieces ?? [])],
+          machines: [...gone.machines, ...(wrong.machines ?? [])],
+          stores: [...gone.stores, ...(wrong.stores ?? [])],
+        },
+      },
+    };
+    return look;
+  }
+  let shown: LinePlan | undefined;
+  let shownBy: BuildLineRenderer | undefined;
+  function show(plan: LinePlan | undefined) {
+    const renderer = host.renderer();
+    if (plan === shown && renderer === shownBy) return;
+    if (shownBy && shownBy !== renderer) shownBy.planLine(undefined);
+    renderer?.planLine(plan);
+    shown = plan;
+    shownBy = renderer;
+  }
+  function change(next: () => void) {
+    if (pending || disposed) return;
+    refused = "";
+    next();
+    invalidate();
+  }
+  async function build() {
+    const now = here();
+    const [state] = [...db.ownInventoryState.iter()];
+    if (typeof now === "string" || !state || pending || !edits.length) return;
+    pending = true;
+    refused = "";
+    invalidate();
+    try {
+      await reducers.buildFactoryLine({
+        roomId: now.room.id,
+        editsJson: JSON.stringify(edits),
+        seenJson: now.seenJson,
+        expectedRevision: state.revision,
+        operationId: createOperationId(),
+      });
+      edits = [];
+    } catch (error) {
+      refused = error instanceof Error ? error.message : String(error);
+    } finally {
+      pending = false;
+      if (!disposed) invalidate();
+    }
+  }
+  function state(): BuildLineState {
+    const now = here();
+    const base = {
+      tools: TOOLS,
+      selected: tool,
+      choose: (id: string) => change(() => (tool = id as Tool)),
+      pending,
+      turn: () => change(() => (turns = ((turns + 1) % 4) as Heading)),
+      clear: () => change(() => (edits = [])),
+      build: () => void build(),
+    };
+    if (typeof now === "string") {
+      show(undefined);
+      return {
+        ...base,
+        note: "",
+        status: now,
+        tone: "idle",
+        price: "",
+        metal: "",
+        planned: false,
+        plan: "",
+        canBuild: false,
+      };
+    }
+    const { draft, hover, problem, plan } = planned(now);
+    show(plan);
+    const { added, removed } = draft!;
+    const price = priceOf(
+      draft!,
+      now.paid,
+      carriedStacks(db),
+      addBills(
+        [...db.ownBuildingMetal.iter()]
+          .filter((c) => c.deckId === now.deckId && inBox(now.room, c.x, c.y))
+          .map((c) => JSON.parse(c.goodsJson) as Bill),
+      ),
+    );
+    const wants = [
+      added.length ? piecesText(added.map(({ kind }) => kind)) : "",
+      removed.length
+        ? `${removed.length} ${removed.length === 1 ? "piece" : "pieces"} taken away`
+        : "",
+    ]
+      .filter(Boolean)
+      .join(", ");
+    const said: Pick<BuildLineState, "status" | "tone"> = refused
+      ? { status: refused, tone: "problem" }
+      : hover && problem
+        ? { status: problem, tone: "problem" }
+        : !edits.length
+          ? {
+              status:
+                tool === "take"
+                  ? "Choose a piece to take away"
+                  : "Choose a place on the grid",
+              tone: "idle",
+            }
+          : price.missing
+            ? { status: `You need ${price.missing} more`, tone: "problem" }
+            : { status: "Fits: " + wants, tone: "ok" };
+    return {
+      ...base,
+      ...said,
+      note: fits.get(now.room.id) ?? "",
+      price: price.text,
+      metal: price.metal,
+      short: !!price.missing,
+      planned: edits.length > 0,
+      plan: JSON.stringify([now.room.id, now.seenJson, edits]),
+      canBuild: edits.length > 0 && !price.missing && !refused,
+    };
+  }
+
+  // --------------------------------------------------------------- the hand
+  const lost = () => {
+    const id = pressed?.id;
+    pressed = undefined;
+    if (id !== undefined && canvas.hasPointerCapture(id))
+      canvas.releasePointerCapture(id);
+  };
+  /** Put the pointer on the floor of the ship. */
+  function aim(e: PointerEvent): boolean {
+    const ray = host.renderer()?.cargoRay(e.clientX, e.clientY);
+    const at =
+      ray && ray.direction[2] < 0
+        ? furnishingPlanePoint(ray, ray.floor)
+        : undefined;
+    pointer =
+      at && ship ? prefabToShipMetres(ship.doc)([at[0], at[1]]) : undefined;
+    return !!pointer;
+  }
+  const stop = (e: Event) => {
+    e.stopImmediatePropagation();
+    e.preventDefault();
+  };
+  const down = (e: PointerEvent) => {
+    if (e.button !== 0 || pressed || host.blocked() || pending || !aim(e))
+      return;
+    stop(e);
+    pressed = { id: e.pointerId, at: pointer! };
+    canvas.focus({ preventScroll: true });
+    canvas.setPointerCapture(e.pointerId);
+    change(() => {});
+  };
+  const move = (e: PointerEvent) => {
+    if (pressed) {
+      if (pressed.id !== e.pointerId) return;
+      e.stopImmediatePropagation();
+    } else if (e.buttons || host.blocked()) {
+      // The camera turns, or the pointer is over a panel.
+      if (!pointer) return;
+      pointer = undefined;
+      invalidate();
+      return;
+    }
+    aim(e);
+    invalidate();
+  };
+  const up = (e: PointerEvent) => {
+    if (pressed?.id !== e.pointerId) return;
+    stop(e);
+    const now = e.type === "pointerup" && aim(e) ? here() : "";
+    if (typeof now !== "string") {
+      const { hover, problem } = planned(now);
+      if (problem) refused = "";
+      else if (edits.length >= MAX_BUILD_EDITS)
+        refused = "Build this part first";
+      else if (hover) edits = [...edits, hover];
+    }
+    lost();
+    // A finger leaves nothing behind that could be placed.
+    if (e.pointerType === "touch") pointer = undefined;
+    invalidate();
+  };
+  const leave = () => {
+    if (pressed || !pointer) return;
+    pointer = undefined;
+    invalidate();
+  };
+  let last: Tool = "belt";
+  const key = (e: KeyboardEvent) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.repeat || pending) return;
+    if (e.code === "KeyR")
+      change(() => (turns = ((turns + (e.shiftKey ? 3 : 1)) % 4) as Heading));
+    else if (e.code === "KeyX")
+      change(() => {
+        if (tool !== "take") [last, tool] = [tool, "take"];
+        else tool = last;
+      });
+    else return;
+    stop(e);
+  };
+  // Asked for only while the window is open: the server looks into every crate.
+  const metal = connection
+    .subscriptionBuilder()
+    .onApplied(() => {
+      if (disposed) metal.unsubscribe();
+      else invalidate();
+    })
+    .subscribe([tables.ownBuildingMetal]);
+  db.ownBuildingMetal.onInsert(invalidate);
+  db.ownBuildingMetal.onUpdate(invalidate);
+  db.ownBuildingMetal.onDelete(invalidate);
+  canvas.addEventListener("pointerdown", down, true);
+  canvas.addEventListener("pointermove", move, true);
+  canvas.addEventListener("pointerup", up, true);
+  canvas.addEventListener("pointercancel", up, true);
+  canvas.addEventListener("pointerleave", leave);
+  window.addEventListener("blur", lost);
+  window.addEventListener("keydown", key, true);
+  return {
+    display: createBuildLineView(state, close),
+    dispose() {
+      disposed = true;
+      if (metal.isActive()) metal.unsubscribe();
+      db.ownBuildingMetal.removeOnInsert(invalidate);
+      db.ownBuildingMetal.removeOnUpdate(invalidate);
+      db.ownBuildingMetal.removeOnDelete(invalidate);
+      lost();
+      canvas.removeEventListener("pointerdown", down, true);
+      canvas.removeEventListener("pointermove", move, true);
+      canvas.removeEventListener("pointerup", up, true);
+      canvas.removeEventListener("pointercancel", up, true);
+      canvas.removeEventListener("pointerleave", leave);
+      window.removeEventListener("blur", lost);
+      window.removeEventListener("keydown", key, true);
+      shownBy?.planLine(undefined);
+    },
+  };
+}
