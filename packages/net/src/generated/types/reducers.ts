@@ -194,6 +194,7 @@ import SetStationShopOpenReducer from "../set_station_shop_open_reducer";
 import SetStationSwitchReducer from "../set_station_switch_reducer";
 import SetSupercruiseReducer from "../set_supercruise_reducer";
 import SetTransitGateServiceReducer from "../set_transit_gate_service_reducer";
+import SetWalkFloorReducer from "../set_walk_floor_reducer";
 import SnapTractorCargoToGridReducer from "../snap_tractor_cargo_to_grid_reducer";
 import SocketShipComponentReducer from "../socket_ship_component_reducer";
 import SpawnConstructionBlueprintReducer from "../spawn_construction_blueprint_reducer";
@@ -407,6 +408,7 @@ export type SetStationShopOpenParams = __Infer<typeof SetStationShopOpenReducer>
 export type SetStationSwitchParams = __Infer<typeof SetStationSwitchReducer>;
 export type SetSupercruiseParams = __Infer<typeof SetSupercruiseReducer>;
 export type SetTransitGateServiceParams = __Infer<typeof SetTransitGateServiceReducer>;
+export type SetWalkFloorParams = __Infer<typeof SetWalkFloorReducer>;
 export type SnapTractorCargoToGridParams = __Infer<typeof SnapTractorCargoToGridReducer>;
 export type SocketShipComponentParams = __Infer<typeof SocketShipComponentReducer>;
 export type SpawnConstructionBlueprintParams = __Infer<typeof SpawnConstructionBlueprintReducer>;

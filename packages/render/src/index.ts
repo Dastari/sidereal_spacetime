@@ -3795,6 +3795,8 @@ async function buildWorld(
       if (moving) walkAnswers++;
       else if (latest) walkSettled = true;
     },
+    /** The ship or station in whose directions `screenToDeck` answers. */
+    walkFloor: () => state.mountShipId,
     screenToDeck(horizontal: number, vertical: number) {
       return screenToDeck(horizontal, vertical, camera.alpha, state.heading);
     },

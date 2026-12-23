@@ -232,6 +232,7 @@ import * as evaTether from "./eva-tether";
 import * as sharedWorld from "./shared-world";
 import * as sharedViews from "./shared-world-views";
 import * as interiorVisibility from "./interior-visibility";
+import * as walkFloor from "./walk-floor";
 import { emptyWindow, sampleSchedule } from "./simulation-stats";
 import {
   lastStepMicros,
@@ -656,6 +657,8 @@ const input = table(
     sprint: t.bool().default(false),
     /** Walking time a held key is still owed after a stall (walking-catch-up.ts). */
     walkOwedMicros: t.u64().default(0n),
+    /** The ship or station in whose directions dx and dy are; "" is unknown (walk-floor.ts). */
+    walkFloorId: t.string().default(""),
   },
 );
 const editReceipt = table(
@@ -1254,6 +1257,13 @@ export const claimInputControl = db.reducer((ctx) => {
   auth.requireGame(ctx);
   inputControl.claimInputControl(ctx);
 });
+export const setWalkFloor = db.reducer(
+  { floorId: t.string() },
+  (ctx, { floorId }) => {
+    auth.requireGame(ctx);
+    walkFloor.setWalkFloor(ctx, floorId);
+  },
+);
 export const releaseInputControl = db.reducer((ctx) => {
   auth.requireGame(ctx);
   inputControl.releaseInputControl(ctx);
@@ -1699,7 +1709,7 @@ function walkFor(
 function walkSteps(
   ctx: WorldContext,
   characterId: string,
-  command: WalkCommand,
+  sent: WalkCommand,
   micros: bigint,
   poweredAt: Timestamp,
 ) {
@@ -1707,6 +1717,7 @@ function walkSteps(
     const actor = ctx.db.character.id.find(characterId);
     if (!actor) return;
     const step = left < WALK_STEP_MICROS ? left : WALK_STEP_MICROS;
+    const command = walkFloor.turnWalk(ctx.db, actor.shipId, sent);
     // Same-plane EVA: pushing out through an open exterior door steps outside (eva.ts).
     if (eva.tryStepOut(ctx, actor, command)) return;
     // From a station through a collar, or up to a ship in a bay, onto its deck.
