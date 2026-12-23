@@ -561,6 +561,37 @@ describe("a station's cargo bay", () => {
     expect(f.crate(next!).shipId).toBe(STATION);
   });
 
+  it("takes a stack of crates down from the top", () => {
+    const [spot] = f.crates(1),
+      { x, y } = f.crate(spot!);
+    f.db.shipCargoContainer.id.delete(spot);
+    f.db.inventoryItem.id.delete(`item-${spot}`);
+    const [low, high] = [0, 1].map(() => {
+      placeCargoContainer(f.ctx(), {
+        shipId: "ship",
+        deckId: DECK,
+        sizeClass: "cargo-crate-small",
+        x,
+        y,
+        quarterTurns: 0,
+        label: "",
+        expectedRevision: f.db.ship.id.find("ship").revision,
+        operationId: f.op(),
+      });
+      return f.db.shipCargoContainer.rows.at(-1);
+    });
+    expect([low.baseZM, high.baseZM]).toEqual([0, 1]);
+    f.release([low.id, high.id]);
+    f.run(1);
+    // The crate below is not in the way of the one that stands on it.
+    expect(f.note(high.id)).toBe("");
+    expect(f.job(high.id)).toBeDefined();
+    expect(f.job(low.id)).toBeUndefined();
+    f.run(100);
+    expect(f.crate(high.id).shipId).toBe(STATION);
+    expect(f.crate(low.id).shipId).toBe(STATION);
+  });
+
   it("waits behind a shut door", () => {
     const [id] = f.crates(1);
     f.setDoor(false);
