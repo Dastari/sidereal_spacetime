@@ -141,6 +141,27 @@ describe("full shop", () => {
     f.click("shop-back");
     expect(f.find("shop-good-pistol")).toBeTruthy();
   });
+  it("leaves the card readable on a phone held sideways", () => {
+    for (const size of [
+      [844, 390],
+      [640, 360],
+    ] as [number, number][])
+      for (const patch of [
+        {},
+        { notice: { text: "Bought: Rifle", tone: "success" as const } },
+      ]) {
+        const f = open("weapons", size, patch);
+        const shop = f.window as ReturnType<typeof createShopWindow>;
+        shop.show("rifle");
+        f.paint();
+        const buy = f.find("shop-buy").rect,
+          choice = f.find("Uncommon").rect;
+        const where = `${size} ${patch.notice?.text ?? ""}`;
+        expect(buy.y - (choice.y + choice.h), where).toBeGreaterThan(100);
+        expect(buy.y + buy.h, where).toBeLessThanOrEqual(size[1]);
+        expect(choice.x + choice.w, where).toBeLessThanOrEqual(size[0]);
+      }
+  });
   it("offers trying on only for clothes and armour", () => {
     expect(open("weapons").ui.hits.some((h) => h.id === "shop-try")).toBe(
       false,

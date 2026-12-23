@@ -442,7 +442,10 @@ export function createShopWindow(
   function paint(ui: CanvasUI, r: Rect) {
     const view = read();
     const control = controlHeight(ui);
-    const front = { x: r.x, y: r.y, w: r.w, h: 52 };
+    const wide = r.w >= 700;
+    // A phone held sideways: every row counts, so two of them share one.
+    const low = r.h < 360 && r.w >= 560;
+    const front = { x: r.x, y: r.y, w: r.w, h: low ? 44 : 52 };
     drawShopFront(
       ui,
       front,
@@ -450,52 +453,58 @@ export function createShopWindow(
       "shop",
       view.allowance ? actions.allowance : undefined,
     );
-    let y = r.y + 60;
-    drawTabs(
-      ui,
-      "shop-mode",
-      { x: r.x, y, w: Math.min(r.w, 230), h: control },
-      {
-        variant: "pill",
-        items: [
-          { id: "buy", label: "Buy", icon: iconPainter("cart") },
-          {
-            id: "sell",
-            label: "Sell",
-            icon: iconPainter("credits"),
-            count: view.resale.length,
-          },
-        ],
-        value: mode,
-        change: (id) => {
-          mode = id as typeof mode;
-          opened = false;
-          ui.invalidate();
+    let y = front.y + front.h + 8;
+    const modes = { x: r.x, y, w: Math.min(r.w, 230), h: control };
+    drawTabs(ui, "shop-mode", modes, {
+      variant: "pill",
+      items: [
+        { id: "buy", label: "Buy", icon: iconPainter("cart") },
+        {
+          id: "sell",
+          label: "Sell",
+          icon: iconPainter("credits"),
+          count: view.resale.length,
         },
+      ],
+      value: mode,
+      change: (id) => {
+        mode = id as typeof mode;
+        opened = false;
+        ui.invalidate();
       },
-    );
+    });
+    y += control + 10;
     if (view.notice) {
-      const x = r.x + Math.min(r.w, 230) + 14;
-      drawText(ui, view.notice.text, x, y + (control - 15) / 2, {
+      const x = low ? r.x : modes.x + modes.w + 14;
+      const top = low ? y : modes.y + (control - 15) / 2;
+      drawText(ui, view.notice.text, x, top, {
         size: 15,
         color: view.notice.tone === "success" ? palette.green : palette.red,
         width: Math.max(0, r.x + r.w - x),
       });
+      if (low) y += 22;
     }
-    y += control + 10;
     const body = { x: r.x, y, w: r.w, h: r.y + r.h - y };
-    const wide = r.w >= 700;
     const panel = wide ? 344 : r.w;
     const left = wide ? { ...body, w: body.w - panel - 17 } : body;
+    const under = { y: body.y + control + 8, h: body.h - control - 8 };
     const right = wide
       ? { ...body, x: body.x + body.w - panel, w: panel }
-      : { ...body, y: body.y + control + 8, h: body.h - control - 8 };
+      : { ...body, ...(low ? {} : under) };
+    /** The row with the way back and the choice of quality. */
+    const barX = wide ? right.x : low ? modes.x + modes.w + 8 : body.x;
+    const bar = {
+      x: barX,
+      y: low ? modes.y : body.y,
+      w: r.x + r.w - barX,
+      h: control,
+    };
     const back = () => {
       drawButton(
         ui,
         "shop-back",
         "Back",
-        { x: body.x, y: body.y, w: BACK_W, h: control },
+        { ...bar, w: BACK_W },
         () => {
           opened = false;
           figure?.release();
@@ -616,11 +625,11 @@ export function createShopWindow(
     let room = right;
     if (choice.length > 1) {
       // Beside the way back on a narrow screen, above the card on a wide one.
-      const x = wide ? right.x : body.x + BACK_W + 8;
+      const used = wide ? 0 : BACK_W + 8;
       drawTabs(
         ui,
         "shop-quality",
-        { x, y: body.y, w: right.x + right.w - x, h: control },
+        { ...bar, x: bar.x + used, w: bar.w - used },
         {
           variant: "pill",
           items: choice.map((v) => ({
@@ -635,8 +644,7 @@ export function createShopWindow(
           },
         },
       );
-      if (wide)
-        room = { ...right, y: right.y + control + 8, h: right.h - control - 8 };
+      if (wide && !low) room = { ...right, ...under };
     }
     details(ui, room, view, current);
   }
@@ -678,8 +686,9 @@ export function createShopWindow(
       adopt(ui);
       const view = read();
       const w = Math.min(980, ui.width - 24),
-        h = Math.min(660, ui.height - 92);
-      const rect = { x: (ui.width - w) / 2, y: 56, w, h };
+        low = ui.height < 480,
+        h = Math.min(660, ui.height - (low ? 12 : 92));
+      const rect = { x: (ui.width - w) / 2, y: low ? 6 : 56, w, h };
       if (!manager.isOpen("shop")) manager.open("shop", rect);
       manager.draw(
         [
