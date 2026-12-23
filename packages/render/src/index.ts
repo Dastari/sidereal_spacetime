@@ -119,7 +119,12 @@ import {
   createGraphicsSettings,
   type GraphicsSettings,
 } from "./graphics-settings";
-import { createCombatAim, crewCursorYaw } from "./combat-aim";
+import {
+  createCombatAim,
+  crewCursorYaw,
+  deckAimOf,
+  SHOT_HEIGHT_M,
+} from "./combat-aim";
 import { createCrewLocomotion, createDeckMotion } from "./crew/crew-locomotion";
 import { createWalkPrediction, type WalkCommand } from "./crew/walk-prediction";
 import type { DeckCollisionFrame } from "@sidereal/sim/construction-collision";
@@ -1401,6 +1406,18 @@ async function buildWorld(
       return body === undefined && drone === undefined
         ? structure
         : Math.min(body ?? limit, drone ?? limit);
+    });
+    aim.setSurface((origin, direction) => {
+      const built = stationVessel?.cursor(
+          shipRoot,
+          state.constructionDeckId,
+          origin,
+          direction,
+        ),
+        drone = stationVessel && arenaDrones.cursor(origin, direction);
+      return built === undefined || drone === undefined
+        ? (built ?? drone)
+        : Math.min(built, drone);
     });
     return aim;
   }
@@ -2801,6 +2818,15 @@ async function buildWorld(
       Math.min(engine.getDeltaTime() / 1000, 0.1),
       state.combat?.range ?? 60,
       laserTarget,
+      stationVessel &&
+        Vector3.TransformCoordinates(
+          new Vector3(
+            displayed.localX,
+            walkingElevation + SHOT_HEIGHT_M,
+            -displayed.localY,
+          ),
+          shipRoot.computeWorldMatrix(true),
+        ),
     );
     localGlow.sync();
   });
@@ -3556,11 +3582,7 @@ async function buildWorld(
       if (state.eva) return;
       const cursor = pointerTarget();
       if (!cursor) return;
-      return {
-        aimAngle: cursor.angle,
-        aimDistance: cursor.horizontal,
-        aimHeight: Math.max(0, Math.min(4, cursor.height)),
-      };
+      return deckAimOf(cursor);
     },
     aimDirection() {
       return pointerTarget()?.angle;
