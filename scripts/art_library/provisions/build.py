@@ -32,15 +32,15 @@ from sides import openings, seal  # noqa: E402
 OUT = ROOT / "assets/runtime/crew/field-items-r001/field"
 LIST = ROOT / "packages/content/src/field-items.catalog.json"
 DM = 0.1
-# Name: sRGB colour, roughness, metal.
+# Name: sRGB colour, roughness, metal. No real metal: a room without reflections would show it black.
 COLOURS = {
-    "white": ("#f4efe4", 0.55, 0), "paper": ("#d9b382", 0.8, 0), "ink": ("#23262e", 0.6, 0), "steel": ("#b9c0ca", 0.35, 1),
+    "white": ("#f4efe4", 0.55, 0), "paper": ("#d9b382", 0.8, 0), "ink": ("#23262e", 0.6, 0), "steel": ("#c3cad4", 0.3, 0),
     "red": ("#d8382e", 0.45, 0), "broth": ("#c9772a", 0.3, 0), "noodle": ("#f6cf6b", 0.6, 0), "leaf": ("#4fae3c", 0.6, 0),
     "yolk": ("#ffab1f", 0.45, 0), "wood": ("#a8683a", 0.7, 0), "dough": ("#fbeed3", 0.6, 0), "green": ("#2f8f57", 0.45, 0),
     "stew": ("#8a3d1c", 0.4, 0), "bean": ("#e3a04c", 0.45, 0), "bread": ("#eac58a", 0.75, 0), "tomato": ("#e2432f", 0.5, 0),
     "blue": ("#2f74d0", 0.4, 0), "oat": ("#c98f4b", 0.85, 0), "nut": ("#6f4022", 0.8, 0), "coffee": ("#4a2a1b", 0.5, 0),
     "mint": ("#bfe3c4", 0.45, 0), "water": ("#6cc4f2", 0.15, 0), "orange": ("#ff8a1c", 0.35, 0), "lemon": ("#ffe04a", 0.4, 0),
-    "violet": ("#9a4be0", 0.15, 0), "gold": ("#f0b840", 0.3, 1),
+    "violet": ("#9a4be0", 0.15, 0), "gold": ("#f3b22e", 0.3, 0),
 }
 forms.mesh.SLOTS, forms.mesh.PINNED = tuple(COLOURS), {}
 planes.GAP, planes.LIFT, planes.LEAST = 0.006, 0.012, 5e-3

@@ -36,8 +36,8 @@
       "cells": [2, 1]
     },
     "item.drink_citrus_fizz": {
-      "sha256": "05a8c8d6ea6bf0770c11e535298cadcc098b9044a29b708e02f4c78d275748fc",
-      "model": "65b4ffb681367e6080e194838bd5a07fe02f9a58acad466125cf2e426623d791",
+      "sha256": "658a88f84968b54f08f90f141386e627f1625227c3ace531d98694e3d02ca991",
+      "model": "e651ed775a99aeb89eb2f6afbd330b2e21680bf9903fedd44882a82d9cd5dd5c",
       "cells": [1, 1]
     },
     "item.drink_coffee": {
@@ -46,8 +46,8 @@
       "cells": [1, 1]
     },
     "item.drink_ring_tonic": {
-      "sha256": "e68cd46ea63db6356ef1270a49eda3988e305c426ebf0f5fbdbd0ec08d98b6a5",
-      "model": "dc3aded1b80726875c2a0fc5416add4136acdde73bd53321c9ded316c0cb7f44",
+      "sha256": "b10cffaaf907a88ef566a95f97172ffedb6508ba72c7b145b74c815ce269cd62",
+      "model": "32fe87a3622a8af95c6a196c7994d679f8ba74e6d81a29c4de247b237f1ab148",
       "cells": [1, 1]
     },
     "item.drink_tea": {
@@ -77,8 +77,8 @@
       "cells": [2, 1]
     },
     "item.food_bean_stew": {
-      "sha256": "f6194158e4c1511c39e3a8de4ae5d8b404a138d9bebdbc2e03b5e4a4bae8f1b5",
-      "model": "f0648aa587f1950cbf66d6b0d3cd5561c12621e59c454c6a55d4010db46f7a35",
+      "sha256": "d1dc3e4eaf5af25f13d4f1893e35b89899e50b523e87f73abc5c506b43b53d06",
+      "model": "3583bcae063fc1dcad09a59ed44a4605495488196bcabba60b29044d5d26d8fb",
       "cells": [1, 1]
     },
     "item.food_dumplings": {

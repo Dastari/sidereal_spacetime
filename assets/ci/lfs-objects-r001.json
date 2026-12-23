@@ -25342,8 +25342,8 @@
     },
     {
       "path": "assets/ci/field-food-r001-lfs.tar.xz",
-      "bytes": 155888,
-      "sha256": "82e3a0ec0ddde12133964f54fa2c15c96a3474b22397941ec0e2e91e461e649d",
+      "bytes": 155756,
+      "sha256": "db71f015bca949c8053594959bb5130037191477a10e88c1de6925fac024d12d",
       "status": "provisional, not owner-approved; CI-only runtime fixtures",
       "objects": [
         {
@@ -25351,12 +25351,20 @@
           "bytes": 13700
         },
         {
-          "sha256": "05a8c8d6ea6bf0770c11e535298cadcc098b9044a29b708e02f4c78d275748fc",
-          "bytes": 6236
-        },
-        {
           "sha256": "1d73927925f0fdb493e134f38191c2f360750e4f8ff56360045ccb1abdb73e3e",
           "bytes": 29636
+        },
+        {
+          "sha256": "231d6ed71872e118016cd9b12b427257ec0a2636cc478fa2fa7f6ee5b8a1a97b",
+          "bytes": 15676
+        },
+        {
+          "sha256": "32fe87a3622a8af95c6a196c7994d679f8ba74e6d81a29c4de247b237f1ab148",
+          "bytes": 32968
+        },
+        {
+          "sha256": "3583bcae063fc1dcad09a59ed44a4605495488196bcabba60b29044d5d26d8fb",
+          "bytes": 51856
         },
         {
           "sha256": "3bc833fbd0a3859d852056791ffae3e74cb37179c8cb459e30c685caef241bca",
@@ -25387,8 +25395,8 @@
           "bytes": 28248
         },
         {
-          "sha256": "65b4ffb681367e6080e194838bd5a07fe02f9a58acad466125cf2e426623d791",
-          "bytes": 31316
+          "sha256": "658a88f84968b54f08f90f141386e627f1625227c3ace531d98694e3d02ca991",
+          "bytes": 6287
         },
         {
           "sha256": "6a89715efea4e6feb137d899bac4de5e49205f1ee4110e131116c60dc08bab4b",
@@ -25403,28 +25411,28 @@
           "bytes": 43968
         },
         {
-          "sha256": "ac2ecec44c31a133788a23453b4beae213ec66ef609bd9fa7d34f5c84ebb7811",
-          "bytes": 22864
-        },
-        {
           "sha256": "ac32b9e7f16b43b6f0704fd9f04e85373ab35650786e81b8a4f7b7c3b80beec3",
           "bytes": 21660
+        },
+        {
+          "sha256": "b10cffaaf907a88ef566a95f97172ffedb6508ba72c7b145b74c815ce269cd62",
+          "bytes": 6366
+        },
+        {
+          "sha256": "b10dadabe70ee15dde8388b3c5f63afb0726f987e4292c72690f89a620da93a9",
+          "bytes": 37468
         },
         {
           "sha256": "bc48ca108f8194bd666709d097b085b2387db8a766859615f1da33eb5ff57dca",
           "bytes": 17340
         },
         {
-          "sha256": "bea0310550afb98a143ce82443a2753af11bb7e40b3f07177492a896e72c0bc3",
-          "bytes": 37468
+          "sha256": "c12d97593cc62aeffd2085b925dcf511798d3ca4313afd92f4996f173c16d692",
+          "bytes": 22864
         },
         {
           "sha256": "c502495211662676328a400f3efe99d92784df69aea24ee162273df4e185c1ff",
           "bytes": 21364
-        },
-        {
-          "sha256": "c6bfe41c026f2d6f66265f4bc6c730c6e291ae6cebfce6756ac589c7d269bc6c",
-          "bytes": 15680
         },
         {
           "sha256": "c82ef647bef5a8f22bfd7b9b2cdc51013babcbed2fab40fa1ae2afdf284ae881",
@@ -25435,32 +25443,24 @@
           "bytes": 5575
         },
         {
+          "sha256": "d1dc3e4eaf5af25f13d4f1893e35b89899e50b523e87f73abc5c506b43b53d06",
+          "bytes": 7851
+        },
+        {
           "sha256": "d5bdf5aada946f59cea87cdb577426905b97bac49a2a3831937919d61526cc2c",
           "bytes": 63752
         },
         {
-          "sha256": "dc3aded1b80726875c2a0fc5416add4136acdde73bd53321c9ded316c0cb7f44",
-          "bytes": 32972
-        },
-        {
-          "sha256": "e68cd46ea63db6356ef1270a49eda3988e305c426ebf0f5fbdbd0ec08d98b6a5",
-          "bytes": 6399
+          "sha256": "e651ed775a99aeb89eb2f6afbd330b2e21680bf9903fedd44882a82d9cd5dd5c",
+          "bytes": 31316
         },
         {
           "sha256": "ef4bcac612f1ee6f031bb959dfca7ceaed09c74a68976322bd27b6711461fe59",
           "bytes": 42432
         },
         {
-          "sha256": "f0648aa587f1950cbf66d6b0d3cd5561c12621e59c454c6a55d4010db46f7a35",
-          "bytes": 51856
-        },
-        {
           "sha256": "f09e65413bd670f44e9ae177c47b24d24db324eeef5429489bf4d6081a07ce2b",
           "bytes": 8971
-        },
-        {
-          "sha256": "f6194158e4c1511c39e3a8de4ae5d8b404a138d9bebdbc2e03b5e4a4bae8f1b5",
-          "bytes": 7838
         },
         {
           "sha256": "fa158b5da8fd66527e2fe1b9a746d23f6d4d71a9580ca809e09267f19d51f3da",
