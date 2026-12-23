@@ -21,5 +21,7 @@ export default __t.row({
   nearM: __t.f64().name("near_m"),
   farM: __t.f64().name("far_m"),
   heightM: __t.f64().name("height_m"),
+  highNearM: __t.f64().name("high_near_m"),
+  highFarM: __t.f64().name("high_far_m"),
   quick: __t.bool(),
 });

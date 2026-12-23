@@ -1383,6 +1383,8 @@ export const CrewStance = __t.object("CrewStance", {
   nearM: __t.f64(),
   farM: __t.f64(),
   heightM: __t.f64(),
+  highNearM: __t.f64(),
+  highFarM: __t.f64(),
   quick: __t.bool(),
 });
 export type CrewStance = __Infer<typeof CrewStance>;
@@ -1398,6 +1400,8 @@ export const CrewStanceReading = __t.object("CrewStanceReading", {
   nearM: __t.f64(),
   farM: __t.f64(),
   heightM: __t.f64(),
+  highNearM: __t.f64(),
+  highFarM: __t.f64(),
   quick: __t.bool(),
 });
 export type CrewStanceReading = __Infer<typeof CrewStanceReading>;
