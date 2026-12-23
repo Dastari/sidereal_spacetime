@@ -14,6 +14,7 @@ import { ARSENAL_PARTS } from "./crew-arsenal";
 import { type ItemQuality, QUALITY_PRICE, uniqueQuality } from "./item-rolls";
 import { rollModel } from "./roll-models";
 import { provision } from "./provisions";
+import { REPAIR_PART_PRICE, shipPartPrice } from "./goods-prices";
 import { SHIP_AMMO_DEFINITIONS, shipAmmoPrice } from "./ship-ammunition";
 import { shipPart } from "./ship-part-items";
 import { AMMO_ITEM_IDS } from "./weapon-ammunition";
@@ -196,10 +197,12 @@ export function basePrice(
 ): number {
   const goods = shopGoods(d);
   const weapon = LAB_WEAPONS[d.id];
+  const part = shipPart(d.id);
   const own =
     provision(d.id)?.price ??
     roundPrice(d.id) ??
-    shipPart(d.id)?.economy.costCredits ??
+    (part && shipPartPrice(part)) ??
+    REPAIR_PART_PRICE[d.id] ??
     FIXED_PRICE[d.id];
   let price: number;
   if (own !== undefined) price = own;
