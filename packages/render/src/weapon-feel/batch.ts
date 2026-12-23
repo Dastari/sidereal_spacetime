@@ -43,6 +43,33 @@ export const enum Part {
   Outer = 10,
 }
 
+interface Place {
+  x: number;
+  y: number;
+  z: number;
+}
+export interface RibbonEnd {
+  at: Place;
+  /** Unit direction of the curve here. */
+  way: Place;
+  /** Half width, metres. */
+  wide: number;
+  strong: number;
+}
+/** A unit direction in one number that a 32-bit float holds exactly. */
+export function packDirection({ x, y, z }: Place) {
+  const l = Math.abs(x) + Math.abs(y) + Math.abs(z) || 1;
+  let u = x / l,
+    v = y / l;
+  if (z < 0)
+    [u, v] = [
+      (1 - Math.abs(v)) * (u < 0 ? -1 : 1),
+      (1 - Math.abs(u)) * (v < 0 ? -1 : 1),
+    ];
+  const cell = (n: number) => Math.round((n + 1) * 2047.5);
+  return cell(u) * 4096 + cell(v);
+}
+
 const softVertex = `
 precision highp float;
 attribute vec3 position;
@@ -56,6 +83,14 @@ uniform mat4 projection;
 varying vec4 vCoord;
 varying vec4 vTint;
 varying vec4 vLook;
+// A unit direction folded onto a square, 12 bits a side: see packDirection.
+vec3 direction(float v){
+  float high=floor(v/4096.0);
+  vec2 e=vec2(high,v-high*4096.0)/2047.5-1.0;
+  vec3 n=vec3(e,1.0-abs(e.x)-abs(e.y));
+  if(n.z<0.0) n.xy=(1.0-abs(n.yx))*vec2(n.x<0.0?-1.0:1.0,n.y<0.0?-1.0:1.0);
+  return normalize(n);
+}
 void main(){
   float shape=floor(fxPlace.w);
   float hot=fract(fxPlace.w)/0.98;
@@ -85,8 +120,12 @@ void main(){
     float at=mix(-fxSize.x,len+fxSize.x,t);
     float wide=fxSize.x;
     if(shape>23.5){
-      // A ribbon piece stops at its ends, and carries the width and strength of both.
+      // A ribbon piece carries the width, strength and direction of both its ends, so it shares
+      // each edge with its neighbour: no gap and no overlap.
+      vec3 way=(view*world*vec4(direction(t<0.5?fxSize.z:fxSize.w),0.0)).xyz;
       at=len*t;
+      side=cross(way,normalize(tail+dir*at));
+      side=side/max(length(side),0.02);
       wide=mix(fxSize.y,fxSize.x,t);
       age=mix(fxAxis.w,1.0,t);
     }
@@ -600,6 +639,35 @@ export function createFeelBatch(
       d[at + 10] = b;
       // Real pieces are far shorter than 0.5 m, so the length can carry the flag.
       d[at + 11] = Math.min(0.49, length) + (chip ? 2 : 0);
+    },
+    /** One piece of a curve, for this frame. Strength is 0..1 at each end. */
+    ribbon(
+      a: RibbonEnd,
+      b: RibbonEnd,
+      color: { r: number; g: number; b: number },
+      hot: number,
+      power: number,
+    ) {
+      if (!(b.strong > 0)) return;
+      this.soft(
+        Shape.Ribbon,
+        hot,
+        a.at.x,
+        a.at.y,
+        a.at.z,
+        b.at.x - a.at.x,
+        b.at.y - a.at.y,
+        b.at.z - a.at.z,
+        a.strong / b.strong,
+        color.r,
+        color.g,
+        color.b,
+        power * b.strong,
+        b.wide,
+        a.wide,
+        packDirection(a.way),
+        packDirection(b.way),
+      );
     },
     /** Upload this frame's instances. Returns how many of each were drawn. */
     flush(time: number) {

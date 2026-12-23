@@ -19,7 +19,7 @@ import {
 } from "@sidereal/content/weapon-feel";
 import { createLocalLightBudget } from "../local-light-budget";
 import type { WeaponEvent } from "../weapon-events";
-import { Shape } from "./batch";
+import { packDirection, Shape } from "./batch";
 import { createCameraKick, MAX_KICK_M } from "./camera-kick";
 import {
   createDroneHits,
@@ -652,29 +652,24 @@ describe("stun gun, baton and grenade", () => {
       );
       tick(Math.round(0.15 * rate));
       const arc = drawn.at(-1)!;
-      expect(arc.length).toBeGreaterThan(8);
-      expect(arc.length).toBeLessThanOrEqual(24);
+      expect(arc.length).toBeGreaterThan(16);
+      expect(arc.length).toBeLessThanOrEqual(48);
+      const start = (r: number[]) => new Vector3(r[0], r[1], r[2]);
+      const along = (r: number[]) => new Vector3(r[4], r[5], r[6]);
       for (let i = 1; i < arc.length; i++) {
-        const [a, b] = [arc[i - 1], arc[i]].map(
-          (r) => new Vector3(r[4], r[5], r[6]),
+        const [a, b] = [arc[i - 1], arc[i]];
+        // Each piece starts where the last one ends, as wide, as strong and facing the same way.
+        expect(Vector3.Distance(start(a).add(along(a)), start(b))).toBeLessThan(
+          1e-4,
         );
-        const from = new Vector3(
-          ...(arc[i - 1].slice(0, 3) as [number, number, number]),
-        );
-        // Each piece starts where the last one ends, with the width and strength it ended with.
-        expect(
-          Vector3.Distance(
-            from.add(a),
-            new Vector3(...(arc[i].slice(0, 3) as [number, number, number])),
-          ),
-        ).toBeLessThan(1e-4);
-        expect(arc[i][13]).toBeCloseTo(arc[i - 1][12], 4);
-        expect(arc[i][7] * arc[i][11]).toBeCloseTo(arc[i - 1][11], 4);
+        expect(b[13]).toBeCloseTo(a[12], 4);
+        expect(b[7] * b[11]).toBeCloseTo(a[11], 4);
+        expect(b[14]).toBe(a[15]);
         // No corner to be seen.
-        expect(Vector3.Dot(a.normalize(), b.normalize())).toBeGreaterThan(
-          Math.cos(0.26),
-        );
-        expect(arc[i][11]).toBeGreaterThan(arc[i - 1][11]);
+        expect(
+          Vector3.Dot(along(a).normalize(), along(b).normalize()),
+        ).toBeGreaterThan(Math.cos(0.2));
+        expect(b[11]).toBeGreaterThan(a[11]);
       }
       expect(arc[0][12]).toBeLessThan(0.5 * Math.max(...arc.map((r) => r[12])));
       // It lies on the circle the tip took, also between the frames.
@@ -688,6 +683,30 @@ describe("stun gun, baton and grenade", () => {
       expect(player.stats().core).toBe(0);
     },
   );
+  it("packs a direction into one float and back", () => {
+    // The same steps as `direction` in the shader.
+    const open = (v: number) => {
+      const high = Math.floor(v / 4096);
+      const e = [high, v - high * 4096].map((c) => c / 2047.5 - 1);
+      const n = new Vector3(e[0], e[1], 1 - Math.abs(e[0]) - Math.abs(e[1]));
+      if (n.z < 0)
+        n.set(
+          (1 - Math.abs(e[1])) * (e[0] < 0 ? -1 : 1),
+          (1 - Math.abs(e[0])) * (e[1] < 0 ? -1 : 1),
+          n.z,
+        );
+      return n.normalize();
+    };
+    for (let i = 0; i < 400; i++) {
+      const z = 1 - (2 * (i + 0.5)) / 400,
+        r = Math.sqrt(1 - z * z),
+        a = i * 2.39996;
+      const way = new Vector3(r * Math.cos(a), r * Math.sin(a), z);
+      const packed = packDirection(way);
+      expect(Math.fround(packed)).toBe(packed);
+      expect(Vector3.Dot(open(packed), way)).toBeGreaterThan(0.99999);
+    }
+  });
   it("a swing at nothing strikes nothing", () => {
     const { player, kinds } = listen();
     player.swing({

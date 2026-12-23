@@ -114,8 +114,6 @@ export function createCloseEffects(kit: EffectKit) {
     let points: TrailPoint[] = [];
     let clock = 0;
     kit.each((dt) => {
-      // Standing still in time: the last pieces are still there.
-      if (!dt) return true;
       clock += dt;
       const now = clock < seconds ? read() : undefined;
       if (now) {
@@ -129,36 +127,18 @@ export function createCloseEffects(kit: EffectKit) {
       // One point past the end keeps the bend of the last piece.
       while (points.length > 2 && clock - points[1].time > look.tailS)
         points.shift();
-      const curve = trailCurve(points, kit.reduced() ? 10 : 24);
-      /** Width and strength left at a point; the very front is narrow, like the edge that made it. */
-      const at = (time: number) => {
-        const left = Math.max(0, 1 - (clock - time) / look.tailS);
+      const ends = trailCurve(points, kit.reduced() ? 16 : 48).map((p) => {
+        const left = Math.max(0, 1 - (clock - p.time) / look.tailS);
         return {
+          at: p.at,
+          way: p.way,
+          // The very front is narrow, like the edge that made it.
           wide: look.size * left ** 0.8 * Math.min(1, 0.45 + (1 - left) * 4),
           strong: left ** 1.5,
         };
-      };
-      for (let i = 1; i < curve.length; i++) {
-        const [a, b] = [curve[i - 1], curve[i]];
-        const tail = at(a.time),
-          head = at(b.time);
-        if (!head.strong) continue;
-        add(Shape.Ribbon, look.color, {
-          hot: look.hot,
-          x: a.at.x,
-          y: a.at.y,
-          z: a.at.z,
-          ax: b.at.x - a.at.x,
-          ay: b.at.y - a.at.y,
-          az: b.at.z - a.at.z,
-          size: head.wide,
-          tall: tail.wide / head.wide,
-          roll: tail.strong / head.strong,
-          power: look.power * head.strong,
-          // Drawn anew each frame.
-          life: 1e-6,
-        });
-      }
+      });
+      for (let i = 1; i < ends.length; i++)
+        kit.ribbon(ends[i - 1], ends[i], look.color, look.hot, look.power);
       return now
         ? true
         : points.length > 0 && clock - points.at(-1)!.time < look.tailS;
