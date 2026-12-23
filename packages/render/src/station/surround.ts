@@ -17,6 +17,7 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import type { StationPoint } from "@sidereal/content/station-plan";
+import { berthFrame, berthHoldsShip } from "@sidereal/sim/station-docking";
 import type { CompiledStation } from "@sidereal/sim/station-structure";
 import { setMeshRole } from "../mesh-roles";
 import { stationWallIsLow } from "./layout";
@@ -42,12 +43,16 @@ const ROOMS = 32,
   WALL_M = 0.6,
   /** Signs stand above the walls. */
   ABOVE_M = 3,
-  /** From the glass to the middle of a gate beside it. */
-  GATE_M = 2,
-  /** How far out a docked ship reaches. */
-  SHIP_M = 75,
+  /** Beside its gate and out from the wall, with the way there: what the
+   * largest ship that a berth takes needs. */
+  SHIP_M = { S: [12, 45], M: [16, 60], L: [28, 80], XL: [40, 110] },
+  /** The same for its height, seen from above. */
+  SHIP_TOP_M = 5,
   /** Going out, ships and the station itself are there at once and the far sky fades in. */
   NEARBY_M = 260;
+
+/** Berths with a ship that are kept in view at once. */
+const SHIPS = 16;
 
 const vertexSource = `precision highp float;
 attribute vec3 position;
@@ -60,6 +65,8 @@ void main() {
 const fragmentSource = `precision highp float;
 varying vec4 vFar;
 uniform mat4 toClip;
+uniform vec4 shipPlace[${SHIPS}];
+uniform vec4 shipSize[${SHIPS}];
 uniform vec3 eye;
 uniform vec4 look; // black 0..1, half depth range, near depth, distance without rooms
 uniform vec3 counts;
@@ -97,7 +104,6 @@ void main() {
       leaves = max(leaves,(size.w-eye.y)/dir.y);
   }
   float clear = 0.0;
-  float ships = 0.0, below = 0.0;
   for (int i=0;i<${OPENINGS};i++) {
     if (float(i)>=counts.y) break;
     vec4 ends = openingEnds[i], size = openingSize[i];
@@ -114,18 +120,22 @@ void main() {
       if (t>0.0&&hit.y>size.x&&hit.y<size.z&&u>0.0&&u<width
         &&dot(eye.xz+dir.xz*leaves-ends.xy,out2)<1.2) clear = max(clear,size.y);
     }
-    // The floor in front of the opening, a little wider with the distance.
-    vec2 at = eye.xz+dir.xz*((size.x-eye.y)/dir.y)-ends.xy;
-    float away = dot(at,out2), side = abs(dot(at,along)-width*0.5)-width*0.5;
-    if (dir.y<0.0&&away>0.0&&away<${SHIP_M.toFixed(1)}&&side<${GATE_M.toFixed(1)}+away*0.35&&size.y>0.5) {
-      ships = 1.0;
-      below = min(below,size.x);
-    }
+  }
+  // A docked ship and its collar stand on black.
+  float under = 0.0;
+  for (int i=0;i<${SHIPS};i++) {
+    vec4 place = shipPlace[i], size = shipSize[i];
+    if (size.x<=0.0||dir.y>=0.0) break;
+    float ground = (size.z-eye.y)/dir.y;
+    vec2 at = eye.xz+dir.xz*ground-place.xy;
+    float away = dot(at,place.zw), side = abs(dot(at,vec2(-place.w,place.z)));
+    if (away>-${SHIP_TOP_M.toFixed(1)}&&away<size.y&&side<size.x)
+      under = max(under,ground-${BELOW_SHIPS_M.toFixed(1)}/dir.y);
   }
   float alpha = look.x*(1.0-clear);
   if (alpha<0.002) discard;
   float reach = leaves>0.0 ? leaves : look.w;
-  if (ships>0.0) reach = max(reach,(below-${BELOW_SHIPS_M.toFixed(1)}-eye.y)/dir.y);
+  if (under>0.0) reach = max(reach,under);
   float depth = look.z;
   if (reach>0.0) {
     vec4 at = toClip*vec4(eye+dir*reach,1.0);
@@ -147,6 +157,10 @@ export function createStationSurround(scene: Scene) {
     pits = 0;
   /** How far each opening has faded in. */
   let openings: (SpaceOpening & { shown: number; drawn: boolean })[] = [];
+  /** Berths that hold a ship, and those of them at a room in view. */
+  let held: readonly string[] = [],
+    ships = 0,
+    shipsOf = "";
   const local = new Matrix(),
     toClip = new Matrix(),
     fromClip = new Matrix(),
@@ -173,6 +187,8 @@ export function createStationSurround(scene: Scene) {
           "pitSize",
           "openingEnds",
           "openingSize",
+          "shipPlace",
+          "shipSize",
         ],
         needAlphaBlending: true,
       },
@@ -181,6 +197,8 @@ export function createStationSurround(scene: Scene) {
     // Sparks, dust and engine light outside come later and stay behind it.
     material.forceDepthWrite = true;
     material.alphaMode = Constants.ALPHA_COMBINE;
+    for (const name of ["shipPlace", "shipSize"])
+      material.setArray4(name, fill([], SHIPS));
     mesh = setMeshRole(new Mesh("station-surround", scene), "effect");
     const data = new VertexData();
     data.positions = [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0];
@@ -276,7 +294,47 @@ export function createStationSurround(scene: Scene) {
     );
   }
 
+  function setShips(inside: StationInside | undefined) {
+    const plan = inside?.station.plan,
+      near = (plan?.berths ?? [])
+        .filter(
+          ({ id, room }) => held.includes(id) && inside!.visible.has(room),
+        )
+        .slice(0, SHIPS),
+      key = near.map(({ id }) => id).join();
+    if (key === shipsOf) return false;
+    shipsOf = key;
+    ships = near.length;
+    const frames = near.map((berth) => berthFrame(plan!, berth));
+    material!.setArray4(
+      "shipPlace",
+      fill(
+        frames.flatMap(({ at, out }) => [at[0], -at[1], out[0], -out[1]]),
+        SHIPS,
+      ),
+    );
+    material!.setArray4(
+      "shipSize",
+      fill(
+        near.flatMap(({ room, maxClass }) => [
+          ...SHIP_M[maxClass],
+          inside!.station.decks.get(inside!.station.rooms.get(room)!.deck)!
+            .elevationM,
+          0,
+        ]),
+        SHIPS,
+      ),
+    );
+    return true;
+  }
+
   return {
+    /** The berths of the station; a ship that one of them holds stays in view. */
+    berths(state: readonly { berthId: string; phase: string }[] | undefined) {
+      held = (state ?? [])
+        .filter(({ phase }) => berthHoldsShip(phase))
+        .map(({ berthId }) => berthId);
+    },
     /** Before the rooms show, so that no picture waits for the shader. */
     prepare() {
       if (mesh) return;
@@ -306,6 +364,7 @@ export function createStationSurround(scene: Scene) {
         setRooms(inside);
         changed = true;
       }
+      if (setShips(inside)) changed = true;
       // Both in the station frame.
       root.computeWorldMatrix(true).invertToRef(local);
       Vector3.TransformCoordinatesToRef(camera.globalPosition, local, eye);
@@ -396,7 +455,7 @@ export function createStationSurround(scene: Scene) {
     },
     /** Nothing outside can be seen, so it need not be drawn. */
     get complete() {
-      return dark === 1 && !openings.length;
+      return dark === 1 && !openings.length && !ships;
     },
     /** No glass or mouth shows the sky; a docked ship may still be seen. */
     get skyless() {
