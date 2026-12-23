@@ -597,6 +597,30 @@ describe("powered hull airlock", () => {
     },
   );
 
+  it("keeps air and writes nothing when a world step comes late (#758)", () => {
+    const { ctx, advanceMicros, pressure, solve } = openWren();
+    advanceMicros(50_000n);
+    stepShipAtmospheres(ctx);
+    const { rows } = ctx.db.prefabCompartmentAtmosphere,
+      [settled] = rows;
+    expect(settled).toMatchObject({ powered: true });
+    // The last solve is 0.4 s old, then on time again.
+    advanceMicros(400_000n);
+    stepShipAtmospheres(ctx);
+    expect(rows[0]).toBe(settled);
+    solve();
+    advanceMicros(50_000n);
+    stepShipAtmospheres(ctx);
+    expect(rows[0]).toBe(settled);
+    expect(pressure().pressureKpa).toBe(COMPARTMENT_PRESSURE.nominalKpa);
+    // A solve without power still lets the air out, also on a late step.
+    solve(false);
+    advanceMicros(400_000n);
+    stepShipAtmospheres(ctx);
+    expect(rows[0].powered).toBe(false);
+    expect(rows[0].pressureKpa).toBeLessThan(COMPARTMENT_PRESSURE.nominalKpa);
+  });
+
   it("allows deliberate venting through a separate valve and drops the indicator on closure", () => {
     const { ctx, shipId, advanceMicros, hatch, pressure, solve, cycle } =
       openWren();

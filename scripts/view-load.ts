@@ -4,7 +4,8 @@
  * machine is. Needs an isolated `-smoke` database that was just published:
  *   SIDEREAL_SMOKE_URL=... SIDEREAL_SMOKE_DATABASE=...-smoke tsx scripts/view-load.ts [out.json] [scene]
  * Scenes: crew (default) walks and shoots aboard one ship, flight flies one with passengers and
- * another player beside it, station visits Keystone. Use a new database for each.
+ * another player beside it, station visits Keystone, fleet stands on one of six own ships whose
+ * air was let out and back in. Use a new database for each.
  */
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
@@ -153,8 +154,8 @@ async function player(name: string) {
 const refused = new Map<string, number>();
 type Player = Awaited<ReturnType<typeof player>>;
 
-/** Test database only: puts a ship somewhere, at rest. */
-function park(shipId: string, x: number, y: number) {
+/** Test database only. */
+function sql(statement: string) {
   execFileSync(".tools/spacetime/spacetime", [
     "--root-dir=.tools/spacetime",
     "sql",
@@ -163,8 +164,14 @@ function park(shipId: string, x: number, y: number) {
     "--yes",
     "--no-config",
     database,
-    `UPDATE ship_world_motion SET x = ${x}, y = ${y}, vx = 0, vy = 0, omega = 0, motion_id = 0 WHERE ship_id = '${shipId}'`,
+    statement,
   ]);
+}
+/** Puts a ship somewhere, at rest. */
+function park(shipId: string, x: number, y: number) {
+  sql(
+    `UPDATE ship_world_motion SET x = ${x}, y = ${y}, vx = 0, vy = 0, omega = 0, motion_id = 0 WHERE ship_id = '${shipId}'`,
+  );
 }
 const motionOf = (p: Player) =>
   [...p.c.db.visibleShipMotion.iter()].find(
@@ -381,6 +388,46 @@ const scenes: Record<string, () => Promise<void>> = {
       "pilot flying, 3 guests walking, 1 ship watching",
       all,
     );
+  },
+  async fleet() {
+    const others: Player[] = [];
+    for (let i = 1; i < 6; i++) others.push(await player(`Load Lender ${i}`));
+    const ships = others.map((p) => p.actor().shipId);
+    for (const { c } of others) c.disconnect();
+    const owner = await player("Load Owner"),
+      me = `0x${owner.c.identity!.toHexString()}`;
+    for (const id of ships) {
+      sql(`UPDATE ship SET owner = ${me} WHERE id = '${id}'`);
+      sql(`UPDATE construction_instance SET owner = ${me} WHERE id = '${id}'`);
+    }
+    const { shipId } = owner.actor(),
+      room = () =>
+        [...owner.c.db.ownShipAtmosphere.iter()]
+          .filter((r) => r.shipId === shipId)
+          .sort((a, b) => (a.id < b.id ? -1 : 1))[0];
+    await wait(() => !!room(), "rooms");
+    const vent = async (vented: boolean) => {
+      const { compartmentId, revision } = room()!;
+      await owner.c.reducers.cycleShipVent({
+        shipId,
+        compartmentId,
+        vented,
+        expectedRevision: revision,
+        operationId: crypto.randomUUID(),
+      });
+      await wait(() => room()!.revision > revision, "vent");
+    };
+    await vent(true);
+    await measure("6 own ships, air goes out of one room", [owner], 3);
+    await vent(false);
+    await measure("6 own ships, air comes back", [owner], 4);
+    await wait(() => room()!.pressureKpa > 101, "air is back");
+    await sleep(1000);
+    let changes = 0;
+    owner.c.db.ownShipAtmosphere.onUpdate(() => changes++);
+    // Nothing should happen here. Pause the server for moments to see what late steps do.
+    await measure("6 own ships, air at rest", [owner], 12);
+    console.log(`air rows changed at rest: ${changes}`);
   },
   async station() {
     const [a, b] = [await player("Keystone One"), await player("Keystone Two")];
