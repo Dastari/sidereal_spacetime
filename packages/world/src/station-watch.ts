@@ -57,8 +57,11 @@ interface Floor extends Arena {
 const MARK = "/watch:";
 const nowMs = (ctx: Context) =>
   Number(ctx.timestamp.microsSinceUnixEpoch) / 1000;
-/** Who sees the patrol is looked up this often. */
+/** Who sees the patrol is looked up this often. The time of the last look is not
+ * a row, so that a hall nobody looks at costs no writes. If it is lost, the next
+ * step looks again. */
 const LOOK_MS = 300;
+const looked = new Map<string, number>();
 
 const floors = new WeakMap<CompiledStation, Floor[]>();
 function floorsOf(station: CompiledStation) {
@@ -229,18 +232,17 @@ function stepFloor(
   const since = now - open.steppedMs;
   // The world steps twice as often as drones do.
   if (since < DRONE_STEP_MS - 5) return;
-  if (Math.floor(now / LOOK_MS) !== Math.floor(open.steppedMs / LOOK_MS))
+  const last = looked.get(arenaId) ?? 0;
+  if (now >= last + LOOK_MS || now < last) {
+    looked.set(arenaId, now);
     look(ctx, stationId, station, beat);
+  }
 
   const people = [...ctx.db.watchPerson.by_station.filter(stationId)];
   // Nobody looks and nobody is wanted: the patrol waits where it is.
   const quiet = !people.some((p) => p.stage || p.sees.includes(`,${beat.id},`));
   const rows = [...ctx.db.stationDrone.by_arena.filter(arenaId)];
-  if (quiet && rows.length) {
-    if (since > LOOK_MS)
-      ctx.db.droneArena.arenaId.update({ ...open, steppedMs: now });
-    return;
-  }
+  if (quiet && rows.length) return;
   const sent = replace(ctx, arenaId, floor, rows, open.sent, now);
   ctx.db.droneArena.arenaId.update({ ...open, steppedMs: now, sent });
 

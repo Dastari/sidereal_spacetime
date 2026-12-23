@@ -548,12 +548,15 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
     const power = ["ownShipPower"],
       engines = ["ownShipPropellant"],
       scanner = ["ownScannerPlot", "ownTargetIntel"],
-      outside = ["visibleActuatorExhaust", "visibleShipMotion"];
-    expect(listed("rest")).toEqual(
-      Object.fromEntries(
-        NAMES.map((who) => [who, who === "pilot" ? power : []]),
-      ),
-    );
+      outside = ["visibleActuatorExhaust", "visibleShipMotion"],
+      // The Watch flies its round in the hall where the visitor stands.
+      patrol = ["visibleDrones"];
+    expect(listed("rest")).toEqual({
+      pilot: power,
+      guest: [],
+      watcher: [],
+      visitor: patrol,
+    });
     expect(listed("flight")).toEqual({
       pilot: [
         ...power,
@@ -567,7 +570,7 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
       ].sort(),
       guest: [...power, ...engines, ...outside].sort(),
       watcher: [...scanner, ...outside].sort(),
-      visitor: outside,
+      visitor: [...outside, ...patrol].sort(),
     });
   });
 });
