@@ -163,3 +163,17 @@ it("leaves the words to a conversation that holds somebody", async () => {
   await run(1);
   expect(talk.text).toBe("");
 });
+
+it("says thanks when the window closes, however short the greeting was ago", async () => {
+  const { spots, run } = street(1);
+  const id = spots[0]!.npc.id,
+    lines = (on: string) =>
+      NPC_REMARKS.filter((r) => r.on === on).map((r) => `${id}: ${r.text}`);
+  const hello = await run(3);
+  expect(lines("greet").some((line) => hello.has(line))).toBe(true);
+  // The window hides what they were saying, and nobody speaks behind it.
+  expect(await run(1, { busy: true })).toEqual(new Set());
+  await run(1 / 30, { busy: true, sold: new Set([id]) });
+  const after = await run(3);
+  expect(lines("buy").some((line) => after.has(line))).toBe(true);
+});

@@ -141,7 +141,8 @@ export function livingBody(
   const look = new Vector3(),
     motion: VoxelCrewMotion = { moving: false, seated: false, attentive: true };
   crew.root.rotation.y = HOME;
-  let gestures = 0;
+  let gestures = 0,
+    settling = 2;
 
   return {
     node: stage,
@@ -195,6 +196,10 @@ export function livingBody(
       talk.setMood(act.mood);
       talk.step(dt);
       motion.nod = talk.nod;
+      // The legs still know which way it stood in the fitting room, and would
+      // bring the whole body round from there. Without motion they forget it.
+      motion.reducedMotion = settling > 0;
+      if (settling) settling--;
       crew.update(motion);
     },
     dispose() {

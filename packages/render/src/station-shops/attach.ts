@@ -11,6 +11,7 @@ import {
   createStationPeople,
   type PeopleFrame,
 } from "../station-people/people";
+import { NOTICE_ROOM_M } from "../station-people/mind";
 import { createShopGoods } from "./goods";
 
 /** What is left of a good that is not at a full shelf. */
@@ -119,6 +120,7 @@ export function attachStationShops(scene: Scene, view: StationView) {
             still: () => shown.get(shop.id)?.keeper(),
             wake: (wanted) => goods.wake(shop.id, shop.fitout, wanted),
             room,
+            noticeM: "room" in shop.place ? NOTICE_ROOM_M : undefined,
             deck: layout.deck,
             at,
             front,

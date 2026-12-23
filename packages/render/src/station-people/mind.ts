@@ -49,8 +49,10 @@ export interface Act {
 }
 
 /** They notice somebody this near, metres, and lose them again a bit further. */
-const NOTICE_M = 5.5,
-  LOSE_M = 7.5,
+const NOTICE_M = 4.6,
+  LOSE_M = 2,
+  /** Sure that somebody comes to them, this much nearer than noticed. */
+  WELCOME_M = 0.9,
   /** Near enough to be served. */
   SERVE_M = 2.9;
 /** Turns of the body from its post. The room that watches agrees with it, so
@@ -211,6 +213,9 @@ function drift(halfLifeS: number, most: number) {
     get moving() {
       return Math.abs(v) > 0.02;
     },
+    stop() {
+      x = v = 0;
+    },
     to(goal: number, dt: number) {
       const y = (2 * Math.LN2) / halfLifeS,
         near = x + clamp(goal - x, (-most * 1.4) / y, (most * 1.4) / y),
@@ -246,7 +251,12 @@ export interface MindOptions {
   trade: NpcTrade;
   /** From the middle of the body at its post to the edge of the counter. */
   counterM?: number;
+  /** How near somebody is noticed: further in a shop with a room of its own
+   * than beside a street where people only pass. */
+  noticeM?: number;
 }
+/** For who has a room of their own. */
+export const NOTICE_ROOM_M = 6.6;
 
 export function createMind(person: MindOptions) {
   let state = 0x9e3779b9;
@@ -260,6 +270,7 @@ export function createMind(person: MindOptions) {
   const one = <T>(from: readonly T[]) =>
     from[Math.floor(random() * from.length)]!;
   const ways = WAYS[person.manner],
+    noticeM = person.noticeM ?? NOTICE_M,
     stepUp =
       person.counterM === undefined
         ? undefined
@@ -361,7 +372,7 @@ export function createMind(person: MindOptions) {
     for (const p of sense.people) {
       const m = Math.hypot(p.ahead, p.right);
       let visit = visits.get(p.id);
-      if (m > (visit && visit.gone < 1 ? LOSE_M : NOTICE_M)) continue;
+      if (m > noticeM + (visit && visit.gone < 1 ? LOSE_M : 0)) continue;
       if (!visit)
         visits.set(
           p.id,
@@ -412,7 +423,7 @@ export function createMind(person: MindOptions) {
     }
     const visit = target ? visits.get(target) : undefined;
     if (!visit) return undefined;
-    if (!visit.welcomed && visit.nearest < 4.6) {
+    if (!visit.welcomed && visit.nearest < noticeM - WELCOME_M) {
       visit.welcomed = true;
       const hello = one(ways.greeting);
       after(within(0.45, 0.9), () => {
@@ -421,7 +432,7 @@ export function createMind(person: MindOptions) {
         if (random() < ways.talk) after(0.35, () => (want = "greet"));
       });
     }
-    if (visit.nearest < 3.4 && visit.far > 4.4) farewell(visit);
+    if (visit.nearest < 3.4 && visit.far > noticeM - WELCOME_M) farewell(visit);
     return visit;
   }
   function farewell(visit: Visit) {
@@ -588,12 +599,16 @@ export function createMind(person: MindOptions) {
       act.right = right.to(place.right + shift, dt);
       return act;
     },
-    /** Back at the post with empty hands, as the still one stands. */
+    /** At once at the post with empty hands, as the still one stands: a body
+     * takes over from it there. */
     rest() {
       act.job = "rest";
-      jobLeft = 5;
+      act.jobS = 0;
+      jobLeft = within(0.4, 2.5);
       place = { ahead: 0, right: 0, yaw: 0 };
-      shift = 0;
+      shift = turned = 0;
+      for (const way of [ahead, right, yaw]) way.stop();
+      act.ahead = act.right = act.yaw = 0;
       act.look = undefined;
     },
   };

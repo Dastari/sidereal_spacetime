@@ -6,7 +6,7 @@
  */
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import { npcRemark } from "@sidereal/content/npc-remarks";
+import { npcRemark, type NpcOccasion } from "@sidereal/content/npc-remarks";
 import type { NpcProfile } from "@sidereal/content/npcs";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import { type CrewMood, talkSeconds } from "../crew/crew-talk";
@@ -25,6 +25,8 @@ const HEAR_M = 8.5;
 /** Silence after a line: of the same person, and of everybody, seconds. */
 const SELF_S = 7,
   ALL_S = 2.5;
+/** So long a thank-you or a goodbye waits for its turn, seconds. */
+const WISH_S = 2;
 /** A read text stays at least this long, and longer for longer ones. */
 const readS = (text: string) => 1.5 + text.length * 0.035;
 
@@ -34,6 +36,8 @@ export interface PersonSpot {
   still(): TransformNode | undefined;
   wake(wanted: () => boolean): Promise<LivingBody | undefined>;
   room: string;
+  /** How near they notice somebody, metres. */
+  noticeM?: number;
   deck: number;
   at: StationPoint;
   /** The way they look, in the station's frame: a unit vector. */
@@ -83,6 +87,8 @@ export function createStationPeople() {
     unseen: number;
     speech?: { text: string; shown: number; left: number };
     silent: number;
+    /** A word they could not say yet. */
+    wish?: { on: NpcOccasion; left: number };
     heard: string[];
     /** Somebody else's words were the last. */
     spoken?: boolean;
@@ -110,6 +116,7 @@ export function createStationPeople() {
     body.node.position.copyFrom(still.position);
     body.node.rotation.copyFrom(still.rotation);
     still.setEnabled(false);
+    one.mind.rest();
     one.body = body;
   }
   /** A place in the person's own frame. */
@@ -133,6 +140,7 @@ export function createStationPeople() {
           manner: npc.manner,
           trade: npc.trade,
           counterM: post.counter?.gapM,
+          noticeM: spot.noticeM,
         }),
         waking: false,
         unseen: 0,
@@ -221,7 +229,11 @@ export function createStationPeople() {
           held: held.get(spot.npc.id),
           bought: frame.sold.has(spot.npc.id),
         });
-        const wish = mind.wish();
+        const wished = mind.wish();
+        if (wished) one.wish = { on: wished, left: WISH_S };
+        else if (one.wish && (one.wish.left -= frame.dt) <= 0)
+          one.wish = undefined;
+        const wish = one.wish?.on;
         one.silent = Math.max(0, one.silent - frame.dt);
         // The conversation is over: nothing of it stays in the mouth.
         if (one.spoken && !held.has(spot.npc.id)) {
@@ -239,6 +251,8 @@ export function createStationPeople() {
           one.spoken = true;
         } else if (said) {
           said.left -= frame.dt;
+          // What is still in the air when the shop's window opens is over.
+          if (frame.busy && m < HEAR_M) said.left = hush = 0;
           if (said.left <= 0 || m > HEAR_M + 2 || !seen || frame.quiet) {
             one.speech = undefined;
             one.body?.talk.stop();
@@ -253,6 +267,7 @@ export function createStationPeople() {
           // A thank-you and a goodbye come when they come.
           (!one.silent || wish === "buy" || wish === "leave")
         ) {
+          one.wish = undefined;
           const remark = npcRemark(spot.npc, wish, frame.sharedMs, one.heard);
           if (remark) {
             one.heard = [...one.heard.slice(-5), remark.id];

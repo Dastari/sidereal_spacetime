@@ -5,6 +5,7 @@ import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { shopKeeperLook } from "@sidereal/content/station-shop-keepers";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
@@ -186,6 +187,50 @@ it("wakes somebody up in a body that costs no more draws than the still one", as
       await keepers.wake("general", "bright", () => false),
     ).toBeUndefined();
     expect(shown()).toEqual([]);
+  } finally {
+    clearInterval(turn);
+    keepers.dispose();
+    scene.dispose();
+    engine.dispose();
+  }
+}, 30_000);
+
+it("stands the right way round from the first picture on", async () => {
+  const { engine, scene, keepers } = fitting();
+  const turn = setInterval(() => scene.render(), 5);
+  try {
+    const body = (await keepers.wake("general", "bright", () => true))!;
+    clearInterval(turn);
+    // Its place in the shop, turned away from how it stood when it was dressed.
+    const room = new TransformNode("room", scene);
+    room.position.set(30, 0, -20);
+    body.node.parent = room;
+    body.node.rotation.y = Math.PI;
+    vi.spyOn(engine, "getDeltaTime").mockReturnValue(1000 / 30);
+    const chest = (frames: number) => {
+      for (let i = 0; i < frames; i++) {
+        body.step(
+          1 / 30,
+          {
+            ahead: 0,
+            right: 0,
+            yaw: 0,
+            eyes: 0,
+            job: "rest",
+            jobS: 0,
+            mood: "neutral",
+          },
+          {},
+        );
+        scene.render();
+      }
+      return Vector3.TransformNormal(
+        new Vector3(0, 0, 1),
+        body.crew.joints.get("chest")!.computeWorldMatrix(true),
+      ).normalize();
+    };
+    const first = chest(1);
+    expect(Vector3.Dot(first, chest(40))).toBeGreaterThan(0.95);
   } finally {
     clearInterval(turn);
     keepers.dispose();

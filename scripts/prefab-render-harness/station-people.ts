@@ -37,6 +37,8 @@ interface Moment {
   /** A window of the interface is open. */
   busy?: boolean;
   quiet?: boolean;
+  /** Everybody stays still, as before #877: to compare what it costs. */
+  reducedMotion?: boolean;
   /** Units left on the shelves, as the server tells them. */
   stock?: { shopId: string; definitionId: string; left: number }[];
   mates?: SceneState["crewmates"];
@@ -147,6 +149,7 @@ async function main() {
       } as never,
       constructionDeckId: stationDeckId("review", now.deck),
       constructionSupportElevation: station.decks.get(now.deck)!.elevationM,
+      reducedMotion: now.reducedMotion,
       shopStock: now.stock,
       stationTalk: { busy: now.busy, quiet: now.quiet },
       crewmates: now.mates,
