@@ -24,6 +24,7 @@
     "./ship-part-items": "./src/ship-part-items.ts",
     "./station-shop-keepers": "./src/station-shop-keepers.ts",
     "./provisions": "./src/provisions.ts",
+    "./contraband": "./src/contraband.ts",
     "./station-things": "./src/station-things.ts",
     "./station-furnish": "./src/station-furnish.ts",
     "./seating": "./src/seating.ts",

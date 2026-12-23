@@ -1,3 +1,4 @@
+import { isContraband } from "./contraband";
 import { isFactionSignature } from "./faction-signatures";
 import { factionUnique } from "./faction-uniques";
 import {
@@ -267,11 +268,12 @@ function shipTiles(hull: ShipPrefabDocumentV1): Bill {
     "hull-tile": shell,
   };
 }
-/** What is found or given, and never made: every Unique, and the named armour sets. */
+/** What is found or given, and never made: every Unique, the named armour sets, and what is banned. */
 const neverMade = (id: string) =>
   uniqueQuality(id) !== undefined ||
   !!factionUnique(id) ||
   isFactionSignature(id) ||
+  isContraband(id) ||
   /^wardrobe-(epic|legend)-/.test(id);
 function personalParts(item: InventoryDefinition) {
   const { id } = item;

@@ -22,6 +22,8 @@
     "./shop-window": "./src/shop-window.ts",
     "./shop-kiosk": "./src/shop-kiosk.ts",
     "./shop-freight": "./src/shop-freight.ts",
+    "./contraband-window": "./src/contraband-window.ts",
+    "./law-window": "./src/law-window.ts",
     "./shop-jobs": "./src/shop-jobs.ts",
     "./wallet-window": "./src/wallet-window.ts",
     "./factions": "./src/factions.ts",

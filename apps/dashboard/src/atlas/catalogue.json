@@ -25263,6 +25263,23 @@
     "icon": "/assets/crew/field-items-r001/icons/baton.png"
   },
   {
+    "id": "crew/field-items-r001/field/bilgefire",
+    "name": "Bilgefire",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/bilgefire.glb",
+    "triangles": 351,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_b@orion",
+      "slot:glass@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/bilgefire.png"
+  },
+  {
     "id": "crew/field-items-r001/field/cargo_box",
     "name": "Cargo box",
     "group": "Equipment",

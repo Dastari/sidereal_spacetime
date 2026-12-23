@@ -60,6 +60,7 @@ function world(shopId: string, patch: Record<string, unknown[]> = {}) {
     ownResaleOffers: rows(),
     ownProgress: rows([{ experience: 0n }]),
     ownStationFreight: rows(),
+    ownLawCase: rows(),
     ownStationBerth: rows(),
     visibleStations: rows([
       { stationId: "s1", planId: "keystone", planRevision: 1 },

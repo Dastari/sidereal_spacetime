@@ -511,6 +511,12 @@ async function alone() {
       database,
       `UPDATE character SET local_x = ${x}, local_y = ${y} WHERE id = '${id}'`,
     );
+  const goods = async () => {
+    const { contrabandSmoke } = await import("./contraband-smoke");
+    return contrabandSmoke(client, wait, operator, (query) =>
+      operatorSql(host, database, query),
+    );
+  };
   if (process.argv[2] === "load") await load(client, wait, operator, put, host);
   else if (process.argv[2] === "factory") {
     // `factory again`: the station of an earlier run is still there.
@@ -533,8 +539,11 @@ async function alone() {
   } else if (process.argv[2] === "short") {
     await stationSmoke(client, wait, operator);
     console.log(await arenaSmoke(client, wait, operator, put));
+    console.log(await goods());
     const { watchSmoke } = await import("./watch-smoke");
     console.log(await watchSmoke(client, wait, operator, put));
+  } else if (process.argv[2] === "contraband") {
+    console.log(await goods());
   } else
     console.log(await droneSmoke(client, wait, operator, put, process.argv[2]));
   process.exit(0);
