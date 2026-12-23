@@ -60,7 +60,7 @@ const profile = (kind: SightKind): SightProfile => SIGHT[kind];
 
 /** What a line of sight must reach: the chest, as shots do. */
 export const STANDING_M = 1.3;
-export const CROUCHED_M = 0.8;
+export const CROUCHED_M = 0.7;
 
 export interface Conduct {
   crouched?: boolean;
