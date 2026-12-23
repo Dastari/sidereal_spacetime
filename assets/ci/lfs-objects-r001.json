@@ -19910,8 +19910,8 @@
     },
     {
       "path": "assets/ci/station-kit-r001-lfs.tar.xz",
-      "bytes": 513260,
-      "sha256": "c2146907f3902f6631eaf838231a6b47f0b106e0a5993bac06f9ea29d6bc4519",
+      "bytes": 555960,
+      "sha256": "d29eefa1aa0da28f76624be53e36f8b307c0805f88198a47387955a349e5532c",
       "status": "Station kit r001 for #490; look approved as a direction, not final art; CI hydration only",
       "objects": [
         {
@@ -19927,12 +19927,12 @@
           "bytes": 283856
         },
         {
-          "sha256": "831d05c97789cc55152e0db39a19f5d0860a985b5e73e0bb3a7828adf99dd5f7",
-          "bytes": 1510368
-        },
-        {
           "sha256": "afa57227e24428d5f2eb6a41ca4caeff91611d041bbdcf268559f054ea901945",
           "bytes": 755008
+        },
+        {
+          "sha256": "f1efaa227e6289ea1b4d6676f28aa4ab05654c157765f84c03a3446b469a0f07",
+          "bytes": 1860772
         },
         {
           "sha256": "fcd367979d79981736b721703bd253a85b58e703468d797fde29df1ac02690fe",
@@ -20228,9 +20228,9 @@
       ]
     },
     {
-      "path": "assets/ci/station-furnish-r001-lfs.tar.xz",
-      "bytes": 1045732,
-      "sha256": "cd4db32aa400e762332bb04423dccb2462a69f6bdf0a872ae8cd2ef1b7266a77",
+      "path": "assets/ci/station-furnish-r002-lfs.tar.xz",
+      "bytes": 917440,
+      "sha256": "2cb4a9053f57a0d5b37f0e3bc01b9c26269c3a4b5ab2c2f356acfedb768daed2",
       "status": "provisional, not owner-approved; CI-only runtime fixtures",
       "objects": [
         {
@@ -20246,20 +20246,8 @@
           "bytes": 232480
         },
         {
-          "sha256": "11ce7455294c95c76b10533a982327804fdcf0f2a156e76b98a2794708505624",
-          "bytes": 1089208
-        },
-        {
-          "sha256": "20c99d20d32d8cdc855f4a5a827419a079b3e96e1d46c3f9a61040e6dfb1d874",
-          "bytes": 237728
-        },
-        {
-          "sha256": "20ee4c82232b262487c5ae95fb8391ddec9ca1a2b965143efe8fecf2d16feb2b",
-          "bytes": 978560
-        },
-        {
-          "sha256": "46a3012fc107ff692e58093208de3959bbb7eebcbfb503cc8e3c57fe078164ef",
-          "bytes": 663032
+          "sha256": "57d9bac994598fc8f749e88510b327e3eacb4bd1d7efa0bc79e898fcf26bdfb0",
+          "bytes": 978280
         },
         {
           "sha256": "7a2bc5b06649ac14fb6b6e4ae329f95fa12202923867948a16effbeea042feac",
@@ -20270,12 +20258,8 @@
           "bytes": 1115896
         },
         {
-          "sha256": "adc1f654cb2dbf943abf8212704b90c701f44b91110b99f5683b5cedf76684b6",
-          "bytes": 792348
-        },
-        {
-          "sha256": "b90a7d08a722d1613d7f2e36f7655b4caf05b457386459b2404180a940864139",
-          "bytes": 6219412
+          "sha256": "8f60963da6bd22743e17829a5fc9b45ea311909ca59bfdb6cc3f850dd5f8fb27",
+          "bytes": 793140
         },
         {
           "sha256": "c12c2e098363233397600b8bdfdf643d7046482b198c798cee6d5e792a7343c7",
@@ -20284,6 +20268,18 @@
         {
           "sha256": "cd3b4bbf25183e1d57634d64278eed4059a5efffb156788e56109cdbbcc3c903",
           "bytes": 171688
+        },
+        {
+          "sha256": "cd6efc8a15b0e830a0c6d5cc22439f58fcb1a7ff371176fe794b3755c5477652",
+          "bytes": 1936548
+        },
+        {
+          "sha256": "d9d7e77cfa277b99a0c0d14d547278d98d64f28061d472a39e92db754b5cdf3b",
+          "bytes": 745792
+        },
+        {
+          "sha256": "d9f068eba3362312c96df5649680fc7160bb2c1f4fe444a032492ff1b2c589a7",
+          "bytes": 643288
         },
         {
           "sha256": "de32278cae5f19f2dc6316fbc07bd65d01d73869b0a8ec813501719772720618",
@@ -20298,8 +20294,12 @@
           "bytes": 244200
         },
         {
-          "sha256": "fb0c5be074441bea3584c2a127e10fa863bdc0d56816e47da76f04995249a140",
-          "bytes": 388996
+          "sha256": "f5dca0e25f412c7a47c509f156abab162632294df58e441a8a3e9ce59c287510",
+          "bytes": 220044
+        },
+        {
+          "sha256": "fc530c910f11b85b59d87b3835e2c5f14c691ac35b926e85b5397c56a3bbaf46",
+          "bytes": 377548
         }
       ]
     },
@@ -20872,6 +20872,50 @@
         {
           "sha256": "ffd2bcc4d6bfa5e2007ddf06fb492c7e5ef8eb34a06f84d0b9a8f9528f733a31",
           "bytes": 52628
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/station-armoury-r001-lfs.tar.xz",
+      "bytes": 1774116,
+      "sha256": "bdc35df9a8c30cef238631ff31cd72b1533b33998cb4bfe48a7dde073b64f174",
+      "status": "Simplified copies of the game's own item models for the armoury of #490; CI hydration only",
+      "objects": [
+        {
+          "sha256": "3d77109eea1f8fd124b0e0e769456fdb5e00130e7af11d0c04d4a9486fa809a6",
+          "bytes": 9418324
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/crew-medical-r001-lfs.tar.xz",
+      "bytes": 599032,
+      "sha256": "4ba799f37958878da364d5af3f1407cf4c980bb3e2f320e94737bddfd4a4af3e",
+      "status": "Medic pieces with the medical mark, provisional; CI hydration only",
+      "objects": [
+        {
+          "sha256": "2458496a1aabb527a1aadff0f446fd4c44ed46d673e738231afcd0f84bc01552",
+          "bytes": 190952
+        },
+        {
+          "sha256": "2a4412b48364f0f1b4fdc8656e0b528a20cedebdb5f589929cfebedf8a70866f",
+          "bytes": 100828
+        },
+        {
+          "sha256": "34377c046b5e5748ec591bb842dcb9e5ccb6bc5aa48915f454df3014cc4fa639",
+          "bytes": 556506
+        },
+        {
+          "sha256": "3d41a723b9ad39bd7c40b1fa9dbf9f4cee43366f551f7ec4beab93f08ce2fef1",
+          "bytes": 36468
+        },
+        {
+          "sha256": "7794194ae7f78fe24128404fb409b89f54ac60f3bf5dac470faa946a32ec8323",
+          "bytes": 359796
+        },
+        {
+          "sha256": "e686a8b1252e7ba19de83d255b3fe433c5978758d820f7f39d5fdadc7d229de2",
+          "bytes": 364856
         }
       ]
     }

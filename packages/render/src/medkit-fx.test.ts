@@ -104,3 +104,31 @@ it("moves the body as the kind of medkit needs, and stops when the use is broken
     expect(stop).toHaveBeenLastCalledWith(clip);
   });
 });
+
+it("moves the body as each kind needs, and breaks the clip off with the use", () => {
+  const { fx, play, stop, frame, bodies } = setup();
+  const kinds = [
+    ["medkit-ampoule", "use_medkit_ampoule"],
+    ["medkit", "use_medkit_plate"],
+    ["medkit-cuff", "use_medkit_cuff"],
+    ["medkit-of-tomorrow", "use_medkit_plate"],
+  ];
+  kinds.forEach(([definitionId, clip], i) => {
+    fx.sync([{ ...use(BigInt(i + 1)), definitionId }]);
+    expect(play).toHaveBeenLastCalledWith(clip, 2);
+    frame(300);
+    fx.sync([]);
+    expect(stop).toHaveBeenLastCalledWith(clip);
+    expect(stop).toHaveBeenCalledTimes(i + 1);
+  });
+  // A new use straight after another: the old clip goes first.
+  fx.sync([use(10n)]);
+  fx.sync([use(11n)]);
+  expect(stop.mock.invocationCallOrder.at(-1)).toBeLessThan(
+    play.mock.invocationCallOrder.at(-1)!,
+  );
+  // A body that has left takes its clip with it.
+  delete bodies.mate;
+  fx.sync([]);
+  expect(stop).toHaveBeenCalledTimes(kinds.length + 1);
+});

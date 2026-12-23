@@ -4,7 +4,7 @@
   "parts": {
     "armor.back.canopy.common": {
       "slot": "back",
-      "label": "Canopy seed pod (common)",
+      "label": "Canopy seed pod Mk 1",
       "family": "canopy",
       "set": "canopy.common",
       "quality": "common",
@@ -32,7 +32,7 @@
     },
     "armor.back.canopy.rare": {
       "slot": "back",
-      "label": "Canopy seed pod (rare)",
+      "label": "Canopy seed pod Mk 3",
       "family": "canopy",
       "set": "canopy.rare",
       "quality": "rare",
@@ -61,7 +61,7 @@
     },
     "armor.back.canopy.superior": {
       "slot": "back",
-      "label": "Canopy seed pod (superior)",
+      "label": "Canopy seed pod Mk 4",
       "family": "canopy",
       "set": "canopy.superior",
       "quality": "superior",
@@ -91,7 +91,7 @@
     },
     "armor.back.canopy.uncommon": {
       "slot": "back",
-      "label": "Canopy seed pod (uncommon)",
+      "label": "Canopy seed pod Mk 2",
       "family": "canopy",
       "set": "canopy.uncommon",
       "quality": "uncommon",
@@ -120,7 +120,7 @@
     },
     "armor.back.cutlass.common": {
       "slot": "back",
-      "label": "Cutlass grapnel pack (common)",
+      "label": "Cutlass grapnel pack Mk 1",
       "family": "cutlass",
       "set": "cutlass.common",
       "quality": "common",
@@ -149,7 +149,7 @@
     },
     "armor.back.cutlass.rare": {
       "slot": "back",
-      "label": "Cutlass grapnel pack (rare)",
+      "label": "Cutlass grapnel pack Mk 3",
       "family": "cutlass",
       "set": "cutlass.rare",
       "quality": "rare",
@@ -179,7 +179,7 @@
     },
     "armor.back.cutlass.superior": {
       "slot": "back",
-      "label": "Cutlass grapnel pack (superior)",
+      "label": "Cutlass grapnel pack Mk 4",
       "family": "cutlass",
       "set": "cutlass.superior",
       "quality": "superior",
@@ -210,7 +210,7 @@
     },
     "armor.back.cutlass.uncommon": {
       "slot": "back",
-      "label": "Cutlass grapnel pack (uncommon)",
+      "label": "Cutlass grapnel pack Mk 2",
       "family": "cutlass",
       "set": "cutlass.uncommon",
       "quality": "uncommon",
@@ -240,7 +240,7 @@
     },
     "armor.back.eclipse.common": {
       "slot": "back",
-      "label": "Eclipse crescent pack (common)",
+      "label": "Eclipse crescent pack Mk 1",
       "family": "eclipse",
       "set": "eclipse.common",
       "quality": "common",
@@ -268,7 +268,7 @@
     },
     "armor.back.eclipse.rare": {
       "slot": "back",
-      "label": "Eclipse crescent pack (rare)",
+      "label": "Eclipse crescent pack Mk 3",
       "family": "eclipse",
       "set": "eclipse.rare",
       "quality": "rare",
@@ -297,7 +297,7 @@
     },
     "armor.back.eclipse.superior": {
       "slot": "back",
-      "label": "Eclipse crescent pack (superior)",
+      "label": "Eclipse crescent pack Mk 4",
       "family": "eclipse",
       "set": "eclipse.superior",
       "quality": "superior",
@@ -327,7 +327,7 @@
     },
     "armor.back.eclipse.uncommon": {
       "slot": "back",
-      "label": "Eclipse crescent pack (uncommon)",
+      "label": "Eclipse crescent pack Mk 2",
       "family": "eclipse",
       "set": "eclipse.uncommon",
       "quality": "uncommon",
@@ -356,7 +356,7 @@
     },
     "armor.back.foundry.common": {
       "slot": "back",
-      "label": "Foundry hopper pack (common)",
+      "label": "Foundry hopper pack Mk 1",
       "family": "foundry",
       "set": "foundry.common",
       "quality": "common",
@@ -386,7 +386,7 @@
     },
     "armor.back.foundry.rare": {
       "slot": "back",
-      "label": "Foundry hopper pack (rare)",
+      "label": "Foundry hopper pack Mk 3",
       "family": "foundry",
       "set": "foundry.rare",
       "quality": "rare",
@@ -417,7 +417,7 @@
     },
     "armor.back.foundry.superior": {
       "slot": "back",
-      "label": "Foundry hopper pack (superior)",
+      "label": "Foundry hopper pack Mk 4",
       "family": "foundry",
       "set": "foundry.superior",
       "quality": "superior",
@@ -448,7 +448,7 @@
     },
     "armor.back.foundry.uncommon": {
       "slot": "back",
-      "label": "Foundry hopper pack (uncommon)",
+      "label": "Foundry hopper pack Mk 2",
       "family": "foundry",
       "set": "foundry.uncommon",
       "quality": "uncommon",
@@ -479,7 +479,7 @@
     },
     "armor.back.keel.common": {
       "slot": "back",
-      "label": "Keel rudder pack (common)",
+      "label": "Keel rudder pack Mk 1",
       "family": "keel",
       "set": "keel.common",
       "quality": "common",
@@ -508,7 +508,7 @@
     },
     "armor.back.keel.rare": {
       "slot": "back",
-      "label": "Keel rudder pack (rare)",
+      "label": "Keel rudder pack Mk 3",
       "family": "keel",
       "set": "keel.rare",
       "quality": "rare",
@@ -539,7 +539,7 @@
     },
     "armor.back.keel.superior": {
       "slot": "back",
-      "label": "Keel rudder pack (superior)",
+      "label": "Keel rudder pack Mk 4",
       "family": "keel",
       "set": "keel.superior",
       "quality": "superior",
@@ -570,7 +570,7 @@
     },
     "armor.back.keel.uncommon": {
       "slot": "back",
-      "label": "Keel rudder pack (uncommon)",
+      "label": "Keel rudder pack Mk 2",
       "family": "keel",
       "set": "keel.uncommon",
       "quality": "uncommon",
@@ -600,7 +600,7 @@
     },
     "armor.back.lattice.common": {
       "slot": "back",
-      "label": "Lattice cluster pack (common)",
+      "label": "Lattice cluster pack Mk 1",
       "family": "lattice",
       "set": "lattice.common",
       "quality": "common",
@@ -628,7 +628,7 @@
     },
     "armor.back.lattice.rare": {
       "slot": "back",
-      "label": "Lattice cluster pack (rare)",
+      "label": "Lattice cluster pack Mk 3",
       "family": "lattice",
       "set": "lattice.rare",
       "quality": "rare",
@@ -657,7 +657,7 @@
     },
     "armor.back.lattice.superior": {
       "slot": "back",
-      "label": "Lattice cluster pack (superior)",
+      "label": "Lattice cluster pack Mk 4",
       "family": "lattice",
       "set": "lattice.superior",
       "quality": "superior",
@@ -687,7 +687,7 @@
     },
     "armor.back.lattice.uncommon": {
       "slot": "back",
-      "label": "Lattice cluster pack (uncommon)",
+      "label": "Lattice cluster pack Mk 2",
       "family": "lattice",
       "set": "lattice.uncommon",
       "quality": "uncommon",
@@ -716,7 +716,7 @@
     },
     "armor.back.orbit.common": {
       "slot": "back",
-      "label": "Orbit ring pack (common)",
+      "label": "Orbit ring pack Mk 1",
       "family": "orbit",
       "set": "orbit.common",
       "quality": "common",
@@ -745,7 +745,7 @@
     },
     "armor.back.orbit.rare": {
       "slot": "back",
-      "label": "Orbit ring pack (rare)",
+      "label": "Orbit ring pack Mk 3",
       "family": "orbit",
       "set": "orbit.rare",
       "quality": "rare",
@@ -775,7 +775,7 @@
     },
     "armor.back.orbit.superior": {
       "slot": "back",
-      "label": "Orbit ring pack (superior)",
+      "label": "Orbit ring pack Mk 4",
       "family": "orbit",
       "set": "orbit.superior",
       "quality": "superior",
@@ -806,7 +806,7 @@
     },
     "armor.back.orbit.uncommon": {
       "slot": "back",
-      "label": "Orbit ring pack (uncommon)",
+      "label": "Orbit ring pack Mk 2",
       "family": "orbit",
       "set": "orbit.uncommon",
       "quality": "uncommon",
@@ -836,7 +836,7 @@
     },
     "armor.back.scrapjack.common": {
       "slot": "back",
-      "label": "Scrapjack burner pack (common)",
+      "label": "Scrapjack burner pack Mk 1",
       "family": "scrapjack",
       "set": "scrapjack.common",
       "quality": "common",
@@ -865,7 +865,7 @@
     },
     "armor.back.scrapjack.rare": {
       "slot": "back",
-      "label": "Scrapjack burner pack (rare)",
+      "label": "Scrapjack burner pack Mk 3",
       "family": "scrapjack",
       "set": "scrapjack.rare",
       "quality": "rare",
@@ -896,7 +896,7 @@
     },
     "armor.back.scrapjack.superior": {
       "slot": "back",
-      "label": "Scrapjack burner pack (superior)",
+      "label": "Scrapjack burner pack Mk 4",
       "family": "scrapjack",
       "set": "scrapjack.superior",
       "quality": "superior",
@@ -927,7 +927,7 @@
     },
     "armor.back.scrapjack.uncommon": {
       "slot": "back",
-      "label": "Scrapjack burner pack (uncommon)",
+      "label": "Scrapjack burner pack Mk 2",
       "family": "scrapjack",
       "set": "scrapjack.uncommon",
       "quality": "uncommon",
@@ -957,7 +957,7 @@
     },
     "armor.back.spiral.common": {
       "slot": "back",
-      "label": "Spiral helix pack (common)",
+      "label": "Spiral helix pack Mk 1",
       "family": "spiral",
       "set": "spiral.common",
       "quality": "common",
@@ -986,7 +986,7 @@
     },
     "armor.back.spiral.rare": {
       "slot": "back",
-      "label": "Spiral helix pack (rare)",
+      "label": "Spiral helix pack Mk 3",
       "family": "spiral",
       "set": "spiral.rare",
       "quality": "rare",
@@ -1016,7 +1016,7 @@
     },
     "armor.back.spiral.superior": {
       "slot": "back",
-      "label": "Spiral helix pack (superior)",
+      "label": "Spiral helix pack Mk 4",
       "family": "spiral",
       "set": "spiral.superior",
       "quality": "superior",
@@ -1048,7 +1048,7 @@
     },
     "armor.back.spiral.uncommon": {
       "slot": "back",
-      "label": "Spiral helix pack (uncommon)",
+      "label": "Spiral helix pack Mk 2",
       "family": "spiral",
       "set": "spiral.uncommon",
       "quality": "uncommon",
@@ -1078,7 +1078,7 @@
     },
     "armor.back.sunspire.common": {
       "slot": "back",
-      "label": "Sunspire spire pack (common)",
+      "label": "Sunspire spire pack Mk 1",
       "family": "sunspire",
       "set": "sunspire.common",
       "quality": "common",
@@ -1107,7 +1107,7 @@
     },
     "armor.back.sunspire.rare": {
       "slot": "back",
-      "label": "Sunspire spire pack (rare)",
+      "label": "Sunspire spire pack Mk 3",
       "family": "sunspire",
       "set": "sunspire.rare",
       "quality": "rare",
@@ -1137,7 +1137,7 @@
     },
     "armor.back.sunspire.superior": {
       "slot": "back",
-      "label": "Sunspire spire pack (superior)",
+      "label": "Sunspire spire pack Mk 4",
       "family": "sunspire",
       "set": "sunspire.superior",
       "quality": "superior",
@@ -1168,7 +1168,7 @@
     },
     "armor.back.sunspire.uncommon": {
       "slot": "back",
-      "label": "Sunspire spire pack (uncommon)",
+      "label": "Sunspire spire pack Mk 2",
       "family": "sunspire",
       "set": "sunspire.uncommon",
       "quality": "uncommon",
@@ -1198,7 +1198,7 @@
     },
     "armor.chest.canopy.common": {
       "slot": "chest",
-      "label": "Canopy leaf plate (common)",
+      "label": "Canopy leaf plate Mk 1",
       "family": "canopy",
       "set": "canopy.common",
       "quality": "common",
@@ -1232,7 +1232,7 @@
     },
     "armor.chest.canopy.rare": {
       "slot": "chest",
-      "label": "Canopy leaf plate (rare)",
+      "label": "Canopy leaf plate Mk 3",
       "family": "canopy",
       "set": "canopy.rare",
       "quality": "rare",
@@ -1267,7 +1267,7 @@
     },
     "armor.chest.canopy.superior": {
       "slot": "chest",
-      "label": "Canopy leaf plate (superior)",
+      "label": "Canopy leaf plate Mk 4",
       "family": "canopy",
       "set": "canopy.superior",
       "quality": "superior",
@@ -1303,7 +1303,7 @@
     },
     "armor.chest.canopy.uncommon": {
       "slot": "chest",
-      "label": "Canopy leaf plate (uncommon)",
+      "label": "Canopy leaf plate Mk 2",
       "family": "canopy",
       "set": "canopy.uncommon",
       "quality": "uncommon",
@@ -1338,7 +1338,7 @@
     },
     "armor.chest.cutlass.common": {
       "slot": "chest",
-      "label": "Cutlass cape plate (common)",
+      "label": "Cutlass cape plate Mk 1",
       "family": "cutlass",
       "set": "cutlass.common",
       "quality": "common",
@@ -1373,7 +1373,7 @@
     },
     "armor.chest.cutlass.rare": {
       "slot": "chest",
-      "label": "Cutlass cape plate (rare)",
+      "label": "Cutlass cape plate Mk 3",
       "family": "cutlass",
       "set": "cutlass.rare",
       "quality": "rare",
@@ -1409,7 +1409,7 @@
     },
     "armor.chest.cutlass.superior": {
       "slot": "chest",
-      "label": "Cutlass cape plate (superior)",
+      "label": "Cutlass cape plate Mk 4",
       "family": "cutlass",
       "set": "cutlass.superior",
       "quality": "superior",
@@ -1446,7 +1446,7 @@
     },
     "armor.chest.cutlass.uncommon": {
       "slot": "chest",
-      "label": "Cutlass cape plate (uncommon)",
+      "label": "Cutlass cape plate Mk 2",
       "family": "cutlass",
       "set": "cutlass.uncommon",
       "quality": "uncommon",
@@ -1482,7 +1482,7 @@
     },
     "armor.chest.eclipse.common": {
       "slot": "chest",
-      "label": "Eclipse crescent plate (common)",
+      "label": "Eclipse crescent plate Mk 1",
       "family": "eclipse",
       "set": "eclipse.common",
       "quality": "common",
@@ -1516,7 +1516,7 @@
     },
     "armor.chest.eclipse.rare": {
       "slot": "chest",
-      "label": "Eclipse crescent plate (rare)",
+      "label": "Eclipse crescent plate Mk 3",
       "family": "eclipse",
       "set": "eclipse.rare",
       "quality": "rare",
@@ -1551,7 +1551,7 @@
     },
     "armor.chest.eclipse.superior": {
       "slot": "chest",
-      "label": "Eclipse crescent plate (superior)",
+      "label": "Eclipse crescent plate Mk 4",
       "family": "eclipse",
       "set": "eclipse.superior",
       "quality": "superior",
@@ -1587,7 +1587,7 @@
     },
     "armor.chest.eclipse.uncommon": {
       "slot": "chest",
-      "label": "Eclipse crescent plate (uncommon)",
+      "label": "Eclipse crescent plate Mk 2",
       "family": "eclipse",
       "set": "eclipse.uncommon",
       "quality": "uncommon",
@@ -1622,7 +1622,7 @@
     },
     "armor.chest.foundry.common": {
       "slot": "chest",
-      "label": "Foundry apron plate (common)",
+      "label": "Foundry apron plate Mk 1",
       "family": "foundry",
       "set": "foundry.common",
       "quality": "common",
@@ -1657,7 +1657,7 @@
     },
     "armor.chest.foundry.rare": {
       "slot": "chest",
-      "label": "Foundry apron plate (rare)",
+      "label": "Foundry apron plate Mk 3",
       "family": "foundry",
       "set": "foundry.rare",
       "quality": "rare",
@@ -1693,7 +1693,7 @@
     },
     "armor.chest.foundry.superior": {
       "slot": "chest",
-      "label": "Foundry apron plate (superior)",
+      "label": "Foundry apron plate Mk 4",
       "family": "foundry",
       "set": "foundry.superior",
       "quality": "superior",
@@ -1730,7 +1730,7 @@
     },
     "armor.chest.foundry.uncommon": {
       "slot": "chest",
-      "label": "Foundry apron plate (uncommon)",
+      "label": "Foundry apron plate Mk 2",
       "family": "foundry",
       "set": "foundry.uncommon",
       "quality": "uncommon",
@@ -1766,7 +1766,7 @@
     },
     "armor.chest.keel.common": {
       "slot": "chest",
-      "label": "Keel prow plate (common)",
+      "label": "Keel prow plate Mk 1",
       "family": "keel",
       "set": "keel.common",
       "quality": "common",
@@ -1801,7 +1801,7 @@
     },
     "armor.chest.keel.rare": {
       "slot": "chest",
-      "label": "Keel prow plate (rare)",
+      "label": "Keel prow plate Mk 3",
       "family": "keel",
       "set": "keel.rare",
       "quality": "rare",
@@ -1838,7 +1838,7 @@
     },
     "armor.chest.keel.superior": {
       "slot": "chest",
-      "label": "Keel prow plate (superior)",
+      "label": "Keel prow plate Mk 4",
       "family": "keel",
       "set": "keel.superior",
       "quality": "superior",
@@ -1875,7 +1875,7 @@
     },
     "armor.chest.keel.uncommon": {
       "slot": "chest",
-      "label": "Keel prow plate (uncommon)",
+      "label": "Keel prow plate Mk 2",
       "family": "keel",
       "set": "keel.uncommon",
       "quality": "uncommon",
@@ -1911,7 +1911,7 @@
     },
     "armor.chest.lattice.common": {
       "slot": "chest",
-      "label": "Lattice prism plate (common)",
+      "label": "Lattice prism plate Mk 1",
       "family": "lattice",
       "set": "lattice.common",
       "quality": "common",
@@ -1945,7 +1945,7 @@
     },
     "armor.chest.lattice.rare": {
       "slot": "chest",
-      "label": "Lattice prism plate (rare)",
+      "label": "Lattice prism plate Mk 3",
       "family": "lattice",
       "set": "lattice.rare",
       "quality": "rare",
@@ -1981,7 +1981,7 @@
     },
     "armor.chest.lattice.superior": {
       "slot": "chest",
-      "label": "Lattice prism plate (superior)",
+      "label": "Lattice prism plate Mk 4",
       "family": "lattice",
       "set": "lattice.superior",
       "quality": "superior",
@@ -2018,7 +2018,7 @@
     },
     "armor.chest.lattice.uncommon": {
       "slot": "chest",
-      "label": "Lattice prism plate (uncommon)",
+      "label": "Lattice prism plate Mk 2",
       "family": "lattice",
       "set": "lattice.uncommon",
       "quality": "uncommon",
@@ -2053,7 +2053,7 @@
     },
     "armor.chest.orbit.common": {
       "slot": "chest",
-      "label": "Orbit shell (common)",
+      "label": "Orbit shell Mk 1",
       "family": "orbit",
       "set": "orbit.common",
       "quality": "common",
@@ -2088,7 +2088,7 @@
     },
     "armor.chest.orbit.rare": {
       "slot": "chest",
-      "label": "Orbit shell (rare)",
+      "label": "Orbit shell Mk 3",
       "family": "orbit",
       "set": "orbit.rare",
       "quality": "rare",
@@ -2124,7 +2124,7 @@
     },
     "armor.chest.orbit.superior": {
       "slot": "chest",
-      "label": "Orbit shell (superior)",
+      "label": "Orbit shell Mk 4",
       "family": "orbit",
       "set": "orbit.superior",
       "quality": "superior",
@@ -2161,7 +2161,7 @@
     },
     "armor.chest.orbit.uncommon": {
       "slot": "chest",
-      "label": "Orbit shell (uncommon)",
+      "label": "Orbit shell Mk 2",
       "family": "orbit",
       "set": "orbit.uncommon",
       "quality": "uncommon",
@@ -2197,7 +2197,7 @@
     },
     "armor.chest.scrapjack.common": {
       "slot": "chest",
-      "label": "Scrapjack half plate (common)",
+      "label": "Scrapjack half plate Mk 1",
       "family": "scrapjack",
       "set": "scrapjack.common",
       "quality": "common",
@@ -2232,7 +2232,7 @@
     },
     "armor.chest.scrapjack.rare": {
       "slot": "chest",
-      "label": "Scrapjack half plate (rare)",
+      "label": "Scrapjack half plate Mk 3",
       "family": "scrapjack",
       "set": "scrapjack.rare",
       "quality": "rare",
@@ -2269,7 +2269,7 @@
     },
     "armor.chest.scrapjack.superior": {
       "slot": "chest",
-      "label": "Scrapjack half plate (superior)",
+      "label": "Scrapjack half plate Mk 4",
       "family": "scrapjack",
       "set": "scrapjack.superior",
       "quality": "superior",
@@ -2306,7 +2306,7 @@
     },
     "armor.chest.scrapjack.uncommon": {
       "slot": "chest",
-      "label": "Scrapjack half plate (uncommon)",
+      "label": "Scrapjack half plate Mk 2",
       "family": "scrapjack",
       "set": "scrapjack.uncommon",
       "quality": "uncommon",
@@ -2342,7 +2342,7 @@
     },
     "armor.chest.spiral.common": {
       "slot": "chest",
-      "label": "Spiral wrap (common)",
+      "label": "Spiral wrap Mk 1",
       "family": "spiral",
       "set": "spiral.common",
       "quality": "common",
@@ -2376,7 +2376,7 @@
     },
     "armor.chest.spiral.rare": {
       "slot": "chest",
-      "label": "Spiral wrap (rare)",
+      "label": "Spiral wrap Mk 3",
       "family": "spiral",
       "set": "spiral.rare",
       "quality": "rare",
@@ -2412,7 +2412,7 @@
     },
     "armor.chest.spiral.superior": {
       "slot": "chest",
-      "label": "Spiral wrap (superior)",
+      "label": "Spiral wrap Mk 4",
       "family": "spiral",
       "set": "spiral.superior",
       "quality": "superior",
@@ -2449,7 +2449,7 @@
     },
     "armor.chest.spiral.uncommon": {
       "slot": "chest",
-      "label": "Spiral wrap (uncommon)",
+      "label": "Spiral wrap Mk 2",
       "family": "spiral",
       "set": "spiral.uncommon",
       "quality": "uncommon",
@@ -2485,7 +2485,7 @@
     },
     "armor.chest.sunspire.common": {
       "slot": "chest",
-      "label": "Sunspire sunburst plate (common)",
+      "label": "Sunspire sunburst plate Mk 1",
       "family": "sunspire",
       "set": "sunspire.common",
       "quality": "common",
@@ -2520,7 +2520,7 @@
     },
     "armor.chest.sunspire.rare": {
       "slot": "chest",
-      "label": "Sunspire sunburst plate (rare)",
+      "label": "Sunspire sunburst plate Mk 3",
       "family": "sunspire",
       "set": "sunspire.rare",
       "quality": "rare",
@@ -2556,7 +2556,7 @@
     },
     "armor.chest.sunspire.superior": {
       "slot": "chest",
-      "label": "Sunspire sunburst plate (superior)",
+      "label": "Sunspire sunburst plate Mk 4",
       "family": "sunspire",
       "set": "sunspire.superior",
       "quality": "superior",
@@ -2593,7 +2593,7 @@
     },
     "armor.chest.sunspire.uncommon": {
       "slot": "chest",
-      "label": "Sunspire sunburst plate (uncommon)",
+      "label": "Sunspire sunburst plate Mk 2",
       "family": "sunspire",
       "set": "sunspire.uncommon",
       "quality": "uncommon",
@@ -2629,7 +2629,7 @@
     },
     "armor.helmet.canopy.common": {
       "slot": "helmet",
-      "label": "Canopy leaf hood (common)",
+      "label": "Canopy leaf hood Mk 1",
       "family": "canopy",
       "set": "canopy.common",
       "quality": "common",
@@ -2657,7 +2657,7 @@
     },
     "armor.helmet.canopy.rare": {
       "slot": "helmet",
-      "label": "Canopy leaf hood (rare)",
+      "label": "Canopy leaf hood Mk 3",
       "family": "canopy",
       "set": "canopy.rare",
       "quality": "rare",
@@ -2686,7 +2686,7 @@
     },
     "armor.helmet.canopy.superior": {
       "slot": "helmet",
-      "label": "Canopy leaf hood (superior)",
+      "label": "Canopy leaf hood Mk 4",
       "family": "canopy",
       "set": "canopy.superior",
       "quality": "superior",
@@ -2716,7 +2716,7 @@
     },
     "armor.helmet.canopy.uncommon": {
       "slot": "helmet",
-      "label": "Canopy leaf hood (uncommon)",
+      "label": "Canopy leaf hood Mk 2",
       "family": "canopy",
       "set": "canopy.uncommon",
       "quality": "uncommon",
@@ -2745,7 +2745,7 @@
     },
     "armor.helmet.cutlass.common": {
       "slot": "helmet",
-      "label": "Cutlass hook visor (common)",
+      "label": "Cutlass hook visor Mk 1",
       "family": "cutlass",
       "set": "cutlass.common",
       "quality": "common",
@@ -2787,7 +2787,7 @@
     },
     "armor.helmet.cutlass.rare": {
       "slot": "helmet",
-      "label": "Cutlass hook visor (rare)",
+      "label": "Cutlass hook visor Mk 3",
       "family": "cutlass",
       "set": "cutlass.rare",
       "quality": "rare",
@@ -2830,7 +2830,7 @@
     },
     "armor.helmet.cutlass.superior": {
       "slot": "helmet",
-      "label": "Cutlass hook visor (superior)",
+      "label": "Cutlass hook visor Mk 4",
       "family": "cutlass",
       "set": "cutlass.superior",
       "quality": "superior",
@@ -2874,7 +2874,7 @@
     },
     "armor.helmet.cutlass.uncommon": {
       "slot": "helmet",
-      "label": "Cutlass hook visor (uncommon)",
+      "label": "Cutlass hook visor Mk 2",
       "family": "cutlass",
       "set": "cutlass.uncommon",
       "quality": "uncommon",
@@ -2917,7 +2917,7 @@
     },
     "armor.helmet.eclipse.common": {
       "slot": "helmet",
-      "label": "Eclipse layered hood (common)",
+      "label": "Eclipse layered hood Mk 1",
       "family": "eclipse",
       "set": "eclipse.common",
       "quality": "common",
@@ -2958,7 +2958,7 @@
     },
     "armor.helmet.eclipse.rare": {
       "slot": "helmet",
-      "label": "Eclipse layered hood (rare)",
+      "label": "Eclipse layered hood Mk 3",
       "family": "eclipse",
       "set": "eclipse.rare",
       "quality": "rare",
@@ -3000,7 +3000,7 @@
     },
     "armor.helmet.eclipse.superior": {
       "slot": "helmet",
-      "label": "Eclipse layered hood (superior)",
+      "label": "Eclipse layered hood Mk 4",
       "family": "eclipse",
       "set": "eclipse.superior",
       "quality": "superior",
@@ -3043,7 +3043,7 @@
     },
     "armor.helmet.eclipse.uncommon": {
       "slot": "helmet",
-      "label": "Eclipse layered hood (uncommon)",
+      "label": "Eclipse layered hood Mk 2",
       "family": "eclipse",
       "set": "eclipse.uncommon",
       "quality": "uncommon",
@@ -3085,7 +3085,7 @@
     },
     "armor.helmet.foundry.common": {
       "slot": "helmet",
-      "label": "Foundry mask helm (common)",
+      "label": "Foundry mask helm Mk 1",
       "family": "foundry",
       "set": "foundry.common",
       "quality": "common",
@@ -3127,7 +3127,7 @@
     },
     "armor.helmet.foundry.rare": {
       "slot": "helmet",
-      "label": "Foundry mask helm (rare)",
+      "label": "Foundry mask helm Mk 3",
       "family": "foundry",
       "set": "foundry.rare",
       "quality": "rare",
@@ -3170,7 +3170,7 @@
     },
     "armor.helmet.foundry.superior": {
       "slot": "helmet",
-      "label": "Foundry mask helm (superior)",
+      "label": "Foundry mask helm Mk 4",
       "family": "foundry",
       "set": "foundry.superior",
       "quality": "superior",
@@ -3214,7 +3214,7 @@
     },
     "armor.helmet.foundry.uncommon": {
       "slot": "helmet",
-      "label": "Foundry mask helm (uncommon)",
+      "label": "Foundry mask helm Mk 2",
       "family": "foundry",
       "set": "foundry.uncommon",
       "quality": "uncommon",
@@ -3257,7 +3257,7 @@
     },
     "armor.helmet.keel.common": {
       "slot": "helmet",
-      "label": "Keel watch helm (common)",
+      "label": "Keel watch helm Mk 1",
       "family": "keel",
       "set": "keel.common",
       "quality": "common",
@@ -3299,7 +3299,7 @@
     },
     "armor.helmet.keel.rare": {
       "slot": "helmet",
-      "label": "Keel watch helm (rare)",
+      "label": "Keel watch helm Mk 3",
       "family": "keel",
       "set": "keel.rare",
       "quality": "rare",
@@ -3342,7 +3342,7 @@
     },
     "armor.helmet.keel.superior": {
       "slot": "helmet",
-      "label": "Keel watch helm (superior)",
+      "label": "Keel watch helm Mk 4",
       "family": "keel",
       "set": "keel.superior",
       "quality": "superior",
@@ -3386,7 +3386,7 @@
     },
     "armor.helmet.keel.uncommon": {
       "slot": "helmet",
-      "label": "Keel watch helm (uncommon)",
+      "label": "Keel watch helm Mk 2",
       "family": "keel",
       "set": "keel.uncommon",
       "quality": "uncommon",
@@ -3429,7 +3429,7 @@
     },
     "armor.helmet.lattice.common": {
       "slot": "helmet",
-      "label": "Lattice facet helmet (common)",
+      "label": "Lattice facet helmet Mk 1",
       "family": "lattice",
       "set": "lattice.common",
       "quality": "common",
@@ -3470,7 +3470,7 @@
     },
     "armor.helmet.lattice.rare": {
       "slot": "helmet",
-      "label": "Lattice facet helmet (rare)",
+      "label": "Lattice facet helmet Mk 3",
       "family": "lattice",
       "set": "lattice.rare",
       "quality": "rare",
@@ -3512,7 +3512,7 @@
     },
     "armor.helmet.lattice.superior": {
       "slot": "helmet",
-      "label": "Lattice facet helmet (superior)",
+      "label": "Lattice facet helmet Mk 4",
       "family": "lattice",
       "set": "lattice.superior",
       "quality": "superior",
@@ -3555,7 +3555,7 @@
     },
     "armor.helmet.lattice.uncommon": {
       "slot": "helmet",
-      "label": "Lattice facet helmet (uncommon)",
+      "label": "Lattice facet helmet Mk 2",
       "family": "lattice",
       "set": "lattice.uncommon",
       "quality": "uncommon",
@@ -3597,7 +3597,7 @@
     },
     "armor.helmet.orbit.common": {
       "slot": "helmet",
-      "label": "Orbit halo helmet (common)",
+      "label": "Orbit halo helmet Mk 1",
       "family": "orbit",
       "set": "orbit.common",
       "quality": "common",
@@ -3639,7 +3639,7 @@
     },
     "armor.helmet.orbit.rare": {
       "slot": "helmet",
-      "label": "Orbit halo helmet (rare)",
+      "label": "Orbit halo helmet Mk 3",
       "family": "orbit",
       "set": "orbit.rare",
       "quality": "rare",
@@ -3681,7 +3681,7 @@
     },
     "armor.helmet.orbit.superior": {
       "slot": "helmet",
-      "label": "Orbit halo helmet (superior)",
+      "label": "Orbit halo helmet Mk 4",
       "family": "orbit",
       "set": "orbit.superior",
       "quality": "superior",
@@ -3724,7 +3724,7 @@
     },
     "armor.helmet.orbit.uncommon": {
       "slot": "helmet",
-      "label": "Orbit halo helmet (uncommon)",
+      "label": "Orbit halo helmet Mk 2",
       "family": "orbit",
       "set": "orbit.uncommon",
       "quality": "uncommon",
@@ -3766,7 +3766,7 @@
     },
     "armor.helmet.scrapjack.common": {
       "slot": "helmet",
-      "label": "Scrapjack lens mask (common)",
+      "label": "Scrapjack lens mask Mk 1",
       "family": "scrapjack",
       "set": "scrapjack.common",
       "quality": "common",
@@ -3808,7 +3808,7 @@
     },
     "armor.helmet.scrapjack.rare": {
       "slot": "helmet",
-      "label": "Scrapjack lens mask (rare)",
+      "label": "Scrapjack lens mask Mk 3",
       "family": "scrapjack",
       "set": "scrapjack.rare",
       "quality": "rare",
@@ -3851,7 +3851,7 @@
     },
     "armor.helmet.scrapjack.superior": {
       "slot": "helmet",
-      "label": "Scrapjack lens mask (superior)",
+      "label": "Scrapjack lens mask Mk 4",
       "family": "scrapjack",
       "set": "scrapjack.superior",
       "quality": "superior",
@@ -3895,7 +3895,7 @@
     },
     "armor.helmet.scrapjack.uncommon": {
       "slot": "helmet",
-      "label": "Scrapjack lens mask (uncommon)",
+      "label": "Scrapjack lens mask Mk 2",
       "family": "scrapjack",
       "set": "scrapjack.uncommon",
       "quality": "uncommon",
@@ -3938,7 +3938,7 @@
     },
     "armor.helmet.spiral.common": {
       "slot": "helmet",
-      "label": "Spiral clinic hood (common)",
+      "label": "Spiral clinic hood Mk 1",
       "family": "spiral",
       "set": "spiral.common",
       "quality": "common",
@@ -3966,7 +3966,7 @@
     },
     "armor.helmet.spiral.rare": {
       "slot": "helmet",
-      "label": "Spiral clinic hood (rare)",
+      "label": "Spiral clinic hood Mk 3",
       "family": "spiral",
       "set": "spiral.rare",
       "quality": "rare",
@@ -3996,7 +3996,7 @@
     },
     "armor.helmet.spiral.superior": {
       "slot": "helmet",
-      "label": "Spiral clinic hood (superior)",
+      "label": "Spiral clinic hood Mk 4",
       "family": "spiral",
       "set": "spiral.superior",
       "quality": "superior",
@@ -4027,7 +4027,7 @@
     },
     "armor.helmet.spiral.uncommon": {
       "slot": "helmet",
-      "label": "Spiral clinic hood (uncommon)",
+      "label": "Spiral clinic hood Mk 2",
       "family": "spiral",
       "set": "spiral.uncommon",
       "quality": "uncommon",
@@ -4056,7 +4056,7 @@
     },
     "armor.helmet.sunspire.common": {
       "slot": "helmet",
-      "label": "Sunspire rayed helm (common)",
+      "label": "Sunspire rayed helm Mk 1",
       "family": "sunspire",
       "set": "sunspire.common",
       "quality": "common",
@@ -4097,7 +4097,7 @@
     },
     "armor.helmet.sunspire.rare": {
       "slot": "helmet",
-      "label": "Sunspire rayed helm (rare)",
+      "label": "Sunspire rayed helm Mk 3",
       "family": "sunspire",
       "set": "sunspire.rare",
       "quality": "rare",
@@ -4139,7 +4139,7 @@
     },
     "armor.helmet.sunspire.superior": {
       "slot": "helmet",
-      "label": "Sunspire rayed helm (superior)",
+      "label": "Sunspire rayed helm Mk 4",
       "family": "sunspire",
       "set": "sunspire.superior",
       "quality": "superior",
@@ -4182,7 +4182,7 @@
     },
     "armor.helmet.sunspire.uncommon": {
       "slot": "helmet",
-      "label": "Sunspire rayed helm (uncommon)",
+      "label": "Sunspire rayed helm Mk 2",
       "family": "sunspire",
       "set": "sunspire.uncommon",
       "quality": "uncommon",
@@ -4224,7 +4224,7 @@
     },
     "armor.legs.canopy.common": {
       "slot": "legs",
-      "label": "Canopy leg armour (common)",
+      "label": "Canopy leg armour Mk 1",
       "family": "canopy",
       "set": "canopy.common",
       "quality": "common",
@@ -4258,7 +4258,7 @@
     },
     "armor.legs.canopy.rare": {
       "slot": "legs",
-      "label": "Canopy leg armour (rare)",
+      "label": "Canopy leg armour Mk 3",
       "family": "canopy",
       "set": "canopy.rare",
       "quality": "rare",
@@ -4293,7 +4293,7 @@
     },
     "armor.legs.canopy.superior": {
       "slot": "legs",
-      "label": "Canopy leg armour (superior)",
+      "label": "Canopy leg armour Mk 4",
       "family": "canopy",
       "set": "canopy.superior",
       "quality": "superior",
@@ -4329,7 +4329,7 @@
     },
     "armor.legs.canopy.uncommon": {
       "slot": "legs",
-      "label": "Canopy leg armour (uncommon)",
+      "label": "Canopy leg armour Mk 2",
       "family": "canopy",
       "set": "canopy.uncommon",
       "quality": "uncommon",
@@ -4364,7 +4364,7 @@
     },
     "armor.legs.cutlass.common": {
       "slot": "legs",
-      "label": "Cutlass leg armour (common)",
+      "label": "Cutlass leg armour Mk 1",
       "family": "cutlass",
       "set": "cutlass.common",
       "quality": "common",
@@ -4398,7 +4398,7 @@
     },
     "armor.legs.cutlass.rare": {
       "slot": "legs",
-      "label": "Cutlass leg armour (rare)",
+      "label": "Cutlass leg armour Mk 3",
       "family": "cutlass",
       "set": "cutlass.rare",
       "quality": "rare",
@@ -4433,7 +4433,7 @@
     },
     "armor.legs.cutlass.superior": {
       "slot": "legs",
-      "label": "Cutlass leg armour (superior)",
+      "label": "Cutlass leg armour Mk 4",
       "family": "cutlass",
       "set": "cutlass.superior",
       "quality": "superior",
@@ -4469,7 +4469,7 @@
     },
     "armor.legs.cutlass.uncommon": {
       "slot": "legs",
-      "label": "Cutlass leg armour (uncommon)",
+      "label": "Cutlass leg armour Mk 2",
       "family": "cutlass",
       "set": "cutlass.uncommon",
       "quality": "uncommon",
@@ -4504,7 +4504,7 @@
     },
     "armor.legs.eclipse.common": {
       "slot": "legs",
-      "label": "Eclipse leg armour (common)",
+      "label": "Eclipse leg armour Mk 1",
       "family": "eclipse",
       "set": "eclipse.common",
       "quality": "common",
@@ -4538,7 +4538,7 @@
     },
     "armor.legs.eclipse.rare": {
       "slot": "legs",
-      "label": "Eclipse leg armour (rare)",
+      "label": "Eclipse leg armour Mk 3",
       "family": "eclipse",
       "set": "eclipse.rare",
       "quality": "rare",
@@ -4573,7 +4573,7 @@
     },
     "armor.legs.eclipse.superior": {
       "slot": "legs",
-      "label": "Eclipse leg armour (superior)",
+      "label": "Eclipse leg armour Mk 4",
       "family": "eclipse",
       "set": "eclipse.superior",
       "quality": "superior",
@@ -4609,7 +4609,7 @@
     },
     "armor.legs.eclipse.uncommon": {
       "slot": "legs",
-      "label": "Eclipse leg armour (uncommon)",
+      "label": "Eclipse leg armour Mk 2",
       "family": "eclipse",
       "set": "eclipse.uncommon",
       "quality": "uncommon",
@@ -4644,7 +4644,7 @@
     },
     "armor.legs.foundry.common": {
       "slot": "legs",
-      "label": "Foundry leg armour (common)",
+      "label": "Foundry leg armour Mk 1",
       "family": "foundry",
       "set": "foundry.common",
       "quality": "common",
@@ -4679,7 +4679,7 @@
     },
     "armor.legs.foundry.rare": {
       "slot": "legs",
-      "label": "Foundry leg armour (rare)",
+      "label": "Foundry leg armour Mk 3",
       "family": "foundry",
       "set": "foundry.rare",
       "quality": "rare",
@@ -4715,7 +4715,7 @@
     },
     "armor.legs.foundry.superior": {
       "slot": "legs",
-      "label": "Foundry leg armour (superior)",
+      "label": "Foundry leg armour Mk 4",
       "family": "foundry",
       "set": "foundry.superior",
       "quality": "superior",
@@ -4752,7 +4752,7 @@
     },
     "armor.legs.foundry.uncommon": {
       "slot": "legs",
-      "label": "Foundry leg armour (uncommon)",
+      "label": "Foundry leg armour Mk 2",
       "family": "foundry",
       "set": "foundry.uncommon",
       "quality": "uncommon",
@@ -4788,7 +4788,7 @@
     },
     "armor.legs.keel.common": {
       "slot": "legs",
-      "label": "Keel greaves (common)",
+      "label": "Keel greaves Mk 1",
       "family": "keel",
       "set": "keel.common",
       "quality": "common",
@@ -4823,7 +4823,7 @@
     },
     "armor.legs.keel.rare": {
       "slot": "legs",
-      "label": "Keel greaves (rare)",
+      "label": "Keel greaves Mk 3",
       "family": "keel",
       "set": "keel.rare",
       "quality": "rare",
@@ -4859,7 +4859,7 @@
     },
     "armor.legs.keel.superior": {
       "slot": "legs",
-      "label": "Keel greaves (superior)",
+      "label": "Keel greaves Mk 4",
       "family": "keel",
       "set": "keel.superior",
       "quality": "superior",
@@ -4896,7 +4896,7 @@
     },
     "armor.legs.keel.uncommon": {
       "slot": "legs",
-      "label": "Keel greaves (uncommon)",
+      "label": "Keel greaves Mk 2",
       "family": "keel",
       "set": "keel.uncommon",
       "quality": "uncommon",
@@ -4931,7 +4931,7 @@
     },
     "armor.legs.lattice.common": {
       "slot": "legs",
-      "label": "Lattice leg armour (common)",
+      "label": "Lattice leg armour Mk 1",
       "family": "lattice",
       "set": "lattice.common",
       "quality": "common",
@@ -4965,7 +4965,7 @@
     },
     "armor.legs.lattice.rare": {
       "slot": "legs",
-      "label": "Lattice leg armour (rare)",
+      "label": "Lattice leg armour Mk 3",
       "family": "lattice",
       "set": "lattice.rare",
       "quality": "rare",
@@ -5000,7 +5000,7 @@
     },
     "armor.legs.lattice.superior": {
       "slot": "legs",
-      "label": "Lattice leg armour (superior)",
+      "label": "Lattice leg armour Mk 4",
       "family": "lattice",
       "set": "lattice.superior",
       "quality": "superior",
@@ -5036,7 +5036,7 @@
     },
     "armor.legs.lattice.uncommon": {
       "slot": "legs",
-      "label": "Lattice leg armour (uncommon)",
+      "label": "Lattice leg armour Mk 2",
       "family": "lattice",
       "set": "lattice.uncommon",
       "quality": "uncommon",
@@ -5071,7 +5071,7 @@
     },
     "armor.legs.orbit.common": {
       "slot": "legs",
-      "label": "Orbit leg armour (common)",
+      "label": "Orbit leg armour Mk 1",
       "family": "orbit",
       "set": "orbit.common",
       "quality": "common",
@@ -5105,7 +5105,7 @@
     },
     "armor.legs.orbit.rare": {
       "slot": "legs",
-      "label": "Orbit leg armour (rare)",
+      "label": "Orbit leg armour Mk 3",
       "family": "orbit",
       "set": "orbit.rare",
       "quality": "rare",
@@ -5140,7 +5140,7 @@
     },
     "armor.legs.orbit.superior": {
       "slot": "legs",
-      "label": "Orbit leg armour (superior)",
+      "label": "Orbit leg armour Mk 4",
       "family": "orbit",
       "set": "orbit.superior",
       "quality": "superior",
@@ -5176,7 +5176,7 @@
     },
     "armor.legs.orbit.uncommon": {
       "slot": "legs",
-      "label": "Orbit leg armour (uncommon)",
+      "label": "Orbit leg armour Mk 2",
       "family": "orbit",
       "set": "orbit.uncommon",
       "quality": "uncommon",
@@ -5211,7 +5211,7 @@
     },
     "armor.legs.scrapjack.common": {
       "slot": "legs",
-      "label": "Scrapjack odd greaves (common)",
+      "label": "Scrapjack odd greaves Mk 1",
       "family": "scrapjack",
       "set": "scrapjack.common",
       "quality": "common",
@@ -5245,7 +5245,7 @@
     },
     "armor.legs.scrapjack.rare": {
       "slot": "legs",
-      "label": "Scrapjack odd greaves (rare)",
+      "label": "Scrapjack odd greaves Mk 3",
       "family": "scrapjack",
       "set": "scrapjack.rare",
       "quality": "rare",
@@ -5281,7 +5281,7 @@
     },
     "armor.legs.scrapjack.superior": {
       "slot": "legs",
-      "label": "Scrapjack odd greaves (superior)",
+      "label": "Scrapjack odd greaves Mk 4",
       "family": "scrapjack",
       "set": "scrapjack.superior",
       "quality": "superior",
@@ -5318,7 +5318,7 @@
     },
     "armor.legs.scrapjack.uncommon": {
       "slot": "legs",
-      "label": "Scrapjack odd greaves (uncommon)",
+      "label": "Scrapjack odd greaves Mk 2",
       "family": "scrapjack",
       "set": "scrapjack.uncommon",
       "quality": "uncommon",
@@ -5354,7 +5354,7 @@
     },
     "armor.legs.spiral.common": {
       "slot": "legs",
-      "label": "Spiral leg armour (common)",
+      "label": "Spiral leg armour Mk 1",
       "family": "spiral",
       "set": "spiral.common",
       "quality": "common",
@@ -5388,7 +5388,7 @@
     },
     "armor.legs.spiral.rare": {
       "slot": "legs",
-      "label": "Spiral leg armour (rare)",
+      "label": "Spiral leg armour Mk 3",
       "family": "spiral",
       "set": "spiral.rare",
       "quality": "rare",
@@ -5423,7 +5423,7 @@
     },
     "armor.legs.spiral.superior": {
       "slot": "legs",
-      "label": "Spiral leg armour (superior)",
+      "label": "Spiral leg armour Mk 4",
       "family": "spiral",
       "set": "spiral.superior",
       "quality": "superior",
@@ -5459,7 +5459,7 @@
     },
     "armor.legs.spiral.uncommon": {
       "slot": "legs",
-      "label": "Spiral leg armour (uncommon)",
+      "label": "Spiral leg armour Mk 2",
       "family": "spiral",
       "set": "spiral.uncommon",
       "quality": "uncommon",
@@ -5494,7 +5494,7 @@
     },
     "armor.legs.sunspire.common": {
       "slot": "legs",
-      "label": "Sunspire leg armour (common)",
+      "label": "Sunspire leg armour Mk 1",
       "family": "sunspire",
       "set": "sunspire.common",
       "quality": "common",
@@ -5529,7 +5529,7 @@
     },
     "armor.legs.sunspire.rare": {
       "slot": "legs",
-      "label": "Sunspire leg armour (rare)",
+      "label": "Sunspire leg armour Mk 3",
       "family": "sunspire",
       "set": "sunspire.rare",
       "quality": "rare",
@@ -5565,7 +5565,7 @@
     },
     "armor.legs.sunspire.superior": {
       "slot": "legs",
-      "label": "Sunspire leg armour (superior)",
+      "label": "Sunspire leg armour Mk 4",
       "family": "sunspire",
       "set": "sunspire.superior",
       "quality": "superior",
@@ -5602,7 +5602,7 @@
     },
     "armor.legs.sunspire.uncommon": {
       "slot": "legs",
-      "label": "Sunspire leg armour (uncommon)",
+      "label": "Sunspire leg armour Mk 2",
       "family": "sunspire",
       "set": "sunspire.uncommon",
       "quality": "uncommon",
@@ -5638,7 +5638,7 @@
     },
     "armor.shoulders.canopy.common": {
       "slot": "shoulders",
-      "label": "Canopy leaf pads (common)",
+      "label": "Canopy leaf pads Mk 1",
       "family": "canopy",
       "set": "canopy.common",
       "quality": "common",
@@ -5670,7 +5670,7 @@
     },
     "armor.shoulders.canopy.rare": {
       "slot": "shoulders",
-      "label": "Canopy leaf pads (rare)",
+      "label": "Canopy leaf pads Mk 3",
       "family": "canopy",
       "set": "canopy.rare",
       "quality": "rare",
@@ -5703,7 +5703,7 @@
     },
     "armor.shoulders.canopy.superior": {
       "slot": "shoulders",
-      "label": "Canopy leaf pads (superior)",
+      "label": "Canopy leaf pads Mk 4",
       "family": "canopy",
       "set": "canopy.superior",
       "quality": "superior",
@@ -5737,7 +5737,7 @@
     },
     "armor.shoulders.canopy.uncommon": {
       "slot": "shoulders",
-      "label": "Canopy leaf pads (uncommon)",
+      "label": "Canopy leaf pads Mk 2",
       "family": "canopy",
       "set": "canopy.uncommon",
       "quality": "uncommon",
@@ -5770,7 +5770,7 @@
     },
     "armor.shoulders.cutlass.common": {
       "slot": "shoulders",
-      "label": "Cutlass blade pads (common)",
+      "label": "Cutlass blade pads Mk 1",
       "family": "cutlass",
       "set": "cutlass.common",
       "quality": "common",
@@ -5801,7 +5801,7 @@
     },
     "armor.shoulders.cutlass.rare": {
       "slot": "shoulders",
-      "label": "Cutlass blade pads (rare)",
+      "label": "Cutlass blade pads Mk 3",
       "family": "cutlass",
       "set": "cutlass.rare",
       "quality": "rare",
@@ -5833,7 +5833,7 @@
     },
     "armor.shoulders.cutlass.superior": {
       "slot": "shoulders",
-      "label": "Cutlass blade pads (superior)",
+      "label": "Cutlass blade pads Mk 4",
       "family": "cutlass",
       "set": "cutlass.superior",
       "quality": "superior",
@@ -5866,7 +5866,7 @@
     },
     "armor.shoulders.cutlass.uncommon": {
       "slot": "shoulders",
-      "label": "Cutlass blade pads (uncommon)",
+      "label": "Cutlass blade pads Mk 2",
       "family": "cutlass",
       "set": "cutlass.uncommon",
       "quality": "uncommon",
@@ -5898,7 +5898,7 @@
     },
     "armor.shoulders.eclipse.common": {
       "slot": "shoulders",
-      "label": "Eclipse crescent pads (common)",
+      "label": "Eclipse crescent pads Mk 1",
       "family": "eclipse",
       "set": "eclipse.common",
       "quality": "common",
@@ -5931,7 +5931,7 @@
     },
     "armor.shoulders.eclipse.rare": {
       "slot": "shoulders",
-      "label": "Eclipse crescent pads (rare)",
+      "label": "Eclipse crescent pads Mk 3",
       "family": "eclipse",
       "set": "eclipse.rare",
       "quality": "rare",
@@ -5965,7 +5965,7 @@
     },
     "armor.shoulders.eclipse.superior": {
       "slot": "shoulders",
-      "label": "Eclipse crescent pads (superior)",
+      "label": "Eclipse crescent pads Mk 4",
       "family": "eclipse",
       "set": "eclipse.superior",
       "quality": "superior",
@@ -6000,7 +6000,7 @@
     },
     "armor.shoulders.eclipse.uncommon": {
       "slot": "shoulders",
-      "label": "Eclipse crescent pads (uncommon)",
+      "label": "Eclipse crescent pads Mk 2",
       "family": "eclipse",
       "set": "eclipse.uncommon",
       "quality": "uncommon",
@@ -6034,7 +6034,7 @@
     },
     "armor.shoulders.foundry.common": {
       "slot": "shoulders",
-      "label": "Foundry bucket pads (common)",
+      "label": "Foundry bucket pads Mk 1",
       "family": "foundry",
       "set": "foundry.common",
       "quality": "common",
@@ -6065,7 +6065,7 @@
     },
     "armor.shoulders.foundry.rare": {
       "slot": "shoulders",
-      "label": "Foundry bucket pads (rare)",
+      "label": "Foundry bucket pads Mk 3",
       "family": "foundry",
       "set": "foundry.rare",
       "quality": "rare",
@@ -6097,7 +6097,7 @@
     },
     "armor.shoulders.foundry.superior": {
       "slot": "shoulders",
-      "label": "Foundry bucket pads (superior)",
+      "label": "Foundry bucket pads Mk 4",
       "family": "foundry",
       "set": "foundry.superior",
       "quality": "superior",
@@ -6131,7 +6131,7 @@
     },
     "armor.shoulders.foundry.uncommon": {
       "slot": "shoulders",
-      "label": "Foundry bucket pads (uncommon)",
+      "label": "Foundry bucket pads Mk 2",
       "family": "foundry",
       "set": "foundry.uncommon",
       "quality": "uncommon",
@@ -6163,7 +6163,7 @@
     },
     "armor.shoulders.keel.common": {
       "slot": "shoulders",
-      "label": "Keel deck boards (common)",
+      "label": "Keel deck boards Mk 1",
       "family": "keel",
       "set": "keel.common",
       "quality": "common",
@@ -6195,7 +6195,7 @@
     },
     "armor.shoulders.keel.rare": {
       "slot": "shoulders",
-      "label": "Keel deck boards (rare)",
+      "label": "Keel deck boards Mk 3",
       "family": "keel",
       "set": "keel.rare",
       "quality": "rare",
@@ -6228,7 +6228,7 @@
     },
     "armor.shoulders.keel.superior": {
       "slot": "shoulders",
-      "label": "Keel deck boards (superior)",
+      "label": "Keel deck boards Mk 4",
       "family": "keel",
       "set": "keel.superior",
       "quality": "superior",
@@ -6262,7 +6262,7 @@
     },
     "armor.shoulders.keel.uncommon": {
       "slot": "shoulders",
-      "label": "Keel deck boards (uncommon)",
+      "label": "Keel deck boards Mk 2",
       "family": "keel",
       "set": "keel.uncommon",
       "quality": "uncommon",
@@ -6294,7 +6294,7 @@
     },
     "armor.shoulders.lattice.common": {
       "slot": "shoulders",
-      "label": "Lattice shard pads (common)",
+      "label": "Lattice shard pads Mk 1",
       "family": "lattice",
       "set": "lattice.common",
       "quality": "common",
@@ -6325,7 +6325,7 @@
     },
     "armor.shoulders.lattice.rare": {
       "slot": "shoulders",
-      "label": "Lattice shard pads (rare)",
+      "label": "Lattice shard pads Mk 3",
       "family": "lattice",
       "set": "lattice.rare",
       "quality": "rare",
@@ -6357,7 +6357,7 @@
     },
     "armor.shoulders.lattice.superior": {
       "slot": "shoulders",
-      "label": "Lattice shard pads (superior)",
+      "label": "Lattice shard pads Mk 4",
       "family": "lattice",
       "set": "lattice.superior",
       "quality": "superior",
@@ -6390,7 +6390,7 @@
     },
     "armor.shoulders.lattice.uncommon": {
       "slot": "shoulders",
-      "label": "Lattice shard pads (uncommon)",
+      "label": "Lattice shard pads Mk 2",
       "family": "lattice",
       "set": "lattice.uncommon",
       "quality": "uncommon",
@@ -6422,7 +6422,7 @@
     },
     "armor.shoulders.orbit.common": {
       "slot": "shoulders",
-      "label": "Orbit disc pads (common)",
+      "label": "Orbit disc pads Mk 1",
       "family": "orbit",
       "set": "orbit.common",
       "quality": "common",
@@ -6454,7 +6454,7 @@
     },
     "armor.shoulders.orbit.rare": {
       "slot": "shoulders",
-      "label": "Orbit disc pads (rare)",
+      "label": "Orbit disc pads Mk 3",
       "family": "orbit",
       "set": "orbit.rare",
       "quality": "rare",
@@ -6487,7 +6487,7 @@
     },
     "armor.shoulders.orbit.superior": {
       "slot": "shoulders",
-      "label": "Orbit disc pads (superior)",
+      "label": "Orbit disc pads Mk 4",
       "family": "orbit",
       "set": "orbit.superior",
       "quality": "superior",
@@ -6521,7 +6521,7 @@
     },
     "armor.shoulders.orbit.uncommon": {
       "slot": "shoulders",
-      "label": "Orbit disc pads (uncommon)",
+      "label": "Orbit disc pads Mk 2",
       "family": "orbit",
       "set": "orbit.uncommon",
       "quality": "uncommon",
@@ -6554,7 +6554,7 @@
     },
     "armor.shoulders.scrapjack.common": {
       "slot": "shoulders",
-      "label": "Scrapjack hull pauldron (common)",
+      "label": "Scrapjack hull pauldron Mk 1",
       "family": "scrapjack",
       "set": "scrapjack.common",
       "quality": "common",
@@ -6587,7 +6587,7 @@
     },
     "armor.shoulders.scrapjack.rare": {
       "slot": "shoulders",
-      "label": "Scrapjack hull pauldron (rare)",
+      "label": "Scrapjack hull pauldron Mk 3",
       "family": "scrapjack",
       "set": "scrapjack.rare",
       "quality": "rare",
@@ -6621,7 +6621,7 @@
     },
     "armor.shoulders.scrapjack.superior": {
       "slot": "shoulders",
-      "label": "Scrapjack hull pauldron (superior)",
+      "label": "Scrapjack hull pauldron Mk 4",
       "family": "scrapjack",
       "set": "scrapjack.superior",
       "quality": "superior",
@@ -6656,7 +6656,7 @@
     },
     "armor.shoulders.scrapjack.uncommon": {
       "slot": "shoulders",
-      "label": "Scrapjack hull pauldron (uncommon)",
+      "label": "Scrapjack hull pauldron Mk 2",
       "family": "scrapjack",
       "set": "scrapjack.uncommon",
       "quality": "uncommon",
@@ -6690,7 +6690,7 @@
     },
     "armor.shoulders.spiral.common": {
       "slot": "shoulders",
-      "label": "Spiral vial pads (common)",
+      "label": "Spiral vial pads Mk 1",
       "family": "spiral",
       "set": "spiral.common",
       "quality": "common",
@@ -6722,7 +6722,7 @@
     },
     "armor.shoulders.spiral.rare": {
       "slot": "shoulders",
-      "label": "Spiral vial pads (rare)",
+      "label": "Spiral vial pads Mk 3",
       "family": "spiral",
       "set": "spiral.rare",
       "quality": "rare",
@@ -6755,7 +6755,7 @@
     },
     "armor.shoulders.spiral.superior": {
       "slot": "shoulders",
-      "label": "Spiral vial pads (superior)",
+      "label": "Spiral vial pads Mk 4",
       "family": "spiral",
       "set": "spiral.superior",
       "quality": "superior",
@@ -6789,7 +6789,7 @@
     },
     "armor.shoulders.spiral.uncommon": {
       "slot": "shoulders",
-      "label": "Spiral vial pads (uncommon)",
+      "label": "Spiral vial pads Mk 2",
       "family": "spiral",
       "set": "spiral.uncommon",
       "quality": "uncommon",
@@ -6822,7 +6822,7 @@
     },
     "armor.shoulders.sunspire.common": {
       "slot": "shoulders",
-      "label": "Sunspire fan pads (common)",
+      "label": "Sunspire fan pads Mk 1",
       "family": "sunspire",
       "set": "sunspire.common",
       "quality": "common",
@@ -6854,7 +6854,7 @@
     },
     "armor.shoulders.sunspire.rare": {
       "slot": "shoulders",
-      "label": "Sunspire fan pads (rare)",
+      "label": "Sunspire fan pads Mk 3",
       "family": "sunspire",
       "set": "sunspire.rare",
       "quality": "rare",
@@ -6887,7 +6887,7 @@
     },
     "armor.shoulders.sunspire.superior": {
       "slot": "shoulders",
-      "label": "Sunspire fan pads (superior)",
+      "label": "Sunspire fan pads Mk 4",
       "family": "sunspire",
       "set": "sunspire.superior",
       "quality": "superior",
@@ -6921,7 +6921,7 @@
     },
     "armor.shoulders.sunspire.uncommon": {
       "slot": "shoulders",
-      "label": "Sunspire fan pads (uncommon)",
+      "label": "Sunspire fan pads Mk 2",
       "family": "sunspire",
       "set": "sunspire.uncommon",
       "quality": "uncommon",
@@ -6954,7 +6954,7 @@
     },
     "belt.canopy.common": {
       "slot": "belt",
-      "label": "Canopy belt (common)",
+      "label": "Canopy belt Mk 1",
       "family": "canopy",
       "set": "canopy.common",
       "quality": "common",
@@ -6987,7 +6987,7 @@
     },
     "belt.canopy.rare": {
       "slot": "belt",
-      "label": "Canopy belt (rare)",
+      "label": "Canopy belt Mk 3",
       "family": "canopy",
       "set": "canopy.rare",
       "quality": "rare",
@@ -7022,7 +7022,7 @@
     },
     "belt.canopy.superior": {
       "slot": "belt",
-      "label": "Canopy belt (superior)",
+      "label": "Canopy belt Mk 4",
       "family": "canopy",
       "set": "canopy.superior",
       "quality": "superior",
@@ -7058,7 +7058,7 @@
     },
     "belt.canopy.uncommon": {
       "slot": "belt",
-      "label": "Canopy belt (uncommon)",
+      "label": "Canopy belt Mk 2",
       "family": "canopy",
       "set": "canopy.uncommon",
       "quality": "uncommon",
@@ -7093,7 +7093,7 @@
     },
     "belt.cutlass.common": {
       "slot": "belt",
-      "label": "Cutlass belt (common)",
+      "label": "Cutlass belt Mk 1",
       "family": "cutlass",
       "set": "cutlass.common",
       "quality": "common",
@@ -7126,7 +7126,7 @@
     },
     "belt.cutlass.rare": {
       "slot": "belt",
-      "label": "Cutlass belt (rare)",
+      "label": "Cutlass belt Mk 3",
       "family": "cutlass",
       "set": "cutlass.rare",
       "quality": "rare",
@@ -7161,7 +7161,7 @@
     },
     "belt.cutlass.superior": {
       "slot": "belt",
-      "label": "Cutlass belt (superior)",
+      "label": "Cutlass belt Mk 4",
       "family": "cutlass",
       "set": "cutlass.superior",
       "quality": "superior",
@@ -7197,7 +7197,7 @@
     },
     "belt.cutlass.uncommon": {
       "slot": "belt",
-      "label": "Cutlass belt (uncommon)",
+      "label": "Cutlass belt Mk 2",
       "family": "cutlass",
       "set": "cutlass.uncommon",
       "quality": "uncommon",
@@ -7232,7 +7232,7 @@
     },
     "belt.eclipse.common": {
       "slot": "belt",
-      "label": "Eclipse belt (common)",
+      "label": "Eclipse belt Mk 1",
       "family": "eclipse",
       "set": "eclipse.common",
       "quality": "common",
@@ -7265,7 +7265,7 @@
     },
     "belt.eclipse.rare": {
       "slot": "belt",
-      "label": "Eclipse belt (rare)",
+      "label": "Eclipse belt Mk 3",
       "family": "eclipse",
       "set": "eclipse.rare",
       "quality": "rare",
@@ -7300,7 +7300,7 @@
     },
     "belt.eclipse.superior": {
       "slot": "belt",
-      "label": "Eclipse belt (superior)",
+      "label": "Eclipse belt Mk 4",
       "family": "eclipse",
       "set": "eclipse.superior",
       "quality": "superior",
@@ -7336,7 +7336,7 @@
     },
     "belt.eclipse.uncommon": {
       "slot": "belt",
-      "label": "Eclipse belt (uncommon)",
+      "label": "Eclipse belt Mk 2",
       "family": "eclipse",
       "set": "eclipse.uncommon",
       "quality": "uncommon",
@@ -7371,7 +7371,7 @@
     },
     "belt.foundry.common": {
       "slot": "belt",
-      "label": "Foundry belt (common)",
+      "label": "Foundry belt Mk 1",
       "family": "foundry",
       "set": "foundry.common",
       "quality": "common",
@@ -7404,7 +7404,7 @@
     },
     "belt.foundry.rare": {
       "slot": "belt",
-      "label": "Foundry belt (rare)",
+      "label": "Foundry belt Mk 3",
       "family": "foundry",
       "set": "foundry.rare",
       "quality": "rare",
@@ -7439,7 +7439,7 @@
     },
     "belt.foundry.superior": {
       "slot": "belt",
-      "label": "Foundry belt (superior)",
+      "label": "Foundry belt Mk 4",
       "family": "foundry",
       "set": "foundry.superior",
       "quality": "superior",
@@ -7475,7 +7475,7 @@
     },
     "belt.foundry.uncommon": {
       "slot": "belt",
-      "label": "Foundry belt (uncommon)",
+      "label": "Foundry belt Mk 2",
       "family": "foundry",
       "set": "foundry.uncommon",
       "quality": "uncommon",
@@ -7510,7 +7510,7 @@
     },
     "belt.keel.common": {
       "slot": "belt",
-      "label": "Keel clasp belt (common)",
+      "label": "Keel clasp belt Mk 1",
       "family": "keel",
       "set": "keel.common",
       "quality": "common",
@@ -7543,7 +7543,7 @@
     },
     "belt.keel.rare": {
       "slot": "belt",
-      "label": "Keel clasp belt (rare)",
+      "label": "Keel clasp belt Mk 3",
       "family": "keel",
       "set": "keel.rare",
       "quality": "rare",
@@ -7577,7 +7577,7 @@
     },
     "belt.keel.superior": {
       "slot": "belt",
-      "label": "Keel clasp belt (superior)",
+      "label": "Keel clasp belt Mk 4",
       "family": "keel",
       "set": "keel.superior",
       "quality": "superior",
@@ -7612,7 +7612,7 @@
     },
     "belt.keel.uncommon": {
       "slot": "belt",
-      "label": "Keel clasp belt (uncommon)",
+      "label": "Keel clasp belt Mk 2",
       "family": "keel",
       "set": "keel.uncommon",
       "quality": "uncommon",
@@ -7646,7 +7646,7 @@
     },
     "belt.lattice.common": {
       "slot": "belt",
-      "label": "Lattice belt (common)",
+      "label": "Lattice belt Mk 1",
       "family": "lattice",
       "set": "lattice.common",
       "quality": "common",
@@ -7679,7 +7679,7 @@
     },
     "belt.lattice.rare": {
       "slot": "belt",
-      "label": "Lattice belt (rare)",
+      "label": "Lattice belt Mk 3",
       "family": "lattice",
       "set": "lattice.rare",
       "quality": "rare",
@@ -7714,7 +7714,7 @@
     },
     "belt.lattice.superior": {
       "slot": "belt",
-      "label": "Lattice belt (superior)",
+      "label": "Lattice belt Mk 4",
       "family": "lattice",
       "set": "lattice.superior",
       "quality": "superior",
@@ -7750,7 +7750,7 @@
     },
     "belt.lattice.uncommon": {
       "slot": "belt",
-      "label": "Lattice belt (uncommon)",
+      "label": "Lattice belt Mk 2",
       "family": "lattice",
       "set": "lattice.uncommon",
       "quality": "uncommon",
@@ -7785,7 +7785,7 @@
     },
     "belt.orbit.common": {
       "slot": "belt",
-      "label": "Orbit belt (common)",
+      "label": "Orbit belt Mk 1",
       "family": "orbit",
       "set": "orbit.common",
       "quality": "common",
@@ -7818,7 +7818,7 @@
     },
     "belt.orbit.rare": {
       "slot": "belt",
-      "label": "Orbit belt (rare)",
+      "label": "Orbit belt Mk 3",
       "family": "orbit",
       "set": "orbit.rare",
       "quality": "rare",
@@ -7853,7 +7853,7 @@
     },
     "belt.orbit.superior": {
       "slot": "belt",
-      "label": "Orbit belt (superior)",
+      "label": "Orbit belt Mk 4",
       "family": "orbit",
       "set": "orbit.superior",
       "quality": "superior",
@@ -7889,7 +7889,7 @@
     },
     "belt.orbit.uncommon": {
       "slot": "belt",
-      "label": "Orbit belt (uncommon)",
+      "label": "Orbit belt Mk 2",
       "family": "orbit",
       "set": "orbit.uncommon",
       "quality": "uncommon",
@@ -7924,7 +7924,7 @@
     },
     "belt.scrapjack.common": {
       "slot": "belt",
-      "label": "Scrapjack tool belt (common)",
+      "label": "Scrapjack tool belt Mk 1",
       "family": "scrapjack",
       "set": "scrapjack.common",
       "quality": "common",
@@ -7958,7 +7958,7 @@
     },
     "belt.scrapjack.rare": {
       "slot": "belt",
-      "label": "Scrapjack tool belt (rare)",
+      "label": "Scrapjack tool belt Mk 3",
       "family": "scrapjack",
       "set": "scrapjack.rare",
       "quality": "rare",
@@ -7993,7 +7993,7 @@
     },
     "belt.scrapjack.superior": {
       "slot": "belt",
-      "label": "Scrapjack tool belt (superior)",
+      "label": "Scrapjack tool belt Mk 4",
       "family": "scrapjack",
       "set": "scrapjack.superior",
       "quality": "superior",
@@ -8029,7 +8029,7 @@
     },
     "belt.scrapjack.uncommon": {
       "slot": "belt",
-      "label": "Scrapjack tool belt (uncommon)",
+      "label": "Scrapjack tool belt Mk 2",
       "family": "scrapjack",
       "set": "scrapjack.uncommon",
       "quality": "uncommon",
@@ -8064,7 +8064,7 @@
     },
     "belt.spiral.common": {
       "slot": "belt",
-      "label": "Spiral belt (common)",
+      "label": "Spiral belt Mk 1",
       "family": "spiral",
       "set": "spiral.common",
       "quality": "common",
@@ -8097,7 +8097,7 @@
     },
     "belt.spiral.rare": {
       "slot": "belt",
-      "label": "Spiral belt (rare)",
+      "label": "Spiral belt Mk 3",
       "family": "spiral",
       "set": "spiral.rare",
       "quality": "rare",
@@ -8132,7 +8132,7 @@
     },
     "belt.spiral.superior": {
       "slot": "belt",
-      "label": "Spiral belt (superior)",
+      "label": "Spiral belt Mk 4",
       "family": "spiral",
       "set": "spiral.superior",
       "quality": "superior",
@@ -8168,7 +8168,7 @@
     },
     "belt.spiral.uncommon": {
       "slot": "belt",
-      "label": "Spiral belt (uncommon)",
+      "label": "Spiral belt Mk 2",
       "family": "spiral",
       "set": "spiral.uncommon",
       "quality": "uncommon",
@@ -8203,7 +8203,7 @@
     },
     "belt.sunspire.common": {
       "slot": "belt",
-      "label": "Sunspire belt (common)",
+      "label": "Sunspire belt Mk 1",
       "family": "sunspire",
       "set": "sunspire.common",
       "quality": "common",
@@ -8236,7 +8236,7 @@
     },
     "belt.sunspire.rare": {
       "slot": "belt",
-      "label": "Sunspire belt (rare)",
+      "label": "Sunspire belt Mk 3",
       "family": "sunspire",
       "set": "sunspire.rare",
       "quality": "rare",
@@ -8271,7 +8271,7 @@
     },
     "belt.sunspire.superior": {
       "slot": "belt",
-      "label": "Sunspire belt (superior)",
+      "label": "Sunspire belt Mk 4",
       "family": "sunspire",
       "set": "sunspire.superior",
       "quality": "superior",
@@ -8307,7 +8307,7 @@
     },
     "belt.sunspire.uncommon": {
       "slot": "belt",
-      "label": "Sunspire belt (uncommon)",
+      "label": "Sunspire belt Mk 2",
       "family": "sunspire",
       "set": "sunspire.uncommon",
       "quality": "uncommon",
@@ -8342,7 +8342,7 @@
     },
     "boots.canopy.common": {
       "slot": "boots",
-      "label": "Canopy boots (common)",
+      "label": "Canopy boots Mk 1",
       "family": "canopy",
       "set": "canopy.common",
       "quality": "common",
@@ -8375,7 +8375,7 @@
     },
     "boots.canopy.rare": {
       "slot": "boots",
-      "label": "Canopy boots (rare)",
+      "label": "Canopy boots Mk 3",
       "family": "canopy",
       "set": "canopy.rare",
       "quality": "rare",
@@ -8409,7 +8409,7 @@
     },
     "boots.canopy.superior": {
       "slot": "boots",
-      "label": "Canopy boots (superior)",
+      "label": "Canopy boots Mk 4",
       "family": "canopy",
       "set": "canopy.superior",
       "quality": "superior",
@@ -8445,7 +8445,7 @@
     },
     "boots.canopy.uncommon": {
       "slot": "boots",
-      "label": "Canopy boots (uncommon)",
+      "label": "Canopy boots Mk 2",
       "family": "canopy",
       "set": "canopy.uncommon",
       "quality": "uncommon",
@@ -8479,7 +8479,7 @@
     },
     "boots.cutlass.common": {
       "slot": "boots",
-      "label": "Cutlass boots (common)",
+      "label": "Cutlass boots Mk 1",
       "family": "cutlass",
       "set": "cutlass.common",
       "quality": "common",
@@ -8511,7 +8511,7 @@
     },
     "boots.cutlass.rare": {
       "slot": "boots",
-      "label": "Cutlass boots (rare)",
+      "label": "Cutlass boots Mk 3",
       "family": "cutlass",
       "set": "cutlass.rare",
       "quality": "rare",
@@ -8545,7 +8545,7 @@
     },
     "boots.cutlass.superior": {
       "slot": "boots",
-      "label": "Cutlass boots (superior)",
+      "label": "Cutlass boots Mk 4",
       "family": "cutlass",
       "set": "cutlass.superior",
       "quality": "superior",
@@ -8580,7 +8580,7 @@
     },
     "boots.cutlass.uncommon": {
       "slot": "boots",
-      "label": "Cutlass boots (uncommon)",
+      "label": "Cutlass boots Mk 2",
       "family": "cutlass",
       "set": "cutlass.uncommon",
       "quality": "uncommon",
@@ -8614,7 +8614,7 @@
     },
     "boots.eclipse.common": {
       "slot": "boots",
-      "label": "Eclipse boots (common)",
+      "label": "Eclipse boots Mk 1",
       "family": "eclipse",
       "set": "eclipse.common",
       "quality": "common",
@@ -8646,7 +8646,7 @@
     },
     "boots.eclipse.rare": {
       "slot": "boots",
-      "label": "Eclipse boots (rare)",
+      "label": "Eclipse boots Mk 3",
       "family": "eclipse",
       "set": "eclipse.rare",
       "quality": "rare",
@@ -8680,7 +8680,7 @@
     },
     "boots.eclipse.superior": {
       "slot": "boots",
-      "label": "Eclipse boots (superior)",
+      "label": "Eclipse boots Mk 4",
       "family": "eclipse",
       "set": "eclipse.superior",
       "quality": "superior",
@@ -8715,7 +8715,7 @@
     },
     "boots.eclipse.uncommon": {
       "slot": "boots",
-      "label": "Eclipse boots (uncommon)",
+      "label": "Eclipse boots Mk 2",
       "family": "eclipse",
       "set": "eclipse.uncommon",
       "quality": "uncommon",
@@ -8749,7 +8749,7 @@
     },
     "boots.foundry.common": {
       "slot": "boots",
-      "label": "Foundry boots (common)",
+      "label": "Foundry boots Mk 1",
       "family": "foundry",
       "set": "foundry.common",
       "quality": "common",
@@ -8781,7 +8781,7 @@
     },
     "boots.foundry.rare": {
       "slot": "boots",
-      "label": "Foundry boots (rare)",
+      "label": "Foundry boots Mk 3",
       "family": "foundry",
       "set": "foundry.rare",
       "quality": "rare",
@@ -8815,7 +8815,7 @@
     },
     "boots.foundry.superior": {
       "slot": "boots",
-      "label": "Foundry boots (superior)",
+      "label": "Foundry boots Mk 4",
       "family": "foundry",
       "set": "foundry.superior",
       "quality": "superior",
@@ -8850,7 +8850,7 @@
     },
     "boots.foundry.uncommon": {
       "slot": "boots",
-      "label": "Foundry boots (uncommon)",
+      "label": "Foundry boots Mk 2",
       "family": "foundry",
       "set": "foundry.uncommon",
       "quality": "uncommon",
@@ -8884,7 +8884,7 @@
     },
     "boots.keel.common": {
       "slot": "boots",
-      "label": "Keel sea boots (common)",
+      "label": "Keel sea boots Mk 1",
       "family": "keel",
       "set": "keel.common",
       "quality": "common",
@@ -8917,7 +8917,7 @@
     },
     "boots.keel.rare": {
       "slot": "boots",
-      "label": "Keel sea boots (rare)",
+      "label": "Keel sea boots Mk 3",
       "family": "keel",
       "set": "keel.rare",
       "quality": "rare",
@@ -8951,7 +8951,7 @@
     },
     "boots.keel.superior": {
       "slot": "boots",
-      "label": "Keel sea boots (superior)",
+      "label": "Keel sea boots Mk 4",
       "family": "keel",
       "set": "keel.superior",
       "quality": "superior",
@@ -8986,7 +8986,7 @@
     },
     "boots.keel.uncommon": {
       "slot": "boots",
-      "label": "Keel sea boots (uncommon)",
+      "label": "Keel sea boots Mk 2",
       "family": "keel",
       "set": "keel.uncommon",
       "quality": "uncommon",
@@ -9020,7 +9020,7 @@
     },
     "boots.lattice.common": {
       "slot": "boots",
-      "label": "Lattice boots (common)",
+      "label": "Lattice boots Mk 1",
       "family": "lattice",
       "set": "lattice.common",
       "quality": "common",
@@ -9052,7 +9052,7 @@
     },
     "boots.lattice.rare": {
       "slot": "boots",
-      "label": "Lattice boots (rare)",
+      "label": "Lattice boots Mk 3",
       "family": "lattice",
       "set": "lattice.rare",
       "quality": "rare",
@@ -9086,7 +9086,7 @@
     },
     "boots.lattice.superior": {
       "slot": "boots",
-      "label": "Lattice boots (superior)",
+      "label": "Lattice boots Mk 4",
       "family": "lattice",
       "set": "lattice.superior",
       "quality": "superior",
@@ -9121,7 +9121,7 @@
     },
     "boots.lattice.uncommon": {
       "slot": "boots",
-      "label": "Lattice boots (uncommon)",
+      "label": "Lattice boots Mk 2",
       "family": "lattice",
       "set": "lattice.uncommon",
       "quality": "uncommon",
@@ -9155,7 +9155,7 @@
     },
     "boots.orbit.common": {
       "slot": "boots",
-      "label": "Orbit boots (common)",
+      "label": "Orbit boots Mk 1",
       "family": "orbit",
       "set": "orbit.common",
       "quality": "common",
@@ -9188,7 +9188,7 @@
     },
     "boots.orbit.rare": {
       "slot": "boots",
-      "label": "Orbit boots (rare)",
+      "label": "Orbit boots Mk 3",
       "family": "orbit",
       "set": "orbit.rare",
       "quality": "rare",
@@ -9222,7 +9222,7 @@
     },
     "boots.orbit.superior": {
       "slot": "boots",
-      "label": "Orbit boots (superior)",
+      "label": "Orbit boots Mk 4",
       "family": "orbit",
       "set": "orbit.superior",
       "quality": "superior",
@@ -9258,7 +9258,7 @@
     },
     "boots.orbit.uncommon": {
       "slot": "boots",
-      "label": "Orbit boots (uncommon)",
+      "label": "Orbit boots Mk 2",
       "family": "orbit",
       "set": "orbit.uncommon",
       "quality": "uncommon",
@@ -9292,7 +9292,7 @@
     },
     "boots.scrapjack.common": {
       "slot": "boots",
-      "label": "Scrapjack boots (common)",
+      "label": "Scrapjack boots Mk 1",
       "family": "scrapjack",
       "set": "scrapjack.common",
       "quality": "common",
@@ -9325,7 +9325,7 @@
     },
     "boots.scrapjack.rare": {
       "slot": "boots",
-      "label": "Scrapjack boots (rare)",
+      "label": "Scrapjack boots Mk 3",
       "family": "scrapjack",
       "set": "scrapjack.rare",
       "quality": "rare",
@@ -9360,7 +9360,7 @@
     },
     "boots.scrapjack.superior": {
       "slot": "boots",
-      "label": "Scrapjack boots (superior)",
+      "label": "Scrapjack boots Mk 4",
       "family": "scrapjack",
       "set": "scrapjack.superior",
       "quality": "superior",
@@ -9396,7 +9396,7 @@
     },
     "boots.scrapjack.uncommon": {
       "slot": "boots",
-      "label": "Scrapjack boots (uncommon)",
+      "label": "Scrapjack boots Mk 2",
       "family": "scrapjack",
       "set": "scrapjack.uncommon",
       "quality": "uncommon",
@@ -9431,7 +9431,7 @@
     },
     "boots.spiral.common": {
       "slot": "boots",
-      "label": "Spiral boots (common)",
+      "label": "Spiral boots Mk 1",
       "family": "spiral",
       "set": "spiral.common",
       "quality": "common",
@@ -9464,7 +9464,7 @@
     },
     "boots.spiral.rare": {
       "slot": "boots",
-      "label": "Spiral boots (rare)",
+      "label": "Spiral boots Mk 3",
       "family": "spiral",
       "set": "spiral.rare",
       "quality": "rare",
@@ -9498,7 +9498,7 @@
     },
     "boots.spiral.superior": {
       "slot": "boots",
-      "label": "Spiral boots (superior)",
+      "label": "Spiral boots Mk 4",
       "family": "spiral",
       "set": "spiral.superior",
       "quality": "superior",
@@ -9534,7 +9534,7 @@
     },
     "boots.spiral.uncommon": {
       "slot": "boots",
-      "label": "Spiral boots (uncommon)",
+      "label": "Spiral boots Mk 2",
       "family": "spiral",
       "set": "spiral.uncommon",
       "quality": "uncommon",
@@ -9568,7 +9568,7 @@
     },
     "boots.sunspire.common": {
       "slot": "boots",
-      "label": "Sunspire boots (common)",
+      "label": "Sunspire boots Mk 1",
       "family": "sunspire",
       "set": "sunspire.common",
       "quality": "common",
@@ -9600,7 +9600,7 @@
     },
     "boots.sunspire.rare": {
       "slot": "boots",
-      "label": "Sunspire boots (rare)",
+      "label": "Sunspire boots Mk 3",
       "family": "sunspire",
       "set": "sunspire.rare",
       "quality": "rare",
@@ -9634,7 +9634,7 @@
     },
     "boots.sunspire.superior": {
       "slot": "boots",
-      "label": "Sunspire boots (superior)",
+      "label": "Sunspire boots Mk 4",
       "family": "sunspire",
       "set": "sunspire.superior",
       "quality": "superior",
@@ -9669,7 +9669,7 @@
     },
     "boots.sunspire.uncommon": {
       "slot": "boots",
-      "label": "Sunspire boots (uncommon)",
+      "label": "Sunspire boots Mk 2",
       "family": "sunspire",
       "set": "sunspire.uncommon",
       "quality": "uncommon",
@@ -9703,7 +9703,7 @@
     },
     "gloves.canopy.common": {
       "slot": "gloves",
-      "label": "Canopy gauntlets (common)",
+      "label": "Canopy gauntlets Mk 1",
       "family": "canopy",
       "set": "canopy.common",
       "quality": "common",
@@ -9736,7 +9736,7 @@
     },
     "gloves.canopy.rare": {
       "slot": "gloves",
-      "label": "Canopy gauntlets (rare)",
+      "label": "Canopy gauntlets Mk 3",
       "family": "canopy",
       "set": "canopy.rare",
       "quality": "rare",
@@ -9771,7 +9771,7 @@
     },
     "gloves.canopy.superior": {
       "slot": "gloves",
-      "label": "Canopy gauntlets (superior)",
+      "label": "Canopy gauntlets Mk 4",
       "family": "canopy",
       "set": "canopy.superior",
       "quality": "superior",
@@ -9807,7 +9807,7 @@
     },
     "gloves.canopy.uncommon": {
       "slot": "gloves",
-      "label": "Canopy gauntlets (uncommon)",
+      "label": "Canopy gauntlets Mk 2",
       "family": "canopy",
       "set": "canopy.uncommon",
       "quality": "uncommon",
@@ -9842,7 +9842,7 @@
     },
     "gloves.cutlass.common": {
       "slot": "gloves",
-      "label": "Cutlass gauntlets (common)",
+      "label": "Cutlass gauntlets Mk 1",
       "family": "cutlass",
       "set": "cutlass.common",
       "quality": "common",
@@ -9875,7 +9875,7 @@
     },
     "gloves.cutlass.rare": {
       "slot": "gloves",
-      "label": "Cutlass gauntlets (rare)",
+      "label": "Cutlass gauntlets Mk 3",
       "family": "cutlass",
       "set": "cutlass.rare",
       "quality": "rare",
@@ -9910,7 +9910,7 @@
     },
     "gloves.cutlass.superior": {
       "slot": "gloves",
-      "label": "Cutlass gauntlets (superior)",
+      "label": "Cutlass gauntlets Mk 4",
       "family": "cutlass",
       "set": "cutlass.superior",
       "quality": "superior",
@@ -9946,7 +9946,7 @@
     },
     "gloves.cutlass.uncommon": {
       "slot": "gloves",
-      "label": "Cutlass gauntlets (uncommon)",
+      "label": "Cutlass gauntlets Mk 2",
       "family": "cutlass",
       "set": "cutlass.uncommon",
       "quality": "uncommon",
@@ -9981,7 +9981,7 @@
     },
     "gloves.eclipse.common": {
       "slot": "gloves",
-      "label": "Eclipse gauntlets (common)",
+      "label": "Eclipse gauntlets Mk 1",
       "family": "eclipse",
       "set": "eclipse.common",
       "quality": "common",
@@ -10014,7 +10014,7 @@
     },
     "gloves.eclipse.rare": {
       "slot": "gloves",
-      "label": "Eclipse gauntlets (rare)",
+      "label": "Eclipse gauntlets Mk 3",
       "family": "eclipse",
       "set": "eclipse.rare",
       "quality": "rare",
@@ -10049,7 +10049,7 @@
     },
     "gloves.eclipse.superior": {
       "slot": "gloves",
-      "label": "Eclipse gauntlets (superior)",
+      "label": "Eclipse gauntlets Mk 4",
       "family": "eclipse",
       "set": "eclipse.superior",
       "quality": "superior",
@@ -10085,7 +10085,7 @@
     },
     "gloves.eclipse.uncommon": {
       "slot": "gloves",
-      "label": "Eclipse gauntlets (uncommon)",
+      "label": "Eclipse gauntlets Mk 2",
       "family": "eclipse",
       "set": "eclipse.uncommon",
       "quality": "uncommon",
@@ -10120,7 +10120,7 @@
     },
     "gloves.foundry.common": {
       "slot": "gloves",
-      "label": "Foundry gauntlets (common)",
+      "label": "Foundry gauntlets Mk 1",
       "family": "foundry",
       "set": "foundry.common",
       "quality": "common",
@@ -10154,7 +10154,7 @@
     },
     "gloves.foundry.rare": {
       "slot": "gloves",
-      "label": "Foundry gauntlets (rare)",
+      "label": "Foundry gauntlets Mk 3",
       "family": "foundry",
       "set": "foundry.rare",
       "quality": "rare",
@@ -10189,7 +10189,7 @@
     },
     "gloves.foundry.superior": {
       "slot": "gloves",
-      "label": "Foundry gauntlets (superior)",
+      "label": "Foundry gauntlets Mk 4",
       "family": "foundry",
       "set": "foundry.superior",
       "quality": "superior",
@@ -10225,7 +10225,7 @@
     },
     "gloves.foundry.uncommon": {
       "slot": "gloves",
-      "label": "Foundry gauntlets (uncommon)",
+      "label": "Foundry gauntlets Mk 2",
       "family": "foundry",
       "set": "foundry.uncommon",
       "quality": "uncommon",
@@ -10260,7 +10260,7 @@
     },
     "gloves.keel.common": {
       "slot": "gloves",
-      "label": "Keel gauntlets (common)",
+      "label": "Keel gauntlets Mk 1",
       "family": "keel",
       "set": "keel.common",
       "quality": "common",
@@ -10294,7 +10294,7 @@
     },
     "gloves.keel.rare": {
       "slot": "gloves",
-      "label": "Keel gauntlets (rare)",
+      "label": "Keel gauntlets Mk 3",
       "family": "keel",
       "set": "keel.rare",
       "quality": "rare",
@@ -10329,7 +10329,7 @@
     },
     "gloves.keel.superior": {
       "slot": "gloves",
-      "label": "Keel gauntlets (superior)",
+      "label": "Keel gauntlets Mk 4",
       "family": "keel",
       "set": "keel.superior",
       "quality": "superior",
@@ -10365,7 +10365,7 @@
     },
     "gloves.keel.uncommon": {
       "slot": "gloves",
-      "label": "Keel gauntlets (uncommon)",
+      "label": "Keel gauntlets Mk 2",
       "family": "keel",
       "set": "keel.uncommon",
       "quality": "uncommon",
@@ -10400,7 +10400,7 @@
     },
     "gloves.lattice.common": {
       "slot": "gloves",
-      "label": "Lattice gauntlets (common)",
+      "label": "Lattice gauntlets Mk 1",
       "family": "lattice",
       "set": "lattice.common",
       "quality": "common",
@@ -10433,7 +10433,7 @@
     },
     "gloves.lattice.rare": {
       "slot": "gloves",
-      "label": "Lattice gauntlets (rare)",
+      "label": "Lattice gauntlets Mk 3",
       "family": "lattice",
       "set": "lattice.rare",
       "quality": "rare",
@@ -10468,7 +10468,7 @@
     },
     "gloves.lattice.superior": {
       "slot": "gloves",
-      "label": "Lattice gauntlets (superior)",
+      "label": "Lattice gauntlets Mk 4",
       "family": "lattice",
       "set": "lattice.superior",
       "quality": "superior",
@@ -10504,7 +10504,7 @@
     },
     "gloves.lattice.uncommon": {
       "slot": "gloves",
-      "label": "Lattice gauntlets (uncommon)",
+      "label": "Lattice gauntlets Mk 2",
       "family": "lattice",
       "set": "lattice.uncommon",
       "quality": "uncommon",
@@ -10539,7 +10539,7 @@
     },
     "gloves.orbit.common": {
       "slot": "gloves",
-      "label": "Orbit gauntlets (common)",
+      "label": "Orbit gauntlets Mk 1",
       "family": "orbit",
       "set": "orbit.common",
       "quality": "common",
@@ -10572,7 +10572,7 @@
     },
     "gloves.orbit.rare": {
       "slot": "gloves",
-      "label": "Orbit gauntlets (rare)",
+      "label": "Orbit gauntlets Mk 3",
       "family": "orbit",
       "set": "orbit.rare",
       "quality": "rare",
@@ -10607,7 +10607,7 @@
     },
     "gloves.orbit.superior": {
       "slot": "gloves",
-      "label": "Orbit gauntlets (superior)",
+      "label": "Orbit gauntlets Mk 4",
       "family": "orbit",
       "set": "orbit.superior",
       "quality": "superior",
@@ -10643,7 +10643,7 @@
     },
     "gloves.orbit.uncommon": {
       "slot": "gloves",
-      "label": "Orbit gauntlets (uncommon)",
+      "label": "Orbit gauntlets Mk 2",
       "family": "orbit",
       "set": "orbit.uncommon",
       "quality": "uncommon",
@@ -10678,7 +10678,7 @@
     },
     "gloves.scrapjack.common": {
       "slot": "gloves",
-      "label": "Scrapjack mismatched gloves (common)",
+      "label": "Scrapjack mismatched gloves Mk 1",
       "family": "scrapjack",
       "set": "scrapjack.common",
       "quality": "common",
@@ -10711,7 +10711,7 @@
     },
     "gloves.scrapjack.rare": {
       "slot": "gloves",
-      "label": "Scrapjack mismatched gloves (rare)",
+      "label": "Scrapjack mismatched gloves Mk 3",
       "family": "scrapjack",
       "set": "scrapjack.rare",
       "quality": "rare",
@@ -10746,7 +10746,7 @@
     },
     "gloves.scrapjack.superior": {
       "slot": "gloves",
-      "label": "Scrapjack mismatched gloves (superior)",
+      "label": "Scrapjack mismatched gloves Mk 4",
       "family": "scrapjack",
       "set": "scrapjack.superior",
       "quality": "superior",
@@ -10782,7 +10782,7 @@
     },
     "gloves.scrapjack.uncommon": {
       "slot": "gloves",
-      "label": "Scrapjack mismatched gloves (uncommon)",
+      "label": "Scrapjack mismatched gloves Mk 2",
       "family": "scrapjack",
       "set": "scrapjack.uncommon",
       "quality": "uncommon",
@@ -10817,7 +10817,7 @@
     },
     "gloves.spiral.common": {
       "slot": "gloves",
-      "label": "Spiral gauntlets (common)",
+      "label": "Spiral gauntlets Mk 1",
       "family": "spiral",
       "set": "spiral.common",
       "quality": "common",
@@ -10850,7 +10850,7 @@
     },
     "gloves.spiral.rare": {
       "slot": "gloves",
-      "label": "Spiral gauntlets (rare)",
+      "label": "Spiral gauntlets Mk 3",
       "family": "spiral",
       "set": "spiral.rare",
       "quality": "rare",
@@ -10885,7 +10885,7 @@
     },
     "gloves.spiral.superior": {
       "slot": "gloves",
-      "label": "Spiral gauntlets (superior)",
+      "label": "Spiral gauntlets Mk 4",
       "family": "spiral",
       "set": "spiral.superior",
       "quality": "superior",
@@ -10921,7 +10921,7 @@
     },
     "gloves.spiral.uncommon": {
       "slot": "gloves",
-      "label": "Spiral gauntlets (uncommon)",
+      "label": "Spiral gauntlets Mk 2",
       "family": "spiral",
       "set": "spiral.uncommon",
       "quality": "uncommon",
@@ -10956,7 +10956,7 @@
     },
     "gloves.sunspire.common": {
       "slot": "gloves",
-      "label": "Sunspire gauntlets (common)",
+      "label": "Sunspire gauntlets Mk 1",
       "family": "sunspire",
       "set": "sunspire.common",
       "quality": "common",
@@ -10990,7 +10990,7 @@
     },
     "gloves.sunspire.rare": {
       "slot": "gloves",
-      "label": "Sunspire gauntlets (rare)",
+      "label": "Sunspire gauntlets Mk 3",
       "family": "sunspire",
       "set": "sunspire.rare",
       "quality": "rare",
@@ -11025,7 +11025,7 @@
     },
     "gloves.sunspire.superior": {
       "slot": "gloves",
-      "label": "Sunspire gauntlets (superior)",
+      "label": "Sunspire gauntlets Mk 4",
       "family": "sunspire",
       "set": "sunspire.superior",
       "quality": "superior",
@@ -11061,7 +11061,7 @@
     },
     "gloves.sunspire.uncommon": {
       "slot": "gloves",
-      "label": "Sunspire gauntlets (uncommon)",
+      "label": "Sunspire gauntlets Mk 2",
       "family": "sunspire",
       "set": "sunspire.uncommon",
       "quality": "uncommon",
