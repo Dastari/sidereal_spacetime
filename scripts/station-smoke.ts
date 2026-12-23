@@ -123,7 +123,12 @@ export type StationPlayer = Awaited<ReturnType<typeof stationPlayer>>;
  */
 type Operator = (reducer: string, ...args: string[]) => void;
 let placed = 0;
-/** Puts a player into a room of a station, as an operator does. */
+/**
+ * Puts a player into a room of a station, as an operator does, also one who is on that station already.
+ * They are there once their own rows say so: the command holds up this process, so right after it the
+ * rows still show the old place, and a way planned from there leads into a wall. The server counts
+ * every such move in the revision of the visit.
+ */
 export async function putAboard(
   operator: Operator,
   p: Pick<StationPlayer, "c" | "actor">,
@@ -131,6 +136,8 @@ export async function putAboard(
   stationId: string,
   roomId = "wharf",
 ) {
+  const visit = () => [...p.c.db.ownStationVisit.iter()][0],
+    before = visit()?.revision;
   operator(
     "operator_place_character",
     ...[
@@ -140,11 +147,16 @@ export async function putAboard(
       roomId,
     ].map((v) => JSON.stringify(v)),
   );
-  await wait(
-    () =>
-      p.actor().shipId === stationId && p.c.db.ownStationVisit.count() === 1n,
-    p.actor().name + " aboard the station",
-  );
+  await wait(() => {
+    const { shipId, localX, localY } = p.actor(),
+      now = visit();
+    return (
+      shipId === stationId &&
+      !!now &&
+      now.revision !== before &&
+      station.roomAt(now.deck, localX, localY)?.id === roomId
+    );
+  }, `${p.actor().name} in ${roomId} of the station`);
 }
 /** In front of the berth board in the Wharf, where the shuttle is called. */
 export const SHUTTLE_STOP = [128, 132] as const;
