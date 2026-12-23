@@ -119,6 +119,8 @@ export async function createWayfarerHullAccessDoors(
       inner.setView(view);
       authored.setEnabled(true);
     },
+    setShown: (shown: ((x: number, y: number) => boolean) | undefined) =>
+      inner.setShown(shown),
     update(input: DoorUpdate) {
       inner.update(input);
       authored.update(

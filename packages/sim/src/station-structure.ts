@@ -157,6 +157,20 @@ export interface StationPassages {
 export const stationLinkKey = (linkId: string, deck: number) =>
   `${linkId}@${deck}`;
 export const CLOSED_PASSAGES: StationPassages = { doors: new Set() };
+/** The same passages with more things standing on the floor. */
+export const withStationObstacles = (
+  passages: StationPassages,
+  standing: (deck: number) => DeckObstacle[],
+): StationPassages => ({
+  ...passages,
+  extra: (deck, at) => {
+    const more = passages.extra?.(deck, at);
+    return {
+      ...more,
+      obstacles: [...(more?.obstacles ?? []), ...standing(deck)],
+    };
+  },
+});
 export const stationOpeningAlwaysOpen = (kind: StationOpening["kind"]) =>
   kind === "arch" || kind === "counter" || kind === "joint";
 

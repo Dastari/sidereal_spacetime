@@ -1,7 +1,8 @@
 /**
  * Livery review page: one prefab ship in a draft faction livery, with a checker band rule in the
  * hull paint, a large roof number and a light bar. Evidence renders only; nothing here is game
- * content, and the draft is handed in by the capture script (`window.__livery`).
+ * content, and the draft is handed in by the capture script (`window.__livery`). Without a draft the
+ * ship wears its own theme, marks and light bar, as in the game.
  *
  * Query: ?prefab=<id> &ms=<server time> &reduced=1 &w=..&h=..
  *        &dir=x,y,z &at=x,y,z &zoom=<factor>
@@ -36,6 +37,7 @@ import {
 } from "@sidereal/render/ship-glow-profile";
 import { createPrefabShipView } from "@sidereal/render/prefab-ship";
 import { drawTextMask } from "../../packages/render/src/prefab-ship/decal-art";
+import { createShipLightBars } from "../../packages/render/src/prefab-ship/light-bars";
 import { PATTERN_ATTRIBUTE } from "../../packages/render/src/surface-pattern";
 import {
   createSignalBars,
@@ -86,8 +88,14 @@ const linear = (hex: string): Vec3 =>
   }) as Vec3;
 
 async function main() {
-  const livery = window.__livery;
-  if (!livery) throw Error("no window.__livery");
+  const draft = window.__livery;
+  const livery: Livery = draft ?? {
+    paint: {},
+    ink: { onDark: "#ffffff", onLight: "#000000" },
+    lights: { left: "#000000", right: "#000000", centre: "#000000" },
+    fit: {},
+    signal: "off",
+  };
   const width = Number(q.get("w")) || window.innerWidth;
   const height = Number(q.get("h")) || window.innerHeight;
   const canvas = document.getElementById("view") as HTMLCanvasElement;
@@ -133,7 +141,9 @@ async function main() {
   }).set({ saturation: 1.3, contrast: 0.94, gamma: 1.06 });
 
   // The draft theme: the paint table over the nine slots, on Federation's surface response.
-  const id = "livery-draft" as ShipThemeId;
+  const source = prefabById(q.get("prefab") ?? "fed.s.wren");
+  if (!source) throw Error("unknown prefab");
+  const id = draft ? ("livery-draft" as ShipThemeId) : source.theme;
   const base = SHIP_THEMES.federation;
   const p = livery.paint;
   const put = (slot: keyof typeof base.slots, hex: string) => ({
@@ -144,47 +154,48 @@ async function main() {
     string,
     (typeof SHIP_THEMES)[ShipThemeId]
   >;
-  themes[id] = {
-    ...base,
-    id,
-    label: "Draft",
-    slots: {
-      primary: put("primary", p.suit_primary),
-      secondary: put("secondary", p.suit_secondary),
-      accent: put("accent", p.accent),
-      trim: put("trim", p.trim),
-      metal: put("metal", p.metal),
-      dark: put("dark", p.dark),
-      emit_a: put("emit_a", p.emit),
-      emit_b: base.slots.emit_b,
-      glass: base.slots.glass,
-    },
-    inkOnDark: linear(livery.ink.onDark),
-    inkOnLight: linear(livery.ink.onLight),
-    pattern: livery.pattern && {
-      kind: "checker",
-      a: linear(livery.pattern.a),
-      b: linear(livery.pattern.b),
-      rows: livery.pattern.rows,
-      cell: {
-        ship: livery.pattern.cell,
-        drone: 0.04,
-        crew: 0.0625,
-        station: 0.25,
+  if (draft)
+    themes[id] = {
+      ...base,
+      id,
+      label: "Draft",
+      slots: {
+        primary: put("primary", p.suit_primary),
+        secondary: put("secondary", p.suit_secondary),
+        accent: put("accent", p.accent),
+        trim: put("trim", p.trim),
+        metal: put("metal", p.metal),
+        dark: put("dark", p.dark),
+        emit_a: put("emit_a", p.emit),
+        emit_b: base.slots.emit_b,
+        glass: base.slots.glass,
       },
-    },
-  };
+      inkOnDark: linear(livery.ink.onDark),
+      inkOnLight: linear(livery.ink.onLight),
+      pattern: livery.pattern && {
+        kind: "checker",
+        a: linear(livery.pattern.a),
+        b: linear(livery.pattern.b),
+        rows: livery.pattern.rows,
+        cell: {
+          ship: livery.pattern.cell,
+          drone: 0.04,
+          crew: 0.0625,
+          station: 0.25,
+        },
+      },
+    };
 
-  const source = prefabById(q.get("prefab") ?? "fed.s.wren");
-  if (!source) throw Error("unknown prefab");
-  const doc = {
-    ...source,
-    markings: {
-      ...source.markings,
-      name: livery.name ?? "REVIEW",
-      number: livery.number ?? "RV-07",
-    },
-  };
+  const doc = !draft
+    ? source
+    : {
+        ...source,
+        markings: {
+          ...source.markings,
+          name: livery.name ?? "REVIEW",
+          number: livery.number ?? "RV-07",
+        },
+      };
   const view = await createPrefabShipView(scene, doc, {
     catalog: defaultPrefabComponentCatalog(),
     view: "flight",
@@ -305,7 +316,10 @@ async function main() {
     lamp.position.set(at[0], at[1], at[2] + 1.6);
   }
   const reduced = q.get("reduced") === "1";
+  const own = createShipLightBars(scene, (mesh) => ownLamps.push(mesh as Mesh));
+  const ownLamps: Mesh[] = [];
   const setTime = (ms: number) => {
+    if (!draft) own.update([{ doc, root: view.root }], ms, reduced);
     bars.update(ms, reduced);
     const level = signalLevels(livery.signal, ms, reduced);
     const mix = [0, 1, 2].map(
@@ -346,8 +360,9 @@ async function main() {
   });
   applyShipGlowProfile(glow);
   bars.glowIn(glow);
-  const emitters = view.emissiveMeshes() as Mesh[];
+  const emitters = [...(view.emissiveMeshes() as Mesh[]), ...ownLamps];
   for (const m of emitters) glow.addIncludedOnlyMesh(m);
+  for (const m of ownLamps) glow.referenceMeshToUseItsOwnMaterial(m);
   const lit = new Set<unknown>(emitters);
   const occluders = createGlowOccluders(glow);
   occluders.set(

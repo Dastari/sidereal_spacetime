@@ -9,6 +9,8 @@ import type world from "./index";
 import { stepStationPower } from "./station-power";
 import { eraseTestItems } from "./armoury";
 import { leaveArena, stepStationDrones } from "./drones";
+import { linesSectionPower } from "./factory-station-power";
+import { leaveWatch, stepStationWatch } from "./station-watch";
 import { stepStationWaysFor } from "./station-ways";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 
@@ -17,6 +19,7 @@ type Context = ReducerCtx<InferSchema<typeof world>>;
 export function beforeStationWalk(ctx: Context, stationId: string) {
   stepStationPower(ctx, stationId);
   stepStationDrones(ctx, stationId);
+  stepStationWatch(ctx, stationId);
   stepStationWaysFor(ctx, stationId);
 }
 
@@ -29,14 +32,17 @@ export function onStationLeave(
 ) {
   eraseTestItems(ctx, characterId);
   leaveArena(ctx, characterId);
+  leaveWatch(ctx, characterId);
 }
 
 /** The light of a section changed: `level` counts from `atMicros` on, which may
  * be long ago when nobody was there. Called once for each change, oldest first. */
 export function onStationSectionPower(
-  _ctx: Context,
-  _stationId: string,
-  _sectionId: string,
-  _level: StationPowerLevel,
-  _atMicros: bigint,
-) {}
+  ctx: Context,
+  stationId: string,
+  sectionId: string,
+  level: StationPowerLevel,
+  atMicros: bigint,
+) {
+  linesSectionPower(ctx, stationId, sectionId, level, atMicros);
+}

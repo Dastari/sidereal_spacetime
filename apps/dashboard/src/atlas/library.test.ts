@@ -5,6 +5,10 @@ import { channelFor, channels } from "@sidereal/render/atlas-paint";
 import { entries, available, loadFiles, styles } from "./library";
 import { manifest } from "@sidereal/render/orbital-kit";
 
+it("does not name the covert faction, of which players only hear rumours", () => {
+  expect(entries.filter((r) => /sable crest/i.test(r.name))).toEqual([]);
+});
+
 it("covers every kit pin once and separates published, local and planned rows", async () => {
   expect(new Set(entries.map((e) => e.id)).size).toBe(entries.length);
   expect(entries.flatMap((e) => (e.kitId ? [e.kitId] : [])).sort()).toEqual(
@@ -18,7 +22,7 @@ it("covers every kit pin once and separates published, local and planned rows", 
   });
   expect(
     entries.filter((r) => available(r, source) === "Published"),
-  ).toHaveLength(3282);
+  ).toHaveLength(3380);
   expect(
     entries
       .filter((r) => r.wiki)

@@ -32,6 +32,7 @@ import {
   type RoutePlanner,
 } from "./route-planner";
 export type { RouteEdit, RoutePlanner } from "./route-planner";
+import { sceneSurface } from "./scene-surface";
 import { CanvasUI, palette } from "./toolkit";
 import { planningDeckLayout } from "./systems-design-layout";
 const NAMES: Record<DesignChannel, string> = {
@@ -71,7 +72,7 @@ export function createSystemsInspectionUI(
   name: string,
   actions: SystemsInspectionActions,
 ) {
-  const ui = new CanvasUI(canvas, scene, {
+  const ui = new CanvasUI(canvas, sceneSurface(scene), {
     label:
       "Sidereal planning deck. Local preview only. Drag to orbit, right drag to pan, scroll to zoom. F6 focuses controls. Escape closes inspection.",
   });

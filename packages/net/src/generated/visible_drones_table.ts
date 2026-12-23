@@ -29,4 +29,7 @@ export default __t.row({
   shotSequence: __t.u32().name("shot_sequence"),
   raysJson: __t.string().name("rays_json"),
   hitSequence: __t.u32().name("hit_sequence"),
+  paint: __t.string(),
+  signal: __t.string(),
+  notice: __t.string(),
 });

@@ -72,7 +72,7 @@ type P2 = readonly [number, number];
 
 const KIND = "fit-ship-stores";
 export const BASTION_STORES_FIT = "bastion-stores-v1";
-const CREW_RADIUS_M = 0.3;
+export const CREW_RADIUS_M = 0.3;
 
 interface Piece {
   readonly sizeClass: CargoContainerSizeClass;
@@ -187,7 +187,7 @@ function bastionStacks(doc: ShipPrefabDocumentV1): Stack[] {
 }
 
 /** Ids of everything on the deck that crew can currently stand at. */
-function usableNow(
+export function usableNow(
   ctx: Context,
   instance: InstanceRow,
   deckId: string,
