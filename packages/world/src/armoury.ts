@@ -261,6 +261,12 @@ export function takeFromArmoury(
             c.kind === "grid" &&
             (c.parentItemId === row.id || c.id === pocketsId),
         );
+        // A test pack need not come along: its case takes it back empty.
+        const aside = stage(old.id, a.defs.item(old), a.actor);
+        if (isTestCopy(ctx, old.id)) {
+          containers.push(aside);
+          targets.unshift(aside);
+        }
         let swapped: ItemRow[] | undefined;
         for (const { id } of targets)
           try {
@@ -276,6 +282,8 @@ export function takeFromArmoury(
             `Your ${nameOf(old)} and what is in it do not fit into the ${nameOf(row)}. Nothing was changed`,
           );
         items = swapped;
+        if (items.some((i) => i.id === old.id && i.containerId === aside.id))
+          replaced.push(old);
       } else {
         const aside = stage(old.id, a.defs.item(old), a.actor);
         containers.push(aside);
@@ -303,15 +311,20 @@ export function takeFromArmoury(
     tooHeavy();
     const back = new Set<string>();
     for (const old of replaced.sort((x, y) => area(y) - area(x))) {
-      const spot = fit(old.id);
+      // Test clothes go back to their case, so that they do not fill the bag.
+      const returnable =
+          isTestCopy(ctx, old.id) &&
+          !containers.some(
+            (c) =>
+              c.parentItemId === old.id &&
+              (c.kind !== "grid" || items.some((i) => i.containerId === c.id)),
+          ),
+        spot = returnable && slotOf(old) !== "hand" ? undefined : fit(old.id);
       if (spot) change(old.id, spot);
-      else if (
-        isTestCopy(ctx, old.id) &&
-        !containers.some((c) => c.parentItemId === old.id)
-      ) {
-        // Its case takes it back.
+      else if (returnable) {
         back.add(old.id);
         items = items.filter((i) => i.id !== old.id);
+        containers = containers.filter((c) => c.parentItemId !== old.id);
       } else
         throw new SenderError(
           `No room for your ${nameOf(old)} in your backpack or pockets. Make room first; nothing was changed`,
@@ -442,7 +455,12 @@ function wearOwnAgain(
     (c) => c.carried && !c.parentItemId && c.kind === "grid",
   )?.id;
   const going = items.filter(
-    (i) => ids.has(i.id) && i.equipmentSlot && i.equipmentSlot !== "hand",
+    (i) =>
+      ids.has(i.id) &&
+      i.equipmentSlot &&
+      i.equipmentSlot !== "hand" &&
+      // Something else may be worn there already, after a swap.
+      !items.some((o) => !ids.has(o.id) && o.equipmentSlot === i.equipmentSlot),
   );
   const own = (slot: string) => {
     const reach = new Set(automaticStorage({ items, containers }, pocketsId)),

@@ -56,6 +56,7 @@ async function subscribeArena(p: StationPlayer, wait: Wait) {
       tables.visibleCombatActions,
       tables.ownInventoryState,
       tables.ownInventoryItems,
+      tables.ownInventoryContainers,
       tables.ownTestItems,
     ]);
   await wait(() => ready, p.name + " reads the arena");
