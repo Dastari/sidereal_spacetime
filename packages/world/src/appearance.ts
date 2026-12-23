@@ -7,7 +7,7 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import { validateAppearanceJson } from "../../sim/src/appearance";
-import { wearsReservedScheme } from "@sidereal/content/gear-schemes";
+import { takesReservedScheme } from "@sidereal/content/gear-schemes";
 import {
   CHARACTER_APPEARANCE_ENUMS,
   CHARACTER_APPEARANCE_COLORS,
@@ -30,11 +30,9 @@ export function ownAppearance(ctx: ReadContext) {
       },
   );
 }
-/** The look of a player's own character. It cannot wear a faction's reserved paint. */
 export function playerAppearanceJson(json: string) {
-  let clean: string;
   try {
-    clean = validateAppearanceJson(
+    return validateAppearanceJson(
       json,
       CHARACTER_APPEARANCE_ENUMS,
       CHARACTER_APPEARANCE_COLORS,
@@ -44,9 +42,11 @@ export function playerAppearanceJson(json: string) {
       error instanceof Error ? error.message : "Invalid appearance",
     );
   }
-  if (wearsReservedScheme(JSON.parse(clean)))
+}
+/** A player cannot change to paint that a faction keeps for itself. */
+export function requireGearPaint(nextJson: string, beforeJson = "{}") {
+  if (takesReservedScheme(JSON.parse(nextJson), JSON.parse(beforeJson)))
     throw new SenderError("These colours belong to a faction. Choose others");
-  return clean;
 }
 export function setCharacterAppearance(
   ctx: Context,
@@ -75,6 +75,7 @@ export function setCharacterAppearance(
   const previous = ctx.db.characterAppearance.characterId.find(actor.id);
   if ((previous?.revision ?? 0n) !== args.expectedRevision)
     throw new SenderError("Appearance revision conflict");
+  requireGearPaint(appearanceJson, previous?.appearanceJson);
   const next = {
     characterId: actor.id,
     revision: args.expectedRevision + 1n,

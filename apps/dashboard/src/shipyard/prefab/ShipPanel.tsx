@@ -4,7 +4,11 @@ import {
   EMBLEM_IDS,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
-import { offeredThemes, SHIP_THEMES } from "@sidereal/content/ship-themes";
+import {
+  offeredEmblems,
+  offeredThemes,
+  SHIP_THEMES,
+} from "@sidereal/content/ship-themes";
 import { useEffect, useState } from "react";
 import { adoptMountRules, updateMarkings, updateMeta } from "./commands";
 import { labelFilter, markingFilter, SelectField, TextField } from "./fields";
@@ -192,7 +196,7 @@ export function ShipPanel({
         <SelectField
           label="Emblem"
           value={doc.markings.emblem}
-          options={EMBLEM_IDS}
+          options={offeredEmblems(EMBLEM_IDS, doc.markings.emblem)}
           onChange={(emblem) =>
             commit("Change emblem", updateMarkings(doc, { emblem }))
           }

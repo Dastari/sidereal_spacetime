@@ -21,7 +21,7 @@ import {
   operation,
   receipt,
   requireGrant,
-  requireShipPaint,
+  requireShipLivery,
 } from "./construction";
 import { syncComponentSnapshots } from "./component-catalog-sync";
 import { assertPrefabSizeClass } from "@sidereal/sim/prefab-size-class";
@@ -83,7 +83,7 @@ export function applyShipDraftOperation(
   }
   if (!isPrefabConstruction(priorDoc))
     throw new SenderError("Draft is not a ship prefab draft");
-  requireShipPaint(ctx, prior.documentJson);
+  requireShipLivery(ctx, prior.documentJson);
 
   if (ctx.db.componentCatalogSnapshot) {
     syncComponentSnapshots(ctx.db);

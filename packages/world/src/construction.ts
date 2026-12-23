@@ -27,7 +27,7 @@ import {
   constructionOperation,
   requireConstructionGrant,
 } from "../../sim/src/construction-transactions";
-import { shipTheme } from "@sidereal/content/ship-themes";
+import { wearsReservedLivery } from "@sidereal/content/ship-themes";
 import type {
   ConstructionCapability,
   ConstructionGrant,
@@ -86,16 +86,16 @@ function constructionAdmin(ctx: Context) {
     realm.roles.includes("sidereal-construction-admin")
   );
 }
-/** A faction can keep its ship paint for itself. Players then cannot save, spawn
- * or refit a ship in it; administrators can. */
-export function requireShipPaint(ctx: Context, documentJson: string) {
+/** A faction can keep its paint and emblem for itself. Players then cannot save,
+ * spawn or refit a ship with them; administrators can. */
+export function requireShipLivery(ctx: Context, documentJson: string) {
   const doc: unknown = JSON.parse(documentJson);
   if (
     isPrefabConstruction(doc) &&
-    shipTheme(doc.prefab.document.theme)?.reserved &&
+    wearsReservedLivery(doc.prefab.document) &&
     !constructionAdmin(ctx)
   )
-    throw new SenderError("This ship paint belongs to a faction");
+    throw new SenderError("This ship's paint or emblem belongs to a faction");
 }
 export function operation(
   ctx: Context,
@@ -253,7 +253,7 @@ export function saveDraft(
   } catch (e) {
     throw new SenderError(String(e));
   }
-  requireShipPaint(ctx, snapshot.canonical);
+  requireShipLivery(ctx, snapshot.canonical);
   const op = operation(
     ctx,
     args.operationId,

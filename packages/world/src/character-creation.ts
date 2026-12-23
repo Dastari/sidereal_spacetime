@@ -5,7 +5,11 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import { MAX_CHARACTERS_PER_ACCOUNT } from "./active-character";
-import { playerAppearanceJson, setCharacterAppearance } from "./appearance";
+import {
+  playerAppearanceJson,
+  requireGearPaint,
+  setCharacterAppearance,
+} from "./appearance";
 import {
   detachOtherOwnedCharacters,
   upsertActiveCharacterSession,
@@ -44,6 +48,7 @@ export function createCrewCharacter(
     }
   }
 
+  requireGearPaint(appearanceJson);
   if (owned.length >= MAX_CHARACTERS_PER_ACCOUNT) {
     throw new SenderError("Maximum character slots reached");
   }

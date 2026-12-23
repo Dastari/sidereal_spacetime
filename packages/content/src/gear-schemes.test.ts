@@ -5,7 +5,8 @@ import {
   RESERVED_GEAR_SCHEMES,
   wearsReservedScheme,
 } from "./gear-schemes";
-import { offeredThemes, SHIP_THEMES } from "./ship-themes";
+import { EMBLEM_IDS } from "./ship-prefab";
+import { offeredEmblems, offeredThemes, SHIP_THEMES } from "./ship-themes";
 
 const [watch] = RESERVED_GEAR_SCHEMES;
 /** Every colour part a few steps away. */
@@ -35,6 +36,10 @@ test("players are offered every faction's colours except those of the Common Wat
   expect(offeredThemes("federation")).not.toContain("security");
   // A ship that has it already still shows what it has.
   expect(offeredThemes("security")).toContain("security");
+  expect(offeredEmblems(EMBLEM_IDS)).toEqual(
+    EMBLEM_IDS.filter((id) => id !== "lamp"),
+  );
+  expect(offeredEmblems(EMBLEM_IDS, "lamp")).toEqual(EMBLEM_IDS);
 });
 
 test("the reserved colours are known also when they are a little different", () => {

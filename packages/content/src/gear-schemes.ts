@@ -61,11 +61,15 @@ const near = (a: string | undefined, b: string) =>
         parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16),
       ) <= SAME,
   );
+type GearLook = Partial<Record<GearPaintChannel, string>>;
 /** Is this look painted in a reserved palette? One like it counts only when all
  * six colours are the same or look the same, so a plain dark suit is fine. */
-export const wearsReservedScheme = (
-  look: Partial<Record<GearPaintChannel, string>>,
-) =>
+export const wearsReservedScheme = (look: GearLook) =>
   RESERVED_GEAR_SCHEMES.some(({ paint }) =>
     GEAR_PAINT_CHANNELS.every((channel) => near(look[channel], paint[channel])),
   );
+/** Does this change paint somebody in a reserved palette? Who wears one already
+ * may change everything else. */
+export const takesReservedScheme = (next: GearLook, before: GearLook = {}) =>
+  wearsReservedScheme(next) &&
+  GEAR_PAINT_CHANNELS.some((channel) => next[channel] !== before[channel]);
