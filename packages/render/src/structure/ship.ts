@@ -42,7 +42,9 @@ import { roomLightingIndex } from "../prefab-ship/pressure-light";
 import { finishRow, ShipFinishes } from "../prefab-ship/ship-finishes";
 import { finishAlpha } from "../prefab-ship/ship-palette";
 import { drawLayers, type StructureHole } from "./draw";
-import { structureMarks } from "./marks";
+import { structureDecals, structureMarks } from "./marks";
+import { ShipSkin, shipSkinOptions } from "./skin";
+import { PLAIN_AT } from "./skin-map";
 import { STRUCTURE_CUT } from "./switch";
 
 type Slot = StructureSlot;
@@ -71,6 +73,8 @@ interface Part {
   normals: number[];
   indices: number[];
   shades: number[];
+  /** Places in the detail maps. */
+  uvs: number[];
   spans: Span[];
   ranges: { object: string; role: string; from: number; inner: boolean }[];
 }
@@ -86,6 +90,9 @@ const ROLE: Record<Kind, MeshRole> = {
 const LAMP = 1.6,
   /** How much stronger the thin lamps are in the glow. */
   HALO = 4;
+/** The dark frame of the ship, that the armour is bolted to. */
+const BEAM =
+  /^(deck\.|mount\.frame|roof\.(edge|clamp|bar)|hull\.(skirt|post|brow|bay|core))/;
 /** Light of the lamps in a room, as the cool and the warm share of a vertex. */
 const REACH_M = 5,
   LAMP_SHARE = 0.35,
@@ -138,6 +145,8 @@ function cabinWeights(
 }
 
 export interface ShipStructureView {
+  /** Where its name, number and sign are. */
+  decals: readonly DecalPlacement[];
   /** All of them carry `metadata.shipStructure`. */
   meshes: readonly Mesh[];
   /** Their share that shines by itself. */
@@ -197,7 +206,7 @@ export function createShipStructure(
       if (layer.role === "leaf") return;
       current = layer;
       return {
-        mesh({ slot, positions, normals, shades, indices }) {
+        mesh({ slot, positions, normals, shades, uvs, indices }) {
           const kind = kindOf(current!, slot as Slot);
           let part = parts.get(kind);
           if (!part)
@@ -208,6 +217,7 @@ export function createShipStructure(
                 normals: [],
                 indices: [],
                 shades: [],
+                uvs: [],
                 spans: [],
                 ranges: [],
               }),
@@ -238,6 +248,8 @@ export function createShipStructure(
             );
             part.normals.push(-normals[i + 1]!, normals[i + 2]!, -normals[i]!);
             part.shades.push(shades?.[i / 3] ?? 1);
+            const j = (i / 3) * 2;
+            part.uvs.push(uvs?.[j] ?? PLAIN_AT[0], uvs?.[j + 1] ?? PLAIN_AT[1]);
           }
           for (let i = 0; i < indices.length; i++)
             part.indices.push(first + indices[i]!);
@@ -271,6 +283,7 @@ export function createShipStructure(
   const paint = material("structure", "plastic-light");
   paint.albedoColor.set(1, 1, 1);
   new ShipFinishes(paint);
+  const skin = shipSkinOptions(scene).off ? undefined : new ShipSkin(paint);
   const lampOf = (slot: "emit_a" | "emit_b") => {
       const m = material(slot, "emissive");
       m.albedoColor.set(0.01, 0.01, 0.01);
@@ -330,6 +343,8 @@ export function createShipStructure(
       mesh.material = glass;
     } else {
       mesh.material = paint;
+      if (skin)
+        mesh.setVerticesData("shipSkin", Float32Array.from(part.uvs), false, 2);
       if (register && kind !== "hull") {
         bindCabinBounce(mesh, paint, controls, [], []);
         mesh.setVerticesData(
@@ -348,11 +363,14 @@ export function createShipStructure(
     const {
         hull,
         rooms,
+        slate,
         floor,
         pane,
         parts: other,
       } = shipStructurePaint(theme),
       { emit_a, emit_b } = SHIP_THEMES[theme].slots;
+    skin?.dark.splice(0, 3, ...hull.dark.map((v) => v + 0.008));
+    skin?.second.splice(0, 3, ...hull.accent);
     tintCabinBounce(paint, emit_b.colour, emit_a.colour);
     for (const { mesh, kind, part } of made) {
       if (kind === "emit_a" || kind === "emit_b") {
@@ -382,6 +400,8 @@ export function createShipStructure(
           [r, g, b] =
             layer.part === "floor.field"
               ? floor
+              : !own && layer.zone === "outside" && BEAM.test(layer.part)
+                ? slate
               : (layer.zone === "outside" ? hull : rooms)[worn],
           alpha = finishAlpha(finishRow(FINISH[worn])),
           end = part.spans[i + 1]?.start ?? vertices;
@@ -397,6 +417,7 @@ export function createShipStructure(
   }
   setTheme(theme);
   return {
+    decals: structureDecals(options.decals ?? [], built.signs),
     meshes: made.map(({ mesh }) => mesh),
     lamps: made
       .filter(({ kind }) => kind === "emit_a" || kind === "emit_b")

@@ -11,13 +11,27 @@ import {
   type StructureLayer,
 } from "@sidereal/sim/structure/layers";
 import type { StationSink, StationSlot } from "../station/geometry";
+import { skinOf } from "./skin-map";
 
 /** Takes the triangles; lamps with a soft light round them only when it has `at`. */
 export type LayerSink = Pick<StationSink, "mesh"> &
   Partial<Pick<StationSink, "at">>;
 
 type P3 = [number, number, number];
+/** Which part of a prism a face is: an end, its soft edge, or a side. */
+export interface FaceKind {
+  kind: "end" | "bevel" | "side";
+  /** First corner of its side. */
+  side: number;
+  /** For an end: the one at `from`. */
+  low?: boolean;
+}
+interface Face extends FaceKind {
+  points: P3[];
+}
 interface Triangles {
+  uvs: number[];
+  shades: number[];
   positions: number[];
   normals: number[];
   indices: number[];
@@ -42,7 +56,7 @@ function prism(layer: StructureLayer) {
   const { axis, points, soft, skip = "", mitre, hide, proud = [0, 0] } = layer,
     from = layer.from + proud[0],
     to = layer.to + proud[1],
-    faces: P3[][] = [],
+    faces: Face[] = [],
     at = (ring: readonly Pt2[], t: number) =>
       ring.map((p) =>
         corner(axis, p, mitre ? endAt(layer, t - from < to - t ? 0 : 1, p) : t),
@@ -50,11 +64,11 @@ function prism(layer: StructureLayer) {
     [inset, deep] = soft ?? [0, 0],
     inner = soft ? insetPolygon(points, inset) : points,
     n = points.length;
-  const strip = (a: P3[], b: P3[]) => {
+  const strip = (a: P3[], b: P3[], kind: "bevel" | "side") => {
     for (let i = 0; i < n; i++) {
       if (hide?.includes(i)) continue;
       const j = (i + 1) % n;
-      faces.push([a[i]!, a[j]!, b[j]!, b[i]!]);
+      faces.push({ kind, side: i, points: [a[i]!, a[j]!, b[j]!, b[i]!] });
     }
   };
   const low = !skip.includes("<"),
@@ -62,16 +76,37 @@ function prism(layer: StructureLayer) {
     lowSide = from + (low ? deep : 0),
     highSide = to - (high ? deep : 0);
   if (low || high)
-    for (const part of convexParts(inner)) {
-      if (low) faces.push([...at(part, from)].reverse());
-      if (high) faces.push(at(part, to));
+    if (high && layer.sunk && inner.length <= 8) {
+      // A ring along the border takes the shade, so the middle stays one face.
+      const middle = insetPolygon(inner, layer.sunk);
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        faces.push({
+          kind: "end",
+          side: 0,
+          points: at([inner[i]!, inner[j]!, middle[j]!, middle[i]!], to),
+        });
+      }
+      faces.push({ kind: "end", side: 0, points: at(middle, to) });
+    } else
+      for (const part of convexParts(inner)) {
+      if (low)
+        faces.push({
+          kind: "end",
+          side: 0,
+          low: true,
+          points: [...at(part, from)].reverse(),
+        });
+      if (high) faces.push({ kind: "end", side: 0, points: at(part, to) });
     }
-  if (soft && low) strip(at(inner, from), at(points, lowSide));
+  if (soft && low) strip(at(inner, from), at(points, lowSide), "bevel");
   if (!skip.includes("|") && highSide > lowSide + 1e-6)
-    strip(at(points, lowSide), at(points, highSide));
-  if (soft && high) strip(at(points, highSide), at(inner, to));
+    strip(at(points, lowSide), at(points, highSide), "side");
+  if (soft && high) strip(at(points, highSide), at(inner, to), "bevel");
   // (across, up, along) and (along, up, across) turn the other way round.
-  return axis === "across" ? faces.map((f) => [...f].reverse()) : faces;
+  return axis === "across"
+    ? faces.map((f) => ({ ...f, points: [...f.points].reverse() }))
+    : faces;
 }
 function normalOf([a, b, c]: P3[]): P3 {
   const u = [b![0] - a![0], b![1] - a![1], b![2] - a![2]] as const,
@@ -121,21 +156,30 @@ function outsideBox(face: P3[], box: CellBox): P3[][] {
 /** Long flat parts get a corner every metre, so that lamp light baked into the
  * corners falls off as it should. Every face of a layer is cut at the same
  * places, or gaps would open between them. */
-function cutFaces(faces: P3[][], role: StructureLayer["role"]) {
-  if (role === "paint" || role === "light" || role === "leaf") return faces;
+function cutFaces(faces: Face[], { role, zone }: StructureLayer) {
+  // Outside there is no lamp light in the corners.
+  if (
+    zone === "outside" ||
+    role === "paint" ||
+    role === "light" ||
+    role === "leaf"
+  )
+    return faces;
   let out = faces;
   for (const k of [0, 1] as const) {
     let low = Infinity,
       high = -Infinity;
     for (const f of faces)
-      for (const p of f) {
+      for (const p of f.points) {
         low = Math.min(low, p[k]);
         high = Math.max(high, p[k]);
       }
     const n = Math.round((high - low) / TEXELS);
     for (let i = 1; i < n; i++) {
       const at = low + ((high - low) * i) / n;
-      out = out.flatMap((f) => halves(f, k, at));
+      out = out.flatMap((f) =>
+        halves(f.points, k, at).map((points) => ({ ...f, points })),
+      );
     }
   }
   return out;
@@ -197,11 +241,17 @@ export function drawLayers(
     if (!sink) continue;
     const c = Math.cos(layer.frame.turn),
       s = Math.sin(layer.frame.turn),
-      out: Triangles = { positions: [], normals: [], indices: [] };
-    for (const local of far
-      ? prism(layer)
-      : cutFaces(prism(layer), layer.role)) {
-      const face = local.map(([a, b, z]): P3 => [
+      out: Triangles = {
+        positions: [],
+        normals: [],
+        indices: [],
+        uvs: [],
+        shades: [],
+      },
+      skin = skinOf(layer),
+      shade = layer.shade ?? 1;
+    for (const local of far ? prism(layer) : cutFaces(prism(layer), layer)) {
+      const face = local.points.map(([a, b, z]): P3 => [
         layer.frame.x * TEXELS + a * c - b * s,
         layer.frame.y * TEXELS + a * s + b * c,
         z,
@@ -225,6 +275,16 @@ export function drawLayers(
         for (const p of piece) {
           out.positions.push(p[0] / TEXELS, p[1] / TEXELS, p[2] / TEXELS);
           out.normals.push(...normal);
+          const [dx, dy] = [
+              p[0] - layer.frame.x * TEXELS,
+              p[1] - layer.frame.y * TEXELS,
+            ],
+            [u, v, light] = skin(
+              local,
+              [dx * c + dy * s, dy * c - dx * s, p[2]],
+            );
+          out.uvs.push(u, v);
+          out.shades.push(shade * light);
         }
         for (let i = 2; i < piece.length; i++)
           out.indices.push(first, first + i - 1, first + i);
@@ -233,7 +293,6 @@ export function drawLayers(
     sink.mesh({
       slot: layer.slot as StationSlot,
       ...out,
-      shades: Array(out.positions.length / 3).fill(layer.shade ?? 1),
     });
     if (layer.role === "light" && layer.glow !== false) glowOf(layer, sink);
   }

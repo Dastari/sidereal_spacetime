@@ -17,7 +17,6 @@ import type { ShipThemeId } from "@sidereal/content/ship-prefab";
 import { drawEmblemMask, drawTextMask } from "./decal-art";
 import { setMeshRole } from "../mesh-roles";
 import { applySurfaceFinish } from "../molded-plastic";
-import { FLAT_DECAL_LIFT_M, flatDecal } from "../structure/marks";
 
 /** Extra lift along the normal on top of the dresser's 4 mm, against z-fighting. */
 const LIFT = 0.0015;
@@ -129,11 +128,10 @@ export function buildDecals(
     material.zOffset = -2;
     const mesh = new Mesh(`prefab-decal-${dressed.id}-${d.kind}-${i}`, scene);
     const n = d.normal;
-    const by = LIFT + (layered && flatDecal(d) ? FLAT_DECAL_LIFT_M : 0);
     const lift = (p: readonly number[]) => [
-      p[0] + n[0] * by,
-      p[1] + n[1] * by,
-      p[2] + n[2] * by,
+      p[0] + n[0] * LIFT,
+      p[1] + n[1] * LIFT,
+      p[2] + n[2] * LIFT,
     ];
     const vd = new VertexData();
     vd.positions = d.corners.flatMap(lift);

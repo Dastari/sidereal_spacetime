@@ -44,6 +44,12 @@ export function wallLengths(texels: number): number[] {
   }
   return out;
 }
+/** High walls, as on a station, have plates in several rows. */
+function coursesOf(low: number, high: number): Range[] {
+  const n = Math.max(1, Math.round((high - low) / 26)),
+    at = (k: number) => low + Math.round(((high - low) * k) / n);
+  return Array.from({ length: n }, (_, k) => [at(k), at(k + 1)]);
+}
 /** One side of a room wall, `depth` texels thick from its line. */
 function wallFace(
   pen: Pen,
@@ -118,7 +124,7 @@ function wallFace(
       [a, b],
       [1, 2],
       [line, belt],
-      { skip: "<", soft: FACE, cut: 1, shade: works ? 1.25 : 0.94 },
+      { skip: "<", soft: FACE, shade: works ? 1.25 : 0.94, skin: "low" },
     );
     pen.box(
       "wall.stripe",
@@ -144,21 +150,45 @@ function wallFace(
     const upper: Range = works
       ? [a + (i ? 2 : 0), b - (i < lengths.length - 1 ? 2 : 0)]
       : [a, b];
-    if (kind) equipment(pen, upper, [belt + 2, top], kind);
-    else if (i === special && w >= 16)
-      service(pen, upper, [belt + 2, top], seed);
-    else
+    // Now and then a row of lockers in the second colour.
+    const lockers = !works && w === 32 && hash01(key, "lockers") < 0.4,
+      courses = coursesOf(belt + 2, top);
+    courses.forEach((z, k) => {
+      if (kind && !k) equipment(pen, upper, z, kind);
+      else if (i === special && w >= 16 && !k) service(pen, upper, z, seed);
+      else
+        pen.box(
+          "wall.plate",
+          "plate",
+          lockers && !k ? "secondary" : "primary",
+          "across",
+          upper,
+          [1, 2],
+          z,
+          {
+            skip: "<",
+            soft: FACE,
+            shade: works ? 0.9 : 1,
+            skin: works ? "work" : lockers && !k ? "locker" : "wall",
+          },
+        );
+    });
+    if (!works && w >= 32 && !kind && i !== special) {
+      // A short lamp under the rail.
+      const m = Math.round((a + b) / 2) + (w > 32 ? 8 : 0),
+        lamp = hash01(key, "lamp") < 0.3 ? "emit_b" : "emit_a";
       pen.box(
-        "wall.plate",
-        "plate",
-        "primary",
+        "wall.lamp",
+        "light",
+        lamp,
         "across",
-        upper,
-        [1, 2],
-        [belt + 2, top],
-        { skip: "<", soft: FACE, cut: 1, shade: works ? 0.9 : 1 },
+        [m - 6, m + 6],
+        [2, 2.5],
+        [top - 2.4, top - 1.2],
+        { skip: "<" },
       );
-    if (i !== special && !kind) pen.screws("across", upper, [belt + 2, top], 2);
+      pen.lamp(m, 5, top - 2, 2.4, lamp);
+    }
     if (works && i) {
       pen.box(
         "wall.lamp.back",
@@ -237,7 +267,7 @@ function glazedFace(
       [x, x + w],
       [1, 2],
       [floor + 3, sill - 2],
-      { skip: "<", soft: FACE, cut: 1 },
+      { skip: "<", soft: FACE, skin: "low" },
     );
     x += w;
   }
@@ -607,7 +637,12 @@ function curvedWall(
         ],
         [along[0] + (a ? 0.4 : 0), along[1] - (b ? 0.4 : 0)],
         [a ? 0 : meet[0], b ? 0 : meet[1]],
-        { shade, hide: [5], skip: `${a ? "" : "<"}${b ? "" : ">"}` },
+        {
+          shade,
+          hide: [5],
+          skip: `${a ? "" : "<"}${b ? "" : ">"}`,
+          skin: z1 - z0 < 12 ? "low" : works ? "work" : "wall",
+        },
       );
     };
   band("wall.core", "core", "dark", [0, 1], [floor, top]);

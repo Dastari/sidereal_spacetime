@@ -32,7 +32,7 @@ function bay(
         [u, v],
         [1, 2],
         [z0, z1],
-        { skip: "<", soft: FACE, cut: 1 },
+        { skip: "<", soft: FACE, skin: "wall" },
       );
   for (const v of [
     [z0, z0 + 2],
@@ -213,40 +213,20 @@ export function equipment(pen: Pen, [a, b]: Range, z: Range, kind: WallKind) {
     });
   }
 }
-/** A dark field with louvres, or with pipes. */
-export function service(
-  pen: Pen,
-  [a, b]: Range,
-  [z0, z1]: Range,
-  seed: string,
-) {
-  const { u } = bay(pen, [a, b], [z0, z1], 24),
-    m = u[0] - 2,
-    w = u[1] - u[0] + 4;
-  if (hash01(seed, "bay") < 0.5)
-    for (let z = z0 + 3; z < z1 - 2; z += 2)
-      pen.box(
-        "wall.louvre",
-        "service",
-        "trim",
-        "across",
-        [m + 2, m + w - 2],
-        [1, 2],
-        [z, z + 1],
-        { skip: "<", soft: [0.3, 0.8] },
-      );
-  else
-    for (let u = m + 4, k = 0; u < m + w - 4; u += 4, k++)
-      pen.box(
-        "wall.pipe",
-        "service",
-        (["accent", "trim", "secondary"] as const)[k % 3]!,
-        "across",
-        [u, u + 2],
-        [1, 2],
-        [z0 + 2, z1 - 2],
-        { skip: "<", soft: [0.6, 0.6] },
-      );
+/** A dark field with louvres, or with ducts, in a frame that stands out. */
+export function service(pen: Pen, along: Range, z: Range, seed: string) {
+  const { u, v } = bay(pen, along, z, 28),
+    louvre = hash01(seed, "bay") < 0.5;
+  pen.box(
+    louvre ? "wall.louvre" : "wall.pipe",
+    "paint",
+    louvre ? "metal" : "secondary",
+    "across",
+    u,
+    [1, 1.3],
+    v,
+    { skip: "<|", skin: louvre ? "louvre" : "bay" },
+  );
 }
 /** One piece of equipment for each room, on the plate that is freest of what
  * stands before it. Rooms that follow each other get different ones. */

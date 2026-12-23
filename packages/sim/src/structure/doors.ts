@@ -173,9 +173,9 @@ export function hullDoor(
       "primary",
       "across",
       [u0, u1],
-      [-3, 0],
+      [-5, 0],
       [z0 - 2, top],
-      { skip: ">", soft: FACE, cut: 1 },
+      { skip: ">", soft: [0.9, 0.95], skin: "rail" },
     );
     pen.box(
       "door.line",
@@ -183,8 +183,8 @@ export function hullDoor(
       "emit_a",
       "across",
       [(u0 + u1 - 1) / 2, (u0 + u1 + 1) / 2],
-      [-3.4, -3],
-      [z0 + 8, z0 + 20],
+      [-5.3, -5],
+      [z0 + 10, z0 + 22],
       { skip: ">" },
     );
   }
@@ -198,9 +198,21 @@ export function hullDoor(
       "secondary",
       "across",
       [a + 5, b - 5],
-      [-3, 0],
+      [-5, 0],
       [36, top],
-      { skip: ">", soft: FACE, shade: 1.3 },
+      { skip: ">", soft: [0.9, 0.95] },
+    );
+  // One long lamp over the way in; it goes with the wall that is cut away.
+  if (z1 >= 36)
+    pen.box(
+      "door.line",
+      "light",
+      "emit_a",
+      "across",
+      [a + 8, b - 8],
+      [-2.4, -1.2],
+      [34.6, 35.6],
+      { skip: ">" },
     );
   const h: Range = [z0, Math.min(36, z1)],
     m = (a + b) / 2;
@@ -210,9 +222,9 @@ export function hullDoor(
     "metal",
     "up",
     [a + 0.1, b - 0.1],
-    [-4, 4],
+    [-6, 4],
     [floor - 1, floor + 0.3],
-    { soft: [0.3, 0.3], skip: "<" },
+    { soft: [0.3, 0.3], skip: "<", skin: "rail" },
   );
   for (const [u0, u1] of [
     [a + 5, m],
@@ -220,33 +232,8 @@ export function hullDoor(
   ] as const) {
     pen.box("gate.leaf", "leaf", "primary", "across", [u0, u1], [-1, 1], h, {
       soft: [0.4, 0.5],
-      shade: 0.94,
+      skin: "leaf",
     });
-    for (const [c0, c1] of [
-      [-1.2, -1],
-      [1, 1.2],
-    ] as const) {
-      pen.box(
-        "gate.leaf.stripe",
-        "leaf",
-        "accent",
-        "across",
-        [u0 + 0.6, u1 - 0.6],
-        [c0, c1],
-        [z0 + 9, z0 + 11],
-        { skip: c0 < 0 ? ">" : "<" },
-      );
-      pen.box(
-        "gate.leaf.pane",
-        "leaf",
-        "glass",
-        "across",
-        [(u0 + u1) / 2 - 2, (u0 + u1) / 2 + 2],
-        [c0, c1],
-        [z0 + 17, z0 + 24],
-        { skip: c0 < 0 ? ">" : "<", soft: [0.3, 0.1] },
-      );
-    }
   }
   // The inside of the frame, in the wall's own colours.
   for (const [u0, u1] of [

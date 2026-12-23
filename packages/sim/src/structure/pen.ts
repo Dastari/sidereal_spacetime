@@ -16,6 +16,10 @@ export interface Look {
   skip?: string;
   glow?: false;
   hide?: readonly number[];
+  skin?: string;
+  sunk?: number;
+  box?: readonly [number, number, number, number];
+  within?: readonly [number, number, number, number];
 }
 /** Draws into one frame. */
 export class Pen {

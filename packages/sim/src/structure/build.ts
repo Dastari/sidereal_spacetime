@@ -16,7 +16,7 @@ import { floors } from "./floors";
 import { roof } from "./roof";
 export type * from "./input";
 export { fillTiles } from "./outline";
-export { hullBlocks } from "./hull";
+export { hullBlocks, NAME } from "./hull";
 export { wallLengths } from "./walls";
 
 export function buildStructure(input: StructureInput): BuiltStructure {
@@ -56,4 +56,5 @@ const empty = (): BuiltStructure => ({
   runs: new Map(),
   walls: [],
   equipment: new Map(),
+  signs: [],
 });

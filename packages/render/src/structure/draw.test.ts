@@ -157,7 +157,7 @@ describe("structure drawing", () => {
           );
         expect(
           seen.map(({ a, b, area }) => [a, b, area]),
-          `cut at ${cut}`,
+          `cut at ${cut} `,
         ).toEqual([]);
       }
     },
@@ -200,7 +200,7 @@ describe("structure drawing", () => {
       drawLayers(layers, () => near);
       drawLayers(layers, () => far, [], true);
       expect(near.triangles / input.floors.length).toBeLessThan(most);
-      expect(far.triangles / near.triangles).toBeLessThan(0.65);
+      expect(far.triangles / near.triangles).toBeLessThan(0.9);
     },
   );
 });

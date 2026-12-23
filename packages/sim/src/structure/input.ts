@@ -84,6 +84,9 @@ export interface BuiltStructure {
   /** Wall plates that could carry equipment, and those that do. */
   walls: WallPlate[];
   equipment: Map<string, WallKind>;
+  /** Quiet plates on the roof for the sign and the number of the ship: middle,
+   * height and size, metres. */
+  signs: { at: Pt2; z: number; w: number; d: number }[];
 }
 export type WallKind = "screen" | "clock" | "gauge" | "switches" | "red";
 export interface WallPlate {

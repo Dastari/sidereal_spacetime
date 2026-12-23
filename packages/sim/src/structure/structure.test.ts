@@ -98,12 +98,12 @@ describe("ship structure layers", () => {
         by.every((v) => Math.abs(v) < 0.5),
       );
     }
-    // The hull stands out by three texels at most, and in by four.
+    // Its armour stands out by six texels at most, and in by four.
     for (const layer of built.layers.filter(
       (l) => l.zone === "outside" && l.role === "plate",
     )) {
       const { low, high } = layerBounds(layer);
-      expect(low[0]!, layer.part).toBeGreaterThanOrEqual(-4);
+      expect(low[0]!, layer.part).toBeGreaterThanOrEqual(-6);
       expect(high[0]!, layer.part).toBeLessThanOrEqual(12 * 16 + 4);
     }
   });
@@ -160,7 +160,7 @@ describe("no way to look inside", () => {
     expect(layerErrors(built.layers)).toEqual([]);
     for (const volume of input.volumes)
       expect(
-        openPlaces(input, built, "roof.base", volume.z[1] - 0.5, volume),
+        openPlaces(input, built, "deck.base", volume.z[1] - 0.5, volume),
       ).toEqual([]);
   });
   it.each(ALL)("%s has a floor in every place", (id) => {
@@ -287,12 +287,13 @@ describe("a small station", () => {
       expect(
         cut
           ? openPlaces(input, built, "floor.base", 1.5)
-          : openPlaces(input, built, "roof.base", plan[3] + 3.5),
+          : openPlaces(input, built, "deck.base", plan[3] + 3.5),
       ).toEqual([]);
+      // Armour and lockers stand up to 0.8 m over the roof.
       const highest = Math.max(
         ...built.layers.map((layer) => layerBounds(layer).high[2]!),
       );
-      expect(highest).toBeLessThanOrEqual(cut ?? plan[3] + 8);
+      expect(highest).toBeLessThanOrEqual(cut ?? plan[3] + 17);
       expect(
         new Set(structureLeaves(input).map(({ run }) => run)).size,
       ).toBeGreaterThanOrEqual(cut ? 3 : 1);
@@ -312,10 +313,10 @@ describe("a small station", () => {
             return far ? at > 10 : at < 2;
           })
           .map(({ slot }) => slot);
+    expect(plates.filter(({ slot }) => slot === "accent")).toHaveLength(2);
     for (const k of [0, 1] as const)
       for (const far of [false, true]) {
         expect(ends(k, far)).toContain("secondary");
-        expect(ends(k, far)).toContain("accent");
         expect(ends(k, far)).not.toContain("primary");
       }
   });

@@ -39,6 +39,8 @@ import {
   type DoorUpdate,
   type PrefabDoorSpec,
 } from "../prefab-ship/doors";
+import { ShipSkin, shipSkinOptions } from "./skin";
+import { tileOf } from "./skin-map";
 import { STRUCTURE_CUT } from "./switch";
 
 type View = "deck" | "flight";
@@ -53,7 +55,8 @@ interface Board {
   y: number;
   high: number;
   side: -1 | 1;
-  glass: boolean;
+  /** Which mesh draws it. */
+  as: "leaf" | "pane" | "gate" | "hatch";
   colour: [number, number, number];
   /** Where it is now, for the outline of a chosen door. */
   pose: Matrix;
@@ -94,7 +97,7 @@ export function createStructureDoors(
       boards: {},
     })),
     materials: PBRMaterial[] = [];
-  const box = (name: string, glass: boolean) => {
+  const box = (name: string, glass: boolean, tile?: string) => {
     const mesh = CreateBox(
         `prefab-doors:${doc.id}:${name}`,
         { size: 1 },
@@ -107,6 +110,23 @@ export function createStructureDoors(
     applySurfaceFinish(material, glass ? "glass" : "plastic-light", {
       clearCoat: false,
     });
+    if (tile && !shipSkinOptions(scene).off) {
+      const place = tileOf(tile),
+        p = mesh.getVerticesData("position")!;
+      mesh.setVerticesData(
+        "shipSkin",
+        Float32Array.from({ length: (p.length / 3) * 2 }, (_, i) =>
+          i % 2
+            ? place[1] + place[3] * (0.01 + 0.98 * (p[((i - 1) / 2) * 3 + 1]! + 0.5))
+            : place[0] + place[2] * (0.01 + 0.98 * (p[(i / 2) * 3]! + 0.5)),
+        ),
+        false,
+        2,
+      );
+      const skin = new ShipSkin(material);
+      skin.dark.splice(0, 3, ...paint.hull.dark.map((v) => v + 0.008));
+      skin.second.splice(0, 3, ...paint.hull.accent);
+    }
     materials.push(material);
     mesh.material = material;
     mesh.parent = parent;
@@ -116,8 +136,14 @@ export function createStructureDoors(
     staysSolid(mesh);
     return mesh;
   };
-  const leaves = box("leaf", false),
-    panes = box("pane", true);
+  const meshes = {
+      leaf: box("leaf", false),
+      pane: box("pane", true),
+      // Outer doors, broad and slim, with their detail maps.
+      gate: box("gate", false, "leaf.2x2.a"),
+      hatch: box("hatch", false, "leaf.1x2.a"),
+    },
+    all = Object.values(meshes);
   const read = new Set<View>();
   /** The boards of every door in one view, from the same rules as its walls. */
   function readBoards(view: View) {
@@ -156,7 +182,14 @@ export function createStructureDoors(
           ],
           glass = layer.slot === "glass",
           pose = Matrix.Zero();
-        rememberDoorPose(glass ? panes : leaves, door.spec.id, pose);
+        const as = glass
+          ? "pane"
+          : part !== "gate.leaf"
+            ? "leaf"
+            : u1 - u0 > 1.1
+              ? "gate"
+              : "hatch";
+        rememberDoorPose(meshes[as], door.spec.id, pose);
         return {
           frame,
           middle,
@@ -166,7 +199,7 @@ export function createStructureDoors(
           y: (v0 + v1) / 2,
           high: v1 - v0,
           side: (u0 + u1) / 2 < middle ? -1 : 1,
-          glass,
+          as,
           pose,
           colour: [r * shade, g * shade, b * shade],
         };
@@ -183,14 +216,8 @@ export function createStructureDoors(
     instances = 0;
   function rebuild() {
     readBoards(view);
-    const matrices = new Map<Mesh, number[]>([
-        [leaves, []],
-        [panes, []],
-      ]),
-      colours = new Map<Mesh, number[]>([
-        [leaves, []],
-        [panes, []],
-      ]);
+    const matrices = new Map<Mesh, number[]>(all.map((mesh) => [mesh, []])),
+      colours = new Map<Mesh, number[]>(all.map((mesh) => [mesh, []]));
     for (const { boards } of doors)
       for (const { list } of Object.values(boards))
         for (const { pose } of list) Matrix.ScalingToRef(0, 0, 0, pose);
@@ -200,7 +227,7 @@ export function createStructureDoors(
         continue;
       const { list, half } = boards[view]!;
       for (const board of list) {
-        const mesh = board.glass ? panes : leaves;
+        const mesh = meshes[board.as];
         // Into the wall beside it: what has passed the jamb is not drawn.
         const by = board.side * open * half,
           u0 = Math.max(-half, board.u[0] + by),
@@ -213,12 +240,14 @@ export function createStructureDoors(
           x = frame.x + u * c - across * s,
           y = frame.y + u * s + across * c,
           w = u1 - u0,
+          // The two leaves face each other: half a turn.
+          way = -board.side,
           to = matrices.get(mesh)!;
         // prettier-ignore
         to.push(
-          -s * w, 0, -c * w, 0,
+          -s * w * way, 0, -c * w * way, 0,
           0, board.high, 0, 0,
-          c * board.thick, 0, -s * board.thick, 0,
+          c * board.thick * way, 0, -s * board.thick * way, 0,
           oy - y, board.y, ox - x, 1,
         );
         Matrix.FromArrayToRef(to, to.length - 16, board.pose);
@@ -252,7 +281,7 @@ export function createStructureDoors(
         open,
         airlock: spec.airlock,
       })),
-    meshes: () => [leaves, panes],
+    meshes: () => all,
     instances: () => instances,
     fields: () => fields?.states() ?? [],
     setView(next: View) {
@@ -294,8 +323,7 @@ export function createStructureDoors(
     },
     dispose() {
       fields?.dispose();
-      leaves.dispose();
-      panes.dispose();
+      for (const mesh of all) mesh.dispose();
       for (const material of materials) material.dispose();
     },
   };

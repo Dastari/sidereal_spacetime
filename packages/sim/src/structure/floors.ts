@@ -69,6 +69,7 @@ export function floors(out: BuiltStructure, input: StructureInput) {
         .filter((f) => f.room === room.id)
         .map(({ cell }) => cell.join());
     const [x0, y0, x1, y1] = room.rect,
+      within = [x0 * 16, y0 * 16, x1 * 16, y1 * 16] as const,
       // Large rooms and long halls wear the colour of the faction.
       coloured = fieldOf(room);
     const sizes = room.works
@@ -123,34 +124,17 @@ export function floors(out: BuiltStructure, input: StructureInput) {
         (x + y) % 2 === 0 &&
         (tiles.length <= 40 || hash01("grate", x, y) < 0.35)
       ) {
-        // A grate: bars over the dark, in a frame.
-        for (const [a, b, c, e] of [
-          [u[0], u[1], v[0], v[0] + 1],
-          [u[0], u[1], v[1] - 1, v[1]],
-          [u[0], u[0] + 1, v[0] + 1, v[1] - 1],
-          [u[1] - 1, u[1], v[0] + 1, v[1] - 1],
-        ] as const)
-          pen.box(
-            "floor.grate.frame",
-            "floor",
-            "trim",
-            "up",
-            [a, b],
-            [c, e],
-            [floor - 1, floor],
-            { skip: "<", soft: [0.2, 0.3] },
-          );
-        for (let a = u[0] + 2; a < u[1] - 1; a += 2)
-          pen.box(
-            "floor.grate",
-            "floor",
-            "metal",
-            "up",
-            [a, a + 1],
-            [v[0] + 1, v[1] - 1],
-            [floor - 1, floor],
-            { skip: "<", shade: 1.5 },
-          );
+        // A grate over the dark.
+        pen.box(
+          "floor.grate",
+          "floor",
+          "metal",
+          "up",
+          [u[0], u[1] - 1],
+          [v[0], v[1] - 1],
+          [floor - 1, floor],
+          { skip: "<", soft: [0.35, 0.5], skin: "grate", within },
+        );
         continue;
       }
       for (const plate of plates)
@@ -164,48 +148,16 @@ export function floors(out: BuiltStructure, input: StructureInput) {
           {
             skip: "<",
             soft: [0.35, 0.5],
+            skin: room.works && !field ? "tread" : "floor",
+            within,
+            ...(!whole && {
+              box: [u[0], v[0], u[1] - 1, v[1] - 1] as const,
+            }),
             shade:
               (field ? 1 : room.works ? 0.8 : 0.42) *
               (0.96 + 0.08 * hash01(room.id, x, y)),
           },
         );
-      if (!whole) continue;
-      if (!room.works || field) {
-        pen.screws("up", u, v, floor);
-        continue;
-      }
-      if (tiles.length > 40 && hash01("tread", x, y) > 0.3) continue;
-      // Tread marks: four short bars round the middle of each tile.
-      for (let i = 0; i < w; i++)
-        for (const [a, b] of [
-          [1, 1],
-          [-1, 1],
-          [-1, -1],
-          [1, -1],
-        ] as const) {
-          const at: Pt2 = [
-              u[0] + 8 + i * 16 + a * 3.6,
-              (v[0] + v[1]) / 2 + b * 3.6,
-            ],
-            corner = (p: number, q: number): Pt2 => [
-              at[0] + (a * p - b * q) * 0.7071,
-              at[1] + (b * p + a * q) * 0.7071,
-            ];
-          pen.prism(
-            "floor.tread",
-            "paint",
-            "metal",
-            "up",
-            [
-              corner(-1.7, -0.45),
-              corner(1.7, -0.45),
-              corner(1.7, 0.45),
-              corner(-1.7, 0.45),
-            ],
-            [floor, floor + 0.05],
-            { skip: "<|", shade: 1.9 },
-          );
-        }
     }
   }
 }
