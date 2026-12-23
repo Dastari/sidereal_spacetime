@@ -8,7 +8,7 @@ import type {
   StationFloorLine,
 } from "@sidereal/content/station-wayfinding";
 import { FACING_DIR } from "@sidereal/sim/station-floor-signs";
-import { board, boardLegs, type SignCover } from "./overhead";
+import { board, boardLegs } from "./overhead";
 import { areaTile, signColor, type SignPage, type SignQuads } from "./quads";
 
 /** Frame, heading and foot of the map board, in metres. */
@@ -55,7 +55,7 @@ export function routeMap(
   facing: StationFacing,
   floorZ: number,
   color: string,
-): SignCover {
+) {
   const [width, , top] = spec.size ?? [5.8, 0.3, 4.4];
   const { foot, head, pad } = ROUTE_MAP;
   const height = top - foot;
@@ -161,5 +161,4 @@ export function routeMap(
   page.mark("round", hx, hy, 0.17, 0.17, TEXT, 5);
   page.mark("round", hx, hy, 0.12, 0.12, HERE, 6);
   page.text("You are here", hx + 0.14, hy - 0.05, 0.14, HERE, { layer: 6 });
-  return { at: spec.at, facing, width, height, bottom: foot };
 }

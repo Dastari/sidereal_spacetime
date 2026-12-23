@@ -285,56 +285,6 @@ function row(
   });
 }
 
-/** A sign that may stand between the deck camera and a person. */
-export interface SignCover {
-  at: StationPoint;
-  facing: StationFacing;
-  width: number;
-  height: number;
-  /** Underside above the floor, when not that of an overhead sign. */
-  bottom?: number;
-}
-/** Rise of the deck camera's view for each metre along the floor. */
-const VIEW_RISE = Math.SQRT1_2;
-const PERSON_M = 1.8;
-/** Half the depth that hides somebody. */
-const COVER_DEPTH_M = 0.3;
-/** Does the sign stand between the camera and a person here? `toCamera` points
- * from the person to the camera over the floor. */
-export function signHides(
-  cover: SignCover,
-  [x, y]: StationPoint,
-  toCamera: StationPoint,
-) {
-  const [fx, fy] = FACING_DIR[cover.facing];
-  const [dx, dy] = [x - cover.at[0], y - cover.at[1]];
-  // Follow the view from the person to the camera through the sign's box.
-  let from = 0,
-    to = Infinity;
-  for (const [start, step, half] of [
-    [
-      dx * fy - dy * fx,
-      toCamera[0] * fy - toCamera[1] * fx,
-      cover.width / 2 + 0.5,
-    ],
-    [dx * fx + dy * fy, toCamera[0] * fx + toCamera[1] * fy, COVER_DEPTH_M],
-  ] as const) {
-    if (Math.abs(step) < 1e-6) {
-      if (Math.abs(start) >= half) return false;
-      continue;
-    }
-    const [a, b] = [(-half - start) / step, (half - start) / step];
-    from = Math.max(from, Math.min(a, b));
-    to = Math.min(to, Math.max(a, b));
-  }
-  const bottom = cover.bottom ?? SIGN_BOTTOM_M;
-  return (
-    from < to &&
-    to * VIEW_RISE + PERSON_M > bottom &&
-    from * VIEW_RISE < bottom + cover.height
-  );
-}
-
 /** Two boards back to back, one for each way of walking. */
 function backToBack(
   out: SignQuads,
@@ -375,7 +325,7 @@ export function overheadSign(
   color: string,
   iconOf: (room: string) => string,
   frame: SignFrame | undefined,
-): SignCover {
+) {
   const { sides, at, width, height } = overheadBox(sign, room);
   signFrame(out, frame, floorZ, sign.across[0], room, { at, width, height });
   backToBack(
@@ -409,7 +359,6 @@ export function overheadSign(
         page.mark("solid", 0, 0.02, 0.02, height - 0.4, EDGE, 1);
     },
   );
-  return { at, facing: sign.across[0], width, height };
 }
 
 const STEEL = signColor("#23282f"),
@@ -682,7 +631,7 @@ export function berthBoard(
   color: string,
   station: string,
   now: ReadonlyMap<string, BerthNow>,
-): SignCover {
+) {
   const { row, head, foot, cap, pad, column } = BERTH_BOARD;
   const [width, , top] = spec.size,
     height = top - foot;
@@ -748,7 +697,6 @@ export function berthBoard(
         1,
       );
   }
-  return { at: spec.at, facing, width, height, bottom: foot };
 }
 
 /** Over a scanner gate, on both sides: a green arrow, or a red no-entry mark. */

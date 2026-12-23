@@ -58,6 +58,11 @@ export function staysSolid(mesh: Pick<AbstractMesh, "metadata">) {
   mesh.metadata = { ...mesh.metadata, seePlayer: false };
 }
 
+/** For what hangs over people though it is no wall, such as a lit sign. */
+export function alwaysOpens(mesh: Pick<AbstractMesh, "metadata">) {
+  mesh.metadata = { ...mesh.metadata, seePlayer: true };
+}
+
 interface Circle {
   readonly middle: Vector3;
   strength: number;
