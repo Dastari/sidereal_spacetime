@@ -229,7 +229,7 @@ it("aims at the drone under the cursor, at its height", () => {
   drones.update([row], 1000, 0.016, { floorM: 0, far: false });
   const from = ({ x, y, z }: Vector3) => [x, -z, y] as const;
   aim.setSurface((origin, direction) => {
-    const drone = drones.cursor(from(origin), from(direction));
+    const drone = drones.cursor(from(origin), from(direction))?.at;
     return drone ?? surface(origin, direction);
   });
   const { hoverM, radiusM } = DRONES.trooper;

@@ -39,6 +39,7 @@ import {
   type StationViewFrame,
 } from "./station-view";
 import type { StationInside } from "./surround";
+import { createStationPieces } from "./pieces";
 
 interface StationSceneState {
   constructionDeckId?: string;
@@ -75,18 +76,17 @@ export function createStationVessel(
 ) {
   let live = false;
   const standing = factoryStanding();
+  const given = {
+    ...(options.kit &&
+      stationKitPieces(options.kit, {
+        faction: stationKitFaction(input.factionId),
+      })),
+    ...options.pieces,
+  };
   const view = createStationView(scene, parent, input, {
     ...options,
-    pieces: stationPiecesWithoutWays(
-      {
-        ...(options.kit &&
-          stationKitPieces(options.kit, {
-            faction: stationKitFaction(input.factionId),
-          })),
-        ...options.pieces,
-      },
-      options.kit,
-    ),
+    pieces: stationPiecesWithoutWays(given, options.kit),
+    allPieces: createStationPieces(given),
     foreignLeaves: STATION_WAY_KINDS,
     passages: (at) =>
       live
@@ -144,6 +144,9 @@ export function createStationVessel(
   };
   return {
     station: view,
+    /** Who stands behind the counters, for a look at them. */
+    staff: shops.staff,
+    staffMeshes: shops.person,
     meshes: [] as AbstractMesh[],
     placements: [] as InstalledPlacement[],
     walkingElevation: 0,
@@ -230,6 +233,18 @@ export function createStationVessel(
       return deck === undefined
         ? undefined
         : view.cursor(shipRoot, deck, origin, direction);
+    },
+    /** What stands under the cursor, for a look at it. */
+    thingAt(
+      shipRoot: TransformNode,
+      deckId: string | undefined,
+      origin: Vector3,
+      direction: Vector3,
+    ) {
+      const deck = deckOf({ constructionDeckId: deckId });
+      return deck === undefined
+        ? undefined
+        : view.thingAt(shipRoot, deck, origin, direction);
     },
     wall(deckId: string | undefined, ...way: Parameters<WallQuery>) {
       const deck = deckOf({ constructionDeckId: deckId });

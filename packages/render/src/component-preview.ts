@@ -8,13 +8,15 @@ export interface SelectedPiece {
   // Source vertex indices, in triangle order, for just the selected placement.
   vertices: number[];
   instance?: Matrix;
+  /** Colour of each source vertex, four numbers, where the mesh has a picture. */
+  paint?: Float32Array;
 }
 
 /** One pose for the mask and inspection portrait. Work in ship coordinates
  * so neither a flying hull nor an origin shift invalidates a stationary part. */
 export function selectionPose(parts: SelectedPiece[], root: TransformNode) {
   let size = 0;
-  const sources = parts.map(({ mesh, vertices, instance }) => {
+  const sources = parts.map(({ mesh, vertices, instance, paint }) => {
     const offset = size;
     size += vertices.length * 3;
     return {
@@ -24,7 +26,7 @@ export function selectionPose(parts: SelectedPiece[], root: TransformNode) {
       offset,
       local: Matrix.Zero(),
       p: mesh.getVerticesData("position")!,
-      colors: mesh.getVerticesData("color"),
+      colors: paint ?? mesh.getVerticesData("color"),
       tint: [NaN, 0, 0, 0, 0, 0],
     };
   });

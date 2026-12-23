@@ -271,6 +271,7 @@ import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { createStationSurround } from "./station/surround";
 import { readStationDeckId } from "@sidereal/sim/station-structure";
 import { createStationAhead, type StationDoorstep } from "./station/ahead";
+import { createStationInspector } from "./station/inspect";
 import { createStationVessel, type StationVessel } from "./station/vessel";
 import { createLastPicture } from "./last-picture";
 import { createVesselAhead } from "./vessel-ahead";
@@ -1256,16 +1257,24 @@ async function buildWorld(
     }
     return pick.id;
   }
+  const selectionBlocked = () =>
+    (options.blocksCameraInput?.() ?? false) ||
+    (options.blocksObjectSelection?.() ?? false);
+  /** What has no meshes of its own to click on, on a ship or on a station. */
+  const pickInside = () =>
+    stationVessel
+      ? (event: PointerEvent) => stationInspector.pick(event)
+      : prefabPicker
+        ? pickExterior
+        : undefined;
   let objects = createObjectPresentation(
     canvas,
     scene,
     imported.meshes,
     installed,
-    () =>
-      (options.blocksCameraInput?.() ?? false) ||
-      (options.blocksObjectSelection?.() ?? false),
+    selectionBlocked,
     options.onObjectSelected,
-    prefabPicker ? pickExterior : undefined,
+    pickInside(),
     () => !state.interior && vesselPresented && !state.eva && !focusedBodyId,
   );
   const groundItems = createGroundItems(
@@ -1292,6 +1301,15 @@ async function buildWorld(
           : undefined,
     (mesh) => moldedLightRig(scene).include([mesh]),
   );
+  const stationInspector = createStationInspector(scene, canvas, shipRoot, {
+    vessel: () => stationVessel,
+    deckId: () => state.constructionDeckId,
+    drones: arenaDrones,
+    crew: () => remoteCrew,
+    machines: factoryScene.machines,
+    blocked: selectionBlocked,
+    onChange: () => fastSnapshot?.invalidate(),
+  });
   const graphics = createGraphicsSettings(scene);
   let resizeFrame: number | undefined,
     aaFrame: number | undefined,
@@ -1414,7 +1432,7 @@ async function buildWorld(
           origin,
           direction,
         ),
-        drone = stationVessel && arenaDrones.cursor(origin, direction);
+        drone = stationVessel && arenaDrones.cursor(origin, direction)?.at;
       return built === undefined || drone === undefined
         ? (built ?? drone)
         : Math.min(built, drone);
@@ -2668,6 +2686,7 @@ async function buildWorld(
       mountEffects.headings,
       mountEffects.kicks,
     );
+    stationInspector.update(frameStarted);
     const updateCpuMs = performance.now() - frameStarted;
     staticMaterials.prepare();
     const snapshotCandidate =
@@ -3212,11 +3231,9 @@ async function buildWorld(
         scene,
         imported.meshes,
         installed,
-        () =>
-          (options.blocksCameraInput?.() ?? false) ||
-          (options.blocksObjectSelection?.() ?? false),
+        selectionBlocked,
         options.onObjectSelected,
-        prefabPicker ? pickExterior : undefined,
+        pickInside(),
         () =>
           !state.interior && vesselPresented && !state.eva && !focusedBodyId,
       );
@@ -3567,10 +3584,14 @@ async function buildWorld(
       );
     },
     shipObjectAt(point: { clientX: number; clientY: number }) {
-      return prefabPicker?.pick(point);
+      return stationVessel
+        ? stationInspector.pick(point)
+        : prefabPicker?.pick(point);
     },
     objectPreview(id: string, refresh: () => void) {
-      return prefabPicker?.preview(id, refresh);
+      return stationVessel
+        ? stationInspector.preview(id, refresh)
+        : prefabPicker?.preview(id, refresh);
     },
     helmBearing(shipId: string, mountId: string) {
       return helmAim.fire(shipId, mountId);
@@ -3750,6 +3771,7 @@ async function buildWorld(
         prefabView?.setInterior(state.interior);
       }
       prefabPicker?.select(selection);
+      stationInspector.select(selection);
       combatFx?.sync(
         next.drones?.length
           ? [...(next.combatActions ?? []), ...droneActions(next.drones)]
@@ -3849,6 +3871,7 @@ async function buildWorld(
       furnishingPreview?.dispose();
       objects.dispose();
       prefabPicker?.dispose();
+      stationInspector.dispose();
       impactFlash.dispose();
       combatFx?.dispose();
       medkitFx.dispose();

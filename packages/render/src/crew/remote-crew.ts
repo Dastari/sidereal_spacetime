@@ -564,6 +564,14 @@ export function createRemoteCrew(
       const e = entries.get(id);
       return e?.crew ? { crew: e.crew, held: e.held } : undefined;
     },
+    /** Where everybody is drawn, in the frame of the ship or station. */
+    standing(): { id: string; x: number; y: number; z: number }[] {
+      return [...entries].flatMap(([id, { state, motion }]) =>
+        motion.last && !state.eva
+          ? [{ id, x: motion.last.x, y: motion.last.y, z: motion.last.z }]
+          : [],
+      );
+    },
     tetherMount(id: string, out: Vector3) {
       const entry = entries.get(id);
       if (!entry?.state.eva) return false;
