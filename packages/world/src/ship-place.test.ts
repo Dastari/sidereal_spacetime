@@ -287,8 +287,13 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
         }),
       );
       step("beside Keystone");
-      as("visitor", "the visitor enters", (ctx) =>
-        worldModule.enterStation(ctx, { stationId: "keystone-test" }),
+      operator("the visitor is on Keystone", (ctx) =>
+        worldModule.operatorPlaceCharacter(ctx, {
+          operationId: "flight-visit",
+          characterId: ids.visitor,
+          stationId: "keystone-test",
+          roomId: "wharf",
+        }),
       );
       step("the visitor is in Keystone", 2);
 
@@ -486,7 +491,14 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
       tell("a second after the SQL");
       place("watcher", -60, 40);
 
-      as("visitor", "the visitor goes back", (ctx) =>
+      operator("the visitor walks to the berth board", (ctx) =>
+        saveCharacter(ctx, {
+          ...ctx.db.character.id.find(ids.visitor)!,
+          localX: 124,
+          localY: 133,
+        }),
+      );
+      as("visitor", "the visitor goes back by the shuttle", (ctx) =>
         worldModule.leaveStation(ctx, {}),
       );
       step("the visitor is back", 2);

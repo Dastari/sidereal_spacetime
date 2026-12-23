@@ -1038,13 +1038,14 @@ if (restore) {
         `UPDATE character SET local_x = ${x}, local_y = ${y} WHERE id = '${id}'`,
       );
     summary.arena_and_armoury = await arenaSmoke(client, wait, operator, put);
-    summary.station_watch = await watchSmoke(client, wait, operator, put);
     summary.contraband = await contrabandSmoke(
       client,
       wait,
       operator,
       (query) => operatorSql(host, database, query),
     );
+    // Its player stays aboard, so nobody can move the station after it.
+    summary.station_watch = await watchSmoke(client, wait, operator, put);
     summary.factory_line = await factorySmoke(client, wait, operator, (query) =>
       operatorSql(host, database, query),
     );

@@ -4,7 +4,11 @@ import type { ReducerCtx } from "spacetimedb/server";
 import type { Identity } from "spacetimedb";
 import type { RigidBody } from "@sidereal/sim/collision";
 import { EVA, evaWorldContact, type EvaFreeState } from "@sidereal/sim/eva";
-import { stationHullModel, stationRigidBody } from "@sidereal/sim/station-hull";
+import {
+  stationChamberModels,
+  stationHullModel,
+  stationRigidBody,
+} from "@sidereal/sim/station-hull";
 import { stationDistanceM } from "@sidereal/sim/station-structure";
 import type world from "./index";
 import type { SpaceMover } from "./shared-world-physics";
@@ -14,6 +18,8 @@ import { poseOf, stationKnownTo } from "./station-plan-host";
 type Db = ReducerCtx<(typeof world)["schemaType"]>["db"];
 /** Farther than any ship flies in one tick, transit included. */
 const NEAR_M = 2_000;
+/** How far the airlock chambers stand out from the wall, and a step more. */
+const CHAMBER_M = 6;
 /** Farther than any rock drifts in one tick. */
 const ROCK_NEAR_M = 100;
 
@@ -66,7 +72,7 @@ export function stationContact(
     const station = stationStructureFor(db, host);
     if (
       !station ||
-      stationDistanceM(host, body, station) > EVA.bodyRadiusM + 1 ||
+      stationDistanceM(host, body, station) > EVA.bodyRadiusM + CHAMBER_M ||
       !stationKnownTo(db, host, owner)
     )
       continue;
@@ -77,6 +83,17 @@ export function stationContact(
       new Set(),
     );
     if (contact) return contact;
+    for (const [berthId, model] of stationChamberModels(station)) {
+      const key = `${host.stationId}/${berthId}`;
+      const pushed = evaWorldContact(model, poseOf(host), body, new Set());
+      // The outer door is open, or a ship and its tube are there.
+      if (
+        pushed &&
+        db.stationHatch.key.find(key)?.phase !== "space" &&
+        !db.stationBerthClaim.berthKey.find(key)
+      )
+        return pushed;
+    }
   }
   return undefined;
 }

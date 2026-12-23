@@ -1,5 +1,6 @@
 import { actionActive, launchPeriod, articulateParts } from "./orbital-parts";
 import { registerLocalPbrLight } from "./pbr-light-budget";
+import { markPulsing, setGlowStrength } from "./glow-strength";
 import { advanceIonHeat, ionColour } from "./prefab-ship/ion-colour";
 import { EMBER_LAMP, emberColour, toDark } from "./prefab-ship/running-dark";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
@@ -190,6 +191,8 @@ export function machineryMotion(
       });
   }
   if (!lights.size && !rotors.length && !parts && !lamps.size) return;
+  for (const material of [...lamps.keys(), ...lights.keys()])
+    markPulsing(material);
   const shutters = meshes.some((m) =>
     m.metadata?.orbitalJoint?.startsWith("slide"),
   );
@@ -270,7 +273,7 @@ export function machineryMotion(
         if (controls.dark) emberColour(lamp.emissiveColor, controls.dark);
       } else if (state === "overload") lamp.emissiveColor.set(1, 0.32, 0.025);
       else lamp.emissiveColor.copyFrom(colour);
-      lamp.emissiveIntensity =
+      let glow =
         state === "off" || output === 0
           ? 0
           : (drive && controls.thrustByMount ? 1 : supply) *
@@ -284,9 +287,9 @@ export function machineryMotion(
                   ? 1.3
                   : 0.91 +
                     0.09 * Math.cos(drive ? settings.phase : clock * 2.8));
-      if (drive) lamp.emissiveIntensity *= toDark(1, EMBER_LAMP, controls.dark);
-      if (pulse && lamp.name === "emit_a")
-        lamp.emissiveIntensity *= 1 + 1.75 * pulse;
+      if (drive) glow *= toDark(1, EMBER_LAMP, controls.dark);
+      if (pulse && lamp.name === "emit_a") glow *= 1 + 1.75 * pulse;
+      setGlowStrength(lamp, glow);
     }
     if (dt && !cold)
       for (const { mesh, axis } of rotors)
@@ -311,29 +314,30 @@ export function machineryMotion(
       const hot = state === "overload";
       m.albedoColor.set(0.009, 0.021, 0.044);
       if (state === "off" || (reactor && cold)) {
-        m.emissiveIntensity = 0;
+        setGlowStrength(m, 0);
         continue;
       }
+      let glow: number;
       if (reactor) {
         m.emissiveColor.copyFrom(heat);
-        m.emissiveIntensity =
+        glow =
           (kind === "ion" ? 1.8 : kind === "alarm" ? 0.55 : 0.76) *
           (0.78 + 0.6 * load + (1.12 + 0.4 * load) * amount);
       } else if (kind === "ion") {
         if (hot) m.emissiveColor.set(1, 0.51, 0.15);
         else m.emissiveColor.set(0.28, 0.82, 1);
-        m.emissiveIntensity = 2.5 + amount * 1.6;
+        glow = 2.5 + amount * 1.6;
       } else if (kind === "alarm") {
         m.emissiveColor.set(1, hot ? 0.022 : 0.32, 0.018);
-        m.emissiveIntensity = hot ? 1.6 + 3 * amount : 1.55;
+        glow = hot ? 1.6 + 3 * amount : 1.55;
       } else {
         if (hot) m.emissiveColor.set(1, 0.052 + amount * 0.18, 0.009);
         else m.emissiveColor.set(0.001, 0.057 + 0.27 * amount, 1);
-        m.emissiveIntensity =
+        glow =
           kind === "core" ? 0.8 + amount * 1.35 : 0.2 + amount * amount * 3.8;
       }
       if (broken) m.emissiveColor.set(1, 0.065, 0.005);
-      m.emissiveIntensity *= supply * (broken ? fault : 1);
+      setGlowStrength(m, glow * supply * (broken ? fault : 1));
     }
   };
 }

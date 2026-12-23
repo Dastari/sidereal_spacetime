@@ -7,10 +7,15 @@
 import assert from "node:assert/strict";
 import { KEYSTONE_PLAN } from "../packages/content/src/station-plan";
 import { tables } from "../packages/net/src/generated";
-import { wingToStation } from "../packages/sim/src/station-structure";
+import {
+  stationStructure,
+  wingToStation,
+} from "../packages/sim/src/station-structure";
 import { HIDDEN_CONTACTS } from "../packages/world/src/contraband-places";
 import {
   placeKeystone,
+  putAboard,
+  shuttleHome,
   stationPlayer,
   type StationPlayer,
 } from "./station-smoke";
@@ -18,6 +23,7 @@ import {
 type Client = Parameters<typeof stationPlayer>[0];
 type Wait = Parameters<typeof stationPlayer>[1];
 type Operator = Parameters<typeof placeKeystone>[0];
+const KEYSTONE = stationStructure("keystone", 1)!;
 const BILGEFIRE = "contraband-bilgefire";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -55,8 +61,7 @@ export async function contrabandSmoke(
         ]);
       await wait(() => applied, "contraband views");
     }
-    await p.c.reducers.enterStation({ stationId });
-    await wait(() => p.actor().shipId === stationId, "aboard");
+    await putAboard(operator, p, wait, stationId);
 
     const { db, reducers } = p.c,
       me = p.actor().id,
@@ -75,21 +80,29 @@ export async function contrabandSmoke(
       offer = () => [...db.ownContrabandOffers.iter()][0],
       lawCase = () => [...db.ownLawCase.iter()][0],
       effect = () => [...db.ownSubstanceState.iter()][0];
-    // The deck first: the place is then written last, whatever a step between
-    // the two makes of somebody inside a wall.
-    const put = (deck: number, [x, y]: readonly [number, number]) => {
-      sql(
-        `UPDATE station_visit SET deck = ${deck} WHERE character_id = '${me}'`,
-      );
+    /** Into the room as an operator, then to a point of it. */
+    const putAt = async (room: string, at: readonly [number, number]) => {
+      if (roomNow() !== room)
+        await putAboard(operator, p, wait, stationId, room);
+      const wing = KEYSTONE_PLAN.wings.find(
+          ({ id }) =>
+            id === KEYSTONE_PLAN.rooms.find((r) => r.id === room)!.wing,
+        )!,
+        [x, y] = wingToStation(wing, [...at]);
       sql(
         `UPDATE character SET local_x = ${x}, local_y = ${y} WHERE id = '${me}'`,
       );
     };
-    const putAt = (room: string, at: readonly [number, number]) => {
-      const r = KEYSTONE_PLAN.rooms.find(({ id }) => id === room)!,
-        wing = KEYSTONE_PLAN.wings.find(({ id }) => id === r.wing)!;
-      put(r.deck, wingToStation(wing, [...at]) as [number, number]);
-    };
+    const roomNow = () =>
+      KEYSTONE.roomAt(
+        [...db.ownStationVisit.iter()][0]?.deck ?? 2,
+        ...(p.at() as [number, number]),
+      )?.id;
+    // The patrol finds a bottle now and then, and then nobody trades with them.
+    // It has just looked and found nothing, so only the arches roll here.
+    sql(
+      `INSERT INTO scan_pass (id, load, at_micros) VALUES ('${me}|patrol', 1000, ${BigInt(Date.now()) * 1000n})`,
+    );
     const [seller, buyer] = HIDDEN_CONTACTS.keystone!;
     await reducers.claimTestAllowance({ operationId: `${run}-allowance` });
     await wait(() => credits() > 0, "test credits");
@@ -113,7 +126,7 @@ export async function contrabandSmoke(
     };
     await assert.rejects(buy(), /nothing here/);
     const stock = async (bottles: number) => {
-      putAt(seller!.room, seller!.stand);
+      await putAt(seller!.room, seller!.stand);
       await wait(() => offer()?.sells === true, "the hidden seller is found");
       while (goods().length < bottles) await buy();
     };
@@ -128,7 +141,8 @@ export async function contrabandSmoke(
     await wait(() => !!effect() && goods().length === 2, "the boost starts");
     await assert.rejects(drink(), "no second one while the first works");
 
-    putAt(buyer!.room, buyer!.stand);
+    await putAt(buyer!.room, buyer!.stand);
+    assert(!lawCase(), "a scan rang before the sale");
     await wait(() => offer()?.sells === false, "the hidden buyer is found");
     const before = credits();
     await reducers.sellContraband({
@@ -149,7 +163,7 @@ export async function contrabandSmoke(
         assert(tries < 12, "the arches never found a bottle");
         sql(`DELETE FROM scan_pass WHERE id = '${me}|arch'`);
         for (const y of [105, 102]) {
-          putAt("security", [128.3, y]);
+          await putAt("security", [128.3, y]);
           await sleep(500);
         }
       }
@@ -192,6 +206,8 @@ export async function contrabandSmoke(
           q.c.db.ownSubstanceState.count(),
       );
     assert.equal(learnt(other), 0, "nobody else is told");
+    // The next step moves the station, and needs it empty.
+    await shuttleHome(operator, p, wait, ship.shipId);
     return { bought: 5, sold: 1, answers: ["hand-over", "pay", "wait"], fine };
   } finally {
     for (const q of [p, other]) q.c.disconnect();

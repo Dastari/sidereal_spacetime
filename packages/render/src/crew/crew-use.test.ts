@@ -383,3 +383,29 @@ it("sits bent forward on the edge of a lower bunk, clear of the upper one", asyn
   expect(body.crew.activeClips).toEqual(["idle"]);
   body.crew.dispose();
 }, 60000);
+
+it("sits on the side of a high bed with the feet hanging", async () => {
+  const body = await standing();
+  const seat = STATION_SEATS["bed.medical"]!.also!;
+  body.step(
+    {
+      use: {
+        kind: "bench",
+        height: seat.height,
+        behind: -seat.front!,
+        rest: seat.rest,
+      },
+    },
+    100,
+  );
+  const hips = lowest(body.skin(/^pelvis/)) - seat.height;
+  expect(hips).toBeGreaterThan(-0.02);
+  expect(hips).toBeLessThan(0.03);
+  for (const side of ["R", "L"]) {
+    const shin = body.skin(new RegExp(`^(shin|foot|toe).${side}`));
+    // Off the floor, and before the side of the bed.
+    expect(lowest(shin)).toBeGreaterThan(0.15);
+    expect(Math.max(...shin.map((p) => p.z))).toBeLessThan(-seat.front! + 0.1);
+  }
+  body.crew.dispose();
+}, 30000);

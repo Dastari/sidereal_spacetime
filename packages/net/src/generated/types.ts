@@ -4908,6 +4908,30 @@ export const StationGateState = __t.object("StationGateState", {
 });
 export type StationGateState = __Infer<typeof StationGateState>;
 
+export const StationHatch = __t.object("StationHatch", {
+  key: __t.string(),
+  stationId: __t.string(),
+  berthId: __t.string(),
+  phase: __t.string(),
+  direction: __t.string(),
+  characterId: __t.string(),
+  sinceMicros: __t.u64(),
+  clearMicros: __t.u64(),
+  revision: __t.u64(),
+});
+export type StationHatch = __Infer<typeof StationHatch>;
+
+export const StationHatchStatus = __t.object("StationHatchStatus", {
+  key: __t.string(),
+  stationId: __t.string(),
+  berthId: __t.string(),
+  phase: __t.string(),
+  direction: __t.string(),
+  sinceMicros: __t.u64(),
+  revision: __t.u64(),
+});
+export type StationHatchStatus = __Infer<typeof StationHatchStatus>;
+
 export const StationInView = __t.object("StationInView", {
   stationId: __t.string(),
   planId: __t.string(),
@@ -5811,6 +5835,9 @@ export type VisibleStationDoors = __Infer<typeof VisibleStationDoors>;
 
 export const VisibleStationGates = __t.object("VisibleStationGates", {});
 export type VisibleStationGates = __Infer<typeof VisibleStationGates>;
+
+export const VisibleStationHatches = __t.object("VisibleStationHatches", {});
+export type VisibleStationHatches = __Infer<typeof VisibleStationHatches>;
 
 export const VisibleStationInstances = __t.object("VisibleStationInstances", {});
 export type VisibleStationInstances = __Infer<typeof VisibleStationInstances>;

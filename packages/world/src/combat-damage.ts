@@ -583,7 +583,7 @@ function suitExposureFor(ctx: Pick<Context, "db">, characterId: string) {
  * opens it. The suit revision does not change, so a seal request on its way still fits, and the
  * owner's client can tell this from its own command.
  */
-function closeVisor(ctx: Context, characterId: string) {
+export function closeVisor(ctx: Context, characterId: string) {
   const suit = ctx.db.evaSuit.characterId.find(characterId);
   if (!suit || suit.helmetSealed) return;
   for (const item of ctx.db.inventoryItem?.by_character.filter(characterId) ??

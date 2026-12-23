@@ -24,6 +24,7 @@ export type StationReadContext = {
         | "stationPlanHost"
         | "stationVisit"
         | "stationBerthClaim"
+        | "stationHatch"
         | "constructionInstance"
         | "shipLogicState"
         | "stationDoorState"

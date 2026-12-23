@@ -201,43 +201,6 @@ export function createKitGallery(
   };
 }
 
-/** The gallery as a window of the game or the entry screen. It is built when it opens. */
-export function createKitGalleryWindow(
-  ui: CanvasUI,
-  onClose: () => void,
-  reducedMotion?: () => boolean,
-) {
-  let gallery: ReturnType<typeof createKitGallery> | undefined;
-  let motion = ui.reducedMotion;
-  const close = () => {
-    if (!gallery) return;
-    gallery = undefined;
-    // The gallery sets this for its samples; the game gets its own back.
-    ui.reducedMotion = motion;
-    ui.focus = "";
-    ui.keyboard = false;
-    onClose();
-    ui.invalidate();
-  };
-  return {
-    isOpen: () => !!gallery,
-    open() {
-      if (gallery) return;
-      motion = ui.reducedMotion;
-      gallery = createKitGallery(ui, close, { reducedMotion });
-      ui.focus = "";
-      ui.invalidate();
-    },
-    close,
-    scroll: (delta: number, x?: number, y?: number) =>
-      gallery?.scroll(delta, x, y) ?? false,
-    draw() {
-      gallery?.draw();
-      return !!gallery;
-    },
-  };
-}
-
 /** Run the kit gallery on its own canvas, without a game connection. */
 export function mountKitGallery(
   canvas: HTMLCanvasElement,
