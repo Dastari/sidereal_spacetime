@@ -173,7 +173,7 @@ export const pages: readonly KitPage[] = [
           allowance: true,
           notice: { text: "Test credits received", tone: "success" },
         }),
-        actions,
+        { ...actions, allowance: () => {} },
       ).paint;
     },
   ),

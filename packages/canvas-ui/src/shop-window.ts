@@ -45,6 +45,8 @@ import { createWindowManager } from "./window-manager";
 type Worn = ShopView["items"][number];
 const TILE_H = 132;
 const BACK_W = 88;
+/** The details beside the shelf, on a wide screen. */
+const PANEL_W = 344;
 const ALL = "All";
 const lowerIsBetter = new Set([
   "Reload",
@@ -477,15 +479,17 @@ export function createShopWindow(
     y += control + 10;
     if (view.notice) {
       const x = modes.x + modes.w + 14;
+      // On a low screen the choice of quality stands in the same row, at the right.
+      const end = r.x + r.w - (low ? PANEL_W + 17 : 0);
       y += drawShopNotice(
         ui,
         view.notice,
-        low ? undefined : { ...modes, x, w: r.x + r.w - x },
+        low && !wide ? undefined : { ...modes, x, w: end - x },
         { x: r.x, y, w: r.w },
       );
     }
     const body = { x: r.x, y, w: r.w, h: r.y + r.h - y };
-    const panel = wide ? 344 : r.w;
+    const panel = wide ? PANEL_W : r.w;
     const left = wide ? { ...body, w: body.w - panel - 17 } : body;
     const under = { y: body.y + control + 8, h: body.h - control - 8 };
     const right = wide
