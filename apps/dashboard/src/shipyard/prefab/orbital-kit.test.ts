@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { manifest } from "@sidereal/render/orbital-kit";
 import { readOrbitalKit } from "@sidereal/render/orbital-kit";
+import { gunKitPiece } from "@sidereal/render/gun-kit";
 import { readAuthoredTemplateKit } from "@sidereal/content/authored-template-kit";
 import source from "../../../../../assets/runtime/ship-study/template-authored-r001/manifest.json";
 
@@ -59,7 +60,11 @@ it.skipIf(pack.toString("ascii", 0, 7) === "version")(
           id,
         ).toBe(true);
       }
-      if (/^(module|battery)\.(missile-pod|torpedo-launcher)\./.test(id)) {
+      if (
+        /^(module\.torpedo-launcher|battery\.(missile-pod|torpedo-launcher))\./.test(
+          id,
+        )
+      ) {
         const doors = new Set(
           slots.map((name) => name.split("~")[1]).filter(Boolean),
         );
@@ -93,8 +98,11 @@ it.skipIf(pack.toString("ascii", 0, 7) === "version")(
           id,
         ).toBe(true);
       }
+      // Guns of the shared kit wear plain paint, so none of their faces has a place on a texture.
+      const gun = !!gunKitPiece(id.replace("module.", ""));
+      if (gun) expect(slots.some((n) => n.endsWith("~yaw"))).toBe(true);
       for (const p of json.meshes[0].primitives)
-        expect(p.attributes.TEXCOORD_0).toBeDefined();
+        expect(p.attributes.TEXCOORD_0 === undefined, id).toBe(gun);
     }
     data[data.length - 1] ^= 1;
     await expect(readOrbitalKit([file()])).rejects.toThrow("mismatch");

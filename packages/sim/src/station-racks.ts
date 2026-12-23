@@ -111,7 +111,7 @@ function rowsOf(goods: PlacedCrate["goods"], columns: number) {
   return rows;
 }
 function hookRack(crate: PlacedCrate) {
-  const shelf = crate.goods[0]!.place.kind === "island",
+  const shelf = ["island", "shelf"].includes(crate.goods[0]!.place.kind),
     rows = rowsOf(crate.goods, 4);
   const place = (good: RackSlot["good"]): PlaceSpec => {
     const d = inventoryDefinition(goodItems(good)[0]!)!;
@@ -136,7 +136,12 @@ function hookRack(crate: PlacedCrate) {
     goods,
   };
 }
-const NAMES = { "wall-case": "Gun case", rack: "Gun rack", island: "Locker" };
+const NAMES = {
+  "wall-case": "Gun case",
+  rack: "Gun rack",
+  island: "Locker",
+  shelf: "Shelf",
+};
 function build(crate: PlacedCrate): StationRack {
   const first = crate.goods[0]!,
     { kind } = first.place,

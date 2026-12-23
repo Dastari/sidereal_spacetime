@@ -22,7 +22,7 @@ it("covers every kit pin once and separates published, local and planned rows", 
   });
   expect(
     entries.filter((r) => available(r, source) === "Published"),
-  ).toHaveLength(3502);
+  ).toHaveLength(3520);
   expect(
     entries
       .filter((r) => r.wiki)

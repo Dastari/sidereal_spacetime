@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./structure/layers": "./src/structure/layers.ts",
+    "./structure/from-ship": "./src/structure/from-ship.ts",
+    "./structure/build": "./src/structure/build.ts",
     "./item-rolls": "./src/item-rolls.ts",
     "./gun-looks": "./src/gun-looks.ts",
     "./item-effects": "./src/item-effects.ts",
@@ -12,6 +15,7 @@
     "./contraband": "./src/contraband.ts",
     "./supercruise": "./src/supercruise.ts",
     "./station-seats": "./src/station-seats.ts",
+    "./object-actions": "./src/object-actions.ts",
     "./body": "./src/body.ts",
     "./cover": "./src/cover.ts",
     "./vault": "./src/vault.ts",
