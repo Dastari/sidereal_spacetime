@@ -1249,11 +1249,10 @@ test("one wearable sheet per HUD keeps EVA slots distinct through loading and re
   expect(requested.pop()?.src).toBe(gearIcons.maskUrl);
   expect(draw.mock.calls.at(-1)?.[0]).toBe(atlas);
   expect(requested.at(-1)?.src).toBe(custom);
-  const legacy = INVENTORY_DEFINITIONS.find(
-    (d) => d.id === "crew-legacy-helmet-standard-helmet",
-  )!;
-  drawInventoryIcon(ui, legacy, r);
-  expect(requested.at(-1)?.src).toBe(legacy.iconUrl);
+  // An item that is on no sheet brings its own picture.
+  const own = "/assets/crew/own.png";
+  drawInventoryIcon(ui, { ...pieces[2], id: "on-no-sheet", iconUrl: own }, r);
+  expect(requested.at(-1)?.src).toBe(own);
   atlas.naturalWidth = 0;
   draw.mockClear();
   drawInventoryIcon(ui, pieces[2], r);
