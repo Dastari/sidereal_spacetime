@@ -2,7 +2,12 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { CREW_STUDY, FIELD_ITEMS } from "./crew-study";
+import {
+  CREW_STUDY,
+  FIELD_ITEMS,
+  type PinnedStudyFile,
+  type StudyFile,
+} from "./crew-study";
 import { gunItem } from "./gun-items";
 import iconCatalog from "./item-icons.catalog.json";
 import { INVENTORY_DEFINITIONS } from "./inventory";
@@ -20,6 +25,7 @@ const file = (url: string) =>
   decodeURIComponent(url.replace("/assets/", "").replace(/\?.*$/, ""));
 const sha = (path: string) =>
   createHash("sha256").update(readFileSync(path)).digest("hex");
+const pin = (file: StudyFile) => (file as PinnedStudyFile).sha256;
 const icons: Record<string, { sha256: string; model: string }> =
   iconCatalog.items;
 const modelled = INVENTORY_DEFINITIONS.map((d) => ({ d, m: itemModel(d)! }));
@@ -51,8 +57,8 @@ describe("one model per item", () => {
       for (const url of [m.near, m.far])
         expect(existsSync(file(url)), `${d.id} ${url}`).toBe(true);
       if (!m.item) continue;
-      expect(sha(file(m.near)), d.id).toBe(m.item.files.lod0.sha256);
-      expect(sha(file(m.far)), d.id).toBe(m.item.files.lod1.sha256);
+      expect(sha(file(m.near)), d.id).toBe(pin(m.item.files.lod0));
+      expect(sha(file(m.far)), d.id).toBe(pin(m.item.files.lod1));
     }
   });
 
