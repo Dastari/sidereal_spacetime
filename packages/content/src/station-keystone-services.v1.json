@@ -700,7 +700,7 @@
       "deck": 2,
       "room": "h1",
       "mount": "roof",
-      "at": [7.5, 120.5],
+      "at": [7.5, 103.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-freight"
@@ -752,7 +752,7 @@
       "deck": 2,
       "room": "h1",
       "mount": "roof",
-      "at": [42.5, 116.5],
+      "at": [27.5, 128.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-freight"
@@ -778,7 +778,7 @@
       "deck": 2,
       "room": "cargo",
       "mount": "roof",
-      "at": [61.5, 140.5],
+      "at": [60.5, 139.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-freight"
@@ -934,7 +934,7 @@
       "deck": 3,
       "room": "zenith",
       "mount": "roof",
-      "at": [215.5, 102.5],
+      "at": [216.5, 102.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-market"
