@@ -93,6 +93,7 @@ import MergeInventoryStacksReducer from "../merge_inventory_stacks_reducer";
 import MoveCargoCarrierReducer from "../move_cargo_carrier_reducer";
 import MoveCargoContainerReducer from "../move_cargo_container_reducer";
 import MoveInventoryItemReducer from "../move_inventory_item_reducer";
+import OpenStationRackReducer from "../open_station_rack_reducer";
 import OperatorAssignPrefabShipReducer from "../operator_assign_prefab_ship_reducer";
 import OperatorCheckItemRollsReducer from "../operator_check_item_rolls_reducer";
 import OperatorDamageFactoryMachineReducer from "../operator_damage_factory_machine_reducer";
@@ -157,7 +158,6 @@ import RestockStationContainerReducer from "../restock_station_container_reducer
 import RetireDefinitionReducer from "../retire_definition_reducer";
 import ReturnAuthoredFlightReviewReducer from "../return_authored_flight_review_reducer";
 import ReturnShipPassengerReducer from "../return_ship_passenger_reducer";
-import ReturnTestItemsReducer from "../return_test_items_reducer";
 import RevokeShipPassengerReducer from "../revoke_ship_passenger_reducer";
 import SaveConstructionDraftReducer from "../save_construction_draft_reducer";
 import SaveDefinitionDraftReducer from "../save_definition_draft_reducer";
@@ -200,7 +200,6 @@ import StepStationConveyorTickReducer from "../step_station_conveyor_tick_reduce
 import StoreAllInventoryItemsReducer from "../store_all_inventory_items_reducer";
 import SwitchConstructionReviewReducer from "../switch_construction_review_reducer";
 import TakeAllInventoryItemsReducer from "../take_all_inventory_items_reducer";
-import TakeFromArmouryReducer from "../take_from_armoury_reducer";
 import TransferBetweenContainersReducer from "../transfer_between_containers_reducer";
 import TransferInventoryItemReducer from "../transfer_inventory_item_reducer";
 import TransferLiquidReducer from "../transfer_liquid_reducer";
@@ -303,6 +302,7 @@ export type MergeInventoryStacksParams = __Infer<typeof MergeInventoryStacksRedu
 export type MoveCargoCarrierParams = __Infer<typeof MoveCargoCarrierReducer>;
 export type MoveCargoContainerParams = __Infer<typeof MoveCargoContainerReducer>;
 export type MoveInventoryItemParams = __Infer<typeof MoveInventoryItemReducer>;
+export type OpenStationRackParams = __Infer<typeof OpenStationRackReducer>;
 export type OperatorAssignPrefabShipParams = __Infer<typeof OperatorAssignPrefabShipReducer>;
 export type OperatorCheckItemRollsParams = __Infer<typeof OperatorCheckItemRollsReducer>;
 export type OperatorDamageFactoryMachineParams = __Infer<typeof OperatorDamageFactoryMachineReducer>;
@@ -367,7 +367,6 @@ export type RestockStationContainerParams = __Infer<typeof RestockStationContain
 export type RetireDefinitionParams = __Infer<typeof RetireDefinitionReducer>;
 export type ReturnAuthoredFlightReviewParams = __Infer<typeof ReturnAuthoredFlightReviewReducer>;
 export type ReturnShipPassengerParams = __Infer<typeof ReturnShipPassengerReducer>;
-export type ReturnTestItemsParams = __Infer<typeof ReturnTestItemsReducer>;
 export type RevokeShipPassengerParams = __Infer<typeof RevokeShipPassengerReducer>;
 export type SaveConstructionDraftParams = __Infer<typeof SaveConstructionDraftReducer>;
 export type SaveDefinitionDraftParams = __Infer<typeof SaveDefinitionDraftReducer>;
@@ -410,7 +409,6 @@ export type StepStationConveyorTickParams = __Infer<typeof StepStationConveyorTi
 export type StoreAllInventoryItemsParams = __Infer<typeof StoreAllInventoryItemsReducer>;
 export type SwitchConstructionReviewParams = __Infer<typeof SwitchConstructionReviewReducer>;
 export type TakeAllInventoryItemsParams = __Infer<typeof TakeAllInventoryItemsReducer>;
-export type TakeFromArmouryParams = __Infer<typeof TakeFromArmouryReducer>;
 export type TransferBetweenContainersParams = __Infer<typeof TransferBetweenContainersReducer>;
 export type TransferInventoryItemParams = __Infer<typeof TransferInventoryItemReducer>;
 export type TransferLiquidParams = __Infer<typeof TransferLiquidReducer>;

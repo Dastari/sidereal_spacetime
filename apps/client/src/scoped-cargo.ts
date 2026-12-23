@@ -47,7 +47,10 @@ export function cargoFailure(error: unknown) {
       return "Storage is no longer available. Reopen the container to continue.";
     case "out-of-reach":
     case "line-of-sight":
+    case "geometry-stale":
       return "Move closer to the container and keep it in view.";
+    case "inventory-invalid":
+      return message.replace(/^.*?inventory-invalid: /, "");
     default:
       if (/^UnknownCallResultError\b/.test(message))
         return "The connection was lost. Check whether it worked before trying again.";
@@ -76,6 +79,16 @@ export function planCargoEquip(s: CargoRead, itemId: string) {
   return {
     itemId,
     expectedItemRevision: item.revision,
+    sourceContainerId: source.id,
+    expectedSourceRevision: source.revision,
+    expectedCharacterRevision: BigInt(s.inventory.revision),
+  };
+}
+/** Everything worn against everything on a stand, in one step. */
+export function planOutfitSwap(s: CargoRead, containerId: string) {
+  const source = s.containers.find((c) => c.id === containerId);
+  if (!source) throw Error("Step up to the stand again, then change with it.");
+  return {
     sourceContainerId: source.id,
     expectedSourceRevision: source.revision,
     expectedCharacterRevision: BigInt(s.inventory.revision),
