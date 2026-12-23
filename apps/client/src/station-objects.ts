@@ -112,7 +112,6 @@ const POWERED = new Set([
   "Control",
   "Information",
 ]);
-const CLOSER = "Come closer to use it";
 
 const shops = new WeakMap<CompiledStation, Map<string, StationShop>>();
 /** The shop that a counter, a shelf or a kiosk belongs to. */
@@ -192,7 +191,11 @@ export function stationObjectDetails(
         // No marker at the edge of the view: the outline shows where it is.
         distance: Math.hypot(at[0] - spot.x, at[1] - spot.y),
       }),
-      status: rest.status ?? (use && !use.now ? CLOSER : undefined),
+      status:
+        rest.status ??
+        (use && !use.now
+          ? `Come closer to ${use.label.toLowerCase()}`
+          : undefined),
       actions: use
         ? [{ id: STATION_USE, label: use.label, enabled: !!use.now }]
         : [],

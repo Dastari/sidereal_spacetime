@@ -27,6 +27,7 @@ export function selectionPose(parts: SelectedPiece[], root: TransformNode) {
       local: Matrix.Zero(),
       p: mesh.getVerticesData("position")!,
       colors: paint ?? mesh.getVerticesData("color"),
+      whole: !!paint,
       tint: [NaN, 0, 0, 0, 0, 0],
     };
   });
@@ -46,6 +47,7 @@ export function selectionPose(parts: SelectedPiece[], root: TransformNode) {
       p,
       offset,
       colors: paint,
+      whole,
       tint,
     } of sources) {
       if (mesh.isDisposed()) continue;
@@ -72,12 +74,14 @@ export function selectionPose(parts: SelectedPiece[], root: TransformNode) {
       const base = material?.albedoColor ?? material?.diffuseColor;
       const glow = material?.emissiveColor;
       const strength = material?.emissiveIntensity ?? 1;
-      const r = base?.r ?? 0.32,
-        g = base?.g ?? 0.42,
-        b = base?.b ?? 0.55;
-      const er = (glow?.r ?? 0) * strength,
-        eg = (glow?.g ?? 0) * strength,
-        eb = (glow?.b ?? 0) * strength;
+      // Colours read from a picture are complete: nothing is mixed into them.
+      const r = whole ? 1 : (base?.r ?? 0.32),
+        g = whole ? 1 : (base?.g ?? 0.42),
+        b = whole ? 1 : (base?.b ?? 0.55);
+      const lit = whole ? 0 : strength;
+      const er = (glow?.r ?? 0) * lit,
+        eg = (glow?.g ?? 0) * lit,
+        eb = (glow?.b ?? 0) * lit;
       const repaint =
         tint[0] !== r ||
         tint[1] !== g ||

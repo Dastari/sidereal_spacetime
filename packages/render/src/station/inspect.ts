@@ -8,6 +8,7 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
 import type { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
@@ -92,6 +93,64 @@ function flatPose(
       if (at % 3 === 0) colors.set(color(indices[i]!).slice(0, 3), at);
     }
   return { positions, colors, update: () => false, revision: 1 };
+}
+
+/** World to the frame of a node. */
+const within = (node: TransformNode) =>
+  Matrix.Invert(node.computeWorldMatrix(true));
+/** Cells along each edge of a triangle that carries a small picture. */
+const CELLS = 32;
+/** A face is a few pixels on two triangles: cut them up and colour each bit. */
+function pictured(data: VertexData, texture?: BaseTexture | null) {
+  const { positions: p, indices, uvs } = data,
+    // Kept beside the texture: reading one back would stop the frame.
+    picture = (
+      texture?.metadata as
+        { pixels?: { size: number; rgba: Uint8Array } } | undefined
+    )?.pixels;
+  if (!p || !indices || !uvs || !picture || indices.length > 60)
+    return undefined;
+  const positions: number[] = [],
+    colors: number[][] = [];
+  const { size, rgba } = picture;
+  const pixel = (u: number, v: number) => {
+    const cell = (value: number) =>
+        Math.min(size - 1, Math.max(0, Math.floor(value * size))),
+      i = (cell(v) * size + cell(u)) * 4;
+    return [0, 1, 2].map((k) => (rgba[i + k]! / 255) ** 2.2);
+  };
+  for (let t = 0; t < indices.length; t += 3) {
+    const corners = [indices[t]!, indices[t + 1]!, indices[t + 2]!];
+    const mix = (from: ArrayLike<number>, n: number, a: number, b: number) =>
+      Array.from({ length: n }, (_, k) =>
+        [CELLS - a - b, a, b].reduce(
+          (sum, share, c) => sum + (from[corners[c]! * n + k]! * share) / CELLS,
+          0,
+        ),
+      );
+    for (let a = 0; a < CELLS; a++)
+      for (let b = 0; a + b < CELLS; b++)
+        for (const bit of [
+          [a, b, a + 1, b, a, b + 1],
+          [a + 1, b, a + 1, b + 1, a, b + 1],
+        ]) {
+          if (bit[2]! + bit[3]! > CELLS) continue;
+          for (let c = 0; c < 6; c += 2)
+            positions.push(...mix(p, 3, bit[c]!, bit[c + 1]!));
+          const [u, v] = mix(
+            uvs,
+            2,
+            (bit[0]! + bit[2]! + bit[4]!) / 3,
+            (bit[1]! + bit[3]! + bit[5]!) / 3,
+          );
+          colors.push(pixel(u!, v!));
+        }
+  }
+  return {
+    positions,
+    indices: positions.slice(0, positions.length / 3).map((_, i) => i),
+    color: (corner: number) => colors[Math.floor(corner / 3)]!,
+  };
 }
 
 export function createStationInspector(
@@ -216,7 +275,12 @@ export function createStationInspector(
     }
   }
   /** People and machines: their own meshes, and a picture of this moment. */
-  function live(id: string, from: unknown, all: readonly Mesh[]): Outlined {
+  function live(
+    id: string,
+    from: unknown,
+    all: readonly Mesh[],
+    front: () => Matrix,
+  ): Outlined {
     const meshes = all.filter(
       (mesh) =>
         mesh.isEnabled() &&
@@ -229,24 +293,28 @@ export function createStationInspector(
       id,
       from,
       meshes,
-      portrait: () => (portrait ??= createComponentPreview(picture(meshes))),
+      portrait: () =>
+        (portrait ??= createComponentPreview(picture(meshes, front()))),
       dispose() {},
     };
   }
-  function picture(meshes: readonly Mesh[]) {
-    const toRoot = Matrix.Invert(shipRoot.computeWorldMatrix(true));
+  /** `front`: turns what is looked at towards the one who looks. */
+  function picture(meshes: readonly Mesh[], front: Matrix) {
     return flatPose(
       meshes.flatMap((mesh) => {
         if (mesh.isDisposed()) return [];
         const data = still(mesh);
         if (!data.positions || !data.indices) return [];
         data.normals = null;
-        data.transform(mesh.computeWorldMatrix(true).multiply(toRoot));
+        data.transform(mesh.computeWorldMatrix(true).multiply(front));
         const material = mesh.material as {
-            albedoColor?: Color3;
-            emissiveColor?: Color3;
-          } | null,
-          tint = material?.albedoColor,
+          albedoColor?: Color3;
+          emissiveColor?: Color3;
+          albedoTexture?: BaseTexture | null;
+        } | null;
+        const drawn = pictured(data, material?.albedoTexture);
+        if (drawn) return [drawn];
+        const tint = material?.albedoColor,
           shine = material?.emissiveColor,
           own = data.colors;
         const base = [tint?.r ?? 0.4, tint?.g ?? 0.4, tint?.b ?? 0.4],
@@ -274,14 +342,21 @@ export function createStationInspector(
         (from as { root: TransformNode }).root
           .getChildMeshes(false)
           .filter((mesh): mesh is Mesh => mesh instanceof Mesh),
+        () => within((from as { root: TransformNode }).root),
       );
     if (read.sort === "staff")
-      return live(id, from, vessel.staffMeshes(read.id)!);
+      // Behind a counter they look the other way from their own frame.
+      return live(id, from, vessel.staffMeshes(read.id)!, () =>
+        within((from as Mesh).parent as TransformNode).multiply(
+          Matrix.RotationY(Math.PI),
+        ),
+      );
     if (read.sort === "machine")
       return live(
         id,
         from,
         sources.machines().find((m) => m.id === read.id)!.meshes,
+        () => within(shipRoot),
       );
     if (read.sort === "drone") {
       const mesh = followingProxy(
@@ -303,6 +378,8 @@ export function createStationInspector(
     }
     const { thing, elevationM } = vessel.station.thing(id)!,
       shape = from as StationThingShape,
+      // The picture shows all of a door, also while its wall is cut.
+      whole = thing.shape(false),
       { materials } = vessel.station;
     const mesh = new Mesh("station-thing-outlined", scene),
       data = new VertexData();
@@ -322,11 +399,11 @@ export function createStationInspector(
           flatPose(
             [
               {
-                ...shape,
+                ...whole,
                 color(corner) {
                   const [slot, row] = [
-                    shape.paints[corner * 2]!,
-                    shape.paints[corner * 2 + 1]!,
+                    whole.paints[corner * 2]!,
+                    whole.paints[corner * 2 + 1]!,
                   ];
                   return materials.paint(slot, row < 0 ? thing.row : row);
                 },

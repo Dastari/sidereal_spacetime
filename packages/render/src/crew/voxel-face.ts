@@ -96,6 +96,7 @@ export function createVoxelFace(
       material.albedoColor = Color3.White();
     } else texture.update(flipped);
     pixels = { size: n, rgba: flipped };
+    texture.metadata = { pixels };
     uploads++;
   };
 

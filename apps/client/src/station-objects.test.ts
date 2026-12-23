@@ -153,7 +153,7 @@ describe("details of things on a station", () => {
     )!;
     expect(far.actions[0]!.enabled).toBe(false);
     expect(far.use).toBeUndefined();
-    expect(far.status).toBe("Come closer to use it");
+    expect(far.status).toBe("Come closer to sit down");
     expect(
       stationObjectDetails(id, input({ spot, seated: true }))!.actions,
     ).toEqual([]);
