@@ -29,16 +29,14 @@ export interface ItemModel {
   key: string;
   near: string;
   far: string;
-  /** Picture of this model. Absent when the picture is drawn in code or shows what the box holds. */
+  /** Picture of this model. Absent when the picture is drawn in code. */
   icon?: string;
   item?: StudyItem;
-  /** A box whose picture shows the contents. */
-  packed?: true;
 }
 
 /** Items that are never held, by the model that shows them. Hand magazines have the shape of the ones
- * the military guns load. Repair stock is packed: its box is shared, its picture shows the contents. */
-const GOODS = new Map<string, { key: string; packed?: true }>([
+ * the military guns load. */
+const GOODS = new Map<string, { key: string }>([
   ["power-cell", { key: "item.power_cell" }],
   ["resource-canister", { key: "item.resource_canister" }],
   ["ammo-mag-sidearm", { key: "item.mag_sidearm" }],
@@ -54,7 +52,7 @@ const GOODS = new Map<string, { key: string; packed?: true }>([
   [shipAmmoItemId("missile-std"), { key: "item.ship_missile" }],
   [shipAmmoItemId("torpedo-hvy"), { key: "item.ship_torpedo" }],
   ...REPAIR_STOCK_ITEM_IDS.map(
-    (id) => [id, { key: "item.repair_box", packed: true }] as const,
+    (id) => [id, { key: `item.part_${id.replace(/-/g, "_")}` }] as const,
   ),
 ]);
 const HELD_AS = new Map(INVENTORY_DEFINITIONS.map((d) => [d.id, d.crewItemId]));
@@ -111,9 +109,8 @@ export function itemModel(d: {
     key,
     near: crewStudyUrl(item.files.lod0.file),
     far: crewStudyUrl(item.files.lod1.file),
-    icon: !goods?.packed && ICONS[key] ? itemIconUrl(key) : undefined,
+    icon: ICONS[key] ? itemIconUrl(key) : undefined,
     item,
-    packed: goods?.packed,
   };
 }
 

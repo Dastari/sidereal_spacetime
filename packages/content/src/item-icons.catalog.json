@@ -116,6 +116,46 @@
       "model": "1eb9f9d3f7280e70eac3c427c7e7ec0b217eb508a18a1c8700bb50f7feaa93a4",
       "cells": [1, 2]
     },
+    "item.part_alloy_sheet": {
+      "sha256": "d988591333eee313a955fac73942bb404de8b75e201a04f19ed0299fc5ea2a0e",
+      "model": "3a798642250176f32725facee437f96837787360ec3c91118ad746a598c7941d",
+      "cells": [1, 1]
+    },
+    "item.part_battery_cell": {
+      "sha256": "62602c414653c0bb7455b4dd6e4f27804cb71bd6f1f24ca94640e992b5cab940",
+      "model": "bbde47f643c8787950a71c6d6a045839cadaf46032497a759c1a07d05bbf5fbf",
+      "cells": [1, 1]
+    },
+    "item.part_drone_frame": {
+      "sha256": "f679a75bd07c60d61f4f79b1075d97c69f2644fb9b5033d7c71ecea038275015",
+      "model": "d70370d5882ed295074878afbea65c4c54270ef84ff0f143551d79e0dc80cce5",
+      "cells": [1, 1]
+    },
+    "item.part_flight_controller": {
+      "sha256": "4e007001fc888339535e16ee979463f31ad833da316520240b9f6c471cb03681",
+      "model": "ca43e3231be5e4d8d564366c8a74ff5461ce19b516ad6c973017196b3486ebbd",
+      "cells": [1, 1]
+    },
+    "item.part_microdrive": {
+      "sha256": "df37f6b7693202193b401a710d9f4bf51b4bfb9a0d260e82809ed10e86109142",
+      "model": "7f202e74fb3c8f2c5ed8e1ef2e96d960a4834ddbdcb93ffce1c015d238df0718",
+      "cells": [1, 1]
+    },
+    "item.part_patch_kit": {
+      "sha256": "2a876de67a7ca514acca04394576653fb87a91828042773c260477bf2044eb55",
+      "model": "9e51da0ac7b19e716ba379529f94e9421e065abc8d8cbd2a7c4aaa97cde79185",
+      "cells": [1, 1]
+    },
+    "item.part_pressure_seal": {
+      "sha256": "4f6a250853d8fd516b5995afb1e9e60ffcc441f86e6a6ce18b29fe0be79025a6",
+      "model": "d57499f3eae4ed5b495e68cc1e0d257b3b67902ce0ef10078416e8c9658a3ff2",
+      "cells": [1, 1]
+    },
+    "item.part_weld_head": {
+      "sha256": "14c4d44929656849b86f6275793dbdf060ef1ab7c2c5c2fd68a7b509380bf81b",
+      "model": "88d4aba4575907a567ee5198338a5a3a7fefe6cb71be7f2e72e590165d400af8",
+      "cells": [1, 1]
+    },
     "item.pistol": {
       "sha256": "9d41d1c859199686e35fc6efda5d3bb88d5f5facca01bb03eb1b0d353ef3e8a9",
       "model": "9198a5fdb560f70b20458cddbc5d944632325644ef8976eee34a8c6316d0b3d2",

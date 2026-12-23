@@ -44,8 +44,12 @@ describe("ground item meshes", () => {
     expect(byId("ammo-mag-sidearm")).toBe(
       "/assets/crew/field-items-r001/field/mag_sidearm.lod1.glb",
     );
-    expect(new Set(REPAIR_STOCK_ITEM_IDS.map(byId))).toEqual(
-      new Set(["/assets/crew/field-items-r001/field/repair_box.lod1.glb"]),
+    // Every part of a repair drone can be told apart on the floor.
+    expect(REPAIR_STOCK_ITEM_IDS.map(byId)).toEqual(
+      REPAIR_STOCK_ITEM_IDS.map(
+        (id) =>
+          `/assets/crew/field-items-r001/field/part_${id.replace(/-/g, "_")}.lod1.glb`,
+      ),
     );
   });
 
