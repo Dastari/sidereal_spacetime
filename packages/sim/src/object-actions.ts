@@ -1,0 +1,268 @@
+/**
+ * What a character can do with one object, on a ship, on a station and in
+ * space (#864): one list with a key, whether it can be done from here and now,
+ * and if not, why not. The list only describes. It grants nothing: the server
+ * checks every request again with its own rules, and what it would refuse must
+ * not be offered here.
+ */
+
+export type ActionVerb =
+  /** Take a seat or a bed. */
+  | "sit"
+  | "lie"
+  /** Get up from the own seat or bed. */
+  | "stand"
+  /** Take the control seat, and give it back. */
+  | "helm"
+  | "leave-helm"
+  /** Lights, and ship equipment on or off. */
+  | "switch"
+  /** A button on a ship's wall or hull. */
+  | "button"
+  /** The button or the crank of a station's door. */
+  | "door"
+  | "lift"
+  /** Consoles, maps, boards and shop counters: they open a window. */
+  | "screen"
+  /** Racks, lockers and stands of a station. */
+  | "rack"
+  /** A cargo crate of a ship. */
+  | "crate"
+  | "pick-up"
+  /** Through an airlock or a berth: into space, or in from there. */
+  | "board";
+
+export type BodyPose =
+  "standing" | "crouched" | "seated" | "lying" | "helm" | "space";
+export interface ActorCondition {
+  pose: BodyPose;
+  dead?: boolean;
+  /** `link`: in a station's lift or on its stairs. `traversal`: between two
+   * decks of a ship, where the server accepts nothing until it is over. */
+  way?: "link" | "traversal";
+}
+
+export type ActionReason =
+  | "far"
+  | "blocked"
+  | "stand-up"
+  | "leave-helm"
+  | "way"
+  | "space"
+  | "aboard"
+  | "object";
+/** In the order in which they are checked. `object` brings its own words. */
+export const ACTION_REASON_TEXT: Record<
+  Exclude<ActionReason, "object">,
+  string
+> = {
+  way: "Not between two decks",
+  aboard: "Only from inside",
+  space: "Only from outside",
+  far: "Too far away",
+  "stand-up": "Stand up first",
+  "leave-helm": "Leave the helm first",
+  blocked: "Something is in the way",
+};
+
+/** One thing an object offers, with what is known about it from here. */
+export interface OfferedAction {
+  /** Unique in this object; the caller finds its command by it. */
+  id: string;
+  verb: ActionVerb;
+  label: string;
+  /** Metres, measured as the server measures them for this object. */
+  distanceM: number;
+  reachM: number;
+  /** A wall, a shut door or furniture between. */
+  blocked?: boolean;
+  /** Why the object itself does not allow it: "Taken", "Staff only". */
+  refusal?: string;
+  /** For a button: pressed from space, on the outside of the hull. */
+  outside?: boolean;
+}
+export type ActionKey = "E" | "X";
+export interface ObjectAction {
+  id: string;
+  verb: ActionVerb;
+  label: string;
+  allowed: boolean;
+  /** Only on the first two that are possible. The others are clicked. */
+  key?: ActionKey;
+  reason?: ActionReason;
+  /** Words for `reason`. */
+  why?: string;
+}
+
+export interface ActionRules {
+  /** What each pose can do. Whoever stands or crouches can do everything that
+   * does not need a seat or space. */
+  seated: ReadonlySet<ActionVerb>;
+  lying: ReadonlySet<ActionVerb>;
+  helm: ReadonlySet<ActionVerb>;
+  link: ReadonlySet<ActionVerb>;
+  /** How far an arm reaches from a seat. Without it: as far as on foot. */
+  armM?: number;
+}
+const SEAT: readonly ActionVerb[] = ["stand", "door", "lift", "screen"];
+/** The rules of the server today. A test in packages/world compares them. */
+export const ACTION_RULES: ActionRules = {
+  seated: new Set(SEAT),
+  lying: new Set(SEAT),
+  helm: new Set(["leave-helm"]),
+  link: new Set(["door", "lift", "screen", "rack"]),
+};
+const SPACE = new Set<ActionVerb>(["button", "board"]);
+/** Only for whoever is in that place already. */
+const LEAVES: Partial<Record<ActionVerb, readonly BodyPose[]>> = {
+  stand: ["seated", "lying"],
+  "leave-helm": ["helm"],
+};
+/** The picture is a little ahead of the server while one walks, so an action is
+ * offered this much later than the server would take it. */
+export const REACH_MARGIN_M = 0.1;
+
+function refusal(
+  offer: OfferedAction,
+  actor: ActorCondition,
+  rules: ActionRules,
+): ActionReason | undefined {
+  const { pose, way } = actor,
+    { verb } = offer;
+  if (way === "traversal") return "way";
+  // The own seat is under the body: neither far nor in the way.
+  if (LEAVES[verb]) return undefined;
+  if (pose === "space") {
+    if (!SPACE.has(verb) || (verb === "button" && !offer.outside))
+      return "aboard";
+  } else if (offer.outside) return "space";
+  const sits = pose === "seated" || pose === "lying" || pose === "helm",
+    reach =
+      sits && rules.armM !== undefined
+        ? Math.min(offer.reachM, rules.armM)
+        : offer.reachM;
+  // From far away only the distance is certain, and it comes first.
+  if (!(offer.distanceM <= reach - REACH_MARGIN_M)) return "far";
+  if (sits && !rules[pose].has(verb))
+    return pose === "helm" ? "leave-helm" : "stand-up";
+  if (way === "link" && !rules.link.has(verb)) return "way";
+  if (offer.blocked) return "blocked";
+  return offer.refusal ? "object" : undefined;
+}
+
+/** The list for one object, in the order in which the object offers it. */
+export function objectActions(
+  offers: readonly OfferedAction[],
+  actor: ActorCondition,
+  rules: ActionRules = ACTION_RULES,
+): ObjectAction[] {
+  if (actor.dead) return [];
+  const keys: ActionKey[] = ["X", "E"];
+  return offers.flatMap((offer): ObjectAction[] => {
+    const { id, verb, label } = offer,
+      own = LEAVES[verb];
+    // Nobody is told that they cannot get up from a chair they do not sit on.
+    if (own && !own.includes(actor.pose)) return [];
+    const reason = refusal(offer, actor, rules);
+    if (reason)
+      return [
+        {
+          id,
+          verb,
+          label,
+          allowed: false,
+          reason,
+          why:
+            reason === "object" ? offer.refusal! : ACTION_REASON_TEXT[reason],
+        },
+      ];
+    const key = keys.pop();
+    return [{ id, verb, label, allowed: true, ...(key && { key }) }];
+  });
+}
+/** What the key does. */
+export const defaultAction = (actions: readonly ObjectAction[]) =>
+  actions.find(({ key }) => key === "E");
+
+/** The way up, at the end of every other list of somebody who sits: the key
+ * always does something, and "Stand up first" has its answer beside it. */
+export function withStandUp(
+  offers: readonly OfferedAction[],
+  actor: ActorCondition,
+): readonly OfferedAction[] {
+  const verb =
+    actor.pose === "helm"
+      ? "leave-helm"
+      : actor.pose === "seated" || actor.pose === "lying"
+        ? "stand"
+        : undefined;
+  if (!verb || offers.some((offer) => offer.verb === verb)) return offers;
+  return [
+    ...offers,
+    {
+      id: verb,
+      verb,
+      label: verb === "stand" ? "Stand up" : "Leave the helm",
+      distanceM: 0,
+      reachM: 1,
+    },
+  ];
+}
+
+// --------------------------------------------------------- which object is meant
+
+export interface ActionTarget {
+  id: string;
+  /** Metres from the character to the object, and the direction in radians. */
+  distanceM: number;
+  bearing: number;
+  /** One of its actions can be done from here now. */
+  usable: boolean;
+  /** The seat or the helm the character is in. */
+  own?: boolean;
+}
+export interface TargetChoice {
+  id: string;
+  /** `near`: nobody asked for it, so only its first action is shown. */
+  by: "selected" | "pointer" | "near";
+}
+/** The pointer passes over many things: only what is about this near answers. */
+export const POINTER_M = 4;
+/** Metres that a thing straight behind the back counts as farther away. */
+const BEHIND_M = 1.2;
+/** Another object must be this much better before the tooltip goes there. */
+const STAY_M = 0.35;
+
+/**
+ * The object the tooltip belongs to. First what was clicked, from any distance;
+ * then what is under the pointer; then the own seat; then the nearest usable
+ * thing in front. That last choice stays until another one is clearly better,
+ * so it does not jump between two lockers.
+ */
+export function chooseActionTarget(input: {
+  targets: readonly ActionTarget[];
+  facing: number;
+  selected?: string;
+  pointer?: string;
+  previous?: string;
+}): TargetChoice | undefined {
+  const { targets, facing } = input,
+    find = (id: string | undefined) =>
+      id === undefined ? undefined : targets.find((t) => t.id === id);
+  const clicked = find(input.selected);
+  if (clicked) return { id: clicked.id, by: "selected" };
+  const under = find(input.pointer);
+  if (under && under.distanceM <= POINTER_M)
+    return { id: under.id, by: "pointer" };
+  const own = targets.find((t) => t.own);
+  if (own) return { id: own.id, by: "near" };
+  const cost = (t: ActionTarget) =>
+    t.distanceM + (BEHIND_M * (1 - Math.cos(t.bearing - facing))) / 2;
+  let best: ActionTarget | undefined;
+  for (const t of targets)
+    if (t.usable && (!best || cost(t) < cost(best))) best = t;
+  const before = find(input.previous);
+  if (best && before?.usable && cost(before) <= cost(best) + STAY_M)
+    best = before;
+  return best && { id: best.id, by: "near" };
+}
