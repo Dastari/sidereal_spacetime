@@ -82,7 +82,7 @@ async function open(url, ready) {
   const started = Date.now();
   await sleep(300);
   while (!(await js(`!!(${ready})`).catch(() => false))) {
-    if (Date.now() - started > 240000) throw Error(`${url} did not start`);
+    if (Date.now() - started > 600000) throw Error(`${url} did not start`);
     await sleep(250);
   }
   shown = url;

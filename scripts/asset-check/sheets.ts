@@ -12,6 +12,10 @@ const rows = (JSON.parse(readFileSync(list, "utf8")).rows as Row[]).filter(
   (r) => r.use !== "none" && r.use !== "old",
 );
 mkdirSync(folder, { recursive: true });
+/** How many models each file holds. */
+const inFile = new Map<string, number>();
+for (const { files } of rows)
+  inFile.set(files[0]!, (inFile.get(files[0]!) ?? 0) + 1);
 const HULL =
   /^(roof|hull|canopy|cas|bow|deco|mount|face|shell|rim|win|ext|post\.hull|dorsal|unique|engine)/;
 function entry(r: Row): Entry | undefined {
@@ -46,6 +50,7 @@ function entry(r: Row): Entry | undefined {
         : HULL.test(id) || r.kind === "Ship parts"
           ? "hull"
           : "wall",
+      ...(inFile.get(file)! > 1 && { node: id }),
       ...(/^(prop|hull)\./.test(id) && { orbit: 210 }),
     };
   if (r.source === "freight-r001" || r.source === "airlock-r001")
