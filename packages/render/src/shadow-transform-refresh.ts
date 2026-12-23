@@ -7,8 +7,7 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 // Pinned Babylon 9.25 adapter: the base method invalidates only this node.
 // TransformNode's override recursively dirties children, including frozen ones.
 const invalidateNode = Node.prototype.markAsDirty;
-const stock = [TransformNode, Mesh, InstancedMesh].map((constructor) => ({
-  constructor,
+const stockOf = (constructor: { prototype: TransformNode }) => ({
   compute: constructor.prototype.computeWorldMatrix,
   world: constructor.prototype.getWorldMatrix,
   dirty: constructor.prototype.markAsDirty,
@@ -25,7 +24,10 @@ const stock = [TransformNode, Mesh, InstancedMesh].map((constructor) => ({
     ._markSyncedWithParent,
   scaling: (constructor.prototype as unknown as TransformHooks)
     ._updateNonUniformScalingState,
-}));
+});
+const stock = new Map<unknown, ReturnType<typeof stockOf>>(
+  [TransformNode, Mesh, InstancedMesh].map((c) => [c, stockOf(c)]),
+);
 type TransformHooks = {
   _getEffectiveParent: unknown;
   _afterComputeWorldMatrix: unknown;
@@ -38,7 +40,7 @@ function supported(
   node: Node,
   allowLiveFallback = false,
 ): node is TransformNode {
-  const methods = stock.find((entry) => node.constructor === entry.constructor);
+  const methods = stock.get(node.constructor);
   if (!methods || !(node instanceof TransformNode)) return false;
   const hooks = node as unknown as TransformHooks;
   if (
@@ -126,12 +128,19 @@ export function refreshShadowCasterTransforms(
 
 type OwnedBank = { root: TransformNode; revision: number; disposed: boolean };
 const ownedBanks = new WeakMap<AbstractMesh, OwnedBank>();
-const boundMethods = [Mesh, InstancedMesh].map((constructor) => ({
-  constructor,
-  get: constructor.prototype.getBoundingInfo,
-  update: constructor.prototype._updateBoundingInfo,
-  sub: constructor.prototype._updateSubMeshesBoundingInfo,
-}));
+const boundMethods = new Map<
+  unknown,
+  Record<"get" | "update" | "sub", unknown>
+>(
+  [Mesh, InstancedMesh].map((c) => [
+    c,
+    {
+      get: c.prototype.getBoundingInfo,
+      update: c.prototype._updateBoundingInfo,
+      sub: c.prototype._updateSubMeshesBoundingInfo,
+    },
+  ]),
+);
 
 /** Producer contract: these meshes have fixed local transforms/ancestry under
  * root. The producer must invalidate BEFORE changing those values or replacing
@@ -233,6 +242,52 @@ export function createShadowCasterTransformCache() {
     { revision: number; values: Float64Array }
   >();
   let lastUnownedMatrices = new WeakMap<AbstractMesh, Float64Array>();
+  /** Actor parts nobody sees, for example a folded pack. Their pose follows
+   * the crew in every frame, but they draw nothing into the shadow map. */
+  const hidden: AbstractMesh[] = [];
+  /** Every caster and all nodes above it, each once. Kept while the list and
+   * the parents are the same; walked again after any change. */
+  const nodes: Node[] = [];
+  const parents: (Node | null)[] = [];
+  const listed: AbstractMesh[] = [];
+  function nodesAbove(casters: readonly AbstractMesh[]): readonly Node[] {
+    let same = listed.length === casters.length;
+    for (let i = 0; same && i < listed.length; i++)
+      same = listed[i] === casters[i];
+    for (let i = 0; same && i < nodes.length; i++)
+      same = nodes[i].parent === parents[i] && !nodes[i].isDisposed();
+    if (same) return nodes;
+    nodes.length = parents.length = 0;
+    listed.length = casters.length;
+    const seen = new Set<Node>();
+    for (let i = 0; i < casters.length; i++) {
+      listed[i] = casters[i];
+      if (casters[i].isDisposed()) continue;
+      for (
+        let node: Node | null = casters[i];
+        node && !seen.has(node);
+        node = node.parent
+      ) {
+        seen.add(node);
+        nodes.push(node);
+        parents.push(node.parent);
+      }
+    }
+    return nodes;
+  }
+  /** Nothing above this caster was written since it was last computed. */
+  function settled(mesh: AbstractMesh): boolean {
+    for (let node: Node | null = mesh; node; node = node.parent)
+      if (
+        !supported(node) ||
+        determinants.get(node) !== node.scalingDeterminant
+      )
+        return false;
+    return (
+      !(mesh as unknown as { _isDirty: boolean })._isDirty &&
+      mesh.isSynchronized()
+    );
+  }
   function recordDirty(
     casters: readonly AbstractMesh[],
     banks: ReadonlySet<OwnedBank>,
@@ -259,7 +314,8 @@ export function createShadowCasterTransformCache() {
       }
       if (visible && isDeformingCaster(mesh)) dirty = true;
       const bank = ownedBanks.get(mesh);
-      if ((!bank || bank.disposed) && !mesh.isDisposed()) {
+      // A hidden caster draws nothing. Its return is a change of visibility.
+      if (visible && (!bank || bank.disposed)) {
         const matrix = mesh.worldMatrixFromCache.m;
         let prev = lastUnownedMatrices.get(mesh);
         if (!prev) {
@@ -300,20 +356,31 @@ export function createShadowCasterTransformCache() {
   }
   return {
     update(casters: readonly AbstractMesh[]): { dirty: boolean } {
+      hidden.length = 0;
       const banks = new Set<OwnedBank>();
       for (const mesh of casters) {
         const bank = ownedBanks.get(mesh);
         if (bank && !bank.disposed && !mesh.isDisposed()) banks.add(bank);
       }
       if (!banks.size) {
-        refreshShadowCasterTransforms(casters);
+        const refresh = createOwnedTransformRefresh();
+        for (const mesh of casters)
+          if (!isCasterVisible(mesh)) hidden.push(mesh);
+          else if (!settled(mesh)) {
+            refresh(mesh);
+            for (let node: Node | null = mesh; node; node = node.parent)
+              if (node instanceof TransformNode)
+                determinants.set(node, node.scalingDeterminant);
+          }
         return recordDirty(casters, banks);
       }
       // Moving/content-changing banks use the original phase immediately.
       // Inspect only a few owned roots here; avoid leaf qualification overhead
       // on frames where nothing could be skipped.
       let moving = false;
+      const roots = createOwnedTransformRefresh();
       for (const bank of banks) {
+        let written = false;
         for (let node: Node | null = bank.root; node; node = node.parent) {
           if (!supported(node, true)) {
             history = new WeakMap();
@@ -328,14 +395,17 @@ export function createShadowCasterTransformCache() {
             _rotationQuaternion?: { _isDirty: boolean };
             scalingDeterminant: number;
           };
-          moving ||=
+          written ||=
             raw._isDirty ||
             raw._position._isDirty ||
             raw._rotation._isDirty ||
             raw._scaling._isDirty ||
-            !!raw._rotationQuaternion?._isDirty ||
-            determinants.get(node) !== raw.scalingDeterminant;
+            !!raw._rotationQuaternion?._isDirty;
+          moving ||= determinants.get(node) !== raw.scalingDeterminant;
         }
+        // The view places the ship again in every frame, mostly at the same
+        // place. Only the matrix tells whether that moved anything.
+        if (written && !moving) roots(bank.root);
         const previous = history.get(bank),
           matrix = bank.root.worldMatrixFromCache.m;
         moving ||= !previous || previous.revision !== bank.revision;
@@ -365,30 +435,19 @@ export function createShadowCasterTransformCache() {
       }
       // Check the existing stock callback boundary, including live crew, before
       // skipping any cohort. No new getter/fingerprint traversal is introduced.
-      const seen = new Set<Node>();
-      for (const mesh of casters) {
-        if (mesh.isDisposed()) continue;
-        for (
-          let node: Node | null = mesh;
-          node && !seen.has(node);
-          node = node.parent
+      for (const node of nodesAbove(casters)) {
+        const bounds = boundMethods.get(node.constructor);
+        if (
+          !supported(node, true) ||
+          (bounds &&
+            ((node as AbstractMesh).getBoundingInfo !== bounds.get ||
+              (node as AbstractMesh)._updateBoundingInfo !== bounds.update ||
+              (node as AbstractMesh)._updateSubMeshesBoundingInfo !==
+                bounds.sub))
         ) {
-          const bounds = boundMethods.find(
-            (entry) => node.constructor === entry.constructor,
-          );
-          if (
-            !supported(node, true) ||
-            (bounds &&
-              ((node as AbstractMesh).getBoundingInfo !== bounds.get ||
-                (node as AbstractMesh)._updateBoundingInfo !== bounds.update ||
-                (node as AbstractMesh)._updateSubMeshesBoundingInfo !==
-                  bounds.sub))
-          ) {
-            history = new WeakMap();
-            refreshShadowCasterTransforms(casters);
-            return recordDirty(casters, banks, true);
-          }
-          seen.add(node);
+          history = new WeakMap();
+          refreshShadowCasterTransforms(casters);
+          return recordDirty(casters, banks, true);
         }
       }
       const refresh = createOwnedTransformRefresh(),
@@ -444,6 +503,10 @@ export function createShadowCasterTransformCache() {
       for (const mesh of casters) {
         const bank = ownedBanks.get(mesh);
         const token = bank && history.get(bank)?.token;
+        if ((!bank || bank.disposed) && !isCasterVisible(mesh)) {
+          hidden.push(mesh);
+          continue;
+        }
         if (
           !bank ||
           bank.disposed ||
@@ -456,7 +519,14 @@ export function createShadowCasterTransformCache() {
       }
       return recordDirty(casters, banks);
     },
+    /** Before the shadow is fitted again: it still covers the hidden casters,
+     * so showing them later cannot change its precision. */
+    refreshHidden() {
+      if (hidden.length) refreshShadowCasterTransforms(hidden);
+      hidden.length = 0;
+    },
     dispose() {
+      hidden.length = nodes.length = parents.length = listed.length = 0;
       history = new WeakMap();
       hasSnapshot = false;
       lastIds = [];

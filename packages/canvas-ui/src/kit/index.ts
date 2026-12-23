@@ -5,12 +5,8 @@ export * from "./data";
 export * from "./display";
 export * from "./forms";
 export * from "./overlays";
-export {
-  createKitGallery,
-  createKitGalleryWindow,
-  kitSections,
-  mountKitGallery,
-} from "./gallery";
+export { createKitGallery, kitSections, mountKitGallery } from "./gallery";
+export { createKitGalleryWindow } from "./gallery-window";
 export {
   drawSpecimens,
   type KitPage,

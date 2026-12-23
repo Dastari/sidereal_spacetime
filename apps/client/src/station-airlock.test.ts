@@ -1,10 +1,13 @@
 import { expect, it } from "vitest";
 import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
 import { stationToWorld } from "@sidereal/sim/station-docking";
+import type { HatchUse } from "@sidereal/sim/station-airlock";
 import {
   airlockBearings,
+  airlockCycleNow,
   stationAirlockAction,
   stationHatchCues,
+  type HatchesNow,
 } from "./station-airlock";
 
 const station = {
@@ -17,33 +20,107 @@ const station = {
   y: -400,
   heading: 0.6,
 };
+/** Berths with a ship or a sign, hatches in use, and the berth of the player's own ship. */
+const now = (
+  uses: Record<string, HatchUse> = {},
+  phases: Record<string, string> = {},
+  own?: string,
+): HatchesNow => ({
+  use: (_, id) => uses[id] ?? "free",
+  phase: (_, id) => phases[id],
+  since: () => 5_000_000n,
+  own: own && `k/${own}`,
+});
 const ask = (input: object) =>
-  stationAirlockAction({ stations: [station], suited: true, ...input })?.label;
+  stationAirlockAction({
+    stations: [station],
+    suited: true,
+    hatches: now(),
+    ...input,
+  })?.label;
+const inside = (x: number, y: number, deck = 2) => ({
+  here: { station, deck, x, y },
+});
+const outside = (x: number, y: number, v = 0) => {
+  const [wx, wy] = stationToWorld(station, [x, y]);
+  return { body: { systemId: "sol", x: wx, y: wy, vx: v, vy: 0 } };
+};
 
-it("offers the way out at both airlocks, on the dock deck only", () => {
-  const at = (x: number, y: number, deck = 2) => ({
-    here: { station, deck, x, y },
-  });
-  expect(ask(at(59, 21))).toBe("Go out into space");
-  expect(ask(at(72, 136))).toBe("Go out into space");
-  expect(ask(at(59, 26))).toBeUndefined();
-  expect(ask(at(59, 21, 1))).toBeUndefined();
-  expect(ask({ ...at(59, 21), suited: false })).toContain("space suit");
+it("says at every hatch without a ship that it leads into space", () => {
+  for (const [x, y] of [
+    [59, 21],
+    [72, 136],
+    [134, 136],
+    [218, 122],
+  ] as const) {
+    expect(ask(inside(x, y))).toBe("Airlock into space: walk in");
+    expect(ask({ ...inside(x, y), suited: false })).toBe(
+      "Leads into space: put on a space suit, or dock your ship here",
+    );
+  }
+  expect(ask(inside(59, 26))).toBeUndefined();
+  expect(ask(inside(59, 21, 1))).toBeUndefined();
+  // In the chamber it goes on.
+  expect(ask(inside(134, 140))).toBe("Shut the airlock and go out into space");
+  const busy = (phase: string) => now({}, { N2: phase });
+  expect(ask({ ...inside(134, 140), hatches: busy("venting") })).toContain(
+    "air goes out",
+  );
+  expect(ask({ ...inside(134, 140), hatches: busy("filling") })).toContain(
+    "air comes back",
+  );
+  expect(ask({ ...inside(134, 136), hatches: busy("space") })).toContain(
+    "in use",
+  );
+});
+
+it("leaves a hatch with a ship to the ship", () => {
+  const ship = now({ N2: "ship" });
+  expect(ask({ ...inside(134, 136), hatches: ship })).toContain(
+    "Another ship is docked here",
+  );
+  expect(
+    ask({ ...inside(134, 136), hatches: now({ N2: "ship" }, {}, "N2") }),
+  ).toBeUndefined();
+  expect(ask({ ...outside(134, 144), hatches: ship })).toBeUndefined();
+  expect(
+    ask({ ...inside(134, 136), hatches: now({ N2: "closed" }) }),
+  ).toContain("closed this hatch");
 });
 
 it("offers the way in to somebody who floats at the hatch", () => {
-  const at = (x: number, y: number, v = 0) => {
-    const [wx, wy] = stationToWorld(station, [x, y]);
-    return { body: { systemId: "sol", x: wx, y: wy, vx: v, vy: 0 } };
-  };
-  expect(ask(at(59, 17))).toBe("Go into Keystone");
-  expect(ask(at(72, 141))).toBe("Go into Keystone");
-  expect(ask(at(59, 17, 5))).toContain("Slow down");
-  expect(ask(at(59, 8))).toBeUndefined();
-  expect(ask(at(70, 17))).toBeUndefined();
-  const elsewhere = at(59, 17);
+  expect(ask(outside(59, 15))).toBe("Go into Keystone");
+  expect(ask(outside(72, 143))).toBe("Go into Keystone");
+  expect(ask(outside(134, 145))).toBe("Go into Keystone");
+  expect(ask(outside(59, 15, 5))).toContain("Slow down");
+  expect(ask(outside(59, 8))).toBeUndefined();
+  expect(ask(outside(70, 17))).toBeUndefined();
+  expect(
+    ask({ ...outside(59, 15), hatches: now({}, { "EVA-S": "filling" }) }),
+  ).toContain("Wait at the door");
+  const elsewhere = outside(59, 15);
   elsewhere.body.systemId = "other";
   expect(ask(elsewhere)).toBeUndefined();
+});
+
+it("sounds the air of the player's own chamber only", () => {
+  const cycle = (where: object, phase: string) =>
+    airlockCycleNow({
+      stations: [station],
+      hatches: now({}, { N2: phase }),
+      ...where,
+    });
+  expect(cycle(inside(134, 140), "venting")).toEqual({
+    airlockId: "N2",
+    direction: "out",
+    startedMicros: 5_000_000n,
+    endsMicros: 8_000_000n,
+  });
+  expect(cycle(inside(134, 140), "filling")?.direction).toBe("in");
+  expect(cycle(outside(134, 144), "venting")?.direction).toBe("out");
+  expect(cycle(inside(134, 140), "space")).toBeNull();
+  expect(cycle(inside(134, 136), "venting")).toBeNull();
+  expect(cycle({}, "venting")).toBeNull();
 });
 
 it("points somebody in space to the nearest airlock and to their ship", () => {
@@ -54,9 +131,12 @@ it("points somebody in space to the nearest airlock and to their ship", () => {
   const [sx, sy] = stationToWorld(station, [95, -70]);
   const home = { name: "Bastion", x: sx, y: sy };
   const ways = (at?: ReturnType<typeof body>) =>
-    airlockBearings({ stations: [station], body: at, home }).map(
-      ({ label, dx, dy }) => [label, Math.round(Math.hypot(dx, dy))],
-    );
+    airlockBearings({
+      stations: [station],
+      hatches: now(),
+      body: at,
+      home,
+    }).map(({ label, dx, dy }) => [label, Math.round(Math.hypot(dx, dy))]);
   // At the ship only the station shows, half way both, at the hatch only the ship.
   expect(ways(body(87, -68))).toEqual([["Keystone", 92]]);
   expect(ways(body(75, -25))).toEqual([
@@ -78,6 +158,7 @@ it("draws the arrows of a hatch in the frame of the ship in view", () => {
     [station],
     { systemId: "sol", x, y },
     reference as never,
+    now(),
   );
   expect(more).toEqual([]);
   const turn = (a: number, b: number): [number, number] => [
