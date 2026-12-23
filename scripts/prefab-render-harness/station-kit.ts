@@ -218,6 +218,8 @@ void (async () => {
           revision: JSON.stringify(ships),
           stationId: "keystone",
           plan,
+          // The guns wear the paint of the station.
+          factionId,
           pose: { x: 0, y: 0, heading: 0 },
           traffic: {
             taken: new Set(ships.map(([, b]) => b)),

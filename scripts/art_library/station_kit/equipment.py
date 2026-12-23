@@ -1,7 +1,6 @@
-"""What stands on the roof mounts of a station: radiators, solar panels, aerials. They do the work of one ship
-component each, but are built in the size of a station: whole plates of the roof (4 m), so that they can be
-recognised from a ship. Each lies round the origin, its foot at Z=0. Radiators and solar panels lie edge to edge
-and make one large bank or field."""
+"""What stands on the roof mounts of a station: radiators, solar panels, aerials. One piece for each ship component
+of the size XXL, on whole plates of the roof (4 m), so that it can be recognised from another ship. Each lies round
+the origin, its foot at Z=0. Radiators and solar panels lie edge to edge and make one large bank or field."""
 
 from math import cos, pi, sin
 
@@ -24,8 +23,8 @@ def footing(p, w, d, cut):
             p.box("emit_a", (-0.5, 0.5), (half - 0.62, half - 0.44), (0.60, 0.68), 0, skip="d")
 
 
-@piece("roof.equip.radiator.lg", (4, 16, 3), "Radiator of a station: two slopes of broad blades from a ridge pipe down to the headers, which meet those of the next one")
-def _(p):
+def radiator_panel(p):
+    """4 x 16 m: two slopes of broad blades from a ridge pipe down to the headers, which meet those of the next one."""
     p.box("metal", (-2, 2), (-7.85, 7.85), (0, 0.22), 0.04, 1, skip="dlr", shade=GRAPHITE * 1.3)
     ridge, eave, far = 2.45, 0.62, 7.35
     p.prism("metal", [(-far, 0.2), (far, 0.2), (far, eave - 0.18), (0, ridge - 0.18), (-far, eave - 0.18)], -2, 2, "x", 0, 1, GRAPHITE * 1.5, skip_ends="01")
@@ -45,8 +44,15 @@ def _(p):
         p.prism("secondary", band if side > 0 else band[::-1], -2, 2, "x", 0, 1, skip_ends="01")
 
 
-@piece("roof.equip.solar.md", (8, 16, 2), "Solar field of a station: two tables of large cells, tilted to the south. Side by side they make one field")
+@piece("roof.equip.radiator.xxl", (16, 16, 3), "Radiator bank of a station: four panels side by side, with a ridge pipe and two headers")
 def _(p):
+    for x in (-6, -2, 2, 6):
+        with p.at(x):
+            radiator_panel(p)
+
+
+def solar_panel(p):
+    """8 x 16 m: two tables of large cells, tilted to the south."""
     p.box("metal", (-4, 4), (-7.9, 7.9), (0, 0.08), 0, skip="dlr", shade=GRAPHITE * 1.2)
     low, high, back = 0.42, 1.75, 0.20
     for y0 in (-7.7, 0.3):
@@ -67,7 +73,14 @@ def _(p):
                     p.face("emit_a", [(x0, u0, at(u0, 0.02)), (x1, u0, at(u0, 0.02)), (x1, u1, at(u1, 0.02)), (x0, u1, at(u1, 0.02))], shade=0.15 if (i + j + (side > 0)) % 2 else 0.095)
 
 
-@piece("roof.equip.radar.lg", (16, 16, 12), "Great radar dish of a station, fourteen metres across, on an armoured turntable", ("light",))
+@piece("roof.equip.solar.xxl", (16, 16, 2), "Solar field of a station: two panels of two tables each. Side by side they make one larger field")
+def _(p):
+    for x in (-4, 4):
+        with p.at(x):
+            solar_panel(p)
+
+
+@piece("roof.equip.radar.xxl", (16, 16, 12), "Great radar dish of a station, fourteen metres across, on an armoured turntable", ("light",))
 def _(p):
     footing(p, 16, 16, 3.4)
     n = 40  # the far version halves it
@@ -96,7 +109,7 @@ def _(p):
     p.light(0, -6.5, 2.4, "emit_a", 40, 0.6)
 
 
-@piece("roof.equip.beacon.md", (8, 8, 16), "Mast group of a station: one tall mast and a shorter one with flat aerials, and a white radome beside them", ("light",))
+@piece("roof.equip.beacon.xxl", (8, 8, 16), "Mast group of a station: one tall mast and a shorter one with flat aerials, and a white radome beside them", ("light",))
 def _(p):
     footing(p, 8, 8, 1.7)
     n = 10 if p.lod else 18
