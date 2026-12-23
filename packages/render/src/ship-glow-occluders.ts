@@ -66,11 +66,7 @@ export function withGlowPreviewIndexPatch(
   if (patchers) for (const patch of patchers) patch(mesh, objectId, hidden);
 }
 
-function changedValue(
-  values: (number | undefined)[],
-  index: number,
-  value: number | undefined,
-) {
+function changedValue(values: Float64Array, index: number, value: number) {
   const previous = values[index];
   values[index] = value;
   return previous !== value;
@@ -300,6 +296,56 @@ export function createShipGlowOccluders(
         (parked && detail?.sources.has(m) && (!!bank || m.parent?.isEnabled())))
     );
   }
+  // A merged hull mesh lists hundreds of placements. A change comes with a new
+  // list or another triangle count. Each frame reads the whole list of one mesh
+  // only, in turn, so an edit in place is seen as well.
+  let turn = 0;
+  const checkedRanges = new WeakMap<
+    AbstractMesh,
+    {
+      list: readonly unknown[];
+      length: number;
+      materialKey: unknown;
+      indices: number;
+      ranges: readonly GlowPlacementRange[] | undefined;
+    }
+  >();
+  function rangesOf(
+    mesh: AbstractMesh,
+    prior: readonly GlowPlacementRange[] | undefined,
+    whole: boolean,
+  ): readonly GlowPlacementRange[] | undefined {
+    const meta = mesh.metadata;
+    const list: unknown = meta?.authoredStudy?.placementRanges;
+    if (
+      !Array.isArray(list) ||
+      meta.partId !== undefined ||
+      meta.authoredAccessDoor ||
+      meta.shipSurfaceCharts
+    )
+      return placementRanges(mesh, prior);
+    const indices = mesh.getTotalIndices(),
+      materialKey: unknown = meta.authoredStudy.materialKey,
+      known = checkedRanges.get(mesh);
+    if (
+      !whole &&
+      known &&
+      known.list === list &&
+      known.length === list.length &&
+      known.materialKey === materialKey &&
+      known.indices === indices
+    )
+      return known.ranges;
+    const ranges = placementRanges(mesh, prior);
+    checkedRanges.set(mesh, {
+      list,
+      length: list.length,
+      materialKey,
+      indices,
+      ranges,
+    });
+    return ranges;
+  }
   const retainedSet = new Set<AbstractMesh>();
   const movingMasks: (() => void)[] = [];
   const rigidGroups: Mesh[][] = [];
@@ -335,7 +381,7 @@ export function createShipGlowOccluders(
   >();
   const transforms = new Map<
     TransformNode,
-    { parent: unknown; values: (number | undefined)[] }
+    { parent: unknown; values: Float64Array }
   >();
   const oldList = layer.mainTexture.renderList,
     oldCustom = layer.mainTexture.getCustomRenderList;
@@ -618,7 +664,10 @@ export function createShipGlowOccluders(
           node = node.parent as TransformNode | null
         ) {
           if (transforms.has(node)) break;
-          transforms.set(node, { parent: node.parent, values: [] });
+          transforms.set(node, {
+            parent: node.parent,
+            values: new Float64Array(14).fill(Number.NaN),
+          });
         }
   }
   function moved() {
@@ -646,10 +695,11 @@ export function createShipGlowOccluders(
       changed = changedValue(v, 6, rot.x) || changed;
       changed = changedValue(v, 7, rot.y) || changed;
       changed = changedValue(v, 8, rot.z) || changed;
-      changed = changedValue(v, 9, q?.x) || changed;
-      changed = changedValue(v, 10, q?.y) || changed;
-      changed = changedValue(v, 11, q?.z) || changed;
-      changed = changedValue(v, 12, q?.w) || changed;
+      changed = changedValue(v, 9, q ? q.x : 0) || changed;
+      changed = changedValue(v, 10, q ? q.y : 0) || changed;
+      changed = changedValue(v, 11, q ? q.z : 0) || changed;
+      changed = changedValue(v, 12, q ? q.w : 0) || changed;
+      changed = changedValue(v, 13, q ? 1 : 0) || changed;
     }
     if (reparented) rememberTransforms();
     for (let i = 0; i < rigidGroups.length; i++)
@@ -899,11 +949,13 @@ export function createShipGlowOccluders(
       parked = !!detail?.active;
       lastMask = -Infinity;
     }
-    for (const source of sources) {
+    turn = turn + 1 < sources.length ? turn + 1 : 0;
+    for (let at = 0; at < sources.length; at++) {
+      const source = sources[at];
       const enabled = !source.isDisposed() && !!visibleForBake(source);
       const previous = states.get(source);
       const ranges = enabled
-        ? placementRanges(source, previous?.placements)
+        ? rangesOf(source, previous?.placements, at === turn)
         : undefined;
       const canMerge = !!ranges && eligible(source, ranges);
       const geometry = source instanceof Mesh ? source.geometry : null;

@@ -81,6 +81,15 @@ const LINE_WATTS = 1.6;
 /** In front of the plates and of the fine joints drawn on them. */
 const BAND_Y = -0.17;
 
+/** So much two surfaces must lie apart, or they flicker in one plane. */
+const BACK_M = 0.003;
+const MARK_OVER_M = 0.0015;
+/** Depth and height of a desk that stands inside of another one. */
+const INNER = [0.965, 0.965] as const,
+  ONE = [1, 1] as const;
+/** Of the height of a cut jamb: its cap ends over that of the low wall. */
+const JAMB_OVER = 1.006;
+
 type Part = Parameters<StationSink["mesh"]>[0];
 /** Triangles of a part on the lower plates and the others; the same for every
  * wall that is made of the piece. */
@@ -135,6 +144,28 @@ const lowerPainted = (sink: StationSink): StationSink => ({
   },
 });
 
+/** A corner post without the backs of its plates: in the kit file they lie in one
+ * plane with the back of the post itself, seen from outside over a cut wall. */
+const withoutPlateBacks = (sink: StationSink): StationSink => ({
+  ...sink,
+  at: (...move) => withoutPlateBacks(sink.at(...move)),
+  mesh(part) {
+    if (part.slot === "secondary") return sink.mesh(part);
+    const { indices, positions } = part,
+      kept: number[] = [];
+    for (let i = 0; i < indices.length; i += 3) {
+      const corners = [indices[i]!, indices[i + 1]!, indices[i + 2]!];
+      if (
+        ![0, 1].some((axis) =>
+          corners.every((c) => Math.abs(positions[c * 3 + axis]!) < 1e-4),
+        )
+      )
+        kept.push(...corners);
+    }
+    sink.mesh({ ...part, indices: kept });
+  },
+});
+
 export function stationKitPieces(
   kit: StationKit,
   /** 1 draws the outside with its far version. */
@@ -172,7 +203,7 @@ export function stationKitPieces(
         sink.box(
           "accent",
           [at, 0.08, STRIPE_M[0]],
-          [at + length, 0.16, STRIPE_M[1]],
+          [at + length, 0.162, STRIPE_M[1]],
           { skip: "dflr" },
         );
   };
@@ -268,12 +299,17 @@ export function stationKitPieces(
           for (let x = 0.5; x < length; x++)
             line.lamp?.([x, 0.73, 0.3], LINE_WATTS, "emit_a");
         }
-        kit.stamp(sink, id, at, y, 0, (turn * Math.PI) / 2, {
+        // Where two lines cross, one lies on the other.
+        const z = id.startsWith("floor.mark") && turn % 2 ? MARK_OVER_M : 0;
+        kit.stamp(sink, id, at, y, z, (turn * Math.PI) / 2, {
           stretch: [stretch, 1, 1],
           shade: id.startsWith("floor.mark") ? undefined : shade,
         });
       }
-      const tone = kitRandom(from + 23);
+      const tone = kitRandom(from + 23),
+        // Whole plates on a floor of no whole metres: they fill it and end with
+        // it, or they would lie on the floor beside it.
+        [sx, sy] = border ? [1, 1] : [w / columns, d / rows];
       for (const tile of floorTiles(
         columns,
         rows,
@@ -282,7 +318,8 @@ export function stationKitPieces(
         border?.taken,
         kind === "street" ? 2 : kind === "shop" ? 1 : 0,
       ))
-        kit.stamp(sink, tile.id, tile.x, tile.y, 0, 0, {
+        kit.stamp(sink, tile.id, tile.x * sx, tile.y * sy, 0, 0, {
+          stretch: sx === 1 && sy === 1 ? undefined : [sx, sy, 1],
           // Here and there a dark field, so that a street is no plain sheet.
           shade:
             kind === "street" && tile.size === 4 && tone() < 0.14
@@ -310,11 +347,12 @@ export function stationKitPieces(
       }
     },
     wallPost(sink, { low }) {
+      // Its back stays a little inside, behind the backs of the two walls.
       kit.stamp(
-        sink,
+        withoutPlateBacks(sink),
         low ? "post.corner.low" : "post.corner",
-        0,
-        0,
+        BACK_M,
+        BACK_M,
         0,
         Math.PI,
       );
@@ -334,8 +372,9 @@ export function stationKitPieces(
       }
       if (low) {
         // Turned round, the left jamb of the piece stands at the far end.
-        kit.stamp(sink, "face.jamb.low.l", half, 0, 0, Math.PI);
-        kit.stamp(sink, "face.jamb.low.r", -half, 0, 0, Math.PI);
+        const over = { stretch: [1, 1, JAMB_OVER] } as const;
+        kit.stamp(sink, "face.jamb.low.l", half, 0, 0, Math.PI, over);
+        kit.stamp(sink, "face.jamb.low.r", -half, 0, 0, Math.PI, over);
         return;
       }
       const portal = portalFor(kit, kind, width);
@@ -348,8 +387,9 @@ export function stationKitPieces(
     },
     // The board is part of the frame; its socket is `sign.header`.
     nameHeader() {},
-    counter(sink, { width }) {
-      const length = width / 2 - 0.14 - 0.9;
+    counter(sink, { width, inner }) {
+      const free = inner ? 0.004 : 0,
+        length = width / 2 - 0.14 - 0.9 - 2 * free;
       if (length < 0.4) return;
       const count = Math.max(1, Math.round(length));
       for (const start of [-width / 2 + 0.14, 0.9])
@@ -357,12 +397,12 @@ export function stationKitPieces(
           kit.stamp(
             sink,
             "desk.front.1",
-            start + (i * length) / count,
+            start + free + (i * length) / count,
             0,
             0,
             0,
             {
-              stretch: [length / count, 1, 1],
+              stretch: [length / count, ...(inner ? INNER : ONE)],
             },
           );
     },

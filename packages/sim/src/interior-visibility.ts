@@ -711,7 +711,7 @@ export function compileDeckVisibilityGraph(
 
 type PortalSight = "opaque" | "glass" | "open";
 
-function portalSight(
+export function portalSight(
   portal: VisibilityPortal,
   openDoorIds: ReadonlySet<string>,
 ): PortalSight {

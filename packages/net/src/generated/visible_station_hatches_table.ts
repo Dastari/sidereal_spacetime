@@ -10,7 +10,12 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
-export default {
-  expectedRevision: __t.u64(),
-  operationId: __t.string(),
-};
+export default __t.row({
+  key: __t.string().primaryKey(),
+  stationId: __t.string().name("station_id"),
+  berthId: __t.string().name("berth_id"),
+  phase: __t.string(),
+  direction: __t.string(),
+  sinceMicros: __t.u64().name("since_micros"),
+  revision: __t.u64(),
+});

@@ -113,6 +113,17 @@ export function berthedShips(
   return ships.sort((a, b) => (a.berthId < b.berthId ? -1 : 1));
 }
 
+/** Hatches whose inner door is open for people with no ship there (`station-hatches.ts`). */
+export function openHatches(
+  db: Partial<Pick<Db, "stationHatch">>,
+  stationId: string,
+): ReadonlySet<string> {
+  const open = new Set<string>();
+  for (const row of db.stationHatch?.by_station.filter(stationId) ?? [])
+    if (row.phase === "open") open.add(row.berthId);
+  return open;
+}
+
 /** Somebody who walks on the station stands in this door of the ship. */
 export function stationWalkerInDoor(
   ctx: Parameters<typeof stationPeople>[0] & { db: ClaimDb },

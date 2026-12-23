@@ -95,7 +95,12 @@ export function interactWithStationSeat(
     throw new SenderError("Finish traversal before interacting");
   if (!consumeInputControl(ctx, actor.id))
     throw new SenderError("Current actor input control required");
-  if (db.couchSeat.objectId.find(args.objectId))
+  // A body that lies there needs the cushions of those who sit, and the other way round.
+  if (
+    [seat.id, ...seat.shares].some((id) =>
+      db.couchSeat.objectId.find(stationSeatObject(named.stationId, id)),
+    )
+  )
     throw new SenderError("Seat occupied");
   if (!canTakeStationSeat(place.station, seat, place))
     throw new SenderError("Move closer to the object");

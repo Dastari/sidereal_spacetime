@@ -8,6 +8,7 @@ import {
   stationWays,
 } from "@sidereal/content/station-wayfinding";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
+import { Constants } from "@babylonjs/core/Engines/constants";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import {
   STATION_CUT_WALL_M,
@@ -113,6 +114,81 @@ const onFloor = (z: number, deck: number) =>
   Math.abs(z - (deck - 2) * plan.deckPitchM) < 0.05;
 /** The whole way round, not only the four quarters. */
 const CIRCLE = Array.from({ length: 25 }, (_, i) => (i * Math.PI) / 12);
+
+it("shows no print from behind, in any room, however the camera stands", () => {
+  const own = new Scene(engine);
+  own.useRightHandedSystem = true;
+  const signs = createStationSigns(own, plan, {
+    furnish: KEYSTONE_FURNISH,
+    furnished: true,
+  });
+  for (const r of plan.rooms) signs.setRoomVisible(r.id, true);
+  signs.update(0, true);
+  const DOWN = (35.26 * Math.PI) / 180;
+  const cameras = Array.from({ length: 8 }, (_, i) => {
+    const turn = (i * Math.PI) / 4 + 0.1,
+      [s, c] = [Math.sin(turn), Math.cos(turn)];
+    return {
+      right: [c, 0, s],
+      up: [s * Math.sin(DOWN), Math.cos(DOWN), -c * Math.sin(DOWN)],
+      to: [-s * Math.cos(DOWN), Math.sin(DOWN), c * Math.cos(DOWN)],
+    };
+  });
+  const dot = (a: ArrayLike<number>, b: ArrayLike<number>) =>
+    a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+  const mirrored = new Set<string>(),
+    lost = new Set<string>(),
+    rooms = new Set<string>();
+  let drawn = 0,
+    culled = 0;
+  // The tubes of the neon are solid; all the rest is flat print.
+  for (const mesh of signMeshes(own).filter((m) => !/tube/.test(m.name))) {
+    const [p, n, uv] = [
+      VertexBuffer.PositionKind,
+      VertexBuffer.NormalKind,
+      VertexBuffer.UVKind,
+    ].map((kind) => mesh.getVerticesData(kind));
+    const index = mesh.getIndices()!;
+    const material = mesh.material!;
+    // As the graphics card has it: which way round is the front?
+    const front =
+      (material.sideOrientation ?? mesh.sideOrientation) ===
+      Constants.MATERIAL_CounterClockWiseSideOrientation
+        ? 1
+        : -1;
+    for (let i = 0; i < index.length; i += 3) {
+      const at = [0, 1, 2].map((k) => index[i + k]!);
+      const [a, b, c] = at.map((v) => p!.slice(v * 3, v * 3 + 3));
+      const [ta, tb, tc] = at.map((v) => uv!.slice(v * 2, v * 2 + 2));
+      const [e, f] = [b!, c!].map((q) => [0, 1, 2].map((k) => q[k]! - a![k]!));
+      const picture =
+        (tb![0]! - ta![0]!) * (tc![1]! - ta![1]!) -
+        (tc![0]! - ta![0]!) * (tb![1]! - ta![1]!);
+      for (const { right, up, to } of cameras) {
+        const round =
+          dot(e!, right) * dot(f!, up) - dot(f!, right) * dot(e!, up);
+        if (Math.abs(round) < 1e-9) continue;
+        if (material.backFaceCulling && round * front < 0) {
+          culled++;
+          // What faces the camera is there.
+          if (n && dot(n.slice(at[0]! * 3, at[0]! * 3 + 3), to) > 1e-3)
+            lost.add(mesh.name);
+          continue;
+        }
+        drawn++;
+        rooms.add(mesh.name);
+        if (Math.abs(picture) > 1e-12 && picture * round < 0)
+          mirrored.add(mesh.name);
+      }
+    }
+  }
+  expect([...mirrored]).toEqual([]);
+  expect([...lost]).toEqual([]);
+  expect(rooms.size).toBeGreaterThan(60);
+  expect(Math.min(drawn, culled)).toBeGreaterThan(10_000);
+  signs.dispose();
+  own.dispose();
+}, 20_000);
 
 it("changes no sign while the camera goes round", () => {
   const own = new Scene(engine);

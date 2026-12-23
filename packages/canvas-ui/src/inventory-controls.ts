@@ -107,25 +107,31 @@ export function drawCapacity(
   capacity: number,
   unit = "",
   icon?: KitIcon,
+  /** A rack is meant to be full: no warning near its limit. */
+  calm = false,
 ) {
   const known = amount !== undefined && capacity > 0;
   const fraction = known ? amount / capacity : 0;
-  const tone =
-    fraction > 1 ? palette.red : fraction >= 0.9 ? palette.gold : palette.blue;
+  const tight = fraction > 1 || (fraction >= 0.9 && !calm);
+  const tone = !tight
+    ? palette.blue
+    : fraction > 1
+      ? palette.red
+      : palette.gold;
   const value = known
     ? `${unit ? amount.toFixed(1) : amount} / ${capacity}${unit}`
     : "Unavailable";
   let x = r.x;
   if (icon) {
     drawIcon(ui, { x, y: r.y + r.h / 2 - 10, w: 20, h: 20 }, icon, {
-      color: fraction >= 0.9 ? tone : alpha(palette.text, 0.86),
+      color: tight ? tone : alpha(palette.text, 0.86),
     });
     x += 29;
   }
   const w = r.x + r.w - x;
   const valueW = drawText(ui, value, r.x + r.w, r.y, {
     size: 15,
-    color: fraction >= 0.9 ? tone : palette.text,
+    color: tight ? tone : palette.text,
     align: "right",
     width: w,
   });

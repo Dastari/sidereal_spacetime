@@ -173,6 +173,34 @@ const game = createGameUI(
           patch(id, { equipmentSlot: slot, containerId: "" });
         }),
       transferItem: (id, to) => log.push(`transfer:${id}:${to}`),
+      swapOutfit: (id) =>
+        commit("swap-outfit:" + id, () => {
+          const slots = inventory.containers.find((c) => c.id === id)!
+            .slotPolicy!.slots;
+          inventory.items = inventory.items.map((i) => {
+            const slot = slots.find((s) =>
+              i.containerId === id
+                ? s.x === i.x && s.y === i.y
+                : s.slotId === i.equipmentSlot,
+            );
+            if (!slot) return i;
+            return i.containerId === id
+              ? {
+                  ...i,
+                  containerId: "",
+                  x: 0,
+                  y: 0,
+                  equipmentSlot: slot.slotId as typeof i.equipmentSlot,
+                }
+              : {
+                  ...i,
+                  containerId: id,
+                  x: slot.x,
+                  y: slot.y,
+                  equipmentSlot: "" as const,
+                };
+          });
+        }),
       takeAll: (id) => log.push("take-all:" + id),
       storeAll: (id) => log.push("store-all:" + id),
       dropItem: (id) => log.push("drop:" + id),

@@ -14,6 +14,7 @@ import { ARSENAL_PARTS } from "./crew-arsenal";
 import { type ItemQuality, QUALITY_PRICE, uniqueQuality } from "./item-rolls";
 import { rollModel } from "./roll-models";
 import { provision } from "./provisions";
+import { REPAIR_PART_PRICE, shipPartPrice } from "./goods-prices";
 import { SHIP_AMMO_DEFINITIONS, shipAmmoPrice } from "./ship-ammunition";
 import { shipPart } from "./ship-part-items";
 import { AMMO_ITEM_IDS } from "./weapon-ammunition";
@@ -43,6 +44,7 @@ export type ShopGoods =
   | "tool"
   | "utility"
   | "canister"
+  | "metal"
   | "food"
   | "drink"
   | "ship-ammo"
@@ -117,6 +119,10 @@ const isShopModel = (d: InventoryDefinition) =>
   !d.id.startsWith("epic-") &&
   SHOP_SHAPES.has(arsenalPart(d)?.quality ?? "common");
 
+/** What the machines of a small production line are built from (#699). Ore, nickel
+ * and finished parts are not for sale: players make those. */
+export const SHOP_METALS: readonly string[] = ["iron-ingot", "copper-cathode"];
+
 /** What kind of goods an item is. Undefined: no shop carries it. */
 export function shopGoods(d: InventoryDefinition): ShopGoods | undefined {
   // A faction hands its uniforms out to its own people.
@@ -135,6 +141,7 @@ export function shopGoods(d: InventoryDefinition): ShopGoods | undefined {
           : "armour";
   if (d.storage) return "bag";
   if (d.reservoir) return "canister";
+  if (SHOP_METALS.includes(d.id)) return "metal";
   const part = shipPart(d.id);
   if (part)
     switch (part.family) {
@@ -185,6 +192,9 @@ const FIXED_PRICE: Readonly<Record<string, number>> = {
   medgun: 380,
   "resource-canister": 60,
   "patch-kit": 45,
+  // Twice their value in the recipe list (#750), so making them is worth it.
+  "iron-ingot": 4,
+  "copper-cathode": 4,
 };
 const round = (value: number) =>
   Math.max(1, value < 100 ? Math.round(value) : Math.round(value / 10) * 10);
@@ -196,10 +206,12 @@ export function basePrice(
 ): number {
   const goods = shopGoods(d);
   const weapon = LAB_WEAPONS[d.id];
+  const part = shipPart(d.id);
   const own =
     provision(d.id)?.price ??
     roundPrice(d.id) ??
-    shipPart(d.id)?.economy.costCredits ??
+    (part && shipPartPrice(part)) ??
+    REPAIR_PART_PRICE[d.id] ??
     FIXED_PRICE[d.id];
   let price: number;
   if (own !== undefined) price = own;
@@ -232,6 +244,7 @@ const FULL_STOCK: Readonly<Record<ShopGoods, number>> = {
   tool: 5,
   utility: 5,
   canister: 6,
+  metal: 200,
   food: 24,
   drink: 24,
   "ship-ammo": 64,
@@ -372,6 +385,7 @@ export const STATION_SHOPS: readonly StationShop[] = [
       { section: "Medical", goods: ["medical"] },
       { section: "Packs", goods: ["bag"] },
       { section: "Food and drink", goods: ["food", "drink"] },
+      { section: "Metal", ids: SHOP_METALS },
     ],
     markup: 1.05,
   },

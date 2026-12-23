@@ -329,6 +329,8 @@ export type SceneState = {
   stations?: readonly StationPose[];
   /** Shop shelves there that are not full. */
   shopStock?: readonly ShopStock[];
+  /** Places in the racks where something else hangs than the station keeps. */
+  rackSlots?: readonly import("./station-armoury/goods").RackSlotLook[];
   /** The way a map kiosk lit on the station floor, for this player only. */
   stationGuide?: StationGuide;
   /** Which ship is at which berth, for the boards of the station. */
@@ -1873,6 +1875,8 @@ async function buildWorld(
       ],
     );
   let stationGate = createStationGate();
+  /** The picture that fades now was taken at a lock between a station and space. */
+  let throughLock = false;
   /** The place the player has just left, until the new one can be drawn. */
   const lastPicture = createLastPicture(scene, {
     onDraw() {
@@ -2358,7 +2362,8 @@ async function buildWorld(
             : 0.015,
       dt,
       awaiting: awaitingView,
-      cut: selectedView.cut,
+      // A station and space have their own north: the camera turns behind the fading picture.
+      cut: selectedView.cut || (throughLock && lastPicture.active),
       reducedMotion: state.reducedMotion,
     });
     camera.alpha = framing.alpha;
@@ -2409,6 +2414,7 @@ async function buildWorld(
         vesselPresented ? dt : Infinity,
         // Half of the time when frames are slow for other reasons.
         Math.max(STATION_SLICE_MS, Math.min(250, engine.getDeltaTime() / 2)),
+        lastPicture.active,
       )
     ) {
       fastSnapshot?.invalidate();
@@ -2506,7 +2512,7 @@ async function buildWorld(
     camera.getViewMatrix(true);
     if (stationVessel) {
       surround.prepare();
-      surround.berths(docksNow?.ships);
+      surround.berths(docksNow?.ships, docksNow?.hatches);
     }
     const seenFromInside = () =>
       vesselPresented && state.interior && !state.eva && !focusedBodyId
@@ -2606,6 +2612,7 @@ async function buildWorld(
       engine.getDeltaTime() / 1000,
       state.reducedMotion,
     );
+    throughLock &&= lastPicture.active;
     if (!vesselPresented) vesselRoot.setEnabled(false);
     else if (stationVessel && shownStation !== stationVessel) {
       shownStation = stationVessel;
@@ -3756,6 +3763,20 @@ async function buildWorld(
           }
         }
       }
+      // Between the rooms of a station and space, through an airlock: the same short fade both ways.
+      const intoSpace =
+          !!stationVessel &&
+          vesselPresented &&
+          state.interior &&
+          !next.awaitingInterior &&
+          (!!next.eva || !next.interior),
+        outOfSpace =
+          !!state.eva &&
+          !next.eva &&
+          !!next.awaitingInterior &&
+          (!!options.station || !!doorstep);
+      if (!firstFrame && (intoSpace || outOfSpace))
+        throughLock = lastPicture.take();
       if (next.furnishings) updateFurnishings(next.furnishings);
       if (
         next.interior !== state.interior ||
