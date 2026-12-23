@@ -307,6 +307,68 @@ export function drawAppearanceIcon(ui: CanvasUI, rect: Rect, kind: string) {
       );
       break;
 
+    // A cloth wound twice round an open collar, with one end hanging in front.
+    case "neck":
+      shape(
+        [
+          [-15, -7],
+          [-9, -14],
+          [9, -14],
+          [15, -7],
+          [8, -3],
+          [-8, -3],
+        ],
+        armor.shadow,
+      );
+      shape(
+        [
+          [2, 1],
+          [11, -1],
+          [14, 13],
+          [12, 17],
+          [4, 17],
+          [3, 13],
+        ],
+        armor.panel,
+      );
+      seam(
+        [
+          [4, 12],
+          [13, 11],
+        ],
+        armor.cyan,
+        1.8,
+      );
+      shape(
+        [
+          [-18, -7],
+          [-13, -10],
+          [-6, -5],
+          [6, -5],
+          [13, -10],
+          [18, -7],
+          [18, 0],
+          [9, 6],
+          [-9, 6],
+          [-18, 0],
+        ],
+        armor.panel,
+      );
+      shape(
+        [
+          [-18, -7],
+          [-13, -10],
+          [-6, -5],
+          [6, -5],
+          [13, -10],
+          [18, -7],
+          [8, -1],
+          [-8, -1],
+        ],
+        armor.light,
+      );
+      break;
+
     case "shoulder":
     case "shoulders":
       mirrored(() => {

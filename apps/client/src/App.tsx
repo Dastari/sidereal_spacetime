@@ -280,6 +280,8 @@ export type GamePresentation = {
   customize: (look: CrewAppearance) => Promise<boolean>;
   account: () => void;
   service: () => CanvasServiceView | undefined;
+  /** Flying, fighting, outside the ship or in a window: no moment for a message. */
+  busy: () => boolean;
 };
 export default function App({
   canvasElement,
@@ -1914,12 +1916,14 @@ export default function App({
                 ?.displayName ?? "Contact",
           }))
       : [];
-  // One cone per selected mount with a limited arc. An inspected mount or a
-  // launcher leads the cursor readout.
-  const leadMount =
+  // Every selected mount, so the readout counts the same guns as the group
+  // title. An inspected mount owns the readout; else a launcher leads, then
+  // the guns with limits, then the all-round turrets.
+  const pinnedMount =
     inspected && weapons.active.enabled.includes(inspected)
       ? inspected
-      : launcher;
+      : undefined;
+  const leadMount = pinnedMount ?? launcher;
   const lockedContact = contacts.find((t) => t.shipId === lockedShip);
   const lockedKey = "space:ship:" + lockedShip;
   const markerTarget =
@@ -1936,7 +1940,9 @@ export default function App({
       : undefined;
   const envelopeMounts = [
     ...(leadMount ? [leadMount] : []),
-    ...weapons.active.enabled.filter((m) => m !== leadMount && m.arcDeg < 360),
+    ...weapons.active.enabled
+      .filter((m) => m !== leadMount)
+      .sort((a, b) => Number(a.arcDeg >= 360) - Number(b.arcDeg >= 360)),
   ];
   const magazine =
     seated && ready && c && ship && helmMounts.length
@@ -2157,6 +2163,9 @@ export default function App({
                         warhead,
                         target: lock?.targetShipId,
                         ready: lock?.ready,
+                        alone: weapons.active.enabled.every(
+                          (m) => m.group === "missiles",
+                        ),
                         name: contacts.find(
                           (t) => t.shipId === lock?.targetShipId,
                         )?.name,
@@ -2301,7 +2310,7 @@ export default function App({
       repairBays: ready && c ? [...c.db.ownRepairBays.iter()] : [],
     },
     status,
-    error,
+    error: cargoFailure(error),
     modelStatus,
     hasActor: !!actor,
     connected: ready && !!actor?.connected,
@@ -2356,7 +2365,7 @@ export default function App({
     lock,
     contacts,
     envelopeMounts,
-    leadMount,
+    pinnedMount,
     cruiseRelation,
     helmIdentity,
     transit,
@@ -2399,7 +2408,7 @@ export default function App({
     lock,
     contacts,
     envelopeMounts,
-    leadMount,
+    pinnedMount,
     cruiseRelation,
     helmIdentity,
     transit,
@@ -3026,14 +3035,14 @@ export default function App({
                   combat: () => setCombatEnabled((v) => !v),
                   targetFrames: (tracks) => view.current?.targetFrames(tracks),
                   readOverlay: () => {
-                    const { envelopeMounts, leadMount, variant, contacts } =
+                    const { envelopeMounts, pinnedMount, variant, contacts } =
                       live.current;
                     if (envelopeMounts.length)
                       return view.current?.fireOverlay(
                         envelopeMounts.map((m) =>
                           m.group === "missiles" ? { ...m, variant } : m,
                         ),
-                        !!leadMount,
+                        !!pinnedMount,
                         contacts,
                       );
                   },
@@ -3085,10 +3094,15 @@ export default function App({
                     );
                   },
                   readHelmAim: () => {
-                    const { ship, weapons } = live.current;
+                    const { ship, weapons, lock } = live.current;
                     const group = weapons.active;
                     if (!ship || group.blocked || !group.count || !view.current)
                       return;
+                    if (
+                      lock?.targetShipId &&
+                      group.enabled.every((m) => m.group === "missiles")
+                    )
+                      return lock.ready ? "Locked" : "Locking";
                     let turning = false;
                     for (const m of group.enabled) {
                       const bearing = view.current.helmBearing(
@@ -5041,6 +5055,15 @@ export default function App({
       state,
       account: () => setServicePanel("account"),
       service: () => serviceDisplay.current,
+      busy: () =>
+        !!live.current.uiState.seated ||
+        !!live.current.combatEnabled ||
+        !!live.current.evaPhase ||
+        !!live.current.transit ||
+        cruise.active ||
+        autopilot.active ||
+        gui.current?.blocked() === true ||
+        gui.current?.movementBlocked() === true,
       enter: () => {
         if (actor && !entryBusy) setEntering(true);
       },

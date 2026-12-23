@@ -39,6 +39,15 @@ const harness = vi.hoisted(() => ({
   /** Unsaved edits by character, as the interface would report them. */
   drafts: {} as Record<string, object>,
   receive: undefined as undefined | ((p: { state: EntryState }) => void),
+  release: undefined as
+    | undefined
+    | {
+        busy: () => boolean;
+        show: (later: () => void) => unknown;
+        stop: ReturnType<typeof vi.fn>;
+      },
+  notice: undefined as
+    undefined | import("@sidereal/canvas-ui/kit").BannerProps,
   view: undefined as undefined | (() => EntryStage | undefined),
   create: undefined as undefined | (() => void),
   stage: {
@@ -72,6 +81,22 @@ vi.mock("react-dom/client", () => ({
     },
     unmount: vi.fn(),
   }),
+}));
+vi.mock("./new-release", () => ({
+  watchForRelease: (options: {
+    busy: () => boolean;
+    show: (later: () => void) => unknown;
+  }) => {
+    const stop = vi.fn();
+    harness.release = { ...options, stop };
+    return stop;
+  },
+}));
+vi.mock("@sidereal/canvas-ui/notice", () => ({
+  mountNotice: (notice: typeof harness.notice) => {
+    harness.notice = notice;
+    return { dispose: vi.fn() };
+  },
 }));
 vi.mock("./App", () => ({ default: () => null }));
 vi.mock("./auth", async (importOriginal) => ({
@@ -133,7 +158,10 @@ function mount(origin: string, path = "/") {
     createElement: () => ({ style: {}, remove: vi.fn() }),
   });
   vi.stubGlobal("localStorage", { getItem: vi.fn(() => "development") });
-  vi.stubGlobal("location", new URL(path, origin));
+  vi.stubGlobal(
+    "location",
+    Object.assign(new URL(path, origin), { reload: () => {} }),
+  );
   vi.stubGlobal("history", { replaceState: vi.fn() });
   return startCanvasClient({
     appendChild: vi.fn(),
@@ -380,6 +408,31 @@ it.each(["/", "/auth/callback?code=example&state=fake"])(
   },
 );
 
+it("offers a new release only while nothing else is going on", async () => {
+  const client = await setup();
+  const release = harness.release!;
+  harness.receive!(loading);
+  expect(release.busy()).toBe(true);
+  harness.receive!(choosing([person("a")]));
+  expect(release.busy()).toBe(false);
+  harness.receive!(choosing([person("a")], { busy: "save" }));
+  expect(release.busy()).toBe(true);
+  let flying = true;
+  harness.receive!({ state: { kind: "world" }, busy: () => flying } as never);
+  expect(release.busy()).toBe(true);
+  flying = false;
+  expect(release.busy()).toBe(false);
+
+  const later = vi.fn(),
+    reload = vi.spyOn(location, "reload" as never);
+  release.show(later);
+  expect(reload).not.toHaveBeenCalled();
+  harness.notice!.actions![0].action();
+  expect(reload).toHaveBeenCalledOnce();
+  expect(harness.notice!.dismiss).toBe(later);
+  client.dispose();
+  expect(release.stop).toHaveBeenCalledOnce();
+});
 it("accepts only the actions of the current screen", async () => {
   const client = await setup();
   const calls = {

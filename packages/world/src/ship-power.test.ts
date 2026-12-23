@@ -378,8 +378,8 @@ test("committed solve tolerates bounded enqueue timestamp inversion; stale, impo
   });
   expect(prefabPowerReady(at(row.solvedMicros), "ship")).toBe(false);
   f.db.shipPowerState.shipId.update(row);
-  const step = { ...f.db.simulationWindow.id.find(0) };
-  f.db.simulationWindow.id.update({ ...step, last: step.last - 50_000n });
+  const step = { ...f.db.worldStep.id.find(0) };
+  f.db.worldStep.id.update({ ...step, last: step.last - 50_000n });
   expect(f.db.shipPowerClock.id.find(0)).toEqual(clock);
   expect(prefabPowerReady(at(row.solvedMicros), "ship")).toBe(false);
   f.db.shipPowerClock.id.delete(0);
@@ -1616,7 +1616,7 @@ function meter(f: ReturnType<typeof fixture>) {
 function scheduleAt(f: ReturnType<typeof fixture>, micros: bigint) {
   f.ctx.timestamp = { microsSinceUnixEpoch: micros };
   stepShipPower(f.ctx);
-  f.db.simulationWindow.rows.splice(0, 1, { id: 0, last: micros });
+  f.db.worldStep.rows.splice(0, 1, { id: 0, last: micros });
 }
 const at = (f: ReturnType<typeof fixture>, micros: bigint) => ({
   ...f.ctx,
@@ -1661,7 +1661,7 @@ test.each(["fed.s.wren", "fed.l.bastion"])(
       expect(reads["constructionInstance.find"]).toBe(ships.length);
       expect(reads["shipPowerDevice.filter"]).toBe(ships.length);
       expect(reads["shipPowerState.iter"]).toBeUndefined();
-      expect(writes).toEqual({ "simulationWindow.update": 1 });
+      expect(writes).toEqual({ "worldStep.update": 1 });
     }
     expect(f.db.shipPowerInstallation.rows).toEqual(markers);
     // Skipped writes still report the last solve to every consumer.
@@ -1692,7 +1692,7 @@ test.each(["fed.s.wren", "fed.l.bastion"])(
     f.tick();
     // The totals and the charge, not the wide rows of the solve and the battery.
     expect(m.take().writes).toEqual({
-      "simulationWindow.update": 1,
+      "worldStep.update": 1,
       "shipRunning.update": 1,
       "shipCharge.update": 1,
     });

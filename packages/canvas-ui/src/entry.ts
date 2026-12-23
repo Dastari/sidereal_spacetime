@@ -9,7 +9,7 @@ import {
   type StageLayout,
 } from "@sidereal/render/character-stage-layout";
 import { uiTheme } from "@sidereal/ui/theme";
-import { createComponentGallery } from "./component-gallery";
+import { createKitGalleryWindow } from "./kit/gallery";
 import { createScrollArea } from "./kit/data/scroll-area";
 import {
   clampLines,
@@ -174,7 +174,7 @@ export function createCanvasEntryUI(
     label:
       "Sidereal entry. F6 focuses controls. Tab moves between controls. Enter activates the focused control.",
   });
-  const gallery = createComponentGallery(ui, () => {
+  const gallery = createKitGalleryWindow(ui, () => {
     location.assign(location.pathname);
   });
   if (new URLSearchParams(location.search).get("ui") === "gallery")

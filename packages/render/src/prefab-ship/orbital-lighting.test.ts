@@ -32,7 +32,7 @@ it("keeps the two directional sky draws centred during orbit and zoom without li
   expect(scene.meshes).toHaveLength(2);
   expect(scene.lights).toHaveLength(0);
   expect(
-    scene.textures.filter((t) => t.name.endsWith("orion-veil-v1.png")),
+    scene.textures.filter((t) => t.name.endsWith("orion-veil-v1.webp")),
   ).toHaveLength(1);
   const stars = scene.getMeshByName("distant-spherical-starfield")!;
   expect(stars.getTotalIndices()).toBe(6 * DISTANT_STAR_COUNT);

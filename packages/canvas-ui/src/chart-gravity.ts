@@ -1,5 +1,7 @@
 import { SOLAR_SYSTEM } from "@sidereal/content/shared-system";
 import type { Rect } from "./layout";
+import { alpha } from "./kit/display/text";
+import { palette } from "./toolkit";
 type Point = { x: number; y: number };
 type Well = Point & { radius: number; strength: number; star: boolean };
 const catalog = new Map(SOLAR_SYSTEM.bodies.map((b) => [b.id, b]));
@@ -94,17 +96,17 @@ export function drawOrbits(
   for (const w of wells) {
     const gradient = c.createRadialGradient(w.x, w.y, 0, w.x, w.y, w.radius);
     if (!gradient) continue;
-    const tint = w.star ? "255,175,85" : "57,184,239";
-    gradient.addColorStop(0, "rgba(" + tint + ",0.05)");
-    gradient.addColorStop(0.35, "rgba(" + tint + ",0.1)");
-    gradient.addColorStop(1, "rgba(" + tint + ",0)");
+    const tint = w.star ? palette.gold : palette.blue;
+    gradient.addColorStop(0, alpha(tint, 0.05));
+    gradient.addColorStop(0.35, alpha(tint, 0.1));
+    gradient.addColorStop(1, alpha(tint, 0));
     c.fillStyle = gradient;
     c.fillRect(w.x - w.radius, w.y - w.radius, w.radius * 2, w.radius * 2);
   }
   for (const p of paths) {
     c.beginPath();
     c.arc(p.x, p.y, p.radius, 0, 2 * Math.PI);
-    c.strokeStyle = p.moon ? "#78bfe188" : "#6abfd877";
+    c.strokeStyle = alpha(palette.muted, p.moon ? 0.53 : 0.47);
     c.setLineDash(p.moon ? [3, 5] : []);
     c.stroke();
   }

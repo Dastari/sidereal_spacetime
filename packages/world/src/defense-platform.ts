@@ -23,6 +23,7 @@ import { restoreHull } from "./ship-rearm";
 import { enemyShip } from "./faction-relations";
 import { periodStarts } from "./world-clock";
 import type world from "./index";
+import { shipMotionOf, shipMotionsIn } from "./ship-motion";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 
 /** The common obstruction rules for installing and for returning a platform. */
@@ -38,7 +39,7 @@ function requireClearBerth(
   if (!Number.isFinite(radius) || radius < 700 || radius > 10000)
     throw new SenderError("Sentinel berth outside the permitted range");
   let ships = 0;
-  for (const m of db.shipWorldMotion.by_system.filter(systemId)) {
+  for (const m of shipMotionsIn(db, systemId)) {
     if (m.shipId === ownId) continue;
     if (
       ++ships >= SHARED_SYSTEM_MAX_SHIPS ||
@@ -110,7 +111,7 @@ export function installSentinel(
 function ensureBerth(ctx: Context, shipId: string) {
   const { db } = ctx;
   if (db.defensePlatformBerth.shipId.find(shipId)) return;
-  const motion = db.shipWorldMotion.shipId.find(shipId);
+  const motion = shipMotionOf(db, shipId);
   if (!motion) return;
   let { x, y, heading } = motion;
   for (const op of db.shipOperatorOperation.iter()) {
@@ -143,7 +144,7 @@ export function restoreSentinel(ctx: Context, args: { operationId: string }) {
   if (!shipId || !rig) throw new SenderError("Sentinel is not installed");
   ensureBerth(ctx, shipId);
   const berth = db.defensePlatformBerth.shipId.find(shipId),
-    before = db.shipWorldMotion.shipId.find(shipId);
+    before = shipMotionOf(db, shipId);
   if (!berth || !before) throw new SenderError("Sentinel has no motion");
   if (
     [

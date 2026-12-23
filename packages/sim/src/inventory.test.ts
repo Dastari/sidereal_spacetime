@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import {
+  automaticStorage,
   validateInventory,
   placeInventoryItem,
   inventoryMass,
@@ -446,4 +447,46 @@ test("planLiquidTransfer validates volume, types, empty tank adoption, bounds, a
       2,
     ),
   ).toThrow(/carry limit/);
+});
+
+test("automatic storage: worn pack, pockets, other worn bags, never a packed bag", () => {
+  const { containers, items } = fixture(),
+    box = (id: string, parentItemId: string) => ({
+      ...containers.find((c) => c.id === "bag")!,
+      id,
+      parentItemId,
+    }),
+    item = (id: string, containerId: string, equipmentSlot = "") => ({
+      ...items[0]!,
+      id,
+      containerId,
+      equipmentSlot,
+    });
+  const snapshot = {
+    containers: [
+      box("spare-box", "spare"),
+      box("belt-box", "belt"),
+      containers.find((c) => c.id === "pockets")!,
+      containers.find((c) => c.id === "fuel")!,
+      containers.find((c) => c.id === "crate")!,
+      box("worn-box", "worn"),
+    ],
+    items: [
+      item("spare", "worn-box"),
+      item("belt", "", "belt"),
+      item("worn", "", "back"),
+      item("can", "", "hand"),
+    ],
+  };
+  expect(automaticStorage(snapshot, "pockets")).toEqual([
+    "worn-box",
+    "pockets",
+    "belt-box",
+  ]);
+  expect(
+    automaticStorage(
+      { ...snapshot, items: [item("spare", "crate")] },
+      "pockets",
+    ),
+  ).toEqual(["pockets"]);
 });

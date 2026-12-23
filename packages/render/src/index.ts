@@ -7,6 +7,7 @@ import { createRepairDroneView } from "./repair-drone-view";
 export type { OperatorInteriorRow } from "./crew/operator-readiness";
 import {
   fireEnvelopes,
+  lockRefusal,
   type EnvelopeMount,
   projectContacts,
   type RadarContact,
@@ -251,6 +252,7 @@ import { FADE_IN_MS } from "./station/fade";
 import type { StationInput } from "./station/station-view";
 import type { BerthNow } from "@sidereal/content/station-berth-board";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
+import { createStationSurround } from "./station/surround";
 import { createStationVessel, type StationVessel } from "./station/vessel";
 import type { ArenaBoardState } from "./station-drones/board";
 import { createArenaDrones, type SceneDrone } from "./station-drones/scene";
@@ -680,6 +682,7 @@ async function buildWorld(
   ]);
   const sharedShips = options.sharedWorld?.ships;
   const docks = createStationDockingView(scene);
+  const surround = createStationSurround(scene);
   let docksNow: StationDockingState | undefined;
   const stationBerths = { berths: () => docksNow?.berths };
   let vesselPresented = !!(
@@ -1195,7 +1198,11 @@ async function buildWorld(
     prefabPicker ? pickExterior : undefined,
     () => !state.interior && vesselPresented && !state.eva && !focusedBodyId,
   );
-  const groundItems = createGroundItems(scene, shipRoot);
+  const groundItems = createGroundItems(
+    scene,
+    shipRoot,
+    () => state.crewAppearance,
+  );
   const repairDrones = createRepairDroneView(scene, shipRoot);
   const arenaDrones = createArenaDrones(scene, shipRoot, () => stationVessel, {
     onLoss: (event) => fxPlayer?.feel.droneLoss(event),
@@ -2225,6 +2232,20 @@ async function buildWorld(
     });
     prefabView?.updatePanels(state.shipLogic?.panels, Date.now());
     camera.getViewMatrix(true);
+    if (
+      surround.update(
+        vesselPresented && state.interior && !state.eva && !focusedBodyId
+          ? stationVessel?.inside(state)
+          : undefined,
+        vesselRoot,
+        camera,
+        firstFrame ? Infinity : dt,
+        state.reducedMotion,
+      )
+    ) {
+      fastSnapshot?.invalidate();
+      flightActiveSet.invalidate();
+    }
     environment.update({
       id: state.vistaId ?? DEFAULT_SPACE_VISTA,
       region: state.spaceRegion,
@@ -2240,7 +2261,7 @@ async function buildWorld(
       deckDust: !focusedBodyId && state.interior,
       aspect,
       dt,
-      enabled: !state.grid,
+      enabled: !state.grid && !surround.complete,
       planetsEnabled: debugFeatures.snapshot().planets,
       reducedMotion: state.reducedMotion ?? false,
       bodies,
@@ -3131,8 +3152,12 @@ async function buildWorld(
       if (!envelope) return;
       return {
         ...envelope,
-        contacts: projectContacts(contacts, displayed, vp, (id) =>
-          remoteShips?.activationTarget(id)?.root.getAbsolutePosition(),
+        contacts: projectContacts(
+          contacts,
+          displayed,
+          vp,
+          (id) => remoteShips?.activationTarget(id)?.root.getAbsolutePosition(),
+          (contact) => lockRefusal(mounts, displayed, contact),
         ),
       };
     },
@@ -3420,6 +3445,7 @@ async function buildWorld(
       combatAim.dispose();
       remoteShips?.dispose();
       docks.dispose();
+      surround.dispose();
       fastSnapshot?.dispose();
       flightActiveSet.dispose();
       staticMaterials.dispose();
