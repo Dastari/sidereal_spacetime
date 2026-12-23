@@ -268,6 +268,7 @@ it("shows the real room through open glass from near by, and glow from afar", ()
   const camera = new FreeCamera("c", new Vector3(100, 90, -190), scene);
   const synced: string[][] = [];
   const outside = createStationExteriors(scene, {
+    glassFadeMs: 0,
     crew: () => ({
       sync: (people) => void synced.push(people.map(({ id }) => id)),
       frame() {},

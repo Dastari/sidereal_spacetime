@@ -4,6 +4,19 @@
  *   station-kit.html?faction=riftjack
  *   window.__kit.look({ x, y, deck, orbit, zoom, people, crew, outside })
  */
+import { prefabById } from "@sidereal/content/prefabs";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { createPrefabShipView } from "@sidereal/render/prefab-ship";
+import { prefabEvaModel } from "@sidereal/sim/eva";
+import { fitBerth, shipDockProfile } from "@sidereal/sim/station-docking";
+import { hostedStation } from "@sidereal/sim/station-structure";
+import {
+  fanPlan,
+  smallPlan,
+  stretchedKeystone,
+} from "../../packages/render/src/station/sample-plans";
+import { isFederationFleet } from "../../packages/render/src/prefab-ship/federation-fleet-access";
+import { createStationDockingView } from "../../packages/render/src/station-docking";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
@@ -28,7 +41,18 @@ import { attachStationArmoury } from "../../packages/render/src/station-armoury/
 import { stationFurnishPieces } from "../../packages/render/src/station-furnish/game-furnish";
 
 const params = new URLSearchParams(location.search);
-const plan = KEYSTONE_PLAN;
+/** `?plan=` shows a station that nobody designed by hand. */
+const plan =
+  {
+    small: smallPlan,
+    fan: fanPlan,
+    large: () => stretchedKeystone(1.5, 1.25),
+  }[params.get("plan") ?? ""]?.() ?? KEYSTONE_PLAN;
+if (plan !== KEYSTONE_PLAN)
+  hostedStation(
+    { stationId: "keystone", planId: plan.id, planRevision: plan.revision },
+    () => ({ plan }),
+  );
 const engine = new Engine(
   document.getElementById("view") as HTMLCanvasElement,
   true,
@@ -79,6 +103,10 @@ interface Look {
   crew?: { at: [number, number]; turn?: number; uniform?: string }[];
   /** The station from space, as from a ship. */
   outside?: boolean;
+  /** Where the ship is, for the rooms that are looked into through the glass. */
+  viewer?: [number, number];
+  /** Ships made fast at a berth: prefab and berth. */
+  ships?: [prefab: string, berth: string][];
 }
 
 void (async () => {
@@ -87,6 +115,8 @@ void (async () => {
     dressed = async (far: boolean) => ({
       ...(await stationPiecesFromKit(far, factionId)),
       ...(params.has("empty") ? {} : await stationFurnishPieces()),
+      // Every outside wall by itself, for a comparison.
+      ...(params.has("panels") && { front: undefined }),
     }),
     paintSets = stationFurnishPaintSets(),
     pieces = await dressed(false),
@@ -104,6 +134,7 @@ void (async () => {
       glow: () => glow.on,
     }),
     exteriors = createStationExteriors(scene, {
+      glassFadeMs: Number(params.get("fade") ?? 0),
       glow: () => glow.on,
       pieces: () => dressed(!params.has("near")),
       paintSets,
@@ -144,6 +175,58 @@ void (async () => {
         await new Promise((done) => setTimeout(done, 50));
     }
   }
+  const docks = createStationDockingView(scene),
+    catalog = defaultPrefabComponentCatalog(),
+    moored: TransformNode[] = [];
+  /** Ships where the server would put them, with the collar out. */
+  async function moor(ships: NonNullable<Look["ships"]>, outside: boolean) {
+    for (const place of moored.splice(0)) place.dispose();
+    const docked = [];
+    for (const [id, berthId] of ships) {
+      const doc = prefabById(id)!,
+        result = fitBerth(
+          plan,
+          berthId,
+          shipDockProfile(prefabEvaModel(doc, catalog), doc.sizeClass),
+        );
+      if (!result.ok) throw Error(`${id} does not fit ${berthId}`);
+      const { pose, collarM, shiftM } = result.fit,
+        place = new TransformNode("moored", scene);
+      place.position.set(pose.x, 0, -pose.y);
+      place.rotation.y = pose.heading;
+      await createPrefabShipView(scene, doc, {
+        catalog,
+        view: "flight",
+        parent: place,
+        accessResolver: isFederationFleet(doc)
+          ? async (piece) =>
+              new Uint8Array(
+                await (
+                  await fetch(`/assets/wayfarer-access/r002/${piece.file}`)
+                ).arrayBuffer(),
+              )
+          : undefined,
+      });
+      moored.push(place);
+      docked.push({ berthId, phase: "docked", collarM, shiftM });
+    }
+    const state = outside
+      ? {
+          revision: JSON.stringify(ships),
+          stationId: "keystone",
+          plan,
+          pose: { x: 0, y: 0, heading: 0 },
+          traffic: {
+            taken: new Set(ships.map(([, b]) => b)),
+            closed: new Set<string>(),
+          },
+          ships: docked,
+          inside: false,
+        }
+      : undefined;
+    // The collar needs a few seconds to come out.
+    for (let s = 0; s < 6; s++) docks.update(state, { x: 0, y: 0 }, s, true);
+  }
   async function look({
     x,
     y,
@@ -153,6 +236,8 @@ void (async () => {
     crew = [],
     people = crew.length ? crew.map(({ at }) => at) : [[x, y]],
     outside = false,
+    viewer: [vx, vy] = [1e4, 1e4],
+    ships = [],
   }: Look) {
     const a = (orbit * Math.PI) / 180,
       from = performance.now();
@@ -182,7 +267,7 @@ void (async () => {
         undefined,
         camera,
         engine.getRenderHeight(),
-        { x: 1e4, y: 1e4 },
+        { x: vx, y: vy },
       );
     hull();
     // The pieces of the outside come later; ask until it stands.
@@ -190,6 +275,7 @@ void (async () => {
       await new Promise((done) => setTimeout(done, 50));
       hull();
     }
+    await moor(ships, outside);
     const builtMs = performance.now() - from;
     await armoury.ready();
     await scene.whenReadyAsync();
