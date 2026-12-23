@@ -742,6 +742,15 @@ export async function createVoxelCrewVisual(
         solveTwoBone(leg, goal);
       }
     }
+    if (using?.bend) {
+      const spine = joints.get("spine");
+      if (spine) {
+        seatSpineOriginal =
+          spine.rotationQuaternion?.clone() ??
+          Quaternion.FromEulerVector(spine.rotation);
+        leanSeatSpine(visual, spine, -using.bend);
+      }
+    }
     if (using?.sitting && !m.moving) {
       const inverse = root.computeWorldMatrix(true).clone().invert();
       for (const leg of legs) {

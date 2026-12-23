@@ -93,6 +93,22 @@ const approach = (
   sourceId: string,
   definition: (typeof LAB_INTERACTIONS)[number] | PrefabSeatDefinition,
 ) => [definition.approachX, definition.approachY] as const;
+/** Who is on this place, or on one that needs a cushion of it. */
+function seatedOn(
+  ctx: ReadContext,
+  instanceId: string,
+  objectId: string,
+  definition: object,
+) {
+  const { shares = [] } = definition as Partial<PrefabSeatDefinition>;
+  for (const id of [
+    objectId,
+    ...shares.map((place) => `${instanceId}:seat:${place}`),
+  ]) {
+    const seat = ctx.db.couchSeat.objectId.find(id);
+    if (seat) return seat;
+  }
+}
 function qualified(ctx: ReadContext, binding: ConstructionInteractionBinding) {
   const instance = ctx.db.constructionInstance.id.find(binding.instanceId),
     object = ctx.db.interactionObject.id.find(binding.objectId),
@@ -422,7 +438,7 @@ export function interactWithConstructionObject(
     return true;
   }
   const q = qualified(ctx, binding),
-    occupied = ctx.db.couchSeat.objectId.find(args.objectId);
+    occupied = seatedOn(ctx, q.instance.id, args.objectId, q.definition);
   if (!/^[A-Za-z0-9_-]{1,96}$/.test(args.operationId))
     throw new SenderError("Invalid operation ID");
   const request = JSON.stringify({
@@ -613,8 +629,9 @@ export function constructionInteractionView(ctx: ReadContext) {
     if (binding.deckId !== visit.deckId) return [];
     try {
       const q = qualified(ctx, binding),
-        seat = ctx.db.couchSeat.objectId.find(binding.objectId),
-        seatedByYou = seat?.characterId === actor.id;
+        seat = seatedOn(ctx, instance.id, binding.objectId, q.definition),
+        seatedByYou =
+          seat?.characterId === actor.id && seat.objectId === binding.objectId;
       return [
         {
           id: binding.objectId,
@@ -680,7 +697,7 @@ export function constructionInteractionView(ctx: ReadContext) {
         localY: definition.y,
         revision: 1n,
         enabled: true,
-        occupied: false,
+        occupied: !!seatedOn(ctx, instance.id, id, definition),
         seatedByYou: false,
         reachable:
           canInteract &&
@@ -688,6 +705,8 @@ export function constructionInteractionView(ctx: ReadContext) {
             actor.localX - definition.x,
             actor.localY - definition.y,
           ) <= DEFAULT_INTERACTION_REACH_M &&
+          // Whoever sits or lies has no floor to start from.
+          canOccupyDeck(frame, loc(binding, actor.localX, actor.localY), 0.3) &&
           unobstructed(
             frame,
             binding,
