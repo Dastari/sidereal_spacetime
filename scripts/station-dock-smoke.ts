@@ -96,7 +96,7 @@ async function fly(p: StationPlayer, throttle: number, turn: number) {
 }
 
 /** Into the pilot seat. On a busy computer the power row may be a tick too old: then ask again. */
-async function takeSeat({ c }: StationPlayer) {
+export async function takeSeat({ c }: StationPlayer) {
   for (let tries = 0; ; tries++)
     try {
       return await enterNativePilot(c);

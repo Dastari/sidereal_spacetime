@@ -30,11 +30,16 @@ export function operatorCall(
 }
 
 /** Change rows of the isolated smoke database directly, for example to put a
- * character into a room without the walk there. Never used against live. */
-export function operatorSql(host: string, database: string, query: string) {
+ * character into a room without the walk there. Returns the answer as the CLI
+ * prints it. Never used against live. */
+export function operatorSql(
+  host: string,
+  database: string,
+  query: string,
+): string {
   if (!database.endsWith("-smoke") || new URL(host).port === "3100")
     throw Error("Operator smoke SQL requires an isolated -smoke database");
-  execFileSync(
+  return execFileSync(
     ".tools/spacetime/spacetime",
     [
       "--root-dir=.tools/spacetime",
@@ -46,6 +51,6 @@ export function operatorSql(host: string, database: string, query: string) {
       database,
       query,
     ],
-    { stdio: "pipe" },
+    { stdio: "pipe", encoding: "utf8" },
   );
 }
