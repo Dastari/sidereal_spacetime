@@ -326,3 +326,49 @@ it("allows steady-state emitters and screens to freeze and unfreezes them before
     for (const box of boxes) box.mesh.subMeshes[0].setEffect(null);
   }
 });
+
+it("runs dark in 0.6 s: lamps outside go out, rooms turn low blue, and all comes back", () => {
+  const { controls, strip, screen, lamp, remote, shared, pool } = setup();
+  const bar = new PBRMaterial("emit_b", strip.getScene());
+  const mesh = new Mesh("bar", strip.getScene());
+  bar.emissiveColor.set(1, 0.6, 0.2);
+  bar.emissiveIntensity = 2;
+  mesh.metadata = { authoredStudy: true };
+  mesh.material = bar;
+  mesh.parent = lamp.parent;
+  const systems = shipSystems(lamp.parent as TransformNode, controls);
+  const dark = { ...ship, dark: true };
+  systems(ship, 0, false, false);
+  systems(dark, 300, false, false);
+  expect(controls.dark).toBeCloseTo(0.5);
+  expect(strip.emissiveIntensity).toBeCloseTo(1.5);
+  systems(dark, 700, false, false);
+  expect(controls.dark).toBe(1);
+  expect(strip.emissiveIntensity).toBe(0);
+  expect(systems(dark, 800, false, false)).toBe(false);
+  // The same lamps seen from inside.
+  expect(systems(dark, 900, false, true)).toBe(true);
+  expect(strip.emissiveIntensity).toBeCloseTo(3 * 0.12);
+  expect(bar.emissiveIntensity).toBeCloseTo(2 * 0.4);
+  expect(bar.emissiveColor.b).toBeGreaterThan(bar.emissiveColor.r * 10);
+  expect(screen.emissiveIntensity).toBeGreaterThan(1);
+  expect(lamp.intensity).toBeCloseTo(0.6);
+  expect(remote.intensity).toBe(1);
+  expect(shared.emissiveIntensity).toBe(3);
+  systems(ship, 1500, false, true);
+  expect(controls.dark).toBe(0);
+  expect(strip.emissiveIntensity).toBe(3);
+  expect(bar.emissiveColor.asArray()).toEqual([1, 0.6, 0.2]);
+  expect(lamp.intensity).toBe(2);
+  expect(pool.alpha).toBe(0.26);
+});
+
+it("keeps the warning light of a room without air, and has no fade with reduced motion", () => {
+  const { update, controls } = setup();
+  update(ship, 0, true);
+  update({ ...ship, dark: true }, 16, true);
+  expect(controls.darkRooms).toBe(1);
+  update({ ...ship, dark: true, pressureWarnings: ["bridge"] }, 32, true);
+  expect(controls.dark).toBe(1);
+  expect(controls.darkRooms).toBe(0);
+});

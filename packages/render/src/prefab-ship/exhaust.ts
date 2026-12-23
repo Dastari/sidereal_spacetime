@@ -31,6 +31,13 @@ import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { advanceIonHeat, ionColour } from "./ion-colour";
+import {
+  EMBER_DENSITY,
+  EMBER_LAMP,
+  EMBER_LENGTH,
+  emberColour,
+  toDark,
+} from "./running-dark";
 import { isWayfarerDisabledActuator } from "@sidereal/content/wayfarer-authored-gameplay";
 import type {
   PrefabComponentCatalog,
@@ -471,6 +478,7 @@ function ionPlume() {
 // No per-frame mesh or texture uploads.
 class IonFlow extends MaterialPluginBase {
   phase = 0;
+  density = 1;
   constructor(material: StandardMaterial) {
     super(material, "IonFlow", 187, {}, true, true);
     material.metadata = {
@@ -488,12 +496,19 @@ class IonFlow extends MaterialPluginBase {
   }
   override getUniforms(language = ShaderLanguage.GLSL) {
     return {
-      ubo: [{ name: "ionPhase", size: 1, type: "float" }],
-      vertex: language === ShaderLanguage.GLSL ? "uniform float ionPhase;" : "",
+      ubo: [
+        { name: "ionPhase", size: 1, type: "float" },
+        { name: "ionDensity", size: 1, type: "float" },
+      ],
+      vertex:
+        language === ShaderLanguage.GLSL
+          ? "uniform float ionPhase, ionDensity;"
+          : "",
     };
   }
   override bindForSubMesh(buffer: UniformBuffer) {
     buffer.updateFloat("ionPhase", this.phase);
+    buffer.updateFloat("ionDensity", this.density);
   }
   override getCustomCode(
     type: string,
@@ -514,11 +529,13 @@ class IonFlow extends MaterialPluginBase {
     if (type !== "vertex") return null;
     const color = wgsl ? "vertexOutputs.vColor" : "vColor";
     const phase = wgsl ? "uniforms.ionPhase" : "ionPhase";
+    const density = wgsl ? "uniforms.ionDensity" : "ionDensity";
     return {
       CUSTOM_VERTEX_DEFINITIONS: varying,
       CUSTOM_VERTEX_MAIN_END: `
         ${wgsl ? "vertexOutputs." : ""}vJetRim = normalize((finalWorld * ${vector}(positionUpdated.xy, -0.0001, 0.0)).xyz);
         #ifdef VERTEXCOLOR
+        ${color}.a *= ${density};
         ${color}.a *= 0.95 + 0.30 * smoothstep(0.02, 0.26, positionUpdated.z)
              * cos(13.0 * positionUpdated.z - ${phase});
         #endif`,
@@ -574,7 +591,13 @@ function jetMaterial(scene: Scene, name: string, colour: Color3) {
 
 export interface ShipExhaust {
   /** Apply the latest achieved outputs (call every frame; `nowMs` drives a small flicker). */
-  update(jets: readonly ExhaustJet[], nowMs: number, redline?: boolean): void;
+  update(
+    jets: readonly ExhaustJet[],
+    nowMs: number,
+    redline?: boolean,
+    /** How far the ship has gone dark, 0 to 1 (running-dark.ts). */
+    dark?: number,
+  ): void;
   /** Jet meshes created so far (emissive; add to a glow layer). */
   meshes(): AbstractMesh[];
   /** Hidden render owners plus placed handles for both stock and custom glow admission. */
@@ -773,9 +796,11 @@ export function createShipExhaust(
   }
 
   let lastMs: number | undefined,
-    heat = 0;
+    heat = 0,
+    ember = 0;
+  const puff = cold.emissiveColor.clone();
   return {
-    update(jets, nowMs, redline = false) {
+    update(jets, nowMs, redline = false, dark = 0) {
       if (disposed) return;
       const next = advanceIonHeat(
         heat,
@@ -783,9 +808,12 @@ export function createShipExhaust(
         (nowMs - (lastMs ?? nowMs)) / 1000,
       );
       lastMs = nowMs;
-      if (next !== heat) {
+      if (next !== heat || dark !== ember) {
         heat = next;
-        ionColour(hot.emissiveColor, heat);
+        ember = dark;
+        emberColour(ionColour(hot.emissiveColor, heat), dark);
+        flow.density = toDark(1, EMBER_DENSITY, dark);
+        puff.scaleToRef(toDark(1, EMBER_LAMP, dark), cold.emissiveColor);
       }
       flow.phase = (nowMs * 0.014) % (Math.PI * 2);
       const stamp = ++updateStamp;
@@ -869,6 +897,12 @@ export function createShipExhaust(
           shapeWidth = 0.8 + 0.35 * Math.sqrt(t);
           shapeLength = 2 + 11 * t;
         }
+        if (dark && j.kind !== "rcs")
+          shapeLength = toDark(
+            shapeLength,
+            Math.min(shapeLength, EMBER_LENGTH),
+            dark,
+          );
         const w = j.radius * shapeWidth;
         const baseLen = j.radius * shapeLength;
         const timePhase = nowMs * 0.037;

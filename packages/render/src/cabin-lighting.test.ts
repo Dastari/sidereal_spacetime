@@ -170,3 +170,31 @@ test("detachStructure and attachStructure preserve cloned cabin materials across
   scene.dispose();
   engine.dispose();
 });
+test("a dark ship's rooms fall to low blue light and only people get a thin rim", () => {
+  const e = new NullEngine(),
+    scene = new Scene(e);
+  const wall = CreateBox("wall", {}, scene),
+    crew = CreateBox("crew", {}, scene),
+    mate = CreateBox("mate", {}, scene);
+  wall.metadata = { sheltered: true };
+  const scope = cabinLighting(scene, []);
+  scope.structure([wall]);
+  scope.actors([crew]);
+  scope.update(true);
+  scope.dim(0);
+  expect(scene.getLightByName("cabin-rim")).toBeNull();
+  const fill = scene.getLightByName("cabin-ceiling") as HemisphericLight;
+  const normal = fill.intensity;
+  scope.dim(1);
+  expect(fill.intensity).toBeLessThan(normal);
+  expect(crew.lightSources.map((l) => l.name)).toContain("cabin-rim");
+  expect(wall.lightSources.map((l) => l.name)).not.toContain("cabin-rim");
+  scope.actors([crew, mate]);
+  scope.update(true);
+  expect(mate.lightSources.map((l) => l.name)).toContain("cabin-rim");
+  scope.dim(0);
+  expect(fill.intensity).toBe(normal);
+  expect(scene.getLightByName("cabin-rim")!.isEnabled()).toBe(false);
+  scene.dispose();
+  e.dispose();
+});

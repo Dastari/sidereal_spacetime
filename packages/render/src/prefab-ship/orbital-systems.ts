@@ -1,8 +1,10 @@
 import { pressureLights } from "./pressure-light";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { fraction, type Playback } from "../orbital-motion";
+import { advanceDark, DARK_ROOM, toDark } from "./running-dark";
 
 /** Only accepted projections for the current visit. Component damage rows
  * exist on first HP loss and are private to the ship owner. */
@@ -10,6 +12,8 @@ export interface ShipSystems {
   shipId: string;
   revision: bigint;
   pressureWarnings?: readonly string[];
+  /** The ship runs dark (running-dark.ts). */
+  dark?: boolean;
   power?: {
     corePowered: boolean;
     brownout: boolean;
@@ -25,6 +29,12 @@ export interface ShipSystems {
   }[];
 }
 
+/** The warm strips along the floor carry the low blue light of a dark ship. */
+const strip = (m: PBRMaterial) => m.name.startsWith("emit_b");
+const low = Color3.FromArray(DARK_ROOM.low);
+const lowBlue = (from: Color3, amount: number, out: Color3) =>
+  Color3.LerpToRef(from, low, amount, out);
+
 /** One view owns its playback and authored materials. Never touch the
  * scene-wide prefab slot pool, remote ships, access indicators or exhaust. */
 export function shipSystems(
@@ -37,11 +47,19 @@ export function shipSystems(
     .lights.filter(
       (l) => l.isDescendantOf(root) && /:room-light:|:LT_pool_/.test(l.name),
     )
-    .map((light) => ({ light, intensity: light.intensity }));
+    .map((light) => ({
+      light,
+      intensity: light.intensity,
+      colour: light.diffuse.clone(),
+    }));
   const pools = new Map<StandardMaterial, number>();
   const emitters = new Map<
     PBRMaterial,
-    { intensity: number; screen?: PBRMaterial["albedoColor"] }
+    {
+      intensity: number;
+      colour: PBRMaterial["emissiveColor"];
+      screen?: PBRMaterial["albedoColor"];
+    }
   >();
   const meshes = root.getChildMeshes();
   const warning = pressureLights(meshes);
@@ -54,6 +72,7 @@ export function shipSystems(
     if (/^(emit_[abcgw]|scr_|SR_tex_bridge_scr)/.test(m.name)) {
       emitters.set(m, {
         intensity: m.emissiveIntensity,
+        colour: m.emissiveColor.clone(),
         screen: /^(scr_|SR_tex_bridge_scr)/.test(m.name)
           ? m.albedoColor.clone()
           : undefined,
@@ -74,8 +93,17 @@ export function shipSystems(
     screenAt = -Infinity,
     machineryAt = -Infinity,
     previousLevel = 1;
+  let runningDark = 0,
+    darkAt: number | undefined,
+    wasInside: boolean | undefined;
   const health = new Map<string, { hp: number; revision: bigint }>();
-  return (state: ShipSystems | undefined, now: number, reduced: boolean) => {
+  /** `inside`: the rooms are shown, not the hull from outside. */
+  return (
+    state: ShipSystems | undefined,
+    now: number,
+    reduced: boolean,
+    inside = true,
+  ) => {
     let warningChanged = false;
     if (previous !== state) {
       warningChanged = warning(state?.pressureWarnings);
@@ -85,6 +113,7 @@ export function shipSystems(
       if (changed) {
         hitAt = recoveryAt = screenAt = machineryAt = -Infinity;
         lastPower = undefined;
+        darkAt = undefined;
       }
       // Short gaps in own_ship_power during a delayed solver tick do not
       // imply a power cut. Reset the latch on a new visit or revision.
@@ -143,7 +172,20 @@ export function shipSystems(
     const load =
       power && ratedW > 0 ? fraction(power.generationW / ratedW) : undefined;
     const generating = power ? power.generationW > 0 : undefined;
+    // A ship seen for the first time shows as it is, without the fade.
+    runningDark = advanceDark(
+      runningDark,
+      !!state?.dark,
+      (now - (darkAt ?? -Infinity)) / 1000,
+      reduced,
+    );
+    darkAt = now;
+    // A room without air keeps its full warning light.
+    const rooms = state?.pressureWarnings?.length ? 0 : runningDark;
     const changed =
+      controls.dark !== runningDark ||
+      controls.darkRooms !== rooms ||
+      (runningDark > 0 && wasInside !== inside) ||
       controls.generating !== generating ||
       controls.load !== load ||
       previousLevel !== level ||
@@ -151,22 +193,44 @@ export function shipSystems(
       controls.paused !== reduced;
     if (!changed) return warningChanged;
     previousLevel = level;
+    wasInside = inside;
+    controls.dark = runningDark;
+    controls.darkRooms = rooms;
     controls.paused = reduced;
     controls.state = offline ? "off" : "running";
     controls.generating = generating;
     controls.load = load;
     controls.display = display;
     controls.supply = level;
-    for (const [pool, alpha] of pools) pool.alpha = offline ? 0 : alpha * level;
-    for (const { light, intensity } of lamps)
-      light.intensity = intensity * level;
-    for (const [material, { intensity, screen }] of emitters) {
+    for (const [pool, alpha] of pools) {
+      const share = toDark(1, DARK_ROOM.light, rooms);
+      pool.alpha = offline ? 0 : alpha * level * share;
+    }
+    for (const { light, intensity, colour } of lamps) {
+      light.intensity = intensity * level * toDark(1, DARK_ROOM.light, rooms);
+      lowBlue(colour, rooms, light.diffuse);
+    }
+    for (const [material, { intensity, colour, screen }] of emitters) {
       if (material.isFrozen) material.unfreeze();
       // Keep a little emergency visibility from room lights, but extinguish
       // the actual lenses when both generation and reserve are exhausted.
       material.emissiveIntensity = offline
         ? 0
-        : intensity * (screen ? display : level);
+        : intensity *
+          (screen ? display : level) *
+          (inside
+            ? toDark(
+                1,
+                screen
+                  ? DARK_ROOM.screen
+                  : strip(material)
+                    ? DARK_ROOM.strip
+                    : DARK_ROOM.lamp,
+                rooms,
+              )
+            : 1 - runningDark);
+      if (strip(material))
+        lowBlue(colour, inside ? rooms : 0, material.emissiveColor);
       // Screen glass also carries coloured pigment under the luminous ink.
       screen?.scaleToRef(Math.max(0.045, display), material.albedoColor);
     }

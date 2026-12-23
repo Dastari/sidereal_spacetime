@@ -238,6 +238,32 @@ it.each([false, true])(
   },
 );
 
+it("shrinks the flame to a short dull ember while the ship runs dark", async () => {
+  const h = exhaustScene(false);
+  try {
+    await h.ready();
+    const [jet, puff] = h.exhaust.meshes();
+    const hot = (jet.material as StandardMaterial).emissiveColor;
+    const cold = (puff.material as StandardMaterial).emissiveColor;
+    const before = {
+      length: jet.scaling.z,
+      hot: hot.clone(),
+      cold: cold.clone(),
+    };
+    h.exhaust.update(h.jets, 450, false, 1);
+    expect(jet.scaling.z).toBeLessThan(before.length / 3);
+    expect(hot.r).toBeGreaterThan(hot.b * 10);
+    expect(hot.r).toBeLessThan(0.6);
+    expect(cold.g).toBeLessThan(before.cold.g / 2);
+    h.exhaust.update(h.jets, 450, true, 1);
+    expect(hot.g).toBeLessThan(0.1);
+    h.exhaust.update(h.jets, 450, false, 0);
+    expect(cold).toEqual(before.cold);
+  } finally {
+    h.dispose();
+  }
+});
+
 it("applies the F3 experiment to current and later owners and restores clones immediately", async () => {
   const h = exhaustScene(false);
   const debug = createDebugFeatures(h.scene, []);

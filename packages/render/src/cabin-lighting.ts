@@ -9,6 +9,8 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Scene } from "@babylonjs/core/scene";
 import { isCabinVisual } from "./cabin-visibility";
 import { protectPbrLight } from "./pbr-light-budget";
+import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
+import { DARK_ROOM, toDark } from "./prefab-ship/running-dark";
 
 // Babylon cameras use the low 28 bits. Do not change camera visibility or
 // allocate a second shadow map for a roof only hidden by the cutaway.
@@ -45,6 +47,59 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
   fill.specular = Color3.Black();
   fill.groundColor = new Color3(0.23, 0.26, 0.33);
   protectPbrLight(fill, 0);
+  const normal = {
+      intensity: fill.intensity,
+      sky: fill.diffuse.clone(),
+      ground: fill.groundColor.clone(),
+    },
+    night = {
+      sky: Color3.FromArray(DARK_ROOM.fill),
+      ground: Color3.FromArray(DARK_ROOM.up),
+    };
+  let darkness = 0,
+    rim: DirectionalLight | undefined;
+  const forward = new Vector3();
+  /** Only people get the rim, and only while the rooms are dark. */
+  function rimPeople() {
+    if (!rim) return;
+    rim.includedOnlyMeshes = [
+      ...new Set(
+        crew
+          .filter((m) => !m.isDisposed())
+          .map((m) => (m instanceof InstancedMesh ? m.sourceMesh : m)),
+      ),
+    ];
+  }
+  function dim(amount: number) {
+    if (amount && !rim) {
+      const { colour } = DARK_ROOM.rim;
+      rim = new DirectionalLight("cabin-rim", Vector3.Down(), scene);
+      rim.diffuse = Color3.FromArray(colour);
+      rim.specular = Color3.FromArray(colour);
+      rim.shadowEnabled = false;
+      protectPbrLight(rim, 1);
+      rimPeople();
+    }
+    if (rim && amount) {
+      // From behind the subject, whichever way the camera looks.
+      scene.activeCamera?.getDirectionToRef(
+        Vector3.Forward(scene.useRightHandedSystem),
+        forward,
+      );
+      forward.y = 0;
+      if (forward.lengthSquared() < 1e-6) forward.set(0, 0, 1);
+      forward.normalize();
+      rim.direction.set(-forward.x, -DARK_ROOM.rim.lift, -forward.z);
+    }
+    if (amount === darkness) return;
+    darkness = amount;
+    fill.intensity = toDark(normal.intensity, DARK_ROOM.fillIntensity, amount);
+    Color3.LerpToRef(normal.sky, night.sky, amount, fill.diffuse);
+    Color3.LerpToRef(normal.ground, night.ground, amount, fill.groundColor);
+    if (!rim) return;
+    rim.intensity = DARK_ROOM.rim.intensity * amount;
+    rim.setEnabled(amount > 0);
+  }
   for (const light of exterior) light.excludeWithLayerMask |= COVERED;
   let deck: AbstractMesh[] = [],
     deckSet = new Set<AbstractMesh>(),
@@ -267,6 +322,7 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
     },
     actors(meshes: AbstractMesh[]) {
       crew = meshes;
+      rimPeople();
       dirty = true;
     },
     refresh() {
@@ -276,5 +332,7 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
       dirty = true;
     },
     update,
+    /** 0: normal room light, 1: the low blue light of a ship that runs dark. */
+    dim,
   };
 }

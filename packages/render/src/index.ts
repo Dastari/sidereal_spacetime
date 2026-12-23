@@ -2165,6 +2165,7 @@ async function buildWorld(
       )
     )
       fastSnapshot?.invalidate();
+    deckLight.dim(prefabView?.darkRooms?.() ?? 0);
     // Per-actuator exhaust from the achieved allocation (own ship; FLIGHT-IFCS).
     prefabView?.updateExhaust(
       state.flightActuators ?? [],

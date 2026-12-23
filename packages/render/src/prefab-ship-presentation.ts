@@ -47,6 +47,8 @@ export interface PrefabShipViewHandle {
   /** Progressively compile shaders on inactive view banks without blocking startup or switches. */
   warmInactiveBank?(budget?: number): boolean;
   updateSystems: ReturnType<typeof shipSystems>;
+  /** How far its rooms have fallen to the low blue light, 0 to 1. */
+  darkRooms?(): number;
   /** Animate door leaves (airlock outer door from the EVA cycle, interior doors on approach). */
   updateDoors(input: import("./prefab-ship/doors").DoorUpdate): void;
   /** Wall button lights and press flashes by button device id (ship logic). */
@@ -422,15 +424,18 @@ export async function loadPrefabShipPresentation(
         ? createPrefabExhaustBuffer(doc, catalog)
         : undefined;
     let lastLitCount = -1;
-    const handle: PrefabShipViewHandle = {
-      updateSystems: shipSystems(
-        view.root,
-        controls,
-        doc.mounts.reduce(
-          (sum, m) => sum + (catalog.get(m.component)?.powerGenerationW ?? 0),
-          0,
-        ),
+    const systems = shipSystems(
+      view.root,
+      controls,
+      doc.mounts.reduce(
+        (sum, m) => sum + (catalog.get(m.component)?.powerGenerationW ?? 0),
+        0,
       ),
+    );
+    const handle: PrefabShipViewHandle = {
+      updateSystems: (state, now, reduced) =>
+        systems(state, now, reduced, interior),
+      darkRooms: () => controls.darkRooms ?? 0,
       setFlightScale: detail?.update,
       setDormant(dormant) {
         // The render target belongs to the scene, outside the disabled ship tree.
@@ -519,7 +524,7 @@ export async function loadPrefabShipPresentation(
           if (jet.throttle > (thrustByMount.get(mount) ?? 0))
             thrustByMount.set(mount, jet.throttle);
         }
-        exhaust.update(jets, nowMs, controls.redline);
+        exhaust.update(jets, nowMs, controls.redline, controls.dark);
         // Review diagnostics: lit jet count on the canvas (changes only when the count changes).
         const litCount =
           typeof exhaust.litCount === "function"
