@@ -2,7 +2,11 @@
  * Walking between a station and a ship at one of its berths (issue #490): the way through a collar,
  * and the hull of a ship that stands in a bay. It is one more part of `StationPassages`, so there is one walker for ships, stations and the way between them.
  */
-import type { StationPlan, StationPoint } from "@sidereal/content/station-plan";
+import type {
+  StationBerth,
+  StationPlan,
+  StationPoint,
+} from "@sidereal/content/station-plan";
 import type { DeckColliderSegment } from "./construction-collision";
 import {
   EVA,
@@ -11,6 +15,7 @@ import {
   worldToShip,
   type EvaShipModel,
 } from "./eva";
+import { stationChamber, stationHatches } from "./station-airlock";
 import {
   STATION_DOCKING,
   berthFrame,
@@ -61,31 +66,71 @@ export const stationToShip = (
 
 type Extra = ReturnType<NonNullable<StationPassages["extra"]>>;
 
+/** The chambers behind the hatches of a plan, as if no ship were there. */
+const chambers = new WeakMap<
+  StationPlan,
+  {
+    berthId: string;
+    pose: { x: number; y: number };
+    floors: Floors;
+    segments: Segments;
+  }[]
+>();
+function chambersOf(plan: StationPlan) {
+  let found = chambers.get(plan);
+  if (!found) {
+    found = stationHatches(plan).map((hatch) => {
+      const f = berthFrame(plan, hatch);
+      return {
+        berthId: hatch.id,
+        pose: { x: f.at[0], y: f.at[1] },
+        ...chamberFloor(f, hatch),
+      };
+    });
+    chambers.set(plan, found);
+  }
+  return found;
+}
+
 /**
  * The hatches that are open and the collision that held ships bring to the dock deck, for
  * `StationPassages`: add `doors` to the open doors and `extra` to the other lanes' collision.
+ * `airlocks`: hatches whose inner door is open for people while no ship is there.
  */
 export function berthPassages(
   plan: StationPlan,
   ships: readonly BerthedShip[],
+  airlocks: ReadonlySet<string> = NONE,
 ) {
   const dock = stationDockDeck(plan);
-  const parts = ships.flatMap((ship) => {
-    const berth = plan.berths.find(({ id }) => id === ship.berthId);
-    if (!berth || (ship.kind !== "bay" && !ship.open)) return [];
-    return [
-      {
-        pose: ship.pose,
-        ...(ship.kind === "bay"
-          ? { floors: [], segments: hullWalls(ship) }
-          : walkway(berthFrame(plan, berth), ship)),
-      },
-    ];
-  });
-  return {
-    doors: ships
+  // Until the collar is out, whoever is in the chamber stands in the chamber.
+  const tubes = new Set(
+    ships
       .filter(({ kind, open }) => open && kind !== "bay")
-      .map(({ berthId }) => berthId),
+      .map((s) => s.berthId),
+  );
+  const parts: {
+    pose: { x: number; y: number };
+    floors: Floors;
+    segments: Segments;
+  }[] = [
+    ...chambersOf(plan).filter(({ berthId }) => !tubes.has(berthId)),
+    ...ships.flatMap((ship) => {
+      const berth = plan.berths.find(({ id }) => id === ship.berthId);
+      if (!berth || (ship.kind !== "bay" && !ship.open)) return [];
+      return [
+        {
+          pose: ship.pose,
+          ...(ship.kind === "bay"
+            ? { floors: [], segments: hullWalls(ship) }
+            : walkway(berthFrame(plan, berth), ship)),
+        },
+      ];
+    }),
+  ];
+  const held = new Set(ships.map(({ berthId }) => berthId));
+  return {
+    doors: [...tubes, ...[...airlocks].filter((id) => !held.has(id))],
     extra(deck: number, at?: { x: number; y: number }): Extra {
       if (deck !== dock || !parts.length) return {};
       // A step near one berth never needs another.
@@ -130,12 +175,50 @@ export function withBerthPassages(
 }
 
 type Segments = DeckColliderSegment[];
+type Floors = StationPoint[][];
+const NONE: ReadonlySet<string> = new Set();
 
-function walkway(f: BerthFrame, ship: BerthedShip) {
-  const { porchDepthM: depth, porchHalfM, tubeHalfM: h } = STATION_DOCKING;
-  const { shiftM: s, collarM: end } = ship;
-  const lo = Math.min(0, s) - porchHalfM,
-    hi = Math.max(0, s) + porchHalfM;
+/** Porch and tube up to the outer door, which people on their feet never pass. */
+function chamberFloor(f: BerthFrame, hatch: StationBerth) {
+  const { halfM, porchM, tubeHalfM: h, endM } = stationChamber(hatch.kind),
+    w = BERTH_DOOR_HALF_M,
+    { p, box } = berthPoints(f),
+    wall = (name: string, a: StationPoint, b: StationPoint) => ({
+      id: `berth:${hatch.id}:${name}`,
+      a,
+      b,
+      halfWidthM: STATION_WALL_HALF_M,
+    });
+  const tube = endM > porchM;
+  return {
+    floors: [
+      box(-w, w, -0.5, 0.5),
+      box(-halfM, halfM, 0, porchM),
+      ...(tube ? [box(-h, h, porchM - 0.5, endM)] : []),
+    ],
+    segments: [
+      ...(halfM > w
+        ? [
+            wall("wall-l", p(-halfM, 0), p(-w, 0)),
+            wall("wall-r", p(w, 0), p(halfM, 0)),
+          ]
+        : []),
+      wall("side-l", p(-halfM, 0), p(-halfM, porchM)),
+      wall("side-r", p(halfM, 0), p(halfM, porchM)),
+      ...(tube
+        ? [
+            wall("front-l", p(-halfM, porchM), p(-h, porchM)),
+            wall("front-r", p(h, porchM), p(halfM, porchM)),
+            wall("tube-l", p(-h, porchM), p(-h, endM)),
+            wall("tube-r", p(h, porchM), p(h, endM)),
+          ]
+        : []),
+      wall("end", p(-h, endM), p(h, endM)),
+    ],
+  };
+}
+/** Points and boxes measured along the wall and out from it. */
+function berthPoints(f: BerthFrame) {
   const p = (along: number, out: number): StationPoint => [
     f.at[0] + f.along[0] * along + f.out[0] * out,
     f.at[1] + f.along[1] * along + f.out[1] * out,
@@ -145,6 +228,15 @@ function walkway(f: BerthFrame, ship: BerthedShip) {
     // Counter-clockwise, like every floor of a station.
     return f.along[0] * f.out[1] - f.along[1] * f.out[0] > 0 ? c : c.reverse();
   };
+  return { p, box };
+}
+
+function walkway(f: BerthFrame, ship: BerthedShip) {
+  const { porchDepthM: depth, porchHalfM, tubeHalfM: h } = STATION_DOCKING;
+  const { shiftM: s, collarM: end } = ship;
+  const lo = Math.min(0, s) - porchHalfM,
+    hi = Math.max(0, s) + porchHalfM;
+  const { p, box } = berthPoints(f);
   const w = BERTH_DOOR_HALF_M,
     wall = (name: string, a: StationPoint, b: StationPoint) => ({
       id: `berth:${ship.berthId}:${name}`,

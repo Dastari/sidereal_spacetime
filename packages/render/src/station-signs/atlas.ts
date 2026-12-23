@@ -214,7 +214,15 @@ function polygon(c: Paint, ...p: number[]) {
 const atlasSize = (part?: SignAtlasPart) =>
   part && new Set(part.letters).size <= 24 ? SIZE / 2 : SIZE;
 
-/** Draws the atlas. Call it after the two fonts have loaded. */
+/** Is the typeface of the signs here? Ours is narrower than what stands in. */
+export function signFontReady(c: Paint) {
+  c.font = LABEL(EM.stencil);
+  const width = c.measureText("P")?.width,
+    own = signFontMetrics.label.advance.P * EM.stencil;
+  return width === undefined || Math.abs(width - own) < own * 0.02;
+}
+
+/** Draws the atlas. The places in it are the same with every typeface. */
 export function drawSignAtlas(
   c: Paint,
   part?: SignAtlasPart,
@@ -310,7 +318,10 @@ export function drawSignAtlas(
       const w = Math.ceil(advance[char] * em) + side * 2,
         h = up + down;
       const at = cell(w, h);
-      c.fillText(char, at.x + side, at.y + up);
+      // A wider letter of another typeface would run into the next cell, and
+      // the letter there would then show a slice of this one.
+      const room = Math.ceil(advance[char] * em);
+      c.fillText(char, at.x + side, at.y + up, room);
       if (font === "stencil" && BRIDGED.has(char))
         c.clearRect(at.x + w / 2 - em * 0.022, at.y, em * 0.044, h);
       glyphs.set(font + char, {
@@ -347,8 +358,24 @@ export function createSignAtlas(scene: Scene, part?: SignAtlasPart) {
   texture.hasAlpha = true;
   texture.anisotropicFilteringLevel = 16;
   texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE;
-  const atlas = drawSignAtlas(texture.getContext() as unknown as Paint, part);
+  const paint = texture.getContext() as unknown as Paint;
+  const atlas = drawSignAtlas(paint, part);
   texture.update();
+  // The typeface may come after the signs. Every letter keeps its place, so
+  // only the picture is drawn again.
+  const fonts = globalThis.document?.fonts;
+  if (fonts?.addEventListener && !signFontReady(paint)) {
+    const again = () => {
+      if (!signFontReady(paint)) return;
+      fonts.removeEventListener("loadingdone", again);
+      drawSignAtlas(paint, part);
+      texture.update();
+    };
+    fonts.addEventListener("loadingdone", again);
+    texture.onDisposeObservable.addOnce(() =>
+      fonts.removeEventListener("loadingdone", again),
+    );
+  }
   return { texture, atlas };
 }
 

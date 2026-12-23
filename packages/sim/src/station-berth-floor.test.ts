@@ -7,7 +7,8 @@ import { prefabById } from "@sidereal/content/prefabs";
 import { prefabComponentCatalogFor } from "./prefab-catalog";
 import { evaExitThrough, prefabEvaModel, rotate } from "./eva";
 import { sweepDeckCircle } from "./construction-collision";
-import { fitBerth, shipDockProfile } from "./station-docking";
+import { hatchOffsets, hatchPlace, stationChamber } from "./station-airlock";
+import { berthFrame, fitBerth, shipDockProfile } from "./station-docking";
 import {
   CLOSED_PASSAGES,
   stationStructure,
@@ -101,8 +102,45 @@ it("has a solid wall while the collar is not out", () => {
   expect(at[1]).toBeLessThan(137.7);
   const shut = passages([ship]);
   expect(shut.doors.size).toBe(0);
-  expect(shut.extra!(2)).toEqual({});
+  expect(shut.extra!(1)).toEqual({});
 });
+
+it.each(["N2", "L1", "EVA", "EVA-S"])(
+  "lets people into the chamber of %s and no further, while its inner door is open (#772)",
+  (id) => {
+    const hatch = plan.berths.find((berth) => berth.id === id)!,
+      f = berthFrame(plan, hatch),
+      { endM } = stationChamber(hatch.kind);
+    const walkOut = (open: boolean) => {
+      const { doors, extra } = berthPassages(
+          plan,
+          [],
+          new Set(open ? [id] : []),
+        ),
+        ways = { doors: new Set(doors), extra };
+      let at: StationPoint = [f.at[0] - f.out[0] * 2, f.at[1] - f.out[1] * 2];
+      for (let i = 0; i < 60; i++) {
+        const frame = stationDeckFrame(station, "s", 2, ways, {
+          x: at[0],
+          y: at[1],
+        })!;
+        at = sweepDeckCircle(
+          frame,
+          { ...frame, position: at },
+          [f.out[0] * 0.2, f.out[1] * 0.2],
+          0.3,
+        ).position;
+      }
+      return at;
+    };
+    const { out } = hatchOffsets(f, walkOut(true));
+    expect(out).toBeGreaterThan(endM - 0.7);
+    expect(out).toBeLessThan(endM);
+    const [x, y] = walkOut(true);
+    expect(hatchPlace(plan, hatch, { deck: 2, x, y })).toBe("chamber");
+    expect(hatchOffsets(f, walkOut(false)).out).toBeLessThan(0);
+  },
+);
 
 it("ends the collar at a shut ship door, with floor to stand on", () => {
   const ship = {

@@ -67,7 +67,9 @@ it("draws no guns, pylons and lamps for a player on the station", () => {
   // Beside a window: the collars, and the fields in the mouths of the hangars.
   expect(view.update(now, origin, 0, false, "docked")).toBe(true);
   expect(drawn()).toEqual(
-    outside.filter((name) => name !== "station-dock-solids"),
+    outside.filter(
+      (name) => name !== "station-dock-solids" && !name.startsWith("hatch-"),
+    ),
   );
   expect(drawn().some((name) => name.startsWith("collar-"))).toBe(true);
   const bays = plan.berths.filter(({ kind }) => kind === "bay").length;
@@ -163,6 +165,54 @@ it("brings the collar out once the clamps hold the ship", () => {
   expect(sleeve().position.z).toBeCloseTo(-3, 6);
   view.update(state({ ...at("docked"), inside: true }), origin, 10);
   expect(scene.getMeshByName("collar-N2-lid")!.isEnabled()).toBe(false);
+});
+
+it("runs a hatch as an airlock: its outer door opens only with the air out (#772)", () => {
+  const view = createStationDockingView(scene),
+    drawn = () =>
+      scene.meshes.filter((mesh) => mesh.isEnabled()).map(({ name }) => name),
+    at = (seconds: number, phase?: string, berthId = "N2", ships = 0) =>
+      view.update(
+        state({
+          inside: true,
+          hatches: phase ? [{ berthId, phase }] : [],
+          ships: ships
+            ? [{ berthId, phase: "docked", collarM: 6, shiftM: 0 }]
+            : [],
+        }),
+        origin,
+        seconds,
+        false,
+        "docked",
+      ),
+    door = (id = "N2") => scene.getMeshByName(`hatch-${id}-door`)!;
+  at(0);
+  expect(drawn().some((name) => name.startsWith("hatch-"))).toBe(false);
+  expect(at(1, "open")).toBe(true);
+  expect(drawn()).toContain("hatch-N2-door");
+  at(2, "venting");
+  expect(door().scaling.x).toBe(1);
+  at(5, "space");
+  at(6, "space");
+  expect(door().scaling.x).toBeCloseTo(0.1);
+  at(7, "filling");
+  at(8, "filling");
+  expect(door().scaling.x).toBe(1);
+  // A ship that arrives has its own collar there.
+  at(9, "filling", "N2", 1);
+  expect(door().isEnabled()).toBe(false);
+  // A suit lock has walls of its own, and no lid while somebody is in it.
+  at(10, "venting", "EVA");
+  expect(drawn()).toEqual(
+    expect.arrayContaining(["hatch-EVA-body", "hatch-EVA-door"]),
+  );
+  expect(drawn()).not.toContain("hatch-EVA-quiet");
+  // In space a quiet lock is one piece.
+  view.update(state(), origin, 11);
+  expect(drawn().filter((name) => name.startsWith("hatch-"))).toEqual([
+    "hatch-EVA-quiet",
+    "hatch-EVA-S-quiet",
+  ]);
 });
 
 it("finds the top of the building for the roof numbers", () => {

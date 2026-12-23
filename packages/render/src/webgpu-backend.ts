@@ -32,6 +32,9 @@ export async function createWebGPUEngine(
     // Request the adapter's limits rather than the WebGPU defaults: per-stage uniform
     // buffers bound how many lights Babylon lets a material use under WebGPU.
     setMaximumLimits: true,
+    // Babylon keeps only what the adapter offers. Costs nothing until the
+    // performance window asks for the time a frame takes on the graphics card.
+    deviceDescriptor: { requiredFeatures: ["timestamp-query"] },
   });
   try {
     await engine.initAsync(

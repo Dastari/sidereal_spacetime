@@ -16,7 +16,7 @@ import {
   stationPowerAnswers,
   type StationSectionState,
 } from "@sidereal/sim/station-sections";
-import { visibleStationRooms } from "@sidereal/sim/station-visibility";
+import { shownStationRooms } from "@sidereal/sim/station-visibility";
 import {
   createStationClock,
   createStationDoorGuess,
@@ -155,6 +155,7 @@ export function createStationWaysLink(
     visit = "",
     feet = { deck: ways.zeroDeck, z: 0, linkId: "" },
     shown: number | undefined,
+    inView: ReadonlySet<string> = new Set(),
     lamps: {
       parts: (readonly Float32Array[])[];
       all: readonly Float32Array[];
@@ -327,8 +328,9 @@ export function createStationWaysLink(
         doors = doorsSeen(),
         rooms = new Set<string>();
       for (const d of decks)
-        for (const id of visibleStationRooms(station, d, x, y, doors))
+        for (const id of shownStationRooms(station, d, x, y, doors, inView))
           rooms.add(id);
+      inView = rooms;
       return { deck, rooms };
     },
     /** True when something drawn changed. */

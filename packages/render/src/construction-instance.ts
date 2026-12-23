@@ -498,8 +498,13 @@ export function createConstructionLighting(
     lastBias = Number.NaN,
     lastNormalBias = Number.NaN;
   const casterTransforms = createShadowCasterTransformCache();
+  // The shadow picture and its projection are a pair. Babylon would fit the
+  // projection to all casters again in every frame, also under an old picture.
+  let fit = true;
+  sun.needProjectionMatrixCompute = () => fit;
   const refreshCasterBounds = scene.onBeforeRenderObservable.add(() => {
     const sunEnabled = sun.isEnabled();
+    fit = true;
     if (
       !Object.is(sun.direction.x, lastDirX) ||
       !Object.is(sun.direction.y, lastDirY) ||
@@ -540,7 +545,9 @@ export function createConstructionLighting(
     // current too, so a view switch or ship rotation cannot change precision.
     const map = shadow.getShadowMap();
     const { dirty } = casterTransforms.update(map?.renderList ?? []);
-    if (dirty || shadowDirty) {
+    fit = dirty || shadowDirty;
+    if (fit) {
+      casterTransforms.refreshHidden();
       shadowDirty = false;
       if (map) {
         if (map.refreshRate !== RenderTargetTexture.REFRESHRATE_RENDER_ONCE)
