@@ -1,0 +1,289 @@
+import type { Rect } from "../../layout";
+import type { CanvasUI } from "../../toolkit";
+import { drawInputHint, hintWidth } from "../display/input-hint";
+import { drawText, textWidth } from "../display/text";
+import {
+  alpha,
+  clamp,
+  colors,
+  interaction,
+  local,
+  plate,
+  press,
+  rowHeight,
+  rule,
+  viewportOf,
+} from "./parts";
+import { popupPanel, type PlacedPopup, type PopupSide } from "./place";
+
+/** One thing the player can do with the object, possible or not. */
+export interface ActionTipRow {
+  readonly id: string;
+  readonly label: string;
+  /** The key that does it, such as "E". */
+  readonly key?: string;
+  readonly allowed: boolean;
+  /** Why not, in a few words. */
+  readonly why?: string;
+}
+export interface ActionTipProps {
+  /** The object on the screen. */
+  readonly anchor: Rect;
+  readonly name: string;
+  readonly rows: readonly ActionTipRow[];
+  /** Only the first possible action, for an object nobody asked for. */
+  readonly brief?: boolean;
+  /** The colour of whoever owns the object. */
+  readonly accent?: string;
+  /** What must stay in sight: the character, the crosshair, other panels. */
+  readonly avoid?: readonly Rect[];
+  /** The part of the screen that is free for it. */
+  readonly bounds?: Rect;
+  /** It takes no clicks: they belong to the weapon. */
+  readonly passive?: boolean;
+  readonly choose: (id: string) => void;
+}
+
+const GAP = 12;
+/** Of a bed that fills the screen, only the middle counts. */
+const ANCHOR = { w: 240, h: 180 };
+const SIDES: readonly PopupSide[] = ["right", "left", "top", "bottom"];
+const overlap = (a: Rect, b: Rect) =>
+  Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) *
+  Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+
+/**
+ * Beside the object, inside the screen and over nothing that must stay in
+ * sight. It keeps the side it had while that is about as good, so it does not
+ * swing around the object while the camera turns. Nothing for an object that is
+ * not on the screen.
+ */
+export function placeActionTip(
+  object: Rect,
+  size: { readonly w: number; readonly h: number },
+  bounds: Rect,
+  avoid: readonly Rect[] = [],
+  before?: PopupSide,
+): PlacedPopup | undefined {
+  const cx = object.x + object.w / 2,
+    cy = object.y + object.h / 2;
+  if (
+    !Number.isFinite(cx + cy) ||
+    cx < bounds.x ||
+    cy < bounds.y ||
+    cx > bounds.x + bounds.w ||
+    cy > bounds.y + bounds.h
+  )
+    return undefined;
+  const w = Math.min(object.w, ANCHOR.w),
+    h = Math.min(object.h, ANCHOR.h),
+    a = { x: cx - w / 2, y: cy - h / 2, w, h },
+    margin = 8,
+    slack = (size.h - Math.max(0, a.h)) / 2;
+  let best: { placed: PlacedPopup; cost: number } | undefined;
+  for (const [i, side] of SIDES.entries()) {
+    const sideways = side === "right" || side === "left";
+    for (const slide of [0, -1, 1]) {
+      const wanted = sideways
+        ? {
+            x: side === "right" ? a.x + a.w + GAP : a.x - GAP - size.w,
+            y: cy - size.h / 2 + slide * Math.max(size.h / 2 - 16, slack),
+          }
+        : {
+            x: cx - size.w / 2 + slide * (size.w / 2 - 20),
+            y: side === "bottom" ? a.y + a.h + GAP : a.y - GAP - size.h,
+          };
+      const rect = {
+        x: Math.round(
+          clamp(
+            wanted.x,
+            bounds.x + margin,
+            bounds.x + bounds.w - margin - size.w,
+          ),
+        ),
+        y: Math.round(
+          clamp(
+            wanted.y,
+            bounds.y + margin,
+            bounds.y + bounds.h - margin - size.h,
+          ),
+        ),
+        w: size.w,
+        h: size.h,
+      };
+      const cost =
+        // Pushed back into the screen, it lies over the object itself.
+        overlap(rect, a) * 2 +
+        avoid.reduce((sum, r) => sum + overlap(rect, r), 0) * 3 +
+        (side === before ? 0 : 900) +
+        i * 60 +
+        Math.abs(slide) * 200;
+      if (best && best.cost <= cost) continue;
+      const along = (at: number, from: number, length: number) =>
+        clamp(at, from + 14, from + length - 14);
+      best = {
+        cost,
+        placed: {
+          rect,
+          side,
+          arrow: sideways
+            ? {
+                x: side === "left" ? rect.x + rect.w : rect.x,
+                y: along(cy, rect.y, rect.h),
+              }
+            : {
+                x: along(cx, rect.x, rect.w),
+                y: side === "top" ? rect.y + rect.h : rect.y,
+              },
+        },
+      };
+    }
+  }
+  return best?.placed;
+}
+
+const PAD = 10,
+  KEY = 20,
+  HEAD = 26,
+  SMALL = 13;
+/** Rows that show: one for a glance, all when the player asked. */
+const shown = ({ rows, brief }: Pick<ActionTipProps, "rows" | "brief">) => {
+  if (!brief) return rows;
+  const first = rows.find((row) => row.allowed) ?? rows[0];
+  return first ? [first] : [];
+};
+
+export function actionTipSize(
+  ui: CanvasUI,
+  props: Pick<ActionTipProps, "name" | "rows" | "brief">,
+) {
+  const rows = shown(props),
+    row = rowHeight(ui, 28),
+    keys = Math.max(
+      0,
+      ...rows.map(({ key }) => (key ? hintWidth(ui, key, KEY) + 8 : 0)),
+    ),
+    more = props.brief ? props.rows.length - rows.length : 0;
+  const w = Math.max(
+    props.brief ? 0 : textWidth(ui, props.name, SMALL),
+    ...rows.map(
+      ({ label, allowed, why }) =>
+        keys +
+        textWidth(ui, label, 15) +
+        (!allowed && why ? textWidth(ui, why, SMALL) + 18 : 0),
+    ),
+  );
+  return {
+    w: Math.min(
+      Math.ceil(
+        w + PAD * 2 + (more ? textWidth(ui, `+${more}`, SMALL) + 12 : 0),
+      ),
+      ui.width - 16,
+    ),
+    h: rows.length * row + (props.brief ? 6 : HEAD + 8),
+    row,
+    keys,
+    more,
+  };
+}
+
+/**
+ * The actions of an object, beside it. Everything it offers is there; what is
+ * not possible now is grey and says why. Returns the area it covers, or nothing
+ * when the object is out of the picture or offers nothing.
+ */
+export function drawActionTip(
+  ui: CanvasUI,
+  id: string,
+  props: ActionTipProps,
+): Rect | undefined {
+  const rows = shown(props);
+  if (!rows.length) return undefined;
+  const { w, h, row, keys, more } = actionTipSize(ui, props),
+    state = local<{ side?: PopupSide }>(ui, id, () => ({})),
+    placed = placeActionTip(
+      props.anchor,
+      { w, h },
+      props.bounds ?? viewportOf(ui),
+      props.avoid,
+      state.side,
+    );
+  if (!placed) return undefined;
+  state.side = placed.side;
+  const { rect } = placed,
+    accent = props.accent ?? colors.primary;
+  const paint = () => {
+    popupPanel(ui, rect, { placed, tone: accent });
+    let y = rect.y + 3;
+    if (!props.brief) {
+      drawText(ui, props.name, rect.x + PAD, y + 5, {
+        size: SMALL,
+        color: accent,
+        width: rect.w - PAD * 2,
+      });
+      rule(ui, rect.x + PAD, y + HEAD - 2, rect.w - PAD * 2);
+      y += HEAD;
+    }
+    for (const { id: action, label, key, allowed, why } of rows) {
+      const name = `${id}-${action}`,
+        at = { x: rect.x + 4, y, w: rect.w - 8, h: row },
+        live = allowed && !props.passive,
+        on = interaction(ui, name, !live);
+      if (live) plate(ui, at, on);
+      const left = rect.x + PAD,
+        end = rect.x + rect.w - PAD;
+      if (key)
+        drawInputHint(ui, left, y + (row - KEY) / 2, key, {
+          size: KEY,
+          pressed: on.pressed,
+          disabled: !allowed,
+          color: allowed ? colors.text : undefined,
+        });
+      const reason =
+          !allowed && why
+            ? drawText(ui, why, end, y + (row - SMALL) / 2 - 1, {
+                size: SMALL,
+                color: colors.warning,
+                align: "right",
+                width: (rect.w - PAD * 2 - keys) * 0.6,
+              }) + 18
+            : 0,
+        extra = more
+          ? drawText(ui, `+${more}`, end, y + (row - SMALL) / 2 - 1, {
+              size: SMALL,
+              color: colors.textSecondary,
+              align: "right",
+            }) + 12
+          : 0;
+      drawText(ui, label, left + keys, y + (row - 15) / 2 - 1, {
+        size: 15,
+        color: allowed ? colors.text : alpha(colors.textSecondary, 0.72),
+        width: end - left - keys - reason - extra,
+      });
+      if (!props.passive)
+        press(
+          ui,
+          name,
+          at,
+          {
+            label,
+            description: why,
+            disabled: !allowed,
+          },
+          () => props.choose(action),
+        );
+      y += row;
+    }
+  };
+  if (props.passive)
+    // Drawn without controls, and clicks go through to the scene.
+    ui.overlay({
+      id,
+      capture: false,
+      rect,
+      dismiss: () => {},
+      draw: paint,
+    });
+  else paint();
+  return rect;
+}
