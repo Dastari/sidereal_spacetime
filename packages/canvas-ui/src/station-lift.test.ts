@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { kitFixture } from "./kit/test-fixture";
 import {
   drawStationLiftPanel,
+  drawStationStaffButton,
   stationLiftPanelHeight,
   stationLiftStatus,
   stationWayNotice,
@@ -60,6 +61,33 @@ it("lets a rider choose the deck they left while the cabin moves", () => {
   kit.paint();
   kit.click("station-lift-west-3");
   expect(choose.mock.calls).toEqual([[3]]);
+});
+
+it("lets staff lock a door and close a gate, and undo it", () => {
+  const set = vi.fn();
+  let control = { kind: "door" as "door" | "gate", id: "d", shut: false };
+  kit.ui.draw = () =>
+    drawStationStaffButton(
+      kit.ui,
+      { x: 20, y: 20, w: 170, h: 40 },
+      control,
+      set,
+    );
+  const label = () => {
+    kit.paint();
+    return kit.find(`station-staff-${control.kind}-d`).a11y?.label;
+  };
+  expect(label()).toBe("Lock door");
+  kit.click("station-staff-door-d");
+  expect(set).toHaveBeenLastCalledWith(control, true);
+  control = { ...control, shut: true };
+  expect(label()).toBe("Unlock door");
+  kit.click("station-staff-door-d");
+  expect(set).toHaveBeenLastCalledWith(control, false);
+  control = { kind: "gate", id: "d", shut: false };
+  expect(label()).toBe("Close gate");
+  control = { ...control, shut: true };
+  expect(label()).toBe("Open gate");
 });
 
 it("says what the lift is doing", () => {

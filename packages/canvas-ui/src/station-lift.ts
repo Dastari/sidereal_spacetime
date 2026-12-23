@@ -1,3 +1,4 @@
+import { drawButton } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
 import { drawText } from "./kit/display/text";
 import type { Rect } from "./layout";
@@ -87,6 +88,43 @@ export function drawStationLiftPanel(
     );
   });
   return r;
+}
+
+/** A lock or gate that staff can work from where they stand. */
+export interface StationStaffControl {
+  kind: "door" | "gate";
+  id: string;
+  /** Locked, or the gate is closed. */
+  shut: boolean;
+}
+export function stationStaffLabel({ kind, shut }: StationStaffControl) {
+  if (kind === "gate") return shut ? "Open gate" : "Close gate";
+  return shut ? "Unlock door" : "Lock door";
+}
+export function drawStationStaffButton(
+  ui: CanvasUI,
+  r: Rect,
+  control: StationStaffControl,
+  set: (control: StationStaffControl, shut: boolean) => void,
+) {
+  const { kind, id, shut } = control;
+  drawButton(
+    ui,
+    `station-staff-${kind}-${id}`,
+    stationStaffLabel(control),
+    r,
+    () => set(control, !shut),
+    {
+      icon: shut ? "unlock" : "lock",
+      align: "center",
+      fontSize: 15,
+      a11y: {
+        description: shut
+          ? "Visitors may pass again"
+          : "Visitors stay outside; anybody may walk out",
+      },
+    },
+  );
 }
 
 /** What a door, gate or lift landing tells the person in front of it. */

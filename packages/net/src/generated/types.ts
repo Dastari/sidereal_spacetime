@@ -2556,6 +2556,9 @@ export type OwnStationConveyorLanes = __Infer<typeof OwnStationConveyorLanes>;
 export const OwnStationConveyorParcels = __t.object("OwnStationConveyorParcels", {});
 export type OwnStationConveyorParcels = __Infer<typeof OwnStationConveyorParcels>;
 
+export const OwnStationRole = __t.object("OwnStationRole", {});
+export type OwnStationRole = __Infer<typeof OwnStationRole>;
+
 export const OwnStationVisit = __t.object("OwnStationVisit", {});
 export type OwnStationVisit = __Infer<typeof OwnStationVisit>;
 
@@ -4663,6 +4666,13 @@ export const StationPlanHost = __t.object("StationPlanHost", {
   updatedMicros: __t.u64(),
 });
 export type StationPlanHost = __Infer<typeof StationPlanHost>;
+
+export const StationRole = __t.object("StationRole", {
+  characterId: __t.string(),
+  stationId: __t.string(),
+  role: __t.string(),
+});
+export type StationRole = __Infer<typeof StationRole>;
 
 export const StationRoomFight = __t.object("StationRoomFight", {
   id: __t.string(),
