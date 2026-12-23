@@ -298,6 +298,9 @@ void (async () => {
       await new Promise((done) => setTimeout(done, 50));
       hull();
     }
+    // Its far version is measured in small steps.
+    while (outside && !scene.getMeshByName("station-exterior:far")) hull();
+    hull();
     await moor(ships, outside);
     const builtMs = performance.now() - from;
     await armoury.ready();
