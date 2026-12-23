@@ -165,6 +165,22 @@ export const crewStudyUrl = (file: string) => {
     file.split("/").map(encodeURIComponent).join("/")
   );
 };
+export const FLIGHTLINE_REVISION = "flightline-r005";
+
+/** Same study identity and rest rig. Keep the lying hair cuts and facial
+ * accessories on their original, immutable exports. */
+export function flightlineUrl(file: string) {
+  const arsenal = arsenalPackUrl(file);
+  if (arsenal) return arsenal;
+  if (
+    !/^parts\/[a-z]+\/(armor|uniform|gloves|boots|belt|headwear|back|visor|hair|groom)\.[a-z0-9_.]+@(all|wide|narrow)(#(full|cap|fringe)(@seated)?)?\.glb$/.test(
+      file,
+    )
+  )
+    return;
+  const revision = crewAdditionRevision(file) ?? FLIGHTLINE_REVISION;
+  return `/assets/crew/${revision}/${file.replace(/[@#]/g, "-")}.pack`;
+}
 /** Catalogue key of a crew item's model. */
 export const studyItemKey = (crewItemId: string) =>
   `item.${crewItemId === "medkit" ? "med_kit" : crewItemId.replace(/-/g, "_")}`;

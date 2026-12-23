@@ -202,6 +202,9 @@
     60, 4, 132, 92
   ],
   "/assets/crew/field-items-r001/icons/drone.png?v=ec9079d1": [4, 18, 92, 78],
+  "/assets/crew/field-items-r001/icons/field_pack.png?v=486f22d5": [
+    14, 24, 274, 360
+  ],
   "/assets/crew/field-items-r001/icons/flashlight.png?v=3e82332e": [
     9, 11, 183, 85
   ],
@@ -505,7 +508,6 @@
   "/assets/crew/wardrobe/r001/icons/uniform-security.png?revision=r001": [
     62, 28, 194, 232
   ],
-  "/assets/equipment/icons/utility-backpack.png": [48, 35, 202, 230],
   "/assets/equipment/parts-r001/icons/alloy-sheet.png": [5, 12, 123, 116],
   "/assets/equipment/parts-r001/icons/battery-cell.png": [23, 5, 105, 123],
   "/assets/equipment/parts-r001/icons/drone-frame.png": [5, 27, 123, 101],

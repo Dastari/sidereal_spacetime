@@ -50,17 +50,25 @@ describe("one model per item", () => {
     }
   });
 
+  it("shows an item from before its definition named a model as the model of today", () => {
+    for (const { d, m } of modelled) {
+      if (!d.crewItemId) continue;
+      const old = { ...d, crewItemId: undefined, iconUrl: undefined };
+      expect(itemModel(old)?.near, d.id).toBe(m.near);
+      expect(itemModelIcon(old), d.id).toBe(m.icon);
+    }
+  });
+
   it("bakes each picture from the model it stands for", () => {
     for (const { d, m } of modelled) {
-      // The backpack's picture is on the sheet of worn gear; a packed box shows its contents. Our
-      // own guns come with pictures of their own.
-      if (!m?.key || m.packed || gunItem(d.id)) continue;
+      // A packed box shows its contents. Our own guns come with pictures of their own.
+      if (!m || m.packed || gunItem(d.id)) continue;
       expect(m.icon, `${d.id} has no picture of its model`).toBeDefined();
       expect(sha(file(m.icon!)), d.id).toBe(icons[m.key].sha256);
       expect(
         icons[m.key].model,
         `${d.id}: run scripts/build_item_icons.py`,
-      ).toBe(m.item!.files.lod0.sha256);
+      ).toBe(sha(file(m.near)));
       expect(itemModelIcon(d)).toBe(m.icon);
     }
   });

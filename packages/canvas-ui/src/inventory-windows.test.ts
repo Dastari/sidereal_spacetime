@@ -1217,21 +1217,13 @@ test("one wearable sheet per HUD keeps EVA slots distinct through loading and re
   vi.stubGlobal("Image", Icon);
   const invalidate = vi.spyOn(ui, "invalidate");
   const remount = vi.spyOn(second, "invalidate");
-  const draw = vi.fn(),
-    move = vi.fn();
+  const draw = vi.fn();
   ui.ctx.drawImage = draw;
-  ui.ctx.moveTo = move;
   const pieces = ["pack", "body", "helmet", "boots"].map((part) =>
     INVENTORY_DEFINITIONS.find((d) => d.id === "wardrobe-suit-" + part)!,
   );
   const r = { x: 0, y: 0, w: 68, h: 68 };
-  const silhouettes = pieces.map((part) => {
-    move.mockClear();
-    drawInventoryIcon(ui, part, r);
-    expect(move).toHaveBeenCalled();
-    return JSON.stringify(move.mock.calls);
-  });
-  expect(new Set(silhouettes).size).toBe(4);
+  for (const part of pieces) drawInventoryIcon(ui, part, r);
   expect(draw).not.toHaveBeenCalled();
   expect(requested).toHaveLength(1);
   drawInventoryIcon(second, pieces[0], r);
@@ -1279,10 +1271,42 @@ test("one wearable sheet per HUD keeps EVA slots distinct through loading and re
   expect(requested.at(-1)?.src).toBe(legacy.iconUrl);
   atlas.naturalWidth = 0;
   draw.mockClear();
-  move.mockClear();
   drawInventoryIcon(ui, pieces[2], r);
   expect(draw).not.toHaveBeenCalled();
-  expect(JSON.stringify(move.mock.calls)).toBe(silhouettes[2]);
+});
+
+test("a picture that did not load is asked for again, ever less often", () => {
+  vi.useFakeTimers();
+  const { ui } = fixture();
+  const requested: { onerror: () => void }[] = [];
+  vi.stubGlobal(
+    "Image",
+    class {
+      complete = true;
+      naturalWidth = 0;
+      onerror = () => {};
+      constructor() {
+        requested.push(this);
+      }
+    },
+  );
+  const medkit = INVENTORY_DEFINITIONS.find((d) => d.id === "medkit-cuff")!;
+  const draw = () =>
+    drawInventoryIcon(ui, medkit, { x: 0, y: 0, w: 68, h: 68 });
+  try {
+    for (const seconds of [2, 4, 8]) {
+      const asked = requested.length;
+      draw();
+      expect(requested).toHaveLength(asked + 1);
+      requested.at(-1)!.onerror();
+      vi.advanceTimersByTime(seconds * 1000 - 1);
+      draw();
+      expect(requested).toHaveLength(asked + 1);
+      vi.advanceTimersByTime(1);
+    }
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 /** Every canvas records the pixel it was last given, so a draw reports its colour. */

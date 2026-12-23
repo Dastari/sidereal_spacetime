@@ -20918,6 +20918,18 @@
           "bytes": 364856
         }
       ]
+    },
+    {
+      "path": "assets/ci/field-pack-r001-lfs.tar.xz",
+      "bytes": 31104,
+      "sha256": "b54c3b93bb5b75f8052e69af3e9c95979f2209f0b6e25bf32328fd9b4a436c45",
+      "status": "Field pack icon rendered from the worn model, provisional; CI hydration only",
+      "objects": [
+        {
+          "sha256": "486f22d5f60187cb2c7f3428e75ab36e0d1f8db0ce4869aadace45400b3f9b34",
+          "bytes": 31068
+        }
+      ]
     }
   ]
 }
