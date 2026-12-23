@@ -492,12 +492,42 @@
   "/assets/crew/field-items-r001/icons/data_pad.png?v=98faf95a": [
     60, 4, 132, 92
   ],
+  "/assets/crew/field-items-r001/icons/drink_citrus_fizz.png?v=658a88f8": [
+    23, 4, 73, 92
+  ],
+  "/assets/crew/field-items-r001/icons/drink_coffee.png?v=ce65bf4a": [
+    19, 4, 77, 92
+  ],
+  "/assets/crew/field-items-r001/icons/drink_ring_tonic.png?v=b10cffaa": [
+    9, 4, 87, 92
+  ],
+  "/assets/crew/field-items-r001/icons/drink_tea.png?v=48ad3d2f": [
+    4, 13, 92, 83
+  ],
+  "/assets/crew/field-items-r001/icons/drink_water.png?v=9730ee43": [
+    30, 4, 66, 92
+  ],
   "/assets/crew/field-items-r001/icons/drone.png?v=ec9079d1": [4, 18, 92, 78],
   "/assets/crew/field-items-r001/icons/field_pack.png?v=035464b8": [
     14, 24, 274, 360
   ],
   "/assets/crew/field-items-r001/icons/flashlight.png?v=3e82332e": [
     9, 11, 183, 85
+  ],
+  "/assets/crew/field-items-r001/icons/food_bean_stew.png?v=d1dc3e4e": [
+    4, 17, 91, 79
+  ],
+  "/assets/crew/field-items-r001/icons/food_dumplings.png?v=3bc833fb": [
+    4, 8, 92, 88
+  ],
+  "/assets/crew/field-items-r001/icons/food_garden_wrap.png?v=f09e6541": [
+    4, 14, 92, 82
+  ],
+  "/assets/crew/field-items-r001/icons/food_noodle_bowl.png?v=c82ef647": [
+    4, 5, 92, 91
+  ],
+  "/assets/crew/field-items-r001/icons/food_ration_bar.png?v=403bdb70": [
+    4, 20, 92, 76
   ],
   "/assets/crew/field-items-r001/icons/grapple.png?v=cb22f25e": [
     9, 50, 183, 142

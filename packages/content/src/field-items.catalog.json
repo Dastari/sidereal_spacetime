@@ -1873,6 +1873,196 @@
         "metal": "plastic"
       },
       "fixedGlow": true
+    },
+    "item.drink_citrus_fizz": {
+      "files": {
+        "lod0": {
+          "file": "field/drink_citrus_fizz.glb",
+          "sha256": "e651ed775a99aeb89eb2f6afbd330b2e21680bf9903fedd44882a82d9cd5dd5c",
+          "bytes": 31316,
+          "tris": 630
+        },
+        "lod1": {
+          "file": "field/drink_citrus_fizz.lod1.glb",
+          "sha256": "c12d97593cc62aeffd2085b925dcf511798d3ca4313afd92f4996f173c16d692",
+          "bytes": 22864,
+          "tris": 374
+        }
+      },
+      "palette": {},
+      "families": {},
+      "fixedGlow": true
+    },
+    "item.drink_coffee": {
+      "files": {
+        "lod0": {
+          "file": "field/drink_coffee.glb",
+          "sha256": "6a89715efea4e6feb137d899bac4de5e49205f1ee4110e131116c60dc08bab4b",
+          "bytes": 22296,
+          "tris": 434
+        },
+        "lod1": {
+          "file": "field/drink_coffee.lod1.glb",
+          "sha256": "47f0123cd8fd9a82916bf0c2e4f1c75f60e76f6f4dccc6c90f1ca6e9415d7e52",
+          "bytes": 15588,
+          "tris": 254
+        }
+      },
+      "palette": {},
+      "families": {},
+      "fixedGlow": true
+    },
+    "item.drink_ring_tonic": {
+      "files": {
+        "lod0": {
+          "file": "field/drink_ring_tonic.glb",
+          "sha256": "32fe87a3622a8af95c6a196c7994d679f8ba74e6d81a29c4de247b237f1ab148",
+          "bytes": 32968,
+          "tris": 705
+        },
+        "lod1": {
+          "file": "field/drink_ring_tonic.lod1.glb",
+          "sha256": "231d6ed71872e118016cd9b12b427257ec0a2636cc478fa2fa7f6ee5b8a1a97b",
+          "bytes": 15676,
+          "tris": 328
+        }
+      },
+      "palette": {},
+      "families": {},
+      "fixedGlow": true
+    },
+    "item.drink_tea": {
+      "files": {
+        "lod0": {
+          "file": "field/drink_tea.glb",
+          "sha256": "fa158b5da8fd66527e2fe1b9a746d23f6d4d71a9580ca809e09267f19d51f3da",
+          "bytes": 27244,
+          "tris": 594
+        },
+        "lod1": {
+          "file": "field/drink_tea.lod1.glb",
+          "sha256": "bc48ca108f8194bd666709d097b085b2387db8a766859615f1da33eb5ff57dca",
+          "bytes": 17340,
+          "tris": 338
+        }
+      },
+      "palette": {},
+      "families": {},
+      "fixedGlow": true
+    },
+    "item.drink_water": {
+      "files": {
+        "lod0": {
+          "file": "field/drink_water.glb",
+          "sha256": "c502495211662676328a400f3efe99d92784df69aea24ee162273df4e185c1ff",
+          "bytes": 21364,
+          "tris": 566
+        },
+        "lod1": {
+          "file": "field/drink_water.lod1.glb",
+          "sha256": "05a052332403b4642c3bed992508e48f681ed24453c21e0f4e47801c1f1998ea",
+          "bytes": 13700,
+          "tris": 323
+        }
+      },
+      "palette": {},
+      "families": {},
+      "fixedGlow": true
+    },
+    "item.food_bean_stew": {
+      "files": {
+        "lod0": {
+          "file": "field/food_bean_stew.glb",
+          "sha256": "3583bcae063fc1dcad09a59ed44a4605495488196bcabba60b29044d5d26d8fb",
+          "bytes": 51856,
+          "tris": 1442
+        },
+        "lod1": {
+          "file": "field/food_bean_stew.lod1.glb",
+          "sha256": "b10dadabe70ee15dde8388b3c5f63afb0726f987e4292c72690f89a620da93a9",
+          "bytes": 37468,
+          "tris": 606
+        }
+      },
+      "palette": {},
+      "families": {},
+      "fixedGlow": true
+    },
+    "item.food_dumplings": {
+      "files": {
+        "lod0": {
+          "file": "field/food_dumplings.glb",
+          "sha256": "5a1f953bf6cd6137adb9c3262ee23d226fc2ca10890f15ceac28a7704b6e8340",
+          "bytes": 32416,
+          "tris": 895
+        },
+        "lod1": {
+          "file": "field/food_dumplings.lod1.glb",
+          "sha256": "47887d459f2ba4259f783e82a350ae16e24c796c9fa56bed0cab54f8b63b9696",
+          "bytes": 27256,
+          "tris": 527
+        }
+      },
+      "palette": {},
+      "families": {},
+      "fixedGlow": true
+    },
+    "item.food_garden_wrap": {
+      "files": {
+        "lod0": {
+          "file": "field/food_garden_wrap.glb",
+          "sha256": "d5bdf5aada946f59cea87cdb577426905b97bac49a2a3831937919d61526cc2c",
+          "bytes": 63752,
+          "tris": 1578
+        },
+        "lod1": {
+          "file": "field/food_garden_wrap.lod1.glb",
+          "sha256": "a9e31143599ba89794458d88ddbf72cb475b4ddc8561373c8d2a5f07b60c8ada",
+          "bytes": 43968,
+          "tris": 713
+        }
+      },
+      "palette": {},
+      "families": {},
+      "fixedGlow": true
+    },
+    "item.food_noodle_bowl": {
+      "files": {
+        "lod0": {
+          "file": "field/food_noodle_bowl.glb",
+          "sha256": "ef4bcac612f1ee6f031bb959dfca7ceaed09c74a68976322bd27b6711461fe59",
+          "bytes": 42432,
+          "tris": 973
+        },
+        "lod1": {
+          "file": "field/food_noodle_bowl.lod1.glb",
+          "sha256": "1d73927925f0fdb493e134f38191c2f360750e4f8ff56360045ccb1abdb73e3e",
+          "bytes": 29636,
+          "tris": 612
+        }
+      },
+      "palette": {},
+      "families": {},
+      "fixedGlow": true
+    },
+    "item.food_ration_bar": {
+      "files": {
+        "lod0": {
+          "file": "field/food_ration_bar.glb",
+          "sha256": "617208a28eb84343683db328e080110fe42156a3ba4ae20d072c3ecea63b9249",
+          "bytes": 28248,
+          "tris": 744
+        },
+        "lod1": {
+          "file": "field/food_ration_bar.lod1.glb",
+          "sha256": "ac32b9e7f16b43b6f0704fd9f04e85373ab35650786e81b8a4f7b7c3b80beec3",
+          "bytes": 21660,
+          "tris": 248
+        }
+      },
+      "palette": {},
+      "families": {},
+      "fixedGlow": true
     }
   }
 }

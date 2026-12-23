@@ -69,16 +69,18 @@ export function goodsCopies(
 }
 
 /** Lay a long thing along the shelf, or stand it on end in a case, and shrink
- * what is too big. */
+ * what is too big. A cup or bowl always stays upright. */
 export function seatGood(
   size: GoodsBox,
   box: GoodsBox,
   hold: ShopDisplay["hold"],
+  full = false,
 ): { matrix: Matrix; size: GoodsBox } {
   const tilt =
-    hold === "upright"
+    !full &&
+    (hold === "upright"
       ? size[0] > size[1]
-      : size[1] > size[0] && size[1] > box[1];
+      : size[1] > size[0] && size[1] > box[1]);
   const [w, h] = tilt ? [size[1], size[0]] : size;
   const scale = Math.min(1, box[0] / w, box[1] / h, box[2] / size[2]);
   return {
@@ -114,7 +116,7 @@ function modelOf(
   const part = shipPart(d.id);
   const kit = part && fleetModel(part.id);
   if (kit) return fleetBytes(kit.sha256, kit.bytes);
-  return provision(d.id) || foldedColors(d) ? undefined : groundItemMeshUrl(d);
+  return foldedColors(d) ? undefined : groundItemMeshUrl(d);
 }
 
 /** Grey bodies of the furniture, one per kind, until the kit has them. */
@@ -188,7 +190,7 @@ export async function loadGood(
     const baked = stopped()
       ? undefined
       : bake(name, meshes, finishes, scene, {
-          profile: !worn && !d.wardrobeId,
+          profile: !worn && !d.wardrobeId && !provision(d.id),
           turned: !!worn || !!d.wardrobeId,
         });
     asset.dispose();
@@ -310,7 +312,12 @@ export function createShopGoods(scene: Scene) {
       if (!near.has(display.id) && !drawn.has(display.id)) return;
       const goods = await model(d);
       if (!goods || gone) return;
-      const seat = seatGood(goods.size, display.box, display.hold);
+      const seat = seatGood(
+        goods.size,
+        display.box,
+        display.hold,
+        !!provision(d.id),
+      );
       const spots = goodsCopies(
         seat.size,
         display.box,

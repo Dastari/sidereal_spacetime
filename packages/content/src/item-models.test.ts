@@ -14,7 +14,7 @@ import { INVENTORY_DEFINITIONS } from "./inventory";
 import { itemModel, itemModelIcon } from "./item-models";
 import partIconCatalog from "./ship-part-icons.catalog.json";
 import { shipPart } from "./ship-part-items";
-import { provision } from "./provisions";
+import { PROVISIONS } from "./provisions";
 import { SHIP_AMMO_DEFINITIONS } from "./ship-ammunition";
 import { AMMO_ITEM_IDS } from "./weapon-ammunition";
 
@@ -31,13 +31,11 @@ const icons: Record<string, { sha256: string; model: string }> =
 const modelled = INVENTORY_DEFINITIONS.map((d) => ({ d, m: itemModel(d)! }));
 
 describe("one model per item", () => {
-  // Clothing is drawn from the worn parts, food in code.
-  it("gives every item a model, except clothing and food", () => {
+  // Clothing is drawn from the worn parts.
+  it("gives every item a model, except clothing", () => {
     const without = modelled.filter(({ m }) => !m).map(({ d }) => d);
     expect(
-      without.filter(
-        (d) => !d.wardrobeId && !d.characterComponentId && !provision(d.id),
-      ),
+      without.filter((d) => !d.wardrobeId && !d.characterComponentId),
     ).toEqual([]);
   });
 
@@ -49,6 +47,12 @@ describe("one model per item", () => {
     ].map((id) => itemModel({ id })!);
     expect(new Set(kinds.map((m) => m.near)).size).toBe(13);
     expect(new Set(kinds.map((m) => m.icon)).size).toBe(13);
+  });
+
+  it("gives every food and drink a shape and a picture of its own", () => {
+    const models = PROVISIONS.map((d) => itemModel(d)!);
+    expect(new Set(models.map((m) => m.near)).size).toBe(PROVISIONS.length);
+    expect(new Set(models.map((m) => m.icon)).size).toBe(PROVISIONS.length);
   });
 
   it("ships every model file unchanged", () => {

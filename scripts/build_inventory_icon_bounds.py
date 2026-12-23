@@ -18,9 +18,7 @@ def main():
         ROOT / "node_modules/.bin/tsx", "-e",
         """import {INVENTORY_DEFINITIONS} from './packages/content/src/inventory';
         import {itemModelIcon} from './packages/content/src/item-models';
-        import {provision} from './packages/content/src/provisions';
-        // Food and drink are drawn in code (provision-icons.ts).
-        console.log(JSON.stringify(INVENTORY_DEFINITIONS.filter(d => !provision(d.id)).map(d =>
+        console.log(JSON.stringify(INVENTORY_DEFINITIONS.map(d =>
           itemModelIcon(d) ?? d.iconUrl ?? '/assets/equipment/icons/' + encodeURIComponent(d.assetId) + '.png')))""",
     ], cwd=ROOT))
     crops = {}

@@ -3,12 +3,10 @@ import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import type { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
-import { AssetContainer } from "@babylonjs/core/assetContainer";
-import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import { Vector3, Matrix } from "@babylonjs/core/Maths/math.vector";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { itemModel, wornModel } from "@sidereal/content/item-models";
-import { provision } from "@sidereal/content/provisions";
 import { looseLook, type CrewAppearance } from "./crew/appearance";
 import { loadWornItem } from "./crew/worn-item-view";
 import { placeItemModel } from "./item-model-view";
@@ -26,31 +24,13 @@ export type GroundItem = {
   elevationM?: number;
 };
 export type GroundItemLabel = GroundItem & { x: number; y: number };
-/** Runtime GLB drawn for a dropped item; food and drink are drawn in code. */
-export function groundItemMeshUrl(d: InventoryDefinition): string | undefined {
-  if (provision(d.id)) return undefined;
+/** Runtime GLB drawn for a dropped item. */
+export function groundItemMeshUrl(d: InventoryDefinition): string {
   const url = wornModel(d)?.url ?? itemModel(d)?.far;
   if (url) return url;
   // Three old armour pieces that nobody can wear any more keep their own mesh.
   if (d.characterComponentId) return d.iconUrl!.replace(".png", ".glb");
   return "/assets/equipment/" + d.assetId + ".glb";
-}
-/** The same cup or bowl as on the shelf of a shop. */
-async function loadProvision(scene: Scene, d: InventoryDefinition) {
-  const { standIn } = await import("./station-shops/stand-ins");
-  const meshes = await standIn(scene, d);
-  const asset = new AssetContainer(scene);
-  const root = new TransformNode("item-model", scene);
-  const material = new PBRMaterial("ground-provision", scene);
-  material.metallic = 0.05;
-  material.roughness = 0.6;
-  for (const mesh of meshes) {
-    mesh.material = material;
-    mesh.parent = root;
-  }
-  asset.meshes.push(...meshes);
-  asset.materials.push(material);
-  return { asset, root };
 }
 async function loadGroundItem(
   scene: Scene,
@@ -59,10 +39,9 @@ async function loadGroundItem(
 ) {
   const worn = wornModel(d);
   if (worn) return loadWornItem(scene, d, worn, own);
-  if (provision(d.id)) return loadProvision(scene, d);
   const asset = await SceneLoader.LoadAssetContainerAsync(
     "",
-    groundItemMeshUrl(d)!,
+    groundItemMeshUrl(d),
     scene,
     undefined,
     ".glb",

@@ -35,6 +35,31 @@
       "model": "ead2705871efa37fbfe3cd60132cad12792d0d825e910e72c5052702c5c7d6a2",
       "cells": [2, 1]
     },
+    "item.drink_citrus_fizz": {
+      "sha256": "658a88f84968b54f08f90f141386e627f1625227c3ace531d98694e3d02ca991",
+      "model": "e651ed775a99aeb89eb2f6afbd330b2e21680bf9903fedd44882a82d9cd5dd5c",
+      "cells": [1, 1]
+    },
+    "item.drink_coffee": {
+      "sha256": "ce65bf4a49f67bfa41408a745f43be535c84607f3234c330720948025ec42ecf",
+      "model": "6a89715efea4e6feb137d899bac4de5e49205f1ee4110e131116c60dc08bab4b",
+      "cells": [1, 1]
+    },
+    "item.drink_ring_tonic": {
+      "sha256": "b10cffaaf907a88ef566a95f97172ffedb6508ba72c7b145b74c815ce269cd62",
+      "model": "32fe87a3622a8af95c6a196c7994d679f8ba74e6d81a29c4de247b237f1ab148",
+      "cells": [1, 1]
+    },
+    "item.drink_tea": {
+      "sha256": "48ad3d2fef29f427868fb07c58b8cb136d88f75fa0dc23b31e81ddb775c8623e",
+      "model": "fa158b5da8fd66527e2fe1b9a746d23f6d4d71a9580ca809e09267f19d51f3da",
+      "cells": [1, 1]
+    },
+    "item.drink_water": {
+      "sha256": "9730ee435c4b6bb106267bf025933ec300f7a37c9dcd3ea3979a609d20dfdce1",
+      "model": "c502495211662676328a400f3efe99d92784df69aea24ee162273df4e185c1ff",
+      "cells": [1, 1]
+    },
     "item.drone": {
       "sha256": "ec9079d1dacadd9fde646e2432aa1ae32fd67497fd587eb88768fd9850c94f81",
       "model": "c039ed92aa79338ffe0f8267ef333e72ea4b2266b01f54c354d5c2945c7f2bc0",
@@ -50,6 +75,31 @@
       "sha256": "3e82332e2492b68ae20923364bab6e67ef9a71fa9c49fc0c7f557fb5a8412d8b",
       "model": "ffd2bcc4d6bfa5e2007ddf06fb492c7e5ef8eb34a06f84d0b9a8f9528f733a31",
       "cells": [2, 1]
+    },
+    "item.food_bean_stew": {
+      "sha256": "d1dc3e4eaf5af25f13d4f1893e35b89899e50b523e87f73abc5c506b43b53d06",
+      "model": "3583bcae063fc1dcad09a59ed44a4605495488196bcabba60b29044d5d26d8fb",
+      "cells": [1, 1]
+    },
+    "item.food_dumplings": {
+      "sha256": "3bc833fbd0a3859d852056791ffae3e74cb37179c8cb459e30c685caef241bca",
+      "model": "5a1f953bf6cd6137adb9c3262ee23d226fc2ca10890f15ceac28a7704b6e8340",
+      "cells": [1, 1]
+    },
+    "item.food_garden_wrap": {
+      "sha256": "f09e65413bd670f44e9ae177c47b24d24db324eeef5429489bf4d6081a07ce2b",
+      "model": "d5bdf5aada946f59cea87cdb577426905b97bac49a2a3831937919d61526cc2c",
+      "cells": [1, 1]
+    },
+    "item.food_noodle_bowl": {
+      "sha256": "c82ef647bef5a8f22bfd7b9b2cdc51013babcbed2fab40fa1ae2afdf284ae881",
+      "model": "ef4bcac612f1ee6f031bb959dfca7ceaed09c74a68976322bd27b6711461fe59",
+      "cells": [1, 1]
+    },
+    "item.food_ration_bar": {
+      "sha256": "403bdb70316b09b1d8bf0f7065f2ce5a64024df97c75ca9dba45c5c24dbc860a",
+      "model": "617208a28eb84343683db328e080110fe42156a3ba4ae20d072c3ecea63b9249",
+      "cells": [1, 1]
     },
     "item.grapple": {
       "sha256": "cb22f25ea071206a8faa3e468023b4d9ff365028a06dde99fe029d0508551558",
