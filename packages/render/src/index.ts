@@ -162,7 +162,11 @@ import {
   type VoxelHeldItem,
 } from "./crew/voxel-held-item";
 import { createVoxelFxPlayer } from "./equipment/voxel-item-fx";
-import { createCombatFx, type CombatActionState } from "./combat-fx";
+import {
+  createCombatFx,
+  type BodyEffect,
+  type CombatActionState,
+} from "./combat-fx";
 import { isPlateArmor } from "@sidereal/content/weapon-feel";
 import { weaponFeelSettings } from "./weapon-feel/settings";
 import type { WeaponEventListener } from "./weapon-events";
@@ -270,6 +274,7 @@ import {
 import {
   factoryGround,
   type FactoryLineRow,
+  type LiveLine,
 } from "@sidereal/sim/factory-line-client";
 import { createShipLightBars } from "./prefab-ship/light-bars";
 import { createFirstFrameGate } from "./first-frame-gate";
@@ -385,8 +390,12 @@ export type SceneState = {
   weaponAudio?: WeaponEventListener;
   /** The doors and lifts of the station in each frame, for sound. */
   stationAudio?: (moment: StationMoment) => void;
+  /** Machines and belts as they run in each frame, for sound. */
+  factoryAudio?: (lines: ReadonlyMap<string, LiveLine>) => void;
   /** Accepted combat actions of bodies on this deck, own included (visible_combat_actions). */
   combatActions?: readonly CombatActionState[];
+  /** Fires, knock-outs and shields on bodies and drones in view (visible_active_effects). */
+  itemEffects?: readonly BodyEffect[];
   /** Bodies in view that are using a medkit, own included (visible_medkit_use). */
   medkitUses?: readonly MedkitUseState[];
   heading: number;
@@ -469,6 +478,8 @@ export interface WorldOptions {
           panels: ReadonlyMap<string, { state: string; light: string }>;
         }
       >;
+      /** `visible_ships_running_dark`: ships with their lamps out and their windows shut. */
+      runningDark?: () => ReadonlySet<string>;
     };
   };
   construction?: ConstructionRenderInput & { visitId?: string };
@@ -2328,6 +2339,7 @@ async function buildWorld(
       )
     )
       fastSnapshot?.invalidate();
+    deckLight.dim(prefabView?.darkRooms?.() ?? 0);
     // Per-actuator exhaust from the achieved allocation (own ship; FLIGHT-IFCS).
     prefabView?.updateExhaust(
       state.flightActuators ?? [],
@@ -2448,6 +2460,7 @@ async function buildWorld(
       vesselPresented ? state.factoryLines : undefined,
       dt,
     );
+    if (state.factoryLines?.length) state.factoryAudio?.(factoryScene.lines());
     if (
       stationExteriors.update(
         state.stations ?? [],
@@ -2481,6 +2494,8 @@ async function buildWorld(
       sharedShips?.exhaust?.(),
       undefined,
       sharedShips?.exteriorLogic?.(),
+      sharedShips?.runningDark?.(),
+      state.reducedMotion,
     );
     if (
       shipLightBars.update(
@@ -3536,6 +3551,7 @@ async function buildWorld(
           : (next.combatActions ?? []),
         next.interior ? next.selfCharacterId : undefined,
       );
+      combatFx?.syncEffects(next.itemEffects ?? []);
       medkitFx.sync(next.medkitUses ?? []);
       const impact = combatFx ? undefined : next.combat?.impact;
       if (impact && lastImpactSequence === undefined)

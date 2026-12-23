@@ -7,6 +7,8 @@ import { gunItem } from "./gun-items";
 import iconCatalog from "./item-icons.catalog.json";
 import { INVENTORY_DEFINITIONS } from "./inventory";
 import { itemModel, itemModelIcon } from "./item-models";
+import partIconCatalog from "./ship-part-icons.catalog.json";
+import { shipPart } from "./ship-part-items";
 import { provision } from "./provisions";
 import { SHIP_AMMO_DEFINITIONS } from "./ship-ammunition";
 import { AMMO_ITEM_IDS } from "./weapon-ammunition";
@@ -66,7 +68,7 @@ describe("one model per item", () => {
   it("bakes each picture from the model it stands for", () => {
     for (const { d, m } of modelled) {
       // Our own guns come with pictures of their own.
-      if (!m || gunItem(d.id)) continue;
+      if (!m || gunItem(d.id) || shipPart(d.id)) continue;
       expect(m.icon, `${d.id} has no picture of its model`).toBeDefined();
       expect(sha(file(m.icon!)), d.id).toBe(icons[m.key].sha256);
       expect(
@@ -75,6 +77,39 @@ describe("one model per item", () => {
       ).toBe(sha(file(m.near)));
       expect(itemModelIcon(d)).toBe(m.icon);
     }
+  });
+
+  it("shows each ship part as itself, from the model that the ships use", () => {
+    const kit = JSON.parse(
+      readFileSync(
+        repo + "packages/render/src/prefab-ship/orbital-kit.json",
+        "utf8",
+      ),
+    ) as { pieces: { id: string; sha256: string }[] };
+    const models = new Map(
+      kit.pieces.map((p) => [p.id.replace(/^(drive|module)\./, ""), p.sha256]),
+    );
+    const pins: Record<string, { sha256: string; model: string }> =
+      partIconCatalog.parts;
+    const parts = modelled.flatMap(({ d, m }) => {
+      const part = shipPart(d.id);
+      return part ? [{ d, m, id: part.id }] : [];
+    });
+    expect(parts.map((p) => p.id).sort()).toEqual(Object.keys(pins).sort());
+    for (const { d, m, id } of parts) {
+      expect(sha(file(m.icon!)), id).toBe(pins[id].sha256);
+      expect(
+        pins[id].model,
+        `${id}: run scripts/build_ship_part_icons.py`,
+      ).toBe(models.get(id));
+      expect(itemModelIcon(d)).toBe(m.icon);
+      // Lying about, it is still a crate.
+      expect(m.key).toBe("item.cargo_box");
+    }
+    expect(new Set(parts.map((p) => p.m.icon)).size).toBe(parts.length);
+    expect(
+      readdirSync(repo + "assets/runtime/ship-components/icons-r001").sort(),
+    ).toEqual(parts.map((p) => p.id + ".webp").sort());
   });
 
   it("never asks for a removed picture of the first set", () => {

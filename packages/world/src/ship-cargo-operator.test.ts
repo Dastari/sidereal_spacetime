@@ -610,7 +610,7 @@ test("stocks a loose crate aboard by its cargo id, and refuses one aboard anothe
     ).toThrow("Unknown loose crate");
   // The gun kit goes into the same crate with ammunition to fire it.
   const guns = [
-    ...OPERATOR_ITEM_KITS["unique-guns"],
+    ...OPERATOR_ITEM_KITS["military-guns"].slice(0, 15),
     ...OPERATOR_ITEM_KITS.ammunition,
   ];
   stockShipCargo(
@@ -624,6 +624,15 @@ test("stocks a loose crate aboard by its cargo id, and refuses one aboard anothe
     .filter((i: Row) => i.containerId === "crate-here")
     .map((i: Row) => i.definitionId);
   for (const id of guns) expect(stocked).toContain(id);
+  expect(() =>
+    stockShipCargo(
+      f.ctx,
+      stockArgs(characterId, shipId, ["carbine", "unique-aegis-tenon"], {
+        operationId: "stock-wren-loose-unique",
+        socketKey: "cargo:crate-here",
+      }),
+    ),
+  ).toThrow("unique-aegis-tenon is a Unique");
 });
 
 test("stocks Wren's crate additively; the owner takes a uniform and equips it (visual follows)", async () => {

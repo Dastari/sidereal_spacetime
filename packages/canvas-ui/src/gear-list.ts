@@ -95,7 +95,7 @@ export function drawGearRow(
   drawSurface(ui, r, { kind: "inset", active: hovered && !disabled });
   const size = Math.min(54, r.h - 14);
   const frame = { x: r.x + 7, y: r.y + (r.h - size) / 2, w: size, h: size };
-  drawSlot(ui, frame, { hovered, rarity: itemRarity(d.id) });
+  drawSlot(ui, frame, { hovered, rarity: itemRarity(d.id, id) });
   icon(ui, d, { x: frame.x + 4, y: frame.y + 4, w: size - 8, h: size - 8 });
   const x = frame.x + size + 11;
   const room = end - x - 10;

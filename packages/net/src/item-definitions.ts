@@ -1,6 +1,6 @@
 /**
  * Feeds the client's item presentation (X-2) from the server's published item and weapon revisions
- * and the explicit pins of the viewer's items, with the same resolution rule as the server.
+ * and the explicit pins and rolls of the viewer's items, with the same resolution rule as the server.
  */
 import {
   implicitPin,
@@ -12,7 +12,14 @@ import {
 import {
   setItemPresentationSource,
   type ItemInstanceRef,
+  type ItemRollView,
 } from "@sidereal/content/item-presentation";
+import {
+  isItemQuality,
+  readStatPoints,
+  rolledWeapon,
+} from "@sidereal/sim/item-rolls";
+import { readEffects } from "@sidereal/sim/item-effects";
 import type { DbConnection } from "./generated";
 
 export function installItemPresentation(connection: DbConnection) {
@@ -28,10 +35,44 @@ export function installItemPresentation(connection: DbConnection) {
       ? p
       : implicitPin(i.definitionId);
   };
+  const rolls = new Map<string, ItemRollView & { definitionId: string }>();
+  const effects = new Map(
+    [...connection.db.ownItemEffects.iter()].map((e) => [
+      e.itemId,
+      readEffects(e.effectsJson),
+    ]),
+  );
+  for (const r of connection.db.ownItemRolls.iter())
+    if (isItemQuality(r.quality))
+      rolls.set(r.itemId, {
+        definitionId: r.definitionId,
+        quality: r.quality,
+        itemLevel: r.itemLevel,
+        points: readStatPoints(r.statsJson),
+        makerName: r.makerName,
+        effects: effects.get(r.itemId),
+      });
+  const rollOf = (i: ItemInstanceRef) => {
+    const r = i.id ? rolls.get(i.id) : undefined;
+    return r?.definitionId === i.definitionId ? r : undefined;
+  };
+  const bound = new Set(
+      [...connection.db.ownItemBindings.iter()].map((b) => b.itemId),
+    ),
+    test = new Set([...connection.db.ownTestItems.iter()].map((i) => i.itemId));
   setItemPresentationSource({
+    hold: ({ id = "" }) =>
+      bound.has(id) ? "bound" : test.has(id) ? "test" : undefined,
+    roll: rollOf,
     item: (i) =>
       resolveItemDefinition(reader, i.definitionId, pinOf(i).itemRevision),
-    weapon: (i) =>
-      resolveWeaponDefinition(reader, i.definitionId, pinOf(i).weaponRevision),
+    weapon: (i) => {
+      const w = resolveWeaponDefinition(
+        reader,
+        i.definitionId,
+        pinOf(i).weaponRevision,
+      );
+      return w && rolledWeapon(w, rollOf(i));
+    },
   });
 }

@@ -48,7 +48,7 @@ export function createFreightWindow(
       text:
         view.closed ??
         (view.ship
-          ? `Loading into the crates of ${view.ship}`
+          ? `${view.ship} is docked and can be loaded`
           : "Dock your ship at this station to load"),
       tone: undefined,
     };

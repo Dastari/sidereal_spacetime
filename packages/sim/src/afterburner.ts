@@ -61,7 +61,7 @@ export function stepEngineHeat(
   };
 }
 
-type Control = {
+export type ThrustControl = {
   actuators: readonly (Actuator & { definitionId?: string })[];
   envelope?: FlightEnvelope;
   profile: FlightProfile;
@@ -83,32 +83,22 @@ export function shouldBrakeCruise(
   );
 }
 
-export function overdrive<T extends Control>(
+/** The same ship with some of its engines at another thrust, and the push that follows from it. */
+export function scaleThrust<T extends ThrustControl>(
   control: T,
-  mode: OverdriveMode,
+  selected: (a: ThrustControl["actuators"][number]) => boolean,
+  axis: "forward" | "reverse",
+  scale: number,
   massKg: number,
 ): T {
   const e = control.envelope;
-  if (!mode || !e) return control;
-  const burn = mode === "burn";
-  const scale = burn
-    ? AFTERBURNER.thrust
-    : e.reverse > 0
-      ? Math.max(
-          1,
-          Math.min(CRUISE_BRAKE.thrust, CRUISE_BRAKE.acceleration / e.reverse),
-        )
-      : 1;
-  if (scale === 1) return control;
-  const selected = (a: Control["actuators"][number]) =>
-    burn ? isMainDrive(a) : Math.cos(a.rotation) < -0.999999;
+  if (scale === 1 || !e) return control;
   let thrust = 0;
   const actuators = control.actuators.map((a) => {
     if (!selected(a)) return a;
     thrust += a.maxThrustN * a.availability;
     return { ...a, maxThrustN: a.maxThrustN * scale };
   });
-  const axis = burn ? "forward" : "reverse";
   const limit =
     e[axis] + (scale - 1) * Math.min(e[axis], thrust / Math.max(1, massKg));
   return {
@@ -120,6 +110,37 @@ export function overdrive<T extends Control>(
       maxAcceleration: Math.max(control.profile.maxAcceleration, limit),
     },
   };
+}
+
+export function overdrive<T extends ThrustControl>(
+  control: T,
+  mode: OverdriveMode,
+  massKg: number,
+): T {
+  const e = control.envelope;
+  if (!mode || !e) return control;
+  if (mode === "burn")
+    return scaleThrust(
+      control,
+      isMainDrive,
+      "forward",
+      AFTERBURNER.thrust,
+      massKg,
+    );
+  const scale =
+    e.reverse > 0
+      ? Math.max(
+          1,
+          Math.min(CRUISE_BRAKE.thrust, CRUISE_BRAKE.acceleration / e.reverse),
+        )
+      : 1;
+  return scaleThrust(
+    control,
+    (a) => Math.cos(a.rotation) < -0.999999,
+    "reverse",
+    scale,
+    massKg,
+  );
 }
 
 /** Drive load on the installed stores. Impulse already includes extra thrust. */

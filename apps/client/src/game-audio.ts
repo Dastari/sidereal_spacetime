@@ -2,6 +2,7 @@ import {
   createSoundscape,
   type MountAudio,
   type SoundCue,
+  type SoundFrom,
   type SoundState,
   type WeaponCue,
   type WeaponPlace,
@@ -112,8 +113,9 @@ export function createGameAudio() {
     pan?: number,
     delay?: number,
     rate?: number,
+    from?: SoundFrom,
   ) {
-    audible()?.play(cue, level, pan, delay, rate);
+    audible()?.play(cue, level, pan, delay, rate, from);
   }
   const weapon = (cue: WeaponCue, place?: WeaponPlace) => {
     if (mix.effects > 0) audible()?.weapon(cue, place);

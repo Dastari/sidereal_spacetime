@@ -5,11 +5,7 @@ import { crewArmedClass, crewItem, CREW_ITEMS } from "./crew-items";
 import { CREW_STUDY, crewStudyUrl, FACTION_UNIQUE_CATALOG } from "./crew-study";
 import { FACTION_UNIQUES, UNIQUE_FACTIONS } from "./faction-uniques";
 import { GUN_ITEMS } from "./gun-items";
-import {
-  INVENTORY_DEFINITIONS,
-  inventoryDefinition,
-  OPERATOR_ITEM_KITS,
-} from "./inventory";
+import { INVENTORY_DEFINITIONS, inventoryDefinition } from "./inventory";
 import { INVENTORY_PHYSICAL_DEFINITIONS } from "./inventory-physical-definitions";
 import { manufacturingCatalog } from "./manufacturing";
 import { LAMP_CHANNEL } from "./weapon-lights";
@@ -58,9 +54,9 @@ it("gives each of the twelve factions eight guns, one per standard gun", () => {
   expect(new Set(FACTION_UNIQUES.map((g) => g.id)).size).toBe(96);
   expect(new Set(FACTION_UNIQUES.map((g) => g.name)).size).toBe(96);
   for (const faction of Object.keys(UNIQUE_FACTIONS))
-    expect(
-      FACTION_UNIQUES.filter((g) => g.faction === faction).map((g) => g.id),
-    ).toEqual(OPERATOR_ITEM_KITS[`uniques-${faction}`]);
+    expect(FACTION_UNIQUES.filter((g) => g.faction === faction)).toHaveLength(
+      8,
+    );
   expect(Object.keys(FACTION_UNIQUE_CATALOG.items).sort()).toEqual(
     FACTION_UNIQUES.map((g) => "item." + g.id.replaceAll("-", "_")).sort(),
   );

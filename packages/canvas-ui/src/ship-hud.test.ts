@@ -3,6 +3,7 @@ import {
   drawHudStatus,
   drawShipActions,
   drawShipNavigation,
+  darkReading,
   shipActionRects,
   shipHudContext,
   type ShipHudState,
@@ -148,7 +149,7 @@ const fire = {
   })),
 };
 test.each([320, 370, 500, 515, 560, 710, 1280, 1920])(
-  "seven flight actions and seven weapons controls fit their respective panels at %d px",
+  "seven flight actions and eight weapons controls fit their respective panels at %d px",
   (width) => {
     const { ui, text, rects } = paint(
       { ...ship, fire, cruiseActive: true, cruiseSpeed: 1300.5 },
@@ -162,7 +163,7 @@ test.each([320, 370, 500, 515, 560, 710, 1280, 1920])(
     );
     expect(rects.weapons.x + rects.weapons.w / 2).toBe(width / 2);
     expect(rects.weapons.y + rects.weapons.h).toBe(710);
-    expect(ui.hits).toHaveLength(14);
+    expect(ui.hits).toHaveLength(15);
     expect(ui.hits.slice(0, 7).map((h) => h.id)).toEqual(
       [
         "cruise",
@@ -177,6 +178,7 @@ test.each([320, 370, 500, 515, 560, 710, 1280, 1920])(
     expect(ui.hits.slice(7).map((h) => h.id)).toEqual([
       ...fire.groups.map((g) => "fire-group-" + g.number),
       "ship-defense",
+      "ship-dark",
     ]);
     const labels = text.mock.calls.map(([label]) => label);
     expect(labels).toEqual(
@@ -196,6 +198,7 @@ test.each([320, 370, 500, 515, 560, 710, 1280, 1920])(
         "5",
         "6",
         "T",
+        "G",
         rects.navigation.w < 340 ? "1301 m/s" : "Cruise · 1300.5 m/s",
       ]),
     );
@@ -444,4 +447,65 @@ test("helm reports a lit burner and tripped engines", () => {
   expect(
     labels({ afterburner: { active: false, locked: false, heat: 0.4 } }),
   ).not.toContain("Burner · 40%");
+});
+
+const ranDark = (dark: boolean, seconds: number, heat = 0, ended = "") => ({
+  row: {
+    dark,
+    sinceMicros: BigInt(Date.now() - seconds * 1000) * 1000n,
+    heat,
+    ended,
+  },
+});
+test("the helm switches running dark, shows its heat and keeps weapons cold", () => {
+  vi.useFakeTimers({ now: 1_800_000_000_000 });
+  const dark = vi.fn();
+  const weapons = {
+    selected: "guns" as const,
+    guns: { count: 2 },
+    missiles: { count: 0 },
+  };
+  const defense = {
+    enabled: true,
+    status: "Scanning",
+    shotsLeft: 9,
+    lastDamage: 0,
+  };
+  const show = (state: ShipHudState["dark"]) => {
+    const { hit, text } = paint(
+      { ...ship, weapons, defense, dark: state },
+      { aim: "In arc", dark, defense: vi.fn() },
+    );
+    return { tile: hit("dark"), labels: text.mock.calls.map(([l]) => l) };
+  };
+  try {
+    expect(show(undefined).tile.disabled).toBe(true);
+    const ready = show({});
+    expect(ready.labels).toContain("Scanning");
+    ready.tile.action?.();
+    expect(dark).toHaveBeenCalledOnce();
+    const on = show(ranDark(true, 45));
+    expect(on.tile.label).toContain("G · Dark · active");
+    expect(on.labels).toEqual(
+      expect.arrayContaining(["Dark · heat 50%", "Guns · Cold"]),
+    );
+    expect(on.labels).not.toContain("Scanning");
+    // The two seconds after a shot from the dark, then the rest before the next time.
+    const fired = show(ranDark(false, 1, 0.5, "fire"));
+    expect(fired.labels).toEqual(
+      expect.arrayContaining(["Weapons powering up", "Guns · Cold"]),
+    );
+    expect(fired.tile.disabled).toBe(true);
+    const warm = show(ranDark(false, 6, 0.5, "fire"));
+    expect(warm.labels).toContain("Scanning");
+    expect(warm.labels.join(" ")).not.toContain("Cold");
+    expect(show(ranDark(false, 12, 1, "heat")).tile.label).toContain(
+      "Too much stored heat",
+    );
+    expect(show(ranDark(false, 12, 0.5, "switch")).tile.disabled).toBeFalsy();
+    // Nothing left to count: the helm needs no more repaints.
+    expect(darkReading(ranDark(false, 80, 1, "heat"))).toBeUndefined();
+  } finally {
+    vi.useRealTimers();
+  }
 });

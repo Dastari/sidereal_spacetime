@@ -56,6 +56,10 @@ test("the same paint remains reflective on other ships and follows cabin power",
   paint.emissiveIntensity = 0.21;
   scene.onBeforeRenderObservable.notifyObservers(scene);
   expect((wall.material as PBRMaterial).emissiveIntensity).toBe(0.21);
+  // A dark ship's lamps change colour too.
+  paint.emissiveColor.set(0.05, 0.26, 0.85);
+  scene.onBeforeRenderObservable.notifyObservers(scene);
+  expect((wall.material as PBRMaterial).emissiveColor.b).toBe(0.85);
   scope.structure([]);
   scope.update(false);
   expect(wall.material).toBe(paint);
@@ -169,4 +173,47 @@ test("detachStructure and attachStructure preserve cloned cabin materials across
   expect(scene.materials).not.toContain(cloned);
   scene.dispose();
   engine.dispose();
+});
+test("a dark ship's rooms fall to low blue light and only people get a thin rim", () => {
+  const e = new NullEngine(),
+    scene = new Scene(e);
+  const wall = CreateBox("wall", {}, scene),
+    crew = CreateBox("crew", {}, scene),
+    mate = CreateBox("mate", {}, scene),
+    door = CreateBox("access-door:port:leaf", {}, scene);
+  wall.metadata = { sheltered: true };
+  door.metadata = { role: "equipment", authoredAccessDoor: { id: "port" } };
+  const sun = new DirectionalLight("sun", Vector3.Down(), scene);
+  const lit = () => door.lightSources.map((l) => l.name);
+  const scope = cabinLighting(scene, [sun]);
+  scope.structure([wall, door]);
+  scope.actors([crew]);
+  scope.update(true);
+  scope.dim(0);
+  expect(scene.getLightByName("cabin-rim")).toBeNull();
+  const fill = scene.getLightByName("cabin-ceiling") as HemisphericLight;
+  const normal = fill.intensity;
+  scope.dim(1);
+  expect(fill.intensity).toBeLessThan(normal);
+  expect(crew.lightSources.map((l) => l.name)).toContain("cabin-rim");
+  expect(wall.lightSources.map((l) => l.name)).not.toContain("cabin-rim");
+  scope.actors([crew, mate]);
+  scope.update(true);
+  expect(mate.lightSources.map((l) => l.name)).toContain("cabin-rim");
+  // The outer doors follow the room. Otherwise they stand in full sun between dark walls.
+  expect(lit()).toEqual(["cabin-ceiling"]);
+  // Also after a walk outside.
+  const parked = scope.detachStructure();
+  scope.update(true);
+  expect(lit()).toEqual(["sun"]);
+  scope.attachStructure(parked);
+  scope.update(true);
+  expect(lit()).toEqual(["cabin-ceiling"]);
+  scope.dim(0);
+  scope.update(true);
+  expect(lit()).toEqual(["sun"]);
+  expect(fill.intensity).toBe(normal);
+  expect(scene.getLightByName("cabin-rim")!.isEnabled()).toBe(false);
+  scene.dispose();
+  e.dispose();
 });

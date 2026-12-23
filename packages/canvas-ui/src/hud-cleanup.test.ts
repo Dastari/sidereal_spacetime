@@ -2,6 +2,9 @@ import { afterEach, expect, test, vi } from "vitest";
 import * as skillsWindow from "./skills-window";
 import * as meters from "./kit/charts/meters";
 import * as shipHud from "./ship-hud";
+import * as fireControl from "./fire-control";
+import * as hudKit from "./kit/display/hud";
+import type { DockingPanelState } from "./docking-panel";
 import { shipActionRects } from "./ship-hud";
 import { actionBarRect, playerStatusRect } from "./action-bar";
 import type { Rect } from "./layout";
@@ -891,4 +894,105 @@ test("airlock timer repaints only on tenths, leaves E in charge and hides with m
   } finally {
     now.mockRestore();
   }
+});
+
+test("the aim readout keeps clear of the docking panel, and hides once a berth is given", () => {
+  const free = ["N1", "N2", "N3", "N4", "H2", "H3", "ORE", "REFIT", "C1"].map(
+    (id) => ({ id, place: id < "H" ? "Cargo bays" : "Hangars" }),
+  );
+  const none: DockingPanelState = {
+    station: "Keystone",
+    phase: "",
+    rangeM: 52,
+    free,
+    berthId: "",
+    queue: 0,
+    pending: false,
+  };
+  const given = {
+    berthId: "N2",
+    approach: {
+      text: "Fly down the lane to N2.",
+      distanceM: 87,
+      speedMs: 8.2,
+      offsetM: 12,
+    },
+  };
+  let shown = 0,
+    panels = 0;
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [667, 375],
+    [844, 390],
+    [960, 540],
+    [1024, 768],
+    [1280, 720],
+    [1897, 1067],
+  ])
+    for (const x of [0.02, 0.15, 0.3, 0.5, 0.8])
+      for (const y of [0.1, 0.35, 0.5, 0.65, 0.9]) {
+        const { ui, draw, actions } = hud({
+          interior: false,
+          seated: true,
+          shipHud: helm,
+        });
+        let berth = none;
+        Object.assign(actions, {
+          docking: { read: () => berth },
+          readOverlay: () => ({
+            origin: { x: 0.5, y: 0.5 },
+            pointer: { x, y },
+            arc: 1,
+            range: 400,
+            effective: 280,
+            distance: 98,
+            damage: 1,
+            inside: true,
+            edges: [],
+            inner: [],
+            outer: [],
+            contacts: [],
+          }),
+        });
+        Object.assign(ui, { width, height });
+        const readout = vi.spyOn(fireControl, "drawEnvelope");
+        const plates = vi.spyOn(hudKit, "drawPlate");
+        const paint = () => {
+          // The readout goes round the panels of the frame before.
+          for (let i = 0; i < 2; i++) {
+            plates.mockClear();
+            (ui as unknown as { frameRevision(): void }).frameRevision();
+            draw();
+          }
+          expect(readout).toHaveBeenCalled();
+          const rects = plates.mock.calls.map(([, r]) => r);
+          return {
+            // The arc and its readout are drawn before every panel.
+            hint: plates.mock.calls.find(
+              ([, r, o]) => o?.passive && r.h === 48,
+            )?.[1],
+            // Below the ship's own panel, on the same edge.
+            panel: rects.find((r) => r.x === 12 && r.y > 120 && r.h > 90),
+          };
+        };
+        for (const choosing of [false, true]) {
+          if (choosing) ui.hits.find((h) => h.id === "dock-ask")?.action!();
+          const { hint, panel } = paint();
+          if (hint) shown++;
+          if (panel) panels++;
+          if (hint && panel)
+            expect(
+              overlaps(hint, panel),
+              JSON.stringify({ width, height, x, y, hint, panel }),
+            ).toBe(false);
+        }
+        for (const phase of ["assigned", "clamping", "docked"]) {
+          berth = { ...none, ...given, phase };
+          expect(paint().hint).toBeUndefined();
+        }
+        vi.restoreAllMocks();
+      }
+  expect(shown).toBeGreaterThan(250);
+  expect(panels).toBeGreaterThan(200);
 });
