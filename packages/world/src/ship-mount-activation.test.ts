@@ -206,6 +206,7 @@ function fixture(
         id: {
           find: (id: string) => ({
             id,
+            blueprintId: "player:ship",
             revision: id === shipId ? system.instanceRevision : 1n,
             documentJson: JSON.stringify({
               prefab: { document: id === shipId ? prefab : document, catalog },

@@ -16,7 +16,7 @@ vi.mock("./auth", () => ({
   canReadGame: () => true,
 }));
 const power = vi.hoisted(() => ({ off: new Set<string>() }));
-vi.mock("./station-hooks", async (original) => ({
+vi.mock("./station-power", async (original) => ({
   ...(await original<object>()),
   stationPowered: (_c: unknown, _s: string, use: { kind: string }) =>
     !power.off.has(use.kind),
@@ -66,7 +66,11 @@ import {
   visibleStationCargo,
   withdrawStationCargo,
 } from "./station-cargo";
-import { engageTractorBeam } from "./tractor-beam";
+import {
+  engageTractorBeam,
+  snapTractorCargoToGrid,
+  stepTractorBeams,
+} from "./tractor-beam";
 import { mockTable } from "./station-test-tables";
 
 const STATION = "keystone";
@@ -559,6 +563,94 @@ describe("a station's cargo bay", () => {
     f.run(100);
     expect(f.crate(id!).shipId).toBe(STATION);
     expect(f.crate(next!).shipId).toBe(STATION);
+  });
+
+  it("takes a stack of crates down from the top", () => {
+    const [spot] = f.crates(1),
+      { x, y } = f.crate(spot!);
+    f.db.shipCargoContainer.id.delete(spot);
+    f.db.inventoryItem.id.delete(`item-${spot}`);
+    const [low, high] = [0, 1].map(() => {
+      placeCargoContainer(f.ctx(), {
+        shipId: "ship",
+        deckId: DECK,
+        sizeClass: "cargo-crate-small",
+        x,
+        y,
+        quarterTurns: 0,
+        label: "",
+        expectedRevision: f.db.ship.id.find("ship").revision,
+        operationId: f.op(),
+      });
+      return f.db.shipCargoContainer.rows.at(-1);
+    });
+    expect([low.baseZM, high.baseZM]).toEqual([0, 1]);
+    f.release([low.id, high.id]);
+    f.run(1);
+    // The crate below is not in the way of the one that stands on it.
+    expect(f.note(high.id)).toBe("");
+    expect(f.job(high.id)).toBeDefined();
+    expect(f.job(low.id)).toBeUndefined();
+    f.run(100);
+    expect(f.crate(high.id).shipId).toBe(STATION);
+    expect(f.crate(low.id).shipId).toBe(STATION);
+  });
+
+  it("lets a person take a stack apart and put it together with the hand beam", () => {
+    const { db } = f;
+    db.constructionPilotSeat.characterId.delete("owner");
+    const spots = f.crates(2).map((id) => {
+      const { x, y } = f.crate(id);
+      db.shipCargoContainer.id.delete(id);
+      db.inventoryItem.id.delete(`item-${id}`);
+      return { x, y };
+    });
+    const [low, high] = [0, 1].map(() => {
+      placeCargoContainer(f.ctx(), {
+        shipId: "ship",
+        deckId: DECK,
+        sizeClass: "cargo-crate-small",
+        ...spots[0]!,
+        quarterTurns: 0,
+        label: "",
+        expectedRevision: db.ship.id.find("ship").revision,
+        operationId: f.op(),
+      });
+      return db.shipCargoContainer.rows.at(-1).id;
+    });
+    const at = db.inventoryContainer.id.find(low);
+    db.character.id.update({
+      ...db.character.id.find("owner"),
+      localX: at.localX - 1.5,
+      localY: at.localY,
+    });
+    const engage = (targetId: string) =>
+      engageTractorBeam(f.ctx(), {
+        targetKind: "cargo_crate",
+        targetId,
+        expectedRevision: 0n,
+        operationId: f.op(),
+      });
+    const put = (containerId: string, { x, y }: { x: number; y: number }) =>
+      snapTractorCargoToGrid(f.ctx(), {
+        containerId,
+        gridX: x,
+        gridY: y,
+        quarterTurns: 0,
+        expectedRevision: f.crate(containerId).revision,
+        operationId: f.op(),
+      });
+    expect(() => engage(low)).toThrow(/on top of this container/);
+    engage(high);
+    // It holds while the crate below is still right under it.
+    f.run(1, () => void stepTractorBeams(f.ctx()));
+    expect(db.tractorBeamLink.characterId.find("owner")).toBeDefined();
+    put(high, spots[1]!);
+    expect(f.crate(high)).toMatchObject({ ...spots[1]!, baseZM: 0 });
+    // Now the other one is free, and stands on it afterwards.
+    engage(low);
+    put(low, spots[1]!);
+    expect(f.crate(low)).toMatchObject({ ...spots[1]!, baseZM: 1 });
   });
 
   it("waits behind a shut door", () => {

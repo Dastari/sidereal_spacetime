@@ -1,0 +1,416 @@
+/**
+ * The goods on a shop's racks and stands (#490). Presentation only: what stands
+ * where comes from the shop layout, how much is left from the server.
+ *
+ * Every definition is loaded once and baked to one or two meshes; its copies are
+ * instances, so a full rack costs the draws of one item.
+ */
+import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
+import "@babylonjs/core/Meshes/instancedMesh";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Scene } from "@babylonjs/core/scene";
+import {
+  type InventoryDefinition,
+  inventoryDefinition,
+} from "@sidereal/content/inventory";
+import type { StationPoint } from "@sidereal/content/station-plan";
+import type { StationShop } from "@sidereal/content/station-shops";
+import { shipPart } from "@sidereal/content/ship-part-items";
+import { CREW_STUDY, crewStudyPartFile } from "@sidereal/content/crew-study";
+import { provision } from "@sidereal/content/provisions";
+import type {
+  ShopDisplay,
+  ShopLayout,
+  ShopPiece,
+  ShopPieceKind,
+} from "@sidereal/content/station-shop-layout";
+import { flightlinePaint, loadFlightlinePart } from "../crew/crew-flightline";
+import { studyMaterials } from "../crew/crew-study-materials";
+import { groundItemMeshUrl } from "../ground-items";
+import { fleetBytes, fleetModel } from "../prefab-ship/fleet-components";
+import { stationFurnitureIsNear } from "../station/furniture";
+import { bake, dress, type Finishes, type GoodsBox, type Model } from "./bake";
+import { createShopKeepers } from "./keeper";
+import { foldedColors, standIn, wornPart } from "./stand-ins";
+
+/** How often a good repeats in its place, side by side and one behind another,
+ * so shelves of small things look full. `left` caps it: the last one shows. */
+export function goodsCopies(
+  size: GoodsBox,
+  box: GoodsBox,
+  left: number,
+  stacks: boolean,
+): readonly [number, number][] {
+  if (left <= 0) return [];
+  const gap = 0.02;
+  const across = Math.max(1, Math.floor((box[0] + gap) / (size[0] + gap)));
+  const deep = stacks
+    ? Math.max(1, Math.floor((box[2] + gap) / (size[2] + gap)))
+    : 1;
+  // Two of a kind stand together in the middle, not at the ends.
+  const row0 = Math.min(across, stacks ? across : 2, left);
+  const out: [number, number][] = [];
+  // Front row first, so a shelf empties from the back.
+  for (let row = 0; row < deep; row++)
+    for (let i = 0; i < row0; i++)
+      if (out.length < Math.min(left, stacks ? 12 : 2))
+        out.push([
+          (i - (row0 - 1) / 2) * (size[0] + gap),
+          ((deep - 1) / 2 - row) * (size[2] + gap),
+        ]);
+  return out;
+}
+
+/** Lay a long thing along the shelf, or stand it on end in a case, and shrink
+ * what is too big. */
+export function seatGood(
+  size: GoodsBox,
+  box: GoodsBox,
+  hold: ShopDisplay["hold"],
+): { matrix: Matrix; size: GoodsBox } {
+  const tilt =
+    hold === "upright"
+      ? size[0] > size[1]
+      : size[1] > size[0] && size[1] > box[1];
+  const [w, h] = tilt ? [size[1], size[0]] : size;
+  const scale = Math.min(1, box[0] / w, box[1] / h, box[2] / size[2]);
+  return {
+    matrix: Matrix.RotationZ(
+      tilt ? (hold === "upright" ? Math.PI / 2 : -Math.PI / 2) : 0,
+    )
+      .multiply(Matrix.Scaling(scale, scale, scale))
+      .multiply(Matrix.Translation(0, (h * scale) / 2, 0)),
+    size: [w * scale, h * scale, size[2] * scale],
+  };
+}
+
+/** A figure on its round plinth fits under the lamp of the stand. */
+const FIGURE_SCALE = 0.94;
+
+/** A piece of clothing or armour in its own colours, as on a body. */
+async function wornModel(scene: Scene, id: string) {
+  const { palette = {}, families } = CREW_STUDY.parts[id]!;
+  const asset = await loadFlightlinePart(
+    scene,
+    crewStudyPartFile(id, false)!.file,
+  );
+  for (const mesh of asset.meshes)
+    if (mesh instanceof Mesh) flightlinePaint(mesh)?.(palette);
+  studyMaterials(asset.materials, palette, families);
+  return asset;
+}
+/** What shows a good that is not worn: the address of a file or, for a part of
+ * a ship, the bytes that the ships themselves are drawn from. */
+function modelOf(
+  d: InventoryDefinition,
+): string | Promise<Uint8Array> | undefined {
+  const part = shipPart(d.id);
+  const kit = part && fleetModel(part.id);
+  if (kit) return fleetBytes(kit.sha256, kit.bytes);
+  return provision(d.id) || foldedColors(d) ? undefined : groundItemMeshUrl(d);
+}
+
+/** Grey bodies of the furniture, one per kind, until the kit has them. */
+export function plainPiece(scene: Scene, piece: ShopPiece): Mesh | undefined {
+  const [width, depth, height] = piece.size;
+  const flat: Partial<Record<ShopPieceKind, GoodsBox>> = {
+    counter: [width, height, depth],
+    stand: [width, height, depth],
+    plinth: [width, height, depth],
+    // Only the back board or the middle wall: the goods stand in front of it.
+    "wall-case": [width - 0.06, height, 0.08],
+    shelf: [width - 0.06, height, 0.08],
+    island: [width, height, 0.1],
+  };
+  const box = flat[piece.kind];
+  if (!box) return undefined;
+  const mesh = MeshBuilder.CreateBox(
+    `shop-piece:${piece.id}`,
+    { width: box[0], height: box[1], depth: box[2] },
+    scene,
+  );
+  mesh.position.y = box[1] / 2;
+  if (piece.kind === "wall-case" || piece.kind === "shelf")
+    mesh.position.z = -(depth - box[2]) / 2;
+  return mesh;
+}
+
+/** Wing frame (x east, y north, metres) to a node under the wing's own node. */
+function seatNode(
+  node: TransformNode,
+  at: readonly [number, number],
+  rotationDeg: number,
+  y = 0,
+) {
+  node.position.set(at[0], y, -at[1]);
+  node.rotation.y = (rotationDeg * Math.PI) / 180;
+}
+
+/** How many models are read at the same time. */
+const LOADS_AT_ONCE = 3;
+
+export function createShopGoods(scene: Scene) {
+  const models = new Map<string, Promise<Model | undefined>>();
+  let grey: StandardMaterial | undefined;
+  const finishes: Finishes = {
+    lit: new PBRMaterial("shop-goods", scene),
+    glow: new PBRMaterial("shop-goods-glow", scene),
+  };
+  finishes.lit.metallic = 0.25;
+  finishes.lit.roughness = 0.55;
+  finishes.glow.unlit = true;
+  const keepers = createShopKeepers(scene, finishes);
+  let disposed = false;
+  const plain = () => {
+    if (!grey) {
+      grey = new StandardMaterial("shop-plain", scene);
+      grey.diffuseColor = new Color3(0.5, 0.5, 0.5);
+      grey.specularColor = Color3.Black();
+    }
+    return grey;
+  };
+
+  function model(d: InventoryDefinition) {
+    let loading = models.get(d.id);
+    if (!loading) models.set(d.id, (loading = inTurn(() => load(d))));
+    return loading;
+  }
+  // Reading a model and joining its parts takes the page some time. A few are
+  // fetched at once, and after each one the page gets its turn.
+  const waiting: (() => void)[] = [];
+  let busy = 0;
+  async function inTurn<T>(work: () => Promise<T>): Promise<T | undefined> {
+    if (busy >= LOADS_AT_ONCE)
+      await new Promise<void>((go) => waiting.push(go));
+    else busy++;
+    try {
+      return disposed ? undefined : await work();
+    } finally {
+      setTimeout(() => {
+        const next = waiting.shift();
+        if (next) next();
+        else busy--;
+      });
+    }
+  }
+  async function load(d: InventoryDefinition): Promise<Model | undefined> {
+    const worn = foldedColors(d) ? undefined : wornPart(d);
+    const source = worn ? undefined : modelOf(d);
+    const name = `shop-model:${d.id}`;
+    if (!source && !worn) {
+      const meshes = await standIn(scene, d);
+      const baked =
+        disposed || !meshes.length
+          ? undefined
+          : bake(name, meshes, finishes, scene);
+      for (const mesh of meshes) mesh.dispose();
+      return baked;
+    }
+    try {
+      const asset = worn
+        ? await wornModel(scene, worn)
+        : await SceneLoader.LoadAssetContainerAsync(
+            "",
+            await source!,
+            scene,
+            undefined,
+            ".glb",
+          );
+      const meshes = asset.meshes.filter(
+        (m): m is Mesh => m instanceof Mesh && m.getTotalVertices() > 0,
+      );
+      const baked = disposed
+        ? undefined
+        : bake(name, meshes, finishes, scene, {
+            profile: !worn && !d.wardrobeId,
+            turned: !!worn || !!d.wardrobeId,
+          });
+      asset.dispose();
+      return baked;
+    } catch {
+      // A good without its model stays for sale; only its picture is missing.
+      return undefined;
+    }
+  }
+
+  /** Put one shop's goods (and its plain furniture) under a wing's node. */
+  function show(
+    layout: ShopLayout,
+    parent: TransformNode,
+    options: { pieces?: boolean; keeper?: StationShop } = {},
+  ) {
+    const root = new TransformNode(`shop:${layout.rooms[0]}`, scene);
+    root.parent = parent;
+    // One node a piece, so furniture on a cut wall goes away with its goods.
+    const groups = new Map(
+      layout.pieces.map((piece) => {
+        const node = new TransformNode(`shop-group:${piece.id}`, scene);
+        node.parent = root;
+        return [piece.id, { piece, node }] as const;
+      }),
+    );
+    if (options.pieces)
+      for (const piece of layout.pieces) {
+        if (piece.kind === "keeper" || piece.placed) continue;
+        const body = plainPiece(scene, piece);
+        if (!body) continue;
+        const node = new TransformNode(`shop-node:${piece.id}`, scene);
+        node.parent = groups.get(piece.id)!.node;
+        seatNode(node, piece.at, piece.rotationDeg);
+        body.parent = node;
+        body.material = plain();
+        dress(body);
+      }
+    const left = new Map<string, number>();
+    const drawn = new Map<string, { count: number; node: TransformNode }>();
+    /** Displays the player is close enough to; the others are not drawn. */
+    const near = new Set<string>();
+    let gone = false;
+
+    /** A figure wears the good with the rest of its set, until it is sold out. */
+    async function wear(display: ShopDisplay) {
+      const stands = () =>
+        near.has(display.id) && left.get(display.definitionId) !== 0;
+      const now = drawn.get(display.id);
+      if (now) return now.node.setEnabled(stands());
+      if (!stands()) return;
+      const figure = await keepers.wear([
+        display.definitionId,
+        ...(display.outfit ?? []),
+      ]);
+      if (!figure) return;
+      if (gone || drawn.has(display.id)) return figure.dispose();
+      figure.parent = groups.get(display.piece)!.node;
+      seatNode(figure, display.at, display.rotationDeg, display.heightM);
+      figure.scaling.setAll(FIGURE_SCALE);
+      drawn.set(display.id, { count: 1, node: figure });
+      figure.setEnabled(stands());
+    }
+    async function place(display: ShopDisplay) {
+      const d = inventoryDefinition(display.definitionId);
+      if (!d) return;
+      if (display.hold === "worn") return wear(display);
+      // The player walked on before it was this one's turn.
+      if (!near.has(display.id) && !drawn.has(display.id)) return;
+      const goods = await model(d);
+      if (!goods || gone) return;
+      const seat = seatGood(goods.size, display.box, display.hold);
+      const spots = goodsCopies(
+        seat.size,
+        display.box,
+        left.get(display.definitionId) ?? Infinity,
+        (d.maxStack ?? 1) > 1,
+      );
+      const now = drawn.get(display.id);
+      if (now?.count === spots.length) return;
+      now?.node.dispose();
+      const node = new TransformNode(`shop-good:${display.id}`, scene);
+      node.parent = groups.get(display.piece)!.node;
+      seatNode(node, display.at, display.rotationDeg, display.heightM);
+      for (const [x, z] of spots)
+        for (const mesh of goods.parts) {
+          const copy = mesh.createInstance(`shop-good:${display.id}`);
+          copy.parent = node;
+          dress(copy);
+          copy.rotationQuaternion ??= new Quaternion();
+          seat.matrix
+            .multiply(Matrix.Translation(x, 0, z))
+            .decompose(copy.scaling, copy.rotationQuaternion, copy.position);
+        }
+      node.setEnabled(near.has(display.id));
+      drawn.set(display.id, { count: spots.length, node });
+    }
+    async function staff(piece: ShopPiece, shop: StationShop) {
+      const person = await keepers.stand(shop.id, shop.fitout);
+      if (!person) return;
+      if (gone) return person.dispose();
+      person.parent = groups.get(piece.id)!.node;
+      seatNode(person, piece.at, piece.rotationDeg);
+    }
+    let work: Promise<unknown> = Promise.resolve();
+    const staffed = Promise.all(
+      layout.pieces.flatMap((p) =>
+        options.keeper && p.kind === "keeper" ? staff(p, options.keeper) : [],
+      ),
+    );
+    return {
+      root,
+      /** Resolves when everything asked for so far stands in its place. */
+      ready: () => Promise.all([work, staffed]).then(() => {}),
+      /** Where the player stands, in the wing's frame, and whether that is in
+       * the shop's own room. Goods follow the station's furniture: all of them
+       * close by, only the nearest through a doorway or window. */
+      look([x, y]: StationPoint, own: boolean) {
+        const come: { display: ShopDisplay; distance: number }[] = [];
+        for (const display of layout.displays) {
+          const distance = Math.hypot(display.at[0] - x, display.at[1] - y),
+            was = near.has(display.id),
+            is = stationFurnitureIsNear(distance, own, was);
+          if (is === was) continue;
+          if (is) near.add(display.id);
+          else near.delete(display.id);
+          const now = drawn.get(display.id);
+          if (now)
+            now.node.setEnabled(is && left.get(display.definitionId) !== 0);
+          else if (is) come.push({ display, distance });
+        }
+        if (!come.length) return;
+        come.sort((a, b) => a.distance - b.distance);
+        work = Promise.all([
+          work,
+          ...come.map(({ display }) => place(display)),
+        ]);
+      },
+      /** Units left by definition; whatever is not named is a full shelf. */
+      stock(units: ReadonlyMap<string, number>) {
+        const changed = layout.displays.filter(
+          (d) => left.get(d.definitionId) !== units.get(d.definitionId),
+        );
+        left.clear();
+        for (const [id, n] of units) left.set(id, n);
+        if (changed.length)
+          work = work.then(() => Promise.all(changed.map(place)));
+      },
+      /** A wall was cut or rose again; `normal` points into the shop, in the
+       * wing's frame. What stands along it follows. */
+      setWallLow(normal: readonly [number, number], low: boolean) {
+        for (const { piece, node } of groups.values()) {
+          // Furniture of the plan stays when its wall is cut; so do its goods.
+          if (
+            piece.placed ||
+            (piece.kind !== "wall-case" && piece.kind !== "shelf")
+          )
+            continue;
+          const turn = (piece.rotationDeg * Math.PI) / 180;
+          const facing =
+            normal[0] * Math.sin(turn) - normal[1] * Math.cos(turn);
+          if (facing > 0.99) node.setEnabled(!low);
+        }
+      },
+      dispose() {
+        gone = true;
+        root.dispose();
+      },
+    };
+  }
+  return {
+    show,
+    dispose() {
+      disposed = true;
+      for (const loading of models.values())
+        void loading.then((m) => m?.parts.forEach((part) => part.dispose()));
+      models.clear();
+      keepers.dispose();
+      grey?.dispose();
+      finishes.lit.dispose();
+      finishes.glow.dispose();
+    },
+  };
+}

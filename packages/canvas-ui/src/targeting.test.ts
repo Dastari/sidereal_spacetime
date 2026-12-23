@@ -2,6 +2,7 @@ import { expect, it, vi } from "vitest";
 import {
   drawEnvelope,
   drawPayload,
+  lockTarget,
   placeReadout,
   overlayRevision,
   type FireOverlay,
@@ -155,7 +156,7 @@ it("keeps the aim readout off the target, its labels and the bearing marks", () 
     [target, { x: 496, y: 140, w: 68, h: 46 }],
     [target, { x: 200, y: 140, w: 68, h: 46 }],
   ]) {
-    const box = placeReadout({ x: 430, y: 200 }, size, taken, 844, 390);
+    const box = placeReadout({ x: 430, y: 200 }, size, taken, 844, 390)!;
     for (const t of taken) expect(hits(box, t)).toBe(false);
   }
   // A landscape phone: the ship panel covers both usual places.
@@ -166,13 +167,52 @@ it("keeps the aim readout off the target, its labels and the bearing marks", () 
     { x: 596, y: 113, w: 80, h: 44 },
     { x: 466, y: 76, w: 114, h: 112 },
   ];
-  const phone = placeReadout({ x: 506, y: 144 }, size, panels, 844, 390);
+  const phone = placeReadout({ x: 506, y: 144 }, size, panels, 844, 390)!;
   for (const p of panels) expect(hits(phone, p)).toBe(false);
   // The free strip above the target is nearer than the one below the panel.
   expect(phone.y + size.h).toBeLessThan(76);
   // Nothing in the way: up and right, and flipped at the edge.
-  expect(placeReadout({ x: 100, y: 200 }, size, [], 844, 390).x).toBe(118);
-  const edge = placeReadout({ x: 830, y: 10 }, size, [], 844, 390);
+  expect(placeReadout({ x: 100, y: 200 }, size, [], 844, 390)!.x).toBe(118);
+  const edge = placeReadout({ x: 830, y: 10 }, size, [], 844, 390)!;
   expect(edge.x + size.w).toBeLessThan(830);
   expect(edge.y).toBeGreaterThan(10);
+  // No room anywhere: rather nothing than text under a panel.
+  const all = { x: 20, y: 20, w: 804, h: 350 };
+  expect(placeReadout({ x: 430, y: 200 }, size, [all], 844, 390)).toBe(
+    undefined,
+  );
+});
+it("says how many guns can fire only while some of the group cannot", () => {
+  const some = sample(undefined, { ...overlay, bearing: { count: 1, of: 3 } });
+  expect(some.labels).toContain("1 of 3 can fire · 120 m full · 180 m max");
+  for (const bearing of [undefined, { count: 3, of: 3 }, { count: 0, of: 3 }])
+    expect(sample(undefined, { ...overlay, bearing }).labels).toContain(
+      "120 m full · 180 m max",
+    );
+  expect(
+    overlayRevision({ ...overlay, bearing: { count: 1, of: 3 } }, 9, 9),
+  ).not.toBe(
+    overlayRevision({ ...overlay, bearing: { count: 2, of: 3 } }, 9, 9),
+  );
+});
+
+it("a ship that no launcher can reach is named as such, and its lock stays off", () => {
+  const far = {
+    ...overlay,
+    contacts: [{ ...overlay.contacts[0], refusal: "Out of arc" }],
+  };
+  const { ui, labels } = sample({ variant: "seeker" }, far);
+  expect(labels).toContain("Out of arc");
+  expect(labels).not.toContain("L · Lock");
+  expect(lockTarget(far, ui.width, ui.height)).toBeUndefined();
+  expect(lockTarget(overlay, ui.width, ui.height)).toBe("a");
+});
+it("a held lock aims the missiles, so the pointer readout goes away", () => {
+  const out = { ...overlay, inside: false };
+  const lock = { variant: "seeker", target: "b", ready: true } as const;
+  expect(sample({ ...lock, alone: true }, out).labels.join()).not.toContain(
+    "Out of arc",
+  );
+  // Guns in the same group still follow the pointer.
+  expect(sample(lock, out).labels.join()).toContain("Out of arc");
 });

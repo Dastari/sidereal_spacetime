@@ -1,3 +1,4 @@
+import { askBeforeBinding } from "./item-binding";
 import {
   drawMarker,
   edgeLayout,
@@ -39,11 +40,13 @@ import {
   type ProgressState,
 } from "./skills-window";
 export type { ProgressState } from "./skills-window";
+import { createContextNotice, type ContextNotice } from "./context-notice";
+export type { ContextNotice } from "./context-notice";
 import {
   drawEnvelope,
   drawPayload,
   payloadHeight,
-  nearestContact,
+  lockTarget,
   overlayRevision,
   type FireActions,
   type FireOverlay,
@@ -65,10 +68,10 @@ import {
   type DockingPanelActions,
   type DockingPanelState,
 } from "./docking-panel";
-import { drawNotice, drawStepper, drawBearing } from "./glass-controls";
+import { drawStepper, drawBearing } from "./glass-controls";
 import type { CanvasServiceView } from "./ship-systems";
 import { logicalUiScale } from "@sidereal/ui/theme";
-import { createComponentGallery } from "./component-gallery";
+import { createKitGalleryWindow } from "./kit/gallery";
 import { onboardingCopy } from "./onboarding-copy";
 import { COMBAT_CURSOR } from "./combat-cursor";
 import {
@@ -126,6 +129,7 @@ import {
   visualStateEqual,
   type CanvasUIPaintMetrics,
 } from "./toolkit";
+import { sceneSurface } from "./scene-surface";
 import {
   airlockCountdown,
   drawAirlockStatus,
@@ -134,9 +138,11 @@ import {
 export type { AirlockStatus } from "./airlock-status";
 import {
   drawStationLiftPanel,
+  drawStationStaffButton,
   drawStationWayNotice,
   stationLiftPanelHeight,
   type StationLiftPanelState,
+  type StationStaffControl,
   type StationWayNotice,
 } from "./station-lift";
 import { hasNearbyEvaGear, type EvaReserves } from "./eva-reserves";
@@ -148,6 +154,7 @@ import { buttonWidth, drawButton, drawIconButton } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { drawText, textWidth } from "./kit/display/text";
+import { drawBanner } from "./kit/overlays/toast";
 import {
   combatSupplyLine,
   createCombatFeedback,
@@ -158,9 +165,11 @@ export { carriedRefills } from "./combat-feedback";
 export type { CombatHitFeedback, VitalsFeedback } from "./combat-feedback";
 import { cargoReload, type RearmIntent } from "./ship-rearm";
 import { actionBarRect, playerStatusRect, contextHudRects } from "./action-bar";
+import { drawEffectStatus, type EffectStatus } from "./effect-status";
 import { drawMedkitHud, medkitName, medkitPanel } from "./medkit-hud";
 import {
   drawHudStatus,
+  darkReading,
   drawShipActions,
   drawShipNavigation,
   shipActionRects,
@@ -240,12 +249,6 @@ export {
   type GlassFocusItem,
   type GlassInputModality,
 } from "./glass-focus";
-export {
-  drawGlassCard,
-  drawGlassTabBar,
-  type GlassCardOptions,
-  type GlassTabItem,
-} from "./glass-controls";
 /** A canvas service window the system menu can open (account, ship systems…). */
 export type MenuService = { id: string; label: string };
 export type GameUIState = {
@@ -258,7 +261,7 @@ export type GameUIState = {
   /** Own level, skills and points (#471). Absent until the server has sent them. */
   progress?: ProgressState;
   zones?: readonly string[];
-  contextNotice?: { title: string; lines: readonly string[] };
+  contextNotice?: ContextNotice;
   accountKind?: "oidc" | "development";
   /** Account tab: signed-in name, status line and whether a character transfer applies. */
   account?: { name: string; note: string; transfer: boolean };
@@ -286,6 +289,8 @@ export type GameUIState = {
   };
   /** Own authoritative health (own_character_vitals). */
   vitals?: VitalsFeedback;
+  /** Fires, stuns and shields at work on the player. */
+  effects?: readonly EffectStatus[];
   suit?: CrewStatus["suit"];
   flightTelemetry?: { id: string; read(): FlightReading };
   networkTelemetry?: () => NetworkReading | undefined;
@@ -305,6 +310,8 @@ export type GameUIState = {
   stationLift?: StationLiftPanelState;
   /** On a station: why the door or gate in front stays shut. */
   stationNotice?: StationWayNotice;
+  /** On a station, for its staff: the lock or gate in reach. */
+  stationStaff?: StationStaffControl;
   airlock?: AirlockStatus;
   /** Outside the hull (EVA, wiki Systems/EVA): status line, controls and key offers. */
   eva?: {
@@ -390,6 +397,7 @@ export type GameUIActions = FireActions &
     cancelMedkit?: () => void;
     selectShipWeapon?: (group: ShipWeaponGroup) => void;
     defense?: () => void;
+    dark?: () => void;
     cruise?: () => void;
     supercruise?: () => void;
     /** Open a canvas service window by id ("account", "ship-systems", …). */
@@ -402,6 +410,8 @@ export type GameUIActions = FireActions &
     objectDetails?: ObjectDetailsActions;
     interact?: () => void;
     chooseLiftDeck?: (liftId: string, deck: number) => void;
+    /** Staff lock a door or close a gate, or give it free. */
+    setStationLock?: (control: StationStaffControl, shut: boolean) => void;
     diagnostics?: (enabled: boolean) => RenderDiagnostics | undefined;
     frameCapture?: import("@sidereal/render/diagnostics").CaptureControls;
     diagnosticsToggle?: (key: import("./diagnostics").DebugFeature) => void;
@@ -473,17 +483,19 @@ export function createGameUI(
 ) {
   let currentActions = initialActions;
   const actions = createLiveActionProxy(() => currentActions);
-  const liveInventoryActions = createLiveActionProxy(
-    () => currentActions.inventory,
-  );
   const liveObjectDetailsActions = createLiveActionProxy(
     () => currentActions.objectDetails,
   );
   const liveSharedEntryActions = createLiveActionProxy(
     () => currentActions.sharedEntry,
   );
-  const ui = new CanvasUI(canvas, scene);
+  const ui = new CanvasUI(canvas, sceneSurface(scene));
   ui.reducedMotion = () => state.reducedMotion;
+  const liveInventoryActions = askBeforeBinding(
+    ui,
+    createLiveActionProxy(() => currentActions.inventory),
+    () => state.inventory,
+  );
   const diagnostics = createDiagnosticsUI(
     ui,
     (enabled) => currentActions.diagnostics?.(enabled),
@@ -514,7 +526,7 @@ export function createGameUI(
   const objectDetails = initialActions.objectDetails
     ? createObjectDetailsUI(ui, liveObjectDetailsActions)
     : undefined;
-  const componentGallery = createComponentGallery(
+  const kitGallery = createKitGalleryWindow(
     ui,
     () => {
       menu = true;
@@ -563,6 +575,7 @@ export function createGameUI(
   const factions = createFactionWindow(ui, actions);
   const skills = createSkillsWindow(ui, actions);
   const gainMessage = createGainMessage();
+  const contextNotice = createContextNotice(ui);
   const progressState = () =>
     state.hasActor && state.connected && state.status === "ready"
       ? state.progress
@@ -619,7 +632,7 @@ export function createGameUI(
   };
   ui.shortcut = (code) => {
     if (actions.readService?.()) return false;
-    if (componentGallery.isOpen()) return false;
+    if (kitGallery.isOpen()) return false;
     if (
       code === "F4" &&
       !flightInfo.open &&
@@ -741,7 +754,7 @@ export function createGameUI(
           if (fire.missile && fire.missile.variant !== "standard") {
             const id = fire.missile.target
               ? ""
-              : nearestContact(actions.readOverlay?.(), ui.width, ui.height);
+              : lockTarget(actions.readOverlay?.(), ui.width, ui.height);
             if (id !== undefined) actions.lock?.(id);
           }
           return true;
@@ -788,7 +801,8 @@ export function createGameUI(
       !shipHudContext(state.interior, state.eva, !!state.shipHud) &&
       /^Digit[1-5]$/.test(code)
     ) {
-      actions.inventory?.activateHotbar(Number(code.slice(-1)) - 1);
+      if (actions.inventory)
+        liveInventoryActions.activateHotbar(Number(code.slice(-1)) - 1);
       return true;
     }
     if (
@@ -813,7 +827,7 @@ export function createGameUI(
     if (tactical.open)
       return tactical.scroll(delta, x ?? ui.width / 2, y ?? ui.height / 2);
     if (actions.readService?.()?.scroll(delta, x, y)) return ui.invalidate();
-    if (componentGallery.scroll(delta, x, y)) return;
+    if (kitGallery.scroll(delta, x, y)) return;
     if (diagnostics.scroll(delta, x, y)) return;
     if (!menu && objectDetails?.scroll(delta, x, y)) return;
     if (!menu && inventory?.isOpen()) {
@@ -840,8 +854,8 @@ export function createGameUI(
     if (skills.open) return skills.close();
     if (tactical.open) return tactical.close();
     if (actions.readService?.()?.close?.()) return change();
-    if (componentGallery.isOpen()) {
-      componentGallery.close();
+    if (kitGallery.isOpen()) {
+      kitGallery.close();
       menu = true;
       return change();
     }
@@ -955,7 +969,7 @@ export function createGameUI(
     state.connected &&
     !state.interior &&
     !menu &&
-    !componentGallery.isOpen() &&
+    !kitGallery.isOpen() &&
     !actions.readService?.();
   // Tracking changes between network updates. Repaint on a label change,
   // never for each cursor sample or intermediate turret angle.
@@ -979,7 +993,7 @@ export function createGameUI(
       edge.map((p) => Math.round(p.x) + "," + Math.round(p.y)).join("|");
     if (showHatches())
       return cue + hatchRevision(actions.hatchGuidance?.() ?? []);
-    if (menu || componentGallery.isOpen() || actions.readService?.()) return "";
+    if (menu || kitGallery.isOpen() || actions.readService?.()) return "";
     const ground =
       state.interior && showGroundLabels
         ? groundLootRevision(actions.groundItems?.() ?? [])
@@ -1014,6 +1028,7 @@ export function createGameUI(
       ? actions.docking?.read()
       : undefined;
   let breathTimer: ReturnType<typeof setTimeout> | undefined;
+  let darkTimer: ReturnType<typeof setTimeout> | undefined;
   let lastService: CanvasServiceView | undefined =
     currentActions.readService?.();
   let lastGraphicsAntialiasing: AntialiasingSnapshot | undefined;
@@ -1118,7 +1133,7 @@ export function createGameUI(
         },
         openKit() {
           menu = false;
-          componentGallery.open();
+          kitGallery.open();
           change();
         },
       },
@@ -1226,7 +1241,7 @@ export function createGameUI(
       "aria-description",
       `${state.modelStatus}. Connection ${state.status}. ${state.hasActor ? `${state.shipName}. ${state.interior ? "Deck" : "Flight"} view. ${state.seated ? "Control seat occupied" : state.resting ? "Seated" : "On foot"}.` : "Character entry"} ${state.error}`,
     );
-    if (componentGallery.draw()) return;
+    if (kitGallery.draw()) return;
     const service = currentActions.readService?.();
     lastService = service;
     if (service) {
@@ -1254,6 +1269,7 @@ export function createGameUI(
     if (networkInfo.draw() || flightInfo.draw(state)) return;
     if (tactical.draw(state)) return;
     const { framed, edge } = bearings();
+    const berth = dockingState();
     if (overlay && !menu && !inventory?.isOpen())
       drawEnvelope(
         ui,
@@ -1261,6 +1277,8 @@ export function createGameUI(
         state.shipHud?.fire?.missile,
         framed.map((m) => reticleLayout(ui.width, ui.height, m.frame, 2).box),
         [...instruments, ...edge.map(markerBounds)],
+        // On the way to a berth and at it the docking panel has the word.
+        !berth?.berthId || berth.phase === "hold",
       );
     for (const marker of framed) drawTargetReticle(ui, marker, marker.frame);
     for (const marker of edge) drawMarker(ui, marker, marker.x, marker.y);
@@ -1273,26 +1291,7 @@ export function createGameUI(
         actions.hatchGuidance?.() ?? [],
         state.reducedMotion,
       );
-    if (state.contextNotice) {
-      const r = {
-        x: Math.max(12, (w - 430) / 2),
-        y: 64,
-        w: Math.min(430, w - 24),
-        h: 50 + state.contextNotice.lines.length * 22,
-      };
-      drawPlate(ui, r);
-      drawText(ui, state.contextNotice.title, r.x + 14, r.y + 11, {
-        size: 18,
-        width: r.w - 28,
-      });
-      state.contextNotice.lines.forEach((line, index) =>
-        drawText(ui, line, r.x + 14, r.y + 38 + index * 22, {
-          size: 15,
-          color: palette.muted,
-          width: r.w - 28,
-        }),
-      );
-    }
+    contextNotice.draw(state.contextNotice, { x: 12, y: 64, w: w - 24 });
     // Floating inventory/character windows own their panel bounds, not the
     // uncovered world. Keyboard/gameplay remains blocked while they are open.
     ui.modal = menu || !state.hasActor || state.status !== "ready";
@@ -1310,6 +1309,7 @@ export function createGameUI(
             (i) => i.equipmentSlot === "back",
           ),
           avoid: hudReadings && [hudReadings],
+          appearance,
         },
       );
     else dismissGroundLootMenu(ui);
@@ -1412,6 +1412,7 @@ export function createGameUI(
     const zoneLeft = vessel.x + vessel.w + 12;
     const zoneSpace = firstButton.x - zoneLeft - 12;
     clearTimeout(breathTimer);
+    clearTimeout(darkTimer);
     let messageTop = topHud.bottom + 8;
     const warning = state.suitWarning;
     if (
@@ -1618,7 +1619,7 @@ export function createGameUI(
       });
       hudReadings = readings;
       if (lock) drawAirlockStatus(ui, airlock, lock);
-      const { stationLift, stationNotice } = state;
+      const { stationLift, stationNotice, stationStaff } = state;
       if (stationLift && state.connected) {
         const width = Math.min(230, w - 24),
           height = stationLiftPanelHeight(stationLift.stops.length);
@@ -1633,7 +1634,21 @@ export function createGameUI(
           stationLift,
           (deck) => currentActions.chooseLiftDeck?.(stationLift.liftId, deck),
         );
-      } else if (stationNotice) {
+      } else if (stationStaff && state.connected) {
+        const width = Math.min(170, w - 24);
+        drawStationStaffButton(
+          ui,
+          {
+            x: w - 16 - width,
+            y: Math.max(topHud.bottom + 6, interaction.y - 10 - 40),
+            w: width,
+            h: 40,
+          },
+          stationStaff,
+          (control, shut) => currentActions.setStationLock?.(control, shut),
+        );
+      }
+      if (stationNotice && !(stationLift && state.connected)) {
         const width = Math.min(300, w - 24);
         drawStationWayNotice(
           ui,
@@ -1704,6 +1719,18 @@ export function createGameUI(
           waiting ? palette.gold : palette.blue,
         );
     }
+    // The damage taken shows above what is at work on the player.
+    const effectsTop =
+      readings && state.connected && state.vitals?.state !== "dead"
+        ? drawEffectStatus(
+            ui,
+            readings.x,
+            readings.y,
+            state.effects,
+            undefined,
+            topHud.bottom + 4,
+          )
+        : readings?.y;
     if (state.hasActor && !menu)
       drawFeedback(
         ui,
@@ -1711,7 +1738,7 @@ export function createGameUI(
         h,
         state,
         change,
-        readings?.y,
+        effectsTop,
         // On a phone the prompt sits above the weapon.
         prompt && w < 600 ? Math.min(interaction.y, weapon.y) : weapon.y,
       );
@@ -1736,9 +1763,9 @@ export function createGameUI(
         },
       );
     }
-    const berth = dockingState();
+    let berthPanel: Rect | undefined;
     if (berth && actions.docking && topHud.bottom + 180 < status.y)
-      docking.draw(
+      berthPanel = docking.draw(
         ui,
         {
           x: 12,
@@ -1955,23 +1982,23 @@ export function createGameUI(
       const beside = topHud.vessel.x + topHud.vessel.w + 12;
       const wide = w - beside >= 260;
       const noticeX = wide ? beside : 12;
-      drawNotice(
-        ui,
-        "dismiss",
-        // A short screen has room only under the buttons.
+      // A short screen has room only under the buttons.
+      const box =
         h < 500
           ? {
               x: noticeX,
               y: (wide ? underButtons : topHud.bottom) + 8,
               w: Math.min(500, w - 12 - noticeX),
-              h: 72,
+              h: 0,
             }
-          : { x: 18, y: 155, w: Math.min(500, w - 36), h: 76 },
-        "Action could not complete",
-        state.error,
-        "danger",
-        actions.dismiss,
-      );
+          : { x: 18, y: 155, w: Math.min(500, w - 36), h: 0 };
+      const height = drawBanner(ui, "error", box, {
+        title: "Action could not complete",
+        text: state.error,
+        tone: "danger",
+        dismiss: actions.dismiss,
+      });
+      ui.panels.push({ ...box, h: height });
     }
     if (!state.hasActor || state.status !== "ready") {
       const onboarding = onboardingCopy(state.accountKind);
@@ -2111,11 +2138,12 @@ export function createGameUI(
           ...(lock ? [airlock] : []),
           ...(payload ? [payload] : []),
           ...(destinationPanel ? [destinationPanel] : []),
+          ...(berthPanel ? [berthPanel] : []),
         ]
       : [];
-    // The markers above were placed around the panels of the last frame.
+    // The markers and the aim readout above were placed around the panels of the last frame.
     if (
-      edge.length &&
+      (edge.length || overlay) &&
       placed !== String(instruments.map((r) => Object.values(r)))
     )
       ui.invalidate();
@@ -2162,14 +2190,18 @@ export function createGameUI(
       !menu &&
       !inventory?.isOpen()
     ) {
-      if (helm && state.shipHud)
+      if (helm && state.shipHud) {
         drawShipActions(ui, helm.weapons, state.shipHud, {
           aim: helmAim,
           selectGroup: atHelm() ? actions.selectGroup : undefined,
           selectShipWeapon: atHelm() ? actions.selectShipWeapon : undefined,
           defense: atHelm() ? actions.defense : undefined,
+          dark: atHelm() ? actions.dark : undefined,
         });
-      else if (inventory && state.inventory && state.vitals?.state !== "dead")
+        // The heat runs on without a new row from the server.
+        const { next } = darkReading(state.shipHud.dark) ?? {};
+        if (next) darkTimer = setTimeout(() => ui.invalidate(), next);
+      } else if (inventory && state.inventory && state.vitals?.state !== "dead")
         inventory.hotbar(
           state.inventory,
           actionBarRect(w, h),
@@ -2296,7 +2328,7 @@ export function createGameUI(
         !tactical.open &&
         !factions.open &&
         !skills.open &&
-        !componentGallery.isOpen() &&
+        !kitGallery.isOpen() &&
         !inventory?.isOpen() &&
         !activeActions.readService?.() &&
         next.hasActor &&
@@ -2384,7 +2416,7 @@ export function createGameUI(
       const service = actions.readService?.();
       return (
         (!!service && !service.allowWalking) ||
-        componentGallery.isOpen() ||
+        kitGallery.isOpen() ||
         menu ||
         tactical.open ||
         flightInfo.open ||
@@ -2396,7 +2428,7 @@ export function createGameUI(
     },
     blocked: () =>
       !!actions.readService?.() ||
-      componentGallery.isOpen() ||
+      kitGallery.isOpen() ||
       !!inventory?.isOpen() ||
       flightInfo.open ||
       networkInfo.open ||
@@ -2407,13 +2439,14 @@ export function createGameUI(
     pointerBlocked: () =>
       flightInfo.open ||
       networkInfo.open ||
-      componentGallery.isOpen() ||
+      kitGallery.isOpen() ||
       factions.open ||
       skills.open ||
       menu ||
       ui.pointerBlocked(),
     dispose: () => {
       clearTimeout(breathTimer);
+      clearTimeout(darkTimer);
       releaseCharacterPreview?.();
       tactical.close();
       inventory?.dispose();
@@ -2425,7 +2458,7 @@ export function createGameUI(
   };
 }
 export { mountRackInventory, type RackInventoryState } from "./rack-inventory";
-export { mountComponentGallery } from "./component-gallery";
+export { mountKitGallery } from "./kit/gallery";
 export {
   drawSlot,
   drawTransferSlot,

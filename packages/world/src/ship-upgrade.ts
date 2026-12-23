@@ -29,6 +29,7 @@ import {
   type ReducerCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { LINE_ABOARD } from "./factory-floor-space";
 import {
   readShipPrefab,
   type PrefabComponentCatalog,
@@ -110,6 +111,7 @@ import { qualifyCargoAccessPoint } from "./scoped-inventory";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { WIPED_SHIP_TABLES } from "./ship-wipe";
 import { settleShip } from "./ship-running";
+import { settleShipMotion, shipMotionOf } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Db = Context["db"];
@@ -192,6 +194,7 @@ export const UPGRADE_REFUSED_SHIP_TABLES = [
   ["constructionCargoGrid", "instanceId"],
   ["constructionCargoPlacement", "instanceId"],
   ["shipCargoContainer", "shipId"],
+  ["factoryLoad", "shipId"],
   ["constructionAtmosphere", "id"],
   ["constructionAirlock", "deck"],
   ["constructionNativePressure", "deck"],
@@ -207,6 +210,10 @@ export const UPGRADE_KEPT_SHIP_TABLES = [
   "spaceBody",
   "legacyBodyAlias",
   "instanceInventoryBinding",
+  // Only with a row in `factoryLine`, which refuses the upgrade.
+  "factoryRun",
+  "factoryStore",
+  "factoryWake",
 ] as const satisfies readonly (keyof Db)[];
 
 /** Cold instance customization is retained only after target geometry qualification. */
@@ -228,6 +235,7 @@ export const UPGRADE_PRESENCE_TABLES = [
 const UPGRADE_CLASSIFIED_TABLES = new Set<string>([
   ...UPGRADE_REBUILT_SHIP_TABLES.map(([t]) => t),
   ...UPGRADE_REFUSED_SHIP_TABLES.map(([t]) => t),
+  "factoryLine",
   ...UPGRADE_KEPT_SHIP_TABLES,
   ...UPGRADE_QUALIFIED_SHIP_TABLES,
   ...UPGRADE_PRESENCE_TABLES,
@@ -556,7 +564,7 @@ export function planPrefabUpgrade(ctx: Context, args: UpgradePrefabShipArgs) {
   const S = args.shipId;
   const ship = ctx.db.ship.id.find(S);
   const instance = ctx.db.constructionInstance.id.find(S);
-  const motion = ctx.db.shipWorldMotion.shipId.find(S);
+  const motion = shipMotionOf(ctx.db, S);
   const access = ctx.db.gameShipAccess.shipId.find(S);
   if (!ship || !instance || !motion || !access)
     fail("Ship, construction instance, motion and game-ship access required");
@@ -691,6 +699,8 @@ export function planPrefabUpgrade(ctx: Context, args: UpgradePrefabShipArgs) {
   )
     refuse("a seat is occupied");
   const deckIds = new Set(decks.map((d) => d.id));
+  if ([...(ctx.db.factoryLine?.by_instance.filter(S) ?? [])].length)
+    refuse(LINE_ABOARD);
   for (const [table, column] of UPGRADE_REFUSED_SHIP_TABLES) {
     const n = rowsWhere(ctx.db, table, (r) =>
       column === "deck" ? deckIds.has(r.deckId as string) : r[column] === S,
@@ -1045,6 +1055,7 @@ export function upgradePrefabShip(ctx: Context, args: UpgradePrefabShipArgs) {
 
   // The kept tanks and batteries get their contents back before the small rows go.
   settleShip(ctx.db, S);
+  settleShipMotion(ctx.db, S);
   // 1. Archive and delete the rebuilt ship rows (containers, items and bindings stay).
   for (const [table, column] of UPGRADE_REBUILT_SHIP_TABLES)
     for (const row of rowsWhere(ctx.db, table, (r) => r[column] === S)) {

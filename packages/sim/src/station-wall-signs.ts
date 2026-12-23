@@ -31,6 +31,8 @@ export interface WallPrint {
   medical?: boolean;
   /** Smaller and higher up: shelves or cases stand against the wall below. */
   high?: boolean;
+  /** Only the code: the things below would hide the small name under it. */
+  bare?: boolean;
 }
 export const WALL_PRINT = {
   code: 1.15,
@@ -42,16 +44,17 @@ export const WALL_PRINT = {
   /** Size of a print that stands high on the wall. */
   high: 0.68,
 } as const;
-/** Lower edge of a print, and of one high on the wall. */
+/** Lower edge of a print, of one high on the wall, and of the code alone there. */
 const PRINT_FOOT_M = 1.4,
-  HIGH_FOOT_M = 2.2;
+  HIGH_FOOT_M = 2.05,
+  BARE_FOOT_M = 2.6;
 /** How much higher a thing hides for each metre it stands nearer to the camera. */
 const VIEW_RISE = Math.SQRT1_2;
 /** Clear wall kept beside doors for their headers and lamps. */
 const DOOR_SIDE_M = 1.4;
 
 export const wallPrintWidth = (
-  p: Pick<WallPrint, "kind" | "code" | "name" | "medical">,
+  p: Pick<WallPrint, "kind" | "code" | "name" | "medical" | "bare">,
 ) =>
   p.kind === "station"
     ? WALL_PRINT.badge +
@@ -61,7 +64,9 @@ export const wallPrintWidth = (
         signTextWidth(p.code!, WALL_PRINT.code, "label") +
           1.9 +
           (p.medical ? WALL_PRINT.mark + WALL_PRINT.gap : 0),
-        signTextWidth(p.name.toUpperCase(), WALL_PRINT.name, "label"),
+        p.bare
+          ? 0
+          : signTextWidth(p.name.toUpperCase(), WALL_PRINT.name, "label"),
       );
 
 /** Free lengths of the wall on one side of a room, longest first. */
@@ -136,7 +141,17 @@ export function freeWall(
     }
   }
   for (const [a, b, c, d, height] of (foot && furnish?.high[room.id]) || [])
-    if (height > foot! + 0.2) block([a, b, c, d], height);
+    if (height > foot! + (foot! < HIGH_FOOT_M ? 0.2 : 0))
+      block([a, b, c, d], height);
+  // The top board of an open rack hides next to nothing, but the small name high
+  // on the wall stands just behind it.
+  if (foot && foot >= HIGH_FOOT_M)
+    for (const [x, y, w, d, top, turnDeg = 0] of furnish?.blockers[room.id] ??
+      []) {
+      const [hw, hd] =
+        Math.round(turnDeg / 90) % 2 ? [d / 2, w / 2] : [w / 2, d / 2];
+      if (top > foot) block([x - hw, y - hd, x + hw, y + hd], top);
+    }
   return { line, axis, spans: spans.sort((a, b) => b[1] - b[0] - a[1] + a[0]) };
 }
 
@@ -176,9 +191,10 @@ export function stationWallPrints(
         continue;
       const { line, axis, spans } = freeWall(plan, room, facing),
         open = freeWall(plan, room, facing, PRINT_FOOT_M, furnish).spans,
-        above = freeWall(plan, room, facing, HIGH_FOOT_M, furnish).spans;
+        above = freeWall(plan, room, facing, HIGH_FOOT_M, furnish).spans,
+        top = freeWall(plan, room, facing, BARE_FOOT_M, furnish).spans;
       const place = (
-        print: Pick<WallPrint, "kind" | "code" | "name" | "high">,
+        print: Pick<WallPrint, "kind" | "code" | "name" | "high" | "bare">,
         [a, b]: [number, number],
       ) => {
         const width =
@@ -201,6 +217,7 @@ export function stationWallPrints(
       const span =
         open.find((s) => place(own, s)) ??
         above.find((s) => place({ ...own, high: true }, s)) ??
+        top.find((s) => place({ ...own, high: true, bare: true }, s)) ??
         // Behind furniture only in a room without any clear wall.
         (seen && furnish ? undefined : spans.find((s) => place(own, s)));
       // The station's name only in public rooms with wall to spare.
@@ -276,8 +293,35 @@ function openRoofs(plan: StationPlan) {
     });
 }
 
-/** Huge hangar numbers, and the station's name with its badge. */
-export function stationRoofPrints(plan: StationPlan): RoofPrint[] {
+/** Every rectangle that reaches as far as it can without touching a hole. */
+function largestWithout(
+  rect: StationRect,
+  holes: readonly StationRect[],
+): StationRect[] {
+  const hole = holes.find(
+    ([a, b, c, d]) => a < rect[2] && c > rect[0] && b < rect[3] && d > rect[1],
+  );
+  if (!hole) return [rect];
+  const [x0, y0, x1, y1] = rect,
+    [a, b, c, d] = hole;
+  return (
+    [
+      [x0, y0, a, y1],
+      [c, y0, x1, y1],
+      [x0, y0, x1, b],
+      [x0, d, x1, y1],
+    ] as StationRect[]
+  )
+    .filter(([p, q, r, s]) => r - p > 1 && s - q > 1)
+    .flatMap((part) => largestWithout(part, holes));
+}
+
+/** Huge hangar numbers, and the station's name with its badge. The name keeps
+ * off what is `taken` on a roof: codes, wing frame. */
+export function stationRoofPrints(
+  plan: StationPlan,
+  taken: readonly { room: string; rect: StationRect }[] = [],
+): RoofPrint[] {
   const roofs = openRoofs(plan);
   const out: RoofPrint[] = [];
   const fit = (
@@ -320,19 +364,26 @@ export function stationRoofPrints(plan: StationPlan): RoofPrint[] {
     });
     return true;
   };
-  const taken = new Set<string>();
+  const numbered = new Set<string>();
   for (const berth of plan.berths) {
     if (berth.kind !== "bay") continue;
     const roof = roofs.find((r) => r.room.id === berth.room)!;
     if (add("berth", `roof/${berth.id}`, berth.id, roof.room, roof.free, 0))
-      taken.add(berth.room);
+      numbered.add(berth.room);
   }
   // The name where it can be largest; the badge stands in front of it.
   const name = plan.name.toUpperCase();
   const best = roofs
-    .filter(({ room }) => !taken.has(room.id))
+    .filter(({ room }) => !numbered.has(room.id))
     .flatMap(({ room, free }) =>
-      free.map((f) => ({ room, f, cap: fit(name, f, 1.5).cap })),
+      free
+        .flatMap((f) =>
+          largestWithout(
+            f,
+            taken.filter((t) => t.room === room.id).map(({ rect }) => rect),
+          ),
+        )
+        .map((f) => ({ room, f, cap: fit(name, f, 1.5).cap })),
     )
     .sort((a, b) => b.cap - a.cap)[0];
   if (best) add("name", "roof/name", name, best.room, [best.f], 1.5);

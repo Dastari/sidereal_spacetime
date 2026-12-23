@@ -31,6 +31,8 @@ import { isDead } from "./combat-damage";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { recordLifecycleEvent } from "./lifecycle";
 import { effectsOf } from "./progression";
+import { wornFigures } from "./item-gear";
+import { forgetRoll } from "./item-rolls";
 import {
   legacyInventorySnapshot,
   synchronizeLegacyInventory,
@@ -205,6 +207,7 @@ export function spendItemUnit(
   ctx: Context,
   item: ItemRow,
   cause: { causationId: string; actorId: string },
+  reason = "consumed",
 ) {
   if (nothingIsLost(ctx, item.characterId)) return;
   const quantity = item.quantity ?? 1;
@@ -227,6 +230,7 @@ export function spendItemUnit(
     ctx.db.inventoryItemPin.itemId.delete(item.id);
   if (ctx.db.weaponEnergy?.itemId.find(item.id))
     ctx.db.weaponEnergy.itemId.delete(item.id);
+  forgetRoll(ctx, item.id);
   if (ctx.db.inventoryHotbar)
     for (const h of ctx.db.inventoryHotbar.by_character.filter(
       item.characterId,
@@ -234,7 +238,7 @@ export function spendItemUnit(
       if (h.itemId === item.id)
         ctx.db.inventoryHotbar.id.update({ ...h, itemId: "" });
   recordLifecycleEvent(ctx, object, "object.destroyed", cause, {
-    reason: "consumed",
+    reason,
   });
 }
 
@@ -251,7 +255,10 @@ function finish(ctx: Context, use: UseRow) {
   if (!row || vitals.health >= vitals.maxHealth) return end(ctx, use, "full");
   const healed = healCharacter(
     vitals,
-    effect.healAmount * (1 + effectsOf(ctx.db, use.characterId).medkitHealth),
+    effect.healAmount *
+      (1 +
+        effectsOf(ctx.db, use.characterId).medkitHealth +
+        wornFigures(ctx.db, use.characterId).medicine / 100),
     now,
   );
   ctx.db.characterVitals.characterId.update({ ...row, ...healed.vitals });

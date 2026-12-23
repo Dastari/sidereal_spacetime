@@ -1,0 +1,652 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Identity } from "spacetimedb";
+vi.mock("spacetimedb/server", () => {
+  const chain: any = new Proxy({}, { get: () => () => chain });
+  return {
+    SenderError: class extends Error {},
+    Range: class {},
+    table: () => ({}),
+    t: new Proxy({}, { get: () => () => chain }),
+  };
+});
+vi.mock("./auth", () => ({ requireGame: () => {}, canReadGame: () => true }));
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { stationSections } from "@sidereal/sim/station-sections";
+import { shopLayout } from "@sidereal/content/station-shop-layout";
+import { shopOffers, stationShop } from "@sidereal/content/station-shops";
+import { wingToStation } from "@sidereal/sim/station-structure";
+import { issuePersonalKit } from "./personal-kit";
+import {
+  itemDefinitionTestTables,
+  lifecycleTestTables,
+} from "./lifecycle-test-tables";
+import { ownStationFreight } from "./station-freight";
+import {
+  buyShopItem,
+  claimTestAllowance,
+  loadStationFreight,
+  ownResaleOffers,
+  sellShopItem,
+  setStationShopOpen,
+  visibleShopShelves,
+  visibleStationShops,
+} from "./station-shops";
+import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
+const KEYSTONE = { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH };
+
+function table(primary: string, indexes: Record<string, string> = {}) {
+  const rows = new Map<string, any>();
+  const t: any = {
+    rows,
+    iter: () => [...rows.values()],
+    insert: (r: any) => {
+      if (rows.has(r[primary])) throw Error("duplicate " + r[primary]);
+      rows.set(r[primary], { ...r });
+      return r;
+    },
+    [primary]: {
+      // As the database does: null, not undefined.
+      find: (id: string) => rows.get(id) ?? null,
+      update: (r: any) => rows.set(r[primary], { ...r }),
+      delete: (id: string) => rows.delete(id),
+    },
+  };
+  for (const [name, column] of Object.entries(indexes))
+    t[name] = {
+      filter: (v: any) =>
+        [...rows.values()].filter((r) =>
+          v?.isEqual ? v.isEqual(r[column]) : r[column] === v,
+        ),
+    };
+  return t;
+}
+const owner = Identity.fromString("1".repeat(64));
+const MINUTE = 60_000_000n;
+const weapons = stationShop("weapons")!;
+
+function fixture() {
+  const mine = { by_character: "characterId" };
+  const db: any = {
+    ...lifecycleTestTables(),
+    ...itemDefinitionTestTables(),
+    character: table("id", { by_ship: "shipId", by_owner: "owner" }),
+    constructionFlightBinding: table("shipId"),
+    stationPlanHost: table("stationId"),
+    stationVisit: table("characterId", { by_station: "stationId" }),
+    stationTester: table("owner"),
+    stationSectionPower: table("id", { by_station: "stationId" }),
+    constructionLocation: table("characterId"),
+    inventoryItem: table("id", mine),
+    inventoryContainer: table("id", { ...mine, by_ship: "shipId" }),
+    inventoryItemMembership: table("itemId"),
+    inventoryContainerScope: table("containerId"),
+    inventoryState: table("characterId"),
+    inventoryReceipt: table("id", mine),
+    inventoryHotbar: table("id", mine),
+    storageBinding: table("id", mine),
+    weaponEnergy: table("itemId"),
+    characterWallet: table("characterId"),
+    stationCommerceReceipt: table("id", { by_actor: "actorId" }),
+    stationShopStock: table("id", { by_shop: "shopKey" }),
+    stationShopState: table("shopKey"),
+    armouryCopy: table("itemId", mine),
+    itemRoll: table("itemId"),
+    itemOrigin: table("eventKey"),
+    itemRollChain: table("id"),
+    itemBinding: table("itemId", mine),
+    stationFreight: table("id", mine),
+    stationBerthClaim: table("shipId", { by_station: "stationId" }),
+    ship: table("id"),
+    inventoryContainerSlotPolicy: table("containerId"),
+    shipCargoContainer: table("id", { by_ship: "shipId" }),
+  };
+  db.character.insert({
+    id: "me",
+    owner,
+    connected: true,
+    shipId: "s1",
+    localX: 0,
+    localY: 0,
+  });
+  let n = 0;
+  const ctx: any = {
+    db,
+    sender: owner,
+    timestamp: { microsSinceUnixEpoch: MINUTE },
+    env: { SIDEREAL_SHOP_TEST_PLAN: "keystone" } as object,
+    newUuidV4: () => ({ toString: () => `id-${++n}` }),
+  };
+  issuePersonalKit(ctx, "me");
+  let op = 0;
+  const revision = () => db.inventoryState.characterId.find("me").revision;
+  const buy = (
+    shopId: string,
+    definitionId: string,
+    quantity: number,
+    price: number,
+    over = {},
+  ) =>
+    buyShopItem(ctx, {
+      shopId,
+      definitionId,
+      quality: "common",
+      quantity,
+      expectedUnitPrice: BigInt(price),
+      expectedRevision: revision(),
+      operationId: `op-${++op}`,
+      ...over,
+    });
+  const sell = (shopId: string, itemId: string, credits: bigint) =>
+    sellShopItem(ctx, {
+      shopId,
+      itemId,
+      expectedCredits: credits,
+      expectedRevision: revision(),
+      operationId: `op-${++op}`,
+    });
+  const items = (id: string) =>
+    db.inventoryItem.iter().filter((i: any) => i.definitionId === id);
+  return {
+    ctx,
+    db,
+    buy,
+    sell,
+    items,
+    revision,
+    credits: () => db.characterWallet.characterId.find("me")?.credits ?? 0n,
+    snapshot: () =>
+      JSON.stringify(
+        [db.inventoryItem, db.characterWallet, db.stationShopStock].map((t) =>
+          t.iter(),
+        ),
+        (_, v) => (typeof v === "bigint" ? `${v}` : v),
+      ),
+  };
+}
+let f: ReturnType<typeof fixture>;
+beforeEach(() => {
+  f = fixture();
+  claimTestAllowance(f.ctx, { operationId: "a" });
+});
+
+/** Keystone itself instead of the test place, which has no floor. */
+function moor() {
+  f.ctx.env = {};
+  f.db.stationPlanHost.insert({
+    stationId: "s1",
+    planId: "keystone",
+    planRevision: 1,
+  });
+}
+/** Stand on the real station, in this room. */
+const at = (room: string, point: readonly number[]) => {
+  const spot = KEYSTONE_PLAN.rooms.find((r) => r.id === room)!;
+  const wing = KEYSTONE_PLAN.wings.find((w) => w.id === spot.wing)!;
+  const [localX, localY] = wingToStation(wing, [point[0]!, point[1]!]);
+  f.db.character.id.update({
+    ...f.db.character.id.find("me"),
+    localX,
+    localY,
+  });
+  f.db.stationVisit.characterId.update({
+    characterId: "me",
+    stationId: "s1",
+    deck: spot.deck,
+    z: 0,
+  });
+};
+
+describe("station shops", () => {
+  it("sells a rifle: credits, bag, pin, shelf and receipt change together", () => {
+    f.buy("weapons", "rifle", 1, 720);
+    const [rifle] = f.items("rifle");
+    expect(rifle).toMatchObject({ characterId: "me", quantity: 1 });
+    expect(f.credits()).toBe(24_280n);
+    expect(f.db.inventoryItemPin.itemId.find(rifle.id).source).toBe("shop");
+    expect(f.db.inventoryItemMembership.itemId.find(rifle.id)).toBeTruthy();
+    expect(visibleShopShelves(f.ctx)).toMatchObject([
+      {
+        shopId: "weapons",
+        definitionId: "rifle",
+        quality: "common",
+        quantity: 3,
+      },
+    ]);
+    expect(f.db.stationCommerceReceipt.iter().at(-1)).toMatchObject({
+      kind: "shop-buy",
+      creditsDelta: -720n,
+      targetId: rifle.id,
+    });
+  });
+  it("does nothing the second time the same operation arrives", () => {
+    const same = { operationId: "once", expectedRevision: f.revision() };
+    f.buy("weapons", "rifle", 1, 720, same);
+    const after = f.snapshot();
+    f.buy("weapons", "rifle", 1, 720, same);
+    expect(f.snapshot()).toBe(after);
+    expect(() => f.buy("weapons", "smg", 1, 580, same)).toThrow(/reused/);
+  });
+  it("refuses a wrong price, an empty shelf, a thin wallet and a stale bag", () => {
+    const before = f.snapshot();
+    expect(() => f.buy("weapons", "rifle", 1, 1)).toThrow(/price/);
+    expect(() => f.buy("weapons", "rifle", 5, 720)).toThrow(/that many/);
+    expect(() => f.buy("weapons", "drink-tea", 1, 5)).toThrow(/not sell/);
+    expect(() => f.buy("engines", "rifle", 1, 720)).toThrow(/not sell/);
+    // The model is on the shelf, but not in that quality.
+    expect(() =>
+      f.buy("weapons", "rifle", 1, 720, { quality: "epic" }),
+    ).toThrow(/not sell/);
+    expect(() =>
+      f.buy("weapons", "rifle", 1, 720, { expectedRevision: 99n }),
+    ).toThrow(/revision/);
+    f.db.characterWallet.characterId.update({
+      ...f.db.characterWallet.characterId.find("me"),
+      credits: 719n,
+    });
+    expect(() => f.buy("weapons", "rifle", 1, 720)).toThrow(/credits/);
+    expect(f.items("rifle")).toHaveLength(0);
+    expect(before).toContain("25000");
+  });
+  it("fills matching stacks first and starts new ones after that", () => {
+    f.buy("kiosk-1", "drink-coffee", 3, 6);
+    f.buy("kiosk-1", "drink-coffee", 3, 6);
+    expect(
+      f
+        .items("drink-coffee")
+        .map((i: any) => i.quantity)
+        .sort(),
+    ).toEqual([2, 4]);
+  });
+  it("refuses what does not fit and leaves everything as it was", () => {
+    f.db.characterWallet.characterId.update({
+      ...f.db.characterWallet.characterId.find("me"),
+      credits: 90_000n,
+    });
+    let refused = "";
+    for (let i = 0; i < 40 && !refused; i++) {
+      const before = f.snapshot();
+      try {
+        f.buy("general", "mining-drill", 1, 370);
+        f.db.stationShopStock.rows.clear();
+      } catch (error) {
+        refused = (error as Error).message;
+        expect(f.snapshot()).toBe(before);
+      }
+    }
+    expect(refused).toMatch(/No room|Too heavy/);
+    expect(f.credits()).toBe(
+      90_000n - 370n * BigInt(f.items("mining-drill").length),
+    );
+  });
+  it("sells a pack with its own empty storage and takes it back empty", () => {
+    f.buy("general", "resource-canister", 1, 63);
+    const [bought] = f
+      .items("resource-canister")
+      .filter(
+        (i: any) => f.db.inventoryItemPin.itemId.find(i.id).source === "shop",
+      );
+    const inside = () =>
+      f.db.inventoryContainer
+        .iter()
+        .filter((c: any) => c.parentItemId === bought.id);
+    expect(inside()).toMatchObject([{ kind: "liquid", amountLitres: 0 }]);
+    const offer = ownResaleOffers(f.ctx).find((o) => o.itemId === bought.id)!;
+    f.sell("general", bought.id, offer.credits);
+    expect(inside()).toHaveLength(0);
+    expect(f.credits()).toBe(25_000n - 63n + offer.credits);
+  });
+  it("buys back what it sold for less, puts it on the shelf, and never issued goods", () => {
+    f.buy("weapons", "rifle", 1, 720);
+    const rifle = f.items("rifle")[0];
+    expect(ownResaleOffers(f.ctx)).toEqual([
+      { itemId: rifle.id, credits: 288n },
+    ]);
+    expect(() => f.sell("weapons", rifle.id, 9999n)).toThrow(/price/);
+    f.sell("weapons", rifle.id, 288n);
+    expect(f.items("rifle")).toHaveLength(0);
+    expect(f.db.inventoryItemPin.itemId.find(rifle.id)).toBeFalsy();
+    expect(f.credits()).toBe(24_568n);
+    expect(visibleShopShelves(f.ctx)).toEqual([]);
+    const issued = f.items("carbine")[0];
+    expect(() => f.sell("weapons", issued.id, 1n)).toThrow(/do not buy/);
+  });
+  it("makes a bought gun in the quality and at the level it was sold as", () => {
+    const uncommon = shopOffers(weapons).find(
+      (o) => o.definitionId === "rifle" && o.quality === "uncommon",
+    )!;
+    expect(uncommon).toMatchObject({ price: 1080, full: 2, level: 1 });
+    const wrong = { quality: "uncommon" };
+    expect(() => f.buy("weapons", "rifle", 1, 720, wrong)).toThrow(/price/);
+    f.buy("weapons", "rifle", 2, 1080, { quality: "uncommon" });
+    f.buy("weapons", "rifle", 1, 720);
+    const rolls = f
+      .items("rifle")
+      .map((i: any) => f.db.itemRoll.itemId.find(i.id));
+    expect(rolls).toMatchObject([
+      {
+        quality: "uncommon",
+        itemLevel: 1,
+        source: "shop",
+        qualityChosen: true,
+      },
+      { quality: "uncommon", itemLevel: 1 },
+      { quality: "common", itemLevel: 1 },
+    ]);
+    expect(rolls[0].seed).not.toBe(rolls[1].seed);
+    // Each quality has its own shelf.
+    expect(visibleShopShelves(f.ctx)).toMatchObject([
+      { quality: "uncommon", quantity: 0 },
+      { quality: "common", quantity: 3 },
+    ]);
+    // Ammunition cannot have a quality.
+    f.buy("weapons", "ammo-mag-carbine", 1, 12);
+    expect(f.db.itemRoll.iter()).toHaveLength(3);
+  });
+  it("pays for the quality and level of the item itself, and its roll goes with it", () => {
+    f.buy("weapons", "rifle", 1, 1080, { quality: "uncommon" });
+    const rifle = f.items("rifle")[0];
+    expect(ownResaleOffers(f.ctx)).toEqual([
+      { itemId: rifle.id, credits: 432n },
+    ]);
+    f.sell("weapons", rifle.id, 432n);
+    expect(f.db.itemRoll.iter()).toEqual([]);
+    // Its receipt stays, so the same sale cannot make it again.
+    expect(f.db.itemOrigin.iter()).toHaveLength(1);
+    expect(visibleShopShelves(f.ctx)).toEqual([]);
+
+    // One that was found: a better one is worth more, and fills no shelf.
+    f.buy("weapons", "rifle", 1, 720);
+    const found = f.items("rifle")[0];
+    f.db.itemRoll.itemId.update({
+      ...f.db.itemRoll.itemId.find(found.id),
+      quality: "rare",
+      itemLevel: 11,
+    });
+    f.sell("weapons", found.id, 1728n);
+    expect(visibleShopShelves(f.ctx)).toMatchObject([
+      { quality: "common", quantity: 3 },
+    ]);
+  });
+  it("never buys a bound item, and says why", () => {
+    f.buy("weapons", "rifle", 1, 720);
+    const rifle = f.items("rifle")[0];
+    f.db.itemBinding.insert({ itemId: rifle.id, characterId: "me" });
+    expect(ownResaleOffers(f.ctx)).toEqual([]);
+    expect(() => f.sell("weapons", rifle.id, 288n)).toThrow(/bound to you/);
+    expect(f.items("rifle")).toHaveLength(1);
+  });
+  it("never pays for a free test item, nor adds bought goods to one", () => {
+    const mark = (itemId: string) =>
+      f.db.armouryCopy.insert({ itemId, characterId: "me" });
+    f.buy("weapons", "rifle", 1, 720);
+    const rifle = f.items("rifle")[0];
+    mark(rifle.id);
+    expect(ownResaleOffers(f.ctx)).toEqual([]);
+    expect(() => f.sell("weapons", rifle.id, 288n)).toThrow(/Free test items/);
+    expect(f.items("rifle")).toHaveLength(1);
+
+    const price = Number(
+      shopOffers(weapons).find((o) => o.definitionId === "ammo-mag-carbine")!
+        .price,
+    );
+    f.buy("weapons", "ammo-mag-carbine", 1, price);
+    const free = f.items("ammo-mag-carbine").at(-1);
+    mark(free.id);
+    f.buy("weapons", "ammo-mag-carbine", 1, price);
+    expect(f.db.inventoryItem.id.find(free.id).quantity).toBe(free.quantity);
+    expect(f.items("ammo-mag-carbine").length).toBeGreaterThan(1);
+  });
+  it("tops test credits up to a fixed amount, once", () => {
+    expect(f.credits()).toBe(25_000n);
+    expect(() => claimTestAllowance(f.ctx, { operationId: "b" })).toThrow(
+      /full/,
+    );
+    f.buy("weapons", "rifle", 1, 720);
+    claimTestAllowance(f.ctx, { operationId: "c" });
+    expect(f.credits()).toBe(25_000n);
+  });
+  it("serves only near the counter or the display with that item", () => {
+    const layout = shopLayout(KEYSTONE, weapons)!;
+    moor();
+    at("guns", layout.desks[0]!.at);
+    f.buy("weapons", "rifle", 1, 720);
+    const [x0, y0, x1, y1] = KEYSTONE_PLAN.rooms.find(
+      (r) => r.id === "promw",
+    )!.rect;
+    at("promw", [(x0 + x1) / 2, (y0 + y1) / 2]);
+    expect(visibleStationShops(f.ctx).map((s) => s.shopId)).toEqual([
+      "noodle-bar",
+      "freight",
+      "kiosk-7",
+    ]);
+    expect(() => f.buy("weapons", "rifle", 1, 720)).toThrow(/counter/);
+    at("guns", [92, 88.5]);
+    expect(visibleStationShops(f.ctx)).toMatchObject([{ shopId: "weapons" }]);
+    expect(() => f.buy("weapons", "rifle", 1, 720)).toThrow(/counter/);
+    // On a real station only a tester gets test credits.
+    expect(() => claimTestAllowance(f.ctx, { operationId: "d" })).toThrow(
+      /testers/,
+    );
+    expect(visibleStationShops(f.ctx)[0]!.testCredits).toBe(false);
+    f.db.stationTester.insert({ owner });
+    expect(visibleStationShops(f.ctx)[0]!.testCredits).toBe(true);
+    claimTestAllowance(f.ctx, { operationId: "d" });
+    expect(f.credits()).toBe(25_000n);
+  });
+  it("shows and sells nothing where there is no shop", () => {
+    f.ctx.env = {};
+    expect(visibleStationShops(f.ctx)).toEqual([]);
+    expect(ownResaleOffers(f.ctx)).toEqual([]);
+    expect(() => f.buy("weapons", "rifle", 1, 720)).toThrow(/no shop/);
+    expect(() => claimTestAllowance(f.ctx, { operationId: "e" })).toThrow(
+      /no shop/,
+    );
+  });
+  describe("goods too heavy to carry", () => {
+    const ENGINE = "part.ion-drive.sm";
+    /** A docked ship of one's own with one crate in its hold. */
+    const dock = (maxMassKg = 1200, ship = "wren", phase = "docked") => {
+      f.db.ship.insert({ id: ship, owner });
+      f.db.stationBerthClaim.insert({
+        shipId: ship,
+        stationId: "test:keystone",
+        phase,
+      });
+      f.db.inventoryContainer.insert({
+        id: `crate-${ship}`,
+        characterId: "",
+        parentItemId: "",
+        kind: "grid",
+        name: "Hold",
+        width: 8,
+        height: 8,
+        maxMassKg,
+        shipId: ship,
+        carried: false,
+      });
+      f.db.inventoryContainerScope.insert({
+        containerId: `crate-${ship}`,
+        rootContainerId: `crate-${ship}`,
+        rootKind: "instance",
+        instanceId: ship,
+        revision: 1n,
+      });
+    };
+    const load = (operationId: string, shipId = "wren") =>
+      loadStationFreight(f.ctx, {
+        freightId: ownStationFreight(f.ctx)[0]!.id,
+        shipId,
+        operationId,
+      });
+
+    it("wait at the Freight exchange while no ship is docked", () => {
+      f.buy("engines", ENGINE, 1, 5500);
+      f.buy("engines", ENGINE, 1, 5500);
+      expect(f.items(ENGINE)).toEqual([]);
+      expect(f.credits()).toBe(14_000n);
+      expect(ownStationFreight(f.ctx)).toMatchObject([
+        { stationId: "test:keystone", definitionId: ENGINE, quantity: 2 },
+      ]);
+      expect(() => load("l")).toThrow(/Dock your ship/);
+    });
+    it("go straight into a crate of one's own docked ship", () => {
+      dock();
+      f.buy("engines", ENGINE, 1, 5500);
+      const [engine] = f.items(ENGINE);
+      expect(engine).toMatchObject({
+        characterId: "",
+        containerId: "crate-wren",
+        quantity: 1,
+      });
+      expect(f.db.inventoryItemPin.itemId.find(engine.id).source).toBe("shop");
+      expect(
+        f.db.inventoryItemMembership.itemId.find(engine.id).rootContainerId,
+      ).toBe("crate-wren");
+      expect(
+        f.db.inventoryContainerScope.containerId.find("crate-wren").revision,
+      ).toBe(2n);
+      expect(ownStationFreight(f.ctx)).toEqual([]);
+    });
+    it("go into a cargo crate before the ship's own cabinet", () => {
+      dock(500);
+      f.db.inventoryContainer.insert({
+        ...f.db.inventoryContainer.id.find("crate-wren"),
+        id: "cargo",
+        maxMassKg: 600,
+      });
+      f.db.inventoryContainerScope.insert({
+        ...f.db.inventoryContainerScope.containerId.find("crate-wren"),
+        containerId: "cargo",
+        rootContainerId: "cargo",
+      });
+      f.db.shipCargoContainer.insert({
+        id: "cargo",
+        shipId: "wren",
+        revision: 1n,
+      });
+      const where = () => f.items(ENGINE).map((i: any) => i.containerId);
+      f.buy("engines", ENGINE, 1, 5500);
+      expect(where()).toEqual(["cargo"]);
+      // The crate has no room for a second one of 430 kg.
+      f.buy("engines", ENGINE, 1, 5500);
+      expect(where()).toEqual(["cargo", "crate-wren"]);
+    });
+    it("load once the crate has room, never twice and never over its limit", () => {
+      dock(900);
+      // Two engines weigh 860 kg, the third stays behind.
+      f.buy("engines", ENGINE, 2, 5500);
+      f.buy("engines", "part.rcs.sm", 1, 900);
+      expect(f.items(ENGINE)).toHaveLength(2);
+      expect(ownStationFreight(f.ctx)).toMatchObject([
+        { definitionId: "part.rcs.sm", quantity: 1 },
+      ]);
+      expect(() => load("a")).toThrow(/room/);
+      f.db.inventoryItem.id.delete(f.items(ENGINE)[0].id);
+      load("b");
+      expect(f.items("part.rcs.sm")).toHaveLength(1);
+      expect(ownStationFreight(f.ctx)).toEqual([]);
+      const spent = f.credits();
+      loadStationFreight(f.ctx, {
+        freightId: JSON.stringify([
+          "me",
+          "test:keystone",
+          "part.rcs.sm",
+          "common",
+        ]),
+        shipId: "wren",
+        operationId: "b",
+      });
+      expect(f.items("part.rcs.sm")).toHaveLength(1);
+      expect(f.credits()).toBe(spent);
+    });
+    it("fill up a stack of missiles before starting another", () => {
+      dock();
+      f.buy("guns-and-shields", "ship-ammo-missile-std", 3, 50);
+      f.buy("guns-and-shields", "ship-ammo-missile-std", 2, 50);
+      expect(
+        f.items("ship-ammo-missile-std").map((i: any) => i.quantity),
+      ).toEqual([5]);
+    });
+    it("never go to somebody else's ship or one that is only waiting", () => {
+      dock(1200, "wren", "hold");
+      dock(1200, "other");
+      f.db.ship.id.update({
+        id: "other",
+        owner: Identity.fromString("2".repeat(64)),
+      });
+      f.buy("engines", ENGINE, 1, 5500);
+      expect(f.items(ENGINE)).toEqual([]);
+      expect(() => load("a")).toThrow(/Dock your ship/);
+      expect(() => load("b", "other")).toThrow(/Dock your ship/);
+      f.db.stationFreight.id.update({
+        ...f.db.stationFreight.iter()[0],
+        characterId: "you",
+      });
+      expect(ownStationFreight(f.ctx)).toEqual([]);
+    });
+  });
+  it("serves nobody while its section has too little power", () => {
+    moor();
+    at("guns", shopLayout(KEYSTONE, weapons)!.desks[0]!.at);
+    const open = () =>
+      visibleStationShops(f.ctx).find((s) => s.shopId === "weapons")!.open;
+    const power = (level: string) =>
+      f.db.stationSectionPower.id.update({
+        id: "s1/market",
+        stationId: "s1",
+        sectionId: "market",
+        level,
+        // Doors and lifts still move while the shops go without.
+        motion: level !== "emergency",
+        sinceMicros: 0n,
+      });
+    f.buy("weapons", "rifle", 1, 720);
+    const [rifle] = f.items("rifle");
+    for (const level of ["low", "emergency"]) {
+      power(level);
+      expect(open()).toBe(false);
+      const before = f.snapshot();
+      expect(() => f.buy("weapons", "rifle", 1, 720)).toThrow(/no power/);
+      expect(() => f.sell("weapons", rifle.id, 288n)).toThrow(/no power/);
+      expect(f.snapshot()).toBe(before);
+    }
+    power("mains");
+    expect(open()).toBe(true);
+    f.sell("weapons", rifle.id, 288n);
+  });
+  it("keeps paid freight until the Freight exchange has power again", () => {
+    f.buy("engines", "part.rcs.sm", 1, 900);
+    const [waiting] = f.db.stationFreight.iter();
+    moor();
+    const freight = shopLayout(KEYSTONE, stationShop("freight")!)!;
+    at(freight.rooms[0]!, freight.desks[0]!.at);
+    const section = stationSections(KEYSTONE_PLAN)!.ofRoom.get(
+      freight.rooms[0]!,
+    )!;
+    f.db.stationSectionPower.insert({
+      id: `s1/${section}`,
+      stationId: "s1",
+      sectionId: section,
+      level: "low",
+      motion: true,
+      sinceMicros: 0n,
+    });
+    expect(() =>
+      loadStationFreight(f.ctx, {
+        freightId: waiting.id,
+        shipId: "wren",
+        operationId: "dark",
+      }),
+    ).toThrow(/no power/);
+    expect(f.db.stationFreight.iter()).toHaveLength(1);
+  });
+  it("lets staff shut a shop and nobody else", () => {
+    const shut = { stationId: "test:keystone", shopId: "weapons", open: false };
+    expect(() => setStationShopOpen(f.ctx, shut)).toThrow(/staff/);
+    f.db.stationTester.insert({ owner });
+    setStationShopOpen(f.ctx, shut);
+    expect(() => f.buy("weapons", "rifle", 1, 720)).toThrow(/closed/);
+    setStationShopOpen(f.ctx, { ...shut, open: true });
+    f.buy("weapons", "rifle", 1, 720);
+  });
+});

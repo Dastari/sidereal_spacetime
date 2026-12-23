@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
+import { characterNameProblem } from "./character-name";
 import {
-  characterNameProblem,
   hairStyleName,
   OUTFIT_SCHEMES,
   PAINT_CHANNELS,

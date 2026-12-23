@@ -4,36 +4,42 @@
  * to its checksum. Clothing and armour are drawn from the worn crew parts instead.
  */
 import icons from "./item-icons.catalog.json";
+import partIcons from "./ship-part-icons.catalog.json";
 import {
   CREW_STUDY,
   FIELD_ITEMS,
+  crewStudyEquipment,
   crewStudyPartFile,
   crewStudyUrl,
+  flightlineUrl,
   studyItemKey,
   type StudyItem,
 } from "./crew-study";
 import {
+  HANDHELD_ASSET_BASE,
   INVENTORY_DEFINITIONS,
+  characterEquipmentFromInventory,
   REPAIR_STOCK_ITEM_IDS,
   type InventoryDefinition,
 } from "./inventory";
+import type { CharacterEquipmentSlot } from "./character-components";
+import { FACTORY_GOODS_IDS } from "./factory-goods";
 import { shipAmmoItemId } from "./ship-ammunition";
+import { shipPart } from "./ship-part-items";
 
 export interface ItemModel {
-  /** Entry in `CREW_STUDY.items`; undefined for the worn backpack. */
-  key?: string;
+  /** Entry in the picture catalogue and, for all but the backpack, in `CREW_STUDY.items`. */
+  key: string;
   near: string;
   far: string;
-  /** Picture of this model. Absent when the picture is drawn in code or shows what the box holds. */
+  /** Picture of this model, or of the ship part in the crate. Absent when the picture is drawn in code. */
   icon?: string;
   item?: StudyItem;
-  /** A box whose picture shows the contents. */
-  packed?: true;
 }
 
 /** Items that are never held, by the model that shows them. Hand magazines have the shape of the ones
- * the military guns load. Repair stock is packed: its box is shared, its picture shows the contents. */
-const GOODS = new Map<string, { key: string; packed?: true }>([
+ * the military guns load. */
+const GOODS = new Map<string, { key: string }>([
   ["power-cell", { key: "item.power_cell" }],
   ["resource-canister", { key: "item.resource_canister" }],
   ["ammo-mag-sidearm", { key: "item.mag_sidearm" }],
@@ -48,41 +54,88 @@ const GOODS = new Map<string, { key: string; packed?: true }>([
   [shipAmmoItemId("rail-slug"), { key: "item.ship_rail" }],
   [shipAmmoItemId("missile-std"), { key: "item.ship_missile" }],
   [shipAmmoItemId("torpedo-hvy"), { key: "item.ship_torpedo" }],
-  ...REPAIR_STOCK_ITEM_IDS.map(
-    (id) => [id, { key: "item.repair_box", packed: true }] as const,
+  ...[...REPAIR_STOCK_ITEM_IDS, ...FACTORY_GOODS_IDS].map(
+    (id) => [id, { key: `item.part_${id.replace(/-/g, "_")}` }] as const,
   ),
 ]);
+/** A ship part travels in a crate. Its picture and the shops show the part itself. */
+const CRATED = { key: "item.cargo_box" };
+const HELD_AS = new Map(INVENTORY_DEFINITIONS.map((d) => [d.id, d.crewItemId]));
 const ICONS: Readonly<Record<string, { sha256: string }>> = icons.items;
+/** Pictures of ship parts, baked by scripts/build_ship_part_icons.py from the models of the ships. */
+const PART_ICONS: Readonly<Record<string, { sha256: string }>> =
+  partIcons.parts;
+const partIconUrl = (id: string) =>
+  `/assets/ship-components/icons-r001/${id}.webp?v=${PART_ICONS[id].sha256.slice(0, 8)}`;
 
 export const itemIconUrl = (key: string) =>
   `/assets/crew/${FIELD_ITEMS.revision}/icons/${key.replace("item.", "")}.png?v=${ICONS[key].sha256.slice(0, 8)}`;
+
+export interface WornModel {
+  slot: string;
+  /** What the crew renderer calls the equipped item. */
+  id: string;
+  /** Entry in `CREW_STUDY.parts`. */
+  part: string;
+  /** Only these regions of the part, for a chest or legs cut from a whole uniform. */
+  regions?: string[];
+  file: string;
+  url: string;
+}
+
+/** The part that a wearer of this item shows. Dropped on the floor, it is the same part. */
+export function wornModel(d: {
+  id: string;
+  equipSlot?: string;
+}): WornModel | undefined {
+  const slot = d.equipSlot;
+  if (!slot || slot === "hand") return undefined;
+  const id = characterEquipmentFromInventory([
+    { definitionId: d.id, equipmentSlot: slot },
+  ])[slot as CharacterEquipmentSlot];
+  const part = id && crewStudyEquipment(slot, id);
+  const file = part && crewStudyPartFile(part.id, false)?.file;
+  if (!file) return undefined;
+  const url = flightlineUrl(file) ?? crewStudyUrl(file);
+  return { slot, id, part: part.id, regions: part.regions, file, url };
+}
 
 export function itemModel(d: {
   id: string;
   crewItemId?: string;
 }): ItemModel | undefined {
   if (d.id === "field-pack") {
-    const { file } = crewStudyPartFile("back.engineer", false)!;
-    return { near: crewStudyUrl(file), far: crewStudyUrl(file) };
+    const { url } = wornModel({ id: d.id, equipSlot: "back" })!;
+    const key = "item.field_pack";
+    return { key, near: url, far: url, icon: ICONS[key] && itemIconUrl(key) };
   }
-  const goods = GOODS.get(d.id);
-  const key = d.crewItemId ? studyItemKey(d.crewItemId) : goods?.key;
+  const part = shipPart(d.id);
+  const goods = GOODS.get(d.id) ?? (part ? CRATED : undefined);
+  // An item made before its definition named a model is still the same thing.
+  const crewItemId = d.crewItemId ?? HELD_AS.get(d.id);
+  const key = crewItemId ? studyItemKey(crewItemId) : goods?.key;
   const item = key ? CREW_STUDY.items[key] : undefined;
   if (!key || !item) return undefined;
   return {
     key,
     near: crewStudyUrl(item.files.lod0.file),
     far: crewStudyUrl(item.files.lod1.file),
-    icon: !goods?.packed && ICONS[key] ? itemIconUrl(key) : undefined,
+    icon:
+      part && PART_ICONS[part.id]
+        ? partIconUrl(part.id)
+        : ICONS[key]
+          ? itemIconUrl(key)
+          : undefined,
     item,
-    packed: goods?.packed,
   };
 }
 
 const CODE = new Map(INVENTORY_DEFINITIONS.map((d) => [d.id, d.iconUrl]));
 /** The picture of an item's model, unless a published revision names another one. */
 export function itemModelIcon(d: InventoryDefinition): string | undefined {
-  return !d.iconUrl || d.iconUrl === CODE.get(d.id)
+  return !d.iconUrl ||
+    d.iconUrl === CODE.get(d.id) ||
+    d.iconUrl.startsWith(HANDHELD_ASSET_BASE)
     ? itemModel(d)?.icon
     : undefined;
 }

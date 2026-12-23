@@ -5,6 +5,7 @@ import {
   type ReducerCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { LINE_ABOARD } from "./factory-floor-space";
 import { readShipPrefab } from "@sidereal/content/ship-prefab";
 import {
   isPrefabConstruction,
@@ -44,6 +45,7 @@ import {
   snapshotPin,
   registerComponentCatalogSnapshot,
 } from "@sidereal/sim/component-catalogs";
+import { shipMotionOf } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Db = Context["db"];
@@ -105,7 +107,7 @@ export function planPrefabReplacement(
     actor = ctx.db.character.id.find(args.characterId),
     ship = ctx.db.ship.id.find(S),
     instance = ctx.db.constructionInstance.id.find(S),
-    motion = ctx.db.shipWorldMotion.shipId.find(S),
+    motion = shipMotionOf(ctx.db, S),
     access = ctx.db.gameShipAccess.shipId.find(S);
   if (!actor || !ship || !instance || !motion || !access)
     fail("complete character, ship, instance, motion and access required");
@@ -169,6 +171,8 @@ export function planPrefabReplacement(
     fail("explicit discardShipStorage authorization required");
   if (actor.connected)
     fail("target character must disconnect before replacement");
+  if ([...(ctx.db.factoryLine?.by_instance.filter(S) ?? [])].length)
+    fail(LINE_ABOARD);
   if (access.lifecycle !== "active") fail("active game-ship access required");
   if (Math.hypot(motion.vx, motion.vy) > 0.05 || Math.abs(motion.omega) > 0.01)
     fail("ship must be stationary");
@@ -431,7 +435,7 @@ export function replacePrefabShip(ctx: Context, args: ReplacePrefabShipArgs) {
     flight = ctx.db.constructionFlightBinding.shipId.find(result.shipId),
     actor = ctx.db.character.id.find(p.actor.id),
     ship = ctx.db.ship.id.find(result.shipId),
-    motion = ctx.db.shipWorldMotion.shipId.find(result.shipId);
+    motion = shipMotionOf(ctx.db, result.shipId);
   if (
     result.shipId !== p.ship.id ||
     result.deckId !== p.deck.id ||

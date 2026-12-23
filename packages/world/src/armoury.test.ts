@@ -34,6 +34,8 @@ const PRIMARY: Record<string, string> = {
   inventoryContainerScope: "containerId",
   inventoryItemMembership: "itemId",
   inventoryItemPin: "itemId",
+  itemRoll: "itemId",
+  itemEffect: "itemId",
   weaponEnergy: "itemId",
   armouryCopy: "itemId",
   armouryRounds: "weaponId",
@@ -182,6 +184,11 @@ function take(id: string, entryId: string) {
   throw last;
 }
 const items = (id: string): Row[] => db.inventoryItem.by_character.filter(id);
+/** Two things in one slot would stop every later move of the inventory. */
+const oneInEachSlot = (id: string) => {
+  const slots = items(id).flatMap((i) => i.equipmentSlot || []);
+  expect(slots).toEqual([...new Set(slots)]);
+};
 const real = (id: string, definitionId: string, change: Row = {}) => {
   const row = {
     id: uid(++uuid),
@@ -222,6 +229,11 @@ test("a case gives a test copy again and again, and one of a kind only once", ()
   expect(isTestCopy(ctx, gun!.id)).toBe(true);
   expect(testItemsView(ctx)).toEqual([{ itemId: gun!.id }]);
   expect(() => take("c1", "carbine")).toThrow(/already have/);
+  // It is rolled at the taker's own level, leaves no receipt, and goes with the copy.
+  expect(db.itemRoll.rows).toEqual([
+    expect.objectContaining({ itemId: gun!.id, source: "test", itemLevel: 1 }),
+  ]);
+  expect(db.itemOrigin.rows).toHaveLength(0);
   take("c1", "ammo-mag-carbine");
   take("c1", "ammo-mag-carbine");
   const stacks = items("c1").filter(
@@ -233,6 +245,7 @@ test("a case gives a test copy again and again, and one of a kind only once", ()
   );
 });
 
+// Hundreds of displays: more than the usual five seconds on a busy machine.
 test("everything in the catalogue can be taken by an empty-handed player", () => {
   const heavy: string[] = [];
   for (const entry of ARMOURY_ENTRIES) {
@@ -248,10 +261,15 @@ test("everything in the catalogue can be taken by an empty-handed player", () =>
     expect(db.armouryCopy.rows).toHaveLength(0);
     expect(db.inventoryContainer.rows).toHaveLength(1);
     expect(db.inventoryItemPin.rows).toHaveLength(0);
+    expect(db.itemRoll.rows).toHaveLength(0);
+    expect(db.itemEffect.rows).toHaveLength(0);
   }
+  // A copy of a Unique is neither the player's own nor the one they may get.
+  expect(db.itemBinding.rows).toHaveLength(0);
+  expect(db.uniqueGrant.rows).toHaveLength(0);
   // Only munitions that a ship carries.
   expect(heavy.every((id) => id.startsWith("ship-ammo-"))).toBe(true);
-});
+}, 30_000);
 
 test("only from the case in reach, and only what is in it", () => {
   const crate = crateWith("carbine");
@@ -572,6 +590,7 @@ test("two test suits after each other leave one suit on and the own one safe", (
     take("c1", entry.id);
     expect(inSlot("uniform")!.definitionId).toBe(entry.items[0]);
     expect(db.inventoryItem.id.find(own.id)).toBeTruthy();
+    oneInEachSlot("c1");
   }
   onStationLeave(ctx, "c1", STATION);
   expect(items("c1")).toHaveLength(2);
@@ -626,6 +645,56 @@ test("a pack is emptied into the new one, and comes back with all of it", () => 
     ["pockets-c1", mine.inside].sort(),
   );
 });
+
+test("suits with a pack can be tried one after another with a starter's things", () => {
+  smallPockets();
+  const mine = pack("c1");
+  for (const [definitionId, equipmentSlot] of [
+    ["wardrobe-basic-jumpsuit", "uniform"],
+    ["wardrobe-basic-deck-boots", "boots"],
+    ["carbine", "hand"],
+  ] as const)
+    real("c1", definitionId, { containerId: "", equipmentSlot });
+  for (const [definitionId, x, y] of [
+    ["compact-pistol", 0, 0],
+    ["ammo-mag-carbine", 2, 0],
+    ["scanner", 4, 0],
+    ["medkit", 5, 0],
+    ["power-cell", 7, 0],
+    ["resource-canister", 0, 2],
+    ["ammo-mag-sidearm", 0, 4],
+  ] as const)
+    real("c1", definitionId, { containerId: mine.inside, x, y });
+  const state = () =>
+      items("c1")
+        .map((i) => [i.id, i.equipmentSlot, i.quantity].join(" "))
+        .sort(),
+    before = state(),
+    suits = ARMOURY_ENTRIES.filter(
+      (e) =>
+        e.items.length > 1 &&
+        e.items.some((i) => inventoryDefinition(i).equipSlot === "back"),
+    );
+  expect(suits.length).toBeGreaterThan(8);
+  for (const { id, items: pieces } of suits) {
+    take("c1", id);
+    oneInEachSlot("c1");
+    for (const definitionId of pieces)
+      expect(by(definitionId).some((i) => i.equipmentSlot)).toBe(true);
+    // Nothing of the player's own is gone, and nothing lies in a pack that went back.
+    const boxes = new Set(db.inventoryContainer.rows.map((c: Row) => c.id));
+    for (const line of before)
+      expect(db.inventoryItem.id.find(line.split(" ")[0])).toBeTruthy();
+    for (const i of items("c1"))
+      expect(i.equipmentSlot || boxes.has(i.containerId)).toBeTruthy();
+  }
+  onStationLeave(ctx, "c1", STATION);
+  expect(state()).toEqual(before);
+  expect(db.armouryCopy.rows).toHaveLength(0);
+  expect(db.inventoryContainer.rows.map((c: Row) => c.id).sort()).toEqual(
+    ["pockets-c1", mine.inside].sort(),
+  );
+}, 30_000);
 
 test("a pack whose load does not fit is not changed", () => {
   smallPockets(1, 1);

@@ -1,27 +1,25 @@
 /**
  * Where other station lanes join in (#490). Add one call per lane here and keep
- * the code in the lane's own file.
+ * the code in the lane's own file. Whether something has power: `stationPower`
+ * in station-power.ts.
  */
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
+import type { StationPowerLevel } from "@sidereal/sim/station-sections";
 import type world from "./index";
+import { stepStationPower } from "./station-power";
 import { eraseTestItems } from "./armoury";
 import { leaveArena, stepStationDrones } from "./drones";
+import { linesSectionPower } from "./factory-station-power";
+import { leaveWatch, stepStationWatch } from "./station-watch";
 import { stepStationWaysFor } from "./station-ways";
-import type { StationPowerUse } from "@sidereal/sim/station-structure";
 type Context = ReducerCtx<InferSchema<typeof world>>;
-
-/** Does this door, lift or lamp have power? THE HOOK FOR THE SYSTEMS LANE:
- * everything has power until that lane brings live wiring. */
-export const stationPowered = (
-  _ctx: { db: unknown },
-  _stationId: string,
-  _use: StationPowerUse,
-): boolean => true;
 
 /** Once per world step for each station with people on it, before they walk:
  * doors and lifts move, drones think, ships settle in their berths. */
 export function beforeStationWalk(ctx: Context, stationId: string) {
+  stepStationPower(ctx, stationId);
   stepStationDrones(ctx, stationId);
+  stepStationWatch(ctx, stationId);
   stepStationWaysFor(ctx, stationId);
 }
 
@@ -34,4 +32,17 @@ export function onStationLeave(
 ) {
   eraseTestItems(ctx, characterId);
   leaveArena(ctx, characterId);
+  leaveWatch(ctx, characterId);
+}
+
+/** The light of a section changed: `level` counts from `atMicros` on, which may
+ * be long ago when nobody was there. Called once for each change, oldest first. */
+export function onStationSectionPower(
+  ctx: Context,
+  stationId: string,
+  sectionId: string,
+  level: StationPowerLevel,
+  atMicros: bigint,
+) {
+  linesSectionPower(ctx, stationId, sectionId, level, atMicros);
 }

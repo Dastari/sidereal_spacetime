@@ -1,6 +1,12 @@
 import type { FireActions, FireControl } from "./fire-control";
 import type { ShipRearm } from "./ship-rearm";
 import { uiTheme } from "@sidereal/ui/theme";
+import {
+  darkHeat,
+  darkRefusal,
+  weaponsCold,
+  type DarkState,
+} from "@sidereal/sim/running-dark";
 import { drawEvaLockerHint, evaMeters, type EvaReserves } from "./eva-reserves";
 import type { LiveHealth } from "./character-sheet";
 import { helmBarRect } from "./action-bar";
@@ -20,7 +26,8 @@ import type { Rect } from "./layout";
 
 const { colors } = uiTheme;
 
-export type HelmAim = "Tracking" | "In arc" | "Out of arc";
+export type HelmAim =
+  "Tracking" | "In arc" | "Out of arc" | "Locking" | "Locked";
 export type ShipWeaponGroup = "guns" | "missiles";
 type WeaponBank = { count: number; shotsLeft?: number; blocked?: string };
 export type ShipHudState = {
@@ -45,6 +52,8 @@ export type ShipHudState = {
     lastDamage: number;
     shotsLeft: number;
   };
+  /** Present at the helm. The row comes with the first time that this ship runs dark. */
+  dark?: { row?: DarkState & { ended: string } };
   integrity?: { hp: number; maxHp: number; damaged: number; count: number };
   flight: string;
   cruiseAvailable: boolean;
@@ -459,6 +468,7 @@ type ShipActions = FireActions & {
   aim?: HelmAim;
   selectShipWeapon?: (group: ShipWeaponGroup) => void;
   defense?: () => void;
+  dark?: () => void;
   cruise?: () => void;
   supercruise?: () => void;
   systems?: () => void;
@@ -630,13 +640,64 @@ export function drawShipNavigation(
   drawSlots(ui, r, slots);
 }
 
+const DARK_ENDED: Readonly<Record<string, string>> = {
+  fire: "Weapons powering up",
+  heat: "Heat store full",
+  burner: "Dark ended · burner",
+  jump: "Dark ended · cruise",
+  docked: "Dark ended · docked",
+  power: "Dark ended · no power",
+};
+/** Seconds that the helm says why running dark ended. */
+const ENDED_S = 4;
+
+/** What the helm says about running dark now. `next` is when the words change again, in ms. */
+export function darkReading(
+  dark: ShipHudState["dark"],
+  nowMs = Date.now(),
+):
+  | {
+      text: string;
+      urgent: boolean;
+      color: string;
+      cold: boolean;
+      next: number;
+    }
+  | undefined {
+  const row = dark?.row;
+  if (!row) return undefined;
+  const now = BigInt(Math.round(nowMs * 1000));
+  const cold = weaponsCold(row, now);
+  const heat = darkHeat(row, now);
+  const percent = Math.round(heat * 100) + "%";
+  if (row.dark)
+    return {
+      text: "Dark · heat " + percent,
+      urgent: true,
+      color: heat >= 0.75 ? palette.gold : palette.blue,
+      cold,
+      next: 500,
+    };
+  const ended =
+    Number(now - row.sinceMicros) < ENDED_S * 1e6 && DARK_ENDED[row.ended];
+  if (!ended && !heat) return undefined;
+  return {
+    text: ended || "Stored heat " + percent,
+    urgent: !!ended,
+    color: ended ? palette.gold : palette.muted,
+    cold,
+    next: 500,
+  };
+}
+
 export function drawShipActions(
   ui: CanvasUI,
   r: Rect,
   state: ShipHudState,
   actions: ShipActions,
 ) {
-  const { weapons, defense, fire } = state;
+  const { weapons, defense, fire, dark } = state;
+  const reading = darkReading(dark);
   const bank = fire?.active ?? weapons?.[weapons.selected];
   const bankName = fire
     ? fire.number
@@ -645,9 +706,12 @@ export function drawShipActions(
     : weapons?.selected === "guns"
       ? "Guns"
       : "Missiles";
-  const aim = bank?.count && !bank.blocked ? actions.aim : undefined;
+  const aim =
+    bank?.count && !bank.blocked && !reading?.cold ? actions.aim : undefined;
   let bankLabel = "Weapons";
   if (fire?.number === 0) bankLabel = bankName;
+  else if (bank?.count && reading?.cold)
+    bankLabel = r.w < 350 ? "Cold" : bankName + " · Cold";
   else if (bank) {
     if (!bank.count) bankLabel = "No " + bankName.toLowerCase();
     else if (aim) {
@@ -661,18 +725,25 @@ export function drawShipActions(
   const aimColor =
     aim === "Out of arc"
       ? palette.red
-      : aim === "In arc"
+      : aim === "In arc" || aim === "Locked"
         ? palette.green
-        : aim === "Tracking" || (bank?.count && bank.blocked)
+        : aim === "Tracking" ||
+            aim === "Locking" ||
+            (bank?.count && (bank.blocked || reading?.cold))
           ? palette.gold
           : palette.blue;
   drawPlate(ui, r);
-  const status = defense?.enabled
-    ? drawText(ui, defense.status, r.x + r.w - 11, r.y + 7, {
+  // Running dark cuts the return fire too, so its reading comes first.
+  const right =
+    defense?.enabled && !reading?.urgent
+      ? { text: defense.status, color: palette.blue }
+      : reading;
+  const status = right
+    ? drawText(ui, right.text, r.x + r.w - 11, r.y + 7, {
         size: 14,
         align: "right",
-        color: palette.blue,
-        width: r.w * 0.35,
+        color: right.color,
+        width: r.w * 0.45,
       })
     : 0;
   drawText(ui, bankLabel, r.x + 11, r.y + 7, {
@@ -698,6 +769,7 @@ export function drawShipActions(
           : undefined,
     };
   };
+  const refusal = darkRefusal(dark?.row, BigInt(Math.round(Date.now() * 1000)));
   const slots: Slot[] = [
     ...(fire
       ? fire.groups.map(({ number, guns, missiles }): Slot => ({
@@ -728,6 +800,15 @@ export function drawShipActions(
       active: defense?.enabled,
       note: defense?.enabled ? defense.status : "Return fire",
       action: defense ? actions.defense : undefined,
+    },
+    {
+      id: "ship-dark",
+      key: "G",
+      label: "Dark",
+      icon: "moon",
+      active: dark?.row?.dark,
+      note: refusal || "Run dark. Harder to find, weapons and shields off",
+      action: dark && !refusal ? actions.dark : undefined,
     },
   ];
   drawSlots(ui, r, slots);

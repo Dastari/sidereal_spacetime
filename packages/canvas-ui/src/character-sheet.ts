@@ -1,7 +1,11 @@
 import { drawSlot, type SlotFeedback } from "./slot-grid";
 import { createGearPaintControls, paintViewport } from "./gear-paint-controls";
 import { crewSource, crewViewport, drawCrewPreview } from "./crew-preview";
-import { itemDefinitionOf } from "@sidereal/content/item-presentation";
+import {
+  itemDefinitionOf,
+  itemRollOf,
+} from "@sidereal/content/item-presentation";
+import { gearFigures } from "@sidereal/sim/item-rolls";
 import type { EquipmentSlot } from "@sidereal/content/character-components";
 import {
   wornColours,
@@ -113,6 +117,7 @@ const slots: readonly [string, EquipmentSlot, KitIcon][] = [
   ["Legs", "legs", "equipment-legs"],
   ["Uniform", "uniform", "shirt"],
   ["Visor", "visor", "equipment-visor"],
+  ["Neck", "neck", "equipment-neck"],
   ["Chest", "chest", "equipment-chest"],
   ["Backpack", "back", "equipment-back"],
   ["Belt", "belt", "equipment-belt"],
@@ -358,7 +363,8 @@ export function createCharacterSheet(
     const gap = 28;
     const w = wide ? (r.w - gap) / 2 : r.w;
     const worn = state.items.filter((item) => item.equipmentSlot);
-    const armor = characterArmorMitigation(worn);
+    const rolled = gearFigures(worn.flatMap((item) => itemRollOf(item) ?? []));
+    const armor = characterArmorMitigation(worn, rolled.armour / 100);
     const held = itemDefinitionOf(worn.find((i) => i.equipmentSlot === "hand"));
     const calibre = held && calibreBallisticsForWeapon(held.id);
     let y = r.y;
@@ -646,12 +652,12 @@ export function createCharacterSheet(
           hovered: ui.hover === id,
           focused: ui.focus === id,
           empty: !item,
-          rarity: item && itemRarity(item.definitionId),
+          rarity: item && itemRarity(item.definitionId, item.id),
         });
         ui.hits.push({
           id,
           rect: box,
-          label: `${label}: ${d?.name ?? "empty"}${d ? rarityLabel(d.id, ", ") : ""}`,
+          label: `${label}: ${d?.name ?? "empty"}${d ? rarityLabel(d.id, ", ", item?.id) : ""}`,
           disabled: pending,
           action: () =>
             item ? options.equipment(slot) : navigate("Gear", slot),

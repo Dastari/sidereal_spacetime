@@ -19,6 +19,7 @@ import {
   spatialCell,
   withinSpaceDiscovery,
 } from "@sidereal/sim/spatial-cells";
+import { isWatchShip } from "./faction-relations";
 import { HATCH_RANGE_M, placedCellOf, rememberedContacts } from "./ship-place";
 import { TRUSTED_PREFAB_BLUEPRINT_PREFIX } from "@sidereal/sim/game-ship-access";
 import {
@@ -32,6 +33,7 @@ import type {
   SystemBodyRow,
   AdmissionRow,
 } from "./shared-world";
+import { shipMotionOf, shipMotionsAt } from "./ship-motion";
 export interface SharedViewContext {
   sender: Identity;
   db: SharedWorldReadDatabase &
@@ -122,9 +124,11 @@ export function publishedShipExterior(
   shipId: string,
 ): { publishedExteriorAssetId: string; appearanceRevision: bigint } {
   const access = db.gameShipAccess.shipId.find(shipId);
-  const instance = access
-    ? db.constructionInstance.id.find(access.instanceId)
-    : undefined;
+  // A ship of the Watch has nobody aboard and so no access row.
+  const instance =
+    access || isWatchShip({ db }, shipId)
+      ? db.constructionInstance.id.find(access?.instanceId ?? shipId)
+      : undefined;
   const match = instance
     ? TRUSTED_PREFAB_BLUEPRINT.exec(instance.blueprintId)
     : null;
@@ -262,7 +266,7 @@ const visitingFrom = (
 export function spaceObserver(ctx: SharedViewContext) {
   const admitted = admission(ctx);
   if (!admitted) return undefined;
-  const center = ctx.db.shipWorldMotion.shipId.find(admitted.shipId);
+  const center = shipMotionOf<ShipMotionRow>(ctx.db, admitted.shipId);
   if (!center || center.systemId !== admitted.systemId) return undefined;
   const eva = ctx.db.evaBody?.characterId.find(admitted.characterId);
   const visit = ctx.db.stationVisit?.characterId.find(admitted.characterId),
@@ -319,7 +323,7 @@ function shipContacts(ctx: SharedViewContext): ShipMotionRow[] {
       (Math.abs(b.cellX - cx) + Math.abs(b.cellY - cy)),
   );
   scan: for (const cell of cells)
-    for (const motion of ctx.db.shipWorldMotion.by_cell.filter([
+    for (const motion of shipMotionsAt(ctx.db, [
       origin.admitted.systemId,
       BigInt(cell.cellX),
       BigInt(cell.cellY),

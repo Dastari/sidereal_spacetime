@@ -22,6 +22,7 @@ import {
 import { ARSENAL_PARTS } from "@sidereal/content/crew-arsenal";
 import { flowingHair } from "./crew-hair-motion";
 import { createArmorMotion } from "./crew-armor-motion";
+import { paintCheckBand } from "./crew-check-band";
 import {
   acceptsBones,
   createVisorMotion,
@@ -31,13 +32,15 @@ import {
 import type { CrewAppearance } from "./appearance";
 import { resolveCrewAppearance, schemeColours } from "./appearance";
 import type { createVoxelCrewVisual } from "./voxel-crew";
-import { partitionCrewTriangles } from "./voxel-crew-regions";
+import { cutToRegions, partitionCrewTriangles } from "./voxel-crew-regions";
 import { studyCrewPalette, studyMaterials } from "./crew-study-materials";
 import {
   composeCrewFace,
   hexToRgb255,
   loadCrewFaceAtlas,
 } from "./crew-study-face";
+import { fitNeckwear, neckwearWidth } from "./crew-neckwear";
+import { SMALL_HATS, fitSmallHat, smallHatLift } from "./crew-small-hat";
 import { toneCrewEmissive } from "./voxel-crew-outfit";
 import {
   crewWardrobeItem,
@@ -88,6 +91,8 @@ type Attachment = {
   motion?: ReturnType<typeof createArmorMotion>;
   pack?: PackFit;
   fitHair?: ReturnType<typeof fitStudyHair>;
+  widen?: ReturnType<typeof fitNeckwear>;
+  raise?: ReturnType<typeof fitSmallHat>;
   occlude(regions: ReadonlySet<string>): void;
   dispose(): void;
 };
@@ -109,6 +114,82 @@ function coversVisor(helmet?: string, visor?: string) {
     (shell && shell.hair_mode === "hidden" && !!shell.palette.visor) ||
     (helmet === "headwear.nv_helmet" && visor === "visor.nv_goggles")
   );
+}
+
+function fabricPalette(
+  appearance: CrewAppearance,
+  id: string,
+  own?: Wanted["palette"],
+) {
+  const gear = appearance.equippedComponents;
+  const plain = [gear?.uniform, gear?.boots].some(
+    (item) =>
+      isPlainClothing(item) && crewWardrobeItem(item!)?.study?.id === id,
+  );
+  return studyCrewPalette(
+    plain ? { ...appearance, ...schemeColours(appearance) } : appearance,
+    { ...CREW_STUDY.parts[id].palette, ...own },
+  );
+}
+/** Colours of one worn part on this wearer: its own ones, where the wearer chose none. */
+export function garmentPalette(
+  appearance: CrewAppearance,
+  id: string,
+  own?: Wanted["palette"],
+) {
+  const palette = fabricPalette(appearance, id, own);
+  // Vacuum gear reuses the pilot cut and heavy boots. Match by the actual
+  // item, so mixed loadouts retain the other role's paint.
+  const gear = appearance.equippedComponents;
+  const helmet =
+    id === "headwear.eva_helmet" && gear?.helmet === "wardrobe-suit-helmet";
+  const pack = id === "back.eva_jetpack";
+  const suit = id === "uniform.pilot" && gear?.uniform === "wardrobe-suit-body";
+  const boots = id === "boots.heavy" && gear?.boots === "wardrobe-suit-boots";
+  const gloves =
+    id === "gloves.flight" && gear?.uniform === "wardrobe-suit-body";
+  if (helmet || pack || suit || boots || gloves) {
+    palette.suit_primary = appearance.suit ?? "#edf4ff";
+    palette.suit_secondary = appearance.trim ?? "#304577";
+    palette.accent = appearance.insignia ?? "#ff9425";
+    palette.dark = appearance.accent ?? "#171c36";
+    palette.signal = appearance.light ?? "#43deff";
+  }
+  if (helmet) {
+    palette.visor = appearance.visor ?? "#0c3067";
+    palette.emit = appearance.light ?? "#ff9425";
+  }
+  if (pack) {
+    palette.metal = appearance.suit ?? "#cfddf8";
+    palette.emit = appearance.light ?? "#12bfff";
+    palette.emit_b = appearance.light ?? "#ff9425";
+  }
+  if (id === "headwear.medic_helmet") {
+    palette.emit = appearance.light ?? "#3376ad";
+  }
+  // An issued uniform says who somebody works for, so the wearer's own colours do not reach it.
+  if (ARSENAL_PARTS[id]?.issue)
+    Object.assign(palette, ARSENAL_PARTS[id].palette);
+  if (CREW_STUDY.parts[id]?.ownGlow) {
+    const { emit, emit_b } = CREW_STUDY.parts[id].palette;
+    if (emit) palette.emit = emit;
+    if (emit_b) palette.emit_b = emit_b;
+  }
+  // T1 is a shared asymmetric pair. Pick up the matching sleeve/trim swatches
+  // from the actual department garment when available.
+  if (id === "armor.shoulders.t1") {
+    const owned = appearance.equippedComponents;
+    const role = owned?.chest && crewStudyEquipment("chest", owned.chest)?.id;
+    const uniform =
+      owned?.uniform && crewStudyEquipment("uniform", owned.uniform)?.id;
+    const layer = role?.startsWith("uniform.") ? role : uniform;
+    if (layer && layer.startsWith("uniform.")) {
+      const fabric = fabricPalette(appearance, layer);
+      palette.suit_primary = fabric.suit_primary;
+      palette.suit_secondary = fabric.suit_secondary;
+    }
+  }
+  return palette;
 }
 
 /** Successful loaded parts own coverage. Requests retain old visibility until they settle. */
@@ -158,7 +239,17 @@ export function createStudyCrewOutfit(
     const helmet = active.get("helmet")?.id;
     const integrated = coversVisor(helmet, visor?.id);
     visor?.stow(integrated);
+    const neck = active.get("neck");
+    if (neck) {
+      const width = neckwearWidth(
+        neck.id,
+        [...active.values()].map((part) => part.id),
+      );
+      neck.stow(width === null);
+      neck.widen?.(width ?? 0);
+    }
     const hair = active.get("hair");
+    active.get("helmet")?.raise?.(smallHatLift(hair?.id));
     const pack = active.get("back")?.pack;
     const loose = !seated && hairState === "stand" && !pack?.tall;
     const packed = !!pack && loose;
@@ -206,70 +297,6 @@ export function createStudyCrewOutfit(
     options.load
       ? options.load(crewStudyUrl(file))
       : loadFlightlinePart(scene, file);
-  function fabricPalette(id: string, own?: Wanted["palette"]) {
-    const gear = appearance.equippedComponents;
-    const plain = [gear?.uniform, gear?.boots].some(
-      (item) =>
-        isPlainClothing(item) && crewWardrobeItem(item!)?.study?.id === id,
-    );
-    return studyCrewPalette(
-      plain ? { ...appearance, ...schemeColours(appearance) } : appearance,
-      { ...CREW_STUDY.parts[id].palette, ...own },
-    );
-  }
-  function garmentPalette(id: string, own?: Wanted["palette"]) {
-    const palette = fabricPalette(id, own);
-    // Vacuum gear reuses the pilot cut and heavy boots. Match by the actual
-    // item, so mixed loadouts retain the other role's paint.
-    const gear = appearance.equippedComponents;
-    const helmet =
-      id === "headwear.eva_helmet" && gear?.helmet === "wardrobe-suit-helmet";
-    const pack = id === "back.eva_jetpack";
-    const suit =
-      id === "uniform.pilot" && gear?.uniform === "wardrobe-suit-body";
-    const boots = id === "boots.heavy" && gear?.boots === "wardrobe-suit-boots";
-    const gloves =
-      id === "gloves.flight" && gear?.uniform === "wardrobe-suit-body";
-    if (helmet || pack || suit || boots || gloves) {
-      palette.suit_primary = appearance.suit ?? "#edf4ff";
-      palette.suit_secondary = appearance.trim ?? "#304577";
-      palette.accent = appearance.insignia ?? "#ff9425";
-      palette.dark = appearance.accent ?? "#171c36";
-      palette.signal = appearance.light ?? "#43deff";
-    }
-    if (helmet) {
-      palette.visor = appearance.visor ?? "#0c3067";
-      palette.emit = appearance.light ?? "#ff9425";
-    }
-    if (pack) {
-      palette.metal = appearance.suit ?? "#cfddf8";
-      palette.emit = appearance.light ?? "#12bfff";
-      palette.emit_b = appearance.light ?? "#ff9425";
-    }
-    if (id === "headwear.medic_helmet") {
-      palette.emit = appearance.light ?? "#3376ad";
-    }
-    if (CREW_STUDY.parts[id]?.ownGlow) {
-      const { emit, emit_b } = CREW_STUDY.parts[id].palette;
-      if (emit) palette.emit = emit;
-      if (emit_b) palette.emit_b = emit_b;
-    }
-    // T1 is a shared asymmetric pair. Pick up the matching sleeve/trim swatches
-    // from the actual department garment when available.
-    if (id === "armor.shoulders.t1") {
-      const owned = appearance.equippedComponents;
-      const role = owned?.chest && crewStudyEquipment("chest", owned.chest)?.id;
-      const uniform =
-        owned?.uniform && crewStudyEquipment("uniform", owned.uniform)?.id;
-      const layer = role?.startsWith("uniform.") ? role : uniform;
-      if (layer && layer.startsWith("uniform.")) {
-        const fabric = fabricPalette(layer);
-        palette.suit_primary = fabric.suit_primary;
-        palette.suit_secondary = fabric.suit_secondary;
-      }
-    }
-    return palette;
-  }
   function sync(
     slot: string,
     request: Wanted | undefined,
@@ -326,25 +353,9 @@ export function createStudyCrewOutfit(
           container.dispose();
           throw new Error(`Incompatible study part ${request.id}`);
         }
-        if (request.regions) {
-          for (const mesh of meshes)
-            if (mesh instanceof Mesh) {
-              const selected = [...partitionCrewTriangles(mesh, true)].filter(
-                ([region]) => request.regions!.includes(region),
-              );
-              mesh.makeGeometryUnique();
-              const indices = selected.flatMap(([, bucket]) => bucket);
-              if (!indices.length) mesh.setEnabled(false);
-              else mesh.setIndices(indices);
-            }
-          if (
-            !meshes.some(
-              (mesh) => mesh.isEnabled(false) && mesh.getTotalIndices(),
-            )
-          ) {
-            container.dispose();
-            throw new Error(`Empty study regions for ${request.id}`);
-          }
+        if (request.regions && !cutToRegions(meshes, request.regions)) {
+          container.dispose();
+          throw new Error(`Empty study regions for ${request.id}`);
         }
         if (request.behindVisor) fitBehindVisor(meshes);
         const part = CREW_STUDY.parts[request.id];
@@ -354,8 +365,9 @@ export function createStudyCrewOutfit(
         });
         const repaint = (palette: Record<string, string>) =>
           swatches.forEach((paint) => paint(palette));
-        const initial = garmentPalette(request.id, request.palette);
+        const initial = garmentPalette(appearance, request.id, request.palette);
         repaint(initial);
+        paintCheckBand(request.id, meshes);
         const unattach = crew.attachPart(container);
         const registry = studyMaterials(
           container.materials,
@@ -397,8 +409,14 @@ export function createStudyCrewOutfit(
             (request.mode === "full" || request.mode === "cap")
               ? fitStudyHair(meshes, request.id)
               : undefined,
+          widen: slot === "neck" ? fitNeckwear(meshes) : undefined,
+          raise: SMALL_HATS.has(request.id) ? fitSmallHat(meshes) : undefined,
           recolor() {
-            const palette = garmentPalette(request.id, request.palette);
+            const palette = garmentPalette(
+              appearance,
+              request.id,
+              request.palette,
+            );
             registry.setPalette(palette);
             repaint(palette);
           },

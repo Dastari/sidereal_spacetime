@@ -48,6 +48,7 @@ import {
 } from "./interior-visibility";
 import { hatchShipIds } from "./shared-world-views";
 import { stationWalkerInDoor } from "./station-berths";
+import { shipMotionOf } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -322,7 +323,7 @@ export function pressShipButton(
     (p) => p.deviceId === args.deviceId,
   );
   if (!binding?.logic || !panel) throw new SenderError("No button there");
-  if (!ctx.db.shipWorldMotion.shipId.find(args.shipId))
+  if (!shipMotionOf(ctx.db, args.shipId))
     throw new SenderError("The ship is not in open space");
   const body = ctx.db.evaBody.characterId.find(actor.id);
   const location = ctx.db.constructionLocation.characterId.find(actor.id);

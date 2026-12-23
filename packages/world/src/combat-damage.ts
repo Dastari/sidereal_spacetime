@@ -35,6 +35,7 @@ import {
   hitCharacter,
   mitigateCharacterDamage,
   settledVitals,
+  REGEN_PER_SECOND,
   conditionOf,
   type CharacterTarget,
 } from "@sidereal/sim/combat-damage";
@@ -43,10 +44,13 @@ import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { releaseForDeath, vitalsOf } from "./character-death";
 import { effectsOf, payShipDestroyed } from "./progression";
+import { wornFigures } from "./item-gear";
 import { recordLifecycleEvent, type LifecycleCause } from "./lifecycle";
 import { spawnShipWreckSalvage } from "./salvage";
+import { raiseShield, shieldDamage } from "./item-effects";
 
 import { activeCharacterFor } from "./active-character";
+import { shipMotionOf } from "./ship-motion";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 /** Stored condition (a hit or respawn commits it in the same transaction); enforcement reads this.
@@ -143,7 +147,10 @@ function equippedArmorMitigationFor(
     }
   }
   if (equipped.length === 0) return 0;
-  return characterArmorMitigation(equipped).mitigation;
+  return characterArmorMitigation(
+    equipped,
+    wornFigures(ctx.db, characterId).armour / 100,
+  ).mitigation;
 }
 
 export function damageCharacter(
@@ -177,10 +184,12 @@ export function damageCharacter(
     !bypassArmor && options?.armorPenetration !== undefined
       ? options.armorPenetration
       : 0;
+  // A shield stands in front of the armour, so it is worth the same to everybody.
+  const passed = bypassArmor ? damage : shieldDamage(ctx, characterId, damage);
   const effectiveDamage =
-    damage > 0
-      ? mitigateCharacterDamage(damage, mitigation, armorPenetration)
-      : damage;
+    passed > 0
+      ? mitigateCharacterDamage(passed, mitigation, armorPenetration)
+      : passed;
   const result = hitCharacter(baseVitals, effectiveDamage, now);
   const next = {
     characterId,
@@ -211,6 +220,13 @@ export function damageCharacter(
       },
     );
   if (result.killed) releaseForDeath(ctx, characterId);
+  else if (result.applied > 0 && !bypassArmor)
+    raiseShield(
+      ctx,
+      characterId,
+      result.vitals.health,
+      result.vitals.maxHealth,
+    );
   return {
     damage: result.applied,
     targetState: result.killed ? "dead" : "",
@@ -345,7 +361,7 @@ export function handleShipDestruction(
   )
     return undefined;
 
-  const motion = ctx.db.shipWorldMotion?.shipId.find(shipId);
+  const motion = shipMotionOf(ctx.db, shipId);
   const ship = ctx.db.ship?.id.find(shipId);
   const systemId = motion?.systemId ?? "";
   const x = motion?.x ?? ship?.x;
@@ -596,7 +612,12 @@ export function stepDamage(ctx: Context) {
       continue;
     if (evaExposureFor(ctx, row.characterId) !== "none") continue;
     if (now - row.checkpointMicros < 250_000n) continue;
-    const settled = settledVitals(vitalsOf(row), now);
+    const settled = settledVitals(
+      vitalsOf(row),
+      now,
+      REGEN_PER_SECOND *
+        (1 + wornFigures(ctx.db, row.characterId).recovery / 100),
+    );
     if (
       settled.health !== row.health ||
       settled.checkpointMicros !== row.checkpointMicros

@@ -1,0 +1,224 @@
+/** What comes to the picture bit by bit: the first look at a station, the rooms
+ * next door and the outside. */
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Scene } from "@babylonjs/core/scene";
+import { stationStructure } from "@sidereal/sim/station-structure";
+import { visibleStationRooms } from "@sidereal/sim/station-visibility";
+import { afterEach, expect, it, vi } from "vitest";
+import { createStationExteriors } from "./exterior";
+import { createFadeIn } from "./fade";
+import { stationRoomsAhead } from "./near-rooms";
+import { createStationView } from "./station-view";
+
+const KEYSTONE = { id: "k", planId: "keystone", planRevision: 1 };
+const station = stationStructure("keystone", 1)!;
+const hq = station.plan.rooms.find(({ id }) => id === "hq")!;
+const inHq: [number, number] = [
+  (hq.rect[0] + hq.rect[2]) / 2,
+  (hq.rect[1] + hq.rect[3]) / 2,
+];
+function setup() {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  scene.useRightHandedSystem = true;
+  return { engine, scene, root: new TransformNode("ship", scene) };
+}
+afterEach(() => void vi.restoreAllMocks());
+
+const atrium = {
+  deck: 2,
+  player: [134, 90] as [number, number],
+  toCamera: [-0.9, 0.43] as [number, number],
+  people: [{ deck: 2, x: 134, y: 90 }],
+};
+
+it("builds the first look room by room and ends with the same picture", () => {
+  const whole = setup(),
+    sliced = setup();
+  const all = createStationView(whole.scene, whole.root, KEYSTONE);
+  all.update({ ...atrium, dt: Infinity });
+  expect(all.settled()).toBe(true);
+
+  const view = createStationView(sliced.scene, sliced.root, KEYSTONE);
+  let frames = 0;
+  do view.update({ ...atrium, dt: Infinity, sliceMs: 0 });
+  while (!view.settled() && ++frames < 1000);
+  expect(frames).toBeGreaterThan(1);
+  expect(frames).toBeLessThan(1000);
+  expect([...view.rooms.visible].sort()).toEqual([...all.rooms.visible].sort());
+  const shown = (scene: Scene) =>
+    scene.meshes
+      .filter((mesh) => mesh.isEnabled())
+      .map(({ name }) => name)
+      .sort();
+  expect(shown(sliced.scene)).toEqual(shown(whole.scene));
+
+  // The rooms next door follow bit by bit, out of sight.
+  const before = sliced.scene.meshes.length;
+  for (let i = 0; i < 200; i++) view.update({ ...atrium, dt: 0.1 });
+  expect(sliced.scene.meshes.length).toBeGreaterThan(before);
+  expect(shown(sliced.scene)).toEqual(shown(whole.scene));
+  whole.engine.dispose();
+  sliced.engine.dispose();
+});
+
+/** What the station has ready for somebody at this place. */
+function ahead(deck: number, at: [number, number]) {
+  const steps = stationRoomsAhead(
+    station,
+    deck,
+    at,
+    visibleStationRooms(station, deck, ...at, new Set()),
+  );
+  for (;;) {
+    const { done, value } = steps.next();
+    if (done) return value;
+  }
+}
+/** Stands at a place until everything near it is built and the rest is gone. */
+function stand(
+  view: ReturnType<typeof createStationView>,
+  player: [number, number],
+  deck = 2,
+  seconds = 30,
+) {
+  const people = [{ deck, x: player[0], y: player[1] }];
+  for (let i = 0; i < seconds * 10; i++)
+    view.update({ ...atrium, deck, player, people, dt: 0.1 });
+}
+const roomsOf = (scene: Scene) =>
+  new Set(
+    scene.transformNodes
+      .map(({ name }) => /^station-room:([^:]+)$/.exec(name)?.[1])
+      .filter((id) => id !== undefined),
+  );
+
+it("releases the rooms the player has left, and builds them again in time", () => {
+  const { engine, scene, root } = setup();
+  const view = createStationView(scene, root, KEYSTONE);
+  view.update({ ...atrium, dt: Infinity });
+  stand(view, [134, 90]);
+  const home = roomsOf(scene),
+    inView = [...view.rooms.visible].sort();
+  const triangles = () =>
+    [...view.rooms.visible]
+      .flatMap((id) => view.rooms.node(id)?.getChildMeshes() ?? [])
+      .reduce((sum, mesh) => sum + mesh.getTotalIndices() / 3, 0);
+  const full = triangles();
+  expect(home.size).toBeGreaterThan(inView.length);
+  for (const id of inView) expect(home.has(id), id).toBe(true);
+
+  // Far away on the same station: only what can be near from there stays.
+  stand(view, inHq, hq.deck);
+  const near = ahead(hq.deck, inHq);
+  for (const id of inView) expect(!!view.rooms.node(id), id).toBe(near.has(id));
+  expect(inView.filter((id) => near.has(id)).length).toBeLessThan(3);
+  expect(roomsOf(scene).size).toBeLessThan(home.size);
+  const geometries = scene.geometries.length;
+
+  // Back again: the same rooms, whole, and nothing is left over.
+  stand(view, [134, 90]);
+  expect([...view.rooms.visible].sort()).toEqual(inView);
+  expect(roomsOf(scene)).toEqual(home);
+  expect(triangles()).toBe(full);
+  stand(view, inHq, hq.deck);
+  expect(scene.geometries.length).toBeLessThanOrEqual(geometries);
+
+  // Leaving the station releases all of it.
+  view.dispose();
+  expect(roomsOf(scene).size).toBe(0);
+  engine.dispose();
+});
+
+it("keeps a room for a while, so a step back does not build it again", () => {
+  const { engine, scene, root } = setup();
+  const view = createStationView(scene, root, KEYSTONE);
+  view.update({ ...atrium, dt: Infinity });
+  stand(view, [134, 90]);
+  const node = view.rooms.node("atrium");
+  stand(view, inHq, hq.deck, 5);
+  expect(view.rooms.node("atrium")).toBe(node);
+  engine.dispose();
+});
+
+it("knows the rooms ahead before they come into view", () => {
+  // Whatever a player sees after a walk was known before it.
+  const rooms = ahead(2, [134, 90]);
+  expect([...rooms.values()]).toEqual(
+    [...rooms.values()].sort((a, b) => a - b),
+  );
+  for (const id of visibleStationRooms(station, 2, 140, 90, new Set()))
+    expect(rooms.has(id), id).toBe(true);
+  expect(rooms.has("hq")).toBe(false);
+  // A lift leads to the rooms of the other decks.
+  const decks = new Set(
+    [...rooms.keys()].map(
+      (id) => station.plan.rooms.find((room) => room.id === id)!.deck,
+    ),
+  );
+  expect(decks.size).toBeGreaterThan(1);
+});
+
+function outside(options?: Parameters<typeof createStationExteriors>[1]) {
+  const { scene, engine } = setup();
+  const camera = new FreeCamera("c", new Vector3(110, 200, -70), scene);
+  const exteriors = createStationExteriors(scene, options);
+  const pose = { ...KEYSTONE, x: 0, y: 0, heading: 0 };
+  return {
+    engine,
+    shell: () => scene.getMeshByName("station-exterior:shell"),
+    show: (inside?: string, opened?: boolean) =>
+      exteriors.update(
+        [pose],
+        { x: 0, y: 0 },
+        inside,
+        camera,
+        720,
+        undefined,
+        opened,
+      ),
+  };
+}
+
+it("leaves the outside of a station until the first picture is there", () => {
+  const { show, shell, engine } = outside();
+  expect(show("k", false)).toBe(false);
+  expect(shell()).toBeNull();
+  // Then it is built a little in each frame while the player is inside.
+  let frames = 0;
+  while (!shell() && ++frames < 5000) show("k");
+  expect(frames).toBeGreaterThan(1);
+  expect(shell()!.isEnabled()).toBe(false);
+  // Stepping out shows it at once: it did not just arrive.
+  show();
+  expect(shell()!.isEnabled()).toBe(true);
+  expect(shell()!.visibility).toBe(1);
+  engine.dispose();
+});
+
+it("lets a station fade in for somebody in space", () => {
+  let now = 5000;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  const { show, shell, engine } = outside({ fadeInMs: 600 });
+  expect(show()).toBe(true);
+  expect(shell()!.visibility).toBe(0);
+  now += 300;
+  expect(show()).toBe(true);
+  expect(shell()!.visibility).toBe(0.5);
+  now += 300;
+  expect(show()).toBe(true);
+  expect(shell()!.visibility).toBe(1);
+  expect(show()).toBe(false);
+  engine.dispose();
+});
+
+it("is there at once when no time is given", () => {
+  const mesh = { visibility: 0 };
+  const fade = createFadeIn(() => [mesh]);
+  expect(fade(0)).toBe(true);
+  expect(mesh.visibility).toBe(1);
+  expect(fade(16)).toBe(false);
+});

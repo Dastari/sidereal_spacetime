@@ -118,6 +118,12 @@ export function placeStation(
       old.heading !== args.heading);
   if (moved && [...db.stationVisit.by_station.filter(args.stationId)].length)
     fail("Someone is on the station");
+  if (
+    old &&
+    (old.planId !== args.planId || old.planRevision !== args.planRevision) &&
+    [...(db.factoryLine?.by_instance.filter(args.stationId) ?? [])].length
+  )
+    fail("Take its production lines away first");
   const row = {
     ...place,
     revision: (old?.revision ?? 0n) + 1n,
@@ -587,6 +593,16 @@ export function ownStationVisit(ctx: ReadContext) {
         },
       ]
     : [];
+}
+/** Tells staff that they are staff; the reducers check it again. */
+export function ownStationRole(ctx: ReadContext) {
+  return ownStationVisit(ctx)
+    .filter(() => ctx.db.stationTester.owner.find(ctx.sender))
+    .map(({ characterId, stationId }) => ({
+      characterId,
+      stationId,
+      role: "staff",
+    }));
 }
 /** World point of a place on a station, for the space view and for docking. */
 export const stationToWorld = (host: Host, at: { x: number; y: number }) =>

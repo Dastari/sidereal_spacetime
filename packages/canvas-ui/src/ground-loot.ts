@@ -1,6 +1,13 @@
+import {
+  looseLook,
+  type CrewAppearance,
+} from "@sidereal/render/crew/appearance";
 import type { GroundItemLabel } from "@sidereal/render/ground-items";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
-import { itemDefinitionOf } from "@sidereal/content/item-presentation";
+import {
+  itemDefinitionOf,
+  weaponDefinitionOf,
+} from "@sidereal/content/item-presentation";
 import { drawItemActions, type ItemAction } from "./item-actions";
 import { drawGlassFocusRing } from "./glass-focus";
 import { drawSurface } from "./kit/display/card";
@@ -48,6 +55,8 @@ export function drawGroundLoot(
     backpackEquipped?: boolean;
     /** Parts of the HUD that labels stay clear of. */
     avoid?: readonly Rect[];
+    /** The player's own look, for a dropped backpack. */
+    appearance?: CrewAppearance;
   },
 ) {
   const closeMenu = () => dismissGroundLootMenu(ui);
@@ -95,6 +104,7 @@ export function drawGroundLoot(
   );
   let hover:
     | {
+        id: string;
         d: InventoryDefinition;
         r: { x: number; y: number; w: number; h: number };
       }
@@ -110,7 +120,7 @@ export function drawGroundLoot(
     const ready = row.reachable && !pending;
     const active =
       ready && (ui.keyboard ? ui.focus : ui.hover) === id && !menus.has(ui);
-    const rarity = itemRarity(d.id);
+    const rarity = itemRarity(d.id, row.id);
     const edge = active
       ? palette.blue
       : rarity === "common"
@@ -135,12 +145,12 @@ export function drawGroundLoot(
     drawSurface(ui, plate, { kind: "raised", active, opacity: 0.92, cut: 6 });
     drawRarity(ui, plate, rarity, { cut: 6, lit: active });
     const icon = plate.h - 6;
-    drawInventoryIcon(ui, d, {
-      x: plate.x + 7,
-      y: plate.y + 3,
-      w: icon,
-      h: icon,
-    });
+    drawInventoryIcon(
+      ui,
+      d,
+      { x: plate.x + 7, y: plate.y + 3, w: icon, h: icon },
+      looseLook(d, equipment?.appearance),
+    );
     const size = touch ? 16 : 15;
     drawText(
       ui,
@@ -161,7 +171,7 @@ export function drawGroundLoot(
       });
     ui.hits.push({
       id,
-      label: `${d.name}${rarityLabel(d.id, ", ")}: ${row.reachable ? "pick up" : "move closer to pick up"}`,
+      label: `${d.name}${rarityLabel(d.id, ", ", row.id)}: ${row.reachable ? "pick up" : "move closer to pick up"}`,
       rect: r,
       disabled: !ready,
       action: () => {
@@ -180,7 +190,7 @@ export function drawGroundLoot(
       },
     });
     // A finger covers what it points at, so a tap shows no card.
-    if (ui.hover === id && !touch) hover = { d, r: plate };
+    if (ui.hover === id && !touch) hover = { id: row.id, d, r: plate };
   }
   if (overflow)
     drawText(ui, `+${overflow} more nearby`, 12, ui.height - 99, {
@@ -222,6 +232,11 @@ export function drawGroundLoot(
   } else {
     dismissGroundLootMenu(ui);
     if (hover)
-      drawItemTooltip(ui, hover.d, hover.r, { icon: drawInventoryIcon });
+      drawItemTooltip(ui, hover.d, hover.r, {
+        icon: (ui, d, r) =>
+          drawInventoryIcon(ui, d, r, looseLook(d, equipment?.appearance)),
+        itemId: hover.id,
+        weapon: weaponDefinitionOf({ id: hover.id, definitionId: hover.d.id }),
+      });
   }
 }

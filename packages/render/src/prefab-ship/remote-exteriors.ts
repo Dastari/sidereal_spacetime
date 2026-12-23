@@ -60,6 +60,8 @@ import {
   type ExhaustJet,
   type ShipExhaust,
 } from "./exhaust";
+import { createRemoteDarkness } from "./remote-dark";
+import { advanceDark } from "./running-dark";
 import { createPrefabShipView } from "./ship-view";
 import {
   createFederationFleetAccessDoors,
@@ -521,6 +523,10 @@ interface Entry extends ExteriorMotion {
   tier?: ShipLodTier;
   /** Plumes and RCS puffs from `visible_actuator_exhaust` (created when a jet first fires). */
   exhaust?: ShipExhaust;
+  /** How far this ship has gone dark, 0 to 1. Undefined until it is seen with a hull. */
+  dark?: number;
+  /** Its lamps are out and its windows shut. */
+  covered?: boolean;
 }
 
 export interface RemoteShipExteriorsOptions {
@@ -570,6 +576,7 @@ export function createRemoteShipExteriors(
   const group = new TransformNode("remote-ships", scene);
   const markerSource = createMarkerSource(scene);
   const panelLibrary = createExteriorPanelLibrary(scene);
+  const darkness = createRemoteDarkness(scene);
   markerSource.parent = group;
   const prototypes = new Map<
     string,
@@ -639,6 +646,7 @@ export function createRemoteShipExteriors(
     entry.lastFullAt = undefined;
     entry.detailed = false;
     entry.exhaust = undefined;
+    entry.dark = entry.covered = undefined;
   };
   const destroy = (id: string) => {
     const entry = entries.get(id);
@@ -891,6 +899,7 @@ export function createRemoteShipExteriors(
     disposed = true;
     for (const stop of unbind) stop();
     clear();
+    darkness.dispose();
     for (const p of loaded.values()) p.dispose();
     loaded.clear();
     prototypeFailures.clear();
@@ -925,6 +934,16 @@ export function createRemoteShipExteriors(
           activeMounts: entry.activeMounts,
         };
     },
+    /** Every ship drawn as a hull this frame, with its public design. */
+    *hulls() {
+      for (const { root, prototype, full, proxy } of entries.values())
+        if (
+          prototype?.nativeAccess &&
+          root.isEnabled() &&
+          (full?.isEnabled() || proxy?.isEnabled())
+        )
+          yield { root, doc: prototype.nativeAccess.doc };
+    },
     get nearbyReserveMs() {
       return nearbyReserveMs;
     },
@@ -954,6 +973,9 @@ export function createRemoteShipExteriors(
           panels: ReadonlyMap<string, { state: string; light: string }>;
         }
       >,
+      /** Ships that run dark (`visible_ships_running_dark`). */
+      runningDark?: ReadonlySet<string>,
+      reducedMotion = false,
     ) {
       if (disposed) return;
       checkWarmWaiters();
@@ -1218,6 +1240,18 @@ export function createRemoteShipExteriors(
               ? "proxy"
               : "hidden",
         );
+        const goesDark = !!runningDark?.has(id);
+        // A ship seen for the first time shows as it is, without the fade.
+        entry.dark = advanceDark(
+          entry.dark ?? Number(goesDark),
+          goesDark,
+          accessDt,
+          reducedMotion,
+        );
+        if (entry.prototype && (entry.dark || entry.covered)) {
+          entry.covered = entry.dark >= 0.5;
+          darkness.apply(entry.root, entry.prototype.theme, entry.covered);
+        }
         // Plumes and RCS puffs on hull tiers only, from the server's achieved outputs.
         const jets = exhaust?.get(id);
         if (entry.prototype && tier !== 2 && (jets?.size || entry.exhaust)) {
@@ -1233,6 +1267,8 @@ export function createRemoteShipExteriors(
           entry.exhaust.update(
             entry.prototype.mapExhaust?.(active) ?? active,
             nowMs,
+            false,
+            entry.dark,
           );
         } else entry.exhaust?.update([], nowMs);
         if (tier === 2) {

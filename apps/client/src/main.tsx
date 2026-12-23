@@ -1,8 +1,10 @@
 import { gameAudio } from "./game-audio";
+import { installAssetDownloads } from "@sidereal/render/asset-downloads";
 import { installCursorTheme } from "@sidereal/canvas-ui/cursors";
 import { mountCanvasOverlay } from "@sidereal/canvas-ui/canvas-overlay";
-import { createTrainingRetry } from "@sidereal/canvas-ui/training";
+import { createTrainingRetry } from "@sidereal/canvas-ui/training-retry";
 import { startCanvasClient } from "./canvas-entry";
+installAssetDownloads();
 document.body.style.margin = "0";
 installCursorTheme();
 const removeAudio = gameAudio.install();

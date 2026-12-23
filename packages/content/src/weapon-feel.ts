@@ -3,10 +3,13 @@
  * or magazine numbers live here, and nothing here can delay or move a hit. The server accepts a
  * shot and its end points first; `packages/render/src/weapon-feel` then plays one of these.
  *
- * Ids are `<damage>.<family>` (for example `plasma.smg`) or `legend.<slug>`. A new weapon needs a
+ * Ids are `<damage>.<family>` (for example `plasma.smg`), `legend.<slug>` or `unique.<faction>-<gun>`. A new weapon needs a
  * row of data, never new code: a damage type gives the look, a family gives the weight and rhythm,
  * and a profile may override any field. An unknown id falls back (`weaponFeel`).
  */
+import { FACTION_UNIQUE_FEEL } from "./faction-uniques";
+import { GUN_ITEMS } from "./gun-items";
+
 export * from "./weapon-feel-surface";
 export * from "./weapon-feel-close";
 
@@ -55,14 +58,19 @@ export interface FlashFeel {
   /** Radius of the burst at the muzzle, metres. */
   sizeM: number;
   lifeS: number;
-  /** burst: burning powder. lens: hard point of light. discharge: energy dumped forward. */
-  shape: "burst" | "lens" | "discharge";
+  /**
+   * burst: burning powder. lens: hard point of light. discharge: energy dumped forward.
+   * glow: what a silencer lets out, a dim spot without flame, sparks or jets.
+   */
+  shape: "burst" | "lens" | "discharge" | "glow";
   /** Burning grains thrown from the barrel. */
   sparks: number;
   /** Length of the forward flame or discharge, metres (0 = none). */
   plumeM: number;
-  /** Side jets from a muzzle brake, metres (0 = none). */
+  /** Side jets from a muzzle brake or vents, metres (0 = none). */
   sideM: number;
+  /** Gas escaping sideways behind the muzzle, as at a revolver's cylinder. */
+  gap?: { backM: number; lengthM: number };
   /**
    * Second colour, a maker's own: the outer part of the flash and every other spark. The middle, the
    * round and the hit keep `color`, which says what the weapon does. It recolours light, it adds none.
@@ -111,6 +119,8 @@ export interface EjectFeel {
   delayS: number;
   /** Vent only: how long the puff lasts. */
   lifeS: number;
+  /** Casing only: brass without it. */
+  color?: string;
 }
 
 export interface RecoilFeel {
@@ -612,7 +622,235 @@ export interface LegendFeel {
  * Bespoke weapons. Add `"legend.<slug>": { base: "laser.sniper-rifle", over: { … } }` when the
  * legends lane exports one; its own light keys, part clips and projectile go in `over`.
  */
-export const LEGEND_FEEL: Readonly<Record<string, LegendFeel>> = {};
+export const LEGEND_FEEL: Readonly<Record<string, LegendFeel>> = {
+  // Six heavy rounds: gas bursts from the cylinder gap too, and the cases stay in the cylinder.
+  "legend.hr12-bailiff": {
+    base: "ballistic.heavy-pistol",
+    over: {
+      color: "#ff9a2e",
+      flash: {
+        sizeM: 0.25,
+        lifeS: 0.06,
+        sparks: 7,
+        plumeM: 0.72,
+        sideM: 0,
+        gap: { backM: 0.45, lengthM: 0.3 },
+        pool: { radiusM: 2, power: 0.6 },
+      },
+      projectile: { widthM: 0.034, lengthM: 1.7 },
+      impact: { sizeM: 0.3, sparks: 20, chips: 5, dust: 3, markM: 0.11 },
+      eject: { kind: "none" },
+      smoke: { wisps: 3, sizeM: 0.22, lifeS: 1.1 },
+      recoil: { backM: 0.075, riseRad: 0.44, rollRad: 0.12, settleS: 0.2 },
+      kick: { metres: 0.034, settleS: 0.24 },
+    },
+  },
+  // Suppressed: a thin round. What shows is smoke creeping out of the can.
+  "legend.sx5-stillwater": {
+    base: "ballistic.smg",
+    over: {
+      color: "#ffc890",
+      projectile: { widthM: 0.011, lengthM: 0.7, lingerS: 0.05 },
+      impact: { sizeM: 0.11, sparks: 6, pool: { radiusM: 0.35, power: 0.2 } },
+      recoil: { backM: 0.012, riseRad: 0.028, yawRad: 0.016 },
+      kick: { metres: 0.003 },
+    },
+  },
+  // Vents dump sideways with every bolt; the bolt is long and heavy and leaves molten metal.
+  "legend.pa21-mainstay": {
+    base: "plasma.assault-rifle",
+    over: {
+      color: "#ff1fb4",
+      flash: {
+        sizeM: 0.24,
+        sparks: 5,
+        plumeM: 0.55,
+        sideM: 0.26,
+        pool: { radiusM: 1.7, power: 0.5 },
+      },
+      projectile: { widthM: 0.125, lengthM: 1.35, motesPerM: 2 },
+      impact: {
+        sizeM: 0.33,
+        sparks: 13,
+        markM: 0.28,
+        markS: 3.2,
+        pool: { radiusM: 1.3, power: 0.55 },
+      },
+      eject: { sizeM: [0.07, 0.07], speedMps: 1.5, lifeS: 0.7 },
+    },
+  },
+  // A long braked barrel: the gas goes sideways, not forward, a long thin tracer and a case thrown out at once.
+  "legend.br71-treeline": {
+    base: "ballistic.sniper-rifle",
+    over: {
+      color: "#ffb45a",
+      flash: {
+        sizeM: 0.17,
+        lifeS: 0.06,
+        sparks: 4,
+        plumeM: 0.2,
+        sideM: 0.5,
+        pool: { radiusM: 2.1, power: 0.55 },
+      },
+      projectile: { widthM: 0.028, lengthM: 5.2, lingerS: 0.4 },
+      impact: { sizeM: 0.32, sparks: 24, chips: 5 },
+      eject: { speedMps: 3, delayS: 0.03 },
+      smoke: { wisps: 2 },
+    },
+  },
+  // Made for doors: a wide dirty blast, and paint and filler come off in lumps.
+  "legend.bs12-hatchway": {
+    base: "ballistic.shotgun",
+    over: {
+      color: "#ff8a2a",
+      flash: {
+        sizeM: 0.46,
+        lifeS: 0.07,
+        sparks: 14,
+        plumeM: 0.5,
+        sideM: 0.3,
+        pool: { radiusM: 2.4, power: 0.65 },
+      },
+      impact: { sizeM: 0.34, sparks: 26, chips: 9, dust: 5, markM: 0.12 },
+      eject: { color: "#b8321e" },
+      smoke: { wisps: 5, sizeM: 0.28, lifeS: 1.2 },
+      recoil: { backM: 0.1, chestRad: 0.095, settleS: 0.23 },
+      kick: { metres: 0.044, settleS: 0.3 },
+    },
+  },
+  // Twin barrels: a long straight flame, every round a tracer, and heat that builds until it shimmers.
+  "legend.hg30-drumfire": {
+    base: "ballistic.heavy-gun",
+    over: {
+      color: "#ff9a2e",
+      flash: {
+        sizeM: 0.22,
+        sparks: 5,
+        plumeM: 0.62,
+        sideM: 0.12,
+        pool: { radiusM: 1.9, power: 0.55 },
+      },
+      projectile: { widthM: 0.032, lengthM: 2.3 },
+      impact: { sizeM: 0.25, sparks: 17, chips: 3, dust: 2 },
+      heat: { perShot: 0.05, coolS: 3.5, showAt: 0.4 },
+      smoke: { wisps: 0.7, sizeM: 0.2, lifeS: 1 },
+    },
+  },
+  // Three shutters on each side open with the shot; the beam is short, thick and gone at once.
+  "legend.lp4-proctor": {
+    base: "laser.pistol",
+    over: {
+      color: "#1fb6ff",
+      flash: {
+        sizeM: 0.19,
+        gap: { backM: 0.22, lengthM: 0.13 },
+        pool: { radiusM: 1.1, power: 0.4 },
+      },
+      projectile: { widthM: 0.032, lingerS: 0.09 },
+      impact: { sizeM: 0.16, sparks: 9, markM: 0.12 },
+    },
+  },
+  // A stream of short hard darts, and heat that shows early.
+  "legend.ls9-tandem": {
+    base: "laser.smg",
+    over: {
+      color: "#1fb6ff",
+      flash: { sizeM: 0.16, lifeS: 0.05 },
+      projectile: { widthM: 0.03, lengthM: 0.42 },
+      impact: { sizeM: 0.13, sparks: 7 },
+      eject: { sizeM: [0.035, 0.035], speedMps: 1.2 },
+      heat: { showAt: 0.3, coolS: 2.4 },
+    },
+  },
+  // Charge jumps off three open prongs before it leaves as a tight bolt.
+  "legend.pc17-vedette": {
+    base: "plasma.carbine",
+    over: {
+      color: "#ff1fb4",
+      flash: { sizeM: 0.2, sparks: 7, plumeM: 0.3, sideM: 0.17 },
+      projectile: { widthM: 0.085, lengthM: 1.15, motesPerM: 2.2 },
+      impact: { sparks: 11, markM: 0.17 },
+    },
+  },
+  // One clean thin line that stays a moment, then the cooling fins blow out.
+  "legend.la8-halyard": {
+    base: "laser.assault-rifle",
+    over: {
+      color: "#1fb6ff",
+      flash: { sizeM: 0.17 },
+      projectile: { widthM: 0.022, lingerS: 0.2 },
+      impact: { sizeM: 0.15, sparks: 11, markM: 0.09, markS: 2.6 },
+      eject: { sizeM: [0.05, 0.05], speedMps: 1.3, lifeS: 0.6 },
+    },
+  },
+  // Made to stop machines: nearly all the gas goes sideways through a brake as big as a fist.
+  "legend.am20-headland": {
+    base: "ballistic.sniper-rifle",
+    over: {
+      color: "#ff9a2e",
+      flash: {
+        sizeM: 0.24,
+        lifeS: 0.08,
+        sparks: 9,
+        plumeM: 0.22,
+        sideM: 0.8,
+        pool: { radiusM: 2.6, power: 0.65 },
+      },
+      projectile: { widthM: 0.048, lengthM: 4.2 },
+      impact: {
+        sizeM: 0.42,
+        sparks: 32,
+        chips: 8,
+        dust: 5,
+        markM: 0.15,
+        markS: 3.2,
+      },
+      eject: { sizeM: [0.04, 0.125], speedMps: 1.9 },
+      smoke: { wisps: 5, sizeM: 0.3, lifeS: 1.2 },
+      recoil: { backM: 0.13, riseRad: 0.23, chestRad: 0.125, settleS: 0.3 },
+      kick: { metres: 0.062, settleS: 0.42 },
+    },
+  },
+  // A line drawn from the lens to the hole, and hardly anything else.
+  "legend.lx14-plumbline": {
+    base: "laser.sniper-rifle",
+    over: {
+      color: "#1fb6ff",
+      flash: { sizeM: 0.24, lifeS: 0.1, pool: { radiusM: 1.5, power: 0.35 } },
+      projectile: { widthM: 0.028, lingerS: 0.42 },
+      impact: { sizeM: 0.24, sparks: 18, markM: 0.12, markS: 3.4 },
+      eject: { sizeM: [0.06, 0.06], speedMps: 1, lifeS: 0.9 },
+    },
+  },
+  // Open rails: charge runs off them forward and to both sides, and the bolt drags a long tail.
+  "legend.pr2-overmatch": {
+    base: "plasma.sniper-rifle",
+    over: {
+      color: "#ff1fb4",
+      flash: {
+        sizeM: 0.36,
+        sparks: 9,
+        plumeM: 0.95,
+        sideM: 0.34,
+        gap: { backM: 0.35, lengthM: 0.26 },
+      },
+      projectile: { widthM: 0.15, lengthM: 2.3, motesPerM: 2.6 },
+      impact: { sizeM: 0.5, sparks: 18, markM: 0.36, markS: 3.4 },
+      eject: { sizeM: [0.09, 0.09], speedMps: 1.7, lifeS: 0.9 },
+    },
+  },
+  // Three bores of burning gel: wide, wet and close.
+  "legend.ps16-scour": {
+    base: "plasma.shotgun",
+    over: {
+      color: "#ff1fb4",
+      flash: { sizeM: 0.34, sparks: 9, plumeM: 0.42, sideM: 0.24 },
+      projectile: { widthM: 0.105, lengthM: 0.5, motesPerM: 2 },
+      impact: { sizeM: 0.32, sparks: 9, markM: 0.27, markS: 3.4 },
+      eject: { sizeM: [0.08, 0.08], speedMps: 1.4, lifeS: 0.8 },
+    },
+  },
+};
 
 /** One-off changes to a standard profile. */
 const OVERRIDES: Readonly<
@@ -649,8 +887,33 @@ export function weaponFeel(id: string | null | undefined): WeaponFeel {
     damage ? `${damage}.assault-rifle` : DEFAULT_WEAPON_FEEL,
   )!;
 }
-for (const [id, legend] of Object.entries(LEGEND_FEEL))
-  PROFILES.set(id, defineLegend(id, legend));
+/** Every gun with a row of its own: the legendary guns and the faction Uniques. */
+const OWN_FEEL = { ...LEGEND_FEEL, ...FACTION_UNIQUE_FEEL };
+/** `legend-x` and `unique-x` have their row under `legend.x` and `unique.x`. */
+const ownFeelId = (itemId: string) =>
+  itemId.replace(/^(legend|unique)-/, "$1.");
+/** What a silencer does to any gun: nothing lights up around it. The round and the hit stay as they are. */
+const silence = (feel: WeaponFeel): WeaponFeel => ({
+  ...feel,
+  flash: {
+    sizeM: 0.07,
+    lifeS: 0.03,
+    shape: "glow",
+    sparks: 0,
+    plumeM: 0,
+    sideM: 0,
+    pool: { radiusM: 0, power: 0 },
+  },
+  projectile: { ...feel.projectile, pool: { radiusM: 0, power: 0 } },
+  smoke: { wisps: Math.min(0.7, feel.smoke.wisps), sizeM: 0.12, lifeS: 1 },
+});
+const SILENCED = new Set(
+  GUN_ITEMS.filter((g) => g.silenced).map((g) => ownFeelId(g.id)),
+);
+for (const [id, legend] of Object.entries(OWN_FEEL)) {
+  const feel = defineLegend(id, legend);
+  PROFILES.set(id, SILENCED.has(id) ? silence(feel) : feel);
+}
 
 export const WEAPON_FEEL_IDS: readonly string[] = [...PROFILES.keys()];
 
@@ -678,6 +941,9 @@ export function weaponFeelId(
   item: { id: string; fxProfile?: string },
   definitionId?: string,
 ): string | undefined {
+  // A bespoke gun's own row; its `fxProfile` still names the class it sounds like.
+  const own = ownFeelId(item.id);
+  if (own !== item.id && Object.hasOwn(OWN_FEEL, own)) return own;
   return (
     item.fxProfile ??
     (definitionId ? TODAY[definitionId] : undefined) ??

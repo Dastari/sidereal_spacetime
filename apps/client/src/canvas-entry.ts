@@ -1,8 +1,8 @@
-import React from "react";
-import { createRoot } from "react-dom/client";
 import type { User } from "oidc-client-ts";
 import type { GamePresentation } from "./App";
-import { stageCharacters } from "./character-roster";
+import { mountNotice } from "@sidereal/canvas-ui/notice";
+import { watchForRelease } from "./new-release";
+import { fetchGameFiles } from "./game-files";
 import { authManager, authOrigin, gameAuthentication } from "./auth";
 import {
   refreshGameToken,
@@ -14,6 +14,9 @@ import {
   type EntryState,
   type EntryStage,
 } from "@sidereal/canvas-ui/entry";
+import { downloads } from "@sidereal/render/asset-downloads";
+import { loadProgress } from "@sidereal/render/load-progress";
+import { createEntryProgress } from "./entry-progress";
 import type { CharacterStage } from "@sidereal/render/character-stage";
 /** A 3D load that takes longer than this is reported, with a retry. */
 const STAGE_TIMEOUT_MS = 30_000;
@@ -22,7 +25,13 @@ const FAILED_STAGE: EntryStage = {
   characterStatus: () => "error",
   portrait: () => undefined,
 };
-/** The only React root owns nonvisual world/SDK lifecycles. It renders no player controls. */
+const deviceStorage = () => {
+  try {
+    return globalThis.localStorage;
+  } catch {
+    return undefined; // Blocked in this browser.
+  }
+};
 export function startCanvasClient(parent: HTMLElement) {
   const game = document.createElement("canvas");
   game.style.cssText =
@@ -38,7 +47,7 @@ export function startCanvasClient(parent: HTMLElement) {
   const lifecycleHost = document.createElement("div");
   lifecycleHost.hidden = true;
   parent.appendChild(lifecycleHost);
-  const root = createRoot(lifecycleHost);
+  let root: ReturnType<typeof import("./game-root").createGameRoot> | undefined;
   let user: User | null = null,
     ready = false,
     disposed = false,
@@ -66,6 +75,7 @@ export function startCanvasClient(parent: HTMLElement) {
   };
   let presentation: GamePresentation | undefined;
   let stage: CharacterStage | undefined;
+  let stageCharacters: typeof import("./character-roster").stageCharacters;
   let stageGeneration = 0,
     stageLoading = false,
     stageFailed = false,
@@ -126,9 +136,13 @@ export function startCanvasClient(parent: HTMLElement) {
     const generation = ++stageGeneration;
     const current = () => !disposed && generation === stageGeneration;
     watchStage();
-    import("@sidereal/render/character-stage")
-      .then(({ createCharacterStage }) => {
+    Promise.all([
+      import("@sidereal/render/character-stage"),
+      import("./character-roster"),
+    ])
+      .then(([{ createCharacterStage }, roster]) => {
         if (!current()) return;
+        stageCharacters = roster.stageCharacters;
         stageLoading = false;
         stage = createCharacterStage({
           layout: ui.layout,
@@ -140,6 +154,7 @@ export function startCanvasClient(parent: HTMLElement) {
           "position:fixed;inset:0;width:100%;height:100%;display:block;z-index:8999;pointer-events:none";
         parent.insertBefore(stage.canvas, entry);
         showCharacters();
+        stage?.setBusy(state.kind === "loading");
         stage?.start();
         ui.invalidate();
       })
@@ -162,6 +177,13 @@ export function startCanvasClient(parent: HTMLElement) {
   };
   const update = () => {
     if (disposed) return;
+    const before = state.kind;
+    show();
+    stage?.setBusy(state.kind === "loading");
+    if (state.kind === "loading" && before !== "loading") progress.restart();
+    if (state.kind === "world" && before !== "world") progress.finish();
+  };
+  const show = () => {
     const authenticated = ready && (development || !!user);
     if (!authenticated) {
       state = {
@@ -186,10 +208,7 @@ export function startCanvasClient(parent: HTMLElement) {
     } else {
       state = {
         kind: "loading",
-        stage: "connecting",
-        shipName: "",
         error: "",
-        awaitingShip: false,
       };
       entry.hidden = false;
       entry.inert = false;
@@ -199,6 +218,12 @@ export function startCanvasClient(parent: HTMLElement) {
     ui.invalidate();
   };
   const invalidateEntry = () => ui.invalidate();
+  loadProgress.begin("program");
+  const progress = createEntryProgress({
+    load: loadProgress,
+    downloads: () => downloads.state(),
+    store: deviceStorage(),
+  });
   const receive = (next: GamePresentation) => {
     if (disposed || !running) return;
     presentation = next;
@@ -264,29 +289,25 @@ export function startCanvasClient(parent: HTMLElement) {
       const accountName = user
         ? (user.profile.preferred_username ?? user.profile.name ?? "Player")
         : "Development character";
-      void import("./App")
-        .then(({ default: App }) => {
+      void import("./game-root")
+        .then(({ createGameRoot }) => {
           if (disposed || !running || gen !== appGeneration) return;
-          root.render(
-            React.createElement(App, {
-              canvasElement: game,
-              onPresentation: receive,
-              onCanvasInvalidate: invalidateEntry,
-              auth,
-              accountName,
-              onSignOut: () => void signOut(),
-            }),
-          );
+          root ??= createGameRoot(lifecycleHost);
+          root.show({
+            canvasElement: game,
+            onPresentation: receive,
+            onCanvasInvalidate: invalidateEntry,
+            auth,
+            accountName,
+            onSignOut: () => void signOut(),
+          });
         })
         .catch(() => {
           if (disposed || !running || gen !== appGeneration) return;
           state = {
             kind: "loading",
-            stage: "connecting",
-            shipName: "",
             error:
-              "The game client could not load. Check your connection and retry.",
-            awaitingShip: false,
+              "The game itself did not arrive. Check your connection and try again.",
           };
           ui.invalidate();
         });
@@ -294,7 +315,7 @@ export function startCanvasClient(parent: HTMLElement) {
       running = false;
       appGeneration++;
       presentation = undefined;
-      root.render(null);
+      root?.clear();
     }
     update();
   };
@@ -357,6 +378,7 @@ export function startCanvasClient(parent: HTMLElement) {
         development = true;
         start();
       },
+      progress: progress.read,
       // Read the state again: a press can arrive after the screen changed.
       enter: () => {
         if (state.kind === "character" && state.activeId && !state.busy)
@@ -428,17 +450,42 @@ export function startCanvasClient(parent: HTMLElement) {
       if (!disposed) {
         ready = true;
         start();
+        if (!running) fetchGameFiles(lifetime.signal);
       }
     }
   })();
+  const stopWatching = watchForRelease({
+    busy: () =>
+      state.kind === "world"
+        ? !presentation || presentation.busy()
+        : state.kind === "loading" ||
+          signInPending ||
+          (state.kind === "character" && !!state.busy),
+    show: (later) =>
+      mountNotice({
+        title: "New version ready",
+        text: "Reload to play it. You stay where you are.",
+        icon: "rotate",
+        actions: [
+          {
+            id: "reload",
+            label: "Reload",
+            action: () => location.reload(),
+            variant: "primary",
+          },
+        ],
+        dismiss: later,
+      }),
+  });
   return {
     snapshot: () => ui.snapshot(),
     dispose() {
       if (disposed) return;
+      stopWatching();
       disposeStage();
       disposed = true;
       lifetime.abort();
-      root.unmount();
+      root?.dispose();
       ui.dispose();
       manager?.events.removeUserLoaded(loaded);
       manager?.events.removeUserUnloaded(expired);

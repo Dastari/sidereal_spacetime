@@ -80,11 +80,24 @@ import { shipsActivelyDocked } from "./eva-docking";
 import { effectsOf } from "./progression";
 import { rememberedSight, saveSight } from "./scanner-sight";
 import { drivesOf } from "./ship-running";
+import {
+  isRunningDark,
+  leaveDark,
+  signatureInTheDark,
+  weaponsAreCold,
+} from "./ship-running-dark";
+import { shipMotionOf, shipMotionsIn } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 
 const NEVER = 0xffffffffffffffffn;
+const UNKNOWN = {
+  faction: "Unknown",
+  hostile: false,
+  atWar: false,
+  platform: false,
+};
 const PERIOD = 200_000n;
 const MAX_DUE = 24;
 const PLATFORM_PREFAB = "fed.s.sentinel";
@@ -389,6 +402,8 @@ function resolve(
   if (!Number.isFinite(heading) || !arcAllows(arc, heading))
     return "Outside firing arc";
   if (payload && weapon.class !== "missile") return "Missile launcher required";
+  if (weaponsAreCold(ctx.db, shipId, ctx.timestamp.microsSinceUnixEpoch))
+    return "Weapons are cold";
   if (!rig.ready(mountId) || mountDisabled(ctx, shipId, mountId))
     return "Mount unavailable";
   const key = mountSlotKey(shipId, mountId);
@@ -682,6 +697,8 @@ function manualFire(
     ctx.db.shipRailCharge.key.find(key)?.recentRequests.includes(request)
   )
     return;
+  // The fire key of a dark ship lights it up. The first shot comes later, as a warning to others.
+  if (leaveDark(ctx, shipId, "fire")) return;
   if (
     ctx.db.shipTransit?.shipId.find(shipId)?.reason === "" ||
     ctx.db.input.characterId.find(actor.id)?.sprint
@@ -922,7 +939,7 @@ export function stepPlatformDefense(
   hostile: (targetShipId: string) => boolean,
 ) {
   const { db } = ctx;
-  const source = db.shipWorldMotion.shipId.find(shipId);
+  const source = shipMotionOf(db, shipId);
   if (
     !source ||
     db.station.shipId.find(shipId)?.occupantId ||
@@ -957,7 +974,7 @@ export function stepPlatformDefense(
   const nearby: (typeof source)[] = [];
   const targets: { target: typeof source; distance: number }[] = [];
   let count = 0;
-  for (const row of db.shipWorldMotion.by_system.filter(source.systemId)) {
+  for (const row of shipMotionsIn(db, source.systemId)) {
     if (++count > SHARED_SYSTEM_MAX_SHIPS) return;
     if (row.shipId === shipId || row.systemId !== source.systemId) continue;
     nearby.push(row);
@@ -1580,20 +1597,20 @@ export function ownScannerContacts(ctx: ReadContext) {
 /** World step, after the contacts were measured: what the scanners of ships with players aboard
  * have in sight. Ships that nobody else is near have none. */
 export function syncScannerSight(ctx: Pick<Context, "db">) {
-  const { spaceContacts, scannerSight, shipWorldMotion } = ctx.db;
+  const { spaceContacts, scannerSight } = ctx.db;
   if (!spaceContacts || !scannerSight) return;
   const left = new Set([...scannerSight.iter()].map((row) => row.observerId));
   for (const { observerId, shipsJson } of [...spaceContacts.iter()]) {
     const ids = JSON.parse(shipsJson) as string[];
     if (ids.length < 2) continue;
-    const source = shipWorldMotion.shipId.find(observerId);
+    const source = shipMotionOf(ctx.db, observerId);
     const rig = source && readShipArmament(ctx, observerId);
     const scanners = rig?.arcs.filter(
       (arc) => arc.rangeM > 0 && rig.installed(arc.mount)?.sensor,
     );
     if (!source || !rig || !scanners?.length) continue;
     const others = ids.flatMap((id) => {
-      const row = id !== observerId && shipWorldMotion.shipId.find(id);
+      const row = id !== observerId && shipMotionOf(ctx.db, id);
       return row ? [row] : [];
     });
     saveSight(ctx.db, source, others, rig.doc, scanners);
@@ -1603,6 +1620,19 @@ export function syncScannerSight(ctx: Pick<Context, "db">) {
 }
 
 function targetSignature(
+  ctx: ReadContext,
+  id: string,
+  station: boolean,
+  now: bigint,
+) {
+  return signatureInTheDark(
+    ctx.db,
+    id,
+    fittedSignature(ctx, id, station, now),
+    now,
+  );
+}
+function fittedSignature(
   ctx: ReadContext,
   id: string,
   station: boolean,
@@ -1701,7 +1731,7 @@ export function ownScannerPlot(ctx: ReadContext) {
   }
   const echoes = [];
   let count = 0;
-  for (const row of ctx.db.shipWorldMotion.by_system.filter(source.systemId)) {
+  for (const row of shipMotionsIn(ctx.db, source.systemId)) {
     if (++count > SHARED_SYSTEM_MAX_SHIPS) return [];
     if (
       Math.hypot(row.x - source.x, row.y - source.y) <=
@@ -1712,7 +1742,13 @@ export function ownScannerPlot(ctx: ReadContext) {
     if (!hit) continue;
     const echo = receive(row.shipId, row, hit.platform);
     if (echo) {
-      const { faction, hostile, atWar, platform } = hit;
+      // The mark of a dark ship says that something is there, not whose it is.
+      const { faction, hostile, atWar, platform } = isRunningDark(
+        ctx.db,
+        row.shipId,
+      )
+        ? UNKNOWN
+        : hit;
       echoes.push({ faction, hostile, atWar, platform, ...echo });
     }
   }

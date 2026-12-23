@@ -17,7 +17,7 @@
     "@sidereal/ui": "0.7.0"
   },
   "scripts": {
-    "build": "python3 ../../scripts/prepare_app.py client && vite build && node ../../scripts/precompress_assets.mjs dist",
+    "build": "python3 ../../scripts/prepare_app.py client && vite build && node ../../scripts/precompress_assets.mjs dist && node ../../scripts/asset_list.mjs dist",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   }
 }

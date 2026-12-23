@@ -4,8 +4,8 @@
  * Each gun, tool, figure in its set and drone is put together by the game's own
  * loaders, in its own colours, then simplified and written with its colours in
  * the points. The room draws them all in a few meshes, however many there are.
- * Run it again when items are added; until then a new item stands there without
- * a picture and can be taken all the same.
+ * Run it again when items are added or their models change; the armoury's test
+ * says so, for each model carries a fingerprint of what it was made from.
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -30,6 +30,7 @@ import {
   type InventoryDefinition,
 } from "@sidereal/content/inventory";
 import { armouryLooks, type ArmouryLook } from "@sidereal/content/gear-sets";
+import { wornModel } from "@sidereal/content/item-models";
 import { DRONES, type DroneType } from "@sidereal/sim/drones";
 import {
   flightlinePaint,
@@ -38,6 +39,7 @@ import {
 import { studyMaterials } from "../../../packages/render/src/crew/crew-study-materials";
 import { createVoxelCrewVisual } from "../../../packages/render/src/crew/voxel-crew";
 import { createVoxelCrewOutfit } from "../../../packages/render/src/crew/voxel-crew-outfit";
+import { loadWornItem } from "../../../packages/render/src/crew/worn-item-view";
 import { studyItemPalette } from "../../../packages/render/src/crew/voxel-held-item";
 import { createVoxelItemVisual } from "../../../packages/render/src/equipment/voxel-items";
 import { groundItemMeshUrl } from "../../../packages/render/src/ground-items";
@@ -51,13 +53,16 @@ import {
 } from "../../../packages/render/src/station-drones/view";
 import { bake } from "../../../packages/render/src/station-shops/bake";
 import { outside, picture, type Shape } from "./raster";
+import { armourySources } from "./sources";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const OUT = resolve(ROOT, "assets/runtime/station/armoury-r001/goods.glb");
 /** Step of the written points: an eighth of a millimetre. */
 const UNIT_M = 1 / 8192;
 /** Triangles a thing may have: about what is still seen from the game camera. */
-const BUDGET = { long: 800, small: 340, figure: 1200, drone: 2200 };
+const BUDGET = { long: 800, small: 340, figure: 1200, drone: 2200 },
+  /** Eight to a rack, a hundred in one look. */
+  UNIQUE_BUDGET = 560;
 
 // ------------------------------------------------------ the game's files
 
@@ -182,12 +187,14 @@ async function thing(d: InventoryDefinition) {
   } else if (d.crewItemId) {
     // As in the hand, with the item's own colours.
     const key = `item.${d.crewItemId === "medkit" ? "med_kit" : d.crewItemId.replace(/-/g, "_")}`;
-    const visual = await createVoxelItemVisual(scene, place, d.crewItemId, {
-      study: !!CREW_STUDY.items[key],
-    });
-    if (CREW_STUDY.items[key])
-      visual.setPalette(studyItemPalette({} as never, visual.item));
+    const visual = await createVoxelItemVisual(scene, place, d.crewItemId);
+    visual.setPalette(studyItemPalette({} as never, visual.item));
     done = () => visual.dispose();
+  } else if (wornModel(d)) {
+    // The field pack: the part that is worn, in the colours it has by itself.
+    const { asset, root } = await loadWornItem(scene, d, wornModel(d)!);
+    root.parent = place;
+    done = () => asset.dispose();
   } else {
     const url = groundItemMeshUrl(d);
     if (!url) return undefined;
@@ -390,6 +397,7 @@ function crisp(shape: Shape): Shape {
 // --------------------------------------------------------------- the file
 
 function glb(models: ReadonlyMap<string, Model>) {
+  const sources = armourySources();
   const chunks: Uint8Array[] = [];
   let length = 0;
   const views: object[] = [],
@@ -477,6 +485,7 @@ function glb(models: ReadonlyMap<string, Model>) {
       name: id,
       mesh: meshes.length,
       scale: [UNIT_M, UNIT_M, UNIT_M],
+      extras: { source: sources[id] },
     });
     meshes.push({ name: id, primitives });
   }
@@ -523,7 +532,12 @@ const at = args.indexOf("--picture"),
 const only = args;
 const jobs: [string, number, () => Promise<Model | undefined>][] = [
   ...armouryLooks().map(
-    (look) => [look.id, BUDGET[look.as], () => model(look)] as const,
+    (look) =>
+      [
+        look.id,
+        look.faction ? UNIQUE_BUDGET : BUDGET[look.as],
+        () => model(look),
+      ] as const,
   ),
   ...(Object.keys(DRONES) as DroneType[]).map(
     (type) => [`drone:${type}`, BUDGET.drone, () => drone(type)] as const,

@@ -8,8 +8,8 @@ import {
   type PaintBatch,
 } from "./distant-hull";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import { patternTint } from "../surface-pattern";
-import { moldedLightRig } from "../molded-plastic";
+import { PATTERN_ATTRIBUTE, PatternPaint, patternOn } from "../surface-pattern";
+import { moldedImageProcessing, moldedLightRig } from "../molded-plastic";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
@@ -68,6 +68,7 @@ export function compactExterior(meshes: readonly Mesh[], joint = false) {
     normals = new Float32Array(vertices * 3),
     colors = new Float32Array(vertices * 4),
     triangles = new Uint32Array(indices);
+  let paintwork: HullSurface["paintwork"];
   let base = 0,
     offset = 0;
   const v = Vector3.Zero(),
@@ -99,7 +100,15 @@ export function compactExterior(meshes: readonly Mesh[], joint = false) {
     }
     const world = mesh.computeWorldMatrix(true);
     world.toNormalMatrix(normal);
-    const band = patternTint(mesh, mat);
+    const band = patternOn(mesh, mat);
+    if (band) {
+      // One ship has one pattern. Its squares stay readable in every form.
+      paintwork ??= {
+        pattern: band.pattern,
+        marks: new Float32Array(vertices * 3),
+      };
+      paintwork.marks.set(band.marks, base * 3);
+    }
     for (let i = 0; i < mesh.getTotalVertices(); i++) {
       const j = 3 * i,
         k = 4 * i,
@@ -125,7 +134,6 @@ export function compactExterior(meshes: readonly Mesh[], joint = false) {
       colors[c + 1] = tint.g * (paint?.[k + 1] ?? 1);
       colors[c + 2] = tint.b * (paint?.[k + 2] ?? 1);
       colors[c + 3] = 1;
-      if (band?.on(i)) colors.set(band.colour, c);
     }
     const ccw =
       (mesh.sideOrientation ===
@@ -147,6 +155,8 @@ export function compactExterior(meshes: readonly Mesh[], joint = false) {
   if (uvs) data.uvs = uvs;
   data.indices = triangles;
   data.applyToMesh(mesh);
+  if (paintwork)
+    mesh.setVerticesData(PATTERN_ATTRIBUTE, paintwork.marks, false, 3);
   mesh.sideOrientation = Constants.MATERIAL_CounterClockWiseSideOrientation;
   mesh.isVisible = false;
   mesh.isPickable = false;
@@ -156,8 +166,12 @@ export function compactExterior(meshes: readonly Mesh[], joint = false) {
     : { role: "remote" };
   const finish = new PBRMaterial("formation-paint", scene);
   finish.albedoColor = Color3.White();
+  if (paintwork) new PatternPaint(finish, paintwork.pattern);
   // Match the public hull's key-light share across both paint and joint swaps.
-  finish.directIntensity = (batches[0].material as PBRMaterial).directIntensity;
+  const { directIntensity, metallicF0Factor } = batches[0]
+    .material as PBRMaterial;
+  finish.directIntensity = directIntensity;
+  finish.metallicF0Factor = metallicF0Factor;
   finish.allowShaderHotSwapping = false;
   finish.metallic = 0.24;
   finish.roughness = 0.62;
@@ -176,11 +190,13 @@ export function compactExterior(meshes: readonly Mesh[], joint = false) {
     finish.emissiveColor.set(1, 1, 1);
     finish.emissiveTexture = texture;
   }
+  // The close model's grading: without it dark blue paint turns grey.
+  finish.imageProcessingConfiguration = moldedImageProcessing(scene);
   mesh.material = finish;
   return {
     mesh,
     replaced: new Set(batches),
-    surface: { positions, colors, indices: triangles },
+    surface: { positions, colors, indices: triangles, paintwork },
   };
 }
 
@@ -344,6 +360,11 @@ export function formationBank<T extends { mesh: Mesh }>(
     cancel = scheduleBake(result.surface, (data) => {
       if (!data || root.isDisposed() || scene.isDisposed) return;
       const { mesh, texture } = reliefMesh(root, data);
+      const paint = mesh.material as PBRMaterial;
+      paint.imageProcessingConfiguration = moldedImageProcessing(scene);
+      paint.metallicF0Factor = (
+        result.mesh.material as PBRMaterial
+      ).metallicF0Factor;
       if (proxy) painted = paintProxy(proxy, texture, data);
       sources.push(mesh);
       relief = part(mesh);

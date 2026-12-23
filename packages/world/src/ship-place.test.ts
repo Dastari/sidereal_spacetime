@@ -9,6 +9,11 @@ import {
   type TestSession,
 } from "./module-test-harness";
 import { saveShipMotion } from "./ship-place";
+import {
+  allShipMotions,
+  shipMotionOf,
+  type ShipMotionRow,
+} from "./ship-motion";
 import { saveCharge, saveFuel, tanksOf } from "./ship-running";
 import { syncPowerLevels } from "./ship-power-level";
 import { syncFuel } from "./shown-figures";
@@ -164,13 +169,13 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
       act(world.operatorAuth, what, run);
       tell(what);
     };
-    const motion = (who: Name) => db.shipWorldMotion.shipId.find(ships[who])!;
+    const motion = (who: Name) => shipMotionOf<ShipMotionRow>(db, ships[who])!;
     /** After every step the rows say where everything is. */
     const step = (what: string, ticks = 1, look = true) => {
       for (let i = 1; i <= ticks; i++) {
         world.stepWorldTicks(1);
         if (!look && i < ticks) continue;
-        for (const row of db.shipWorldMotion.iter()) {
+        for (const row of allShipMotions<ShipMotionRow>(db)) {
           const cell = db.shipCell.shipId.find(row.shipId);
           if (
             db.shipPlace.shipId.find(row.shipId)?.systemId !== row.systemId ||
@@ -244,7 +249,7 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
       const place = (who: Name, x: number, y: number) => {
         operator(`${who}'s ship at ${x},${y}`, (ctx) =>
           saveShipMotion(ctx.db, {
-            ...ctx.db.shipWorldMotion.shipId.find(ships[who])!,
+            ...shipMotionOf<ShipMotionRow>(ctx.db, ships[who])!,
             x: berth.x + x,
             y: berth.y + y,
             vx: 0,
@@ -358,7 +363,7 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
       const shift = (what: string, change: object) =>
         operator(what, (ctx) => {
           const at = {
-            ...ctx.db.shipWorldMotion.shipId.find(ships.pilot)!,
+            ...shipMotionOf<ShipMotionRow>(ctx.db, ships.pilot)!,
             ...change,
           };
           saveShipMotion(ctx.db, { ...at, ...cellOf(at.x, at.y) });
@@ -471,7 +476,8 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
       // An operator's SQL goes around every function: right again within a second.
       act(world.operatorAuth, "sql", (ctx) =>
         ctx.db.shipWorldMotion.shipId.update({
-          ...ctx.db.shipWorldMotion.shipId.find(ships.watcher)!,
+          ...shipMotionOf<ShipMotionRow>(ctx.db, ships.watcher)!,
+          motionId: 0,
           x: from.x + 20_000,
           ...cellOf(from.x + 20_000, from.y),
         }),
@@ -548,12 +554,15 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
     const power = ["ownShipPower"],
       engines = ["ownShipPropellant"],
       scanner = ["ownScannerPlot", "ownTargetIntel"],
-      outside = ["visibleActuatorExhaust", "visibleShipMotion"];
-    expect(listed("rest")).toEqual(
-      Object.fromEntries(
-        NAMES.map((who) => [who, who === "pilot" ? power : []]),
-      ),
-    );
+      outside = ["visibleActuatorExhaust", "visibleShipMotion"],
+      // The Watch flies its round in the hall where the visitor stands.
+      patrol = ["visibleDrones"];
+    expect(listed("rest")).toEqual({
+      pilot: power,
+      guest: [],
+      watcher: [],
+      visitor: patrol,
+    });
     expect(listed("flight")).toEqual({
       pilot: [
         ...power,
@@ -567,7 +576,7 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
       ].sort(),
       guest: [...power, ...engines, ...outside].sort(),
       watcher: [...scanner, ...outside].sort(),
-      visitor: outside,
+      visitor: [...outside, ...patrol].sort(),
     });
   });
 });
@@ -581,9 +590,16 @@ test("every write of a ship's motion outside physics goes through ship-place.ts"
   const writes = (pattern: RegExp) =>
     sources.filter(([, text]) => pattern.test(text)).map(([f]) => f);
   expect(
-    writes(/\.shipWorldMotion\s*\.(insert|shipId\s*\.update)\b/),
+    writes(/\b(writeShipMotion|insertShipMotion)\b/),
     "use saveShipMotion or addShipMotion",
-  ).toEqual(["shared-world-physics.ts", "ship-place.ts"]);
+  ).toEqual(["shared-world-physics.ts", "ship-motion.ts", "ship-place.ts"]);
+  // The exact motion is in a small row: the wide one may be a second old.
+  expect(
+    writes(
+      /\b(shipWorldMotion|shipMotion)\??\s*\.\s*(insert|iter|shipId|id|by_)/,
+    ),
+    "read a ship with ship-motion.ts",
+  ).toEqual(["ship-motion.ts"]);
   expect(
     writes(/\.shipPowerState\s*\.(insert|shipId\s*\.(update|delete))\b/),
     "the level must follow",

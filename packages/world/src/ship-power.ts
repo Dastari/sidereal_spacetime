@@ -1,4 +1,5 @@
 import { prepareRepairBays } from "./repair-bay";
+import { isRunningDark } from "./ship-running-dark";
 import {
   suspendShipShields,
   tickShipShields,
@@ -32,6 +33,11 @@ import {
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import { prefabBindingOf } from "./combat-damage";
 import { markShipFlightDirty } from "./construction-flight-dirty";
+import {
+  joinLines,
+  linesSupplyChanged,
+  shipLinesDevice,
+} from "./factory-power";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { persistedMountSlotsOf } from "./ship-mounts";
@@ -41,7 +47,12 @@ import {
 } from "./ship-service-routes";
 import { allocateShipChannelViaRoutes } from "@sidereal/sim/ship-service-routes";
 import { emptyWindow } from "./simulation-stats";
-import { lastStepMicros, STEP_MICROS } from "./world-clock";
+import {
+  lastStepMicros,
+  saveStepWindow,
+  STEP_MICROS,
+  stepWindow,
+} from "./world-clock";
 import {
   dropPowerLevel,
   isDark,
@@ -56,6 +67,7 @@ import {
   settleCharge,
   withFigures,
 } from "./ship-running";
+import { shipMotionsIn } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -460,9 +472,7 @@ export function stepShipPower(ctx: Context) {
   };
   const last = fleetSolve(ctx.db) ?? { tick: 0n, micros: 0n };
   const admitted = [];
-  for (const motion of ctx.db.shipWorldMotion.by_system.filter(
-    SHARED_SYSTEM_SEED.systemId,
-  )) {
+  for (const motion of shipMotionsIn(ctx.db, SHARED_SYSTEM_SEED.systemId)) {
     admitted.push(motion);
     if (admitted.length > SHARED_SYSTEM_MAX_SHIPS) break;
   }
@@ -599,7 +609,8 @@ export function stepShipPower(ctx: Context) {
     // Do not simulate destruction or discharge storage when a device is isolated.
     const isolated = new Set<string>();
     // Transit temporarily cuts the bus from spool-up through drop. Keep physical switch settings.
-    if (fieldActive) {
+    // A dark ship gives its shields and weapons no power either.
+    if (fieldActive || isRunningDark(ctx.db, shipId)) {
       const combat = new Set(
         compiled.input.catalog.components
           .filter((c) => c.weapon || c.id.startsWith("shield-"))
@@ -693,9 +704,12 @@ export function stepShipPower(ctx: Context) {
       isolated,
       fieldActive,
     );
+    const lines = shipLinesDevice(ctx, shipId);
     const result = stepPower(
-      devices,
-      compiled.report.networks,
+      lines ? [...devices, lines] : devices,
+      lines
+        ? joinLines(compiled.report.networks, devices)
+        : compiled.report.networks,
       installed.map((r) => ({
         id: r.mountId,
         uuid: r.id,
@@ -704,6 +718,7 @@ export function stepShipPower(ctx: Context) {
       })),
     );
     for (const state of result.devices) {
+      if (state.id === lines?.id) continue;
       const old = installed.find((r) => r.id === state.uuid)!;
       if (old.running !== state.running)
         ctx.db.shipPowerDevice.id.update({
@@ -770,6 +785,7 @@ export function stepShipPower(ctx: Context) {
         );
       }
     }
+    if (lines) supply[lines.id] = result.supply[lines.id] ?? 0;
     for (const charge of chargeLasers) charge(supply);
     advanceBays?.(supply);
     const coreIds = compiled.input.components
@@ -824,7 +840,7 @@ export function stepShipPower(ctx: Context) {
       generationW:
         result.networks.reduce((n, r) => n + r.generationJ, 0) /
         POWER_STEP_SECONDS,
-      demandW: devices.reduce((n, d) => n + d.demandW, 0),
+      demandW: devices.reduce((n, d) => n + d.demandW, lines?.demandW ?? 0),
       brownout: result.networks.some((r) => r.brownout),
       corePowered,
       supplyJson,
@@ -837,6 +853,7 @@ export function stepShipPower(ctx: Context) {
       else ctx.db.shipPowerState.insert(next);
     }
     current.add(shipId);
+    if (lines) linesSupplyChanged(ctx, shipId, previous, supply);
     if (
       !previous ||
       previous.supplyJson !== supplyJson ||
@@ -895,10 +912,9 @@ export function fleetSolve(db: ReadContext["db"]) {
 /** The fleet solve is part of this world step. The end of the step writes the same row
  * again with its statistics, which costs nothing extra in one transaction. */
 function stampWorldStep(db: Db, now: bigint) {
-  const window = db.simulationWindow.id.find(0);
-  if (!window) db.simulationWindow.insert(emptyWindow(now, 0));
-  else if (window.last !== now)
-    db.simulationWindow.id.update({ ...window, last: now });
+  const window = stepWindow(db);
+  if (window?.last !== now)
+    saveStepWindow(db, window ? { ...window, last: now } : emptyWindow(now, 0));
 }
 /** Remove a solve. The marker keeps its tick, so a later solve neither repeats this
  * tick nor loses the flight impulse that still has to be paid for. */
@@ -1002,7 +1018,7 @@ function solveAge(
     // On a busy server a command waits while a later step commits (#230). The state is
     // then newer than the command, not older. Only the stamp of the last world step proves
     // that; after a clock was set back it lies before the solve and nothing is accepted.
-    const last = ctx.db.simulationWindow?.id.find(0)?.last;
+    const last = lastStepMicros(ctx.db);
     if (last === undefined || last / 50_000n !== row.tick) return "future";
     return age < -COMMAND_LIFE_MICROS ? "late-command" : "fresh";
   }

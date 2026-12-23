@@ -1,0 +1,309 @@
+/**
+ * Goods too heavy to carry (#490). A bought ship part goes into a crate of the
+ * buyer's own ship when that ship is docked here and has room; otherwise it is
+ * written down as waiting at the Freight exchange, and becomes an item only
+ * when it is loaded. Room and weight follow the cargo container rules.
+ */
+import {
+  SenderError,
+  type Infer,
+  type InferSchema,
+  type ReducerCtx,
+  type ViewCtx,
+} from "spacetimedb/server";
+import type world from "./index";
+import type { stationFreight } from "./station-shops-tables";
+import {
+  validateCargoTransfer,
+  type CargoTransferContainerState,
+} from "@sidereal/sim/cargo-containers";
+import { activeCharacterFor } from "./active-character";
+import {
+  buildContainerState,
+  bumpContainerRevision,
+  canAccessShipCargo,
+  connectedActor,
+  resolveContainerAccess,
+} from "./cargo-containers";
+import { markShipFlightDirty } from "./construction-flight-dirty";
+import { commitPin, itemDefinitions } from "./item-definitions";
+import { recordLifecycleEvent } from "./lifecycle";
+import { SHOP_ITEM_SOURCE } from "@sidereal/sim/station-shops";
+
+type Context = ReducerCtx<InferSchema<typeof world>>;
+type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
+type Character = ReturnType<typeof connectedActor>;
+type Definitions = ReturnType<typeof itemDefinitions>;
+type Freight = Infer<typeof stationFreight.rowType>;
+
+/** Different goods one person may leave waiting, over all stations. */
+export const FREIGHT_ROWS_MAX = 40;
+export const FREIGHT_QUANTITY_MAX = 1000;
+function fail(message: string): never {
+  throw new SenderError(message);
+}
+
+/** Ships the station holds at a berth, with the collar out or in a bay. */
+const dockedShips = (ctx: Pick<Context, "db">, stationId: string) =>
+  [...ctx.db.stationBerthClaim.by_station.filter(stationId)]
+    .filter((claim) => claim.phase === "docked")
+    .map((claim) => claim.shipId)
+    .sort();
+
+/** Put up to `quantity` units into the crates and cabinets of a ship. Returns how many
+ * found room; each unit or stack goes whole into one crate. */
+function loadShip(
+  ctx: Context,
+  actor: Character,
+  defs: Definitions,
+  shipId: string,
+  definitionId: string,
+  quantity: number,
+  causationId: string,
+): number {
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const d = defs.preview(definitionId);
+  const maxStack = d.maxStack ?? 1;
+  const isCrate = (id: string) => !!ctx.db.shipCargoContainer.id.find(id);
+  const crates = [...ctx.db.inventoryContainer.by_ship.filter(shipId)]
+    .filter(
+      (c) =>
+        c.kind === "grid" &&
+        !c.parentItemId &&
+        !c.characterId &&
+        c.maxMassKg >= d.massKg &&
+        c.width * c.height >= d.width * d.height &&
+        !ctx.db.inventoryContainerSlotPolicy.containerId.find(c.id),
+    )
+    // Cargo crates before the ship's own cabinets, and the smallest that takes
+    // it, so the big one stays free.
+    .sort(
+      (a, b) =>
+        +isCrate(b.id) - +isCrate(a.id) ||
+        a.maxMassKg - b.maxMassKg ||
+        (a.id < b.id ? -1 : 1),
+    )
+    .map((c) => {
+      const access = resolveContainerAccess(ctx, actor, c.id, now);
+      return {
+        access,
+        state: buildContainerState(ctx, defs, access),
+        used: false,
+      };
+    });
+  let left = quantity;
+  while (left > 0) {
+    const id = ctx.newUuidV4().toString();
+    if (ctx.db.inventoryItem.id.find(id)) fail("Item identity conflict");
+    const units = Math.min(left, maxStack);
+    const dock: CargoTransferContainerState = {
+      id: "freight",
+      kind: "grid",
+      width: d.width,
+      height: d.height,
+      maxMassKg: Infinity,
+      items: [
+        {
+          id,
+          definitionId,
+          x: 0,
+          y: 0,
+          rotated: false,
+          quantity: units,
+          width: d.width,
+          height: d.height,
+          unitMassKg: d.massKg,
+          nestedMassKg: 0,
+          maxStack,
+        },
+      ],
+    };
+    let plan: ReturnType<typeof validateCargoTransfer> | undefined;
+    const crate = crates.find(({ state }) => {
+      plan = validateCargoTransfer({
+        itemId: id,
+        quantity: units,
+        source: dock,
+        destination: state,
+      });
+      return plan.ok;
+    });
+    if (!crate || !plan?.ok) break;
+    const containerId = crate.access.container.id;
+    const cause = { causationId, actorId: actor.id };
+    const mentioned = (objectId: string) => ({
+      objectId,
+      objectKind: "item" as const,
+      definitionRef: definitionId,
+      frameId: containerId,
+    });
+    if (plan.mode === "move") {
+      defs.stage(id, definitionId);
+      ctx.db.inventoryItem.insert({
+        id,
+        characterId: "",
+        definitionId,
+        containerId,
+        equipmentSlot: "",
+        ...plan.placement!,
+        quantity: units,
+      });
+      commitPin(ctx, defs, id, SHOP_ITEM_SOURCE);
+      ctx.db.inventoryItemMembership.insert({
+        itemId: id,
+        revision: 1n,
+        containerId,
+        rootContainerId: containerId,
+        rootCharacterId: "",
+      });
+      recordLifecycleEvent(ctx, mentioned(id), "object.created", cause, {
+        reason: "bought",
+        quantity: units,
+      });
+      crate.state = {
+        ...crate.state,
+        items: [
+          ...crate.state.items,
+          { ...dock.items[0]!, ...plan.placement! },
+        ],
+      };
+    } else {
+      // Onto a stack of the same that has room for all of these.
+      const target = ctx.db.inventoryItem.id.find(plan.mergeTargetItemId!)!;
+      const total = plan.destinationQuantity!;
+      ctx.db.inventoryItem.id.update({ ...target, quantity: total });
+      recordLifecycleEvent(ctx, mentioned(target.id), "object.updated", cause, {
+        quantity: total,
+        bought: units,
+      });
+      crate.state = {
+        ...crate.state,
+        items: crate.state.items.map((item) =>
+          item.id === target.id ? { ...item, quantity: total } : item,
+        ),
+      };
+    }
+    crate.used = true;
+    left -= units;
+  }
+  const bumped = new Set<string>();
+  for (const crate of crates)
+    if (crate.used) bumpContainerRevision(ctx, crate.access, now, bumped);
+  if (left < quantity) markShipFlightDirty(ctx, shipId);
+  return quantity - left;
+}
+
+/** Deliver something just paid for. Returns where the most of it went. */
+export function deliverFreight(
+  ctx: Context,
+  actor: Character,
+  stationId: string,
+  { definitionId, quality }: { definitionId: string; quality: string },
+  quantity: number,
+  causationId: string,
+): string {
+  const defs = itemDefinitions(ctx);
+  let left = quantity,
+    where = "";
+  for (const shipId of dockedShips(ctx, stationId)) {
+    const ship = ctx.db.ship.id.find(shipId);
+    if (!left || !ship?.owner.isEqual(actor.owner)) continue;
+    const loaded = loadShip(
+      ctx,
+      actor,
+      defs,
+      shipId,
+      definitionId,
+      left,
+      causationId,
+    );
+    if (loaded) where ||= shipId;
+    left -= loaded;
+  }
+  if (!left) return where;
+  const mine = [...ctx.db.stationFreight.by_character.filter(actor.id)];
+  const same = mine.find(
+    (row) =>
+      row.stationId === stationId &&
+      row.definitionId === definitionId &&
+      row.quality === quality,
+  );
+  if ((same?.quantity ?? 0) + left > FREIGHT_QUANTITY_MAX)
+    fail("Collect what waits at the Freight exchange first");
+  if (same)
+    ctx.db.stationFreight.id.update({
+      ...same,
+      quantity: same.quantity + left,
+      updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+    });
+  else {
+    if (mine.length >= FREIGHT_ROWS_MAX)
+      fail("Collect what waits at the Freight exchange first");
+    ctx.db.stationFreight.insert({
+      id: JSON.stringify([actor.id, stationId, definitionId, quality]),
+      characterId: actor.id,
+      stationId,
+      definitionId,
+      quality,
+      quantity: left,
+      updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+    });
+  }
+  return where || "freight";
+}
+
+/** Load waiting goods into a docked ship: as many as find room, at least one.
+ * The caller has checked that the actor stands at the Freight exchange. */
+export function loadFreight(
+  ctx: Context,
+  actor: Character,
+  stationId: string,
+  args: { freightId: string; shipId: string },
+  causationId: string,
+): { row: Freight; loaded: number } {
+  const row = ctx.db.stationFreight.id.find(args.freightId);
+  if (!row || row.characterId !== actor.id || row.stationId !== stationId)
+    fail("Nothing of yours waits here under that number");
+  if (
+    !dockedShips(ctx, stationId).includes(args.shipId) ||
+    !canAccessShipCargo(
+      ctx,
+      args.shipId,
+      actor,
+      ctx.timestamp.microsSinceUnixEpoch,
+    )
+  )
+    fail("Dock your ship at this station first");
+  const loaded = loadShip(
+    ctx,
+    actor,
+    itemDefinitions(ctx),
+    args.shipId,
+    row.definitionId,
+    row.quantity,
+    causationId,
+  );
+  if (!loaded) fail("Nothing on that ship has room for this");
+  if (loaded === row.quantity) ctx.db.stationFreight.id.delete(row.id);
+  else
+    ctx.db.stationFreight.id.update({
+      ...row,
+      quantity: row.quantity - loaded,
+      updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+    });
+  return { row, loaded };
+}
+
+export function ownStationFreight(ctx: ReadContext) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor) return [];
+  return [...ctx.db.stationFreight.by_character.filter(actor.id)].map(
+    ({ id, stationId, definitionId, quality, quantity }) => ({
+      id,
+      stationId,
+      definitionId,
+      quality,
+      quantity,
+    }),
+  );
+}

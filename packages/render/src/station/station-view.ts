@@ -1,7 +1,8 @@
 /**
- * The inside of a hosted station. Rooms are built when they first come into
- * view and shown only while they are in view; the server decides separately
- * which people and items are sent, with the same rules.
+ * The inside of a hosted station. Rooms are built shortly before they come into
+ * view, shown only while they are in view and released when they are far away;
+ * the server decides separately which people and items are sent, with the same
+ * rules.
  */
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -29,13 +30,20 @@ import {
   stationBeamModel,
   stationDeckFrame,
 } from "@sidereal/sim/station-walk";
-import { createHitSurface, type HitSurfaceQuery } from "../hit-surface";
+import {
+  createHitSurface,
+  createWallQuery,
+  type HitSurfaceQuery,
+  type WallQuery,
+} from "../hit-surface";
+import { loadProgress } from "../load-progress";
 import { setMeshRole } from "../mesh-roles";
 import { createStationGeometry } from "./geometry";
 import { stationWallIsLow } from "./layout";
 import type { StationKitPaint } from "../station-kit/paints";
 import { createStationGlow } from "./glow-cards";
 import { createStationMaterials, stationPaletteRow } from "./materials";
+import { STATION_AHEAD_M, stationRoomsAhead } from "./near-rooms";
 import {
   createStationPieces,
   STATION_CUT_M,
@@ -43,12 +51,21 @@ import {
   type StationPieceSet,
 } from "./pieces";
 import {
-  createStationRoom,
   STATION_LEAF_KINDS,
+  stationRoomSteps,
   type StationRoomView,
 } from "./room-mesh";
 
 const COVERED = 0x10000000;
+/** Time in a frame for rooms out of view: this share of a frame, but at least
+ * and at most so many milliseconds. */
+const TEND = { share: 0.2, from: 3, to: 40 };
+/** A room that is far away stays this much longer, seconds. */
+const LINGER_S = 10;
+/** The rooms ahead are looked up again after a walk this long, metres. */
+const LOOK_AGAIN_M = 2;
+/** Somebody else this near a door may open it, metres. */
+const OTHERS_M = 8;
 
 /** The hosted station the player stands on, as the server names it. */
 export interface StationInput {
@@ -71,12 +88,17 @@ export interface StationViewFrame {
   /** Everyone the player can see, the player too: doors open for them. */
   people: readonly StationPerson[];
   dt: number;
+  /** For the first look, `dt` Infinity: stop building after this long and go on
+   * at the next call, until `settled`. Without it all is built at once. */
+  sliceMs?: number;
   /** The rooms to show, when somebody else knows better: on a stair, in a lift. */
   rooms?: ReadonlySet<string>;
 }
 /** What signs, docking, ways and the shops hang their own parts on. */
 export interface StationRooms {
-  /** Station frame at the floor of the room; undefined until first seen. */
+  /** Station frame at the floor of the room; undefined while it is not built. A
+   * room that was far away comes back with a new node, and what hung on the old
+   * one is gone. */
   node(roomId: string): TransformNode | undefined;
   readonly visible: ReadonlySet<string>;
   /** Told at once and at each change of the rooms in view. */
@@ -122,6 +144,10 @@ export function createStationView(
       input.factionId,
     );
   const glow = createStationGlow(scene, parent, options.glow);
+  /** Rooms that were tried, so one that cannot be drawn is not tried again. */
+  const tried = new Set<string>();
+  /** The first look takes several frames; until then it is not complete. */
+  let settled = true;
   const rooms = new Map<string, StationRoomView>(),
     shown = new Map<string, boolean[]>();
   let visible: ReadonlySet<string> = new Set();
@@ -196,35 +222,43 @@ export function createStationView(
     return door.leaves;
   }
 
-  // ---- the rest of the deck: dark plating where the player cannot see
-  const underlays = new Map<number, Mesh>();
-  function underlay(number: number) {
-    let mesh = underlays.get(number);
-    const deck = station.decks.get(number);
-    if (mesh || !deck) return mesh;
-    const geometry = createStationGeometry(0);
-    for (const room of deck.rooms)
-      for (const floor of room.drawnFloors)
-        geometry.plate("dark", floor, deck.elevationM - 0.08, 0.6);
-    mesh = geometry.build(`station-underlay:${number}`, scene);
-    if (!mesh) return undefined;
-    mesh.parent = parent;
-    mesh.material = materials.solid;
-    mesh.layerMask |= COVERED;
-    setMeshRole(mesh, "floor");
-    underlays.set(number, mesh);
-    return mesh;
-  }
-  function room(id: string) {
-    let built = rooms.get(id);
-    if (!built) {
-      built = createStationRoom(scene, parent, station, id, pieces, materials);
-      if (built) {
-        rooms.set(id, built);
+  /** The room out of view that is being built, a little in each frame. */
+  let started:
+    { id: string; steps: ReturnType<typeof stationRoomSteps> } | undefined;
+  let startedNode: TransformNode | undefined;
+  /** Goes on with a room until it stands or the time is up. True when it is done. */
+  function buildUntil(id: string, until: number) {
+    if (started?.id !== id) {
+      // Another one that was started stays for later.
+      if (started) giveUp();
+      started = {
+        id,
+        steps: stationRoomSteps(scene, parent, station, id, pieces, materials),
+      };
+    }
+    do {
+      const { done, value } = started.steps.next();
+      if (!done) {
+        if (!startedNode) (startedNode = value).setEnabled(false);
+        continue;
+      }
+      tried.add(id);
+      if (value) {
+        rooms.set(id, value);
         shown.set(id, []);
       }
-    }
-    return built;
+      started = startedNode = undefined;
+      return true;
+    } while (performance.now() < until);
+    return false;
+  }
+  function giveUp() {
+    startedNode?.dispose();
+    started = startedNode = undefined;
+  }
+  function room(id: string) {
+    if (!tried.has(id)) buildUntil(id, Infinity);
+    return rooms.get(id);
   }
   const facade: StationRooms = {
     node: (id) => rooms.get(id)?.node,
@@ -253,6 +287,7 @@ export function createStationView(
   /** Faces for hits, per deck, with every door shut: a shot that passed an open
    * door does not end in it, and one that ended in it was stopped by it. */
   const surfaces = new Map<number, HitSurfaceQuery | undefined>();
+  const walls = new Map<number, WallQuery>();
   const surfaceOf = (deckNumber: number) => {
     if (surfaces.has(deckNumber)) return surfaces.get(deckNumber);
     const deck = station.decks.get(deckNumber),
@@ -273,6 +308,7 @@ export function createStationView(
         },
       );
     surfaces.set(deckNumber, query);
+    if (model) walls.set(deckNumber, createWallQuery(model));
     return query;
   };
   const doorKey = () => [...passages.doors].sort().join();
@@ -285,13 +321,14 @@ export function createStationView(
     from = Vector3.Zero(),
     along = Vector3.Zero();
 
-  let more: readonly Float32Array[] = [];
+  let more: readonly Float32Array[] = [],
+    dark: ReadonlySet<string> = new Set();
   /** Cards for every lamp in view, in the one mesh that draws them. */
   const light = () =>
     glow.set([
       ...[...visible].flatMap((id) => {
         const view = rooms.get(id);
-        if (!view) return [];
+        if (!view || dark.has(id)) return [];
         const low = shown.get(id)!;
         return [
           view.glow,
@@ -304,10 +341,90 @@ export function createStationView(
       ...more,
     ]);
 
+  /** Rooms that can soon be in view, with the walk until then in metres. */
+  let ahead: ReadonlyMap<string, number> = new Map(),
+    aheadOf = "",
+    looking: ReturnType<typeof stationRoomsAhead> | undefined;
+  /** When a room was last in view or not far, in seconds of this clock. */
+  const wanted = new Map<string, number>();
+  let clock = 0;
+  function release(id: string) {
+    rooms.get(id)?.node.dispose();
+    rooms.delete(id);
+    shown.delete(id);
+    tried.delete(id);
+    wanted.delete(id);
+  }
+  /** Rooms behind doors that open for anybody in view, the player too. */
+  const besidePeople = ({ deck, people }: StationViewFrame) =>
+    station.decks
+      .get(deck)!
+      .openings.filter(
+        ({ passable, rooms, a, b }) =>
+          passable &&
+          rooms.some((id) => visible.has(id)) &&
+          people.some(
+            (person) =>
+              person.deck === deck &&
+              Math.hypot(
+                person.x - (a[0] + b[0]) / 2,
+                person.y - (a[1] + b[1]) / 2,
+              ) < OTHERS_M,
+          ),
+      )
+      .flatMap(({ rooms }) => rooms.filter((id) => id));
+  /** Out of view: builds the rooms that come near, bit by bit, and releases the
+   * far ones, one in a frame. */
+  function tend(frame: StationViewFrame) {
+    clock += frame.dt;
+    const { deck, player } = frame,
+      until =
+        performance.now() +
+        Math.min(TEND.to, Math.max(TEND.from, frame.dt * 1000 * TEND.share));
+    const key = `${deck}:${player.map((v) => Math.round(v / LOOK_AGAIN_M)).join()}`;
+    if (key !== aheadOf && !looking) {
+      aheadOf = key;
+      looking = stationRoomsAhead(station, deck, player, visible);
+    }
+    while (looking) {
+      const { done, value } = looking.next();
+      if (done) {
+        ahead = value;
+        looking = undefined;
+      }
+      if (performance.now() > until) return;
+    }
+    const beside = besidePeople(frame);
+    for (const id of [...visible, ...ahead.keys(), ...beside])
+      wanted.set(id, clock);
+    for (;;) {
+      const next =
+        started?.id ??
+        [
+          ...beside,
+          ...[...ahead]
+            .filter(([, walk]) => walk < STATION_AHEAD_M)
+            .map(([id]) => id),
+        ].find((id) => !tried.has(id));
+      if (next === undefined) break;
+      wanted.set(next, clock);
+      if (!buildUntil(next, until)) return;
+      rooms.get(next)?.node.setEnabled(false);
+      if (performance.now() > until) return;
+    }
+    for (const id of rooms.keys())
+      if (clock - (wanted.get(id) ?? 0) > LINGER_S) return release(id);
+  }
   return {
     input,
     station,
+    /** False while the first look at the station is still being built. */
+    settled: () => settled,
     rooms: facade,
+    /** What is open now, as of the last frame. */
+    get open() {
+      return passages.doors;
+    },
     materials,
     /** Collision for walking and prediction: the frame the server uses. Its
      * identity is kept while nothing changed. */
@@ -354,6 +471,11 @@ export function createStationView(
       );
       return hit.kind === "none" ? undefined : hit.distanceM / flat;
     },
+    /** Level distance to the next wall or door on a deck, for loose pieces. */
+    wall(deckNumber: number, ...way: Parameters<WallQuery>) {
+      surfaceOf(deckNumber);
+      return walls.get(deckNumber)?.(...way);
+    },
     /** Face and material an accepted shot stopped at on a deck. */
     surface(deckNumber: number, ...hit: Parameters<HitSurfaceQuery>) {
       return surfaceOf(deckNumber)?.(...hit);
@@ -374,7 +496,9 @@ export function createStationView(
         if (door.open > 0.02) see.add(id);
         else if (given !== undefined) see.delete(id);
       }
-      const next =
+      const first = frame.dt === Infinity,
+        until = performance.now() + (frame.sliceMs ?? Infinity);
+      const inView =
         frame.rooms ??
         visibleStationRooms(
           station,
@@ -383,24 +507,56 @@ export function createStationView(
           frame.player[1],
           see,
         );
+      let next = inView;
+      const own = station.roomAt(frame.deck, ...frame.player)?.id;
+      settled = true;
+      if (first) {
+        // The room of the player first, the others as time allows.
+        const missing = [...inView]
+          .filter((id) => !tried.has(id))
+          .sort((a, b) => Number(b === own) - Number(a === own));
+        for (const [i, id] of missing.entries()) {
+          if (i && performance.now() > until) {
+            settled = false;
+            break;
+          }
+          room(id);
+          loadProgress.advance(
+            "place",
+            [...inView].filter((id) => tried.has(id)).length /
+              (inView.size + 1),
+            station.rooms.get(id)?.name,
+          );
+        }
+        if (!settled) next = new Set([...inView].filter((id) => tried.has(id)));
+      }
       const moved =
         next.size !== visible.size || [...next].some((id) => !visible.has(id));
       if (moved && next.size) {
         for (const id of next) room(id);
         for (const [id, { node }] of rooms) node.setEnabled(next.has(id));
-        for (const number of station.decks.keys())
-          if (number === frame.deck) underlay(number)?.setEnabled(true);
-          else underlays.get(number)?.setEnabled(false);
         visible = next;
         changed = true;
       }
-      const own = station.roomAt(frame.deck, ...frame.player)?.id;
+      if (!first && !moved) tend(frame);
       // One square of furniture in full detail a frame, so walking stays even.
-      let most = frame.dt === Infinity ? Infinity : 1;
+      let most = first ? Infinity : 1;
+      const sliced = first && frame.sliceMs !== undefined;
+      let started = false;
       for (const id of visible) {
         const view = rooms.get(id),
           state = shown.get(id)!;
-        if (view?.furniture.update(frame.player, id === own, most)) {
+        if (sliced)
+          while (true) {
+            if (started && performance.now() > until) {
+              settled = false;
+              break;
+            }
+            if (!view?.furniture.update(frame.player, id === own, 1)) break;
+            // Something is made in every frame, however slow the computer.
+            started = changed = true;
+          }
+        else if (view?.furniture.update(frame.player, id === own, most)) {
           changed = true;
           most--;
         }
@@ -454,6 +610,11 @@ export function createStationView(
       light();
       return true;
     },
+    /** Rooms on emergency lamps: those are too weak for a soft edge. */
+    setDark(rooms: ReadonlySet<string>) {
+      dark = rooms;
+      light();
+    },
     /** For measuring: what is drawn now. */
     stats() {
       let triangles = 0,
@@ -471,11 +632,11 @@ export function createStationView(
     dispose() {
       seen.clear();
       cut.clear();
+      giveUp();
       for (const { node } of rooms.values()) node.dispose();
       for (const door of doors.values())
         for (const leaf of door.leaves) leaf.dispose();
       for (const source of sources.values()) source.dispose();
-      for (const mesh of underlays.values()) mesh.dispose();
       glow.dispose();
       materials.dispose();
     },

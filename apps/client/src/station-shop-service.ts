@@ -1,0 +1,436 @@
+import type { InventoryState } from "@sidereal/canvas-ui";
+import {
+  createFreightWindow,
+  type FreightView,
+} from "@sidereal/canvas-ui/shop-freight";
+import { createKioskWindow } from "@sidereal/canvas-ui/shop-kiosk";
+import {
+  shopIcon,
+  type ShopFront,
+  type ShopView,
+} from "@sidereal/canvas-ui/shop-parts";
+import { createShopWindow } from "@sidereal/canvas-ui/shop-window";
+import type { InventoryDefinition } from "@sidereal/content/inventory";
+import { inventoryDefinition } from "@sidereal/content/inventory";
+import { itemDefinitionOf } from "@sidereal/content/item-presentation";
+import type { ItemQuality } from "@sidereal/content/item-rolls";
+import {
+  SHOP_BUY_LIMIT,
+  type ShopOffer,
+  shopOffers,
+  wareKey,
+  type StationShop,
+  stationShop,
+} from "@sidereal/content/station-shops";
+import { shopLayout } from "@sidereal/content/station-shop-layout";
+import type { DbConnection } from "@sidereal/net";
+import {
+  type CrewAppearance,
+  resolveCrewAppearance,
+} from "@sidereal/render/crew/appearance";
+import { levelProgress } from "@sidereal/sim/progression";
+import {
+  shelfNow,
+  shopOfferAt,
+  shopTakesBack,
+} from "@sidereal/sim/station-shops";
+import {
+  stationPowerAnswers,
+  type StationSectionState,
+} from "@sidereal/sim/station-sections";
+import {
+  type CompiledStation,
+  hostedStation,
+  stationToWing,
+} from "@sidereal/sim/station-structure";
+import { activeCharacter } from "./character-roster";
+import { createOperationId } from "./operation-id";
+
+/** The service-panel name of a shop, and back. */
+export const shopPanel = (shopId: string, definitionId = "") =>
+  `shop:${shopId}${definitionId && `:${definitionId}`}`;
+export function shopOfPanel(panel: string) {
+  const [kind, shopId, definitionId] = panel.split(":");
+  return kind === "shop" && shopId ? { shopId, definitionId } : undefined;
+}
+
+/** Shops the server says this player can be served at now. */
+export function shopsInReach(connection: DbConnection | null) {
+  if (!connection) return [];
+  return [...connection.db.visibleStationShops.iter()].flatMap((row) => {
+    const shop = stationShop(row.shopId, row.planId);
+    return shop ? [{ id: shopPanel(shop.id), label: shop.name }] : [];
+  });
+}
+
+/** What is left of each offer now. No row of the server: a full shelf. */
+function shelvesOf(connection: DbConnection, shopId: string, now: number) {
+  const rows = new Map(
+    [...connection.db.visibleShopShelves.iter()]
+      .filter((r) => r.shopId === shopId)
+      .map((r) => [wareKey(r), r]),
+  );
+  const micros = BigInt(Math.floor(now * 1000));
+  return (offer: ShopOffer) =>
+    shelfNow(rows.get(wareKey(offer)), offer, micros).quantity;
+}
+
+/** Why the server serves nobody at this shop now. */
+function shutText(
+  { db }: DbConnection,
+  row: { stationId: string; open: boolean },
+  shop: StationShop,
+): string | undefined {
+  if (row.open) return undefined;
+  const host = [...db.visibleStations.iter()].find(
+    (s) => s.stationId === row.stationId,
+  );
+  const station = host && hostedStation(host);
+  const [room] = (station && shopLayout(station, shop)?.rooms) ?? [];
+  const dark = [...db.visibleStationSections.iter()].filter(
+    (s) => s.stationId === row.stationId,
+  );
+  const power =
+    station &&
+    room &&
+    stationPowerAnswers(station.plan, (id) => {
+      const section = dark.find((s) => s.sectionId === id);
+      return section as StationSectionState | undefined;
+    }).room(room);
+  return power && power.level !== "mains" ? "No power" : "Closed";
+}
+
+/** What pressing "use" does where the player stands in a shop: buy the item in
+ * front of them, or talk to the counter. The server checks the reach again. */
+export function shopPrompt(
+  connection: DbConnection,
+  station: CompiledStation,
+  place: { deck: number; x: number; y: number },
+  now = Date.now(),
+): { panel: string; label: string } | undefined {
+  const { db } = connection;
+  const { plan } = station;
+  const room = station.roomAt(place.deck, place.x, place.y);
+  if (!room) return undefined;
+  for (const row of db.visibleStationShops.iter()) {
+    const shop = stationShop(row.shopId, row.planId);
+    if (!shop || shop.closed) continue;
+    const layout = shopLayout(station, shop);
+    const wing = plan.wings.find((w) => w.id === layout?.wing);
+    if (!layout || !wing || layout.deck !== place.deck) continue;
+    const left = shelvesOf(connection, shop.id, now);
+    /** What the display holds: the plainest quality that is not sold out. */
+    const onShow = (definitionId?: string) =>
+      shopOffers(shop).find(
+        (o) => o.definitionId === definitionId && left(o) > 0,
+      );
+    const found = shopOfferAt(
+      layout,
+      { room: room.id, at: stationToWing(wing, [place.x, place.y]) },
+      (id) => (onShow(id) ? 1 : 0),
+    );
+    if (!found) continue;
+    const shut = shutText(connection, row, shop);
+    if (shut)
+      return { panel: shopPanel(shop.id), label: `${shop.name}: ${shut}` };
+    const offer = onShow(found.definitionId);
+    return offer
+      ? {
+          panel: shopPanel(shop.id, offer.definitionId),
+          label: `Buy ${inventoryDefinition(offer.definitionId)!.name}, ${offer.price} cr`,
+        }
+      : {
+          panel: shopPanel(shop.id),
+          label:
+            shop.service === "freight"
+              ? "Collect freight"
+              : `Shop at ${shop.name}`,
+        };
+  }
+  return undefined;
+}
+
+/** What is left on the shelves that are not full, for the goods on show: every
+ * quality of a model together. */
+export const shopStock = (connection: DbConnection, now = Date.now()) =>
+  [...connection.db.visibleShopShelves.iter()].flatMap(
+    ({ shopId, definitionId }) => {
+      const shop = stationShop(shopId);
+      const offers = shop
+        ? shopOffers(shop).filter((o) => o.definitionId === definitionId)
+        : [];
+      const left = shelvesOf(connection, shopId, now);
+      return offers.length
+        ? [
+            {
+              shopId,
+              definitionId,
+              left: offers.reduce((sum, o) => sum + left(o), 0),
+            },
+          ]
+        : [];
+    },
+  );
+
+const reason = (e: unknown) => {
+  const text = (e instanceof Error ? e.message : String(e)).trim();
+  return text ? text[0]!.toUpperCase() + text.slice(1) : "The order failed";
+};
+
+interface ShopHost {
+  close(): void;
+  invalidate(): void;
+  now?(): number;
+}
+/** What the front of any counter shows, from the server's rows. */
+function frontOf(
+  connection: DbConnection,
+  shop: StationShop,
+): Omit<ShopFront, "pending" | "notice"> & {
+  row?: { stationId: string; open: boolean; testCredits: boolean };
+} {
+  const { db } = connection;
+  const row = [...db.visibleStationShops.iter()].find(
+    (r) => r.shopId === shop.id,
+  );
+  const actor = activeCharacter(db);
+  const wallet = [...db.ownCharacterWallet.iter()].find(
+    (w) => w.characterId === actor?.id,
+  );
+  return {
+    row,
+    name: shop.name,
+    sign: shop.neon.text,
+    icon: shopIcon(shop.neon.icon),
+    accent: shop.neon.color,
+    credits: wallet ? Number(wallet.credits) : undefined,
+    closed:
+      shop.closed ??
+      (row ? shutText(connection, row, shop) : "Too far from the counter"),
+    connected: connection.isActive && !!actor?.connected,
+  };
+}
+/** One order at a time, and what came of the last one. */
+function createOrders(connection: DbConnection, host: ShopHost) {
+  let pending = false,
+    disposed = false;
+  let notice: ShopFront["notice"];
+  return {
+    state: () => ({ pending, notice }),
+    async send(done: string | (() => string), send: () => Promise<unknown>) {
+      if (disposed || pending || !connection.isActive) return;
+      pending = true;
+      notice = undefined;
+      host.invalidate();
+      try {
+        await send();
+        notice = {
+          text: typeof done === "string" ? done : done(),
+          tone: "success",
+        };
+      } catch (e) {
+        notice = { text: reason(e), tone: "danger" };
+      } finally {
+        pending = false;
+        if (!disposed) host.invalidate();
+      }
+    },
+    dispose() {
+      disposed = true;
+    },
+  };
+}
+
+/** The Freight exchange: heavy goods that were paid for, and the player's ship
+ * at a berth here to load them into. */
+function openFreight(
+  connection: DbConnection,
+  shop: StationShop,
+  host: ShopHost,
+) {
+  const { db } = connection;
+  const orders = createOrders(connection, host);
+  const dockedAt = (stationId?: string) =>
+    [...db.ownStationBerth.iter()].find(
+      (b) => b.phase === "docked" && b.stationId === stationId,
+    )?.shipId;
+  const waiting = (stationId?: string) =>
+    [...db.ownStationFreight.iter()].filter((g) => g.stationId === stationId);
+  const read = (): FreightView => {
+    const { row, ...front } = frontOf(connection, shop);
+    const shipId = dockedAt(row?.stationId);
+    return {
+      ...front,
+      ...orders.state(),
+      goods: waiting(row?.stationId).flatMap(
+        ({ id, definitionId, quantity }) => {
+          const definition = inventoryDefinition(definitionId);
+          return definition ? [{ id, definition, quantity }] : [];
+        },
+      ),
+      ship:
+        shipId &&
+        ([...db.ownShips.iter()].find((s) => s.id === shipId)?.name ||
+          "your ship"),
+    };
+  };
+  const display = createFreightWindow(read, {
+    load(freightId) {
+      const { row } = frontOf(connection, shop);
+      const shipId = dockedAt(row?.stationId);
+      const before = waiting(row?.stationId).find((g) => g.id === freightId);
+      if (!shipId || !before) return;
+      const { name } = inventoryDefinition(before.definitionId)!;
+      void orders.send(`Loaded ${name}`, () =>
+        connection.reducers.loadStationFreight({
+          freightId,
+          shipId,
+          operationId: createOperationId(),
+        }),
+      );
+    },
+    close: host.close,
+  });
+  return {
+    display,
+    dispose() {
+      orders.dispose();
+      display.dispose();
+    },
+  };
+}
+
+/** One open shop. What it sells and asks is content; the server sends only the
+ * shelves that are not full, and checks the price again when it sells. */
+export function openStationShopService(
+  connection: DbConnection,
+  shopId: string,
+  host: ShopHost & {
+    inventory(): InventoryState;
+    /** Saved look of the player, for trying clothes on. */
+    look(): CrewAppearance;
+    reducedMotion(): boolean;
+    /** Show this good first. */
+    definitionId?: string;
+  },
+) {
+  const shop = stationShop(shopId);
+  if (!shop) return undefined;
+  if (shop.service === "freight") return openFreight(connection, shop, host);
+  const offers = shopOffers(shop).flatMap((offer) => {
+    const definition = inventoryDefinition(offer.definitionId);
+    return definition ? [{ offer, definition }] : [];
+  });
+  const cosmetics = {
+    presets: [],
+    select: () => {},
+    label: (id: string) => id,
+    appearance: host.look,
+    selected: () => resolveCrewAppearance(host.look()).outfit,
+    reducedMotion: host.reducedMotion,
+  };
+  const orders = createOrders(connection, host);
+  const order = orders.send;
+
+  function read(): ShopView {
+    const { db } = connection;
+    const { row, ...front } = frontOf(connection, shop!);
+    const left = shelvesOf(connection, shopId, (host.now ?? Date.now)());
+    const progress = [...db.ownProgress.iter()][0];
+    const { items } = host.inventory();
+    const carried = new Map(items.map((i) => [i.id, i]));
+    return {
+      ...front,
+      ...orders.state(),
+      goods: offers.map(({ offer, definition }) => ({
+        definition,
+        quality: offer.quality,
+        section: offer.section,
+        price: offer.price,
+        left: left(offer),
+        level: offer.level,
+        freight: offer.freight,
+      })),
+      resale: [...db.ownResaleOffers.iter()].flatMap((r) => {
+        const definition = itemDefinitionOf(carried.get(r.itemId)) as
+          InventoryDefinition | undefined;
+        // The server lists what any shop would take.
+        return definition && shopTakesBack(shop!, definition)
+          ? [{ itemId: r.itemId, definition, credits: Number(r.credits) }]
+          : [];
+      }),
+      buyLimit: SHOP_BUY_LIMIT,
+      level: progress && levelProgress(Number(progress.experience)).level,
+      items,
+      cosmetics,
+      allowance: !!row?.testCredits,
+    };
+  }
+  const expectedRevision = () => BigInt(host.inventory().revision);
+  /** Where heavy goods went is known once the server has sold them. */
+  const sentTo = (definitionId: string) =>
+    !offers.some((o) => o.offer.freight && o.definition.id === definitionId)
+      ? ""
+      : [...connection.db.ownStationFreight.iter()].some(
+            (g) => g.definitionId === definitionId,
+          )
+        ? ". Collect it at the Freight exchange"
+        : ". Loaded into your ship";
+  const nameOf = (d: InventoryDefinition | undefined) => d?.name ?? "item";
+  const actions = {
+    buy: (
+      definitionId: string,
+      quantity: number,
+      price: number,
+      quality: ItemQuality,
+    ) =>
+      void order(
+        () =>
+          `Bought ${quantity > 1 ? `${quantity} × ` : ""}${nameOf(inventoryDefinition(definitionId))}${sentTo(definitionId)}`,
+        () =>
+          connection.reducers.buyShopItem({
+            shopId,
+            definitionId,
+            quality,
+            quantity,
+            expectedUnitPrice: BigInt(price),
+            expectedRevision: expectedRevision(),
+            operationId: createOperationId(),
+          }),
+      ),
+    sell: (itemId: string, credits: number) =>
+      void order(
+        `Sold ${nameOf(
+          itemDefinitionOf(
+            host.inventory().items.find((i) => i.id === itemId),
+          ) as InventoryDefinition | undefined,
+        )}`,
+        () =>
+          connection.reducers.sellShopItem({
+            shopId,
+            itemId,
+            expectedCredits: BigInt(credits),
+            expectedRevision: expectedRevision(),
+            operationId: createOperationId(),
+          }),
+      ),
+    allowance: () =>
+      void order("Test credits received", () =>
+        connection.reducers.claimTestAllowance({
+          operationId: createOperationId(),
+        }),
+      ),
+    close: host.close,
+  };
+  const display =
+    shop.kind === "kiosk"
+      ? createKioskWindow(read, actions)
+      : createShopWindow(read, actions, { definitionId: host.definitionId });
+  return {
+    display,
+    dispose() {
+      orders.dispose();
+      display.dispose();
+    },
+  };
+}

@@ -13,6 +13,8 @@ import {
 import type { Scene } from "@babylonjs/core/scene";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { helmDetail } from "./prefab-ship/helm-detail";
+import { createShipShutters } from "./prefab-ship/shutters";
+import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
@@ -39,6 +41,8 @@ import {
   type ShipExhaust,
 } from "./prefab-ship/exhaust";
 
+type PrefabDoors = import("./prefab-ship/doors").PrefabDoors;
+
 /** Game-side handle over the SHIPS-PREFABS dressed ship view. */
 export interface PrefabShipViewHandle {
   setFlightScale?(pixelsPerMetre: number): boolean;
@@ -47,6 +51,8 @@ export interface PrefabShipViewHandle {
   /** Progressively compile shaders on inactive view banks without blocking startup or switches. */
   warmInactiveBank?(budget?: number): boolean;
   updateSystems: ReturnType<typeof shipSystems>;
+  /** How far its rooms have fallen to the low blue light, 0 to 1. */
+  darkRooms?(): number;
   /** Animate door leaves (airlock outer door from the EVA cycle, interior doors on approach). */
   updateDoors(input: import("./prefab-ship/doors").DoorUpdate): void;
   /** Wall button lights and press flashes by button device id (ship logic). */
@@ -55,6 +61,14 @@ export interface PrefabShipViewHandle {
       ReadonlyMap<string, { light: string; pressedMicros: number }> | undefined,
     nowMs: number,
   ): void;
+  /** Merged glow masks drawn now. A rebuild replaces the array. */
+  glowMasks?(): readonly Mesh[];
+  /** While on, the glow masks are not swapped for lighter ones in the distance. */
+  holdGlowMasks?(on: boolean): void;
+  /** The closed cover over hidden rooms: no lamp under it may glow through. */
+  setRoomCover?(mesh: AbstractMesh | undefined): void;
+  /** Which interior doors and buttons are drawn, by ship-local place; all when absent. */
+  setFittings?(shown: ((x: number, y: number) => boolean) | undefined): void;
   /** Door leaf states (review diagnostics). */
   doors(): { id: string; open: number; airlock: boolean }[];
   /** Server-authorized effects and joint angles relative to each socket. */
@@ -260,6 +274,10 @@ export async function loadPrefabShipPresentation(
     // housings, walls and hull plates do not bloom through them.
     const occluders = createGlowOccluders(glow);
     cleanups.push(() => occluders.dispose());
+    let surfaces: readonly AbstractMesh[] = [],
+      roomCover: AbstractMesh | undefined;
+    const setOccluders = () =>
+      occluders.set(roomCover ? [...surfaces, roomCover] : surfaces);
     // Shared molded light rig (cool fill + camera-relative rim), also lighting the crew.
     const rig = moldedLightRig(scene);
     const detail =
@@ -383,7 +401,8 @@ export async function loadPrefabShipPresentation(
       }
       for (const mesh of emissive) glowing.add(mesh);
       const opaque = meshes.filter((m) => !glowing.has(m));
-      occluders.set(opaque);
+      surfaces = opaque;
+      setOccluders();
       // Match the black-mask owner. Transparent non-emitters (decals,
       // lenses) must not re-enter as retained draws on the second list.
       glowBatches.set(
@@ -422,15 +441,33 @@ export async function loadPrefabShipPresentation(
         ? createPrefabExhaustBuffer(doc, catalog)
         : undefined;
     let lastLitCount = -1;
-    const handle: PrefabShipViewHandle = {
-      updateSystems: shipSystems(
-        view.root,
-        controls,
-        doc.mounts.reduce(
-          (sum, m) => sum + (catalog.get(m.component)?.powerGenerationW ?? 0),
-          0,
-        ),
+    const systems = shipSystems(
+      view.root,
+      controls,
+      doc.mounts.reduce(
+        (sum, m) => sum + (catalog.get(m.component)?.powerGenerationW ?? 0),
+        0,
       ),
+    );
+    const shutters = createShipShutters(
+      view.root,
+      SHIP_THEMES[doc.theme].slots,
+      (meshes) => {
+        rig.include(meshes);
+        for (const { material } of meshes)
+          if (material instanceof PBRMaterial)
+            material.directIntensity = GAME_SHIP_DIRECT;
+      },
+    );
+    cleanups.push(() => shutters.dispose());
+    const handle: PrefabShipViewHandle = {
+      updateSystems(state, now, reduced) {
+        const changed = systems(state, now, reduced, interior);
+        // The panes belong to the view from outside.
+        if (!interior) shutters.update(controls.dark ?? 0);
+        return changed;
+      },
+      darkRooms: () => controls.darkRooms ?? 0,
       setFlightScale: detail?.update,
       setDormant(dormant) {
         // The render target belongs to the scene, outside the disabled ship tree.
@@ -497,6 +534,18 @@ export async function loadPrefabShipPresentation(
       metrics: () => view.metrics(),
       updateDoors: (input) => doors.update(input),
       updatePanels: (lights, nowMs) => panels.update(lights, nowMs),
+      glowMasks: () => glowBatches.proxies,
+      holdGlowMasks: (on) => glowBatches.holdExact(on),
+      setRoomCover(mesh) {
+        if (roomCover === mesh || disposed) return;
+        roomCover = mesh;
+        setOccluders();
+      },
+      setFittings(shown) {
+        // One access profile has no plain interior leaves; its housings are ordinary batches.
+        (doors as Partial<Pick<PrefabDoors, "setShown">>).setShown?.(shown);
+        panels.setShown(shown);
+      },
       activeMounts(ids, headings, kicks) {
         controls.activeMounts = ids;
         controls.mountKicks = kicks;
@@ -519,7 +568,7 @@ export async function loadPrefabShipPresentation(
           if (jet.throttle > (thrustByMount.get(mount) ?? 0))
             thrustByMount.set(mount, jet.throttle);
         }
-        exhaust.update(jets, nowMs, controls.redline);
+        exhaust.update(jets, nowMs, controls.redline, controls.dark);
         // Review diagnostics: lit jet count on the canvas (changes only when the count changes).
         const litCount =
           typeof exhaust.litCount === "function"

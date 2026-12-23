@@ -34,6 +34,7 @@ import {
   HANGAR_PLATE,
   PLATFORM,
   plateProjection,
+  stagePauseMs,
   type StageLayout,
 } from "./character-stage-layout";
 import { dissolveMaterials } from "./character-stage-dissolve";
@@ -508,6 +509,8 @@ function build({
     frames = 0,
     appliedRevision = -1;
   let raf = 0,
+    lastTurn = 0,
+    busy = false,
     running = false;
   function fit() {
     const w = Math.max(1, canvas.clientWidth || layout.viewport.w),
@@ -584,7 +587,7 @@ function build({
         !settled ||
         moving ||
         [...actors.values()].some((actor) => actor.waiting);
-      if (settled && !moving) {
+      if (settled && !moving && !busy) {
         const due = [...actors.values()].find((actor) => actor.portraitDue);
         if (due) {
           due.capture();
@@ -605,9 +608,13 @@ function build({
     }
     // Phones draw idle characters at half rate.
     if (coarse && !layout.moving && !dirty && now - lastFrame < 31) return;
-    const since = now - lastFrame;
+    const since = now - lastFrame,
+      turn = now - lastTurn;
+    lastTurn = now;
+    if (busy && since < stagePauseMs(turn)) return;
     if (!frame(performance.now())) return;
-    if (adaptive && lastFrame && since < 500 && !dirty) {
+    // Frames are slow for another reason while the game loads.
+    if (adaptive && lastFrame && since < 500 && !dirty && !busy) {
       slowFrames =
         since > (coarse ? 45 : 26)
           ? slowFrames + 1
@@ -677,6 +684,12 @@ function build({
     },
     retry(id: string) {
       actors.get(id)?.retry();
+    },
+    /** The game loads behind it: no portraits, and most of the time of a slow
+     * computer goes to the loading. */
+    setBusy(value: boolean) {
+      if (busy && !value) dirty = true;
+      busy = value;
     },
     /** A cached head-and-shoulders picture, once the character has been drawn. */
     portrait(id: string) {

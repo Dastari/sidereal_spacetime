@@ -1,3 +1,4 @@
+import { downloads } from "@sidereal/render/asset-downloads";
 import { drawButton } from "./kit/display/button";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { drawText, textWidth } from "./kit/display/text";
@@ -59,7 +60,7 @@ export function requestImage(ui: CanvasUI, url: string) {
     }
     image = new Image();
     image.onload = image.onerror = () => ui.invalidate();
-    image.src = url;
+    image.src = downloads.address(url);
   }
   cache.set(url, image);
   return image;
@@ -389,7 +390,7 @@ export function createServiceWindow(
       if (!manager || owner !== ui) {
         manager?.closeContextMenu();
         owner = ui;
-        manager = createWindowManager(ui, { layout: "free" });
+        manager = createWindowManager(ui);
         fitted = 0;
       }
       const state = read();
@@ -404,7 +405,7 @@ export function createServiceWindow(
       const rect = { x: 12, y: 64, w, h };
       if (!manager.isOpen("service")) manager.open("service", rect);
       // Follow the content until the player picks a height.
-      const place = manager.desktop?.place("service");
+      const place = manager.desktop.place("service");
       if (place && place.free.h === fitted) place.free = { ...place.free, h };
       fitted = h;
       manager.draw(

@@ -1755,6 +1755,96 @@ export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[]
       centroid: [0, 0],
       inertiaKgM2: 0,
     })),
+    // Goods of the production lines, v1 unit masses (factory-goods.ts).
+    ...Object.entries({
+      "iron-ore": 1,
+      "iron-ingot": 1,
+    }).map(([id, massKg]): FlightPhysicalDefinition => ({
+      id: "inventory:" + id,
+      revision: 1,
+      kind: "inventory",
+      massKg,
+      centroid: [0, 0],
+      inertiaKgM2: 0,
+    })),
+    ...Object.entries({
+      "food-noodle-bowl": 0.5,
+      "food-dumplings": 0.3,
+      "food-bean-stew": 0.5,
+      "food-garden-wrap": 0.3,
+      "food-ration-bar": 0.2,
+      "drink-coffee": 0.3,
+      "drink-tea": 0.3,
+      "drink-water": 0.5,
+      "drink-citrus-fizz": 0.4,
+      "drink-ring-tonic": 0.4,
+    }).map(([id, massKg]): FlightPhysicalDefinition => ({
+      id: "inventory:" + id,
+      revision: 1,
+      kind: "inventory",
+      massKg,
+      centroid: [0, 0],
+      inertiaKgM2: 0,
+    })),
+    ...Object.entries({
+      "part.ion-drive.sm": 430,
+      "part.ion-drive.md": 900,
+      "part.thrust-block.sm": 370,
+      "part.thrust-block.md": 800,
+      "part.ion-drive.salvaged.sm": 482,
+      "part.ion-drive.salvaged.md": 1008,
+      "part.resonance-drive.aurelian.sm": 360,
+      "part.resonance-drive.aurelian.md": 720,
+      "part.rcs.sm": 60,
+      "part.rcs.md": 160,
+      "part.reactor.sm": 600,
+      "part.reactor.md": 1500,
+      "part.battery.sm": 180,
+      "part.battery.md": 450,
+      "part.capacitor.sm": 90,
+      "part.capacitor.md": 220,
+      "part.fuel-tank.sm": 120,
+      "part.fuel-tank.md": 320,
+      "part.solar-array.sm": 60,
+      "part.solar-array.md": 160,
+      "part.aux-generator.sm": 220,
+      "part.radiator.sm": 90,
+      "part.radiator.md": 240,
+      "part.coolant-pump.sm": 80,
+      "part.coolant-pump.md": 180,
+      "part.heat-sink.sm": 150,
+      "part.heat-sink.md": 400,
+      "part.point-defense.sm": 180,
+      "part.point-defense.md": 420,
+      "part.autocannon.sm": 260,
+      "part.autocannon.md": 620,
+      "part.laser-cannon.sm": 300,
+      "part.laser-cannon.md": 700,
+      "part.railgun.md": 1200,
+      "part.missile-pod.sm": 350,
+      "part.missile-pod.md": 800,
+      "part.flak-cannon.sm": 240,
+      "part.flak-cannon.md": 560,
+      "part.plasma-turret.md": 800,
+      "part.magazine.ballistic.sm": 240,
+      "part.magazine.ballistic.md": 560,
+      "part.magazine.missile.md": 500,
+      "part.shield-generator.sm": 350,
+      "part.shield-generator.md": 850,
+      "part.shield-emitter.sm": 60,
+      "part.shield-emitter.md": 150,
+      "part.armor-plate.light.sm": 60,
+      "part.armor-plate.medium.sm": 140,
+      "part.armor-plate.heavy.sm": 260,
+      "part.armor-plate.reactive.sm": 200,
+    }).map(([id, massKg]): FlightPhysicalDefinition => ({
+      id: "inventory:" + id,
+      revision: 1,
+      kind: "inventory",
+      massKg,
+      centroid: [0, 0],
+      inertiaKgM2: 0,
+    })),
     // Military and legendary guns, v1 unit masses (military-guns.ts, legendary-guns.ts).
     ...Object.entries({
       "postern-ballistic": 1.1,
@@ -1811,6 +1901,87 @@ export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[]
       centroid: [0, 0],
       inertiaKgM2: 0,
     })),
+    // Faction Uniques (faction-uniques.ts), v1 unit masses.
+    ...(
+      [
+        [
+          1.1,
+          `
+        aegis-wicket aurelian-wicket corsair-hasp covert-postern crystalline-wicket
+        federation-postern helix-wicket industrial-hasp riftjack-hasp security-postern
+        umbra-hasp verdant-postern`,
+        ],
+        [
+          1.8,
+          `
+        aegis-tenon aurelian-tenon corsair-mandrel covert-mandrel crystalline-mandrel
+        federation-tenon helix-tenon industrial-tenon riftjack-mandrel security-mandrel
+        umbra-tenon verdant-mandrel`,
+        ],
+        [
+          2.6,
+          `
+        aegis-drover aurelian-gantry corsair-turnstile covert-turnstile crystalline-drover
+        federation-drover helix-gantry industrial-gantry riftjack-turnstile security-gantry
+        umbra-turnstile verdant-drover`,
+        ],
+        [
+          3.2,
+          `
+        aegis-outrider aurelian-sally corsair-culvert covert-culvert crystalline-sally
+        federation-sally helix-sally industrial-culvert riftjack-culvert security-outrider
+        umbra-outrider verdant-outrider`,
+        ],
+        [
+          3.6,
+          `
+        aegis-bulkhead aurelian-sluice corsair-barbican covert-portcullis crystalline-barbican
+        federation-portcullis helix-bulkhead industrial-buttress riftjack-sluice
+        security-bulkhead umbra-portcullis verdant-buttress`,
+        ],
+        [
+          3.8,
+          `
+        aegis-stockade aurelian-escarp corsair-abutment crystalline-revet federation-escarp
+        helix-traverse umbra-traverse`,
+        ],
+        [
+          4,
+          `
+        covert-traverse industrial-revet riftjack-abutment security-stockade verdant-stockade`,
+        ],
+        [
+          4.4,
+          `
+        aegis-palisade aurelian-parapet corsair-embrasure covert-palisade industrial-cairn
+        riftjack-embrasure verdant-parapet`,
+        ],
+        [
+          5.2,
+          `
+        crystalline-cairn federation-vantage helix-vantage security-merlon umbra-merlon`,
+        ],
+        [
+          9.5,
+          `
+        aegis-casemate aurelian-glacis corsair-casemate covert-bastion crystalline-casemate
+        federation-redoubt helix-bastion industrial-glacis riftjack-redoubt security-glacis
+        umbra-redoubt verdant-bastion`,
+        ],
+      ] as const
+    ).flatMap(([massKg, guns]) =>
+      guns
+        .trim()
+        .split(/\s+/)
+        .map((gun): FlightPhysicalDefinition => ({
+          id: "inventory:unique-" + gun,
+          revision: 1,
+          kind: "inventory",
+          massKg,
+          centroid: [0, 0],
+          inertiaKgM2: 0,
+        })),
+    ),
     // Medkits beside the plate, v1 unit masses (medkits.ts).
     ...Object.entries({ "medkit-ampoule": 0.3, "medkit-cuff": 1.4 }).map(
       ([id, massKg]): FlightPhysicalDefinition => ({

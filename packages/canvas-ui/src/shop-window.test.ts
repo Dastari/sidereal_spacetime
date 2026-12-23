@@ -1,0 +1,270 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  type InventoryDefinition,
+  inventoryDefinition,
+} from "@sidereal/content/inventory";
+import { kitFixture } from "./kit/test-fixture";
+import { sampleShop } from "./shop-gallery";
+import { createKioskWindow } from "./shop-kiosk";
+import { affordable, buyBlock, type ShopView } from "./shop-parts";
+import { compareItems, createShopWindow } from "./shop-window";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+function open(
+  shopId: string,
+  size: [number, number] = [1280, 720],
+  patch: Partial<ShopView> = {},
+) {
+  const f = kitFixture(...size);
+  vi.stubGlobal("Image", class {});
+  const sample = sampleShop(f.ui, shopId);
+  const state = { ...patch };
+  const actions = {
+    buy: vi.fn(),
+    sell: vi.fn(),
+    close: vi.fn(),
+    allowance: vi.fn(),
+  };
+  const read = () => ({ ...sample.view(), ...state });
+  const window = shopId.startsWith("kiosk")
+    ? createKioskWindow(read, actions)
+    : createShopWindow(read, actions);
+  f.ui.draw = () => window.draw(f.ui);
+  f.paint();
+  return { ...f, window, actions, state };
+}
+
+describe("full shop", () => {
+  it("buys the chosen good at the price shown", () => {
+    const f = open("weapons");
+    // Opens on everything; a section narrows it.
+    expect(f.find("shop-good-ammo-mag-carbine")).toBeTruthy();
+    f.click("Rifles");
+    expect(f.ui.hits.some((h) => h.id === "shop-good-pistol")).toBe(false);
+    f.click("shop-good-rifle");
+    f.click("shop-buy");
+    expect(f.actions.buy).toHaveBeenCalledWith("rifle", 1, 720, "common");
+  });
+  it("shows one tile for a model and sells the quality that is chosen", () => {
+    for (const size of [
+      [1280, 720],
+      [360, 640],
+      [640, 360],
+    ] as [number, number][]) {
+      const f = open("weapons", size);
+      expect(f.ui.hits.filter((h) => h.id === "shop-good-pistol")).toHaveLength(
+        1,
+      );
+      f.click("Rifles");
+      f.click("shop-good-rifle");
+      f.click("Uncommon");
+      f.click("shop-buy");
+      expect(f.actions.buy, `${size}`).toHaveBeenCalledWith(
+        "rifle",
+        1,
+        1080,
+        "uncommon",
+      );
+    }
+    // Goods in one quality have nothing to choose.
+    const f = open("weapons");
+    f.click("shop-good-ammo-mag-carbine");
+    expect(f.ui.hits.some((h) => h.id.startsWith("shop-quality"))).toBe(false);
+  });
+  it("says what is certain before buying, and that the rest is drawn", () => {
+    const f = open("armour");
+    let drawn: string[] = [];
+    f.ui.ctx.fillText = ((text: string) => void drawn.push(text)) as never;
+    const said = () => {
+      drawn = [];
+      f.paint();
+      return drawn.join(" | ");
+    };
+    const medium = f.window as ReturnType<typeof createShopWindow>;
+    medium.show("wardrobe-armor-chest-cordon-common");
+    const words = said();
+    expect(words).toMatch(/Item level \d+/);
+    expect(words).toMatch(/\+[\d.]+ health/);
+    expect(words).toMatch(/1 more bonus, drawn when you buy/);
+    f.click("Uncommon");
+    expect(said()).toMatch(/2 more bonuses, drawn when you buy/);
+    f.state.level = 1;
+    f.click("Common");
+    expect(said()).toMatch(/Needs level 10. You are level 1/);
+    f.state.level = 10;
+    expect(said()).not.toMatch(/You are level/);
+  });
+  it("buys several of a stacking good and never more than the wallet allows", () => {
+    const f = open("weapons", undefined, { credits: 40 });
+    // As when the player walks up to the magazines.
+    (f.window as ReturnType<typeof createShopWindow>).show("ammo-mag-carbine");
+    f.paint();
+    expect(f.ui.hits.some((h) => h.id === "shop-good-pistol")).toBe(false);
+    f.click("shop-quantity-all");
+    f.click("shop-buy");
+    expect(f.actions.buy).toHaveBeenCalledWith(
+      "ammo-mag-carbine",
+      3,
+      12,
+      "common",
+    );
+  });
+  it("says why a good cannot be bought and does not send an order", () => {
+    const f = open("weapons", undefined, { credits: 10 });
+    const buy = f.find("shop-buy");
+    expect(buy.disabled).toBe(true);
+    f.click("shop-buy");
+    expect(f.actions.buy).not.toHaveBeenCalled();
+  });
+  it("sends nothing while an order is under way", () => {
+    const f = open("weapons", undefined, { pending: true });
+    f.click("shop-buy");
+    expect(f.actions.buy).not.toHaveBeenCalled();
+    f.window.close();
+    expect(f.actions.close).not.toHaveBeenCalled();
+  });
+  it("sells an owned item for the price offered", () => {
+    const f = open("weapons");
+    f.click("Sell");
+    f.click("shop-resale-owned-0");
+    f.click("shop-sell");
+    expect(f.actions.sell).toHaveBeenCalledWith("owned-0", 288);
+  });
+  it("opens details over the shelf on a phone and returns", () => {
+    const f = open("weapons", [360, 640]);
+    expect(f.ui.hits.some((h) => h.id === "shop-buy")).toBe(false);
+    f.click("shop-good-pistol");
+    expect(f.find("shop-buy")).toBeTruthy();
+    f.click("shop-back");
+    expect(f.find("shop-good-pistol")).toBeTruthy();
+  });
+  it("leaves the card readable on a phone held sideways", () => {
+    for (const size of [
+      [844, 390],
+      [640, 360],
+    ] as [number, number][])
+      for (const patch of [
+        {},
+        { notice: { text: "Bought: Rifle", tone: "success" as const } },
+      ]) {
+        const f = open("weapons", size, patch);
+        const shop = f.window as ReturnType<typeof createShopWindow>;
+        shop.show("rifle");
+        f.paint();
+        const buy = f.find("shop-buy").rect,
+          choice = f.find("Uncommon").rect;
+        const where = `${size} ${patch.notice?.text ?? ""}`;
+        expect(buy.y - (choice.y + choice.h), where).toBeGreaterThan(100);
+        expect(buy.y + buy.h, where).toBeLessThanOrEqual(size[1]);
+        expect(choice.x + choice.w, where).toBeLessThanOrEqual(size[0]);
+      }
+  });
+  it("offers trying on only for clothes and armour", () => {
+    expect(open("weapons").ui.hits.some((h) => h.id === "shop-try")).toBe(
+      false,
+    );
+    expect(open("armour").find("shop-try")).toBeTruthy();
+  });
+  it("shows test credits only when allowed", () => {
+    expect(open("weapons").ui.hits.some((h) => h.id === "shop-allowance")).toBe(
+      false,
+    );
+    const f = open("weapons", undefined, { allowance: true });
+    f.click("shop-allowance");
+    expect(f.actions.allowance).toHaveBeenCalledOnce();
+  });
+  it("keeps every control on screen at any size", () => {
+    for (const size of [
+      [320, 568],
+      [640, 360],
+      [1280, 720],
+      [2560, 1300],
+    ] as [number, number][])
+      for (const shop of ["weapons", "kiosk-1"]) {
+        const f = open(shop, size);
+        for (const id of [shop === "weapons" ? "Sell" : "kiosk-buy"]) {
+          const { x, y, w, h } = f.find(id).rect;
+          const where = `${shop} ${id} ${size}`;
+          expect(x, where).toBeGreaterThanOrEqual(0);
+          expect(y, where).toBeGreaterThanOrEqual(0);
+          expect(x + w, where).toBeLessThanOrEqual(size[0]);
+          expect(y + h, where).toBeLessThanOrEqual(size[1]);
+        }
+      }
+  });
+});
+describe("kiosk", () => {
+  it("takes two presses: the product, then Buy", () => {
+    const f = open("kiosk-1");
+    f.click("kiosk-buy");
+    expect(f.actions.buy).not.toHaveBeenCalled();
+    f.click("kiosk-drink-coffee");
+    f.click("kiosk-buy");
+    expect(f.actions.buy).toHaveBeenCalledWith("drink-coffee", 1, 6, "common");
+  });
+  it("can be used with the keyboard alone", () => {
+    const f = open("kiosk-1");
+    f.ui.focus = "kiosk-drink-coffee";
+    f.ui.keyboard = true; // as Tab does
+    f.key("ArrowRight");
+    f.key("ArrowDown");
+    expect(f.ui.focus).toBe("kiosk-food-ration-bar");
+    f.key("Enter");
+    f.ui.focus = "kiosk-buy";
+    f.key("Enter");
+    expect(f.actions.buy).toHaveBeenCalledWith(
+      "food-ration-bar",
+      1,
+      7,
+      "common",
+    );
+  });
+});
+describe("shop sums", () => {
+  const view = (patch: Partial<ShopView>) =>
+    ({ connected: true, credits: 100, buyLimit: 20, ...patch }) as ShopView;
+  const good = {
+    definition: {} as InventoryDefinition,
+    quality: "common" as const,
+    section: "",
+    price: 30,
+    left: 2,
+  };
+  it("limits by shelf, wallet and one order", () => {
+    expect(affordable(view({}), good)).toBe(2);
+    expect(affordable(view({}), { ...good, left: 9 })).toBe(3);
+    expect(affordable(view({ credits: 9999 }), { ...good, left: 90 })).toBe(20);
+    expect(buyBlock(view({}), { ...good, left: 0 })).toBe("Sold out");
+    expect(buyBlock(view({ credits: 5 }), good)).toBe("Not enough credits");
+    expect(buyBlock(view({ closed: "Shut" }), good)).toBe("Shut");
+    expect(buyBlock(view({}), good)).toBeUndefined();
+  });
+  it("marks better and worse, and lighter as better", () => {
+    const rows = compareItems(
+      inventoryDefinition("carbine"),
+      inventoryDefinition("rifle"),
+    );
+    const tone = (label: string) => rows.find((r) => r.label === label)?.tone;
+    expect(tone("Damage")).toBe("success");
+    expect(tone("Fire rate")).toBe("danger");
+    expect(tone("Mass")).toBe("danger");
+    const supply = compareItems(
+      inventoryDefinition("rifle"),
+      inventoryDefinition("pistol"),
+    ).find((r) => r.label === "Supply");
+    expect(supply?.tone).toBe("neutral");
+    // Real figures of real items: the bonus health counts too.
+    const chest = inventoryDefinition("wardrobe-t1-chest");
+    expect(
+      compareItems(chest, chest, {
+        mine: {},
+        other: { roll: { points: { health: 40 } } },
+      }),
+    ).toEqual([
+      { label: "Bonus health", before: "0", value: "2", tone: "success" },
+    ]);
+  });
+});

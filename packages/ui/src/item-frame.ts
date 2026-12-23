@@ -1,7 +1,7 @@
 type Rect = { x: number; y: number; w: number; h: number };
 type ItemFrameSurface = { ctx: CanvasRenderingContext2D };
 
-/** Presentation rarity. The server-owned item definition remains the authority. */
+/** Presentation rarity. The quality comes from the item's roll on the server. */
 export type ItemRarity = "common" | "uncommon" | "rare" | "epic" | "legendary";
 
 export interface ItemRarityPalette {
@@ -423,60 +423,4 @@ export function drawItemFrame(
   }
 
   drawItemFrameDirect(c, rect, { ...options, rarity });
-}
-
-/** Looks of the first items. Everything newer carries its quality in its id. */
-export const ITEM_PRESENTATION: Readonly<
-  Record<string, { rarity: ItemRarity }>
-> = {
-  "compact-pistol": { rarity: "common" },
-  "heavy-handgun": { rarity: "rare" },
-  carbine: { rarity: "epic" },
-  "long-rifle": { rarity: "legendary" },
-  scanner: { rarity: "rare" },
-  "plasma-cutter": { rarity: "legendary" },
-  medkit: { rarity: "common" },
-  "power-cell": { rarity: "rare" },
-  "field-pack": { rarity: "uncommon" },
-  "resource-canister": { rarity: "common" },
-};
-/** Arsenal ids name their set (`wardrobe-epic-…`, `wardrobe-legend-…`) or end in
- * their quality. A superior piece is an ordinary one with epic statistics. The `legend-…` guns are
- * Uniques: one design from one source, always of epic quality. Their live ids keep the old word. */
-function arsenalRarity(definitionId: string): ItemRarity | undefined {
-  if (definitionId.startsWith("wardrobe-legend-")) return "legendary";
-  if (/^(wardrobe-epic|legend)-/.test(definitionId)) return "epic";
-  const quality = /^wardrobe-.+-(uncommon|rare|superior)$/.exec(
-    definitionId,
-  )?.[1];
-  return quality === "superior"
-    ? "epic"
-    : (quality as "uncommon" | "rare" | undefined);
-}
-export function itemRarity(definitionId: string): ItemRarity {
-  const archetype = definitionId.startsWith("crew-")
-    ? definitionId.split("-")[1]
-    : "";
-  const armor: Record<string, ItemRarity> = {
-    captain: "legendary",
-    marine: "epic",
-    security: "rare",
-    medic: "rare",
-    engineer: "uncommon",
-    recon: "rare",
-    salvage: "uncommon",
-    pilot: "rare",
-    scientist: "epic",
-  };
-  return (
-    ITEM_PRESENTATION[definitionId]?.rarity ??
-    armor[archetype] ??
-    arsenalRarity(definitionId) ??
-    "common"
-  );
-}
-/** The rarity in words, for a card or a spoken name. Nothing for a common item. */
-export function rarityLabel(definitionId: string, before = "") {
-  const rarity = itemRarity(definitionId);
-  return rarity === "common" ? "" : before + ITEM_RARITY_PALETTES[rarity].label;
 }

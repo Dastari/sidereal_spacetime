@@ -127,14 +127,18 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownPassengerGrants: "admission",
     ownPassengerVisit: "admission",
     ownStationVisit: "admission",
+    ownStationRole: "admission",
     visibleStations: "admission",
     visibleDrones: "combat",
     arenaBoard: "combat",
     ownTestItems: "inventory",
+    visibleFactoryLines: "inventory",
     // A door or lift that waits for the next slow refresh looks stuck.
     visibleStationDoors: "admission",
     visibleStationLifts: "admission",
     visibleStationGates: "admission",
+    visibleStationSections: "admission",
+    ownStationPower: "admission",
     ownConstructionGrants: "admission",
     // Remote actuator exhaust plumes
     visibleActuatorExhaust: "exhaust",
@@ -152,6 +156,8 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownSupercruise: "shipLogic",
     ownAfterburner: "shipLogic",
     ownShipPower: "shipLogic",
+    ownShipRunningDark: "shipLogic",
+    visibleShipsRunningDark: "shipLogic",
     ownShipAtmosphere: "shipLogic",
     ownShipComponentDamage: "shipLogic",
     ownShipCargoContainers: "shipLogic",
@@ -170,12 +176,22 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     visibleGroundItems: "inventory",
     publishedItemDefinitions: "inventory",
     ownItemDefinitionPins: "inventory",
+    ownItemRolls: "inventory",
+    ownItemBindings: "inventory",
+    ownItemEffects: "inventory",
+    // Wallet and the shops in reach
+    ownCharacterWallet: "inventory",
+    visibleStationShops: "inventory",
+    visibleShopShelves: "inventory",
+    ownResaleOffers: "inventory",
+    ownStationFreight: "inventory",
     // Character/crew appearance & component catalog snapshots
     ownAppearance: "appearance",
     visibleCrewPresentation: "appearance",
     componentCatalogSnapshots: "appearance",
     // Combat & vitals
     visibleCombatActions: "combat",
+    visibleActiveEffects: "combat",
     visibleShipMountTraces: "combat",
     visibleShipBarrels: "combat",
     visibleShipRailCharges: "combat",
@@ -225,6 +241,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownConstructionSeat: "world",
     currentPassengerInterior: "world",
     currentInteriorCrew: "world",
+    ownInteriorVisibility: "world",
     ownConstructionDoors: "world",
     ownConstructionNativePressure: "world",
     ownNativeAirlocks: "world",
@@ -412,7 +429,11 @@ export function bindGameTableRevisions(options: {
       });
     } else if (
       key === "publishedItemDefinitions" ||
-      key === "ownItemDefinitionPins"
+      key === "ownItemDefinitionPins" ||
+      key === "ownItemRolls" ||
+      key === "ownItemBindings" ||
+      key === "ownItemEffects" ||
+      key === "ownTestItems"
     ) {
       attachTable(db[key], domain, { sideEffect: "presentation" });
     } else {

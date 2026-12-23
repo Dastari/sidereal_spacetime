@@ -479,6 +479,35 @@ it.each(Object.keys(CHARACTER_COMPONENT_SETS))(
   30000,
 );
 
+it.each(["marine", "pilot", "none"])(
+  "aims level in free flight with the head clear of the pack and the gun: %s",
+  async (set) => {
+    const eva = {
+      phase: "free",
+      forward: 0,
+      strafe: 0,
+      turn: 0,
+      walking: false,
+      cycling: false,
+    } as const;
+    for (const gun of ["pistol", "rifle", "heavy-gun"]) {
+      const d = await dressed(set, gun);
+      const inGun = headOverlap(d),
+        inPack = packOverlap(d);
+      for (let i = 0; i < 80; i++) {
+        d.step(0, 0, { eva, combat: true });
+        if (i < 60 || i % 5) continue;
+        expect(inGun(), gun).toBeLessThan(0.15);
+        if (set !== "none") expect(inPack(), gun).toBeLessThan(0.15);
+        expect(Math.abs(d.barrel()), gun).toBeLessThan(6);
+        expect(Math.abs(d.down()), gun).toBeLessThan(25);
+      }
+      d.dispose();
+    }
+  },
+  30000,
+);
+
 const LONG = [
   "compact-carbine",
   "rifle",

@@ -23793,6 +23793,1441 @@
     ]
   },
   {
+    "id": "crew/faction-uniques-r001/items/unique_aegis_bulkhead",
+    "name": "Aegis Naval Bulkhead",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_aegis_bulkhead.glb",
+    "triangles": 3610,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-aegis-bulkhead.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_aegis_casemate",
+    "name": "Aegis Naval Casemate",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_aegis_casemate.glb",
+    "triangles": 3626,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-aegis-casemate.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_aegis_drover",
+    "name": "Aegis Naval Drover",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_aegis_drover.glb",
+    "triangles": 2918,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-aegis-drover.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_aegis_outrider",
+    "name": "Aegis Naval Outrider",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_aegis_outrider.glb",
+    "triangles": 3758,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-aegis-outrider.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_aegis_palisade",
+    "name": "Aegis Naval Palisade",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_aegis_palisade.glb",
+    "triangles": 4420,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-aegis-palisade.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_aegis_stockade",
+    "name": "Aegis Naval Stockade",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_aegis_stockade.glb",
+    "triangles": 4125,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-aegis-stockade.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_aegis_tenon",
+    "name": "Aegis Naval Tenon",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_aegis_tenon.glb",
+    "triangles": 2526,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-aegis-tenon.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_aegis_wicket",
+    "name": "Aegis Naval Wicket",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_aegis_wicket.glb",
+    "triangles": 2276,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-aegis-wicket.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_aurelian_escarp",
+    "name": "Aurelian Synod Escarp",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_aurelian_escarp.glb",
+    "triangles": 3752,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-aurelian-escarp.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_aurelian_gantry",
+    "name": "Aurelian Synod Gantry",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_aurelian_gantry.glb",
+    "triangles": 3024,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-aurelian-gantry.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_aurelian_glacis",
+    "name": "Aurelian Synod Glacis",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_aurelian_glacis.glb",
+    "triangles": 4188,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-aurelian-glacis.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_aurelian_parapet",
+    "name": "Aurelian Synod Parapet",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_aurelian_parapet.glb",
+    "triangles": 4386,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-aurelian-parapet.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_aurelian_sally",
+    "name": "Aurelian Synod Sally",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_aurelian_sally.glb",
+    "triangles": 3811,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-aurelian-sally.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_aurelian_sluice",
+    "name": "Aurelian Synod Sluice",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_aurelian_sluice.glb",
+    "triangles": 3745,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-aurelian-sluice.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_aurelian_tenon",
+    "name": "Aurelian Synod Tenon",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_aurelian_tenon.glb",
+    "triangles": 3054,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-aurelian-tenon.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_aurelian_wicket",
+    "name": "Aurelian Synod Wicket",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_aurelian_wicket.glb",
+    "triangles": 2568,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-aurelian-wicket.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_corsair_abutment",
+    "name": "Corsair Salvage Abutment",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_corsair_abutment.glb",
+    "triangles": 3524,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-corsair-abutment.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_corsair_barbican",
+    "name": "Corsair Salvage Barbican",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_corsair_barbican.glb",
+    "triangles": 3046,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-corsair-barbican.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_corsair_casemate",
+    "name": "Corsair Salvage Casemate",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_corsair_casemate.glb",
+    "triangles": 3516,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-corsair-casemate.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_corsair_culvert",
+    "name": "Corsair Salvage Culvert",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_corsair_culvert.glb",
+    "triangles": 3262,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-corsair-culvert.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_corsair_embrasure",
+    "name": "Corsair Salvage Embrasure",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_corsair_embrasure.glb",
+    "triangles": 3452,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-corsair-embrasure.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_corsair_hasp",
+    "name": "Corsair Salvage Hasp",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_corsair_hasp.glb",
+    "triangles": 2466,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-corsair-hasp.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_corsair_mandrel",
+    "name": "Corsair Salvage Mandrel",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_corsair_mandrel.glb",
+    "triangles": 2396,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-corsair-mandrel.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_corsair_turnstile",
+    "name": "Corsair Salvage Turnstile",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_corsair_turnstile.glb",
+    "triangles": 2986,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-corsair-turnstile.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_covert_bastion",
+    "name": "Bastion",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_covert_bastion.glb",
+    "triangles": 3558,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-covert-bastion.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_covert_culvert",
+    "name": "Culvert",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_covert_culvert.glb",
+    "triangles": 3088,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-covert-culvert.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_covert_mandrel",
+    "name": "Mandrel",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_covert_mandrel.glb",
+    "triangles": 2174,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-covert-mandrel.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_covert_palisade",
+    "name": "Palisade",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_covert_palisade.glb",
+    "triangles": 4112,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-covert-palisade.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_covert_portcullis",
+    "name": "Portcullis",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_covert_portcullis.glb",
+    "triangles": 3346,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-covert-portcullis.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_covert_postern",
+    "name": "Postern",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_covert_postern.glb",
+    "triangles": 2166,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-covert-postern.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_covert_traverse",
+    "name": "Traverse",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_covert_traverse.glb",
+    "triangles": 3406,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-covert-traverse.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_covert_turnstile",
+    "name": "Turnstile",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_covert_turnstile.glb",
+    "triangles": 2778,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-covert-turnstile.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_crystalline_barbican",
+    "name": "Vitreous Choir Barbican",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_crystalline_barbican.glb",
+    "triangles": 3884,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:emit_c@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-crystalline-barbican.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_crystalline_cairn",
+    "name": "Vitreous Choir Cairn",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_crystalline_cairn.glb",
+    "triangles": 3900,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:emit_c@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-crystalline-cairn.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_crystalline_casemate",
+    "name": "Vitreous Choir Casemate",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_crystalline_casemate.glb",
+    "triangles": 3808,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:emit_c@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-crystalline-casemate.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_crystalline_drover",
+    "name": "Vitreous Choir Drover",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_crystalline_drover.glb",
+    "triangles": 3292,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:emit_c@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-crystalline-drover.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_crystalline_mandrel",
+    "name": "Vitreous Choir Mandrel",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_crystalline_mandrel.glb",
+    "triangles": 2626,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:emit_c@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-crystalline-mandrel.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_crystalline_revet",
+    "name": "Vitreous Choir Revet",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_crystalline_revet.glb",
+    "triangles": 4395,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:emit_c@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-crystalline-revet.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_crystalline_sally",
+    "name": "Vitreous Choir Sally",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_crystalline_sally.glb",
+    "triangles": 3639,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:emit_c@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-crystalline-sally.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_crystalline_wicket",
+    "name": "Vitreous Choir Wicket",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_crystalline_wicket.glb",
+    "triangles": 2484,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:emit_c@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-crystalline-wicket.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_federation_drover",
+    "name": "Federation Drover",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_federation_drover.glb",
+    "triangles": 3066,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-federation-drover.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_federation_escarp",
+    "name": "Federation Escarp",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_federation_escarp.glb",
+    "triangles": 3312,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-federation-escarp.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_federation_portcullis",
+    "name": "Federation Portcullis",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_federation_portcullis.glb",
+    "triangles": 3396,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-federation-portcullis.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_federation_postern",
+    "name": "Federation Postern",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_federation_postern.glb",
+    "triangles": 2200,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-federation-postern.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_federation_redoubt",
+    "name": "Federation Redoubt",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_federation_redoubt.glb",
+    "triangles": 3762,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-federation-redoubt.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_federation_sally",
+    "name": "Federation Sally",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_federation_sally.glb",
+    "triangles": 3713,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-federation-sally.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_federation_tenon",
+    "name": "Federation Tenon",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_federation_tenon.glb",
+    "triangles": 2646,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-federation-tenon.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_federation_vantage",
+    "name": "Federation Vantage",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_federation_vantage.glb",
+    "triangles": 4254,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-federation-vantage.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_helix_bastion",
+    "name": "Helix Research Bastion",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_helix_bastion.glb",
+    "triangles": 3828,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-helix-bastion.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_helix_bulkhead",
+    "name": "Helix Research Bulkhead",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_helix_bulkhead.glb",
+    "triangles": 3730,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-helix-bulkhead.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_helix_gantry",
+    "name": "Helix Research Gantry",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_helix_gantry.glb",
+    "triangles": 2910,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-helix-gantry.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_helix_sally",
+    "name": "Helix Research Sally",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_helix_sally.glb",
+    "triangles": 3693,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-helix-sally.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_helix_tenon",
+    "name": "Helix Research Tenon",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_helix_tenon.glb",
+    "triangles": 2700,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-helix-tenon.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_helix_traverse",
+    "name": "Helix Research Traverse",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_helix_traverse.glb",
+    "triangles": 3798,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-helix-traverse.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_helix_vantage",
+    "name": "Helix Research Vantage",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_helix_vantage.glb",
+    "triangles": 4408,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-helix-vantage.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_helix_wicket",
+    "name": "Helix Research Wicket",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_helix_wicket.glb",
+    "triangles": 2444,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-helix-wicket.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_industrial_buttress",
+    "name": "Frontier Industrial Buttress",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_industrial_buttress.glb",
+    "triangles": 3612,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-industrial-buttress.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_industrial_cairn",
+    "name": "Frontier Industrial Cairn",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_industrial_cairn.glb",
+    "triangles": 3578,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-industrial-cairn.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_industrial_culvert",
+    "name": "Frontier Industrial Culvert",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_industrial_culvert.glb",
+    "triangles": 3792,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-industrial-culvert.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_industrial_gantry",
+    "name": "Frontier Industrial Gantry",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_industrial_gantry.glb",
+    "triangles": 3016,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-industrial-gantry.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_industrial_glacis",
+    "name": "Frontier Industrial Glacis",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_industrial_glacis.glb",
+    "triangles": 3626,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-industrial-glacis.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_industrial_hasp",
+    "name": "Frontier Industrial Hasp",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_industrial_hasp.glb",
+    "triangles": 2282,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-industrial-hasp.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_industrial_revet",
+    "name": "Frontier Industrial Revet",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_industrial_revet.glb",
+    "triangles": 3627,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-industrial-revet.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_industrial_tenon",
+    "name": "Frontier Industrial Tenon",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_industrial_tenon.glb",
+    "triangles": 2634,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-industrial-tenon.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_riftjack_abutment",
+    "name": "Riftjack Abutment",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_riftjack_abutment.glb",
+    "triangles": 3618,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-riftjack-abutment.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_riftjack_culvert",
+    "name": "Riftjack Culvert",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_riftjack_culvert.glb",
+    "triangles": 3370,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-riftjack-culvert.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_riftjack_embrasure",
+    "name": "Riftjack Embrasure",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_riftjack_embrasure.glb",
+    "triangles": 3754,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-riftjack-embrasure.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_riftjack_hasp",
+    "name": "Riftjack Hasp",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_riftjack_hasp.glb",
+    "triangles": 2318,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-riftjack-hasp.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_riftjack_mandrel",
+    "name": "Riftjack Mandrel",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_riftjack_mandrel.glb",
+    "triangles": 2870,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-riftjack-mandrel.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_riftjack_redoubt",
+    "name": "Riftjack Redoubt",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_riftjack_redoubt.glb",
+    "triangles": 4318,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-riftjack-redoubt.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_riftjack_sluice",
+    "name": "Riftjack Sluice",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_riftjack_sluice.glb",
+    "triangles": 3443,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-riftjack-sluice.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_riftjack_turnstile",
+    "name": "Riftjack Turnstile",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_riftjack_turnstile.glb",
+    "triangles": 3048,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-riftjack-turnstile.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_security_bulkhead",
+    "name": "Common Watch Bulkhead",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_security_bulkhead.glb",
+    "triangles": 3198,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_c@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-security-bulkhead.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_security_gantry",
+    "name": "Common Watch Gantry",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_security_gantry.glb",
+    "triangles": 2230,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_c@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-security-gantry.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_security_glacis",
+    "name": "Common Watch Glacis",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_security_glacis.glb",
+    "triangles": 3470,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:emit_c@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-security-glacis.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_security_mandrel",
+    "name": "Common Watch Mandrel",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_security_mandrel.glb",
+    "triangles": 1932,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_c@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-security-mandrel.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_security_merlon",
+    "name": "Common Watch Merlon",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_security_merlon.glb",
+    "triangles": 3434,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:emit_c@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-security-merlon.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_security_outrider",
+    "name": "Common Watch Outrider",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_security_outrider.glb",
+    "triangles": 3548,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:emit_c@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-security-outrider.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_security_postern",
+    "name": "Common Watch Postern",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_security_postern.glb",
+    "triangles": 2010,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_c@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-security-postern.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_security_stockade",
+    "name": "Common Watch Stockade",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_security_stockade.glb",
+    "triangles": 3978,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_c@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-security-stockade.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_umbra_hasp",
+    "name": "Umbra Syndicate Hasp",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_umbra_hasp.glb",
+    "triangles": 1772,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-umbra-hasp.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_umbra_merlon",
+    "name": "Umbra Syndicate Merlon",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_umbra_merlon.glb",
+    "triangles": 4100,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-umbra-merlon.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_umbra_outrider",
+    "name": "Umbra Syndicate Outrider",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_umbra_outrider.glb",
+    "triangles": 3740,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-umbra-outrider.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_umbra_portcullis",
+    "name": "Umbra Syndicate Portcullis",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_umbra_portcullis.glb",
+    "triangles": 3568,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-umbra-portcullis.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_umbra_redoubt",
+    "name": "Umbra Syndicate Redoubt",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_umbra_redoubt.glb",
+    "triangles": 3394,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-umbra-redoubt.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_umbra_tenon",
+    "name": "Umbra Syndicate Tenon",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_umbra_tenon.glb",
+    "triangles": 2812,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-umbra-tenon.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_umbra_traverse",
+    "name": "Umbra Syndicate Traverse",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_umbra_traverse.glb",
+    "triangles": 3654,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-umbra-traverse.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_umbra_turnstile",
+    "name": "Umbra Syndicate Turnstile",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_umbra_turnstile.glb",
+    "triangles": 3136,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-umbra-turnstile.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_verdant_bastion",
+    "name": "Verdant Logistics Bastion",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_verdant_bastion.glb",
+    "triangles": 3990,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-verdant-bastion.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_verdant_buttress",
+    "name": "Verdant Logistics Buttress",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_verdant_buttress.glb",
+    "triangles": 3738,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-verdant-buttress.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_verdant_drover",
+    "name": "Verdant Logistics Drover",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_verdant_drover.glb",
+    "triangles": 3324,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-verdant-drover.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_verdant_mandrel",
+    "name": "Verdant Logistics Mandrel",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_verdant_mandrel.glb",
+    "triangles": 2440,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-verdant-mandrel.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_verdant_outrider",
+    "name": "Verdant Logistics Outrider",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_verdant_outrider.glb",
+    "triangles": 3982,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-verdant-outrider.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_verdant_parapet",
+    "name": "Verdant Logistics Parapet",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_verdant_parapet.glb",
+    "triangles": 3844,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-verdant-parapet.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_verdant_postern",
+    "name": "Verdant Logistics Postern",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_verdant_postern.glb",
+    "triangles": 2416,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-verdant-postern.png"
+  },
+  {
+    "id": "crew/faction-uniques-r001/items/unique_verdant_stockade",
+    "name": "Verdant Logistics Stockade",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/faction-uniques-r001/items/unique_verdant_stockade.glb",
+    "triangles": 4352,
+    "materials": [
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/faction-uniques-r001/icons/unique-verdant-stockade.png"
+  },
+  {
     "id": "crew/field-items-r001/field/ammo_box",
     "name": "Ammo box",
     "group": "Equipment",
@@ -24138,6 +25573,173 @@
       "slot:secondary@orion"
     ],
     "icon": "/assets/crew/field-items-r001/icons/pack_scatter.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_alloy_sheet",
+    "name": "Part alloy sheet",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_alloy_sheet.glb",
+    "triangles": 378,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_alloy_sheet.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_battery_cell",
+    "name": "Part battery cell",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_battery_cell.glb",
+    "triangles": 614,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_battery_cell.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_drone_frame",
+    "name": "Part drone frame",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_drone_frame.glb",
+    "triangles": 1528,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_drone_frame.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_flight_controller",
+    "name": "Part flight controller",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_flight_controller.glb",
+    "triangles": 682,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_flight_controller.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_iron_ingot",
+    "name": "Part iron ingot",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_iron_ingot.glb",
+    "triangles": 1214,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_iron_ingot.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_iron_ore",
+    "name": "Part iron ore",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_iron_ore.glb",
+    "triangles": 936,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_iron_ore.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_microdrive",
+    "name": "Part microdrive",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_microdrive.glb",
+    "triangles": 908,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_microdrive.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_patch_kit",
+    "name": "Part patch kit",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_patch_kit.glb",
+    "triangles": 526,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_patch_kit.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_pressure_seal",
+    "name": "Part pressure seal",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_pressure_seal.glb",
+    "triangles": 1290,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_pressure_seal.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_weld_head",
+    "name": "Part weld head",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_weld_head.glb",
+    "triangles": 666,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_weld_head.png"
   },
   {
     "id": "crew/field-items-r001/field/power_cell",
@@ -24794,129 +26396,6 @@
     ]
   },
   {
-    "id": "crew/items/r001/baton",
-    "name": "Baton",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/items/r001/baton.glb",
-    "triangles": 1296,
-    "materials": [
-      "slot:accent@orion",
-      "slot:dark@orion",
-      "slot:emit_a@orion",
-      "slot:grip@orion",
-      "slot:metal@orion",
-      "slot:primary@orion",
-      "slot:secondary@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/baton.png"
-  },
-  {
-    "id": "crew/items/r001/beam-rifle",
-    "name": "Beam rifle",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/items/r001/beam-rifle.glb",
-    "triangles": 5890,
-    "materials": [
-      "slot:accent@orion",
-      "slot:dark@orion",
-      "slot:emit_a@orion",
-      "slot:glass@orion",
-      "slot:grip@orion",
-      "slot:metal@orion",
-      "slot:primary@orion",
-      "slot:secondary@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/beam-rifle.png"
-  },
-  {
-    "id": "crew/items/r001/cargo-box",
-    "name": "Cargo box",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/items/r001/cargo-box.glb",
-    "triangles": 2972,
-    "materials": [
-      "slot:accent@salvage",
-      "slot:dark@salvage",
-      "slot:metal@salvage",
-      "slot:primary@salvage",
-      "slot:secondary@salvage"
-    ],
-    "icon": "/assets/crew/items/r001/icons/cargo-box.png"
-  },
-  {
-    "id": "crew/items/r001/compact-carbine",
-    "name": "Compact carbine",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/items/r001/compact-carbine.glb",
-    "triangles": 7286,
-    "materials": [
-      "slot:accent@orion",
-      "slot:dark@orion",
-      "slot:emit_a@orion",
-      "slot:glass@orion",
-      "slot:grip@orion",
-      "slot:metal@orion",
-      "slot:primary@orion",
-      "slot:secondary@orion",
-      "slot:trim@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/compact-carbine.png"
-  },
-  {
-    "id": "crew/items/r001/data-pad",
-    "name": "Data pad",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/items/r001/data-pad.glb",
-    "triangles": 1908,
-    "materials": [
-      "slot:accent@orion",
-      "slot:dark@orion",
-      "slot:emit_a@orion",
-      "slot:primary@orion",
-      "slot:secondary@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/data-pad.png"
-  },
-  {
-    "id": "crew/items/r001/drone",
-    "name": "Drone",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/items/r001/drone.glb",
-    "triangles": 1824,
-    "materials": [
-      "slot:dark@security",
-      "slot:emit_a@security",
-      "slot:emit_b@security+drone",
-      "slot:metal@security",
-      "slot:primary@security",
-      "slot:secondary@security",
-      "slot:trim@security"
-    ],
-    "icon": "/assets/crew/items/r001/icons/drone.png"
-  },
-  {
-    "id": "crew/items/r001/flashlight",
-    "name": "Flashlight",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/items/r001/flashlight.glb",
-    "triangles": 1226,
-    "materials": [
-      "slot:accent@orion",
-      "slot:dark@orion",
-      "slot:emit_b@orion+flashlight",
-      "slot:metal@orion",
-      "slot:secondary@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/flashlight.png"
-  },
-  {
     "id": "crew/items/r001/fx/beam-lance",
     "name": "Beam lance",
     "group": "Equipment",
@@ -25058,381 +26537,6 @@
     "path": "/assets/crew/items/r001/fx/tracer.glb",
     "triangles": 48,
     "materials": ["fx:core@tracer", "fx:glow@tracer"]
-  },
-  {
-    "id": "crew/items/r001/grapple",
-    "name": "Grapple",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/items/r001/grapple.glb",
-    "triangles": 1994,
-    "materials": [
-      "slot:dark@orion",
-      "slot:emit_a@orion",
-      "slot:metal@orion",
-      "slot:primary@orion",
-      "slot:secondary@orion",
-      "slot:trim@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/grapple.png"
-  },
-  {
-    "id": "crew/items/r001/grenade",
-    "name": "Grenade",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/items/r001/grenade.glb",
-    "triangles": 2842,
-    "materials": [
-      "slot:accent@orion",
-      "slot:dark@orion",
-      "slot:emit_b@orion",
-      "slot:metal@orion",
-      "slot:secondary@orion",
-      "slot:trim@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/grenade.png"
-  },
-  {
-    "id": "crew/items/r001/heavy-gun",
-    "name": "Heavy gun",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/items/r001/heavy-gun.glb",
-    "triangles": 7080,
-    "materials": [
-      "slot:accent@orion",
-      "slot:dark@orion",
-      "slot:emit_b@orion",
-      "slot:grip@orion",
-      "slot:metal@orion",
-      "slot:primary@orion",
-      "slot:secondary@orion",
-      "slot:trim@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/heavy-gun.png"
-  },
-  {
-    "id": "crew/items/r001/medgun",
-    "name": "Medgun",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/items/r001/medgun.glb",
-    "triangles": 4946,
-    "materials": [
-      "slot:accent@medic",
-      "slot:dark@medic",
-      "slot:emit_a@medic",
-      "slot:emit_b@medic",
-      "slot:grip@medic",
-      "slot:metal@medic",
-      "slot:primary@medic",
-      "slot:secondary@medic"
-    ],
-    "icon": "/assets/crew/items/r001/icons/medgun.png"
-  },
-  {
-    "id": "crew/items/r001/medkit",
-    "name": "Medkit",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/items/r001/medkit.glb",
-    "triangles": 2642,
-    "materials": [
-      "slot:accent@medic",
-      "slot:dark@medic",
-      "slot:primary@medic",
-      "slot:secondary@medic"
-    ],
-    "icon": "/assets/crew/items/r001/icons/medkit.png"
-  },
-  {
-    "id": "crew/items/r001/mining-drill",
-    "name": "Mining drill",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/items/r001/mining-drill.glb",
-    "triangles": 4828,
-    "materials": [
-      "slot:accent@salvage",
-      "slot:dark@salvage",
-      "slot:emit_b@salvage",
-      "slot:grip@salvage",
-      "slot:metal@salvage",
-      "slot:primary@salvage",
-      "slot:secondary@salvage",
-      "slot:trim@salvage"
-    ],
-    "icon": "/assets/crew/items/r001/icons/mining-drill.png"
-  },
-  {
-    "id": "crew/items/r001/multi-tool",
-    "name": "Multi tool",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/items/r001/multi-tool.glb",
-    "triangles": 3968,
-    "materials": [
-      "slot:accent@security",
-      "slot:dark@security",
-      "slot:emit_a@security",
-      "slot:metal@security",
-      "slot:secondary@security",
-      "slot:trim@security"
-    ],
-    "icon": "/assets/crew/items/r001/icons/multi-tool.png"
-  },
-  {
-    "id": "crew/items/r001/pistol",
-    "name": "Pistol",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/items/r001/pistol.glb",
-    "triangles": 4560,
-    "materials": [
-      "slot:accent@orion",
-      "slot:dark@orion",
-      "slot:emit_a@orion",
-      "slot:grip@orion",
-      "slot:metal@orion",
-      "slot:primary@orion",
-      "slot:secondary@orion",
-      "slot:trim@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/pistol.png"
-  },
-  {
-    "id": "crew/items/r001/rail-rifle",
-    "name": "Rail rifle",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/items/r001/rail-rifle.glb",
-    "triangles": 5938,
-    "materials": [
-      "slot:accent@orion",
-      "slot:dark@orion",
-      "slot:emit_a@orion",
-      "slot:glass@orion",
-      "slot:grip@orion",
-      "slot:metal@orion",
-      "slot:primary@orion",
-      "slot:secondary@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/rail-rifle.png"
-  },
-  {
-    "id": "crew/items/r001/repair-tool",
-    "name": "Repair tool",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/items/r001/repair-tool.glb",
-    "triangles": 3722,
-    "materials": [
-      "slot:accent@engineer",
-      "slot:dark@engineer",
-      "slot:emit_a@engineer",
-      "slot:glass@engineer",
-      "slot:metal@engineer",
-      "slot:primary@engineer",
-      "slot:secondary@engineer"
-    ],
-    "icon": "/assets/crew/items/r001/icons/repair-tool.png"
-  },
-  {
-    "id": "crew/items/r001/rifle",
-    "name": "Rifle",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/items/r001/rifle.glb",
-    "triangles": 7264,
-    "materials": [
-      "slot:accent@orion",
-      "slot:dark@orion",
-      "slot:emit_a@orion",
-      "slot:glass@orion",
-      "slot:grip@orion",
-      "slot:metal@orion",
-      "slot:primary@orion",
-      "slot:secondary@orion",
-      "slot:trim@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/rifle.png"
-  },
-  {
-    "id": "crew/items/r001/sample-scanner",
-    "name": "Sample scanner",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/items/r001/sample-scanner.glb",
-    "triangles": 1978,
-    "materials": [
-      "slot:dark@orion",
-      "slot:emit_a@orion",
-      "slot:glass@orion",
-      "slot:metal@orion",
-      "slot:primary@orion",
-      "slot:secondary@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/sample-scanner.png"
-  },
-  {
-    "id": "crew/items/r001/scanner",
-    "name": "Scanner",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/items/r001/scanner.glb",
-    "triangles": 3312,
-    "materials": [
-      "slot:accent@orion",
-      "slot:dark@orion",
-      "slot:emit_a@orion+scanner",
-      "slot:grip@orion",
-      "slot:metal@orion",
-      "slot:primary@orion",
-      "slot:secondary@orion",
-      "slot:trim@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/scanner.png"
-  },
-  {
-    "id": "crew/items/r001/shield-emitter",
-    "name": "Shield emitter",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/items/r001/shield-emitter.glb",
-    "triangles": 3202,
-    "materials": [
-      "slot:dark@orion",
-      "slot:emit_a@orion",
-      "slot:grip@orion",
-      "slot:primary@orion",
-      "slot:secondary@orion",
-      "slot:trim@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/shield-emitter.png"
-  },
-  {
-    "id": "crew/items/r001/shield-pack",
-    "name": "Shield pack",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/items/r001/shield-pack.glb",
-    "triangles": 3070,
-    "materials": [
-      "slot:dark@orion",
-      "slot:emit_a@orion",
-      "slot:primary@orion",
-      "slot:secondary@orion",
-      "slot:trim@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/shield-pack.png"
-  },
-  {
-    "id": "crew/items/r001/shotgun",
-    "name": "Shotgun",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/items/r001/shotgun.glb",
-    "triangles": 7512,
-    "materials": [
-      "slot:accent@orion",
-      "slot:dark@orion",
-      "slot:emit_b@orion",
-      "slot:grip@orion",
-      "slot:metal@orion",
-      "slot:primary@orion",
-      "slot:secondary@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/shotgun.png"
-  },
-  {
-    "id": "crew/items/r001/smg",
-    "name": "Smg",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/items/r001/smg.glb",
-    "triangles": 6108,
-    "materials": [
-      "slot:accent@orion",
-      "slot:dark@orion",
-      "slot:emit_a@orion",
-      "slot:grip@orion",
-      "slot:metal@orion",
-      "slot:primary@orion",
-      "slot:secondary@orion",
-      "slot:trim@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/smg.png"
-  },
-  {
-    "id": "crew/items/r001/stun-gun",
-    "name": "Stun gun",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/items/r001/stun-gun.glb",
-    "triangles": 4044,
-    "materials": [
-      "slot:accent@orion",
-      "slot:dark@orion",
-      "slot:emit_a@orion+stun-gun",
-      "slot:grip@orion",
-      "slot:metal@orion",
-      "slot:primary@orion",
-      "slot:secondary@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/stun-gun.png"
-  },
-  {
-    "id": "crew/items/r001/utility-cutter",
-    "name": "Utility cutter",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/items/r001/utility-cutter.glb",
-    "triangles": 3210,
-    "materials": [
-      "slot:dark@engineer",
-      "slot:emit_b@engineer",
-      "slot:glass@engineer",
-      "slot:primary@engineer",
-      "slot:secondary@engineer",
-      "slot:trim@engineer"
-    ],
-    "icon": "/assets/crew/items/r001/icons/utility-cutter.png"
-  },
-  {
-    "id": "crew/items/r001/welder",
-    "name": "Welder",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/items/r001/welder.glb",
-    "triangles": 3632,
-    "materials": [
-      "slot:dark@engineer",
-      "slot:emit_b@engineer",
-      "slot:grip@engineer",
-      "slot:metal@engineer",
-      "slot:primary@engineer",
-      "slot:secondary@engineer"
-    ],
-    "icon": "/assets/crew/items/r001/icons/welder.png"
-  },
-  {
-    "id": "crew/items/r001/wrench",
-    "name": "Wrench",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/items/r001/wrench.glb",
-    "triangles": 1744,
-    "materials": [
-      "slot:dark@orion",
-      "slot:emit_a@orion",
-      "slot:emit_b@orion",
-      "slot:metal@orion",
-      "slot:primary@orion",
-      "slot:secondary@orion",
-      "slot:trim@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/wrench.png"
   },
   {
     "id": "crew/legendary-guns-r001/items/legend_am20_headland",
@@ -26873,22 +27977,6 @@
     ]
   },
   {
-    "id": "crew/study-v2-r003/items/baton",
-    "name": "Baton",
-    "group": "Equipment",
-    "category": "Hand equipment",
-    "path": "/assets/crew/study-v2-r003/items/baton.glb",
-    "triangles": 704,
-    "materials": [
-      "slot:accent@orion",
-      "slot:dark@orion.001",
-      "slot:emit_a@orion",
-      "slot:primary@orion",
-      "slot:secondary@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/baton.png"
-  },
-  {
     "id": "crew/study-v2-r003/items/beam_rifle",
     "name": "Beam rifle",
     "group": "Equipment",
@@ -26902,23 +27990,7 @@
       "slot:primary@orion",
       "slot:secondary@orion"
     ],
-    "icon": "/assets/crew/items/r001/icons/beam-rifle.png"
-  },
-  {
-    "id": "crew/study-v2-r003/items/cargo_box",
-    "name": "Cargo box",
-    "group": "Equipment",
-    "category": "Supplies",
-    "path": "/assets/crew/study-v2-r003/items/cargo_box.glb",
-    "triangles": 792,
-    "materials": [
-      "slot:accent@orion",
-      "slot:dark@orion.001",
-      "slot:emit_a@orion",
-      "slot:primary@orion",
-      "slot:secondary@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/cargo-box.png"
+    "icon": "/assets/crew/field-items-r001/icons/beam_rifle.png"
   },
   {
     "id": "crew/study-v2-r003/items/compact_carbine",
@@ -26936,90 +28008,7 @@
       "slot:primary@orion",
       "slot:secondary@orion"
     ],
-    "icon": "/assets/crew/items/r001/icons/compact-carbine.png"
-  },
-  {
-    "id": "crew/study-v2-r003/items/data_pad",
-    "name": "Data pad",
-    "group": "Equipment",
-    "category": "Handheld devices",
-    "path": "/assets/crew/study-v2-r003/items/data_pad.glb",
-    "triangles": 696,
-    "materials": [
-      "slot:accent@orion",
-      "slot:dark@orion.001",
-      "slot:emit_a@orion",
-      "slot:primary@orion",
-      "slot:secondary@orion",
-      "slot:trim@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/data-pad.png"
-  },
-  {
-    "id": "crew/study-v2-r003/items/drone",
-    "name": "Drone",
-    "group": "Equipment",
-    "category": "Deployables",
-    "path": "/assets/crew/study-v2-r003/items/drone.glb",
-    "triangles": 1748,
-    "materials": [
-      "slot:accent@orion",
-      "slot:dark@orion.001",
-      "slot:emit_a@orion",
-      "slot:emit_b@orion",
-      "slot:primary@orion",
-      "slot:secondary@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/drone.png"
-  },
-  {
-    "id": "crew/study-v2-r003/items/flashlight",
-    "name": "Flashlight",
-    "group": "Equipment",
-    "category": "Tools",
-    "path": "/assets/crew/study-v2-r003/items/flashlight.glb",
-    "triangles": 996,
-    "materials": [
-      "slot:accent@orion",
-      "slot:dark@orion.001",
-      "slot:emit_a@orion",
-      "slot:emit_b@orion",
-      "slot:metal@orion",
-      "slot:secondary@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/flashlight.png"
-  },
-  {
-    "id": "crew/study-v2-r003/items/grapple",
-    "name": "Grapple",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/study-v2-r003/items/grapple.glb",
-    "triangles": 2224,
-    "materials": [
-      "slot:dark@orion.001",
-      "slot:emit_a@orion",
-      "slot:metal@orion",
-      "slot:primary@orion",
-      "slot:secondary@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/grapple.png"
-  },
-  {
-    "id": "crew/study-v2-r003/items/grenade",
-    "name": "Grenade",
-    "group": "Equipment",
-    "category": "Deployables",
-    "path": "/assets/crew/study-v2-r003/items/grenade.glb",
-    "triangles": 444,
-    "materials": [
-      "slot:dark@orion.001",
-      "slot:emit_a@orion",
-      "slot:metal@orion",
-      "slot:primary@orion",
-      "slot:secondary@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/grenade.png"
+    "icon": "/assets/crew/field-items-r001/icons/compact_carbine.png"
   },
   {
     "id": "crew/study-v2-r003/items/heavy_gun",
@@ -27037,7 +28026,7 @@
       "slot:primary@orion",
       "slot:secondary@orion"
     ],
-    "icon": "/assets/crew/items/r001/icons/heavy-gun.png"
+    "icon": "/assets/crew/field-items-r001/icons/heavy_gun.png"
   },
   {
     "id": "crew/study-v2-r003/items/heavy_gun_marine",
@@ -27053,8 +28042,7 @@
       "slot:glass@orion",
       "slot:primary@orion",
       "slot:secondary@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/heavy-gun.png"
+    ]
   },
   {
     "id": "crew/study-v2-r003/items/holo_book",
@@ -27111,74 +28099,6 @@
     ]
   },
   {
-    "id": "crew/study-v2-r003/items/med_kit",
-    "name": "Med kit",
-    "group": "Equipment",
-    "category": "Supplies",
-    "path": "/assets/crew/study-v2-r003/items/med_kit.glb",
-    "triangles": 1328,
-    "materials": [
-      "slot:accent@orion",
-      "slot:dark@orion.001",
-      "slot:emit_a@orion",
-      "slot:metal@orion",
-      "slot:primary@orion",
-      "slot:secondary@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/medkit.png"
-  },
-  {
-    "id": "crew/study-v2-r003/items/medgun",
-    "name": "Medgun",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/study-v2-r003/items/medgun.glb",
-    "triangles": 992,
-    "materials": [
-      "slot:accent@orion",
-      "slot:dark@orion.001",
-      "slot:emit_a@orion",
-      "slot:emit_b@orion",
-      "slot:glass@orion",
-      "slot:metal@orion",
-      "slot:primary@orion",
-      "slot:secondary@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/medgun.png"
-  },
-  {
-    "id": "crew/study-v2-r003/items/mining_drill",
-    "name": "Mining drill",
-    "group": "Equipment",
-    "category": "Tools",
-    "path": "/assets/crew/study-v2-r003/items/mining_drill.glb",
-    "triangles": 1532,
-    "materials": [
-      "slot:accent@orion",
-      "slot:dark@orion.001",
-      "slot:emit_b@orion",
-      "slot:metal@orion",
-      "slot:primary@orion",
-      "slot:secondary@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/mining-drill.png"
-  },
-  {
-    "id": "crew/study-v2-r003/items/multi_tool",
-    "name": "Multi-tool",
-    "group": "Equipment",
-    "category": "Tools",
-    "path": "/assets/crew/study-v2-r003/items/multi_tool.glb",
-    "triangles": 1696,
-    "materials": [
-      "slot:dark@orion.001",
-      "slot:emit_a@orion",
-      "slot:primary@orion",
-      "slot:secondary@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/multi-tool.png"
-  },
-  {
     "id": "crew/study-v2-r003/items/pistol",
     "name": "Pistol",
     "group": "Equipment",
@@ -27194,7 +28114,7 @@
       "slot:primary@orion",
       "slot:secondary@orion"
     ],
-    "icon": "/assets/crew/items/r001/icons/pistol.png"
+    "icon": "/assets/crew/field-items-r001/icons/pistol.png"
   },
   {
     "id": "crew/study-v2-r003/items/rail_rifle",
@@ -27211,23 +28131,7 @@
       "slot:primary@orion",
       "slot:secondary@orion"
     ],
-    "icon": "/assets/crew/items/r001/icons/rail-rifle.png"
-  },
-  {
-    "id": "crew/study-v2-r003/items/repair_tool",
-    "name": "Repair tool",
-    "group": "Equipment",
-    "category": "Tools",
-    "path": "/assets/crew/study-v2-r003/items/repair_tool.glb",
-    "triangles": 884,
-    "materials": [
-      "slot:dark@orion.001",
-      "slot:emit_a@orion",
-      "slot:metal@orion",
-      "slot:primary@orion",
-      "slot:secondary@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/repair-tool.png"
+    "icon": "/assets/crew/field-items-r001/icons/rail_rifle.png"
   },
   {
     "id": "crew/study-v2-r003/items/rifle",
@@ -27243,7 +28147,7 @@
       "slot:primary@orion",
       "slot:secondary@orion"
     ],
-    "icon": "/assets/crew/items/r001/icons/rifle.png"
+    "icon": "/assets/crew/field-items-r001/icons/rifle.png"
   },
   {
     "id": "crew/study-v2-r003/items/rifle_security",
@@ -27260,8 +28164,7 @@
       "slot:metal@orion",
       "slot:primary@orion",
       "slot:secondary@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/rifle.png"
+    ]
   },
   {
     "id": "crew/study-v2-r003/items/salvage_claw",
@@ -27276,41 +28179,7 @@
       "slot:metal@orion",
       "slot:primary@orion",
       "slot:secondary@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/grapple.png"
-  },
-  {
-    "id": "crew/study-v2-r003/items/sample_scanner",
-    "name": "Sample scanner",
-    "group": "Equipment",
-    "category": "Tools",
-    "path": "/assets/crew/study-v2-r003/items/sample_scanner.glb",
-    "triangles": 1672,
-    "materials": [
-      "slot:accent@orion",
-      "slot:dark@orion.001",
-      "slot:emit_a@orion",
-      "slot:emit_b@orion",
-      "slot:primary@orion",
-      "slot:secondary@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/sample-scanner.png"
-  },
-  {
-    "id": "crew/study-v2-r003/items/scanner",
-    "name": "Scanner",
-    "group": "Equipment",
-    "category": "Handheld devices",
-    "path": "/assets/crew/study-v2-r003/items/scanner.glb",
-    "triangles": 904,
-    "materials": [
-      "slot:dark@orion.001",
-      "slot:emit_a@orion",
-      "slot:emit_b@orion",
-      "slot:primary@orion",
-      "slot:secondary@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/scanner.png"
+    ]
   },
   {
     "id": "crew/study-v2-r003/items/scanner_ring",
@@ -27345,38 +28214,6 @@
     ]
   },
   {
-    "id": "crew/study-v2-r003/items/shield_emitter",
-    "name": "Shield emitter",
-    "group": "Equipment",
-    "category": "Handheld devices",
-    "path": "/assets/crew/study-v2-r003/items/shield_emitter.glb",
-    "triangles": 1096,
-    "materials": [
-      "slot:dark@orion.001",
-      "slot:emit_a@orion",
-      "slot:primary@orion",
-      "slot:secondary@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/shield-emitter.png"
-  },
-  {
-    "id": "crew/study-v2-r003/items/shield_pack",
-    "name": "Shield pack",
-    "group": "Equipment",
-    "category": "Packs",
-    "path": "/assets/crew/study-v2-r003/items/shield_pack.glb",
-    "triangles": 1132,
-    "materials": [
-      "slot:accent@orion",
-      "slot:dark@orion.001",
-      "slot:emit_a@orion",
-      "slot:emit_b@orion",
-      "slot:metal@orion",
-      "slot:secondary@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/shield-pack.png"
-  },
-  {
     "id": "crew/study-v2-r003/items/shotgun",
     "name": "Shotgun",
     "group": "Equipment",
@@ -27392,7 +28229,7 @@
       "slot:primary@orion",
       "slot:secondary@orion"
     ],
-    "icon": "/assets/crew/items/r001/icons/shotgun.png"
+    "icon": "/assets/crew/field-items-r001/icons/shotgun.png"
   },
   {
     "id": "crew/study-v2-r003/items/smg",
@@ -27410,57 +28247,7 @@
       "slot:primary@orion",
       "slot:secondary@orion"
     ],
-    "icon": "/assets/crew/items/r001/icons/smg.png"
-  },
-  {
-    "id": "crew/study-v2-r003/items/stun_gun",
-    "name": "Stun gun",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/study-v2-r003/items/stun_gun.glb",
-    "triangles": 1280,
-    "materials": [
-      "slot:accent@orion",
-      "slot:dark@orion.001",
-      "slot:emit_a@orion",
-      "slot:emit_b@orion",
-      "slot:primary@orion",
-      "slot:secondary@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/stun-gun.png"
-  },
-  {
-    "id": "crew/study-v2-r003/items/utility_cutter",
-    "name": "Utility cutter",
-    "group": "Equipment",
-    "category": "Hand equipment",
-    "path": "/assets/crew/study-v2-r003/items/utility_cutter.glb",
-    "triangles": 396,
-    "materials": [
-      "slot:dark@orion.001",
-      "slot:emit_a@orion",
-      "slot:emit_b@orion",
-      "slot:primary@orion",
-      "slot:secondary@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/utility-cutter.png"
-  },
-  {
-    "id": "crew/study-v2-r003/items/welder",
-    "name": "Welder",
-    "group": "Equipment",
-    "category": "Tools",
-    "path": "/assets/crew/study-v2-r003/items/welder.glb",
-    "triangles": 2196,
-    "materials": [
-      "slot:dark@orion.001",
-      "slot:emit_a@orion",
-      "slot:emit_b@orion",
-      "slot:metal@orion",
-      "slot:primary@orion",
-      "slot:secondary@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/welder.png"
+    "icon": "/assets/crew/field-items-r001/icons/smg.png"
   },
   {
     "id": "crew/study-v2-r003/items/welding_torch",
@@ -27476,22 +28263,7 @@
       "slot:metal@orion",
       "slot:primary@orion",
       "slot:secondary@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/welder.png"
-  },
-  {
-    "id": "crew/study-v2-r003/items/wrench",
-    "name": "Wrench",
-    "group": "Equipment",
-    "category": "Hand equipment",
-    "path": "/assets/crew/study-v2-r003/items/wrench.glb",
-    "triangles": 1144,
-    "materials": [
-      "slot:dark@orion.001",
-      "slot:emit_a@orion",
-      "slot:primary@orion"
-    ],
-    "icon": "/assets/crew/items/r001/icons/wrench.png"
+    ]
   },
   {
     "id": "crew/study-v2-r003/parts/armor/armor.back.t0@all",
@@ -32002,214 +32774,6 @@
       "crew.suit_primary",
       "crew.suit_secondary"
     ]
-  },
-  {
-    "id": "equipment/carbine",
-    "name": "Carbine",
-    "group": "Equipment",
-    "category": "Equipment models",
-    "path": "/assets/equipment/carbine.glb",
-    "triangles": 2864,
-    "materials": [
-      "equipment.burgundy",
-      "equipment.copper",
-      "equipment.cyan",
-      "equipment.indigo",
-      "equipment.porcelain",
-      "equipment.rubber",
-      "equipment.steel"
-    ],
-    "icon": "/assets/equipment/icons/carbine.png"
-  },
-  {
-    "id": "equipment/compact-pistol",
-    "name": "Compact pistol",
-    "group": "Equipment",
-    "category": "Equipment models",
-    "path": "/assets/equipment/compact-pistol.glb",
-    "triangles": 1332,
-    "materials": [
-      "equipment.burgundy",
-      "equipment.copper",
-      "equipment.cyan",
-      "equipment.indigo",
-      "equipment.porcelain",
-      "equipment.rubber",
-      "equipment.steel"
-    ],
-    "icon": "/assets/equipment/icons/compact-pistol.png"
-  },
-  {
-    "id": "equipment/heavy-handgun",
-    "name": "Heavy handgun",
-    "group": "Equipment",
-    "category": "Equipment models",
-    "path": "/assets/equipment/heavy-handgun.glb",
-    "triangles": 1528,
-    "materials": [
-      "equipment.burgundy",
-      "equipment.copper",
-      "equipment.cyan",
-      "equipment.indigo",
-      "equipment.porcelain",
-      "equipment.rubber",
-      "equipment.steel"
-    ],
-    "icon": "/assets/equipment/icons/heavy-handgun.png"
-  },
-  {
-    "id": "equipment/long-rifle",
-    "name": "Long rifle",
-    "group": "Equipment",
-    "category": "Equipment models",
-    "path": "/assets/equipment/long-rifle.glb",
-    "triangles": 3060,
-    "materials": [
-      "equipment.burgundy",
-      "equipment.copper",
-      "equipment.cyan",
-      "equipment.indigo",
-      "equipment.porcelain",
-      "equipment.rubber",
-      "equipment.steel"
-    ],
-    "icon": "/assets/equipment/icons/long-rifle.png"
-  },
-  {
-    "id": "equipment/medkit",
-    "name": "Medkit",
-    "group": "Equipment",
-    "category": "Equipment models",
-    "path": "/assets/equipment/medkit.glb",
-    "triangles": 680,
-    "materials": [
-      "equipment.burgundy",
-      "equipment.copper",
-      "equipment.indigo",
-      "equipment.porcelain",
-      "equipment.rubber",
-      "equipment.steel"
-    ],
-    "icon": "/assets/equipment/icons/medkit.png"
-  },
-  {
-    "id": "equipment/plasma-cutter",
-    "name": "Plasma cutter",
-    "group": "Equipment",
-    "category": "Equipment models",
-    "path": "/assets/equipment/plasma-cutter.glb",
-    "triangles": 1008,
-    "materials": [
-      "equipment.burgundy",
-      "equipment.copper",
-      "equipment.cyan",
-      "equipment.indigo",
-      "equipment.porcelain",
-      "equipment.rubber",
-      "equipment.steel"
-    ],
-    "icon": "/assets/equipment/icons/plasma-cutter.png"
-  },
-  {
-    "id": "equipment/power-cell",
-    "name": "Power cell",
-    "group": "Equipment",
-    "category": "Equipment models",
-    "path": "/assets/equipment/power-cell.glb",
-    "triangles": 328,
-    "materials": [
-      "equipment.burgundy",
-      "equipment.copper",
-      "equipment.cyan",
-      "equipment.steel"
-    ],
-    "icon": "/assets/equipment/icons/power-cell.png"
-  },
-  {
-    "id": "equipment/resource-canister",
-    "name": "Resource canister",
-    "group": "Equipment",
-    "category": "Equipment models",
-    "path": "/assets/equipment/resource-canister.glb",
-    "triangles": 720,
-    "materials": [
-      "equipment.burgundy",
-      "equipment.cyan",
-      "equipment.indigo",
-      "equipment.rubber",
-      "equipment.steel"
-    ],
-    "icon": "/assets/equipment/icons/resource-canister.png"
-  },
-  {
-    "id": "equipment/sample-scanner",
-    "name": "Sample scanner",
-    "group": "Equipment",
-    "category": "Equipment models",
-    "path": "/assets/equipment/sample-scanner.glb",
-    "triangles": 896,
-    "materials": [
-      "equipment.copper",
-      "equipment.cyan",
-      "equipment.indigo",
-      "equipment.porcelain",
-      "equipment.rubber",
-      "equipment.steel"
-    ],
-    "icon": "/assets/equipment/icons/sample-scanner.png"
-  },
-  {
-    "id": "equipment/shield-backpack",
-    "name": "Shield backpack",
-    "group": "Equipment",
-    "category": "Equipment models",
-    "path": "/assets/equipment/shield-backpack.glb",
-    "triangles": 912,
-    "materials": [
-      "equipment.burgundy",
-      "equipment.copper",
-      "equipment.cyan",
-      "equipment.indigo",
-      "equipment.porcelain",
-      "equipment.rubber",
-      "equipment.steel"
-    ]
-  },
-  {
-    "id": "equipment/supply-crate",
-    "name": "Supply crate",
-    "group": "Equipment",
-    "category": "Equipment models",
-    "path": "/assets/equipment/supply-crate.glb",
-    "triangles": 3032,
-    "materials": [
-      "equipment.amber",
-      "equipment.burgundy",
-      "equipment.copper",
-      "equipment.cyan",
-      "equipment.indigo",
-      "equipment.porcelain",
-      "equipment.rubber",
-      "equipment.steel"
-    ],
-    "icon": "/assets/equipment/icons/supply-crate.png"
-  },
-  {
-    "id": "equipment/utility-backpack",
-    "name": "Utility backpack",
-    "group": "Equipment",
-    "category": "Equipment models",
-    "path": "/assets/equipment/utility-backpack.glb",
-    "triangles": 1000,
-    "materials": [
-      "equipment.burgundy",
-      "equipment.copper",
-      "equipment.cyan",
-      "equipment.indigo",
-      "equipment.porcelain",
-      "equipment.rubber"
-    ],
-    "icon": "/assets/equipment/icons/utility-backpack.png"
   },
   {
     "id": "factory/conveyor/r001/stock-1",

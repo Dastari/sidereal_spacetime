@@ -11,6 +11,11 @@ import {
   type StationOpening,
   type StationPassages,
 } from "@sidereal/sim/station-structure";
+import {
+  stationDoorDrive,
+  stationPowerAnswers,
+  type StationSectionState,
+} from "@sidereal/sim/station-sections";
 import { visibleStationRooms } from "@sidereal/sim/station-visibility";
 import {
   createStationClock,
@@ -20,6 +25,7 @@ import {
   type StationDoorRow,
   type StationGateRow,
   type StationLiftRow,
+  type StationStanding,
 } from "@sidereal/sim/station-ways-client";
 import type { BerthPassages } from "@sidereal/sim/station-berth-floor";
 import { liftOf } from "@sidereal/sim/station-ways";
@@ -52,6 +58,8 @@ export interface StationWaysState {
   doors: readonly StationDoorRow[];
   lifts: readonly StationLiftRow[];
   gates: readonly StationGateRow[];
+  /** Sections of the station that do not have all their power. */
+  sections?: readonly StationSectionState[];
 }
 
 /** Kinds of opening whose portal and leaves are drawn here. */
@@ -152,6 +160,9 @@ export function createStationWaysLink(
       all: readonly Float32Array[];
     } = { parts: [], all: [] };
 
+  const power = stationPowerAnswers(plan, (sectionId) =>
+    rows?.sections?.find((s) => s.sectionId === sectionId),
+  );
   function read(next: StationWaysState) {
     if (next === rows) return;
     const { doors, lifts, gates } = next;
@@ -229,6 +240,9 @@ export function createStationWaysLink(
         received,
         { deck: feet.deck, x: at.x, y: at.y },
         now,
+        next.sections?.length
+          ? (id) => stationDoorDrive(power.door(id), now) === "crank"
+          : undefined,
       );
     },
     moment: ({ x, y }: At): StationMoment => {
@@ -236,8 +250,20 @@ export function createStationWaysLink(
       return { station, live, now, deck, linkId, x, y };
     },
     /** Walls, doors and shafts of the deck under the feet, for prediction. */
-    walkFrame: (dt: number, berths?: BerthPassages) =>
-      footing.frame(station, stationId, live, now, Math.min(dt, 1), berths),
+    walkFrame: (
+      dt: number,
+      berths?: BerthPassages,
+      standing?: StationStanding,
+    ) =>
+      footing.frame(
+        station,
+        stationId,
+        live,
+        now,
+        Math.min(dt, 1),
+        berths,
+        standing,
+      ),
     /** After the walk: the floor under the body where it is drawn. */
     settle(displayed: At) {
       if (rows)

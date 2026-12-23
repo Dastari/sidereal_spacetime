@@ -13,7 +13,11 @@ import { saveShipMotion } from "./ship-place";
 import { recordSpawn } from "./lifecycle";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
-import { prefabById } from "@sidereal/content/prefabs";
+import {
+  FED_SENTINEL,
+  prefabById,
+  WATCH_SHIPS,
+} from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
   prefabStats,
@@ -48,6 +52,7 @@ import {
 } from "./construction-flight-dirty";
 import { installPrefabPower } from "./ship-power";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
+import { shipMotionOf } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 export type PrefabCharacterRow = NonNullable<
@@ -130,11 +135,12 @@ export function installPrefabShip(
   const revision = options.instanceRevision ?? 1n;
   if (revision < 1n) throw Error("Positive instance revision required");
   const seeds = [...(options.reuseIds ?? [])];
-  // An uncrewed station belongs to the authority and has no character,
-  // player grants, admission, helm lease or personal storage.
+  // An uncrewed station or patrol ship belongs to the authority and has no
+  // character, player grants, admission, helm lease or personal storage.
   if (
     !actor &&
-    (options.boardActor !== false || request.prefabId !== "fed.s.sentinel")
+    (options.boardActor !== false ||
+      ![FED_SENTINEL, ...WATCH_SHIPS].some(({ id }) => id === request.prefabId))
   )
     throw Error("Invalid uncrewed platform");
   const owner = actor?.owner ?? ctx.databaseIdentity;
@@ -283,7 +289,7 @@ export function installPrefabShip(
   const heading = request.pose.kind === "at" ? request.pose.heading : 0;
   ctx.db.ship.id.update({ ...ship, name, heading });
   if (heading) {
-    const motion = ctx.db.shipWorldMotion.shipId.find(shipId)!;
+    const motion = shipMotionOf(ctx.db, shipId)!;
     saveShipMotion(ctx.db, { ...motion, heading });
   }
 

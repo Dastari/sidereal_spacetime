@@ -21,6 +21,9 @@ import {
   type ItemPin,
 } from "@sidereal/sim/pinned-definitions";
 
+import { rolledWeapon } from "@sidereal/sim/item-rolls";
+import { rollOf } from "./item-gear";
+
 type Db = Pick<ViewCtx<InferSchema<typeof world>>, "db">["db"];
 type Instance = { id: string; definitionId: string };
 export type PinnedItemDefinitions = ReturnType<typeof itemDefinitions>;
@@ -76,12 +79,14 @@ export function itemDefinitions(ctx: { db: Db }) {
       );
     return d;
   };
-  const weapon = (instance: Instance): WeaponDefinition | undefined =>
-    resolveWeaponDefinition(
+  const weapon = (instance: Instance): WeaponDefinition | undefined => {
+    const w = resolveWeaponDefinition(
       reader,
       instance.definitionId,
       pinOf(instance).weaponRevision,
     );
+    return w && rolledWeapon(w, rollOf(ctx.db, instance));
+  };
   const find = (instance: Instance): InventoryDefinition | undefined =>
     resolveItemDefinition(
       reader,
@@ -144,6 +149,7 @@ export function commitPin(
   ctx: { db: WriteDb; timestamp: { microsSinceUnixEpoch: bigint } },
   defs: PinnedItemDefinitions,
   itemId: string,
+  source = "created",
 ) {
   const pin = defs.staged(itemId);
   if (!pin) throw new SenderError("New item instance has no staged pin");
@@ -152,7 +158,7 @@ export function commitPin(
     definitionId: pin.definitionId,
     itemRevision: pin.itemRevision,
     weaponRevision: pin.weaponRevision,
-    source: "created",
+    source,
     pinnedMicros: ctx.timestamp.microsSinceUnixEpoch,
   });
 }

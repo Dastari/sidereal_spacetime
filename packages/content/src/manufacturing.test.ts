@@ -1,6 +1,9 @@
+import { shipPart } from "./ship-part-items";
 import { FACTORY_PROFILES, transportFor } from "./factory";
 import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
+import { FACTORY_GOODS_IDS } from "./factory-goods";
+import { factionUnique } from "./faction-uniques";
 import { INVENTORY_DEFINITIONS } from "./inventory";
 import { buildShipComponentCatalog } from "./ship-components-source";
 import { FED_SENTINEL, PREFAB_SHIPS } from "./prefabs/index";
@@ -14,12 +17,24 @@ const catalog = manufacturingCatalog();
 describe("industrial catalogue", () => {
   it("resolves all equipment, ammunition, armour and prefabs through working facilities", () => {
     for (const [prefix, items] of [
-      ["item", INVENTORY_DEFINITIONS],
+      // Faction Uniques have no recipe. Crated ship parts are made as the components below.
+      [
+        "item",
+        INVENTORY_DEFINITIONS.filter(
+          (d) => !factionUnique(d.id) && !shipPart(d.id),
+        ),
+      ],
       ["component", buildShipComponentCatalog().components],
       ["ship", [...PREFAB_SHIPS, FED_SENTINEL]],
     ] as const)
       for (const item of items) {
-        const product = catalog.get(prefix + ":" + item.id)!;
+        // Ore is dug and metal is smelted: a product, not a made-up part.
+        const goods = FACTORY_GOODS_IDS.includes(item.id);
+        const product = catalog.get(goods ? item.id : prefix + ":" + item.id)!;
+        if (goods) {
+          expect("massKg" in item && item.massKg).toBe(product.massKg);
+          continue;
+        }
         expect(product.recipe).toBeDefined();
         if ("massKg" in item) expect(product.massKg).toBe(item.massKg);
       }

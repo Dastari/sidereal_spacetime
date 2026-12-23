@@ -7,6 +7,9 @@ import { gunItem } from "./gun-items";
 import iconCatalog from "./item-icons.catalog.json";
 import { INVENTORY_DEFINITIONS } from "./inventory";
 import { itemModel, itemModelIcon } from "./item-models";
+import partIconCatalog from "./ship-part-icons.catalog.json";
+import { shipPart } from "./ship-part-items";
+import { provision } from "./provisions";
 import { SHIP_AMMO_DEFINITIONS } from "./ship-ammunition";
 import { AMMO_ITEM_IDS } from "./weapon-ammunition";
 
@@ -22,10 +25,13 @@ const icons: Record<string, { sha256: string; model: string }> =
 const modelled = INVENTORY_DEFINITIONS.map((d) => ({ d, m: itemModel(d)! }));
 
 describe("one model per item", () => {
-  it("gives every item a model, except clothing drawn from the worn parts", () => {
+  // Clothing is drawn from the worn parts, food in code.
+  it("gives every item a model, except clothing and food", () => {
     const without = modelled.filter(({ m }) => !m).map(({ d }) => d);
     expect(
-      without.filter((d) => !d.wardrobeId && !d.characterComponentId),
+      without.filter(
+        (d) => !d.wardrobeId && !d.characterComponentId && !provision(d.id),
+      ),
     ).toEqual([]);
   });
 
@@ -50,19 +56,70 @@ describe("one model per item", () => {
     }
   });
 
+  it("shows an item from before its definition named a model as the model of today", () => {
+    for (const { d, m } of modelled) {
+      if (!d.crewItemId) continue;
+      const old = { ...d, crewItemId: undefined, iconUrl: undefined };
+      expect(itemModel(old)?.near, d.id).toBe(m.near);
+      expect(itemModelIcon(old), d.id).toBe(m.icon);
+    }
+  });
+
   it("bakes each picture from the model it stands for", () => {
     for (const { d, m } of modelled) {
-      // The backpack's picture is on the sheet of worn gear; a packed box shows its contents. Our
-      // own guns come with pictures of their own.
-      if (!m?.key || m.packed || gunItem(d.id)) continue;
+      // Our own guns come with pictures of their own.
+      if (!m || gunItem(d.id) || shipPart(d.id)) continue;
       expect(m.icon, `${d.id} has no picture of its model`).toBeDefined();
       expect(sha(file(m.icon!)), d.id).toBe(icons[m.key].sha256);
       expect(
         icons[m.key].model,
         `${d.id}: run scripts/build_item_icons.py`,
-      ).toBe(m.item!.files.lod0.sha256);
+      ).toBe(sha(file(m.near)));
       expect(itemModelIcon(d)).toBe(m.icon);
     }
+  });
+
+  it("shows each ship part as itself, from the model that the ships use", () => {
+    const kit = JSON.parse(
+      readFileSync(
+        repo + "packages/render/src/prefab-ship/orbital-kit.json",
+        "utf8",
+      ),
+    ) as { pieces: { id: string; sha256: string }[] };
+    const models = new Map(
+      kit.pieces.map((p) => [p.id.replace(/^(drive|module)\./, ""), p.sha256]),
+    );
+    const pins: Record<string, { sha256: string; model: string }> =
+      partIconCatalog.parts;
+    const parts = modelled.flatMap(({ d, m }) => {
+      const part = shipPart(d.id);
+      return part ? [{ d, m, id: part.id }] : [];
+    });
+    expect(parts.map((p) => p.id).sort()).toEqual(Object.keys(pins).sort());
+    for (const { d, m, id } of parts) {
+      expect(sha(file(m.icon!)), id).toBe(pins[id].sha256);
+      expect(
+        pins[id].model,
+        `${id}: run scripts/build_ship_part_icons.py`,
+      ).toBe(models.get(id));
+      expect(itemModelIcon(d)).toBe(m.icon);
+      // Lying about, it is still a crate.
+      expect(m.key).toBe("item.cargo_box");
+    }
+    expect(new Set(parts.map((p) => p.m.icon)).size).toBe(parts.length);
+    expect(
+      readdirSync(repo + "assets/runtime/ship-components/icons-r001").sort(),
+    ).toEqual(parts.map((p) => p.id + ".webp").sort());
+  });
+
+  it("never asks for a removed picture of the first set", () => {
+    // Saved items can carry the old address of their own or of another item.
+    const saved = "/assets/crew/items/r001/icons/grid/medkit.png?revision=r001";
+    for (const { d, m } of modelled)
+      if (m?.key && !gunItem(d.id))
+        expect(itemModelIcon({ ...d, iconUrl: saved }), d.id).toBe(m.icon);
+    const own = "/assets/crew/other/picture.png";
+    expect(itemModelIcon({ ...modelled[0].d, iconUrl: own })).toBeUndefined();
   });
 
   it("leaves no unused or second file beside the models", () => {

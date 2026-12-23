@@ -25,10 +25,10 @@ BACKUP_DIR = ROOT / '.runtime/ship-wipe-backups'
 # Must mirror WIPED_SHIP_TABLES in packages/world/src/ship-wipe.ts
 # (checked by packages/world/src/ship-wipe-tooling.test.ts).
 WIPED_SHIP_TABLES = [
-    'ship', 'station', 'ship_world_motion', 'ship_place', 'ship_cell', 'space_contacts', 'construction_instance', 'ship_furnishing_state', 'construction_deck',
+    'ship', 'station', 'ship_world_motion', 'ship_motion', 'ship_place', 'ship_cell', 'space_contacts', 'construction_instance', 'ship_furnishing_state', 'construction_deck',
     'game_ship_access', 'construction_flight_binding', 'construction_flight_station',
     'construction_flight_fitting', 'construction_flight_compiled', 'construction_flight_dirty',
-    'construction_flight_damage_event', 'ship_component_damage', 'ship_voxel_damage', 'ship_repair_bay', 'ship_power_device', 'ship_device_switch', 'ship_power_installation', 'ship_power_state', 'ship_power_level', 'ship_running', 'ship_charge', 'ship_running_order', 'ship_burner_shown', 'ship_fuel_shown', 'ship_tanks_shown', 'ship_jets_shown', 'ship_engines_shown', 'scanner_sight', 'ship_gravity_state', 'ship_systems_state', 'ship_systems_dirty',
+    'construction_flight_damage_event', 'ship_component_damage', 'ship_voxel_damage', 'ship_repair_bay', 'ship_power_device', 'ship_device_switch', 'ship_power_installation', 'ship_power_state', 'ship_power_level', 'ship_running', 'ship_running_dark', 'ship_charge', 'ship_running_order', 'ship_burner_shown', 'ship_fuel_shown', 'ship_tanks_shown', 'ship_jets_shown', 'ship_engines_shown', 'scanner_sight', 'ship_gravity_state', 'ship_systems_state', 'ship_systems_dirty',
     'construction_pilot_seat', 'actuator_output', 'space_body',
     'legacy_body_alias', 'ship_zone_state', 'pilot_layout_receipt', 'construction_door',
     'construction_airlock', 'construction_native_pressure', 'construction_atmosphere', 'prefab_compartment_atmosphere',
@@ -39,6 +39,7 @@ WIPED_SHIP_TABLES = [
     'construction_passenger_grant', 'construction_passenger_visit', 'ship_inventory_grant', 'construction_flight_review',
     'construction_review_origin', 'wayfarer_refit_attachment', 'construction_cargo_assembly',
     'construction_cargo_grid', 'construction_cargo_placement', 'ship_cargo_container', 'station_conveyor_lane', 'instance_inventory_binding',
+    'factory_line', 'factory_run', 'factory_store', 'factory_wake', 'factory_load',
     'construction_location', 'eva_body', 'eva_airlock_cycle', 'world_admission', 'input',
 ]
 # Rows the wipe partially deletes (ship-held) or rewrites (characters, personal kit).

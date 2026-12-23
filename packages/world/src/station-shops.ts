@@ -1,0 +1,688 @@
+/**
+ * Server side of station shops (#490, #244). The client sends what it wants and
+ * the price it saw; price, stock, place, credits and room in the bag are all
+ * decided here, in one transaction with the item and the wallet. The inventory
+ * receipt makes a repeated operation id a no-op.
+ */
+import {
+  SenderError,
+  type Infer,
+  type InferSchema,
+  type ReducerCtx,
+  type ViewCtx,
+} from "spacetimedb/server";
+import type world from "./index";
+import type { inventoryContainer, inventoryItem } from "./inventory-tables";
+import {
+  CHARACTER_CARRY_LIMIT_KG,
+  LIQUID_DENSITY_KG_PER_LITRE,
+  type InventoryDefinition,
+} from "@sidereal/content/inventory";
+import {
+  FREIGHT_SHOP_ID,
+  type ShopOffer,
+  shopOffers,
+  STATION_SHOPS,
+  type StationShop,
+} from "@sidereal/content/station-shops";
+import { shopLayout } from "@sidereal/content/station-shop-layout";
+import {
+  firstInventoryPlacement,
+  inventoryMass,
+  validateInventory,
+} from "@sidereal/sim/inventory";
+import {
+  canReachShop,
+  quotePurchase,
+  resalePrice,
+  shelfNow,
+  SHOP_ITEM_SOURCE,
+  SHOP_REFUSAL_TEXT,
+  shopTakesBack,
+  TEST_ALLOWANCE_CREDITS,
+} from "@sidereal/sim/station-shops";
+import { activeCharacterFor } from "./active-character";
+import { isTestCopy } from "./armoury";
+import { access, transaction } from "./inventory";
+import { commitPin } from "./item-definitions";
+import { rollOf } from "./item-gear";
+import { createRoll } from "./item-rolls";
+import { recordLifecycleEvent } from "./lifecycle";
+import { markShipFlightDirty } from "./construction-flight-dirty";
+import { isShipOperator } from "./ship-operator";
+import { deliverFreight, loadFreight } from "./station-freight";
+import { spendItemUnit } from "./medkit-use";
+import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
+import { stationPower } from "./station-power";
+import { shopPlace, type ShopPlace } from "./station-shop-place";
+
+type Context = ReducerCtx<InferSchema<typeof world>>;
+type ReadContext = Pick<
+  ViewCtx<InferSchema<typeof world>>,
+  "db" | "sender" | "env"
+>;
+type Item = Infer<typeof inventoryItem.rowType>;
+type Container = Infer<typeof inventoryContainer.rowType>;
+type Access = Parameters<Parameters<typeof transaction>[4]>[0];
+type Mutation = { expectedRevision: bigint; operationId: string };
+
+function fail(message: string): never {
+  throw new SenderError(message);
+}
+const shopKeyOf = (stationId: string, shopId: string) =>
+  JSON.stringify([stationId, shopId]);
+/** What a shop sells: a model in one quality. */
+type Ware = { definitionId: string; quality: string };
+const stockIdOf = (stationId: string, shopId: string, ware: Ware) =>
+  JSON.stringify([stationId, shopId, ware.definitionId, ware.quality]);
+
+function reachableShops(place: ShopPlace, definitionId?: string) {
+  return STATION_SHOPS.filter((shop) => {
+    if (shop.planId !== place.plan.id) return false;
+    if (!place.visitor) return true;
+    const layout = shopLayout(place, shop);
+    return !!layout && canReachShop(layout, place.visitor, definitionId);
+  });
+}
+type Customer = Parameters<typeof shopPlace>[1];
+function servedAt(
+  ctx: Context,
+  actor: Customer,
+  shopId: string,
+  definitionId?: string,
+) {
+  const place = shopPlace(ctx, actor);
+  if (!place) fail("There is no shop here");
+  const shop = reachableShops(place, definitionId).find((s) => s.id === shopId);
+  if (!shop) fail("Go to the counter first");
+  return { place, shop };
+}
+/** Why a shop serves nobody now. Shops are the first to go without when a
+ * section of the station has too little power. */
+function shutReason(
+  ctx: ReadContext,
+  place: ShopPlace,
+  shop: StationShop,
+): "closed" | "no-power" | undefined {
+  const row = ctx.db.stationShopState.shopKey.find(
+    shopKeyOf(place.stationId, shop.id),
+  );
+  if (shop.closed || row?.open === false) return "closed";
+  const [room] = shopLayout(place, shop)?.rooms ?? [];
+  return room && stationPower(ctx, place.stationId).room(room).level !== "mains"
+    ? "no-power"
+    : undefined;
+}
+function requireOpen(ctx: Context, place: ShopPlace, shop: StationShop) {
+  const shut = shutReason(ctx, place, shop);
+  if (shut) fail(SHOP_REFUSAL_TEXT[shut]);
+}
+
+/** Change a wallet by a signed amount inside the caller's transaction. */
+function settle(
+  ctx: Context,
+  character: { id: string; owner: Context["sender"] },
+  delta: bigint,
+) {
+  const wallet = ctx.db.characterWallet.characterId.find(character.id);
+  const credits = (wallet?.credits ?? 0n) + delta;
+  if (credits < 0n) fail(SHOP_REFUSAL_TEXT["too-expensive"]);
+  if (credits >= 1n << 64n) fail("Wallet credit overflow");
+  const row = {
+    characterId: character.id,
+    owner: character.owner,
+    credits,
+    revision: (wallet?.revision ?? 0n) + 1n,
+    updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+  };
+  if (wallet) ctx.db.characterWallet.characterId.update(row);
+  else ctx.db.characterWallet.insert(row);
+  return row;
+}
+function putShelf(
+  ctx: Context,
+  stationId: string,
+  shopId: string,
+  { definitionId, quality }: Ware,
+  shelf: { quantity: number; sinceMicros: bigint },
+  full: number,
+) {
+  const id = stockIdOf(stationId, shopId, { definitionId, quality });
+  const old = ctx.db.stationShopStock.id.find(id);
+  if (shelf.quantity >= full) {
+    if (old) ctx.db.stationShopStock.id.delete(id);
+    return;
+  }
+  const row = {
+    id,
+    shopKey: shopKeyOf(stationId, shopId),
+    definitionId,
+    quality,
+    ...shelf,
+  };
+  if (old) ctx.db.stationShopStock.id.update(row);
+  else ctx.db.stationShopStock.insert(row);
+}
+
+/** Put bought units into the bag, then the pockets: first onto matching stacks,
+ * then as new items. All or nothing. `sale` names the sale, so no unit is made twice. */
+function deliver(
+  ctx: Context,
+  a: Access,
+  { definitionId, quality, level }: ShopOffer,
+  quantity: number,
+  sale: string,
+) {
+  const preview = a.defs.preview(definitionId);
+  const maxStack = preview.maxStack ?? 1;
+  const cause = {
+    causationId: a.causationId ?? `shop:${a.actor.id}`,
+    actorId: a.actor.id,
+  };
+  const pack = a.data.items.find((i) => i.equipmentSlot === "back");
+  const packGrid = a.data.containers.find(
+    (c) => !!pack && c.parentItemId === pack.id && c.kind === "grid",
+  );
+  const targets = [packGrid, a.pockets!].filter((c) => !!c).map((c) => c.id);
+  const uuid = () => {
+    const id = ctx.newUuidV4().toString();
+    if (
+      ctx.db.inventoryItem.id.find(id) ||
+      ctx.db.inventoryContainer.id.find(id)
+    )
+      fail("Item identity conflict");
+    return id;
+  };
+  let items: Item[] = [...a.data.items];
+  let containers: Container[] = [...a.data.containers];
+  const grown = new Map<string, Item>();
+  const created: Item[] = [];
+  const inside: Container[] = [];
+  let left = quantity;
+
+  if (maxStack > 1) {
+    const probe = uuid();
+    a.defs.stage(probe, definitionId);
+    const newest = a.defs.pin({ id: probe, definitionId });
+    items = items.map((item) => {
+      const has = item.quantity ?? 1;
+      if (
+        !left ||
+        item.definitionId !== definitionId ||
+        item.equipmentSlot ||
+        !targets.includes(item.containerId) ||
+        has >= maxStack ||
+        // Bought goods in a free stack would vanish with it.
+        isTestCopy(ctx, item.id)
+      )
+        return item;
+      const pin = a.defs.pin(item);
+      if (
+        pin.itemRevision !== newest.itemRevision ||
+        pin.weaponRevision !== newest.weaponRevision
+      )
+        return item;
+      const add = Math.min(left, maxStack - has);
+      left -= add;
+      const next = { ...item, quantity: has + add };
+      grown.set(item.id, next);
+      return next;
+    });
+  }
+  while (left > 0) {
+    const id = uuid();
+    a.defs.stage(id, definitionId);
+    const candidate: Item = {
+      id,
+      characterId: a.actor.id,
+      definitionId,
+      containerId: "",
+      equipmentSlot: "",
+      x: 0,
+      y: 0,
+      rotated: false,
+      quantity: Math.min(left, maxStack),
+    };
+    const own = storageOf(preview, candidate, uuid);
+    const snapshot = {
+      items: [...items, candidate],
+      containers: own ? [...containers, own] : containers,
+    };
+    let spot: ReturnType<typeof firstInventoryPlacement>;
+    for (const containerId of targets) {
+      spot = firstInventoryPlacement(
+        snapshot,
+        a.defs.grid,
+        LIQUID_DENSITY_KG_PER_LITRE,
+        a.pockets!.id,
+        CHARACTER_CARRY_LIMIT_KG,
+        id,
+        containerId,
+      );
+      if (spot) break;
+    }
+    if (!spot) fail(noRoomReason(a, items, containers, preview));
+    const placed = { ...candidate, ...spot };
+    items = [...items, placed];
+    if (own) {
+      containers = [...containers, own];
+      inside.push(own);
+    }
+    created.push(placed);
+    left -= candidate.quantity!;
+  }
+  validateInventory(
+    { items, containers },
+    a.defs.grid,
+    LIQUID_DENSITY_KG_PER_LITRE,
+    a.pockets!.id,
+    CHARACTER_CARRY_LIMIT_KG,
+  );
+  for (const row of grown.values()) {
+    const before = a.data.items.find((i) => i.id === row.id)!.quantity ?? 1;
+    ctx.db.inventoryItem.id.update(row);
+    recordLifecycleEvent(ctx, itemRef(row), "object.updated", cause, {
+      quantity: row.quantity ?? 1,
+      bought: (row.quantity ?? 1) - before,
+    });
+  }
+  for (const container of inside) ctx.db.inventoryContainer.insert(container);
+  created.forEach((row, n) => {
+    ctx.db.inventoryItem.insert(row);
+    commitPin(ctx, a.defs, row.id, SHOP_ITEM_SOURCE);
+    createRoll(ctx, {
+      itemId: row.id,
+      definitionId,
+      level: level ?? 1,
+      source: "shop",
+      event: `${sale}:${n}`,
+      characterId: a.actor.id,
+      quality,
+    });
+    recordLifecycleEvent(ctx, itemRef(row), "object.created", cause, {
+      reason: "bought",
+      quantity: row.quantity ?? 1,
+    });
+  });
+  markShipFlightDirty(ctx, a.actor.shipId);
+  return created[0]?.id ?? [...grown.keys()][0] ?? "";
+}
+const itemRef = (row: Item) => ({
+  objectId: row.id,
+  objectKind: "item" as const,
+  definitionRef: row.definitionId,
+  frameId: row.containerId,
+});
+/** A new pack is empty, and so is a new canister. */
+function storageOf(
+  d: InventoryDefinition,
+  item: Item,
+  uuid: () => string,
+): Container | undefined {
+  if (!d.storage && !d.reservoir) return undefined;
+  return {
+    id: uuid(),
+    characterId: item.characterId,
+    parentItemId: item.id,
+    kind: d.storage ? "grid" : "liquid",
+    name: d.name,
+    width: d.storage?.width ?? 0,
+    height: d.storage?.height ?? 0,
+    maxMassKg:
+      d.storage?.maxMassKg ??
+      d.reservoir!.capacityLitres *
+        (LIQUID_DENSITY_KG_PER_LITRE[d.reservoir!.liquidType] ?? 1),
+    carried: false,
+    capacityLitres: d.reservoir?.capacityLitres ?? 0,
+    amountLitres: 0,
+    liquidType: d.reservoir?.liquidType ?? "",
+    shipId: "",
+    localX: 0,
+    localY: 0,
+  };
+}
+function noRoomReason(
+  a: Access,
+  items: Item[],
+  containers: Container[],
+  d: InventoryDefinition,
+) {
+  const mass = inventoryMass(
+    { items, containers },
+    a.defs.grid,
+    LIQUID_DENSITY_KG_PER_LITRE,
+  );
+  const carried =
+    mass.containerMass(a.pockets!.id) +
+    items
+      .filter((i) => i.equipmentSlot)
+      .reduce((sum, i) => sum + mass.itemMass(i.id), 0);
+  return carried + d.massKg > CHARACTER_CARRY_LIMIT_KG
+    ? "Too heavy to carry"
+    : "No room in your bag";
+}
+
+export function buyShopItem(
+  ctx: Context,
+  args: Mutation & {
+    shopId: string;
+    definitionId: string;
+    quality: string;
+    quantity: number;
+    expectedUnitPrice: bigint;
+  },
+) {
+  const request = [
+    args.shopId,
+    args.definitionId,
+    args.quality,
+    args.quantity,
+    args.expectedUnitPrice.toString(),
+  ];
+  transaction(ctx, args, "shop-buy", request, (a) => {
+    const operationId = `shop-buy:${args.operationId}`;
+    const receipt = checkStationReceipt(
+      ctx,
+      a.actor.id,
+      operationId,
+      JSON.stringify(request),
+    );
+    if (receipt.replay) return;
+    const { place, shop } = servedAt(
+      ctx,
+      a.actor,
+      args.shopId,
+      args.definitionId,
+    );
+    requireOpen(ctx, place, shop);
+    const now = ctx.timestamp.microsSinceUnixEpoch;
+    const quote = quotePurchase({
+      shop,
+      definitionId: args.definitionId,
+      quality: args.quality,
+      quantity: args.quantity,
+      expectedUnitPrice: args.expectedUnitPrice,
+      shelf:
+        ctx.db.stationShopStock.id.find(
+          stockIdOf(place.stationId, shop.id, args),
+        ) ?? undefined,
+      credits:
+        ctx.db.characterWallet.characterId.find(a.actor.id)?.credits ?? 0n,
+      nowMicros: now,
+    });
+    if (!quote.ok) fail(SHOP_REFUSAL_TEXT[quote.reason]);
+    const cause = a.causationId ?? receipt.id;
+    // Nothing that goes as freight can have a quality, so only `deliver` rolls.
+    const itemId = quote.offer.freight
+      ? deliverFreight(
+          ctx,
+          a.actor,
+          place.stationId,
+          quote.offer,
+          args.quantity,
+          cause,
+        )
+      : deliver(ctx, a, quote.offer, args.quantity, `shop:${receipt.id}`);
+    const wallet = settle(ctx, a.actor, -quote.total);
+    putShelf(
+      ctx,
+      place.stationId,
+      shop.id,
+      quote.offer,
+      quote.shelf,
+      quote.offer.full,
+    );
+    writeStationReceipt(ctx, {
+      id: receipt.id,
+      actorId: a.actor.id,
+      stationId: place.stationId,
+      operationId,
+      kind: "shop-buy",
+      request: JSON.stringify(request),
+      targetId: itemId,
+      creditsDelta: -quote.total,
+      resultingRevision: wallet.revision,
+    });
+  });
+}
+
+/** Price of a carried item, or why it cannot be sold. */
+function resaleOf(
+  ctx: Pick<ReadContext, "db">,
+  a: Pick<Access, "data" | "defs">,
+  item: Item,
+): { credits: bigint } | { refusal: string } {
+  if (isTestCopy(ctx, item.id))
+    return { refusal: "Free test items cannot be sold" };
+  if (ctx.db.itemBinding?.itemId.find(item.id))
+    return { refusal: "This item is bound to you, so no shop can buy it" };
+  if (item.equipmentSlot) return { refusal: "Take it off first" };
+  for (const own of a.data.containers.filter((c) => c.parentItemId === item.id))
+    if (
+      own.amountLitres > 0 ||
+      a.data.items.some((i) => i.containerId === own.id)
+    )
+      return { refusal: "Empty it first" };
+  const d = a.defs.find(item);
+  const source = ctx.db.inventoryItemPin.itemId.find(item.id)?.source;
+  const credits = d && resalePrice(d, source, rollOf(ctx.db, item));
+  return credits === undefined
+    ? { refusal: "Shops do not buy this" }
+    : { credits };
+}
+export function sellShopItem(
+  ctx: Context,
+  args: Mutation & { shopId: string; itemId: string; expectedCredits: bigint },
+) {
+  const request = [args.shopId, args.itemId, args.expectedCredits.toString()];
+  transaction(ctx, args, "shop-sell", request, (a) => {
+    const operationId = `shop-sell:${args.operationId}`;
+    const receipt = checkStationReceipt(
+      ctx,
+      a.actor.id,
+      operationId,
+      JSON.stringify(request),
+    );
+    if (receipt.replay) return;
+    const { place, shop } = servedAt(ctx, a.actor, args.shopId);
+    requireOpen(ctx, place, shop);
+    const item = a.data.items.find((i) => i.id === args.itemId);
+    if (!item || !a.carriedContainer(item.containerId))
+      fail("You are not carrying that");
+    const d = a.defs.item(item);
+    if (!shopTakesBack(shop, d)) fail("This shop does not deal in that");
+    const resale = resaleOf(ctx, a, item);
+    if ("refusal" in resale) fail(resale.refusal);
+    if (resale.credits !== args.expectedCredits)
+      fail(SHOP_REFUSAL_TEXT["price-changed"]);
+
+    const quality = rollOf(ctx.db, item)?.quality ?? "common";
+    for (const own of a.data.containers.filter(
+      (c) => c.parentItemId === item.id,
+    ))
+      ctx.db.inventoryContainer.id.delete(own.id);
+    spendItemUnit(
+      ctx,
+      item,
+      { causationId: a.causationId ?? receipt.id, actorId: a.actor.id },
+      "sold",
+    );
+    markShipFlightDirty(ctx, a.actor.shipId);
+
+    const offer = shopOffers(shop).find(
+      (o) => o.definitionId === d.id && o.quality === quality,
+    );
+    const row =
+      offer &&
+      ctx.db.stationShopStock.id.find(
+        stockIdOf(place.stationId, shop.id, offer),
+      );
+    if (offer && row) {
+      const shelf = shelfNow(row, offer, ctx.timestamp.microsSinceUnixEpoch);
+      putShelf(
+        ctx,
+        place.stationId,
+        shop.id,
+        offer,
+        { ...shelf, quantity: Math.min(offer.full, shelf.quantity + 1) },
+        offer.full,
+      );
+    }
+    const wallet = settle(ctx, a.actor, resale.credits);
+    writeStationReceipt(ctx, {
+      id: receipt.id,
+      actorId: a.actor.id,
+      stationId: place.stationId,
+      operationId,
+      kind: "shop-sell",
+      request: JSON.stringify(request),
+      targetId: item.id,
+      creditsDelta: resale.credits,
+      resultingRevision: wallet.revision,
+    });
+  });
+}
+
+/** Load goods that wait at the Freight exchange into a ship docked here. */
+export function loadStationFreight(
+  ctx: Context,
+  args: { freightId: string; shipId: string; operationId: string },
+) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor?.connected || !actor.owner.isEqual(ctx.sender))
+    fail("Enter the world first");
+  const operationId = `freight-load:${args.operationId}`;
+  const request = JSON.stringify([args.freightId, args.shipId]);
+  const receipt = checkStationReceipt(ctx, actor.id, operationId, request);
+  if (receipt.replay) return;
+  const { place, shop } = servedAt(ctx, actor, FREIGHT_SHOP_ID);
+  requireOpen(ctx, place, shop);
+  loadFreight(ctx, actor, place.stationId, args, receipt.id);
+  writeStationReceipt(ctx, {
+    id: receipt.id,
+    actorId: actor.id,
+    stationId: place.stationId,
+    operationId,
+    kind: "freight-load",
+    request,
+    targetId: args.shipId,
+    creditsDelta: 0n,
+    resultingRevision: 0n,
+  });
+}
+
+/** The operator, or a tester of the plan stations, who counts as staff. */
+const isStaff = (ctx: Context) =>
+  isShipOperator(ctx) || !!ctx.db.stationTester.owner.find(ctx.sender);
+/** The test place exists only on a private database, where everyone tests. */
+const hasTestCredits = (
+  ctx: Pick<ReadContext, "db" | "sender">,
+  p: ShopPlace,
+) => !p.visitor || !!ctx.db.stationTester.owner.find(ctx.sender);
+/** Test money for a tester: fills the wallet up to a fixed amount, so asking
+ * twice gives nothing more. Never open to ordinary players. */
+export function claimTestAllowance(
+  ctx: Context,
+  args: { operationId: string },
+) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor?.connected || !actor.owner.isEqual(ctx.sender))
+    fail("Enter the world first");
+  const place = shopPlace(ctx, actor);
+  if (!place) fail("There is no shop here");
+  if (!hasTestCredits(ctx, place)) fail("Test credits are for testers");
+  const operationId = `allowance:${args.operationId}`;
+  const receipt = checkStationReceipt(ctx, actor.id, operationId, "allowance");
+  if (receipt.replay) return;
+  const has = ctx.db.characterWallet.characterId.find(actor.id)?.credits ?? 0n;
+  if (has >= TEST_ALLOWANCE_CREDITS) fail("Your wallet is already full");
+  const delta = TEST_ALLOWANCE_CREDITS - has;
+  const wallet = settle(ctx, actor, delta);
+  writeStationReceipt(ctx, {
+    id: receipt.id,
+    actorId: actor.id,
+    stationId: place.stationId,
+    operationId,
+    kind: "test-allowance",
+    request: "allowance",
+    targetId: actor.id,
+    creditsDelta: delta,
+    resultingRevision: wallet.revision,
+  });
+}
+/** Shut a shop or open it again. */
+export function setStationShopOpen(
+  ctx: Context,
+  args: { stationId: string; shopId: string; open: boolean },
+) {
+  if (!isStaff(ctx)) fail("Only station staff can do that");
+  const shop = STATION_SHOPS.find((s) => s.id === args.shopId);
+  if (!shop || args.stationId.length > 200) fail("Unknown shop");
+  const shopKey = shopKeyOf(args.stationId, shop.id);
+  const row = {
+    shopKey,
+    open: args.open,
+    changedBy: ctx.sender.toHexString(),
+    updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+  };
+  if (ctx.db.stationShopState.shopKey.find(shopKey))
+    ctx.db.stationShopState.shopKey.update(row);
+  else ctx.db.stationShopState.insert(row);
+}
+
+// A display is in reach on its own too, so its shop and shelf are sent then.
+function shopsInView(ctx: ReadContext) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  const place = actor?.connected ? shopPlace(ctx, actor) : undefined;
+  if (!place) return undefined;
+  return {
+    place,
+    shops: STATION_SHOPS.filter((shop) => {
+      if (shop.planId !== place.plan.id) return false;
+      return (
+        !place.visitor ||
+        !!shopLayout(place, shop)?.rooms.includes(place.visitor.room)
+      );
+    }),
+  };
+}
+export function visibleStationShops(ctx: ReadContext) {
+  const seen = shopsInView(ctx);
+  return (seen?.shops ?? []).map((shop) => ({
+    id: shopKeyOf(seen!.place.stationId, shop.id),
+    stationId: seen!.place.stationId,
+    planId: shop.planId,
+    shopId: shop.id,
+    open: !shutReason(ctx, seen!.place, shop),
+    testCredits: hasTestCredits(ctx, seen!.place),
+  }));
+}
+export function visibleShopShelves(ctx: ReadContext) {
+  const seen = shopsInView(ctx);
+  return (seen?.shops ?? []).flatMap((shop) =>
+    [
+      ...ctx.db.stationShopStock.by_shop.filter(
+        shopKeyOf(seen!.place.stationId, shop.id),
+      ),
+    ].map((row) => ({
+      id: row.id,
+      shopId: shop.id,
+      definitionId: row.definitionId,
+      quality: row.quality,
+      quantity: row.quantity,
+      sinceMicros: row.sinceMicros,
+    })),
+  );
+}
+export function ownResaleOffers(ctx: ReadContext) {
+  if (!shopsInView(ctx)) return [];
+  const a = access(ctx);
+  if (!a) return [];
+  return a.data.items.flatMap((item) => {
+    if (item.equipmentSlot || !a.carriedContainer(item.containerId)) return [];
+    const resale = resaleOf(ctx, a, item);
+    return "credits" in resale
+      ? [{ itemId: item.id, credits: resale.credits }]
+      : [];
+  });
+}

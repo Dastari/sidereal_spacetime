@@ -54,12 +54,37 @@ export const BATON = {
   color: SHOCK_COLOR,
   /** The tip leaves a trail for this long; it follows the arm, whatever the clip does. */
   trailS: 0.3,
+  /** Each point of the trail thins and fades away in this time. */
+  tailS: 0.13,
   trailM: 0.05,
   /** The body's swing takes this long and comes down at `contactS`; its clip alone takes 1 s. */
   swingS: 0.38,
   contactS: 0.18,
   impact: shock(0.22, 14),
 };
+/** The Shearline's lit edge: it cuts instead of shocking, at the moment the baton lands. */
+export const BLADE = {
+  ...BATON,
+  color: "#1fb6ff",
+  trailS: 0.26,
+  tailS: 0.15,
+  trailM: 0.085,
+  impact: {
+    ...shock(0.17, 22),
+    chips: 2,
+    markM: 0.13,
+    markS: 2.4,
+    pool: { radiusM: 0.8, power: 0.4 },
+  },
+};
+/** Swing of a melee weapon. */
+export const swingFeel = (itemId: string): SwingFeel | undefined =>
+  itemId === "baton"
+    ? BATON
+    : itemId === "legend-cb1-shearline"
+      ? BLADE
+      : undefined;
+export type SwingFeel = typeof BATON | typeof BLADE;
 export const GRENADE = {
   id: "close.grenade",
   /** The throwing arm; the charge itself leaves when the server says so. */

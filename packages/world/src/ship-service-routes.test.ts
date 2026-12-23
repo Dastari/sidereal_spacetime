@@ -149,7 +149,7 @@ function fixture() {
     shipCharge: mockTable({}, "shipId"),
     shipRunningOrder: mockTable({}, "shipId"),
     shipPowerClock: mockTable({}, "id"),
-    simulationWindow: mockTable({}, "id"),
+    worldStep: mockTable({}, "id"),
     shipPowerState: mockTable({}, "shipId"),
     ...lifecycleTestTables(),
   };

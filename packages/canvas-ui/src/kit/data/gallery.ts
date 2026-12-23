@@ -9,6 +9,7 @@ import {
   propertyPage,
 } from "./gallery-inspect";
 import { gridPage, listPage } from "./gallery-lists";
+import { mapPage } from "./gallery-map";
 import { feedPage, messagePage } from "./gallery-messages";
 import { scrollPage } from "./gallery-scroll";
 import {
@@ -38,6 +39,7 @@ export const pages: readonly KitPage[] = [
   progressPage,
   propertyPage,
   graphPage,
+  mapPage,
   stationMapPage,
   manifestPage,
   marketPage,

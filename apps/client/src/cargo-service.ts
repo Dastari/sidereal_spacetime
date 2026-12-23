@@ -9,7 +9,10 @@ import {
   createServiceWindow,
   type ServiceRow,
 } from "@sidereal/canvas-ui/service-window";
-import { itemDefinitionOf } from "@sidereal/content/item-presentation";
+import {
+  bindsWhenWorn,
+  itemDefinitionOf,
+} from "@sidereal/content/item-presentation";
 import { freightPaintWeights } from "@sidereal/content/freight-paint";
 import type { DbConnection } from "@sidereal/net";
 import {
@@ -415,7 +418,13 @@ export function openCargoService(
         ["Leave here", outgoing],
       ] as const) {
         text(title + "  ·  " + list.length, "normal");
-        for (const i of list) text(itemDefinitionOf(i)?.name ?? i.definitionId);
+        for (const i of list)
+          text(
+            (itemDefinitionOf(i)?.name ?? i.definitionId) +
+              (list === incoming && bindsWhenWorn(i)
+                ? "  ·  binds to you for good"
+                : ""),
+          );
       }
       return view;
     }

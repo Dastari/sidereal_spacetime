@@ -11,7 +11,12 @@ import {
   type Overdriven,
 } from "./afterburner";
 import { dropJets, saveJets } from "./shown-figures";
-import { AFTERBURNER } from "@sidereal/sim/afterburner";
+import { AFTERBURNER, isMainDrive } from "@sidereal/sim/afterburner";
+import {
+  darkThrust,
+  heldInTheDark,
+  RUNNING_DARK,
+} from "@sidereal/sim/running-dark";
 import { TRANSIT_HOLD_TICKS } from "@sidereal/sim/supercruise";
 
 import { ZoneBudgetError } from "@sidereal/sim/zones";
@@ -59,6 +64,7 @@ import type {
   ShipMotionRow,
   BodyMotionRow,
 } from "./shared-world";
+import { shipMotionsIn, writeShipMotion } from "./ship-motion";
 interface Actor {
   id: string;
   owner: Identity;
@@ -150,6 +156,8 @@ export function stepSharedWorld(
   hooks: {
     transit?: TransitHooks;
     afterburner?: AfterburnerHooks;
+    /** The ship runs dark: no burner, and its main engines at a low limit. */
+    runningDark?(shipId: string): boolean;
     compileDirty(): void;
     hullForShip?(shipId: string): EvaShipModel | undefined;
     /** Unmanned platforms only. They accept no helm or transit control. */
@@ -218,10 +226,7 @@ export function stepSharedWorld(
     };
   }
   hooks.compileDirty();
-  const storedShips = limited(
-    ctx.db.shipWorldMotion.by_system.filter(systemId),
-    60,
-  );
+  const storedShips = limited(shipMotionsIn(ctx.db, systemId), 60);
   const descriptions = limited(
     ctx.db.systemBody.by_system.filter(systemId),
     SOLAR_SYSTEM_BODY_LIMIT,
@@ -259,6 +264,8 @@ export function stepSharedWorld(
   const flights = new Map<string, TransitFlight>();
   const updates: TransitRow[] = [];
   const overdriven = new Map<string, Overdriven>();
+  /** Engines held back on the ships that run dark. */
+  const heldBack = new Map<string, ReadonlySet<string>>();
 
   const bodies: RigidBody[] = [],
     controls: SystemFlightControl[] = [],
@@ -356,7 +363,8 @@ export function stepSharedWorld(
       hooks.canPilot(actor.id)
     );
     if (definition.status === "ready") {
-      const control: SystemFlightControl = {
+      const dark = !inField && !!hooks.runningDark?.(ship.shipId);
+      const ordinary: SystemFlightControl = {
         bodyId: ship.shipId,
         enabled,
         intent:
@@ -373,7 +381,16 @@ export function stepSharedWorld(
             : definition.speed.forward,
         maxReverseSpeed: definition.speed.reverse,
       };
-      if (hooks.afterburner) {
+      const control = dark
+        ? darkThrust(ordinary, ordinary.mass.massKg)
+        : ordinary;
+      if (dark) {
+        const ids = (of: typeof isMainDrive) =>
+          new Set(control.actuators.filter(of).map((a) => a.id));
+        heldBack.set(ship.shipId, ids(heldInTheDark));
+        overdriven.set(ship.shipId, { mode: "", mains: ids(isMainDrive) });
+        controls.push(control);
+      } else if (hooks.afterburner) {
         const drive = applyOverdrive(
           control,
           ship,
@@ -485,6 +502,18 @@ export function stepSharedWorld(
       return rejectIsland("actuator-budget");
     updates.push(...advanceTransit(flights, bodies, [], result));
   }
+  // A throttle is a share of the rated thrust, for the flame, the heat and the scanners of others.
+  if (heldBack.size)
+    result.commands = result.commands.map((command) => {
+      const held = heldBack.get(command.bodyId);
+      if (!held) return command;
+      const actuators = command.actuators.map((a) =>
+        held.has(a.id)
+          ? { ...a, throttle: a.throttle * RUNNING_DARK.engine }
+          : a,
+      );
+      return { ...command, actuators };
+    });
   const consumed = result.consumption.some((s) =>
     s.actuators.some((a) => a.newtonSeconds > 0),
   );
@@ -535,7 +564,7 @@ export function stepSharedWorld(
     const ship = shipRows.get(body.id),
       rock = rockRows.get(body.id);
     if (ship)
-      ctx.db.shipWorldMotion.shipId.update({
+      writeShipMotion(ctx.db, {
         ...ship,
         ...motion,
         serverTick: sampleTick > ship.serverTick ? sampleTick : ship.serverTick,

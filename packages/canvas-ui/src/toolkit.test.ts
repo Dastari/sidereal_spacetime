@@ -3,6 +3,7 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { sceneSurface } from "./scene-surface";
 import { CanvasUI, visualStateEqual } from "./toolkit";
 
 afterEach(() => {
@@ -174,7 +175,7 @@ function createToolkitFixture() {
     removeEventListener() {},
   } as unknown as HTMLCanvasElement;
 
-  const ui = new CanvasUI(canvas, scene);
+  const ui = new CanvasUI(canvas, sceneSurface(scene));
   const updateSpy = vi.spyOn(ui.texture, "update");
   let now = 1000;
   vi.spyOn(performance, "now").mockImplementation(() => now);

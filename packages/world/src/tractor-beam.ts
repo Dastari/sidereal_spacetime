@@ -29,6 +29,8 @@ import {
   CARGO_STANDING_OFFSET_M,
   cargoContainerSpec,
   cargoFootprintForRotation,
+  findStackedCargoAbove,
+  findStackedCargoBelow,
   projectCargoFootprintToShipLocal,
   validateCargoDeckPlacement,
   validateCargoGridPlacement,
@@ -51,7 +53,12 @@ import {
   crateInStationBeam,
   placeKeptForBeam,
 } from "./cargo-in-beam";
-import { canAccessShipCargo, deckCargoGridBounds } from "./cargo-containers";
+import {
+  canAccessShipCargo,
+  deckCargoGridBounds,
+  deckClearHeightM,
+  resolveShipLocalCargoPlacement,
+} from "./cargo-containers";
 import {
   constructionCollision,
   constructionProtectedOpenings,
@@ -61,6 +68,7 @@ import { itemDefinitions } from "./item-definitions";
 import { resolveInteriorVisibility } from "./interior-visibility";
 import { spaceObserver } from "./shared-world-views";
 import { shipPrefabBinding } from "./ship-logic";
+import { shipMotionOf } from "./ship-motion";
 export {
   ownTractorBeamLinkProjection,
   visibleTractorBeamLinkProjection,
@@ -177,9 +185,7 @@ function resolveActorPose(
   const loc = ctx.db.constructionLocation?.characterId.find(actor.id);
   const deck = loc ? ctx.db.constructionDeck?.id.find(loc.deckId) : undefined;
   const admission = ctx.db.worldAdmission?.characterId.find(actor.id);
-  const motion = actor.shipId
-    ? ctx.db.shipWorldMotion?.shipId.find(actor.shipId)
-    : undefined;
+  const motion = actor.shipId ? shipMotionOf(ctx.db, actor.shipId) : undefined;
   return {
     mode: "aboard",
     systemId: admission?.systemId ?? motion?.systemId ?? "",
@@ -533,6 +539,28 @@ export function deckCollisionWithoutCrates(
   };
 }
 
+/** The deck around a target: without the crate itself and those it stands on, which are below it. */
+function deckAroundTarget(
+  ctx: Pick<ReadContext, "db">,
+  target: ResolvedTractorTarget,
+  pose: ActorPose,
+): DeckCollisionFrame | undefined {
+  const crates =
+    target.kind === "cargo_crate"
+      ? [target.id, ...findStackedCargoBelow(target.id, cratesOf(ctx, target))]
+      : [];
+  return deckCollisionWithoutCrates(
+    ctx,
+    target.shipId,
+    target.deckId || pose.deckId,
+    crates,
+  );
+}
+const cratesOf = (
+  ctx: Pick<ReadContext, "db">,
+  { shipId }: ResolvedTractorTarget,
+) => [...(ctx.db.shipCargoContainer?.by_ship.filter(shipId) ?? [])];
+
 function targetCollisionRadiusM(target: ResolvedTractorTarget): number {
   if (target.kind === "cargo_crate") return TRACTOR_CRATE_RADIUS_M;
   if (target.kind === "salvage_container") return TRACTOR_SALVAGE_RADIUS_M;
@@ -790,12 +818,12 @@ export function engageTractorBeam(ctx: Context, args: EngageTractorBeamArgs) {
   const target = resolved.target;
 
   if (pose.mode === "aboard") {
-    const frame = deckCollisionWithoutCrates(
-      ctx,
-      target.shipId,
-      target.deckId || pose.deckId,
-      target.kind === "cargo_crate" ? [target.id] : [],
-    );
+    if (
+      target.kind === "cargo_crate" &&
+      findStackedCargoAbove(target.id, cratesOf(ctx, target)).length
+    )
+      fail("Take the cargo on top of this container first");
+    const frame = deckAroundTarget(ctx, target, pose);
     if (!hasDeckLosToTarget(frame, pose, target.pos))
       fail("No clear line of sight to tractor beam target");
   }
@@ -1004,63 +1032,45 @@ export function snapTractorCargoToGrid(
   if (pose.deckId && crate.deckId && pose.deckId !== crate.deckId)
     fail("Move onto the cargo container's deck to snap it");
 
-  const spec = cargoContainerSpec(crate.sizeClass);
-  const rotated =
-    spec && cargoFootprintForRotation(spec, snapped.rotationQuarterTurns);
-  if (!spec || !rotated) fail("Unknown cargo container size class");
-
-  const bounds = deckCargoGridBounds(ctx, crate.shipId, crate.deckId);
-  if (
-    snapped.x < bounds.minX ||
-    snapped.y < bounds.minY ||
-    snapped.x + rotated.width > bounds.maxX ||
-    snapped.y + rotated.height > bounds.maxY
-  )
-    fail("Snapped cargo footprint extends outside ship deck bounds");
-
-  const cellX = Math.floor(snapped.x);
-  const cellY = Math.floor(snapped.y);
+  // The same rules as moving a crate by hand: on the floor, or level on other crates.
   const existingOnShip = [
     ...ctx.db.shipCargoContainer.by_ship.filter(crate.shipId),
   ];
-  const gridCheck = validateCargoGridPlacement({
+  const placed = validateCargoGridPlacement({
     containerId: crate.id,
     deckId: crate.deckId,
     sizeClass: crate.sizeClass,
-    x: cellX,
-    y: cellY,
-    quarterTurns: snapped.rotationQuarterTurns,
-    bounds,
-    existing: existingOnShip,
-  });
-  if (!gridCheck.ok) fail(gridCheck.message);
-  if (
-    placeKeptForBeam(ctx.db, crate.shipId, crate.deckId, {
-      x: cellX,
-      y: cellY,
-      ...rotated,
-    })
-  )
-    fail(CRATE_IN_BEAM);
-
-  const binding = ctx.db.constructionInstance
-    ? shipPrefabBinding(ctx.db, crate.shipId)
-    : null;
-  const prefabOriginM = binding ? prefabOrigin(binding.doc) : undefined;
-  const deck = ctx.db.constructionDeck?.id.find(crate.deckId);
-  const supportHeightM = (deck?.elevation ?? 0) + CARGO_STANDING_OFFSET_M;
-  const projected = projectCargoFootprintToShipLocal({
     x: snapped.x,
     y: snapped.y,
-    width: rotated.width,
-    height: rotated.height,
     quarterTurns: snapped.rotationQuarterTurns,
-    prefabOriginM,
+    bounds: deckCargoGridBounds(ctx, crate.shipId, crate.deckId),
+    existing: existingOnShip,
+    deckClearHeightM: deckClearHeightM(ctx, crate.deckId),
   });
+  if (!placed.ok) fail(placed.message);
+  const { spec, footprint, baseZM } = placed;
+  if (placeKeptForBeam(ctx.db, crate.shipId, crate.deckId, footprint))
+    fail(CRATE_IN_BEAM);
 
+  const { centreM, accessPointM, instanceRevision } =
+    resolveShipLocalCargoPlacement(ctx, {
+      containerId: crate.id,
+      shipId: crate.shipId,
+      deckId: crate.deckId,
+      x: footprint.x,
+      y: footprint.y,
+      width: footprint.width,
+      height: footprint.height,
+      baseZM,
+      heightM: spec.heightM,
+      quarterTurns: snapped.rotationQuarterTurns,
+      existingOnDeck: existingOnShip.filter(
+        ({ deckId }) => deckId === crate.deckId,
+      ),
+    });
   const rangeCheck = evaluateTractorEngage(
     pose.pos,
-    { x: projected.centreM[0], y: projected.centreM[1], z: pose.pos.z },
+    { x: centreM[0], y: centreM[1], z: pose.pos.z },
     0,
   );
   if (!rangeCheck.ok)
@@ -1068,51 +1078,12 @@ export function snapTractorCargoToGrid(
       `Snapped cargo destination exceeds tractor beam range (${TRACTOR_BEAM_LIMITS.maxRangeM} m)`,
     );
 
-  let accessPointM: readonly [number, number, number] = [
-    (projected.approachesM[0] ?? projected.centreM)[0],
-    (projected.approachesM[0] ?? projected.centreM)[1],
-    supportHeightM,
-  ];
-  let instanceRevision = 0n;
-  const instance = ctx.db.constructionInstance?.id.find(crate.shipId);
-  if (instance && deck) {
-    const frame = constructionCollision(ctx, instance, crate.deckId);
-    const protectedSegments = constructionProtectedOpenings(
-      instance,
-      crate.deckId,
-    );
-    const crewPositionsM: [number, number][] = [];
-    if (ctx.db.character?.by_ship && ctx.db.constructionLocation?.characterId) {
-      for (const c of ctx.db.character.by_ship.filter(crate.shipId)) {
-        const loc = ctx.db.constructionLocation.characterId.find(c.id);
-        if (loc?.instanceId === crate.shipId && loc.deckId === crate.deckId) {
-          crewPositionsM.push([c.localX, c.localY]);
-          if (crewPositionsM.length >= 128) break;
-        }
-      }
-    }
-    const deckValidation = validateCargoDeckPlacement({
-      containerId: crate.id,
-      cellPolygonM: projected.cellPolygonM,
-      polygonM: projected.polygonM,
-      approachesM: projected.approachesM,
-      frame,
-      supportHeightM,
-      crewPositionsM,
-      protectedSegments,
-    });
-    if (!deckValidation.ok) fail(deckValidation.message);
-    accessPointM = deckValidation.accessPointM;
-    instanceRevision = instance.revision;
-  } else if (instance) {
-    instanceRevision = instance.revision;
-  }
-
   const nextRevision = crate.revision + 1n;
   ctx.db.shipCargoContainer.id.update({
     ...crate,
-    x: cellX,
-    y: cellY,
+    x: footprint.x,
+    y: footprint.y,
+    baseZM,
     quarterTurns: snapped.rotationQuarterTurns,
     revision: nextRevision,
     updatedMicros: now,
@@ -1122,8 +1093,8 @@ export function snapTractorCargoToGrid(
   if (backing)
     ctx.db.inventoryContainer.id.update({
       ...backing,
-      localX: projected.centreM[0],
-      localY: projected.centreM[1],
+      localX: centreM[0],
+      localY: centreM[1],
     });
 
   if (ctx.db.inventoryContainerScope) {
@@ -1270,14 +1241,7 @@ export function stepTractorBeams(ctx: Context) {
     }
 
     const deckFrame =
-      pose.mode === "aboard"
-        ? deckCollisionWithoutCrates(
-            ctx,
-            target.shipId,
-            target.deckId || pose.deckId,
-            target.kind === "cargo_crate" ? [target.id] : [],
-          )
-        : undefined;
+      pose.mode === "aboard" ? deckAroundTarget(ctx, target, pose) : undefined;
     if (deckFrame && !hasDeckLosToTarget(deckFrame, pose, target.pos)) {
       toRelease.push(link.characterId);
       continue;

@@ -8,6 +8,7 @@ import {
   activeCharacterFor,
   type ActiveCharacterReadDb,
 } from "./active-character";
+import { shipMotionOf } from "./ship-motion";
 export const GAME_OWNED_TEMPLATE_NAMESPACE = "trusted-starter-templates";
 type Find<T, K = string> = { find(id: K): T | null | undefined };
 type Owned = { owner: Identity };
@@ -127,7 +128,7 @@ function resolveOwnedAccess(
   const binding = ctx.db.gameShipAccess.shipId.find(targetInstanceId),
     deck = ctx.db.constructionDeck.id.find(targetDeckId),
     ship = ctx.db.ship.id.find(targetInstanceId),
-    motion = ctx.db.shipWorldMotion.shipId.find(targetInstanceId),
+    motion = shipMotionOf(ctx.db, targetInstanceId),
     aboard = ctx.db.constructionLocation.characterId.find(actor.id),
     location = aboard,
     admission = ctx.db.worldAdmission.characterId.find(actor.id);

@@ -81,6 +81,15 @@ const CEILING: Record<
   works: { step: 8, watts: 34, tint: 0.45 },
 };
 
+/** A hall behind glass, seen from space: less sun and warm lamps, so that it
+ * matches the stage set that stands there from afar. A bay is lit by the sun. */
+const BEHIND_GLASS = {
+  ambient: 0.45,
+  step: 5,
+  watts: 58,
+  color: [1, 0.74, 0.44] as [number, number, number],
+} as const;
+
 /** Height of the lamps that are not drawn. */
 const CEILING_M = 3.5;
 
@@ -200,7 +209,7 @@ function printsOnWall(
   });
 }
 
-export function createStationRoom(
+type RoomParts = [
   scene: Scene,
   parent: TransformNode,
   station: CompiledStation,
@@ -209,8 +218,26 @@ export function createStationRoom(
   materials: StationMaterials,
   /** Seen from space through glass: lit from outside, its doors shut, whole
    * walls only. */
+  fromSpace?: boolean,
+];
+export function createStationRoom(...parts: RoomParts) {
+  const steps = stationRoomSteps(...parts);
+  for (;;) {
+    const { done, value } = steps.next();
+    if (done) return value;
+  }
+}
+/** The same in small steps, for a room that nobody sees yet. Its node is there
+ * from the first step; the caller hides it, and disposes it to give up. */
+export function* stationRoomSteps(
+  scene: Scene,
+  parent: TransformNode,
+  station: CompiledStation,
+  roomId: string,
+  pieces: StationPieceSet,
+  materials: StationMaterials,
   fromSpace = false,
-): StationRoomView | undefined {
+): Generator<TransformNode, StationRoomView | undefined> {
   const layout = stationRoomLayout(station, roomId);
   if (!layout) return undefined;
   const { room } = layout,
@@ -218,6 +245,7 @@ export function createStationRoom(
     deck = station.decks.get(room.deck)!,
     row = stationRoomRow(plan, room),
     height = plan.clearHeightM,
+    behindGlass = fromSpace && room.kind !== "bay",
     look = (at: StationPoint) => ({
       seed: stationSeed(roomId, Math.round(at[0]), Math.round(at[1])),
       style: stationRoomStyle(room),
@@ -241,7 +269,11 @@ export function createStationRoom(
     // From space the sun lights a room as well.
     geometry.light(
       lights,
-      fromSpace ? 1 : AMBIENT[stationRoomStyle(room)],
+      fromSpace
+        ? behindGlass
+          ? BEHIND_GLASS.ambient
+          : 1
+        : AMBIENT[stationRoomStyle(room)],
       !fromSpace,
     );
     const meshes = geometry.buildParts(
@@ -288,10 +320,15 @@ export function createStationRoom(
         deck.openings.filter(({ rooms }) => rooms.includes(roomId)).length > 3,
       ...look(a),
     });
-    if (fromSpace) continue;
-    const { step, watts, tint } = CEILING[stationRoomStyle(room)],
+    if (fromSpace && !behindGlass) continue;
+    const { tint } = CEILING[stationRoomStyle(room)],
+      { step, watts } = behindGlass
+        ? BEHIND_GLASS
+        : CEILING[stationRoomStyle(room)],
       own = materials.lampColor("emit_b", row),
-      color = own.map((v) => 1 + (v - 1) * tint) as [number, number, number],
+      color = behindGlass
+        ? BEHIND_GLASS.color
+        : (own.map((v) => 1 + (v - 1) * tint) as [number, number, number]),
       [nx, ny] = [size.w, size.d].map((n) =>
         Math.max(1, Math.round(n / step)),
       ) as [number, number];
@@ -309,6 +346,7 @@ export function createStationRoom(
         });
       }
   }
+  yield node;
   const curtains = createStationGeometry(row);
   for (const side of layout.sides)
     for (const { from, length, wall } of side.walls) {
@@ -403,7 +441,9 @@ export function createStationRoom(
   // From space everything is far, and one mesh with the floor.
   const glass = createStationGeometry(row);
   if (fromSpace) for (const { draw } of items) draw(base, glass, true);
-  const furniture = createStationFurniture(
+  yield node;
+  const furniture = yield* createStationFurniture(
+    node,
     fromSpace ? [] : items,
     row,
     lampsOf,
@@ -499,41 +539,54 @@ export function createStationRoom(
     });
   };
   // First everything is laid out, so that each mesh knows all lamps around it.
-  const drawn = layout.sides
-    .filter(
-      (side) =>
-        side.openings.length ||
-        side.walls.some(
-          ({ wall, from }) =>
-            wall.kind === "wall" ||
-            wall.kind === "hull" ||
-            (wall.kind === "curtain" &&
-              stationCargoBay(station, roomId, side, from)),
-        ),
+  const drawn: {
+    side: StationSide;
+    full: ReturnType<typeof drawSide>;
+    low?: ReturnType<typeof drawSide>;
+  }[] = [];
+  for (const side of layout.sides) {
+    if (
+      !side.openings.length &&
+      !side.walls.some(
+        ({ wall, from }) =>
+          wall.kind === "wall" ||
+          wall.kind === "hull" ||
+          (wall.kind === "curtain" &&
+            stationCargoBay(station, roomId, side, from)),
+      )
     )
-    .map((side) => ({
+      continue;
+    drawn.push({
       side,
       full: drawSide(side, false),
       low: fromSpace ? undefined : drawSide(side, true),
-    }));
+    });
+    yield node;
+  }
   lampsOf(base);
   finish(base, "floor", "floor");
+  yield node;
   finish(curtains, "curtain", "effect", materials.clear);
   finish(glass, "furniture:glass", "effect", materials.clear);
+  const furnished = yield* furniture(),
+    sides: StationRoomView["sides"] = [];
+  for (const { side, full, low } of drawn) {
+    yield node;
+    const whole = full(),
+      cut = low?.();
+    sides.push({
+      side,
+      full: whole.meshes,
+      low: cut?.meshes ?? [],
+      fullGlow: whole.glow,
+      lowGlow: cut?.glow ?? new Float32Array(),
+    });
+  }
   return {
     id: roomId,
     node,
-    furniture: furniture(),
-    sides: drawn.map(({ side, full, low }) => {
-      const [whole, cut] = [full(), low?.()];
-      return {
-        side,
-        full: whole.meshes,
-        low: cut?.meshes ?? [],
-        fullGlow: whole.glow,
-        lowGlow: cut?.glow ?? new Float32Array(),
-      };
-    }),
+    furniture: furnished,
+    sides,
     glow: glowOf(base),
     triangles,
   };

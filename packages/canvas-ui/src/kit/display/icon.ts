@@ -36,6 +36,7 @@ const hudIcons = [
 const equipmentIcons = [
   "helmet",
   "visor",
+  "neck",
   "shoulders",
   "back",
   "chest",
@@ -71,7 +72,7 @@ export const iconGroups: readonly {
   },
   {
     title: "Cargo and industry",
-    icons: `cargo crate container package canister gas-cylinder ore ingot mining smelter fabricator recycle drone crane wallet coins credits cart store receipt contract barcode qr-code grid`,
+    icons: `cargo crate container package canister gas-cylinder ore ingot mining smelter fabricator recycle drone crane wallet coins credits cart store bowl cup glass receipt contract barcode qr-code grid`,
   },
   {
     title: "Combat",
@@ -79,7 +80,7 @@ export const iconGroups: readonly {
   },
   {
     title: "Crew",
-    icons: `user users user-plus user-x user-check helmet suit jetpack backpack oxygen heart medkit stamina food bed seat rank handshake fingerprint face-scan hair shirt headphones equipment-helmet equipment-visor equipment-shoulders equipment-back equipment-chest equipment-gloves equipment-belt equipment-legs equipment-boots`,
+    icons: `user users user-plus user-x user-check helmet suit jetpack backpack oxygen heart medkit stamina food bed seat rank handshake fingerprint face-scan hair shirt headphones equipment-helmet equipment-visor equipment-neck equipment-shoulders equipment-back equipment-chest equipment-gloves equipment-belt equipment-legs equipment-boots`,
   },
   {
     title: "Status and alerts",
@@ -185,8 +186,7 @@ export function drawIcon(
   c.restore();
 }
 
-/** Adapter for `ui.button({ icon })` and media slots. */
-export const iconMedia = (name: KitIcon, color?: string) => ({
-  draw: (ui: CanvasUI, r: Rect, state: { tone: string }) =>
-    drawIcon(ui, r, name, { color: color ?? state.tone }),
-});
+/** An icon as a painter, for menus and windows that take one. */
+export const iconPainter =
+  (name: KitIcon) => (ui: CanvasUI, r: Rect, color: string) =>
+    drawIcon(ui, r, name, { color });

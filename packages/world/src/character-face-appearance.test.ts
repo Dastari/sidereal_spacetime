@@ -17,6 +17,10 @@ vi.mock("spacetimedb/server", () => ({
     },
   ),
 }));
+import {
+  PLAYER_GEAR_SCHEMES,
+  RESERVED_GEAR_SCHEMES,
+} from "@sidereal/content/gear-schemes";
 import { ownAppearance, setCharacterAppearance } from "./appearance";
 
 type Actor = { id: string; owner: Identity; connected: boolean };
@@ -291,6 +295,41 @@ describe("r009 character face appearance authority", () => {
       expect(f.snapshot()).toEqual(before);
     },
   );
+
+  test("nobody can paint their gear in the colours of the Common Watch", () => {
+    const f = fixture(),
+      { paint } = RESERVED_GEAR_SCHEMES[0]!;
+    const { light, ...most } = paint;
+    f.save({ ...most, hair: "#302329" });
+    const before = f.snapshot();
+    for (const last of [light, light.toUpperCase()])
+      expect(() => f.save({ ...most, light: last })).toThrow(
+        /belong to a faction/,
+      );
+    expect(f.snapshot()).toEqual(before);
+    for (const scheme of PLAYER_GEAR_SCHEMES) f.save({ ...scheme.paint });
+    expect(ownAppearance(f.a)[0]!.revision).toBe(
+      1n + BigInt(PLAYER_GEAR_SCHEMES.length),
+    );
+  });
+
+  test("who wears those colours already can change everything else, and take them off", () => {
+    const f = fixture(),
+      { paint } = RESERVED_GEAR_SCHEMES[0]!;
+    f.appearances.insert({
+      characterId: "alice-character",
+      revision: 1n,
+      appearanceJson: JSON.stringify({ ...paint, hair: "#302329" }),
+    });
+    f.save({ ...paint, hair: "#9656db", hairStyle: "swept" });
+    expect(JSON.parse(ownAppearance(f.a)[0]!.appearanceJson)).toEqual({
+      ...paint,
+      hair: "#9656db",
+      hairStyle: "swept",
+    });
+    f.save({ ...paint, suit: "#cd2747" });
+    expect(() => f.save(paint)).toThrow(/belong to a faction/);
+  });
 
   test("stale writes cannot overwrite accepted face changes or issue receipts", () => {
     const f = fixture();

@@ -4,6 +4,8 @@ import {
   weaponCalibre,
   weaponMaxWholeShots,
 } from "@sidereal/content/weapon-ammunition";
+import { provision } from "@sidereal/content/provisions";
+import { shipPart } from "@sidereal/content/ship-part-items";
 import {
   ARSENAL_PARTS,
   type ArsenalWeight,
@@ -12,7 +14,25 @@ import { crewWardrobeItem, evaRating } from "@sidereal/content/crew-wardrobe";
 import { CONSUMABLE_EFFECTS } from "@sidereal/content/consumables";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { weaponMode, type WeaponDefinition } from "@sidereal/content/weapons";
-import { weaponDefinitionOf } from "@sidereal/content/item-presentation";
+import {
+  itemHoldOf,
+  itemRollOf,
+  weaponDefinitionOf,
+  type ItemRollView,
+} from "@sidereal/content/item-presentation";
+import {
+  bindRule,
+  ITEM_STATS,
+  uniqueQuality,
+  type ItemStat,
+} from "@sidereal/content/item-rolls";
+import { ITEM_EFFECTS } from "@sidereal/content/item-effects";
+import {
+  requiredLevel,
+  rollModel,
+  statFigure,
+  uniqueModel,
+} from "@sidereal/sim/item-rolls";
 import { drawSurface } from "./kit/display/card";
 import { drawHintRow } from "./kit/display/input-hint";
 import {
@@ -22,7 +42,7 @@ import {
   textWidth,
 } from "./kit/display/text";
 import { placePopup, popupPanel } from "./kit/overlays/place";
-import { ITEM_RARITY_PALETTES, itemRarity, rarityLabel } from "./item-frame";
+import { ITEM_RARITY_PALETTES, itemRarity } from "./item-frame";
 import type { Rect } from "./layout";
 import { drawRarity } from "./slot-grid";
 import { palette, type CanvasUI } from "./toolkit";
@@ -95,11 +115,12 @@ function weaponStats(
   const mode = weaponMode(w);
   const calibre = weaponCalibre(id);
   const rate = 1000 / Math.max(1, w.cooldownMs);
+  const damage = Math.round(w.damage * 10) / 10;
   const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
   const stats: [string, string][] = [
     [
       mode === "thrown" ? "Blast damage" : "Damage",
-      mode === "pellets" ? `${w.pellets} × ${w.damage}` : `${w.damage}`,
+      mode === "pellets" ? `${w.pellets} × ${damage}` : `${damage}`,
     ],
     ["Fire rate", `${rate >= 10 ? rate.toFixed(0) : rate.toFixed(1)} / s`],
     [
@@ -165,6 +186,8 @@ const ARSENAL_CLASS: Readonly<Record<ArsenalWeight, string>> = {
   medium: "Medium armour for general duty.",
   heavy: "Heavy armour with the thickest plates.",
 };
+const NECKWEAR =
+  "Neckwear, worn with any hat and hidden under a sealed helmet. No armour or pressure rating.";
 function arsenalDescription(d: InventoryDefinition) {
   const part = crewWardrobeItem(d.wardrobeId ?? "")?.study?.id;
   const arsenal = part ? ARSENAL_PARTS[part] : undefined;
@@ -173,9 +196,11 @@ function arsenalDescription(d: InventoryDefinition) {
   const what =
     slot === "back"
       ? "A pack with secured compartments."
-      : family === "liner"
-        ? "A soft suit liner that shows at the joints under armour. No armour or pressure rating."
-        : ARSENAL_CLASS[weight];
+      : slot === "neck"
+        ? NECKWEAR
+        : family === "liner"
+          ? "A soft suit liner that shows at the joints under armour. No armour or pressure rating."
+          : ARSENAL_CLASS[weight];
   return `${what} Compatible with either body type.`;
 }
 
@@ -187,6 +212,10 @@ export function itemDescription(d: InventoryDefinition) {
       WEAPON_CALIBRES[supply.calibreId].label +
       " equipment. One pack refills one magazine."
     );
+  const eatable = provision(d.id);
+  if (eatable) return eatable.about;
+  if (shipPart(d.id))
+    return `${d.role}. Too heavy to carry: it travels in the cargo containers of a ship.`;
   const rating = evaRating(d.id);
   if (rating && d.equipSlot === "uniform")
     return "Wear in the uniform slot with a sealed helmet and EVA jetpack for vacuum protection.";
@@ -212,6 +241,9 @@ export function itemDescription(d: InventoryDefinition) {
         ? `${article(d.role ?? d.category)} item. You can hold it, but it has no action yet.`
         : `${d.role ?? sentence(d.category)}.`
       : undefined) ??
+    (d.equipSlot === "neck"
+      ? `${NECKWEAR} Fits either body type.`
+      : undefined) ??
     (d.equipSlot === "uniform"
       ? "Crew jumpsuit, worn under armour. Fits either body type."
       : undefined) ??
@@ -230,11 +262,16 @@ export function itemDetails(
 ) {
   const category = itemCategory(d);
   /** Category line of the detail panel: the item's own data where it has a family. */
+  const plain = provision(d.id) ?? shipPart(d.id);
+  // The card says "Standard issue" of an item without a roll, so it is no name for a model here.
+  const role = d.role === "Standard issue" ? undefined : d.role;
   const label = d.category
-    ? HANDHELD_LABELS[d.category] + (d.role ? " · " + d.role : "")
-    : category;
+    ? HANDHELD_LABELS[d.category] + (role ? " · " + role : "")
+    : plain
+      ? d.role!
+      : category;
   const effect = supplyEffect(d.id);
-  const usable = !d.category || !!weapon || !!effect;
+  const usable = (!d.category && !plain) || !!weapon || !!effect;
   const description = itemDescription(d);
   const values: [string, string][] = effect
     ? [
@@ -259,17 +296,19 @@ export function itemDetails(
           ["Contents", d.reservoir.liquidType],
         ]
       : (weaponStats(d.id, weapon) ??
-        (d.category
-          ? [
-              ["Use", "Not yet usable"],
-              ["Hold", d.twoHanded ? "Two hands" : "One hand"],
-            ]
-          : d.storage
+        (plain
+          ? [["Use", "Not yet usable"]]
+          : d.category
             ? [
-                ["Grid capacity", d.storage.width + " × " + d.storage.height],
-                ["Payload", d.storage.maxMassKg + " kg"],
+                ["Use", "Not yet usable"],
+                ["Hold", d.twoHanded ? "Two hands" : "One hand"],
               ]
-            : []));
+            : d.storage
+              ? [
+                  ["Grid capacity", d.storage.width + " × " + d.storage.height],
+                  ["Payload", d.storage.maxMassKg + " kg"],
+                ]
+              : []));
   if (!weapon) {
     if (d.equipSlot) values.push(["Equipment slot", d.equipSlot]);
     values.push(["Footprint", d.width + " × " + d.height]);
@@ -283,15 +322,40 @@ export function itemDetails(
   };
 }
 
-/** What the server will one day add to an item. Nothing sets these yet, so the
- * card leaves no gap for them. */
-export interface ItemExtras {
-  /** Under the type line. */
-  readonly level?: string;
-  /** Between the heading and the statistics. */
-  readonly effects?: readonly string[];
+/** Level and stats of one real item, in the words of the card. A model that can roll but has no roll
+ * is standard issue; anything else gets no line. */
+function itemRollText(
+  d: InventoryDefinition,
+  roll: ItemRollView | undefined,
+  real: boolean,
+) {
+  if (!roll)
+    return real && (rollModel(d.id) || uniqueModel(d.id))
+      ? { level: "Standard issue", effects: [], special: [], maker: "" }
+      : undefined;
+  const needed = requiredLevel(roll.itemLevel);
+  return {
+    level:
+      `Item level ${roll.itemLevel}` +
+      (needed > 1 ? ` · Needs level ${needed}` : ""),
+    maker: roll.makerName,
+    special: (roll.effects ?? []).map(
+      (id) => `${ITEM_EFFECTS[id].label}: ${ITEM_EFFECTS[id].text}`,
+    ),
+    effects: (Object.keys(ITEM_STATS) as ItemStat[]).flatMap((stat) => {
+      const figure = statFigure(stat, roll.points[stat] ?? 0),
+        { unit, label } = ITEM_STATS[stat];
+      return figure ? [`+${figure}${unit} ${label}`] : [];
+    }),
+  };
 }
-export interface ItemCardOptions extends ItemExtras {
+export interface ItemCardOptions {
+  /** The item itself. Without it the card shows the model only. */
+  readonly itemId?: string;
+  /** Its roll, where it is not one of the player's items. */
+  readonly roll?: ItemRollView;
+  /** Not made yet: lines after the certain figures of `roll`. */
+  readonly promise?: readonly string[];
   readonly icon: (ui: CanvasUI, d: InventoryDefinition, r: Rect) => void;
   readonly weapon?: WeaponDefinition;
   readonly quantity?: number;
@@ -300,18 +364,27 @@ export interface ItemCardOptions extends ItemExtras {
 }
 const CARD_PAD = 16;
 export const ITEM_CARD_WIDTH = 344;
+const SPLIT_GAP = 24;
 
 /** Everything about one item, for the hover card and the touch details. Lay it out
- * once, place it by `height`, then `draw` it. `room` limits the description. */
+ * once, place it by `height`, then `draw` it. `room` limits the description. A `split` card is low
+ * and wide: what the item is on the left, its figures on the right. */
 export function itemCard(
   ui: CanvasUI,
   d: InventoryDefinition,
   width: number,
   options: ItemCardOptions,
   room = Infinity,
+  split = false,
 ) {
   const data = itemDetails(d, options.weapon);
-  const inner = width - CARD_PAD * 2;
+  const roll =
+    options.roll ?? itemRollOf({ id: options.itemId, definitionId: d.id });
+  const own = itemRollText(d, roll, !!options.itemId);
+  const quality = roll?.quality ?? itemRarity(d.id);
+  const inner = split
+    ? (width - CARD_PAD * 2 - SPLIT_GAP) / 2
+    : width - CARD_PAD * 2;
   const name = clampLines(ui, d.name, inner - 78, 2, 20, "label").lines;
   const quantity = options.quantity ?? 1;
   const mass =
@@ -326,6 +399,7 @@ export function itemCard(
     { label: quantity > 1 ? "Stack mass" : "Mass", value: mass },
     { label: "Size", value: `${d.width} × ${d.height}` },
     ...(quantity > 1 ? [{ label: "Quantity", value: String(quantity) }] : []),
+    ...(own?.maker ? [{ label: "Made by", value: own.maker }] : []),
   ].map((f) =>
     f.label === "Equipment slot"
       ? { label: "Slot", value: sentence(f.value) }
@@ -338,30 +412,63 @@ export function itemCard(
         inner / columns - 10,
     );
   const columns = fits(3) ? 3 : 2;
-  const rarity = rarityLabel(d.id);
-  const headH = Math.max(
-    64,
-    name.length * 23 + 22 + (rarity ? 19 : 0) + (options.level ? 19 : 0),
-  );
-  const effects = (options.effects ?? []).flatMap(
-    (text) => clampLines(ui, text, inner, 2, 15, "label").lines,
-  );
+  const rarity =
+    quality === "common"
+      ? ""
+      : ITEM_RARITY_PALETTES[quality].label +
+        // Not on a copy from before its source: that one is standard issue.
+        (roll && uniqueQuality(d.id) ? " · Unique" : "");
+  const headBase =
+    name.length * 23 + 2 + (rarity ? 19 : 0) + 19 + (own ? 19 : 0);
+  const hold = itemHoldOf({ id: options.itemId, definitionId: d.id }),
+    rule = bindRule(d.id, roll?.quality);
+  const binding =
+    hold === "bound"
+      ? "Bound to you"
+      : hold === "test"
+        ? "Test item: goes back when you leave"
+        : rule === "equip"
+          ? "Binds to you when you put it on"
+          : rule === "pickup"
+            ? "Binds to you when you pick it up or put it on"
+            : "";
+  const headH = Math.max(64, headBase + 1 + (binding ? 19 : 0));
+  const effects = [
+    ...[...(own?.effects ?? []), ...(options.promise ?? [])].flatMap((text) =>
+      clampLines(ui, text, inner, 2, 15, "label").lines.map((line) => ({
+        line,
+        color: palette.green,
+      })),
+    ),
+    ...(own?.special ?? []).flatMap((text) =>
+      clampLines(ui, text, inner, 4, 15, "label").lines.map((line) => ({
+        line,
+        color: palette.gold,
+      })),
+    ),
+  ];
   const effectsH = effects.length ? effects.length * 21 + 13 : 0;
   const factsH = Math.ceil(facts.length / columns) * 43 + 5;
   const hintsH = options.hints?.length ? 35 : 0;
-  const fixed = CARD_PAD * 2 + headH + 13 + effectsH + factsH + 13 + hintsH;
+  // A split card has no line under the effects.
+  const leftH = headH + 13 + effectsH - (split && effectsH ? 13 : 0);
+  const rightH = factsH + 13 + hintsH;
+  const fixed = CARD_PAD * 2 + rightH + (split ? 0 : leftH);
   const lines = Math.min(6, Math.floor((room - fixed) / 20));
   const about =
     lines > 0 ? clampLines(ui, data.description, inner, lines, 14).lines : [];
-  const height = fixed + about.length * 20;
+  const height = Math.max(
+    fixed + about.length * 20,
+    split ? CARD_PAD * 2 + leftH : 0,
+  );
   return {
     height,
     draw(r: Rect) {
-      const x = r.x + CARD_PAD;
+      let x = r.x + CARD_PAD;
       let y = r.y + CARD_PAD;
       const art = { x, y, w: 64, h: 64 };
       drawSurface(ui, art, { kind: "inset" });
-      drawRarity(ui, art, itemRarity(d.id), { cut: 9 });
+      drawRarity(ui, art, quality, { cut: 9 });
       options.icon(ui, d, { x: x + 5, y: y + 5, w: 54, h: 54 });
       name.forEach((line, i) =>
         drawText(ui, line, x + 78, y + i * 23, {
@@ -374,7 +481,7 @@ export function itemCard(
       if (rarity)
         drawText(ui, rarity, x + 78, type - 19, {
           size: 15,
-          color: ITEM_RARITY_PALETTES[itemRarity(d.id)].edge,
+          color: ITEM_RARITY_PALETTES[quality].edge,
           width: inner - 78,
         });
       drawText(ui, data.label, x + 78, type, {
@@ -382,10 +489,16 @@ export function itemCard(
         color: data.usable ? palette.blue : palette.gold,
         width: inner - 78,
       });
-      if (options.level)
-        drawText(ui, options.level, x + 78, type + 19, {
+      if (own)
+        drawText(ui, own.level, x + 78, type + 19, {
           size: 14,
           color: palette.muted,
+          width: inner - 78,
+        });
+      if (binding)
+        drawText(ui, binding, x + 78, y + headBase, {
+          size: 14,
+          color: hold === "bound" ? palette.gold : palette.muted,
           width: inner - 78,
         });
       y += headH;
@@ -395,11 +508,17 @@ export function itemCard(
       };
       rule();
       if (effects.length) {
-        for (const line of effects) {
-          drawText(ui, line, x, y, { size: 15, color: palette.green });
+        for (const { line, color } of effects) {
+          drawText(ui, line, x, y, { size: 15, color });
           y += 21;
         }
-        rule();
+        if (!split) rule();
+      }
+      if (split) {
+        x += inner + SPLIT_GAP;
+        y = r.y + CARD_PAD;
+        const line = { x: x - SPLIT_GAP / 2, y, w: 1, h: r.h - CARD_PAD * 2 };
+        drawSeparator(ui, line, { vertical: true });
       }
       facts.forEach((fact, i) => {
         const fx = x + (i % columns) * (inner / columns);
@@ -440,8 +559,14 @@ export function drawItemTooltip(
   anchor: Rect,
   options: ItemCardOptions,
 ) {
-  const w = Math.min(ITEM_CARD_WIDTH, ui.width - 16);
-  const card = itemCard(ui, d, w, options, ui.height - 16);
+  const room = ui.height - 16;
+  let w = Math.min(ITEM_CARD_WIDTH, ui.width - 16),
+    card = itemCard(ui, d, w, options, room);
+  // A phone lying flat is too low for all the lines of a good weapon.
+  if (card.height > room && ui.width > ITEM_CARD_WIDTH * 1.6) {
+    w = Math.min(ITEM_CARD_WIDTH * 2, ui.width - 16);
+    card = itemCard(ui, d, w, options, room, true);
+  }
   const placed = placePopup(
     anchor,
     { w, h: card.height },

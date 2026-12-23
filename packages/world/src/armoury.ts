@@ -36,6 +36,8 @@ import {
   legacyInventorySnapshot,
   synchronizeLegacyInventory,
 } from "./scoped-inventory-authority";
+import { characterLevel } from "./item-gear";
+import { createRoll, forgetRoll } from "./item-rolls";
 import { stationPlaceOf, stationReach } from "./station-visit";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -51,7 +53,7 @@ const fail = (message: string): never => {
   throw new SenderError(message);
 };
 
-export const isTestCopy = (ctx: Pick<Context, "db">, itemId: string) =>
+export const isTestCopy = (ctx: Pick<ReadContext, "db">, itemId: string) =>
   !!ctx.db.armouryCopy?.itemId.find(itemId);
 /** A part split from a test stack is a test stack. */
 export function keepTestMark(ctx: Context, fromId: string, toId: string) {
@@ -261,6 +263,12 @@ export function takeFromArmoury(
             c.kind === "grid" &&
             (c.parentItemId === row.id || c.id === pocketsId),
         );
+        // A test pack need not come along: its case takes it back empty.
+        const aside = stage(old.id, a.defs.item(old), a.actor);
+        if (isTestCopy(ctx, old.id)) {
+          containers.push(aside);
+          targets.unshift(aside);
+        }
         let swapped: ItemRow[] | undefined;
         for (const { id } of targets)
           try {
@@ -276,6 +284,8 @@ export function takeFromArmoury(
             `Your ${nameOf(old)} and what is in it do not fit into the ${nameOf(row)}. Nothing was changed`,
           );
         items = swapped;
+        if (items.some((i) => i.id === old.id && i.containerId === aside.id))
+          replaced.push(old);
       } else {
         const aside = stage(old.id, a.defs.item(old), a.actor);
         containers.push(aside);
@@ -303,15 +313,20 @@ export function takeFromArmoury(
     tooHeavy();
     const back = new Set<string>();
     for (const old of replaced.sort((x, y) => area(y) - area(x))) {
-      const spot = fit(old.id);
+      // Test clothes go back to their case, so that they do not fill the bag.
+      const returnable =
+          isTestCopy(ctx, old.id) &&
+          !containers.some(
+            (c) =>
+              c.parentItemId === old.id &&
+              (c.kind !== "grid" || items.some((i) => i.containerId === c.id)),
+          ),
+        spot = returnable && slotOf(old) !== "hand" ? undefined : fit(old.id);
       if (spot) change(old.id, spot);
-      else if (
-        isTestCopy(ctx, old.id) &&
-        !containers.some((c) => c.parentItemId === old.id)
-      ) {
-        // Its case takes it back.
+      else if (returnable) {
         back.add(old.id);
         items = items.filter((i) => i.id !== old.id);
+        containers = containers.filter((c) => c.parentItemId !== old.id);
       } else
         throw new SenderError(
           `No room for your ${nameOf(old)} in your backpack or pockets. Make room first; nothing was changed`,
@@ -337,7 +352,8 @@ export function takeFromArmoury(
     validateInventory({ items, containers }, ...limits);
 
     const before = new Map(a.data.items.map((i) => [i.id, i as ItemRow])),
-      known = new Set(a.data.containers.map((c) => c.id));
+      known = new Set(a.data.containers.map((c) => c.id)),
+      level = characterLevel(ctx, a.actor.id);
     for (const box of containers)
       if (!known.has(box.id)) ctx.db.inventoryContainer.insert(box);
     for (const row of items) {
@@ -345,6 +361,13 @@ export function takeFromArmoury(
       if (!old) {
         ctx.db.inventoryItem.insert(row);
         commitPin(ctx, a.defs, row.id);
+        createRoll(ctx, {
+          itemId: row.id,
+          definitionId: row.definitionId,
+          level,
+          source: "test",
+          event: "",
+        });
         ctx.db.armouryCopy.insert({
           itemId: row.id,
           characterId: a.actor.id,
@@ -442,7 +465,12 @@ function wearOwnAgain(
     (c) => c.carried && !c.parentItemId && c.kind === "grid",
   )?.id;
   const going = items.filter(
-    (i) => ids.has(i.id) && i.equipmentSlot && i.equipmentSlot !== "hand",
+    (i) =>
+      ids.has(i.id) &&
+      i.equipmentSlot &&
+      i.equipmentSlot !== "hand" &&
+      // Something else may be worn there already, after a swap.
+      !items.some((o) => !ids.has(o.id) && o.equipmentSlot === i.equipmentSlot),
   );
   const own = (slot: string) => {
     const reach = new Set(automaticStorage({ items, containers }, pocketsId)),
@@ -569,6 +597,7 @@ function eraseHeld(ctx: Context, holder: string, ids: ReadonlySet<string>) {
     ctx.db.inventoryItem.id.delete(id);
     ctx.db.armouryCopy.itemId.delete(id);
     ctx.db.inventoryItemPin?.itemId.delete(id);
+    forgetRoll(ctx, id);
     ctx.db.weaponEnergy?.itemId.delete(id);
     if (!holder) ctx.db.inventoryItemMembership?.itemId.delete(id);
     else

@@ -11,6 +11,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 # FURNISH_PLAN checks the same furniture against a plan that is still on its way.
 PLAN = json.loads(Path(os.environ.get("FURNISH_PLAN") or HERE.parents[2] / "packages/content/src/station-keystone.v1.json").read_text())
+# The working machines and power consoles: content of the systems, drawn by the game as fixtures of the plan.
+SERVICES = json.loads((HERE.parents[2] / "packages/content/src/station-keystone-services.v1.json").read_text())
+PLAN["fixtures"] += [dict(e, kind="equipment:" + e["component"].split(".")[0], rotationDeg=90 * e["quarterTurns"]) for e in SERVICES["equipment"] if e["mount"] == "floor"]
+PLAN["fixtures"] += SERVICES["consoles"]
 ROOMS = {r["id"]: r for r in PLAN["rooms"]}
 # Built by build.py --glb; a draft of it can stand in while pieces change.
 FACTS = json.loads(Path(os.environ.get("FURNISH_PIECES", HERE / "pieces.json")).read_text())["pieces"]
@@ -123,9 +127,9 @@ class Room:
             a = radians(turn + (i * 360 / chairs))
             self.put("chair.cafe", x - 0.78 * sin(a), y + 0.78 * cos(a), turn + i * 360 / chairs)
 
-    def tree(self, x, y):
+    def tree(self, x, y, kind="tree.small"):
         p = self.put("planter.round", x, y)
-        self.on(p, "tree", "tree.small")
+        self.on(p, "tree", kind)
         for i in range(6):
             self.on(p, f"plant.{i + 1}", ("plant.fern", "plant.flowers")[i % 2], 60 * i)
 
@@ -302,7 +306,7 @@ def arrivals():
     r.put("kiosk.info", 36.2, 4.6, 0)
     r.put("bench.2", 32.2, 21.1)
     r.green(33.8, 21.2)
-    # West half: luggage lockers, seats and a second tree.
+    # West half: luggage lockers and seats; a low planter, because a tree would hide the departures board.
     r.wall("s", 1.6, ["locker.row.2", "locker.row.2", "locker.row.2", 0.4, "vend.drink", "vend.snack", 0.4, "bin.sort"])
     r.wall("s", 35.6, ["vend.drink", "vend.snack", 0.4, "locker.row.2", "locker.row.2", "locker.row.2"])
     for y in (5.2, 14.2):  # clear of who comes in from the Wharf
@@ -310,7 +314,7 @@ def arrivals():
         r.seats(14.4, y + 0.98, 180, 3)
     r.hedge(3.2, 14.6, 90)
     r.hedge(16.4, 14.6, 90, ("plant.flowers", "plant.big", "plant.flowers"))
-    r.tree(18.0, 6.0)
+    r.tree(18.0, 6.0, "plant.big")
     r.green(20.3, 20.9)
     r.green(50.9, 20.9, "plant.fern")
     r.green(50.9, 1.2)
@@ -486,12 +490,19 @@ def armoury():
         for x in (4.2, 10.2, 21.8, 27.8):
             if (x, y) != (27.8, 27.3):  # the way in from the ready room
                 r.put("island", x, y)
-    for y in (4.6, 6.9, 9.2, 11.5, 13.8, 16.1, 18.4):
-        for i in range(15):
-            if i != 7:  # the way from the gunsmith's arch
-                r.put("stand.armour", 2 + 2 * i, y)
-    for x in (3.4, 7.4, 11.4, 20.6, 24.6):
-        r.put("stand.part.2", x, 2.35)
+    # The Uniques: a rack for each faction, side by side across the room, open in the middle. The paint tells
+    # station-armoury.ts which racks these are; the last two are for factions still to come.
+    for i in range(14):
+        r.put("rack.gun", 1.2 + 2 * i + (3.6 if i > 6 else 0), 17.7, 0, "fit:dark")
+    # Rows of ten figures on both sides of the way from the gunsmith's arch, nine more beside the drones.
+    for y in (5.4, 7.7, 10.0, 12.3, 14.6):
+        for i in range(10):
+            for x in (1.7 + 1.25 * i, 19.05 + 1.25 * i):
+                r.put("stand.armour", x, y)
+    for i in range(6):
+        r.put("stand.armour", 19.05 + 1.25 * i, 2.35)
+    for i in range(5):
+        r.put("stand.part.2", 1.9 + 2.55 * i, 2.35)
     r.put("shelf.office", 28.4, 0.5, 180)
     r.person("crew.a", 16.0, 6.8, 180)
     r.person("crew.b", 13.4, 25.8, 220)
