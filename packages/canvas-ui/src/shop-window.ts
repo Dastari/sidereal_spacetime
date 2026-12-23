@@ -484,7 +484,8 @@ export function createShopWindow(
       front,
       view,
       "shop",
-      view.allowance ? actions.allowance : undefined,
+      // Test money is in credits, which a faction does not take.
+      view.allowance && !view.faction ? actions.allowance : undefined,
     );
     let y = front.y + front.h + 8;
     if (view.faction)

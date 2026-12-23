@@ -154,7 +154,7 @@ export function shopPrompt(
           label:
             shop.service === "freight"
               ? "Collect freight"
-              : `Shop at ${shop.name}`,
+              : `Shop at ${shop.faction ? CHIT_FACTIONS[shop.faction].name : shop.name}`,
         };
   }
   return undefined;

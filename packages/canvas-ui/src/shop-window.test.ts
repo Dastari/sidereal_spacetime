@@ -61,9 +61,10 @@ describe("quartermaster", () => {
     return { ...f, shop };
   };
   it("shows price, balance, what opens next and what is bound", () => {
-    const f = quartermaster();
+    const f = quartermaster({ allowance: true });
     f.shop.show("postern-ballistic");
     const text = said(f);
+    expect(text).not.toMatch(/test credits/i);
     expect(text).toMatch(/185 Chits/);
     expect(text).toMatch(/620 Chits earned here in all/);
     expect(text).toMatch(/More goods at 1,000/);

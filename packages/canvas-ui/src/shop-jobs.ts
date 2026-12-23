@@ -167,7 +167,6 @@ export function drawShopJobs(
         variant: "primary",
         pending: p.pending,
         disabled: !!block,
-        reason: block,
       },
     );
   });
