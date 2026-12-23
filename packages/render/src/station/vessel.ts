@@ -13,7 +13,10 @@ import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { readStationDeckId } from "@sidereal/sim/station-structure";
 import type { HitSurfaceQuery, WallQuery } from "../hit-surface";
 import { doorsNearPeople } from "@sidereal/sim/station-walk";
-import { attachStationArmoury } from "../station-armoury/goods";
+import {
+  attachStationArmoury,
+  type RackSlotLook,
+} from "../station-armoury/goods";
 import {
   attachStationCameras,
   type StationWatchState,
@@ -57,6 +60,7 @@ interface StationSceneState {
   localY?: number;
   crewmates?: readonly { localX: number; localY: number }[];
   shopStock?: readonly ShopStock[];
+  rackSlots?: readonly RackSlotLook[];
   stationGuide?: StationGuide;
   /** Ships at the berths, for the boards. */
   stationBerths?: readonly BerthNow[];
@@ -109,7 +113,7 @@ export function createStationVessel(
     input.id,
     options.localMs,
     options.kit &&
-      stationWaysKit(scene, view.station.plan, options.kit, view.materials),
+      stationWaysKit(scene, view.station, options.kit, view.materials),
   );
   const lights = createStationPowerLights(view.station.plan, view.materials);
   const shops = attachStationShops(scene, view);
@@ -271,10 +275,13 @@ export function createStationVessel(
       camera: Camera & { alpha: number },
       dt: number,
       sliceMs?: number,
+      /** Rooms come and go at once. */
+      sudden?: boolean,
     ) {
       const deck = deckOf(state);
       if (deck === undefined) return false;
       if (state.shopStock) shops.stock(state.shopStock);
+      if (state.rackSlots) armoury.racks(state.rackSlots);
       // Renderer (cos a, -sin a) is station (cos, sin) turned back by heading.
       const angle = -camera.alpha - displayed.heading;
       const at = { x: displayed.localX, y: displayed.localY },
@@ -288,6 +295,7 @@ export function createStationVessel(
         dt,
         sliceMs,
         rooms: look?.rooms,
+        sudden,
       };
       let changed = view.update(frame);
       const lit = lights.update(
@@ -309,6 +317,7 @@ export function createStationVessel(
         doors: state.stationWays?.doors,
         gates: state.stationWays?.gates,
         berths: state.stationBerths,
+        light: lights.rooms(),
       });
       return (
         signs.update(

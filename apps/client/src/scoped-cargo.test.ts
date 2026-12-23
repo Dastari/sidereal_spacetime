@@ -98,8 +98,20 @@ test("lost access and equipped items fail before calling authority, no stale UUI
   );
   const held = fixture();
   held.inventory.items[0].containerId = "";
-  held.inventory.items[0].equipmentSlot = "hand";
+  held.inventory.items[0].equipmentSlot = "back";
   expect(() => planCargoMove(held, "gun", "cargo")).toThrow("Stow");
+});
+test("a gun in the hands goes straight into storage, from the pockets as the server counts it", () => {
+  const held = fixture();
+  held.inventory.items[0].containerId = "";
+  held.inventory.items[0].equipmentSlot = "hand";
+  expect(planCargoMove(held, "gun", "cargo")).toMatchObject({
+    itemId: "gun",
+    sourceContainerId: "pockets",
+    expectedSourceRevision: 4n,
+    destinationContainerId: "cargo",
+    expectedDestinationRevision: 3n,
+  });
 });
 
 test("locker equip pins the three revisions without choosing where to put the displaced pack", () => {

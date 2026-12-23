@@ -565,6 +565,8 @@ import * as stationSight from "./station-sight";
 import * as stationSightTables from "./station-sight-tables";
 import * as armoury from "./armoury";
 import * as armouryTables from "./armoury-tables";
+import * as stationRacks from "./station-racks";
+import * as stationRacksTables from "./station-racks-tables";
 import * as factoryLines from "./factory-lines";
 import * as factoryTables from "./factory-line-tables";
 import * as stationWays from "./station-ways";
@@ -1006,6 +1008,8 @@ const db = schema(
     stationCameraFault: stationSightTables.stationCameraFault,
     armouryCopy: armouryTables.armouryCopy,
     armouryRounds: armouryTables.armouryRounds,
+    stationRackGuest: stationRacksTables.stationRackGuest,
+    stationRackTimer: stationRacksTables.stationRackTimer,
     stationDoorState: stationWaysTables.stationDoorState,
     stationLiftState: stationWaysTables.stationLiftState,
     stationGateState: stationWaysTables.stationGateState,
@@ -4670,18 +4674,19 @@ export const ownTestItems = db.view(
   t.array(armouryTables.armouryCopyProjection),
   auth.gameView(armoury.testItemsView),
 );
-export const takeFromArmoury = db.reducer(
-  {
-    crateId: t.string(),
-    entryId: t.string(),
-    expectedRevision: t.u64(),
-    operationId: t.string(),
-  },
-  auth.gameAction(alive(armoury.takeFromArmoury), true),
+export const openStationRack = db.reducer(
+  { rackId: t.string() },
+  auth.gameAction(alive(stationRacks.openStationRack), true),
 );
-export const returnTestItems = db.reducer(
-  { expectedRevision: t.u64(), operationId: t.string() },
-  auth.gameAction(alive(armoury.returnTestItems), true),
+export const restStationRack = db.reducer(
+  { onSchedule: stationRacksTables.stationRackTimer },
+  { timer: stationRacksTables.stationRackTimer.rowType },
+  stationRacks.restStationRack,
+);
+export const visibleRackSlots = db.view(
+  { name: "visible_rack_slots", public: true },
+  t.array(stationRacksTables.visibleRackSlotProjection),
+  auth.gameView(stationRacks.visibleRackSlots),
 );
 
 export const visibleStationInstances = db.view(

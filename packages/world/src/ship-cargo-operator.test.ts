@@ -1,3 +1,4 @@
+import { inventoryDefinition } from "@sidereal/content/inventory";
 import { expect, test, vi } from "vitest";
 import { Identity } from "spacetimedb";
 vi.mock("spacetimedb/server", () => {
@@ -1057,7 +1058,7 @@ test.each([
   },
   { fixtureKind: "suit-mannequin", outfit: ["wardrobe-uniform-command"] },
 ])(
-  "$fixtureKind exchanges every body slot and preserves a loaded backpack and nested items",
+  "$fixtureKind exchanges every body slot and moves what is in the backpack into the new one",
   async ({ fixtureKind, outfit }) => {
     const { f, characterId, shipId } = await wrenOwner();
     const { db, ctx } = f;
@@ -1139,6 +1140,10 @@ test.each([
     );
     const hotbar = db.inventoryHotbar.rows[0];
     db.inventoryHotbar.id.update({ ...hotbar, itemId: canister.id });
+    // Without a backpack to give in return, the worn one stays on.
+    const givesPack = outfit.some(
+      (id) => inventoryDefinition(id)!.equipSlot === "back",
+    );
     const identity = () =>
       db.inventoryItem.rows.map((i: Row) => [i.id, i.definitionId, i.quantity]);
     const before = identity();
@@ -1148,34 +1153,44 @@ test.each([
         .filter((i: Row) => i.equipmentSlot)
         .map((i: Row) => i.definitionId)
         .sort(),
-    ).toEqual([...outfit].sort());
+    ).toEqual([...outfit, ...(givesPack ? [] : ["field-pack"])].sort());
     const moves = db.lifecycleEvent.rows.filter(
       (e: Row) => e.causationId === characterId + ":swap-suit-001",
     );
-    const deposited = moves.find((e: Row) => e.objectId === oldPack.id);
-    expect(JSON.parse(deposited.payloadJson)).toMatchObject({
-      from: { characterId },
-      to: { characterId: "", containerId: lockerId },
-    });
+    if (givesPack) {
+      const deposited = moves.find((e: Row) => e.objectId === oldPack.id);
+      expect(JSON.parse(deposited.payloadJson)).toMatchObject({
+        from: { characterId },
+        to: { characterId: "", containerId: lockerId },
+      });
+    }
     expect(
       moves.some(
         (e: Row) => JSON.parse(e.payloadJson).to.characterId === characterId,
       ),
     ).toBe(true);
-    expect(db.inventoryItem.id.find(oldPack.id)).toMatchObject({
-      containerId: lockerId,
-      characterId: "",
-      equipmentSlot: "",
+    expect(db.inventoryItem.id.find(oldPack.id)).toMatchObject(
+      givesPack
+        ? { containerId: lockerId, characterId: "", equipmentSlot: "" }
+        : oldPack,
+    );
+    // The new backpack holds what the old one did, so the hotbar keeps it.
+    const newPack = carried().find((i: Row) => i.equipmentSlot === "back"),
+      newBag = db.inventoryContainer.rows.find(
+        (c: Row) => c.parentItemId === newPack.id,
+      );
+    expect(db.inventoryItem.id.find(canister.id)).toMatchObject({
+      containerId: newBag.id,
+      characterId,
     });
     expect(db.inventoryItemMembership.itemId.find(canister.id)).toMatchObject({
-      rootContainerId: lockerId,
-      rootCharacterId: "",
+      rootCharacterId: characterId,
     });
     expect(db.inventoryContainer.id.find(reservoir.id)).toMatchObject({
-      characterId: "",
+      characterId,
       amountLitres: reservoir.amountLitres,
     });
-    expect(db.inventoryHotbar.id.find(hotbar.id).itemId).toBe("");
+    expect(db.inventoryHotbar.id.find(hotbar.id).itemId).toBe(canister.id);
     expect(request("next")).toMatchObject({
       expectedSourceRevision: exchange.expectedSourceRevision + 1n,
       expectedCharacterRevision: exchange.expectedCharacterRevision + 1n,

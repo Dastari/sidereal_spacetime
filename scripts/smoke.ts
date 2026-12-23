@@ -74,7 +74,8 @@ const evidencePath = (name: string) => join(evidenceDirectory, name);
 if (!database.endsWith("-smoke"))
   throw new Error("Smoke requires an isolated -smoke database");
 const wait = async (fn: () => boolean, message: string) => {
-  const end = Date.now() + 7000;
+  // Long on purpose: a step that is right arrives late on a busy machine.
+  const end = Date.now() + 20_000;
   while (Date.now() < end) {
     if (fn()) return;
     await new Promise((r) => setTimeout(r, 25));

@@ -11,6 +11,5 @@ import {
 } from "spacetimedb";
 
 export default {
-  expectedRevision: __t.u64(),
-  operationId: __t.string(),
+  rackId: __t.string(),
 };
