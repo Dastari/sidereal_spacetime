@@ -476,3 +476,89 @@ test("dirty signal tracks membership, visibility, owned banks, unowned rigid mat
 
     cache.dispose();
   }));
+
+test("a ship placed again at the same place leaves its casters alone; a real move refreshes them", () =>
+  fixture((scene) => {
+    const vessel = new TransformNode("vessel", scene),
+      root = new TransformNode("bank", scene);
+    root.parent = vessel;
+    const meshes = Array.from({ length: 6 }, (_, i) => {
+      const mesh = CreateBox(String(i), {}, scene);
+      mesh.parent = root;
+      mesh.position.set(i, 1, -i);
+      return mesh;
+    });
+    const bank = registerOwnedShadowCasterBank(root, meshes),
+      cache = createShadowCasterTransformCache();
+    const place = (x: number) => {
+      vessel.position.set(x, 0, 0);
+      vessel.rotation.set(0, 0.5, 0);
+      return cache.update(meshes).dirty;
+    };
+    place(3);
+    place(3);
+    const built = meshes.map((m) => m._childUpdateId);
+    for (let i = 0; i < 5; i++) expect(place(3)).toBe(false);
+    expect(meshes.map((m) => m._childUpdateId)).toEqual(built);
+    expect(place(4)).toBe(true);
+    const moved = meshes.map(snapshot);
+    for (const mesh of meshes) mesh.computeWorldMatrix(true);
+    expect(meshes.map(snapshot)).toEqual(moved);
+    // A caster hung on another node is found again.
+    const other = new TransformNode("other", scene);
+    other.position.set(50, 0, 0);
+    const loose = CreateBox("loose", {}, scene);
+    const all = [...meshes, loose];
+    cache.update(all);
+    cache.update(all);
+    loose.parent = other;
+    expect(cache.update(all).dirty).toBe(true);
+    expect(loose.getAbsolutePosition().x).toBe(50);
+    cache.dispose();
+    bank.dispose();
+  }));
+
+test("casters without a bank: a standing one is left alone, a hidden one waits for the next fit", () =>
+  fixture((scene) => {
+    const root = new TransformNode("root", scene),
+      still = CreateBox("still", {}, scene),
+      crew = CreateBox("crew", {}, scene);
+    still.parent = crew.parent = root;
+    const meshes = [still, crew],
+      cache = createShadowCasterTransformCache();
+    crew.isVisible = false;
+    cache.update(meshes);
+    cache.update(meshes);
+    const built = still._childUpdateId;
+    for (let i = 1; i < 5; i++) {
+      crew.position.set(i, 0, 0);
+      expect(cache.update(meshes).dirty).toBe(false);
+    }
+    expect(still._childUpdateId).toBe(built);
+    cache.refreshHidden();
+    expect(crew.worldMatrixFromCache.m[12]).toBe(4);
+    crew.isVisible = true;
+    crew.position.set(9, 0, 0);
+    expect(cache.update(meshes).dirty).toBe(true);
+    expect(crew.worldMatrixFromCache.m[12]).toBe(9);
+    // Everything that can change a matrix is seen, also within one frame.
+    const changes = [
+      () => still.position.set(1, 2, 3),
+      () =>
+        (still.rotationQuaternion = Quaternion.RotationYawPitchRoll(1, 0, 0)),
+      () => still.setPreTransformMatrix(Matrix.Translation(0, 1, 0)),
+      () => (still.scalingDeterminant = -1),
+      () => root.position.set(5, 0, 0),
+      () => (root.scalingDeterminant = -1),
+      () => (still.parent = null),
+    ];
+    for (const change of changes) {
+      expect(cache.update(meshes).dirty).toBe(false);
+      change();
+      expect(cache.update(meshes).dirty).toBe(true);
+      const seen = snapshot(still);
+      still.computeWorldMatrix(true);
+      expect(snapshot(still)).toEqual(seen);
+    }
+    cache.dispose();
+  }));

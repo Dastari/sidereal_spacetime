@@ -248,7 +248,7 @@ export function createStaticMaterialFreeze(
         }
       }
     }
-    for (const [material, entry] of entries) {
+    entries.forEach((entry, material) => {
       if (entry.owned && !material.isFrozen) entry.owned = false;
       if (
         entry.owned &&
@@ -264,22 +264,23 @@ export function createStaticMaterialFreeze(
         entry.lights.length = 0;
         entries.delete(material);
       }
-    }
+    });
   });
   const after = scene.onAfterRenderObservable.add(() => {
-    for (const [material, entry] of entries)
+    entries.forEach((entry, material) => {
       if (
         entry.eligible &&
         entry.used &&
         entry.ready &&
         !entry.owned &&
-        !material.isFrozen
-      ) {
+        !material.isFrozen &&
         // Dirty uses need one normal frame to rebuild their shader state first.
-        if (entry.dirty) continue;
+        !entry.dirty
+      ) {
         material.freeze();
         entry.owned = true;
       }
+    });
   });
   const owner = { invalidate };
   owners.set(scene, owner);
