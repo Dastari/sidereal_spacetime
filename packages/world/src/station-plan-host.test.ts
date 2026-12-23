@@ -21,6 +21,7 @@ import {
 } from "./construction-passenger-views";
 import {
   distanceToStation,
+  ownStationRole,
   ownStationVisit,
   placeInStationRoom,
   placeOnStation,
@@ -191,6 +192,17 @@ test("moves a person from ship to station and remembers the way back", () => {
     returnX: 1,
     revision: 2n,
   });
+});
+
+test("tells only staff who are on the station that they are staff", () => {
+  db.stationTester.insert({ owner: owners[0], addedMicros: 1n });
+  expect(ownStationRole(as(0))).toEqual([]);
+  put(0, 134, 70);
+  put(1, 130, 70);
+  expect(ownStationRole(as(0))).toEqual([
+    { characterId: "c0", stationId: "keystone", role: "staff" },
+  ]);
+  expect(ownStationRole(as(1))).toEqual([]);
 });
 
 test("does not stand two people in one spot or anybody in a wall", () => {

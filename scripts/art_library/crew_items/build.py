@@ -1,12 +1,10 @@
-"""Build the crew handheld item + FX kit r001 (Blender headless).
+"""Build the crew item data + FX kit r001 (Blender headless).
 
   blender -b --factory-startup --python-exit-code 1 -P scripts/art_library/crew_items/build.py -- \
       [--out assets/runtime/crew/items/r001] [--content packages/content/src/crew-items-r001.json] \
       [--source assets/source/crew-items-r001.blend] [--renders DIR] [--sheets a,b] [--samples 32] [--no-export]
 
 Outputs (runtime, proposal art - not owner approved, not published):
-  <out>/<item>.glb        LOD0: bevelled brick islands, part nodes + glTF animations, socket nodes
-  <out>/<item>.lod1.glb   LOD1: same boxes without bevel (crowd distance)
   <out>/fx/<fx>.glb       FX presentation meshes (emissive / blended layers)
   <out>/manifest.json     ids, files, SHA-256, triangle counts, bounds, materials, animations
   <content>               gameplay-facing item/FX/theme data consumed by packages/content
@@ -132,7 +130,6 @@ def item_record(item):
         "parts": sorted(item.parts),
         "itemAnimations": [{"name": n, "frames": f, "durationS": round(f / ANIM_FPS, 4)} for n, f in sorted(anims.items())],
         "clearance": clearance(item),
-        "files": {"lod0": f"{item.id}.glb", "lod1": f"{item.id}.lod1.glb", "icon": f"icons/{item.id}.png"},
         "notes": m["notes"],
         # Inventory grid footprint from the voxel bounds (footprint.py; mirrored in crew-items.ts).
         "grid": footprint.footprint([b[3] - b[0], b[4] - b[1], b[5] - b[2]]),
@@ -170,35 +167,14 @@ def export_glb(root, path, animations=True):
                               export_materials="EXPORT", export_vertex_color="MATERIAL")
 
 
-def export_all(o, items, fxs):
+def export_all(o, fxs):
     os.makedirs(os.path.join(o.out, "fx"), exist_ok=True)
     sc = bpy.context.scene
     sc.render.fps = ANIM_FPS
     coll = bpy.data.collections.new("EXPORT")
     sc.collection.children.link(coll)
     manifest = {"schema": "sidereal.crew.items/1", "revision": REVISION, "status": "first revision, accepted by the owner for live use (2026-09-29)",
-                "generator": "scripts/art_library/crew_items/build.py", "items": [], "fx": []}
-    for item in items:
-        root, objs = blend.assemble_export(item, coll, bevel=True)
-        entry = {"id": item.id, "files": {}}
-        for lod, bevel in (("lod0", True), ("lod1", False)):
-            for ob in objs.values():
-                for md in ob.modifiers:
-                    md.show_viewport = md.show_render = bevel
-            path = os.path.join(o.out, f"{item.id}.glb" if lod == "lod0" else f"{item.id}.lod1.glb")
-            export_glb(root, path)
-            st = stats(path)
-            entry["files"][lod] = {"file": os.path.basename(path), "sha256": sha(path), "bytes": os.path.getsize(path), **st}
-        manifest["items"].append(entry)
-        # Object names are global in a .blend: prefix this item's nodes now so the next item's
-        # socket/part nodes export with their exact glTF names (socket.grip, part.mag, ...).
-        stack = list(root.children)
-        while stack:
-            ob = stack.pop()
-            stack.extend(ob.children)
-            ob.name = f"{item.id}:{ob.name}"
-        print(f"[items] {item.id}: lod0 {entry['files']['lod0']['triangles']} tris, lod1 {entry['files']['lod1']['triangles']} tris,"
-              f" anims {entry['files']['lod0']['animations']}")
+                "generator": "scripts/art_library/crew_items/build.py", "fx": []}
     for f in fxs:
         root = bpy.data.objects.new(f"fx.{f.id}", None)
         coll.objects.link(root)
@@ -217,11 +193,9 @@ def export_all(o, items, fxs):
         manifest["fx"].append({"id": f.id, "file": f"fx/{f.id}.glb", "sha256": sha(path), "bytes": os.path.getsize(path), **st})
         print(f"[fx] {f.id}: {st['triangles']} tris")
     manifest["totals"] = {
-        "items": len(items), "fx": len(fxs),
-        "lod0Triangles": sum(e["files"]["lod0"]["triangles"] for e in manifest["items"]),
-        "lod1Triangles": sum(e["files"]["lod1"]["triangles"] for e in manifest["items"]),
+        "fx": len(fxs),
         "fxTriangles": sum(e["triangles"] for e in manifest["fx"]),
-        "bytes": sum(e["files"][k]["bytes"] for e in manifest["items"] for k in ("lod0", "lod1")) + sum(e["bytes"] for e in manifest["fx"]),
+        "bytes": sum(e["bytes"] for e in manifest["fx"]),
     }
     return manifest
 
@@ -258,7 +232,7 @@ def main():
     fxs = FX.build_all()
     data = content_json(items, fxs)
     if not o.no_export:
-        manifest = export_all(o, items, fxs)
+        manifest = export_all(o, fxs)
         manifest["content"] = os.path.relpath(o.content, ROOT)
         manifest["referenceCrops"] = CROPS
         with open(o.content, "w") as fh:
