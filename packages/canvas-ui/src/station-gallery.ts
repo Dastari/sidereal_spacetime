@@ -155,7 +155,7 @@ const buildLine: KitPage = {
       build: () => {},
     });
     return ({ area: r }) => {
-      const h = r.w >= 900 ? 640 : 300;
+      const h = r.w >= 900 ? 640 : 700;
       drawBuildLine(ui, state, () => {}, { ...r, h });
       return h;
     };
