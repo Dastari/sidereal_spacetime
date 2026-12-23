@@ -308,6 +308,32 @@ function makeFixture() {
 }
 
 describe("multi-size ship cargo containers (#186)", () => {
+  it("numbers a crate placed under a name the ship already has (#692)", () => {
+    const f = makeFixture();
+    f.as(OWNER);
+    for (const n of [0, 1, 2])
+      placeCargoContainer(f.ctx, {
+        shipId: f.shipId,
+        deckId: f.deckId,
+        sizeClass: "cargo-crate-small",
+        x: n,
+        y: 0,
+        quarterTurns: 0,
+        label: "Parts",
+        expectedRevision: BigInt(n + 1),
+        operationId: `parts-${n}`,
+      });
+    const names = ["Parts", "Parts 2", "Parts 3"];
+    expect(f.db.shipCargoContainer.rows.map((c: any) => c.label)).toEqual(
+      names,
+    );
+    expect(
+      f.db.shipCargoContainer.rows.map(
+        (c: any) => f.db.inventoryContainer.id.find(c.id).name,
+      ),
+    ).toEqual(names);
+  });
+
   it("places containers with bounds/overlap/CAS/idempotency checks and scopes ownShipCargoContainers by ACL", () => {
     const f = makeFixture();
 

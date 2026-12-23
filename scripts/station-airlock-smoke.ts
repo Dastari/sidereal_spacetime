@@ -12,6 +12,7 @@ import {
   airlockFromOutside,
   stationAirlocks,
 } from "../packages/sim/src/station-airlock";
+import { EVA_SUIT } from "../packages/sim/src/eva-suit";
 import { worldToStation } from "../packages/sim/src/station-docking";
 import { prefabCargoSockets } from "../packages/sim/src/prefab-cargo-sockets";
 import { WREN_SUIT_LOCKER_SOCKET } from "../packages/world/src/prefab-ship-pins";
@@ -25,6 +26,8 @@ import { placeKeystone, stationPlayer } from "./station-smoke";
 
 type Client = Parameters<typeof stationPlayer>[0];
 type Wait = Parameters<typeof stationPlayer>[1];
+/** Speed on the way out and back, well below what the hatch takes. */
+const MAX_FLOAT_MS = 2;
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 export async function stationAirlockSmoke(
@@ -140,10 +143,17 @@ export async function stationAirlockSmoke(
     assert.equal(p.actor().shipId, shipId, "their ship is their home again");
     assert.throws(() => put(lock.room), "nobody is taken out of space");
     const at = () => worldToStation(host, [body()!.x, body()!.y]);
-    const drift = async (way: number, done: () => boolean, what: string) => {
-      for (let tries = 0; !done(); tries++) {
-        assert(tries < 300, `${what}: at ${at()}`);
-        await p.push(step.out[0] * way, step.out[1] * way);
+    /** Float to a place this far out from the middle of the hatch. The suit keeps
+     * the speed one asks for: slow enough that late news never carries it past, and
+     * the way is looked up afresh each time, so a drift to the side is put right. */
+    const floatTo = async (outM: number, done: () => boolean, what: string) => {
+      const goal = [0, 1].map((k) => lock.at[k]! + step.out[k]! * outM);
+      for (const end = Date.now() + 120_000; !done();) {
+        assert(Date.now() < end, `${what}: at ${at()}`);
+        const [dx, dy] = [goal[0]! - at()[0], goal[1]! - at()[1]],
+          far = Math.max(1e-3, Math.hypot(dx, dy)),
+          share = Math.min(MAX_FLOAT_MS, far * 0.8) / EVA_SUIT.holdSpeed / far;
+        await p.push(dx * share, dy * share);
         await sleep(60);
       }
       await p.push(0, 0);
@@ -151,13 +161,21 @@ export async function stationAirlockSmoke(
     const outM = () =>
       (at()[0] - lock.at[0]) * step.out[0] +
       (at()[1] - lock.at[1]) * step.out[1];
-    await drift(1, () => outM() > STATION_AIRLOCK.outsideM + 3, "going away");
+    await floatTo(
+      STATION_AIRLOCK.outsideM + 5,
+      () => outM() > STATION_AIRLOCK.outsideM + 3,
+      "going away",
+    );
     await assert.rejects(
       c.reducers.useStationAirlock({ stationId }),
       /airlock first|Slow down/,
     );
     const farM = outM();
-    await drift(-0.3, () => !!airlockFromOutside(plan, host, body()!), "back");
+    await floatTo(
+      STATION_AIRLOCK.floatM,
+      () => !!airlockFromOutside(plan, host, body()!),
+      "back",
+    );
     await wait(
       () => Math.hypot(body()!.vx, body()!.vy) < STATION_AIRLOCK.maxSpeedMs,
       "slow enough",

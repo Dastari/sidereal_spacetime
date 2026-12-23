@@ -1759,6 +1759,10 @@ export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[]
     ...Object.entries({
       "iron-ore": 1,
       "iron-ingot": 1,
+      "copper-ore": 1,
+      "copper-cathode": 1,
+      "nickel-ore": 1,
+      "nickel-ingot": 1,
     }).map(([id, massKg]): FlightPhysicalDefinition => ({
       id: "inventory:" + id,
       revision: 1,

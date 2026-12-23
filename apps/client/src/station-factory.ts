@@ -3,23 +3,33 @@
  * character, its window, and the request that brings the crates up to now. The
  * server works out every change; this shows it.
  */
-import { lineDesign } from "@sidereal/sim/factory-line-designs";
+import { lineDesign, machineGapM } from "@sidereal/sim/factory-line-designs";
+import type { FactoryLayout } from "@sidereal/sim/conveyor-layout";
+import type { Floor } from "@sidereal/sim/factory-floor";
+import type { LineStock } from "@sidereal/sim/factory-line";
 import {
-  machineCells,
-  type FactoryLayout,
-} from "@sidereal/sim/conveyor-layout";
+  MAX_BATCHES,
+  orderLimit,
+  orderOpen,
+} from "@sidereal/sim/factory-orders";
 import {
   createLiveLines,
   type FactoryLineRow,
 } from "@sidereal/sim/factory-line-client";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
-import { inventoryDefinition } from "@sidereal/content/inventory";
+import {
+  inventoryDefinition,
+  isInventoryItem,
+} from "@sidereal/content/inventory";
 import { itemModelIcon } from "@sidereal/content/item-models";
 import { FIXTURE_REACH_M } from "@sidereal/sim/station-armoury";
 import {
   createFloorLine,
   createMachineService,
   machineName,
+  productItem,
+  type MachineActions,
+  type MachineSnapshot,
 } from "@sidereal/canvas-ui/machines";
 import { requestImage } from "@sidereal/canvas-ui/service-window";
 import type { DbConnection } from "@sidereal/net";
@@ -47,15 +57,10 @@ export function factoryAction(
   for (const row of rows) {
     if (row.deckId !== deckId) continue;
     for (const machine of layoutOf(row).machines) {
-      const cells = machineCells(machine),
-        xs = cells.map((c) => c.x),
-        ys = cells.map((c) => c.y);
-      const gap = (at: number, low: number, high: number) =>
-        Math.max(low - at, 0, at - high);
-      const away = Math.hypot(
-        gap(here.x, row.x + Math.min(...xs), row.x + Math.max(...xs) + 1),
-        gap(here.y, row.y + Math.min(...ys), row.y + Math.max(...ys) + 1),
-      );
+      const away = machineGapM(layoutOf(row), machine.id, [
+        here.x - row.x,
+        here.y - row.y,
+      ]);
       if (away > reach) continue;
       reach = away;
       best = {
@@ -82,6 +87,67 @@ export function watchFactory(connection: DbConnection) {
   return () => clearInterval(timer);
 }
 
+/** What lies ready in the crates that feed a machine, as the window reads it. */
+const stacksFor = (
+  { links = [] }: MachineSnapshot,
+  floor: Floor,
+  crates: LineStock,
+) =>
+  [
+    ...new Set(
+      links.flatMap(({ port, other }) =>
+        port.includes("_in") ? [other.id] : [],
+      ),
+    ),
+  ].flatMap((store) =>
+    Object.entries({
+      ...crates[store]?.other,
+      ...floor.state.bins[store]?.stock,
+    }).map(([definitionId, quantity]) => ({
+      id: `${store}-${definitionId}`,
+      definitionId,
+      quantity,
+      width: 1,
+      height: 1,
+    })),
+  );
+/** An order as somebody is putting it together, before Start. */
+interface Draft {
+  product?: string;
+  batches: number;
+  endless: boolean;
+}
+/** The machine as it will be with a drafted order: the same belts, other goods. */
+function withDraft(
+  { catalog, plant, links, order: last }: MachineSnapshot,
+  draft: Draft,
+): Partial<MachineSnapshot> {
+  const order = {
+    batches: draft.batches,
+    endless: draft.endless,
+    done: last?.done ?? 0,
+    active: false,
+    limit: MAX_BATCHES,
+  };
+  const target = draft.product ?? plant.target;
+  if (target === plant.target) return { order };
+  const parts = Object.keys(catalog.get(target)?.recipe?.inputs ?? {});
+  return {
+    order: { ...order, done: 0 },
+    plant: { ...plant, target },
+    links: links?.map((link, i) => ({
+      ...link,
+      state: link.port.includes("_in") ? ("empty" as const) : link.state,
+      items: [
+        productItem(
+          catalog,
+          link.port.includes("_in") ? parts[i % parts.length]! : target,
+        ),
+      ],
+    })),
+  };
+}
+
 export function openMachineService(
   connection: DbConnection,
   close: () => void,
@@ -94,9 +160,30 @@ export function openMachineService(
     made.map((batches) => ({ made: batches * output }));
   let last = performance.now();
   let line: ReturnType<typeof createFloorLine> | undefined;
+  let recipes: MachineSnapshot["recipes"];
+  let draft: Draft | undefined;
+  let of = "";
+  let pending: string | undefined;
+  let refused: string | undefined;
+  const send = (what: string, request: () => Promise<unknown>) => {
+    if (pending || !connection.isActive) return;
+    pending = what;
+    refused = undefined;
+    request()
+      .catch((error: unknown) => {
+        refused = error instanceof Error ? error.message : String(error);
+      })
+      .finally(() => {
+        pending = undefined;
+      });
+  };
   const display = createMachineService(
     () => {
-      const [lineId, machine] = open().split("#");
+      if (of !== open()) {
+        of = open();
+        draft = line = refused = undefined;
+      }
+      const [lineId, machine] = of.split("#");
       const row = connection.db.visibleFactoryLines.id.find(lineId ?? "");
       if (!row || !machine) return undefined;
       const now = performance.now();
@@ -105,7 +192,13 @@ export function openMachineService(
         .get(row.id)!;
       last = now;
       const { floor } = state;
-      if (line?.floor !== floor)
+      if (line?.floor !== floor) {
+        recipes = [...floor.catalog.values()].filter(
+          ({ id }) =>
+            id === floor.state.plants[machine]?.target ||
+            (floor.catalog.get(id)?.recipe &&
+              !orderLimit(floor, machine, id, isInventoryItem)),
+        );
         line = createFloorLine(floor, {
           ...Object.fromEntries(
             floor.state.layout.machines.map((m) => [
@@ -120,22 +213,71 @@ export function openMachineService(
             ]),
           ),
         });
-      const { powered, plants, tick } = floor.state;
+      }
+      const { powered, plants, tick, orders } = floor.state;
+      const order = orders?.[machine];
+      const plant = plants[machine];
+      // What it is doing comes before what somebody is putting together.
+      const waits = !!plant && !plant.job && !orderOpen(order);
+      const set: Draft = draft ?? {
+        batches: order?.batches || 10,
+        endless: false,
+      };
+      // Two presses can come between two pictures.
+      const chosen = () => draft ?? set;
+      const change = (part: Partial<Draft>) =>
+        (draft = { ...chosen(), ...part });
+      const command = (change: string) => () =>
+        send("One moment", () =>
+          connection.reducers.changeFactoryOrder({
+            lineId: row.id,
+            machineId: machine,
+            change,
+          }),
+        );
+      const actions: Omit<MachineActions, "showLine"> = {
+        choose: (product) => change({ product }),
+        setBatches: (batches) => change({ batches }),
+        setEndless: (endless) => change({ endless }),
+        start: () =>
+          send("Giving the order", async () => {
+            const { product, batches, endless } = chosen();
+            await connection.reducers.orderFactoryMachine({
+              lineId: row.id,
+              machineId: machine,
+              productId: product ?? plant!.target,
+              batches: endless ? 0 : batches,
+            });
+            draft = undefined;
+          }),
+        pause: (paused) => command(paused ? "pause" : "resume")(),
+        stop: command("stop"),
+        dismissRefusal: () => (refused = undefined),
+      };
+      const crates = JSON.parse(row.stockJson) as LineStock;
       return {
         name: row.name,
         machine,
+        actions: row.mayOrder && plant ? actions : undefined,
         line: line.read(
           Object.fromEntries(
             Object.entries(plants).map(([id, { target }]) => [
               id,
-              {
+              (own: MachineSnapshot): Partial<MachineSnapshot> => ({
                 history: history(
                   state.lastMinute(id),
                   floor.catalog.get(target)?.recipe?.output ?? 1,
                 ),
                 elapsedMs: ((tick % 20) + state.ahead) * 50,
                 taps: { power: powered, coolant: true, fuel: true },
-              },
+                ...(id === machine && {
+                  recipes,
+                  pending,
+                  refused,
+                  carried: stacksFor(own, floor, crates),
+                  ...(waits && withDraft(own, set)),
+                }),
+              }),
             ]),
           ),
         ),

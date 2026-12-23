@@ -18,6 +18,8 @@ import {
   DEFAULT_DECK_CLEAR_HEIGHT_M,
   cargoContainerSpec,
   cargoFootprintForRotation,
+  crateNames,
+  freeCrateName,
   hasClearCargoApproachToFootprint,
   hasClearDeckSightline,
   isPlayerCargoSizeClass,
@@ -593,7 +595,10 @@ export function placeCargoContainer(
   });
 
   const containerId = ctx.newUuidV4().toString();
-  const displayLabel = label || validation.spec.displayName;
+  const displayLabel = freeCrateName(
+    label || validation.spec.displayName,
+    new Set(crateNames(existingOnShip).values()),
+  );
   const nextShipRevision = ship.revision + 1n;
 
   ctx.db.shipCargoContainer.insert({

@@ -6,7 +6,11 @@ import { Scene } from "@babylonjs/core/scene";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { afterEach, describe, expect, it } from "vitest";
-import { stationSpaceOpenings, stationSpaceRooms } from "./space-openings";
+import {
+  stationSpaceOpenings,
+  stationSpacePits,
+  stationSpaceRooms,
+} from "./space-openings";
 import { createStationSurround } from "./surround";
 
 const station = stationStructure(KEYSTONE_PLAN.id, KEYSTONE_PLAN.revision)!;
@@ -56,6 +60,32 @@ describe("where space can be seen from inside a station", () => {
     const [street] = stationSpaceRooms(station, new Set(["street"]));
     expect(street).toMatchObject({ center: [59, 76], half: [5, 56], from: 0 });
     expect(stationSpaceRooms(station, none)).toEqual([]);
+  });
+});
+
+describe("the pits one looks down into", () => {
+  const pits = (...rooms: string[]) =>
+    stationSpacePits(station, new Set(rooms));
+  it("finds the stair and both lift shafts of the Atrium", () => {
+    const found = pits("atrium");
+    expect(found).toHaveLength(3);
+    for (const { top, bottom } of found) expect([top, bottom]).toEqual([0, -5]);
+    expect(found).toContainEqual({
+      center: [144.5, 94.5],
+      half: [1.5, 4.5],
+      angle: 0,
+      top: 0,
+      bottom: -5,
+    });
+  });
+  it("leaves them to the room below as soon as that is in view", () => {
+    expect(pits("atrium", "wlobby")).toEqual([]);
+    expect(pits("wlobby")).toEqual([]);
+  });
+  it("has room for every pit of the station at once", () => {
+    const upper = [...station.rooms.values()].filter(({ deck }) => deck === 2);
+    // No view holds more than a district of them.
+    expect(pits(...upper.map(({ id }) => id)).length).toBeLessThanOrEqual(24);
   });
 });
 

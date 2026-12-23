@@ -273,6 +273,9 @@ export function createIndexedPicker(scene: Scene) {
 }
 export function createCombatPicker(scene: Scene) {
   const pick = createIndexedPicker(scene);
-  return (ray: Ray, accepts: (mesh: AbstractMesh) => boolean) =>
-    pick(ray, accepts).pickedPoint ?? undefined;
+  return (
+    ray: Ray,
+    accepts: (mesh: AbstractMesh) => boolean,
+    maxDistance?: number,
+  ) => pick(ray, accepts, maxDistance).pickedPoint ?? undefined;
 }

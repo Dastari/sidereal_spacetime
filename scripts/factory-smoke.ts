@@ -225,6 +225,46 @@ export async function factorySmoke(
     breaker(false);
     await wait(() => running().powered === true, "power again");
 
+    // Stop the line, then order one batch of copper (#698).
+    const MACHINE = { lineId, machineId: "smelter" };
+    assert.equal(line()!.mayOrder, true);
+    await reducers.changeFactoryOrder({ ...MACHINE, change: "stop" });
+    const until = async (what: string, ready: () => boolean) => {
+      for (let i = 0; i < 40 && !ready(); i++) {
+        await sleep(1000);
+        await reducers.lookAtFactory({});
+      }
+      assert(ready(), what);
+    };
+    await until("the last batch done", () => !running().plants.smelter.job);
+    await reducers.orderFactoryMachine({
+      ...MACHINE,
+      productId: "copper-cathode",
+      batches: 1,
+    });
+    await assert.rejects(
+      reducers.orderFactoryMachine({
+        ...MACHINE,
+        productId: "iron-ingot",
+        batches: 1,
+      }),
+    );
+    operate(
+      "operator_supply_factory_line",
+      op + "-copper",
+      lineId,
+      "ore",
+      "copper-ore",
+      30,
+    );
+    await until(
+      "copper in the crate",
+      () => stock(line()!, "goods", "copper-cathode") === 8,
+    );
+    assert.deepEqual(running().orders.smelter, { batches: 1, done: 1 });
+    assert.equal(running().status.smelter, "idle");
+    assert(JSON.parse(line()!.stockJson).ore.other["iron-ore"] > 0);
+
     // Take a stack of ingots out of the crate into the pack.
     const [goodsX, goodsY] = design.crates.find(
       ({ store }) => store === "goods",
@@ -290,6 +330,7 @@ export async function factorySmoke(
       ingotsWhileAway: stock(second, "goods", "iron-ingot"),
       clientForecastEqualsServer: true,
       damageHeldTheOrder: true,
+      copperOrdered: true,
       carried,
     };
   } finally {

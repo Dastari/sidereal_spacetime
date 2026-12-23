@@ -11,6 +11,8 @@ import looks from "./crew-arsenal-looks.catalog.json";
 import standard from "./crew-arsenal-standard.catalog.json";
 import epics from "./crew-arsenal-epics.catalog.json";
 import { factionIssueCatalogues, type CheckBand } from "./faction-issue";
+import { SIGNATURE_MODELS, signatureCatalogue } from "./faction-signatures";
+import type { UniqueFaction } from "./faction-uniques";
 import type { ShipThemeId } from "./ship-prefab";
 import epicPacks from "./crew-arsenal-epics-packs.catalog.json";
 
@@ -47,9 +49,11 @@ export type ArsenalPart = StudyPart & {
   /** A pack that rises behind the head: long hair is worn tucked in. */
   highPack?: boolean;
   /** The faction whose people are issued it. It keeps that faction's colours on every wearer. */
-  issue?: ShipThemeId;
+  issue?: ShipThemeId | UniqueFaction;
   /** The released piece whose model an issued piece is, for what is measured from the model. */
   modelOf?: string;
+  /** The set that decides what a single piece does in vacuum, where it is not its own. */
+  ratedWith?: string;
   /** Where the faction's check pattern goes. */
   check?: CheckBand;
   /** Folder of its own for a model that changed after its catalogue was released, so that no
@@ -77,12 +81,13 @@ const partsOf = (
 export const ARSENAL_CATALOGUES: readonly ArsenalCatalogue[] = [
   ...RELEASED,
   ...factionIssueCatalogues(partsOf(RELEASED)),
+  signatureCatalogue(partsOf(RELEASED)),
 ];
 export const ARSENAL_PARTS = partsOf(ARSENAL_CATALOGUES);
 
-// Faction issue uses the files of released pieces, so only those have packs.
+// What only wears other colours uses the files of released pieces, so only those have packs.
 const PACKS: ReadonlyMap<string, string> = new Map(
-  RELEASED.flatMap((c) =>
+  [...RELEASED, SIGNATURE_MODELS].flatMap((c) =>
     Object.values(c.parts).flatMap((part) =>
       Object.values(part.files).map(({ file }): [string, string] => [
         file,
@@ -110,10 +115,12 @@ export interface ArsenalWearable extends StudyWearable {
   set: string;
   /** The crew piece whose protection this one has. */
   comparable?: string;
+  /** `ArsenalPart.ratedWith`. */
+  ratedWith?: string;
 }
 export const ARSENAL_WEARABLES: readonly ArsenalWearable[] = Object.entries(
   ARSENAL_PARTS,
-).map(([part, { slot, label, set, weight }]) => {
+).map(([part, { slot, label, set, weight, ratedWith }]) => {
   // No crew set has neckwear. It is as big and heavy as the cap of its weight class.
   const like = slot === "uniform" ? "chest" : slot === "neck" ? "helmet" : slot;
   const comparable = `${CLASS_REFERENCE[weight]}-${like}`;
@@ -131,6 +138,7 @@ export const ARSENAL_WEARABLES: readonly ArsenalWearable[] = Object.entries(
     iconUrl: characterComponentImageUrl(comparable),
     set,
     ...(like === slot ? { comparable } : {}),
+    ...(ratedWith ? { ratedWith } : {}),
   };
 });
 

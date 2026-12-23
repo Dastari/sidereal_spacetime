@@ -114,6 +114,13 @@ export interface SharedPhysicsContext extends Omit<InputControlContext, "db"> {
       };
     };
 }
+/** A ship or loose rock that may meet a station, where it is now. */
+export interface SpaceMover {
+  id: string;
+  kind: "ship" | "rock";
+  x: number;
+  y: number;
+}
 export interface SharedPhysicsReport {
   systemId: string;
   status: "absent" | "idle" | "stepped" | "exhausted";
@@ -165,7 +172,7 @@ export function stepSharedWorld(
     /** Stations: bodies that never move and are never written back. */
     fixedBodies?(
       systemId: string,
-      ships: readonly ShipMotionRow[],
+      movers: readonly SpaceMover[],
     ): readonly RigidBody[];
     definitionForShip(
       shipId: string,
@@ -485,7 +492,21 @@ export function stepSharedWorld(
     });
   }
   // A crowded system flies on without its stations rather than standing still.
-  const fixed = hooks.fixedBodies?.(systemId, ships) ?? [];
+  const fixed =
+    hooks.fixedBodies?.(systemId, [
+      ...ships.map(({ shipId, x, y }) => ({
+        id: shipId,
+        kind: "ship" as const,
+        x,
+        y,
+      })),
+      ...[...rockRows].map(([id, { x, y }]) => ({
+        id,
+        kind: "rock" as const,
+        x,
+        y,
+      })),
+    ]) ?? [];
   if (bodies.length + fixed.length <= 64) bodies.push(...fixed);
   report.bodyCount = bodies.length;
   // Do not truncate/partition an over-budget shared island or move a subset of it.

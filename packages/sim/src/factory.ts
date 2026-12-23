@@ -354,7 +354,7 @@ export function stepFactory(
     }
   }
   return Object.fromEntries(
-    keys.map((key) => [
+    keys.map((key): [string, ReturnType<typeof operate>] => [
       key,
       operate(plants[key], orders.get(key)!, taps[key], services.get(key)),
     ]),
