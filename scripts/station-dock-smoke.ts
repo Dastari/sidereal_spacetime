@@ -79,6 +79,7 @@ async function subscribeBerths(p: StationPlayer, wait: Wait) {
       tables.ownAuthoredFlightPhysics,
       tables.visibleStationBerths,
       tables.ownStationBerth,
+      tables.ownSimulationStats,
     ]);
   await wait(() => applied, "berth rows");
 }
@@ -105,6 +106,25 @@ async function takeSeat({ c }: StationPlayer) {
     }
 }
 
+/**
+ * True until the world has made the steps of so many seconds, 20 for each. A busy computer makes fewer
+ * in a second, and ships and people then move less. The server writes its statistics after every 20
+ * steps, so each new row is one second of the game. (`serverTick` follows the clock and skips lost
+ * steps.) Ask often: a row that was never looked at does not count.
+ */
+function gameTime({ c }: StationPlayer, seconds: number) {
+  const row = () => [...c.db.ownSimulationStats.iter()][0]?.tick,
+    end = Date.now() + 10 * 60_000;
+  let last = row(),
+    passed = 0;
+  return () => {
+    const next = row();
+    if (next !== last) passed++;
+    last = next;
+    return passed < seconds && Date.now() < end;
+  };
+}
+
 /** Fly a line in the station frame until the clamps have the ship. */
 export async function flyIn(
   p: StationPlayer,
@@ -114,17 +134,14 @@ export async function flyIn(
 ) {
   const [host] = [...p.c.db.visibleStations.iter()];
   const shipId = p.actor().shipId;
-  for (const end = Date.now() + seconds * 1000; ;) {
+  for (const inTime = gameTime(p, seconds); ;) {
     const claim = p.c.db.ownStationBerth.shipId.find(shipId);
     if (claim?.phase !== "assigned") return;
     const ship = motionInStation(
       host!,
       p.c.db.visibleShipMotion.shipId.find(shipId)!,
     );
-    assert(
-      Date.now() < end,
-      `not at the berth in time: ${JSON.stringify(ship)}`,
-    );
+    assert(inTime(), `not at the berth in time: ${JSON.stringify(ship)}`);
     const { turn, throttle } = steer(ship, line, 16, align);
     await fly(p, throttle, turn);
     await sleep(80);
@@ -197,27 +214,23 @@ async function visitBerth(
   const c = Math.cos(toHeading),
     s = Math.sin(toHeading),
     home = [toX + lock[0] * c - lock[1] * s, toY + lock[0] * s + lock[1] * c];
-  // By the clock: a busy server moves people much less with every push.
-  for (
-    const end = Date.now() + 60_000;
-    Date.now() < end && p.actor().shipId === stationId;
-  ) {
+  // The last command may still carry them out again: aboard counts once they have stayed there.
+  const aboard = () => p.actor().shipId === shipId;
+  for (const inTime = gameTime(p, 60); inTime();) {
+    if (aboard()) {
+      await p.push(0, 0);
+      for (const rest = gameTime(p, 2); rest() && aboard();) await sleep(25);
+      if (aboard()) break;
+    }
     const [x, y] = p.at(),
       d = Math.hypot(home[0]! - x, home[1]! - y) || 1;
     await p.push((home[0]! - x) / d, (home[1]! - y) / d);
     await sleep(60);
   }
   await p.push(0, 0);
-  const doors = () =>
-    JSON.stringify(
-      [...p.c.db.visibleShipLogic.iter()],
-      (_key, value: unknown) =>
-        typeof value === "bigint" ? String(value) : value,
-    );
-  assert.equal(
-    p.actor().shipId,
-    shipId,
-    `back aboard: at ${p.at().join()}, home ${home.join()}, ${doors()}`,
+  assert(
+    aboard(),
+    `back aboard: on ${p.actor().shipId} at ${p.at().join()}, home ${home.join()}`,
   );
 
   await takeSeat(p);
