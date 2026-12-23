@@ -400,6 +400,65 @@ export function stairWellRuns(
 export const stairWell = (stair: StationStair): WayBox[] =>
   stairWellRuns(stair).flatMap((run) => railing(...run));
 
+/** A stair or shaft of a storey whose room is not drawn, seen from the deck above
+ * through the hole in its floor. */
+export interface StationPits {
+  stairs: StationStair[];
+  shafts: StationShaft[];
+}
+const NEAR_CUT_M = 0.4;
+/** Sides of a pit that the camera sees from inside, and what stands there: a wall,
+ * or the way out at the foot of a stair. Under the top end of a stair are steps. */
+export function pitSides(
+  link: StationStair["link"],
+  camera: TowardsCamera,
+  stair?: StationStair,
+) {
+  const foot = stair && stationLinkOpening(link, stair.lower)?.side;
+  return sidesOf(link.rect)
+    .filter(
+      ([side, , , , , normal]) =>
+        !faces(normal, camera) && side !== stair?.link.up,
+    )
+    .map(([side, axis, line, from, to, normal]) => {
+      // Next to an open near side a wall ends a little early: the floor above
+      // hides that part, but past the edge of the deck one would see its end.
+      const cut = (sign: number) =>
+        faces(axis === 0 ? [sign, 0] : [0, sign], camera) ? NEAR_CUT_M : 0;
+      return {
+        axis,
+        line,
+        from: from + cut(-1),
+        to: to - cut(1),
+        normal,
+        wayOut: side === foot,
+      };
+    });
+}
+/** The walls of a pit, plain. The way out at the foot of a stair stays open. */
+export const pitWalls = (
+  link: StationStair["link"],
+  pitchM: number,
+  camera: TowardsCamera,
+  stair?: StationStair,
+): WayBox[] =>
+  pitSides(link, camera, stair).map(
+    ({ axis, line, from, to, normal, wayOut }) => {
+      const low = wayOut ? 3 : 0,
+        high = pitchM - 0.04 - low;
+      return lined(
+        axis,
+        (from + to) / 2,
+        line + normal[axis ? 0 : 1]! * 0.05,
+        low + high / 2,
+        to - from,
+        0.1,
+        high,
+        "frame",
+      );
+    },
+  );
+
 /** Does this side stand between the camera and what is behind it? */
 export const faces = (normal: StationPoint, camera: TowardsCamera) =>
   normal[0] * camera[0] + normal[1] * camera[1] > 0.4;

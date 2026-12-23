@@ -77,8 +77,8 @@ it("separates armour tiers, complete pressure kits and ordinary role clothing", 
       [...CREW_WARDROBE_KITS[id]].sort(),
     );
   // New armour with a closing helmet is a pressure suit as well.
-  for (const { set, visor } of Object.values(ARSENAL_PARTS))
-    if (visor) suits.add(`arsenal-${set.replaceAll(".", "-")}`);
+  for (const { set, visor, ratedWith } of Object.values(ARSENAL_PARTS))
+    if (visor && !ratedWith) suits.add(`arsenal-${set.replaceAll(".", "-")}`);
   for (const { id } of arenaOutfits.slice(1)) {
     const pieces = Object.entries(equipped(id)).map(([slot, item]) => ({
       slot,

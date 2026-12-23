@@ -20897,13 +20897,13 @@
     },
     {
       "path": "assets/ci/station-armoury-r001-lfs.tar.xz",
-      "bytes": 2400852,
-      "sha256": "543edd069547e3c88a5bac74033e9011c6e0f1fe6e494b0b13287e03d5502ed3",
+      "bytes": 2449016,
+      "sha256": "d4010167981b029929b9fe97b63ac703d4cf539812ebe1bf613afc964925d503",
       "status": "Simplified copies of the game's own item models for the armoury of #490; CI hydration only",
       "objects": [
         {
-          "sha256": "838b0e57b7259ba61253b1d9a0cfa4a8188e7f20a89041d5202b5ff3b4e6e2f5",
-          "bytes": 12918120
+          "sha256": "fff3ac92982f463d856913a3bf4c2c76cb8c330e48ed4272c9824ddc020b7b0c",
+          "bytes": 13095632
         }
       ]
     },
@@ -22619,6 +22619,22 @@
         {
           "sha256": "dc7a99490d0e2427ff920ed613c205bc2a917a1d9b062a848c966035beabd060",
           "bytes": 79480
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/crew-medical-r002-lfs.tar.xz",
+      "bytes": 111720,
+      "sha256": "1c99a4d522535a5caa1d60d5d98ea225c42dcb093ae16313c22105fc320c0460",
+      "status": "Medic cap at head width, provisional; CI hydration only",
+      "objects": [
+        {
+          "sha256": "4d74fc72879fb9202815c351ab0b678304f5bdf87fa7d08c01e40b590d53fbab",
+          "bytes": 56136
+        },
+        {
+          "sha256": "a9ee2ddb5327512aac0dcc065dc2860ac9a603c805edd167a828d44674b1fd9d",
+          "bytes": 105471
         }
       ]
     }

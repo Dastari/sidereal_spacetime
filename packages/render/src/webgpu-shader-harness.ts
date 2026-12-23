@@ -172,6 +172,45 @@ function stubDevice(
   });
 }
 
+/** Words WGSL keeps for itself (WGSL specification, "Reserved Words" and
+ * "Keyword Summary"). twgsl hands GLSL names on unchanged and does not mind,
+ * but a browser refuses the whole module, so nothing is drawn. */
+const WGSL_RESERVED = new Set(
+  `NULL Self abstract active alignas alignof as asm asm_fragment async attribute
+  auto await become cast catch class co_await co_return co_yield coherent
+  column_major common compile compile_fragment concept const_cast consteval
+  constexpr constinit crate debugger decltype delete demote demote_to_helper do
+  dynamic_cast enum explicit export extends extern external fallthrough filter
+  final finally friend from fxgroup get goto groupshared highp impl implements
+  import inline instanceof interface layout lowp macro macro_rules match mediump
+  meta mod module move mut mutable namespace new nil noexcept noinline
+  nointerpolation non_coherent noncoherent noperspective null nullptr of operator
+  package packoffset pass patch pixelfragment precise precision premerge priv
+  protected pub public readonly ref regardless register reinterpret_cast require
+  resource restrict self set shared sizeof smooth snorm static static_assert
+  static_cast std subroutine super target template this thread_local throw trait
+  try type typedef typeid typename typeof union unless unorm unsafe unsized use
+  using varying virtual volatile wgsl where with writeonly yield
+  alias break case const const_assert continue continuing default diagnostic
+  discard else enable false fn for if let loop override requires return struct
+  switch true var while`.split(/\s+/),
+);
+/** Names a WGSL module declares although they are reserved. */
+export function reservedWgslNames(code: string): string[] {
+  const plain = code.replace(/\/\/.*|\/\*[^]*?\*\//g, ""),
+    names = [
+      // Functions, structures and values, then parameters and members.
+      ...plain.matchAll(
+        /\b(?:var(?:\s*<[^>]*>)?|let|const|override|fn|struct|alias)\s+([A-Za-z_]\w*)/g,
+      ),
+      ...plain.matchAll(/([A-Za-z_]\w*)\s*:/g),
+    ].map(([, name]) => name!);
+  return [...new Set(names)].filter(
+    // The last branch of a switch reads "default:".
+    (name) => name !== "default" && WGSL_RESERVED.has(name),
+  );
+}
+
 /** Creates a real WebGPUEngine over a stub device with the bundled compilers. */
 export async function createWebGPUShaderHarness(
   options?: WebGPUShaderHarnessOptions,
@@ -235,6 +274,13 @@ export async function createWebGPUShaderHarness(
           stage: "twgsl",
           source: wgsl ?? "",
           log: compilerLog.join("\n"),
+        });
+      const reserved = reservedWgslNames(wgsl ?? "");
+      if (reserved.length)
+        failures.push({
+          stage: "browser",
+          source: wgsl,
+          log: `reserved in WGSL, use another name: ${reserved.join(", ")}`,
         });
       return wgsl;
     },

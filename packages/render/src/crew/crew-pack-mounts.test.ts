@@ -48,12 +48,15 @@ const usual = new Set(
 
 const packs = Object.entries(CREW_STUDY.parts)
   .filter(([, part]) => part.slot === "back")
-  // A pack that a faction issues is the model of a released one.
-  .filter(([id]) => !ARSENAL_PARTS[id]?.issue)
+  // A recoloured pack is the model of a released one, and is known by the name of that model.
+  .filter(([id]) => !CREW_STUDY.parts[ARSENAL_PARTS[id]?.modelOf ?? ""])
   .map(([id]) => id);
+const modelName = (id: string) => ARSENAL_PARTS[id]?.modelOf ?? id;
 
 it("has a measured side for every pack, and no others", () => {
-  expect(Object.keys(CREW_PACK_MOUNTS).sort()).toEqual([...packs].sort());
+  expect(Object.keys(CREW_PACK_MOUNTS).sort()).toEqual(
+    packs.map(modelName).sort(),
+  );
 });
 
 it.each(packs)("keeps the side of %s as it is modelled", async (id) => {
@@ -75,10 +78,10 @@ it.each(packs)("keeps the side of %s as it is modelled", async (id) => {
     ? null
     : (measurePackMount(at) ?? null);
   // Known as a pack by the name of its mesh, or a weapon would hang through it.
-  expect(container.meshes.map((m) => packOf(m.name))).toContain(id);
+  expect(container.meshes.map((m) => packOf(m.name))).toContain(modelName(id));
   if (process.env.MEASURE)
-    console.log(`@@  "${id}": ${JSON.stringify(mount)},`);
-  expect(CREW_PACK_MOUNTS[id]).toEqual(mount);
+    console.log(`@@  "${modelName(id)}": ${JSON.stringify(mount)},`);
+  expect(CREW_PACK_MOUNTS[modelName(id)]).toEqual(mount);
   if (usual.has(id)) {
     let out = 0;
     // Beside a hung weapon, from its muzzle to its butt.
