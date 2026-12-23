@@ -19,6 +19,7 @@ from prepare_app import PUBLISHED_RUNTIME, _unpublished
 RUNTIME = ROOT / "assets/runtime"
 OUT = ROOT / "apps/dashboard/src/atlas/catalogue.json"
 CREW = "crew/study-v2-r003"
+FIELD = "crew/field-items-r001"
 TEMPLATE = "ship-study/template-authored-r001"
 COMPONENTS = "ship-components/r004"
 LOCAL = "ship-components/r005"
@@ -290,11 +291,13 @@ def classify(path, crew):
             if kind == "facial":
                 category = "Facial hair"
             return "Crew", category, title + (" · " + variant if variant else "")
-        if revision == "military-guns-r001":
+        if revision in ("military-guns-r001", "military-guns-r002"):
             return "Equipment", "Firearms", name
         if revision == "legendary-guns-r001":
             code, title = stem.split("_")[1:]
             return "Equipment", "Firearms", f"{code.upper()} {title.title()}"
+        if revision == FIELD.split("/")[1]:
+            return "Equipment", "Field equipment", name
         if revision == "items":
             return "Equipment", "Effects" if parent == "fx" else "Field equipment", name
         return (
@@ -306,6 +309,7 @@ def classify(path, crew):
                 "refit-r002": "Refit clothing",
                 "eva-pack-r001": "Armor",
                 "visors-r001": "Headwear",
+                "medical-r001": "Medic clothing",
             }.get(revision, "Character rigs"),
             name,
         )
@@ -455,8 +459,10 @@ def icon_path(path, crew):
         key = crew["items"]["item." + path.stem].get("live_id")
         if key:
             return f"crew/items/r001/icons/{key}.png"
-    if path.parent.as_posix() in ("crew/military-guns-r001/items", "crew/legendary-guns-r001/items"):
+    if path.parent.as_posix() in ("crew/military-guns-r001/items", "crew/military-guns-r002/items", "crew/legendary-guns-r001/items"):
         return f"{path.parent.parent.as_posix()}/icons/{path.stem.replace('_', '-')}.png"
+    if path.parent.as_posix() == FIELD + "/field":
+        return f"{FIELD}/icons/{path.stem}.png"
     if path.parent.as_posix() == "crew/items/r001":
         return f"crew/items/r001/icons/{path.stem}.png"
 

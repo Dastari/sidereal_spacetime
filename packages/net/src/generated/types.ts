@@ -293,6 +293,12 @@ export const CharacterCreationReceipt = __t.object("CharacterCreationReceipt", {
 });
 export type CharacterCreationReceipt = __Infer<typeof CharacterCreationReceipt>;
 
+export const CharacterPastPay = __t.object("CharacterPastPay", {
+  characterId: __t.string(),
+  pastJson: __t.string(),
+});
+export type CharacterPastPay = __Infer<typeof CharacterPastPay>;
+
 export const CharacterPlace = __t.object("CharacterPlace", {
   id: __t.string(),
   owner: __t.identity(),
@@ -2505,6 +2511,45 @@ export type OwnSpaceBodies = __Infer<typeof OwnSpaceBodies>;
 export const OwnStationAdmission = __t.object("OwnStationAdmission", {});
 export type OwnStationAdmission = __Infer<typeof OwnStationAdmission>;
 
+export const OwnStationBerth = __t.object("OwnStationBerth", {});
+export type OwnStationBerth = __Infer<typeof OwnStationBerth>;
+
+export const OwnStationBerthStatus = __t.object("OwnStationBerthStatus", {
+  shipId: __t.string(),
+  stationId: __t.string(),
+  berthId: __t.string(),
+  entryId: __t.string(),
+  phase: __t.string(),
+  queue: __t.u32(),
+  collarM: __t.f64(),
+  shiftM: __t.f64(),
+  toX: __t.f64(),
+  toY: __t.f64(),
+  toHeading: __t.f64(),
+  moveSeconds: __t.f64(),
+  phaseMicros: __t.u64(),
+  expiresMicros: __t.u64(),
+  revision: __t.u64(),
+});
+export type OwnStationBerthStatus = __Infer<typeof OwnStationBerthStatus>;
+
+export const OwnStationCargo = __t.object("OwnStationCargo", {});
+export type OwnStationCargo = __Infer<typeof OwnStationCargo>;
+
+export const OwnStationCargoStatus = __t.object("OwnStationCargoStatus", {
+  containerId: __t.string(),
+  stationId: __t.string(),
+  bayId: __t.string(),
+  label: __t.string(),
+  sizeClass: __t.string(),
+  place: __t.string(),
+  released: __t.bool(),
+  load: __t.bool(),
+  note: __t.string(),
+  revision: __t.u64(),
+});
+export type OwnStationCargoStatus = __Infer<typeof OwnStationCargoStatus>;
+
 export const OwnStationConveyorLanes = __t.object("OwnStationConveyorLanes", {});
 export type OwnStationConveyorLanes = __Infer<typeof OwnStationConveyorLanes>;
 
@@ -2758,6 +2803,13 @@ export const ScannerEcho = __t.object("ScannerEcho", {
   platform: __t.bool(),
 });
 export type ScannerEcho = __Infer<typeof ScannerEcho>;
+
+export const ScannerMarkKey = __t.object("ScannerMarkKey", {
+  id: __t.u8(),
+  value: __t.string(),
+  sinceMicros: __t.u64(),
+});
+export type ScannerMarkKey = __Infer<typeof ScannerMarkKey>;
 
 export const ScannerPlot = __t.object("ScannerPlot", {
   sourceId: __t.string(),
@@ -3081,6 +3133,12 @@ export const ShipCell = __t.object("ShipCell", {
 });
 export type ShipCell = __Infer<typeof ShipCell>;
 
+export const ShipCharge = __t.object("ShipCharge", {
+  shipId: __t.string(),
+  energyJ: __t.array(__t.f64()),
+});
+export type ShipCharge = __Infer<typeof ShipCharge>;
+
 export const ShipComponentDamage = __t.object("ShipComponentDamage", {
   id: __t.string(),
   shipId: __t.string(),
@@ -3221,6 +3279,7 @@ export type ShipDockingReceipt = __Infer<typeof ShipDockingReceipt>;
 export const ShipEnginesShown = __t.object("ShipEnginesShown", {
   shipId: __t.string(),
   percentJson: __t.string(),
+  percent: __t.byteArray(),
 });
 export type ShipEnginesShown = __Infer<typeof ShipEnginesShown>;
 
@@ -3282,6 +3341,7 @@ export type ShipInventoryGrantStatus = __Infer<typeof ShipInventoryGrantStatus>;
 export const ShipJetsShown = __t.object("ShipJetsShown", {
   shipId: __t.string(),
   jetsJson: __t.string(),
+  steps: __t.byteArray(),
 });
 export type ShipJetsShown = __Infer<typeof ShipJetsShown>;
 
@@ -3538,6 +3598,7 @@ export const ShipPowerClock = __t.object("ShipPowerClock", {
   legacyCutoffMicros: __t.u64(),
   lastTick: __t.u64(),
   admissionValid: __t.bool(),
+  solvedMicros: __t.u64(),
 });
 export type ShipPowerClock = __Infer<typeof ShipPowerClock>;
 
@@ -3690,6 +3751,30 @@ export const ShipReserve = __t.object("ShipReserve", {
   spentGrams: __t.u64(),
 });
 export type ShipReserve = __Infer<typeof ShipReserve>;
+
+export const ShipRunning = __t.object("ShipRunning", {
+  shipId: __t.string(),
+  burnTick: __t.u64(),
+  energyJ: __t.f64(),
+  generationW: __t.f64(),
+  demandW: __t.f64(),
+  heat: __t.f64(),
+  fuelL: __t.array(__t.f64()),
+  burns: __t.array(__t.f32()),
+  throttles: __t.array(__t.f32()),
+});
+export type ShipRunning = __Infer<typeof ShipRunning>;
+
+export const ShipRunningOrder = __t.object("ShipRunningOrder", {
+  shipId: __t.string(),
+  tanks: __t.array(__t.string()),
+  stores: __t.array(__t.string()),
+  burns: __t.array(__t.string()),
+  drives: __t.array(__t.string()),
+  engines: __t.array(__t.string()),
+  sources: __t.array(__t.string()),
+});
+export type ShipRunningOrder = __Infer<typeof ShipRunningOrder>;
 
 export const ShipServiceFeedthrough = __t.object("ShipServiceFeedthrough", {
   key: __t.string(),
@@ -4048,6 +4133,7 @@ export const SimulationWindow = __t.object("SimulationWindow", {
   overloads: __t.u32(),
   steps: __t.u32(),
   impacts: __t.u32(),
+  physicsSteps: __t.u32(),
 });
 export type SimulationWindow = __Infer<typeof SimulationWindow>;
 
@@ -4101,6 +4187,127 @@ export const StationAdmissionStatus = __t.object("StationAdmissionStatus", {
   revision: __t.u64(),
 });
 export type StationAdmissionStatus = __Infer<typeof StationAdmissionStatus>;
+
+export const StationBeamJob = __t.object("StationBeamJob", {
+  containerId: __t.string(),
+  emitterKey: __t.string(),
+  stationId: __t.string(),
+  bayId: __t.string(),
+  emitterId: __t.string(),
+  shipId: __t.string(),
+  owner: __t.identity(),
+  load: __t.bool(),
+  sizeClass: __t.string(),
+  atSeconds: __t.f64(),
+  markMicros: __t.u64(),
+  heading: __t.i32(),
+  startedMicros: __t.u64(),
+  holdX: __t.f64(),
+  holdY: __t.f64(),
+  holdZ: __t.f64(),
+  holdTurn: __t.f64(),
+  doorX: __t.f64(),
+  doorY: __t.f64(),
+  deckId: __t.string(),
+  deckX: __t.f64(),
+  deckY: __t.f64(),
+  deckTurns: __t.u8(),
+  slotX: __t.f64(),
+  slotY: __t.f64(),
+  slotTurns: __t.u8(),
+  revision: __t.u64(),
+});
+export type StationBeamJob = __Infer<typeof StationBeamJob>;
+
+export const StationBerthClaim = __t.object("StationBerthClaim", {
+  shipId: __t.string(),
+  stationId: __t.string(),
+  berthKey: __t.string(),
+  berthId: __t.string(),
+  wantedBerthId: __t.string(),
+  entryId: __t.string(),
+  kind: __t.string(),
+  characterId: __t.string(),
+  phase: __t.string(),
+  collarM: __t.f64(),
+  shiftM: __t.f64(),
+  fromX: __t.f64(),
+  fromY: __t.f64(),
+  fromVx: __t.f64(),
+  fromVy: __t.f64(),
+  fromHeading: __t.f64(),
+  fromOmega: __t.f64(),
+  toX: __t.f64(),
+  toY: __t.f64(),
+  toHeading: __t.f64(),
+  moveSeconds: __t.f64(),
+  collarOut: __t.bool(),
+  doorOpened: __t.bool(),
+  queuedMicros: __t.u64(),
+  phaseMicros: __t.u64(),
+  expiresMicros: __t.u64(),
+  revision: __t.u64(),
+});
+export type StationBerthClaim = __Infer<typeof StationBerthClaim>;
+
+export const StationBerthState = __t.object("StationBerthState", {
+  key: __t.string(),
+  stationId: __t.string(),
+  berthId: __t.string(),
+  closed: __t.bool(),
+  revision: __t.u64(),
+  updatedMicros: __t.u64(),
+});
+export type StationBerthState = __Infer<typeof StationBerthState>;
+
+export const StationBerthStatus = __t.object("StationBerthStatus", {
+  key: __t.string(),
+  stationId: __t.string(),
+  berthId: __t.string(),
+  state: __t.string(),
+  shipId: __t.string(),
+  collarM: __t.f64(),
+  shiftM: __t.f64(),
+  phaseMicros: __t.u64(),
+  revision: __t.u64(),
+});
+export type StationBerthStatus = __Infer<typeof StationBerthStatus>;
+
+export const StationCargoRelease = __t.object("StationCargoRelease", {
+  containerId: __t.string(),
+  stationId: __t.string(),
+  bayId: __t.string(),
+  shipId: __t.string(),
+  owner: __t.identity(),
+  load: __t.bool(),
+  note: __t.string(),
+  queuedMicros: __t.u64(),
+  revision: __t.u64(),
+});
+export type StationCargoRelease = __Infer<typeof StationCargoRelease>;
+
+export const StationCargoStatus = __t.object("StationCargoStatus", {
+  containerId: __t.string(),
+  stationId: __t.string(),
+  bayId: __t.string(),
+  sizeClass: __t.string(),
+  place: __t.string(),
+  slotX: __t.f64(),
+  slotY: __t.f64(),
+  slotTurns: __t.u8(),
+  emitterId: __t.string(),
+  holdX: __t.f64(),
+  holdY: __t.f64(),
+  holdZ: __t.f64(),
+  holdTurn: __t.f64(),
+  doorX: __t.f64(),
+  doorY: __t.f64(),
+  atSeconds: __t.f64(),
+  markMicros: __t.u64(),
+  heading: __t.i32(),
+  revision: __t.u64(),
+});
+export type StationCargoStatus = __Infer<typeof StationCargoStatus>;
 
 export const StationCommerceReceipt = __t.object("StationCommerceReceipt", {
   id: __t.string(),
@@ -4252,6 +4459,19 @@ export const StationConveyorReceipt = __t.object("StationConveyorReceipt", {
   createdMicros: __t.u64(),
 });
 export type StationConveyorReceipt = __Infer<typeof StationConveyorReceipt>;
+
+export const StationCrate = __t.object("StationCrate", {
+  containerId: __t.string(),
+  stationId: __t.string(),
+  bayId: __t.string(),
+  owner: __t.identity(),
+  place: __t.string(),
+  liftId: __t.string(),
+  down: __t.bool(),
+  readyMicros: __t.u64(),
+  revision: __t.u64(),
+});
+export type StationCrate = __Infer<typeof StationCrate>;
 
 export const StationDoorInView = __t.object("StationDoorInView", {
   id: __t.string(),
@@ -4974,6 +5194,12 @@ export type VisibleShipRailCharges = __Infer<typeof VisibleShipRailCharges>;
 export const VisibleShipSystemEffects = __t.object("VisibleShipSystemEffects", {});
 export type VisibleShipSystemEffects = __Infer<typeof VisibleShipSystemEffects>;
 
+export const VisibleStationBerths = __t.object("VisibleStationBerths", {});
+export type VisibleStationBerths = __Infer<typeof VisibleStationBerths>;
+
+export const VisibleStationCargo = __t.object("VisibleStationCargo", {});
+export type VisibleStationCargo = __Infer<typeof VisibleStationCargo>;
+
 export const VisibleStationDoors = __t.object("VisibleStationDoors", {});
 export type VisibleStationDoors = __Infer<typeof VisibleStationDoors>;
 
@@ -5067,6 +5293,13 @@ export const WorldAdmission = __t.object("WorldAdmission", {
   revision: __t.u64(),
 });
 export type WorldAdmission = __Infer<typeof WorldAdmission>;
+
+export const WorldDrift = __t.object("WorldDrift", {
+  id: __t.string(),
+  step: __t.u32(),
+  serverTick: __t.u64(),
+});
+export type WorldDrift = __Infer<typeof WorldDrift>;
 
 export const WorldJoinReceipt = __t.object("WorldJoinReceipt", {
   id: __t.string(),

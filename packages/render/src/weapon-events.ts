@@ -1,3 +1,5 @@
+import type { HitMaterial } from "@sidereal/content/weapon-feel";
+
 /**
  * Moments of handheld weapon presentation, for sound and other listeners. Plain data: a listener
  * can never change a shot. Every event follows an action the server already accepted, on the frame
@@ -23,15 +25,26 @@ export type WeaponEventDetail =
   /** A casing reaches the floor for the first time. */
   | { kind: "casing" }
   /** Once per shot, at the nearest struck end, when its visual arrives. */
-  | { kind: "impact"; surface: WeaponEventSurface }
+  | {
+      kind: "impact";
+      surface: WeaponEventSurface;
+      /** The same hit in finer steps, where the client knows. */
+      material?: HitMaterial;
+    }
   | { kind: "reload"; step: "out" | "in" | "ready" }
+  /** The player's own empty trigger, once per pull. */
   | { kind: "dry" }
+  /** The weapon starts on its way to the hand, or away from it. */
   | { kind: "equip" }
-  | { kind: "swing" };
+  | { kind: "holster" }
+  | { kind: "swing" }
+  | { kind: "throw" }
+  /** A thrown charge going off where the server says it did. */
+  | { kind: "blast"; radiusM: number };
 
 export type WeaponEvent = {
   characterId: string;
-  /** `<damage>.<family>` or `legend.<slug>`. */
+  /** `<damage>.<family>`, `legend.<slug>`, or `close.<item>` for stun gun, baton and grenade. */
   profile: string;
   /** Inventory definition of the weapon, when known: its sound may differ from its look. */
   weaponId?: string;

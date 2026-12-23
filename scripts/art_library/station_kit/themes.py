@@ -6,7 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 SHIP = (ROOT / "packages/content/src/ship-themes.ts").read_text()
-FACTIONS = ("federation", "riftjack", "aurelian", "industrial", "crystalline")
+FACTIONS = ("federation", "riftjack", "aurelian", "industrial", "crystalline", "security")
 EMBLEM = dict(federation="planet", riftjack="skull", aurelian="crystal", industrial="gear", crystalline="crystal")
 
 
@@ -26,19 +26,27 @@ def lin(h):
     return tuple(v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in c)
 
 
+# Lamps of public rooms are cool white; a warm white plate under them does not turn grey.
+WARM = (1.07, 0.975, 0.83)
+
+
 def faction(name):
+    if name in OWN:
+        return OWN[name]
     block = re.search(r"\n  %s: theme\((.*?)\n  \)," % name, SHIP, re.S)[1]
     vec = lambda k: tuple(float(v) for v in re.search(r"\b%s: \[([^\]]+)\]" % k, block)[1].split(","))
     num = lambda k: float(re.search(r"\b%s: ([\d.]+)" % k, block)[1])
     out = {k: vec(k) for k in ("primary", "secondary", "accent", "trim", "metal", "dark", "glass")}
-    # Stations are neutral graphite and warm white first. The faction tints the frame lightly and keeps its
-    # full colour in accent, trim, light line, glass and badge; ships wear the raw theme.
+    # A station wears the colours of its ships. Wall plates keep their hue but stay calm, so that people, signs
+    # and goods stand out; frames are darker than on a ship; stripe, trim and light line are the strongest colours.
     grey = lambda c: 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
     blend = lambda c, to, k: tuple(a * (1 - k) + b * k for a, b in zip(c, to))
-    out["secondary"] = blend(out["secondary"], (0.026, 0.026, 0.027), 0.80)
-    out["dark"] = blend(out["dark"], (0.006, 0.006, 0.006), 0.85)
-    out["metal"] = blend(out["metal"], (grey(out["metal"]),) * 3, 0.75)
-    out["primary"] = tuple(a * b for a, b in zip(blend(out["primary"], (grey(out["primary"]),) * 3, 0.35), (1.03, 0.975, 0.885)))
+    vivid = lambda c, k: tuple(max(0.0, min(1.0, grey(c) + (v - grey(c)) * k)) for v in c)
+    out["secondary"] = vivid(blend(out["secondary"], (0.026, 0.026, 0.027), 0.35), 1.25)
+    out["dark"] = blend(out["dark"], (0.006, 0.006, 0.006), 0.45)
+    out["metal"] = blend(out["metal"], (grey(out["metal"]),) * 3, 0.40)
+    out["primary"] = tuple(a * b for a, b in zip(blend(out["primary"], (grey(out["primary"]),) * 3, 0.10), WARM))
+    out["accent"], out["trim"] = vivid(out["accent"], 1.25), vivid(out["trim"], 1.2)
     # emit_a is the faction's own light line, emit_b its lamps.
     out["emit_a"], (out["emit_b"], lamp) = vec("emitA"), LAMPS[name]
     out["strength"] = dict(emit_a=num("emitAStrength") * 0.20, emit_b=lamp)
@@ -46,12 +54,17 @@ def faction(name):
 
 
 # How light the wall plates are, against the ship's paint: public rooms are never dark, works rooms always darker.
-PLATE = dict(public=dict(riftjack=2.0), works=dict(federation=0.62, riftjack=0.85, aurelian=0.62, industrial=0.70, crystalline=0.55))
+PLATE = dict(public=dict(riftjack=2.0), works=dict(federation=0.86, riftjack=1.10, aurelian=0.86, industrial=0.92, crystalline=0.78, security=0.62))
+
+# The light in works rooms is weak: frames and stripe are lighter paint there and look as strong as elsewhere.
+LIFT = {name: dict(secondary=1.9, accent=1.5) for name in ("federation", "riftjack", "aurelian", "industrial", "crystalline")}
 
 
 def works(paint, name):
     """The same faction in a works room: darker plates under amber lamps."""
-    return {**paint, "primary": tuple(v * PLATE["works"][name] for v in paint["primary"]), "emit_b": AMBER, "strength": {**paint["strength"], "emit_b": 3.2}}
+    factor = {"primary": PLATE["works"][name], **LIFT.get(name, {})}
+    return {**paint, **{slot: tuple(min(1.0, v * k) for v in paint[slot]) for slot, k in factor.items()},
+            "emit_b": AMBER, "strength": {**paint["strength"], "emit_b": 3.2}}
 
 
 def public(paint, name):
@@ -68,6 +81,11 @@ def table(primary, secondary, accent, trim, metal, dark, emit_a, emit_b, a=3.0, 
     out["strength"] = dict(emit_a=a, emit_b=b)
     return out
 
+
+# Factions whose station colours were chosen by themselves, not read from their ships.
+# The Common Watch (owner-approved 2026-12-23): near-white plates, navy frames, cool white lines, amber lamps.
+OWN = dict(security=table("#d5dae2", "#182033", "#1d2436", "#5b6880", "#8d97a6", "#080a10", "#cfe0ff", "#ffffff", 1.5, 3.2, "#3f536f"))
+OWN["security"]["emit_b"] = AMBER
 
 FIXED = {
     **{f"sign:{k}": table("#eef3fb", "#10151f", c, "#c9d6e8", "#9aa3b5", "#05080f", c, "#ffffff", 0.85, 1.1) for k, c in AREAS.items()},
@@ -91,6 +109,8 @@ FIXED = {
 FIXED["safety"].update(emit_b=AMBER, strength=dict(emit_a=2.0, emit_b=3.2))
 # The Sidereal medical mark (owner-approved 2026-12-23): lit mint, printed teal.
 FIXED["medical"] = table("#e8e4dc", "#2a2f3c", "#1c7f72", "#0b0e16", "#a9b0bf", "#0b0e16", "#2ff0a4", "#2ff0a4", 1.5, 1.5)
+# The checker band of the Common Watch on pale wall plates: primary and secondary are its two colours.
+FIXED["checker"] = table("#f3f5f7", "#101728", "#101728", "#5b6880", "#8d97a6", "#080a10", "#cfe0ff", "#cfe0ff", 1.5, 1.5)
 # The tractor beam as ships have it (packages/render/src/orbital-effects.ts).
 FIXED["tractor"] = table("#e8e4dc", "#2a2f3c", "#19e9fd", "#0b0e16", "#a9b0bf", "#0b0e16", "#19e9fd", "#19e9fd", 2.6, 2.6, "#19e9fd")
 

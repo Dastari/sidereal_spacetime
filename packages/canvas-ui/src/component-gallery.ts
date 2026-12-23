@@ -23,6 +23,7 @@ import { drawChartGrid, drawStationBeacon } from "./tactical-map";
 import { drawSystemsGrid } from "./systems-map";
 import { createObjectDetailsUI, drawObjectActions } from "./object-details";
 import { drawHatchGuidance } from "./hatch-guidance";
+import { createDockingPanel } from "./docking-panel";
 import { drawTrainingSelectors, trainingGroups } from "./training";
 import { createAppearancePicker } from "./appearance-controls";
 import type { CrewAppearance } from "@sidereal/render/crew/appearance";
@@ -39,17 +40,15 @@ import { drawServiceChoice } from "./service-window";
 import { CanvasUI, palette } from "./toolkit";
 import { drawGroundLoot } from "./ground-loot";
 import { createRackInventory } from "./rack-inventory";
-import {
-  handheldGridIconUrl,
-  inventoryDefinition,
-} from "@sidereal/content/inventory";
+import { inventoryDefinition } from "@sidereal/content/inventory";
+import { itemModel } from "@sidereal/content/item-models";
+import { AMMO_ITEM_IDS } from "@sidereal/content/weapon-ammunition";
 import {
   freightPaintKey,
   freightPaintWeights,
 } from "@sidereal/content/freight-paint";
 import { compartmentInterior, drawCompartment } from "./inventory-slots";
 import { drawInventoryIcon } from "./inventory";
-import { drawSupplyIcon, supplyIconIds } from "./supply-icons";
 import { drawGridFocus, itemNavigation } from "./inventory-focus";
 import { drawActionBar, HELM_STATUS } from "./action-bar";
 import { drawItemActions } from "./item-actions";
@@ -223,6 +222,7 @@ export function createComponentGallery(
     note: "Sample only. No ship changes.",
   };
   let weaponGroup: "guns" | "missiles" = "guns";
+  const galleryDocking = Array.from({ length: 6 }, createDockingPanel);
   let unlimited = false,
     cruiseActive = false,
     autoDefense = false,
@@ -320,7 +320,10 @@ export function createComponentGallery(
         { id: "scanner", name: "Scanner", compatible: true },
         { id: "data-pad", name: "Data pad", compatible: true },
         { id: "drone", name: "Drone", compatible: false },
-      ].map((item) => ({ ...item, icon: handheldGridIconUrl(item.id) })),
+      ].map((item) => ({
+        ...item,
+        icon: itemModel(inventoryDefinition(item.id))!.icon!,
+      })),
     }),
     (id, slot) => {
       if (slot < 0) rackSlots[rackSlots.indexOf(id)] = null;
@@ -1235,6 +1238,59 @@ export function createComponentGallery(
             reducedMotion(),
           );
         });
+        const atCargoBay = [
+          { aboard: 6, waiting: 0, flying: 0, stored: 2 },
+          {
+            aboard: 0,
+            waiting: 4,
+            flying: 2,
+            stored: 2,
+            wait: "Landing zone full",
+          },
+        ];
+        for (const [i, phase] of [
+          "",
+          "assigned",
+          "hold",
+          "docked",
+          ...atCargoBay.map(() => "docked"),
+        ].entries())
+          add(i > 3 ? 240 : i ? 152 : 290, (r) =>
+            galleryDocking[i]!.draw(
+              ui,
+              r,
+              {
+                station: "Keystone",
+                phase,
+                rangeM: 640,
+                free: ["N1", "N2", "H2"].map((id) => ({
+                  id,
+                  place: id === "H2" ? "Hangars" : "The Wharf",
+                })),
+                berthId: phase && phase !== "hold" ? (i > 3 ? "C1" : "N2") : "",
+                queue: 2,
+                cargo: atCargoBay[i - 4],
+                approach:
+                  phase === "assigned"
+                    ? {
+                        text: "Fly down the lane to N2.",
+                        distanceM: 212,
+                        speedMs: 24,
+                        offsetM: 3,
+                      }
+                    : undefined,
+                pending: false,
+              },
+              {
+                requestBerth: example,
+                cancelBerth: example,
+                leaveBerth: example,
+                moveCargo: example,
+                stopCargo: example,
+              },
+              change,
+            ),
+          );
         add(104, (r) =>
           drawShipNavigation(
             ui,
@@ -1354,14 +1410,21 @@ export function createComponentGallery(
           ),
         );
         add(50, (r) => {
-          (["waypoint", "selection", "objective", "target"] as const).forEach(
-            (kind, i) =>
-              drawMarker(
-                ui,
-                { kind, dx: 0, dy: 1, distance: 1320 * (i + 1) },
-                r.x + ((i + 0.5) * r.w) / 4,
-                r.y + 19,
-              ),
+          (
+            ["waypoint", "selection", "objective", "target", "airlock"] as const
+          ).forEach((kind, i) =>
+            drawMarker(
+              ui,
+              {
+                kind,
+                dx: 0,
+                dy: 1,
+                distance: 1320 * (i + 1),
+                label: kind === "airlock" ? "Keystone" : undefined,
+              },
+              r.x + ((i + 0.5) * r.w) / 5,
+              r.y + 19,
+            ),
           );
         });
         // On-screen form: two scanned contacts, an unscanned one and a point.
@@ -1871,21 +1934,16 @@ export function createComponentGallery(
         });
         add(92, (r) => {
           ui.panel(r);
-          ui.text(
-            "Sealed supplies",
-            r.x + 10,
-            r.y + 9,
-            14,
-            palette.text,
-            r.w - 20,
-          );
+          ui.text("Ammunition", r.x + 10, r.y + 9, 14, palette.text, r.w - 20);
           const boxes = grid(
             { x: r.x + 10, y: r.y + 32, w: r.w - 20, h: 50 },
-            supplyIconIds.length,
-            supplyIconIds.length,
+            AMMO_ITEM_IDS.length,
+            AMMO_ITEM_IDS.length,
             4,
           );
-          supplyIconIds.forEach((id, i) => drawSupplyIcon(ui, boxes[i], id));
+          AMMO_ITEM_IDS.forEach((id, i) =>
+            drawInventoryIcon(ui, inventoryDefinition(id), boxes[i]),
+          );
         });
         if (cellWidth >= 248)
           add(87, (r) =>

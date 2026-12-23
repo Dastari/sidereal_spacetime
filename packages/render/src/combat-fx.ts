@@ -9,10 +9,17 @@ import type { VoxelFxPlayer, FxRay } from "./equipment/voxel-item-fx";
 import { createVoxelItemVisual } from "./equipment/voxel-items";
 import type { VoxelHeldItem } from "./crew/voxel-held-item";
 import {
+  closeWeapon,
+  DRAW_SETTLE_S,
+  GRENADE,
+  HANDLING,
+  STUN_GUN,
   weaponFeel,
   weaponFeelId,
+  type HitMaterial,
   type WeaponFeel,
 } from "@sidereal/content/weapon-feel";
+import type { HitSurfaceQuery } from "./hit-surface";
 import { createCameraKick } from "./weapon-feel/camera-kick";
 import {
   createWeaponInHand,
@@ -47,17 +54,23 @@ export interface CombatActionState {
 interface Body {
   /** Ship-frame root of the body (x, elevation, -y). */
   root: TransformNode;
-  held?: Pick<VoxelHeldItem, "muzzle" | "itemId"> & {
-    playItem(...args: Parameters<VoxelHeldItem["playItem"]>): unknown;
-    reload(...args: Parameters<VoxelHeldItem["reload"]>): unknown;
-  } & Partial<Pick<VoxelHeldItem, "visual">>;
-  play?: (clip: string) => void;
+  held?: Pick<VoxelHeldItem, "muzzle" | "itemId"> &
+    Partial<Pick<VoxelHeldItem, "visual">> & {
+      playItem(...args: Parameters<VoxelHeldItem["playItem"]>): unknown;
+      reload(...args: Parameters<VoxelHeldItem["reload"]>): unknown;
+      /** "held", "stowed", or on its way there. */
+      phase?: string | null;
+    };
+  /** Plays a gesture once, stretched or squeezed to `lastsS` seconds. */
+  play?: (clip: string, lastsS?: number) => void;
   /** Rig joints, for recoil. Without them the shot still shows. */
   joints?: ReadonlyMap<string, TransformNode>;
 }
 export interface CombatFxOptions {
-  /** Ship-local point on a character, so a hit there leaves no mark hanging in the air. */
-  onBody?: (x: number, y: number) => boolean;
+  /** Something that moves at this ship-local point, so a hit there leaves no mark in the air. */
+  onBody?: (x: number, y: number, shooterId: string) => HitMaterial | undefined;
+  /** Face of the structure an accepted end point lies on. */
+  surface?: HitSurfaceQuery;
   /** Firing look (profile id) to show for an action, instead of its item's own. */
   look?: (action: CombatActionState) => string | undefined;
 }
@@ -72,6 +85,35 @@ interface Seen {
 /** Beam height above the standing support (the server shot is planar; see remote-crew). */
 const BEAM_HEIGHT_M = 1.3;
 const THROW_SPEED_MPS = 11;
+
+/** The end of a held thing that is furthest from the grip, in its own frame. */
+const farEnds = new WeakMap<TransformNode, Vector3>();
+function farEnd(root: TransformNode): Vector3 | undefined {
+  const known = farEnds.get(root);
+  if (known) return known;
+  const lo = new Vector3(Infinity, Infinity, Infinity),
+    hi = lo.scale(-1);
+  const local = Matrix.Invert(root.computeWorldMatrix(true));
+  for (const mesh of root.getChildMeshes()) {
+    const place = mesh.computeWorldMatrix(true).multiply(local);
+    for (const corner of mesh.getBoundingInfo().boundingBox.vectors) {
+      const p = Vector3.TransformCoordinates(corner, place);
+      lo.minimizeInPlace(p);
+      hi.maximizeInPlace(p);
+    }
+  }
+  if (!(hi.x >= lo.x)) return undefined;
+  const end = lo.add(hi).scaleInPlace(0.5);
+  const far = (["x", "y", "z"] as const)
+    .map((axis) => ({
+      axis,
+      at: Math.abs(lo[axis]) > Math.abs(hi[axis]) ? lo[axis] : hi[axis],
+    }))
+    .reduce((a, b) => (Math.abs(b.at) > Math.abs(a.at) ? b : a));
+  end[far.axis] = far.at;
+  farEnds.set(root, end);
+  return end;
+}
 
 /**
  * Turns accepted combat actions into r001 presentation: the shooter's item part clip (slide, pump,
@@ -190,7 +232,7 @@ export function createCombatFx(
         -p[1],
       );
     if (action.mode === "thrown") {
-      body?.play?.("throw");
+      body?.play?.("throw", GRENADE.throwS);
       entry.thrown?.dispose();
       const to = new Vector3(
         action.landX,
@@ -213,6 +255,12 @@ export function createCombatFx(
         node.position.y += 4 * arc * u * (1 - u);
         if (u < 1) node.rotation.x += 0.3;
       });
+      const deck = body?.root.position.y ?? 0;
+      fx.feel.fuse(
+        action.characterId,
+        () => (cancelled || disposed ? undefined : (node?.position ?? from)),
+        deck,
+      );
       const holder = new TransformNode("combat-fx-thrown", scene);
       holder.parent = shipRoot;
       entry.thrown = {
@@ -222,7 +270,7 @@ export function createCombatFx(
           holder.dispose();
         },
       };
-      void createVoxelItemVisual(scene, holder, item.id)
+      void createVoxelItemVisual(scene, holder, item.id, { study: true })
         .then((visual) => {
           if (cancelled) return visual.dispose();
           node = visual.root;
@@ -236,17 +284,50 @@ export function createCombatFx(
       struck: p[2] === 1,
       deckY: body?.root.position.y,
     }));
+    rays.forEach((ray, i) => {
+      if (!ray.struck) return;
+      const [x, y, , height = BEAM_HEIGHT_M] = action.points[i];
+      ray.surface = options.onBody?.(x, y, action.characterId);
+      if (ray.surface) return;
+      const face = options.surface?.(
+        [action.originX, action.originY],
+        [x, y],
+        height,
+      );
+      ray.surface = face?.material;
+      ray.normal = face?.normal;
+    });
     if (action.mode === "melee") {
-      if (rays[0]?.struck) fx.melee(item, muzzle.position, rays[0].end);
+      // The body swings on its own for every accepted hit; the light follows the end of the weapon.
+      const root = body?.held?.visual?.root;
+      const end = root && farEnd(root);
+      const read = () =>
+        end && !disposed && !root.isDisposed() && root.isEnabled()
+          ? {
+              position: toShip(
+                Vector3.TransformCoordinates(
+                  end,
+                  root.computeWorldMatrix(true),
+                ),
+              ),
+              direction: muzzle.direction,
+            }
+          : undefined;
+      fx.melee(
+        item,
+        end ? { ...muzzle, ...read(), follow: read } : muzzle,
+        rays,
+        action.characterId,
+      );
       return;
     }
     const feel = feelOf(item, action);
-    if (!feel) return fx.shot(item, muzzle, rays);
-    if (options.onBody)
-      rays.forEach((ray, i) => {
-        const [x, y] = action.points[i];
-        ray.surface = options.onBody!(x, y) ? "body" : "structure";
-      });
+    if (!feel) {
+      fx.shot(item, muzzle, rays, { shooterId: action.characterId });
+      if (closeWeapon(item.id) === "stun-gun")
+        inHand(action.characterId, body)?.push(STUN_GUN.recoil);
+      return;
+    }
     const hand = inHand(action.characterId, body);
     // The flash starts from where the weapon is now; the recoil it causes follows.
     fx.shot(item, muzzle, rays, {
@@ -259,13 +340,89 @@ export function createCombatFx(
             return pose && inShip(pose);
           }
         : undefined,
+      vent:
+        hand && feel.heat.vent
+          ? () => {
+              // It may have changed hands or been swapped while its shooter paused.
+              const pose =
+                body?.held?.itemId === item.id ? hand.vent() : undefined;
+              return pose && inShip(pose);
+            }
+          : undefined,
     });
     hand?.fire(feel);
     if (action.characterId === own && !weaponFeelSettings(scene).reducedMotion)
       kick.push(feel.kick, muzzle.direction);
   };
 
+  /** A charge going off near the player pushes the view away from it. */
+  const shake = (at: Vector3) => {
+    const me = own && bodyOf(own)?.root.position;
+    if (!me || weaponFeelSettings(scene).reducedMotion) return;
+    const near = 1 - Vector3.Distance(me, at) / GRENADE.kickReachM;
+    if (near > 0)
+      kick.push(
+        { ...GRENADE.kick, metres: GRENADE.kick.metres * near },
+        at.subtract(me),
+      );
+  };
+
+  // Drawing and putting away, seen from the weapon itself. A body is watched from its first row on.
+  const carried = new Map<string, { since: number; what: string }>();
+  let clock = 0;
+  const poseOf = (body: Body): { position: Vector3; direction: Vector3 } => {
+    const seen = socket(body);
+    if (seen) return seen;
+    const held = body.held?.visual?.root;
+    const position = held
+      ? toShip(held.computeWorldMatrix(true).getTranslation())
+      : body.root.position.add(new Vector3(0, BEAM_HEIGHT_M, 0));
+    return { position, direction: new Vector3(0, -1, 0) };
+  };
+  const gunOf = (body: Body, itemId: string | null, definitionId?: string) => {
+    const item = itemOf(itemId);
+    const id = item && weaponFeelId(item, definitionId);
+    return id && body.held ? weaponFeel(id) : undefined;
+  };
+  function watch(id: string) {
+    const body = bodyOf(id);
+    const { phase, itemId } = body?.held ?? {};
+    if (!body || !itemId || (phase !== "held" && phase !== "stowed")) return;
+    const what = `${itemId}|${phase}`;
+    const old = carried.get(id);
+    if (old?.what === what) return;
+    carried.set(id, { since: old?.since ?? clock, what });
+    // Coming into view, or arriving with it, is not a draw.
+    if (!old || clock - old.since < 1.2 || !body.root.isEnabled()) return;
+    const feel = gunOf(body, itemId);
+    if (!feel) return;
+    const drawn = phase === "held";
+    fx.feel.handle(drawn ? "equip" : "holster", feel, id, poseOf(body), itemId);
+    const settle = () => {
+      const now = bodyOf(id);
+      if (disposed || now?.held?.phase !== phase || now.held.itemId !== itemId)
+        return;
+      inHand(id, now)?.handle(feel, drawn ? HANDLING.draw : HANDLING.stow);
+    };
+    if (drawn) fx.feel.later(DRAW_SETTLE_S, settle);
+    else settle();
+  }
+  const watcher = scene.onBeforeRenderObservable.add(() => {
+    clock += Math.min(0.1, scene.getEngine().getDeltaTime() / 1000);
+    for (const id of seen.keys()) watch(id);
+  });
+
   return {
+    /** The player's own trigger on an empty weapon. Nothing was sent and nothing was fired. */
+    dry(characterId: string) {
+      const body = bodyOf(characterId);
+      if (disposed || body?.held?.phase !== "held") return;
+      const { itemId } = body.held;
+      const feel = gunOf(body, itemId);
+      if (!itemId || !feel) return;
+      fx.feel.handle("dry", feel, characterId, poseOf(body), itemId);
+      inHand(characterId, body)?.handle(feel, HANDLING.dry);
+    },
     sync(actions: readonly CombatActionState[], ownId?: string) {
       if (disposed) return;
       own = ownId;
@@ -312,20 +469,21 @@ export function createCombatFx(
         if (action.stunSequence !== entry.stun) {
           entry.stun = action.stunSequence;
           const root = bodyOf(action.characterId)?.root;
-          if (root) fx.stun(root.position);
+          if (root)
+            fx.feel.stunned(() =>
+              root.isDisposed() || !root.isEnabled()
+                ? undefined
+                : root.position,
+            );
         }
         if (action.mode === "thrown" && action.detonated && !entry.detonated) {
           entry.detonated = true;
           entry.thrown?.dispose();
           entry.thrown = undefined;
-          const item = itemOf(action.crewItemId);
-          const y = bodyOf(action.characterId)?.root.position.y ?? 0;
-          if (item)
-            fx.blast(
-              item,
-              new Vector3(action.landX, y + 0.2, -action.landY),
-              action.blastRadiusM,
-            );
+          const deck = bodyOf(action.characterId)?.root.position.y ?? 0;
+          const at = new Vector3(action.landX, deck + 0.12, -action.landY);
+          fx.feel.blast(action.characterId, at, deck, action.blastRadiusM);
+          shake(at);
         }
       }
     },
@@ -337,6 +495,7 @@ export function createCombatFx(
     },
     dispose() {
       disposed = true;
+      scene.onBeforeRenderObservable.remove(watcher);
       for (const { hand } of armed.values()) hand.dispose();
       armed.clear();
       for (const entry of seen.values()) entry.thrown?.dispose();

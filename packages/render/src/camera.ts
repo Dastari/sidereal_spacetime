@@ -2,6 +2,14 @@
 export const cameraAlpha = (heading: number, interior: boolean, orbit = 0) =>
   interior ? Math.PI - heading + orbit : Math.PI / 2;
 
+/** First turn of the deck camera on a ship: behind it, a little to one side. */
+export const SHIP_ORBIT = 0.45;
+/**
+ * And on a station, which has no bow: north up, as on its plan, its map boards
+ * and its floor, where signs and low walls are placed for this view.
+ */
+export const STATION_ORBIT = -Math.PI / 2;
+
 export const angleDelta = (from: number, to: number) =>
   Math.atan2(Math.sin(to - from), Math.cos(to - from));
 

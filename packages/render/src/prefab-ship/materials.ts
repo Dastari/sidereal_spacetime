@@ -105,8 +105,9 @@ export function roleSlotMaterial(
     p.set(key, m);
     return m;
   }
+  // Only the first factions keep the neutral rooms; later ones use their own slots inside too.
   const colour = (
-    INTERIOR as Record<
+    (SHIP_THEMES[theme].modelPaint ? INTERIOR : {}) as Record<
       string,
       Partial<Record<ShipKitSlot, [number, number, number]>> | undefined
     >

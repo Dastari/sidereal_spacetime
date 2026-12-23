@@ -1,0 +1,237 @@
+/**
+ * Furniture of the station: the fixtures of a plan and the loose pieces of its
+ * rooms, stamped from the furnish kit files into the one mesh of a room.
+ * No GPU here.
+ */
+import type {
+  StationFixtureSpec,
+  StationPiece,
+  StationPieceSet,
+} from "../station/pieces";
+import { STATION_PAINT_SET_ROW, type StationSink } from "../station/geometry";
+import type { StationKit } from "../station-kit/kit-file";
+import {
+  STATION_FIXED_PAINT_ROW,
+  type StationKitPaint,
+} from "../station-kit/paints";
+import file from "./paints.json";
+
+const FIXED = file.fixed as unknown as Record<string, StationKitPaint>;
+/** Paints that are the same for every faction, in the order of their rows. */
+export const STATION_FURNISH_PAINTS: readonly string[] = Object.keys(FIXED);
+const ROWS = new Map(
+  STATION_FURNISH_PAINTS.map((name, i) => [name, STATION_PAINT_SET_ROW + i]),
+);
+export const stationFurnishRow = (paint: string) =>
+  ROWS.get(paint) ??
+  STATION_FIXED_PAINT_ROW[paint as keyof typeof STATION_FIXED_PAINT_ROW];
+
+/** The paints for `paintSets` of a station view, in the order of their rows. */
+export const stationFurnishPaintSets = (): StationKitPaint[] =>
+  STATION_FURNISH_PAINTS.map((name) => FIXED[name]!);
+
+/**
+ * The same sink with a fixed paint for everything that has none of its own.
+ * Lamps stay on the row of the room, so they go out with its power.
+ */
+function painted(sink: StationSink, paint?: string): StationSink {
+  const row = paint === undefined ? undefined : ROWS.get(paint);
+  if (row === undefined) return sink;
+  return {
+    ...sink,
+    mesh: (part) =>
+      sink.mesh({
+        ...part,
+        palette:
+          part.palette ?? (part.slot.startsWith("emit") ? undefined : row),
+      }),
+    at: (...to) => painted(sink.at(...to), paint),
+  };
+}
+/**
+ * Display and work lamps of furniture shine white in every faction's rooms, so
+ * goods keep their own colours. Files say `emit_a` for them. They stand close to
+ * what they light, so they need less than a wall lamp.
+ */
+const WHITE = "fit:bright",
+  WHITE_SHARE = 0.5;
+const lit = (sink: StationSink): StationSink => ({
+  ...sink,
+  lamp: (at, watts, slot, palette) =>
+    slot === "emit_a" && palette === undefined
+      ? sink.lamp?.(at, watts * WHITE_SHARE, slot, ROWS.get(WHITE))
+      : sink.lamp?.(at, watts, slot, palette),
+  glow: (surface, palette) =>
+    sink.glow?.(
+      surface,
+      surface.slot === "emit_a" && palette === undefined
+        ? ROWS.get(WHITE)
+        : palette,
+    ),
+  at: (...to) => lit(sink.at(...to)),
+});
+/** A display with nothing on it: its lamps are dark strips. */
+const unlit = (sink: StationSink): StationSink => ({
+  ...sink,
+  mesh: (part) =>
+    sink.mesh(
+      part.slot.startsWith("emit")
+        ? { ...part, slot: "dark", palette: undefined }
+        : part,
+    ),
+  lamp: undefined,
+  at: (...to) => unlit(sink.at(...to)),
+});
+const RAD = Math.PI / 180;
+
+/** Cups, papers and such: nobody misses them in the next room. */
+const SMALL_M = 0.4;
+export function stationFurnishSmall(kit: StationKit): ReadonlySet<string> {
+  const small = new Set<string>();
+  for (const id of kit.ids()) {
+    const low = [Infinity, Infinity, Infinity],
+      high = [-Infinity, -Infinity, -Infinity];
+    for (const { positions } of Object.values(
+      kit.piece(id)!.lods[0] ?? {},
+    ).flat())
+      positions.forEach((v, i) => {
+        low[i % 3] = Math.min(low[i % 3]!, v);
+        high[i % 3] = Math.max(high[i % 3]!, v);
+      });
+    if (high.every((v, i) => v - low[i]! < SMALL_M)) small.add(id);
+  }
+  return small;
+}
+/** One loose piece, for `createStationPieces({ dress })`. */
+export function stationFurnishDress(
+  kit: StationKit,
+): NonNullable<StationPieceSet["dress"]> {
+  const small = stationFurnishSmall(kit);
+  return (solid, clear, { row: [piece, x, y, z, turn, paint], far, free }) => {
+    if (far && small.has(piece)) return;
+    const at = [x, y, z, turn * RAD] as const,
+      lod = far ? 1 : 0;
+    kit.stamp(painted((free ? unlit : lit)(solid), paint), piece, ...at, {
+      lod,
+    });
+    kit.stamp(painted(clear, paint), piece, ...at, { lod, layer: "clear" });
+    stampMoving(kit, painted(solid, paint), piece, ...at);
+  };
+}
+/** Moving parts at rest: a closed lid, a standing target. */
+function stampMoving(
+  kit: StationKit,
+  sink: StationSink,
+  piece: string,
+  x = 0,
+  y = 0,
+  z = 0,
+  turn = 0,
+) {
+  const at = sink.at(x, y, z, turn);
+  for (const [moving, part] of Object.entries(kit.piece(piece)?.moving ?? {}))
+    if (part) kit.stamp(at, piece, ...part.pivot, 0, { moving });
+}
+
+/** Width of the piece `planter.ring`. */
+const RING_M = 7.2;
+
+/** Paint of an armoury crate by the group of its fixture. */
+export const stationCratePaint = (group = "weapon") =>
+  `crate:${group === "weapon-legendary" ? "legendary" : group}`;
+
+/**
+ * The fixtures of a plan, for `createStationPieces({ fixture })`. A lid that
+ * something else opens is left out with `closed: false`.
+ */
+export function stationFurnishFixtures(
+  kit: StationKit,
+  { closed = true }: { closed?: boolean } = {},
+): StationPieceSet["fixture"] {
+  const one =
+    (
+      id: string,
+      paint?: (spec: StationFixtureSpec) => string | undefined,
+    ): StationPiece<StationFixtureSpec> =>
+    (sink, spec) => {
+      const to = painted(lit(sink), paint?.(spec));
+      kit.stamp(to, id, 0, 0, 0, 0, { lod: spec.far ? 1 : 0 });
+      if (closed) stampMoving(kit, to, id);
+    };
+  return {
+    "armoury-crate": one("armoury.crate", ({ group }) =>
+      stationCratePaint(group),
+    ),
+    "kiosk-shop": one("kiosk.shell", () => "fit:warm"),
+    "map-kiosk": one("kiosk.info"),
+    "drone-pad": one("pad.drone"),
+    /** The ring of seats, as wide as the plan says. The rooms bring the tree. */
+    tree(sink, { size: [w, d], far }) {
+      kit.stamp(lit(sink), "planter.ring", 0, 0, 0, 0, {
+        lod: far ? 1 : 0,
+        stretch: [w / RING_M, d / RING_M, 1],
+      });
+    },
+    cover(sink, { size: [w, d, h], material = "metal", far }) {
+      const long = Math.max(w, d),
+        count = Math.max(1, Math.round(long)),
+        id = `cover.${material}.${h > 1.5 ? 2 : 1}`;
+      const run = painted(
+        w >= d ? sink : sink.at(0, 0, 0, Math.PI / 2),
+        material === "metal" ? "cargo:amber" : undefined,
+      );
+      for (let i = 0; i < count; i++)
+        kit.stamp(run, id, ((i + 0.5) / count - 0.5) * long, 0, 0, 0, {
+          lod: far ? 1 : 0,
+          stretch: [long / count, 1, 1],
+        });
+    },
+    platform(sink, { size: [w, d, h], far }) {
+      const lod = far ? 1 : 0,
+        deck = 0.25,
+        nx = Math.max(1, Math.round(w / 2)),
+        ny = Math.max(1, Math.round(d / 2));
+      for (let i = 0; i < nx; i++)
+        for (let j = 0; j < ny; j++)
+          kit.stamp(
+            sink,
+            "deck.test.2",
+            ((i + 0.5) / nx - 0.5) * w,
+            ((j + 0.5) / ny - 0.5) * d,
+            h - deck,
+            0,
+            { lod, stretch: [w / nx / 2, d / ny / 2, 1] },
+          );
+      for (const x of [-1, 1])
+        for (const y of [-1, 1])
+          kit.stamp(
+            sink,
+            "leg.test",
+            x * (w / 2 - 0.25),
+            y * (d / 2 - 0.25),
+            0,
+            0,
+            { lod, stretch: [1, 1, h - deck] },
+          );
+      for (const [length, off, turn] of [
+        [w, d / 2, 0],
+        [w, d / 2, Math.PI],
+        [d, w / 2, Math.PI / 2],
+        [d, w / 2, -Math.PI / 2],
+      ] as const) {
+        const side = sink.at(0, 0, 0, turn),
+          count = Math.max(1, Math.round(length / 2));
+        for (let i = 0; i < count; i++)
+          kit.stamp(
+            side,
+            "rail.guard.2",
+            ((i + 0.5) / count - 0.5) * length,
+            off - 0.06,
+            h,
+            0,
+            { lod, stretch: [length / count / 2, 1, 1] },
+          );
+      }
+    },
+  };
+}

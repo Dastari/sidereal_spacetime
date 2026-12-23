@@ -1,8 +1,5 @@
 import { isBackdrop } from "@sidereal/content/shared-system";
 import { activeCharacterFor, activeCharacterListFor } from "./active-character";
-import { sha256 } from "@noble/hashes/sha2.js";
-import { bytesToHex } from "@noble/hashes/utils.js";
-import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import {
   addComponentSignature,
   hullSignature,
@@ -14,6 +11,7 @@ import {
   SIGNATURE_GRADES,
 } from "@sidereal/content/component-grades";
 import { scannerDisposition, stationDisposition } from "./faction-relations";
+import { scannerMarks } from "./scanner-marks";
 import {
   Range,
   SenderError,
@@ -81,7 +79,7 @@ import { ownGameShipAccess } from "./game-ship-access-authority";
 import { shipsActivelyDocked } from "./eva-docking";
 import { effectsOf } from "./progression";
 import { rememberedSight, saveSight } from "./scanner-sight";
-import { exhaustSources } from "./shown-figures";
+import { drivesOf } from "./ship-running";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -1621,21 +1619,12 @@ function targetSignature(
       row,
     ]),
   );
-  const drives = new Map<string, number>();
   const flight = ctx.db.constructionFlightCompiled.shipId.find(id);
-  if (
+  const drives =
     flight?.status === "ready" &&
     !ctx.db.constructionFlightDirty.shipId.find(id)
-  ) {
-    for (const source of exhaustSources(id, flight.actuatorsJson)) {
-      const mount = prefabSourceMountId(source.sourceId);
-      const throttle = ctx.db.actuatorOutput.id.find(
-        id + ":" + source.id,
-      )?.throttle;
-      if (mount && throttle && throttle > 0)
-        drives.set(mount, Math.max(drives.get(mount) ?? 0, throttle));
-    }
-  }
+      ? drivesOf(ctx.db, id)
+      : undefined;
   const demand = power?.demandW ?? 0;
   const load = demand > 0 ? Math.min(1, (power?.generationW ?? 0) / demand) : 0;
   for (const mount of target.doc.mounts) {
@@ -1652,7 +1641,7 @@ function targetSignature(
       part,
       online,
       part.propulsion
-        ? (drives.get(mount.id) ?? 0)
+        ? (drives?.get(mount.id) ?? 0)
         : part.weapon
           ? 0
           : part.sensor
@@ -1680,11 +1669,13 @@ export function ownScannerPlot(ctx: ReadContext) {
     sensitivity:
       SIGNATURE_GRADES[componentGrade(rig.installed(arc.mount)!)].sensitivity,
   }));
+  const mark = scannerMarks(ctx.db, characterId, source.shipId);
   function receive(
     id: string,
     point: { x: number; y: number },
     station: boolean,
   ) {
+    if (!mark) return;
     let signal;
     for (const { arc, sensitivity } of receivers) {
       if (scanBearing(source, doc, arc, point) === undefined) continue;
@@ -1701,14 +1692,8 @@ export function ownScannerPlot(ctx: ReadContext) {
         return {
           channel,
           station,
-          // Opaque chart key, never an entity ID accepted by a game action.
-          contactId: bytesToHex(
-            sha256(
-              new TextEncoder().encode(
-                JSON.stringify([characterId, source.shipId, id]),
-              ),
-            ),
-          ).slice(0, 32),
+          // Chart key only: no game action takes it and it does not name the ship.
+          contactId: mark(id),
           x: Math.round(point.x / 100) * 100 || 0,
           y: Math.round(point.y / 100) * 100 || 0,
         };

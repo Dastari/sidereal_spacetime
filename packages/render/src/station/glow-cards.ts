@@ -59,6 +59,8 @@ const STRIP_REACH_M = 0.42,
   ROUND_REACH_M = 0.45,
   /** Strips thinner than this, metres, shine less: lines in a floor. */
   FULL_WIDTH_M = 0.06,
+  /** The faction's own light lines are thin but shine as much as a lamp. */
+  LINE_WIDTH_M = 0.035,
   /** Strips closer than this shine as one, without bright spots between. */
   JOIN_M = 0.4;
 
@@ -157,7 +159,11 @@ export function stationGlowCards(
     const [hu, hv] = [length(u), length(v)],
       power = round
         ? 1
-        : Math.min(1, (Math.min(hu, hv) * 2) / FULL_WIDTH_M) ** 0.8,
+        : Math.min(
+            1,
+            (Math.min(hu, hv) * 2) /
+              (slot === "emit_a" ? LINE_WIDTH_M : FULL_WIDTH_M),
+          ) ** 0.8,
       reach = round
         ? ROUND_REACH_M + 1.4 * Math.max(hu, hv)
         : STRIP_REACH_M * power + 1.4 * Math.min(hu, hv, 0.2),

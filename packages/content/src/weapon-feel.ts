@@ -7,6 +7,9 @@
  * row of data, never new code: a damage type gives the look, a family gives the weight and rhythm,
  * and a profile may override any field. An unknown id falls back (`weaponFeel`).
  */
+export * from "./weapon-feel-surface";
+export * from "./weapon-feel-close";
+
 export type WeaponDamage = "ballistic" | "laser" | "plasma";
 export const WEAPON_DAMAGE: readonly WeaponDamage[] = [
   "ballistic",
@@ -60,6 +63,11 @@ export interface FlashFeel {
   plumeM: number;
   /** Side jets from a muzzle brake, metres (0 = none). */
   sideM: number;
+  /**
+   * Second colour, a maker's own: the outer part of the flash and every other spark. The middle, the
+   * round and the hit keep `color`, which says what the weapon does. It recolours light, it adds none.
+   */
+  accent?: string;
   /** Light pooled on the deck under the muzzle. Not a scene light. */
   pool: { radiusM: number; power: number };
 }
@@ -135,7 +143,16 @@ export interface WeaponFeel {
   /** Muzzle smoke per shot, and how long it hangs. */
   smoke: { wisps: number; sizeM: number; lifeS: number };
   /** Barrel heat: `perShot` of 1, cooling to nothing in `coolS`; vents glow above `showAt`. */
-  heat: { perShot: number; coolS: number; showAt: number };
+  heat: {
+    perShot: number;
+    coolS: number;
+    showAt: number;
+    /**
+     * Lets its heat out at the item's `socket.vent`, in this many small breaths, when the shooter
+     * stops while it is above `showAt`; once per cooling down.
+     */
+    vent?: { puffs: number };
+  };
   recoil: RecoilFeel;
   /** Camera nudge for the shooter's own shots, metres at the view target. */
   kick: { metres: number; settleS: number };
@@ -171,8 +188,9 @@ interface FamilyRow {
   reload: WeaponFeel["reload"];
 }
 
-const LONG_RELOAD = { outS: 0.21, inS: 1.29, readyS: 1.58 };
-const SHORT_RELOAD = { outS: 0.17, inS: 0.96, readyS: 1.25 };
+/** The left hand brings the magazine home at frame 25 of every body reload clip. */
+const LONG_RELOAD = { outS: 0.21, inS: 1.04, readyS: 1.58 };
+const SHORT_RELOAD = { outS: 0.17, inS: 1.04, readyS: 1.25 };
 
 /** Weight and rhythm. A sniper shot is an event; an SMG is a stream. */
 const FAMILY: Readonly<Record<WeaponFamily, FamilyRow>> = {
@@ -243,7 +261,7 @@ const FAMILY: Readonly<Record<WeaponFamily, FamilyRow>> = {
     kick: { metres: 0.005, settleS: 0.08 },
     casing: [0.02, 0.042],
     clipRate: 3,
-    reload: LONG_RELOAD,
+    reload: SHORT_RELOAD,
   },
   carbine: {
     scale: 0.85,

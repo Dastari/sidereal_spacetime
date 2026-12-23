@@ -4,7 +4,7 @@
   "parts": {
     "armor.back.cordon.common": {
       "slot": "back",
-      "label": "Cordon framed rucksack (common)",
+      "label": "Cordon framed rucksack Mk 1",
       "family": "cordon",
       "set": "cordon.common",
       "quality": "common",
@@ -32,7 +32,7 @@
     },
     "armor.back.cordon.rare": {
       "slot": "back",
-      "label": "Cordon framed rucksack (rare)",
+      "label": "Cordon framed rucksack Mk 3",
       "family": "cordon",
       "set": "cordon.rare",
       "quality": "rare",
@@ -61,7 +61,7 @@
     },
     "armor.back.cordon.superior": {
       "slot": "back",
-      "label": "Cordon framed rucksack (superior)",
+      "label": "Cordon framed rucksack Mk 4",
       "family": "cordon",
       "set": "cordon.superior",
       "quality": "superior",
@@ -93,7 +93,7 @@
     },
     "armor.back.cordon.uncommon": {
       "slot": "back",
-      "label": "Cordon framed rucksack (uncommon)",
+      "label": "Cordon framed rucksack Mk 2",
       "family": "cordon",
       "set": "cordon.uncommon",
       "quality": "uncommon",
@@ -122,7 +122,7 @@
     },
     "armor.back.picket.common": {
       "slot": "back",
-      "label": "Picket patrol pack (common)",
+      "label": "Picket patrol pack Mk 1",
       "family": "picket",
       "set": "picket.common",
       "quality": "common",
@@ -151,7 +151,7 @@
     },
     "armor.back.picket.rare": {
       "slot": "back",
-      "label": "Picket patrol pack (rare)",
+      "label": "Picket patrol pack Mk 3",
       "family": "picket",
       "set": "picket.rare",
       "quality": "rare",
@@ -181,7 +181,7 @@
     },
     "armor.back.picket.superior": {
       "slot": "back",
-      "label": "Picket patrol pack (superior)",
+      "label": "Picket patrol pack Mk 4",
       "family": "picket",
       "set": "picket.superior",
       "quality": "superior",
@@ -213,7 +213,7 @@
     },
     "armor.back.picket.uncommon": {
       "slot": "back",
-      "label": "Picket patrol pack (uncommon)",
+      "label": "Picket patrol pack Mk 2",
       "family": "picket",
       "set": "picket.uncommon",
       "quality": "uncommon",
@@ -243,7 +243,7 @@
     },
     "armor.back.sapper.common": {
       "slot": "back",
-      "label": "Sapper breaching frame (common)",
+      "label": "Sapper breaching frame Mk 1",
       "family": "sapper",
       "set": "sapper.common",
       "quality": "common",
@@ -273,7 +273,7 @@
     },
     "armor.back.sapper.rare": {
       "slot": "back",
-      "label": "Sapper breaching frame (rare)",
+      "label": "Sapper breaching frame Mk 3",
       "family": "sapper",
       "set": "sapper.rare",
       "quality": "rare",
@@ -304,7 +304,7 @@
     },
     "armor.back.sapper.superior": {
       "slot": "back",
-      "label": "Sapper breaching frame (superior)",
+      "label": "Sapper breaching frame Mk 4",
       "family": "sapper",
       "set": "sapper.superior",
       "quality": "superior",
@@ -336,7 +336,7 @@
     },
     "armor.back.sapper.uncommon": {
       "slot": "back",
-      "label": "Sapper breaching frame (uncommon)",
+      "label": "Sapper breaching frame Mk 2",
       "family": "sapper",
       "set": "sapper.uncommon",
       "quality": "uncommon",
@@ -367,7 +367,7 @@
     },
     "armor.chest.cordon.common": {
       "slot": "chest",
-      "label": "Cordon plate carrier (common)",
+      "label": "Cordon plate carrier Mk 1",
       "family": "cordon",
       "set": "cordon.common",
       "quality": "common",
@@ -401,7 +401,7 @@
     },
     "armor.chest.cordon.rare": {
       "slot": "chest",
-      "label": "Cordon plate carrier (rare)",
+      "label": "Cordon plate carrier Mk 3",
       "family": "cordon",
       "set": "cordon.rare",
       "quality": "rare",
@@ -436,7 +436,7 @@
     },
     "armor.chest.cordon.superior": {
       "slot": "chest",
-      "label": "Cordon plate carrier (superior)",
+      "label": "Cordon plate carrier Mk 4",
       "family": "cordon",
       "set": "cordon.superior",
       "quality": "superior",
@@ -473,7 +473,7 @@
     },
     "armor.chest.cordon.uncommon": {
       "slot": "chest",
-      "label": "Cordon plate carrier (uncommon)",
+      "label": "Cordon plate carrier Mk 2",
       "family": "cordon",
       "set": "cordon.uncommon",
       "quality": "uncommon",
@@ -508,7 +508,7 @@
     },
     "armor.chest.picket.common": {
       "slot": "chest",
-      "label": "Picket chest rig (common)",
+      "label": "Picket chest rig Mk 1",
       "family": "picket",
       "set": "picket.common",
       "quality": "common",
@@ -542,7 +542,7 @@
     },
     "armor.chest.picket.rare": {
       "slot": "chest",
-      "label": "Picket chest rig (rare)",
+      "label": "Picket chest rig Mk 3",
       "family": "picket",
       "set": "picket.rare",
       "quality": "rare",
@@ -577,7 +577,7 @@
     },
     "armor.chest.picket.superior": {
       "slot": "chest",
-      "label": "Picket chest rig (superior)",
+      "label": "Picket chest rig Mk 4",
       "family": "picket",
       "set": "picket.superior",
       "quality": "superior",
@@ -613,7 +613,7 @@
     },
     "armor.chest.picket.uncommon": {
       "slot": "chest",
-      "label": "Picket chest rig (uncommon)",
+      "label": "Picket chest rig Mk 2",
       "family": "picket",
       "set": "picket.uncommon",
       "quality": "uncommon",
@@ -647,7 +647,7 @@
     },
     "armor.chest.sapper.common": {
       "slot": "chest",
-      "label": "Sapper blast plate (common)",
+      "label": "Sapper blast plate Mk 1",
       "family": "sapper",
       "set": "sapper.common",
       "quality": "common",
@@ -682,7 +682,7 @@
     },
     "armor.chest.sapper.rare": {
       "slot": "chest",
-      "label": "Sapper blast plate (rare)",
+      "label": "Sapper blast plate Mk 3",
       "family": "sapper",
       "set": "sapper.rare",
       "quality": "rare",
@@ -718,7 +718,7 @@
     },
     "armor.chest.sapper.superior": {
       "slot": "chest",
-      "label": "Sapper blast plate (superior)",
+      "label": "Sapper blast plate Mk 4",
       "family": "sapper",
       "set": "sapper.superior",
       "quality": "superior",
@@ -755,7 +755,7 @@
     },
     "armor.chest.sapper.uncommon": {
       "slot": "chest",
-      "label": "Sapper blast plate (uncommon)",
+      "label": "Sapper blast plate Mk 2",
       "family": "sapper",
       "set": "sapper.uncommon",
       "quality": "uncommon",
@@ -791,7 +791,7 @@
     },
     "armor.helmet.cordon.common": {
       "slot": "helmet",
-      "label": "Cordon combat helmet (common)",
+      "label": "Cordon combat helmet Mk 1",
       "family": "cordon",
       "set": "cordon.common",
       "quality": "common",
@@ -833,7 +833,7 @@
     },
     "armor.helmet.cordon.rare": {
       "slot": "helmet",
-      "label": "Cordon combat helmet (rare)",
+      "label": "Cordon combat helmet Mk 3",
       "family": "cordon",
       "set": "cordon.rare",
       "quality": "rare",
@@ -876,7 +876,7 @@
     },
     "armor.helmet.cordon.superior": {
       "slot": "helmet",
-      "label": "Cordon combat helmet (superior)",
+      "label": "Cordon combat helmet Mk 4",
       "family": "cordon",
       "set": "cordon.superior",
       "quality": "superior",
@@ -920,7 +920,7 @@
     },
     "armor.helmet.cordon.uncommon": {
       "slot": "helmet",
-      "label": "Cordon combat helmet (uncommon)",
+      "label": "Cordon combat helmet Mk 2",
       "family": "cordon",
       "set": "cordon.uncommon",
       "quality": "uncommon",
@@ -963,7 +963,7 @@
     },
     "armor.helmet.picket.common": {
       "slot": "helmet",
-      "label": "Picket recon helmet (common)",
+      "label": "Picket recon helmet Mk 1",
       "family": "picket",
       "set": "picket.common",
       "quality": "common",
@@ -993,7 +993,7 @@
     },
     "armor.helmet.picket.rare": {
       "slot": "helmet",
-      "label": "Picket recon helmet (rare)",
+      "label": "Picket recon helmet Mk 3",
       "family": "picket",
       "set": "picket.rare",
       "quality": "rare",
@@ -1025,7 +1025,7 @@
     },
     "armor.helmet.picket.superior": {
       "slot": "helmet",
-      "label": "Picket recon helmet (superior)",
+      "label": "Picket recon helmet Mk 4",
       "family": "picket",
       "set": "picket.superior",
       "quality": "superior",
@@ -1058,7 +1058,7 @@
     },
     "armor.helmet.picket.uncommon": {
       "slot": "helmet",
-      "label": "Picket recon helmet (uncommon)",
+      "label": "Picket recon helmet Mk 2",
       "family": "picket",
       "set": "picket.uncommon",
       "quality": "uncommon",
@@ -1090,7 +1090,7 @@
     },
     "armor.helmet.sapper.common": {
       "slot": "helmet",
-      "label": "Sapper blast helmet (common)",
+      "label": "Sapper blast helmet Mk 1",
       "family": "sapper",
       "set": "sapper.common",
       "quality": "common",
@@ -1132,7 +1132,7 @@
     },
     "armor.helmet.sapper.rare": {
       "slot": "helmet",
-      "label": "Sapper blast helmet (rare)",
+      "label": "Sapper blast helmet Mk 3",
       "family": "sapper",
       "set": "sapper.rare",
       "quality": "rare",
@@ -1176,7 +1176,7 @@
     },
     "armor.helmet.sapper.superior": {
       "slot": "helmet",
-      "label": "Sapper blast helmet (superior)",
+      "label": "Sapper blast helmet Mk 4",
       "family": "sapper",
       "set": "sapper.superior",
       "quality": "superior",
@@ -1220,7 +1220,7 @@
     },
     "armor.helmet.sapper.uncommon": {
       "slot": "helmet",
-      "label": "Sapper blast helmet (uncommon)",
+      "label": "Sapper blast helmet Mk 2",
       "family": "sapper",
       "set": "sapper.uncommon",
       "quality": "uncommon",
@@ -1263,7 +1263,7 @@
     },
     "armor.legs.cordon.common": {
       "slot": "legs",
-      "label": "Cordon leg guards (common)",
+      "label": "Cordon leg guards Mk 1",
       "family": "cordon",
       "set": "cordon.common",
       "quality": "common",
@@ -1297,7 +1297,7 @@
     },
     "armor.legs.cordon.rare": {
       "slot": "legs",
-      "label": "Cordon leg guards (rare)",
+      "label": "Cordon leg guards Mk 3",
       "family": "cordon",
       "set": "cordon.rare",
       "quality": "rare",
@@ -1331,7 +1331,7 @@
     },
     "armor.legs.cordon.superior": {
       "slot": "legs",
-      "label": "Cordon leg guards (superior)",
+      "label": "Cordon leg guards Mk 4",
       "family": "cordon",
       "set": "cordon.superior",
       "quality": "superior",
@@ -1366,7 +1366,7 @@
     },
     "armor.legs.cordon.uncommon": {
       "slot": "legs",
-      "label": "Cordon leg guards (uncommon)",
+      "label": "Cordon leg guards Mk 2",
       "family": "cordon",
       "set": "cordon.uncommon",
       "quality": "uncommon",
@@ -1400,7 +1400,7 @@
     },
     "armor.legs.picket.common": {
       "slot": "legs",
-      "label": "Picket trousers (common)",
+      "label": "Picket trousers Mk 1",
       "family": "picket",
       "set": "picket.common",
       "quality": "common",
@@ -1435,7 +1435,7 @@
     },
     "armor.legs.picket.rare": {
       "slot": "legs",
-      "label": "Picket trousers (rare)",
+      "label": "Picket trousers Mk 3",
       "family": "picket",
       "set": "picket.rare",
       "quality": "rare",
@@ -1470,7 +1470,7 @@
     },
     "armor.legs.picket.superior": {
       "slot": "legs",
-      "label": "Picket trousers (superior)",
+      "label": "Picket trousers Mk 4",
       "family": "picket",
       "set": "picket.superior",
       "quality": "superior",
@@ -1505,7 +1505,7 @@
     },
     "armor.legs.picket.uncommon": {
       "slot": "legs",
-      "label": "Picket trousers (uncommon)",
+      "label": "Picket trousers Mk 2",
       "family": "picket",
       "set": "picket.uncommon",
       "quality": "uncommon",
@@ -1540,7 +1540,7 @@
     },
     "armor.legs.sapper.common": {
       "slot": "legs",
-      "label": "Sapper padded legs (common)",
+      "label": "Sapper padded legs Mk 1",
       "family": "sapper",
       "set": "sapper.common",
       "quality": "common",
@@ -1575,7 +1575,7 @@
     },
     "armor.legs.sapper.rare": {
       "slot": "legs",
-      "label": "Sapper padded legs (rare)",
+      "label": "Sapper padded legs Mk 3",
       "family": "sapper",
       "set": "sapper.rare",
       "quality": "rare",
@@ -1611,7 +1611,7 @@
     },
     "armor.legs.sapper.superior": {
       "slot": "legs",
-      "label": "Sapper padded legs (superior)",
+      "label": "Sapper padded legs Mk 4",
       "family": "sapper",
       "set": "sapper.superior",
       "quality": "superior",
@@ -1647,7 +1647,7 @@
     },
     "armor.legs.sapper.uncommon": {
       "slot": "legs",
-      "label": "Sapper padded legs (uncommon)",
+      "label": "Sapper padded legs Mk 2",
       "family": "sapper",
       "set": "sapper.uncommon",
       "quality": "uncommon",
@@ -1683,7 +1683,7 @@
     },
     "armor.shoulders.cordon.common": {
       "slot": "shoulders",
-      "label": "Cordon shoulder shells (common)",
+      "label": "Cordon shoulder shells Mk 1",
       "family": "cordon",
       "set": "cordon.common",
       "quality": "common",
@@ -1716,7 +1716,7 @@
     },
     "armor.shoulders.cordon.rare": {
       "slot": "shoulders",
-      "label": "Cordon shoulder shells (rare)",
+      "label": "Cordon shoulder shells Mk 3",
       "family": "cordon",
       "set": "cordon.rare",
       "quality": "rare",
@@ -1751,7 +1751,7 @@
     },
     "armor.shoulders.cordon.superior": {
       "slot": "shoulders",
-      "label": "Cordon shoulder shells (superior)",
+      "label": "Cordon shoulder shells Mk 4",
       "family": "cordon",
       "set": "cordon.superior",
       "quality": "superior",
@@ -1786,7 +1786,7 @@
     },
     "armor.shoulders.cordon.uncommon": {
       "slot": "shoulders",
-      "label": "Cordon shoulder shells (uncommon)",
+      "label": "Cordon shoulder shells Mk 2",
       "family": "cordon",
       "set": "cordon.uncommon",
       "quality": "uncommon",
@@ -1820,7 +1820,7 @@
     },
     "armor.shoulders.picket.common": {
       "slot": "shoulders",
-      "label": "Picket shoulder caps (common)",
+      "label": "Picket shoulder caps Mk 1",
       "family": "picket",
       "set": "picket.common",
       "quality": "common",
@@ -1853,7 +1853,7 @@
     },
     "armor.shoulders.picket.rare": {
       "slot": "shoulders",
-      "label": "Picket shoulder caps (rare)",
+      "label": "Picket shoulder caps Mk 3",
       "family": "picket",
       "set": "picket.rare",
       "quality": "rare",
@@ -1887,7 +1887,7 @@
     },
     "armor.shoulders.picket.superior": {
       "slot": "shoulders",
-      "label": "Picket shoulder caps (superior)",
+      "label": "Picket shoulder caps Mk 4",
       "family": "picket",
       "set": "picket.superior",
       "quality": "superior",
@@ -1922,7 +1922,7 @@
     },
     "armor.shoulders.picket.uncommon": {
       "slot": "shoulders",
-      "label": "Picket shoulder caps (uncommon)",
+      "label": "Picket shoulder caps Mk 2",
       "family": "picket",
       "set": "picket.uncommon",
       "quality": "uncommon",
@@ -1956,7 +1956,7 @@
     },
     "armor.shoulders.sapper.common": {
       "slot": "shoulders",
-      "label": "Sapper sloped shoulders (common)",
+      "label": "Sapper sloped shoulders Mk 1",
       "family": "sapper",
       "set": "sapper.common",
       "quality": "common",
@@ -1989,7 +1989,7 @@
     },
     "armor.shoulders.sapper.rare": {
       "slot": "shoulders",
-      "label": "Sapper sloped shoulders (rare)",
+      "label": "Sapper sloped shoulders Mk 3",
       "family": "sapper",
       "set": "sapper.rare",
       "quality": "rare",
@@ -2024,7 +2024,7 @@
     },
     "armor.shoulders.sapper.superior": {
       "slot": "shoulders",
-      "label": "Sapper sloped shoulders (superior)",
+      "label": "Sapper sloped shoulders Mk 4",
       "family": "sapper",
       "set": "sapper.superior",
       "quality": "superior",
@@ -2059,7 +2059,7 @@
     },
     "armor.shoulders.sapper.uncommon": {
       "slot": "shoulders",
-      "label": "Sapper sloped shoulders (uncommon)",
+      "label": "Sapper sloped shoulders Mk 2",
       "family": "sapper",
       "set": "sapper.uncommon",
       "quality": "uncommon",
@@ -2093,7 +2093,7 @@
     },
     "belt.cordon.common": {
       "slot": "belt",
-      "label": "Cordon battle belt (common)",
+      "label": "Cordon battle belt Mk 1",
       "family": "cordon",
       "set": "cordon.common",
       "quality": "common",
@@ -2127,7 +2127,7 @@
     },
     "belt.cordon.rare": {
       "slot": "belt",
-      "label": "Cordon battle belt (rare)",
+      "label": "Cordon battle belt Mk 3",
       "family": "cordon",
       "set": "cordon.rare",
       "quality": "rare",
@@ -2161,7 +2161,7 @@
     },
     "belt.cordon.superior": {
       "slot": "belt",
-      "label": "Cordon battle belt (superior)",
+      "label": "Cordon battle belt Mk 4",
       "family": "cordon",
       "set": "cordon.superior",
       "quality": "superior",
@@ -2195,7 +2195,7 @@
     },
     "belt.cordon.uncommon": {
       "slot": "belt",
-      "label": "Cordon battle belt (uncommon)",
+      "label": "Cordon battle belt Mk 2",
       "family": "cordon",
       "set": "cordon.uncommon",
       "quality": "uncommon",
@@ -2229,7 +2229,7 @@
     },
     "belt.picket.common": {
       "slot": "belt",
-      "label": "Picket utility belt (common)",
+      "label": "Picket utility belt Mk 1",
       "family": "picket",
       "set": "picket.common",
       "quality": "common",
@@ -2263,7 +2263,7 @@
     },
     "belt.picket.rare": {
       "slot": "belt",
-      "label": "Picket utility belt (rare)",
+      "label": "Picket utility belt Mk 3",
       "family": "picket",
       "set": "picket.rare",
       "quality": "rare",
@@ -2297,7 +2297,7 @@
     },
     "belt.picket.superior": {
       "slot": "belt",
-      "label": "Picket utility belt (superior)",
+      "label": "Picket utility belt Mk 4",
       "family": "picket",
       "set": "picket.superior",
       "quality": "superior",
@@ -2331,7 +2331,7 @@
     },
     "belt.picket.uncommon": {
       "slot": "belt",
-      "label": "Picket utility belt (uncommon)",
+      "label": "Picket utility belt Mk 2",
       "family": "picket",
       "set": "picket.uncommon",
       "quality": "uncommon",
@@ -2365,7 +2365,7 @@
     },
     "belt.sapper.common": {
       "slot": "belt",
-      "label": "Sapper girdle (common)",
+      "label": "Sapper girdle Mk 1",
       "family": "sapper",
       "set": "sapper.common",
       "quality": "common",
@@ -2398,7 +2398,7 @@
     },
     "belt.sapper.rare": {
       "slot": "belt",
-      "label": "Sapper girdle (rare)",
+      "label": "Sapper girdle Mk 3",
       "family": "sapper",
       "set": "sapper.rare",
       "quality": "rare",
@@ -2432,7 +2432,7 @@
     },
     "belt.sapper.superior": {
       "slot": "belt",
-      "label": "Sapper girdle (superior)",
+      "label": "Sapper girdle Mk 4",
       "family": "sapper",
       "set": "sapper.superior",
       "quality": "superior",
@@ -2466,7 +2466,7 @@
     },
     "belt.sapper.uncommon": {
       "slot": "belt",
-      "label": "Sapper girdle (uncommon)",
+      "label": "Sapper girdle Mk 2",
       "family": "sapper",
       "set": "sapper.uncommon",
       "quality": "uncommon",
@@ -2500,7 +2500,7 @@
     },
     "boots.cordon.common": {
       "slot": "boots",
-      "label": "Cordon combat boots (common)",
+      "label": "Cordon combat boots Mk 1",
       "family": "cordon",
       "set": "cordon.common",
       "quality": "common",
@@ -2533,7 +2533,7 @@
     },
     "boots.cordon.rare": {
       "slot": "boots",
-      "label": "Cordon combat boots (rare)",
+      "label": "Cordon combat boots Mk 3",
       "family": "cordon",
       "set": "cordon.rare",
       "quality": "rare",
@@ -2566,7 +2566,7 @@
     },
     "boots.cordon.superior": {
       "slot": "boots",
-      "label": "Cordon combat boots (superior)",
+      "label": "Cordon combat boots Mk 4",
       "family": "cordon",
       "set": "cordon.superior",
       "quality": "superior",
@@ -2600,7 +2600,7 @@
     },
     "boots.cordon.uncommon": {
       "slot": "boots",
-      "label": "Cordon combat boots (uncommon)",
+      "label": "Cordon combat boots Mk 2",
       "family": "cordon",
       "set": "cordon.uncommon",
       "quality": "uncommon",
@@ -2633,7 +2633,7 @@
     },
     "boots.picket.common": {
       "slot": "boots",
-      "label": "Picket field boots (common)",
+      "label": "Picket field boots Mk 1",
       "family": "picket",
       "set": "picket.common",
       "quality": "common",
@@ -2665,7 +2665,7 @@
     },
     "boots.picket.rare": {
       "slot": "boots",
-      "label": "Picket field boots (rare)",
+      "label": "Picket field boots Mk 3",
       "family": "picket",
       "set": "picket.rare",
       "quality": "rare",
@@ -2698,7 +2698,7 @@
     },
     "boots.picket.superior": {
       "slot": "boots",
-      "label": "Picket field boots (superior)",
+      "label": "Picket field boots Mk 4",
       "family": "picket",
       "set": "picket.superior",
       "quality": "superior",
@@ -2732,7 +2732,7 @@
     },
     "boots.picket.uncommon": {
       "slot": "boots",
-      "label": "Picket field boots (uncommon)",
+      "label": "Picket field boots Mk 2",
       "family": "picket",
       "set": "picket.uncommon",
       "quality": "uncommon",
@@ -2765,7 +2765,7 @@
     },
     "boots.sapper.common": {
       "slot": "boots",
-      "label": "Sapper overboots (common)",
+      "label": "Sapper overboots Mk 1",
       "family": "sapper",
       "set": "sapper.common",
       "quality": "common",
@@ -2798,7 +2798,7 @@
     },
     "boots.sapper.rare": {
       "slot": "boots",
-      "label": "Sapper overboots (rare)",
+      "label": "Sapper overboots Mk 3",
       "family": "sapper",
       "set": "sapper.rare",
       "quality": "rare",
@@ -2831,7 +2831,7 @@
     },
     "boots.sapper.superior": {
       "slot": "boots",
-      "label": "Sapper overboots (superior)",
+      "label": "Sapper overboots Mk 4",
       "family": "sapper",
       "set": "sapper.superior",
       "quality": "superior",
@@ -2865,7 +2865,7 @@
     },
     "boots.sapper.uncommon": {
       "slot": "boots",
-      "label": "Sapper overboots (uncommon)",
+      "label": "Sapper overboots Mk 2",
       "family": "sapper",
       "set": "sapper.uncommon",
       "quality": "uncommon",
@@ -2898,7 +2898,7 @@
     },
     "gloves.cordon.common": {
       "slot": "gloves",
-      "label": "Cordon forearm guards (common)",
+      "label": "Cordon forearm guards Mk 1",
       "family": "cordon",
       "set": "cordon.common",
       "quality": "common",
@@ -2931,7 +2931,7 @@
     },
     "gloves.cordon.rare": {
       "slot": "gloves",
-      "label": "Cordon forearm guards (rare)",
+      "label": "Cordon forearm guards Mk 3",
       "family": "cordon",
       "set": "cordon.rare",
       "quality": "rare",
@@ -2965,7 +2965,7 @@
     },
     "gloves.cordon.superior": {
       "slot": "gloves",
-      "label": "Cordon forearm guards (superior)",
+      "label": "Cordon forearm guards Mk 4",
       "family": "cordon",
       "set": "cordon.superior",
       "quality": "superior",
@@ -2999,7 +2999,7 @@
     },
     "gloves.cordon.uncommon": {
       "slot": "gloves",
-      "label": "Cordon forearm guards (uncommon)",
+      "label": "Cordon forearm guards Mk 2",
       "family": "cordon",
       "set": "cordon.uncommon",
       "quality": "uncommon",
@@ -3032,7 +3032,7 @@
     },
     "gloves.picket.common": {
       "slot": "gloves",
-      "label": "Picket gloves (common)",
+      "label": "Picket gloves Mk 1",
       "family": "picket",
       "set": "picket.common",
       "quality": "common",
@@ -3066,7 +3066,7 @@
     },
     "gloves.picket.rare": {
       "slot": "gloves",
-      "label": "Picket gloves (rare)",
+      "label": "Picket gloves Mk 3",
       "family": "picket",
       "set": "picket.rare",
       "quality": "rare",
@@ -3100,7 +3100,7 @@
     },
     "gloves.picket.superior": {
       "slot": "gloves",
-      "label": "Picket gloves (superior)",
+      "label": "Picket gloves Mk 4",
       "family": "picket",
       "set": "picket.superior",
       "quality": "superior",
@@ -3135,7 +3135,7 @@
     },
     "gloves.picket.uncommon": {
       "slot": "gloves",
-      "label": "Picket gloves (uncommon)",
+      "label": "Picket gloves Mk 2",
       "family": "picket",
       "set": "picket.uncommon",
       "quality": "uncommon",
@@ -3169,7 +3169,7 @@
     },
     "gloves.sapper.common": {
       "slot": "gloves",
-      "label": "Sapper gauntlets (common)",
+      "label": "Sapper gauntlets Mk 1",
       "family": "sapper",
       "set": "sapper.common",
       "quality": "common",
@@ -3203,7 +3203,7 @@
     },
     "gloves.sapper.rare": {
       "slot": "gloves",
-      "label": "Sapper gauntlets (rare)",
+      "label": "Sapper gauntlets Mk 3",
       "family": "sapper",
       "set": "sapper.rare",
       "quality": "rare",
@@ -3238,7 +3238,7 @@
     },
     "gloves.sapper.superior": {
       "slot": "gloves",
-      "label": "Sapper gauntlets (superior)",
+      "label": "Sapper gauntlets Mk 4",
       "family": "sapper",
       "set": "sapper.superior",
       "quality": "superior",
@@ -3273,7 +3273,7 @@
     },
     "gloves.sapper.uncommon": {
       "slot": "gloves",
-      "label": "Sapper gauntlets (uncommon)",
+      "label": "Sapper gauntlets Mk 2",
       "family": "sapper",
       "set": "sapper.uncommon",
       "quality": "uncommon",
@@ -3308,7 +3308,7 @@
     },
     "uniform.garrison.common": {
       "slot": "uniform",
-      "label": "Garrison fatigues (common)",
+      "label": "Garrison fatigues Mk 1",
       "family": "garrison",
       "set": "garrison.common",
       "quality": "common",
@@ -3340,7 +3340,7 @@
     },
     "uniform.garrison.rare": {
       "slot": "uniform",
-      "label": "Garrison fatigues (rare)",
+      "label": "Garrison fatigues Mk 3",
       "family": "garrison",
       "set": "garrison.rare",
       "quality": "rare",
@@ -3373,7 +3373,7 @@
     },
     "uniform.garrison.superior": {
       "slot": "uniform",
-      "label": "Garrison fatigues (superior)",
+      "label": "Garrison fatigues Mk 4",
       "family": "garrison",
       "set": "garrison.superior",
       "quality": "superior",
@@ -3406,7 +3406,7 @@
     },
     "uniform.garrison.uncommon": {
       "slot": "uniform",
-      "label": "Garrison fatigues (uncommon)",
+      "label": "Garrison fatigues Mk 2",
       "family": "garrison",
       "set": "garrison.uncommon",
       "quality": "uncommon",
@@ -3439,7 +3439,7 @@
     },
     "uniform.liner.common": {
       "slot": "uniform",
-      "label": "Armour liner (common)",
+      "label": "Armour liner Mk 1",
       "family": "liner",
       "set": "liner.common",
       "quality": "common",
@@ -3471,7 +3471,7 @@
     },
     "uniform.liner.rare": {
       "slot": "uniform",
-      "label": "Armour liner (rare)",
+      "label": "Armour liner Mk 3",
       "family": "liner",
       "set": "liner.rare",
       "quality": "rare",
@@ -3504,7 +3504,7 @@
     },
     "uniform.liner.superior": {
       "slot": "uniform",
-      "label": "Armour liner (superior)",
+      "label": "Armour liner Mk 4",
       "family": "liner",
       "set": "liner.superior",
       "quality": "superior",
@@ -3538,7 +3538,7 @@
     },
     "uniform.liner.uncommon": {
       "slot": "uniform",
-      "label": "Armour liner (uncommon)",
+      "label": "Armour liner Mk 2",
       "family": "liner",
       "set": "liner.uncommon",
       "quality": "uncommon",
@@ -3571,7 +3571,7 @@
     },
     "wear.back.garrison.common": {
       "slot": "back",
-      "label": "Garrison haversack (common)",
+      "label": "Garrison haversack Mk 1",
       "family": "garrison",
       "set": "garrison.common",
       "quality": "common",
@@ -3599,7 +3599,7 @@
     },
     "wear.back.garrison.rare": {
       "slot": "back",
-      "label": "Garrison haversack (rare)",
+      "label": "Garrison haversack Mk 3",
       "family": "garrison",
       "set": "garrison.rare",
       "quality": "rare",
@@ -3629,7 +3629,7 @@
     },
     "wear.back.garrison.superior": {
       "slot": "back",
-      "label": "Garrison haversack (superior)",
+      "label": "Garrison haversack Mk 4",
       "family": "garrison",
       "set": "garrison.superior",
       "quality": "superior",
@@ -3660,7 +3660,7 @@
     },
     "wear.back.garrison.uncommon": {
       "slot": "back",
-      "label": "Garrison haversack (uncommon)",
+      "label": "Garrison haversack Mk 2",
       "family": "garrison",
       "set": "garrison.uncommon",
       "quality": "uncommon",
@@ -3689,7 +3689,7 @@
     },
     "wear.belt.garrison.common": {
       "slot": "belt",
-      "label": "Garrison webbing belt (common)",
+      "label": "Garrison webbing belt Mk 1",
       "family": "garrison",
       "set": "garrison.common",
       "quality": "common",
@@ -3723,7 +3723,7 @@
     },
     "wear.belt.garrison.rare": {
       "slot": "belt",
-      "label": "Garrison webbing belt (rare)",
+      "label": "Garrison webbing belt Mk 3",
       "family": "garrison",
       "set": "garrison.rare",
       "quality": "rare",
@@ -3757,7 +3757,7 @@
     },
     "wear.belt.garrison.superior": {
       "slot": "belt",
-      "label": "Garrison webbing belt (superior)",
+      "label": "Garrison webbing belt Mk 4",
       "family": "garrison",
       "set": "garrison.superior",
       "quality": "superior",
@@ -3791,7 +3791,7 @@
     },
     "wear.belt.garrison.uncommon": {
       "slot": "belt",
-      "label": "Garrison webbing belt (uncommon)",
+      "label": "Garrison webbing belt Mk 2",
       "family": "garrison",
       "set": "garrison.uncommon",
       "quality": "uncommon",
@@ -3825,7 +3825,7 @@
     },
     "wear.boots.garrison.common": {
       "slot": "boots",
-      "label": "Garrison combat boots (common)",
+      "label": "Garrison combat boots Mk 1",
       "family": "garrison",
       "set": "garrison.common",
       "quality": "common",
@@ -3857,7 +3857,7 @@
     },
     "wear.boots.garrison.rare": {
       "slot": "boots",
-      "label": "Garrison combat boots (rare)",
+      "label": "Garrison combat boots Mk 3",
       "family": "garrison",
       "set": "garrison.rare",
       "quality": "rare",
@@ -3890,7 +3890,7 @@
     },
     "wear.boots.garrison.superior": {
       "slot": "boots",
-      "label": "Garrison combat boots (superior)",
+      "label": "Garrison combat boots Mk 4",
       "family": "garrison",
       "set": "garrison.superior",
       "quality": "superior",
@@ -3923,7 +3923,7 @@
     },
     "wear.boots.garrison.uncommon": {
       "slot": "boots",
-      "label": "Garrison combat boots (uncommon)",
+      "label": "Garrison combat boots Mk 2",
       "family": "garrison",
       "set": "garrison.uncommon",
       "quality": "uncommon",
@@ -3955,7 +3955,7 @@
     },
     "wear.chest.garrison.common": {
       "slot": "chest",
-      "label": "Garrison field jacket (common)",
+      "label": "Garrison field jacket Mk 1",
       "family": "garrison",
       "set": "garrison.common",
       "quality": "common",
@@ -3988,7 +3988,7 @@
     },
     "wear.chest.garrison.rare": {
       "slot": "chest",
-      "label": "Garrison field jacket (rare)",
+      "label": "Garrison field jacket Mk 3",
       "family": "garrison",
       "set": "garrison.rare",
       "quality": "rare",
@@ -4023,7 +4023,7 @@
     },
     "wear.chest.garrison.superior": {
       "slot": "chest",
-      "label": "Garrison field jacket (superior)",
+      "label": "Garrison field jacket Mk 4",
       "family": "garrison",
       "set": "garrison.superior",
       "quality": "superior",
@@ -4058,7 +4058,7 @@
     },
     "wear.chest.garrison.uncommon": {
       "slot": "chest",
-      "label": "Garrison field jacket (uncommon)",
+      "label": "Garrison field jacket Mk 2",
       "family": "garrison",
       "set": "garrison.uncommon",
       "quality": "uncommon",
@@ -4093,7 +4093,7 @@
     },
     "wear.gloves.garrison.common": {
       "slot": "gloves",
-      "label": "Garrison leather gloves (common)",
+      "label": "Garrison leather gloves Mk 1",
       "family": "garrison",
       "set": "garrison.common",
       "quality": "common",
@@ -4125,7 +4125,7 @@
     },
     "wear.gloves.garrison.rare": {
       "slot": "gloves",
-      "label": "Garrison leather gloves (rare)",
+      "label": "Garrison leather gloves Mk 3",
       "family": "garrison",
       "set": "garrison.rare",
       "quality": "rare",
@@ -4158,7 +4158,7 @@
     },
     "wear.gloves.garrison.superior": {
       "slot": "gloves",
-      "label": "Garrison leather gloves (superior)",
+      "label": "Garrison leather gloves Mk 4",
       "family": "garrison",
       "set": "garrison.superior",
       "quality": "superior",
@@ -4192,7 +4192,7 @@
     },
     "wear.gloves.garrison.uncommon": {
       "slot": "gloves",
-      "label": "Garrison leather gloves (uncommon)",
+      "label": "Garrison leather gloves Mk 2",
       "family": "garrison",
       "set": "garrison.uncommon",
       "quality": "uncommon",
@@ -4225,7 +4225,7 @@
     },
     "wear.hat.garrison.common": {
       "slot": "helmet",
-      "label": "Garrison patrol cap (common)",
+      "label": "Garrison patrol cap Mk 1",
       "family": "garrison",
       "set": "garrison.common",
       "quality": "common",
@@ -4252,7 +4252,7 @@
     },
     "wear.hat.garrison.rare": {
       "slot": "helmet",
-      "label": "Garrison patrol cap (rare)",
+      "label": "Garrison patrol cap Mk 3",
       "family": "garrison",
       "set": "garrison.rare",
       "quality": "rare",
@@ -4282,7 +4282,7 @@
     },
     "wear.hat.garrison.superior": {
       "slot": "helmet",
-      "label": "Garrison patrol cap (superior)",
+      "label": "Garrison patrol cap Mk 4",
       "family": "garrison",
       "set": "garrison.superior",
       "quality": "superior",
@@ -4314,7 +4314,7 @@
     },
     "wear.hat.garrison.uncommon": {
       "slot": "helmet",
-      "label": "Garrison patrol cap (uncommon)",
+      "label": "Garrison patrol cap Mk 2",
       "family": "garrison",
       "set": "garrison.uncommon",
       "quality": "uncommon",
@@ -4344,7 +4344,7 @@
     },
     "wear.legs.garrison.common": {
       "slot": "legs",
-      "label": "Garrison field trousers (common)",
+      "label": "Garrison field trousers Mk 1",
       "family": "garrison",
       "set": "garrison.common",
       "quality": "common",
@@ -4376,7 +4376,7 @@
     },
     "wear.legs.garrison.rare": {
       "slot": "legs",
-      "label": "Garrison field trousers (rare)",
+      "label": "Garrison field trousers Mk 3",
       "family": "garrison",
       "set": "garrison.rare",
       "quality": "rare",
@@ -4410,7 +4410,7 @@
     },
     "wear.legs.garrison.superior": {
       "slot": "legs",
-      "label": "Garrison field trousers (superior)",
+      "label": "Garrison field trousers Mk 4",
       "family": "garrison",
       "set": "garrison.superior",
       "quality": "superior",
@@ -4445,7 +4445,7 @@
     },
     "wear.legs.garrison.uncommon": {
       "slot": "legs",
-      "label": "Garrison field trousers (uncommon)",
+      "label": "Garrison field trousers Mk 2",
       "family": "garrison",
       "set": "garrison.uncommon",
       "quality": "uncommon",
@@ -4478,7 +4478,7 @@
     },
     "wear.shoulders.garrison.common": {
       "slot": "shoulders",
-      "label": "Garrison shoulder pads (common)",
+      "label": "Garrison shoulder pads Mk 1",
       "family": "garrison",
       "set": "garrison.common",
       "quality": "common",
@@ -4510,7 +4510,7 @@
     },
     "wear.shoulders.garrison.rare": {
       "slot": "shoulders",
-      "label": "Garrison shoulder pads (rare)",
+      "label": "Garrison shoulder pads Mk 3",
       "family": "garrison",
       "set": "garrison.rare",
       "quality": "rare",
@@ -4544,7 +4544,7 @@
     },
     "wear.shoulders.garrison.superior": {
       "slot": "shoulders",
-      "label": "Garrison shoulder pads (superior)",
+      "label": "Garrison shoulder pads Mk 4",
       "family": "garrison",
       "set": "garrison.superior",
       "quality": "superior",
@@ -4578,7 +4578,7 @@
     },
     "wear.shoulders.garrison.uncommon": {
       "slot": "shoulders",
-      "label": "Garrison shoulder pads (uncommon)",
+      "label": "Garrison shoulder pads Mk 2",
       "family": "garrison",
       "set": "garrison.uncommon",
       "quality": "uncommon",

@@ -145,7 +145,11 @@ function fixture() {
     shieldImpact: mockTable({ by_ship: "shipId" }, "key"),
     constructionFlightConsumption: mockTable({}, "shipId"),
     shipPowerInstallation: mockTable({}, "shipId"),
+    shipRunning: mockTable({}, "shipId"),
+    shipCharge: mockTable({}, "shipId"),
+    shipRunningOrder: mockTable({}, "shipId"),
     shipPowerClock: mockTable({}, "id"),
+    simulationWindow: mockTable({}, "id"),
     shipPowerState: mockTable({}, "shipId"),
     ...lifecycleTestTables(),
   };

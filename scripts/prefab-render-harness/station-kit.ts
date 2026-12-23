@@ -2,7 +2,7 @@
  * Review scene for the station kit: a station plan drawn by the game's own
  * station view with the kit files, seen by its deck camera. No server.
  *   station-kit.html?faction=riftjack
- *   window.__kit.look({ x, y, deck, orbit, zoom, people, outside })
+ *   window.__kit.look({ x, y, deck, orbit, zoom, people, crew, outside })
  */
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { Scene } from "@babylonjs/core/scene";
@@ -14,11 +14,18 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { loadCanvasFonts } from "../../packages/canvas-ui/src/typography";
 import { cabinLighting } from "../../packages/render/src/cabin-lighting";
 import { RPG_BETA } from "../../packages/render/src/camera";
 import { createStationExteriors } from "../../packages/render/src/station/exterior";
 import { createStationView } from "../../packages/render/src/station/station-view";
+import { attachStationSigns } from "../../packages/render/src/station-signs/attach";
+import { createVoxelCrewVisual } from "../../packages/render/src/crew/voxel-crew";
+import { createVoxelCrewOutfit } from "../../packages/render/src/crew/voxel-crew-outfit";
 import { stationPiecesFromKit } from "../../packages/render/src/station-kit/game-kit";
+import { stationFurnishPaintSets } from "../../packages/render/src/station-furnish/furnish";
+import { attachStationArmoury } from "../../packages/render/src/station-armoury/goods";
+import { stationFurnishPieces } from "../../packages/render/src/station-furnish/game-furnish";
 
 const params = new URLSearchParams(location.search);
 const plan = KEYSTONE_PLAN;
@@ -62,41 +69,89 @@ interface Look {
   x: number;
   y: number;
   deck?: number;
-  /** Camera turn in degrees; 0 looks north, 90 looks east. */
+  /** Camera turn in degrees; 0 looks north, 90 looks west. */
   orbit?: number;
   /** Half the height of the view in metres; the game starts at 12. */
   zoom?: number;
   people?: [number, number][];
+  /** Crew that is drawn, standing still: place, degrees (0 looks south) and the
+   * clothes. Doors open for them as well. */
+  crew?: { at: [number, number]; turn?: number; uniform?: string }[];
   /** The station from space, as from a ship. */
   outside?: boolean;
 }
 
 void (async () => {
   const started = performance.now(),
-    pieces = await stationPiecesFromKit(),
+    factionId = params.get("faction") ?? "federation",
+    dressed = async (far: boolean) => ({
+      ...(await stationPiecesFromKit(far, factionId)),
+      ...(params.has("empty") ? {} : await stationFurnishPieces()),
+    }),
+    paintSets = stationFurnishPaintSets(),
+    pieces = await dressed(false),
     loadedMs = performance.now() - started;
   const root = new TransformNode("station", scene),
     input = {
       id: "keystone",
       planId: plan.id,
       planRevision: plan.revision,
-      factionId: params.get("faction") ?? "federation",
+      factionId,
     };
   const view = createStationView(scene, root, input, {
       pieces,
+      paintSets,
       glow: () => glow.on,
     }),
     exteriors = createStationExteriors(scene, {
       glow: () => glow.on,
-      pieces: () => stationPiecesFromKit(!params.has("near")),
+      pieces: () => dressed(!params.has("near")),
+      paintSets,
     });
+  const armoury = attachStationArmoury(scene, view);
+  // Signs draw their letters once, so the typefaces come first.
+  await loadCanvasFonts();
+  const signs = params.has("nosigns")
+    ? undefined
+    : attachStationSigns(scene, root, view, {
+        floorFaces: "view",
+        furnished: !params.has("empty"),
+      });
+  const bodies: TransformNode[] = [];
+  async function stand(crew: NonNullable<Look["crew"]>, height: number) {
+    for (const body of bodies.splice(0)) body.setEnabled(false);
+    for (const { at, turn = 0, uniform = "wardrobe-basic-jumpsuit" } of crew) {
+      const place = new TransformNode("crew", scene);
+      place.position.set(at[0], height, -at[1]);
+      // The body looks to -Z, which is north.
+      place.rotation.y = Math.PI + (turn * Math.PI) / 180;
+      const body = await createVoxelCrewVisual(scene, place, undefined, {
+          shared: true,
+          mannequin: true,
+        }),
+        outfit = createVoxelCrewOutfit(scene, body),
+        worn = {
+          bodyType: "female" as const,
+          skin: "#8F5B41",
+          hair: "#302329",
+          hairStyle: "hair.bun" as const,
+          equippedComponents: { uniform, boots: "wardrobe-basic-deck-boots" },
+        };
+      body.customize(worn);
+      outfit.apply(worn);
+      bodies.push(place);
+      while (outfit.pending || !body.face.ready)
+        await new Promise((done) => setTimeout(done, 50));
+    }
+  }
   async function look({
     x,
     y,
     deck = 2,
     orbit = 0,
     zoom = 12,
-    people = [[x, y]],
+    crew = [],
+    people = crew.length ? crew.map(({ at }) => at) : [[x, y]],
     outside = false,
   }: Look) {
     const a = (orbit * Math.PI) / 180,
@@ -108,14 +163,18 @@ void (async () => {
     camera.minZ = Math.max(0.1, camera.radius * 0.02);
     camera.maxZ = 3000;
     camera.target.set(x, (deck - 2) * plan.deckPitchM + 0.8, -y);
-    if (!outside)
-      view.update({
+    if (!outside) {
+      const frame = {
         deck,
         player: people[0]!,
-        toCamera: [-Math.sin(a), -Math.cos(a)],
+        toCamera: [Math.sin(a), -Math.cos(a)] as [number, number],
         people: people.map(([px, py]) => ({ deck, x: px, y: py })),
         dt: Infinity,
-      });
+      };
+      view.update(frame);
+      signs?.update(frame, 0, true);
+    }
+    await stand(crew, (deck - 2) * plan.deckPitchM);
     const hull = () =>
       exteriors.update(
         outside ? [{ ...input, x: 0, y: 0, heading: 0 }] : [],
@@ -132,6 +191,7 @@ void (async () => {
       hull();
     }
     const builtMs = performance.now() - from;
+    await armoury.ready();
     await scene.whenReadyAsync();
     scene.render();
     const active = scene.getActiveMeshes();

@@ -236,6 +236,60 @@ def _(p, w):
     p.socket("sign.section", 5.0, INK, 2.0, [5.4, 3.1])
 
 
+@panel("tanks", 6, "three long gas tanks in cradles, behind a hazard edge", ("light",))
+def _(p, w):
+    skin(p, "metal", 0.03, A, w - 0.03, B, 0.20, 0.12, STEEL * 0.62)
+    for i, slot in enumerate(("primary", "accent", "primary")):
+        z, y, r = 0.86 + i * 1.12, -0.62, 0.46
+        with p.at(0, y, z, roll=pi / 2):
+            p.lathe(slot, [(0.0, 0.42), (r * 0.62, 0.46), (r * 0.92, 0.62), (r, 0.86), (r, w - 0.86), (r * 0.92, w - 0.62), (r * 0.62, w - 0.46), (0.0, w - 0.42)], sides=16, shade=PALE * 1.05 if slot == "primary" else 1)
+            for a in (1.55, w - 1.69):
+                p.lathe("dark", [(r + 0.012, a), (r + 0.012, a + 0.14)], sides=16)
+    for x in (1.0, w / 2, w - 1.0):
+        p.prism("secondary", [(-0.10, 0.10), (-0.66, 0.10), (-1.12, 0.34), (-1.12, 0.52), (-0.30, 0.62), (-0.30, 3.56), (-1.02, 3.62), (-1.02, 3.80), (-0.10, 3.90)], x - 0.13, x + 0.13, "x", 0.03, 1)
+    for x in (w * 0.34, w * 0.66):
+        bar_lamp(p, x - 0.35, x + 0.35, 3.86, -SHEET, 0.08)
+
+
+@panel("armour", 6, "three armour scales lying over each other like blades, their edges in the faction's colour")
+def _(p, w):
+    skin(p, "secondary", 0.03, A, w - 0.03, B, 0.17, 0.12)
+    lean, step = 1.10, 1.46
+    for i in range(3):
+        a, d = 0.10 + i * step, 0.62 - 0.14 * i
+        strip = lambda x0, x1: [(x0, A + 0.06), (x1, A + 0.06), (x1 + lean, B - 0.06), (x0 + lean, B - 0.06)]
+        p.prism("primary", [(0.08, A + 0.06), (a + step - 0.30, A + 0.06), (a + step - 0.30 + lean, B - 0.06), (0.08, B - 0.06)] if i == 0 else strip(a, a + step - 0.30),
+                -d, -0.14, "y", 0.05, 1, PALE * (1.10 - 0.12 * i), skip_ends="1")
+        p.prism("accent", strip(a + step - 0.27, a + step - 0.05), -d + 0.05, -0.14, "y", 0.03, 1, skip_ends="1")
+        bolts(p, [(a + 0.50 + lean * k, A + 0.06 + (B - A - 0.12) * k) for k in (0.12, 0.88)], d, 0.055)
+    p.box("emit_b", (w - 0.42, w - 0.30), (-0.20, -0.165), (0.40, 1.60), 0, skip="b")
+
+
+@panel("array", 6, "sensor wall: a tilted dish, whip antennas and a row of round receivers on a dark deep field", ("light",))
+def _(p, w):
+    skin(p, "metal", 0.03, A, w - 0.03, B, 0.20, 0.14, GRAPHITE * 1.3)
+    skin(p, "primary", 0.10, A + 0.06, 3.00, 0.86, 0.40, 0.12, PALE)
+    skin(p, "primary", 3.20, A + 0.06, w - 0.10, 0.86, 0.40, 0.12, PALE)
+    with p.at(1.55, -0.34, 2.40, tilt=pi / 2 - 0.22):
+        p.tube("secondary", [(0, 0, -0.30), (0, 0, 0.20)], 0.16, 10)
+        p.lathe("primary", [(0.10, 0.14), (0.62, 0.24), (1.08, 0.46), (1.14, 0.46), (1.10, 0.52), (1.04, 0.52), (0.60, 0.32), (0.0, 0.22)], sides=20, shade=PALE * 1.05, sharp=0.5)
+        p.lathe("accent", [(1.145, 0.40), (1.145, 0.50)], sides=20)
+        p.tube("dark", [(0, 0, 0.22), (0, 0, 0.74)], 0.035, 6)
+        p.tube("accent", [(0, 0, 0.70), (0, 0, 0.84)], 0.10, 8)
+    for i in range(3):
+        x = 3.62 + i * 0.86
+        # No small buttons: they have to show in the far version too.
+        disc = lambda r, n: [(x + r * cos(2 * pi * k / n), 1.62 + r * sin(2 * pi * k / n)) for k in range(n)]
+        p.prism("secondary", disc(0.38, 10), -0.42, -0.20, "y", 0.03, 1, skip_ends="1")
+        p.prism("dark", disc(0.27, 10), -0.44, -0.41, "y", 0, skip_ends="1")
+        p.prism("emit_a", disc(0.09, 6), -0.46, -0.43, "y", 0, skip_ends="1")
+    skin(p, "metal", 3.24, 2.30, w - 0.16, 3.60, 0.36, 0.10, STEEL * 0.9)
+    louvres(p, 3.40, 4.40, 2.46, 3.40, 6, 0.36)
+    p.box("emit_b", (4.62, 5.60), (-0.375, -0.35), (3.20, 3.28), 0, skip="b")
+    for i, h in enumerate((1.5, 1.0, 1.25)):
+        p.tube("dark", [(4.72 + i * 0.36, -0.48, 2.1), (4.72 + i * 0.36, -0.48, 2.1 + h)], 0.03, 5)
+
+
 @panel("alcove", 6, "deep service bay between two cheeks: louvres, tanks and pipes under a lamp bar", ("light",))
 def _(p, w):
     out = -0.98
@@ -374,6 +428,90 @@ for w in (2, 4):
                 p.prism("emit_b", [(y(z0) - 0.16, z0), (y(z0) - 0.19, z0), (y(z1) - 0.155, z1), (y(z1) - 0.12, z1)], a + 0.08 if x else 0.02, b - 0.08 if x < w else w - 0.02, "x", 0)
 
 
+# Kinds of bay for a wall of glass. One section of the wall keeps one kind, so it has a rhythm; the next has another.
+def sill(p, w, z, depth=0.40, shade=PALE):
+    """Armoured foot of a window bay, with a cap in the frame's colour."""
+    skin(p, "primary", 0.03, A, w - 0.03, z - 0.10, cut=(0.14, 0.14, 0.03, 0.03), shade=shade * 0.95)
+    p.box("secondary", (0, w), (-depth, -0.08), (z - 0.10, z), 0.025, skip="lrb")
+
+
+@panel("brace", 4, "one great pane behind a steel V, with node plates in the faction's colour", ("light",))
+def _(p, w):
+    inner = opening(p, 0.01, A, w - 0.01, B, 0.22, 0.24)
+    pane(p, inner, -0.14, [(0.11, w - 0.11, 1.02, 1.08)])
+    beam = lambda x0, z0, x1, z1, r: [(x0 - r, z0), (x0 + r, z0), (x1 + r, z1), (x1 - r, z1)]
+    for m in (0, 1):
+        X = (lambda x: w - x) if m else (lambda x: x)
+        q = [(X(x), z) for x, z in beam(0.30, A + 0.08, 1.86, B - 0.08, 0.10)]
+        p.prism("secondary", q, -0.44, -0.18, "y", 0.025, 1, skip_ends="1")
+        p.prism("secondary", octagon(X(0.36) - 0.24, A + 0.08, X(0.36) + 0.24, A + 0.46, 0.10), -0.49, -0.20, "y", 0.02, 1, skip_ends="1")
+    p.prism("accent", octagon(w / 2 - 0.42, B - 0.58, w / 2 + 0.42, B - 0.10, 0.14), -0.49, -0.20, "y", 0.02, 1, skip_ends="1")
+    p.box("emit_a", (w / 2 - 0.24, w / 2 + 0.24), (-0.505, -0.48), (B - 0.37, B - 0.31), 0, skip="b")
+
+
+@panel("oriel", 4, "bay window: a chamfered glass box that stands out of the wall, with a lamp under it", ("light",))
+def _(p, w):
+    out, x0, x1, c, lo, hi = -1.02, 0.22, w - 0.22, 0.62, 1.00, 3.10
+    skin(p, "primary", 0.03, A, w - 0.03, B, 0.24, 0.16, PALE * 0.9)
+    ring = lambda grow=0.0: [(x0 - grow, -0.08), (x0 - grow, -0.24 - grow), (x0 + c, out - grow), (x1 - c, out - grow), (x1 + grow, -0.24 - grow), (x1 + grow, -0.08)]
+    # Foot, tapering back to the wall, and a sloping hood.
+    p.prism("secondary", ring(0.05), lo - 0.20, lo, "z", 0.03, 1)
+    p.prism("primary", [(-0.10, 0.22), (-0.26, 0.22), (out + 0.10, lo - 0.20), (-0.10, lo - 0.20)], x0 + c * 0.7, x1 - c * 0.7, "x", 0.03, 1, PALE)
+    p.prism("secondary", ring(0.05), hi, hi + 0.18, "z", 0.03, 1)
+    p.prism("primary", [(-0.10, hi + 0.18), (out + 0.06, hi + 0.18), (out + 0.16, hi + 0.30), (-0.30, B - 0.06), (-0.10, B - 0.06)], x0 + c * 0.6, x1 - c * 0.6, "x", 0.04, 1, PALE * 1.05)
+    p.box("accent", (x0 + c, x1 - c), (out - 0.06, out - 0.03), (hi + 0.03, hi + 0.15), 0, skip="b")
+    corners = ring()[1:5]
+    for (ax, ay), (bx, by) in zip(corners, corners[1:]):
+        p.pane([(ax, ay, lo), (bx, by, lo), (bx, by, hi), (ax, ay, hi)])
+    for x, y in corners:
+        p.prism("secondary", [(x - 0.06, y - 0.05), (x + 0.06, y - 0.05), (x + 0.06, y + 0.06), (x - 0.06, y + 0.06)], lo, hi, "z", 0.015, 1, skip_ends="01")
+    p.box("secondary", (w / 2 - 0.035, w / 2 + 0.035), (out - 0.03, out + 0.03), (lo, hi), 0.01, skip="bud")
+    bar_lamp(p, w / 2 - 0.5, w / 2 + 0.5, 0.40, -0.52, 0.08)
+
+
+for w, slats in ((4, (3, 2)), (2, (3,))):
+
+    @panel("blind", w, "window with armoured shutters, some let down further than others", ("light",))
+    def _(p, w, slats=slats):
+        sill(p, w, 0.92)
+        n = len(slats)
+        for i, down in enumerate(slats):
+            a, b = i * w / n, (i + 1) * w / n
+            inner = opening(p, a + 0.01, 0.92, b - 0.01, B, 0.14, 0.30, 0.10)
+            pane(p, inner, -0.14)
+            # Slats of plate that overlap like scales, the last with a safety edge in the faction's colour.
+            for k in range(down):
+                z1 = B - 0.14 - k * 0.46
+                p.prism("primary", [(-0.16, z1 - 0.50), (-0.30, z1 - 0.50), (-0.24, z1), (-0.16, z1)], a + 0.13, b - 0.13, "x", 0.015, 1, PALE * (1.0 - 0.05 * k))
+            z = B - 0.14 - (down - 1) * 0.46 - 0.50
+            p.box("accent", (a + 0.13, b - 0.13), (-0.315, -0.16), (z - 0.09, z), 0.01, skip="b")
+            p.box("emit_b", ((a + b) / 2 - 0.22, (a + b) / 2 + 0.22), (-0.36, -0.33), (0.70, 0.76), 0, skip="b")
+
+
+for w in (2, 4):
+
+    @panel("band", w, "two bands of glass between pale belts; side by side they run on", ("light",))
+    def _(p, w):
+        skin(p, "primary", 0.0, A, w, 0.62, cut=0, shade=PALE * 0.92, bevel=0)
+        skin(p, "primary", 0.0, 2.10, w, 2.52, cut=0, shade=PALE, bevel=0)
+        for z0, z1 in ((0.62, 2.10), (2.52, B)):
+            p.box("secondary", (0, w), (-SHEET - 0.05, -0.08), (z0, z0 + 0.09), 0.02, skip="lrb")
+            p.box("secondary", (0, w), (-SHEET - 0.05, -0.08), (z1 - 0.09, z1), 0.02, skip="lrb")
+            pane(p, [(0, z0 + 0.09), (w, z0 + 0.09), (w, z1 - 0.09), (0, z1 - 0.09)], -0.14, [(x - 0.03, x + 0.03, z0 + 0.09, z1 - 0.09) for x in range(1, w)] + [(0, 0.03, z0 + 0.09, z1 - 0.09), (w - 0.03, w, z0 + 0.09, z1 - 0.09)])
+        p.flat("accent", [(0, 2.25), (w, 2.25), (w, 2.37), (0, 2.37)], 0, INK, 0)
+
+
+@panel("fin", 1, "tall blade in the faction's colour between two sections of glass", ("light",))
+def _(p, w):
+    skin(p, "metal", 0.03, A, w - 0.03, B, 0.24, 0.08, STEEL * 0.7)
+    blade = [(-0.10, LO), (-0.52, LO), (-0.98, 0.55), (-0.98, 3.05), (-0.60, HI), (-0.10, HI)]
+    p.prism("secondary", blade, 0.24, 0.76, "x", 0.05, 1)
+    p.prism("accent", [(-0.30, 0.55), (-1.015, 0.80), (-1.015, 2.95), (-0.62, 4.05), (-0.30, 4.05)], 0.33, 0.67, "x", 0.025, 1)
+    for x in (0.232, 0.768):
+        p.box("primary", (x - 0.012, x + 0.012), (-0.86, -0.34), (0.90, 2.85), 0.008, shade=PALE * 1.05)
+    p.box("emit_b", (0.42, 0.58), (-1.03, -1.0), (1.15, 2.55), 0, skip="b")
+
+
 for w in (4,):
 
     @panel("control", w, "big control window over a hangar: tilted down so that people can look at the ships", ("light",))
@@ -471,6 +609,29 @@ def _(p):
     for i in range(5):
         a = i * 0.50
         p.flat("accent", [(a, 0.7), (a + 0.31, 0.7), (a + 1.23, 3.3), (a + 0.92, 3.3)], 0, INK, 0)
+
+
+@piece("decal.lines", (4, 0, 3), "Two racing lines that climb over the plate")
+def _(p):
+    for z, h in ((0.55, 0.30), (1.02, 0.12)):
+        k = h * 0.6  # the rising part is as thick as the level ones
+        for quad in ([(0, z), (1.4, z), (1.4 - k, z + h), (0, z + h)], [(1.4, z), (2.3, z + 1.5), (2.3 - k, z + 1.5 + h), (1.4 - k, z + h)],
+                     [(2.3, z + 1.5), (3.3, z + 1.5), (3.3, z + 1.5 + h), (2.3 - k, z + 1.5 + h)]):
+            p.flat("accent", quad, 0, INK, 0)
+
+
+@piece("decal.chevrons", (4, 0, 3), "Three broad chevrons")
+def _(p):
+    for i in range(3):
+        a = 0.1 + i * 1.02
+        p.flat("trim" if i == 1 else "accent", [(a, 0.7), (a + 0.52, 0.7), (a + 1.30, 2.0), (a + 0.78, 2.0)], 0, INK, 0)
+        p.flat("trim" if i == 1 else "accent", [(a + 0.78, 2.0), (a + 1.30, 2.0), (a + 0.52, 3.3), (a, 3.3)], 0, INK, 0)
+
+
+@piece("decal.block", (4, 0, 3), "Half a plate in the frame's colour with a slanted edge and a thin line beside it")
+def _(p):
+    p.flat("secondary", [(-0.22, 0.28), (1.10, 0.28), (2.30, 3.72), (-0.22, 3.72)], 0, INK, 0)
+    p.flat("accent", [(1.26, 0.28), (1.42, 0.28), (2.62, 3.72), (2.46, 3.72)], 0, INK, 0)
 
 
 @piece("decal.hazard.4", (4, 0, 1), "Hazard band for a 4 m plate, in the fixed safety paint")

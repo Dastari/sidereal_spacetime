@@ -4,13 +4,20 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import {
   flightSeconds,
+  SURFACE_FEEL,
+  type EjectFeel,
+  type HitMaterial,
+  type ImpactFeel,
   type ProjectileFeel,
+  type WeaponDamage,
   type WeaponFeel,
 } from "@sidereal/content/weapon-feel";
 import { weaponSound } from "@sidereal/content/weapon-sound";
 import type { ManagedLocalLight } from "../local-light-budget";
 import type { WeaponEvent, WeaponEventListener } from "../weapon-events";
-import { createFeelBatch, Shape } from "./batch";
+import { createFeelBatch, Part, Shape } from "./batch";
+import { createCloseEffects, type CloseShot } from "./close-effects";
+import { createDroneEffects, type DroneBreak } from "./drone-effects";
 import { createRandom } from "./impulse";
 import { flashReduced, weaponFeelSettings } from "./settings";
 
@@ -27,6 +34,14 @@ export const FEEL_CAPS = {
   reducedAmbient: 40,
   reducedSolids: 16,
 } as const;
+/** Heat a barrel loses each second. */
+const COOLING = 0.5;
+/** This long after a shot its shooter has stopped firing. */
+const STOPPED_S = 0.35;
+/** Heat let out of a gun that has one of these vents. */
+const HEAT_PUFF = { sizeM: [0.055, 0.055], speedMps: 1.7, lifeS: 0.5 } as const;
+/** Moments waiting to be shown. */
+const PENDING_CAP = 192;
 /** Total burst light before the whole scene is turned down, so massed fire never whites out. */
 const EXPOSURE_BUDGET = 2.6;
 
@@ -39,8 +54,8 @@ export interface FeelRay {
   struck: boolean;
   /** Deck height under the end, in the effect frame. */
   deckY?: number;
-  /** What the ray stopped at, when known. A body takes no lasting mark. */
-  surface?: "structure" | "body";
+  /** What the ray stopped at, when known. Plain hull otherwise. */
+  surface?: HitMaterial;
   /** Outward normal of the struck surface. Guessed from the shot when absent. */
   normal?: Vector3;
 }
@@ -52,10 +67,12 @@ export interface FeelShot {
   muzzle: FeelPose & { follow?: () => FeelPose | undefined };
   /** Casing or vent exit. Falls back to a point beside the grip. */
   eject?: () => FeelPose | undefined;
+  /** Heat vent of the weapon that fired. Without it nothing vents. */
+  vent?: () => FeelPose | undefined;
   rays: readonly FeelRay[];
 }
 
-const enum Fade {
+export const enum Fade {
   Linear,
   Quick,
   /** Full, then gone. */
@@ -65,7 +82,7 @@ const enum Fade {
   /** Holds, then fades at the end. */
   Mark,
 }
-interface Anchor {
+export interface Anchor {
   read?: () => FeelPose | undefined;
   frame: number;
   lost: boolean;
@@ -76,7 +93,7 @@ interface Anchor {
   dy: number;
   dz: number;
 }
-interface Particle {
+export interface Particle {
   live: boolean;
   shown: boolean;
   order: number;
@@ -110,8 +127,10 @@ interface Particle {
   age: number;
   delay: number;
   seed: number;
-  /** Counts toward scene exposure. */
+  /** Turned down with the scene's exposure. */
   bright: boolean;
+  /** Counts toward that exposure. */
+  counted: boolean;
   /** Light lying on a surface; switched by the local light budget. */
   pool: 0 | 1 | 2;
   anchor?: Anchor;
@@ -179,10 +198,79 @@ interface Shooter {
   heat: number;
   streak: number;
   last: number;
+  /** Heat lost each second. */
+  cooling: number;
+  /** A hot weapon waiting for its shooter to stop. */
+  vent?: { at: number; run: () => void };
+  /** It has vented; not again until it has cooled down to this. */
+  vented?: number;
+}
+
+/** How a hit burns: as its round does, or as an arc. */
+export type HitLook = WeaponDamage | "shock";
+/** One accepted end point, ready to be shown. */
+export interface HitInput {
+  /** Profile id, for listeners. */
+  id: string;
+  look: HitLook;
+  impact: ImpactFeel;
+  color: Color3;
+  shooterId: string;
+  weaponId?: string;
+  from: Vector3;
+  at: Vector3;
+  ray: FeelRay;
+  /** Share of the shot carried by this ray (pellets split it). */
+  share: number;
+  /** Sends the event for the shot. */
+  speaks: boolean;
+}
+/** What the player lends to effects that are not rounds. Same pools, same caps. */
+export interface EffectKit {
+  add(
+    shape: Shape,
+    color: { r: number; g: number; b: number },
+    init: Partial<Particle>,
+    hanging?: boolean,
+  ): void;
+  some(n: number): number;
+  spread(k?: number): number;
+  random(): number;
+  emit(event: WeaponEvent): void;
+  hit(input: HitInput): void;
+  later(seconds: number, run: () => void): void;
+  /** Runs every frame until it returns false. */
+  each(step: (dt: number) => boolean): void;
+  anchor(pose: FeelPose, follow?: () => FeelPose | undefined): Anchor;
+  pieces(
+    count: number,
+    x: number,
+    y: number,
+    z: number,
+    away: Vector3,
+    color: { r: number; g: number; b: number },
+    deck: number,
+    speed?: number,
+    /** 1 is a crumb of a centimetre or two; bigger parts also lie longer. */
+    size?: number,
+  ): void;
+  /** Fewer, steadier flashes were asked for. */
+  calm(): boolean;
 }
 
 const BRASS = [0.86, 0.6, 0.24] as const;
-const GREY = [0.46, 0.47, 0.52] as const;
+const STEAM = new Color3(0.72, 0.73, 0.78);
+const luma = (c: Color3) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+/** Chip and dust colours, ready to draw. */
+const SURFACE_COLOR = Object.fromEntries(
+  Object.entries(SURFACE_FEEL).map(([id, f]) => [
+    id,
+    {
+      chips: Color3.FromHexString(f.chips.color),
+      dust: Color3.FromHexString(f.dust.color),
+    },
+  ]),
+) as Record<HitMaterial, { chips: Color3; dust: Color3 }>;
 
 export interface FeelPlayerOptions {
   /** Presentation time scale (slow motion in review). */
@@ -242,6 +330,7 @@ export function createFeelPlayer(
     delay: 0,
     seed: 0,
     bright: false,
+    counted: true,
     pool: 0,
     anchor: undefined,
     ahead: 0,
@@ -283,6 +372,7 @@ export function createFeelPlayer(
   }));
   const rounds: Round[] = [];
   const pending: { at: number; run: () => void }[] = [];
+  const steps: ((dt: number) => boolean)[] = [];
   const shooters = new Map<string, Shooter>();
   const listeners = new Set<WeaponEventListener>();
   if (options.onEvent) listeners.add(options.onEvent);
@@ -333,7 +423,7 @@ export function createFeelPlayer(
     color: { r: number; g: number; b: number },
     init: Partial<Particle>,
     hanging = false,
-  ) {
+  ): Particle | undefined {
     if (hanging && settings.reducedMotion) return;
     const slot = hanging
       ? take(ambient, reduced() ? FEEL_CAPS.reducedAmbient : FEEL_CAPS.ambient)
@@ -347,6 +437,7 @@ export function createFeelPlayer(
     slot.g = color.g;
     slot.b = color.b;
     slot.seed = random();
+    return slot;
   }
   /** Piece counts drop with the reduced setting but never to nothing. */
   const some = (n: number) => {
@@ -381,6 +472,51 @@ export function createFeelPlayer(
     dz: pose.direction.z,
   });
 
+  /** Heat let out of the weapon: a few breaths, and the light inside for a moment. */
+  function puff(
+    { position: at, direction: out }: FeelPose,
+    e: Pick<EjectFeel, "sizeM" | "speedMps" | "lifeS">,
+    count: number,
+    heat: number,
+    color: Color3,
+    breath = Color3.Lerp(color, Color3.White(), 0.45),
+  ) {
+    for (let i = 0; i < count; i++)
+      add(
+        Shape.Smoke,
+        breath,
+        {
+          fade: Fade.Puff,
+          hot: 0,
+          x: at.x,
+          y: at.y,
+          z: at.z,
+          vx: out.x * e.speedMps + spread(0.16),
+          vy: out.y * e.speedMps + 0.25 + random() * 0.3,
+          vz: out.z * e.speedMps + spread(0.16),
+          drag: 3.4,
+          size: e.sizeM[0] * (1 + random() * 0.5),
+          grow: 3.2,
+          life: e.lifeS * (0.8 + random() * 0.5),
+          delay: i * 0.03,
+          power: 0.36,
+          roll: random() * 6.28,
+        },
+        true,
+      );
+    add(Shape.Glow, color, {
+      fade: Fade.Linear,
+      hot: 0.35,
+      x: at.x,
+      y: at.y,
+      z: at.z,
+      size: 0.09 + 0.09 * Math.min(1, heat),
+      tall: 1,
+      life: e.lifeS * 0.7,
+      power: 0.55,
+    });
+  }
+
   function eject(
     s: LiveShot,
     pose: FeelPose,
@@ -402,42 +538,7 @@ export function createFeelPlayer(
     });
     if (e.kind === "vent") {
       const count = 1 + some(s.feel.family === "sniper-rifle" ? 4 : 1.2 * k);
-      const pale = Color3.Lerp(s.color, Color3.White(), 0.45);
-      for (let i = 0; i < count; i++)
-        add(
-          Shape.Smoke,
-          pale,
-          {
-            fade: Fade.Puff,
-            hot: 0,
-            x: at.x,
-            y: at.y,
-            z: at.z,
-            vx: out.x * e.speedMps + spread(0.16),
-            vy: out.y * e.speedMps + 0.25 + random() * 0.3,
-            vz: out.z * e.speedMps + spread(0.16),
-            drag: 3.4,
-            size: e.sizeM[0] * (1 + random() * 0.5),
-            grow: 3.2,
-            life: e.lifeS * (0.8 + random() * 0.5),
-            delay: i * 0.03,
-            power: 0.36,
-            roll: random() * 6.28,
-          },
-          true,
-        );
-      // The open vent shows the light inside for a moment.
-      add(Shape.Glow, s.color, {
-        fade: Fade.Linear,
-        hot: 0.35,
-        x: at.x,
-        y: at.y,
-        z: at.z,
-        size: 0.09 + 0.09 * Math.min(1, heat),
-        tall: 1,
-        life: e.lifeS * 0.7,
-        power: 0.55,
-      });
+      puff(pose, e, count, heat, s.color);
       return;
     }
     if (e.kind === "none") return;
@@ -485,6 +586,25 @@ export function createFeelPlayer(
     const white = s.color;
     // Each burst differs. In a stream only some shots flare fully, so single shots stay visible.
     const size = f.sizeM * dim * (0.82 + random() * 0.4);
+    const accent = f.accent ? Color3.FromHexString(f.accent) : undefined;
+    // A lighter colour may not make a brighter flash.
+    const level = accent ? Math.min(1, luma(white) / luma(accent)) : 1;
+    /** Part of the flash itself: whole, or its outer part in the second colour. */
+    const light = (shape: Shape, init: Partial<Particle>) => {
+      if (!accent) return void add(shape, white, init);
+      const middle = add(shape + Part.Middle, white, init);
+      const outer = add(shape + Part.Outer, accent, {
+        ...init,
+        power: (init.power ?? 1) * level,
+        // The middle already counts for the whole shape.
+        counted: false,
+      });
+      if (middle && outer) outer.seed = middle.seed;
+    };
+    const spark = (i: number, init: Partial<Particle>) =>
+      accent && i % 2 === 0
+        ? add(Shape.Spark, accent, { ...init, power: level })
+        : add(Shape.Spark, white, init);
     const jet = (length: number, width: number, hot: number, power = 1) =>
       add(Shape.Plume, white, {
         ...shared,
@@ -495,7 +615,7 @@ export function createFeelPlayer(
         power,
       });
     if (f.shape === "burst") {
-      add(Shape.Flame, white, {
+      light(Shape.Flame, {
         ...shared,
         hot: 1,
         ahead: size * 0.25,
@@ -526,7 +646,7 @@ export function createFeelPlayer(
       // Burning grains out of the barrel.
       for (let i = some(f.sparks * dim); i > 0; i--) {
         const v = 5 + random() * 8;
-        add(Shape.Spark, white, {
+        spark(i, {
           hot: 1,
           x: anchor.x,
           y: anchor.y,
@@ -543,7 +663,7 @@ export function createFeelPlayer(
         });
       }
     } else if (f.shape === "lens")
-      add(Shape.Flare, white, {
+      light(Shape.Flare, {
         ...shared,
         hot: 1,
         size: size * 2.2,
@@ -552,7 +672,7 @@ export function createFeelPlayer(
       });
     else {
       // The coils dump forward: a hard discharge and embers, no ball.
-      add(Shape.Flame, white, {
+      light(Shape.Flame, {
         ...shared,
         hot: 0.9,
         ahead: size * 0.2,
@@ -563,7 +683,7 @@ export function createFeelPlayer(
       });
       jet(f.plumeM * dim * (0.85 + random() * 0.4), f.plumeM * 0.17, 0.9);
       for (let i = some(f.sparks * dim); i > 0; i--)
-        add(Shape.Spark, white, {
+        spark(i, {
           hot: 0.7,
           x: anchor.x,
           y: anchor.y,
@@ -579,7 +699,7 @@ export function createFeelPlayer(
           fade: Fade.Linear,
         });
     }
-    add(Shape.Glow, white, {
+    light(Shape.Glow, {
       ...shared,
       hot: ballistic ? 0.25 : 0,
       size: f.sizeM * (ballistic ? 2.1 : 2.4) * dim,
@@ -625,11 +745,11 @@ export function createFeelPlayer(
   }
 
   /** Straight back along the shot, squared to the ship. Good for walls; a normal wins if given. */
-  function surfaceNormal(round: Round, out: Vector3) {
-    if (round.ray.normal) return out.copyFrom(round.ray.normal).normalize();
-    const dx = round.to.x - round.from.x,
-      dz = round.to.z - round.from.z;
-    if (round.ray.surface === "body") {
+  function surfaceNormal({ ray, from, at }: HitInput, out: Vector3) {
+    if (ray.normal) return out.copyFrom(ray.normal).normalize();
+    const dx = at.x - from.x,
+      dz = at.z - from.z;
+    if (ray.surface === "body" || ray.surface === "armor") {
       const l = Math.hypot(dx, dz) || 1;
       return out.set(-dx / l, 0, -dz / l);
     }
@@ -637,71 +757,148 @@ export function createFeelPlayer(
       ? out.set(-Math.sign(dx), 0, 0)
       : out.set(0, 0, -Math.sign(dz) || 1);
   }
+  /** Solid scrap knocked off along `away`. */
+  function pieces(
+    count: number,
+    x: number,
+    y: number,
+    z: number,
+    away: Vector3,
+    color: { r: number; g: number; b: number },
+    deck: number,
+    speed = 1,
+    big = 1,
+  ) {
+    for (let i = count; i > 0; i--) {
+      const c = take(
+        solids,
+        reduced() ? FEEL_CAPS.reducedSolids : FEEL_CAPS.solids,
+      );
+      c.chip = true;
+      c.owner = "";
+      c.profile = "";
+      c.x = x;
+      c.y = y;
+      c.z = z;
+      c.vx = (away.x + spread(0.8)) * (1 + random() * 1.6) * speed;
+      c.vy = 0.8 + away.y + random() * 1.8;
+      c.vz = (away.z + spread(0.8)) * (1 + random() * 1.6) * speed;
+      c.qx = c.qy = c.qz = 0;
+      c.qw = 1;
+      const turns = 24 / Math.sqrt(big);
+      c.wx = spread(turns);
+      c.wy = spread(turns);
+      c.wz = spread(turns);
+      c.radius = (0.006 + random() * 0.011) * big;
+      c.length = c.radius * (1.6 + random() * 2);
+      const shade = 0.75 + random() * 0.4;
+      c.r = color.r * shade;
+      c.g = color.g * shade;
+      c.b = color.b * shade;
+      c.floor = deck;
+      c.bounces = 0;
+      c.rest = false;
+      c.age = 0;
+      c.life = (0.8 + random() * 0.5) * Math.min(3, big);
+    }
+  }
   const n = new Vector3(),
     out = new Vector3();
-  function strike(round: Round) {
-    const { shot: s, ray, to: at, share } = round;
+  function strike(hit: HitInput) {
+    const { ray, at, share, look, impact: f, color } = hit;
     if (!ray.struck) return;
-    const f = s.feel.impact,
-      { damage } = s.feel;
-    const body = ray.surface === "body";
-    if (round.speaks)
+    const material = ray.surface ?? "hull";
+    const on = SURFACE_FEEL[material],
+      tone = SURFACE_COLOR[material];
+    if (hit.speaks)
       emit({
-        characterId: s.shooterId,
-        profile: s.feel.id,
-        weaponId: s.weaponId,
+        characterId: hit.shooterId,
+        profile: hit.id,
+        weaponId: hit.weaponId,
         kind: "impact",
-        surface: body ? "body" : "metal",
+        surface: on.sound,
+        material: ray.surface,
         x: at.x,
         y: -at.z,
       });
-    surfaceNormal(round, n);
+    surfaceNormal(hit, n);
+    const flat = n.y > 0.7;
     const deck = ray.deckY ?? 0;
-    const size = f.sizeM * (0.55 + 0.45 * share);
+    const size = f.sizeM * (0.55 + 0.45 * share) * on.flash;
     // Just off the surface.
     const x = at.x + n.x * 0.03,
       y = at.y + n.y * 0.03,
       z = at.z + n.z * 0.03;
     const burst = { x, y, z, bright: true, fade: Fade.Burst };
-    add(Shape.Glow, s.color, {
+    // Low light on the deck would be cut by it in a straight line, so it is smaller and stands higher.
+    const halo = size * (look === "ballistic" ? 1.35 : 2) * (flat ? 0.6 : 1);
+    add(Shape.Glow, color, {
       ...burst,
-      hot: damage === "laser" ? 0.8 : 0,
-      size: size * (damage === "ballistic" ? 1.35 : 2),
-      life: damage === "plasma" ? 0.2 : 0.12,
+      y: flat ? y + halo * 0.5 : y,
+      hot: look === "laser" && !flat ? 0.8 : 0,
+      size: halo,
+      life: look === "plasma" ? 0.2 : 0.12,
       power: 0.8,
     });
-    if (damage === "laser")
-      add(Shape.Flare, s.color, {
+    if (look === "shock")
+      for (let i = 0; i < 4; i++) {
+        // It runs along the face looking for a way in.
+        const a = random() * 6.28,
+          l = size * (0.7 + random() * 0.9);
+        const side = Math.cos(a) * l,
+          up = Math.sin(a) * l;
+        add(Shape.Arc, color, {
+          fade: Fade.Burst,
+          hot: flashReduced(settings) ? 0 : 1,
+          x,
+          y,
+          z,
+          ax: flat ? side : -n.z * side + n.x * 0.05,
+          ay: flat ? 0.05 : up,
+          az: flat ? up : n.x * side + n.z * 0.05,
+          size: 0.075,
+          life: 0.07 + random() * 0.06,
+          delay: i * 0.035,
+          bright: true,
+        });
+      }
+    else if (look === "laser")
+      add(Shape.Flare, color, {
         ...burst,
         hot: 1,
         size: size * 1.7,
         life: 0.09,
       });
     else
-      add(Shape.Flame, s.color, {
+      add(Shape.Flame, color, {
         ...burst,
         hot: 1,
-        size: size * (damage === "plasma" ? 1 : 1.15),
+        size: size * (look === "plasma" ? 1 : 1.15),
         roll: random() * 6.28,
-        life: damage === "plasma" ? 0.11 : 0.05,
+        life: look === "plasma" ? 0.11 : 0.05,
       });
-    // Reflect off the surface, spread wide.
-    out.copyFrom(at).subtractInPlace(round.from).normalize();
-    const d = 2 * Vector3.Dot(out, n);
-    out.subtractInPlace(n.scale(d));
-    const sparks = some(f.sparks * share * (body ? 0.6 : 1));
+    // Off the face, and on past it: a grazing round throws its sparks along the wall.
+    out.copyFrom(at).subtractInPlace(hit.from).normalize();
+    out.subtractInPlace(n.scale(2 * Vector3.Dot(out, n)));
+    const straight = 0.95 - 0.5 * on.glance,
+      along = 0.25 + 0.85 * on.glance;
+    const sparks = some(f.sparks * share * on.sparks);
     for (let i = 0; i < sparks; i++) {
       const v = 2.6 + random() * 6;
       // Plasma throws heavier molten drops that arc and live longer.
-      const drop = damage === "plasma";
-      add(Shape.Spark, s.color, {
+      const drop = look === "plasma";
+      const heavy = v * (drop ? 0.6 : 1);
+      add(Shape.Spark, color, {
         hot: drop ? 0.7 : 1,
         x,
         y,
         z,
-        vx: (n.x * 0.7 + out.x * 0.5 + spread(0.9)) * v * (drop ? 0.6 : 1),
-        vy: (0.15 + random() * 0.85) * v * 0.55,
-        vz: (n.z * 0.7 + out.z * 0.5 + spread(0.9)) * v * (drop ? 0.6 : 1),
+        vx: (n.x * straight + out.x * along + spread(0.7)) * heavy,
+        vy:
+          (0.1 + random() * 0.8 + n.y * 0.4 + Math.max(0, out.y) * along) *
+          v *
+          0.55,
+        vz: (n.z * straight + out.z * along + spread(0.7)) * heavy,
         gravity: 12,
         drag: 1.8,
         floor: deck + 0.02,
@@ -711,45 +908,19 @@ export function createFeelPlayer(
         fade: Fade.Linear,
       });
     }
-    if (!body)
-      for (let i = some(f.chips * share); i > 0; i--) {
-        const c = take(
-          solids,
-          reduced() ? FEEL_CAPS.reducedSolids : FEEL_CAPS.solids,
-        );
-        c.chip = true;
-        c.owner = "";
-        c.profile = "";
-        c.x = x;
-        c.y = y;
-        c.z = z;
-        c.vx = (n.x + spread(0.8)) * (1 + random() * 1.6);
-        c.vy = 0.8 + random() * 1.8;
-        c.vz = (n.z + spread(0.8)) * (1 + random() * 1.6);
-        c.qx = c.qy = c.qz = 0;
-        c.qw = 1;
-        c.wx = spread(24);
-        c.wy = spread(24);
-        c.wz = spread(24);
-        c.radius = 0.009 + random() * 0.011;
-        c.length = c.radius * 2;
-        const tone = 0.75 + random() * 0.4;
-        c.r = GREY[0] * tone;
-        c.g = GREY[1] * tone;
-        c.b = GREY[2] * tone;
-        c.floor = deck;
-        c.bounces = 0;
-        c.rest = false;
-        c.age = 0;
-        c.life = 0.8 + random() * 0.5;
-      }
-    const dusty = damage === "ballistic";
-    for (let i = some(f.dust * share); i > 0; i--)
+    const knocked = f.chips * on.chips.share + (f.chips ? on.chips.add : 0);
+    pieces(some(knocked * share), x, y, z, n, tone.chips, deck);
+    const dusty = look === "ballistic";
+    // Energy burns: its own colour runs through what comes off.
+    const haze = dusty ? tone.dust : Color3.Lerp(tone.dust, color, 0.35);
+    for (
+      let i = some((f.dust * on.dust.share + on.dust.add) * share);
+      i > 0;
+      i--
+    )
       add(
         Shape.Smoke,
-        dusty
-          ? { r: 0.55, g: 0.54, b: 0.57 }
-          : Color3.Lerp(s.color, new Color3(0.42, 0.42, 0.5), 0.6),
+        haze,
         {
           fade: Fade.Puff,
           hot: dusty ? 0.25 : 0,
@@ -757,25 +928,27 @@ export function createFeelPlayer(
           y,
           z,
           vx: n.x * (0.5 + random() * 0.8) + spread(0.25),
-          vy: 0.2 + random() * 0.45,
+          vy: 0.2 + n.y * 0.3 + random() * 0.45,
           vz: n.z * (0.5 + random() * 0.8) + spread(0.25),
           drag: 3,
-          size: size * (0.3 + random() * 0.15),
+          size: f.sizeM * (0.55 + 0.45 * share) * (0.3 + random() * 0.15),
           grow: 2.8,
-          life: (dusty ? 0.55 : 0.8) * (0.8 + random() * 0.5),
+          life: on.dust.lifeS * (dusty ? 1 : 1.3) * (0.8 + random() * 0.5),
           power: dusty ? 0.42 : 0.26,
           roll: random() * 6.28,
         },
         true,
       );
-    if (!body) {
+    if (on.mark !== "none") {
       const mark =
-        f.mark === "dent"
-          ? Shape.Dent
-          : f.mark === "scorch"
-            ? Shape.Scorch
-            : Shape.Splash;
-      add(mark, s.color, {
+        f.mark === "scorch"
+          ? Shape.Scorch
+          : f.mark === "splash"
+            ? Shape.Splash
+            : on.mark === "crack"
+              ? Shape.Crack
+              : Shape.Dent;
+      add(mark, color, {
         fade: Fade.Mark,
         hot: 1,
         x: at.x + n.x * 0.014,
@@ -785,11 +958,19 @@ export function createFeelPlayer(
         ay: n.y,
         az: n.z,
         // Molten metal runs down, whatever the shot.
-        roll: mark === Shape.Splash ? spread(0.2) : random() * 6.28,
-        size: f.markM * (0.85 + random() * 0.35) * (0.6 + 0.4 * share),
+        roll: mark === Shape.Splash && !flat ? spread(0.2) : random() * 6.28,
+        size:
+          f.markM *
+          (mark === Shape.Crack ? 3.2 : 1) *
+          on.markScale *
+          (0.85 + random() * 0.35) *
+          (0.6 + 0.4 * share),
         life: f.markS,
       });
-      add(Shape.Pool, s.color, {
+    }
+    // A moving target carries no light on a face that has already gone.
+    if (on.mark !== "none" || material === "machine")
+      add(Shape.Pool, color, {
         fade: Fade.Quick,
         x: at.x + n.x * 0.02,
         y: at.y + n.y * 0.02,
@@ -797,29 +978,47 @@ export function createFeelPlayer(
         ax: n.x,
         ay: n.y,
         az: n.z,
-        size: f.pool.radiusM,
-        life: damage === "ballistic" ? 0.12 : 0.24,
-        power: f.pool.power * share,
+        // Things that stand in the room are small: light past their edge would hang in the air.
+        size: Math.min(
+          f.pool.radiusM * on.flash,
+          material === "crate" || material === "machine" ? 0.4 : Infinity,
+        ),
+        life: look === "ballistic" ? 0.12 : 0.24,
+        power: f.pool.power * share * on.flash,
         bright: true,
         pool: 2,
       });
-    }
     // Light falls on the deck too, weaker the higher the hit.
     const height = Math.max(0, at.y - deck);
-    if (height < 2)
-      add(Shape.Pool, s.color, {
+    if (height < 2 && !flat)
+      add(Shape.Pool, color, {
         fade: Fade.Quick,
         x: at.x + n.x * 0.25,
         y: deck + 0.02,
         z: at.z + n.z * 0.25,
         ay: 1,
         size: f.pool.radiusM * 1.15,
-        life: damage === "ballistic" ? 0.12 : 0.24,
-        power: f.pool.power * share * (1 - height * 0.32),
+        life: look === "ballistic" ? 0.12 : 0.24,
+        power: f.pool.power * share * on.flash * (1 - height * 0.32),
         bright: true,
         pool: 2,
       });
   }
+
+  const land = (b: Round) =>
+    strike({
+      id: b.shot.feel.id,
+      look: b.shot.feel.damage,
+      impact: b.shot.feel.impact,
+      color: b.shot.color,
+      shooterId: b.shot.shooterId,
+      weaponId: b.shot.weaponId,
+      from: b.from,
+      at: b.to,
+      ray: b.ray,
+      share: b.share,
+      speaks: b.speaks,
+    });
 
   function drawRound(b: Round, gain: number) {
     const { p, shot: s } = b;
@@ -960,7 +1159,7 @@ export function createFeelPlayer(
         },
         true,
       );
-    strike(b);
+    land(b);
   }
 
   function stepSolid(c: Solid, dt: number) {
@@ -1014,7 +1213,7 @@ export function createFeelPlayer(
       c.qx = c.qz = 0;
       c.qy = Math.sin(heading);
       c.qw = Math.cos(heading);
-      c.y = c.floor + c.radius;
+      c.y = c.floor + c.radius * (c.chip ? 0.34 : 1);
       c.rest = true;
       return;
     }
@@ -1043,7 +1242,8 @@ export function createFeelPlayer(
   function stepParticle(q: Particle, dt: number) {
     if (q.delay > 0) {
       q.delay -= dt;
-      return 0;
+      // It is drawn in the frame its wait ends, so it needs its place in that frame.
+      if (q.delay > 0) return 0;
     }
     // A flash shorter than one slow frame is still seen once, at full strength.
     if (q.shown) q.age += dt;
@@ -1170,11 +1370,20 @@ export function createFeelPlayer(
       (options.timeScale ?? 1);
     clock += dt;
     for (const [id, who] of shooters) {
-      who.heat = Math.max(0, who.heat - dt * 0.5);
+      who.heat = Math.max(0, who.heat - dt * who.cooling);
+      if (who.vented !== undefined && who.heat <= who.vented)
+        who.vented = undefined;
+      if (who.vent && clock >= who.vent.at) {
+        const { run } = who.vent;
+        who.vent = undefined;
+        run();
+      }
       if (clock - who.last > 4) shooters.delete(id);
     }
     for (let i = pending.length - 1; i >= 0; i--)
       if (clock >= pending[i].at) pending.splice(i, 1)[0].run();
+    for (let i = steps.length - 1; i >= 0; i--)
+      if (!steps[i](dt)) steps.splice(i, 1);
     // Rounds first: an arrival may add this frame's impact.
     for (let i = rounds.length - 1; i >= 0; i--)
       if (stepRound(rounds[i], dt)) {
@@ -1186,7 +1395,7 @@ export function createFeelPlayer(
       for (const q of pool)
         if (q.live) {
           const p = stepParticle(q, dt);
-          if (q.bright && !q.pool) bright += p * q.size;
+          if (q.bright && q.counted && !q.pool) bright += p * q.size;
         }
     for (const c of solids) if (c.live) stepSolid(c, dt);
     exposure = Math.min(1, EXPOSURE_BUDGET / Math.max(bright, 0.001));
@@ -1199,11 +1408,11 @@ export function createFeelPlayer(
     }
     // Marks under smoke under light.
     for (const q of core)
-      if (q.shape >= Shape.Scorch && q.shape <= Shape.Splash)
+      if (q.shape >= Shape.Scorch && q.shape <= Shape.Crack)
         drawParticle(q, gain, pools);
     for (const q of ambient) drawParticle(q, gain, pools);
     for (const q of core)
-      if (q.shape < Shape.Scorch || q.shape > Shape.Splash)
+      if (q.shape < Shape.Scorch || q.shape > Shape.Crack)
         drawParticle(q, gain, pools);
     for (const b of rounds) {
       drawRound(b, gain);
@@ -1248,11 +1457,43 @@ export function createFeelPlayer(
       shooterId,
       weaponId,
     };
-    const who = shooters.get(shooterId) ?? { heat: 0, streak: 0, last: -9 };
+    const who: Shooter = shooters.get(shooterId) ?? {
+      heat: 0,
+      streak: 0,
+      last: -9,
+      cooling: COOLING,
+    };
+    const pause = clock - who.last;
     shooters.set(shooterId, who);
     who.streak = clock - who.last < 0.2 ? who.streak + 1 : 0;
     who.last = clock;
     who.heat = Math.min(1.2, who.heat + feel.heat.perShot);
+    const { vent, showAt, coolS } = feel.heat;
+    // Heat that is let out follows the gun's own numbers; elsewhere it only adds shimmer.
+    who.cooling = vent ? 1 / coolS : COOLING;
+    const exit = input.vent;
+    // Every shot puts the vent off; a gun that is slow by nature is waited for a little longer.
+    who.vent =
+      vent && exit && who.heat > showAt && who.vented === undefined
+        ? {
+            at:
+              clock +
+              (pause < 1.3 ? Math.max(STOPPED_S, pause * 1.6) : STOPPED_S),
+            run() {
+              const pose = exit();
+              if (!pose) return;
+              who.vented = showAt / 2;
+              puff(
+                pose,
+                HEAT_PUFF,
+                Math.min(6, Math.max(1, Math.round(vent.puffs))),
+                1,
+                s.color,
+                feel.damage === "ballistic" ? STEAM : undefined,
+              );
+            },
+          }
+        : undefined;
     // Sustained fire settles to smaller flashes with a full one every third shot.
     const streaming = Math.min(1, who.streak / 5);
     const dim = who.streak % 3 === 0 ? 1 : 1 - 0.38 * streaming;
@@ -1360,7 +1601,7 @@ export function createFeelPlayer(
               pool: 1,
             });
         }
-        strike(b);
+        land(b);
         return;
       }
       rounds.push(b);
@@ -1381,8 +1622,7 @@ export function createFeelPlayer(
         if (pose) eject(s, pose, deck, barrel, dim, heat);
       };
       if (e.delayS > 0) {
-        pending.push({ at: clock + e.delayS, run });
-        if (pending.length > FEEL_CAPS.rounds) pending.shift();
+        later(e.delayS, run);
       } else run();
     }
     if (feel.damage !== "ballistic") {
@@ -1419,13 +1659,37 @@ export function createFeelPlayer(
         );
   }
 
+  const later = (seconds: number, run: () => void) => {
+    pending.push({ at: clock + seconds, run });
+    if (pending.length > PENDING_CAP) pending.shift();
+  };
+  const kit: EffectKit = {
+    add,
+    some,
+    spread,
+    random,
+    emit,
+    hit: strike,
+    later,
+    each(step) {
+      steps.push(step);
+      if (steps.length > PENDING_CAP) steps.shift();
+    },
+    anchor: anchorAt,
+    pieces,
+    calm: () => flashReduced(settings) || settings.reducedMotion,
+  };
+  const effects = createCloseEffects(kit),
+    droneLoses = createDroneEffects(kit);
+  const gone = () => disposed || parent.isDisposed() || scene.isDisposed;
+
   function dispose() {
     if (disposed) return;
     disposed = true;
     scene.onBeforeRenderObservable.remove(observer);
     scene.onDisposeObservable.remove(sceneGone);
     parent.onDisposeObservable.remove(parentGone);
-    rounds.length = pending.length = 0;
+    rounds.length = pending.length = steps.length = 0;
     shooters.clear();
     listeners.clear();
     batch.dispose();
@@ -1435,6 +1699,79 @@ export function createFeelPlayer(
 
   return {
     shot,
+    /** Stun gun, baton and grenade. */
+    shock: (shot: CloseShot) => void (gone() || effects.shock(shot)),
+    swing: (shot: CloseShot) => void (gone() || effects.swing(shot)),
+    stunned: (at: () => Vector3 | undefined) =>
+      void (gone() || effects.stunned(at)),
+    fuse: (shooterId: string, at: () => Vector3 | undefined, deck: number) =>
+      void (gone() || effects.fuse(shooterId, at, deck)),
+    blast: (shooterId: string, at: Vector3, deck: number, radiusM: number) =>
+      void (gone() || effects.blast(shooterId, at, deck, radiusM)),
+    /** Parts come off an arena drone, as `createDroneHits` tells it. */
+    droneLoss: (event: DroneBreak) => void (gone() || droneLoses(event)),
+    /**
+     * A gun handled without firing: an empty trigger, drawn, or put away. `pose` is where it is.
+     */
+    handle(
+      kind: "dry" | "equip" | "holster",
+      feel: WeaponFeel,
+      shooterId: string,
+      pose: FeelPose,
+      weaponId?: string,
+    ) {
+      if (gone()) return;
+      const { position: at, direction: d } = pose;
+      emit({
+        characterId: shooterId,
+        profile: feel.id,
+        weaponId,
+        kind,
+        x: at.x,
+        y: -at.z,
+      });
+      const color = Color3.FromHexString(feel.color);
+      const energy = feel.damage !== "ballistic";
+      if (kind === "dry" && energy)
+        // The coils reach and drop out: one short spit of light, no shot.
+        add(Shape.Glow, color, {
+          hot: 0.4,
+          x: at.x,
+          y: at.y,
+          z: at.z,
+          size: 0.07,
+          life: 0.07,
+          power: 0.5,
+        });
+      if (kind === "holster") {
+        // A barrel still hot from firing trails its last smoke on the way.
+        const heat = shooters.get(shooterId)?.heat ?? 0;
+        for (let i = heat > 0.25 ? some(3) : 0; i > 0; i--)
+          add(
+            Shape.Smoke,
+            { r: 0.5, g: 0.5, b: 0.56 },
+            {
+              fade: Fade.Puff,
+              x: at.x + d.x * 0.1 * i,
+              y: at.y,
+              z: at.z + d.z * 0.1 * i,
+              vx: spread(0.12),
+              vy: 0.25 + random() * 0.25,
+              vz: spread(0.12),
+              drag: 2,
+              size: 0.045 + random() * 0.03,
+              grow: 2.8,
+              life: 0.7 + random() * 0.4,
+              delay: i * 0.06,
+              power: 0.28 * Math.min(1, heat),
+              roll: random() * 6.28,
+            },
+            true,
+          );
+      }
+    },
+    /** Run after some of the player's own time, unless it has gone by then. */
+    later,
     /** Accepted reload: sends its moments at the clip's own times. `at` is read when each happens. */
     reload(
       feel: WeaponFeel,

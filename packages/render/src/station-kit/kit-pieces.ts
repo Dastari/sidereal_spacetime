@@ -11,8 +11,17 @@ import type {
 } from "../station/pieces";
 import type { StationSink } from "../station/geometry";
 import type { StationRoomStyle } from "../station/layout";
+import { cargoBay } from "./cargo-bay";
 import type { StationKit, StationKitLayer } from "./kit-file";
 import {
+  STATION_FIXED_PAINT_ROW,
+  stationHasBand,
+  stationKitFaction,
+  type StationKitFaction,
+} from "./paints";
+import {
+  CHECKER_BAND,
+  checkerBand,
   floorBorder,
   floorTiles,
   glassRun,
@@ -52,12 +61,83 @@ type Kinds =
   | "hullGlass"
   | "roof"
   | "roofGlass"
-  | "roofEdge";
+  | "roofEdge"
+  | "cargoBay";
+
+/** Walls whose lower plates, bare metal in the kit file, wear the colour of the
+ * faction's frames: where the plates stand, and how light the paint is. */
+const PAINTED = /^face\.(wall|low|window|glass)\./;
+const LOWER_M = [0.11, 1.01] as const;
+const LOWER_SHADE = 3.4;
+/** Lower and upper edge of the faction's stripe on a wall. */
+const STRIPE_M = [1.02, 1.17] as const;
+/** Of one metre of the light line in the floor. */
+const LINE_WATTS = 1.6;
+/** In front of the plates and of the fine joints drawn on them. */
+const BAND_Y = -0.17;
+
+type Part = Parameters<StationSink["mesh"]>[0];
+/** Triangles of a part on the lower plates and the others; the same for every
+ * wall that is made of the piece. */
+const splits = new WeakMap<object, [lower: number[], rest: number[]]>();
+function split({ indices, positions }: Part) {
+  let found = splits.get(indices);
+  if (!found) {
+    found = [[], []];
+    for (let i = 0; i < indices.length; i += 3) {
+      const corners = [indices[i]!, indices[i + 1]!, indices[i + 2]!],
+        lower = corners.every((corner) => {
+          const z = positions[corner * 3 + 2]!;
+          return z >= LOWER_M[0] && z <= LOWER_M[1];
+        });
+      found[lower ? 0 : 1].push(...corners);
+    }
+    splits.set(indices, found);
+  }
+  return found;
+}
+/** Paints the lower plates of what is stamped into it. */
+const lowerPainted = (sink: StationSink): StationSink => ({
+  ...sink,
+  at: (...move) => lowerPainted(sink.at(...move)),
+  mesh(part) {
+    if (part.slot !== "metal" || part.palette !== undefined)
+      return sink.mesh(part);
+    const [lower, rest] = split(part),
+      piece = (slot: Part["slot"], indices: number[], light: number) => {
+        // Only the corners in use: the plates are a small part of the file's.
+        const used = [...new Set(indices)],
+          place = new Map(used.map((corner, i) => [corner, i])),
+          pick = (from: ArrayLike<number>, width: number) =>
+            used.flatMap((corner) =>
+              Array.from(
+                { length: width },
+                (_, k) => from[corner * width + k]!,
+              ),
+            );
+        if (used.length)
+          sink.mesh({
+            slot,
+            positions: pick(part.positions, 3),
+            normals: pick(part.normals, 3),
+            uvs: part.uvs && pick(part.uvs, 2),
+            shades: used.map((corner) => (part.shades?.[corner] ?? 1) * light),
+            indices: indices.map((corner) => place.get(corner)!),
+          });
+      };
+    piece("metal", rest, 1);
+    piece("secondary", lower, LOWER_SHADE);
+  },
+});
 
 export function stationKitPieces(
   kit: StationKit,
   /** 1 draws the outside with its far version. */
-  options: { hullLod?: 0 | 1 } = {},
+  options: {
+    hullLod?: 0 | 1;
+    /** Whose station it is, for marks that only one faction wears. */
+    faction?: StationKitFaction;
+  } = {},
 ): Pick<StationPieceSet, Kinds> {
   /** A run of faces that look to +Y, from `start` along +X. */
   const faces = (
@@ -65,12 +145,73 @@ export function stationKitPieces(
     runs: KitRun[],
     start = 0,
     layer: StationKitLayer = "solid",
+    faction = options.faction,
   ) => {
+    const painted = stationHasBand(faction) ? sink : lowerPainted(sink);
     for (const { id, at, length, stretch } of runs)
-      kit.stamp(sink, id, start + at + length, 0, 0, Math.PI, {
-        stretch: [stretch, 1, 1],
-        layer,
-      });
+      kit.stamp(
+        PAINTED.test(id) ? painted : sink,
+        id,
+        start + at + length,
+        0,
+        0,
+        Math.PI,
+        { stretch: [stretch, 1, 1], layer },
+      );
+  };
+  /** The faction's stripe under the plates, as far out as they are: in the kit
+   * file it lies deep below their edge, where the deck camera hardly sees it. */
+  const stripe = (sink: StationSink, runs: KitRun[]) => {
+    for (const { id, at, length } of runs)
+      if (/^face\.wall\./.test(id))
+        sink.box(
+          "accent",
+          [at, 0.08, STRIPE_M[0]],
+          [at + length, 0.16, STRIPE_M[1]],
+          { skip: "dflr" },
+        );
+  };
+  /** Two rows of squares on the pale plates of a wall, part of the same mesh. */
+  const checks = (sink: StationSink, runs: KitRun[]) => {
+    let column = 0;
+    for (const { id, at, length, stretch } of runs) {
+      const band = checkerBand(id, column),
+        plate = sink.at(at + length, 0, 0, Math.PI);
+      column += band.length / CHECKER_BAND.rows;
+      for (const dark of [false, true]) {
+        const positions: number[] = [],
+          normals: number[] = [],
+          uvs: number[] = [],
+          indices: number[] = [];
+        for (const check of band) {
+          if (check.dark !== dark) continue;
+          const n = positions.length / 3,
+            [x0, x1] = [check.x * stretch, (check.x + check.w) * stretch],
+            z0 = CHECKER_BAND.from + check.row * CHECKER_BAND.cell,
+            z1 = z0 + CHECKER_BAND.cell;
+          for (const [x, z] of [
+            [x0, z0],
+            [x1, z0],
+            [x1, z1],
+            [x0, z1],
+          ] as const) {
+            positions.push(x, BAND_Y, z);
+            normals.push(0, -1, 0);
+            uvs.push(x, z);
+          }
+          indices.push(n, n + 1, n + 2, n, n + 2, n + 3);
+        }
+        if (indices.length)
+          plate.mesh({
+            slot: dark ? "secondary" : "primary",
+            palette: STATION_FIXED_PAINT_ROW.checker,
+            positions,
+            normals,
+            uvs,
+            indices,
+          });
+      }
+    }
   };
   /** Letters up to 3.1 m high, their middle at the origin of the sink. */
   const sectionNumber = (sink: StationSink, section: string) => {
@@ -115,11 +256,18 @@ export function stationKitPieces(
                   : "shop"
                 : undefined,
         border = kind && floorBorder(columns, rows, kind, walls, from);
-      for (const { id, at, y, stretch, turn } of border?.parts ?? [])
+      for (const { id, at, y, length, stretch, turn } of border?.parts ?? []) {
+        // The light line lights the kerb and the foot of the wall beside it.
+        if (/^floor\.edge\.\d$/.test(id)) {
+          const line = sink.at(at, y, 0, (turn * Math.PI) / 2);
+          for (let x = 0.5; x < length; x++)
+            line.lamp?.([x, 0.73, 0.3], LINE_WATTS, "emit_a");
+        }
         kit.stamp(sink, id, at, y, 0, (turn * Math.PI) / 2, {
           stretch: [stretch, 1, 1],
           shade: id.startsWith("floor.mark") ? undefined : shade,
         });
+      }
       const tone = kitRandom(from + 23);
       for (const tile of floorTiles(
         columns,
@@ -146,13 +294,15 @@ export function stationKitPieces(
         kit.stamp(along, id, at, 0, 0, 0, { stretch: [stretch, 1, 1] });
     },
     wall(sink, spec) {
-      const { length, low, seed, style, plain } = spec;
-      faces(
-        sink,
-        low
-          ? lowRun(length, seed ?? Math.round(length * 8))
-          : wallRun(length, seed ?? Math.round(length * 8), style, plain),
-      );
+      const { length, low, seed, style, plain, factionId } = spec,
+        faction = stationKitFaction(factionId) ?? options.faction,
+        from = seed ?? Math.round(length * 8),
+        runs = low ? lowRun(length, from) : wallRun(length, from, style, plain);
+      faces(sink, runs, 0, "solid", faction);
+      if (!low) {
+        if (stationHasBand(faction)) checks(sink, runs);
+        else stripe(sink, runs);
+      }
     },
     wallPost(sink, { low }) {
       kit.stamp(
@@ -221,10 +371,13 @@ export function stationKitPieces(
       );
     },
     /** Inside of an outer wall of glass. */
-    windowWall(sink, { length, low }) {
+    windowWall(sink, { length, low, factionId }) {
       faces(
         sink,
         low ? lowRun(length, Math.round(length * 8)) : glassFaces(length),
+        0,
+        "solid",
+        stationKitFaction(factionId) ?? options.faction,
       );
     },
     /** One half, closed: from the jamb at 0 to the meeting edge at `width`. */
@@ -271,13 +424,41 @@ export function stationKitPieces(
       }
     },
     /** Outside of a glass wall: tall panes, a rib where two groups meet. */
-    hullGlass(sink, { length, part }) {
-      for (const { id, at, stretch } of glassRun(length))
+    hullGlass(sink, { length, part, seed }) {
+      for (const { id, at, stretch } of glassRun(length, seed))
         kit.stamp(sink, id, at, 0, 0, 0, {
           stretch: [stretch, 1, 1],
           lod: options.hullLod,
           layer: GLASS_LAYER[part],
         });
+    },
+    /** Heads and strobes are drawn at rest; code that runs the beams lights them. */
+    cargoBay(sink, { length, depth, beams, landing: zone, part, clear }) {
+      // Piers of 3 m stand on both sides of a mouth of whole fours.
+      const width = Math.floor((length - 6) / 4) * 4,
+        x = (length - width) / 2,
+        bay = cargoBay(kit, width, depth, {
+          bars: 0,
+          arms: false,
+          booth: false,
+          yokes: beams.map((at) => at - x),
+          landing: [zone[0] - x, zone[1], zone[2] - x, zone[3]],
+        });
+      for (const { id, at, turn } of bay.pieces) {
+        const floor = /\.(sill|pad)\./.test(id);
+        if (floor !== (part === "floor")) continue;
+        const lamps = floor || id === "dock.strobe" || /\.head$/.test(id);
+        for (const layer of clear
+          ? (["clear"] as const)
+          : lamps
+            ? (["solid", "signal"] as const)
+            : (["solid"] as const))
+          kit.stamp(sink, id, at[0] + x, at[1], at[2], turn, {
+            lod: options.hullLod,
+            layer,
+            ...(layer === "signal" && !floor && { shade: UNLIT }),
+          });
+      }
     },
     roof(sink, { w, d, room, bay, clear }) {
       let seed = w * 31 + d;
@@ -380,6 +561,8 @@ const FLOOR_LIGHT = {
   bay: 1.15,
   works: 1.5,
 } as const satisfies Record<StationRoomStyle, number>;
+/** Shade of a lamp that waits for its work. */
+const UNLIT = 0.12;
 /** Shade of the bare roof between the plates: dark grey, never black. */
 const ROOF_DECK = 0.3;
 const LETTER_WIDTH: Record<string, number> = {

@@ -3,7 +3,7 @@ import type { StationPieceSet } from "../station/pieces";
 import { loadStationKit, type StationKit } from "./kit-file";
 import { stationKitPieces } from "./kit-pieces";
 import { stationKitLinks } from "../station-ways-kit";
-import { STATION_FIXED_PAINT_ROW } from "./paints";
+import { STATION_FIXED_PAINT_ROW, stationKitFaction } from "./paints";
 
 export const STATION_KIT_URLS = [
   "structure",
@@ -30,10 +30,14 @@ export function stationKit() {
 /** Kit pieces for a view: `outside` uses the version for flight distance. */
 export const stationPiecesFromKit = async (
   outside = false,
+  factionId?: string,
 ): Promise<Partial<StationPieceSet>> => {
   const kit = await stationKit();
   return {
-    ...stationKitPieces(kit, { hullLod: outside ? 1 : 0 }),
+    ...stationKitPieces(kit, {
+      hullLod: outside ? 1 : 0,
+      faction: stationKitFaction(factionId),
+    }),
     link: stationKitLinks(kit),
   };
 };

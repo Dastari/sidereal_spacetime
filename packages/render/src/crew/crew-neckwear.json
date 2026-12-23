@@ -1,0 +1,961 @@
+{
+  "uniform.captain": {
+    "scarf.layover.long": 12
+  },
+  "uniform.engineer": {
+    "scarf.layover.long": 18
+  },
+  "uniform.medic": {
+    "scarf.layover.long": 6
+  },
+  "uniform.pilot": {
+    "scarf.layover.long": 6
+  },
+  "uniform.security": {
+    "scarf.layover": 6,
+    "scarf.layover.long": 6
+  },
+  "uniform.salvage": {
+    "scarf.layover.long": 12
+  },
+  "uniform.scout": {
+    "scarf.layover.long": 6
+  },
+  "uniform.scientist": {
+    "neck.drifter": 6,
+    "neck.drifter.long": 6,
+    "scarf.layover.long": null,
+    "shawl.homeport": 6,
+    "shawl.homeport.long": 6
+  },
+  "uniform.mechanic": {
+    "scarf.layover.long": 6
+  },
+  "uniform.skyhand.rare": {
+    "scarf.layover.long": 6
+  },
+  "uniform.skyhand.superior": {
+    "scarf.layover.long": 6
+  },
+  "armor.chest.t0": {
+    "scarf.layover.long": 6
+  },
+  "armor.chest.t1": {
+    "scarf.layover.long": 18
+  },
+  "armor.chest.t2": {
+    "bow.gala": 12,
+    "bow.gala.long": 12,
+    "neck.drifter": 6,
+    "neck.drifter.long": 6,
+    "scarf.layover": 6,
+    "scarf.layover.long": null
+  },
+  "armor.chest.t3": {
+    "bow.gala": null,
+    "bow.gala.long": null,
+    "neck.drifter": 24,
+    "neck.drifter.long": 18,
+    "scarf.layover": 6,
+    "scarf.layover.long": null,
+    "shawl.homeport.long": 12
+  },
+  "armor.chest.cordon.common": {
+    "scarf.layover.long": 18
+  },
+  "armor.chest.cordon.rare": {
+    "bow.gala": 24,
+    "bow.gala.long": 12,
+    "neck.drifter": 12,
+    "scarf.layover": 18,
+    "scarf.layover.long": 18,
+    "shawl.homeport": 12,
+    "shawl.homeport.long": 12
+  },
+  "armor.chest.cordon.superior": {
+    "bow.gala": 18,
+    "bow.gala.long": 12,
+    "neck.drifter": 12,
+    "scarf.layover": 18,
+    "scarf.layover.long": null,
+    "shawl.homeport": 12,
+    "shawl.homeport.long": 12
+  },
+  "armor.chest.cordon.uncommon": {
+    "scarf.layover": 18,
+    "scarf.layover.long": 18
+  },
+  "armor.chest.picket.common": {
+    "bow.gala": 18,
+    "bow.gala.long": 18,
+    "neck.drifter": 6,
+    "neck.drifter.long": 6,
+    "scarf.layover.long": 12
+  },
+  "armor.chest.picket.rare": {
+    "bow.gala": 18,
+    "bow.gala.long": 18,
+    "scarf.layover": 12,
+    "scarf.layover.long": 18
+  },
+  "armor.chest.picket.superior": {
+    "bow.gala": 18,
+    "bow.gala.long": 24,
+    "scarf.layover.long": 24
+  },
+  "armor.chest.picket.uncommon": {
+    "bow.gala": 18,
+    "bow.gala.long": 18,
+    "neck.drifter": 6,
+    "neck.drifter.long": 6,
+    "scarf.layover.long": 12
+  },
+  "armor.chest.sapper.common": {
+    "bow.gala": null,
+    "bow.gala.long": 18,
+    "neck.drifter": 12,
+    "neck.drifter.long": 6,
+    "scarf.layover": 24,
+    "scarf.layover.long": null,
+    "shawl.homeport": 24,
+    "shawl.homeport.long": 24
+  },
+  "armor.chest.sapper.rare": {
+    "bow.gala": null,
+    "bow.gala.long": null,
+    "neck.drifter": null,
+    "neck.drifter.long": 12,
+    "scarf.layover": null,
+    "scarf.layover.long": null,
+    "shawl.homeport": null,
+    "shawl.homeport.long": 24
+  },
+  "armor.chest.sapper.superior": {
+    "bow.gala": null,
+    "bow.gala.long": null,
+    "neck.drifter": null,
+    "neck.drifter.long": null,
+    "scarf.layover": null,
+    "scarf.layover.long": null,
+    "shawl.homeport": null,
+    "shawl.homeport.long": null
+  },
+  "armor.chest.sapper.uncommon": {
+    "bow.gala": null,
+    "bow.gala.long": 24,
+    "neck.drifter": 12,
+    "neck.drifter.long": 12,
+    "scarf.layover": 24,
+    "scarf.layover.long": null,
+    "shawl.homeport": null,
+    "shawl.homeport.long": 24
+  },
+  "wear.chest.garrison.common": {
+    "bow.gala": 18,
+    "bow.gala.long": 18,
+    "scarf.layover.long": 18
+  },
+  "wear.chest.garrison.rare": {
+    "bow.gala": 18,
+    "bow.gala.long": 18,
+    "scarf.layover.long": null,
+    "shawl.homeport": 6,
+    "shawl.homeport.long": 6
+  },
+  "wear.chest.garrison.superior": {
+    "bow.gala": 18,
+    "bow.gala.long": 18,
+    "scarf.layover": 6,
+    "scarf.layover.long": null,
+    "shawl.homeport": 24,
+    "shawl.homeport.long": 24
+  },
+  "wear.chest.garrison.uncommon": {
+    "bow.gala": 18,
+    "bow.gala.long": 18,
+    "scarf.layover": 6,
+    "scarf.layover.long": 18,
+    "shawl.homeport": 6,
+    "shawl.homeport.long": 6
+  },
+  "armor.chest.anvil.common": {
+    "scarf.layover": 18,
+    "scarf.layover.long": 24,
+    "shawl.homeport": 12,
+    "shawl.homeport.long": 12
+  },
+  "armor.chest.anvil.rare": {
+    "bow.gala": 24,
+    "bow.gala.long": 18,
+    "neck.drifter": 24,
+    "neck.drifter.long": 24,
+    "scarf.layover": 18,
+    "scarf.layover.long": 24
+  },
+  "armor.chest.anvil.superior": {
+    "bow.gala": 24,
+    "bow.gala.long": 18,
+    "neck.drifter": 24,
+    "neck.drifter.long": 24,
+    "scarf.layover": 18,
+    "scarf.layover.long": 24
+  },
+  "armor.chest.anvil.uncommon": {
+    "bow.gala": 6,
+    "scarf.layover": 18,
+    "scarf.layover.long": 24,
+    "shawl.homeport": 18,
+    "shawl.homeport.long": 12
+  },
+  "armor.chest.beacon.common": {
+    "bow.gala": 18,
+    "bow.gala.long": 18,
+    "neck.drifter": 6,
+    "neck.drifter.long": 6,
+    "scarf.layover.long": 6,
+    "shawl.homeport": 6,
+    "shawl.homeport.long": 6
+  },
+  "armor.chest.beacon.rare": {
+    "bow.gala": 18,
+    "bow.gala.long": 18,
+    "neck.drifter": 6,
+    "neck.drifter.long": 6,
+    "scarf.layover": 6,
+    "scarf.layover.long": 12,
+    "shawl.homeport": 6,
+    "shawl.homeport.long": 6
+  },
+  "armor.chest.beacon.superior": {
+    "bow.gala": 18,
+    "bow.gala.long": 18,
+    "neck.drifter": 6,
+    "neck.drifter.long": 18,
+    "scarf.layover": 6,
+    "scarf.layover.long": 12,
+    "shawl.homeport": 18,
+    "shawl.homeport.long": 12
+  },
+  "armor.chest.beacon.uncommon": {
+    "bow.gala": 18,
+    "neck.drifter": 6,
+    "neck.drifter.long": 6,
+    "scarf.layover": 6,
+    "scarf.layover.long": 6,
+    "shawl.homeport": 6,
+    "shawl.homeport.long": 6
+  },
+  "armor.chest.bulwark.common": {
+    "bow.gala": 12,
+    "bow.gala.long": 6,
+    "neck.drifter": 18,
+    "neck.drifter.long": 12,
+    "scarf.layover": null,
+    "scarf.layover.long": null
+  },
+  "armor.chest.bulwark.rare": {
+    "bow.gala": 12,
+    "bow.gala.long": 12,
+    "neck.drifter": 24,
+    "neck.drifter.long": 6,
+    "scarf.layover": null,
+    "scarf.layover.long": null
+  },
+  "armor.chest.bulwark.superior": {
+    "bow.gala": 12,
+    "bow.gala.long": 12,
+    "neck.drifter": 6,
+    "neck.drifter.long": 6,
+    "scarf.layover": null,
+    "scarf.layover.long": null
+  },
+  "armor.chest.bulwark.uncommon": {
+    "bow.gala": 12,
+    "bow.gala.long": 6,
+    "neck.drifter": 18,
+    "neck.drifter.long": 12,
+    "scarf.layover": null,
+    "scarf.layover.long": null
+  },
+  "armor.chest.carapace.common": {
+    "neck.drifter.long": 12,
+    "scarf.layover": 6,
+    "scarf.layover.long": 12,
+    "shawl.homeport": 12,
+    "shawl.homeport.long": 12
+  },
+  "armor.chest.carapace.rare": {
+    "bow.gala": null,
+    "bow.gala.long": null,
+    "scarf.layover": 24,
+    "scarf.layover.long": 24,
+    "shawl.homeport.long": 18
+  },
+  "armor.chest.carapace.superior": {
+    "bow.gala": null,
+    "bow.gala.long": null,
+    "scarf.layover": 24,
+    "scarf.layover.long": 24,
+    "shawl.homeport.long": 12
+  },
+  "armor.chest.carapace.uncommon": {
+    "neck.drifter.long": 12,
+    "scarf.layover": 6,
+    "scarf.layover.long": 12,
+    "shawl.homeport": 12,
+    "shawl.homeport.long": 12
+  },
+  "armor.chest.cask.common": {
+    "scarf.layover.long": 18
+  },
+  "armor.chest.cask.rare": {
+    "bow.gala": 6,
+    "bow.gala.long": 6,
+    "scarf.layover.long": null
+  },
+  "armor.chest.cask.superior": {
+    "bow.gala": 6,
+    "bow.gala.long": 6,
+    "scarf.layover.long": null,
+    "shawl.homeport": 18,
+    "shawl.homeport.long": 6
+  },
+  "armor.chest.cask.uncommon": {
+    "scarf.layover.long": 24
+  },
+  "armor.chest.hatch.common": {
+    "scarf.layover": 24,
+    "scarf.layover.long": 24
+  },
+  "armor.chest.hatch.rare": {
+    "bow.gala": 12,
+    "bow.gala.long": 6,
+    "neck.drifter": 6,
+    "scarf.layover": 24,
+    "scarf.layover.long": 24
+  },
+  "armor.chest.hatch.superior": {
+    "bow.gala": 12,
+    "bow.gala.long": 6,
+    "neck.drifter": 6,
+    "scarf.layover": 24,
+    "scarf.layover.long": 24
+  },
+  "armor.chest.hatch.uncommon": {
+    "scarf.layover": 24,
+    "scarf.layover.long": 24
+  },
+  "armor.chest.kite.common": {
+    "neck.drifter": 12,
+    "neck.drifter.long": 6,
+    "scarf.layover.long": 6
+  },
+  "armor.chest.kite.rare": {
+    "neck.drifter": 12,
+    "neck.drifter.long": 6,
+    "scarf.layover": 12,
+    "scarf.layover.long": 18
+  },
+  "armor.chest.kite.superior": {
+    "neck.drifter": null,
+    "neck.drifter.long": null,
+    "scarf.layover": 24,
+    "scarf.layover.long": 24,
+    "shawl.homeport": 24,
+    "shawl.homeport.long": 24
+  },
+  "armor.chest.kite.uncommon": {
+    "neck.drifter": 12,
+    "neck.drifter.long": 6,
+    "scarf.layover.long": 18
+  },
+  "armor.chest.skiff.common": {
+    "bow.gala": 6,
+    "bow.gala.long": 6
+  },
+  "armor.chest.skiff.rare": {
+    "bow.gala": 6,
+    "bow.gala.long": 6,
+    "scarf.layover.long": 18,
+    "shawl.homeport": 12
+  },
+  "armor.chest.skiff.superior": {
+    "bow.gala": 24,
+    "neck.drifter": 6,
+    "scarf.layover": 18,
+    "scarf.layover.long": 18,
+    "shawl.homeport": 12,
+    "shawl.homeport.long": 12
+  },
+  "armor.chest.skiff.uncommon": {
+    "bow.gala": 6,
+    "bow.gala.long": 6
+  },
+  "armor.chest.strider.common": {
+    "scarf.layover.long": 18
+  },
+  "armor.chest.strider.rare": {
+    "scarf.layover": 12,
+    "scarf.layover.long": null
+  },
+  "armor.chest.strider.superior": {
+    "scarf.layover": 18,
+    "scarf.layover.long": null
+  },
+  "armor.chest.strider.uncommon": {
+    "scarf.layover.long": 18
+  },
+  "armor.chest.canopy.common": {
+    "bow.gala": 12,
+    "bow.gala.long": 12,
+    "scarf.layover.long": 12
+  },
+  "armor.chest.canopy.rare": {
+    "bow.gala": 24,
+    "bow.gala.long": 24,
+    "neck.drifter": 12,
+    "scarf.layover": 24,
+    "scarf.layover.long": 24,
+    "shawl.homeport": 12,
+    "shawl.homeport.long": 12
+  },
+  "armor.chest.canopy.superior": {
+    "bow.gala": 24,
+    "bow.gala.long": 18,
+    "neck.drifter": 18,
+    "neck.drifter.long": 18,
+    "scarf.layover": 24,
+    "scarf.layover.long": 24
+  },
+  "armor.chest.canopy.uncommon": {
+    "bow.gala": 12,
+    "bow.gala.long": 12,
+    "neck.drifter": 6,
+    "scarf.layover.long": 12
+  },
+  "armor.chest.cutlass.common": {
+    "bow.gala": 6,
+    "bow.gala.long": 6,
+    "scarf.layover.long": 18
+  },
+  "armor.chest.cutlass.rare": {
+    "bow.gala": null,
+    "bow.gala.long": null,
+    "neck.drifter.long": 6,
+    "scarf.layover": 24,
+    "scarf.layover.long": 24,
+    "shawl.homeport": 18,
+    "shawl.homeport.long": 18
+  },
+  "armor.chest.cutlass.superior": {
+    "bow.gala": null,
+    "bow.gala.long": null,
+    "scarf.layover": 24,
+    "scarf.layover.long": 24,
+    "shawl.homeport": null,
+    "shawl.homeport.long": null
+  },
+  "armor.chest.cutlass.uncommon": {
+    "bow.gala": 18,
+    "bow.gala.long": 18,
+    "scarf.layover": 12,
+    "scarf.layover.long": 18
+  },
+  "armor.chest.eclipse.common": {
+    "scarf.layover.long": 12
+  },
+  "armor.chest.eclipse.rare": {
+    "scarf.layover": 12,
+    "scarf.layover.long": 24,
+    "shawl.homeport": 6,
+    "shawl.homeport.long": 6
+  },
+  "armor.chest.eclipse.superior": {
+    "scarf.layover": 12,
+    "scarf.layover.long": 24,
+    "shawl.homeport": 6,
+    "shawl.homeport.long": 6
+  },
+  "armor.chest.eclipse.uncommon": {
+    "scarf.layover.long": 18
+  },
+  "armor.chest.foundry.common": {
+    "bow.gala": 6,
+    "bow.gala.long": null,
+    "scarf.layover": 18,
+    "scarf.layover.long": 24
+  },
+  "armor.chest.foundry.rare": {
+    "bow.gala": 24,
+    "bow.gala.long": 24,
+    "neck.drifter": null,
+    "neck.drifter.long": null,
+    "scarf.layover": 24,
+    "scarf.layover.long": 24,
+    "shawl.homeport.long": 18
+  },
+  "armor.chest.foundry.superior": {
+    "bow.gala": 24,
+    "bow.gala.long": 24,
+    "neck.drifter": 24,
+    "neck.drifter.long": null,
+    "scarf.layover": 24,
+    "scarf.layover.long": null,
+    "shawl.homeport.long": 24
+  },
+  "armor.chest.foundry.uncommon": {
+    "bow.gala": 6,
+    "bow.gala.long": null,
+    "scarf.layover": 18,
+    "scarf.layover.long": 24
+  },
+  "armor.chest.keel.common": {
+    "neck.drifter": 12,
+    "neck.drifter.long": 6,
+    "scarf.layover": 18,
+    "scarf.layover.long": 18
+  },
+  "armor.chest.keel.rare": {
+    "scarf.layover": null,
+    "scarf.layover.long": null
+  },
+  "armor.chest.keel.superior": {
+    "scarf.layover": null,
+    "scarf.layover.long": null
+  },
+  "armor.chest.keel.uncommon": {
+    "neck.drifter": 12,
+    "neck.drifter.long": 6,
+    "scarf.layover": 18,
+    "scarf.layover.long": 18
+  },
+  "armor.chest.lattice.common": {
+    "scarf.layover.long": 18
+  },
+  "armor.chest.lattice.rare": {
+    "scarf.layover": 18,
+    "scarf.layover.long": 24
+  },
+  "armor.chest.lattice.superior": {
+    "neck.drifter": 6,
+    "neck.drifter.long": 6,
+    "scarf.layover": 18,
+    "scarf.layover.long": 24
+  },
+  "armor.chest.lattice.uncommon": {
+    "scarf.layover.long": 24
+  },
+  "armor.chest.orbit.common": {
+    "bow.gala.long": 6,
+    "scarf.layover.long": 12
+  },
+  "armor.chest.orbit.rare": {
+    "bow.gala": 6,
+    "bow.gala.long": 6,
+    "neck.drifter": 6,
+    "scarf.layover.long": 24
+  },
+  "armor.chest.orbit.superior": {
+    "bow.gala": null,
+    "bow.gala.long": null,
+    "neck.drifter": 12,
+    "neck.drifter.long": 12,
+    "scarf.layover": 18,
+    "scarf.layover.long": 24,
+    "shawl.homeport": 12,
+    "shawl.homeport.long": 6
+  },
+  "armor.chest.orbit.uncommon": {
+    "bow.gala": 6,
+    "bow.gala.long": 6,
+    "neck.drifter": 6,
+    "scarf.layover.long": 12
+  },
+  "armor.chest.scrapjack.common": {
+    "scarf.layover": 6,
+    "scarf.layover.long": 24
+  },
+  "armor.chest.scrapjack.rare": {
+    "scarf.layover": 18,
+    "scarf.layover.long": null
+  },
+  "armor.chest.scrapjack.superior": {
+    "bow.gala": null,
+    "bow.gala.long": null,
+    "neck.drifter": 12,
+    "neck.drifter.long": 12,
+    "scarf.layover": 24,
+    "scarf.layover.long": null
+  },
+  "armor.chest.scrapjack.uncommon": {
+    "scarf.layover": 6,
+    "scarf.layover.long": 24
+  },
+  "armor.chest.spiral.common": {
+    "scarf.layover.long": 6
+  },
+  "armor.chest.spiral.rare": {
+    "neck.drifter": 12,
+    "neck.drifter.long": 6,
+    "scarf.layover.long": null
+  },
+  "armor.chest.spiral.superior": {
+    "neck.drifter": 18,
+    "neck.drifter.long": 12,
+    "scarf.layover": 18,
+    "scarf.layover.long": null,
+    "shawl.homeport": 12,
+    "shawl.homeport.long": 12
+  },
+  "armor.chest.spiral.uncommon": {
+    "neck.drifter": 12,
+    "neck.drifter.long": 6,
+    "scarf.layover.long": 12
+  },
+  "armor.chest.sunspire.common": {
+    "scarf.layover.long": 12
+  },
+  "armor.chest.sunspire.rare": {
+    "scarf.layover.long": null
+  },
+  "armor.chest.sunspire.superior": {
+    "scarf.layover.long": null
+  },
+  "armor.chest.sunspire.uncommon": {
+    "scarf.layover.long": 12
+  },
+  "wear.chest.dockhand.common": {
+    "scarf.layover.long": 12
+  },
+  "wear.chest.dockhand.rare": {
+    "scarf.layover": 6,
+    "scarf.layover.long": null,
+    "shawl.homeport": 6,
+    "shawl.homeport.long": 6
+  },
+  "wear.chest.dockhand.superior": {
+    "scarf.layover": 12,
+    "scarf.layover.long": null,
+    "shawl.homeport": 12,
+    "shawl.homeport.long": 12
+  },
+  "wear.chest.dockhand.uncommon": {
+    "scarf.layover.long": 12
+  },
+  "wear.chest.drifter.common": {
+    "scarf.layover.long": 12
+  },
+  "wear.chest.drifter.rare": {
+    "scarf.layover.long": 18
+  },
+  "wear.chest.drifter.superior": {
+    "scarf.layover.long": 18
+  },
+  "wear.chest.drifter.uncommon": {
+    "scarf.layover.long": 18
+  },
+  "wear.chest.fieldhand.rare": {
+    "bow.gala.long": 6
+  },
+  "wear.chest.fieldhand.superior": {
+    "bow.gala.long": 6,
+    "neck.drifter.long": 6
+  },
+  "wear.chest.fieldhand.uncommon": {
+    "bow.gala.long": 6
+  },
+  "wear.chest.gala.common": {
+    "scarf.layover": 6,
+    "scarf.layover.long": 12
+  },
+  "wear.chest.gala.rare": {
+    "scarf.layover": 12,
+    "scarf.layover.long": 18,
+    "shawl.homeport": 6,
+    "shawl.homeport.long": 6
+  },
+  "wear.chest.gala.superior": {
+    "scarf.layover": 12,
+    "scarf.layover.long": 18,
+    "shawl.homeport": 6,
+    "shawl.homeport.long": 6
+  },
+  "wear.chest.gala.uncommon": {
+    "scarf.layover": 6,
+    "scarf.layover.long": 12
+  },
+  "wear.chest.homeport.common": {
+    "bow.gala.long": 12,
+    "neck.drifter": 6,
+    "neck.drifter.long": 6,
+    "scarf.layover.long": 12,
+    "shawl.homeport": 6,
+    "shawl.homeport.long": 6
+  },
+  "wear.chest.homeport.rare": {
+    "bow.gala.long": 12,
+    "neck.drifter": 6,
+    "neck.drifter.long": 6,
+    "scarf.layover.long": 12
+  },
+  "wear.chest.homeport.superior": {
+    "bow.gala.long": 12,
+    "neck.drifter": 6,
+    "neck.drifter.long": 6,
+    "scarf.layover.long": 12
+  },
+  "wear.chest.homeport.uncommon": {
+    "bow.gala.long": 12,
+    "neck.drifter": 6,
+    "neck.drifter.long": 6,
+    "scarf.layover.long": 12
+  },
+  "wear.chest.layover.common": {
+    "scarf.layover": 6,
+    "scarf.layover.long": 12
+  },
+  "wear.chest.layover.rare": {
+    "scarf.layover": 6,
+    "scarf.layover.long": 18,
+    "shawl.homeport": 6,
+    "shawl.homeport.long": 6
+  },
+  "wear.chest.layover.superior": {
+    "scarf.layover": 6,
+    "scarf.layover.long": 24,
+    "shawl.homeport": 6,
+    "shawl.homeport.long": 6
+  },
+  "wear.chest.layover.uncommon": {
+    "scarf.layover": 6,
+    "scarf.layover.long": 12,
+    "shawl.homeport": 6,
+    "shawl.homeport.long": 6
+  },
+  "wear.chest.machinist.common": {
+    "scarf.layover.long": 6
+  },
+  "wear.chest.machinist.rare": {
+    "scarf.layover.long": 6
+  },
+  "wear.chest.machinist.superior": {
+    "scarf.layover.long": 6
+  },
+  "wear.chest.machinist.uncommon": {
+    "scarf.layover.long": 6
+  },
+  "wear.chest.regent.common": {
+    "bow.gala": 12,
+    "bow.gala.long": 12,
+    "scarf.layover": 6,
+    "scarf.layover.long": 6
+  },
+  "wear.chest.regent.rare": {
+    "bow.gala": 12,
+    "bow.gala.long": 12,
+    "scarf.layover": 6,
+    "scarf.layover.long": null
+  },
+  "wear.chest.regent.superior": {
+    "bow.gala": 12,
+    "bow.gala.long": 12,
+    "scarf.layover": 6,
+    "scarf.layover.long": null
+  },
+  "wear.chest.regent.uncommon": {
+    "bow.gala": 12,
+    "bow.gala.long": 12,
+    "scarf.layover": 6,
+    "scarf.layover.long": null
+  },
+  "wear.chest.shoreleave.common": {
+    "scarf.layover": 6,
+    "scarf.layover.long": 12,
+    "shawl.homeport": 6,
+    "shawl.homeport.long": 6
+  },
+  "wear.chest.shoreleave.rare": {
+    "scarf.layover": 6,
+    "scarf.layover.long": 18,
+    "shawl.homeport": 6,
+    "shawl.homeport.long": 6
+  },
+  "wear.chest.shoreleave.superior": {
+    "scarf.layover": 6,
+    "scarf.layover.long": 18,
+    "shawl.homeport": 6,
+    "shawl.homeport.long": 6
+  },
+  "wear.chest.shoreleave.uncommon": {
+    "scarf.layover": 6,
+    "scarf.layover.long": 12,
+    "shawl.homeport": 6,
+    "shawl.homeport.long": 6
+  },
+  "wear.chest.undercity.common": {
+    "neck.drifter.long": 6,
+    "scarf.layover": 12,
+    "scarf.layover.long": 12,
+    "shawl.homeport": 6,
+    "shawl.homeport.long": 6
+  },
+  "wear.chest.undercity.rare": {
+    "neck.drifter.long": 12,
+    "scarf.layover": 12,
+    "scarf.layover.long": 12,
+    "shawl.homeport": 6,
+    "shawl.homeport.long": 6
+  },
+  "wear.chest.undercity.superior": {
+    "neck.drifter.long": 12,
+    "scarf.layover": 12,
+    "scarf.layover.long": 12,
+    "shawl.homeport": 6,
+    "shawl.homeport.long": 6
+  },
+  "wear.chest.undercity.uncommon": {
+    "neck.drifter.long": 12,
+    "scarf.layover": 12,
+    "scarf.layover.long": 12,
+    "shawl.homeport": 6,
+    "shawl.homeport.long": 6
+  },
+  "epic.kilnborn.chest": {
+    "bow.gala": 24,
+    "bow.gala.long": 24,
+    "neck.drifter": 12,
+    "neck.drifter.long": 12,
+    "scarf.layover": 6,
+    "scarf.layover.long": 24,
+    "shawl.homeport": 12,
+    "shawl.homeport.long": 12
+  },
+  "epic.understory.chest": {
+    "bow.gala": 18,
+    "bow.gala.long": 18,
+    "scarf.layover.long": null
+  },
+  "epic.lamplighter.chest": {
+    "bow.gala": 12,
+    "bow.gala.long": 12,
+    "scarf.layover.long": 18
+  },
+  "epic.magpie.chest": {
+    "bow.gala": 12,
+    "bow.gala.long": 12,
+    "scarf.layover.long": 18
+  },
+  "epic.nightshift.chest": {
+    "bow.gala": 12,
+    "bow.gala.long": 12,
+    "scarf.layover.long": 18
+  },
+  "epic.honeywarden.chest": {
+    "bow.gala": 18,
+    "bow.gala.long": 18,
+    "scarf.layover.long": 24
+  },
+  "epic.firstlight.chest": {
+    "bow.gala": 18,
+    "bow.gala.long": 18,
+    "scarf.layover.long": 24
+  },
+  "epic.tidewall.chest": {
+    "bow.gala": 24,
+    "bow.gala.long": 24,
+    "scarf.layover.long": null
+  },
+  "epic.bulkhead.chest": {
+    "bow.gala": 24,
+    "bow.gala.long": null,
+    "neck.drifter": 6,
+    "neck.drifter.long": 6,
+    "scarf.layover": 12,
+    "scarf.layover.long": null
+  },
+  "epic.longcomet.chest": {
+    "bow.gala": 24,
+    "bow.gala.long": 24,
+    "scarf.layover.long": null
+  },
+  "legend.moonmoth.chest": {
+    "bow.gala": 12,
+    "bow.gala.long": 12,
+    "scarf.layover.long": 18
+  },
+  "legend.orrery.chest": {
+    "bow.gala": 18,
+    "bow.gala.long": 18,
+    "scarf.layover.long": 24
+  },
+  "legend.slipway.chest": {
+    "bow.gala": 12,
+    "bow.gala.long": 12,
+    "scarf.layover.long": 18
+  },
+  "legend.calliope.chest": {
+    "bow.gala": 18,
+    "bow.gala.long": 18,
+    "scarf.layover.long": null
+  },
+  "legend.thunderhead.chest": {
+    "bow.gala": 24,
+    "bow.gala.long": 24,
+    "neck.drifter": 6,
+    "neck.drifter.long": 6,
+    "scarf.layover": 6,
+    "scarf.layover.long": 24
+  },
+  "legend.anglermaw.chest": {
+    "bow.gala": 24,
+    "bow.gala.long": 24,
+    "scarf.layover.long": null
+  },
+  "epic.ridgeline.chest": {
+    "scarf.layover.long": 18
+  },
+  "epic.standfast.chest": {
+    "bow.gala": null,
+    "bow.gala.long": null,
+    "scarf.layover": 24,
+    "scarf.layover.long": null
+  },
+  "epic.goldenhour.chest": {
+    "scarf.layover.long": 12
+  },
+  "epic.alertfive.chest": {
+    "bow.gala": 18,
+    "bow.gala.long": 18,
+    "neck.drifter": 12,
+    "neck.drifter.long": 12,
+    "scarf.layover": 12,
+    "scarf.layover.long": 24,
+    "shawl.homeport": 18,
+    "shawl.homeport.long": 12
+  },
+  "epic.rallypoint.chest": {
+    "scarf.layover.long": 12
+  },
+  "legend.harddock.chest": {
+    "bow.gala": 24,
+    "bow.gala.long": 24,
+    "neck.drifter": 6,
+    "neck.drifter.long": 6,
+    "scarf.layover.long": null
+  },
+  "legend.longwatch.chest": {
+    "bow.gala": 6,
+    "bow.gala.long": 12,
+    "scarf.layover.long": 18
+  },
+  "legend.strongback.chest": {
+    "scarf.layover": 12,
+    "scarf.layover.long": 18
+  },
+  "armor.shoulders.scrapjack.rare": {
+    "scarf.layover.long": 6
+  },
+  "armor.shoulders.scrapjack.superior": {
+    "scarf.layover.long": 6
+  }
+}

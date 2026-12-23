@@ -9,6 +9,7 @@ HERE = Path(__file__).resolve().parent / "station_kit"
 sys.path.insert(0, str(HERE))
 
 import corner  # noqa: E402
+import themes  # noqa: E402
 
 SLOTS = {"primary", "secondary", "accent", "trim", "metal", "dark", "emit_a", "emit_b", "glass"}
 PIECES = {p["id"]: p for p in json.loads((HERE / "pieces.json").read_text())["pieces"]}
@@ -27,6 +28,36 @@ def footprint(row):
 
 
 class Kit(unittest.TestCase):
+    def test_common_watch_wears_the_approved_colours(self):
+        watch = themes.faction("security")
+        self.assertEqual(watch["primary"], themes.lin("#d5dae2"))
+        self.assertEqual(watch["emit_b"], themes.AMBER)
+        # Two colours of the band, one pale and one nearly black.
+        band = themes.FIXED["checker"]
+        self.assertGreater(min(band["primary"]), 0.85)
+        self.assertLess(max(band["secondary"]), 0.03)
+
+    def test_every_faction_has_all_paints(self):
+        for name in themes.FACTIONS:
+            self.assertEqual(set(themes.faction(name)), SLOTS | {"strength"}, name)
+            self.assertGreater(themes.public(themes.faction(name), name)["primary"], themes.works(themes.faction(name), name)["primary"], name)
+
+    def test_paint_keeps_the_colour_of_the_ships(self):
+        def colour(c):
+            return (max(c) - min(c)) / max(max(c), 1e-6)
+
+        # Pale walls stay calm beside the stripe. Industrial is the other way round: yellow walls, a grey stripe.
+        for name in ("federation", "riftjack", "aurelian", "crystalline"):
+            paint = themes.faction(name)
+            self.assertLess(colour(paint["primary"]), 0.45, name)
+            self.assertGreater(colour(paint["accent"]), 0.8, name)
+        self.assertGreater(colour(themes.faction("industrial")["primary"]), 0.6)
+        # Frames are no plain graphite: navy, purple and teal can be told apart.
+        for name, strongest in dict(federation=2, aurelian=2, crystalline=2).items():
+            frame = themes.faction(name)["secondary"]
+            self.assertEqual(max(range(3), key=lambda k: frame[k]), strongest, name)
+            self.assertGreater(colour(frame), 0.4, name)
+
     def test_pieces_use_only_the_nine_slots(self):
         for p in PIECES.values():
             self.assertLessEqual(set(p["slots"]), SLOTS, p["id"])

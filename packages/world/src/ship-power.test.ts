@@ -46,6 +46,8 @@ import {
   ownShipPowerDevices,
   legacyQueuedPowerDamageLoss,
 } from "./ship-power";
+import { recordFlightConsumption } from "./construction-flight-consumption";
+import { devicesOf, settleShip, tanksOf } from "./ship-running";
 import { ownShipSwitches, setShipDeviceEnabled } from "./ship-switches";
 import { compileDirtyFlights } from "./construction-flight-compilation";
 import { readConstructionFlightInput } from "./construction-flight-input";
@@ -201,11 +203,28 @@ function fixture(prefab: any = prefabById("fed.s.wren")!) {
     else db.shipComponentDamage.insert(row);
     compile();
   };
-  const device = (mountId: string) =>
-    db.shipPowerDevice.by_ship
-      .filter("ship")
-      .find((r: any) => r.mountId === `mount:${mountId}`);
-  return { ctx, db, compile, tick, damage, device };
+  const device = (mountId: string): any =>
+    devicesOf(db, "ship").find((r) => r.mountId === `mount:${mountId}`);
+  /** Set what a device stores: its own row counts again once the figures are settled. */
+  const charge = (mountId: string, energyJ: number) => {
+    settleShip(db, "ship");
+    db.shipPowerDevice.id.update({ ...device(mountId), energyJ });
+  };
+  const flying = new Proxy(db, {
+    get: (all, name: string) =>
+      name === "constructionFlightCompiled"
+        ? { shipId: { find: () => ({ status: "ready" }) } }
+        : all[name],
+  });
+  /** Its engines just did this. */
+  const fire = (burn: { id: string; newtonSeconds: number }) =>
+    recordFlightConsumption(
+      { db: flying } as never,
+      ctx.timestamp.microsSinceUnixEpoch / 50_000n,
+      [{ bodyId: "ship", actuators: [burn] }],
+    );
+  const fuel = () => tanksOf(db, "ship").map((tank) => tank.remainingL);
+  return { ctx, db, compile, tick, damage, device, charge, fire, fuel };
 }
 test("trusted new issue charges once, black starts for one tick, compile/refit/restart preserve device UUID and joules", () => {
   const f = fixture();
@@ -289,7 +308,7 @@ test("durable one-time legacy compatibility, damaged/stopped legacy and new issu
   f.tick();
   expect(f.device("reactor").running).toBe(false);
   f.damage("reactor", 1);
-  f.db.shipPowerDevice.id.update({ ...f.device("battery"), energyJ: 0 });
+  f.charge("battery", 0);
   f.tick();
   expect(f.device("reactor").running).toBe(false); // marker cannot repeatedly regrant a running reactor
   const damaged = fixture();
@@ -359,7 +378,9 @@ test("committed solve tolerates bounded enqueue timestamp inversion; stale, impo
   });
   expect(prefabPowerReady(at(row.solvedMicros), "ship")).toBe(false);
   f.db.shipPowerState.shipId.update(row);
-  f.db.shipPowerClock.id.update({ ...clock, lastTick: row.tick - 1n });
+  const step = { ...f.db.simulationWindow.id.find(0) };
+  f.db.simulationWindow.id.update({ ...step, last: step.last - 50_000n });
+  expect(f.db.shipPowerClock.id.find(0)).toEqual(clock);
   expect(prefabPowerReady(at(row.solvedMicros), "ship")).toBe(false);
   f.db.shipPowerClock.id.delete(0);
   expect(prefabPowerReady(at(row.solvedMicros), "ship")).toBe(false);
@@ -533,7 +554,7 @@ test("retained device repin clamps joules to new capacity without refilling and 
   expect(f.device("battery").id).toBe(old.id);
   expect(f.device("battery").energyJ).toBe(3_600_000);
   expect(f.device("battery").definition).toContain(pin.pin);
-  f.db.shipPowerDevice.id.update({ ...f.device("battery"), energyJ: 12345 });
+  f.charge("battery", 12345);
   installPrefabPower(f.ctx, "ship");
   expect(f.device("battery").energyJ).toBe(12345);
   expect(old.definition).not.toContain(pin.pin);
@@ -750,7 +771,7 @@ test.each(["destroyed", "disconnected"] as const)(
     f.tick();
     expect(f.device("reactor").running).toBe(true);
     expect(currentShipPower(f.ctx, "ship")!.generationW).toBeGreaterThan(0);
-    f.db.shipPowerDevice.id.update({ ...f.device("battery"), energyJ: 10_000 });
+    f.charge("battery", 10_000);
     const fuelMounts = prefabById("fed.s.wren")!
       .mounts.filter(
         (m) =>
@@ -804,7 +825,7 @@ test.each(["destroyed", "disconnected"] as const)(
       f.tick();
       expect(f.device("reactor").running).toBe(false);
       expect(currentShipPower(f.ctx, "ship")!.generationW).toBe(0);
-      f.db.shipPowerDevice.id.update({ ...f.device("battery"), energyJ: 500 });
+      f.charge("battery", 500);
       f.tick();
       expect(f.device("reactor").running).toBe(true);
       expect(currentShipPower(f.ctx, "ship")!.generationW).toBe(0);
@@ -866,7 +887,9 @@ test("drafts are ignored; every one of 60 admitted ships solves at 20 Hz; corrup
     timings.push(performance.now() - started);
     expect(
       f.db.shipPowerState.rows.every(
-        (r: any) => r.tick === f.ctx.timestamp.microsSinceUnixEpoch / 50_000n,
+        (r: any) =>
+          currentShipPower(f.ctx, r.shipId)?.tick ===
+          f.ctx.timestamp.microsSinceUnixEpoch / 50_000n,
       ),
     ).toBe(true);
   }
@@ -883,7 +906,8 @@ test("drafts are ignored; every one of 60 admitted ships solves at 20 Hz; corrup
         },
       }),
     );
-  const energies = f.db.shipPowerDevice.rows.map((r: any) => [r.id, r.energyJ]);
+  const energies = f.db.shipCharge.rows.map((r: any) => ({ ...r }));
+  expect(energies).toHaveLength(60);
   f.db.input.insert({
     characterId: "pilot",
     throttle: 1,
@@ -905,9 +929,7 @@ test("drafts are ignored; every one of 60 admitted ships solves at 20 Hz; corrup
     dy: 1,
     sprint: true,
   });
-  expect(f.db.shipPowerDevice.rows.map((r: any) => [r.id, r.energyJ])).toEqual(
-    energies,
-  );
+  expect(f.db.shipCharge.rows).toEqual(energies);
 });
 test("retained r8 without a battery stays operational once; a newly admitted draft gets empty/stopped devices", () => {
   const f = fixture(WREN_R8);
@@ -1034,7 +1056,7 @@ test("Marauder meters delivered main impulse exactly once, other drives retain p
   f.compile();
   f.tick();
   f.tick();
-  const tank = () => f.db.shipPropellant.rows[0];
+  const tank = () => tanksOf(f.db, "ship")[0]!;
   const initial = tank().remainingL;
   const draw = () => currentShipPower(f.ctx, "ship")!.demandW;
   const idle = draw();
@@ -1044,11 +1066,7 @@ test("Marauder meters delivered main impulse exactly once, other drives retain p
       shipId: "ship",
       sourceDeviceId: "mount-" + mount,
     });
-    f.db.constructionFlightConsumption.rows.splice(0, 1, {
-      shipId: "ship",
-      sampleTick: f.ctx.timestamp.microsSinceUnixEpoch / 50000n,
-      actuatorsJson: JSON.stringify([{ id: mount, newtonSeconds: 50000 }]),
-    });
+    f.fire({ id: mount, newtonSeconds: 50000 });
     f.tick();
   };
   burn("block");
@@ -1060,6 +1078,7 @@ test("Marauder meters delivered main impulse exactly once, other drives retain p
   burn("salvage-md");
   expect(draw() - idle).toBeGreaterThan(blockDraw);
   expect(tank().remainingL).toBe(remaining);
+  settleShip(f.db, "ship");
   f.db.shipPropellant.id.update({ ...tank(), remainingL: 0 });
   f.tick();
   const supply = JSON.parse(currentShipPower(f.ctx, "ship")!.supplyJson);
@@ -1083,20 +1102,14 @@ test.each([
     f.compile();
     f.tick();
     f.tick();
-    const tank = () => f.db.shipPropellant.rows[0].remainingL;
+    const tank = () => f.fuel()[0]!;
     const before = tank();
     f.db.constructionFlightFitting.insert({
       id: "jet",
       shipId: "ship",
       sourceDeviceId: `mount-rcs-bow-p#${direction}`,
     });
-    f.db.constructionFlightConsumption.rows.splice(0, 1, {
-      shipId: "ship",
-      sampleTick: f.ctx.timestamp.microsSinceUnixEpoch / 50000n,
-      actuatorsJson: JSON.stringify([
-        { id: "jet", newtonSeconds: rating * 0.5 * 0.05 },
-      ]),
-    });
+    f.fire({ id: "jet", newtonSeconds: rating * 0.5 * 0.05 });
     f.tick();
     expect(before - tank()).toBeCloseTo(0.5 * 0.04 * 0.05, 8);
   },
@@ -1255,9 +1268,7 @@ test("a drive isolator removes actual IFCS authority without consuming fuel or r
     return d.actuators.find((a) => a.id.startsWith("mount-main-c"))!
       .availability;
   };
-  const fuel = f.db.shipPropellant.rows.map(
-    (r: { remainingL: number }) => r.remainingL,
-  );
+  const fuel = f.fuel();
   expect(availability()).toBeGreaterThan(0);
   f.toggle("main-c", false);
   f.tick();
@@ -1265,9 +1276,7 @@ test("a drive isolator removes actual IFCS authority without consuming fuel or r
   f.toggle("main-c", true, 1n);
   f.tick();
   expect(availability()).toBeGreaterThan(0);
-  expect(
-    f.db.shipPropellant.rows.map((r: { remainingL: number }) => r.remainingL),
-  ).toEqual(fuel);
+  expect(f.fuel()).toEqual(fuel);
 });
 test("switches check current owner, UUID, seating, health, range and partitions", () => {
   const f = physicalSwitchFixture();
@@ -1502,7 +1511,7 @@ test("a lit burner draws extra propellant and power per impulse, and braking bil
   f.compile();
   f.tick();
   f.tick();
-  const tank = () => f.db.shipPropellant.rows[0];
+  const tank = () => tanksOf(f.db, "ship")[0]!;
   const idle = currentShipPower(f.ctx, "ship")!.demandW;
   f.db.constructionFlightFitting.insert({
     id: "block",
@@ -1513,11 +1522,7 @@ test("a lit burner draws extra propellant and power per impulse, and braking bil
   const burn = (next: string, newtonSeconds: number) => {
     f.db.shipAfterburner.shipId.update({ shipId: "ship", mode: next });
     const before = tank().remainingL;
-    f.db.constructionFlightConsumption.rows.splice(0, 1, {
-      shipId: "ship",
-      sampleTick: f.ctx.timestamp.microsSinceUnixEpoch / 50000n,
-      actuatorsJson: JSON.stringify([{ id: "block", newtonSeconds }]),
-    });
+    f.fire({ id: "block", newtonSeconds });
     f.tick();
     return {
       fuel: before - tank().remainingL,
@@ -1564,17 +1569,9 @@ test("Light Touch saves the pilot's manoeuvring jets a quarter, and not the main
   });
   const burn = (id: string, by: string) => {
     f.db.station.shipId.update({ shipId: "ship", occupantId: by });
-    const left = () =>
-      f.db.shipPropellant.rows.reduce(
-        (sum: number, tank: any) => sum + tank.remainingL,
-        0,
-      );
+    const left = () => f.fuel().reduce((sum, litres) => sum + litres, 0);
     const before = left();
-    f.db.constructionFlightConsumption.rows.splice(0, 1, {
-      shipId: "ship",
-      sampleTick: f.ctx.timestamp.microsSinceUnixEpoch / 50000n,
-      actuatorsJson: JSON.stringify([{ id, newtonSeconds: 20 }]),
-    });
+    f.fire({ id, newtonSeconds: 20 });
     f.tick();
     return before - left();
   };
@@ -1632,7 +1629,7 @@ function settle(f: ReturnType<typeof fixture>) {
 }
 
 test.each(["fed.s.wren", "fed.l.bastion"])(
-  "%s decodes its document once per tick and an idle fleet writes only the shared clock",
+  "%s decodes its document once per tick and an idle fleet writes only the step clock",
   (prefab) => {
     const f = fixture(prefabById(prefab)!);
     const ships = ["ship"];
@@ -1664,7 +1661,7 @@ test.each(["fed.s.wren", "fed.l.bastion"])(
       expect(reads["constructionInstance.find"]).toBe(ships.length);
       expect(reads["shipPowerDevice.filter"]).toBe(ships.length);
       expect(reads["shipPowerState.iter"]).toBeUndefined();
-      expect(writes).toEqual({ "shipPowerClock.update": 1 });
+      expect(writes).toEqual({ "simulationWindow.update": 1 });
     }
     expect(f.db.shipPowerInstallation.rows).toEqual(markers);
     // Skipped writes still report the last solve to every consumer.
@@ -1686,12 +1683,18 @@ test.each(["fed.s.wren", "fed.l.bastion"])(
     });
     f.db.constructionPilotSeat.characterId.delete("pilot");
     // Only the ship whose load changed writes again.
-    f.db.shipPowerDevice.id.update({ ...f.device("battery"), energyJ: 1_000 });
+    const charge = f.db.shipCharge.shipId.find("ship");
+    f.db.shipCharge.shipId.update({
+      ...charge,
+      energyJ: charge.energyJ.map(() => 1_000),
+    });
     m.take();
     f.tick();
-    expect(m.take().writes).toMatchObject({
-      "shipPowerState.update": 1,
-      "shipPowerDevice.update": 1,
+    // The totals and the charge, not the wide rows of the solve and the battery.
+    expect(m.take().writes).toEqual({
+      "simulationWindow.update": 1,
+      "shipRunning.update": 1,
+      "shipCharge.update": 1,
     });
   },
 );
@@ -1738,7 +1741,12 @@ test("a repeated step in one tick cannot extend the age of an unchanged solve", 
   settle(f);
   const first = f.ctx.timestamp.microsSinceUnixEpoch + 51_000n;
   scheduleAt(f, first);
+  const m = meter(f);
   scheduleAt(f, first + 40_000n);
+  // The repeat keeps the first solve time once, for the whole fleet (#501).
+  expect(m.take().writes).toMatchObject({ "shipPowerClock.update": 1 });
+  scheduleAt(f, first + 45_000n);
+  expect(m.take().writes["shipPowerState.update"]).toBeUndefined();
   expect(prefabPowerReady(at(f, first + 100_000n), "ship")).toBe(true);
   expect(prefabPowerReady(at(f, first + 100_001n), "ship")).toBe(false);
 });
@@ -1764,6 +1772,7 @@ test("the shared clock never vouches for a ship that left the island, an overflo
   f.tick();
   expect(prefabPowerReady(f.ctx, "ship")).toBe(true);
   const clock = { ...f.db.shipPowerClock.id.find(0) };
+  const lastSolve = f.ctx.timestamp.microsSinceUnixEpoch;
   for (let i = 0; i < 60; i++)
     f.db.shipWorldMotion.insert({
       shipId: `extra-${i}`,
@@ -1773,6 +1782,8 @@ test("the shared clock never vouches for a ship that left the island, an overflo
   f.tick();
   expect(f.db.shipPowerClock.id.find(0)).toEqual({
     ...clock,
+    lastTick: lastSolve / 50_000n,
+    solvedMicros: lastSolve,
     admissionValid: false,
   });
   expect(prefabPowerReady(f.ctx, "ship")).toBe(false);
@@ -1796,7 +1807,7 @@ test("dropping an unchanged solve keeps its tick, so a reinstall or recompile ca
   f.tick();
   f.tick();
   settle(f);
-  f.db.shipPowerDevice.id.update({ ...f.device("battery"), energyJ: 1_000 });
+  f.charge("battery", 1_000);
   const tick = f.ctx.timestamp.microsSinceUnixEpoch / 50_000n;
   const marker = () => f.db.shipPowerInstallation.shipId.find("ship");
   expect(marker().lastSolvedTick).toBeLessThan(tick);

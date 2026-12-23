@@ -2,13 +2,16 @@
 import raw from "./crew-study.catalog.json";
 import refit from "./crew-refit.catalog.json";
 import guns from "./military-guns.catalog.json";
+import guns2 from "./military-guns-r002.catalog.json";
 import legends from "./legendary-guns.catalog.json";
 import type { WeaponLights } from "./weapon-lights";
 import evaPack from "./crew-eva-pack.catalog.json";
+import fieldItems from "./field-items.catalog.json";
 import { characterComponent } from "./character-components";
 import { crewWardrobeItem, EVA_SUIT_SET } from "./crew-wardrobe";
 import { ROLE_HELMETS, type VisorContract } from "./eva-rating";
 import visors from "./crew-visors.catalog.json";
+import medical from "./crew-medical.catalog.json";
 import { ARSENAL_PARTS, arsenalPackUrl } from "./crew-arsenal";
 
 export type StudyFile = { file: string; sha256: string; bytes: number };
@@ -22,6 +25,8 @@ export type StudyPart = {
   files: Record<string, StudyFile>;
   /** A helmet whose visor opens (`crew-visors.catalog.json`). */
   visor?: VisorContract;
+  /** Its lights keep their own colour, whatever light colour the wearer chose. */
+  ownGlow?: boolean;
 };
 export type StudyClip = {
   loop: boolean;
@@ -52,28 +57,46 @@ export type StudyItem = {
   lights?: WeaponLights;
   /** Bespoke colours and glow, never replaced by the wearer's own. */
   ownColours?: boolean;
+  /** Lamps and energy keep their own colours whoever holds it. */
+  fixedGlow?: boolean;
+  /** Fit at the hip: raised to clear the floor, and a blade slanted down and back from upright. */
+  hip?: { liftM: number; slantDeg?: number };
 };
+/** Game-owned items beside the pinned study. One with a study name takes its place. */
+export const FIELD_ITEMS = fieldItems;
 /** Game-owned guns beside the pinned study, drawn and held the same way. */
-export const MILITARY_GUN_CATALOG = guns;
+export const MILITARY_GUN_CATALOG = {
+  items: { ...guns.items, ...guns2.items },
+};
 export const LEGENDARY_GUN_CATALOG = legends;
 /** Game-owned parts beside the pinned study, each with a revision of its own. Provisional. */
 export const CREW_EVA_PACK = evaPack;
 /** The same helmets with a visor that opens. */
 export const CREW_VISORS = visors;
+/** The medic pieces with Sidereal's own medical mark in place of the study's crosses. */
+export const CREW_MEDICAL = medical;
 const additions: readonly { revision: string; packs: object }[] = [
   evaPack,
   visors,
+  medical,
 ];
 /** The revision of an added part's file; undefined for the pinned study. */
 export const crewAdditionRevision = (file: string) =>
   additions.find((a) => Object.hasOwn(a.packs, file))?.revision;
 export const CREW_STUDY = {
   ...raw,
-  items: { ...raw.items, ...guns.items, ...legends.items },
+  items: {
+    ...raw.items,
+    ...guns.items,
+    ...guns2.items,
+    ...legends.items,
+    ...fieldItems.items,
+  },
   parts: {
     ...raw.parts,
     ...evaPack.parts,
     ...visors.parts,
+    ...medical.parts,
     ...ARSENAL_PARTS,
   },
 } as unknown as {
@@ -119,7 +142,7 @@ export const CREW_REFIT = refit;
 const GUN_CATALOGS: readonly {
   revision: string;
   items: Record<string, { files: Record<string, StudyFile> }>;
-}[] = [guns, legends];
+}[] = [guns, guns2, legends];
 const GUN_FILES = new Map(
   GUN_CATALOGS.flatMap(({ revision, items }) =>
     Object.values(items).flatMap(({ files }) =>
@@ -133,12 +156,18 @@ export const crewStudyUrl = (file: string) => {
   if (pack) return pack;
   const revision = Object.hasOwn(CREW_REFIT.files, file)
     ? CREW_REFIT.revision
-    : (GUN_FILES.get(file) ?? crewAdditionRevision(file));
+    : (GUN_FILES.get(file) ??
+      (file.startsWith("field/")
+        ? FIELD_ITEMS.revision
+        : crewAdditionRevision(file)));
   return (
     (revision ? `/assets/crew/${revision}/` : CREW_STUDY_BASE) +
     file.split("/").map(encodeURIComponent).join("/")
   );
 };
+/** Catalogue key of a crew item's model. */
+export const studyItemKey = (crewItemId: string) =>
+  `item.${crewItemId === "medkit" ? "med_kit" : crewItemId.replace(/-/g, "_")}`;
 export type StudyPartRequest = { id: string; regions?: string[] };
 
 export function crewStudyPartFile(

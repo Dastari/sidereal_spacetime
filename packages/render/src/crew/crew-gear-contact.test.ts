@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import { Ray } from "@babylonjs/core/Culling/ray";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
@@ -12,7 +13,12 @@ import {
 import { ARSENAL_WEARABLES } from "@sidereal/content/crew-arsenal";
 import { CREW_GAITS, crewGaitUrl } from "@sidereal/content/crew-gaits";
 import { CREW_SIDE_MOUNT } from "@sidereal/content/crew-pack-mounts";
-import { CREW_STUDY, crewStudyUrl } from "@sidereal/content/crew-study";
+import {
+  CREW_STUDY,
+  crewStudyUrl,
+  LEGENDARY_GUN_CATALOG,
+  MILITARY_GUN_CATALOG,
+} from "@sidereal/content/crew-study";
 import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createVoxelItemVisual } from "../equipment/voxel-items";
@@ -408,16 +414,22 @@ function itemGap(d: Dressed, bones: string[]) {
   };
 }
 /** Litres of the held item inside the head and what is worn on it. */
-function headOverlap(d: Dressed) {
+const headOverlap = (d: Dressed) =>
   // A closed visor has a joint of its own and goes where the head does.
-  const head = Float32Array.from([
+  heldOverlap(
+    d,
+    "head",
+    Float32Array.from([
       ...d.worn(/^head$/),
       ...d.worn(/^part\./, /helmet|headwear/),
     ]),
-    items = d.props();
+  );
+/** Litres of the held item inside something that a joint carries. */
+function heldOverlap(d: Dressed, joint: string, worn: Triangles) {
+  const items = d.props();
   return () => {
     const chest = d.carried("chest").clone().invert();
-    const gear = crossings(head, d.carried("head").multiply(chest));
+    const gear = crossings(worn, d.carried(joint).multiply(chest));
     return items.reduce(
       (sum, { mesh, at }) =>
         sum +
@@ -683,6 +695,85 @@ it.each([
     }
   },
   30000,
+);
+
+it.each(
+  [MILITARY_GUN_CATALOG, LEGENDARY_GUN_CATALOG].flatMap(({ items }) =>
+    Object.entries(items)
+      .filter(([, item]) => item.two_handed)
+      .map(([id]) => id.slice("item.".length).replaceAll("_", "-")),
+  ),
+)(
+  "keeps the other hand on %s, slid back where the arm is too short",
+  async (gun) => {
+    const d = await dressed("none", gun);
+    for (const degrees of [0, 16])
+      for (const speed of [0, WALK_SPEED_MPS]) {
+        const up = 1.08 + 6 * Math.tan((degrees * Math.PI) / 180);
+        const aim = () => ({ ...AIM, aimPoint: d.ahead(up) });
+        for (let i = 0; i < 40; i++) d.step(0, speed, aim());
+        const hand = d.crew.joints.get("prop.L")!,
+          socket = d.held.visual!.supportTarget!,
+          back = d.crew.joints.get("prop.R")!;
+        let last: number | undefined;
+        for (let i = 0; i < 40; i++) {
+          d.step(0, speed, aim());
+          expect(d.crew.supportError, `${degrees}`).toBeLessThan(0.004);
+          const along = Vector3.TransformNormal(
+            new Vector3(0, 0, 1),
+            back.computeWorldMatrix(true),
+          ).normalize();
+          const slid = Vector3.Dot(
+            hand
+              .getAbsolutePosition()
+              .subtract(socket.computeWorldMatrix(true).getTranslation()),
+            along,
+          );
+          // It follows the steps without a jump.
+          if (last !== undefined)
+            expect(Math.abs(slid - last), `${degrees}`).toBeLessThan(0.006);
+          last = slid;
+        }
+      }
+  },
+  30000,
+);
+
+it.each(["marine", "engineer", "security", "sapper", "cask"])(
+  "holds the heavy gun between the shoulder plates of the %s set",
+  async (set) => {
+    const made = (slot: string) => [slot, `armor-${slot}-${set}-superior`];
+    const d = await dressed(
+      CHARACTER_COMPONENT_SETS[set] ??
+        Object.fromEntries(["helmet", "chest", "shoulders"].map(made)),
+      "heavy-gun",
+    );
+    const plates = (["L", "R"] as const).map((side) =>
+      heldOverlap(
+        d,
+        `upper_arm.${side}`,
+        d.worn(new RegExp(`^upper_arm\\.${side}$`)),
+      ),
+    );
+    for (const speed of [0, WALK_SPEED_MPS])
+      for (const degrees of [0, 12]) {
+        const up = 1.08 + 6 * Math.tan((degrees * Math.PI) / 180);
+        const aim = () => ({ ...AIM, aimPoint: d.ahead(up) });
+        for (let i = 0; i < 40; i++) d.step(0, speed, aim());
+        for (let i = 0; i < 24; i++) {
+          d.step(0, speed, aim());
+          expect(d.crew.supportError, `${degrees}`).toBeLessThan(0.004);
+          if (i % 6 === 0)
+            // The butt is pressed against the right shoulder; the left one is clear of the gun.
+            for (const [side, most] of [1.25, 2.5].entries())
+              expect(
+                plates[side](),
+                `${side ? "right" : "left"}, ${degrees} at ${speed}`,
+              ).toBeLessThan(most);
+        }
+      }
+  },
+  60000,
 );
 
 it("breathes and is late with a heavy gun, and still points where it is aimed", async () => {
@@ -1047,6 +1138,81 @@ it.each(["pistol", "smg", ...LONG])(
     run(3, { combat: true });
     expect(held.visual!.root.position.length()).toBeLessThan(1e-6);
     expect(crew.upright).toBe(true);
+    at.dispose();
+  },
+  30000,
+);
+
+it.each(["recon", "marine", "none"])(
+  "shows the shell from the game camera past the gloves of the %s set",
+  async (set) => {
+    const at = await dressed(set, "shotgun");
+    const { crew, held } = at;
+    const gloves = ["hand.L", "fingers.L", "index.L", "thumb.L"].map(
+      (bone): [string, Triangles] => [
+        bone,
+        at.worn(new RegExp(`^${bone.replace(".", "\\.")}$`)),
+      ],
+    );
+    expect(gloves[0][1].length).toBeGreaterThan(0);
+    for (let i = 0; i < 60; i++) at.step(0, 0, { combat: true });
+    held.reload();
+    const seen: number[] = [];
+    for (let i = 0; i < 60; i++) {
+      at.step(0, 0, { combat: true });
+      const f = (crew.acting?.seconds ?? 9) * 24;
+      if (f < 20 || f > 22 || i % 2) continue;
+      const shell = held
+        .visual!.root.getChildMeshes()
+        .find((m) => m.name === "reload-shell")!;
+      expect(shell.isEnabled()).toBe(true);
+      const { minimum, maximum } = shell.getBoundingInfo().boundingBox;
+      const world = shell.computeWorldMatrix(true);
+      const glove = gloves.flatMap(([bone, points]) => {
+        const by = at.carried(bone);
+        return Array.from({ length: points.length / 3 }, (_, k) =>
+          Vector3.TransformCoordinates(
+            new Vector3().fromArray(points, k * 3),
+            by,
+          ),
+        );
+      });
+      // The camera looks down at 50 degrees, here from the front right of the body.
+      const up = (50 * Math.PI) / 180;
+      const side = (45 * Math.PI) / 180;
+      const toCamera = new Vector3(
+        Math.sin(side) * Math.cos(up),
+        Math.sin(up),
+        -Math.cos(side) * Math.cos(up),
+      );
+      let open = 0,
+        all = 0;
+      for (const x of [0.1, 0.5, 0.9])
+        for (let z = 0.05; z < 1; z += 0.1) {
+          const from = Vector3.TransformCoordinates(
+            new Vector3(
+              minimum.x + (maximum.x - minimum.x) * x,
+              maximum.y,
+              minimum.z + (maximum.z - minimum.z) * z,
+            ),
+            world,
+          );
+          const ray = new Ray(from, toCamera, 1);
+          let hidden = false;
+          for (let k = 0; k < glove.length && !hidden; k += 3)
+            hidden = !!ray.intersectsTriangle(
+              glove[k],
+              glove[k + 1],
+              glove[k + 2],
+            );
+          all++;
+          if (!hidden) open++;
+        }
+      seen.push(open / all);
+    }
+    expect(seen.length).toBeGreaterThan(1);
+    // A shell that lay in the palm showed a tenth of itself here.
+    expect(Math.min(...seen)).toBeGreaterThan(0.35);
     at.dispose();
   },
   30000,

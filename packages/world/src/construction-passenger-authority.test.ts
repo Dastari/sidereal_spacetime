@@ -19,6 +19,7 @@ vi.mock("./station-outside", () => ({
   },
   stationPeopleSeenFromSpace: () => [],
 }));
+vi.mock("./station-berths", () => ({ berthedShips: () => [] }));
 vi.mock("./combat", () => ({ clearAim: () => {} }));
 vi.mock("./construction-doors", () => ({ constructionCollision: () => ({}) }));
 vi.mock("../../sim/src/construction-collision", () => ({
@@ -127,6 +128,9 @@ function fixture() {
     shipTanksShown: "shipId",
     shipJetsShown: "shipId",
     shipEnginesShown: "shipId",
+    shipRunning: "shipId",
+    shipCharge: "shipId",
+    shipRunningOrder: "shipId",
     scannerSight: "observerId",
     constructionPassengerGrant: "id",
     constructionPassengerVisit: "characterId",

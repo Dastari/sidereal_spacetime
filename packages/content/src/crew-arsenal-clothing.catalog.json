@@ -4,7 +4,7 @@
   "parts": {
     "uniform.dockhand.common": {
       "slot": "uniform",
-      "label": "Dockhand shirt (common)",
+      "label": "Dockhand shirt Mk 1",
       "family": "dockhand",
       "set": "dockhand.common",
       "quality": "common",
@@ -36,7 +36,7 @@
     },
     "uniform.dockhand.rare": {
       "slot": "uniform",
-      "label": "Dockhand shirt (rare)",
+      "label": "Dockhand shirt Mk 3",
       "family": "dockhand",
       "set": "dockhand.rare",
       "quality": "rare",
@@ -70,7 +70,7 @@
     },
     "uniform.dockhand.superior": {
       "slot": "uniform",
-      "label": "Dockhand shirt (superior)",
+      "label": "Dockhand shirt Mk 4",
       "family": "dockhand",
       "set": "dockhand.superior",
       "quality": "superior",
@@ -104,7 +104,7 @@
     },
     "uniform.dockhand.uncommon": {
       "slot": "uniform",
-      "label": "Dockhand shirt (uncommon)",
+      "label": "Dockhand shirt Mk 2",
       "family": "dockhand",
       "set": "dockhand.uncommon",
       "quality": "uncommon",
@@ -137,7 +137,7 @@
     },
     "uniform.drifter.common": {
       "slot": "uniform",
-      "label": "Drifter wrapped shirt (common)",
+      "label": "Drifter wrapped shirt Mk 1",
       "family": "drifter",
       "set": "drifter.common",
       "quality": "common",
@@ -169,7 +169,7 @@
     },
     "uniform.drifter.rare": {
       "slot": "uniform",
-      "label": "Drifter wrapped shirt (rare)",
+      "label": "Drifter wrapped shirt Mk 3",
       "family": "drifter",
       "set": "drifter.rare",
       "quality": "rare",
@@ -202,7 +202,7 @@
     },
     "uniform.drifter.superior": {
       "slot": "uniform",
-      "label": "Drifter wrapped shirt (superior)",
+      "label": "Drifter wrapped shirt Mk 4",
       "family": "drifter",
       "set": "drifter.superior",
       "quality": "superior",
@@ -236,7 +236,7 @@
     },
     "uniform.drifter.uncommon": {
       "slot": "uniform",
-      "label": "Drifter wrapped shirt (uncommon)",
+      "label": "Drifter wrapped shirt Mk 2",
       "family": "drifter",
       "set": "drifter.uncommon",
       "quality": "uncommon",
@@ -269,7 +269,7 @@
     },
     "uniform.fieldhand.common": {
       "slot": "uniform",
-      "label": "Fieldhand check shirt (common)",
+      "label": "Fieldhand check shirt Mk 1",
       "family": "fieldhand",
       "set": "fieldhand.common",
       "quality": "common",
@@ -302,7 +302,7 @@
     },
     "uniform.fieldhand.rare": {
       "slot": "uniform",
-      "label": "Fieldhand check shirt (rare)",
+      "label": "Fieldhand check shirt Mk 3",
       "family": "fieldhand",
       "set": "fieldhand.rare",
       "quality": "rare",
@@ -336,7 +336,7 @@
     },
     "uniform.fieldhand.superior": {
       "slot": "uniform",
-      "label": "Fieldhand check shirt (superior)",
+      "label": "Fieldhand check shirt Mk 4",
       "family": "fieldhand",
       "set": "fieldhand.superior",
       "quality": "superior",
@@ -371,7 +371,7 @@
     },
     "uniform.fieldhand.uncommon": {
       "slot": "uniform",
-      "label": "Fieldhand check shirt (uncommon)",
+      "label": "Fieldhand check shirt Mk 2",
       "family": "fieldhand",
       "set": "fieldhand.uncommon",
       "quality": "uncommon",
@@ -404,7 +404,7 @@
     },
     "uniform.gala.common": {
       "slot": "uniform",
-      "label": "Gala blouse (common)",
+      "label": "Gala blouse Mk 1",
       "family": "gala",
       "set": "gala.common",
       "quality": "common",
@@ -436,7 +436,7 @@
     },
     "uniform.gala.rare": {
       "slot": "uniform",
-      "label": "Gala blouse (rare)",
+      "label": "Gala blouse Mk 3",
       "family": "gala",
       "set": "gala.rare",
       "quality": "rare",
@@ -469,7 +469,7 @@
     },
     "uniform.gala.superior": {
       "slot": "uniform",
-      "label": "Gala blouse (superior)",
+      "label": "Gala blouse Mk 4",
       "family": "gala",
       "set": "gala.superior",
       "quality": "superior",
@@ -503,7 +503,7 @@
     },
     "uniform.gala.uncommon": {
       "slot": "uniform",
-      "label": "Gala blouse (uncommon)",
+      "label": "Gala blouse Mk 2",
       "family": "gala",
       "set": "gala.uncommon",
       "quality": "uncommon",
@@ -535,7 +535,7 @@
     },
     "uniform.homeport.common": {
       "slot": "uniform",
-      "label": "Homeport knit top (common)",
+      "label": "Homeport knit top Mk 1",
       "family": "homeport",
       "set": "homeport.common",
       "quality": "common",
@@ -567,7 +567,7 @@
     },
     "uniform.homeport.rare": {
       "slot": "uniform",
-      "label": "Homeport knit top (rare)",
+      "label": "Homeport knit top Mk 3",
       "family": "homeport",
       "set": "homeport.rare",
       "quality": "rare",
@@ -601,7 +601,7 @@
     },
     "uniform.homeport.superior": {
       "slot": "uniform",
-      "label": "Homeport knit top (superior)",
+      "label": "Homeport knit top Mk 4",
       "family": "homeport",
       "set": "homeport.superior",
       "quality": "superior",
@@ -636,7 +636,7 @@
     },
     "uniform.homeport.uncommon": {
       "slot": "uniform",
-      "label": "Homeport knit top (uncommon)",
+      "label": "Homeport knit top Mk 2",
       "family": "homeport",
       "set": "homeport.uncommon",
       "quality": "uncommon",
@@ -669,7 +669,7 @@
     },
     "uniform.layover.common": {
       "slot": "uniform",
-      "label": "Layover tee (common)",
+      "label": "Layover tee Mk 1",
       "family": "layover",
       "set": "layover.common",
       "quality": "common",
@@ -701,7 +701,7 @@
     },
     "uniform.layover.rare": {
       "slot": "uniform",
-      "label": "Layover tee (rare)",
+      "label": "Layover tee Mk 3",
       "family": "layover",
       "set": "layover.rare",
       "quality": "rare",
@@ -735,7 +735,7 @@
     },
     "uniform.layover.superior": {
       "slot": "uniform",
-      "label": "Layover tee (superior)",
+      "label": "Layover tee Mk 4",
       "family": "layover",
       "set": "layover.superior",
       "quality": "superior",
@@ -770,7 +770,7 @@
     },
     "uniform.layover.uncommon": {
       "slot": "uniform",
-      "label": "Layover tee (uncommon)",
+      "label": "Layover tee Mk 2",
       "family": "layover",
       "set": "layover.uncommon",
       "quality": "uncommon",
@@ -803,7 +803,7 @@
     },
     "uniform.machinist.common": {
       "slot": "uniform",
-      "label": "Machinist coveralls (common)",
+      "label": "Machinist coveralls Mk 1",
       "family": "machinist",
       "set": "machinist.common",
       "quality": "common",
@@ -835,7 +835,7 @@
     },
     "uniform.machinist.rare": {
       "slot": "uniform",
-      "label": "Machinist coveralls (rare)",
+      "label": "Machinist coveralls Mk 3",
       "family": "machinist",
       "set": "machinist.rare",
       "quality": "rare",
@@ -868,7 +868,7 @@
     },
     "uniform.machinist.superior": {
       "slot": "uniform",
-      "label": "Machinist coveralls (superior)",
+      "label": "Machinist coveralls Mk 4",
       "family": "machinist",
       "set": "machinist.superior",
       "quality": "superior",
@@ -902,7 +902,7 @@
     },
     "uniform.machinist.uncommon": {
       "slot": "uniform",
-      "label": "Machinist coveralls (uncommon)",
+      "label": "Machinist coveralls Mk 2",
       "family": "machinist",
       "set": "machinist.uncommon",
       "quality": "uncommon",
@@ -935,7 +935,7 @@
     },
     "uniform.regent.common": {
       "slot": "uniform",
-      "label": "Regent dress shirt (common)",
+      "label": "Regent dress shirt Mk 1",
       "family": "regent",
       "set": "regent.common",
       "quality": "common",
@@ -967,7 +967,7 @@
     },
     "uniform.regent.rare": {
       "slot": "uniform",
-      "label": "Regent dress shirt (rare)",
+      "label": "Regent dress shirt Mk 3",
       "family": "regent",
       "set": "regent.rare",
       "quality": "rare",
@@ -1000,7 +1000,7 @@
     },
     "uniform.regent.superior": {
       "slot": "uniform",
-      "label": "Regent dress shirt (superior)",
+      "label": "Regent dress shirt Mk 4",
       "family": "regent",
       "set": "regent.superior",
       "quality": "superior",
@@ -1034,7 +1034,7 @@
     },
     "uniform.regent.uncommon": {
       "slot": "uniform",
-      "label": "Regent dress shirt (uncommon)",
+      "label": "Regent dress shirt Mk 2",
       "family": "regent",
       "set": "regent.uncommon",
       "quality": "uncommon",
@@ -1067,7 +1067,7 @@
     },
     "uniform.shoreleave.common": {
       "slot": "uniform",
-      "label": "Shoreleave vest and trunks (common)",
+      "label": "Shoreleave vest and trunks Mk 1",
       "family": "shoreleave",
       "set": "shoreleave.common",
       "quality": "common",
@@ -1099,7 +1099,7 @@
     },
     "uniform.shoreleave.rare": {
       "slot": "uniform",
-      "label": "Shoreleave vest and trunks (rare)",
+      "label": "Shoreleave vest and trunks Mk 3",
       "family": "shoreleave",
       "set": "shoreleave.rare",
       "quality": "rare",
@@ -1133,7 +1133,7 @@
     },
     "uniform.shoreleave.superior": {
       "slot": "uniform",
-      "label": "Shoreleave vest and trunks (superior)",
+      "label": "Shoreleave vest and trunks Mk 4",
       "family": "shoreleave",
       "set": "shoreleave.superior",
       "quality": "superior",
@@ -1168,7 +1168,7 @@
     },
     "uniform.shoreleave.uncommon": {
       "slot": "uniform",
-      "label": "Shoreleave vest and trunks (uncommon)",
+      "label": "Shoreleave vest and trunks Mk 2",
       "family": "shoreleave",
       "set": "shoreleave.uncommon",
       "quality": "uncommon",
@@ -1201,7 +1201,7 @@
     },
     "uniform.skyhand.common": {
       "slot": "uniform",
-      "label": "Skyhand flight suit (common)",
+      "label": "Skyhand flight suit Mk 1",
       "family": "skyhand",
       "set": "skyhand.common",
       "quality": "common",
@@ -1234,7 +1234,7 @@
     },
     "uniform.skyhand.rare": {
       "slot": "uniform",
-      "label": "Skyhand flight suit (rare)",
+      "label": "Skyhand flight suit Mk 3",
       "family": "skyhand",
       "set": "skyhand.rare",
       "quality": "rare",
@@ -1268,7 +1268,7 @@
     },
     "uniform.skyhand.superior": {
       "slot": "uniform",
-      "label": "Skyhand flight suit (superior)",
+      "label": "Skyhand flight suit Mk 4",
       "family": "skyhand",
       "set": "skyhand.superior",
       "quality": "superior",
@@ -1303,7 +1303,7 @@
     },
     "uniform.skyhand.uncommon": {
       "slot": "uniform",
-      "label": "Skyhand flight suit (uncommon)",
+      "label": "Skyhand flight suit Mk 2",
       "family": "skyhand",
       "set": "skyhand.uncommon",
       "quality": "uncommon",
@@ -1336,7 +1336,7 @@
     },
     "uniform.undercity.common": {
       "slot": "uniform",
-      "label": "Undercity long top (common)",
+      "label": "Undercity long top Mk 1",
       "family": "undercity",
       "set": "undercity.common",
       "quality": "common",
@@ -1369,7 +1369,7 @@
     },
     "uniform.undercity.rare": {
       "slot": "uniform",
-      "label": "Undercity long top (rare)",
+      "label": "Undercity long top Mk 3",
       "family": "undercity",
       "set": "undercity.rare",
       "quality": "rare",
@@ -1403,7 +1403,7 @@
     },
     "uniform.undercity.superior": {
       "slot": "uniform",
-      "label": "Undercity long top (superior)",
+      "label": "Undercity long top Mk 4",
       "family": "undercity",
       "set": "undercity.superior",
       "quality": "superior",
@@ -1438,7 +1438,7 @@
     },
     "uniform.undercity.uncommon": {
       "slot": "uniform",
-      "label": "Undercity long top (uncommon)",
+      "label": "Undercity long top Mk 2",
       "family": "undercity",
       "set": "undercity.uncommon",
       "quality": "uncommon",
@@ -1471,7 +1471,7 @@
     },
     "wear.back.dockhand.common": {
       "slot": "back",
-      "label": "Dockhand satchel (common)",
+      "label": "Dockhand satchel Mk 1",
       "family": "dockhand",
       "set": "dockhand.common",
       "quality": "common",
@@ -1499,7 +1499,7 @@
     },
     "wear.back.dockhand.rare": {
       "slot": "back",
-      "label": "Dockhand satchel (rare)",
+      "label": "Dockhand satchel Mk 3",
       "family": "dockhand",
       "set": "dockhand.rare",
       "quality": "rare",
@@ -1528,7 +1528,7 @@
     },
     "wear.back.dockhand.superior": {
       "slot": "back",
-      "label": "Dockhand satchel (superior)",
+      "label": "Dockhand satchel Mk 4",
       "family": "dockhand",
       "set": "dockhand.superior",
       "quality": "superior",
@@ -1559,7 +1559,7 @@
     },
     "wear.back.dockhand.uncommon": {
       "slot": "back",
-      "label": "Dockhand satchel (uncommon)",
+      "label": "Dockhand satchel Mk 2",
       "family": "dockhand",
       "set": "dockhand.uncommon",
       "quality": "uncommon",
@@ -1588,7 +1588,7 @@
     },
     "wear.back.drifter.common": {
       "slot": "back",
-      "label": "Drifter blanket roll (common)",
+      "label": "Drifter blanket roll Mk 1",
       "family": "drifter",
       "set": "drifter.common",
       "quality": "common",
@@ -1615,7 +1615,7 @@
     },
     "wear.back.drifter.rare": {
       "slot": "back",
-      "label": "Drifter blanket roll (rare)",
+      "label": "Drifter blanket roll Mk 3",
       "family": "drifter",
       "set": "drifter.rare",
       "quality": "rare",
@@ -1645,7 +1645,7 @@
     },
     "wear.back.drifter.superior": {
       "slot": "back",
-      "label": "Drifter blanket roll (superior)",
+      "label": "Drifter blanket roll Mk 4",
       "family": "drifter",
       "set": "drifter.superior",
       "quality": "superior",
@@ -1676,7 +1676,7 @@
     },
     "wear.back.drifter.uncommon": {
       "slot": "back",
-      "label": "Drifter blanket roll (uncommon)",
+      "label": "Drifter blanket roll Mk 2",
       "family": "drifter",
       "set": "drifter.uncommon",
       "quality": "uncommon",
@@ -1705,7 +1705,7 @@
     },
     "wear.back.fieldhand.common": {
       "slot": "back",
-      "label": "Fieldhand seed bag (common)",
+      "label": "Fieldhand seed bag Mk 1",
       "family": "fieldhand",
       "set": "fieldhand.common",
       "quality": "common",
@@ -1732,7 +1732,7 @@
     },
     "wear.back.fieldhand.rare": {
       "slot": "back",
-      "label": "Fieldhand seed bag (rare)",
+      "label": "Fieldhand seed bag Mk 3",
       "family": "fieldhand",
       "set": "fieldhand.rare",
       "quality": "rare",
@@ -1761,7 +1761,7 @@
     },
     "wear.back.fieldhand.superior": {
       "slot": "back",
-      "label": "Fieldhand seed bag (superior)",
+      "label": "Fieldhand seed bag Mk 4",
       "family": "fieldhand",
       "set": "fieldhand.superior",
       "quality": "superior",
@@ -1791,7 +1791,7 @@
     },
     "wear.back.fieldhand.uncommon": {
       "slot": "back",
-      "label": "Fieldhand seed bag (uncommon)",
+      "label": "Fieldhand seed bag Mk 2",
       "family": "fieldhand",
       "set": "fieldhand.uncommon",
       "quality": "uncommon",
@@ -1819,7 +1819,7 @@
     },
     "wear.back.layover.common": {
       "slot": "back",
-      "label": "Layover sling bag (common)",
+      "label": "Layover sling bag Mk 1",
       "family": "layover",
       "set": "layover.common",
       "quality": "common",
@@ -1846,7 +1846,7 @@
     },
     "wear.back.layover.rare": {
       "slot": "back",
-      "label": "Layover sling bag (rare)",
+      "label": "Layover sling bag Mk 3",
       "family": "layover",
       "set": "layover.rare",
       "quality": "rare",
@@ -1876,7 +1876,7 @@
     },
     "wear.back.layover.superior": {
       "slot": "back",
-      "label": "Layover sling bag (superior)",
+      "label": "Layover sling bag Mk 4",
       "family": "layover",
       "set": "layover.superior",
       "quality": "superior",
@@ -1907,7 +1907,7 @@
     },
     "wear.back.layover.uncommon": {
       "slot": "back",
-      "label": "Layover sling bag (uncommon)",
+      "label": "Layover sling bag Mk 2",
       "family": "layover",
       "set": "layover.uncommon",
       "quality": "uncommon",
@@ -1936,7 +1936,7 @@
     },
     "wear.back.regent.common": {
       "slot": "back",
-      "label": "Regent shoulder cape (common)",
+      "label": "Regent shoulder cape Mk 1",
       "family": "regent",
       "set": "regent.common",
       "quality": "common",
@@ -1963,7 +1963,7 @@
     },
     "wear.back.regent.rare": {
       "slot": "back",
-      "label": "Regent shoulder cape (rare)",
+      "label": "Regent shoulder cape Mk 3",
       "family": "regent",
       "set": "regent.rare",
       "quality": "rare",
@@ -1991,7 +1991,7 @@
     },
     "wear.back.regent.superior": {
       "slot": "back",
-      "label": "Regent shoulder cape (superior)",
+      "label": "Regent shoulder cape Mk 4",
       "family": "regent",
       "set": "regent.superior",
       "quality": "superior",
@@ -2022,7 +2022,7 @@
     },
     "wear.back.regent.uncommon": {
       "slot": "back",
-      "label": "Regent shoulder cape (uncommon)",
+      "label": "Regent shoulder cape Mk 2",
       "family": "regent",
       "set": "regent.uncommon",
       "quality": "uncommon",
@@ -2049,7 +2049,7 @@
     },
     "wear.back.skyhand.common": {
       "slot": "back",
-      "label": "Skyhand parachute pack (common)",
+      "label": "Skyhand parachute pack Mk 1",
       "family": "skyhand",
       "set": "skyhand.common",
       "quality": "common",
@@ -2077,7 +2077,7 @@
     },
     "wear.back.skyhand.rare": {
       "slot": "back",
-      "label": "Skyhand parachute pack (rare)",
+      "label": "Skyhand parachute pack Mk 3",
       "family": "skyhand",
       "set": "skyhand.rare",
       "quality": "rare",
@@ -2107,7 +2107,7 @@
     },
     "wear.back.skyhand.superior": {
       "slot": "back",
-      "label": "Skyhand parachute pack (superior)",
+      "label": "Skyhand parachute pack Mk 4",
       "family": "skyhand",
       "set": "skyhand.superior",
       "quality": "superior",
@@ -2138,7 +2138,7 @@
     },
     "wear.back.skyhand.uncommon": {
       "slot": "back",
-      "label": "Skyhand parachute pack (uncommon)",
+      "label": "Skyhand parachute pack Mk 2",
       "family": "skyhand",
       "set": "skyhand.uncommon",
       "quality": "uncommon",
@@ -2168,7 +2168,7 @@
     },
     "wear.belt.dockhand.common": {
       "slot": "belt",
-      "label": "Dockhand tool belt (common)",
+      "label": "Dockhand tool belt Mk 1",
       "family": "dockhand",
       "set": "dockhand.common",
       "quality": "common",
@@ -2201,7 +2201,7 @@
     },
     "wear.belt.dockhand.rare": {
       "slot": "belt",
-      "label": "Dockhand tool belt (rare)",
+      "label": "Dockhand tool belt Mk 3",
       "family": "dockhand",
       "set": "dockhand.rare",
       "quality": "rare",
@@ -2235,7 +2235,7 @@
     },
     "wear.belt.dockhand.superior": {
       "slot": "belt",
-      "label": "Dockhand tool belt (superior)",
+      "label": "Dockhand tool belt Mk 4",
       "family": "dockhand",
       "set": "dockhand.superior",
       "quality": "superior",
@@ -2270,7 +2270,7 @@
     },
     "wear.belt.dockhand.uncommon": {
       "slot": "belt",
-      "label": "Dockhand tool belt (uncommon)",
+      "label": "Dockhand tool belt Mk 2",
       "family": "dockhand",
       "set": "dockhand.uncommon",
       "quality": "uncommon",
@@ -2304,7 +2304,7 @@
     },
     "wear.belt.drifter.common": {
       "slot": "belt",
-      "label": "Drifter cloth belt (common)",
+      "label": "Drifter cloth belt Mk 1",
       "family": "drifter",
       "set": "drifter.common",
       "quality": "common",
@@ -2336,7 +2336,7 @@
     },
     "wear.belt.drifter.rare": {
       "slot": "belt",
-      "label": "Drifter cloth belt (rare)",
+      "label": "Drifter cloth belt Mk 3",
       "family": "drifter",
       "set": "drifter.rare",
       "quality": "rare",
@@ -2370,7 +2370,7 @@
     },
     "wear.belt.drifter.superior": {
       "slot": "belt",
-      "label": "Drifter cloth belt (superior)",
+      "label": "Drifter cloth belt Mk 4",
       "family": "drifter",
       "set": "drifter.superior",
       "quality": "superior",
@@ -2405,7 +2405,7 @@
     },
     "wear.belt.drifter.uncommon": {
       "slot": "belt",
-      "label": "Drifter cloth belt (uncommon)",
+      "label": "Drifter cloth belt Mk 2",
       "family": "drifter",
       "set": "drifter.uncommon",
       "quality": "uncommon",
@@ -2438,7 +2438,7 @@
     },
     "wear.belt.layover.common": {
       "slot": "belt",
-      "label": "Layover hip pouch (common)",
+      "label": "Layover hip pouch Mk 1",
       "family": "layover",
       "set": "layover.common",
       "quality": "common",
@@ -2470,7 +2470,7 @@
     },
     "wear.belt.layover.rare": {
       "slot": "belt",
-      "label": "Layover hip pouch (rare)",
+      "label": "Layover hip pouch Mk 3",
       "family": "layover",
       "set": "layover.rare",
       "quality": "rare",
@@ -2504,7 +2504,7 @@
     },
     "wear.belt.layover.superior": {
       "slot": "belt",
-      "label": "Layover hip pouch (superior)",
+      "label": "Layover hip pouch Mk 4",
       "family": "layover",
       "set": "layover.superior",
       "quality": "superior",
@@ -2539,7 +2539,7 @@
     },
     "wear.belt.layover.uncommon": {
       "slot": "belt",
-      "label": "Layover hip pouch (uncommon)",
+      "label": "Layover hip pouch Mk 2",
       "family": "layover",
       "set": "layover.uncommon",
       "quality": "uncommon",
@@ -2572,7 +2572,7 @@
     },
     "wear.belt.machinist.common": {
       "slot": "belt",
-      "label": "Machinist loop belt (common)",
+      "label": "Machinist loop belt Mk 1",
       "family": "machinist",
       "set": "machinist.common",
       "quality": "common",
@@ -2605,7 +2605,7 @@
     },
     "wear.belt.machinist.rare": {
       "slot": "belt",
-      "label": "Machinist loop belt (rare)",
+      "label": "Machinist loop belt Mk 3",
       "family": "machinist",
       "set": "machinist.rare",
       "quality": "rare",
@@ -2640,7 +2640,7 @@
     },
     "wear.belt.machinist.superior": {
       "slot": "belt",
-      "label": "Machinist loop belt (superior)",
+      "label": "Machinist loop belt Mk 4",
       "family": "machinist",
       "set": "machinist.superior",
       "quality": "superior",
@@ -2676,7 +2676,7 @@
     },
     "wear.belt.machinist.uncommon": {
       "slot": "belt",
-      "label": "Machinist loop belt (uncommon)",
+      "label": "Machinist loop belt Mk 2",
       "family": "machinist",
       "set": "machinist.uncommon",
       "quality": "uncommon",
@@ -2709,7 +2709,7 @@
     },
     "wear.belt.regent.common": {
       "slot": "belt",
-      "label": "Regent waist sash (common)",
+      "label": "Regent waist sash Mk 1",
       "family": "regent",
       "set": "regent.common",
       "quality": "common",
@@ -2740,7 +2740,7 @@
     },
     "wear.belt.regent.rare": {
       "slot": "belt",
-      "label": "Regent waist sash (rare)",
+      "label": "Regent waist sash Mk 3",
       "family": "regent",
       "set": "regent.rare",
       "quality": "rare",
@@ -2773,7 +2773,7 @@
     },
     "wear.belt.regent.superior": {
       "slot": "belt",
-      "label": "Regent waist sash (superior)",
+      "label": "Regent waist sash Mk 4",
       "family": "regent",
       "set": "regent.superior",
       "quality": "superior",
@@ -2807,7 +2807,7 @@
     },
     "wear.belt.regent.uncommon": {
       "slot": "belt",
-      "label": "Regent waist sash (uncommon)",
+      "label": "Regent waist sash Mk 2",
       "family": "regent",
       "set": "regent.uncommon",
       "quality": "uncommon",
@@ -2839,7 +2839,7 @@
     },
     "wear.belt.skyhand.common": {
       "slot": "belt",
-      "label": "Skyhand harness belt (common)",
+      "label": "Skyhand harness belt Mk 1",
       "family": "skyhand",
       "set": "skyhand.common",
       "quality": "common",
@@ -2871,7 +2871,7 @@
     },
     "wear.belt.skyhand.rare": {
       "slot": "belt",
-      "label": "Skyhand harness belt (rare)",
+      "label": "Skyhand harness belt Mk 3",
       "family": "skyhand",
       "set": "skyhand.rare",
       "quality": "rare",
@@ -2906,7 +2906,7 @@
     },
     "wear.belt.skyhand.superior": {
       "slot": "belt",
-      "label": "Skyhand harness belt (superior)",
+      "label": "Skyhand harness belt Mk 4",
       "family": "skyhand",
       "set": "skyhand.superior",
       "quality": "superior",
@@ -2942,7 +2942,7 @@
     },
     "wear.belt.skyhand.uncommon": {
       "slot": "belt",
-      "label": "Skyhand harness belt (uncommon)",
+      "label": "Skyhand harness belt Mk 2",
       "family": "skyhand",
       "set": "skyhand.uncommon",
       "quality": "uncommon",
@@ -2976,7 +2976,7 @@
     },
     "wear.beret.garrison.common": {
       "slot": "helmet",
-      "label": "Garrison beret (common)",
+      "label": "Garrison beret Mk 1",
       "family": "garrison_beret",
       "set": "garrison_beret.common",
       "quality": "common",
@@ -3005,7 +3005,7 @@
     },
     "wear.beret.garrison.rare": {
       "slot": "helmet",
-      "label": "Garrison beret (rare)",
+      "label": "Garrison beret Mk 3",
       "family": "garrison_beret",
       "set": "garrison_beret.rare",
       "quality": "rare",
@@ -3035,7 +3035,7 @@
     },
     "wear.beret.garrison.superior": {
       "slot": "helmet",
-      "label": "Garrison beret (superior)",
+      "label": "Garrison beret Mk 4",
       "family": "garrison_beret",
       "set": "garrison_beret.superior",
       "quality": "superior",
@@ -3066,7 +3066,7 @@
     },
     "wear.beret.garrison.uncommon": {
       "slot": "helmet",
-      "label": "Garrison beret (uncommon)",
+      "label": "Garrison beret Mk 2",
       "family": "garrison_beret",
       "set": "garrison_beret.uncommon",
       "quality": "uncommon",
@@ -3096,7 +3096,7 @@
     },
     "wear.boots.dockhand.common": {
       "slot": "boots",
-      "label": "Dockhand rigger boots (common)",
+      "label": "Dockhand rigger boots Mk 1",
       "family": "dockhand",
       "set": "dockhand.common",
       "quality": "common",
@@ -3128,7 +3128,7 @@
     },
     "wear.boots.dockhand.rare": {
       "slot": "boots",
-      "label": "Dockhand rigger boots (rare)",
+      "label": "Dockhand rigger boots Mk 3",
       "family": "dockhand",
       "set": "dockhand.rare",
       "quality": "rare",
@@ -3162,7 +3162,7 @@
     },
     "wear.boots.dockhand.superior": {
       "slot": "boots",
-      "label": "Dockhand rigger boots (superior)",
+      "label": "Dockhand rigger boots Mk 4",
       "family": "dockhand",
       "set": "dockhand.superior",
       "quality": "superior",
@@ -3197,7 +3197,7 @@
     },
     "wear.boots.dockhand.uncommon": {
       "slot": "boots",
-      "label": "Dockhand rigger boots (uncommon)",
+      "label": "Dockhand rigger boots Mk 2",
       "family": "dockhand",
       "set": "dockhand.uncommon",
       "quality": "uncommon",
@@ -3230,7 +3230,7 @@
     },
     "wear.boots.drifter.common": {
       "slot": "boots",
-      "label": "Drifter strapped boots (common)",
+      "label": "Drifter strapped boots Mk 1",
       "family": "drifter",
       "set": "drifter.common",
       "quality": "common",
@@ -3263,7 +3263,7 @@
     },
     "wear.boots.drifter.rare": {
       "slot": "boots",
-      "label": "Drifter strapped boots (rare)",
+      "label": "Drifter strapped boots Mk 3",
       "family": "drifter",
       "set": "drifter.rare",
       "quality": "rare",
@@ -3298,7 +3298,7 @@
     },
     "wear.boots.drifter.superior": {
       "slot": "boots",
-      "label": "Drifter strapped boots (superior)",
+      "label": "Drifter strapped boots Mk 4",
       "family": "drifter",
       "set": "drifter.superior",
       "quality": "superior",
@@ -3334,7 +3334,7 @@
     },
     "wear.boots.drifter.uncommon": {
       "slot": "boots",
-      "label": "Drifter strapped boots (uncommon)",
+      "label": "Drifter strapped boots Mk 2",
       "family": "drifter",
       "set": "drifter.uncommon",
       "quality": "uncommon",
@@ -3368,7 +3368,7 @@
     },
     "wear.boots.fieldhand.common": {
       "slot": "boots",
-      "label": "Fieldhand mud boots (common)",
+      "label": "Fieldhand mud boots Mk 1",
       "family": "fieldhand",
       "set": "fieldhand.common",
       "quality": "common",
@@ -3399,7 +3399,7 @@
     },
     "wear.boots.fieldhand.rare": {
       "slot": "boots",
-      "label": "Fieldhand mud boots (rare)",
+      "label": "Fieldhand mud boots Mk 3",
       "family": "fieldhand",
       "set": "fieldhand.rare",
       "quality": "rare",
@@ -3431,7 +3431,7 @@
     },
     "wear.boots.fieldhand.superior": {
       "slot": "boots",
-      "label": "Fieldhand mud boots (superior)",
+      "label": "Fieldhand mud boots Mk 4",
       "family": "fieldhand",
       "set": "fieldhand.superior",
       "quality": "superior",
@@ -3464,7 +3464,7 @@
     },
     "wear.boots.fieldhand.uncommon": {
       "slot": "boots",
-      "label": "Fieldhand mud boots (uncommon)",
+      "label": "Fieldhand mud boots Mk 2",
       "family": "fieldhand",
       "set": "fieldhand.uncommon",
       "quality": "uncommon",
@@ -3496,7 +3496,7 @@
     },
     "wear.boots.gala.common": {
       "slot": "boots",
-      "label": "Gala low heels (common)",
+      "label": "Gala low heels Mk 1",
       "family": "gala",
       "set": "gala.common",
       "quality": "common",
@@ -3527,7 +3527,7 @@
     },
     "wear.boots.gala.rare": {
       "slot": "boots",
-      "label": "Gala low heels (rare)",
+      "label": "Gala low heels Mk 3",
       "family": "gala",
       "set": "gala.rare",
       "quality": "rare",
@@ -3560,7 +3560,7 @@
     },
     "wear.boots.gala.superior": {
       "slot": "boots",
-      "label": "Gala low heels (superior)",
+      "label": "Gala low heels Mk 4",
       "family": "gala",
       "set": "gala.superior",
       "quality": "superior",
@@ -3594,7 +3594,7 @@
     },
     "wear.boots.gala.uncommon": {
       "slot": "boots",
-      "label": "Gala low heels (uncommon)",
+      "label": "Gala low heels Mk 2",
       "family": "gala",
       "set": "gala.uncommon",
       "quality": "uncommon",
@@ -3627,7 +3627,7 @@
     },
     "wear.boots.homeport.common": {
       "slot": "boots",
-      "label": "Homeport slipper boots (common)",
+      "label": "Homeport slipper boots Mk 1",
       "family": "homeport",
       "set": "homeport.common",
       "quality": "common",
@@ -3660,7 +3660,7 @@
     },
     "wear.boots.homeport.rare": {
       "slot": "boots",
-      "label": "Homeport slipper boots (rare)",
+      "label": "Homeport slipper boots Mk 3",
       "family": "homeport",
       "set": "homeport.rare",
       "quality": "rare",
@@ -3693,7 +3693,7 @@
     },
     "wear.boots.homeport.superior": {
       "slot": "boots",
-      "label": "Homeport slipper boots (superior)",
+      "label": "Homeport slipper boots Mk 4",
       "family": "homeport",
       "set": "homeport.superior",
       "quality": "superior",
@@ -3727,7 +3727,7 @@
     },
     "wear.boots.homeport.uncommon": {
       "slot": "boots",
-      "label": "Homeport slipper boots (uncommon)",
+      "label": "Homeport slipper boots Mk 2",
       "family": "homeport",
       "set": "homeport.uncommon",
       "quality": "uncommon",
@@ -3760,7 +3760,7 @@
     },
     "wear.boots.layover.common": {
       "slot": "boots",
-      "label": "Layover trainers (common)",
+      "label": "Layover trainers Mk 1",
       "family": "layover",
       "set": "layover.common",
       "quality": "common",
@@ -3792,7 +3792,7 @@
     },
     "wear.boots.layover.rare": {
       "slot": "boots",
-      "label": "Layover trainers (rare)",
+      "label": "Layover trainers Mk 3",
       "family": "layover",
       "set": "layover.rare",
       "quality": "rare",
@@ -3825,7 +3825,7 @@
     },
     "wear.boots.layover.superior": {
       "slot": "boots",
-      "label": "Layover trainers (superior)",
+      "label": "Layover trainers Mk 4",
       "family": "layover",
       "set": "layover.superior",
       "quality": "superior",
@@ -3859,7 +3859,7 @@
     },
     "wear.boots.layover.uncommon": {
       "slot": "boots",
-      "label": "Layover trainers (uncommon)",
+      "label": "Layover trainers Mk 2",
       "family": "layover",
       "set": "layover.uncommon",
       "quality": "uncommon",
@@ -3892,7 +3892,7 @@
     },
     "wear.boots.machinist.common": {
       "slot": "boots",
-      "label": "Machinist clogs (common)",
+      "label": "Machinist clogs Mk 1",
       "family": "machinist",
       "set": "machinist.common",
       "quality": "common",
@@ -3925,7 +3925,7 @@
     },
     "wear.boots.machinist.rare": {
       "slot": "boots",
-      "label": "Machinist clogs (rare)",
+      "label": "Machinist clogs Mk 3",
       "family": "machinist",
       "set": "machinist.rare",
       "quality": "rare",
@@ -3960,7 +3960,7 @@
     },
     "wear.boots.machinist.superior": {
       "slot": "boots",
-      "label": "Machinist clogs (superior)",
+      "label": "Machinist clogs Mk 4",
       "family": "machinist",
       "set": "machinist.superior",
       "quality": "superior",
@@ -3996,7 +3996,7 @@
     },
     "wear.boots.machinist.uncommon": {
       "slot": "boots",
-      "label": "Machinist clogs (uncommon)",
+      "label": "Machinist clogs Mk 2",
       "family": "machinist",
       "set": "machinist.uncommon",
       "quality": "uncommon",
@@ -4031,7 +4031,7 @@
     },
     "wear.boots.regent.common": {
       "slot": "boots",
-      "label": "Regent buckled shoes (common)",
+      "label": "Regent buckled shoes Mk 1",
       "family": "regent",
       "set": "regent.common",
       "quality": "common",
@@ -4063,7 +4063,7 @@
     },
     "wear.boots.regent.rare": {
       "slot": "boots",
-      "label": "Regent buckled shoes (rare)",
+      "label": "Regent buckled shoes Mk 3",
       "family": "regent",
       "set": "regent.rare",
       "quality": "rare",
@@ -4096,7 +4096,7 @@
     },
     "wear.boots.regent.superior": {
       "slot": "boots",
-      "label": "Regent buckled shoes (superior)",
+      "label": "Regent buckled shoes Mk 4",
       "family": "regent",
       "set": "regent.superior",
       "quality": "superior",
@@ -4130,7 +4130,7 @@
     },
     "wear.boots.regent.uncommon": {
       "slot": "boots",
-      "label": "Regent buckled shoes (uncommon)",
+      "label": "Regent buckled shoes Mk 2",
       "family": "regent",
       "set": "regent.uncommon",
       "quality": "uncommon",
@@ -4162,7 +4162,7 @@
     },
     "wear.boots.shoreleave.common": {
       "slot": "boots",
-      "label": "Shoreleave sandals (common)",
+      "label": "Shoreleave sandals Mk 1",
       "family": "shoreleave",
       "set": "shoreleave.common",
       "quality": "common",
@@ -4193,7 +4193,7 @@
     },
     "wear.boots.shoreleave.rare": {
       "slot": "boots",
-      "label": "Shoreleave sandals (rare)",
+      "label": "Shoreleave sandals Mk 3",
       "family": "shoreleave",
       "set": "shoreleave.rare",
       "quality": "rare",
@@ -4226,7 +4226,7 @@
     },
     "wear.boots.shoreleave.superior": {
       "slot": "boots",
-      "label": "Shoreleave sandals (superior)",
+      "label": "Shoreleave sandals Mk 4",
       "family": "shoreleave",
       "set": "shoreleave.superior",
       "quality": "superior",
@@ -4260,7 +4260,7 @@
     },
     "wear.boots.shoreleave.uncommon": {
       "slot": "boots",
-      "label": "Shoreleave sandals (uncommon)",
+      "label": "Shoreleave sandals Mk 2",
       "family": "shoreleave",
       "set": "shoreleave.uncommon",
       "quality": "uncommon",
@@ -4292,7 +4292,7 @@
     },
     "wear.boots.skyhand.common": {
       "slot": "boots",
-      "label": "Skyhand ankle boots (common)",
+      "label": "Skyhand ankle boots Mk 1",
       "family": "skyhand",
       "set": "skyhand.common",
       "quality": "common",
@@ -4325,7 +4325,7 @@
     },
     "wear.boots.skyhand.rare": {
       "slot": "boots",
-      "label": "Skyhand ankle boots (rare)",
+      "label": "Skyhand ankle boots Mk 3",
       "family": "skyhand",
       "set": "skyhand.rare",
       "quality": "rare",
@@ -4360,7 +4360,7 @@
     },
     "wear.boots.skyhand.superior": {
       "slot": "boots",
-      "label": "Skyhand ankle boots (superior)",
+      "label": "Skyhand ankle boots Mk 4",
       "family": "skyhand",
       "set": "skyhand.superior",
       "quality": "superior",
@@ -4396,7 +4396,7 @@
     },
     "wear.boots.skyhand.uncommon": {
       "slot": "boots",
-      "label": "Skyhand ankle boots (uncommon)",
+      "label": "Skyhand ankle boots Mk 2",
       "family": "skyhand",
       "set": "skyhand.uncommon",
       "quality": "uncommon",
@@ -4430,7 +4430,7 @@
     },
     "wear.boots.undercity.common": {
       "slot": "boots",
-      "label": "Undercity high boots (common)",
+      "label": "Undercity high boots Mk 1",
       "family": "undercity",
       "set": "undercity.common",
       "quality": "common",
@@ -4463,7 +4463,7 @@
     },
     "wear.boots.undercity.rare": {
       "slot": "boots",
-      "label": "Undercity high boots (rare)",
+      "label": "Undercity high boots Mk 3",
       "family": "undercity",
       "set": "undercity.rare",
       "quality": "rare",
@@ -4497,7 +4497,7 @@
     },
     "wear.boots.undercity.superior": {
       "slot": "boots",
-      "label": "Undercity high boots (superior)",
+      "label": "Undercity high boots Mk 4",
       "family": "undercity",
       "set": "undercity.superior",
       "quality": "superior",
@@ -4532,7 +4532,7 @@
     },
     "wear.boots.undercity.uncommon": {
       "slot": "boots",
-      "label": "Undercity high boots (uncommon)",
+      "label": "Undercity high boots Mk 2",
       "family": "undercity",
       "set": "undercity.uncommon",
       "quality": "uncommon",
@@ -4565,7 +4565,7 @@
     },
     "wear.bow.gala.common": {
       "slot": "neck",
-      "label": "Gala neck bow (common)",
+      "label": "Gala neck bow Mk 1",
       "family": "gala",
       "set": "gala.common",
       "quality": "common",
@@ -4591,7 +4591,7 @@
     },
     "wear.bow.gala.rare": {
       "slot": "neck",
-      "label": "Gala neck bow (rare)",
+      "label": "Gala neck bow Mk 3",
       "family": "gala",
       "set": "gala.rare",
       "quality": "rare",
@@ -4618,7 +4618,7 @@
     },
     "wear.bow.gala.superior": {
       "slot": "neck",
-      "label": "Gala neck bow (superior)",
+      "label": "Gala neck bow Mk 4",
       "family": "gala",
       "set": "gala.superior",
       "quality": "superior",
@@ -4646,7 +4646,7 @@
     },
     "wear.bow.gala.uncommon": {
       "slot": "neck",
-      "label": "Gala neck bow (uncommon)",
+      "label": "Gala neck bow Mk 2",
       "family": "gala",
       "set": "gala.uncommon",
       "quality": "uncommon",
@@ -4673,7 +4673,7 @@
     },
     "wear.chest.dockhand.common": {
       "slot": "chest",
-      "label": "Dockhand tool vest (common)",
+      "label": "Dockhand tool vest Mk 1",
       "family": "dockhand",
       "set": "dockhand.common",
       "quality": "common",
@@ -4707,7 +4707,7 @@
     },
     "wear.chest.dockhand.rare": {
       "slot": "chest",
-      "label": "Dockhand tool vest (rare)",
+      "label": "Dockhand tool vest Mk 3",
       "family": "dockhand",
       "set": "dockhand.rare",
       "quality": "rare",
@@ -4743,7 +4743,7 @@
     },
     "wear.chest.dockhand.superior": {
       "slot": "chest",
-      "label": "Dockhand tool vest (superior)",
+      "label": "Dockhand tool vest Mk 4",
       "family": "dockhand",
       "set": "dockhand.superior",
       "quality": "superior",
@@ -4780,7 +4780,7 @@
     },
     "wear.chest.dockhand.uncommon": {
       "slot": "chest",
-      "label": "Dockhand tool vest (uncommon)",
+      "label": "Dockhand tool vest Mk 2",
       "family": "dockhand",
       "set": "dockhand.uncommon",
       "quality": "uncommon",
@@ -4816,7 +4816,7 @@
     },
     "wear.chest.drifter.common": {
       "slot": "chest",
-      "label": "Drifter dust coat (common)",
+      "label": "Drifter dust coat Mk 1",
       "family": "drifter",
       "set": "drifter.common",
       "quality": "common",
@@ -4849,7 +4849,7 @@
     },
     "wear.chest.drifter.rare": {
       "slot": "chest",
-      "label": "Drifter dust coat (rare)",
+      "label": "Drifter dust coat Mk 3",
       "family": "drifter",
       "set": "drifter.rare",
       "quality": "rare",
@@ -4884,7 +4884,7 @@
     },
     "wear.chest.drifter.superior": {
       "slot": "chest",
-      "label": "Drifter dust coat (superior)",
+      "label": "Drifter dust coat Mk 4",
       "family": "drifter",
       "set": "drifter.superior",
       "quality": "superior",
@@ -4920,7 +4920,7 @@
     },
     "wear.chest.drifter.uncommon": {
       "slot": "chest",
-      "label": "Drifter dust coat (uncommon)",
+      "label": "Drifter dust coat Mk 2",
       "family": "drifter",
       "set": "drifter.uncommon",
       "quality": "uncommon",
@@ -4954,7 +4954,7 @@
     },
     "wear.chest.fieldhand.common": {
       "slot": "chest",
-      "label": "Fieldhand dungaree bib (common)",
+      "label": "Fieldhand dungaree bib Mk 1",
       "family": "fieldhand",
       "set": "fieldhand.common",
       "quality": "common",
@@ -4988,7 +4988,7 @@
     },
     "wear.chest.fieldhand.rare": {
       "slot": "chest",
-      "label": "Fieldhand dungaree bib (rare)",
+      "label": "Fieldhand dungaree bib Mk 3",
       "family": "fieldhand",
       "set": "fieldhand.rare",
       "quality": "rare",
@@ -5023,7 +5023,7 @@
     },
     "wear.chest.fieldhand.superior": {
       "slot": "chest",
-      "label": "Fieldhand dungaree bib (superior)",
+      "label": "Fieldhand dungaree bib Mk 4",
       "family": "fieldhand",
       "set": "fieldhand.superior",
       "quality": "superior",
@@ -5059,7 +5059,7 @@
     },
     "wear.chest.fieldhand.uncommon": {
       "slot": "chest",
-      "label": "Fieldhand dungaree bib (uncommon)",
+      "label": "Fieldhand dungaree bib Mk 2",
       "family": "fieldhand",
       "set": "fieldhand.uncommon",
       "quality": "uncommon",
@@ -5094,7 +5094,7 @@
     },
     "wear.chest.gala.common": {
       "slot": "chest",
-      "label": "Gala dress jacket (common)",
+      "label": "Gala dress jacket Mk 1",
       "family": "gala",
       "set": "gala.common",
       "quality": "common",
@@ -5129,7 +5129,7 @@
     },
     "wear.chest.gala.rare": {
       "slot": "chest",
-      "label": "Gala dress jacket (rare)",
+      "label": "Gala dress jacket Mk 3",
       "family": "gala",
       "set": "gala.rare",
       "quality": "rare",
@@ -5163,7 +5163,7 @@
     },
     "wear.chest.gala.superior": {
       "slot": "chest",
-      "label": "Gala dress jacket (superior)",
+      "label": "Gala dress jacket Mk 4",
       "family": "gala",
       "set": "gala.superior",
       "quality": "superior",
@@ -5199,7 +5199,7 @@
     },
     "wear.chest.gala.uncommon": {
       "slot": "chest",
-      "label": "Gala dress jacket (uncommon)",
+      "label": "Gala dress jacket Mk 2",
       "family": "gala",
       "set": "gala.uncommon",
       "quality": "uncommon",
@@ -5233,7 +5233,7 @@
     },
     "wear.chest.homeport.common": {
       "slot": "chest",
-      "label": "Homeport cardigan (common)",
+      "label": "Homeport cardigan Mk 1",
       "family": "homeport",
       "set": "homeport.common",
       "quality": "common",
@@ -5266,7 +5266,7 @@
     },
     "wear.chest.homeport.rare": {
       "slot": "chest",
-      "label": "Homeport cardigan (rare)",
+      "label": "Homeport cardigan Mk 3",
       "family": "homeport",
       "set": "homeport.rare",
       "quality": "rare",
@@ -5301,7 +5301,7 @@
     },
     "wear.chest.homeport.superior": {
       "slot": "chest",
-      "label": "Homeport cardigan (superior)",
+      "label": "Homeport cardigan Mk 4",
       "family": "homeport",
       "set": "homeport.superior",
       "quality": "superior",
@@ -5337,7 +5337,7 @@
     },
     "wear.chest.homeport.uncommon": {
       "slot": "chest",
-      "label": "Homeport cardigan (uncommon)",
+      "label": "Homeport cardigan Mk 2",
       "family": "homeport",
       "set": "homeport.uncommon",
       "quality": "uncommon",
@@ -5372,7 +5372,7 @@
     },
     "wear.chest.layover.common": {
       "slot": "chest",
-      "label": "Layover bomber jacket (common)",
+      "label": "Layover bomber jacket Mk 1",
       "family": "layover",
       "set": "layover.common",
       "quality": "common",
@@ -5405,7 +5405,7 @@
     },
     "wear.chest.layover.rare": {
       "slot": "chest",
-      "label": "Layover bomber jacket (rare)",
+      "label": "Layover bomber jacket Mk 3",
       "family": "layover",
       "set": "layover.rare",
       "quality": "rare",
@@ -5440,7 +5440,7 @@
     },
     "wear.chest.layover.superior": {
       "slot": "chest",
-      "label": "Layover bomber jacket (superior)",
+      "label": "Layover bomber jacket Mk 4",
       "family": "layover",
       "set": "layover.superior",
       "quality": "superior",
@@ -5476,7 +5476,7 @@
     },
     "wear.chest.layover.uncommon": {
       "slot": "chest",
-      "label": "Layover bomber jacket (uncommon)",
+      "label": "Layover bomber jacket Mk 2",
       "family": "layover",
       "set": "layover.uncommon",
       "quality": "uncommon",
@@ -5510,7 +5510,7 @@
     },
     "wear.chest.machinist.common": {
       "slot": "chest",
-      "label": "Machinist apron (common)",
+      "label": "Machinist apron Mk 1",
       "family": "machinist",
       "set": "machinist.common",
       "quality": "common",
@@ -5544,7 +5544,7 @@
     },
     "wear.chest.machinist.rare": {
       "slot": "chest",
-      "label": "Machinist apron (rare)",
+      "label": "Machinist apron Mk 3",
       "family": "machinist",
       "set": "machinist.rare",
       "quality": "rare",
@@ -5579,7 +5579,7 @@
     },
     "wear.chest.machinist.superior": {
       "slot": "chest",
-      "label": "Machinist apron (superior)",
+      "label": "Machinist apron Mk 4",
       "family": "machinist",
       "set": "machinist.superior",
       "quality": "superior",
@@ -5615,7 +5615,7 @@
     },
     "wear.chest.machinist.uncommon": {
       "slot": "chest",
-      "label": "Machinist apron (uncommon)",
+      "label": "Machinist apron Mk 2",
       "family": "machinist",
       "set": "machinist.uncommon",
       "quality": "uncommon",
@@ -5650,7 +5650,7 @@
     },
     "wear.chest.regent.common": {
       "slot": "chest",
-      "label": "Regent long coat (common)",
+      "label": "Regent long coat Mk 1",
       "family": "regent",
       "set": "regent.common",
       "quality": "common",
@@ -5684,7 +5684,7 @@
     },
     "wear.chest.regent.rare": {
       "slot": "chest",
-      "label": "Regent long coat (rare)",
+      "label": "Regent long coat Mk 3",
       "family": "regent",
       "set": "regent.rare",
       "quality": "rare",
@@ -5719,7 +5719,7 @@
     },
     "wear.chest.regent.superior": {
       "slot": "chest",
-      "label": "Regent long coat (superior)",
+      "label": "Regent long coat Mk 4",
       "family": "regent",
       "set": "regent.superior",
       "quality": "superior",
@@ -5755,7 +5755,7 @@
     },
     "wear.chest.regent.uncommon": {
       "slot": "chest",
-      "label": "Regent long coat (uncommon)",
+      "label": "Regent long coat Mk 2",
       "family": "regent",
       "set": "regent.uncommon",
       "quality": "uncommon",
@@ -5789,7 +5789,7 @@
     },
     "wear.chest.shoreleave.common": {
       "slot": "chest",
-      "label": "Shoreleave open shirt (common)",
+      "label": "Shoreleave open shirt Mk 1",
       "family": "shoreleave",
       "set": "shoreleave.common",
       "quality": "common",
@@ -5823,7 +5823,7 @@
     },
     "wear.chest.shoreleave.rare": {
       "slot": "chest",
-      "label": "Shoreleave open shirt (rare)",
+      "label": "Shoreleave open shirt Mk 3",
       "family": "shoreleave",
       "set": "shoreleave.rare",
       "quality": "rare",
@@ -5858,7 +5858,7 @@
     },
     "wear.chest.shoreleave.superior": {
       "slot": "chest",
-      "label": "Shoreleave open shirt (superior)",
+      "label": "Shoreleave open shirt Mk 4",
       "family": "shoreleave",
       "set": "shoreleave.superior",
       "quality": "superior",
@@ -5894,7 +5894,7 @@
     },
     "wear.chest.shoreleave.uncommon": {
       "slot": "chest",
-      "label": "Shoreleave open shirt (uncommon)",
+      "label": "Shoreleave open shirt Mk 2",
       "family": "shoreleave",
       "set": "shoreleave.uncommon",
       "quality": "uncommon",
@@ -5929,7 +5929,7 @@
     },
     "wear.chest.undercity.common": {
       "slot": "chest",
-      "label": "Undercity hooded jacket (common)",
+      "label": "Undercity hooded jacket Mk 1",
       "family": "undercity",
       "set": "undercity.common",
       "quality": "common",
@@ -5963,7 +5963,7 @@
     },
     "wear.chest.undercity.rare": {
       "slot": "chest",
-      "label": "Undercity hooded jacket (rare)",
+      "label": "Undercity hooded jacket Mk 3",
       "family": "undercity",
       "set": "undercity.rare",
       "quality": "rare",
@@ -5999,7 +5999,7 @@
     },
     "wear.chest.undercity.superior": {
       "slot": "chest",
-      "label": "Undercity hooded jacket (superior)",
+      "label": "Undercity hooded jacket Mk 4",
       "family": "undercity",
       "set": "undercity.superior",
       "quality": "superior",
@@ -6036,7 +6036,7 @@
     },
     "wear.chest.undercity.uncommon": {
       "slot": "chest",
-      "label": "Undercity hooded jacket (uncommon)",
+      "label": "Undercity hooded jacket Mk 2",
       "family": "undercity",
       "set": "undercity.uncommon",
       "quality": "uncommon",
@@ -6072,7 +6072,7 @@
     },
     "wear.gloves.dockhand.common": {
       "slot": "gloves",
-      "label": "Dockhand grip gloves (common)",
+      "label": "Dockhand grip gloves Mk 1",
       "family": "dockhand",
       "set": "dockhand.common",
       "quality": "common",
@@ -6104,7 +6104,7 @@
     },
     "wear.gloves.dockhand.rare": {
       "slot": "gloves",
-      "label": "Dockhand grip gloves (rare)",
+      "label": "Dockhand grip gloves Mk 3",
       "family": "dockhand",
       "set": "dockhand.rare",
       "quality": "rare",
@@ -6137,7 +6137,7 @@
     },
     "wear.gloves.dockhand.superior": {
       "slot": "gloves",
-      "label": "Dockhand grip gloves (superior)",
+      "label": "Dockhand grip gloves Mk 4",
       "family": "dockhand",
       "set": "dockhand.superior",
       "quality": "superior",
@@ -6172,7 +6172,7 @@
     },
     "wear.gloves.dockhand.uncommon": {
       "slot": "gloves",
-      "label": "Dockhand grip gloves (uncommon)",
+      "label": "Dockhand grip gloves Mk 2",
       "family": "dockhand",
       "set": "dockhand.uncommon",
       "quality": "uncommon",
@@ -6204,7 +6204,7 @@
     },
     "wear.gloves.drifter.common": {
       "slot": "gloves",
-      "label": "Drifter hand wraps (common)",
+      "label": "Drifter hand wraps Mk 1",
       "family": "drifter",
       "set": "drifter.common",
       "quality": "common",
@@ -6236,7 +6236,7 @@
     },
     "wear.gloves.drifter.rare": {
       "slot": "gloves",
-      "label": "Drifter hand wraps (rare)",
+      "label": "Drifter hand wraps Mk 3",
       "family": "drifter",
       "set": "drifter.rare",
       "quality": "rare",
@@ -6271,7 +6271,7 @@
     },
     "wear.gloves.drifter.superior": {
       "slot": "gloves",
-      "label": "Drifter hand wraps (superior)",
+      "label": "Drifter hand wraps Mk 4",
       "family": "drifter",
       "set": "drifter.superior",
       "quality": "superior",
@@ -6307,7 +6307,7 @@
     },
     "wear.gloves.drifter.uncommon": {
       "slot": "gloves",
-      "label": "Drifter hand wraps (uncommon)",
+      "label": "Drifter hand wraps Mk 2",
       "family": "drifter",
       "set": "drifter.uncommon",
       "quality": "uncommon",
@@ -6340,7 +6340,7 @@
     },
     "wear.gloves.gala.common": {
       "slot": "gloves",
-      "label": "Gala evening gloves (common)",
+      "label": "Gala evening gloves Mk 1",
       "family": "gala",
       "set": "gala.common",
       "quality": "common",
@@ -6371,7 +6371,7 @@
     },
     "wear.gloves.gala.rare": {
       "slot": "gloves",
-      "label": "Gala evening gloves (rare)",
+      "label": "Gala evening gloves Mk 3",
       "family": "gala",
       "set": "gala.rare",
       "quality": "rare",
@@ -6403,7 +6403,7 @@
     },
     "wear.gloves.gala.superior": {
       "slot": "gloves",
-      "label": "Gala evening gloves (superior)",
+      "label": "Gala evening gloves Mk 4",
       "family": "gala",
       "set": "gala.superior",
       "quality": "superior",
@@ -6436,7 +6436,7 @@
     },
     "wear.gloves.gala.uncommon": {
       "slot": "gloves",
-      "label": "Gala evening gloves (uncommon)",
+      "label": "Gala evening gloves Mk 2",
       "family": "gala",
       "set": "gala.uncommon",
       "quality": "uncommon",
@@ -6468,7 +6468,7 @@
     },
     "wear.gloves.layover.common": {
       "slot": "gloves",
-      "label": "Layover half gloves (common)",
+      "label": "Layover half gloves Mk 1",
       "family": "layover",
       "set": "layover.common",
       "quality": "common",
@@ -6499,7 +6499,7 @@
     },
     "wear.gloves.layover.rare": {
       "slot": "gloves",
-      "label": "Layover half gloves (rare)",
+      "label": "Layover half gloves Mk 3",
       "family": "layover",
       "set": "layover.rare",
       "quality": "rare",
@@ -6532,7 +6532,7 @@
     },
     "wear.gloves.layover.superior": {
       "slot": "gloves",
-      "label": "Layover half gloves (superior)",
+      "label": "Layover half gloves Mk 4",
       "family": "layover",
       "set": "layover.superior",
       "quality": "superior",
@@ -6566,7 +6566,7 @@
     },
     "wear.gloves.layover.uncommon": {
       "slot": "gloves",
-      "label": "Layover half gloves (uncommon)",
+      "label": "Layover half gloves Mk 2",
       "family": "layover",
       "set": "layover.uncommon",
       "quality": "uncommon",
@@ -6599,7 +6599,7 @@
     },
     "wear.gloves.machinist.common": {
       "slot": "gloves",
-      "label": "Machinist gauntlets (common)",
+      "label": "Machinist gauntlets Mk 1",
       "family": "machinist",
       "set": "machinist.common",
       "quality": "common",
@@ -6631,7 +6631,7 @@
     },
     "wear.gloves.machinist.rare": {
       "slot": "gloves",
-      "label": "Machinist gauntlets (rare)",
+      "label": "Machinist gauntlets Mk 3",
       "family": "machinist",
       "set": "machinist.rare",
       "quality": "rare",
@@ -6664,7 +6664,7 @@
     },
     "wear.gloves.machinist.superior": {
       "slot": "gloves",
-      "label": "Machinist gauntlets (superior)",
+      "label": "Machinist gauntlets Mk 4",
       "family": "machinist",
       "set": "machinist.superior",
       "quality": "superior",
@@ -6698,7 +6698,7 @@
     },
     "wear.gloves.machinist.uncommon": {
       "slot": "gloves",
-      "label": "Machinist gauntlets (uncommon)",
+      "label": "Machinist gauntlets Mk 2",
       "family": "machinist",
       "set": "machinist.uncommon",
       "quality": "uncommon",
@@ -6731,7 +6731,7 @@
     },
     "wear.gloves.regent.common": {
       "slot": "gloves",
-      "label": "Regent dress gloves (common)",
+      "label": "Regent dress gloves Mk 1",
       "family": "regent",
       "set": "regent.common",
       "quality": "common",
@@ -6762,7 +6762,7 @@
     },
     "wear.gloves.regent.rare": {
       "slot": "gloves",
-      "label": "Regent dress gloves (rare)",
+      "label": "Regent dress gloves Mk 3",
       "family": "regent",
       "set": "regent.rare",
       "quality": "rare",
@@ -6795,7 +6795,7 @@
     },
     "wear.gloves.regent.superior": {
       "slot": "gloves",
-      "label": "Regent dress gloves (superior)",
+      "label": "Regent dress gloves Mk 4",
       "family": "regent",
       "set": "regent.superior",
       "quality": "superior",
@@ -6829,7 +6829,7 @@
     },
     "wear.gloves.regent.uncommon": {
       "slot": "gloves",
-      "label": "Regent dress gloves (uncommon)",
+      "label": "Regent dress gloves Mk 2",
       "family": "regent",
       "set": "regent.uncommon",
       "quality": "uncommon",
@@ -6861,7 +6861,7 @@
     },
     "wear.gloves.skyhand.common": {
       "slot": "gloves",
-      "label": "Skyhand thin gloves (common)",
+      "label": "Skyhand thin gloves Mk 1",
       "family": "skyhand",
       "set": "skyhand.common",
       "quality": "common",
@@ -6892,7 +6892,7 @@
     },
     "wear.gloves.skyhand.rare": {
       "slot": "gloves",
-      "label": "Skyhand thin gloves (rare)",
+      "label": "Skyhand thin gloves Mk 3",
       "family": "skyhand",
       "set": "skyhand.rare",
       "quality": "rare",
@@ -6925,7 +6925,7 @@
     },
     "wear.gloves.skyhand.superior": {
       "slot": "gloves",
-      "label": "Skyhand thin gloves (superior)",
+      "label": "Skyhand thin gloves Mk 4",
       "family": "skyhand",
       "set": "skyhand.superior",
       "quality": "superior",
@@ -6959,7 +6959,7 @@
     },
     "wear.gloves.skyhand.uncommon": {
       "slot": "gloves",
-      "label": "Skyhand thin gloves (uncommon)",
+      "label": "Skyhand thin gloves Mk 2",
       "family": "skyhand",
       "set": "skyhand.uncommon",
       "quality": "uncommon",
@@ -6992,7 +6992,7 @@
     },
     "wear.gloves.undercity.common": {
       "slot": "gloves",
-      "label": "Undercity taped gloves (common)",
+      "label": "Undercity taped gloves Mk 1",
       "family": "undercity",
       "set": "undercity.common",
       "quality": "common",
@@ -7025,7 +7025,7 @@
     },
     "wear.gloves.undercity.rare": {
       "slot": "gloves",
-      "label": "Undercity taped gloves (rare)",
+      "label": "Undercity taped gloves Mk 3",
       "family": "undercity",
       "set": "undercity.rare",
       "quality": "rare",
@@ -7060,7 +7060,7 @@
     },
     "wear.gloves.undercity.superior": {
       "slot": "gloves",
-      "label": "Undercity taped gloves (superior)",
+      "label": "Undercity taped gloves Mk 4",
       "family": "undercity",
       "set": "undercity.superior",
       "quality": "superior",
@@ -7096,7 +7096,7 @@
     },
     "wear.gloves.undercity.uncommon": {
       "slot": "gloves",
-      "label": "Undercity taped gloves (uncommon)",
+      "label": "Undercity taped gloves Mk 2",
       "family": "undercity",
       "set": "undercity.uncommon",
       "quality": "uncommon",
@@ -7130,7 +7130,7 @@
     },
     "wear.hat.dockhand.common": {
       "slot": "helmet",
-      "label": "Dockhand knit cap (common)",
+      "label": "Dockhand knit cap Mk 1",
       "family": "dockhand",
       "set": "dockhand.common",
       "quality": "common",
@@ -7157,7 +7157,7 @@
     },
     "wear.hat.dockhand.rare": {
       "slot": "helmet",
-      "label": "Dockhand knit cap (rare)",
+      "label": "Dockhand knit cap Mk 3",
       "family": "dockhand",
       "set": "dockhand.rare",
       "quality": "rare",
@@ -7187,7 +7187,7 @@
     },
     "wear.hat.dockhand.superior": {
       "slot": "helmet",
-      "label": "Dockhand knit cap (superior)",
+      "label": "Dockhand knit cap Mk 4",
       "family": "dockhand",
       "set": "dockhand.superior",
       "quality": "superior",
@@ -7218,7 +7218,7 @@
     },
     "wear.hat.dockhand.uncommon": {
       "slot": "helmet",
-      "label": "Dockhand knit cap (uncommon)",
+      "label": "Dockhand knit cap Mk 2",
       "family": "dockhand",
       "set": "dockhand.uncommon",
       "quality": "uncommon",
@@ -7246,7 +7246,7 @@
     },
     "wear.hat.drifter.common": {
       "slot": "helmet",
-      "label": "Drifter wide hat (common)",
+      "label": "Drifter wide hat Mk 1",
       "family": "drifter",
       "set": "drifter.common",
       "quality": "common",
@@ -7274,7 +7274,7 @@
     },
     "wear.hat.drifter.rare": {
       "slot": "helmet",
-      "label": "Drifter wide hat (rare)",
+      "label": "Drifter wide hat Mk 3",
       "family": "drifter",
       "set": "drifter.rare",
       "quality": "rare",
@@ -7303,7 +7303,7 @@
     },
     "wear.hat.drifter.superior": {
       "slot": "helmet",
-      "label": "Drifter wide hat (superior)",
+      "label": "Drifter wide hat Mk 4",
       "family": "drifter",
       "set": "drifter.superior",
       "quality": "superior",
@@ -7333,7 +7333,7 @@
     },
     "wear.hat.drifter.uncommon": {
       "slot": "helmet",
-      "label": "Drifter wide hat (uncommon)",
+      "label": "Drifter wide hat Mk 2",
       "family": "drifter",
       "set": "drifter.uncommon",
       "quality": "uncommon",
@@ -7361,7 +7361,7 @@
     },
     "wear.hat.fieldhand.common": {
       "slot": "helmet",
-      "label": "Fieldhand sun hat (common)",
+      "label": "Fieldhand sun hat Mk 1",
       "family": "fieldhand",
       "set": "fieldhand.common",
       "quality": "common",
@@ -7389,7 +7389,7 @@
     },
     "wear.hat.fieldhand.rare": {
       "slot": "helmet",
-      "label": "Fieldhand sun hat (rare)",
+      "label": "Fieldhand sun hat Mk 3",
       "family": "fieldhand",
       "set": "fieldhand.rare",
       "quality": "rare",
@@ -7418,7 +7418,7 @@
     },
     "wear.hat.fieldhand.superior": {
       "slot": "helmet",
-      "label": "Fieldhand sun hat (superior)",
+      "label": "Fieldhand sun hat Mk 4",
       "family": "fieldhand",
       "set": "fieldhand.superior",
       "quality": "superior",
@@ -7448,7 +7448,7 @@
     },
     "wear.hat.fieldhand.uncommon": {
       "slot": "helmet",
-      "label": "Fieldhand sun hat (uncommon)",
+      "label": "Fieldhand sun hat Mk 2",
       "family": "fieldhand",
       "set": "fieldhand.uncommon",
       "quality": "uncommon",
@@ -7476,7 +7476,7 @@
     },
     "wear.hat.layover.common": {
       "slot": "helmet",
-      "label": "Layover bucket hat (common)",
+      "label": "Layover bucket hat Mk 1",
       "family": "layover",
       "set": "layover.common",
       "quality": "common",
@@ -7503,7 +7503,7 @@
     },
     "wear.hat.layover.rare": {
       "slot": "helmet",
-      "label": "Layover bucket hat (rare)",
+      "label": "Layover bucket hat Mk 3",
       "family": "layover",
       "set": "layover.rare",
       "quality": "rare",
@@ -7533,7 +7533,7 @@
     },
     "wear.hat.layover.superior": {
       "slot": "helmet",
-      "label": "Layover bucket hat (superior)",
+      "label": "Layover bucket hat Mk 4",
       "family": "layover",
       "set": "layover.superior",
       "quality": "superior",
@@ -7564,7 +7564,7 @@
     },
     "wear.hat.layover.uncommon": {
       "slot": "helmet",
-      "label": "Layover bucket hat (uncommon)",
+      "label": "Layover bucket hat Mk 2",
       "family": "layover",
       "set": "layover.uncommon",
       "quality": "uncommon",
@@ -7593,7 +7593,7 @@
     },
     "wear.hat.machinist.common": {
       "slot": "helmet",
-      "label": "Machinist eared cap (common)",
+      "label": "Machinist eared cap Mk 1",
       "family": "machinist",
       "set": "machinist.common",
       "quality": "common",
@@ -7621,7 +7621,7 @@
     },
     "wear.hat.machinist.rare": {
       "slot": "helmet",
-      "label": "Machinist eared cap (rare)",
+      "label": "Machinist eared cap Mk 3",
       "family": "machinist",
       "set": "machinist.rare",
       "quality": "rare",
@@ -7651,7 +7651,7 @@
     },
     "wear.hat.machinist.superior": {
       "slot": "helmet",
-      "label": "Machinist eared cap (superior)",
+      "label": "Machinist eared cap Mk 4",
       "family": "machinist",
       "set": "machinist.superior",
       "quality": "superior",
@@ -7683,7 +7683,7 @@
     },
     "wear.hat.machinist.uncommon": {
       "slot": "helmet",
-      "label": "Machinist eared cap (uncommon)",
+      "label": "Machinist eared cap Mk 2",
       "family": "machinist",
       "set": "machinist.uncommon",
       "quality": "uncommon",
@@ -7712,7 +7712,7 @@
     },
     "wear.hat.regent.common": {
       "slot": "helmet",
-      "label": "Regent side cap (common)",
+      "label": "Regent side cap Mk 1",
       "family": "regent",
       "set": "regent.common",
       "quality": "common",
@@ -7739,7 +7739,7 @@
     },
     "wear.hat.regent.rare": {
       "slot": "helmet",
-      "label": "Regent side cap (rare)",
+      "label": "Regent side cap Mk 3",
       "family": "regent",
       "set": "regent.rare",
       "quality": "rare",
@@ -7768,7 +7768,7 @@
     },
     "wear.hat.regent.superior": {
       "slot": "helmet",
-      "label": "Regent side cap (superior)",
+      "label": "Regent side cap Mk 4",
       "family": "regent",
       "set": "regent.superior",
       "quality": "superior",
@@ -7799,7 +7799,7 @@
     },
     "wear.hat.regent.uncommon": {
       "slot": "helmet",
-      "label": "Regent side cap (uncommon)",
+      "label": "Regent side cap Mk 2",
       "family": "regent",
       "set": "regent.uncommon",
       "quality": "uncommon",
@@ -7827,7 +7827,7 @@
     },
     "wear.hat.shoreleave.common": {
       "slot": "helmet",
-      "label": "Shoreleave sun visor (common)",
+      "label": "Shoreleave sun visor Mk 1",
       "family": "shoreleave",
       "set": "shoreleave.common",
       "quality": "common",
@@ -7855,7 +7855,7 @@
     },
     "wear.hat.shoreleave.rare": {
       "slot": "helmet",
-      "label": "Shoreleave sun visor (rare)",
+      "label": "Shoreleave sun visor Mk 3",
       "family": "shoreleave",
       "set": "shoreleave.rare",
       "quality": "rare",
@@ -7885,7 +7885,7 @@
     },
     "wear.hat.shoreleave.superior": {
       "slot": "helmet",
-      "label": "Shoreleave sun visor (superior)",
+      "label": "Shoreleave sun visor Mk 4",
       "family": "shoreleave",
       "set": "shoreleave.superior",
       "quality": "superior",
@@ -7916,7 +7916,7 @@
     },
     "wear.hat.shoreleave.uncommon": {
       "slot": "helmet",
-      "label": "Shoreleave sun visor (uncommon)",
+      "label": "Shoreleave sun visor Mk 2",
       "family": "shoreleave",
       "set": "shoreleave.uncommon",
       "quality": "uncommon",
@@ -7945,7 +7945,7 @@
     },
     "wear.hat.skyhand.common": {
       "slot": "helmet",
-      "label": "Skyhand headset cap (common)",
+      "label": "Skyhand headset cap Mk 1",
       "family": "skyhand",
       "set": "skyhand.common",
       "quality": "common",
@@ -7974,7 +7974,7 @@
     },
     "wear.hat.skyhand.rare": {
       "slot": "helmet",
-      "label": "Skyhand headset cap (rare)",
+      "label": "Skyhand headset cap Mk 3",
       "family": "skyhand",
       "set": "skyhand.rare",
       "quality": "rare",
@@ -8005,7 +8005,7 @@
     },
     "wear.hat.skyhand.superior": {
       "slot": "helmet",
-      "label": "Skyhand headset cap (superior)",
+      "label": "Skyhand headset cap Mk 4",
       "family": "skyhand",
       "set": "skyhand.superior",
       "quality": "superior",
@@ -8037,7 +8037,7 @@
     },
     "wear.hat.skyhand.uncommon": {
       "slot": "helmet",
-      "label": "Skyhand headset cap (uncommon)",
+      "label": "Skyhand headset cap Mk 2",
       "family": "skyhand",
       "set": "skyhand.uncommon",
       "quality": "uncommon",
@@ -8067,7 +8067,7 @@
     },
     "wear.hat.undercity.common": {
       "slot": "helmet",
-      "label": "Undercity half hood (common)",
+      "label": "Undercity half hood Mk 1",
       "family": "undercity",
       "set": "undercity.common",
       "quality": "common",
@@ -8095,7 +8095,7 @@
     },
     "wear.hat.undercity.rare": {
       "slot": "helmet",
-      "label": "Undercity half hood (rare)",
+      "label": "Undercity half hood Mk 3",
       "family": "undercity",
       "set": "undercity.rare",
       "quality": "rare",
@@ -8125,7 +8125,7 @@
     },
     "wear.hat.undercity.superior": {
       "slot": "helmet",
-      "label": "Undercity half hood (superior)",
+      "label": "Undercity half hood Mk 4",
       "family": "undercity",
       "set": "undercity.superior",
       "quality": "superior",
@@ -8156,7 +8156,7 @@
     },
     "wear.hat.undercity.uncommon": {
       "slot": "helmet",
-      "label": "Undercity half hood (uncommon)",
+      "label": "Undercity half hood Mk 2",
       "family": "undercity",
       "set": "undercity.uncommon",
       "quality": "uncommon",
@@ -8185,7 +8185,7 @@
     },
     "wear.kilt.regent.common": {
       "slot": "legs",
-      "label": "Regent pleated kilt (common)",
+      "label": "Regent pleated kilt Mk 1",
       "family": "regent_kilt",
       "set": "regent_kilt.common",
       "quality": "common",
@@ -8218,7 +8218,7 @@
     },
     "wear.kilt.regent.rare": {
       "slot": "legs",
-      "label": "Regent pleated kilt (rare)",
+      "label": "Regent pleated kilt Mk 3",
       "family": "regent_kilt",
       "set": "regent_kilt.rare",
       "quality": "rare",
@@ -8254,7 +8254,7 @@
     },
     "wear.kilt.regent.superior": {
       "slot": "legs",
-      "label": "Regent pleated kilt (superior)",
+      "label": "Regent pleated kilt Mk 4",
       "family": "regent_kilt",
       "set": "regent_kilt.superior",
       "quality": "superior",
@@ -8291,7 +8291,7 @@
     },
     "wear.kilt.regent.uncommon": {
       "slot": "legs",
-      "label": "Regent pleated kilt (uncommon)",
+      "label": "Regent pleated kilt Mk 2",
       "family": "regent_kilt",
       "set": "regent_kilt.uncommon",
       "quality": "uncommon",
@@ -8326,7 +8326,7 @@
     },
     "wear.legs.dockhand.common": {
       "slot": "legs",
-      "label": "Dockhand cargo trousers (common)",
+      "label": "Dockhand cargo trousers Mk 1",
       "family": "dockhand",
       "set": "dockhand.common",
       "quality": "common",
@@ -8358,7 +8358,7 @@
     },
     "wear.legs.dockhand.rare": {
       "slot": "legs",
-      "label": "Dockhand cargo trousers (rare)",
+      "label": "Dockhand cargo trousers Mk 3",
       "family": "dockhand",
       "set": "dockhand.rare",
       "quality": "rare",
@@ -8393,7 +8393,7 @@
     },
     "wear.legs.dockhand.superior": {
       "slot": "legs",
-      "label": "Dockhand cargo trousers (superior)",
+      "label": "Dockhand cargo trousers Mk 4",
       "family": "dockhand",
       "set": "dockhand.superior",
       "quality": "superior",
@@ -8429,7 +8429,7 @@
     },
     "wear.legs.dockhand.uncommon": {
       "slot": "legs",
-      "label": "Dockhand cargo trousers (uncommon)",
+      "label": "Dockhand cargo trousers Mk 2",
       "family": "dockhand",
       "set": "dockhand.uncommon",
       "quality": "uncommon",
@@ -8463,7 +8463,7 @@
     },
     "wear.legs.drifter.common": {
       "slot": "legs",
-      "label": "Drifter patched trousers (common)",
+      "label": "Drifter patched trousers Mk 1",
       "family": "drifter",
       "set": "drifter.common",
       "quality": "common",
@@ -8497,7 +8497,7 @@
     },
     "wear.legs.drifter.rare": {
       "slot": "legs",
-      "label": "Drifter patched trousers (rare)",
+      "label": "Drifter patched trousers Mk 3",
       "family": "drifter",
       "set": "drifter.rare",
       "quality": "rare",
@@ -8533,7 +8533,7 @@
     },
     "wear.legs.drifter.superior": {
       "slot": "legs",
-      "label": "Drifter patched trousers (superior)",
+      "label": "Drifter patched trousers Mk 4",
       "family": "drifter",
       "set": "drifter.superior",
       "quality": "superior",
@@ -8570,7 +8570,7 @@
     },
     "wear.legs.drifter.uncommon": {
       "slot": "legs",
-      "label": "Drifter patched trousers (uncommon)",
+      "label": "Drifter patched trousers Mk 2",
       "family": "drifter",
       "set": "drifter.uncommon",
       "quality": "uncommon",
@@ -8605,7 +8605,7 @@
     },
     "wear.legs.fieldhand.common": {
       "slot": "legs",
-      "label": "Fieldhand dungarees (common)",
+      "label": "Fieldhand dungarees Mk 1",
       "family": "fieldhand",
       "set": "fieldhand.common",
       "quality": "common",
@@ -8637,7 +8637,7 @@
     },
     "wear.legs.fieldhand.rare": {
       "slot": "legs",
-      "label": "Fieldhand dungarees (rare)",
+      "label": "Fieldhand dungarees Mk 3",
       "family": "fieldhand",
       "set": "fieldhand.rare",
       "quality": "rare",
@@ -8672,7 +8672,7 @@
     },
     "wear.legs.fieldhand.superior": {
       "slot": "legs",
-      "label": "Fieldhand dungarees (superior)",
+      "label": "Fieldhand dungarees Mk 4",
       "family": "fieldhand",
       "set": "fieldhand.superior",
       "quality": "superior",
@@ -8708,7 +8708,7 @@
     },
     "wear.legs.fieldhand.uncommon": {
       "slot": "legs",
-      "label": "Fieldhand dungarees (uncommon)",
+      "label": "Fieldhand dungarees Mk 2",
       "family": "fieldhand",
       "set": "fieldhand.uncommon",
       "quality": "uncommon",
@@ -8741,7 +8741,7 @@
     },
     "wear.legs.gala.common": {
       "slot": "legs",
-      "label": "Gala pleated skirt (common)",
+      "label": "Gala pleated skirt Mk 1",
       "family": "gala",
       "set": "gala.common",
       "quality": "common",
@@ -8773,7 +8773,7 @@
     },
     "wear.legs.gala.rare": {
       "slot": "legs",
-      "label": "Gala pleated skirt (rare)",
+      "label": "Gala pleated skirt Mk 3",
       "family": "gala",
       "set": "gala.rare",
       "quality": "rare",
@@ -8807,7 +8807,7 @@
     },
     "wear.legs.gala.superior": {
       "slot": "legs",
-      "label": "Gala pleated skirt (superior)",
+      "label": "Gala pleated skirt Mk 4",
       "family": "gala",
       "set": "gala.superior",
       "quality": "superior",
@@ -8842,7 +8842,7 @@
     },
     "wear.legs.gala.uncommon": {
       "slot": "legs",
-      "label": "Gala pleated skirt (uncommon)",
+      "label": "Gala pleated skirt Mk 2",
       "family": "gala",
       "set": "gala.uncommon",
       "quality": "uncommon",
@@ -8875,7 +8875,7 @@
     },
     "wear.legs.homeport.common": {
       "slot": "legs",
-      "label": "Homeport long skirt (common)",
+      "label": "Homeport long skirt Mk 1",
       "family": "homeport",
       "set": "homeport.common",
       "quality": "common",
@@ -8907,7 +8907,7 @@
     },
     "wear.legs.homeport.rare": {
       "slot": "legs",
-      "label": "Homeport long skirt (rare)",
+      "label": "Homeport long skirt Mk 3",
       "family": "homeport",
       "set": "homeport.rare",
       "quality": "rare",
@@ -8941,7 +8941,7 @@
     },
     "wear.legs.homeport.superior": {
       "slot": "legs",
-      "label": "Homeport long skirt (superior)",
+      "label": "Homeport long skirt Mk 4",
       "family": "homeport",
       "set": "homeport.superior",
       "quality": "superior",
@@ -8976,7 +8976,7 @@
     },
     "wear.legs.homeport.uncommon": {
       "slot": "legs",
-      "label": "Homeport long skirt (uncommon)",
+      "label": "Homeport long skirt Mk 2",
       "family": "homeport",
       "set": "homeport.uncommon",
       "quality": "uncommon",
@@ -9009,7 +9009,7 @@
     },
     "wear.legs.layover.common": {
       "slot": "legs",
-      "label": "Layover joggers (common)",
+      "label": "Layover joggers Mk 1",
       "family": "layover",
       "set": "layover.common",
       "quality": "common",
@@ -9043,7 +9043,7 @@
     },
     "wear.legs.layover.rare": {
       "slot": "legs",
-      "label": "Layover joggers (rare)",
+      "label": "Layover joggers Mk 3",
       "family": "layover",
       "set": "layover.rare",
       "quality": "rare",
@@ -9078,7 +9078,7 @@
     },
     "wear.legs.layover.superior": {
       "slot": "legs",
-      "label": "Layover joggers (superior)",
+      "label": "Layover joggers Mk 4",
       "family": "layover",
       "set": "layover.superior",
       "quality": "superior",
@@ -9114,7 +9114,7 @@
     },
     "wear.legs.layover.uncommon": {
       "slot": "legs",
-      "label": "Layover joggers (uncommon)",
+      "label": "Layover joggers Mk 2",
       "family": "layover",
       "set": "layover.uncommon",
       "quality": "uncommon",
@@ -9148,7 +9148,7 @@
     },
     "wear.legs.regent.common": {
       "slot": "legs",
-      "label": "Regent dress trousers (common)",
+      "label": "Regent dress trousers Mk 1",
       "family": "regent",
       "set": "regent.common",
       "quality": "common",
@@ -9180,7 +9180,7 @@
     },
     "wear.legs.regent.rare": {
       "slot": "legs",
-      "label": "Regent dress trousers (rare)",
+      "label": "Regent dress trousers Mk 3",
       "family": "regent",
       "set": "regent.rare",
       "quality": "rare",
@@ -9215,7 +9215,7 @@
     },
     "wear.legs.regent.superior": {
       "slot": "legs",
-      "label": "Regent dress trousers (superior)",
+      "label": "Regent dress trousers Mk 4",
       "family": "regent",
       "set": "regent.superior",
       "quality": "superior",
@@ -9251,7 +9251,7 @@
     },
     "wear.legs.regent.uncommon": {
       "slot": "legs",
-      "label": "Regent dress trousers (uncommon)",
+      "label": "Regent dress trousers Mk 2",
       "family": "regent",
       "set": "regent.uncommon",
       "quality": "uncommon",
@@ -9284,7 +9284,7 @@
     },
     "wear.legs.shoreleave.common": {
       "slot": "legs",
-      "label": "Shoreleave wrap (common)",
+      "label": "Shoreleave wrap Mk 1",
       "family": "shoreleave",
       "set": "shoreleave.common",
       "quality": "common",
@@ -9316,7 +9316,7 @@
     },
     "wear.legs.shoreleave.rare": {
       "slot": "legs",
-      "label": "Shoreleave wrap (rare)",
+      "label": "Shoreleave wrap Mk 3",
       "family": "shoreleave",
       "set": "shoreleave.rare",
       "quality": "rare",
@@ -9350,7 +9350,7 @@
     },
     "wear.legs.shoreleave.superior": {
       "slot": "legs",
-      "label": "Shoreleave wrap (superior)",
+      "label": "Shoreleave wrap Mk 4",
       "family": "shoreleave",
       "set": "shoreleave.superior",
       "quality": "superior",
@@ -9385,7 +9385,7 @@
     },
     "wear.legs.shoreleave.uncommon": {
       "slot": "legs",
-      "label": "Shoreleave wrap (uncommon)",
+      "label": "Shoreleave wrap Mk 2",
       "family": "shoreleave",
       "set": "shoreleave.uncommon",
       "quality": "uncommon",
@@ -9418,7 +9418,7 @@
     },
     "wear.legs.undercity.common": {
       "slot": "legs",
-      "label": "Undercity torn kilt (common)",
+      "label": "Undercity torn kilt Mk 1",
       "family": "undercity",
       "set": "undercity.common",
       "quality": "common",
@@ -9452,7 +9452,7 @@
     },
     "wear.legs.undercity.rare": {
       "slot": "legs",
-      "label": "Undercity torn kilt (rare)",
+      "label": "Undercity torn kilt Mk 3",
       "family": "undercity",
       "set": "undercity.rare",
       "quality": "rare",
@@ -9488,7 +9488,7 @@
     },
     "wear.legs.undercity.superior": {
       "slot": "legs",
-      "label": "Undercity torn kilt (superior)",
+      "label": "Undercity torn kilt Mk 4",
       "family": "undercity",
       "set": "undercity.superior",
       "quality": "superior",
@@ -9525,7 +9525,7 @@
     },
     "wear.legs.undercity.uncommon": {
       "slot": "legs",
-      "label": "Undercity torn kilt (uncommon)",
+      "label": "Undercity torn kilt Mk 2",
       "family": "undercity",
       "set": "undercity.uncommon",
       "quality": "uncommon",
@@ -9560,7 +9560,7 @@
     },
     "wear.neck.drifter.common": {
       "slot": "neck",
-      "label": "Drifter neck cloth (common)",
+      "label": "Drifter neck cloth Mk 1",
       "family": "drifter",
       "set": "drifter.common",
       "quality": "common",
@@ -9586,7 +9586,7 @@
     },
     "wear.neck.drifter.rare": {
       "slot": "neck",
-      "label": "Drifter neck cloth (rare)",
+      "label": "Drifter neck cloth Mk 3",
       "family": "drifter",
       "set": "drifter.rare",
       "quality": "rare",
@@ -9613,7 +9613,7 @@
     },
     "wear.neck.drifter.superior": {
       "slot": "neck",
-      "label": "Drifter neck cloth (superior)",
+      "label": "Drifter neck cloth Mk 4",
       "family": "drifter",
       "set": "drifter.superior",
       "quality": "superior",
@@ -9641,7 +9641,7 @@
     },
     "wear.neck.drifter.uncommon": {
       "slot": "neck",
-      "label": "Drifter neck cloth (uncommon)",
+      "label": "Drifter neck cloth Mk 2",
       "family": "drifter",
       "set": "drifter.uncommon",
       "quality": "uncommon",
@@ -9668,7 +9668,7 @@
     },
     "wear.scarf.layover.common": {
       "slot": "neck",
-      "label": "Layover wrap scarf (common)",
+      "label": "Layover wrap scarf Mk 1",
       "family": "layover",
       "set": "layover.common",
       "quality": "common",
@@ -9694,7 +9694,7 @@
     },
     "wear.scarf.layover.rare": {
       "slot": "neck",
-      "label": "Layover wrap scarf (rare)",
+      "label": "Layover wrap scarf Mk 3",
       "family": "layover",
       "set": "layover.rare",
       "quality": "rare",
@@ -9722,7 +9722,7 @@
     },
     "wear.scarf.layover.superior": {
       "slot": "neck",
-      "label": "Layover wrap scarf (superior)",
+      "label": "Layover wrap scarf Mk 4",
       "family": "layover",
       "set": "layover.superior",
       "quality": "superior",
@@ -9751,7 +9751,7 @@
     },
     "wear.scarf.layover.uncommon": {
       "slot": "neck",
-      "label": "Layover wrap scarf (uncommon)",
+      "label": "Layover wrap scarf Mk 2",
       "family": "layover",
       "set": "layover.uncommon",
       "quality": "uncommon",
@@ -9779,7 +9779,7 @@
     },
     "wear.shawl.homeport.common": {
       "slot": "neck",
-      "label": "Homeport shawl (common)",
+      "label": "Homeport shawl Mk 1",
       "family": "homeport",
       "set": "homeport.common",
       "quality": "common",
@@ -9805,7 +9805,7 @@
     },
     "wear.shawl.homeport.rare": {
       "slot": "neck",
-      "label": "Homeport shawl (rare)",
+      "label": "Homeport shawl Mk 3",
       "family": "homeport",
       "set": "homeport.rare",
       "quality": "rare",
@@ -9834,7 +9834,7 @@
     },
     "wear.shawl.homeport.superior": {
       "slot": "neck",
-      "label": "Homeport shawl (superior)",
+      "label": "Homeport shawl Mk 4",
       "family": "homeport",
       "set": "homeport.superior",
       "quality": "superior",
@@ -9864,7 +9864,7 @@
     },
     "wear.shawl.homeport.uncommon": {
       "slot": "neck",
-      "label": "Homeport shawl (uncommon)",
+      "label": "Homeport shawl Mk 2",
       "family": "homeport",
       "set": "homeport.uncommon",
       "quality": "uncommon",

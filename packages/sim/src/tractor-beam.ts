@@ -1,5 +1,6 @@
 /**
- * Pure deterministic personal tractor beam physics and snap rules (issue #186).
+ * Pure deterministic tractor beam physics and snap rules (issue #186). The limits are those of the
+ * personal beam unless a caller brings its own, as a station's cargo bay does (#490).
  *
  * No database or world-adapter dependencies: validates target engagement range
  * and mass caps, steps critically-damped pull motion with finite/speed clamping,
@@ -31,6 +32,19 @@ export const TRACTOR_BEAM_LIMITS = {
   /** Upper bound for a single integration sub-step (seconds). */
   maxDtSec: 0.25,
 } as const;
+
+/** The limits of one kind of beam. */
+export type TractorBeamLimits = Pick<
+  Record<keyof typeof TRACTOR_BEAM_LIMITS, number>,
+  | "maxRangeM"
+  | "maxTargetMassKg"
+  | "pullSpeedMps"
+  | "springStiffness"
+  | "springDamping"
+  | "settleDistanceM"
+  | "settleSpeedMps"
+  | "maxDtSec"
+>;
 
 export const TRACTOR_TARGET_KINDS = [
   "cargo_crate",
@@ -91,13 +105,14 @@ function normalizeVec3(v: TractorVec3): TractorVec3Exact | undefined {
 }
 
 /**
- * Evaluate whether a personal tractor beam can engage (or maintain hold on) a target
+ * Evaluate whether a tractor beam can engage (or maintain hold on) a target
  * at `targetPos` with `targetMassKg` from `actorPos`.
  */
 export function evaluateTractorEngage(
   actorPos: TractorVec3,
   targetPos: TractorVec3,
   targetMassKg: number,
+  limits: TractorBeamLimits = TRACTOR_BEAM_LIMITS,
 ): TractorEngageEvaluation {
   const actor = normalizeVec3(actorPos);
   const target = normalizeVec3(targetPos);
@@ -115,10 +130,10 @@ export function evaluateTractorEngage(
   if (!Number.isFinite(targetMassKg) || targetMassKg < 0)
     return { ok: false, distanceM, reason: "invalid_mass" };
 
-  if (distanceM > TRACTOR_BEAM_LIMITS.maxRangeM + EPSILON)
+  if (distanceM > limits.maxRangeM + EPSILON)
     return { ok: false, distanceM, reason: "out_of_range" };
 
-  if (targetMassKg > TRACTOR_BEAM_LIMITS.maxTargetMassKg + EPSILON)
+  if (targetMassKg > limits.maxTargetMassKg + EPSILON)
     return { ok: false, distanceM, reason: "mass_exceeded" };
 
   return { ok: true, distanceM };
@@ -126,13 +141,14 @@ export function evaluateTractorEngage(
 
 /**
  * Deterministic spring-damped pull step toward `targetHoldPos` with finite validation
- * and speed clamping to `TRACTOR_BEAM_LIMITS.pullSpeedMps`.
+ * and speed clamping to `limits.pullSpeedMps`.
  */
 export function stepTractorPull(
   currentPos: TractorVec3,
   currentVel: TractorVec3,
   targetHoldPos: TractorVec3,
   dtSec: number,
+  limits: TractorBeamLimits = TRACTOR_BEAM_LIMITS,
 ): TractorPullStepResult {
   const pos = normalizeVec3(currentPos);
   const vel = normalizeVec3(currentVel);
@@ -152,15 +168,11 @@ export function stepTractorPull(
       vel,
       distanceM: dist0,
       settled:
-        dist0 <= TRACTOR_BEAM_LIMITS.settleDistanceM &&
-        speed0 <= TRACTOR_BEAM_LIMITS.settleSpeedMps,
+        dist0 <= limits.settleDistanceM && speed0 <= limits.settleSpeedMps,
     };
   }
 
-  if (
-    dist0 <= TRACTOR_BEAM_LIMITS.settleDistanceM &&
-    speed0 <= TRACTOR_BEAM_LIMITS.settleSpeedMps
-  ) {
+  if (dist0 <= limits.settleDistanceM && speed0 <= limits.settleSpeedMps) {
     return {
       pos: hold,
       vel: { x: 0, y: 0, z: 0 },
@@ -169,24 +181,18 @@ export function stepTractorPull(
     };
   }
 
-  const dt = Math.min(dtSec, TRACTOR_BEAM_LIMITS.maxDtSec);
-  const ax =
-    TRACTOR_BEAM_LIMITS.springStiffness * dx0 -
-    TRACTOR_BEAM_LIMITS.springDamping * vel.x;
-  const ay =
-    TRACTOR_BEAM_LIMITS.springStiffness * dy0 -
-    TRACTOR_BEAM_LIMITS.springDamping * vel.y;
-  const az =
-    TRACTOR_BEAM_LIMITS.springStiffness * dz0 -
-    TRACTOR_BEAM_LIMITS.springDamping * vel.z;
+  const dt = Math.min(dtSec, limits.maxDtSec);
+  const ax = limits.springStiffness * dx0 - limits.springDamping * vel.x;
+  const ay = limits.springStiffness * dy0 - limits.springDamping * vel.y;
+  const az = limits.springStiffness * dz0 - limits.springDamping * vel.z;
 
   let nvx = vel.x + ax * dt;
   let nvy = vel.y + ay * dt;
   let nvz = vel.z + az * dt;
 
   const nextSpeed = Math.hypot(nvx, nvy, nvz);
-  if (nextSpeed > TRACTOR_BEAM_LIMITS.pullSpeedMps) {
-    const scale = TRACTOR_BEAM_LIMITS.pullSpeedMps / nextSpeed;
+  if (nextSpeed > limits.pullSpeedMps) {
+    const scale = limits.pullSpeedMps / nextSpeed;
     nvx *= scale;
     nvy *= scale;
     nvz *= scale;
@@ -198,10 +204,7 @@ export function stepTractorPull(
 
   const remDist = Math.hypot(hold.x - nx, hold.y - ny, hold.z - nz);
   const remSpeed = Math.hypot(nvx, nvy, nvz);
-  if (
-    remDist <= TRACTOR_BEAM_LIMITS.settleDistanceM &&
-    remSpeed <= TRACTOR_BEAM_LIMITS.settleSpeedMps
-  ) {
+  if (remDist <= limits.settleDistanceM && remSpeed <= limits.settleSpeedMps) {
     return {
       pos: hold,
       vel: { x: 0, y: 0, z: 0 },

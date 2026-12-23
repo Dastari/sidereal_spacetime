@@ -24,8 +24,11 @@ import {
   deedPays,
   levelProgress,
   payDeed,
+  PAST_PAY_DAYS,
   talentRefusal,
   type CharacterEffects,
+  type PastPay,
+  type PayState,
 } from "@sidereal/sim/progression";
 import { activeCharacterFor } from "./active-character";
 import { serviceStation } from "./ship-service-station";
@@ -88,19 +91,9 @@ export function payExperience(ctx: Context, characterId: string, deed: Deed) {
     !deedPays(Number(receipt.paidMicros / 1000n), nowMs, deed.everyMs)
   )
     return 0;
-  const row =
-    ctx.db.characterProgress.characterId.find(characterId) ??
-    freshProgress(characterId);
+  const { row, state } = payStateOf(ctx, characterId);
   const paid = payDeed(
-    row.gainSequence === 0n
-      ? { ...FRESH_PAY, experience: Number(row.experience) }
-      : {
-          experience: Number(row.experience),
-          day: row.day,
-          dayBonus: row.dayBonus,
-          hourStartMs: Number(row.hourStartMicros / 1000n),
-          hourPaid: row.hourPaid,
-        },
+    state,
     deed.amount,
     nowMs,
     // A first visit cannot be repeated, so it needs no hourly limit.
@@ -117,26 +110,62 @@ export function payExperience(ctx: Context, characterId: string, deed: Deed) {
     if (receipt) ctx.db.progressReceipt.key.update(next);
     else ctx.db.progressReceipt.insert(next);
   }
+  writePay(ctx, row, state, paid.state, deed, paid.earned, paid.bonus);
+  return paid.earned;
+}
+
+function payStateOf(ctx: Context, characterId: string) {
+  const row =
+    ctx.db.characterProgress.characterId.find(characterId) ??
+    freshProgress(characterId);
+  const past = ctx.db.characterPastPay?.characterId.find(characterId);
+  const state: PayState =
+    row.gainSequence === 0n
+      ? { ...FRESH_PAY, experience: Number(row.experience) }
+      : {
+          experience: Number(row.experience),
+          day: row.day,
+          dayBonus: row.dayBonus,
+          hourStartMs: Number(row.hourStartMicros / 1000n),
+          hourPaid: row.hourPaid,
+          past: past ? (JSON.parse(past.pastJson) as PastPay) : undefined,
+        };
+  return { row, state };
+}
+/** Everything a payment writes: progress with its message, the skill, and earlier hours if changed. */
+function writePay(
+  ctx: Context,
+  row: ProgressRow,
+  before: PayState,
+  after: PayState,
+  deed: Pick<Deed, "name" | "skill">,
+  earned: number,
+  bonus: number,
+) {
+  const { characterId } = row;
   writeProgress(ctx, {
     ...row,
-    experience: BigInt(paid.state.experience),
-    day: paid.state.day,
-    dayBonus: paid.state.dayBonus,
-    hourStartMicros: BigInt(paid.state.hourStartMs) * 1000n,
-    hourPaid: paid.state.hourPaid,
+    experience: BigInt(after.experience),
+    day: after.day,
+    dayBonus: after.dayBonus,
+    hourStartMicros: BigInt(after.hourStartMs) * 1000n,
+    hourPaid: after.hourPaid,
     gainSequence: row.gainSequence + 1n,
     gainDeed: deed.name,
     gainSkill: deed.skill,
-    gainAmount: paid.earned + paid.bonus,
-    gainMicros: now,
+    gainAmount: earned + bonus,
+    gainMicros: ctx.timestamp.microsSinceUnixEpoch,
   });
+  if (after.past && after.past !== before.past && ctx.db.characterPastPay) {
+    const next = { characterId, pastJson: JSON.stringify(after.past) };
+    if (ctx.db.characterPastPay.characterId.find(characterId))
+      ctx.db.characterPastPay.characterId.update(next);
+    else ctx.db.characterPastPay.insert(next);
+  }
   const key = keyOf(characterId, deed.skill);
   const skill = ctx.db.characterSkill.key.find(key);
   const experience = BigInt(
-    Math.min(
-      MAX_SKILL_EXPERIENCE,
-      Number(skill?.experience ?? 0n) + paid.earned,
-    ),
+    Math.min(MAX_SKILL_EXPERIENCE, Number(skill?.experience ?? 0n) + earned),
   );
   if (skill) ctx.db.characterSkill.key.update({ ...skill, experience });
   else
@@ -146,7 +175,6 @@ export function payExperience(ctx: Context, characterId: string, deed: Deed) {
       skill: deed.skill,
       experience,
     });
-  return paid.earned;
 }
 
 const ACTIVITY_STEP_MICROS = 30_000_000n;
@@ -204,6 +232,98 @@ export function payStationVisit(
     key: "station:" + station.stationId,
   });
 }
+
+/**
+ * Batches that machines finished, now or in the past: one entry per hour is enough. The caller
+ * names who loaded the parts and reports each batch once. That character may be off the ship or
+ * logged out by now. Every entry counts towards the hourly limit and the daily bonus of its own
+ * time; one older than `PAST_PAY_DAYS` pays nothing. However many batches, each row is written once.
+ * `seenMicros` is when that character last visited or commanded the machine: what it finished more
+ * than `EXPERIENCE.awayMs` later pays nothing. The goods are not limited.
+ */
+export function payBatches(
+  ctx: Context,
+  characterId: string,
+  recipe: string,
+  name: string,
+  finished: readonly { atMicros: bigint; count: number }[],
+  seenMicros: bigint,
+) {
+  if (!ctx.db.characterProgress || !ctx.db.character.id.find(characterId))
+    return;
+  const now = ctx.timestamp.microsSinceUnixEpoch,
+    dayOf = (ms: number) => Math.floor(ms / 86_400_000),
+    today = dayOf(Number(now / 1000n)),
+    lastMs = Number(seenMicros / 1000n) + EXPERIENCE.awayMs,
+    receiptKey = keyOf(characterId, "recipe:" + recipe),
+    title = name[0]!.toUpperCase() + name.slice(1);
+  const { row, state: before } = payStateOf(ctx, characterId);
+  let state = before,
+    known = !!ctx.db.progressReceipt.key.find(receiptKey),
+    first = false,
+    earned = 0,
+    bonus = 0,
+    batches = 0;
+  const pay = (amount: number, atMs: number) => {
+    const paid = payDeed(state, amount, atMs);
+    state = paid.state;
+    earned += paid.earned;
+    bonus += paid.bonus;
+    return paid.earned;
+  };
+  for (const { atMicros, count } of [...finished].sort((a, b) =>
+    a.atMicros < b.atMicros ? -1 : a.atMicros > b.atMicros ? 1 : 0,
+  )) {
+    const atMs = Number((atMicros < now ? atMicros : now) / 1000n);
+    if (!(count >= 1) || atMs > lastMs || dayOf(atMs) <= today - PAST_PAY_DAYS)
+      continue;
+    let rest = Math.floor(count),
+      paid = 0;
+    if (!known && (paid = pay(EXPERIENCE.firstBatch, atMs))) {
+      known = first = true;
+      rest--;
+    }
+    paid += pay(rest * EXPERIENCE.batch, atMs);
+    if (paid) batches += Math.floor(count);
+  }
+  if (!earned) return;
+  if (first)
+    ctx.db.progressReceipt.insert({
+      key: receiptKey,
+      characterId,
+      deed: "First " + name,
+      paidMicros: now,
+    });
+  writePay(
+    ctx,
+    row,
+    before,
+    state,
+    {
+      name:
+        batches > 1 ? `${title} × ${batches}` : first ? "First " + name : title,
+      skill: "industry",
+    },
+    earned,
+    bonus,
+  );
+}
+/** One batch, finished now. */
+export const payBatch = (
+  ctx: Context,
+  characterId: string,
+  recipe: string,
+  name: string,
+  seenMicros: bigint,
+) =>
+  payBatches(
+    ctx,
+    characterId,
+    recipe,
+    name,
+    [{ atMicros: ctx.timestamp.microsSinceUnixEpoch, count: 1 }],
+    seenMicros,
+  );
 
 /**
  * A ship lost its last reactor to an attacker. Everyone alive and connected aboard the attacker's

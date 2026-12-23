@@ -1,0 +1,149 @@
+/**
+ * Loose furniture of a station plan: what stands where in each room, and the
+ * boxes nobody can walk through. Written by
+ * scripts/art_library/station_furnish/dress.py, which also proves that every
+ * door and every seat can be reached.
+ */
+import keystone from "./station-keystone-furnish.v1.json";
+
+/** Piece, x, y, z in metres of the wing, degrees about Z, fixed paint. */
+export type StationFurnishRow = [
+  piece: string,
+  x: number,
+  y: number,
+  z: number,
+  turnDeg: number,
+  paint?: string,
+];
+/** Middle, width, depth and height in metres of the wing, degrees about Z. */
+export type StationFurnishBlocker = [
+  x: number,
+  y: number,
+  w: number,
+  d: number,
+  heightM: number,
+  turnDeg?: number,
+];
+/** The wall a piece hangs on, by the side of the room in the frame of the wing. */
+export type StationFurnishWall = "n" | "e" | "s" | "w";
+/** A free box for one good on a piece, in the frame of the piece: bottom centre,
+ * degrees about Z, then along, up and out towards the customer. */
+export type StationGoodsSocket = [
+  x: number,
+  y: number,
+  z: number,
+  turnDeg: number,
+  along: number,
+  up: number,
+  out: number,
+  hold?: "upright" | "worn",
+];
+export interface StationFurnish {
+  schema: "sidereal.station-furnish/1";
+  plan: string;
+  revision: number;
+  /** By room id of the plan. */
+  rooms: Record<string, StationFurnishRow[]>;
+  blockers: Record<string, StationFurnishBlocker[]>;
+  /** Pieces that hang on a wall, by their place in `rooms`: they go with it when
+   * it is cut low. */
+  hung: Record<string, Partial<Record<StationFurnishWall, number[]>>>;
+  /** What hides large print on a wall: x0, y0, x1, y1 and top, metres. */
+  high: Record<
+    string,
+    [x0: number, y0: number, x1: number, y1: number, topM: number][]
+  >;
+  /** Places for goods by kind of piece, numbered from 1 as in the kit. */
+  goods: Record<string, StationGoodsSocket[]>;
+}
+
+export const KEYSTONE_FURNISH = keystone as unknown as StationFurnish;
+
+/** The wall that a piece of a room hangs on, by the place of the piece in the list. */
+export function stationFurnishWalls(
+  furnish: StationFurnish | undefined,
+  room: string,
+): ReadonlyMap<number, StationFurnishWall> {
+  const walls = Object.entries(furnish?.hung[room] ?? {}) as [
+    StationFurnishWall,
+    number[],
+  ][];
+  return new Map(
+    walls.flatMap(([wall, rows]) => rows.map((row) => [row, wall] as const)),
+  );
+}
+
+/** A place where one good of a shop can stand. */
+export interface StationGoodsPlace {
+  /** `<room>/<furniture>-<n>/<slot>`: the n-th piece of its kind in the room. */
+  id: string;
+  /** The id without the slot. */
+  piece: string;
+  slot: number;
+  furniture: string;
+  /** Bottom centre of the box in metres of the wing. */
+  at: [x: number, y: number];
+  heightM: number;
+  /** 0 when the good looks to -Y. */
+  rotationDeg: number;
+  /** Along the piece, up, and out towards the customer, metres. */
+  box: readonly [along: number, up: number, out: number];
+  hold: "flat" | "upright" | "worn";
+}
+
+const tidy = (n: number) => Math.round(n * 1000) / 1000;
+const turned = (x: number, y: number, deg: number): [number, number] => {
+  const a = (deg * Math.PI) / 180;
+  return [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
+};
+
+/** The free places for goods in a room, on shelves, stands, racks and counters.
+ * A place where a box, a till or a plant stands already is left out. */
+export function stationGoodsPlaces(
+  furnish: StationFurnish,
+  room: string,
+): StationGoodsPlace[] {
+  const rows = furnish.rooms[room] ?? [];
+  const count = new Map<string, number>();
+  return rows.flatMap((row) => {
+    const [furniture, x, y, z, turnDeg] = row;
+    const sockets = furnish.goods[furniture];
+    if (!sockets) return [];
+    const n = (count.get(furniture) ?? 0) + 1;
+    count.set(furniture, n);
+    const piece = `${room}/${furniture}-${n}`;
+    return sockets.flatMap(
+      ([sx, sy, sz, turn, along, up, out, hold = "flat" as const], i) => {
+        const [dx, dy] = turned(sx, sy, turnDeg);
+        const at: [number, number] = [tidy(x + dx), tidy(y + dy)];
+        const heightM = tidy(z + sz),
+          rotationDeg = (turnDeg + turn) % 360;
+        const taken = rows.some((other) => {
+          if (other === row || Math.abs(other[3] - heightM) > 0.15)
+            return false;
+          const [a, b] = turned(
+            other[1] - at[0],
+            other[2] - at[1],
+            -rotationDeg,
+          );
+          return Math.abs(a) < along / 2 && Math.abs(b) < out / 2 + 0.1;
+        });
+        return taken
+          ? []
+          : [
+              {
+                id: `${piece}/${i + 1}`,
+                piece,
+                slot: i + 1,
+                furniture,
+                at,
+                heightM,
+                rotationDeg,
+                box: [along, up, out] as const,
+                hold,
+              },
+            ];
+      },
+    );
+  });
+}

@@ -39,3 +39,24 @@ export function topHudLayout(width: number, buttonWidths: readonly number[]) {
   });
   return { vessel, buttons, bottom };
 }
+/** The same buttons beside the ship's own panel in flight. One that does not fit in the row
+ * becomes a square under the last button, still beside the panel. */
+export function flightButtons(
+  width: number,
+  panel: Rect,
+  buttonWidths: readonly number[],
+): Rect[] {
+  const { vessel, buttons } = topHudLayout(width, buttonWidths);
+  const free = panel.x + panel.w + 2 * GAP;
+  if (buttons.every((r) => r.y === vessel.y && r.x >= free)) return buttons;
+  return buttons.map((r, i) =>
+    i === buttons.length - 1
+      ? { ...r, y: EDGE }
+      : {
+          x: width - EDGE - HEIGHT,
+          y: EDGE + (buttons.length - 1 - i) * (HEIGHT + GAP),
+          w: HEIGHT,
+          h: HEIGHT,
+        },
+  );
+}
