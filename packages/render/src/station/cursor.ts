@@ -1,0 +1,169 @@
+/**
+ * What the cursor points at on a station: the walls, doors and furniture that
+ * stop a shot, as tall as they are drawn. The server ends a shot at the same
+ * faces, so the laser, the shot and its mark meet under the cursor. Tested as
+ * plain boxes, which costs far less than the triangles of the rooms in view.
+ */
+import type { StationPoint } from "@sidereal/content/station-plan";
+import {
+  STATION_WALL_HALF_M,
+  type CompiledStation,
+  type StationPassages,
+} from "@sidereal/sim/station-structure";
+import { stationOpeningOpen } from "@sidereal/sim/station-walk";
+import { stationWallIsLow, type StationSide } from "./layout";
+import { STATION_CUT_M, STATION_OPENING_HEIGHT_M } from "./pieces";
+
+/** Station frame, metres: east, north and up from the floor of the deck. */
+export type StationRayPoint = readonly [x: number, y: number, z: number];
+
+/** Of a tree only its planter. Shots stop at the whole column, but around the
+ * trunk the player sees through to what stands behind. */
+const TREE_TOP_M = 0.6;
+
+interface CursorBody {
+  /** Outward normal and offset of each side, flat: x, y, x * px + y * py. */
+  sides: Float64Array;
+  /** Middle and reach over the floor, to pass over what is far from the ray. */
+  x: number;
+  y: number;
+  reach: number;
+  from: number;
+  to: number;
+  /** A wall: it is cut while it stands between the player and the camera. */
+  wall?: Pick<StationSide, "normal" | "at">;
+  /** What is left of a wall that is cut. */
+  cut: number;
+}
+
+function body(
+  polygon: readonly StationPoint[],
+  from: number,
+  to: number,
+): CursorBody {
+  const area = polygon.reduce((sum, [x, y], i) => {
+      const [u, v] = polygon[(i + 1) % polygon.length]!;
+      return sum + x * v - u * y;
+    }, 0),
+    way = Math.sign(area),
+    sides = new Float64Array(polygon.length * 3),
+    x = polygon.reduce((sum, p) => sum + p[0], 0) / polygon.length,
+    y = polygon.reduce((sum, p) => sum + p[1], 0) / polygon.length,
+    reach = Math.max(...polygon.map((p) => Math.hypot(p[0] - x, p[1] - y)));
+  polygon.forEach(([x, y], i) => {
+    const [u, v] = polygon[(i + 1) % polygon.length]!,
+      length = Math.hypot(u - x, v - y) || 1,
+      nx = ((v - y) / length) * way,
+      ny = ((x - u) / length) * way;
+    sides.set([nx, ny, nx * x + ny * y], i * 3);
+  });
+  return { sides, x, y, reach, from, to, cut: to };
+}
+function wall(a: StationPoint, b: StationPoint, from: number, to: number) {
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1,
+    normal: StationPoint = [-(b[1] - a[1]) / length, (b[0] - a[0]) / length],
+    at = ([x, y]: StationPoint, side: number): StationPoint => [
+      x + normal[0] * STATION_WALL_HALF_M * side,
+      y + normal[1] * STATION_WALL_HALF_M * side,
+    ];
+  return {
+    ...body([at(a, 1), at(b, 1), at(b, -1), at(a, -1)], from, to),
+    wall: { normal, at: a },
+    cut: STATION_CUT_M,
+  };
+}
+
+/** Everything in the rooms in view that can catch the cursor on a deck. */
+export function stationCursorBodies(
+  station: CompiledStation,
+  deckNumber: number,
+  passages: StationPassages,
+  rooms: ReadonlySet<string>,
+): CursorBody[] {
+  const deck = station.decks.get(deckNumber);
+  if (!deck) return [];
+  const height = station.plan.clearHeightM,
+    seen = (ids: readonly (string | undefined)[]) =>
+      ids.some((id) => id && rooms.has(id));
+  return [
+    ...deck.walls
+      .filter((w) => w.kind !== "rail" && seen(w.rooms))
+      .map((w) => ({
+        ...wall(w.a, w.b, 0, height),
+        // A curtain is only light: nothing of it is left to point at.
+        ...(w.kind === "curtain" && { cut: 0 }),
+      })),
+    ...deck.openings
+      .filter((o) => seen(o.rooms))
+      .map((o) =>
+        wall(
+          o.a,
+          o.b,
+          // The wall goes on above an open door.
+          stationOpeningOpen(o, passages)
+            ? STATION_OPENING_HEIGHT_M[o.kind]
+            : 0,
+          height,
+        ),
+      ),
+    ...deck.blockers
+      .filter((b) => b.heightM > 0 && rooms.has(b.room))
+      .map((b) =>
+        body(b.polygon, 0, b.kind === "tree" ? TREE_TOP_M : b.heightM),
+      ),
+  ];
+}
+
+/** Way along the ray to where it enters a body, or Infinity. */
+function entry(
+  { sides, from }: CursorBody,
+  to: number,
+  [x, y, z]: StationRayPoint,
+  [dx, dy, dz]: StationRayPoint,
+) {
+  let enter = 0,
+    leave = Infinity;
+  const plane = (off: number, rate: number) => {
+    if (rate === 0) {
+      if (off > 0) leave = -1;
+    } else if (rate < 0) enter = Math.max(enter, -off / rate);
+    else leave = Math.min(leave, -off / rate);
+  };
+  plane(z - to, dz);
+  plane(from - z, -dz);
+  for (let i = 0; i < sides.length && enter < leave; i += 3) {
+    const nx = sides[i]!,
+      ny = sides[i + 1]!;
+    plane(nx * x + ny * y - sides[i + 2]!, nx * dx + ny * dy);
+  }
+  return enter > 0 && enter < leave ? enter : Infinity;
+}
+
+/** Way along the ray to the nearest thing in view, in lengths of `along`. */
+export function castStationCursor(
+  bodies: readonly CursorBody[],
+  from: StationRayPoint,
+  along: StationRayPoint,
+  player: StationPoint,
+  toCamera: StationPoint,
+): number | undefined {
+  const [x, y] = from,
+    [dx, dy] = along,
+    flat = Math.hypot(dx, dy);
+  let best = Infinity;
+  for (const item of bodies) {
+    if (
+      Math.abs((item.x - x) * dy - (item.y - y) * dx) >
+      (item.reach + 1e-6) * flat
+    )
+      continue;
+    let at = entry(item, item.to, from, along);
+    if (at >= best) continue;
+    if (item.wall && stationWallIsLow(item.wall, player, toCamera)) {
+      if (item.cut <= item.from) continue;
+      at = entry(item, Math.min(item.to, item.cut), from, along);
+    }
+    best = Math.min(best, at);
+  }
+  return best === Infinity ? undefined : best;
+}
