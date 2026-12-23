@@ -6,6 +6,11 @@
  * slot, and non-straddling slot placement across stocking, take, return, and equip-swap paths.
  */
 import { CHARACTER_EQUIPMENT_SLOTS } from "@sidereal/content/character-components";
+import {
+  RACK_KINDS,
+  rackKindOf,
+  type RackKind,
+} from "@sidereal/content/rack-kinds";
 import { itemSize, type GridDefinition, type GridItem } from "./inventory";
 
 export const CONTAINER_SLOT_POLICY_SCHEMA =
@@ -27,6 +32,8 @@ export interface ContainerSlotSpec {
   readonly allowedDefinitionIds?: readonly string[];
   readonly allowedCategories?: readonly string[];
   readonly allowedEquipSlots?: readonly string[];
+  /** The kinds of weapon or tool the hooks here are made for. */
+  readonly allowedKinds?: readonly RackKind[];
   readonly allowNestedStorage?: boolean;
   readonly allowReservoir?: boolean;
 }
@@ -103,6 +110,56 @@ export function buildSuitLockerPolicy(
       slots,
     },
   };
+}
+
+export const WEAPON_RACK_KIND = "weapon-rack";
+/** The hooks of a rack in rows, as they hang on the wall. A place takes one
+ * kind of weapon, and is as large as the largest of that kind. */
+export function buildWeaponRackPolicy(
+  rows: readonly (readonly RackKind[])[],
+  /** Guns stand on end, muzzle up. */
+  upright = false,
+): DisplayFixturePreset {
+  let width = 0,
+    y = 0;
+  const slots: ContainerSlotSpec[] = [];
+  for (const row of rows) {
+    let x = 0,
+      height = 0;
+    for (const kind of row) {
+      const long = RACK_KINDS[kind],
+        size = upright ? { width: long.height, height: long.width } : long;
+      slots.push({
+        slotId: `place-${slots.length + 1}`,
+        x,
+        y,
+        width: size.width,
+        height: size.height,
+        allowedKinds: [kind],
+      });
+      x += size.width;
+      height = Math.max(height, size.height);
+    }
+    width = Math.max(width, x);
+    y += height;
+  }
+  const policy: ContainerSlotPolicy = {
+    schema: CONTAINER_SLOT_POLICY_SCHEMA,
+    fixtureKind: WEAPON_RACK_KIND,
+    maxItemsPerSlot: 1,
+    maxQuantityPerSlot: 1,
+    slots,
+  };
+  validateContainerSlotPolicy(policy, { width, height: y });
+  return { width, height: y, maxMassKg: 20 * slots.length, policy };
+}
+/** "Long guns only", or nothing for a place that takes anything. */
+export function slotRule(slot: ContainerSlotSpec): string | undefined {
+  if (!slot.allowedKinds) return undefined;
+  const words = slot.allowedKinds.map((kind) => RACK_KINDS[kind].many),
+    last = words.pop()!,
+    text = words.length ? `${words.join(", ")} and ${last}` : last;
+  return `${text[0]!.toUpperCase()}${text.slice(1)} only`;
 }
 
 const VALID_ID_RE = /^[a-zA-Z0-9:._-]{1,80}$/;
@@ -224,6 +281,17 @@ export function validateContainerSlotPolicy(
       !validStringList(slot.allowedEquipSlots)
     ) {
       throw new Error(`Invalid allowedEquipSlots on slot ${slot.slotId}`);
+    }
+    if (
+      slot.allowedKinds !== undefined &&
+      !(
+        validStringList(slot.allowedKinds) &&
+        (slot.allowedKinds as readonly string[]).every((kind) =>
+          Object.hasOwn(RACK_KINDS, kind),
+        )
+      )
+    ) {
+      throw new Error(`Invalid allowedKinds on slot ${slot.slotId}`);
     }
     for (let j = 0; j < i; j++) {
       const other = policy.slots[j];
@@ -359,6 +427,15 @@ export function checkDefinitionCompatibleWithSlot(
       code: "slot-incompatible",
       message: `Item ${definition.id} equipment slot is not allowed in slot ${slot.slotId}`,
     };
+  }
+  if (slot.allowedKinds) {
+    const kind = rackKindOf(definition);
+    if (!kind || !slot.allowedKinds.includes(kind))
+      return {
+        ok: false,
+        code: "slot-incompatible",
+        message: slotRule(slot)!,
+      };
   }
   const requiredSize = slot.sizeClass ?? "any";
   if (requiredSize !== "any") {

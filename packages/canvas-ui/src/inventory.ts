@@ -68,7 +68,17 @@ import {
   itemDefinitionOf,
   weaponDefinitionOf,
 } from "@sidereal/content/item-presentation";
-import type { ContainerSlotPolicy } from "@sidereal/sim/inventory-slot-policy";
+import type {
+  ContainerSlotPolicy,
+  ContainerSlotSpec,
+} from "@sidereal/sim/inventory-slot-policy";
+import {
+  bayRefusal,
+  bayView,
+  drawBay,
+  layoutBays,
+  type Bay,
+} from "./inventory-bays";
 import {
   compartmentError,
   compartmentAt,
@@ -174,6 +184,8 @@ export interface InventoryActions {
   }): void;
   equipItem(itemId: string): void;
   transferItem?(itemId: string, containerId: string): void;
+  /** Everything on a suit stand and everything worn change places. */
+  swapOutfit?(containerId: string): void;
   takeAll?(containerId: string): void;
   storeAll?(containerId: string, destinationId: string): void;
   dropItem?(itemId: string): void;
@@ -725,6 +737,8 @@ export function createInventoryUI(
     cell: number;
     column: number;
     limitX: number;
+    /** Places of a rack or stand, on the screen. */
+    bays?: readonly Bay[];
     visible?: Rect;
   }[] = [];
   let panes: { window: string; container: InventoryContainer; rect: Rect }[] =
@@ -1216,12 +1230,20 @@ export function createInventoryUI(
     if (grid && d) {
       const policy = grid.container.slotPolicy;
       if (policy) {
-        const slot = compartmentAt(
-          policy,
-          Math.floor((px - grid.rect.x) / grid.column),
-          Math.floor((py - grid.rect.y) / grid.cell),
-        );
-        if (!slot) return { valid: false, reason: "Choose a compartment" };
+        const { bays } = grid,
+          bay = bays?.findIndex(({ box }) => contains(box, px, py)) ?? -1;
+        const slot = bays
+          ? policy.slots[bay]
+          : compartmentAt(
+              policy,
+              Math.floor((px - grid.rect.x) / grid.column),
+              Math.floor((py - grid.rect.y) / grid.cell),
+            );
+        if (!slot)
+          return {
+            valid: false,
+            reason: bays ? "Choose a place" : "Choose a compartment",
+          };
         const turned = compartmentRotation(slot, item, rotated);
         const reason = inventoryPlacement(
           state,
@@ -1233,14 +1255,16 @@ export function createInventoryUI(
         );
         return {
           clip: grid.visible,
-          rect: compartmentInterior({
-            x: grid.rect.x + slot.x * grid.column,
-            y: grid.rect.y + slot.y * grid.cell,
-            w: slot.width * grid.column,
-            h: slot.height * grid.cell,
-          }),
+          rect:
+            bays?.[bay]!.art ??
+            compartmentInterior({
+              x: grid.rect.x + slot.x * grid.column,
+              y: grid.rect.y + slot.y * grid.cell,
+              w: slot.width * grid.column,
+              h: slot.height * grid.cell,
+            }),
           valid: !reason,
-          reason,
+          reason: reason && bays ? refusal(state, grid, slot, item) : reason,
           holds: true,
           label: turned !== rotated ? "Auto-rotate to fit" : undefined,
           commit: () => place(item, grid, slot.x, slot.y, turned),
@@ -1434,6 +1458,23 @@ export function createInventoryUI(
     };
     hit.drop = (px, py) => dropAt(item, px, py);
   }
+  /** In the player's words, not the policy's. */
+  function refusal(
+    state: InventoryState,
+    { container }: { container: InventoryContainer },
+    slot: ContainerSlotSpec,
+    item: InventoryItem,
+  ) {
+    return bayRefusal(
+      slot,
+      state.items.some(
+        (i) =>
+          i.containerId === container.id &&
+          i.id !== item.id &&
+          compartmentAt(container.slotPolicy!, i.x, i.y) === slot,
+      ),
+    );
+  }
   function itemButton(
     state: InventoryState,
     item: InventoryItem,
@@ -1624,6 +1665,8 @@ export function createInventoryUI(
     // Keep two wide bays together on a phone when each still has room
     // for a thumbnail and stats. Larger grids still scroll.
     const policy = container.slotPolicy;
+    const view = bayView(policy);
+    const placed = policy && view && layoutBays(policy, view, r.w, full);
     const fitWidth = r.w / container.width;
     const compact =
       policy &&
@@ -1632,18 +1675,21 @@ export function createInventoryUI(
     const column = policy && (fitWidth >= cell || compact) ? fitWidth : cell;
     const limitX = Math.max(
       0,
-      column === cell ? container.width * cell - r.w : 0,
+      column === cell && !placed ? container.width * cell - r.w : 0,
     );
+    const tall = placed ? placed.height : container.height * cell;
     const scrollHeight = limitX ? 34 : 0;
     const offsetY = r.y - viewport.y + pane.scroll;
     const slotPrefix = "slot-" + container.id + "-";
     const itemPrefix = "item-" + window + "-";
-    const compartments = policy?.slots.map((slot) => ({
+    const compartments = policy?.slots.map((slot, i) => ({
       id: slotPrefix + slot.x + "-" + slot.y,
-      x: slot.x * column,
-      y: slot.y * cell,
-      w: slot.width * column - 4,
-      h: slot.height * cell - 4,
+      ...(placed?.bays[i]!.box ?? {
+        x: slot.x * column,
+        y: slot.y * cell,
+        w: slot.width * column - 4,
+        h: slot.height * cell - 4,
+      }),
     }));
     const revision = state.revision;
     const held = selected && state.items.find((item) => item.id === selected);
@@ -1668,14 +1714,7 @@ export function createInventoryUI(
         // grid. Its old scroll limit would strand the anchor out of view.
         icons
           ? pane.limit
-          : Math.max(
-              0,
-              offsetY +
-                scrollHeight +
-                container.height * cell +
-                16 -
-                viewport.h,
-            ),
+          : Math.max(0, offsetY + scrollHeight + tall + 16 - viewport.h),
       );
       invalidate();
     };
@@ -1711,7 +1750,11 @@ export function createInventoryUI(
       restoreSource = () => reveal(source);
       reveal({
         ...source,
-        id: slotPrefix + Math.round(source.x / column) + "-" + source.y / cell,
+        id: policy
+          ? compartments![
+              policy.slots.indexOf(compartmentAt(policy, item.x, item.y)!)
+            ].id
+          : slotPrefix + item.x + "-" + item.y,
       });
     };
     // Keep one keyboard entry even if every matching item is offscreen. The
@@ -1728,6 +1771,7 @@ export function createInventoryUI(
     const visibleBottom = viewport.y + viewport.h;
     if (
       f.view === "icons" &&
+      !placed &&
       (held || !heldStack(ui)) &&
       (!held || (!ui.keyboard && !policy))
     ) {
@@ -1850,10 +1894,16 @@ export function createInventoryUI(
       width: column,
       height: cell,
     });
+    const move = (b: Rect) => ({ ...b, x: b.x + origin.x, y: b.y + origin.y });
+    const bays = placed?.bays.map(({ box, art }) => ({
+      box: move(box),
+      art: move(art),
+    }));
     const target = {
       window,
       container,
-      rect: layout.rect,
+      bays,
+      rect: placed ? { ...origin, w: r.w, h: tall } : layout.rect,
       cell,
       column,
       limitX,
@@ -1966,7 +2016,8 @@ export function createInventoryUI(
     if (policy && compartments) {
       policy.slots.forEach((slot, i) => {
         const entry = compartments[i];
-        const box = {
+        const bay = bays?.[i];
+        const box = bay?.box ?? {
           x: origin.x + entry.x,
           y: origin.y + entry.y,
           w: entry.w + 4,
@@ -1997,13 +2048,22 @@ export function createInventoryUI(
             : reason
               ? "Incompatible"
               : "Fits";
-        const label = drawCompartment(ui, box, i, slot.sizeClass, status, {
-          slot,
-          stock,
-          dim: !!stock && !matches.has(stock.id),
-          hovered: !!stock && !pending && ui.hover === itemPrefix + stock.id,
-        });
-        const body = compartmentInterior(box);
+        const hovered =
+          !!stock && !pending && ui.hover === itemPrefix + stock.id;
+        const label = bay
+          ? drawBay(ui, view!, slot, bay, {
+              stock,
+              hovered,
+              held: status === "Held",
+              fits: held && stock !== held ? !reason : undefined,
+            })
+          : drawCompartment(ui, box, i, slot.sizeClass, status, {
+              slot,
+              stock,
+              dim: !!stock && !matches.has(stock.id),
+              hovered,
+            });
+        const body = bay?.art ?? compartmentInterior(box);
         ui.hits.push({
           id: entry.id,
           grid: held ? navigation : undefined,
@@ -2024,7 +2084,12 @@ export function createInventoryUI(
           },
         });
         if (held && ui.keyboard && ui.focus === entry.id)
-          keyboardDrop = { box: body, viewport, reason, turned };
+          keyboardDrop = {
+            box: body,
+            viewport,
+            reason: reason && bay ? refusal(state, target, slot, held) : reason,
+            turned,
+          };
         if (stock) {
           itemButton(
             state,
@@ -2363,8 +2428,10 @@ export function createInventoryUI(
       ? state.carriedMassKg
       : inventoryPayloadKg(state, container);
     const capacity = personalHeader ? state.carryLimitKg : container.maxMassKg;
-    const bulk =
-      personalHeader && destination && actions.storeAll
+    const view = bayView(container.slotPolicy);
+    const bulk = view
+      ? undefined
+      : personalHeader && destination && actions.storeAll
         ? {
             id: "store-all-",
             label: "Store all",
@@ -2394,7 +2461,7 @@ export function createInventoryUI(
     drawCapacity(
       ui,
       { ...readings, w: stackMeters ? readings.w : half },
-      container.slotPolicy ? "Bays" : "Slots",
+      container.slotPolicy ? (view ? "Places" : "Bays") : "Slots",
       container.slotPolicy ? count : used,
       container.slotPolicy?.slots.length ?? container.width * container.height,
       "",
@@ -2428,7 +2495,36 @@ export function createInventoryUI(
         { icon: bulk.icon, disabled: pending || !count },
       );
     y += bulkRow ? h + 12 : 44;
-    if (!short || beside || !personalHeader || f.tools || filtered(f))
+    // A rack or a stand is seen as a whole: nothing to search or to sort.
+    if (view === "stand" && actions.swapOutfit) {
+      const worn = state.items.some(
+        (i) => i.equipmentSlot && i.equipmentSlot !== "hand",
+      );
+      drawButton(
+        ui,
+        "swap-outfit-" + container.id,
+        !count
+          ? "Put what I’m wearing on the stand"
+          : worn
+            ? "Swap with what I’m wearing"
+            : "Put this on",
+        { ...side, y, h },
+        () => {
+          actions.swapOutfit!(container.id);
+          cancelHeld();
+        },
+        {
+          icon: "shirt",
+          variant: "primary",
+          disabled: pending || (!count && !worn),
+        },
+      );
+      y += h + 12;
+    }
+    if (
+      !view &&
+      (!short || beside || !personalHeader || f.tools || filtered(f))
+    )
       y += toolbar(container, window, { ...side, y }, counts, viewport) + 12;
     if (filtered(f) && !matches.size) {
       drawText(

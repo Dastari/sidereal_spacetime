@@ -1,7 +1,16 @@
 /** Invented belongings for review captures. Nothing here reaches a server. */
 import type { InventoryState } from "@sidereal/canvas-ui";
-import { HANDHELD_DEFINITIONS } from "@sidereal/content/inventory";
-import { buildHandheldDisplayPolicy } from "@sidereal/sim/inventory-slot-policy";
+import { ARMOURY_ENTRIES } from "@sidereal/content/gear-sets";
+import {
+  HANDHELD_DEFINITIONS,
+  inventoryDefinition,
+} from "@sidereal/content/inventory";
+import {
+  buildHandheldDisplayPolicy,
+  buildSuitLockerPolicy,
+  buildWeaponRackPolicy,
+  type DisplayFixturePreset,
+} from "@sidereal/sim/inventory-slot-policy";
 import { ROSTERS } from "../character-select-review/fixtures";
 
 type Item = InventoryState["items"][number];
@@ -45,22 +54,37 @@ const grid = (
   ...extra,
 });
 export const RHEA = ROSTERS.mixed[0];
+/** A container whose places take one kind of thing each. */
+const fixture = (
+  id: string,
+  name: string,
+  { width, height, maxMassKg, policy }: DisplayFixturePreset,
+) =>
+  grid(id, name, width, height, maxMassKg, {
+    placementId: "placement-" + id,
+    slotPolicy: policy,
+    scopedCargo: true,
+    carried: false,
+  });
+const STAND = buildSuitLockerPolicy("suit-mannequin");
+/** The set on the figure beside it in the station. */
+const SUIT = ARMOURY_ENTRIES.find((e) => e.id === "crew-medic")!;
+const onStand = (definitionId: string) => {
+  const slot = inventoryDefinition(definitionId)!.equipSlot;
+  const { x, y } = STAND.policy.slots.find((s) => s.slotId === slot)!;
+  return item("stand-" + slot, definitionId, "stand", x, y);
+};
 /** A display case, locker or cubby with fixed bays. */
 const bays = (
   id: string,
   name: string,
   kind: Parameters<typeof buildHandheldDisplayPolicy>[0],
 ) => {
-  const { width, height, maxMassKg, policy } = buildHandheldDisplayPolicy(
+  const preset = buildHandheldDisplayPolicy(
     kind,
     HANDHELD_DEFINITIONS.map((d) => d.id),
   );
-  return grid(id, name, width, height, maxMassKg, {
-    placementId: "placement-" + id,
-    slotPolicy: policy,
-    scopedCargo: true,
-    carried: false,
-  });
+  return fixture(id, name, preset);
 };
 
 export function fixtureInventory(kind: string): InventoryState {
@@ -114,6 +138,15 @@ export function fixtureInventory(kind: string): InventoryState {
             item("case-scanner", "scanner", "case", 0, 2, 1, true),
             item("rack-rifle", "rifle", "rack", 0, 0),
             item("rack-carbine", "shotgun", "rack", 4, 0),
+            item("guns-carbine", "carbine", "guns", 0, 0),
+            item("guns-rifle", "long-rifle", "guns", 2, 0),
+            item("wall-1", "beam-rifle", "wall", 0, 0),
+            item("wall-2", "shotgun", "wall", 4, 0),
+            item("wall-3", "rail-rifle", "wall", 0, 2),
+            item("wall-4", "heavy-gun", "wall", 4, 2),
+            item("wall-5", "pistol", "wall", 0, 4),
+            item("wall-6", "heavy-handgun", "wall", 3, 4),
+            ...SUIT.items.map(onStand),
             item("cubby-scanner", "scanner", "cubby", 0, 0),
             item("cubby-tool", "multi-tool", "cubby", 2, 0),
           ]
@@ -141,6 +174,21 @@ export function fixtureInventory(kind: string): InventoryState {
         scopedCargo: true,
         carried: false,
       }),
+      fixture(
+        "guns",
+        "Gun rack",
+        buildWeaponRackPolicy([["long-gun", "long-gun", "long-gun"]], true),
+      ),
+      fixture(
+        "wall",
+        "Armoury rack",
+        buildWeaponRackPolicy([
+          ["long-gun", "long-gun"],
+          ["long-gun", "heavy"],
+          ["sidearm", "sidearm"],
+        ]),
+      ),
+      fixture("stand", "Suit stand", STAND),
       bays("case", "Weapon display", "display-case"),
       bays("rack", "Rifle rack", "equipment-locker"),
       bays("cubby", "Tool cubby", "equipment-cubby"),
