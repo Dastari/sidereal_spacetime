@@ -12,16 +12,16 @@ export interface PaintSpan {
   start: number;
   name: string;
   colour: readonly number[];
+  /** Row of the shared finish table (ship-finishes.ts). */
+  finish?: number;
 }
 
-/** Accept only known opaque paint, with identical surface response. Coated
- * pieces receive the same orbital finish after assembly. Keep their UVs. */
-export function paintFamily(material: PBRMaterial, coated: boolean) {
-  const slot = material.name.replace(/~(yaw|scan|recoil)$/, "");
-  if (
-    !/^(primary|secondary|trim|deck|deck_dark|wall_dark|dark|accent)$/.test(
-      slot,
-    ) ||
+/** The row travels in the fourth channel of the vertex colour. 1 is the material's own finish. */
+export const finishAlpha = (row = 0) => 1 - row / 16;
+
+/** Opaque, unlit by itself and without a picture of its own. */
+export const plainSurface = (material: PBRMaterial) =>
+  !(
     material.alpha !== 1 ||
     material.needAlphaBlending() ||
     material.needAlphaTesting() ||
@@ -36,6 +36,17 @@ export function paintFamily(material: PBRMaterial, coated: boolean) {
           t !== material.reflectionTexture,
       ) ||
     material.subSurface.isRefractionEnabled
+  );
+
+/** Accept only known opaque paint, with identical surface response. Coated
+ * pieces receive the same orbital finish after assembly. Keep their UVs. */
+export function paintFamily(material: PBRMaterial, coated: boolean) {
+  const slot = material.name.replace(/~(yaw|scan|recoil)$/, "");
+  if (
+    !/^(primary|secondary|trim|deck|deck_dark|wall_dark|dark|accent)$/.test(
+      slot,
+    ) ||
+    !plainSurface(material)
   )
     return;
   const finish = coated && slot !== "dark";
@@ -76,7 +87,7 @@ export function tintShipPaint(
       values[j] = r;
       values[j + 1] = g;
       values[j + 2] = b;
-      values[j + 3] = 1;
+      values[j + 3] = finishAlpha(span.finish);
     }
   }
   mesh.setVerticesData("color", values);

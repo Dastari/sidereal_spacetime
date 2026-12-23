@@ -211,6 +211,19 @@ export function satinCoating(orm: Uint8Array) {
   return result;
 }
 
+const coated = new Set([
+  "primary",
+  "secondary",
+  "deck",
+  "trim",
+  "accent",
+  "wall_dark",
+  "deck_dark",
+]);
+/** Whether the panel texture goes on a surface with this material name. */
+export const takesCoating = (material: string) =>
+  coated.has(material.split("~")[0]);
+
 const pools = new WeakMap<Scene, WeakMap<Uint8Array, RawTexture[]>>();
 /** One immutable mip chain per channel per local revision. Scene owns the textures. */
 export function orbitalSurface(scene: Scene, maps: Uint8Array) {
@@ -265,15 +278,7 @@ export function orbitalSurface(scene: Scene, maps: Uint8Array) {
       m.albedoTexture ||
       m.bumpTexture ||
       m.metallicTexture ||
-      ![
-        "primary",
-        "secondary",
-        "deck",
-        "trim",
-        "accent",
-        "wall_dark",
-        "deck_dark",
-      ].includes(m.name.split("~")[0])
+      !takesCoating(m.name)
     )
       return;
     m.albedoTexture = paint;

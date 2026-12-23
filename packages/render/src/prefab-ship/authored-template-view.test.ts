@@ -1,4 +1,6 @@
 import { configureShipBatches } from "./ship-palette";
+import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { hasShipFinishes } from "./ship-finishes";
 import { configureStructuralDetail } from "./structural-detail";
 import { fleetAsset } from "./fleet-test-assets";
 import { afterEach, expect, it, vi } from "vitest";
@@ -368,3 +370,67 @@ it("reduces repeated Wren structure in gameplay and keeps exact placement covera
   expect(reduced.structure).toBeGreaterThan(0);
   expect(reduced.structure).toBeLessThan(full.structure * 0.8);
 }, 20000);
+
+it("draws each moving part's plain surfaces as one mesh in one shared material", async () => {
+  serveAssets();
+  async function measure(joined: boolean) {
+    const scene = makeScene();
+    configureStructuralDetail(scene, new URLSearchParams("shipDetail=full"));
+    if (joined) configureShipBatches(scene);
+    const view = await createPrefabShipView(scene, prefabById("fed.s.wren")!, {
+      catalog: defaultPrefabComponentCatalog(),
+      view: "flight",
+      parent: new TransformNode("test", scene),
+    });
+    try {
+      const parts = new Map<string, { plain: number; meshes: number }>();
+      const paint = new Map<string, string>();
+      const materials = new Set<unknown>();
+      let triangles = 0;
+      for (const mesh of view.root.getChildMeshes()) {
+        const joint = mesh.metadata?.orbitalJoint;
+        if (!joint || !mesh.isEnabled()) continue;
+        const ranges = mesh.metadata.authoredStudy.placementRanges;
+        const material = mesh.material as PBRMaterial;
+        const key = `${ranges[0].object}:${joint}`;
+        const part = parts.get(key) ?? { plain: 0, meshes: 0 };
+        part.meshes++;
+        parts.set(key, part);
+        triangles += mesh.getTotalIndices() / 3;
+        if (hasShipFinishes(material)) {
+          part.plain++;
+          materials.add(material);
+          expect(mesh.hasVertexAlpha).toBe(false);
+          expect(mesh.isVerticesDataPresent("uv")).toBe(false);
+        }
+        const colours = mesh.getVerticesData("color"),
+          indices = mesh.getIndices()!;
+        for (const r of ranges) {
+          const v = indices[r.indexStart] * 4;
+          const tint = material.albedoColor.asArray();
+          paint.set(
+            `${key}:${r.material}`,
+            tint.map((c, i) => (c * (colours?.[v + i] ?? 1)).toFixed(5)).join(),
+          );
+        }
+      }
+      return { parts, paint, triangles, materials: materials.size };
+    } finally {
+      view.dispose();
+    }
+  }
+  const before = await measure(false),
+    after = await measure(true);
+  expect(before.parts.size).toBeGreaterThan(0);
+  expect([...after.parts.keys()].sort()).toEqual(
+    [...before.parts.keys()].sort(),
+  );
+  expect(after.triangles).toBe(before.triangles);
+  expect(after.paint).toEqual(before.paint);
+  expect(before.materials).toBe(0);
+  expect(after.materials).toBe(1);
+  for (const part of after.parts.values()) expect(part.plain).toBeLessThan(2);
+  const count = (m: typeof before) =>
+    [...m.parts.values()].reduce((n, p) => n + p.meshes, 0);
+  expect(count(after)).toBeLessThan(count(before));
+}, 30000);
