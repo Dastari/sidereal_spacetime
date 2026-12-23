@@ -1,0 +1,236 @@
+/**
+ * Whatever hides the player from the camera is drawn as a fine pattern of dots in
+ * a soft circle around them, and stays solid everywhere else (#754). A solid part
+ * keeps its depth, so nothing is sorted and lamps behind it look as they should.
+ * It only takes parts of the picture away: a room that is not sent stays black.
+ */
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import type { Material } from "@babylonjs/core/Materials/material";
+import type { MaterialDefines } from "@babylonjs/core/Materials/materialDefines";
+import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase";
+import { RegisterMaterialPlugin } from "@babylonjs/core/Materials/materialPluginManager";
+import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { Scene } from "@babylonjs/core/scene";
+import { createBlockedTest } from "./combat-pick";
+
+/** Metres around the middle of the body, as seen from the camera. */
+export const SEE_PLAYER_RADIUS_M = 1.5;
+const OPEN_M = 0.7,
+  /** Share of a part that is left in the middle, as dots. */
+  LEFT = 0.1,
+  EASE_S = 0.2,
+  /** Middle of the body over its feet. */
+  MIDDLE_M = 0.95,
+  /** Parts this near to the body do not stand in front of it. */
+  CLEAR_M = 0.45,
+  /** Dots per picture pixel are the same on every screen. */
+  DOT_CSS_PX = 4;
+/** Where a ray must reach the camera: across the view and up from the feet. No
+ * two lie on one upright line, so a post or a pipe hides one of them at most. */
+const POINTS: readonly (readonly [across: number, up: number])[] = [
+  [0, 1.6],
+  [-0.22, 1.3],
+  [0.22, 1.3],
+  [-0.12, 0.85],
+  [0.12, 0.85],
+];
+
+const NAME = "SeePlayer";
+/** What the circle never opens: people, the ground, and what lies far away. */
+const SOLID_ROLES = new Set([
+  "crew",
+  "floor",
+  "planet",
+  "environment",
+  "effect",
+  "proxy",
+]);
+/** `metadata.seePlayer` says it for one part: door leaves never open up. */
+export const opensForPlayer = ({ metadata }: Pick<AbstractMesh, "metadata">) =>
+  (metadata?.seePlayer as boolean | undefined) ??
+  !SOLID_ROLES.has(metadata?.role);
+/** For what the player walks through, such as the leaves of a door. */
+export function staysSolid(mesh: Pick<AbstractMesh, "metadata">) {
+  mesh.metadata = { ...mesh.metadata, seePlayer: false };
+}
+
+interface Circle {
+  readonly middle: Vector3;
+  strength: number;
+  /** Size of one dot with its gap, in drawn pixels. */
+  cell: number;
+}
+const circles = new WeakMap<Scene, Circle>();
+
+/** The code is always present: the first wall never waits for a shader. */
+class SeePlayer extends MaterialPluginBase {
+  private readonly middle = new Vector3();
+  constructor(
+    material: Material,
+    private readonly circle: Circle,
+  ) {
+    super(material, NAME, 301, { SEE_PLAYER: false });
+    this.doNotSerialize = true;
+    // Without this `hardBindForSubMesh` is never called. Before `_enable`.
+    this.registerForExtraEvents = true;
+    this._enable(true);
+  }
+  override isCompatible(language: ShaderLanguage) {
+    return language === ShaderLanguage.GLSL || language === ShaderLanguage.WGSL;
+  }
+  override getClassName() {
+    return NAME;
+  }
+  override prepareDefines(
+    defines: MaterialDefines,
+    _scene: Scene,
+    mesh: AbstractMesh,
+  ) {
+    defines.SEE_PLAYER = opensForPlayer(mesh);
+  }
+  override getUniforms(language = ShaderLanguage.GLSL) {
+    const names = ["seePlayer", "seePlayerDots"];
+    return {
+      ubo: names.map((name) => ({ name, size: 4, type: "vec4" })),
+      fragment:
+        language === ShaderLanguage.GLSL
+          ? names.map((n) => `uniform vec4 ${n};`).join("\n")
+          : "",
+    };
+  }
+  /** Called for every draw, also of a frozen material. */
+  override hardBindForSubMesh(buffer: UniformBuffer, scene: Scene) {
+    const { strength, cell } = this.circle,
+      // The game draws around the camera, so far places stay exact.
+      middle = this.circle.middle.subtractToRef(
+        scene.floatingOriginOffset,
+        this.middle,
+      );
+    buffer.updateFloat4("seePlayer", middle.x, middle.y, middle.z, strength);
+    buffer.updateFloat4("seePlayerDots", cell, 0, 0, 0);
+  }
+  override getCustomCode(
+    type: string,
+    language = ShaderLanguage.GLSL,
+  ): Record<string, string> | null {
+    if (type !== "fragment") return null;
+    const gpu = language === ShaderLanguage.WGSL,
+      circle = gpu ? "uniforms.seePlayer" : "seePlayer",
+      dots = gpu ? "uniforms.seePlayerDots" : "seePlayerDots",
+      eye = gpu ? "scene.vEyePosition" : "vEyePosition",
+      place = gpu ? "fragmentInputs.vPositionW" : "vPositionW",
+      pixel = gpu ? "fragmentInputs.position" : "gl_FragCoord";
+    const v2 = gpu ? "vec2f" : "vec2";
+    const set = (kind: "float" | "vec2" | "vec3", name: string, to: string) =>
+      gpu ? `let ${name} = ${to};` : `${kind} ${name} = ${to};`;
+    return {
+      CUSTOM_FRAGMENT_MAIN_BEGIN: `
+#ifdef SEE_PLAYER
+if (${circle}.w > 0.0) {
+  ${set("vec3", "spWay", `${eye}.xyz - ${circle}.xyz`)}
+  ${set("float", "spFar", "length(spWay)")}
+  ${set("vec3", "spAt", `${place}.xyz - ${circle}.xyz`)}
+  ${set("float", "spNear", "dot(spAt, spWay) / spFar")}
+  if (spNear > ${CLEAR_M} && spNear < spFar) {
+    ${set("float", "spOff", "length(spAt - spWay * (spNear / spFar)) * spFar / (spFar - spNear)")}
+    ${set(
+      "float",
+      "spOpen",
+      `${circle}.w * (1.0 - smoothstep(${OPEN_M}, ${SEE_PLAYER_RADIUS_M}, spOff)) * smoothstep(${CLEAR_M}, ${CLEAR_M + 0.2}, spNear) * smoothstep(${0.25 - MIDDLE_M}, ${0.5 - MIDDLE_M}, spAt.y)`,
+    )}
+    ${set("vec2", "spCell", `fract(${v2}(${pixel}.x + ${pixel}.y, ${pixel}.x - ${pixel}.y) * 0.7071 / ${dots}.x) - ${v2}(0.5)`)}
+    if (spOpen > 0.01 && dot(spCell, spCell) > 0.5 * (1.0 - ${1 - LEFT} * spOpen)) { discard; }
+  }
+}
+#endif
+`,
+    };
+  }
+}
+
+/** Call before the scene's first material is made. */
+export function createSeePlayer(scene: Scene) {
+  const circle: Circle = { middle: new Vector3(), strength: 0, cell: 4 };
+  circles.set(scene, circle);
+  // Registered per process, so other scenes are left alone.
+  RegisterMaterialPlugin(NAME, (material) => {
+    const own = circles.get(material.getScene());
+    return own && /^(PBR|Standard)Material$/.test(material.getClassName())
+      ? new SeePlayer(material, own)
+      : null;
+  });
+  const blocked = createBlockedTest(),
+    way = new Vector3(),
+    from = new Vector3(),
+    hits = POINTS.map(() => false);
+  let next = 0,
+    hidden = false;
+  /** One ray in each frame, over what was drawn in the last one. */
+  function look(feet: Vector3, eye: Vector3) {
+    const [across, up] = POINTS[next]!;
+    from.set(feet.x, feet.y + up, feet.z);
+    eye.subtractToRef(from, way);
+    const flat = Math.hypot(way.x, way.z) || 1;
+    from.x += (-way.z / flat) * across;
+    from.z += (way.x / flat) * across;
+    eye.subtractToRef(from, way);
+    const length = way.length();
+    if (length <= CLEAR_M) return;
+    way.scaleInPlace(1 / length);
+    from.addInPlaceFromFloats(
+      way.x * CLEAR_M,
+      way.y * CLEAR_M,
+      way.z * CLEAR_M,
+    );
+    const drawn = scene.getActiveMeshes();
+    let hit = false;
+    for (let i = 0; i < drawn.length && !hit; i++) {
+      const mesh = drawn.data[i]!;
+      hit =
+        opensForPlayer(mesh) &&
+        mesh.visibility > 0.5 &&
+        (mesh.metadata?.seePlayer ||
+          !mesh.material?.needAlphaBlendingForMesh(mesh)) &&
+        blocked(mesh, from, way, length - CLEAR_M);
+    }
+    hits[next] = hit;
+    next = (next + 1) % POINTS.length;
+    const count = hits.filter(Boolean).length;
+    // Most of the body hides it, and most of it must show again to end it.
+    hidden = hidden ? count > 1 : count > 2;
+  }
+  return {
+    /** True while the picture still changes. `feet` undefined: nobody to show. */
+    update(
+      feet: Vector3 | undefined,
+      eye: Vector3,
+      dt: number,
+      reducedMotion = false,
+    ) {
+      const before = circle.strength;
+      if (feet) {
+        look(feet, eye);
+        circle.middle.set(feet.x, feet.y + MIDDLE_M, feet.z);
+      } else if (hidden || hits.some(Boolean)) {
+        hidden = false;
+        hits.fill(false);
+      }
+      const engine = scene.getEngine();
+      circle.cell = Math.max(3, DOT_CSS_PX / engine.getHardwareScalingLevel());
+      const step = reducedMotion || !feet ? 1 : dt / EASE_S;
+      circle.strength = hidden
+        ? Math.min(1, before + step)
+        : Math.max(0, before - step);
+      return circle.strength !== before;
+    },
+    /** The body is hidden, or the circle is still closing. */
+    get active() {
+      return circle.strength > 0;
+    },
+    get strength() {
+      return circle.strength;
+    },
+  };
+}

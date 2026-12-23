@@ -32,6 +32,7 @@ import {
   type StationWays,
 } from "@sidereal/sim/station-ways";
 import { setMeshRole } from "./mesh-roles";
+import { staysSolid } from "./see-player";
 import {
   createStationGeometry,
   type StationGlow,
@@ -1059,6 +1060,7 @@ export function stationWaysKit(
               `${name} ${mine[0]!.id} ${layer}`,
               scene,
             );
+            if (mesh && mine[0]!.id.startsWith("leaf.")) staysSolid(mesh);
             return mesh
               ? [finish(mesh, node, materials[layer], layer === "clear")]
               : [];

@@ -39,6 +39,7 @@ import {
 } from "../hit-surface";
 import { loadProgress } from "../load-progress";
 import { setMeshRole } from "../mesh-roles";
+import { staysSolid } from "../see-player";
 import { createStationGeometry } from "./geometry";
 import { castStationCursor, stationCursorBodies } from "./cursor";
 import { createStationThings, type StationThingLook } from "./things";
@@ -214,6 +215,7 @@ export function createStationView(
       source.material = materials.solid;
       source.layerMask |= COVERED;
       setMeshRole(source, "wall");
+      staysSolid(source);
       source.isVisible = false;
       sources.set(key, source);
     }

@@ -155,6 +155,7 @@ import { PILOT_LAYOUT } from "@sidereal/content/pilot-layout";
 import type { InstalledPlacement } from "./installed-equipment";
 import { createObjectPresentation } from "./object-presentation";
 import { applyCutawayVisibility, prepareCutawayMeshes } from "./cutaway";
+import { createSeePlayer } from "./see-player";
 import {
   createFlightEffects,
   type FlightEffectActuator,
@@ -671,6 +672,7 @@ async function buildWorld(
   );
   const backendPreference = backend;
   const scene = new Scene(engine);
+  const seePlayer = createSeePlayer(scene);
   pipelinePrewarm = createWebGPUPipelinePrewarm(scene, {
     prewarm: options.webgpuPrewarm,
     asyncPipelineCreation: options.webgpuAsyncPipelines,
@@ -2550,6 +2552,20 @@ async function buildWorld(
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
     }
+    // What hides the body opens up around it, once the camera stands still.
+    if (
+      seePlayer.update(
+        vesselPresented && (state.interior || eva) && !focusedBodyId
+          ? avatar.getAbsolutePosition()
+          : undefined,
+        camera.globalPosition,
+        dt,
+        state.reducedMotion,
+      )
+    ) {
+      fastSnapshot?.invalidate();
+      antialiasing.resetHistory();
+    }
     environment.update({
       id: state.vistaId ?? DEFAULT_SPACE_VISTA,
       region: state.spaceRegion,
@@ -2774,7 +2790,9 @@ async function buildWorld(
           !state.inspect &&
           !focusedBodyId &&
           !furnishingPreview?.active &&
-          !shipCargo?.previewActive,
+          !shipCargo?.previewActive &&
+          // The place of the circle is not part of a recorded frame.
+          !seePlayer.active,
         reducedMotion: !!state.reducedMotion,
         temporal: antialiasing.snapshot().effective.mode === "taa",
         displayRevision: 0,
