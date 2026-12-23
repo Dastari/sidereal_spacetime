@@ -6,7 +6,7 @@ import { createStationVessel } from "../station/vessel";
 import type { DroneRow } from "./motion";
 import { createArenaDrones } from "./scene";
 
-// The board draws its text on a browser canvas.
+// The board and the consoles draw their text on a browser canvas.
 vi.mock("./board", () => ({
   BOARD_H: 1,
   BOARD_W: 1,
@@ -15,6 +15,10 @@ vi.mock("./board", () => ({
     update() {},
     dispose() {},
   }),
+}));
+
+vi.mock("./console-screen", () => ({
+  createConsoleScreen: () => ({ material: null, draw() {}, dispose() {} }),
 }));
 
 const SHIELD: DroneRow = {
