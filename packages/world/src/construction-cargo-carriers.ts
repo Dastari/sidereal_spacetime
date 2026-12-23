@@ -53,6 +53,7 @@ export { cargoCarrierAccessPoint } from "@sidereal/sim/cargo-carrier-access";
 import { requireGame } from "./auth";
 import { CARGO_HANDLING_FIXTURE } from "@sidereal/content/cargo-handling-fixture";
 import { stableStringify } from "@sidereal/sim/layout-geometry";
+import { shipMotionOf } from "./ship-motion";
 
 type BaseContext = Parameters<typeof moveScopedCargo>[0];
 type AssemblyRow = Omit<SecuredCargoAssembly, "carrierSize" | "lifecycle"> & {
@@ -280,7 +281,7 @@ export function moveCargoCarriers(
     access = resolveCargoAccess(reader);
   if ("ok" in access) fail(access.error.message);
   const actor = ctx.db.character.id.find(access.actorId),
-    motion = actor && ctx.db.shipWorldMotion.shipId.find(actor.shipId);
+    motion = actor && shipMotionOf(ctx.db, actor.shipId);
   const staticFixture =
     actor &&
     ctx.db.constructionInstance.id.find(actor.shipId)?.blueprintSha256 ===

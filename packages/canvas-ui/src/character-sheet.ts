@@ -113,6 +113,7 @@ const slots: readonly [string, EquipmentSlot, KitIcon][] = [
   ["Legs", "legs", "equipment-legs"],
   ["Uniform", "uniform", "shirt"],
   ["Visor", "visor", "equipment-visor"],
+  ["Neck", "neck", "equipment-neck"],
   ["Chest", "chest", "equipment-chest"],
   ["Backpack", "back", "equipment-back"],
   ["Belt", "belt", "equipment-belt"],

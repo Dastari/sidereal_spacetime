@@ -184,6 +184,33 @@ export function openArmouryService(
     expectedRevision: [...db.ownInventoryState.iter()][0]?.revision ?? 0n,
     operationId: createOperationId(),
   });
+  type Held = {
+    id: string;
+    definitionId: string;
+    containerId: string;
+    equipmentSlot: string;
+  };
+  /** In words, where a carried thing is. */
+  const whereIs = (item: Held) => {
+    if (item.equipmentSlot)
+      return item.equipmentSlot === "hand"
+        ? "In your hands"
+        : "You're wearing it";
+    if (item.containerId === [...db.ownInventoryState.iter()][0]?.pocketsId)
+      return "In your pockets";
+    const box = [...db.ownInventoryContainers.iter()].find(
+        (c) => c.id === item.containerId,
+      ),
+      bag = [...db.ownInventoryItems.iter()].find(
+        (i) => i.id === box?.parentItemId,
+      );
+    if (!box?.carried) return "Put down nearby";
+    return bag?.equipmentSlot === "back"
+      ? "In your backpack"
+      : "In a packed bag";
+  };
+  /** What was in the hands or on the body when something was last taken. */
+  let wornBefore: Held[] = [];
   const display = createServiceWindow(() => {
     const spot = here(),
       crateId = open(),
@@ -194,15 +221,16 @@ export function openArmouryService(
         !!crate &&
         (distance(station, crate, spot) ?? Infinity) <= FIXTURE_REACH_M;
     const testing = new Set([...db.ownTestItems.iter()].map((i) => i.itemId)),
-      held = new Set(
-        [...db.ownInventoryItems.iter()]
+      carried = [...db.ownInventoryItems.iter()],
+      held = new Map(
+        carried
           .filter((i) => testing.has(i.id))
-          .map((i) => i.definitionId),
+          .map((i) => [i.definitionId, i]),
       );
     const rows: ServiceRow[] = [
       {
         kind: "text",
-        text: "Take what you like. Test items work like the real ones and go back when you leave the station.",
+        text: "What you take goes into your hands or on your body; what you had there goes into your backpack. Test items work like the real ones and go back when you leave the station.",
         tone: "muted",
       },
     ];
@@ -213,12 +241,33 @@ export function openArmouryService(
         text: "Step up to it to take something.",
         tone: "warning",
       });
+    else if (!ask.pending) {
+      const moved = wornBefore.flatMap(({ id }) => {
+        const now = carried.find((i) => i.id === id);
+        return now && !now.equipmentSlot
+          ? [
+              `${inventoryDefinition(now.definitionId)?.name ?? now.definitionId}: ${whereIs(now).toLowerCase()}`,
+            ]
+          : [];
+      });
+      if (moved.length)
+        rows.push({ kind: "text", text: `Put away. ${moved.join("; ")}.` });
+    }
     for (const entry of crate?.entries ?? []) {
       const parts = entry.items.map((id) => inventoryDefinition(id)!),
         first =
           parts.find(({ equipSlot }) => equipSlot === "chest") ?? parts[0]!,
         stack = first.maxStack ?? 1,
-        have = stack <= 1 && entry.items.every((id) => held.has(id));
+        have = stack <= 1 && entry.items.every((id) => held.has(id)),
+        copies = have ? entry.items.map((id) => held.get(id)!) : [],
+        // Taken before and put away since: it can be taken out again here.
+        away = copies.find(
+          (i) =>
+            !i.equipmentSlot && inventoryDefinition(i.definitionId)?.equipSlot,
+        ),
+        place =
+          have &&
+          whereIs(away ?? copies.find((i) => i.equipmentSlot) ?? copies[0]!);
       rows.push({
         kind: "choice",
         id: `armoury-${entry.id}`,
@@ -227,23 +276,28 @@ export function openArmouryService(
           parts.length > 1
             ? parts.map(({ name }) => name).join(", ")
             : (first.role ?? ""),
-        badge: have
-          ? "You have it"
+        badge: place
+          ? place
           : parts.length > 1
             ? `${parts.length} parts`
             : stack > 1
               ? `×${stack}`
               : "Take",
         icon: (ui, r) => drawInventoryIcon(ui, first, r),
-        disabled: have || !near || ask.pending,
-        run: () =>
+        disabled:
+          (have && (!away || place === "Put down nearby")) ||
+          !near ||
+          ask.pending,
+        run: () => {
+          wornBefore = carried.filter((i) => i.equipmentSlot);
           void ask.send(() =>
             reducers.takeFromArmoury({
               crateId,
               entryId: entry.id,
               ...change(),
             }),
-          ),
+          );
+        },
       });
     }
     rows.push({
@@ -253,7 +307,10 @@ export function openArmouryService(
       disabled: !testing.size,
       reason: "You carry no test items",
       pending: ask.pending,
-      run: () => void ask.send(() => reducers.returnTestItems(change())),
+      run: () => {
+        wornBefore = [];
+        void ask.send(() => reducers.returnTestItems(change()));
+      },
     });
     return {
       title:

@@ -6,6 +6,7 @@ import {
 } from "@sidereal/content/inventory";
 import {
   buildHandheldDisplayPolicy,
+  buildSuitLockerPolicy,
   classifySlotItemSize,
   parseContainerSlotPolicy,
   planSlotPolicyStock,
@@ -269,5 +270,43 @@ describe("inventory-slot-policy (#244 Phase 1)", () => {
         resolveAll,
       ),
     ).toMatchObject({ ok: false, code: "slot-capacity" });
+  });
+});
+
+describe("suit lockers", () => {
+  const { width, height, policy } = buildSuitLockerPolicy("suit-locker-glass");
+  const definition = (id: string) =>
+    INVENTORY_DEFINITIONS.find((d) => d.id === id)!;
+
+  it("gives a locker stored before the neck slot its place, and moves no other", () => {
+    const old = { ...policy, slots: policy.slots.slice(0, 10) };
+    expect(old.slots.some((s) => s.slotId === "neck")).toBe(false);
+    const read = parseContainerSlotPolicy(JSON.stringify(old), {
+      width,
+      height,
+    });
+    expect(read).toEqual(JSON.parse(JSON.stringify(policy)));
+    expect(read.slots.slice(0, 10)).toEqual(old.slots);
+    // Reading one that has it changes nothing.
+    expect(
+      parseContainerSlotPolicy(JSON.stringify(read), { width, height }),
+    ).toEqual(read);
+  });
+
+  it("keeps a hat and a scarf side by side", () => {
+    const plan = planSlotPolicyStock(
+      { width, height },
+      policy,
+      [],
+      [
+        definition("wardrobe-wear-scarf-layover-common"),
+        definition("wardrobe-wear-hat-layover-common"),
+      ],
+      resolveAll,
+    );
+    expect(plan.ok && plan.placements.map((p) => p.slotId)).toEqual([
+      "neck",
+      "helmet",
+    ]);
   });
 });
