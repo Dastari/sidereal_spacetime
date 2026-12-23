@@ -31,6 +31,7 @@ import {
   medkitClipSeconds,
 } from "./crew-medkit-clips";
 import { createCrewUse } from "./crew-use";
+import { createCrewVault } from "./crew-vault";
 import { CREW_GAITS } from "@sidereal/content/crew-gaits";
 import { setPbrLightBudget, GAME_PBR_LIGHT_LIMIT } from "../pbr-light-budget";
 import { Scene } from "@babylonjs/core/scene";
@@ -420,6 +421,23 @@ export async function createVoxelCrewVisual(
   let gripGuide: HandGuide | undefined, freeHandGuide: HandGuide | undefined;
   const using =
     study && !options.mannequin ? createCrewUse(root, visual) : undefined;
+  const armChain = (side: "L" | "R") => ({
+    root: rigRoot,
+    upper: joints.get("upper_arm." + side)!,
+    lower: joints.get("forearm." + side)!,
+    end: joints.get("hand." + side)!,
+    effector: joints.get("prop." + side)!,
+  });
+  const vaulting =
+    study && !options.mannequin && legs.length === 2 && joints.has("prop.L")
+      ? createCrewVault(
+          root,
+          visual,
+          joints,
+          { L: legs[0], R: legs[1] },
+          { L: armChain("L"), R: armChain("R") },
+        )
+      : undefined;
   const slingArms =
     study && !options.mannequin
       ? createSlingArms(joints, container.skeletons[0])
@@ -517,6 +535,7 @@ export async function createVoxelCrewVisual(
       (stance === "crouch" || stance === "carry" ? 0.6 : 1);
     input.travelYaw = m.travelYaw ?? 0;
     input.ground = m.ground;
+    input.ducked = stance === "crouch" && !m.combat;
     return input;
   };
   /** The other hand, on the weapon or tool that the right one holds. */
@@ -659,11 +678,14 @@ export async function createVoxelCrewVisual(
       !m.downed &&
       !m.climbing &&
       !m.hovering &&
+      !m.vault &&
       !(sitsDown || (using?.sitting && !m.moving));
     if (stride) {
+      if (m.vault && !m.vault.over.quick) stride.reset();
       // A seat turns the body its own way: the legs must not remember how it stood before.
       if (m.reducedMotion || using?.settled) stride.reset();
-      stride.pose(readStride(m, frameS, onDeck));
+      stride.pose(readStride(m, frameS, onDeck || !!m.vault?.over.quick));
+      strideInput.onDeck &&= onDeck;
     }
     hairMotion?.update(m, scene.getEngine().getDeltaTime() / 1000);
     followThrough?.update(
@@ -686,7 +708,8 @@ export async function createVoxelCrewVisual(
         idle: !m.moving && !stride?.travelling,
         ahead: stride?.ahead ?? 0,
         point: m.lookPoint,
-        level: onDeck && (!!m.combat || (!oneShot && !m.crouching)),
+        level:
+          !!m.vault || (onDeck && (!!m.combat || (!oneShot && !m.crouching))),
         aiming: !!m.combat,
         aim: m.aimPoint,
         stock: /^(smg|carbine|rifle|shotgun|beam|rail)$/.test(armedClass ?? "")
@@ -717,6 +740,15 @@ export async function createVoxelCrewVisual(
           Vector3.TransformCoordinates(at, root.getWorldMatrix()),
         );
         solveTwoBone(leg, goal);
+      }
+    }
+    if (using?.bend) {
+      const spine = joints.get("spine");
+      if (spine) {
+        seatSpineOriginal =
+          spine.rotationQuaternion?.clone() ??
+          Quaternion.FromEulerVector(spine.rotation);
+        leanSeatSpine(visual, spine, -using.bend);
       }
     }
     if (using?.sitting && !m.moving) {
@@ -776,6 +808,7 @@ export async function createVoxelCrewVisual(
     placeSupportHand();
     leadHand("R", gripGuide);
     leadHand("L", freeHandGuide);
+    vaulting?.step(m.reducedMotion ? undefined : m.vault);
     if (using) {
       const busy = !!poseClass(m);
       leadHand("R", () => using.guide("R", busy) ?? onLap("R"));
@@ -1210,7 +1243,18 @@ export async function createVoxelCrewVisual(
   const update = (input: VoxelCrewMotion, owningToken?: symbol) => {
     if (operatorPose && operatorPose.token !== owningToken) return;
     if (options.mannequin || disposed) return;
-    const motion = override ? { ...input, ...override } : input;
+    let motion = override ? { ...input, ...override } : input;
+    // Under a vault: the run goes on below a leap, a climb starts and ends low, with bent knees.
+    if (motion.vault) {
+      const { quick } = motion.vault.over;
+      motion = {
+        ...motion,
+        moving: quick,
+        sprinting: quick,
+        combat: false,
+        crouching: !quick,
+      };
+    }
     lastInput = input;
     lastMotion = motion;
     const fallback = resolveCrewAppearance(appearance).weapon;
@@ -1521,6 +1565,10 @@ export async function createVoxelCrewVisual(
       const { clip, group } = oneShot;
       const fps = group.targetedAnimations[0]?.animation.framePerSecond || 60;
       return { clip, seconds: (group.getCurrentFrame() - group.from) / fps };
+    },
+    /** How far it is down behind cover, 0 to 1. */
+    get ducked() {
+      return stride?.ducked ?? 0;
     },
     /** On its feet, with both arms free to put something away. */
     get upright() {

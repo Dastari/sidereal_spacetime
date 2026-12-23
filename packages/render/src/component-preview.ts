@@ -8,13 +8,15 @@ export interface SelectedPiece {
   // Source vertex indices, in triangle order, for just the selected placement.
   vertices: number[];
   instance?: Matrix;
+  /** Colour of each source vertex, four numbers, where the mesh has a picture. */
+  paint?: Float32Array;
 }
 
 /** One pose for the mask and inspection portrait. Work in ship coordinates
  * so neither a flying hull nor an origin shift invalidates a stationary part. */
 export function selectionPose(parts: SelectedPiece[], root: TransformNode) {
   let size = 0;
-  const sources = parts.map(({ mesh, vertices, instance }) => {
+  const sources = parts.map(({ mesh, vertices, instance, paint }) => {
     const offset = size;
     size += vertices.length * 3;
     return {
@@ -24,7 +26,8 @@ export function selectionPose(parts: SelectedPiece[], root: TransformNode) {
       offset,
       local: Matrix.Zero(),
       p: mesh.getVerticesData("position")!,
-      colors: mesh.getVerticesData("color"),
+      colors: paint ?? mesh.getVerticesData("color"),
+      whole: !!paint,
       tint: [NaN, 0, 0, 0, 0, 0],
     };
   });
@@ -44,6 +47,7 @@ export function selectionPose(parts: SelectedPiece[], root: TransformNode) {
       p,
       offset,
       colors: paint,
+      whole,
       tint,
     } of sources) {
       if (mesh.isDisposed()) continue;
@@ -70,12 +74,14 @@ export function selectionPose(parts: SelectedPiece[], root: TransformNode) {
       const base = material?.albedoColor ?? material?.diffuseColor;
       const glow = material?.emissiveColor;
       const strength = material?.emissiveIntensity ?? 1;
-      const r = base?.r ?? 0.32,
-        g = base?.g ?? 0.42,
-        b = base?.b ?? 0.55;
-      const er = (glow?.r ?? 0) * strength,
-        eg = (glow?.g ?? 0) * strength,
-        eb = (glow?.b ?? 0) * strength;
+      // Colours read from a picture are complete: nothing is mixed into them.
+      const r = whole ? 1 : (base?.r ?? 0.32),
+        g = whole ? 1 : (base?.g ?? 0.42),
+        b = whole ? 1 : (base?.b ?? 0.55);
+      const lit = whole ? 0 : strength;
+      const er = (glow?.r ?? 0) * lit,
+        eg = (glow?.g ?? 0) * lit,
+        eb = (glow?.b ?? 0) * lit;
       const repaint =
         tint[0] !== r ||
         tint[1] !== g ||

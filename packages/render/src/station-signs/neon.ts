@@ -16,7 +16,8 @@ import {
   neonStrokes,
   type NeonStrokes,
 } from "@sidereal/content/station-neon-strokes";
-import { signColor } from "./quads";
+import { frontOnly, signColor } from "./quads";
+import { createWallParts, type WallPart, type WallState } from "./wall-parts";
 
 /**
  * Neon for the shops. The tubes are real geometry; the glow around them is
@@ -40,6 +41,8 @@ export interface NeonSign {
   lit?: boolean;
   /** Now and then a tube stutters for a moment. */
   flicker?: boolean;
+  /** Drawn only while its wall is like this. */
+  on?: WallPart;
 }
 
 const HALO_W = 2048,
@@ -152,7 +155,7 @@ export function createNeonMaterials(scene: Scene, glow: NeonGlow) {
   halo.diffuseTexture = glow.texture;
   halo.alphaMode = Constants.ALPHA_ADD;
   halo.alpha = 0.999;
-  halo.backFaceCulling = false;
+  frontOnly(halo, scene);
   halo.disableDepthWrite = true;
   return { tube, halo };
 }
@@ -324,8 +327,24 @@ export function createNeonRoom(
     halo.updateVerticesData(VertexBuffer.ColorKind, haloColors);
   }
   update(0, true);
+  const hung = parts.filter(({ sign }) => sign.on),
+    walls = [
+      createWallParts(
+        tube,
+        tubes.p,
+        hung.map(({ sign, tube: [from, to] }) => ({ ...sign.on!, from, to })),
+      ),
+      createWallParts(
+        halo,
+        halos.p,
+        hung.map(({ sign, halo: [from, to] }) => ({ ...sign.on!, from, to })),
+      ),
+    ];
   return {
     meshes: [tube, halo] as const,
+    /** Shows each sign on its wall, or on top of it. True if that changed. */
+    setWalls: (state: (wall: StationFacing) => WallState) =>
+      walls.map((part) => part.show(state)).some(Boolean),
     parts: parts.map(({ sign, width }) => ({ id: sign.id, width })),
     update,
     setLit(id: string, lit: boolean) {

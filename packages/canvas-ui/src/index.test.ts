@@ -660,7 +660,7 @@ test("inventory and character sheet permit walking but retain action capture and
   const f = createGameUIFixture();
   try {
     f.renderFrame();
-    for (const code of ["KeyI", "KeyC"]) {
+    for (const code of ["KeyI", "KeyU"]) {
       f.emitKey(code.slice(-1), code);
       f.renderFrame();
       expect(f.game.blocked()).toBe(true);

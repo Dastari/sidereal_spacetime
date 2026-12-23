@@ -58,6 +58,7 @@ import {
 } from "./combat-damage";
 import { evaWeaponRecoilImpulseNs } from "@sidereal/sim/eva-suit";
 import { activeCharacterFor } from "./active-character";
+import { isVaulting } from "./crew-stance";
 import { applyEvaRecoil, resolveEvaShot } from "./eva";
 import { ensureStarterAmmo } from "./personal-kit";
 import {
@@ -237,6 +238,8 @@ function weaponIntent(
   }
   const now = ctx.timestamp.microsSinceUnixEpoch;
   if (isStunned(ctx, actor.id, now)) throw new SenderError("You are stunned");
+  if (isVaulting(ctx.db, actor.id, now))
+    throw new SenderError("Not on the way over");
   const old = ctx.db.weaponEnergy.itemId.find(item.id);
   if ((old?.revision ?? 0n) !== args.expectedRevision)
     throw new SenderError("Weapon revision conflict");

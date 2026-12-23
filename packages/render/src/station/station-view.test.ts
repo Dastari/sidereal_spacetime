@@ -4,6 +4,7 @@ import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { stationFurnishWalls } from "@sidereal/content/station-furnish";
@@ -13,8 +14,17 @@ import {
   stationStructure,
 } from "@sidereal/sim/station-structure";
 import { beamDirection, castPrefabBeam } from "@sidereal/sim/prefab-beam";
+import { stationSections } from "@sidereal/sim/station-sections";
 import { stationBeamModel } from "@sidereal/sim/station-walk";
-import { createStationGeometry } from "./geometry";
+import {
+  createStationGeometry,
+  STATION_PAINT_SET_ROW,
+  STATION_PALETTE_COLUMNS,
+  STATION_PALETTE_ROWS,
+  STATION_SLOTS,
+  STATION_TABLE_BLOCKS,
+  STATION_TABLE_ROWS,
+} from "./geometry";
 import { stationRoomLayout, stationWallIsLow } from "./layout";
 import { createStationPieces, type StationWallSpec } from "./pieces";
 import { createStationView } from "./station-view";
@@ -163,7 +173,7 @@ it("paints a room of another faction by itself, up to its own side of the wall",
   ]);
   // Every faction in the plan has a paint, and a row that no district has.
   for (const room of plan.rooms) {
-    const row = stationRoomRow(plan, room);
+    const row = stationRoomRow(plan, room) % STATION_PALETTE_ROWS;
     if (!room.factionId) {
       expect(row).toBe(stationPaletteRow(plan, room.district));
       continue;
@@ -198,12 +208,83 @@ it("paints a room of another faction by itself, up to its own side of the wall",
       if (mesh.name.startsWith(`station:${id}:`)) {
         const uv = mesh.getVerticesData("uv2") ?? [];
         for (let i = 1; i < uv.length; i += 2)
-          rows.add(Math.floor(uv[i]! * 64));
+          rows.add(Math.floor(uv[i]! * STATION_TABLE_ROWS));
       }
     return [...rows];
   };
   for (const id of ["security", "atrium", "arrivals"])
     expect(rowsOf(id), id).toEqual([stationRoomRow(plan, roomOf(id))]);
+  engine.dispose();
+});
+
+it("lights one power section by itself, with all that stands in it", () => {
+  const { scene, engine } = setup();
+  const { plan } = station(),
+    { ofRoom } = stationSections(plan)!,
+    blockOf = (id: string) => {
+      const room = plan.rooms.find((r) => r.id === id)!;
+      return Math.floor(stationRoomRow(plan, room) / STATION_PALETTE_ROWS);
+    };
+  // Rooms share a block exactly when they share a breaker.
+  const breakers = new Map<number, Set<string>>();
+  for (const [room, section] of ofRoom) {
+    expect(blockOf(room), room).toBeGreaterThan(0);
+    breakers.set(
+      blockOf(room),
+      (breakers.get(blockOf(room)) ?? new Set()).add(section),
+    );
+  }
+  expect([...breakers.values()].every(({ size }) => size === 1)).toBe(true);
+  expect(breakers.size).toBe(new Set(ofRoom.values()).size);
+
+  // A kiosk has a paint of its own; it comes from the block of its room.
+  const row = blockOf("row") * STATION_PALETTE_ROWS,
+    kiosk = STATION_PAINT_SET_ROW + 2;
+  const geometry = createStationGeometry(row + 1);
+  geometry.mesh({
+    slot: "primary",
+    palette: kiosk,
+    positions: [0, 0, 0, 1, 0, 0, 0, 1, 0],
+    normals: [0, 0, 1, 0, 0, 1, 0, 0, 1],
+    indices: [0, 1, 2],
+  });
+  const uv = geometry.build("kiosk", scene)!.getVerticesData("uv2")!;
+  expect(Math.floor(uv[1]! * STATION_TABLE_ROWS)).toBe(row + kiosk);
+
+  const materials = createStationMaterials(scene, plan);
+  const tables = {
+    paint: new Uint8Array(),
+    lamps: new Uint8Array(),
+  };
+  for (const [name, texture] of [
+    ["paint", materials.solid.albedoTexture],
+    ["lamps", materials.solid.emissiveTexture],
+  ] as const)
+    vi.spyOn(texture as RawTexture, "update").mockImplementation((data) => {
+      tables[name] = (data as Uint8Array).slice();
+    });
+  const block = (data: Uint8Array, id: string) => {
+    const size = data.length / STATION_TABLE_BLOCKS;
+    return data.slice(blockOf(id) * size, (blockOf(id) + 1) * size);
+  };
+  materials.light("ships", "mains");
+  const lit = { ...tables };
+  materials.light("ships", "emergency");
+  for (const name of ["paint", "lamps"] as const) {
+    expect(block(tables[name], "guns")).toEqual(block(lit[name], "guns"));
+    expect(block(tables[name], "row")).not.toEqual(block(lit[name], "row"));
+  }
+  // Every paint in it is darker, not only those of the district.
+  const [before, after] = [block(lit.paint, "row"), block(tables.paint, "row")];
+  for (let i = 0; i < before.length; i++)
+    if (
+      i % 4 < 3 &&
+      (i >> 2) % STATION_PALETTE_COLUMNS < STATION_SLOTS.length &&
+      before[i]! > 8
+    )
+      expect(after[i]!).toBeLessThan(before[i]! * 0.5);
+  materials.light("ships", "mains");
+  expect(tables).toEqual(lit);
   engine.dispose();
 });
 

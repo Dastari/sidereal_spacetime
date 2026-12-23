@@ -394,6 +394,9 @@ function trimOutOf(r: Rect, z: Rect): Rect | null {
   return options.sort((a, b) => area(b) - area(a))[0];
 }
 
+const aboveDeck = (z: number) =>
+  Math.round((z - G.deck.floorTopTexels * TEXEL) * 1e4) / 1e4;
+
 export interface PrefabDeckBlocker {
   objectId: string;
   definitionId: string;
@@ -401,6 +404,8 @@ export interface PrefabDeckBlocker {
   rect: Rect;
   /** True when a door or pilot approach forced the footprint smaller than the envelope. */
   trimmed: boolean;
+  /** Its top above the deck it stands on, metres. */
+  topM?: number;
 }
 
 /**
@@ -450,6 +455,7 @@ export function prefabDeckBlockers(
           rect[1] !== s.at[1] ||
           rect[2] !== s.at[0] + s.size[0] ||
           rect[3] !== s.at[1] + s.size[1],
+        topM: s.heightTexels * TEXEL,
       });
     }
     return out;
@@ -462,6 +468,7 @@ export function prefabDeckBlockers(
         definitionId: o.componentId ?? o.designId ?? o.kind,
         rect: [o.min[0], o.min[1], o.max[0], o.max[1]] as Rect,
         trimmed: false,
+        topM: aboveDeck(o.max[2]),
       }));
   const interior = deriveInterior(doc, 0, catalog);
   const cellRoom = new Set(
@@ -503,6 +510,7 @@ export function prefabDeckBlockers(
           rect[1] !== base[1] ||
           rect[2] !== base[2] ||
           rect[3] !== base[3],
+        topM: aboveDeck(o.max[2]),
       });
     }
   }
@@ -567,6 +575,7 @@ export function prefabDeckObstacles(
         id: `prefab-${b.objectId}`,
         definitionId: b.definitionId.slice(0, 128),
         vertices: planRectToShip(doc, b.rect),
+        topM: b.topM,
       })),
       ...shipDraftFurnishingObstacles(doc, draftFurnishings, deck),
     ];
@@ -606,6 +615,7 @@ export function prefabDeckObstacles(
             id: `prefab-socket:${o.object}`,
             definitionId: o.piece,
             vertices: o.footprint.map(toShip),
+            topM: aboveDeck(o.max[2]),
           },
         ];
       });
@@ -687,10 +697,11 @@ export function prefabDeckObstacles(
     return obstacles;
   }
   const obstacles = prefabDeckBlockers(doc, catalog, 0, furnishings).map(
-    (b) => ({
+    (b): DeckObstacle => ({
       id: `prefab-${b.objectId}`,
       definitionId: b.definitionId.slice(0, 128),
       vertices: planRectToShip(doc, b.rect),
+      topM: b.topM,
     }),
   );
   const [ox, oy] = prefabOrigin(doc);

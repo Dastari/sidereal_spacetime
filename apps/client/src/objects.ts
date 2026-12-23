@@ -4,6 +4,7 @@ import { LAB_FLIGHT_ACTUATORS } from "@sidereal/content/flight";
 import type { InteractionRow } from "@sidereal/net";
 import type { PartAsset, PartPlacement } from "@sidereal/content/assembly";
 import type { ObjectDetailsState } from "@sidereal/canvas-ui";
+import { seatLabel, shipSeatPose } from "./station-seat";
 
 export type EquipmentCatalog = {
   entries: { asset: PartAsset; placements: PartPlacement[] }[];
@@ -118,7 +119,7 @@ export function objectDetails(
       : knownStorage
         ? undefined
         : isHelm
-          ? "Control station · Tab changes camera"
+          ? "Control station · Sit down, then Tab shows the outside view"
           : "Inspection only",
     actions: row
       ? [
@@ -162,7 +163,7 @@ export function interactionLabel(row: InteractionRow) {
   return row.kind === "seat"
     ? row.seatedByYou
       ? "Stand up"
-      : `Sit on ${row.name.toLowerCase()}`
+      : seatLabel(shipSeatPose(row), row.name)
     : row.enabled
       ? "Turn grow light off"
       : "Turn grow light on";

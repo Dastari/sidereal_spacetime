@@ -127,6 +127,10 @@ import {
 } from "./combat-aim";
 import { createCrewLocomotion, createDeckMotion } from "./crew/crew-locomotion";
 import { createWalkPrediction, type WalkCommand } from "./crew/walk-prediction";
+import { createVaultRun, type AcceptedVault } from "./crew/vault-run";
+import { crouchedWalk } from "@sidereal/sim/body";
+import { findVault } from "@sidereal/sim/cover";
+import type { Vault } from "@sidereal/sim/vault";
 import type { DeckCollisionFrame } from "@sidereal/sim/construction-collision";
 import { posePlacementHeading } from "./crew/pose-integration-motion";
 import type { VoxelCrewEva } from "./crew/voxel-crew-clips";
@@ -272,6 +276,7 @@ import { bodiesFromStation } from "./station/space-openings";
 import { createStationSurround } from "./station/surround";
 import { readStationDeckId } from "@sidereal/sim/station-structure";
 import { createStationAhead, type StationDoorstep } from "./station/ahead";
+import { createStationInspector } from "./station/inspect";
 import { createStationVessel, type StationVessel } from "./station/vessel";
 import { createLastPicture } from "./last-picture";
 import { createVesselAhead } from "./vessel-ahead";
@@ -324,6 +329,8 @@ export type SceneState = {
   stations?: readonly StationPose[];
   /** Shop shelves there that are not full. */
   shopStock?: readonly ShopStock[];
+  /** Places in the racks where something else hangs than the station keeps. */
+  rackSlots?: readonly import("./station-armoury/goods").RackSlotLook[];
   /** The way a map kiosk lit on the station floor, for this player only. */
   stationGuide?: StationGuide;
   /** Which ship is at which berth, for the boards of the station. */
@@ -424,6 +431,10 @@ export type SceneState = {
   seatFacing?: number;
   seatContact?: SeatContact;
   sprinting?: boolean;
+  /** Ducked behind cover. Aiming stands up for as long as it lasts. */
+  crouched?: boolean;
+  /** The latest vault of the own body (`visible_crew_stance`). */
+  vault?: AcceptedVault;
   /** Own character is dead (authoritative vitals): the crew rig plays and holds `death`. */
   dead?: boolean;
   vistaId?: string;
@@ -1257,16 +1268,24 @@ async function buildWorld(
     }
     return pick.id;
   }
+  const selectionBlocked = () =>
+    (options.blocksCameraInput?.() ?? false) ||
+    (options.blocksObjectSelection?.() ?? false);
+  /** What has no meshes of its own to click on, on a ship or on a station. */
+  const pickInside = () =>
+    stationVessel
+      ? (event: PointerEvent) => stationInspector.pick(event)
+      : prefabPicker
+        ? pickExterior
+        : undefined;
   let objects = createObjectPresentation(
     canvas,
     scene,
     imported.meshes,
     installed,
-    () =>
-      (options.blocksCameraInput?.() ?? false) ||
-      (options.blocksObjectSelection?.() ?? false),
+    selectionBlocked,
     options.onObjectSelected,
-    prefabPicker ? pickExterior : undefined,
+    pickInside(),
     () => !state.interior && vesselPresented && !state.eva && !focusedBodyId,
   );
   const groundItems = createGroundItems(
@@ -1293,6 +1312,15 @@ async function buildWorld(
           : undefined,
     (mesh) => moldedLightRig(scene).include([mesh]),
   );
+  const stationInspector = createStationInspector(scene, canvas, shipRoot, {
+    vessel: () => stationVessel,
+    deckId: () => state.constructionDeckId,
+    drones: arenaDrones,
+    crew: () => remoteCrew,
+    machines: factoryScene.machines,
+    blocked: selectionBlocked,
+    onChange: () => fastSnapshot?.invalidate(),
+  });
   const graphics = createGraphicsSettings(scene);
   let resizeFrame: number | undefined,
     aaFrame: number | undefined,
@@ -1415,7 +1443,7 @@ async function buildWorld(
           origin,
           direction,
         ),
-        drone = stationVessel && arenaDrones.cursor(origin, direction);
+        drone = stationVessel && arenaDrones.cursor(origin, direction)?.at;
       return built === undefined || drone === undefined
         ? (built ?? drone)
         : Math.min(built, drone);
@@ -1617,6 +1645,7 @@ async function buildWorld(
   const locomotion = createCrewLocomotion();
   const advanceDeckMotion = createDeckMotion();
   const walkPrediction = createWalkPrediction();
+  const ownVault = createVaultRun();
   let walkCommand: WalkCommand | undefined;
   let walkAnswers = 0,
     walkSettled = true;
@@ -2018,7 +2047,22 @@ async function buildWorld(
         ? acceptedWalkFrame(walkSeconds)
         : undefined;
     let predictedWalk = false;
-    if (deckFrame)
+    if (onFoot) ownVault.accept(state.vault, { x: beforeX, y: beforeY });
+    else ownVault.cancel();
+    const over = onFoot ? ownVault.frame(walkSeconds) : undefined;
+    if (over) {
+      displayed.localX = over.place.x;
+      displayed.localY = over.place.y;
+      walkPrediction.reset();
+      // Nor may the steps from before it be played after it.
+      const { constructionDeckId, selfCharacterId } = state;
+      advanceDeckMotion(
+        displayed,
+        { ...displayed, constructionDeckId, selfCharacterId },
+        dt,
+        false,
+      );
+    } else if (deckFrame)
       predictedWalk = walkPrediction.advance(displayed, {
         place:
           stationVessel?.walkPlace(state) ??
@@ -2026,17 +2070,24 @@ async function buildWorld(
         accepted: { x: state.localX, y: state.localY },
         answers: walkAnswers,
         settled: walkSettled,
-        command: walkCommand,
-        speedMps: walkCommand?.sprint
-          ? state.walkSpeeds!.sprint
-          : state.walkSpeeds!.walk,
+        command:
+          walkCommand && state.crouched
+            ? crouchedWalk(walkCommand)
+            : walkCommand,
+        speedMps:
+          walkCommand?.sprint && !state.crouched
+            ? state.walkSpeeds!.sprint
+            : state.walkSpeeds!.walk,
         frame: deckFrame,
         seconds: walkSeconds,
       });
     else walkPrediction.reset();
-    if (!predictedWalk) advanceDeckMotion(displayed, state, dt, onFoot);
+    if (!predictedWalk && !over)
+      advanceDeckMotion(displayed, state, dt, onFoot);
     const sprinting =
-      predictedWalk && walkCommand ? walkCommand.sprint : !!state.sprinting;
+      predictedWalk && walkCommand
+        ? walkCommand.sprint && !state.crouched
+        : !!state.sprinting;
     blend += ((cameraInterior ? 1 : 0) - blend) * transition;
     // Even an identical Babylon vector write dirties the entire ship hierarchy.
     const turning = shipRoot.rotation.y !== displayed.heading;
@@ -2114,6 +2165,7 @@ async function buildWorld(
         state.seated ||
         state.dead ||
         eva ||
+        over ||
         traversalFrame?.inTransit ||
         (!predictedWalk && travelled > 2) ||
         (seatedAgoS < 0.2 && travelled > 0.3)
@@ -2136,12 +2188,15 @@ async function buildWorld(
       active: !!state.combat?.active,
       sprinting,
     });
-    const aiming = state.combat?.active && !state.seated;
+    const aiming = state.combat?.active && !state.seated && !over;
     const cursor = aiming ? pointerTarget() : undefined;
     laserTarget = cursor?.target;
     // Travel and cursor must never compete for the same root in one frame.
     // Only the visual body eases. Input still uses the current pointer ray.
     if (state.seated) avatar.rotation.y = state.seatFacing ?? 0;
+    else if (over)
+      avatar.rotation.y +=
+        angleDelta(avatar.rotation.y, over.yaw) * -Math.expm1(-dt * 22);
     else if (aiming) {
       const heading = cursor
         ? cursor.distance >= 0.1
@@ -2207,7 +2262,9 @@ async function buildWorld(
           movementHeading === undefined
             ? undefined
             : movementHeading + avatar.rotation.y,
-        combat: state.combat?.active ?? false,
+        combat: !over && (state.combat?.active ?? false),
+        crouching: !!state.crouched && !state.combat?.active && !eva,
+        vault: over?.shown,
         seated: !!state.seated && !seatUse,
         use: seatUse,
         sprinting,
@@ -2354,6 +2411,7 @@ async function buildWorld(
         vesselPresented ? dt : Infinity,
         // Half of the time when frames are slow for other reasons.
         Math.max(STATION_SLICE_MS, Math.min(250, engine.getDeltaTime() / 2)),
+        lastPicture.active,
       )
     ) {
       fastSnapshot?.invalidate();
@@ -2666,6 +2724,8 @@ async function buildWorld(
           missiles: state.missiles ?? [],
           ordnanceImpacts: state.ordnanceImpacts ?? [],
           shieldImpacts: state.shieldImpacts ?? [],
+          stationField: docks.field,
+          stationMounts: docks.mounts,
           pixelsPerM:
             engine.getRenderHeight() /
             (2 * Math.max(0.1, camera.radius) * Math.tan(camera.fov / 2)),
@@ -2681,6 +2741,7 @@ async function buildWorld(
       mountEffects.headings,
       mountEffects.kicks,
     );
+    stationInspector.update(frameStarted);
     const updateCpuMs = performance.now() - frameStarted;
     staticMaterials.prepare();
     const snapshotCandidate =
@@ -3225,11 +3286,9 @@ async function buildWorld(
         scene,
         imported.meshes,
         installed,
-        () =>
-          (options.blocksCameraInput?.() ?? false) ||
-          (options.blocksObjectSelection?.() ?? false),
+        selectionBlocked,
         options.onObjectSelected,
-        prefabPicker ? pickExterior : undefined,
+        pickInside(),
         () =>
           !state.interior && vesselPresented && !state.eva && !focusedBodyId,
       );
@@ -3580,10 +3639,14 @@ async function buildWorld(
       );
     },
     shipObjectAt(point: { clientX: number; clientY: number }) {
-      return prefabPicker?.pick(point);
+      return stationVessel
+        ? stationInspector.pick(point)
+        : prefabPicker?.pick(point);
     },
     objectPreview(id: string, refresh: () => void) {
-      return prefabPicker?.preview(id, refresh);
+      return stationVessel
+        ? stationInspector.preview(id, refresh)
+        : prefabPicker?.preview(id, refresh);
     },
     helmBearing(shipId: string, mountId: string) {
       return helmAim.fire(shipId, mountId);
@@ -3763,6 +3826,7 @@ async function buildWorld(
         prefabView?.setInterior(state.interior);
       }
       prefabPicker?.select(selection);
+      stationInspector.select(selection);
       combatFx?.sync(
         next.drones?.length
           ? [...(next.combatActions ?? []), ...droneActions(next.drones)]
@@ -3790,11 +3854,47 @@ async function buildWorld(
       walkCommand = command;
       if (command?.dx || command?.dy) walkSettled = false;
     },
+    /** The way over what stands before the own body: where it walks to, or looks. The server
+     * asks the same question again and has the last word. */
+    vaultAhead(): Vault | undefined {
+      if (
+        !state.interior ||
+        state.eva ||
+        state.seated ||
+        state.dead ||
+        state.awaitingInterior ||
+        state.constructionTraversal ||
+        !state.walkSpeeds ||
+        !vesselPresented ||
+        ownVault.active
+      )
+        return undefined;
+      const frame = acceptedWalkFrame(0);
+      if (!frame) return undefined;
+      const walks = !!(walkCommand?.dx || walkCommand?.dy);
+      return findVault(
+        frame,
+        { x: displayed.localX, y: displayed.localY },
+        walks
+          ? Math.atan2(walkCommand!.dx, walkCommand!.dy)
+          : -avatar.rotation.y,
+        walks && walkCommand!.sprint && !state.crouched,
+        (state.crewmates ?? []).map((mate) => ({
+          x: mate.localX,
+          y: mate.localY,
+        })),
+      );
+    },
+    /** Shows the own body going over an obstacle, ahead of the server's answer. */
+    beginVault: (over: Vault) => ownVault.begin(over),
+    cancelVault: () => ownVault.cancel(),
     /** The server has processed a movement command. `latest`: none was sent after it. */
     walkAnswered(moving: boolean, latest: boolean) {
       if (moving) walkAnswers++;
       else if (latest) walkSettled = true;
     },
+    /** The ship or station in whose directions `screenToDeck` answers. */
+    walkFloor: () => state.mountShipId,
     screenToDeck(horizontal: number, vertical: number) {
       return screenToDeck(horizontal, vertical, camera.alpha, state.heading);
     },
@@ -3862,6 +3962,7 @@ async function buildWorld(
       furnishingPreview?.dispose();
       objects.dispose();
       prefabPicker?.dispose();
+      stationInspector.dispose();
       impactFlash.dispose();
       combatFx?.dispose();
       medkitFx.dispose();

@@ -15,7 +15,7 @@ import paints  # noqa: E402
 
 SLOTS = {"primary", "secondary", "accent", "trim", "metal", "dark", "emit_a", "emit_b", "glass"}
 PIECES = json.loads((HERE / "pieces.json").read_text())["pieces"]
-MODELS = ROOT / "assets/runtime/station/furnish-r002"
+MODELS = ROOT / "assets/runtime/station/furnish-r003"
 
 
 class Furnish(unittest.TestCase):

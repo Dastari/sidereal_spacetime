@@ -49,6 +49,7 @@ import { recordLifecycleEvent, type LifecycleCause } from "./lifecycle";
 import { spawnShipWreckSalvage } from "./salvage";
 import { raiseShield, shieldDamage } from "./item-effects";
 
+import { bodyInStance } from "./crew-stance";
 import { activeCharacterFor } from "./active-character";
 import { shipMotionOf } from "./ship-motion";
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -74,6 +75,10 @@ export function characterTargets(
   if (!actor.shipId) return [];
   const own = ctx.db.constructionLocation.characterId.find(actor.id);
   const stationDeck = stationDeckOf(ctx, actor.id);
+  // On a station somebody may stand on a platform of the same deck.
+  const feet = (id: string) =>
+    stationDeck ? (ctx.db.stationVisit.characterId.find(id)?.z ?? 0) : 0;
+  const from = feet(actor.id);
   const targets: CharacterTarget[] = [];
   let count = 0;
   for (const other of ctx.db.character.by_ship.filter(actor.shipId)) {
@@ -96,7 +101,12 @@ export function characterTargets(
           own.deckId !== location.deckId))
     )
       continue;
-    targets.push({ id: other.id, x: other.localX, y: other.localY });
+    const { x, y, topM } = bodyInStance(
+      ctx.db,
+      other,
+      ctx.timestamp.microsSinceUnixEpoch,
+    );
+    targets.push({ id: other.id, x, y, topM: topM + feet(other.id) - from });
   }
   return targets;
 }

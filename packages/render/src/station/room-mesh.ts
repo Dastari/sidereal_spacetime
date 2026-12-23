@@ -164,7 +164,7 @@ function wallsOfFloor(
 
 const WALL_ANGLE = { s: 0, e: 90, n: 180, w: 270 } as const;
 /** The side of a room that a piece on one of its walls hangs on. */
-function sideOfWall(
+export function stationSideOfWall(
   sides: readonly StationSide[],
   wall: StationFurnishWall,
   wingTurn: number,
@@ -352,18 +352,26 @@ export function* stationRoomSteps(
     for (const { from, length, wall } of side.walls) {
       const sink = base.at(from[0], from[1], 0, side.turn);
       if (wall.kind === "rail" && room.kind !== "void") {
-        pieces.railing(sink, { length });
-        pieces.voidEdge(sink, { length });
+        // The lip lies over the edge of the floor, never in the floor's plane,
+        // and where two of them cross at a corner one is on top.
+        const edge = sink.at(
+          0,
+          0,
+          Math.abs(Math.cos(side.turn)) > 0.7 ? 0.004 : 0.007,
+        );
+        pieces.railing(edge, { length });
+        pieces.voidEdge(edge, { length });
       }
       const cargo =
         wall.kind === "curtain" && stationCargoBay(station, roomId, side, from);
       if (cargo) pieces.cargoBay(sink, { ...cargo, length, part: "floor" });
       else if (wall.kind === "curtain") {
         pieces.bayMouth(sink, { length });
-        pieces.curtain(curtains.at(from[0], from[1], 0, side.turn), {
-          length,
-          height,
-        });
+        // Its ends stay clear of the ends of the walls.
+        pieces.curtain(
+          curtains.at(from[0], from[1], 0, side.turn).at(0.005, 0),
+          { length: length - 0.01, height },
+        );
       }
     }
   for (const area of deck.links) {
@@ -379,7 +387,7 @@ export function* stationRoomSteps(
         from: Math.min(...floors),
         to: Math.max(...floors),
         at: layout.elevationM,
-        of: { plan, id: area.id, deck: deck.deck },
+        of: { plan, id: area.id, deck: deck.deck, station },
       },
     );
   }
@@ -433,7 +441,9 @@ export function* stationRoomSteps(
         },
         wall = wallOf.get(index),
         side =
-          wall && !fromSpace && sideOfWall(layout.sides, wall, turn, item.at);
+          wall &&
+          !fromSpace &&
+          stationSideOfWall(layout.sides, wall, turn, item.at);
       if (side) hung.set(side, [...(hung.get(side) ?? []), item]);
       else items.push(item);
     }
@@ -502,7 +512,10 @@ export function* stationRoomSteps(
         kind: opening.kind,
         low,
       });
-      if (opening.kind === "counter") pieces.counter(sink, { width });
+      // Both rooms draw the whole counter, as each may be seen without the
+      // other; that of the second lies a little inside the first.
+      if (opening.kind === "counter")
+        pieces.counter(sink, { width, inner: opening.rooms[0] !== roomId });
       if (fromSpace && STATION_LEAF_KINDS.has(opening.kind))
         for (const leaf of [
           sink.at(-width / 2, 0),

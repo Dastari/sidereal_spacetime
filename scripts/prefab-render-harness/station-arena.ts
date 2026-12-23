@@ -441,6 +441,164 @@ async function main() {
       warning = undefined;
       return { draws: counts!.drawCallsCounter.current };
     },
+    /** One body and a cover: it walks, ducks, aims and goes over, all from a list of steps. */
+    async cover(
+      clip: string,
+      take: {
+        zoom?: number;
+        caption?: string;
+        /** A ready made outfit by name, and the weapon in the hands. */
+        set: string;
+        weapon?: string;
+        from: [number, number];
+        steps: (
+          | { go: [number, number]; pace?: "walk" | "sprint" | "crouch" }
+          | { wait: number; crouched?: boolean; aim?: number }
+          | { over: "climb" | "leap"; bearing: number }
+        )[];
+      },
+      _mode: string,
+      options: { every?: number; settleMs?: number; hz?: number } = {},
+    ) {
+      clearInterval(pump);
+      const { CHARACTER_COMPONENT_SETS } =
+        await import("@sidereal/content/character-components");
+      const { SPRINT_SPEED_MPS, WALK_SPEED_MPS } =
+        await import("@sidereal/sim");
+      const { vaultSeconds } = await import("@sidereal/sim/vault");
+      const { findVault } = await import("@sidereal/sim/cover");
+      const { stationDeckFrame } = await import("@sidereal/sim/station-walk");
+      // The same solid things and the same question as in the game.
+      const solid = stationDeckFrame(station, "arena-review", deck, {
+        doors: new Set(),
+      })!;
+      // A couch is one box in the data so far; a seat and a back follow its shape.
+      const { KEYSTONE_FURNISH } =
+        await import("@sidereal/content/station-furnish");
+      const couches = Object.entries(KEYSTONE_FURNISH.rooms).flatMap(
+        ([room, rows]) =>
+          rows.flatMap(([piece, x, y, , turn]) =>
+            /^(seat\.row\.[23]|booth\.seat)$/.test(piece)
+              ? (KEYSTONE_FURNISH.blockers[room] ?? []).flatMap((b, i) =>
+                  Math.hypot(b[0] - x, b[1] - y) < 0.05
+                    ? [{ id: `${room}:furnish:${i}`, turn }]
+                    : [],
+                )
+              : [],
+          ),
+      );
+      const shaped = {
+        ...solid,
+        obstacles: solid.obstacles.flatMap((o) => {
+          const couch = couches.find(({ id }) => id === o.id);
+          if (!couch) return [o];
+          const a = (couch.turn * Math.PI) / 180,
+            back = [-Math.sin(a), Math.cos(a)] as const,
+            along = o.vertices.map(([x, y]) => x * back[0] + y * back[1]),
+            least = Math.min(...along),
+            // The back is the last 0.34 m.
+            cut = Math.max(...along) - 0.34,
+            part = (id: string, topM: number, to: (d: number) => number) => ({
+              ...o,
+              id,
+              topM,
+              vertices: o.vertices.map(([x, y], i): [number, number] => {
+                const by = to(along[i]!) - along[i]!;
+                return [x + back[0] * by, y + back[1] * by];
+              }),
+            });
+          return [
+            part(o.id, 0.31, (d) => Math.min(d, cut)),
+            part(`${o.id}:back`, o.topM!, (d) => (d <= least + 0.01 ? cut : d)),
+          ];
+        }),
+      };
+      zoomTo(take.zoom ?? 1);
+      caption = take.caption ?? "";
+      ui!.invalidate();
+      const every = options.every ?? 4,
+        pace = { walk: WALK_SPEED_MPS, sprint: SPRINT_SPEED_MPS, crouch: 2.9 },
+        // A slow machine draws half as many frames; the shown ones stay evenly spaced.
+        hz = options.hz ?? 60;
+      let at = [...take.from] as [number, number],
+        crouched = false,
+        aiming: number | undefined,
+        sprinting = false,
+        accepted: State["vault"],
+        time = 0,
+        shot = 0;
+      const step = async (still = false) => {
+        row = { ...rec.frames[0]!, at: [...at], drones: [], actions: [] };
+        world.update({
+          ...sceneOf(row),
+          crewAppearance: {
+            bodyType: "male",
+            weapon: "none",
+            equippedComponents: CHARACTER_COMPONENT_SETS[take.set],
+          } as never,
+          heldItem: take.weapon ?? null,
+          combat: {
+            drawn: !!take.weapon,
+            active: aiming !== undefined,
+            angle: aiming ?? 0,
+            range: 30,
+          } as State["combat"],
+          crouched,
+          sprinting,
+          vault: accepted,
+        });
+        tick(1000 / hz);
+        if (!still && time++ % every === 0) await shoot(clip, shot++);
+      };
+      const end = Date.now() + (options.settleMs ?? 8000);
+      while (Date.now() < end) {
+        await step(true);
+        await new Promise((r) => setTimeout(r, 5));
+      }
+      for (const s of take.steps) {
+        sprinting = false;
+        if ("go" in s) {
+          crouched = s.pace === "crouch";
+          sprinting = s.pace === "sprint";
+          const speed = pace[s.pace ?? "walk"] / hz;
+          for (let left = 1; left > 0;) {
+            const dx = s.go[0] - at[0],
+              dy = s.go[1] - at[1];
+            left = Math.hypot(dx, dy);
+            const k = Math.min(1, speed / (left || 1));
+            at = [at[0] + dx * k, at[1] + dy * k];
+            left -= speed;
+            await step();
+          }
+        } else if ("wait" in s) {
+          crouched = !!s.crouched;
+          aiming = s.aim;
+          for (let i = 0; i < s.wait * hz; i++) await step();
+          aiming = undefined;
+        } else {
+          crouched = false;
+          const over = findVault(
+            shaped,
+            { x: at[0], y: at[1] },
+            (s.bearing * Math.PI) / 180,
+            s.over === "leap",
+          );
+          if (!over || over.quick !== (s.over === "leap"))
+            throw new Error(`${clip}: no ${s.over} from ${at.join(", ")}`);
+          world.beginVault(over);
+          const frames = Math.ceil(vaultSeconds(over) * hz);
+          for (let i = 0; i < frames; i++) {
+            // The server's answer, a tenth of a second later.
+            if (i === Math.round(hz / 10)) {
+              accepted = { at: BigInt(time + 1), over };
+              at = [over.toX, over.toY];
+            }
+            await step();
+          }
+        }
+      }
+      return { frames: shot, draws: counts!.drawCallsCounter.current };
+    },
     ids: () => (ui!.invalidate(), tick(16), ui!.hits.map((h) => h.id)),
     show: (page: "setup" | "board") => {
       service = open(page);

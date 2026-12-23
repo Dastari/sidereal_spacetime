@@ -11,7 +11,11 @@ import type {
   StationPoint,
   StationRect,
 } from "@sidereal/content/station-plan";
-import { castPrefabBeam, type PrefabBeamModel } from "./prefab-beam";
+import {
+  castPrefabBeam,
+  FLOOR_TOP_M,
+  type PrefabBeamModel,
+} from "./prefab-beam";
 
 export interface ArenaObstacle {
   id: string;
@@ -119,7 +123,7 @@ export function droneFloor(
         [r[2], r[3]],
         [r[0], r[3]],
       ],
-      z: [0, heightM],
+      z: [0, FLOOR_TOP_M + heightM],
     })),
     hull: [],
     bow: [],
@@ -154,7 +158,7 @@ export function droneFloor(
       const x = x0 + col + 0.5,
         y = y0 + row + 0.5;
       const beside = obstacles.filter(
-        (o) => distanceToRect(x, y, o.rect) < 0.6,
+        (o) => distanceToRect(x, y, o.rect) < 0.7,
       );
       if (!beside.length) continue;
       const peeks: StationPoint[] = [];

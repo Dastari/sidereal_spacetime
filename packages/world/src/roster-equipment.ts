@@ -12,7 +12,7 @@ type Context = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
  */
 export const rosterEquipmentProjection = t.row("RosterEquipment", {
   characterId: t.string().primaryKey(),
-  /** Equipped slots, the hand included, as `{ slot: definitionId }`. */
+  /** Equipped slots, the hand included, as `{ slot: definitionId }`, with `hand:look`. */
   equipmentJson: t.string(),
 });
 
@@ -21,7 +21,11 @@ export function ownRosterEquipment(ctx: Context) {
   return [...ctx.db.character.by_owner.filter(ctx.sender)].map(({ id }) => ({
     characterId: id,
     equipmentJson: JSON.stringify(
-      visibleEquipment(ctx.db.inventoryItem.by_character.filter(id), defs.find),
+      visibleEquipment(
+        ctx.db.inventoryItem.by_character.filter(id),
+        defs.find,
+        ctx.db,
+      ),
     ),
   }));
 }

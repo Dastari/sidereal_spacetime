@@ -2,7 +2,7 @@
   "schema": "sidereal.station-services.v1",
   "planId": "keystone",
   "planRevision": 1,
-  "revision": 3,
+  "revision": 4,
   "catalog": "ship-components-v1@4",
   "sections": [
     {
@@ -2427,6 +2427,200 @@
       "at": [152, 124],
       "rotationDeg": 180,
       "size": [2, 1.2, 1.1]
+    }
+  ],
+  "arms": [
+    {
+      "id": "turret-1",
+      "wing": "main",
+      "deck": 2,
+      "board": "board-freight",
+      "mounts": [
+        {
+          "id": "gun-1-laser",
+          "component": "laser-cannon.lg",
+          "name": "Laser turret 1",
+          "at": [-2.3, 0.4]
+        },
+        {
+          "id": "gun-1-cannon",
+          "component": "autocannon.lg",
+          "name": "Autocannon turret 1",
+          "at": [2.3, 0.4]
+        },
+        {
+          "id": "gun-1-defence",
+          "component": "point-defense.md",
+          "name": "Point defence 1",
+          "at": [0, -2.8]
+        },
+        {
+          "id": "gun-1-magazine",
+          "component": "magazine.ballistic.md",
+          "name": "Turret magazine 1",
+          "at": [0, 0]
+        }
+      ]
+    },
+    {
+      "id": "turret-2",
+      "wing": "main",
+      "deck": 2,
+      "board": "board-medical",
+      "mounts": [
+        {
+          "id": "gun-2-laser",
+          "component": "laser-cannon.lg",
+          "name": "Laser turret 2",
+          "at": [-2.3, 0.4]
+        },
+        {
+          "id": "gun-2-cannon",
+          "component": "autocannon.lg",
+          "name": "Autocannon turret 2",
+          "at": [2.3, 0.4]
+        },
+        {
+          "id": "gun-2-defence",
+          "component": "point-defense.md",
+          "name": "Point defence 2",
+          "at": [0, -2.8]
+        },
+        {
+          "id": "gun-2-magazine",
+          "component": "magazine.ballistic.md",
+          "name": "Turret magazine 2",
+          "at": [0, 0]
+        }
+      ]
+    },
+    {
+      "id": "turret-3",
+      "wing": "main",
+      "deck": 2,
+      "board": "board-ships",
+      "mounts": [
+        {
+          "id": "gun-3-laser",
+          "component": "laser-cannon.lg",
+          "name": "Laser turret 3",
+          "at": [-2.3, 0.4]
+        },
+        {
+          "id": "gun-3-cannon",
+          "component": "autocannon.lg",
+          "name": "Autocannon turret 3",
+          "at": [2.3, 0.4]
+        },
+        {
+          "id": "gun-3-defence",
+          "component": "point-defense.md",
+          "name": "Point defence 3",
+          "at": [0, -2.8]
+        },
+        {
+          "id": "gun-3-magazine",
+          "component": "magazine.ballistic.md",
+          "name": "Turret magazine 3",
+          "at": [0, 0]
+        }
+      ]
+    },
+    {
+      "id": "turret-4",
+      "wing": "main",
+      "deck": 2,
+      "board": "board-arrivals",
+      "mounts": [
+        {
+          "id": "gun-4-laser",
+          "component": "laser-cannon.lg",
+          "name": "Laser turret 4",
+          "at": [-2.3, 0.4]
+        },
+        {
+          "id": "gun-4-cannon",
+          "component": "autocannon.lg",
+          "name": "Autocannon turret 4",
+          "at": [2.3, 0.4]
+        },
+        {
+          "id": "gun-4-defence",
+          "component": "point-defense.md",
+          "name": "Point defence 4",
+          "at": [0, -2.8]
+        },
+        {
+          "id": "gun-4-magazine",
+          "component": "magazine.ballistic.md",
+          "name": "Turret magazine 4",
+          "at": [0, 0]
+        }
+      ]
+    },
+    {
+      "id": "turret-5",
+      "wing": "main",
+      "deck": 2,
+      "board": "board-medical",
+      "mounts": [
+        {
+          "id": "gun-5-laser",
+          "component": "laser-cannon.lg",
+          "name": "Laser turret 5",
+          "at": [-2.3, 0.4]
+        },
+        {
+          "id": "gun-5-cannon",
+          "component": "autocannon.lg",
+          "name": "Autocannon turret 5",
+          "at": [2.3, 0.4]
+        },
+        {
+          "id": "gun-5-defence",
+          "component": "point-defense.md",
+          "name": "Point defence 5",
+          "at": [0, -2.8]
+        },
+        {
+          "id": "gun-5-magazine",
+          "component": "magazine.ballistic.md",
+          "name": "Turret magazine 5",
+          "at": [0, 0]
+        }
+      ]
+    },
+    {
+      "id": "turret-6",
+      "wing": "main",
+      "deck": 2,
+      "board": "board-proving",
+      "mounts": [
+        {
+          "id": "gun-6-laser",
+          "component": "laser-cannon.lg",
+          "name": "Laser turret 6",
+          "at": [-2.3, 0.4]
+        },
+        {
+          "id": "gun-6-cannon",
+          "component": "autocannon.lg",
+          "name": "Autocannon turret 6",
+          "at": [2.3, 0.4]
+        },
+        {
+          "id": "gun-6-defence",
+          "component": "point-defense.md",
+          "name": "Point defence 6",
+          "at": [0, -2.8]
+        },
+        {
+          "id": "gun-6-magazine",
+          "component": "magazine.ballistic.md",
+          "name": "Turret magazine 6",
+          "at": [0, 0]
+        }
+      ]
     }
   ]
 }

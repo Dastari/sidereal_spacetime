@@ -19,8 +19,8 @@ import { stationFixtureSize } from "./station-structure";
 
 /**
  * Where hanging signs and shop boards are, and the strip of floor each hides,
- * as kiosks and standing boards do, from the deck camera when a player arrives: the camera looks north and down
- * at 35.26 degrees. Words on the floor stay out of those strips.
+ * as kiosks and standing boards do, from the deck camera when a player arrives:
+ * the camera looks north and down at 35.26 degrees. Words on the floor stay out of those strips.
  */
 
 /** Underside of an overhead sign, and the top of the beam that holds it. */
@@ -33,17 +33,76 @@ export const STATION_CUT_WALL_M = 1.1;
 /** Signs on a wall that is cut low stand this far above it, over the doors. */
 export const LOW_BOARD_M = 0.16;
 /** The dark board a shop's neon is mounted on. */
-export const NEON_BOARD = { bottom: 2.62, height: 1.3, lean: 0.12 } as const;
+export const NEON_BOARD = { bottom: 2.62, height: 1.3 } as const;
 /** Part of that board for the room code and what the door does. */
 export const NEON_CODE_M = 1.45;
 /** Widest a shop's neon gets. */
 export const NEON_MOST_M = 6.4;
-/** A board over a door hangs this far out, clear of the door's own frame. */
-export const DOOR_BOARD_OUT_M = 0.78;
+/** Thickness of a sign's case. */
+export const SIGN_THICK_M = 0.12;
+/** How far the frame of a door stands out from the middle of its wall:
+ * scripts/art_library/station_kit/openings.py. */
+const FRAME_OUT_M: Partial<Record<StationDoorSign["kind"], number>> = {
+  sliding: 0.42,
+  glass: 0.38,
+  staff: 0.26,
+  counter: 0.42,
+  arch: 0.5,
+  cargo: 0.54,
+  airlock: 0.56,
+};
+/** From the middle of the wall to the face of the board over a door: the board
+ * lies flat against the frame. */
+export const doorBoardOut = ({ kind }: Pick<StationDoorSign, "kind">) =>
+  (FRAME_OUT_M[kind] ?? 0.6) + SIGN_THICK_M + 0.02;
+/** From the middle of a wall to the face of its panels. */
+export const WALL_FACE_M = 0.17;
+/** Signs on a wall end this far before the next wall. */
+const CORNER_M = 0.3;
 /** Small plate beside a door in a wall that is cut low. */
 export const DOOR_PLATE = { width: 1.5, height: 0.72 } as const;
-export const doorPlateBeside = (door: Pick<StationDoorSign, "width">) =>
-  door.width / 2 + DOOR_PLATE.width / 2 + 0.25;
+
+/** Room for a sign on the wall of a door, from corner to corner. */
+export function signWallSpan(
+  { axis }: Pick<StationDoorSign, "axis">,
+  room: StationRect,
+): [from: number, to: number] {
+  const i = axis === "x" ? 0 : 1,
+    gap = WALL_FACE_M + CORNER_M;
+  return [room[i] + gap, room[i + 2] - gap];
+}
+const along = (
+  { axis, at }: Pick<StationDoorSign, "axis" | "at">,
+  v: number,
+): StationPoint => (axis === "x" ? [v, at[1]] : [at[0], v]);
+/** Middle of a board over a door, on the wall line. Near a corner it moves
+ * aside, so that no part of it is in the next wall. */
+export function doorBoardAt(
+  door: Pick<StationDoorSign, "axis" | "at">,
+  width: number,
+  room: StationRect,
+) {
+  const [lo, hi] = signWallSpan(door, room),
+    v = door.at[door.axis === "x" ? 0 : 1];
+  return along(
+    door,
+    width > hi - lo
+      ? (lo + hi) / 2
+      : Math.min(hi - width / 2, Math.max(lo + width / 2, v)),
+  );
+}
+/** Middle of the plate beside a door in a low wall, on the side with room. */
+export function doorPlateAt(
+  door: Pick<StationDoorSign, "axis" | "at" | "width">,
+  room: StationRect,
+) {
+  const [lo, hi] = signWallSpan(door, room),
+    v = door.at[door.axis === "x" ? 0 : 1],
+    half = DOOR_PLATE.width / 2,
+    off = door.width / 2 + half + 0.25;
+  const free = [v + off, v - off].find((m) => m - half >= lo && m + half <= hi);
+  return along(door, free ?? Math.min(hi - half, Math.max(lo + half, v + off)));
+}
 
 /** Letter height and width of a neon: as large as its place allows. */
 export function neonSize(
@@ -71,23 +130,32 @@ export const stationNeons = (
       return door ? [{ fixture, door }] : [];
     });
 
-/** Place and size of an overhead sign, turned to one side. */
-export function overheadBox(
-  sign: StationSign,
-  facing: StationFacing,
-  room: StationRect,
-) {
-  const placed = layoutSignRows(sign.faces[facing].rows, sign.columns);
+/** How far each side of a hanging sign leans back, towards the camera above. */
+export const SIGN_LEAN = Math.PI / 30;
+/**
+ * Place and size of an overhead sign. It hangs across the way and never turns:
+ * one side for each way of walking, back to back.
+ */
+export function overheadBox(sign: StationSign, room: StationRect) {
+  const sides = sign.across.map((facing) => ({
+    facing,
+    ...layoutSignRows(sign.faces[facing].rows, sign.columns),
+  }));
   const width = sign.columns * sign.cellWidth + SIGN_PAD_M * 2,
-    height = placed.lines * SIGN_CELL.height + SIGN_PAD_M * 2;
-  // Turned a quarter it may reach a wall: slide it along itself.
-  const axis = facing % 2,
+    height =
+      Math.max(...sides.map(({ lines }) => lines)) * SIGN_CELL.height +
+      SIGN_PAD_M * 2;
+  // Near a wall it slides along itself.
+  const axis = sign.across[0] % 2,
     at: [number, number] = [...sign.at];
   const half = width / 2 + SIGN_WALL_SIDE_M;
   const [lo, hi] = [room[axis] + half, room[axis + 2] - half];
   at[axis] = lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, at[axis]));
-  return { ...placed, at: at as StationPoint, width, height };
+  return { sides, at: at as StationPoint, width, height };
 }
+/** From the middle of a two-sided sign to each face, at its lower edge. */
+export const signHalfDepth = (height: number) =>
+  Math.sin(SIGN_LEAN) * height + SIGN_THICK_M;
 
 /**
  * Metres of floor hidden for each metre of height: 1.41 in the middle of the
@@ -211,12 +279,24 @@ export function stationSignShadows(plan: StationPlan): SignShadow[] {
     });
 
   for (const sign of stationSigns(plan)) {
-    const { at, width, height } = overheadBox(
-      sign,
-      0,
-      rooms.get(sign.room)!.rect,
-    );
-    add(sign, at, width, SIGN_BOTTOM_M, SIGN_BOTTOM_M + height);
+    const { at, width, height } = overheadBox(sign, rooms.get(sign.room)!.rect);
+    const top = SIGN_BOTTOM_M + height;
+    if (sign.across[0] % 2 === 0) add(sign, at, width, SIGN_BOTTOM_M, top);
+    else {
+      // Seen end on: a narrow strip, as long as the sign and what it hides.
+      const half = signHalfDepth(height) + CLEAR_M;
+      out.push({
+        sign: sign.id,
+        wing: sign.wing,
+        deck: sign.deck,
+        rect: [
+          at[0] - half,
+          at[1] - width / 2 + SIGN_BOTTOM_M * REACH.near - CLEAR_M,
+          at[0] + half,
+          at[1] + width / 2 + top * REACH.far + CLEAR_M,
+        ],
+      });
+    }
   }
   // Boards, kiosks and gates that stand on the floor. A tree is seen through.
   for (const f of plan.fixtures) {
@@ -260,22 +340,36 @@ export function stationSignShadows(plan: StationPlan): SignShadow[] {
       wing: rooms.get(door.from)!.wing,
       deck: door.deck,
     };
-    const neon = neons.get(door.door);
+    const neon = neons.get(door.door),
+      room = rooms.get(door.from)!.rect;
     const shop = neon?.door === door ? neon : undefined;
     if (door.facing === 2) {
       // On the wall in front of the player, which is cut low.
-      if (shop) add(place, door.at, shop.width, low, low + NEON_BOARD.height);
+      if (shop)
+        add(
+          place,
+          doorBoardAt(door, shop.width, room),
+          shop.width,
+          low,
+          low + NEON_BOARD.height,
+        );
       else
         add(
           place,
-          [door.at[0] + doorPlateBeside(door), door.at[1]],
+          doorPlateAt(door, room),
           DOOR_PLATE.width,
           low,
           low + DOOR_PLATE.height,
         );
     } else if (shop)
       // Over a shop window: words inside the shop show through the glass.
-      add(place, door.at, shop.width, 0, NEON_BOARD.bottom + NEON_BOARD.height);
+      add(
+        place,
+        doorBoardAt(door, shop.width, room),
+        shop.width,
+        0,
+        NEON_BOARD.bottom + NEON_BOARD.height,
+      );
   }
   return out;
 }

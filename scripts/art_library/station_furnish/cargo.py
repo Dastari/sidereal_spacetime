@@ -12,8 +12,8 @@ def crate_far(p, w, d, h, lid_slot):
     """The same case from across a hall: body, lid, straps, panels and latches as flat faces."""
     c, seam = min(w, d) * 0.12, h * 0.70
     o = lambda by: inset(cut_rect((-w / 2, w / 2), (-d / 2, d / 2), c), by)
-    p.loft("primary", [(0, o(0.04)), (seam, o(0.02))], 0, 1, 0.92, (), "du")
-    p.loft(lid_slot, [(seam, o(0.015)), (h - 0.05, o(0.02)), (h - 0.01, o(0.075))], 0, 1, 1.0, (), "d")
+    p.loft("primary", [(0, o(0.03)), (seam, o(0.02))], 0, 1, 0.92, (), "du")
+    p.loft(lid_slot, [(seam, o(0.02)), (h - 0.05, o(0.02)), (h - 0.01, o(0.075))], 0, 1, 1.0, (), "d")
     p.face("secondary", [(x, y, h) for x, y in inset(o(0), 0.14)], shade=1.5)
     for i in range(4):
         L, D = (w, d) if i % 2 == 0 else (d, w)
