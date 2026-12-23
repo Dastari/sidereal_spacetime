@@ -16,7 +16,7 @@ sys.path[:0] = [str(HERE), str(HERE.parent / "station_kit")]
 sys.dont_write_bytecode = True
 
 import glb  # noqa: E402
-import guns  # noqa: E402
+import family  # noqa: E402
 import mounts  # noqa: E402
 from mesh import Piece  # noqa: E402
 
@@ -69,7 +69,7 @@ def main():
     out, listing = (Path(a) for a in sys.argv[sys.argv.index("--") + 1 :])
     out.mkdir(parents=True, exist_ok=True)
     rows, over = {}, []
-    jobs = [(name, lambda n=name: guns.build(n), (NEAR, FAR)) for name in guns.GUNS]
+    jobs = [(name, lambda n=name: family.build(n), (NEAR, FAR)) for name in family.GUNS]
     for kind, size in mounts.MOUNTS:
         jobs.append((f"mount.{kind}.{size}", lambda k=kind, s=size: ([("frame", None, (0, 0, 0), mounts.build(k, s))], mounts.sockets(k, s)), (MOUNT_NEAR, MOUNT_FAR)))
     for name, build, budget in jobs:
