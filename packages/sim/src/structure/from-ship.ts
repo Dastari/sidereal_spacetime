@@ -1,0 +1,196 @@
+/** The plain input of the structure rules, made from a ship document. */
+import {
+  canopySegments,
+  deriveInterior,
+  placeMount,
+  placeMountTile,
+  volumeGeometry,
+  type PrefabComponentCatalog,
+  type ShipPrefabDocumentV1,
+} from "@sidereal/content/ship-prefab";
+import { CONSTRUCTION_GRAMMAR } from "@sidereal/content/construction-grammar";
+import { SHIP_THEMES } from "@sidereal/content/ship-themes";
+import { TEXELS, type Pt2 } from "./layers";
+import { blunt } from "./outline";
+import type { StructureInput, StructureMount } from "./build";
+
+const WORKS = new Set([
+  "engineering",
+  "workshop",
+  "cargo",
+  "hangar",
+  "utility",
+]);
+const FLOOR = 3;
+
+/** Floor tiles on the 1 m grid. The authored Wayfarer stands half a tile beside it:
+ * its tiles come from its rooms. */
+function tilesOf(
+  floors: readonly { cell: readonly number[]; room: string }[],
+  rooms: StructureInput["rooms"],
+): StructureInput["floors"] {
+  if (floors.every(({ cell }) => cell.every(Number.isInteger)))
+    return floors.map(({ cell, room }) => ({
+      cell: [cell[0]!, cell[1]!],
+      room,
+    }));
+  return rooms.flatMap(({ id, rect: [x0, y0, x1, y1] }) =>
+    Array.from({ length: (x1 - x0) * (y1 - y0) }, (_, i) => ({
+      cell: [x0 + (i % (x1 - x0)), y0 + Math.floor(i / (x1 - x0))] as [
+        number,
+        number,
+      ],
+      room: id,
+    })),
+  );
+}
+
+/** `cut`: the height the walls are cut at while walking, texels; without it
+ * the ship is seen from outside, with its roof. */
+export function structureOfShip(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  deck = 0,
+  cut?: number,
+): StructureInput {
+  const geoms = doc.volumes.map(volumeGeometry),
+    interior = deriveInterior(doc, deck, catalog),
+    rooms = doc.rooms
+      .filter((r) => r.deck === deck)
+      .map(({ id, type, rect }) => ({
+        id,
+        works: WORKS.has(type),
+        rect: [...rect] as [number, number, number, number],
+      })),
+    roomAt = (x: number, y: number) =>
+      rooms.find(({ rect: [a, b, c, d] }) => x > a && x < c && y > b && y < d)
+        ?.id ?? null,
+    sides = (a: Pt2, b: Pt2): [string | null, string | null] => {
+      const [mx, my] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2],
+        l = Math.hypot(b[0] - a[0], b[1] - a[1]),
+        [nx, ny] = [(-(b[1] - a[1]) / l) * 0.3, ((b[0] - a[0]) / l) * 0.3];
+      return [roomAt(mx + nx, my + ny), roomAt(mx - nx, my - ny)];
+    },
+    mounts: StructureMount[] = [],
+    stands: [number, number, number, number][] = [];
+  for (const mount of doc.mounts) {
+    const spec = catalog.get(mount.component);
+    if (mount.attach === "interior")
+      stands.push([...placeMount(mount, spec, geoms, doc).rect]);
+    if (mount.attach === "face") {
+      const { z } = placeMount(mount, spec, geoms, doc);
+      mounts.push({
+        id: mount.id,
+        on: "side",
+        at: [...mount.at],
+        cells: [spec?.cells[0] ?? 1, 1],
+        z: [Math.floor(z[0]), Math.ceil(z[1])],
+      });
+    } else if (mount.attach === "top" && !mount.tile) {
+      const [x0, y0, x1, y1] = placeMount(mount, spec, geoms, doc).rect;
+      mounts.push({
+        id: mount.id,
+        on: "roof",
+        at: [x0, y0],
+        cells: [x1 - x0, y1 - y0],
+      });
+    }
+  }
+  for (const tile of doc.mountTiles ?? []) {
+    const [x0, y0, x1, y1] = placeMountTile(tile, geoms).rect;
+    mounts.push({
+      id: tile.id,
+      on: "roof",
+      at: [x0, y0],
+      cells: [x1 - x0, y1 - y0],
+    });
+  }
+  // A window in the roof keeps its place free, with a frame, like a mount.
+  for (const { id, at, size } of doc.skylights)
+    mounts.push({ id, on: "roof", at: [...at], cells: [...size] });
+  for (const { id, a, b, exterior } of interior.doors)
+    if (exterior)
+      mounts.push({
+        id,
+        on: "side",
+        at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2],
+        cells: [Math.round(Math.hypot(b[0] - a[0], b[1] - a[1])), 1],
+        door: true,
+      });
+  const main = interior.volume,
+    // A wall or door of the authored Wayfarer can stand outside of every room.
+    inside = ({ rooms }: { rooms: [string | null, string | null] }) =>
+      rooms.some((room) => room !== null);
+  return {
+    id: doc.id,
+    deck,
+    floor: FLOOR,
+    wall: cut ?? CONSTRUCTION_GRAMMAR.deck.wallTopTexels,
+    ...(cut !== undefined && { cut }),
+    ...(SHIP_THEMES[doc.theme].pattern && {
+      checks: Math.round(SHIP_THEMES[doc.theme].pattern!.cell.station * TEXELS),
+    }),
+    volumes: geoms.flatMap(({ volume, outline, z }) => {
+      if (volume.deck !== deck || !outline) return [];
+      const loop = blunt(outline.outer),
+        glass =
+          volume.id === main
+            ? canopySegments(doc, outline.outer, deck).map(
+                ([a, b]) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as const,
+              )
+            : [];
+      return [
+        {
+          id: volume.id,
+          outline: loop.map(([x, y]): Pt2 => [x, y]),
+          z: [z[0], z[1]] as [number, number],
+          rooms: volume.id === main,
+          glass: loop.flatMap((a, i) => {
+            const b = loop[(i + 1) % loop.length]!,
+              l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+            return glass.some(
+              ([x, y]) =>
+                Math.abs(
+                  Math.hypot(x - a[0], y - a[1]) +
+                    Math.hypot(x - b[0], y - b[1]) -
+                    l,
+                ) < 1e-6,
+            )
+              ? [i]
+              : [];
+          }),
+        },
+      ];
+    }),
+    rooms,
+    floors: tilesOf(interior.floors, rooms),
+    edges: interior.partitions
+      .map(({ a, b, type }) => ({
+        a: [a[0], a[1]] as Pt2,
+        b: [b[0], b[1]] as Pt2,
+        kind: type === "wall.full" ? ("full" as const) : ("glazed" as const),
+        rooms: sides(a, b),
+      }))
+      .filter(inside),
+    doors: interior.doors
+      .map(({ id, a, b }) => ({
+        id,
+        a: [a[0], a[1]] as Pt2,
+        b: [b[0], b[1]] as Pt2,
+        rooms: sides(a, b),
+      }))
+      .filter(inside),
+    mounts,
+    stands: [
+      ...stands,
+      ...interior.sockets.map(
+        ({ at: [x, y], size: [w, d] }): [number, number, number, number] => [
+          x,
+          y,
+          x + w,
+          y + d,
+        ],
+      ),
+    ],
+  };
+}
