@@ -35,8 +35,11 @@ import { itemTriangles } from "./crew-sling";
  */
 const WRITE = process.env.NECKWEAR_WRITE;
 
-/** The largest island allowed, in voxel squares, and the least cloth in view. */
-const ISLAND = 2;
+/** The most that may poke through in one view, in voxel squares. */
+const POKING = 2;
+/** A narrower fit is good enough below this. */
+const SLIVER = 0.25;
+/** The least share of the cloth in view. */
 const SHOWN = 0.4;
 
 // The pictures. Lengths are in voxels of 1/32 m.
@@ -199,7 +202,7 @@ const seen = new Int32Array(WIDTH * HEIGHT);
 const queue = new Int32Array(WIDTH * HEIGHT);
 let mark = 0;
 
-/** The largest island in one view, and how much of the cloth is in view. */
+/** What pokes through in one view, and how much of the cloth is in view. */
 function look(worn: Float32Array, cloth: Cloth, view: number) {
   const { depth, shown } = cloth.views[view];
   const { ct, st, cu, su } = VIEWS[view];
@@ -222,7 +225,7 @@ function look(worn: Float32Array, cloth: Cloth, view: number) {
     const out = Math.hypot(x, z) - radius * cloth.grow;
     return radius > 0 && out > 0 && out < 3;
   };
-  let largest = 0;
+  let poking = 0;
   mark++;
   for (const start of shown) {
     if (!front(start) || seen[start] === mark || !outside(start)) continue;
@@ -251,26 +254,30 @@ function look(worn: Float32Array, cloth: Cloth, view: number) {
       }
     }
     if (ring / (ring + edge) <= 0.6) continue;
-    const poking = queue.subarray(0, size).filter(outside).length;
-    largest = Math.max(largest, poking / SCALE ** 2);
+    poking += queue.subarray(0, size).filter(outside).length / SCALE ** 2;
   }
-  return { largest, inView: shown.filter((i) => !front(i)).length };
+  return { poking, inView: shown.filter((i) => !front(i)).length };
 }
 
-/** What is wrong with this pair at this width, if anything. */
-function fault(worn: Float32Array[], cloth: Cloth) {
+/** The worst view of a pair in voxel squares. Buried cloth counts as endless. */
+function worst(worn: Float32Array[], cloth: Cloth) {
   let inView = 0;
   let all = 0;
-  let largest = 0;
+  let most = 0;
   worn.forEach((depth, view) => {
     const seenHere = look(depth, cloth, view);
-    largest = Math.max(largest, seenHere.largest);
+    most = Math.max(most, seenHere.poking);
     inView += seenHere.inView;
     all += cloth.views[view].shown.length;
   });
-  if (largest > ISLAND) return `pokes through, ${largest.toFixed(1)} voxels`;
-  if (inView / all < SHOWN)
-    return `buried, ${Math.round((100 * inView) / all)} %`;
+  return inView / all < SHOWN ? Infinity : most;
+}
+
+/** The narrowest clean width, or else the best one, or null: not drawn. */
+function choose(poking: number[]) {
+  const best = Math.min(...poking);
+  if (best > POKING) return null;
+  return NECKWEAR_WIDTHS[poking.findIndex((p) => p <= Math.max(best, SLIVER))];
 }
 
 const bytes = (url: string) =>
@@ -355,7 +362,7 @@ it.each(["helmet", "uniform", "chest", "shoulders"])(
       ([id, part]) => part.slot === slot && !coversNeck(id),
     );
     for (const [id, part] of pieces) {
-      const clear = new Map<string, number[]>();
+      const poking = new Map<string, number[]>();
       for (const fit of Object.keys(part.files)) {
         const tri = await triangles(part, fit);
         const worn = VIEWS.map((view) => draw(tri, view));
@@ -363,20 +370,26 @@ it.each(["helmet", "uniform", "chest", "shoulders"])(
           const drawn = neckwearWidth(neck, [id]);
           if (WRITE) {
             const model = neckwearModel(neck);
-            const good: number[] = [];
-            for (const width of clear.get(model) ?? NECKWEAR_WIDTHS)
-              if (!fault(worn, await cloth(neck, neckPart, fit, width)))
-                good.push(width);
-            clear.set(model, good);
+            const most = poking.get(model) ?? NECKWEAR_WIDTHS.map(() => 0);
+            for (const [i, width] of NECKWEAR_WIDTHS.entries())
+              if (most[i] <= POKING)
+                most[i] = Math.max(
+                  most[i],
+                  worst(worn, await cloth(neck, neckPart, fit, width)),
+                );
+            poking.set(model, most);
           } else if (drawn === null) hidden++;
           else {
-            const wrong = fault(worn, await cloth(neck, neckPart, fit, drawn));
-            if (wrong) faults.push(`${id} (${fit}) with ${neck}: ${wrong}`);
+            const most = worst(worn, await cloth(neck, neckPart, fit, drawn));
+            if (most > POKING)
+              faults.push(`${id} (${fit}) with ${neck}: ${most.toFixed(1)}`);
           }
         }
       }
-      for (const [model, widths] of clear)
-        if (widths[0] !== 0) (table[id] ??= {})[model] = widths[0] ?? null;
+      for (const [model, most] of poking) {
+        const width = choose(most);
+        if (width !== 0) (table[id] ??= {})[model] = width;
+      }
     }
     expect(pieces.length).toBeGreaterThan(0);
     expect(faults).toEqual([]);
