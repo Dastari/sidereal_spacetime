@@ -19,6 +19,7 @@ from prepare_app import PUBLISHED_RUNTIME, _unpublished
 RUNTIME = ROOT / "assets/runtime"
 OUT = ROOT / "apps/dashboard/src/atlas/catalogue.json"
 CREW = "crew/study-v2-r003"
+FIELD = "crew/field-items-r001"
 TEMPLATE = "ship-study/template-authored-r001"
 COMPONENTS = "ship-components/r004"
 LOCAL = "ship-components/r005"
@@ -299,6 +300,8 @@ def classify(path, crew):
             _, faction, chassis = stem.split("_")
             house = {"industrial": "Frontier Industrial", "aegis": "Aegis Naval", "helix": "Helix Research", "corsair": "Corsair Salvage", "verdant": "Verdant Logistics", "umbra": "Umbra Syndicate", "security": "Common Watch", "covert": "Sable Crest", "aurelian": "Aurelian Synod", "crystalline": "Vitreous Choir"}
             return "Equipment", "Firearms", f"{house.get(faction, faction.title())} {chassis.title()}"
+        if revision == FIELD.split("/")[1]:
+            return "Equipment", "Field equipment", name
         if revision == "items":
             return "Equipment", "Effects" if parent == "fx" else "Field equipment", name
         return (
@@ -310,6 +313,7 @@ def classify(path, crew):
                 "refit-r002": "Refit clothing",
                 "eva-pack-r001": "Armor",
                 "visors-r001": "Headwear",
+                "medical-r001": "Medic clothing",
             }.get(revision, "Character rigs"),
             name,
         )
@@ -461,6 +465,8 @@ def icon_path(path, crew):
             return f"crew/items/r001/icons/{key}.png"
     if path.parent.as_posix() in ("crew/military-guns-r001/items", "crew/military-guns-r002/items", "crew/legendary-guns-r001/items", "crew/faction-uniques-r001/items"):
         return f"{path.parent.parent.as_posix()}/icons/{path.stem.replace('_', '-')}.png"
+    if path.parent.as_posix() == FIELD + "/field":
+        return f"{FIELD}/icons/{path.stem}.png"
     if path.parent.as_posix() == "crew/items/r001":
         return f"crew/items/r001/icons/{path.stem}.png"
 

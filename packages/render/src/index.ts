@@ -244,6 +244,7 @@ import {
   type StationPose,
 } from "./station/exterior";
 import type { StationInput } from "./station/station-view";
+import type { BerthNow } from "@sidereal/content/station-berth-board";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { createStationVessel, type StationVessel } from "./station/vessel";
 import type { ArenaBoardState } from "./station-drones/board";
@@ -281,6 +282,8 @@ export type SceneState = {
   stations?: readonly StationPose[];
   /** The way a map kiosk lit on the station floor, for this player only. */
   stationGuide?: StationGuide;
+  /** Which ship is at which berth, for the boards of the station. */
+  stationBerths?: readonly BerthNow[];
   /** Combat drones of the station's arena, while the player can see them. */
   drones?: readonly SceneDrone[];
   arenaBoard?: ArenaBoardState;
@@ -1176,7 +1179,9 @@ async function buildWorld(
   );
   const groundItems = createGroundItems(scene, shipRoot);
   const repairDrones = createRepairDroneView(scene, shipRoot);
-  const arenaDrones = createArenaDrones(scene, shipRoot, () => stationVessel);
+  const arenaDrones = createArenaDrones(scene, shipRoot, () => stationVessel, {
+    onLoss: (event) => fxPlayer?.feel.droneLoss(event),
+  });
   const graphics = createGraphicsSettings(scene);
   let resizeFrame: number | undefined,
     aaFrame: number | undefined,
@@ -1367,11 +1372,10 @@ async function buildWorld(
               shooterId !== state.selfCharacterId && near(state)
                 ? { appearance: state.crewAppearance }
                 : state.crewmates?.find((c) => c.id !== shooterId && near(c));
-            if (hit)
-              return isPlateArmor(hit.appearance?.equippedComponents?.chest)
-                ? "armor"
-                : "body";
-            return arenaDrones.at(x, y) ? "drone" : undefined;
+            if (!hit) return arenaDrones.material(x, y);
+            return isPlateArmor(hit.appearance?.equippedComponents?.chest)
+              ? "armor"
+              : "body";
           },
           surface: (from, end, height) =>
             stationVessel
@@ -1394,10 +1398,9 @@ async function buildWorld(
               // A seated body keeps its seat: a clip would stand it up.
               play: state.seated
                 ? undefined
-                : () =>
-                    crew &&
-                    "play" in crew &&
-                    crew.play("use_interact" as never),
+                : (clip, lastsS) =>
+                    crew && "play" in crew && crew.play(clip, lastsS),
+              stop: (clip) => crew && "stop" in crew && crew.stop(clip),
             }
           : undefined;
       const body = remoteCrew?.body(id) ?? evaCrew?.body(id);
@@ -1407,7 +1410,8 @@ async function buildWorld(
           root: body.crew.root,
           play: seated
             ? undefined
-            : () => body.crew.play("use_interact" as never),
+            : (clip, lastsS) => body.crew.play(clip, lastsS),
+          stop: (clip) => body.crew.stop(clip),
         }
       );
     },

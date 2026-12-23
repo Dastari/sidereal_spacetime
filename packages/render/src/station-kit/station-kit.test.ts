@@ -304,12 +304,47 @@ describe("station hull", () => {
       expect(dome.z[1]).toBeGreaterThan(5);
     }
   });
+  it("divides a wall of glass into sections of different bays", () => {
+    const kinds = new Set<string>(),
+      bays = (run: ReturnType<typeof glassRun>) =>
+        run.filter(({ id }) => !/rib|fin/.test(id));
+    for (const length of [3, 8, 13, 22.4, 58, 156])
+      for (const seed of [1, 2, 3, 4, 5]) {
+        const run = glassRun(length, seed);
+        expect(run).toEqual(glassRun(length, seed));
+        let at = 0;
+        for (const part of run) {
+          expect(kit.piece(part.id), part.id).toBeDefined();
+          expect(part.at).toBeCloseTo(at, 4);
+          at += part.length;
+          kinds.add(part.id);
+        }
+        expect(at).toBeCloseTo(length, 4);
+        // A bay that stands out would run into another wall at a corner.
+        for (const { id, at: from, length: long } of run)
+          if (/oriel|lean|fin/.test(id)) {
+            expect(from).toBeGreaterThan(1.9);
+            expect(length - from - long).toBeGreaterThan(0.9);
+          }
+        // At most three equal bays in a row, then a rib and another kind.
+        let same = 0,
+          before = "";
+        for (const { id } of bays(run)) {
+          same = id === before ? same + 1 : 1;
+          before = id;
+          expect(same).toBeLessThanOrEqual(3);
+        }
+      }
+    for (const kind of ["glass", "brace", "blind", "band", "oriel", "lean"])
+      expect(kinds, kind).toContain(`hull.${kind}.4`);
+    expect(kinds).toContain("hull.fin.1");
+  });
   it("shows something large every 20 to 30 m, but one number at most", () => {
     for (const glass of [false, true])
       for (const seed of [1, 2, 3, 4, 5]) {
         const far = (number: boolean) =>
           hullRun(120, seed, glass, number).filter(({ id }) =>
-            /number|alcove/.test(id),
+            /number|alcove|tanks|armour|array/.test(id),
           );
         expect(far(true).length).toBeGreaterThanOrEqual(3);
         far(true)
@@ -322,6 +357,8 @@ describe("station hull", () => {
           far(true).filter(({ id }) => id === "hull.number.8"),
         ).toHaveLength(1);
         expect(far(false).some(({ id }) => id === "hull.number.8")).toBe(false);
+        const ids = far(true).map(({ id }) => id);
+        ids.slice(1).forEach((id, i) => expect(id).not.toBe(ids[i]));
       }
   });
   it("paints a section code once on Keystone, and not on every section", () => {
@@ -727,6 +764,109 @@ describe("the checker band of the Common Watch", () => {
   });
 });
 
+describe("the colour of the faction inside", () => {
+  type Box = [string, readonly number[], readonly number[]];
+  const stripes = (name: string, low = false, factionId?: string) => {
+    const boxes: Box[] = [];
+    const sink: StationSink = {
+      box: (slot, from, to) => void boxes.push([slot, from, to]),
+      plate() {},
+      drum() {},
+      mesh() {},
+      at: () => ({ ...sink, box() {} }),
+    };
+    createStationPieces(
+      stationKitPieces(kit, { faction: stationKitFaction(name) }),
+    ).wall(sink, {
+      length: 12,
+      height: 4,
+      low,
+      outer: false,
+      seed: 5,
+      factionId,
+    });
+    return boxes;
+  };
+  it("draws the stripe under the plates of a full wall, inside its length", () => {
+    const boxes = stripes("federation");
+    expect(boxes.length).toBeGreaterThan(0);
+    for (const [slot, from, to] of boxes) {
+      expect(slot).toBe("accent");
+      expect(from[0]).toBeGreaterThanOrEqual(0);
+      expect(to[0]).toBeLessThanOrEqual(12.001);
+      // Under the edge of the plates at 1.19 m, not in front of their face.
+      expect(to[2]).toBeLessThan(1.19);
+      expect(to[1]).toBeLessThanOrEqual(0.165);
+    }
+  });
+  it("draws no stripe on cut walls or where the checker band is", () => {
+    expect(stripes("federation", true)).toEqual([]);
+    expect(stripes("security")).toEqual([]);
+    expect(stripes("federation", false, "security")).toEqual([]);
+  });
+  it("paints the lower plates and nothing else, except for the Watch", () => {
+    type Part = Parameters<StationSink["mesh"]>[0];
+    const parts = (name: string, low: boolean) => {
+      const seen: Part[] = [];
+      const sink: StationSink = {
+        box() {},
+        plate() {},
+        drum() {},
+        mesh: (part) => void seen.push(part),
+        at: () => sink,
+      };
+      createStationPieces(
+        stationKitPieces(kit, { faction: stationKitFaction(name) }),
+      ).wall(sink, { length: 8, height: 4, low, outer: false, seed: 5 });
+      return seen;
+    };
+    const triangles = (seen: Part[]) =>
+      seen.reduce((sum, { indices }) => sum + indices.length / 3, 0);
+    const lower = (seen: Part[]) =>
+      seen
+        .filter(({ slot }) => slot === "secondary")
+        .flatMap(({ positions }) =>
+          Array.from(positions).filter((_, i) => i % 3 === 2),
+        )
+        .filter((z) => z < 0.9).length;
+    for (const low of [false, true]) {
+      const [painted, bare] = [
+        parts("federation", low),
+        parts("security", low).filter(({ palette }) => palette === undefined),
+      ];
+      // A bare wall has at most its own few edges in the frame colour there.
+      expect(lower(bare)).toBeLessThan(lower(painted) / 4);
+      // The same surfaces in another colour: no triangle more.
+      expect(triangles(painted)).toBe(triangles(bare));
+      for (const { positions, indices } of painted)
+        expect(Math.max(...Array.from(indices))).toBeLessThan(
+          positions.length / 3,
+        );
+    }
+  });
+  it("lights the floor beside the light line in the faction's colour", () => {
+    const geometry = createStationGeometry(0),
+      lamps: string[] = [];
+    const watch = (sink: StationSink): StationSink => ({
+      ...sink,
+      at: (...move) => watch(sink.at(...move)),
+      lamp: (_at, watts, slot) => {
+        expect(watts).toBeGreaterThan(0);
+        lamps.push(slot);
+      },
+    });
+    pieces.floor(watch(geometry), {
+      w: 20,
+      d: 12,
+      bay: false,
+      walls: [{ side: 0, from: 0, to: 20 }],
+    });
+    expect(lamps).toContain("emit_a");
+    // About one a metre of wall, not one for every strip of the kit.
+    expect(lamps.filter((slot) => slot === "emit_a").length).toBeLessThan(40);
+  });
+});
+
 describe("baked light", () => {
   it("brightens what stands near a lamp and faces it, in the lamp's colour", () => {
     const shade = (y: number, facing: number, ambient = 0.5) => {
@@ -830,6 +970,15 @@ describe("station kit paints", () => {
     expect(
       plate(1, stationKitTables(["federation", "public:riftjack"])),
     ).toBeGreaterThan(plate(1, lit) + 30);
+    // Under their weak light frames and stripe are lighter paint, but not for
+    // the Watch, whose colours were chosen as they are.
+    const watch = stationKitTables(["public:security", "works:security"]);
+    for (const slot of ["secondary", "accent"] as const) {
+      expect(works.albedo[at(0, slot) + 2]!).toBeGreaterThan(
+        lit.albedo[at(0, slot) + 2]!,
+      );
+      expect(watch.albedo[at(1, slot)]).toBe(watch.albedo[at(0, slot)]);
+    }
     // The accent is the faction's own.
     expect([
       ...lit.albedo.slice(at(0, "accent"), at(0, "accent") + 3),

@@ -42,6 +42,22 @@ class Kit(unittest.TestCase):
             self.assertEqual(set(themes.faction(name)), SLOTS | {"strength"}, name)
             self.assertGreater(themes.public(themes.faction(name), name)["primary"], themes.works(themes.faction(name), name)["primary"], name)
 
+    def test_paint_keeps_the_colour_of_the_ships(self):
+        def colour(c):
+            return (max(c) - min(c)) / max(max(c), 1e-6)
+
+        # Pale walls stay calm beside the stripe. Industrial is the other way round: yellow walls, a grey stripe.
+        for name in ("federation", "riftjack", "aurelian", "crystalline"):
+            paint = themes.faction(name)
+            self.assertLess(colour(paint["primary"]), 0.45, name)
+            self.assertGreater(colour(paint["accent"]), 0.8, name)
+        self.assertGreater(colour(themes.faction("industrial")["primary"]), 0.6)
+        # Frames are no plain graphite: navy, purple and teal can be told apart.
+        for name, strongest in dict(federation=2, aurelian=2, crystalline=2).items():
+            frame = themes.faction(name)["secondary"]
+            self.assertEqual(max(range(3), key=lambda k: frame[k]), strongest, name)
+            self.assertGreater(colour(frame), 0.4, name)
+
     def test_pieces_use_only_the_nine_slots(self):
         for p in PIECES.values():
             self.assertLessEqual(set(p["slots"]), SLOTS, p["id"])
