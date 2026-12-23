@@ -10,16 +10,13 @@ import type {
   ShipPrefabDocumentV1,
 } from "../ship-prefab";
 import {
-  airlockController,
-  airlockLogic,
   arcTile,
   armed,
-  button,
   door,
-  doorActuator,
   edge,
   face,
   fixture,
+  lockControls,
   module,
   opening,
   polygonTiles,
@@ -149,35 +146,16 @@ function access(ports: readonly FleetAccessPort[]) {
   const fixtures: PrefabFixture[] = [];
   const edges = [];
   for (const p of ports) {
-    const insideNormal =
-      p.normal === "port"
-        ? "starboard"
-        : p.normal === "starboard"
-          ? "port"
-          : "aft";
-    const inside = button(`${p.id}-inside`, p.insideButton, insideNormal);
-    const outside = button(`${p.id}-outside`, p.insideButton, p.normal);
-    const hall = button(`${p.id}-hall`, p.hallButton, p.hallNormal);
-    devices.push(
-      airlockController(`${p.id}-controller`, 3),
-      doorActuator(`${p.id}-inner-actuator`, `${p.id}-inner`),
-      doorActuator(`${p.id}-outer-actuator`, `${p.id}-outer`),
-      inside,
-      outside,
-      hall,
-    );
-    links.push(
-      ...airlockLogic(
-        `${p.id}-controller`,
-        `${p.id}-inner-actuator`,
-        `${p.id}-outer-actuator`,
-        [
-          [inside, "cycle"],
-          [outside, "cycle"],
-          [hall, "open_inner"],
-        ],
-      ),
-    );
+    const lock = lockControls(p.id, {
+      inner: `${p.id}-inner`,
+      outer: `${p.id}-outer`,
+      normal: p.normal,
+      hullButton: p.insideButton,
+      hallButton: p.hallButton,
+      hallNormal: p.hallNormal,
+    });
+    devices.push(...lock.devices);
+    links.push(...lock.links);
     mounts.push(
       opening(
         `${p.id}-outer`,
@@ -207,10 +185,7 @@ function access(ports: readonly FleetAccessPort[]) {
     edges,
     mounts,
     fixtures,
-    logic: {
-      devices,
-      links: links.map((link) => ({ ...link, id: link.id.slice(0, 60) })),
-    },
+    logic: { devices, links },
   };
 }
 const personnel = (
