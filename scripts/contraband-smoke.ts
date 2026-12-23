@@ -75,12 +75,14 @@ export async function contrabandSmoke(
       offer = () => [...db.ownContrabandOffers.iter()][0],
       lawCase = () => [...db.ownLawCase.iter()][0],
       effect = () => [...db.ownSubstanceState.iter()][0];
+    // The deck first: the place is then written last, whatever a step between
+    // the two makes of somebody inside a wall.
     const put = (deck: number, [x, y]: readonly [number, number]) => {
       sql(
-        `UPDATE character SET local_x = ${x}, local_y = ${y} WHERE id = '${me}'`,
+        `UPDATE station_visit SET deck = ${deck} WHERE character_id = '${me}'`,
       );
       sql(
-        `UPDATE station_visit SET deck = ${deck} WHERE character_id = '${me}'`,
+        `UPDATE character SET local_x = ${x}, local_y = ${y} WHERE id = '${me}'`,
       );
     };
     const putAt = (room: string, at: readonly [number, number]) => {
