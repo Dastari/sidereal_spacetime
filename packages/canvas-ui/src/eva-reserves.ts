@@ -90,13 +90,16 @@ export function evaMeters(
       max: level?.max,
     };
   }
+  // Worn items can add part of a point: never write more health than the limit.
+  const fullHealth = health && Math.round(health.maxHealth);
   return [
     {
       label: "Health",
       icon: "heart",
       color: uiTheme.colors.health,
-      current: health && Math.max(0, Math.ceil(health.health)),
-      max: health?.maxHealth,
+      current:
+        health && Math.min(fullHealth!, Math.max(0, Math.ceil(health.health))),
+      max: fullHealth,
     },
     resource("Oxygen", "oxygen", palette.blue, "L", reserves?.oxygenLitres),
     resource("Battery", "bolt", palette.gold, "kJ", reserves?.batteryKJ),

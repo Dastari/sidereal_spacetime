@@ -269,7 +269,7 @@ export const SHIP_THEMES: Record<ShipThemeId, ShipTheme> = {
       modelPaint: true,
       wear: 0,
       wearColour: [0.1, 0.1, 0.1],
-      inkOnDark: [0.75, 1.0, 0.95],
+      inkOnDark: [0.4, 1.0, 0.86],
       inkOnLight: [0.02, 0.1, 0.12],
       defaultEmblem: "crystal",
       plume: [0.3, 1.0, 0.9],

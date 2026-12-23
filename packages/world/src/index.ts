@@ -535,6 +535,9 @@ import {
 import * as stationHosting from "./station-hosting";
 import * as stationShops from "./station-shops";
 import { ownStationFreight as ownStationFreightRows } from "./station-freight";
+import * as stationJobs from "./station-jobs";
+import * as wallet from "./wallet";
+import * as walletTables from "./wallet-tables";
 import {
   ownResaleOfferProjection,
   ownStationFreightProjection,
@@ -556,6 +559,7 @@ import { stepStationGuns } from "./station-guns";
 import * as stationDocking from "./station-docking";
 import * as stationDockingTables from "./station-docking-tables";
 import * as stationAirlock from "./station-airlock";
+import * as stationHatches from "./station-hatches";
 import * as stationCargo from "./station-cargo";
 import * as stationCargoTables from "./station-cargo-tables";
 import { isShipClamped } from "./station-berths";
@@ -992,6 +996,7 @@ const db = schema(
     stationVisit: stationPlanTables.stationVisit,
     stationBerthClaim: stationDockingTables.stationBerthClaim,
     stationBerthState: stationDockingTables.stationBerthState,
+    stationHatch: stationDockingTables.stationHatch,
     stationCargoRelease: stationCargoTables.stationCargoRelease,
     stationBeamJob: stationCargoTables.stationBeamJob,
     stationCrate: stationCargoTables.stationCrate,
@@ -1034,6 +1039,9 @@ const db = schema(
     stationShopStock,
     stationShopState,
     stationFreight,
+    characterCurrency: walletTables.characterCurrency,
+    currencyChange: walletTables.currencyChange,
+    characterJob: walletTables.characterJob,
     characterProgress,
     characterSkill,
     characterTalent,
@@ -2107,6 +2115,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     shipMountActivations.stepMissileLocks(ctx);
     shipMountActivations.stepRailCharges(ctx);
     missiles.stepMissileFlights(ctx);
+    stationHatches.stepStationHatches(ctx);
     eva.stepEva(ctx);
     // Legacy rows remain preserved for explicit validated migration. A missing
     // shared admission/compiled definition may never invoke fixture flight.
@@ -2168,6 +2177,8 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       }
       walkFor(ctx, actor.id, held, pay.walk);
     }
+    if (!asleep && lifecycle.authorityTick(ctx) % 20n === 0n)
+      stationJobs.stepStationJobs(ctx);
     tractorBeam.stepTractorBeams(ctx);
     salvage.expireSalvageContainers(ctx);
     // A position that an operator changed with SQL shows within a second.
@@ -4434,6 +4445,11 @@ export const visibleStationBerths = db.view(
   t.array(stationDockingTables.stationBerthProjection),
   auth.gameView(stationDocking.visibleStationBerths),
 );
+export const visibleStationHatches = db.view(
+  { name: "visible_station_hatches", public: true },
+  t.array(stationDockingTables.stationHatchProjection),
+  auth.gameView(stationHatches.visibleStationHatches),
+);
 export const ownStationBerth = db.view(
   { name: "own_station_berth", public: true },
   t.array(stationDockingTables.ownStationBerthProjection),
@@ -4744,6 +4760,43 @@ export const sellShopItem = db.reducer(
 export const claimTestAllowance = db.reducer(
   { operationId: t.string() },
   auth.gameAction(alive(stationShops.claimTestAllowance), true),
+);
+/** What a character has beside credits, the latest changes of all their money, and their jobs. */
+export const ownCurrencies = db.view(
+  { name: "own_currencies", public: true },
+  t.array(walletTables.ownCurrencyProjection),
+  auth.gameView(wallet.ownCurrencies),
+);
+export const ownCurrencyChanges = db.view(
+  { name: "own_currency_changes", public: true },
+  t.array(walletTables.ownCurrencyChangeProjection),
+  auth.gameView(wallet.ownCurrencyChanges),
+);
+export const ownJobs = db.view(
+  { name: "own_jobs", public: true },
+  t.array(walletTables.ownJobProjection),
+  auth.gameView(stationJobs.ownJobs),
+);
+export const takeStationJob = db.reducer(
+  { jobId: t.string(), operationId: t.string() },
+  auth.gameAction(alive(stationJobs.takeStationJob), true),
+);
+export const claimStationJob = db.reducer(
+  { jobId: t.string(), operationId: t.string() },
+  auth.gameAction(alive(stationJobs.claimStationJob), true),
+);
+export const dropStationJob = db.reducer(
+  { jobId: t.string() },
+  auth.gameAction(alive(stationJobs.dropStationJob), true),
+);
+export const operatorGrantCurrency = db.reducer(
+  {
+    operationId: t.string(),
+    characterId: t.string(),
+    currency: t.string(),
+    amount: t.u64(),
+  },
+  wallet.operatorGrantCurrency,
 );
 export const setStationShopOpen = db.reducer(
   { stationId: t.string(), shopId: t.string(), open: t.bool() },

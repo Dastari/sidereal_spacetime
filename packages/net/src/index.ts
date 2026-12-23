@@ -187,6 +187,9 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     visibleShopShelves: "inventory",
     ownResaleOffers: "inventory",
     ownStationFreight: "inventory",
+    ownCurrencies: "inventory",
+    ownCurrencyChanges: "inventory",
+    ownJobs: "inventory",
     // Character/crew appearance & component catalog snapshots
     ownAppearance: "appearance",
     visibleCrewPresentation: "appearance",
@@ -231,6 +234,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownDockedBoardingRequests: "eva",
     visibleShipDockingLinks: "eva",
     visibleStationBerths: "eva",
+    visibleStationHatches: "eva",
     ownStationBerth: "eva",
     visibleStationCargo: "eva",
     ownStationCargo: "eva",
@@ -559,11 +563,7 @@ export function connect(
     onTransportLost: (_conn, willReconnect) => {
       sharedBinding?.onDisconnect(willReconnect && !requireProof);
     },
-    onPrepareProofReconnect: () => {
-      resources.remove("game", true);
-      resources.remove("roster", true);
-      sharedBinding?.onDisconnect(false);
-    },
+    replaceOnReconnect: true,
     onSessionEstablished: (conn, { isReconnect, token }) => {
       // Preserve the original development credential: browser reconnects may
       // return only a short-lived host WebSocket ticket.

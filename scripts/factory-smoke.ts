@@ -11,7 +11,7 @@ import { createLiveLine } from "../packages/sim/src/factory-line-client";
 import { lineDesign } from "../packages/sim/src/factory-line-designs";
 import { stationBreakerId } from "../packages/sim/src/station-power";
 import { stationStructure } from "../packages/sim/src/station-structure";
-import { stationPlayer, type placeKeystone } from "./station-smoke";
+import { putAboard, stationPlayer, type placeKeystone } from "./station-smoke";
 
 type Client = Parameters<typeof stationPlayer>[0];
 type Wait = Parameters<typeof stationPlayer>[1];
@@ -111,8 +111,7 @@ export async function factorySmoke(
     await wait(() => ready, "factory views");
     await reducers.claimStarterKit({});
     await wait(() => db.ownInventoryContainers.count() > 0n, "a pack");
-    await reducers.enterStation({ stationId });
-    await wait(() => p.actor().shipId === stationId, "aboard");
+    await putAboard(operator, p, wait, stationId);
 
     const design = lineDesign("keystone-iron")!,
       plan = stationStructure("keystone", 1)!,

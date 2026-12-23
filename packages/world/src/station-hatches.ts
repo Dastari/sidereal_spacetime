@@ -1,0 +1,439 @@
+/**
+ * The hatches of a station as airlocks (issue #772), on the server. `station_hatch` says how far a
+ * hatch is; the rules and times are in `@sidereal/sim/station-airlock`. Nobody is moved through a
+ * door: people walk into the chamber, float out of it at the same point of the world, and come
+ * back the same way.
+ */
+import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
+import type world from "./index";
+import type { StationBerth, StationPlan } from "@sidereal/content/station-plan";
+import { evaSuitCheck } from "@sidereal/content/crew-wardrobe";
+import { EVA_SUIT_RESOURCES } from "@sidereal/sim/eva-suit";
+import { headingOf, rotate } from "@sidereal/sim/eva";
+import {
+  STATION_AIRLOCK as LOCK,
+  chamberDrift,
+  chamberPull,
+  chamberSpot,
+  hatchFromInside,
+  hatchMouth,
+  hatchPlace,
+  hatchUse,
+  inChamber,
+  outerDoorClear,
+  stationHatches,
+  type StationAirlockPhase,
+} from "@sidereal/sim/station-airlock";
+import {
+  berthHoldsShip,
+  stationToWorld,
+  worldToStation,
+} from "@sidereal/sim/station-docking";
+import { activeCharacterFor } from "./active-character";
+import { isTestCopy } from "./armoury";
+import { saveCharacter } from "./character-place";
+import { closeVisor, isDead } from "./combat-damage";
+import { floatFree, leaveSuit, ownedDeckAccess } from "./eva";
+import { onStationLeave } from "./station-hooks";
+import {
+  clearControls,
+  placeOnStation,
+  stationKnownTo,
+} from "./station-plan-host";
+import { stationStructureFor } from "./station-plans";
+import { stationPeople } from "./station-visit";
+
+type Context = ReducerCtx<InferSchema<typeof world>>;
+type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
+type Row = NonNullable<
+  ReturnType<Context["db"]["stationHatch"]["key"]["find"]>
+>;
+type Host = NonNullable<
+  ReturnType<Context["db"]["stationPlanHost"]["stationId"]["find"]>
+>;
+type Person =
+  ReturnType<typeof stationPeople> extends Generator<infer P> ? P : never;
+type Body = NonNullable<
+  ReturnType<Context["db"]["evaBody"]["characterId"]["find"]>
+>;
+
+const keyOf = (stationId: string, berthId: string) => `${stationId}/${berthId}`;
+const now = (ctx: Context) => ctx.timestamp.microsSinceUnixEpoch;
+
+export const hatchRow = (ctx: Context, stationId: string, berthId: string) =>
+  ctx.db.stationHatch.key.find(keyOf(stationId, berthId)) ?? undefined;
+const claimAt = (ctx: Context, stationId: string, berthId: string) =>
+  ctx.db.stationBerthClaim.berthKey.find(keyOf(stationId, berthId)) ??
+  undefined;
+/** The claim of a ship comes first: a closed berth may still have one. */
+export const hatchState = (ctx: Context, stationId: string, berthId: string) =>
+  claimAt(ctx, stationId, berthId)?.phase ??
+  (ctx.db.stationBerthState.key.find(keyOf(stationId, berthId))?.closed
+    ? "closed"
+    : undefined);
+
+/** What they wear keeps them alive outside. Test gear stays on the station, so it does not count. */
+export function suitReady(ctx: Context, characterId: string) {
+  const worn = [...ctx.db.inventoryItem.by_character.filter(characterId)]
+    .filter(({ id, equipmentSlot }) => equipmentSlot && !isTestCopy(ctx, id))
+    .map((item) => ({ slot: item.equipmentSlot, id: item.definitionId }));
+  const integrity =
+    ctx.db.evaSuit.characterId.find(characterId)?.sealIntegrity ?? 1;
+  return (
+    evaSuitCheck(worn).ready && integrity >= EVA_SUIT_RESOURCES.minSealIntegrity
+  );
+}
+/** The ship they come back to is also where the rescue beacon takes them. */
+const homeOf = (
+  ctx: Context,
+  { body, visit }: Pick<Person, "body" | "visit">,
+) =>
+  ownedDeckAccess(
+    ctx,
+    { ...body, shipId: visit.returnShipId },
+    visit.returnShipId,
+  );
+/** Why this person cannot go out now, or undefined. */
+export function notOutside(
+  ctx: Context,
+  person: Pick<Person, "body" | "visit">,
+) {
+  const { id, connected } = person.body;
+  if (!connected || isDead(ctx, id)) return "away" as const;
+  if (!suitReady(ctx, id)) return "suit" as const;
+  return homeOf(ctx, person) ? undefined : ("ship" as const);
+}
+
+/** Everybody at this hatch, by where they stand. */
+export function peopleAt(
+  ctx: Context,
+  host: Host,
+  plan: StationPlan,
+  hatch: StationBerth,
+) {
+  const at = { chamber: [] as Person[], doorway: [] as Person[] };
+  for (const person of stationPeople(ctx, host.stationId)) {
+    const place = hatchPlace(plan, hatch, person);
+    if (place === "chamber" || place === "doorway") at[place].push(person);
+  }
+  return at;
+}
+
+export function startCycle(
+  ctx: Context,
+  stationId: string,
+  berthId: string,
+  direction: "out" | "in",
+  characterId: string,
+) {
+  const old = hatchRow(ctx, stationId, berthId);
+  write(ctx, old, {
+    stationId,
+    berthId,
+    phase: "venting",
+    direction,
+    characterId,
+  });
+}
+/** Another person comes in while the outer door is open anyway. */
+export const guideIn = (ctx: Context, row: Row, characterId: string) =>
+  write(ctx, row, { ...row, direction: "in", characterId });
+
+function write(
+  ctx: Context,
+  old: Row | undefined,
+  to: Pick<Row, "stationId" | "berthId" | "direction" | "characterId"> & {
+    phase: StationAirlockPhase | string;
+  },
+) {
+  const row: Row = {
+    key: keyOf(to.stationId, to.berthId),
+    stationId: to.stationId,
+    berthId: to.berthId,
+    phase: to.phase,
+    direction: to.direction,
+    characterId: to.characterId,
+    sinceMicros: now(ctx),
+    clearMicros: 0n,
+    revision: (old?.revision ?? 0n) + 1n,
+  };
+  if (old) ctx.db.stationHatch.key.update(row);
+  else ctx.db.stationHatch.insert(row);
+}
+
+// -------------------------------------------------------------------- the step
+
+/** Each world step, before people in space move. Costs nothing while no hatch is in use and nobody
+ * is on a station. */
+export function stepStationHatches(ctx: Context) {
+  const { db } = ctx;
+  if (!db.stationHatch || !db.stationVisit) return;
+  const stations = new Set<string>();
+  for (const { stationId } of db.stationVisit.iter()) stations.add(stationId);
+  for (const { stationId } of db.stationHatch.iter()) stations.add(stationId);
+  for (const stationId of stations) stepStation(ctx, stationId);
+}
+
+function stepStation(ctx: Context, stationId: string) {
+  const { db } = ctx,
+    host = db.stationPlanHost.stationId.find(stationId),
+    plan = host && stationStructureFor(db, host)?.plan;
+  const rows = new Map(
+    [...db.stationHatch.by_station.filter(stationId)].map((row) => [
+      row.berthId,
+      row,
+    ]),
+  );
+  if (!plan) {
+    for (const { key } of rows.values()) db.stationHatch.key.delete(key);
+    return;
+  }
+  const near = new Map<string, Person[]>();
+  for (const person of stationPeople(ctx, stationId)) {
+    const id = hatchFromInside(plan, person)?.hatch.id;
+    if (id) near.set(id, [...(near.get(id) ?? []), person]);
+  }
+  for (const hatch of stationHatches(plan)) {
+    const row = rows.get(hatch.id),
+      people = near.get(hatch.id) ?? [];
+    if (row && row.phase !== "open") stepCycle(ctx, host, plan, hatch, row);
+    else if (row || people.length)
+      stepInnerDoor(ctx, host, plan, hatch, row, people);
+    rows.delete(hatch.id);
+  }
+  // Hatches that a new plan no longer has.
+  for (const { key } of rows.values()) db.stationHatch.key.delete(key);
+}
+
+/** The inner door opens for people in suits, and lets everybody out of the chamber. */
+function stepInnerDoor(
+  ctx: Context,
+  host: Host,
+  plan: StationPlan,
+  hatch: StationBerth,
+  row: Row | undefined,
+  people: Person[],
+) {
+  const { stationId } = host,
+    table = ctx.db.stationHatch,
+    claim = claimAt(ctx, stationId, hatch.id),
+    placed = people.map((person) => ({
+      person,
+      place: hatchPlace(plan, hatch, person),
+    })),
+    inside = placed.filter(({ place }) => place !== "front");
+  if (claim?.collarOut && claim.phase === "docked") {
+    // The way is the ship's now. Its tube may be to one side of where they stand.
+    if (!row) return;
+    table.key.delete(row.key);
+    for (const { person } of inside)
+      placeOnStation(ctx, person.body.id, stationId, person);
+    return;
+  }
+  const free = hatchUse(hatchState(ctx, stationId, hatch.id)) === "free";
+  const wanted = placed.some(
+    ({ person: { body }, place }) =>
+      body.connected &&
+      !isDead(ctx, body.id) &&
+      (place !== "front" || (free && suitReady(ctx, body.id))),
+  );
+  if (!row) {
+    if (wanted)
+      write(ctx, undefined, {
+        stationId,
+        berthId: hatch.id,
+        phase: "open",
+        direction: "",
+        characterId: "",
+      });
+    return;
+  }
+  if (wanted) {
+    if (row.clearMicros) table.key.update({ ...row, clearMicros: 0n });
+  } else if (!row.clearMicros)
+    table.key.update({ ...row, clearMicros: now(ctx) });
+  else if (
+    now(ctx) - row.clearMicros >= LOCK.holdMicros &&
+    !placed.some(({ place }) => place === "doorway")
+  )
+    table.key.delete(row.key);
+}
+
+function stepCycle(
+  ctx: Context,
+  host: Host,
+  plan: StationPlan,
+  hatch: StationBerth,
+  row: Row,
+) {
+  const { stationId } = host,
+    claim = claimAt(ctx, stationId, hatch.id),
+    held = !!claim && berthHoldsShip(claim.phase),
+    elapsed = now(ctx) - row.sinceMicros;
+  switch (row.phase) {
+    case "venting": {
+      const { chamber } = peopleAt(ctx, host, plan, hatch),
+        out = row.direction === "out";
+      if (
+        held ||
+        (out
+          ? !chamber.length || chamber.some((p) => notOutside(ctx, p))
+          : chamber.length)
+      ) {
+        write(ctx, row, { ...row, phase: "filling" });
+        return;
+      }
+      if (elapsed >= LOCK.visorMicros)
+        for (const { body } of chamber) closeVisor(ctx, body.id);
+      if (elapsed < LOCK.airMicros) return;
+      write(ctx, row, { ...row, phase: "space" });
+      for (const person of chamber) floatOut(ctx, host, plan, hatch, person);
+      return;
+    }
+    case "space": {
+      let busy = false;
+      for (const { body, at } of bodiesNear(ctx, host)) {
+        const guest = row.direction === "in" && row.characterId;
+        const v =
+          guest === body.characterId
+            ? chamberPull(plan, hatch, at)
+            : guest
+              ? undefined
+              : chamberDrift(plan, hatch, at);
+        if (v && v !== "there") {
+          const [vx, vy] = rotate(v, host.heading);
+          ctx.db.evaBody.characterId.update({
+            ...body,
+            vx,
+            vy,
+            revision: body.revision + 1n,
+          });
+          busy = true;
+        }
+        if (!outerDoorClear(plan, hatch, at)) busy = true;
+      }
+      if (
+        !held &&
+        elapsed < LOCK.spaceMaxMicros &&
+        (busy || elapsed < LOCK.spaceMinMicros)
+      )
+        return;
+      for (const { body, at } of bodiesNear(ctx, host))
+        if (inChamber(plan, hatch, at))
+          takeIn(ctx, host, plan, hatch, body, at);
+      write(ctx, row, { ...row, phase: "filling" });
+      return;
+    }
+    default:
+      if (elapsed >= LOCK.airMicros)
+        write(ctx, row, { ...row, phase: "open", characterId: "" });
+  }
+}
+
+/** Free bodies of this system, in the station's frame. */
+function bodiesNear(ctx: Context, host: Host) {
+  const found: { body: Body; at: [number, number] }[] = [];
+  for (const body of ctx.db.evaBody.iter())
+    if (
+      body.systemId === host.systemId &&
+      body.phase === "free" &&
+      ctx.db.character.id.find(body.characterId)
+    )
+      found.push({ body, at: worldToStation(host, [body.x, body.y]) });
+  return found;
+}
+
+/** They float where they stood. */
+function floatOut(
+  ctx: Context,
+  host: Host,
+  plan: StationPlan,
+  hatch: StationBerth,
+  person: Person,
+) {
+  const { db } = ctx,
+    { body: actor, visit } = person,
+    access = homeOf(ctx, person);
+  if (!access) return;
+  const [x, y] = stationToWorld(host, [actor.localX, actor.localY]),
+    [vx, vy] = rotate(
+      chamberDrift(plan, hatch, [actor.localX, actor.localY]) ?? [0, 0],
+      host.heading,
+    ),
+    out = rotate(hatchMouth(plan, hatch).out, host.heading);
+  closeVisor(ctx, actor.id);
+  onStationLeave(ctx, actor.id, host.stationId);
+  db.stationVisit.characterId.delete(actor.id);
+  saveCharacter(ctx, {
+    ...db.character.id.find(actor.id)!,
+    shipId: visit.returnShipId,
+    localX: visit.returnX,
+    localY: visit.returnY,
+    sprinting: false,
+  });
+  clearControls(ctx, actor.id);
+  floatFree(ctx, actor, {
+    systemId: host.systemId,
+    x,
+    y,
+    vx,
+    vy,
+    heading: headingOf(out),
+    shipId: visit.returnShipId,
+    deckId: access.deck.id,
+  });
+}
+/** They stand where they floated, with the outer door shut behind them. */
+function takeIn(
+  ctx: Context,
+  host: Host,
+  plan: StationPlan,
+  hatch: StationBerth,
+  body: Body,
+  at: [number, number],
+) {
+  leaveSuit(ctx, body.characterId);
+  if (
+    !placeOnStation(
+      ctx,
+      body.characterId,
+      host.stationId,
+      chamberSpot(plan, hatch, at),
+    )
+  )
+    ctx.db.evaBody.insert(body);
+}
+
+// -------------------------------------------------------------------- the view
+
+/** Hatches in use at the stations of the viewer's system. */
+export function visibleStationHatches(ctx: ReadContext) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender),
+    admission = actor && ctx.db.worldAdmission.characterId.find(actor.id);
+  if (!admission) return [];
+  return [
+    ...ctx.db.stationPlanHost.by_system.filter(admission.systemId),
+  ].flatMap((host) =>
+    stationKnownTo(ctx.db, host, ctx.sender)
+      ? [...ctx.db.stationHatch.by_station.filter(host.stationId)].map(
+          ({
+            key,
+            stationId,
+            berthId,
+            phase,
+            direction,
+            sinceMicros,
+            revision,
+          }) => ({
+            key,
+            stationId,
+            berthId,
+            phase,
+            direction,
+            sinceMicros,
+            revision,
+          }),
+        )
+      : [],
+  );
+}

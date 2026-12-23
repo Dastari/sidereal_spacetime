@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ARSENAL_PARTS } from "./crew-arsenal";
 import { evaRating } from "./crew-wardrobe";
+import { CHIT_LIMIT, chitPrice, CURRENCIES, moneyText } from "./currencies";
 import { FACTION_UNIQUES } from "./faction-uniques";
 import { FACTORY_GOODS_IDS } from "./factory-goods";
 import {
@@ -14,9 +15,12 @@ import { CARGO_CONTAINER_SPECS } from "./cargo-containers";
 import { ITEM_QUALITIES, uniqueQuality } from "./item-rolls";
 import { rollModel } from "./roll-models";
 import { PROVISIONS } from "./provisions";
+import { jobsAt, STATION_JOBS } from "./station-jobs";
 import { KEYSTONE_PLAN } from "./station-plan";
 import {
   buildShopOffers,
+  QUARTERMASTER_STEPS,
+  shopCurrency,
   SHOP_BUY_LIMIT,
   SHOP_METALS,
   shopGoods,
@@ -43,7 +47,7 @@ describe("station shops", () => {
     const places = STATION_SHOPS.map((s) =>
       "room" in s.place ? s.place.room : s.place.fixture,
     );
-    expect(new Set(places).size).toBe(25);
+    expect(new Set(places).size).toBe(26);
     expect(places).toEqual(expect.arrayContaining(kiosks.map((k) => k.id)));
     for (const shop of STATION_SHOPS)
       expect(shopLayout(KEYSTONE, shop), shop.id).toBeDefined();
@@ -105,7 +109,7 @@ describe("station shops", () => {
     }
   });
   it("sells weapons and armour in two qualities, and everything else in one", () => {
-    for (const shop of STATION_SHOPS) {
+    for (const shop of STATION_SHOPS.filter((s) => !s.faction)) {
       const models = shopModels(shop);
       const offers = shopOffers(shop);
       expect(new Set(models.map((o) => o.definitionId)).size).toBe(
@@ -179,7 +183,7 @@ describe("station shops", () => {
     }
   });
   it("keeps fine and legendary pieces off the shelves", () => {
-    const ids = STATION_SHOPS.flatMap((s) =>
+    const ids = STATION_SHOPS.filter((s) => !s.faction).flatMap((s) =>
       shopOffers(s).map((o) => o.definitionId),
     );
     expect(ids).toContain("wardrobe-armor-chest-cordon-uncommon");
@@ -224,6 +228,72 @@ describe("station shops", () => {
     expect(
       shopGoods(INVENTORY_DEFINITIONS.find((d) => d.id === "drink-tea")!),
     ).toBe("drink");
+  });
+});
+
+describe("quartermaster", () => {
+  const orion = stationShop("orion-quartermaster")!;
+  const offers = shopOffers(orion);
+  it("sells for Chits, at the worth of the goods in credits", () => {
+    expect(shopCurrency(orion)).toBe("chits:federation");
+    expect(shopCurrency(weapons)).toBe("credits");
+    for (const o of offers) {
+      expect(o.price % 5, o.definitionId).toBe(0);
+      expect(o.price, o.definitionId).toBeLessThanOrEqual(CHIT_LIMIT);
+      // Everything is carried away: Chits buy no freight.
+      expect(o.freight, o.definitionId).toBeUndefined();
+    }
+    const postern = offers.filter(
+      (o) => o.definitionId === "postern-ballistic",
+    );
+    expect(postern.map((o) => o.quality)).toEqual(["uncommon", "rare"]);
+    expect(postern[1]!.price).toBeGreaterThan(postern[0]!.price);
+  });
+  it("opens its shelves by what was earned in all", () => {
+    const steps = new Set(offers.map((o) => o.opensAt ?? 0));
+    expect(steps).toEqual(
+      new Set([0, QUARTERMASTER_STEPS.rare, QUARTERMASTER_STEPS.heavy]),
+    );
+    // A new customer finds something in every section.
+    expect(
+      new Set(offers.filter((o) => !o.opensAt).map((o) => o.section)),
+    ).toEqual(new Set(["Guns", "Armour", "Uniforms"]));
+    expect(
+      offers
+        .filter((o) => o.quality === "rare")
+        .every((o) => (o.opensAt ?? 0) > 0),
+    ).toBe(true);
+  });
+  it("shows a model once, in its plainest quality", () => {
+    const models = shopModels(orion);
+    expect(new Set(models.map((o) => o.definitionId)).size).toBe(models.length);
+    expect(
+      models.find((o) => o.definitionId === "postern-ballistic")!.quality,
+    ).toBe("uncommon");
+  });
+  it("names no money of a faction that hides", () => {
+    const words = JSON.stringify([CURRENCIES, STATION_JOBS, orion]);
+    expect(words).not.toMatch(/sable|covert|unmarked/i);
+  });
+});
+
+describe("money", () => {
+  it("writes amounts with their unit", () => {
+    expect(moneyText("credits", 1080)).toBe("1,080 cr");
+    expect(moneyText("credits", 1)).toBe("1 cr");
+    expect(moneyText("chits:federation", 85)).toBe("85 Chits");
+    expect(moneyText("chits:federation", 1)).toBe("1 Chit");
+    expect(moneyText("lodestars", 3)).toBe("3 Lodestars");
+  });
+  it("prices goods in steps of five Chits, never free", () => {
+    expect(chitPrice(1125)).toBe(45);
+    expect(chitPrice(1)).toBe(5);
+  });
+  it("hands out every job at a counter that takes the same money", () => {
+    for (const job of STATION_JOBS) {
+      expect(stationShop(job.shopId)!.faction, job.id).toBe(job.faction);
+      expect(jobsAt(job.shopId)).toContain(job);
+    }
   });
 });
 

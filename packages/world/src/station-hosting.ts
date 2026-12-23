@@ -16,6 +16,8 @@ import {
 } from "spacetimedb/server";
 import { saveCharacter } from "./character-place";
 import type world from "./index";
+import { CREDITS } from "@sidereal/content/currencies";
+import { changeMoney } from "./wallet";
 import { activeCharacterFor } from "./active-character";
 import {
   STATION_HOSTING_LIMITS,
@@ -1185,19 +1187,12 @@ export function grantStationCredits(
   if (currentRevision !== args.expectedRevision)
     fail("Stale character wallet revision");
 
-  const nextCredits = (existing?.credits ?? 0n) + args.amountCredits;
-  if (nextCredits < args.amountCredits) fail("Wallet credit overflow");
-
-  const nextRevision = currentRevision + 1n;
-  const row = {
-    characterId: target.id,
-    owner: target.owner,
-    credits: nextCredits,
-    revision: nextRevision,
-    updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
-  };
-  if (existing) ctx.db.characterWallet.characterId.update(row);
-  else ctx.db.characterWallet.insert(row);
+  const { revision: nextRevision } = changeMoney(ctx, target, {
+    currency: CREDITS,
+    delta: args.amountCredits,
+    reason: "grant",
+    operationId: args.operationId,
+  });
 
   writeStationReceipt(ctx, {
     id: receipt.id,
@@ -1352,16 +1347,13 @@ export function purchaseStationItem(
   });
 
   // Atomically debit wallet in the same transaction.
-  const nextWalletRevision = walletRevision + 1n;
-  const walletRow = {
-    characterId: actor.id,
-    owner: actor.owner,
-    credits: decision.remainingBalanceCredits!,
-    revision: nextWalletRevision,
-    updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
-  };
-  if (wallet) ctx.db.characterWallet.characterId.update(walletRow);
-  else ctx.db.characterWallet.insert(walletRow);
+  changeMoney(ctx, actor, {
+    currency: CREDITS,
+    delta: -decision.totalPriceCredits,
+    reason: "station-purchase",
+    operationId: args.operationId,
+    ref: args.itemId,
+  });
 
   writeStationReceipt(ctx, {
     id: receipt.id,

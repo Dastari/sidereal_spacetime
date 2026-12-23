@@ -86,7 +86,7 @@ it.each(SIZES)("shows the whole sign and purse at %i by %i", (...size) => {
     // A million does not go beside the longest sign on the very smallest phone.
     for (const credits of size[0] < 360 ? [23_920] : [23_920, 1_234_567]) {
       const at = `${id} ${credits}`;
-      const f = draw(id, size, { credits, balance: credits } as never);
+      const f = draw(id, size, { balance: credits });
       const button = f.ui.hits.find((h) => h.id.endsWith("-allowance"));
       const purse = f.texts.find((t) =>
         t.text.includes(credits.toLocaleString("en-AU")),

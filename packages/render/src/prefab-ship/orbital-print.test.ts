@@ -61,7 +61,9 @@ it("keeps outer doors and their exact coordinates and replaces matching inner fr
   for (const door of doors) {
     const row = frames.find((f) => f.object === "portal:" + door.id)!;
     expect(row.piece).toBe(
-      door.type === "door.airlock" ? "access.seal" : "access.passage",
+      ["door.airlock", "door.blast"].includes(door.type)
+        ? "access.seal"
+        : "access.passage",
     );
     for (const [i, pt] of [door.a, door.b].entries()) {
       expect(
