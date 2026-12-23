@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import {
   allStationSeats,
+  canTakeStationSeat,
   stationSeatExits,
 } from "../packages/sim/src/station-seats";
 import { stationStructure } from "../packages/sim/src/station-structure";
@@ -42,17 +43,28 @@ export async function stationSeatSmoke(
       (row) => row.characterId === q.actor().id,
     );
 
+  /** Up to the seat, and on until the game would offer it. */
+  const walkUp = async (p: StationPlayer, seat: typeof first) => {
+    const { x, y } = stationSeatExits(station, seat)[0]!;
+    await p.walkTo([[x, y]]);
+    for (let tries = 0; tries < 60; tries++) {
+      const [px, py] = p.at();
+      if (canTakeStationSeat(station, seat, { deck: seat.deck, x: px, y: py }))
+        break;
+      const d = Math.hypot(x - px, y - py) || 1;
+      await p.push(((x - px) / d) * 0.4, ((y - py) / d) * 0.4);
+      await new Promise((r) => setTimeout(r, 60));
+    }
+    await p.push(0, 0);
+  };
+
   // From the other end of the walk it is too far away.
   await assert.rejects(use(b, first, "sit"));
-  const front = stationSeatExits(station, first)[0]!;
-  await a.walkTo([[front.x, front.y]]);
+  await walkUp(a, first);
   await use(a, first, "sit");
   await wait(() => on(a, first), "on the couch");
-  const door = stationSeatExits(station, second)[0]!;
-  await b.walkTo([
-    [from[0], from[1]],
-    [door.x, door.y],
-  ]);
+  await b.walkTo([from]);
+  await walkUp(b, second);
   await assert.rejects(use(b, first, "sit"), /occupied/i);
   await use(b, second, "sit");
   await wait(
