@@ -121,6 +121,65 @@ export type StationPlayer = Awaited<ReturnType<typeof stationPlayer>>;
  * enough to go over too: behind the first one, or beyond the station.
  * `pose` puts the ship at a point of the plan instead.
  */
+type Operator = (reducer: string, ...args: string[]) => void;
+let placed = 0;
+/**
+ * Puts a player into a room of a station, as an operator does, also one who is on that station already.
+ * They are there once their own rows say so: the command holds up this process, so right after it the
+ * rows still show the old place, and a way planned from there leads into a wall. The server counts
+ * every such move in the revision of the visit.
+ */
+export async function putAboard(
+  operator: Operator,
+  p: Pick<StationPlayer, "c" | "actor">,
+  wait: Wait,
+  stationId: string,
+  roomId = "wharf",
+) {
+  const visit = () => [...p.c.db.ownStationVisit.iter()][0],
+    before = visit()?.revision;
+  operator(
+    "operator_place_character",
+    ...[
+      `aboard-${Date.now()}-${++placed}`,
+      p.actor().id,
+      stationId,
+      roomId,
+    ].map((v) => JSON.stringify(v)),
+  );
+  await wait(() => {
+    const { shipId, localX, localY } = p.actor(),
+      now = visit();
+    return (
+      shipId === stationId &&
+      !!now &&
+      now.revision !== before &&
+      station.roomAt(now.deck, localX, localY)?.id === roomId
+    );
+  }, `${p.actor().name} in ${roomId} of the station`);
+}
+/** In front of the berth board in the Wharf, where the shuttle is called. */
+export const SHUTTLE_STOP = [124, 132.5] as const;
+/** By the shuttle back to their ship. */
+export async function shuttleHome(
+  operator: Operator,
+  p: StationPlayer,
+  wait: Wait,
+  shipId: string,
+) {
+  const { stationId } = [...p.c.db.ownStationVisit.iter()][0]!;
+  await putAboard(operator, p, wait, stationId);
+  await p.walkTo([[p.at()[0], SHUTTLE_STOP[1]], [...SHUTTLE_STOP]]);
+  await p.c.reducers.leaveStation({});
+  await wait(
+    () =>
+      p.actor().shipId === shipId &&
+      p.c.db.ownStationVisit.count() === 0n &&
+      p.c.db.ownConstructionLocation.count() === 1n,
+    p.name + " back on their ship",
+  );
+}
+
 export function placeKeystone(
   operator: (reducer: string, ...args: string[]) => void,
   ship: { x: number; y: number },
@@ -218,6 +277,8 @@ export async function stationSmoke(
     assert.equal(planId, "keystone");
     assert.equal(stranger!.c.db.visibleStations.count(), 0n);
     await assert.rejects(stranger!.c.reducers.enterStation({ stationId }));
+    // Nobody is taken from a ship to the station any more: they dock or float across (#772).
+    await assert.rejects(a!.c.reducers.enterStation({ stationId }), /Dock/);
 
     for (const p of [b!, a!]) {
       if (p === a) {
@@ -236,13 +297,7 @@ export async function stationSmoke(
           ),
         );
       }
-      await p.c.reducers.enterStation({ stationId });
-      await wait(
-        () =>
-          p.actor().shipId === stationId &&
-          p.c.db.ownStationVisit.count() === 1n,
-        p.name + " aboard the station",
-      );
+      await putAboard(operator, p, wait, stationId);
     }
     const visit = [...a!.c.db.ownStationVisit.iter()][0]!;
     assert.equal(visit.returnShipId, shipOf.get(a!));
@@ -294,16 +349,9 @@ export async function stationSmoke(
     const seats = await stationSeatSmoke(a!, b!, wait);
     const { liftId, ...ways } = await stationWaysSmoke(a!, b!, stranger!, wait);
     const power = await stationPowerSmoke(a!, b!, stranger!, liftId, wait);
-    for (const p of [a!, b!]) {
-      await p.c.reducers.leaveStation({});
-      await wait(
-        () =>
-          p.actor().shipId === shipOf.get(p) &&
-          p.c.db.ownStationVisit.count() === 0n &&
-          p.c.db.ownConstructionLocation.count() === 1n,
-        p.name + " back on their ship",
-      );
-    }
+    await assert.rejects(a!.c.reducers.leaveStation({}), /berth boards/);
+    for (const p of [a!, b!])
+      await shuttleHome(operator, p, wait, shipOf.get(p)!);
     return {
       entered: 2,
       hiddenFromStrangers: true,

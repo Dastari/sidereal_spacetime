@@ -96,3 +96,38 @@ export const ownStationBerthProjection = t.row("OwnStationBerthStatus", {
   expiresMicros: t.u64(),
   revision: t.u64(),
 });
+
+/** A hatch that people use as an airlock (issue #772). No row: both doors shut, air inside. */
+export const stationHatch = table(
+  {
+    name: "station_hatch",
+    indexes: [
+      { accessor: "by_station", algorithm: "btree", columns: ["stationId"] },
+    ],
+  },
+  {
+    /** `<stationId>/<berthId>` */
+    key: t.string().primaryKey(),
+    stationId: t.string(),
+    berthId: t.string(),
+    /** open, venting, space or filling: `StationAirlockPhase`. */
+    phase: t.string(),
+    /** out or in */
+    direction: t.string(),
+    /** Who comes in from space; the others go out together. */
+    characterId: t.string(),
+    sinceMicros: t.u64(),
+    /** Since when nobody keeps the inner door open; 0 while somebody does. */
+    clearMicros: t.u64(),
+    revision: t.u64(),
+  },
+);
+export const stationHatchProjection = t.row("StationHatchStatus", {
+  key: t.string().primaryKey(),
+  stationId: t.string(),
+  berthId: t.string(),
+  phase: t.string(),
+  direction: t.string(),
+  sinceMicros: t.u64(),
+  revision: t.u64(),
+});

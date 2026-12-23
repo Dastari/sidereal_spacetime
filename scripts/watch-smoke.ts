@@ -9,7 +9,7 @@ import { bearing } from "@sidereal/sim/station-arena";
 import { cameraEyes } from "@sidereal/sim/station-cameras";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { arm, subscribeArena } from "./drone-smoke";
-import { placeKeystone, stationPlayer } from "./station-smoke";
+import { placeKeystone, putAboard, stationPlayer } from "./station-smoke";
 import { tables } from "../packages/net/src/generated";
 
 type Client = Parameters<typeof stationPlayer>[0];
@@ -38,8 +38,7 @@ export async function watchSmoke(
     await subscribeArena(p, wait);
     await arm(p, "carbine", wait);
     const { stationId } = [...p.c.db.visibleStations.iter()][0]!;
-    await p.c.reducers.enterStation({ stationId });
-    await wait(() => p.actor().shipId === stationId, "aboard");
+    await putAboard(operator, p, wait, stationId);
     put(p.actor().id, 134, 115);
     const drones = () => [...p.c.db.visibleDrones.iter()],
       health = () => [...p.c.db.ownCharacterVitals.iter()][0]?.health ?? 0,
@@ -122,7 +121,7 @@ export async function watchSmoke(
   } finally {
     p.c.disconnect();
   }
-  return { ...patrol, camera: await cameraSmoke(second, wait, put) };
+  return { ...patrol, camera: await cameraSmoke(second, wait, operator, put) };
 }
 
 /**
@@ -132,6 +131,7 @@ export async function watchSmoke(
 async function cameraSmoke(
   p: Awaited<ReturnType<typeof stationPlayer>>,
   wait: Wait,
+  operator: Operator,
   put: (characterId: string, x: number, y: number) => void,
 ) {
   try {
@@ -139,8 +139,7 @@ async function cameraSmoke(
     await subscribeArena(p, wait);
     await arm(p, "carbine", wait);
     const { stationId } = [...p.c.db.visibleStations.iter()][0]!;
-    await p.c.reducers.enterStation({ stationId });
-    await wait(() => p.actor().shipId === stationId, "aboard");
+    await putAboard(operator, p, wait, stationId);
     let ready = false;
     p.c
       .subscriptionBuilder()
