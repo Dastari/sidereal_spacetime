@@ -307,6 +307,8 @@ export type GameUIState = {
   };
   objectMenuAt?: { x: number; y: number };
   interactionPrompt?: string;
+  /** Something chest-high stands before the player, with free floor behind it. */
+  vaultPrompt?: boolean;
   /** On a station: the panel of the lift the player stands in. */
   stationLift?: StationLiftPanelState;
   /** On a station: why the door or gate in front stays shut. At the helm: that
@@ -411,6 +413,8 @@ export type GameUIActions = FireActions &
     inventory?: InventoryActions;
     objectDetails?: ObjectDetailsActions;
     interact?: () => void;
+    /** Over what stands in the way. */
+    vault?: () => void;
     chooseLiftDeck?: (liftId: string, deck: number) => void;
     /** Staff lock a door or close a gate, or give it free. */
     setStationLock?: (control: StationStaffControl, shut: boolean) => void;
@@ -790,7 +794,7 @@ export function createGameUI(
     }
     if (!state.hasActor || !state.connected || !inventory || !state.inventory)
       return false;
-    if ((code === "KeyI" || code === "KeyC") && !menu) {
+    if ((code === "KeyI" || code === "KeyU") && !menu) {
       inventory.toggle(code === "KeyI" ? "inventory" : "character");
       actions.sound?.(inventory.isOpen() ? "open" : "close");
       return true;
@@ -1077,7 +1081,7 @@ export function createGameUI(
       close: setMenu,
       sound: () => actions.sound?.("click"),
       commands: [
-        command("character", "Character", "user", "C", windows, () =>
+        command("character", "Character", "user", "U", windows, () =>
           inventory?.toggle("character"),
         ),
         command("inventory", "Inventory", "backpack", "I", windows, () =>
@@ -1515,6 +1519,8 @@ export function createGameUI(
       showStatus &&
       state.vitals?.state !== "dead" &&
       !!(state.interactionPrompt || state.nearStation || state.seated);
+    const vaulting =
+      showStatus && state.vitals?.state !== "dead" && !!state.vaultPrompt;
     const status = playerStatusRect(w, h, shipContext);
     const { interaction, weapon, airlock } = contextHudRects(
       w,
@@ -1684,6 +1690,29 @@ export function createGameUI(
             description: prompt === "Exit" ? "Leave seat" : undefined,
           },
         );
+      if (vaulting) {
+        // Above the key prompt, or in its place when there is none.
+        const wide = buttonWidth(ui, "Climb over", { hint: "Space" });
+        drawButton(
+          ui,
+          "vault",
+          "Climb over",
+          {
+            x: interaction.x + interaction.w - wide,
+            y: interaction.y - (prompt ? interaction.h + 6 : 0),
+            w: wide,
+            h: interaction.h,
+          },
+          () => currentActions.vault?.(),
+          {
+            hint: "Space",
+            align: "center",
+            fontSize: 16,
+            disabled: !state.connected,
+            reason: "Waiting for the connection.",
+          },
+        );
+      }
     }
     if (medkit)
       drawMedkitHud(ui, weapon, state.inventory?.medkit, {

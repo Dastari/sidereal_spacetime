@@ -132,7 +132,8 @@ describe("the cursor on a station", () => {
     const { at, shot } = stand(118.4, 5.2);
     for (const [x, height] of [
       [122, 1.2],
-      [121.5, 2.6],
+      // Over the locker before the wall, which is 2.4 m high.
+      [121.5, 3],
       [122, 0.5],
       [119, 3.4],
     ] as const) {
@@ -184,7 +185,7 @@ describe("the cursor on a station", () => {
       view.beamClip(ship, 2, origin, direction, range),
     );
     // Past the divider of the lane for the muzzle, but not for the body.
-    const cursor = at(118.8, 7.6, 2.4),
+    const cursor = at(118.8, 7.43, 2.2),
       hit = shot(cursor),
       [beam, dot] = aim.meshes;
     const muzzle = {

@@ -195,6 +195,7 @@ import {
 } from "./container-selection";
 import { interiorScopeFor } from "./interior-scope";
 import { prefabSeatPresentation } from "./seated-presentation";
+import { stancesOf } from "./crew-stance";
 import { seatOnStation, stationSeatAction } from "./station-seat";
 import {
   STATION_THING_PREFIX,
@@ -366,6 +367,9 @@ export default function App({
   );
   const furnishingCancel = useRef<(() => void) | undefined>(undefined);
   const [localStanceActive, setLocalStanceActive] = useState(false);
+  /** Asked for and not answered yet. */
+  const [crouchWish, setCrouchWish] = useState<boolean>();
+  const [vaultHere, setVaultHere] = useState(false);
   const [combatEnabled, setCombatEnabled] = useState(false);
   const [weaponGroup, setWeaponGroup] = useState(1);
   const [bindingChange, invalidateBindings] = useState(0);
@@ -1496,6 +1500,9 @@ export default function App({
               row.characterId !== actor?.id && row.shipId === actor?.shipId,
           ),
         );
+  const stances = stancesOf(c?.db.visibleCrewStance.iter() ?? []);
+  const crouched =
+    crouchWish ?? stances.get(actor?.id ?? "")?.crouched ?? false;
   // The key gets a sitter up before anything else.
   const interactionPrompt = constructionSeat
     ? "Stand up"
@@ -2461,6 +2468,8 @@ export default function App({
                   : [],
               ),
     interactionPrompt: assignment.notice ? undefined : interactionPrompt,
+    vaultPrompt:
+      vaultHere && !assignment.notice && !seated && !constructionSeat,
     stationLift: onStationWays ? stationWays?.lift : undefined,
     // A door concerns the person less than drones that are about to shoot.
     stationNotice: onStationWays
@@ -2536,6 +2545,7 @@ export default function App({
 
   const live = useRef({
     canDeck: false,
+    crouched,
     onStation: false,
     actor,
     ship,
@@ -2579,6 +2589,7 @@ export default function App({
     shipHeading: 0,
   });
   live.current = {
+    crouched,
     stationWay,
     mapKioskId: mapKiosk?.id,
     stationUse: stationDetails?.use,
@@ -3144,6 +3155,37 @@ export default function App({
     else if (use.kind === "fixture") openFixture(use.action);
     else useWay();
   };
+  const crouch = (down: boolean) => {
+    const current = connection.current;
+    if (!current?.isActive || !live.current.actor?.connected) return;
+    setCrouchWish(down);
+    current.reducers
+      .setCrouch({ crouched: down })
+      .catch((e: unknown) => setError(String(e)))
+      .finally(() => setCrouchWish(undefined));
+  };
+  // Whoever sits down or leaves the deck does not come back crouched.
+  useEffect(() => {
+    if (crouched && (seated || constructionSeat || evaBody)) crouch(false);
+  }, [crouched, seated, !!constructionSeat, !!evaBody]);
+  /** Over what stands in the way. False when there is nothing to go over. */
+  const vault = () => {
+    const current = connection.current,
+      over = current?.isActive ? view.current?.vaultAhead() : undefined;
+    if (!current || !over) return false;
+    view.current!.beginVault(over);
+    setVaultHere(false);
+    if (live.current.crouched) setCrouchWish(false);
+    current.reducers
+      .vault({
+        bearing: Math.atan2(over.toX - over.fromX, over.toY - over.fromY),
+        sprint: over.quick,
+      })
+      // The server saw it differently: the body goes back to where it stood.
+      .catch(() => view.current?.cancelVault())
+      .finally(() => setCrouchWish(undefined));
+    return true;
+  };
   const interact = () => {
     if (standUp()) return;
     const row = live.current.contextObject;
@@ -3294,6 +3336,7 @@ export default function App({
                     review: () => sharedEntryActions.current.review(),
                   },
                   interact,
+                  vault,
                   combat: () => setCombatEnabled((v) => !v),
                   targetFrames: (tracks) => view.current?.targetFrames(tracks),
                   readOverlay: () => {
@@ -4449,6 +4492,8 @@ export default function App({
         };
       })(),
       sprinting: actor?.sprinting ?? false,
+      crouched,
+      vault: stances.get(actor?.id ?? "")?.vault,
       dead: ownVitals?.state === "dead",
       // Station visitors can meet private room rules that no view discloses.
       // Only an owned ship or an admitted passenger visit is predicted.
@@ -4484,6 +4529,7 @@ export default function App({
                 : undefined;
               return {
                 ...mate,
+                ...stances.get(mate.id),
                 stationId: shipId,
                 seatFacing: seat?.facing,
                 seatContact: seat,
@@ -4511,6 +4557,7 @@ export default function App({
                 : undefined;
               return {
                 ...crewWithMedkit(mate, medkitUsers),
+                ...stances.get(mate.id),
                 seatFacing: mateSeat?.facing,
                 seatContact: mateSeat,
               };
@@ -4574,6 +4621,8 @@ export default function App({
     revision,
     c,
     sharedAdmission,
+    crouched,
+    vaultHere,
     sceneKey,
     acceptedInterior,
     awaitingInterior,
@@ -5011,6 +5060,18 @@ export default function App({
           press("key");
         return;
       }
+      const afoot =
+        !seated && interior && !live.current.couch && !live.current.evaPhase;
+      if (e.code === "Space" && afoot) {
+        e.preventDefault();
+        if (!e.repeat) vault();
+        return;
+      }
+      if (e.code === "KeyC" && afoot) {
+        e.preventDefault();
+        if (!e.repeat) crouch(!live.current.crouched);
+        return;
+      }
       if (e.code === "KeyX" && !e.repeat && live.current.evaPhase) {
         // Suit stabiliser: hold (kill rotation and relative drift) or free (pure momentum).
         e.preventDefault();
@@ -5063,6 +5124,14 @@ export default function App({
           if (active) refresh((v) => v + 1);
         }
         handover.press(e.code, e.repeat);
+        // Nobody sprints crouched: sprinting off gets up first.
+        if (
+          afoot &&
+          live.current.crouched &&
+          (keys.has("ShiftLeft") || keys.has("ShiftRight")) &&
+          ["KeyW", "KeyS", "KeyA", "KeyD"].some((code) => keys.has(code))
+        )
+          crouch(false);
         send();
       }
     };
@@ -5102,9 +5171,20 @@ export default function App({
     // Send the surviving command or a stop from the new transmitter. A queued
     // offer from the old effect is cancelled by dispose before dispatch.
     send();
+    let beat = 0;
     const interval = setInterval(() => {
       send();
       fireHelm();
+      if (++beat % 4 === 0)
+        setVaultHere(
+          interior &&
+            !seated &&
+            !live.current.couch &&
+            !live.current.evaPhase &&
+            !entryBlocked.current &&
+            !loadingRef.current &&
+            !!view.current?.vaultAhead(),
+        );
     }, 50);
     return () => {
       trigger.cancel();

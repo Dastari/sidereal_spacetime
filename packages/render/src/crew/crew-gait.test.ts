@@ -456,7 +456,14 @@ it.each(["crouching", "carrying"])(
     expect(run.lowest).toBeGreaterThan(-0.0015);
     expect(run.slide).toBeLessThan(0.015);
     expect(run.jump).toBeLessThan(45);
-    expect(run.nod).toBeLessThan(10.5);
+    // Crouched, the chest leans far on purpose: there the head must be steady and the face level.
+    const steady = run.seen.filter((s) => s.speed && s.t > 0.5 && s.t < 1.3),
+      nods = steady.map((s) => s.nod);
+    if (how === "carrying") expect(run.nod).toBeLessThan(10.5);
+    else {
+      expect(Math.max(...nods) - Math.min(...nods)).toBeLessThan(6);
+      expect(Math.max(...steady.map((s) => s.gaze))).toBeLessThan(8);
+    }
     for (const s of run.seen.filter((s) => s.speed && s.t > 0.4)) {
       expect(s.playback).toBeGreaterThan(0.85);
       expect(s.playback).toBeLessThan(1.2);

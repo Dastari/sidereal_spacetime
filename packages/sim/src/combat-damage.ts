@@ -12,6 +12,7 @@
  *
  * All numbers here are provisional lab values, not approved balance.
  */
+import { MUZZLE_HEIGHT_M } from "./body";
 import {
   buildShipComponentCatalog,
   SHIP_COMPONENT_CATALOG_REVISION,
@@ -341,12 +342,15 @@ export interface CharacterTarget {
   id: string;
   x: number;
   y: number;
+  /** Its top above the shooter's deck. Without it a shot at any height hits. */
+  topM?: number;
 }
 
 /**
  * First character body a planar beam reaches before `maxDistanceM` (a disc of
  * `CHARACTER_HIT_RADIUS_M` around each character). Bodies the origin is inside are skipped, so a
- * shooter never hits itself with its own muzzle.
+ * shooter never hits itself with its own muzzle. With `rise` (height per metre, from the muzzle)
+ * the beam passes over a body that is lower than it: one crouched behind cover.
  */
 export function castCharacterBeam(
   origin: readonly [number, number],
@@ -354,6 +358,7 @@ export function castCharacterBeam(
   maxDistanceM: number,
   targets: readonly CharacterTarget[],
   radiusM = CHARACTER_HIT_RADIUS_M,
+  rise?: number,
 ): { id: string; distanceM: number; point: [number, number] } | undefined {
   if (
     ![origin[0], origin[1], angle, maxDistanceM, radiusM].every(Number.isFinite)
@@ -373,6 +378,14 @@ export function castCharacterBeam(
     if (disc < 0) continue;
     const t = -b - Math.sqrt(disc);
     if (t < 0 || t > maxDistanceM) continue;
+    if (
+      rise !== undefined &&
+      target.topM !== undefined &&
+      // It must be above the body all the way across.
+      Math.min(MUZZLE_HEIGHT_M + rise * t, MUZZLE_HEIGHT_M - rise * b) >
+        target.topM
+    )
+      continue;
     if (!best || t < best.t) best = { id: target.id, t };
   }
   if (!best) return;

@@ -59,6 +59,7 @@ it("keeps the complete production actor baseline and conditional review view", (
     "visibleShopShelves",
     "ownResaleOffers",
     "ownStationFreight",
+    "visibleCrewStance",
   ])
     expect(GAME_VIEW_KEYS).toContain(key);
   expect(GAME_VIEW_KEYS.length).toBe(124);

@@ -222,6 +222,44 @@ export function fitStudyHeldProp(
   return stockProfile(item, scale);
 }
 
+/**
+ * Where the same weapon goes on a body that ducks. Its head looks up from a trunk that is bent
+ * over, and would go through a gun beside the neck: so the gun slides down, and one on a strap
+ * turns across the small of the back.
+ */
+function duckedSling(
+  item: ArrayLike<number>,
+  position: Vector3,
+  rotation: Quaternion,
+  bind: Matrix,
+  clipped: boolean,
+) {
+  const low = new Vector3(Infinity, Infinity, Infinity),
+    high = low.scale(-1),
+    p = new Vector3();
+  for (let i = 0; i < item.length; i += 3) {
+    p.set(item[i]!, item[i + 1]!, item[i + 2]!);
+    low.minimizeInPlace(p);
+    high.maximizeInPlace(p);
+  }
+  const down = Vector3.TransformNormal(Vector3.Down(), bind),
+    back = Vector3.TransformNormal(new Vector3(0, 0, 1), bind),
+    along = new Vector3(0, 0, 1).applyRotationQuaternion(rotation),
+    middle = low.add(high).scaleInPlace(0.5).applyRotationQuaternion(rotation);
+  if (Vector3.Dot(along, down) < 0) along.scaleInPlace(-1);
+  const slide = clipped ? DUCKED.clipped : DUCKED.strap;
+  // The shorter way round to level.
+  const side = Math.sign(Vector3.Dot(Vector3.Cross(down, along), back)) || 1,
+    turn = Quaternion.RotationAxis(back, clipped ? 0 : side * DUCKED.turn);
+  return {
+    position: position
+      .add(middle)
+      .addInPlace(along.scale(slide))
+      .subtractInPlace(middle.applyRotationQuaternion(turn)),
+    rotation: turn.multiply(rotation),
+  };
+}
+
 /** Where a long weapon hangs on this crew member's back, the size it is in the hand. */
 export function studySlingTransform(
   crew: VoxelCrew,
@@ -244,10 +282,13 @@ export function studySlingTransform(
     rest = new Quaternion();
   pose.frame.decompose(undefined, frame, at);
   bind.decompose(undefined, rest);
+  const position = Vector3.TransformCoordinates(at, bind),
+    rotation = rest.multiply(frame);
   return {
     parent: joint,
-    position: Vector3.TransformCoordinates(at, bind),
-    rotation: rest.multiply(frame),
+    position,
+    rotation,
+    ducked: duckedSling(item, position, rotation, bind, !!pose.clips),
     pose,
   };
 }
@@ -291,6 +332,9 @@ function holsterGap(
     );
   return inward.scale(reach * (1 - scale));
 }
+
+/** How far a slung gun slides down the back of a body that ducks, metres, and turns, radians. */
+const DUCKED = { clipped: 0.2, strap: 0.25, turn: 1.1 };
 
 type Phase = "held" | "stowed";
 interface Held {
@@ -439,6 +483,17 @@ export function createVoxelHeldItem(
     seen = false;
     if (!held || !chest || !chestBind || held.lod !== "lod0") return;
     if (travel.active) show(held, onTheWay(held));
+    else if (held.slung) {
+      const { position, rotation, ducked } = held.slung,
+        { root } = held.visual;
+      Vector3.LerpToRef(position, ducked.position, crew.ducked, root.position);
+      Quaternion.SlerpToRef(
+        rotation,
+        ducked.rotation,
+        crew.ducked,
+        root.rotationQuaternion!,
+      );
+    }
     const hand = held.reload?.active && crew.joints.get("prop.L");
     if (hand) held.reload!.apply(hand, scene.getEngine().getDeltaTime() / 1000);
     last.copyFrom(fromChest(held));

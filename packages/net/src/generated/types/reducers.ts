@@ -176,6 +176,7 @@ import SetConstructionComputerPowerReducer from "../set_construction_computer_po
 import SetConstructionDoorReducer from "../set_construction_door_reducer";
 import SetConstructionEnginePowerReducer from "../set_construction_engine_power_reducer";
 import SetConstructionGrantReducer from "../set_construction_grant_reducer";
+import SetCrouchReducer from "../set_crouch_reducer";
 import SetEvaTetherModeReducer from "../set_eva_tether_mode_reducer";
 import SetExplorationFocusReducer from "../set_exploration_focus_reducer";
 import SetFactionStandingReducer from "../set_faction_standing_reducer";
@@ -219,6 +220,7 @@ import UpdateTractorTargetReducer from "../update_tractor_target_reducer";
 import UseInventoryItemReducer from "../use_inventory_item_reducer";
 import UseStationReducer from "../use_station_reducer";
 import UseStationAirlockReducer from "../use_station_airlock_reducer";
+import VaultReducer from "../vault_reducer";
 import WithdrawStationCargoReducer from "../withdraw_station_cargo_reducer";
 
 export type AcceptDockedBoardingRequestParams = __Infer<typeof AcceptDockedBoardingRequestReducer>;
@@ -391,6 +393,7 @@ export type SetConstructionComputerPowerParams = __Infer<typeof SetConstructionC
 export type SetConstructionDoorParams = __Infer<typeof SetConstructionDoorReducer>;
 export type SetConstructionEnginePowerParams = __Infer<typeof SetConstructionEnginePowerReducer>;
 export type SetConstructionGrantParams = __Infer<typeof SetConstructionGrantReducer>;
+export type SetCrouchParams = __Infer<typeof SetCrouchReducer>;
 export type SetEvaTetherModeParams = __Infer<typeof SetEvaTetherModeReducer>;
 export type SetExplorationFocusParams = __Infer<typeof SetExplorationFocusReducer>;
 export type SetFactionStandingParams = __Infer<typeof SetFactionStandingReducer>;
@@ -434,5 +437,6 @@ export type UpdateTractorTargetParams = __Infer<typeof UpdateTractorTargetReduce
 export type UseInventoryItemParams = __Infer<typeof UseInventoryItemReducer>;
 export type UseStationParams = __Infer<typeof UseStationReducer>;
 export type UseStationAirlockParams = __Infer<typeof UseStationAirlockReducer>;
+export type VaultParams = __Infer<typeof VaultReducer>;
 export type WithdrawStationCargoParams = __Infer<typeof WithdrawStationCargoReducer>;
 
