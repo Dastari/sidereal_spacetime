@@ -97,7 +97,7 @@ export async function stationDefenceSmoke(
       .slice(2)
       .filter((line) => line.includes("|") || line.trim())
       .map((line) => line.split("|").map((v) => v.trim().replace(/"/g, "")));
-  /** The station's fields. Nobody keeps count of them before the first hit. */
+  /** The station's fields. Nobody keeps count of them before the first visit or hit. */
   const field = () =>
     rows("SELECT ship_id, charge_hp, capacity_hp FROM shield_sector")
       .filter(([id]) => id!.startsWith(`station:${STATION}/`))
@@ -166,7 +166,9 @@ export async function stationDefenceSmoke(
 
     await fire(stranger, 2);
     assert.equal(stranger.c.db.ownStationWarnings.count(), 0n);
-    assert.deepEqual(field(), { charge: 0, capacity: 0 });
+    // Untouched: full, or never counted yet when nobody has been aboard.
+    const untouched = field();
+    assert.equal(untouched.charge, untouched.capacity);
 
     await fire(one, 4, aim);
     const [trace] = [...one.c.db.visibleShipMountTraces.iter()].filter(
