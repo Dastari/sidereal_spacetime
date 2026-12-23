@@ -34,6 +34,7 @@ import { shipPrefabBinding } from "./ship-logic";
 import { applyShipStrike } from "./ship-strike";
 import { isShipLockedInTransit } from "./transit-gate";
 import { isShipDestroyed } from "./combat-damage";
+import { shipMotionsIn } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Reader = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -113,7 +114,7 @@ export function spawnMissiles(
 function fieldFor(ctx: Context, systemId: string) {
   const ships: Contact[] = [];
   let count = 0;
-  for (const row of ctx.db.shipWorldMotion.by_system.filter(systemId)) {
+  for (const row of shipMotionsIn(ctx.db, systemId)) {
     if (++count > SHARED_SYSTEM_MAX_SHIPS) return;
     const binding = shipPrefabBinding(ctx.db, row.shipId);
     if (binding && !isShipLockedInTransit(ctx.db, row.shipId))

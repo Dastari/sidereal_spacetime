@@ -80,6 +80,7 @@ import {
   containerContentsMassKg,
   deckCollisionWithoutCrates,
 } from "./tractor-beam";
+import { shipMotionOf } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -131,7 +132,7 @@ function claimAt(
   return claim?.stationId === stationId &&
     claim.berthId === bay.berth &&
     (claim.phase === "docked" || claim.phase === "releasing") &&
-    db.shipWorldMotion.shipId.find(shipId)
+    shipMotionOf(db, shipId)
     ? claim
     : undefined;
 }
