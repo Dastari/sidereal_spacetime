@@ -6,6 +6,7 @@ import {
   SHOP_BUY_LIMIT,
   shopOffers,
   stationShop,
+  wareKey,
 } from "@sidereal/content/station-shops";
 import type { InventoryState } from "./inventory";
 import type { KitPage, KitPageFrame } from "./kit/gallery-page";
@@ -33,7 +34,7 @@ const worn = (
 /** A shop with local stock and money. Nothing here reaches the game. */
 export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
   const shop = stationShop(shopId)!;
-  const stock = new Map(shopOffers(shop).map((o) => [o.definitionId, o.full]));
+  const stock = new Map(shopOffers(shop).map((o) => [wareKey(o), o.full]));
   let credits = 2_400;
   let notice: ShopView["notice"];
   let sold = 0;
@@ -50,8 +51,10 @@ export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
     goods: shopOffers(shop).map((o) => ({
       definition: INVENTORY_DEFINITIONS.find((d) => d.id === o.definitionId)!,
       section: o.section,
+      quality: o.quality,
+      level: o.level,
       price: o.price,
-      left: stock.get(o.definitionId)!,
+      left: stock.get(wareKey(o))!,
     })),
     resale: resale.slice(sold),
     credits,
@@ -59,6 +62,7 @@ export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
     connected: true,
     pending: false,
     buyLimit: SHOP_BUY_LIMIT,
+    level: 4,
     items: [
       worn("carbine", "hand"),
       worn("wardrobe-basic-jumpsuit", "uniform"),
@@ -66,8 +70,9 @@ export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
     notice,
   });
   const actions: ShopActions = {
-    buy(id, quantity, price) {
-      stock.set(id, stock.get(id)! - quantity);
+    buy(id, quantity, price, quality) {
+      const ware = wareKey({ definitionId: id, quality });
+      stock.set(ware, stock.get(ware)! - quantity);
       credits -= price * quantity;
       notice = {
         text: `Bought ${quantity > 1 ? quantity + " × " : ""}${inventoryDefinition(id).name}`,
