@@ -51,6 +51,7 @@ import {
   type InventoryDefinition,
 } from "@sidereal/content/inventory";
 import { SHIP_AMMO_DEFINITIONS } from "@sidereal/content/ship-ammunition";
+import { uniqueQuality } from "@sidereal/content/item-rolls";
 import {
   archiveJson,
   priorOperation,
@@ -131,6 +132,10 @@ function parseDefinitionIds(
     fail(
       `definitionIdsJson must list ${allowEmpty ? 0 : 1}-${MAX_STOCK_ITEMS} definition ids`,
     );
+  // From a crate anyone could take a second one, and nobody would know whose it is.
+  const unique = (ids as string[]).find((id) => uniqueQuality(id));
+  if (unique)
+    fail(`${unique} is a Unique: give it with operator_issue_rolled_item`);
   // Existence and instantiability come from the registry (current revision) or the seed.
   for (const id of ids as string[])
     try {

@@ -174,6 +174,9 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     visibleGroundItems: "inventory",
     publishedItemDefinitions: "inventory",
     ownItemDefinitionPins: "inventory",
+    ownItemRolls: "inventory",
+    ownItemBindings: "inventory",
+    ownItemEffects: "inventory",
     // Wallet and the shops in reach
     ownCharacterWallet: "inventory",
     visibleStationShops: "inventory",
@@ -186,6 +189,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     componentCatalogSnapshots: "appearance",
     // Combat & vitals
     visibleCombatActions: "combat",
+    visibleActiveEffects: "combat",
     visibleShipMountTraces: "combat",
     visibleShipBarrels: "combat",
     visibleShipRailCharges: "combat",
@@ -423,7 +427,11 @@ export function bindGameTableRevisions(options: {
       });
     } else if (
       key === "publishedItemDefinitions" ||
-      key === "ownItemDefinitionPins"
+      key === "ownItemDefinitionPins" ||
+      key === "ownItemRolls" ||
+      key === "ownItemBindings" ||
+      key === "ownItemEffects" ||
+      key === "ownTestItems"
     ) {
       attachTable(db[key], domain, { sideEffect: "presentation" });
     } else {

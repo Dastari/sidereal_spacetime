@@ -70,6 +70,7 @@ import ConfigureStationContainerPolicyReducer from "./configure_station_containe
 import ConfigureStationRoomPolicyReducer from "./configure_station_room_policy_reducer";
 import CreateCrewCharacterReducer from "./create_crew_character_reducer";
 import CycleShipVentReducer from "./cycle_ship_vent_reducer";
+import DestroyInventoryItemReducer from "./destroy_inventory_item_reducer";
 import DetachEvaTetherReducer from "./detach_eva_tether_reducer";
 import DiscardDefinitionDraftReducer from "./discard_definition_draft_reducer";
 import DropInventoryItemReducer from "./drop_inventory_item_reducer";
@@ -121,12 +122,14 @@ import MoveCargoCarrierReducer from "./move_cargo_carrier_reducer";
 import MoveCargoContainerReducer from "./move_cargo_container_reducer";
 import MoveInventoryItemReducer from "./move_inventory_item_reducer";
 import OperatorAssignPrefabShipReducer from "./operator_assign_prefab_ship_reducer";
+import OperatorCheckItemRollsReducer from "./operator_check_item_rolls_reducer";
 import OperatorDamageFactoryMachineReducer from "./operator_damage_factory_machine_reducer";
 import OperatorFitShipStoresReducer from "./operator_fit_ship_stores_reducer";
 import OperatorImportContentSeedReducer from "./operator_import_content_seed_reducer";
 import OperatorInstallFactionFleetReducer from "./operator_install_faction_fleet_reducer";
 import OperatorInstallSentinelReducer from "./operator_install_sentinel_reducer";
 import OperatorIssuePrefabShipReducer from "./operator_issue_prefab_ship_reducer";
+import OperatorIssueRolledItemReducer from "./operator_issue_rolled_item_reducer";
 import OperatorParkWatchShipReducer from "./operator_park_watch_ship_reducer";
 import OperatorPlaceCharacterReducer from "./operator_place_character_reducer";
 import OperatorPlaceFactoryLineReducer from "./operator_place_factory_line_reducer";
@@ -300,7 +303,10 @@ import OwnInventoryContainersRow from "./own_inventory_containers_table";
 import OwnInventoryHotbarRow from "./own_inventory_hotbar_table";
 import OwnInventoryItemsRow from "./own_inventory_items_table";
 import OwnInventoryStateRow from "./own_inventory_state_table";
+import OwnItemBindingsRow from "./own_item_bindings_table";
 import OwnItemDefinitionPinsRow from "./own_item_definition_pins_table";
+import OwnItemEffectsRow from "./own_item_effects_table";
+import OwnItemRollsRow from "./own_item_rolls_table";
 import OwnMapShipsRow from "./own_map_ships_table";
 import OwnMedkitUseRow from "./own_medkit_use_table";
 import OwnMissileLockRow from "./own_missile_lock_table";
@@ -364,6 +370,7 @@ import OwnTractorBeamLinksRow from "./own_tractor_beam_links_table";
 import OwnWorldAdmissionRow from "./own_world_admission_table";
 import PublishedItemDefinitionsRow from "./published_item_definitions_table";
 import ReachableStationContainerPoliciesRow from "./reachable_station_container_policies_table";
+import VisibleActiveEffectsRow from "./visible_active_effects_table";
 import VisibleActuatorExhaustRow from "./visible_actuator_exhaust_table";
 import VisibleBodyDescriptionsRow from "./visible_body_descriptions_table";
 import VisibleBodyMotionRow from "./visible_body_motion_table";
@@ -805,6 +812,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnInventoryStateRow),
+  ownItemBindings: __table({
+    name: 'own_item_bindings',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnItemBindingsRow),
   ownItemDefinitionPins: __table({
     name: 'own_item_definition_pins',
     indexes: [
@@ -812,6 +826,20 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnItemDefinitionPinsRow),
+  ownItemEffects: __table({
+    name: 'own_item_effects',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnItemEffectsRow),
+  ownItemRolls: __table({
+    name: 'own_item_rolls',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnItemRollsRow),
   ownMapShips: __table({
     name: 'own_map_ships',
     indexes: [
@@ -1253,6 +1281,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, ReachableStationContainerPoliciesRow),
+  visibleActiveEffects: __table({
+    name: 'visible_active_effects',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleActiveEffectsRow),
   visibleActuatorExhaust: __table({
     name: 'visible_actuator_exhaust',
     indexes: [
@@ -1552,6 +1587,7 @@ const reducersSchema = __reducers(
   __reducerSchema("configure_station_room_policy", ConfigureStationRoomPolicyReducer),
   __reducerSchema("create_crew_character", CreateCrewCharacterReducer),
   __reducerSchema("cycle_ship_vent", CycleShipVentReducer),
+  __reducerSchema("destroy_inventory_item", DestroyInventoryItemReducer),
   __reducerSchema("detach_eva_tether", DetachEvaTetherReducer),
   __reducerSchema("discard_definition_draft", DiscardDefinitionDraftReducer),
   __reducerSchema("drop_inventory_item", DropInventoryItemReducer),
@@ -1603,12 +1639,14 @@ const reducersSchema = __reducers(
   __reducerSchema("move_cargo_container", MoveCargoContainerReducer),
   __reducerSchema("move_inventory_item", MoveInventoryItemReducer),
   __reducerSchema("operator_assign_prefab_ship", OperatorAssignPrefabShipReducer),
+  __reducerSchema("operator_check_item_rolls", OperatorCheckItemRollsReducer),
   __reducerSchema("operator_damage_factory_machine", OperatorDamageFactoryMachineReducer),
   __reducerSchema("operator_fit_ship_stores", OperatorFitShipStoresReducer),
   __reducerSchema("operator_import_content_seed", OperatorImportContentSeedReducer),
   __reducerSchema("operator_install_faction_fleet", OperatorInstallFactionFleetReducer),
   __reducerSchema("operator_install_sentinel", OperatorInstallSentinelReducer),
   __reducerSchema("operator_issue_prefab_ship", OperatorIssuePrefabShipReducer),
+  __reducerSchema("operator_issue_rolled_item", OperatorIssueRolledItemReducer),
   __reducerSchema("operator_park_watch_ship", OperatorParkWatchShipReducer),
   __reducerSchema("operator_place_character", OperatorPlaceCharacterReducer),
   __reducerSchema("operator_place_factory_line", OperatorPlaceFactoryLineReducer),

@@ -1,3 +1,4 @@
+import { askBeforeBinding } from "./item-binding";
 import {
   drawMarker,
   edgeLayout,
@@ -164,6 +165,7 @@ export { carriedRefills } from "./combat-feedback";
 export type { CombatHitFeedback, VitalsFeedback } from "./combat-feedback";
 import { cargoReload, type RearmIntent } from "./ship-rearm";
 import { actionBarRect, playerStatusRect, contextHudRects } from "./action-bar";
+import { drawEffectStatus, type EffectStatus } from "./effect-status";
 import { drawMedkitHud, medkitName, medkitPanel } from "./medkit-hud";
 import {
   drawHudStatus,
@@ -286,6 +288,8 @@ export type GameUIState = {
   };
   /** Own authoritative health (own_character_vitals). */
   vitals?: VitalsFeedback;
+  /** Fires, stuns and shields at work on the player. */
+  effects?: readonly EffectStatus[];
   suit?: CrewStatus["suit"];
   flightTelemetry?: { id: string; read(): FlightReading };
   networkTelemetry?: () => NetworkReading | undefined;
@@ -477,9 +481,6 @@ export function createGameUI(
 ) {
   let currentActions = initialActions;
   const actions = createLiveActionProxy(() => currentActions);
-  const liveInventoryActions = createLiveActionProxy(
-    () => currentActions.inventory,
-  );
   const liveObjectDetailsActions = createLiveActionProxy(
     () => currentActions.objectDetails,
   );
@@ -488,6 +489,11 @@ export function createGameUI(
   );
   const ui = new CanvasUI(canvas, sceneSurface(scene));
   ui.reducedMotion = () => state.reducedMotion;
+  const liveInventoryActions = askBeforeBinding(
+    ui,
+    createLiveActionProxy(() => currentActions.inventory),
+    () => state.inventory,
+  );
   const diagnostics = createDiagnosticsUI(
     ui,
     (enabled) => currentActions.diagnostics?.(enabled),
@@ -793,7 +799,8 @@ export function createGameUI(
       !shipHudContext(state.interior, state.eva, !!state.shipHud) &&
       /^Digit[1-5]$/.test(code)
     ) {
-      actions.inventory?.activateHotbar(Number(code.slice(-1)) - 1);
+      if (actions.inventory)
+        liveInventoryActions.activateHotbar(Number(code.slice(-1)) - 1);
       return true;
     }
     if (
@@ -1705,6 +1712,18 @@ export function createGameUI(
           waiting ? palette.gold : palette.blue,
         );
     }
+    // The damage taken shows above what is at work on the player.
+    const effectsTop =
+      readings && state.connected && state.vitals?.state !== "dead"
+        ? drawEffectStatus(
+            ui,
+            readings.x,
+            readings.y,
+            state.effects,
+            undefined,
+            topHud.bottom + 4,
+          )
+        : readings?.y;
     if (state.hasActor && !menu)
       drawFeedback(
         ui,
@@ -1712,7 +1731,7 @@ export function createGameUI(
         h,
         state,
         change,
-        readings?.y,
+        effectsTop,
         // On a phone the prompt sits above the weapon.
         prompt && w < 600 ? Math.min(interaction.y, weapon.y) : weapon.y,
       );

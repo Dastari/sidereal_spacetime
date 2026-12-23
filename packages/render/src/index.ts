@@ -162,7 +162,11 @@ import {
   type VoxelHeldItem,
 } from "./crew/voxel-held-item";
 import { createVoxelFxPlayer } from "./equipment/voxel-item-fx";
-import { createCombatFx, type CombatActionState } from "./combat-fx";
+import {
+  createCombatFx,
+  type BodyEffect,
+  type CombatActionState,
+} from "./combat-fx";
 import { isPlateArmor } from "@sidereal/content/weapon-feel";
 import { weaponFeelSettings } from "./weapon-feel/settings";
 import type { WeaponEventListener } from "./weapon-events";
@@ -387,6 +391,8 @@ export type SceneState = {
   stationAudio?: (moment: StationMoment) => void;
   /** Accepted combat actions of bodies on this deck, own included (visible_combat_actions). */
   combatActions?: readonly CombatActionState[];
+  /** Fires, knock-outs and shields on bodies and drones in view (visible_active_effects). */
+  itemEffects?: readonly BodyEffect[];
   /** Bodies in view that are using a medkit, own included (visible_medkit_use). */
   medkitUses?: readonly MedkitUseState[];
   heading: number;
@@ -3536,6 +3542,7 @@ async function buildWorld(
           : (next.combatActions ?? []),
         next.interior ? next.selfCharacterId : undefined,
       );
+      combatFx?.syncEffects(next.itemEffects ?? []);
       medkitFx.sync(next.medkitUses ?? []);
       const impact = combatFx ? undefined : next.combat?.impact;
       if (impact && lastImpactSequence === undefined)

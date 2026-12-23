@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./item-rolls": "./src/item-rolls.ts",
+    "./item-effects": "./src/item-effects.ts",
     "./station-shops": "./src/station-shops.ts",
     "./supercruise": "./src/supercruise.ts",
     "./afterburner": "./src/afterburner.ts",

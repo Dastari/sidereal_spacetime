@@ -20,6 +20,7 @@ import {
 } from "@sidereal/content/inventory";
 import {
   FREIGHT_SHOP_ID,
+  type ShopOffer,
   shopOffers,
   STATION_SHOPS,
   type StationShop,
@@ -44,6 +45,8 @@ import { activeCharacterFor } from "./active-character";
 import { isTestCopy } from "./armoury";
 import { access, transaction } from "./inventory";
 import { commitPin } from "./item-definitions";
+import { rollOf } from "./item-gear";
+import { createRoll } from "./item-rolls";
 import { recordLifecycleEvent } from "./lifecycle";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { isShipOperator } from "./ship-operator";
@@ -150,12 +153,13 @@ function putShelf(
 }
 
 /** Put bought units into the bag, then the pockets: first onto matching stacks,
- * then as new items. All or nothing. */
+ * then as new items. All or nothing. `sale` names the sale, so no unit is made twice. */
 function deliver(
   ctx: Context,
   a: Access,
-  definitionId: string,
+  { definitionId, quality, level }: ShopOffer,
   quantity: number,
+  sale: string,
 ) {
   const preview = a.defs.preview(definitionId);
   const maxStack = preview.maxStack ?? 1;
@@ -271,14 +275,23 @@ function deliver(
     });
   }
   for (const container of inside) ctx.db.inventoryContainer.insert(container);
-  for (const row of created) {
+  created.forEach((row, n) => {
     ctx.db.inventoryItem.insert(row);
     commitPin(ctx, a.defs, row.id, SHOP_ITEM_SOURCE);
+    createRoll(ctx, {
+      itemId: row.id,
+      definitionId,
+      level: level ?? 1,
+      source: "shop",
+      event: `${sale}:${n}`,
+      characterId: a.actor.id,
+      quality,
+    });
     recordLifecycleEvent(ctx, itemRef(row), "object.created", cause, {
       reason: "bought",
       quantity: row.quantity ?? 1,
     });
-  }
+  });
   markShipFlightDirty(ctx, a.actor.shipId);
   return created[0]?.id ?? [...grown.keys()][0] ?? "";
 }
@@ -387,8 +400,7 @@ export function buyShopItem(
     });
     if (!quote.ok) fail(SHOP_REFUSAL_TEXT[quote.reason]);
     const cause = a.causationId ?? receipt.id;
-    // An item has no quality of its own yet, and shops sell a model only in
-    // the one it is made in. When items get one, both deliveries set it.
+    // Nothing that goes as freight can have a quality, so only `deliver` rolls.
     const itemId = quote.offer.freight
       ? deliverFreight(
           ctx,
@@ -398,7 +410,7 @@ export function buyShopItem(
           args.quantity,
           cause,
         )
-      : deliver(ctx, a, args.definitionId, args.quantity);
+      : deliver(ctx, a, quote.offer, args.quantity, `shop:${receipt.id}`);
     const wallet = settle(ctx, a.actor, -quote.total);
     putShelf(
       ctx,
@@ -430,6 +442,8 @@ function resaleOf(
 ): { credits: bigint } | { refusal: string } {
   if (isTestCopy(ctx, item.id))
     return { refusal: "Free test items cannot be sold" };
+  if (ctx.db.itemBinding?.itemId.find(item.id))
+    return { refusal: "This item is bound to you, so no shop can buy it" };
   if (item.equipmentSlot) return { refusal: "Take it off first" };
   for (const own of a.data.containers.filter((c) => c.parentItemId === item.id))
     if (
@@ -439,7 +453,7 @@ function resaleOf(
       return { refusal: "Empty it first" };
   const d = a.defs.find(item);
   const source = ctx.db.inventoryItemPin.itemId.find(item.id)?.source;
-  const credits = d && resalePrice(d, source);
+  const credits = d && resalePrice(d, source, rollOf(ctx.db, item));
   return credits === undefined
     ? { refusal: "Shops do not buy this" }
     : { credits };
@@ -470,6 +484,7 @@ export function sellShopItem(
     if (resale.credits !== args.expectedCredits)
       fail(SHOP_REFUSAL_TEXT["price-changed"]);
 
+    const quality = rollOf(ctx.db, item)?.quality ?? "common";
     for (const own of a.data.containers.filter(
       (c) => c.parentItemId === item.id,
     ))
@@ -482,7 +497,9 @@ export function sellShopItem(
     );
     markShipFlightDirty(ctx, a.actor.shipId);
 
-    const offer = shopOffers(shop).find((o) => o.definitionId === d.id);
+    const offer = shopOffers(shop).find(
+      (o) => o.definitionId === d.id && o.quality === quality,
+    );
     const row =
       offer &&
       ctx.db.stationShopStock.id.find(

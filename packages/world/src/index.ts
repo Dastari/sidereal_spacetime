@@ -361,6 +361,13 @@ import {
 } from "./component-catalog-tables";
 import * as componentCatalog from "./component-catalog";
 import * as itemDefinitionViews from "./item-definition-views";
+import * as itemRollTables from "./item-roll-tables";
+import * as itemBindings from "./item-binding";
+import * as itemBindingTables from "./item-binding-tables";
+import * as itemEffects from "./item-effects";
+import * as itemEffectTables from "./item-effect-tables";
+import { stepItemEffects } from "./item-effect-steps";
+import * as itemRolls from "./item-rolls";
 import { resyncItemDefinitions } from "./item-definition-resync";
 import {
   contentDefinitionHead,
@@ -950,6 +957,9 @@ const db = schema(
     contentDefinitionReceipt,
     contentDefinitionUsage,
     inventoryItemPin,
+    ...itemRollTables,
+    ...itemBindingTables,
+    ...itemEffectTables,
     combatActionPin,
     componentCatalogSnapshot,
     interactionObjectPin,
@@ -1836,6 +1846,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     combat.stepCombat(ctx);
     compartmentPressure.stepShipAtmospheres(ctx);
     combatDamage.stepDamage(ctx);
+    stepItemEffects(ctx);
     // After this tick's damage: a dead character never finishes a medkit.
     medkits.stepMedkits(ctx);
     shipSystems.stepShipSystems(ctx);
@@ -2190,6 +2201,10 @@ export const takeAllInventoryItems = db.reducer(
 export const dropInventoryItem = db.reducer(
   { itemId: t.string(), expectedRevision: t.u64(), operationId: t.string() },
   auth.gameAction(alive(inventoryOperations.dropItem), true),
+);
+export const destroyInventoryItem = db.reducer(
+  { itemId: t.string(), expectedRevision: t.u64(), operationId: t.string() },
+  auth.gameAction(alive(inventoryOperations.destroyItem), true),
 );
 export const storeAllInventoryItems = db.reducer(
   {
@@ -3065,6 +3080,51 @@ export const ownItemDefinitionPins = db.view(
   t.array(itemDefinitionViews.itemPinProjection),
   auth.gameView(itemDefinitionViews.ownItemDefinitionPins),
 );
+/** Quality, item level and stats of the rolled items the viewer can see. No row: standard issue. */
+export const ownItemRolls = db.view(
+  { name: "own_item_rolls", public: true },
+  t.array(itemRolls.itemRollProjection),
+  auth.gameView(itemRolls.ownItemRolls),
+);
+/** What effects the items have that `own_item_rolls` shows. */
+export const ownItemEffects = db.view(
+  { name: "own_item_effects", public: true },
+  t.array(itemRolls.itemEffectProjection),
+  auth.gameView(itemRolls.ownItemEffects),
+);
+/** Fires, knock-outs and shields on the bodies and drones around the viewer. */
+export const visibleActiveEffects = db.view(
+  { name: "visible_active_effects", public: true },
+  t.array(itemEffects.activeEffectProjection),
+  auth.gameView((ctx) =>
+    itemEffects.visibleActiveEffects(
+      ctx,
+      passengerViews.visibleInteriorBodies(ctx),
+      drones.arenasInSight(ctx),
+    ),
+  ),
+);
+/** Items that are the viewer's own for good. They cannot be dropped, given away or sent. */
+export const ownItemBindings = db.view(
+  { name: "own_item_bindings", public: true },
+  t.array(itemBindings.itemBindingProjection),
+  auth.gameView(itemBindings.ownItemBindings),
+);
+/** Operator-only (deployment identity): one new rolled item in a character's bags. */
+export const operatorIssueRolledItem = db.reducer(
+  {
+    operationId: t.string(),
+    dryRun: t.bool(),
+    characterId: t.string(),
+    definitionId: t.string(),
+    itemLevel: t.u32(),
+    /** common, uncommon, rare, epic or legendary. Empty: drawn like a found item. */
+    quality: t.string(),
+  },
+  itemRolls.issueRolledItem,
+);
+/** Operator-only: fails, and names the items, when a roll does not match its seed. */
+export const operatorCheckItemRolls = db.reducer({}, itemRolls.checkItemRolls);
 /** Operator-only (deployment identity): move chosen instances to another published revision. */
 export const operatorResyncItemDefinitions = db.reducer(
   {

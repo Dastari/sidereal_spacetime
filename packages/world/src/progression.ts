@@ -45,7 +45,7 @@ function fail(message: string): never {
 }
 const keyOf = (characterId: string, name: string) =>
   JSON.stringify([characterId, name]);
-const freshProgress = (characterId: string): ProgressRow => ({
+export const freshProgress = (characterId: string): ProgressRow => ({
   characterId,
   experience: 0n,
   treeRevision: 0n,

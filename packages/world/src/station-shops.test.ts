@@ -88,6 +88,10 @@ function fixture() {
     stationShopStock: table("id", { by_shop: "shopKey" }),
     stationShopState: table("shopKey"),
     armouryCopy: table("itemId", mine),
+    itemRoll: table("itemId"),
+    itemOrigin: table("eventKey"),
+    itemRollChain: table("id"),
+    itemBinding: table("itemId", mine),
     stationFreight: table("id", mine),
     stationBerthClaim: table("shipId", { by_station: "stationId" }),
     ship: table("id"),
@@ -275,6 +279,71 @@ describe("station shops", () => {
     expect(visibleShopShelves(f.ctx)).toEqual([]);
     const issued = f.items("carbine")[0];
     expect(() => f.sell("weapons", issued.id, 1n)).toThrow(/do not buy/);
+  });
+  it("makes a bought gun in the quality and at the level it was sold as", () => {
+    const uncommon = shopOffers(weapons).find(
+      (o) => o.definitionId === "rifle" && o.quality === "uncommon",
+    )!;
+    expect(uncommon).toMatchObject({ price: 1080, full: 2, level: 1 });
+    const wrong = { quality: "uncommon" };
+    expect(() => f.buy("weapons", "rifle", 1, 720, wrong)).toThrow(/price/);
+    f.buy("weapons", "rifle", 2, 1080, { quality: "uncommon" });
+    f.buy("weapons", "rifle", 1, 720);
+    const rolls = f
+      .items("rifle")
+      .map((i: any) => f.db.itemRoll.itemId.find(i.id));
+    expect(rolls).toMatchObject([
+      {
+        quality: "uncommon",
+        itemLevel: 1,
+        source: "shop",
+        qualityChosen: true,
+      },
+      { quality: "uncommon", itemLevel: 1 },
+      { quality: "common", itemLevel: 1 },
+    ]);
+    expect(rolls[0].seed).not.toBe(rolls[1].seed);
+    // Each quality has its own shelf.
+    expect(visibleShopShelves(f.ctx)).toMatchObject([
+      { quality: "uncommon", quantity: 0 },
+      { quality: "common", quantity: 3 },
+    ]);
+    // Ammunition cannot have a quality.
+    f.buy("weapons", "ammo-mag-carbine", 1, 12);
+    expect(f.db.itemRoll.iter()).toHaveLength(3);
+  });
+  it("pays for the quality and level of the item itself, and its roll goes with it", () => {
+    f.buy("weapons", "rifle", 1, 1080, { quality: "uncommon" });
+    const rifle = f.items("rifle")[0];
+    expect(ownResaleOffers(f.ctx)).toEqual([
+      { itemId: rifle.id, credits: 432n },
+    ]);
+    f.sell("weapons", rifle.id, 432n);
+    expect(f.db.itemRoll.iter()).toEqual([]);
+    // Its receipt stays, so the same sale cannot make it again.
+    expect(f.db.itemOrigin.iter()).toHaveLength(1);
+    expect(visibleShopShelves(f.ctx)).toEqual([]);
+
+    // One that was found: a better one is worth more, and fills no shelf.
+    f.buy("weapons", "rifle", 1, 720);
+    const found = f.items("rifle")[0];
+    f.db.itemRoll.itemId.update({
+      ...f.db.itemRoll.itemId.find(found.id),
+      quality: "rare",
+      itemLevel: 11,
+    });
+    f.sell("weapons", found.id, 1728n);
+    expect(visibleShopShelves(f.ctx)).toMatchObject([
+      { quality: "common", quantity: 3 },
+    ]);
+  });
+  it("never buys a bound item, and says why", () => {
+    f.buy("weapons", "rifle", 1, 720);
+    const rifle = f.items("rifle")[0];
+    f.db.itemBinding.insert({ itemId: rifle.id, characterId: "me" });
+    expect(ownResaleOffers(f.ctx)).toEqual([]);
+    expect(() => f.sell("weapons", rifle.id, 288n)).toThrow(/bound to you/);
+    expect(f.items("rifle")).toHaveLength(1);
   });
   it("never pays for a free test item, nor adds bought goods to one", () => {
     const mark = (itemId: string) =>

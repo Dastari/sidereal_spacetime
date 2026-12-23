@@ -38,7 +38,8 @@ export function createCloseEffects(kit: EffectKit) {
   const { add, some, spread, random, later, emit } = kit;
   const shock = linear(STUN_GUN.color),
     flame = linear(GRENADE.color),
-    lamp = linear(GRENADE.fuseColor);
+    lamp = linear(GRENADE.fuseColor),
+    ward = linear("#4cc3ff");
   const say = (
     id: string,
     shooterId: string | undefined,
@@ -52,6 +53,13 @@ export function createCloseEffects(kit: EffectKit) {
       y: -at.z,
       ...detail,
     } as WeaponEvent);
+  /** The recorded hit of a weapon, at a body. */
+  const touchSound = (
+    id: string,
+    profile: string,
+    surface: "body" | "shield",
+    { x, z }: Vector3,
+  ) => emit({ characterId: id, profile, kind: "impact", surface, x, y: -z });
   const touch = (
     source: { id: string; impact: ImpactFeel },
     shot: CloseShot,
@@ -285,6 +293,284 @@ export function createCloseEffects(kit: EffectKit) {
           }
           pool(shock, feet.x, feet.y, feet.z, 0.8, 0.12, 0.3, 2);
         });
+    },
+
+    /** A body on fire, for as long as `at` gives a place. */
+    burning(id: string, at: () => Vector3 | undefined) {
+      let age = 0,
+        due = 0,
+        sear = 0;
+      kit.each((dt) => {
+        const feet = at();
+        if (!feet) return false;
+        age += dt;
+        if (age >= sear) {
+          sear += 1;
+          touchSound(id, "laser.pistol", "body", feet);
+        }
+        if (age < due) return true;
+        due = age + (kit.calm() ? 0.16 : 0.05);
+        pool(
+          flame,
+          feet.x,
+          feet.y,
+          feet.z,
+          1.5,
+          kit.calm() ? 0.4 : 0.14,
+          kit.calm() ? 0.3 : 0.3 + random() * 0.15,
+          2,
+        );
+        // Tongues of fire that lick up the body and lean as they go.
+        for (let n = kit.calm() ? 2 : 3; n > 0; n--) {
+          const a = random() * 6.28,
+            tall = 0.42 + random() * 0.4;
+          add(Shape.Plume, flame, {
+            hot: 0.55,
+            x: feet.x + Math.cos(a) * 0.24,
+            y: feet.y + 0.05 + random() * 1.15,
+            z: feet.z + Math.sin(a) * 0.24,
+            ax: spread(0.12),
+            ay: tall,
+            az: spread(0.12),
+            vy: 0.5 + random() * 0.4,
+            size: 0.13 + random() * 0.06,
+            life: kit.calm() ? 0.34 : 0.2 + random() * 0.12,
+            power: 0.95,
+            bright: true,
+          });
+        }
+        if (random() < 0.4)
+          add(Shape.Spark, flame, {
+            hot: 1,
+            x: feet.x + spread(0.25),
+            y: feet.y + 0.6 + random() * 0.9,
+            z: feet.z + spread(0.25),
+            vx: spread(0.5),
+            vy: 1.2 + random() * 1.2,
+            vz: spread(0.5),
+            drag: 1,
+            streak: 0.03,
+            size: 0.008,
+            life: 0.35 + random() * 0.3,
+          });
+        if (random() < 0.3)
+          add(
+            Shape.Smoke,
+            SMOKE,
+            {
+              fade: Fade.Puff,
+              x: feet.x + spread(0.15),
+              y: feet.y + 1.7,
+              z: feet.z + spread(0.15),
+              vy: 0.8,
+              size: 0.2,
+              grow: 2.2,
+              life: 0.7,
+              power: 0.3,
+              roll: random() * 6.28,
+            },
+            true,
+          );
+        return true;
+      });
+    },
+
+    /** A knock-out: the hit, then a crackling ring over the head for as long as it lasts. */
+    knocked(id: string, at: () => Vector3 | undefined) {
+      const LINKS = 5,
+        STEP_S = kit.calm() ? 0.14 : 0.07;
+      const first = at();
+      if (!first) return;
+      touchSound(id, "plasma.melee", "body", first);
+      add(Shape.Glow, shock, {
+        fade: Fade.Quick,
+        hot: 0.7,
+        x: first.x,
+        y: first.y + 1.2,
+        z: first.z,
+        size: 1.2,
+        life: 0.25,
+        power: 0.9,
+        bright: true,
+      });
+      let age = 0,
+        due = 0;
+      kit.each((dt) => {
+        const feet = at();
+        if (!feet) return false;
+        age += dt;
+        if (age < due) return true;
+        due = age + STEP_S;
+        pool(shock, feet.x, feet.y, feet.z, 1.3, STEP_S * 2, 0.4, 2);
+        const turn = kit.calm() ? 0 : age * 2.2,
+          y = feet.y + 1.78;
+        for (let i = 0; i < LINKS; i++) {
+          const a = turn + (i / LINKS) * 6.283,
+            b = turn + ((i + 1) / LINKS) * 6.283,
+            x = feet.x + Math.cos(a) * 0.42,
+            z = feet.z + Math.sin(a) * 0.42;
+          add(Shape.Arc, shock, {
+            hot: kit.calm() ? 0 : 1,
+            x,
+            y,
+            z,
+            ax: feet.x + Math.cos(b) * 0.42 - x,
+            ay: 0,
+            az: feet.z + Math.sin(b) * 0.42 - z,
+            size: 0.13,
+            life: STEP_S * 1.7,
+            bright: true,
+          });
+        }
+        return true;
+      });
+    },
+
+    /** The large discharge of a Unique: arcs run along the deck to its edge. `feet` is its middle. */
+    groundFault(id: string, feet: Vector3, radiusM: number) {
+      const calm = kit.calm(),
+        { x, y, z } = feet,
+        deck = y + 0.05;
+      emit({
+        characterId: id,
+        profile: "plasma.launcher",
+        kind: "blast",
+        radiusM,
+        x,
+        y: -z,
+      });
+      pool(shock, x, y, z, radiusM * 1.15, 0.65, calm ? 0.35 : 0.6, 2);
+      add(Shape.Glow, shock, {
+        fade: Fade.Quick,
+        hot: 0.7,
+        x,
+        y: y + 0.8,
+        z,
+        size: 1.8,
+        life: 0.35,
+        power: 0.8,
+        bright: true,
+      });
+      const SPOKES = 10,
+        RUNS = calm ? 1 : 4;
+      for (let run = 0; run < RUNS; run++)
+        later(run * 0.12, () => {
+          for (let i = 0; i < SPOKES; i++) {
+            const a = ((i + random() * 0.7) / SPOKES) * 6.283,
+              // Three legs, each with a turn of its own, out to the edge.
+              turn = spread(0.35);
+            let px = x,
+              pz = z;
+            for (let leg = 1; leg <= 3; leg++) {
+              const way = a + (leg - 2) * turn,
+                far = (radiusM * leg) / 3,
+                nx = x + Math.cos(way) * far,
+                nz = z + Math.sin(way) * far;
+              add(Shape.Arc, shock, {
+                fade: Fade.Burst,
+                hot: calm ? 0 : 0.9,
+                x: px,
+                y: deck,
+                z: pz,
+                ax: nx - px,
+                az: nz - pz,
+                size: 0.16,
+                life: calm ? 0.5 : 0.16,
+                delay: run ? 0 : leg * 0.03,
+                bright: true,
+              });
+              px = nx;
+              pz = nz;
+            }
+          }
+        });
+      // The edge, so that everyone sees how far it reaches.
+      const SIDES = 28;
+      for (let i = 0; i < SIDES; i++) {
+        const a = (i / SIDES) * 6.283,
+          b = ((i + 1) / SIDES) * 6.283;
+        add(Shape.Beam, shock, {
+          fade: Fade.Mark,
+          hot: 0.2,
+          x: x + Math.cos(a) * radiusM,
+          y: deck,
+          z: z + Math.sin(a) * radiusM,
+          ax: (Math.cos(b) - Math.cos(a)) * radiusM,
+          az: (Math.sin(b) - Math.sin(a)) * radiusM,
+          size: 0.03,
+          life: 0.6,
+          delay: 0.09,
+          power: 0.8,
+        });
+      }
+    },
+
+    /** An emergency shield: panes of light that turn around the body while it is up. */
+    shielded(id: string, at: () => Vector3 | undefined) {
+      const PANES = 6,
+        STEP_S = 0.08;
+      let age = 0,
+        due = 0;
+      const first = at();
+      if (first) {
+        touchSound(id, "plasma.pistol", "shield", first);
+        add(Shape.Glow, ward, {
+          fade: Fade.Quick,
+          hot: 0.5,
+          x: first.x,
+          y: first.y + 0.95,
+          z: first.z,
+          size: 1.3,
+          life: 0.3,
+          power: 0.6,
+          bright: true,
+        });
+      }
+      kit.each((dt) => {
+        const feet = at();
+        if (!feet) return false;
+        age += dt;
+        if (age < due) return true;
+        due = age + STEP_S;
+        pool(ward, feet.x, feet.y, feet.z, 1.3, STEP_S * 2, 0.34, 2);
+        const turn = kit.calm() ? 0 : age * 1.1;
+        for (let i = 0; i < PANES; i++) {
+          const a = turn + (i / PANES) * 6.283,
+            b = turn + ((i + 1) / PANES) * 6.283,
+            from = [
+              feet.x + Math.cos(a) * 0.62,
+              feet.z + Math.sin(a) * 0.62,
+            ] as const,
+            to = [
+              feet.x + Math.cos(b) * 0.62,
+              feet.z + Math.sin(b) * 0.62,
+            ] as const;
+          const bar = (
+            y: number,
+            ax: number,
+            ay: number,
+            az: number,
+            size: number,
+          ) =>
+            add(Shape.Beam, ward, {
+              fade: Fade.Linear,
+              hot: 0.15,
+              x: from[0],
+              y: feet.y + y,
+              z: from[1],
+              ax,
+              ay,
+              az,
+              size,
+              life: STEP_S * 2,
+              power: 0.6,
+            });
+          bar(0.12, 0, 1.65, 0, 0.022);
+          for (const y of [0.12, 0.95, 1.77])
+            bar(y, to[0] - from[0], 0, to[1] - from[1], 0.016);
+        }
+        return true;
+      });
     },
 
     /** A charge in the air and on the deck, until it goes off. `at` stops when it is gone. */
