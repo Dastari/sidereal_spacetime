@@ -260,6 +260,12 @@
   "/assets/crew/field-items-r001/icons/part_flight_controller.png?v=4e007001": [
     4, 6, 92, 90
   ],
+  "/assets/crew/field-items-r001/icons/part_iron_ingot.png?v=04166878": [
+    4, 13, 92, 83
+  ],
+  "/assets/crew/field-items-r001/icons/part_iron_ore.png?v=ab9148fc": [
+    4, 8, 92, 88
+  ],
   "/assets/crew/field-items-r001/icons/part_microdrive.png?v=df37f6b7": [
     19, 4, 77, 92
   ],

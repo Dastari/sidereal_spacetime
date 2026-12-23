@@ -256,6 +256,14 @@ import { createStationVessel, type StationVessel } from "./station/vessel";
 import type { ShopStock } from "./station-shops/attach";
 import type { ArenaBoardState } from "./station-drones/board";
 import { createArenaDrones, type SceneDrone } from "./station-drones/scene";
+import {
+  createFactoryScene,
+  stationFactoryHeight,
+} from "./station-factory/scene";
+import {
+  factoryGround,
+  type FactoryLineRow,
+} from "@sidereal/sim/factory-line-client";
 import { createFirstFrameGate } from "./first-frame-gate";
 import { droneActions } from "./station-drones/actions";
 import type { StationMoment, StationWaysState } from "./station-ways-link";
@@ -295,6 +303,8 @@ export type SceneState = {
   stationBerths?: readonly BerthNow[];
   /** Combat drones of the station's arena, while the player can see them. */
   drones?: readonly SceneDrone[];
+  /** Machines and belts of the station or ship, while the player can see them. */
+  factoryLines?: readonly FactoryLineRow[];
   arenaBoard?: ArenaBoardState;
   /** Live doors, lifts and gates of the station the player is on. */
   stationWays?: StationWaysState;
@@ -933,6 +943,8 @@ async function buildWorld(
   );
   const fixturePlacements = shipEquipment;
   let debugCollision = createDebugCollisionSource(options.construction);
+  /** The floor that production lines take up, for prediction. */
+  const shipLines = factoryGround();
   const debugEquipment = [
     ...fixturePlacements.map((p) => p.node),
     ...imported.meshes.filter((m) =>
@@ -964,6 +976,7 @@ async function buildWorld(
               doors: state.constructionDoors,
               logicDoors: state.shipLogic?.doors,
               cargo: state.shipCargoContainers,
+              lines: shipLines(state.factoryLines),
             }).scope,
       collisionFrames: () => {
         if (options.constructionEgress) return [];
@@ -972,6 +985,7 @@ async function buildWorld(
           doors: state.constructionDoors,
           logicDoors: state.shipLogic?.doors,
           cargo: state.shipCargoContainers,
+          lines: shipLines(state.factoryLines),
         });
         const world = shipRoot.computeWorldMatrix(true);
         return source.frames.map((frame, i) => ({
@@ -1210,6 +1224,18 @@ async function buildWorld(
   const arenaDrones = createArenaDrones(scene, shipRoot, () => stationVessel, {
     onLoss: (event) => fxPlayer?.feel.droneLoss(event),
   });
+  let cabinShown = false;
+  const factoryScene = createFactoryScene(
+    scene,
+    shipRoot,
+    (row, x, y) =>
+      stationVessel
+        ? stationFactoryHeight(stationVessel, row, x, y)
+        : row.deckId === state.constructionDeckId && cabinShown
+          ? walkingElevation
+          : undefined,
+    (mesh) => moldedLightRig(scene).include([mesh]),
+  );
   const graphics = createGraphicsSettings(scene);
   let resizeFrame: number | undefined,
     aaFrame: number | undefined,
@@ -1543,6 +1569,7 @@ async function buildWorld(
         doors: state.constructionDoors,
         logicDoors: state.shipLogic?.doors,
         cargo: state.shipCargoContainers,
+        lines: shipLines(state.factoryLines),
       });
       walkFrame = {
         state,
@@ -2327,6 +2354,11 @@ async function buildWorld(
       camera.radius * Math.tan(camera.fov / 2),
       state.arenaBoard,
     );
+    cabinShown = cabinVisible;
+    const factoryChanged = factoryScene.update(
+      vesselPresented ? state.factoryLines : undefined,
+      dt,
+    );
     if (
       stationExteriors.update(
         state.stations ?? [],
@@ -2339,7 +2371,8 @@ async function buildWorld(
           !state.awaitingInterior &&
           (vesselPresented || !options.station),
       ) ||
-      dronesChanged
+      dronesChanged ||
+      factoryChanged
     ) {
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
@@ -3464,6 +3497,7 @@ async function buildWorld(
       scene.onAfterAnimationsObservable.remove(combatObserver);
       repairDrones.dispose();
       arenaDrones.dispose();
+      factoryScene.dispose();
       groundItems.dispose();
       stationExteriors.dispose();
       combatAim.dispose();

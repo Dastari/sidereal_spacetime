@@ -21,9 +21,11 @@
     "./shop-kiosk": "./src/shop-kiosk.ts",
     "./shop-freight": "./src/shop-freight.ts",
     "./test-ui": "./src/kit/test-ui.ts",
+    "./test-fixture": "./src/kit/test-fixture.ts",
     "./medkit-hud": "./src/medkit-hud.ts",
     "./station-map": "./src/station-map.ts",
     "./inventory": "./src/inventory.ts",
+    "./machines": "./src/machines/index.ts",
     "./drone-console": "./src/drone-console.ts",
     "./station-lift": "./src/station-lift.ts"
   },

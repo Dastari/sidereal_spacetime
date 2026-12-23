@@ -24208,6 +24208,37 @@
     "icon": "/assets/crew/field-items-r001/icons/part_flight_controller.png"
   },
   {
+    "id": "crew/field-items-r001/field/part_iron_ingot",
+    "name": "Part iron ingot",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_iron_ingot.glb",
+    "triangles": 1214,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_iron_ingot.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_iron_ore",
+    "name": "Part iron ore",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_iron_ore.glb",
+    "triangles": 936,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_iron_ore.png"
+  },
+  {
     "id": "crew/field-items-r001/field/part_microdrive",
     "name": "Part microdrive",
     "group": "Equipment",

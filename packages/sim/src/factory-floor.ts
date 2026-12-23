@@ -22,7 +22,7 @@ import {
   type PieceFault,
   type PieceState,
 } from "./conveyor-network";
-import { stepFactory, type Plant } from "./factory";
+import { partHeld, partRoom, stepFactory, type Plant } from "./factory";
 
 export type PlantStatus =
   | "working"
@@ -32,6 +32,7 @@ export type PlantStatus =
   | "power"
   | "cooling"
   | "fuel"
+  | "damaged"
   | "off";
 export type Bin = {
   stock: Bill;
@@ -58,6 +59,8 @@ export type FloorState = {
   status: Record<string, PlantStatus>;
   bins: Record<string, Bin>;
   faults: Record<string, PieceFault>;
+  /** Machines out of order. A batch waits in them until the repair. */
+  broken?: string[];
   /** Liquid left in each tank. */
   tanks: Record<string, Tank>;
   belts: NetworkState;
@@ -145,11 +148,7 @@ function accept(floor: Floor, port: FloorPort, load: Load) {
   }
   const plant = state.plants[port.owner];
   const need = catalog.get(plant.target)?.recipe?.inputs[load.product] ?? 0;
-  if (
-    (plant.input[load.product] ?? 0) >= need ||
-    total(plant.input) >= FACTORY_PROFILES[plant.facility].bufferUnits
-  )
-    return false;
+  if (!partRoom(plant, load.product, need)) return false;
   add(plant.input, load.product, 1);
   return true;
 }
@@ -204,11 +203,11 @@ export function stepFloor(floor: Floor) {
   state.tick++;
   if (state.tick % PLANT_TICKS === 0 && state.layout.machines.length) {
     if (state.powered) pump(floor);
-    // The test floor has unlimited services while its power is on.
+    // A floor has unlimited services while its power is on.
     const taps = Object.fromEntries(
       Object.keys(state.plants).map((id) => [
         id,
-        state.powered
+        state.powered && !state.broken?.includes(id)
           ? { powerKj: 1e6, coolingKj: 1e6, fuelKj: 1e6 }
           : { powerKj: 0, coolingKj: 0, fuelKj: 0 },
       ]),
@@ -219,6 +218,7 @@ export function stepFloor(floor: Floor) {
     );
     if (!state.powered)
       for (const id of Object.keys(state.status)) state.status[id] = "power";
+    for (const id of state.broken ?? []) state.status[id] = "damaged";
   }
   if (state.tick % BELT_SPEEDS[state.speed] === 0)
     stepNetwork(floor.net, state.belts, {
@@ -273,6 +273,7 @@ export function census(floor: Floor): Bill {
   for (const p of Object.values(state.plants)) {
     count(p.input);
     count(p.output);
+    if (p.staged) count(p.staged.inputs);
     if (p.job) count(p.job.escrow);
   }
   for (const load of loadsOn(net, state.belts)) add(sum, load.product, 1);
@@ -326,15 +327,22 @@ export function floorReport(floor: Floor): FloorReport {
       const remainingMs = plant.job?.remainingMs ?? 0;
       const missing: Bill = {};
       for (const [id, n] of Object.entries(recipe?.inputs ?? {}))
-        if ((plant.input[id] ?? 0) < n)
-          missing[id] = n - (plant.input[id] ?? 0);
+        if (partHeld(plant, id) < n) missing[id] = n - partHeld(plant, id);
       return {
         id: m.id,
         order: plant.target,
         status: state.status[m.id],
         progress: plant.job ? 1 - remainingMs / length : 0,
         remainingMs,
-        input: { ...plant.input },
+        input: {
+          ...plant.input,
+          ...Object.fromEntries(
+            Object.keys(plant.staged?.inputs ?? {}).map((id) => [
+              id,
+              partHeld(plant, id),
+            ]),
+          ),
+        },
         needs: { ...recipe?.inputs },
         output: { ...plant.output },
         missing,

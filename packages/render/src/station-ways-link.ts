@@ -25,6 +25,7 @@ import {
   type StationDoorRow,
   type StationGateRow,
   type StationLiftRow,
+  type StationStanding,
 } from "@sidereal/sim/station-ways-client";
 import type { BerthPassages } from "@sidereal/sim/station-berth-floor";
 import { liftOf } from "@sidereal/sim/station-ways";
@@ -249,8 +250,20 @@ export function createStationWaysLink(
       return { station, live, now, deck, linkId, x, y };
     },
     /** Walls, doors and shafts of the deck under the feet, for prediction. */
-    walkFrame: (dt: number, berths?: BerthPassages) =>
-      footing.frame(station, stationId, live, now, Math.min(dt, 1), berths),
+    walkFrame: (
+      dt: number,
+      berths?: BerthPassages,
+      standing?: StationStanding,
+    ) =>
+      footing.frame(
+        station,
+        stationId,
+        live,
+        now,
+        Math.min(dt, 1),
+        berths,
+        standing,
+      ),
     /** After the walk: the floor under the body where it is drawn. */
     settle(displayed: At) {
       if (rows)

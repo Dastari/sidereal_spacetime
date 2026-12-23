@@ -28,6 +28,7 @@ import { constructionDenialSmoke } from "./construction-smoke";
 import { identityLinkSmoke } from "./identity-link-smoke";
 import { persistenceSmoke, verifyPersistence } from "./persistence-smoke";
 import { arenaSmoke } from "./drone-smoke";
+import { factorySmoke } from "./factory-smoke";
 import { stationSmoke } from "./station-smoke";
 import { stationCargoSmoke } from "./station-cargo-smoke";
 import { stationAirlockSmoke } from "./station-airlock-smoke";
@@ -1028,6 +1029,12 @@ if (restore) {
           database,
           `UPDATE character SET local_x = ${x}, local_y = ${y} WHERE id = '${id}'`,
         ),
+    );
+    summary.factory_line = await factorySmoke(
+      client,
+      wait,
+      (reducer, ...args) => operatorCall(host, database, reducer, ...args),
+      (query) => operatorSql(host, database, query),
     );
     summary.two_account_appearance_inventory_equipment_reconnect = true;
     if (process.env.SIDEREAL_SMOKE_OIDC_TOKEN_FILE)
