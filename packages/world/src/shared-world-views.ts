@@ -33,6 +33,7 @@ import type {
   SystemBodyRow,
   AdmissionRow,
 } from "./shared-world";
+import { shipMotionOf, shipMotionsAt } from "./ship-motion";
 export interface SharedViewContext {
   sender: Identity;
   db: SharedWorldReadDatabase &
@@ -265,7 +266,7 @@ const visitingFrom = (
 export function spaceObserver(ctx: SharedViewContext) {
   const admitted = admission(ctx);
   if (!admitted) return undefined;
-  const center = ctx.db.shipWorldMotion.shipId.find(admitted.shipId);
+  const center = shipMotionOf<ShipMotionRow>(ctx.db, admitted.shipId);
   if (!center || center.systemId !== admitted.systemId) return undefined;
   const eva = ctx.db.evaBody?.characterId.find(admitted.characterId);
   const visit = ctx.db.stationVisit?.characterId.find(admitted.characterId),
@@ -322,7 +323,7 @@ function shipContacts(ctx: SharedViewContext): ShipMotionRow[] {
       (Math.abs(b.cellX - cx) + Math.abs(b.cellY - cy)),
   );
   scan: for (const cell of cells)
-    for (const motion of ctx.db.shipWorldMotion.by_cell.filter([
+    for (const motion of shipMotionsAt(ctx.db, [
       origin.admitted.systemId,
       BigInt(cell.cellX),
       BigInt(cell.cellY),

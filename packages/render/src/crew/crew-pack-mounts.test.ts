@@ -3,6 +3,7 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { Scene } from "@babylonjs/core/scene";
+import { ARSENAL_CATALOGUES } from "@sidereal/content/crew-arsenal";
 import {
   CREW_PACK_MOUNTS,
   CREW_PACK_SIDES_IN_USE,
@@ -35,6 +36,15 @@ afterEach(() => {
   scene.dispose();
   engine.dispose();
 });
+
+/** Packs of the usual width, 20 voxels or 0.56 m, with a little let through on each side. The
+ * epic catalogue is on its way there and joins these when its packs are narrowed. */
+const USUAL = 10.4;
+const usual = new Set(
+  ARSENAL_CATALOGUES.filter((c) => !c.revision.includes("epics")).flatMap((c) =>
+    Object.keys(c.parts),
+  ),
+);
 
 const packs = Object.entries(CREW_STUDY.parts)
   .filter(([, part]) => part.slot === "back")
@@ -69,6 +79,15 @@ it.each(packs)("keeps the side of %s as it is modelled", async (id) => {
   if (process.env.MEASURE)
     console.log(`@@  "${id}": ${JSON.stringify(mount)},`);
   expect(CREW_PACK_MOUNTS[id]).toEqual(mount);
+  if (usual.has(id)) {
+    let out = 0;
+    // Beside a hung weapon, from its muzzle to its butt.
+    for (let i = 0; i < at.length; i += 3) {
+      const up = at[i + 1] * 32;
+      if (up > 13 && up < 44) out = Math.max(out, Math.abs(at[i]) * 32);
+    }
+    expect(out).toBeLessThan(USUAL);
+  }
   container.dispose();
 });
 

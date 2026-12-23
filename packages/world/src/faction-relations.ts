@@ -9,6 +9,7 @@ import type world from "./index";
 import { WATCH_SHIPS } from "@sidereal/content/prefabs";
 import { TRUSTED_PREFAB_BLUEPRINT_PREFIX } from "@sidereal/sim/game-ship-access";
 import { requireShipOperator } from "./ship-operator";
+import { shipMotionOf } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Reader = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -93,7 +94,7 @@ export function ownFactions(ctx: Reader) {
   if (!actor) return [];
   // Sentinel broadcasts its location openly. Never reveal other ships or control data.
   const station = ctx.db.defensePlatform.id.find("sentinel");
-  const beacon = station && ctx.db.shipWorldMotion.shipId.find(station.shipId);
+  const beacon = station && shipMotionOf(ctx.db, station.shipId);
   return [...factions].map(([id, name]) => {
     const point = station?.factionId === id ? beacon : undefined;
     return {

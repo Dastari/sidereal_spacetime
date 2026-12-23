@@ -9,6 +9,7 @@ import { createScrollArea } from "./kit/data/scroll-area";
 import {
   drawButton,
   drawIcon,
+  iconPainter,
   drawSectionHeading,
   drawSeparator,
   drawText,
@@ -19,6 +20,7 @@ import { drawVerticalTabs, type NavItem } from "./kit/overlays/tabs";
 import type { Rect } from "./layout";
 import { drawShipRearm, rearmHeight } from "./ship-rearm";
 import { palette, type CanvasUI } from "./toolkit";
+import { createSelect } from "./kit/choices/select";
 import { createWindowManager } from "./window-manager";
 
 export const MENU_TABS = [
@@ -40,9 +42,6 @@ const tabIcons: Record<MenuTab, KitIcon> = {
   Crew: "user",
   Account: "key",
 };
-/** Icons of the window kit take a painter for names outside their own set. */
-const mark = (name: KitIcon) => (ui: CanvasUI, r: Rect, color: string) =>
-  drawIcon(ui, r, name, { color });
 const serviceIcons: Readonly<Record<string, KitIcon>> = {
   "ship-systems": "gauge",
   "inventory-operations": "backpack",
@@ -129,7 +128,8 @@ const ID = "system-menu";
 /** The game menu: one movable window, a page list and scrolling pages. */
 export function createSystemMenu(ui: CanvasUI) {
   let tab: MenuTab = "Controls";
-  const manager = createWindowManager(ui, { layout: "free" });
+  const manager = createWindowManager(ui);
+  const vista = createSelect(ui, "vista");
   const pages = createScrollArea(ui, "menu-page", { label: "menu page" });
   const list = createScrollArea(ui, "menu-list", { label: "menu tabs" });
   const editor = createEntryEditor(ui, () => ui.invalidate(), {
@@ -266,18 +266,14 @@ export function createSystemMenu(ui: CanvasUI) {
         description: "The background sky.",
         controlWidth: 240,
         control: (box) =>
-          ui.select(
-            "vista",
-            "Space vista",
-            d.vistas.map((v) => v.id),
-            (d.vistas.find((v) => v.id === d.vista) ?? d.vistas[0])?.id ?? "",
-            box,
-            d.setVista,
-            {
-              format: (id) =>
-                d.vistas.find((v) => v.id === id)?.name ?? "Default",
-            },
-          ),
+          vista.draw(box, {
+            label: "Space vista",
+            options: d.vistas.map((v) => ({ value: v.id, label: v.name })),
+            value:
+              (d.vistas.find((v) => v.id === d.vista) ?? d.vistas[0])?.id ??
+              null,
+            change: d.setVista,
+          }),
       },
     );
     y += drawSettingRow(
@@ -443,7 +439,7 @@ export function createSystemMenu(ui: CanvasUI) {
       y: Math.max(8, (ui.height - WINDOW.h) / 2),
       ...WINDOW,
     };
-    const place = manager.desktop?.place(ID);
+    const place = manager.desktop.place(ID);
     if (!manager.isOpen(ID)) manager.open(ID, centred);
     // Follow the viewport until the player moves or resizes the window.
     else if (
@@ -461,7 +457,7 @@ export function createSystemMenu(ui: CanvasUI) {
         id: ID,
         title: "System menu",
         rect: centred,
-        icon: mark("settings"),
+        icon: iconPainter("settings"),
         minimumWidth: 340,
         minimumHeight: 320,
         minimizable: false,
@@ -475,7 +471,7 @@ export function createSystemMenu(ui: CanvasUI) {
             const items: NavItem[] = MENU_TABS.map((name) => ({
               id: name,
               label: name,
-              icon: mark(tabIcons[name]),
+              icon: iconPainter(tabIcons[name]),
             }));
             list.draw({ ...viewport, w: side }, (view) =>
               drawVerticalTabs(

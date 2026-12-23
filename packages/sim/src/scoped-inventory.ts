@@ -1,5 +1,6 @@
 import {
   definitionResolver,
+  automaticStorage,
   firstInventoryPlacement,
   validateInventory,
   type GridContainer,
@@ -1064,35 +1065,31 @@ export function planScopedCargoEquip(
         );
       }
     } else {
-      const equippedPack = state.items.find(
-        (i) =>
-          i.equipmentSlot === "back" &&
-          i.equippedByCharacterId === access.actorId,
+      const worn = new Set(
+        state.items
+          .filter((i) => i.equippedByCharacterId === access.actorId)
+          .map((i) => i.id),
       );
-      const carriedGridIds = state.containers
-        .filter((c) => {
-          if (c.kind !== "grid" || c.lifecycle !== "active") return false;
-          if (c.id === state.character.pocketsId) return true;
-          try {
-            const p = pathToRoot(c.id);
-            return p[p.length - 1].scope?.kind === "character";
-          } catch {
-            return false;
-          }
-        })
-        .sort(
-          (a, b) =>
-            Number(b.parentItemId === equippedPack?.id) -
-              Number(a.parentItemId === equippedPack?.id) ||
-            Number(b.id === state.character.pocketsId) -
-              Number(a.id === state.character.pocketsId) ||
-            a.id.localeCompare(b.id),
-        )
-        .map((c) => c.id);
+      const active = new Set(
+        state.containers
+          .filter((c) => c.lifecycle === "active")
+          .map((c) => c.id),
+      );
+      const carriedGridIds = automaticStorage(
+        {
+          items: state.items.filter((i) => worn.has(i.id)),
+          containers: state.containers,
+        },
+        state.character.pocketsId,
+      ).filter((id) => active.has(id));
+      // Not back into a bag that is packed inside another one.
+      const packed =
+        pathToRoot(source.id).at(-1)!.scope?.kind === "character" &&
+        !carriedGridIds.includes(source.id);
       const candidates =
         slot === "hand"
-          ? [...carriedGridIds, source.id]
-          : [source.id, ...carriedGridIds];
+          ? [...carriedGridIds, ...(packed ? [] : [source.id])]
+          : [...(packed ? [] : [source.id]), ...carriedGridIds];
 
       const withIncomingEquipped = state.items.map((i) =>
         i.id === incoming.id

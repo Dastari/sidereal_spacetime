@@ -20,7 +20,6 @@ function desk(
 ) {
   const f = kitFixture(w, 640);
   const manager = createWindowManager(f.ui, {
-    layout: "free",
     dockId: "dock",
     ...options,
   });
@@ -36,15 +35,15 @@ function desk(
   f.ui.modal = true;
   f.ui.draw = () => {
     manager.draw(specs, { bounds: area });
-    const items = manager.desktop!.items();
+    const items = manager.desktop.items();
     drawDock(
       f.ui,
       "dock",
       { x: 0, y: 584, w, h: 50 },
       {
         items,
-        activate: manager.desktop!.activate,
-        menu: manager.desktop!.menu,
+        activate: manager.desktop.activate,
+        menu: manager.desktop.menu,
       },
     );
     switcher.draw({ items, choose: manager.focus, close: manager.close });
@@ -55,7 +54,7 @@ function desk(
     ...f,
     manager,
     switcher,
-    place: manager.desktop!,
+    place: manager.desktop,
     specs,
     win: (id = "cargo") => manager.stack.get(id)!.rect,
     area: (next: typeof area) => {
@@ -64,19 +63,6 @@ function desk(
     },
   };
 }
-
-test("the default manager has no desktop and keeps its own layout", () => {
-  const f = kitFixture();
-  const manager = createWindowManager(f.ui);
-  expect(manager.desktop).toBeUndefined();
-  f.ui.draw = () =>
-    void manager.draw([{ id: "a", title: "A", rect, draw: () => 0 }]);
-  manager.open("a", rect);
-  f.paint();
-  expect(
-    f.ui.hits.map((h) => h.id).filter((h) => /size|minimise|maximise/.test(h)),
-  ).toEqual([]);
-});
 
 test("a title drag moves, an edge drag resizes, and both stay inside", () => {
   const f = desk();

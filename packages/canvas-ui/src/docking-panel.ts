@@ -102,6 +102,8 @@ export function dockingRevision(s: DockingPanelState | undefined) {
   ].join("|");
 }
 
+/** The narrowest button for a berth name such as REFIT. */
+const BERTH_MIN_W = 68;
 /** The pilot's docking panel: ask for a berth, follow the approach, undock. */
 export function createDockingPanel() {
   let choosing = false;
@@ -117,45 +119,91 @@ export function createDockingPanel() {
       if (state.phase || state.refusal || state.tooFar || !state.free.length)
         choosing = false;
       const button = controlHeight(ui),
-        pad = 12,
-        w = Math.min(292, area.w),
-        inner = w - pad * 2;
+        pad = 12;
       const accent = signal[state.phase] ?? palette.blue;
-      const text = state.approach?.text ?? note(state),
-        lines = text
-          ? clampLines(
-              ui,
-              text,
-              inner - (badge(state) ? 78 : 0),
-              2,
-              17,
-              "label",
-            ).lines
+      const command = primary(state),
+        cargo = state.cargo ? cargoButtons(state.cargo) : [],
+        approach = state.approach && !/docked|releasing/.test(state.phase);
+      /** Every part at this width. Tight: berths without headings, cargo buttons side by side. */
+      const measure = (w: number, tight: boolean) => {
+        const inner = w - pad * 2;
+        const text = state.approach?.text ?? note(state),
+          lines =
+            text && !(tight && choosing)
+              ? clampLines(
+                  ui,
+                  text,
+                  inner - (badge(state) ? 78 : 0),
+                  2,
+                  17,
+                  "label",
+                ).lines
+              : [];
+        const columns = tight
+          ? Math.max(1, Math.floor((inner + 6) / (BERTH_MIN_W + 6)))
+          : Math.max(2, Math.floor((inner + 6) / 92));
+        const groups = new Map<string, DockingPanelState["free"]>();
+        if (choosing)
+          for (const berth of state.free) {
+            const place = tight ? "" : berth.place;
+            groups.set(place, [...(groups.get(place) ?? []), berth]);
+          }
+        const heading = tight ? 0 : 22;
+        const body = Math.max(lines.length * 21, badge(state) ? 50 : 0);
+        const errors = state.error
+          ? clampLines(ui, state.error, inner, 2, 14, "label").lines
           : [];
-      const columns = Math.max(2, Math.floor((inner + 6) / 92));
-      const groups = new Map<string, string[]>();
-      if (choosing)
-        for (const { id, place } of state.free)
-          groups.set(place, [...(groups.get(place) ?? []), id]);
-      const body = Math.max(lines.length * 21, badge(state) ? 50 : 0);
-      const approach = state.approach && !/docked|releasing/.test(state.phase);
-      const errors = state.error
-        ? clampLines(ui, state.error, inner, 2, 14, "label").lines
-        : [];
-      let h = 40 + (body ? body + 8 : 0) + (approach ? 44 : 0);
-      if (errors.length) h += errors.length * 18 + 6;
-      for (const ids of groups.values())
-        h += 22 + Math.ceil(ids.length / columns) * (button + 6);
-      const cargo = state.cargo ? cargoButtons(state.cargo) : [],
-        cargoText = state.cargo
-          ? clampLines(ui, cargoNote(state.cargo), inner, 2, 15, "label").lines
-          : [];
-      h += cargoText.length * 19 + cargo.length * (button + 6);
-      if (cargoText.length) h += 6;
-      const command = primary(state);
-      if (command || choosing) h += button + 8;
-      h += 6;
-      const r = { x: area.x, y: area.y, w, h: Math.min(h, area.h) };
+        // An error matters more than the counts, which the buttons repeat.
+        const cargoText =
+          state.cargo && !(tight && errors.length)
+            ? clampLines(ui, cargoNote(state.cargo), inner, 2, 15, "label")
+                .lines
+            : [];
+        const cargoColumns = tight ? Math.max(1, cargo.length) : 1;
+        let h = 40 + (body ? body + 8 : 0) + (approach ? 44 : 0);
+        if (errors.length) h += errors.length * 18 + 6;
+        for (const berths of groups.values())
+          h += heading + Math.ceil(berths.length / columns) * (button + 6);
+        h +=
+          cargoText.length * 19 +
+          Math.ceil(cargo.length / cargoColumns) * (button + 6);
+        if (cargoText.length) h += 6;
+        if (command || choosing) h += button + 8;
+        h += 6;
+        return {
+          w,
+          h,
+          inner,
+          lines,
+          columns,
+          groups,
+          heading,
+          body,
+          errors,
+          cargoText,
+          cargoColumns,
+        };
+      };
+      // The normal form if it fits, else the first tight one that does: wider only when it must be.
+      const normal = Math.min(292, area.w);
+      let fit = measure(normal, false);
+      for (let w = normal; fit.h > area.h; w += BERTH_MIN_W + 6) {
+        fit = measure(Math.min(w, area.w), true);
+        if (w >= area.w) break;
+      }
+      const {
+        w,
+        inner,
+        lines,
+        columns,
+        groups,
+        heading,
+        body,
+        errors,
+        cargoText,
+        cargoColumns,
+      } = fit;
+      const r = { x: area.x, y: area.y, w, h: Math.min(fit.h, area.h) };
       drawPlate(ui, r, { accent });
       const x = r.x + pad;
       let y = r.y + 10;
@@ -222,12 +270,18 @@ export function createDockingPanel() {
         y += 19;
       }
       if (cargoText.length) y += 6;
-      for (const { id, text } of cargo) {
+      const wide = (inner - 6 * (cargoColumns - 1)) / cargoColumns;
+      cargo.forEach(({ id, text }, i) =>
         drawButton(
           ui,
           id,
           text,
-          { x, y, w: inner, h: button },
+          {
+            x: x + (i % cargoColumns) * (wide + 6),
+            y: y + Math.floor(i / cargoColumns) * (button + 6),
+            w: wide,
+            h: button,
+          },
           id === "dock-stop"
             ? () => actions.stopCargo()
             : () => actions.moveCargo(id === "dock-load"),
@@ -235,9 +289,9 @@ export function createDockingPanel() {
             variant: id === "dock-unload" ? "primary" : "secondary",
             pending: state.pending,
           },
-        );
-        y += button + 6;
-      }
+        ),
+      );
+      y += Math.ceil(cargo.length / cargoColumns) * (button + 6);
       if (choosing) {
         drawButton(
           ui,
@@ -248,15 +302,16 @@ export function createDockingPanel() {
           { variant: "primary", icon: "dock", pending: state.pending },
         );
         y += button + 8;
-        for (const [place, ids] of groups) {
-          drawText(ui, place, x, y, {
-            size: 14,
-            color: palette.muted,
-            width: inner,
-          });
-          y += 22;
+        for (const [title, berths] of groups) {
+          if (heading)
+            drawText(ui, title, x, y, {
+              size: 14,
+              color: palette.muted,
+              width: inner,
+            });
+          y += heading;
           const cell = (inner - 6 * (columns - 1)) / columns;
-          ids.forEach((id, i) =>
+          berths.forEach(({ id, place }, i) =>
             drawButton(
               ui,
               `dock-${id}`,
@@ -274,7 +329,7 @@ export function createDockingPanel() {
               },
             ),
           );
-          y += Math.ceil(ids.length / columns) * (button + 6);
+          y += Math.ceil(berths.length / columns) * (button + 6);
         }
       } else if (command)
         drawButton(

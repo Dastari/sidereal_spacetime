@@ -52,6 +52,7 @@ import {
 } from "./construction-flight-dirty";
 import { installPrefabPower } from "./ship-power";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
+import { shipMotionOf } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 export type PrefabCharacterRow = NonNullable<
@@ -288,7 +289,7 @@ export function installPrefabShip(
   const heading = request.pose.kind === "at" ? request.pose.heading : 0;
   ctx.db.ship.id.update({ ...ship, name, heading });
   if (heading) {
-    const motion = ctx.db.shipWorldMotion.shipId.find(shipId)!;
+    const motion = shipMotionOf(ctx.db, shipId)!;
     saveShipMotion(ctx.db, { ...motion, heading });
   }
 

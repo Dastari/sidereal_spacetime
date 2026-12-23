@@ -8,6 +8,8 @@
     "./game-sound": "./src/game-sound.ts",
     "./station-drones": "./src/station-drones/index.ts",
     "./weapon-events": "./src/weapon-events.ts",
+    "./asset-downloads": "./src/asset-downloads.ts",
+    "./load-progress": "./src/load-progress.ts",
     "./asset-library": "./src/asset-library.ts",
     "./asteroid-preview": "./src/environment/asteroid-preview.ts",
     "./atlas": "./src/atlas.ts",
