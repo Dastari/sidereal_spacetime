@@ -149,7 +149,10 @@ const PAD = 10,
 /** Rows that show: one for a glance, all when the player asked. */
 const shown = ({ rows, brief }: Pick<ActionTipProps, "rows" | "brief">) => {
   if (!brief) return rows;
-  const first = rows.find((row) => row.allowed) ?? rows[0];
+  const first =
+    rows.find((row) => row.allowed && row.key) ??
+    rows.find((row) => row.allowed) ??
+    rows[0];
   return first ? [first] : [];
 };
 
