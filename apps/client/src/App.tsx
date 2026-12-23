@@ -4012,6 +4012,7 @@ export default function App({
     sceneState.current = {
       weaponAudio: worldSound.weaponEvent,
       stationAudio: worldSound.stationMoment,
+      factoryAudio: worldSound.factoryMoment,
       shipSystems:
         deliverInterior &&
         c &&
@@ -4385,6 +4386,14 @@ export default function App({
     view.current?.update(sceneState.current);
     worldSound(sceneState.current, {
       weaponDefinitionId: combat?.weaponDefinitionId,
+      cabin:
+        !stationHere && constructionInstance && constructionVisit
+          ? {
+              documentJson: constructionInstance.documentJson,
+              deckId: constructionVisit.deckId,
+              prefab: prefabShip,
+            }
+          : undefined,
       cruise: !!transit || cruise.active || autopilot.stage === "Cruising",
       locked: lock?.ready,
       contacts: sharedEntry.state.contactCount,

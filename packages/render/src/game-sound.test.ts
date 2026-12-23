@@ -395,6 +395,60 @@ it("runs one bed for each kind of moving thing, at its nearest member, and lets 
   sound.update(frame);
   for (const n of running()) expect(n.stop).toHaveBeenCalledOnce();
 });
+it("dulls what a shut door holds back, and lets it out as the door opens", () => {
+  const { sound, starts, voices, nodes } = graph();
+  const frame: SoundState = {
+    ...{ scene: "deck", powered: true, thrust: 0, speed: 0, cruise: false },
+  };
+  sound.update(frame);
+  const filters = () => nodes.length;
+  // An event: quieter and through its own low-pass, but only when shut in.
+  let before = filters();
+  sound.play("door-open", 0.8, 0.5, 0, 1, { muffle: 0 });
+  const clear = filters() - before;
+  before = filters();
+  sound.play("door-close", 0.8, 0.5, 0, 1, { muffle: 1 });
+  expect(filters() - before).toBe(clear + 1);
+  const [, shut] = voices();
+  expect(shut.outputs[0].frequency.value).toBeCloseTo(756);
+  expect(shut.outputs[0].outputs[0].gain.value).toBeCloseTo(0.8 * 0.38);
+  const count = voices().length;
+  sound.play("land", 1, 0, 0, 1, { muffle: Infinity });
+  sound.weapon(
+    { kind: "shot", profile: "ballistic.rifle", characterId: "far" },
+    { own: false, pan: 0, distance: 3, muffle: Infinity },
+  );
+  expect(voices()).toHaveLength(count);
+  // Another's step never swallows your own.
+  sound.play("step", 0.5, 0, 0, 1, { who: "mate" });
+  sound.play("step", 0.63);
+  sound.play("step", 0.63);
+  expect(voices()).toHaveLength(count + 2);
+  // A machine runs on: one voice whose level and tone follow the door.
+  const machine = (muffle: number, distance = 2) => ({
+    ...({ id: "m" + muffle, facility: "smelter", size: "md" } as const),
+    ...({ power: 1, state: "working", pan: 0, distance, muffle } as const),
+  });
+  const smelter = () =>
+    starts.filter((n) =>
+      (n.buffer as unknown as { url?: string })?.url?.includes("smelter"),
+    );
+  sound.update({ ...frame, machines: [machine(1)] });
+  sound.update({ ...frame, machines: [machine(0)] });
+  expect(smelter()).toHaveLength(1);
+  const level = smelter()[0].outputs[0].gain.setTargetAtTime.mock.calls;
+  expect(level[0][0] / level[1][0]).toBeCloseTo(0.38, 2);
+  const tone = smelter()[0].outputs[0].outputs[0].outputs[0].frequency;
+  expect(tone.value).toBeCloseTo(756);
+  expect(tone.setTargetAtTime.mock.lastCall![0]).toBe(18000);
+  // Nine tenths of the way in 0.3 s.
+  expect(tone.setTargetAtTime.mock.lastCall![2] * Math.log(10)).toBeLessThan(
+    0.3,
+  );
+  // The open one farther off is louder than the near one behind the door.
+  sound.update({ ...frame, machines: [machine(1, 2), machine(0, 8)] });
+  expect(level.at(-1)![0]).toBeCloseTo(0.81 / 2, 2);
+});
 it("loads the sounds of nearby things ahead, and only while they are missing", () => {
   const { sound } = graph();
   const clamp = shipUrl("dock-clamp");
