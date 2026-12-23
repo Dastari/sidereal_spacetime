@@ -1714,7 +1714,14 @@ export function createGameUI(
     // The damage taken shows above what is at work on the player.
     const effectsTop =
       readings && state.connected && state.vitals?.state !== "dead"
-        ? drawEffectStatus(ui, readings.x, readings.y, state.effects)
+        ? drawEffectStatus(
+            ui,
+            readings.x,
+            readings.y,
+            state.effects,
+            undefined,
+            topHud.bottom + 4,
+          )
         : readings?.y;
     if (state.hasActor && !menu)
       drawFeedback(

@@ -47,23 +47,34 @@ export function effectLine(e: EffectStatus, now = performance.now()) {
   };
 }
 
-/** Draws upward from `bottom`. Returns the top of what it drew. */
+/** Draws upward from `bottom`, and in another column where it would pass `top`. Returns the top of
+ * what it drew. */
 export function drawEffectStatus(
   ui: CanvasUI,
   x: number,
   bottom: number,
   effects: readonly EffectStatus[] | undefined,
   now = performance.now(),
+  top = 0,
 ) {
   const list = effectsNow(effects, now);
-  let y = bottom;
+  let y = bottom,
+    highest = bottom,
+    widest = 0;
   for (const e of list.reverse()) {
     const { icon, color } = LOOK[e.effect],
       { label, time, share } = effectLine(e, now),
       // The widest time, so that the plate does not change its width as it counts.
       wide = textWidth(ui, "00.0 s", 14),
       w = 36 + textWidth(ui, label, 15) + 14 + wide + 12;
+    if (y - HEIGHT - GAP < top) {
+      x += widest + GAP;
+      y = bottom;
+      widest = 0;
+    }
     y -= HEIGHT + GAP;
+    highest = Math.min(highest, y);
+    widest = Math.max(widest, w);
     drawPlate(ui, { x, y, w, h: HEIGHT }, { accent: color, passive: true });
     drawIcon(ui, { x: x + 10, y: y + 6, w: 18, h: 18 }, icon, { color });
     drawText(ui, label, x + 36, y + 6, { size: 15 });
@@ -76,5 +87,5 @@ export function drawEffectStatus(
     ui.ctx.fillRect(x + 6, y + HEIGHT - 4, (w - 12) * share, 2);
   }
   if (list.length) ui.wake(50);
-  return y;
+  return highest;
 }
