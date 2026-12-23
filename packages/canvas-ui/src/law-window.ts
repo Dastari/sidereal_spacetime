@@ -55,7 +55,7 @@ export function lawLines(view: LawView): readonly string[] {
     view.fine
       ? `Find number ${view.finds} on your record. Hand the goods over, and pay a fine or wait in the interview room.`
       : "The first find on your record. Hand the goods over and you are free to go.",
-    "Only these goods are taken, and nobody shoots at you for them. If you walk away, no counter here serves you until you answer.",
+    "Only these goods are taken, and nobody shoots at you for them. If you walk away, no counter here serves you, and you cannot drop or drink the goods, until you answer.",
   ];
 }
 export function answerBlock(view: LawView, choice: LawAnswer) {
