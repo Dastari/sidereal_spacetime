@@ -7,7 +7,7 @@ import {
 } from "@sidereal/content/crew-study";
 import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
 import {
-  followStudyAnimations,
+  loadAllStudyAnimations,
   loadFirstStudyAnimations,
   loadStudyGaits,
 } from "./crew-study-assets";
@@ -1451,7 +1451,7 @@ export async function createVoxelCrewVisual(
   } else update({ moving: false, seated: false });
   visual.setEnabled(true);
   if (awaitingClips)
-    void followStudyAnimations(scene, () => !disposed).then((source) => {
+    void loadAllStudyAnimations(scene).then((source) => {
       if (disposed) return;
       awaitingClips = false;
       if (!source) return;

@@ -30,7 +30,7 @@ vi.mock("./crew-study-assets", () => ({
   loadFirstStudyAnimations: (scene: Scene) =>
     parse(scene, CREW_FIRST_ANIMS_URL),
   loadStudyGaits: async () => undefined,
-  followStudyAnimations: (scene: Scene) =>
+  loadAllStudyAnimations: (scene: Scene) =>
     new Promise<AssetContainer>((resolve) => {
       arrive = async () => resolve(await parse(scene, whole));
     }),
