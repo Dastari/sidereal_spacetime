@@ -64,6 +64,8 @@ export type FactoryLayout = {
   walls: WallEdge[];
   /** Walkways: belts may only cross these above head height. */
   walkways: { x: number; y: number }[];
+  /** While somebody builds: cells where other things stand. Never saved. */
+  taken?: { x: number; y: number }[];
 };
 
 export type FloorPort = {
@@ -85,6 +87,7 @@ export const PROBLEMS = {
   occupied: "Another belt is already here on this level.",
   machine: "A machine or stock bin is in the way.",
   ceiling: "The ceiling is too low for a load at this height.",
+  taken: "Something stands here.",
   walkway: "People walk here. Cross it above head height.",
   wall: "A wall is in the way.",
   support: "This piece needs a floor support, and the space below is taken.",
@@ -248,6 +251,7 @@ export class FloorIndex {
   private readonly blocks = new Map<string, Block>();
   private readonly walls = new Set<string>();
   private readonly walkways = new Set<string>();
+  private readonly taken = new Set<string>();
   private readonly outs = new Map<string, FloorPort>();
   private readonly ins = new Map<string, FloorPort>();
 
@@ -257,6 +261,7 @@ export class FloorIndex {
       this.walls.add(2 * w.x + 1 + dx + "," + (2 * w.y + 1 + dy));
     }
     for (const c of layout.walkways) this.walkways.add(spot(c.x, c.y));
+    for (const c of layout.taken ?? []) this.taken.add(spot(c.x, c.y));
     for (const m of layout.machines) {
       const heightM = MACHINE_HEIGHT_M[m.facility];
       for (const c of machineCells(m))
@@ -437,6 +442,7 @@ export class FloorIndex {
       const other = this.piece(c.x, c.y, c.level);
       if (other && other.id !== p.id)
         found.push(problem("occupied", c, other.id));
+      if (this.taken.has(spot(c.x, c.y))) found.push(problem("taken", c));
       const block = this.block(c.x, c.y);
       if (block && undersideM(c.level) < block.heightM + 0.05)
         found.push(problem("machine", c, block.id));
@@ -782,6 +788,8 @@ const MOVES = [
   ["ramp-down", 46, -1],
   ["lift-down", 80, -1],
 ] as const;
+/** Straight belts and corners come first. */
+const FLAT_MOVES = 3;
 const SEARCH_LIMIT = 20000;
 
 /** Binary heap. Equal routes always tie the same way. */
@@ -828,14 +836,17 @@ class Queue {
 
 /** Lay a run between two points. Corners, ramps and bridges are added where
  * they are needed. A run started from, or ended on, the side of a belt turns
- * that belt into a splitter or a merger. `newId` names each new piece. */
+ * that belt into a splitter or a merger. `newId` names each new piece. A `flat`
+ * run has only straight belts and corners, and leaves other belts as they are. */
 export function planRun(
   layout: FactoryLayout,
   from: RunEnd,
   to: RunEnd,
   newId: (n: number) => string,
+  { flat = false } = {},
 ): RunPlan {
   const index = new FloorIndex(layout);
+  const moves = flat ? FLAT_MOVES : MOVES.length;
   const fail = (...problems: Problem[]): RunPlan => ({
     pieces: [],
     problems,
@@ -879,7 +890,7 @@ export function planRun(
         swap: startPiece,
       });
     else if (open.length) for (const p of open) starts.push(beyond(p));
-    else if (plain)
+    else if (plain && !flat)
       // The way a straight or corner already leaves by stays as it is.
       for (const by of { straight: [1, 3], "corner-left": [0, 3] }[
         startPiece.kind as string
@@ -936,7 +947,7 @@ export function planRun(
     const bend = { straight: 0, "corner-left": 1, "corner-right": 3 }[
       endPiece.kind as string
     ];
-    if (!open.length && bend !== undefined) {
+    if (!open.length && bend !== undefined && !flat) {
       // A merger leaves the way this belt did and may be fed from every other
       // side, so skip the side that already feeds it.
       const turns = turn(endPiece.turns, bend);
@@ -1070,7 +1081,7 @@ export function planRun(
           return s;
       }
       if (code(s.x, s.y, s.level) < 0) continue;
-      for (let move = 0; move < MOVES.length; move++) {
+      for (let move = 0; move < moves; move++) {
         const laid = lay(move, s.x, s.y, s.level, s.heading);
         // No belt may run through a wall between two of its own pieces.
         if (!laid || (s.laid && laid.walled)) continue;
