@@ -7,6 +7,7 @@ import {
   cargoContainerSpec,
   cargoFootprintForRotation,
   findStackedCargoAbove,
+  findStackedCargoBelow,
   hasClearCargoApproachToFootprint,
   hasClearDeckSightline,
   isCargoGridSnap,
@@ -366,6 +367,19 @@ describe("validateCargoGridPlacement", () => {
 
     // Moving any supporting crate while t-1 rests above it is refused.
     expect(findStackedCargoAbove("q-1", withTank)).toEqual(["t-1"]);
+    expect(findStackedCargoBelow("q-1", withTank)).toEqual([]);
+    expect(findStackedCargoBelow("t-1", withTank)).toContain("q-1");
+    // Down to the deck, not only the next one.
+    const tower = [0, 1, 2].map((baseZM) => ({
+      id: `s-${baseZM}`,
+      deckId: "deck-0",
+      sizeClass: "cargo-crate-small",
+      x: 5,
+      y: 5,
+      quarterTurns: 0,
+      baseZM,
+    }));
+    expect(findStackedCargoBelow("s-2", tower)).toEqual(["s-0", "s-1"]);
     const moveSupport = validateCargoGridPlacement({
       containerId: "q-1",
       deckId: "deck-0",

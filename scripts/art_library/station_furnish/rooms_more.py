@@ -334,6 +334,7 @@ def ready():
     r.put("console.end", 10.5, 1.25, 180)
     r.put("bench.2", 2.0, 6.2)
     r.put("bench.2", 9.8, 6.4)
+    r.wall("w", 0.9, ["screen.wall.1"])
     r.person("crew.b", 6.6, 3.4, 60)
     r.person("sit.a", 2.0, 5.6, 0)
     return r
@@ -474,6 +475,28 @@ def flift():
     r = Room("flift")
     r.wall("n", 5.4, ["cabinet.power", "cabinet.power", 0.4, "crate.stack.c", 0.4, "bench.2", 0.4, "locker.row.2"])
     r.person("crew.a", 12.0, 9.0, 0)
+    return r
+
+
+def cargo():
+    """The big cargo bay: crates land on its floor, so everything stands along the back wall and beside the lifts."""
+    r = Room("cargo", window=(22, 0, 46, 12))
+    r.wall("s", 2.2, ["cabinet.power", "cabinet.power", 0.5, "locker.row.2", "locker.row.2", "locker.row.2", 0.5, "bench.2", 0.5,
+                      "bench.work.3", 0.3, "cart.tool"])
+    r.wall("s", 22.6, ["bench.2", 0.4, "vend.drink", "vend.snack", 0.3, "bin.sort", 0.5, "locker.row.2", "locker.row.2", 0.5, "cabinet.power"])
+    r.wall("e", 6.4, ["locker.row.2", 0.3, "bin.sort"])
+    for y in (4.2, 7.4):
+        r.put("barrel", 0.9, y)
+        r.put("barrel", 0.9, y + 0.75, 40, "cargo:amber")
+    r.person("crew.b", 33.6, 1.6, 200)
+    return r
+
+
+def cargolift():
+    """Below the bay: the lifts open to the west, the way to the Warehouse is the south door."""
+    r = Room("cargolift")
+    r.wall("e", 3.2, ["cabinet.power", 0.3, "locker.row.2", "locker.row.2", 0.4, "bin.sort"])
+    r.person("crew.b", 4.6, 4.2, 180)
     return r
 
 
@@ -1133,41 +1156,43 @@ def life():
     for i in range(14):
         r.put("pipe." + ("valve" if i in (2, 9) else "tee" if i in (5, 12) else "straight"), 3.0 + i, 19.4, 0, "cargo:blue")
     r.put("pipe.pump", 18.5, 19.4, 0, "cargo:blue")
-    for y in (6.0, 9.0, 12.0, 15.0):
+    for row, y in enumerate((5.0, 7.4, 12.6, 15.0)):  # the air plants stand between the pairs
         for i, x in enumerate((24.0, 26.1, 28.2, 30.3)):
-            r.hedge(x, y, 0, ("plant.fern", "plant.big", "plant.fern") if (i + int(y)) % 2 else ("plant.flowers", "plant.big", "plant.fern"))
+            r.hedge(x, y, 0, ("plant.fern", "plant.big", "plant.fern") if (i + row) % 2 else ("plant.flowers", "plant.big", "plant.fern"))
     for x in (22.0, 24.4, 26.8, 29.2):
         r.put("tank.2", x, 24.6)
     r.wall("w", 3.0, ["cabinet.power"] * 5 + [0.5, "bench.work.3", 0.4, "locker.row.2"])
     r.wall("s", 1.2, ["tank.2", 0.2, "tank.2", 0.2, "tank.2", 0.4, "cabinet.power", "cabinet.power"])
-    r.consoles(6.6, 9.0, 3)
+    r.consoles(6.0, 9.0, 2)
     r.wall("e", 20.0, ["locker.row.2", "locker.row.2"])
     r.person("crew.b", 21.4, 10.6, 90)
-    r.person("sit.a", 9.6, 10.1, 180)
+    r.person("sit.a", 9.0, 10.1, 180)
     return r
 
 
 def plant():
-    """Power plant: cabinets and pipes at the walls, the reactors of the factory lane in the middle."""
+    """Power plant: cabinets, tanks and pipes at the walls. The three reactors, their fuel, pumps, batteries,
+    computers and the power console are the station's working machines and come from the services list."""
     r = Room("plant", window=(0, 18, 24, 40))
-    r.wall("n", 1.0, ["cabinet.power"] * 8 + [0.6, "tank.2", 0.2, "tank.2", 0.2, "tank.2", 0.6] + ["cabinet.power"] * 8)
-    r.wall("e", 4.0, ["tank.4", 0.4, "tank.4", 0.6, "bench.work.3", 0.4, "locker.row.2", 0.6, "tank.4", 0.4, "tank.4"])
-    r.wall("w", 20.0, ["bench.work.3", 0.4, "cabinet.power", "cabinet.power", "cabinet.power", 0.5, "locker.row.2", "locker.row.2"])
+    r.wall("n", 1.0, ["cabinet.power"] * 6)
+    r.wall("n", 13.0, ["tank.2", 0.2, "tank.2", 0.2, "tank.2", 0.6] + ["cabinet.power"] * 6)
+    r.wall("n", 37.0, ["cabinet.power"] * 5)
+    r.wall("e", 11.0, ["bench.work.3", 0.4, "locker.row.2"])
+    r.wall("e", 24.6, ["tank.4", 0.4, "tank.4", 0.6, "cabinet.power", "cabinet.power"])
+    r.wall("w", 9.0, ["bench.work.3", 0.4, "locker.row.2"])  # and then the hoist
+    r.wall("w", 24.6, ["tank.4", 0.4, "locker.row.2"])
     for i in range(16):
-        r.put("pipe." + ("valve" if i in (4, 11) else "straight"), 5.0 + i, 35.0, 0, "cargo:red")
-    r.put("pipe.pump", 22.5, 35.0, 0, "cargo:red")
-    for i in (0, 1, 2, 3, 5, 6, 7):
-        r.put("rail.guard.2", 6.0 + 2 * i, 32.4)
-    r.consoles(6.0, 27.0, 4)
+        r.put("pipe." + ("valve" if i in (4, 11) else "straight"), 6.0 + i, 34.6, 0, "cargo:red")
+    r.put("pipe.pump", 23.5, 34.6, 0, "cargo:red")
+    for i in (0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11):
+        r.put("rail.guard.2", 10.0 + 2 * i, 23.6)
+    r.consoles(11.0, 14.0, 3)
+    r.consoles(27.0, 14.0, 3)
     r.wall("s", 2.0, ["crate.stack.a", 0.4, "barrel.4", 0.4, "drum.cable", 0.4, "cabinet.power", "cabinet.power"])
     r.wall("s", 28.0, ["crate.stack.b", 0.4, "barrel.4", 0.4, "bench.work.3", 0.4])
     r.put("cart.tool", 17.4, 28.8, 250, "cargo:red")
     r.person("crew.b", 16.4, 27.6, 200)
-    r.person("sit.a", 9.0, 28.1, 180)
-    for x in (9.0, 16.0, 29.0, 36.0):
-        r.put("machine.reactor", x, 21.0)
-        for k in range(2):
-            r.put("pipe.straight", x + k - 0.5, 24.4, 0, "cargo:amber")
+    r.person("sit.a", 14.0, 15.1, 180)
     return r
 
 
@@ -1209,18 +1234,17 @@ def shield():
     r.wall("n", 27.0, ["cabinet.power"] * 12)
     for i in range(14):
         r.put("pipe." + ("valve" if i in (3, 10) else "straight"), 13.0 + i, 3.0, 0, "cargo:blue")
-    r.consoles(16.0, 8.4, 3)
-    r.consoles(23.0, 8.4, 3)
+    r.consoles(19.0, 8.4, 3)
     r.wall("w", 7.4, ["bench.work.3", 0.4, "locker.row.2"])
     r.wall("e", 7.4, ["bench.work.3", 0.4, "locker.row.2"])
-    r.person("sit.a", 19.0, 9.5, 180)
-    r.person("crew.b", 12.6, 8.0, 90)
+    r.person("sit.a", 22.0, 9.5, 180)
+    r.person("crew.b", 12.0, 8.0, 90)
     return r
 
 
 SCENES = dict(wharf=wharf, lounge=lounge, liner=liner, eva=eva, interview=interview, secoff=secoff, promw=promw, evashop=evashop, row=row,
               powershop=powershop, mounts=mounts, paintshop=paintshop, hall=hall, refitgal=refitgal, refit=refit, lobby=lobby, ready=ready,
-              gunsmith=gunsmith, vacuum=vacuum, drones=drones, street=street, exchange=exchange, fcheck=fcheck, vault=vault, flift=flift,
+              gunsmith=gunsmith, vacuum=vacuum, drones=drones, street=street, exchange=exchange, fcheck=fcheck, vault=vault, flift=flift, cargo=cargo, cargolift=cargolift,
               mess=mess, h1=h1, h2=h2, h3=h3, ore=ore, ring=ring, council=council, director=director, quarters=quarters, guild=guild,
               fcontrol=fcontrol, westgal=westgal, eastgal=eastgal, canteen=canteen, zenith=zenith, view=view, dcontrol=dcontrol, hq=hq,
               library=library, hopper=hopper, refinery=refinery, ware=ware, recycle=recycle, lifth=lifth, wlock=wlock, belts=belts,

@@ -6,6 +6,7 @@ import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import { gunIconUrl, gunItem } from "@sidereal/content/gun-items";
 import itemIcons from "../packages/content/src/item-icons.catalog.json";
 import { itemModel, wornModel } from "@sidereal/content/item-models";
+import { provision } from "@sidereal/content/provisions";
 import { GEAR_ICON_SHEETS } from "../packages/canvas-ui/src/gear-icon-sheets";
 import {
   gearPicture,
@@ -53,7 +54,8 @@ it("gives every item a rendered picture of the model that is worn, held and drop
   const wrong: string[] = [];
   const fault = (id: string, what: string) => wrong.push(`${id}: ${what}`);
   for (const d of INVENTORY_DEFINITIONS) {
-    if (UNWEARABLE.includes(d.id)) continue;
+    // Food and drink are drawn in code, in the bag and on the floor.
+    if (UNWEARABLE.includes(d.id) || provision(d.id)) continue;
     const model = itemModel(d),
       worn = wornModel(d),
       gun = gunItem(d.id),
@@ -74,7 +76,7 @@ it("gives every item a rendered picture of the model that is worn, held and drop
     } else fault(d.id, "has no picture of its own model");
     if (!sheet && !existsSync(runtime(url.split("?")[0])))
       fault(d.id, "missing " + url);
-    const dropped = groundItemMeshUrl(d);
+    const dropped = groundItemMeshUrl(d)!;
     if (dropped !== (worn ? worn.url : model?.far))
       fault(d.id, "lies on the floor as another model");
     if (!existsSync(runtime(decodeURIComponent(dropped))))

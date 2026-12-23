@@ -24,6 +24,7 @@ export const STATION_FURNISH_URLS = [
   "public",
   "seating",
   "security",
+  "systems",
   "works",
 ].map((group) => `/assets/station/furnish-r002/${group}.glb`);
 

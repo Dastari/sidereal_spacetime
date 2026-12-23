@@ -24,6 +24,10 @@ vi.mock("./station-ways", async (original) => ({
   ...(await original<object>()),
   stepStationWaysFor: () => {},
 }));
+vi.mock("./station-power", async (original) => ({
+  ...(await original<object>()),
+  stepStationPower: () => {},
+}));
 vi.mock("./armoury", () => ({ eraseTestItems: () => {} }));
 
 function table(primary: string, indexes: Record<string, string> = {}) {
