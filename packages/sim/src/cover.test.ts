@@ -1,4 +1,6 @@
 import { CARGO_CONTAINER_SPECS } from "@sidereal/content/cargo-containers";
+import { FEDERATION_FLEET } from "@sidereal/content/prefabs";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
   KEYSTONE_FURNISH,
   STATION_FURNISH_NOT_OVER,
@@ -11,6 +13,7 @@ import type {
   DeckObstacle,
 } from "./construction-collision";
 import { COVER_HEIGHT_M, findVault, VAULTABLE, vaultableDepthM } from "./cover";
+import { prefabDeckObstacles } from "./prefab-deck-objects";
 import { compileStation } from "./station-structure";
 import { stationDeckFrame } from "./station-walk";
 
@@ -264,6 +267,26 @@ describe("things made as cover", () => {
         .filter((c) => nearly(c.heightM))
         .map((c) => c.sizeClass),
     ).toEqual(["suit-propellant-tank"]);
+  });
+  it("answers for the furniture of the ships the same way", () => {
+    const catalog = defaultPrefabComponentCatalog(),
+      sizes = new Map<string, string>();
+    for (const doc of FEDERATION_FLEET)
+      for (const o of prefabDeckObstacles(doc, catalog)) {
+        const [a, b, c] = o.vertices as [number, number][],
+          side = (p: number[], q: number[]) =>
+            Math.hypot(p[0]! - q[0]!, p[1]! - q[1]!);
+        if (o.topM !== undefined)
+          sizes.set(
+            o.definitionId,
+            misses(Math.min(side(a!, b!), side(b!, c!)), o.topM),
+          );
+      }
+    const answers = (part: string) =>
+      [...sizes].filter(([id]) => id.includes(part)).map(([, by]) => by);
+    for (const part of ["lounge-sofa", "medical-bed", "command-console"])
+      expect(new Set(answers(part)), part).toEqual(new Set([""]));
+    expect(answers("equipment.crew-bunk")).toEqual(["0.05 too high"]);
   });
   it("keeps bodies off the few pieces that have a reason", () => {
     const station = compileStation(KEYSTONE_PLAN, KEYSTONE_FURNISH);
