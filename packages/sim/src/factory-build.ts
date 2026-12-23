@@ -1,6 +1,10 @@
 /** Players build production lines in the cargo rooms of their own ship (#699).
  * The same rules plan the blue pieces on the screen and check the request on the
  * server. Rules only: who may build, and what is in a pack, is decided elsewhere. */
+import {
+  machineBuildPrice,
+  OWNER_BUILD_PRICES,
+} from "@sidereal/content/build-prices";
 import { HEADINGS, STORE, type Heading } from "@sidereal/content/conveyor";
 import type { Bill, Facility } from "@sidereal/content/industry-core";
 import { machineLayout, type MachineSize } from "@sidereal/content/factory";
@@ -45,9 +49,9 @@ export type BuildKind = (typeof BUILD_KINDS)[number];
 /** What a piece costs. The line remembers what was paid, so a price can change
  * without anybody losing or winning by it. */
 export const BUILD_PRICES: Readonly<Record<BuildKind, Bill>> = {
-  belt: { "iron-ingot": 1 },
-  crate: { "iron-ingot": 8 },
-  smelter: { "iron-ingot": 16, "copper-cathode": 4 },
+  belt: OWNER_BUILD_PRICES.belt,
+  crate: OWNER_BUILD_PRICES.crate,
+  smelter: machineBuildPrice("smelter", "sm"),
 };
 type MachineKind = Exclude<BuildKind, "belt" | "crate">;
 /** `target`: what it is set to make until somebody gives it an order. */
