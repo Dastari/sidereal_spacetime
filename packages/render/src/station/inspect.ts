@@ -59,7 +59,7 @@ const BODY = { radiusM: 0.32, heightM: 1.8 };
 /** The world moves under a cursor at rest, so it is asked again this often. */
 const AGAIN_MS = 150;
 /** Spent in a frame on the first look at what stands in new rooms. */
-const FIRST_LOOK_MS = 1.5;
+const FIRST_LOOK_MS = 3;
 
 interface Outlined {
   id: string;
