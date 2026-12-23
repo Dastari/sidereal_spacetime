@@ -205,6 +205,9 @@ export interface FactionUnique extends GunItem {
   flashAccent?: string;
 }
 
+/** No faction gun is a launcher. */
+type GunFamily = Exclude<WeaponFamily, "launcher">;
+
 /** Laser and plasma rifles have rules of their own among the standard weapons; the other classes share theirs. */
 const ENERGY_RULES: Partial<
   Record<WeaponFamily, Pick<GunItem, "rules" | "hold" | "massKg">>
@@ -251,7 +254,7 @@ export const factionUniqueReload = (g: FactionUnique) =>
  * never does. Show only: heat has no rule behind it.
  */
 const HEAT: Readonly<
-  Record<WeaponFamily, { perShot: number; coolS: number; puffs: number }>
+  Record<GunFamily, { perShot: number; coolS: number; puffs: number }>
 > = {
   pistol: { perShot: 0.18, coolS: 2.5, puffs: 2 },
   "heavy-pistol": { perShot: 0.26, coolS: 3, puffs: 3 },
@@ -267,7 +270,7 @@ export const FACTION_UNIQUE_FEEL: Readonly<Record<string, LegendFeel>> =
   Object.fromEntries(
     FACTION_UNIQUES.map((g) => {
       const base = g.fxProfile!;
-      const { puffs, ...heat } = HEAT[base.split(".")[1] as WeaponFamily];
+      const { puffs, ...heat } = HEAT[base.split(".")[1] as GunFamily];
       return [
         g.id.replace("unique-", "unique."),
         {
