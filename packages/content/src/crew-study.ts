@@ -1,6 +1,7 @@
 /** Immutable catalogue revision; provisional, not owner-approved. Existing inventory identities remain authoritative. */
 import raw from "./crew-study.catalog.json";
 import refit from "./crew-refit.catalog.json";
+import anims from "./crew-anims.catalog.json";
 import guns from "./military-guns.catalog.json";
 import guns2 from "./military-guns-r002.catalog.json";
 import legends from "./legendary-guns.catalog.json";
@@ -139,6 +140,8 @@ export const CREW_STUDY_PILOT_CHAIR = {
 export const CREW_STUDY_BASE = `/assets/crew/${CREW_STUDY.revision}/`;
 /** Game-owned Blender refit; the imported study snapshots remain byte-exact. Provisional. */
 export const CREW_REFIT = refit;
+/** The same animations without the tracks that never move (`crew-clip-rest.ts`). */
+export const CREW_ANIMS = anims;
 const GUN_CATALOGS: readonly {
   revision: string;
   items: Record<string, { files: Record<string, StudyFile> }>;
@@ -154,12 +157,14 @@ const GUN_FILES = new Map(
 export const crewStudyUrl = (file: string) => {
   const pack = arsenalPackUrl(file);
   if (pack) return pack;
-  const revision = Object.hasOwn(CREW_REFIT.files, file)
-    ? CREW_REFIT.revision
-    : (GUN_FILES.get(file) ??
-      (file.startsWith("field/")
-        ? FIELD_ITEMS.revision
-        : crewAdditionRevision(file)));
+  const revision = Object.hasOwn(CREW_ANIMS.packs, file)
+    ? CREW_ANIMS.revision
+    : Object.hasOwn(CREW_REFIT.files, file)
+      ? CREW_REFIT.revision
+      : (GUN_FILES.get(file) ??
+        (file.startsWith("field/")
+          ? FIELD_ITEMS.revision
+          : crewAdditionRevision(file)));
   return (
     (revision ? `/assets/crew/${revision}/` : CREW_STUDY_BASE) +
     file.split("/").map(encodeURIComponent).join("/")

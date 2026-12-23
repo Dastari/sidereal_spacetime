@@ -20930,6 +20930,18 @@
           "bytes": 37838
         }
       ]
+    },
+    {
+      "path": "assets/ci/crew-anims-r001-lfs.tar.xz",
+      "bytes": 827280,
+      "sha256": "d62a036d16eaf65f0a81baf3d3fa3fea2443c7930f1ae5a4630ed3c8db27d5fa",
+      "status": "Crew animations without still tracks, provisional; CI hydration only",
+      "objects": [
+        {
+          "sha256": "b5277a46abb1d7d70c96664ea3117d861781c404609865220c50a9531785853e",
+          "bytes": 3072328
+        }
+      ]
     }
   ]
 }
