@@ -18,14 +18,15 @@ export interface KitRoofTile {
   shade?: number;
 }
 type Cells = readonly [i: number, j: number, columns: number, rows: number];
-/** What stands in a field, and the paint of its plates. Neighbours differ in
+/** What stands in a field, and the paint of its plates. Radiators, solar panels and
+ * aerials are not here: those are real, and come from the services of the station. Neighbours differ in
  * both; every other field is calm. */
 const FIELDS = [
   { theme: "house", tone: "pale" },
   { theme: "calm", tone: "dark" },
   { theme: "lights", tone: "mid" },
   { theme: "calm", tone: "steel" },
-  { theme: "cooler", tone: "pale" },
+  { theme: "tanks", tone: "dark" },
   { theme: "calm", tone: "mid" },
   { theme: "mark", tone: "steel" },
 ] as const;
@@ -230,7 +231,6 @@ export function roofTiles(
     if (theme === "house") {
       if (n >= 3 && m >= 3) put("roof.house.8x8", a, b, 2, 2);
       else if (wide) put("roof.house.8x4", a, j, 2, 1);
-      put("vents", i + n - 1, j + m - 1);
     } else if (theme === "lights") {
       if (!wide) put("roof.skylight.4x4", i, j);
       // Roof windows in rows, a plate wide apart.
@@ -238,12 +238,9 @@ export function roofTiles(
         for (let y = j; y < j + m && y < j + 3; y += 2)
           for (let x = i; x + 1 < i + n && x < i + 4; x += 2)
             put("roof.ridge.8x4", x, y, 2, 1);
-    } else if (theme === "cooler") {
-      if (wide)
-        for (let y = b; y < Math.min(b + 2, j + m); y++)
-          put("roof.cooler.8x4", a, y, 2, 1);
-      else put("roof.radiator.4x4", i, j);
-      put(random() < 0.5 ? "roof.tanks.4x4" : "roof.machine.4x4", i + n - 1, j);
+    } else if (theme === "tanks") {
+      // Only where they have room; a small roof stays calm.
+      if (wide && n * m >= 9) put("roof.tanks.8x4", a, b, 2, 1);
     } else if (theme === "mark") {
       if (large) put("roof.armour.mark.8x8", a, b, 2, 2);
       else put(`roof.armour.dark.${wide ? "8x4" : "4x4"}`, a, j, wide ? 2 : 1);

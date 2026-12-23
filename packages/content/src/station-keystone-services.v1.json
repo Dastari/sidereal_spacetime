@@ -2,7 +2,7 @@
   "schema": "sidereal.station-services.v1",
   "planId": "keystone",
   "planRevision": 1,
-  "revision": 5,
+  "revision": 6,
   "catalog": "ship-components-v1@4",
   "sections": [
     {
@@ -565,12 +565,12 @@
     {
       "id": "solar-1",
       "component": "solar-array.md",
-      "name": "Starter solar panel 1",
+      "name": "Solar panel 1",
       "wing": "main",
       "deck": 3,
-      "room": "quarters",
+      "room": "hotel",
       "mount": "roof",
-      "at": [90, 96],
+      "at": [175, 118],
       "quarterTurns": 0,
       "size": [2, 2, 0.65],
       "board": "main-a"
@@ -578,12 +578,38 @@
     {
       "id": "solar-2",
       "component": "solar-array.md",
-      "name": "Starter solar panel 2",
+      "name": "Solar panel 2",
       "wing": "main",
       "deck": 3,
       "room": "hotel",
       "mount": "roof",
-      "at": [200, 116],
+      "at": [177, 118],
+      "quarterTurns": 0,
+      "size": [2, 2, 0.65],
+      "board": "main-b"
+    },
+    {
+      "id": "solar-3",
+      "component": "solar-array.md",
+      "name": "Solar panel 3",
+      "wing": "main",
+      "deck": 3,
+      "room": "hotel",
+      "mount": "roof",
+      "at": [175, 116],
+      "quarterTurns": 0,
+      "size": [2, 2, 0.65],
+      "board": "main-a"
+    },
+    {
+      "id": "solar-4",
+      "component": "solar-array.md",
+      "name": "Solar panel 4",
+      "wing": "main",
+      "deck": 3,
+      "room": "hotel",
+      "mount": "roof",
+      "at": [177, 116],
       "quarterTurns": 0,
       "size": [2, 2, 0.65],
       "board": "main-b"
@@ -596,7 +622,7 @@
       "deck": 3,
       "room": "hotel",
       "mount": "roof",
-      "at": [166, 112],
+      "at": [163.5, 113.5],
       "quarterTurns": 0,
       "size": [3, 3, 1.2],
       "board": "main-a"
@@ -609,7 +635,7 @@
       "deck": 3,
       "room": "hotel",
       "mount": "roof",
-      "at": [172, 112],
+      "at": [166.5, 113.5],
       "quarterTurns": 0,
       "size": [3, 3, 1.2],
       "board": "main-a"
@@ -622,7 +648,7 @@
       "deck": 3,
       "room": "hotel",
       "mount": "roof",
-      "at": [178, 112],
+      "at": [169.5, 113.5],
       "quarterTurns": 0,
       "size": [3, 3, 1.2],
       "board": "main-a"
@@ -635,7 +661,7 @@
       "deck": 3,
       "room": "hotel",
       "mount": "roof",
-      "at": [184, 112],
+      "at": [172.5, 113.5],
       "quarterTurns": 0,
       "size": [3, 3, 1.2],
       "board": "main-a"
@@ -648,7 +674,7 @@
       "deck": 3,
       "room": "hotel",
       "mount": "roof",
-      "at": [166, 122],
+      "at": [163.5, 116.5],
       "quarterTurns": 0,
       "size": [3, 3, 1.2],
       "board": "main-b"
@@ -661,7 +687,7 @@
       "deck": 3,
       "room": "hotel",
       "mount": "roof",
-      "at": [172, 122],
+      "at": [166.5, 116.5],
       "quarterTurns": 0,
       "size": [3, 3, 1.2],
       "board": "main-b"
@@ -674,7 +700,7 @@
       "deck": 3,
       "room": "hotel",
       "mount": "roof",
-      "at": [178, 122],
+      "at": [169.5, 116.5],
       "quarterTurns": 0,
       "size": [3, 3, 1.2],
       "board": "main-b"
@@ -687,7 +713,7 @@
       "deck": 3,
       "room": "hotel",
       "mount": "roof",
-      "at": [184, 122],
+      "at": [172.5, 116.5],
       "quarterTurns": 0,
       "size": [3, 3, 1.2],
       "board": "main-b"
@@ -951,6 +977,32 @@
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-ships"
+    },
+    {
+      "id": "radar-1",
+      "component": "radar-array.lg",
+      "name": "Radar 1",
+      "wing": "main",
+      "deck": 3,
+      "room": "hq",
+      "mount": "roof",
+      "at": [88.5, 39.5],
+      "quarterTurns": 0,
+      "size": [3, 3, 2.7],
+      "board": "board-proving"
+    },
+    {
+      "id": "beacon-1",
+      "component": "relay-beacon.md",
+      "name": "Relay mast 1",
+      "wing": "main",
+      "deck": 3,
+      "room": "zenith",
+      "mount": "roof",
+      "at": [217, 64],
+      "quarterTurns": 0,
+      "size": [2, 2, 3.38],
+      "board": "board-market"
     },
     {
       "id": "C1-beam-1",
@@ -1830,6 +1882,20 @@
       "trunk": "SM"
     },
     {
+      "id": "power:main-a:solar-3",
+      "channel": "power",
+      "from": "main-a",
+      "to": "solar-3",
+      "trunk": "SM"
+    },
+    {
+      "id": "power:main-b:solar-4",
+      "channel": "power",
+      "from": "main-b",
+      "to": "solar-4",
+      "trunk": "SM"
+    },
+    {
       "id": "coolant:main-a:radiator-1",
       "channel": "coolant",
       "from": "main-a",
@@ -2303,6 +2369,41 @@
       "channel": "coolant",
       "from": "main-b",
       "to": "emitter-20",
+      "trunk": "SM"
+    },
+    {
+      "id": "power:board-proving:radar-1",
+      "channel": "power",
+      "from": "board-proving",
+      "to": "radar-1",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:board-proving:radar-1",
+      "channel": "data",
+      "from": "board-proving",
+      "to": "radar-1",
+      "trunk": "SM"
+    },
+    {
+      "id": "coolant:main-b:radar-1",
+      "channel": "coolant",
+      "from": "main-b",
+      "to": "radar-1",
+      "trunk": "SM"
+    },
+    {
+      "id": "power:board-market:beacon-1",
+      "channel": "power",
+      "from": "board-market",
+      "to": "beacon-1",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:board-market:beacon-1",
+      "channel": "data",
+      "from": "board-market",
+      "to": "beacon-1",
       "trunk": "SM"
     },
     {

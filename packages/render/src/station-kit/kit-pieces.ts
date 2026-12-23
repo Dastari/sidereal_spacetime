@@ -65,8 +65,17 @@ type Kinds =
   | "roofEdge"
   | "front"
   | "pylon"
+  | "roofItem"
   | "cargoBay";
 
+/** The look of each ship component on a roof mount of a station. */
+export const KIT_ROOF_ITEMS: Readonly<Record<string, string>> = {
+  "shield-emitter.lg": "platform.pylon.roof",
+  "radiator.lg": "roof.equip.radiator.lg",
+  "solar-array.md": "roof.equip.solar.md",
+  "radar-array.lg": "roof.equip.radar.lg",
+  "relay-beacon.md": "roof.equip.beacon.md",
+};
 /** Where the arm leaves the platform of a pylon, and the length of its piece. */
 const PYLON_ARM = { from: 3, step: 1.8 } as const;
 /** Walls whose lower plates, bare metal in the kit file, wear the colour of the
@@ -435,12 +444,12 @@ export function stationKitPieces(
       stampFacade(kit, sink, front.facade, layer, own);
       stampFacadeCorner(kit, sink, front, layer, own);
     },
+    roofItem(sink, { component }) {
+      const id = KIT_ROOF_ITEMS[component];
+      if (id) kit.stamp(sink, id, 0, 0, 0, 0, { lod: options.hullLod });
+    },
     pylon(sink, { armM }) {
       const lod = options.hullLod;
-      if (armM === undefined) {
-        kit.stamp(sink, "platform.pylon.roof", 0, 0, 0, 0, { lod });
-        return;
-      }
       // From under the rim to a little way into the wall.
       const length = armM - PYLON_ARM.from + 0.3,
         count = Math.max(1, Math.round(length / PYLON_ARM.step)),

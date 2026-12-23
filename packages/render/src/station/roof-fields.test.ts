@@ -5,12 +5,15 @@ import { stationAirlocks } from "@sidereal/sim/station-airlock";
 import { shipBerths } from "@sidereal/sim/station-docking";
 import { stationRoofPrints } from "@sidereal/sim/station-wall-signs";
 import { compileStation } from "@sidereal/sim/station-structure";
+import index from "../../../../assets/runtime/station/kit-r001/index.json";
+import { KIT_ROOF_ITEMS } from "../station-kit/kit-pieces";
 import { cellsUnder, roofCells } from "../station-kit/roof-tiles";
 import {
   isOnRoof,
-  stationRoofPylons,
+  stationRoofItems,
   stationRoofs,
   batteriesOver,
+  type StationRoofField,
 } from "./exterior";
 import {
   stationRoofFields,
@@ -37,21 +40,21 @@ it("knows the roof that carries each name and code", () => {
   }
 });
 
-it("stands every shield emitter on whole tiles of a roof, in one cell of its plates, clear of glass and of what is written there", () => {
+it("stands everything installed on whole tiles of a roof, clear of glass and of what is written there", () => {
   const station = compileStation(KEYSTONE_PLAN),
     fields = stationRoofFields(KEYSTONE_PLAN),
-    pylons = stationRoofPylons(KEYSTONE_PLAN);
-  expect(pylons).toHaveLength(
-    KEYSTONE_SERVICES.equipment.filter(({ component }) =>
-      component.startsWith("shield-emitter."),
+    items = stationRoofItems(KEYSTONE_PLAN);
+  expect(items).toHaveLength(
+    KEYSTONE_SERVICES.equipment.filter(
+      ({ mount, arm }) => mount === "roof" && !arm,
     ).length,
   );
-  for (const pylon of pylons) {
-    const { at, width, depth } = pylon,
-      name = `${pylon.room} ${at}`,
+  for (const item of items) {
+    const { at, width, depth } = item,
+      name = `${item.room} ${at}`,
       under = stationRoofs(station).filter(
         ({ room, rect: [x0, y0, x1, y1] }) =>
-          isOnRoof(station, pylon, room) &&
+          isOnRoof(station, item, room) &&
           at[0] - width / 2 >= x0 + 1 &&
           at[1] - depth / 2 >= y0 + 1 &&
           at[0] + width / 2 <= x1 - 1 &&
@@ -64,22 +67,26 @@ it("stands every shield emitter on whole tiles of a roof, in one cell of its pla
         rect[3] - rect[1],
         room.kind === "bay",
       ),
-      cellsOf = (field: typeof pylon) =>
+      cellsOf = (field: StationRoofField) =>
         cellsUnder(cells, [
           field.at[0] - field.width / 2 - rect[0],
           field.at[1] - field.depth / 2 - rect[1],
           field.at[0] + field.width / 2 - rect[0],
           field.at[1] + field.depth / 2 - rect[1],
         ]),
-      [i, j, n, m] = cellsOf(pylon);
+      [i, j, n, m] = cellsOf(item);
     expect(Number.isInteger(at[0] - width / 2), name).toBe(true);
     expect(Number.isInteger(at[1] - depth / 2), name).toBe(true);
     expect(room.roof, name).not.toBe("glass");
-    expect([n, m], name).toEqual([1, 1]);
+    // Alone it takes one plate of the roof away; a bank of radiators lies together.
+    if (!item.component.startsWith("radiator."))
+      expect([n, m], name).toEqual([1, 1]);
+    const piece = KIT_ROOF_ITEMS[item.component]!;
+    expect(index.pieces, name).toHaveProperty([piece]);
     for (const field of fields.filter((f) => isOnRoof(station, f, room))) {
       const [a, b, c, d] = cellsOf(field);
       expect(
-        i >= a && i < a + c && j >= b && j < b + d,
+        i < a + c && i + n > a && j < b + d && j + m > b,
         `${name} under what is written at ${field.at}`,
       ).toBe(false);
     }
