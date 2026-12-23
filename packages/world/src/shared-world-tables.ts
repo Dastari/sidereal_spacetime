@@ -36,7 +36,27 @@ const motionIndexes = [
 ];
 export const shipWorldMotion = table(
   { name: "ship_world_motion", indexes: motionIndexes },
-  { shipId: t.string().primaryKey(), ...motion },
+  {
+    shipId: t.string().primaryKey(),
+    ...motion,
+    /** Row of `ship_motion` that holds this ship's exact motion. 0: this row does. */
+    motionId: t.u32().default(0),
+  },
+);
+/** The motion of a flying ship as of the last step, in a row as small as it can be (#558). Read and
+ * written only by ship-motion.ts. */
+export const shipMotion = table(
+  { name: "ship_motion" },
+  {
+    id: t.u32().primaryKey(),
+    x: t.f64(),
+    y: t.f64(),
+    vx: t.f64(),
+    vy: t.f64(),
+    heading: t.f64(),
+    omega: t.f64(),
+    serverTick: t.u64(),
+  },
 );
 export const systemBody = table(
   {

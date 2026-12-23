@@ -53,17 +53,17 @@ import {
   WARDROBE_DEFINITION_PREFIX,
 } from "@sidereal/content/crew-wardrobe";
 import {
+  looseLook,
   schemeColours,
   type CrewAppearance,
 } from "@sidereal/render/crew/appearance";
 import { drawItemActions, type ItemAction } from "./item-actions";
-import { drawAppearanceIcon } from "./appearance-icons";
 import {
   INVENTORY_DEFINITIONS,
   LIQUID_DENSITY_KG_PER_LITRE,
   type InventoryDefinition,
 } from "@sidereal/content/inventory";
-import { itemModelIcon } from "@sidereal/content/item-models";
+import { itemModel, itemModelIcon } from "@sidereal/content/item-models";
 import {
   itemDefinitionOf,
   weaponDefinitionOf,
@@ -344,6 +344,7 @@ const iconBounds: Readonly<Record<string, readonly number[]>> = iconCrops;
 // Image completion belongs to the canvas that requested it. A remounted HUD
 // must not wait for a callback attached to the previous (disposed) canvas.
 const inventoryIcons = new WeakMap<CanvasUI, Map<string, HTMLImageElement>>();
+const failures = new Map<string, number>();
 export function inventoryIconUrl(d: InventoryDefinition) {
   const model = itemModelIcon(d);
   if (model) return model;
@@ -367,7 +368,16 @@ function requestIcon(ui: CanvasUI, key: string) {
   if (!bitmap) {
     bitmap = new Image();
     bitmap.decoding = "async";
-    bitmap.onload = bitmap.onerror = () => ui.invalidate();
+    bitmap.onload = () => ui.invalidate();
+    bitmap.onerror = () => {
+      // A release or a dropped connection can lose one request. Ask again, ever less often.
+      const wait = Math.min(60, 2 ** (failures.get(key) ?? 1));
+      failures.set(key, (failures.get(key) ?? 1) + 1);
+      setTimeout(() => {
+        cache.delete(key);
+        ui.invalidate();
+      }, wait * 1000);
+    };
     bitmap.src = key;
     cache.set(key, bitmap);
   }
@@ -513,6 +523,17 @@ function getScaledIcon(
   return scratch.surface;
 }
 
+/** Where the bag finds the picture of a worn item: a cell of a sheet drawn from the worn models.
+ * Undefined for an item with a picture file of its own (`inventoryIconUrl`). The backpack has both:
+ * only the sheet can show it in the colours of the character who wears it. */
+export function gearPicture(d: InventoryDefinition, worn = false) {
+  if (!worn && itemModel(d)?.icon) return undefined;
+  const garment = garments.get(d.id);
+  return garment && (!d.iconUrl || d.iconUrl === garment.source)
+    ? garment
+    : undefined;
+}
+
 /** The shared atlas is baked from the worn meshes. No scene or rig is loaded by the HUD. */
 function icon(
   ui: CanvasUI,
@@ -521,22 +542,10 @@ function icon(
   look?: CrewAppearance,
 ) {
   if (r.w <= 0 || r.h <= 0) return;
-  const garment = garments.get(d.id);
-  const drawn =
-    garment && (!d.iconUrl || d.iconUrl === garment.source)
-      ? garment
-      : undefined;
+  const drawn = gearPicture(d, !!look);
   const crop = drawn?.bounds;
   const key = drawn ? drawn.sheet.url : inventoryIconUrl(d);
   const bitmap = requestIcon(ui, key);
-  if (
-    d.equipSlot &&
-    d.equipSlot !== "hand" &&
-    (!bitmap.complete || !bitmap.naturalWidth)
-  ) {
-    drawAppearanceIcon(ui, r, d.equipSlot);
-    return;
-  }
   if (bitmap.complete && bitmap.naturalWidth) {
     const [sx, sy, ex, ey] = crop ??
       iconBounds[key] ?? [0, 0, bitmap.naturalWidth, bitmap.naturalHeight];
@@ -607,45 +616,19 @@ function icon(
     ctx.restore();
     return;
   }
-  const c = ui.ctx;
-  c.save();
-  c.beginPath();
-  c.rect(r.x, r.y, r.w, r.h);
-  c.clip();
-  c.translate(r.x + r.w / 2, r.y + r.h / 2);
-  const s = 0.88 * Math.min(r.w / 48, r.h / 64);
-  c.scale(s, s);
-  c.fillStyle = "#a8cedb";
-  c.strokeStyle = palette.blue;
-  c.lineWidth = 1.5;
-  if (d.pose === "rifle") {
-    c.rotate(-0.45);
-    c.fillRect(-5, -23, 10, 38);
-    c.fillRect(-3, -31, 6, 13);
-    c.fillRect(3, -5, 9, 7);
-    c.fillRect(-8, 13, 16, 9);
-    c.fillStyle = "#32617a";
-    c.fillRect(-3, -18, 6, 17);
-  } else if (d.pose) {
-    c.fillRect(-15, -12, 29, 10);
-    c.fillRect(-8, -2, 9, 19);
-    c.fillStyle = "#43cce0";
-    c.fillRect(5, -10, 8, 4);
-  } else if (d.storage) {
-    c.fillRect(-16, -22, 32, 43);
-    c.strokeRect(-12, -17, 24, 20);
-    c.fillStyle = "#3c7584";
-    c.fillRect(-11, 7, 22, 10);
-    c.strokeRect(-8, -27, 16, 7);
-  } else {
-    c.fillRect(-12, -19, 24, 38);
-    c.fillStyle = "#3b839f";
-    c.fillRect(-9, -13, 18, 25);
-    c.fillStyle = palette.blue;
-    c.fillRect(-6, -8, 12, 3);
-    c.fillRect(-6, 1, 12, 3);
-  }
-  c.restore();
+  // Not loaded yet. A plain sign, which nobody takes for the picture of the item.
+  const size = 0.5 * Math.min(r.w, r.h, 80);
+  drawIcon(
+    ui,
+    {
+      x: r.x + (r.w - size) / 2,
+      y: r.y + (r.h - size) / 2,
+      w: size,
+      h: size,
+    },
+    "package",
+    { color: palette.muted },
+  );
 }
 export function createInventoryUI(
   ui: CanvasUI,
@@ -792,7 +775,10 @@ export function createInventoryUI(
       ui,
       d,
       r,
-      look ?? (isPlainClothing(d.id) ? cosmetics?.appearance?.() : undefined),
+      look ??
+        (isPlainClothing(d.id)
+          ? cosmetics?.appearance?.()
+          : looseLook(d, cosmetics?.appearance?.())),
     );
   /** The icon of one item, in the colours it is worn in while it is equipped. */
   const iconOf =

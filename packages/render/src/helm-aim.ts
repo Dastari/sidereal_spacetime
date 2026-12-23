@@ -12,6 +12,16 @@ export type PilotMount = PrefabMountArc & {
 };
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
+/** The one arc rule: the weapon group's state and the aim readout both ask it. */
+export const mountBears = (
+  m: PilotMount,
+  cursor: { x: number; y: number } | undefined,
+) =>
+  arcAllows(
+    m,
+    cursor ? Math.atan2(m.x - cursor.x, cursor.y - m.y) : m.boresightRad,
+  );
+
 // Picking rays are in the displayed ship's frame. Intersect the barrel plane
 // separately for each pivot so a pitched camera and offset twin guns converge.
 export function mountBearing(
@@ -63,7 +73,7 @@ export function createHelmAim() {
           y: -ray.origin.z - t * ray.direction.z,
         });
       }
-      const inside = arcAllows(m, target);
+      const inside = mountBears(m, targets.get(m.mount));
       const limit = (m.arcDeg * Math.PI) / 360;
       const wanted = inside
         ? target

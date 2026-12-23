@@ -1,0 +1,84 @@
+import { expect, it } from "vitest";
+import { createDownloads, type AssetList } from "./asset-downloads";
+
+const list: AssetList = {
+  "/assets/station": { "hull.glb": [1000, 4000, "0123456789ab"] },
+  "/assets/crew/r1": { "body.glb": [2000, 2000] },
+};
+function setup(files: AssetList | undefined = list, others: string[] = []) {
+  let now = 10_000;
+  const downloads = createDownloads(
+    () => files,
+    () => now,
+    () => others,
+  );
+  return { downloads, wait: (ms: number) => (now += ms), now: () => now };
+}
+
+it("puts the hash of a file into its address, once, and leaves the rest alone", () => {
+  const { downloads } = setup();
+  const url = downloads.address("/assets/station/hull.glb");
+  expect(url).toBe("/assets/station/hull.glb?v=0123456789ab");
+  expect(downloads.address(url)).toBe(url);
+  for (const same of [
+    "/assets/crew/r1/body.glb",
+    "/assets/unknown.glb",
+    "blob:x",
+    "https://elsewhere/assets/station/hull.glb",
+  ])
+    expect(downloads.address(same)).toBe(same);
+  expect(
+    createDownloads(() => undefined).address("/assets/station/hull.glb"),
+  ).toBe("/assets/station/hull.glb");
+});
+
+it("counts packed bytes of files on their way, then what really came", () => {
+  const { downloads, wait, now } = setup();
+  downloads.begin("/assets/station/hull.glb?v=0123456789ab");
+  downloads.begin("/assets/crew/r1/body.glb");
+  wait(600);
+  downloads.progress("/assets/station/hull.glb?v=0123456789ab", 2000);
+  expect(downloads.state()).toMatchObject({
+    bytes: 500,
+    total: 3000,
+    waiting: ["/assets/station/hull.glb", "/assets/crew/r1/body.glb"],
+  });
+  downloads.end("/assets/station/hull.glb", 1100, 1000, now() - 600, now());
+  wait(600);
+  const { bytes, total, rate } = downloads.state();
+  expect([bytes, total]).toEqual([1100, 3100]);
+  expect(rate).toBeGreaterThan(500);
+  wait(10_000);
+  expect(downloads.state().rate).toBeUndefined();
+});
+
+it("shows no amount and no speed for files out of the browser's cache", () => {
+  const { downloads, wait } = setup();
+  for (const url of ["/assets/station/hull.glb", "/assets/crew/r1/body.glb"])
+    downloads.begin(url);
+  wait(50);
+  downloads.end("/assets/station/hull.glb", 0, 1000);
+  // Asked again and still good: an answer without the file.
+  downloads.end("/assets/crew/r1/body.glb", 300, 2000);
+  wait(700);
+  expect(downloads.state()).toEqual({
+    bytes: 0,
+    total: undefined,
+    rate: undefined,
+    waiting: [],
+    failed: undefined,
+  });
+});
+
+it("knows the parts of the program that the browser loads, and names a failed file", () => {
+  const { downloads } = setup(list, ["https://x/assets/crew/r1/body.glb"]);
+  downloads.begin("/assets/station/hull.glb");
+  downloads.fail("/assets/station/hull.glb");
+  expect(downloads.state()).toMatchObject({
+    waiting: ["/assets/crew/r1/body.glb"],
+    failed: "/assets/station/hull.glb",
+  });
+  downloads.end("https://x/assets/crew/r1/body.glb", 2100, 2000);
+  downloads.end("/assets/station/hull.glb", 1100, 1000);
+  expect(downloads.state()).toMatchObject({ waiting: [], failed: undefined });
+});

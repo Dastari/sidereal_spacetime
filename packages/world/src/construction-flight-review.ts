@@ -12,6 +12,7 @@ import { requireGrant } from "./construction";
 import { clearAim } from "./combat";
 import { leaveReview } from "./construction-instances";
 import { resolveShipFlightDefinition } from "./construction-flight-resolver";
+import { shipMotionOf } from "./ship-motion";
 type ReviewRow = Infer<typeof constructionFlightReview.rowType>;
 export type ConstructionFlightReviewContext = Omit<
   ConstructionPilotContext,
@@ -49,7 +50,7 @@ function standing(
 }
 function ship(ctx: ConstructionFlightReviewContext, id: string) {
   const s = ctx.db.ship.id.find(id),
-    motion = ctx.db.shipWorldMotion.shipId.find(id);
+    motion = shipMotionOf(ctx.db, id);
   if (!s || !motion) throw Error("Preserved shared ship motion required");
   return {
     id: s.id,

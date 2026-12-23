@@ -1,3 +1,5 @@
+import { MAP_PAPER } from "./kit/data/map-view";
+import { alpha, drawText } from "./kit/display/text";
 import type { Rect } from "./layout";
 import { type CanvasUI, palette as p } from "./toolkit";
 import type { FlightReading, Tab } from "./flight-diagnostics-model";
@@ -17,7 +19,7 @@ export function massOffset(r: FlightReading) {
       offset(f.cx - plan.cx, "port", "starboard"),
     ]
       .filter(Boolean)
-      .join("   /   ") || "Centred"
+      .join(", ") || "Centred"
   );
 }
 export function drawFlightHull(
@@ -41,11 +43,11 @@ export function drawFlightHull(
   c.beginPath();
   c.rect(r.x, r.y, r.w, r.h);
   c.clip();
-  c.fillStyle = "#021029";
+  c.fillStyle = MAP_PAPER;
   c.fillRect(r.x, r.y, r.w, r.h);
   const gap = Math.max(12, scale);
   c.beginPath();
-  c.strokeStyle = "#103055";
+  c.strokeStyle = alpha(p.line, 0.16);
   c.lineWidth = 0.8;
   for (let dx = 0; dx < r.w / 2; dx += gap)
     for (const s of [-1, 1]) {
@@ -58,7 +60,7 @@ export function drawFlightHull(
       c.lineTo(r.x + r.w, y + dy * s);
     }
   c.stroke();
-  c.strokeStyle = "#2c89b9";
+  c.strokeStyle = alpha(p.blue, 0.5);
   c.setLineDash([4, 5]);
   c.beginPath();
   c.moveTo(r.x, y);
@@ -75,14 +77,14 @@ export function drawFlightHull(
       );
       c.closePath();
     }
-    c.fillStyle = plate ? "#173965" : "#2a5a85";
+    c.fillStyle = alpha(plate ? p.muted : p.blue, 0.2);
     c.fill("evenodd");
-    c.strokeStyle = "#7cdbff";
+    c.strokeStyle = alpha(plate ? p.muted : p.blue, 0.7);
     c.lineWidth = 1.5;
     c.stroke();
     c.save();
     c.clip("evenodd");
-    c.strokeStyle = "#5597c3";
+    c.strokeStyle = alpha(p.blue, 0.22);
     c.lineWidth = 0.7;
     c.beginPath();
     for (let i = -Math.ceil(plan.length / 2); i <= plan.length / 2; i++) {
@@ -110,17 +112,17 @@ export function drawFlightHull(
     c.fillStyle = m.broken
       ? p.red
       : intensity > 0
-        ? "rgba(255,161,55," + (0.23 + 0.77 * intensity) + ")"
+        ? alpha(p.gold, 0.23 + 0.77 * intensity)
         : m.drive
           ? m.throttle > 0.001
             ? p.blue
-            : "#217fab"
+            : alpha(p.blue, 0.55)
           : m.weapon
-            ? "#bed5f1"
+            ? p.text
             : m.attach === "interior"
-              ? "#183555"
-              : "#789abe";
-    c.strokeStyle = "#081a35";
+              ? alpha(p.muted, 0.22)
+              : alpha(p.muted, 0.7);
+    c.strokeStyle = MAP_PAPER;
     c.lineWidth = 1;
     c.fillRect(u, v, w, h);
     c.strokeRect(u, v, w, h);
@@ -128,11 +130,11 @@ export function drawFlightHull(
       const radius = Math.min(w, h) * 0.36;
       c.beginPath();
       c.arc(u + w / 2, v + h / 2, radius, 0, 2 * Math.PI);
-      c.fillStyle = "#0b2347";
+      c.fillStyle = MAP_PAPER;
       c.fill();
-      c.strokeStyle = "#d1faff";
+      c.strokeStyle = p.text;
       c.stroke();
-      c.fillStyle = "#85c5ea";
+      c.fillStyle = p.blue;
       for (const side of [-1, 1])
         c.fillRect(
           u + w / 2 + side * radius * 0.32 - 0.8,
@@ -141,21 +143,21 @@ export function drawFlightHull(
           h * 0.48,
         );
     } else if (m.drive && w > 6 && h > 7) {
-      c.fillStyle = "#072549";
+      c.fillStyle = MAP_PAPER;
       for (let j = 3; j < h - 1; j += 4) c.fillRect(u + 2, v + j, w - 4, 1.6);
       c.fillStyle = p.blue;
       c.fillRect(u + 1, v + h - 2, w - 2, 1.5);
     } else if (w > 8 && h > 8) {
-      c.strokeStyle = "#a7daff85";
+      c.strokeStyle = alpha(p.text, 0.4);
       c.strokeRect(u + 2, v + 2, w - 4, h - 4);
     }
   }
-  const size = compact ? 11 : 14;
+  const size = compact ? 12 : 14;
   for (const [i, label] of [
-    "FORWARD",
-    "REVERSE",
-    "PORT",
-    "STARBOARD",
+    "Forward",
+    "Reverse",
+    "Port",
+    "Starboard",
   ].entries()) {
     const dx = i === 2 ? -1 : i === 3 ? 1 : 0,
       dy = i === 0 ? -1 : i === 1 ? 1 : 0;
@@ -177,7 +179,7 @@ export function drawFlightHull(
     c.lineTo(-tip, -tip * 0.63);
     c.fill();
     c.restore();
-    c.textAlign = dx ? "center" : "left";
+    const align = dx ? "center" : "left";
     const tx = dx ? x + dx * r.w * 0.37 : x + 14,
       ty = dx
         ? y - 2 * size - 8
@@ -185,15 +187,12 @@ export function drawFlightHull(
           ? r.y + 10
           : r.y + r.h - 2 * size - 17;
     const width = r.w * (dx ? 0.245 : 0.38);
-    ui.text(label, tx, ty, size, tone, width);
-    ui.text(
-      f ? force(f.force[i]) : "—",
-      tx,
-      ty + size + 3,
-      size + 1,
-      p.text,
+    drawText(ui, label, tx, ty, { size, color: tone, width, align });
+    drawText(ui, f ? force(f.force[i]) : "—", tx, ty + size + 3, {
+      size: size + 1,
       width,
-    );
+      align,
+    });
   }
   function marker(u: number, v: number, tone: string, radius: number) {
     c.beginPath();
@@ -201,14 +200,14 @@ export function drawFlightHull(
     c.lineTo(u + radius, v);
     c.moveTo(u, v - radius);
     c.lineTo(u, v + radius);
-    c.strokeStyle = "#031328";
+    c.strokeStyle = MAP_PAPER;
     c.lineWidth = 4;
     c.stroke();
     c.strokeStyle = tone;
     c.lineWidth = 2;
     c.stroke();
   }
-  marker(x, y, "#a6fcff", 9);
+  marker(x, y, p.blue, 9);
   if (f) {
     const u = X(f.cx),
       v = Y(f.cy);
@@ -217,17 +216,17 @@ export function drawFlightHull(
     c.beginPath();
     c.arc(u, v, 8, 0, Math.PI * 2);
     c.stroke();
-    c.textAlign = "left";
-    c.fillStyle = "#021029";
+    c.fillStyle = MAP_PAPER;
     c.fillRect(u + 13, v - 10, 38, 20);
-    ui.text("COM", u + 17, v - 7, 13, p.gold);
+    drawText(ui, "CoM", u + 17, v - 7, { size: 13, color: p.gold });
   }
-  c.textAlign = "left";
+  const legend = (text: string, y: number, color: string) =>
+    drawText(ui, text, r.x + 10, y, { size: 13, color, width: r.w * 0.44 });
   if (!compact) {
-    ui.text("MASS OFFSET", r.x + 10, r.y + 11, 12, p.muted);
-    ui.text(massOffset(data), r.x + 10, r.y + 29, 13, p.text, r.w * 0.46);
+    legend("Mass offset", r.y + 10, p.muted);
+    legend(massOffset(data), r.y + 28, p.text);
   }
-  ui.text("+  Centre of mass", r.x + 9, r.y + r.h - 39, 12, p.gold, r.w * 0.46);
-  ui.text("+  Hull centre", r.x + 9, r.y + r.h - 21, 12, p.blue, r.w * 0.46);
+  legend("+  Centre of mass", r.y + r.h - 42, p.gold);
+  legend("+  Hull centre", r.y + r.h - 23, p.blue);
   c.restore();
 }

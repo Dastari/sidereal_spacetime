@@ -48,6 +48,9 @@ export interface ShipTheme {
   plume: [number, number, number];
   /** Pattern band on large outer plates; only some factions have one. */
   pattern?: SurfacePattern;
+  /** Only the faction's own ships and issue wear it and show its emblem. Players
+   * cannot choose them. */
+  reserved?: true;
 }
 
 const PBR: Record<
@@ -291,6 +294,7 @@ export const SHIP_THEMES: Record<ShipThemeId, ShipTheme> = {
       inkOnDark: [0.855, 0.88, 0.913],
       inkOnLight: [0.007, 0.0103, 0.0222],
       defaultEmblem: "lamp",
+      reserved: true,
       plume: [0.55, 0.72, 1.0],
       pattern: {
         kind: "checker",
@@ -302,5 +306,27 @@ export const SHIP_THEMES: Record<ShipThemeId, ShipTheme> = {
     },
   ),
 };
+
+/** Themes that a player may choose, and the one that is chosen already. */
+export const offeredThemes = (current?: ShipThemeId) =>
+  (Object.keys(SHIP_THEMES) as ShipThemeId[]).filter(
+    (id) => id === current || !SHIP_THEMES[id].reserved,
+  );
+
+const RESERVED_EMBLEMS: ReadonlySet<EmblemId> = new Set(
+  Object.values(SHIP_THEMES)
+    .filter(({ reserved }) => reserved)
+    .map(({ defaultEmblem }) => defaultEmblem),
+);
+/** Does a ship show a faction's reserved paint or emblem? */
+export const wearsReservedLivery = (ship: {
+  theme: ShipThemeId;
+  markings: { emblem: EmblemId };
+}) =>
+  !!SHIP_THEMES[ship.theme]?.reserved ||
+  RESERVED_EMBLEMS.has(ship.markings.emblem);
+/** The emblems out of `all` that a player may choose, and the present one. */
+export const offeredEmblems = (all: readonly EmblemId[], current?: EmblemId) =>
+  all.filter((id) => id === current || !RESERVED_EMBLEMS.has(id));
 
 export const shipTheme = (id: ShipThemeId): ShipTheme => SHIP_THEMES[id];

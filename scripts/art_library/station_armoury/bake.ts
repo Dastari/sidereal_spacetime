@@ -30,6 +30,7 @@ import {
   type InventoryDefinition,
 } from "@sidereal/content/inventory";
 import { armouryLooks, type ArmouryLook } from "@sidereal/content/gear-sets";
+import { wornModel } from "@sidereal/content/item-models";
 import { DRONES, type DroneType } from "@sidereal/sim/drones";
 import {
   flightlinePaint,
@@ -38,6 +39,7 @@ import {
 import { studyMaterials } from "../../../packages/render/src/crew/crew-study-materials";
 import { createVoxelCrewVisual } from "../../../packages/render/src/crew/voxel-crew";
 import { createVoxelCrewOutfit } from "../../../packages/render/src/crew/voxel-crew-outfit";
+import { loadWornItem } from "../../../packages/render/src/crew/worn-item-view";
 import { studyItemPalette } from "../../../packages/render/src/crew/voxel-held-item";
 import { createVoxelItemVisual } from "../../../packages/render/src/equipment/voxel-items";
 import { groundItemMeshUrl } from "../../../packages/render/src/ground-items";
@@ -188,6 +190,11 @@ async function thing(d: InventoryDefinition) {
     if (CREW_STUDY.items[key])
       visual.setPalette(studyItemPalette({} as never, visual.item));
     done = () => visual.dispose();
+  } else if (wornModel(d)) {
+    // The field pack: the part that is worn, in the colours it has by itself.
+    const { asset, root } = await loadWornItem(scene, d, wornModel(d)!);
+    root.parent = place;
+    done = () => asset.dispose();
   } else {
     const url = groundItemMeshUrl(d);
     if (!url) return undefined;
