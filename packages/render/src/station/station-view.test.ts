@@ -331,6 +331,31 @@ it("draws the outside only for people who are not in it", () => {
   engine.dispose();
 });
 
+it("changes to the far version before the largest zoom, and back only well after", () => {
+  const { scene, engine } = setup(),
+    camera = new FreeCamera("c", new Vector3(110, 200, -70), scene),
+    outside = createStationExteriors(scene, { glassFadeMs: 0 }),
+    pose = { ...KEYSTONE, x: 0, y: 0, heading: 0 };
+  camera.fov = 0.5;
+  const widest = 650;
+  // Half the height of the view, metres, on a screen of 1080 lines.
+  const far = (zoom: number) => {
+    camera.position.y = zoom / Math.tan(camera.fov / 2);
+    camera.computeWorldMatrix();
+    outside.update([pose], { x: 0, y: 0 }, undefined, camera, 1080);
+    return !!scene.getMeshByName("station-exterior:far")?.isEnabled(false);
+  };
+  while (!scene.getMeshByName("station-exterior:far")) far(300);
+  let out = 300,
+    back = widest;
+  while (!far(out)) out += 5;
+  expect(out).toBeLessThan(widest - 50);
+  while (far(back)) back -= 5;
+  expect(back).toBeLessThan(out - 50);
+  outside.dispose();
+  engine.dispose();
+});
+
 it("lets the roof of a hangar fade over the bay, and come back the same way", () => {
   const { scene, engine } = setup(),
     camera = new FreeCamera("c", new Vector3(110, 200, -70), scene),

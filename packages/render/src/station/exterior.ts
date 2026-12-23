@@ -68,8 +68,10 @@ export interface StationRoofField {
   width: number;
   depth: number;
 }
-/** Below this size on screen a station is drawn as its far version. */
-const FAR_PX = 90;
+/** Below this size on screen a station is drawn as its far version; it has to be
+ * a good deal larger again before the near one comes back. */
+const FAR_PX = 130,
+  NEAR_PX = FAR_PX * 1.15;
 /** Of a frame, for the outside of the station the player is in, and for the far
  * version of others. */
 const BUILD_SLICE_MS = 3;
@@ -745,8 +747,7 @@ export function createStationExteriors(
         );
         const px = projectedRadiusPx(radius, distance, camera.fov, heightPx),
           far =
-            !!built.far &&
-            px < (built.far.isEnabled(false) ? FAR_PX * 1.15 : FAR_PX);
+            !!built.far && px < (built.far.isEnabled(false) ? NEAR_PX : FAR_PX);
         if (built.near.isEnabled(false) === far || !known) {
           built.near.setEnabled(!far);
           built.far?.setEnabled(far);
