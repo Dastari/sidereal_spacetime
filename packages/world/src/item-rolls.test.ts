@@ -117,6 +117,9 @@ test(
         itemLevel: 30,
         statsJson: gun.statsJson,
         makerName: "",
+        // An older weapon has no marks and no skins.
+        mark: 0,
+        skin: "",
       },
     ]);
     const bob = world.connectDevPlayer("bob-rolls");

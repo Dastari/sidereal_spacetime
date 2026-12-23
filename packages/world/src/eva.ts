@@ -2571,6 +2571,7 @@ export function visibleEvaBodies(ctx: ReadContext) {
           visibleEquipment(
             ctx.db.inventoryItem.by_character.filter(body.characterId),
             itemDefinitions(ctx).find,
+            ctx.db,
           ),
         ),
         aimActive,

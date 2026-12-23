@@ -375,6 +375,7 @@ import * as itemEffects from "./item-effects";
 import * as itemEffectTables from "./item-effect-tables";
 import { stepItemEffects } from "./item-effect-steps";
 import * as itemRolls from "./item-rolls";
+import { setItemLook } from "./gun-looks";
 import { resyncItemDefinitions } from "./item-definition-resync";
 import {
   contentDefinitionHead,
@@ -3178,6 +3179,19 @@ export const operatorIssueRolledItem = db.reducer(
     quality: t.string(),
   },
   itemRolls.issueRolledItem,
+);
+/** Operator-only: another mark and skin for one rolled gun. Looks only. */
+export const operatorSetItemLook = db.reducer(
+  {
+    operationId: t.string(),
+    dryRun: t.bool(),
+    itemId: t.string(),
+    /** 1 to 4. */
+    mark: t.u8(),
+    /** A faction that carries this gun; empty for its own colours. */
+    skin: t.string(),
+  },
+  setItemLook,
 );
 /** Operator-only: fails, and names the items, when a roll does not match its seed. */
 export const operatorCheckItemRolls = db.reducer({}, itemRolls.checkItemRolls);
