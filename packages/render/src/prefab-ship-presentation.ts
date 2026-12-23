@@ -15,6 +15,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { helmDetail } from "./prefab-ship/helm-detail";
 import { createShipShutters } from "./prefab-ship/shutters";
+import { createShipCovers } from "./prefab-ship/ship-covers";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
@@ -54,6 +55,8 @@ export interface PrefabShipViewHandle {
   updateSystems: ReturnType<typeof shipSystems>;
   /** How far its rooms have fallen to the low blue light, 0 to 1. */
   darkRooms?(): number;
+  /** The covers fitted over its outside parts (`visible_ship_covers`). Says if the picture changed. */
+  setCovers?(kinds: string): boolean;
   /** Animate door leaves (airlock outer door from the EVA cycle, interior doors on approach). */
   updateDoors(input: import("./prefab-ship/doors").DoorUpdate): void;
   /** Wall button lights and press flashes by button device id (ship logic). */
@@ -469,6 +472,13 @@ export async function loadPrefabShipPresentation(
       },
     );
     cleanups.push(() => shutters.dispose());
+    const covers = createShipCovers(scene, view.root, doc, catalog, {
+      view: interior ? "deck" : "flight",
+      // They hide the glow behind them like every other part of the hull.
+      onMeshes: () => adapt(),
+      onError: (error) => console.warn("ship covers unavailable", error),
+    });
+    cleanups.push(() => covers.dispose());
     const handle: PrefabShipViewHandle = {
       updateSystems(state, now, reduced) {
         const changed = systems(state, now, reduced, interior);
@@ -476,6 +486,7 @@ export async function loadPrefabShipPresentation(
         if (!interior) shutters.update(controls.dark ?? 0);
         return changed;
       },
+      setCovers: (kinds) => covers.set(kinds),
       darkRooms: () => controls.darkRooms ?? 0,
       setFlightScale: detail?.update,
       setDormant(dormant) {
@@ -535,6 +546,7 @@ export async function loadPrefabShipPresentation(
         interior = next;
         view.setView(next ? "deck" : "flight");
         doors.setView(next ? "deck" : "flight");
+        covers.setView(next ? "deck" : "flight");
         panels.setView(next ? "deck" : "flight");
         adapt();
         notifySceneViewTransition(scene, next ? "view:deck" : "view:flight");

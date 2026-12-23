@@ -23,6 +23,7 @@ FIELD = "crew/field-items-r001"
 TEMPLATE = "ship-study/template-authored-r001"
 COMPONENTS = "ship-components/r004"
 LOCAL = "ship-components/r005"
+COVERS = "ship-components/covers-r001"
 OBJECTS = "ship-objects/r001"
 FREIGHT = "ship-objects/freight-r001"
 GRAMMAR = json.loads(
@@ -370,6 +371,9 @@ def classify(path, crew):
             "Storage" if kind == "cargo" else "Furniture",
             label(stem.removeprefix("shipyard.equipment.")),
         )
+    if path.is_relative_to(COVERS):
+        # Named after the part that the cover goes over.
+        return "Ship systems", "Covers", name
     if family == "ship-logic":
         return "Interiors", "Wall controls", name
     if family in {"planets", "voxels"}:
@@ -449,6 +453,8 @@ def replaced(path):
 
 
 def include(path):
+    if path.startswith(COVERS + "/"):
+        return True
     # Use the active heads, newest body study and full-detail visual meshes.
     if path.startswith(
         (
