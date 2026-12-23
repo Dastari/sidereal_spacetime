@@ -261,6 +261,42 @@ it("draws every stair, lift and hoist at rest for a view from outside", () => {
   engine.dispose();
 });
 
+it.each([0, 1, 2, 3, 4, 5, 6, 7])(
+  "shows the sign of a lift on every deck, camera at %i eighths of a turn",
+  (eighth) => {
+    const { station, ways } = world(),
+      turn = (eighth * Math.PI) / 4,
+      camera: [number, number] = [Math.cos(turn), Math.sin(turn)],
+      links = stationKitLinks(kit, camera),
+      without: string[] = [];
+    for (const { id, kind, rect, stops } of ways.plan.links)
+      for (const { deck } of /lift$/.test(kind) ? stops : []) {
+        const geometry = createStationGeometry(0);
+        links[kind](geometry, {
+          w: rect[2] - rect[0],
+          d: rect[3] - rect[1],
+          from: 0,
+          to: 5,
+          at: 0,
+          of: { plan: ways.plan, station, id, deck },
+        });
+        // The frame of a sign shines: two lines across and two upright ones,
+        // all of one length that nothing else of a lift has.
+        const facing = geometry.glows.filter(({ u, v, round }) => {
+          const [wide, high] = [Math.hypot(...u), Math.hypot(...v)];
+          if (round || Math.abs(Math.max(wide, high) - 0.484) > 1e-6) return;
+          // Shines to u x v; in the scene the station's Y is -Z.
+          const out = [u[1] * v[2] - u[2] * v[1], u[0] * v[1] - u[1] * v[0]];
+          return (
+            (out[0]! * camera[0] - out[1]! * camera[1]) / (wide * high) > 0.4
+          );
+        });
+        if (facing.length < 4) without.push(`${id} on deck ${deck}`);
+      }
+    expect(without).toEqual([]);
+  },
+);
+
 it(
   "lets the stair down fall into the dark, seen from the deck above",
   () => {

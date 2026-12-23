@@ -25,6 +25,9 @@ mesh = kit("mesh")
 structure = kit("structure")
 import bmesh  # noqa: E402
 from mathutils import Matrix, Vector  # noqa: E402
+from mathutils.geometry import tessellate_polygon  # noqa: E402
+from pack import triangles  # noqa: E402
+from planes import part_planes  # noqa: E402
 from sides import INSIDE, outline, seal  # noqa: E402
 
 fillet, Piece, SLOTS = mesh.fillet, mesh.Piece, mesh.SLOTS
@@ -255,6 +258,19 @@ REAR = {
 }
 
 
+# Boxes a body meets and climbs over that follow the shape as it is drawn, metres in the game: (x0, y0, x1, y1, height).
+def couch(w, back, high, seat=0.31):
+    return [[-w / 2, -0.5, w / 2, back, seat], [-w / 2, back, w / 2, 0.5, high]]
+
+
+SOLID = {
+    "seat.row.2": couch(2, 0.16, 0.78), "seat.row.3": couch(3, 0.16, 0.78), "booth.seat": couch(2, 0.16, 0.95),
+    "bed.medical": [[-0.5, -1.1, 0.5, 0.4, 0.6], [-0.5, 0.4, 0.5, 1.1, 1.05]],
+    "kitchen.prep.2": [[-1, -0.4, 1, 0.4, 1.05]], "planter.box.1": [[-0.5, -0.5, 0.5, 0.5, 0.72]],
+    "planter.box.2": [[-1, -0.5, 1, 0.5, 0.72]], "bench.2": [[-1, -0.4, 1, 0.4, 0.3]], "console.end": [[-0.5, -0.6, 0.5, 0.6, 0.84]],
+}
+
+
 def rear(p, x0, z0, x1, z1, y):
     """A finished back: a screwed plate and slots for the warm air, flat, so that it takes no depth."""
     w = x1 - x0
@@ -283,6 +299,11 @@ def fitting(name, size, note, group, paint="faction"):
                 seal(p)
             if of := lowered(name):
                 lower(p, of)
+            if name in SOLID:
+                p.solid(*SOLID[name])
+            for _ in range(6):  # a lifted surface may meet the next one
+                if not part_planes(p, lambda points: triangles(points, tessellate_polygon)):
+                    break
             return p
 
         make.paint, make.group = paint, group

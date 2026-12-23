@@ -17,6 +17,7 @@ import type { Rect } from "./layout";
 import { createWindowManager } from "./window-manager";
 
 const FRONT = 48;
+const TILE_LEAST = 72;
 /** Six quick things on one small panel: press a product, press Buy. */
 export function createKioskWindow(read: () => ShopView, actions: ShopActions) {
   let owner: CanvasUI | undefined;
@@ -84,7 +85,7 @@ export function createKioskWindow(read: () => ShopView, actions: ShopActions) {
   }
   function paint(ui: CanvasUI, r: Rect) {
     const view = read();
-    drawShopFront(
+    const front = drawShopFront(
       ui,
       { x: r.x, y: r.y, w: r.w, h: FRONT },
       view,
@@ -93,12 +94,16 @@ export function createKioskWindow(read: () => ShopView, actions: ShopActions) {
     );
     const buyH = controlHeight(ui, "lg");
     const goods = view.goods;
-    const columns = 3;
-    const rows = Math.max(1, Math.ceil(goods.length / columns));
-    const top = r.y + FRONT + 8;
+    const top = r.y + front + 8;
     const bottom = r.y + r.h - buyH - 34;
+    // A phone held sideways has no height for two rows of products, but room for one long one.
+    const columns =
+      bottom - top < TILE_LEAST * 2 + 8 && r.w >= 480
+        ? Math.max(3, goods.length)
+        : 3;
+    const rows = Math.max(1, Math.ceil(goods.length / columns));
     const w = (r.w - 8 * (columns - 1)) / columns;
-    const h = Math.max(72, (bottom - top - 8 * (rows - 1)) / rows);
+    const h = Math.max(TILE_LEAST, (bottom - top - 8 * (rows - 1)) / rows);
     const good = goods.find((g) => g.definition.id === chosen);
     const grid = tileNavigation(
       ui,
@@ -172,7 +177,7 @@ export function createKioskWindow(read: () => ShopView, actions: ShopActions) {
         manager = createWindowManager(ui);
       }
       const view = read();
-      const w = Math.min(460, ui.width - 16),
+      const w = Math.min(ui.height < 460 ? 620 : 460, ui.width - 16),
         h = Math.min(448, ui.height - 76);
       const rect = { x: (ui.width - w) / 2, y: 64, w, h };
       if (!manager.isOpen("kiosk")) manager.open("kiosk", rect);
