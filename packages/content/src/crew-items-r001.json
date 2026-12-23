@@ -483,11 +483,6 @@
           "half": [0.0625, 0.203125, 0.28125]
         }
       ],
-      "files": {
-        "lod0": "pistol.glb",
-        "lod1": "pistol.lod1.glb",
-        "icon": "icons/pistol.png"
-      },
       "notes": "",
       "grid": {
         "width": 3,
@@ -595,11 +590,6 @@
           "half": [0.078125, 0.21875, 0.3125]
         }
       ],
-      "files": {
-        "lod0": "smg.glb",
-        "lod1": "smg.lod1.glb",
-        "icon": "icons/smg.png"
-      },
       "notes": "",
       "grid": {
         "width": 3,
@@ -726,11 +716,6 @@
           "half": [0.0625, 0.078125, 0.09375]
         }
       ],
-      "files": {
-        "lod0": "compact-carbine.glb",
-        "lod1": "compact-carbine.lod1.glb",
-        "icon": "icons/compact-carbine.png"
-      },
       "notes": "",
       "grid": {
         "width": 4,
@@ -862,11 +847,6 @@
           "half": [0.0625, 0.078125, 0.078125]
         }
       ],
-      "files": {
-        "lod0": "rifle.glb",
-        "lod1": "rifle.lod1.glb",
-        "icon": "icons/rifle.png"
-      },
       "notes": "",
       "grid": {
         "width": 4,
@@ -992,11 +972,6 @@
           "half": [0.0625, 0.125, 0.109375]
         }
       ],
-      "files": {
-        "lod0": "shotgun.glb",
-        "lod1": "shotgun.lod1.glb",
-        "icon": "icons/shotgun.png"
-      },
       "notes": "",
       "grid": {
         "width": 4,
@@ -1123,11 +1098,6 @@
           "half": [0.09375, 0.09375, 0.125]
         }
       ],
-      "files": {
-        "lod0": "heavy-gun.glb",
-        "lod1": "heavy-gun.lod1.glb",
-        "icon": "icons/heavy-gun.png"
-      },
       "notes": "Hip-carried heavy stance: r003 HEAVY_WEAPON profile is not on main; RIFLE used until ported.",
       "grid": {
         "width": 4,
@@ -1248,11 +1218,6 @@
           "half": [0.0625, 0.109375, 0.109375]
         }
       ],
-      "files": {
-        "lod0": "beam-rifle.glb",
-        "lod1": "beam-rifle.lod1.glb",
-        "icon": "icons/beam-rifle.png"
-      },
       "notes": "",
       "grid": {
         "width": 4,
@@ -1373,11 +1338,6 @@
           "half": [0.0625, 0.125, 0.09375]
         }
       ],
-      "files": {
-        "lod0": "rail-rifle.glb",
-        "lod1": "rail-rifle.lod1.glb",
-        "icon": "icons/rail-rifle.png"
-      },
       "notes": "",
       "grid": {
         "width": 4,
@@ -1462,11 +1422,6 @@
           "half": [0.09375, 0.1875, 0.203125]
         }
       ],
-      "files": {
-        "lod0": "stun-gun.glb",
-        "lod1": "stun-gun.lod1.glb",
-        "icon": "icons/stun-gun.png"
-      },
       "notes": "",
       "grid": {
         "width": 2,
@@ -1543,11 +1498,6 @@
           "half": [0.0625, 0.0625, 0.328125]
         }
       ],
-      "files": {
-        "lod0": "baton.glb",
-        "lod1": "baton.lod1.glb",
-        "icon": "icons/baton.png"
-      },
       "notes": "",
       "grid": {
         "width": 3,
@@ -1608,11 +1558,6 @@
           "half": [0.0625, 0.09375, 0.0625]
         }
       ],
-      "files": {
-        "lod0": "grenade.glb",
-        "lod1": "grenade.lod1.glb",
-        "icon": "icons/grenade.png"
-      },
       "notes": "",
       "grid": {
         "width": 1,
@@ -1699,11 +1644,6 @@
           "half": [0.0625, 0.265625, 0.21875]
         }
       ],
-      "files": {
-        "lod0": "medgun.glb",
-        "lod1": "medgun.lod1.glb",
-        "icon": "icons/medgun.png"
-      },
       "notes": "",
       "grid": {
         "width": 2,
@@ -1766,11 +1706,6 @@
           "half": [0.1875, 0.171875, 0.0625]
         }
       ],
-      "files": {
-        "lod0": "medkit.glb",
-        "lod1": "medkit.lod1.glb",
-        "icon": "icons/medkit.png"
-      },
       "notes": "",
       "grid": {
         "width": 2,
@@ -1839,11 +1774,6 @@
           "half": [0.09375, 0.109375, 0.359375]
         }
       ],
-      "files": {
-        "lod0": "utility-cutter.glb",
-        "lod1": "utility-cutter.lod1.glb",
-        "icon": "icons/utility-cutter.png"
-      },
       "notes": "",
       "grid": {
         "width": 3,
@@ -1928,11 +1858,6 @@
           "half": [0.0625, 0.21875, 0.25]
         }
       ],
-      "files": {
-        "lod0": "repair-tool.glb",
-        "lod1": "repair-tool.lod1.glb",
-        "icon": "icons/repair-tool.png"
-      },
       "notes": "",
       "grid": {
         "width": 2,
@@ -2003,11 +1928,6 @@
           "half": [0.0625, 0.21875, 0.25]
         }
       ],
-      "files": {
-        "lod0": "welder.glb",
-        "lod1": "welder.lod1.glb",
-        "icon": "icons/welder.png"
-      },
       "notes": "",
       "grid": {
         "width": 2,
@@ -2083,11 +2003,6 @@
           "half": [0.078125, 0.203125, 0.234375]
         }
       ],
-      "files": {
-        "lod0": "multi-tool.glb",
-        "lod1": "multi-tool.lod1.glb",
-        "icon": "icons/multi-tool.png"
-      },
       "notes": "",
       "grid": {
         "width": 2,
@@ -2207,11 +2122,6 @@
           "half": [0.0625, 0.09375, 0.125]
         }
       ],
-      "files": {
-        "lod0": "mining-drill.glb",
-        "lod1": "mining-drill.lod1.glb",
-        "icon": "icons/mining-drill.png"
-      },
       "notes": "Two-handed hip tool; drives the RIFLE aim profile until a heavy-tool profile lands on main.",
       "grid": {
         "width": 3,
@@ -2282,11 +2192,6 @@
           "half": [0.03125, 0.140625, 0.328125]
         }
       ],
-      "files": {
-        "lod0": "wrench.glb",
-        "lod1": "wrench.lod1.glb",
-        "icon": "icons/wrench.png"
-      },
       "notes": "",
       "grid": {
         "width": 3,
@@ -2370,11 +2275,6 @@
           "half": [0.078125, 0.21875, 0.109375]
         }
       ],
-      "files": {
-        "lod0": "scanner.glb",
-        "lod1": "scanner.lod1.glb",
-        "icon": "icons/scanner.png"
-      },
       "notes": "",
       "grid": {
         "width": 1,
@@ -2445,11 +2345,6 @@
           "half": [0.0625, 0.1875, 0.1875]
         }
       ],
-      "files": {
-        "lod0": "sample-scanner.glb",
-        "lod1": "sample-scanner.lod1.glb",
-        "icon": "icons/sample-scanner.png"
-      },
       "notes": "",
       "grid": {
         "width": 2,
@@ -2519,11 +2414,6 @@
           "half": [0.1875, 0.109375, 0.03125]
         }
       ],
-      "files": {
-        "lod0": "data-pad.glb",
-        "lod1": "data-pad.lod1.glb",
-        "icon": "icons/data-pad.png"
-      },
       "notes": "",
       "grid": {
         "width": 2,
@@ -2591,11 +2481,6 @@
           "half": [0.125, 0.21875, 0.140625]
         }
       ],
-      "files": {
-        "lod0": "shield-emitter.glb",
-        "lod1": "shield-emitter.lod1.glb",
-        "icon": "icons/shield-emitter.png"
-      },
       "notes": "",
       "grid": {
         "width": 1,
@@ -2662,11 +2547,6 @@
           "half": [0.0625, 0.0625, 0.15625]
         }
       ],
-      "files": {
-        "lod0": "flashlight.glb",
-        "lod1": "flashlight.lod1.glb",
-        "icon": "icons/flashlight.png"
-      },
       "notes": "",
       "grid": {
         "width": 2,
@@ -2743,11 +2623,6 @@
           "half": [0.078125, 0.171875, 0.265625]
         }
       ],
-      "files": {
-        "lod0": "grapple.glb",
-        "lod1": "grapple.lod1.glb",
-        "icon": "icons/grapple.png"
-      },
       "notes": "",
       "grid": {
         "width": 2,
@@ -2830,11 +2705,6 @@
           "half": [0.125, 0.09375, 0.09375]
         }
       ],
-      "files": {
-        "lod0": "drone.glb",
-        "lod1": "drone.lod1.glb",
-        "icon": "icons/drone.png"
-      },
       "notes": "",
       "grid": {
         "width": 1,
@@ -2891,11 +2761,6 @@
           "half": [0.25, 0.1875, 0.1875]
         }
       ],
-      "files": {
-        "lod0": "cargo-box.glb",
-        "lod1": "cargo-box.lod1.glb",
-        "icon": "icons/cargo-box.png"
-      },
       "notes": "",
       "grid": {
         "width": 2,
@@ -2957,11 +2822,6 @@
           "half": [0.1875, 0.234375, 0.0625]
         }
       ],
-      "files": {
-        "lod0": "shield-pack.glb",
-        "lod1": "shield-pack.lod1.glb",
-        "icon": "icons/shield-pack.png"
-      },
       "notes": "Worn on socket.back: grip socket is the mounting face centre, -Y outward.",
       "grid": {
         "width": 2,

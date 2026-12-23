@@ -9,6 +9,7 @@ export const STATION_KIT_URLS = [
   "structure",
   "ways",
   "hull",
+  "facade",
   "roof",
   "docks",
   "services",
