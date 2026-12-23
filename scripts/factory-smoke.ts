@@ -141,7 +141,8 @@ export async function factorySmoke(
     assert.equal(db.visibleFactoryLines.count(), 0n, "seen from another deck");
 
     // Nobody is near for a while; then somebody comes.
-    await sleep(20_000);
+    // The first ingot is in its crate after 21 seconds.
+    await sleep(26_000);
     put(9.5, -1);
     const line = () => db.visibleFactoryLines.id.find(lineId);
     await wait(() => !!line(), "the line in view");
