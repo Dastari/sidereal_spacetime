@@ -554,6 +554,8 @@ import * as stationCargoTables from "./station-cargo-tables";
 import { isShipClamped } from "./station-berths";
 import * as drones from "./drones";
 import * as droneTables from "./drones-tables";
+import * as stationSight from "./station-sight";
+import * as stationSightTables from "./station-sight-tables";
 import * as armoury from "./armoury";
 import * as armouryTables from "./armoury-tables";
 import * as factoryLines from "./factory-lines";
@@ -991,6 +993,8 @@ const db = schema(
     droneBoard: droneTables.droneBoard,
     arenaFighter: droneTables.arenaFighter,
     watchPerson: droneTables.watchPerson,
+    stationNotice: stationSightTables.stationNotice,
+    stationCameraFault: stationSightTables.stationCameraFault,
     armouryCopy: armouryTables.armouryCopy,
     armouryRounds: armouryTables.armouryRounds,
     stationDoorState: stationWaysTables.stationDoorState,
@@ -4481,6 +4485,17 @@ export const visibleDrones = db.view(
   { name: "visible_drones", public: true },
   t.array(droneTables.droneProjection),
   auth.gameView(drones.visibleDrones),
+);
+// Who has noticed the player, and cameras that do not work (#728).
+export const ownStationNotices = db.view(
+  { name: "own_station_notices", public: true },
+  t.array(stationSightTables.stationNoticeProjection),
+  auth.gameView(stationSight.ownStationNotices),
+);
+export const visibleBrokenCameras = db.view(
+  { name: "visible_broken_cameras", public: true },
+  t.array(stationSightTables.brokenCameraProjection),
+  auth.gameView(stationSight.visibleBrokenCameras),
 );
 export const arenaBoard = db.view(
   { name: "arena_board", public: true },

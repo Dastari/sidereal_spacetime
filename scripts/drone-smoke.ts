@@ -480,6 +480,8 @@ async function alone() {
       `UPDATE character SET local_x = ${x}, local_y = ${y} WHERE id = '${id}'`,
     );
   if (process.argv[2] === "load") await load(client, wait, operator, put, host);
+  else if (process.argv[2] === "sight")
+    await sightLoad(client, wait, operator, put, host);
   else if (process.argv[2] === "factory") {
     // `factory again`: the station of an earlier run is still there.
     console.log(
@@ -503,36 +505,8 @@ async function alone() {
   process.exit(0);
 }
 
-/** Server time per world step, from its own counters, with and without drones. */
-async function load(
-  client: Client,
-  wait: Wait,
-  operator: Operator,
-  put: (id: string, x: number, y: number) => void,
-  host: string,
-) {
-  const players = await Promise.all(
-    Array.from({ length: 5 }, (_, i) =>
-      stationPlayer(client, wait, `Load ${i + 1}`),
-    ),
-  );
-  const home = [...players[0]!.c.db.visibleShipMotion.iter()].find(
-    (m) => m.shipId === players[0]!.actor().shipId,
-  )!;
-  placeKeystone(
-    operator,
-    home,
-    home.systemId,
-    players.map((p) => p.actor().id),
-  );
-  for (const p of players) {
-    await wait(() => p.c.db.visibleStations.count() > 0n, "station seen");
-    await subscribeArena(p, wait);
-    await arm(p, "carbine", wait);
-    await p.c.reducers.enterStation({
-      stationId: [...p.c.db.visibleStations.iter()][0]!.stationId,
-    });
-  }
+/** Prints the server's own counters for the world step over some seconds. */
+function stepMeter(host: string) {
   const read = async () => {
     const text = await (await fetch(host + "/v1/metrics")).text();
     const pick = (name: string, label = "") =>
@@ -563,7 +537,7 @@ async function load(
       ),
     };
   };
-  const measure = async (name: string, seconds: number) => {
+  return async (name: string, seconds: number) => {
     const a = await read();
     await sleep(seconds * 1000);
     const b = await read(),
@@ -590,6 +564,38 @@ async function load(
         .join("\n"),
     );
   };
+}
+/** Server time per world step, from its own counters, with and without drones. */
+async function load(
+  client: Client,
+  wait: Wait,
+  operator: Operator,
+  put: (id: string, x: number, y: number) => void,
+  host: string,
+) {
+  const players = await Promise.all(
+    Array.from({ length: 5 }, (_, i) =>
+      stationPlayer(client, wait, `Load ${i + 1}`),
+    ),
+  );
+  const home = [...players[0]!.c.db.visibleShipMotion.iter()].find(
+    (m) => m.shipId === players[0]!.actor().shipId,
+  )!;
+  placeKeystone(
+    operator,
+    home,
+    home.systemId,
+    players.map((p) => p.actor().id),
+  );
+  for (const p of players) {
+    await wait(() => p.c.db.visibleStations.count() > 0n, "station seen");
+    await subscribeArena(p, wait);
+    await arm(p, "carbine", wait);
+    await p.c.reducers.enterStation({
+      stationId: [...p.c.db.visibleStations.iter()][0]!.stationId,
+    });
+  }
+  const measure = stepMeter(host);
   put(players[0]!.actor().id, 110, 47.5);
   const spots = [
     [120, 47],
@@ -632,4 +638,73 @@ async function load(
   await measure("5 players fight 20 drones", 15);
   stop = true;
   await Promise.all(walking);
+}
+
+/** What watching costs (#728): two people with raised weapons, one before the
+ * Common Watch and the cameras of the Arrivals hall, one among 20 drones. */
+async function sightLoad(
+  client: Client,
+  wait: Wait,
+  operator: Operator,
+  put: (id: string, x: number, y: number) => void,
+  host: string,
+) {
+  const players = await Promise.all(
+      ["Hall", "Arena"].map((name) => stationPlayer(client, wait, name)),
+    ),
+    [hall, inArena] = players as [StationPlayer, StationPlayer];
+  const home = [...hall.c.db.visibleShipMotion.iter()].find(
+    (m) => m.shipId === hall.actor().shipId,
+  )!;
+  placeKeystone(
+    operator,
+    home,
+    home.systemId,
+    players.map((p) => p.actor().id),
+  );
+  for (const p of players) {
+    await wait(() => p.c.db.visibleStations.count() > 0n, "station seen");
+    await subscribeArena(p, wait);
+    await arm(p, "carbine", wait);
+    await p.c.reducers.enterStation({
+      stationId: [...p.c.db.visibleStations.iter()][0]!.stationId,
+    });
+  }
+  const measure = stepMeter(host);
+  put(hall.actor().id, 128, 117);
+  put(inArena.actor().id, 110, 47.5);
+  await sleep(1500);
+  await measure("weapons down, nobody watched", 10);
+  let raised = true;
+  const aiming = (async () => {
+    // A raised weapon stays raised only while the client says so.
+    for (let i = 0; raised; i++) {
+      await Promise.all(
+        players.map((p) =>
+          p.c.reducers
+            .setCombatAim({ active: true, angle: i / 9 })
+            .catch(() => {}),
+        ),
+      );
+      await sleep(250);
+    }
+  })();
+  await sleep(1500);
+  await measure("weapons raised, Watch and cameras", 10);
+  for (const droneType of ["scout", "trooper", "shield", "sniper", "brute"])
+    await inArena.c.reducers.spawnDrones({
+      ...order,
+      droneType,
+      count: 4,
+      level: 50,
+      behaviour: droneType === "sniper" ? "cover" : "hunt",
+      fire: "training",
+      returns: "after5",
+      armourId: "heavy",
+    });
+  put(inArena.actor().id, 122, 45);
+  await sleep(2500);
+  await measure("the same and 20 arena drones", 15);
+  raised = false;
+  await aiming;
 }

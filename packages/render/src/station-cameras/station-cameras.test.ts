@@ -1,0 +1,211 @@
+import { readFileSync } from "node:fs";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Scene } from "@babylonjs/core/scene";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { cameraEyes, cameraWatcher } from "@sidereal/sim/station-cameras";
+import { stationStructure } from "@sidereal/sim/station-structure";
+import { stationBeamModel } from "@sidereal/sim/station-walk";
+import { SIGHT, type Watcher } from "@sidereal/sim/watch-sight";
+import { expect, test } from "vitest";
+import type { DronePose } from "../station-drones/motion";
+import { createStationMaterials } from "../station/materials";
+import { createStationKit, readStationKitFile } from "../station-kit/kit-file";
+import { areaColour } from "./areas";
+import { attachStationCameras, droneEye, type WatchFrame } from "./index";
+import {
+  fanLight,
+  noticedNow,
+  seenMask,
+  shownAreas,
+  type OwnNotice,
+  type StationWatchState,
+} from "./shown";
+
+const station = stationStructure(KEYSTONE_PLAN.id, KEYSTONE_PLAN.revision)!,
+  eyes = cameraEyes(station),
+  street = eyes.get("cam-street-1")!;
+const notice = (more: Partial<OwnNotice> = {}): OwnNotice => ({
+  id: "n",
+  group: "security",
+  level: 0,
+  rate: 0.5,
+  atMs: 1_000,
+  seen: true,
+  alerted: false,
+  watcherId: "far",
+  watcherKind: "camera",
+  ...more,
+});
+const watch = (more: Partial<StationWatchState> = {}): StationWatchState => ({
+  notices: [],
+  broken: [],
+  conduct: {},
+  ...more,
+});
+const cam = (id: string, x: number): Watcher => ({
+  id,
+  kind: "camera",
+  x,
+  y: 0,
+  yaw: 0,
+});
+
+test("a floor stays calm until the player sneaks or is being noticed", () => {
+  const all = [cam("near", 5), cam("far", 60)],
+    ids = (state: StationWatchState, now = 1_500) =>
+      shownAreas(all, state, { x: 0, y: 0 }, now).map(
+        ({ watcher }) => watcher.id,
+      );
+  expect(ids(watch())).toEqual([]);
+  // Sneaking shows the eyes near by, and how little they see now.
+  expect(ids(watch({ conduct: { crouched: true } }))).toEqual(["near"]);
+  const [area] = shownAreas(
+    all,
+    watch({ conduct: { crouched: true } }),
+    { x: 0, y: 0 },
+    0,
+  );
+  expect(area!.reachM).toBeCloseTo(SIGHT.camera.rangeM / 2);
+  // Who notices is always shown, first, and only while it looks.
+  expect(ids(watch({ notices: [notice()] }))).toEqual(["far"]);
+  expect(ids(watch({ notices: [notice({ seen: false, level: 1 })] }))).toEqual(
+    [],
+  );
+  expect(
+    ids(watch({ notices: [notice()], conduct: { crouched: true } })),
+  ).toEqual(["far", "near"]);
+});
+
+test("attention runs on between two messages, and a slow clock hides nothing", () => {
+  expect(noticedNow(notice(), 2_000).level).toBeCloseTo(0.5);
+  expect(noticedNow(notice(), 2_000).stage).toBe("suspicious");
+  expect(noticedNow(notice({ level: 0.4 }), 0).level).toBeCloseTo(0.4);
+  const blue = areaColour({ level: 0, stage: "unaware" }),
+    amber = areaColour({ level: 1, stage: "suspicious" }),
+    red = areaColour({ level: 1, stage: "alerted" });
+  expect(blue[2]).toBeGreaterThan(blue[0]);
+  expect(amber[1]).toBeGreaterThan(red[1]);
+});
+
+test("the light ends where the eye ends, and right below a camera", () => {
+  const p = SIGHT.camera;
+  expect(fanLight(p, 14, 0, 0.5)).toBeGreaterThan(0.2);
+  expect(fanLight(p, 14, 1, 0.5)).toBe(0);
+  expect(fanLight(p, 14, 0, 1)).toBe(0);
+  expect(fanLight(p, 14, 0, (p.blindM - 0.05) / 14)).toBe(0);
+});
+
+test("walls cut the seen area of a camera", () => {
+  const beam = stationBeamModel(station, street.deck, { doors: new Set() })!,
+    mask = seenMask(
+      beam,
+      { ...street, kind: "camera" },
+      { from: street.yaw - 1.4, to: street.yaw + 1.4 },
+      14,
+      1.3,
+    );
+  const lit = mask.data.reduce((n, v) => n + v, 0) / mask.data.length;
+  expect(lit).toBeGreaterThan(0.2);
+  expect(lit).toBeLessThan(1);
+});
+
+test("cameras turn, go dark without power, hang when broken, and cost few draws", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  scene.useRightHandedSystem = true;
+  const root = new TransformNode("station", scene),
+    bytes = readFileSync(
+      new URL(
+        "../../../../assets/runtime/station/cameras-r001/cameras.glb",
+        import.meta.url,
+      ),
+    ),
+    kit = createStationKit(
+      readStationKitFile(
+        bytes.buffer.slice(
+          bytes.byteOffset,
+          bytes.byteOffset + bytes.byteLength,
+        ) as ArrayBuffer,
+      ),
+    ),
+    cameras = attachStationCameras(
+      scene,
+      root,
+      { station, materials: createStationMaterials(scene, station.plan) },
+      kit,
+    );
+  const frame = (more: Partial<WatchFrame> = {}): WatchFrame => ({
+    deck: street.deck,
+    floorM: 0,
+    at: { x: street.x + 3, y: street.y },
+    rooms: new Set([street.room]),
+    drones: [],
+    passages: () => ({ doors: new Set<string>() }),
+    nowMs: 1_000,
+    dt: 1,
+    far: false,
+    ...more,
+  });
+  const mesh = (name: string) =>
+      scene.meshes.find((m) => m.name === name && m.isEnabled()) as
+        Mesh | undefined,
+    areas = () =>
+      scene.meshes.filter((m) => m.name.startsWith("seen-area:")).length,
+    lamp = () => [
+      ...mesh(
+        "station camera lamp",
+      )!._thinInstanceDataStorage.instancesCount.toString(),
+    ];
+  expect(cameras.update(frame())).toBe(true);
+  const inRoom = [...eyes.values()].filter(({ room }) => room === street.room);
+  expect(lamp().join("")).toBe(String(inRoom.length));
+  expect(scene.meshes.filter((m) => m.isEnabled())).toHaveLength(3);
+  // Nothing new appears while they only turn.
+  expect(cameras.update(frame({ nowMs: 5_000 }))).toBe(false);
+  expect(cameraWatcher(street, 1_000).yaw).not.toBeCloseTo(
+    cameraWatcher(street, 5_000).yaw,
+  );
+  expect(areas()).toBe(0);
+  // Sneaking: light on the floor, one mesh for each eye near by.
+  const sneaking = watch({ conduct: { crouched: true } });
+  cameras.update(frame({ watch: sneaking }));
+  expect(areas()).toBe(1);
+  // A broken one sees nothing, so its light fades away.
+  const broken = watch({ conduct: { crouched: true }, broken: [street.id] });
+  cameras.update(frame({ watch: broken }));
+  cameras.update(frame({ watch: broken }));
+  expect(areas()).toBe(0);
+  // A drone on its round shows where it looks as well.
+  const drone = {
+    id: "d",
+    type: "trooper",
+    signal: "patrol",
+    x: street.x + 4,
+    y: street.y + 1,
+    yaw: 1,
+    wreck: false,
+    light: "calm",
+  } as DronePose;
+  expect(droneEye(drone)).toBe("patrol");
+  cameras.update(frame({ watch: broken, drones: [drone] }));
+  expect(areas()).toBe(1);
+  // The window hears of the strongest attention.
+  cameras.update(
+    frame({
+      watch: watch({
+        notices: [
+          notice(),
+          notice({ id: "m", level: 0.6, watcherKind: "patrol" }),
+        ],
+      }),
+    }),
+  );
+  expect(cameras.noticed()).toMatchObject({ by: "drone", seen: true });
+  cameras.update(frame({ deck: undefined }));
+  expect(cameras.noticed()).toBeUndefined();
+  cameras.dispose();
+  expect(areas()).toBe(0);
+  engine.dispose();
+});

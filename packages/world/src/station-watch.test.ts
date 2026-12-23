@@ -13,8 +13,13 @@ vi.mock("./auth", () => ({ requireGame: () => {} }));
 import { damageCharacter } from "./combat-damage";
 import { droneInRay, dronesNear, hitDrone, visibleDrones } from "./drones";
 import { beforeStationWalk, onStationLeave } from "./station-hooks";
-import { attackedPerson } from "./station-watch";
-import { stationDeckId } from "@sidereal/sim/station-structure";
+import { attackedPerson, shotAtCamera } from "./station-watch";
+import { ownStationNotices, visibleBrokenCameras } from "./station-sight";
+import { cameraEyes } from "@sidereal/sim/station-cameras";
+import {
+  stationDeckId,
+  stationStructure,
+} from "@sidereal/sim/station-structure";
 import {
   itemDefinitionTestTables,
   lifecycleTestTables,
@@ -25,7 +30,16 @@ vi.mock("./station-ways", async (original) => ({
   stepStationWaysFor: () => {},
 }));
 // All of it: the real file brings the real doors back in through the hooks.
-vi.mock("./station-power", () => ({ stepStationPower: () => {} }));
+let lamps = "mains";
+vi.mock("./station-power", () => ({
+  stepStationPower: () => {},
+  stationPower: () => ({
+    room: () => ({ level: lamps, sinceMicros: 0n }),
+    door: () => ({ level: "mains", sinceMicros: 0n }),
+    link: () => ({ level: "mains", sinceMicros: 0n }),
+    supply: () => 1,
+  }),
+}));
 vi.mock("./armoury", () => ({ eraseTestItems: () => {} }));
 
 function table(primary: string, indexes: Record<string, string> = {}) {
@@ -63,6 +77,8 @@ function table(primary: string, indexes: Record<string, string> = {}) {
 const STATION = "keystone-test";
 const HALL: [number, number] = [134, 114];
 const MEDICAL: [number, number] = [94, 52];
+/** A corner of Medical that its camera does not reach. */
+const UNSEEN: [number, number] = [85, 45];
 function world() {
   const db: any = {
     ...lifecycleTestTables(),
@@ -78,6 +94,8 @@ function world() {
     droneScore: table("id", { by_arena: "arenaId" }),
     droneBoard: table("arenaId"),
     arenaFighter: table("characterId", { by_owner: "owner" }),
+    stationNotice: table("id", { by_group: "groupId", by_owner: "owner" }),
+    stationCameraFault: table("id", { by_station: "stationId" }),
     watchPerson: table("characterId", {
       by_owner: "owner",
       by_station: "stationId",
@@ -92,6 +110,7 @@ function world() {
     constructionPilotSeat: table("characterId"),
     constructionInstance: table("id"),
     tractorBeam: table("characterId"),
+    activeCharacterSession: table("owner"),
   };
   db.stationPlanHost.insert({
     stationId: STATION,
@@ -286,19 +305,106 @@ describe("people against people", () => {
     expect(health(1)).toBeLessThan(95);
     expect(health(2)).toBeGreaterThanOrEqual(own);
   });
-  test("a fight where no patrol looks is not theirs", () => {
-    w.db.character.id.update({
-      ...w.db.character.id.find("c1"),
-      localX: MEDICAL[0],
-      localY: MEDICAL[1],
-    });
-    w.db.character.id.update({
-      ...w.db.character.id.find("c2"),
-      localX: MEDICAL[0] + 1,
-      localY: MEDICAL[1],
-    });
+  const both = ([x, y]: [number, number]) => {
+    for (const [i, id] of ["c1", "c2"].entries())
+      w.db.character.id.update({
+        ...w.db.character.id.find(id),
+        localX: x + i,
+        localY: y,
+      });
+  };
+  test("a fight that nobody of the station sees is not theirs", () => {
+    both(UNSEEN);
     hurt(1, 2);
     expect(stage(1)).toBe("");
+  });
+  test("a camera sees it where no patrol goes, unless its section is dark", () => {
+    both(MEDICAL);
+    lamps = "emergency";
+    hurt(1, 2);
+    expect(stage(1)).toBe("");
+    lamps = "mains";
+    hurt(1, 2);
+    expect(stage(1)).toBe("warned");
+  });
+  test("a silent blow behind the patrol's back is not heard", () => {
+    const [a, b] = w.db.stationDrone.iter();
+    for (const d of [a, b])
+      w.db.stationDrone.id.update({ ...d, x: 130, y: 112, yaw: Math.PI / 2 });
+    // Behind both drones and out of every camera's view.
+    both([112.5, 109]);
+    attackedPerson(w.ctx, "c1", "c2", true);
+    expect(stage(1)).toBe("");
+    attackedPerson(w.ctx, "c1", "c2", false);
+    expect(stage(1)).toBe("warned");
+  });
+});
+
+describe("cameras (#728)", () => {
+  const camera = () =>
+    [...cameraEyes(stationStructure("keystone", 1)!).values()].find(
+      ({ room }) => room === "medical",
+    )!;
+  const stand = (away: number) => {
+    const c = camera(),
+      x = c.x + Math.sin(c.wallYaw) * away,
+      y = c.y + Math.cos(c.wallYaw) * away;
+    w.db.character.id.update({
+      ...w.db.character.id.find("c1"),
+      localX: x,
+      localY: y,
+    });
+    return { id: "c1", localX: x, localY: y };
+  };
+  const fire = (away: number, damage = 40) =>
+    shotAtCamera(
+      w.ctx,
+      stand(away),
+      camera().wallYaw + Math.PI,
+      away + 0.4,
+      damage,
+      false,
+    );
+  const aim = () =>
+    w.db.combatAim.insert({
+      characterId: "c1",
+      active: true,
+      angle: 0,
+      get updatedMicros() {
+        return w.ctx.timestamp.microsSinceUnixEpoch;
+      },
+    });
+  test("only somebody with a reason is watched, and a raised weapon is one", () => {
+    stand(5);
+    w.run(4_000);
+    expect(w.db.stationNotice.iter()).toEqual([]);
+    aim();
+    w.run(12_000);
+    expect(ownStationNotices(w.as(1))).toMatchObject([
+      { group: "security", watcherKind: "camera", reason: "armed" },
+    ]);
+    // Being noticed is no crime.
+    expect(stage(1)).toBe("");
+  });
+  test("one breaks from shots, sees nothing then, and is replaced later", () => {
+    expect(fire(5, 10)).toBe(true);
+    expect(visibleBrokenCameras(w.as(1))).toEqual([]);
+    fire(5);
+    expect(visibleBrokenCameras(w.as(1))).toEqual([{ cameraId: camera().id }]);
+    // Further damage has nothing left to break.
+    expect(fire(5)).toBe(false);
+    w.db.watchPerson.characterId.delete("c1");
+    for (const n of w.db.stationNotice.iter())
+      w.db.stationNotice.id.delete(n.id);
+    aim();
+    w.run(12_000);
+    expect(w.db.stationNotice.iter()).toEqual([]);
+    w.ctx.timestamp = {
+      microsSinceUnixEpoch: w.ctx.timestamp.microsSinceUnixEpoch + 600_000_000n,
+    };
+    w.run(12_000);
+    expect(visibleBrokenCameras(w.as(1))).toEqual([]);
+    expect(w.db.stationNotice.iter()).toHaveLength(1);
   });
 });
 

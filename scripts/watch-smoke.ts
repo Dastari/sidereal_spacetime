@@ -6,6 +6,8 @@
 import assert from "node:assert/strict";
 import { DRONES } from "@sidereal/sim/drones";
 import { bearing } from "@sidereal/sim/station-arena";
+import { cameraEyes } from "@sidereal/sim/station-cameras";
+import { stationStructure } from "@sidereal/sim/station-structure";
 import { arm, subscribeArena } from "./drone-smoke";
 import { placeKeystone, stationPlayer } from "./station-smoke";
 import { tables } from "../packages/net/src/generated";
@@ -22,6 +24,7 @@ export async function watchSmoke(
   put: (characterId: string, x: number, y: number) => void,
 ) {
   const p = await stationPlayer(client, wait, "Watch Check");
+  let patrol;
   try {
     // Earlier steps moved the station to their own ships.
     const ship = p.c.db.visibleShipMotion.shipId.find(p.actor().shipId)!;
@@ -104,13 +107,90 @@ export async function watchSmoke(
       return health() < full;
     }, "the Watch shoots back");
     assert(!red, "no blinking red on a drone that aims");
-    return {
+    patrol = {
       warned: true,
       answered: true,
       movedMs,
       health: health(),
       parked: await parkSmoke(p, wait, operator, stationId),
     };
+  } finally {
+    p.c.disconnect();
+  }
+  return { ...patrol, camera: await cameraSmoke(client, wait, operator, put) };
+}
+
+/**
+ * Somebody with a raised weapon is noticed (#728): the player reads who looks,
+ * and a camera on the wall can be shot to pieces.
+ */
+async function cameraSmoke(
+  client: Client,
+  wait: Wait,
+  operator: Operator,
+  put: (characterId: string, x: number, y: number) => void,
+) {
+  const p = await stationPlayer(client, wait, "Camera Check");
+  try {
+    const ship = p.c.db.visibleShipMotion.shipId.find(p.actor().shipId)!;
+    placeKeystone(operator, ship, ship.systemId, [p.actor().id]);
+    await wait(() => p.c.db.visibleStations.count() === 1n, "station seen");
+    await subscribeArena(p, wait);
+    await arm(p, "carbine", wait);
+    const { stationId } = [...p.c.db.visibleStations.iter()][0]!;
+    await p.c.reducers.enterStation({ stationId });
+    await wait(() => p.actor().shipId === stationId, "aboard");
+    let ready = false;
+    p.c
+      .subscriptionBuilder()
+      .onApplied(() => (ready = true))
+      .subscribe([tables.ownStationNotices, tables.visibleBrokenCameras]);
+    await wait(() => ready, "notices read");
+    const notices = () => [...p.c.db.ownStationNotices.iter()],
+      broken = () =>
+        [...p.c.db.visibleBrokenCameras.iter()].map(({ cameraId }) => cameraId);
+    assert.deepEqual(broken(), []);
+    const eye = cameraEyes(stationStructure("keystone", 1)!).get(
+      "cam-arrivals-3",
+    )!;
+    // In front of the lens, so that its swing comes past.
+    const spot = [
+      eye.x + Math.sin(eye.yaw) * 6,
+      eye.y + Math.cos(eye.yaw) * 6,
+    ] as const;
+    put(p.actor().id, ...spot);
+    await wait(
+      () => Math.hypot(p.at()[0] - spot[0], p.at()[1] - spot[1]) < 0.5,
+      "in view of a camera",
+    );
+    const angle = () => bearing(eye.x - p.at()[0], eye.y - p.at()[1]),
+      end = Date.now() + 25_000;
+    while (!notices().some((n) => n.alerted)) {
+      assert(Date.now() < end, "a raised weapon is noticed");
+      await p.c.reducers.setCombatAim({ active: true, angle: angle() });
+      await sleep(150);
+    }
+    const [seen] = notices();
+    assert.equal(seen!.group, "security");
+    assert.equal(seen!.reason, "armed");
+    while (!broken().length) {
+      assert(Date.now() < end + 20_000, "the camera breaks");
+      const weapon = [...p.c.db.ownCombat.iter()][0]!;
+      await p.c.reducers
+        .fireWeaponAt({
+          itemId: weapon.weaponItemId,
+          expectedRevision: weapon.revision,
+          operationId: crypto.randomUUID(),
+          aimAngle: angle(),
+          aimDistance: 6,
+          aimHeight: 1.3,
+        })
+        .catch(() => {});
+      await sleep(120);
+    }
+    assert.deepEqual(broken(), [eye.id]);
+    await p.c.reducers.setCombatAim({ active: false, angle: 0 });
+    return { noticedBy: seen!.watcherKind, broken: broken() };
   } finally {
     p.c.disconnect();
   }

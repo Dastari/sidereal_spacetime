@@ -30,6 +30,7 @@ import {
   visibleDrones,
 } from "./drones";
 import { releaseForDeath } from "./character-death";
+import { ownStationNotices } from "./station-sight";
 import {
   itemDefinitionTestTables,
   lifecycleTestTables,
@@ -94,6 +95,8 @@ function world() {
     droneScore: table("id", { by_arena: "arenaId" }),
     droneBoard: table("arenaId"),
     arenaFighter: table("characterId", { by_owner: "owner" }),
+    stationNotice: table("id", { by_group: "groupId", by_owner: "owner" }),
+    stationCameraFault: table("id", { by_station: "stationId" }),
     inventoryItem: table("id", { by_character: "characterId" }),
     evaBody: table("characterId"),
     evaAirlockCycle: table("characterId"),
@@ -104,6 +107,7 @@ function world() {
     constructionPilotSeat: table("characterId"),
     constructionInstance: table("id"),
     tractorBeam: table("characterId"),
+    activeCharacterSession: table("owner"),
   };
   db.stationPlanHost.insert({
     stationId: STATION,
@@ -326,6 +330,7 @@ describe("a fight", () => {
     expect(drones().every((d: any) => d.shotSequence === 0)).toBe(true);
   });
   test("the Shield's front takes the hit until it fires or is flanked", () => {
+    w.add(2, ARENA);
     spawnDrones(w.as(1), {
       ...order,
       droneType: "shield",
@@ -333,7 +338,6 @@ describe("a fight", () => {
       behaviour: "still",
       fire: "off",
     });
-    w.add(2, ARENA);
     w.run(4_000);
     const [d] = drones();
     expect(shoot(d.id, 20, 2)).toBe(0);
@@ -352,6 +356,58 @@ describe("a fight", () => {
     ).toBe(20);
     w.run(1_000);
     expect(board(2)!.scores[0]).toMatchObject({ blocked: 20, damage: 20 });
+  });
+});
+
+describe("what drones see (#728)", () => {
+  const still = { ...order, count: 1, behaviour: "still", fire: "off" };
+  const notice = (n: number) =>
+    w.db.stationNotice.iter().find((r: any) => r.characterId === `c${n}`);
+  /** One drone in the middle that looks north and does not turn. */
+  function watching() {
+    spawnDrones(w.as(1), still);
+    w.run(1_000);
+    const pose = () => {
+      const [d] = drones();
+      w.db.stationDrone.id.update({ ...d, x: 131, y: 30, yaw: 0, side: 0 });
+    };
+    pose();
+    return pose;
+  }
+  test("somebody behind its back is not noticed, somebody ahead soon is", () => {
+    const pose = watching();
+    w.add(2, [131, 22]);
+    w.run(3_000, pose);
+    expect(notice(2)).toBeUndefined();
+    expect(drones()[0].targetId).toBe("");
+    w.move(2, [131, 42]);
+    w.run(200, pose);
+    expect(notice(2)).toMatchObject({ seen: true, alerted: false });
+    w.run(1_500, pose);
+    expect(notice(2)).toMatchObject({ alerted: true });
+    expect(ownStationNotices(w.as(2))).toMatchObject([
+      { group: "arena", watcherKind: "trooper", watcherId: drones()[0].id },
+    ]);
+    // Nobody learns that somebody else was noticed.
+    expect(ownStationNotices(w.as(1))).toEqual([]);
+  });
+  test("a hit tells them all where the shooter is", () => {
+    const pose = watching();
+    w.add(2, [131, 22]);
+    w.run(500, pose);
+    shoot(drones()[0].id, 5, 2);
+    expect(notice(2)).toMatchObject({ alerted: true });
+  });
+  test("whoever leaves the arena is forgotten, and rows are written seldom", () => {
+    const pose = watching();
+    w.add(2, [131, 42]);
+    w.run(2_000, pose);
+    const writes = w.db.stationNotice.writes;
+    w.run(5_000, pose);
+    expect(w.db.stationNotice.writes).toBe(writes);
+    w.move(2, MEDICAL);
+    w.run(400, pose);
+    expect(notice(2)).toBeUndefined();
   });
 });
 

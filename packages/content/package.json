@@ -14,6 +14,7 @@
     "./ship-layout": "./src/ship-layout.ts",
     "./station-space": "./src/station-space.ts",
     "./station-plan": "./src/station-plan.ts",
+    "./station-cameras": "./src/station-cameras.ts",
     "./station-watch": "./src/station-watch.ts",
     "./station-services": "./src/station-services.ts",
     "./station-shops": "./src/station-shops.ts",

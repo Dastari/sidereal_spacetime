@@ -137,6 +137,8 @@ export function createArenaDrones(
       drawn = next;
       return changed;
     },
+    /** The drones as they were drawn last. */
+    poses: () => view?.poses() ?? [],
     body: (id: string) => view?.body(id),
     /** Where a player's aim line meets a drone. Render world in and out. */
     beamClip(origin: Vector3, direction: Vector3, range: number) {

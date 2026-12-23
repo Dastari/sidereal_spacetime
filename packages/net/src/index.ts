@@ -130,6 +130,8 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownStationRole: "admission",
     visibleStations: "admission",
     visibleDrones: "combat",
+    ownStationNotices: "combat",
+    visibleBrokenCameras: "admission",
     arenaBoard: "combat",
     ownTestItems: "inventory",
     visibleFactoryLines: "inventory",

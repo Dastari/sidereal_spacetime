@@ -14,6 +14,11 @@ import { readStationDeckId } from "@sidereal/sim/station-structure";
 import type { HitSurfaceQuery, WallQuery } from "../hit-surface";
 import { doorsNearPeople } from "@sidereal/sim/station-walk";
 import { attachStationArmoury } from "../station-armoury/goods";
+import {
+  attachStationCameras,
+  type StationWatchState,
+} from "../station-cameras";
+import type { DronePose } from "../station-drones/motion";
 import type { InstalledPlacement } from "../installed-equipment";
 import { attachStationShops, type ShopStock } from "../station-shops/attach";
 import type { StationKit } from "../station-kit/kit-file";
@@ -55,6 +60,8 @@ interface StationSceneState {
   /** Ships at the berths, for the boards. */
   stationBerths?: readonly BerthNow[];
   reducedMotion?: boolean;
+  /** Who watches the player, and the cameras that do not work. */
+  watch?: StationWatchState;
 }
 interface Displayed {
   localX: number;
@@ -107,6 +114,7 @@ export function createStationVessel(
   const lights = createStationPowerLights(view.station.plan, view.materials);
   const shops = attachStationShops(scene, view);
   const armoury = attachStationArmoury(scene, view);
+  const cameras = attachStationCameras(scene, parent, view);
   let signs: AttachedStationSigns | undefined,
     guide: StationGuide | undefined,
     signsLeft = !globalThis.document?.fonts,
@@ -284,8 +292,44 @@ export function createStationVessel(
         ) || changed
       );
     },
+    /** After the drones moved: the cameras, and the areas that are watched. */
+    watch(
+      state: StationSceneState,
+      displayed: Displayed,
+      drones: readonly DronePose[],
+      dt: number,
+      far: boolean,
+    ) {
+      const deck = deckOf(state);
+      return cameras.update({
+        deck,
+        floorM:
+          deck === undefined
+            ? 0
+            : (view.station.decks.get(deck)?.elevationM ?? 0),
+        at: { x: displayed.localX, y: displayed.localY },
+        rooms: view.rooms.visible,
+        drones,
+        sections: state.stationWays?.sections,
+        watch: state.watch,
+        passages: () =>
+          live
+            ? ways.passages()
+            : {
+                doors: doorsNearPeople(
+                  view.station,
+                  people(state, displayed, deck!),
+                ),
+              },
+        nowMs: live ? ways.nowMs() : (options.localMs ?? Date.now)(),
+        dt,
+        far,
+      });
+    },
+    noticed: () => cameras.noticed(),
     dispose() {
       disposed = true;
+      cameras.dispose();
       armoury.dispose();
       signs?.dispose();
       shops.dispose();

@@ -12,6 +12,7 @@ import {
   type ServiceRow,
 } from "@sidereal/canvas-ui/service-window";
 import type { DbConnection } from "@sidereal/net";
+import type { StationWatchState } from "@sidereal/render/station-cameras";
 import { DRONES, type DroneType } from "@sidereal/sim/drones";
 import { levelProgress } from "@sidereal/sim/progression";
 import {
@@ -94,6 +95,25 @@ export function watchNotice(drones: Iterable<{ notice: string }>) {
       return { kind: "watch", stage: notice } as const;
   return undefined;
 }
+
+type WatchRows = Pick<
+  DbConnection["db"],
+  "ownStationNotices" | "visibleBrokenCameras"
+>;
+/** Who has noticed this character, and the cameras that do not work. How the
+ * body behaves is this client's own knowledge, for the picture on the floor. */
+export const stationWatchView = (
+  db: WatchRows,
+  body: { sprinting: boolean; armed: boolean; crouched?: boolean },
+): StationWatchState => ({
+  notices: [...db.ownStationNotices.iter()],
+  broken: [...db.visibleBrokenCameras.iter()].map(({ cameraId }) => cameraId),
+  conduct: {
+    running: body.sprinting,
+    armed: body.armed,
+    crouched: !!body.crouched,
+  },
+});
 
 /** Every armour a drone can wear: two quick choices, then the game's own sets. */
 export const DRONE_ARMOUR_CHOICES = [

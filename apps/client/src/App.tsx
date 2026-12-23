@@ -206,6 +206,7 @@ import {
   stationFixtureAction,
   type FixtureAction,
   type StationSpot,
+  stationWatchView,
   watchNotice,
 } from "./station-arena";
 import {
@@ -3604,6 +3605,7 @@ export default function App({
                         : undefined,
                   },
                   groundItems: () => view.current?.groundItemLabels() ?? [],
+                  noticed: () => view.current?.noticed(),
                   inventory: {
                     openOperation: (section, id) =>
                       openServicePanel("inventory-operations", { section, id }),
@@ -4368,6 +4370,13 @@ export default function App({
           ? [...c.db.visibleDrones.iter()]
           : undefined,
       factoryLines: deliverInterior && ready ? factoryLines : undefined,
+      watch:
+        deliverInterior && ready && c && stationVisit && actor
+          ? stationWatchView(c.db, {
+              sprinting: actor.sprinting,
+              armed: combatEnabled,
+            })
+          : undefined,
       arenaBoard:
         c && stationVisit ? [...c.db.arenaBoard.iter()][0] : undefined,
       medkitUses,

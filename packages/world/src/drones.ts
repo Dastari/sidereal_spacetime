@@ -52,6 +52,13 @@ import {
 } from "@sidereal/sim/station-arena";
 import { watchSignal } from "@sidereal/sim/station-watch";
 import {
+  clearLine,
+  knowsWhere,
+  MEMORY,
+  noticeLevel,
+  SIGHT,
+} from "@sidereal/sim/watch-sight";
+import {
   readStationDeckId,
   stationToWing,
   wingToStation,
@@ -67,6 +74,15 @@ import {
   type StationReadContext,
 } from "./station-visit";
 
+import {
+  bodyInSight,
+  conductOf,
+  droneWatcher,
+  groupLooks,
+  isDark,
+  looksNow,
+  startleGroup,
+} from "./station-sight";
 import {
   attackedWatch,
   isWatch,
@@ -378,6 +394,9 @@ function addDrones(
     fighters(ctx, stationId, arena).map(inWing),
     DRONES[type].radiusM > 0.5,
   );
+  // They are told where people stand now. After that they must see for themselves.
+  for (const { id } of fighters(ctx, stationId, arena))
+    startleGroup(ctx, { id: group.arenaId, stationId }, id);
   let number = ctx.db.droneArena.arenaId.find(group.arenaId)?.sent ?? 0;
   for (const at of places) {
     const id = ctx.newUuidV4().toString();
@@ -524,6 +543,8 @@ function closeArena(ctx: Context, arenaId: string) {
   for (const g of [...ctx.db.droneGroup.by_arena.filter(arenaId)])
     ctx.db.droneGroup.id.delete(g.id);
   ctx.db.droneArena.arenaId.delete(arenaId);
+  for (const n of [...ctx.db.stationNotice.by_group.filter(arenaId)])
+    ctx.db.stationNotice.id.delete(n.id);
   writeBoard(ctx, arenaId, nowMs(ctx));
 }
 /** A visit ends: the player's arena choice ends with it. */
@@ -575,10 +596,19 @@ export function stepStationDrones(ctx: Context, stationId: string) {
 
   if (rows.length) {
     const people = fighters(ctx, stationId, arena);
-    const targets = people.map((p) => {
+    const bodies = people.map((p) => {
       const [x, y] = stationToWing(arena.wing, [p.x, p.y]);
       return { id: p.id, x, y };
     });
+    const { targets, seek } = noticedIn(
+      ctx,
+      { id: arenaId, stationId, memory: MEMORY.arena },
+      arena,
+      rows,
+      bodies,
+      now,
+      since,
+    );
     // After a pause of the server a drone still moves one ordinary step.
     const step = stepDrones(
       arena.model,
@@ -586,6 +616,7 @@ export function stepStationDrones(ctx: Context, stationId: string) {
       targets,
       now,
       Math.min(since, 2 * DRONE_STEP_MS),
+      { bodies, seek },
     );
     writeStep(ctx, rows, step, arena);
   }
@@ -597,6 +628,67 @@ export function stepStationDrones(ctx: Context, stationId: string) {
     board.standing !== living(ctx, arenaId).length
   )
     writeBoard(ctx, arenaId, now);
+}
+
+/** Whom the drones of an arena know of, and where they lost somebody. They tell
+ * each other: what one sees, all know. */
+function noticedIn(
+  ctx: Context,
+  group: Parameters<typeof groupLooks>[1],
+  arena: Arena,
+  rows: readonly DroneRow[],
+  bodies: readonly { id: string; x: number; y: number }[],
+  now: number,
+  since: number,
+) {
+  if (looksNow(now, since)) {
+    const watchers = rows.flatMap((r) =>
+      droneWatcher(stateOf(r, arena), r.droneType as DroneType),
+    );
+    const dark = isDark(ctx, group.stationId, arena.model.roomId);
+    groupLooks(
+      ctx,
+      group,
+      bodies.map((b) => {
+        const body = ctx.db.character.id.find(b.id)!;
+        return {
+          characterId: b.id,
+          owner: body.owner,
+          body: bodyInSight(b, conductOf(ctx, body, dark)),
+          at: { x: body.localX, y: body.localY },
+          reason: "",
+          watchers,
+          line: (w, seen) =>
+            clearLine(
+              arena.model.beam,
+              w,
+              SIGHT[w.kind].eyeM,
+              seen,
+              seen.heightM,
+            ),
+        };
+      }),
+      now,
+      // Whoever fell or walked out is out of the fight.
+      () => true,
+    );
+  }
+  const notices = [...ctx.db.stationNotice.by_group.filter(group.id)];
+  const lost = notices
+    .filter((n) => n.alerted && !knowsWhere(n, group.memory, now))
+    .sort(
+      (a, b) =>
+        noticeLevel(b, group.memory, now) - noticeLevel(a, group.memory, now),
+    )[0];
+  const at = lost && stationToWing(arena.wing, [lost.x, lost.y]);
+  return {
+    targets: bodies.filter(({ id }) =>
+      notices.some(
+        (n) => n.characterId === id && knowsWhere(n, group.memory, now),
+      ),
+    ),
+    seek: at && { x: at[0], y: at[1] },
+  };
 }
 
 /** Write what one step decided: moved drones, their shots and the wounds. */
@@ -792,6 +884,11 @@ export function hitDrone(
     attackedWatch(ctx, hit.characterId);
     return result.applied;
   }
+  startleGroup(
+    ctx,
+    { id: row.arenaId, stationId: open.stationId },
+    hit.characterId,
+  );
   scoreFor(ctx, row.arenaId, hit.characterId, (s) => {
     const fresh = now - s.runEndMs > RUN_GAP_MS,
       runStartMs = fresh ? now : s.runStartMs,
