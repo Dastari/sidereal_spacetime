@@ -2,6 +2,8 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import type { User } from "oidc-client-ts";
 import type { GamePresentation } from "./App";
+import { mountNotice } from "@sidereal/canvas-ui/notice";
+import { watchForRelease } from "./new-release";
 import { stageCharacters } from "./character-roster";
 import { authManager, authOrigin, gameAuthentication } from "./auth";
 import {
@@ -14,8 +16,6 @@ import {
   type EntryState,
   type EntryStage,
 } from "@sidereal/canvas-ui/entry";
-import { mountNotice } from "@sidereal/canvas-ui/notice";
-import { watchForRelease } from "./new-release";
 import type { CharacterStage } from "@sidereal/render/character-stage";
 /** A 3D load that takes longer than this is reported, with a retry. */
 const STAGE_TIMEOUT_MS = 30_000;
