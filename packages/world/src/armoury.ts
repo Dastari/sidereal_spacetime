@@ -1,7 +1,7 @@
 /**
- * The station armoury (#490): cases that never run empty, filled from the item
- * catalogue. What a player takes is a test copy. It works like the real item
- * and disappears when they leave the station; it can never become a real one.
+ * Test copies (#490): what a player takes from a rack or a stand of the station
+ * (station-racks.ts). A copy works like the real item and disappears when the
+ * player leaves the station; it can never become a real one.
  */
 import {
   SenderError,
@@ -18,26 +18,16 @@ import { planBackpackEquip } from "@sidereal/sim/backpack-swap";
 import {
   automaticStorage,
   firstInventoryPlacement,
-  validateInventory,
   type GridDefinition,
 } from "@sidereal/sim/inventory";
-import {
-  armouryOf,
-  FIXTURE_REACH_M,
-  fixtureSide,
-} from "@sidereal/sim/station-armoury";
-import { clearAim } from "./combat";
-import { isAirUnsafe } from "./compartment-pressure";
-import { transaction } from "./inventory";
-import { commitPin, itemDefinitions } from "./item-definitions";
-import { recordItemMove } from "./lifecycle";
+import { rackIdOf } from "@sidereal/sim/station-racks";
+import { itemDefinitions } from "./item-definitions";
 import {
   legacyInventorySnapshot,
   synchronizeLegacyInventory,
 } from "./scoped-inventory-authority";
-import { characterLevel } from "./item-gear";
-import { createRoll, forgetRoll } from "./item-rolls";
-import { stationPlaceOf, stationReach } from "./station-visit";
+import { forgetRoll } from "./item-rolls";
+import { clothesOnStands, inside, takeFromRack } from "./station-racks";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -100,9 +90,9 @@ function unloadFreeRounds(ctx: Context, characterId: string) {
 
 /** Rooms for things that change places while a swap is worked out. They are
  * never written: after the swap nothing may be left in one. */
-const stage = (id: string, d: GridDefinition, a: { id: string }) => ({
+const stage = (id: string, d: GridDefinition) => ({
   id: `swap:${id}`,
-  characterId: a.id,
+  characterId: "",
   parentItemId: "",
   kind: "grid",
   name: "",
@@ -117,296 +107,6 @@ const stage = (id: string, d: GridDefinition, a: { id: string }) => ({
   localY: 0,
   carried: false,
 });
-
-/**
- * Take one entry of a case. A gun or tool goes into the hands and clothing is
- * put on; what was there goes into the worn pack or the pockets. The whole
- * change is worked out first: when something has no room, nothing changes.
- */
-export function takeFromArmoury(
-  ctx: Context,
-  args: {
-    crateId: string;
-    entryId: string;
-    expectedRevision: bigint;
-    operationId: string;
-  },
-) {
-  transaction(ctx, args, "armoury-take", [args.crateId, args.entryId], (a) => {
-    const place = stationPlaceOf(ctx, a.actor.id),
-      crate = place && armouryOf(place.station).get(args.crateId);
-    if (
-      !place ||
-      !crate ||
-      !stationReach(
-        ctx,
-        place,
-        fixtureSide(crate, place.x, place.y),
-        FIXTURE_REACH_M,
-      )
-    )
-      throw new SenderError("Step up to a case of the armoury");
-    const entry = crate.entries.find(({ id }) => id === args.entryId);
-    if (!entry) throw new SenderError("That is not in this case");
-    const mine = new Map(
-      [...ctx.db.armouryCopy.by_character.filter(a.actor.id)].map((c) => [
-        ctx.db.inventoryItem.id.find(c.itemId)?.definitionId,
-        c.itemId,
-      ]),
-    );
-    const pocketsId = a.pockets!.id,
-      limits = [
-        a.defs.grid,
-        LIQUID_DENSITY_KG_PER_LITRE,
-        pocketsId,
-        CHARACTER_CARRY_LIMIT_KG,
-      ] as const;
-    let items = [...a.data.items] as ItemRow[],
-      containers = [...a.data.containers] as ContainerRow[];
-    const change = (id: string, to: Partial<ItemRow>) => {
-      items = items.map((i) => (i.id === id ? { ...i, ...to } : i));
-    };
-    const fit = (id: string) => {
-      for (const target of automaticStorage({ items, containers }, pocketsId)) {
-        const spot = firstInventoryPlacement(
-          { items, containers },
-          ...limits,
-          id,
-          target,
-        );
-        if (spot) return spot;
-      }
-    };
-    const nameOf = (i: ItemRow) => a.defs.item(i).name;
-    const area = (i: ItemRow) => a.defs.item(i).width * a.defs.item(i).height;
-
-    // What comes out of the case, or out of the bag it was put away in.
-    const incoming: ItemRow[] = [];
-    for (const definitionId of entry.items) {
-      const { maxStack = 1, equipSlot } = a.defs.preview(definitionId),
-        had = maxStack <= 1 ? mine.get(definitionId) : undefined;
-      if (had) {
-        const row = items.find((i) => i.id === had);
-        if (
-          row &&
-          equipSlot &&
-          !row.equipmentSlot &&
-          a.carriedContainer(row.containerId)
-        )
-          incoming.push(row);
-        continue;
-      }
-      const id = ctx.newUuidV4().toString(),
-        d = a.defs.stage(id, definitionId);
-      // Ship munitions stand here to look at.
-      if (d.massKg > CHARACTER_CARRY_LIMIT_KG)
-        throw new SenderError(`${d.name} is too heavy to carry`);
-      const row: ItemRow = {
-        id,
-        characterId: a.actor.id,
-        definitionId,
-        containerId: "",
-        equipmentSlot: "",
-        x: 0,
-        y: 0,
-        rotated: false,
-        quantity: maxStack,
-      };
-      incoming.push(row);
-      if (d.storage)
-        containers.push({
-          ...stage(id, d, a.actor),
-          id: ctx.newUuidV4().toString(),
-          parentItemId: id,
-          name: d.name,
-          width: d.storage.width,
-          height: d.storage.height,
-          maxMassKg: d.storage.maxMassKg,
-          shipId: a.actor.shipId,
-        });
-    }
-    if (!incoming.length) fail("You already have this to try");
-
-    const slotOf = (i: ItemRow) =>
-      i.quantity > 1 ? undefined : a.defs.item(i).equipSlot;
-    // One thing for each slot; the pack first, because the rest may go into it.
-    const worn: ItemRow[] = [],
-      loose: ItemRow[] = [];
-    for (const row of incoming)
-      (slotOf(row) && !worn.some((w) => slotOf(w) === slotOf(row))
-        ? worn
-        : loose
-      ).push(row);
-    worn.sort(
-      (x, y) => Number(slotOf(y) === "back") - Number(slotOf(x) === "back"),
-    );
-    if (worn.some((i) => slotOf(i) !== "hand") && isAirUnsafe(ctx, a.actor.id))
-      fail("There is no air here. Change clothes where you can breathe");
-
-    const replaced: ItemRow[] = [];
-    for (const row of worn) {
-      const slot = slotOf(row)!,
-        old = items.find((i) => i.equipmentSlot === slot);
-      if (!items.some((i) => i.id === row.id)) items = [...items, row];
-      const on = { containerId: "", equipmentSlot: slot, x: 0, y: 0 };
-      if (!old) change(row.id, { ...on, rotated: false });
-      else if (slot === "back") {
-        // The old pack is emptied into the new one and then packed itself.
-        const from = stage(row.id, a.defs.item(row), a.actor);
-        containers.push(from);
-        change(row.id, { ...on, containerId: from.id, equipmentSlot: "" });
-        const targets = containers.filter(
-          (c) =>
-            c.kind === "grid" &&
-            (c.parentItemId === row.id || c.id === pocketsId),
-        );
-        // A test pack need not come along: its case takes it back empty.
-        const aside = stage(old.id, a.defs.item(old), a.actor);
-        if (isTestCopy(ctx, old.id)) {
-          containers.push(aside);
-          targets.unshift(aside);
-        }
-        let swapped: ItemRow[] | undefined;
-        for (const { id } of targets)
-          try {
-            swapped ??= planBackpackEquip(
-              { items, containers },
-              ...limits,
-              row.id,
-              id,
-            ) as ItemRow[];
-          } catch {}
-        if (!swapped)
-          throw new SenderError(
-            `Your ${nameOf(old)} and what is in it do not fit into the ${nameOf(row)}. Nothing was changed`,
-          );
-        items = swapped;
-        if (items.some((i) => i.id === old.id && i.containerId === aside.id))
-          replaced.push(old);
-      } else {
-        const aside = stage(old.id, a.defs.item(old), a.actor);
-        containers.push(aside);
-        change(old.id, {
-          ...on,
-          containerId: aside.id,
-          equipmentSlot: "",
-          rotated: false,
-        });
-        change(row.id, { ...on, rotated: false });
-        replaced.push(old);
-      }
-    }
-    const tooHeavy = () => {
-      try {
-        validateInventory({ items, containers }, ...limits);
-      } catch (error) {
-        if (/carry limit/i.test(String(error)))
-          fail(
-            `${entry.name} is too heavy with all you carry. Put something down first`,
-          );
-        throw error;
-      }
-    };
-    tooHeavy();
-    const back = new Set<string>();
-    for (const old of replaced.sort((x, y) => area(y) - area(x))) {
-      // Test clothes go back to their case, so that they do not fill the bag.
-      const returnable =
-          isTestCopy(ctx, old.id) &&
-          !containers.some(
-            (c) =>
-              c.parentItemId === old.id &&
-              (c.kind !== "grid" || items.some((i) => i.containerId === c.id)),
-          ),
-        spot = returnable && slotOf(old) !== "hand" ? undefined : fit(old.id);
-      if (spot) change(old.id, spot);
-      else if (returnable) {
-        back.add(old.id);
-        items = items.filter((i) => i.id !== old.id);
-        containers = containers.filter((c) => c.parentItemId !== old.id);
-      } else
-        throw new SenderError(
-          `No room for your ${nameOf(old)} in your backpack or pockets. Make room first; nothing was changed`,
-        );
-    }
-    for (const row of loose) {
-      if (items.some((i) => i.id === row.id)) continue;
-      items = [...items, row];
-      // A full stack, or as much of one as the player can carry.
-      let spot = fit(row.id),
-        { quantity } = row;
-      while (!spot && quantity > 1) {
-        change(row.id, { quantity: (quantity = Math.floor(quantity / 2)) });
-        spot = fit(row.id);
-      }
-      if (!spot)
-        throw new SenderError(
-          `No room for ${nameOf(row)}. Give test items back, or make room`,
-        );
-      change(row.id, spot);
-    }
-    containers = containers.filter((c) => !c.id.startsWith("swap:"));
-    validateInventory({ items, containers }, ...limits);
-
-    const before = new Map(a.data.items.map((i) => [i.id, i as ItemRow])),
-      known = new Set(a.data.containers.map((c) => c.id)),
-      level = characterLevel(ctx, a.actor.id);
-    for (const box of containers)
-      if (!known.has(box.id)) ctx.db.inventoryContainer.insert(box);
-    for (const row of items) {
-      const old = before.get(row.id);
-      if (!old) {
-        ctx.db.inventoryItem.insert(row);
-        commitPin(ctx, a.defs, row.id);
-        createRoll(ctx, {
-          itemId: row.id,
-          definitionId: row.definitionId,
-          level,
-          source: "test",
-          event: "",
-        });
-        ctx.db.armouryCopy.insert({
-          itemId: row.id,
-          characterId: a.actor.id,
-          owner: a.actor.owner,
-          stationId: place.stationId,
-        });
-      } else if (JSON.stringify(old) !== JSON.stringify(row)) {
-        ctx.db.inventoryItem.id.update(row);
-        recordItemMove(ctx, old, row, {
-          causationId: a.causationId ?? `armoury:${a.actor.id}`,
-          actorId: a.actor.id,
-        });
-        if (old.equipmentSlot === "hand" && ctx.db.combatAim)
-          clearAim(ctx, a.actor.id);
-      }
-    }
-    if (back.size) eraseHeld(ctx, a.actor.id, back);
-  });
-}
-
-/** Put every test item back in its case. */
-export function returnTestItems(
-  ctx: Context,
-  args: { expectedRevision: bigint; operationId: string },
-) {
-  let whose = "";
-  transaction(ctx, args, "armoury-return", [], (a) => {
-    whose = a.actor.id;
-    if (
-      isAirUnsafe(ctx, whose) &&
-      a.data.items.some(
-        (i) =>
-          i.equipmentSlot &&
-          i.equipmentSlot !== "hand" &&
-          isTestCopy(ctx, i.id),
-      )
-    )
-      fail("There is no air here. Change clothes where you can breathe");
-  });
-  // After the receipt: erasing keeps its own books for everybody it touches.
-  if (whose) eraseTestItems(ctx, whose);
-}
 
 /**
  * Take back what a character took from the cases, wherever it is now, and
@@ -447,15 +147,17 @@ export function eraseTestItems(ctx: Context, characterId: string) {
   }
 }
 /**
- * Test clothes are about to go. Where the one piece of the player's own for
- * that place is in their pack or pockets, they put it on again. With two to
- * choose from, the choice is theirs. Changes the rows given and the tables.
+ * Test clothes are about to go. The player's own piece for that place, which
+ * hangs on a stand of the station since the swap, comes back on. Otherwise the
+ * one in their pack or pockets; with two to choose from, the choice is theirs.
+ * Changes the rows given and the tables.
  */
 function wearOwnAgain(
   ctx: Context,
   defs: ReturnType<typeof itemDefinitions>,
+  holder: string,
   items: ItemRow[],
-  containers: readonly ContainerRow[],
+  containers: ContainerRow[],
   ids: ReadonlySet<string>,
 ) {
   const pocketsId = containers.find(
@@ -469,7 +171,35 @@ function wearOwnAgain(
       // Something else may be worn there already, after a swap.
       !items.some((o) => !ids.has(o.id) && o.equipmentSlot === i.equipmentSlot),
   );
+  const stations = new Set(
+      going.map((i) => ctx.db.armouryCopy.itemId.find(i.id)?.stationId ?? ""),
+    ),
+    left = new Map(
+      going.length && ctx.db.stationRackGuest
+        ? clothesOnStands(ctx, holder)
+            .filter((c) =>
+              [...stations].some((id) => rackIdOf(id, c.containerId)),
+            )
+            .map((c) => [c.slot, c.item])
+        : [],
+    );
+  /** A piece from a stand among the rows at hand, with what is in it. */
+  const join = (item: ItemRow) => {
+    const { ids, boxes } = inside(ctx, item.id),
+      mine = { ...item, characterId: holder };
+    items.push(
+      mine,
+      ...ids.map((id) => ({
+        ...ctx.db.inventoryItem.id.find(id)!,
+        characterId: holder,
+      })),
+    );
+    containers.push(...boxes.map((b) => ({ ...b, characterId: holder })));
+    return mine;
+  };
   const own = (slot: string) => {
+    const hung = left.get(slot);
+    if (hung) return join(hung);
     const reach = new Set(automaticStorage({ items, containers }, pocketsId)),
       fits = items.filter(
         (i) =>
@@ -481,11 +211,12 @@ function wearOwnAgain(
     return fits.length === 1 ? fits[0] : undefined;
   };
   const pack = going.find((i) => i.equipmentSlot === "back"),
+    known = [items.length, containers.length] as const,
     mine = pack && own("back");
   if (pack && mine && pocketsId) {
     // Back into their own pack with all of it, or everything stays as it is.
-    const from = stage(mine.id, defs.item(mine), { id: "" }),
-      aside = stage(pack.id, defs.item(pack), { id: "" });
+    const from = stage(mine.id, defs.item(mine)),
+      aside = stage(pack.id, defs.item(pack));
     const stay = items
       .filter((i) => !ids.has(i.id) || i === pack)
       .map((i) =>
@@ -512,6 +243,7 @@ function wearOwnAgain(
         mine.id,
         aside.id,
       );
+      if (left.has("back")) takeFromRack(ctx, mine.id, holder, pocketsId);
       for (const next of swapped) {
         const row = items.find((i) => i.id === next.id)!;
         if (row === pack || JSON.stringify(row) === JSON.stringify(next))
@@ -519,11 +251,16 @@ function wearOwnAgain(
         Object.assign(row, next);
         ctx.db.inventoryItem.id.update({ ...row });
       }
-    } catch {}
+    } catch {
+      items.length = known[0];
+      containers.length = known[1];
+    }
   }
   for (const { equipmentSlot } of going) {
     const row = equipmentSlot === "back" ? undefined : own(equipmentSlot);
     if (!row) continue;
+    if (left.has(equipmentSlot) && pocketsId)
+      takeFromRack(ctx, row.id, holder, pocketsId);
     Object.assign(row, {
       containerId: "",
       equipmentSlot,
@@ -538,15 +275,14 @@ function eraseHeld(ctx: Context, holder: string, ids: ReadonlySet<string>) {
   const defs = itemDefinitions(ctx);
   const containers = [...ctx.db.inventoryContainer.by_character.filter(holder)],
     items = [...ctx.db.inventoryItem.by_character.filter(holder)];
-  const inside = (id: string) =>
-    containers.filter((c) => c.parentItemId === id);
+  const bags = (id: string) => containers.filter((c) => c.parentItemId === id);
   const going = new Set(ids);
-  if (holder) wearOwnAgain(ctx, defs, items, containers, ids);
+  if (holder) wearOwnAgain(ctx, defs, holder, items, containers, ids);
   const pockets = containers.find(
     (c) => c.carried && !c.parentItemId && c.kind === "grid",
   );
   for (const id of ids)
-    for (const box of inside(id))
+    for (const box of bags(id))
       for (const own of items.filter((i) => i.containerId === box.id)) {
         if (ids.has(own.id)) continue;
         const spot =
@@ -586,7 +322,7 @@ function eraseHeld(ctx: Context, holder: string, ids: ReadonlySet<string>) {
   }
   for (const id of going) {
     const item = items.find((i) => i.id === id);
-    for (const box of inside(id)) {
+    for (const box of bags(id)) {
       if (!holder && ctx.db.inventoryContainerScope?.containerId.find(box.id))
         ctx.db.inventoryContainerScope.containerId.delete(box.id);
       ctx.db.inventoryContainer.id.delete(box.id);

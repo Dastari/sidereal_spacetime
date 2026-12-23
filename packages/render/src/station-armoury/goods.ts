@@ -9,25 +9,35 @@ import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
 import "@babylonjs/loaders/glTF/2.0";
 import { Material } from "@babylonjs/core/Materials/material";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
-import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
+import { armouryLooks } from "@sidereal/content/gear-sets";
+import { inventoryDefinition } from "@sidereal/content/inventory";
 import { placedShopPieces } from "@sidereal/content/station-shop-pieces";
 import { DRONES, type DroneType } from "@sidereal/sim/drones";
 import {
   ARMOURY_ROOM,
   armouryOf,
   armourySpare,
+  type PlacedCrate,
   uniquesRacks,
 } from "@sidereal/sim/station-armoury";
+import {
+  type RackSlot,
+  type StationRack,
+  stationRacks,
+} from "@sidereal/sim/station-racks";
 import {
   type CompiledStation,
   wingToStation,
 } from "@sidereal/sim/station-structure";
 import { setPbrLightBudget, GAME_PBR_LIGHT_LIMIT } from "../pbr-light-budget";
 import { dress, type GoodsBox } from "../station-shops/bake";
+import { loadGood } from "../station-shops/goods";
+import { createShopKeepers } from "../station-shops/keeper";
 import type { StationView } from "../station/station-view";
 import { FITTINGS, PLATE_AT } from "./fittings";
 
@@ -72,7 +82,10 @@ export interface StandingGood {
   matrix: Matrix;
   /** Station metres. */
   at: readonly [number, number];
+  /** What of the armoury's list it is. */
+  good?: PlacedGood;
 }
+type PlacedGood = PlacedCrate["goods"][number];
 function bounds(model: Partial<Record<Kind, VertexData>>) {
   const min = new Vector3(Infinity, Infinity, Infinity),
     max = min.scale(-1),
@@ -131,6 +144,26 @@ function seat(
 const FIGURE_SCALE = 0.94;
 /** Where a bay is shared, each has half of it. */
 const HALF = 0.49;
+/** How a model sits in the place of a good of the list; undefined for one that
+ * was left without room. */
+function seatInPlace(
+  model: Partial<Record<Kind, VertexData>>,
+  { part, place }: Pick<PlacedGood, "part" | "place">,
+) {
+  if (part === "none") return undefined;
+  if (place.hold === "worn")
+    return Matrix.Scaling(FIGURE_SCALE, FIGURE_SCALE, FIGURE_SCALE);
+  const [w, h, d] = place.box,
+    shared = part !== "all";
+  return seat(
+    model,
+    shared ? [w * HALF, h, d] : [w, h, d],
+    place.hold === "upright",
+    place.kind === "rack",
+  ).multiply(
+    Matrix.Translation(shared ? ((part === "left" ? -1 : 1) * w) / 4 : 0, 0, 0),
+  );
+}
 /** Drones hang over their plinth as they do in the air. */
 const HOVER_M = 0.22,
   DRONE_MAX_M = 1.9;
@@ -148,10 +181,12 @@ function standing({ plan }: CompiledStation) {
       at: readonly [number, number],
       heightM: number,
       turnDeg: number,
+      good?: PlacedGood,
     ) => {
       const [x, y] = wingToStation(wing, [...at]);
       out.push({
         id,
+        good,
         at: [x, y],
         matrix: own
           .multiply(
@@ -188,27 +223,11 @@ export function armouryGoods(
   const { out, stand } = standing(station);
   if (!stand || !station.furnish) return out;
   for (const { goods } of armouryOf(station).values())
-    for (const { id, part, place } of goods) {
-      const model = models.get(id);
-      if (!model || part === "none") continue;
-      const [w, h, d] = place.box,
-        shared = part !== "all";
-      const own =
-        place.hold === "worn"
-          ? Matrix.Scaling(FIGURE_SCALE, FIGURE_SCALE, FIGURE_SCALE)
-          : seat(
-              model,
-              shared ? [w * HALF, h, d] : [w, h, d],
-              place.hold === "upright",
-              place.kind === "rack",
-            ).multiply(
-              Matrix.Translation(
-                shared ? ((part === "left" ? -1 : 1) * w) / 4 : 0,
-                0,
-                0,
-              ),
-            );
-      stand(id, own, place.at, place.heightM, place.rotationDeg);
+    for (const good of goods) {
+      const { id, place } = good,
+        model = models.get(id),
+        own = model && seatInPlace(model, good);
+      if (own) stand(id, own, place.at, place.heightM, place.rotationDeg, good);
     }
   const plinths = placedShopPieces(station.furnish, ARMOURY_ROOM).places.filter(
     ({ kind }) => kind === "plinth",
@@ -238,50 +257,293 @@ export function armouryGoods(
  * that is out of the picture is not drawn. */
 const TILE_M = [16, 11] as const;
 
+const KINDS = ["lit", "glow"] as const;
+type Finishes = Record<Kind, PBRMaterial>;
+type Piece = { data: VertexData; good?: PlacedGood };
+
+function placed(data: VertexData, matrix: Matrix) {
+  const copy = new VertexData();
+  copy.positions = Float32Array.from(data.positions!);
+  copy.normals = Float32Array.from(data.normals!);
+  copy.colors = data.colors;
+  // Its own list: a good can be taken out of it.
+  copy.indices = Uint32Array.from(data.indices!);
+  return copy.transform(matrix);
+}
+function joined(
+  scene: Scene,
+  name: string,
+  parts: readonly VertexData[],
+  finish: PBRMaterial,
+  parent: TransformNode,
+) {
+  const [first, ...rest] = parts,
+    mesh = new Mesh(name, scene);
+  (rest.length ? first!.merge(rest, true) : first!).applyToMesh(mesh);
+  // Faces turn as in the file; this scene is right-handed.
+  mesh.sideOrientation = Material.CounterClockWiseSideOrientation;
+  mesh.material = finish;
+  mesh.parent = parent;
+  dress(mesh);
+  mesh.freezeWorldMatrix();
+  mesh.doNotSyncBoundingInfo = true;
+  return mesh;
+}
+
 /** Stands everything in its place under the room's node. */
 export function drawArmouryGoods(
   scene: Scene,
   parent: TransformNode,
   station: CompiledStation,
   models: GoodModels,
-  finishes: Record<Kind, PBRMaterial>,
-): Mesh[] {
-  const tiles = new Map<string, Record<Kind, VertexData[]>>();
-  for (const { id, at, matrix } of [
+  finishes: Finishes,
+) {
+  const tiles = new Map<string, Record<Kind, Piece[]>>();
+  for (const { id, at, matrix, good } of [
     ...armouryGoods(station, models),
     ...armouryFittings(station),
   ]) {
     const key = at.map((v, i) => Math.floor(v / TILE_M[i]!)).join();
     let tile = tiles.get(key);
     if (!tile) tiles.set(key, (tile = { lit: [], glow: [] }));
-    for (const kind of ["lit", "glow"] as const) {
+    for (const kind of KINDS) {
       const data = (models.get(id) ?? FITTINGS.get(id))![kind];
-      if (!data) continue;
-      const copy = new VertexData();
-      copy.positions = Float32Array.from(data.positions!);
-      copy.normals = Float32Array.from(data.normals!);
-      copy.colors = data.colors;
-      copy.indices = data.indices;
-      tile[kind].push(copy.transform(matrix));
+      if (data) tile[kind].push({ data: placed(data, matrix), good });
     }
   }
-  const meshes: Mesh[] = [];
+  const meshes: Mesh[] = [],
+    /** Where the faces of a good are in the mesh it shares. */
+    faces = new Map<PlacedGood, { mesh: Mesh; from: number; to: number }[]>();
   for (const [key, tile] of tiles)
-    for (const kind of ["lit", "glow"] as const) {
-      const [first, ...rest] = tile[kind];
-      if (!first) continue;
-      const mesh = new Mesh(`armoury-goods:${key}:${kind}`, scene);
-      (rest.length ? first.merge(rest, true) : first).applyToMesh(mesh);
-      // Faces turn as in the file; this scene is right-handed.
-      mesh.sideOrientation = Material.CounterClockWiseSideOrientation;
-      mesh.material = finishes[kind];
-      mesh.parent = parent;
-      dress(mesh);
-      mesh.freezeWorldMatrix();
-      mesh.doNotSyncBoundingInfo = true;
+    for (const kind of KINDS) {
+      if (!tile[kind].length) continue;
+      const counts = tile[kind].map(({ data }) => data.indices!.length),
+        mesh = joined(
+          scene,
+          `armoury-goods:${key}:${kind}`,
+          tile[kind].map(({ data }) => data),
+          finishes[kind],
+          parent,
+        );
       meshes.push(mesh);
+      let from = 0;
+      tile[kind].forEach(({ good }, i) => {
+        const to = from + counts[i]!;
+        if (good)
+          faces.set(good, [...(faces.get(good) ?? []), { mesh, from, to }]);
+        from = to;
+      });
     }
-  return meshes;
+  const whole = new Map<Mesh, Uint32Array>();
+  let hidden: ReadonlySet<PlacedGood> = new Set();
+  return {
+    meshes,
+    /** Leaves these out; the others stand. Only lists of faces are written, so
+     * a gun that is taken costs the picture no rebuilding. */
+    hide(goods: ReadonlySet<PlacedGood>) {
+      const changed = new Set(
+        [...goods, ...hidden]
+          .filter((good) => goods.has(good) !== hidden.has(good))
+          .flatMap((good) => (faces.get(good) ?? []).map(({ mesh }) => mesh)),
+      );
+      hidden = goods;
+      for (const mesh of changed) {
+        let all = whole.get(mesh);
+        if (!all) whole.set(mesh, (all = Uint32Array.from(mesh.getIndices()!)));
+        const left = all.slice();
+        for (const good of goods)
+          for (const at of faces.get(good) ?? [])
+            // Faces without a size: nothing is drawn, nothing else moves.
+            if (at.mesh === mesh) left.fill(all[at.from]!, at.from, at.to);
+        mesh.updateIndices(left);
+      }
+    },
+  };
+}
+
+// ----------------------------------------------------- what people have hung
+
+/** A place in a rack where something else is than the station keeps there; an
+ * empty name where nothing is. */
+export interface RackSlotLook {
+  rackId: string;
+  slotId: string;
+  definitionId: string;
+}
+const rowsKey = (rows: readonly RackSlotLook[]) =>
+  rows
+    .map((r) => `${r.rackId}|${r.slotId}|${r.definitionId}`)
+    .sort()
+    .join();
+/** The look of every item that is in the file. */
+const lookOf = new Map(
+  armouryLooks()
+    .filter((look) => look.as !== "figure")
+    .flatMap((look) =>
+      look.entries.flatMap(({ items }) =>
+        items.map((id) => [id, look.id] as const),
+      ),
+    ),
+);
+
+/** The racks as they are now, over the full ones of the file (#654). */
+function drawRackChanges(
+  scene: Scene,
+  parent: TransformNode,
+  station: CompiledStation,
+  models: GoodModels,
+  finishes: Finishes,
+  full: ReturnType<typeof drawArmouryGoods>,
+  figures: () => ReturnType<typeof createShopKeepers>,
+) {
+  const racks = stationRacks(station),
+    /** Things that are not in the file, once they are read. */
+    others = new Map<string, Partial<Record<Kind, VertexData>> | undefined>(),
+    stands = new Map<string, { worn: string; node?: TransformNode }>(),
+    /** Figures whose own clothes have to go. */
+    undressed = new Set<PlacedGood>();
+  let rows: readonly RackSlotLook[] = [],
+    shown: string | undefined,
+    things: Mesh[] = [],
+    work: Promise<unknown> = Promise.resolve(),
+    gone = false;
+  const also = (some: Promise<unknown>) =>
+    void (work = Promise.all([work, some]));
+
+  function modelOf(definitionId: string) {
+    const known = models.get(lookOf.get(definitionId) ?? "");
+    if (known || others.has(definitionId))
+      return known ?? others.get(definitionId);
+    others.set(definitionId, undefined);
+    const d = inventoryDefinition(definitionId);
+    if (d)
+      also(
+        loadGood(scene, d, finishes, () => gone).then((good) => {
+          if (!good) return;
+          others.set(
+            definitionId,
+            Object.fromEntries(
+              good.parts.map((part) => [
+                part.name.endsWith(":glow") ? "glow" : "lit",
+                VertexData.ExtractFromMesh(part, true, true),
+              ]),
+            ),
+          );
+          for (const part of good.parts) part.dispose();
+          if (!gone) draw();
+        }),
+      );
+    return undefined;
+  }
+  const stand = standing(station);
+
+  function dressStand(rack: StationRack, looks: ReadonlyMap<string, string>) {
+    const [{ good }] = rack.slots as [RackSlot],
+      worn = rack.slots
+        .map(
+          ({ spec, stock }) =>
+            looks.get(spec.slotId) ?? stock?.definitionId ?? "",
+        )
+        .filter(Boolean);
+    const key = looks.size ? worn.join() : "stock",
+      now = stands.get(rack.id);
+    if ((now?.worn ?? "stock") === key) return;
+    const next = { worn: key } as { worn: string; node?: TransformNode };
+    stands.set(rack.id, next);
+    // What stood there stays until the new one is dressed.
+    const change = (node?: TransformNode) => {
+      now?.node?.dispose();
+      next.node = node;
+      if (looks.size) undressed.add(good);
+      else undressed.delete(good);
+      draw();
+    };
+    if (!looks.size || !worn.length) return change();
+    next.node = now?.node;
+    also(
+      figures()
+        .wear(worn)
+        .then((node) => {
+          if (!node) return;
+          if (gone || stands.get(rack.id) !== next) return node.dispose();
+          stand.stand!(
+            rack.id,
+            Matrix.Scaling(FIGURE_SCALE, FIGURE_SCALE, FIGURE_SCALE),
+            good.place.at,
+            good.place.heightM,
+            good.place.rotationDeg,
+          );
+          node.parent = parent;
+          node.rotationQuaternion ??= new Quaternion();
+          stand.out
+            .pop()!
+            .matrix.decompose(
+              node.scaling,
+              node.rotationQuaternion,
+              node.position,
+            );
+          change(node);
+        }),
+    );
+  }
+  function draw() {
+    const away = new Set(undressed),
+      parts: Record<Kind, VertexData[]> = { lit: [], glow: [] };
+    for (const row of rows) {
+      const slot = racks
+        .get(row.rackId)
+        ?.slots.find(({ spec }) => spec.slotId === row.slotId);
+      if (!slot || slot.good.place.hold === "worn") continue;
+      away.add(slot.good);
+      const model = row.definitionId && modelOf(row.definitionId),
+        own = model && seatInPlace(model, slot.good);
+      if (!own) continue;
+      const { at, heightM, rotationDeg } = slot.good.place;
+      stand.stand!(row.definitionId, own, at, heightM, rotationDeg);
+      const { matrix } = stand.out.pop()!;
+      for (const kind of KINDS)
+        if (model[kind]) parts[kind].push(placed(model[kind], matrix));
+    }
+    full.hide(away);
+    for (const mesh of things) mesh.dispose();
+    things = KINDS.filter((kind) => parts[kind].length).map((kind) =>
+      joined(
+        scene,
+        `armoury-goods:racks:${kind}`,
+        parts[kind],
+        finishes[kind],
+        parent,
+      ),
+    );
+  }
+  return {
+    show(next: readonly RackSlotLook[]) {
+      const key = rowsKey(next);
+      if (key === (shown ?? "") || !stand.stand) return;
+      shown = key;
+      rows = next;
+      draw();
+      const looks = new Map<string, Map<string, string>>(
+        [...stands.keys()].map((id) => [id, new Map()]),
+      );
+      for (const { rackId, slotId, definitionId } of next)
+        if (racks.get(rackId)?.slots[0]!.good.place.hold === "worn")
+          looks.set(
+            rackId,
+            (looks.get(rackId) ?? new Map()).set(slotId, definitionId),
+          );
+      for (const [id, of] of looks) dressStand(racks.get(id)!, of);
+    },
+    /** Waits also for what the waiting brought up. */
+    async ready() {
+      for (let last; last !== work;) await (last = work);
+    },
+    dispose() {
+      gone = true;
+      for (const mesh of things) mesh.dispose();
+      for (const { node } of stands.values()) node?.dispose();
+    },
+  };
 }
 
 /** Fills the armoury when it first comes into view; it then hides and shows
@@ -295,8 +557,11 @@ export function attachStationArmoury(
     loading: Promise<void> = Promise.resolve(),
     models: ReturnType<typeof load> | undefined,
     room: TransformNode | undefined,
-    meshes: Mesh[] = [],
-    finishes: Record<Kind, PBRMaterial> | undefined;
+    full: ReturnType<typeof drawArmouryGoods> | undefined,
+    changes: ReturnType<typeof drawRackChanges> | undefined,
+    rows: readonly RackSlotLook[] = [],
+    figures: ReturnType<typeof createShopKeepers> | undefined,
+    finishes: Finishes | undefined;
   const finish = () => {
     if (finishes) return finishes;
     const lit = new PBRMaterial("armoury-goods", scene),
@@ -307,17 +572,33 @@ export function attachStationArmoury(
     glow.unlit = true;
     return (finishes = { lit, glow });
   };
+  const clear = () => {
+    changes?.dispose();
+    for (const mesh of full?.meshes ?? []) mesh.dispose();
+    changes = full = undefined;
+  };
   const stop = view.rooms.onVisible((rooms) => {
     if (!rooms.has(ARMOURY_ROOM)) return;
     const node = view.rooms.node(ARMOURY_ROOM);
     // The room is released when the player is far away, and its goods with it.
     if (!node || node === room) return;
     room = node;
-    meshes = [];
+    clear();
     loading = (models ??= load()).then(
       (models) => {
         if (gone || node !== room || node.isDisposed()) return;
-        meshes = drawArmouryGoods(scene, node, view.station, models, finish());
+        const own = finish();
+        full = drawArmouryGoods(scene, node, view.station, models, own);
+        changes = drawRackChanges(
+          scene,
+          node,
+          view.station,
+          models,
+          own,
+          full,
+          () => (figures ??= createShopKeepers(scene, own)),
+        );
+        changes.show(rows);
       },
       (error: unknown) => {
         // The cases stay empty; everything can still be taken.
@@ -327,11 +608,17 @@ export function attachStationArmoury(
   });
   return {
     /** When what was asked for so far stands, for pictures and tests. */
-    ready: () => loading,
+    ready: () => loading.then(() => changes?.ready()),
+    /** What the server says of places that are not as the station keeps them. */
+    racks(next: readonly RackSlotLook[]) {
+      rows = next;
+      changes?.show(next);
+    },
     dispose() {
       gone = true;
       stop();
-      for (const mesh of meshes) mesh.dispose();
+      clear();
+      figures?.dispose();
       finishes?.lit.dispose();
       finishes?.glow.dispose();
     },

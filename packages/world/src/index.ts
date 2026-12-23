@@ -556,6 +556,7 @@ import { stepStationGuns } from "./station-guns";
 import * as stationDocking from "./station-docking";
 import * as stationDockingTables from "./station-docking-tables";
 import * as stationAirlock from "./station-airlock";
+import * as stationHatches from "./station-hatches";
 import * as stationCargo from "./station-cargo";
 import * as stationCargoTables from "./station-cargo-tables";
 import { isShipClamped } from "./station-berths";
@@ -563,6 +564,8 @@ import * as drones from "./drones";
 import * as droneTables from "./drones-tables";
 import * as armoury from "./armoury";
 import * as armouryTables from "./armoury-tables";
+import * as stationRacks from "./station-racks";
+import * as stationRacksTables from "./station-racks-tables";
 import * as factoryLines from "./factory-lines";
 import * as factoryTables from "./factory-line-tables";
 import * as stationWays from "./station-ways";
@@ -990,6 +993,7 @@ const db = schema(
     stationVisit: stationPlanTables.stationVisit,
     stationBerthClaim: stationDockingTables.stationBerthClaim,
     stationBerthState: stationDockingTables.stationBerthState,
+    stationHatch: stationDockingTables.stationHatch,
     stationCargoRelease: stationCargoTables.stationCargoRelease,
     stationBeamJob: stationCargoTables.stationBeamJob,
     stationCrate: stationCargoTables.stationCrate,
@@ -1002,6 +1006,8 @@ const db = schema(
     watchPerson: droneTables.watchPerson,
     armouryCopy: armouryTables.armouryCopy,
     armouryRounds: armouryTables.armouryRounds,
+    stationRackGuest: stationRacksTables.stationRackGuest,
+    stationRackTimer: stationRacksTables.stationRackTimer,
     stationDoorState: stationWaysTables.stationDoorState,
     stationLiftState: stationWaysTables.stationLiftState,
     stationGateState: stationWaysTables.stationGateState,
@@ -2103,6 +2109,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     shipMountActivations.stepMissileLocks(ctx);
     shipMountActivations.stepRailCharges(ctx);
     missiles.stepMissileFlights(ctx);
+    stationHatches.stepStationHatches(ctx);
     eva.stepEva(ctx);
     // Legacy rows remain preserved for explicit validated migration. A missing
     // shared admission/compiled definition may never invoke fixture flight.
@@ -4430,6 +4437,11 @@ export const visibleStationBerths = db.view(
   t.array(stationDockingTables.stationBerthProjection),
   auth.gameView(stationDocking.visibleStationBerths),
 );
+export const visibleStationHatches = db.view(
+  { name: "visible_station_hatches", public: true },
+  t.array(stationDockingTables.stationHatchProjection),
+  auth.gameView(stationHatches.visibleStationHatches),
+);
 export const ownStationBerth = db.view(
   { name: "own_station_berth", public: true },
   t.array(stationDockingTables.ownStationBerthProjection),
@@ -4655,18 +4667,19 @@ export const ownTestItems = db.view(
   t.array(armouryTables.armouryCopyProjection),
   auth.gameView(armoury.testItemsView),
 );
-export const takeFromArmoury = db.reducer(
-  {
-    crateId: t.string(),
-    entryId: t.string(),
-    expectedRevision: t.u64(),
-    operationId: t.string(),
-  },
-  auth.gameAction(alive(armoury.takeFromArmoury), true),
+export const openStationRack = db.reducer(
+  { rackId: t.string() },
+  auth.gameAction(alive(stationRacks.openStationRack), true),
 );
-export const returnTestItems = db.reducer(
-  { expectedRevision: t.u64(), operationId: t.string() },
-  auth.gameAction(alive(armoury.returnTestItems), true),
+export const restStationRack = db.reducer(
+  { onSchedule: stationRacksTables.stationRackTimer },
+  { timer: stationRacksTables.stationRackTimer.rowType },
+  stationRacks.restStationRack,
+);
+export const visibleRackSlots = db.view(
+  { name: "visible_rack_slots", public: true },
+  t.array(stationRacksTables.visibleRackSlotProjection),
+  auth.gameView(stationRacks.visibleRackSlots),
 );
 
 export const visibleStationInstances = db.view(

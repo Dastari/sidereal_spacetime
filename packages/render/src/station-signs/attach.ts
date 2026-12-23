@@ -9,17 +9,21 @@ import {
   type StationGateRow,
 } from "@sidereal/sim/station-ways-client";
 import { stationWaysOf } from "@sidereal/sim/station-ways-passages";
+import type { StationRoomLight } from "../station-power-lights";
 import { createStationSigns, type StationSignsOptions } from "./index";
 
-/** What the server says of doors, gates and berths; the same object while
+/** What the server says of doors, gates, berths and power; the same object while
  * nothing changes. */
 export interface StationSignNews {
   doors?: readonly StationDoorRow[];
   gates?: readonly StationGateRow[];
   berths?: readonly BerthNow[];
+  /** The light of each room; a room that is not in it has all its power. */
+  light?: ReadonlyMap<string, StationRoomLight>;
 }
 
 const NONE: readonly never[] = [];
+const ALL_LIT: ReadonlyMap<string, StationRoomLight> = new Map();
 
 /** All signs of the station the player walks in, hung on its view. */
 export function attachStationSigns(
@@ -47,8 +51,14 @@ export function attachStationSigns(
   ];
   return {
     ...signs,
-    /** Signs say what the doors, gates and berths really do. */
-    setNews({ doors = NONE, gates = NONE, berths = NONE }: StationSignNews) {
+    /** Signs say what the doors, gates and berths really do, and shine only as
+     * bright as their room. */
+    setNews({
+      doors = NONE,
+      gates = NONE,
+      berths = NONE,
+      light = ALL_LIT,
+    }: StationSignNews) {
       if (doors !== known.doors || gates !== known.gates) {
         const live = stationLiveOfRows({ doors, gates, lifts: [] });
         signs.setWays({
@@ -65,7 +75,8 @@ export function attachStationSigns(
         });
       }
       if (berths !== known.berths) signs.setBerths(berths);
-      known = { doors, gates, berths };
+      if (light !== known.light) signs.setLight(light);
+      known = { doors, gates, berths, light };
     },
     /** Once a frame, after the station view's own `update`. */
     update(

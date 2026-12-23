@@ -11,6 +11,8 @@ import {
   type StationRect,
 } from "@sidereal/content/station-plan";
 import { contactOutline, type RigidBody } from "./collision";
+import { stationChamber, stationHatches } from "./station-airlock";
+import { berthFrame } from "./station-docking";
 import type { EvaHullPart, EvaShipModel, P2 } from "./eva";
 import { wingToStation, type CompiledStation } from "./station-structure";
 
@@ -195,6 +197,58 @@ export function stationHullModel(station: CompiledStation): EvaShipModel {
   };
   models.set(station, model);
   return model;
+}
+
+const chambers = new WeakMap<CompiledStation, Map<string, EvaShipModel>>();
+/** The airlock chamber outside the wall at each hatch, by berth: solid while its outer door is shut. */
+export function stationChamberModels(
+  station: CompiledStation,
+): ReadonlyMap<string, EvaShipModel> {
+  let found = chambers.get(station);
+  if (found) return found;
+  const { plan } = station;
+  found = new Map(
+    stationHatches(plan).map((hatch) => {
+      const { at, out, along } = berthFrame(plan, hatch),
+        { halfM, porchM, tubeHalfM, endM } = stationChamber(hatch.kind),
+        p = (side: number, o: number): P2 => [
+          at[0] + along[0] * side + out[0] * o,
+          at[1] + along[1] * side + out[1] * o,
+        ],
+        corners = [
+          p(-halfM, 0),
+          p(halfM, 0),
+          p(halfM, porchM),
+          ...(endM > porchM
+            ? [
+                p(tubeHalfM, porchM),
+                p(tubeHalfM, endM),
+                p(-tubeHalfM, endM),
+                p(-tubeHalfM, porchM),
+              ]
+            : []),
+          p(-halfM, porchM),
+        ];
+      const outer = area(corners) > 0 ? corners : corners.reverse();
+      return [
+        hatch.id,
+        {
+          entries: [],
+          airlocks: [],
+          hull: [
+            {
+              id: `hatch/${hatch.id}`,
+              outline: { outer, holes: [] },
+              roofM: STATION_ROOF_M,
+            },
+          ],
+          radiusM: Math.max(...outer.map(([x, y]) => Math.hypot(x, y))),
+        },
+      ];
+    }),
+  );
+  chambers.set(station, found);
+  return found;
 }
 
 /** Anything a ship meets is a feather to it; it never moves by itself. */

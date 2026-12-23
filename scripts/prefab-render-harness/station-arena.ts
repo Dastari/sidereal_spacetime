@@ -508,7 +508,7 @@ async function main() {
               }),
             });
           return [
-            part(o.id, 0.42, (d) => Math.min(d, cut)),
+            part(o.id, 0.31, (d) => Math.min(d, cut)),
             part(`${o.id}:back`, o.topM!, (d) => (d <= least + 0.01 ? cut : d)),
           ];
         }),

@@ -44,7 +44,7 @@ import {
   type LaneSignal,
   type LaneViewer,
 } from "@sidereal/sim/station-lanes";
-import { stationAirlocks } from "@sidereal/sim/station-airlock";
+import { stationChamber, stationHatches } from "@sidereal/sim/station-airlock";
 import type { BerthPassages } from "@sidereal/sim/station-berth-floor";
 import { stationToWing } from "@sidereal/sim/station-structure";
 import { setMeshRole } from "../mesh-roles";
@@ -55,6 +55,7 @@ import { stationShieldFields } from "../station-shield-field";
 import { createStationCargo, type StationCargoRow } from "./cargo";
 import { GlowShape, createGlowMesh, type GlowQuad } from "./glow";
 import { createStationGuns } from "./guns";
+import { createHatch, outerDoor, type HatchNow } from "./hatch";
 import { CODE_FONT_PX, CODE_ROW_PX, stationRoofCodes } from "./roof-codes";
 import { solidBuilder, solidMaterial } from "./solids";
 
@@ -74,6 +75,8 @@ export interface StationDockingState {
   traffic: BerthTraffic;
   viewer?: LaneViewer;
   ships: readonly DockedShipState[];
+  /** Hatches that people use as airlocks now. */
+  hatches?: readonly HatchNow[];
   /** Crates in the cargo bays, and the server's clock (s). */
   cargo?: { rows: readonly StationCargoRow[]; serverSeconds: number };
   /** The viewer walks on the station or in a ship: roofs and roof signs are away. */
@@ -131,6 +134,7 @@ type Light = {
   | { kind: "lamp"; lamp: LaneLamp; oneWay: boolean }
   | { kind: "gate" | "ring"; laneId: string }
   | { kind: "berth"; berthId: string }
+  | { kind: "hatch"; berthId: string; inside: boolean; eva: boolean }
   | { kind: "steady"; mouth?: true }
 );
 
@@ -271,38 +275,52 @@ export function stationLights(plan: StationPlan) {
       steady,
     );
   }
-  // Airlocks for people: white lamps on the porch, a line on its edge and light over the hatch.
-  for (const lock of stationAirlocks(plan)) {
-    const f = berthFrame(plan, lock),
+  // Hatches for people: white lamps beside the outer door of a suit lock, seen from far away, and
+  // in every chamber two bars of light that say whether there is air.
+  for (const hatch of stationHatches(plan)) {
+    const f = berthFrame(plan, hatch),
+      eva = hatch.kind === "eva",
+      { halfM, tubeHalfM, porchM, endM } = stationChamber(hatch.kind),
       at = (side: number, out: number): StationPoint => [
         f.at[0] + f.along[0] * side + f.out[0] * out,
         f.at[1] + f.along[1] * side + f.out[1] * out,
       ];
-    const steady = { kind: "steady" } as const;
-    for (const side of [-1, 1])
+    const hatchLight = (inside: boolean) =>
+      ({ kind: "hatch", berthId: hatch.id, inside, eva }) as const;
+    for (const side of [-1, 1]) {
+      if (eva)
+        add(
+          flat(GlowShape.Lamp, at(side * (halfM + 0.2), endM + 0.2), 1, 2.75),
+          SIGNAL.outbound,
+          1,
+          hatchLight(false),
+        );
       add(
         flat(
-          GlowShape.Lamp,
-          at(side * (EVA_PORCH.halfM + 0.2), EVA_PORCH.outM),
-          1,
-          1.3,
+          GlowShape.Bar,
+          at(side * (halfM - 0.25), porchM / 2),
+          0.35,
+          1.9,
+          f.out,
+          porchM / 2 - 0.4,
         ),
         SIGNAL.outbound,
-        1,
-        steady,
+        0.7,
+        hatchLight(true),
       );
+    }
     add(
       flat(
         GlowShape.Bar,
-        at(0, EVA_PORCH.outM + 0.1),
-        0.5,
-        0.15,
+        at(0, endM - 0.3),
+        0.3,
+        0.12,
         f.along,
-        EVA_PORCH.halfM,
+        tubeHalfM - 0.2,
       ),
       SIGNAL.outbound,
-      0.8,
-      steady,
+      0.7,
+      hatchLight(true),
     );
   }
   for (const item of plan.outside ?? [])
@@ -312,8 +330,6 @@ export function stationLights(plan: StationPlan) {
       });
   return { quads, lights };
 }
-/** The step in front of an airlock for people (m). */
-const EVA_PORCH = { halfM: 2, outM: 3 } as const;
 const GATE_POST_M = 7,
   /** The light of a shield pylon: its height, and how bright it is. The pylon
    * itself belongs to the outside of the station. */
@@ -370,30 +386,6 @@ function placeSolids(plan: StationPlan, scene: Scene, root: TransformNode) {
     // High above the ships that fly through.
     s.box([at[0], at[1], GATE_POST_M - 1], [0.9, halfM * 2, 0.7], PALE, dir);
   }
-  for (const lock of stationAirlocks(plan)) {
-    const f = berthFrame(plan, lock),
-      { halfM, outM } = EVA_PORCH,
-      at = (
-        side: number,
-        out: number,
-        up: number,
-      ): [number, number, number] => [
-        f.at[0] + f.along[0] * side + f.out[0] * out,
-        f.at[1] + f.along[1] * side + f.out[1] * out,
-        up,
-      ];
-    // A step to float up to, a frame round the shut door, and a rail to each side.
-    s.box(at(0, outM / 2, -0.4), [halfM * 2, outM, 0.36], STEEL, f.along);
-    s.box(at(0, outM - 0.15, -0.38), [halfM * 2, 0.3, 0.4], YELLOW, f.along);
-    s.box(at(0, 0.15, 0), [3, 0.2, 2.6], PALE, f.along);
-    s.box(at(0, 0.28, 0), [0.12, 0.1, 2.5], DARK, f.along);
-    s.box(at(0, 0.3, 2.6), [halfM * 2, 0.8, 0.5], YELLOW, f.along);
-    for (const side of [-1, 1]) {
-      s.box(at(side * 1.75, 0.3, 0), [0.5, 0.6, 2.6], DARK, f.along);
-      s.box(at(side * halfM, outM / 2, 0.9), [0.12, outM, 0.12], PALE, f.along);
-      s.box(at(side * (halfM + 0.2), outM, -0.4), [0.5, 0.5, 1.5], DARK);
-    }
-  }
   for (const item of plan.outside ?? []) {
     const [x, y] = item.at;
     if (item.kind === "turret") {
@@ -443,10 +435,11 @@ function createCollar(
   node.position.set(frame.at[0], 0, -frame.at[1]);
   node.rotation.y = Math.atan2(frame.along[1], frame.along[0]);
   let meshes: { base: Mesh; sleeve: Mesh; arms: Mesh; roofs: Mesh[] };
-  let key = "",
+  let key = "shut",
     length: number = collarMinM;
   const span = () => (length - porchDepthM) / 2;
-  function build(collarM: number, shift: number) {
+  /** `shut`: the outer door of the empty hatch is part of the porch. */
+  function build(collarM: number, shift: number, shut: boolean) {
     length = collarM;
     const lo = Math.min(0, shift) - porchHalfM,
       hi = Math.max(0, shift) + porchHalfM,
@@ -500,6 +493,7 @@ function createCollar(
           );
     };
     tube(base, porchDepthM, w + 0.2, 0);
+    if (shut) outerDoor(base, 0, porchDepthM + seg - 0.02, tubeHalfM + 0.1);
     const sleeve = solidBuilder();
     tube(sleeve, porchDepthM, w, 0.02);
     const arms = solidBuilder();
@@ -543,7 +537,7 @@ function createCollar(
     ])
       mesh.dispose();
   };
-  build(length, 0);
+  build(length, 0, true);
   return {
     /** `reach`: clamp arms, `out`: sleeve, both 0 to 1. */
     set(
@@ -551,13 +545,19 @@ function createCollar(
       reach: number,
       out: number,
       roofs: boolean,
+      /** People use it as an airlock: its outer door moves by itself. */
+      used = false,
     ): boolean {
       let changed = false;
-      const next = ship ? `${ship.collarM}:${ship.shiftM}` : key;
-      if (next !== key && ship) {
+      const next = ship
+        ? `${ship.collarM}:${ship.shiftM}`
+        : used
+          ? "used"
+          : "shut";
+      if (next !== key) {
         key = next;
         drop();
-        build(ship.collarM, ship.shiftM);
+        build(ship?.collarM ?? collarMinM, ship?.shiftM ?? 0, next === "shut");
         changed = true;
       }
       // Local y points to render -z.
@@ -704,6 +704,18 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
   };
 }
 
+/** Dimmer while the air goes or comes; slow waves unless motion is reduced. */
+const hatchLevel = (
+  phase: string | undefined,
+  seconds: number,
+  reduced: boolean,
+) =>
+  phase === "venting" || phase === "filling"
+    ? reduced
+      ? 0.7
+      : 0.7 + 0.3 * Math.sin(seconds * 5)
+    : 1;
+
 function createStation(
   scene: Scene,
   { plan, factionId }: Pick<StationDockingState, "plan" | "factionId">,
@@ -732,6 +744,19 @@ function createStation(
         ),
       ]),
   );
+  const hatches = new Map(
+    stationHatches(plan).map((hatch) => [
+      hatch.id,
+      createHatch(
+        scene,
+        outside,
+        solids.material,
+        berthFrame(plan, hatch),
+        hatch,
+      ),
+    ]),
+  );
+  let clock: number | undefined;
   // The clock of each berth's phase starts when this client first sees it. A phase that was already
   // there when the station came into view counts as finished.
   const seen = new Map<string, { phase: string; since: number }>();
@@ -743,7 +768,7 @@ function createStation(
         Object.assign(light, lampSignal(light.lamp, signals, light.oneWay));
       else if (light.kind === "berth")
         light.signal = signals.berths.get(light.berthId) ?? "idle";
-      else if (light.kind !== "steady") {
+      else if (light.kind !== "steady" && light.kind !== "hatch") {
         const lane = signals.lanes.get(light.laneId)?.signal ?? "idle";
         light.signal =
           light.kind === "ring" ? (lane === "hold" ? "hold" : "idle") : lane;
@@ -785,7 +810,27 @@ function createStation(
           changed = true;
         }
       }
+      const phases = new Map(
+          state.hatches?.map(({ berthId, phase }) => [berthId, phase]),
+        ),
+        dt = clock === undefined ? Infinity : Math.max(0, seconds - clock);
+      clock = seconds;
       for (const light of lights) {
+        if (light.kind === "hatch") {
+          const phase = phases.get(light.berthId);
+          glow.set(
+            light.quad,
+            phase === "space"
+              ? SIGNAL.closed
+              : phase && phase !== "open"
+                ? SIGNAL.hold
+                : SIGNAL.outbound,
+            (light.inside ? !!phase : sight === "all")
+              ? light.gain * hatchLevel(phase, seconds, reduced)
+              : 0,
+          );
+          continue;
+        }
         const color =
           light.signal === "idle" ? light.idle : SIGNAL[light.signal];
         // Gates and berths show one steady signal: green, amber, red or white.
@@ -829,8 +874,16 @@ function createStation(
             ship,
             reach,
             ship ? collarExtension(ship.phase, t) : 0,
-            !state.inside,
+            !state.inside && !phases.has(berthId),
+            phases.has(berthId),
           )
+        )
+          changed = true;
+      }
+      for (const [berthId, hatch] of hatches) {
+        const ship = state.ships.some((held) => held.berthId === berthId);
+        if (
+          hatch.set(ship ? undefined : phases.get(berthId), sight === "all", dt)
         )
           changed = true;
       }
@@ -844,6 +897,7 @@ function createStation(
       })),
     dispose() {
       for (const collar of collars.values()) collar.dispose();
+      for (const hatch of hatches.values()) hatch.dispose();
       numbers?.dispose();
       cargo.dispose();
       guns.dispose();

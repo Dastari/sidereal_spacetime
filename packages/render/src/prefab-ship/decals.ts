@@ -46,21 +46,28 @@ export function decalOnPlate(
   return Math.abs(w - h) < 0.05 * Math.max(w, h);
 }
 
-/** Ink colour for a decal: contrast against its backing slot (logo modules `secondary`, plates `primary`). */
+/**
+ * Ink colour for a decal: contrast against its backing slot. Every flat roof plate of the authored
+ * hull is `secondary`; on the generated hull only the logo modules are, and its plates `primary`.
+ */
 export function decalInk(
   theme: ShipThemeId,
   decal: Pick<DecalPlacement, "kind" | "corners">,
+  authored: boolean,
 ): [number, number, number] {
   const t = SHIP_THEMES[theme];
-  const backing = decalOnPlate(decal)
-    ? t.slots.primary.colour
-    : t.slots.secondary.colour;
+  const backing =
+    !authored && decalOnPlate(decal)
+      ? t.slots.primary.colour
+      : t.slots.secondary.colour;
   return luminance(backing) > 0.18 ? t.inkOnLight : t.inkOnDark;
 }
 
 export interface DecalHandle {
   mesh: Mesh;
   decal: DecalPlacement;
+  /** Drawn on the authored hull, not the generated one. */
+  authored: boolean;
   material: PBRMaterial;
   texture: DynamicTexture;
 }
@@ -71,6 +78,7 @@ export function buildDecals(
   parent: TransformNode,
   dressed: DressedShip,
   theme: ShipThemeId,
+  authored: boolean,
 ): DecalHandle[] {
   const out: DecalHandle[] = [];
   dressed.decals.forEach((d, i) => {
@@ -130,7 +138,7 @@ export function buildDecals(
     mesh.parent = parent;
     mesh.isPickable = false;
     setMeshRole(mesh, "hull");
-    const handle = { mesh, decal: d, material, texture };
+    const handle = { mesh, decal: d, authored, material, texture };
     applyDecalTheme(handle, theme);
     out.push(handle);
   });
@@ -138,7 +146,9 @@ export function buildDecals(
 }
 
 export function applyDecalTheme(handle: DecalHandle, theme: ShipThemeId) {
-  handle.material.albedoColor = new Color3(...decalInk(theme, handle.decal));
+  handle.material.albedoColor = new Color3(
+    ...decalInk(theme, handle.decal, handle.authored),
+  );
 }
 
 export function disposeDecals(handles: readonly DecalHandle[]) {

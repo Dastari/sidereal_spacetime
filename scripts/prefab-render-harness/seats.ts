@@ -50,8 +50,7 @@ async function main() {
     await import("@sidereal/sim/station-structure");
   const { stationSeat, stationSeatExits } =
     await import("@sidereal/sim/station-seats");
-  const { prefabBedSeats, prefabSofaSeats } =
-    await import("@sidereal/sim/prefab-seats");
+  const { prefabSeats } = await import("@sidereal/sim/prefab-seats");
   const { prefabFlightModel } = await import("@sidereal/sim/prefab-flight");
   const { prefabConstructionDocument } =
     await import("@sidereal/sim/prefab-construction");
@@ -85,10 +84,7 @@ async function main() {
         exit: stationSeatExits(station, seat)[0]!,
       };
     }
-    const seats = [
-      ...prefabBedSeats(doc, catalog),
-      ...prefabSofaSeats(doc, catalog),
-    ];
+    const seats = prefabSeats(doc, catalog);
     let at: [number, number] | undefined;
     if (id === "helm")
       at = prefabFlightModel(doc, catalog).station as [number, number];

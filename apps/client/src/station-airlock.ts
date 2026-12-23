@@ -1,9 +1,13 @@
-/** The E prompt at a station's outside airlocks (#490). The server checks all of it again. */
+/** The E prompt at a station's hatches (#490, #772). The server checks all of it again. */
+import type { DbConnection } from "@sidereal/net";
 import {
+  HATCH_USE_TEXT,
   STATION_AIRLOCK,
-  airlockFromInside,
-  airlockFromOutside,
-  stationAirlocks,
+  hatchFromInside,
+  hatchFromOutside,
+  hatchUse,
+  stationHatches,
+  type HatchUse,
 } from "@sidereal/sim/station-airlock";
 import { rotate, worldToShip, type ShipPose } from "@sidereal/sim/eva";
 import { berthFrame, stationToWorld } from "@sidereal/sim/station-docking";
@@ -24,40 +28,146 @@ export interface StationAirlockAction {
   stationId: string;
   label: string;
 }
+
+/** What is known of the hatches of all stations in view. */
+export interface HatchesNow {
+  use: (stationId: string, berthId: string) => HatchUse;
+  phase: (stationId: string, berthId: string) => string | undefined;
+  since: (stationId: string, berthId: string) => bigint;
+  /** The berth that holds or waits for the player's own ship: `<station>/<berth>`. */
+  own?: string;
+}
+export function hatchesNow(
+  db: DbConnection["db"],
+  shipId?: string,
+): HatchesNow {
+  const key = (stationId: string, berthId: string) => `${stationId}/${berthId}`,
+    own = shipId ? db.ownStationBerth.shipId.find(shipId) : undefined;
+  return {
+    use: (...at) =>
+      hatchUse(db.visibleStationBerths.key.find(key(...at))?.state),
+    phase: (...at) => db.visibleStationHatches.key.find(key(...at))?.phase,
+    since: (...at) =>
+      db.visibleStationHatches.key.find(key(...at))?.sinceMicros ?? 0n,
+    own: own?.berthId ? key(own.stationId, own.berthId) : undefined,
+  };
+}
+
+interface Here {
+  station: Pick<StationRow, "stationId" | "planId" | "planRevision">;
+  deck: number;
+  x: number;
+  y: number;
+}
+type Outside = { systemId: string; x: number; y: number };
+
 export function stationAirlockAction(input: {
   stations: Iterable<StationRow>;
+  hatches: HatchesNow;
   /** Set while the character walks on a station. */
-  here?: { station: StationRow; deck: number; x: number; y: number };
+  here?: Here;
   /** Set while they float in space. */
-  body?: { systemId: string; x: number; y: number; vx: number; vy: number };
+  body?: Outside & { vx: number; vy: number };
   /** They wear everything a space suit needs. */
   suited: boolean;
 }): StationAirlockAction | undefined {
-  const { here, body, suited } = input;
-  const action = (row: StationRow, label: string): StationAirlockAction => ({
+  const { here, body, suited, hatches } = input;
+  const action = (
+    row: Pick<StationRow, "stationId">,
+    label: string,
+  ): StationAirlockAction => ({
     kind: "airlock",
     stationId: row.stationId,
     label,
   });
   if (body) {
-    for (const row of input.stations) {
-      const plan = row.systemId === body.systemId && hostedStation(row)?.plan;
-      if (!plan || !airlockFromOutside(plan, row, body)) continue;
-      return action(
-        row,
-        Math.hypot(body.vx, body.vy) > STATION_AIRLOCK.maxSpeedMs
-          ? "Slow down to use the airlock"
-          : `Go into ${row.name}`,
-      );
-    }
-    return;
+    const at = hatchOutside(input.stations, body);
+    if (!at) return;
+    const { row, hatch } = at,
+      use = hatches.use(row.stationId, hatch.id),
+      phase = hatches.phase(row.stationId, hatch.id);
+    // A ship that is there has its own way in, by its door button.
+    if (use === "ship") return;
+    if (use !== "free") return action(row, HATCH_USE_TEXT[use]);
+    if (phase === "venting" || phase === "filling")
+      return action(row, "The airlock is working. Wait at the door");
+    return action(
+      row,
+      Math.hypot(body.vx, body.vy) > STATION_AIRLOCK.maxSpeedMs
+        ? "Slow down to use the airlock"
+        : `Go into ${row.name}`,
+    );
   }
-  const plan = here && hostedStation(here.station)?.plan;
-  if (!plan || !airlockFromInside(plan, here)) return;
+  const plan = here && hostedStation(here.station)?.plan,
+    found = plan && hatchFromInside(plan, here);
+  if (!found) return;
+  const { station } = here,
+    { hatch, place } = found,
+    use = hatches.use(station.stationId, hatch.id),
+    phase = hatches.phase(station.stationId, hatch.id);
+  if (use !== "free")
+    return hatches.own === `${station.stationId}/${hatch.id}`
+      ? undefined
+      : action(station, HATCH_USE_TEXT[use]);
+  if (phase && phase !== "open")
+    return action(
+      station,
+      place !== "chamber"
+        ? "The airlock is in use. Wait a moment"
+        : phase === "filling"
+          ? "The air comes back. Wait for the door"
+          : "The air goes out. Wait for the door",
+    );
+  if (!suited)
+    return action(
+      station,
+      "Leads into space: put on a space suit, or dock your ship here",
+    );
   return action(
-    here.station,
-    suited ? "Go out into space" : "Airlock: put on a sealed space suit first",
+    station,
+    place === "chamber"
+      ? "Shut the airlock and go out into space"
+      : "Airlock into space: walk in",
   );
+}
+
+function hatchOutside(stations: Iterable<StationRow>, body: Outside) {
+  for (const row of stations) {
+    const plan = row.systemId === body.systemId && hostedStation(row)?.plan,
+      hatch = plan && hatchFromOutside(plan, row, body);
+    if (hatch) return { row, hatch };
+  }
+  return;
+}
+/** The air of the chamber the player is in, for its sound. */
+export function airlockCycleNow(input: {
+  stations: Iterable<StationRow>;
+  hatches: HatchesNow;
+  here?: Here;
+  body?: Outside;
+}) {
+  const { here, body, hatches } = input;
+  let at: { stationId: string; hatch: { id: string } } | undefined;
+  if (body) {
+    const found = hatchOutside(input.stations, body);
+    at = found && { stationId: found.row.stationId, hatch: found.hatch };
+  } else if (here) {
+    const plan = hostedStation(here.station)?.plan,
+      found = plan && hatchFromInside(plan, here);
+    at =
+      found?.place === "chamber"
+        ? { stationId: here.station.stationId, hatch: found.hatch }
+        : undefined;
+  }
+  const phase = at && hatches.phase(at.stationId, at.hatch.id);
+  if (!at || (phase !== "venting" && phase !== "filling")) return null;
+  const startedMicros = hatches.since(at.stationId, at.hatch.id);
+  return {
+    airlockId: at.hatch.id,
+    direction: phase === "filling" ? ("in" as const) : ("out" as const),
+    startedMicros,
+    endsMicros: startedMicros + STATION_AIRLOCK.airMicros,
+  };
 }
 
 /** Nearer than this the hatch itself is in view, or the ship is (m). */
@@ -71,12 +181,19 @@ interface Floating {
   x: number;
   y: number;
 }
-/** Every outside airlock of the stations in this system, in world metres from the person. */
-function airlocksFrom(stations: Iterable<StationRow>, body: Floating) {
+/** Every hatch of the stations in this system that is free, in world metres from the person. */
+function airlocksFrom(
+  stations: Iterable<StationRow>,
+  body: Floating,
+  hatches: HatchesNow,
+) {
   return [...stations].flatMap((row) => {
     const plan = row.systemId === body.systemId && hostedStation(row)?.plan;
     if (!plan) return [];
-    return stationAirlocks(plan).map((lock) => {
+    const free = stationHatches(plan).filter(
+      ({ id }) => hatches.use(row.stationId, id) === "free",
+    );
+    return free.map((lock) => {
       const { at, out } = berthFrame(plan, lock),
         [x, y] = stationToWorld(row, at),
         dx = x - body.x,
@@ -89,13 +206,14 @@ function airlocksFrom(stations: Iterable<StationRow>, body: Floating) {
 /** Where somebody in space can go inside: the nearest airlock of each station and their own ship. */
 export function airlockBearings(input: {
   stations: Iterable<StationRow>;
+  hatches: HatchesNow;
   body?: Floating;
   home?: { name: string; x: number; y: number };
 }) {
   const { body, home } = input;
   if (!body) return [];
   const nearest = new Map<string, ReturnType<typeof airlocksFrom>[number]>();
-  for (const lock of airlocksFrom(input.stations, body)) {
+  for (const lock of airlocksFrom(input.stations, body, input.hatches)) {
     const before = nearest.get(lock.row.stationId);
     if (!before || lock.distance < before.distance)
       nearest.set(lock.row.stationId, lock);
@@ -117,9 +235,10 @@ export function stationHatchCues(
   stations: Iterable<StationRow>,
   body: Floating | undefined,
   reference: ShipPose,
+  hatches: HatchesNow,
 ) {
   if (!body) return [];
-  return airlocksFrom(stations, body)
+  return airlocksFrom(stations, body, hatches)
     .filter(({ distance }) => distance <= 45)
     .map(({ row, x, y, out }) => {
       const at = worldToShip(reference, [x, y]),
