@@ -1,3 +1,4 @@
+import { isContraband } from "./contraband";
 import { factionUnique } from "./faction-uniques";
 import { FACTORY_PROFILES, refineryRuns } from "./factory";
 import {
@@ -398,6 +399,8 @@ export function manufacturingCatalog() {
     if (FACTORY_GOODS_IDS.includes(item.id)) continue;
     // A Unique has one source, and it is not a factory.
     if (factionUnique(item.id)) continue;
+    // Nobody runs a line for what is banned.
+    if (isContraband(item.id)) continue;
     // A crated ship part is the ship component below, not a second product.
     if (shipPart(item.id)) continue;
     // A production run makes a box of ammunition. The item itself is still

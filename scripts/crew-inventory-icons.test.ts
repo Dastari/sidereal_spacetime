@@ -6,7 +6,7 @@ import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import { gunIconUrl, gunItem } from "@sidereal/content/gun-items";
 import itemIcons from "../packages/content/src/item-icons.catalog.json";
 import { itemModel, wornModel } from "@sidereal/content/item-models";
-import { provision } from "@sidereal/content/provisions";
+import { drawnGood } from "@sidereal/content/contraband";
 import { GEAR_ICON_SHEETS } from "../packages/canvas-ui/src/gear-icon-sheets";
 import {
   gearPicture,
@@ -55,7 +55,7 @@ it("gives every item a rendered picture of the model that is worn, held and drop
   const fault = (id: string, what: string) => wrong.push(`${id}: ${what}`);
   for (const d of INVENTORY_DEFINITIONS) {
     // Food and drink are drawn in code, in the bag and on the floor.
-    if (UNWEARABLE.includes(d.id) || provision(d.id)) continue;
+    if (UNWEARABLE.includes(d.id) || drawnGood(d.id)) continue;
     const model = itemModel(d),
       worn = wornModel(d),
       gun = gunItem(d.id),

@@ -1,3 +1,4 @@
+import { isContraband } from "./contraband";
 import { shipPart } from "./ship-part-items";
 import { FACTORY_PROFILES, transportFor } from "./factory";
 import { readFileSync } from "node:fs";
@@ -17,11 +18,11 @@ const catalog = manufacturingCatalog();
 describe("industrial catalogue", () => {
   it("resolves all equipment, ammunition, armour and prefabs through working facilities", () => {
     for (const [prefix, items] of [
-      // Faction Uniques have no recipe. Crated ship parts are made as the components below.
+      // Faction Uniques and contraband have no recipe. Crated ship parts are made as the components below.
       [
         "item",
         INVENTORY_DEFINITIONS.filter(
-          (d) => !factionUnique(d.id) && !shipPart(d.id),
+          (d) => !factionUnique(d.id) && !isContraband(d.id) && !shipPart(d.id),
         ),
       ],
       ["component", buildShipComponentCatalog().components],
@@ -38,6 +39,8 @@ describe("industrial catalogue", () => {
         expect(product.recipe).toBeDefined();
         if ("massKg" in item) expect(product.massKg).toBe(item.massKg);
       }
+    for (const d of INVENTORY_DEFINITIONS)
+      if (isContraband(d.id)) expect(catalog.has("item:" + d.id)).toBe(false);
     const checked = new Set<string>();
     for (const p of catalog.values()) {
       expect(p.massKg).toBeGreaterThan(0);
