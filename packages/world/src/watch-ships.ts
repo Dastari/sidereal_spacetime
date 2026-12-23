@@ -18,6 +18,7 @@ import {
 import { updateShipWorldPose } from "./eva-docking";
 import { isWatchShip } from "./faction-relations";
 import { shipPrefabBinding } from "./ship-logic";
+import { settleShipMotion, shipMotionOf } from "./ship-motion";
 import { WIPED_SHIP_TABLES } from "./ship-wipe";
 import { berthTraffic, shipDockingProfile } from "./station-berths";
 import { fitOf, freshClaim, obstructed, reserve } from "./station-docking";
@@ -81,7 +82,7 @@ export function parkWatchShip(
     throw new SenderError("Another ship is in the way");
   updateShipWorldPose(
     ctx,
-    db.shipWorldMotion.shipId.find(shipId)!,
+    shipMotionOf(db, shipId)!,
     motionInWorld(host, { ...fit.pose, vx: 0, vy: 0, omega: 0 }),
   );
   db.stationBerthClaim.insert({
@@ -129,6 +130,8 @@ export function removeWatchShip(
       .map(({ id }) => id),
   ]);
   own.delete(undefined);
+  // Its small motion row names no ship, so the search below would leave it.
+  settleShipMotion(db, shipId);
   const seq = { next: 0 },
     deleted: Record<string, number> = {};
   for (const table of ["stationBerthClaim", ...WIPED_SHIP_TABLES] as const) {
