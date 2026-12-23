@@ -65,16 +65,18 @@ export type MissileVariant = (typeof MISSILE_VARIANTS)[number]["id"];
 
 export type Contact = ShipPose & { shipId: string; hull: EvaShipModel };
 export function mountOrigin(
-  doc: ShipPrefabDocumentV1,
+  doc: ShipPrefabDocumentV1 | undefined,
   arc: PrefabMountArc,
 ): P2 {
+  if (arc.origin) return arc.origin;
+  if (!doc) throw Error("Mount without a place");
   const [ox, oy] = prefabOrigin(doc);
   return [oy - arc.at[1], arc.at[0] - ox];
 }
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 export function scanBearing(
   source: ShipPose,
-  doc: ShipPrefabDocumentV1,
+  doc: ShipPrefabDocumentV1 | undefined,
   arc: PrefabMountArc,
   target: { x: number; y: number },
 ) {
@@ -155,7 +157,7 @@ export function mountDamageFactor(
 /** The same hull openings, wings and notches as the EVA model. Scenery wins ties. */
 export function traceMount(
   source: ShipPose,
-  doc: ShipPrefabDocumentV1,
+  doc: ShipPrefabDocumentV1 | undefined,
   arc: PrefabMountArc,
   heading: number,
   contacts: readonly Contact[],

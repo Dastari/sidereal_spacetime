@@ -198,20 +198,20 @@ describe("createGameUI character preview release wiring", () => {
     await Promise.resolve();
     expect(host.createPreview).not.toHaveBeenCalled();
 
-    // Open Character Sheet via shortcut KeyC and draw -> preview created.
-    expect(ui.shortcut("KeyC")).toBe(true);
+    // Open Character Sheet via shortcut KeyU and draw -> preview created.
+    expect(ui.shortcut("KeyU")).toBe(true);
     ui.draw();
     await vi.waitFor(() => expect(host.createPreview).toHaveBeenCalledTimes(1));
     ui.draw();
     expect(host.renderPreview).toHaveBeenCalled();
 
-    // Close Character Sheet via shortcut KeyC and draw -> preview disposed!
-    expect(ui.shortcut("KeyC")).toBe(true);
+    // Close Character Sheet via shortcut KeyU and draw -> preview disposed!
+    expect(ui.shortcut("KeyU")).toBe(true);
     ui.draw();
     expect(host.disposePreview).toHaveBeenCalledTimes(1);
 
-    // Reopen Character Sheet via shortcut KeyC and draw -> fresh preview created!
-    expect(ui.shortcut("KeyC")).toBe(true);
+    // Reopen Character Sheet via shortcut KeyU and draw -> fresh preview created!
+    expect(ui.shortcut("KeyU")).toBe(true);
     ui.draw();
     await vi.waitFor(() => expect(host.createPreview).toHaveBeenCalledTimes(2));
 

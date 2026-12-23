@@ -192,7 +192,8 @@ export function stationFurnishFixtures(
     cover(sink, { size: [w, d, h], material = "metal", far }) {
       const long = Math.max(w, d),
         count = Math.max(1, Math.round(long)),
-        id = `cover.${material}.${h > 1.5 ? 2 : 1}`;
+        made = h > 1.5 ? 2 : 1,
+        id = `cover.${material}.${made}`;
       const run = painted(
         w >= d ? sink : sink.at(0, 0, 0, Math.PI / 2),
         material === "metal" ? "cargo:amber" : undefined,
@@ -200,7 +201,8 @@ export function stationFurnishFixtures(
       for (let i = 0; i < count; i++)
         kit.stamp(run, id, ((i + 0.5) / count - 0.5) * long, 0, 0, 0, {
           lod: far ? 1 : 0,
-          stretch: [long / count, 1, 1],
+          // The pieces are made 1 m and 2 m high; low cover is a little higher.
+          stretch: [long / count, 1, h / made],
         });
     },
     platform(sink, { size: [w, d, h], far }) {

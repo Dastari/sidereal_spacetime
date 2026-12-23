@@ -58,6 +58,7 @@ import {
   type CompiledStation,
 } from "@sidereal/sim/station-structure";
 import { activeCharacterFor } from "./active-character";
+import { bodyInStance } from "./crew-stance";
 import { damageCharacter, isDead } from "./combat-damage";
 import {
   stationPeople,
@@ -544,7 +545,11 @@ function fighters(ctx: Context, stationId: string, arena: Arena) {
         !isDead(ctx, p.body.id) &&
         station?.roomAt(p.deck, p.x, p.y)?.id === arena.model.roomId,
     )
-    .map((p) => ({ id: p.body.id, name: p.body.name, x: p.x, y: p.y }));
+    .map((p) => ({
+      id: p.body.id,
+      name: p.body.name,
+      ...bodyInStance(ctx.db, p.body, ctx.timestamp.microsSinceUnixEpoch),
+    }));
 }
 
 /** Once per world step for a station with people on it (`beforeStationWalk`). */
@@ -577,7 +582,7 @@ export function stepStationDrones(ctx: Context, stationId: string) {
     const people = fighters(ctx, stationId, arena);
     const targets = people.map((p) => {
       const [x, y] = stationToWing(arena.wing, [p.x, p.y]);
-      return { id: p.id, x, y };
+      return { id: p.id, x, y, crouched: p.crouched };
     });
     // After a pause of the server a drone still moves one ordinary step.
     const step = stepDrones(

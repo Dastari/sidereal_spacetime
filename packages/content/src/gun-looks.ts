@@ -1,0 +1,73 @@
+import { gunCarriers, type GunFaction } from "./faction-guns";
+
+/**
+ * How one item of a military gun looks: its mark and its faction skin (wiki
+ * `Design/Features/Proposed/Faction Guns, Skins and Marks`). Looks only: neither changes a figure, and
+ * neither says anything about quality. The server chooses and stores them; models and colours are in
+ * `gun-looks.catalog.json`, which only the client reads.
+ */
+export const GUN_MARKS = [1, 2, 3, 4] as const;
+/** Every gun was drawn as this before marks were stored. */
+export const PLAIN_MARK = 3;
+/** Faction skins, by faction: what the item card calls them. */
+export const GUN_SKIN_NAMES = {
+  federation: "Orion Crest",
+  riftjack: "Riftjack Raiders",
+  industrial: "Frontier Industrial",
+  aegis: "Aegis Naval",
+  helix: "Helix Research",
+  corsair: "Corsair Salvage",
+  verdant: "Verdant Logistics",
+  umbra: "Umbra Syndicate",
+  aurelian: "Aurelian Synod",
+  crystalline: "Vitreous Choir",
+  security: "Common Watch",
+  // The name of the colours. No text for players names who wears them.
+  covert: "Carbon",
+} as const satisfies Partial<Record<GunFaction, string>>;
+export type GunSkin = keyof typeof GUN_SKIN_NAMES;
+export const GUN_SKINS = Object.keys(GUN_SKIN_NAMES) as readonly GunSkin[];
+
+export interface GunLook {
+  /** 1 to 4; 0 when none is stored, drawn as `PLAIN_MARK`. */
+  readonly mark: number;
+  /** A faction id; empty for the gun's own colours. */
+  readonly skin: string;
+}
+export const PLAIN_LOOK: GunLook = Object.freeze({ mark: 0, skin: "" });
+
+/** The skins a gun can have: those of the factions that carry it. None: not a gun with looks. */
+export const gunSkins = (definitionId: string): readonly GunSkin[] =>
+  GUN_SKINS.filter((s) => gunCarriers(definitionId).includes(s));
+export const hasGunLooks = (definitionId: string) =>
+  gunCarriers(definitionId).length > 0;
+export const isGunLook = (definitionId: string, { mark, skin }: GunLook) =>
+  hasGunLooks(definitionId) &&
+  (mark === 0 || (GUN_MARKS as readonly number[]).includes(mark)) &&
+  (skin === "" || (gunSkins(definitionId) as readonly string[]).includes(skin));
+
+/** A look as text, such as `2.riftjack`; empty for a gun drawn as it always was. */
+export function gunLookKey({ mark, skin }: GunLook) {
+  const m = mark || PLAIN_MARK;
+  return m === PLAIN_MARK && !skin ? "" : `${m}.${skin}`;
+}
+/** What the item card says about a look: "Mk 2" and whose colours it wears. */
+export const gunLookText = (look: { mark?: number; skin?: string }) => ({
+  mark: look.mark ? `Mk ${look.mark}` : "",
+  colours: look.skin ? (GUN_SKIN_NAMES[look.skin as GunSkin] ?? "") : "",
+});
+export function readGunLook(key: string | undefined): GunLook {
+  const [mark, skin = ""] = (key ?? "").split(".");
+  return key ? { mark: Number(mark), skin } : PLAIN_LOOK;
+}
+/** Equipment documents carry the look of the gun in the hand beside its id, under this name. */
+export const HAND_LOOK = "hand:look";
+
+/** A crew item together with the look it is drawn in: `escarp-ballistic~2.riftjack`. Whatever draws an item
+ * by its id draws the look as well. */
+export const withLook = (crewItemId: string, key: string | undefined) =>
+  key ? `${crewItemId}~${key}` : crewItemId;
+export function splitLook(id: string): [crewItemId: string, key?: string] {
+  const at = id.indexOf("~");
+  return at < 0 ? [id] : [id.slice(0, at), id.slice(at + 1)];
+}

@@ -24,6 +24,10 @@ export const itemRoll = table(
     ruleRevision: t.u32(),
     seed: t.string(),
     rolledMicros: t.u64(),
+    /** Looks of a military gun (`content/gun-looks.ts`): mark 1 to 4, 0 for none stored. */
+    mark: t.u8().default(0),
+    /** Faction whose colours it wears; empty for its own. */
+    skin: t.string().default(""),
   },
 );
 

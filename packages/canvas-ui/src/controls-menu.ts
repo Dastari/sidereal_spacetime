@@ -18,6 +18,8 @@ export const CONTROL_GROUPS: readonly {
     keys: [
       ["KeyW+KeyA+KeyS+KeyD", "Walk"],
       ["Shift", "Sprint"],
+      ["KeyC", "Crouch, or stand up. Aiming stands up too"],
+      ["Space", "Climb over cover and low furniture. Faster in a sprint"],
       ["KeyE", "Use, cycle an airlock, take or leave a seat"],
       ["LMB", "Fire at the cursor"],
       ["KeyR", "Reload"],
@@ -58,7 +60,7 @@ export const CONTROL_GROUPS: readonly {
   {
     title: "Windows and view",
     keys: [
-      ["KeyC", "Character"],
+      ["KeyU", "Character"],
       ["KeyI", "Inventory"],
       ["KeyM", "Tactical map. Right-click sets a waypoint"],
       ["KeyN", "Navigation"],
@@ -66,7 +68,7 @@ export const CONTROL_GROUPS: readonly {
       ["KeyF", "Factions and war"],
       ["KeyK", "Skills, level and points"],
       ["KeyV", "Combat mode"],
-      ["Tab", "Deck or flight view, in a ship"],
+      ["Tab", "Deck or outside view, at the helm"],
       ["KeyZ", "Loot labels"],
       ["Right-drag", "Orbit the camera"],
       ["Wheel", "Zoom"],

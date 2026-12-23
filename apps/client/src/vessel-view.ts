@@ -23,24 +23,49 @@ export function createDeckViewRestoration() {
   };
 }
 
-/** Shown to somebody on foot in a station who asks for the outside view. */
+/** What the server says about the place somebody occupies. */
+export interface OutsideViewInput {
+  /** In the pilot seat of the ship. */
+  atHelm: boolean;
+}
+
+/** The places that show the outside view. Anywhere else one could not act on
+ * what it shows, nor move. Turret computers and the console of a station join
+ * this list later. */
+const OUTSIDE_VIEW_PLACES: readonly {
+  id: string;
+  occupied: (input: OutsideViewInput) => boolean;
+}[] = [{ id: "helm", occupied: ({ atHelm }) => atHelm }];
+
+export const allowsOutsideView = (input: OutsideViewInput) =>
+  OUTSIDE_VIEW_PLACES.some(({ occupied }) => occupied(input));
+
+/** Shown to anybody else who asks for the outside view. */
 export const OUTSIDE_VIEW_HINT = {
-  title: "The outside view needs a helm",
+  title: "Take the helm to see outside",
   lines: [],
   seconds: 4,
 };
 
-/** What a press on the view switch does, from any input. The outside view comes
- * from a place with sensors, so there is none for a person on foot in a
- * station, also not for its owner. */
+/** What a press on the view switch does, from any input. A spacewalker has one
+ * camera only: no deck to switch from, so nothing happens. */
 export function viewSwitch(input: {
   canDeck: boolean;
   blocked: boolean;
-  onStation: boolean;
+  allowed: boolean;
 }): "switch" | "hint" | undefined {
   if (!input.canDeck || input.blocked) return;
-  return input.onStation ? "hint" : "switch";
+  return input.allowed ? "switch" : "hint";
 }
+
+/** Whether the outside view has to close: its place was left, for any reason.
+ * Without an accepted deck (spacewalk, loading, disconnect) there is none to
+ * go back to; `createDeckViewRestoration` opens the next one. */
+export const closesOutsideView = (input: {
+  accepted: boolean;
+  deckView: boolean;
+  allowed: boolean;
+}) => input.accepted && !input.deckView && !input.allowed;
 
 /** ownEvaBody can clear before the separately filtered location/instance rows
  * arrive. Hold the camera across that interval, without claiming deck access. */

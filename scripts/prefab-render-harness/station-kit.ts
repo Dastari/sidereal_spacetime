@@ -164,7 +164,6 @@ void (async () => {
   const signs = params.has("nosigns")
     ? undefined
     : attachStationSigns(scene, root, view, {
-        floorFaces: "view",
         furnished: !params.has("empty"),
       });
   const bodies: TransformNode[] = [];

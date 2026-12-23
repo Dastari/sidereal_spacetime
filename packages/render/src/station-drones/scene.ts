@@ -163,7 +163,7 @@ export function createArenaDrones(
       );
       return hit === undefined ? undefined : hit / flat;
     },
-    /** Distance along the cursor's ray to a drone. Render world in and out. */
+    /** The drone on the cursor's ray and how far. Render world in and out. */
     cursor(origin: Vector3, direction: Vector3) {
       if (!view) return undefined;
       shipRoot.computeWorldMatrix(true).invertToRef(inverse);
@@ -174,6 +174,8 @@ export function createArenaDrones(
         [along.x, -along.z, along.y],
       );
     },
+    /** The parts of one drone as drawn now, for its outline. */
+    parts: (id: string) => view?.parts(id),
     /** What a shot that ended here struck of a drone, if one is there. */
     material: hits.material,
     dispose() {

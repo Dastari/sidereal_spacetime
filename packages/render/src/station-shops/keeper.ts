@@ -82,6 +82,7 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
         Texture.NEAREST_SAMPLINGMODE,
       );
       own.wrapU = own.wrapV = Texture.CLAMP_ADDRESSMODE;
+      own.metadata = { pixels: picture };
       skin.albedoTexture = own;
       owned.add(own);
     }
