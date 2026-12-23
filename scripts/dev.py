@@ -37,7 +37,10 @@ DEFAULT_READY_TIMEOUT = 110
 # RestartPreventExitStatus so a conflict fails once instead of restart-looping.
 CONFLICT_EXIT = 3
 OPERATOR_IDENTITY_ENV_KEY = 'SIDEREAL_OPERATOR_IDENTITY'
-MODULE_ENV_KEYS = (OPERATOR_IDENTITY_ENV_KEY,)
+# Opens the station shops of one plan without a station to stand on (#490).
+# Handed to smoke databases only; see packages/world/src/station-shop-place.ts.
+SHOP_TEST_PLAN_ENV_KEY = 'SIDEREAL_SHOP_TEST_PLAN'
+MODULE_ENV_KEYS = (OPERATOR_IDENTITY_ENV_KEY, SHOP_TEST_PLAN_ENV_KEY)
 OPERATOR_IDENTITY_RE = re.compile(r'^[0-9a-f]{64}$')
 ZERO_OPERATOR_IDENTITY = '0' * 64
 DATABASE_NAME_RE = re.compile(r'^[a-z0-9][a-z0-9-]{0,62}$')
@@ -67,6 +70,14 @@ def cli_env(module_env=None):
                 value = validate_operator_identity(value)
             env[key] = value
     return env
+
+
+def smoke_env():
+    """Module settings of an isolated smoke database; never used for the live one."""
+    module_env = {OPERATOR_IDENTITY_ENV_KEY: ensure_local_cli_identity(DB_URL)}
+    if os.environ.get(SHOP_TEST_PLAN_ENV_KEY):
+        module_env[SHOP_TEST_PLAN_ENV_KEY] = os.environ[SHOP_TEST_PLAN_ENV_KEY]
+    return cli_env(module_env)
 
 
 def read_cli_identity():
@@ -119,7 +130,7 @@ def run(command, **kwargs):
 def cli(*arguments, env=None):
     if env is None and arguments and arguments[0] == 'publish':
         if len(arguments) >= 2 and '--env-only' not in arguments and is_isolated_smoke_database(arguments[1]):
-            env = cli_env({OPERATOR_IDENTITY_ENV_KEY: ensure_local_cli_identity(DB_URL)})
+            env = smoke_env()
         else:
             env = cli_env()
     return run(CLI + list(arguments), **({} if env is None else {'env': env}))
@@ -449,7 +460,7 @@ def publish(database=None, reset=False, *, operator_identity=None):
     if operator_identity is not None:
         env = cli_env({OPERATOR_IDENTITY_ENV_KEY: validate_operator_identity(operator_identity)})
     elif is_isolated_smoke_database(target):
-        env = cli_env({OPERATOR_IDENTITY_ENV_KEY: ensure_local_cli_identity(DB_URL)})
+        env = smoke_env()
     else:
         env = cli_env()
     arguments = ['publish', target, '--server', DB_URL, '--module-path', 'packages/world', '--yes', '--no-config']

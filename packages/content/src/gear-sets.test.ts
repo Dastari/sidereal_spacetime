@@ -5,16 +5,21 @@ import {
   ARMOURY_GROUPS,
   armouryLooks,
   GEAR_SETS,
+  isArmouryGear,
 } from "./gear-sets";
 
 describe("armoury", () => {
-  it("shows every item of the game exactly once", () => {
+  it("shows all gear of the game exactly once, and no ship parts or food", () => {
     const ids = armouryLooks().flatMap((look) =>
       look.entries.flatMap((e) => e.items),
     );
     expect([...ids].sort()).toEqual(
-      INVENTORY_DEFINITIONS.map((d) => d.id).sort(),
+      INVENTORY_DEFINITIONS.filter(isArmouryGear)
+        .map((d) => d.id)
+        .sort(),
     );
+    expect(ids).toContain("ammo-mag-carbine");
+    expect(ids.some((id) => /^(part\.|food-|drink-)/.test(id))).toBe(false);
     expect(ARMOURY_ENTRIES.every((e) => ARMOURY_GROUPS.includes(e.group))).toBe(
       true,
     );

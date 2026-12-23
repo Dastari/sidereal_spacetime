@@ -79,6 +79,8 @@ export interface PersistedServiceRouteInput {
   toNodeId: string;
   waypoints: readonly RouteWaypoint2D[];
   severed: boolean;
+  /** What the trunk carries at most. Ships leave it out: any conduit is enough. */
+  capacityPerSecond?: number;
 }
 
 export interface PersistedServiceFeedthroughInput {
@@ -487,6 +489,7 @@ export function allocateShipChannelViaRoutes(params: {
     from: string;
     to: string;
     severed: boolean;
+    capacity?: number;
   }[] = [];
   for (const r of [...matchingRoutes].sort((a, b) =>
     order(a.routeId, b.routeId),
@@ -501,12 +504,14 @@ export function allocateShipChannelViaRoutes(params: {
       from,
       to,
       severed: r.severed,
+      capacity: r.capacityPerSecond,
     });
     normalizedRoutes.push({
       id: `route:${r.routeId}:rev`,
       from: to,
       to: from,
       severed: r.severed,
+      capacity: r.capacityPerSecond,
     });
   }
 
@@ -566,9 +571,10 @@ export function allocateShipChannelViaRoutes(params: {
 
   const serviceRoutes: ServiceRoute[] = [];
   const disabledRouteIds: string[] = [];
-  const allEdges = [...normalizedRoutes, ...feedthroughEdges].sort((a, b) =>
-    order(a.id, b.id),
-  );
+  const allEdges: typeof normalizedRoutes = [
+    ...normalizedRoutes,
+    ...feedthroughEdges,
+  ].sort((a, b) => order(a.id, b.id));
   for (const edge of allEdges) {
     serviceRoutes.push({
       id: edge.id,
@@ -578,7 +584,7 @@ export function allocateShipChannelViaRoutes(params: {
       channel: params.channel,
       medium,
       connectorFamily,
-      capacityPerSecond: rate,
+      capacityPerSecond: edge.capacity ?? rate,
       clearanceUnits: 1,
       path: [
         [0, 0, 0],

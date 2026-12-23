@@ -6,13 +6,18 @@ import {
   crewStudyUrl,
 } from "@sidereal/content/crew-study";
 import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
-import { loadStudyAnimations, loadStudyGaits } from "./crew-study-assets";
+import {
+  loadAllStudyAnimations,
+  loadFirstStudyAnimations,
+  loadStudyGaits,
+} from "./crew-study-assets";
 import { parseGaitSet, type GaitSet, type GaitStance } from "./crew-gait";
 import {
   headProfile,
   type HeadProfile,
   type StockProfile,
 } from "./crew-worn-profile";
+import { createFlightNeck } from "./crew-flight-neck";
 import { wornBack, type SlungPose, type WornBack } from "./crew-sling";
 import { createSlingArms } from "./crew-sling-arms";
 import { bootProfiles, type BootProfile } from "./crew-boot-profile";
@@ -100,9 +105,6 @@ import { studyGripWorld } from "./crew-study-grip";
 import { blendProgress } from "./animation";
 import {
   instantiateSharedCrewBody,
-  isVerifiedCrewSource,
-  verifiedCrewSourceBytes,
-  type VerifiedCrewSource,
   type CrewBodyAssets,
 } from "./crew-asset-cache";
 
@@ -201,9 +203,7 @@ const MELEE_CLIP_S = 25 / 24;
 export async function createVoxelCrewVisual(
   scene: Scene,
   parent: TransformNode,
-  assetUrl: string | ArrayBufferView | VerifiedCrewSource = crewStudyUrl(
-    CREW_STUDY.body.file,
-  ),
+  assetUrl: string | ArrayBufferView = crewStudyUrl(CREW_STUDY.body.file),
   options: {
     /** Face atlas; omitted = fetch the default atlas (browser); false = keep the GLB's baked face. */
     faceAtlas?: { atlas: FaceAtlas; image: FaceAtlasImage } | false;
@@ -222,16 +222,15 @@ export async function createVoxelCrewVisual(
     gaitAnimation?: Uint8Array | false;
   } = {},
 ) {
+  // The game's bodies: everything they need comes at once instead of one after the other.
+  if (options.shared && !options.studyAnimation) {
+    loadFirstStudyAnimations(scene).catch(() => undefined);
+    if (options.gaitAnimation === undefined) void loadStudyGaits(scene);
+  }
   const container: CrewBodyAssets =
-    options.shared &&
-    (typeof assetUrl === "string" || isVerifiedCrewSource(assetUrl))
+    options.shared && typeof assetUrl === "string"
       ? await instantiateSharedCrewBody(scene, assetUrl)
-      : await loadOwnedCrewBody(
-          scene,
-          isVerifiedCrewSource(assetUrl)
-            ? verifiedCrewSourceBytes(assetUrl)
-            : (assetUrl as string | ArrayBufferView),
-        );
+      : await loadOwnedCrewBody(scene, assetUrl);
   const root = new TransformNode("crew-placement", scene);
   root.parent = parent;
   const visual = new TransformNode("crew-model", scene);
@@ -305,7 +304,7 @@ export async function createVoxelCrewVisual(
             undefined,
             ".glb",
           )
-        : await loadStudyAnimations(scene);
+        : await loadFirstStudyAnimations(scene);
       gaitSet = options.gaitAnimation
         ? parseGaitSet(options.gaitAnimation, CREW_GAITS)
         : options.gaitAnimation === false || options.studyAnimation
@@ -394,7 +393,14 @@ export async function createVoxelCrewVisual(
     boots = undefined;
     headgear = undefined;
     backStale = true;
+    flightNeck?.forget();
   };
+  const flightNeck =
+    study && !options.mannequin
+      ? createFlightNeck(joints, container.skeletons[0], () =>
+          root.getChildMeshes(),
+        )
+      : undefined;
   let heldStock: StockProfile | undefined;
   const heldMotion = study
     ? createHeldMotion(
@@ -621,6 +627,7 @@ export async function createVoxelCrewVisual(
       slingArms?.restore();
       hairMotion?.restore();
       gaze?.restore();
+      flightNeck?.restore();
       followThrough?.restore();
       stride?.restore();
       const spine = joints.get("spine");
@@ -667,6 +674,9 @@ export async function createVoxelCrewVisual(
       proneWeight,
       // The stride's own lean already sits near the limit of the neck; packs rise behind the head.
       stride ? 0.2 : undefined,
+    );
+    flightNeck?.update(
+      m.eva?.phase === "free" && !m.eva.cycling && !m.dead && !m.downed,
     );
     if (gaze)
       gaze.update({
@@ -788,10 +798,18 @@ export async function createVoxelCrewVisual(
   // ------------------------------------------------------------------ layered playback
   const masked = new Map<string, AnimationGroup>();
   const owned: AnimationGroup[] = [];
-  const studyClips = new Map(
-    studyAnimationSource?.animationGroups.map((group) => [group.name, group]) ??
-      [],
-  );
+  const studyClips = new Map<
+    string,
+    { group: AnimationGroup; from: AssetContainer }
+  >();
+  const addStudyClips = (from: AssetContainer) => {
+    for (const group of from.animationGroups)
+      if (!studyClips.has(group.name))
+        studyClips.set(group.name, { group, from });
+  };
+  if (studyAnimationSource) addStudyClips(studyAnimationSource);
+  /** Only the clips for the first picture are here yet. */
+  let awaitingClips = study && !options.studyAnimation && !options.mannequin;
   const hasClip = (name: string) =>
     clips.has(name) || studyClips.has(name) || (study && isMedkitClip(name));
   const ensureClip = (name: string): AnimationGroup | undefined => {
@@ -803,9 +821,9 @@ export async function createVoxelCrewVisual(
       owned.push(built);
       return built;
     }
-    const source = studyClips.get(name);
-    if (!source) return undefined;
-    clipRestOf(studyAnimationSource!).complete(source);
+    const found = studyClips.get(name);
+    if (!found) return undefined;
+    const source = clipRestOf(found.from).complete(found.group);
     const clone = source.clone(
       source.name,
       (target: { name?: string }) =>
@@ -846,6 +864,17 @@ export async function createVoxelCrewVisual(
   };
   const resolveClip = (clip: VoxelCrewAction): VoxelCrewAction =>
     hasClip(clip) ? clip : (VOXEL_CREW_CLIP_FALLBACK[clip] ?? clip);
+  /** Much the same pose, held until the other clips are here. */
+  const standIn = (clip: VoxelCrewAction): VoxelCrewAction =>
+    /^(ZeroG|jetpack)/.test(clip)
+      ? "ZeroG_Prone"
+      : clip.startsWith("Maglock")
+        ? "Maglock_Idle"
+        : clip.startsWith("pilot")
+          ? "sit_idle"
+          : /crouch|prone/.test(clip)
+            ? "crouch_idle"
+            : "idle";
   const tracks = new Map<string, Track>();
   let blendElapsed = 0;
   let blendDuration = 0.2;
@@ -863,7 +892,13 @@ export async function createVoxelCrewVisual(
     reducedMotion: boolean,
   ) => {
     // EVA clips authored in parallel: play the fallback while the bundle lacks one.
-    wanted = wanted.map((w) => ({ ...w, clip: resolveClip(w.clip) }));
+    wanted = wanted.map((w) => ({
+      ...w,
+      clip:
+        awaitingClips && !hasClip(w.clip)
+          ? standIn(w.clip)
+          : resolveClip(w.clip),
+    }));
     const keys = new Set(wanted.map((w) => `${w.clip}|${w.mask}`));
     const signature = [...keys].sort().join(",");
     for (const w of wanted) {
@@ -1416,6 +1451,14 @@ export async function createVoxelCrewVisual(
     idle?.start(false).goToFrame(idle.from).stop(true);
   } else update({ moving: false, seated: false });
   visual.setEnabled(true);
+  if (awaitingClips)
+    void loadAllStudyAnimations(scene).then((source) => {
+      if (disposed) return;
+      awaitingClips = false;
+      if (!source) return;
+      addStudyClips(source);
+      update(lastInput);
+    });
   return {
     /** Presentation choices used by linked held-item colours. */
     get appearance(): Readonly<CrewAppearance> {
@@ -1639,7 +1682,8 @@ export async function createVoxelCrewVisual(
     },
     /** Whether the loaded bundle has this clip (EVA clips arrive in parallel). */
     hasClip(clip: string) {
-      return hasClip(clip);
+      // On its way counts: a stand-in shows the same posture until then.
+      return hasClip(clip) || (awaitingClips && clip in CREW_STUDY.clips);
     },
     /** Lazily retarget a source clip for deterministic review without playing it. */
     prepareClip(name: string) {
