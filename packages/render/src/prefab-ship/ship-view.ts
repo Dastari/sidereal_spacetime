@@ -689,7 +689,13 @@ async function createPrefabShipViewImpl(
           buildLightPools(out, localTemplate ? d : undefined);
         buildContactShadows(out, prefabOrigin(d));
       }
-      out.decals = buildDecals(scene, frame, dressed, theme).map((h) => ({
+      out.decals = buildDecals(
+        scene,
+        frame,
+        dressed,
+        theme,
+        !!out.authored,
+      ).map((h) => ({
         ...h,
         tag: h.decal.view,
       }));
