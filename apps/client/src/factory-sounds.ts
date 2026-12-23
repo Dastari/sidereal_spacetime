@@ -24,6 +24,8 @@ const STATES: Record<PlantStatus, Machine["state"]> = {
   starved: "starved",
   power: "stopping",
   off: "stopping",
+  paused: "stopping",
+  idle: "idle",
   cooling: "fault",
   fuel: "fault",
   damaged: "fault",
