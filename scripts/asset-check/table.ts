@@ -6,6 +6,7 @@
  * (the models and files behind each family).
  */
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { MACHINE } from "./folders";
 import type { Finding } from "./models";
 import type { Row } from "./list";
 
@@ -28,7 +29,11 @@ for (const file of sheets ? readdirSync(sheets).sort() : []) {
   }[])
     for (const [i, { id: own, label, from }] of (entries ?? []).entries())
       for (const id of [
-        from === "fleet" ? label! : from === "belt" ? `belt.${own}` : own,
+        from === "fleet" || label?.startsWith(MACHINE)
+          ? label!
+          : from === "belt"
+            ? `belt.${own}`
+            : own,
       ])
         if (!pictures.has(id))
           pictures.set(id, [name.replace(/^\d\d-/, ""), i + 1]);

@@ -1,4 +1,3 @@
-import { readFileSync, readdirSync } from "node:fs";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { afterAll, describe, expect, it } from "vitest";
@@ -15,31 +14,11 @@ import {
   type StationGeometry,
 } from "../station/geometry";
 import { createStationPieces } from "../station/pieces";
-import { createStationKit, readStationKitFile } from "../station-kit/kit-file";
-import {
-  stationFurnishDress,
-  stationFurnishFixtures,
-  stationFurnishRow,
-} from "./furnish";
+import { stationFurnishTestKit } from "./furnish-test-kit";
+import { stationFurnishDress, stationFurnishFixtures } from "./furnish";
 
 /** Two surfaces in one place show now one, now the other: they flicker (#768). */
-const folder = new URL(
-  "../../../../assets/runtime/station/furnish-r005/",
-  import.meta.url,
-);
-const kit = createStationKit(
-  readdirSync(folder)
-    .filter((name) => name.endsWith(".glb"))
-    .flatMap((name) => {
-      const { buffer, byteOffset, byteLength } = readFileSync(
-        new URL(name, folder),
-      );
-      return readStationKitFile(
-        buffer.slice(byteOffset, byteOffset + byteLength) as ArrayBuffer,
-      );
-    }),
-  stationFurnishRow,
-);
+const kit = stationFurnishTestKit();
 const dress = stationFurnishDress(kit);
 const { fixture, box } = createStationPieces({
   fixture: stationFurnishFixtures(kit),

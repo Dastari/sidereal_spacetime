@@ -43,7 +43,7 @@ import {
 } from "../../packages/render/src/prefab-ship/authored-template-objects";
 import { familyOf } from "./families";
 import { CODE_MADE } from "./code-made";
-import { stationFolders } from "./folders";
+import { MACHINE, stationFolders } from "./folders";
 import { fleetId, fleetPins } from "./fleet";
 import { finishOutside, kitTriangles, stationUsage } from "./station-usage";
 
@@ -138,18 +138,27 @@ const named = (id: string) =>
         ).test(id)
       : s === id,
   );
-for (const [folder, part, kit, kind] of [
+for (const [folder, part, kit, kind, first] of [
   [
     stationFolders(root).structure,
     station.structure,
     station.plainKit,
     "Station structure",
+    "",
   ],
   [
     stationFolders(root).furnish,
     station.furnish,
     station.plainFurnish,
     "Station furniture",
+    "",
+  ],
+  [
+    stationFolders(root).machines,
+    station.machines,
+    station.plainFurnish,
+    "Station furniture",
+    MACHINE,
   ],
 ] as const)
   for (const [id, group] of part.groups) {
@@ -164,7 +173,7 @@ for (const [folder, part, kit, kind] of [
       station.spots.get(id)?.size;
     add({
       ...(placed && { placed: { station: placed } }),
-      id,
+      id: first + id,
       kind,
       source: `${folder}/${group}`,
       files: [`${folder}/${group}.glb`],

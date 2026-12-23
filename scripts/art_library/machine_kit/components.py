@@ -1,10 +1,10 @@
-"""The working machines of the station: reactor, battery bank, fuel tank, coolant pump, shield generator, air plant
-and computer. The game draws them where the services list puts them (stationFurnishFixtures); no room places them.
+"""The working machines that ships and stations share (#858): reactor, battery bank, fuel tank, coolant pump, shield
+generator, air plant and computer. A machine is a component of packages/content/src/ship-components.v1.json, by the
+same name and size. Nobody owns a look of their own: who places a machine gives it paint and light.
 
-They are the large ship components of that list, in the style of the station: size and connections are those of the
-component (packages/content/src/ship-components.v1.json). TAPS holds its connections, seen from above; a line comes
-up through the floor there and goes into the machine, in the same colour on every machine. They have no lamp of
-their own that lights the room: what glows goes out with the power of the room."""
+TAPS holds the connections of the component, seen from above; a line comes up through the floor there and goes into the
+machine, in the same colour on every machine. They have no lamp of their own that lights the room: what glows goes out
+with the power of the room."""
 
 from math import cos, pi, sin
 
@@ -91,11 +91,11 @@ def sides_of(p, x, y):
         yield i, p.at(cx, cy, 0, i * pi / 2), half, -out
 
 
-def big(name, size, note):
-    return fitting("system." + name, size, note, "systems")
+def machine(component, size, note):
+    return fitting(component, size, note, "machines")
 
 
-@big("reactor", (3.8, 3.8, 3.2), "Station reactor: one band of light round the core, a flat armoured crown with the rod drives, four braces")
+@machine("reactor.lg", (3.8, 3.8, 3.2), "Station reactor: one band of light round the core, a flat armoured crown with the rod drives, four braces")
 def _(p):
     plinth(p, (-1.87, 1.87), (-1.87, 1.87), 0.30, 0.42)
     n, turn = 20, pi / 20
@@ -151,7 +151,7 @@ def _(p):
             screen(p, -0.26, 0.06, 0.52, 0.31, -0.0035, "chart")
 
 
-@big("battery", (1.8, 1.8, 1.8), "Battery bank: four cells on one base, charge lamps in front, red bus bars on top")
+@machine("battery.lg", (1.8, 1.8, 1.8), "Battery bank: four cells on one base, charge lamps in front, red bus bars on top")
 def _(p):
     plinth(p, (-0.87, 0.87), (-0.87, 0.87), 0.20)
     for i, x in enumerate((-0.43, 0.43)):
@@ -187,7 +187,7 @@ def _(p):
     foot_lamp(p, -0.55, 0.55, 0.135, -0.87)
 
 
-@big("fuel-tank", (2.9, 2.9, 1.5), "Fuel tank: two lying tanks in saddles, one valve and one line through the floor")
+@machine("fuel-tank.lg", (2.9, 2.9, 1.5), "Fuel tank: two lying tanks in saddles, one valve and one line through the floor")
 def _(p):
     plinth(p, (-1.42, 1.42), (-1.42, 1.42), 0.20, 0.18)
     r, z, n = 0.555, 0.80, 16
@@ -236,7 +236,7 @@ def _(p):
                     slashes(p, y * s - 0.17, 0.72, 0.17, -1.3625)
 
 
-@big("coolant-pump", (1.8, 0.9, 1.4), "Coolant pump: two pumps with fans on top, a gauge between them")
+@machine("coolant-pump.lg", (1.8, 0.9, 1.4), "Coolant pump: two pumps with fans on top, a gauge between them")
 def _(p):
     plinth(p, (-0.87, 0.87), (-0.425, 0.425), 0.18, 0.10)
     y, n = 0.13, 14
@@ -269,7 +269,7 @@ def _(p):
             louvres(p, -0.08, 0.70, 0.08, 0.88, -0.363, 4)
 
 
-@big("shield-generator", (2.8, 2.8, 2.4), "Shield generator: four armoured shells round glowing coils, an emitter on top")
+@machine("shield-generator.lg", (2.8, 2.8, 2.4), "Shield generator: four armoured shells round glowing coils, an emitter on top")
 def _(p):
     plinth(p, (-1.37, 1.37), (-1.37, 1.37), 0.24, 0.30)
     c = (0, 0.08)
@@ -316,7 +316,7 @@ def _(p):
                 foot_lamp(p, -0.8, 0.8, 0.15, -1.37)
 
 
-@big("life-support", (1.8, 1.8, 2.2), "Air plant: a big fan in front, two on top, and green tubes that make the air")
+@machine("life-support.lg", (1.8, 1.8, 2.2), "Air plant: a big fan in front, two on top, and green tubes that make the air")
 def _(p):
     plinth(p, (-0.87, 0.87), (-0.87, 0.87), 0.20)
     x, y = (-0.84, 0.84), (-0.48, 0.84)
@@ -365,7 +365,7 @@ def _(p):
     foot_lamp(p, -0.55, 0.55, 0.135, -0.87)
 
 
-@big("computer-core", (1.8, 0.9, 2.1), "Station computer: two racks of drawers with running lamps, cooled through the top")
+@machine("computer-core.lg", (1.8, 0.9, 2.1), "Station computer: two racks of drawers with running lamps, cooled through the top")
 def _(p):
     plinth(p, (-0.87, 0.87), (-0.425, 0.425), 0.16, 0.10)
     x, y = (-0.85, 0.85), (-0.10, 0.41)

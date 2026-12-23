@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { manifest } from "@sidereal/render/orbital-kit";
 import { readOrbitalKit } from "@sidereal/render/orbital-kit";
-import { gunKitPiece } from "../../../../../packages/render/src/gun-kit/pieces";
+import { gunKitPiece } from "@sidereal/render/gun-kit";
 import { readAuthoredTemplateKit } from "@sidereal/content/authored-template-kit";
 import source from "../../../../../assets/runtime/ship-study/template-authored-r001/manifest.json";
 
