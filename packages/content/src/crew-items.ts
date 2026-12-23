@@ -121,7 +121,6 @@ export interface CrewItemDefinition {
   }[];
   clearance: readonly { name: string; center: Vec3; half: Vec3 }[];
   /** `icon` names a picture that is gone; `itemModelIcon` gives the picture of an item. */
-  files: { lod0: string; lod1: string; icon: string };
   notes: string;
   /** Inventory grid footprint derived from the voxel bounds (see crewItemGridFootprint). */
   grid: CrewItemGridFootprint;
@@ -322,11 +321,6 @@ export function validateCrewItemCatalog(
       throw new Error(
         `${item.id}: grid footprint must follow the voxel bounds`,
       );
-    if (
-      !item.files.lod0.endsWith(".glb") ||
-      !item.files.lod1.endsWith(".lod1.glb")
-    )
-      throw new Error(`${item.id}: files`);
   }
   for (const fx of catalog.fx) {
     if (

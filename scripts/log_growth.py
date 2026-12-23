@@ -99,14 +99,28 @@ class Schema:
         if tag == 'Array':
             count, = struct.unpack_from('<I', data, at)
             at += 4
+            if count > len(data) - at:
+                raise ValueError('not this row format')
             for _ in range(count):
                 at = self.skip(body, data, at)
             return at
         raise KeyError(tag)
 
     def changes(self, data, at, end):
-        """Bytes and rows by table for one transaction; None when a table is unknown."""
+        """Bytes and rows by table for one transaction; None when they cannot be read.
+
+        The server only gives the present row formats. A record from before a release that changed
+        a table does not fit them, so a record counts only when it reads exactly to its end.
+        """
+        data = data[at:end]
+        try:
+            return self.split(data)
+        except (IndexError, ValueError, struct.error):
+            return None
+
+    def split(self, data):
         size, rows = Counter(), Counter()
+        at = 0
         for side in range(2):  # inserted rows, then deleted rows
             tables, at = varint(data, at)
             for _ in range(tables):
@@ -118,9 +132,12 @@ class Schema:
                     return None
                 for _ in range(count):
                     at = self.skip(kind, data, at)
+                    if at > len(data):
+                        return None
                 size[self.names[table]] += at - start
                 rows[self.names[table]] += count
-        return size, rows
+        emptied, at = varint(data, at)  # IDs of tables that were cleared
+        return (size, rows) if at + 4 * emptied == len(data) else None
 
 
 def open_log(path):
@@ -175,7 +192,7 @@ def per_day(paths, now):
 
 def recent(paths, schema, since, until=None):
     """What the log gained in [since, until), by reducer, and by table when the schema is known."""
-    by_reducer, calls = Counter(), Counter()
+    by_reducer, calls, read = Counter(), Counter(), Counter()
     tables = {}
     unread = total = 0
     first = last = None
@@ -201,6 +218,7 @@ def recent(paths, schema, since, until=None):
                 if changed is None:
                     unread += size
                     continue
+                read[name] += 1
                 sizes, rows = tables.setdefault(name, (Counter(), Counter()))
                 sizes.update(changed[0])
                 rows.update(changed[1])
@@ -218,7 +236,7 @@ def recent(paths, schema, since, until=None):
         'unreadBytes': unread,
         'reducers': {n: {'calls': calls[n], 'bytes': b} for n, b in by_reducer.most_common()},
         'tables': {n: {t: {'bytes': b, 'rowChanges': rows[t],
-                           'bytesPerCall': round(b / calls[n], 1)}
+                           'bytesPerCall': round(b / read[n], 1)}
                        for t, b in sizes.most_common()}
                    for n, (sizes, rows) in tables.items()},
     }
@@ -266,7 +284,8 @@ def show(report):
         for table, cost in now['tables'].get(name, {}).items():
             print(f"      {table:34} {cost['bytesPerCall']:9.1f} bytes a call, {cost['rowChanges']} row changes")
     if now['unreadBytes']:
-        print(f"  {now['unreadBytes']} bytes could not be split by table")
+        print(f"  {now['unreadBytes']} bytes could not be split by table, "
+              'for example from before a release that changed a table')
 
 
 def main(argv=None):

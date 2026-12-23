@@ -12,6 +12,7 @@ import type {
 import type { StationSink } from "../station/geometry";
 import type { StationRoomStyle } from "../station/layout";
 import { cargoBay } from "./cargo-bay";
+import { stampFacade, stampFacadeCorner } from "./facade-pieces";
 import type { StationKit, StationKitLayer } from "./kit-file";
 import {
   STATION_FIXED_PAINT_ROW,
@@ -33,10 +34,10 @@ import {
   lowRun,
   plainRun,
   portalFor,
-  roofTiles,
   wallRun,
   type KitRun,
 } from "./runs";
+import { roofTiles } from "./roof-tiles";
 
 /** Optional facts about an outer wall; without them it is still valid. */
 export interface StationKitHints {
@@ -62,6 +63,7 @@ type Kinds =
   | "roof"
   | "roofGlass"
   | "roofEdge"
+  | "front"
   | "cargoBay";
 
 /** Walls whose lower plates, bare metal in the kit file, wear the colour of the
@@ -423,6 +425,13 @@ export function stationKitPieces(
           sectionNumber(sink.at(at + 5 * stretch, 0), spec.section);
       }
     },
+    /** Several walls as one front, composed from large blocks. */
+    front(sink, { front, part, room }) {
+      const layer = FRONT_LAYER[part],
+        own = { lod: options.hullLod, room };
+      stampFacade(kit, sink, front.facade, layer, own);
+      stampFacadeCorner(kit, sink, front, layer, own);
+    },
     /** Outside of a glass wall: tall panes, a rib where two groups meet. */
     hullGlass(sink, { length, part, seed }) {
       for (const { id, at, stretch } of glassRun(length, seed))
@@ -488,14 +497,20 @@ export function stationKitPieces(
             ROOF_DECK * (0.85 + 0.3 * tone()),
           );
         }
-      for (const { id, x, y, z, stretch } of roofTiles(w, d, seed, bay, clear))
+      for (const { id, x, y, z, stretch, shade = 1 } of roofTiles(
+        w,
+        d,
+        seed,
+        bay,
+        clear,
+      ))
         for (const layer of ["solid", "glow"] as const)
           kit.stamp(sink, id, x, y, z, 0, {
             stretch,
             lod: options.hullLod,
             layer,
             shade: id.startsWith("roof.armour")
-              ? 0.84 + 0.2 * tone()
+              ? shade * (0.98 + 0.08 * tone())
               : undefined,
           });
       if (bay && Math.min(w, d) >= 6)
@@ -571,6 +586,11 @@ const LETTER_WIDTH: Record<string, number> = {
   M: 2.05,
   W: 2.45,
 };
+const FRONT_LAYER = {
+  frame: "solid",
+  glow: "stage",
+  clear: "clear",
+} as const satisfies Record<StationGlassPart, string>;
 const GLASS_LAYER = {
   frame: "solid",
   glow: "glow",
