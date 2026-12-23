@@ -5,7 +5,11 @@ import {
   STATION_SLOTS,
   type StationSlot,
 } from "../station/geometry";
+import { ENERGY_COLOR } from "@sidereal/content/weapon-feel";
 import file from "./paints.json";
+
+const linear = (v: number) =>
+  v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
 
 export type StationKitFaction = keyof typeof file.factions;
 /** Paints that are the same for every faction, by the names in the kit files. */
@@ -48,11 +52,18 @@ export const stationHasBand = (factionId: string | undefined) =>
 /** One paint: the finish of each slot and its lamps, linear. */
 export interface StationKitPaint {
   surface: Record<
-    StationSlot,
+    Exclude<StationSlot, "emit_c">,
     { color: number[]; roughness: number; metallic: number }
   >;
   lamps: Record<StationLampState, Partial<Record<StationSlot, number[]>>>;
 }
+/** The light of plasma, linear: the same on a gun as in its shots, whatever the
+ * faction, so the tables of the kit do not hold it. It fills large faces and
+ * must stay magenta, so it is weaker than a lamp. */
+const PLASMA = [1, 3, 5].map(
+  (at) =>
+    0.85 * linear(parseInt(ENERGY_COLOR.plasma.slice(at, at + 2), 16) / 255),
+);
 /**
  * The brightest channel of a lamp on the screen. The kit's lamps are brighter
  * than white; cut off channel by channel an orange lamp would turn yellow.
@@ -115,8 +126,11 @@ export function stationKitTables(
       lamps = paint.lamps[lit];
     STATION_SLOTS.forEach((slot, column) => {
       const at = (row * COLUMNS + column) * 4,
-        { color, roughness, metallic } = paint.surface[slot],
-        lamp = (works && slot.startsWith("emit_b") ? amber : lamps)[slot] ?? [
+        { color, roughness, metallic } =
+          paint.surface[slot === "emit_c" ? "emit_a" : slot],
+        lamp = (slot === "emit_c"
+          ? lit !== "off" && PLASMA
+          : (works && slot.startsWith("emit_b") ? amber : lamps)[slot]) || [
           0, 0, 0,
         ],
         share = ROOM_GLOW[slot],
