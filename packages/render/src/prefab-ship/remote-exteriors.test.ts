@@ -101,6 +101,14 @@ function fakeStore(
       poses = new Map(rows.map((s) => [s.id, s]));
       set(rows);
     },
+    nextEpoch() {
+      snapshot = {
+        epoch: snapshot.epoch + 1,
+        shipMotion: [],
+        shipDescription: [],
+      };
+      for (const l of [...listeners]) l();
+    },
     motionOnly(rows: typeof ships) {
       poses = new Map(rows.map((s) => [s.id, s]));
       snapshot = {
@@ -260,6 +268,23 @@ test("public projection revocation cancels own door warming without waiting for 
   await warming;
   expect(scene.getTransformNodeByName("remote-ship-home")).toBeNull();
   complete();
+  remote.dispose();
+});
+
+test("says that every ship goes while they can still be drawn", () => {
+  const scene = headless();
+  const store = fakeStore([{ id: "home", x: 0, y: 0 }]);
+  const seen: boolean[] = [];
+  const remote = createRemoteShipExteriors(scene, store, {
+    localShipId: () => undefined,
+    onLeave: () => seen.push(!!scene.getNodeByName("remote-ship-home")),
+  });
+  store.replace([{ id: "home", x: 1, y: 0 }]);
+  expect(seen).toEqual([]);
+  store.nextEpoch();
+  store.nextEpoch(); // Nothing is left to go.
+  expect(seen).toEqual([true]);
+  expect(scene.getNodeByName("remote-ship-home")).toBeNull();
   remote.dispose();
 });
 

@@ -58,6 +58,40 @@ export function combatTargetDirection(
   };
 }
 
+/** Shots leave the middle of the body at this height above the deck. */
+export const SHOT_HEIGHT_M = 1.3;
+/** How far behind a surface the aim point sent to the server lies. */
+const BEHIND_M = 0.5;
+/** The same behind what the server knows to stop shots: it does stop there, and
+ * a shot that grazes a wall reaches the middle of it only much further on. */
+const BEHIND_SOLID_M = 2;
+/**
+ * The aim for the server. It ends a shot at the aim point, and only what is
+ * nearer than that counts as struck. On a surface the point therefore goes on a
+ * little along the same line, or the shot would stop a hair in front of it.
+ */
+export function deckAimOf(cursor: {
+  angle: number;
+  horizontal: number;
+  height: number;
+  surface: boolean;
+  solid?: boolean;
+}) {
+  const height = Math.max(0, Math.min(4, cursor.height)),
+    rise = (height - SHOT_HEIGHT_M) / Math.max(1e-4, cursor.horizontal),
+    behind = !cursor.surface
+      ? 0
+      : Math.min(
+          cursor.solid ? BEHIND_SOLID_M : BEHIND_M,
+          rise < 0 ? -height / rise : rise > 0 ? (4 - height) / rise : Infinity,
+        );
+  return {
+    aimAngle: cursor.angle,
+    aimDistance: cursor.horizontal + behind,
+    aimHeight: Math.max(0, Math.min(4, height + rise * behind)),
+  };
+}
+
 /** The fallback plane follows the actor's actual deck, including ship offsets. */
 function deckTarget(ray: Ray, shipWorld: Matrix, deckHeight: number) {
   if (!Number.isFinite(deckHeight)) return;
@@ -89,6 +123,9 @@ export function createCombatAim(
         range: number,
       ) => number | undefined)
     | undefined;
+  /** Surfaces known without their meshes: a station's walls and furniture, drones. */
+  let surfaceAlong:
+    ((origin: Vector3, direction: Vector3) => number | undefined) | undefined;
   const beam = CreateBox("rifle-laser-beam", { size: 1 }, scene);
   setMeshRole(beam, "effect");
   const dot = CreateSphere(
@@ -147,7 +184,8 @@ export function createCombatAim(
       Matrix.Identity(),
       scene.activeCamera,
     );
-    const hit =
+    const known = surfaceAlong?.(ray.origin, ray.direction);
+    const picked =
       blockers.size || visibleSurface
         ? pick(
             ray,
@@ -156,8 +194,13 @@ export function createCombatAim(
               (blockers.has(mesh) || !!visibleSurface?.(mesh)) &&
               mesh.isVisible &&
               mesh.visibility >= 0.995,
+            known,
           )
         : undefined;
+    const solid =
+      known !== undefined &&
+      (!picked || known <= Vector3.Distance(ray.origin, picked));
+    const hit = solid ? ray.origin.add(ray.direction.scale(known)) : picked;
     const shipWorld = ship.computeWorldMatrix(true);
     const deckHeight = options.deckHeight ?? 0;
     const surface = !!hit;
@@ -166,7 +209,7 @@ export function createCombatAim(
     const origin =
       options.origin ??
       Vector3.TransformCoordinates(
-        new Vector3(localX, deckHeight + 1.3, -localY),
+        new Vector3(localX, deckHeight + SHOT_HEIGHT_M, -localY),
         shipWorld,
       );
     const direction = combatTargetDirection(target, origin, shipWorld);
@@ -176,13 +219,17 @@ export function createCombatAim(
     const height =
       Vector3.TransformCoordinates(target, Matrix.Invert(shipWorld)).y -
       deckHeight;
-    return { ...direction, target, surface, height };
+    return { ...direction, target, surface, solid, height };
   }
 
   return {
     meshes: [beam, dot],
     setClip(next: typeof clip) {
       clip = next;
+    },
+    /** Distance along the cursor's ray to such a surface. */
+    setSurface(next: typeof surfaceAlong) {
+      surfaceAlong = next;
     },
     pointer(x: number, y: number) {
       pointer = Number.isFinite(x) && Number.isFinite(y) ? { x, y } : undefined;
@@ -195,8 +242,23 @@ export function createCombatAim(
       _localY: number,
       _dt: number,
       range = 60,
-      target?: Vector3,
+      cursor?: Vector3,
+      /** Where the server starts the shot, when it is not at the muzzle. The
+       * laser then ends where that shot will, also beside a door or cover that
+       * only one of the two lines passes. */
+      shotFrom?: Vector3,
     ) {
+      let target = cursor;
+      if (target && shotFrom) {
+        const way = target.subtract(shotFrom),
+          length = way.length();
+        const stop =
+          length > 1e-6
+            ? clip?.(shotFrom, way.scaleInPlace(1 / length), length)
+            : undefined;
+        if (stop !== undefined && stop < length)
+          target = shotFrom.add(way.scaleInPlace(stop));
+      }
       // The rig can lag or reach a joint limit. Keep the socket origin, never
       // let its orientation steer a shot past the cursor.
       const direction =
@@ -219,7 +281,9 @@ export function createCombatAim(
         dot.setEnabled(false);
         return;
       }
-      const limit = clip?.(ray.origin, ray.direction, reach);
+      const limit = shotFrom
+        ? undefined
+        : clip?.(ray.origin, ray.direction, reach);
       const length = Math.min(
         range,
         limit ?? range,
@@ -229,6 +293,13 @@ export function createCombatAim(
       // A bright contact only belongs on a surface, never suspended in space.
       dot.setEnabled(length > 0.001 && length < range - 0.0001);
       if (!beam.isEnabled()) return;
+      // Closer than the end of the barrel: only the contact shows.
+      if (
+        shotFrom &&
+        target &&
+        Vector3.Dot(ray.direction, target.subtract(shotFrom)) <= 0
+      )
+        beam.setEnabled(false);
       ray.direction.scaleToRef(length, dot.position);
       ray.origin.addToRef(dot.position, dot.position);
       Vector3.CenterToRef(ray.origin, dot.position, beam.position);

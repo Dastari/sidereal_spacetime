@@ -31,7 +31,8 @@ const SETS = new Map<string, { id: string; slot: string }[]>(
   ]),
 );
 for (const item of CREW_WARDROBE)
-  if (item.set)
+  // A single piece is no set; `crew-arsenal.test.ts` compares it with the set of its model.
+  if (item.set && !item.ratedWith)
     SETS.set(item.set, [
       ...(SETS.get(item.set) ?? []),
       { id: `wardrobe-${item.id}`, slot: item.slot },

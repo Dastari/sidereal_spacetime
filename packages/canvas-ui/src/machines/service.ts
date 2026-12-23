@@ -1,6 +1,6 @@
 /** The machine window as the game opens it: one machine of a line that runs on
- * the server, and the whole line behind it. It shows what it is given; while
- * nobody passes actions, there is nothing to press but the views themselves. */
+ * the server, and the whole line behind it. It shows what it is given. Without
+ * actions there is nothing to press but the views themselves. */
 import type { CanvasServiceView } from "../ship-systems";
 import type { CanvasUI } from "../toolkit";
 import { createWindowManager } from "../window-manager";
@@ -15,6 +15,8 @@ export interface MachineServiceState {
   readonly name: string;
   /** The machine the character opened. */
   readonly machine: string;
+  /** What this person may do with it. */
+  readonly actions?: Omit<MachineActions, "showLine">;
 }
 const TITLE_H = 46;
 const EDGE = 12;
@@ -26,7 +28,6 @@ export function createMachineService(
   onClose: () => void,
   options: {
     readonly art?: (ui: CanvasUI) => MachineArt;
-    readonly actions?: Omit<MachineActions, "showLine">;
   } = {},
 ): CanvasServiceView & { close: () => boolean } {
   let manager: ReturnType<typeof createWindowManager> | undefined,
@@ -89,7 +90,8 @@ export function createMachineService(
             draw: ({ content }) => {
               if (machine)
                 window.draw(content, machine.view, {
-                  ...options.actions,
+                  // They belong to the machine the character stands at.
+                  ...(shown === state.machine && state.actions),
                   showLine: () => show(undefined),
                 });
               else overview.draw(content, state.line, { open: show });

@@ -28,6 +28,7 @@ PARTS = {
     "battery-cell": 0, "alloy-sheet": 0, "pressure-seal": 0, "patch-kit": 0,
     # Goods of production lines (#565).
     "iron-ore": 0, "iron-ingot": 0,
+    "copper-ore": 0, "copper-cathode": 0, "nickel-ore": 0, "nickel-ingot": 0,
 }
 
 

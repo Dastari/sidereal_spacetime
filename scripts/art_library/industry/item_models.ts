@@ -1,5 +1,5 @@
 /**
- * Iron ore and ingots as items: npx tsx scripts/art_library/industry/item_models.ts
+ * Ore and metal of the production lines as items: npx tsx scripts/art_library/industry/item_models.ts
  *
  * Takes the shapes that ride on the belts (assets/art-library/industry/r002) and writes the near and
  * the far model that every item has, in the item kit's colour slots, with their rows in the item
@@ -35,6 +35,9 @@ interface Piece {
 interface Goods {
   scale: number;
   pieces: Piece[];
+  /** Share of the triangles that the near model keeps, when the source has more
+   * than an item in the hand needs. */
+  near?: number;
   /** Share of the triangles that the far model keeps. */
   far: number;
   slots: Record<string, Slot>;
@@ -80,6 +83,83 @@ const GOODS: Record<string, Goods> = {
       metal: "#7d848c",
       primary: "#a9b0b7",
       accent: "#ad7546",
+    },
+  },
+  "copper-ore": {
+    scale: 1,
+    pieces: [{ at: [0, 0, 0], turn: 0 }],
+    far: 0.32,
+    slots: {
+      "copper-ore matrix root": "dark",
+      "copper-ore root": "dark",
+      "copper-ore matrix face": "secondary",
+      "copper-ore matrix edge": "metal",
+      "copper-ore face": "primary",
+      "copper-ore edge": "accent",
+    },
+    colours: {
+      dark: "#2f2219",
+      secondary: "#1f5a52",
+      metal: "#3f8f83",
+      primary: "#cc7a3c",
+      accent: "#ffb364",
+    },
+  },
+  "copper-cathode": {
+    scale: 2.1,
+    near: 0.27,
+    pieces: [
+      { at: [0, 0, 0], turn: 2, without: ["Punch oxide"] },
+      { at: [0.008, 0.034, 0.004], turn: -5, without: ["Punch oxide"] },
+      { at: [-0.004, 0.068, 0], turn: 6 },
+    ],
+    far: 0.3,
+    slots: {
+      "Electrolytic copper": "metal",
+      "Burnished ear": "primary",
+      "Punch oxide": "dark",
+    },
+    colours: { dark: "#241a17", metal: "#c9693a", primary: "#f09a62" },
+  },
+  "nickel-ore": {
+    scale: 1,
+    pieces: [{ at: [0, 0, 0], turn: 0 }],
+    far: 0.32,
+    slots: {
+      "nickel-ore matrix root": "dark",
+      "nickel-ore root": "dark",
+      "nickel-ore matrix face": "secondary",
+      "nickel-ore matrix edge": "metal",
+      "nickel-ore face": "primary",
+      "nickel-ore edge": "accent",
+    },
+    colours: {
+      dark: "#1a211b",
+      secondary: "#3c4541",
+      metal: "#6b7a70",
+      primary: "#5f9455",
+      accent: "#a5e08f",
+    },
+  },
+  "nickel-ingot": {
+    scale: 1.9,
+    pieces: [
+      { at: [0, 0, -0.052], turn: -2, without: ["Punch oxide"] },
+      { at: [-0.006, 0, 0.052], turn: 4, without: ["Punch oxide"] },
+      { at: [0, 0.0475, 0], turn: -5 },
+    ],
+    far: 0.3,
+    slots: {
+      "nickel-ingot cast skin": "metal",
+      "nickel-ingot dressed edge": "primary",
+      "Punch oxide": "dark",
+      "nickel-ingot assay": "accent",
+    },
+    colours: {
+      dark: "#1d2025",
+      metal: "#a39b86",
+      primary: "#d3c9ae",
+      accent: "#6fae72",
     },
   },
 };
@@ -321,7 +401,8 @@ await MeshoptSimplifier.ready;
 const catalog = JSON.parse(readFileSync(CATALOG, "utf8"));
 for (const [id, goods] of Object.entries(GOODS)) {
   const name = `part_${id.replace(/-/g, "_")}`,
-    near = source(id, goods);
+    whole = source(id, goods),
+    near = goods.near ? simpler(whole, goods.near) : whole;
   const write = (end: string, soup: Soup) => {
     const { file, tris } = glb(name, soup, goods.colours);
     writeFileSync(resolve(FOLDER, `field/${name}${end}`), file);

@@ -37,7 +37,10 @@ export type PlantStatus =
   | "power"
   | "cooling"
   | "fuel"
-  | "damaged";
+  | "damaged"
+  /** Its order is paused, or there is none. */
+  | "paused"
+  | "idle";
 
 export interface MachineItem {
   readonly id: string;
@@ -80,6 +83,9 @@ export interface MachineService {
 }
 export interface MachineOrder {
   readonly batches: number;
+  /** Goes on until somebody stops it; `batches` counts for nothing then. */
+  readonly endless?: boolean;
+  /** Batches made so far; of an order that has ended, all it made. */
   readonly done: number;
   /** Started and not finished. Before that, `batches` is only what is chosen. */
   readonly active: boolean;
@@ -165,9 +171,11 @@ export interface MachineSnapshot {
   readonly on?: boolean;
   readonly damaged?: boolean;
   readonly access?: boolean;
+  /** What it can make where it stands. Without it, all that its kind can. */
+  readonly recipes?: readonly Product[];
   readonly order?: MachineOrder;
   readonly history?: readonly MachineSample[];
-  /** Every stack the player carries. */
+  /** Every stack the player carries, or what lies in the crate that feeds it. */
   readonly carried?: readonly SlotStack[];
   readonly pending?: string;
   readonly refused?: string;
@@ -182,10 +190,14 @@ export interface MachineActions {
   readonly collect?: () => void;
   readonly setOn?: (on: boolean) => void;
   readonly setBatches?: (batches: number) => void;
+  /** Offers to go on until somebody stops it. */
+  readonly setEndless?: (endless: boolean) => void;
   readonly start?: () => void;
   readonly pause?: (paused: boolean) => void;
   /** Stop the order and return its materials. */
   readonly cancel?: () => void;
+  /** Stop the order once the batch in the machine is finished. */
+  readonly stop?: () => void;
   readonly dismissRefusal?: () => void;
   /** Show the machines and belts this one is linked to. */
   readonly showLine?: () => void;
@@ -221,6 +233,18 @@ const total = (bin: Readonly<Record<string, number>>) =>
   Object.values(bin).reduce((sum, n) => sum + n, 0);
 const readable = (id: string) =>
   capital(id.replace(/^[a-z]+:/, "").replaceAll("-", " "));
+/** One kind of goods as the windows name it, also when no product is known. */
+export function productItem(
+  catalog: ReadonlyMap<string, Product>,
+  id: string,
+): MachineItem {
+  const p = catalog.get(id);
+  return {
+    id,
+    name: p ? productName(p) : readable(id),
+    via: p ? transportFor(p) : "belt",
+  };
+}
 /** The catalogue writes "Iron Ingot"; screens write "Iron ingot". */
 export const productName = (p: Product) => capital(inSentence(p.name));
 const STATE_OF: Readonly<Record<PlantStatus, MachineState>> = {
@@ -232,6 +256,8 @@ const STATE_OF: Readonly<Record<PlantStatus, MachineState>> = {
   cooling: "cooling",
   fuel: "fuel",
   damaged: "damaged",
+  paused: "paused",
+  idle: "idle",
 };
 
 /** Read a machine for the window. Pure: the same snapshot gives the same view. */
@@ -244,14 +270,7 @@ export function machineView(s: MachineSnapshot): MachineView {
   const [powerKw, minimumSeconds] = FACILITIES[facility];
   const recipe = product.recipe;
   const small = size === "sm";
-  const itemOf = (id: string): MachineItem => {
-    const p = catalog.get(id);
-    return {
-      id,
-      name: p ? productName(p) : readable(id),
-      via: p ? transportFor(p) : "belt",
-    };
-  };
+  const itemOf = (id: string) => productItem(catalog, id);
   const stock = (id: string, count: number, batch: number, staged = 0) => ({
     item: itemOf(id),
     count,
@@ -323,9 +342,11 @@ export function machineView(s: MachineSnapshot): MachineView {
     process: profile.process,
     state,
     product,
-    recipes: [...catalog.values()].filter(
-      (p) => (p.recipe?.facility ?? "extractor") === facility,
-    ),
+    recipes:
+      s.recipes ??
+      [...catalog.values()].filter(
+        (p) => (p.recipe?.facility ?? "extractor") === facility,
+      ),
     itemOf,
     seconds: recipe?.seconds ?? minimumSeconds,
     remainingMs:
