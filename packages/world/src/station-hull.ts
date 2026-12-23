@@ -3,7 +3,12 @@
 import type { ReducerCtx } from "spacetimedb/server";
 import type { Identity } from "spacetimedb";
 import type { RigidBody } from "@sidereal/sim/collision";
-import { EVA, evaWorldContact, type EvaFreeState } from "@sidereal/sim/eva";
+import {
+  EVA,
+  evaWorldContact,
+  type EvaFreeState,
+  type EvaStation,
+} from "@sidereal/sim/eva";
 import {
   stationChamberModels,
   stationHullModel,
@@ -59,6 +64,25 @@ export function stationBodies(
     );
   }
   return bodies;
+}
+
+/** The nearest station that a spacewalker can hold on to. */
+export function stationBeside(
+  db: Db,
+  owner: Identity,
+  systemId: string,
+  at: { x: number; y: number },
+): EvaStation | undefined {
+  let near: EvaStation | undefined;
+  for (const host of db.stationPlanHost.by_system.filter(systemId)) {
+    const gapM = stationDistanceM(host, at, stationStructureFor(db, host));
+    if (
+      gapM <= Math.min(EVA.captureM, near?.gapM ?? Infinity) &&
+      stationKnownTo(db, host, owner)
+    )
+      near = { id: host.stationId, gapM };
+  }
+  return near;
 }
 
 /** Pushes a spacewalker out of station walls. */
