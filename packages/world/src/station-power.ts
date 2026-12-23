@@ -335,6 +335,12 @@ const targets = (net: StationPowerNet, kind: FaultKind): ReadonlySet<string> =>
       ? net.routes
       : new Set(net.services.equipment.map(({ id }) => id));
 
+/** Many hits land between two changes of the power. Not a row: if it is lost it
+ * is worked out again. One entry for each station. */
+const shieldsAsOf = new Map<
+  string,
+  { as: string; now: NonNullable<ReturnType<typeof stationShieldsNow>> }
+>();
 /** Bring a station up to date. Runs each world step while people are on it, and
  * a turret or a factory line calls it for an empty one. After a long time without
  * anybody, each change keeps the time when it happened. */
@@ -388,18 +394,24 @@ export function stationShieldsNow(
     plan = stationStructureOf(ctx, stationId)?.plan;
   if (!current || !plan) return undefined;
   const { net, row } = current,
-    state = read(ctx, row),
+    // Switches and supplies change only together with this row.
+    as = [row.services, row.revision, row.mode, row.solvedMicros].join("/"),
+    known = shieldsAsOf.get(stationId);
+  if (known?.as === as) return known.now;
+  const state = read(ctx, row),
     supply = Object.fromEntries(
       [...ctx.db.stationPowerDevice.by_station.filter(stationId)].map((d) => [
         d.deviceId,
         d.supply,
       ]),
-    );
-  return {
-    net,
-    broken: state.broken,
-    shields: stationShields(plan, net, state, { supply }),
-  };
+    ),
+    now = {
+      net,
+      broken: state.broken,
+      shields: stationShields(plan, net, state, { supply }),
+    };
+  shieldsAsOf.set(stationId, { as, now });
+  return now;
 }
 /** Switch, cut, break or mend one thing now. False: it already was so. */
 export function changeStationFault(
