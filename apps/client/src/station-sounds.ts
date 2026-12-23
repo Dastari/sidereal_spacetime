@@ -2,17 +2,33 @@
  * renderer hands over what moves in each frame, so sound and picture start
  * together; the drones come with the accepted rows. Nothing here decides. */
 import type { SceneState, StationMoment } from "@sidereal/render";
-import type { SoundCue, SoundState } from "@sidereal/render/game-sound";
+import type {
+  SoundCue,
+  SoundFrom,
+  SoundState,
+} from "@sidereal/render/game-sound";
 import type { StationDoorKind } from "@sidereal/content/station-plan";
 import type { DroneType } from "@sidereal/sim/drones";
-import type { StationDoorState } from "@sidereal/sim/station-door";
+import {
+  stationDoorFraction,
+  type StationDoorState,
+} from "@sidereal/sim/station-door";
 import {
   stationLiftRideSeconds,
   type StationLiftState,
 } from "@sidereal/sim/station-lift";
-import { wingToStation } from "@sidereal/sim/station-structure";
+import {
+  wingToStation,
+  type CompiledStation,
+} from "@sidereal/sim/station-structure";
 import type { StationDoorway, StationShaft } from "@sidereal/sim/station-ways";
 import { stationWaysOf } from "@sidereal/sim/station-ways-passages";
+import {
+  createSoundPaths,
+  stationSoundPlan,
+  type SoundPaths,
+  type SoundWay,
+} from "./sound-path";
 
 type Play = (
   cue: SoundCue,
@@ -20,6 +36,7 @@ type Play = (
   pan?: number,
   delay?: number,
   rate?: number,
+  from?: SoundFrom,
 ) => void;
 type Drones = NonNullable<SceneState["drones"]>;
 type Loops = NonNullable<SoundState["loops"]>;
@@ -28,8 +45,8 @@ type Loops = NonNullable<SoundState["loops"]>;
 const HEARD_M = 40;
 /** Their sounds are loaded from here on. */
 const LOAD_M = 16;
-/** Behind a wall or on another deck. */
-const WALL = 0.4;
+/** While leaves run, what stands behind them is heard anew this often. */
+const EASE_S = 0.08;
 /** A movement that began longer ago came into view; it did not start now. */
 const FRESH_S = 0.6;
 /** Seconds the leaves run in each recording: [cue, opening, closing]. */
@@ -64,10 +81,20 @@ const DRONE_BEDS: Record<
 };
 const DRONE_CUES: SoundCue[] = ["drone-wake", "drone-alert", "drone-down"];
 
-const falloff = (metres: number) => 1 / (1 + metres / 8);
+export const falloff = (metres: number) => 1 / (1 + metres / 8);
 const since = (now: bigint, then: bigint) => Number(now - then) / 1e6;
 const fit = (clip: number, real: number) =>
   Math.min(1.25, Math.max(0.75, clip / real));
+
+const plans = new WeakMap<
+  CompiledStation,
+  ReturnType<typeof stationSoundPlan>
+>();
+function planOf(station: CompiledStation) {
+  let plan = plans.get(station);
+  if (!plan) plans.set(station, (plan = stationSoundPlan(station)));
+  return plan;
+}
 
 export function createStationSounds(
   play: Play,
@@ -79,53 +106,61 @@ export function createStationSounds(
     loadAt = 0,
     ways: SoundCue[] = [],
     cabins: Loops = [],
-    seenDrones: Drones | undefined;
+    seenDrones: Drones | undefined,
+    paths: SoundPaths | undefined,
+    heardOn: CompiledStation | undefined,
+    movesUntil = 0,
+    easedAt = 0;
   const doors = new Map<string, StationDoorState>(),
     lifts = new Map<string, StationLiftState>(),
     stopped = new Map<string, bigint>(),
     drones = new Map<string, string>(),
     droneSaid = new Map<string, number>();
 
-  /** How loud a place is from here, and on which side. */
-  function heard(
-    m: StationMoment,
-    wingId: string,
-    [px, py]: readonly [number, number],
-    deck: number,
-    rooms: readonly string[],
-  ) {
-    const wing = m.station.plan.wings.find(({ id }) => id === wingId)!,
-      [x, y] = wingToStation(wing, [px, py]),
-      decks = Math.abs(deck - m.deck),
-      metres = Math.hypot(x - m.x, y - m.y, decks * m.station.plan.deckPitchM);
-    const here = m.station.roomAt(m.deck, m.x, m.y)?.id,
-      open = !decks && !!here && rooms.includes(here);
+  /** How loud a sound arrives, on which side, and through what. */
+  function arrives(way: SoundWay | undefined) {
+    if (!way) return { metres: Infinity, level: 0, pan: 0, muffle: 0 };
     return {
-      metres,
-      level: metres > HEARD_M ? 0 : falloff(metres) * (open ? 1 : WALL),
-      pan: panOf(x, y),
+      metres: way.metres,
+      level: way.metres > HEARD_M ? 0 : falloff(way.metres),
+      pan: panOf(way.x, way.y),
+      muffle: way.shut,
     };
   }
   const middle = ({ a, b }: Pick<StationDoorway, "a" | "b">) =>
     [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as const;
+  function heard(
+    m: StationMoment,
+    wingId: string,
+    at: readonly [number, number],
+    deck: number,
+    room: string | undefined,
+  ) {
+    const wing = m.station.plan.wings.find(({ id }) => id === wingId)!,
+      [x, y] = wingToStation(wing, [...at]);
+    return arrives(paths?.from(x, y, deck, { room }));
+  }
+  // The leaves themselves are heard on both sides.
   const doorHeard = (m: StationMoment, way: StationDoorway) =>
-    heard(m, way.door.wing, middle(way), way.door.deck, [
-      way.door.a,
-      way.door.b,
-    ]);
+    way.door.deck === m.deck && paths?.door(way.door.id)
+      ? arrives(paths.door(way.door.id))
+      : heard(m, way.door.wing, middle(way), way.door.deck, way.door.a);
+  /** 0 open, 1 shut, 2 both doors of an airlock. */
+  function shutOf(m: StationMoment, id: string) {
+    const { doorways } = stationWaysOf(m.station),
+      way = doorways.get(id);
+    if (!way) return 1;
+    const shut = (one: string) =>
+      1 - stationDoorFraction(m.live.door(one), way.timing, m.now);
+    return shut(id) + (way.pair ? shut(way.pair) : 0);
+  }
   const liftHeard = (m: StationMoment, shaft: StationShaft, deck: number) => {
     const door = shaft.doors.get(deck),
       stop = shaft.link.stops.find((s) => s.deck === deck),
       riding = m.linkId === shaft.link.id;
     if (!door) return undefined;
-    const at = heard(
-      m,
-      shaft.link.wing,
-      middle(door),
-      deck,
-      stop ? [stop.room] : [],
-    );
-    return riding ? { ...at, metres: 0, level: 1 } : at;
+    if (riding) return { metres: 0, level: 1, pan: 0, muffle: 0 };
+    return heard(m, shaft.link.wing, middle(door), deck, stop?.room);
   };
 
   function moveDoors(m: StationMoment, all: ReturnType<typeof stationWaysOf>) {
@@ -140,9 +175,14 @@ export function createStationSounds(
       const turned = row.open !== !!old?.open,
         refused = row.refused && !old?.refused;
       if (!turned && !refused) continue;
-      const { level, pan } = doorHeard(m, way);
+      movesUntil = Math.max(
+        movesUntil,
+        steady() + 0.2 + (row.open ? way.timing.openS : way.timing.closeS),
+      );
+      const { level, pan, muffle } = doorHeard(m, way);
       if (!level) continue;
-      if (refused && !row.open) play("door-refused", level, pan);
+      if (refused && !row.open)
+        play("door-refused", level, pan, 0, 1, { muffle });
       // A door that turns round half way has less left to say.
       const left = row.open ? 1 - row.from : row.from;
       if (turned && left > 0.1)
@@ -154,6 +194,7 @@ export function createStationSounds(
           row.open
             ? fit(clip[1], way.timing.openS)
             : fit(clip[2], way.timing.closeS),
+          { muffle },
         );
     }
   }
@@ -182,7 +223,8 @@ export function createStationSounds(
             {
               kind: "lift-cabin",
               distance: at.metres,
-              pan: riding ? 0 : at.pan,
+              pan: at.pan,
+              muffle: at.muffle,
               level: riding ? 0.8 : 0.3,
               rate: people ? (shaft.spec.capacity > 10 ? 0.85 : 1) : 1.1,
             },
@@ -203,7 +245,7 @@ export function createStationSounds(
         opens = row.phase === "opening",
         [open, close] = goods ? [1.4, 1.8] : [0.7, 0.9];
       if (opens && people && old?.phase === "moving")
-        play("lift-arrive", at.level, at.pan);
+        play("lift-arrive", at.level, at.pan, 0, 1, at);
       play(
         `${goods ? "goods" : "lift"}-doors-${opens ? "open" : "close"}`,
         at.level * (people ? 1 : 0.6),
@@ -212,6 +254,7 @@ export function createStationSounds(
         opens
           ? fit(open, shaft.spec.doorOpenS)
           : fit(close, shaft.spec.doorCloseS),
+        at,
       );
     }
   }
@@ -240,8 +283,10 @@ export function createStationSounds(
 
   function flyDrones(s: SceneState): Loops {
     const rows = s.drones ?? [];
-    const far = (d: Drones[number]) =>
-      Math.hypot(d.x - s.localX, d.y - s.localY);
+    const ways = new Map(
+      rows.map((d) => [d.id, placeOf(s, d.x, d.y, { deck: d.deck })]),
+    );
+    const far = (d: Drones[number]) => ways.get(d.id)!.metres;
     if (rows !== seenDrones) {
       const first = !seenDrones,
         here = new Set<string>(),
@@ -251,7 +296,8 @@ export function createStationSounds(
       const say = (cue: SoundCue, d: Drones[number], gap: number) => {
         if (time - (droneSaid.get(cue) ?? -Infinity) < gap) return;
         droneSaid.set(cue, time);
-        play(cue, falloff(far(d)), panOf(d.x, d.y));
+        const { x, y, shut } = ways.get(d.id)!;
+        play(cue, falloff(far(d)), panOf(x, y), 0, 1, { muffle: shut });
       };
       for (const d of [...rows].sort((a, b) => far(a) - far(b))) {
         here.add(d.id);
@@ -268,10 +314,24 @@ export function createStationSounds(
     }
     return rows.flatMap((d) => {
       const bed = DRONE_BEDS[d.droneType as DroneType];
-      return bed && d.intent !== "dead"
-        ? [{ ...bed, distance: far(d), pan: panOf(d.x, d.y) }]
-        : [];
+      if (!bed || d.intent === "dead") return [];
+      const { metres, x, y, shut } = ways.get(d.id)!;
+      return [{ ...bed, distance: metres, pan: panOf(x, y), muffle: shut }];
     });
+  }
+  /** The way of a sound on this station; straight while its doors are unknown. */
+  function placeOf(
+    s: SceneState,
+    x: number,
+    y: number,
+    { deck, reach }: { deck?: number; reach?: number } = {},
+  ): SoundWay {
+    return (
+      paths?.from(x, y, deck, { reach }) ?? {
+        metres: Math.hypot(x - s.localX, y - s.localY),
+        ...{ shut: 0, x, y },
+      }
+    );
   }
 
   function clear() {
@@ -279,14 +339,29 @@ export function createStationSounds(
     stair = false;
     ways = [];
     cabins = [];
+    paths = heardOn = undefined;
+    movesUntil = 0;
     for (const map of [doors, lifts, stopped, drones, droneSaid]) map.clear();
     seenDrones = undefined;
   }
   return {
     clear,
+    placeOf,
+    /** The deck of a body that stands at this height. */
+    deckAt(elevationM: number): number | undefined {
+      let best: number | undefined,
+        least = Infinity;
+      for (const { deck, elevationM: at } of heardOn?.decks.values() ?? [])
+        if (Math.abs(at - elevationM) < least) {
+          least = Math.abs(at - elevationM);
+          best = deck;
+        }
+      return best;
+    },
     onStair: () => stair,
     /** For each frame on a station with live doors. True when a cabin started or
-     * stopped, which must not wait for the next accepted state. */
+     * stopped or a door is on its way: that must not wait for the next accepted
+     * state. */
     moment(m: StationMoment): boolean {
       const all = stationWaysOf(m.station),
         time = steady(),
@@ -296,6 +371,11 @@ export function createStationSounds(
         place = m.station.plan.id;
         loadAt = 0;
       }
+      if (heardOn !== m.station) {
+        heardOn = m.station;
+        paths = createSoundPaths(planOf(m.station));
+      }
+      paths!.listen(m, ({ id }) => shutOf(m, id));
       stair = all.stairs.has(m.linkId);
       if (time >= loadAt) {
         loadAt = time + 1;
@@ -303,7 +383,10 @@ export function createStationSounds(
       }
       moveDoors(m, all);
       moveLifts(m, all);
-      return cabins.length !== running;
+      if (cabins.length !== running) return true;
+      if (time > movesUntil || time < easedAt + EASE_S) return false;
+      easedAt = time;
+      return true;
     },
     /** With each accepted state: what keeps sounding and what to load. */
     update(s: SceneState): Pick<SoundState, "loops" | "soon"> {

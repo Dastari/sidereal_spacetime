@@ -1,4 +1,5 @@
 import { createBeds } from "./game-sound-bed";
+import { CLEAR, muffled } from "./muffle";
 import type { ShipCue as SoundCue } from "./ship-sound-catalogue";
 import {
   createWeaponSound,
@@ -6,6 +7,7 @@ import {
   type WeaponPlace,
 } from "./weapon-sound";
 export type { WeaponCue, WeaponPlace } from "./weapon-sound";
+export { muffled } from "./muffle";
 export {
   weaponProfileOf,
   splitProfile,
@@ -22,6 +24,13 @@ export type { DriveSound, ShipTelemetry } from "./ship-sound";
 export type { MountAudio } from "./game-sound-rounds";
 export type { ShipCue as SoundCue } from "./ship-sound-catalogue";
 
+/** Where an event is heard from. */
+export type SoundFrom = {
+  /** Shut doors and walls on the way, see `muffled`. */
+  muffle?: number;
+  /** Who makes it: the steps of others must not swallow your own. */
+  who?: string;
+};
 export type SoundState = ShipTelemetry & {
   scene: "menu" | "deck" | "helm" | "eva" | "training";
   /** Normalized achieved thrust and absolute speed in m/s. */
@@ -143,7 +152,7 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
     ship.listener(camera);
     return rounds.frame(x, y, camera);
   };
-  const last = new Map<SoundCue, number>();
+  const last = new Map<string, number>();
   const playing = new Map<AudioBufferSourceNode, SoundCue>();
   let scene: SoundState["scene"] = "menu";
   beds.update({ scene, thrust: 0, speed: 0, cruise: false, powered: false });
@@ -151,11 +160,20 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
   const held = new Map<AudioBufferSourceNode, () => void>();
   const loading = new Set<SoundCue>();
   /** `rate` fits a clip to a longer or shorter movement of the same kind. */
-  function play(cue: SoundCue, level = 1, pan = 0, delay = 0, rate = 1) {
-    if (disposed || !Number.isFinite(level) || level <= 0) return;
+  function play(
+    cue: SoundCue,
+    level = 1,
+    pan = 0,
+    delay = 0,
+    rate = 1,
+    from?: SoundFrom,
+  ) {
+    const { gain, cutoff } = muffled(from?.muffle);
+    if (disposed || !(level * gain > 0.002) || !Number.isFinite(level)) return;
+    const once = from?.who ? `${cue}:${from.who}` : cue;
     const now = ctx.currentTime,
       ui = uiCues.has(cue);
-    if (now - (last.get(cue) ?? -Infinity) < (intervals[cue] ?? 0.041)) return;
+    if (now - (last.get(once) ?? -Infinity) < (intervals[cue] ?? 0.041)) return;
     if (playing.size >= (ui ? 20 : critical.has(cue) ? 18 : 14)) return;
     let count = 0;
     for (const other of playing.values()) if (other === cue) count++;
@@ -180,13 +198,16 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
             pan,
             Math.max(0, delay - (ctx.currentTime - now)),
             rate,
+            from,
           );
       });
       return;
     }
     const take = samples.sample(cue);
     if (!take) return;
-    last.set(cue, now);
+    last.delete(once);
+    last.set(once, now);
+    if (last.size > 256) last.delete(last.keys().next().value!);
     const over = overWeapons[cue];
     if (over) weapons.duck(...over);
 
@@ -202,11 +223,20 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
     // tones even when all of the simultaneous effects pan to one side.
     const crowd = ui || critical.has(cue) ? 0 : Math.max(0, playing.size - 1);
     const overlap = count * 0.74 + crowd * 0.36;
-    volume.gain.value = Math.min(1, level) / Math.sqrt(1 + overlap);
+    volume.gain.value = (Math.min(1, level) * gain) / Math.sqrt(1 + overlap);
     position.pan.value = Number.isFinite(pan)
       ? Math.max(-1, Math.min(1, pan))
       : 0;
-    voice
+    let head: AudioNode = voice,
+      dull: BiquadFilterNode | undefined;
+    if ((from?.muffle ?? 0) > CLEAR) {
+      dull = ctx.createBiquadFilter();
+      dull.type = "lowpass";
+      dull.Q.value = -3;
+      dull.frequency.value = cutoff;
+      head = voice.connect(dull);
+    }
+    head
       .connect(volume)
       .connect(position)
       .connect(ui ? buses.ui : filter);
@@ -217,6 +247,7 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
       held.delete(voice);
       playing.delete(voice);
       voice.disconnect();
+      dull?.disconnect();
       volume.disconnect();
       position.disconnect();
     };

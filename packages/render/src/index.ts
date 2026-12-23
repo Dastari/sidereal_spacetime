@@ -270,6 +270,7 @@ import {
 import {
   factoryGround,
   type FactoryLineRow,
+  type LiveLine,
 } from "@sidereal/sim/factory-line-client";
 import { createShipLightBars } from "./prefab-ship/light-bars";
 import { createFirstFrameGate } from "./first-frame-gate";
@@ -385,6 +386,8 @@ export type SceneState = {
   weaponAudio?: WeaponEventListener;
   /** The doors and lifts of the station in each frame, for sound. */
   stationAudio?: (moment: StationMoment) => void;
+  /** Machines and belts as they run in each frame, for sound. */
+  factoryAudio?: (lines: ReadonlyMap<string, LiveLine>) => void;
   /** Accepted combat actions of bodies on this deck, own included (visible_combat_actions). */
   combatActions?: readonly CombatActionState[];
   /** Bodies in view that are using a medkit, own included (visible_medkit_use). */
@@ -2448,6 +2451,7 @@ async function buildWorld(
       vesselPresented ? state.factoryLines : undefined,
       dt,
     );
+    if (state.factoryLines?.length) state.factoryAudio?.(factoryScene.lines());
     if (
       stationExteriors.update(
         state.stations ?? [],
