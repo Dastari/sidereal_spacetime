@@ -483,11 +483,8 @@ export class PatternPaint extends MaterialPluginBase {
   setPattern(pattern: SurfacePattern | undefined) {
     this.pattern = pattern;
   }
-  /** What the band looks like when its squares are smaller than a pixel. */
-  mean(): [number, number, number] | undefined {
-    if (!this.pattern) return undefined;
-    const { a, b } = this.pattern;
-    return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+  getPattern() {
+    return this.pattern;
   }
   override getClassName() {
     return "PatternPaint";
@@ -557,11 +554,11 @@ export class PatternPaint extends MaterialPluginBase {
   }
 }
 
-/** For simplified far models that keep one colour a vertex. */
-export function patternTint(mesh: Mesh, material: PBRMaterial) {
-  const paint = material.pluginManager?.getPlugin<PatternPaint>("PatternPaint");
-  const colour = paint?.mean();
-  const marks = colour && mesh.getVerticesData(PATTERN_ATTRIBUTE);
-  if (!marks) return undefined;
-  return { colour, on: (vertex: number) => marks[3 * vertex + 2] > 0 };
+/** The pattern on a mesh, for simplified models that are made from it. */
+export function patternOn(mesh: Mesh, material: PBRMaterial) {
+  const pattern = material.pluginManager
+    ?.getPlugin<PatternPaint>("PatternPaint")
+    ?.getPattern();
+  const marks = pattern && mesh.getVerticesData(PATTERN_ATTRIBUTE);
+  return marks ? { pattern, marks } : undefined;
 }
