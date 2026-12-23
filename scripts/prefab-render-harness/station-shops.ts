@@ -76,6 +76,8 @@ const shop = createShopGoods(scene).show(layout, wing, {
   pieces: true,
   keeper,
 });
+// Goods are drawn for a customer close by.
+shop.look(counter.at, true);
 // A shopkeeper dresses while the scene draws.
 engine.runRenderLoop(() => scene.render());
 await shop.ready();

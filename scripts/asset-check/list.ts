@@ -35,7 +35,6 @@ import { ARSENAL_PARTS } from "@sidereal/content/crew-arsenal";
 import { SPACE_VISTAS } from "@sidereal/content/environment";
 import { FACTION_EMBLEMS } from "@sidereal/content/faction-emblems";
 import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
-import { PROVISIONS } from "@sidereal/content/provisions";
 import { compileAuthoredTemplatePlan } from "@sidereal/sim/authored-template-plan";
 import { dressShip } from "@sidereal/sim/ship-dresser";
 import {
@@ -755,13 +754,6 @@ pictures(
   names("packages/content/src/station-sign-icons.ts", /SignIcon =([^;]*);/),
   "station signs",
   ["packages/content/src/station-sign-icons.ts"],
-);
-pictures(
-  "icon.provision",
-  "Food and drink pictures (drawn by code)",
-  PROVISIONS.map((p) => p.id),
-  "food shops, bag",
-  ["packages/canvas-ui/src/provision-icons.ts"],
 );
 pictures(
   "icon.cursor",

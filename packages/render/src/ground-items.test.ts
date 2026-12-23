@@ -5,6 +5,7 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
+import "@babylonjs/loaders/glTF";
 import {
   INVENTORY_DEFINITIONS,
   REPAIR_STOCK_ITEM_IDS,
@@ -180,10 +181,15 @@ describe("ground item meshes", () => {
     }
   });
 
-  it("shows dropped food and drink as on the shelf of a shop", async () => {
-    vi.stubGlobal(
-      "fetch",
-      async (url: string) => new Response(readFileSync(file(url))),
+  it("shows dropped food and drink as their own small models", async () => {
+    const load = SceneLoader.LoadAssetContainerAsync.bind(SceneLoader);
+    vi.spyOn(SceneLoader, "LoadAssetContainerAsync").mockImplementation(
+      (root, url, ...rest) =>
+        load(
+          root,
+          new Uint8Array(readFileSync(file(url as string))) as never,
+          ...rest,
+        ),
     );
     const engine = new NullEngine(),
       scene = new Scene(engine);
@@ -197,24 +203,30 @@ describe("ground item meshes", () => {
         reachable: true,
       }));
       ground.update(rows, true);
-      const meshes = (id: string) =>
-        scene
-          .getTransformNodeByName("ground-item:" + id)!
+      const root = (id: string) =>
+        scene.getTransformNodeByName("ground-item:" + id)!;
+      const drawn = (id: string) =>
+        root(id)
           .getChildMeshes()
           .filter((m) => m.getTotalVertices() > 0);
-      await vi.waitFor(
-        () => {
-          for (const { id } of rows) expect(meshes(id), id).not.toEqual([]);
-        },
-        { timeout: 20_000 },
-      );
+      await vi.waitFor(() => {
+        for (const { id } of rows) expect(drawn(id), id).not.toEqual([]);
+      });
+      for (const { id } of rows) {
+        const { min, max } = root(id).getHierarchyBoundingVectors();
+        // It stands on the floor and fits one square of the bag: 0.25 m, or a handle more.
+        expect(min.y, id).toBeCloseTo(root(id).position.y, 2);
+        expect(Math.max(...max.subtract(min).asArray()), id).toBeLessThan(0.3);
+        expect(Math.max(...max.subtract(min).asArray()), id).toBeGreaterThan(
+          0.12,
+        );
+      }
       ground.update([], true);
       expect(scene.meshes).toEqual([]);
     } finally {
       ground.dispose();
       scene.dispose();
       engine.dispose();
-      vi.unstubAllGlobals();
     }
   });
 });
