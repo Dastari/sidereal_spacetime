@@ -24,6 +24,8 @@
     "./station-shop-pieces": "./src/station-shop-pieces.ts",
     "./station-shop-layout": "./src/station-shop-layout.ts",
     "./ship-part-items": "./src/ship-part-items.ts",
+    "./npcs": "./src/npcs.ts",
+    "./npc-remarks": "./src/npc-remarks.ts",
     "./station-shop-keepers": "./src/station-shop-keepers.ts",
     "./provisions": "./src/provisions.ts",
     "./contraband": "./src/contraband.ts",

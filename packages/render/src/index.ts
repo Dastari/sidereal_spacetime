@@ -336,6 +336,8 @@ export type SceneState = {
   stations?: readonly StationPose[];
   /** Shop shelves there that are not full. */
   shopStock?: readonly ShopStock[];
+  /** Station staff: no words at all, or not while a window is open. */
+  stationTalk?: { quiet?: boolean; busy?: boolean };
   /** Places in the racks where something else hangs than the station keeps. */
   rackSlots?: readonly import("./station-armoury/goods").RackSlotLook[];
   /** The way a map kiosk lit on the station floor, for this player only. */
@@ -3812,6 +3814,32 @@ async function buildWorld(
       });
     },
     groundItemLabels: () => groundItems.labels(),
+    /** Holds somebody on the station in a conversation; without `how` they go
+     * back to their work. */
+    holdPerson(...hold: Parameters<StationVessel["holdPerson"]>) {
+      stationVessel?.holdPerson(...hold);
+    },
+    /** What people on the station say now: where above their heads on the
+     * canvas, in CSS pixels. */
+    speech() {
+      const said = vesselPresented ? stationVessel?.speech() : undefined;
+      if (!said?.length || focusedBodyId) return [];
+      const viewport = camera.viewport.toGlobal(
+        canvas.clientWidth,
+        canvas.clientHeight,
+      );
+      return said.flatMap(({ at, ...words }) => {
+        const p = Vector3.Project(
+          at,
+          Matrix.IdentityReadOnly,
+          scene.getTransformMatrix(),
+          viewport,
+        );
+        return p.z < 0 || p.z > 1 || !Number.isFinite(p.x + p.y)
+          ? []
+          : [{ ...words, x: p.x, y: p.y }];
+      });
+    },
     /** Whose attention is on the player on a station, now. */
     noticed: () =>
       vesselPresented && state.watch?.notices.length

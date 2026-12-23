@@ -81,7 +81,7 @@ function stand(x: number, y: number) {
   const vessel = {
     station: view,
     staff: [],
-    staffMeshes: () => undefined,
+    staffBody: () => undefined,
     thingAt: (
       root: TransformNode,
       _deck: unknown,

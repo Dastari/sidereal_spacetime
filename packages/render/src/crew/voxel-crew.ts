@@ -704,7 +704,12 @@ export async function createVoxelCrewVisual(
     if (gaze)
       gaze.update({
         dt: frameS,
-        free: onDeck && !m.reducedMotion && !m.combat && !oneShot,
+        free:
+          onDeck &&
+          !m.reducedMotion &&
+          !m.combat &&
+          (!oneShot || !!(m.attentive && m.lookPoint)),
+        nod: m.nod,
         idle: !m.moving && !stride?.travelling,
         ahead: stride?.ahead ?? 0,
         point: m.lookPoint,

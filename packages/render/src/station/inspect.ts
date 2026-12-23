@@ -266,7 +266,7 @@ export function createStationInspector(
         return vessel.staff.some(
           (p) => p.id === read.id && vessel.station.rooms.visible.has(p.room),
         )
-          ? vessel.staffMeshes(read.id)?.[0]
+          ? vessel.staffBody(read.id)?.meshes[0]
           : undefined;
       case "machine":
         return sources.machines().find((m) => m.id === read.id)?.meshes[0];
@@ -344,13 +344,15 @@ export function createStationInspector(
           .filter((mesh): mesh is Mesh => mesh instanceof Mesh),
         () => within((from as { root: TransformNode }).root),
       );
-    if (read.sort === "staff")
-      // Behind a counter they look the other way from their own frame.
-      return live(id, from, vessel.staffMeshes(read.id)!, () =>
-        within((from as Mesh).parent as TransformNode).multiply(
-          Matrix.RotationY(Math.PI),
-        ),
+    if (read.sort === "staff") {
+      const { meshes, front, turned } = vessel.staffBody(read.id)!;
+      // The still ones look the other way from their own frame.
+      return live(id, from, meshes, () =>
+        turned
+          ? within(front).multiply(Matrix.RotationY(Math.PI))
+          : within(front),
       );
+    }
     if (read.sort === "machine")
       return live(
         id,

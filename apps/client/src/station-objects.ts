@@ -11,6 +11,7 @@ import {
   FACTION_EMBLEMS,
 } from "@sidereal/content/faction-emblems";
 import { STATION_SEATS } from "@sidereal/content/seating";
+import { NPC_MANNER_TEXT, shopNpc } from "@sidereal/content/npcs";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
 import {
   STATION_SHOPS,
@@ -476,17 +477,27 @@ export function stationObjectDetails(
       const shop = STATION_SHOPS.find(
           (s) => s.id === id && s.planId === plan.id,
         ),
+        npc = shop && shopNpc(shop),
         layout = shop && shopLayout(station, shop),
         keeper = layout?.pieces.find(({ kind }) => kind === "keeper");
-      if (!shop || !layout || !keeper) return undefined;
+      if (!shop || !npc || !layout || !keeper) return undefined;
       const here =
         near.shop?.panel.split(":")[1] === id ? near.shop : undefined;
+      const text = stationThingText("person", "staff");
       return details(
-        stationThingText("person", "staff"),
+        text && { ...text, about: NPC_MANNER_TEXT[npc.manner] },
         wingToStation(wingOf(layout.wing), keeper.at),
         {
+          name: npc.name,
           room: layout.rooms[0],
-          stats: [{ label: "Works at", value: shop.name }],
+          stats: [
+            { label: "Works as", value: npc.role },
+            { label: "Works at", value: shop.name },
+            {
+              label: "Manner",
+              value: npc.manner[0]!.toUpperCase() + npc.manner.slice(1),
+            },
+          ],
           use: shop.closed
             ? undefined
             : {

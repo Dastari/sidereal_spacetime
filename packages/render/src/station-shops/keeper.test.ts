@@ -120,3 +120,76 @@ it("stops quietly when the scene goes away while people are dressed", async () =
     engine.dispose();
   }
 }, 30_000);
+
+it("wakes somebody up in a body that costs no more draws than the still one", async () => {
+  const { engine, scene, keepers } = fitting();
+  const turn = setInterval(() => scene.render(), 5);
+  const shown = () =>
+    scene.meshes.filter(
+      (m) => m.isVisible && m.isEnabled() && m.layerMask !== 0,
+    );
+  try {
+    const still = await keepers.stand("general", "bright");
+    const few = shown().length;
+    still!.setEnabled(false);
+    const body = await keepers.wake("general", "bright", () => true);
+    expect(shown()).toHaveLength(few);
+    expect(new Set(shown())).toEqual(new Set(body!.meshes));
+    expect(body!.meshes.every((m) => m.skeleton)).toBe(true);
+    // Nothing of the figure is left out: as many corners as the clothes have.
+    const corners = (meshes: readonly { getTotalVertices(): number }[]) =>
+      meshes.reduce((sum, m) => sum + m.getTotalVertices(), 0);
+    expect(corners(body!.meshes)).toBe(
+      corners(still!.getChildMeshes() as never),
+    );
+
+    // A hand goes over the counter to its top, never through it.
+    const act = {
+      ahead: 0,
+      right: 0,
+      yaw: 0,
+      eyes: 0 as const,
+      job: "rest" as "rest" | "lean",
+      jobS: 0,
+      mood: "neutral" as const,
+    };
+    const post = { counter: { topM: 0.9, gapM: 0.7 } };
+    vi.spyOn(engine, "getDeltaTime").mockReturnValue(1000 / 30);
+    clearInterval(turn);
+    const run = (frames: number) => {
+      for (let i = 0; i < frames; i++) {
+        act.ahead = Math.min(0.47, act.ahead + 0.014);
+        body!.step(1 / 30, act, post);
+        scene.render();
+        const hand = body!.crew.joints
+          .get("prop.R")!
+          .computeWorldMatrix(true)
+          .getTranslation();
+        if (hand.z > 0.72) expect(hand.y).toBeGreaterThan(0.86);
+      }
+      return body!.crew.joints
+        .get("prop.R")!
+        .computeWorldMatrix(true)
+        .getTranslation();
+    };
+    run(40);
+    act.job = "lean";
+    const on = run(40);
+    expect(on.y).toBeCloseTo(0.945, 1);
+    expect(on.z).toBeGreaterThan(0.72);
+    act.job = "rest";
+    expect(run(40).y).toBeLessThan(0.7);
+
+    body!.dispose();
+    expect(shown()).toEqual([]);
+    expect(
+      await keepers.wake("general", "bright", () => false),
+    ).toBeUndefined();
+    expect(shown()).toEqual([]);
+  } finally {
+    clearInterval(turn);
+    keepers.dispose();
+    scene.dispose();
+    engine.dispose();
+  }
+}, 30_000);

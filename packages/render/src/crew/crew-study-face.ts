@@ -56,6 +56,27 @@ export const CREW_FACE_DEFAULT_TINTS: CrewFaceTints = {
   hair: [91, 47, 176],
 };
 
+/** Faces that the atlas has the parts for but no name (#877): somebody who
+ * talks keeps their eyes open while they smile or worry. */
+export const CREW_FACE_MOODS: Readonly<Record<string, CrewFaceExpression>> = {
+  friendly: {
+    eyes: "open",
+    iris: "open",
+    brows: "raised",
+    mouth: "smile",
+    under: "blush_strong",
+    over: "none",
+  },
+  worried: {
+    eyes: "open",
+    iris: "open",
+    brows: "sad",
+    mouth: "frown",
+    under: "blush",
+    over: "none",
+  },
+};
+
 /** Python round(): half to even (exact pixel parity with the reference compositor). */
 export function roundHalfEven(x: number) {
   const f = Math.floor(x);
@@ -72,7 +93,10 @@ export function crewFaceFrames(
 ): Record<string, string | null> {
   const requested = state.expression ?? "neutral";
   const name = atlas.aliases?.[requested] ?? requested;
-  const ex = atlas.expressions[name] ?? atlas.expressions.neutral;
+  const ex =
+    atlas.expressions[name] ??
+    CREW_FACE_MOODS[name] ??
+    atlas.expressions.neutral;
   const look = atlas.looks[String(state.look ?? 0)] ?? "c";
   const mouth = state.viseme
     ? (atlas.visemes[state.viseme] ?? ex.mouth)

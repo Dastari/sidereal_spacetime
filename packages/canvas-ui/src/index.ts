@@ -48,6 +48,12 @@ import {
   type NoticeMeterState,
 } from "./notice-meter";
 export type { NoticeMeterState } from "./notice-meter";
+import {
+  drawSpeechBubble,
+  speechRevision,
+  type SpeechBubble,
+} from "./speech-bubble";
+export type { SpeechBubble } from "./speech-bubble";
 import { createContextNotice, type ContextNotice } from "./context-notice";
 export type { ContextNotice } from "./context-notice";
 import {
@@ -364,6 +370,8 @@ export type GameUIState = {
   reducedMotion: boolean;
   /** Signal lights hold still and gunfire is dimmer. */
   reducedFlash: boolean;
+  /** People on stations make short remarks. */
+  chatter?: boolean;
   destinations: {
     appearance?: string;
     id: string;
@@ -398,6 +406,10 @@ export type GameUIActions = FireActions &
     };
     /** Whose attention is on the player on a station, read each frame. */
     noticed?: () => NoticeMeterState | undefined;
+    /** What people near by say now, above their heads. */
+    speech?: () => readonly SpeechBubble[];
+    /** Their short remarks, on or off. */
+    chatter?: (on: boolean) => void;
     audio?: (patch: Partial<AudioMix>) => void;
     sound?: (cue: "open" | "close" | "click" | "scan") => void;
     graphics?: (patch: Partial<GraphicsSettings>) => void;
@@ -1021,6 +1033,7 @@ export function createGameUI(
     const cue =
       dockingRevision(dockingState()) +
       noticeMeterRevision(noticedState()) +
+      speechRevision(speechNow()) +
       ";" +
       reticleRevision(framed, ui.width, ui.height) +
       ";" +
@@ -1060,6 +1073,14 @@ export function createGameUI(
     state.hasActor && state.connected && !menu && !inventory?.isOpen()
       ? actions.noticed?.()
       : undefined;
+  const speechNow = () =>
+    state.hasActor &&
+    state.connected &&
+    !menu &&
+    !inventory?.isOpen() &&
+    !actions.readService?.()
+      ? (actions.speech?.() ?? [])
+      : [];
   const dockingState = () =>
     state.hasActor &&
     state.connected &&
@@ -1165,6 +1186,8 @@ export function createGameUI(
         motion: actions.motion,
         reducedFlash: state.reducedFlash,
         flash: actions.flash,
+        chatter: state.chatter,
+        setChatter: actions.chatter,
         vistas,
         vista: state.vistaId,
         setVista: actions.vista,
@@ -1719,6 +1742,12 @@ export function createGameUI(
           noticed!,
         );
       }
+      // The prompt and the bars come first: a remark gives way to them.
+      for (const bubble of speechNow())
+        drawSpeechBubble(ui, bubble, {
+          bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
+          avoid: prompt ? [interaction] : [],
+        });
       if (prompt)
         drawButton(
           ui,
