@@ -6,5 +6,20 @@
 import { type Infer as __Infer } from "spacetimedb";
 
 // Import all procedure arg schemas
+import * as DeveloperInspectProcedure from "../developer_inspect_procedure";
+import * as DeveloperLookProcedure from "../developer_look_procedure";
+import * as DeveloperRightsProcedure from "../developer_rights_procedure";
+import * as DeveloperSearchProcedure from "../developer_search_procedure";
+import * as DeveloperVesselProcedure from "../developer_vessel_procedure";
 
+export type DeveloperInspectArgs = __Infer<typeof DeveloperInspectProcedure.params>;
+export type DeveloperInspectResult = __Infer<typeof DeveloperInspectProcedure.returnType>;
+export type DeveloperLookArgs = __Infer<typeof DeveloperLookProcedure.params>;
+export type DeveloperLookResult = __Infer<typeof DeveloperLookProcedure.returnType>;
+export type DeveloperRightsArgs = __Infer<typeof DeveloperRightsProcedure.params>;
+export type DeveloperRightsResult = __Infer<typeof DeveloperRightsProcedure.returnType>;
+export type DeveloperSearchArgs = __Infer<typeof DeveloperSearchProcedure.params>;
+export type DeveloperSearchResult = __Infer<typeof DeveloperSearchProcedure.returnType>;
+export type DeveloperVesselArgs = __Infer<typeof DeveloperVesselProcedure.params>;
+export type DeveloperVesselResult = __Infer<typeof DeveloperVesselProcedure.returnType>;
 

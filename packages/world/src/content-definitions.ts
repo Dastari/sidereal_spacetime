@@ -10,7 +10,6 @@ import {
   type ViewCtx,
   type InferSchema,
 } from "spacetimedb/server";
-import { Identity } from "spacetimedb";
 import type world from "./index";
 import {
   DEFINITION_LIMITS,
@@ -43,6 +42,7 @@ import {
   priorOperation,
   requireShipOperator,
 } from "./ship-operator";
+import { writeOperatorGrant } from "./operator-grants";
 import { itemDefinitions } from "./item-definitions";
 import { componentChangeBlocker } from "./component-catalog";
 import { REGISTERED_PREFAB_PINS } from "./prefab-ship-pins";
@@ -53,8 +53,6 @@ const SPAWNABLE_PREFABS = REGISTERED_PREFAB_PINS.map((p) => p.prefabId);
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 const forever = 18446744073709551615n;
-/** Same per-principal bound the construction grant reducer enforces. */
-const GRANTS_PER_PRINCIPAL = 64;
 
 function fail(e: unknown): never {
   throw new SenderError(e instanceof Error ? e.message : String(e));
@@ -614,67 +612,10 @@ export function operatorSetDefinitionGrant(
   const kind = requireKind(args.kind);
   if (!isDefinitionCapability(args.capability))
     throw new SenderError("Unknown definition capability");
-  if (
-    args.expiresMicros !== forever &&
-    args.expiresMicros <= ctx.timestamp.microsSinceUnixEpoch
-  )
-    throw new SenderError("Grant expiry must be in the future");
-  let principal: Identity;
-  try {
-    principal = Identity.fromString(args.principal);
-  } catch {
-    throw new SenderError("Invalid principal");
-  }
-  const workspaceId = definitionWorkspace(kind);
-  const request = JSON.stringify({
-    principal: principal.toHexString(),
-    workspaceId,
-    capability: args.capability,
-    expiresMicros: args.expiresMicros.toString(),
-    revoked: args.revoked,
-  });
-  if (
-    priorOperation(
-      ctx.db,
-      ctx.sender,
-      args.operationId,
-      "definition-grant",
-      request,
-    )
-  )
-    return;
-  const id = JSON.stringify([
-    principal.toHexString(),
-    workspaceId,
-    args.capability,
-  ]);
-  const prior = ctx.db.constructionGrant.id.find(id);
-  if (
-    !prior &&
-    [...ctx.db.constructionGrant.by_principal.filter(principal)].length >=
-      GRANTS_PER_PRINCIPAL
-  )
-    throw new SenderError("Principal grant limit reached");
-  const next = {
-    id,
-    principal,
-    workspaceId,
-    capability: args.capability,
-    expiresMicros: args.expiresMicros,
-    nextCheckMicros: args.revoked ? forever : args.expiresMicros,
-    revoked: args.revoked,
-    revision: (prior?.revision ?? 0n) + 1n,
-    issuedBy: ctx.sender,
-  };
-  if (prior) ctx.db.constructionGrant.id.update(next);
-  else ctx.db.constructionGrant.insert(next);
-  ctx.db.shipOperatorOperation.insert({
-    operationId: args.operationId,
-    principal: ctx.sender,
-    kind: "definition-grant",
-    request,
-    summaryJson: archiveJson({ grant: id, revision: next.revision }),
-    createdMicros: ctx.timestamp.microsSinceUnixEpoch,
+  const { operationId, principal, capability, expiresMicros, revoked } = args;
+  writeOperatorGrant(ctx, "definition-grant", {
+    ...{ operationId, principal, capability, expiresMicros, revoked },
+    workspaceId: definitionWorkspace(kind),
   });
 }
 

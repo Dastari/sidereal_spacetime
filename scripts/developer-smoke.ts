@@ -1,0 +1,132 @@
+import assert from "node:assert/strict";
+import { DbConnection } from "../packages/net/src/generated";
+import type { ownerSql } from "./lifecycle-smoke";
+
+type Wait = (fn: () => boolean, message: string) => Promise<void>;
+const FOREVER = "18446744073709551615";
+const DENIED = /Developer access required/;
+
+async function connect(host: string, database: string, wait: Wait) {
+  let ready = false;
+  const c = DbConnection.builder()
+    .withUri(host)
+    .withDatabaseName(database)
+    .onConnect(() => (ready = true))
+    .build();
+  await wait(() => ready, "developer connection");
+  return c;
+}
+const everyCall = (c: DbConnection, id: string, systemId: string) => ({
+  search: () =>
+    c.procedures.developerSearch({
+      text: "",
+      kinds: "ship,station,person,item,body,rock,system",
+      within: "",
+      limit: 20,
+    }),
+  look: () =>
+    c.procedures.developerLook({
+      ...{ systemId, x: 0, y: 0, radiusM: 1e9 },
+      vesselId: id,
+      still: true,
+    }),
+  vessel: () => c.procedures.developerVessel({ id }),
+  inspect: () => c.procedures.developerInspect({ kind: "ship", id, table: "" }),
+  enter: () => c.reducers.enterDeveloper({}),
+});
+
+/**
+ * Developer mode (#876) over real connections: an ordinary account is refused every call and
+ * cannot subscribe to what the tool stores, a grant opens the calls, and revoking closes them.
+ */
+export async function developerSmoke(
+  host: string,
+  database: string,
+  wait: Wait,
+  operator: (reducer: string, ...args: string[]) => void,
+  sql: ReturnType<typeof ownerSql>,
+) {
+  const stamp = Date.now().toString(36),
+    admin = await connect(host, database, wait),
+    player = await connect(host, database, wait);
+  try {
+    const [ship] = sql(["ship_id", "system_id"], "ship_world_motion"),
+      id = String(ship!.ship_id),
+      systemId = String(ship!.system_id);
+    const refused = async (c: DbConnection, who: string) => {
+      assert.deepEqual(await c.procedures.developerRights({}), [], who);
+      for (const [name, call] of Object.entries(everyCall(c, id, systemId)))
+        await assert.rejects(
+          Promise.resolve(call()),
+          (e: unknown) => DENIED.test(String(e)),
+          `${who}: ${name}`,
+        );
+    };
+    await refused(player, "ordinary account");
+    await refused(admin, "account before the grant");
+    await assert.rejects(
+      Promise.resolve(
+        player.reducers.operatorSetDeveloperGrant({
+          operationId: `developer-self-${stamp}`,
+          principal: player.identity!.toHexString(),
+          capability: "developer.inspect",
+          expiresMicros: BigInt(FOREVER),
+          revoked: false,
+        }),
+      ),
+      /operator/i,
+      "nobody gives themselves a right",
+    );
+    for (const table of ["developer_session", "construction_grant"]) {
+      let rejected = false;
+      player
+        .subscriptionBuilder()
+        .onError(() => (rejected = true))
+        .subscribe([`SELECT * FROM ${table}`]);
+      await wait(() => rejected, `${table} is private`);
+    }
+    const grant = (revoked: boolean) =>
+      operator(
+        "operator_set_developer_grant",
+        JSON.stringify(`developer-grant-${revoked}-${stamp}`),
+        JSON.stringify(admin.identity!.toHexString()),
+        JSON.stringify("developer.inspect"),
+        FOREVER,
+        String(revoked),
+      );
+    grant(false);
+    assert.deepEqual(await admin.procedures.developerRights({}), [
+      "developer.inspect",
+    ]);
+    const calls = everyCall(admin, id, systemId),
+      cost: Record<string, { ms: number; bytes: number }> = {};
+    await calls.enter();
+    for (const name of ["search", "look", "vessel", "inspect"] as const) {
+      const start = performance.now(),
+        text = await calls[name]();
+      cost[name] = {
+        ms: Math.round(performance.now() - start),
+        bytes: text.length,
+      };
+      const answer = JSON.parse(text);
+      assert(answer && typeof answer === "object", name);
+      assert(!/connection_?id/i.test(text), `${name} leaks no connection`);
+      if (name === "look")
+        assert(answer.ships.some((s: { id: string }) => s.id === id));
+      if (name === "inspect")
+        assert(
+          answer.tables.some(
+            (t: { table: string }) => t.table === "shipWorldMotion",
+          ),
+        );
+    }
+    await admin.reducers.leaveDeveloper({});
+    await refused(player, "ordinary account, while somebody else may");
+    grant(true);
+    await refused(admin, "account after the right was taken away");
+    return { refused: true, granted: true, revoked: true, cost };
+  } finally {
+    admin.disconnect();
+    player.disconnect();
+  }
+}
