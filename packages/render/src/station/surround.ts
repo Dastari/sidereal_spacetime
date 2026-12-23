@@ -323,7 +323,10 @@ export function createStationSurround(scene: Scene) {
         near.flatMap(({ id, kind, room, maxClass }) => [
           ...(held.includes(id)
             ? SHIP_M[maxClass]
-            : [stationChamber(kind).halfM + 1, stationChamber(kind).endM + 1]),
+            : [
+                stationChamber(kind).halfM + SHIP_TOP_M,
+                stationChamber(kind).endM + SHIP_TOP_M,
+              ]),
           inside!.station.decks.get(inside!.station.rooms.get(room)!.deck)!
             .elevationM,
           0,
