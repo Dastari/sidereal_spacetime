@@ -287,6 +287,7 @@ import { createVesselAhead } from "./vessel-ahead";
 import type { ShopStock } from "./station-shops/attach";
 import type { ArenaBoardState } from "./station-drones/board";
 import { createArenaDrones, type SceneDrone } from "./station-drones/scene";
+import type { StationWatchState } from "./station-cameras";
 import {
   createFactoryScene,
   stationFactoryHeight,
@@ -346,6 +347,8 @@ export type SceneState = {
   /** Machines and belts of the station or ship, while the player can see them. */
   factoryLines?: readonly FactoryLineRow[];
   arenaBoard?: ArenaBoardState;
+  /** Who has noticed the player on a station, and its broken cameras. */
+  watch?: StationWatchState;
   /** Live doors, lifts and gates of the station the player is on. */
   stationWays?: StationWaysState;
   /** People the server shows through the glass of a station near by. */
@@ -2663,6 +2666,15 @@ async function buildWorld(
       state.arenaBoard,
       { serverMs: Date.now(), reducedFlash: state.reducedFlash },
     );
+    const watchChanged =
+      vesselPresented &&
+      !!stationVessel?.watch(
+        state,
+        displayed,
+        arenaDrones.poses(),
+        dt,
+        camera.radius * Math.tan(camera.fov / 2) > 10,
+      );
     cabinShown = cabinVisible;
     const factoryChanged = factoryScene.update(
       vesselPresented ? state.factoryLines : undefined,
@@ -2682,6 +2694,7 @@ async function buildWorld(
           (vesselPresented || !options.station),
       ) ||
       dronesChanged ||
+      watchChanged ||
       factoryChanged
     ) {
       fastSnapshot?.invalidate();
@@ -3799,6 +3812,11 @@ async function buildWorld(
       });
     },
     groundItemLabels: () => groundItems.labels(),
+    /** Whose attention is on the player on a station, now. */
+    noticed: () =>
+      vesselPresented && state.watch?.notices.length
+        ? stationVessel?.noticed()
+        : undefined,
     update(next: SceneState) {
       if (!firstFrame && vesselPresented && state.interior && !next.eva) {
         const elsewhere = !next.awaitingInterior && isElsewhere(next);

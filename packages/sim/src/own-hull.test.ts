@@ -64,7 +64,10 @@ it("takes no field of fire from the guns of the ships there are", () => {
   const catalog = defaultPrefabComponentCatalog(),
     pose = { x: 0, y: 0, heading: 0, vx: 0, vy: 0, omega: 0 };
   let guns = 0;
-  for (const doc of PREFAB_SHIPS)
+  for (const doc of PREFAB_SHIPS) {
+    // Only parts of the size XXL stand in the way of a gun, and no ship has one.
+    for (const { component } of doc.mounts)
+      expect(component, doc.id).not.toMatch(/\.xxl$/);
     for (const arc of prefabMountArcs(doc, catalog)) {
       if (arc.category !== "weapon") continue;
       guns++;
@@ -77,5 +80,6 @@ it("takes no field of fire from the guns of the ships there are", () => {
           ).toBe(false);
       }
     }
+  }
   expect(guns).toBeGreaterThan(20);
 });

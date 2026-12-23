@@ -368,6 +368,8 @@ export function createStationWaysLink(
         lamps = { parts: now, all: now.flat() };
       return lamps.all;
     },
+    /** The server's clock as well as it is known here, milliseconds. */
+    nowMs: () => Number(now) / 1000,
     /** For the panel in a cabin: the lift the player stands in, as it is now. */
     lift() {
       const shaft = ways.shafts.get(feet.linkId);

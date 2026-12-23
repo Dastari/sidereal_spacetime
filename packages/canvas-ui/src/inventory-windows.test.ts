@@ -20,7 +20,6 @@ import {
   characterEquipmentFromInventory,
   INVENTORY_DEFINITIONS,
 } from "@sidereal/content/inventory";
-import { provision } from "@sidereal/content/provisions";
 import { itemModel } from "@sidereal/content/item-models";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -1097,10 +1096,7 @@ test("no item tooltip while dragging, nor after the drop until the pointer moves
 });
 
 test("each shipped revision has a non-empty image crop, including legacy aliases", () => {
-  // Food and drink are drawn in code (provision-icons.ts).
-  const urls = new Set(
-    INVENTORY_DEFINITIONS.filter((d) => !provision(d.id)).map(inventoryIconUrl),
-  );
+  const urls = new Set(INVENTORY_DEFINITIONS.map(inventoryIconUrl));
   expect(new Set(Object.keys(iconCrops))).toEqual(urls);
   for (const [left, top, right, bottom] of Object.values(iconCrops)) {
     expect(left).toBeGreaterThanOrEqual(0);
@@ -1253,11 +1249,10 @@ test("one wearable sheet per HUD keeps EVA slots distinct through loading and re
   expect(requested.pop()?.src).toBe(gearIcons.maskUrl);
   expect(draw.mock.calls.at(-1)?.[0]).toBe(atlas);
   expect(requested.at(-1)?.src).toBe(custom);
-  const legacy = INVENTORY_DEFINITIONS.find(
-    (d) => d.id === "crew-legacy-helmet-standard-helmet",
-  )!;
-  drawInventoryIcon(ui, legacy, r);
-  expect(requested.at(-1)?.src).toBe(legacy.iconUrl);
+  // An item that is on no sheet brings its own picture.
+  const own = "/assets/crew/own.png";
+  drawInventoryIcon(ui, { ...pieces[2], id: "on-no-sheet", iconUrl: own }, r);
+  expect(requested.at(-1)?.src).toBe(own);
   atlas.naturalWidth = 0;
   draw.mockClear();
   drawInventoryIcon(ui, pieces[2], r);

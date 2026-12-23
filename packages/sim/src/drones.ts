@@ -187,6 +187,10 @@ export const DRONES: Readonly<Record<DroneType, DroneDefinition>> = {
     aimSpeed: 0.3,
   },
 };
+/** Share of its speed on a walk with nobody noticed, and how fast it looks round
+ * when it stands, radians a second. */
+const SEARCH_SPEED = 0.4;
+const LOOK_TURN = 0.7;
 /** Metres before its cover in which a drone does nothing but hurry. */
 const DASH_M = 3.5;
 /** Gentle, as the owner asked for levels: 50 is about 2.5 times level 1. */
@@ -242,6 +246,13 @@ export interface DroneTarget {
   y: number;
   /** Low behind cover, not aiming over it. */
   crouched?: boolean;
+}
+/** What drones do when they fight nobody they know of (`watch-sight.ts`). */
+export interface DroneSearch {
+  /** Where they last saw somebody who is gone. Without it they walk about. */
+  seek?: { x: number; y: number };
+  /** Everybody on the floor: a shot also hits who was not noticed. */
+  bodies: readonly DroneTarget[];
 }
 export interface DroneShot {
   droneId: string;
@@ -474,6 +485,7 @@ export function stepDrones(
   targets: readonly DroneTarget[],
   now: number,
   dtMs: number = DRONE_STEP_MS,
+  search?: DroneSearch,
 ): DroneStep {
   const work: DroneWork = { rays: 0, floods: 0, thinks: 0 };
   const shots: DroneShot[] = [];
@@ -560,10 +572,13 @@ export function stepDrones(
       target = known;
     d.targetId = target?.id ?? "";
     if (!target) {
-      d.goalX = d.x;
-      d.goalY = d.y;
       d.stance = "";
       d.ducked = false;
+      if (search && d.behaviour !== "still")
+        return lookFor(d, def, search.seek);
+      d.goalX = d.x;
+      d.goalY = d.y;
+      if (search && roll(d) < 0.15) d.side = -d.side;
       return;
     }
     if (d.behaviour === "still") return;
@@ -605,6 +620,32 @@ export function stepDrones(
         return;
       }
     }
+  }
+
+  /** Go to where somebody was last seen, or on a round from cover to cover. */
+  function lookFor(
+    d: DroneState,
+    def: DroneDefinition,
+    seek: DroneSearch["seek"],
+  ) {
+    if (roll(d) < 0.15) d.side = -d.side;
+    if (seek) {
+      const near = Math.hypot(seek.x - d.x, seek.y - d.y) < 2.5;
+      d.goalX = near ? d.x : seek.x;
+      d.goalY = near ? d.y : seek.y;
+      return;
+    }
+    const there = Math.hypot(d.goalX - d.x, d.goalY - d.y) < 0.4;
+    // It stands and looks round for a while before it walks on.
+    if (!there || roll(d) > 0.12) return;
+    const near = model.covers.filter(({ x, y }) => {
+      const m = Math.hypot(x - d.x, y - d.y);
+      return m > 4 && m < 16;
+    });
+    const to = near[Math.floor(roll(d) * near.length)];
+    if (!to) return;
+    const [x, y] = settleBody(model, to.x, to.y, def.radiusM + 0.05);
+    if (goalFree(d, x, y)) [d.goalX, d.goalY] = [x, y];
   }
 
   function takeCover(d: DroneState, def: DroneDefinition, target: DroneTarget) {
@@ -801,7 +842,7 @@ export function stepDrones(
       from,
       angle,
       wall.distanceM,
-      targets.map((t) => ({
+      (search?.bodies ?? targets).map((t) => ({
         ...t,
         topM: BODY_HEIGHT_M[t.crouched ? "crouched" : "standing"],
       })),
@@ -856,7 +897,13 @@ export function stepDrones(
       }
       if (Number.isFinite(x)) {
         const gap = Math.hypot(x - d.x, y - d.y),
-          speed = def.speed * (aiming ? def.aimSpeed : 1),
+          speed =
+            def.speed *
+            (aiming
+              ? def.aimSpeed
+              : search && !target && !search.seek
+                ? SEARCH_SPEED
+                : 1),
           go = Math.min(gap, speed * dt);
         toward = bearing(x - d.x, y - d.y);
         if (gap > 1e-6) {
@@ -872,5 +919,6 @@ export function stepDrones(
         ? bearing(target.x - d.x, target.y - d.y)
         : toward;
     if (face !== undefined) d.yaw = turnTo(d.yaw, face, def.turnRate * dt);
+    else if (search) d.yaw = turnTo(d.yaw, d.yaw + d.side, LOOK_TURN * dt);
   }
 }

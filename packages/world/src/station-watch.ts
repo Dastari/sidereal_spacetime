@@ -6,7 +6,14 @@
  */
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
-import { WATCH_BEATS, type WatchBeat } from "@sidereal/content/station-watch";
+import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
+import { shopLayout } from "@sidereal/content/station-shop-layout";
+import { STATION_SHOPS } from "@sidereal/content/station-shops";
+import {
+  WATCH_BEATS,
+  WEAPON_ROOMS,
+  type WatchBeat,
+} from "@sidereal/content/station-watch";
 import {
   DRONE_STEP_MS,
   DRONE_WRECK_MS,
@@ -24,10 +31,19 @@ import {
   type WatchCase,
   type WatchStage,
 } from "@sidereal/sim/station-watch";
+import { bearing } from "@sidereal/sim/station-arena";
 import {
   stationToWing,
+  wingToStation,
   type CompiledStation,
 } from "@sidereal/sim/station-structure";
+import {
+  inView,
+  knowsWhere,
+  MEMORY,
+  noticeLevel,
+  type Watcher,
+} from "@sidereal/sim/watch-sight";
 import { isDead } from "./combat-damage";
 import {
   arenaAround,
@@ -38,6 +54,21 @@ import {
   type Arena,
   type DroneRow,
 } from "./drones";
+import {
+  bodyInSight,
+  conductOf,
+  deckBeam,
+  droneWatcher,
+  eyeLine,
+  groupLooks,
+  hitCamera,
+  isDark,
+  repairCameras,
+  SECURITY,
+  SIGHT_BEAT_MS,
+  startleGroup,
+  workingCameras,
+} from "./station-sight";
 import {
   stationPeople,
   stationPlaceOf,
@@ -135,7 +166,7 @@ function savePerson(
   )
     ctx.db.watchPerson.characterId.update(row);
 }
-/** The Watch only knows what happens in front of it. */
+/** A patrol hears everything loud in its rooms. */
 function onBeat(ctx: Context, characterId: string) {
   const place = stationPlaceOf(ctx, characterId);
   return place?.room &&
@@ -145,6 +176,135 @@ function onBeat(ctx: Context, characterId: string) {
     ? place
     : undefined;
 }
+export const securityOf = (stationId: string) => ({
+  id: stationId + SECURITY,
+  stationId,
+  memory: MEMORY.security,
+});
+/** People behind counters, who tell the Watch what they see. */
+const keepers = new WeakMap<
+  CompiledStation,
+  readonly (Watcher & { deck: number })[]
+>();
+function keepersOf(station: CompiledStation) {
+  let list = keepers.get(station);
+  if (!list) {
+    const { plan } = station;
+    list = STATION_SHOPS.filter(({ planId }) => planId === plan.id).flatMap(
+      (shop) => {
+        const layout = shopLayout(
+            {
+              plan,
+              furnish: plan.id === "keystone" ? KEYSTONE_FURNISH : undefined,
+            },
+            shop,
+          ),
+          one = layout?.pieces.find(({ kind }) => kind === "keeper"),
+          wing = plan.wings.find(({ id }) => id === layout?.wing);
+        if (!layout || !one || !wing) return [];
+        const turn = (one.rotationDeg * Math.PI) / 180,
+          ahead = (m: number) =>
+            wingToStation(wing, [
+              one.at[0] + Math.sin(turn) * m,
+              one.at[1] - Math.cos(turn) * m,
+            ]),
+          // They look over their counter. The eye is in front of their own body,
+          // which is solid.
+          [x, y] = ahead(0.5),
+          [fx, fy] = ahead(1);
+        return [
+          {
+            id: one.id,
+            kind: "keeper" as const,
+            deck: layout.deck,
+            x,
+            y,
+            yaw: bearing(fx - x, fy - y),
+          },
+        ];
+      },
+    );
+    keepers.set(station, list);
+  }
+  return list;
+}
+/** The eyes of security on a deck: its patrols and the cameras near a place. */
+function eyesOn(
+  ctx: Context,
+  stationId: string,
+  station: CompiledStation,
+  deck: number,
+  places: readonly { x: number; y: number }[],
+  now: number,
+): Watcher[] {
+  return [
+    ...floorsOf(station)
+      .filter(({ beat }) => beat.deck === deck)
+      .flatMap(({ beat }) => [
+        ...ctx.db.stationDrone.by_arena.filter(keyOf(stationId, beat)),
+      ])
+      .flatMap((d) => droneWatcher(d, "patrol")),
+    ...workingCameras(ctx, stationId, station, deck, places, now),
+  ];
+}
+/**
+ * The drones and cameras of a station's security that see this person now. With
+ * `counters` also people behind them. For everything that needs a witness: a
+ * scan, a warning, a crime. Costs a few lines of sight: ask when it matters, not
+ * in every step.
+ */
+export function securitySees(
+  ctx: Context,
+  characterId: string,
+  counters = false,
+): Watcher[] {
+  const place = stationPlaceOf(ctx, characterId),
+    body = ctx.db.character.id.find(characterId);
+  if (!place || !body?.connected) return [];
+  const { station, stationId, deck, x, y, room } = place,
+    beam = deckBeam(ctx, stationId, station, deck);
+  if (!beam) return [];
+  const seen = bodyInSight(
+      { x, y },
+      conductOf(ctx, body, !!room && isDark(ctx, stationId, room)),
+    ),
+    line = eyeLine(beam);
+  return [
+    ...eyesOn(ctx, stationId, station, deck, [{ x, y }], nowMs(ctx)),
+    ...(counters ? keepersOf(station).filter((k) => k.deck === deck) : []),
+  ].filter((w) => inView(w, seen) > 0 && line(w, seen));
+}
+/** Harm that somebody of the station saw or heard. */
+function noticedHarm(
+  ctx: Context,
+  attackerId: string,
+  victimId: string | undefined,
+  quiet: boolean,
+) {
+  const heard =
+    !quiet && (onBeat(ctx, attackerId) ?? (victimId && onBeat(ctx, victimId)));
+  if (heard) return heard;
+  return securitySees(ctx, attackerId, true).length ||
+    (victimId && securitySees(ctx, victimId, true).length)
+    ? stationPlaceOf(ctx, attackerId)
+    : undefined;
+}
+/** A shot that ended in a wall: perhaps it broke a camera. */
+export function shotAtCamera(
+  ctx: Context,
+  actor: { id: string; localX: number; localY: number },
+  angle: number,
+  distanceM: number,
+  damage: number,
+  quiet: boolean,
+) {
+  if (!ctx.db.watchPerson || !ctx.db.stationCameraFault) return false;
+  // Asked first: the camera itself may have seen it.
+  const seen = () => noticedHarm(ctx, actor.id, undefined, quiet);
+  const hit = hitCamera(ctx, actor, angle, distanceM, damage, seen);
+  if (hit?.seen) charge(ctx, actor.id, hit.stationId, "drone");
+  return !!hit;
+}
 function charge(
   ctx: Context,
   characterId: string,
@@ -152,6 +312,7 @@ function charge(
   against: "person" | "drone",
 ) {
   const row = ctx.db.watchPerson.characterId.find(characterId);
+  startleGroup(ctx, securityOf(stationId), characterId);
   savePerson(
     ctx,
     characterId,
@@ -173,11 +334,14 @@ export function attackedPerson(
   ctx: Context,
   attackerId: string,
   victimId: string,
+  /** A blade, a fist or a silenced gun: nobody hears it. */
+  quiet = false,
 ) {
   if (attackerId === victimId || !ctx.db.watchPerson) return;
-  const place = onBeat(ctx, attackerId) ?? onBeat(ctx, victimId);
   // The arena has rules of its own.
-  if (!place || arenaAround(ctx, attackerId)) return;
+  if (arenaAround(ctx, attackerId)) return;
+  const place = noticedHarm(ctx, attackerId, victimId, quiet);
+  if (!place) return;
   const now = nowMs(ctx),
     { stationId } = place;
   const recent = (id: string, by: string) => {
@@ -205,8 +369,86 @@ export function leaveWatch(ctx: Context, characterId: string) {
 export function stepStationWatch(ctx: Context, stationId: string) {
   const station = stationStructureOf(ctx, stationId);
   if (!station || !ctx.db.watchPerson) return;
+  securityLooks(ctx, stationId, station);
   for (const floor of floorsOf(station))
     stepFloor(ctx, stationId, station, floor);
+}
+const sighted = new Map<string, number>();
+/** Everybody there is a reason to watch. Whoever just walks by costs nothing. */
+function securityLooks(
+  ctx: Context,
+  stationId: string,
+  station: CompiledStation,
+) {
+  const now = nowMs(ctx),
+    last = sighted.get(stationId) ?? 0;
+  if (now >= last && now < last + SIGHT_BEAT_MS) return;
+  sighted.set(stationId, now);
+  repairCameras(ctx, stationId, now);
+  const weapons = Object.hasOwn(WEAPON_ROOMS, station.plan.id)
+    ? WEAPON_ROOMS[station.plan.id]!
+    : [];
+  const people = [...stationPeople(ctx, stationId)].flatMap((p) => {
+    const { body, deck } = p;
+    if (!body.connected || isDead(ctx, body.id)) return [];
+    const room = station.roomAt(deck, p.x, p.y),
+      person = ctx.db.watchPerson.characterId.find(body.id),
+      conduct = conductOf(ctx, body, !!room && isDark(ctx, stationId, room.id));
+    const reason =
+      person?.stationId === stationId && person.stage
+        ? "wanted"
+        : room && weapons.includes(room.id)
+          ? ""
+          : room?.access === "staff" &&
+              !ctx.db.stationTester?.owner.find(body.owner)
+            ? "staff"
+            : conduct.armed || conduct.fired
+              ? "armed"
+              : conduct.crouched
+                ? "sneaking"
+                : "";
+    if (!reason) return [];
+    const at = { x: p.x, y: p.y };
+    return [{ body, deck, at, reason, seen: bodyInSight(at, conduct) }];
+  });
+  const group = securityOf(stationId);
+  if (
+    !people.length &&
+    ![...ctx.db.stationNotice.by_group.filter(group.id)].length
+  )
+    return;
+  const decks = new Map(
+    [...new Set(people.map(({ deck }) => deck))].map((deck) => {
+      const beam = deckBeam(ctx, stationId, station, deck),
+        places = people.filter((p) => p.deck === deck).map(({ at }) => at);
+      return [
+        deck,
+        {
+          watchers: beam
+            ? eyesOn(ctx, stationId, station, deck, places, now)
+            : [],
+          line: beam ? eyeLine(beam) : () => false,
+        },
+      ];
+    }),
+  );
+  groupLooks(
+    ctx,
+    group,
+    people.map(({ body, deck, at, reason, seen }) => ({
+      characterId: body.id,
+      owner: body.owner,
+      body: seen,
+      at,
+      reason,
+      ...decks.get(deck)!,
+    })),
+    now,
+    (id) => {
+      const body = ctx.db.character.id.find(id);
+      return !body?.connected || isDead(ctx, id);
+    },
+  );
 }
 function stepFloor(
   ctx: Context,
@@ -247,7 +489,20 @@ function stepFloor(
   ctx.db.droneArena.arenaId.update({ ...open, steppedMs: now, sent });
 
   const warned: { id: string; x: number; y: number }[] = [],
-    answered: typeof warned = [];
+    answered: typeof warned = [],
+    noticed: typeof warned = [];
+  let seek: { x: number; y: number } | undefined;
+  const { id: security, memory } = securityOf(stationId),
+    notices = new Map(
+      [...ctx.db.stationNotice.by_group.filter(security)].map((n) => [
+        n.characterId,
+        n,
+      ]),
+    ),
+    knows = (id: string) => {
+      const n = notices.get(id);
+      return !!n && knowsWhere(n, memory, now);
+    };
   for (const row of people) {
     if (!row.stage) continue;
     const next = isDead(ctx, row.characterId)
@@ -262,6 +517,21 @@ function stepFloor(
       !beat.rooms.includes(place.room!)
     )
       continue;
+    if (!knows(row.characterId)) {
+      // Lost from sight: look where they were, never through the wall.
+      const n = notices.get(row.characterId),
+        room = n && station.roomAt(beat.deck, n.x, n.y)?.id;
+      if (
+        next.stage === "answered" &&
+        room &&
+        beat.rooms.includes(room) &&
+        noticeLevel(n, memory, now) > 0
+      ) {
+        const [x, y] = stationToWing(wing, [n.x, n.y]);
+        seek = { x, y };
+      }
+      continue;
+    }
     const [x, y] = stationToWing(wing, [place.x, place.y]);
     (next.stage === "answered" ? answered : warned).push({
       id: row.characterId,
@@ -269,11 +539,18 @@ function stepFloor(
       y,
     });
   }
+  for (const n of notices.values()) {
+    if (n.reason === "wanted" || !knows(n.characterId)) continue;
+    const place = onBeat(ctx, n.characterId);
+    if (!place?.room || !beat.rooms.includes(place.room)) continue;
+    const [x, y] = stationToWing(wing, [place.x, place.y]);
+    noticed.push({ id: n.characterId, x, y });
+  }
   const step = stepPatrol(
     model,
     beat,
     rows.map((r) => stateOf(r, floor)),
-    { warned, answered },
+    { warned, answered, noticed, seek },
     now,
     // After a pause a drone still moves one ordinary step.
     Math.min(since, 2 * DRONE_STEP_MS),

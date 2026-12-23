@@ -1,6 +1,6 @@
 /**
- * Goods that have no model of their own (#490): food, drink and folded clothes
- * are the station's own small goods in the colours of the product.
+ * Whole garments (#490): they lie folded on a shelf, one of the station's own
+ * small goods in the colours of the garment.
  */
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -9,7 +9,6 @@ import type { Scene } from "@babylonjs/core/scene";
 import { CREW_STUDY } from "@sidereal/content/crew-study";
 import { crewWardrobeItem } from "@sidereal/content/crew-wardrobe";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
-import { provision } from "@sidereal/content/provisions";
 import { stationFurnishKit } from "../station-furnish/game-furnish";
 
 const wardrobe = (d: InventoryDefinition) =>
@@ -35,21 +34,7 @@ export function foldedColors(
   return [suit_primary ?? "#4a4d63", suit_secondary ?? accent ?? "#c9cbd8"];
 }
 
-/** Body and trim of what a kitchen sells. */
-const FOOD_COLORS: Readonly<Record<string, readonly [string, string]>> = {
-  "food-noodle-bowl": ["#d8483a", "#f3ead8"],
-  "food-dumplings": ["#c98f4a", "#f3ead8"],
-  "food-bean-stew": ["#7c4a2c", "#e8b44a"],
-  "food-garden-wrap": ["#d9b77c", "#5f9a45"],
-  "food-ration-bar": ["#3f74c4", "#e9b060"],
-  "drink-coffee": ["#f1ebe0", "#3a2a22"],
-  "drink-tea": ["#e4efd8", "#4f8a4a"],
-  "drink-water": ["#8fd0f2", "#2f6fc0"],
-  "drink-citrus-fizz": ["#f2a52e", "#e8edf2"],
-  "drink-ring-tonic": ["#9a5fd0", "#e8edf2"],
-};
 const PLAIN = ["#8d93a3", "#4a5064"] as const;
-
 /** What is no product colour: paper of a label, steel. */
 const PAPER = "#f3ead8",
   STEEL = "#aab0bc";
@@ -73,19 +58,16 @@ function painted(
   return mesh;
 }
 
-/** The meshes of a good without its own model; none when the station's goods
+/** The meshes of a folded garment; none when the station's goods
  * cannot be had. */
 export async function standIn(
   scene: Scene,
   d: InventoryDefinition,
 ): Promise<Mesh[]> {
   const name = `shop-stand-in:${d.id}`;
-  const cloth = foldedColors(d);
-  const [body, second] = cloth ?? FOOD_COLORS[d.id] ?? PLAIN;
-  const shape = cloth ? "fold" : (provision(d.id)?.shape ?? "box");
+  const [body, second] = foldedColors(d) ?? PLAIN;
   const kit = await stationFurnishKit().catch(() => undefined);
-  // Clear glass would hide the drink: goods share one solid material.
-  const parts = kit?.piece(`good.${shape}`)?.lods[0]?.solid ?? [];
+  const parts = kit?.piece("good.fold")?.lods[0]?.solid ?? [];
   const coloured = parts.filter(
     (p) => !p.paint && p.slot !== "metal" && p.slot !== "dark",
   );

@@ -17,6 +17,11 @@ export interface WatchBeat {
   round: readonly StationPoint[];
 }
 
+/** Rooms where a raised weapon is nothing to look at: people test and train there. */
+export const WEAPON_ROOMS: Readonly<Record<string, readonly string[]>> = {
+  keystone: ["arena", "range", "ready", "armoury", "gunsmith", "vacuum"],
+};
+
 export const WATCH_BEATS: Readonly<Record<string, readonly WatchBeat[]>> = {
   keystone: [
     {

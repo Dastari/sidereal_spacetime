@@ -11,6 +11,7 @@ import { eraseTestItems } from "./armoury";
 import { leaveStationSeat } from "./station-seats";
 import { leaveArena, stepStationDrones } from "./drones";
 import { linesSectionPower } from "./factory-station-power";
+import { forgetNotices } from "./station-sight";
 import { leaveLaw, stepStationLaw } from "./law";
 import { leaveWatch, stepStationWatch } from "./station-watch";
 import { stepStationWaysFor } from "./station-ways";
@@ -37,6 +38,7 @@ export function onStationLeave(
   eraseTestItems(ctx, characterId);
   leaveArena(ctx, characterId);
   leaveWatch(ctx, characterId);
+  forgetNotices(ctx, characterId);
   leaveLaw(ctx, characterId);
 }
 
