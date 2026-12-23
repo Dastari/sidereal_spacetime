@@ -78,9 +78,15 @@ export function wallPrint(
     0.8 * k,
     SLASH,
   );
-  page.text(print.name.toUpperCase(), 0, -0.95 * k, WALL_PRINT.name * k, INK, {
-    align: "center",
-  });
+  if (!print.bare)
+    page.text(
+      print.name.toUpperCase(),
+      0,
+      -0.95 * k,
+      WALL_PRINT.name * k,
+      INK,
+      { align: "center" },
+    );
 }
 
 /** Hangar numbers and the station's name, pale on the dark roof plates. */
