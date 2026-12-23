@@ -5105,6 +5105,13 @@ export const StationLiftState = __t.object("StationLiftState", {
 });
 export type StationLiftState = __Infer<typeof StationLiftState>;
 
+export const StationOutlook = __t.object("StationOutlook", {
+  characterId: __t.string(),
+  stationId: __t.string(),
+  outlookJson: __t.string(),
+});
+export type StationOutlook = __Infer<typeof StationOutlook>;
+
 export const StationPlanHost = __t.object("StationPlanHost", {
   stationId: __t.string(),
   planId: __t.string(),
