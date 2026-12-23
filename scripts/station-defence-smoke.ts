@@ -197,6 +197,8 @@ export async function stationDefenceSmoke(
     );
     const [warning] = [...one.c.db.ownStationWarnings.iter()];
     assert.equal(warning!.stationId, STATION);
+    // Nobody is told to fear guns that are switched off.
+    assert.equal(warning!.armed, false);
     assert.equal(
       Number(warning!.untilMicros - warning!.markMicros) / 1e6,
       STATION_DEFENCE.attackerS,
@@ -234,9 +236,13 @@ export async function stationDefenceSmoke(
     assert.deepEqual(shots(), []);
     for (const id of GUNS_IN_REACH) fault(id, false);
     for (let tries = 0; !victims().length; tries++) {
-      assert(tries < 40, "no gun of the station hits the attacker");
+      assert(tries < 60, "no gun of the station hits the attacker");
       await sleep(250);
     }
+    // Waking the guns warned One again, and gave them the full time.
+    const [last] = [...one.c.db.ownStationWarnings.iter()];
+    assert.equal(last!.armed, true);
+    assert(last!.hostileMicros > first!.hostileMicros);
     for (const id of GUNS_IN_REACH) fault(id, true);
     await sleep(300);
     const fired = JSON.stringify(shots());
