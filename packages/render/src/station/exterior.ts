@@ -3,7 +3,7 @@
  * a far version of a few boxes. Hidden for the station the player is inside.
  */
 import type { Camera } from "@babylonjs/core/Cameras/camera";
-import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import type {
@@ -30,6 +30,13 @@ import { createStationGlow, stationGlowCards } from "./glow-cards";
 import { stationRoofFields } from "./roof-fields";
 import { createStationRoofPrint } from "./roof-print";
 import { createStationRoom, type StationRoomView } from "./room-mesh";
+import {
+  createStationTilt,
+  roofCover,
+  viewLean,
+  type StationCover,
+  type StationTilt,
+} from "./tilt";
 import type { StationKitPaint } from "../station-kit/paints";
 import {
   createStationMaterials,
@@ -144,6 +151,18 @@ const cargoRooms = ({ plan }: CompiledStation) =>
     ),
   );
 
+/** Only what is solid: through glass one also sees the backs of things. */
+function tiltRoom(
+  tilt: StationTilt,
+  { node }: StationRoomView,
+  materials: StationMaterials,
+  cover?: StationCover,
+) {
+  for (const mesh of node.getChildMeshes(false))
+    if (mesh instanceof Mesh && mesh.material === materials.solid)
+      tilt.add(mesh, cover);
+}
+
 /** Hands back control between its parts, so it can be spread over frames. */
 function* buildExterior(
   scene: Scene,
@@ -158,6 +177,8 @@ function* buildExterior(
   const near = new TransformNode("station-near", scene);
   near.parent = parent;
   const roofs = new Map<string, Mesh>();
+  /** Leaves out what the camera cannot see from where it leans. */
+  const tilt = createStationTilt();
   const finish = (
     geometry: ReturnType<typeof createStationGeometry>,
     name: string,
@@ -182,6 +203,7 @@ function* buildExterior(
       mesh.parent = owner;
       mesh.material = material;
       setMeshRole(mesh, "remote");
+      if (material === materials.solid) tilt.add(mesh);
     }
     return whole;
   };
@@ -396,7 +418,10 @@ function* buildExterior(
       materials,
       true,
     );
-    if (room) shellCards.push(...roomCards(room));
+    if (room) {
+      shellCards.push(...roomCards(room));
+      tiltRoom(tilt, room, materials);
+    }
     yield;
   }
   /** The lamps on the roof of a bay go with that roof, and those inside come. */
@@ -454,6 +479,7 @@ function* buildExterior(
     print,
     glow,
     light,
+    tilt,
     far: farMesh,
     roofs,
     panes,
@@ -623,7 +649,15 @@ export function createStationExteriors(
           materials,
           true,
         );
-        if (room) rooms.set(id, room);
+        if (room) {
+          rooms.set(id, room);
+          tiltRoom(
+            built.tilt,
+            room,
+            materials,
+            roofCover(structure, id, structure.plan.deckPitchM - ROOF_DROP_M),
+          );
+        }
       }
     const now = performance.now();
     for (const id of new Set([...seen, ...next]))
@@ -659,6 +693,7 @@ export function createStationExteriors(
       opened = true,
     ) {
       let changed = false;
+      const lean = viewLean(camera, scene.getEngine().getAspectRatio(camera));
       if (stations.length) ask();
       const kept = new Set(stations.map(({ id }) => id));
       for (const [id, old] of entries)
@@ -728,7 +763,10 @@ export function createStationExteriors(
               own.materials!,
               true,
             );
-            if (bay) bays.set(room, bay);
+            if (bay) {
+              bays.set(room, bay);
+              tiltRoom(built.tilt, bay, own.materials!);
+            }
           }
           // The roof dissolves over the room, and its number with it.
           own.roofs.show(
@@ -757,6 +795,7 @@ export function createStationExteriors(
           changed = true;
         if (turned) built.light(open);
         if (built.print.sync()) changed = true;
+        if (built.tilt.update(lean, performance.now())) changed = true;
         if (own.fade?.(performance.now())) changed = true;
       }
       return changed;

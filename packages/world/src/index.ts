@@ -556,6 +556,7 @@ import { stepStationGuns } from "./station-guns";
 import * as stationDocking from "./station-docking";
 import * as stationDockingTables from "./station-docking-tables";
 import * as stationAirlock from "./station-airlock";
+import * as stationHatches from "./station-hatches";
 import * as stationCargo from "./station-cargo";
 import * as stationCargoTables from "./station-cargo-tables";
 import { isShipClamped } from "./station-berths";
@@ -992,6 +993,7 @@ const db = schema(
     stationVisit: stationPlanTables.stationVisit,
     stationBerthClaim: stationDockingTables.stationBerthClaim,
     stationBerthState: stationDockingTables.stationBerthState,
+    stationHatch: stationDockingTables.stationHatch,
     stationCargoRelease: stationCargoTables.stationCargoRelease,
     stationBeamJob: stationCargoTables.stationBeamJob,
     stationCrate: stationCargoTables.stationCrate,
@@ -2107,6 +2109,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     shipMountActivations.stepMissileLocks(ctx);
     shipMountActivations.stepRailCharges(ctx);
     missiles.stepMissileFlights(ctx);
+    stationHatches.stepStationHatches(ctx);
     eva.stepEva(ctx);
     // Legacy rows remain preserved for explicit validated migration. A missing
     // shared admission/compiled definition may never invoke fixture flight.
@@ -4433,6 +4436,11 @@ export const visibleStationBerths = db.view(
   { name: "visible_station_berths", public: true },
   t.array(stationDockingTables.stationBerthProjection),
   auth.gameView(stationDocking.visibleStationBerths),
+);
+export const visibleStationHatches = db.view(
+  { name: "visible_station_hatches", public: true },
+  t.array(stationDockingTables.stationHatchProjection),
+  auth.gameView(stationHatches.visibleStationHatches),
 );
 export const ownStationBerth = db.view(
   { name: "own_station_berth", public: true },
