@@ -32,9 +32,9 @@ import {
   lowRun,
   plainRun,
   portalFor,
-  roofTiles,
   wallRun,
 } from "./runs";
+import { roofTiles } from "./roof-tiles";
 
 const folder = new URL(
   "../../../../assets/runtime/station/kit-r001/",

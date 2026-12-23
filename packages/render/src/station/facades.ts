@@ -18,6 +18,10 @@ import {
 } from "../station-kit/facade";
 import { stationRoomStyle } from "./layout";
 
+/** Small figures behind the glass of the stage sets; the real room, shown close
+ * up, has none of them. */
+export const FACADE_PEOPLE = false;
+
 export interface StationFrontCorner {
   /** cap: only the roof edge goes round, over the mouth of a bay or where one
    * of the fronts reaches further down.
@@ -53,6 +57,10 @@ interface Segment extends Omit<FacadeStretch, "from" | "to"> {
   void: boolean;
   wall?: StationWall;
 }
+/** Metres to each side of the middle of a door in the outer wall where nothing
+ * stands out: a collar slides 5 m along the wall and has its clamps beside it,
+ * a liner's gate stays where it is, people step out on a porch 4 m wide. */
+const CLEAR_M = { collar: 9, gate: 4, eva: 2.5, bay: 0, cargo: 0 } as const;
 interface Mass {
   key: string;
   base: number;
@@ -84,7 +92,8 @@ function segments(
   sections: ReadonlyMap<StationWall, string>,
   skip: ReadonlySet<string>,
 ) {
-  const out: Segment[] = [];
+  const out: Segment[] = [],
+    berths = new Map(station.plan.berths.map((berth) => [berth.id, berth]));
   for (const { deck, walls, openings } of station.decks.values()) {
     for (const wall of walls) {
       if (wall.kind !== "hull" && wall.kind !== "curtain") continue;
@@ -105,7 +114,7 @@ function segments(
         wall,
       });
     }
-    for (const { kind, a, b, rooms } of openings) {
+    for (const { id, kind, a, b, rooms } of openings) {
       if (kind !== "berth") continue;
       // Turned like the wall it stands in.
       const line = out.find(
@@ -127,6 +136,7 @@ function segments(
         to: along ? b : a,
         behind: "gate",
         room: rooms[0],
+        clearM: CLEAR_M[berths.get(id)?.kind ?? "collar"],
         void: false,
       });
     }
@@ -262,6 +272,7 @@ export function stationFronts(
   sections: ReadonlyMap<StationWall, string>,
   /** Rooms whose open side has a frame of its own. */
   skip: ReadonlySet<string>,
+  people = FACADE_PEOPLE,
 ): StationFront[] {
   const all = masses(segments(station, sections, skip)),
     end = ({ origin, dir, from, to }: Mass): StationPoint => [
@@ -400,6 +411,7 @@ export function stationFronts(
             ),
           length,
         ),
+        people,
         glassCorners: [
           !!previous && corners.get(previous)!.kind === "glass",
           corner?.kind === "glass",

@@ -26,6 +26,9 @@ export interface FacadeStretch {
   tall?: boolean;
   /** Printed large on the plates of this stretch. */
   code?: string;
+  /** Of a gate: metres to each side of its middle where nothing may stand out
+   * from the wall: a collar slides here, or people step out. */
+  clearM?: number;
 }
 /** How a wall ends: a square corner that a corner piece closes, a free end, a
  * neighbour in line that already has a pylon there, a free end whose roof edge
@@ -41,9 +44,18 @@ export interface FacadeSpec {
   keel?: readonly (readonly [from: number, to: number])[];
   /** The glass runs on round the corner at this end. */
   glassCorners?: readonly [boolean, boolean];
+  /** Small figures behind the glass. */
+  people?: boolean;
 }
 export type FacadeKind =
-  "atrium" | "buttress" | "gate" | "service" | "plate" | "cabins" | "mouth";
+  | "atrium"
+  | "buttress"
+  | "gate"
+  | "beside" // the flat wall next to a gate
+  | "service"
+  | "plate"
+  | "cabins"
+  | "mouth";
 export interface FacadeBlock {
   kind: FacadeKind;
   from: number;
@@ -73,7 +85,11 @@ const FRAME = 1.9;
 /** Corner pieces fill this much of both walls. */
 export const FACADE_CORNER_M = 1;
 const PYLON = 2;
-const GRATE = ["keel.grate.4", 4] as const;
+/** A long collar keeps this much free where the wall is too short for more. */
+const COLLAR_LEAST_M = 7;
+const GRATE = ["keel.grate.4", 4] as const,
+  POD = ["keel.pod.8", 8] as const,
+  BAND = ["keel.band.4", 4] as const;
 const VENT = ["base.vent.4", 4] as const,
   BASE_LAMP = ["base.lamp.2", 2] as const,
   LAMP = ["cornice.lamp.2", 2] as const,
@@ -136,6 +152,50 @@ function zones({ length, decks }: FacadeSpec): Zone[] {
 }
 
 const isGlass = (s: FacadeStretch | undefined) => !!s?.glass;
+type Span = readonly [from: number, to: number];
+/** Where no relief may stand, round every gate. */
+export function facadeKeepOut({ length, decks }: FacadeSpec): Span[] {
+  const gates = decks
+    .flat()
+    .filter(({ behind }) => behind === "gate")
+    .map(({ from, to, clearM = 0 }) => ({ at: (from + to) / 2, clearM }))
+    .sort((a, b) => a.at - b.at);
+  return gates.map(({ at, clearM }, i) => {
+    const side = (next: number | undefined, end: number) => {
+      // Two gates share the pylon between them.
+      const space = next === undefined ? end : Math.abs(next - at) / 2 + 1;
+      return Math.min(
+        clearM,
+        Math.max(Math.min(clearM, COLLAR_LEAST_M), space - PYLON),
+      );
+    };
+    return [
+      at - side(gates[i - 1]?.at, at),
+      at + side(gates[i + 1]?.at, length - at),
+    ] as const;
+  });
+}
+/** Cuts the walls beside gates off as stretches of their own. */
+function cutBeside(all: readonly Zone[], keep: readonly Span[]) {
+  return all.flatMap((zone): (Zone & { beside?: true })[] => {
+    if (zone.decks.some((s) => s?.behind === "gate" || s?.behind === "mouth"))
+      return [zone];
+    const cuts = [zone.from, zone.to];
+    for (const x of keep.flat())
+      if (x > zone.from + PYLON - 0.01 && x < zone.to - PYLON + 0.01)
+        cuts.push(x);
+    cuts.sort((a, b) => a - b);
+    return cuts.slice(1).map((to, i) => {
+      const from = cuts[i]!,
+        // A strip next to a gate is wider than the step out of an airlock.
+        beside =
+          to - from >= 1.5 &&
+          keep.some(([a, b]) => a < to - 0.51 && b > from + 0.51 && b - a > 6);
+      return { ...zone, from, to, ...(beside && { beside: true as const }) };
+    });
+  });
+}
+
 /** Kinds that suit a stretch: the middle first, then what stands beside it. */
 function kinds(stretch: FacadeStretch | undefined): [FacadeKind, FacadeKind] {
   if (!stretch) return ["plate", "service"];
@@ -164,20 +224,22 @@ const PANELS: Record<"service" | "plate" | "cabins", readonly Panel[]> = {
     ["tanks.6", 6],
     ["boxes.4", 4],
     ["grid.4", 4],
+    ["pipes.8", 8],
     ["plate.b.4", 4],
   ],
   plate: [
     ["plate.a.6", 6],
+    ["badge.8", 8],
     ["plate.b.6", 6],
-    ["plate.a.4", 4],
     ["louvre.4", 4],
-    ["plate.a.6", 6],
+    ["plate.a.4", 4],
+    ["fans.8", 8],
     ["plate.b.4", 4],
   ],
   cabins: [
-    ["cabin.4", 4],
-    ["cabin.4", 4],
+    ["lounge.8", 8],
     ["plate.b.4", 4],
+    ["cabin.4", 4],
     ["cabin.4", 4],
     ["plate.a.4", 4],
   ],
@@ -206,6 +268,7 @@ export function composeFacade(spec: FacadeSpec): Facade {
     tall = Math.min(2, spec.decks.length) as 1 | 2,
     first = ends[0] === "corner" ? FACADE_CORNER_M : 0,
     last = length - (ends[1] === "corner" ? FACADE_CORNER_M : 0),
+    keep = facadeKeepOut(spec),
     parts: FacadePart[] = [],
     blocks: (FacadeBlock & { zone: Zone })[] = [];
   const put = (
@@ -227,8 +290,7 @@ export function composeFacade(spec: FacadeSpec): Facade {
   };
 
   // Blocks: what they are and how wide.
-  const all = zones(spec);
-  for (const zone of all) {
+  for (const zone of cutBeside(zones(spec), keep)) {
     const lead =
         zone.decks.find((s) => s?.behind === "gate" || s?.behind === "mouth") ??
         zone.decks.find(isGlass) ??
@@ -237,6 +299,10 @@ export function composeFacade(spec: FacadeSpec): Facade {
       from = Math.max(first, zone.from),
       to = Math.min(last, zone.to);
     if (to - from < 0.01) continue;
+    if (zone.beside) {
+      blocks.push({ kind: "beside", from, to, zone });
+      continue;
+    }
     if (middle === side) {
       blocks.push({ kind: middle, from, to, zone });
       continue;
@@ -270,27 +336,40 @@ export function composeFacade(spec: FacadeSpec): Facade {
   }
 
   // Pylons where two blocks meet and at free ends; never in the way of a ship.
-  const pylons: number[] = [];
-  const free = (block: FacadeBlock | undefined) =>
-    !!block && block.kind !== "gate" && block.kind !== "mouth";
-  const room = (block: FacadeBlock) => block.to - block.from;
+  const pylons: number[] = [],
+    stand = (at: number) => {
+      if (
+        !keep.some(([a, b]) => at < b - 0.01 && at + PYLON > a + 0.01) &&
+        !pylons.some((other) => Math.abs(other - at) < PYLON + 1.5)
+      )
+        pylons.push(at);
+    },
+    open = (block: FacadeBlock) =>
+      block.kind === "gate" || block.kind === "mouth",
+    room = (block: FacadeBlock) => block.to - block.from;
   blocks.forEach((block, i) => {
-    const before = blocks[i - 1];
-    if (!free(block)) return;
-    if (before && free(before)) {
+    if (open(block) || block.kind === "beside") return;
+    const before = blocks[i - 1],
+      after = blocks[i + 1],
+      ending = (end: FacadeEnd) => end === "free" || end === "cap",
+      gap = (next: FacadeBlock) => (next.kind === "gate" ? 1 : 0.4);
+    if (before?.kind === "beside") {
+      // The pylon that ends the free strip.
+      if (after?.kind === "beside" && room(block) < 8)
+        stand((block.from + block.to - PYLON) / 2);
+      else if (room(block) >= PYLON) stand(block.from);
+    } else if (before && !open(before)) {
       if (Math.min(room(block), room(before)) >= 5)
-        pylons.push(block.from - PYLON / 2);
+        stand(block.from - PYLON / 2);
     } else if (before) {
-      if (room(block) >= 6) pylons.push(block.from + 0.4);
-    } else if ((ends[0] === "free" || ends[0] === "cap") && room(block) >= 6)
-      pylons.push(block.from);
-    const after = blocks[i + 1];
-    if (
-      after
-        ? !free(after) && room(block) >= 9
-        : (ends[1] === "free" || ends[1] === "cap") && room(block) >= 9
-    )
-      pylons.push(block.to - PYLON - (after ? 0.4 : 0));
+      if (room(block) >= 6) stand(block.from + gap(before));
+    } else if (ending(ends[0]) && room(block) >= 6) stand(block.from);
+    if (after?.kind === "beside") {
+      if (room(block) >= (before ? 8 : PYLON)) stand(block.to - PYLON);
+    } else if (after ? open(after) && room(block) >= 9 : ending(ends[1])) {
+      if (room(block) >= (after ? 9 : PYLON))
+        stand(block.to - PYLON - (after ? gap(after) : 0));
+    }
   });
   const seedOf = (block: { zone: Zone }) =>
     stationSeed(...block.zone.decks.map((s) => s?.room ?? "-"));
@@ -302,16 +381,7 @@ export function composeFacade(spec: FacadeSpec): Facade {
   for (const block of blocks) {
     const { kind, zone } = block,
       seed = seedOf(block),
-      from = Math.max(
-        block.from,
-        ...pylons
-          .filter((at) => at <= block.from + 0.5)
-          .map((at) => at + PYLON),
-      ),
-      to = Math.min(
-        block.to,
-        ...pylons.filter((at) => at + PYLON >= block.to - 0.5).map((at) => at),
-      ),
+      [from, to] = between(block),
       width = to - from;
     frame(block);
     if (kind === "mouth") {
@@ -322,13 +392,22 @@ export function composeFacade(spec: FacadeSpec): Facade {
       lay("belt", from, to - from);
       continue;
     }
-    if (kind !== "atrium" && kind !== "buttress")
-      for (const [a, b] of [
-        [block.from, from],
-        [to, block.to],
-      ] as const)
-        if (b - a > 0.05) put("back.1", a, b - a, 1);
-    if (width < 0.2) continue;
+    const lit = shows(block);
+    // Behind a stage set only the slot beside a pylon needs its own wall.
+    const posts = pylons.filter(
+        (at) => at < block.to && at + PYLON > block.from,
+      ),
+      left = lit ? Math.min(from, ...posts) : from,
+      right = lit ? Math.max(to, ...posts.map((at) => at + PYLON)) : to;
+    for (const [a, b] of [
+      [block.from, left],
+      [lit ? right : to, block.to],
+    ] as const)
+      if (b - a > 0.05) put("back.1", a, b - a, 1);
+    if (width < 0.2) {
+      if (width > 0.005) put("back.1", from, width, 1);
+      continue;
+    }
     if (kind === "gate") {
       put("gate.3", from, width, 3, { decks: 1 });
       // Above the airlock the wall goes on.
@@ -338,6 +417,10 @@ export function composeFacade(spec: FacadeSpec): Facade {
       else if (tall === 2)
         field(kinds(above)[0], from, width, seed, 1, DECK, above);
       if (tall === 2) lay("belt", from, width);
+      continue;
+    }
+    if (kind === "beside") {
+      beside(block, seed);
       continue;
     }
     const [low, high] = zone.decks,
@@ -367,7 +450,7 @@ export function composeFacade(spec: FacadeSpec): Facade {
             );
         lay("belt", from, width);
       }
-      if (kind === "buttress" && width >= 14 && same) {
+      if (kind === "buttress" && width >= 10 && same) {
         // Arms lean to the middle, one pair for every 24 m.
         const pairs = Math.max(1, Math.round(width / 24)),
           part = width / pairs;
@@ -390,6 +473,80 @@ export function composeFacade(spec: FacadeSpec): Facade {
     parts,
   };
 
+  /** What the pylons leave of a block. */
+  function between(block: FacadeBlock): Span {
+    return [
+      Math.max(
+        block.from,
+        ...pylons
+          .filter((at) => at <= block.from + 1.1 && at + PYLON > block.from)
+          .map((at) => at + PYLON),
+      ),
+      Math.min(
+        block.to,
+        ...pylons.filter((at) => at + PYLON >= block.to - 1.1 && at < block.to),
+      ),
+    ];
+  }
+  /** Whether a stage set stands behind this block. */
+  function shows(block: FacadeBlock & { zone: Zone }) {
+    const { kind, zone } = block,
+      [from, to] = between(block);
+    if (to - from < 0.2) return false;
+    return kind === "beside"
+      ? zone.decks.some(isGlass)
+      : kind === "atrium" || kind === "buttress";
+  }
+  /** Flat all over: a painted plate next to the gate, then the wall behind a
+   * frieze, so that a collar can slide in front of it. */
+  function beside(block: FacadeBlock & { zone: Zone }, seed: number) {
+    const { from, to, zone } = block,
+      i = blocks.findIndex((b) => b.from === from),
+      left = blocks[i + 1]?.kind === "gate",
+      wing =
+        left || blocks[i - 1]?.kind === "gate"
+          ? to - from < 4.5
+            ? to - from
+            : 2
+          : 0,
+      a = left ? from : from + wing,
+      b = left ? to - wing : to,
+      [low, high] = zone.decks,
+      paint = (d: 0 | 1, at: number, width: number, decks: 1 | 2) => {
+        const s = d ? high : low;
+        if (isGlass(s))
+          glazing(at, width, seed + d, decks, d * DECK, zone, block);
+        else
+          field(
+            kinds(s ?? low)[0],
+            at,
+            width,
+            seed + d,
+            decks,
+            d * DECK,
+            s ?? low,
+          );
+      };
+    if (b - a > 0.2) {
+      if (tall === 1 || isGlass(low) === isGlass(high))
+        paint(0, a, b - a, tall);
+      else {
+        paint(0, a, b - a, 1);
+        paint(1, a, b - a, 1);
+        lay("belt", a, b - a);
+      }
+      const count = Math.max(1, Math.round((b - a) / 4));
+      for (let k = 0; k < count; k++)
+        put("frieze.4", a + (k * (b - a)) / count, (b - a) / count, 4);
+    }
+    if (!wing) return;
+    const at = left ? to - wing : from;
+    put(`gate.wing.${left ? "l" : "r"}`, at, wing, 2, { decks: 1 });
+    if (tall === 2) {
+      paint(1, at, wing, 1);
+      lay("belt", at, wing);
+    }
+  }
   function glassCorner(end: -1 | 1) {
     return spec.glassCorners?.[end < 0 ? 0 : 1] ?? false;
   }
@@ -475,7 +632,15 @@ export function composeFacade(spec: FacadeSpec): Facade {
     for (const [a, b] of spec.keel ?? [])
       run(
         "keel",
-        width >= 16 ? [GRATE] : [],
+        // A belly under the middle of a long wall, stripes in the paint of
+        // the faction beside it and an intake under other wide blocks.
+        width >= 18 && centre
+          ? width >= 26
+            ? [BAND, BAND, POD, BAND, BAND]
+            : [BAND, POD, BAND]
+          : width >= 14
+            ? [GRATE, BAND]
+            : [],
         [Math.max(a, from), Math.min(b, stop)],
         { decks: 1 },
       );
@@ -523,24 +688,22 @@ export function composeFacade(spec: FacadeSpec): Facade {
         // Never three alike side by side; the middle of a long wall has a stair.
         const name =
           centre && hall && i === sets >> 1 ? "c" : "abab"[(seed + i + d) % 4]!;
-        put(
-          width < 3 ? "room.d" : `room.${name}`,
-          from + i * each,
-          each,
-          width < 3 ? 2 : 4,
-          {
-            decks: hall ? 2 : 1,
-            z: d * DECK,
-            room: roomAt(d, from + (i + 0.5) * each) ?? own?.room,
-          },
-        );
+        const lie = {
+          decks: hall ? (2 as const) : (1 as const),
+          z: d * DECK,
+          room: roomAt(d, from + (i + 0.5) * each) ?? own?.room,
+        };
+        if (width < 3) put("room.d", from + i * each, each, 2, lie);
+        else {
+          put(`room.${name}`, from + i * each, each, 4, lie);
+          if (spec.people) put(`people.${name}`, from + i * each, each, 4, lie);
+        }
       }
     if (decks === 2 && !hall) lay("floor", from, width);
     // The sets reach behind the pylons, and a wall closes them where the next
     // block has no glass.
     const side = blocks.findIndex(({ from }) => from === block.from),
-      open = (b: FacadeBlock | undefined) =>
-        b?.kind === "atrium" || b?.kind === "buttress";
+      open = (b: (typeof blocks)[number] | undefined) => !!b && shows(b);
     for (const [end, edge, at] of [
       [-1, block.from, from],
       [1, block.to, from + width],

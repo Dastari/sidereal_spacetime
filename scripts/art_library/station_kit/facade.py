@@ -299,8 +299,8 @@ for n in (1, 2):
 
 
 # ---- glass, with a shallow room behind it ------------------------------------------------------------
-# The room is a stage set 3.5 m deep in warm colours that are the same for every faction. It shows no person and
-# nothing of the real plan; close to a public hall the game takes it away and shows the hall itself.
+# The room is a stage set 3.5 m deep in warm colours that are the same for every faction. It shows nothing of the
+# real plan; close to a public hall the game takes it away and shows the hall itself.
 BACK = 2.5
 
 
@@ -367,6 +367,13 @@ def person(p, x, y, z, coat, turn=0.0):
         p.box("in.wall", (-0.12, 0.12), (-0.12, 0.12), (1.50, 1.78), 0.03)
 
 
+PEOPLE = {
+    "a": [(3.4, 0.2, 0, "in.wood", 0.4)],
+    "b": [(2.6, 0.5, 0, "in.steel", -0.3), (3.15, 0.6, 0, "in.dark", 0.5), (1.4, 1.5, 5.0, "in.wood", 0)],
+    "c": [(2.1, 0.1, 0, "in.wood", 0.8)],
+}
+
+
 def back_wall(p, w, h, z=0.0):
     """The wall at the back, brightest where the shop light falls on it."""
     cuts = [(z, z + 1.6, 1.0), (z + 1.6, z + 3.2, 0.80), (z + 3.2, z + 4.5, 0.55)]
@@ -404,13 +411,8 @@ def room(p, w, n, style, kind):
         if kind == 0 and w == 4:
             planter(p, 2.0, 0.35, 1.15)
             bench(p, 0.7, 0.3)
-            person(p, 3.4, 0.2, 0, "in.wood", 0.4)
         if kind == 1 and w == 4:
             bench(p, 1.2, 0.2)
-            person(p, 2.6, 0.5, 0, "in.steel", -0.3)
-            person(p, 3.15, 0.6, 0, "in.dark", 0.5)
-            if n == 2:
-                person(p, 1.4, 1.5, 5.0, "in.wood")
         if kind == 2 and w == 4 and style == "hall":
             # A moving stair up to the gallery.
             for y in (0.05, 0.85):
@@ -420,7 +422,6 @@ def room(p, w, n, style, kind):
         elif kind == 2 and w == 4:
             planter(p, 1.1, 0.5, 0.95)
             planter(p, 3.0, 0.5, 0.8)
-            person(p, 2.1, 0.1, 0, "in.wood", 0.8)
     for d in range(n):
         p.light(w / 2, 1.2, 5 * d + 3.0, "interior", (12 if d == 0 else 9) * w, 0.4)
 
@@ -454,6 +455,15 @@ for n in (1, 2):
         @block(f"room.{'abc'[kind]}", 4, n, "stage set behind the glass" + (": a hall of two storeys with a gallery" if n == 2 else ""), ("light",))
         def _(p, n, kind=kind):
             room(p, 4, n, "hall" if n == 2 else "one", kind)
+
+    for kind in "abc":
+
+        @block(f"people.{kind}", 4, n, "small figures in a stage set: a layer of their own, so that they can be left out")
+        def _(p, n, kind=kind):
+            with behind(p):
+                for x, y, z, coat, turn in PEOPLE[kind]:
+                    if z < 5 * n - 1:
+                        person(p, x, y, z, coat, turn)
 
     for side in "lr":
 
@@ -510,6 +520,15 @@ for w in (1, 2, 4, 8):
     def _(p, n, w=w):
         sloped(p, "metal", keel_side(), 0, w, 0, GRAPHITE, ends="01")
         armour(p, "primary", 0.05, KEEL + 0.60, w - 0.05, -1.45, 1.44, (0.08, 0.30 if w > 2 else 0.08, 0.08, 0.08), PALE * 0.80, 0.05, 1.2)
+
+
+@block("keel.band.4", 4, 1, "hull under a front with a broad stripe in the faction's colour")
+def _(p, n):
+    sloped(p, "metal", keel_side(), 0, 4, 0, GRAPHITE, ends="01")
+    armour(p, "secondary", 0.0, KEEL + 0.60, 4.0, -1.45, 1.42, 0.0, 1, 0, 1.2)
+    p.flat("accent", [(0, KEEL + 0.95), (4, KEEL + 0.95), (4, KEEL + 1.55), (0, KEEL + 1.55)], 0, -1.43, 0)
+    for i in range(4):
+        p.flat("primary", [(i + 0.2, KEEL + 1.72), (i + 0.6, KEEL + 1.72), (i + 0.6, KEEL + 1.88), (i + 0.2, KEEL + 1.88)], 0, -1.43, 0, shade=PALE)
 
 
 @block("keel.grate.4", 4, 1, "hull under a front, with an intake")
@@ -712,6 +731,152 @@ for n in (1, 2):
             p.face("accent", [f(x, t + 0.10), f(x + 0.36, t + 0.10), f(x + 0.66, t + 0.90), f(x + 0.30, t + 0.90)])
         for x in (1.35, 6.65):
             lamp(p, x, f(x, t + 0.5)[1] + 0.04, t + 0.5, 0.9)
+
+
+def rotor(p, x, z, r, depth):
+    """A great fan in the wall, behind three broad bars."""
+    n = 14 if p.lod else 24
+    ring_ = lambda q: [(x + q * cos(2 * pi * i / n), z + q * sin(2 * pi * i / n)) for i in range(n)]
+    outer, inner = ring_(r + 0.24), ring_(r)
+    for i in range(n):
+        j = (i + 1) % n
+        a, b, c, d = outer[i], outer[j], inner[j], inner[i]
+        p.face("secondary", [(a[0], -depth, a[1]), (b[0], -depth, b[1]), (b[0], -depth - 0.28, b[1]), (a[0], -depth - 0.28, a[1])][::-1])
+        p.face("secondary", [(a[0], -depth - 0.28, a[1]), (b[0], -depth - 0.28, b[1]), (c[0], -depth - 0.28, c[1]), (d[0], -depth - 0.28, d[1])])
+        p.face("metal", [(d[0], -depth - 0.28, d[1]), (c[0], -depth - 0.28, c[1]), (c[0], -depth + 0.02, c[1]), (d[0], -depth + 0.02, d[1])], shade=GRAPHITE)
+    p.flat("dark", inner, 0, -depth - 0.02, 0)
+    for k in range(6):
+        a = 2 * pi * k / 6 + 0.2
+        q = [(0.18 * r, a - 0.4), (0.95 * r, a - 0.10), (0.95 * r, a + 0.38), (0.18 * r, a + 0.4)]
+        p.flat("metal", [(x + s * cos(t), z + s * sin(t)) for s, t in q], 0, -depth - 0.08, 0, shade=STEEL * 1.1)
+    p.prism("accent", ring_(0.2 * r)[:: 2], -depth - 0.24, -depth, "y", 0.03, 1, skip_ends="1")
+
+
+for n in (1, 2):
+
+    @block("fans.8", 8, n, "two great fans side by side in a dark plate between pale shoulders", ("light",))
+    def _(p, n):
+        sheet(p, 8, n)
+        h = head(n)
+        m = (FOOT + h) / 2
+        r = 1.28 if n == 1 else 1.62
+        armour(p, "primary", 0.05, FOOT + 0.05, 7.95, h - 0.05, 0.62, 0.40, PALE)
+        z = m if n == 1 else h - r - 0.75
+        for x in (4 - r - 0.42, 4 + r + 0.42):
+            p.prism("metal", octagon(x - r - 0.34, z - r - 0.34, x + r + 0.34, z + r + 0.34, 0.75), -0.80, -0.5, "y", 0.05, 1, GRAPHITE * 1.5, skip_ends="1")
+            rotor(p, x, z, r, 0.82)
+        if n == 2:
+            for i in range(3):
+                x = 1.05 + i * 2.05
+                armour(p, "metal", x, 0.75, x + 1.8, 3.35, 0.86, 0.22, STEEL * 0.85, 0.05, 0.5)
+                louvres(p, x + 0.25, x + 1.55, 1.05, 2.6, 5, 0.87)
+                p.box("accent", (x + 0.25, x + 1.55), (-0.90, -0.84), (2.85, 3.05), 0, skip="b")
+        for x in (0.62, 7.38):
+            p.box("dark", (x - 0.16, x + 0.16), (-0.68, -0.6), (m - 0.62, m + 0.62), 0.02, skip="b")
+            p.box("emit_b", (x - 0.07, x + 0.07), (-0.705, -0.66), (m - 0.5, m + 0.5), 0.01, skip="b")
+        p.light(4, -2.0, m, "emit_b", 12, 0.5)
+
+    @block("pipes.8", 8, n, "open gallery with three heavy pipes, valves and a walkway behind pale jambs", ("light",))
+    def _(p, n):
+        sheet(p, 8, n)
+        h = head(n)
+        for a, b, cut in ((0.05, 1.15, (0.35, 0.08, 0.08, 0.35)), (6.85, 7.95, (0.08, 0.35, 0.35, 0.08))):
+            armour(p, "primary", a, FOOT + 0.05, b, h - 0.05, 0.82, cut, PALE)
+        rows = [(1.05, 0.30, "accent", 1), (1.85, 0.24, "primary", PALE * 0.9), (2.55, 0.18, "metal", 0.55)]
+        if n == 2:
+            rows += [(4.9, 0.42, "primary", PALE), (6.2, 0.30, "accent", 1), (7.1, 0.22, "metal", 0.55)]
+        for i, (z, r, slot, shade) in enumerate(rows):
+            up = 0.52 if i % 2 else 0.0
+            pts = [(1.0, -0.72, z), (3.1 + i % 3 * 0.8, -0.72, z), (3.1 + i % 3 * 0.8 + up, -0.72, z + up), (7.0, -0.72, z + up)]
+            if not up:
+                pts = [pts[0], pts[-1]]
+            p.tube(slot, pts, r, 9, caps=False, shade=shade)
+        for x in (2.2, 5.6):
+            p.box("secondary", (x - 0.16, x + 0.16), (-1.06, -0.3), (FOOT, h), 0.03, skip="bdu")
+        for x, z in ((3.9, 1.05), (6.3, 1.05)):
+            p.prism("secondary", octagon(x - 0.38, z - 0.42, x + 0.38, z + 0.42, 0.16), -1.12, -0.4, "y", 0.05, 1, skip_ends="1")
+            p.prism("trim", octagon(x - 0.20, z - 0.20, x + 0.20, z + 0.20, 0.10), -1.20, -1.0, "y", 0.03, 1, skip_ends="1")
+        lamp(p, 4.0, -0.42, h - 0.32, 1.4, "emit_b", 16)
+
+    @block("lounge.8", 8, n, "one long warm window in a deep frame, plates above and below", ("light",))
+    def _(p, n):
+        sheet(p, 8, n)
+        h = head(n)
+        for d in range(n):
+            a, b = 5 * d + (FOOT + 0.05 if d == 0 else -0.05), (h - 0.05 if d == n - 1 else 4.85)
+            armour(p, "primary", 0.05, a, 7.95, b, 0.66, 0.40, PALE)
+            z0, z1 = 5 * d + 1.25, 5 * d + 2.95
+            p.prism("secondary", octagon(0.50, z0 - 0.26, 7.50, z1 + 0.26, 0.55), -0.96, -0.4, "y", 0.06, 1, skip_ends="1")
+            for i in range(4):
+                x0, x1 = 0.86 + i * 1.58, 0.86 + i * 1.58 + 1.50
+                for t0, t1, shade in ((z0, z0 + 0.75, 0.42), (z0 + 0.75, z1, 0.18)):
+                    p.flat("in.lamp", [(x0, t0), (x1, t0), (x1, t1), (x0, t1)], 0, -0.965, 0, shade=shade)
+                w = 0.3 + 0.22 * ((i * 2 + d) % 3)
+                p.flat("in.dark", [(x0 + 0.2, z0), (x0 + 0.2 + w, z0), (x0 + 0.2 + w, z0 + 0.5 + 0.2 * (i % 2)), (x0 + 0.2, z0 + 0.5 + 0.2 * (i % 2))], 0, -0.97, 0, shade=0.8)
+            p.box("primary", (0.62, 7.38), (-1.30, -0.9), (z1 + 0.10, z1 + 0.26), 0.04, 1, PALE)
+
+    @block("badge.8", 8, n, "wide plate in the faction's second colour with its hashes, between two pale wings")
+    def _(p, n):
+        sheet(p, 8, n)
+        h = head(n)
+        a, b, k = FOOT + 0.05, h - 0.05, (h - FOOT) * 0.42
+        p.prism("primary", [(0.05, a), (1.55, a), (1.55 + k, b), (0.05, b)], -0.72, -0.25, "y", 0.06, 1, PALE, skip_ends="1")
+        p.prism("primary", [(6.45 - k + k, a), (7.95, a), (7.95, b), (6.45 - 0.0 + 0.0 + k * 0.0 + 0.9, b)], -0.72, -0.25, "y", 0.06, 1, PALE, skip_ends="1")
+        p.prism("secondary", [(1.72, a), (6.32, a), (7.22, b), (1.72 + k, b)], -0.92, -0.3, "y", 0.07, 1, skip_ends="1")
+        lo, hi = a + 0.45, b - 0.45
+        g = k * (hi - lo) / (h - FOOT)
+        for i, w in enumerate((1.05, 0.62, 0.34)):
+            x = 2.15 + k * 0.45 / (h - FOOT) + (0, 1.45, 2.45)[i]
+            p.flat("accent", [(x, lo), (x + w, lo), (x + w + g, hi), (x + g, hi)], 0, -0.932, 0)
+
+
+for n in (1, 2):
+
+    @block("frieze.4", 4, n, "painted band under the cornice beside a berth: flat, with the faction's hashes")
+    def _(p, n):
+        h = head(n)
+        p.box("secondary", (0, 4), (-1.04, -0.5), (h - 0.62, h + 0.05), 0, skip="blr")
+        for i in range(4):
+            x = 0.12 + i * 0.42
+            p.flat("accent", [(x, h - 0.52), (x + 0.22, h - 0.52), (x + 0.44, h - 0.10), (x + 0.22, h - 0.10)], 0, -1.045, 0)
+        p.flat("primary", [(2.0, h - 0.40), (4.0, h - 0.40), (4.0, h - 0.22), (2.0, h - 0.22)], 0, -1.045, 0, shade=PALE)
+        # The same band again on the sill, so that the strip is framed.
+        p.box("secondary", (0, 4), (-1.02, -0.5), (FOOT, FOOT + 0.42), 0, skip="blr")
+        p.flat("accent", [(0, FOOT + 0.14), (4, FOOT + 0.14), (4, FOOT + 0.28), (0, FOOT + 0.28)], 0, -1.025, 0)
+
+
+for side in "lr":
+
+    @block(f"gate.wing.{side}", 2, 1, "flat painted plate beside a berth: yellow arrows to the door over the faction's colour", ("light",))
+    def _(p, n, side=side):
+        sheet(p, 2, n)
+        h = head(n)
+        X = (lambda x: x) if side == "l" else (lambda x: 2 - x)
+        armour(p, "primary", 0.04, FOOT + 0.05, 1.96, h - 0.05, 0.80, 0.16, PALE * 1.08)
+        p.flat("accent", [(0.10, FOOT + 0.22), (1.90, FOOT + 0.22), (1.90, FOOT + 0.82), (0.10, FOOT + 0.82)], 0, -0.808, 0)
+        for i in range(3):
+            x, z = 0.30 + i * 0.46, 2.35
+            for up in (-1, 1):
+                p.flat("yellow", [(X(x), z + up * 0.62), (X(x + 0.24), z + up * 0.62), (X(x + 0.60), z), (X(x + 0.36), z)], 0, -0.808, 0)
+        a, b = sorted((X(1.72), X(1.86)))
+        p.box("dark", (a - 0.04, b + 0.04), (-0.86, -0.7), (1.55, 3.15), 0.02, skip="b")
+        p.box("amber", (a, b), (-0.885, -0.8), (1.62, 3.08), 0.01, skip="b")
+        p.light(1, -1.6, 2.4, "amber", 6, 0.4)
+
+
+@block("keel.pod.8", 8, 1, "belly under a wide block: the hull hangs lower here, with a row of small windows and two lamps", ("light",))
+def _(p, n):
+    sloped(p, "metal", keel_side(), 0, 8, 0, GRAPHITE, ends="01")
+    p.prism("secondary", [(0.25, -1.30), (0.25, -4.1), (1.55, -5.9), (6.45, -5.9), (7.75, -4.1), (7.75, -1.30)][::-1], -1.62, 1.2, "y", 0.12, 1, skip_ends="1")
+    p.prism("primary", [(0.62, -1.62), (0.62, -3.35), (7.38, -3.35), (7.38, -1.62)][::-1], -1.78, -1.2, "y", 0.06, 1, PALE * 0.86, skip_ends="1")
+    p.prism("primary", [(0.72, -3.62), (0.80, -4.0), (1.72, -5.35), (6.28, -5.35), (7.20, -4.0), (7.28, -3.62)][::-1], -1.72, -1.2, "y", 0.06, 1, PALE * 0.72, skip_ends="1")
+    for i in range(5):
+        x = 1.55 + i * 1.05
+        p.prism("dark", octagon(x - 0.06, -2.92, x + 0.76, -2.10, 0.18), -1.83, -1.7, "y", 0.02, 1, skip_ends="1")
+        p.flat("in.lamp", octagon(x + 0.02, -2.84, x + 0.68, -2.18, 0.14), 0, -1.835, 0, shade=0.30 if i % 3 else 0.12)
+    for x in (2.2, 5.8):
+        lamp(p, x, -1.72, -4.55, 0.9)
+    louvres(p, 3.2, 4.8, -5.0, -4.0, 4, 1.73)
 
 
 @block("gate.3", 3, 1, "frame round an airlock in the wall, with its outer door", ("light",))

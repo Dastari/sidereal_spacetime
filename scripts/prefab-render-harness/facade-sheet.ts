@@ -78,11 +78,9 @@ export interface Box {
 }
 void (async () => {
   const kit = await loadStationKit(
-      [
-        ...STATION_KIT_URLS,
-        "/assets/station/kit-r001/facade.glb",
-        "/assets/station/kit-r001/review-section.glb",
-      ].filter((url, i, all) => all.indexOf(url) === i),
+      [...STATION_KIT_URLS, "/assets/station/kit-r001/facade.glb"].filter(
+        (url, i, all) => all.indexOf(url) === i,
+      ),
       undefined,
       (paint) =>
         STATION_FIXED_PAINT_ROW[paint as keyof typeof STATION_FIXED_PAINT_ROW],

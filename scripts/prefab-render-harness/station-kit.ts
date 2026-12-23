@@ -79,6 +79,8 @@ interface Look {
   crew?: { at: [number, number]; turn?: number; uniform?: string }[];
   /** The station from space, as from a ship. */
   outside?: boolean;
+  /** Where the ship is, for the rooms that are looked into through the glass. */
+  viewer?: [number, number];
 }
 
 void (async () => {
@@ -155,6 +157,7 @@ void (async () => {
     crew = [],
     people = crew.length ? crew.map(({ at }) => at) : [[x, y]],
     outside = false,
+    viewer: [vx, vy] = [1e4, 1e4],
   }: Look) {
     const a = (orbit * Math.PI) / 180,
       from = performance.now();
@@ -184,7 +187,7 @@ void (async () => {
         undefined,
         camera,
         engine.getRenderHeight(),
-        { x: 1e4, y: 1e4 },
+        { x: vx, y: vy },
       );
     hull();
     // The pieces of the outside come later; ask until it stands.

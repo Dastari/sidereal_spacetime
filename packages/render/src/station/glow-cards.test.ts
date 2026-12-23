@@ -148,3 +148,27 @@ it("lights all rooms in view with one draw, and drops the lamps of a cut wall", 
   expect(cards()).toHaveLength(0);
   engine.dispose();
 });
+
+it("shows the real hall behind the new glass from near by, and its stage set from afar", () => {
+  const { engine, scene } = setup(),
+    camera = new FreeCamera("c", new Vector3(134, 60, -190), scene),
+    pose = { ...KEYSTONE, x: 0, y: 0, heading: 0 },
+    outside = createStationExteriors(scene, { pieces: stationKitPieces(kit) }),
+    drawn = (x: number, y: number) => {
+      outside.update([pose], { x: 0, y: 0 }, undefined, camera, 720, { x, y });
+      return scene.meshes
+        .filter((mesh) => mesh.isEnabled())
+        .map(({ name }) => name);
+    };
+  const far = drawn(134, 400);
+  expect(far).toContain("station-exterior:glow:wharf");
+  expect(far).not.toContain("station-exterior:clear:wharf");
+  const near = drawn(134, 160);
+  expect(near).not.toContain("station-exterior:glow:wharf");
+  expect(near).toContain("station-exterior:clear:wharf");
+  expect(near).toContain("station:wharf:floor");
+  // The room above is not for visitors: it stays a blurred stage.
+  expect(near.some((name) => name.startsWith("station:traffic"))).toBe(false);
+  expect(drawn(134, 400)).toEqual(expect.arrayContaining(far));
+  engine.dispose();
+});

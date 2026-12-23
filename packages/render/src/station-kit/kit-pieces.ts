@@ -34,10 +34,10 @@ import {
   lowRun,
   plainRun,
   portalFor,
-  roofTiles,
   wallRun,
   type KitRun,
 } from "./runs";
+import { roofTiles } from "./roof-tiles";
 
 /** Optional facts about an outer wall; without them it is still valid. */
 export interface StationKitHints {
@@ -504,7 +504,7 @@ export function stationKitPieces(
             lod: options.hullLod,
             layer,
             shade: id.startsWith("roof.armour")
-              ? 0.84 + 0.2 * tone()
+              ? 0.94 + 0.22 * tone()
               : undefined,
           });
       if (bay && Math.min(w, d) >= 6)

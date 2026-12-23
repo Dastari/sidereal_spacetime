@@ -1,5 +1,14 @@
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { compileStation } from "@sidereal/sim/station-structure";
+import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
+import { prefabEvaModel, rotate } from "@sidereal/sim/eva";
+import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
+import {
+  berthFrame,
+  fitBerth,
+  shipDockProfile,
+} from "@sidereal/sim/station-docking";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import index from "../../../../assets/runtime/station/kit-r001/index.json";
 import { stationFronts } from "../station/facades";
@@ -7,8 +16,10 @@ import {
   composeFacade,
   type Facade,
   type FacadeSpec,
+  facadeKeepOut,
   type FacadeStretch,
 } from "./facade";
+import { readStationKitFile } from "./kit-file";
 
 const stretch = (
   from: number,
@@ -83,7 +94,7 @@ describe("outside walls", () => {
           ends: ["free", "corner"],
         });
         const panel =
-          /\.(plate|cabin|louvre|grid|tanks|boxes|code|back|glass|pylon)\./;
+          /\.(plate|badge|cabin|lounge|louvre|grid|tanks|boxes|fans|pipes|code|back|glass|pylon)\./;
         expect(
           cover(facade, panel, [0, length - 1]).gap,
           `${behind} ${length}`,
@@ -122,7 +133,9 @@ describe("outside walls", () => {
         });
         const row = parts
           .filter(({ id }) =>
-            /\.(plate|cabin|louvre|grid|tanks|boxes)\./.test(id),
+            /\.(plate|badge|cabin|lounge|louvre|grid|tanks|boxes|fans|pipes)\./.test(
+              id,
+            ),
           )
           .sort((a, b) => a.at - b.at)
           .map(({ id }) => id);
@@ -175,6 +188,64 @@ describe("outside walls", () => {
   });
 });
 
+describe("walls beside a berth", () => {
+  /** How far each piece stands out; the porch of a collar is 3 m deep. */
+  const relief = /\.(pylon|buttress|crest|corner)\./;
+  const wall = (
+    length: number,
+    at: number[],
+    clearM: number,
+    decks: 1 | 2,
+  ): FacadeSpec => ({
+    length,
+    decks: Array.from({ length: decks }, (_, d) => {
+      const out: FacadeStretch[] = [];
+      let from = 0;
+      for (const middle of d ? [] : at) {
+        out.push(stretch(from, middle - 1.5, "hall", "hall", glass));
+        out.push(
+          stretch(middle - 1.5, middle + 1.5, "gate", "lock", { clearM }),
+        );
+        from = middle + 1.5;
+      }
+      return [...out, stretch(from, length, "hall", "hall", glass)];
+    }),
+    ends: ["corner", "free"],
+  });
+  it("keeps the way of a sliding collar flat on any wall", () => {
+    for (const decks of [1, 2] as const)
+      for (const clearM of [9, 4, 2.5])
+        for (let length = 12; length < 90; length += 2.5)
+          for (const at of [[length / 2], [length / 3, (length * 2) / 3]]) {
+            const spec = wall(length, at, clearM, decks),
+              { parts } = composeFacade(spec);
+            for (const part of parts)
+              if (relief.test(part.id))
+                for (const middle of at) {
+                  const off = Math.max(
+                    part.at - middle,
+                    middle - part.at - part.length,
+                  );
+                  expect(off, `${part.id} ${length}`).toBeGreaterThan(
+                    Math.min(clearM, 7) - 0.01,
+                  );
+                }
+            const { gap } = cover(
+              { blocks: [], parts },
+              /\.(glass|gate|pylon|back|wing)\./,
+              [1, length],
+            );
+            expect(gap, `${length} ${at}`).toBeLessThan(0.01);
+          }
+  });
+  it("uses the full 9 m where the wall is long enough", () => {
+    expect(facadeKeepOut(wall(64, [18, 52], 9, 1))).toEqual([
+      [9, 27],
+      [43, 61],
+    ]);
+  });
+});
+
 describe("the fronts of Keystone", () => {
   const station = compileStation(KEYSTONE_PLAN),
     cargo = new Set(["cargo"]),
@@ -203,6 +274,73 @@ describe("the fronts of Keystone", () => {
       ]),
     );
     expect(tall).toHaveLength(2);
+  });
+  it("leaves the collars, gates and airlocks room to work", () => {
+    const seen = new Map<string, number>();
+    for (const berth of KEYSTONE_PLAN.berths) {
+      if (!["collar", "gate", "eva"].includes(berth.kind)) continue;
+      for (const { at, turn, facade } of fronts) {
+        const [x, y] = [berth.at[0] - at[0], berth.at[1] - at[1]],
+          along = x * Math.cos(turn) + y * Math.sin(turn),
+          off = Math.abs(y * Math.cos(turn) - x * Math.sin(turn));
+        if (off > 0.5) continue;
+        for (const { id, at: from, length } of facade.parts) {
+          if (!/\.(pylon|buttress|corner|crest)\./.test(id)) continue;
+          const gap = Math.max(from - along, along - from - length);
+          seen.set(berth.id, Math.min(seen.get(berth.id) ?? 99, gap));
+        }
+      }
+    }
+    for (const { id, kind } of KEYSTONE_PLAN.berths)
+      if (seen.has(id))
+        expect(seen.get(id), id).toBeGreaterThanOrEqual(
+          { collar: 9, gate: 4, eva: 2.5 }[kind as "collar"] - 0.01,
+        );
+    expect([...seen.keys()]).toEqual(
+      expect.arrayContaining(["N1", "N2", "N3", "N4", "L1", "L2", "EVA"]),
+    );
+  });
+  it("stands at least a metre clear of every ship at its berth", () => {
+    const file = readFileSync(
+        new URL(
+          "../../../../assets/runtime/station/kit-r001/facade.glb",
+          import.meta.url,
+        ),
+      ),
+      deepest = Math.max(
+        ...readStationKitFile(new Uint8Array(file).buffer)
+          // The corner pieces turn: their depth is not along Y.
+          .filter(({ id }) => !id.startsWith("facade.corner"))
+          .flatMap(({ lods }) =>
+            lods.flatMap((lod) => Object.values(lod).flat()),
+          )
+          .flatMap(({ positions }) =>
+            positions.filter((_, i) => i % 3 === 1).map((y) => -y),
+          ),
+      ),
+      catalog = prefabComponentCatalogFor("ship-components-v1@4");
+    expect(deepest).toBeLessThan(2.3);
+    let docked = 0;
+    for (const { id } of PREFAB_SHIPS) {
+      const doc = prefabById(id)!,
+        ship = shipDockProfile(prefabEvaModel(doc, catalog), doc.sizeClass);
+      for (const berth of KEYSTONE_PLAN.berths) {
+        if (berth.kind !== "collar" && berth.kind !== "gate") continue;
+        const result = fitBerth(KEYSTONE_PLAN, berth.id, ship);
+        if (!result.ok) continue;
+        docked++;
+        const { at, out } = berthFrame(KEYSTONE_PLAN, berth),
+          { x, y, heading } = result.fit.pose,
+          nearest = Math.min(
+            ...ship.hull.map((p) => {
+              const [a, b] = rotate(p, heading);
+              return (a + x - at[0]) * out[0] + (b + y - at[1]) * out[1];
+            }),
+          );
+        expect(nearest - deepest, `${id} at ${berth.id}`).toBeGreaterThan(1);
+      }
+    }
+    expect(docked).toBeGreaterThan(40);
   });
   it("uses only pieces that are in the kit", () => {
     const known = new Set(Object.keys(index.pieces));
