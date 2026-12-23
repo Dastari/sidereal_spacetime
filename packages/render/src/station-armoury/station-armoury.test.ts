@@ -8,6 +8,7 @@ import {
   factionUnique,
   UNIQUE_FACTIONS,
 } from "@sidereal/content/faction-uniques";
+import { publicFactionName } from "@sidereal/content/faction-emblems";
 import { armouryLooks } from "@sidereal/content/gear-sets";
 import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
@@ -98,7 +99,7 @@ test("each faction has its eight Uniques on one rack, and two racks are free", (
       expect(crate).toBeUndefined();
       continue;
     }
-    expect(crate!.label).toBe(`${UNIQUE_FACTIONS[faction].name} Uniques`);
+    expect(crate!.label).toBe(`${publicFactionName(faction)} Uniques`);
     expect(crate!.entries).toHaveLength(8);
     for (const { id } of crate!.entries)
       expect(factionUnique(id)?.faction).toBe(faction);

@@ -1,4 +1,4 @@
-import { UNIQUE_FACTIONS } from "@sidereal/content/faction-uniques";
+import { publicFactionName } from "@sidereal/content/faction-emblems";
 import { signTextScale } from "@sidereal/content/station-sign-text";
 import type { StationFacing } from "@sidereal/content/station-wayfinding";
 import type { UniquesRack } from "@sidereal/sim/station-armoury";
@@ -25,7 +25,8 @@ export function uniquesSign(
 ) {
   if (!boardFacings(piece.rotationDeg, view).includes(view)) return;
   const turn = (piece.rotationDeg * Math.PI) / 180;
-  const sign = faction && FACTION_SIGNS[faction],
+  const known = faction && FACTION_SIGNS[faction],
+    sign = known?.secret ? undefined : known,
     color = sign ? signColor(sign.color) : QUIET;
   const page = board(
     out,
@@ -40,7 +41,11 @@ export function uniquesSign(
     color,
   );
   if (!faction || !sign) {
-    page.text("RESERVED", 0, -0.07, 0.14, QUIET, { align: "center", layer: 1 });
+    const words = faction ? publicFactionName(faction) : "Reserved";
+    page.text(words.toUpperCase(), 0, -0.07, 0.14, QUIET, {
+      align: "center",
+      layer: 1,
+    });
     return;
   }
   const size = HEIGHT_M - 0.1,
@@ -48,7 +53,7 @@ export function uniquesSign(
   page.mark("round", x, 0, size, size, color, 1);
   page.mark(`faction-${sign.emblem}`, x, 0, size * 0.86, size * 0.86, INK, 2);
   // Names of two words take two lines, so that they are all read from afar.
-  const lines = UNIQUE_FACTIONS[faction].name.toUpperCase().split(" "),
+  const lines = publicFactionName(faction).toUpperCase().split(" "),
     cap = lines.length > 1 ? 0.125 : 0.19,
     left = x + size / 2 + 0.1,
     space = WIDTH_M / 2 - 0.1 - left;

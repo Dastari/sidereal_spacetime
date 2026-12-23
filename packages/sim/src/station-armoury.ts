@@ -11,6 +11,7 @@ import {
   type ArmouryLook,
 } from "@sidereal/content/gear-sets";
 import { inventoryDefinition } from "@sidereal/content/inventory";
+import { publicFactionName } from "@sidereal/content/faction-emblems";
 import type { StationFurnish } from "@sidereal/content/station-furnish";
 import {
   UNIQUE_FACTIONS,
@@ -302,7 +303,7 @@ export function armouryOf(station: CompiledStation) {
       wing,
       at: [along, piece.at[1]],
       half: sideways ? [d / 2, w / 2] : [w / 2, d / 2],
-      label: faction ? `${UNIQUE_FACTIONS[faction].name} Uniques` : hands(all),
+      label: faction ? `${publicFactionName(faction)} Uniques` : hands(all),
       goods: all,
       entries: all.flatMap((g) => g.entries),
     });
