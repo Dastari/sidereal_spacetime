@@ -16,7 +16,11 @@ import {
   type BerthBoard,
   type BerthNow,
 } from "@sidereal/content/station-berth-board";
-import type { StationPoint, StationRect } from "@sidereal/content/station-plan";
+import type {
+  StationPlan,
+  StationPoint,
+  StationRect,
+} from "@sidereal/content/station-plan";
 import type {
   SignTile,
   StationDoorSign,
@@ -25,17 +29,23 @@ import type {
 } from "@sidereal/content/station-wayfinding";
 import { FACING_DIR, type SignFrame } from "@sidereal/sim/station-floor-signs";
 import {
-  DOOR_BOARD_OUT_M,
   DOOR_PLATE,
+  doorBoardAt,
+  doorBoardOut,
+  doorPlateAt,
   LOW_BOARD_M,
-  doorPlateBeside,
   NEON_BOARD,
   NEON_CODE_M,
   neonBoardWidth,
   overheadBox,
   SIGN_BOTTOM_M,
   SIGN_FRAME_M,
+  SIGN_LEAN,
   SIGN_PAD_M as PAD_M,
+  SIGN_THICK_M as THICK_M,
+  signHalfDepth,
+  signWallSpan,
+  WALL_FACE_M,
 } from "@sidereal/sim/station-sign-shadow";
 import {
   areaTile,
@@ -53,7 +63,7 @@ const BODY = signColor("#0a0e15"),
   INK = signColor("#0b0e13");
 /** Signs lean back a little, towards the camera above. */
 const LEAN = (18 * Math.PI) / 180;
-const THICK_M = 0.12;
+const opposite = (facing: StationFacing) => ((facing + 2) % 4) as StationFacing;
 
 /** What a door lets you do now. Colour, word and picture say it together. */
 export type SignDoorState = "open" | "locked" | "staff";
@@ -80,6 +90,9 @@ export function board(
   facing: StationFacing,
   edge: Rgba,
   lean = LEAN,
+  /** Dark at the back, for whoever comes round it. Not where two boards stand
+   * back to back. */
+  back = true,
 ) {
   const [fx, fy] = FACING_DIR[facing];
   const right = [fy, -fx, 0] as const,
@@ -130,6 +143,21 @@ export function board(
       ],
     );
   });
+  if (back) {
+    const behind = middle.map((v, i) => v - n[i]! * THICK_M) as [
+      number,
+      number,
+      number,
+    ];
+    new SignPage(out, behind, [-right[0], -right[1], 0], up).plate(
+      0,
+      0,
+      width,
+      height,
+      cut,
+      BODY,
+    );
+  }
   page.plate(0, 0, width, height, cut, BODY);
   page.rim(width - 0.05, height - 0.05, cut - 0.015, 0.035, edge, 1);
   return page;
@@ -242,7 +270,7 @@ function row(
   });
 }
 
-/** The part of the floor an overhead sign hides from the deck camera. */
+/** A sign that may stand between the deck camera and a person. */
 export interface SignCover {
   at: StationPoint;
   facing: StationFacing;
@@ -254,87 +282,138 @@ export interface SignCover {
 /** Rise of the deck camera's view for each metre along the floor. */
 const VIEW_RISE = Math.SQRT1_2;
 const PERSON_M = 1.8;
-/** Does the sign stand between the camera and a person here? */
-export function signHides(cover: SignCover, [x, y]: StationPoint) {
+/** Half the depth that hides somebody. */
+const COVER_DEPTH_M = 0.3;
+/** Does the sign stand between the camera and a person here? `toCamera` points
+ * from the person to the camera over the floor. */
+export function signHides(
+  cover: SignCover,
+  [x, y]: StationPoint,
+  toCamera: StationPoint,
+) {
   const [fx, fy] = FACING_DIR[cover.facing];
   const [dx, dy] = [x - cover.at[0], y - cover.at[1]];
-  const behind = dx * fx + dy * fy,
-    beside = Math.abs(dx * fy - dy * fx);
-  const rise = behind * VIEW_RISE;
+  // Follow the view from the person to the camera through the sign's box.
+  let from = 0,
+    to = Infinity;
+  for (const [start, step, half] of [
+    [
+      dx * fy - dy * fx,
+      toCamera[0] * fy - toCamera[1] * fx,
+      cover.width / 2 + 0.5,
+    ],
+    [dx * fx + dy * fy, toCamera[0] * fx + toCamera[1] * fy, COVER_DEPTH_M],
+  ] as const) {
+    if (Math.abs(step) < 1e-6) {
+      if (Math.abs(start) >= half) return false;
+      continue;
+    }
+    const [a, b] = [(-half - start) / step, (half - start) / step];
+    from = Math.max(from, Math.min(a, b));
+    to = Math.min(to, Math.max(a, b));
+  }
+  const bottom = cover.bottom ?? SIGN_BOTTOM_M;
   return (
-    behind > 0 &&
-    beside < cover.width / 2 + 0.5 &&
-    rise + PERSON_M > (cover.bottom ?? SIGN_BOTTOM_M) &&
-    rise < (cover.bottom ?? SIGN_BOTTOM_M) + cover.height
+    from < to &&
+    to * VIEW_RISE + PERSON_M > bottom &&
+    from * VIEW_RISE < bottom + cover.height
   );
 }
 
-/** An overhead direction sign, turned to the side the camera is on. */
+/** Two boards back to back, one for each way of walking. */
+function backToBack(
+  out: SignQuads,
+  at: StationPoint,
+  bottom: number,
+  width: number,
+  height: number,
+  sides: readonly StationFacing[],
+  edge: Rgba,
+  draw: (page: SignPage, facing: StationFacing) => void,
+) {
+  const off = signHalfDepth(height);
+  for (const facing of sides) {
+    const [fx, fy] = FACING_DIR[facing];
+    draw(
+      board(
+        out,
+        [at[0] - fx * off, at[1] - fy * off],
+        bottom,
+        width,
+        height,
+        facing,
+        edge,
+        SIGN_LEAN,
+        false,
+      ),
+      facing,
+    );
+  }
+}
+
+/** An overhead direction sign. It hangs across the way and never turns. */
 export function overheadSign(
   out: SignQuads,
   sign: StationSign,
-  facing: StationFacing,
   room: StationRect,
   floorZ: number,
   color: string,
   iconOf: (room: string) => string,
   frame: SignFrame | undefined,
 ): SignCover {
-  const { rows, at, width, height } = overheadBox(sign, facing, room);
-  if (frame) signFrame(out, frame, floorZ, facing, { at, width, height });
-  const page = board(
+  const { sides, at, width, height } = overheadBox(sign, room);
+  signFrame(out, frame, floorZ, sign.across[0], room, { at, width, height });
+  backToBack(
     out,
     at,
     floorZ + SIGN_BOTTOM_M,
     width,
     height,
-    facing,
+    sign.across,
     signColor(color),
+    (page, facing) => {
+      const { rows } = sides.find((side) => side.facing === facing)!;
+      for (const placed of rows) {
+        // An arrow is shown once for the lines under it, in the same column.
+        const above = rows.find(
+          (r) => r.line === placed.line - 1 && r.column === placed.column,
+        );
+        row(
+          page,
+          placed,
+          -width / 2 + PAD_M + placed.column * sign.cellWidth,
+          height / 2 - PAD_M - (placed.line + 0.5) * SIGN_CELL.height,
+          sign.cellWidth,
+          sign.columns === 1,
+          above?.row.arrow === placed.row.arrow,
+          placed.row.to.district ? undefined : iconOf(placed.row.to.room),
+        );
+      }
+      // A thin line between two columns.
+      if (rows.some((r) => r.column === 1) && rows.every((r) => r.span === 1))
+        page.mark("solid", 0, 0.02, 0.02, height - 0.4, EDGE, 1);
+    },
   );
-  for (const placed of rows) {
-    // An arrow is shown once for the lines under it, in the same column.
-    const above = rows.find(
-      (r) => r.line === placed.line - 1 && r.column === placed.column,
-    );
-    row(
-      page,
-      placed,
-      -width / 2 + PAD_M + placed.column * sign.cellWidth,
-      height / 2 - PAD_M - (placed.line + 0.5) * SIGN_CELL.height,
-      sign.cellWidth,
-      sign.columns === 1,
-      above?.row.arrow === placed.row.arrow,
-      placed.row.to.district ? undefined : iconOf(placed.row.to.room),
-    );
-  }
-  // A thin line between two columns.
-  if (rows.some((r) => r.column === 1) && rows.every((r) => r.span === 1))
-    page.mark("solid", 0, 0.02, 0.02, height - 0.4, EDGE, 1);
-  return { at, facing, width, height };
+  return { at, facing: sign.across[0], width, height };
 }
 
 const STEEL = signColor("#23282f"),
   LAMP = signColor("#ffb347");
-/** A slim beam over the way: on two posts, or from wall to wall. */
+/** A slim beam over the way on its posts, or two rods from the roof. */
 function signFrame(
   out: SignQuads,
-  frame: SignFrame,
+  frame: SignFrame | undefined,
   floorZ: number,
-  view: StationFacing,
+  facing: StationFacing,
+  room: StationRect,
   board: { at: StationPoint; width: number; height: number },
 ) {
-  const { a, b, posts } = frame;
-  if (!posts.length && Math.abs(a[0] - b[0]) < 0.01 === (view % 2 === 0)) {
-    // Seen end on, a beam from wall to wall is a dark line through the whole
-    // picture. The board hangs on two rods instead, from the roof cut away.
-    const [fx, fy] = FACING_DIR[view];
-    const lean = Math.tan(LEAN) * board.height + 0.05;
+  if (!frame?.posts.length) {
+    // A beam from wall to wall would be a dark line through the whole picture.
+    const [fx, fy] = FACING_DIR[facing];
     for (const side of [-1, 1]) {
       const s = side * (board.width / 2 - 0.5);
-      const [x, y] = [
-        board.at[0] + fy * s + fx * lean,
-        board.at[1] - fx * s + fy * lean,
-      ];
+      const [x, y] = [board.at[0] + fy * s, board.at[1] - fx * s];
       const z = floorZ + SIGN_BOTTOM_M + board.height * 0.9;
       boxPart(
         out,
@@ -345,12 +424,22 @@ function signFrame(
     }
     return;
   }
+  const { a, b, posts } = frame;
   const z = floorZ + SIGN_FRAME_M;
   const pad = 0.06;
   boxPart(
     out,
-    [Math.min(a[0], b[0]) - pad, Math.min(a[1], b[1]) - pad, z - 0.14],
-    [Math.max(a[0], b[0]) + pad, Math.max(a[1], b[1]) + pad, z],
+    // An end without a post is held by the wall and stops at its face.
+    [
+      Math.max(room[0] + WALL_FACE_M, Math.min(a[0], b[0]) - pad),
+      Math.max(room[1] + WALL_FACE_M, Math.min(a[1], b[1]) - pad),
+      z - 0.14,
+    ],
+    [
+      Math.min(room[2] - WALL_FACE_M, Math.max(a[0], b[0]) + pad),
+      Math.min(room[3] - WALL_FACE_M, Math.max(a[1], b[1]) + pad),
+      z,
+    ],
     STEEL,
   );
   for (const [x, y] of posts) {
@@ -388,44 +477,70 @@ function boxPart(
 }
 
 /**
- * The sign of a door. On the wall the camera looks at it is a header over the
- * opening; on a side wall it is a blade that stands out from the wall; on the
- * near wall, which is cut low, a small plate on top of the wall.
+ * Where the board of a shop's neon hangs: over the door, or on top of its wall
+ * while that is cut low. `turn` is the way its reader looks.
+ */
+export function neonBoardPlace(
+  door: StationDoorSign,
+  neon: number,
+  room: StationRect,
+  low: boolean,
+  cutHeight: number,
+) {
+  const width = neonBoardWidth(neon);
+  const [fx, fy] = FACING_DIR[door.facing],
+    [x, y] = doorBoardAt(door, width, room),
+    out = low ? 0 : doorBoardOut(door);
+  return {
+    at: [x - fx * out, y - fy * out] as StationPoint,
+    bottom: low ? cutHeight + LOW_BOARD_M : NEON_BOARD.bottom,
+    facing: low ? opposite(door.facing) : door.facing,
+    lean: low ? 0.12 : 0,
+    width,
+  };
+}
+
+export interface DoorSignLook {
+  /** Width of the shop's neon: it shares one dark board with the code. */
+  neon: number;
+  icon: string;
+  state: SignDoorState;
+  /** The room the sign is in. */
+  room: StationRect;
+  cutHeight: number;
+}
+/**
+ * The two signs of a door, neither of which ever turns: the board that lies
+ * flat over the opening, and the small one on top of the wall for when that is
+ * cut low, which looks out to the camera behind the wall.
  */
 export function doorSign(
   out: SignQuads,
   door: StationDoorSign,
-  view: StationFacing,
   floorZ: number,
-  cutHeight: number,
-  /** Width of the shop's neon: it shares one dark board with the code. */
-  neon: number,
-  icon: string,
-  state: SignDoorState,
-  /** The wall of the door is cut low, as a wall in front of the player is. */
   low: boolean,
+  { neon, icon, state, room, cutHeight }: DoorSignLook,
 ) {
   const color = signColor(door.tile.color);
-  const turn = (door.facing - view + 4) % 4;
-  // The back of a whole wall, or a wall the reader stands behind.
-  if (turn === 2 ? !low : turn === 0 && low) return;
   const code = door.code.slice(door.code.indexOf("-") + 1);
   const { color: lamp, word, short } = STATE[state];
-  const [fx, fy] = FACING_DIR[door.facing];
-  if (neon && turn % 2 === 0) {
-    const width = neonBoardWidth(neon);
+  if (neon) {
+    const { at, bottom, facing, lean, width } = neonBoardPlace(
+      door,
+      neon,
+      room,
+      low,
+      cutHeight,
+    );
     const page = board(
       out,
-      [
-        door.at[0] - fx * (low ? 0 : DOOR_BOARD_OUT_M),
-        door.at[1] - fy * (low ? 0 : DOOR_BOARD_OUT_M),
-      ],
-      floorZ + (low ? cutHeight + LOW_BOARD_M : NEON_BOARD.bottom),
+      at,
+      floorZ + bottom,
       width,
       NEON_BOARD.height,
-      view,
+      facing,
       color,
-      NEON_BOARD.lean,
+      lean,
     );
     const x = width / 2 - NEON_CODE_M / 2;
     page.mark(
@@ -441,91 +556,66 @@ export function doorSign(
     page.text(short, x, -0.34, 0.2, lamp, { align: "center", layer: 1 });
     return;
   }
-  if (turn === 0) {
-    // Over the opening: picture, name, and a small second line.
-    // As wide as the opening, and wider when the name needs it.
-    let width = Math.max(2.8, Math.min(8, door.width + 1.6));
-    let name = signNameLines(door.name, 0.46, width - 1.75);
-    while (!name && width < 9) {
-      width += 0.5;
-      name = signNameLines(door.name, 0.46, width - 1.75);
-    }
-    const { lines, scale } = name ?? { lines: [], scale: 1 };
-    const height = 0.5 + Math.max(lines.length, 1) * 0.52;
-    const at: StationPoint = [
-      door.at[0] - fx * DOOR_BOARD_OUT_M,
-      door.at[1] - fy * DOOR_BOARD_OUT_M,
-    ];
+  if (low) {
+    const { width, height } = DOOR_PLATE;
     const page = board(
       out,
-      at,
-      floorZ + 2.55,
+      doorPlateAt(door, room),
+      floorZ + cutHeight + LOW_BOARD_M,
       width,
       height,
-      view,
+      opposite(door.facing),
       color,
-      0.12,
     );
-    const top = height / 2 - 0.12,
-      left = -width / 2;
-    const size = Math.min(0.94, height - 0.24);
-    tile(page, door.tile, left + 0.2 + size / 2, 0, size, icon);
-    const x = left + size + 0.36;
-    lines.forEach((line, i) =>
-      page.text(line, x, top - 0.46 - i * 0.52, 0.46 * scale, TEXT, {
-        layer: 1,
-      }),
-    );
-    const foot = -height / 2 + 0.14;
-    // Above the empty lower edge of the letters over it.
-    page.text(code, x, foot, 0.24, lines.length ? QUIET : TEXT, { layer: 2 });
-    const space = width - size - 0.96 - signTextWidth(code, 0.24, "label");
-    const says = signTextWidth(word, 0.2, "label") > space ? short : word;
-    page.text(says, width / 2 - 0.2, foot, 0.2, lamp, {
-      align: "right",
-      layer: 2,
-    });
-    return;
-  }
-  const near = low;
-  const width = near ? DOOR_PLATE.width : 1.35,
-    height = near ? DOOR_PLATE.height : 1.18;
-  const beside = doorPlateBeside(door);
-  const [sx, sy] = door.axis === "x" ? [1, 0] : [0, 1];
-  const [vx, vy] = FACING_DIR[view];
-  // Beside the opening: on a side wall behind it as the camera sees it.
-  const side = near ? 1 : Math.sign(sx * vx + sy * vy) || 1;
-  const along = near ? beside : door.width / 2 + 0.3;
-  const off = near ? 0 : width / 2 + 0.2;
-  const at: StationPoint = [
-    door.at[0] + sx * side * along - fx * off,
-    door.at[1] + sy * side * along - fy * off,
-  ];
-  const page = board(
-    out,
-    at,
-    floorZ + (near ? cutHeight + LOW_BOARD_M : 2.2),
-    width,
-    height,
-    view,
-    color,
-  );
-  if (near) {
     tile(page, door.tile, -width / 2 + 0.32, 0.04, 0.44);
     page.text(code, 0.24, -0.13, 0.36, TEXT, { align: "center", layer: 1 });
     page.mark("solid", width / 2 - 0.05, 0.035, 0.1, height - 0.07, lamp, 1);
     return;
   }
-  page.text(code, 0, 0.1, 0.36, TEXT, { align: "center", layer: 1 });
-  page.mark(
-    state === "open" ? "round" : state === "locked" ? "no-entry" : "shield",
+  // Over the opening: picture, name, and a small second line.
+  // As wide as the opening, and wider when the name needs it.
+  const [from, to] = signWallSpan(door, room),
+    most = Math.min(9, to - from);
+  let width = Math.min(most, Math.max(2.8, Math.min(8, door.width + 1.6)));
+  let name = signNameLines(door.name, 0.46, width - 1.75);
+  while (!name && width < most) {
+    width = Math.min(most, width + 0.5);
+    name = signNameLines(door.name, 0.46, width - 1.75);
+  }
+  const { lines, scale } = name ?? { lines: [], scale: 1 };
+  const height = 0.5 + Math.max(lines.length, 1) * 0.52;
+  const [fx, fy] = FACING_DIR[door.facing],
+    [px, py] = doorBoardAt(door, width, room),
+    off = doorBoardOut(door);
+  const page = board(
+    out,
+    [px - fx * off, py - fy * off],
+    floorZ + 2.55,
+    width,
+    height,
+    door.facing,
+    color,
     0,
-    -0.26,
-    state === "open" ? 0.34 : 0.4,
-    state === "open" ? 0.14 : 0.4,
-    lamp,
-    1,
   );
+  const top = height / 2 - 0.12,
+    left = -width / 2;
+  const size = Math.min(0.94, height - 0.24);
+  tile(page, door.tile, left + 0.2 + size / 2, 0, size, icon);
+  const x = left + size + 0.36;
+  lines.forEach((line, i) =>
+    page.text(line, x, top - 0.46 - i * 0.52, 0.46 * scale, TEXT, {
+      layer: 1,
+    }),
+  );
+  const foot = -height / 2 + 0.14;
+  // Above the empty lower edge of the letters over it.
+  page.text(code, x, foot, 0.24, lines.length ? QUIET : TEXT, { layer: 2 });
+  const space = width - size - 0.96 - signTextWidth(code, 0.24, "label");
+  const says = signTextWidth(word, 0.2, "label") > space ? short : word;
+  page.text(says, width / 2 - 0.2, foot, 0.2, lamp, {
+    align: "right",
+    layer: 2,
+  });
 }
 
 const TONE: Record<ReturnType<typeof berthLine>["tone"], Rgba> = {
@@ -535,18 +625,13 @@ const TONE: Record<ReturnType<typeof berthLine>["tone"], Rgba> = {
   bad: signColor("#ff5148"),
   off: QUIET,
 };
-/**
- * A standing board has two faces. Looked at along its length either may be in
- * sight, so both are drawn; otherwise the one on the side of the camera.
- */
-export function boardFacings(
-  rotationDeg: number,
-  view: StationFacing,
-): StationFacing[] {
-  const own = (((4 - Math.round(rotationDeg / 90)) % 4) + 4) % 4;
-  const back = (own + 2) % 4;
-  const turn = (view - own + 4) % 4;
-  return (turn % 2 ? [own, back] : [turn ? back : own]) as StationFacing[];
+/** The way a reader looks at the front of a thing that is turned like this. */
+export const frontFacing = (rotationDeg: number) =>
+  ((((4 - Math.round(rotationDeg / 90)) % 4) + 4) % 4) as StationFacing;
+/** The two faces of a standing board. */
+export function boardFacings(rotationDeg: number) {
+  const own = frontFacing(rotationDeg);
+  return [own, opposite(own)] as const;
 }
 export function boardLegs(
   out: SignQuads,
@@ -591,6 +676,7 @@ export function berthBoard(
     facing,
     signColor(color),
     0,
+    false,
   );
   boardLegs(out, spec.at, facing, width, floorZ, foot);
   const left = -width / 2 + pad,
@@ -645,15 +731,25 @@ export function berthBoard(
   return { at: spec.at, facing, width, height, bottom: foot };
 }
 
-/** Over a scanner gate: a green arrow through it, or a red no-entry mark. */
+/** Over a scanner gate, on both sides: a green arrow, or a red no-entry mark. */
 export function gateSign(
   out: SignQuads,
-  at: StationPoint,
+  {
+    at,
+    rotationDeg,
+  }: Pick<StationPlan["fixtures"][number], "at" | "rotationDeg">,
   bottom: number,
-  view: StationFacing,
   go: boolean,
 ) {
   const lamp = STATE[go ? "open" : "locked"].color;
-  const page = board(out, at, bottom, 1.1, 0.9, view, lamp);
-  page.mark(go ? "arrow" : "no-entry", 0, 0, 0.62, 0.62, lamp, 1);
+  backToBack(
+    out,
+    at,
+    bottom,
+    1.1,
+    0.9,
+    boardFacings(rotationDeg),
+    lamp,
+    (page) => page.mark(go ? "arrow" : "no-entry", 0, 0, 0.62, 0.62, lamp, 1),
+  );
 }

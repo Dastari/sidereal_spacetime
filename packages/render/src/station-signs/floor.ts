@@ -1,10 +1,6 @@
 import type { StationPoint } from "@sidereal/content/station-plan";
 import { signTextWidth } from "@sidereal/content/station-sign-text";
-import {
-  FLOOR_LINE_WIDTH_M,
-  type SignArrow,
-  type StationFacing,
-} from "@sidereal/content/station-wayfinding";
+import { FLOOR_LINE_WIDTH_M } from "@sidereal/content/station-wayfinding";
 import {
   FACING_DIR,
   FLOOR_CAPS,
@@ -138,18 +134,9 @@ export function floorBand(out: SignQuads, band: FloorBand, z: number) {
   }
 }
 
-/**
- * @param view turns prints to one side of the station, for a camera that looks
- * that way. Left out, each print faces the person who walks up to it.
- */
-export function floorPrint(
-  out: SignQuads,
-  print: FloorPrint,
-  z: number,
-  view?: StationFacing,
-) {
-  const facing = view ?? print.facing;
-  const { scale } = print;
+/** One print. It faces the person who walks up to it and never turns. */
+export function floorPrint(out: SignQuads, print: FloorPrint, z: number) {
+  const { scale, facing } = print;
   const [fx, fy] = FACING_DIR[facing];
   const page = new SignPage(
     out,
@@ -173,8 +160,6 @@ export function floorPrint(
   };
   if (print.arrow !== undefined) {
     const bottom = line(1.1);
-    const arrow = ((print.arrow + 2 * (print.facing - facing) + 16) %
-      8) as SignArrow;
     page.mark(
       "arrow",
       0,
@@ -183,7 +168,7 @@ export function floorPrint(
       1.1 * scale,
       PAINT,
       0,
-      (arrow * Math.PI) / 4,
+      (print.arrow * Math.PI) / 4,
     );
   }
   if (print.icon && !print.code) {

@@ -24,11 +24,10 @@ import { wallPrintsOf } from "./station-wall-signs";
 import { walkByFloor } from "./station-floor-walk";
 import { compileStation, stationFixtureSize } from "./station-structure";
 
-/** As the game draws it: words along the picture of a camera to the south. */
-const inPicture = stationFloor(plan, KEYSTONE_FURNISH, 0);
+const floor = stationFloor(plan, KEYSTONE_FURNISH);
 const roomOf = new Map(plan.rooms.map((r) => [r.id, r]));
 const box = (p: FloorPrint): StationRect => {
-  const [w, d] = p.laid ? [p.depth, p.width] : [p.width, p.depth];
+  const [w, d] = p.facing % 2 ? [p.depth, p.width] : [p.width, p.depth];
   return [p.at[0] - w / 2, p.at[1] - d / 2, p.at[0] + w / 2, p.at[1] + d / 2];
 };
 const overlap = (a: StationRect, b: StationRect) =>
@@ -49,7 +48,7 @@ it("keeps the plan sound", () => expect(stationPlanErrors(plan)).toEqual([]));
 
 it("lays few words behind lifts, stairs, kiosks and high furniture", () => {
   const tall = tallShadows(plan, KEYSTONE_FURNISH);
-  const behind = inPicture.prints.filter((p) => {
+  const behind = floor.prints.filter((p) => {
     const [x0, y0, x1, y1] = roomOf.get(p.room)!.rect;
     return tall.some(
       ({ wing, deck, rect: [a, b, c, d] }) =>
@@ -57,19 +56,14 @@ it("lays few words behind lifts, stairs, kiosks and high furniture", () => {
         deck === p.deck &&
         Math.max(a, x0) < Math.min(c, x1) &&
         Math.max(b, y0) < Math.min(d, y1) &&
-        Math.abs(p.at[0] - (a + c) / 2) < (p.width + c - a) / 2 &&
-        Math.abs(p.at[1] - (b + d) / 2) < (p.depth + d - b) / 2,
+        overlap(box(p), [a, b, c, d]),
     );
   });
   // Where a room has no other place; it was 80 before words kept off.
   expect(behind.length).toBeLessThanOrEqual(30);
 });
 
-describe.each([
-  ["laid along the picture", inPicture],
-  ["laid for a camera from the side", stationFloor(plan, KEYSTONE_FURNISH, 1)],
-  ["laid for each walker", stationFloor(plan, KEYSTONE_FURNISH)],
-])("Keystone's floor, %s", (_, floor) => {
+describe("Keystone's floor", () => {
   it("leads a new player from every dock to every area by the floor alone", () => {
     const lost = docks
       .filter((b) => !closedIn(b.id))
@@ -187,9 +181,13 @@ describe.each([
     expect(faults).toEqual([]);
     // Seen north and down at 35.26 degrees, 1 m up hides floor 1.41 m on, in
     // the middle of the picture; and less than that nearer to the camera.
-    const sign = stationSigns(plan).find((s) => s.room === "promw")!;
+    const sign = stationSigns(plan).find((s) => s.across[0] === 0)!;
     const { rect } = shadows.find((s) => s.sign === sign.id)!;
     expect(rect[1]).toBeCloseTo(sign.at[1] + 2.45 * 1.2 - 0.2);
+    // One that hangs across an east-west street is seen from its end.
+    const end = stationSigns(plan).find((s) => s.across[0] === 1)!,
+      strip = shadows.find((s) => s.sign === end.id)!.rect;
+    expect(strip[2] - strip[0]).toBeLessThan(1.5);
   });
 
   it("hangs at most one direction sign at a crossing", () => {
@@ -230,18 +228,16 @@ describe.each([
     const named = new Set(
       floor.prints
         .filter((p) => p.kind === "room" || p.kind === "berth")
-        // From the side the longest name has only room for its code.
-        .filter((p) => p.name || (floor !== inPicture && p.code))
+        .filter((p) => p.name)
         .map((p) => p.room),
     );
     const bare = plan.rooms
       .filter((r) => r.kind !== "void" && r.access === "public")
       .filter((r) => !named.has(r.id));
-    // All floor there lies behind the lift frames; the wall over them names it.
-    expect(bare.map((r) => r.id)).toEqual(floor === inPicture ? ["flift"] : []);
+    expect(bare.map((r) => r.id)).toEqual([]);
     expect(
       wallPrintsOf(plan, KEYSTONE_FURNISH).some(
-        (p) => p.room === "flift" && p.facing === 0 && !p.bare,
+        (p) => p.room === "flift" && !p.bare,
       ),
     ).toBe(true);
   });
@@ -253,7 +249,7 @@ describe.each([
         ?.icon,
     ).toBe("shield");
     expect(
-      inPicture.missing.filter((id) => /^(deck|door|room|berth)/.test(id)),
+      floor.missing.filter((id) => /^(deck|door|room|berth)/.test(id)),
     ).toEqual([]);
   });
 
@@ -296,7 +292,7 @@ it("names each shop on the floor before it", () => {
   );
   expect(shops.length).toBeGreaterThan(8);
   for (const { id, at } of shops) {
-    const print = inPicture.prints.find((p) => p.id === `door/${id}`);
+    const print = floor.prints.find((p) => p.id === `door/${id}`);
     expect(print?.name, id).toBeTruthy();
     // An arrow across the way points at the shop, not past it.
     if (print!.arrow !== undefined)

@@ -366,8 +366,8 @@ describe("station furniture", () => {
   });
   it("stands beside the painted lines and words of the floor", () => {
     const { plan, furnish } = stationStructure("keystone", 1)!,
-      floor = stationFloor(plan, furnish, 0),
-      bare = new Set(stationFloor(plan, undefined, 0).missing),
+      floor = stationFloor(plan, furnish),
+      bare = new Set(stationFloor(plan).missing),
       covered: string[] = [];
     const over = (room: string, [x, y]: readonly [number, number], m: number) =>
       (furnish!.blockers[room] ?? []).some(([bx, by, w, d, , turnDeg = 0]) => {

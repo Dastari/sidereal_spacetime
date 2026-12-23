@@ -116,7 +116,6 @@ export function createStationVessel(
     if (disposed) return;
     try {
       signs = attachStationSigns(scene, parent, view, {
-        floorFaces: "view",
         factionId: input.factionId,
         furnished: !!options.pieces?.dress,
       });
