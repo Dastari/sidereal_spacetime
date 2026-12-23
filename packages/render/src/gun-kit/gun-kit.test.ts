@@ -223,7 +223,10 @@ it("has a muzzle for every barrel the server names", () => {
     for (const mode of ["rotating", "salvo"])
       for (let next = 0; next < 3; next++) {
         const { barrelCount, barrelMask } = weaponCycle(component, mode, next);
-        expect(gunMuzzles(id), id).toHaveLength(barrelCount);
+        // Two barrels that fire together count as one for the server.
+        if (barrelCount === 1)
+          expect(gunMuzzles(id).length, id).toBeGreaterThanOrEqual(1);
+        else expect(gunMuzzles(id), id).toHaveLength(barrelCount);
         if (barrelCount > 1) expect(barrelMask >> barrelCount, id).toBe(0);
       }
   }

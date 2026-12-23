@@ -117,6 +117,21 @@ export function isOnRoof(
   );
 }
 
+/** The batteries that reach over a roof; level roof may belong to several rooms. */
+export const batteriesOver = (
+  station: CompiledStation,
+  batteries: readonly StationRoofField[],
+  { room, rect: [x0, y0, x1, y1] }: StationRoof,
+): StationRoofField[] =>
+  batteries.filter(
+    ({ room: under, at: [x, y], width, depth }) =>
+      station.rooms.get(under)?.wing === room.wing &&
+      x + width / 2 > x0 &&
+      x - width / 2 < x1 &&
+      y + depth / 2 > y0 &&
+      y - depth / 2 < y1,
+  );
+
 /**
  * What is painted large on the outside: the code of the room behind a wall, as
  * on its door, once for a room and on its longest wall. Short walls, one room in
@@ -267,7 +282,7 @@ function* buildExterior(
           .map(rectOf),
         taken: [
           ...standing,
-          ...batteries.filter((field) => isOnRoof(station, field, room)),
+          ...batteriesOver(station, batteries, { room, rect }),
         ].map(rectOf),
       });
     for (const { at } of standing)

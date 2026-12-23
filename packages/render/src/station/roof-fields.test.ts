@@ -6,8 +6,17 @@ import { shipBerths } from "@sidereal/sim/station-docking";
 import { stationRoofPrints } from "@sidereal/sim/station-wall-signs";
 import { compileStation } from "@sidereal/sim/station-structure";
 import { cellsUnder, roofCells } from "../station-kit/roof-tiles";
-import { isOnRoof, stationRoofPylons, stationRoofs } from "./exterior";
-import { stationRoofFields, stationRoofMounts } from "./roof-fields";
+import {
+  isOnRoof,
+  stationRoofPylons,
+  stationRoofs,
+  batteriesOver,
+} from "./exterior";
+import {
+  stationRoofFields,
+  stationRoofMounts,
+  stationRoofBatteries,
+} from "./roof-fields";
 
 it("knows the roof that carries each name and code", () => {
   const fields = stationRoofFields(KEYSTONE_PLAN),
@@ -91,4 +100,30 @@ it("gives no place on a roof to two things", () => {
         `${a.room} ${a.at} and ${b.at}`,
       ).toBe(true);
   });
+});
+
+it("stands every battery on level, solid roof, also where it reaches over several rooms", () => {
+  const station = compileStation(KEYSTONE_PLAN),
+    roofs = stationRoofs(station),
+    batteries = stationRoofBatteries(KEYSTONE_PLAN);
+  expect(batteries.length).toBeGreaterThan(0);
+  for (const battery of batteries) {
+    const { room, at, width, depth } = battery,
+      over = roofs.filter(
+        (roof) => batteriesOver(station, [battery], roof).length,
+      ),
+      name = `${room} ${at}`;
+    expect(
+      over.reduce(
+        (sum, { rect: [x0, y0, x1, y1] }) =>
+          sum +
+          (Math.min(x1, at[0] + width / 2) - Math.max(x0, at[0] - width / 2)) *
+            (Math.min(y1, at[1] + depth / 2) - Math.max(y0, at[1] - depth / 2)),
+        0,
+      ),
+      name,
+    ).toBeCloseTo(width * depth, 6);
+    expect(new Set(over.map((roof) => roof.room.deck)).size, name).toBe(1);
+    for (const roof of over) expect(roof.room.roof, name).not.toBe("glass");
+  }
 });
