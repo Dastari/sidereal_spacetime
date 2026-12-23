@@ -277,6 +277,8 @@ export type GamePresentation = {
   customize: (look: CrewAppearance) => Promise<boolean>;
   account: () => void;
   service: () => CanvasServiceView | undefined;
+  /** Flying, fighting, outside the ship or in a window: no moment for a message. */
+  busy: () => boolean;
 };
 export default function App({
   canvasElement,
@@ -5000,6 +5002,15 @@ export default function App({
       state,
       account: () => setServicePanel("account"),
       service: () => serviceDisplay.current,
+      busy: () =>
+        !!live.current.uiState.seated ||
+        !!live.current.combatEnabled ||
+        !!live.current.evaPhase ||
+        !!live.current.transit ||
+        cruise.active ||
+        autopilot.active ||
+        gui.current?.blocked() === true ||
+        gui.current?.movementBlocked() === true,
       enter: () => {
         if (actor && !entryBusy) setEntering(true);
       },

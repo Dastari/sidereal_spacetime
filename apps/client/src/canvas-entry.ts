@@ -14,6 +14,8 @@ import {
   type EntryState,
   type EntryStage,
 } from "@sidereal/canvas-ui/entry";
+import { mountNotice } from "@sidereal/canvas-ui/notice";
+import { watchForRelease } from "./new-release";
 import type { CharacterStage } from "@sidereal/render/character-stage";
 /** A 3D load that takes longer than this is reported, with a retry. */
 const STAGE_TIMEOUT_MS = 30_000;
@@ -431,10 +433,34 @@ export function startCanvasClient(parent: HTMLElement) {
       }
     }
   })();
+  const stopWatching = watchForRelease({
+    busy: () =>
+      state.kind === "world"
+        ? !presentation || presentation.busy()
+        : state.kind === "loading" ||
+          signInPending ||
+          (state.kind === "character" && !!state.busy),
+    show: (later) =>
+      mountNotice({
+        title: "New version ready",
+        text: "Reload to play it. You stay where you are.",
+        icon: "rotate",
+        actions: [
+          {
+            id: "reload",
+            label: "Reload",
+            action: () => location.reload(),
+            variant: "primary",
+          },
+        ],
+        dismiss: later,
+      }),
+  });
   return {
     snapshot: () => ui.snapshot(),
     dispose() {
       if (disposed) return;
+      stopWatching();
       disposeStage();
       disposed = true;
       lifetime.abort();
