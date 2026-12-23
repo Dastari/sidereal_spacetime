@@ -4,7 +4,6 @@ import {
   type StationDockingState,
 } from "./station-docking";
 import { createRepairDroneView } from "./repair-drone-view";
-export type { OperatorInteriorRow } from "./crew/operator-readiness";
 import {
   fireEnvelopes,
   lockRefusal,

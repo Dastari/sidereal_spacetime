@@ -100,9 +100,6 @@ import { studyGripWorld } from "./crew-study-grip";
 import { blendProgress } from "./animation";
 import {
   instantiateSharedCrewBody,
-  isVerifiedCrewSource,
-  verifiedCrewSourceBytes,
-  type VerifiedCrewSource,
   type CrewBodyAssets,
 } from "./crew-asset-cache";
 
@@ -201,9 +198,7 @@ const MELEE_CLIP_S = 25 / 24;
 export async function createVoxelCrewVisual(
   scene: Scene,
   parent: TransformNode,
-  assetUrl: string | ArrayBufferView | VerifiedCrewSource = crewStudyUrl(
-    CREW_STUDY.body.file,
-  ),
+  assetUrl: string | ArrayBufferView = crewStudyUrl(CREW_STUDY.body.file),
   options: {
     /** Face atlas; omitted = fetch the default atlas (browser); false = keep the GLB's baked face. */
     faceAtlas?: { atlas: FaceAtlas; image: FaceAtlasImage } | false;
@@ -223,15 +218,9 @@ export async function createVoxelCrewVisual(
   } = {},
 ) {
   const container: CrewBodyAssets =
-    options.shared &&
-    (typeof assetUrl === "string" || isVerifiedCrewSource(assetUrl))
+    options.shared && typeof assetUrl === "string"
       ? await instantiateSharedCrewBody(scene, assetUrl)
-      : await loadOwnedCrewBody(
-          scene,
-          isVerifiedCrewSource(assetUrl)
-            ? verifiedCrewSourceBytes(assetUrl)
-            : (assetUrl as string | ArrayBufferView),
-        );
+      : await loadOwnedCrewBody(scene, assetUrl);
   const root = new TransformNode("crew-placement", scene);
   root.parent = parent;
   const visual = new TransformNode("crew-model", scene);
