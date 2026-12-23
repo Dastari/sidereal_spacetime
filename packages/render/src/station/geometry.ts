@@ -125,6 +125,13 @@ export interface StationGeometry extends StationSink {
     ambient: number,
     inside?: boolean,
   ): void;
+  /** The bare triangles, for picking and outlines: positions and corners, and
+   * the paint slot and row of each vertex. */
+  raw(): {
+    positions: readonly number[];
+    indices: readonly number[];
+    paints: readonly number[];
+  };
   /** Vertex colours as they stand, four numbers each. */
   shades(): readonly number[];
   build(name: string, scene: Scene): Mesh | undefined;
@@ -136,8 +143,11 @@ export interface StationGeometry extends StationSink {
   buildParts(name: string, scene: Scene, turn?: number): Mesh[];
 }
 
-/** `palette` is the row of the paint table: one row for each district. */
+/** `palette` is the row of the paint table: one row for each district. Other
+ * paints are taken from the same block, so they go dark with the same power. */
 export function createStationGeometry(palette: number): StationGeometry {
+  const block = palette - (palette % STATION_PALETTE_ROWS),
+    inBlock = (row: number) => (row < STATION_PALETTE_ROWS ? block + row : row);
   const positions: number[] = [],
     normals: number[] = [],
     uvs: number[] = [],
@@ -171,8 +181,7 @@ export function createStationGeometry(palette: number): StationGeometry {
     // The second UV set picks the paint: column is the slot, row the district.
     data.uvs2 = pick(paints, 2).map(
       (value, i) =>
-        (value + 0.5) /
-        (i % 2 ? STATION_PALETTE_ROWS : STATION_PALETTE_COLUMNS),
+        (value + 0.5) / (i % 2 ? STATION_TABLE_ROWS : STATION_PALETTE_COLUMNS),
     );
     data.colors = pick(colors, 4);
     data.indices =
@@ -246,7 +255,7 @@ export function createStationGeometry(palette: number): StationGeometry {
       positions.push(ox + x * c - y * s, oz + z, -(oy + x * s + y * c));
       normals.push(nx * c - ny * s, nz, -(nx * s + ny * c));
       uvs.push(u, v);
-      paints.push(STATION_SLOTS.indexOf(slot), row);
+      paints.push(STATION_SLOTS.indexOf(slot), inBlock(row));
       colors.push(shade, shade, shade, 1);
       return positions.length / 3 - 1;
     };
@@ -414,7 +423,7 @@ export function createStationGeometry(palette: number): StationGeometry {
           at: [ox + x * c - y * s, oz + z, -(oy + x * s + y * c)],
           watts,
           slot,
-          row,
+          row: inBlock(row),
         });
       },
       glow({ at: [x, y, z], u, v, ...rest }, row = palette) {
@@ -428,7 +437,7 @@ export function createStationGeometry(palette: number): StationGeometry {
           at: [ox + x * c - y * s, oz + z, -(oy + x * s + y * c)],
           u: arrow(u),
           v: arrow(v),
-          row,
+          row: inBlock(row),
         });
       },
       at: (x, y, z = 0, by = 0) =>
@@ -442,6 +451,7 @@ export function createStationGeometry(palette: number): StationGeometry {
     },
     lamps,
     glows,
+    raw: () => ({ positions, indices, paints }),
     shades: () => colors,
     light(lights, ambient, inside = false) {
       // Lamps by the squares of a grid, so a vertex asks only those near it.
@@ -500,6 +510,11 @@ export function createStationGeometry(palette: number): StationGeometry {
   };
 }
 export const STATION_PALETTE_COLUMNS = 16;
+/** Rows of one block: every paint there is. */
 export const STATION_PALETTE_ROWS = 64;
+/** The paint table has the same block again for each power section, so all that
+ * stands in a section can be lit by itself. The first block is always lit. */
+export const STATION_TABLE_BLOCKS = 16;
+export const STATION_TABLE_ROWS = STATION_PALETTE_ROWS * STATION_TABLE_BLOCKS;
 /** The first row after the districts: paint sets of the kit and furniture. */
 export const STATION_PAINT_SET_ROW = 16;

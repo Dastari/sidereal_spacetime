@@ -5,6 +5,8 @@ import { prefabWalkFrame } from "./prefab-construction";
 import {
   prefabBedSeats,
   prefabBedTransitionFrame,
+  prefabSeats,
+  prefabSofaSeats,
   qualifyPrefabBed,
 } from "./prefab-seats";
 
@@ -50,4 +52,71 @@ test("prefab bed seats derive actual geometry and exempt only the selected bed",
       bed,
     ),
   ).toBe(false);
+});
+
+test("every sofa of a ship has places that can be reached and left", () => {
+  const catalog = defaultPrefabComponentCatalog();
+  let sofas = 0;
+  const shut: string[] = [];
+  for (const doc of PREFAB_SHIPS) {
+    const frame = prefabWalkFrame(doc, catalog),
+      seats = prefabSofaSeats(doc, catalog);
+    expect(new Set(seats.map((s) => s.placementId)).size).toBe(seats.length);
+    for (const seat of seats)
+      if (!qualifyPrefabBed(frame, seat))
+        shut.push(`${doc.id} ${seat.placementId}`);
+    sofas += seats.length / 3;
+  }
+  // The low table of the Wayfarer leaves no way to the far end.
+  expect(shut).toEqual(["fed.m.wayfarer prefab:socket:Lounge_sofa_l:3"]);
+  expect(sofas).toBeGreaterThan(8);
+});
+
+test("one lies on the mattress of a ship's bed, with the feet to its foot end", () => {
+  const catalog = defaultPrefabComponentCatalog();
+  for (const doc of PREFAB_SHIPS)
+    for (const bed of prefabBedSeats(doc, catalog)) {
+      const { x, y, facing } = bed.lie!;
+      // Within the bed, and square to the way one gets in.
+      expect(Math.hypot(x - bed.x, y - bed.y)).toBeLessThan(0.1);
+      expect(Math.abs(Math.cos(facing - bed.facing))).toBeLessThan(1e-6);
+      // The middle of the body is on the foot side of the middle of the bed.
+      expect(
+        (x - bed.x) * -Math.sin(facing) + (y - bed.y) * Math.cos(facing),
+      ).toBeCloseTo(0.08, 5);
+    }
+});
+
+test("two sit on the edge of every ship's bed, and who lies there takes both places", () => {
+  const catalog = defaultPrefabComponentCatalog();
+  const shut: string[] = [];
+  let beds = 0;
+  for (const doc of PREFAB_SHIPS) {
+    const frame = prefabWalkFrame(doc, catalog),
+      seats = prefabSeats(doc, catalog);
+    expect(new Set(seats.map((s) => s.placementId)).size).toBe(seats.length);
+    for (const bed of prefabBedSeats(doc, catalog)) {
+      beds++;
+      const lying = seats.find((s) => s.placementId === bed.placementId)!,
+        edges = seats.filter((s) => s.shares?.includes(bed.placementId));
+      // The bed keeps the id it had, so whoever lies there stays there.
+      expect(lying).toMatchObject(bed);
+      expect(edges.map((s) => s.placementId)).toEqual(lying.shares);
+      expect(edges).toHaveLength(2);
+      const [a, b] = edges as [(typeof edges)[0], (typeof edges)[0]];
+      expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(0.75);
+      for (const edge of edges) {
+        // They look out of the bed, to where one comes from.
+        const look = [-Math.sin(edge.facing), Math.cos(edge.facing)] as const,
+          out = [bed.approachX - bed.x, bed.approachY - bed.y] as const;
+        expect(
+          (look[0] * out[0] + look[1] * out[1]) / Math.hypot(...out),
+        ).toBeGreaterThan(0.99);
+        if (qualifyPrefabBed(frame, bed) && !qualifyPrefabBed(frame, edge))
+          shut.push(`${doc.id} ${edge.placementId}`);
+      }
+    }
+  }
+  expect(beds).toBeGreaterThan(8);
+  expect(shut).toEqual([]);
 });

@@ -39,8 +39,14 @@ import {
   mountSlotKey,
   validateComponentForMountFrame,
 } from "@sidereal/sim/ship-mounts";
-import { shipToWorld } from "@sidereal/sim/eva";
+import { shipToWorld, type ShipPose } from "@sidereal/sim/eva";
 import { applyShipStrike, readState, save, type State } from "./ship-strike";
+import {
+  applyStationStrike,
+  isStationContact,
+  stationContacts,
+  stationsShotAt,
+} from "./station-defence";
 import { mountDisabled } from "./ship-shields";
 import { spawnMissiles, visibleMissiles, type Payload } from "./missile-flight";
 import {
@@ -217,7 +223,7 @@ function deriveArmament(
       rangeM: spec.rangeM ?? 0,
     };
   });
-  return { shipId, doc, definitions, arcs, installed };
+  return { shipId, doc, mounts: doc.mounts, definitions, arcs, installed };
 }
 
 export function loadRig(ctx: Context, shipId: string) {
@@ -234,9 +240,18 @@ export function loadRig(ctx: Context, shipId: string) {
   return { ...binding, ready };
 }
 type Rig = NonNullable<ReturnType<typeof loadRig>>;
+/** What fires: a ship with its prefab, or a battery of a station, whose mounts
+ * carry their own place. */
+export type WeaponRig = Pick<
+  Rig,
+  "shipId" | "definitions" | "installed" | "ready"
+> & {
+  doc?: Rig["doc"];
+  mounts: readonly { id: string }[];
+};
 // Persist spent mass by magazine socket, shared by linked mounts. Toggling
 // automation, changing seats and reconnecting cannot refill a magazine.
-function reserve(ctx: Context, rig: Rig, id: string, rounds: number) {
+function reserve(ctx: Context, rig: WeaponRig, id: string, rounds: number) {
   const weapon = rig.installed(id)?.weapon;
   if (!weapon) return;
   const ammo = rig.definitions.ammoTypes.find((a) => a.id === weapon.ammoType);
@@ -251,7 +266,7 @@ function reserve(ctx: Context, rig: Rig, id: string, rounds: number) {
   if (!ammo) return;
   const grams = BigInt(Math.ceil(1000 * ammo.massKgPerRound * rounds));
   if (grams <= 0n) return;
-  for (const m of rig.doc.mounts) {
+  for (const m of rig.mounts) {
     const mag = rig.installed(m.id)?.magazine;
     if (
       mag?.ammoClass !== ammo.ammoClass ||
@@ -304,6 +319,7 @@ function contactsFor(ctx: Context, rig: Rig, actorId: string) {
     const other = shipPrefabBinding(ctx.db, s.shipId);
     if (other) contacts.push({ ...s, hull: other.eva });
   }
+  contacts.push(...stationContacts(ctx, source.systemId, actor.owner, source));
   const scenery = visibleBodyMotion(observer).flatMap((b) => {
     if (b.systemId !== source.systemId) return [];
     const body = ctx.db.systemBody.id.find(b.bodyId);
@@ -313,7 +329,10 @@ function contactsFor(ctx: Context, rig: Rig, actorId: string) {
   });
   return { source, contacts, scenery };
 }
-type Field = ReturnType<typeof contactsFor>;
+type Look = NonNullable<ReturnType<typeof contactsFor>>;
+/** Where the shot starts, and what it can meet. */
+type Source = ShipPose & { shipId: string; systemId: string };
+type Field = (Omit<Look, "source"> & { source: Source }) | undefined;
 
 type RailCharge = NonNullable<
   ReturnType<Context["db"]["shipRailCharge"]["key"]["find"]>
@@ -381,10 +400,11 @@ export function visibleShipRailCharges(ctx: ReadContext) {
   );
 }
 
-function resolve(
+/** Undefined: the shot went off. Otherwise why it did not. */
+export function resolve(
   ctx: Context,
-  rig: Rig,
-  state: State,
+  rig: WeaponRig,
+  state: Pick<State, "shotsLeft" | "lastDamage">,
   arc: PrefabMountArc,
   getField: () => Field,
   heading: number,
@@ -501,6 +521,18 @@ function resolve(
       : undefined;
   const hit = intercept ? undefined : trace?.hit;
   if (target && !intercept && hit?.shipId !== target) return "Blocked";
+  // Shooting down a missile harms nobody. A missile counts from its launch.
+  const peace =
+    field && !intercept
+      ? stationsShotAt(
+          ctx,
+          shipId,
+          field.source.systemId,
+          field.source,
+          launched ? "" : hit?.shipId,
+        )
+      : undefined;
+  if (peace?.blocked) return "No weapons near the station";
   const sequence = (prior?.sequence ?? 0n) + 1n;
   if (chargeMicros && !charged) {
     const readyMicros = now + chargeMicros;
@@ -528,7 +560,7 @@ function resolve(
   let damage = 0,
     offsetM = 0;
   if (launched) {
-    if (!field) return "Launch position unavailable";
+    if (!field || !rig.doc) return "Launch position unavailable";
     const error = spawnMissiles(
       ctx,
       field.source,
@@ -564,20 +596,34 @@ function resolve(
   } else if (hit) {
     const victim = field!.contacts.find((c) => c.shipId === hit.shipId)!;
     const direction = field!.source.heading + heading - victim.heading;
-    const result = applyShipStrike(
-      ctx,
-      shipId,
-      hit.shipId,
-      hit.local,
-      shot.damagePerShot * mountDamageFactor(arc, trace!.distanceM, variant),
-      pd ? "pdc" : flak ? "flak" : weapon.damageType,
-      "helm:" + key + ":" + sequence,
-      [Math.sin(direction), -Math.cos(direction)],
-    );
+    const amount =
+        shot.damagePerShot * mountDamageFactor(arc, trace!.distanceM, variant),
+      damageKind = pd ? "pdc" : flak ? "flak" : weapon.damageType,
+      outward: [number, number] = [Math.sin(direction), -Math.cos(direction)];
+    const result = isStationContact(hit.shipId)
+      ? applyStationStrike(
+          ctx,
+          hit.shipId,
+          hit.local,
+          amount,
+          damageKind,
+          outward,
+        )
+      : applyShipStrike(
+          ctx,
+          shipId,
+          hit.shipId,
+          hit.local,
+          amount,
+          damageKind,
+          "helm:" + key + ":" + sequence,
+          outward,
+        );
     if (typeof result === "string") return result;
     damage = result.damage;
     offsetM = result.offsetM;
   }
+  peace?.mark();
   ammo.commit();
   if (bank) ctx.db.shipRailCharge.key.update(dissipated(bank));
   if (charge)
@@ -753,6 +799,39 @@ function manualFire(
   save(ctx, state);
 }
 
+/** Everything an automatic gun must look past. Undefined when something near has
+ * no known shape: it could be a friend in the line of fire. */
+export function fieldAround(
+  ctx: Context,
+  source: Source,
+  nearby: readonly Source[],
+): NonNullable<Field> | undefined {
+  const { db } = ctx,
+    contacts: Contact[] = [];
+  for (const row of nearby) {
+    const binding = shipPrefabBinding(db, row.shipId);
+    if (!binding) {
+      // Unknown geometry could be a friendly blocking the line of fire.
+      if (
+        Math.hypot(row.x - source.x, row.y - source.y) <=
+        SPACE_DISCOVERY_RADIUS_METERS
+      )
+        return;
+      continue;
+    }
+    contacts.push({ ...row, hull: binding.eva });
+  }
+  const scenery: NonNullable<Field>["scenery"] = [];
+  let count = 0;
+  for (const row of db.bodyWorldMotion.by_system.filter(source.systemId)) {
+    if (++count > SOLAR_SYSTEM_BODY_LIMIT) return;
+    const body = db.systemBody.id.find(row.bodyId);
+    if (!body) return;
+    if (!isBackdrop(body.kind))
+      scenery.push({ ...row, id: row.bodyId, radius: body.radius });
+  }
+  return { source, contacts, scenery };
+}
 function disarm(state: State) {
   state.pilotId = "";
   state.connection = "";
@@ -993,29 +1072,16 @@ export function stepPlatformDefense(
   }
   // Skip collision geometry entirely when no hostile is in sensor range.
   if (!targets.length) return;
-  const contacts: Contact[] = [];
-  for (const row of nearby) {
-    const binding = shipPrefabBinding(db, row.shipId);
-    if (!binding) {
-      // Unknown geometry could be a friendly blocking the line of fire.
-      if (
-        Math.hypot(row.x - source.x, row.y - source.y) <=
-        SPACE_DISCOVERY_RADIUS_METERS
-      )
-        return;
-      continue;
-    }
-    contacts.push({ ...row, hull: binding.eva });
-  }
-  const scenery: NonNullable<Field>["scenery"] = [];
-  count = 0;
-  for (const row of db.bodyWorldMotion.by_system.filter(source.systemId)) {
-    if (++count > SOLAR_SYSTEM_BODY_LIMIT) return;
-    const body = db.systemBody.id.find(row.bodyId);
-    if (!body) return;
-    if (!isBackdrop(body.kind))
-      scenery.push({ ...row, id: row.bodyId, radius: body.radius });
-  }
+  const field = fieldAround(ctx, source, nearby);
+  if (!field) return;
+  field.contacts.push(
+    ...stationContacts(
+      ctx,
+      source.systemId,
+      db.ship?.id.find(shipId)?.owner,
+      source,
+    ),
+  );
   targets.sort(
     (a, b) =>
       a.distance - b.distance ||
@@ -1026,7 +1092,6 @@ export function stepPlatformDefense(
           : 0),
   );
   const state = readState(ctx, shipId);
-  const field = { source, contacts, scenery };
   for (const gun of guns) {
     const arc = { ...gun, rangeM: mountTraceRange(gun) };
     for (const { target } of targets) {

@@ -39,19 +39,21 @@ vi.mock("./construction-doors", () => ({
   constructionCollision: (ctx: any) => ctx.frame,
 }));
 import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
-import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
-import { equip } from "./inventory";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
   prefabConstructionDocument,
   prefabWalkFrame,
 } from "@sidereal/sim/prefab-construction";
-import { prefabBedSeats, qualifyPrefabBed } from "@sidereal/sim/prefab-seats";
+import {
+  prefabBedSeats,
+  prefabSofaSeats,
+  qualifyPrefabBed,
+} from "@sidereal/sim/prefab-seats";
 import {
   constructionInteractionView,
   interactWithConstructionObject,
   releaseConstructionSeat,
-  requireBedEquipmentClearance,
+  ownConstructionSeat,
 } from "./construction-interactions";
 
 function store(key = "id", indices: Record<string, string> = {}) {
@@ -183,105 +185,176 @@ function fixture(prefabId = "fed.s.wren", medical = false) {
   };
   return { ctx, db, bed, args, transact };
 }
-for (const medical of [false, true])
-  for (const definition of INVENTORY_DEFINITIONS.filter(
-    (d) => d.equipSlot === "back" || d.equipSlot === "belt",
-  ))
-    test(`${medical ? "medical" : "bunk"} refuses ${definition.id} atomically; stowing preserves exact sit retry`, () => {
-      const f = fixture(medical ? "fed.m.crest" : "fed.s.wren", medical);
+test("a pack and a belt stay on in bed, and can be put on there", () => {
+  for (const medical of [false, true]) {
+    const f = fixture(medical ? "fed.m.crest" : "fed.s.wren", medical);
+    for (const slot of ["back", "belt"])
       f.db.inventoryItem.insert({
-        id: definition.id,
+        id: slot,
         characterId: "actor",
-        equipmentSlot: definition.equipSlot,
+        equipmentSlot: slot,
       });
-      expect(
-        constructionInteractionView(f.ctx).find((r) => r.id === f.args.objectId)
-          ?.enabled,
-      ).toBe(false);
-      expect(() => f.transact()).toThrow(
-        "Stow back gear and equipment belt before sitting on a bed",
-      );
-      expect(f.db.constructionInteractionBinding.rows).toHaveLength(0);
-      expect(f.db.couchSeat.rows).toHaveLength(0);
-      expect(f.db.interactionReceipt.rows).toHaveLength(0);
-      f.db.inventoryItem.rows[0].equipmentSlot = "";
-      expect(
-        constructionInteractionView(f.ctx).find((r) => r.id === f.args.objectId)
-          ?.enabled,
-      ).toBe(true);
-      f.transact();
-      f.transact();
-      expect(f.db.couchSeat.rows).toHaveLength(1);
-    });
-test("back/belt equip and swap refuse on either bed; stale source fails closed and stand/death/disconnect restores clearance", () => {
-  for (const medical of [false, true])
-    for (const reason of ["stand", "death", "disconnect"] as const) {
-      const f = fixture(medical ? "fed.m.crest" : "fed.s.wren", medical);
-      f.transact();
-      for (const slot of ["back", "belt"])
-        for (const id of ["item", "replacement"]) {
-          const access: any = {
-            actor: f.db.character.rows[0],
-            canItem: () => true,
-            data: { items: [{ id, equipmentSlot: "" }] },
-            defs: { item: () => ({ equipSlot: slot }) },
-          };
-          expect(() => equip(f.ctx, access, id)).toThrow(
-            "Stand from bed before equipping back gear or an equipment belt",
-          );
-        }
-      expect(f.db.couchSeat.rows).toHaveLength(1);
-      // Current equipped state cannot disable its owner's safe stand action.
-      f.db.inventoryItem.insert({
-        id: "race-item",
-        characterId: "actor",
-        equipmentSlot: "belt",
-      });
-      expect(
-        constructionInteractionView(f.ctx).find(
-          (r) => r.id === f.args.objectId,
-        ),
-      ).toMatchObject({ enabled: true, seatedByYou: true });
-      const instance = f.db.constructionInstance.rows[0];
-      instance.revision = 2n;
-      expect(() => requireBedEquipmentClearance(f.ctx, "actor")).toThrow(
-        "Leave unsupported seat",
-      );
-      instance.revision = 1n;
-      const binding = f.db.constructionInteractionBinding.rows.pop();
-      expect(() => requireBedEquipmentClearance(f.ctx, "actor")).toThrow(
-        "Leave unsupported seat",
-      );
-      f.db.constructionInteractionBinding.rows.push(binding);
-      expect(
-        releaseConstructionSeat(
-          f.ctx,
-          "actor",
-          reason === "death" ? "stand" : reason,
-        ).released,
-      ).toBe(true);
-      expect(() => requireBedEquipmentClearance(f.ctx, "actor")).not.toThrow();
-    }
+    expect(
+      constructionInteractionView(f.ctx).find((r) => r.id === f.args.objectId)
+        ?.enabled,
+    ).toBe(true);
+    f.transact();
+    f.transact();
+    expect(f.db.couchSeat.rows).toHaveLength(1);
+  }
 });
-test("warm seat geometry still reflects current gear and document replacements", () => {
+test("who asks to stand always gets up, whatever became of the bed", () => {
+  for (const spoil of [
+    (f: ReturnType<typeof fixture>) => {
+      f.db.constructionInstance.rows[0].revision = 2n;
+    },
+    (f: ReturnType<typeof fixture>) => {
+      f.db.constructionInstance.rows[0].documentJson = "{}";
+    },
+    (f: ReturnType<typeof fixture>) => {
+      f.ctx.frame = { ...f.ctx.frame, floors: [] };
+    },
+  ]) {
+    const f = fixture();
+    f.transact();
+    spoil(f);
+    // The client still learns that it sits, or it could not ask.
+    expect(ownConstructionSeat(f.ctx)).toHaveLength(1);
+    f.transact({ ...f.args, action: "stand", operationId: "stand-1" });
+    expect(f.db.couchSeat.rows).toHaveLength(0);
+    expect(f.db.constructionInteractionBinding.rows[0].recoveryRequested).toBe(
+      false,
+    );
+  }
+});
+test("several people share a sofa, and each has a place of their own", () => {
+  const f = fixture("fed.m.crest");
+  const doc = PREFAB_SHIPS.find((p) => p.id === "fed.m.crest")!;
+  const places = prefabSofaSeats(doc, defaultPrefabComponentCatalog());
+  expect(places).toHaveLength(3);
+  places.forEach((place, i) => {
+    const owner = Identity.fromString(String(i + 1).repeat(64)),
+      id = "sitter" + i;
+    f.db.character.insert({
+      ...f.db.character.rows[0],
+      id,
+      owner,
+      localX: place.approachX,
+      localY: place.approachY,
+    });
+    f.db.constructionLocation.insert({
+      characterId: id,
+      instanceId: "ship",
+      deckId: "deck",
+    });
+    f.ctx.sender = owner;
+    const sit = (n: number) =>
+      f.transact({
+        ...f.args,
+        objectId: `ship:seat:${places[n].placementId}`,
+        operationId: `sofa-${i}-${n}`,
+        expectedRevision:
+          f.db.interactionObject.id.find(`ship:seat:${places[n].placementId}`)
+            ?.revision ?? 1n,
+      });
+    if (i) expect(() => sit(i - 1)).toThrow("Seat occupied");
+    expect(sit(i)).toBe(true);
+    expect(f.db.character.id.find(id)).toMatchObject({
+      localX: place.seatX,
+      localY: place.seatY,
+    });
+  });
+  expect(f.db.couchSeat.rows).toHaveLength(3);
+  for (const i of [1, 0, 2]) {
+    expect(releaseConstructionSeat(f.ctx, "sitter" + i, "stand").released).toBe(
+      true,
+    );
+    expect(f.db.character.id.find("sitter" + i)).toMatchObject({
+      localX: places[i].approachX,
+      localY: places[i].approachY,
+    });
+  }
+});
+test("two sit on the edge of a bed, and nobody lies in it meanwhile; the other way round too", () => {
+  const f = fixture();
+  const edges = [1, 2].map((n) => `${f.args.objectId}:edge-${n}`);
+  const lies = f.bed.lie!,
+    // Beside each half of the bed, and one who waits further along.
+    places = [-0.31, 0.31, 1.2].map((by) => ({
+      localX: f.bed.approachX - Math.sin(lies.facing) * by,
+      localY: f.bed.approachY + Math.cos(lies.facing) * by,
+    }));
+  const people = ["one", "two", "three"].map((id, i) => {
+    const owner = Identity.fromString(String(i + 1).repeat(64));
+    f.db.character.insert({
+      ...f.db.character.rows[0],
+      id,
+      owner,
+      ...places[i],
+    });
+    f.db.constructionLocation.insert({
+      characterId: id,
+      instanceId: "ship",
+      deckId: "deck",
+    });
+    return { id, owner };
+  });
+  // The fixture's own person is not in the way.
+  f.db.constructionLocation.rows.shift();
+  let operation = 0;
+  const take = (who: number, objectId: string) => {
+    f.ctx.sender = people[who].owner;
+    return f.transact({
+      ...f.args,
+      objectId,
+      operationId: `edge-${++operation}`,
+      expectedRevision:
+        f.db.interactionObject.id.find(objectId)?.revision ?? 1n,
+    });
+  };
+  const seen = (who: number, id: string) => {
+    f.ctx.sender = people[who].owner;
+    return constructionInteractionView(f.ctx).find((row) => row.id === id);
+  };
+  expect(seen(0, edges[0])).toMatchObject({ reachable: true, occupied: false });
+  expect(take(0, edges[0])).toBe(true);
+  expect(take(1, edges[1])).toBe(true);
+  expect(seen(2, f.args.objectId)?.occupied).toBe(true);
+  expect(() => take(2, f.args.objectId)).toThrow("Seat occupied");
+  // One gets up: the bed is still half in use.
+  expect(releaseConstructionSeat(f.ctx, "one", "stand").released).toBe(true);
+  expect(() => take(2, f.args.objectId)).toThrow("Seat occupied");
+  expect(releaseConstructionSeat(f.ctx, "two", "disconnect").released).toBe(
+    true,
+  );
+  // They make room, one lies down, and they come back.
+  for (const { id } of people.slice(0, 2))
+    f.db.character.id.find(id).localY += 2;
+  expect(take(2, f.args.objectId)).toBe(true);
+  for (const { id } of people.slice(0, 2))
+    f.db.character.id.find(id).localY -= 2;
+  for (const [who, edge] of edges.entries()) {
+    expect(seen(who, edge)).toMatchObject({
+      occupied: true,
+      seatedByYou: false,
+    });
+    expect(() => take(who, edge)).toThrow("Seat occupied");
+  }
+  expect(f.db.couchSeat.rows).toHaveLength(1);
+});
+test("warm seat geometry still reflects document replacements", () => {
   const f = fixture();
   const bed = () =>
     constructionInteractionView(f.ctx).find(
       (row) => row.id === f.args.objectId,
     );
   expect(bed()?.enabled).toBe(true);
-  f.db.inventoryItem.insert({
-    id: "pack",
-    characterId: "actor",
-    equipmentSlot: "back",
-  });
-  expect(bed()?.enabled).toBe(false);
   const instance = f.db.constructionInstance.rows[0];
   const original = instance.documentJson;
   instance.documentJson = "{}";
   expect(bed()).toBeUndefined();
   instance.documentJson = original;
-  expect(bed()?.enabled).toBe(false);
+  expect(bed()?.enabled).toBe(true);
 });
 
 test("bed descriptors are read-only; first sit uses existing exclusive seat, clears input and safe exit", () => {

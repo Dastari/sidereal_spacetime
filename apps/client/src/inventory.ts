@@ -1,4 +1,5 @@
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
+import { crateNames } from "@sidereal/sim/cargo-containers";
 import { readSlotPolicy } from "./cargo-slot-policy";
 import type { DbConnection } from "@sidereal/net";
 import type { InventoryState } from "@sidereal/canvas-ui";
@@ -36,14 +37,10 @@ export function inventoryView(
       : [],
   );
   // Only enrich already reachable roots. A placement alone never grants access.
-  const locations = new Map<string, string>();
-  if (connection && cargo.some((c) => !c.parentItemId && c.kind === "grid")) {
-    for (const h of connection.db.ownShipCargoContainers.iter()) {
-      if (h.sizeClass === "cargo-locker-wall") continue;
-      const level = h.baseZm ? "+" + h.baseZm + "m" : "Floor";
-      locations.set(h.id, level + " · " + h.x + ", " + h.y);
-    }
-  }
+  const names =
+    connection && cargo.some((c) => !c.parentItemId && c.kind === "grid")
+      ? crateNames(connection.db.ownShipCargoContainers.iter())
+      : undefined;
   return {
     revision: status?.revision.toString() ?? "0",
     items:
@@ -63,9 +60,8 @@ export function inventoryView(
             ...cargo.map((container) => ({
               ...container,
               name:
-                !container.parentItemId && locations.has(container.id)
-                  ? locations.get(container.id) + " · " + container.name
-                  : container.name,
+                (!container.parentItemId && names?.get(container.id)) ||
+                container.name,
               slotPolicy: readSlotPolicy(policies.get(container.id), container),
               placementId: container.placedObjectId,
               scopedCargo: true,
@@ -92,7 +88,12 @@ export function inventoryAppearance(
 }
 /** Crew look from worn items (definition id + slot): the local character and crewmates alike. */
 export function equipmentAppearance(
-  items: readonly { definitionId: string; equipmentSlot: string }[],
+  items: readonly {
+    id?: string;
+    definitionId: string;
+    equipmentSlot: string;
+    look?: string;
+  }[],
   cosmetics: CrewAppearance,
 ): {
   crewAppearance: CrewAppearance;

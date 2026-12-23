@@ -41,7 +41,30 @@ export interface PrefabSeatDefinition {
   facing: number;
   /** Lower mattress top relative to its authored floor. */
   supportHeight: number;
+  /** A bed is lain on: the middle of the body, which way its feet point, and how
+   * far from there the edge is that one gets in over. */
+  lie?: { x: number; y: number; facing: number; edge: number };
+  /** A sofa is sat on: from the place to its front edge and to its backrest. So is the edge of a
+   * bed, bent forward where there is a bunk above. */
+  sofa?: { front: number; back: number; under?: boolean };
+  /** Placements that need a cushion of this one: never taken together. */
+  shares?: readonly string[];
 }
+/** Way of looking for a direction in ship metres: 0 is fore, counter-clockwise. */
+const facingOf = (x: number, y: number) => Math.atan2(-x, y);
+/** Every bed the fleet draws has its pillow at -X and is got into from +Y (model metres). Heights
+ * of the mattress above the deck as they are drawn: a bed is made smaller to fit its place. The
+ * body lies a little towards the feet, so that hair and helmets clear the headboard. */
+const TOWARDS_FEET = 0.08;
+const BEDS = {
+  /** A bunk of its own mount. */
+  mount: { height: 0.48, edge: 0.47 },
+  /** A bunk dressed into quarters. */
+  bunk: { height: 0.39, edge: 0.38 },
+  medical: { height: 0.49, edge: 0.48 },
+  wayfarerBunk: { height: 0.5, edge: 0.48 },
+  wayfarerSingle: { height: 0.53, edge: 0.53 },
+};
 const normals = {
   fore: [1, 0],
   aft: [-1, 0],
@@ -58,6 +81,8 @@ export function prefabBedSeats(
     return WAYFARER_BED_OBJECTS.filter((id) => !furnishings[id]?.deleted).map(
       (id) => {
         const o = WAYFARER_GAMEPLAY_OBJECTS.find((row) => row.object === id)!;
+        const drawn =
+          BEDS[id.includes("single") ? "wayfarerSingle" : "wayfarerBunk"];
         const cx = (o.min[0] + o.max[0]) / 2,
           cy = (o.min[1] + o.max[1]) / 2;
         const effective = effectiveWayfarerObjects(furnishings).find(
@@ -86,7 +111,22 @@ export function prefabBedSeats(
           approachY: approach[0],
           obstacleId: `prefab-socket:${id}`,
           facing: Math.PI / 2 + (furnishings[id]?.yaw ?? 0),
-          supportHeight: id.includes("single") ? 0.48 : 0.465,
+          supportHeight: drawn.height,
+          lie: (() => {
+            const yaw = furnishings[id]?.yaw ?? 0,
+              [mx, my] = transformFurnishingPoint(
+                o,
+                [cx + TOWARDS_FEET, cy],
+                furnishings[id],
+              );
+            // Plan +X is fore, so the feet point fore.
+            return {
+              x: -my,
+              y: mx,
+              facing: facingOf(-Math.sin(yaw), Math.cos(yaw)),
+              edge: drawn.edge,
+            };
+          })(),
         };
       },
     );
@@ -101,6 +141,14 @@ export function prefabBedSeats(
       o.designId === "shipyard.equipment.medical-bed" ||
       def?.kind === "crew-bunk";
     if (!bed) return [];
+    const drawn =
+      BEDS[
+        o.designId?.endsWith("medical-bed")
+          ? "medical"
+          : o.designId
+            ? "bunk"
+            : "mount"
+      ];
     const cx = (o.min[0] + o.max[0]) / 2,
       cy = (o.min[1] + o.max[1]) / 2;
     const socket = sockets.find(
@@ -140,12 +188,184 @@ export function prefabBedSeats(
         approachY,
         obstacleId: `prefab-${o.id}`,
         facing: Math.atan2(n[1], n[0]),
-        supportHeight: o.designId?.endsWith("medical-bed") ? 0.5 : 0.375,
+        supportHeight: drawn.height,
+        lie: (() => {
+          // Model +Y is the way out, so the pillow is a quarter turn to its left.
+          const head = [-n[1], n[0]] as const;
+          const [mx, my] = toShip([
+            cx - head[0] * TOWARDS_FEET,
+            cy - head[1] * TOWARDS_FEET,
+          ]);
+          return {
+            x: mx,
+            y: my,
+            facing: facingOf(head[1], -head[0]),
+            edge: drawn.edge,
+          };
+        })(),
       },
     ];
   });
 }
-export function prefabBedsOfDocument(
+/** Along the bed from its middle, and from its edge to the hips. */
+const EDGE_PLACES = [
+    ["edge-1", -0.42],
+    ["edge-2", 0.42],
+  ] as const,
+  EDGE_FRONT = 0.17,
+  STAND_APART = 0.31;
+/** Two places to sit on the free edge of every bed; whoever lies there takes both. The bed keeps
+ * the id it had, for lying. */
+export function prefabBedEdgeSeats(
+  beds: readonly PrefabSeatDefinition[],
+): PrefabSeatDefinition[] {
+  return beds.flatMap((bed) => {
+    const { lie } = bed;
+    if (!lie) return [];
+    const along = [-Math.sin(lie.facing), Math.cos(lie.facing)] as const,
+      // Out of the bed: across its length, to where one comes from.
+      left = [-along[1], along[0]] as const,
+      side =
+        left[0] * (bed.approachX - bed.x) + left[1] * (bed.approachY - bed.y) <
+        0
+          ? -1
+          : 1,
+      out = lie.edge - EDGE_FRONT;
+    return EDGE_PLACES.map(([place, by]) => {
+      const x = bed.x + left[0] * side * out + along[0] * by,
+        y = bed.y + left[1] * side * out + along[1] * by;
+      return {
+        ...bed,
+        placementId: `${bed.placementId}:${place}`,
+        x,
+        y,
+        seatX: x,
+        seatY: y,
+        // Side by side, so that both can get up, and near the middle, away from what
+        // stands at either end.
+        approachX: bed.approachX + along[0] * Math.sign(by) * STAND_APART,
+        approachY: bed.approachY + along[1] * Math.sign(by) * STAND_APART,
+        facing: facingOf(left[0] * side, left[1] * side),
+        lie: undefined,
+        sofa: {
+          front: EDGE_FRONT,
+          back: 1,
+          under: !/medical|single/i.test(bed.name + bed.placementId),
+        },
+        shares: [bed.placementId],
+      };
+    });
+  });
+}
+const SOFA = "shipyard.equipment.lounge-sofa";
+/** Places on the two sofa models, in metres of the model: it looks to +Y. */
+const SOFA_PLACES = {
+  /** Straight, three cushions, 2.5 x 0.875 m. */
+  straight: [-0.75, 0, 0.75].map((x) => ({
+    x,
+    y: 0.1,
+    front: 0.34,
+    back: 0.25,
+  })),
+  /** With a corner: two places on the long side and one on the end. A table
+   * stands before the long side, so all are reached past the end. */
+  corner: [
+    { x: 0.68, y: 0.42, front: 0.38, back: 1 },
+    { x: -0.05, y: -0.24, front: 0.36, back: 0.3 },
+    { x: -0.62, y: -0.24, front: 0.36, back: 0.3 },
+  ],
+};
+/** Across the sofa, where one comes to a corner sofa from. */
+const CORNER_WAY_IN = 0.8,
+  SOFA_HEIGHT_M = 0.46,
+  SOFA_NAME = "Lounge sofa";
+/** Every place on the sofas of a ship. The first keeps the id of the sofa itself. */
+export function prefabSofaSeats(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  furnishings: FurnishingOverrides = {},
+): PrefabSeatDefinition[] {
+  const id = (base: string, i: number) => (i ? `${base}:${i + 1}` : base);
+  if (isWayfarerGameplay(doc)) {
+    const object = "Lounge_sofa_l",
+      o = WAYFARER_GAMEPLAY_OBJECTS.find((row) => row.object === object),
+      state = furnishings[object];
+    if (!o || state?.deleted) return [];
+    const cx = (o.min[0] + o.max[0]) / 2,
+      cy = (o.min[1] + o.max[1]) / 2,
+      at = (x: number, y: number) => {
+        const [px, py] = transformFurnishingPoint(o, [cx + x, cy + y], state);
+        return [-py, px] as const;
+      };
+    return SOFA_PLACES.corner.map((place, i) => {
+      const [seatX, seatY] = at(place.x, place.y),
+        [approachX, approachY] = at(CORNER_WAY_IN, o.max[1] - cy + 0.4);
+      return {
+        placementId: id(`prefab:socket:${object}`, i),
+        assetId: SOFA,
+        name: SOFA_NAME,
+        kind: "seat" as const,
+        x: seatX,
+        y: seatY,
+        seatX,
+        seatY,
+        approachX,
+        approachY,
+        obstacleId: `prefab-socket:${object}`,
+        facing: Math.PI / 2 + (state?.yaw ?? 0),
+        supportHeight: SOFA_HEIGHT_M,
+        sofa: place,
+      };
+    });
+  }
+  const sockets = deriveInterior(doc, 0, catalog).sockets,
+    toShip = prefabToShipMetres(doc);
+  return prefabShipObjects(doc, catalog).flatMap((o) => {
+    if (o.designId !== SOFA) return [];
+    const cx = (o.min[0] + o.max[0]) / 2,
+      cy = (o.min[1] + o.max[1]) / 2;
+    const n =
+      normals[
+        sockets.find(
+          (s) =>
+            s.designId === o.designId &&
+            Math.hypot(
+              s.at[0] + s.size[0] / 2 - cx,
+              s.at[1] + s.size[1] / 2 - cy,
+            ) < 1e-6,
+        )?.facing ?? "fore"
+      ];
+    // Model +Y is `n`, model +X a quarter turn to its right.
+    const at = (x: number, y: number) =>
+      toShip([cx + n[1] * x + n[0] * y, cy - n[0] * x + n[1] * y]);
+    const depth = n[0] ? o.max[0] - o.min[0] : o.max[1] - o.min[1];
+    const corner = depth > 1;
+    return SOFA_PLACES[corner ? "corner" : "straight"].map((place, i) => {
+      const [seatX, seatY] = at(place.x, place.y),
+        [approachX, approachY] = at(
+          corner ? CORNER_WAY_IN : place.x,
+          depth / 2 + 0.4,
+        );
+      return {
+        placementId: id(`prefab:${o.id}`, i),
+        assetId: SOFA,
+        name: SOFA_NAME,
+        kind: "seat" as const,
+        x: seatX,
+        y: seatY,
+        seatX,
+        seatY,
+        approachX,
+        approachY,
+        obstacleId: `prefab-${o.id}`,
+        facing: Math.atan2(n[1], n[0]),
+        supportHeight: SOFA_HEIGHT_M,
+        sofa: place,
+      };
+    });
+  });
+}
+export function prefabSeatsOfDocument(
   json: string,
   furnishings: FurnishingOverrides = {},
 ): PrefabSeatDefinition[] {
@@ -153,11 +373,25 @@ export function prefabBedsOfDocument(
     JSON.parse(json) as { prefab?: { document?: unknown; catalog?: string } }
   ).prefab;
   if (!binding?.catalog) return [];
-  return prefabBedSeats(
-    readShipPrefab(binding.document),
-    prefabComponentCatalogFor(binding.catalog),
-    furnishings,
-  );
+  const doc = readShipPrefab(binding.document),
+    catalog = prefabComponentCatalogFor(binding.catalog);
+  return prefabSeats(doc, catalog, furnishings);
+}
+/** Every place to sit or lie on in a ship. */
+export function prefabSeats(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  furnishings: FurnishingOverrides = {},
+): PrefabSeatDefinition[] {
+  const beds = prefabBedSeats(doc, catalog, furnishings);
+  return [
+    ...beds.map((bed) => ({
+      ...bed,
+      shares: EDGE_PLACES.map(([place]) => `${bed.placementId}:${place}`),
+    })),
+    ...prefabBedEdgeSeats(beds),
+    ...prefabSofaSeats(doc, catalog, furnishings),
+  ];
 }
 /** Only the exact own bed collider is exempt for seat transitions. Other geometry stays solid. */
 export function prefabBedTransitionFrame(

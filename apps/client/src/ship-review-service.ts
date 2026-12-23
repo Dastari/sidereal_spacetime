@@ -187,8 +187,8 @@ export function openShipReviewService(
           kind: "text",
           text:
             flight.seatState === "seated"
-              ? "Piloting. Tab changes view."
-              : "Walk to the pilot seat and press E. Tab changes view.",
+              ? "Piloting. Tab shows the outside view."
+              : "Walk to the pilot seat and press E.",
         });
     }
     if (visit) {

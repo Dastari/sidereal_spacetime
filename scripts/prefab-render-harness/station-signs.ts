@@ -28,6 +28,7 @@ import {
   createStationView,
   type StationViewFrame,
 } from "../../packages/render/src/station/station-view";
+import { createStationPowerLights } from "../../packages/render/src/station-power-lights";
 import { stationPiecesFromKit } from "../../packages/render/src/station-kit/game-kit";
 import { RPG_BETA } from "../../packages/render/src/camera";
 import { stationFurnishPaintSets } from "../../packages/render/src/station-furnish/furnish";
@@ -102,6 +103,7 @@ const exteriors = createStationExteriors(scene, {
   pieces: async () => ({ ...(await kit(true)), ...furniture }),
   paintSets: stationFurnishPaintSets(),
 });
+const lights = createStationPowerLights(plan, view.materials);
 let extras: TransformNode | undefined;
 let signs: ReturnType<typeof attachStationSigns>;
 
@@ -133,6 +135,8 @@ interface Look {
   /** Scanner gates that are shut, and doors that are locked. */
   shutGates?: string[];
   lockedDoors?: string[];
+  /** Sections without all their power, by id of the section. */
+  power?: Record<string, "low" | "emergency">;
   /** The station from outside, as from a ship. */
   outside?: boolean;
 }
@@ -151,6 +155,7 @@ function look({
   alarm,
   shutGates = [],
   lockedDoors = [],
+  power = {},
   outside = false,
 }: Look) {
   extras?.dispose(false, false);
@@ -167,6 +172,16 @@ function look({
   };
   root.setEnabled(!outside);
   view.update(frame);
+  lights.update(
+    Object.entries(power).map(([sectionId, level]) => ({
+      sectionId,
+      level,
+      motion: level === "low",
+      sinceMicros: 0n,
+    })),
+    Infinity,
+  );
+  view.setDark(lights.dark());
   const suit = new StandardMaterial("suit", scene);
   suit.diffuseColor = Color3.FromHexString("#d9dde3");
   if (!outside)
@@ -216,6 +231,7 @@ function look({
       refused: false,
     })),
     berths,
+    light: lights.rooms(),
   });
   signs.setAlarm(
     alarm &&
@@ -249,7 +265,6 @@ function look({
 
 void loadCanvasFonts().then(async () => {
   signs = attachStationSigns(scene, root, view, {
-    floorFaces: params.get("faces") === "view" ? "view" : "walker",
     factionId: input.factionId,
     furnished: !!furniture.dress,
   });

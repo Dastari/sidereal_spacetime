@@ -20,6 +20,9 @@ const worn = (set: string) =>
     slot: w.slot,
     id: `wardrobe-${w.id}`,
   }));
+/** Single pieces of a faction are rated with the set of their model. */
+const single = (set: string) =>
+  ARSENAL_WEARABLES.some((w) => w.set === set && w.ratedWith);
 const sets = [...new Set(ARSENAL_WEARABLES.map((w) => w.set))];
 
 it("ships every pack that a catalogue names, unchanged", () => {
@@ -119,7 +122,7 @@ it("names the four shapes of a piece Mk 1 to Mk 4, and never by quality", () => 
 });
 
 it("makes a set an EVA suit exactly when its helmet has a visor", () => {
-  for (const set of sets) {
+  for (const set of sets.filter((set) => !single(set))) {
     const pieces = worn(set);
     const helmet = Object.values(ARSENAL_PARTS).find(
       (p) => p.set === set && p.slot === "helmet",
@@ -143,8 +146,8 @@ it("offers each set as one kit, with the suit liner under armour", () => {
 });
 
 it("holds the 24 bespoke sets, each of eight pieces", () => {
-  const bespoke = Object.values(ARSENAL_PARTS).filter((p) =>
-    /^(epic|legendary)$/.test(p.quality),
+  const bespoke = Object.values(ARSENAL_PARTS).filter(
+    (p) => /^(epic|legendary)$/.test(p.quality) && !p.issue,
   );
   const bySet = new Map(
     [...new Set(bespoke.map((p) => p.set))].map((set) => [
@@ -222,4 +225,38 @@ it("names covert gear by its colour only, without lamps or a pattern", () => {
       expect(part.check).toBeUndefined();
       expect(part.palette.emit ?? "#0b0c0f").toBe("#0b0c0f");
     }
+});
+
+it("holds one Unique for each of the ten factions, as safe as its model", () => {
+  const { parts } = ARSENAL_CATALOGUES.find(
+    (c) => c.revision === "arsenal-signature-r001",
+  )!;
+  expect(Object.keys(parts).sort()).toEqual([
+    "unique.aegis.helmet",
+    "unique.aurelian.helmet",
+    "unique.corsair.shoulders",
+    "unique.crystalline.back",
+    "unique.federation.back",
+    "unique.helix.chest",
+    "unique.industrial.back",
+    "unique.riftjack.shoulders",
+    "unique.umbra.shoulders",
+    "unique.verdant.back",
+  ]);
+  for (const [id, part] of Object.entries(parts)) {
+    expect(part.quality, id).toBe("epic");
+    // A piece of its model's set in the same slot and weight class.
+    const [like] = Object.entries(ARSENAL_PARTS).find(
+      ([, p]) => p.set === part.ratedWith && p.slot === part.slot,
+    )!;
+    expect(ARSENAL_PARTS[like].weight, id).toBe(part.weight);
+    const item = (p: string) => "wardrobe-" + p.replaceAll(".", "-");
+    expect(evaRating(item(id)), id).toEqual(evaRating(item(like)));
+    const base = ARSENAL_PARTS[part.modelOf!];
+    if (!base) continue;
+    expect(part.files).toBe(base.files);
+    expect(Object.keys(part.palette).sort(), id).toEqual(
+      Object.keys(base.palette).sort(),
+    );
+  }
 });

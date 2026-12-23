@@ -41,7 +41,8 @@ test("only a Unique has a quality of its own; any other model has that of its it
   const sets = Object.entries(ARSENAL_PARTS).filter(([part]) =>
     unique.includes("wardrobe-" + part.replaceAll(".", "-")),
   );
-  expect(new Set(sets.map(([, { set }]) => set)).size).toBe(16);
+  // 16 themed sets, and the one piece of each of the ten factions.
+  expect(new Set(sets.map(([, { set }]) => set)).size).toBe(26);
   for (const [part, { quality }] of sets)
     expect(itemRarity("wardrobe-" + part.replaceAll(".", "-"))).toBe(quality);
   expect(unique.filter((id) => !/^(wardrobe|legend|unique)-/.test(id))).toEqual(

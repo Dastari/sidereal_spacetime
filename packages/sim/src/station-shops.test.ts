@@ -98,6 +98,8 @@ describe("shop rules", () => {
   });
   it("does not buy back what the game hands out free", () => {
     expect(resalePrice(def("scanner"), "created")).toBeUndefined();
+    // Metal is for building: smelting it is no way to earn credits.
+    expect(resalePrice(def("iron-ingot"), "shop")).toBeUndefined();
     expect(resalePrice(def("scanner"), undefined)).toBeUndefined();
     expect(resalePrice(def("scanner"), "shop")).toBeGreaterThan(0n);
     expect(resalePrice(def("wardrobe-suit-helmet"), "created")).toBeUndefined();

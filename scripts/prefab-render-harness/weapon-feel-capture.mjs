@@ -2,8 +2,8 @@
 /**
  * Run weapon-feel.ts in headless Chrome (software WebGL, 127.0.0.1 only).
  *   node weapon-feel-capture.mjs --web BUILD --out DIR --jobs jobs.json [--port 5491] [--size 1280x540]
- *   [--page weapon-surfaces | station-arena], the last with --data its recorded fight.
- * jobs: [{ "kind": "play" | "stills" | "patrol" | "measure", "clip", "take", "mode", "options" | "times" | "frames" }]
+ *   [--page weapon-surfaces | station-arena | seats], station-arena with --data its recorded fight.
+ * jobs: [{ "kind": "play" | "cover" | "stills" | "patrol" | "measure", "clip", "take", "mode", "options" | "times" | "frames" }]
  * Frames go to DIR/frames/<clip>/NNNN.jpg, clips to DIR/<clip>.mp4 at 60 fps, numbers to stdout.
  */
 import { execFileSync } from "node:child_process";
@@ -62,9 +62,11 @@ const server = createServer((req, res) => {
       ? resolve(opt("--data"))
       : path.startsWith("/web/")
         ? join(web, path.slice(5))
-        : path.startsWith("/assets/")
-          ? join(repo, "assets/runtime", path.slice(8))
-          : "";
+        : path.startsWith("/assets/ship-components/fleet/")
+          ? join(repo, ".runtime/prefab-harness", path.slice(8))
+          : path.startsWith("/assets/")
+            ? join(repo, "assets/runtime", path.slice(8))
+            : "";
   if (
     !file ||
     path.includes("..") ||
@@ -156,8 +158,14 @@ for (const job of jobs) {
   const result =
     job.kind === "stills" || job.kind === "patrol"
       ? await call(job.kind, job.clip, job.take, job.times)
-      : await call("play", job.clip, job.take, job.mode, job.options ?? {});
-  if (job.kind === "play")
+      : await call(
+          job.kind === "cover" ? "cover" : "play",
+          job.clip,
+          job.take,
+          job.mode,
+          job.options ?? {},
+        );
+  if (job.kind === "play" || job.kind === "cover")
     execFileSync("ffmpeg", [
       ...["-v", "error", "-y", "-threads", "2", "-framerate"],
       String(60 / (job.options?.every ?? 1)),

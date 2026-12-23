@@ -17,6 +17,11 @@ import type {
   StationPoint,
   StationRect,
 } from "@sidereal/content/station-plan";
+import {
+  stationToWing,
+  type CompiledStation,
+  type StationBoundaryKind,
+} from "@sidereal/sim/station-structure";
 import type { StationGateState } from "@sidereal/sim/station-checkpoint";
 import {
   compileStationWays,
@@ -31,6 +36,7 @@ import {
   createStationGeometry,
   type StationGlow,
   type StationSink,
+  type StationSlot,
 } from "./station/geometry";
 import { movedStationGlows, stationGlowCards } from "./station/glow-cards";
 import { stationRoomRow, type StationMaterials } from "./station/materials";
@@ -40,6 +46,7 @@ import { stationKitPieces } from "./station-kit/kit-pieces";
 import { leafPanels, plainRun, portalFor } from "./station-kit/runs";
 import {
   faces,
+  pitSides,
   sidesOf,
   stairWellRuns,
   type DoorLamp,
@@ -82,6 +89,40 @@ const STOREY_M = 5,
   WALL_M = 4;
 /** From the middle of a wall to a button post in front of it. */
 const BUTTON_OUT_M = 0.42;
+/** How far a kit wall stands out from its line. */
+const WALL_DEEP_M = 0.17;
+/** Of a lamp of the light line round a pit; one for every 2 m. */
+const PIT_WATTS = 1.2;
+
+/** Light left at this height of a pit `deep` metres deep: all of it at the top,
+ * little at the bottom, so it reads as depth and not as a hole. */
+const pitLight = (deep: number) => (z: number) => {
+  const up = Math.min(1, Math.max(0, z / deep));
+  return 0.22 + 0.78 * up ** 1.2;
+};
+/** No two tops lie in one plane, or they flicker (station-ways-planes.test):
+ * from the lowest up a cut door panel, the band of a cut pane at 1.10 m, the
+ * jambs of a cut door, and the closed cap of a post. */
+const LEAF_CUT = 0.99,
+  JAMB_CUT = 1.012,
+  POST_CAP_M = { from: 1.06, to: 1.135, half: 0.155 };
+/** The bands of a whole pane, how thick they are, and the top of the door heads. */
+const PANE_BANDS_M = [
+    [3.3, 3.75],
+    [4.72, 5],
+  ] as const,
+  PANE_HALF_M = 0.09,
+  LIFT_HEAD_M = { glass: 3.37, goods: 3.67 };
+/** A post ends a little over the panes beside it. */
+const POST_OVER = 1.004;
+/** From the edge of a hoist to the middle of its posts, 0.1 m to each side: in
+ * the corner of a room their backs end inside the walls. */
+const HOIST_IN_M = 0.104;
+/** A rail round a well may end in a cut wall of its own height, or in a rail of
+ * the room (room-mesh: 4 and 7 mm), or cross one of its own at a corner. */
+const WELL_OVER_M = [0.0055, 0.0085] as const;
+/** The floor of a room goes on below a cabin at its lowest stop. */
+const CABIN_OVER_M = 0.008;
 
 /** Turn that makes a piece look along `normal`. */
 const turnTo = ([x, y]: StationPoint) => Math.atan2(x, -y);
@@ -135,7 +176,11 @@ export function doorPanelStamps(
       y: middle[1] + from * Math.sin(turn) + panel.y * Math.cos(turn),
       z: 0,
       turn,
-      stretch: [panel.width / (low ? cut : own), 1, 1] as const,
+      stretch: [
+        panel.width / (low ? cut : own),
+        1,
+        low ? LEAF_CUT : 1,
+      ] as const,
     }));
   });
 }
@@ -157,7 +202,8 @@ export function liftPanelStamps(
     from = door.a[axis],
     to = door.b[axis],
     half = (to - from) / 2,
-    id = faces(normal, camera) ? "leaf.low.1" : `leaf.lift.${glazing(shaft)}`,
+    low = faces(normal, camera),
+    id = low ? "leaf.low.1" : `leaf.lift.${glazing(shaft)}`,
     turn = turnTo(normal);
   return [turn, turn + Math.PI].map((way) => {
     const at = (from + to) / 2,
@@ -168,7 +214,7 @@ export function liftPanelStamps(
       y: (axis === 0 ? line : at) + slide * Math.sin(way),
       z: 0,
       turn: way,
-      stretch: [half / kit.piece(id)!.cells[0], 1, 1] as const,
+      stretch: [half / kit.piece(id)!.cells[0], 1, low ? LEAF_CUT : 1] as const,
     };
   });
 }
@@ -177,9 +223,10 @@ export function cabinStamps(
   shaft: StationShaft,
   deck: number,
   moving: boolean,
-  z: number,
+  floorZ: number,
   camera: TowardsCamera,
 ): StationStamp[] {
+  const z = floorZ + CABIN_OVER_M;
   const [x0, y0, x1, y1] = shaft.link.rect,
     pad = 0.16,
     rect: StationRect = [x0 + pad, y0 + pad, x1 - pad, y1 - pad],
@@ -213,6 +260,36 @@ export function cabinStamps(
       });
   }
   return stamps;
+}
+
+/** The parts of a line along a link's edge where the rooms have nothing of their
+ * own: a wall in the same place needs no pane before it, nor a rail one more. */
+function bareAlong(
+  station: CompiledStation | undefined,
+  link: StationShaft["link"],
+  deck: number,
+  [axis, line, from, to]: readonly [0 | 1, number, number, number],
+  kinds: readonly StationBoundaryKind[],
+) {
+  let bare: [number, number][] = [[from, to]];
+  if (!station) return bare;
+  const wing = station.plan.wings.find(({ id }) => id === link.wing)!;
+  for (const { wing: own, kind, a, b } of station.decks.get(deck)?.walls ??
+    []) {
+    if (own !== link.wing || !kinds.includes(kind)) continue;
+    const [p, q] = [stationToWing(wing, a), stationToWing(wing, b)],
+      off = [p, q].map((v) => Math.abs(v[1 - axis]! - line));
+    if (Math.max(...off) > 0.05) continue;
+    const [start, end] = [p[axis], q[axis]].sort((v, w) => v - w) as [
+      number,
+      number,
+    ];
+    bare = bare.flatMap(([s, t]): [number, number][] => [
+      [s, Math.min(t, start)],
+      [Math.max(s, end), t],
+    ]);
+  }
+  return bare.filter(([s, t]) => t - s > 0.05);
 }
 
 /** Draws with the kit into a mesh of a room or a deck. */
@@ -366,9 +443,19 @@ function wayPieces(kit: StationKit) {
     sink: StationSink,
     stair: StationStair,
     layer: StationKitLayer,
+    station?: CompiledStation,
   ) {
     const [x0, y0, x1, y1] = stair.link.rect;
-    for (const [axis, line, from, to] of stairWellRuns(stair)) {
+    for (const [axis, line, from, to] of stairWellRuns(stair).flatMap(
+      ([axis, line, ...ends]) =>
+        bareAlong(
+          station,
+          stair.link,
+          stair.upper,
+          [axis, line, ...ends],
+          ["wall", "hull", "rail"],
+        ).map((part) => [axis, line, ...part] as const),
+    )) {
       const middle = axis === 0 ? (y0 + y1) / 2 : (x0 + x1) / 2,
         out = line < middle ? -1 : 1;
       run(
@@ -376,12 +463,92 @@ function wayPieces(kit: StationKit) {
           dimmed(sink, RAIL_LAMP.well),
           [axis, line, from, to],
           axis === 0 ? [0, out] : [out, 0],
-        ),
+        ).at(0, 0, WELL_OVER_M[axis]),
         "rail",
         to - from,
         layer,
       );
     }
+  }
+  /** The walls of a pit, their light line under the floor above, and at the foot
+   * of a stair the way out into the dark. */
+  function pitWalls(
+    sink: StationSink,
+    link: StationShaft["link"],
+    deep: number,
+    camera: TowardsCamera,
+    stair?: StationStair,
+  ) {
+    // Just under the floor of the deck above, which hides the backs.
+    const top = deep - 0.04;
+    for (const { axis, line, from, to, normal, wayOut } of pitSides(
+      link,
+      camera,
+      stair,
+    )) {
+      const long = to - from,
+        [nx, ny] = normal,
+        own = side(
+          sink,
+          [axis, line + normal[axis ? 0 : 1]! * WALL_DEEP_M, from, to],
+          [-nx, -ny],
+        );
+      if (wayOut) {
+        const wide = nearest([2, 3, 4], long);
+        kit.stamp(own, `face.portal.arch.${wide}`, 0, 0, 0, 0, {
+          stretch: [long / wide, 0.5, 1],
+        });
+        own.box("secondary", [0, -WALL_DEEP_M, WALL_M], [long, 0, top], {
+          skip: "bud",
+        });
+        // The floor goes on beyond it, a few steps into the dark.
+        [1, 0.7, 0.42, 0.18].forEach((share, i) =>
+          pieces.floor(sinking(own, () => share).at(0, i, 0), {
+            w: long,
+            d: 1,
+            bay: false,
+          }),
+        );
+      } else
+        for (const { id, at, stretch } of plainRun("face.tall", long))
+          kit.stamp(own, id, at, 0, 0, 0, {
+            stretch: [stretch, 1, top / STOREY_M],
+          });
+      own.box(
+        "emit_b_mid",
+        [0.1, -WALL_DEEP_M - 0.05, top - 0.3],
+        [long - 0.1, -WALL_DEEP_M, top - 0.24],
+        { skip: "blr" },
+      );
+      for (let at = 1; at < long; at += 2)
+        own.lamp?.([at, -WALL_DEEP_M - 0.3, top - 0.3], PIT_WATTS, "emit_b");
+    }
+  }
+  /** A stair whose lower room is not drawn, seen from its top. */
+  function stairPit(
+    sink: StationSink,
+    stair: StationStair,
+    camera: TowardsCamera,
+    layer: StationKitLayer,
+  ) {
+    const falling = sinking(sink, pitLight(stair.rise));
+    flight(falling, stair, camera, layer);
+    if (layer === "solid")
+      pitWalls(falling, stair.link, stair.rise, camera, stair);
+  }
+  /** A storey of a shaft below the deck one stands on. */
+  function shaftPit(
+    sink: StationSink,
+    shaft: StationShaft,
+    deck: number,
+    deep: number,
+    camera: TowardsCamera,
+  ) {
+    const falling = sinking(sink, pitLight(deep)),
+      [x0, y0, x1, y1] = shaft.link.rect;
+    pitWalls(falling, shaft.link, deep, camera);
+    if (deck === shaft.spec.decks[0])
+      falling.box("metal", [x0, y0, -0.1], [x1, y1, 0], { skip: "dfblr" });
   }
   /** One storey of a shaft. */
   function landing(
@@ -390,27 +557,63 @@ function wayPieces(kit: StationKit) {
     deck: number,
     camera: TowardsCamera,
     layer: StationKitLayer,
+    station?: CompiledStation,
   ) {
     const [x0, y0, x1, y1] = shaft.link.rect,
       door = shaft.doors.get(deck),
       hoist = shaft.link.kind === "hoist",
       // The top storey ends with the walls: there is no deck above it.
       tall = deck === shaft.spec.decks.at(-1) ? WALL_M / STOREY_M : 1;
-    for (const x of [x0 + 0.1, x1 - 0.1])
-      for (const y of [y0 + 0.1, y1 - 0.1]) {
-        const near =
-          faces([x < (x0 + x1) / 2 ? -1 : 1, 0], camera) ||
-          faces([0, y < (y0 + y1) / 2 ? -1 : 1], camera);
-        if (hoist) kit.stamp(sink, "hoist.post", x, y, 0, 0, { layer });
-        else
-          kit.stamp(sink, near ? "lift.post.low" : "lift.post", x, y, 0, 0, {
+    if (hoist)
+      for (const x of [x0 + HOIST_IN_M, x1 - HOIST_IN_M])
+        for (const y of [y0 + HOIST_IN_M, y1 - HOIST_IN_M])
+          kit.stamp(sink, "hoist.post", x, y, 0, 0, {
             layer,
-            stretch: [1, 1, near ? 1 : tall],
+            stretch: [1, 1, POST_OVER],
           });
-      }
-    for (const [name, axis, line, from, to, normal] of sidesOf(
-      shaft.link.rect,
-    )) {
+    // In a wall of the room stands no pane, or its top would lie in the wall's.
+    const sides = sidesOf(shaft.link.rect).filter(
+      ([, axis, line, from, to]) =>
+        bareAlong(
+          station,
+          shaft.link,
+          deck,
+          [axis, line, from, to],
+          ["wall", "hull"],
+        ).length,
+    );
+    // A post closes the ends of both panes at its corner, so it is whole when
+    // one of them is: only where both are cut it is cut as well.
+    if (!hoist)
+      for (const [x, nx] of [
+        [x0, -1],
+        [x1, 1],
+      ] as const)
+        for (const [y, ny] of [
+          [y0, -1],
+          [y1, 1],
+        ] as const) {
+          const beside = sides.filter(
+            ([, , , , , [sx, sy]]) => sx === nx || sy === ny,
+          );
+          if (!beside.length) continue;
+          if (!beside.every(([, , , , , normal]) => faces(normal, camera))) {
+            kit.stamp(sink, "lift.post", x, y, 0, 0, {
+              layer,
+              stretch: [1, 1, tall * POST_OVER],
+            });
+            continue;
+          }
+          kit.stamp(sink, "lift.post.low", x, y, 0, 0, { layer });
+          const { from, to, half } = POST_CAP_M;
+          if (layer === "solid")
+            sink.box(
+              "secondary",
+              [x - half, y - half, from],
+              [x + half, y + half, to],
+            );
+        }
+    for (const [name, axis, line, from, to, normal] of sides) {
       const near = faces(normal, camera);
       if (hoist) {
         const prefix = door?.side === name ? "hoist.hatch" : "hoist.side";
@@ -422,7 +625,8 @@ function wayPieces(kit: StationKit) {
             0,
             0,
             0,
-            { layer, stretch: [stretch, 1, 1] },
+            // Where two sides cross, one of them ends on top.
+            { layer, stretch: [stretch, 1, axis ? 1.002 : 1] },
           );
         continue;
       }
@@ -454,8 +658,34 @@ function wayPieces(kit: StationKit) {
         axis === 0 ? line : middle,
         0,
         turnTo(normal),
-        { layer, stretch: [width / kit.piece(id)!.cells[0], 1, 1] },
+        {
+          layer,
+          stretch: [width / kit.piece(id)!.cells[0], 1, near ? JAMB_CUT : 1],
+        },
       );
+      if (near || layer !== "solid") continue;
+      // The bands of the panes go on over the door, or their ends stand open.
+      const head = LIFT_HEAD_M[glazing(shaft)];
+      for (const [low, high] of PANE_BANDS_M)
+        if (high * tall > head)
+          sink.box(
+            "secondary",
+            axis === 0
+              ? [
+                  door.a[0],
+                  line - PANE_HALF_M,
+                  Math.max(low * tall, head - 0.1),
+                ]
+              : [
+                  line - PANE_HALF_M,
+                  door.a[1],
+                  Math.max(low * tall, head - 0.1),
+                ],
+            axis === 0
+              ? [door.b[0], line + PANE_HALF_M, high * tall]
+              : [line + PANE_HALF_M, door.b[1], high * tall],
+            { skip: axis === 0 ? "lr" : "fb" },
+          );
     }
   }
   /** The call button on the landing, beside the lift door. */
@@ -503,6 +733,8 @@ function wayPieces(kit: StationKit) {
     airlock,
     flight,
     well,
+    stairPit,
+    shaftPit,
     landing,
     callButton,
     scanner,
@@ -534,10 +766,10 @@ export function stationKitLinks(kit: StationKit): StationPieceSet["link"] {
       );
     if (stair) {
       if (of.deck === stair.lower) pieces.flight(wing, stair, camera, layer);
-      if (of.deck === stair.upper) pieces.well(wing, stair, layer);
+      if (of.deck === stair.upper) pieces.well(wing, stair, layer, of.station);
     }
     if (!shaft) return;
-    pieces.landing(wing, shaft, of.deck, camera, layer);
+    pieces.landing(wing, shaft, of.deck, camera, layer, of.station);
     for (const { id, x, y, z, turn, stretch } of [
       ...liftPanelStamps(kit, shaft, of.deck, 0, camera),
       ...(shaft.home === of.deck
@@ -578,11 +810,12 @@ export function roomsBeside(plan: StationPlan, way: StationDoorway) {
 /** The painters of a station: give them to `createStationWaysView`. */
 export function stationWaysKit(
   scene: Scene,
-  plan: StationPlan,
+  station: CompiledStation,
   kit: StationKit,
   materials: Pick<StationMaterials, "solid" | "clear" | "lampColor">,
 ): StationWaysPainters {
-  const pieces = wayPieces(kit),
+  const { plan } = station,
+    pieces = wayPieces(kit),
     lamps = new Map<StationSignal, Material>(),
     rows = new Map(plan.rooms.map((r) => [r.id, stationRoomRow(plan, r)]));
   const rowOf = (room: string | undefined) => rows.get(room ?? "") ?? 0;
@@ -680,7 +913,7 @@ export function stationWaysKit(
       const stop = (shaft: { link: StationShaft["link"] }) =>
         rowOf(shaft.link.stops.find((s) => s.deck === deck)?.room);
       return {
-        still({ doors, landings, flights, wells, gates, camera, rooms }) {
+        still({ doors, landings, flights, wells, pits, gates, camera, rooms }) {
           const airlocks = doors.filter(
               ({ way }) => way.door.kind === "airlock",
             ),
@@ -693,6 +926,8 @@ export function stationWaysKit(
             ...flights.map((s) => s.link.id),
             "^",
             ...wells.map((s) => s.link.id),
+            "v",
+            ...[...pits.stairs, ...pits.shafts].map((s) => s.link.id),
             ...gates.map(({ gate }) => gate.id),
           ].join();
           if (key !== solidKey) {
@@ -715,13 +950,24 @@ export function stationWaysKit(
                   pieces.buttonPosts(painted(rowOf(way.door.a)), way, layer);
               for (const { shaft } of landings) {
                 const sink = painted(stop(shaft));
-                pieces.landing(sink, shaft, deck, camera, layer);
+                pieces.landing(sink, shaft, deck, camera, layer, station);
                 pieces.callButton(sink, shaft, deck, layer);
               }
               for (const stair of flights)
                 pieces.flight(painted(stop(stair)), stair, camera, layer);
               for (const stair of wells)
-                pieces.well(painted(stop(stair)), stair, layer);
+                pieces.well(painted(stop(stair)), stair, layer, station);
+              for (const stair of pits.stairs)
+                pieces.stairPit(painted(stop(stair)), stair, camera, layer);
+              if (layer === "solid")
+                for (const shaft of pits.shafts)
+                  pieces.shaftPit(
+                    painted(stop(shaft)),
+                    shaft,
+                    deck,
+                    plan.deckPitchM,
+                    camera,
+                  );
               for (const { gate } of gates)
                 pieces.scanner(
                   painted(
@@ -773,7 +1019,14 @@ export function stationWaysKit(
                 pieces.portalHalf(sink, way, from, "signal");
           }
           for (const { shaft, called } of landings) {
-            pieces.landing(lamp("calm"), shaft, deck, camera, "signal");
+            pieces.landing(
+              lamp("calm"),
+              shaft,
+              deck,
+              camera,
+              "signal",
+              station,
+            );
             pieces.callButton(
               lamp(called ? "calm" : "go"),
               shaft,
@@ -880,4 +1133,52 @@ function dimmed(sink: StationSink, share: number): StationSink {
     glow: undefined,
     at: (...place) => dimmed(sink.at(...place), share),
   };
+}
+/** The same sink with less light the lower a thing stands: `share` of a height in
+ * the frame of the first sink. Glowing paint knows three strengths, then it is out. */
+function sinking(
+  sink: StationSink,
+  share: (z: number) => number,
+  up = 0,
+): StationSink {
+  const left = (z: number) => share(up + z);
+  return {
+    ...sink,
+    box: (slot, from, to, { shade = 1, skip } = {}) => {
+      const middle = left((from[2] + to[2]) / 2);
+      sink.box(fainter(slot, middle), from, to, {
+        shade: shade * middle,
+        skip,
+      });
+    },
+    plate: (slot, points, z, shade = 1) =>
+      sink.plate(fainter(slot, left(z)), points, z, shade * left(z)),
+    mesh: (part) => {
+      const { positions } = part,
+        count = positions.length / 3;
+      let sum = 0;
+      const shades = Array.from({ length: count }, (_, i) => {
+        const z = positions[i * 3 + 2]!;
+        sum += z;
+        return (part.shades?.[i] ?? 1) * left(z);
+      });
+      sink.mesh({
+        ...part,
+        slot: fainter(part.slot, left(count ? sum / count : 0)),
+        shades,
+      });
+    },
+    lamp: (at, watts, ...paint) =>
+      sink.lamp?.(at, watts * left(at[2]), ...paint),
+    glow: undefined,
+    at: (x, y, z = 0, turn) => sinking(sink.at(x, y, z, turn), share, up + z),
+  };
+}
+/** Glowing paint with this share of its light. */
+function fainter(slot: StationSlot, share: number): StationSlot {
+  const lamp = /^emit_[ab]/.exec(slot)?.[0] as "emit_a" | "emit_b" | undefined;
+  if (!lamp) return slot;
+  const steps = [lamp, `${lamp}_mid`, `${lamp}_low`, "dark"] as const,
+    fall = share > 0.7 ? 0 : share > 0.45 ? 1 : share > 0.15 ? 2 : 3;
+  return steps[Math.max(fall, steps.indexOf(slot as (typeof steps)[number]))]!;
 }

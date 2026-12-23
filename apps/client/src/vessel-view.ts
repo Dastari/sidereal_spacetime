@@ -1,18 +1,71 @@
 /** Request third person once when entry is accepted. Graphics installation gates
  * disclosure separately; the first ready frame must already have its final view.
- * Later ship edits preserve the player's chosen deck/flight preference. */
+ * Later ship edits preserve the player's chosen deck/flight preference. A step
+ * from a docked ship onto a station is an entry too: a station on foot has no
+ * outside view. */
 export function createDeckViewRestoration() {
-  let aboard = false;
-  return (acceptedKey: string | undefined): boolean | undefined => {
+  let aboard = false,
+    station: string | undefined;
+  return (
+    acceptedKey: string | undefined,
+    stationId?: string,
+  ): boolean | undefined => {
     if (acceptedKey === undefined) {
       aboard = false;
+      station = undefined;
       return false;
     }
-    const entering = !aboard;
+    const entering =
+      !aboard || (stationId !== undefined && stationId !== station);
     aboard = true;
+    station = stationId;
     return entering ? true : undefined;
   };
 }
+
+/** What the server says about the place somebody occupies. */
+export interface OutsideViewInput {
+  /** In the pilot seat of the ship. */
+  atHelm: boolean;
+}
+
+/** The places that show the outside view. Anywhere else one could not act on
+ * what it shows, nor move. Turret computers and the console of a station join
+ * this list later. */
+const OUTSIDE_VIEW_PLACES: readonly {
+  id: string;
+  occupied: (input: OutsideViewInput) => boolean;
+}[] = [{ id: "helm", occupied: ({ atHelm }) => atHelm }];
+
+export const allowsOutsideView = (input: OutsideViewInput) =>
+  OUTSIDE_VIEW_PLACES.some(({ occupied }) => occupied(input));
+
+/** Shown to anybody else who asks for the outside view. */
+export const OUTSIDE_VIEW_HINT = {
+  title: "Take the helm to see outside",
+  lines: [],
+  seconds: 4,
+};
+
+/** What a press on the view switch does, from any input. A spacewalker has one
+ * camera only: no deck to switch from, so nothing happens. */
+export function viewSwitch(input: {
+  canDeck: boolean;
+  blocked: boolean;
+  allowed: boolean;
+}): "switch" | "hint" | undefined {
+  if (!input.canDeck || input.blocked) return;
+  return input.allowed ? "switch" : "hint";
+}
+
+/** Whether the outside view has to close: its place was left, for any reason.
+ * Without an accepted deck (spacewalk, loading, disconnect) there is none to
+ * go back to; `createDeckViewRestoration` opens the next one. */
+export const closesOutsideView = (input: {
+  accepted: boolean;
+  deckView: boolean;
+  allowed: boolean;
+}) => input.accepted && !input.deckView && !input.allowed;
 
 /** ownEvaBody can clear before the separately filtered location/instance rows
  * arrive. Hold the camera across that interval, without claiming deck access. */

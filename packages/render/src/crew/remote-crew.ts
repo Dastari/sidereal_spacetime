@@ -1,3 +1,4 @@
+import { BODY_HEIGHT_M, MUZZLE_HEIGHT_M } from "@sidereal/sim/body";
 import type { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
@@ -15,6 +16,7 @@ import { castCharacterBeam } from "@sidereal/sim/combat-damage";
 import { setMeshRole } from "../mesh-roles";
 import { evaTetherMount } from "../eva/eva-tethers";
 import type { CrewAppearance } from "./appearance";
+import type { SeatContact } from "./seat-presentation";
 import { createVoxelCrewVisual } from "./voxel-crew";
 import type { VisorEvent } from "./crew-visor";
 import { createVoxelCrewOutfit } from "./voxel-crew-outfit";
@@ -26,6 +28,7 @@ import {
   CREW_LOD,
   type CrewLodTier,
 } from "../presentation-lod";
+import { createVaultRun, type AcceptedVault, type VaultRun } from "./vault-run";
 import type { VoxelCrewEva, VoxelCrewMotion } from "./voxel-crew-clips";
 import {
   createEvaBodyPresentation,
@@ -43,10 +46,13 @@ export interface RemoteCrewState {
   elevation: number;
   connected: boolean;
   sprinting: boolean;
+  /** Ducked behind cover, unless aiming. */
+  crouched?: boolean;
+  vault?: AcceptedVault;
   seated: boolean;
   /** Authored seat view direction from the admitted prefab (Babylon yaw). */
   seatFacing?: number;
-  seatContact?: { lift: number; lean: number; footSupport: number };
+  seatContact?: SeatContact;
   dead: boolean;
   aimActive: boolean;
   aimAngle: number;
@@ -61,6 +67,21 @@ export interface RemoteCrewState {
   /** Outside a ship (EVA, `visible_eva_bodies`): zero-g / maglock pose and heading. */
   eva?: VoxelCrewEva & { localHeading: number };
 }
+
+/** The body on its way over an obstacle instead of where the walk has it. */
+const across = <T extends { x: number; y: number }>(
+  walked: T,
+  over: ReturnType<VaultRun["frame"]>,
+): T =>
+  over
+    ? {
+        ...walked,
+        ...{ x: over.place.x, y: over.place.y },
+        yaw: over.yaw,
+        moving: false,
+        speed: 0,
+      }
+    : walked;
 
 /**
  * Skinned full-detail bodies drawn at once (nearest first). Every other body the server delivers
@@ -78,6 +99,7 @@ interface Entry {
   state: RemoteCrewState;
   motion: ReturnType<typeof createRemoteCrewMotion>;
   gait: ReturnType<typeof createCrewLocomotion>;
+  vault: VaultRun;
   /** Presentation tier (presentation-lod.ts); a marker body is still a drawn, perceived body. */
   tier: CrewLodTier;
   /** Marker tier: one instance of the shared low-poly body. */
@@ -326,6 +348,7 @@ export function createRemoteCrew(
       state,
       motion: createRemoteCrewMotion(),
       gait: createCrewLocomotion(),
+      vault: createVaultRun(),
       tier,
       generation: 0,
       appearanceKey: "",
@@ -443,10 +466,15 @@ export function createRemoteCrew(
       };
       for (const entry of entries.values()) {
         const { crew, state } = entry;
+        const from = entry.motion.last;
+        entry.vault.accept(state.vault, from ?? { x: NaN, y: NaN });
+        const over =
+          state.seated || state.dead ? undefined : entry.vault.frame(dt);
+        const aimActive = state.aimActive && !over;
         const pose = {
           seated: state.seated,
           dead: state.dead,
-          aimActive: state.aimActive,
+          aimActive,
           aimAngle: state.aimAngle,
           // Same seat facing rule as the local character (seats face the aisle).
           seatFacing:
@@ -457,7 +485,7 @@ export function createRemoteCrew(
           // Marker tier: position and facing only; lying down when dead.
           marker.setEnabled(visible && entry.motion.ready);
           if (!visible || !entry.motion.ready) continue;
-          const d = grounded(entry.motion.sample(t, pose));
+          const d = grounded(across(entry.motion.sample(t, pose), over));
           if (!d) {
             marker.setEnabled(false);
             continue;
@@ -479,17 +507,18 @@ export function createRemoteCrew(
         crew.root.setEnabled(visible);
         entry.label?.setEnabled(visible);
         if (!visible) continue;
-        const d = grounded(entry.motion.sample(t, pose));
+        const d = grounded(across(entry.motion.sample(t, pose), over));
         if (!d) {
           crew.root.setEnabled(false);
           entry.label?.setEnabled(false);
           continue;
         }
-        crew.setSeatContact(state.seated ? state.seatContact : undefined);
+        const seat = state.seated ? state.seatContact : undefined;
+        crew.setSeatContact(seat && !seat.use ? seat : undefined);
         crew.root.position.set(
-          d.x,
-          d.z + (state.seated ? (state.seatContact?.lift ?? 0) : 0),
-          -d.y,
+          seat?.at?.x ?? d.x,
+          d.z + (seat?.lift ?? 0),
+          -(seat?.at?.y ?? d.y),
         );
         crew.root.rotation.y = d.yaw;
         if (state.eva) {
@@ -520,9 +549,12 @@ export function createRemoteCrew(
           speed: state.eva ? undefined : gait.speed,
           moving: state.eva ? state.eva.walking : d.moving,
           travelYaw: d.travelYaw,
-          seated: state.seated,
+          crouching: !!state.crouched && !state.aimActive && !state.eva,
+          vault: over?.shown,
+          seated: state.seated && !seat?.use,
+          use: seat?.use,
           sprinting: state.sprinting && d.moving,
-          combat: state.aimActive,
+          combat: aimActive,
           secondaryHandOccupied: state.secondaryHandOccupied,
           dead: state.dead,
           reducedMotion,
@@ -561,6 +593,14 @@ export function createRemoteCrew(
       const e = entries.get(id);
       return e?.crew ? { crew: e.crew, held: e.held } : undefined;
     },
+    /** Where everybody is drawn, in the frame of the ship or station. */
+    standing(): { id: string; x: number; y: number; z: number }[] {
+      return [...entries].flatMap(([id, { state, motion }]) =>
+        motion.last && !state.eva
+          ? [{ id, x: motion.last.x, y: motion.last.y, z: motion.last.z }]
+          : [],
+      );
+    },
     tetherMount(id: string, out: Vector3) {
       const entry = entries.get(id);
       if (!entry?.state.eva) return false;
@@ -573,7 +613,8 @@ export function createRemoteCrew(
     },
     /**
      * Beam clip matching the server's character test (connected, alive bodies as 0.3 m discs at
-     * their displayed position): the local laser sight stops at a crewmate like the shot will.
+     * their displayed position): the local laser sight stops at a crewmate like the shot will,
+     * and passes over one who is crouched below it.
      */
     beamClip(origin: Vector3, direction: Vector3, range: number) {
       const inverse = Matrix.Invert(shipRoot.computeWorldMatrix(true));
@@ -583,13 +624,25 @@ export function createRemoteCrew(
       if (horizontal < 1e-6) return undefined;
       const targets = [...entries.entries()]
         .filter(([, e]) => e.state.connected && !e.state.dead && e.motion.last)
-        .map(([id, e]) => ({ id, x: e.motion.last!.x, y: e.motion.last!.y }));
+        .map(([id, e]) => ({
+          id,
+          x: e.motion.last!.x,
+          y: e.motion.last!.y,
+          topM:
+            BODY_HEIGHT_M[
+              e.state.crouched && !e.state.aimActive ? "crouched" : "standing"
+            ] +
+            e.motion.last!.z -
+            (o.y - MUZZLE_HEIGHT_M),
+        }));
       if (!targets.length) return undefined;
       const hit = castCharacterBeam(
         [o.x, -o.z],
         Math.atan2(d.x, -d.z),
         range * horizontal,
         targets,
+        undefined,
+        d.y / horizontal,
       );
       return hit ? hit.distanceM / horizontal : undefined;
     },

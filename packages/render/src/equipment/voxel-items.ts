@@ -22,8 +22,9 @@ import {
 } from "@sidereal/content/crew-items";
 import { setMeshRole } from "../mesh-roles";
 import { bindPoseEquipment } from "./pose-anchors";
-import { CREW_STUDY, crewStudyUrl } from "@sidereal/content/crew-study";
+import { crewStudyItem, crewStudyUrl } from "@sidereal/content/crew-study";
 import { handheldPalette, styleHandheld } from "./handheld-style";
+import { paintGunPattern } from "./gun-pattern";
 import { studyMaterials } from "../crew/crew-study-materials";
 
 /** Socket.hand.R item rotation: convert the catalog's Blender axes to glTF (x, z, -y). */
@@ -51,8 +52,7 @@ export async function createVoxelItemVisual(
   options: VoxelItemVisualOptions = {},
 ) {
   const item = crewItem(itemId);
-  const studyKey = `item.${item.id === "medkit" ? "med_kit" : item.id.replace(/-/g, "_")}`;
-  const studyItem = CREW_STUDY.items[studyKey];
+  const studyItem = crewStudyItem(item);
   if (!studyItem) throw new Error(`No model for ${item.id}`);
   const container = await SceneLoader.LoadAssetContainerAsync(
     "",
@@ -66,7 +66,7 @@ export async function createVoxelItemVisual(
       setPbrLightBudget(material, GAME_PBR_LIGHT_LIMIT);
   const registry = studyMaterials(
     container.materials,
-    handheldPalette(item),
+    handheldPalette(item, item.look ? studyItem.palette : undefined),
     studyItem.families,
   );
   const root = new TransformNode(`crew-item-placement:${item.id}`, scene);
@@ -75,6 +75,7 @@ export async function createVoxelItemVisual(
     root.rotationQuaternion = options.localRotation.clone();
   container.addAllToScene();
   styleHandheld(container, item);
+  paintGunPattern(item, container.meshes);
   for (const mesh of container.meshes) setMeshRole(mesh, "equipment");
   // An item under a crew glTF socket already inherits the crew handedness conversion.
   for (const node of container.rootNodes)

@@ -140,6 +140,7 @@ import {
   drawStationLiftPanel,
   drawStationStaffButton,
   drawStationWayNotice,
+  stationWayNotice,
   stationLiftPanelHeight,
   type StationLiftPanelState,
   type StationStaffControl,
@@ -307,9 +308,14 @@ export type GameUIState = {
   };
   objectMenuAt?: { x: number; y: number };
   interactionPrompt?: string;
+  /** Another way to use the same thing: to sit on a bed instead of lying down. */
+  otherPrompt?: string;
+  /** Something chest-high stands before the player, with free floor behind it. */
+  vaultPrompt?: boolean;
   /** On a station: the panel of the lift the player stands in. */
   stationLift?: StationLiftPanelState;
-  /** On a station: why the door or gate in front stays shut. */
+  /** On a station: why the door or gate in front stays shut. At the helm: that
+   * a station holds this ship for an attacker. */
   stationNotice?: StationWayNotice;
   /** On a station, for its staff: the lock or gate in reach. */
   stationStaff?: StationStaffControl;
@@ -410,6 +416,10 @@ export type GameUIActions = FireActions &
     inventory?: InventoryActions;
     objectDetails?: ObjectDetailsActions;
     interact?: () => void;
+    /** What `otherPrompt` offers. */
+    interactOther?: () => void;
+    /** Over what stands in the way. */
+    vault?: () => void;
     chooseLiftDeck?: (liftId: string, deck: number) => void;
     /** Staff lock a door or close a gate, or give it free. */
     setStationLock?: (control: StationStaffControl, shut: boolean) => void;
@@ -789,7 +799,7 @@ export function createGameUI(
     }
     if (!state.hasActor || !state.connected || !inventory || !state.inventory)
       return false;
-    if ((code === "KeyI" || code === "KeyC") && !menu) {
+    if ((code === "KeyI" || code === "KeyU") && !menu) {
       inventory.toggle(code === "KeyI" ? "inventory" : "character");
       actions.sound?.(inventory.isOpen() ? "open" : "close");
       return true;
@@ -993,7 +1003,11 @@ export function createGameUI(
       ";" +
       reticleRevision(framed, ui.width, ui.height) +
       ";" +
-      edge.map((p) => Math.round(p.x) + "," + Math.round(p.y)).join("|");
+      edge.map((p) => Math.round(p.x) + "," + Math.round(p.y)).join("|") +
+      // The seconds of a station's warning.
+      (state.stationNotice?.kind === "attacker"
+        ? stationWayNotice(state.stationNotice).text
+        : "");
     if (showHatches())
       return cue + hatchRevision(actions.hatchGuidance?.() ?? []);
     if (menu || kitGallery.isOpen() || actions.readService?.()) return "";
@@ -1074,7 +1088,7 @@ export function createGameUI(
       close: setMenu,
       sound: () => actions.sound?.("click"),
       commands: [
-        command("character", "Character", "user", "C", windows, () =>
+        command("character", "Character", "user", "U", windows, () =>
           inventory?.toggle("character"),
         ),
         command("inventory", "Inventory", "backpack", "I", windows, () =>
@@ -1100,7 +1114,7 @@ export function createGameUI(
         ),
         command(
           "view",
-          state.interior ? "Flight view" : "Deck view",
+          state.interior ? "Outside view" : "Deck view",
           state.interior ? "ship" : "layers",
           "Tab",
           !state.eva,
@@ -1512,6 +1526,8 @@ export function createGameUI(
       showStatus &&
       state.vitals?.state !== "dead" &&
       !!(state.interactionPrompt || state.nearStation || state.seated);
+    const vaulting =
+      showStatus && state.vitals?.state !== "dead" && !!state.vaultPrompt;
     const status = playerStatusRect(w, h, shipContext);
     const { interaction, weapon, airlock } = contextHudRects(
       w,
@@ -1681,6 +1697,41 @@ export function createGameUI(
             description: prompt === "Exit" ? "Leave seat" : undefined,
           },
         );
+      // Above the key prompt, or in its place when there is none.
+      let above = prompt ? 1 : 0;
+      const offer = (
+        id: string,
+        label: string,
+        hint: string,
+        action: () => void,
+      ) => {
+        const wide = buttonWidth(ui, label, { hint });
+        drawButton(
+          ui,
+          id,
+          label,
+          {
+            x: interaction.x + interaction.w - wide,
+            y: interaction.y - above++ * (interaction.h + 6),
+            w: wide,
+            h: interaction.h,
+          },
+          action,
+          {
+            hint,
+            align: "center",
+            fontSize: 16,
+            disabled: !state.connected,
+            reason: "Waiting for the connection.",
+          },
+        );
+      };
+      if (prompt && state.otherPrompt)
+        offer("other", state.otherPrompt, "X", () =>
+          currentActions.interactOther?.(),
+        );
+      if (vaulting)
+        offer("vault", "Climb over", "Space", () => currentActions.vault?.());
     }
     if (medkit)
       drawMedkitHud(ui, weapon, state.inventory?.medkit, {

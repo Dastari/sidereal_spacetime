@@ -1,8 +1,11 @@
 import { expect, test } from "vitest";
 import {
+  allowsOutsideView,
   assignmentPresentation,
   awaitingDeckPresentation,
+  closesOutsideView,
   createDeckViewRestoration,
+  viewSwitch,
 } from "./vessel-view";
 test("requests deck before graphics install, so the first ready frame has its final view", () => {
   const restore = createDeckViewRestoration();
@@ -39,6 +42,44 @@ test("preserves flight preference across an aboard document rebuild but restores
   expect(restore(undefined)).toBe(false);
   expect(restore("return")).toBe(true);
   expect(restore("return")).toBeUndefined();
+});
+test("stepping onto a station puts back the deck view; the way back to the ship keeps it", () => {
+  const restore = createDeckViewRestoration();
+  expect(restore("ship")).toBe(true);
+  // The pilot looks outside, gets up and walks over: no gap between the two.
+  expect(restore("station", "keystone")).toBe(true);
+  expect(restore("station, more of it", "keystone")).toBeUndefined();
+  expect(restore("ship")).toBeUndefined();
+  expect(restore("station", "keystone")).toBe(true);
+  expect(restore("other", "outpost")).toBe(true);
+});
+test("the view switch works at the helm and gives a hint anywhere else aboard", () => {
+  const helm = { canDeck: true, blocked: false, allowed: true };
+  expect(viewSwitch(helm)).toBe("switch");
+  expect(viewSwitch({ ...helm, allowed: false })).toBe("hint");
+  // canDeck is false for a spacewalker, who keeps the one camera they can move in.
+  for (const allowed of [false, true]) {
+    expect(viewSwitch({ ...helm, allowed, blocked: true })).toBeUndefined();
+    expect(viewSwitch({ ...helm, allowed, canDeck: false })).toBeUndefined();
+  }
+});
+test("only the helm shows the outside view today", () => {
+  expect(allowsOutsideView({ atHelm: true })).toBe(true);
+  // On foot in a ship, in a passenger seat, on a station.
+  expect(allowsOutsideView({ atHelm: false })).toBe(false);
+});
+test("leaving the helm closes the outside view, a spacewalk keeps its camera", () => {
+  const flying = { accepted: true, deckView: false, allowed: true };
+  expect(closesOutsideView(flying)).toBe(false);
+  // Stood up, lost the seat or died; also after boarding a station.
+  expect(closesOutsideView({ ...flying, allowed: false })).toBe(true);
+  expect(closesOutsideView({ ...flying, allowed: false, deckView: true })).toBe(
+    false,
+  );
+  // Outside the ship, or not connected: no deck to go back to.
+  expect(
+    closesOutsideView({ ...flying, allowed: false, accepted: false }),
+  ).toBe(false);
 });
 test("revoked pending entry cannot restore a later exterior assembly", () => {
   const restore = createDeckViewRestoration();

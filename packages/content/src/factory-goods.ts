@@ -22,6 +22,10 @@ export const FACTORY_GOODS_DEFINITIONS: readonly InventoryDefinition[] =
   Object.freeze([
     goods("iron-ore", "Iron ore", "Smelted into iron ingots"),
     goods("iron-ingot", "Iron ingot", "Metal for parts"),
+    goods("copper-ore", "Copper ore", "Smelted into copper cathodes"),
+    goods("copper-cathode", "Copper cathode", "Pure copper for wiring"),
+    goods("nickel-ore", "Nickel ore", "Smelted into nickel ingots"),
+    goods("nickel-ingot", "Nickel ingot", "Metal for tough alloys"),
   ]);
 export const FACTORY_GOODS_IDS: readonly string[] = Object.freeze(
   FACTORY_GOODS_DEFINITIONS.map(({ id }) => id),

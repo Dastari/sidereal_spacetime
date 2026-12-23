@@ -93,6 +93,21 @@ const linear = (hex: string) => {
   return [c.r, c.g, c.b] as const;
 };
 
+/** The colour each vertex has from the strip, linear. */
+function paintOf(mesh: Mesh, albedo: Uint8Array) {
+  const uvs = mesh.getVerticesData("uv") ?? [],
+    out = new Float32Array(mesh.getTotalVertices() * 4).fill(1);
+  for (let i = 0; i < uvs.length / 2; i++) {
+    const slot = Math.min(
+      PAINT_SLOTS.length - 1,
+      Math.max(0, Math.floor(uvs[i * 2]! * PAINT_SLOTS.length)),
+    );
+    for (let k = 0; k < 3; k++)
+      out[i * 4 + k] = (albedo[slot * 4 + k]! / 255) ** 2.2;
+  }
+  return out;
+}
+
 type BatchKind = "body" | "light" | "line" | "pool";
 interface Batch {
   mesh: Mesh;
@@ -107,11 +122,20 @@ interface Shape {
 }
 interface Kit {
   model: DroneModel;
+  /** Its strip of colours, one for each paint slot. */
+  albedo: Uint8Array;
   bodies: (Shape | undefined)[];
   lights: (Shape | undefined)[];
   /** World matrix of each part of the drone being placed. */
   at: Matrix[];
   dispose(): void;
+}
+/** One part of a drone where it is drawn now. */
+export interface DronePart {
+  mesh: Mesh;
+  instance: Matrix;
+  /** Colour of each vertex, linear, four numbers. */
+  paint: Float32Array;
 }
 export interface StationDronesOptions {
   /** Address of an exported model. Plain grey stand-ins without it. */
@@ -145,6 +169,33 @@ export function createStationDrones(
     pool: Batch | undefined,
     lamps: ReturnType<typeof createSignalBars> | undefined;
   let bars: SignalBar[] = [];
+  /** Drones somebody looks at, with the place of each of their parts. */
+  const watched = new Map<
+    string,
+    { kit?: Kit; parts: DronePart[]; at: Matrix[]; asked: boolean }
+  >();
+  function watchedOf(p: DronePose, kit: Kit) {
+    const seen = watched.get(p.id);
+    if (!seen) return undefined;
+    if (seen.kit !== kit) {
+      seen.kit = kit;
+      seen.at = kit.model.parts.map(() => new Matrix());
+      seen.parts = kit.bodies.flatMap((shape, i) =>
+        shape
+          ? [
+              {
+                mesh: shape.near.mesh,
+                instance: seen.at[i]!,
+                paint: paintOf(shape.near.mesh, kit.albedo),
+              },
+            ]
+          : [],
+      );
+    }
+    // A part that came off is nowhere.
+    for (const m of seen.at) Matrix.ScalingToRef(0, 0, 0, m);
+    return seen;
+  }
 
   const plain = (name: string, alpha = 1) => {
     const m = new StandardMaterial(name, scene);
@@ -190,7 +241,7 @@ export function createStationDrones(
     m.metallic = 0.05;
     m.roughness = 0.5;
     if (theme?.pattern) new PatternPaint(m, theme.pattern);
-    return m;
+    return { material: m, albedo };
   }
   function batch(
     name: string,
@@ -221,7 +272,7 @@ export function createStationDrones(
   }
   function build(type: DroneType, model: DroneModel, faction: string): Kit {
     glow ??= plain("station-drone-light");
-    const material = paint(type, faction),
+    const { material, albedo } = paint(type, faction),
       theme = droneTheme(faction);
     // Four lift fans of one drone are one mesh, drawn once.
     const keyOf = (data: VertexData) =>
@@ -269,6 +320,7 @@ export function createStationDrones(
       lamps = make("light");
     return {
       model,
+      albedo,
       bodies,
       lights: lamps,
       at: model.parts.map(() => new Matrix()),
@@ -325,7 +377,8 @@ export function createStationDrones(
   }
   function place(p: DronePose) {
     const kit = kitOf(p.type, p.paint),
-      { parts, muzzle } = kit.model;
+      { parts, muzzle } = kit.model,
+      seen = watchedOf(p, kit);
     // Nose down, right side down, then the clockwise turn, seen from above.
     Matrix.RotationXToRef(-p.pitch, root);
     Matrix.RotationZToRef(-p.roll, other);
@@ -355,6 +408,7 @@ export function createStationDrones(
         (tags.includes("wreck") && p.wreck) ||
         (tags.includes("guard") && !p.guarded);
       if (gone) return;
+      seen?.at[i]!.copyFrom(at);
       const body = kit.bodies[i],
         lamp = kit.lights[i];
       if (body) put(level(body), at, shine, shine, shine);
@@ -488,6 +542,9 @@ export function createStationDrones(
       floorM = view.floorM ?? 0;
       far = !!view.far;
       for (const b of batches()) b.count = 0;
+      for (const [id, seen] of watched)
+        if (seen.asked) seen.asked = false;
+        else watched.delete(id);
       const poses = (shown = motion.step(rows, now, dt));
       bars = [];
       for (const p of poses) place(p);
@@ -546,8 +603,17 @@ export function createStationDrones(
         },
       };
     },
-    /** Free distance along a level ray in the station frame, for an aim line. */
-    beam(x: number, y: number, dx: number, dy: number, range: number) {
+    /** Free distance over the ground along a ray in the station frame, for an
+     * aim line. `z` and `rise`: its height, and how much it climbs a metre. */
+    beam(
+      x: number,
+      y: number,
+      dx: number,
+      dy: number,
+      range: number,
+      z?: number,
+      rise = 0,
+    ) {
       let best: number | undefined;
       for (const p of shown) {
         if (p.wreck) continue;
@@ -556,9 +622,50 @@ export function createStationDrones(
           r = DRONES[p.type].radiusM;
         if (along <= 0 || off >= r) continue;
         const hit = along - Math.sqrt(r * r - off * off);
+        // Over or under it, by the same measure as the server.
+        if (
+          z !== undefined &&
+          Math.abs(z + rise * (hit + r) - p.z) > reachUp(p)
+        )
+          continue;
         if (hit < (best ?? range)) best = Math.max(0, hit);
       }
       return best;
+    },
+    /** The drone under the cursor's ray and the way to its middle, so that a
+     * shot which goes that far has met it. `z` from the floor. */
+    cursor(
+      [x, y, z]: readonly [number, number, number],
+      [dx, dy, dz]: readonly [number, number, number],
+    ) {
+      const flat = dx * dx + dy * dy;
+      let best: { id: string; at: number } | undefined;
+      if (flat < 1e-9) return best;
+      for (const p of shown) {
+        if (p.wreck) continue;
+        const at = ((p.x - x) * dx + (p.y - y) * dy) / flat;
+        if (
+          at > 0 &&
+          at < (best?.at ?? Infinity) &&
+          Math.hypot(x + dx * at - p.x, y + dy * at - p.y) <
+            DRONES[p.type].radiusM &&
+          Math.abs(z + dz * at - p.z) <= reachUp(p)
+        )
+          best = { id: p.id, at };
+      }
+      return best;
+    },
+    /** The parts of one drone, kept where they are drawn, for its outline: the
+     * same list until its model changes. Undefined before it is drawn the next
+     * time and once it is gone. Ask in every frame to keep it. */
+    parts(id: string): readonly DronePart[] | undefined {
+      const seen = watched.get(id);
+      if (seen) seen.asked = true;
+      else if (shown.some((p) => p.id === id))
+        watched.set(id, { parts: [], at: [], asked: true });
+      return seen?.kit && shown.some((p) => p.id === id)
+        ? seen.parts
+        : undefined;
     },
     /** Load every type now, for a loading screen or a review. */
     prepare: () => {
@@ -579,4 +686,6 @@ export function createStationDrones(
     },
   };
 }
+/** Half the height at which a shot still meets a drone. */
+const reachUp = ({ type }: DronePose) => DRONES[type].halfHeightM + 0.1;
 export type StationDrones = ReturnType<typeof createStationDrones>;

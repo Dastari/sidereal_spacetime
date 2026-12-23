@@ -30,7 +30,7 @@ import {
   pinNewInteractionObject,
 } from "./interaction-definitions";
 import {
-  prefabBedsOfDocument,
+  prefabSeatsOfDocument,
   prefabBedTransitionFrame,
   qualifyPrefabBed,
   type PrefabSeatDefinition,
@@ -41,6 +41,7 @@ import {
   type DeckCollisionFrame,
 } from "@sidereal/sim/construction-collision";
 import { constructionCollision } from "./construction-doors";
+import { ownStationSeat } from "./station-seats";
 import { stableStringify } from "@sidereal/sim/layout-geometry";
 
 /** Private binding only. Canonical interaction state and unique seat occupancy
@@ -92,18 +93,27 @@ const approach = (
   sourceId: string,
   definition: (typeof LAB_INTERACTIONS)[number] | PrefabSeatDefinition,
 ) => [definition.approachX, definition.approachY] as const;
-const prefabBed = (
-  definition: (typeof LAB_INTERACTIONS)[number] | PrefabSeatDefinition,
-) => "obstacleId" in definition;
-const hasBedGear = (ctx: ReadContext, characterId: string) =>
-  [...ctx.db.inventoryItem.by_character.filter(characterId)].some(
-    (item) => item.equipmentSlot === "back" || item.equipmentSlot === "belt",
-  );
+/** Who is on this place, or on one that needs a cushion of it. */
+function seatedOn(
+  ctx: ReadContext,
+  instanceId: string,
+  objectId: string,
+  definition: object,
+) {
+  const { shares = [] } = definition as Partial<PrefabSeatDefinition>;
+  for (const id of [
+    objectId,
+    ...shares.map((place) => `${instanceId}:seat:${place}`),
+  ]) {
+    const seat = ctx.db.couchSeat.objectId.find(id);
+    if (seat) return seat;
+  }
+}
 function qualified(ctx: ReadContext, binding: ConstructionInteractionBinding) {
   const instance = ctx.db.constructionInstance.id.find(binding.instanceId),
     object = ctx.db.interactionObject.id.find(binding.objectId),
     definition = binding.sourceId.startsWith("prefab:")
-      ? prefabBedsOfDocument(
+      ? prefabSeatsOfDocument(
           instance?.documentJson ?? "{}",
           furnishingState(ctx.db, binding.instanceId).overrides,
         ).find((d) => d.placementId === binding.sourceId)
@@ -147,38 +157,6 @@ function qualified(ctx: ReadContext, binding: ConstructionInteractionBinding) {
   if (!canOccupyDeck(frame, loc(binding, ...point), 0.3))
     throw new SenderError("Interaction approach has no standing support");
   return { instance, object, definition, frame, approach: point };
-}
-/** All equip routes use this current server-owned seat/source qualification. */
-export function requireBedEquipmentClearance(
-  ctx: ReadContext,
-  characterId: string,
-) {
-  const seat = ctx.db.couchSeat.characterId.find(characterId);
-  if (!seat) return;
-  const binding = ctx.db.constructionInteractionBinding.objectId.find(
-    seat.objectId,
-  );
-  if (!binding) {
-    // Bed IDs are server-created; legacy lab couches have no construction binding.
-    if (seat.objectId.includes(":seat:prefab:"))
-      throw new SenderError(
-        "Leave unsupported seat before equipping bed-restricted gear",
-      );
-    return;
-  }
-  if (!binding.sourceId.startsWith("prefab:")) return;
-  let definition: ReturnType<typeof qualified>["definition"];
-  try {
-    definition = qualified(ctx, binding).definition;
-  } catch {
-    throw new SenderError(
-      "Leave unsupported seat before equipping bed-restricted gear",
-    );
-  }
-  if (prefabBed(definition))
-    throw new SenderError(
-      "Stand from bed before equipping back gear or an equipment belt",
-    );
 }
 const clearInput = (
   ctx: ConstructionInteractionContext,
@@ -232,12 +210,10 @@ function unobstructed(
 function seatTransitionFrame(
   frame: DeckCollisionFrame,
   binding: ConstructionInteractionBinding,
+  definition: (typeof LAB_INTERACTIONS)[number] | PrefabSeatDefinition,
 ): DeckCollisionFrame {
-  if (binding.sourceId.startsWith("prefab:"))
-    return prefabBedTransitionFrame(
-      frame,
-      `prefab-${binding.sourceId.slice(7)}`,
-    );
+  if ("obstacleId" in definition)
+    return prefabBedTransitionFrame(frame, definition.obstacleId);
   const own = frame.obstacles.filter((o) =>
     o.id.startsWith(binding.placedObjectId + ":"),
   );
@@ -302,9 +278,25 @@ export function releaseConstructionSeat(
   try {
     q = qualified(ctx, binding);
   } catch {
-    return { handled: true, released: false };
+    // Without support a leaver waits in the seat. Who asks to stand, or sits on
+    // something that has changed, stands where they are: a body inside furniture
+    // can always walk out.
+    if (
+      reason !== "stand" &&
+      ctx.db.constructionInstance.id.find(binding.instanceId)?.revision ===
+        binding.instanceRevision
+    )
+      return { handled: true, released: false };
+    ctx.db.couchSeat.characterId.delete(characterId);
+    ctx.db.constructionInteractionBinding.objectId.update({
+      ...binding,
+      recoveryRequested: false,
+      recoveryReason: "",
+    });
+    clearInput(ctx, characterId);
+    return { handled: true, released: true };
   }
-  const exitFrame = seatTransitionFrame(q.frame, binding);
+  const exitFrame = seatTransitionFrame(q.frame, binding, q.definition);
   const candidates: [number, number][] = [];
   for (const [dx, dy] of [
     [0, 0],
@@ -404,7 +396,7 @@ export function interactWithConstructionObject(
       actor.shipId === instance.id &&
       visit.deckId === instance.spawnDeckId
     ) {
-      const definition = prefabBedsOfDocument(
+      const definition = prefabSeatsOfDocument(
         instance.documentJson,
         furnishingState(ctx.db, instance.id).overrides,
       ).find((d) => `${instance.id}:seat:${d.placementId}` === args.objectId);
@@ -440,9 +432,13 @@ export function interactWithConstructionObject(
     throw new SenderError(
       "Accepted instance/deck interaction location required",
     );
+  const ownSeat = ctx.db.couchSeat.characterId.find(actor.id);
+  if (args.action === "stand" && ownSeat?.objectId === args.objectId) {
+    releaseConstructionSeat(ctx, actor.id, "stand");
+    return true;
+  }
   const q = qualified(ctx, binding),
-    ownSeat = ctx.db.couchSeat.characterId.find(actor.id),
-    occupied = ctx.db.couchSeat.objectId.find(args.objectId);
+    occupied = seatedOn(ctx, q.instance.id, args.objectId, q.definition);
   if (!/^[A-Za-z0-9_-]{1,96}$/.test(args.operationId))
     throw new SenderError("Invalid operation ID");
   const request = JSON.stringify({
@@ -491,19 +487,9 @@ export function interactWithConstructionObject(
     occupied?.characterId === actor.id,
     interactionRules(ctx.db, q.object.id, q.definition.kind),
   );
-  if (
-    args.action === "sit" &&
-    prefabBed(q.definition) &&
-    hasBedGear(ctx, actor.id)
-  )
-    throw new SenderError(
-      "Stow back gear and equipment belt before sitting on a bed",
-    );
-  if (args.action === "stand") {
-    if (ownSeat?.objectId !== args.objectId)
-      throw new SenderError("Own occupied seat required");
-    releaseConstructionSeat(ctx, actor.id, "stand");
-  } else {
+  if (args.action === "stand")
+    throw new SenderError("Own occupied seat required");
+  else {
     if (
       ownSeat ||
       ctx.db.station.shipId.find(actor.shipId)?.occupantId === actor.id
@@ -516,7 +502,7 @@ export function interactWithConstructionObject(
     if (args.action === "sit") {
       if (!freeExit(ctx, actor.id, binding, q.frame, q.approach))
         throw new SenderError("Seat approach is occupied");
-      const seatFrame = seatTransitionFrame(q.frame, binding);
+      const seatFrame = seatTransitionFrame(q.frame, binding, q.definition);
       if (
         !canOccupyDeck(
           seatFrame,
@@ -574,7 +560,7 @@ export function interactWithConstructionObject(
 }
 
 // Only reuse geometry for identical serialized inputs. Permissions, reach,
-// supported approaches, occupancy and gear remain live on every view read.
+// supported approaches and occupancy remain live on every view read.
 const bedLayouts = new Map<
   string,
   {
@@ -595,7 +581,7 @@ function viewBeds(
     prior.furnishings === state.overridesJson
   )
     return prior.beds;
-  const beds = prefabBedsOfDocument(instance.documentJson, state.overrides);
+  const beds = prefabSeatsOfDocument(instance.documentJson, state.overrides);
   if (bedLayouts.size >= 16) bedLayouts.clear();
   bedLayouts.set(instance.id, {
     document: instance.documentJson,
@@ -643,8 +629,9 @@ export function constructionInteractionView(ctx: ReadContext) {
     if (binding.deckId !== visit.deckId) return [];
     try {
       const q = qualified(ctx, binding),
-        seat = ctx.db.couchSeat.objectId.find(binding.objectId),
-        seatedByYou = seat?.characterId === actor.id;
+        seat = seatedOn(ctx, instance.id, binding.objectId, q.definition),
+        seatedByYou =
+          seat?.characterId === actor.id && seat.objectId === binding.objectId;
       return [
         {
           id: binding.objectId,
@@ -658,11 +645,7 @@ export function constructionInteractionView(ctx: ReadContext) {
           localX: q.definition.x,
           localY: q.definition.y,
           revision: q.object.revision,
-          enabled:
-            q.object.enabled &&
-            (seatedByYou ||
-              !prefabBed(q.definition) ||
-              !hasBedGear(ctx, actor.id)),
+          enabled: q.object.enabled,
           occupied: !!seat,
           seatedByYou,
           reachable:
@@ -691,7 +674,6 @@ export function constructionInteractionView(ctx: ReadContext) {
   const definitions = viewBeds(ctx, instance);
   if (!definitions.length) return registered;
   const frame = constructionCollision(ctx, instance, visit.deckId);
-  let geared: boolean | undefined;
   const beds = definitions.flatMap((definition) => {
     const id = `${instance.id}:seat:${definition.placementId}`;
     if (
@@ -714,8 +696,8 @@ export function constructionInteractionView(ctx: ReadContext) {
         localX: definition.x,
         localY: definition.y,
         revision: 1n,
-        enabled: !(geared ??= hasBedGear(ctx, actor.id)),
-        occupied: false,
+        enabled: true,
+        occupied: !!seatedOn(ctx, instance.id, id, definition),
         seatedByYou: false,
         reachable:
           canInteract &&
@@ -723,6 +705,8 @@ export function constructionInteractionView(ctx: ReadContext) {
             actor.localX - definition.x,
             actor.localY - definition.y,
           ) <= DEFAULT_INTERACTION_REACH_M &&
+          // Whoever sits or lies has no floor to start from.
+          canOccupyDeck(frame, loc(binding, actor.localX, actor.localY), 0.3) &&
           unobstructed(
             frame,
             binding,
@@ -747,17 +731,14 @@ export const constructionSeatProjection = t.row("OwnConstructionSeatStatus", {
 /** Accepted own pose only. No full instance document, equipment list, inventory,
  * material, model URL, names or capability is retained by this egress projection. */
 export function ownConstructionSeat(ctx: ReadContext) {
+  const station = ownStationSeat(ctx);
+  if (station.length) return station;
   const actor = actorFor(ctx),
     seat = actor && ctx.db.couchSeat.characterId.find(actor.id),
     binding =
       seat &&
       ctx.db.constructionInteractionBinding.objectId.find(seat.objectId);
   if (!actor?.connected || !binding || !scope(ctx, actor, binding)) return [];
-  try {
-    qualified(ctx, binding);
-  } catch {
-    return [];
-  }
   return [
     {
       characterId: actor.id,

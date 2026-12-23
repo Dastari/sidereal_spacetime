@@ -27,6 +27,7 @@ export interface FactoryLineRow {
   stockJson: string;
   savedMicros: bigint;
   cratesJson: string;
+  mayOrder: boolean;
 }
 
 const MINUTE_TICKS = 1200;
@@ -37,6 +38,7 @@ const picture = ({ state }: Floor) =>
     state.powered,
     state.broken,
     state.plants,
+    state.orders,
     state.belts.loads.map((load) => load?.product),
   ]);
 

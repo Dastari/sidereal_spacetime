@@ -41,6 +41,7 @@ import type {
   ScopedTransferRequest,
 } from "@sidereal/sim/scoped-inventory";
 import { parseContainerSlotPolicy } from "@sidereal/sim/inventory-slot-policy";
+import { isRackContainer } from "@sidereal/sim/station-racks";
 import {
   STATION_HOSTING_LIMITS,
   canAccessStationRoom,
@@ -55,7 +56,6 @@ import {
   type StationContainerTransferPolicy,
   type StationRoomAccessPolicy,
 } from "@sidereal/sim/station-hosting";
-import { requireBedEquipmentClearance } from "./construction-interactions";
 import { requireItemLevel, settleWornHealth } from "./item-gear";
 import { bindPickedUp, bindWorn, requireBoundMove } from "./item-binding";
 import {
@@ -65,11 +65,13 @@ import {
 import { constructionCollision } from "./construction-doors";
 import { createConstructionStandingSupport } from "./construction-standing-support";
 import { clearAim } from "./combat";
+import { isAirUnsafe } from "./compartment-pressure";
 import { recordItemMove } from "./lifecycle";
 import { itemDefinitions } from "./item-definitions";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { requireGame } from "./auth";
 import { beforeCrateChange } from "./factory-lines";
+import { rackContents, rackInReach, settleRacks } from "./station-racks";
 import { stationCargo } from "./station-visit";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -231,6 +233,14 @@ export function readCargoBase(
     const row = ctx.db.inventoryContainer.id.find(id),
       m = ctx.db.inventoryContainerScope.containerId.find(id);
     if (!row || !m || m.rootKind === "legacy-private") return;
+    // A rack is reached from any side that is free, so its point is where the
+    // person stands who can reach it.
+    const at =
+      isRackContainer(id) &&
+      onStation() &&
+      rackInReach(ctx, onStation()!.place, id)
+        ? onStation()!.place
+        : undefined;
     const scope = row.parentItemId
       ? undefined
       : m.rootKind === "character"
@@ -241,7 +251,9 @@ export function readCargoBase(
             deckId: m.deckId,
             placedObjectId: m.placedObjectId,
             instanceRevision: m.instanceRevision,
-            accessPointM: [m.accessX, m.accessY, m.accessZ] as const,
+            accessPointM: at
+              ? ([at.x, at.y, at.elevationM] as const)
+              : ([m.accessX, m.accessY, m.accessZ] as const),
           };
     const policyRow = ctx.db.inventoryContainerSlotPolicy?.containerId.find(id);
     const slotPolicy = policyRow
@@ -395,12 +407,15 @@ export function readCargoBase(
       const policy =
         ctx.db.stationContainerPolicy?.containerId?.find(containerId);
       // Fail closed: an unconfigured container on a hosted station defaults to read_only.
+      // Racks and stands are for everybody.
       const transferPolicy: StationContainerTransferPolicy =
         policy &&
         policy.stationId === station.stationId &&
         isStationContainerTransferPolicy(policy.transferPolicy)
           ? policy.transferPolicy
-          : "read_only";
+          : isRackContainer(containerId)
+            ? "free"
+            : "read_only";
       const roomId = policy?.roomId ?? "";
       const roomRow = roomId
         ? ctx.db.stationRoomPolicy?.id?.find(`${station.stationId}:${roomId}`)
@@ -729,18 +744,24 @@ function executeScopedCargoTransfer(
     const scope = ctx.db.inventoryContainerScope.containerId.find(containerId);
     return scope?.rootKind === "instance" ? scope.instanceId : "";
   };
+  // What a player hangs on a station's rack stays theirs.
+  const shared = (containerId: string) =>
+    isRackContainer(reader.rootForContainer(containerId) ?? "")
+      ? ""
+      : aboard(containerId);
   if (mover)
     requireBoundMove(
       ctx,
       mover,
       request.itemId,
-      aboard(request.destinationContainerId),
+      shared(request.destinationContainerId),
     );
   const pickedUp =
     !!aboard(request.sourceContainerId) &&
     !aboard(request.destinationContainerId);
   // A line that fills or empties these crates counts up to now first.
   beforeCrateChange(ctx, affectedRoots);
+  const racks = rackContents(ctx, affectedRoots);
   const result = transferScopedCargo(repo, request, options);
   if (!result.ok) fail(result.error.code + ": " + result.error.message);
   // Throws propagate through the enclosing transaction, including its receipt.
@@ -754,6 +775,7 @@ function executeScopedCargoTransfer(
         markCharacterFlightDirty(ctx, root.rootCharacterId);
     }
     if (mover) {
+      settleRacks(ctx, mover, racks);
       if (pickedUp) bindPickedUp(ctx, mover, request.itemId);
       settleWornHealth(ctx, mover);
     }
@@ -769,6 +791,15 @@ export function equipScopedCargoItem(
 }
 
 export function exchangeSuitLocker(ctx: Context, request: SuitLockerRequest) {
+  const actor = actorFor(ctx);
+  // A ship's suit locker is there for a hull without air. A stand of a station
+  // holds ordinary clothes, and one press would take the player's suit off.
+  if (
+    actor &&
+    isRackContainer(request.sourceContainerId) &&
+    isAirUnsafe(ctx, actor.id)
+  )
+    fail("There is no air here. Change clothes where you can breathe");
   executeScopedEquip(ctx, { ...request, exchangeSuit: true });
 }
 
@@ -791,16 +822,10 @@ function executeScopedEquip(ctx: Context, request: ScopedEquipIntent) {
       : [],
   );
   beforeCrateChange(ctx, affectedRoots);
+  const racks = rackContents(ctx, affectedRoots);
   const result = equipScopedCargo(repo, request);
   if (!result.ok) fail(result.error.code + ": " + result.error.message);
   if (!result.replay) {
-    if (
-      actor &&
-      (result.equippedSlot === "back" ||
-        result.equippedSlot === "belt" ||
-        result.equippedSlot === "suit")
-    )
-      requireBedEquipmentClearance(ctx, actor.id);
     assertCargoStackMass(ctx, affectedRoots);
     for (const id of affectedRoots) {
       const root = ctx.db.inventoryContainerScope.containerId.find(id);
@@ -810,6 +835,7 @@ function executeScopedEquip(ctx: Context, request: ScopedEquipIntent) {
         markCharacterFlightDirty(ctx, root.rootCharacterId);
     }
     if (actor) {
+      settleRacks(ctx, actor.id, racks);
       for (const item of ctx.db.inventoryItem.by_character.filter(actor.id))
         if (item.equipmentSlot && !wornBefore.has(item.id)) {
           requireItemLevel(ctx, actor.id, item);
@@ -821,7 +847,10 @@ function executeScopedEquip(ctx: Context, request: ScopedEquipIntent) {
       const from = ctx.db.inventoryContainerScope.containerId.find(
         request.sourceContainerId,
       );
-      if (from?.rootKind === "instance")
+      if (
+        from?.rootKind === "instance" &&
+        !isRackContainer(from.rootContainerId)
+      )
         for (const id of wornBefore)
           if (ctx.db.inventoryItem.id.find(id)?.characterId === "")
             requireBoundMove(ctx, actor.id, id, from.instanceId);

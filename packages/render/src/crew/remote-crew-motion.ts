@@ -48,6 +48,7 @@ export function createRemoteCrewMotion(delayMs = REMOTE_CREW_DELAY_MS) {
   let yaw: number | undefined;
   let last: RemoteCrewDisplayed | undefined;
   let lastNow: number | undefined;
+  let seatedAt = -Infinity;
   return {
     /** Record an accepted position (ship-local metres) received at `t` (ms). */
     push(t: number, x: number, y: number, z: number) {
@@ -91,8 +92,13 @@ export function createRemoteCrewMotion(delayMs = REMOTE_CREW_DELAY_MS) {
         }
       }
       const speed = Math.hypot(vx, vy);
+      // Off a seat a body is put on the floor beside it: that is no walk.
+      if (pose.seated) seatedAt = now;
       const moving =
-        !pose.seated && !pose.dead && speed > REMOTE_CREW_MOVING_MPS;
+        !pose.seated &&
+        !pose.dead &&
+        now - seatedAt > delayMs + 60 &&
+        speed > REMOTE_CREW_MOVING_MPS;
       // Same conventions as the local character: travel heading atan2(dx, dy), yaw = -heading.
       let wanted = yaw;
       if (pose.seated) wanted = pose.seatFacing;
