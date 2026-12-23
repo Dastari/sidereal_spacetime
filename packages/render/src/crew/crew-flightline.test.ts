@@ -417,7 +417,7 @@ it("wears goggles in front of the fringe and stows duplicate optics only under a
   }
 });
 
-it("only replaces static unit head scales in the pinned study clips", async () => {
+it("never changes the size of a joint in a clip, so the head keeps its fit", async () => {
   const engine = new NullEngine(),
     scene = new Scene(engine);
   try {
@@ -428,25 +428,12 @@ it("only replaces static unit head scales in the pinned study clips", async () =
       undefined,
       ".glb",
     );
-    const identity = Vector3.One();
-    const scales = source.animationGroups.flatMap((group) =>
-      group.targetedAnimations.filter(
-        (track) =>
-          track.target.name === "head" &&
-          track.animation.targetProperty === "scaling",
-      ),
-    );
-    expect(scales.length).toBeGreaterThan(0);
-    for (const track of scales) {
-      expect(
-        track.animation
-          .getKeys()
-          .every((key) =>
-            (key.value as Vector3).equalsWithEpsilon(identity, 1e-6),
-          ),
-        track.animation.name,
-      ).toBe(true);
-    }
+    expect(source.animationGroups.length).toBeGreaterThan(200);
+    expect(
+      source.animationGroups
+        .flatMap((group) => group.targetedAnimations)
+        .filter((track) => track.animation.targetProperty === "scaling"),
+    ).toEqual([]);
     source.dispose();
   } finally {
     scene.dispose();

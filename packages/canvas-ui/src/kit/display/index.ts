@@ -20,6 +20,7 @@ export {
   wrapRow as layoutWrap,
   type ControlSize,
 } from "./layout";
+export * from "./load-bar";
 export * from "./loading";
 export * from "./media";
 export * from "./rich-text";

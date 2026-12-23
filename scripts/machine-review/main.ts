@@ -5,7 +5,7 @@
  * ?line=running | dry | closed | broken | power[&open=glass][&card=oxide-1][&floor]
  *           the production line, a machine of it, or the card of one before it opens
  * ?page=cards | line | diagram     a page of the kit gallery
- * ?gallery=Windows                 a page of the component gallery
+ * ?gallery=overlays/windows        a page inside the kit gallery
  * &art      pictures from MACHINE_ART (see vite.config.ts)
  * &touch    a finger was used last     &still   reduced motion
  * &clock    time moves only through review.step(ms)
@@ -22,7 +22,7 @@ import {
   drawMachineCard,
   MACHINE_CARD,
 } from "../../packages/canvas-ui/src/machines/card";
-import { createComponentGallery } from "../../packages/canvas-ui/src/component-gallery";
+import { createKitGallery } from "../../packages/canvas-ui/src/kit/gallery";
 import { graphPage } from "../../packages/canvas-ui/src/kit/data/gallery-graph";
 import {
   machineView,
@@ -201,12 +201,13 @@ function windowBody(
 }
 const pageId = query.get("page");
 const page = [...pages, graphPage].find((p) => p.id === pageId)?.create(ui);
-const gallery = query.has("gallery") ? createComponentGallery(ui) : undefined;
-gallery?.open(query.get("gallery") as never);
+const gallery = query.has("gallery")
+  ? createKitGallery(ui, () => {}, { initial: query.get("gallery") ?? "" })
+  : undefined;
 ui.draw = () => {
   frame++;
   if (line) return drawLine();
-  if (gallery) return void gallery.draw();
+  if (gallery) return gallery.draw();
   if (page) {
     ui.modal = true;
     const area = { x: 12, y: 12, w: ui.width - 24, h: ui.height - 24 };

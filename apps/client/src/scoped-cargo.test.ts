@@ -306,6 +306,13 @@ test("a lost shared-loot race explains the changed view without asking for a rel
   expect(cargoFailure(new Error("Other operation failed"))).toBe(
     "Other operation failed",
   );
+  // Players never see the name of an error type.
+  expect(cargoFailure("SenderError: Missile target unavailable")).toBe(
+    "Missile target unavailable",
+  );
+  expect(
+    cargoFailure("UnknownCallResultError: Connection lost before the call"),
+  ).toMatch(/^The connection was lost\./);
 });
 
 function display() {

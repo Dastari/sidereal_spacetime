@@ -1,7 +1,7 @@
 {
   "revision": "field-items-r001",
   "status": "look approved by the owner 2026-12-23; ammunition other than ammo_box awaits owner review",
-  "sourceCommit": "1a2e9dc993076c89bcf96203e76031efed7b06ac",
+  "sourceCommit": "c34e27ab42a68fba694074c5b58df45f44d9629f",
   "items": {
     "item.ammo_box": {
       "files": {
@@ -538,7 +538,7 @@
         "dark": "rubber",
         "visor": "visor"
       },
-      "fixedGlow": true
+      "ownColours": true
     },
     "item.medkit_ampoule": {
       "class": "carry",
@@ -713,6 +713,278 @@
         "emit": "#ffa53a",
         "emit_b": "#ffa53a",
         "suit_primary": "#b83a2c"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.part_alloy_sheet": {
+      "files": {
+        "lod0": {
+          "file": "field/part_alloy_sheet.glb",
+          "sha256": "3a798642250176f32725facee437f96837787360ec3c91118ad746a598c7941d",
+          "bytes": 28260,
+          "tris": 378
+        },
+        "lod1": {
+          "file": "field/part_alloy_sheet.lod1.glb",
+          "sha256": "64d1f5d7bd4e82d08d5b7ef285755476c81c15d80f70c7b0335f899528d08715",
+          "bytes": 16512,
+          "tris": 154
+        }
+      },
+      "palette": {
+        "dark": "#1d2025",
+        "suit_secondary": "#434b56",
+        "metal": "#959da6",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#7fa9d6",
+        "accent": "#d99420"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.part_battery_cell": {
+      "files": {
+        "lod0": {
+          "file": "field/part_battery_cell.glb",
+          "sha256": "bbde47f643c8787950a71c6d6a045839cadaf46032497a759c1a07d05bbf5fbf",
+          "bytes": 30412,
+          "tris": 614
+        },
+        "lod1": {
+          "file": "field/part_battery_cell.lod1.glb",
+          "sha256": "0485e5a95ead9178142acc4ee1d22368ba11656b83a2bb1f8399ec3fbb6e2775",
+          "bytes": 16508,
+          "tris": 174
+        }
+      },
+      "palette": {
+        "dark": "#1d2025",
+        "suit_secondary": "#434b56",
+        "metal": "#959da6",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#2ff0a4",
+        "suit_primary": "#5a626c",
+        "accent": "#c8322a"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.part_drone_frame": {
+      "files": {
+        "lod0": {
+          "file": "field/part_drone_frame.glb",
+          "sha256": "d70370d5882ed295074878afbea65c4c54270ef84ff0f143551d79e0dc80cce5",
+          "bytes": 73076,
+          "tris": 1528
+        },
+        "lod1": {
+          "file": "field/part_drone_frame.lod1.glb",
+          "sha256": "f18f2c345b814ff08067e8b9e895fb7df18f1c55708d3d279d8a77f1fcbc4995",
+          "bytes": 28796,
+          "tris": 406
+        }
+      },
+      "palette": {
+        "dark": "#1d2025",
+        "suit_secondary": "#434b56",
+        "metal": "#959da6",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#c9ced4",
+        "accent": "#e0701f"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.part_flight_controller": {
+      "files": {
+        "lod0": {
+          "file": "field/part_flight_controller.glb",
+          "sha256": "ca43e3231be5e4d8d564366c8a74ff5461ce19b516ad6c973017196b3486ebbd",
+          "bytes": 41120,
+          "tris": 682
+        },
+        "lod1": {
+          "file": "field/part_flight_controller.lod1.glb",
+          "sha256": "8613932300fbb3e809319f31dd673f98973d30891e1b3fcdb2f1bce1fc2742a2",
+          "bytes": 27400,
+          "tris": 294
+        }
+      },
+      "palette": {
+        "dark": "#1d2025",
+        "suit_secondary": "#434b56",
+        "metal": "#d6a545",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#2ff0a4",
+        "suit_primary": "#2456b8",
+        "accent": "#d8dade"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.part_microdrive": {
+      "files": {
+        "lod0": {
+          "file": "field/part_microdrive.glb",
+          "sha256": "7f202e74fb3c8f2c5ed8e1ef2e96d960a4834ddbdcb93ffce1c015d238df0718",
+          "bytes": 39956,
+          "tris": 908
+        },
+        "lod1": {
+          "file": "field/part_microdrive.lod1.glb",
+          "sha256": "436b6c486860226e5eaabe2589cac28d7829e720a8a7c8f3460d7a8beede36c5",
+          "bytes": 19400,
+          "tris": 220
+        }
+      },
+      "palette": {
+        "dark": "#1d2025",
+        "suit_secondary": "#434b56",
+        "metal": "#959da6",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#35c4ff",
+        "suit_primary": "#2f4fa0",
+        "accent": "#c96a2e"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.part_patch_kit": {
+      "files": {
+        "lod0": {
+          "file": "field/part_patch_kit.glb",
+          "sha256": "9e51da0ac7b19e716ba379529f94e9421e065abc8d8cbd2a7c4aaa97cde79185",
+          "bytes": 34256,
+          "tris": 526
+        },
+        "lod1": {
+          "file": "field/part_patch_kit.lod1.glb",
+          "sha256": "2d651f8cfa7c98bec331a9c7aa6e61aac1c644ab6e08a4b72b454640a04ccdd1",
+          "bytes": 21060,
+          "tris": 250
+        }
+      },
+      "palette": {
+        "dark": "#1d2025",
+        "suit_secondary": "#434b56",
+        "metal": "#959da6",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#ee7a1a",
+        "accent": "#e2ddcf"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.part_pressure_seal": {
+      "files": {
+        "lod0": {
+          "file": "field/part_pressure_seal.glb",
+          "sha256": "d57499f3eae4ed5b495e68cc1e0d257b3b67902ce0ef10078416e8c9658a3ff2",
+          "bytes": 101020,
+          "tris": 1290
+        },
+        "lod1": {
+          "file": "field/part_pressure_seal.lod1.glb",
+          "sha256": "0fb7e4dbdd2c3ffa5e4c2b9658cde66f8a5ac4b5960fa3120ce057c0db572f76",
+          "bytes": 31508,
+          "tris": 340
+        }
+      },
+      "palette": {
+        "dark": "#1d2025",
+        "suit_secondary": "#434b56",
+        "metal": "#959da6",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#8b94a0",
+        "accent": "#d3281f"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.part_weld_head": {
+      "files": {
+        "lod0": {
+          "file": "field/part_weld_head.glb",
+          "sha256": "88d4aba4575907a567ee5198338a5a3a7fefe6cb71be7f2e72e590165d400af8",
+          "bytes": 33984,
+          "tris": 666
+        },
+        "lod1": {
+          "file": "field/part_weld_head.lod1.glb",
+          "sha256": "89b0e3be9a274f1fdd3a70e05d2a69b04aa1d482810fdb796b1593d7b70a8cd3",
+          "bytes": 15560,
+          "tris": 156
+        }
+      },
+      "palette": {
+        "dark": "#1d2025",
+        "suit_secondary": "#434b56",
+        "metal": "#959da6",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#35c4ff",
+        "suit_primary": "#b9c0c8",
+        "accent": "#c96a2e"
       },
       "families": {
         "suit_primary": "plastic",

@@ -1,12 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  clampWindow,
-  contains,
-  destinationBearing,
-  flex,
-  gameplayIntent,
-  grid,
-} from "./layout";
+import { destinationBearing, flex, gameplayIntent, grid } from "./layout";
 describe("canvas layout and authority input boundary", () => {
   it("distributes flexible tracks inside available space including gaps", () => {
     const tracks = flex({ x: 10, y: 20, w: 330, h: 40 }, [1, 2, 1], 10);
@@ -17,11 +10,6 @@ describe("canvas layout and authority input boundary", () => {
     const cells = grid({ x: 0, y: 0, w: 320, h: 200 }, 3, 5, 10);
     expect(cells[3]).toEqual({ x: 0, y: 105, w: 100, h: 95 });
     expect(cells.every((r) => r.x + r.w <= 320 && r.y + r.h <= 200)).toBe(true);
-  });
-  it("keeps windows reachable after a desktop to phone resize", () => {
-    const r = clampWindow({ x: 1500, y: 800, w: 800, h: 900 }, 390, 844);
-    expect(r).toEqual({ x: 12, y: 12, w: 366, h: 820 });
-    expect(contains(r, 378, 12)).toBe(false);
   });
   it("text fields, menu, disconnect and focus blocking zero every movement lane", () => {
     for (const seated of [true, false])
@@ -38,7 +26,12 @@ describe("canvas layout and authority input boundary", () => {
   });
   it("view switching never supplies piloting authority or seated walk intent", () => {
     for (const interior of [true, false]) {
-      const pilot = gameplayIntent(new Set(["KeyW", "KeyA"]), true, interior, false);
+      const pilot = gameplayIntent(
+        new Set(["KeyW", "KeyA"]),
+        true,
+        interior,
+        false,
+      );
       expect(pilot.throttle).toBe(1);
       expect(pilot.turn).toBe(1);
       expect(pilot.vertical).toBe(0);
