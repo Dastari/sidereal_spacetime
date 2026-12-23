@@ -292,11 +292,15 @@ export function cycleShipVent(ctx: Context, args: CycleShipVentArgs) {
 export function stepShipAtmospheres(ctx: Context) {
   if (!ctx.db.prefabCompartmentAtmosphere) return;
   const now = ctx.timestamp.microsSinceUnixEpoch;
+  // This runs before the power solve of the same step, so the last solve is always one step old.
+  // Read without a clock: a world step that comes late is not a power cut. With the clock every
+  // late step took air through a powered airlock field and wrote each row twice (#758).
+  const solved = { db: ctx.db };
   let count = 0;
   for (const row of [...ctx.db.prefabCompartmentAtmosphere.iter()]) {
     if (++count > MAX_STEP_ROWS) break;
-    const sealed = isCompartmentSealed(ctx, row.shipId, row.compartmentId);
-    const powered = isCompartmentPowered(ctx, row.shipId, row.powered);
+    const sealed = isCompartmentSealed(solved, row.shipId, row.compartmentId);
+    const powered = isCompartmentPowered(solved, row.shipId, row.powered);
     const nextPressure = pressureAt(row, now, sealed, powered);
     if (nextPressure !== row.pressureKpa || powered !== row.powered) {
       ctx.db.prefabCompartmentAtmosphere.id.update({
