@@ -164,6 +164,7 @@ import { actionBarRect, playerStatusRect, contextHudRects } from "./action-bar";
 import { drawMedkitHud, medkitName, medkitPanel } from "./medkit-hud";
 import {
   drawHudStatus,
+  darkReading,
   drawShipActions,
   drawShipNavigation,
   shipActionRects,
@@ -389,6 +390,7 @@ export type GameUIActions = FireActions &
     cancelMedkit?: () => void;
     selectShipWeapon?: (group: ShipWeaponGroup) => void;
     defense?: () => void;
+    dark?: () => void;
     cruise?: () => void;
     supercruise?: () => void;
     /** Open a canvas service window by id ("account", "ship-systems", …). */
@@ -1015,6 +1017,7 @@ export function createGameUI(
       ? actions.docking?.read()
       : undefined;
   let breathTimer: ReturnType<typeof setTimeout> | undefined;
+  let darkTimer: ReturnType<typeof setTimeout> | undefined;
   let lastService: CanvasServiceView | undefined =
     currentActions.readService?.();
   let lastGraphicsAntialiasing: AntialiasingSnapshot | undefined;
@@ -1414,6 +1417,7 @@ export function createGameUI(
     const zoneLeft = vessel.x + vessel.w + 12;
     const zoneSpace = firstButton.x - zoneLeft - 12;
     clearTimeout(breathTimer);
+    clearTimeout(darkTimer);
     let messageTop = topHud.bottom + 8;
     const warning = state.suitWarning;
     if (
@@ -2178,14 +2182,18 @@ export function createGameUI(
       !menu &&
       !inventory?.isOpen()
     ) {
-      if (helm && state.shipHud)
+      if (helm && state.shipHud) {
         drawShipActions(ui, helm.weapons, state.shipHud, {
           aim: helmAim,
           selectGroup: atHelm() ? actions.selectGroup : undefined,
           selectShipWeapon: atHelm() ? actions.selectShipWeapon : undefined,
           defense: atHelm() ? actions.defense : undefined,
+          dark: atHelm() ? actions.dark : undefined,
         });
-      else if (inventory && state.inventory && state.vitals?.state !== "dead")
+        // The heat runs on without a new row from the server.
+        const { next } = darkReading(state.shipHud.dark) ?? {};
+        if (next) darkTimer = setTimeout(() => ui.invalidate(), next);
+      } else if (inventory && state.inventory && state.vitals?.state !== "dead")
         inventory.hotbar(
           state.inventory,
           actionBarRect(w, h),
@@ -2430,6 +2438,7 @@ export function createGameUI(
       ui.pointerBlocked(),
     dispose: () => {
       clearTimeout(breathTimer);
+      clearTimeout(darkTimer);
       releaseCharacterPreview?.();
       tactical.close();
       inventory?.dispose();

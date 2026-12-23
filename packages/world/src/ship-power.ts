@@ -1,4 +1,5 @@
 import { prepareRepairBays } from "./repair-bay";
+import { isRunningDark } from "./ship-running-dark";
 import {
   suspendShipShields,
   tickShipShields,
@@ -603,7 +604,8 @@ export function stepShipPower(ctx: Context) {
     // Do not simulate destruction or discharge storage when a device is isolated.
     const isolated = new Set<string>();
     // Transit temporarily cuts the bus from spool-up through drop. Keep physical switch settings.
-    if (fieldActive) {
+    // A dark ship gives its shields and weapons no power either.
+    if (fieldActive || isRunningDark(ctx.db, shipId)) {
       const combat = new Set(
         compiled.input.catalog.components
           .filter((c) => c.weapon || c.id.startsWith("shield-"))

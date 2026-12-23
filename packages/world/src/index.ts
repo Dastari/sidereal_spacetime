@@ -220,6 +220,12 @@ import {
   shipDockingReceipt,
 } from "./eva-docking-tables";
 import * as evaDocking from "./eva-docking";
+import * as runningDark from "./ship-running-dark";
+import {
+  ownRunningDarkProjection,
+  shipRunningDark,
+  visibleRunningDarkProjection,
+} from "./ship-running-dark-tables";
 import { evaTetherLink, evaTetherReceipt } from "./eva-tether-tables";
 import * as evaTether from "./eva-tether";
 import * as sharedWorld from "./shared-world";
@@ -871,6 +877,7 @@ const db = schema(
     shipPowerClock,
     shipPowerState,
     shipRunning,
+    shipRunningDark,
     shipCharge,
     shipRunningOrder,
     pilotLayoutReceipt,
@@ -1835,6 +1842,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     consumeFlightDamage(ctx, (event, fitting) =>
       shipPower.legacyQueuedPowerDamageLoss(ctx, event, fitting),
     );
+    runningDark.stepRunningDark(ctx, shipDocked);
     shipPower.stepShipPower(ctx);
     stationConveyor.stepStationConveyorLanesTick(ctx);
     // The canonical contact island advances once for all admitted ships/bodies,
@@ -1898,6 +1906,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
           return !!power?.corePowered && !power.brownout;
         },
       },
+      runningDark: (id) => runningDark.isRunningDark(ctx.db, id),
       fixedBodies: (systemId, ships) =>
         stationHull.stationBodies(ctx.db, systemId, ships),
       hullForShip: (shipId) => shipLogic.shipPrefabBinding(ctx.db, shipId)?.eva,
@@ -2805,6 +2814,26 @@ export const operatorSetShipAmmoTestAccess = db.reducer(
     operationId: t.string(),
   },
   rearm.setShipAmmoTestAccess,
+);
+/** Goes dark or back. The step ends it as well: runningDark.stepRunningDark. */
+export const setRunningDark = db.reducer(
+  { shipId: t.string(), enabled: t.bool() },
+  auth.gameAction(
+    alive((ctx, args: { shipId: string; enabled: boolean }) =>
+      runningDark.setRunningDark(ctx, args, shipDocked),
+    ),
+    true,
+  ),
+);
+export const ownShipRunningDark = db.view(
+  { name: "own_ship_running_dark", public: true },
+  t.array(ownRunningDarkProjection),
+  auth.gameView(runningDark.ownShipRunningDark),
+);
+export const visibleShipsRunningDark = db.view(
+  { name: "visible_ships_running_dark", public: true },
+  t.array(visibleRunningDarkProjection),
+  auth.gameView(runningDark.visibleShipsRunningDark),
 );
 export const setShipDefense = db.reducer(
   { shipId: t.string(), enabled: t.bool() },
