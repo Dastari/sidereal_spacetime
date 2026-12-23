@@ -40,6 +40,9 @@ export const stationKitFaction = (
       : factionId !== undefined && Object.hasOwn(file.factions, factionId)
         ? (factionId as StationKitFaction)
         : undefined;
+/** Factions with a checker band on the inside of their walls. */
+export const stationHasBand = (factionId: string | undefined) =>
+  stationKitFaction(factionId) === "security";
 
 /** One paint: the finish of each slot and its lamps, linear. */
 export interface StationKitPaint {
@@ -90,9 +93,16 @@ export function stationKitTables(
         .split(":")
         .reverse() as [string, ("public" | "works")?],
       works = room === "works",
-      plate = room
-        ? ((file.plate[room] as Record<string, number>)[plain] ?? 1)
-        : 1,
+      // How much lighter or darker the paint is in rooms of this kind.
+      light: { [slot in StationSlot]?: number } = {
+        ...(works &&
+          (file.lift as Record<string, { [slot in StationSlot]?: number }>)[
+            plain
+          ]),
+        primary: room
+          ? (file.plate[room] as Record<string, number>)[plain]
+          : undefined,
+      },
       paint =
         typeof name === "object"
           ? name
@@ -115,7 +125,7 @@ export function stationKitTables(
           Math.max(peak, 1e-6) /
           STATION_LAMP_GAIN;
       for (let k = 0; k < 3; k++) {
-        albedo[at + k] = byte(color[k]! * (slot === "primary" ? plate : 1));
+        albedo[at + k] = byte(color[k]! * (light[slot] ?? 1));
         emissive[at + k] = byte(lamp[k]! * glow);
       }
       finish[at + 1] = Math.round(roughness * 255);

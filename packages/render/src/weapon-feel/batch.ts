@@ -34,6 +34,13 @@ export const enum Shape {
   Crack = 36,
 }
 
+/** Added to a camera-facing shape: only its middle, or only what lies outside that. Together they are
+ * the whole shape, so it can have two colours at the brightness of one. */
+export const enum Part {
+  Middle = 5,
+  Outer = 10,
+}
+
 const softVertex = `
 precision highp float;
 attribute vec3 position;
@@ -111,6 +118,8 @@ void main(){
   vec2 p=vCoord.xy;
   float ratio=vCoord.z;
   float shape=vCoord.w;
+  float part=shape<15.5?floor((shape+0.5)/5.0):0.0;
+  shape-=part*5.0;
   vec3 tint=vTint.rgb;
   float power=vTint.a;
   float hot=vLook.x;
@@ -301,6 +310,8 @@ void main(){
     gl_FragColor=vec4(vec3(0.74,0.86,0.92)*white*power*(1.0-hole),cover);
     return;
   }
+  float outer=smoothstep(0.14,0.4,r);
+  power*=part<0.5?1.0:(part<1.5?1.0-outer:outer);
   gl_FragColor=vec4(col*power,cover*min(1.0,power));
 }`;
 

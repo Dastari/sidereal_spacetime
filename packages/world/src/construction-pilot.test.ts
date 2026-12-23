@@ -350,6 +350,7 @@ test("pilot consumption uses the actual input-control lease validator and clears
           },
         },
       },
+      inputControlCursor: { connectionId: { find: () => undefined } },
       input: {
         characterId: {
           find: () => input,

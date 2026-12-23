@@ -253,8 +253,8 @@ export function createStudyCrewOutfit(
     // An issued uniform says who somebody works for, so the wearer's own colours do not reach it.
     if (ARSENAL_PARTS[id]?.issue)
       Object.assign(palette, ARSENAL_PARTS[id].palette);
-    if (ARSENAL_PARTS[id]?.ownGlow) {
-      const { emit, emit_b } = ARSENAL_PARTS[id].palette;
+    if (CREW_STUDY.parts[id]?.ownGlow) {
+      const { emit, emit_b } = CREW_STUDY.parts[id].palette;
       if (emit) palette.emit = emit;
       if (emit_b) palette.emit_b = emit_b;
     }

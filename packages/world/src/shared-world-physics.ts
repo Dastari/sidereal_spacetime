@@ -10,7 +10,7 @@ import {
   type AfterburnerHooks,
   type Overdriven,
 } from "./afterburner";
-import { dropJets, jetsAreShown, saveJets } from "./shown-figures";
+import { dropJets, saveJets } from "./shown-figures";
 import { AFTERBURNER } from "@sidereal/sim/afterburner";
 import { TRANSIT_HOLD_TICKS } from "@sidereal/sim/supercruise";
 
@@ -556,9 +556,9 @@ export function stepSharedWorld(
       new Set(command.actuators.map((a) => a.id)),
     ]),
   );
-  const jets = new Set<string>();
+  // Which engines a ship has. What they do is in `ship_running` and the shown rows.
+  const listed = new Set<string>();
   for (const ship of ships) {
-    if (!jetsAreShown(ctx.db, ship.shipId)) jets.add(ship.shipId);
     const current = outputs.get(ship.shipId);
     const oldOutputs = limited(
       ctx.db.actuatorOutput.by_ship.filter(ship.shipId),
@@ -566,36 +566,40 @@ export function stepSharedWorld(
     );
     if (!oldOutputs) throw Error("Flight output budget");
     for (const old of oldOutputs) {
-      if (current?.has(old.actuatorId)) continue;
+      if (current?.has(old.actuatorId)) {
+        listed.add(old.id);
+        continue;
+      }
       // Removal/rejection cannot leave a previously firing plume behind. Valid
       // repaired definitions backfill their complete output set on the next tick.
       ctx.db.actuatorOutput.id.delete(old.id);
-      jets.add(ship.shipId);
       report.changedOutputs++;
     }
+    if (!current) dropJets(ctx.db, ship.shipId);
   }
-  for (const command of result.commands)
+  for (const command of result.commands) {
     for (const actuator of command.actuators) {
       const id = `${command.bodyId}:${actuator.id}`,
-        old = ctx.db.actuatorOutput.id.find(id),
         motion = shipRows.get(command.bodyId)!;
-      if (old && old.throttle === actuator.throttle) continue;
+      if (listed.has(id)) continue;
       // Engine-status views promise the complete installed actuator set. Backfill
-      // each missing row once (including zero), then preserve steady idle silence.
+      // each missing row once, then preserve steady idle silence.
       // This also repairs ships admitted before automatic shared entry existed.
-      const row = {
+      ctx.db.actuatorOutput.insert({
         id,
         shipId: command.bodyId,
         actuatorId: actuator.id,
-        throttle: actuator.throttle,
+        throttle: 0,
         tick: sampleTick > motion.serverTick ? sampleTick : motion.serverTick,
-      };
-      if (old) ctx.db.actuatorOutput.id.update(row);
-      else ctx.db.actuatorOutput.insert(row);
-      jets.add(command.bodyId);
+      });
       report.changedOutputs++;
     }
-  for (const shipId of jets) saveJets(ctx.db, shipId);
+    report.changedOutputs += saveJets(
+      ctx.db,
+      command.bodyId,
+      command.actuators,
+    );
+  }
   // The step clock already says this sample ran. Without one, write one small clock
   // per active sample. Admission motion stamps are not proof that physics has run.
   if (
