@@ -36,6 +36,7 @@ import {
   buyBlock,
   creditText,
   drawShopFront,
+  drawShopNotice,
   drawShopSteps,
   iconPainter,
   locked,
@@ -54,6 +55,8 @@ import { createWindowManager } from "./window-manager";
 type Worn = ShopView["items"][number];
 const TILE_H = 132;
 const BACK_W = 88;
+/** The details beside the shelf, on a wide screen. */
+const PANEL_W = 344;
 const ALL = "All";
 const lowerIsBetter = new Set([
   "Reload",
@@ -479,7 +482,7 @@ export function createShopWindow(
     // A phone held sideways: every row counts, so two of them share one.
     const low = r.h < 360 && r.w >= 560;
     const front = { x: r.x, y: r.y, w: r.w, h: low ? 44 : 52 };
-    drawShopFront(
+    const frontH = drawShopFront(
       ui,
       front,
       view,
@@ -487,7 +490,7 @@ export function createShopWindow(
       // Test money is in credits, which a faction does not take.
       view.allowance && !view.faction ? actions.allowance : undefined,
     );
-    let y = front.y + front.h + 8;
+    let y = front.y + frontH + 8;
     if (view.faction)
       y += drawShopSteps(ui, { x: r.x, y, w: r.w, h: 0 }, view, low) + 8;
     const modes = { x: r.x, y, w: Math.min(r.w, 230), h: control };
@@ -521,17 +524,18 @@ export function createShopWindow(
     });
     y += control + 10;
     if (view.notice) {
-      const x = low ? r.x : modes.x + modes.w + 14;
-      const top = low ? y : modes.y + (control - 15) / 2;
-      drawText(ui, view.notice.text, x, top, {
-        size: 15,
-        color: view.notice.tone === "success" ? palette.green : palette.red,
-        width: Math.max(0, r.x + r.w - x),
-      });
-      if (low) y += 22;
+      const x = modes.x + modes.w + 14;
+      // On a low screen the choice of quality stands in the same row, at the right.
+      const end = r.x + r.w - (low ? PANEL_W + 17 : 0);
+      y += drawShopNotice(
+        ui,
+        view.notice,
+        low && !wide ? undefined : { ...modes, x, w: end - x },
+        { x: r.x, y, w: r.w },
+      );
     }
     const body = { x: r.x, y, w: r.w, h: r.y + r.h - y };
-    const panel = wide ? 344 : r.w;
+    const panel = wide ? PANEL_W : r.w;
     const left = wide ? { ...body, w: body.w - panel - 17 } : body;
     const under = { y: body.y + control + 8, h: body.h - control - 8 };
     const right = wide

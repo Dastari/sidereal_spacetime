@@ -360,12 +360,17 @@ describe("Bilgefire", () => {
   it("boosts, then takes more than it gave, then is gone", () => {
     f.drink();
     expect(f.goods()).toHaveLength(3);
+    // World steps around each change; the time between them passes at once.
+    f.run(1_000);
+    f.skip(88_000);
+    f.run(900);
     expect(stun()).toBe(50);
-    f.run(90_000);
+    f.run(200);
     expect(stun()).toBe(-50);
-    f.run(239_000);
+    f.skip(238_000);
+    f.run(1_800);
     expect(stun()).toBe(-50);
-    f.run(1_500);
+    f.run(200);
     expect(stun()).toBe(0);
     expect(f.db.substanceState.rows.size).toBe(0);
   });

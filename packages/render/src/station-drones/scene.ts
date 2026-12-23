@@ -13,6 +13,7 @@ import {
   createArenaBoard,
   type ArenaBoardState,
 } from "./board";
+import { createArenaConsoles } from "./console";
 import type { DroneRow } from "./motion";
 import { createStationDrones, DRONE_ACCENT, type StationDrones } from "./view";
 
@@ -52,6 +53,10 @@ export function createArenaDrones(
       };
     },
   );
+  const consoles = createArenaConsoles(scene, shipRoot, {
+    modelUrl: droneModelUrl("scout"),
+    onMesh,
+  });
   let board: ReturnType<typeof createArenaBoard> | undefined,
     boardOf: StationVessel | undefined,
     boardRoom = "";
@@ -101,8 +106,9 @@ export function createArenaDrones(
       const near = !!vessel?.station.rooms.visible.has(boardRoom),
         turned = !!board && board.mesh.isEnabled() !== near;
       if (turned) board!.mesh.setEnabled(near);
+      const others = consoles.update(vessel, numbers, dt) || turned;
       if (near) board?.update(numbers);
-      if (!vessel || (!rows?.length && !view)) return turned;
+      if (!vessel || (!rows?.length && !view)) return others;
       deck = rows?.[0]?.deck ?? deck;
       view ??= createStationDrones(scene, shipRoot, {
         modelUrl: droneModelUrl,
@@ -133,7 +139,7 @@ export function createArenaDrones(
         ...signals,
       });
       hits.step(view.poses(), floorOf());
-      const changed = turned || next !== drawn;
+      const changed = others || next !== drawn;
       drawn = next;
       return changed;
     },
@@ -177,6 +183,7 @@ export function createArenaDrones(
       view = undefined;
       board?.dispose();
       board = boardOf = undefined;
+      consoles.dispose();
     },
   };
 }

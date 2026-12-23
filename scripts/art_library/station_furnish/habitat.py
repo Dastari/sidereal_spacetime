@@ -12,7 +12,7 @@ CLOTH = (("paper", "primary"), ("cargo:blue", "primary"), ("paper", "primary"), 
 
 
 # ---- dividers ----------------------------------------------------------------------------------------
-@fitting("divider.2", (2, 0.16, 1.25), "Low divider: pale panels, a frosted top; runs along X and joins end to end", "habitat")
+@fitting("divider.2", (2, 0.16, 1.1), "Low divider: pale panels, a frosted top; runs along X and joins end to end", "habitat")
 def _(p):
     p.box("dark", (-1, 1), (-0.05, 0.05), (0, 0.10), 0, skip="dlr")
     p.box("secondary", (-1, 1), (-0.06, 0.06), (0.10, 0.80), 0.0, shade=1.3, skip="dlr")
@@ -21,18 +21,18 @@ def _(p):
             for a in (-0.99, 0.01):
                 panel(p, "primary", a, 0.14, a + 0.98, 0.76, -0.06, 0.06, 0.02, 0.012)
             p.box("accent", (-1, 1), (-0.075, -0.05), (0.775, 0.805), 0, skip="blr")
-    p.box("glass", (-0.97, 0.97), (-0.015, 0.015), (0.81, 1.19), 0, skip="dulr")
-    p.box("metal", (-1, 1), (-0.04, 0.04), (1.19, 1.25), 0.012, shade=GRAPHITE * 1.5, skip="lr")
-    p.solid((-1, -0.08, 1, 0.08, 1.25))
+    p.box("glass", (-0.97, 0.97), (-0.015, 0.015), (0.81, 1.04), 0, skip="dulr")
+    p.box("metal", (-1, 1), (-0.04, 0.04), (1.04, 1.10), 0.012, shade=GRAPHITE * 1.5, skip="lr")
+    p.solid((-1, -0.08, 1, 0.08, 1.1))
 
 
-@fitting("divider.post", (0.24, 0.24, 1.35), "Post for the ends and corners of a divider, with a small lamp", "habitat")
+@fitting("divider.post", (0.24, 0.24, 1.18), "Post for the ends and corners of a divider, with a small lamp", "habitat")
 def _(p):
-    p.cbox("primary", (-0.11, 0.11), (-0.11, 0.11), (0, 1.27), 0.03, 0.012)
-    p.cbox("secondary", (-0.12, 0.12), (-0.12, 0.12), (1.25, 1.33), 0.03, 0.01, 1, 1.4)
+    p.cbox("primary", (-0.11, 0.11), (-0.11, 0.11), (0, 1.11), 0.03, 0.012)
+    p.cbox("secondary", (-0.12, 0.12), (-0.12, 0.12), (1.09, 1.17), 0.03, 0.01, 1, 1.4)
     for side in range(4):
         with p.at(0, 0, 0, pi / 2 * side):
-            p.box("emit_b", (-0.05, 0.05), (-0.113, -0.10), (1.16, 1.19), 0, skip="b")
+            p.box("emit_b", (-0.05, 0.05), (-0.113, -0.10), (1.00, 1.03), 0, skip="b")
 
 
 # ---- washing -----------------------------------------------------------------------------------------
@@ -192,21 +192,21 @@ def _(p):
     p.tube("metal", fillet([(-0.11, 0.08, 0.60), (-0.11, 0.08, 0.84), (0.11, 0.08, 0.84), (0.11, 0.08, 0.60)], 0.03, steps=2), 0.013, 5)
 
 
-@fitting("rack.luggage.2", (2, 0.8, 1.35), "Luggage rack: two decks with travel cases and soft bags", "habitat")
+@fitting("rack.luggage.2", (2, 0.8, 1.1), "Luggage rack: two decks with travel cases and soft bags", "habitat")
 def _(p):
     for x in (-0.96, 0.96):
-        p.tube("metal", fillet([(x, -0.34, 0), (x, -0.34, 1.02), (x, 0.34, 1.02), (x, 0.34, 0)], 0.08, steps=2), 0.024, 6)
-    for z in (0.22, 0.78):
+        p.tube("metal", fillet([(x, -0.34, 0), (x, -0.34, 0.92), (x, 0.34, 0.92), (x, 0.34, 0)], 0.08, steps=2), 0.024, 6)
+    for z in (0.22, 0.66):
         for y in (-0.30, -0.10, 0.10, 0.30):
             p.box("metal", (-0.97, 0.97), (y - 0.035, y + 0.035), (z - 0.025, z), 0, shade=0.75)
         p.box("primary", (-0.98, 0.98), (-0.37, -0.33), (z - 0.06, z + 0.02), 0.01)
     case(p, -0.52, 0, 0.22, 0.78, 0.56, 0.26, "cargo:dark")
     case(p, 0.42, 0.02, 0.22, 0.86, 0.54, 0.30, "cargo:red")
-    case(p, 0.48, 0, 0.78, 0.76, 0.52, 0.24, "cargo:amber", 0.06)
-    case(p, 0.45, 0, 1.02, 0.60, 0.44, 0.20, "cargo:white", -0.10)
+    case(p, 0.48, 0, 0.66, 0.76, 0.52, 0.24, "cargo:amber", 0.06)
+    case(p, 0.45, 0, 0.90, 0.60, 0.44, 0.18, "cargo:white", -0.10)
     with p.pin("cargo:blue"):
-        p.slab("primary", (-0.86, -0.12), (-0.22, 0.22), (0.78, 1.10), 0.12, 0.03, 2)
-        p.tube("secondary", fillet([(-0.70, 0, 1.08), (-0.66, 0, 1.24), (-0.32, 0, 1.24), (-0.28, 0, 1.08)], 0.06, steps=2), 0.016, 5)
+        p.slab("primary", (-0.86, -0.12), (-0.22, 0.22), (0.66, 0.96), 0.12, 0.03, 2)
+        p.tube("secondary", fillet([(-0.70, 0, 0.94), (-0.66, 0, 1.08), (-0.32, 0, 1.08), (-0.28, 0, 0.94)], 0.06, steps=2), 0.016, 5)
 
 
 @fitting("cooler.1", (0.5, 0.5, 1.4), "Water dispenser with a clear bottle and cups", "habitat")
@@ -420,7 +420,7 @@ def _(p):
     p.box("dark", (-0.15, 0.15), (-0.05, 0.02), (1.18, 1.32), 0.008, shade=1.6)
 
 
-@fitting("lectern.1", (0.8, 0.6, 1.25), "Lectern for briefings, with a small screen for the speaker at +Y", "habitat")
+@fitting("lectern.1", (0.8, 0.6, 1.1), "Lectern for briefings, with a small screen for the speaker at +Y", "habitat")
 def _(p):
     p.box("dark", (-0.30, 0.30), (-0.18, 0.20), (0, 0.06), 0, skip="d")
     p.prism("primary", [(-0.20, 0.05), (0.22, 0.05), (0.26, 0.92), (-0.24, 0.80)], -0.32, 0.32, "x", 0.02, 2)
@@ -429,7 +429,7 @@ def _(p):
         slashes(p, -0.10, 0.36, 0.12, -0.247)
     with p.pin("wood"):
         p.prism("primary", [(-0.28, 0.98), (0.30, 0.86), (0.30, 0.90), (-0.28, 1.02)], -0.38, 0.38, "x", 0.01)
-    p.tube("metal", fillet([(0.24, -0.20, 1.0), (0.24, -0.20, 1.18), (0.22, -0.10, 1.22)], 0.04, steps=2), 0.012, 5)
+    p.tube("metal", fillet([(0.24, -0.20, 0.96), (0.24, -0.20, 1.05), (0.22, -0.10, 1.08)], 0.04, steps=2), 0.012, 5)
     p.use(0, 0.65, 180, "staff")
 
 

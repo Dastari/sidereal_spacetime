@@ -347,12 +347,13 @@ def cover(p, w, h, kind):
 
 for kind in ("metal", "thick", "glass"):
     for h in (1, 2):
-        fitting(f"cover.{kind}.{h}", (1, 1, h), f"Arena cover, {kind}, {h} m high; 1 m part of a run along X", "combat", "cargo:amber" if kind == "metal" else "faction")(lambda p, h=h, kind=kind: cover(p, 1.0, float(h), kind))
+        high = 1.1 if h == 1 else 2.0  # the standard height of cover: COVER_HEIGHT_M in packages/sim/src/cover.ts
+        fitting(f"cover.{kind}.{h}", (1, 1, high), f"Arena cover, {kind}, {high} m high; 1 m part of a run along X", "combat", "cargo:amber" if kind == "metal" else "faction")(lambda p, h=high, kind=kind: cover(p, 1.0, h, kind))
 
 
 @fitting("frame.target", (1, 0.4, 2.0), "Target frame: a board with rings on a steel stand", "combat")
 def _(p):
-    p.box("dark", (-0.42, 0.42), (-0.18, 0.18), (0, 0.06), 0.01)
+    p.box("dark", (-0.42, 0.42), (-0.16, 0.16), (0, 0.06), 0.01)
     for x in (-0.40, 0.40):
         p.box("secondary", (x - 0.03, x + 0.03), (-0.03, 0.03), (0.05, 1.96), 0.008, shade=1.4)
     p.box("secondary", (-0.43, 0.43), (-0.03, 0.03), (1.90, 1.98), 0.008, shade=1.4)
@@ -441,15 +442,15 @@ def _(p):
     p.solid()
 
 
-@fitting("range.table.2", (2, 0.8, 1.05), "Firing point: padded table with a lamp line", "combat")
+@fitting("range.table.2", (1.74, 0.8, 1.05), "Firing point: padded table with a lamp line, as wide as a lane", "combat")
 def _(p):
-    p.box("dark", (-0.94, 0.94), (-0.28, 0.30), (0, 0.10), 0, skip="d")
-    p.prism("metal", [(-0.24, 0.08), (-0.34, 0.92), (0.34, 0.92), (0.30, 0.08)], -0.96, 0.96, "x", 0.02, 1, GRAPHITE * 1.4)
-    p.slab("primary", (-1.0, 1.0), (-0.40, 0.40), (0.92, 1.0), 0.025, 0.014, 2)
+    p.box("dark", (-0.81, 0.81), (-0.28, 0.30), (0, 0.10), 0, skip="d")
+    p.prism("metal", [(-0.24, 0.08), (-0.34, 0.92), (0.34, 0.92), (0.30, 0.08)], -0.83, 0.83, "x", 0.02, 1, GRAPHITE * 1.4)
+    p.slab("primary", (-0.87, 0.87), (-0.40, 0.40), (0.92, 1.0), 0.025, 0.014, 2)
     with p.pin("leather"):
-        p.box("primary", (-0.88, 0.88), (-0.30, 0.30), (0.995, 1.03), 0.012, 2)
+        p.box("primary", (-0.76, 0.76), (-0.30, 0.30), (0.995, 1.03), 0.012, 2)
     with p.at(0, -0.30, 0.10, 0, atan2(0.10, 0.84)):
-        panel(p, "secondary", -0.88, 0.08, 0.88, 0.68, 0.03, 0.08, 0.025, 0.012, 1.5)
+        panel(p, "secondary", -0.76, 0.08, 0.76, 0.68, 0.03, 0.08, 0.025, 0.012, 1.5)
         bar_lamp(p, -0.7, 0.7, 0.745, 0.03, 0.045)
     p.goods((-0.5, 0, 1.032, (0.9, 0.36, 0.5)), (0.5, 0, 1.032, (0.9, 0.36, 0.5)))
     p.use(0, 0.85, 180, "use")
@@ -564,5 +565,5 @@ def _(p):
         p.tube("metal", fillet([(x, 0.03, 0.30), (x, -0.09, 0.30), (x, -0.09, 0.22)], 0.03), 0.014, 6)
         with p.pin("pack:a"):
             p.prism(slot, [(x - 0.018, 0.33), (x + 0.018, 0.33), (x + 0.03, 0.52), (x - 0.03, 0.52)], -0.0, 0.05, "y", 0.008)
-    p.box("metal", (-0.30, 0.30), (-0.14, -0.02), (0, 0.015), 0.004, shade=0.5)
+    p.box("metal", (-0.30, 0.30), (-0.14, -0.02), (0, 0.022), 0.004, shade=0.5)
     p.solid()

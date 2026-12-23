@@ -13,7 +13,12 @@ import {
   createShipGlowOccluders,
   glowPlacementAtTriangle,
 } from "../ship-glow-occluders";
-import { configureShipBatches } from "./ship-palette";
+import {
+  configureShipBatches,
+  finishAlpha,
+  tintShipPaint,
+} from "./ship-palette";
+import { ShipFinishes } from "./ship-finishes";
 import { isStaticMaterialUse } from "../static-material-freeze";
 import { helmBatches, inHelmBatch } from "./helm-detail-batches";
 
@@ -165,6 +170,45 @@ it("moves each glow range with its own mount and keeps retained camera-hidden la
     expect(layer.mainTexture.getCustomRenderList!(0, [], 0)).toEqual(parts);
     batches.dispose();
     glow.dispose();
+  } finally {
+    engine.dispose();
+  }
+});
+
+it("keeps the finish of every vertex when it joins parts with the shared ship material", () => {
+  const { root, bank, parts, engine, scene } = fixture();
+  try {
+    const solid = new PBRMaterial("solid", scene);
+    new ShipFinishes(solid);
+    solid.metallic = 0;
+    solid.roughness = 0.3;
+    parts.forEach((part, row) => {
+      part.material = solid;
+      part.metadata.paintSpans = [
+        {
+          start: 0,
+          name: "metal~yaw",
+          colour: [0.5, 0.25, 0],
+          finish: row + 1,
+        },
+      ];
+      tintShipPaint(part, () => undefined);
+    });
+    const batches = helmBatches(root, bank)!;
+    const batch = scene.meshes.find((m) => m.metadata?.helmBatch)!;
+    expect(batch.material).toBe(solid);
+    expect(batch.hasVertexAlpha).toBe(false);
+    const colours = batch.getVerticesData("color")!;
+    expect(Array.from(colours.slice(0, 4))).toEqual([
+      0.5,
+      0.25,
+      0,
+      finishAlpha(1),
+    ]);
+    expect(colours[colours.length - 1]).toBe(finishAlpha(2));
+    batches.dispose();
+    // The ship still uses the material.
+    expect(scene.materials).toContain(solid);
   } finally {
     engine.dispose();
   }

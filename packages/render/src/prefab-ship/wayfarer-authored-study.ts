@@ -1,5 +1,7 @@
 import { primeCombatPick } from "../combat-pick";
 import { paintFamily, type PaintSpan } from "./ship-palette";
+import { ShipFinishes, solidFinish, solidKey } from "./ship-finishes";
+import { takesCoating } from "./orbital-surface";
 import { registerOwnedShadowCasterBank } from "../shadow-transform-refresh";
 import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -673,7 +675,13 @@ export async function loadAuthoredStudy(
             textureNames: pooled.getActiveTextures().map((t) => t.name),
           });
         }
-        const familyKey =
+        const data = part.data;
+        // Keep only rigid subassemblies separate per mount. Static casings
+        // retain their normal opaque batching and material pooling.
+        const joint = /^(module|drive)\./.test(piece.id)
+          ? original.name.split("~")[1]
+          : undefined;
+        const paint =
           options.paintKit &&
           !ownedEmission &&
           (!definition.extensions ||
@@ -681,10 +689,20 @@ export async function loadAuthoredStudy(
               (k) => k === "KHR_materials_clearcoat",
             )) &&
           definition.alphaMode !== "BLEND" &&
-          pooled.name === original.name
-            ? paintFamily(pooled, options.paintKit.has(piece.id))
+          pooled.name === original.name;
+        const coated = !!options.paintKit?.has(piece.id);
+        // A moving part has one mesh for all its solid colours and finishes.
+        // Surfaces that get the panel texture, lamps and glass stay apart.
+        const solid =
+          joint && paint && !(coated && data.uvs && takesCoating(original.name))
+            ? solidFinish(pooled, family)
             : undefined;
-        const data = part.data;
+        const familyKey =
+          solid !== undefined
+            ? solidKey(pooled)
+            : paint
+              ? paintFamily(pooled, coated)
+              : undefined;
         pieceTriangles += data.indices.length / 3;
         importedPrimitives++;
         for (const row of placements) {
@@ -701,30 +719,29 @@ export async function loadAuthoredStudy(
           // mount, receiver region and uncoated surface independent.
           const mapped =
             familyKey &&
-            options.paintKit?.has(piece.id) &&
+            solid === undefined &&
+            coated &&
             data.uvs &&
             /^(primary|secondary|trim|accent)(~(yaw|scan|recoil))?$/.test(
               original.name,
             ) &&
             family.startsWith("plastic-");
-          const surfaceKey = familyKey
-            ? canonical([
-                familyKey,
-                mapped ? "orbital-paint" : family,
-                row.role,
-              ])
-            : key;
+          const surfaceKey =
+            solid !== undefined
+              ? canonical([familyKey, row.role])
+              : familyKey
+                ? canonical([
+                    familyKey,
+                    mapped ? "orbital-paint" : family,
+                    row.role,
+                  ])
+                : key;
           const compatibleKey = drive
             ? canonical([key, row.object])
             : region
               ? canonical([surfaceKey, region])
               : surfaceKey;
           // Glass and decals retain independent placement depth sorting.
-          // Keep only rigid subassemblies separate per mount. Static casings
-          // retain their normal opaque batching and material pooling.
-          const joint = /^(module|drive)\./.test(piece.id)
-            ? original.name.split("~")[1]
-            : undefined;
           // The one-sided convex bow is a single window. The tiny inset lenses
           // on straight plates are separated along a single opaque wall. Keep
           // sorting independent across edges, loops, visibility and light groups.
@@ -752,11 +769,30 @@ export async function loadAuthoredStudy(
               : compatibleKey;
           let group = groups.get(batchKey);
           if (!group) {
+            const shared =
+              solid !== undefined ? materials.get(familyKey!) : undefined;
             const material =
-              drive || familyKey ? pooled.clone(pooled.name) : pooled;
-            if (familyKey) {
+              shared ??
+              (drive || familyKey
+                ? pooled.clone(solid !== undefined ? "solid" : pooled.name)
+                : pooled);
+            if (familyKey && !shared) {
               material.albedoColor.set(1, 1, 1);
-              materials.set(batchKey, material);
+              materials.set(
+                solid !== undefined ? familyKey : batchKey,
+                material,
+              );
+              if (solid !== undefined) {
+                // The copy brought its own copy of the studio picture.
+                const { reflectionTexture } = material;
+                applySurfaceFinish(material, "plastic-light");
+                if (
+                  reflectionTexture !== material.reflectionTexture &&
+                  reflectionTexture !== pooled.reflectionTexture
+                )
+                  reflectionTexture?.dispose();
+                new ShipFinishes(material);
+              }
             }
             if (drive) {
               materials.set(compatibleKey, material);
@@ -810,6 +846,7 @@ export async function loadAuthoredStudy(
             start: group.geometry.positions.length / 3,
             name: original.name,
             colour: pooled.albedoColor.asArray(),
+            ...(solid !== undefined ? { finish: solid } : {}),
           });
           appendTransformed(
             group.geometry,
@@ -817,7 +854,8 @@ export async function loadAuthoredStudy(
             placed.normals,
             placed.indices,
             transform.asArray(),
-            placed,
+            // Plain colour needs no texture coordinates.
+            solid !== undefined ? {} : placed,
             { correctNormals: true },
           );
           group.ranges.push({
