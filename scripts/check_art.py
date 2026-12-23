@@ -71,7 +71,7 @@ icons_root = RUNTIME / 'equipment/icons'
 icons = json.loads((icons_root / 'manifest.json').read_text())
 assert sha(ROOT / icons['source']) == icons['sourceSha256']
 assert sha(ROOT / icons['generator']) == icons['generatorSha256']
-assert len(icons['entries']) == 5 and icons['iconBytes'] < 1024 * 1024
+assert len(icons['entries']) == 1 and icons['iconBytes'] < 1024 * 1024
 for entry in icons['entries']:
     raw = (icons_root / entry['file']).read_bytes()
     assert hashlib.sha256(raw).hexdigest() == entry['sha256'], entry['file']

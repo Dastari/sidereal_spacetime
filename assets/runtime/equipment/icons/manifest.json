@@ -6,68 +6,8 @@
   "generatorSha256": "1ff8444c682ff6da1d486d8e30b2837fddd2375be42b58bda78c5417eb57ed13",
   "camera": "orthographic broad-side three-quarter, 20 percent fit margin",
   "lighting": "neutral CPU Cycles48 samples, shared original PBR materials, transparent film",
-  "iconBytes": 246457,
+  "iconBytes": 66202,
   "entries": [
-    {
-      "assetId": "compact-pistol",
-      "file": "compact-pistol.png",
-      "width": 256,
-      "height": 256,
-      "rgba": true,
-      "boundsPixels": [
-        39,
-        70,
-        223,
-        222
-      ],
-      "bytes": 52521,
-      "sha256": "0f043387eda646ddbffe0f5291fb487cb072785f5636f4444784c2a369fa80f0"
-    },
-    {
-      "assetId": "heavy-handgun",
-      "file": "heavy-handgun.png",
-      "width": 256,
-      "height": 256,
-      "rgba": true,
-      "boundsPixels": [
-        36,
-        84,
-        222,
-        212
-      ],
-      "bytes": 48467,
-      "sha256": "762db4a0dc14c32f6855746fad53d112832b7fde245dabe08caa034a5eaafeed"
-    },
-    {
-      "assetId": "carbine",
-      "file": "carbine.png",
-      "width": 256,
-      "height": 256,
-      "rgba": true,
-      "boundsPixels": [
-        28,
-        85,
-        229,
-        187
-      ],
-      "bytes": 40968,
-      "sha256": "24af6df7150cc98a3957a93f381e484668c4628b554ac3783a19ae66efc4b81b"
-    },
-    {
-      "assetId": "long-rifle",
-      "file": "long-rifle.png",
-      "width": 256,
-      "height": 256,
-      "rgba": true,
-      "boundsPixels": [
-        27,
-        93,
-        229,
-        177
-      ],
-      "bytes": 38299,
-      "sha256": "aeedfacd45578be8406291d0a8ecb9733e65e25cc43699375e7c3daa3ec5fe68"
-    },
     {
       "assetId": "utility-backpack",
       "file": "utility-backpack.png",
