@@ -11,7 +11,6 @@ import "@babylonjs/loaders/glTF";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { loadFlightlinePart } from "./crew-flightline";
 import { itemTriangles } from "./crew-sling";
-import { SMALL_HATS, fitSmallHat, smallHatLift } from "./crew-small-hat";
 
 const engine = new NullEngine();
 const scene = new Scene(engine);
@@ -36,11 +35,10 @@ afterAll(() => {
   engine.dispose();
 });
 
-/** The part in voxels at a lift, as it is stored: without a pose. */
-async function triangles(id: string, lift = 0) {
-  const { file } = crewStudyPartFile(id, true, "full", "stand")!;
+/** The part in voxels, as it is stored: without a pose. */
+async function triangles(id: string, mode: string) {
+  const { file } = crewStudyPartFile(id, true, mode, "stand")!;
   const part = (await loadFlightlinePart(scene, file))!;
-  fitSmallHat(part.meshes)(lift);
   const found = itemTriangles(
     { getChildMeshes: () => part.meshes },
     Matrix.Identity(),
@@ -95,59 +93,62 @@ function draw(tri: Float32Array, turn: number, up: number) {
 const VIEWS = [0.17, 0.75].flatMap((up) =>
   Array.from({ length: 12 }, (_, i) => [(i * Math.PI) / 6, up] as const),
 );
+const sides = (tri: Float32Array) =>
+  VIEWS.map(([turn, up]) => draw(tri, turn, up));
 /** The share of the hat that the hair leaves in view, over all sides. */
-function shown(hat: Float32Array, hair: Float32Array) {
+function shown(hat: Float32Array[], hair: Float32Array[]) {
   let all = 0,
     seen = 0;
-  for (const [turn, up] of VIEWS) {
-    const over = draw(hair, turn, up);
-    draw(hat, turn, up).forEach((z, i) => {
+  hat.forEach((view, side) =>
+    view.forEach((z, i) => {
       if (z === -Infinity) return;
       all++;
-      if (z > over[i]) seen++;
-    });
-  }
+      if (z > hair[side][i]) seen++;
+    }),
+  );
   return seen / all;
 }
-/** The share of the hat, seen from above, that has hair right under it. */
-function resting(hat: Float32Array, hair: Float32Array) {
-  const from = Math.PI / 2;
-  const top = draw(hair, 0, from);
-  // Upside down, the nearest point is the lowest one.
-  const under = draw(
-    hat.map((v, i) => (i % 3 === 0 ? v : i % 3 === 1 ? 110 - v : -v)),
-    0,
-    from,
-  );
-  let all = 0,
-    rests = 0;
-  under.forEach((z, i) => {
-    if (z === -Infinity) return;
-    all++;
-    if (top[i] >= -z - 0.02) rests++;
-  });
-  return rests / all;
-}
+const width = (tri: Float32Array) => {
+  let most = 0;
+  for (let i = 0; i < tri.length; i += 3)
+    most = Math.max(most, Math.abs(tri[i]));
+  return 2 * most;
+};
 
-const HAIR = Object.entries(CREW_STUDY.parts)
-  .filter(([, part]) => part.slot === "hair")
-  .map(([id]) => id);
-
-it.each([...SMALL_HATS])(
-  "shows %s on every hairstyle, without a gap under it",
-  async (id) => {
-    expect(HAIR.length).toBeGreaterThan(25);
-    const results: Record<string, [number, number]> = {};
-    for (const style of HAIR) {
-      const hat = await triangles(id, smallHatLift(style));
-      const hair = await triangles(style);
-      results[style] = [shown(hat, hair), resting(hat, hair)];
-    }
-    if (process.env.MEASURE) console.info("@@", JSON.stringify(results));
-    for (const [style, [share, rests]] of Object.entries(results)) {
-      expect(share, `${style} shown`).toBeGreaterThan(2 / 3);
-      expect(rests, `${style} resting`).toBeGreaterThan(0.45);
-    }
-  },
-  60_000,
+const parts = Object.entries(CREW_STUDY.parts);
+const HAIR = parts.filter(([, p]) => p.slot === "hair").map(([id]) => id);
+/** Worn on the head with the hair still showing. */
+const HATS = parts.filter(
+  ([, p]) => p.slot === "helmet" && p.hair_mode !== "hidden",
 );
+
+it("wears every hat over hair that is cut for it", () => {
+  expect(HATS.length).toBeGreaterThan(20);
+  for (const [id, part] of HATS)
+    expect(["cap", "fringe"], id).toContain(part.hair_mode);
+});
+
+it("shows every hat on every hairstyle, and none narrower than the head", async () => {
+  expect(HAIR.length).toBeGreaterThan(25);
+  const hair: Record<string, Record<string, Float32Array[]>> = {};
+  for (const mode of ["cap", "fringe"]) {
+    hair[mode] = {};
+    for (const id of HAIR) hair[mode][id] = sides(await triangles(id, mode));
+  }
+  for (const [id, part] of HATS) {
+    const tri = await triangles(id, "full");
+    const hat = sides(tri);
+    const shares = HAIR.map(
+      (style) => [shown(hat, hair[part.hair_mode!][style]), style] as const,
+    ).sort((a, b) => a[0] - b[0]);
+    if (process.env.MEASURE)
+      console.info(
+        "@@",
+        id,
+        width(tri).toFixed(1),
+        shares.slice(0, 3).join(" "),
+      );
+    expect(width(tri), id).toBeGreaterThan(19);
+    expect(shares[0][0], `${id} on ${shares[0][1]}`).toBeGreaterThan(0.8);
+  }
+}, 120_000);
