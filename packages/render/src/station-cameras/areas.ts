@@ -24,9 +24,12 @@ import {
 type Colour = readonly [number, number, number];
 /** Calm like the camera's own lamp, amber while it makes up its mind, then the
  * colour of an alarm. Steady: nothing on the floor blinks. */
-const CALM: Colour = [0.1, 0.34, 0.62],
-  NOTICES: Colour = [0.85, 0.42, 0.05],
-  ALERT: Colour = [0.95, 0.13, 0.05];
+const CALM: Colour = [0.14, 0.5, 0.95],
+  NOTICES: Colour = [1, 0.55, 0.1],
+  ALERT: Colour = [1, 0.17, 0.1],
+  /** How much of the floor the colour takes at its strongest. It covers instead of
+   * adding light: added light is lost on a white floor such as in Medical. */
+  COVER = 0.75;
 export function areaColour({
   level,
   stage,
@@ -72,16 +75,15 @@ export function createSeenAreas(scene: Scene, parent: TransformNode) {
   function make(id: string): Drawn {
     const material = new StandardMaterial(`seen-area:${id}`, scene);
     material.disableLighting = true;
-    material.emissiveColor = Color3.Black();
-    material.alpha = 0.999;
-    material.alphaMode = Constants.ALPHA_ADD;
+    material.emissiveColor = Color3.White();
+    material.alphaMode = Constants.ALPHA_COMBINE;
     material.disableDepthWrite = true;
     material.backFaceCulling = false;
     const mesh = new Mesh(`seen-area:${id}`, scene);
     mesh.parent = parent;
     mesh.material = material;
     mesh.isPickable = false;
-    mesh.hasVertexAlpha = false;
+    mesh.hasVertexAlpha = true;
     // Over the lines on the floor, but before faded signs and glass, which would
     // hide what is drawn after them.
     mesh.alphaIndex = -800;
@@ -161,7 +163,8 @@ export function createSeenAreas(scene: Scene, parent: TransformNode) {
         Texture.BILINEAR_SAMPLINGMODE,
       );
       d.texture.wrapU = d.texture.wrapV = Texture.CLAMP_ADDRESSMODE;
-      d.material.emissiveTexture = d.texture;
+      d.texture.getAlphaFromRGB = true;
+      d.material.opacityTexture = d.texture;
     }
     d.mask = mask;
     d.beam = beam;
@@ -208,20 +211,21 @@ export function createSeenAreas(scene: Scene, parent: TransformNode) {
     data.positions = positions;
     data.normals = positions.map((_, i) => (i % 3 === 1 ? 1 : 0));
     data.uvs = uvs;
-    data.colors = light.flatMap(() => [0, 0, 0, 1]);
+    data.colors = light.flatMap(() => [0, 0, 0, 0]);
     data.indices = indices;
     data.applyToMesh(d.mesh, true);
     d.light = light;
   }
-  /** The colour is in the corners: a glowing texture takes none by itself. */
+  /** Colour and strength are in the corners. */
   function tint(d: Drawn) {
-    const [r, g, b] = d.colour.map((v) => Math.round(v * d.shown * 200) / 200),
-      key = [d.shape, r, g, b].join();
+    const [r, g, b] = d.colour.map((v) => Math.round(v * 200) / 200),
+      cover = Math.round(d.shown * COVER * 200) / 200,
+      key = [d.shape, r, g, b, cover].join();
     if (key === d.tint) return;
     d.tint = key;
     d.mesh.updateVerticesData(
       VertexBuffer.ColorKind,
-      new Float32Array(d.light.flatMap((v) => [v * r!, v * g!, v * b!, 1])),
+      new Float32Array(d.light.flatMap((v) => [r!, g!, b!, v * cover])),
     );
   }
   return {
