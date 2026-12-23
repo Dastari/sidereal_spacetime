@@ -19,6 +19,7 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { MultiMaterial } from "@babylonjs/core/Materials/multiMaterial";
+import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
 import { HDRCubeTexture } from "@babylonjs/core/Materials/Textures/hdrCubeTexture";
 import { ImageProcessingConfiguration } from "@babylonjs/core/Materials/imageProcessingConfiguration";
 import { ColorCurves } from "@babylonjs/core/Materials/colorCurves";
@@ -238,6 +239,7 @@ export const MOLDED_FINISH_KEY = "moldedFinish";
 interface MoldedSceneResources {
   /** undefined = not created yet; null = unsupported engine (NullEngine in tests). */
   studio?: HDRCubeTexture | null;
+  endStudio?: () => void;
   processing: ImageProcessingConfiguration;
 }
 const resources = new WeakMap<Scene, MoldedSceneResources>();
@@ -279,7 +281,7 @@ function sceneResources(scene: Scene): MoldedSceneResources {
   r = { processing };
   resources.set(scene, r);
   scene.onDisposeObservable.addOnce(() => {
-    r?.studio?.dispose();
+    r?.endStudio?.();
     resources.delete(scene);
   });
   return r;
@@ -386,6 +388,15 @@ function base64(bytes: Uint8Array) {
   return btoa(s);
 }
 
+/** A shared texture belongs to the scene. A material that goes away with its textures
+ * must not take it along: no material made after that would ever be ready. Returns
+ * what really disposes it. */
+export function keepForScene(texture: Pick<BaseTexture, "dispose">) {
+  const end = texture.dispose.bind(texture);
+  texture.dispose = () => {};
+  return end;
+}
+
 /** The scene's shared studio reflection texture (created once, prefiltered on load); undefined
  * where the engine cannot create cube textures (headless NullEngine tests). */
 export function moldedStudioEnvironment(scene: Scene) {
@@ -405,6 +416,7 @@ export function moldedStudioEnvironment(scene: Scene) {
         settled,
       );
       r.studio.name = "molded-studio-environment";
+      r.endStudio = keepForScene(r.studio);
     } catch {
       settled();
       r.studio = null;

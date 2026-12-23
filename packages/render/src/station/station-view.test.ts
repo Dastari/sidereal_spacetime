@@ -317,11 +317,42 @@ it("draws the outside only for people who are not in it", () => {
   camera.position.y = 9000;
   camera.computeWorldMatrix();
   show();
-  expect(near()).toEqual(["station-exterior:far"]);
+  // The far version takes a few frames; the near one stands until then.
+  expect(near()).toContain("station-exterior:shell");
+  const far = "station-exterior:far";
+  while (!scene.getMeshByName(far)) show();
+  expect(near()).not.toContain(far);
+  expect(show()).toBe(true);
+  expect(near()).toEqual([far]);
   show("k");
   expect(near()).toEqual([]);
   outside.update([], { x: 0, y: 0 }, undefined, camera, 720);
   expect(scene.meshes).toHaveLength(0);
+  engine.dispose();
+});
+
+it("changes to the far version before the largest zoom, and back only well after", () => {
+  const { scene, engine } = setup(),
+    camera = new FreeCamera("c", new Vector3(110, 200, -70), scene),
+    outside = createStationExteriors(scene, { glassFadeMs: 0 }),
+    pose = { ...KEYSTONE, x: 0, y: 0, heading: 0 };
+  camera.fov = 0.5;
+  const widest = 650;
+  // Half the height of the view, metres, on a screen of 1080 lines.
+  const far = (zoom: number) => {
+    camera.position.y = zoom / Math.tan(camera.fov / 2);
+    camera.computeWorldMatrix();
+    outside.update([pose], { x: 0, y: 0 }, undefined, camera, 1080);
+    return !!scene.getMeshByName("station-exterior:far")?.isEnabled(false);
+  };
+  while (!scene.getMeshByName("station-exterior:far")) far(300);
+  let out = 300,
+    back = widest;
+  while (!far(out)) out += 5;
+  expect(out).toBeLessThan(widest - 50);
+  while (far(back)) back -= 5;
+  expect(back).toBeLessThan(out - 50);
+  outside.dispose();
   engine.dispose();
 });
 

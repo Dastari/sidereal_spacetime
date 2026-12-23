@@ -25,9 +25,11 @@ OUT = ROOT / "assets/runtime/crew/field-items-r001/icons"
 CELL_PX = 96
 SAMPLES = 3
 # Degrees to turn a model so that its best side shows; hand items show their left side.
-TURN = {"scanner": 118, "repair_box": 62, "ammo_box": 62, "ship_pd": 62, "ship_flak": 62, "ship_cannon": 62, "ship_rail": 62, "ship_missile": 62, "ship_torpedo": 62, "data_pad": -90, "drone": 62, "cargo_box": 62, "shield_pack": -30, "field_pack": -66, "part_flight_controller": 150, "part_patch_kit": -30, "part_weld_head": -20, "part_iron_ingot": -40, "part_nickel_ingot": -40, "part_copper_cathode": -40}
+TURN = {"scanner": 118, "repair_box": 62, "ammo_box": 62, "ship_pd": 62, "ship_flak": 62, "ship_cannon": 62, "ship_rail": 62, "ship_missile": 62, "ship_torpedo": 62, "data_pad": -90, "drone": 62, "cargo_box": 62, "shield_pack": -30, "field_pack": -66, "part_flight_controller": 150, "part_patch_kit": -30, "part_weld_head": -20, "part_iron_ingot": -40, "part_nickel_ingot": -40, "part_copper_cathode": -40, "bilgefire": -94}
 # Flat things are looked at from higher up than the usual 14 degrees, or only their edge would show.
-TILT = {"part_drone_frame": 42, "part_flight_controller": 40, "part_alloy_sheet": 32, "part_pressure_seal": 42, "part_patch_kit": 42, "part_weld_head": 24, "part_battery_cell": 20, "part_microdrive": 20, "part_iron_ingot": 34, "part_iron_ore": 24, "part_nickel_ingot": 34, "part_copper_cathode": 34, "part_copper_ore": 24, "part_nickel_ore": 24}
+TILT = {"part_drone_frame": 42, "part_flight_controller": 40, "part_alloy_sheet": 32, "part_pressure_seal": 42, "part_patch_kit": 42, "part_weld_head": 24, "part_battery_cell": 20, "part_microdrive": 20, "part_iron_ingot": 34, "part_iron_ore": 24, "part_nickel_ingot": 34, "part_copper_cathode": 34, "part_copper_ore": 24, "part_nickel_ore": 24, "bilgefire": 28}
+# Clear parts are left out of a picture, except where they hold the model together: the neck of a bottle.
+CLEAR = {"bilgefire"}
 # Held upright in the fist, but longer than they are tall in the bag: laid down with the top forward.
 LAID = {"baton", "flashlight", "wrench", "utility_cutter"}
 TYPES = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
@@ -110,8 +112,8 @@ def linear(colour):
 
 
 def picture(key, path, palette, cells, turn_by=None, tilt=None, cell_px=CELL_PX):
-    # Clear parts are left out: what is lit behind them is what reads at this size.
-    parts = [p for p in triangles(path) if "glass" not in p[3]["name"]]
+    # What is lit behind a clear part is what reads at this size. Kept ones are drawn last, over the rest.
+    parts = sorted((p for p in triangles(path) if key in CLEAR or "glass" not in p[3]["name"]), key=lambda p: "glass" in p[3]["name"])
     turn = spin("x", TILT.get(key, 14) if tilt is None else tilt) @ spin("z", -108 - (TURN.get(key, 0) if turn_by is None else turn_by)) @ spin("x", -90 if key in LAID else 0)
     axes = lambda v: np.stack([v[..., 0], -v[..., 2], v[..., 1]], -1) @ turn.T  # noqa: E731
     w, h = cells[0] * cell_px * SAMPLES, cells[1] * cell_px * SAMPLES
@@ -120,6 +122,7 @@ def picture(key, path, palette, cells, turn_by=None, tilt=None, cell_px=CELL_PX)
     lo, hi = every.min(0), every.max(0)
     mid, scale = (lo + hi) / 2, 0.9 * min(w / (hi[0] - lo[0]), h / (hi[2] - lo[2]))
     colour, depth = np.zeros((h, w, 3)), np.full((h, w), 1e9)
+    pane, clear = np.zeros((h, w, 3)), np.full((h, w), 1e9)
     unit = lambda v: np.array(v) / np.linalg.norm(v)  # noqa: E731
     key_light, fill = unit([-0.45, -0.65, 0.75]), unit([0.7, -0.5, 0.1])
     for q, (_, normal, shade, material, paint) in zip(placed, parts):
@@ -146,9 +149,16 @@ def picture(key, path, palette, cells, turn_by=None, tilt=None, cell_px=CELL_PX)
             v = ((y[i, 2] - y[i, 0]) * (gx - x[i, 2]) + (x[i, 0] - x[i, 2]) * (gy - y[i, 2])) / area[i]
             t = 1 - u - v
             d, box = u * z[i, 0] + v * z[i, 1] + t * z[i, 2], np.s_[y0:y1 + 1, x0:x1 + 1]
-            seen = (u >= -1e-6) & (v >= -1e-6) & (t >= -1e-6) & (d < depth[box])
+            seen = (u >= -1e-6) & (v >= -1e-6) & (t >= -1e-6) & (d < (clear if slot == "glass" else depth)[box])
+            shown = (u[..., None] * lit[i, 0] + v[..., None] * lit[i, 1] + t[..., None] * lit[i, 2])[seen]
+            if slot == "glass":  # Only the nearest pane counts, so the order of its triangles does not matter.
+                clear[box][seen], pane[box][seen] = d[seen], shown
+                continue
             depth[box][seen] = d[seen]
-            colour[box][seen] = (u[..., None] * lit[i, 0] + v[..., None] * lit[i, 1] + t[..., None] * lit[i, 2])[seen]
+            colour[box][seen] = shown
+    glass = clear < depth
+    colour[glass] = np.where((depth < 1e8)[glass][:, None], colour[glass] * 0.68 + pane[glass] * 0.32, pane[glass] * 0.62)
+    depth = np.minimum(depth, clear)
     hit, shadow = depth < 1e8, np.zeros((h, w))
     for reach in (0.2, 0.5, 0.9):  # Contact shade, voxels.
         o = max(1, int(reach * scale))

@@ -25305,6 +25305,42 @@
       ]
     },
     {
+      "path": "assets/ci/conveyor-stock-r002-lfs.tar.xz",
+      "bytes": 883788,
+      "sha256": "4d16bae39906341f15568f51de6edfe13bf23424d47c88485b2f3bd36bb41c2c",
+      "status": "Belt goods without letters, lighter iron and nickel; CI hydration only",
+      "objects": [
+        {
+          "sha256": "38febfcbdecb88e74c6e9b44e0c4cdd3107f0f4c184cb203678759321722eb0b",
+          "bytes": 3205980
+        },
+        {
+          "sha256": "c4ffca4c80e60a7c3d49ba886438053e40b24426ad361233a1573d7d1cb6054b",
+          "bytes": 3158184
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/field-bottle-r001-lfs.tar.xz",
+      "bytes": 15024,
+      "sha256": "00bfd3301344927baca82be9429f26ffc56bcfcb15582c9f44fdc23dbb537b27",
+      "status": "Bilgefire bottle and its picture (#718), approved by the owner on 2026-12-24; CI hydration only",
+      "objects": [
+        {
+          "sha256": "9142237313a81df73ab809d81a1cd00aa16e3f3603c06cf9577aaed3244f9828",
+          "bytes": 16900
+        },
+        {
+          "sha256": "9c5ec5fac5f3d8d92a2efa5f6d409968a554d82701e22ce94bc0b1d31e8fd55c",
+          "bytes": 30964
+        },
+        {
+          "sha256": "bc86b3a7bdd368e79b43705aefdfb856875ca6e29150a09de6d4527ea3c3b9f9",
+          "bytes": 10590
+        }
+      ]
+    },
+    {
       "path": "assets/ci/station-cameras-r001-lfs.tar.xz",
       "bytes": 11168,
       "sha256": "ae4451020f2177840a2236731a80ad861ae25c488504b08a8f88c816aecf8c22",

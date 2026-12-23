@@ -45,6 +45,7 @@ import { markShipFlightDirty } from "./construction-flight-dirty";
 import { releaseForDeath, vitalsOf } from "./character-death";
 import { effectsOf, payShipDestroyed } from "./progression";
 import { wornFigures } from "./item-gear";
+import { figuresNow, noRecoveryUntil } from "./substances";
 import { recordLifecycleEvent, type LifecycleCause } from "./lifecycle";
 import { spawnShipWreckSalvage } from "./salvage";
 import { raiseShield, shieldDamage } from "./item-effects";
@@ -622,11 +623,19 @@ export function stepDamage(ctx: Context) {
       continue;
     if (evaExposureFor(ctx, row.characterId) !== "none") continue;
     if (now - row.checkpointMicros < 250_000n) continue;
+    // One write for the whole comedown: health starts to return after it.
+    const until = noRecoveryUntil(ctx, row.characterId);
+    if (until !== undefined && until > now) {
+      ctx.db.characterVitals.characterId.update({
+        ...row,
+        checkpointMicros: until,
+      });
+      continue;
+    }
     const settled = settledVitals(
       vitalsOf(row),
       now,
-      REGEN_PER_SECOND *
-        (1 + wornFigures(ctx.db, row.characterId).recovery / 100),
+      REGEN_PER_SECOND * (1 + figuresNow(ctx, row.characterId).recovery / 100),
     );
     if (
       settled.health !== row.health ||

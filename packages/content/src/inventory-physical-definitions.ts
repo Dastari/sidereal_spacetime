@@ -1986,15 +1986,17 @@ export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[]
           inertiaKgM2: 0,
         })),
     ),
-    // Medkits beside the plate, v1 unit masses (medkits.ts).
-    ...Object.entries({ "medkit-ampoule": 0.3, "medkit-cuff": 1.4 }).map(
-      ([id, massKg]): FlightPhysicalDefinition => ({
-        id: "inventory:" + id,
-        revision: 1,
-        kind: "inventory",
-        massKg,
-        centroid: [0, 0],
-        inertiaKgM2: 0,
-      }),
-    ),
+    // Medkits beside the plate and contraband, v1 unit masses (medkits.ts, contraband.ts).
+    ...Object.entries({
+      "medkit-ampoule": 0.3,
+      "medkit-cuff": 1.4,
+      "contraband-bilgefire": 1.2,
+    }).map(([id, massKg]): FlightPhysicalDefinition => ({
+      id: "inventory:" + id,
+      revision: 1,
+      kind: "inventory",
+      massKg,
+      centroid: [0, 0],
+      inertiaKgM2: 0,
+    })),
   ];

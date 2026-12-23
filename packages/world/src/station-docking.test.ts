@@ -41,7 +41,9 @@ import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { headingOf, rotate } from "@sidereal/sim/eva";
+import { spatialCell } from "@sidereal/sim/spatial-cells";
 import {
+  STATION_AIRLOCK,
   hatchFront,
   hatchOffsets,
   stationChamber,
@@ -993,6 +995,184 @@ describe("a hatch without a ship is an airlock (#772)", () => {
       v.stand(-10);
       v.f.run(3);
       expect(v.phase()).toBeUndefined();
+    },
+  );
+
+  it("carries somebody through the door who rides in the frame of a ship close by", () => {
+    const v = visitor("N1"),
+      { at, along, out } = berthFrame(plan, v.hatch),
+      c = Math.cos(HOST.heading),
+      s = Math.sin(HOST.heading),
+      [x, y] = [0, 1].map((i) => at[i]! + along[i]! * 34 + out[i]! * 10);
+    // Their own ship at the next berth, found by its place in space.
+    const ships = v.f.db.shipWorldMotion,
+      ship = Object.assign(ships.shipId.find(v.who.shipId), {
+        x: HOST.x + x! * c - y! * s,
+        y: HOST.y + x! * s + y! * c,
+      }),
+      { cellX, cellY } = spatialCell(ship);
+    ships.by_cell.filter = ([, i, j]: bigint[]) =>
+      i === BigInt(cellX) && j === BigInt(cellY) ? [ship] : [];
+    v.wear();
+    v.stand(2);
+    v.use();
+    v.f.run(12);
+    expect(v.phase()).toBeUndefined();
+    expect(v.place().out).toBeGreaterThan(v.endM + 0.7);
+    expect(v.body()).toMatchObject({
+      phase: "local",
+      anchorShipId: v.who.shipId,
+    });
+    v.use();
+    expect(v.longestStep(9)).toBeLessThan(0.3);
+    expect(v.body()).toBeUndefined();
+    expect(v.ashore()).toBe(true);
+  });
+
+  it("holds who waits at walking pace, and lets go when the door shuts or they leave, die or disconnect", () => {
+    const v = visitor("N1"),
+      frame = berthFrame(plan, v.hatch),
+      { db } = v.f,
+      id = v.who.id;
+    v.wear();
+    v.stand(2);
+    v.use();
+    v.f.run(12);
+    const waiting = v.body(),
+      keys = db.input.characterId.find(id),
+      key = `${STATION}/N1`,
+      /** Their speed along the wall and out from it after the hatch's own step. */
+      held = (phase: string, out: number, side = 2) => {
+        const [x, y] = rotate(
+          [0, 1].map(
+            (i) => frame.at[i]! + frame.along[i]! * side + frame.out[i]! * out,
+          ) as [number, number],
+          HOST.heading,
+        );
+        db.evaBody.characterId.update({
+          ...waiting,
+          x: HOST.x + x,
+          y: HOST.y + y,
+          vx: 9,
+          vy: 9,
+        });
+        const { microsSinceUnixEpoch } = v.f.context(v.who.owner).timestamp;
+        db.stationHatch.key.delete(key);
+        db.stationHatch.insert({
+          key,
+          stationId: STATION,
+          berthId: "N1",
+          revision: 1n,
+          phase,
+          direction: "in",
+          characterId: id,
+          sinceMicros: microsSinceUnixEpoch,
+          clearMicros: 0n,
+        });
+        stepStationHatches(v.f.context(v.who.owner));
+        const { vx, vy } = v.body();
+        return vx === 9 && vy === 9 ? undefined : Math.hypot(vx, vy);
+      },
+      waits = () => [held("venting", v.endM + 3), held("space", 2, 0.5)];
+
+    for (const speed of waits()) {
+      expect(speed).toBeGreaterThan(0.5);
+      expect(speed).toBeLessThanOrEqual(STATION_AIRLOCK.driftMs + 1e-9);
+    }
+    // Far from the door, and with the door shut again.
+    expect(held("venting", v.endM + 6)).toBeUndefined();
+    expect(held("filling", v.endM + 3)).toBeUndefined();
+    expect(held("filling", 2)).toBeUndefined();
+
+    const free = [undefined, undefined];
+    db.input.characterId.update({ ...keys, characterId: id, dx: 0, dy: 1 });
+    expect(waits()).toEqual(free);
+    db.input.characterId.update({ ...keys, characterId: id, dx: 0, dy: 0 });
+    expect(waits()).not.toContain(undefined);
+    Object.assign(v.actor(), { connected: false });
+    expect(waits()).toEqual(free);
+    Object.assign(v.actor(), { connected: true });
+    expect(waits()).not.toContain(undefined);
+    db.characterVitals.characterId.delete(id);
+    db.characterVitals.insert({ characterId: id, state: "dead" });
+    expect(waits()).toEqual(free);
+  });
+
+  it.each([3, 6, 20])(
+    "takes in who waits at the door while a ship passes at %s m/s, and nobody who rides along farther out",
+    (speed) => {
+      const v = visitor("N1"),
+        frame = berthFrame(plan, v.hatch),
+        { db } = v.f,
+        inWorld = ([x, y]: number[]) =>
+          rotate([x!, y!], HOST.heading) as [number, number],
+        from = (along: number, out: number) => {
+          const [x, y] = inWorld(
+            [0, 1].map(
+              (i) =>
+                frame.at[i]! + frame.along[i]! * along + frame.out[i]! * out,
+            ),
+          );
+          return { x: HOST.x + x, y: HOST.y + y };
+        };
+      v.wear();
+      v.stand(2);
+      v.use();
+      v.f.run(12);
+      v.f.db.evaBody.characterId.update({ ...v.body(), ...from(0, 7.5) });
+
+      const other = v.f.install(2, { x: 300, y: 300, heading: 0 }),
+        ship = db.shipWorldMotion.shipId.find(other.shipId),
+        [vx, vy] = inWorld(frame.along.map((n) => n * speed));
+      // Passes in front of the hatch while the air goes out and the door is open.
+      Object.assign(ship, from(-5 * speed, 24), { vx, vy });
+      db.shipWorldMotion.by_cell.filter = ([, i, j]: bigint[]) => {
+        const { cellX, cellY } = spatialCell(ship);
+        return i === BigInt(cellX) && j === BigInt(cellY) ? [ship] : [];
+      };
+      db.evaSuit.insert({
+        ...db.evaSuit.characterId.find(v.who.id),
+        characterId: other.id,
+      });
+      db.evaBody.insert({
+        ...v.body(),
+        ...from(-5 * speed, 40),
+        characterId: other.id,
+        exitShipId: other.shipId,
+        vx,
+        vy,
+        refVx: vx,
+        refVy: vy,
+        phase: "free",
+      });
+      v.use();
+      const rode = new Set<string>();
+      for (let i = 0; i < 9 * 20; i++) {
+        const before = v.body();
+        ship.x += vx / 20;
+        ship.y += vy / 20;
+        v.f.run(0.05);
+        for (const body of [...db.evaBody.iter()]) {
+          if (body.phase !== "local") continue;
+          rode.add(body.characterId);
+          // The place in space is the true one on every step.
+          const [x, y] = rotate([body.localX, body.localY], ship.heading);
+          expect(body.x).toBeCloseTo(ship.x + x, 6);
+          expect(body.y).toBeCloseTo(ship.y + y, 6);
+        }
+        const after = v.body();
+        if (before && after)
+          expect(
+            Math.hypot(after.x - before.x, after.y - before.y),
+          ).toBeLessThan(0.35);
+      }
+      expect(rode.has(other.id)).toBe(true);
+      expect(v.body()).toBeUndefined();
+      expect(v.ashore()).toBe(true);
+      // Still beside the ship, where they were.
+      const along = db.evaBody.characterId.find(other.id);
+      expect(Math.hypot(along.x - ship.x, along.y - ship.y)).toBeCloseTo(16, 0);
+      expect(db.stationVisit.characterId.find(other.id)).toBeUndefined();
     },
   );
 

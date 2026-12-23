@@ -42,6 +42,9 @@ interface Goods {
   far: number;
   slots: Record<string, Slot>;
   colours: Partial<Record<Slot, string>>;
+  /** Bare metal mirrors a room that is mostly dark, and comes out nearly black on
+   * a deck. Bars and plates get a satin finish, as light as their picture. */
+  satin?: true;
 }
 const GOODS: Record<string, Goods> = {
   "iron-ore": {
@@ -65,6 +68,7 @@ const GOODS: Record<string, Goods> = {
     },
   },
   "iron-ingot": {
+    satin: true,
     scale: 1.9,
     pieces: [
       { at: [0, 0, -0.054], turn: 2, without: ["Punch oxide"] },
@@ -106,6 +110,7 @@ const GOODS: Record<string, Goods> = {
     },
   },
   "copper-cathode": {
+    satin: true,
     scale: 2.1,
     near: 0.27,
     pieces: [
@@ -142,6 +147,7 @@ const GOODS: Record<string, Goods> = {
     },
   },
   "nickel-ingot": {
+    satin: true,
     scale: 1.9,
     pieces: [
       { at: [0, 0, -0.052], turn: -2, without: ["Punch oxide"] },
@@ -426,7 +432,10 @@ for (const [id, goods] of Object.entries(GOODS)) {
         (Object.keys(SLOTS) as Slot[]).map((s) => [SLOTS[s][0], colour(s)]),
       ),
     },
-    families: catalog.items["item.part_alloy_sheet"].families,
+    families: {
+      ...catalog.items["item.part_alloy_sheet"].families,
+      ...(goods.satin && { metal: "plastic" }),
+    },
     fixedGlow: true,
   };
   console.log(name, files.lod0.tris, "and", files.lod1.tris, "triangles");

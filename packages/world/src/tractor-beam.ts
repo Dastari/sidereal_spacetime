@@ -1468,9 +1468,8 @@ export function visibleTractorBeamLinks(ctx: ReadContext) {
       if (++scanned > MAX_VISIBLE_SCAN) break;
       if (!link.active || link.shipId !== "") continue;
       try {
-        if (
-          withinSpaceDiscovery(origin.point, { x: link.holdX, y: link.holdY })
-        )
+        const hold = { x: link.holdX, y: link.holdY };
+        if (withinSpaceDiscovery(origin.point, hold) && origin.sees(hold))
           found.set(link.characterId, projectLink(link));
       } catch {
         continue;

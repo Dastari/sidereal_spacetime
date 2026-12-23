@@ -460,6 +460,9 @@ if (process.argv[1]?.endsWith("drone-smoke.ts")) {
   void alone();
 }
 async function alone() {
+  // A closed connection leaves nothing to wait for, and Node then ends this
+  // process as if all went well. Only the last line may say so.
+  process.exitCode = 1;
   const host = process.env.SIDEREAL_SMOKE_URL!,
     database = process.env.SIDEREAL_SMOKE_DATABASE!;
   if (!database.endsWith("-smoke") || new URL(host).port === "3100")
@@ -478,6 +481,9 @@ async function alone() {
     const connection = DbConnection.builder()
       .withUri(host)
       .withDatabaseName(database)
+      .onDisconnect((_c, error) =>
+        console.error("A connection closed", error ?? "by this check"),
+      )
       .onConnect((c, _i, t) => {
         token = t;
         c.subscriptionBuilder()
@@ -510,14 +516,25 @@ async function alone() {
       database,
       `UPDATE character SET local_x = ${x}, local_y = ${y} WHERE id = '${id}'`,
     );
+  const goods = async () => {
+    const { contrabandSmoke } = await import("./contraband-smoke");
+    return contrabandSmoke(client, wait, operator, (query) =>
+      operatorSql(host, database, query),
+    );
+  };
   if (process.argv[2] === "load") await load(client, wait, operator, put, host);
   else if (process.argv[2] === "sight")
     await sightLoad(client, wait, operator, put, host);
   else if (process.argv[2] === "factory") {
     // `factory again`: the station of an earlier run is still there.
     console.log(
-      await shipFactorySmoke(client, wait, operator, starter, () =>
-        starter(STARTER_PREFAB_ID),
+      await shipFactorySmoke(
+        client,
+        wait,
+        operator,
+        starter,
+        () => starter(STARTER_PREFAB_ID),
+        (query) => operatorSql(host, database, query),
       ),
     );
     if (process.argv[3] !== "again") await stationSmoke(client, wait, operator);
@@ -529,8 +546,11 @@ async function alone() {
   } else if (process.argv[2] === "short") {
     await stationSmoke(client, wait, operator);
     console.log(await arenaSmoke(client, wait, operator, put));
+    console.log(await goods());
     const { watchSmoke } = await import("./watch-smoke");
     console.log(await watchSmoke(client, wait, operator, put));
+  } else if (process.argv[2] === "contraband") {
+    console.log(await goods());
   } else
     console.log(await droneSmoke(client, wait, operator, put, process.argv[2]));
   process.exit(0);

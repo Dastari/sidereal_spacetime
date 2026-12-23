@@ -57,6 +57,7 @@ import { recordLifecycleEvent } from "./lifecycle";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { isShipOperator } from "./ship-operator";
 import { deliverFreight, loadFreight } from "./station-freight";
+import { requireNoCase } from "./law-case";
 import { spendItemUnit } from "./medkit-use";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import { stationPower } from "./station-power";
@@ -69,7 +70,7 @@ type ReadContext = Pick<
 >;
 type Item = Infer<typeof inventoryItem.rowType>;
 type Container = Infer<typeof inventoryContainer.rowType>;
-type Access = Parameters<Parameters<typeof transaction>[4]>[0];
+export type Access = Parameters<Parameters<typeof transaction>[4]>[0];
 type Mutation = { expectedRevision: bigint; operationId: string };
 
 function fail(message: string): never {
@@ -101,6 +102,7 @@ export function servedAt(
   if (!place) fail("There is no shop here");
   const shop = reachableShops(place, definitionId).find((s) => s.id === shopId);
   if (!shop) fail("Go to the counter first");
+  requireNoCase(ctx.db, actor.id, place.stationId);
   return { place, shop };
 }
 /** Why a shop serves nobody now. Shops are the first to go without when a
@@ -152,10 +154,14 @@ function putShelf(
 /** Put bought units into the bag, then the pockets: first onto matching stacks,
  * then as new items. All or nothing. `sale` names the sale, so no unit is made twice.
  * `bound`: the goods belong to the buyer for good. */
-function deliver(
+export function deliver(
   ctx: Context,
   a: Access,
-  { definitionId, quality, level }: ShopOffer,
+  {
+    definitionId,
+    quality,
+    level,
+  }: Pick<ShopOffer, "definitionId" | "quality" | "level">,
   quantity: number,
   sale: string,
   bound = false,

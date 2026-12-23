@@ -144,6 +144,24 @@ export const lineLoadKw = ({ machines, pieces }: FactoryLayout) =>
   machines.reduce((sum, m) => sum + FACILITIES[m.facility][0], 0) +
   pieces.reduce((sum, p) => sum + PIECE_POWER_KW[p.kind], 0);
 
+/** Empty weight of what stands there without its crates, which weigh
+ * `LINE_CRATE_TARE_KG` each with their goods. */
+const MACHINE_KG = { sm: 300, md: 1600, lg: 5000, xl: 14_000 } as const;
+const PIECE_KG = 35;
+/** The weight of the machines and belts of a line, and its middle in the metres
+ * of the layout. */
+export function lineMass({ machines, pieces }: FactoryLayout) {
+  let [massKg, x, y] = [0, 0, 0];
+  const add = (kg: number, px: number, py: number) => {
+    massKg += kg;
+    x += kg * px;
+    y += kg * py;
+  };
+  for (const m of machines) add(MACHINE_KG[m.size], m.x, m.y);
+  for (const p of pieces) add(PIECE_KG, p.x + 0.5, p.y + 0.5);
+  return massKg && { massKg, x: x / massKg, y: y / massKg };
+}
+
 /** How far somebody stands from a machine, in the metres of the layout. */
 export function machineGapM(
   { machines }: Pick<FactoryLayout, "machines">,

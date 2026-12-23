@@ -3,12 +3,13 @@
  * It never touches world state. A server can own exactly the same state later. */
 import {
   BELT_SPEEDS,
+  STORE,
   TICK_MS,
   type BeltSpeed,
 } from "@sidereal/content/conveyor";
 import { FACTORY_PROFILES, transportFor } from "@sidereal/content/factory";
 import type { Bill, Product } from "@sidereal/content/industry-core";
-import type { FactoryLayout, FloorPort } from "./conveyor-layout";
+import type { FactoryLayout, FloorPort, MachineSpot } from "./conveyor-layout";
 import {
   carryOver,
   compileNetwork,
@@ -77,6 +78,14 @@ export type Floor = {
   state: FloorState;
 };
 const PLANT_TICKS = 1000 / TICK_MS;
+const newPlant = (m: MachineSpot, target: string): Plant => ({
+  facility: m.facility,
+  size: m.size,
+  target,
+  input: {},
+  output: {},
+  placement: { x: m.x, y: m.y, z: 0, turns: m.turns },
+});
 
 export function createFloor(
   catalog: ReadonlyMap<string, Product>,
@@ -90,14 +99,7 @@ export function createFloor(
   for (const m of layout.machines) {
     const target = orders[m.id];
     if (!target) throw Error("Machine without an order " + m.id);
-    plants[m.id] = {
-      facility: m.facility,
-      size: m.size,
-      target,
-      input: {},
-      output: {},
-      placement: { x: m.x, y: m.y, z: 0, turns: m.turns },
-    };
+    plants[m.id] = newPlant(m, target);
   }
   for (const s of layout.stores)
     if (!bins[s.id]) throw Error("Missing stock bin " + s.id);
@@ -259,6 +261,53 @@ export function editFloor(floor: Floor, layout: FactoryLayout): Load[] {
   for (const id of Object.keys(floor.state.faults))
     if (!net.byId.has(id)) delete floor.state.faults[id];
   return returned;
+}
+/** Change machines and crates as well as belts while they run. A new machine waits
+ * for its first order. What lay on or in pieces that are gone goes to the caller;
+ * a crate has to be empty before it goes. */
+export function rebuildFloor(
+  floor: Floor,
+  layout: FactoryLayout,
+  /** What a new machine is set to make until somebody chooses. */
+  targetOf: (machine: MachineSpot) => string,
+): Bill {
+  const goods: Bill = {};
+  const back = (bill: Bill) => {
+    for (const [id, n] of Object.entries(bill)) if (n) add(goods, id, n);
+  };
+  for (const { product } of editFloor(floor, layout)) add(goods, product, 1);
+  const { state } = floor;
+  const machines = new Map(layout.machines.map((m) => [m.id, m]));
+  for (const [id, plant] of Object.entries(state.plants)) {
+    if (machines.has(id)) continue;
+    back(plant.input);
+    back(plant.output);
+    back(plant.staged?.inputs ?? {});
+    back(plant.job?.escrow ?? {});
+    delete state.plants[id];
+    delete state.status[id];
+    delete state.orders?.[id];
+    if (state.broken) state.broken = state.broken.filter((b) => b !== id);
+  }
+  for (const [id, machine] of machines) {
+    if (state.plants[id]) continue;
+    state.plants[id] = newPlant(machine, targetOf(machine));
+    state.orders = {
+      ...state.orders,
+      [id]: { batches: 0, done: 0, stopped: true },
+    };
+    state.status[id] = "idle";
+  }
+  const stores = new Set(layout.stores.map(({ id }) => id));
+  for (const id of Object.keys(state.bins))
+    if (!stores.has(id)) delete state.bins[id];
+  for (const id of stores)
+    state.bins[id] ??= {
+      stock: {},
+      capacity: 0,
+      lanes: Array.from({ length: STORE.lanes }, () => []),
+    };
+  return goods;
 }
 export function saveFloor(floor: Floor) {
   return JSON.stringify(floor.state);

@@ -1,3 +1,4 @@
+import { SUBSTANCES } from "./contraband";
 import { MEDKIT_KINDS } from "./medkits";
 
 /**
@@ -15,7 +16,9 @@ export type ConsumableEffect =
       /** Time after a heal before the same character may start another. */
       readonly waitMs: number;
     }
-  | { readonly kind: "recharge_weapon"; readonly energyAmount: number };
+  | { readonly kind: "recharge_weapon"; readonly energyAmount: number }
+  /** What it does is in `./contraband`. */
+  | { readonly kind: "substance" };
 
 export const CONSUMABLE_EFFECTS: Readonly<Record<string, ConsumableEffect>> =
   Object.freeze({
@@ -41,4 +44,10 @@ export const CONSUMABLE_EFFECTS: Readonly<Record<string, ConsumableEffect>> =
       kind: "recharge_weapon",
       energyAmount: 60,
     }),
+    ...Object.fromEntries(
+      SUBSTANCES.map(({ id }) => [
+        id,
+        Object.freeze({ kind: "substance" as const }),
+      ]),
+    ),
   });

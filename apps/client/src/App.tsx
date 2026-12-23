@@ -123,6 +123,12 @@ import {
   shopStock,
   shopsInReach,
 } from "./station-shop-service";
+import {
+  contrabandPrompt,
+  createSubstanceClock,
+  openContrabandService,
+  openLawService,
+} from "./contraband-service";
 import { jobObjective } from "./station-jobs";
 import { hasWallet, openWalletService } from "./wallet-service";
 import { openShipReviewService, testShipCount } from "./ship-review-service";
@@ -229,6 +235,7 @@ import {
   stationWatchView,
   watchNotice,
 } from "./station-arena";
+import { openBuildLineService } from "./build-line";
 import {
   factoryAction,
   lookAtFactory,
@@ -440,7 +447,7 @@ export default function App({
       furnishingCancel.current?.();
       setFurnishingEdit(undefined);
       setPlacementState(undefined);
-      if (name === "cargo") setInterior(true);
+      if (name === "cargo" || name === "build-line") setInterior(true);
       setServicePanel(name);
     },
     [],
@@ -483,6 +490,7 @@ export default function App({
   const reloadSeen = useRef<bigint | undefined>(undefined);
   const medkitClock = useRef(createMedkitClock());
   const effectClock = useRef(createEffectClock());
+  const substanceClock = useRef(createSubstanceClock());
   const [modelStatus, setModelStatus] = useState("Loading vessel"),
     [pending, setPending] = useState(false);
   const connection = useRef<DbConnection | null>(null);
@@ -685,6 +693,18 @@ export default function App({
       error: setError,
       canvas: () => canvas.current,
     };
+    /** The deck under the pointer, for placing things on it. */
+    const deck = {
+      canvas: canvas.current,
+      renderer: () =>
+        live.current.canDeck &&
+        live.current.uiState.interior &&
+        !entryBlocked.current &&
+        !loadingRef.current
+          ? (view.current ?? undefined)
+          : undefined,
+      blocked: () => gui.current?.pointerBlocked() ?? true,
+    };
     function openService(connection: NonNullable<typeof c>) {
       const shop = shopOfPanel(servicePanel);
       if (shop)
@@ -708,26 +728,51 @@ export default function App({
           const drag = cargoDrag.current;
           cargoDrag.current = undefined;
           return openCargoService(connection, closeServicePanel, invalidate, {
+            ...deck,
             drag,
             reject: setError,
-            canvas: canvas.current,
-            renderer: () =>
-              live.current.canDeck &&
-              live.current.uiState.interior &&
-              !entryBlocked.current &&
-              !loadingRef.current
-                ? (view.current ?? undefined)
-                : undefined,
-            blocked: () => gui.current?.pointerBlocked() ?? true,
+            buildLine: () => setServicePanel("build-line"),
             openStorage: (id) => gui.current?.openContainer(id) ?? false,
           });
         }
+        case "build-line":
+          return openBuildLineService(
+            connection,
+            closeServicePanel,
+            invalidate,
+            deck,
+          );
         case "atmosphere":
           return openAtmosphereService(
             connection,
             closeServicePanel,
             invalidate,
           );
+        case "contraband":
+          return openContrabandService(connection, {
+            close: closeServicePanel,
+            invalidate,
+            inventory: () => inventoryView(connection, live.current.ready),
+          });
+        case "law":
+          return openLawService(connection, {
+            close: closeServicePanel,
+            invalidate,
+            inventory: () => inventoryView(connection, live.current.ready),
+            here: () => {
+              const spot = stationSpot.current;
+              return (
+                spot && {
+                  planId: spot.station.planId,
+                  room: hostedStation(spot.station)?.roomAt(
+                    spot.deck,
+                    spot.x,
+                    spot.y,
+                  )?.id,
+                }
+              );
+            },
+          });
         case "station-power":
           return openStationPowerService(
             connection,
@@ -801,8 +846,11 @@ export default function App({
           "atmosphere",
           "inventory-operations",
           "cargo",
+          "build-line",
           "drones",
           "machine",
+          "contraband",
+          "law",
           "wallet",
         ].includes(servicePanel) || !!shopOfPanel(servicePanel),
     };
@@ -1462,12 +1510,24 @@ export default function App({
   const stationNow = stationHere && hostedStation(stationHere);
   const shopHere =
     c && actor && ready && stationVisit && stationNow
-      ? shopPrompt(c, stationNow, {
+      ? (contrabandPrompt(c, {
+          planId: stationNow.plan.id,
+          room: stationNow.roomAt(stationVisit.deck, actor.localX, actor.localY)
+            ?.id,
+        }) ??
+        shopPrompt(c, stationNow, {
           deck: stationVisit.deck,
           x: actor.localX,
           y: actor.localY,
-        })
+        }))
       : undefined;
+  // A find is an arrest: its window opens by itself, and closes when it is over.
+  const lawStage = c && ready ? [...c.db.ownLawCase.iter()][0]?.stage : "";
+  useEffect(() => {
+    if (lawStage === "open" || lawStage === "waiting") openServicePanel("law");
+    else if (lawStage === undefined)
+      setServicePanel((panel) => (panel === "law" ? "" : panel));
+  }, [lawStage, openServicePanel]);
   const stationWays =
     c && actor && stationVisit && stationHere
       ? stationWaysView({
@@ -1909,6 +1969,14 @@ export default function App({
     c && ready && actor?.connected
       ? c.db.visibleActiveEffects.iter()
       : undefined,
+  );
+  const substanceEffects = substanceClock.current(
+    c && ready && actor?.connected
+      ? [...c.db.ownSubstanceState.iter()].find(
+          (row) => row.characterId === actor.id,
+        )
+      : undefined,
+    ready && !!actor?.connected,
   );
   const ownVitals =
     c && ready && actor?.connected
@@ -2549,7 +2617,10 @@ export default function App({
     // A door concerns the person less than drones that are about to shoot.
     stationNotice: onStationWays
       ? ((c && stationVisit && watchNotice(c.db.visibleDrones.iter())) ??
-        stationWays?.notice)
+        stationWays?.notice ??
+        (lawStage === "open" && servicePanel !== "law"
+          ? ({ kind: "case" } as const)
+          : undefined))
       : c && ready && actor?.connected
         ? stationAttackNotice(c.db)
         : undefined,
@@ -2580,7 +2651,10 @@ export default function App({
       medkit,
       repairBays: ready && c ? [...c.db.ownRepairBays.iter()] : [],
     },
-    effects: itemEffects.filter((e) => e.targetId === actor?.id),
+    effects: [
+      ...itemEffects.filter((e) => e.targetId === actor?.id),
+      ...substanceEffects,
+    ],
     status,
     error: cargoFailure(error),
     modelStatus,

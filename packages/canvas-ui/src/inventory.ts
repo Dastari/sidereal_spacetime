@@ -117,11 +117,12 @@ import {
   itemCategory,
   itemDescription,
   supplyEffect,
+  usedAtOnce,
   ITEM_CATEGORIES,
   type ItemCategory,
 } from "./item-details";
 import { actionBarRect, drawActionBar } from "./action-bar";
-import { drawMedkitSlot, isMedkit, type MedkitHudState } from "./medkit-hud";
+import { drawMedkitSlot, type MedkitHudState } from "./medkit-hud";
 export interface InventoryItem {
   id: string;
   definitionId: string;
@@ -2623,7 +2624,7 @@ export function createInventoryUI(
       return;
     }
     const item = quickItem(index, state);
-    if (item && actions.useSupply && isMedkit(item.definitionId)) {
+    if (item && actions.useSupply && usedAtOnce(item.definitionId)) {
       actions.useSupply(item.id);
       return;
     }
@@ -2690,7 +2691,7 @@ export function createInventoryUI(
           const id = state.hotbar.find((h) => h.slot === n)?.itemId;
           const item = state.items.find((i) => i.id === id);
           // A medkit is used, not drawn: the same as on the quick keys.
-          if (item && actions.useSupply && isMedkit(item.definitionId))
+          if (item && actions.useSupply && usedAtOnce(item.definitionId))
             actions.useSupply(item.id);
           else actions.activateHotbar(n);
         } else open("inventory");
@@ -2708,7 +2709,7 @@ export function createInventoryUI(
       if (item) {
         itemHits.set(hit.id, { item, rect: hit.rect, window: "hotbar" });
         wireContext(hit, item);
-        if (actions.useSupply && isMedkit(item.definitionId))
+        if (actions.useSupply && usedAtOnce(item.definitionId))
           hit.label = hit.label?.replace("review supply", "use now");
         const wait = drawMedkitSlot(
           ui,
@@ -2890,17 +2891,24 @@ export function createInventoryUI(
     )
       entries.push({
         id: "use-supply",
-        icon: effect.kind === "heal_self" ? "medkit" : "battery-charging",
+        icon:
+          effect.kind === "heal_self"
+            ? "medkit"
+            : effect.kind === "substance"
+              ? "bowl"
+              : "battery-charging",
         label:
           effect.kind === "heal_self"
             ? actions.useSupply
               ? "Use medkit"
               : "Use medkit…"
-            : effect.kind === "reload_magazine"
-              ? "Reload equipment…"
-              : "Recharge equipment…",
+            : effect.kind === "substance"
+              ? `Drink the ${d.name}`
+              : effect.kind === "reload_magazine"
+                ? "Reload equipment…"
+                : "Recharge equipment…",
         action: () => {
-          if (effect.kind !== "heal_self" || !actions.useSupply)
+          if (!usedAtOnce(item.definitionId) || !actions.useSupply)
             return actions.openSupply?.(item.id);
           // Back to the world: the use shows there, and so does what stops it.
           for (const w of [...stack.windows]) closeWindow(w.id);

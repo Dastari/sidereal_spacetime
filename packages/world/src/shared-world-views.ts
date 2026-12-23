@@ -34,6 +34,7 @@ import type {
   AdmissionRow,
 } from "./shared-world";
 import { shipMotionOf, shipMotionsAt } from "./ship-motion";
+import { sightFromStation } from "./space-sight";
 export interface SharedViewContext {
   sender: Identity;
   db: SharedWorldReadDatabase &
@@ -76,7 +77,10 @@ export interface SharedViewContext {
         stationId: {
           find(
             id: string,
-          ): { systemId: string; x: number; y: number } | null | undefined;
+          ):
+            | (Parameters<typeof sightFromStation>[1] & { systemId: string })
+            | null
+            | undefined;
         };
       };
       activeCharacterSession?: ActiveCharacterReadDb["activeCharacterSession"];
@@ -260,6 +264,8 @@ const visitingFrom = (
  * otherwise their ship. `center` stays the admitted ship's motion row (always visible to its own
  * character); `point` is where discovery is measured from.
  *
+ * `seesShip` and `sees` are asked besides the distance: inside a station walls count (#797).
+ *
  * In a view `point` reads the ship's exact position when it is used, and `cells` only its map cell.
  * Use `point` as late as possible: a view that used it runs again at every step of a flight.
  */
@@ -278,14 +284,27 @@ export function spaceObserver(ctx: SharedViewContext) {
   const observerId = outside
     ? undefined
     : aboard
-      ? visit!.stationId
+      ? admitted.characterId
       : admitted.shipId;
+  /** Inside a station only what its windows and open ways show; everywhere else all in range. */
+  const sight =
+    outside || !aboard
+      ? undefined
+      : sightFromStation(ctx.db as object, aboard, admitted.characterId);
+  const seesShip = (ship: { shipId: string; x: number; y: number }) =>
+      !sight || sight.ship(ship),
+    sees = (at: { x: number; y: number }, reachM?: number) =>
+      !sight || sight.thing(at, reachM),
+    named = () => sight?.named() ?? [];
   const cell = from ? undefined : placedCellOf(center);
   if (cell)
     return {
       admitted,
       center,
       observerId,
+      seesShip,
+      sees,
+      named,
       get point() {
         return { x: center.x, y: center.y };
       },
@@ -300,6 +319,9 @@ export function spaceObserver(ctx: SharedViewContext) {
       admitted,
       center,
       observerId,
+      seesShip,
+      sees,
+      named,
       point,
       cells: neighboringSpatialCells(spatialCell(point)),
     };
@@ -331,7 +353,10 @@ function shipContacts(ctx: SharedViewContext): ShipMotionRow[] {
       if (++examined > SHIP_CONTACT_CANDIDATE_BUDGET) break scan;
       if (motion.systemId !== origin.admitted.systemId) continue;
       try {
-        if (withinSpaceDiscovery(origin.point, motion))
+        if (
+          withinSpaceDiscovery(origin.point, motion) &&
+          origin.seesShip(motion)
+        )
           found.set(motion.shipId, motion);
       } catch {
         // An invalid row is skipped; it never blinds the observer to every other contact.
@@ -426,7 +451,10 @@ function bodyContacts(ctx: SharedViewContext): BodyContact[] {
       )
         continue;
       try {
-        if (withinSpaceDiscovery(origin.point, motion))
+        if (
+          withinSpaceDiscovery(origin.point, motion) &&
+          origin.sees(motion, body.radius)
+        )
           found.set(body.id, { body, motion });
       } catch {
         return [];
@@ -471,7 +499,10 @@ export function visibleShipDescriptions(
   ctx: SharedViewContext,
   resolve: PublishedExteriorResolver,
 ) {
-  return visibleShipIds(ctx).flatMap((shipId) => {
+  const ids = new Set(visibleShipIds(ctx));
+  // The boards of a station name the ships at its berths, also those out of sight.
+  for (const id of observer(ctx)?.named() ?? []) ids.add(id);
+  return [...ids].flatMap((shipId) => {
     const ship = ctx.db.ship.id.find(shipId),
       asset = resolve(shipId);
     return ship && asset

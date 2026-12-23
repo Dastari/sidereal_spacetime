@@ -1,0 +1,96 @@
+/**
+ * Works out for everybody on a station what they see of space, at the end of the world step (#797).
+ * `space-sight.ts` reads it. A row changes with the rooms in view and the open hatches, not with
+ * every step they walk, so the views that ask it seldom run again.
+ */
+import { hatchBehind } from "@sidereal/sim/station-airlock";
+import {
+  NO_OUTLOOK,
+  WHOLE_OUTLOOK,
+  stationOutlook,
+  type StationOutlook,
+} from "@sidereal/sim/station-outlook";
+import type { InferSchema, ReducerCtx } from "spacetimedb/server";
+import type world from "./index";
+import { stationPassages } from "./station-passages";
+import { stationPlaceOf, type StationReadContext } from "./station-visit";
+import { stationRoomsInView } from "./station-ways";
+
+/** A door opens when somebody is 3 m from it, and their picture shows the next room at once. What the
+ * windows there show is sent from this far on: half a second before, also when they run. */
+const DOOR_AHEAD_M = 6.5;
+
+type Db = ReducerCtx<InferSchema<typeof world>>["db"];
+
+function outlookOf(
+  ctx: StationReadContext,
+  characterId: string,
+): StationOutlook {
+  const place = stationPlaceOf(ctx, characterId);
+  if (!place) return NO_OUTLOOK;
+  const { station, stationId, deck, x, y } = place;
+  if (
+    !place.visit.linkId &&
+    !station.roomAt(deck, x, y) &&
+    hatchBehind(station.plan, { deck, x, y })
+  )
+    return WHOLE_OUTLOOK;
+  const outlook = stationOutlook(
+      station,
+      stationRoomsInView(ctx, place, DOOR_AHEAD_M),
+      stationPassages(ctx, stationId).doors,
+    ),
+    room = station.roomAt(deck, x, y)?.id,
+    // A ship of a type they have not seen yet takes a while to load, so they get those in the bays
+    // next door too, behind a shut door. They stand still and cost next to nothing.
+    bays = new Set([
+      ...outlook.bays,
+      ...station.decks
+        .get(deck)!
+        .openings.flatMap(({ rooms }) =>
+          room && rooms.includes(room) ? rooms : [],
+        )
+        .filter((id) => station.rooms.get(id)?.kind === "bay"),
+    ]);
+  return { ...outlook, bays: [...bays].sort() };
+}
+
+/** For somebody who arrives between two steps: until the next one they would see nothing of space,
+ * and every ship near would go and come back. */
+export function startOutlook(ctx: { db: Db }, characterId: string) {
+  // Small test stand-ins have no such table.
+  if (ctx.db.stationOutlook && save(ctx.db, characterId))
+    // Measured by what they saw before; the next step fills it in again.
+    ctx.db.spaceContacts?.observerId.delete(characterId);
+}
+function save(db: Db, characterId: string): boolean {
+  const table = db.stationOutlook,
+    visit = db.stationVisit.characterId.find(characterId);
+  if (!visit) return false;
+  const old = table.characterId.find(characterId),
+    { stationId } = visit,
+    outlookJson = JSON.stringify(outlookOf({ db }, characterId));
+  if (old?.stationId === stationId && old.outlookJson === outlookJson)
+    return false;
+  const row = { characterId, stationId, outlookJson };
+  if (old) table.characterId.update(row);
+  else table.insert(row);
+  return true;
+}
+
+/** Before the contacts are measured (ship-place.ts). Returns whether anybody sees something else. */
+export function syncOutlooks(
+  db: Db,
+  connected: readonly { id: string }[],
+): boolean {
+  const table = db.stationOutlook,
+    left = new Set([...table.iter()].map((row) => row.characterId));
+  let changed = false;
+  for (const { id } of connected) {
+    if (!db.stationVisit.characterId.find(id)) continue;
+    left.delete(id);
+    if (save(db, id)) changed = true;
+  }
+  for (const id of left) table.characterId.delete(id);
+  return changed;
+}

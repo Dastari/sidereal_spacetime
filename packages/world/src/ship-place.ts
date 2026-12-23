@@ -29,6 +29,7 @@ import {
   writeShipMotion,
   type ShipMotionRow,
 } from "./ship-motion";
+import { sightFromStation } from "./space-sight";
 
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
 type PlaceTables =
@@ -37,7 +38,16 @@ type PlaceTables =
 type PlaceDb = Pick<Db, "shipWorldMotion"> & Partial<Pick<Db, PlaceTables>>;
 type StepDb = PlaceDb &
   Pick<Db, "worldSystem" | "systemBody" | "bodyWorldMotion"> &
-  Partial<Pick<Db, "worldAdmission" | "stationVisit" | "stationPlanHost">>;
+  Partial<
+    Pick<
+      Db,
+      | "worldAdmission"
+      | "stationVisit"
+      | "stationPlanHost"
+      | "stationOutlook"
+      | "stationBerthClaim"
+    >
+  >;
 type Contacts = Infer<typeof tables.spaceContacts.rowType>;
 
 /** Detailed hatch state of other ships is public this far, less than discovery. */
@@ -105,12 +115,20 @@ export const bodiesChanged = (db: object) => forgetContacts(db as PlaceDb);
 
 const sorted = (ids: string[]) =>
   JSON.stringify(ids.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
-type Observer = { id: string; systemId: string; x: number; y: number };
+type Observer = {
+  id: string;
+  systemId: string;
+  x: number;
+  y: number;
+  /** The station of somebody who looks from inside it: they see only what their rooms show. */
+  host?: Parameters<typeof sightFromStation>[1];
+};
 /** Exactly the ships and bodies that `shipContacts` and `bodyContacts` measure. */
 function contactsOf(
+  db: StepDb,
   observer: Observer,
   ships: readonly ShipMotionRow[],
-  bodies: readonly BodyMotionRow[],
+  bodies: readonly (BodyMotionRow & { radius: number })[],
 ): Contacts | undefined {
   try {
     const cell = spatialCell(observer),
@@ -120,8 +138,13 @@ function contactsOf(
       Math.abs(Number(row.cellX) - cell.cellX) <= 1 &&
       Math.abs(Number(row.cellY) - cell.cellY) <= 1 &&
       withinSpaceDiscovery(observer, row);
+    const sight =
+      observer.host && sightFromStation(db, observer.host, observer.id);
     // The observer's own ship always belongs to it.
-    const found = ships.filter((s) => s.shipId === observer.id || inReach(s));
+    const found = ships.filter(
+      (s) =>
+        s.shipId === observer.id || (inReach(s) && (!sight || sight.ship(s))),
+    );
     return {
       observerId: observer.id,
       systemId: observer.systemId,
@@ -131,7 +154,11 @@ function contactsOf(
           .filter((s) => Math.hypot(s.x - x, s.y - y) <= HATCH_RANGE_M)
           .map((s) => s.shipId),
       ),
-      bodiesJson: sorted(bodies.filter(inReach).map((b) => b.bodyId)),
+      bodiesJson: sorted(
+        bodies
+          .filter((b) => inReach(b) && (!sight || sight.thing(b, b.radius)))
+          .map((b) => b.bodyId),
+      ),
     };
   } catch {
     return undefined;
@@ -139,9 +166,10 @@ function contactsOf(
 }
 /**
  * End of the world step, after everything that moves a ship. `connected` are the characters in the
- * game. `moved` says that physics changed a position or that it is time to look at everything again,
- * which covers rows an operator changed with SQL. Otherwise only missing rows are filled in: after an
- * upgrade, a login, or a write that dropped the contacts. Returns whether it looked.
+ * game. `moved` says that physics changed a position, that somebody on a station sees more or less, or
+ * that it is time to look at everything again, which covers rows an operator changed with SQL.
+ * Otherwise only missing rows are filled in: after an upgrade, a login, or a write that dropped the
+ * contacts. Returns whether it looked.
  */
 export function syncShipPlaces(
   db: StepDb,
@@ -157,14 +185,15 @@ export function syncShipPlaces(
       if (!systemPlace.id.find(id)) systemPlace.insert({ id });
   }
 
-  // Where connected players look from: the ship they are admitted with, or the station they are on.
+  // Where connected players look from: the ship they are admitted with, or their rooms on a station.
   const lookouts = new Set<string>(),
-    stations = new Set<string>();
+    visitors = new Map<string, Observer>();
   for (const { id } of connected) {
     const admission = db.worldAdmission?.characterId.find(id);
     if (admission) lookouts.add(admission.shipId);
     const visit = db.stationVisit?.characterId.find(id);
-    if (visit) stations.add(visit.stationId);
+    const host = visit && db.stationPlanHost?.stationId.find(visit.stationId);
+    if (host) visitors.set(id, { ...host, id, host });
   }
   const old = new Map([...spaceContacts.iter()].map((c) => [c.observerId, c]));
   const ships = db.shipWorldMotion.count();
@@ -172,8 +201,8 @@ export function syncShipPlaces(
     !moved &&
     shipPlace.count() === ships &&
     shipCell.count() === ships &&
-    old.size === lookouts.size + stations.size &&
-    [...lookouts, ...stations].every((id) => old.has(id))
+    old.size === lookouts.size + visitors.size &&
+    [...lookouts, ...visitors.keys()].every((id) => old.has(id))
   )
     return false;
 
@@ -191,14 +220,11 @@ export function syncShipPlaces(
     const ship = byId.get(id);
     if (ship) observers.push({ ...ship, id });
   }
-  for (const id of stations) {
-    const host = db.stationPlanHost?.stationId.find(id);
-    if (host) observers.push({ ...host, id });
-  }
+  observers.push(...visitors.values());
   const bodies = observers.length ? unchartedBodies(db) : [];
   for (const observer of observers) {
     const before = old.get(observer.id),
-      next = contactsOf(observer, rows, bodies);
+      next = contactsOf(db, observer, rows, bodies);
     if (!next) continue;
     old.delete(observer.id);
     if (!before) spaceContacts.insert(next);
@@ -216,11 +242,12 @@ const keyed = <T extends { shipId: string }>(row: T) =>
   [row.shipId, row] as const;
 /** Charted bodies are always shown, so only the others are measured. */
 function unchartedBodies(db: StepDb) {
-  const rows: BodyMotionRow[] = [];
+  const rows: (BodyMotionRow & { radius: number })[] = [];
   for (const body of db.systemBody.iter()) {
     if (body.charted) continue;
     const motion = db.bodyWorldMotion.bodyId.find(body.id);
-    if (motion && motion.systemId === body.systemId) rows.push(motion);
+    if (motion && motion.systemId === body.systemId)
+      rows.push({ ...motion, radius: body.radius });
   }
   return rows;
 }
@@ -285,7 +312,8 @@ const REMEMBERS = Symbol("view that may use remembered answers");
 /** True in the context `auth.gameView` makes. Inside a reducer the answers may be old. */
 export const remembers = (db: object) =>
   (db as { [REMEMBERS]?: boolean })[REMEMBERS] === true;
-/** Who and what is in range of a ship or station, or undefined: measure it. */
+/** Who and what is in range of a ship, or in sight of somebody on a station, by the id of the ship or
+ * person. Undefined: measure it. */
 export function rememberedContacts(
   db: object,
   observerId: string,

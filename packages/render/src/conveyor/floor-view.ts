@@ -588,7 +588,7 @@ export function createFloorView(
       for (const b of [...batches.values(), ...loads.values()])
         b.mesh.dispose();
       for (const m of Object.values(materials))
-        if (typeof m !== "function") m.dispose(true, true);
+        if (typeof m !== "function") m.dispose(false, true);
     },
   };
 }
