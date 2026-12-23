@@ -117,7 +117,8 @@ export function createStructureDoors(
         "shipSkin",
         Float32Array.from({ length: (p.length / 3) * 2 }, (_, i) =>
           i % 2
-            ? place[1] + place[3] * (0.01 + 0.98 * (p[((i - 1) / 2) * 3 + 1]! + 0.5))
+            ? place[1] +
+              place[3] * (0.01 + 0.98 * (p[((i - 1) / 2) * 3 + 1]! + 0.5))
             : place[0] + place[2] * (0.01 + 0.98 * (p[(i / 2) * 3]! + 0.5)),
         ),
         false,

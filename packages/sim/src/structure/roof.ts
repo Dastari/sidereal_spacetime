@@ -247,7 +247,10 @@ function armour(shape: RoofShape, input: StructureInput, a: Armour) {
     if (!a.deck.size && (y1 - y0) % 2) low = Math.ceil(low);
     bands.forEach((d, band) => {
       const y = low - d;
-      rects.set(`${band}`, rowRects(free, [x0, y, x1 - x0, d], `${seed}:${band}`));
+      rects.set(
+        `${band}`,
+        rowRects(free, [x0, y, x1 - x0, d], `${seed}:${band}`),
+      );
       low = y;
     });
     if (a.deck.size) {
@@ -416,7 +419,8 @@ function lay(
     return;
   }
   // Every plate has its own tone: they came from different yards.
-  const shade = 1 + (hash01("tone", x, y, w) - 0.5) * (slot === "primary" ? 0.24 : 0.3),
+  const shade =
+      1 + (hash01("tone", x, y, w) - 0.5) * (slot === "primary" ? 0.24 : 0.3),
     small = shapes.length > 1 || shapes[0]!.length > 6;
   for (const points of shapes)
     pen.prism("roof.plate", "plate", slot, "up", points, [top, top + high], {
@@ -426,7 +430,14 @@ function lay(
       box,
       shade,
     });
-  if (kind === "plate" && slot === "primary" && !small && w >= 2 && d >= 2 && hash01("box", x, Math.abs(y + d / 2 - middle)) < 0.5) {
+  if (
+    kind === "plate" &&
+    slot === "primary" &&
+    !small &&
+    w >= 2 &&
+    d >= 2 &&
+    hash01("box", x, Math.abs(y + d / 2 - middle)) < 0.5
+  ) {
     // A locker for tools, with its lamp, away from the middle of the plate.
     const low = Math.min(...shapes[0]!.map((p) => p[1])) + 4,
       far = Math.max(...shapes[0]!.map((p) => p[1])) - 4,
@@ -434,10 +445,19 @@ function lay(
       v: Range = y + d / 2 < middle ? [low, low + 7] : [far - 7, far],
       u: Range = [(x + w) * 16 - 19, (x + w) * 16 - 5];
     if (far - low > 20 && Math.max(...shapes[0]!.map((p) => p[0])) > u[1] + 3) {
-      pen.box("roof.bar", "service", "secondary", "up", u, v, [top + high, top + high + 4], {
-        skip: "<",
-        soft: [0.6, 0.7],
-      });
+      pen.box(
+        "roof.bar",
+        "service",
+        "secondary",
+        "up",
+        u,
+        v,
+        [top + high, top + high + 4],
+        {
+          skip: "<",
+          soft: [0.6, 0.7],
+        },
+      );
       pen.box(
         "roof.line",
         "light",
@@ -451,7 +471,13 @@ function lay(
     }
   }
   // A second layer of armour on some of the largest plates.
-  if (kind === "plate" && !small && w >= 3 && d >= 2 && hash01("lid", x, Math.abs(y + d / 2 - middle)) < 0.5) {
+  if (
+    kind === "plate" &&
+    !small &&
+    w >= 3 &&
+    d >= 2 &&
+    hash01("lid", x, Math.abs(y + d / 2 - middle)) < 0.5
+  ) {
     const u: Range = [x * 16 + 7, (x + w) * 16 - (w > 3 ? 22 : 7)],
       v: Range = [y * 16 + 7, (y + d) * 16 - 7],
       us = shapes[0]!.map((p) => p[0]),
@@ -463,22 +489,26 @@ function lay(
       Math.min(...vs) < v[0] - 5 &&
       Math.max(...vs) > v[1] + 5
     )
-      pen.box("roof.plate", "plate", slot, "up", u, v, [top + high, top + high + 3], {
-        skip: "<",
-        soft: HEAVY,
-        cut: 3,
-        skin: "plate",
-        shade: shade * 1.02,
-      });
+      pen.box(
+        "roof.plate",
+        "plate",
+        slot,
+        "up",
+        u,
+        v,
+        [top + high, top + high + 3],
+        {
+          skip: "<",
+          soft: HEAVY,
+          cut: 3,
+          skin: "plate",
+          shade: shade * 1.02,
+        },
+      );
   }
 }
 /** An open well with a grating at its bottom and a lamp on its wall. */
-function well(
-  pen: Pen,
-  [x, y, w, d]: Rect,
-  shapes: Pt2[][],
-  top: number,
-) {
+function well(pen: Pen, [x, y, w, d]: Rect, shapes: Pt2[][], top: number) {
   for (const points of shapes)
     pen.prism("deck.grate", "service", "metal", "up", points, [top, top + 1], {
       skip: "<|",
@@ -569,10 +599,7 @@ const rimBlock = (
         [-out, top - 2 + within],
       ];
 /** The rim of the roof: heavy blocks of different height with dark gaps, no band. */
-function rimOf(
-  pen: Pen,
-  { length, ends, top, tall, seed, curve, own }: Rim,
-) {
+function rimOf(pen: Pen, { length, ends, top, tall, seed, curve, own }: Rim) {
   const strip = (
     part: string,
     slot: StructureSlot,
@@ -604,7 +631,13 @@ function rimOf(
       strip(
         "roof.rim",
         tall ? "primary" : "secondary",
-        rimBlock(top, (tall ? 6.7 : 3.3) + own, (tall ? 4.4 : 3) + own, tall, own),
+        rimBlock(
+          top,
+          (tall ? 6.7 : 3.3) + own,
+          (tall ? 4.4 : 3) + own,
+          tall,
+          own,
+        ),
         [curve.first ? 0.6 : 0, length - (curve.last ? 0.6 : 0)],
         `${curve.first ? "" : "<"}${curve.last ? "" : ">"}`,
         1,
@@ -624,7 +657,14 @@ function rimOf(
         k < n - 1 ? b - 1.3 : ends[1] ? length : length - 0.6,
       ];
     if (!tall) {
-      strip("roof.rim", "secondary", rimBlock(top, 3.3 + own, 3 + own, false, own), u, "", 1);
+      strip(
+        "roof.rim",
+        "secondary",
+        rimBlock(top, 3.3 + own, 3 + own, false, own),
+        u,
+        "",
+        1,
+      );
       continue;
     }
     if (kind === 2 && b - a >= 28 && k && k < n - 1) {
@@ -655,7 +695,13 @@ function rimOf(
     strip(
       "roof.rim",
       kind ? "secondary" : "primary",
-      rimBlock(top, (kind ? 5.3 : 7.5) + own, (kind ? 3 : 4.6) + own, true, own),
+      rimBlock(
+        top,
+        (kind ? 5.3 : 7.5) + own,
+        (kind ? 3 : 4.6) + own,
+        true,
+        own,
+      ),
       u,
       "",
       1 + (hash01(seed, k) - 0.5) * 0.1,

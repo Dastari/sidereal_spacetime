@@ -519,7 +519,7 @@ export function lining(
           rectangle([0.2, 2.2], [input.floor, input.wall - 2]),
           [starts ? 0 : u, stops ? length : v],
           [starts ? from : 0, stops ? to : 0],
-          { hide: [0, 2, 3] },
+          { hide: [0, 2, 3], skin: "panel" },
         );
         continue;
       }

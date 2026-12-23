@@ -41,7 +41,10 @@ export function deckOf(
   // Only columns that are free over the whole width, and only long runs of them.
   const rows = front
       ? [...new Set([...all].map((k) => Number(k.split(",")[1])))]
-      : Array.from({ length: Math.max(0, w - 2 * edge) }, (_, i) => y0 + edge + i),
+      : Array.from(
+          { length: Math.max(0, w - 2 * edge) },
+          (_, i) => y0 + edge + i,
+        ),
     whole = (x: number) => rows.every((y) => all.has(`${x},${y}`)),
     out = new Set<string>();
   for (let x = x0; x < x1; x++) {
@@ -65,7 +68,9 @@ export function sunkDeck(
   input: StructureInput,
 ) {
   if (!tiles.size) return;
-  const at = [...tiles].map((k) => k.split(",").map(Number) as [number, number]),
+  const at = [...tiles].map(
+      (k) => k.split(",").map(Number) as [number, number],
+    ),
     ys = at.map((p) => p[1]),
     [y0, y1] = [Math.min(...ys), Math.max(...ys) + 1],
     columns = [...new Set(at.map((p) => p[0]))].sort((a, b) => a - b),
@@ -258,11 +263,20 @@ const PARTS: Record<string, Part> = {
         [v[0] + f, v[1] - f],
       ],
     ] as [Range, Range][])
-      pen.box("roof.frame", "frame", "primary", "up", a, b, [top + 1, top + 6], {
-        skip: "<",
-        soft: HEAVY,
-        skin: "rail",
-      });
+      pen.box(
+        "roof.frame",
+        "frame",
+        "primary",
+        "up",
+        a,
+        b,
+        [top + 1, top + 6],
+        {
+          skip: "<",
+          soft: HEAVY,
+          skin: "rail",
+        },
+      );
     pen.box(
       "deck.intake",
       "service",
@@ -308,12 +322,21 @@ const PARTS: Record<string, Part> = {
     const a = from + n * 8 + 4,
       b = (x + w) * 16 - 5;
     if (b - a > 14)
-      pen.box("roof.hatch", "plate", "secondary", "up", [a, b], v, [top + 1, top + 5], {
-        skip: "<",
-        soft: HEAVY,
-        cut: 3,
-        skin: "block",
-      });
+      pen.box(
+        "roof.hatch",
+        "plate",
+        "secondary",
+        "up",
+        [a, b],
+        v,
+        [top + 1, top + 5],
+        {
+          skip: "<",
+          soft: HEAVY,
+          cut: 3,
+          skin: "block",
+        },
+      );
   },
   /** Pipes on stands beside a plant box. */
   pipes({ pen, top }, [x, y, w, d]) {

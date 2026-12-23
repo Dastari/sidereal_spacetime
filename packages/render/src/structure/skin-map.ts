@@ -45,7 +45,13 @@ export const PLAIN_AT: readonly [number, number] = [
 ];
 
 /** Tile and turn for a plate of this size: the one that has to change least. */
-function choose(family: string, w: number, h: number, seed: string, up: boolean) {
+function choose(
+  family: string,
+  w: number,
+  h: number,
+  seed: string,
+  up: boolean,
+) {
   let best: { tile: Tile; quarter: boolean }[] = [],
     least = Infinity;
   for (const tile of TILES.get(family) ?? [PLAIN])
@@ -105,7 +111,10 @@ export function skinOf(layer: StructureLayer): Skin {
       if (layer.within) {
         // Where a floor meets a wall it is darker; a narrow hall is not dark.
         const [x0, y0, x1, y1] = layer.within,
-          far = Math.min(1, Math.max(0, (Math.min(x1 - x0, y1 - y0) - 12) / 52)),
+          far = Math.min(
+            1,
+            Math.max(0, (Math.min(x1 - x0, y1 - y0) - 12) / 52),
+          ),
           near = Math.min(a - x0, x1 - a, b - y0, y1 - b) / 20;
         return 1 - (0.12 + 0.4 * far) * (1 - Math.min(1, Math.max(0, near)));
       }
@@ -135,7 +144,9 @@ export function skinOf(layer: StructureLayer): Skin {
       const q0 = points[side]!,
         q1 = points[(side + 1) % points.length]!,
         wide = Math.hypot(q1[0] - q0[0], q1[1] - q0[1]),
-        at = ((a - q0[0]) * (q1[0] - q0[0]) + (b - q0[1]) * (q1[1] - q0[1])) / wide,
+        at =
+          ((a - q0[0]) * (q1[0] - q0[0]) + (b - q0[1]) * (q1[1] - q0[1])) /
+          wide,
         long = (to - from) / TEXELS,
         run = (t - from) / TEXELS;
       if (skin && LONG.has(skin) && wide >= 4)
@@ -171,8 +182,8 @@ export function skinOf(layer: StructureLayer): Skin {
         return [
           ...into(
             PLAIN,
-            (INSET + ((((a - u0) / TEXELS) % 1.6) + 1.6) % 1.6) / 2,
-            (INSET + ((((b - v0) / TEXELS) % 1.6) + 1.6) % 1.6) / 2,
+            (INSET + (((((a - u0) / TEXELS) % 1.6) + 1.6) % 1.6)) / 2,
+            (INSET + (((((b - v0) / TEXELS) % 1.6) + 1.6) % 1.6)) / 2,
           ),
           lit(a, b),
         ];
@@ -198,12 +209,16 @@ export function skinOf(layer: StructureLayer): Skin {
     const q0: Pt2 = points[side]!,
       q1: Pt2 = points[(side + 1) % points.length]!,
       l = Math.hypot(q1[0] - q0[0], q1[1] - q0[1]) || 1,
-      run = ((a - q0[0]) * (q1[0] - q0[0]) + (b - q0[1]) * (q1[1] - q0[1])) / l / TEXELS,
+      run =
+        ((a - q0[0]) * (q1[0] - q0[0]) + (b - q0[1]) * (q1[1] - q0[1])) /
+        l /
+        TEXELS,
       long = l / TEXELS,
       // Its face looks away from what it stands on.
       down = skip.includes("<") || !skip.includes(">") ? to - t : t - from,
       deep = Math.max(1, to - from),
-      foot = kind === "side" && skip && deep >= 2 ? Math.min(1, down / deep) : 0;
+      foot =
+        kind === "side" && skip && deep >= 2 ? Math.min(1, down / deep) : 0;
     // The side of a high post is a plate of its own.
     if (axis === "up" && kind === "side" && skin && deep >= 14) {
       const { tile: wall } = choose("panel", long, deep / TEXELS, seed, false);

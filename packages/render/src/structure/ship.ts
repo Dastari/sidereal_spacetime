@@ -402,7 +402,7 @@ export function createShipStructure(
               ? floor
               : !own && layer.zone === "outside" && BEAM.test(layer.part)
                 ? slate
-              : (layer.zone === "outside" ? hull : rooms)[worn],
+                : (layer.zone === "outside" ? hull : rooms)[worn],
           alpha = finishAlpha(finishRow(FINISH[worn])),
           end = part.spans[i + 1]?.start ?? vertices;
         for (let v = start; v < end; v++) {

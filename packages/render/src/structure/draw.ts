@@ -90,15 +90,15 @@ function prism(layer: StructureLayer) {
       faces.push({ kind: "end", side: 0, points: at(middle, to) });
     } else
       for (const part of convexParts(inner)) {
-      if (low)
-        faces.push({
-          kind: "end",
-          side: 0,
-          low: true,
-          points: [...at(part, from)].reverse(),
-        });
-      if (high) faces.push({ kind: "end", side: 0, points: at(part, to) });
-    }
+        if (low)
+          faces.push({
+            kind: "end",
+            side: 0,
+            low: true,
+            points: [...at(part, from)].reverse(),
+          });
+        if (high) faces.push({ kind: "end", side: 0, points: at(part, to) });
+      }
   if (soft && low) strip(at(inner, from), at(points, lowSide), "bevel");
   if (!skip.includes("|") && highSide > lowSide + 1e-6)
     strip(at(points, lowSide), at(points, highSide), "side");
@@ -279,10 +279,11 @@ export function drawLayers(
               p[0] - layer.frame.x * TEXELS,
               p[1] - layer.frame.y * TEXELS,
             ],
-            [u, v, light] = skin(
-              local,
-              [dx * c + dy * s, dy * c - dx * s, p[2]],
-            );
+            [u, v, light] = skin(local, [
+              dx * c + dy * s,
+              dy * c - dx * s,
+              p[2],
+            ]);
           out.uvs.push(u, v);
           out.shades.push(shade * light);
         }

@@ -23,7 +23,12 @@ export function structureDecals(
           c.map((v, k) => v + d.normal[k]! * by),
         ) as DecalPlacement["corners"],
       }));
-  for (const { at: [x, y], z, w, d } of signs) {
+  for (const {
+    at: [x, y],
+    z,
+    w,
+    d,
+  } of signs) {
     const size = Math.min(2.6, d * 0.5, w * 0.58),
       flat = (
         kind: DecalPlacement["kind"],

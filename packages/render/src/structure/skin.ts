@@ -86,7 +86,9 @@ export class ShipSkin extends MaterialPluginBase {
     defines.SHIPSKIN = true;
   }
   override isReadyForSubMesh() {
-    return this.relief.isReadyOrNotBlocking() && this.paint.isReadyOrNotBlocking();
+    return (
+      this.relief.isReadyOrNotBlocking() && this.paint.isReadyOrNotBlocking()
+    );
   }
   override getAttributes(attributes: string[]) {
     attributes.push("shipSkin");
