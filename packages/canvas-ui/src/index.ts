@@ -1107,7 +1107,7 @@ export function createGameUI(
         ),
         command(
           "view",
-          state.interior ? "Flight view" : "Deck view",
+          state.interior ? "Outside view" : "Deck view",
           state.interior ? "ship" : "layers",
           "Tab",
           !state.eva,

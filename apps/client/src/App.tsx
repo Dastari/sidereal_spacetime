@@ -39,6 +39,8 @@ import {
   awaitingDeckPresentation,
   createDeckViewRestoration,
   OUTSIDE_VIEW_HINT,
+  allowsOutsideView,
+  closesOutsideView,
   viewSwitch,
 } from "./vessel-view";
 import { evaSteering, EVA_HELP } from "./steering";
@@ -1181,15 +1183,6 @@ export default function App({
     );
     if (restore !== undefined) setInterior(restore);
   }, [acceptedInterior, sceneKey, loadedSceneKey]);
-  useEffect(() => {
-    if (!outsideViewHint) return;
-    if (!aboardStation) return setOutsideViewHint(false);
-    const timer = setTimeout(
-      () => setOutsideViewHint(false),
-      OUTSIDE_VIEW_HINT.seconds * 1000,
-    );
-    return () => clearTimeout(timer);
-  }, [outsideViewHint, aboardStation]);
   useLayoutEffect(() => {
     // Clear a retained scene before the next browser frame on exit or revoked occupancy.
     if (acceptedInterior && installedSceneKey.current === sceneKey) return;
@@ -1231,6 +1224,24 @@ export default function App({
           authoredFlight.status.seatState !== "none")),
     ),
     ready = status === "ready";
+  const outsideView = allowsOutsideView({ atHelm: seated });
+  const closeOutsideView = closesOutsideView({
+    accepted: acceptedInterior,
+    deckView: interior,
+    allowed: outsideView,
+  });
+  useLayoutEffect(() => {
+    if (closeOutsideView) setInterior(true);
+  }, [closeOutsideView]);
+  useEffect(() => {
+    if (!outsideViewHint) return;
+    if (outsideView || !acceptedInterior) return setOutsideViewHint(false);
+    const timer = setTimeout(
+      () => setOutsideViewHint(false),
+      OUTSIDE_VIEW_HINT.seconds * 1000,
+    );
+    return () => clearTimeout(timer);
+  }, [outsideViewHint, outsideView, acceptedInterior]);
   const contactKey = selectedObject?.startsWith("space:")
     ? selectedObject
     : undefined;
@@ -2216,7 +2227,7 @@ export default function App({
     zones: zoneNames,
     contextNotice:
       assignment.notice ??
-      (outsideViewHint && aboardStation ? OUTSIDE_VIEW_HINT : undefined) ??
+      (outsideViewHint && !outsideView ? OUTSIDE_VIEW_HINT : undefined) ??
       airlockNotice(logicRows, logicShipId, logicModel, aboardPoint) ??
       (awaitingShip
         ? {
@@ -2546,7 +2557,7 @@ export default function App({
   const live = useRef({
     canDeck: false,
     crouched,
-    onStation: false,
+    outsideView: false,
     actor,
     ship,
     ready,
@@ -2596,7 +2607,7 @@ export default function App({
     stationFixture,
     stationSeat,
     canDeck: acceptedInterior && installedSceneKey.current === sceneKey,
-    onStation: aboardStation,
+    outsideView,
     actor,
     ship,
     ready,
@@ -2660,7 +2671,7 @@ export default function App({
     const press = viewSwitch({
       canDeck: live.current.canDeck,
       blocked: loadingRef.current || entryBlocked.current,
-      onStation: live.current.onStation,
+      allowed: live.current.outsideView,
     });
     if (press === "hint") setOutsideViewHint(true);
     else if (press) setInterior((v) => !v);
