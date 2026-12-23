@@ -72,10 +72,10 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
   }
   function dim(amount: number) {
     if (amount && !rim) {
-      const { colour } = DARK_ROOM.rim;
+      const { colour, shine } = DARK_ROOM.rim;
       rim = new DirectionalLight("cabin-rim", Vector3.Down(), scene);
       rim.diffuse = Color3.FromArray(colour);
-      rim.specular = Color3.FromArray(colour);
+      rim.specular = rim.diffuse.scale(shine);
       rim.shadowEnabled = false;
       protectPbrLight(rim, 1);
       rimPeople();

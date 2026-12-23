@@ -30,7 +30,7 @@ export interface ShipSystems {
 }
 
 /** The warm strips along the floor carry the low blue light of a dark ship. */
-const strip = (m: PBRMaterial) => m.name.startsWith("emit_b");
+const strip = (m: PBRMaterial) => /(^|-)emit_b/.test(m.name);
 const low = Color3.FromArray(DARK_ROOM.low);
 const lowBlue = (from: Color3, amount: number, out: Color3) =>
   Color3.LerpToRef(from, low, amount, out);
@@ -58,6 +58,7 @@ export function shipSystems(
     {
       intensity: number;
       colour: PBRMaterial["emissiveColor"];
+      lens: PBRMaterial["albedoColor"];
       screen?: PBRMaterial["albedoColor"];
     }
   >();
@@ -73,6 +74,7 @@ export function shipSystems(
       emitters.set(m, {
         intensity: m.emissiveIntensity,
         colour: m.emissiveColor.clone(),
+        lens: m.albedoColor.clone(),
         screen: /^(scr_|SR_tex_bridge_scr)/.test(m.name)
           ? m.albedoColor.clone()
           : undefined,
@@ -96,6 +98,35 @@ export function shipSystems(
   let runningDark = 0,
     darkAt: number | undefined,
     wasInside: boolean | undefined;
+  /** Hull lamps of the shared slot pool get their own material when this ship first goes dark. */
+  let ownLamps = false;
+  function separateLamps() {
+    if (ownLamps) return;
+    ownLamps = true;
+    const copies = new Map<PBRMaterial, PBRMaterial>();
+    for (const mesh of root.getChildMeshes()) {
+      const m = mesh.material;
+      if (
+        !(m instanceof PBRMaterial) ||
+        !/^prefab-.+-emit_[abcgw]$/.test(m.name) ||
+        !mesh.name.includes(":batch:")
+      )
+        continue;
+      let copy = copies.get(m);
+      if (!copy) {
+        copy = m.clone(m.name);
+        copies.set(m, copy);
+        emitters.set(copy, {
+          intensity: m.emissiveIntensity,
+          colour: m.emissiveColor.clone(),
+          lens: m.albedoColor.clone(),
+        });
+        const own = copy;
+        root.onDisposeObservable.addOnce(() => own.dispose(false, false));
+      }
+      mesh.material = copy;
+    }
+  }
   const health = new Map<string, { hp: number; revision: bigint }>();
   /** `inside`: the rooms are shown, not the hull from outside. */
   return (
@@ -192,6 +223,7 @@ export function shipSystems(
       controls.display !== display ||
       controls.paused !== reduced;
     if (!changed) return warningChanged;
+    if (runningDark) separateLamps();
     previousLevel = level;
     wasInside = inside;
     controls.dark = runningDark;
@@ -210,7 +242,7 @@ export function shipSystems(
       light.intensity = intensity * level * toDark(1, DARK_ROOM.light, rooms);
       lowBlue(colour, rooms, light.diffuse);
     }
-    for (const [material, { intensity, colour, screen }] of emitters) {
+    for (const [material, { intensity, colour, lens, screen }] of emitters) {
       if (material.isFrozen) material.unfreeze();
       // Keep a little emergency visibility from room lights, but extinguish
       // the actual lenses when both generation and reserve are exhausted.
@@ -232,7 +264,13 @@ export function shipSystems(
       if (strip(material))
         lowBlue(colour, inside ? rooms : 0, material.emissiveColor);
       // Screen glass also carries coloured pigment under the luminous ink.
-      screen?.scaleToRef(Math.max(0.045, display), material.albedoColor);
+      if (screen)
+        screen.scaleToRef(Math.max(0.045, display), material.albedoColor);
+      else
+        lens.scaleToRef(
+          toDark(1, DARK_ROOM.lens, inside ? rooms : runningDark),
+          material.albedoColor,
+        );
     }
     return true;
   };

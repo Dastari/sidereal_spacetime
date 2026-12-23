@@ -363,6 +363,30 @@ it("runs dark in 0.6 s: lamps outside go out, rooms turn low blue, and all comes
   expect(pool.alpha).toBe(0.26);
 });
 
+it("puts out this ship's own hull lamps, not those of another ship with the same paint", () => {
+  const { controls, scene, lamp } = setup();
+  const paint = new PBRMaterial("prefab-federation-emit_a", scene);
+  paint.emissiveIntensity = 1.2;
+  paint.albedoColor.set(0.4, 0.6, 1);
+  const hull = new Mesh("wren:batch:flight|lamps", scene),
+    other = new Mesh("heron:batch:flight|lamps", scene),
+    door = new Mesh("prefab-doors:wren", scene);
+  hull.parent = door.parent = lamp.parent;
+  for (const mesh of [hull, other, door]) mesh.material = paint;
+  const systems = shipSystems(lamp.parent as TransformNode, controls);
+  systems(ship, 0, true, false);
+  expect(hull.material).toBe(paint);
+  systems({ ...ship, dark: true }, 16, true, false);
+  const own = hull.material as PBRMaterial;
+  expect(own.emissiveIntensity).toBe(0);
+  expect(own.albedoColor.b).toBeCloseTo(0.12);
+  expect(paint.emissiveIntensity).toBe(1.2);
+  expect(door.material).toBe(paint);
+  systems(ship, 32, true, false);
+  expect(own.emissiveIntensity).toBe(1.2);
+  expect(own.albedoColor.b).toBe(1);
+});
+
 it("keeps the warning light of a room without air, and has no fade with reduced motion", () => {
   const { update, controls } = setup();
   update(ship, 0, true);

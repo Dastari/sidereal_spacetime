@@ -251,12 +251,11 @@ it("shrinks the flame to a short dull ember while the ship runs dark", async () 
       cold: cold.clone(),
     };
     h.exhaust.update(h.jets, 450, false, 1);
-    expect(jet.scaling.z).toBeLessThan(before.length / 3);
+    expect(jet.scaling.z).toBeLessThan(before.length / 2);
     expect(hot.r).toBeGreaterThan(hot.b * 10);
-    expect(hot.r).toBeLessThan(0.6);
     expect(cold.g).toBeLessThan(before.cold.g / 2);
     h.exhaust.update(h.jets, 450, true, 1);
-    expect(hot.g).toBeLessThan(0.1);
+    expect(hot.g).toBeLessThan(0.2);
     h.exhaust.update(h.jets, 450, false, 0);
     expect(cold).toEqual(before.cold);
   } finally {

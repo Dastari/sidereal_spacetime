@@ -25,14 +25,14 @@ export const toDark = (from: number, to: number, amount = 0) =>
 
 // ------------------------------------------------------------------ engines
 
-const ember = new Color3(0.5, 0.085, 0.03);
+const ember = new Color3(0.85, 0.13, 0.04);
 /** Blends the flame's colour towards a dull ember. */
 export const emberColour = (colour: Color3, amount: number) =>
   Color3.LerpToRef(colour, ember, amount, colour);
 /** Density of the flame. Below one half its throat has no white heart left. */
 export const EMBER_DENSITY = 0.5;
 /** Length in nozzle radii, however hard the engine pushes. */
-export const EMBER_LENGTH = 1.6;
+export const EMBER_LENGTH = 2.4;
 /** Brightness of the nozzle's own lamps and of the control jets. */
 export const EMBER_LAMP = 0.3;
 
@@ -53,8 +53,10 @@ export const DARK_ROOM = {
   strip: 0.4,
   lamp: 0.12,
   screen: 0.45,
+  /** Colour left on the lens of a lamp that is nearly out. */
+  lens: 0.12,
   /** Room lamps that light their surroundings. */
   light: 0.3,
   /** Thin edge light on people, so that they stand out from the dark floor. */
-  rim: { intensity: 1.5, colour: [0.55, 0.74, 1], lift: 0.35 },
+  rim: { intensity: 1.5, colour: [0.55, 0.74, 1], shine: 0.2, lift: 0.35 },
 } as const;
