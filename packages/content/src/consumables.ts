@@ -1,3 +1,5 @@
+import { MEDKIT_KINDS } from "./medkits";
+
 /**
  * Consumable item effects (Issue #186, Slice 1).
  *
@@ -24,6 +26,17 @@ export const CONSUMABLE_EFFECTS: Readonly<Record<string, ConsumableEffect>> =
       useMs: 2_000,
       waitMs: 20_000,
     }),
+    ...Object.fromEntries(
+      MEDKIT_KINDS.map(({ id, healAmount, useMs, waitMs }) => [
+        id,
+        Object.freeze({
+          kind: "heal_self" as const,
+          healAmount,
+          useMs,
+          waitMs,
+        }),
+      ]),
+    ),
     "power-cell": Object.freeze({
       kind: "recharge_weapon",
       energyAmount: 60,

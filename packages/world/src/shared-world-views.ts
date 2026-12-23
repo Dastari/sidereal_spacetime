@@ -1,8 +1,4 @@
-import {
-  measuredJets,
-  shownJets,
-  type ExhaustReadDatabase,
-} from "./shown-figures";
+import { shownJets } from "./shown-figures";
 import {
   activeCharacterFor,
   type ActiveCharacterReadDb,
@@ -504,7 +500,9 @@ export const visibleActuatorExhaustProjection = t.row(
  * power, fuel, damage or pilot data. Same perception as `visible_ship_motion`.
  */
 export function visibleActuatorExhaust(
-  ctx: SharedViewContext & { db: ExhaustReadDatabase },
+  ctx: SharedViewContext & {
+    db: { constructionFlightDirty: { shipId: { find(id: string): unknown } } };
+  },
 ) {
   const out: {
     key: string;
@@ -514,7 +512,7 @@ export function visibleActuatorExhaust(
   }[] = [];
   for (const shipId of visibleShipIds(ctx)) {
     if (ctx.db.constructionFlightDirty.shipId.find(shipId)) continue;
-    for (const jet of shownJets(ctx.db, shipId) ?? measuredJets(ctx.db, shipId))
+    for (const jet of shownJets(ctx.db, shipId))
       out.push({ key: `${shipId}/${jet.sourceId}`, shipId, ...jet });
   }
   return out;

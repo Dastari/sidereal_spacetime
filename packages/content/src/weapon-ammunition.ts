@@ -283,7 +283,7 @@ export const AMMO_ITEM_DEFINITIONS: readonly InventoryDefinition[] =
     }),
     Object.freeze({
       id: "ammo-mag-heavy-slug",
-      name: "11.4mm Slug Magazine",
+      name: "11.4mm Speedloader",
       width: 1,
       height: 1,
       massKg: 0.35,

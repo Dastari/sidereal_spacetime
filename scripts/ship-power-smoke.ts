@@ -168,6 +168,8 @@ if (process.argv.includes("--verify-restart")) {
         "ship_power_installation",
         "ship_power_clock",
         "ship_power_state",
+        "ship_running",
+        "ship_charge",
       ]) {
         let rejected = false;
         stranger.c
