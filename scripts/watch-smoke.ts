@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { DRONES } from "@sidereal/sim/drones";
 import { bearing } from "@sidereal/sim/station-arena";
 import { arm, subscribeArena } from "./drone-smoke";
-import { placeKeystone, stationPlayer } from "./station-smoke";
+import { placeKeystone, putAboard, stationPlayer } from "./station-smoke";
 import { tables } from "../packages/net/src/generated";
 
 type Client = Parameters<typeof stationPlayer>[0];
@@ -30,8 +30,7 @@ export async function watchSmoke(
     await subscribeArena(p, wait);
     await arm(p, "carbine", wait);
     const { stationId } = [...p.c.db.visibleStations.iter()][0]!;
-    await p.c.reducers.enterStation({ stationId });
-    await wait(() => p.actor().shipId === stationId, "aboard");
+    await putAboard(operator, p, wait, stationId);
     put(p.actor().id, 134, 115);
     const drones = () => [...p.c.db.visibleDrones.iter()],
       health = () => [...p.c.db.ownCharacterVitals.iter()][0]?.health ?? 0,

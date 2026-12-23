@@ -17,6 +17,7 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import type { StationPoint } from "@sidereal/content/station-plan";
+import { stationChamber } from "@sidereal/sim/station-airlock";
 import { berthFrame, berthHoldsShip } from "@sidereal/sim/station-docking";
 import type { CompiledStation } from "@sidereal/sim/station-structure";
 import { setMeshRole } from "../mesh-roles";
@@ -159,6 +160,7 @@ export function createStationSurround(scene: Scene) {
   let openings: (SpaceOpening & { shown: number; drawn: boolean })[] = [];
   /** Berths that hold a ship, and those of them at a room in view. */
   let held: readonly string[] = [],
+    chambers: readonly string[] = [],
     ships = 0,
     shipsOf = "";
   const local = new Matrix(),
@@ -298,10 +300,12 @@ export function createStationSurround(scene: Scene) {
     const plan = inside?.station.plan,
       near = (plan?.berths ?? [])
         .filter(
-          ({ id, room }) => held.includes(id) && inside!.visible.has(room),
+          ({ id, room }) =>
+            (held.includes(id) || chambers.includes(id)) &&
+            inside!.visible.has(room),
         )
         .slice(0, SHIPS),
-      key = near.map(({ id }) => id).join();
+      key = near.map(({ id }) => id + (held.includes(id) ? "" : "-")).join();
     if (key === shipsOf) return false;
     shipsOf = key;
     ships = near.length;
@@ -316,8 +320,13 @@ export function createStationSurround(scene: Scene) {
     material!.setArray4(
       "shipSize",
       fill(
-        near.flatMap(({ room, maxClass }) => [
-          ...SHIP_M[maxClass],
+        near.flatMap(({ id, kind, room, maxClass }) => [
+          ...(held.includes(id)
+            ? SHIP_M[maxClass]
+            : [
+                stationChamber(kind).halfM + SHIP_TOP_M,
+                stationChamber(kind).endM + SHIP_TOP_M,
+              ]),
           inside!.station.decks.get(inside!.station.rooms.get(room)!.deck)!
             .elevationM,
           0,
@@ -330,10 +339,17 @@ export function createStationSurround(scene: Scene) {
 
   return {
     /** The berths of the station; a ship that one of them holds stays in view. */
-    berths(state: readonly { berthId: string; phase: string }[] | undefined) {
+    berths(
+      state: readonly { berthId: string; phase: string }[] | undefined,
+      /** Hatches in use as airlocks: their chambers stay in view too. */
+      hatches: readonly { berthId: string }[] = [],
+    ) {
       held = (state ?? [])
         .filter(({ phase }) => berthHoldsShip(phase))
         .map(({ berthId }) => berthId);
+      chambers = hatches
+        .map(({ berthId }) => berthId)
+        .filter((id) => !held.includes(id));
     },
     /** Before the rooms show, so that no picture waits for the shader. */
     prepare() {

@@ -17,7 +17,7 @@ import {
   enterNativePilot,
   nextSequence,
 } from "./native-starter-smoke";
-import { placeKeystone } from "./station-smoke";
+import { placeKeystone, putAboard } from "./station-smoke";
 import { operatorCall } from "./smoke-operator";
 
 const host = process.env.SIDEREAL_SMOKE_URL!,
@@ -397,8 +397,7 @@ const scenes: Record<string, () => Promise<void>> = {
     await measure("2 players at home beside Keystone", [a, b]);
     const { stationId } = first(a.c.db.visibleStations.iter());
     const visit = async (p: Player) => {
-      await p.c.reducers.enterStation({ stationId });
-      await wait(() => p.actor().shipId === stationId, "aboard Keystone");
+      await putAboard(operator, p, wait, stationId);
       await sleep(1000);
     };
     await visit(a);
