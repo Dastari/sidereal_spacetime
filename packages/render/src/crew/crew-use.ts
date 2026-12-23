@@ -42,6 +42,8 @@ const HIP_SITTING = 0.3,
   ON_SIDE = 0.05;
 /** How far one leans forward on the edge of a bed, radians. */
 const DUCK = 0.45;
+/** And how far the back alone bends for one who stays there, under an upper bunk. */
+const BEND = 0.5;
 /** A bed no higher than this is sat on with the feet on the floor. */
 const BEDSIDE = 0.7;
 /** Longest useful reach ahead of the body, metres. */
@@ -156,6 +158,10 @@ export function createCrewUse(root: TransformNode, visual: TransformNode) {
     get lying() {
       return shown?.kind === "bed" && lie > 0.12;
     },
+    /** How far the back is bent forward under something low, radians. */
+    get bend() {
+      return shown?.kind === "bench" && shown.under ? BEND * smooth(sit) : 0;
+    },
     get lift() {
       return visual.position.y;
     },
@@ -222,14 +228,6 @@ export function createCrewUse(root: TransformNode, visual: TransformNode) {
           );
         }
         Quaternion.RotationYawPitchRollToRef(yaw, 0, 0, upright);
-        if (shown?.kind === "bench" && shown.under) {
-          // About the hips, which stay on the seat.
-          turnBy(-DUCK * w, 0);
-          spin.multiplyToRef(upright, upright);
-          at.set(out.x, out.y + HIP_SITTING, out.z);
-          out.set(0, -HIP_SITTING, 0).rotateByQuaternionToRef(upright, out);
-          out.addInPlace(at);
-        }
         if (shown?.kind === "bed") {
           // Over sideways to the pillow while still at the edge, and from the side onto the back
           // further in: so the head stays below an upper bunk.
