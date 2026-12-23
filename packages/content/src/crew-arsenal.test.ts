@@ -78,8 +78,10 @@ it("names the four shapes of a piece Mk 1 to Mk 4, and never by quality", () => 
   for (const [id, part] of Object.entries(ARSENAL_PARTS)) {
     const mark = arsenalMark(part);
     expect(mark === undefined, id).toBe(
-      /^(epic|legendary)$/.test(part.quality),
+      !!part.issue || /^(epic|legendary)$/.test(part.quality),
     );
+    if (part.issue)
+      expect(part.label, id).not.toMatch(/common|rare|superior|Mk/i);
     if (!mark) continue;
     expect(part.label.endsWith(` ${mark}`), id).toBe(true);
     expect(part.label, id).not.toMatch(/common|rare|superior/i);

@@ -29,7 +29,8 @@ const MARKS: Readonly<Partial<Record<ArsenalQuality, string>>> = {
   superior: "Mk 4",
 };
 /** "Mk 3", or nothing for a design that comes in one shape. */
-export const arsenalMark = (part: ArsenalPart) => MARKS[part.quality];
+export const arsenalMark = (part: ArsenalPart) =>
+  part.issue ? undefined : MARKS[part.quality];
 export type ArsenalWeight = "cloth" | "light" | "medium" | "heavy";
 export type ArsenalPart = StudyPart & {
   label: string;
