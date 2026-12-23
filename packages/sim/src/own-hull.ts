@@ -1,7 +1,8 @@
 /**
  * May a roof gun shoot past its own vessel? The one rule for ships and stations
  * (#761): it fires over every roof that lies below its line of fire, and never
- * through a part that stands higher. Pure.
+ * through a part that stands higher. Roof equipment counts as such a part from
+ * the size XXL on, which no ship can carry; smaller parts never do (#815). Pure.
  */
 import type { MountTileKind } from "@sidereal/content/construction-grammar";
 import { mountTileHeightTexels } from "@sidereal/content/ship-mount-tiles";
