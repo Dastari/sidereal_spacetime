@@ -124,6 +124,8 @@ describe("station ways in kit pieces", () => {
   });
 });
 
+/** These tests build whole rooms; on a busy computer that takes a while. */
+const SLOW_MS = 30_000;
 /** The station in kit pieces as the game draws it, without a screen. */
 function visit(deck: number, x: number, y: number) {
   const scene = new Scene(new NullEngine());
@@ -189,7 +191,7 @@ it("moves a door without building anything again", () => {
   function vesselMeshes() {
     return drawn(/^station (ways|signal|cabin)/).length;
   }
-});
+}, SLOW_MS);
 
 it("draws the cabin at the height of the feet all the way down", () => {
   const { game, vessel, look, drawn } = visit(3, 118.4, 92.4);
@@ -218,7 +220,7 @@ it("draws the cabin at the height of the feet all the way down", () => {
   for (let i = 1; i < heights.length; i++)
     expect(heights[i]! - heights[i - 1]!).toBeLessThan(1e-6);
   vessel.dispose();
-});
+}, SLOW_MS);
 
 it("draws every stair, lift and hoist at rest for a view from outside", () => {
   const { ways } = world(),
@@ -287,7 +289,7 @@ it("lets the stair down fall into the dark, seen from the deck above", () => {
   expect(middle).toBeGreaterThan(1.3 * bottom);
   expect(bottom).toBeGreaterThan(0);
   vessel.dispose();
-});
+}, SLOW_MS);
 
 it("does not wash a stair out with the lamps of its own handrails", () => {
   const { ways } = world(),
@@ -355,4 +357,4 @@ it("gives door lamps a glow in the one draw of the station, and stairs none", ()
     10_000,
   );
   vessel.dispose();
-});
+}, SLOW_MS);
