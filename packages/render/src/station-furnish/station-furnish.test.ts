@@ -1,6 +1,5 @@
 import { stationFloor } from "@sidereal/sim/station-floor-signs";
 import { stationWallPrints } from "@sidereal/sim/station-wall-signs";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   KEYSTONE_FURNISH,
@@ -27,7 +26,7 @@ import {
   type StationFurnitureItem,
 } from "../station/furniture";
 import { createStationPieces } from "../station/pieces";
-import { createStationKit, readStationKitFile } from "../station-kit/kit-file";
+import { stationFurnishTestKit } from "./furnish-test-kit";
 import {
   STATION_FURNISH_PAINTS,
   stationCratePaint,
@@ -38,24 +37,7 @@ import {
   stationFurnishSmall,
 } from "./furnish";
 
-const folder = new URL(
-  "../../../../assets/runtime/station/furnish-r005/",
-  import.meta.url,
-);
-const kit = createStationKit(
-  readdirSync(folder)
-    .filter((name) => name.endsWith(".glb"))
-    .flatMap((name) => {
-      const file = readFileSync(new URL(name, folder));
-      return readStationKitFile(
-        file.buffer.slice(
-          file.byteOffset,
-          file.byteOffset + file.byteLength,
-        ) as ArrayBuffer,
-      );
-    }),
-  stationFurnishRow,
-);
+const kit = stationFurnishTestKit();
 const draw = stationFurnishDress(kit);
 const dress = (room: string, lod: 0 | 1) => {
   const solid = createStationGeometry(0),
@@ -67,7 +49,6 @@ const dress = (room: string, lod: 0 | 1) => {
 
 describe("station furniture", () => {
   it("belongs to the plan that ships with the game", () => {
-    expect(existsSync(folder)).toBe(true);
     expect(KEYSTONE_FURNISH.plan).toBe(KEYSTONE_PLAN.id);
     expect(KEYSTONE_FURNISH.revision).toBe(KEYSTONE_PLAN.revision);
     const rooms = new Set(KEYSTONE_PLAN.rooms.map(({ id }) => id));

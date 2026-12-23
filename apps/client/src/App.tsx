@@ -4097,6 +4097,14 @@ export default function App({
                           ...inventoryCommand(),
                         }),
                       ),
+                    fitSilencer: (gunId, silencerId = "") =>
+                      void perform(() =>
+                        connection.current!.reducers.fitGunSilencer({
+                          gunId,
+                          silencerId,
+                          ...inventoryCommand(),
+                        }),
+                      ),
                     destroyItem: (itemId) =>
                       void perform(() =>
                         connection.current!.reducers.destroyInventoryItem({

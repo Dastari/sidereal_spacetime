@@ -136,15 +136,15 @@ function stampMoving(
 /** Width of the piece `planter.ring`. */
 const RING_M = 7.2;
 
-/** Machines of the station's power, air and shields. */
-const SYSTEMS = [
-  "reactor",
-  "battery",
-  "fuel-tank",
-  "coolant-pump",
-  "shield-generator",
-  "life-support",
-  "computer-core",
+/** Components of the machine kit that stations have: power, air and shields. */
+export const STATION_MACHINES = [
+  "reactor.lg",
+  "battery.lg",
+  "fuel-tank.lg",
+  "coolant-pump.lg",
+  "shield-generator.lg",
+  "life-support.lg",
+  "computer-core.lg",
 ];
 
 /** Paint of an armoury crate by the group of its fixture. */
@@ -171,7 +171,10 @@ export function stationFurnishFixtures(
     };
   return {
     ...Object.fromEntries(
-      SYSTEMS.map((name) => [`equipment:${name}`, one(`system.${name}`)]),
+      STATION_MACHINES.map((component) => [
+        `equipment:${component.split(".")[0]}`,
+        one(component),
+      ]),
     ),
     "power-console": one("console.desk.2"),
     "armoury-crate": one("armoury.crate", ({ group }) =>

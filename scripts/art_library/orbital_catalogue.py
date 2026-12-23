@@ -458,6 +458,8 @@ def include(path):
             "construction/boundary-r001/",
             # Station files hold hundreds of loose pieces, all at one place.
             "station/",
+            # The near and the far version stand in one file, at one place.
+            "machine-kit/",
         )
     ):
         return False

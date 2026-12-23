@@ -21,6 +21,8 @@ import {
   INVENTORY_DEFINITIONS,
 } from "@sidereal/content/inventory";
 import { itemModel } from "@sidereal/content/item-models";
+import { setItemPresentationSource } from "@sidereal/content/item-presentation";
+import { LAB_WEAPONS } from "@sidereal/content/weapons";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { crewStudyEquipment } from "@sidereal/content/crew-study";
@@ -192,6 +194,7 @@ function fixture() {
     takeAll: vi.fn(),
     storeAll: vi.fn(),
     dropItem: vi.fn(),
+    fitSilencer: vi.fn(),
     openSupply: vi.fn(),
     openOperation: vi.fn(),
     setSuitGear: vi.fn(),
@@ -2419,4 +2422,67 @@ test("a filter that matches nothing says so and clears in one press", () => {
   draw();
   expect(ui.hits.some((h) => h.id === "reset-filters-inventory")).toBe(false);
   expect(hit("item-inventory-gun").disabled).toBe(false);
+});
+
+test("a silencer goes on a gun by dropping it there, and comes off through the menu of the gun", () => {
+  const { state, board, draw, actions, hit, ui } = fixture();
+  const loose = (id: string, definitionId: string, x: number, y = 0) => ({
+    ...state.items[1],
+    id,
+    definitionId,
+    x,
+    y,
+  });
+  state.items[1] = loose("gun", "postern-ballistic", 0);
+  state.items.push(
+    loose("short", "silencer-short", 5),
+    loose("long", "silencer-long", 5, 2),
+  );
+  const rolls = new Map([["gun", { silenced: false }]]);
+  setItemPresentationSource({
+    item: ({ definitionId }) =>
+      INVENTORY_DEFINITIONS.find((d) => d.id === definitionId),
+    weapon: ({ definitionId }) => LAB_WEAPONS[definitionId],
+    roll: ({ id }) => rolls.get(id!) as never,
+  });
+  try {
+    board.open("inventory");
+    const drag = (id: string) => {
+      draw();
+      const origin = hit("item-inventory-" + id);
+      origin.drag!(7, 0);
+      draw();
+      const { x, y } = hit("item-inventory-gun").rect;
+      origin.drop!(x + 6, y + 6);
+    };
+    drag("long");
+    expect(actions.fitSilencer).not.toHaveBeenCalled();
+    drag("short");
+    expect(actions.fitSilencer).toHaveBeenCalledExactlyOnceWith("gun", "short");
+    expect(actions.moveItem).not.toHaveBeenCalled();
+
+    const menu = (id: string) => {
+      draw();
+      const { rect, context } = hit("item-inventory-" + id);
+      context!({
+        x: rect.x + 4,
+        y: rect.y + 4,
+        button: 2,
+        shiftKey: false,
+      });
+      draw();
+      return ui.hits.filter((h) => /silencer|fit/i.test(h.label ?? ""));
+    };
+    menu("gun").find((h) => h.label === "Fit silencer")!.action!();
+    expect(actions.fitSilencer).toHaveBeenLastCalledWith("gun", "short");
+    rolls.set("gun", { silenced: true });
+    menu("gun").find((h) => h.label === "Take silencer off")!.action!();
+    expect(actions.fitSilencer).toHaveBeenLastCalledWith("gun");
+    // On already: another one is not taken.
+    actions.fitSilencer.mockClear();
+    drag("short");
+    expect(actions.fitSilencer).not.toHaveBeenCalled();
+  } finally {
+    setItemPresentationSource(null);
+  }
 });

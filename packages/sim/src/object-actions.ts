@@ -80,6 +80,9 @@ export interface OfferedAction {
   refusal?: string;
   /** For a button: pressed from space, on the outside of the hull. */
   outside?: boolean;
+  /** Never on a key: moving or deleting furniture. Otherwise it would move to
+   * the key as soon as one is too far away for what the key did before. */
+  clickOnly?: boolean;
 }
 export type ActionKey = "E" | "X";
 export interface ObjectAction {
@@ -87,7 +90,8 @@ export interface ObjectAction {
   verb: ActionVerb;
   label: string;
   allowed: boolean;
-  /** Only on the first two that are possible. The others are clicked. */
+  /** Only on the first two that are possible and may have one. The others are
+   * clicked. */
   key?: ActionKey;
   reason?: ActionReason;
   /** Words for `reason`. */
@@ -176,7 +180,7 @@ export function objectActions(
             reason === "object" ? offer.refusal! : ACTION_REASON_TEXT[reason],
         },
       ];
-    const key = keys.pop();
+    const key = offer.clickOnly ? undefined : keys.pop();
     return [{ id, verb, label, allowed: true, ...(key && { key }) }];
   });
 }

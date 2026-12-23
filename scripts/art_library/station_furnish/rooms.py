@@ -512,6 +512,8 @@ def armoury():
     for x in (0.0, 17.6):
         for i, name in enumerate(("bench.2", "planter.box.2", "bench.2", "planter.box.2", "bench.2")):
             r.put(name, 2.2 + 2.5 * i + x, 18.45, 180)
+    # Parts for guns, on the wall of the gun racks, past the way to the ready room.
+    r.north("shelf", 30.4, 0.6)
     r.person("crew.a", 16.0, 6.8, 180)
     r.person("crew.b", 13.4, 25.8, 220)
     return r

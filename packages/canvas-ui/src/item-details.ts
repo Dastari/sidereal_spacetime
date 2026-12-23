@@ -1,4 +1,5 @@
 import { gunLookText } from "@sidereal/content/gun-looks";
+import { silencerItem } from "@sidereal/content/silencers";
 import {
   ammoRefillSpec,
   WEAPON_CALIBRES,
@@ -261,6 +262,9 @@ export function itemDescription(d: InventoryDefinition) {
     return `${banned.about} Banned at ${LAW.bannedAt}: the ${LAW.name} takes it away.`;
   const eatable = provision(d.id);
   if (eatable) return eatable.about;
+  const silencer = silencerItem(d.id);
+  if (silencer)
+    return `${silencer.about} Shots are quiet and show no flash. Put it on the gun to fit it.`;
   if (shipPart(d.id))
     return `${d.role}. Too heavy to carry: it travels in the cargo containers of a ship.`;
   const rating = evaRating(d.id);
@@ -462,6 +466,7 @@ export function itemCard(
     ...(quantity > 1 ? [{ label: "Quantity", value: String(quantity) }] : []),
     ...(own?.maker ? [{ label: "Made by", value: own.maker }] : []),
     ...(look.colours ? [{ label: "Colours", value: look.colours }] : []),
+    ...(roll?.silenced ? [{ label: "Muzzle", value: "Silencer" }] : []),
   ].map((f) =>
     f.label === "Equipment slot"
       ? { label: "Slot", value: sentence(f.value) }

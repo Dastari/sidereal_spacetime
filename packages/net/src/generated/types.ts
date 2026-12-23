@@ -2239,6 +2239,7 @@ export const ItemRoll = __t.object("ItemRoll", {
   rolledMicros: __t.u64(),
   mark: __t.u8(),
   skin: __t.string(),
+  silencerId: __t.string(),
 });
 export type ItemRoll = __Infer<typeof ItemRoll>;
 
@@ -5851,6 +5852,7 @@ export const VisibleItemRoll = __t.object("VisibleItemRoll", {
   makerName: __t.string(),
   mark: __t.u8(),
   skin: __t.string(),
+  silenced: __t.bool(),
 });
 export type VisibleItemRoll = __Infer<typeof VisibleItemRoll>;
 

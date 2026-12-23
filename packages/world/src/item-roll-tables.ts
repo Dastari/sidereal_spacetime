@@ -28,6 +28,9 @@ export const itemRoll = table(
     mark: t.u8().default(0),
     /** Faction whose colours it wears; empty for its own. */
     skin: t.string().default(""),
+    /** The silencer it wears (`content/silencers.ts`): the id of that item, which has no row of its own
+     * meanwhile. Empty for none. */
+    silencerId: t.string().default(""),
   },
 );
 

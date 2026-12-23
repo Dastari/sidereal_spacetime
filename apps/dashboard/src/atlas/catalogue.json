@@ -26196,6 +26196,51 @@
     "icon": "/assets/crew/field-items-r001/icons/ship_torpedo.png"
   },
   {
+    "id": "crew/field-items-r001/field/silencer_l",
+    "name": "Silencer l",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/silencer_l.glb",
+    "triangles": 384,
+    "materials": [
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/silencer_l.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/silencer_m",
+    "name": "Silencer m",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/silencer_m.glb",
+    "triangles": 334,
+    "materials": [
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/silencer_m.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/silencer_s",
+    "name": "Silencer s",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/silencer_s.glb",
+    "triangles": 308,
+    "materials": [
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/silencer_s.png"
+  },
+  {
     "id": "crew/field-items-r001/field/stun_gun",
     "name": "Stun gun",
     "group": "Equipment",
