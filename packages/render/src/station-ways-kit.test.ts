@@ -251,6 +251,44 @@ it("draws every stair, lift and hoist at rest for a view from outside", () => {
   engine.dispose();
 });
 
+it("lets the stair down fall into the dark, seen from the deck above", () => {
+  const { ways } = world(),
+    stair = ways.stairs.get("l1-stair-4")!,
+    [x0, y0, x1, y1] = stair.link.rect,
+    // Before its top end; it climbs to the south.
+    { vessel, look, drawn } = visit(stair.upper, (x0 + x1) / 2, y0 - 1.6);
+  for (let i = 0; i < 5; i++) look();
+  const [mesh, ...others] = drawn(
+    new RegExp(`^station ways ${stair.lower} solid`),
+  );
+  expect(others).toEqual([]);
+  expect(mesh!.getTotalIndices() / 3).toBeLessThan(60_000);
+  const at = mesh!.getVerticesData("position")!,
+    colors = mesh!.getVerticesData("color")!;
+  /** Mean light of what stands between two heights in the hole of the stair. */
+  const light = (from: number, to: number) => {
+    let sum = 0,
+      count = 0;
+    for (let i = 0; i < at.length / 3; i++) {
+      const [x, z, y] = [at[i * 3]!, at[i * 3 + 1]!, -at[i * 3 + 2]!];
+      if (x < x0 - 0.3 || x > x1 + 0.3 || y < y0 - 0.3 || y > y1 + 0.3)
+        continue;
+      if (z < from || z > to) continue;
+      sum += colors[i * 4]!;
+      count++;
+    }
+    expect(count).toBeGreaterThan(20);
+    return sum / count;
+  };
+  const top = light(4, 5),
+    middle = light(2, 3),
+    bottom = light(-0.5, 0.5);
+  expect(top).toBeGreaterThan(2 * middle);
+  expect(middle).toBeGreaterThan(2 * bottom);
+  expect(bottom).toBeGreaterThan(0);
+  vessel.dispose();
+});
+
 it("does not wash a stair out with the lamps of its own handrails", () => {
   const { ways } = world(),
     stair = ways.stairs.get("l1-stair-1")!,

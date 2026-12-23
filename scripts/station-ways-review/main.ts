@@ -3,7 +3,9 @@
  *
  * `?play` walks with WASD (Shift runs, E calls a lift, the panel chooses a deck).
  * Without it the walk of the milestone clip runs; the capture script steps it with
- * `review.frame(seconds)`. `?view=watcher` follows the second person instead. */
+ * `review.frame(seconds)`. `?view=watcher` follows the second person instead.
+ * `?stand` walks nowhere: `review.stand(deck, x, y)` puts the person at a place, and
+ * `review.landings()` names a place before every way down of the plan. */
 import { Camera } from "@babylonjs/core/Cameras/camera";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Engine } from "@babylonjs/core/Engines/engine";
@@ -54,6 +56,12 @@ import {
 } from "../../packages/render/src/station-factory/scene";
 import { moldedLightRig } from "../../packages/render/src/molded-plastic";
 import { factoryReview } from "./factory";
+import {
+  stationLinkOpening,
+  type StationPoint,
+  type StationRect,
+} from "@sidereal/content/station-plan";
+import { sidesOf } from "../../packages/render/src/station-ways-pieces";
 import { StationWaysDouble } from "@sidereal/sim/station-ways-double";
 
 const query = new URLSearchParams(location.search);
@@ -259,7 +267,8 @@ ui.draw = () => {
 
 // ---- Frames ----
 const keys = new Set<string>();
-const play = query.has("play");
+const play = query.has("play"),
+  walks = !play && !query.has("stand");
 if (play) {
   addEventListener("keydown", (e) => {
     keys.add(e.code);
@@ -288,8 +297,8 @@ const counters = new SceneInstrumentation(scene);
 function frame(time: number) {
   while (ticked < time) {
     for (const a of actors) a.before = world.people.get(a.id)!;
-    const move = play ? steered() : walk.next(),
-      after = play ? undefined : watching();
+    const move = walks ? walk.next() : steered(),
+      after = walks ? watching() : undefined;
     world.step({
       ...(move && { walker: move }),
       ...(after && { watcher: after }),
@@ -407,6 +416,31 @@ async function outside(x: number, y: number, half: number) {
   return counters.drawCallsCounter.current;
 }
 
+/** A place before each stair and shaft that goes down, on the deck above. */
+function landings(outM = 1.6) {
+  const places: { id: string; deck: number; x: number; y: number }[] = [];
+  for (const { link, upper } of ways.stairs.values())
+    add(link, upper, stationLinkOpening(link, upper));
+  for (const { link, spec, doors } of ways.shafts.values())
+    for (const deck of spec.decks.slice(1)) add(link, deck, doors.get(deck));
+  function add(
+    link: { id: string; rect: StationRect },
+    deck: number,
+    door: { side: string; a: StationPoint; b: StationPoint } | undefined,
+  ) {
+    const side = sidesOf(link.rect).find(([name]) => name === door?.side);
+    if (!door || !side) return;
+    const [nx, ny] = side[5];
+    places.push({
+      id: `${link.id}-deck-${deck}`,
+      deck,
+      x: (door.a[0] + door.b[0]) / 2 + nx * outM,
+      y: (door.a[1] + door.b[1]) / 2 + ny * outM,
+    });
+  }
+  return places;
+}
+
 let ready = false;
 Object.assign(window, {
   review: {
@@ -416,6 +450,19 @@ Object.assign(window, {
     outside,
     worst,
     world,
+    camera,
+    landings,
+    draws: () => counters.drawCallsCounter.current,
+    stand(deck: number, x: number, y: number) {
+      const before = world.add("walker", deck, x, y),
+        me = actors.find(({ id }) => id === "walker")!;
+      Object.assign(me, {
+        before,
+        x,
+        y,
+        height: stationDeckElevation(plan, deck),
+      });
+    },
     at: () => ({ ...world.people.get("walker")!, time: ticked }),
   },
 });

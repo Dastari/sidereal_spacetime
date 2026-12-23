@@ -400,6 +400,58 @@ export function stairWellRuns(
 export const stairWell = (stair: StationStair): WayBox[] =>
   stairWellRuns(stair).flatMap((run) => railing(...run));
 
+/** A stair or shaft of a storey whose room is not drawn, seen from the deck above
+ * through the hole in its floor. */
+export interface StationPits {
+  stairs: StationStair[];
+  shafts: StationShaft[];
+}
+/** Sides of a pit that the camera sees from inside, and what stands there: a wall,
+ * or the way out at the foot of a stair. Under the top end of a stair are steps. */
+export function pitSides(
+  link: StationStair["link"],
+  camera: TowardsCamera,
+  stair?: StationStair,
+) {
+  const foot = stair && stationLinkOpening(link, stair.lower)?.side;
+  return sidesOf(link.rect)
+    .filter(
+      ([side, , , , , normal]) =>
+        !faces(normal, camera) && side !== stair?.link.up,
+    )
+    .map(([side, axis, line, from, to, normal]) => ({
+      axis,
+      line,
+      from,
+      to,
+      normal,
+      wayOut: side === foot,
+    }));
+}
+/** The walls of a pit, plain. The way out at the foot of a stair stays open. */
+export const pitWalls = (
+  link: StationStair["link"],
+  pitchM: number,
+  camera: TowardsCamera,
+  stair?: StationStair,
+): WayBox[] =>
+  pitSides(link, camera, stair).map(
+    ({ axis, line, from, to, normal, wayOut }) => {
+      const low = wayOut ? 3 : 0,
+        high = pitchM - 0.04 - low;
+      return lined(
+        axis,
+        (from + to) / 2,
+        line + normal[axis ? 0 : 1]! * 0.05,
+        low + high / 2,
+        to - from,
+        0.1,
+        high,
+        "frame",
+      );
+    },
+  );
+
 /** Does this side stand between the camera and what is behind it? */
 export const faces = (normal: StationPoint, camera: TowardsCamera) =>
   normal[0] * camera[0] + normal[1] * camera[1] > 0.4;
