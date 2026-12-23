@@ -8,6 +8,8 @@ import { BOW_HOSTS } from "./bow-fixtures";
  * a static SceneState stands the crew at the ship centre.
  *
  * Query: ?prefab=<id>&interior=1|0&inspect=1 (3/4 flight camera)&x=&y= (crew, ship metres)
+ * &visitor=1: the crew is a visitor who sees only the rooms the server would list from that place;
+ *   any other value is the owner. window.__prefabMove(x, y) walks them and answers again.
  * Sets window.__prefabReady once the world has rendered a few frames; __prefabError on failure;
  * __prefabMetrics = [{ id, meshes, drawCalls }].
  */
@@ -19,6 +21,7 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { prefabById, PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
+import { visitorRooms } from "./visitor-rooms";
 import { createPerformanceProbe } from "./performance-probe";
 import { CanvasUI } from "../../packages/canvas-ui/src/toolkit";
 import { createDiagnosticsUI } from "../../packages/canvas-ui/src/diagnostics";
@@ -298,6 +301,28 @@ async function main() {
         legs: "wardrobe-t2-legs",
         boots: "wardrobe-t2-boots",
         back: "wardrobe-t2-back",
+      },
+    });
+  }
+  if (q.has("visitor")) {
+    const rooms = visitorRooms(construction, doc);
+    const answer = () => {
+      state.interiorScope =
+        q.get("visitor") === "1"
+          ? {
+              instanceId: construction.layout.id,
+              deckId: "deck-0",
+              visibleRooms: rooms(state.localX, state.localY),
+            }
+          : undefined;
+    };
+    answer();
+    Object.assign(window, {
+      __prefabMove: (x: number, y: number) => {
+        state.localX = x;
+        state.localY = y;
+        answer();
+        world.update({ ...state });
       },
     });
   }

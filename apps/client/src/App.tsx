@@ -188,6 +188,7 @@ import {
   containerSelectionForShip,
   storageObjectDetails,
 } from "./container-selection";
+import { interiorScopeFor } from "./interior-scope";
 import { prefabSeatPresentation } from "./seated-presentation";
 import { stationAction } from "./station-visit";
 import { openStationPowerService } from "./station-power-service";
@@ -3987,6 +3988,16 @@ export default function App({
                 }),
               ),
             }
+          : undefined,
+      interiorScope:
+        deliverInterior && c
+          ? interiorScopeFor({
+              rows: c.db.ownInteriorVisibility.iter(),
+              characterId: actor?.id,
+              visit: constructionVisit,
+              ownedVesselId,
+              guest: !!passengerVisit,
+            })
           : undefined,
       furnishings:
         deliverInterior && constructionInstance

@@ -214,6 +214,13 @@ import {
   type PrefabObjectPicker,
 } from "./prefab-ship-interaction";
 import {
+  createInteriorScope,
+  type InteriorScope,
+  type InteriorScopeState,
+} from "./interior-scope";
+export type { InteriorScopeState } from "./interior-scope";
+import { prefabOrigin } from "@sidereal/content/ship-prefab";
+import {
   createAcceptedFurnishings,
   type AcceptedFurnishings,
 } from "./accepted-furnishings";
@@ -276,6 +283,9 @@ import { DEFAULT_SPACE_VISTA } from "@sidereal/content/environment";
 import { createPresentationFrameGate } from "./presentation-suspension";
 import "@babylonjs/loaders/glTF";
 export type SceneState = {
+  /** Rooms the server shows this character aboard a ship it does not own. Absent on an owned ship,
+   * which is always drawn whole. */
+  interiorScope?: InteriorScopeState;
   flightStamp?: FlightStamp;
   transitSpeed?: number;
   /** Destination of the pilot's own guided run, for loading bodies already
@@ -1093,6 +1103,11 @@ async function buildWorld(
         options.construction?.furnishingsJson,
       )
     : undefined;
+  let interiorScope: InteriorScope | undefined;
+  /** The ship view the scope was made for, also when that ship has no rooms to hide. */
+  let scopedView: PrefabShipViewHandle | undefined;
+  const roomShown = (x: number, y: number, door: boolean) =>
+    interiorScope?.shows(x, y, door ? 0.6 : 0) ?? true;
   let prefabPicker: PrefabObjectPicker | undefined = prefabBinding
     ? createPrefabObjectPicker(
         scene,
@@ -1100,6 +1115,7 @@ async function buildWorld(
         shipRoot,
         prefabBinding,
         () => state.interior,
+        roomShown,
       )
     : undefined;
   const outlinePreview: PrefabObjectPicker["outlinePreview"] = (parts, valid) =>
@@ -1496,6 +1512,8 @@ async function buildWorld(
     inspect: false,
     grid: false,
   };
+  /** The state as delivered, before rows of a closing room are held back. */
+  let received = state;
   const flightMotion = createFlightMotion();
   const displayed: Pick<
     SceneState,
@@ -1788,6 +1806,65 @@ async function buildWorld(
   const presentationFrames = createPresentationFrameGate(
     options.isPresentationSuspended,
   );
+  /** Aboard a ship this player does not own: leave out every room the server does not show. */
+  const updateInteriorScope = () => {
+    const construction = options.construction;
+    if (scopedView !== prefabView) {
+      interiorScope?.dispose();
+      interiorScope = undefined;
+      scopedView = undefined;
+    }
+    if (!interiorScope && scopedView) return;
+    if (!interiorScope) {
+      const view = prefabView;
+      if (!view || !construction || !state.interiorScope || !state.interior)
+        return;
+      scopedView = view;
+      const origin = prefabBinding && prefabOrigin(prefabBinding.doc);
+      interiorScope = createInteriorScope(scene, {
+        root: vesselRoot,
+        instanceId: construction.instanceId,
+        deckId: construction.deckId,
+        documentJson: construction.documentJson,
+        prefab: prefabBinding?.doc,
+        onCover: (mesh) => view.setRoomCover?.(mesh),
+        glowMasks: () => view.glowMasks?.() ?? [],
+        holdGlowMasks: (on) => view.holdGlowMasks?.(on),
+        setFittings: (shown) => view.setFittings?.(shown),
+        cratePosition: (id) => {
+          const row = state.shipCargoContainers?.find((r) => r.id === id);
+          return (
+            row && origin && [origin[1] - row.y - 0.5, row.x + 0.5 - origin[0]]
+          );
+        },
+      });
+      if (!interiorScope) return;
+    }
+    const roomsBefore = interiorScope.revision;
+    if (
+      !interiorScope.frame({
+        scope: state.interiorScope,
+        interior: state.interior,
+        x: displayed.localX,
+        y: displayed.localY,
+        // Real elapsed time, like the door leaves, so both finish together on a slow machine.
+        dt: Math.min(engine.getDeltaTime() / 1000, 1),
+        reducedMotion: state.reducedMotion,
+      })
+    )
+      return;
+    fastSnapshot?.invalidate();
+    flightActiveSet.invalidate();
+    if (interiorScope.revision === roomsBefore) return;
+    antialiasing.resetHistory();
+    // Rows held back for a closing room end with it.
+    state = { ...received, ...interiorScope.rows(received) };
+    remoteCrew?.sync(state.crewmates ?? [], {
+      x: state.localX,
+      y: state.localY,
+    });
+    prefabPicker?.refreshSelection();
+  };
   const renderWorldFrame = () => {
     // A failed initial load stays covered by Retry/Sign out. Do not keep
     // submitting the hidden scene while the user recovers from that failure.
@@ -2213,6 +2290,7 @@ async function buildWorld(
       antialiasing.resetHistory();
     }
     prefabView?.setInterior(state.interior);
+    updateInteriorScope();
     if (vesselPresented && !state.awaitingInterior)
       prefabView?.warmInactiveBank?.(2);
     if (!firstFrame && worldPipelinePrewarm.supported) {
@@ -2633,6 +2711,7 @@ async function buildWorld(
   const updateFurnishings = (next: AcceptedFurnishings) => {
     debugFeatures.beforeGeometryChange();
     if (acceptedFurnishings?.apply(next) && prefabBinding) {
+      interiorScope?.refresh();
       // This assembly no longer represents the original immutable baseline.
       installedDeck = undefined;
       prefabPicker?.dispose();
@@ -2642,6 +2721,7 @@ async function buildWorld(
         shipRoot,
         prefabBinding,
         () => state.interior,
+        roomShown,
       );
       prefabPicker.select(state.selectedObject);
       prefabBeamClip = createPrefabBeamClip(shipRoot, prefabBinding);
@@ -2673,6 +2753,9 @@ async function buildWorld(
       input.station?.planRevision,
     ]);
   const clearVessel = () => {
+    interiorScope?.dispose();
+    interiorScope = undefined;
+    scopedView = undefined;
     vesselPresented = false;
     stationGate = createStationGate();
     shipCargo?.dispose();
@@ -2919,6 +3002,7 @@ async function buildWorld(
           shipRoot,
           prefabBinding,
           () => state.interior,
+          roomShown,
         );
         prefabBeamClip = createPrefabBeamClip(shipRoot, prefabBinding);
         furnishingPreview = createFurnishingPreview(
@@ -3042,6 +3126,8 @@ async function buildWorld(
     getRemoteCrew() {
       return remoteCrew?.diagnostics() ?? [];
     },
+    /** Rooms drawn for a visitor (review diagnostics); undefined on an owned ship. */
+    getInteriorScope: () => interiorScope?.diagnostics(),
     /** EVA presentation (review diagnostics): own pose, clips, prone fallback, other bodies. */
     getEva() {
       return {
@@ -3298,6 +3384,7 @@ async function buildWorld(
       withSettings(diagnostics.latest()),
     ),
     toggleDebugFeature(key: DebugFeature) {
+      interiorScope?.refresh();
       transmissionLifecycle.invalidate();
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
@@ -3314,6 +3401,7 @@ async function buildWorld(
       }
     },
     resetDebugFeatures() {
+      interiorScope?.refresh();
       transmissionLifecycle.invalidate();
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
@@ -3417,6 +3505,8 @@ async function buildWorld(
       flightMotion.receive(next.flightStamp, next, temporalNow);
       if (next.evaDocking || state.evaDocking)
         evaCollars.update(next.evaDocking?.collars ?? []);
+      received = next;
+      if (interiorScope) next = { ...next, ...interiorScope.rows(next) };
       state = next;
       remoteCrew?.sync(next.crewmates ?? [], {
         x: next.localX,
@@ -3498,6 +3588,8 @@ async function buildWorld(
     dispose() {
       if (disposed) return;
       disposed = true;
+      interiorScope?.dispose();
+      interiorScope = undefined;
       parkedEvaRoot = undefined;
       worldPipelinePrewarm.dispose();
       evaReturn.clear();
