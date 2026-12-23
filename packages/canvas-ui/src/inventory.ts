@@ -22,6 +22,7 @@ import {
   type SlotFilter,
   type SlotStack,
 } from "./slot-grid";
+import { drawProvisionIcon } from "./provision-icons";
 import { paintedIcon, paintKey } from "./gear-paint";
 import { drawGlassMedia } from "./glass-media";
 import { buttonWidth, drawButton, drawIconButton } from "./kit/display/button";
@@ -543,6 +544,7 @@ function icon(
   look?: CrewAppearance,
 ) {
   if (r.w <= 0 || r.h <= 0) return;
+  if (drawProvisionIcon(ui, r, d.id)) return;
   const drawn = gearPicture(d, !!look);
   const crop = drawn?.bounds;
   const key = drawn ? drawn.sheet.url : inventoryIconUrl(d);

@@ -81,6 +81,15 @@ const CEILING: Record<
   works: { step: 8, watts: 34, tint: 0.45 },
 };
 
+/** A hall behind glass, seen from space: less sun and warm lamps, so that it
+ * matches the stage set that stands there from afar. A bay is lit by the sun. */
+const BEHIND_GLASS = {
+  ambient: 0.45,
+  step: 5,
+  watts: 58,
+  color: [1, 0.74, 0.44] as [number, number, number],
+} as const;
+
 /** Height of the lamps that are not drawn. */
 const CEILING_M = 3.5;
 
@@ -236,6 +245,7 @@ export function* stationRoomSteps(
     deck = station.decks.get(room.deck)!,
     row = stationRoomRow(plan, room),
     height = plan.clearHeightM,
+    behindGlass = fromSpace && room.kind !== "bay",
     look = (at: StationPoint) => ({
       seed: stationSeed(roomId, Math.round(at[0]), Math.round(at[1])),
       style: stationRoomStyle(room),
@@ -259,7 +269,11 @@ export function* stationRoomSteps(
     // From space the sun lights a room as well.
     geometry.light(
       lights,
-      fromSpace ? 1 : AMBIENT[stationRoomStyle(room)],
+      fromSpace
+        ? behindGlass
+          ? BEHIND_GLASS.ambient
+          : 1
+        : AMBIENT[stationRoomStyle(room)],
       !fromSpace,
     );
     const meshes = geometry.buildParts(
@@ -306,10 +320,15 @@ export function* stationRoomSteps(
         deck.openings.filter(({ rooms }) => rooms.includes(roomId)).length > 3,
       ...look(a),
     });
-    if (fromSpace) continue;
-    const { step, watts, tint } = CEILING[stationRoomStyle(room)],
+    if (fromSpace && !behindGlass) continue;
+    const { tint } = CEILING[stationRoomStyle(room)],
+      { step, watts } = behindGlass
+        ? BEHIND_GLASS
+        : CEILING[stationRoomStyle(room)],
       own = materials.lampColor("emit_b", row),
-      color = own.map((v) => 1 + (v - 1) * tint) as [number, number, number],
+      color = behindGlass
+        ? BEHIND_GLASS.color
+        : (own.map((v) => 1 + (v - 1) * tint) as [number, number, number]),
       [nx, ny] = [size.w, size.d].map((n) =>
         Math.max(1, Math.round(n / step)),
       ) as [number, number];

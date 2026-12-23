@@ -4,7 +4,7 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
-import { armouryLooks } from "@sidereal/content/gear-sets";
+import { armouryLooks, isArmouryGear } from "@sidereal/content/gear-sets";
 import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { DRONE_TYPES } from "@sidereal/sim/drones";
@@ -43,12 +43,16 @@ beforeAll(async () => {
 });
 afterAll(() => engine.dispose());
 
-test("everything of the game stands in the armoury, once, and can be seen", () => {
+test("all gear of the game stands in the armoury, once, and can be seen", () => {
   const places = [...armouryOf(station).values()],
     goods = places.flatMap((p) => p.goods);
   expect(
     goods.flatMap((g) => g.entries.flatMap((e) => e.items)).sort(),
-  ).toEqual(INVENTORY_DEFINITIONS.map((d) => d.id).sort());
+  ).toEqual(
+    INVENTORY_DEFINITIONS.filter(isArmouryGear)
+      .map((d) => d.id)
+      .sort(),
+  );
   expect(goods.filter((g) => g.part === "none")).toEqual([]);
   expect(goods.map((g) => g.id).filter((id) => !models.has(id))).toEqual([]);
   expect(DRONE_TYPES.filter((t) => !models.has(`drone:${t}`))).toEqual([]);

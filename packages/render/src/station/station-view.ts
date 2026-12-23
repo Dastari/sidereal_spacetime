@@ -30,7 +30,12 @@ import {
   stationBeamModel,
   stationDeckFrame,
 } from "@sidereal/sim/station-walk";
-import { createHitSurface, type HitSurfaceQuery } from "../hit-surface";
+import {
+  createHitSurface,
+  createWallQuery,
+  type HitSurfaceQuery,
+  type WallQuery,
+} from "../hit-surface";
 import { loadProgress } from "../load-progress";
 import { setMeshRole } from "../mesh-roles";
 import { createStationGeometry } from "./geometry";
@@ -282,6 +287,7 @@ export function createStationView(
   /** Faces for hits, per deck, with every door shut: a shot that passed an open
    * door does not end in it, and one that ended in it was stopped by it. */
   const surfaces = new Map<number, HitSurfaceQuery | undefined>();
+  const walls = new Map<number, WallQuery>();
   const surfaceOf = (deckNumber: number) => {
     if (surfaces.has(deckNumber)) return surfaces.get(deckNumber);
     const deck = station.decks.get(deckNumber),
@@ -302,6 +308,7 @@ export function createStationView(
         },
       );
     surfaces.set(deckNumber, query);
+    if (model) walls.set(deckNumber, createWallQuery(model));
     return query;
   };
   const doorKey = () => [...passages.doors].sort().join();
@@ -314,13 +321,14 @@ export function createStationView(
     from = Vector3.Zero(),
     along = Vector3.Zero();
 
-  let more: readonly Float32Array[] = [];
+  let more: readonly Float32Array[] = [],
+    dark: ReadonlySet<string> = new Set();
   /** Cards for every lamp in view, in the one mesh that draws them. */
   const light = () =>
     glow.set([
       ...[...visible].flatMap((id) => {
         const view = rooms.get(id);
-        if (!view) return [];
+        if (!view || dark.has(id)) return [];
         const low = shown.get(id)!;
         return [
           view.glow,
@@ -463,6 +471,11 @@ export function createStationView(
       );
       return hit.kind === "none" ? undefined : hit.distanceM / flat;
     },
+    /** Level distance to the next wall or door on a deck, for loose pieces. */
+    wall(deckNumber: number, ...way: Parameters<WallQuery>) {
+      surfaceOf(deckNumber);
+      return walls.get(deckNumber)?.(...way);
+    },
     /** Face and material an accepted shot stopped at on a deck. */
     surface(deckNumber: number, ...hit: Parameters<HitSurfaceQuery>) {
       return surfaceOf(deckNumber)?.(...hit);
@@ -596,6 +609,11 @@ export function createStationView(
       more = cards;
       light();
       return true;
+    },
+    /** Rooms on emergency lamps: those are too weak for a soft edge. */
+    setDark(rooms: ReadonlySet<string>) {
+      dark = rooms;
+      light();
     },
     /** For measuring: what is drawn now. */
     stats() {

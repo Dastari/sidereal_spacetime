@@ -207,7 +207,8 @@ const ITEM_FIELDS: readonly FieldSpec[] = [
     integer: true,
     unit: "cells",
   }),
-  num("massKg", "Mass", 0, 1000, { required: true, unit: "kg" }),
+  // A crated reactor weighs 1,500 kg; the largest cargo crate takes 3,600.
+  num("massKg", "Mass", 0, 3600, { required: true, unit: "kg" }),
   text("assetId", "World model asset", 80, {
     required: true,
     pattern: ASSET_ID,
