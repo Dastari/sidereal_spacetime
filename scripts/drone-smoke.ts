@@ -427,7 +427,12 @@ export async function arenaSmoke(
 // ------------------------------------------------------------- on its own
 
 // Not awaited here: `watch-smoke` imports this file and would wait for it.
-if (process.argv[1]?.endsWith("drone-smoke.ts")) void alone();
+if (process.argv[1]?.endsWith("drone-smoke.ts")) {
+  // A cut connection leaves a call without an answer, and Node then ends
+  // quietly. Only the end of `alone` makes it a success.
+  process.exitCode = 1;
+  void alone();
+}
 async function alone() {
   const host = process.env.SIDEREAL_SMOKE_URL!,
     database = process.env.SIDEREAL_SMOKE_DATABASE!;
