@@ -1,6 +1,7 @@
 import { configureShipBatches } from "./ship-palette";
 import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { hasShipFinishes } from "./ship-finishes";
+import { isRoomFitting } from "./orbital-deck-light";
 import { configureStructuralDetail } from "./structural-detail";
 import { fleetAsset } from "./fleet-test-assets";
 import { afterEach, expect, it, vi } from "vitest";
@@ -433,6 +434,72 @@ it("draws each moving part's plain surfaces as one mesh in one shared material",
   const count = (m: typeof before) =>
     [...m.parts.values()].reduce((n, p) => n + p.meshes, 0);
   expect(count(after)).toBeLessThan(count(before));
+}, 30000);
+
+it("draws the solid surfaces of still equipment once per area, with the same colours and cabin light", async () => {
+  serveAssets();
+  async function measure(joined: boolean) {
+    const scene = makeScene();
+    if (joined) configureShipBatches(scene);
+    const view = await createPrefabShipView(scene, prefabById("fed.s.wren")!, {
+      catalog: defaultPrefabComponentCatalog(),
+      view: "deck",
+      parent: new TransformNode("test", scene),
+    });
+    try {
+      const surfaces = new Map<string, string[]>();
+      const areas = new Map<string, number>();
+      let meshes = 0;
+      for (const mesh of view.root.getChildMeshes()) {
+        const study = mesh.metadata?.authoredStudy;
+        if (!study?.equipmentOnly || !mesh.isEnabled()) continue;
+        if (mesh.metadata.orbitalJoint) continue;
+        meshes++;
+        const material = mesh.material as PBRMaterial;
+        const tint = material.albedoColor.asArray();
+        const indices = mesh.getIndices()!,
+          points = mesh.getVerticesData("position")!,
+          colours = mesh.getVerticesData("color"),
+          light = mesh.getVerticesData("cabinWeights");
+        if (hasShipFinishes(material)) {
+          expect(light).toBeNull();
+          const fitting = isRoomFitting(study.placementRanges);
+          const area = `${study.receiverRegion}:${fitting}`;
+          areas.set(area, (areas.get(area) ?? 0) + 1);
+        }
+        for (const r of study.placementRanges) {
+          const seen: number[] = [];
+          for (let i = 0; i < r.indexCount; i++) {
+            const v = indices[r.indexStart + i];
+            for (let c = 0; c < 3; c++)
+              seen.push(
+                points[v * 3 + c],
+                tint[c] * (colours?.[v * 4 + c] ?? 1),
+              );
+            for (let c = 0; light && c < 4; c++) seen.push(light[v * 4 + c]);
+          }
+          const key = `${r.object}:${r.material}:${study.receiverRegion}`;
+          const list = surfaces.get(key) ?? [];
+          list.push(seen.map((x) => x.toFixed(4)).join());
+          surfaces.set(key, list.sort());
+        }
+      }
+      return { surfaces, areas, meshes };
+    } finally {
+      view.dispose();
+    }
+  }
+  const before = await measure(false),
+    after = await measure(true);
+  expect(before.areas.size).toBe(0);
+  expect(after.areas.size).toBeGreaterThan(0);
+  for (const n of after.areas.values()) expect(n).toBe(1);
+  expect(after.meshes).toBeLessThan(before.meshes);
+  expect([...after.surfaces.keys()].sort()).toEqual(
+    [...before.surfaces.keys()].sort(),
+  );
+  for (const [key, list] of before.surfaces)
+    expect(after.surfaces.get(key), key).toEqual(list);
 }, 30000);
 
 it("draws the plates of each floor area once", async () => {

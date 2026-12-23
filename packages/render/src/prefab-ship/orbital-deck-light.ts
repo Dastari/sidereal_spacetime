@@ -51,6 +51,21 @@ const linen = new Set([
   "x_lounge_can_red",
 ]);
 
+/** Pieces inside a room that take part in its light, asked of a whole mesh. */
+export const isRoomFitting = (ranges: readonly AuthoredRange[]) =>
+  ranges.every(
+    (r) =>
+      r.piece.startsWith("prop.props_") ||
+      r.piece === "medical.infusion" ||
+      r.piece.startsWith("module.console.") ||
+      r.piece === "module.crew-bunk.sm",
+  );
+const litSurface = (name: string) =>
+  linen.has(name) || ["primary", "secondary", "metal", "trim"].includes(name);
+/** Whether a mesh of fittings with this material receives the cabin light. */
+export const isCabinLit = (name: string, ranges: readonly AuthoredRange[]) =>
+  litSurface(name) && isRoomFitting(ranges);
+
 export function bindCabinLens(
   mesh: Mesh,
   material: PBRMaterial,
@@ -124,13 +139,7 @@ export function bakeOrbitalDeckLighting(
     const deck = ranges.every(
       (r) => r.role === "floor" && r.piece.startsWith("floor."),
     );
-    const prop = ranges.every(
-      (r) =>
-        r.piece.startsWith("prop.props_") ||
-        r.piece === "medical.infusion" ||
-        r.piece.startsWith("module.console.") ||
-        r.piece === "module.crew-bunk.sm",
-    );
+    const prop = isRoomFitting(ranges);
     if (!wall && !deck && !prop) continue;
     const name = mesh.material?.name ?? "";
     const channel = name.startsWith("emit_a")
@@ -144,10 +153,7 @@ export function bakeOrbitalDeckLighting(
     if (
       !channel &&
       !/^(scr_|SR_tex|trace\.)/.test(name) &&
-      (deck ||
-        wall ||
-        linen.has(name) ||
-        ["primary", "secondary", "metal", "trim"].includes(name))
+      (deck || wall || litSurface(name))
     ) {
       if (shell) cabinSide = new Uint8Array(mesh.getTotalVertices());
       targets.push({ mesh, deck, wall, cabinSide });

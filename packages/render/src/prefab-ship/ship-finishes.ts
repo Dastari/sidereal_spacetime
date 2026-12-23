@@ -4,6 +4,7 @@ import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import {
   MOLDED_FINISH_KEY,
   SURFACE_FINISHES,
+  applySurfaceFinish,
   type SurfaceFamily,
 } from "../molded-plastic";
 import { plainSurface } from "./ship-palette";
@@ -137,6 +138,21 @@ export function cloneShipMaterial(source: PBRMaterial, name = source.name) {
   const copy = source.clone(name);
   if (hasShipFinishes(source)) new ShipFinishes(copy);
   return copy;
+}
+/** The one material all solid surfaces with the same solidKey are drawn with. */
+export function solidMaterial(source: PBRMaterial) {
+  const material = source.clone("solid");
+  material.albedoColor.set(1, 1, 1);
+  // The copy brought its own copy of the studio picture.
+  const { reflectionTexture } = material;
+  applySurfaceFinish(material, SOLID[0]);
+  if (
+    reflectionTexture !== material.reflectionTexture &&
+    reflectionTexture !== source.reflectionTexture
+  )
+    reflectionTexture?.dispose();
+  new ShipFinishes(material);
+  return material;
 }
 export const hasShipFinishes = (material: PBRMaterial) =>
   !!material.pluginManager?.getPlugin("ShipFinishes");

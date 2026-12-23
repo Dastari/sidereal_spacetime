@@ -1,6 +1,7 @@
 import { primeCombatPick } from "../combat-pick";
 import { paintFamily, type PaintSpan } from "./ship-palette";
-import { ShipFinishes, solidFinish, solidKey } from "./ship-finishes";
+import { solidFinish, solidKey, solidMaterial } from "./ship-finishes";
+import { isCabinLit, isRoomFitting } from "./orbital-deck-light";
 import { takesCoating } from "./orbital-surface";
 import { registerOwnedShadowCasterBank } from "../shadow-transform-refresh";
 import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
@@ -82,6 +83,78 @@ export interface AuthoredRange {
   material: string;
   indexStart: number;
   indexCount: number;
+}
+
+interface StudyGroup {
+  geometry: MergeGroup;
+  material: PBRMaterial;
+  ranges: AuthoredRange[];
+  paintSpans?: PaintSpan[];
+  region: string;
+  materialKey: string;
+  driveSource?: string;
+  joint?: string;
+  frame?: Matrix;
+  /** Set while all surfaces of a still part can use the finish table. */
+  still?: { solid: string; spans: PaintSpan[] };
+}
+
+/** Still equipment of one area becomes one mesh for all its solid surfaces.
+ * This runs after the grouping by material, because the cabin light looks at
+ * whole meshes: what it lights stays apart, the rest counts as it did before. */
+function joinStillEquipment(
+  groups: Map<string, StudyGroup>,
+  materials: Map<string, PBRMaterial>,
+) {
+  const areas = new Map<string, [string, StudyGroup][]>();
+  for (const [key, group] of groups) {
+    const { still, ranges, geometry, region } = group;
+    if (
+      !still ||
+      !geometry.indices.length ||
+      !ranges.every((r) => isAuthoredEquipmentRole(r.role)) ||
+      isCabinLit(group.material.name, ranges)
+    )
+      continue;
+    const area = canonical([
+      still.solid,
+      region,
+      ranges[0].role,
+      isRoomFitting(ranges),
+    ]);
+    const list = areas.get(area);
+    if (list) list.push([key, group]);
+    else areas.set(area, [[key, group]]);
+  }
+  for (const [area, list] of areas) {
+    if (list.length < 2) continue;
+    const { region, still, material: source } = list[0][1];
+    let material = materials.get(still!.solid);
+    if (!material)
+      materials.set(still!.solid, (material = solidMaterial(source)));
+    const joined: StudyGroup = {
+      geometry: { key: area, positions: [], normals: [], indices: [] },
+      material,
+      ranges: [],
+      paintSpans: [],
+      region,
+      materialKey: area,
+    };
+    const { positions, normals, indices } = joined.geometry;
+    for (const [key, { geometry, ranges, still }] of list) {
+      const vertex = positions.length / 3,
+        index = indices.length;
+      for (const v of geometry.positions) positions.push(v);
+      for (const v of geometry.normals) normals.push(v);
+      for (const i of geometry.indices) indices.push(vertex + i);
+      for (const span of still!.spans)
+        joined.paintSpans!.push({ ...span, start: vertex + span.start });
+      for (const range of ranges)
+        joined.ranges.push({ ...range, indexStart: index + range.indexStart });
+      groups.delete(key);
+    }
+    groups.set(area, joined);
+  }
 }
 
 function object(value: unknown): JsonObject {
@@ -506,20 +579,7 @@ export async function loadAuthoredStudy(
     meshes: Mesh[] = [];
   const materials = new Map<string, PBRMaterial>();
   const clonedTextures = new Set<BaseTexture>();
-  const groups = new Map<
-    string,
-    {
-      geometry: MergeGroup;
-      material: PBRMaterial;
-      ranges: AuthoredRange[];
-      paintSpans?: PaintSpan[];
-      region: string;
-      materialKey: string;
-      driveSource?: string;
-      joint?: string;
-      frame?: Matrix;
-    }
-  >();
+  const groups = new Map<string, StudyGroup>();
   const materialPolicy: unknown[] = [];
   let importedPrimitives = 0,
     uniqueTriangles = 0,
@@ -693,10 +753,11 @@ export async function loadAuthoredStudy(
         const coated = !!options.paintKit?.has(piece.id);
         // A moving part has one mesh for all its solid colours and finishes.
         // Surfaces that get the panel texture, lamps and glass stay apart.
-        const solid =
-          joint && paint && !(coated && data.uvs && takesCoating(original.name))
+        const finish =
+          paint && !(coated && data.uvs && takesCoating(original.name))
             ? solidFinish(pooled, family)
             : undefined;
+        const solid = joint ? finish : undefined;
         const familyKey =
           solid !== undefined
             ? solidKey(pooled)
@@ -773,26 +834,17 @@ export async function loadAuthoredStudy(
               solid !== undefined ? materials.get(familyKey!) : undefined;
             const material =
               shared ??
-              (drive || familyKey
-                ? pooled.clone(solid !== undefined ? "solid" : pooled.name)
-                : pooled);
+              (solid !== undefined
+                ? solidMaterial(pooled)
+                : drive || familyKey
+                  ? pooled.clone(pooled.name)
+                  : pooled);
             if (familyKey && !shared) {
               material.albedoColor.set(1, 1, 1);
               materials.set(
                 solid !== undefined ? familyKey : batchKey,
                 material,
               );
-              if (solid !== undefined) {
-                // The copy brought its own copy of the studio picture.
-                const { reflectionTexture } = material;
-                applySurfaceFinish(material, "plastic-light");
-                if (
-                  reflectionTexture !== material.reflectionTexture &&
-                  reflectionTexture !== pooled.reflectionTexture
-                )
-                  reflectionTexture?.dispose();
-                new ShipFinishes(material);
-              }
             }
             if (drive) {
               materials.set(compatibleKey, material);
@@ -818,6 +870,10 @@ export async function loadAuthoredStudy(
                 ? row.object.replace(/^propulsion:/, "mount-")
                 : undefined,
               materialKey: drive || familyKey ? compatibleKey : key,
+              still:
+                region && !joint && !drive && finish !== undefined
+                  ? { solid: solidKey(pooled), spans: [] }
+                  : undefined,
             };
             groups.set(batchKey, group);
           }
@@ -842,12 +898,16 @@ export async function loadAuthoredStudy(
             group.frame ??= transform;
           }
           const start = group.geometry.indices.length;
-          group.paintSpans?.push({
+          const span = {
             start: group.geometry.positions.length / 3,
             name: original.name,
             colour: pooled.albedoColor.asArray(),
-            ...(solid !== undefined ? { finish: solid } : {}),
-          });
+          };
+          group.paintSpans?.push(
+            solid !== undefined ? { ...span, finish: solid } : span,
+          );
+          if (finish === undefined) group.still = undefined;
+          else group.still?.spans.push({ ...span, finish });
           appendTransformed(
             group.geometry,
             placed.positions,
@@ -874,6 +934,7 @@ export async function loadAuthoredStudy(
         );
       uniqueTriangles += pieceTriangles;
     }
+    joinStillEquipment(groups, materials);
     // AssetContainer import removes these from the scene registry. Retained
     // originals must participate in scene-wide shader/prepass invalidation.
     // Their containers continue to own disposal; no source meshes are admitted.
