@@ -2,7 +2,8 @@
  * Weapons and a plan station (#490) over real websockets. One fires at the Wharf
  * from 32 m: the shield takes it, One is warned and marked; with the generators
  * off the emitter behind that wall breaks. The stranger, who knows of no station,
- * fires in the same system and changes nothing.
+ * fires in the same system and changes nothing. The station's guns stay silent
+ * until they are switched on; then they hit One and nobody else.
  */
 import assert from "node:assert/strict";
 import { KEYSTONE_SERVICES } from "../packages/content/src/station-services";
@@ -21,7 +22,9 @@ type Wait = Parameters<typeof stationPlayer>[1];
 type Operator = Parameters<typeof placeKeystone>[0];
 const STATION = "keystone-test",
   TARGET = "emitter-13",
-  GUNS = ["turret", "guns-a", "guns-b"] as const;
+  GUNS = ["turret", "guns-a", "guns-b"] as const,
+  /** On the arm that looks along the wall where One lies. */
+  GUNS_IN_REACH = ["gun-4-laser", "gun-4-cannon", "gun-4-defence"];
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 let serial = 0;
 
@@ -177,10 +180,39 @@ export async function stationDefenceSmoke(
     const [first] = [...one.c.db.ownStationWarnings.iter()];
     assert.equal(first!.hostileMicros, warning!.hostileMicros);
     for (const { id } of generators) fault(id, false);
+
+    // One has been an attacker for longer than the warning, yet no gun has fired.
+    const shots = () =>
+        rows(
+          "SELECT ship_id, mount_id, next_fire_micros FROM ship_weapon_cycle",
+        ).filter(([id]) => id === `station:${STATION}`),
+      hits = () =>
+        ["shield_impact", "ship_component_damage"].flatMap((name) =>
+          rows(`SELECT ship_id FROM ${name}`)
+            .map(([id]) => id!)
+            .filter((id) => !id.startsWith("station:")),
+        );
+    // Ships that an earlier part of the smoke test damaged.
+    const before = new Set(hits()),
+      victims = () => [...new Set(hits())].filter((id) => !before.has(id));
+    await sleep(STATION_DEFENCE.warningS * 1000);
+    assert.deepEqual(shots(), []);
+    for (const id of GUNS_IN_REACH) fault(id, false);
+    for (let tries = 0; !victims().length; tries++) {
+      assert(tries < 40, "no gun of the station hits the attacker");
+      await sleep(250);
+    }
+    for (const id of GUNS_IN_REACH) fault(id, true);
+    await sleep(300);
+    const fired = JSON.stringify(shots());
+    assert.deepEqual(victims(), [one.actor().shipId]);
+    await sleep(3000);
+    assert.equal(JSON.stringify(shots()), fired, "a gun that is off fires");
     return {
       wallAtM: Math.round(trace.distanceM),
       fieldLost: Math.round(full - left),
       broken: broken(),
+      stationShots: JSON.parse(fired).length,
     };
   } finally {
     for (const p of [one, stranger]) p.c.disconnect();
