@@ -133,7 +133,7 @@ def _(p):
     # A round white cover over an aerial: the shape one knows from afar.
     z, r = 2.35, 1.75
     dome = [(r * cos(a), z + r * sin(a)) for a in [-0.95 + k * (pi / 2 + 0.95) / 8 for k in range(8)]] + [(0, z + r)]
-    p.lathe("primary", dome[::-1], (1.2, -1.75), n, shade=WEATHERED * 1.55, sharp=0.1)
+    p.lathe("primary", dome, (1.2, -1.75), n, shade=WEATHERED * 1.55, sharp=0.1)
     p.lathe("secondary", [(1.45, 0.55), (1.45, 1.05), (1.1, 1.2)], (1.2, -1.75), n)
     p.lathe("accent", [(r + 0.02, z - 0.13), (r + 0.02, z + 0.13)], (1.2, -1.75), n)
     p.light(-1.3, -1.0, 3.4, "emit_a", 24, 0.5)
