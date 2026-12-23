@@ -119,8 +119,8 @@ const PANE_BANDS_M = [
   ] as const,
   PANE_HALF_M = 0.09,
   LIFT_HEAD_M = { glass: 3.37, goods: 3.67 };
-/** Signs on a lift: how large and how high, on a cut side and on a whole one. */
-const MARK_M = { cut: 0.68, cutZ: 0.62, whole: 1.1, wholeZ: 2 } as const;
+/** The sign on a lift: how large, and how high its middle. */
+const MARK_M = { size: 1.1, z: 2 } as const;
 /** Lines of light on a whole post, metres of a full storey. */
 const POST_LINE_M = { from: 1.13, to: 3.32, half: 0.02, out: 0.136 } as const;
 /** A post ends a little over the panes beside it. */
@@ -323,7 +323,8 @@ function liftMark(
     [0.76, 0.44],
   ]);
   sink.glow?.({
-    at: [0, face - 0.004, z],
+    // Behind the board, so that it shines round it and leaves the arrows clear.
+    at: [0, 0.004 - out, z],
     u: [half, 0, 0],
     v: [0, 0, half],
     round: false,
@@ -667,46 +668,27 @@ function wayPieces(kit: StationKit) {
     if (deck === shaft.spec.decks[0])
       falling.box("metal", [x0, y0, -0.1], [x1, y1, 0], { skip: "dfblr" });
   }
-  /** The sign of a lift where a camera on that side looks: outside on a cut side,
-   * inside on the side across. So one of them shows from everywhere. */
+  /** The sign of a lift: on the inside of the side across from the camera, high
+   * up and over all that is cut low, so it shows from everywhere. */
   function liftMarks(
     sink: StationSink,
     shaft: StationShaft,
     [axis, line, from, to]: readonly [0 | 1, number, number, number],
     [nx, ny]: StationPoint,
-    near: boolean,
     camera: TowardsCamera,
-    {
-      walled,
-      door,
-    }: { walled: boolean; door?: { a: StationPoint; b: StationPoint } },
+    on: "pane" | "door" | "wall",
   ) {
-    const across = faces([-nx, -ny], camera);
-    if (walled ? !across : !near && !across) return;
-    let at = (from + to) / 2,
-      size: number = near ? MARK_M.cut : MARK_M.whole,
-      z: number = near ? MARK_M.cutZ : MARK_M.wholeZ,
-      out = walled ? WALL_DEEP_M + 0.01 : 0.11;
-    if (door && near) {
-      // Beside the frame of the door, on the wider pane.
-      const [start, a, b, end] = [
-          from + POST_CAP_M.half,
-          door.a[axis] - 0.24,
-          door.b[axis] + 0.24,
-          to - POST_CAP_M.half,
-        ],
-        room = Math.max(a - start, end - b);
-      if (room < 0.35) return;
-      at = a - start >= end - b ? (start + a) / 2 : (b + end) / 2;
-      size = Math.min(size, room - 0.04);
-    } else if (door) {
-      // Before the head of the door.
-      z = LIFT_HEAD_M[glazing(shaft)] - 0.2;
-      out = 0.215;
-    }
+    if (!faces([-nx, -ny], camera)) return;
+    const at = (from + to) / 2,
+      // Before the head of a door.
+      [z, out] = {
+        pane: [MARK_M.z, 0.11],
+        door: [LIFT_HEAD_M[glazing(shaft)] - 0.2, 0.215],
+        wall: [MARK_M.z, WALL_DEEP_M + 0.01],
+      }[on] as [number, number];
     liftMark(
-      side(sink, [axis, line, at, at], near ? [nx, ny] : [-nx, -ny]),
-      size,
+      side(sink, [axis, line, at, at], [-nx, -ny]),
+      MARK_M.size,
       z,
       out,
       liftLight(shaft),
@@ -788,28 +770,23 @@ function wayPieces(kit: StationKit) {
             );
         }
     if (layer === "solid" && !hoist)
-      for (const each of sidesOf(shaft.link.rect)) {
-        const [, axis, line, from, to, normal] = each;
-        if (!sides.some(([name]) => name === each[0]))
-          liftMarks(
-            sink,
-            shaft,
-            [axis, line, from, to],
-            normal,
-            false,
-            camera,
-            {
-              walled: true,
-            },
-          );
-      }
+      for (const [name, axis, line, from, to, normal] of sidesOf(
+        shaft.link.rect,
+      ))
+        liftMarks(
+          sink,
+          shaft,
+          [axis, line, from, to],
+          normal,
+          camera,
+          door?.side === name
+            ? "door"
+            : sides.some(([open]) => open === name)
+              ? "pane"
+              : "wall",
+        );
     for (const [name, axis, line, from, to, normal] of sides) {
       const near = faces(normal, camera);
-      if (layer === "solid" && !hoist)
-        liftMarks(sink, shaft, [axis, line, from, to], normal, near, camera, {
-          walled: false,
-          door: door?.side === name ? door : undefined,
-        });
       if (hoist) {
         const prefix = door?.side === name ? "hoist.hatch" : "hoist.side";
         for (const { id, at, stretch } of plainRun(prefix, to - from, [2, 1]))

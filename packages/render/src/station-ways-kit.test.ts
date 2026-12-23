@@ -266,7 +266,7 @@ it.each([0, 1, 2, 3, 4, 5, 6, 7])(
   (eighth) => {
     const { station, ways } = world(),
       turn = (eighth * Math.PI) / 4,
-      camera = [Math.cos(turn), Math.sin(turn)] as const,
+      camera: [number, number] = [Math.cos(turn), Math.sin(turn)],
       links = stationKitLinks(kit, camera),
       without: string[] = [];
     for (const { id, kind, rect, stops } of ways.plan.links)

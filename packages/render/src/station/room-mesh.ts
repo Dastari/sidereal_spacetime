@@ -92,8 +92,11 @@ const BEHIND_GLASS = {
 
 /** Height of the lamps that are not drawn. */
 const CEILING_M = 3.5;
-/** Low walls that run north and south are this much higher than the others. */
-const LOW_OVER_M = 0.0015;
+/** Walls stand this much further along their line than the plan says, and those
+ * that run north and south also higher where they are cut low: where two walls
+ * meet in a corner, the ends of one would lie in the planes of the other. Not 1 to 3 mm: there are the
+ * jambs of the doors. */
+const CORNER_M = { along: 0.0035, up: 0.0015 };
 
 export interface StationRoomView {
   id: string;
@@ -468,11 +471,13 @@ export function* stationRoomSteps(
   const drawSide = (side: StationSide, low: boolean) => {
     const solid = createStationGeometry(row),
       clear = createStationGeometry(row),
-      // Two low walls that meet in a corner show their tops one over the other.
-      over = low && Math.abs(Math.sin(side.turn)) > 0.5 ? LOW_OVER_M : 0;
+      across = Math.abs(Math.sin(side.turn)) > 0.5,
+      dx = across ? 0 : CORNER_M.along,
+      dy = across ? CORNER_M.along : 0,
+      up = across && low ? CORNER_M.up : 0;
     for (const { from, length, wall } of side.walls)
       if (wall.glass) {
-        pieces.windowWall(solid.at(from[0], from[1], 0, side.turn), {
+        pieces.windowWall(solid.at(from[0] + dx, from[1] + dy, up, side.turn), {
           length,
           height,
           low,
@@ -485,7 +490,7 @@ export function* stationRoomSteps(
             { width: length, from: 0.95, to: height - 0.5 },
           );
       } else if (wall.kind === "wall" || wall.kind === "hull")
-        pieces.wall(solid.at(from[0], from[1], over, side.turn), {
+        pieces.wall(solid.at(from[0] + dx, from[1] + dy, up, side.turn), {
           length,
           height,
           low,
@@ -507,7 +512,7 @@ export function* stationRoomSteps(
       });
     }
     for (const { at, width, opening } of side.openings) {
-      const sink = solid.at(at[0], at[1], 0, side.turn),
+      const sink = solid.at(at[0] + dx, at[1] + dy, 0, side.turn),
         top = STATION_OPENING_HEIGHT_M[opening.kind];
       pieces.opening(sink, {
         width,
