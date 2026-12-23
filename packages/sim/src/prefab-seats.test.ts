@@ -5,6 +5,7 @@ import { prefabWalkFrame } from "./prefab-construction";
 import {
   prefabBedSeats,
   prefabBedTransitionFrame,
+  prefabSofaSeats,
   qualifyPrefabBed,
 } from "./prefab-seats";
 
@@ -50,4 +51,33 @@ test("prefab bed seats derive actual geometry and exempt only the selected bed",
       bed,
     ),
   ).toBe(false);
+});
+
+test("every sofa of a ship has places that can be reached and left", () => {
+  const catalog = defaultPrefabComponentCatalog();
+  let sofas = 0;
+  const shut: string[] = [];
+  for (const doc of PREFAB_SHIPS) {
+    const frame = prefabWalkFrame(doc, catalog),
+      seats = prefabSofaSeats(doc, catalog);
+    expect(new Set(seats.map((s) => s.placementId)).size).toBe(seats.length);
+    for (const seat of seats)
+      if (!qualifyPrefabBed(frame, seat))
+        shut.push(`${doc.id} ${seat.placementId}`);
+    sofas += seats.length / 3;
+  }
+  // The low table of the Wayfarer leaves no way to the far end.
+  expect(shut).toEqual(["fed.m.wayfarer prefab:socket:Lounge_sofa_l:3"]);
+  expect(sofas).toBeGreaterThan(8);
+});
+
+test("one lies on the mattress of a ship's bed, with the feet to its foot end", () => {
+  const catalog = defaultPrefabComponentCatalog();
+  for (const doc of PREFAB_SHIPS)
+    for (const bed of prefabBedSeats(doc, catalog)) {
+      const { x, y, facing } = bed.lie!;
+      // Within the bed, and square to the way one gets in.
+      expect(Math.hypot(x - bed.x, y - bed.y)).toBeLessThan(0.1);
+      expect(Math.abs(Math.cos(facing - bed.facing))).toBeLessThan(1e-6);
+    }
 });

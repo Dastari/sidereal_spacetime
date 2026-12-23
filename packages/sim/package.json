@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./supercruise": "./src/supercruise.ts",
+    "./station-seats": "./src/station-seats.ts",
     "./afterburner": "./src/afterburner.ts",
     "./station-keeping": "./src/station-keeping.ts",
     "./walking-catch-up": "./src/walking-catch-up.ts",

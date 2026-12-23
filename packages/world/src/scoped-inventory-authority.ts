@@ -55,7 +55,6 @@ import {
   type StationContainerTransferPolicy,
   type StationRoomAccessPolicy,
 } from "@sidereal/sim/station-hosting";
-import { requireBedEquipmentClearance } from "./construction-interactions";
 import {
   CHARACTER_CARRY_LIMIT_KG,
   LIQUID_DENSITY_KG_PER_LITRE,
@@ -762,13 +761,6 @@ function executeScopedEquip(ctx: Context, request: ScopedEquipIntent) {
   const result = equipScopedCargo(repo, request);
   if (!result.ok) fail(result.error.code + ": " + result.error.message);
   if (!result.replay) {
-    if (
-      actor &&
-      (result.equippedSlot === "back" ||
-        result.equippedSlot === "belt" ||
-        result.equippedSlot === "suit")
-    )
-      requireBedEquipmentClearance(ctx, actor.id);
     assertCargoStackMass(ctx, affectedRoots);
     for (const id of affectedRoots) {
       const root = ctx.db.inventoryContainerScope.containerId.find(id);

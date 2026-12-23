@@ -5,6 +5,7 @@
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
 import { eraseTestItems } from "./armoury";
+import { leaveStationSeat } from "./station-seats";
 import { leaveArena, stepStationDrones } from "./drones";
 import { stepStationWaysFor } from "./station-ways";
 import type { StationPowerUse } from "@sidereal/sim/station-structure";
@@ -26,12 +27,13 @@ export function beforeStationWalk(ctx: Context, stationId: string) {
 }
 
 /** Just before a visit ends, while the character still stands on the station:
- * armoury test gear goes back. */
+ * they get up, and armoury test gear goes back. */
 export function onStationLeave(
   ctx: Context,
   characterId: string,
   _stationId: string,
 ) {
+  leaveStationSeat(ctx, characterId);
   eraseTestItems(ctx, characterId);
   leaveArena(ctx, characterId);
 }

@@ -7,6 +7,7 @@ import {
   releaseConstructionSeat,
 } from "./construction-interactions";
 import { clearAim } from "./combat";
+import { interactWithStationSeat, leaveStationSeat } from "./station-seats";
 import {
   SenderError,
   t,
@@ -66,6 +67,7 @@ export function leaveCouch(
   characterId: string,
   reason: "stand" | "disconnect" | "auth-loss" = "stand",
 ) {
+  if (leaveStationSeat(ctx, characterId)) return;
   if (releaseConstructionSeat(ctx, characterId, reason).handled) return;
   const seat = ctx.db.couchSeat.characterId.find(characterId);
   if (!seat) return;
@@ -156,6 +158,7 @@ export function interact(
     operationId: string;
   },
 ) {
+  if (interactWithStationSeat(ctx, args)) return;
   if (interactWithConstructionObject(ctx, args)) return;
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) throw new SenderError("Character unavailable");

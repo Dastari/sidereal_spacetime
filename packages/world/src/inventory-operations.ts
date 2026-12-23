@@ -17,7 +17,6 @@ import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { acceptedStationVisitorAccess } from "./construction-passenger-views";
 import { constructionCollision } from "./construction-doors";
 import { markShipFlightDirty } from "./construction-flight-dirty";
-import { requireBedEquipmentClearance } from "./construction-interactions";
 import { createConstructionStandingSupport } from "./construction-standing-support";
 import { activeCharacterFor } from "./active-character";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
@@ -557,7 +556,6 @@ export function pickupGroundItem(
         (item.quantity ?? 1) === 1 &&
         !a.data.items.some((i) => i.equipmentSlot === "back")
       ) {
-        requireBedEquipmentClearance(ctx, a.actor.id);
         placed = {
           containerId: "",
           equipmentSlot: "back",
