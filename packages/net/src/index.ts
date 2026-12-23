@@ -559,11 +559,7 @@ export function connect(
     onTransportLost: (_conn, willReconnect) => {
       sharedBinding?.onDisconnect(willReconnect && !requireProof);
     },
-    onPrepareProofReconnect: () => {
-      resources.remove("game", true);
-      resources.remove("roster", true);
-      sharedBinding?.onDisconnect(false);
-    },
+    replaceOnReconnect: true,
     onSessionEstablished: (conn, { isReconnect, token }) => {
       // Preserve the original development credential: browser reconnects may
       // return only a short-lived host WebSocket ticket.

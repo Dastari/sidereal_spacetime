@@ -1,5 +1,6 @@
 import type { User } from "oidc-client-ts";
 import type { GamePresentation } from "./App";
+import { mountConnectionLost } from "@sidereal/canvas-ui/connection-lost";
 import { mountNotice } from "@sidereal/canvas-ui/notice";
 import { watchForRelease } from "./new-release";
 import { fetchGameFiles } from "./game-files";
@@ -179,9 +180,29 @@ export function startCanvasClient(parent: HTMLElement) {
     if (disposed) return;
     const before = state.kind;
     show();
+    showOutage();
     stage?.setBusy(state.kind === "loading");
     if (state.kind === "loading" && before !== "loading") progress.restart();
     if (state.kind === "world" && before !== "world") progress.finish();
+  };
+  let lost: ReturnType<typeof mountConnectionLost> | undefined;
+  /** Over the world and its windows while the connection is gone. */
+  const showOutage = () => {
+    const outage = state.kind === "world" && !!presentation?.outage;
+    if (outage === !!lost) return;
+    release.outage(outage);
+    if (outage)
+      lost = mountConnectionLost({
+        read: () => ({
+          update: release.newer,
+          stopped: presentation?.outage === "stopped",
+        }),
+        reload: () => location.reload(),
+      });
+    else {
+      lost?.dispose();
+      lost = undefined;
+    }
   };
   const show = () => {
     const authenticated = ready && (development || !!user);
@@ -202,7 +223,7 @@ export function startCanvasClient(parent: HTMLElement) {
       state = presentation.state;
       entry.hidden = state.kind === "world";
       entry.inert = entry.hidden;
-      game.inert = !entry.hidden;
+      game.inert = !entry.hidden || !!presentation.outage;
       updateStage();
       if (wasHidden && entry.hidden) return;
     } else {
@@ -454,17 +475,19 @@ export function startCanvasClient(parent: HTMLElement) {
       }
     }
   })();
-  const stopWatching = watchForRelease({
+  const release = watchForRelease({
     busy: () =>
       state.kind === "world"
         ? !presentation || presentation.busy()
         : state.kind === "loading" ||
           signInPending ||
           (state.kind === "character" && !!state.busy),
-    show: (later) =>
+    show: (later, interrupted) =>
       mountNotice({
-        title: "New version ready",
-        text: "Reload to play it. You stay where you are.",
+        title: interrupted ? "The game was updated" : "New version ready",
+        text: interrupted
+          ? "Load the page again to play the new version. You stay where you are."
+          : "Reload to play it. You stay where you are.",
         icon: "rotate",
         actions: [
           {
@@ -481,7 +504,8 @@ export function startCanvasClient(parent: HTMLElement) {
     snapshot: () => ui.snapshot(),
     dispose() {
       if (disposed) return;
-      stopWatching();
+      release.dispose();
+      lost?.dispose();
       disposeStage();
       disposed = true;
       lifetime.abort();

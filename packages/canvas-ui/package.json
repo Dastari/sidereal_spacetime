@@ -12,6 +12,7 @@
     "./systems-design": "./src/systems-design.ts",
     "./canvas-overlay": "./src/canvas-overlay.ts",
     "./notice": "./src/notice.ts",
+    "./connection-lost": "./src/connection-lost.ts",
     "./ship-systems": "./src/ship-systems.ts",
     "./entry": "./src/entry.ts",
     "./training": "./src/training.ts",

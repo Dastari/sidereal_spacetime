@@ -40,13 +40,23 @@ const harness = vi.hoisted(() => ({
   },
   /** Unsaved edits by character, as the interface would report them. */
   drafts: {} as Record<string, object>,
-  receive: undefined as undefined | ((p: { state: EntryState }) => void),
+  receive: undefined as
+    | undefined
+    | ((p: { state: EntryState; outage?: "reconnecting" | "stopped" }) => void),
+  lost: undefined as
+    | undefined
+    | {
+        read: () => { update?: boolean; stopped?: boolean };
+        dispose: ReturnType<typeof vi.fn>;
+      },
+  newer: false,
   release: undefined as
     | undefined
     | {
         busy: () => boolean;
-        show: (later: () => void) => unknown;
+        show: (later: () => void, interrupted?: boolean) => unknown;
         stop: ReturnType<typeof vi.fn>;
+        outage: ReturnType<typeof vi.fn>;
       },
   notice: undefined as
     undefined | import("@sidereal/canvas-ui/kit").BannerProps,
@@ -89,9 +99,16 @@ vi.mock("./new-release", () => ({
     busy: () => boolean;
     show: (later: () => void) => unknown;
   }) => {
-    const stop = vi.fn();
-    harness.release = { ...options, stop };
-    return stop;
+    const stop = vi.fn(),
+      outage = vi.fn();
+    harness.release = { ...options, stop, outage };
+    return {
+      outage,
+      dispose: stop,
+      get newer() {
+        return harness.newer;
+      },
+    };
   },
 }));
 vi.mock("@sidereal/canvas-ui/notice", () => ({
@@ -99,6 +116,11 @@ vi.mock("@sidereal/canvas-ui/notice", () => ({
     harness.notice = notice;
     return { dispose: vi.fn() };
   },
+}));
+vi.mock("@sidereal/canvas-ui/connection-lost", () => ({
+  mountConnectionLost: (options: {
+    read: () => { update?: boolean; stopped?: boolean };
+  }) => (harness.lost = { ...options, dispose: vi.fn() }),
 }));
 vi.mock("./App", () => ({ default: () => null }));
 vi.mock("./auth", async (importOriginal) => ({
@@ -435,6 +457,48 @@ it("offers a new release only while nothing else is going on", async () => {
   client.dispose();
   expect(release.stop).toHaveBeenCalledOnce();
 });
+it("says over the world that the connection is gone, and takes the keys", async () => {
+  const canvases: { inert?: boolean }[] = [];
+  const client = mount("http://localhost");
+  document.createElement = (() => {
+    const canvas = { style: {}, remove: vi.fn(), inert: undefined };
+    canvases.push(canvas);
+    return canvas;
+  }) as never;
+  client.dispose();
+  const again = startCanvasClient({
+    appendChild: vi.fn(),
+    insertBefore: vi.fn(),
+  } as unknown as HTMLElement);
+  const [game] = canvases;
+  harness.receive = harness.lost = undefined;
+  await vi.waitFor(() => expect(harness.receive).toBeTypeOf("function"));
+  const release = harness.release!;
+  const world = { kind: "world" } as const;
+  // On the way in the loading screen has the word.
+  harness.receive!({ ...loading, outage: "reconnecting" });
+  expect(harness.lost).toBeUndefined();
+  harness.receive!({ state: world });
+  expect(game.inert).toBe(false);
+  harness.receive!({ state: world, outage: "reconnecting" });
+  expect(game.inert).toBe(true);
+  expect(release.outage).toHaveBeenLastCalledWith(true);
+  const lost = harness.lost!;
+  expect(lost.read()).toEqual({ update: false, stopped: false });
+  harness.newer = true;
+  harness.receive!({ state: world, outage: "stopped" });
+  expect(harness.lost).toBe(lost);
+  expect(lost.read()).toEqual({ update: true, stopped: true });
+  harness.receive!({ state: world });
+  expect(lost.dispose).toHaveBeenCalledOnce();
+  expect(game.inert).toBe(false);
+  expect(release.outage).toHaveBeenLastCalledWith(false);
+  release.show(() => {}, true);
+  expect(harness.notice!.title).toBe("The game was updated");
+  harness.newer = false;
+  again.dispose();
+});
+
 it("accepts only the actions of the current screen", async () => {
   const client = await setup();
   const calls = {
