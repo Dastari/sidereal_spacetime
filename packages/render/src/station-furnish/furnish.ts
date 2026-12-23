@@ -180,6 +180,8 @@ export function stationFurnishFixtures(
     "kiosk-shop": one("kiosk.shell", () => "fit:warm"),
     "map-kiosk": one("kiosk.info"),
     "drone-pad": one("pad.drone"),
+    // The room brings the console. A second one in its place would flicker (#768).
+    "drone-console"() {},
     /** The ring of seats, as wide as the plan says. The rooms bring the tree. */
     tree(sink, { size: [w, d], far }) {
       kit.stamp(lit(sink), "planter.ring", 0, 0, 0, 0, {
