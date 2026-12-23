@@ -24,10 +24,8 @@ vi.mock("./station-ways", async (original) => ({
   ...(await original<object>()),
   stepStationWaysFor: () => {},
 }));
-vi.mock("./station-power", async (original) => ({
-  ...(await original<object>()),
-  stepStationPower: () => {},
-}));
+// All of it: the real file brings the real doors back in through the hooks.
+vi.mock("./station-power", () => ({ stepStationPower: () => {} }));
 vi.mock("./armoury", () => ({ eraseTestItems: () => {} }));
 
 function table(primary: string, indexes: Record<string, string> = {}) {
