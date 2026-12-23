@@ -9,7 +9,7 @@ import { gunCarriers, type GunFaction } from "./faction-guns";
 export const GUN_MARKS = [1, 2, 3, 4] as const;
 /** Every gun was drawn as this before marks were stored. */
 export const PLAIN_MARK = 3;
-/** Skins the owner approved, sheet 13 of 2026-12-23, by faction. */
+/** Faction skins, by faction: what the item card calls them. */
 export const GUN_SKIN_NAMES = {
   federation: "Orion Crest",
   riftjack: "Riftjack Raiders",
@@ -21,6 +21,9 @@ export const GUN_SKIN_NAMES = {
   umbra: "Umbra Syndicate",
   aurelian: "Aurelian Synod",
   crystalline: "Vitreous Choir",
+  security: "Common Watch",
+  // The name of the colours. No text for players names who wears them.
+  covert: "Carbon",
 } as const satisfies Partial<Record<GunFaction, string>>;
 export type GunSkin = keyof typeof GUN_SKIN_NAMES;
 export const GUN_SKINS = Object.keys(GUN_SKIN_NAMES) as readonly GunSkin[];
