@@ -171,7 +171,7 @@ def foot(p, r, top):
 
 # Component: scale of the sheet, metres it sinks into its mount, radius of the foot and its height, where the barrels tilt,
 # the muzzles from there (across, ahead), and the parts: node, the node it hangs on, shape.
-GUNS = {
+SHEET = {
     "laser-cannon.lg": dict(scale=0.769, drop=0.375, foot=1.2, pivot=(0, 0.1, 2.4), muzzles=[(0, 7.52)],
                             parts=[("yaw", None, laser_body), ("pitch", "yaw", None), ("barrel", "pitch", laser_barrel)]),
     "autocannon.lg": dict(scale=0.769, drop=0.375, foot=1.2, pivot=(0, 0.2, 2.2), muzzles=[(-0.56, 6.42), (0, 6.42), (0.56, 6.42)],
@@ -187,9 +187,9 @@ def in_gun(gun, x, y, z):
     return x * k, y * k, z * k - gun["drop"]
 
 
-def build(name):
+def build(name, gun):
     """[(node, parent, place in the parent, Piece or None)] and the sockets in the rest pose."""
-    gun, out = GUNS[name], []
+    out = []
     for node, parent, draw in gun["parts"]:
         p = None
         if draw:

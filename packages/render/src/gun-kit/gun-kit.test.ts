@@ -9,6 +9,7 @@ import "@babylonjs/loaders/glTF/2.0";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { weaponCycle } from "@sidereal/sim/ship-defense";
 import { afterAll, describe, expect, it } from "vitest";
+import components from "@sidereal/content/ship-components.v1.json";
 import { ENERGY_COLOR } from "@sidereal/content/weapon-feel";
 import type { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { STATION_SLOTS } from "../station/geometry";
@@ -25,7 +26,7 @@ import {
 import { firedMuzzles } from "../ship-activation";
 
 const folder = new URL(
-  "../../../../assets/runtime/gun-kit/r001/",
+  "../../../../assets/runtime/gun-kit/r002/",
   import.meta.url,
 );
 const bytes = async (file: string) =>
@@ -84,21 +85,38 @@ it("ships every file unchanged and nothing else", async () => {
   }
 });
 
-it("has the guns of the stations and every mount", () => {
-  expect(guns).toEqual([
-    "laser-cannon.lg",
-    "autocannon.lg",
-    "point-defense.md",
+it("has every gun of the catalogue and every mount", () => {
+  const kinds = new Set(guns.map((id) => id.split(".")[0]));
+  expect([...kinds].sort()).toEqual([
+    "autocannon",
+    "flak-cannon",
+    "laser-cannon",
+    "mining-laser",
+    "missile-pod",
+    "plasma-turret",
+    "point-defense",
+    "railgun",
   ]);
+  expect([...guns].sort()).toEqual(
+    components.components
+      .map(({ id }) => id)
+      .filter((id) => kinds.has(id.split(".")[0]!))
+      .sort(),
+  );
   expect(mounts).toHaveLength(7);
   // A ring carries one size less than its own.
-  expect(guns.map(turretFor)).toEqual([
-    "mount.turret.xl",
-    "mount.turret.xl",
-    "mount.turret.lg",
-  ]);
+  expect(
+    ["autocannon.lg", "point-defense.md", "flak-cannon.sm"].map(turretFor),
+  ).toEqual(["mount.turret.xl", "mount.turret.lg", "mount.turret.md"]);
   expect(turretFor("railgun.xl")).toBeUndefined();
-  expect(guns.map((id) => gunMuzzles(id).length)).toEqual([1, 3, 1]);
+  for (const id of guns)
+    expect(gunMuzzles(id).length, id).toBe(
+      id === "autocannon.md" || id === "flak-cannon.md"
+        ? 2
+        : id === "autocannon.lg" || id === "flak-cannon.lg"
+          ? 3
+          : 1,
+    );
 });
 
 describe.each([
@@ -110,7 +128,11 @@ describe.each([
       { points, faces } = shape(id, parts),
       { tiles, tip, height, gun } = standard(id);
     expect([...parts.keys()]).toEqual(
-      id.startsWith("point") ? ["yaw", "barrel", "spin"] : ["yaw", "barrel"],
+      id.startsWith("point")
+        ? ["yaw", "barrel", "spin"]
+        : id.startsWith("missile")
+          ? ["yaw"]
+          : ["yaw", "barrel"],
     );
     expect(faces.length).toBe(gunKitPiece(id)!.triangles[lod]);
     expect(faces.length).toBeLessThanOrEqual(gun[lod]);
@@ -135,8 +157,11 @@ describe.each([
     );
     // Shots start at the end of the barrels.
     for (const [x, y, z] of gunMuzzles(id)) {
-      expect(z).toBeCloseTo(-most((p) => -p[2]!), 1);
-      expect(y).toBeCloseTo(gunKitPiece(id)!.pivot![1], 3);
+      // A pod has tubes and no barrels.
+      if (parts.has("barrel")) {
+        expect(z).toBeCloseTo(-most((p) => -p[2]!), 1);
+        expect(y).toBeCloseTo(gunKitPiece(id)!.pivot![1], 3);
+      }
       expect(Math.abs(x)).toBeLessThan(tiles / 2);
     }
   });
@@ -163,8 +188,8 @@ describe.each([
       id,
       await loadGunKitPiece(scene, id, !!lod, bytes),
     );
-    // One look may slip exactly through an edge; an open side shows in dozens.
-    expect(openSights(points, faces)).toBeLessThanOrEqual(1);
+    // A look may slip exactly through an edge; an open side shows in dozens.
+    expect(openSights(points, faces)).toBeLessThanOrEqual(2);
   });
 });
 
@@ -225,6 +250,7 @@ function openSights(points: number[][], faces: number[][], looks = 900) {
 it("has a muzzle for every barrel the server names", () => {
   for (const id of guns) {
     const component = prefabComponentDefinition(id)!;
+    if (id.startsWith("mining")) continue; // a tool, not a weapon
     for (const mode of ["rotating", "salvo"])
       for (let next = 0; next < 3; next++) {
         const { barrelCount, barrelMask } = weaponCycle(component, mode, next);

@@ -5,6 +5,7 @@ import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { ENERGY_COLOR } from "@sidereal/content/weapon-feel";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
@@ -131,7 +132,7 @@ export function atlasEffect(
   root.rotation.x = radial ? 0 : (forward * Math.PI) / 2;
   root.scaling.setAll(width);
   const colour = Color3.FromHexString(
-    id.includes("plasma") ? "#bc5cff" : pulseColours[pattern],
+    id.includes("plasma") ? ENERGY_COLOR.plasma : pulseColours[pattern],
   );
   function additive(name: string, tint: Color3) {
     const m = new StandardMaterial("atlas:" + name, scene);

@@ -1,0 +1,150 @@
+/**
+ * The colours that ship structure wears, for every faction (issue #509). The base
+ * is the ship theme; large fields of colour outside need a stronger blue, red or
+ * violet than small parts do, or they look washed out in the light of the game.
+ * Colours are linear RGB.
+ */
+import type { ShipKitSlot } from "./ship-kit";
+import type { ShipThemeId } from "./ship-prefab";
+import { SHIP_THEMES } from "./ship-themes";
+
+type RGB = [number, number, number];
+export interface ShipStructurePaint {
+  /** Outside: the sides of the hull and the roof. */
+  hull: Record<ShipKitSlot, RGB>;
+  /** Walls, floors and doors of the rooms. */
+  rooms: Record<ShipKitSlot, RGB>;
+  /** The window as seen from a room: its colour, and what it shines by itself. */
+  pane: { colour: RGB; shine: RGB; alpha: number };
+  /** Parts of the structure that wear another slot than usual, and how much
+   * lighter or darker, by the name of the part. */
+  parts: Readonly<Record<string, readonly [slot: ShipKitSlot, shade: number]>>;
+}
+interface Strong {
+  hull: Partial<Record<ShipKitSlot, RGB>>;
+  rooms?: Partial<Record<ShipKitSlot, RGB>>;
+  pane: ShipStructurePaint["pane"];
+  parts?: ShipStructurePaint["parts"];
+}
+const STRONG: Record<ShipThemeId, Strong> = {
+  federation: {
+    hull: {
+      secondary: [0.03, 0.043, 0.17],
+      accent: [0.42, 0.012, 0.04],
+      glass: [0.006, 0.055, 0.42],
+    },
+    pane: {
+      colour: [0.02, 0.13, 0.62],
+      shine: [0.004, 0.035, 0.17],
+      alpha: 0.42,
+    },
+  },
+  riftjack: {
+    hull: {
+      primary: [0.2, 0.182, 0.17],
+      secondary: [0.02, 0.0175, 0.0175],
+      accent: [0.55, 0.012, 0.005],
+      trim: [0.8, 0.46, 0.006],
+      glass: [0.5, 0.13, 0.015],
+    },
+    // Yellow corners and door frames.
+    parts: {
+      "hull.rib": ["trim", 1],
+      "roof.clamp": ["trim", 1],
+      "roof.lid.clamp": ["trim", 1],
+      "door.jamb": ["trim", 0.9],
+    },
+    pane: {
+      colour: [0.6, 0.18, 0.03],
+      shine: [0.13, 0.035, 0.004],
+      alpha: 0.42,
+    },
+  },
+  aurelian: {
+    hull: {
+      primary: [0.62, 0.55, 0.72],
+      secondary: [0.085, 0.022, 0.24],
+      accent: [0.75, 0.43, 0.03],
+      glass: [0.07, 0.03, 0.38],
+    },
+    pane: {
+      colour: [0.2, 0.07, 0.62],
+      shine: [0.05, 0.015, 0.17],
+      alpha: 0.42,
+    },
+  },
+  industrial: {
+    hull: {
+      primary: [0.63, 0.37, 0.012],
+      secondary: [0.05, 0.052, 0.062],
+      glass: [0.05, 0.2, 0.34],
+    },
+    // Yellow for lines and doors, not for whole rooms.
+    rooms: {
+      primary: [0.4, 0.4, 0.4],
+      accent: [0.63, 0.37, 0.012],
+    },
+    parts: {
+      "door.leaf": ["accent", 1],
+      "wall.low": ["accent", 0.94],
+      "gate.leaf": ["primary", 1],
+    },
+    pane: {
+      colour: [0.12, 0.34, 0.5],
+      shine: [0.02, 0.07, 0.11],
+      alpha: 0.4,
+    },
+  },
+  crystalline: {
+    hull: {
+      secondary: [0.008, 0.12, 0.17],
+      accent: [0.005, 0.56, 0.62],
+      glass: [0.01, 0.34, 0.36],
+    },
+    pane: {
+      colour: [0.03, 0.5, 0.52],
+      shine: [0.006, 0.12, 0.12],
+      alpha: 0.42,
+    },
+  },
+  security: {
+    hull: {
+      primary: [0.006, 0.026, 0.165],
+      secondary: [0.0035, 0.0085, 0.04],
+      glass: [0.02, 0.1, 0.32],
+    },
+    rooms: { primary: [0.01, 0.034, 0.15], secondary: [0.0035, 0.0085, 0.04] },
+    // A dark floor would swallow the crew.
+    parts: { "floor.plate": ["metal", 1.5] },
+    pane: {
+      colour: [0.06, 0.18, 0.42],
+      shine: [0.01, 0.04, 0.1],
+      alpha: 0.42,
+    },
+  },
+  covert: {
+    hull: {},
+    parts: { "floor.plate": ["metal", 1] },
+    pane: {
+      colour: [0.01, 0.012, 0.016],
+      shine: [0, 0, 0],
+      alpha: 0.6,
+    },
+  },
+};
+/** What the structure of a ship with this theme looks like. */
+export function shipStructurePaint(theme: ShipThemeId): ShipStructurePaint {
+  const base = Object.fromEntries(
+      Object.entries(SHIP_THEMES[theme].slots).map(([slot, { colour }]) => [
+        slot,
+        colour,
+      ]),
+    ) as Record<ShipKitSlot, RGB>,
+    { hull, rooms, pane, parts = {} } = STRONG[theme];
+  return {
+    hull: { ...base, ...hull },
+    rooms: { ...base, glass: hull.glass ?? base.glass, ...rooms },
+    pane,
+    parts,
+  };
+}

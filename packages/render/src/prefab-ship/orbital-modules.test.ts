@@ -5,6 +5,7 @@ import content from "@sidereal/content/ship-components.v1.json";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { dressShip } from "@sidereal/sim/ship-dresser";
 import { manifest, readOrbitalKit } from "./orbital-kit";
+import { gunKitPiece, SHIP_GUN_FOOT_M } from "../gun-kit/pieces";
 import { authoredTemplatePropulsion } from "./authored-template-propulsion";
 
 const pack = readFileSync(
@@ -52,6 +53,13 @@ it.skipIf(pack.toString("ascii", 0, 7) === "version")(
           a[i] = Math.max(a[i], -c / 2 + 0.125);
           b[i] = Math.min(b[i], c / 2 - 0.125);
         });
+      }
+      if (gunKitPiece(id)) {
+        // Guns follow the mount standard: whole tiles at the roof, barrels and body may stand over it.
+        const [size] = mount.cells;
+        a[1] = -(size + 1) * 0.6;
+        b[1] = 2 * size;
+        b[2] = Math.max(b[2], 1.3 * size + SHIP_GUN_FOOT_M);
       }
       for (let i = 0; i < 3; i++) {
         expect(low[i], id).toBeGreaterThanOrEqual(a[i] - 1e-5);
