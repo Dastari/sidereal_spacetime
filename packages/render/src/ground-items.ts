@@ -91,6 +91,8 @@ export function createGroundItems(
       row: GroundItem;
       root: TransformNode;
       asset?: AssetContainer;
+      /** The look it was loaded in. */
+      art?: string;
       x: number;
       y: number;
       z: number;
@@ -131,14 +133,20 @@ export function createGroundItems(
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i];
       let entry = entries.get(row.id);
+      const d = itemDefinitionOf(row);
+      // What is known about an item can arrive after its place.
+      if (entry && d && d.crewItemId !== entry.art) {
+        remove(row.id);
+        entry = undefined;
+      }
       if (!entry) {
-        const d = itemDefinitionOf(row);
         if (!d) continue;
         const root = new TransformNode("ground-item:" + row.id, scene);
         root.parent = ship;
         entry = {
           row,
           root,
+          art: d.crewItemId,
           x: Number.NaN,
           y: Number.NaN,
           z: Number.NaN,

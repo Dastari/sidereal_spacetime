@@ -76,8 +76,11 @@ async function fire(p: StationPlayer, volleys: number, localHeading = 0) {
           });
           break;
         } catch (error) {
+          // A late world step leaves the power of the ship stale for a moment. Firing
+          // then answers with the general refusal of the helm.
           const waits =
-            isStaleShipPowerError(error) || /cooling/.test(String(error));
+            isStaleShipPowerError(error) ||
+            /cooling|Current pilot control required/.test(String(error));
           if (!waits || tries > 40) throw error;
           await sleep(60);
         }

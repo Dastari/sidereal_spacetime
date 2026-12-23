@@ -158,4 +158,20 @@ describe("object outline", () => {
     expect(scene.customRenderTargets).toHaveLength(0);
     outline.dispose();
   });
+
+  it("draws all the parts of one thing, and changes only when they do", () => {
+    const scene = fixture();
+    const outline = createObjectOutline(scene);
+    const parts = [new Mesh("body", scene), new Mesh("helmet", scene)];
+    outline.select(parts);
+    const [mask] = scene.customRenderTargets;
+    expect([...(mask!.renderList ?? [])]).toEqual(parts);
+    const list = mask!.renderList;
+    outline.select([...parts]);
+    expect(mask!.renderList).toBe(list);
+    outline.select([]);
+    expect(outline.active).toBe(false);
+    expect(scene.customRenderTargets).toHaveLength(0);
+    outline.dispose();
+  });
 });

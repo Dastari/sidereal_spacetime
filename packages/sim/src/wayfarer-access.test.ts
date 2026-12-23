@@ -47,7 +47,10 @@ describe("Wayfarer legacy and active access geometry qualification", () => {
       interior: deriveInterior(d, 0, catalog),
       layout: prefabLayout(d, catalog),
       construction: prefabConstructionDocument(d, catalog),
-      obstacles: prefabDeckObstacles(d, catalog),
+      // How high they are came later, and does not change where they stand.
+      obstacles: prefabDeckObstacles(d, catalog).map(
+        ({ topM: _top, ...obstacle }) => obstacle,
+      ),
       objects: prefabShipObjects(d, catalog),
     };
     expect(

@@ -42,7 +42,7 @@ PUBLISHED_RUNTIME = (
     "gun-kit/r001",
     "station/drones-r001",
     "station/kit-r001",
-    "station/furnish-r002",
+    "station/furnish-r003",
     "station/armoury-r001",
     "ship-access/r002",
     "wayfarer-access/r002",

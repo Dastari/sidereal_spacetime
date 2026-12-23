@@ -249,7 +249,6 @@ function look({
 
 void loadCanvasFonts().then(async () => {
   signs = attachStationSigns(scene, root, view, {
-    floorFaces: params.get("faces") === "view" ? "view" : "walker",
     factionId: input.factionId,
     furnished: !!furniture.dress,
   });
