@@ -228,7 +228,7 @@ export function fitStudyHeldProp(
  * turns across the small of the back.
  */
 function duckedSling(
-  item: readonly number[],
+  item: ArrayLike<number>,
   position: Vector3,
   rotation: Quaternion,
   bind: Matrix,
