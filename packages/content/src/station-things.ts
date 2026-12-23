@@ -549,6 +549,122 @@ const PIECES = read({
     "Something to eat when the kitchens are closed.",
   ],
   "wash.2": ["Wash stand", "Washroom", "Two basins and one long mirror."],
+  "bag.case": [
+    "Travel case",
+    "Luggage",
+    "On wheels, with the handle still out. Somebody is in a hurry.",
+  ],
+  "board.case.2": [
+    "Case board",
+    "Security",
+    "Photos, notes and red threads. Do not lean on it.",
+  ],
+  "board.pods.2": [
+    "Pod board",
+    "Information",
+    "One lamp for each pod. Green means it is free.",
+  ],
+  "bunk.cell": [
+    "Cell bunk",
+    "Bed",
+    "Bolted down, with a thin mattress. Nobody books it twice.",
+  ],
+  "camera.stand": [
+    "Camera",
+    "Security",
+    "Takes one picture from the front and one from the side.",
+  ],
+  "cart.linen": [
+    "Linen cart",
+    "Furnishing",
+    "Fresh sheets on top, used ones in the bag.",
+  ],
+  "cell.open.3": ["Cell, open", "Security", "The gate stands open. For now."],
+  "cell.side.3": [
+    "Cell wall",
+    "Security",
+    "Solid between the cells, so nobody can plan anything.",
+  ],
+  "cooler.1": [
+    "Water cooler",
+    "Furnishing",
+    "Cold water for all, and the best place for station news.",
+  ],
+  "divider.2": [
+    "Room divider",
+    "Furnishing",
+    "Gives a little peace in a big room.",
+  ],
+  "divider.post": [
+    "Divider post",
+    "Furnishing",
+    "Holds the divider up where it ends or turns.",
+  ],
+  "fence.gate.2": [
+    "Mesh gate",
+    "Security",
+    "The way into the store. It is locked when nobody is there.",
+  ],
+  "fence.mesh.2": [
+    "Mesh fence",
+    "Security",
+    "You can look through it, and that is all.",
+  ],
+  "hooks.2": [
+    "Hook rail",
+    "Storage",
+    "Towels, a coat and a bag that somebody forgot.",
+  ],
+  "laundry.2": [
+    "Washer and dryer",
+    "Machine",
+    "Washes on the left, dries on the right, eats one sock a week.",
+  ],
+  "lectern.1": [
+    "Lectern",
+    "Office",
+    "The speaker reads from a small screen. Keep it short.",
+  ],
+  "mug.wall.1": [
+    "Height wall",
+    "Security",
+    "Lines for the height of those who are brought in. Look ahead.",
+  ],
+  "rack.duty.2": [
+    "Duty rack",
+    "Security",
+    "Clear shields, helmets and batons, ready for the next shift.",
+  ],
+  "rack.evidence.2": [
+    "Evidence shelf",
+    "Security",
+    "Boxes with numbers and dates. Every one is signed for.",
+  ],
+  "rack.luggage.2": [
+    "Luggage rack",
+    "Storage",
+    "Leave the big bags here and keep your papers with you.",
+  ],
+  "rack.shoes.2": [
+    "Shoe rack",
+    "Storage",
+    "Boots off before you climb in. The next guest thanks you.",
+  ],
+  "shelf.linen.2": [
+    "Linen shelf",
+    "Storage",
+    "Folded sheets, blankets and towels.",
+  ],
+  "toilet.stall.1": [
+    "Toilet",
+    "Furnishing",
+    "Free if the lamp at the door is green.",
+  ],
+  "toilet.steel": [
+    "Steel toilet",
+    "Security",
+    "Steel all over, because everything else gets broken.",
+  ],
 });
 
 /** By kind of fixture in the plan of a station. */
