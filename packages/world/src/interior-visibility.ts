@@ -29,6 +29,7 @@ import {
   type ShipLogicModel,
 } from "@sidereal/sim/ship-logic-model";
 import {
+  AUTO_DOOR_APPROACH_M,
   DOOR_VISIBILITY_OPEN_FRACTION,
   compileDeckVisibilityGraph,
   computeInteriorVisibility,
@@ -75,10 +76,24 @@ interface CompiledDeckVisibilityEntry {
   readonly doorInstanceToAliases: ReadonlyMap<string, readonly string[]>;
   readonly doorSourceToInstance: ReadonlyMap<string, string>;
   readonly knownPortalIds: ReadonlySet<string>;
+  /** Prefab interior doors, which slide open for anybody near unless a server row owns them. */
+  readonly prefabDoors: readonly {
+    readonly id: string;
+    readonly x: number;
+    readonly y: number;
+  }[];
 }
 
 const MAX_CACHE_ENTRIES = 128;
 const MAX_DOOR_SCAN = 512;
+const MAX_BODY_SCAN = 512;
+/** Edges you look through. The room behind one is visible, the rooms beyond it are not. */
+const GLASS_EDGES: ReadonlySet<string> = new Set([
+  "wall.glazed",
+  "window",
+  "canopy",
+  "canopy.upright",
+]);
 
 const visibilityGraphCache = new Map<string, CompiledDeckVisibilityEntry>();
 
@@ -176,6 +191,7 @@ function compileEntryForDeck(
   let graph: DeckVisibilityGraph | null = null;
   let logic: ShipLogicModel | null = null;
   let deckIndex = 0;
+  let prefabDoors: CompiledDeckVisibilityEntry["prefabDoors"] = [];
 
   if (instance.documentJson && instance.documentJson.trim() !== "") {
     try {
@@ -230,6 +246,9 @@ function compileEntryForDeck(
         }
 
         const transparentPortals: VisibilityPortalSegment[] = [];
+        // A force field is light across an open doorway: it never hides the next room.
+        const fieldDoors = new Set<string>();
+        let prefabBound = false;
         if (
           parsed.prefab &&
           typeof parsed.prefab === "object" &&
@@ -253,7 +272,7 @@ function compileEntryForDeck(
             for (const edge of prefabDoc.edges ?? []) {
               const edgeDeck = (edge as { deck?: number }).deck ?? 0;
               if (edgeDeck !== deckIndex) continue;
-              if (edge.type === "wall.glazed" || edge.type === "canopy") {
+              if (GLASS_EDGES.has(edge.type)) {
                 transparentPortals.push({
                   id: edge.id,
                   a: toShip(edge.a),
@@ -269,8 +288,10 @@ function compileEntryForDeck(
                 }
                 addDoorAlias(mappedInstance, edge.id);
                 addDoorAlias(edge.id, mappedInstance);
+                if (edge.type === "door.forcefield") fieldDoors.add(edge.id);
               }
             }
+            prefabBound = true;
           } catch {
             // Unreadable prefab binding falls back cleanly to nominal layout partitions/openings.
           }
@@ -280,6 +301,23 @@ function compileEntryForDeck(
           transparentPortals,
           doorIdMap,
         });
+        if (fieldDoors.size)
+          graph = {
+            ...graph,
+            portals: graph.portals.map((portal) =>
+              portal.sourceId !== undefined && fieldDoors.has(portal.sourceId)
+                ? { ...portal, opaqueWhenClosed: false }
+                : portal,
+            ),
+          };
+        if (prefabBound)
+          prefabDoors = graph.portals
+            .filter((p) => p.kind === "door" && p.opaqueWhenClosed)
+            .map((p) => ({
+              id: p.id,
+              x: (p.a[0] + p.b[0]) / 2,
+              y: (p.a[1] + p.b[1]) / 2,
+            }));
 
         for (const portal of graph.portals) {
           knownPortalIds.add(portal.id);
@@ -305,6 +343,7 @@ function compileEntryForDeck(
     doorInstanceToAliases,
     doorSourceToInstance,
     knownPortalIds,
+    prefabDoors,
   };
   lruSet(cacheKey, entry);
   return entry;
@@ -350,6 +389,9 @@ function openDoorsOf(
   entry: CompiledDeckVisibilityEntry,
   instance: InstanceLike,
   deck: DeckLike,
+  /** The automatic doors this body holds open. */
+  bodyId: string,
+  own: () => readonly string[],
 ): Set<string> {
   const openDoorIds = new Set<string>();
   const explicitDoors = new Set<string>();
@@ -376,6 +418,7 @@ function openDoorsOf(
         explicitDoors.has(door.doorId) ||
         (door.openingId !== null && explicitDoors.has(door.openingId));
       if (overridden) continue;
+      addIdWithVariants(explicitDoors, door.doorId, entry);
       const row = db.shipLogicState.key.find(`${instance.id}/${door.deviceId}`);
       const stored =
         row && row.instanceRevision === instance.revision
@@ -389,7 +432,48 @@ function openDoorsOf(
       }
     }
   }
+
+  // Every other prefab door has no state of its own. Its leaves slide open for whoever stands
+  // near, so the same bodies open the view. Rows are read only when such a door exists.
+  const automatic = new Set(
+    entry.prefabDoors.map((d) => d.id).filter((id) => !explicitDoors.has(id)),
+  );
+  if (automatic.size) {
+    const hold = (ids: Iterable<string>) => {
+      for (const id of ids)
+        if (automatic.has(id)) addIdWithVariants(openDoorIds, id, entry);
+    };
+    hold(own());
+    if (db.constructionLocation?.by_instance && db.character?.id) {
+      let scanned = 0;
+      for (const at of db.constructionLocation.by_instance.filter(
+        instance.id,
+      )) {
+        if (++scanned > MAX_BODY_SCAN) break;
+        if (at.deckId !== deck.id || at.characterId === bodyId) continue;
+        const row = sightRow(db, at.characterId, instance, deck);
+        if (row) {
+          hold(readIds(row.nearDoorsJson));
+          continue;
+        }
+        const body = db.character.id.find(at.characterId);
+        if (body?.shipId === instance.id)
+          hold(nearDoors(entry, body.localX, body.localY));
+      }
+    }
+  }
   return openDoorIds;
+}
+
+/** Prefab interior doors close enough to slide open for somebody standing here. */
+function nearDoors(
+  entry: CompiledDeckVisibilityEntry,
+  x: number,
+  y: number,
+): string[] {
+  return entry.prefabDoors
+    .filter((d) => Math.hypot(x - d.x, y - d.y) < AUTO_DOOR_APPROACH_M)
+    .map((d) => d.id);
 }
 
 type SightRow = NonNullable<
@@ -414,10 +498,11 @@ export function sightOf(
   const mode: InteriorVisibilityMode = instance.owner.isEqual(body.owner)
     ? "owner_full"
     : "visitor_scoped";
+  const near = nearDoors(entry, body.localX, body.localY);
   const openDoorIds =
     mode === "owner_full"
       ? new Set<string>()
-      : openDoorsOf(db, entry, instance, deck);
+      : openDoorsOf(db, entry, instance, deck, body.id, () => near);
   const seen = computeInteriorVisibility(entry.graph, {
     observerX: body.localX,
     observerY: body.localY,
@@ -437,18 +522,17 @@ export function sightOf(
     openDoors: listed ? openDoorsKey(openDoorIds) : OWNER_KEY,
     visibleRoomsJson: listed ? jsonIds(seen.visibleRoomIds) : "[]",
     visiblePortalsJson: listed ? jsonIds(seen.visiblePortalIds) : "[]",
+    nearDoorsJson: jsonIds(near),
   };
 }
 /** The remembered row of a body, if it was worked out for this very plan and deck. */
 function sightRow(
-  ctx: ReadContext,
+  db: Partial<ReadContext["db"]>,
   characterId: string,
   instance: InstanceLike,
   deck: DeckLike,
 ): SightRow | undefined {
-  const row = (ctx.db as Partial<ReadContext["db"]>).characterSight?.id.find(
-    characterId,
-  );
+  const row = db.characterSight?.id.find(characterId);
   return row?.instanceId === instance.id &&
     row.deckId === deck.id &&
     row.plan === planOf(instance)
@@ -524,7 +608,7 @@ export function resolveInteriorVisibility(
     };
   }
 
-  const row = sightRow(ctx, actor.id, instance, deck);
+  const row = sightRow(ctx.db, actor.id, instance, deck);
   if (mode === "owner_full") {
     if (row)
       return {
@@ -542,7 +626,17 @@ export function resolveInteriorVisibility(
     });
   }
 
-  const openDoorIds = openDoorsOf(ctx.db, entry, instance, deck);
+  const openDoorIds = openDoorsOf(
+    ctx.db,
+    entry,
+    instance,
+    deck,
+    actor.id,
+    () =>
+      row
+        ? [...readIds(row.nearDoorsJson)]
+        : nearDoors(entry, actor.localX, actor.localY),
+  );
   const exact = () =>
     computeInteriorVisibility(graph, {
       observerX: actor.localX,
@@ -565,7 +659,7 @@ export function isBodyVisible(
   deck: DeckLike,
 ): boolean {
   if (visibility.mode === "owner_full") return true;
-  const row = sightRow(ctx, body.id, instance, deck),
+  const row = sightRow(ctx.db, body.id, instance, deck),
     rooms = row ? [...readIds(row.roomsJson)] : [];
   return rooms.length
     ? rooms.some((roomId) => visibility.isRoomVisible(roomId))

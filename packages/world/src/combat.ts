@@ -7,6 +7,7 @@ import {
   nothingIsLost,
   shotsAreFree,
 } from "./drones";
+import { attackedPerson } from "./station-watch";
 import { noteStationFight } from "./station-ways";
 import { calibreBallisticsForWeapon } from "@sidereal/sim/combat-damage";
 import {
@@ -403,6 +404,8 @@ function resolveRays(
             ballistics,
           );
     if (result) applied = merge(applied, result);
+    if (hit.kind === "character" && result?.damage)
+      attackedPerson(ctx, actor.id, hit.targetId);
     if (hit.kind === "drone")
       applied = merge(applied, {
         ...NO_DAMAGE,
@@ -910,19 +913,18 @@ function detonate(ctx: Context, action: CombatActionRow) {
         continue;
     }
     const blastBallistics = calibreBallisticsForWeapon(action.definitionId);
-    total = merge(
-      total,
-      damageCharacter(
-        ctx,
-        body.id,
-        damage * (1 - wornFigures(ctx.db, body.id).blast / 100),
-        {
-          causationId: `blast:${action.characterId}:${action.shotSequence}`,
-          actorId: action.characterId,
-        },
-        { armorPenetration: blastBallistics?.characterArmorPenetration },
-      ),
+    const wounded = damageCharacter(
+      ctx,
+      body.id,
+      damage * (1 - wornFigures(ctx.db, body.id).blast / 100),
+      {
+        causationId: `blast:${action.characterId}:${action.shotSequence}`,
+        actorId: action.characterId,
+      },
+      { armorPenetration: blastBallistics?.characterArmorPenetration },
     );
+    if (wounded.damage) attackedPerson(ctx, action.characterId, body.id);
+    total = merge(total, wounded);
   }
   let struck = false;
   for (const drone of dronesNear(ctx, action)) {

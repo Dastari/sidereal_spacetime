@@ -1632,6 +1632,74 @@
         "visor": "visor"
       },
       "fixedGlow": true
+    },
+    "item.part_iron_ore": {
+      "files": {
+        "lod0": {
+          "file": "field/part_iron_ore.glb",
+          "sha256": "35b9224f1b7942e864a665038e5e4647ad6efceeb8e503cc5a77e0bf2352cf47",
+          "bytes": 89272,
+          "tris": 936
+        },
+        "lod1": {
+          "file": "field/part_iron_ore.lod1.glb",
+          "sha256": "cc1bfc13685568bbab9887c3c811c3bd95f203800c43fccaacc7723b34f99890",
+          "bytes": 34396,
+          "tris": 300
+        }
+      },
+      "palette": {
+        "dark": "#3a1f18",
+        "suit_secondary": "#4c352f",
+        "metal": "#73554e",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#b04a27",
+        "accent": "#ee6f41"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.part_iron_ingot": {
+      "files": {
+        "lod0": {
+          "file": "field/part_iron_ingot.glb",
+          "sha256": "e56ce4a952fe5d2765ef2a6e5dae5acd9e5e32cd500a6dc3e27b0bf8317d7889",
+          "bytes": 103464,
+          "tris": 1214
+        },
+        "lod1": {
+          "file": "field/part_iron_ingot.lod1.glb",
+          "sha256": "906c5386a657c8eba33dc1ac0672cb15c5a23cc926d32e42e8be9624a4ee1e82",
+          "bytes": 36308,
+          "tris": 364
+        }
+      },
+      "palette": {
+        "dark": "#1d2025",
+        "suit_secondary": "#1d2025",
+        "metal": "#7d848c",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#a9b0b7",
+        "accent": "#ad7546"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
     }
   }
 }

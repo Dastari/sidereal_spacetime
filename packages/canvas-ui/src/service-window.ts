@@ -1,3 +1,4 @@
+import { downloads } from "@sidereal/render/asset-downloads";
 import { drawButton } from "./kit/display/button";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { drawText, textWidth } from "./kit/display/text";
@@ -59,7 +60,7 @@ export function requestImage(ui: CanvasUI, url: string) {
     }
     image = new Image();
     image.onload = image.onerror = () => ui.invalidate();
-    image.src = url;
+    image.src = downloads.address(url);
   }
   cache.set(url, image);
   return image;

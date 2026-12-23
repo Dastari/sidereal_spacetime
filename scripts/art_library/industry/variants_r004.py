@@ -163,6 +163,10 @@ def load(name):
 class Lane:
     """Partition the authored solid islands by drive shaft and travel limits."""
 
+    revision = "r004"
+    # Small machines had no belt ports in this revision.
+    manual_belts = False
+
     def __init__(self, name, source, manual):
         self.w, self.d = PLANTS[name]
         self.name = name
@@ -307,50 +311,9 @@ class Lane:
         for side in (-1, 1):
             x = side * (w / 2 - 0.27)
             if self.manual:
-                # Inboard guides support the travel of a lipped cassette.
-                key = self.drive(
-                    "load drawer" if side < 0 else "unload drawer",
-                    ZERO,
-                    X,
-                    side * 0.114,
-                    "in" if side < 0 else "out",
-                )
-                self.box(body, "Gunmetal", (x, 0, 0.365), (0.47, 0.78, 0.173), 0.044)
-                x -= side * 0.095
-                self.box(key, "Brushed steel", (x, 0, 0.49), (0.463, 0.716, 0.128), 0.049)
-                self.box(key, "Carbon", (x, 0, 0.554), (0.353, 0.586, 0.012), 0.025)
-                for s in (-1, 1):
-                    self.box(key, "Trim", (x, s * 0.325, 0.602), (0.446, 0.068, 0.148))
-                self.box(key, "Enamel", (x + side * 0.2, 0, 0.555), (0.057, 0.662, 0.184))
-                self.box(key, "Carbon", (x + side * 0.234, 0, 0.565), (0.032, 0.347, 0.083))
-                self.box(
-                    key,
-                    "Hazard" if side < 0 else "Marine",
-                    (x + side * 0.258, 0, 0.565),
-                    (0.031, 0.276, 0.037),
-                )
+                self.drawer(side, x)
             elif side > 0 or "solid_in" in self.sockets:
-                key = self.drive(
-                    "inlet gate" if side < 0 else "outlet gate",
-                    ZERO,
-                    Z,
-                    0.37,
-                    "in" if side < 0 else "out",
-                )
-                for s in (-1, 1):
-                    self.box(body, "Trim", (x, s * 0.348, 0.813), (0.163, 0.078, 0.602), 0.018)
-                self.box(body, "Enamel", (x, 0, 1.113), (0.196, 0.843, 0.208), 0.037)
-                self.box(body, "Trim", (x, 0, 1.269), (0.158, 0.728, 0.166), 0.018)
-                self.box(body, "Carbon", (x + side * 0.10, 0, 1.12), (0.015, 0.573, 0.107))
-                self.box(
-                    "lit",
-                    "Hazard" if side < 0 else "Output",
-                    (x + side * 0.111, 0, 1.12),
-                    (0.011, 0.404, 0.042),
-                )
-                self.box(key, "Brushed steel", (x, 0, 0.779), (0.071, 0.608, 0.381))
-                for z in (0.675, 0.762, 0.849):
-                    self.box(key, "Gunmetal", (x + side * 0.035, 0, z), (0.026, 0.563, 0.037))
+                self.gate(side, x)
         if not self.manual and "fluid_in" in self.sockets:
             # A short flanged pipe that turns down into the chassis.
             face, y, z = -w / 2, PIPE_OFFSET, PIPE_HEIGHT
@@ -374,6 +337,55 @@ class Lane:
             self.cylinder(key, mat, (x, y, z), 0.114, 0.088)
             self.drives[key] = ((x, y, z), Z, 1, "lamp")
         self.cylinder(body, "Enamel", (x, y, 1.182), 0.128, 0.079)
+
+    def drawer(self, side, x):
+        body = "housing"
+        # Inboard guides support the travel of a lipped cassette.
+        key = self.drive(
+            "load drawer" if side < 0 else "unload drawer",
+            ZERO,
+            X,
+            side * 0.114,
+            "in" if side < 0 else "out",
+        )
+        self.box(body, "Gunmetal", (x, 0, 0.365), (0.47, 0.78, 0.173), 0.044)
+        x -= side * 0.095
+        self.box(key, "Brushed steel", (x, 0, 0.49), (0.463, 0.716, 0.128), 0.049)
+        self.box(key, "Carbon", (x, 0, 0.554), (0.353, 0.586, 0.012), 0.025)
+        for s in (-1, 1):
+            self.box(key, "Trim", (x, s * 0.325, 0.602), (0.446, 0.068, 0.148))
+        self.box(key, "Enamel", (x + side * 0.2, 0, 0.555), (0.057, 0.662, 0.184))
+        self.box(key, "Carbon", (x + side * 0.234, 0, 0.565), (0.032, 0.347, 0.083))
+        self.box(
+            key,
+            "Hazard" if side < 0 else "Marine",
+            (x + side * 0.258, 0, 0.565),
+            (0.031, 0.276, 0.037),
+        )
+
+    def gate(self, side, x):
+        body = "housing"
+        key = self.drive(
+            "inlet gate" if side < 0 else "outlet gate",
+            ZERO,
+            Z,
+            0.37,
+            "in" if side < 0 else "out",
+        )
+        for s in (-1, 1):
+            self.box(body, "Trim", (x, s * 0.348, 0.813), (0.163, 0.078, 0.602), 0.018)
+        self.box(body, "Enamel", (x, 0, 1.113), (0.196, 0.843, 0.208), 0.037)
+        self.box(body, "Trim", (x, 0, 1.269), (0.158, 0.728, 0.166), 0.018)
+        self.box(body, "Carbon", (x + side * 0.10, 0, 1.12), (0.015, 0.573, 0.107))
+        self.box(
+            "lit",
+            "Hazard" if side < 0 else "Output",
+            (x + side * 0.111, 0, 1.12),
+            (0.011, 0.404, 0.042),
+        )
+        self.box(key, "Brushed steel", (x, 0, 0.779), (0.071, 0.608, 0.381))
+        for z in (0.675, 0.762, 0.849):
+            self.box(key, "Gunmetal", (x + side * 0.035, 0, z), (0.026, 0.563, 0.037))
 
     def trim(self, theme):
         # Front wear plates face the operator. Different cheek outlines,
@@ -755,7 +767,10 @@ def build(lane, theme, size, n):
             if port == "fluid_out":
                 if not lane.manual and i == n - 1:
                     glb.node(port, (x, y, -lane.d * n / 2))
-            elif not (lane.manual and port.startswith(("solid_", "fluid_"))):
+            elif not (
+                lane.manual
+                and port.startswith("fluid_" if lane.manual_belts else ("solid_", "fluid_"))
+            ):
                 glb.node(port + suffix, (x, y, z - offset))
         if lane.manual:
             for port, sign in [("manual_in", -1), ("manual_out", 1)]:
@@ -773,7 +788,7 @@ def build(lane, theme, size, n):
                 targets.append((node, key, drive, i))
     for clip in DURATIONS:
         glb.animate(clip, targets)
-    glb.write(ROOT / "r004" / lane.name / (theme + "-" + size + ".glb"))
+    glb.write(ROOT / lane.revision / lane.name / (theme + "-" + size + ".glb"))
 
 
 def generate(name):

@@ -189,6 +189,7 @@ import {
   containerSelectionForShip,
   storageObjectDetails,
 } from "./container-selection";
+import { interiorScopeFor } from "./interior-scope";
 import { prefabSeatPresentation } from "./seated-presentation";
 import { stationAction } from "./station-visit";
 import { openStationPowerService } from "./station-power-service";
@@ -204,7 +205,14 @@ import {
   stationFixtureAction,
   type FixtureAction,
   type StationSpot,
+  watchNotice,
 } from "./station-arena";
+import {
+  factoryAction,
+  lookAtFactory,
+  openMachineService,
+  watchFactory,
+} from "./station-factory";
 import {
   airlockBearings,
   stationAirlockAction,
@@ -686,6 +694,12 @@ export default function App({
             () => stationSpot.current,
             () => fixture.current?.id ?? "",
           );
+        case "machine":
+          return openMachineService(
+            connection,
+            closeServicePanel,
+            () => fixture.current?.id ?? "",
+          );
         case "account":
           return openAccountService(connection, {
             name: accountName,
@@ -734,6 +748,7 @@ export default function App({
           "cargo",
           "drones",
           "armoury",
+          "machine",
         ].includes(servicePanel) || !!shopOfPanel(servicePanel),
     };
     invalidate();
@@ -1397,9 +1412,27 @@ export default function App({
           y: actor.localY,
         }
       : undefined;
+  const factoryLines =
+    c && acceptedInterior ? [...c.db.visibleFactoryLines.iter()] : undefined;
+  const factoryHere = !!factoryLines?.length;
+  const deckHere = !acceptedInterior
+    ? undefined
+    : stationVisit
+      ? stationDeckId(stationVisit.stationId, stationVisit.deck)
+      : constructionVisit?.deckId;
+  useEffect(
+    () => (c && factoryHere ? watchFactory(c) : undefined),
+    [c, factoryHere],
+  );
   const stationFixture = seated
     ? undefined
-    : stationFixtureAction(stationSpot.current);
+    : (stationFixtureAction(stationSpot.current) ??
+      (deckHere && actor
+        ? factoryAction(
+            { deckId: deckHere, x: actor.localX, y: actor.localY },
+            factoryLines ?? [],
+          )
+        : undefined));
   const mapKiosk =
     !seated && stationSpot.current
       ? mapKioskNear(stationSpot.current)
@@ -2334,7 +2367,11 @@ export default function App({
             ),
     interactionPrompt: assignment.notice ? undefined : interactionPrompt,
     stationLift: onStationWays ? stationWays?.lift : undefined,
-    stationNotice: onStationWays ? stationWays?.notice : undefined,
+    // A door concerns the person less than drones that are about to shoot.
+    stationNotice: onStationWays
+      ? ((c && stationVisit && watchNotice(c.db.visibleDrones.iter())) ??
+        stationWays?.notice)
+      : undefined,
     stationStaff: onStationWays ? stationWays?.staff : undefined,
     suitWarning: suitWarning(
       evaSuitRow && {
@@ -2957,9 +2994,10 @@ export default function App({
     )
       useControlStation();
     else if (live.current.shopHere) openServicePanel(live.current.shopHere);
-    else if (live.current.storageId)
+    else if (live.current.storageId) {
+      if (current) lookAtFactory(current);
       gui.current?.openContainer(live.current.storageId);
-    else if (live.current.stationFixture) {
+    } else if (live.current.stationFixture) {
       fixture.current = live.current.stationFixture;
       setServicePanel(fixture.current.service);
       gui.current?.invalidate();
@@ -3966,6 +4004,16 @@ export default function App({
               ),
             }
           : undefined,
+      interiorScope:
+        deliverInterior && c
+          ? interiorScopeFor({
+              rows: c.db.ownInteriorVisibility.iter(),
+              characterId: actor?.id,
+              visit: constructionVisit,
+              ownedVesselId,
+              guest: !!passengerVisit,
+            })
+          : undefined,
       furnishings:
         deliverInterior && constructionInstance
           ? {
@@ -4275,6 +4323,7 @@ export default function App({
         deliverInterior && ready && c && stationVisit
           ? [...c.db.visibleDrones.iter()]
           : undefined,
+      factoryLines: deliverInterior && ready ? factoryLines : undefined,
       arenaBoard:
         c && stationVisit ? [...c.db.arenaBoard.iter()][0] : undefined,
       medkitUses,

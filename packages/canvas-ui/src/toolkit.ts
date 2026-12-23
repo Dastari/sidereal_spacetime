@@ -1,8 +1,5 @@
 import { canvasFont, loadCanvasFonts, type CanvasTypeface } from "./typography";
-import { Viewport } from "@babylonjs/core/Maths/math.viewport";
-import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
-import { Layer } from "@babylonjs/core/Layers/layer";
-import type { Scene } from "@babylonjs/core/scene";
+import type { Layer } from "@babylonjs/core/Layers/layer";
 import { contains, type Rect } from "./layout";
 import { createPadInput, padKey, type PadCommand } from "./gamepad";
 import { gameCursors } from "./cursors";
@@ -481,14 +478,21 @@ export function isEditableTarget(target: EventTarget | null) {
     ["INPUT", "TEXTAREA", "SELECT"].includes(element.tagName)
   );
 }
+interface SurfaceTexture {
+  getContext: () => unknown;
+  scaleTo: (width: number, height: number) => void;
+  update: (invertY?: boolean) => void;
+  dispose: () => void;
+  hasAlpha: boolean;
+}
+/** Where an interface is painted instead of straight on its canvas; see
+ * `sceneSurface`. */
+export type CanvasSurface = (
+  paint: () => void,
+  dispose: () => void,
+) => { texture: SurfaceTexture; layer: Layer; stop(): void };
 export class CanvasUI {
-  readonly texture: {
-    getContext: () => unknown;
-    scaleTo: (width: number, height: number) => void;
-    update: (invertY?: boolean) => void;
-    dispose: () => void;
-    hasAlpha: boolean;
-  };
+  readonly texture: SurfaceTexture;
   readonly layer?: Layer;
   readonly ctx: CanvasRenderingContext2D;
   width = 1;
@@ -1026,7 +1030,7 @@ export class CanvasUI {
   private backingWidth = 1;
   private backingHeight = 1;
   private disposed = false;
-  private observer;
+  private readonly surface?: ReturnType<CanvasSurface>;
   private rasterFrame = 0;
   private defaultLabel: string;
   private lastAriaLabel?: string;
@@ -1044,40 +1048,20 @@ export class CanvasUI {
   private readonly scopedInput: boolean;
   constructor(
     readonly canvas: HTMLCanvasElement,
-    private readonly scene?: Scene,
+    surface?: CanvasSurface,
     options: { label?: string; scopedInput?: boolean } = {},
   ) {
     this.scopedInput = !!options.scopedInput;
     this.defaultLabel =
       options.label ??
       "Sidereal game. WASD moves. Shift sprints on deck. Tab changes view. E uses the control seat. Escape opens the console. F6 focuses interface controls.";
-    if (scene) {
-      const texture = new DynamicTexture(
-        "game-interface",
-        { width: 1, height: 1 },
-        scene,
-        false,
+    if (surface) {
+      this.surface = surface(
+        () => this.paint(),
+        () => this.dispose(),
       );
-      texture.hasAlpha = true;
-      this.texture = texture;
-      this.layer = new Layer("game-interface", null, scene, false);
-      this.layer.texture = texture;
-      this.layer.applyPostProcess = false;
-      let previousViewport = scene.getEngine().currentViewport;
-      this.layer.onBeforeRenderObservable.add(() => {
-        previousViewport = scene.getEngine().currentViewport;
-        scene.getEngine().setViewport(new Viewport(0, 0, 1, 1));
-      });
-      this.layer.onAfterRenderObservable.add(() => {
-        if (previousViewport) scene.getEngine().setViewport(previousViewport);
-      });
-      // The scene's before-render hook still holds the previous camera transform.
-      // This hook runs after the displayed camera's view/projection is installed.
-      this.observer = scene.onBeforeCameraRenderObservable.add(() =>
-        this.paint(),
-      );
-      scene.doNotHandleCursors = true;
-      scene.onDisposeObservable.add(() => this.dispose());
+      this.texture = this.surface.texture;
+      this.layer = this.surface.layer;
     } else {
       // Entry/error screens use the exact painter without requiring a working3D GPU.
       const context = canvas.getContext("2d");
@@ -3190,7 +3174,7 @@ export class CanvasUI {
     this.disposed = true;
     this.measureCache?.clear();
     this.clipboardRequest++;
-    this.scene?.onBeforeCameraRenderObservable.remove(this.observer ?? null);
+    this.surface?.stop();
     if (this.rasterFrame) cancelAnimationFrame(this.rasterFrame);
     this.canvas.removeEventListener("pointerdown", this.down, true);
     this.canvas.removeEventListener("pointermove", this.move, true);

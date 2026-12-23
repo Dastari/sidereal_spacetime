@@ -24,7 +24,8 @@ import {
   signFontMetrics,
   signTextWidth,
 } from "@sidereal/content/station-sign-text";
-import { stationSignShadows } from "./station-sign-shadow";
+import { stationSignShadows, tallShadows } from "./station-sign-shadow";
+import { wallPrintsOf } from "./station-wall-signs";
 import type { StationFurnish } from "@sidereal/content/station-furnish";
 import { stationFixtureSize } from "./station-structure";
 
@@ -505,6 +506,8 @@ export function stationFloor(
     plan.doors.some(
       (d) =>
         (d.a === room.id || d.b === room.id) &&
+        // The low leaf of a closed door hides as much as the wall.
+        d.kind === "arch" &&
         d.axis === "x" &&
         d.at[1] === room.rect[1] &&
         x0 > d.at[0] - d.width / 2 &&
@@ -608,6 +611,14 @@ export function stationFloor(
       shadows.filter((s) => inRoom(room, s)).map((s) => s.rect),
     ]),
   );
+  const behindTall = new Map<string, ReturnType<typeof tallShadows>>();
+  // Worked out for a camera that looks north.
+  const tall = lay === 1 ? [] : tallShadows(plan, furnish);
+  for (const room of rooms)
+    behindTall.set(
+      room.id,
+      tall.filter((s) => inRoom(room, s)),
+    );
   type Wish = Omit<
     FloorPrint,
     "at" | "width" | "depth" | "scale" | "wing" | "deck" | "field" | "laid"
@@ -624,7 +635,21 @@ export function stationFloor(
    * then the same for each shorter version of the print. `spots` gets the size
    * of the print across and along the reader's way.
    */
-  const place = (
+  const place = (wish: Wish, ...rest: Rest) => {
+    const print = placeOpen(wish, ...rest) ?? placeAt([2], wish, ...rest);
+    if (!print) missing.push(wish.id);
+    return print;
+  };
+  /** Not behind a lift, nor behind the low wall. */
+  const placeOpen = (wish: Wish, ...rest: Rest) =>
+    placeAt([0, 1], wish, ...rest);
+  type Rest = [
+    spots: (size: [number, number]) => StationPoint[],
+    scales: readonly number[],
+    ...shorter: Shorter[],
+  ];
+  const placeAt = (
+    tries: readonly (0 | 1 | 2)[],
     wish: Wish,
     spots: (size: [number, number]) => StationPoint[],
     scales: readonly number[],
@@ -638,27 +663,27 @@ export function stationFloor(
       if (!list) known.set(key, (list = spots(size).map((at) => ({ at }))));
       return list;
     };
-    for (const hidden of [false, true])
-      for (const { drop = [], name = wish.name, scales: sizes } of [
-        { scales },
-        ...shorter,
-      ] as Shorter[]) {
-        const less = { ...wish, name };
-        for (const key of drop) delete less[key];
+    for (const { drop = [], name = wish.name, scales: sizes } of [
+      { scales },
+      ...shorter,
+    ] as Shorter[]) {
+      const less = { ...wish, name };
+      for (const key of drop) delete less[key];
+      // Behind something tall before fewer words.
+      for (const worse of tries)
         // A narrower field, or none, before a smaller or shorter print.
         for (const field of hasField(wish) ? [FLOOR_FIELD_M, 0.2, 0] : [0]) {
-          const print = placeOne(less, once, sizes, hidden, field);
+          const print = placeOne(less, once, sizes, worse, field);
           if (print) return print;
         }
-      }
-    missing.push(wish.id);
+    }
     return undefined;
   };
   const placeOne = (
     wish: Wish,
     spots: (size: [number, number]) => Spot[],
     scales: readonly number[],
-    hidden: boolean,
+    worse: 0 | 1 | 2,
     field: number,
   ) => {
     const room = roomById.get(wish.room)!;
@@ -681,7 +706,7 @@ export function stationFloor(
           box[2] - field,
           box[3] - field,
         ];
-        if (!free(room, box, hidden)) {
+        if (!free(room, box, worse === 2)) {
           spot.bad = !free(room, words, true);
           continue;
         }
@@ -689,6 +714,16 @@ export function stationFloor(
           spot.bad = true;
           continue;
         }
+        if (
+          worse < 2 &&
+          behindTall.get(room.id)!.some(
+            ({ rect, link, low }) =>
+              // The ways are laid for the walk: only what is high moves them.
+              (link || (!worse && !(low && wish.kind === "way"))) &&
+              hit(words, rect),
+          )
+        )
+          continue;
         take({ wing: room.wing, deck: room.deck, rect: box });
         const { wing, deck } = room;
         const print = {
@@ -1013,6 +1048,8 @@ export function stationFloor(
   }
 
   // The same code outside each door, for people going past.
+  /** A board on the low wall in front of the player hides the floor behind it. */
+  const front = (d: StationDoorSign) => Number(d.facing === 2);
   const nameDoor = (door: StationDoorSign) => {
     const from = roomById.get(door.from)!;
     const staff = door.access === "staff";
@@ -1038,43 +1075,40 @@ export function stationFloor(
           { drop: ["code"], scales: [1, 0.85, 0.77] },
           { drop: ["code"], name: shortRoom(to.name), scales: [0.85, 0.77] },
         ];
-    const near = place(
-      wish,
-      ahead(door.at, back, [1, 6], beside),
-      [0.77],
-      ...less,
-    );
-    // Across the way from the door, with an arrow to it; else the code alone.
-    if (!near && !staff) {
-      missing.length = before;
-      const { code: _, ...name } = wish;
-      const far =
-        place(
+    // From the edge of the floor that the low wall hides, in small steps: two
+    // names may have to share a corner.
+    const near = lay !== 1 && front(door) ? NEAR_WALL_M : 1;
+    const spots = ahead(door.at, back, [near, 6], beside, 0.25);
+    const { code: _, ...name } = wish;
+    const print = staff
+      ? place(wish, spots, [0.77])
+      : (placeOpen(wish, spots, [0.77], ...less) ??
+        // Across the way from the door, with an arrow to it.
+        placeOpen(
           { ...name, arrow: 0 },
           ahead(door.at, back, [1, 10], door.width / 2 + 1),
           [1, 0.85, 0.77],
           { name: shortRoom(to.name), scales: [0.85, 0.77] },
         ) ??
-        place(wish, ahead(door.at, back, [1, 6], beside), [], {
-          drop: ["name"],
-          scales: [0.77, 0.6],
-        });
-      if (far) missing.length = before;
-      else missing.length = before + 1;
-    }
+        placeAt([2], wish, spots, [0.77], ...less) ??
+        // Else the code alone.
+        place(wish, spots, [], { drop: ["name"], scales: [0.77, 0.6] }));
     // Staff doors carry their own sign; the floor one is a bonus.
-    if (staff || !ways.rooms.has(door.from)) missing.length = before;
+    if (print || staff || !ways.rooms.has(door.from)) missing.length = before;
   };
   // Those with the fewest places first: shops stand close together, and a door in
   // a side wall has little floor before it that is as wide as its name.
   const named = doors.filter((d) => d.kind !== "arch" && d.entrance);
   const shop = ({ kind }: StationDoorSign) =>
     kind === "glass" || kind === "counter";
-  // A board on the low wall in front of the player hides the floor behind it.
-  const front = (d: StationDoorSign) => Number(d.facing === 2);
   for (const door of named.filter(shop).sort((a, b) => front(b) - front(a)))
     nameDoor(door);
 
+  const walls = new Set(
+    (lay === 0 ? wallPrintsOf(plan, furnish) : [])
+      .filter((p) => p.kind === "room" && p.facing === 0)
+      .map((p) => p.room),
+  );
   // Code and name in every room, turned to whoever walks in.
   for (const room of rooms) {
     const into = doors.filter((d) => d.to === room.id);
@@ -1097,6 +1131,8 @@ export function stationFloor(
     if (room.kind === "bay") continue;
     const security = /security/i.test(room.name);
     let done = 0;
+    // Its wall says it too, where nothing but the back of a lift is left.
+    const nameRoom = walls.has(room.id) ? placeOpen : place;
     for (const door of wanted) {
       const [x0, y0, x1, y1] = room.rect;
       // Where all words run one way, one print serves people from every side.
@@ -1113,7 +1149,7 @@ export function stationFloor(
       const deep = door.axis === "x" ? y1 - y0 : x1 - x0,
         wide = door.axis === "x" ? x1 - x0 : y1 - y0;
       const before = missing.length;
-      const print = place(
+      const print = nameRoom(
         {
           id: `room/${room.id}/${door.facing}`,
           kind: "room",
@@ -1146,7 +1182,12 @@ export function stationFloor(
   const side = (d: StationDoorSign) => Number(d.facing % 2 !== lay);
   for (const door of named
     .filter((d) => !shop(d))
-    .sort((a, b) => (lay === undefined ? 0 : side(b) - side(a))))
+    // First those in the low wall: the floor just behind it is hidden.
+    .sort(
+      (a, b) =>
+        (lay === 0 ? front(b) - front(a) : 0) ||
+        (lay === undefined ? 0 : side(b) - side(a)),
+    ))
     nameDoor(door);
   // Repeats of the names go where there is still room.
   for (const stop of stops) if (!stop.must) wayPrint(stop);

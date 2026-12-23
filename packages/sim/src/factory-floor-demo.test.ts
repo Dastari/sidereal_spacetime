@@ -4,8 +4,22 @@ import {
   type Bill,
 } from "@sidereal/content/manufacturing";
 import { connectionNotices, FloorIndex } from "./conveyor-layout";
-import { census, floorReport, stepFloor, type Floor } from "./factory-floor";
-import { firstChain, patternFloor } from "./factory-floor-demo";
+import {
+  census,
+  createFloor,
+  floorReport,
+  stepFloor,
+  type Floor,
+} from "./factory-floor";
+import {
+  emptyBin,
+  emptyLayout,
+  firstChain,
+  fixtures,
+  lay,
+  patternFloor,
+  stockBin,
+} from "./factory-floor-demo";
 
 const catalog = manufacturingCatalog();
 /** Follow every finished batch, so stock may change only by whole recipes. */
@@ -107,4 +121,62 @@ test("every belt pattern delivers, and nothing is lost on the way", () => {
   const speed =
     Object.values(bins.out70.stock).reduce((a, b) => a + b, 0) / 120;
   expect(speed).toBeGreaterThan(2);
+});
+
+/** Crate, belt, small machine, belt, crate. */
+function smallLine(
+  facility: "smelter" | "fabricator_sm",
+  target: string,
+  stock: Bill,
+  lanes: string[][],
+  belts = true,
+) {
+  const half = facility === "smelter" ? 1.5 : 1;
+  let f = emptyLayout(20, 8);
+  f.machines = [
+    { id: "m", facility, size: "sm", x: 8 + half, y: 4.5, turns: 0 },
+  ];
+  f.stores = [
+    { id: "in", x: 2, y: 5, turns: 0 },
+    { id: "out", x: 17, y: 5, turns: 0 },
+  ];
+  fixtures(f);
+  if (belts) f = lay(f, "in", [3, 4], [7, 4]);
+  if (belts) f = lay(f, "out", [8 + half * 2, 4], [15, 4]);
+  return createFloor(
+    catalog,
+    f,
+    { m: target },
+    { in: stockBin(stock, lanes), out: emptyBin() },
+  );
+}
+test("a small machine works between two belts, and takes goods by hand as well", () => {
+  const floor = smallLine("smelter", "iron-ingot", { "iron-ore": 60 }, [
+    ["iron-ore"],
+  ]);
+  expect(connectionNotices(new FloorIndex(floor.state.layout))).toEqual([]);
+  runChecked(floor, 30);
+  // Somebody fills up the slot while the belt runs.
+  const { m } = floor.state.plants;
+  m.input["iron-ore"] = (m.input["iron-ore"] ?? 0) + 20;
+  runChecked(floor, 150);
+  expect(floor.state.bins.out.stock).toEqual({ "iron-ingot": 64 });
+});
+test("a small machine takes the parts of a recipe in any order from one belt", () => {
+  const { inputs } = catalog.get("bearing")!.recipe!;
+  expect(Object.keys(inputs).length).toBeGreaterThan(1);
+  const parts = Object.keys(inputs);
+  for (const order of [parts, [...parts].reverse()]) {
+    const stock = Object.fromEntries(parts.map((id) => [id, inputs[id] * 6]));
+    const floor = smallLine("fabricator_sm", "bearing", stock, [order]);
+    const made = runChecked(floor, 240);
+    expect(made.bearing).toBe(6 * catalog.get("bearing")!.recipe!.output);
+  }
+});
+test("a small machine without belts works from its hand slots alone", () => {
+  const floor = smallLine("smelter", "iron-ingot", {}, [["iron-ore"]], false);
+  const { m } = floor.state.plants;
+  m.input = { "iron-ore": 20 };
+  runChecked(floor, 60);
+  expect(m.output).toEqual({ "iron-ingot": 16 });
 });

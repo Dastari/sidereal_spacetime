@@ -67,6 +67,7 @@ type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "sender" | "db">;
 type Db = Context["db"];
 type CharacterRow = NonNullable<ReturnType<Db["character"]["id"]["find"]>>;
+type CargoRow = NonNullable<ReturnType<Db["shipCargoContainer"]["id"]["find"]>>;
 type ContainerRow = NonNullable<
   ReturnType<Db["inventoryContainer"]["id"]["find"]>
 >;
@@ -679,6 +680,85 @@ function effectiveCargoRevision(
 }
 
 /** Relocate or rotate an existing cargo container, preserving its UUID and contents. */
+/** Where a crate stands now, in its own row and in those of its storage. */
+function writeCargoPlace(
+  ctx: Context,
+  row: CargoRow,
+  projected: ReturnType<typeof resolveShipLocalCargoPlacement>,
+) {
+  ctx.db.shipCargoContainer.id.update(row);
+  const backing = ctx.db.inventoryContainer.id.find(row.id);
+  if (backing)
+    ctx.db.inventoryContainer.id.update({
+      ...backing,
+      localX: projected.centreM[0],
+      localY: projected.centreM[1],
+    });
+  const scope = ctx.db.inventoryContainerScope?.containerId.find(row.id);
+  if (scope)
+    ctx.db.inventoryContainerScope.containerId.update({
+      ...scope,
+      deckId: row.deckId,
+      instanceRevision: projected.instanceRevision,
+      accessX: projected.accessPointM[0],
+      accessY: projected.accessPointM[1],
+      accessZ: projected.accessPointM[2],
+      revision: row.revision,
+    });
+}
+
+/** The server moves these crates of one deck together by whole half metres of the
+ * plan, stacks as they are, under the rules of a crate that a person moves. */
+export function shiftCargoContainers(
+  ctx: Context,
+  crates: readonly CargoRow[],
+  [dx, dy]: readonly [number, number],
+) {
+  // First all of them, so that none stands in the way of the next.
+  const moved = crates.map((row) => ({
+    ...row,
+    x: row.x + dx,
+    y: row.y + dy,
+    revision: effectiveCargoRevision(ctx, row.id, row.revision) + 1n,
+    updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+  }));
+  for (const row of moved) ctx.db.shipCargoContainer.id.update(row);
+  // The lower ones first: they carry the others.
+  moved.sort((a, b) => (a.baseZM ?? 0) - (b.baseZM ?? 0));
+  const waiting = new Set(moved.map(({ id }) => id));
+  for (const row of moved) {
+    waiting.delete(row.id);
+    const onDeck = [
+      ...ctx.db.shipCargoContainer.by_ship.filter(row.shipId),
+    ].filter(({ deckId }) => deckId === row.deckId);
+    const check = validateCargoGridPlacement({
+      ...row,
+      containerId: row.id,
+      bounds: deckCargoGridBounds(ctx, row.shipId, row.deckId),
+      existing: onDeck.filter(({ id }) => !waiting.has(id)),
+      deckClearHeightM: deckClearHeightM(ctx, row.deckId),
+    });
+    if (!check.ok) return fail(check.message);
+    if (check.baseZM !== (row.baseZM ?? 0))
+      fail("Something stands where a crate should go");
+    writeCargoPlace(
+      ctx,
+      row,
+      resolveShipLocalCargoPlacement(ctx, {
+        ...check.footprint,
+        containerId: row.id,
+        shipId: row.shipId,
+        deckId: row.deckId,
+        baseZM: check.baseZM,
+        heightM: check.spec.heightM,
+        quarterTurns: row.quarterTurns,
+        existingOnDeck: onDeck,
+      }),
+    );
+    maybeMarkShipFlightDirty(ctx, row.shipId);
+  }
+}
+
 export function moveCargoContainer(ctx: Context, args: MoveCargoContainerArgs) {
   const actor = connectedActor(ctx);
   const request = JSON.stringify([
@@ -744,34 +824,20 @@ export function moveCargoContainer(ctx: Context, args: MoveCargoContainerArgs) {
   });
 
   const nextRevision = currentRevision + 1n;
-  ctx.db.shipCargoContainer.id.update({
-    ...existing,
-    deckId: args.deckId,
-    x: validation.footprint.x,
-    y: validation.footprint.y,
-    baseZM: validation.baseZM,
-    quarterTurns: args.quarterTurns,
-    revision: nextRevision,
-    updatedMicros: now,
-  });
-  const backing = ctx.db.inventoryContainer.id.find(existing.id);
-  if (backing)
-    ctx.db.inventoryContainer.id.update({
-      ...backing,
-      localX: projected.centreM[0],
-      localY: projected.centreM[1],
-    });
-  const scope = ctx.db.inventoryContainerScope?.containerId.find(existing.id);
-  if (scope)
-    ctx.db.inventoryContainerScope.containerId.update({
-      ...scope,
+  writeCargoPlace(
+    ctx,
+    {
+      ...existing,
       deckId: args.deckId,
-      instanceRevision: projected.instanceRevision,
-      accessX: projected.accessPointM[0],
-      accessY: projected.accessPointM[1],
-      accessZ: projected.accessPointM[2],
+      x: validation.footprint.x,
+      y: validation.footprint.y,
+      baseZM: validation.baseZM,
+      quarterTurns: args.quarterTurns,
       revision: nextRevision,
-    });
+      updatedMicros: now,
+    },
+    projected,
+  );
   maybeMarkShipFlightDirty(ctx, existing.shipId);
   writeCargoReceipt(
     ctx,
@@ -793,7 +859,7 @@ interface ResolvedContainerAccess {
   ownerCharacterId: string;
   carried: boolean;
   revision: bigint;
-  cargoRow?: NonNullable<ReturnType<Db["shipCargoContainer"]["id"]["find"]>>;
+  cargoRow?: CargoRow;
   slotCount?: number;
 }
 

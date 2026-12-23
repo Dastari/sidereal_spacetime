@@ -1,14 +1,8 @@
-export const paintChannels = [
-  "suit",
-  "trim",
-  "accent",
-  "insignia",
-  "visor",
-  "light",
-] as const;
+import { GEAR_PAINT_CHANNELS as paintChannels } from "@sidereal/content/gear-schemes";
 
 import type { CrewAppearance } from "@sidereal/render/crew/appearance";
 import type { CanvasUI } from "./toolkit";
+export { paintChannels };
 
 export type GearPaint = Pick<CrewAppearance, (typeof paintChannels)[number]>;
 

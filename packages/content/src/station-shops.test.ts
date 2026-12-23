@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { ARSENAL_PARTS } from "./crew-arsenal";
 import { evaRating } from "./crew-wardrobe";
+import { FACTION_UNIQUES } from "./faction-uniques";
+import { FACTORY_GOODS_IDS } from "./factory-goods";
 import {
   INVENTORY_DEFINITIONS,
   inventoryDefinition,
@@ -131,6 +134,30 @@ describe("station shops", () => {
         .map((o) => o.level),
     );
     expect(levels).toEqual(new Set([1, 10]));
+  });
+  it("neither sells nor buys faction Uniques, issued uniforms and factory goods", () => {
+    const issued = INVENTORY_DEFINITIONS.filter(({ id }) =>
+      Object.entries(ARSENAL_PARTS).some(
+        ([part, { issue }]) =>
+          issue && id === "wardrobe-" + part.replaceAll(".", "-"),
+      ),
+    );
+    expect(issued).toHaveLength(48);
+    expect(FACTION_UNIQUES).toHaveLength(96);
+    const never = [
+      ...issued.map((d) => d.id),
+      ...FACTION_UNIQUES.map((g) => g.id),
+      ...FACTORY_GOODS_IDS,
+    ];
+    for (const { id } of issued)
+      expect(shopGoods(inventoryDefinition(id)!), id).toBeUndefined();
+    for (const shop of STATION_SHOPS) {
+      const sold = new Set(shopOffers(shop).map((o) => o.definitionId));
+      expect(
+        never.filter((id) => sold.has(id)),
+        shop.id,
+      ).toEqual([]);
+    }
   });
   it("keeps fine and legendary pieces off the shelves", () => {
     const ids = STATION_SHOPS.flatMap((s) =>

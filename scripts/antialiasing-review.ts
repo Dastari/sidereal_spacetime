@@ -7,6 +7,7 @@ import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { createAntialiasing } from "../packages/render/src/antialiasing-pipeline";
+import { sceneSurface } from "../packages/canvas-ui/src/scene-surface";
 import { CanvasUI } from "../packages/canvas-ui/src/toolkit";
 import { drawAntialiasingMenu } from "../packages/canvas-ui/src/antialiasing-menu";
 export function createAntialiasingReview(canvas: HTMLCanvasElement) {
@@ -47,7 +48,7 @@ export function createAntialiasingReview(canvas: HTMLCanvasElement) {
   const aa = createAntialiasing(scene, camera, {
     temporalResetIntegrated: true,
   });
-  const ui = new CanvasUI(canvas, scene);
+  const ui = new CanvasUI(canvas, sceneSurface(scene));
   ui.draw = () => {
     drawAntialiasingMenu(
       ui,

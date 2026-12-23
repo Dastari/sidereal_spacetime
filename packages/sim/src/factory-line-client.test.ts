@@ -1,0 +1,69 @@
+import { expect, test } from "vitest";
+import { manufacturingCatalog } from "@sidereal/content/manufacturing";
+import { createFloor } from "./factory-floor";
+import { advanceFloor, saveLine, TICK_MICROS } from "./factory-line";
+import { createLiveLine, type FactoryLineRow } from "./factory-line-client";
+import { LINE_DESIGNS } from "./factory-line-designs";
+
+const catalog = manufacturingCatalog();
+const [design] = LINE_DESIGNS;
+const START = 1_000_000_000n;
+function server() {
+  const floor = createFloor(catalog, design.layout, design.orders, {
+    ore: {
+      stock: { "iron-ore": 1200 },
+      capacity: 1200,
+      lanes: [["iron-ore"], ["iron-ore"]],
+    },
+    goods: { stock: {}, capacity: 1200 },
+  });
+  const row = (): FactoryLineRow => ({
+    id: "l",
+    instanceId: "s",
+    deckId: "s/deck-1",
+    designId: design.id,
+    name: design.name,
+    x: 0,
+    y: 0,
+    layoutJson: JSON.stringify(design.layout),
+    stateJson: saveLine(floor),
+    stockJson: JSON.stringify(
+      Object.fromEntries(
+        Object.entries(floor.state.bins).map(([id, b]) => [
+          id,
+          { stock: b.stock, capacity: b.capacity },
+        ]),
+      ),
+    ),
+    savedMicros: START + BigInt(floor.state.tick) * TICK_MICROS,
+    cratesJson: "{}",
+  });
+  return { floor, row };
+}
+
+test("a window that opens late shows what the server would work out", () => {
+  const { floor, row } = server();
+  const old = row();
+  const later = START + 600_000_000n;
+  const live = createLiveLine(catalog, old, later);
+  advanceFloor(floor, 12000);
+  expect(live.floor.state.bins).toEqual(floor.state.bins);
+  expect(live.floor.state.plants).toEqual(floor.state.plants);
+});
+test("a new save does not make the belts jump, a change does show", () => {
+  const { floor, row } = server();
+  const live = createLiveLine(catalog, row(), START);
+  const drawn = live.floor;
+  for (let ms = 17; ms < 40_000; ms += 17)
+    live.update(row(), START + BigInt(ms) * 1000n);
+  // The server saved a little before the frame that receives it.
+  advanceFloor(floor, 790);
+  const now = START + 39_999_000n + 17_000n;
+  expect(live.update(row(), now)).toBe(false);
+  expect(live.floor).toBe(drawn);
+  expect(live.ahead).toBeGreaterThanOrEqual(0);
+  expect(live.ahead).toBeLessThan(1);
+  floor.state.broken = ["smelter"];
+  expect(live.update({ ...row(), savedMicros: now }, now)).toBe(true);
+  expect(live.floor.state.broken).toEqual(["smelter"]);
+});

@@ -6,6 +6,8 @@ import type {
   EntryStage,
   EntryState,
 } from "@sidereal/canvas-ui/entry";
+// Loaded with the stage; here already, so no test waits for the item catalogues.
+import "./character-roster";
 import { startCanvasClient } from "./canvas-entry";
 
 const harness = vi.hoisted(() => ({
