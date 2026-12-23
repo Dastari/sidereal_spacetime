@@ -12,7 +12,7 @@ def _(p):
             p.box("primary", (x, x + 0.04), (-0.18, 0.22), (0.0, 2.28), 0.008)
         for z in (0.36, 0.96, 1.52, 2.24):
             p.box("primary", (-0.98, 0.98), (-0.19, 0.22), (z - 0.04, z), 0.008)
-        p.box("trim", (-0.96, 0.96), (0.19, 0.22), (0.05, 2.22), 0, shade=0.7, skip="b")
+        p.box("trim", (-0.96, 0.96), (0.185, 0.22), (0.05, 2.22), 0, shade=0.7, skip="b")
         for i in range(4):
             a = -0.93 + i * 0.475
             p.box("primary", (a, a + 0.425), (-0.175, -0.15), (0.05, 0.31), 0.008, 1, 0.9)
@@ -162,6 +162,69 @@ def _(p):
                 panel(p, "secondary", 0.05, 0.16, n - 0.05, 0.78, 0.0, 0.06, 0.026, 0.012, 1.5)
                 bar_lamp(p, 0.08, n - 0.08, 0.115, 0.0, 0.04)
     p.socket("top.1", 0.08, -0.05, 1.0, [0.5, 0.6])
+
+
+def drone_mark(p, x, z, r, slot="accent", y=0.0):
+    """A drone from above: body, four arms and four rings. x, z is the middle, r half of its width."""
+    n = 8 if p.lod else 14
+    for a in (-1, 1):
+        for b in (-1, 1):
+            c = x + a * r * 0.66, z + b * r * 0.66
+            o, i = ring(r * 0.34, n, 0, c), ring(r * 0.21, n, 0, c)
+            for k in range(n):
+                j = (k + 1) % n
+                p.flat(slot, [o[k], o[j], i[j], i[k]], 0, y)
+            t = r * 0.07
+            p.flat(slot, [(x + a * t, z - b * t), (x + a * r * 0.52 + a * t, z + b * r * 0.52 - b * t), (x + a * r * 0.52 - a * t, z + b * r * 0.52 + b * t), (x - a * t, z + b * t)][:: a * b], 0, y - 0.0012)
+    p.flat(slot, octagon(x - r * 0.24, z - r * 0.32, x + r * 0.24, z + r * 0.32, r * 0.1), 0, y - 0.0024)
+
+
+@fitting("console.drone", (1, 0.9, 1.06), "Drone console: raked screen, two sticks, and behind it the lit ring over which the game shows a small drone", "drones")
+def _(p):
+    o = cut_rect((-0.40, 0.40), (-0.24, 0.40), 0.12)
+    p.loft("dark", [(0, o), (0.08, o)], 0.01, 1)
+    p.loft("primary", [(0.07, inset(o, 0.05)), (0.50, inset(o, 0.03)), (0.66, inset(o, -0.03))], 0.024, 2)
+    # Legs of the desk run up its sides as one orange band.
+    with p.pin("cargo:amber"):
+        for s in (-1, 1):
+            p.prism("primary", [(-0.30, 0.0), (-0.06, 0.0), (0.02, 0.44), (0.10, 0.80), (-0.02, 0.86), (-0.42, 0.62), (-0.42, 0.54), (-0.14, 0.50)], s * 0.45 - 0.045, s * 0.45 + 0.045, "x", 0.016, 2)
+    # The desk: a ledge with two sticks, then the screen, raked to the person before it.
+    p.box("metal", (-0.41, 0.41), (-0.42, -0.24), (0.55, 0.61), 0.014, 2, GRAPHITE * 1.6)
+    with p.at(0, -0.30, 0.60, 0, -0.98):
+        p.prism("metal", octagon(-0.41, 0.0, 0.41, 0.46, 0.05), -0.03, 0.05, "y", 0.012, 1, GRAPHITE * 1.2)
+        p.prism("dark", octagon(-0.37, 0.04, 0.37, 0.42, 0.03), -0.036, -0.026, "y", 0.004, 1, 0.7)
+        p.socket("screen", 0, -0.0385, 0.23, [0.72, 0.36])
+    for x in (-0.27, 0.27):
+        p.cylinder("dark", (x, -0.355), 0.045, (0.605, 0.625), 12, 0.004)
+        p.tube("metal", [(x, -0.355, 0.62), (x, -0.365, 0.68)], 0.010, 6, caps=False)
+        with p.pin("cargo:amber"):
+            p.lathe("primary", [(0, 0.672), (0.022, 0.678), (0.026, 0.694), (0.018, 0.708), (0, 0.712)], (x, -0.366), 10)
+    # The ring the small drone floats over, held by two horns.
+    p.lathe("secondary", [(0.24, 0.60), (0.25, 0.78), (0.23, 0.80)], (0, 0.18), 20, shade=1.4)
+    p.lathe("metal", [(0.23, 0.80), (0.215, 0.815), (0.185, 0.815), (0.175, 0.80)], (0, 0.18), 20, shade=0.8)
+    p.flat("dark", ring(0.176, 10 if p.lod else 20, 0, (0, 0.18)), 0, 0, 0.806, "top")
+    n = 10 if p.lod else 20
+    a, b = ring(0.150, n, 0, (0, 0.18)), ring(0.115, n, 0, (0, 0.18))
+    with p.pin("leather"):  # its lamps are orange in every faction, as in the arena
+        for i in range(n):
+            j = (i + 1) % n
+            p.flat("emit_b", [a[i], a[j], b[j], b[i]], 0, 0, 0.8085, "top")
+        p.flat("emit_b", ring(0.045, 8, 0, (0, 0.18)), 0, 0, 0.8085, "top")
+    p.socket("drone", 0, 0.18, 0.80, [0.6, 0.6])
+    with p.pin("cargo:amber"):
+        for s in (-1, 1):
+            with p.at(0, 0.18, 0, s * pi / 2):
+                p.prism("primary", [(-0.25, 0.62), (-0.33, 0.70), (-0.33, 0.94), (-0.27, 1.04), (-0.235, 1.04), (-0.285, 0.92), (-0.285, 0.78), (-0.235, 0.74)], -0.05, 0.05, "x", 0.010, 1)
+    # Its back is what one sees first from the south: the mark of a drone, large, and a lamp line.
+    with p.at(0, 0, 0, pi):
+        panel(p, "secondary", -0.24, 0.14, 0.24, 0.60, -0.372, 0.05, 0.024, 0.012, 1.5)
+        with p.pin("cargo:amber"):
+            drone_mark(p, 0, 0.37, 0.17, "primary", -0.3975)
+        with p.pin("leather"):
+            bar_lamp(p, -0.20, 0.20, 0.105, -0.40, 0.03)
+    p.use(0, -0.85, 0, "use")
+    p.light(0, 0.18, 1.0, "emit_b", 5, 0.2)
+    p.solid((-0.5, -0.45, 0.5, 0.45, 1.05))
 
 
 @fitting("screen.wall.4", (4, 0.2, 2.3), "Wall of screens in a chamfered frame: map in the middle, lists at the sides", "control")

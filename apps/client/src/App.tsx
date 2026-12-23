@@ -5,6 +5,7 @@ import {
   targetIntel,
 } from "./space-selection";
 import { flushSync } from "react-dom";
+import { createSceneHold, RESUME_MS } from "./scene-hold";
 import { observeCrateDrag } from "./furnishing-drag";
 import { useNetworkDiagnostics } from "./network-diagnostics";
 import { flightReading } from "./flight-diagnostics";
@@ -122,6 +123,14 @@ import {
   shopStock,
   shopsInReach,
 } from "./station-shop-service";
+import {
+  contrabandPrompt,
+  createSubstanceClock,
+  openContrabandService,
+  openLawService,
+} from "./contraband-service";
+import { jobObjective } from "./station-jobs";
+import { hasWallet, openWalletService } from "./wallet-service";
 import { openShipReviewService, testShipCount } from "./ship-review-service";
 import { PILOT_LAYOUT } from "@sidereal/content/pilot-layout";
 import { downloads } from "@sidereal/render/asset-downloads";
@@ -225,6 +234,7 @@ import {
   type StationSpot,
   watchNotice,
 } from "./station-arena";
+import { openBuildLineService } from "./build-line";
 import {
   factoryAction,
   lookAtFactory,
@@ -317,6 +327,8 @@ export type GamePresentation = {
   select: (id: string) => Promise<boolean>;
   create: (name: string, look: CrewAppearance) => Promise<boolean>;
   customize: (look: CrewAppearance) => Promise<boolean>;
+  /** In the world the connection dropped, or gave up for good. */
+  outage?: "reconnecting" | "stopped";
   account: () => void;
   service: () => CanvasServiceView | undefined;
   /** Flying, fighting, outside the ship or in a window: no moment for a message. */
@@ -434,7 +446,7 @@ export default function App({
       furnishingCancel.current?.();
       setFurnishingEdit(undefined);
       setPlacementState(undefined);
-      if (name === "cargo") setInterior(true);
+      if (name === "cargo" || name === "build-line") setInterior(true);
       setServicePanel(name);
     },
     [],
@@ -471,11 +483,13 @@ export default function App({
   const wasReady = useRef(false);
   const entryBlocked = useRef(true);
   entryBlocked.current = !enteredWorld;
+  const pausedRef = useRef(false);
   // HUD-only reload label timing (see combat-status.ts).
   const reloadingUntil = useRef(0);
   const reloadSeen = useRef<bigint | undefined>(undefined);
   const medkitClock = useRef(createMedkitClock());
   const effectClock = useRef(createEffectClock());
+  const substanceClock = useRef(createSubstanceClock());
   const [modelStatus, setModelStatus] = useState("Loading vessel"),
     [pending, setPending] = useState(false);
   const connection = useRef<DbConnection | null>(null);
@@ -599,6 +613,7 @@ export default function App({
     reducedFlash,
     bodies: [] as SpaceBodyRow[],
   });
+  const connectionError = useRef("");
   const installedSceneKey = useRef<string | undefined>(undefined);
   const deckViewRestoration = useRef(createDeckViewRestoration());
   const acceptedSceneKey = useRef<string | undefined>(undefined);
@@ -629,15 +644,17 @@ export default function App({
       (s, e) => {
         if (s !== "ready") clearControlsRef.current();
         setStatus(s);
-        if (e) setError(e);
-        else if (s === "ready")
+        if (e) {
+          connectionError.current = e;
+          setError(e);
+        } else if (s === "ready") {
+          const gone = connectionError.current;
           setError((previous) =>
-            previous.startsWith("Account connection ") ||
-            previous === "Reconnecting to your account…" ||
-            previous === "Connection lost."
+            previous === gone || previous === "Connection lost."
               ? ""
               : previous,
           );
+        }
       },
       () => {
         refresh((v) => v + 1);
@@ -657,6 +674,12 @@ export default function App({
     session.current?.authenticate(auth);
   }, [auth?.token]);
   const c = connection.current;
+  // The world and its HUD start with the first accepted rows and then outlive
+  // every drop of the connection: the rows stay until new ones replace them.
+  const worldKey = c?.identity?.toHexString();
+  const startedKey = useRef<string | undefined>(undefined);
+  if (status === "ready") startedKey.current = worldKey;
+  const worldStarted = !!worldKey && startedKey.current === worldKey;
   useEffect(() => {
     if (!c) return;
     const invalidate = () => {
@@ -668,6 +691,18 @@ export default function App({
       invalidate,
       error: setError,
       canvas: () => canvas.current,
+    };
+    /** The deck under the pointer, for placing things on it. */
+    const deck = {
+      canvas: canvas.current,
+      renderer: () =>
+        live.current.canDeck &&
+        live.current.uiState.interior &&
+        !entryBlocked.current &&
+        !loadingRef.current
+          ? (view.current ?? undefined)
+          : undefined,
+      blocked: () => gui.current?.pointerBlocked() ?? true,
     };
     function openService(connection: NonNullable<typeof c>) {
       const shop = shopOfPanel(servicePanel);
@@ -692,26 +727,51 @@ export default function App({
           const drag = cargoDrag.current;
           cargoDrag.current = undefined;
           return openCargoService(connection, closeServicePanel, invalidate, {
+            ...deck,
             drag,
             reject: setError,
-            canvas: canvas.current,
-            renderer: () =>
-              live.current.canDeck &&
-              live.current.uiState.interior &&
-              !entryBlocked.current &&
-              !loadingRef.current
-                ? (view.current ?? undefined)
-                : undefined,
-            blocked: () => gui.current?.pointerBlocked() ?? true,
+            buildLine: () => setServicePanel("build-line"),
             openStorage: (id) => gui.current?.openContainer(id) ?? false,
           });
         }
+        case "build-line":
+          return openBuildLineService(
+            connection,
+            closeServicePanel,
+            invalidate,
+            deck,
+          );
         case "atmosphere":
           return openAtmosphereService(
             connection,
             closeServicePanel,
             invalidate,
           );
+        case "contraband":
+          return openContrabandService(connection, {
+            close: closeServicePanel,
+            invalidate,
+            inventory: () => inventoryView(connection, live.current.ready),
+          });
+        case "law":
+          return openLawService(connection, {
+            close: closeServicePanel,
+            invalidate,
+            inventory: () => inventoryView(connection, live.current.ready),
+            here: () => {
+              const spot = stationSpot.current;
+              return (
+                spot && {
+                  planId: spot.station.planId,
+                  room: hostedStation(spot.station)?.roomAt(
+                    spot.deck,
+                    spot.x,
+                    spot.y,
+                  )?.id,
+                }
+              );
+            },
+          });
         case "station-power":
           return openStationPowerService(
             connection,
@@ -745,6 +805,8 @@ export default function App({
             signOut: () => onSignOutRef.current(),
             invalidate,
           });
+        case "wallet":
+          return openWalletService(connection, closeServicePanel);
         case "station-map":
           return openStationMap({
             spot: () => stationSpot.current,
@@ -783,8 +845,12 @@ export default function App({
           "atmosphere",
           "inventory-operations",
           "cargo",
+          "build-line",
           "drones",
           "machine",
+          "contraband",
+          "law",
+          "wallet",
         ].includes(servicePanel) || !!shopOfPanel(servicePanel),
     };
     invalidate();
@@ -807,6 +873,8 @@ export default function App({
       )
     : undefined;
   useEffect(() => {
+    // Its row is away for a moment when the connection drops. The sky stays.
+    if (!systemScape && worldStarted) return;
     setVistaId(systemScape?.backgroundId ?? DEFAULT_SPACE_VISTA);
   }, [systemScape?.backgroundId]);
   const activeSpaceRegion = useMemo<SpaceRegion | undefined>(
@@ -986,7 +1054,7 @@ export default function App({
   );
   const constructionVisit = constructionScene.visit;
   const constructionInstance = constructionScene.instance;
-  const acceptedInterior = !!(
+  const interiorNow = !!(
     status === "ready" &&
     actor?.connected &&
     !evaBody &&
@@ -1001,9 +1069,13 @@ export default function App({
     json: undefined as string | undefined,
     version: 0,
   });
-  if (sceneDocument.current.json !== constructionInstance?.documentJson) {
+  // Its rows go and come back when a dropped connection is taken up again.
+  if (
+    constructionInstance &&
+    sceneDocument.current.json !== constructionInstance.documentJson
+  ) {
     sceneDocument.current = {
-      json: constructionInstance?.documentJson,
+      json: constructionInstance.documentJson,
       version: sceneDocument.current.version + 1,
     };
   }
@@ -1016,7 +1088,7 @@ export default function App({
       : undefined;
   const evaReturnShipId =
     evaBody && !constructionScene.egress ? ownedVesselId : undefined;
-  const sceneKey = JSON.stringify([
+  const keyNow = JSON.stringify([
     // Token renewal replaces the socket, not the account or accepted geometry.
     // Rebuilding here would download/compile the whole ship on every refresh.
     c?.identity?.toHexString(),
@@ -1027,19 +1099,18 @@ export default function App({
     evaReturnShipId,
     constructionScene.egress?.proofHash,
     constructionScene.egress?.stairId,
-    acceptedInterior,
+    interiorNow,
     stationHere?.stationId,
     stationHere?.planId,
     stationHere?.planRevision,
   ]);
-  const worldKey = c?.identity?.toHexString();
-  const vesselInput = {
+  const vesselNow = {
     ownedVesselId,
     evaReturnShipId,
-    construction: acceptedInterior ? constructionScene.construction : undefined,
+    construction: interiorNow ? constructionScene.construction : undefined,
     constructionEgress: !evaBody ? constructionScene.egress : undefined,
     station:
-      acceptedInterior && stationHere
+      interiorNow && stationHere
         ? {
             id: stationHere.stationId,
             planId: stationHere.planId,
@@ -1049,6 +1120,28 @@ export default function App({
         : undefined,
     authoredFlightEffects: true,
   };
+  // The last picture stands still until the connection and its place are back.
+  const [holdScene] = useState(() =>
+    createSceneHold<{ interior: boolean; vessel: typeof vesselNow }>(),
+  );
+  const {
+    key: sceneKey,
+    scene: { interior: acceptedInterior, vessel: vesselInput },
+    held: paused,
+  } = holdScene(
+    { key: keyNow, scene: { interior: interiorNow, vessel: vesselNow } },
+    {
+      started: worldStarted,
+      ready: status === "ready",
+      now: performance.now(),
+    },
+  );
+  pausedRef.current = paused;
+  useEffect(() => {
+    if (!paused || status !== "ready") return;
+    const timer = setTimeout(() => refresh((v) => v + 1), RESUME_MS + 50);
+    return () => clearTimeout(timer);
+  }, [paused, status]);
   const requestedVessel = useRef({ key: sceneKey, input: vesselInput });
   requestedVessel.current = { key: sceneKey, input: vesselInput };
   if (vesselInput.construction) lastInside.current = vesselInput.construction;
@@ -1057,6 +1150,7 @@ export default function App({
     !worldReady ||
     loadedSceneKey !== sceneKey ||
     status !== "ready" ||
+    paused ||
     // Only on the way in: later the rooms appear round the player.
     (!enteredWorld &&
       !!vesselInput.station &&
@@ -1183,7 +1277,8 @@ export default function App({
   }, [acceptedInterior, sceneKey, loadedSceneKey]);
   useLayoutEffect(() => {
     // Clear a retained scene before the next browser frame on exit or revoked occupancy.
-    if (acceptedInterior && installedSceneKey.current === sceneKey) return;
+    if (paused || (acceptedInterior && installedSceneKey.current === sceneKey))
+      return;
     sceneState.current = {
       ...sceneState.current,
       interior: false,
@@ -1229,8 +1324,8 @@ export default function App({
     allowed: outsideView,
   });
   useLayoutEffect(() => {
-    if (closeOutsideView) setInterior(true);
-  }, [closeOutsideView]);
+    if (closeOutsideView && !paused) setInterior(true);
+  }, [closeOutsideView, paused]);
   useEffect(() => {
     if (!outsideViewHint) return;
     if (outsideView || !acceptedInterior) return setOutsideViewHint(false);
@@ -1338,7 +1433,9 @@ export default function App({
             row.deckId === constructionVisit.deckId,
         )
       : undefined;
+  // In space their row still holds the last place aboard, often beside the seat.
   const nearStation =
+    !evaBody &&
     (!constructionScene.active || authoredFlight.admitted) &&
     !!actor &&
     !!station &&
@@ -1412,12 +1509,24 @@ export default function App({
   const stationNow = stationHere && hostedStation(stationHere);
   const shopHere =
     c && actor && ready && stationVisit && stationNow
-      ? shopPrompt(c, stationNow, {
+      ? (contrabandPrompt(c, {
+          planId: stationNow.plan.id,
+          room: stationNow.roomAt(stationVisit.deck, actor.localX, actor.localY)
+            ?.id,
+        }) ??
+        shopPrompt(c, stationNow, {
           deck: stationVisit.deck,
           x: actor.localX,
           y: actor.localY,
-        })
+        }))
       : undefined;
+  // A find is an arrest: its window opens by itself, and closes when it is over.
+  const lawStage = c && ready ? [...c.db.ownLawCase.iter()][0]?.stage : "";
+  useEffect(() => {
+    if (lawStage === "open" || lawStage === "waiting") openServicePanel("law");
+    else if (lawStage === undefined)
+      setServicePanel((panel) => (panel === "law" ? "" : panel));
+  }, [lawStage, openServicePanel]);
   const stationWays =
     c && actor && stationVisit && stationHere
       ? stationWaysView({
@@ -1860,6 +1969,14 @@ export default function App({
       ? c.db.visibleActiveEffects.iter()
       : undefined,
   );
+  const substanceEffects = substanceClock.current(
+    c && ready && actor?.connected
+      ? [...c.db.ownSubstanceState.iter()].find(
+          (row) => row.characterId === actor.id,
+        )
+      : undefined,
+    ready && !!actor?.connected,
+  );
   const ownVitals =
     c && ready && actor?.connected
       ? [...c.db.ownCharacterVitals.iter()].find(
@@ -1970,6 +2087,9 @@ export default function App({
           ? [{ id: "cargo", label: "Cargo manager" }]
           : []),
         ...(ready ? shopsInReach(c) : []),
+        ...(ready && c && hasWallet(c)
+          ? [{ id: "wallet", label: "Wallet" }]
+          : []),
         ...(acceptedInterior && c && !c.db.ownShipAtmosphere.iter().next().done
           ? [{ id: "atmosphere", label: "Atmosphere" }]
           : []),
@@ -2214,6 +2334,10 @@ export default function App({
           )
         : undefined,
     markerTarget,
+    objective:
+      c && ready && (ship || evaBody)
+        ? jobObjective(c, sharedAdmission?.systemId)
+        : undefined,
     tactical:
       routeScope && actor && sharedAdmission && !evaBody
         ? {
@@ -2492,7 +2616,10 @@ export default function App({
     // A door concerns the person less than drones that are about to shoot.
     stationNotice: onStationWays
       ? ((c && stationVisit && watchNotice(c.db.visibleDrones.iter())) ??
-        stationWays?.notice)
+        stationWays?.notice ??
+        (lawStage === "open" && servicePanel !== "law"
+          ? ({ kind: "case" } as const)
+          : undefined))
       : c && ready && actor?.connected
         ? stationAttackNotice(c.db)
         : undefined,
@@ -2523,7 +2650,10 @@ export default function App({
       medkit,
       repairBays: ready && c ? [...c.db.ownRepairBays.iter()] : [],
     },
-    effects: itemEffects.filter((e) => e.targetId === actor?.id),
+    effects: [
+      ...itemEffects.filter((e) => e.targetId === actor?.id),
+      ...substanceEffects,
+    ],
     status,
     error: cargoFailure(error),
     modelStatus,
@@ -2604,6 +2734,7 @@ export default function App({
     evaAction,
     evaPhase: evaView?.phase,
     evaFrameHeading: 0,
+    evaInShipFrame: false,
     evaSuitMode: "hold",
     evaBeaconAvailable: false,
     shipHeading: 0,
@@ -2655,6 +2786,7 @@ export default function App({
         ? evaBody.localHeading
         : evaBody.heading
       : 0,
+    evaInShipFrame: !!evaView?.local,
     evaSuitMode: evaSuitRow?.mode ?? "hold",
     evaBeaconAvailable:
       !!evaBody && (evaBody.stranded || evaBody.returnEndsMicros > 0n),
@@ -3287,7 +3419,7 @@ export default function App({
     setLoadFailure(undefined);
     setWorldReady(false);
     setShownStation(undefined);
-    if (!ready) return;
+    if (!worldStarted) return;
     // Start the account world once. Its accepted private vessel is installed
     // separately as keyed projections arrive, and revoked without restarting.
 
@@ -4027,7 +4159,8 @@ export default function App({
               loadingRef.current ||
               (gui.current?.pointerBlocked() ?? false),
             isPresentationSuspended: () =>
-              entryBlocked.current && !loadingRef.current,
+              pausedRef.current ||
+              (entryBlocked.current && !loadingRef.current),
             blocksObjectSelection: () =>
               entryBlocked.current ||
               loadingRef.current ||
@@ -4126,7 +4259,7 @@ export default function App({
       if (view.current === ownedView) view.current = null;
       installedSceneKey.current = undefined;
     };
-  }, [worldKey, ready]);
+  }, [worldKey, worldStarted]);
   useLayoutEffect(() => {
     const renderer = view.current;
     if (!renderer) return;
@@ -4220,6 +4353,7 @@ export default function App({
     constructionInstance?.furnishingRevision,
   ]);
   useLayoutEffect(() => {
+    if (paused) return;
     const deliverInterior =
       acceptedInterior && installedSceneKey.current === sceneKey;
     // Bodies in view that are using a medkit, own included.
@@ -4861,6 +4995,12 @@ export default function App({
           mode,
           live.current.evaFrameHeading,
           blocked,
+          (h, v) =>
+            view.current?.screenToDeck(
+              h,
+              v,
+              live.current.evaInShipFrame ? undefined : 0,
+            ) ?? { dx: 0, dy: 0 },
         );
         const { facing, active: facingActive } = steering;
         transmitter.offer(c, steering.intent, false);
@@ -5146,6 +5286,11 @@ export default function App({
         e.preventDefault();
         suitInput.toggle(live.current.evaSuitMode);
         send();
+        return;
+      }
+      if (e.code === "KeyO" && !e.repeat && !seated) {
+        e.preventDefault();
+        view.current?.straightenView();
         return;
       }
       if (e.code === "KeyJ" && !e.repeat && seated) {
@@ -5522,9 +5667,16 @@ export default function App({
   useEffect(() => {
     if (placed) loadProgress.end("join");
   }, [placed]);
-  const worldEntryReportedRef = useRef(false);
+  const outage =
+    !enteredWorld || (ready && !paused)
+      ? undefined
+      : c
+        ? "reconnecting"
+        : "stopped";
+  const worldEntryReportedRef = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
-    if (enteredWorld && worldEntryReportedRef.current) return;
+    const report = enteredWorld ? `world ${outage}` : undefined;
+    if (report && worldEntryReportedRef.current === report) return;
     if (ready) wasReady.current = true;
     // The roster needs no world. It loads behind this screen for the active
     // character, and Play waits for it.
@@ -5559,10 +5711,11 @@ export default function App({
             reconnecting: !ready && wasReady.current,
             cancellable: ready,
           };
-    worldEntryReportedRef.current = enteredWorld;
-    canvasElement.inert = state.kind !== "world";
+    worldEntryReportedRef.current = report;
+    canvasElement.inert = state.kind !== "world" || !!outage;
     onPresentation({
       state,
+      outage,
       account: () => setServicePanel("account"),
       service: () => serviceDisplay.current,
       busy: () =>
@@ -5605,6 +5758,7 @@ export default function App({
     entryBusy,
     entering,
     enteredWorld,
+    outage,
     ready,
     revision,
     sharedAdmission,

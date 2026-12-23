@@ -11,6 +11,8 @@ export type BearingMarker = {
   distance: number;
   /** A name under the range, for a place that explains itself by it. */
   label?: string;
+  /** What to do there, one short line each, under the range. */
+  lines?: readonly string[];
 };
 export const markerColors = {
   waypoint: "#ffc654",
@@ -30,25 +32,29 @@ export function rangeLabel(m: number) {
 const HALF = 40,
   ABOVE = 20,
   BELOW = 24,
-  NAME = 20;
+  NAME = 20,
+  LINE_HALF = 92;
+type Texts = Pick<BearingMarker, "label" | "lines">;
+const halfOf = (p: Texts) => (p.lines?.length ? LINE_HALF : HALF);
+const belowOf = (p: Texts) =>
+  BELOW + NAME * ((p.label ? 1 : 0) + (p.lines?.length ?? 0));
 /** Where a marker with its range is painted. */
 export const markerBounds = ({
   x,
   y,
-  label,
-}: {
+  ...texts
+}: Texts & {
   x: number;
   y: number;
-  label?: string;
 }): Rect => ({
-  x: x - HALF,
+  x: x - halfOf(texts),
   y: y - ABOVE,
-  w: HALF * 2,
-  h: ABOVE + BELOW + (label ? NAME : 0),
+  w: halfOf(texts) * 2,
+  h: ABOVE + belowOf(texts),
 });
-const covers = (r: Rect, x: number, y: number, below: number) =>
-  x + HALF > r.x &&
-  x - HALF < r.x + r.w &&
+const covers = (r: Rect, x: number, y: number, below: number, half: number) =>
+  x + half > r.x &&
+  x - half < r.x + r.w &&
   y + below > r.y &&
   y - ABOVE < r.y + r.h;
 /** The nearest height at which a marker at `x` is clear of every panel. */
@@ -58,15 +64,16 @@ function clearHeight(
   h: number,
   avoid: readonly Rect[],
   below: number,
+  half: number,
 ) {
-  if (!avoid.some((r) => covers(r, x, y, below))) return y;
+  if (!avoid.some((r) => covers(r, x, y, below, half))) return y;
   const free = avoid
     .flatMap((r) => [r.y - below - 6, r.y + r.h + ABOVE + 6])
     .filter(
       (at) =>
         at >= 24 &&
         at <= h - below &&
-        !avoid.some((r) => covers(r, x, at, below)),
+        !avoid.some((r) => covers(r, x, at, below, half)),
     );
   return free.reduce(
     (best, at) => (Math.abs(at - y) < Math.abs(best - y) ? at : best),
@@ -92,8 +99,10 @@ export function edgeLayout<T extends BearingMarker>(
       (!p.dx && !p.dy)
     )
       continue;
-    const below = BELOW + (p.label ? NAME : 0),
-      apart = p.label || placed.some((q) => q.label) ? 66 : 46;
+    const below = belowOf(p),
+      half = halfOf(p),
+      apart = Math.max(below, ...placed.map(belowOf)) + ABOVE + 2;
+    const beside = (q: Texts) => half + halfOf(q) + 8;
     const t = 1 / Math.max(Math.abs(p.dx) / a, Math.abs(p.dy) / b);
     let x = w / 2 + t * p.dx,
       y = h / 2 + t * p.dy;
@@ -118,18 +127,27 @@ export function edgeLayout<T extends BearingMarker>(
     for (
       let n = 0;
       n < placed.length &&
-      placed.some((q) => Math.abs(q.x - x) < 88 && Math.abs(q.y - y) < apart);
+      placed.some(
+        (q) => Math.abs(q.x - x) < beside(q) && Math.abs(q.y - y) < apart,
+      );
       n++
     ) {
       if (side) y += y < h / 2 ? apart + 1 : -apart - 1;
-      else x += x < w / 2 ? 90 : -90;
+      else x += (x < w / 2 ? 1 : -1) * (half * 2 + 10);
     }
-    x = Math.max(44, Math.min(w - 44, x));
+    x = Math.max(half + 4, Math.min(w - half - 4, x));
     y = Math.max(24, Math.min(h - below, y));
     placed.push({
       ...p,
       x,
-      y: clearHeight(x, y, h, [...avoid, ...placed.map(markerBounds)], below),
+      y: clearHeight(
+        x,
+        y,
+        h,
+        [...avoid, ...placed.map(markerBounds)],
+        below,
+        half,
+      ),
     });
   }
   return placed;
@@ -192,7 +210,26 @@ export function drawMarker(
   c.stroke();
   c.restore();
   drawValueTag(ui, rangeLabel(p.distance), x, y + 6, color);
-  if (!p.label) return;
-  const w = Math.min(HALF * 2 - 4, textWidth(ui, p.label, 13));
-  ui.text(p.label, x - w / 2, y + 6 + NAME, 13, color, w + 1);
+  if (p.label) {
+    const w = Math.min(HALF * 2 - 4, textWidth(ui, p.label, 13));
+    ui.text(p.label, x - w / 2, y + 6 + NAME, 13, color, w + 1);
+  }
+  drawMarkerLines(ui, p, x, y + 6 + (p.label ? NAME * 2 : NAME));
+}
+/** What to do at the place, under its range. */
+export function drawMarkerLines(
+  ui: CanvasUI,
+  p: BearingMarker,
+  x: number,
+  y: number,
+) {
+  p.lines?.forEach((line, i) =>
+    drawValueTag(
+      ui,
+      line,
+      x,
+      y + i * NAME,
+      i ? uiTheme.colors.text : markerColors[p.kind],
+    ),
+  );
 }

@@ -113,6 +113,7 @@ export const WIPED_SHIP_TABLES = [
   "factoryWake",
   "factoryLoad",
   "factoryOrder",
+  "factoryBuild",
   // Character presence aboard a ship (character rows themselves are preserved)
   "constructionLocation",
   "evaBody",

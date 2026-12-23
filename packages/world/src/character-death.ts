@@ -37,6 +37,7 @@ import { createConstructionStandingSupport } from "./construction-standing-suppo
 import { evaReturnAboard, restoreEvaSuitOnRespawn } from "./eva";
 import { recordLifecycleEvent } from "./lifecycle";
 import { spawnCorpseSalvage } from "./salvage";
+import { clearSubstance } from "./substances";
 import { releaseTractorBeamForCharacter } from "./tractor-beam";
 import { shipMotionOf } from "./ship-motion";
 
@@ -72,6 +73,7 @@ export function releaseForDeath(
 ) {
   const actor = ctx.db.character.id.find(characterId);
   if (!actor) return;
+  clearSubstance(ctx, characterId);
   if (ctx.db.constructionPilotSeat.characterId.find(characterId))
     recoverConstructionPilotAuthority(ctx, characterId, "death");
   leaveCouch(ctx, characterId, "stand");

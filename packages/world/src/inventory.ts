@@ -10,6 +10,7 @@ import { planBackpackEquip } from "@sidereal/sim/backpack-swap";
 import { prepareGroundDrop } from "./inventory-ground";
 import { createGroundAccess } from "./inventory-ground-access";
 import { retargetGroundPlacement } from "@sidereal/sim/ground-placement";
+import { holdGoods } from "./law-case";
 import { recordItemMove } from "./lifecycle";
 import { itemDefinitions, commitPin } from "./item-definitions";
 import { requireItemLevel } from "./item-gear";
@@ -420,6 +421,9 @@ export function transaction(
   }
   if (state.revision !== args.expectedRevision)
     fail("Inventory revision conflict");
+  // Only the answer to the law itself takes goods out of an open case (#718).
+  const goodsKept =
+    kind === "law-answer" ? undefined : holdGoods(ctx.db, a.actor.id);
   try {
     // Lifecycle events for the items this operation moves carry its receipt as causation.
     apply(Object.assign(a, { causationId: receiptId }));
@@ -429,6 +433,7 @@ export function transaction(
       error instanceof Error ? error.message : "Invalid inventory operation",
     );
   }
+  goodsKept?.();
   synchronizeLegacyInventory(ctx, a.actor.id, a.data);
   const revision = state.revision + 1n;
   ctx.db.inventoryState.characterId.update({ ...state, revision });

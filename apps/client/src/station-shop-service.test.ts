@@ -46,7 +46,10 @@ function world(shopId: string, patch: Record<string, unknown[]> = {}) {
   const buyShopItem = vi.fn(async (_: unknown) => {}),
     sellShopItem = vi.fn(async (_: unknown) => {}),
     claimTestAllowance = vi.fn(async (_: unknown) => {}),
-    loadStationFreight = vi.fn(async (_: unknown) => {});
+    loadStationFreight = vi.fn(async (_: unknown) => {}),
+    takeStationJob = vi.fn(async (_: unknown) => {}),
+    claimStationJob = vi.fn(async (_: unknown) => {}),
+    dropStationJob = vi.fn(async (_: unknown) => {});
   const db = {
     ownActiveCharacter: rows([{ characterId: "me" }]),
     ownCharacters: rows([{ id: "me", connected: true }]),
@@ -57,12 +60,17 @@ function world(shopId: string, patch: Record<string, unknown[]> = {}) {
     ownResaleOffers: rows(),
     ownProgress: rows([{ experience: 0n }]),
     ownStationFreight: rows(),
+    ownLawCase: rows(),
     ownStationBerth: rows(),
     visibleStations: rows([
       { stationId: "s1", planId: "keystone", planRevision: 1 },
     ]),
     visibleStationSections: rows(),
     ownShips: rows([{ id: "wren", name: "Morning Star" }]),
+    ownCurrencies: rows(),
+    ownCurrencyChanges: rows(),
+    ownJobs: rows(),
+    ownFactions: rows(),
     ownCharacterWallet: rows([
       { characterId: "me", credits: 900n, revision: 1n },
     ]),
@@ -76,6 +84,9 @@ function world(shopId: string, patch: Record<string, unknown[]> = {}) {
       sellShopItem,
       claimTestAllowance,
       loadStationFreight,
+      takeStationJob,
+      claimStationJob,
+      dropStationJob,
     },
   } as unknown as DbConnection;
   const invalidate = vi.fn();
@@ -98,6 +109,9 @@ function world(shopId: string, patch: Record<string, unknown[]> = {}) {
     sellShopItem,
     claimTestAllowance,
     loadStationFreight,
+    takeStationJob,
+    claimStationJob,
+    dropStationJob,
     invalidate,
   };
 }
@@ -400,4 +414,41 @@ it("says why a shop serves nobody, in its window and where the player stands", (
       "No power",
       { panel: "shop:weapons", label: expect.stringMatching(/: No power$/) },
     ]);
+});
+
+it("counts Chits at a quartermaster and hands on its job", async () => {
+  const w = world("orion-quartermaster", {
+    ownCurrencies: [
+      { currency: "chits:federation", balance: 85n, earned: 260n },
+    ],
+  });
+  expect(windows.read()).toMatchObject({
+    currency: "chits:federation",
+    balance: 85,
+    faction: { name: "Orion Crest", earned: 260 },
+    jobs: [{ id: "patrol-federation", state: "free", credits: 600, chits: 20 }],
+  });
+  windows.actions.jobs.take("patrol-federation");
+  await settled();
+  expect(w.takeStationJob).toHaveBeenCalledWith({
+    jobId: "patrol-federation",
+    operationId: expect.any(String),
+  });
+  windows.actions.jobs.claim("patrol-federation");
+  await settled();
+  windows.actions.jobs.drop("patrol-federation");
+  await settled();
+  expect(w.claimStationJob).toHaveBeenCalledTimes(1);
+  expect(w.dropStationJob).toHaveBeenCalledWith({ jobId: "patrol-federation" });
+  // An ordinary shop goes on in credits.
+  world("weapons");
+  expect(windows.read()).toMatchObject({ currency: "credits", balance: 900 });
+  expect(windows.read().faction).toBeUndefined();
+});
+it("closes the quartermaster to an enemy of the faction, and no other shop", () => {
+  const ownFactions = [{ id: "federation", hostile: true }];
+  world("orion-quartermaster", { ownFactions });
+  expect(windows.read().closed).toMatch(/at war/);
+  world("weapons", { ownFactions });
+  expect(windows.read().closed).toBeUndefined();
 });

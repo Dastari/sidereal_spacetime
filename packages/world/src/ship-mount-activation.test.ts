@@ -76,7 +76,8 @@ vi.mock("./construction-pilot-authority", () => ({
 }));
 vi.mock("./shared-world-views", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./shared-world-views")>()),
-  spaceObserver: (ctx: any) => ctx.observer,
+  spaceObserver: (ctx: any) =>
+    ctx.observer && { sees: () => true, ...ctx.observer },
   visibleBodyMotion: (ctx: any) => ctx.db.bodies ?? [],
   visibleShipMotion: (ctx: any) => ctx.contacts ?? ctx.db.contacts ?? [],
   visibleShipIds: (ctx: any) =>
@@ -717,6 +718,7 @@ function serviceFixture(prefab = prefabById("rj.m.marauder")!) {
     filter: () => db.stationCommerceReceipt.values.values(),
   };
   db.characterWallet = rows("characterId");
+  db.currencyChange = rows("id");
   db.characterWallet.insert({
     characterId: f.actor.id,
     owner,

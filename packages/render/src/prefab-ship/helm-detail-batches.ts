@@ -8,6 +8,7 @@ import { Constants } from "@babylonjs/core/Engines/constants";
 import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import { moldedLightRig } from "../molded-plastic";
 import { shipBatchesEnabled } from "./ship-palette";
+import { hasShipFinishes } from "./ship-finishes";
 
 // Glow's explicit render list can still need the original surface when a
 // material has no compatible glow proxy (for example an access indicator).
@@ -132,6 +133,8 @@ function compatible(mesh: Mesh, bank: TransformNode) {
     m.roughness === null
   )
     return;
+  // Its finishes are on the vertices, so only meshes with this same material fit.
+  const solid = hasShipFinishes(m);
   const mapped = !!m.albedoTexture;
   if (
     m
@@ -174,11 +177,10 @@ function compatible(mesh: Mesh, bank: TransformNode) {
     m.environmentIntensity,
     m.specularIntensity,
     m.indexOfRefraction,
-    m.clearCoat.isEnabled,
-    m.clearCoat.intensity,
-    m.clearCoat.roughness,
+    m.clearCoat.isEnabled && [m.clearCoat.intensity, m.clearCoat.roughness],
     m.reflectionTexture?.getInternalTexture()?.uniqueId ??
       m.reflectionTexture?.uniqueId,
+    solid && m.uniqueId,
     mapped && [
       m.albedoTexture?.uniqueId,
       m.bumpTexture?.uniqueId,
@@ -196,7 +198,8 @@ function batch(sources: Mesh[]) {
     mask = first.layerMask;
   const materials = sources.map((m) => m.material as PBRMaterial);
   const base = materials[0],
-    mapped = !!base.albedoTexture;
+    mapped = !!base.albedoTexture,
+    keep = mapped || hasShipFinishes(base);
   const mesh = new Mesh("helm-finishes", scene);
   mesh.parent = parent;
   // The light budget can reorder directional and hemispheric receivers
@@ -237,7 +240,7 @@ function batch(sources: Mesh[]) {
       values[j * 4] = tint.r * (color?.[j * 4] ?? 1);
       values[j * 4 + 1] = tint.g * (color?.[j * 4 + 1] ?? 1);
       values[j * 4 + 2] = tint.b * (color?.[j * 4 + 2] ?? 1);
-      values[j * 4 + 3] = 1;
+      values[j * 4 + 3] = hasShipFinishes(base) ? (color?.[j * 4 + 3] ?? 1) : 1;
       uv[j * 2] = (i + 0.5) / sources.length;
       uv[j * 2 + 1] = 0.5;
     }
@@ -250,7 +253,7 @@ function batch(sources: Mesh[]) {
   const move = sources.some((m) => m.metadata.orbitalJoint)
     ? jointVertices(mesh, sources, true)
     : undefined;
-  const finish = mapped ? base : base.clone("helm-finish");
+  const finish = keep ? base : base.clone("helm-finish");
   mesh.material = finish;
   const textures: RawTexture[] = [];
   function texture(data: Float32Array) {
@@ -289,7 +292,7 @@ function batch(sources: Mesh[]) {
     }
     return dirty;
   }
-  if (!mapped) {
+  if (!keep) {
     // Babylon clones restore hot swapping. A previous light layout can have
     // different uniform sizes and shadow samplers after a camera change.
     finish.allowShaderHotSwapping = false;
@@ -381,7 +384,7 @@ function batch(sources: Mesh[]) {
         if (i >= 0) l.includedOnlyMeshes.splice(i, 1);
       }
       mesh.dispose();
-      if (!mapped) finish.dispose();
+      if (!keep) finish.dispose();
       for (const t of textures) t.dispose();
     },
   };

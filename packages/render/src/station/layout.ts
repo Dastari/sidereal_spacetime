@@ -8,6 +8,8 @@ import type {
 } from "@sidereal/sim/station-structure";
 
 /** One straight side of a room, seen from inside: the room is to the left. */
+/** The top of a roof lies this much under the floor of the next deck. */
+export const ROOF_DROP_M = 0.1;
 export interface StationSide {
   /** Unit vector into the room. */
   normal: StationPoint;

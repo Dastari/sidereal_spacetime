@@ -51,6 +51,13 @@ const linen = new Set([
   "x_lounge_can_red",
 ]);
 
+/** Pieces inside a room that take part in its light. Machines do not. */
+const isRoomFitting = (piece: string) =>
+  piece.startsWith("prop.props_") ||
+  piece === "medical.infusion" ||
+  piece.startsWith("module.console.") ||
+  piece === "module.crew-bunk.sm";
+
 export function bindCabinLens(
   mesh: Mesh,
   material: PBRMaterial,
@@ -124,14 +131,10 @@ export function bakeOrbitalDeckLighting(
     const deck = ranges.every(
       (r) => r.role === "floor" && r.piece.startsWith("floor."),
     );
-    const prop = ranges.every(
-      (r) =>
-        r.piece.startsWith("prop.props_") ||
-        r.piece === "medical.infusion" ||
-        r.piece.startsWith("module.console.") ||
-        r.piece === "module.crew-bunk.sm",
-    );
-    if (!wall && !deck && !prop) continue;
+    // Fittings may share a mesh with a machine. Only their part of it is lit.
+    const lit = wall ? ranges : ranges.filter((r) => isRoomFitting(r.piece));
+    if (!deck && !lit.length) continue;
+    const mixed = !deck && lit.length < ranges.length;
     const name = mesh.material?.name ?? "";
     const channel = name.startsWith("emit_a")
       ? "emit_a"
@@ -149,7 +152,7 @@ export function bakeOrbitalDeckLighting(
         linen.has(name) ||
         ["primary", "secondary", "metal", "trim"].includes(name))
     ) {
-      if (shell) cabinSide = new Uint8Array(mesh.getTotalVertices());
+      if (shell || mixed) cabinSide = new Uint8Array(mesh.getTotalVertices());
       targets.push({ mesh, deck, wall, cabinSide });
     }
     // Lenses share the existing bounce shader. Unit visibility means the
@@ -164,7 +167,7 @@ export function bakeOrbitalDeckLighting(
     if (deck && !lens) continue;
     const pos = mesh.getVerticesData("position")!,
       idx = mesh.getIndices()!;
-    for (const r of deck ? [] : ranges) {
+    for (const r of deck ? [] : lit) {
       if (!r.indexCount) continue;
       const plane = planes.get(r.object);
       if (shell && !plane) continue;
@@ -183,7 +186,7 @@ export function bakeOrbitalDeckLighting(
           )
             continue;
           if (cabinSide) cabinSide[idx[j]] = 1;
-        }
+        } else if (mixed && cabinSide) cabinSide[idx[j]] = 1;
         x0 = Math.min(x0, pos[i]);
         x1 = Math.max(x1, pos[i]);
         y0 = Math.min(y0, pos[i + 1]);

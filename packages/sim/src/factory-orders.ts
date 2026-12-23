@@ -1,6 +1,7 @@
 /** What a machine on a line is told to make, how much, and what that asks of the
  * belts and crates around it (#698). Rules only: the server decides who may
  * give an order, and moves the goods that come back. */
+import { STORE } from "@sidereal/content/conveyor";
 import { FACTORY_PROFILES, transportFor } from "@sidereal/content/factory";
 import type { Bill, Product } from "@sidereal/content/industry-core";
 import type { FloorPort } from "./conveyor-layout";
@@ -104,7 +105,8 @@ type Plan = {
   lanes: { store: string; lane: number; product: string }[];
 };
 /** How the belts of a machine would bring the parts of a product, or why they
- * cannot. Each belt carries one kind of goods. */
+ * cannot. Each belt carries one kind of goods. A small machine needs none: what
+ * no belt brings, a person puts in by hand. */
 function planFor(
   { net, state, catalog }: Floor,
   machineId: string,
@@ -117,6 +119,7 @@ function planFor(
     return "This machine cannot make that";
   const nameOf = (id: string) => (catalog.get(id)?.name ?? id).toLowerCase();
   const { bufferUnits } = FACTORY_PROFILES[plant.facility];
+  const byHand = plant.size === "sm";
   if (transportFor(product) !== "belt" || !isItem(product.id))
     return "A belt cannot take that away";
   const parts: string[] = [];
@@ -139,14 +142,17 @@ function planFor(
   const ports = net.sinks
     .filter(({ owner }) => owner === machineId)
     .sort((a, b) => laneOf(a) - laneOf(b));
-  if (parts.length > ports.length)
+  if (parts.length > ports.length && !byHand)
     return `Needs ${parts.length} belts, one for each part`;
   const lanes: Plan["lanes"] = [];
   for (const [i, port] of ports.entries()) {
     if (!parts.length) break;
     const part = parts[i % parts.length];
     const feeds = routes.filter(({ to }) => to.includes(port));
-    if (!feeds.length) return "A belt to this machine starts nowhere";
+    if (!feeds.length) {
+      if (byHand) continue;
+      return "A belt to this machine starts nowhere";
+    }
     for (const { from, to } of feeds) {
       if (from.ownerKind === "machine") {
         if (state.plants[from.owner].target !== part)
@@ -221,6 +227,30 @@ function clearBelts({ net, state, catalog }: Floor): Bill {
   return cleared;
 }
 
+/** What the crates give out, so that each belt brings what its machine needs. */
+function setLanes({ net, state }: Floor, { lanes: wanted }: Plan) {
+  for (const id of new Set(wanted.map(({ store }) => store))) {
+    const lanes = state.bins[id].lanes ?? [];
+    // An outlet without a belt gives nothing, whatever it once offered.
+    state.bins[id].lanes = Array.from({ length: STORE.lanes }, (_, lane) =>
+      net.sources.some((p) => p.owner === id && laneOf(p) === lane)
+        ? (lanes[lane] ?? [])
+        : [],
+    );
+  }
+  for (const { store, lane, product } of wanted)
+    state.bins[store].lanes![lane] = [product];
+}
+/** After belts changed: the crates serve the machines that have work. */
+export function serveOrders(floor: Floor, isItem: (id: string) => boolean) {
+  const { state, catalog } = floor;
+  for (const [id, { target }] of Object.entries(state.plants)) {
+    if (!orderOpen(state.orders?.[id])) continue;
+    const plan = planFor(floor, id, catalog.get(target), isItem);
+    if (typeof plan !== "string") setLanes(floor, plan);
+  }
+}
+
 /** Goods that go back into a crate, because the new order has no use for them. */
 export type Returned = { store?: string; goods: Bill };
 /**
@@ -257,20 +287,9 @@ export function startOrder(
       else delete plant.input[id];
     }
     plant.target = productId;
-    const stores = new Set(plan.lanes.map(({ store }) => store));
-    for (const id of stores) {
-      const { lanes = [] } = state.bins[id];
-      // An outlet without a belt gives nothing, whatever it once offered.
-      state.bins[id].lanes = lanes.map((offer, lane) =>
-        net.sources.some((p) => p.owner === id && laneOf(p) === lane)
-          ? offer
-          : [],
-      );
-    }
-    for (const { store, lane, product } of plan.lanes)
-      state.bins[store].lanes![lane] = [product];
-    for (const [id, n] of Object.entries(clearBelts(floor))) put(goods, id, n);
   }
+  setLanes(floor, plan);
+  for (const [id, n] of Object.entries(clearBelts(floor))) put(goods, id, n);
   state.orders = { ...state.orders, [machineId]: { batches, done: 0 } };
   state.status[machineId] = "idle";
   const store = routesOf(net).find(
@@ -305,4 +324,75 @@ export function changeOrder(
   if (change === "pause") state.status[machineId] = "paused";
   else if (state.status[machineId] === "paused")
     state.status[machineId] = plant.job ? "working" : "idle";
+}
+
+// ------------------------------------------------------------------- by hand
+
+const total = (bill: Bill) =>
+  Object.values(bill).reduce((sum, n) => sum + n, 0);
+/** How much of these goods still fits into the input slot of a small machine.
+ * Zero comes with a reason that a player can read. */
+export function handRoom(
+  { state, catalog }: Floor,
+  machineId: string,
+  productId: string,
+): { room: number; reason?: string } {
+  const plant = state.plants[machineId];
+  if (plant?.size !== "sm") return { room: 0, reason: "No hand slot here" };
+  const inputs = catalog.get(plant.target)?.recipe?.inputs ?? {};
+  if (!inputs[productId])
+    return { room: 0, reason: "Its order has no use for that" };
+  if (Object.keys(plant.input).some((id) => id !== productId))
+    return { room: 0, reason: "Take the other goods out first" };
+  const room =
+    FACTORY_PROFILES[plant.facility].bufferUnits - total(plant.input);
+  return room > 0 ? { room } : { room: 0, reason: "The input slot is full" };
+}
+/** Goods put into the input slot. The caller has asked `handRoom`. */
+export const handLoad = (
+  { state }: Floor,
+  machineId: string,
+  productId: string,
+  units: number,
+) => put(state.plants[machineId].input, productId, units);
+/** What lies in a slot of a small machine, for a person to take. The batch in
+ * the machine stays in it. */
+export function handStock(
+  { state }: Floor,
+  machineId: string,
+  slot: "in" | "out",
+): Bill {
+  const plant = state.plants[machineId];
+  if (plant?.size !== "sm") return {};
+  const goods: Bill = {};
+  for (const bill of slot === "out"
+    ? [plant.output]
+    : [plant.input, plant.staged?.inputs ?? {}])
+    for (const [id, n] of Object.entries(bill)) put(goods, id, n);
+  return goods;
+}
+/** Take goods out of a slot, or change nothing and throw. */
+export function handTake(
+  floor: Floor,
+  machineId: string,
+  slot: "in" | "out",
+  goods: Bill,
+) {
+  const held = handStock(floor, machineId, slot);
+  if (Object.entries(goods).some(([id, n]) => n > (held[id] ?? 0)))
+    throw Error("The machine does not hold that");
+  const plant = floor.state.plants[machineId];
+  for (const [id, wanted] of Object.entries(goods)) {
+    let left = wanted;
+    for (const bill of slot === "out"
+      ? [plant.output]
+      : [plant.input, plant.staged?.inputs ?? {}]) {
+      const n = Math.min(left, bill[id] ?? 0);
+      if (!n) continue;
+      left -= n;
+      bill[id] -= n;
+      if (!bill[id]) delete bill[id];
+    }
+  }
+  if (plant.staged && !total(plant.staged.inputs)) delete plant.staged;
 }

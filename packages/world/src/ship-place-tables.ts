@@ -21,8 +21,8 @@ export const systemPlace = table(
   { name: "system_place" },
   { id: t.string().primaryKey() },
 );
-/** What is within space discovery distance of a ship or station with players on it, as of the
- * last committed step. Ids only, JSON. No row: measure it. */
+/** What is within space discovery distance of a ship with players on it, or in sight of a player
+ * on a station (their character id is the observer), as of the last committed step. Ids only, JSON. No row: measure it. */
 export const spaceContacts = table(
   { name: "space_contacts" },
   {

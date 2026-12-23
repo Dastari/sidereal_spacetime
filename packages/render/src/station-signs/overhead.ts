@@ -21,11 +21,12 @@ import type {
   StationPoint,
   StationRect,
 } from "@sidereal/content/station-plan";
-import type {
-  SignTile,
-  StationDoorSign,
-  StationFacing,
-  StationSign,
+import {
+  SIGN_PAD_M as PAD_M,
+  type SignTile,
+  type StationDoorSign,
+  type StationFacing,
+  type StationSign,
 } from "@sidereal/content/station-wayfinding";
 import { FACING_DIR, type SignFrame } from "@sidereal/sim/station-floor-signs";
 import {
@@ -41,7 +42,6 @@ import {
   SIGN_BOTTOM_M,
   SIGN_FRAME_M,
   SIGN_LEAN,
-  SIGN_PAD_M as PAD_M,
   SIGN_THICK_M as THICK_M,
   signHalfDepth,
   signWallSpan,

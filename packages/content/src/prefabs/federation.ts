@@ -9,6 +9,7 @@ import {
   edge,
   face,
   fixture,
+  lockLogic,
   module,
   opening,
   polygonTiles,
@@ -247,7 +248,7 @@ export const FED_CREST = prefab({
     door("d-eng", [4, 4], [4, 6], "door.sliding"),
     door("d-med", [6, 4], [8, 4]),
     door("d-shop", [10, 4], [12, 4], "door.sliding"),
-    door("d-cargo", [14, 4], [16, 4]),
+    door("d-cargo", [14, 4], [16, 4], "door.blast"),
     door("d-lock", [17, 4], [19, 4], "door.airlock"),
     door("d-q1", [5, 6], [7, 6]),
     door("d-q2", [9, 6], [11, 6]),
@@ -296,6 +297,24 @@ export const FED_CREST = prefab({
     armed("pd", "turret", "MD", [17, 2], "fore", "point-defense.sm"),
     armed("sensor", "fixed", "MD", [1, 7], "fore", "sensor-dish.md"),
   ],
+  logic: lockLogic({
+    cargo: {
+      inner: "d-cargo",
+      outer: "cargo-door",
+      normal: "starboard",
+      hullButton: [16.5, 0],
+      hallButton: [16.5, 4],
+      hallNormal: "port",
+    },
+    personnel: {
+      inner: "d-lock",
+      outer: "lock",
+      normal: "starboard",
+      hullButton: [19.5, 0],
+      hallButton: [19.5, 4],
+      hallNormal: "port",
+    },
+  }),
   markings: { name: "ORION CREST", number: "OC-01", emblem: "planet" },
 });
 
@@ -303,7 +322,8 @@ export const FED_CREST = prefab({
 // Revision 3 (2026-09-29, FLIGHT-IFCS; owner: "The side cannons on the ships need to go"): the
 // port/starboard-boresight fixed roof guns (broadside side cannons) are removed, and two bow quad RCS
 // blocks join the stern pair: with RCS only at the stern the IFCS had no pure yaw couple.
-FED_CREST.revision = 4;
+// Revision 5 (#527): the cargo door and the airlock work; the hold is the cargo lock.
+FED_CREST.revision = 5;
 
 /** Large: cargo-wing frigate with a long spine, XL drives and heavy turrets. */
 export const FED_BASTION = prefab({
@@ -540,7 +560,7 @@ export const FED_MERIDIAN = prefab({
     door("d-eng", [4, 5], [4, 7], "door.sliding"),
     door("d-med", [6, 5], [8, 5]),
     door("d-shop", [10, 5], [12, 5], "door.sliding"),
-    door("d-cargo", [15, 5], [17, 5]),
+    door("d-cargo", [15, 5], [17, 5], "door.blast"),
     door("d-lock", [19, 5], [21, 5], "door.airlock"),
     door("d-q1", [5, 7], [7, 7]),
     door("d-q2", [9, 7], [11, 7]),
@@ -585,8 +605,27 @@ export const FED_MERIDIAN = prefab({
     armed("pd", "turret", "MD", [19, 2], "fore", "point-defense.sm"),
     armed("sensor", "fixed", "MD", [1, 8], "fore", "sensor-dish.md"),
   ],
+  logic: lockLogic({
+    cargo: {
+      inner: "d-cargo",
+      outer: "cargo-door",
+      normal: "starboard",
+      hullButton: [17.5, 0],
+      hallButton: [17.5, 5],
+      hallNormal: "port",
+    },
+    personnel: {
+      inner: "d-lock",
+      outer: "lock",
+      normal: "starboard",
+      hullButton: [21.5, 0],
+      hallButton: [21.5, 5],
+      hallNormal: "port",
+    },
+  }),
   markings: { name: "MERIDIAN", number: "OC-24", emblem: "planet" },
 });
 
 // Revision 2 (2026-09-29): weapons and sensors on roof mount tiles, engines only aft/side.
-FED_MERIDIAN.revision = 3;
+// Revision 4 (#527): the cargo door and the airlock work; the hold is the cargo lock.
+FED_MERIDIAN.revision = 4;

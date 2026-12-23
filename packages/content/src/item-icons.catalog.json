@@ -15,6 +15,11 @@
       "model": "bb1fe90fa36aff8b2b80d36ccb4c2490e5c8d880d7e0118e27a3c6099d5713d9",
       "cells": [4, 2]
     },
+    "item.bilgefire": {
+      "sha256": "bc86b3a7bdd368e79b43705aefdfb856875ca6e29150a09de6d4527ea3c3b9f9",
+      "model": "9c5ec5fac5f3d8d92a2efa5f6d409968a554d82701e22ce94bc0b1d31e8fd55c",
+      "cells": [1, 2]
+    },
     "item.cargo_box": {
       "sha256": "8b9f2655b50dd18ef126d46432dd9405155e633aad8f2a7fc47d91375fed4834",
       "model": "fb1b5add55fedc16ede532bc6142048a7e32bc12c2158bfde291b4216f36ca87",

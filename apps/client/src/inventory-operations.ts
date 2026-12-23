@@ -408,7 +408,8 @@ export function openInventoryOperations(
               refresh = undefined;
               if (!disposed) invalidate();
             }, 250);
-        } else {
+        } else if (effect?.kind === "substance") use("", "Drink it now", false);
+        else {
           const matches = targets.filter((target) =>
             isCompatibleAmmoItem(target.definitionId, item.definitionId),
           );

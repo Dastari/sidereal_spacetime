@@ -135,7 +135,7 @@ const stationMaterials = new Map<
   ReturnType<typeof createStationMaterials>
 >();
 const belts = conveyorMaterials(scene);
-/** One piece out of a file that holds many. The shipyard keeps thousands of
+/** One piece, or one set of pieces, out of a file that holds many. The shipyard keeps thousands of
  * pieces in one file; loading them all would draw them on top of each other. */
 async function onePiece(file: string, name: string) {
   const answer = await fetch(`/assets/${file}`);
@@ -143,10 +143,14 @@ async function onePiece(file: string, name: string) {
   const bytes = new Uint8Array(await answer.arrayBuffer()),
     from = 20 + new DataView(bytes.buffer).getUint32(12, true),
     doc = JSON.parse(new TextDecoder().decode(bytes.subarray(20, from)));
-  const roots = (doc.scenes[doc.scene ?? 0].nodes as number[]).filter(
-    (i) => doc.nodes[i].name === name,
+  const roots = (doc.scenes[doc.scene ?? 0].nodes as number[]).filter((i) =>
+    name.endsWith("*")
+      ? doc.nodes[i].name.startsWith(name.slice(0, -1))
+      : doc.nodes[i].name === name,
   );
-  if (roots.length !== 1) throw Error(`${name}: ${roots.length} in ${file}`);
+  // "bow.arc3.deck.s0.a0.*" puts all pieces of one nose together.
+  if (!roots.length || (roots.length > 1 && !name.endsWith("*")))
+    throw Error(`${name}: ${roots.length} in ${file}`);
   doc.scenes[doc.scene ?? 0].nodes = roots;
   let text = JSON.stringify(doc);
   text += " ".repeat((4 - (new TextEncoder().encode(text).length % 4)) % 4);

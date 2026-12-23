@@ -4,13 +4,16 @@
  * (`apps/client/src/item-effects.ts`).
  */
 import type { ItemEffect } from "@sidereal/content/item-effects";
+import type { SubstancePhase } from "@sidereal/sim/contraband";
 import { drawPlate } from "./kit/display/hud";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { drawText, textWidth } from "./kit/display/text";
 import { palette, type CanvasUI } from "./toolkit";
 
 export interface EffectStatus {
-  effect: ItemEffect;
+  effect: ItemEffect | SubstancePhase;
+  /** What it is called, when that is not the name of the effect. */
+  name?: string;
   /** In `performance.now()` milliseconds. */
   startedAt: number;
   endsAt: number;
@@ -18,11 +21,13 @@ export interface EffectStatus {
   shieldLeft?: number;
 }
 /** A discharge around somebody is seen in the world; what it does to the player is a stun. */
-type Shown = Exclude<ItemEffect, "groundfault">;
+type Shown = Exclude<EffectStatus["effect"], "groundfault">;
 const LOOK: Record<Shown, { icon: KitIcon; color: string; name: string }> = {
   burning: { icon: "flame", color: palette.red, name: "Burning" },
   knockout: { icon: "bolt", color: palette.gold, name: "Stunned" },
   shield: { icon: "shield", color: palette.blue, name: "Shield" },
+  boost: { icon: "trend-up", color: palette.green, name: "Boost" },
+  comedown: { icon: "trend-down", color: palette.gold, name: "Comedown" },
 };
 const HEIGHT = 32,
   GAP = 5;
@@ -48,8 +53,11 @@ export function effectLine(
     label:
       e.effect === "shield" && e.shieldLeft
         ? `${LOOK.shield.name} ${Math.ceil(e.shieldLeft)}`
-        : LOOK[e.effect].name,
-    time: left.toFixed(1) + " s",
+        : (e.name ?? LOOK[e.effect].name),
+    time:
+      left < 60
+        ? left.toFixed(1) + " s"
+        : `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")}`,
     share: Math.min(1, (left * 1000) / Math.max(1, e.endsAt - e.startedAt)),
   };
 }

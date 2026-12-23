@@ -5,6 +5,12 @@ import {
   weaponCalibre,
   weaponMaxWholeShots,
 } from "@sidereal/content/weapon-ammunition";
+import {
+  LAW,
+  substance,
+  type Substance,
+  type SubstanceFigures,
+} from "@sidereal/content/contraband";
 import { provision } from "@sidereal/content/provisions";
 import { shipPart } from "@sidereal/content/ship-part-items";
 import {
@@ -161,6 +167,43 @@ export function itemCategory(d: InventoryDefinition): ItemCategory {
         : "Supplies";
 }
 
+/** Used on oneself with one press; anything else asks for a target first. */
+export const usedAtOnce = (id: string) => {
+  const kind = supplyEffect(id)?.kind;
+  return kind === "heal_self" || kind === "substance";
+};
+const time = (ms: number) =>
+  ms % 60_000
+    ? `${Math.floor(ms / 60_000)} min ${(ms % 60_000) / 1000} s`
+    : `${ms / 60_000} min`;
+/** What one bottle does and what it costs, for the card. */
+function substanceStats(s: Substance): [string, string][] {
+  const words = (f: SubstanceFigures, after: string) =>
+    (
+      [
+        ["Stuns", f.stun, "shorter", "longer"],
+        ["Health returns", f.recovery, "faster", "slower"],
+        ["Reload", f.reload, "faster", "slower"],
+      ] as const
+    ).flatMap(([label, value, better, worse]): [string, string][] =>
+      value
+        ? [
+            [
+              label + after,
+              label === "Health returns" && value <= -100
+                ? "Not at all"
+                : `${Math.abs(value)}% ${value > 0 ? better : worse}`,
+            ],
+          ]
+        : [],
+    );
+  return [
+    ["Boost", time(s.boostMs)],
+    ...words(s.boost, ""),
+    ["Comedown", time(s.comedownMs)],
+    ...words(s.comedown, ", comedown"),
+  ];
+}
 export function supplyEffect(id: string) {
   if (Object.hasOwn(CONSUMABLE_EFFECTS, id)) return CONSUMABLE_EFFECTS[id];
   const refill = ammoRefillSpec(id);
@@ -213,6 +256,9 @@ export function itemDescription(d: InventoryDefinition) {
       WEAPON_CALIBRES[supply.calibreId].label +
       " equipment. One pack refills one magazine."
     );
+  const banned = substance(d.id);
+  if (banned)
+    return `${banned.about} Banned at ${LAW.bannedAt}: the ${LAW.name} takes it away.`;
   const eatable = provision(d.id);
   if (eatable) return eatable.about;
   if (shipPart(d.id))
@@ -263,7 +309,7 @@ export function itemDetails(
 ) {
   const category = itemCategory(d);
   /** Category line of the detail panel: the item's own data where it has a family. */
-  const plain = provision(d.id) ?? shipPart(d.id);
+  const plain = provision(d.id) ?? substance(d.id) ?? shipPart(d.id);
   // The card says "Standard issue" of an item without a roll, so it is no name for a model here.
   const role = d.role === "Standard issue" ? undefined : d.role;
   const label = d.category
@@ -274,42 +320,48 @@ export function itemDetails(
   const effect = supplyEffect(d.id);
   const usable = (!d.category && !plain) || !!weapon || !!effect;
   const description = itemDescription(d);
-  const values: [string, string][] = effect
-    ? [
-        [
-          "Use",
-          effect.kind === "heal_self"
-            ? `Up to +${effect.healAmount} health`
-            : effect.kind === "reload_magazine"
-              ? WEAPON_CALIBRES[effect.calibreId].shortLabel
-              : `Up to +${effect.energyAmount} energy`,
-        ],
-        ...(effect.kind === "heal_self"
-          ? ([
-              ["Time to use", effect.useMs / 1000 + " s"],
-              ["Wait after use", effect.waitMs / 1000 + " s"],
-            ] as [string, string][])
-          : []),
-      ]
-    : d.reservoir
+  const drink = substance(d.id);
+  const values: [string, string][] = drink
+    ? substanceStats(drink)
+    : effect && effect.kind !== "substance"
       ? [
-          ["Reservoir capacity", d.reservoir.capacityLitres + " L"],
-          ["Contents", d.reservoir.liquidType],
+          [
+            "Use",
+            effect.kind === "heal_self"
+              ? `Up to +${effect.healAmount} health`
+              : effect.kind === "reload_magazine"
+                ? WEAPON_CALIBRES[effect.calibreId].shortLabel
+                : `Up to +${effect.energyAmount} energy`,
+          ],
+          ...(effect.kind === "heal_self"
+            ? ([
+                ["Time to use", effect.useMs / 1000 + " s"],
+                ["Wait after use", effect.waitMs / 1000 + " s"],
+              ] as [string, string][])
+            : []),
         ]
-      : (weaponStats(d.id, weapon) ??
-        (plain
-          ? [["Use", "Not yet usable"]]
-          : d.category
-            ? [
-                ["Use", "Not yet usable"],
-                ["Hold", d.twoHanded ? "Two hands" : "One hand"],
-              ]
-            : d.storage
+      : d.reservoir
+        ? [
+            ["Reservoir capacity", d.reservoir.capacityLitres + " L"],
+            ["Contents", d.reservoir.liquidType],
+          ]
+        : (weaponStats(d.id, weapon) ??
+          (plain
+            ? [["Use", "Not yet usable"]]
+            : d.category
               ? [
-                  ["Grid capacity", d.storage.width + " × " + d.storage.height],
-                  ["Payload", d.storage.maxMassKg + " kg"],
+                  ["Use", "Not yet usable"],
+                  ["Hold", d.twoHanded ? "Two hands" : "One hand"],
                 ]
-              : []));
+              : d.storage
+                ? [
+                    [
+                      "Grid capacity",
+                      d.storage.width + " × " + d.storage.height,
+                    ],
+                    ["Payload", d.storage.maxMassKg + " kg"],
+                  ]
+                : []));
   if (!weapon) {
     if (d.equipSlot) values.push(["Equipment slot", d.equipSlot]);
     values.push(["Footprint", d.width + " × " + d.height]);

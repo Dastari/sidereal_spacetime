@@ -10,12 +10,15 @@ import {
   type ShopView,
 } from "@sidereal/canvas-ui/shop-parts";
 import { createShopWindow } from "@sidereal/canvas-ui/shop-window";
+import { LAW } from "@sidereal/content/contraband";
+import { CHIT_FACTIONS, moneyText } from "@sidereal/content/currencies";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import type { ItemQuality } from "@sidereal/content/item-rolls";
 import {
   SHOP_BUY_LIMIT,
+  shopCurrency,
   type ShopOffer,
   shopOffers,
   wareKey,
@@ -45,6 +48,8 @@ import {
 } from "@sidereal/sim/station-structure";
 import { activeCharacter } from "./character-roster";
 import { createOperationId } from "./operation-id";
+import { jobsOf } from "./station-jobs";
+import { atWarWith, purse } from "./wallet-service";
 
 /** The service-panel name of a shop, and back. */
 export const shopPanel = (shopId: string, definitionId = "") =>
@@ -81,6 +86,8 @@ function shutText(
   row: { stationId: string; open: boolean },
   shop: StationShop,
 ): string | undefined {
+  if (shop.faction && atWarWith({ db }, shop.faction))
+    return "No trade while you are at war";
   if (row.open) return undefined;
   const host = [...db.visibleStations.iter()].find(
     (s) => s.stationId === row.stationId,
@@ -119,10 +126,14 @@ export function shopPrompt(
     const wing = plan.wings.find((w) => w.id === layout?.wing);
     if (!layout || !wing || layout.deck !== place.deck) continue;
     const left = shelvesOf(connection, shop.id, now);
+    const earned = purse(connection, shopCurrency(shop))?.earned ?? 0;
     /** What the display holds: the plainest quality that is not sold out. */
     const onShow = (definitionId?: string) =>
       shopOffers(shop).find(
-        (o) => o.definitionId === definitionId && left(o) > 0,
+        (o) =>
+          o.definitionId === definitionId &&
+          left(o) > 0 &&
+          earned >= (o.opensAt ?? 0),
       );
     const found = shopOfferAt(
       layout,
@@ -137,14 +148,14 @@ export function shopPrompt(
     return offer
       ? {
           panel: shopPanel(shop.id, offer.definitionId),
-          label: `Buy ${inventoryDefinition(offer.definitionId)!.name}, ${offer.price} cr`,
+          label: `Buy ${inventoryDefinition(offer.definitionId)!.name}, ${moneyText(shopCurrency(shop), offer.price)}`,
         }
       : {
           panel: shopPanel(shop.id),
           label:
             shop.service === "freight"
               ? "Collect freight"
-              : `Shop at ${shop.name}`,
+              : `Shop at ${shop.faction ? CHIT_FACTIONS[shop.faction].name : shop.name}`,
         };
   }
   return undefined;
@@ -194,24 +205,28 @@ function frontOf(
     (r) => r.shopId === shop.id,
   );
   const actor = activeCharacter(db);
-  const wallet = [...db.ownCharacterWallet.iter()].find(
-    (w) => w.characterId === actor?.id,
-  );
   return {
     row,
     name: shop.name,
     sign: shop.neon.text,
     icon: shopIcon(shop.neon.icon),
     accent: shop.neon.color,
-    credits: wallet ? Number(wallet.credits) : undefined,
+    currency: shopCurrency(shop),
+    balance: purse(connection, shopCurrency(shop))?.balance,
     closed:
       shop.closed ??
+      ([...db.ownLawCase.iter()].some((c) => c.stationId === row?.stationId)
+        ? `Answer the ${LAW.name} first`
+        : undefined) ??
       (row ? shutText(connection, row, shop) : "Too far from the counter"),
     connected: connection.isActive && !!actor?.connected,
   };
 }
 /** One order at a time, and what came of the last one. */
-function createOrders(connection: DbConnection, host: ShopHost) {
+export function createOrders(
+  connection: DbConnection,
+  host: Pick<ShopHost, "invalidate">,
+) {
   let pending = false,
     disposed = false;
   let notice: ShopFront["notice"];
@@ -224,10 +239,8 @@ function createOrders(connection: DbConnection, host: ShopHost) {
       host.invalidate();
       try {
         await send();
-        notice = {
-          text: typeof done === "string" ? done : done(),
-          tone: "success",
-        };
+        const text = typeof done === "string" ? done : done();
+        notice = text ? { text, tone: "success" } : undefined;
       } catch (e) {
         notice = { text: reason(e), tone: "danger" };
       } finally {
@@ -349,8 +362,14 @@ export function openStationShopService(
         price: offer.price,
         left: left(offer),
         level: offer.level,
+        opensAt: offer.opensAt,
         freight: offer.freight,
       })),
+      faction: shop!.faction && {
+        name: CHIT_FACTIONS[shop!.faction].name,
+        earned: purse(connection, shopCurrency(shop!))?.earned ?? 0,
+      },
+      jobs: jobsOf(connection, shopId, (host.now ?? Date.now)()),
       resale: [...db.ownResaleOffers.iter()].flatMap((r) => {
         const definition = itemDefinitionOf(carried.get(r.itemId)) as
           InventoryDefinition | undefined;
@@ -414,6 +433,26 @@ export function openStationShopService(
             operationId: createOperationId(),
           }),
       ),
+    jobs: {
+      take: (jobId: string) =>
+        void order("Patrol taken. The marker shows the first point.", () =>
+          connection.reducers.takeStationJob({
+            jobId,
+            operationId: createOperationId(),
+          }),
+        ),
+      claim: (jobId: string) =>
+        void order("Paid. Thank you for the patrol.", () =>
+          connection.reducers.claimStationJob({
+            jobId,
+            operationId: createOperationId(),
+          }),
+        ),
+      drop: (jobId: string) =>
+        void order("Patrol given up", () =>
+          connection.reducers.dropStationJob({ jobId }),
+        ),
+    },
     allowance: () =>
       void order("Test credits received", () =>
         connection.reducers.claimTestAllowance({

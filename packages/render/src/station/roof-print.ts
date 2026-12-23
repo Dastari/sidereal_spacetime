@@ -3,6 +3,7 @@
 import type { Scene } from "@babylonjs/core/scene";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -18,7 +19,8 @@ import { stationPrintsBesideCodes } from "./roof-fields";
 /** Above the top of a deck: clear of the armour plates under it. */
 const PRINT_UP_M = 0.5;
 
-/** One mesh for each room, so that the number of a hangar goes with its roof. */
+/** One mesh for each room, so that the number of a hangar goes with its roof;
+ * all of them in one for the far version. */
 function build(
   scene: Scene,
   parent: TransformNode,
@@ -38,7 +40,22 @@ function build(
   material.emissiveColor = new Color3(0.92, 0.92, 0.92);
   material.disableDepthWrite = true;
   material.backFaceCulling = false;
-  const meshes = new Map<string, Mesh>();
+  const meshes = new Map<string, Mesh>(),
+    all = new VertexData();
+  Object.assign(all, {
+    positions: [],
+    normals: [],
+    uvs: [],
+    colors: [],
+    indices: [],
+  });
+  const dress = (mesh: Mesh, owner: TransformNode) => {
+    mesh.material = material;
+    mesh.hasVertexAlpha = true;
+    mesh.isPickable = false;
+    mesh.parent = owner;
+    setMeshRole(mesh, "effect");
+  };
   for (const print of prints) {
     const out = new SignQuads(atlas),
       data = new VertexData();
@@ -58,17 +75,33 @@ function build(
     data.applyToMesh(mesh);
     mesh.position.set(x, 0, -y);
     mesh.rotation.y = Math.atan(Math.tan(turn));
-    mesh.material = material;
-    mesh.hasVertexAlpha = true;
-    mesh.isPickable = false;
-    mesh.parent = parent;
-    setMeshRole(mesh, "effect");
+    dress(mesh, parent);
     meshes.set(print.room, mesh);
+    const first = all.positions!.length / 3,
+      own = Matrix.RotationY(mesh.rotation.y).setTranslation(mesh.position);
+    for (let i = 0; i < positions.length; i += 3) {
+      const at = Vector3.TransformCoordinates(
+        Vector3.FromArray(positions, i),
+        own,
+      );
+      (all.positions as number[]).push(at.x, at.y, at.z);
+    }
+    (all.normals as number[]).push(...normals);
+    (all.uvs as number[]).push(...uvs);
+    (all.colors as number[]).push(...colors);
+    (all.indices as number[]).push(...indices.map((i) => first + i));
   }
+  let far: Mesh | undefined;
   return {
     meshes,
+    far(owner: TransformNode) {
+      far = new Mesh("station-exterior:print:far", scene);
+      all.applyToMesh(far);
+      dress(far, owner);
+    },
     dispose() {
       for (const mesh of meshes.values()) mesh.dispose();
+      far?.dispose();
       material.dispose();
       texture.dispose();
     },
@@ -84,12 +117,16 @@ export function createStationRoofPrint(
 ) {
   const prints = stationPrintsBesideCodes(plan);
   let built: ReturnType<typeof build> | undefined,
-    lifted: ReadonlySet<string> = new Set(),
     disposed = false,
-    news = false;
-  const show = () => {
-    for (const [room, mesh] of built?.meshes ?? [])
-      mesh.setEnabled(!lifted.has(room));
+    news = false,
+    far: TransformNode | undefined;
+  /** How much is left of the print of a room, where that is not all of it. */
+  const left = new Map<string, number>();
+  const show = (room: string) => {
+    const mesh = built?.meshes.get(room),
+      part = left.get(room) ?? 1;
+    mesh?.setEnabled(part > 0);
+    if (mesh) mesh.visibility = part || 1;
   };
   const fonts = globalThis.document?.fonts;
   if (fonts && prints.length)
@@ -101,16 +138,22 @@ export function createStationRoofPrint(
         if (disposed) return;
         built = build(scene, parent, plan, elevationM, prints);
         news = true;
-        show();
+        if (far) built.far(far);
+        for (const room of left.keys()) show(room);
       })
       .catch((error: unknown) =>
         console.warn("station roof print unavailable", error),
       );
   return {
-    /** Hangars whose roof is off, with the number on it. */
-    lift(rooms: ReadonlySet<string> = new Set()) {
-      lifted = rooms;
-      show();
+    /** How much of the print of a room is drawn, 0 to 1. A hangar's number goes with its roof. */
+    show(room: string, part: number) {
+      left.set(room, part);
+      show(room);
+    },
+    /** Draws all of it once more, as one mesh that goes with the far version. */
+    showFar(owner: TransformNode) {
+      far = owner;
+      built?.far(owner);
     },
     /** True once after the print has come. */
     sync() {

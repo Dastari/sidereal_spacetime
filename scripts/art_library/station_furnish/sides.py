@@ -85,16 +85,25 @@ def backed(bvh, at, d):
     return normal is not None and normal.dot(d) > 0.02
 
 
-def openings(p, cells=36):
-    """{direction: share of the outline of the piece through which one sees the inside of a face}, and those faces."""
+def wide(bvh, at, d, by=0.004):
+    """False for a slit: a millimetre beside the edge of a surface that planes.py lifted nobody sees."""
+    u = d.orthogonal().normalized() * by
+    v = d.cross(u)
+    hits = [bvh.ray_cast(at + d * 20 + o, -d) for o in (u, -u, v, -v)]
+    return sum(normal is not None and normal.dot(d) < -0.02 for _, normal, _, _ in hits) > 2
+
+
+def openings(p, cells=36, slits=True):
+    """{direction: share of the outline of the piece through which one sees the inside of a face}, and those faces.
+    Without `slits` only what is wider than some millimetres counts."""
     bvh, of = tree(p)
     count, faces = {}, {}
     for d, (at, normal, index, _) in rays(p, bvh, cells):
         row = count.setdefault(tuple(round(c) if abs(c) > 0.9 or c == 0 else (1 if c > 0 else -1) for c in d), [0, 0])
         row[0] += 1
-        # Where two faces touch, for example both sides of a leaf, a ray may meet either. And behind a strap or a
+        # Where two faces touch, for example both sides of a leaf, a ray may meet either (planes.py lifts one of them). And behind a strap or a
         # panel that lies just before a body one sees that body, not a hole.
-        if normal.dot(d) < -0.02 and not any(n.dot(d) > 0.02 for _, n, _, _ in bvh.find_nearest_range(at, 0.0015)) and not backed(bvh, at, d):
+        if normal.dot(d) < -0.02 and not any(n.dot(d) > 0.02 for _, n, _, _ in bvh.find_nearest_range(at, 0.0026)) and not backed(bvh, at, d) and (slits or wide(bvh, at, d)):
             row[1] += 1
             faces[of[index]] = faces.get(of[index], 0) + 1
     return {k: b / a for k, (a, b) in count.items() if b}, faces

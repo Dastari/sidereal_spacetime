@@ -33,6 +33,8 @@ import {
 } from "@sidereal/canvas-ui/machines";
 import { requestImage } from "@sidereal/canvas-ui/service-window";
 import type { DbConnection } from "@sidereal/net";
+import { carriedStacks } from "./carried-goods";
+import { createOperationId } from "./operation-id";
 import type { FixtureAction } from "./station-arena";
 
 const layouts = new Map<string, FactoryLayout>();
@@ -255,10 +257,54 @@ export function openMachineService(
         dismissRefusal: () => (refused = undefined),
       };
       const crates = JSON.parse(row.stockJson) as LineStock;
+      // Whoever may use the cargo of a ship feeds a small machine by hand.
+      const byHand = row.mayUse && plant?.size === "sm";
+      const hand = (
+        what: string,
+        request: (once: {
+          lineId: string;
+          machineId: string;
+          expectedRevision: bigint;
+          operationId: string;
+        }) => Promise<void>,
+      ) =>
+        send(what, async () => {
+          const [mine] = [...connection.db.ownInventoryState.iter()];
+          if (mine)
+            await request({
+              lineId: row.id,
+              machineId: machine,
+              expectedRevision: mine.revision,
+              operationId: createOperationId(),
+            });
+        });
+      const { reducers } = connection;
+      const hands: Omit<MachineActions, "showLine"> = {
+        load: ({ definitionId, quantity }) =>
+          hand("Putting it in", (once) =>
+            reducers.loadFactoryMachine({
+              ...once,
+              productId: definitionId,
+              units: quantity ?? 1,
+            }),
+          ),
+        unload: () =>
+          hand("Taking it out", (once) =>
+            reducers.unloadFactoryMachine({ ...once, slot: "in" }),
+          ),
+        collect: () =>
+          hand("Taking it out", (once) =>
+            reducers.unloadFactoryMachine({ ...once, slot: "out" }),
+          ),
+        dismissRefusal: () => (refused = undefined),
+      };
       return {
         name: row.name,
         machine,
-        actions: row.mayOrder && plant ? actions : undefined,
+        actions:
+          plant && (row.mayOrder || byHand)
+            ? { ...(row.mayOrder && actions), ...(byHand && hands) }
+            : undefined,
         line: line.read(
           Object.fromEntries(
             Object.entries(plants).map(([id, { target }]) => [
@@ -274,7 +320,15 @@ export function openMachineService(
                   recipes,
                   pending,
                   refused,
-                  carried: stacksFor(own, floor, crates),
+                  carried: byHand
+                    ? carriedStacks(connection.db).map((item) => ({
+                        id: item.id,
+                        definitionId: item.definitionId,
+                        quantity: item.quantity,
+                        width: 1,
+                        height: 1,
+                      }))
+                    : stacksFor(own, floor, crates),
                   ...(waits && withDraft(own, set)),
                 }),
               }),

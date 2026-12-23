@@ -1,7 +1,10 @@
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
-import { stationStructure } from "@sidereal/sim/station-structure";
+import {
+  STATION_WALL_HALF_M,
+  stationStructure,
+} from "@sidereal/sim/station-structure";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { createRoomFade, ROOM_FADE_S } from "./room-fade";
 
@@ -49,13 +52,30 @@ it("never covers the room of the player", () => {
   // Only the hole is going, and there is nothing in a hole to cover.
   expect(boxes()).toEqual([]);
 });
-it("covers the room and what hangs on its walls", () => {
+it("covers the room, its outer walls, the edge of its floor and what hangs above", () => {
   fade.update(new Set(["ring", "atrium"]), "ring", 0.1);
   const mesh = scene.meshes.find((m) => m.isEnabled())!,
     { minimumWorld, maximumWorld } = (mesh.computeWorldMatrix(true),
     mesh.getBoundingInfo()).boundingBox;
-  expect([minimumWorld.x, maximumWorld.x]).toEqual([116, 152]);
-  expect([minimumWorld.z, maximumWorld.z]).toEqual([-100, -60]);
-  expect(minimumWorld.y).toBeCloseTo(0);
+  for (const [low, high, from, to] of [
+    [minimumWorld.x, maximumWorld.x, 116, 152],
+    [minimumWorld.z, maximumWorld.z, -100, -60],
+  ] as const) {
+    expect(low).toBeLessThan(from - STATION_WALL_HALF_M);
+    expect(low).toBeGreaterThan(from - 0.3);
+    expect(high).toBeGreaterThan(to + STATION_WALL_HALF_M);
+    expect(high).toBeLessThan(to + 0.3);
+  }
+  expect(minimumWorld.y).toBeCloseTo(-1, 1);
   expect(maximumWorld.y).toBeGreaterThan(4);
+});
+it("leaves the wall to a room that shows alone", () => {
+  // The gallery lies south of the ring, with a wall between them.
+  fade.update(new Set(["ring", "v-atrium", "view"]), "ring", 0.1);
+  const mesh = scene.meshes.find((m) => m.isEnabled())!,
+    { minimumWorld, maximumWorld } = (mesh.computeWorldMatrix(true),
+    mesh.getBoundingInfo()).boundingBox;
+  // North is -z. The south wall has nothing behind it.
+  expect(minimumWorld.z).toBeCloseTo(-54, 1);
+  expect(maximumWorld.z).toBeGreaterThan(-46 + STATION_WALL_HALF_M);
 });

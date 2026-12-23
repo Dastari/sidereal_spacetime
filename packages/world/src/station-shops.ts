@@ -20,6 +20,7 @@ import {
 } from "@sidereal/content/inventory";
 import {
   FREIGHT_SHOP_ID,
+  shopCurrency,
   type ShopOffer,
   shopOffers,
   STATION_SHOPS,
@@ -38,10 +39,15 @@ import {
   shelfNow,
   SHOP_ITEM_SOURCE,
   SHOP_REFUSAL_TEXT,
+  shopRefusalText,
   shopTakesBack,
   TEST_ALLOWANCE_CREDITS,
 } from "@sidereal/sim/station-shops";
+import { CREDITS } from "@sidereal/content/currencies";
 import { activeCharacterFor } from "./active-character";
+import { factionDeals } from "./faction-relations";
+import { bindBought } from "./item-binding";
+import { changeMoney, moneyOf } from "./wallet";
 import { isTestCopy } from "./armoury";
 import { access, transaction } from "./inventory";
 import { commitPin } from "./item-definitions";
@@ -51,6 +57,7 @@ import { recordLifecycleEvent } from "./lifecycle";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { isShipOperator } from "./ship-operator";
 import { deliverFreight, loadFreight } from "./station-freight";
+import { requireNoCase } from "./law-case";
 import { spendItemUnit } from "./medkit-use";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import { stationPower } from "./station-power";
@@ -63,7 +70,7 @@ type ReadContext = Pick<
 >;
 type Item = Infer<typeof inventoryItem.rowType>;
 type Container = Infer<typeof inventoryContainer.rowType>;
-type Access = Parameters<Parameters<typeof transaction>[4]>[0];
+export type Access = Parameters<Parameters<typeof transaction>[4]>[0];
 type Mutation = { expectedRevision: bigint; operationId: string };
 
 function fail(message: string): never {
@@ -85,7 +92,7 @@ function reachableShops(place: ShopPlace, definitionId?: string) {
   });
 }
 type Customer = Parameters<typeof shopPlace>[1];
-function servedAt(
+export function servedAt(
   ctx: Context,
   actor: Customer,
   shopId: string,
@@ -95,6 +102,7 @@ function servedAt(
   if (!place) fail("There is no shop here");
   const shop = reachableShops(place, definitionId).find((s) => s.id === shopId);
   if (!shop) fail("Go to the counter first");
+  requireNoCase(ctx.db, actor.id, place.stationId);
   return { place, shop };
 }
 /** Why a shop serves nobody now. Shops are the first to go without when a
@@ -113,32 +121,11 @@ function shutReason(
     ? "no-power"
     : undefined;
 }
-function requireOpen(ctx: Context, place: ShopPlace, shop: StationShop) {
+export function requireOpen(ctx: Context, place: ShopPlace, shop: StationShop) {
   const shut = shutReason(ctx, place, shop);
   if (shut) fail(SHOP_REFUSAL_TEXT[shut]);
 }
 
-/** Change a wallet by a signed amount inside the caller's transaction. */
-function settle(
-  ctx: Context,
-  character: { id: string; owner: Context["sender"] },
-  delta: bigint,
-) {
-  const wallet = ctx.db.characterWallet.characterId.find(character.id);
-  const credits = (wallet?.credits ?? 0n) + delta;
-  if (credits < 0n) fail(SHOP_REFUSAL_TEXT["too-expensive"]);
-  if (credits >= 1n << 64n) fail("Wallet credit overflow");
-  const row = {
-    characterId: character.id,
-    owner: character.owner,
-    credits,
-    revision: (wallet?.revision ?? 0n) + 1n,
-    updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
-  };
-  if (wallet) ctx.db.characterWallet.characterId.update(row);
-  else ctx.db.characterWallet.insert(row);
-  return row;
-}
 function putShelf(
   ctx: Context,
   stationId: string,
@@ -165,13 +152,19 @@ function putShelf(
 }
 
 /** Put bought units into the bag, then the pockets: first onto matching stacks,
- * then as new items. All or nothing. `sale` names the sale, so no unit is made twice. */
-function deliver(
+ * then as new items. All or nothing. `sale` names the sale, so no unit is made twice.
+ * `bound`: the goods belong to the buyer for good. */
+export function deliver(
   ctx: Context,
   a: Access,
-  { definitionId, quality, level }: ShopOffer,
+  {
+    definitionId,
+    quality,
+    level,
+  }: Pick<ShopOffer, "definitionId" | "quality" | "level">,
   quantity: number,
   sale: string,
+  bound = false,
 ) {
   const preview = a.defs.preview(definitionId);
   const maxStack = preview.maxStack ?? 1;
@@ -304,6 +297,7 @@ function deliver(
       characterId: a.actor.id,
       quality,
     });
+    if (bound) bindBought(ctx, a.actor.id, row.id);
     recordLifecycleEvent(ctx, itemRef(row), "object.created", cause, {
       reason: "bought",
       quantity: row.quantity ?? 1,
@@ -400,7 +394,11 @@ export function buyShopItem(
       args.definitionId,
     );
     requireOpen(ctx, place, shop);
+    if (shop.faction && !factionDeals(ctx, a.actor.id, shop.faction))
+      fail(SHOP_REFUSAL_TEXT["at-war"]);
     const now = ctx.timestamp.microsSinceUnixEpoch;
+    const currency = shopCurrency(shop);
+    const { balance, earned } = moneyOf(ctx.db, a.actor.id, currency);
     const quote = quotePurchase({
       shop,
       definitionId: args.definitionId,
@@ -411,11 +409,13 @@ export function buyShopItem(
         ctx.db.stationShopStock.id.find(
           stockIdOf(place.stationId, shop.id, args),
         ) ?? undefined,
-      credits:
-        ctx.db.characterWallet.characterId.find(a.actor.id)?.credits ?? 0n,
+      balance,
+      earned,
       nowMicros: now,
     });
-    if (!quote.ok) fail(SHOP_REFUSAL_TEXT[quote.reason]);
+    if (!quote.ok) fail(shopRefusalText(shop, quote.reason));
+    // Freight can be sold again, so it is never paid for in the money of a faction.
+    if (shop.faction && quote.offer.freight) fail("This is not for sale yet");
     const cause = a.causationId ?? receipt.id;
     // Nothing that goes as freight can have a quality, so only `deliver` rolls.
     const itemId = quote.offer.freight
@@ -427,8 +427,21 @@ export function buyShopItem(
           args.quantity,
           cause,
         )
-      : deliver(ctx, a, quote.offer, args.quantity, `shop:${receipt.id}`);
-    const wallet = settle(ctx, a.actor, -quote.total);
+      : deliver(
+          ctx,
+          a,
+          quote.offer,
+          args.quantity,
+          `shop:${receipt.id}`,
+          !!shop.faction,
+        );
+    const paid = changeMoney(ctx, a.actor, {
+      currency,
+      delta: -quote.total,
+      reason: "shop-buy",
+      operationId,
+      ref: itemId,
+    });
     putShelf(
       ctx,
       place.stationId,
@@ -445,8 +458,8 @@ export function buyShopItem(
       kind: "shop-buy",
       request: JSON.stringify(request),
       targetId: itemId,
-      creditsDelta: -quote.total,
-      resultingRevision: wallet.revision,
+      creditsDelta: shop.faction ? 0n : -quote.total,
+      resultingRevision: paid.revision,
     });
   });
 }
@@ -533,7 +546,13 @@ export function sellShopItem(
         offer.full,
       );
     }
-    const wallet = settle(ctx, a.actor, resale.credits);
+    const paid = changeMoney(ctx, a.actor, {
+      currency: CREDITS,
+      delta: resale.credits,
+      reason: "shop-sell",
+      operationId,
+      ref: item.id,
+    });
     writeStationReceipt(ctx, {
       id: receipt.id,
       actorId: a.actor.id,
@@ -543,7 +562,7 @@ export function sellShopItem(
       request: JSON.stringify(request),
       targetId: item.id,
       creditsDelta: resale.credits,
-      resultingRevision: wallet.revision,
+      resultingRevision: paid.revision,
     });
   });
 }
@@ -599,10 +618,15 @@ export function claimTestAllowance(
   const operationId = `allowance:${args.operationId}`;
   const receipt = checkStationReceipt(ctx, actor.id, operationId, "allowance");
   if (receipt.replay) return;
-  const has = ctx.db.characterWallet.characterId.find(actor.id)?.credits ?? 0n;
+  const has = moneyOf(ctx.db, actor.id, CREDITS).balance;
   if (has >= TEST_ALLOWANCE_CREDITS) fail("Your wallet is already full");
   const delta = TEST_ALLOWANCE_CREDITS - has;
-  const wallet = settle(ctx, actor, delta);
+  const wallet = changeMoney(ctx, actor, {
+    currency: CREDITS,
+    delta,
+    reason: "test-allowance",
+    operationId,
+  });
   writeStationReceipt(ctx, {
     id: receipt.id,
     actorId: actor.id,

@@ -695,15 +695,6 @@ const roofGlass: StationPiece<{
       [x + 0.2, d - inset, rise + 0.15],
     );
 };
-/** Far away the whole station is a few of these. */
-const farBlock: StationPiece<{ w: number; d: number; h: number }> = (
-  sink,
-  { w, d, h },
-) => {
-  sink.box("primary", [0, 0, 0], [w, d, h], { skip: "d", shade: 0.7 });
-  sink.box("emit_b", [0, -0.05, h * 0.4], [w, 0, h * 0.5], { skip: "b" });
-  sink.box("emit_b", [0, d, h * 0.4], [w, d + 0.05, h * 0.5], { skip: "f" });
-};
 
 const plain = {
   floor,
@@ -727,7 +718,6 @@ const plain = {
   hull,
   hullGlass,
   roofGlass,
-  farBlock,
 };
 export type StationPieceSet = typeof plain & {
   link: typeof link;

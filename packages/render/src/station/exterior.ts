@@ -1,6 +1,6 @@
 /**
  * Hosted stations as seen from space: outer walls and roofs from the plan, and
- * a far version of a few boxes. Hidden for the station the player is inside.
+ * a flat far version (`far-view.ts`). Hidden for the station the player is inside.
  */
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -22,9 +22,14 @@ import {
 import { setMeshRole } from "../mesh-roles";
 import { projectedRadiusPx } from "../presentation-lod";
 import { roomsSeenFromSpace } from "@sidereal/sim/station-visibility";
-import { createStationGeometry, type StationGeometry } from "./geometry";
+import {
+  createStationGeometry,
+  type StationGeometry,
+  type StationSink,
+} from "./geometry";
+import { stationFarView } from "./far-view";
 import { stationFronts } from "./facades";
-import { stationRoomStyle, stationSeed } from "./layout";
+import { ROOF_DROP_M, stationRoomStyle, stationSeed } from "./layout";
 import { createFadeIn, fadeableMaterial } from "./fade";
 import { createGlassFade, GLASS_FADE_MS } from "./glass-fade";
 import { createStationGlow, stationGlowCards } from "./glow-cards";
@@ -64,10 +69,12 @@ export interface StationRoofField {
   width: number;
   depth: number;
 }
-/** Below this size on screen a station is drawn as its far version. */
-const FAR_PX = 90;
-const ROOF_DROP_M = 0.1;
-/** Of a frame, for the outside of the station the player is in. */
+/** Below this size on screen a station is drawn as its far version; it has to be
+ * a good deal larger again before the near one comes back. */
+const FAR_PX = 130,
+  NEAR_PX = FAR_PX * 1.15;
+/** Of a frame, for the outside of the station the player is in, and for the far
+ * version of others. */
 const BUILD_SLICE_MS = 3;
 
 export interface StationRoof {
@@ -199,6 +206,7 @@ function* buildExterior(
   materials: StationMaterials,
   fields: readonly StationRoofField[],
   glowOn?: () => boolean,
+  farParts?: (sink: StationSink, plan: StationPlan) => void,
 ) {
   const { plan } = station;
   const near = new TransformNode("station-near", scene);
@@ -445,14 +453,7 @@ function* buildExterior(
     yield;
   }
   finish(shell, "shell", near, materials.solid, true);
-  const print = createStationRoofPrint(
-    scene,
-    near,
-    plan,
-    (deck) => station.decks.get(deck)!.elevationM,
-  );
-  yield;
-  const glow = createStationGlow(scene, near, glowOn);
+  const glow = createStationGlow(scene, parent, glowOn);
   const cards = (geometry: StationGeometry) =>
       stationGlowCards(geometry.glows, materials.lampColor),
     roomCards = (room: StationRoomView) => [
@@ -489,39 +490,35 @@ function* buildExterior(
       ),
     ]);
   light();
-  // Each wing and deck becomes its outline box in the far version.
-  const far = createStationGeometry(STATION_OUTSIDE_ROW);
-  for (const wing of plan.wings)
-    for (const deck of wing.decks) {
-      const rects = plan.rooms
-        .filter((r) => r.wing === wing.id && r.deck === deck)
-        .map(({ rect }) => rect);
-      if (!rects.length) continue;
-      const [x0, y0, x1, y1] = [
-          Math.min(...rects.map((r) => r[0])),
-          Math.min(...rects.map((r) => r[1])),
-          Math.max(...rects.map((r) => r[2])),
-          Math.max(...rects.map((r) => r[3])),
-        ],
-        full = rects.reduce((n, r) => n + (r[2] - r[0]) * (r[3] - r[1]), 0);
-      const { origin, angle } = turn(wing.id),
-        sink = far.at(
-          origin[0],
-          origin[1],
-          station.decks.get(deck)!.elevationM,
-          angle,
-        );
-      // A deck that fills its outline is one block; else one for each room.
-      for (const r of full > (x1 - x0) * (y1 - y0) * 0.9
-        ? [[x0, y0, x1, y1] as StationRect]
-        : rects)
-        pieces.farBlock(sink.at(r[0], r[1]), {
-          w: r[2] - r[0],
-          d: r[3] - r[1],
-          h: plan.deckPitchM,
-        });
-    }
-  const farMesh = finish(far, "far", parent);
+  const print = createStationRoofPrint(
+    scene,
+    near,
+    plan,
+    (deck) => station.decks.get(deck)!.elevationM,
+  );
+  yield;
+  // The far version is measured from what stands here now, and comes later.
+  const far = stationFarView(
+    {
+      station,
+      meshes: near
+        .getChildMeshes(false)
+        .flatMap((mesh) =>
+          mesh instanceof Mesh &&
+          mesh.material === materials.solid &&
+          mesh.isEnabled()
+            ? [{ mesh, at: mesh.computeWorldMatrix(true).clone() }]
+            : [],
+        ),
+      roofs: stationRoofs(station).map(({ room, rect }) => ({
+        ...turn(room.wing),
+        rect,
+        z: station.decks.get(room.deck)!.elevationM + top,
+      })),
+      paint: materials.paint,
+    },
+    farParts,
+  );
   const all = [...station.rooms.values()].flatMap(({ polygon }) => polygon),
     xs = all.map((p) => p[0]),
     ys = all.map((p) => p[1]);
@@ -535,7 +532,22 @@ function* buildExterior(
     glow,
     light,
     tilt,
-    far: farMesh,
+    far: undefined as Mesh | undefined,
+    /** Works on the far version for a while; true once it is there. */
+    measureFar(sliceMs: number) {
+      const until = performance.now() + sliceMs;
+      do {
+        const { done, value } = far.next();
+        if (!done) continue;
+        if (value) {
+          this.far = finish(value, "far", parent);
+          this.far?.setEnabled(false);
+          if (this.far) print.showFar(this.far);
+        }
+        return true;
+      } while (performance.now() < until);
+      return false;
+    },
     roofs,
     panes,
     rooms: new Map<string, StationRoomView>(),
@@ -569,6 +581,9 @@ export function createStationExteriors(
     /** Pieces still on their way: no station is drawn before they come. */
     pieces?:
       Partial<StationPieceSet> | (() => Promise<Partial<StationPieceSet>>);
+    /** Simple stand-ins in the far version for what stands on the outside as a
+     * mesh of its own: guns, pylons. All of them are one draw with it. */
+    farParts?: (sink: StationSink, plan: StationPlan) => void;
     /** Where letters stand on the roofs, which stay clear of machines there. */
     roofFields?: (plan: StationPlan) => readonly StationRoofField[];
     paintSets?: readonly StationKitPaint[];
@@ -610,8 +625,11 @@ export function createStationExteriors(
     materials?: StationMaterials;
     structure?: CompiledStation;
     crew?: StationCrew;
-    /** The halls whose glass is changing. */
+    /** The halls whose glass is changing, and the bays whose roof is. */
     glass: ReturnType<typeof createGlassFade>;
+    roofs: ReturnType<typeof createGlassFade>;
+    /** Bays whose roof is off or on its way off. */
+    opened: Set<string>;
     dispose(): void;
   }
   const entries = new Map<string, Entry>(),
@@ -637,6 +655,8 @@ export function createStationExteriors(
       structure,
       materials,
       glass: createGlassFade(options.glassFadeMs ?? GLASS_FADE_MS),
+      roofs: createGlassFade(options.glassFadeMs ?? GLASS_FADE_MS),
+      opened: new Set(),
       work:
         structure &&
         materials &&
@@ -648,6 +668,7 @@ export function createStationExteriors(
           materials,
           (options.roofFields ?? stationRoofFields)(structure.plan),
           options.glow,
+          options.farParts,
         ),
       dispose() {
         this.crew?.dispose();
@@ -780,7 +801,8 @@ export function createStationExteriors(
           camera.globalPosition.z - dz,
         );
         const px = projectedRadiusPx(radius, distance, camera.fov, heightPx),
-          far = px < (built.far?.isEnabled(false) ? FAR_PX * 1.15 : FAR_PX);
+          far =
+            !!built.far && px < (built.far.isEnabled(false) ? NEAR_PX : FAR_PX);
         if (built.near.isEnabled(false) === far || !known) {
           built.near.setEnabled(!far);
           built.far?.setEnabled(far);
@@ -794,41 +816,60 @@ export function createStationExteriors(
         if (own.glass.step(known ? performance.now() : Infinity))
           changed = true;
         if (built.glow.sync()) changed = true;
-        const open = openRoofs.get(pose.id);
+        const open = openRoofs.get(pose.id),
+          { bays, near, print } = built;
         let turned = false;
-        for (const [room, roof] of built.roofs)
-          if (roof.isEnabled(false) === !!open?.has(room)) {
-            roof.setEnabled(!open?.has(room));
-            // Under the roof lies the real room; it is built when it is first looked into.
-            const { bays, near } = built;
-            if (open?.has(room) && !cargoRooms(own.structure!).has(room)) {
-              const bay =
-                bays.get(room) ??
-                createStationRoom(
-                  scene,
-                  near,
-                  own.structure!,
-                  room,
-                  pieces!,
-                  own.materials!,
-                  true,
-                );
-              if (bay && !bays.has(room)) {
-                bays.set(room, bay);
-                tiltRoom(built.tilt, bay, own.materials!);
-              }
+        for (const [room, roof] of built.roofs) {
+          const off = !!open?.has(room);
+          if (own.opened.has(room) === off) continue;
+          if (off) own.opened.add(room);
+          else own.opened.delete(room);
+          // Under the roof lies the real room; it is built when it is first looked into.
+          if (off && !bays.has(room) && !cargoRooms(own.structure!).has(room)) {
+            const bay = createStationRoom(
+              scene,
+              near,
+              own.structure!,
+              room,
+              pieces!,
+              own.materials!,
+              true,
+            );
+            if (bay) {
+              bays.set(room, bay);
+              tiltRoom(built.tilt, bay, own.materials!);
             }
-            bays.get(room)?.node.setEnabled(!!open?.has(room));
-            root.computeWorldMatrix(true);
-            changed = turned = true;
           }
-        if (turned) {
-          built.light(open);
-          built.print.lift(open);
+          // The roof dissolves over the room, and its number with it.
+          own.roofs.show(
+            room,
+            {
+              far: {
+                set visibility(left: number) {
+                  roof.visibility = left;
+                  print.show(room, left);
+                },
+                setEnabled(shown: boolean) {
+                  roof.setEnabled(shown);
+                  print.show(room, shown ? roof.visibility : 0);
+                },
+              },
+              near: (shown) => bays.get(room)?.node.setEnabled(shown),
+            },
+            off,
+            // Only now: building the room may have taken a while.
+            performance.now(),
+          );
+          root.computeWorldMatrix(true);
+          changed = turned = true;
         }
+        if (own.roofs.step(known ? performance.now() : Infinity))
+          changed = true;
+        if (turned) built.light(open);
         if (built.print.sync()) changed = true;
         if (built.tilt.update(lean, performance.now())) changed = true;
         if (own.fade?.(performance.now())) changed = true;
+        else if (!built.far) built.measureFar(BUILD_SLICE_MS);
       }
       return changed;
     },

@@ -1,0 +1,260 @@
+/** What a player is about to build (#699): the real pieces as blue light, red
+ * where they cannot be or will be taken away, on the metre grid of the room. */
+import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { CreateGround } from "@babylonjs/core/Meshes/Builders/groundBuilder";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Scene } from "@babylonjs/core/scene";
+import type { FactoryLayout } from "@sidereal/sim/conveyor-layout";
+import { createFloor } from "@sidereal/sim/factory-floor";
+import { machineModelPath } from "@sidereal/content/factory";
+import type { loadPieceShapes, loadStock } from "../conveyor/assets";
+import { createFloorView } from "../conveyor/floor-view";
+import { createMachine } from "../conveyor/machines";
+
+export type LinePlan = {
+  deckId: string;
+  /** Corner of the layouts, in metres of the ship. */
+  x: number;
+  y: number;
+  /** New pieces. */
+  add: FactoryLayout;
+  /** Pieces that go, or that cannot be here. */
+  not: FactoryLayout;
+};
+type Models = {
+  shapes: Awaited<ReturnType<typeof loadPieceShapes>>;
+  stock: Awaited<ReturnType<typeof loadStock>>;
+};
+
+const grid = {
+  vertexSource: `
+precision highp float;
+attribute vec3 position;
+uniform mat4 worldViewProjection;
+varying vec2 p;
+void main() {
+  p = position.xz;
+  gl_Position = worldViewProjection * vec4(position, 1.);
+}`,
+  fragmentSource: `
+precision highp float;
+varying vec2 p;
+uniform vec2 halfSize;
+void main() {
+  vec2 inset = p + halfSize;
+  vec2 far = abs(fract(inset + .5) - .5);
+  float line = min(far.x, far.y);
+  vec2 rim = halfSize - abs(p);
+  float edge = 1. - smoothstep(.02, .05, min(rim.x, rim.y));
+  float light = (1. - smoothstep(.008, .026, line)) * .5 + exp(-26. * line) * .14;
+  gl_FragColor = vec4(.35, .82, 1., clamp(light + edge * .4, 0., .85));
+}`,
+};
+
+const empty = (layout: FactoryLayout) =>
+  !layout.pieces.length && !layout.machines.length && !layout.stores.length;
+
+/** One colour of the plan. */
+function createGhost(
+  scene: Scene,
+  parent: TransformNode,
+  color: Color3,
+  { shapes, stock }: Models,
+  url: (path: string) => string,
+  theme: string,
+  onMesh: (mesh: AbstractMesh) => void,
+  changed: () => void,
+) {
+  const light = new StandardMaterial("line plan", scene);
+  light.diffuseColor = color;
+  light.emissiveColor = color.scale(0.32);
+  light.specularColor = new Color3(0.2, 0.2, 0.2);
+  light.alpha = 0.62;
+  light.needDepthPrePass = true;
+  light.backFaceCulling = false;
+  // It stands in the same place as a piece that will be taken away.
+  light.zOffset = -1;
+  const paint = (mesh: AbstractMesh) => {
+    mesh.material = light;
+    mesh.isPickable = false;
+    mesh.receiveShadows = false;
+    onMesh(mesh);
+  };
+  const root = new TransformNode("line plan", scene);
+  root.parent = parent;
+  const view = createFloorView(scene, shapes, stock, new Map(), () => [
+    1, 1, 1,
+  ]);
+  view.track((mesh) => {
+    mesh.parent = root;
+    paint(mesh);
+  });
+  /** Models by file, reused while the pointer moves. */
+  type Copy = {
+    path: string;
+    hall: TransformNode;
+    model?: Awaited<ReturnType<typeof createMachine>>;
+  };
+  const copies: Copy[] = [];
+  let gone = false;
+  function copyOf(path: string, spot: FactoryLayout["machines"][number]) {
+    const hall = new TransformNode("line plan machine", scene);
+    hall.parent = root;
+    const copy: Copy = { path, hall };
+    copies.push(copy);
+    void createMachine(
+      scene,
+      url,
+      theme,
+      { ...spot, x: 0, y: 0, turns: 0 },
+      hall,
+    ).then((model) => {
+      if (gone) return model.dispose();
+      copy.model = model;
+      model.meshes.forEach(paint);
+      model.update(0, "off", 0, 1);
+      changed();
+    }, console.error);
+    return copy;
+  }
+  return {
+    show(layout: FactoryLayout) {
+      root.setEnabled(!empty(layout));
+      const { machines } = layout;
+      view.setFloor(
+        createFloor(
+          new Map(),
+          { ...layout, machines: [], tanks: [] },
+          {},
+          {
+            ...Object.fromEntries(
+              layout.stores.map(({ id }) => [id, { stock: {}, capacity: 0 }]),
+            ),
+          },
+        ),
+      );
+      view.update(0, 0);
+      const free = new Set(copies);
+      for (const spot of machines) {
+        const path = machineModelPath(spot.facility, theme, spot.size);
+        const copy =
+          [...free].find((one) => one.path === path) ?? copyOf(path, spot);
+        free.delete(copy);
+        copy.hall.setEnabled(true);
+        copy.hall.position.set(spot.x, 0, -spot.y);
+        copy.hall.rotation.y = (spot.turns * Math.PI) / 2;
+      }
+      for (const { hall } of free) hall.setEnabled(false);
+    },
+    dispose() {
+      gone = true;
+      view.dispose();
+      for (const { model } of copies) model?.dispose();
+      root.dispose();
+      light.dispose();
+    },
+  };
+}
+
+export function createLinePlan(
+  scene: Scene,
+  parent: TransformNode,
+  models: () => Promise<Models>,
+  url: (path: string) => string,
+  theme: string,
+  onMesh: (mesh: AbstractMesh) => void,
+) {
+  const root = new TransformNode("line plan", scene);
+  root.parent = parent;
+  let plan: LinePlan | undefined;
+  let ghosts: ReturnType<typeof createGhost>[] = [];
+  let floor: { size: string; dispose: () => void } | undefined;
+  /** Counts what changed, for whoever keeps a picture of the scene. */
+  let changes = 0;
+  let loading = false;
+  let gone = false;
+  function ground({ x0, y0, x1, y1 }: FactoryLayout["bounds"]) {
+    const size = [x0, y0, x1, y1].join();
+    if (floor?.size === size) return;
+    floor?.dispose();
+    const [w, d] = [x1 - x0, y1 - y0];
+    const mesh = CreateGround("line grid", { width: w, height: d }, scene);
+    const ink = new ShaderMaterial("line grid", scene, grid, {
+      attributes: ["position"],
+      uniforms: ["worldViewProjection", "halfSize"],
+      needAlphaBlending: true,
+    });
+    ink.setVector2("halfSize", { x: w / 2, y: d / 2 });
+    ink.disableDepthWrite = true;
+    mesh.material = ink;
+    mesh.isPickable = false;
+    mesh.metadata = { role: "effect" };
+    mesh.parent = root;
+    mesh.position.set((x0 + x1) / 2, 0.024, -(y0 + y1) / 2);
+    floor = {
+      size,
+      dispose() {
+        mesh.dispose();
+        ink.dispose();
+      },
+    };
+  }
+  function paint() {
+    changes++;
+    if (!plan) return;
+    ground(plan.add.bounds);
+    if (ghosts.length) {
+      ghosts[0]!.show(plan.add);
+      ghosts[1]!.show(plan.not);
+    } else if (!loading) {
+      loading = true;
+      void models().then((loaded) => {
+        loading = false;
+        if (gone) return;
+        ghosts = [new Color3(0.05, 0.78, 1), new Color3(1, 0.16, 0.2)].map(
+          (color) =>
+            createGhost(
+              scene,
+              root,
+              color,
+              loaded,
+              url,
+              theme,
+              onMesh,
+              () => changes++,
+            ),
+        );
+        paint();
+      }, console.error);
+    }
+  }
+  return {
+    set(next: LinePlan | undefined) {
+      if (next === plan) return;
+      plan = next;
+      paint();
+    },
+    get plan() {
+      return plan;
+    },
+    /** Says how often it has changed. */
+    update(height: number | undefined) {
+      const show = !!plan && height !== undefined;
+      if (root.isEnabled() !== show) {
+        root.setEnabled(show);
+        changes++;
+      }
+      if (show) root.position.set(plan!.x, height, -plan!.y);
+      return changes;
+    },
+    dispose() {
+      gone = true;
+      floor?.dispose();
+      for (const ghost of ghosts) ghost.dispose();
+      root.dispose();
+    },
+  };
+}
