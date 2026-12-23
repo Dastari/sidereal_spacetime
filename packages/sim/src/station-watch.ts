@@ -140,8 +140,11 @@ export function compileBeat(
   );
 }
 
-/** One step of a patrol. `warned` and `answered` are people on its floor who are
- * alive; people who are down are never in either list. */
+/**
+ * One step of a patrol. Everybody it is told of is on its floor, alive, and known
+ * to the Watch right now (`watch-sight.ts`); people who are down are never in a
+ * list. Being noticed alone only makes a drone stop and look.
+ */
 export function stepPatrol(
   model: ArenaModel,
   beat: WatchBeat,
@@ -149,6 +152,10 @@ export function stepPatrol(
   people: {
     warned: readonly DroneTarget[];
     answered: readonly DroneTarget[];
+    /** Noticed, and nothing is held against them. */
+    noticed?: readonly DroneTarget[];
+    /** Where somebody wanted was last seen. */
+    seek?: { x: number; y: number };
   },
   now: number,
   dtMs: number,
@@ -168,6 +175,14 @@ export function stepPatrol(
       dtMs,
     );
   const facing = new Map<string, number>();
+  const { noticed = [], seek } = people;
+  // One drone looks at each of them, the other goes on with its round.
+  const looks = new Map<string, DroneTarget>();
+  for (const person of noticed) {
+    const free = before.filter((o) => o.intent !== "dead" && !looks.has(o.id)),
+      one = nearest(person, free);
+    if (one) looks.set(one.id, person);
+  }
   const drones = before.map((old): DroneState => {
     if (old.intent === "dead" || old.intent === "wake") return old;
     const d: DroneState = {
@@ -194,6 +209,21 @@ export function stepPatrol(
       const near = comes?.id !== d.id || range <= WARN_RANGE_M;
       d.goalX = near ? d.x : person.x;
       d.goalY = near ? d.y : person.y;
+      return d;
+    }
+    const seen = looks.get(d.id);
+    if (seen && !seek) {
+      facing.set(d.id, bearing(seen.x - d.x, seen.y - d.y));
+      d.goalX = d.x;
+      d.goalY = d.y;
+      return d;
+    }
+    if (seek) {
+      const near = Math.hypot(seek.x - d.x, seek.y - d.y) < 2.5;
+      d.goalX = near ? d.x : seek.x;
+      d.goalY = near ? d.y : seek.y;
+      // There, it looks round on the spot.
+      if (near) facing.set(d.id, d.yaw + 1);
       return d;
     }
     const { round } = beat;

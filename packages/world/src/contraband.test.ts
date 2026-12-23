@@ -104,6 +104,8 @@ function fixture() {
     droneScore: table("id", { by_arena: "arenaId" }),
     droneBoard: table("arenaId"),
     arenaFighter: table("characterId", { by_owner: "owner" }),
+    stationNotice: table("id", { by_group: "groupId", by_owner: "owner" }),
+    stationCameraFault: table("id", { by_station: "stationId" }),
     watchPerson: table("characterId", {
       by_owner: "owner",
       by_station: "stationId",

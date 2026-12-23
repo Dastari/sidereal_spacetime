@@ -98,6 +98,8 @@ export const GAME_VIEW_KEYS = [
   "ownShipAtmosphere",
   "visibleGroundItems",
   "visibleDrones",
+  "ownStationNotices",
+  "visibleBrokenCameras",
   "visibleFactoryLines",
   "arenaBoard",
   "ownTestItems",

@@ -453,7 +453,12 @@ export async function arenaSmoke(
 // ------------------------------------------------------------- on its own
 
 // Not awaited here: `watch-smoke` imports this file and would wait for it.
-if (process.argv[1]?.endsWith("drone-smoke.ts")) void alone();
+if (process.argv[1]?.endsWith("drone-smoke.ts")) {
+  // A cut connection leaves a call without an answer, and Node then ends
+  // quietly. Only the end of `alone` makes it a success.
+  process.exitCode = 1;
+  void alone();
+}
 async function alone() {
   // A closed connection leaves nothing to wait for, and Node then ends this
   // process as if all went well. Only the last line may say so.
@@ -518,6 +523,8 @@ async function alone() {
     );
   };
   if (process.argv[2] === "load") await load(client, wait, operator, put, host);
+  else if (process.argv[2] === "sight")
+    await sightLoad(client, wait, operator, put, host);
   else if (process.argv[2] === "factory") {
     // `factory again`: the station of an earlier run is still there.
     console.log(
@@ -549,6 +556,66 @@ async function alone() {
   process.exit(0);
 }
 
+/** Prints the server's own counters for the world step over some seconds. */
+function stepMeter(host: string) {
+  const read = async () => {
+    const text = await (await fetch(host + "/v1/metrics")).text();
+    const pick = (name: string, label = "") =>
+      text
+        .split("\n")
+        .filter((l) => l.startsWith(name + "{") && l.includes(label))
+        .reduce((n, l) => n + Number(l.slice(l.lastIndexOf(" ") + 1)), 0);
+    return {
+      at: performance.now(),
+      steps: pick(
+        "spacetime_reducer_plus_query_duration_sec_count",
+        'reducer="step_world"',
+      ),
+      total: pick(
+        "spacetime_reducer_plus_query_duration_sec_sum",
+        'reducer="step_world"',
+      ),
+      step: pick("reducer_wasm_time_usec", 'reducer="step_world"'),
+      views: pick("view_total_time_usec"),
+      each: new Map(
+        text
+          .split("\n")
+          .filter((l) => /^view_(total_time_usec|calls)\{/.test(l))
+          .map((l) => [
+            `${l.slice(5, 10)} ${/view="([^"]*)"/.exec(l)![1]}`,
+            Number(l.slice(l.lastIndexOf(" ") + 1)),
+          ]),
+      ),
+    };
+  };
+  return async (name: string, seconds: number) => {
+    const a = await read();
+    await sleep(seconds * 1000);
+    const b = await read(),
+      n = b.steps - a.steps;
+    console.log(
+      name.padEnd(34),
+      `${(n / ((b.at - a.at) / 1000)).toFixed(1)} steps/s,`,
+      `step ${((b.step - a.step) / 1000 / n).toFixed(2)} ms,`,
+      `step with all updates ${(((b.total - a.total) * 1000) / n).toFixed(2)} ms,`,
+      `views ${((b.views - a.views) / 1000 / n).toFixed(2)} ms per step,`,
+      `load ${loadavg()[0]!.toFixed(0)}`,
+    );
+    const spent = (key: string) =>
+      ((b.each.get(key) ?? 0) - (a.each.get(key) ?? 0)) / (b.at - a.at);
+    console.log(
+      [...b.each.keys()]
+        .filter((k) => k.startsWith("total"))
+        .sort((p, q) => spent(q) - spent(p))
+        .slice(0, 8)
+        .map(
+          (k) =>
+            `    ${k.slice(6).padEnd(28)} ${(spent(k) / 10).toFixed(1).padStart(5)} % of a core, ${(spent("calls " + k.slice(6)) * 1000).toFixed(0)} runs/s`,
+        )
+        .join("\n"),
+    );
+  };
+}
 /** Server time per world step, from its own counters, with and without drones. */
 async function load(
   client: Client,
@@ -582,63 +649,7 @@ async function load(
       [...p.c.db.visibleStations.iter()][0]!.stationId,
     );
   }
-  const read = async () => {
-    const text = await (await fetch(host + "/v1/metrics")).text();
-    const pick = (name: string, label = "") =>
-      text
-        .split("\n")
-        .filter((l) => l.startsWith(name + "{") && l.includes(label))
-        .reduce((n, l) => n + Number(l.slice(l.lastIndexOf(" ") + 1)), 0);
-    return {
-      at: performance.now(),
-      steps: pick(
-        "spacetime_reducer_plus_query_duration_sec_count",
-        'reducer="step_world"',
-      ),
-      total: pick(
-        "spacetime_reducer_plus_query_duration_sec_sum",
-        'reducer="step_world"',
-      ),
-      step: pick("reducer_wasm_time_usec", 'reducer="step_world"'),
-      views: pick("view_total_time_usec"),
-      each: new Map(
-        text
-          .split("\n")
-          .filter((l) => /^view_(total_time_usec|calls)\{/.test(l))
-          .map((l) => [
-            `${l.slice(5, 10)} ${/view="([^"]*)"/.exec(l)![1]}`,
-            Number(l.slice(l.lastIndexOf(" ") + 1)),
-          ]),
-      ),
-    };
-  };
-  const measure = async (name: string, seconds: number) => {
-    const a = await read();
-    await sleep(seconds * 1000);
-    const b = await read(),
-      n = b.steps - a.steps;
-    console.log(
-      name.padEnd(34),
-      `${(n / ((b.at - a.at) / 1000)).toFixed(1)} steps/s,`,
-      `step ${((b.step - a.step) / 1000 / n).toFixed(2)} ms,`,
-      `step with all updates ${(((b.total - a.total) * 1000) / n).toFixed(2)} ms,`,
-      `views ${((b.views - a.views) / 1000 / n).toFixed(2)} ms per step,`,
-      `load ${loadavg()[0]!.toFixed(0)}`,
-    );
-    const spent = (key: string) =>
-      ((b.each.get(key) ?? 0) - (a.each.get(key) ?? 0)) / (b.at - a.at);
-    console.log(
-      [...b.each.keys()]
-        .filter((k) => k.startsWith("total"))
-        .sort((p, q) => spent(q) - spent(p))
-        .slice(0, 8)
-        .map(
-          (k) =>
-            `    ${k.slice(6).padEnd(28)} ${(spent(k) / 10).toFixed(1).padStart(5)} % of a core, ${(spent("calls " + k.slice(6)) * 1000).toFixed(0)} runs/s`,
-        )
-        .join("\n"),
-    );
-  };
+  const measure = stepMeter(host);
   put(players[0]!.actor().id, 110, 47.5);
   const spots = [
     [120, 47],
@@ -681,4 +692,76 @@ async function load(
   await measure("5 players fight 20 drones", 15);
   stop = true;
   await Promise.all(walking);
+}
+
+/** What watching costs (#728): two people with raised weapons, one before the
+ * Common Watch and the cameras of the Arrivals hall, one among 20 drones. */
+async function sightLoad(
+  client: Client,
+  wait: Wait,
+  operator: Operator,
+  put: (id: string, x: number, y: number) => void,
+  host: string,
+) {
+  const players = await Promise.all(
+      ["Hall", "Arena"].map((name) => stationPlayer(client, wait, name)),
+    ),
+    [hall, inArena] = players as [StationPlayer, StationPlayer];
+  const home = [...hall.c.db.visibleShipMotion.iter()].find(
+    (m) => m.shipId === hall.actor().shipId,
+  )!;
+  placeKeystone(
+    operator,
+    home,
+    home.systemId,
+    players.map((p) => p.actor().id),
+  );
+  for (const p of players) {
+    await wait(() => p.c.db.visibleStations.count() > 0n, "station seen");
+    await subscribeArena(p, wait);
+    await arm(p, "carbine", wait);
+    await putAboard(
+      operator,
+      p,
+      wait,
+      [...p.c.db.visibleStations.iter()][0]!.stationId,
+    );
+  }
+  const measure = stepMeter(host);
+  put(hall.actor().id, 128, 117);
+  put(inArena.actor().id, 110, 47.5);
+  await sleep(1500);
+  await measure("weapons down, nobody watched", 10);
+  let raised = true;
+  const aiming = (async () => {
+    // A raised weapon stays raised only while the client says so.
+    for (let i = 0; raised; i++) {
+      await Promise.all(
+        players.map((p) =>
+          p.c.reducers
+            .setCombatAim({ active: true, angle: i / 9 })
+            .catch(() => {}),
+        ),
+      );
+      await sleep(250);
+    }
+  })();
+  await sleep(1500);
+  await measure("weapons raised, Watch and cameras", 10);
+  for (const droneType of ["scout", "trooper", "shield", "sniper", "brute"])
+    await inArena.c.reducers.spawnDrones({
+      ...order,
+      droneType,
+      count: 4,
+      level: 50,
+      behaviour: droneType === "sniper" ? "cover" : "hunt",
+      fire: "training",
+      returns: "after5",
+      armourId: "heavy",
+    });
+  put(inArena.actor().id, 122, 45);
+  await sleep(2500);
+  await measure("the same and 20 arena drones", 15);
+  raised = false;
+  await aiming;
 }

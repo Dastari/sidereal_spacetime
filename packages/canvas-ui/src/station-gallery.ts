@@ -9,6 +9,7 @@ import {
   type DroneConsoleState,
 } from "./drone-console";
 import { drawSpecimens, type KitPage } from "./kit/gallery-page";
+import { drawNoticeMeter } from "./notice-meter";
 import {
   drawStationLiftPanel,
   drawStationStaffButton,
@@ -213,6 +214,25 @@ const lift: KitPage = {
                 ui,
                 { ...r, y: r.y + i * 66, h: 58 },
                 notice,
+              );
+          },
+        },
+        {
+          label: "Somebody notices the player",
+          height: 190,
+          draw: (r) => {
+            for (const [i, state] of (
+              [
+                { level: 0.2, stage: "unaware", seen: true, by: "person" },
+                { level: 0.6, stage: "suspicious", seen: true, by: "camera" },
+                { level: 1, stage: "alerted", seen: true, by: "drone" },
+                { level: 0.7, stage: "alerted", seen: false, by: "drone" },
+              ] as const
+            ).entries())
+              drawNoticeMeter(
+                ui,
+                { x: r.x, y: r.y + i * 46, w: Math.min(236, r.w), h: 40 },
+                state,
               );
           },
         },

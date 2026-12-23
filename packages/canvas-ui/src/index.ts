@@ -40,6 +40,14 @@ import {
   type ProgressState,
 } from "./skills-window";
 export type { ProgressState } from "./skills-window";
+import {
+  drawNoticeMeter,
+  NOTICE_METER_H,
+  noticeMeterRevision,
+  noticeMeterShows,
+  type NoticeMeterState,
+} from "./notice-meter";
+export type { NoticeMeterState } from "./notice-meter";
 import { createContextNotice, type ContextNotice } from "./context-notice";
 export type { ContextNotice } from "./context-notice";
 import {
@@ -388,6 +396,8 @@ export type GameUIActions = FireActions &
     docking?: DockingPanelActions & {
       read(): DockingPanelState | undefined;
     };
+    /** Whose attention is on the player on a station, read each frame. */
+    noticed?: () => NoticeMeterState | undefined;
     audio?: (patch: Partial<AudioMix>) => void;
     sound?: (cue: "open" | "close" | "click" | "scan") => void;
     graphics?: (patch: Partial<GraphicsSettings>) => void;
@@ -1010,6 +1020,7 @@ export function createGameUI(
     const { framed, edge } = bearings();
     const cue =
       dockingRevision(dockingState()) +
+      noticeMeterRevision(noticedState()) +
       ";" +
       reticleRevision(framed, ui.width, ui.height) +
       ";" +
@@ -1045,6 +1056,10 @@ export function createGameUI(
     );
   };
   const docking = createDockingPanel();
+  const noticedState = () =>
+    state.hasActor && state.connected && !menu && !inventory?.isOpen()
+      ? actions.noticed?.()
+      : undefined;
   const dockingState = () =>
     state.hasActor &&
     state.connected &&
@@ -1688,6 +1703,20 @@ export function createGameUI(
             h: 58,
           },
           stationNotice,
+        );
+      }
+      const noticed = noticedState();
+      if (noticeMeterShows(noticed)) {
+        const width = Math.min(236, w - 24);
+        drawNoticeMeter(
+          ui,
+          {
+            x: (w - width) / 2,
+            y: Math.max(topHud.bottom + 6, h * 0.24) + (stationNotice ? 64 : 0),
+            w: width,
+            h: NOTICE_METER_H,
+          },
+          noticed!,
         );
       }
       if (prompt)

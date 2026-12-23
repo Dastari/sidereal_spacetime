@@ -216,6 +216,11 @@ export const BodyWorldMotion = __t.object("BodyWorldMotion", {
 });
 export type BodyWorldMotion = __Infer<typeof BodyWorldMotion>;
 
+export const BrokenStationCamera = __t.object("BrokenStationCamera", {
+  cameraId: __t.string(),
+});
+export type BrokenStationCamera = __Infer<typeof BrokenStationCamera>;
+
 export const CargoCarrierProjection = __t.object("CargoCarrierProjection", {
   carrierId: __t.string(),
   containerId: __t.string(),
@@ -2920,6 +2925,23 @@ export type OwnStationConveyorParcels = __Infer<typeof OwnStationConveyorParcels
 export const OwnStationFreight = __t.object("OwnStationFreight", {});
 export type OwnStationFreight = __Infer<typeof OwnStationFreight>;
 
+export const OwnStationNotice = __t.object("OwnStationNotice", {
+  id: __t.string(),
+  group: __t.string(),
+  level: __t.f64(),
+  rate: __t.f64(),
+  atMs: __t.f64(),
+  seen: __t.bool(),
+  alerted: __t.bool(),
+  watcherId: __t.string(),
+  watcherKind: __t.string(),
+  reason: __t.string(),
+});
+export type OwnStationNotice = __Infer<typeof OwnStationNotice>;
+
+export const OwnStationNotices = __t.object("OwnStationNotices", {});
+export type OwnStationNotices = __Infer<typeof OwnStationNotices>;
+
 export const OwnStationPower = __t.object("OwnStationPower", {});
 export type OwnStationPower = __Infer<typeof OwnStationPower>;
 
@@ -4708,6 +4730,15 @@ export const StationBerthStatus = __t.object("StationBerthStatus", {
 });
 export type StationBerthStatus = __Infer<typeof StationBerthStatus>;
 
+export const StationCameraFault = __t.object("StationCameraFault", {
+  id: __t.string(),
+  stationId: __t.string(),
+  cameraId: __t.string(),
+  health: __t.f64(),
+  brokenUntilMs: __t.f64(),
+});
+export type StationCameraFault = __Infer<typeof StationCameraFault>;
+
 export const StationCargoRelease = __t.object("StationCargoRelease", {
   containerId: __t.string(),
   stationId: __t.string(),
@@ -5104,6 +5135,25 @@ export const StationLiftState = __t.object("StationLiftState", {
   calls: __t.u32(),
 });
 export type StationLiftState = __Infer<typeof StationLiftState>;
+
+export const StationNotice = __t.object("StationNotice", {
+  id: __t.string(),
+  groupId: __t.string(),
+  stationId: __t.string(),
+  characterId: __t.string(),
+  owner: __t.identity(),
+  level: __t.f64(),
+  rate: __t.f64(),
+  atMs: __t.f64(),
+  seen: __t.bool(),
+  alerted: __t.bool(),
+  x: __t.f64(),
+  y: __t.f64(),
+  watcherId: __t.string(),
+  watcherKind: __t.string(),
+  reason: __t.string(),
+});
+export type StationNotice = __Infer<typeof StationNotice>;
 
 export const StationOutlook = __t.object("StationOutlook", {
   characterId: __t.string(),
@@ -5590,6 +5640,9 @@ export type VisibleBodyDescriptions = __Infer<typeof VisibleBodyDescriptions>;
 
 export const VisibleBodyMotion = __t.object("VisibleBodyMotion", {});
 export type VisibleBodyMotion = __Infer<typeof VisibleBodyMotion>;
+
+export const VisibleBrokenCameras = __t.object("VisibleBrokenCameras", {});
+export type VisibleBrokenCameras = __Infer<typeof VisibleBrokenCameras>;
 
 export const VisibleCombatActions = __t.object("VisibleCombatActions", {});
 export type VisibleCombatActions = __Infer<typeof VisibleCombatActions>;
