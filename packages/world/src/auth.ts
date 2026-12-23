@@ -182,10 +182,11 @@ export function gameAction<A>(
     action(ctx, args);
   };
 }
-export function gameView<R>(view: (ctx: ReadContext) => R[]) {
+export function gameView<R, C extends ReadContext = ReadContext>(
+  view: (ctx: C) => R[],
+) {
   // `ctx.db.character` reads the exact position only when the view uses it (character-place.ts).
-  return (ctx: ReadContext): R[] =>
-    canReadGame(ctx) ? view(placedContext(ctx)) : [];
+  return (ctx: C): R[] => (canReadGame(ctx) ? view(placedContext(ctx)) : []);
 }
 export function clearOwner(
   ctx: Context,

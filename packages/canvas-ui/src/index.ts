@@ -135,9 +135,11 @@ import {
 export type { AirlockStatus } from "./airlock-status";
 import {
   drawStationLiftPanel,
+  drawStationStaffButton,
   drawStationWayNotice,
   stationLiftPanelHeight,
   type StationLiftPanelState,
+  type StationStaffControl,
   type StationWayNotice,
 } from "./station-lift";
 import { hasNearbyEvaGear, type EvaReserves } from "./eva-reserves";
@@ -304,6 +306,8 @@ export type GameUIState = {
   stationLift?: StationLiftPanelState;
   /** On a station: why the door or gate in front stays shut. */
   stationNotice?: StationWayNotice;
+  /** On a station, for its staff: the lock or gate in reach. */
+  stationStaff?: StationStaffControl;
   airlock?: AirlockStatus;
   /** Outside the hull (EVA, wiki Systems/EVA): status line, controls and key offers. */
   eva?: {
@@ -401,6 +405,8 @@ export type GameUIActions = FireActions &
     objectDetails?: ObjectDetailsActions;
     interact?: () => void;
     chooseLiftDeck?: (liftId: string, deck: number) => void;
+    /** Staff lock a door or close a gate, or give it free. */
+    setStationLock?: (control: StationStaffControl, shut: boolean) => void;
     diagnostics?: (enabled: boolean) => RenderDiagnostics | undefined;
     frameCapture?: import("@sidereal/render/diagnostics").CaptureControls;
     diagnosticsToggle?: (key: import("./diagnostics").DebugFeature) => void;
@@ -1621,7 +1627,7 @@ export function createGameUI(
       });
       hudReadings = readings;
       if (lock) drawAirlockStatus(ui, airlock, lock);
-      const { stationLift, stationNotice } = state;
+      const { stationLift, stationNotice, stationStaff } = state;
       if (stationLift && state.connected) {
         const width = Math.min(230, w - 24),
           height = stationLiftPanelHeight(stationLift.stops.length);
@@ -1636,7 +1642,21 @@ export function createGameUI(
           stationLift,
           (deck) => currentActions.chooseLiftDeck?.(stationLift.liftId, deck),
         );
-      } else if (stationNotice) {
+      } else if (stationStaff && state.connected) {
+        const width = Math.min(170, w - 24);
+        drawStationStaffButton(
+          ui,
+          {
+            x: w - 16 - width,
+            y: Math.max(topHud.bottom + 6, interaction.y - 10 - 40),
+            w: width,
+            h: 40,
+          },
+          stationStaff,
+          (control, shut) => currentActions.setStationLock?.(control, shut),
+        );
+      }
+      if (stationNotice && !(stationLift && state.connected)) {
         const width = Math.min(300, w - 24);
         drawStationWayNotice(
           ui,

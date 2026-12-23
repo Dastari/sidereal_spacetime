@@ -299,6 +299,25 @@ export function findStackedCargoAbove(
   return supported.sort();
 }
 
+/** Every container that carries `containerId`: the one it stands on, the ones below that, down to the deck. */
+export function findStackedCargoBelow(
+  containerId: string,
+  existing: readonly PlacedCargoFootprint[],
+): readonly string[] {
+  const below: string[] = [],
+    next = [containerId];
+  for (let id = next.pop(); id !== undefined; id = next.pop())
+    for (const other of existing)
+      if (
+        !below.includes(other.id) &&
+        findStackedCargoAbove(other.id, existing).includes(id)
+      ) {
+        below.push(other.id);
+        next.push(other.id);
+      }
+  return below.sort();
+}
+
 /**
  * Validate half-metre snapped deck placement, automatic level stacking over mixed
  * smaller crates/tanks, wall-locker exclusion, moving-support refusal, and deck

@@ -1,0 +1,180 @@
+import type { InventoryDefinition } from "@sidereal/content/inventory";
+import { drawInventoryIcon } from "./inventory";
+import { createScrollArea } from "./kit/data/scroll-area";
+import { drawButton } from "./kit/display/button";
+import { drawEmptyState, drawSurface } from "./kit/display/card";
+import { controlHeight } from "./kit/display/layout";
+import { drawText } from "./kit/display/text";
+import type { Rect } from "./layout";
+import { drawShopFront, iconPainter, type ShopFront } from "./shop-parts";
+import { type CanvasUI, palette } from "./toolkit";
+import { createWindowManager } from "./window-manager";
+
+/** Heavy goods that were paid for and wait to be loaded. */
+export interface FreightView extends ShopFront {
+  readonly goods: readonly {
+    readonly id: string;
+    readonly definition: InventoryDefinition;
+    readonly quantity: number;
+  }[];
+  /** Name of the player's ship at a berth of this station. */
+  readonly ship?: string;
+}
+export interface FreightActions {
+  load(id: string): void;
+  close(): void;
+}
+
+const FRONT = 48;
+const ROW = 72;
+const mass = (kg: number) =>
+  `${kg.toLocaleString("en-AU", { maximumFractionDigits: 1 })} kg`;
+
+/** The Freight exchange: what waits here for the player, and a button to have
+ * it loaded into their docked ship. */
+export function createFreightWindow(
+  read: () => FreightView,
+  actions: FreightActions,
+) {
+  let owner: CanvasUI | undefined;
+  let manager: ReturnType<typeof createWindowManager>;
+  let list: ReturnType<typeof createScrollArea>;
+
+  function paint(ui: CanvasUI, r: Rect) {
+    list ??= createScrollArea(ui, "freight-goods");
+    const view = read();
+    drawShopFront(ui, { x: r.x, y: r.y, w: r.w, h: FRONT }, view, "freight");
+    const status = view.notice ?? {
+      text:
+        view.closed ??
+        (view.ship
+          ? `Loading into the crates of ${view.ship}`
+          : "Dock your ship at this station to load"),
+      tone: undefined,
+    };
+    drawText(ui, status.text, r.x + 2, r.y + FRONT + 12, {
+      size: 14,
+      color:
+        status.tone === "success"
+          ? palette.green
+          : status.tone === "danger"
+            ? palette.red
+            : palette.muted,
+      width: r.w - 4,
+    });
+    const top = FRONT + 38;
+    const area = { x: r.x, y: r.y + top, w: r.w, h: r.h - top };
+    if (!view.goods.length) {
+      drawEmptyState(ui, "freight-empty", area, {
+        icon: "crate",
+        title: "Nothing waits for you",
+        detail:
+          "Goods too heavy to carry come here when your ship has no room for them.",
+      });
+      return;
+    }
+    const block = !view.connected
+      ? "Offline"
+      : (view.closed ?? (view.ship ? undefined : "No ship docked"));
+    const h = controlHeight(ui, "md");
+    list.draw(area, (page) => {
+      view.goods.forEach(({ id, definition: d, quantity }, i) => {
+        const row = {
+          x: page.x,
+          y: page.y + i * (ROW + 8),
+          w: page.w,
+          h: ROW,
+        };
+        drawSurface(ui, row, { kind: "raised" });
+        drawInventoryIcon(ui, d, {
+          x: row.x + 10,
+          y: row.y + 10,
+          w: ROW - 20,
+          h: ROW - 20,
+        });
+        const button = 92;
+        const text = row.x + ROW + 4;
+        const width = row.w - ROW - button - 24;
+        drawText(
+          ui,
+          quantity > 1 ? `${quantity} × ${d.name}` : d.name,
+          text,
+          row.y + 15,
+          { size: 16, color: palette.text, width },
+        );
+        drawText(
+          ui,
+          `${mass(d.massKg * quantity)} · ${d.width} × ${d.height} squares`,
+          text,
+          row.y + 40,
+          { size: 14, color: palette.muted, width },
+        );
+        drawButton(
+          ui,
+          `freight-load-${id}`,
+          "Load",
+          {
+            x: row.x + row.w - button - 10,
+            y: row.y + (ROW - h) / 2,
+            w: button,
+            h,
+          },
+          () => actions.load(id),
+          {
+            variant: "primary",
+            pending: view.pending,
+            disabled: !!block,
+            reason: block,
+            description: `Load ${d.name}`,
+          },
+        );
+      });
+      return { h: view.goods.length * (ROW + 8) - 8 };
+    });
+  }
+  return {
+    close: () => {
+      if (!read().pending) actions.close();
+      return true;
+    },
+    scroll: (delta: number, x?: number, y?: number) =>
+      manager?.scroll(delta, x, y) ?? false,
+    dispose: () => {},
+    /** The contents without a window around them, for the gallery. */
+    paint,
+    draw(ui: CanvasUI) {
+      if (owner !== ui) {
+        owner = ui;
+        manager = createWindowManager(ui);
+      }
+      const view = read();
+      const w = Math.min(560, ui.width - 16),
+        h = Math.min(480, ui.height - 76);
+      const rect = { x: (ui.width - w) / 2, y: 64, w, h };
+      if (!manager.isOpen("freight")) manager.open("freight", rect);
+      manager.draw(
+        [
+          {
+            id: "freight",
+            title: view.name,
+            icon: iconPainter(view.icon),
+            rect,
+            minimumWidth: 300,
+            minimumHeight: 260,
+            minimizable: false,
+            maximizable: false,
+            closeDisabled: view.pending,
+            onClose: () => {
+              if (!read().pending) actions.close();
+            },
+            draw: ({ viewport }) => {
+              paint(ui, viewport);
+              return viewport.h;
+            },
+          },
+        ],
+        { touch: ui.pointerType === "touch" || ui.width < 540 },
+      );
+    },
+  };
+}

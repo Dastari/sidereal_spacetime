@@ -127,6 +127,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownPassengerGrants: "admission",
     ownPassengerVisit: "admission",
     ownStationVisit: "admission",
+    ownStationRole: "admission",
     visibleStations: "admission",
     visibleDrones: "combat",
     arenaBoard: "combat",
@@ -135,6 +136,8 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     visibleStationDoors: "admission",
     visibleStationLifts: "admission",
     visibleStationGates: "admission",
+    visibleStationSections: "admission",
+    ownStationPower: "admission",
     ownConstructionGrants: "admission",
     // Remote actuator exhaust plumes
     visibleActuatorExhaust: "exhaust",
@@ -173,6 +176,12 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownItemRolls: "inventory",
     ownItemBindings: "inventory",
     ownItemEffects: "inventory",
+    // Wallet and the shops in reach
+    ownCharacterWallet: "inventory",
+    visibleStationShops: "inventory",
+    visibleShopShelves: "inventory",
+    ownResaleOffers: "inventory",
+    ownStationFreight: "inventory",
     // Character/crew appearance & component catalog snapshots
     ownAppearance: "appearance",
     visibleCrewPresentation: "appearance",

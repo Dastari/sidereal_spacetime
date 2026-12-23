@@ -62,7 +62,7 @@ export interface RollRequest {
   characterId?: string;
   /** Who made it. Their name stays on the item. */
   makerId?: string;
-  /** Only for an operator. */
+  /** Only for an operator and a shop, which sells a named quality. */
   quality?: ItemQuality;
   /** The source of a Unique gives it to `characterId`. */
   unique?: boolean;
