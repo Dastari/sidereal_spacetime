@@ -1,0 +1,170 @@
+/**
+ * The guns on a station's turret arms (#490): ship weapons with the ship's own
+ * range, arc, turning speed, heat and ammunition. Which component stands where
+ * comes from the station's services list; what it looks like is not known here.
+ * An arm is one battery: its guns draw on the magazines of that arm. Pure.
+ */
+import type {
+  ShipComponentCatalog,
+  ShipComponentDefinition,
+} from "@sidereal/content/ship-components";
+import { mountArc } from "@sidereal/content/ship-mount-tiles";
+import type { MountSizeId } from "@sidereal/content/construction-grammar";
+import type { PrefabMountArc } from "@sidereal/content/ship-prefab";
+import type { StationPlan, StationPoint } from "@sidereal/content/station-plan";
+import {
+  STATION_ARM_HEAD_M,
+  type StationServices,
+} from "@sidereal/content/station-services";
+import type { EvaShipModel, P2 } from "./eva";
+import { shipComponentCatalogFor } from "./prefab-ship-systems";
+import { STATION_ROOF_M, stationHullModel } from "./station-hull";
+import {
+  stationToWing,
+  wingToStation,
+  type CompiledStation,
+} from "./station-structure";
+
+export interface StationBattery {
+  /** The plan's id of the arm, for `gunMayFire`. */
+  arm: string;
+  catalog: ShipComponentCatalog;
+  /** Everything on the arm, magazines too. */
+  mounts: readonly { id: string }[];
+  components: ReadonlyMap<string, ShipComponentDefinition>;
+  guns: readonly PrefabMountArc[];
+}
+const known = new WeakMap<StationServices, readonly StationBattery[]>();
+
+export function stationBatteries(
+  plan: StationPlan,
+  services: StationServices,
+): readonly StationBattery[] {
+  let batteries = known.get(services);
+  if (batteries) return batteries;
+  const catalog = shipComponentCatalogFor(services.catalog),
+    wings = new Map(plan.wings.map((wing) => [wing.id, wing]));
+  batteries = (services.arms ?? []).map(({ id: arm }) => {
+    const on = services.equipment.filter((e) => e.arm === arm),
+      aim = plan.outside?.find(({ id }) => id === arm)?.rotationDeg ?? 0;
+    const components = new Map(
+      on.map((e) => [
+        e.id,
+        catalog.components.find(({ id }) => id === e.component)!,
+      ]),
+    );
+    return {
+      arm,
+      catalog,
+      mounts: on,
+      components,
+      guns: on.flatMap((e): PrefabMountArc[] => {
+        const component = components.get(e.id)!,
+          { weapon } = component,
+          size = component.sizeClass as MountSizeId;
+        if (!weapon) return [];
+        const origin = wingToStation(wings.get(e.wing)!, e.at);
+        return [
+          {
+            ...mountArc("turret", size, "fore", {
+              id: component.id,
+              sizeClass: size,
+              category: "weapon",
+              arcDeg: weapon.arcDeg,
+              trackingDegPerS: weapon.trackingDegPerS,
+            }),
+            // Headings count from +Y, the plan's aim from +X.
+            boresightRad: ((aim - 90) * Math.PI) / 180,
+            mount: e.id,
+            tile: arm,
+            component: component.id,
+            category: "weapon",
+            at: [origin[0], origin[1]],
+            origin: [origin[0], origin[1]],
+            rangeM: weapon.rangeM,
+            linked: 1,
+          },
+        ];
+      }),
+    };
+  });
+  known.set(services, batteries);
+  return batteries;
+}
+
+/** The arm whose platform a hit in the station frame lies on. */
+export const stationArmAt = (
+  plan: StationPlan,
+  [x, y]: readonly [number, number],
+) =>
+  plan.outside?.find(
+    ({ kind, at }) =>
+      kind === "turret" &&
+      Math.hypot(at[0] - x, at[1] - y) <= STATION_ARM_HEAD_M + 0.05,
+  );
+
+const models = new WeakMap<CompiledStation, EvaShipModel>();
+/** What shots at a station meet: its hull and the platforms of its guns. The
+ * station's own guns stand on those, so they look past them at the hull. */
+export function stationTargetModel(station: CompiledStation): EvaShipModel {
+  let model = models.get(station);
+  if (model) return model;
+  const hull = stationHullModel(station),
+    heads = (station.plan.outside ?? []).filter(
+      ({ kind }) => kind === "turret",
+    );
+  model = {
+    ...hull,
+    hull: [
+      ...hull.hull,
+      ...heads.map(({ id, at }) => ({
+        id,
+        outline: {
+          outer: Array.from({ length: 12 }, (_, i): P2 => {
+            const a = (i * Math.PI) / 6;
+            return [
+              at[0] + STATION_ARM_HEAD_M * Math.cos(a),
+              at[1] + STATION_ARM_HEAD_M * Math.sin(a),
+            ];
+          }),
+          holes: [],
+        },
+        roofM: STATION_ROOF_M,
+      })),
+    ],
+    radiusM: Math.max(
+      hull.radiusM,
+      ...heads.map(({ at }) => Math.hypot(...at) + STATION_ARM_HEAD_M),
+    ),
+  };
+  models.set(station, model);
+  return model;
+}
+
+/** The wing nearest to a point of the hull, station frame. */
+export function stationWingAt(plan: StationPlan, at: StationPoint) {
+  let best = Infinity,
+    found = plan.wings[0];
+  for (const wing of plan.wings) {
+    const [x, y] = stationToWing(wing, at),
+      [x0, y0, x1, y1] = wing.bounds,
+      d = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1));
+    if (d < best) {
+      best = d;
+      found = wing;
+    }
+  }
+  return found;
+}
+
+/** Energy in a laser that has charged since its last shot, or since the station
+ * went to action stations. Nothing has to be written while it charges. */
+export function stationLaserJ(
+  component: ShipComponentDefinition,
+  capacityJ: number,
+  chargingS: number,
+  supply: number,
+) {
+  const rateW = (component.power.activeKw - component.power.idleKw) * 1000;
+  return Math.min(capacityJ, Math.max(0, chargingS) * rateW * supply);
+}

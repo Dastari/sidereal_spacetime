@@ -236,6 +236,16 @@ export function createStationMaterials(
       colors.update(albedo);
       lamps.update(emissive);
     },
+    /** How a surface looks in plain light, linear; lamps as bright as they are. */
+    paint(slot: number, row: number): [number, number, number] {
+      const at = (row * COLUMNS + slot) * 4,
+        lin = (v: number) => (v / 255) ** 2.2;
+      return [0, 1, 2].map((k) => lin(paint[at + k]!) + lin(glow[at + k]!)) as [
+        number,
+        number,
+        number,
+      ];
+    },
     /** The colour a lamp throws, linear, its strongest part 1. */
     lampColor(slot: StationSlot, row: number): [number, number, number] {
       const at = (row * COLUMNS + STATION_SLOTS.indexOf(slot)) * 4,

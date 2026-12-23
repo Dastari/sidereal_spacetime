@@ -117,6 +117,7 @@ import OperatorResyncItemDefinitionsReducer from "../operator_resync_item_defini
 import OperatorSetDefinitionGrantReducer from "../operator_set_definition_grant_reducer";
 import OperatorSetFactionPolicyReducer from "../operator_set_faction_policy_reducer";
 import OperatorSetFactoryCratePolicyReducer from "../operator_set_factory_crate_policy_reducer";
+import OperatorSetItemLookReducer from "../operator_set_item_look_reducer";
 import OperatorSetShipAmmoTestAccessReducer from "../operator_set_ship_ammo_test_access_reducer";
 import OperatorSetStarterPrefabReducer from "../operator_set_starter_prefab_reducer";
 import OperatorSetStationBerthClosedReducer from "../operator_set_station_berth_closed_reducer";
@@ -195,6 +196,7 @@ import SetStationShopOpenReducer from "../set_station_shop_open_reducer";
 import SetStationSwitchReducer from "../set_station_switch_reducer";
 import SetSupercruiseReducer from "../set_supercruise_reducer";
 import SetTransitGateServiceReducer from "../set_transit_gate_service_reducer";
+import SetWalkFloorReducer from "../set_walk_floor_reducer";
 import SnapTractorCargoToGridReducer from "../snap_tractor_cargo_to_grid_reducer";
 import SocketShipComponentReducer from "../socket_ship_component_reducer";
 import SpawnConstructionBlueprintReducer from "../spawn_construction_blueprint_reducer";
@@ -332,6 +334,7 @@ export type OperatorResyncItemDefinitionsParams = __Infer<typeof OperatorResyncI
 export type OperatorSetDefinitionGrantParams = __Infer<typeof OperatorSetDefinitionGrantReducer>;
 export type OperatorSetFactionPolicyParams = __Infer<typeof OperatorSetFactionPolicyReducer>;
 export type OperatorSetFactoryCratePolicyParams = __Infer<typeof OperatorSetFactoryCratePolicyReducer>;
+export type OperatorSetItemLookParams = __Infer<typeof OperatorSetItemLookReducer>;
 export type OperatorSetShipAmmoTestAccessParams = __Infer<typeof OperatorSetShipAmmoTestAccessReducer>;
 export type OperatorSetStarterPrefabParams = __Infer<typeof OperatorSetStarterPrefabReducer>;
 export type OperatorSetStationBerthClosedParams = __Infer<typeof OperatorSetStationBerthClosedReducer>;
@@ -410,6 +413,7 @@ export type SetStationShopOpenParams = __Infer<typeof SetStationShopOpenReducer>
 export type SetStationSwitchParams = __Infer<typeof SetStationSwitchReducer>;
 export type SetSupercruiseParams = __Infer<typeof SetSupercruiseReducer>;
 export type SetTransitGateServiceParams = __Infer<typeof SetTransitGateServiceReducer>;
+export type SetWalkFloorParams = __Infer<typeof SetWalkFloorReducer>;
 export type SnapTractorCargoToGridParams = __Infer<typeof SnapTractorCargoToGridReducer>;
 export type SocketShipComponentParams = __Infer<typeof SocketShipComponentReducer>;
 export type SpawnConstructionBlueprintParams = __Infer<typeof SpawnConstructionBlueprintReducer>;

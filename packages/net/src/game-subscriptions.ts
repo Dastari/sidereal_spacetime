@@ -105,6 +105,7 @@ export const GAME_VIEW_KEYS = [
   "visibleStationGates",
   "visibleStationSections",
   "ownStationPower",
+  "ownStationWarnings",
   "ownInventoryState",
   "ownInventoryItems",
   "ownInventoryContainers",

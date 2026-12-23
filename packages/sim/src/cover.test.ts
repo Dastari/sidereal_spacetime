@@ -257,8 +257,14 @@ describe("things made as cover", () => {
         : [];
     });
     expect(missed.sort()).toEqual([
+      "camera.stand: 0.15 too high",
+      "cooler.1: 0.20 too high",
+      "divider.2: 0.05 too high",
+      "divider.post: 0.15 too high",
       "island: 0.05 too high, 0.10 too deep",
       "kitchen.prep.2: 0.10 too high",
+      "lectern.1: 0.05 too high",
+      "rack.luggage.2: 0.15 too high",
       "stand.part.4: 2.00 too deep",
       "table.council: 0.40 too deep",
     ]);

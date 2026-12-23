@@ -234,6 +234,7 @@ import * as evaTether from "./eva-tether";
 import * as sharedWorld from "./shared-world";
 import * as sharedViews from "./shared-world-views";
 import * as interiorVisibility from "./interior-visibility";
+import * as walkFloor from "./walk-floor";
 import { emptyWindow, sampleSchedule } from "./simulation-stats";
 import {
   lastStepMicros,
@@ -376,6 +377,7 @@ import * as itemEffects from "./item-effects";
 import * as itemEffectTables from "./item-effect-tables";
 import { stepItemEffects } from "./item-effect-steps";
 import * as itemRolls from "./item-rolls";
+import { setItemLook } from "./gun-looks";
 import { resyncItemDefinitions } from "./item-definition-resync";
 import {
   contentDefinitionHead,
@@ -548,6 +550,9 @@ import * as stationPlan from "./station-plan-host";
 import * as stationPlanTables from "./station-plan-tables";
 import * as stationPower from "./station-power";
 import * as stationPowerTables from "./station-power-tables";
+import * as stationDefenceTables from "./station-defence-tables";
+import * as stationDefence from "./station-defence";
+import { stepStationGuns } from "./station-guns";
 import * as stationDocking from "./station-docking";
 import * as stationDockingTables from "./station-docking-tables";
 import * as stationAirlock from "./station-airlock";
@@ -658,6 +663,8 @@ const input = table(
     sprint: t.bool().default(false),
     /** Walking time a held key is still owed after a stall (walking-catch-up.ts). */
     walkOwedMicros: t.u64().default(0n),
+    /** The ship or station in whose directions dx and dy are; "" is unknown (walk-floor.ts). */
+    walkFloorId: t.string().default(""),
   },
 );
 const editReceipt = table(
@@ -1009,6 +1016,7 @@ const db = schema(
     stationPowerDevice: stationPowerTables.stationPowerDevice,
     stationPowerFault: stationPowerTables.stationPowerFault,
     stationSectionPower: stationPowerTables.stationSectionPower,
+    stationAttacker: stationDefenceTables.stationAttacker,
     stationRoomPolicy,
     stationVisitorAdmission,
     stationContainerPolicy,
@@ -1257,6 +1265,13 @@ export const claimInputControl = db.reducer((ctx) => {
   auth.requireGame(ctx);
   inputControl.claimInputControl(ctx);
 });
+export const setWalkFloor = db.reducer(
+  { floorId: t.string() },
+  (ctx, { floorId }) => {
+    auth.requireGame(ctx);
+    walkFloor.setWalkFloor(ctx, floorId);
+  },
+);
 export const releaseInputControl = db.reducer((ctx) => {
   auth.requireGame(ctx);
   inputControl.releaseInputControl(ctx);
@@ -1774,7 +1789,7 @@ function walkFor(
 function walkSteps(
   ctx: WorldContext,
   characterId: string,
-  command: WalkCommand,
+  sent: WalkCommand,
   micros: bigint,
   poweredAt: Timestamp,
 ) {
@@ -1782,6 +1797,7 @@ function walkSteps(
     const actor = ctx.db.character.id.find(characterId);
     if (!actor) return;
     const step = left < WALK_STEP_MICROS ? left : WALK_STEP_MICROS;
+    const command = walkFloor.turnWalk(ctx.db, actor.shipId, sent);
     // Same-plane EVA: pushing out through an open exterior door steps outside (eva.ts).
     if (eva.tryStepOut(ctx, actor, command)) return;
     // From a station through a collar, or up to a ship in a bay, onto its deck.
@@ -2101,6 +2117,8 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       if (count) dropJets(ctx.db, target.id);
     }
     stationPlan.stepStations(ctx);
+    stationDefence.stepStationDefence(ctx);
+    stepStationGuns(ctx);
     const connected: { id: string }[] = [];
     for (const actor of ctx.db.character.iter()) {
       // Every write already did this; it also covers a row an operator changed with SQL.
@@ -2769,12 +2787,18 @@ export const visibleShipMountActivations = db.view(
 export const visibleShipMountTraces = db.view(
   { name: "visible_ship_mount_traces", public: true },
   t.array(mountTraceProjection),
-  auth.gameView(shipMountActivations.visibleShipMountTraces),
+  auth.gameView((ctx) => [
+    ...shipMountActivations.visibleShipMountTraces(ctx),
+    ...stationDefence.visibleStationTraces(ctx),
+  ]),
 );
 export const visibleShipBarrels = db.view(
   { name: "visible_ship_barrels", public: true },
   t.array(shipBarrelProjection),
-  auth.gameView(shipMountActivations.visibleShipBarrels),
+  auth.gameView((ctx) => [
+    ...shipMountActivations.visibleShipBarrels(ctx),
+    ...stationDefence.visibleStationBarrels(ctx),
+  ]),
 );
 export const visibleShipRailCharges = db.view(
   { name: "visible_ship_rail_charges", public: true },
@@ -2794,7 +2818,10 @@ export const visibleOrdnanceImpacts = db.view(
 export const visibleShieldImpacts = db.view(
   { name: "visible_shield_impacts", public: true },
   t.array(visibleShieldImpactsProjection),
-  auth.gameView(shields.visibleShieldImpacts),
+  auth.gameView((ctx) => [
+    ...shields.visibleShieldImpacts(ctx),
+    ...stationDefence.visibleStationShieldImpacts(ctx),
+  ]),
 );
 export const ownScannerPlot = db.view(
   { name: "own_scanner_plot", public: true },
@@ -3227,6 +3254,19 @@ export const operatorIssueRolledItem = db.reducer(
     quality: t.string(),
   },
   itemRolls.issueRolledItem,
+);
+/** Operator-only: another mark and skin for one rolled gun. Looks only. */
+export const operatorSetItemLook = db.reducer(
+  {
+    operationId: t.string(),
+    dryRun: t.bool(),
+    itemId: t.string(),
+    /** 1 to 4. */
+    mark: t.u8(),
+    /** A faction that carries this gun; empty for its own colours. */
+    skin: t.string(),
+  },
+  setItemLook,
 );
 /** Operator-only: fails, and names the items, when a roll does not match its seed. */
 export const operatorCheckItemRolls = db.reducer({}, itemRolls.checkItemRolls);
@@ -4493,6 +4533,11 @@ export const ownStationPower = db.view(
   { name: "own_station_power", public: true },
   t.array(stationPowerTables.ownStationPowerProjection),
   auth.gameView(stationPower.ownStationPower),
+);
+export const ownStationWarnings = db.view(
+  { name: "own_station_warnings", public: true },
+  t.array(stationDefenceTables.ownStationWarningProjection),
+  auth.gameView(stationDefence.ownStationWarnings),
 );
 export const setStationSwitch = db.reducer(
   { targetId: t.string(), on: t.bool(), expectedRevision: t.u64() },

@@ -69,7 +69,7 @@ export const CONTROL_GROUPS: readonly {
       ["KeyF", "Factions and war"],
       ["KeyK", "Skills, level and points"],
       ["KeyV", "Combat mode"],
-      ["Tab", "Deck or flight view, in a ship"],
+      ["Tab", "Deck or outside view, at the helm"],
       ["KeyZ", "Loot labels"],
       ["Right-drag", "Orbit the camera"],
       ["Wheel", "Zoom"],

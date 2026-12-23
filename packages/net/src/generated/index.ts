@@ -145,6 +145,7 @@ import OperatorResyncItemDefinitionsReducer from "./operator_resync_item_definit
 import OperatorSetDefinitionGrantReducer from "./operator_set_definition_grant_reducer";
 import OperatorSetFactionPolicyReducer from "./operator_set_faction_policy_reducer";
 import OperatorSetFactoryCratePolicyReducer from "./operator_set_factory_crate_policy_reducer";
+import OperatorSetItemLookReducer from "./operator_set_item_look_reducer";
 import OperatorSetShipAmmoTestAccessReducer from "./operator_set_ship_ammo_test_access_reducer";
 import OperatorSetStarterPrefabReducer from "./operator_set_starter_prefab_reducer";
 import OperatorSetStationBerthClosedReducer from "./operator_set_station_berth_closed_reducer";
@@ -223,6 +224,7 @@ import SetStationShopOpenReducer from "./set_station_shop_open_reducer";
 import SetStationSwitchReducer from "./set_station_switch_reducer";
 import SetSupercruiseReducer from "./set_supercruise_reducer";
 import SetTransitGateServiceReducer from "./set_transit_gate_service_reducer";
+import SetWalkFloorReducer from "./set_walk_floor_reducer";
 import SnapTractorCargoToGridReducer from "./snap_tractor_cargo_to_grid_reducer";
 import SocketShipComponentReducer from "./socket_ship_component_reducer";
 import SpawnConstructionBlueprintReducer from "./spawn_construction_blueprint_reducer";
@@ -367,6 +369,7 @@ import OwnStationFreightRow from "./own_station_freight_table";
 import OwnStationPowerRow from "./own_station_power_table";
 import OwnStationRoleRow from "./own_station_role_table";
 import OwnStationVisitRow from "./own_station_visit_table";
+import OwnStationWarningsRow from "./own_station_warnings_table";
 import OwnStationsRow from "./own_stations_table";
 import OwnSupercruiseRow from "./own_supercruise_table";
 import OwnSystemMapsRow from "./own_system_maps_table";
@@ -1227,6 +1230,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnStationVisitRow),
+  ownStationWarnings: __table({
+    name: 'own_station_warnings',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnStationWarningsRow),
   ownStations: __table({
     name: 'own_stations',
     indexes: [
@@ -1692,6 +1702,7 @@ const reducersSchema = __reducers(
   __reducerSchema("operator_set_definition_grant", OperatorSetDefinitionGrantReducer),
   __reducerSchema("operator_set_faction_policy", OperatorSetFactionPolicyReducer),
   __reducerSchema("operator_set_factory_crate_policy", OperatorSetFactoryCratePolicyReducer),
+  __reducerSchema("operator_set_item_look", OperatorSetItemLookReducer),
   __reducerSchema("operator_set_ship_ammo_test_access", OperatorSetShipAmmoTestAccessReducer),
   __reducerSchema("operator_set_starter_prefab", OperatorSetStarterPrefabReducer),
   __reducerSchema("operator_set_station_berth_closed", OperatorSetStationBerthClosedReducer),
@@ -1770,6 +1781,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_station_switch", SetStationSwitchReducer),
   __reducerSchema("set_supercruise", SetSupercruiseReducer),
   __reducerSchema("set_transit_gate_service", SetTransitGateServiceReducer),
+  __reducerSchema("set_walk_floor", SetWalkFloorReducer),
   __reducerSchema("snap_tractor_cargo_to_grid", SnapTractorCargoToGridReducer),
   __reducerSchema("socket_ship_component", SocketShipComponentReducer),
   __reducerSchema("spawn_construction_blueprint", SpawnConstructionBlueprintReducer),

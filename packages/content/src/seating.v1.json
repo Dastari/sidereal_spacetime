@@ -171,6 +171,26 @@
         "cushions": [[0], [1]]
       }
     },
+    "bunk.cell": {
+      "name": "Cell bunk",
+      "pose": "lie",
+      "height": 0.47,
+      "entry": "side",
+      "edge": 0.43,
+      "places": [[0, -0.08, 180]],
+      "cushions": [[0, 1]],
+      "also": {
+        "name": "Cell bunk",
+        "pose": "sit",
+        "height": 0.42,
+        "front": 0.17,
+        "places": [
+          [0.26, -0.5, 270],
+          [0.26, 0.35, 270]
+        ],
+        "cushions": [[0], [1]]
+      }
+    },
     "bunk.pod.2": {
       "name": "Sleeping pod",
       "pose": "lie",

@@ -27,6 +27,11 @@ export interface StationShieldEmitter {
   radiusM: number;
   working: boolean;
 }
+/** Middle of a wing, station frame: its shield sectors are counted from here. */
+export function stationWingCentre(wing: StationPlan["wings"][number]): P2 {
+  const [x0, y0, x1, y1] = wing.bounds;
+  return wingToStation(wing, [(x0 + x1) / 2, (y0 + y1) / 2]);
+}
 export interface StationShieldBank {
   wing: string;
   centre: P2;
@@ -95,13 +100,12 @@ export function stationShields(
     const own = generators.filter((g) => g.wing === wing.id);
     if (!own.length) return [];
     const on = own.filter((g) => g.powered),
-      [x0, y0, x1, y1] = wing.bounds,
       sum = (value: (g: (typeof own)[number]) => number) =>
         on.reduce((total, g) => total + value(g), 0);
     return [
       {
         wing: wing.id,
-        centre: wingToStation(wing, [(x0 + x1) / 2, (y0 + y1) / 2]),
+        centre: stationWingCentre(wing),
         capacityHp: sum((g) => g.shield.capacityHp),
         rechargePerS: sum((g) => g.shield.rechargePerS * solve.supply[g.id]!),
         rechargeDelayS: Math.max(0, ...on.map((g) => g.shield.rechargeDelayS)),

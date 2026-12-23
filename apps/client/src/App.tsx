@@ -39,6 +39,8 @@ import {
   awaitingDeckPresentation,
   createDeckViewRestoration,
   OUTSIDE_VIEW_HINT,
+  allowsOutsideView,
+  closesOutsideView,
   viewSwitch,
 } from "./vessel-view";
 import { evaSteering, EVA_HELP } from "./steering";
@@ -99,6 +101,7 @@ import { constructionPresentation } from "./construction-presentation";
 import { groundItemsForScene } from "./ground-items";
 import { createMovementControl } from "./movement-control";
 import { createIntentTransmitter } from "./intent-transmitter";
+import { createWalkFloor } from "./walk-floor";
 import { createFlightTicker } from "./flight-ticker";
 import {
   createCruiseControl,
@@ -200,6 +203,11 @@ import {
   shipSeatChoice,
   stationSeatAction,
 } from "./station-seat";
+import {
+  STATION_THING_PREFIX,
+  STATION_USE,
+  stationObjectDetails,
+} from "./station-objects";
 import { stationAction } from "./station-visit";
 import { openStationPowerService } from "./station-power-service";
 import {
@@ -229,6 +237,7 @@ import {
 } from "./station-airlock";
 import { stationBerthsNow } from "./station-berth-board";
 import { stationWaysView } from "./station-ways";
+import { stationAttackNotice } from "./station-attack";
 import { inventoryView, inventoryAppearance } from "./inventory";
 import { createCombatInput } from "./combat-input";
 import { createOperationId } from "./operation-id";
@@ -541,6 +550,12 @@ export default function App({
   > | null>(null);
   /** Movement commands sent so far, to know whether an answer is the newest one's. */
   const walkOrder = useRef(0);
+  const walkFloor = useRef(
+    createWalkFloor<DbConnection>({
+      now: () => performance.now(),
+      tell: (c, floorId) => c.reducers.setWalkFloor({ floorId }),
+    }),
+  );
   useEffect(() => {
     const control = createMovementControl<DbConnection>({
       claim: (c) => c.reducers.claimInputControl({}),
@@ -1172,15 +1187,6 @@ export default function App({
     );
     if (restore !== undefined) setInterior(restore);
   }, [acceptedInterior, sceneKey, loadedSceneKey]);
-  useEffect(() => {
-    if (!outsideViewHint) return;
-    if (!aboardStation) return setOutsideViewHint(false);
-    const timer = setTimeout(
-      () => setOutsideViewHint(false),
-      OUTSIDE_VIEW_HINT.seconds * 1000,
-    );
-    return () => clearTimeout(timer);
-  }, [outsideViewHint, aboardStation]);
   useLayoutEffect(() => {
     // Clear a retained scene before the next browser frame on exit or revoked occupancy.
     if (acceptedInterior && installedSceneKey.current === sceneKey) return;
@@ -1222,6 +1228,24 @@ export default function App({
           authoredFlight.status.seatState !== "none")),
     ),
     ready = status === "ready";
+  const outsideView = allowsOutsideView({ atHelm: seated });
+  const closeOutsideView = closesOutsideView({
+    accepted: acceptedInterior,
+    deckView: interior,
+    allowed: outsideView,
+  });
+  useLayoutEffect(() => {
+    if (closeOutsideView) setInterior(true);
+  }, [closeOutsideView]);
+  useEffect(() => {
+    if (!outsideViewHint) return;
+    if (outsideView || !acceptedInterior) return setOutsideViewHint(false);
+    const timer = setTimeout(
+      () => setOutsideViewHint(false),
+      OUTSIDE_VIEW_HINT.seconds * 1000,
+    );
+    return () => clearTimeout(timer);
+  }, [outsideViewHint, outsideView, acceptedInterior]);
   const contactKey = selectedObject?.startsWith("space:")
     ? selectedObject
     : undefined;
@@ -1662,6 +1686,36 @@ export default function App({
         prefabShip?.furnishings,
       )
     : undefined;
+  const stationDetails =
+    selectedObject?.startsWith(STATION_THING_PREFIX) &&
+    c &&
+    actor &&
+    stationSpot.current &&
+    stationHere
+      ? stationObjectDetails(selectedObject, {
+          spot: { ...stationSpot.current, station: stationHere },
+          drones: c.db.visibleDrones.iter(),
+          people: [...c.db.currentInteriorCrew.iter()].flatMap((row) => {
+            const look = c.db.visibleCrewPresentation.characterId.find(
+              row.characterId,
+            );
+            return row.shipId === actor.shipId && row.characterId !== actor.id
+              ? [{ ...row, id: row.characterId, seated: !!look?.seated }]
+              : [];
+          }),
+          doors: c.db.visibleStationDoors.iter(),
+          lifts: c.db.visibleStationLifts.iter(),
+          sections: c.db.visibleStationSections.iter(),
+          lines: factoryLines ?? [],
+          near: {
+            shop: shopHere,
+            fixture: stationFixture,
+            mapId: mapKiosk?.id,
+            way: stationWay,
+          },
+          seated: seated || !!constructionSeat,
+        })
+      : undefined;
   const storageSelection = containerSelectionForShip(
     selectedObject,
     inventory.containers,
@@ -2196,7 +2250,7 @@ export default function App({
     zones: zoneNames,
     contextNotice:
       assignment.notice ??
-      (outsideViewHint && aboardStation ? OUTSIDE_VIEW_HINT : undefined) ??
+      (outsideViewHint && !outsideView ? OUTSIDE_VIEW_HINT : undefined) ??
       airlockNotice(logicRows, logicShipId, logicModel, aboardPoint) ??
       (awaitingShip
         ? {
@@ -2427,24 +2481,26 @@ export default function App({
                   }),
             ],
           }
-        : selectedObject?.startsWith(PREFAB_OBJECT_PREFIX)
-          ? prefabDetails && {
-              ...prefabDetails,
-              placement:
-                furnishingEdit?.mode === "move" ? placementState : undefined,
-            }
-          : objectDetails(
-              selectedObject,
-              equipmentCatalog,
-              interactions,
-              actor,
-              { seated, near: nearStation, occupied: !!station?.occupantId },
-              ready ? displayedOutputs : [],
-              inventory.containers,
-              c && constructionScene.active
-                ? [...c.db.ownAuthoredFlightFittings.iter()]
-                : [],
-            ),
+        : selectedObject?.startsWith(STATION_THING_PREFIX)
+          ? stationDetails
+          : selectedObject?.startsWith(PREFAB_OBJECT_PREFIX)
+            ? prefabDetails && {
+                ...prefabDetails,
+                placement:
+                  furnishingEdit?.mode === "move" ? placementState : undefined,
+              }
+            : objectDetails(
+                selectedObject,
+                equipmentCatalog,
+                interactions,
+                actor,
+                { seated, near: nearStation, occupied: !!station?.occupantId },
+                ready ? displayedOutputs : [],
+                inventory.containers,
+                c && constructionScene.active
+                  ? [...c.db.ownAuthoredFlightFittings.iter()]
+                  : [],
+              ),
     interactionPrompt: assignment.notice ? undefined : interactionPrompt,
     otherPrompt: assignment.notice ? undefined : otherWay?.label,
     vaultPrompt:
@@ -2454,7 +2510,9 @@ export default function App({
     stationNotice: onStationWays
       ? ((c && stationVisit && watchNotice(c.db.visibleDrones.iter())) ??
         stationWays?.notice)
-      : undefined,
+      : c && ready && actor?.connected
+        ? stationAttackNotice(c.db)
+        : undefined,
     stationStaff: onStationWays ? stationWays?.staff : undefined,
     suitWarning: suitWarning(
       evaSuitRow && {
@@ -2523,7 +2581,7 @@ export default function App({
   const live = useRef({
     canDeck: false,
     crouched,
-    onStation: false,
+    outsideView: false,
     actor,
     ship,
     ready,
@@ -2553,6 +2611,7 @@ export default function App({
     constructionInstance,
     stationWay,
     mapKioskId: mapKiosk?.id,
+    stationUse: stationDetails?.use,
     stationFixture,
     stationSeat,
     otherWay,
@@ -2569,11 +2628,12 @@ export default function App({
     crouched,
     stationWay,
     mapKioskId: mapKiosk?.id,
+    stationUse: stationDetails?.use,
     stationFixture,
     stationSeat,
     otherWay,
     canDeck: acceptedInterior && installedSceneKey.current === sceneKey,
-    onStation: aboardStation,
+    outsideView,
     actor,
     ship,
     ready,
@@ -2637,7 +2697,7 @@ export default function App({
     const press = viewSwitch({
       canDeck: live.current.canDeck,
       blocked: loadingRef.current || entryBlocked.current,
-      onStation: live.current.onStation,
+      allowed: live.current.outsideView,
     });
     if (press === "hint") setOutsideViewHint(true);
     else if (press) setInterior((v) => !v);
@@ -2866,6 +2926,10 @@ export default function App({
       return;
     }
     const connectionNow = connection.current;
+    if (action === STATION_USE) {
+      useStationThing();
+      return;
+    }
     if (action === REFILL_SUIT_PROPELLANT) {
       if (connectionNow?.isActive && live.current.actor?.connected)
         void perform(async () => {
@@ -3095,6 +3159,39 @@ export default function App({
     else useSeat(couch.id, "stand", couch.revision);
     return true;
   };
+  const openFixture = (action: FixtureAction) => {
+    fixture.current = action;
+    setServicePanel(action.service);
+    gui.current?.invalidate();
+  };
+  /** The door, lift or console next to the player. */
+  const useWay = () => {
+    const way = live.current.stationWay,
+      current = connection.current;
+    if (!way || !current) return;
+    if (way.kind === "power-console") return openServicePanel("station-power");
+    void perform(() =>
+      way.kind === "lift"
+        ? current.reducers.callStationLift({ liftId: way.id, deck: way.deck })
+        : way.kind === "airlock"
+          ? current.reducers.useStationAirlock({ stationId: way.stationId })
+          : way.kind === "door"
+            ? current.reducers.pressStationDoor({ doorId: way.id })
+            : way.kind === "enter"
+              ? current.reducers.enterStation({ stationId: way.stationId })
+              : current.reducers.leaveStation({}),
+    );
+  };
+  /** The button in the details of a thing on a station. */
+  const useStationThing = () => {
+    const use = live.current.stationUse;
+    if (!use || !live.current.actor?.connected) return;
+    setSelectedObject(undefined);
+    if (use.kind === "sit") useSeat(use.objectId, "sit");
+    else if (use.kind === "panel") openServicePanel(use.panel);
+    else if (use.kind === "fixture") openFixture(use.action);
+    else useWay();
+  };
   const crouch = (down: boolean) => {
     const current = connection.current;
     if (!current?.isActive || !live.current.actor?.connected) return;
@@ -3153,27 +3250,11 @@ export default function App({
     else if (live.current.storageId) {
       if (current) lookAtFactory(current);
       gui.current?.openContainer(live.current.storageId);
-    } else if (live.current.stationFixture) {
-      fixture.current = live.current.stationFixture;
-      setServicePanel(fixture.current.service);
-      gui.current?.invalidate();
-    } else if (live.current.mapKioskId) openServicePanel("station-map");
-    else if (live.current.stationWay && current) {
-      const way = live.current.stationWay;
-      if (way.kind === "power-console")
-        return openServicePanel("station-power");
-      void perform(() =>
-        way.kind === "lift"
-          ? current.reducers.callStationLift({ liftId: way.id, deck: way.deck })
-          : way.kind === "airlock"
-            ? current.reducers.useStationAirlock({ stationId: way.stationId })
-            : way.kind === "door"
-              ? current.reducers.pressStationDoor({ doorId: way.id })
-              : way.kind === "enter"
-                ? current.reducers.enterStation({ stationId: way.stationId })
-                : current.reducers.leaveStation({}),
-      );
-    } else if (live.current.stationSeat && current)
+    } else if (live.current.stationFixture)
+      openFixture(live.current.stationFixture);
+    else if (live.current.mapKioskId) openServicePanel("station-map");
+    else if (live.current.stationWay && current) useWay();
+    else if (live.current.stationSeat && current)
       useSeat(live.current.stationSeat.objectId, "sit");
   };
   const useOtherWay = () => {
@@ -4831,6 +4912,8 @@ export default function App({
       view.current?.setWalkCommand(
         seated ? undefined : { ...walk, sprint: intent.sprint },
       );
+      if (!seated && actor)
+        walkFloor.current.offer(c, actor.id, view.current?.walkFloor());
       transmitter.offer(
         c,
         {

@@ -119,7 +119,7 @@ export function objectDetails(
       : knownStorage
         ? undefined
         : isHelm
-          ? "Control station · Tab changes camera"
+          ? "Control station · Sit down, then Tab shows the outside view"
           : "Inspection only",
     actions: row
       ? [

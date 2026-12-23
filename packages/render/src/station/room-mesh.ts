@@ -164,7 +164,7 @@ function wallsOfFloor(
 
 const WALL_ANGLE = { s: 0, e: 90, n: 180, w: 270 } as const;
 /** The side of a room that a piece on one of its walls hangs on. */
-function sideOfWall(
+export function stationSideOfWall(
   sides: readonly StationSide[],
   wall: StationFurnishWall,
   wingTurn: number,
@@ -433,7 +433,9 @@ export function* stationRoomSteps(
         },
         wall = wallOf.get(index),
         side =
-          wall && !fromSpace && sideOfWall(layout.sides, wall, turn, item.at);
+          wall &&
+          !fromSpace &&
+          stationSideOfWall(layout.sides, wall, turn, item.at);
       if (side) hung.set(side, [...(hung.get(side) ?? []), item]);
       else items.push(item);
     }

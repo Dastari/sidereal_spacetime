@@ -1203,6 +1203,93 @@ const rocket = {
   variant: "standard",
   targetShipId: "",
 };
+/** The ship lies 400 m north of a station that its owner knows; its nose points away. */
+function nearStation(ctx: any) {
+  ctx.db.ship = { id: { find: (id: string) => ({ id, owner: "owner" }) } };
+  ctx.db.stationTester = { owner: { find: () => ({}) } };
+  ctx.db.stationAttacker = rows("id");
+  const host = {
+    stationId: "keystone",
+    planId: "keystone",
+    planRevision: 1,
+    systemId: "home",
+    stage: "testers",
+    x: 0,
+    y: -400,
+    heading: 0,
+  };
+  ctx.db.stationPlanHost = {
+    by_system: { filter: (id: string) => (id === "home" ? [host] : []) },
+    stationId: { find: () => host },
+  };
+  return () => [...ctx.db.stationAttacker.iter()].map((m: any) => m.id);
+}
+test("a station marks the ship that fires or launches near it, once the shot has gone off", () => {
+  const shot = lockFixture(),
+    marks = nearStation(shot.ctx);
+  shot.seat.occupantId = "stranger";
+  expect(() =>
+    fireShipMountAt(shot.ctx, { ...cmd, mountId: "flak", localHeading: 0 }),
+  ).toThrow(/pilot/);
+  expect(marks()).toEqual([]);
+  shot.seat.occupantId = shot.actor.id;
+  fireShipMountAt(shot.ctx, { ...cmd, mountId: "flak", localHeading: 0 });
+  expect(marks()).toEqual(["keystone/" + shipId]);
+  const rockets = lockFixture(),
+    launched = nearStation(rockets.ctx);
+  launchShipMissile(rockets.ctx, rocket);
+  expect(launched()).toEqual(["keystone/" + shipId]);
+});
+test("a shot at the wall of a station meets it and drains its field", () => {
+  const { ctx } = fixture();
+  const marks = nearStation(ctx),
+    host = ctx.db.stationPlanHost.stationId.find();
+  // 32 m from the wall in front of emitter 13, nose to the wall.
+  Object.assign(host, { x: 159.5, y: 170, heading: Math.PI });
+  for (const [name, key] of [
+    ["stationPower", "stationId"],
+    ["stationPowerDevice", "id"],
+    ["stationPowerFault", "id"],
+    ["stationSectionPower", "id"],
+  ] as const) {
+    const table: any = rows(key);
+    table.by_station = {
+      filter: (id: string) =>
+        [...table.values.values()].filter((r) => r.stationId === id),
+    };
+    ctx.db[name] = table;
+  }
+  for (const mountId of ["turret", "guns-a", "guns-b"])
+    fireShipMountAt(ctx, { ...cmd, mountId, localHeading: 0 });
+  expect(marks()).toEqual(["keystone/" + shipId]);
+  for (const { hit, distanceM } of ctx.db.shipMountTrace.iter()) {
+    expect(hit).toBe(true);
+    expect(distanceM).toBeGreaterThan(29);
+    expect(distanceM).toBeLessThan(33);
+  }
+  const field = [...ctx.db.shieldSector.iter()];
+  expect(field).toHaveLength(8);
+  expect(field.filter((r: any) => r.chargeHp < r.capacityHp)).toHaveLength(1);
+});
+test("breaking up a missile near a station offends nobody", () => {
+  const { ctx } = lockFixture(),
+    marks = nearStation(ctx),
+    arc = readShipArmament(ctx, shipId)!.arcs.find((a) => a.mount === "flak")!,
+    [x, y] = mountOrigin(prefabById("rj.m.marauder")!, arc);
+  ctx.db.shipMissileFlight.insert({
+    id: "first",
+    shipId: "enemy",
+    mountId: "pod",
+    sequence: 1n,
+    systemId: "home",
+    x,
+    y: y + 80,
+    payload: "he",
+  });
+  fireShipMountAt(ctx, { ...cmd, mountId: "flak", localHeading: 0 });
+  expect([...ctx.db.shipMissileFlight.iter()]).toEqual([]);
+  expect(marks()).toEqual([]);
+});
 test("ballistic missile salvo moves across several server frames, impacts only once then expires privately", () => {
   const { ctx, advance } = lockFixture();
   ctx.observer = { admitted: { systemId: "home" }, point: { x: 0, y: 0 } };

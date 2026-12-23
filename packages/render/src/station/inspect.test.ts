@@ -1,0 +1,254 @@
+import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Scene } from "@babylonjs/core/scene";
+import { stationThingId } from "@sidereal/content/station-things";
+import {
+  CLOSED_PASSAGES,
+  type StationPassages,
+} from "@sidereal/sim/station-structure";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { RPG_BETA } from "../camera";
+import { createStationInspector } from "./inspect";
+import { createStationView } from "./station-view";
+import { createStationPieces } from "./pieces";
+import type { StationVessel } from "./vessel";
+
+const cleanup: (() => void)[] = [];
+afterEach(() => {
+  for (const dispose of cleanup.splice(0)) dispose();
+});
+
+/** A player on deck 2 of Keystone, seen by the camera of the game. */
+function stand(x: number, y: number) {
+  const engine = new NullEngine({
+    renderWidth: 1600,
+    renderHeight: 900,
+    textureSize: 512,
+    deterministicLockstep: false,
+    lockstepMaxSteps: 4,
+  });
+  const scene = new Scene(engine);
+  scene.useRightHandedSystem = true;
+  const ship = new TransformNode("ship", scene);
+  const pieces = createStationPieces();
+  const passages: StationPassages = CLOSED_PASSAGES;
+  const view = createStationView(
+    scene,
+    ship,
+    { id: "k", planId: "keystone", planRevision: 1 },
+    { passages: () => passages, allPieces: pieces },
+  );
+  const camera = new ArcRotateCamera(
+    "camera",
+    Math.PI / 2,
+    RPG_BETA,
+    8 / Math.tan(0.25),
+    new Vector3(x, 0.9, -y),
+    scene,
+  );
+  camera.fov = 0.5;
+  camera.getViewMatrix(true);
+  scene.updateTransformMatrix(true);
+  view.update({
+    deck: 2,
+    player: [x, y],
+    toCamera: [0, -1],
+    people: [],
+    dt: Infinity,
+  });
+  const heard = new Map<string, (event: object) => void>();
+  const canvas = {
+    dataset: {} as Record<string, string>,
+    getBoundingClientRect: () => ({
+      left: 0,
+      top: 0,
+      width: 1600,
+      height: 900,
+    }),
+    addEventListener: (type: string, listener: (event: object) => void) =>
+      heard.set(type, listener),
+    removeEventListener: (type: string) => heard.delete(type),
+  };
+  const people: { id: string; x: number; y: number; z: number }[] = [];
+  let blocked = false;
+  const onChange = vi.fn();
+  const body = new TransformNode("body", scene),
+    box = CreateBox("coat", { size: 0.5 }, scene);
+  box.parent = body;
+  const vessel = {
+    station: view,
+    staff: [],
+    staffMeshes: () => undefined,
+    thingAt: (
+      root: TransformNode,
+      _deck: unknown,
+      origin: Vector3,
+      along: Vector3,
+    ) => view.thingAt(root, 2, origin, along),
+  } as unknown as StationVessel;
+  const crew = { root: body };
+  const inspector = createStationInspector(
+    scene,
+    canvas as unknown as HTMLCanvasElement,
+    ship,
+    {
+      vessel: () => vessel,
+      deckId: () => undefined,
+      drones: { cursor: () => undefined, parts: () => undefined },
+      crew: () => ({
+        standing: () => people,
+        body: (id) => (people.some((p) => p.id === id) ? { crew } : undefined),
+      }),
+      machines: () => [],
+      blocked: () => blocked,
+      onChange,
+    },
+  );
+  cleanup.push(() => {
+    inspector.dispose();
+    view.dispose();
+    scene.dispose();
+    engine.dispose();
+  });
+  const floorM = view.station.decks.get(2)!.elevationM;
+  const screen = (px: number, py: number, pz: number) => {
+    const p = Vector3.Project(
+      new Vector3(px, floorM + pz, -py),
+      Matrix.IdentityReadOnly,
+      scene.getTransformMatrix(),
+      camera.viewport.toGlobal(1600, 900),
+    );
+    return { clientX: p.x, clientY: p.y };
+  };
+  let now = 0;
+  return {
+    view,
+    scene,
+    canvas,
+    people,
+    onChange,
+    inspector,
+    screen,
+    floorM,
+    block: (on: boolean) => (blocked = on),
+    outlined: () => scene.customRenderTargets.length,
+    /** The first look at the room is over. */
+    look() {
+      while (!view.thingsReady(50));
+    },
+    point(at: { clientX: number; clientY: number }, pointerType = "mouse") {
+      heard.get("pointermove")!({ ...at, pointerType });
+      inspector.update((now += 16));
+    },
+    leave() {
+      heard.get("pointerleave")!({});
+      inspector.update((now += 16));
+    },
+    wait: (ms: number) => inspector.update((now += ms)),
+  };
+}
+/** A closed door in a wall behind the player, and a point in front of it. */
+function atDoor() {
+  const s = stand(0, 0);
+  const { decks } = s.view.station;
+  const door = decks
+    .get(2)!
+    .openings.find(
+      (o) =>
+        o.kind === "sliding" && o.rooms.every((r) => r) && o.a[1] === o.b[1],
+    )!;
+  cleanup.splice(0).forEach((dispose) => dispose());
+  const x = (door.a[0] + door.b[0]) / 2,
+    y = door.a[1];
+  const next = stand(x, y - 3);
+  next.look();
+  return { ...next, x, y, id: stationThingId("door", door.id) };
+}
+
+describe("looking at things on a station", () => {
+  it("outlines what the mouse is on, and nothing once it leaves", () => {
+    const s = atDoor();
+    expect(s.outlined()).toBe(0);
+    s.point(s.screen(s.x, s.y, 1.2));
+    expect(s.inspector.state().hover).toBe(s.id);
+    expect(s.canvas.dataset.prefabObject).toBe(s.id);
+    expect(s.outlined()).toBe(1);
+    // Nothing more is made while the mouse rests there.
+    s.onChange.mockClear();
+    s.wait(200);
+    s.wait(200);
+    expect(s.onChange).not.toHaveBeenCalled();
+    s.leave();
+    expect(s.canvas.dataset.prefabObject).toBe("");
+    expect(s.outlined()).toBe(0);
+  });
+  it("looks at a new room bit by bit, and hovers when that is done", () => {
+    const s = stand(134, 118);
+    expect(s.view.thingsReady(0)).toBe(false);
+    s.point(s.screen(134, 118, 0));
+    s.look();
+    expect(s.view.thingsReady(0)).toBe(true);
+  });
+  it("stays out of the way while the weapon is up", () => {
+    const s = atDoor();
+    s.block(true);
+    s.point(s.screen(s.x, s.y, 1.2));
+    expect(s.outlined()).toBe(0);
+    s.block(false);
+    // The mouse did not move: it is asked again soon.
+    s.wait(200);
+    expect(s.inspector.state().hover).toBe(s.id);
+  });
+  it("selects by touch, without a hover", () => {
+    const s = atDoor(),
+      at = s.screen(s.x, s.y, 1.2);
+    s.point(at, "touch");
+    expect(s.inspector.state().hover).toBeUndefined();
+    expect(s.inspector.pick(at)).toBe(s.id);
+    s.inspector.select(s.id);
+    s.wait(16);
+    expect(s.inspector.state().selected).toBe(s.id);
+    expect(s.outlined()).toBe(1);
+    // A choice in space or on a ship is not for the station.
+    s.inspector.select("prefab:other");
+    s.wait(16);
+    expect(s.outlined()).toBe(0);
+  });
+  it("outlines a thing where it stands", () => {
+    const s = atDoor();
+    s.inspector.select(s.id);
+    s.wait(16);
+    const mesh = s.scene.getMeshByName("station-thing-outlined")!;
+    mesh.computeWorldMatrix(true);
+    const { center } = mesh.getBoundingInfo().boundingBox,
+      at = Vector3.TransformCoordinates(center, mesh.getWorldMatrix());
+    expect(at.x).toBeCloseTo(s.x, 1);
+    expect(-at.z).toBeCloseTo(s.y, 1);
+    expect(at.y).toBeGreaterThan(s.floorM);
+    // The scene itself does not draw it.
+    expect(mesh.layerMask).toBe(0);
+  });
+  it("finds people before things, but not behind a wall", () => {
+    const s = atDoor(),
+      id = stationThingId("person", "mira");
+    s.people.push({ id: "mira", x: s.x, y: s.y - 1, z: s.floorM });
+    s.point(s.screen(s.x, s.y - 1, 1));
+    expect(s.inspector.state().hover).toBe(id);
+    expect(s.outlined()).toBe(1);
+    // On the other side of the closed door.
+    s.people[0]!.y = s.y + 2;
+    s.point(s.screen(s.x, s.y + 2, 1));
+    expect(s.inspector.state().hover).not.toBe(id);
+    // Somebody who leaves takes the outline with them.
+    s.people[0]!.y = s.y - 1;
+    s.inspector.select(id);
+    s.leave();
+    expect(s.outlined()).toBe(1);
+    s.people.length = 0;
+    s.wait(16);
+    expect(s.outlined()).toBe(0);
+  });
+});

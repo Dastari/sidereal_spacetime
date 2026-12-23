@@ -38,6 +38,19 @@ const look = (
 });
 
 describe("crewmates from the two server views", () => {
+  it("shows a crewmate's gun in the mark and skin the server names, and no other slot", () => {
+    const held = (equipmentJson: string) =>
+      crewmatesFromViews(
+        [body("mate")],
+        [look("mate", { equipmentJson })],
+        "self",
+      )[0]!.heldItem;
+    expect(held('{"hand":"escarp-ballistic"}')).toBe("escarp-ballistic");
+    expect(held('{"hand":"escarp-ballistic","hand:look":"2.aurelian"}')).toBe(
+      "escarp-ballistic~2.aurelian",
+    );
+    expect(held('{"hand:look":"2.aurelian"}')).toBeNull();
+  });
   it("draws other bodies only, and only where both views agree on ship and deck", () => {
     const out = crewmatesFromViews(
       [body("self"), body("mate"), body("moving-deck"), body("no-look")],
