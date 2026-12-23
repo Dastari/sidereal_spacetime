@@ -43,8 +43,26 @@ async function subscribeGuns(p: StationPlayer, wait: Wait) {
     ]);
   await wait(() => applied, "gun rows");
 }
-/** `volleys` rounds of every gun, straight ahead, as fast as the guns allow. */
-async function fire(p: StationPlayer, volleys: number) {
+/** Ahead, and a little to the side if a rock lies in the way. A Wren's fixed
+ * guns turn 12 degrees. */
+function clearHeading(
+  { x, y, heading }: { x: number; y: number; heading: number },
+  rocks: readonly { x: number; y: number; radius: number }[],
+) {
+  const clear = [0, 0.18, -0.18].find((turn) => {
+    const a = heading + turn,
+      [dx, dy] = [-Math.sin(a), Math.cos(a)];
+    return rocks.every((r) => {
+      const ahead = (r.x - x) * dx + (r.y - y) * dy,
+        aside = Math.abs((r.x - x) * dy - (r.y - y) * dx);
+      return ahead < 0 || ahead > 60 || aside > r.radius + 2;
+    });
+  });
+  assert(clear !== undefined, "rocks in every line of fire");
+  return clear;
+}
+/** `volleys` rounds of every gun, as fast as the guns allow. */
+async function fire(p: StationPlayer, volleys: number, localHeading = 0) {
   const shipId = p.actor().shipId;
   for (let i = 0; i < volleys; i++) {
     for (const mountId of GUNS)
@@ -54,7 +72,7 @@ async function fire(p: StationPlayer, volleys: number) {
             shipId,
             mountId,
             operationId: `defence-smoke-${Date.now()}-${++serial}`,
-            localHeading: 0,
+            localHeading,
           });
           break;
         } catch (error) {
@@ -113,14 +131,31 @@ export async function stationDefenceSmoke(
       p.c.db.visibleShipMotion.shipId.find(p.actor().shipId)!;
     const start = motion(one),
       emitter = KEYSTONE_SERVICES.equipment.find(({ id }) => id === TARGET)!;
-    // The nose points at the wall in front of the emitter.
+    const sizes = new Map(
+        rows("SELECT id, radius FROM system_body WHERE kind = 'asteroid'").map(
+          ([id, radius]) => [id, Number(radius)],
+        ),
+      ),
+      aim = clearHeading(
+        start,
+        rows("SELECT body_id, x, y FROM body_world_motion").flatMap(
+          ([id, x, y]) =>
+            sizes.has(id)
+              ? [{ x: Number(x), y: Number(y), radius: sizes.get(id)! }]
+              : [],
+        ),
+      );
+    // The guns point at the wall in front of the emitter, 32 m away.
     placeKeystone(
       operator,
       start,
       start.systemId,
       [one.actor().id],
       undefined,
-      { at: [emitter.at[0], 170], heading: start.heading + Math.PI },
+      {
+        at: [emitter.at[0] - 32 * Math.tan(aim), 170],
+        heading: start.heading + Math.PI,
+      },
     );
     await Promise.all([one, stranger].map((p) => subscribeGuns(p, wait)));
     await wait(
@@ -133,35 +168,18 @@ export async function stationDefenceSmoke(
     assert.equal(stranger.c.db.ownStationWarnings.count(), 0n);
     assert.deepEqual(field(), { charge: 0, capacity: 0 });
 
-    await fire(one, 4);
+    await fire(one, 4, aim);
     const [trace] = [...one.c.db.visibleShipMountTraces.iter()].filter(
       ({ shipId }) => shipId === one.actor().shipId,
     );
     assert(trace?.hit, "the shot met no wall");
     assert(
-      trace.distanceM > 15 && trace.distanceM < 45,
+      trace.distanceM > 28 && trace.distanceM < 36,
       `hit after ${trace.distanceM} m`,
     );
     const { charge: left, capacity: full } = field();
     assert(full > 0, "the station has no field");
-    if (left >= full) {
-      const now = motion(one),
-        other = motion(stranger);
-      throw Error(
-        `the field lost nothing: ${JSON.stringify({
-          moved: [
-            now.x - start.x,
-            now.y - start.y,
-            now.heading - start.heading,
-          ],
-          stranger: Math.hypot(other.x - now.x, other.y - now.y),
-          traces: rows("SELECT * FROM ship_mount_trace"),
-          sectors: rows("SELECT * FROM shield_sector"),
-          damaged: rows("SELECT * FROM ship_component_damage"),
-          now: Date.now(),
-        })}`,
-      );
-    }
+    assert(left < full, `the field lost nothing: ${left} of ${full}`);
     assert.deepEqual(broken(), []);
     // The flash on the field, for those who know the station.
     const flashes = (p: StationPlayer) =>
@@ -170,7 +188,7 @@ export async function stationDefenceSmoke(
       );
     await wait(() => flashes(one).length > 0, "the field flashes");
     const [flash] = flashes(one);
-    assert(Math.abs(flash!.localX - emitter.at[0]) < 8);
+    assert(Math.abs(flash!.localX - emitter.at[0]) < 4);
     assert.equal(flashes(stranger).length, 0);
 
     await wait(
@@ -192,7 +210,7 @@ export async function stationDefenceSmoke(
     assert.equal(field().charge, 0);
     for (let tries = 0; !broken().length; tries++) {
       assert(tries < 10, "nothing behind the wall breaks");
-      await fire(one, 3);
+      await fire(one, 3, aim);
     }
     const [first] = [...one.c.db.ownStationWarnings.iter()];
     assert.equal(first!.hostileMicros, warning!.hostileMicros);
