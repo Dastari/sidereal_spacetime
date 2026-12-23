@@ -41,3 +41,10 @@ it("stacks upward from the readings and keeps moving while something is at work"
   expect(drawEffectStatus(kit.ui, 10, 300, [burning], 9000)).toBe(300);
   expect(wake).not.toHaveBeenCalled();
 });
+
+it("starts another column where it would reach the name of the ship", () => {
+  // Room for one plate above the readings.
+  expect(drawEffectStatus(kit.ui, 10, 100, [shield, burning], 2000, 60)).toBe(
+    63,
+  );
+});
