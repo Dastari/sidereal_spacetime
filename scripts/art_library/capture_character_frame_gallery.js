@@ -17,31 +17,28 @@ async (page) => {
       const anatomyUrl = "/@fs/root/sidereal_spacetime/packages/canvas-ui/src/appearance-icons.ts";
       const [{ drawItemFrame, ITEM_RARITY_PALETTES }, { drawHudIcon }, { drawAppearanceIcon }] =
         await Promise.all([import(frameUrl), import(glyphUrl), import(anatomyUrl)]);
-      const manifestUrl = "/assets/equipment/icons/manifest.json";
-      const response = await fetch(manifestUrl);
-      if (!response.ok) throw new Error(`Equipment icon manifest returned ${response.status}`);
-      const manifest = await response.json();
+      const boundsUrl = "/@fs/root/sidereal_spacetime/packages/canvas-ui/src/inventory-icon-bounds.json";
+      const { default: iconBounds } = await import(boundsUrl);
       const examples = [
-        { rarity: "common", assetId: "compact-pistol", name: "Compact pistol" },
-        { rarity: "rare", assetId: "sample-scanner", name: "Survey scanner" },
-        { rarity: "epic", assetId: "carbine", name: "Frontier carbine" },
-        { rarity: "legendary", assetId: "long-rifle", name: "Survey rifle" },
+        { rarity: "common", model: "pistol", name: "Compact pistol" },
+        { rarity: "rare", model: "scanner", name: "Survey scanner" },
+        { rarity: "epic", model: "compact_carbine", name: "Frontier carbine" },
+        { rarity: "legendary", model: "rifle", name: "Survey rifle" },
       ];
       const loaded = await Promise.all(examples.map(async (entry) => {
-        const source = manifest.entries?.find((row) => row.assetId === entry.assetId);
-        if (!source || source.boundsPixels?.length !== 4) {
-          throw new Error(`Missing exact icon bounds: ${entry.assetId}`);
-        }
+        const sourceUrl = Object.keys(iconBounds).find((url) => url.includes(`/icons/${entry.model}.png`));
+        if (!sourceUrl) throw new Error(`Missing exact icon bounds: ${entry.model}`);
+        const boundsPixels = iconBounds[sourceUrl];
         const image = new Image();
         image.decoding = "async";
-        image.src = `/assets/equipment/icons/${encodeURIComponent(entry.assetId)}.png`;
+        image.src = sourceUrl;
         await image.decode();
-        if (!image.naturalWidth || !image.naturalHeight) throw new Error(`Empty icon: ${entry.assetId}`);
-        const [sx, sy, ex, ey] = source.boundsPixels;
+        if (!image.naturalWidth || !image.naturalHeight) throw new Error(`Empty icon: ${entry.model}`);
+        const [sx, sy, ex, ey] = boundsPixels;
         if (sx < 0 || sy < 0 || ex <= sx || ey <= sy || ex > image.naturalWidth || ey > image.naturalHeight) {
-          throw new Error(`Invalid icon bounds: ${entry.assetId}`);
+          throw new Error(`Invalid icon bounds: ${entry.model}`);
         }
-        return { ...entry, image, source };
+        return { ...entry, image, sourceUrl, boundsPixels };
       }));
       const canvas = document.createElement("canvas");
       canvas.id = galleryId;
@@ -65,7 +62,7 @@ async (page) => {
         c.restore();
       };
       const icon = (entry, r, disabled = false) => {
-        const [sx, sy, ex, ey] = entry.source.boundsPixels;
+        const [sx, sy, ex, ey] = entry.boundsPixels;
         const sw = ex - sx, sh = ey - sy;
         const scale = 0.88 * Math.min(r.w / sw, r.h / sh);
         c.save();
@@ -152,16 +149,13 @@ async (page) => {
         title: "Item frame design gallery · presentation examples",
         canvasPixels: [canvas.width, canvas.height],
         moduleUrls: [frameUrl, glyphUrl, anatomyUrl],
-        iconManifest: manifestUrl,
-        examples: loaded.map(({ rarity, assetId, name, source }) => ({
-          rarity, assetId, name, sourceUrl: `/assets/equipment/icons/${assetId}.png`,
-          boundsPixels: source.boundsPixels, manifestSha256: source.sha256,
-        })),
+        iconBounds: boundsUrl,
+        examples: loaded.map(({ rarity, model, name, sourceUrl, boundsPixels }) => ({ rarity, model, name, sourceUrl, boundsPixels })),
         frameStates: ["normal", "selected", "focused", "disabled", "empty"],
         hotbarLogicalPixels: 40,
         appearanceCardPixels: [[90, 73], [65, 73]],
         appearanceImageHeight: 36,
-        provenance: "Actual production drawItemFrame, drawHudIcon and drawAppearanceIcon functions on an independent Canvas2D canvas; published equipment PNGs fitted using their manifest bounds. Presentation-only gallery, not a live inventory screenshot.",
+        provenance: "Actual production drawItemFrame, drawHudIcon and drawAppearanceIcon functions on an independent Canvas2D canvas; published item PNGs fitted using their recorded bounds. Presentation-only gallery, not a live inventory screenshot.",
       };
     }, { galleryId });
 
