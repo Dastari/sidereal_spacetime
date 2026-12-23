@@ -2,7 +2,7 @@
 /**
  * Run weapon-feel.ts in headless Chrome (software WebGL, 127.0.0.1 only).
  *   node weapon-feel-capture.mjs --web BUILD --out DIR --jobs jobs.json [--port 5491] [--size 1280x540]
- *   [--page weapon-surfaces | station-arena], the last with --data its recorded fight.
+ *   [--page weapon-surfaces | station-arena | seats], the last with --data its recorded fight.
  * jobs: [{ "kind": "play" | "stills" | "measure", "clip", "take", "mode", "options" | "times" | "frames" }]
  * Frames go to DIR/frames/<clip>/NNNN.jpg, clips to DIR/<clip>.mp4 at 60 fps, numbers to stdout.
  */
@@ -62,9 +62,11 @@ const server = createServer((req, res) => {
       ? resolve(opt("--data"))
       : path.startsWith("/web/")
         ? join(web, path.slice(5))
-        : path.startsWith("/assets/")
-          ? join(repo, "assets/runtime", path.slice(8))
-          : "";
+        : path.startsWith("/assets/ship-components/fleet/")
+          ? join(repo, ".runtime/prefab-harness", path.slice(8))
+          : path.startsWith("/assets/")
+            ? join(repo, "assets/runtime", path.slice(8))
+            : "";
   if (
     !file ||
     path.includes("..") ||
