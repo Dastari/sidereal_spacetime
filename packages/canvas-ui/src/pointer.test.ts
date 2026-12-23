@@ -14,6 +14,7 @@ vi.mock("@babylonjs/core/Layers/layer", () => ({
   },
 }));
 import { CanvasUI } from "./toolkit";
+import { sceneSurface } from "./scene-surface";
 import { COMBAT_CURSOR } from "./combat-cursor";
 import { cursorValue, gameCursors } from "./cursors";
 afterEach(() => vi.unstubAllGlobals());
@@ -48,7 +49,7 @@ function setup() {
   };
   const ui = new CanvasUI(
     canvas as unknown as HTMLCanvasElement,
-    scene as never,
+    sceneSurface(scene as never),
   );
   const action = vi.fn(),
     drag = vi.fn(),

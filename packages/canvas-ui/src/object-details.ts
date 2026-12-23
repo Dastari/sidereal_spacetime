@@ -1,3 +1,4 @@
+import { downloads } from "@sidereal/render/asset-downloads";
 import type { TargetVitals } from "./target-reticle";
 import { drawItemActions } from "./item-actions";
 import { drawGroupPicker } from "./fire-control";
@@ -245,7 +246,7 @@ export function createObjectDetailsUI(
         failedImages.add(url);
         invalidate();
       };
-      image.src = url;
+      image.src = downloads.address(url);
       images.set(url, image);
     }
     return image.complete && image.naturalWidth ? image : undefined;

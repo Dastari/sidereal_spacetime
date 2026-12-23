@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { sceneSurface } from "./scene-surface";
 import { CanvasUI } from "./toolkit";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
@@ -44,7 +45,7 @@ it("composites a full-canvas UI and restores a cropped3D camera viewport", () =>
     removeEventListener() {},
     style: {},
   } as unknown as HTMLCanvasElement;
-  const ui = new CanvasUI(canvas, scene);
+  const ui = new CanvasUI(canvas, sceneSurface(scene));
   const cropped = new Viewport(0.2, 0.1, 0.6, 0.7);
   engine.setViewport(cropped);
   ui.layer!.onBeforeRenderObservable.notifyObservers(ui.layer!);

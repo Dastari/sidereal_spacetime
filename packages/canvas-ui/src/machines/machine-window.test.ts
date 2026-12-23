@@ -136,14 +136,50 @@ test("keyboard and controller reach the same loading path", () => {
   expect(m.bench.plant.input["iron-ore"]).toBe(64);
 });
 
-test("connected machines never offer hand loading, and small ones no ports", () => {
+test("connected machines never offer hand loading", () => {
   const m = mount("medium-smelter");
   expect(m.ui.hits.some((h) => /input|carried|output/.test(h.id))).toBe(false);
   m.click("m-power");
   expect(m.bench.view().state).toBe("off");
   m.click("m-power");
   expect(m.bench.view().state).not.toBe("off");
-  expect(mount("small-smelter").bench.view().ports).toEqual([]);
+});
+
+test("a small machine on belts keeps its hand slots and names both ends", () => {
+  for (const [width, height] of SIZES) {
+    const m = mount("belted-smelter", width, height);
+    for (let i = 0; i < 12; i++) m.bench.tick();
+    m.f.paint();
+    expect(m.ui.hits.map((h) => h.id)).toEqual(
+      expect.arrayContaining(["m-output", "m-carried-0"]),
+    );
+  }
+  const m = mount("belted-smelter");
+  for (let i = 0; i < 12; i++) m.bench.tick();
+  const v = m.bench.view();
+  expect(v.ports.map((p) => [p.name, p.link?.other.name])).toEqual([
+    ["solid_in", "Ore crate"],
+    ["solid_out", "Goods crate"],
+  ]);
+  // The belt keeps one batch ready; a person may add to it.
+  m.click("m-carried-0");
+  expect(m.bench.bag["iron-ore"]).toBeLessThan(40);
+});
+
+test("a small machine on belts names the belt at fault, not the hand slot", () => {
+  const dry = createMachineBench({
+    ...MACHINE_BENCHES["belted-smelter"],
+    feeds: [{ product: "iron-ore", name: "Ore crate", stock: 0 }],
+  });
+  dry.tick();
+  const { stop } = dry.view();
+  expect(stop).toMatchObject({ title: "No iron ore is arriving" });
+  expect(stop!.advice).toContain("Ore crate");
+  // Without belts the same machine still asks for a person.
+  expect(
+    createMachineBench(MACHINE_BENCHES["small-smelter"] as BenchOptions).view()
+      .stop!.advice,
+  ).toContain("input slot");
 });
 
 test("a waiting command turns every control off", () => {

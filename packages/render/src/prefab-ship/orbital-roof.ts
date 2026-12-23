@@ -30,6 +30,8 @@ const yards = {
   industrial: { bay: 3, rail: 3, hatch: 0.17, grille: 0.34 },
   aurelian: { bay: 5, rail: 5, hatch: 0.05, grille: 0.08 },
   crystalline: { bay: 2, rail: 3, hatch: 0.1, grille: 0.12 },
+  security: { bay: 4, rail: 4, hatch: 0.09, grille: 0.19 },
+  covert: { bay: 3, rail: 5, hatch: 0.05, grille: 0.24 },
 };
 
 /** Replace only complete, flat roof cells on an exposed deck. The plan

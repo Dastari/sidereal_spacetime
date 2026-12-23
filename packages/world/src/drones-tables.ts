@@ -220,7 +220,42 @@ export const droneProjection = t.row("VisibleDrone", {
   shotSequence: t.u32(),
   raysJson: t.string(),
   hitSequence: t.u32(),
+  /** Faction whose colours it wears; "" for a drone of the arena. */
+  paint: t.string(),
+  /** Its signal lamps: "" none, or off | patrol | alarm | aim. */
+  signal: t.string(),
+  /** What the Watch tells the caller: "" nothing, or warned | answered. */
+  notice: t.string(),
 });
+/**
+ * What the Common Watch of a station knows about a person: a warning, who hit
+ * them first, and if they look into the rooms of a patrol. A row is written only
+ * when one of these changes. The drones themselves are `station_drone` rows.
+ */
+export const watchPerson = table(
+  {
+    name: "watch_person",
+    public: false,
+    indexes: [
+      { accessor: "by_owner", algorithm: "btree", columns: ["owner"] },
+      { accessor: "by_station", algorithm: "btree", columns: ["stationId"] },
+    ],
+  },
+  {
+    characterId: t.string().primaryKey(),
+    owner: t.identity(),
+    stationId: t.string(),
+    /** Beats whose rooms they see: `,arrivals,`. */
+    sees: t.string(),
+    /** "" | warned | answered */
+    stage: t.string(),
+    sinceMs: t.f64(),
+    harmMs: t.f64(),
+    /** Who hit them first in the running fight, and when. */
+    hurtBy: t.string(),
+    hurtMs: t.f64(),
+  },
+);
 /** The console and the damage board, for who stands at one or sees the arena. */
 export const arenaBoardProjection = t.row("ArenaBoardStatus", {
   arenaId: t.string().primaryKey(),

@@ -44,11 +44,21 @@ test("only a Unique has a quality of its own; any other model has that of its it
   expect(new Set(sets.map(([, { set }]) => set)).size).toBe(16);
   for (const [part, { quality }] of sets)
     expect(itemRarity("wardrobe-" + part.replaceAll(".", "-"))).toBe(quality);
-  expect(unique.filter((id) => !/^(wardrobe|legend)-/.test(id))).toEqual([]);
+  expect(unique.filter((id) => !/^(wardrobe|legend|unique)-/.test(id))).toEqual(
+    [],
+  );
+  expect(unique.filter((id) => id.startsWith("unique-"))).toHaveLength(96);
   // The military sets are ordinary models.
-  for (const id of ["wardrobe-legend-longwatch-helmet", "carbine"])
+  for (const id of [
+    "wardrobe-legend-longwatch-helmet",
+    "wardrobe-armor-chest-cordon-security",
+    "wardrobe-armor-helmet-bulwark-covert",
+    "iron-ingot",
+    "carbine",
+  ])
     expect(itemRarity(id)).toBe("common");
   expect(itemRarity("legend-br71-treeline")).toBe("epic");
+  expect(itemRarity("unique-aegis-tenon")).toBe("epic");
   expect(rarityLabel("alloy-sheet", ", ")).toBe("");
   expect(rarityLabel(HELMET, ", ")).toBe(", Legendary");
 

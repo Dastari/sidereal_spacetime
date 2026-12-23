@@ -118,5 +118,21 @@
     "interior": "Keep blue-green catches on white cabinetry and separate glass edges from the workstation face.",
     "kit": "Use ice-coloured plates with dark flexible joints. Tint the case rim and preserve the status lens.",
     "check": "Ensure cool accents remain legible next to independently lit glass."
+  },
+  {
+    "id": "security",
+    "name": "Common Watch",
+    "hull": "Near-black navy plates with one band of white checks along each long side. Keep the roof plain so the number and the light bar read from above.",
+    "interior": "Pale desks and counters against navy walls. One row of checks at waist height marks a checkpoint, never a whole room.",
+    "kit": "Navy cloth with a white check band across the chest and the lamp on the right shoulder. Pouches, straps and gloves stay plain.",
+    "check": "The checks must read in black and white. A signal lamp is never red alone."
+  },
+  {
+    "id": "covert",
+    "name": "Covert",
+    "hull": "Near-black grey plates, tone on tone. Satin edges carry the shape. The emblem and number are one step lighter than the plate.",
+    "interior": "Dark walls with few, low lamps. Screens, door lamps and yellow safety lines stay as they are.",
+    "kit": "Dark shell over darker cloth, with satin edges and no lamps. One dull red belt buckle is the only colour.",
+    "check": "Neighbouring plates must differ in darkness, so a person or ship still reads without any glow."
   }
 ]

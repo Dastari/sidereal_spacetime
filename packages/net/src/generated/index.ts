@@ -114,6 +114,7 @@ import LeaveStationBerthReducer from "./leave_station_berth_reducer";
 import LeaveStationVisitorReducer from "./leave_station_visitor_reducer";
 import LoadStationFreightReducer from "./load_station_freight_reducer";
 import LockStationDoorReducer from "./lock_station_door_reducer";
+import LookAtFactoryReducer from "./look_at_factory_reducer";
 import LootSalvageItemReducer from "./loot_salvage_item_reducer";
 import MergeInventoryStacksReducer from "./merge_inventory_stacks_reducer";
 import MoveCargoCarrierReducer from "./move_cargo_carrier_reducer";
@@ -121,15 +122,20 @@ import MoveCargoContainerReducer from "./move_cargo_container_reducer";
 import MoveInventoryItemReducer from "./move_inventory_item_reducer";
 import OperatorAssignPrefabShipReducer from "./operator_assign_prefab_ship_reducer";
 import OperatorCheckItemRollsReducer from "./operator_check_item_rolls_reducer";
+import OperatorDamageFactoryMachineReducer from "./operator_damage_factory_machine_reducer";
 import OperatorFitShipStoresReducer from "./operator_fit_ship_stores_reducer";
 import OperatorImportContentSeedReducer from "./operator_import_content_seed_reducer";
 import OperatorInstallFactionFleetReducer from "./operator_install_faction_fleet_reducer";
 import OperatorInstallSentinelReducer from "./operator_install_sentinel_reducer";
 import OperatorIssuePrefabShipReducer from "./operator_issue_prefab_ship_reducer";
 import OperatorIssueRolledItemReducer from "./operator_issue_rolled_item_reducer";
+import OperatorParkWatchShipReducer from "./operator_park_watch_ship_reducer";
 import OperatorPlaceCharacterReducer from "./operator_place_character_reducer";
+import OperatorPlaceFactoryLineReducer from "./operator_place_factory_line_reducer";
 import OperatorPlaceStationReducer from "./operator_place_station_reducer";
 import OperatorRecoverStrandedEvaReducer from "./operator_recover_stranded_eva_reducer";
+import OperatorRemoveFactoryLineReducer from "./operator_remove_factory_line_reducer";
+import OperatorRemoveWatchShipReducer from "./operator_remove_watch_ship_reducer";
 import OperatorReplacePrefabShipReducer from "./operator_replace_prefab_ship_reducer";
 import OperatorResetTestShipReducer from "./operator_reset_test_ship_reducer";
 import OperatorRestoreSentinelReducer from "./operator_restore_sentinel_reducer";
@@ -144,6 +150,7 @@ import OperatorSetStationTesterReducer from "./operator_set_station_tester_reduc
 import OperatorShieldRangePulseReducer from "./operator_shield_range_pulse_reducer";
 import OperatorStockShipCargoReducer from "./operator_stock_ship_cargo_reducer";
 import OperatorStockSlottedShipCargoReducer from "./operator_stock_slotted_ship_cargo_reducer";
+import OperatorSupplyFactoryLineReducer from "./operator_supply_factory_line_reducer";
 import OperatorSupplyRepairBayReducer from "./operator_supply_repair_bay_reducer";
 import OperatorUpgradePrefabShipReducer from "./operator_upgrade_prefab_ship_reducer";
 import OperatorWipePlayerShipsReducer from "./operator_wipe_player_ships_reducer";
@@ -368,6 +375,7 @@ import VisibleCrewPresentationRow from "./visible_crew_presentation_table";
 import VisibleDronesRow from "./visible_drones_table";
 import VisibleEvaBodiesRow from "./visible_eva_bodies_table";
 import VisibleEvaTetherLinksRow from "./visible_eva_tether_links_table";
+import VisibleFactoryLinesRow from "./visible_factory_lines_table";
 import VisibleGroundItemsRow from "./visible_ground_items_table";
 import VisibleMedkitUseRow from "./visible_medkit_use_table";
 import VisibleMissilesRow from "./visible_missiles_table";
@@ -1311,6 +1319,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleEvaTetherLinksRow),
+  visibleFactoryLines: __table({
+    name: 'visible_factory_lines',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleFactoryLinesRow),
   visibleGroundItems: __table({
     name: 'visible_ground_items',
     indexes: [
@@ -1591,6 +1606,7 @@ const reducersSchema = __reducers(
   __reducerSchema("leave_station_visitor", LeaveStationVisitorReducer),
   __reducerSchema("load_station_freight", LoadStationFreightReducer),
   __reducerSchema("lock_station_door", LockStationDoorReducer),
+  __reducerSchema("look_at_factory", LookAtFactoryReducer),
   __reducerSchema("loot_salvage_item", LootSalvageItemReducer),
   __reducerSchema("merge_inventory_stacks", MergeInventoryStacksReducer),
   __reducerSchema("move_cargo_carrier", MoveCargoCarrierReducer),
@@ -1598,15 +1614,20 @@ const reducersSchema = __reducers(
   __reducerSchema("move_inventory_item", MoveInventoryItemReducer),
   __reducerSchema("operator_assign_prefab_ship", OperatorAssignPrefabShipReducer),
   __reducerSchema("operator_check_item_rolls", OperatorCheckItemRollsReducer),
+  __reducerSchema("operator_damage_factory_machine", OperatorDamageFactoryMachineReducer),
   __reducerSchema("operator_fit_ship_stores", OperatorFitShipStoresReducer),
   __reducerSchema("operator_import_content_seed", OperatorImportContentSeedReducer),
   __reducerSchema("operator_install_faction_fleet", OperatorInstallFactionFleetReducer),
   __reducerSchema("operator_install_sentinel", OperatorInstallSentinelReducer),
   __reducerSchema("operator_issue_prefab_ship", OperatorIssuePrefabShipReducer),
   __reducerSchema("operator_issue_rolled_item", OperatorIssueRolledItemReducer),
+  __reducerSchema("operator_park_watch_ship", OperatorParkWatchShipReducer),
   __reducerSchema("operator_place_character", OperatorPlaceCharacterReducer),
+  __reducerSchema("operator_place_factory_line", OperatorPlaceFactoryLineReducer),
   __reducerSchema("operator_place_station", OperatorPlaceStationReducer),
   __reducerSchema("operator_recover_stranded_eva", OperatorRecoverStrandedEvaReducer),
+  __reducerSchema("operator_remove_factory_line", OperatorRemoveFactoryLineReducer),
+  __reducerSchema("operator_remove_watch_ship", OperatorRemoveWatchShipReducer),
   __reducerSchema("operator_replace_prefab_ship", OperatorReplacePrefabShipReducer),
   __reducerSchema("operator_reset_test_ship", OperatorResetTestShipReducer),
   __reducerSchema("operator_restore_sentinel", OperatorRestoreSentinelReducer),
@@ -1621,6 +1642,7 @@ const reducersSchema = __reducers(
   __reducerSchema("operator_shield_range_pulse", OperatorShieldRangePulseReducer),
   __reducerSchema("operator_stock_ship_cargo", OperatorStockShipCargoReducer),
   __reducerSchema("operator_stock_slotted_ship_cargo", OperatorStockSlottedShipCargoReducer),
+  __reducerSchema("operator_supply_factory_line", OperatorSupplyFactoryLineReducer),
   __reducerSchema("operator_supply_repair_bay", OperatorSupplyRepairBayReducer),
   __reducerSchema("operator_upgrade_prefab_ship", OperatorUpgradePrefabShipReducer),
   __reducerSchema("operator_wipe_player_ships", OperatorWipePlayerShipsReducer),

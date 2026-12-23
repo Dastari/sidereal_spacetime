@@ -4,13 +4,12 @@ import {
   type ReducerCtx,
 } from "spacetimedb/server";
 import type world from "./index";
-import { validateAppearanceJson } from "@sidereal/sim/appearance";
-import {
-  CHARACTER_APPEARANCE_COLORS,
-  CHARACTER_APPEARANCE_ENUMS,
-} from "@sidereal/content/appearance";
 import { MAX_CHARACTERS_PER_ACCOUNT } from "./active-character";
-import { setCharacterAppearance } from "./appearance";
+import {
+  playerAppearanceJson,
+  requireGearPaint,
+  setCharacterAppearance,
+} from "./appearance";
 import {
   detachOtherOwnedCharacters,
   upsertActiveCharacterSession,
@@ -34,18 +33,7 @@ export function createCrewCharacter(
   const clean = args.name.trim();
   if (clean.length < 2 || clean.length > 40)
     throw new SenderError("Use a character name between 2 and 40 characters");
-  let appearanceJson: string;
-  try {
-    appearanceJson = validateAppearanceJson(
-      args.appearanceJson,
-      CHARACTER_APPEARANCE_ENUMS,
-      CHARACTER_APPEARANCE_COLORS,
-    );
-  } catch (error) {
-    throw new SenderError(
-      error instanceof Error ? error.message : "Invalid appearance",
-    );
-  }
+  const appearanceJson = playerAppearanceJson(args.appearanceJson);
 
   const owned = [...ctx.db.character.by_owner.filter(ctx.sender)];
   for (const existing of owned) {
@@ -60,6 +48,7 @@ export function createCrewCharacter(
     }
   }
 
+  requireGearPaint(appearanceJson);
   if (owned.length >= MAX_CHARACTERS_PER_ACCOUNT) {
     throw new SenderError("Maximum character slots reached");
   }
