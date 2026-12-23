@@ -1,0 +1,31 @@
+/** Shop prices that a good's material decides (#750). Working rule: nothing is sold below 1.25 times
+ * the material and energy in its recipe, or players would buy it only to recycle it. The other prices
+ * are in `station-shops.ts`, ship ammunition in `ship-ammunition.ts`; the test
+ * `goods-economy.test.ts` in `packages/sim` checks all of them. */
+export const MATERIAL_MARKUP = 1.25;
+
+/** Ship parts whose catalogue price is below that. Ships pin the component catalogue by its content,
+ * so the shop price is corrected here and the catalogue stays as it is. */
+const SHIP_PART_PRICE: Readonly<Record<string, number>> = {
+  "armor-plate.light.sm": 400,
+  "armor-plate.medium.sm": 1110,
+  "armor-plate.heavy.sm": 2250,
+  "armor-plate.reactive.sm": 1460,
+  "ion-drive.salvaged.sm": 4020,
+  "ion-drive.salvaged.md": 8400,
+  "magazine.ballistic.sm": 1690,
+  "magazine.ballistic.md": 3930,
+  "magazine.missile.md": 3510,
+  "heat-sink.sm": 870,
+  "heat-sink.md": 2290,
+};
+export const shipPartPrice = (part: {
+  id: string;
+  economy: { costCredits: number };
+}): number => SHIP_PART_PRICE[part.id] ?? part.economy.costCredits;
+
+/** Repair parts that cost more to make than the usual 20 credits allow. */
+export const REPAIR_PART_PRICE: Readonly<Record<string, number>> = {
+  "flight-controller": 27,
+  "weld-head": 22,
+};

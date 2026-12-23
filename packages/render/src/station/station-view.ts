@@ -25,7 +25,7 @@ import {
   type BerthPassages,
 } from "@sidereal/sim/station-berth-floor";
 import { stationDoorstep } from "@sidereal/sim/station-doorstep";
-import { visibleStationRooms } from "@sidereal/sim/station-visibility";
+import { shownStationRooms } from "@sidereal/sim/station-visibility";
 import {
   doorsNearPeople,
   stationBeamModel,
@@ -47,6 +47,7 @@ import type { StationKitPaint } from "../station-kit/paints";
 import { createStationGlow } from "./glow-cards";
 import { createStationMaterials, stationPaletteRow } from "./materials";
 import { STATION_AHEAD_M, stationRoomsAhead } from "./near-rooms";
+import { createRoomFade } from "./room-fade";
 import {
   createStationPieces,
   STATION_CUT_M,
@@ -96,6 +97,8 @@ export interface StationViewFrame {
   sliceMs?: number;
   /** The rooms to show, when somebody else knows better: on a stair, in a lift. */
   rooms?: ReadonlySet<string>;
+  /** Rooms come and go at once: a picture of another place fades on top. */
+  sudden?: boolean;
 }
 /** What signs, docking, ways and the shops hang their own parts on. */
 export interface StationRooms {
@@ -155,7 +158,10 @@ export function createStationView(
   let settled = true;
   const rooms = new Map<string, StationRoomView>(),
     shown = new Map<string, boolean[]>();
-  let visible: ReadonlySet<string> = new Set();
+  /** Those in view, and `visible` with those that are still going. */
+  let inView: ReadonlySet<string> = new Set(),
+    visible: ReadonlySet<string> = new Set();
+  const fade = createRoomFade(scene, parent, station);
   const seen = new Set<(ids: ReadonlySet<string>) => void>(),
     cut = new Set<
       (roomId: string, normal: StationPoint, low: boolean) => void
@@ -624,9 +630,9 @@ export function createStationView(
       const first = frame.dt === Infinity,
         until = performance.now() + (frame.sliceMs ?? Infinity);
       const eyes = doorstepOf(frame);
-      const inView = frame.rooms?.size
+      inView = frame.rooms?.size
         ? frame.rooms
-        : visibleStationRooms(station, frame.deck, ...eyes, see);
+        : shownStationRooms(station, frame.deck, ...eyes, see, inView);
       let next = inView;
       const own = station.roomAt(frame.deck, ...eyes)?.id;
       settled = true;
@@ -650,13 +656,15 @@ export function createStationView(
         }
         if (!settled) next = new Set([...inView].filter((id) => tried.has(id)));
       }
-      const moved =
-        next.size !== visible.size || [...next].some((id) => !visible.has(id));
-      if (moved && next.size) {
-        for (const id of next) room(id);
-        for (const [id, { node }] of rooms) node.setEnabled(next.has(id));
-        visible = next;
+      const fading =
+        !!next.size &&
+        fade.update(next, own, frame.sudden ? Infinity : frame.dt);
+      const moved = fade.visible !== visible;
+      if (moved) {
+        visible = fade.visible;
         changed = true;
+        for (const id of visible) room(id);
+        for (const [id, { node }] of rooms) node.setEnabled(visible.has(id));
       }
       if (!first && !moved) tend(frame);
       // One square of furniture in full detail a frame, so walking stays even.
@@ -691,12 +699,12 @@ export function createStationView(
         });
       }
       if (changed) light();
-      if (glow.sync()) changed = true;
+      if (glow.sync() || fading) changed = true;
       for (const door of doors.values()) {
         const { opening } = door,
-          inView = opening.rooms.some((id) => visible.has(id)),
+          isSeen = opening.rooms.some((id) => visible.has(id)),
           isLow =
-            inView &&
+            isSeen &&
             stationWallIsLow(
               {
                 at: opening.a,
@@ -705,12 +713,12 @@ export function createStationView(
               frame.player,
               frame.toCamera,
             ),
-          drawn = `${inView && door.open < 0.98}:${isLow}:${door.open.toFixed(3)}`;
-        if (drawn === door.drawn || (!inView && !door.leaves.length)) continue;
+          drawn = `${isSeen && door.open < 0.98}:${isLow}:${door.open.toFixed(3)}`;
+        if (drawn === door.drawn || (!isSeen && !door.leaves.length)) continue;
         door.drawn = drawn;
         changed = true;
         for (const leaf of leavesOf(door)) {
-          leaf.setEnabled(inView && door.open < 0.98);
+          leaf.setEnabled(isSeen && door.open < 0.98);
           leaf.scaling.set(
             Math.max(0.02, 1 - door.open),
             isLow ? STATION_CUT_M / STATION_OPENING_HEIGHT_M[opening.kind] : 1,
@@ -753,6 +761,7 @@ export function createStationView(
       seen.clear();
       cut.clear();
       giveUp();
+      fade.dispose();
       for (const { node } of rooms.values()) node.dispose();
       for (const door of doors.values())
         for (const leaf of door.leaves) leaf.dispose();
