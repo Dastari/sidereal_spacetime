@@ -29,6 +29,7 @@ function open(
     price: "Costs 1 iron ingot",
     metal: "Carried: 5 iron ingots. In crates here: no metal.",
     planned: true,
+    plan: "one belt",
     canBuild: true,
     pending: false,
     ...actions,
@@ -102,10 +103,11 @@ test("the room takes the pointer and the keys for turning and walking", () => {
 
 test("it builds the plan that is drawn, never a later one", () => {
   const { buttons, actions, change } = open({ width: 1280, height: 720 });
-  change({ status: "Fits: 3 belts" });
+  change({ plan: "three belts" });
   buttons.get("build-commit")!.run();
   expect(actions.build).not.toHaveBeenCalled();
-  change({ status: "Fits: 1 belt" });
+  // What the pointer says meanwhile does not matter.
+  change({ plan: "one belt", status: "Something stands there already." });
   buttons.get("build-commit")!.run();
   expect(actions.build).toHaveBeenCalledOnce();
   buttons.get("build-tool-take")!.run();

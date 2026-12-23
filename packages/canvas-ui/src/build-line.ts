@@ -34,6 +34,8 @@ export interface BuildLineState {
   /** More than the player carries. */
   readonly short?: boolean;
   readonly planned: boolean;
+  /** Names the plan that is shown. */
+  readonly plan: string;
   readonly canBuild: boolean;
   readonly pending: boolean;
   readonly turn: () => void;
@@ -242,8 +244,7 @@ export function drawBuildLine(
     const now = read();
     if (now.pending) return;
     // Never pay for a plan that changed since it was drawn.
-    if (what === "build" && (!now.canBuild || now.status !== state.status))
-      return;
+    if (what === "build" && (!now.canBuild || now.plan !== state.plan)) return;
     now[what]();
   };
   drawButton(ui, "build-turn", "Turn", turn!, press("turn"), {

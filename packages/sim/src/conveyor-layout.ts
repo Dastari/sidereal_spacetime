@@ -99,7 +99,7 @@ export const PROBLEMS = {
   "no-inlet": "Nothing here can take another belt.",
   "no-outlet": "Nothing here can feed another belt.",
   fluid: "Fluids and gases need pipes, not belts.",
-  route: "No route fits. Clear some space or drag through a different side.",
+  route: "No route fits. Turn the machine, or draw the belt to another side.",
 } as const;
 export type ProblemCode = keyof typeof PROBLEMS;
 export type Problem = {

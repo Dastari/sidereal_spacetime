@@ -144,6 +144,7 @@ const buildLine: KitPage = {
       metal:
         "Carried: 10 iron ingots and 4 copper cathodes. In crates here: 30 iron ingots and 12 copper cathodes.",
       planned,
+      plan: String(planned),
       canBuild: planned,
       pending: false,
       turn: () => {},
