@@ -139,6 +139,7 @@
     "./station-ways": "./src/station-ways.ts",
     "./station-ways-step": "./src/station-ways-step.ts",
     "./station-floor-signs": "./src/station-floor-signs.ts",
+    "./station-furnish-signs": "./src/station-furnish-signs.ts",
     "./station-sign-shadow": "./src/station-sign-shadow.ts",
     "./station-wall-signs": "./src/station-wall-signs.ts",
     "./station-ways-passages": "./src/station-ways-passages.ts",

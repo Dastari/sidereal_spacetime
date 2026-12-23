@@ -40,17 +40,15 @@ import { drawServiceChoice } from "./service-window";
 import { CanvasUI, palette } from "./toolkit";
 import { drawGroundLoot } from "./ground-loot";
 import { createRackInventory } from "./rack-inventory";
-import {
-  handheldGridIconUrl,
-  inventoryDefinition,
-} from "@sidereal/content/inventory";
+import { inventoryDefinition } from "@sidereal/content/inventory";
+import { itemModel } from "@sidereal/content/item-models";
+import { AMMO_ITEM_IDS } from "@sidereal/content/weapon-ammunition";
 import {
   freightPaintKey,
   freightPaintWeights,
 } from "@sidereal/content/freight-paint";
 import { compartmentInterior, drawCompartment } from "./inventory-slots";
 import { drawInventoryIcon } from "./inventory";
-import { drawSupplyIcon, supplyIconIds } from "./supply-icons";
 import { drawGridFocus, itemNavigation } from "./inventory-focus";
 import { drawActionBar, HELM_STATUS } from "./action-bar";
 import { drawItemActions } from "./item-actions";
@@ -322,7 +320,10 @@ export function createComponentGallery(
         { id: "scanner", name: "Scanner", compatible: true },
         { id: "data-pad", name: "Data pad", compatible: true },
         { id: "drone", name: "Drone", compatible: false },
-      ].map((item) => ({ ...item, icon: handheldGridIconUrl(item.id) })),
+      ].map((item) => ({
+        ...item,
+        icon: itemModel(inventoryDefinition(item.id))!.icon!,
+      })),
     }),
     (id, slot) => {
       if (slot < 0) rackSlots[rackSlots.indexOf(id)] = null;
@@ -1933,21 +1934,16 @@ export function createComponentGallery(
         });
         add(92, (r) => {
           ui.panel(r);
-          ui.text(
-            "Sealed supplies",
-            r.x + 10,
-            r.y + 9,
-            14,
-            palette.text,
-            r.w - 20,
-          );
+          ui.text("Ammunition", r.x + 10, r.y + 9, 14, palette.text, r.w - 20);
           const boxes = grid(
             { x: r.x + 10, y: r.y + 32, w: r.w - 20, h: 50 },
-            supplyIconIds.length,
-            supplyIconIds.length,
+            AMMO_ITEM_IDS.length,
+            AMMO_ITEM_IDS.length,
             4,
           );
-          supplyIconIds.forEach((id, i) => drawSupplyIcon(ui, boxes[i], id));
+          AMMO_ITEM_IDS.forEach((id, i) =>
+            drawInventoryIcon(ui, inventoryDefinition(id), boxes[i]),
+          );
         });
         if (cellWidth >= 248)
           add(87, (r) =>

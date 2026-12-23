@@ -95,19 +95,73 @@ def shells(points, triangles):
     return out.values()
 
 
-def machine(p, path, scale=1.0, far=0.18):
-    for paint, points, normals, triangles in read(path):
+def simpler(keys, corners, most):
+    """The same shape with at most `most` triangles: edges collapse where that changes the least.
+    keys: what each triangle is painted with; corners: its three points."""
+    import bpy
+
+    kinds = sorted(set(keys))
+    index, points, faces = {}, [], []
+    for t in corners:
+        face = []
+        for q in t:
+            k = tuple(round(v, 4) for v in q)
+            if k not in index:
+                index[k] = len(points)
+                points.append(k)
+            face.append(index[k])
+        faces.append(face)
+    me = bpy.data.meshes.new("simpler")
+    me.from_pydata(points, [], faces)
+    for kind in kinds:
+        me.materials.append(None)
+    for f, k in zip(me.polygons, keys):
+        f.material_index = kinds.index(k)
+    ob = bpy.data.objects.new("simpler", me)
+    bpy.context.scene.collection.objects.link(ob)
+    ob.modifiers.new("simpler", "DECIMATE").ratio = min(1, most / len(faces))
+    done = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+    done.calc_loop_triangles()
+    around, out = {}, []
+    tris = [(t.vertices[:], t.normal.copy(), t.area, kinds[t.material_index]) for t in done.loop_triangles if t.area > 1e-7]
+    for v, n, area, _ in tris:
+        for i in v:
+            around.setdefault(i, []).append((n, area))
+    for v, n, _, kind in tris:
+        # Smooth where the faces round a corner turn less than 40 degrees.
+        soft = [sum((m * a for m, a in around[i] if m.dot(n) > 0.766), n * 0).normalized() for i in v]
+        out.append((kind, [tuple(done.vertices[i].co) for i in v], [tuple(m) for m in soft]))
+    bpy.data.objects.remove(ob)
+    bpy.data.meshes.remove(me)
+    return out
+
+
+# Triangles of a machine near and far. The crew walk round it, but nobody opens it.
+MOST = 3600, 1200
+
+
+def machine(p, path, scale=1.0, far=0.18, most=MOST):
+    keys, corners = [], []
+    for paint, points, _, triangles in read(path):
         # Ship parts name their materials after the slots: `slot0_primary`.
         slot, pin, shade = (paint.split("_", 1)[1], "", 1.0) if paint.startswith("slot") else PAINT[paint]
         points = [tuple(v * scale for v in q) for q in points]
         for shell in shells(points, triangles):
-            corners = [points[i] for t in shell for i in t]
-            size = sorted(max(c[k] for c in corners) - min(c[k] for c in corners) for k in range(3))
+            c = [points[i] for t in shell for i in t]
+            size = sorted(max(v[k] for v in c) - min(v[k] for v in c) for k in range(3))
             if size[1] < (far if p.lod else 0.055):  # bolts, and far away every small part
                 continue
-            with p.pin(pin):
-                for t in shell:
-                    p.face(slot, [points[i] for i in t], [normals[i] for i in t], shade)
+            for t in shell:
+                q = [points[i] for i in t]
+                u, v = ([q[j][k] - q[0][k] for k in range(3)] for j in (1, 2))
+                n = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+                if n[2] < -0.94 * (n[0] ** 2 + n[1] ** 2 + n[2] ** 2) ** 0.5:
+                    continue  # nobody sees it from below
+                keys.append((slot, pin, shade))
+                corners.append(q)
+    for (slot, pin, shade), points, normals in simpler(keys, corners, most[p.lod]):
+        with p.pin(pin):
+            p.face(slot, points, normals, shade)
 
 
 for _name, _w, _h, _note in (
@@ -118,7 +172,7 @@ for _name, _w, _h, _note in (
 
 @fitting("machine.reactor", (4.4, 4.8, 3.8), "Station reactor: the game's large ship reactor, a quarter bigger", "machines")
 def _(p):
-    machine(p, PARTS / "reactor.lg.glb", 1.25, 0.055)
+    machine(p, PARTS / "reactor.lg.glb", 1.25, 0.055, (4000, 2000))
 
 
 # The working machines of the station: the large ship components of the services list, at their own size. The game
@@ -127,4 +181,4 @@ for _name, _size, _note in (
     ("reactor", (3.8, 3.8, 3.2), "Large reactor"), ("battery", (1.8, 1.8, 1.8), "Large battery bank"), ("fuel-tank", (2.9, 2.9, 1.5), "Large fuel tank"),
     ("coolant-pump", (1.8, 0.9, 1.4), "Large cooling pump"), ("shield-generator", (2.8, 2.8, 2.4), "Large shield generator"),
     ("life-support", (1.8, 1.8, 2.2), "Large air plant"), ("computer-core", (1.8, 0.9, 2.1), "Large computer")):
-    fitting("system." + _name, _size, _note + ": the game's ship component", "systems")(lambda p, n=_name: machine(p, PARTS / f"{n}.lg.glb"))
+    fitting("system." + _name, _size, _note + ": the game's ship component", "systems")(lambda p, n=_name: machine(p, PARTS / f"{n}.lg.glb", most=(4000, 2000)))

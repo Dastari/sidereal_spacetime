@@ -20,6 +20,7 @@ import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { ARSENAL_PARTS } from "@sidereal/content/crew-arsenal";
 import {
   CREW_EVA_PACK,
+  CREW_MEDICAL,
   CREW_STUDY,
   CREW_VISORS,
   crewStudyUrl,
@@ -47,8 +48,16 @@ it("pins the fitted exports to the source or join refit, preserving each rig and
   const manifest = JSON.parse(
     read(`/assets/crew/${FLIGHTLINE_REVISION}/manifest.json`).toString(),
   );
-  // The jetpack and the helmets with a moving visor have revisions of their own.
-  Object.assign(manifest.files, CREW_EVA_PACK.packs, CREW_VISORS.packs);
+  // The jetpack, the helmets with a moving visor and the medic pieces have revisions of their own.
+  Object.assign(
+    manifest.files,
+    CREW_EVA_PACK.packs,
+    CREW_VISORS.packs,
+    CREW_MEDICAL.packs,
+  );
+  // The medic pieces replace files of another name.
+  for (const file of Object.keys(CREW_MEDICAL.packs))
+    delete manifest.files[file.replace("_mark@", "@")];
   // `crew-arsenal.test.ts` pins the parts made after the study.
   const files = Object.entries(CREW_STUDY.parts)
     .flatMap(([id, part]) => (Object.hasOwn(ARSENAL_PARTS, id) ? [] : [part]))
@@ -125,7 +134,8 @@ it("pins the fitted exports to the source or join refit, preserving each rig and
   // only the few that are worn nearby.
   expect(current).toBeLessThan(previous * 0.65);
   expect(size).toBeLessThan(original * 0.32);
-  expect(current).toBeLessThanOrEqual(325);
+  // Three more than the study: the marks on the medic's field cap, pack and narrow suit are lit.
+  expect(current).toBeLessThanOrEqual(328);
   expect(triangles).toBeLessThan(460_000);
   expect(decoded).toBeLessThan(28_500_000);
   expect(size).toBeLessThan(6_100_000);

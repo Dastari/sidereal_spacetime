@@ -13,11 +13,17 @@ import {
   flightSeconds,
   WEAPON_FEEL_IDS,
   type HitMaterial,
+  type WeaponFeel,
   weaponFeel,
 } from "@sidereal/content/weapon-feel";
 import { createLocalLightBudget } from "../local-light-budget";
 import type { WeaponEvent } from "../weapon-events";
 import { createCameraKick, MAX_KICK_M } from "./camera-kick";
+import {
+  createDroneHits,
+  type DroneLoss,
+  type SeenDrone,
+} from "./drone-effects";
 import { createImpulse } from "./impulse";
 import { createItemLight } from "./item-light";
 import { createFeelPlayer, FEEL_CAPS, type FeelShot } from "./player";
@@ -612,4 +618,203 @@ it("handling a gun is told but never looks like a shot", () => {
   tick();
   expect(player.stats()).toMatchObject({ rounds: 0, solids: 0 });
   expect(player.stats().core).toBeLessThanOrEqual(1);
+});
+
+describe("arena drones", () => {
+  const drone: SeenDrone = {
+    id: "d1",
+    type: "shield",
+    x: 2,
+    y: 3,
+    z: 1.2,
+    yaw: 0,
+    guarded: true,
+    open: 0,
+    hurt: false,
+    wreck: false,
+  };
+  const build = { radiusM: 0.5, guardHalfAngle: 1.05, color: "#9ad53a" };
+  it("lose plates, shell and life once each, and nothing on first sight", () => {
+    const lost: string[] = [];
+    const hits = createDroneHits(
+      (e) => lost.push(`${e.loss} ${e.at()?.asArray()}`),
+      () => build,
+    );
+    const see = (over: Partial<SeenDrone>) =>
+      hits.step([{ ...drone, ...over }], 1);
+    see({ hurt: true });
+    hits.step([], 1);
+    expect(lost).toEqual([]);
+    see({});
+    see({ guarded: false });
+    see({ guarded: false });
+    see({ guarded: false, hurt: true });
+    see({ guarded: false, hurt: true, wreck: true, x: 4 });
+    see({ guarded: false, hurt: true, wreck: true });
+    expect(lost).toEqual([
+      "plates 2,2.2,-3",
+      "shell 2,2.2,-3",
+      "down 4,2.2,-3",
+    ]);
+  });
+  it("stop a round with their plates only from the front and while shut", () => {
+    const hits = createDroneHits(vi.fn(), (type) => ({
+      ...build,
+      guardHalfAngle: type === "shield" ? 1.05 : undefined,
+    }));
+    const at = (over: Partial<SeenDrone>, x: number, y: number) => {
+      hits.step([{ ...drone, ...over }], 0);
+      return hits.material(x, y);
+    };
+    expect(at({}, 2, 3.5)).toBe("armor");
+    expect(at({}, 2, 2.5)).toBe("drone");
+    expect(at({ yaw: Math.PI }, 2, 2.5)).toBe("armor");
+    expect(at({ yaw: 6.2 }, 2, 3.5)).toBe("armor");
+    expect(at({ open: 1 }, 2, 3.5)).toBe("drone");
+    expect(at({ guarded: false }, 2, 3.5)).toBe("drone");
+    expect(at({ type: "scout" }, 2, 3.5)).toBe("drone");
+    expect(at({}, 2, 5)).toBeUndefined();
+  });
+  it("fall apart inside the caps and leave nothing behind", () => {
+    const player = createFeelPlayer(scene, ship);
+    const lose = (loss: DroneLoss) =>
+      player.droneLoss({
+        loss,
+        at: () => new Vector3(0, 1.2, 0),
+        away: new Vector3(0, 0, -1),
+        radiusM: 0.5,
+        color: "#9ad53a",
+        deck: 0,
+      });
+    lose("plates");
+    const meshes = scene.meshes.length;
+    const { solids } = player.stats();
+    expect(solids).toBeGreaterThan(5);
+    for (let i = 0; i < 40; i++) lose("down");
+    tick(4);
+    const now = player.stats();
+    expect(now.core).toBeLessThanOrEqual(FEEL_CAPS.core);
+    expect(now.ambient).toBeLessThanOrEqual(FEEL_CAPS.ambient);
+    expect(now.solids).toBeLessThanOrEqual(FEEL_CAPS.solids);
+    expect(scene.meshes.length).toBe(meshes);
+    tick(400);
+    expect(player.stats()).toMatchObject({ core: 0, ambient: 0, solids: 0 });
+    player.dispose();
+  });
+});
+
+describe("a maker's own colour and heat vent", () => {
+  /** Every soft shape drawn over a second of fire, sixteen numbers each. */
+  const film = (feel: WeaponFeel, over: Partial<FeelShot> = {}) => {
+    const drawn: number[][] = [];
+    const spy = vi
+      .spyOn(Buffer.prototype, "updateDirectly")
+      .mockImplementation((data, _offset, count = 0) => {
+        const d = data as Float32Array;
+        if (d.length >= FEEL_CAPS.core * 16)
+          drawn.push(Array.from(d.subarray(0, count * 16)));
+      });
+    const player = createFeelPlayer(scene, ship);
+    for (let i = 0; i < 6; i++) {
+      player.shot({ ...shot(feel.id), feel, ...over });
+      tick(5);
+    }
+    tick(60);
+    player.dispose();
+    spy.mockRestore();
+    return drawn;
+  };
+  const part = (shape: number) =>
+    shape < 15.5 ? Math.floor((Math.floor(shape) + 0.5) / 5) : 0;
+  const parts = (frames: number[][]) =>
+    new Set(
+      frames.flatMap((d) =>
+        Array.from({ length: d.length / 16 }, (_, i) => part(d[i * 16 + 3]!)),
+      ),
+    );
+  /** Light in one frame: power by brightness of its colour by size of what faces the camera. */
+  const lightOf = (d: number[]) => {
+    let sum = 0;
+    for (let i = 0; i < d.length; i += 16) {
+      if (d[i + 3]! > 15.5 || part(d[i + 3]!) === 1) continue;
+      const [r, g, b, power] = d.slice(i + 8, i + 12) as [
+        number,
+        number,
+        number,
+        number,
+      ];
+      sum += (0.2126 * r + 0.7152 * g + 0.0722 * b) * power * d[i + 12]! ** 2;
+    }
+    return sum;
+  };
+  const vent = () => ({
+    position: new Vector3(0, 1.4, -0.3),
+    direction: new Vector3(1, 0, 0),
+  });
+
+  it("changes nothing for a gun without the fields", () => {
+    for (const id of WEAPON_FEEL_IDS) {
+      const feel = weaponFeel(id);
+      if (feel.flash.accent || feel.heat.vent) continue;
+      const plain = film(feel);
+      expect(parts(plain), id).toEqual(new Set([0]));
+      // Offering a vent does nothing to a gun that has no use for one.
+      expect(film(feel, { vent }), id).toEqual(plain);
+    }
+  });
+
+  it("puts the second colour outside, never brighter than the first alone", () => {
+    for (const id of ["ballistic.pistol", "laser.pistol", "plasma.smg"]) {
+      const base = weaponFeel(id);
+      const quiet = { sizeM: 0.04, sparks: 0, plumeM: 0.05 };
+      for (const flash of [{}, quiet]) {
+        const make = (accent?: string) =>
+          film(
+            defineLegend("legend.x", {
+              base: id,
+              over: { flash: { ...flash, accent } },
+            }),
+          )[0]!;
+        const plain = make();
+        expect(lightOf(plain)).toBeGreaterThan(0);
+        for (const accent of ["#2a78ff", "#f4fff0", "#5dff8f"]) {
+          const two = make(accent);
+          expect(parts([two])).toEqual(new Set([0, 1, 2]));
+          expect(lightOf(two), id + accent).toBeLessThanOrEqual(
+            lightOf(plain) * 1.001,
+          );
+        }
+      }
+      expect(base.flash.accent).toBeUndefined();
+    }
+  });
+
+  it("vents once after the last shot, and again only when it has cooled", () => {
+    const feel = defineLegend("legend.x", {
+      base: "ballistic.smg",
+      over: { heat: { perShot: 0.3, vent: { puffs: 3 } } },
+    });
+    const player = createFeelPlayer(scene, ship);
+    const exit = vi.fn(vent);
+    const burst = (shots: number) => {
+      for (let i = 0; i < shots; i++) {
+        player.shot({ ...shot("ballistic.smg"), feel, vent: exit });
+        tick(6);
+      }
+    };
+    burst(1);
+    tick(60);
+    expect(exit, "one shot leaves it cold").not.toHaveBeenCalled();
+    burst(8);
+    expect(exit, "not while firing").not.toHaveBeenCalled();
+    tick(25);
+    expect(exit).toHaveBeenCalledTimes(1);
+    burst(4);
+    tick(40);
+    expect(exit, "still hot from before").toHaveBeenCalledTimes(1);
+    tick(200);
+    burst(8);
+    tick(40);
+    expect(exit).toHaveBeenCalledTimes(2);
+  });
 });

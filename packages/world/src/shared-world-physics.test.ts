@@ -140,6 +140,11 @@ it("accepted consumption advances the sample clock even with unchanged motion an
     solve.mockRestore();
   }
 });
+/** Does any engine of a ship fire, as its crew sees it? */
+const firing = (f: ReturnType<typeof setup>) =>
+  [...f.db.shipEnginesShown.rows.values()].some((row: any) =>
+    row.percent.some((percent: number) => percent > 0),
+  );
 describe("authoritative once-per-system adapter", () => {
   it("two ships advance one shared rock exactly once and leave legacy rows untouched", () => {
     const f = setup(),
@@ -166,11 +171,7 @@ describe("authoritative once-per-system adapter", () => {
       changedOutputs: 18,
     });
     expect(f.db.actuatorOutput.rows.size).toBe(18);
-    expect(
-      [...f.db.actuatorOutput.rows.values()].every(
-        (row: any) => row.throttle === 0,
-      ),
-    ).toBe(true);
+    expect(firing(f)).toBe(false);
     const before = f.writes();
     for (let i = 1; i <= 100; i++) {
       expect(
@@ -194,6 +195,7 @@ describe("authoritative once-per-system adapter", () => {
     const result = stepSharedWorld(f.physics());
     expect(result.changedMotions).toBe(1);
     expect(result.changedOutputs).toBeGreaterThan(0);
+    expect(firing(f)).toBe(true);
     expect(f.db.shipWorldMotion.shipId.find("ship1").vy).toBeGreaterThan(0);
     expect(f.db.shipWorldMotion.shipId.find("ship2").vy).toBe(0);
     f.db.authSession.connectionId.update({
@@ -212,11 +214,7 @@ describe("authoritative once-per-system adapter", () => {
       12,
     );
     expect(f.db.inputControl.characterId.find("actor1")).toBeUndefined();
-    expect(
-      [...f.db.actuatorOutput.rows.values()].every(
-        (o: any) => o.throttle === 0,
-      ),
-    ).toBe(true);
+    expect(firing(f)).toBe(false);
   });
   it("future/stale intent and operational or membership loss cannot actuate", () => {
     for (const reason of ["future", "stale", "station", "admission"] as const) {
@@ -339,12 +337,12 @@ it("real stock flight brakes to exact rest and then emits no motion, actuator or
     vy: 0,
     omega: 0,
   });
-  expect(
-    [...f.db.actuatorOutput.rows.values()].every(
-      (row: any) => row.throttle === 0,
-    ),
-  ).toBe(true);
+  expect(firing(f)).toBe(false);
   const writes = () =>
+    f.db.shipRunning.writes +
+    f.db.shipRunningOrder.writes +
+    f.db.shipJetsShown.writes +
+    f.db.shipEnginesShown.writes +
     f.db.shipWorldMotion.writes +
     f.db.bodyWorldMotion.writes +
     f.db.actuatorOutput.writes +

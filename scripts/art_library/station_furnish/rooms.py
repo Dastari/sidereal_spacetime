@@ -54,7 +54,7 @@ class Room:
 
     def goods(self, parent, items, start=1):
         """Real game items for the preview only; in the game the shops lane fills these sockets."""
-        for i, name in enumerate(items):
+        for i, name in enumerate(items[:3] if parent["piece"] == "rack.gun" else items):
             if name:
                 self.stock.append((parent, f"goods.{start + i}", name))
 
@@ -252,8 +252,7 @@ def counter():
     r.on(run[4], "top.1", "top.trays")
     r.put("chair.desk", 6.6, 6.0, 180)
     r.put("chair.desk", 9.6, 6.1, 160)
-    for x in (5.1, 9.3):
-        r.north("slats.2", x, 0.1)
+    r.north("slats.2", 9.3, 0.1)
     for x in (7.2, 16.0, 18.1):
         s = r.north("shelf.office", x, 0.45)
         r.on(s, "board.1", "fill.boxes")
@@ -268,9 +267,9 @@ def counter():
     r.green(19.4, 5.0)
     r.green(3.6, 1.6)
     r.green(14.0, 7.3, "plant.sword")
-    for x in (6.0, 8.0, 10.0):
+    for x in (6.0, 8.0):
         r.put("belt.queue.2", x, 2.9)
-    for x in (5.0, 7.0, 9.0, 11.0):
+    for x in (5.0, 7.0, 9.0):
         r.put("post.queue", x, 2.9)
     r.person("crew.c", 7.6, 6.0, 0)
     r.person("crew.a", 8.0, 3.8, 180)
@@ -295,34 +294,34 @@ def arrivals():
         r.seats(43.4, y + 0.98, 180, 2)
     r.hedge(38.2, 7.0)
     r.hedge(40.2, 7.0, 0, ("plant.flowers", "plant.big", "plant.flowers"))
-    p = r.put("planter.round", 33.6, 8.7)
+    p = r.put("planter.round", 32.6, 8.7)
     r.on(p, "tree", "tree.small")
     for i, kind in enumerate(("plant.fern", "plant.flowers", "plant.fern", "plant.flowers", "plant.fern", "plant.flowers")):
         r.on(p, f"plant.{i + 1}", kind, 60 * i)
     r.north("rack.news", 38.0, 0.6, "fit:warm")
     r.north("bin.sort", 32.4, 0.5)
-    run = r.along(["hero.end.l", "hero.mid.2", "hero.end.r"], 29.6, 14.2)
+    run = r.along(["hero.end.l", "hero.mid.2", "hero.end.r"], 29.0, 16.2)
     r.on(run[1], "top.1", "top.monitor", 180)
     r.on(run[0], "top.1", "top.trays")
-    r.put("kiosk.info", 33.4, 12.6, 20)
+    r.put("kiosk.info", 36.2, 4.6, 0)
     r.put("bench.2", 32.2, 21.1)
     r.green(33.8, 21.2)
     # West half: luggage lockers, seats and a second tree.
     r.wall("s", 1.6, ["locker.row.2", "locker.row.2", "locker.row.2", 0.4, "vend.drink", "vend.snack", 0.4, "bin.sort"])
     r.wall("s", 35.6, ["vend.drink", "vend.snack", 0.4, "locker.row.2", "locker.row.2", "locker.row.2"])
-    for y in (5.2, 16.2):
+    for y in (5.2, 14.2):  # clear of who comes in from the Wharf
         r.seats(5.0, y, 0, 3)
         r.seats(14.4, y + 0.98, 180, 3)
-    r.hedge(3.2, 15.4, 90)
-    r.hedge(16.4, 16.6, 90, ("plant.flowers", "plant.big", "plant.flowers"))
+    r.hedge(3.2, 14.6, 90)
+    r.hedge(16.4, 14.6, 90, ("plant.flowers", "plant.big", "plant.flowers"))
     r.tree(18.0, 6.0)
     r.green(20.3, 20.9)
     r.green(50.9, 20.9, "plant.fern")
     r.green(50.9, 1.2)
-    r.put("trolley", 42.6, 16.6, 90)
-    r.put("crate.m", 42.6, 16.3, 90, "cargo:blue", 0.315)
-    r.put("crate.s", 42.6, 17.1, 80, "cargo:amber", 0.315)
-    r.person("crew.c", 31.6, 15.2, 0)
+    r.put("trolley", 47.6, 17.0, 90)
+    r.put("crate.m", 47.6, 16.7, 90, "cargo:blue", 0.315)
+    r.put("crate.s", 47.6, 17.5, 80, "cargo:amber", 0.315)
+    r.person("crew.c", 31.0, 17.2, 0)
     r.person("crew.a", 33.6, 15.2, 200)
     r.person("crew.b", 36.0, 11.2, 140)
     r.person("sit.a", 38.7, 8.8, 0)
@@ -447,10 +446,9 @@ def atrium():
     r.put("bench.2", 24.2, 29.2, 315)
     r.green(25.4, 27.6)
     r.tree(8.4, 4.4)
-    r.tree(23.0, 3.4)
+    r.tree(25.6, 2.6)
     r.tree(8.6, 35.6)
-    r.wall("n", 1.2, ["bin.sort"])
-    r.wall("s", 5.6, ["rack.news"])
+    r.wall("n", 1.2, ["bin.sort", 0.3, "rack.news"])
     r.wall("e", 7.0, ["vend.drink", "vend.snack", 0.3, "bench.2", "bench.2"])
     r.person("crew.a", 14.6, 16.4, 200)
     r.person("crew.c", 15.5, 16.0, 60)
@@ -482,44 +480,37 @@ def security():
 
 
 def armoury():
-    """The free Armoury: twelve crates of each category in rows, here the four rows nearest the south door."""
-    r = Room("armoury", window=(12, 2, 32, 18))
-    kinds = ("crate:weapon", "crate:legendary", "crate:armour", "crate:suit", "crate:tool", "crate:ammo")
-    fix = [f for f in PLAN["fixtures"] if f["kind"] == "armoury-crate" and f.get("room") == "armoury"]
-    x0, y0 = ROOMS["armoury"]["rect"][:2]
-    for f in fix:
-        x, y = f["at"][0] - x0, f["at"][1] - y0
-        if 12 < x < 31 and 2 < y < 18:
-            r.put("armoury.crate", x, y, f["rotationDeg"], "crate:" + {"weapon-legendary": "legendary"}.get(f["group"], f["group"]))
-    r.plan(0)
-    kinds = ["case.wall"] * 6 + ["rack.gun", "rack.gun"] + ["case.wall"] * 6
-    for i, c in enumerate(r.wall("w", 5.0, kinds, gap=0)):
-        r.goods(c, [LONG[i % 11]] if c["piece"] == "case.wall" else [LONG[(i + j) % 11] for j in range(6)])
-    r.wall("n", 2.0, ["locker.row.2", "locker.row.2", "locker.row.2", 0.5, "bench.2", 0.5, "locker.row.2", "locker.row.2"])
-    r.wall("n", 18.0, ["vend.drink", "shelf.office"])
-    for i in range(4):
-        r.goods(r.east("case.wall", 16.4 - i, 0.6), [LONG[i]])
-    for i, c in enumerate(r.wall("e", 18.0, ["case.wall"] * 4 + ["rack.gun"] + ["case.wall"] * 3, gap=0)):
-        r.goods(c, [LONG[(i + 4) % 11]] if c["piece"] == "case.wall" else LONG[:6])
-    r.goods(r.east("rack.gun", 11.6, 0.4), LONG[4:10])
-    r.goods(r.east("stand.armour", 5.4, 1.0), ["suit:marine"])
-    for y in (7.0, 8.4):
-        r.goods(r.east("stand.armour", y, 1.0), [("suit:scout", "suit:salvage")[y > 8]])
-    r.east("locker.row.2", 3.4, 0.6)
-    r.person("crew.a", 16.6, 2.8, 180)
-    r.person("crew.b", 25.4, 6.3, 220)
+    """The free Armoury: every gun, tool and set of the game on show."""
+    r = Room("armoury", window=(0, 0, 32, 20))
+    # What stands in it is the game's own list (packages/sim/src/station-armoury.ts): long guns on the north
+    # wall, small things in the islands, sets on the figures. Free places are for what comes next.
+    r.wall("n", 0.45, ["case.wall"] * 4 + ["rack.gun"] * 2 + ["case.wall"] * 4 + ["rack.gun"] * 2 + ["case.wall"] * 2 + ["rack.gun"] * 2, gap=0)
+    r.east("vend.drink", 25.6, 0.9)
+    for y in (21.3, 24.3, 27.3):
+        for x in (4.2, 10.2, 21.8, 27.8):
+            if (x, y) != (27.8, 27.3):  # the way in from the ready room
+                r.put("island", x, y)
+    for y in (4.6, 6.9, 9.2, 11.5, 13.8, 16.1, 18.4):
+        for i in range(15):
+            if i != 7:  # the way from the gunsmith's arch
+                r.put("stand.armour", 2 + 2 * i, y)
+    for x in (3.4, 7.4, 11.4, 20.6, 24.6):
+        r.put("stand.part.2", x, 2.35)
+    r.put("shelf.office", 28.4, 0.5, 180)
+    r.person("crew.a", 16.0, 6.8, 180)
+    r.person("crew.b", 13.4, 25.8, 220)
     return r
 
 
 def inspect():
     r = Room("inspect")
-    b = r.put("scan.bag", 9.0, 15.4)
-    r.put("scan.belt.2", 6.0, 15.4)
-    r.put("scan.belt.2", 12.0, 15.4)
-    r.put("scan.belt.2", 14.0, 15.4)
-    r.put("crate.m", 6.2, 15.4, 0, "cargo:amber", 0.73)
-    r.put("crate.s", 12.1, 15.4, 10, "cargo:dark", 0.73)
-    r.put("arm.loader", 15.0, 12.2, 200)
+    b = r.put("scan.bag", 10.2, 15.4)
+    r.put("scan.belt.2", 7.2, 15.4)
+    r.put("scan.belt.2", 13.2, 15.4)
+    r.put("scan.belt.2", 15.2, 15.4)
+    r.put("crate.m", 7.4, 15.4, 0, "cargo:amber", 0.73)
+    r.put("crate.s", 13.3, 15.4, 10, "cargo:dark", 0.73)
+    r.put("arm.loader", 16.2, 12.2, 200)
     for i, (x, y, k) in enumerate(((2.0, 21.8, "a"), (4.4, 21.8, "b"), (6.8, 22.0, "a"), (15.6, 21.6, "b"), (18.0, 21.4, "a"), (18.2, 18.6, "b"))):
         r.put("crate.stack." + k, x, y, 90 * (i % 4))
     for i in range(3):
@@ -538,9 +529,9 @@ def inspect():
         r.east("locker.row.2", 1.6 + i * 2.05 if i < 1 else 7.6 + i * 2.05, 0.6)
     r.put("barrel.4", 1.6, 8.0)
     r.put("barrel.4", 3.2, 7.8, 90)
-    r.put("rail.guard.2", 7.0, 13.4)
-    r.put("rail.guard.2", 9.0, 13.4)
-    r.put("rail.guard.2", 11.0, 13.4)
+    r.put("rail.guard.2", 8.2, 13.4)
+    r.put("rail.guard.2", 10.2, 13.4)
+    r.put("rail.guard.2", 12.2, 13.4)
     r.person("crew.b", 9.2, 16.6, 0)
     r.person("crew.a", 6.3, 11.6, 90)
     r.person("crew.c", 15.8, 3.4, 180)
@@ -646,7 +637,7 @@ def traffic():
         r.hedge(x, 7.6, 90)
     r.green(22.0, 3.4)
     r.wall("e", 2.0, ["screen.wall.4"])
-    r.wall("w", 2.0, ["screen.wall.4"])
+    r.wall("w", 8.0, ["screen.wall.1"])
     r.person("crew.c", 22.0, 4.9, 180)
     r.person("sit.a", 17.0, 6.4, 180)
     r.person("sit.b", 25.0, 6.4, 180)
@@ -737,7 +728,7 @@ def silos():
     r.put("bench.work.3", 34.6, 27.6)
     r.put("cart.tool", 36.9, 26.9, 20, "cargo:red")
     r.put("drum.cable", 23.6, 24.4, 30, "cargo:amber")
-    r.put("barrel.4", 37.8, 24.2)
+    r.put("barrel.4", 38.4, 25.4)
     r.put("barrel.4", 36.2, 24.0, 90)
     r.put("crate.stack.b", 26.6, 24.0)
     r.person("crew.a", 31.0, 29.8, 200)
@@ -802,9 +793,9 @@ def platform(r, x, y, w, d, h):
 def range_():
     r = Room("range", window=(0, 0, 18, 8))
     for i in range(5):
-        r.put("range.lane", 6.6, 0.4 + i * 1.8, 90)
+        r.put("range.lane", 6.9, 0.4 + i * 1.8, 90)
     for i in range(4):
-        r.put("range.table.2", 6.9, 1.3 + i * 1.8, 90)
+        r.put("range.table.2", 7.2, 1.3 + i * 1.8, 90)
         for k in range(22):
             r.put("rail.target.2", 9.0 + k * 2, 1.3 + i * 1.8)
         r.put("frame.target", (30.0, 38.0, 46.0, 50.0)[i], 1.3 + i * 1.8, 270)
@@ -828,7 +819,7 @@ HOMELY = {"counter", "office", "council", "director", "quarters", "guild", "hote
 
 
 def free_wall(r, side, sign=3.2):
-    """Free lengths of a wall: beside doors and glass, off the middle (large print of the signs lane), with nothing standing there."""
+    """Free lengths of a wall: beside doors and glass, with nothing standing there, off the place for large print."""
     plan = ROOMS[r.id]
     x0, y0 = plan["rect"][:2]
     long, origin = (r.w, x0) if side == "n" else (r.d, y0)
@@ -840,10 +831,6 @@ def free_wall(r, side, sign=3.2):
             out = [q for lo, hi in out for q in ((lo, min(hi, a)), (max(lo, b), hi)) if q[1] - q[0] > 0.05]
         return out
 
-    whole = left(cuts)
-    if whole:
-        a, b = max(whole, key=lambda q: q[1] - q[0])
-        cuts.append(((a + b) / 2 - sign, (a + b) / 2 + sign))
     for o in plan.get("outer", ()):
         if o["side"] == side:
             cuts.append((o.get("from", origin) - origin - 0.2, o.get("to", origin + long) - origin + 0.2))
@@ -858,9 +845,17 @@ def free_wall(r, side, sign=3.2):
             x, y = f["at"][0] - x0, f["at"][1] - y0
             if (r.d - y if side == "n" else r.w - x) < 2:
                 cuts.append((x - 1.6, x + 1.6) if side == "n" else (y - 1.6, y + 1.6))
-    for row in r.rows:
-        if "on" in row:
-            continue
+    rows = [q for q in r.rows if "on" not in q]
+    rows.sort(key=lambda q: HIGH[q["piece"]] < 1.5)
+    coded = False
+    for row in rows + [None]:
+        if not coded and (row is None or HIGH[row["piece"]] < 1.5):
+            coded = True
+            a, b = max(left(cuts), key=lambda q: q[1] - q[0], default=(0, 0))
+            if b - a > 4:  # the code of the room is printed in the middle of the longest
+                cuts.append(((a + b) / 2 - sign, (a + b) / 2 + sign))
+        if row is None:
+            break
         w, d = SIZE[row["piece"]]
         if row["turn"] % 180 == 90:
             w, d = d, w

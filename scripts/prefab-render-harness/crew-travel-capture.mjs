@@ -249,7 +249,7 @@ for (const [kind, item, seconds] of [
   ])
     ROUTES[`${kind}${name}`] = [
       [0.5, move],
-      [seconds * share, { ...move, hand: item, play: `use_medkit_${kind}` }],
+      [seconds * share, { ...move, hand: item, medkit: item }],
       [0.9, move],
     ];
 const route = opt("--route") && ROUTES[opt("--route")];
