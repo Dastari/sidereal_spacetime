@@ -33061,6 +33061,96 @@
     ]
   },
   {
+    "id": "gun-kit/r001/autocannon.lg",
+    "name": "Autocannon lg",
+    "group": "Equipment",
+    "category": "Mounted guns",
+    "path": "/assets/gun-kit/r001/autocannon.lg.glb",
+    "triangles": 3670,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r001/laser-cannon.lg",
+    "name": "Laser cannon lg",
+    "group": "Equipment",
+    "category": "Mounted guns",
+    "path": "/assets/gun-kit/r001/laser-cannon.lg.glb",
+    "triangles": 3432,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r001/mount.fixed.lg",
+    "name": "Mount fixed lg",
+    "group": "Equipment",
+    "category": "Gun mounts",
+    "path": "/assets/gun-kit/r001/mount.fixed.lg.glb",
+    "triangles": 448,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r001/mount.fixed.md",
+    "name": "Mount fixed md",
+    "group": "Equipment",
+    "category": "Gun mounts",
+    "path": "/assets/gun-kit/r001/mount.fixed.md.glb",
+    "triangles": 340,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r001/mount.fixed.sm",
+    "name": "Mount fixed sm",
+    "group": "Equipment",
+    "category": "Gun mounts",
+    "path": "/assets/gun-kit/r001/mount.fixed.sm.glb",
+    "triangles": 192,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r001/mount.fixed.xl",
+    "name": "Mount fixed xl",
+    "group": "Equipment",
+    "category": "Gun mounts",
+    "path": "/assets/gun-kit/r001/mount.fixed.xl.glb",
+    "triangles": 468,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r001/mount.turret.lg",
+    "name": "Mount turret lg",
+    "group": "Equipment",
+    "category": "Gun mounts",
+    "path": "/assets/gun-kit/r001/mount.turret.lg.glb",
+    "triangles": 592,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r001/mount.turret.md",
+    "name": "Mount turret md",
+    "group": "Equipment",
+    "category": "Gun mounts",
+    "path": "/assets/gun-kit/r001/mount.turret.md.glb",
+    "triangles": 364,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r001/mount.turret.xl",
+    "name": "Mount turret xl",
+    "group": "Equipment",
+    "category": "Gun mounts",
+    "path": "/assets/gun-kit/r001/mount.turret.xl.glb",
+    "triangles": 668,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r001/point-defense.md",
+    "name": "Point defense md",
+    "group": "Equipment",
+    "category": "Mounted guns",
+    "path": "/assets/gun-kit/r001/point-defense.md.glb",
+    "triangles": 2348,
+    "materials": []
+  },
+  {
     "id": "hull-access/r001/cargo.2m.frame",
     "name": "Cargo 2m frame",
     "group": "Structure",
