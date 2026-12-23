@@ -143,6 +143,7 @@ export const UNIQUE_FACTIONS = {
   covert: {
     name: "Sable Crest",
     secret: true,
+    silenced: true,
     guns: {
       postern: "ballistic",
       mandrel: "ballistic",
@@ -188,7 +189,8 @@ export const UNIQUE_FACTIONS = {
     name: string;
     /** Players only hear rumours of it, so no item text may contain its name. */
     secret?: true;
-    /** Second colour of the muzzle flash. Sable Crest has none: its guns are silenced. */
+    silenced?: true;
+    /** Second colour of the muzzle flash. A silenced gun has none. */
     flashAccent?: string;
     /** Standard gun -> what this faction's version fires. */
     guns: Record<string, WeaponDamage>;
@@ -229,6 +231,7 @@ export const FACTION_UNIQUES: readonly FactionUnique[] = Object.entries(
       art: "faction-uniques-r001",
       faction: faction as UniqueFaction,
       chassis,
+      ...("silenced" in look && { silenced: true }),
       ...("flashAccent" in look && { flashAccent: look.flashAccent }),
     };
   }),

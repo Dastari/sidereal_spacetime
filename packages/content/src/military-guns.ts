@@ -26,6 +26,8 @@ export interface GunItem {
   massKg: number;
   /** Firing look in `weapon-feel.ts`, and the sound of the same name. A blade has none. */
   fxProfile?: `${WeaponDamage}.${WeaponFamily}`;
+  /** Fitted with a silencer: its flash (`weapon-feel.ts`) and its sound (`weapon-sound.ts`) are quiet. */
+  silenced?: true;
   /** Folder under `assets/crew/` with its models and icon. */
   art: string;
 }

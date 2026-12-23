@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { crewArmedClass, crewItem, CREW_ITEMS } from "./crew-items";
 import { CREW_STUDY, crewStudyUrl, FACTION_UNIQUE_CATALOG } from "./crew-study";
 import { FACTION_UNIQUES, UNIQUE_FACTIONS } from "./faction-uniques";
+import { GUN_ITEMS } from "./gun-items";
 import {
   INVENTORY_DEFINITIONS,
   inventoryDefinition,
@@ -90,12 +91,48 @@ it("fires like its class, with the faction's colour round the flash and a heat v
     const plain = weaponFeel(g.fxProfile);
     const { accent, ...flash } = feel.flash;
     expect(accent, g.id).toBe(g.flashAccent);
-    expect({ ...feel, id: plain.id, flash, heat: plain.heat }).toEqual(plain);
+    const same = { ...feel, id: plain.id, flash, heat: plain.heat };
+    if (g.silenced)
+      expect({ ...same, flash: 0, smoke: 0, projectile: 0 }).toEqual({
+        ...plain,
+        flash: 0,
+        smoke: 0,
+        projectile: 0,
+      });
+    else expect(same).toEqual(plain);
     // The look may differ; when the round arrives may not.
     for (const metres of [2, 10, 40])
       expect(flightSeconds(feel.projectile, metres)).toBe(
         flightSeconds(plain.projectile, metres),
       );
+  }
+});
+
+it("shows every silenced gun as a small dim glow, and its round and hit as before", () => {
+  const silenced = GUN_ITEMS.filter((g) => g.silenced);
+  expect(silenced.map((g) => g.id).sort()).toEqual(
+    [
+      "legend-sx5-stillwater",
+      ...FACTION_UNIQUES.filter((g) => g.faction === "covert").map((g) => g.id),
+    ].sort(),
+  );
+  for (const g of silenced) {
+    const feel = weaponFeel(weaponFeelId(crewItem(g.id), g.id));
+    const plain = weaponFeel(g.fxProfile);
+    expect(feel.flash, g.id).toMatchObject({
+      shape: "glow",
+      sparks: 0,
+      plumeM: 0,
+      sideM: 0,
+      pool: { power: 0 },
+    });
+    expect(feel.flash.gap ?? feel.flash.accent).toBeUndefined();
+    expect(feel.flash.sizeM).toBeLessThan(plain.flash.sizeM / 2);
+    expect(feel.flash.lifeS).toBeLessThan(plain.flash.lifeS);
+    expect(feel.smoke.wisps).toBeGreaterThan(0);
+    expect(feel.projectile.pool.power).toBe(0);
+    if (g.id.startsWith("unique-"))
+      expect(feel.impact, g.id).toEqual(plain.impact);
   }
 });
 

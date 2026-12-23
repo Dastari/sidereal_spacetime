@@ -8,6 +8,7 @@
  * and a profile may override any field. An unknown id falls back (`weaponFeel`).
  */
 import { FACTION_UNIQUE_FEEL } from "./faction-uniques";
+import { GUN_ITEMS } from "./gun-items";
 
 export * from "./weapon-feel-surface";
 export * from "./weapon-feel-close";
@@ -57,8 +58,11 @@ export interface FlashFeel {
   /** Radius of the burst at the muzzle, metres. */
   sizeM: number;
   lifeS: number;
-  /** burst: burning powder. lens: hard point of light. discharge: energy dumped forward. */
-  shape: "burst" | "lens" | "discharge";
+  /**
+   * burst: burning powder. lens: hard point of light. discharge: energy dumped forward.
+   * glow: what a silencer lets out, a dim spot without flame, sparks or jets.
+   */
+  shape: "burst" | "lens" | "discharge" | "glow";
   /** Burning grains thrown from the barrel. */
   sparks: number;
   /** Length of the forward flame or discharge, metres (0 = none). */
@@ -641,26 +645,13 @@ export const LEGEND_FEEL: Readonly<Record<string, LegendFeel>> = {
       kick: { metres: 0.034, settleS: 0.24 },
     },
   },
-  // Suppressed: a breath of gas and a thin round. What shows is smoke creeping out of the can.
+  // Suppressed: a thin round. What shows is smoke creeping out of the can.
   "legend.sx5-stillwater": {
     base: "ballistic.smg",
     over: {
       color: "#ffc890",
-      flash: {
-        sizeM: 0.05,
-        lifeS: 0.025,
-        sparks: 0,
-        plumeM: 0.07,
-        pool: { radiusM: 0.5, power: 0.08 },
-      },
-      projectile: {
-        widthM: 0.011,
-        lengthM: 0.7,
-        lingerS: 0.05,
-        pool: { radiusM: 0.3, power: 0.04 },
-      },
+      projectile: { widthM: 0.011, lengthM: 0.7, lingerS: 0.05 },
       impact: { sizeM: 0.11, sparks: 6, pool: { radiusM: 0.35, power: 0.2 } },
-      smoke: { wisps: 0.7, sizeM: 0.12, lifeS: 1 },
       recoil: { backM: 0.012, riseRad: 0.028, yawRad: 0.016 },
       kick: { metres: 0.003 },
     },
@@ -898,8 +889,31 @@ export function weaponFeel(id: string | null | undefined): WeaponFeel {
 }
 /** Every gun with a row of its own: the legendary guns and the faction Uniques. */
 const OWN_FEEL = { ...LEGEND_FEEL, ...FACTION_UNIQUE_FEEL };
-for (const [id, legend] of Object.entries(OWN_FEEL))
-  PROFILES.set(id, defineLegend(id, legend));
+/** `legend-x` and `unique-x` have their row under `legend.x` and `unique.x`. */
+const ownFeelId = (itemId: string) =>
+  itemId.replace(/^(legend|unique)-/, "$1.");
+/** What a silencer does to any gun: nothing lights up around it. The round and the hit stay as they are. */
+const silence = (feel: WeaponFeel): WeaponFeel => ({
+  ...feel,
+  flash: {
+    sizeM: 0.07,
+    lifeS: 0.03,
+    shape: "glow",
+    sparks: 0,
+    plumeM: 0,
+    sideM: 0,
+    pool: { radiusM: 0, power: 0 },
+  },
+  projectile: { ...feel.projectile, pool: { radiusM: 0, power: 0 } },
+  smoke: { wisps: Math.min(0.7, feel.smoke.wisps), sizeM: 0.12, lifeS: 1 },
+});
+const SILENCED = new Set(
+  GUN_ITEMS.filter((g) => g.silenced).map((g) => ownFeelId(g.id)),
+);
+for (const [id, legend] of Object.entries(OWN_FEEL)) {
+  const feel = defineLegend(id, legend);
+  PROFILES.set(id, SILENCED.has(id) ? silence(feel) : feel);
+}
 
 export const WEAPON_FEEL_IDS: readonly string[] = [...PROFILES.keys()];
 
@@ -928,7 +942,7 @@ export function weaponFeelId(
   definitionId?: string,
 ): string | undefined {
   // A bespoke gun's own row; its `fxProfile` still names the class it sounds like.
-  const own = item.id.replace(/^(legend|unique)-/, "$1.");
+  const own = ownFeelId(item.id);
   if (own !== item.id && Object.hasOwn(OWN_FEEL, own)) return own;
   return (
     item.fxProfile ??
