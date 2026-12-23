@@ -494,7 +494,7 @@ export function stationKitPieces(
           });
       }
     },
-    roof(sink, { w, d, room, bay, clear }) {
+    roof(sink, { w, d, room, bay, clear, taken }) {
       let seed = w * 31 + d;
       for (const c of room) seed = (seed * 33 + c.charCodeAt(0)) >>> 0;
       // A slab closes the roof and shows as seams between sheets of 4 m, small
@@ -528,6 +528,7 @@ export function stationKitPieces(
         seed,
         bay,
         clear,
+        taken,
       ))
         for (const layer of ["solid", "glow"] as const)
           kit.stamp(sink, id, x, y, z, 0, {

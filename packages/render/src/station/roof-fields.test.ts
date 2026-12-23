@@ -5,6 +5,7 @@ import { shipBerths } from "@sidereal/sim/station-docking";
 import { stationRoofPrints } from "@sidereal/sim/station-wall-signs";
 import { KEYSTONE_SERVICES } from "@sidereal/content/station-services";
 import { compileStation } from "@sidereal/sim/station-structure";
+import { cellsUnder, roofCells } from "../station-kit/roof-tiles";
 import { isOnRoof, stationRoofPylons, stationRoofs } from "./exterior";
 import { stationRoofFields } from "./roof-fields";
 
@@ -27,7 +28,7 @@ it("knows the roof that carries each name and code", () => {
   }
 });
 
-it("stands every shield emitter on whole tiles of one roof, clear of its edge, of glass and of all that is written there", () => {
+it("stands every shield emitter on whole tiles of a roof, in one cell of its plates, clear of glass and of what is written there", () => {
   const station = compileStation(KEYSTONE_PLAN),
     fields = stationRoofFields(KEYSTONE_PLAN),
     pylons = stationRoofPylons(KEYSTONE_PLAN);
@@ -36,28 +37,42 @@ it("stands every shield emitter on whole tiles of one roof, clear of its edge, o
       component.startsWith("shield-emitter."),
     ).length,
   );
-  for (const { room, at, width, depth } of pylons) {
-    const [x0, y0, x1, y1] = [
-        at[0] - width / 2,
-        at[1] - depth / 2,
-        at[0] + width / 2,
-        at[1] + depth / 2,
-      ],
+  for (const pylon of pylons) {
+    const { at, width, depth } = pylon,
+      name = `${pylon.room} ${at}`,
       under = stationRoofs(station).filter(
-        ({ rect: [a, b, c, d] }) =>
-          x0 >= a + 1 && y0 >= b + 1 && x1 <= c - 1 && y1 <= d - 1,
+        ({ room, rect: [x0, y0, x1, y1] }) =>
+          isOnRoof(station, pylon, room) &&
+          at[0] - width / 2 >= x0 + 1 &&
+          at[1] - depth / 2 >= y0 + 1 &&
+          at[0] + width / 2 <= x1 - 1 &&
+          at[1] + depth / 2 <= y1 - 1,
       );
-    expect([x0, y0].every(Number.isInteger), `${room} ${at}`).toBe(true);
-    expect(under, `${room} ${at}`).toHaveLength(1);
-    expect(isOnRoof(station, { room }, under[0]!.room), room).toBe(true);
-    expect(under[0]!.room.roof, room).not.toBe("glass");
-    for (const field of fields.filter((f) =>
-      isOnRoof(station, f, under[0]!.room),
-    ))
+    expect(under, name).toHaveLength(1);
+    const { room, rect } = under[0]!,
+      cells = roofCells(
+        rect[2] - rect[0],
+        rect[3] - rect[1],
+        room.kind === "bay",
+      ),
+      cellsOf = (field: typeof pylon) =>
+        cellsUnder(cells, [
+          field.at[0] - field.width / 2 - rect[0],
+          field.at[1] - field.depth / 2 - rect[1],
+          field.at[0] + field.width / 2 - rect[0],
+          field.at[1] + field.depth / 2 - rect[1],
+        ]),
+      [i, j, n, m] = cellsOf(pylon);
+    expect(Number.isInteger(at[0] - width / 2), name).toBe(true);
+    expect(Number.isInteger(at[1] - depth / 2), name).toBe(true);
+    expect(room.roof, name).not.toBe("glass");
+    expect([n, m], name).toEqual([1, 1]);
+    for (const field of fields.filter((f) => isOnRoof(station, f, room))) {
+      const [a, b, c, d] = cellsOf(field);
       expect(
-        Math.abs(field.at[0] - at[0]) > (field.width + width) / 2 ||
-          Math.abs(field.at[1] - at[1]) > (field.depth + depth) / 2,
-        `${room} ${at} beside what is written at ${field.at}`,
-      ).toBe(true);
+        i >= a && i < a + c && j >= b && j < b + d,
+        `${name} under what is written at ${field.at}`,
+      ).toBe(false);
+    }
   }
 });

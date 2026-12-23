@@ -700,7 +700,7 @@
       "deck": 2,
       "room": "h1",
       "mount": "roof",
-      "at": [8.5, 119.5],
+      "at": [7.5, 120.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-freight"
@@ -713,7 +713,7 @@
       "deck": 2,
       "room": "ore",
       "mount": "roof",
-      "at": [18.5, 22.5],
+      "at": [17.5, 22.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-works"
@@ -726,7 +726,7 @@
       "deck": 2,
       "room": "h3",
       "mount": "roof",
-      "at": [30.5, 64.5],
+      "at": [29.5, 64.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-freight"
@@ -739,7 +739,7 @@
       "deck": 2,
       "room": "h2",
       "mount": "roof",
-      "at": [32.5, 92.5],
+      "at": [33.5, 92.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-freight"
@@ -752,7 +752,7 @@
       "deck": 2,
       "room": "h1",
       "mount": "roof",
-      "at": [39.5, 117.5],
+      "at": [42.5, 116.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-freight"
@@ -765,7 +765,7 @@
       "deck": 2,
       "room": "ore",
       "mount": "roof",
-      "at": [48.5, 22.5],
+      "at": [50.5, 22.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-works"
@@ -791,7 +791,7 @@
       "deck": 2,
       "room": "mess",
       "mount": "roof",
-      "at": [71.5, 22.5],
+      "at": [71.5, 23.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-freight"
@@ -804,7 +804,7 @@
       "deck": 2,
       "room": "gunsmith",
       "mount": "roof",
-      "at": [102.5, 2.5],
+      "at": [103.5, 3.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-proving"
@@ -830,7 +830,7 @@
       "deck": 2,
       "room": "range",
       "mount": "roof",
-      "at": [118.5, 2.5],
+      "at": [119.5, 3.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-proving"
@@ -843,7 +843,7 @@
       "deck": 2,
       "room": "range",
       "mount": "roof",
-      "at": [153.5, 2.5],
+      "at": [152.5, 3.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-proving"
@@ -869,7 +869,7 @@
       "deck": 2,
       "room": "vacuum",
       "mount": "roof",
-      "at": [174.5, 2.5],
+      "at": [175.5, 2.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-proving"
@@ -882,7 +882,7 @@
       "deck": 2,
       "room": "refit",
       "mount": "roof",
-      "at": [191.5, 48.5],
+      "at": [191.5, 50.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-ships"
@@ -895,7 +895,7 @@
       "deck": 2,
       "room": "wharf",
       "mount": "roof",
-      "at": [193.5, 133.5],
+      "at": [192.5, 134.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-arrivals"
@@ -908,7 +908,7 @@
       "deck": 2,
       "room": "drones",
       "mount": "roof",
-      "at": [193.5, 21.5],
+      "at": [192.5, 21.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-proving"
@@ -934,7 +934,7 @@
       "deck": 3,
       "room": "zenith",
       "mount": "roof",
-      "at": [215.5, 101.5],
+      "at": [215.5, 102.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-market"
@@ -945,9 +945,9 @@
       "name": "Shield emitter 20",
       "wing": "main",
       "deck": 2,
-      "room": "refitgal",
+      "room": "refit",
       "mount": "roof",
-      "at": [217.5, 57.5],
+      "at": [217.5, 51.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-ships"

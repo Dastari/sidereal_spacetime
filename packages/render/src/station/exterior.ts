@@ -242,7 +242,13 @@ function* buildExterior(
           pylon.at[0] < x1 &&
           pylon.at[1] > y0 &&
           pylon.at[1] < y1,
-      );
+      ),
+      rectOf = ({ at, width, depth }: StationRoofField): StationRect => [
+        at[0] - width / 2 - x0,
+        at[1] - depth / 2 - y0,
+        at[0] + width / 2 - x0,
+        at[1] + depth / 2 - y0,
+      ];
     if (room.roof === "glass") {
       pieces.roofGlass(place(shell), { ...size, part: "frame" });
       if (isOpen(room)) {
@@ -255,14 +261,10 @@ function* buildExterior(
         ...size,
         room: room.id,
         bay: own,
-        clear: [...fields, ...standing]
+        clear: fields
           .filter((field) => isOnRoof(station, field, room))
-          .map(({ at, width, depth }) => [
-            at[0] - width / 2 - x0,
-            at[1] - depth / 2 - y0,
-            at[0] + width / 2 - x0,
-            at[1] + depth / 2 - y0,
-          ]),
+          .map(rectOf),
+        taken: standing.map(rectOf),
       });
     for (const { at } of standing)
       pieces.pylon?.(
