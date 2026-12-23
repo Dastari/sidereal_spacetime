@@ -472,6 +472,47 @@ async function main() {
       const solid = stationDeckFrame(station, "arena-review", deck, {
         doors: new Set(),
       })!;
+      // A couch is one box in the data so far; a seat and a back follow its shape.
+      const { KEYSTONE_FURNISH } =
+        await import("@sidereal/content/station-furnish");
+      const couches = Object.entries(KEYSTONE_FURNISH.rooms).flatMap(
+        ([room, rows]) =>
+          rows.flatMap(([piece, x, y, , turn]) =>
+            /^(seat\.row\.[23]|booth\.seat)$/.test(piece)
+              ? (KEYSTONE_FURNISH.blockers[room] ?? []).flatMap((b, i) =>
+                  Math.hypot(b[0] - x, b[1] - y) < 0.05
+                    ? [{ id: `${room}:furnish:${i}`, turn }]
+                    : [],
+                )
+              : [],
+          ),
+      );
+      const shaped = {
+        ...solid,
+        obstacles: solid.obstacles.flatMap((o) => {
+          const couch = couches.find(({ id }) => id === o.id);
+          if (!couch) return [o];
+          const a = (couch.turn * Math.PI) / 180,
+            back = [-Math.sin(a), Math.cos(a)] as const,
+            along = o.vertices.map(([x, y]) => x * back[0] + y * back[1]),
+            least = Math.min(...along),
+            // The back is the last 0.34 m.
+            cut = Math.max(...along) - 0.34,
+            part = (id: string, topM: number, to: (d: number) => number) => ({
+              ...o,
+              id,
+              topM,
+              vertices: o.vertices.map(([x, y], i): [number, number] => {
+                const by = to(along[i]!) - along[i]!;
+                return [x + back[0] * by, y + back[1] * by];
+              }),
+            });
+          return [
+            part(o.id, 0.42, (d) => Math.min(d, cut)),
+            part(`${o.id}:back`, o.topM!, (d) => (d <= least + 0.01 ? cut : d)),
+          ];
+        }),
+      };
       zoomTo(take.zoom ?? 1);
       caption = take.caption ?? "";
       ui!.invalidate();
@@ -535,7 +576,7 @@ async function main() {
         } else {
           crouched = false;
           const over = findVault(
-            solid,
+            shaped,
             { x: at[0], y: at[1] },
             (s.bearing * Math.PI) / 180,
             s.over === "leap",
