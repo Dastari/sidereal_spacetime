@@ -264,6 +264,9 @@ test("everything in the catalogue can be taken by an empty-handed player", () =>
     expect(db.itemRoll.rows).toHaveLength(0);
     expect(db.itemEffect.rows).toHaveLength(0);
   }
+  // A copy of a Unique is neither the player's own nor the one they may get.
+  expect(db.itemBinding.rows).toHaveLength(0);
+  expect(db.uniqueGrant.rows).toHaveLength(0);
   // Only munitions that a ship carries.
   expect(heavy.every((id) => id.startsWith("ship-ammo-"))).toBe(true);
 }, 30_000);

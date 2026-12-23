@@ -1,4 +1,6 @@
 import { expect, test } from "vitest";
+import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
+import { uniqueQuality } from "@sidereal/content/item-rolls";
 import { LAB_WEAPONS } from "@sidereal/content/weapons";
 import {
   readStatPoints,
@@ -213,6 +215,33 @@ test(
     expect(vitals().health).toBeLessThanOrEqual(vitals().maxHealth);
   },
 );
+
+test("every Unique counts as once for a character, and a test copy as nothing", () => {
+  const { world, characterId, db } = setup(),
+    uniques = INVENTORY_DEFINITIONS.filter((d) => uniqueQuality(d.id));
+  // 128 pieces of the themed sets, 15 themed guns and 96 guns of the factions.
+  expect(uniques).toHaveLength(239);
+  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+    for (const { id } of uniques) {
+      const make = (copy: string, source: "found" | "test") =>
+        createRoll(ctx, {
+          itemId: `${id}#${copy}`,
+          definitionId: id,
+          level: 30,
+          source,
+          event: `source:${id}:${copy}`,
+          characterId,
+          unique: source === "found",
+        });
+      expect(make("copy", "test")?.quality, id).toBe(uniqueQuality(id));
+      expect(ctx.db.uniqueGrant.id.find(`${characterId}|${id}`)).toBeFalsy();
+      expect(make("first", "found")?.quality, id).toBe(uniqueQuality(id));
+      expect(() => make("second", "found"), id).toThrow(/already had/);
+      make("copy-2", "test");
+    }
+  });
+  expect([...db.uniqueGrant.iter()]).toHaveLength(uniques.length);
+});
 
 test(
   "a Unique has one design, comes once to a character, and is theirs at once",
