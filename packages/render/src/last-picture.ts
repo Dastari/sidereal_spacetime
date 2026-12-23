@@ -30,7 +30,7 @@ export function createLastPicture(
     },
     /** Before anything of the old place changes. False when there is no picture. */
     take() {
-      if (layer) return true;
+      if (layer?.color.a === 1) return true;
       const engine = scene.getEngine(),
         canvas = engine.getRenderingCanvas(),
         width = engine.getRenderWidth(),
@@ -38,7 +38,9 @@ export function createLastPicture(
       if (!canvas || !width || !height) return false;
       // The interface is drawn over the finished picture; it must not be in it.
       const over = scene.layers.filter(
-        ({ isEnabled, applyPostProcess }) => isEnabled && !applyPostProcess,
+        // A picture that is still going belongs to what is seen now.
+        (other) =>
+          other !== layer && other.isEnabled && !other.applyPostProcess,
       );
       const texture = new DynamicTexture(
         "last-picture",
@@ -66,6 +68,7 @@ export function createLastPicture(
         for (const other of over) other.isEnabled = true;
         options.onDraw?.();
       }
+      release();
       layer = new Layer("last-picture", null, scene, false);
       layer.texture = texture;
       layer.applyPostProcess = false;

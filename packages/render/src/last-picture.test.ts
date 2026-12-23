@@ -88,3 +88,22 @@ it("goes on without a picture when the canvas cannot be read", () => {
   expect(picture.take()).toBe(false);
   expect(picture.active).toBe(false);
 });
+
+it("takes a new picture of what is seen when the last one is already going", () => {
+  const { scene, hud, picture } = setup();
+  picture.take();
+  picture.frame(true, 0.1);
+  const old = scene.layers[0]!,
+    seen: boolean[][] = [];
+  scene.onBeforeRenderObservable.add(
+    () => void seen.push([old.isEnabled, hud.isEnabled]),
+  );
+  expect(picture.take()).toBe(true);
+  expect(seen).toEqual([[true, false]]);
+  expect(scene.layers.map(({ name }) => name)).toEqual([
+    "last-picture",
+    "game-interface",
+  ]);
+  expect(scene.layers[0]).not.toBe(old);
+  expect(scene.layers[0]!.color.a).toBe(1);
+});

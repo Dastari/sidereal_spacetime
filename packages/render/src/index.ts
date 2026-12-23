@@ -1840,13 +1840,7 @@ async function buildWorld(
   let leaving = 0;
   // The ships outside go a moment before that news. Theirs belongs in the picture.
   leavingStation = () => {
-    if (
-      !firstFrame &&
-      stationVessel &&
-      vesselPresented &&
-      !lastPicture.active &&
-      lastPicture.take()
-    )
+    if (!firstFrame && stationVessel && vesselPresented && lastPicture.take())
       leaving = LEAVING_S;
   };
   /** Somebody was taken to rooms of this station that are not built, for example
