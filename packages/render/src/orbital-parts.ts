@@ -1,6 +1,7 @@
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Playback } from "./orbital-motion";
+import { gunKitPiece, SHIP_GUN_FOOT_M } from "./gun-kit/pieces";
 
 // A group spans painted, metal and luminous faces of ONE mount. Prefab
 // batches are already in ship space. Atlas meshes retain their local axes.
@@ -13,6 +14,9 @@ interface Joint {
 }
 export const launchPeriod = 1.65;
 export const salvoPeriod = 0.82;
+/** Without power the barrels of a gun sink by this angle in this time. */
+const SINK_RAD = (8 * Math.PI) / 180,
+  SINK_S = 0.9;
 export function actionActive(controls: Playback) {
   return (
     controls.supply !== 0 &&
@@ -42,10 +46,28 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
     tag === "slew" ||
     tag === "field" ||
     tag === "yaw" ||
+    tag === "pitch" ||
     tag === "flight"
       ? origin
       : centre;
   const sideMount = meshes[0].metadata?.orbitalPiece?.includes("side-cannon");
+  const gun = gunKitPiece(
+    meshes[0].metadata?.orbitalPiece?.replace(/^module\./, "") ?? "",
+  );
+  // The axis on which the barrels tilt, from the foot of the gun.
+  const tilt =
+    gun?.pivot && tag !== "yaw"
+      ? Vector3.TransformNormal(
+          new Vector3(
+            gun.pivot[0],
+            gun.pivot[1] + SHIP_GUN_FOOT_M,
+            gun.pivot[2],
+          ),
+          frame,
+        )
+      : undefined;
+  const sunk = Quaternion.Identity();
+  let held = 0;
   const length = vertical ? span.y : span.x;
   const travel = Math.max(span.z, span.x) * 0.054;
   const rotation = Quaternion.Identity(),
@@ -72,6 +94,7 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
     off: boolean,
     heading?: number,
     stroke?: number,
+    sink = 0,
   ) => {
     rotation.set(0, 0, 0, 1);
     offset.setAll(0);
@@ -147,7 +170,22 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
         roll.scaleToRef((sideMount ? -1 : 1) * kick * travel, offset);
       }
     }
-    if (
+    if (gun) {
+      // A gun without power stays as it stands and lets its barrels sink.
+      if (!off) held = heading ?? (active ? 0 : Math.sin(time * 0.92) * 0.22);
+      Quaternion.RotationAxisToRef(yaw, held, bearing);
+      arm.addToRef(offset, translated);
+      if (tilt && sink) {
+        Quaternion.RotationAxisToRef(pitch, -SINK_RAD * sink, sunk);
+        translated.subtractInPlace(tilt);
+        translated.applyRotationQuaternionToRef(sunk, translated);
+        translated.addInPlace(tilt);
+        bearing.multiplyToRef(sunk, sunk);
+        sunk.multiplyToRef(rotation, rotation);
+      } else bearing.multiplyToRef(rotation, rotation);
+      translated.applyRotationQuaternionToRef(bearing, offset);
+      offset.subtractInPlace(arm);
+    } else if (
       !sideMount &&
       (recoil || tag === "yaw") &&
       !off &&
@@ -223,18 +261,25 @@ export function articulateParts(
     cycle: 0,
     fault: 0,
     settledOff: false,
+    sink: 0,
   }));
   return (delta: number) => {
     const disabled = controls.state === "off" || controls.supply === 0;
+    const step = Math.min(0.1, Math.max(0, delta));
     const dt =
       controls.paused || disabled
         ? 0
-        : Math.min(0.1, Math.max(0, delta)) *
-          (controls.state === "overload" ? 1.65 : 1);
+        : step * (controls.state === "overload" ? 1.65 : 1);
     for (const bank of clocks) {
       const condition = controls.mountFaults?.get(bank.id);
       const off = disabled || condition === "off";
-      if (off && bank.settledOff) continue;
+      if (off && bank.settledOff && bank.sink === 1) continue;
+      bank.sink = controls.paused
+        ? Number(off)
+        : Math.min(
+            1,
+            Math.max(0, bank.sink + ((off ? 1 : -1) * step) / SINK_S),
+          );
       bank.settledOff = off;
       const damage = controls.state === "damaged" || condition === "damaged";
       const active =
@@ -253,7 +298,18 @@ export function articulateParts(
           : undefined;
       const stroke = damage ? undefined : controls.mountKicks?.get(bank.id);
       for (const update of bank.updates)
-        update(bank.time, bank.cycle, active, damage, off, heading, stroke);
+        update(
+          bank.time,
+          bank.cycle,
+          active,
+          damage,
+          off,
+          heading,
+          stroke,
+          bank.sink * bank.sink * (3 - 2 * bank.sink),
+        );
     }
+    // Still sinking: the caller must not rest yet.
+    return clocks.some(({ settledOff, sink }) => settledOff && sink < 1);
   };
 }

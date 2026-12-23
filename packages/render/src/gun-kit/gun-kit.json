@@ -1,18 +1,178 @@
 {
   "schema": "sidereal.gun-kit/1",
-  "revision": "r001",
+  "revision": "r002",
   "pieces": {
+    "autocannon.sm": {
+      "files": [
+        {
+          "file": "autocannon.sm.glb",
+          "bytes": 38916,
+          "sha256": "4b7e6904acd8a6748941e00569f18e28eef2a4bd9103a6edf2fedc8aa43dda6a"
+        },
+        {
+          "file": "autocannon.sm.lod1.glb",
+          "bytes": 18148,
+          "sha256": "b7cfa0090aa7ecdeb2178de4daab5c763fc4f528b615c049c8af9d48b7d206a5"
+        }
+      ],
+      "triangles": [1176, 380],
+      "sockets": {
+        "socket.muzzle": [0.0, 0.90897, -1.33293],
+        "socket.power": [0, 0, 0.0]
+      },
+      "pivot": [0.0, 0.90897, -0.05127]
+    },
+    "laser-cannon.sm": {
+      "files": [
+        {
+          "file": "laser-cannon.sm.glb",
+          "bytes": 42552,
+          "sha256": "bf56c1e1be8792e0814d10ce3366727aea4ed4c084ec3d6724915817e16b31e3"
+        },
+        {
+          "file": "laser-cannon.sm.lod1.glb",
+          "bytes": 19088,
+          "sha256": "28cff4e1397b66dc9c10483cd97cd7e5b6fbd9072a48ef3a5fd5e367bece21d1"
+        }
+      ],
+      "triangles": [1170, 400],
+      "sockets": {
+        "socket.muzzle": [0.0, 1.04024, -1.24578],
+        "socket.power": [0, 0, 0.0]
+      },
+      "pivot": [0.0, 1.04024, -0.02563]
+    },
+    "missile-pod.sm": {
+      "files": [
+        {
+          "file": "missile-pod.sm.glb",
+          "bytes": 31400,
+          "sha256": "a024278e08521b30b122fe4ce9fe82d706bdc6866c5c3c7cb63ad8ad8fdc3d5e"
+        },
+        {
+          "file": "missile-pod.sm.lod1.glb",
+          "bytes": 17536,
+          "sha256": "58da39169559c1feab642d634c789733e8dc9ff59f9e9bd044b6af8a6abdfafc"
+        }
+      ],
+      "triangles": [1032, 386],
+      "sockets": {
+        "socket.muzzle": [0.0, 0.78, -0.26],
+        "socket.power": [0, 0, 0.0]
+      }
+    },
+    "autocannon.md": {
+      "files": [
+        {
+          "file": "autocannon.md.glb",
+          "bytes": 68684,
+          "sha256": "c839edb732027147d3bfcb658797480e7c613624541a379e8af0aa4af7e56398"
+        },
+        {
+          "file": "autocannon.md.lod1.glb",
+          "bytes": 28628,
+          "sha256": "be76b103783c31f2790c8cfad19e67cf32177909f4d7b5f09e75bc96d73e23fb"
+        }
+      ],
+      "triangles": [2264, 665],
+      "sockets": {
+        "socket.muzzle": [-0.21532, 1.05794, -3.02473],
+        "socket.muzzle_2": [0.21532, 1.05794, -3.02473],
+        "socket.power": [0, 0, 0.0]
+      },
+      "pivot": [0.0, 1.05794, -0.10253]
+    },
+    "laser-cannon.md": {
+      "files": [
+        {
+          "file": "laser-cannon.md.glb",
+          "bytes": 64260,
+          "sha256": "81de652791a1a040590dbfdac2fcda8d7e4b59e6bc7b6d466281fc055c88ce75"
+        },
+        {
+          "file": "laser-cannon.md.lod1.glb",
+          "bytes": 28240,
+          "sha256": "2e0099dc84d4fa0012e5e8906d71e364c139c645f6ba6566a6522640baf40981"
+        }
+      ],
+      "triangles": [2116, 606],
+      "sockets": {
+        "socket.muzzle": [0.0, 1.23048, -3.19904],
+        "socket.power": [0, 0, 0.0]
+      },
+      "pivot": [0.0, 1.23048, -0.05127]
+    },
+    "missile-pod.md": {
+      "files": [
+        {
+          "file": "missile-pod.md.glb",
+          "bytes": 71528,
+          "sha256": "2e4e23e861c26ab5abb82baa5ec7b772a92296708ad3614c5094a625d0494363"
+        },
+        {
+          "file": "missile-pod.md.lod1.glb",
+          "bytes": 25348,
+          "sha256": "f8a4a51a49ca56d5fe61347c21724c8dd73644120f943ad54ddf51e9a0dc9871"
+        }
+      ],
+      "triangles": [2320, 528],
+      "sockets": {
+        "socket.muzzle": [0.0, 1.56, -0.52],
+        "socket.power": [0, 0, 0.0]
+      }
+    },
+    "autocannon.lg": {
+      "files": [
+        {
+          "file": "autocannon.lg.glb",
+          "bytes": 103500,
+          "sha256": "9e69e8cc1e4615abd9921cd426d3c601917ab9d31566f78e15343e723eff19ad"
+        },
+        {
+          "file": "autocannon.lg.lod1.glb",
+          "bytes": 37376,
+          "sha256": "8f88aae5076b22211e6efed705b489ca6c8c8171d7a0e6b76392db82ee72d9cb"
+        }
+      ],
+      "triangles": [3652, 925],
+      "sockets": {
+        "socket.muzzle": [-0.43064, 1.31691, -5.09078],
+        "socket.muzzle_2": [0.0, 1.31691, -5.09078],
+        "socket.muzzle_3": [0.43064, 1.31691, -5.09078],
+        "socket.power": [0, 0, 0.0]
+      },
+      "pivot": [0.0, 1.31691, -0.1538]
+    },
+    "missile-pod.lg": {
+      "files": [
+        {
+          "file": "missile-pod.lg.glb",
+          "bytes": 102000,
+          "sha256": "cebe3aa52bde4be2ac764172cd7d8997158f9cbdb155120baafaf469848c942f"
+        },
+        {
+          "file": "missile-pod.lg.lod1.glb",
+          "bytes": 43472,
+          "sha256": "f9a3cb978828003e2da5e5f58a5415e598dfe214619868f7513514bc0c357e06"
+        }
+      ],
+      "triangles": [3334, 892],
+      "sockets": {
+        "socket.muzzle": [0.0, 2.34, -0.78],
+        "socket.power": [0, 0, 0.0]
+      }
+    },
     "laser-cannon.lg": {
       "files": [
         {
           "file": "laser-cannon.lg.glb",
           "bytes": 87616,
-          "sha256": "3b9c4cddb16c9c7263f13c70294e96fbe25def814ad598c6f3814be6ded1025e"
+          "sha256": "babb8b886d3c583620ad8876abf9277cce1a503c768d29049e0cf245125ae9ca"
         },
         {
           "file": "laser-cannon.lg.lod1.glb",
           "bytes": 45304,
-          "sha256": "4bdced624c0d9a719d34361cd34d9f016da6732782a6aba9e0c28e7bb8698f56"
+          "sha256": "42f75a85d1b9839febaaa129839774c4bd0e905f1099a5452ae10f0dc3c3d346"
         }
       ],
       "triangles": [3432, 1046],
@@ -22,39 +182,37 @@
       },
       "pivot": [0.0, 1.4706, -0.0769]
     },
-    "autocannon.lg": {
+    "point-defense.sm": {
       "files": [
         {
-          "file": "autocannon.lg.glb",
-          "bytes": 103848,
-          "sha256": "f5daec69464c893239fcb28df3be32f02d0ceafccc40efbac1b3f9673682a922"
+          "file": "point-defense.sm.glb",
+          "bytes": 38712,
+          "sha256": "ca830159953d49efb97d0d2768a28ac5f5916e752952c1316e3d0853279c6a35"
         },
         {
-          "file": "autocannon.lg.lod1.glb",
-          "bytes": 41684,
-          "sha256": "f103ef5b76fce77d7a168512816bfc62a1133e0718bb69c1567be67af353957b"
+          "file": "point-defense.sm.lod1.glb",
+          "bytes": 18832,
+          "sha256": "aeb33a5b15c27e6f3070269928c48e43025ccbc24ae1d927718065fed2dff1f5"
         }
       ],
-      "triangles": [3670, 1016],
+      "triangles": [1026, 360],
       "sockets": {
-        "socket.muzzle": [-0.43064, 1.3168, -5.09078],
-        "socket.muzzle_2": [0.0, 1.3168, -5.09078],
-        "socket.muzzle_3": [0.43064, 1.3168, -5.09078],
+        "socket.muzzle": [0.0, 0.91, -0.992],
         "socket.power": [0, 0, 0.0]
       },
-      "pivot": [0.0, 1.3168, -0.1538]
+      "pivot": [0.0, 0.91, -0.0155]
     },
     "point-defense.md": {
       "files": [
         {
           "file": "point-defense.md.glb",
-          "bytes": 63568,
-          "sha256": "2fadcb66bd3e53a1af7a420da5da99cb60e301bb9220312a61a47b9e68896226"
+          "bytes": 64384,
+          "sha256": "1e3c12bb44208f897d92891197a1a8bb8846f02a08669e64358b5cd4101692ba"
         },
         {
           "file": "point-defense.md.lod1.glb",
           "bytes": 30624,
-          "sha256": "d447cf2414d8372b3ecfb11ac9e4656389c60c4abad5b7a71b3c6cb8f6f2382e"
+          "sha256": "c3a076736296af008cfa285109a4c9171efe6057991dc9af2e0c82a9e26c4cb2"
         }
       ],
       "triangles": [2348, 708],
@@ -63,6 +221,209 @@
         "socket.power": [0, 0, 0.0]
       },
       "pivot": [0.0, 1.3682, -0.036]
+    },
+    "flak-cannon.sm": {
+      "files": [
+        {
+          "file": "flak-cannon.sm.glb",
+          "bytes": 34496,
+          "sha256": "e14411435dbfff3b10370680a20e5265b9b1a08185b518e6dcce328985204fac"
+        },
+        {
+          "file": "flak-cannon.sm.lod1.glb",
+          "bytes": 18720,
+          "sha256": "919f58c4e30422a3f288c9c07d3782b44c3f9d3561119843448692d6bf49bb7d"
+        }
+      ],
+      "triangles": [1088, 376],
+      "sockets": {
+        "socket.muzzle": [0.0, 1.05, -1.21667],
+        "socket.power": [0, 0, 0.0]
+      },
+      "pivot": [0.0, 1.05, -0.18333]
+    },
+    "mining-laser.sm": {
+      "files": [
+        {
+          "file": "mining-laser.sm.glb",
+          "bytes": 35720,
+          "sha256": "c85083f3e719cf8d4c66e05d54a9bfce1b4865e23360d6eaaf516ddcd750a39e"
+        },
+        {
+          "file": "mining-laser.sm.lod1.glb",
+          "bytes": 18180,
+          "sha256": "1b6efe8516086f3b374ae7b5396fb623ae553b135f379a752f3b5ad876ce7993"
+        }
+      ],
+      "triangles": [1088, 370],
+      "sockets": {
+        "socket.muzzle": [0.0, 1.01333, -0.94],
+        "socket.power": [0, 0, 0.0]
+      },
+      "pivot": [0.0, 1.01333, -0.03333]
+    },
+    "plasma-turret.md": {
+      "files": [
+        {
+          "file": "plasma-turret.md.glb",
+          "bytes": 60740,
+          "sha256": "484813d6520e815f5d510a78f086e9b64bf0a27ed1ef7d67b936a696a4a2c45c"
+        },
+        {
+          "file": "plasma-turret.md.lod1.glb",
+          "bytes": 24080,
+          "sha256": "91a1f511960233e8483fdf7981b2c57192e5df691fd60c1dd71d44a0afc91dab"
+        }
+      ],
+      "triangles": [1746, 530],
+      "sockets": {
+        "socket.muzzle": [0.0, 1.2, -2.4],
+        "socket.power": [0, 0, 0.0]
+      },
+      "pivot": [0.0, 1.2, 0.0]
+    },
+    "railgun.md": {
+      "files": [
+        {
+          "file": "railgun.md.glb",
+          "bytes": 56068,
+          "sha256": "959988b31a7a669e06037313c704c865a24cfde4817fd87908eb22ee11030876"
+        },
+        {
+          "file": "railgun.md.lod1.glb",
+          "bytes": 23936,
+          "sha256": "634a17d65418044290b91958160563ea272ee129cbad6b00bc87d4c1c33063c7"
+        }
+      ],
+      "triangles": [1664, 446],
+      "sockets": {
+        "socket.muzzle": [0.0, 1.26667, -3.83333],
+        "socket.power": [0, 0, 0.0]
+      },
+      "pivot": [0.0, 1.26667, 0.0]
+    },
+    "flak-cannon.md": {
+      "files": [
+        {
+          "file": "flak-cannon.md.glb",
+          "bytes": 61592,
+          "sha256": "81dd8c0a89ad9e44b40afa24f7f3509dc83a5177487479c5959993978cee74d6"
+        },
+        {
+          "file": "flak-cannon.md.lod1.glb",
+          "bytes": 24840,
+          "sha256": "d785850b8942f8bde3c82e45a2e428fc16345ab701e0cd32e927742d46b54abe"
+        }
+      ],
+      "triangles": [1852, 520],
+      "sockets": {
+        "socket.muzzle": [-0.53333, 1.34, -2.43333],
+        "socket.muzzle_2": [0.53333, 1.34, -2.43333],
+        "socket.power": [0, 0, 0.0]
+      },
+      "pivot": [0.0, 1.34, -0.36667]
+    },
+    "mining-laser.md": {
+      "files": [
+        {
+          "file": "mining-laser.md.glb",
+          "bytes": 52892,
+          "sha256": "f7d2bdd77a8b63b3e0499bc7fa682ddb9e082e265e029b17ece05150969779b5"
+        },
+        {
+          "file": "mining-laser.md.lod1.glb",
+          "bytes": 22248,
+          "sha256": "a954be2f2d4b02c677e48be5ac4c61e7f04a14b905643db18399a08db0bd9c4f"
+        }
+      ],
+      "triangles": [1566, 460],
+      "sockets": {
+        "socket.muzzle": [0.0, 1.22667, -1.88],
+        "socket.power": [0, 0, 0.0]
+      },
+      "pivot": [0.0, 1.22667, -0.06667]
+    },
+    "plasma-turret.lg": {
+      "files": [
+        {
+          "file": "plasma-turret.lg.glb",
+          "bytes": 67072,
+          "sha256": "36aab664b1e5f74492ecfaf643df4b8a33624e10ee8ad21690ad68659ee5f0e5"
+        },
+        {
+          "file": "plasma-turret.lg.lod1.glb",
+          "bytes": 24848,
+          "sha256": "4fef0613852c76ff6e1f049e4428a201d91443305e8569016a4a5a6e79a95e36"
+        }
+      ],
+      "triangles": [1970, 554],
+      "sockets": {
+        "socket.muzzle": [0.0, 1.62, -3.9],
+        "socket.power": [0, 0, 0.0]
+      },
+      "pivot": [0.0, 1.62, 0.0]
+    },
+    "railgun.lg": {
+      "files": [
+        {
+          "file": "railgun.lg.glb",
+          "bytes": 58292,
+          "sha256": "a654c67a23e1c7e6fda208417c4b8ca289fb89096b4e5479bdad8dd9526e1726"
+        },
+        {
+          "file": "railgun.lg.lod1.glb",
+          "bytes": 25236,
+          "sha256": "3fdfceb0d27ec2ad10177f2182ef65dd5793a53c9c916b0433f538242a10b1d9"
+        }
+      ],
+      "triangles": [1766, 474],
+      "sockets": {
+        "socket.muzzle": [0.0, 1.72, -5.75],
+        "socket.power": [0, 0, 0.0]
+      },
+      "pivot": [0.0, 1.72, 0.0]
+    },
+    "flak-cannon.lg": {
+      "files": [
+        {
+          "file": "flak-cannon.lg.glb",
+          "bytes": 66004,
+          "sha256": "32efeb2134edf30fdf1ca8760a09d4287d4bf7ec9213dcd59b6bbf6d298febd4"
+        },
+        {
+          "file": "flak-cannon.lg.lod1.glb",
+          "bytes": 25928,
+          "sha256": "71e6649b03ebc7bfe5c2548d8a1cc73ea9932065458ad533fe4681a79412b57b"
+        }
+      ],
+      "triangles": [2008, 574],
+      "sockets": {
+        "socket.muzzle": [-0.95, 1.74, -3.75],
+        "socket.muzzle_2": [0.0, 1.74, -3.75],
+        "socket.muzzle_3": [0.95, 1.74, -3.75],
+        "socket.power": [0, 0, 0.0]
+      },
+      "pivot": [0.0, 1.74, -0.55]
+    },
+    "mining-laser.lg": {
+      "files": [
+        {
+          "file": "mining-laser.lg.glb",
+          "bytes": 61192,
+          "sha256": "86b8ed94b2ef6ec0c4f03318afaab95eac5f2446e5d2418bf1745b22bf3ca494"
+        },
+        {
+          "file": "mining-laser.lg.lod1.glb",
+          "bytes": 26128,
+          "sha256": "fd0212907df83614fc2974cbf47e9b6d14e79c82a9790582a8bef765a0c20e00"
+        }
+      ],
+      "triangles": [1796, 550],
+      "sockets": {
+        "socket.muzzle": [0.0, 1.66, -2.82],
+        "socket.power": [0, 0, 0.0]
+      },
+      "pivot": [0.0, 1.66, -0.1]
     },
     "mount.fixed.sm": {
       "files": [

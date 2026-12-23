@@ -480,6 +480,8 @@ export async function loadAuthoredStudy(
     /** Cache immutable pinned source channels; never retain private placement batches. */
     reuseSources?: boolean;
     batchRegions?: ReadonlyMap<string, string>;
+    /** Every gun shows its own state, so its lamps are not shared with the others. */
+    gunLamps?: boolean;
     /** Generic templates mutate supported palette slots after import. */
     themed?: boolean;
     paintKit?: ReadonlyMap<string, unknown>;
@@ -516,6 +518,7 @@ export async function loadAuthoredStudy(
       region: string;
       materialKey: string;
       driveSource?: string;
+      gunLamp?: string;
       joint?: string;
       frame?: Matrix;
     }
@@ -693,8 +696,12 @@ export async function loadAuthoredStudy(
         const coated = !!options.paintKit?.has(piece.id);
         // A moving part has one mesh for all its solid colours and finishes.
         // Surfaces that get the panel texture, lamps and glass stay apart.
+        // So have the fixed parts of a gun, which have no texture coordinates.
+        const fixed = !joint && !data.uvs && piece.id.startsWith("module.");
         const solid =
-          joint && paint && !(coated && data.uvs && takesCoating(original.name))
+          (joint || fixed) &&
+          paint &&
+          !(coated && data.uvs && takesCoating(original.name))
             ? solidFinish(pooled, family)
             : undefined;
         const familyKey =
@@ -714,6 +721,12 @@ export async function loadAuthoredStudy(
             row.object.startsWith("propulsion:") &&
             piece.id.startsWith("drive.") &&
             original.name.startsWith("emit_");
+          const gunLamp =
+            options.gunLamps &&
+            options.reuseSources &&
+            row.object.startsWith("mount:") &&
+            /^emit_.@gun/.test(original.name);
+          const ownLamp = drive || gunLamp;
           // The orbital pigment and ORM maps set the finish for these
           // coated paints. Colour is per vertex. Keep each moving joint,
           // mount, receiver region and uncoated surface independent.
@@ -736,7 +749,7 @@ export async function loadAuthoredStudy(
                     row.role,
                   ])
                 : key;
-          const compatibleKey = drive
+          const compatibleKey = ownLamp
             ? canonical([key, row.object])
             : region
               ? canonical([surfaceKey, region])
@@ -773,7 +786,7 @@ export async function loadAuthoredStudy(
               solid !== undefined ? materials.get(familyKey!) : undefined;
             const material =
               shared ??
-              (drive || familyKey
+              (ownLamp || familyKey
                 ? pooled.clone(solid !== undefined ? "solid" : pooled.name)
                 : pooled);
             if (familyKey && !shared) {
@@ -794,7 +807,7 @@ export async function loadAuthoredStudy(
                 new ShipFinishes(material);
               }
             }
-            if (drive) {
+            if (ownLamp) {
               materials.set(compatibleKey, material);
               for (const texture of material.getActiveTextures())
                 clonedTextures.add(texture);
@@ -817,7 +830,8 @@ export async function loadAuthoredStudy(
               driveSource: drive
                 ? row.object.replace(/^propulsion:/, "mount-")
                 : undefined,
-              materialKey: drive || familyKey ? compatibleKey : key,
+              gunLamp: gunLamp ? row.object : undefined,
+              materialKey: ownLamp || familyKey ? compatibleKey : key,
             };
             groups.set(batchKey, group);
           }
@@ -906,6 +920,7 @@ export async function loadAuthoredStudy(
         ...mesh.metadata,
         ...(group.paintSpans ? { paintSpans: group.paintSpans } : {}),
         ...(group.driveSource ? { driveSource: group.driveSource } : {}),
+        ...(group.gunLamp ? { gunLamp: group.gunLamp } : {}),
         ...(group.joint
           ? {
               orbitalJoint: group.joint,

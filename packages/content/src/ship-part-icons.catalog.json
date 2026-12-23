@@ -17,12 +17,12 @@
       "model": "eef04090566109e53037aaf030fde51edb2fc2c36e6b7631fdbb4375a4c3caa5"
     },
     "autocannon.md": {
-      "sha256": "aa423fd340e3465438b48d85266e29f9ff19faccf22a805c84bc46352ba8bf47",
-      "model": "eae0cc063e438c65e27a4b156ade874cbff8945f5209e1287f80045afb6ee30f"
+      "sha256": "7eb2401f95e9a47014c38aecbd00cab30ac3bb46d10e4a5493e39bf6f2c38ae0",
+      "model": "64981c246b1706afd2979c6c2127f384f8bc98c09f41cc584653f73017b9d925"
     },
     "autocannon.sm": {
-      "sha256": "acef9f409f179b23e601003573698216514db67ae38f9528496c543143296cf3",
-      "model": "4c9117c87b12826c40ffac7461c729cf866035be34bb84cf5d5606d7748cffa1"
+      "sha256": "b2538e53d6356d2ec004e15732a2747457b16a1e64f437aec28ef3404eab2a24",
+      "model": "ebec973deb62356563972f377b6e02458a2ac7b7ccc285fec01c79110593ca77"
     },
     "aux-generator.sm": {
       "sha256": "fdb740f10019c8f0a067547ba1debaac4e6315b35ac9d7d8d9aabc3cf6f25b1b",
@@ -53,12 +53,12 @@
       "model": "11285e38983dc26af6b8aa82fe55abad577df1ed410241acc122a470ace67159"
     },
     "flak-cannon.md": {
-      "sha256": "984d737fedea4037d37d5e5b2891f53c9c3dc59defec01948230fe4716421791",
-      "model": "25daed4419bb5b216f17c354b3717d71eb88d2959491140866bad038104cc9e3"
+      "sha256": "a08ab9009de529533465fb6964e45fd5e9eef63e5179398cafaa9685b847517d",
+      "model": "73fcb914e7486556d836f238e0693f15c5e19d2eeb3dba7955a6c49a967cc2fe"
     },
     "flak-cannon.sm": {
-      "sha256": "6a33a0da7af83e8c987c6946356e90fc53ffa6754adbb2ad52f26d4314d669ab",
-      "model": "cea9248c9bf6d9dcf8cca2217a6d944d1e1701a6d6672f358757e3cbd0b2f931"
+      "sha256": "b0e693020273d9fbd9e8cfbb0ca2d2dd3d3c6b09143149bcf1b9dbd4e698fe6e",
+      "model": "b7349ca24916c1c8c9d15f1821542f9268628871d5d1abc2d6a3b0e46fb94192"
     },
     "fuel-tank.md": {
       "sha256": "4d299ad487a3811fe03ab596c771a679343e5f60909a40320fadb095c871a55b",
@@ -93,12 +93,12 @@
       "model": "1461d144ee26afcf56c4f355c3661387ee34484c9afa4f4f16cee10ff216cc48"
     },
     "laser-cannon.md": {
-      "sha256": "9b092f57fa36f29e0fb7e548ba11955c752972733ccdc53037d7c1a0bace1753",
-      "model": "1e33b1def07ef9fe3e1df707a13937fc9188d030f30f7996978b711ee14d3652"
+      "sha256": "5faf1e399df3db59d054429ec572bc19e7e956be659907a44eb3878d910755ef",
+      "model": "aaa3690e381e99a219adbafe8def50b15b172a4e25580c1a3b0bf4279a00f293"
     },
     "laser-cannon.sm": {
-      "sha256": "33187ca2e295b8eb5cad8a9a02389f96d801fc486e0164c4363d06d299ccfadb",
-      "model": "eda9b6c69f6dcebbe87c736ed28b6bb4db19b85ca8bc7bafb9d8935b10259d8a"
+      "sha256": "1379f44428f0571c85da66ab8622ab1ab62661271ce503afc935efbb856f31c4",
+      "model": "fbec58c580fea3c1599ee5d190489174b00157fb54e3164109e0a300d67d7d9f"
     },
     "magazine.ballistic.md": {
       "sha256": "9e75c102985813fdb71ec19cd5f803140750d0aa40961819a22443d6550a7604",
@@ -113,24 +113,24 @@
       "model": "d274e3f64bfb08baedba7b097721cac995206e8ad438b72a156056bf46387981"
     },
     "missile-pod.md": {
-      "sha256": "7b66cf31ee7be578ca010742cff0150b77d8fa3c59cb10dc1fa0caea9bec0efa",
-      "model": "6bcb3d05ea34b26861ed7e48e931eec25f40aaac989976d8fea3aa167c49fa20"
+      "sha256": "559898a34a715be0b8599046c07cd63450dcf7286cfc2d58ddd78806a0a30330",
+      "model": "831e225a9782b10f8d25d7618c6c6919d8759c31397979c45700a076ccd73f32"
     },
     "missile-pod.sm": {
-      "sha256": "115f70eb1f6b062ffcb3747174464faabe35228237f441deb6d854e73e441125",
-      "model": "beb8f53f0dd3729a2fa9e73b7a6d9b74d0017a454d26139f341958db01a26864"
+      "sha256": "ce118b7ce1aa817c4db3978dc0abb72779e37a332258f35bb47043d1c003a0a4",
+      "model": "762d55be9389ef3a5961c7fe183ba3acc1813db6009aed94b9b9dd74d815de60"
     },
     "plasma-turret.md": {
-      "sha256": "b4d0b12a3c27641f7a42418ca1cd90dca55981724a040c9f8472448cc0000c79",
-      "model": "1c1a9c71047f8def8b73045997d1868fda7f75cf91bde46218cbe88608fca49e"
+      "sha256": "324fc89f4a961dfc4da33ef0222f9a21f7a2d0ccd6b39d2c35655cd72bd81598",
+      "model": "433ba51786af337dd81ad184b28f8cd0255e6d4ebf2fdd5d960247a49d1f702b"
     },
     "point-defense.md": {
-      "sha256": "76fa7eac158953e358c5a6469aca08c4dbd81f349a2529b90c3b898f8e76913d",
-      "model": "cce206127954efa754a1fb53666180042ad0c0d02784124e345d46eb16982d43"
+      "sha256": "7d00ea5d3079988eb2148e3baae2ce08b564e04047b4c2a858fafde93482529d",
+      "model": "d803930b06d25a9742bfbff9f83cf851747a5e3a7c19ac92b481a8aaccff1499"
     },
     "point-defense.sm": {
-      "sha256": "2f3e7ad77d708326a12a8a1a1aefa424f77b9610d0eca0824bde297b1973d4f6",
-      "model": "a07b4cf77e4dbd60fbe693a7a469af9d03987435e7b941d6d7c7861acbc23e81"
+      "sha256": "865f01abe570b100b6b3aed31b4aa9e1edfbee4ccc422d0491f9861dfacce37d",
+      "model": "2813371de2ba82125fec05447b5b829484e2e147076d786a487d676fdf53e1a1"
     },
     "radiator.md": {
       "sha256": "db20272daec6367415c29a1de074f94731c8f62cb3c723c145b888db7e5c4ec4",
@@ -141,8 +141,8 @@
       "model": "388dc5c2a798d94ad2fa2cec3c865e2867235b80db485019c59a1b23baff7fe3"
     },
     "railgun.md": {
-      "sha256": "f7d634841bd978a2a644e5841c35880a8f2c83638cfb84ef0f332d6df101fea5",
-      "model": "bb1f2b971cfe910f15424e5160cd975270b203b9b200b64cb6af7c5122417c48"
+      "sha256": "331cab3455ef89d429fc7bbf9ebb346c13bd22b03929df19456fd3fc0174d8f0",
+      "model": "c78535349f6d22d94809321d0fe75dec14827d106c75fef8090fdba5225a1c52"
     },
     "rcs.md": {
       "sha256": "54b3046559267dd06eed8a440a94a6da21dcf760e2a283fd8b662ce83d5415db",

@@ -28,7 +28,7 @@ LONG_PX = 256
 TILT = 26
 # Degrees round the upright: what does the work shows. Guns point away from the mount, engines out of the hull.
 VIEW = {"weapon": 143, "other": -37}
-GUNS = re.compile(r"^(point-defense|autocannon|laser-cannon|railgun|missile-pod|flak-cannon|plasma-turret)\.")
+GUNS = re.compile(r"^(point-defense|autocannon|laser-cannon|railgun|missile-pod|flak-cannon|plasma-turret|mining-laser)\.")
 
 
 def models():
