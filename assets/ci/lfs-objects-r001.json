@@ -25902,6 +25902,49 @@
           "bytes": 53880
         }
       ]
+    },
+    {
+      "path": "assets/ci/silencers-r001-lfs.tar.xz",
+      "bytes": 24884,
+      "sha256": "0047082ec13f8bed41f275c2ecd7c216c23a46c2c006ee743d3a591edf9ea358",
+      "objects": [
+        {
+          "sha256": "07449212addae0e5d7be738f0e8de82444833415e08f4221c711be5802bc9063",
+          "bytes": 6255
+        },
+        {
+          "sha256": "3567902372bc7c6d23ca99a7f3925755ffd4668461b060bb76ef20c0c71c6bec",
+          "bytes": 8820
+        },
+        {
+          "sha256": "4d2de7a32e182307c5fb6100b36e37b61c65d6d73bb11fc2aa8c7ed7fd8700b1",
+          "bytes": 7134
+        },
+        {
+          "sha256": "5c6d36770cbc5338c76874c5d5e2f4b0e38f7be10c12ef05c6545b03cac4f990",
+          "bytes": 29752
+        },
+        {
+          "sha256": "6d77816f0f8c56d40824c487b183876fafeed5d66ae63bf0494a98e49b5963bb",
+          "bytes": 33324
+        },
+        {
+          "sha256": "6ddd6fd2c2f5b00868ba4add9b566fbc16aa04ed80dba153036d9c646ebdf65e",
+          "bytes": 27828
+        },
+        {
+          "sha256": "a1c78f904406f74897aec0fd8e4552197d5a011ffdc892c9bdab4796f5c0146e",
+          "bytes": 3742
+        },
+        {
+          "sha256": "cb5a202215da998fe85749b3433707243161da5fc73bd99b716f078726ea2bce",
+          "bytes": 8784
+        },
+        {
+          "sha256": "f46f2cf55bcc1248d314b03c8011c61f1440a0d78304a2f747b933b265cae3d5",
+          "bytes": 15540
+        }
+      ]
     }
   ]
 }

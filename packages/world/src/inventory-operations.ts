@@ -37,6 +37,7 @@ import {
   requireUnbound,
   wouldBind,
 } from "./item-binding";
+import { hasSilencer } from "./gun-looks";
 import { forgetRoll } from "./item-rolls";
 import { recordItemMove, recordLifecycleEvent } from "./lifecycle";
 import { resolveCargoAccess } from "./scoped-inventory";
@@ -226,6 +227,8 @@ export function destroyItem(ctx: Context, args: Mutation & { itemId: string }) {
     const boxes = a.data.containers.filter((c) => c.parentItemId === item.id);
     if (a.data.items.some((i) => boxes.some((c) => c.id === i.containerId)))
       throw new SenderError("Empty it before you destroy it");
+    if (hasSilencer(ctx.db, item))
+      throw new SenderError("Take the silencer off before you destroy it");
     for (const box of boxes) ctx.db.inventoryContainer.id.delete(box.id);
     for (const h of ctx.db.inventoryHotbar.by_character.filter(a.actor.id))
       if (h.itemId === item.id)

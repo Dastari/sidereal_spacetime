@@ -10,6 +10,7 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import { gunLookKey, isGunLook } from "@sidereal/content/gun-looks";
+import { silencerFor } from "@sidereal/content/silencers";
 import {
   archiveJson,
   priorOperation,
@@ -19,7 +20,7 @@ import {
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Db = Pick<ViewCtx<InferSchema<typeof world>>, "db">["db"];
 
-/** The look of an item as `2.riftjack`; empty when it is drawn as its model always was. */
+/** The look of an item as `2.riftjack`, or `3..quiet` with a silencer; empty when it is drawn as its model always was. */
 export function itemLookKey(
   db: Partial<Pick<Db, "itemRoll">>,
   item: { id: string; definitionId: string },
@@ -28,8 +29,18 @@ export function itemLookKey(
   return row &&
     row.definitionId === item.definitionId &&
     isGunLook(row.definitionId, row)
-    ? gunLookKey(row)
+    ? gunLookKey({ ...row, silenced: wearsSilencer(row) })
     : "";
+}
+const wearsSilencer = (row: { definitionId: string; silencerId: string }) =>
+  !!row.silencerId && !!silencerFor(row.definitionId);
+/** Does this gun wear a silencer (`silencers.ts`)? */
+export function hasSilencer(
+  db: Partial<Pick<Db, "itemRoll">>,
+  item: { id: string; definitionId: string },
+) {
+  const row = db.itemRoll?.itemId.find(item.id);
+  return row?.definitionId === item.definitionId && wearsSilencer(row);
 }
 
 /** Operator only: give one rolled gun another mark and skin. */

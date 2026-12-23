@@ -31,6 +31,7 @@ import {
   visibleShopShelves,
   visibleStationShops,
 } from "./station-shops";
+import { fitSilencer } from "./silencers";
 import { changeMoney } from "./wallet";
 import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
 const KEYSTONE = { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH };
@@ -64,6 +65,8 @@ function table(primary: string, indexes: Record<string, string> = {}) {
 const owner = Identity.fromString("1".repeat(64));
 const MINUTE = 60_000_000n;
 const weapons = stationShop("weapons")!;
+const priceOf = (id: string) =>
+  shopOffers(weapons).find((o) => o.definitionId === id)!.price;
 
 function fixture() {
   const mine = { by_character: "characterId" };
@@ -320,6 +323,35 @@ describe("station shops", () => {
     f.sell("general", bought.id, offer.credits);
     expect(inside()).toHaveLength(0);
     expect(f.credits()).toBe(25_000n - 63n + offer.credits);
+  });
+  it("sells silencers beside the guns, and takes a gun back only without one", () => {
+    f.buy("weapons", "silencer-short", 1, 90);
+    const [silencer] = f.items("silencer-short");
+    f.buy("weapons", "postern-ballistic", 1, priceOf("postern-ballistic"));
+    const [gun] = f.items("postern-ballistic"),
+      offer = () =>
+        ownResaleOffers(f.ctx).find(({ itemId }) => itemId === gun.id);
+    // A gun from the shelf has a place for one.
+    fitSilencer(f.ctx, {
+      gunId: gun.id,
+      silencerId: silencer.id,
+      expectedRevision: f.revision(),
+      operationId: "fit",
+    });
+    expect(f.items("silencer-short")).toHaveLength(0);
+    expect(offer()).toBeUndefined();
+    expect(() => f.sell("weapons", gun.id, 1n)).toThrow(/silencer off first/);
+    fitSilencer(f.ctx, {
+      gunId: gun.id,
+      silencerId: "",
+      expectedRevision: f.revision(),
+      operationId: "unfit",
+    });
+    expect(f.items("silencer-short").map((i: any) => i.id)).toEqual([
+      silencer.id,
+    ]);
+    f.sell("weapons", gun.id, offer()!.credits);
+    expect(f.items("postern-ballistic")).toHaveLength(0);
   });
   it("buys back what it sold for less, puts it on the shelf, and never issued goods", () => {
     f.buy("weapons", "rifle", 1, 720);

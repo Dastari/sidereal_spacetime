@@ -2063,6 +2063,87 @@
       "palette": {},
       "families": {},
       "fixedGlow": true
+    },
+    "item.silencer_s": {
+      "files": {
+        "lod0": {
+          "file": "field/silencer_s.glb",
+          "sha256": "6ddd6fd2c2f5b00868ba4add9b566fbc16aa04ed80dba153036d9c646ebdf65e",
+          "bytes": 27828,
+          "tris": 308
+        },
+        "lod1": {
+          "file": "field/silencer_s.lod1.glb",
+          "sha256": "3567902372bc7c6d23ca99a7f3925755ffd4668461b060bb76ef20c0c71c6bec",
+          "bytes": 8820,
+          "tris": 72
+        }
+      },
+      "palette": {
+        "dark": "#1d2025",
+        "suit_secondary": "#3f4a5a",
+        "metal": "#959da6",
+        "suit_primary": "#66788f"
+      },
+      "families": {
+        "suit_primary": "metal",
+        "suit_secondary": "plastic_dark",
+        "dark": "plastic_dark"
+      }
+    },
+    "item.silencer_m": {
+      "files": {
+        "lod0": {
+          "file": "field/silencer_m.glb",
+          "sha256": "5c6d36770cbc5338c76874c5d5e2f4b0e38f7be10c12ef05c6545b03cac4f990",
+          "bytes": 29752,
+          "tris": 334
+        },
+        "lod1": {
+          "file": "field/silencer_m.lod1.glb",
+          "sha256": "cb5a202215da998fe85749b3433707243161da5fc73bd99b716f078726ea2bce",
+          "bytes": 8784,
+          "tris": 72
+        }
+      },
+      "palette": {
+        "dark": "#1d2025",
+        "suit_secondary": "#3f4a5a",
+        "metal": "#959da6",
+        "suit_primary": "#66788f"
+      },
+      "families": {
+        "suit_primary": "metal",
+        "suit_secondary": "plastic_dark",
+        "dark": "plastic_dark"
+      }
+    },
+    "item.silencer_l": {
+      "files": {
+        "lod0": {
+          "file": "field/silencer_l.glb",
+          "sha256": "6d77816f0f8c56d40824c487b183876fafeed5d66ae63bf0494a98e49b5963bb",
+          "bytes": 33324,
+          "tris": 384
+        },
+        "lod1": {
+          "file": "field/silencer_l.lod1.glb",
+          "sha256": "f46f2cf55bcc1248d314b03c8011c61f1440a0d78304a2f747b933b265cae3d5",
+          "bytes": 15540,
+          "tris": 148
+        }
+      },
+      "palette": {
+        "dark": "#1d2025",
+        "suit_secondary": "#3f4a5a",
+        "metal": "#959da6",
+        "suit_primary": "#66788f"
+      },
+      "families": {
+        "suit_primary": "metal",
+        "suit_secondary": "plastic_dark",
+        "dark": "plastic_dark"
+      }
     }
   }
 }

@@ -8,7 +8,9 @@
  * and a profile may override any field. An unknown id falls back (`weaponFeel`).
  */
 import { FACTION_UNIQUE_FEEL } from "./faction-uniques";
-import { GUN_ITEMS } from "./gun-items";
+import { GUN_ITEMS, gunItem } from "./gun-items";
+import { readGunLook } from "./gun-looks";
+import { SILENCED_GUN_IDS, silencedId, silencerFor } from "./silencers";
 
 export * from "./weapon-feel-surface";
 export * from "./weapon-feel-close";
@@ -915,6 +917,15 @@ for (const [id, legend] of Object.entries(OWN_FEEL)) {
   PROFILES.set(id, SILENCED.has(id) ? silence(feel) : feel);
 }
 
+/** The firing looks of the guns that take a silencer, with one on. */
+for (const id of new Set(
+  SILENCED_GUN_IDS.map((gun) => gunItem(gun)!.fxProfile!),
+))
+  PROFILES.set(silencedId(id), {
+    ...silence(PROFILES.get(id)!),
+    id: silencedId(id),
+  });
+
 export const WEAPON_FEEL_IDS: readonly string[] = [...PROFILES.keys()];
 
 /** Weapons that exist today, by inventory definition or crew item id. */
@@ -933,14 +944,21 @@ const TODAY: Readonly<Record<string, string>> = {
   "rail-rifle": "plasma.sniper-rifle",
 };
 
+const isSilenced = (item: { id: string; look?: string }) =>
+  !!item.look && !!readGunLook(item.look).silenced && !!silencerFor(item.id);
+/** What a listener hears of an item: the gun, or the gun with its silencer. */
+export const heardWeapon = (item: { id: string; look?: string }, id: string) =>
+  isSilenced(item) ? silencedId(id) : id;
+
 /**
  * Profile id of a weapon: its own `fxProfile` when the art manifest names one, else today's table.
  * Undefined for things that do not shoot this way (stun gun, baton, grenade, tools).
  */
 export function weaponFeelId(
-  item: { id: string; fxProfile?: string },
+  item: { id: string; fxProfile?: string; look?: string },
   definitionId?: string,
 ): string | undefined {
+  if (item.fxProfile && isSilenced(item)) return silencedId(item.fxProfile);
   // A bespoke gun's own row; its `fxProfile` still names the class it sounds like.
   const own = ownFeelId(item.id);
   if (own !== item.id && Object.hasOwn(OWN_FEEL, own)) return own;

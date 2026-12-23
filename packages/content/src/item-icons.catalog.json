@@ -326,6 +326,21 @@
       "model": "3c0222f0dc9e36c4f0717b91448e6a79af8d9c4909550d1881ba4134237e6bb0",
       "cells": [4, 2]
     },
+    "item.silencer_l": {
+      "sha256": "4d2de7a32e182307c5fb6100b36e37b61c65d6d73bb11fc2aa8c7ed7fd8700b1",
+      "model": "6d77816f0f8c56d40824c487b183876fafeed5d66ae63bf0494a98e49b5963bb",
+      "cells": [2, 1]
+    },
+    "item.silencer_m": {
+      "sha256": "07449212addae0e5d7be738f0e8de82444833415e08f4221c711be5802bc9063",
+      "model": "5c6d36770cbc5338c76874c5d5e2f4b0e38f7be10c12ef05c6545b03cac4f990",
+      "cells": [2, 1]
+    },
+    "item.silencer_s": {
+      "sha256": "a1c78f904406f74897aec0fd8e4552197d5a011ffdc892c9bdab4796f5c0146e",
+      "model": "6ddd6fd2c2f5b00868ba4add9b566fbc16aa04ed80dba153036d9c646ebdf65e",
+      "cells": [1, 1]
+    },
     "item.smg": {
       "sha256": "a808ca99b818f11bca038a5c3042e414b40f95ffa3744b681b4b3940fbbfb322",
       "model": "c32858e86ab971327c8f132605ee1a3f86d433b76e2e4a8f727a46471453dadb",
