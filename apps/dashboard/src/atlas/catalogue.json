@@ -24148,7 +24148,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_covert_bastion",
-    "name": "Sable Crest Bastion",
+    "name": "Bastion",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_covert_bastion.glb",
@@ -24162,7 +24162,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_covert_culvert",
-    "name": "Sable Crest Culvert",
+    "name": "Culvert",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_covert_culvert.glb",
@@ -24176,7 +24176,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_covert_mandrel",
-    "name": "Sable Crest Mandrel",
+    "name": "Mandrel",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_covert_mandrel.glb",
@@ -24191,7 +24191,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_covert_palisade",
-    "name": "Sable Crest Palisade",
+    "name": "Palisade",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_covert_palisade.glb",
@@ -24205,7 +24205,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_covert_portcullis",
-    "name": "Sable Crest Portcullis",
+    "name": "Portcullis",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_covert_portcullis.glb",
@@ -24219,7 +24219,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_covert_postern",
-    "name": "Sable Crest Postern",
+    "name": "Postern",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_covert_postern.glb",
@@ -24234,7 +24234,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_covert_traverse",
-    "name": "Sable Crest Traverse",
+    "name": "Traverse",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_covert_traverse.glb",
@@ -24248,7 +24248,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_covert_turnstile",
-    "name": "Sable Crest Turnstile",
+    "name": "Turnstile",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_covert_turnstile.glb",
