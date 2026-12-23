@@ -36,6 +36,11 @@ const long = {
 const ASIDE = 0.05,
   HEAVY_ASIDE = 0.12;
 
+/** As far up as a weapon is raised at a point that is close and high, radians. The head goes back
+ * no further, so beyond this the stock would swing into it. */
+const STEEPEST: Readonly<Record<string, number>> = { heavy: 0.5, smg: 0.58 },
+  STEEPEST_REST = 0.68;
+
 /** Time to hand the arms over once an aim ends, the same as the clips take to blend. */
 const HANDOVER_S = 0.2;
 
@@ -362,11 +367,27 @@ export function createHeldMotion(
         // The cursor can pass right through the model or turn faster than
         // the body. Taper the correction at both edges of the tracking cone
         // so crossing either boundary never snaps back to the authored pose.
-        const distance = desired.length();
-        const alignment = Vector3.Dot(
-          direction.normalize(),
-          desired.normalize(),
-        );
+        // Only a turn to the side counts for a point above the barrel: the arms
+        // come up to it, near and far.
+        direction.normalize();
+        const flat = Math.hypot(desired.x, desired.z),
+          climb = Math.atan2(desired.y, flat),
+          own = Math.asin(Math.max(-1, Math.min(1, direction.y))),
+          ownFlat = Math.hypot(direction.x, direction.z),
+          rises = climb > own && flat > 1e-4 && ownFlat > 1e-4;
+        const distance = rises ? flat : desired.length();
+        let alignment: number;
+        if (rises) {
+          alignment =
+            (direction.x * desired.x + direction.z * desired.z) /
+            (flat * ownFlat);
+          desired.y =
+            flat *
+            Math.tan(
+              Math.min(climb, Math.max(own, STEEPEST[cls] ?? STEEPEST_REST)),
+            );
+          desired.normalize();
+        } else alignment = Vector3.Dot(direction, desired.normalize());
         const weight =
           blendProgress(distance - 0.2, 0.5) *
           blendProgress(alignment - 0.45, 0.5);
