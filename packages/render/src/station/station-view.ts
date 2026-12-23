@@ -592,6 +592,8 @@ export function createStationView(
         elevationM: station.decks.get(deck)!.elevationM,
       };
     },
+    /** A few milliseconds of the first look at new rooms; true when done. */
+    thingsReady: (budgetMs: number) => things.prepare(visible, budgetMs),
     thingStats: things.stats,
     /** Level distance to the next wall or door on a deck, for loose pieces. */
     wall(deckNumber: number, ...way: Parameters<WallQuery>) {

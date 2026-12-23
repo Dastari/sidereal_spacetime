@@ -135,6 +135,10 @@ function stand(x: number, y: number) {
     floorM,
     block: (on: boolean) => (blocked = on),
     outlined: () => scene.customRenderTargets.length,
+    /** The first look at the room is over. */
+    look() {
+      while (!view.thingsReady(50));
+    },
     point(at: { clientX: number; clientY: number }, pointerType = "mouse") {
       heard.get("pointermove")!({ ...at, pointerType });
       inspector.update((now += 16));
@@ -160,6 +164,7 @@ function atDoor() {
   const x = (door.a[0] + door.b[0]) / 2,
     y = door.a[1];
   const next = stand(x, y - 3);
+  next.look();
   return { ...next, x, y, id: stationThingId("door", door.id) };
 }
 
@@ -179,6 +184,13 @@ describe("looking at things on a station", () => {
     s.leave();
     expect(s.canvas.dataset.prefabObject).toBe("");
     expect(s.outlined()).toBe(0);
+  });
+  it("looks at a new room bit by bit, and hovers when that is done", () => {
+    const s = stand(134, 118);
+    expect(s.view.thingsReady(0)).toBe(false);
+    s.point(s.screen(134, 118, 0));
+    s.look();
+    expect(s.view.thingsReady(0)).toBe(true);
   });
   it("stays out of the way while the weapon is up", () => {
     const s = atDoor();

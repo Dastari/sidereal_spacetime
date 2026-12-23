@@ -58,6 +58,8 @@ interface Sources {
 const BODY = { radiusM: 0.32, heightM: 1.8 };
 /** The world moves under a cursor at rest, so it is asked again this often. */
 const AGAIN_MS = 150;
+/** Spent in a frame on the first look at what stands in new rooms. */
+const FIRST_LOOK_MS = 1.5;
 
 interface Outlined {
   id: string;
@@ -381,7 +383,8 @@ export function createStationInspector(
       selected?.id === id ? selected.portrait?.()?.read(refresh) : undefined,
     /** Once a frame, after the station moved. At most one pick a frame. */
     update(now: number) {
-      if (!sources.vessel()) {
+      const vessel = sources.vessel();
+      if (!vessel) {
         if (hoverId || hovered || selected) {
           hover(undefined);
           selectedId = undefined;
@@ -389,7 +392,11 @@ export function createStationInspector(
         }
         return;
       }
-      if (pointer && (moved || now - asked > AGAIN_MS)) {
+      if (
+        pointer &&
+        vessel.station.thingsReady(FIRST_LOOK_MS) &&
+        (moved || now - asked > AGAIN_MS)
+      ) {
         moved = false;
         asked = now;
         hover(sources.blocked() ? undefined : pickAt(pointer.x, pointer.y));

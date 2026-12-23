@@ -254,18 +254,16 @@ export function createStationThings(
                 : shapeOf((sink) => pieces.box(sink, spec));
             },
           );
-      return shape().indices.length
-        ? [
-            {
-              id: stationThingId("fixture", id),
-              rooms: [roomId],
-              at: [at[0], at[1], 0],
-              turn: angle(wing.angleDeg + fixture.rotationDeg),
-              row,
-              shape,
-            },
-          ]
-        : [];
+      return [
+        {
+          id: stationThingId("fixture", id),
+          rooms: [roomId],
+          at: [at[0], at[1], 0],
+          turn: angle(wing.angleDeg + fixture.rotationDeg),
+          row,
+          shape,
+        },
+      ];
     });
   }
   function doors(roomId: string, row: number): StationThing[] {
@@ -391,11 +389,30 @@ export function createStationThings(
   const shown = (thing: StationThing, look: StationThingLook) => {
     if (!thing.rooms.some((room) => look.rooms.has(room))) return undefined;
     const low = isLow(thing, look);
-    return thing.hung && low ? undefined : thing.shape(low);
+    if (thing.hung && low) return undefined;
+    const shape = thing.shape(low);
+    // Some fixtures have no model here, for example hanging signs.
+    return shape.indices.length ? shape : undefined;
   };
+  const ready = new Set<string>();
   return {
     of,
     shown,
+    /** Draws what is not drawn yet for a short time. True once all of these
+     * rooms can be pointed at without a wait. */
+    prepare(rooms: Iterable<string>, budgetMs: number) {
+      const end = performance.now() + budgetMs;
+      for (const room of rooms) {
+        if (ready.has(room)) continue;
+        for (const thing of of(room)) {
+          if (performance.now() > end) return false;
+          thing.shape(false);
+          if (thing.door) thing.shape(true);
+        }
+        ready.add(room);
+      }
+      return true;
+    },
     find(id: string) {
       const known = byId.get(id);
       if (known) return known;
@@ -423,7 +440,7 @@ export function createStationThings(
       for (const room of look.rooms)
         for (const thing of of(room)) {
           const shape = shown(thing, look);
-          if (!shape?.indices.length) continue;
+          if (!shape) continue;
           const [px, py, pz] = thing.at,
             { min, max } = shape,
             // Far from the ray over the floor: the cheap way out for nearly all.
