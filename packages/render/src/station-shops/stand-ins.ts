@@ -1,18 +1,15 @@
 /**
  * Goods that have no model of their own (#490): food, drink and folded clothes
- * are the station's own small goods in the colours of the product, and a ship
- * part without a published file is a plain body of its size.
+ * are the station's own small goods in the colours of the product.
  */
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
-import { CreateBoxVertexData } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import type { Scene } from "@babylonjs/core/scene";
 import { CREW_STUDY } from "@sidereal/content/crew-study";
 import { crewWardrobeItem } from "@sidereal/content/crew-wardrobe";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { provision } from "@sidereal/content/provisions";
-import { shipPart } from "@sidereal/content/ship-part-items";
 import { stationFurnishKit } from "../station-furnish/game-furnish";
 
 const wardrobe = (d: InventoryDefinition) =>
@@ -83,27 +80,6 @@ export async function standIn(
   d: InventoryDefinition,
 ): Promise<Mesh[]> {
   const name = `shop-stand-in:${d.id}`;
-  const part = shipPart(d.id);
-  if (part) {
-    const [low, high] = part.mount.envelopeM;
-    const [w, h, deep] = [high[0] - low[0], high[2] - low[2], high[1] - low[1]];
-    const brick = (y: number, size: readonly number[], hex: string) => {
-      const [width, height, depth] = size as [number, number, number];
-      const mesh = painted(
-        scene,
-        name,
-        CreateBoxVertexData({ width, height, depth }),
-        hex,
-      );
-      mesh.position.y = y + height / 2;
-      return mesh;
-    };
-    // A dark foot and a pale body, so it reads as a thing and not as a block.
-    return [
-      brick(0, [w, h * 0.2, deep], PLAIN[1]),
-      brick(h * 0.2, [w * 0.92, h * 0.8, deep * 0.92], PLAIN[0]),
-    ];
-  }
   const cloth = foldedColors(d);
   const [body, second] = cloth ?? FOOD_COLORS[d.id] ?? PLAIN;
   const shape = cloth ? "fold" : (provision(d.id)?.shape ?? "box");

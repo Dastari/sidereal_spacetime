@@ -50,7 +50,7 @@ const dockedShips = (ctx: Pick<Context, "db">, stationId: string) =>
     .map((claim) => claim.shipId)
     .sort();
 
-/** Put up to `quantity` units into the crates of a ship. Returns how many
+/** Put up to `quantity` units into the crates and cabinets of a ship. Returns how many
  * found room; each unit or stack goes whole into one crate. */
 function loadShip(
   ctx: Context,
@@ -64,6 +64,7 @@ function loadShip(
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const d = defs.preview(definitionId);
   const maxStack = d.maxStack ?? 1;
+  const isCrate = (id: string) => !!ctx.db.shipCargoContainer.id.find(id);
   const crates = [...ctx.db.inventoryContainer.by_ship.filter(shipId)]
     .filter(
       (c) =>
@@ -74,8 +75,14 @@ function loadShip(
         c.width * c.height >= d.width * d.height &&
         !ctx.db.inventoryContainerSlotPolicy.containerId.find(c.id),
     )
-    // The smallest crate that takes it, so the big one stays free.
-    .sort((a, b) => a.maxMassKg - b.maxMassKg || (a.id < b.id ? -1 : 1))
+    // Cargo crates before the ship's own cabinets, and the smallest that takes
+    // it, so the big one stays free.
+    .sort(
+      (a, b) =>
+        +isCrate(b.id) - +isCrate(a.id) ||
+        a.maxMassKg - b.maxMassKg ||
+        (a.id < b.id ? -1 : 1),
+    )
     .map((c) => {
       const access = resolveContainerAccess(ctx, actor, c.id, now);
       return {
@@ -276,7 +283,7 @@ export function loadFreight(
     row.quantity,
     causationId,
   );
-  if (!loaded) fail("No crate on that ship has room for this");
+  if (!loaded) fail("Nothing on that ship has room for this");
   if (loaded === row.quantity) ctx.db.stationFreight.id.delete(row.id);
   else
     ctx.db.stationFreight.id.update({

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { bakeHull } from "./distant-hull";
+import { bakeHull, projectedPaint } from "./distant-hull";
 import { meshBoxes } from "./box-mesher";
 
 function fixture() {
@@ -72,4 +72,42 @@ it("declines degenerate or already cheaper sources", () => {
   ).toBeUndefined();
   input.positions[0] = NaN;
   expect(bakeHull(input)).toBeUndefined();
+});
+
+it("keeps the squares of a pattern on the plates that carry it", () => {
+  const input = fixture();
+  const { positions: p, colors } = input;
+  const marks = new Float32Array(p.length);
+  // The first roof has squares of half a metre, the second one is plain.
+  for (let i = 0; i < p.length; i += 3)
+    if (colors[(i / 3) * 4] && p[i] < 1.5)
+      marks.set([2 * p[i], 2 * p[i + 2], 2], i);
+  const cell = { ship: 0.5, drone: 0.04, crew: 0.0625, station: 0.25 };
+  const hull = bakeHull({
+    ...input,
+    paintwork: {
+      marks,
+      pattern: {
+        kind: "checker",
+        a: [1, 1, 1],
+        b: [0, 0, 0],
+        rows: 2,
+        cell,
+      },
+    },
+  })!;
+  const roof = (x: number, z: number) => {
+    const uv = new Float32Array(2);
+    projectedPaint(hull, [x, 1, z], [0, 1, 0], uv, 0);
+    const at =
+      4 *
+      (Math.floor(uv[0] * hull.width) +
+        Math.floor(uv[1] * hull.height) * hull.width);
+    return [...hull.pixels.subarray(at, at + 3)];
+  };
+  const white = [255, 255, 255],
+    black = [0, 0, 0];
+  expect([roof(0.25, 0.25), roof(0.75, 0.25)]).toEqual([black, white]);
+  expect([roof(0.25, 0.75), roof(0.75, 0.75)]).toEqual([white, black]);
+  expect(roof(2.25, 0.25)).toEqual([255, 0, 0]);
 });

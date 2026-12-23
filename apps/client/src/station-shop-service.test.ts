@@ -10,6 +10,7 @@ import {
   openStationShopService,
   shopOfPanel,
   shopPrompt,
+  shopStock,
   shopsInReach,
 } from "./station-shop-service";
 
@@ -54,8 +55,13 @@ function world(shopId: string, patch: Record<string, unknown[]> = {}) {
     ]),
     visibleShopShelves: rows(),
     ownResaleOffers: rows(),
+    ownProgress: rows([{ experience: 0n }]),
     ownStationFreight: rows(),
     ownStationBerth: rows(),
+    visibleStations: rows([
+      { stationId: "s1", planId: "keystone", planRevision: 1 },
+    ]),
+    visibleStationSections: rows(),
     ownShips: rows([{ id: "wren", name: "Morning Star" }]),
     ownCharacterWallet: rows([
       { characterId: "me", credits: 900n, revision: 1n },
@@ -141,8 +147,8 @@ it("shows a full shelf where there is no row, and restocks by the clock", () => 
 });
 it("sends the price shown and the inventory revision, one order at a time", async () => {
   const w = world("weapons");
-  windows.actions.buy("rifle", 1, 720);
-  windows.actions.buy("rifle", 1, 720);
+  windows.actions.buy("rifle", 1, 720, "common");
+  windows.actions.buy("rifle", 1, 720, "common");
   expect(windows.read().pending).toBe(true);
   expect(w.buyShopItem).toHaveBeenCalledTimes(1);
   expect(w.buyShopItem.mock.calls[0]![0]).toMatchObject({
@@ -158,17 +164,52 @@ it("sends the price shown and the inventory revision, one order at a time", asyn
     pending: false,
     notice: { tone: "success" },
   });
-  windows.actions.buy("rifle", 1, 720);
+  windows.actions.buy("rifle", 1, 720, "common");
   await settled();
   const ids = w.buyShopItem.mock.calls.map(
     (c) => (c[0] as { operationId: string }).operationId,
   );
   expect(new Set(ids).size).toBe(2);
 });
+it("orders the quality that was chosen, and knows the customer's level", async () => {
+  const w = world("weapons");
+  windows.actions.buy("rifle", 1, 1080, "uncommon");
+  await settled();
+  expect(w.buyShopItem.mock.calls[0]![0]).toMatchObject({
+    quality: "uncommon",
+    expectedUnitPrice: 1080n,
+  });
+  expect(windows.read().level).toBe(1);
+  const rifles = windows
+    .read()
+    .goods.filter(
+      (g: { definition: { id: string } }) => g.definition.id === "rifle",
+    );
+  expect(rifles).toMatchObject([
+    { quality: "common", price: 720, left: 4 },
+    { quality: "uncommon", price: 1080, left: 2 },
+  ]);
+});
+it("counts every quality of a model as what is left on its shelf", () => {
+  const row = (quality: string) => ({
+    shopId: "weapons",
+    definitionId: "rifle",
+    quality,
+    quantity: 0,
+    sinceMicros: BigInt(NOW) * 1000n,
+  });
+  const stock = (...rows: unknown[]) =>
+    shopStock(
+      world("weapons", { visibleShopShelves: rows }).connection,
+      NOW,
+    )[0];
+  expect(stock(row("common"))).toMatchObject({ left: 2 });
+  expect(stock(row("common"), row("uncommon"))).toMatchObject({ left: 0 });
+});
 it("says why the server refused", async () => {
   const w = world("weapons");
   w.buyShopItem.mockRejectedValueOnce(new Error("not enough credits"));
-  windows.actions.buy("rifle", 1, 720);
+  windows.actions.buy("rifle", 1, 720, "common");
   await settled();
   expect(windows.read().notice).toEqual({
     text: "Not enough credits",
@@ -217,7 +258,7 @@ it("shows test credits only when the server offers them, and no goods once out o
 });
 it("does not touch the screen after it closed", async () => {
   const w = world("weapons");
-  windows.actions.buy("rifle", 1, 720);
+  windows.actions.buy("rifle", 1, 720, "common");
   w.service.dispose();
   const drawn = w.invalidate.mock.calls.length;
   await settled();
@@ -265,9 +306,13 @@ it("offers the item in front of the player, or the counter", () => {
     quantity: 0,
     sinceMicros: BigInt(NOW) * 1000n,
   };
-  expect(prompt(near, 2, [sold])?.panel).not.toBe(
-    `shop:weapons:${stand.definitionId}`,
-  );
+  // With the common ones gone, the display holds the uncommon one.
+  const dearer = prompt(near, 2, [sold])!;
+  expect(dearer.panel).toBe(`shop:weapons:${stand.definitionId}`);
+  expect(dearer.label).not.toContain(` ${offer.price} cr`);
+  expect(
+    prompt(near, 2, [sold, { ...sold, quality: "uncommon" }])?.panel,
+  ).not.toBe(`shop:weapons:${stand.definitionId}`);
   expect(prompt(near, 3)).toBeUndefined();
 });
 
@@ -276,11 +321,11 @@ it("says where a part too heavy to carry went", async () => {
   world("engines", {
     ownCharacterWallet: [{ characterId: "me", credits: 1n }],
   });
-  windows.actions.buy(engine, 1, 5500);
+  windows.actions.buy(engine, 1, 5500, "common");
   await settled();
   expect(windows.read().notice.text).toMatch(/Loaded into your ship/);
   world("engines", { ownStationFreight: [{ definitionId: engine }] });
-  windows.actions.buy(engine, 1, 5500);
+  windows.actions.buy(engine, 1, 5500, "common");
   await settled();
   expect(windows.read().notice.text).toMatch(/Freight exchange/);
   expect(
@@ -326,4 +371,33 @@ it("lists what waits at this station and loads it into the ship docked here", as
   );
   await settled();
   expect(windows.read().notice.text).toMatch(/Loaded RCS/);
+});
+it("says why a shop serves nobody, in its window and where the player stands", () => {
+  const shut = (level?: string) => {
+    const w = world("weapons", {
+      visibleStationShops: [
+        { stationId: "s1", planId: "keystone", shopId: "weapons", open: false },
+      ],
+      visibleStationSections: level
+        ? [{ stationId: "s1", sectionId: "market", level, motion: true }]
+        : [],
+    });
+    const station = stationStructure("keystone", 1)!;
+    const layout = shopLayout(station, stationShop("weapons")!)!;
+    const wing = station.plan.wings.find((x) => x.id === layout.wing)!;
+    const [x, y] = wingToStation(wing, layout.desks[0]!.at);
+    return [
+      windows.read().closed,
+      shopPrompt(w.connection, station, { deck: layout.deck, x, y }, NOW),
+    ];
+  };
+  expect(shut()).toEqual([
+    "Closed",
+    { panel: "shop:weapons", label: expect.stringMatching(/: Closed$/) },
+  ]);
+  for (const level of ["low", "emergency"])
+    expect(shut(level)).toEqual([
+      "No power",
+      { panel: "shop:weapons", label: expect.stringMatching(/: No power$/) },
+    ]);
 });

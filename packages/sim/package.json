@@ -4,9 +4,12 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./item-rolls": "./src/item-rolls.ts",
+    "./item-effects": "./src/item-effects.ts",
     "./station-shops": "./src/station-shops.ts",
     "./supercruise": "./src/supercruise.ts",
     "./afterburner": "./src/afterburner.ts",
+    "./running-dark": "./src/running-dark.ts",
     "./station-keeping": "./src/station-keeping.ts",
     "./walking-catch-up": "./src/walking-catch-up.ts",
     "./navigation-operator-context": "./src/navigation-operator-context.ts",

@@ -943,8 +943,8 @@ test("firing group keys select populated groups and L locks the highlighted cont
     f.emitKey("l", "KeyL");
     expect(selectGroup).toHaveBeenCalledExactlyOnceWith(6);
     // A click on the active sixth slot sends the identical toggle as Digit6.
-    f.emitPointer("pointerdown", 774, 673);
-    f.emitPointer("pointerup", 774, 673);
+    f.emitPointer("pointerdown", 728, 673);
+    f.emitPointer("pointerup", 728, 673);
     expect(selectGroup.mock.calls).toEqual([[6], [6]]);
     // Payload changes do not release an acquired guidance lock.
     for (const x of [482, 640, 798]) {

@@ -118,7 +118,8 @@ export function drawCompartment(
     empty: !stock,
     hovered: details.hovered,
     selected: status === "Held",
-    rarity: stock && !dim ? itemRarity(stock.definitionId) : undefined,
+    rarity:
+      stock && !dim ? itemRarity(stock.definitionId, stock.id) : undefined,
     feedback: status === "Fits" ? "accept" : refused ? "reject" : undefined,
   });
   const c = ui.ctx;

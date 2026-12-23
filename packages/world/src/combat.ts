@@ -47,6 +47,8 @@ import {
   type ShotHit,
 } from "./combat-impact";
 import { itemDefinitions, registryReader } from "./item-definitions";
+import { startShotEffects } from "./item-effect-steps";
+import { wornFigures } from "./item-gear";
 import { resolveWeaponDefinition } from "@sidereal/sim/pinned-definitions";
 import {
   applyShotDamage,
@@ -328,7 +330,8 @@ function writeAction(
 /** Stun a struck character: no aiming or firing until the stun ends; their aim drops now. */
 function stun(ctx: Context, characterId: string, stunMs: number, now: bigint) {
   if (!(stunMs > 0) || isDead(ctx, characterId)) return;
-  const until = now + BigInt(Math.round(stunMs)) * 1000n;
+  const shorter = 1 - wornFigures(ctx.db, characterId).stun / 100;
+  const until = now + BigInt(Math.round(stunMs * shorter)) * 1000n;
   writeAction(ctx, characterId, (row) => ({
     ...row,
     stunnedUntilMicros:
@@ -546,6 +549,16 @@ function executeShot(
       rays.main.kind === "asteroid"
         ? ""
         : rays.main.targetId;
+    if (!evaBody)
+      startShotEffects(ctx, {
+        actor,
+        deckId,
+        item,
+        definition,
+        sequence: row.shotSequence,
+        hits: rays.hits,
+        stun: (characterId, ms) => stun(ctx, characterId, ms, now),
+      });
     points = rays.hits.map((h) => {
       const deckContact =
         target &&
@@ -904,7 +917,7 @@ function detonate(ctx: Context, action: CombatActionRow) {
     const wounded = damageCharacter(
       ctx,
       body.id,
-      damage,
+      damage * (1 - wornFigures(ctx.db, body.id).blast / 100),
       {
         causationId: `blast:${action.characterId}:${action.shotSequence}`,
         actorId: action.characterId,

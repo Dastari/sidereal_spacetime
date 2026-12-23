@@ -14,8 +14,9 @@ operation ID is a no-op. Every command names the server and database explicitly.
 
 Kits (packages/content/src/crew-wardrobe.ts CREW_WARDROBE_KITS): ``uniforms-and-tiers`` (the four
 department uniforms and the tier 1-2 pieces), ``eva-suit`` (pressure suit, helmet, jetpack, mag
-boots) and ``role-sets`` (medic, engineer, pilot sets). ``unique-guns``, ``uniques-<faction>`` and ``military-guns`` hold
-guns without spare rounds: add ``--kit ammunition`` to reload them.
+boots) and ``role-sets`` (medic, engineer, pilot sets). ``military-guns`` holds guns without
+spare rounds: add ``--kit ammunition`` to reload them. No kit holds a Unique: the server refuses one
+in a crate, and ``operator_issue_rolled_item`` gives it to a character, once.
 Wren sockets: ``hold/cargo.standard.medium`` (storage crate),
 ``bunks/shipyard.equipment.wall-locker`` (wall locker) and, from Wren r8,
 ``hold/shipyard.equipment.wall-locker`` (the EVA suit locker beside the inside airlock button; new
@@ -103,7 +104,7 @@ def main():
         p.add_argument('--ship-id', required=True)
         p.add_argument('--socket', default='hold/cargo.standard.medium', help='storage socket, or cargo:<container id> for a loose crate aboard')
         p.add_argument('--container-name', default='Storage crate')
-        p.add_argument('--kit', action='append', help='uniforms-and-tiers | eva-suit | role-sets | weapons-and-tools | weapons | tools-and-utility | ammunition | military-guns | military-guns-2 | unique-guns | uniques-<faction> (repeatable)')
+        p.add_argument('--kit', action='append', help='uniforms-and-tiers | eva-suit | role-sets | weapons-and-tools | weapons | tools-and-utility | ammunition | military-guns | military-guns-2 (repeatable)')
         p.add_argument('--definition-ids', help='extra comma-separated inventory definition ids')
         if not dry:
             p.add_argument('--confirm-database', required=True)

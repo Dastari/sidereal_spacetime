@@ -1,12 +1,10 @@
 import type { Scene } from "@babylonjs/core/scene";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import type { LayoutDocument } from "@sidereal/content/ship-layout";
 import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
-import { compileDeckVisibilityGraph } from "@sidereal/sim/interior-visibility";
 import { hullFill } from "./hull-fill";
 import { createRoomCovers } from "./room-covers";
-import { createRoomMap } from "./room-map";
+import { createRoomMap, deckRooms } from "./deck-rooms";
 import { createRoomScope } from "./room-scope";
 import { createVesselCull } from "./vessel-cull";
 
@@ -32,26 +30,6 @@ type Placed = { id: string; localX: number; localY: number };
 
 /** Reach around a door or wall button: it is drawn while either side of its wall is. */
 const FITTING_REACH_M = 0.6;
-
-function deckRooms(documentJson: string, deckId: string) {
-  try {
-    const { layout } = JSON.parse(documentJson) as { layout?: LayoutDocument };
-    if (!layout) return;
-    // Every opening of a ship is a doorway. A live ship has new ids, so the ids cannot tell.
-    const doorIdMap = Object.fromEntries(
-      (layout.openings ?? []).map(({ id }) => [id, id]),
-    );
-    const graph = compileDeckVisibilityGraph(layout, deckId, { doorIdMap });
-    if (!graph.rooms.length) return;
-    return {
-      ...graph,
-      order: layout.decks?.find((deck) => deck.id === deckId)?.order ?? 0,
-    };
-  } catch {
-    // A deck without readable rooms has nothing to hide by; the server sends no list for it either.
-    return;
-  }
-}
 
 /** Hides the rooms of one loaded ship or station that its visitor is not shown. */
 export function createInteriorScope(
