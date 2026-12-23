@@ -3319,6 +3319,715 @@
       "lod1": { "triangles": 100, "vertices": 110, "draws": 1 }
     },
     {
+      "id": "gate.scan.wide",
+      "group": "security",
+      "note": "Wide walk-through scanner for a main way: 3.4 m clear, a deep lit head",
+      "size": [4.4, 1, 3.2],
+      "cells": [5, 1],
+      "bounds": [
+        [-2.21, -0.492, 0.0],
+        [2.21, 0.492, 3.12]
+      ],
+      "lamps": 1,
+      "slots": ["primary", "secondary", "metal", "dark", "emit_a"],
+      "pinned": ["lamp", "safety", "signal"],
+      "collision": [
+        [-2.2, -0.45, -1.68, 0.45, 3.1],
+        [1.68, -0.45, 2.2, 0.45, 3.1]
+      ],
+      "sockets": [
+        {
+          "name": "sign.header",
+          "at": [0.0, -0.493, 2.94],
+          "size": [1.5, 0.2]
+        },
+        {
+          "name": "sign.header.back",
+          "at": [0.0, 0.493, 2.94],
+          "turn": 3.1416,
+          "size": [1.5, 0.2]
+        }
+      ],
+      "use": [{ "kind": "pass", "at": [0, 0], "faceDeg": 0 }],
+      "paint": "faction",
+      "lod0": { "triangles": 1868, "vertices": 1628, "draws": 1 },
+      "lod1": { "triangles": 524, "vertices": 988, "draws": 1 }
+    },
+    {
+      "id": "scan.belt.2",
+      "group": "security",
+      "note": "Roller belt for trays, runs along X",
+      "size": [2, 1, 0.8],
+      "cells": [2, 1],
+      "bounds": [
+        [-1.0, -0.48, 0.0],
+        [1.0, 0.48, 0.755]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "metal", "dark", "emit_b"],
+      "pinned": [],
+      "collision": [[-1.0, -0.5, 1.0, 0.5, 0.8]],
+      "sockets": [
+        {
+          "name": "goods.1",
+          "at": [-0.5, 0, 0.722],
+          "box": [0.8, 0.5, 0.6],
+          "turnDeg": 0,
+          "hold": "flat"
+        },
+        {
+          "name": "goods.2",
+          "at": [0.5, 0, 0.722],
+          "box": [0.8, 0.5, 0.6],
+          "turnDeg": 0,
+          "hold": "flat"
+        }
+      ],
+      "use": [{ "kind": "customer", "at": [0, -0.9], "faceDeg": 0 }],
+      "paint": "faction",
+      "lod0": { "triangles": 858, "vertices": 640, "draws": 1 },
+      "lod1": { "triangles": 214, "vertices": 412, "draws": 1 }
+    },
+    {
+      "id": "scan.bag",
+      "group": "security",
+      "note": "Bag scanner: belt, thick pale tunnel with a white inner edge, operator screen at the back",
+      "size": [4, 1.4, 1.7],
+      "cells": [4, 2],
+      "bounds": [
+        [-2.0, -0.726, 0.0],
+        [2.0, 0.726, 1.853]
+      ],
+      "lamps": 2,
+      "slots": [
+        "primary",
+        "secondary",
+        "accent",
+        "trim",
+        "metal",
+        "dark",
+        "emit_a",
+        "emit_b"
+      ],
+      "pinned": ["lamp", "safety", "screen", "signal"],
+      "collision": [
+        [-2, -0.42, 2, 0.42, 0.76],
+        [-0.86, -0.7, 0.86, 0.7, 1.7]
+      ],
+      "sockets": [
+        {
+          "name": "goods.1",
+          "at": [-1.5, 0, 0.722],
+          "box": [0.8, 0.5, 0.6],
+          "turnDeg": 0,
+          "hold": "flat"
+        },
+        {
+          "name": "goods.2",
+          "at": [1.5, 0, 0.722],
+          "box": [0.8, 0.5, 0.6],
+          "turnDeg": 0,
+          "hold": "flat"
+        }
+      ],
+      "use": [
+        { "kind": "staff", "at": [0.2, 1.15], "faceDeg": 180 },
+        { "kind": "customer", "at": [-1.5, -1.1], "faceDeg": 0 }
+      ],
+      "paint": "faction",
+      "lod0": { "triangles": 3376, "vertices": 2850, "draws": 1 },
+      "lod1": { "triangles": 1028, "vertices": 1826, "draws": 1 }
+    },
+    {
+      "id": "tray.bag",
+      "group": "security",
+      "note": "Grey scanner tray",
+      "size": [0.72, 0.5, 0.2],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.355, -0.245, 0.0],
+        [0.355, 0.245, 0.13]
+      ],
+      "lamps": 0,
+      "slots": ["metal"],
+      "pinned": [],
+      "collision": [],
+      "sockets": [
+        {
+          "name": "goods.1",
+          "at": [0, 0, 0.022],
+          "box": [0.55, 0.35, 0.3],
+          "turnDeg": 0,
+          "hold": "flat"
+        }
+      ],
+      "paint": "faction",
+      "lod0": { "triangles": 100, "vertices": 96, "draws": 1 },
+      "lod1": { "triangles": 60, "vertices": 96, "draws": 1 }
+    },
+    {
+      "id": "post.queue",
+      "group": "security",
+      "note": "Queue post with a belt head; belts run between posts",
+      "size": [0.4, 0.4, 1.0],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.18, -0.18, 0.0],
+        [0.18, 0.18, 0.98]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "metal"],
+      "pinned": ["safety"],
+      "collision": [[-0.2, -0.2, 0.2, 0.2, 1.0]],
+      "paint": "faction",
+      "lod0": { "triangles": 236, "vertices": 197, "draws": 1 },
+      "lod1": { "triangles": 106, "vertices": 87, "draws": 1 }
+    },
+    {
+      "id": "belt.queue.2",
+      "group": "security",
+      "note": "Two metres of queue belt between two posts",
+      "size": [2, 0.05, 1.0],
+      "cells": [2, 1],
+      "bounds": [
+        [-0.95, -0.004, 0.83],
+        [0.95, 0.004, 0.915]
+      ],
+      "lamps": 0,
+      "slots": ["accent"],
+      "pinned": [],
+      "collision": [[-1, -0.03, 1, 0.03, 0.95]],
+      "paint": "faction",
+      "lod0": { "triangles": 16, "vertices": 20, "draws": 1 },
+      "lod1": { "triangles": 16, "vertices": 20, "draws": 1 }
+    },
+    {
+      "id": "gate.slim",
+      "group": "security",
+      "note": "Slim gate post with a green arrow and a card reader; two of them make a lane along Y",
+      "size": [0.35, 1.0, 1.1],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.152, -0.497, 0.0],
+        [0.152, 0.497, 1.061]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "metal", "dark", "emit_a", "emit_b"],
+      "pinned": ["safety", "signal"],
+      "collision": [[-0.175, -0.5, 0.175, 0.5, 1.1]],
+      "paint": "faction",
+      "lod0": { "triangles": 448, "vertices": 342, "draws": 1 },
+      "lod1": { "triangles": 144, "vertices": 254, "draws": 1 }
+    },
+    {
+      "id": "locker.row.2",
+      "group": "security",
+      "note": "Four tall crew lockers with vents, name slots and a small lamp each",
+      "size": [2, 0.6, 2.1],
+      "cells": [2, 1],
+      "bounds": [
+        [-1.0, -0.362, 0.0],
+        [1.0, 0.3, 2.1]
+      ],
+      "lamps": 0,
+      "slots": [
+        "primary",
+        "secondary",
+        "accent",
+        "metal",
+        "dark",
+        "emit_a",
+        "emit_b"
+      ],
+      "pinned": ["signal"],
+      "collision": [[-1.0, -0.3, 1.0, 0.3, 2.1]],
+      "paint": "faction",
+      "lod0": { "triangles": 1226, "vertices": 1050, "draws": 1 },
+      "lod1": { "triangles": 182, "vertices": 346, "draws": 1 }
+    },
+    {
+      "id": "cell.front.3",
+      "group": "security",
+      "note": "Cell front: thick frame, steel bars, sliding gate and a lock with a red lamp",
+      "size": [3, 0.3, 2.6],
+      "cells": [3, 1],
+      "bounds": [
+        [-1.5, -0.192, 0.0],
+        [1.5, 0.15, 2.6]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "metal", "dark", "emit_b"],
+      "pinned": ["signal"],
+      "collision": [[-1.5, -0.13, 1.5, 0.13, 2.6]],
+      "sockets": [
+        { "name": "sign.plate", "at": [0.0, -0.153, 2.48], "size": [1.2, 0.16] }
+      ],
+      "paint": "faction",
+      "lod0": { "triangles": 926, "vertices": 644, "draws": 1 },
+      "lod1": { "triangles": 312, "vertices": 456, "draws": 1 }
+    },
+    {
+      "id": "divider.2",
+      "group": "habitat",
+      "note": "Low divider: pale panels, a frosted top; runs along X and joins end to end",
+      "size": [2, 0.16, 1.25],
+      "cells": [2, 1],
+      "bounds": [
+        [-1.0, -0.08, 0.0],
+        [1.0, 0.08, 1.25]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent", "metal", "dark", "glass"],
+      "pinned": [],
+      "collision": [[-1, -0.08, 1, 0.08, 1.25]],
+      "paint": "faction",
+      "lod0": { "triangles": 292, "vertices": 232, "draws": 2 },
+      "lod1": { "triangles": 112, "vertices": 208, "draws": 2 }
+    },
+    {
+      "id": "divider.post",
+      "group": "habitat",
+      "note": "Post for the ends and corners of a divider, with a small lamp",
+      "size": [0.24, 0.24, 1.35],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.12, -0.12, 0.0],
+        [0.12, 0.12, 1.33]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "emit_b"],
+      "pinned": [],
+      "collision": [[-0.12, -0.12, 0.12, 0.12, 1.35]],
+      "paint": "faction",
+      "lod0": { "triangles": 224, "vertices": 176, "draws": 1 },
+      "lod1": { "triangles": 56, "vertices": 96, "draws": 1 }
+    },
+    {
+      "id": "toilet.stall.1",
+      "group": "habitat",
+      "note": "Toilet stall: thin walls, a door with a free lamp, open above; stalls share a wall line",
+      "size": [1.0, 1.6, 1.9],
+      "cells": [1, 2],
+      "bounds": [
+        [-0.5, -0.8, -0.0],
+        [0.5, 0.79, 1.9]
+      ],
+      "lamps": 1,
+      "slots": ["primary", "secondary", "accent", "metal", "dark", "emit_a"],
+      "pinned": ["paper", "signal"],
+      "collision": [[-0.5, -0.8, 0.5, 0.8, 1.9]],
+      "paint": "faction",
+      "lod0": { "triangles": 582, "vertices": 463, "draws": 1 },
+      "lod1": { "triangles": 198, "vertices": 365, "draws": 1 }
+    },
+    {
+      "id": "laundry.2",
+      "group": "habitat",
+      "note": "Two washers with a dryer on each: round glass doors, small screens",
+      "size": [2, 0.8, 2.05],
+      "cells": [2, 1],
+      "bounds": [
+        [-1.0, -0.397, 0.0],
+        [1.0, 0.39, 2.035]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "metal", "dark", "emit_a", "emit_b"],
+      "pinned": [
+        "cargo:amber",
+        "cargo:blue",
+        "pack:b",
+        "paper",
+        "screen",
+        "signal"
+      ],
+      "collision": [[-1.0, -0.4, 1.0, 0.4, 2.05]],
+      "use": [{ "kind": "customer", "at": [0, -0.9], "faceDeg": 0 }],
+      "paint": "faction",
+      "lod0": { "triangles": 2178, "vertices": 1876, "draws": 1 },
+      "lod1": { "triangles": 542, "vertices": 940, "draws": 1 }
+    },
+    {
+      "id": "shelf.linen.2",
+      "group": "habitat",
+      "note": "Open shelf with folded towels and sheets, baskets below",
+      "size": [2, 0.5, 1.9],
+      "cells": [2, 1],
+      "bounds": [
+        [-1.0, -0.25, 0.0],
+        [1.0, 0.25, 1.9]
+      ],
+      "lamps": 1,
+      "slots": ["primary", "secondary", "trim", "metal", "emit_b"],
+      "pinned": ["cargo:amber", "cargo:blue", "cargo:dark", "paper", "wood"],
+      "collision": [[-1.0, -0.25, 1.0, 0.25, 1.9]],
+      "paint": "faction",
+      "lod0": { "triangles": 1790, "vertices": 1500, "draws": 1 },
+      "lod1": { "triangles": 702, "vertices": 1372, "draws": 1 }
+    },
+    {
+      "id": "cart.linen",
+      "group": "habitat",
+      "note": "Housekeeping cart: towels on top, a laundry bag at the end",
+      "size": [1.2, 0.6, 1.1],
+      "cells": [2, 1],
+      "bounds": [
+        [-0.595, -0.27, 0.0],
+        [0.596, 0.27, 1.052]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "metal", "dark"],
+      "pinned": ["cargo:amber", "cargo:blue", "cargo:dark", "paper"],
+      "collision": [[-0.6, -0.3, 0.6, 0.3, 1.1]],
+      "paint": "faction",
+      "lod0": { "triangles": 956, "vertices": 780, "draws": 1 },
+      "lod1": { "triangles": 484, "vertices": 596, "draws": 1 }
+    },
+    {
+      "id": "hooks.2",
+      "group": "habitat",
+      "note": "Hook rail on the wall with towels, a coat and a bag",
+      "size": [2, 0.24, 1.75],
+      "cells": [2, 1],
+      "bounds": [
+        [-1.0, -0.09, 0.74],
+        [1.0, 0.12, 1.7]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "trim", "metal"],
+      "pinned": ["cargo:amber", "cargo:blue", "cargo:dark", "paper", "wood"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 694, "vertices": 496, "draws": 1 },
+      "lod1": { "triangles": 330, "vertices": 404, "draws": 1 }
+    },
+    {
+      "id": "rack.shoes.2",
+      "group": "habitat",
+      "note": "Shoe shelf: twelve boxes, most with a pair of shoes; plants or bags may stand on it",
+      "size": [2, 0.45, 1.05],
+      "cells": [2, 1],
+      "bounds": [
+        [-1.0, -0.22, 0.0],
+        [1.0, 0.225, 1.03]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "dark"],
+      "pinned": ["cargo:blue", "cargo:dark", "cargo:red", "paper", "wood"],
+      "collision": [[-1.0, -0.225, 1.0, 0.225, 1.05]],
+      "sockets": [
+        { "name": "top.1", "at": [-0.5, 0.0, 1.03], "size": [0.5, 0.3] },
+        { "name": "top.2", "at": [0.5, 0.0, 1.03], "size": [0.5, 0.3] }
+      ],
+      "paint": "faction",
+      "lod0": { "triangles": 1352, "vertices": 1344, "draws": 1 },
+      "lod1": { "triangles": 416, "vertices": 832, "draws": 1 }
+    },
+    {
+      "id": "bag.case",
+      "group": "habitat",
+      "note": "Travel case on wheels with a pulled-out handle",
+      "size": [0.5, 0.35, 0.85],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.225, -0.137, 0.0],
+        [0.225, 0.137, 0.853]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent", "metal", "dark"],
+      "pinned": [],
+      "collision": [[-0.25, -0.175, 0.25, 0.175, 0.85]],
+      "paint": "cargo:blue",
+      "lod0": { "triangles": 376, "vertices": 252, "draws": 1 },
+      "lod1": { "triangles": 60, "vertices": 120, "draws": 1 }
+    },
+    {
+      "id": "rack.luggage.2",
+      "group": "habitat",
+      "note": "Luggage rack: two decks with travel cases and soft bags",
+      "size": [2, 0.8, 1.35],
+      "cells": [2, 1],
+      "bounds": [
+        [-0.984, -0.37, 0.0],
+        [0.984, 0.361, 1.256]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "metal"],
+      "pinned": [
+        "cargo:amber",
+        "cargo:blue",
+        "cargo:dark",
+        "cargo:red",
+        "cargo:white"
+      ],
+      "collision": [[-1.0, -0.4, 1.0, 0.4, 1.35]],
+      "paint": "faction",
+      "lod0": { "triangles": 1768, "vertices": 1154, "draws": 1 },
+      "lod1": { "triangles": 508, "vertices": 768, "draws": 1 }
+    },
+    {
+      "id": "cooler.1",
+      "group": "habitat",
+      "note": "Water dispenser with a clear bottle and cups",
+      "size": [0.5, 0.5, 1.4],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.2, -0.225, 0.0],
+        [0.2, 0.21, 1.33]
+      ],
+      "lamps": 1,
+      "slots": ["primary", "metal", "dark", "emit_a"],
+      "pinned": ["cargo:blue", "cargo:red", "screen"],
+      "collision": [[-0.25, -0.25, 0.25, 0.25, 1.4]],
+      "paint": "faction",
+      "lod0": { "triangles": 300, "vertices": 244, "draws": 1 },
+      "lod1": { "triangles": 76, "vertices": 92, "draws": 1 }
+    },
+    {
+      "id": "board.pods.2",
+      "group": "habitat",
+      "note": "Wall board of the hotel: one lamp for each pod, green when it is free",
+      "size": [2, 0.1, 2.2],
+      "cells": [2, 1],
+      "bounds": [
+        [-1.0, -0.033, 0.98],
+        [1.0, 0.05, 2.16]
+      ],
+      "lamps": 1,
+      "slots": ["primary", "accent", "metal", "emit_a", "emit_b"],
+      "pinned": ["lamp", "paper", "signal"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 624, "vertices": 672, "draws": 1 },
+      "lod1": { "triangles": 372, "vertices": 488, "draws": 1 }
+    },
+    {
+      "id": "cell.open.3",
+      "group": "habitat",
+      "note": "Cell front with the gate slid open: 0.96 m clear at the right",
+      "size": [3, 0.3, 2.6],
+      "cells": [3, 1],
+      "bounds": [
+        [-1.5, -0.192, 0.0],
+        [1.5, 0.15, 2.6]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "metal", "emit_a", "emit_b"],
+      "pinned": ["signal"],
+      "collision": [
+        [-1.5, -0.13, 0.4, 0.13, 2.6],
+        [1.36, -0.13, 1.5, 0.13, 2.6]
+      ],
+      "sockets": [
+        { "name": "sign.plate", "at": [0.0, -0.153, 2.48], "size": [1.2, 0.16] }
+      ],
+      "paint": "faction",
+      "lod0": { "triangles": 830, "vertices": 588, "draws": 1 },
+      "lod1": { "triangles": 280, "vertices": 400, "draws": 1 }
+    },
+    {
+      "id": "cell.side.3",
+      "group": "habitat",
+      "note": "Side of a cell: pale wall to the waist, bars above; runs along X",
+      "size": [3, 0.2, 2.45],
+      "cells": [3, 1],
+      "bounds": [
+        [-1.5, -0.086, 0.0],
+        [1.5, 0.086, 2.45]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "metal"],
+      "pinned": [],
+      "collision": [[-1.5, -0.08, 1.5, 0.08, 2.45]],
+      "paint": "faction",
+      "lod0": { "triangles": 648, "vertices": 496, "draws": 1 },
+      "lod1": { "triangles": 292, "vertices": 432, "draws": 1 }
+    },
+    {
+      "id": "bunk.cell",
+      "group": "habitat",
+      "note": "Bed of a cell: a steel shelf with a thin mattress; the head is at +Y",
+      "size": [1.0, 2.0, 0.7],
+      "cells": [1, 2],
+      "bounds": [
+        [-0.46, -0.97, 0.0],
+        [0.46, 0.97, 0.55]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "metal"],
+      "pinned": ["cargo:blue", "cargo:dark", "paper"],
+      "collision": [[-0.5, -1.0, 0.5, 1.0, 0.7]],
+      "paint": "faction",
+      "lod0": { "triangles": 400, "vertices": 224, "draws": 1 },
+      "lod1": { "triangles": 64, "vertices": 128, "draws": 1 }
+    },
+    {
+      "id": "toilet.steel",
+      "group": "habitat",
+      "note": "Steel toilet with a hand basin on top, for cells",
+      "size": [0.6, 0.7, 1.05],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.24, -0.183, -0.0],
+        [0.24, 0.34, 1.052]
+      ],
+      "lamps": 0,
+      "slots": ["metal", "dark"],
+      "pinned": [],
+      "collision": [[-0.3, -0.35, 0.3, 0.35, 1.05]],
+      "paint": "faction",
+      "lod0": { "triangles": 280, "vertices": 215, "draws": 1 },
+      "lod1": { "triangles": 82, "vertices": 146, "draws": 1 }
+    },
+    {
+      "id": "rack.evidence.2",
+      "group": "habitat",
+      "note": "Evidence shelf: sealed boxes with labels and red tape, bags in trays",
+      "size": [2, 0.6, 2.1],
+      "cells": [2, 1],
+      "bounds": [
+        [-0.995, -0.286, 0.0],
+        [0.995, 0.285, 2.08]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "accent", "metal"],
+      "pinned": ["cargo:red", "paper", "wood"],
+      "collision": [[-1.0, -0.3, 1.0, 0.3, 2.1]],
+      "paint": "faction",
+      "lod0": { "triangles": 1060, "vertices": 968, "draws": 1 },
+      "lod1": { "triangles": 416, "vertices": 832, "draws": 1 }
+    },
+    {
+      "id": "fence.mesh.2",
+      "group": "habitat",
+      "note": "Wire wall of a store; runs along X and joins end to end",
+      "size": [2, 0.12, 2.2],
+      "cells": [2, 1],
+      "bounds": [
+        [-1.0, -0.04, 0.0],
+        [1.0, 0.04, 2.2]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "metal"],
+      "pinned": [],
+      "collision": [[-1, -0.06, 1, 0.06, 2.2]],
+      "paint": "faction",
+      "lod0": { "triangles": 264, "vertices": 248, "draws": 1 },
+      "lod1": { "triangles": 112, "vertices": 168, "draws": 1 }
+    },
+    {
+      "id": "fence.gate.2",
+      "group": "habitat",
+      "note": "Gate of a wire store, standing open to -Y: 1.2 m clear, a lock with a lamp",
+      "size": [2, 1.2, 2.3],
+      "cells": [2, 2],
+      "bounds": [
+        [-1.0, -1.14, 0.0],
+        [1.0, 0.07, 2.3]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "metal", "emit_a"],
+      "pinned": ["signal"],
+      "collision": [
+        [-1, -0.07, -0.88, 0.07, 2.3],
+        [0.32, -0.07, 1, 0.07, 2.3],
+        [-0.97, -1.15, -0.87, -0.05, 2.2]
+      ],
+      "paint": "faction",
+      "lod0": { "triangles": 484, "vertices": 432, "draws": 1 },
+      "lod1": { "triangles": 182, "vertices": 308, "draws": 1 }
+    },
+    {
+      "id": "board.case.2",
+      "group": "habitat",
+      "note": "Case board: photos, notes and red threads on a dark board",
+      "size": [2, 0.1, 2.0],
+      "cells": [2, 1],
+      "bounds": [
+        [-1.0, -0.06, 0.8],
+        [1.0, 0.05, 2.0]
+      ],
+      "lamps": 1,
+      "slots": ["primary", "secondary", "trim", "emit_a"],
+      "pinned": ["cargo:dark", "cargo:red", "lamp", "paper"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 236, "vertices": 264, "draws": 1 },
+      "lod1": { "triangles": 172, "vertices": 264, "draws": 1 }
+    },
+    {
+      "id": "mug.wall.1",
+      "group": "habitat",
+      "note": "Wall with height lines for photographs of who is brought in",
+      "size": [1.2, 0.1, 2.1],
+      "cells": [2, 1],
+      "bounds": [
+        [-0.62, -0.03, 0.3],
+        [0.62, 0.05, 2.12]
+      ],
+      "lamps": 1,
+      "slots": ["primary", "secondary", "emit_a"],
+      "pinned": ["lamp", "paper"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 102, "vertices": 100, "draws": 1 },
+      "lod1": { "triangles": 50, "vertices": 100, "draws": 1 }
+    },
+    {
+      "id": "camera.stand",
+      "group": "habitat",
+      "note": "Camera on three legs with a lamp",
+      "size": [0.7, 0.7, 1.35],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.271, -0.313, -0.004],
+        [0.275, 0.168, 1.32]
+      ],
+      "lamps": 0,
+      "slots": ["secondary", "metal", "dark", "emit_a"],
+      "pinned": ["lamp"],
+      "collision": [[-0.35, -0.35, 0.35, 0.35, 1.35]],
+      "paint": "faction",
+      "lod0": { "triangles": 262, "vertices": 214, "draws": 1 },
+      "lod1": { "triangles": 90, "vertices": 126, "draws": 1 }
+    },
+    {
+      "id": "lectern.1",
+      "group": "habitat",
+      "note": "Lectern for briefings, with a small screen for the speaker at +Y",
+      "size": [0.8, 0.6, 1.25],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.38, -0.28, 0.0],
+        [0.38, 0.3, 1.23]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent", "metal", "dark"],
+      "pinned": ["wood"],
+      "collision": [[-0.4, -0.3, 0.4, 0.3, 1.25]],
+      "use": [{ "kind": "staff", "at": [0, 0.65], "faceDeg": 180 }],
+      "paint": "faction",
+      "lod0": { "triangles": 276, "vertices": 187, "draws": 1 },
+      "lod1": { "triangles": 62, "vertices": 120, "draws": 1 }
+    },
+    {
+      "id": "rack.duty.2",
+      "group": "habitat",
+      "note": "Duty rack: clear shields, helmets and batons for a shift",
+      "size": [2, 0.5, 1.9],
+      "cells": [2, 1],
+      "bounds": [
+        [-1.0, -0.22, 0.0],
+        [1.0, 0.24, 1.9]
+      ],
+      "lamps": 1,
+      "slots": ["primary", "secondary", "accent", "metal", "dark", "emit_a"],
+      "pinned": ["cargo:blue", "cargo:dark", "lamp", "screen"],
+      "collision": [[-1.0, -0.25, 1.0, 0.25, 1.9]],
+      "paint": "faction",
+      "lod0": { "triangles": 1222, "vertices": 1256, "draws": 1 },
+      "lod1": { "triangles": 534, "vertices": 846, "draws": 1 }
+    },
+    {
       "id": "machine.smelter",
       "group": "machines",
       "note": "Smelter: the game's factory machine, at rest",
@@ -3919,254 +4628,6 @@
       "paint": "fit:warm",
       "lod0": { "triangles": 1066, "vertices": 580, "draws": 1 },
       "lod1": { "triangles": 162, "vertices": 324, "draws": 1 }
-    },
-    {
-      "id": "gate.scan.wide",
-      "group": "security",
-      "note": "Wide walk-through scanner for a main way: 3.4 m clear, a deep lit head",
-      "size": [4.4, 1, 3.2],
-      "cells": [5, 1],
-      "bounds": [
-        [-2.21, -0.492, 0.0],
-        [2.21, 0.492, 3.12]
-      ],
-      "lamps": 1,
-      "slots": ["primary", "secondary", "metal", "dark", "emit_a"],
-      "pinned": ["lamp", "safety", "signal"],
-      "collision": [
-        [-2.2, -0.45, -1.68, 0.45, 3.1],
-        [1.68, -0.45, 2.2, 0.45, 3.1]
-      ],
-      "sockets": [
-        {
-          "name": "sign.header",
-          "at": [0.0, -0.493, 2.94],
-          "size": [1.5, 0.2]
-        },
-        {
-          "name": "sign.header.back",
-          "at": [0.0, 0.493, 2.94],
-          "turn": 3.1416,
-          "size": [1.5, 0.2]
-        }
-      ],
-      "use": [{ "kind": "pass", "at": [0, 0], "faceDeg": 0 }],
-      "paint": "faction",
-      "lod0": { "triangles": 1868, "vertices": 1628, "draws": 1 },
-      "lod1": { "triangles": 524, "vertices": 988, "draws": 1 }
-    },
-    {
-      "id": "scan.belt.2",
-      "group": "security",
-      "note": "Roller belt for trays, runs along X",
-      "size": [2, 1, 0.8],
-      "cells": [2, 1],
-      "bounds": [
-        [-1.0, -0.48, 0.0],
-        [1.0, 0.48, 0.755]
-      ],
-      "lamps": 0,
-      "slots": ["primary", "metal", "dark", "emit_b"],
-      "pinned": [],
-      "collision": [[-1.0, -0.5, 1.0, 0.5, 0.8]],
-      "sockets": [
-        {
-          "name": "goods.1",
-          "at": [-0.5, 0, 0.722],
-          "box": [0.8, 0.5, 0.6],
-          "turnDeg": 0,
-          "hold": "flat"
-        },
-        {
-          "name": "goods.2",
-          "at": [0.5, 0, 0.722],
-          "box": [0.8, 0.5, 0.6],
-          "turnDeg": 0,
-          "hold": "flat"
-        }
-      ],
-      "use": [{ "kind": "customer", "at": [0, -0.9], "faceDeg": 0 }],
-      "paint": "faction",
-      "lod0": { "triangles": 858, "vertices": 640, "draws": 1 },
-      "lod1": { "triangles": 214, "vertices": 412, "draws": 1 }
-    },
-    {
-      "id": "scan.bag",
-      "group": "security",
-      "note": "Bag scanner: belt, thick pale tunnel with a white inner edge, operator screen at the back",
-      "size": [4, 1.4, 1.7],
-      "cells": [4, 2],
-      "bounds": [
-        [-2.0, -0.726, 0.0],
-        [2.0, 0.726, 1.853]
-      ],
-      "lamps": 2,
-      "slots": [
-        "primary",
-        "secondary",
-        "accent",
-        "trim",
-        "metal",
-        "dark",
-        "emit_a",
-        "emit_b"
-      ],
-      "pinned": ["lamp", "safety", "screen", "signal"],
-      "collision": [
-        [-2, -0.42, 2, 0.42, 0.76],
-        [-0.86, -0.7, 0.86, 0.7, 1.7]
-      ],
-      "sockets": [
-        {
-          "name": "goods.1",
-          "at": [-1.5, 0, 0.722],
-          "box": [0.8, 0.5, 0.6],
-          "turnDeg": 0,
-          "hold": "flat"
-        },
-        {
-          "name": "goods.2",
-          "at": [1.5, 0, 0.722],
-          "box": [0.8, 0.5, 0.6],
-          "turnDeg": 0,
-          "hold": "flat"
-        }
-      ],
-      "use": [
-        { "kind": "staff", "at": [0.2, 1.15], "faceDeg": 180 },
-        { "kind": "customer", "at": [-1.5, -1.1], "faceDeg": 0 }
-      ],
-      "paint": "faction",
-      "lod0": { "triangles": 3376, "vertices": 2850, "draws": 1 },
-      "lod1": { "triangles": 1028, "vertices": 1826, "draws": 1 }
-    },
-    {
-      "id": "tray.bag",
-      "group": "security",
-      "note": "Grey scanner tray",
-      "size": [0.72, 0.5, 0.2],
-      "cells": [1, 1],
-      "bounds": [
-        [-0.355, -0.245, 0.0],
-        [0.355, 0.245, 0.13]
-      ],
-      "lamps": 0,
-      "slots": ["metal"],
-      "pinned": [],
-      "collision": [],
-      "sockets": [
-        {
-          "name": "goods.1",
-          "at": [0, 0, 0.022],
-          "box": [0.55, 0.35, 0.3],
-          "turnDeg": 0,
-          "hold": "flat"
-        }
-      ],
-      "paint": "faction",
-      "lod0": { "triangles": 100, "vertices": 96, "draws": 1 },
-      "lod1": { "triangles": 60, "vertices": 96, "draws": 1 }
-    },
-    {
-      "id": "post.queue",
-      "group": "security",
-      "note": "Queue post with a belt head; belts run between posts",
-      "size": [0.4, 0.4, 1.0],
-      "cells": [1, 1],
-      "bounds": [
-        [-0.18, -0.18, 0.0],
-        [0.18, 0.18, 0.98]
-      ],
-      "lamps": 0,
-      "slots": ["primary", "secondary", "metal"],
-      "pinned": ["safety"],
-      "collision": [[-0.2, -0.2, 0.2, 0.2, 1.0]],
-      "paint": "faction",
-      "lod0": { "triangles": 236, "vertices": 197, "draws": 1 },
-      "lod1": { "triangles": 106, "vertices": 87, "draws": 1 }
-    },
-    {
-      "id": "belt.queue.2",
-      "group": "security",
-      "note": "Two metres of queue belt between two posts",
-      "size": [2, 0.05, 1.0],
-      "cells": [2, 1],
-      "bounds": [
-        [-0.95, -0.004, 0.83],
-        [0.95, 0.004, 0.915]
-      ],
-      "lamps": 0,
-      "slots": ["accent"],
-      "pinned": [],
-      "collision": [[-1, -0.03, 1, 0.03, 0.95]],
-      "paint": "faction",
-      "lod0": { "triangles": 16, "vertices": 20, "draws": 1 },
-      "lod1": { "triangles": 16, "vertices": 20, "draws": 1 }
-    },
-    {
-      "id": "gate.slim",
-      "group": "security",
-      "note": "Slim gate post with a green arrow and a card reader; two of them make a lane along Y",
-      "size": [0.35, 1.0, 1.1],
-      "cells": [1, 1],
-      "bounds": [
-        [-0.152, -0.497, 0.0],
-        [0.152, 0.497, 1.061]
-      ],
-      "lamps": 0,
-      "slots": ["primary", "secondary", "metal", "dark", "emit_a", "emit_b"],
-      "pinned": ["safety", "signal"],
-      "collision": [[-0.175, -0.5, 0.175, 0.5, 1.1]],
-      "paint": "faction",
-      "lod0": { "triangles": 448, "vertices": 342, "draws": 1 },
-      "lod1": { "triangles": 144, "vertices": 254, "draws": 1 }
-    },
-    {
-      "id": "locker.row.2",
-      "group": "security",
-      "note": "Four tall crew lockers with vents, name slots and a small lamp each",
-      "size": [2, 0.6, 2.1],
-      "cells": [2, 1],
-      "bounds": [
-        [-1.0, -0.362, 0.0],
-        [1.0, 0.3, 2.1]
-      ],
-      "lamps": 0,
-      "slots": [
-        "primary",
-        "secondary",
-        "accent",
-        "metal",
-        "dark",
-        "emit_a",
-        "emit_b"
-      ],
-      "pinned": ["signal"],
-      "collision": [[-1.0, -0.3, 1.0, 0.3, 2.1]],
-      "paint": "faction",
-      "lod0": { "triangles": 1226, "vertices": 1050, "draws": 1 },
-      "lod1": { "triangles": 182, "vertices": 346, "draws": 1 }
-    },
-    {
-      "id": "cell.front.3",
-      "group": "security",
-      "note": "Cell front: thick frame, steel bars, sliding gate and a lock with a red lamp",
-      "size": [3, 0.3, 2.6],
-      "cells": [3, 1],
-      "bounds": [
-        [-1.5, -0.192, 0.0],
-        [1.5, 0.15, 2.6]
-      ],
-      "lamps": 0,
-      "slots": ["primary", "secondary", "metal", "dark", "emit_b"],
-      "pinned": ["signal"],
-      "collision": [[-1.5, -0.13, 1.5, 0.13, 2.6]],
-      "sockets": [
-        { "name": "sign.plate", "at": [0.0, -0.153, 2.48], "size": [1.2, 0.16] }
-      ],
-      "paint": "faction",
-      "lod0": { "triangles": 926, "vertices": 644, "draws": 1 },
-      "lod1": { "triangles": 312, "vertices": 456, "draws": 1 }
     },
     {
       "id": "tank.2",

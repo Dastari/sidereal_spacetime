@@ -468,8 +468,11 @@ def security():
         r.put("post.queue", x, 3.5)
     b = r.put("booth.guard", 20.9, 4.8)
     r.on(b, "top.1", "top.monitor", 180)
-    r.wall("n", 0.8, ["locker.row.2"])
+    # Left things wait in the west corners; those who are called aside sit in the east ones.
+    r.wall("n", 0.6, ["locker.row.2", "cooler.1"])
+    r.wall("s", 0.8, ["rack.luggage.2"])
     r.wall("s", 21.4, ["bench.2"])
+    r.wall("n", 22.6, ["bin.sort"])
     r.person("crew.b", 7.8, 5.2, 330)
     r.person("crew.a", 6.3, 1.4, 180)
     r.person("crew.c", 12.3, 3.5, 0)
@@ -653,45 +656,108 @@ def traffic():
 
 
 def hotel():
-    """Capsule hotel: reception by the stair, a lounge, two aisles of pods and the washrooms."""
+    """Capsule hotel: reception and luggage by the stair, a lounge, two aisles of pods with a common table in
+    front, a tea corner by the arch, a reading corner at the glass, and the washroom behind low screens."""
     r = Room("hotel", window=(22, 4, 44, 22))
-    for x in (15.0, 20.0):
-        r.put("rug.4", x, 6.4, 90)
-    r.wall("n", 24.4, ["bunk.pod.2"] * 15)
+    # Pods.
+    r.wall("n", 24.4, ["bunk.pod.2"] * 10)
     for i in range(8):
         r.put("bunk.pod.2", 27.0 + i * 2.25, 13.5, 180)
         r.put("bunk.pod.2", 27.0 + i * 2.25, 11.05, 0)
-    for i in range(5):
-        r.put("shower.1", 47.5 + i * 1.02, 14.0)
-        r.put("shower.1", 47.5 + i * 1.02, 12.95, 180)
-    r.wall("e", 5.0, ["wash.2", "wash.2", "wash.2", 0.5, "locker.row.2", "locker.row.2"])
-    # Reception on the west wall.
+    r.hedge(24.6, 11.0, 90)
+    r.hedge(24.6, 13.4, 90, ("plant.flowers", "plant.big", "plant.flowers"))
+    for y in (11.05, 13.5):  # shoes stay outside
+        r.put("rack.shoes.2", 44.4, y, 90)
+    for x in (30.0, 36.0, 42.0):
+        r.put("rug.4", x, 17.0, 0, "fit:warm")
+    r.put("cart.linen", 40.6, 15.2)
+    r.put("bag.case", 33.7, 15.1, 20)
+    r.put("bag.case", 29.2, 9.4, 200, "cargo:red")
+    # Reception on the west wall, the bags of the guests beside it.
     run = r.along(["hero.end.l", "hero.mid.2", "hero.mid.2", "hero.end.r"], 3.6, 8.0, 90)
     r.on(run[1], "top.1", "top.monitor", 180)
     r.on(run[3], "top.1", "top.lamp")
     r.on(run[0], "top.1", "top.trays")
-    for i, x in enumerate(r.wall("w", 8.0, ["shelf.office", "slats.2", "shelf.office"])):
-        if i != 1:
+    r.put("chair.desk", 2.4, 10.0, 90)
+    r.wall("w", 0.8, ["locker.row.2", "locker.row.2"])
+    for i, x in enumerate(r.wall("w", 7.6, ["shelf.office", "board.pods.2", "shelf.linen.2", "shelf.office"])):
+        if i in (0, 3):
             r.fill(x, "clothes", "clothes", "books")
+    r.wall("w", 16.6, ["locker.row.2", "locker.row.2"])
+    r.put("bag.case", 4.7, 7.3, 100, "cargo:amber")
     # Lounge.
     for x in (15.0, 20.0):
+        r.put("rug.4", x, 6.4, 90)
         t = r.put("table.low", x, 6.4)
         r.on(t, "top.1", "plant.flowers")
         r.put("booth.seat", x, 7.9, 0, "fit:warm")
         r.put("booth.seat", x, 4.9, 180, "fit:warm")
+    r.put("rug.4", 9.6, 16.4, 90)
+    r.put("table.low", 9.6, 16.4)
+    r.put("booth.seat", 9.6, 17.9, 0, "fit:warm")
+    r.put("booth.seat", 9.6, 14.9, 180, "fit:warm")
     r.hedge(17.5, 6.4, 90)
     r.tree(12.0, 12.4)
     r.tree(18.0, 13.4)
-    r.wall("s", 12.0, ["vend.drink", "vend.snack", 0.3, "bin.sort", 0.3, "rack.news"])
-    r.hedge(24.6, 11.0, 90)
-    r.hedge(24.6, 13.4, 90, ("plant.flowers", "plant.big", "plant.flowers"))
+    r.wall("s", 13.0, ["rack.news", 0.3, "bin.sort"])
+    # Shoes stay low under the cut wall, by the common table where the guests eat what the machines sell.
+    r.wall("n", 0.9, ["rack.luggage.2", "rack.luggage.2", 0.2, "bag.case"])  # low: the name of the hotel is above
+    for x in (25.4, 34.6, 40.6):
+        r.wall("s", x, ["rack.shoes.2"])
     for x in (28.0, 33.0, 38.0):
-        r.put("bench.2", x, 7.5)
-        r.hedge(x + 2.4, 7.5)
-    r.wall("s", 26.0, ["locker.row.2"] * 4 + [1.0] + ["locker.row.2"] * 4)
+        r.put("bench.2", x, 7.9)
+        r.hedge(x + 2.4, 7.9)
+    for x in (29.5, 32.55, 38.5):
+        t = r.put("table.long", x, 2.55)
+        r.on(t, "top.1", "good.cup")
+        r.on(t, "top.2", "good.bowl")
+        for s in (-1, 1):
+            r.put("bench.2", x, 2.55 + s * 0.85, 0 if s > 0 else 180)
+    # Tea corner: it stands with its back to the washroom.
+    r.along(["kitchen.run.2", "kitchen.run.2"], 47.4, 7.62)
+    r.put("cooler.1", 46.9, 7.65)
+    r.cafe(45.4, 2.9, 45)
+    r.cafe(48.2, 2.9)
+    r.put("bin.sort", 48.6, 0.5, 180)
+    # Reading corner at the glass.
+    r.put("vend.drink", 55.6, 7.45)
+    r.put("vend.snack", 56.65, 7.45)
+    r.fill(r.put("shelf.office", 58.2, 7.65), "books", "books", "books")
+    r.put("rug.4", 57.4, 3.6, 0, "fit:warm")
+    r.put("table.low", 57.4, 3.6)
+    r.put("booth.seat", 57.4, 5.1, 0, "fit:warm")
+    r.put("booth.seat", 57.4, 2.1, 180, "fit:warm")
+    r.hedge(54.9, 3.6, 90)
+    # Washroom: toilets and laundry on the north wall, showers and wash stands as islands, lockers to change at.
+    for y in (9.05, 11.05, 13.05):
+        r.put("divider.2", 47.2, y, 90)
+    r.put("divider.post", 47.2, 14.15)
+    r.put("divider.post", 47.2, 18.7)
+    r.put("divider.2", 47.2, 19.8, 90)
+    r.put("divider.2", 48.4, 8.05, 180)
+    r.put("divider.2", 50.4, 8.05, 180)
+    r.put("divider.post", 51.5, 8.05)
+    r.put("divider.post", 54.9, 8.05)
+    r.put("divider.2", 56.0, 8.05, 180)
+    r.put("divider.2", 58.0, 8.05, 180)
+    r.wall("n", 47.5, ["toilet.stall.1"] * 6 + [0.3, "laundry.2", "laundry.2"], gap=0)
+    r.green(58.7, 21.2)
+    for i in range(5):
+        r.put("shower.1", 50.2 + i * 1.02, 16.4)
+        r.put("shower.1", 50.2 + i * 1.02, 15.35, 180)
+    for x in (50.6, 52.65):
+        r.put("wash.2", x, 12.0)
+        r.put("wash.2", x, 11.38, 180)
+    for y in (11.1, 13.15):
+        r.put("locker.row.2", 56.9, y, 270)
+        r.put("locker.row.2", 56.28, y, 90)
+        r.put("bench.2", 59.2, y, 270)
+    r.put("bin.sort", 56.6, 9.6)
+    r.green(59.2, 9.2, "plant.fern")
+    r.hedge(59.2, 16.2, 90)
     r.person("crew.a", 30.2, 16.6, 90)
     r.person("crew.c", 36.0, 17.0, 250)
-    r.person("sit.b", 32.5, 7.4, 0)
+    r.person("sit.b", 32.5, 7.6, 0)
     r.person("crew.e", 40.2, 8.8, 40)
     return r
 

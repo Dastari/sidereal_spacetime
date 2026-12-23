@@ -28,6 +28,7 @@ ap.add_argument("--lod", type=int, default=0)
 ap.add_argument("--size", default="960x600")
 ap.add_argument("--samples", type=int, default=16)
 ap.add_argument("--view", default="", help="x,y,z,half,orbit,elevation: a close view in room coordinates")
+ap.add_argument("--window", help="x0,y0,x1,y1: the part of a large room to show")
 ap.add_argument("--people", type=Path)
 ap.add_argument("--stock", type=Path)
 a = ap.parse_args(argv)
@@ -276,6 +277,8 @@ def main():
     if a.room:
         room = rooms.SCENES[a.room]()
         # Only the shown part of a big hall: no lone furniture on black beside it.
+        if a.window:
+            room.window = tuple(float(q) for q in a.window.split(","))
         wx0, wy0, wx1, wy1 = room.window
         root = lambda r: root(r["on"]) if "on" in r else r
         shown = lambda r: wx0 - 0.6 < root(r)["x"] < wx1 + 0.6 and wy0 - 0.6 < root(r)["y"] < wy1 + 0.6
