@@ -178,6 +178,8 @@ const ARSENAL_CLASS: Readonly<Record<ArsenalWeight, string>> = {
   medium: "Medium armour for general duty.",
   heavy: "Heavy armour with the thickest plates.",
 };
+const NECKWEAR =
+  "Neckwear, worn with any hat and hidden under a sealed helmet. No armour or pressure rating.";
 function arsenalDescription(d: InventoryDefinition) {
   const part = crewWardrobeItem(d.wardrobeId ?? "")?.study?.id;
   const arsenal = part ? ARSENAL_PARTS[part] : undefined;
@@ -186,9 +188,11 @@ function arsenalDescription(d: InventoryDefinition) {
   const what =
     slot === "back"
       ? "A pack with secured compartments."
-      : family === "liner"
-        ? "A soft suit liner that shows at the joints under armour. No armour or pressure rating."
-        : ARSENAL_CLASS[weight];
+      : slot === "neck"
+        ? NECKWEAR
+        : family === "liner"
+          ? "A soft suit liner that shows at the joints under armour. No armour or pressure rating."
+          : ARSENAL_CLASS[weight];
   return `${what} Compatible with either body type.`;
 }
 
@@ -224,6 +228,9 @@ export function itemDescription(d: InventoryDefinition) {
       ? d.equipSlot
         ? `${article(d.role ?? d.category)} item. You can hold it, but it has no action yet.`
         : `${d.role ?? sentence(d.category)}.`
+      : undefined) ??
+    (d.equipSlot === "neck"
+      ? `${NECKWEAR} Fits either body type.`
       : undefined) ??
     (d.equipSlot === "uniform"
       ? "Crew jumpsuit, worn under armour. Fits either body type."

@@ -498,3 +498,8 @@ export const STAGE_SUBJECTS = {
   /** Head and shoulders for face and hair editing. */
   head: { x: 736, y: 268, w: 200, h: 190 },
 } as const satisfies Record<string, StageRect>;
+
+/** How long the stage waits between two pictures while the game loads, by the
+ * time between two turns of the page. A quick computer never waits. */
+export const stagePauseMs = (turnMs: number) =>
+  turnMs < 40 ? 0 : Math.min(400, turnMs * 4);

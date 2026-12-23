@@ -50,6 +50,7 @@ import { spawnShipWreckSalvage } from "./salvage";
 import { raiseShield, shieldDamage } from "./item-effects";
 
 import { activeCharacterFor } from "./active-character";
+import { shipMotionOf } from "./ship-motion";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 /** Stored condition (a hit or respawn commits it in the same transaction); enforcement reads this.
@@ -360,7 +361,7 @@ export function handleShipDestruction(
   )
     return undefined;
 
-  const motion = ctx.db.shipWorldMotion?.shipId.find(shipId);
+  const motion = shipMotionOf(ctx.db, shipId);
   const ship = ctx.db.ship?.id.find(shipId);
   const systemId = motion?.systemId ?? "";
   const x = motion?.x ?? ship?.x;

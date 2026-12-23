@@ -9,6 +9,7 @@ import {
   type HitMaterial,
   type ImpactFeel,
   type ProjectileFeel,
+  type SwingFeel,
   type WeaponDamage,
   type WeaponFeel,
 } from "@sidereal/content/weapon-feel";
@@ -191,6 +192,8 @@ interface Round {
 interface LiveShot {
   feel: WeaponFeel;
   color: Color3;
+  /** Metal or plastic of its spent case. */
+  case: Color3;
   shooterId: string;
   weaponId?: string;
 }
@@ -258,7 +261,7 @@ export interface EffectKit {
   calm(): boolean;
 }
 
-const BRASS = [0.86, 0.6, 0.24] as const;
+const BRASS = new Color3(0.86, 0.6, 0.24);
 const STEAM = new Color3(0.72, 0.73, 0.78);
 const luma = (c: Color3) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
 /** Chip and dust colours, ready to draw. */
@@ -569,9 +572,10 @@ export function createFeelPlayer(
     c.radius = e.sizeM[0] / 2;
     c.length = e.sizeM[1];
     const tone = 0.9 + random() * 0.2;
-    c.r = BRASS[0] * tone;
-    c.g = BRASS[1] * tone;
-    c.b = BRASS[2] * tone;
+    const { case: metal } = s;
+    c.r = metal.r * tone;
+    c.g = metal.g * tone;
+    c.b = metal.b * tone;
     c.floor = deck;
     c.bounces = 0;
     c.rest = false;
@@ -614,6 +618,28 @@ export function createFeelPlayer(
         life: f.lifeS,
         power,
       });
+    /** Gas or charge leaving to both sides, `back` metres behind the muzzle. */
+    const sideways = (metres: number, back: number, lean: number) => {
+      for (const side of [-1, 1]) {
+        const l = metres * dim * (0.75 + random() * 0.5);
+        add(Shape.Plume, white, {
+          ...shared,
+          anchor: undefined,
+          hot: 0.8,
+          x: anchor.x - anchor.dx * back,
+          y: anchor.y,
+          z: anchor.z - anchor.dz * back,
+          ax: (-anchor.dz * side - anchor.dx * lean) * l,
+          ay: 0.12 * l,
+          az: (anchor.dx * side - anchor.dz * lean) * l,
+          size: l * 0.16,
+          life: f.lifeS * 0.8,
+        });
+      }
+    };
+    // Brake jets lean back from the muzzle.
+    if (f.sideM) sideways(f.sideM, 0.03, 0.35);
+    if (f.gap) sideways(f.gap.lengthM, f.gap.backM, 0);
     if (f.shape === "burst") {
       light(Shape.Flame, {
         ...shared,
@@ -625,24 +651,6 @@ export function createFeelPlayer(
         grow: 1.2,
       });
       jet(f.plumeM * dim * (0.7 + random() * 0.6), f.plumeM * 0.15, 1);
-      if (f.sideM)
-        for (const side of [-1, 1]) {
-          const l = f.sideM * dim * (0.75 + random() * 0.5);
-          add(Shape.Plume, white, {
-            ...shared,
-            anchor: undefined,
-            hot: 0.8,
-            x: anchor.x - anchor.dx * 0.03,
-            y: anchor.y,
-            z: anchor.z - anchor.dz * 0.03,
-            // Brake jets lean back from the muzzle.
-            ax: (-anchor.dz * side - anchor.dx * 0.35) * l,
-            ay: 0.12 * l,
-            az: (anchor.dx * side - anchor.dz * 0.35) * l,
-            size: l * 0.16,
-            life: f.lifeS * 0.8,
-          });
-        }
       // Burning grains out of the barrel.
       for (let i = some(f.sparks * dim); i > 0; i--) {
         const v = 5 + random() * 8;
@@ -838,7 +846,8 @@ export function createFeelPlayer(
       hot: look === "laser" && !flat ? 0.8 : 0,
       size: halo,
       life: look === "plasma" ? 0.2 : 0.12,
-      power: 0.8,
+      // A heavy round's light spreads wider, not whiter: the ragged burst in it must show.
+      power: look === "ballistic" ? 0.8 * Math.min(1, 0.2 / size) ** 2 : 0.8,
     });
     if (look === "shock")
       for (let i = 0; i < 4; i++) {
@@ -1454,6 +1463,7 @@ export function createFeelPlayer(
     const s: LiveShot = {
       feel,
       color: Color3.FromHexString(feel.color),
+      case: feel.eject.color ? Color3.FromHexString(feel.eject.color) : BRASS,
       shooterId,
       weaponId,
     };
@@ -1701,7 +1711,8 @@ export function createFeelPlayer(
     shot,
     /** Stun gun, baton and grenade. */
     shock: (shot: CloseShot) => void (gone() || effects.shock(shot)),
-    swing: (shot: CloseShot) => void (gone() || effects.swing(shot)),
+    swing: (shot: CloseShot, look?: SwingFeel) =>
+      void (gone() || effects.swing(shot, look)),
     stunned: (at: () => Vector3 | undefined) =>
       void (gone() || effects.stunned(at)),
     /** Effects of good items on a body or a drone, for as long as `at` gives a place. */

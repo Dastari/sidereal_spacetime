@@ -59,6 +59,9 @@ import { createFeelPlayer } from "./weapon-feel/player";
 import { createFogVolume } from "./environment/fog-volume";
 import { PATTERN_ATTRIBUTE, PatternPaint } from "./surface-pattern";
 import { createSignalBars } from "./signal-lights";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { stationStructure } from "@sidereal/sim/station-structure";
+import { createStationSurround } from "./station/surround";
 
 let harness: WebGPUShaderHarness;
 beforeAll(async () => {
@@ -150,6 +153,25 @@ describe("custom shaders compile on the WebGPU GLSL path (glslang + twgsl)", () 
     scene.dispose();
   }, 30_000);
 
+  it("compiles the black around the rooms of a station", async () => {
+    const scene = sceneWithCamera(),
+      surround = createStationSurround(scene);
+    surround.update(
+      {
+        station: stationStructure(KEYSTONE_PLAN.id, KEYSTONE_PLAN.revision)!,
+        visible: new Set(["wharf", "h1"]),
+        open: new Set(),
+      },
+      new TransformNode("station", scene),
+      scene.activeCamera!,
+      Infinity,
+    );
+    const result = await compileScene(scene);
+    expectClean(result.failures, "station surround");
+    expect(result.glsl).toBeGreaterThan(0);
+    surround.dispose();
+    scene.dispose();
+  });
   it("compiles the signal light bars", async () => {
     const scene = sceneWithCamera();
     const bars = createSignalBars(scene, {

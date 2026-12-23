@@ -5,7 +5,7 @@ import {
   hitRate,
   type DroneConsoleState,
 } from "./drone-console";
-import { createDroneGallery } from "./drone-gallery";
+import { pages } from "./station-gallery";
 import { serviceTestUi } from "./kit/test-ui";
 import type { CanvasUI } from "./toolkit";
 
@@ -164,8 +164,13 @@ test("the board puts the highest damage per second first", () => {
   expect(names).toEqual(["Fast", "Middle", "Slow"]);
 });
 
-test("the gallery sample draws, and scrolls on a small screen", () => {
-  const page = createDroneGallery(serviceTestUi({}));
-  expect(page({ x: 0, y: 0, w: 940, h: 700 }, 0)).toBe(0);
-  expect(page({ x: 0, y: 0, w: 380, h: 500 }, 0)).toBeGreaterThan(100);
+test("the gallery pages draw, and are longer on a small screen", () => {
+  for (const page of pages) {
+    const draw = page.create(serviceTestUi({}));
+    const height = (w: number, h: number) => {
+      const area = { x: 0, y: 0, w, h };
+      return draw({ area, viewport: area, reducedMotion: true, time: 0 });
+    };
+    expect(height(380, 500), page.id).toBeGreaterThan(height(940, 700));
+  }
 });
