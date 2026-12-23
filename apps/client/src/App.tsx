@@ -5,6 +5,7 @@ import {
   targetIntel,
 } from "./space-selection";
 import { flushSync } from "react-dom";
+import { createSceneHold, RESUME_MS } from "./scene-hold";
 import { observeCrateDrag } from "./furnishing-drag";
 import { useNetworkDiagnostics } from "./network-diagnostics";
 import { flightReading } from "./flight-diagnostics";
@@ -669,9 +670,6 @@ export default function App({
   const startedKey = useRef<string | undefined>(undefined);
   if (status === "ready") startedKey.current = worldKey;
   const worldStarted = !!worldKey && startedKey.current === worldKey;
-  /** The last picture stands still until the connection is back. */
-  const paused = worldStarted && status !== "ready";
-  pausedRef.current = paused;
   useEffect(() => {
     if (!c) return;
     const invalidate = () => {
@@ -1003,8 +1001,8 @@ export default function App({
   );
   const constructionVisit = constructionScene.visit;
   const constructionInstance = constructionScene.instance;
-  const acceptedInterior = !!(
-    worldStarted &&
+  const interiorNow = !!(
+    status === "ready" &&
     actor?.connected &&
     !evaBody &&
     (stationHere ||
@@ -1018,20 +1016,26 @@ export default function App({
     json: undefined as string | undefined,
     version: 0,
   });
-  if (sceneDocument.current.json !== constructionInstance?.documentJson) {
+  // Its rows go and come back when a dropped connection is taken up again.
+  if (
+    constructionInstance &&
+    sceneDocument.current.json !== constructionInstance.documentJson
+  ) {
     sceneDocument.current = {
-      json: constructionInstance?.documentJson,
+      json: constructionInstance.documentJson,
       version: sceneDocument.current.version + 1,
     };
   }
   // A passenger's previous visit never qualifies for owner-only reuse.
   const ownedVesselId =
-    worldStarted && actor?.connected && c?.db.ownShips.id.find(actor.shipId)
+    status === "ready" &&
+    actor?.connected &&
+    c?.db.ownShips.id.find(actor.shipId)
       ? actor.shipId
       : undefined;
   const evaReturnShipId =
     evaBody && !constructionScene.egress ? ownedVesselId : undefined;
-  const sceneKey = JSON.stringify([
+  const keyNow = JSON.stringify([
     // Token renewal replaces the socket, not the account or accepted geometry.
     // Rebuilding here would download/compile the whole ship on every refresh.
     c?.identity?.toHexString(),
@@ -1042,18 +1046,18 @@ export default function App({
     evaReturnShipId,
     constructionScene.egress?.proofHash,
     constructionScene.egress?.stairId,
-    acceptedInterior,
+    interiorNow,
     stationHere?.stationId,
     stationHere?.planId,
     stationHere?.planRevision,
   ]);
-  const vesselInput = {
+  const vesselNow = {
     ownedVesselId,
     evaReturnShipId,
-    construction: acceptedInterior ? constructionScene.construction : undefined,
+    construction: interiorNow ? constructionScene.construction : undefined,
     constructionEgress: !evaBody ? constructionScene.egress : undefined,
     station:
-      acceptedInterior && stationHere
+      interiorNow && stationHere
         ? {
             id: stationHere.stationId,
             planId: stationHere.planId,
@@ -1063,6 +1067,28 @@ export default function App({
         : undefined,
     authoredFlightEffects: true,
   };
+  // The last picture stands still until the connection and its place are back.
+  const [holdScene] = useState(() =>
+    createSceneHold<{ interior: boolean; vessel: typeof vesselNow }>(),
+  );
+  const {
+    key: sceneKey,
+    scene: { interior: acceptedInterior, vessel: vesselInput },
+    held: paused,
+  } = holdScene(
+    { key: keyNow, scene: { interior: interiorNow, vessel: vesselNow } },
+    {
+      started: worldStarted,
+      ready: status === "ready",
+      now: performance.now(),
+    },
+  );
+  pausedRef.current = paused;
+  useEffect(() => {
+    if (!paused || status !== "ready") return;
+    const timer = setTimeout(() => refresh((v) => v + 1), RESUME_MS + 50);
+    return () => clearTimeout(timer);
+  }, [paused, status]);
   const requestedVessel = useRef({ key: sceneKey, input: vesselInput });
   requestedVessel.current = { key: sceneKey, input: vesselInput };
   if (vesselInput.construction) lastInside.current = vesselInput.construction;
@@ -1071,6 +1097,7 @@ export default function App({
     !worldReady ||
     loadedSceneKey !== sceneKey ||
     status !== "ready" ||
+    paused ||
     // Only on the way in: later the rooms appear round the player.
     (!enteredWorld &&
       !!vesselInput.station &&
@@ -1244,8 +1271,8 @@ export default function App({
     allowed: outsideView,
   });
   useLayoutEffect(() => {
-    if (closeOutsideView) setInterior(true);
-  }, [closeOutsideView]);
+    if (closeOutsideView && !paused) setInterior(true);
+  }, [closeOutsideView, paused]);
   useEffect(() => {
     if (!outsideViewHint) return;
     if (outsideView || !acceptedInterior) return setOutsideViewHint(false);
@@ -5540,7 +5567,11 @@ export default function App({
     if (placed) loadProgress.end("join");
   }, [placed]);
   const outage =
-    !enteredWorld || ready ? undefined : c ? "reconnecting" : "stopped";
+    !enteredWorld || (ready && !paused)
+      ? undefined
+      : c
+        ? "reconnecting"
+        : "stopped";
   const worldEntryReportedRef = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
     const report = enteredWorld ? `world ${outage}` : undefined;
