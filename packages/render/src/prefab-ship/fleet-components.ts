@@ -11,6 +11,8 @@ export function fleetMaterialChannel(name?: string) {
     return "emit_a";
   if (channel && /^(alarm|emit_w)$/.test(channel)) return "emit_b";
   if (channel === "rotor") return "metal";
+  if (channel?.startsWith("gun_"))
+    return channel === "gun_plate" ? "primary" : "accent";
   if (channel && /^(orange|hazard|yellow|blue|fabric_blue)$/.test(channel))
     return "accent";
   return channel;

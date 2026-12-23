@@ -204,6 +204,7 @@ export function machineryMotion(
     wave = 0,
     previousLoad = -1,
     previousThrust = -1;
+  let sinking = false;
   let clock = 0,
     driveHeat = 0,
     previous: MachineryState | undefined,
@@ -214,6 +215,7 @@ export function machineryMotion(
     const load = state === "overload" ? 1 : fraction(controls.load ?? 0.25);
     const thrust = driveOutput(controls);
     if (
+      !sinking &&
       !controls.thrustByMount &&
       previousGenerating === controls.generating &&
       previousLoad === load &&
@@ -242,7 +244,7 @@ export function machineryMotion(
       i = Math.min(Math.floor(t), heatStops.length - 2);
     Color3.LerpToRef(heatStops[i], heatStops[i + 1], t - i, heat);
 
-    parts?.(delta);
+    sinking = parts?.(delta) ?? false;
     const broken = state === "damaged";
     cycle =
       shutters && actionActive(controls)

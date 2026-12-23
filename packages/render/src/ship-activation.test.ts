@@ -5,6 +5,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { createMountEffects } from "./ship-activation";
+import { gunMuzzles, SHIP_GUN_FOOT_M } from "./gun-kit/pieces";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { articulateParts } from "./orbital-parts";
@@ -124,7 +125,7 @@ it.each([false, true])(
       ,
       [path, travel, age, own, heavy],
     ] of round.mock.calls.entries()) {
-      expect(path.x).toBeCloseTo(100.5 + 0.117);
+      expect(path.x).toBeCloseTo(100.5);
       expect(path.z).toBeLessThan(-25);
       expect(path.z + path.dz * path.length).toBeCloseTo(
         -25 - 4 - event.distanceM,
@@ -208,8 +209,9 @@ it.each([0, Math.PI / 2, -Math.PI / 2, Math.PI / 4])(
     const dx = -Math.sin(a),
       dz = -Math.cos(a);
     const shot = strips(Shape.Tracer)[0];
-    expect(shot.x).toBeCloseTo(1.23 * dx);
-    expect(shot.z).toBeCloseTo(0.5 + 1.23 * dz);
+    const tip = -gunMuzzles("point-defense.sm")[0][2];
+    expect(shot.x).toBeCloseTo(tip * dx);
+    expect(shot.z).toBeCloseTo(0.5 + tip * dz);
     show(165);
     for (const r of strips(Shape.Tracer)) {
       expect((r.endZ - 0.5) * dx - r.endX * dz).toBeCloseTo(0);
@@ -300,7 +302,7 @@ it("builds a visible railgun charge, then recoils hard and leaves a long fading 
   expect(fx.headings.get("mount:turret")).toBeCloseTo(0.4);
   show(1500, frame);
   expect(size()).toBeGreaterThan(early * 2);
-  expect(strips(Shape.Beam)).toHaveLength(2);
+  expect(strips(Shape.Beam)).toHaveLength(1);
   expect(fx.kicks.get("mount:turret")).toBeLessThan(0);
 
   event.sequence = 3n;
@@ -466,22 +468,20 @@ it.each([1, 2, 4, 7])(
     event.barrelMask = mask;
     root.rotation.y = Math.PI / 2;
     show(0);
-    const offsets = [
-      [-0.615, 0.57],
-      [0.615, 0.57],
-      [0, 0.73],
-    ].filter((_, i) => mask & (1 << i));
+    const offsets = gunMuzzles("autocannon.lg").filter(
+      (_, i) => mask & (1 << i),
+    );
     const shots = strips(Shape.Shell),
       flashes = strips(Shape.Flash);
     expect(shots).toHaveLength(offsets.length);
     expect(flashes).toHaveLength(offsets.length);
-    for (const [i, [lateral, height]] of offsets.entries()) {
+    for (const [i, [lateral, height, tip]] of offsets.entries()) {
       // Marauder pivot (2, 5.5) rotates with the hull, barrel points aft.
       const shot = shots[i],
         flash = flashes[i];
       expect(shot.x).toBeCloseTo(5.5 - lateral);
-      expect(shot.z).toBeCloseTo(-2 + 3.69);
-      expect(shot.y).toBeCloseTo(2.9375 + height * 3.96);
+      expect(shot.z).toBeCloseTo(-2 - tip);
+      expect(shot.y).toBeCloseTo(2.9375 + SHIP_GUN_FOOT_M + height);
       expect((flash.x + flash.endX) / 2).toBeCloseTo(shot.x);
       expect(flash.z).toBeCloseTo(shot.z);
       expect(flash.y).toBeCloseTo(shot.y);
@@ -497,32 +497,34 @@ it.each([1, 2, 4, 7])(
   },
 );
 
-it("alternates flak streaks across the actual two rotating lenses", () => {
-  const { show, strips, event } = setup("flak-cannon.sm", 0, true, false, true);
-  event.mountId = "flak";
+it("fires flak from one barrel after the other", () => {
+  const { show, strips, event } = setup("flak-cannon.md", 0);
+  const [left, right] = gunMuzzles("flak-cannon.md");
   show(0);
   const first = strips(Shape.Tracer)[0];
-  expect(first.x).toBeCloseTo(0.5 + 0.117);
   event.sequence++;
   show(450);
   const second = strips(Shape.Tracer)[0];
-  expect(second.x).toBeCloseTo(0.5 - 0.117);
+  // The trace starts with its second shot.
+  expect(second.x - first.x).toBeCloseTo(left[0] - right[0]);
   expect(second.z).toBeCloseTo(first.z);
 });
-it("keeps both large laser channels continuous without firing shell tracers", () => {
+it("draws a large laser as one beam without shells", () => {
   const { show, strips } = setup("laser-cannon.lg", 0, false);
   show(0);
-  expect(strips(Shape.Flash)).toHaveLength(2);
-  expect(strips(Shape.Beam)).toHaveLength(4);
+  expect(strips(Shape.Flash)).toHaveLength(1);
+  expect(strips(Shape.Beam)).toHaveLength(2);
   expect(strips(Shape.Shell)).toHaveLength(0);
 });
 
 it("uses one rotating lens for older traces without barrel metadata", () => {
   const { show, event, strips } = setup("autocannon.lg", 0, true, false, true);
-  for (const [i, x] of [2 + 0.615, 2, 2 - 0.615].entries()) {
+  const [left, middle, right] = gunMuzzles("autocannon.lg");
+  // The trace starts with its second shot.
+  for (const [i, [x]] of [middle, right, left].entries()) {
     show(i * 800);
     expect(strips(Shape.Shell)).toHaveLength(1);
-    expect(strips(Shape.Shell)[0].x).toBeCloseTo(x);
+    expect(strips(Shape.Shell)[0].x).toBeCloseTo(2 + x);
     event.sequence++;
   }
 });

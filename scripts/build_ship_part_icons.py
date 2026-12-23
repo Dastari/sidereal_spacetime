@@ -30,7 +30,7 @@ TILT = 26
 VIEW = {"weapon": 143, "other": -37}
 # A cover item shows the shape for one common part (packages/content/src/ship-covers.ts).
 COVERS = {"engines": "ion-drive.md", "radiators": "radiator.md", "thrusters": "rcs.md", "dishes": "sensor-dish.sm"}
-GUNS = re.compile(r"^(point-defense|autocannon|laser-cannon|railgun|missile-pod|flak-cannon|plasma-turret)\.")
+GUNS = re.compile(r"^(point-defense|autocannon|laser-cannon|railgun|missile-pod|flak-cannon|plasma-turret|mining-laser)\.")
 
 
 def models():

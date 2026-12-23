@@ -69,7 +69,8 @@ export function shipSystems(
     if (m instanceof StandardMaterial && m.metadata?.orbitalPool)
       pools.set(m, m.alpha);
     if (!mesh.metadata?.authoredStudy || !(m instanceof PBRMaterial)) continue;
-    if (mesh.metadata?.driveSource) continue;
+    // The lamps of engines and guns follow the state of their own machine.
+    if (mesh.metadata?.driveSource || mesh.metadata?.gunLamp) continue;
     if (/^(emit_[abcgw]|scr_|SR_tex_bridge_scr)/.test(m.name)) {
       emitters.set(m, {
         intensity: m.emissiveIntensity,

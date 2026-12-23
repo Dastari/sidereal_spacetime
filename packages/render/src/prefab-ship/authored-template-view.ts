@@ -58,6 +58,8 @@ import { authoredTemplatePropulsion } from "./authored-template-propulsion";
 import { machineryMotion, playback } from "../orbital-motion";
 import { fleetComponents, fleetFixtures, fleetRoof } from "./fleet-components";
 import { mountExhaust, orbitalExhaust } from "./orbital-exhaust";
+import { gunLamps } from "./gun-lamps";
+import { gunPlinth, raisePlate } from "../gun-kit/plinths";
 import { fitBedEnds, headroom, wallAllowance } from "./orbital-fit";
 import { attachCargoFloor } from "./cargo-floor";
 import { G, TEXEL } from "@sidereal/content/construction-grammar";
@@ -467,6 +469,7 @@ export async function buildAuthoredTemplateView(
                     !!lighting.get(source.get(id)!.sha256)?.sockets.length,
                 ),
             assetLighting: lighting,
+            gunLamps: !options.exteriorOnly,
             themed: true,
             paintKit: !review && shipBatchesEnabled(scene) ? local : undefined,
             reuseSources: true,
@@ -488,6 +491,16 @@ export async function buildAuthoredTemplateView(
                   geometry,
                   cuts.length > 0,
                 );
+              const plinth =
+                row.object.startsWith("mount:") &&
+                gunPlinth(doc.id, row.object.slice("mount:".length));
+              if (plinth) {
+                if (materialName.includes("~"))
+                  transform = transform.multiply(
+                    Matrix.Translation(0, plinth, 0),
+                  );
+                else geometry = raisePlate(geometry, plinth);
+              }
               if (geometry.uvs && local.has(row.piece)) {
                 geometry = {
                   ...geometry,
@@ -733,12 +746,14 @@ export async function buildAuthoredTemplateView(
           );
         const controls = review?.playback ?? options.playback ?? playback();
         const motion = equipment && machineryMotion(loaded.meshes, controls);
+        const guns = equipment && gunLamps(loaded.meshes, controls);
         const observer =
-          (motion || prints?.motion) &&
+          (motion || guns || prints?.motion) &&
           scene.onBeforeRenderObservable.add(() => {
             if (!parent.isEnabled()) return;
             const dt = scene.getEngine().getDeltaTime() / 1000;
             motion?.(dt);
+            guns?.(dt);
             prints?.motion?.advance(dt, controls);
           });
         banks.push({
@@ -882,7 +897,7 @@ export async function buildAuthoredTemplateView(
           }
           if (slot === "emit_a" || slot === "emit_b") {
             // Once bound, shipSystems owns intensity through damage and outages.
-            if (initial && finish && !material.name.includes("@low"))
+            if (initial && finish && !/@(low|gun)/.test(material.name))
               material.emissiveIntensity = slot === "emit_a" ? 4.5 : 5.5;
             material.emissiveColor = Color3.FromArray(
               SHIP_THEMES[theme].slots[slot].colour,

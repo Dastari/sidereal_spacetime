@@ -8,6 +8,7 @@
  */
 import type { ShipKitSlot } from "./ship-kit";
 import type { ShipTheme } from "./ship-themes";
+import { gunPaint } from "./ship-gun-paint";
 
 type RGB = [number, number, number];
 
@@ -50,11 +51,15 @@ const PAINT = new Map<string, readonly [ShipKitSlot, number]>([
 
 /** The theme's colour for a painted model surface, or undefined when it keeps its own. */
 export function hullPaint(
-  theme: Pick<ShipTheme, "slots" | "modelPaint">,
+  theme: Pick<ShipTheme, "id" | "slots" | "modelPaint">,
   material: string,
 ): RGB | undefined {
+  const surface = material.split(/[@~]/)[0];
+  // Every faction paints its guns, so that they stand out from the hull.
+  const gun = gunPaint(theme, surface);
+  if (gun) return [...gun];
   if (theme.modelPaint) return;
-  const rule = PAINT.get(material.split(/[@~]/)[0]);
+  const rule = PAINT.get(surface);
   if (!rule) return;
   const [slot, gain] = rule;
   return theme.slots[slot].colour.map((v) => Math.min(1, v * gain)) as RGB;
