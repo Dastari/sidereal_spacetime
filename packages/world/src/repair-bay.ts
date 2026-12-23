@@ -37,6 +37,7 @@ import {
   canReachOnDeck,
 } from "@sidereal/sim/construction-collision";
 import {
+  automaticStorage,
   firstInventoryPlacement,
   validateInventory,
 } from "@sidereal/sim/inventory";
@@ -543,21 +544,7 @@ export function transferRepairStock(
             CHARACTER_CARRY_LIMIT_KG,
           );
         } else {
-          const pack = a.data.items.find((i) => i.equipmentSlot === "back");
-          const targets = a.data.containers
-            .filter(
-              (c) =>
-                c.kind === "grid" &&
-                a.canContainer(c.id) &&
-                a.carriedContainer(c.id) &&
-                (c.parentItemId === pack?.id || c.id === a.pockets?.id),
-            )
-            .sort(
-              (x, y) =>
-                Number(y.parentItemId === pack?.id) -
-                Number(x.parentItemId === pack?.id),
-            )
-            .map((c) => c.id);
+          const targets = automaticStorage(a.data, a.pockets?.id);
           const staged = {
             id: newItemId,
             characterId: a.actor.id,

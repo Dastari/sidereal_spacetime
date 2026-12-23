@@ -1,26 +1,29 @@
 import { createDiagnosticsUI } from "./diagnostics";
+import { drawMeterBar } from "./kit/charts";
+import { createCombobox, createSelect } from "./kit/choices/select";
+import {
+  choiceRowHeight,
+  drawSegmented,
+  drawSwitch,
+} from "./kit/choices/toggles";
+import { createScrollArea } from "./kit/data/scroll-area";
+import {
+  drawButton,
+  drawHintRow,
+  drawIconButton,
+  drawPlate,
+  drawText,
+  iconPainter,
+} from "./kit/display";
 import { CanvasUI, palette } from "./toolkit";
-import type { Rect } from "./layout";
+import { createWindowManager } from "./window-manager";
 
 export type TrainingChoice = { label: string; id: string };
-type Group = { label: string; items: readonly TrainingChoice[] };
-export function trainingGroups(
-  items: readonly (TrainingChoice & { group: string })[],
-) {
-  const groups: Group[] = [];
-  for (const key of new Set(items.map((o) => o.group))) {
-    const row = items.filter((o) => o.group === key);
-    for (let i = 0; i < row.length; i += 8)
-      groups.push({
-        label: key + (row.length > 8 ? " · " + (1 + i / 8) : ""),
-        items: row.slice(i, i + 8),
-      });
-  }
-  return groups;
-}
+/** `group` is a heading in the list. Searching finds the group name too. */
+export type TrainingOutfit = TrainingChoice & { group: string };
 export type TrainingState = {
   kit: readonly TrainingChoice[];
-  groups: readonly Group[];
+  outfits: readonly TrainingOutfit[];
   lanes: readonly string[];
   lane: string;
   rate: number;
@@ -28,7 +31,10 @@ export type TrainingState = {
   worn: string;
   combat: boolean;
   crouch: boolean;
+  /** Left out for an item that cannot be held with a light. */
   flashlight?: boolean;
+  /** Whether the visor is open. Left out for a helmet without a visor. */
+  visor?: boolean;
   feedback: string;
   status: string;
   nearby: string;
@@ -52,6 +58,7 @@ export type TrainingAction =
   | "combat"
   | "crouch"
   | "flashlight"
+  | "visor"
   | "exit"
   | "use"
   | "reload"
@@ -61,107 +68,163 @@ export type TrainingAction =
   | "factory-restart";
 type Choose = (action: TrainingAction, value?: string) => void;
 
-export function drawTrainingSelectors(
-  ui: CanvasUI,
-  r: Rect,
-  state: TrainingState,
-  choose: Choose,
-) {
-  const gap = Math.min(38, (r.h + 4) / 7);
-  const row = (i: number) => ({ x: r.x, y: r.y + i * gap, w: r.w, h: gap - 5 });
-  ui.select(
-    "practice-lane",
-    "Start point",
-    state.lanes,
-    state.lane,
-    row(0),
-    (v) => choose("lane", v),
-    { format: (v) => "Start · " + v },
-  );
-  const half = (r.w - 6) / 2;
-  if (state.factory) {
-    const { speed, powered, shut } = state.factory;
-    ui.select(
-      "factory-speed",
-      "Factory speed",
-      ["0", "1", "2", "4", "8"],
-      String(speed),
-      row(1),
-      (v) => choose("factory-speed", v),
-      { format: (v) => (v === "0" ? "Factory paused" : "Speed · " + v + "×") },
+const LABEL = 20;
+const FIELD = 36;
+const FACTORY_SPEEDS = ["0", "1", "2", "4", "8"];
+const TARGET_SPEEDS = ["0", "0.5", "1", "1.5", "2"];
+const pace = (value: string) => ({
+  value,
+  label: value === "0" ? "Off" : value + "×",
+});
+
+/** The practice settings. They change this visit only. */
+export function createTrainingSettings(ui: CanvasUI, choose: Choose) {
+  const lane = createSelect(ui, "practice-lane");
+  const gear = createCombobox(ui, "practice-kit");
+  const outfit = createCombobox(ui, "practice-outfit");
+  // The list is searched on every key, so it is only built for a new wardrobe.
+  let built: { from: TrainingState["outfits"]; options: Option[] } | undefined;
+  type Option = {
+    value: string;
+    label: string;
+    group: string;
+    keywords: string;
+  };
+  const wardrobe = (outfits: TrainingState["outfits"]) =>
+    (built?.from === outfits
+      ? built
+      : (built = {
+          from: outfits,
+          options: outfits.map((o) => ({
+            value: o.id,
+            label: o.label,
+            group: o.group,
+            keywords: o.group,
+          })),
+        })
+    ).options;
+
+  /** Returns the height used. */
+  return (r: { x: number; y: number; w: number }, state: TrainingState) => {
+    let y = r.y;
+    const field = (label: string, draw: (at: Field) => void) => {
+      drawText(ui, label, r.x, y, {
+        size: 14,
+        color: palette.muted,
+        width: r.w,
+      });
+      const h = ui.pointerType === "touch" ? 44 : FIELD;
+      draw({ x: r.x, y: y + LABEL, w: r.w, h });
+      y += LABEL + h + 12;
+    };
+    type Field = { x: number; y: number; w: number; h: number };
+    const row = (
+      action: TrainingAction,
+      id: string,
+      label: string,
+      on: boolean,
+      reason?: string,
+    ) => {
+      const p = {
+        label,
+        on,
+        disabled: !!reason,
+        reason,
+        change: () => choose(action),
+      };
+      drawSwitch(ui, id, { x: r.x - 8, y, w: r.w + 16, h: 0 }, p);
+      y += choiceRowHeight(ui, p) + 2;
+    };
+    const pair = (buttons: readonly [TrainingAction, string, string][]) => {
+      const w = (r.w - 8 * (buttons.length - 1)) / buttons.length;
+      const h = ui.pointerType === "touch" ? 44 : FIELD;
+      buttons.forEach(([action, id, label], i) =>
+        drawButton(
+          ui,
+          id,
+          label,
+          { x: r.x + i * (w + 8), y, w, h },
+          () => choose(action),
+          { fontSize: 15 },
+        ),
+      );
+      y += h + 14;
+    };
+    field("Place", (at) =>
+      lane.draw(at, {
+        label: "Place",
+        options: state.lanes.map((value) => ({ value, label: value })),
+        value: state.lane,
+        change: (v) => choose("lane", v),
+      }),
     );
-    ui.button(
-      "factory-power",
-      powered ? "Cut power" : "Power on",
-      row(2),
-      () => choose("factory-power"),
-      { selected: !powered },
+    if (state.factory) {
+      const { speed, powered, shut } = state.factory;
+      field("Factory speed", (at) =>
+        drawSegmented(ui, "factory-speed", at, {
+          label: "Factory speed",
+          options: FACTORY_SPEEDS.map(pace),
+          value: String(speed),
+          change: (v) => choose("factory-speed", v),
+        }),
+      );
+      row("factory-power", "factory-power", "Power", powered);
+      row("factory-store", "factory-store", "Goods store open", !shut);
+      y += 10;
+      pair([["factory-restart", "factory-restart", "Empty the belts"]]);
+      return y - r.y;
+    }
+    field("Outfit", (at) =>
+      outfit.draw(at, {
+        label: "Outfit",
+        placeholder: "Search outfits",
+        options: wardrobe(state.outfits),
+        value: state.worn,
+        change: (v) => choose("wear", v),
+      }),
     );
-    ui.button(
-      "factory-store",
-      shut ? "Open goods store" : "Shut goods store",
-      row(3),
-      () => choose("factory-store"),
-      { selected: shut },
+    field("Held item", (at) =>
+      gear.draw(at, {
+        label: "Held item",
+        placeholder: "Search items",
+        options: state.kit.map((i) => ({ value: i.id, label: i.label })),
+        value: state.selected,
+        change: (v) => choose("gear", v),
+      }),
     );
-    ui.button("factory-restart", "Start again with empty belts", row(4), () =>
-      choose("factory-restart"),
+    row("combat", "practice-combat", "Weapon raised", state.combat);
+    row("crouch", "practice-crouch", "Crouch", state.crouch);
+    row(
+      "visor",
+      "practice-visor",
+      "Visor open",
+      !!state.visor,
+      state.visor === undefined ? "This outfit has no visor." : undefined,
     );
-    return;
-  }
-  ui.select(
-    "practice-kit",
-    "Held item",
-    state.kit.map((i) => i.id),
-    state.selected,
-    row(1),
-    (v) => choose("gear", v),
-    { format: (v) => state.kit.find((i) => i.id === v)?.label ?? v },
-  );
-  const group =
-    state.groups.find((g) => g.items.some((o) => o.id === state.worn)) ??
-    state.groups[0];
-  ui.select(
-    "practice-category",
-    "Outfit group",
-    state.groups.map((g) => g.label),
-    group.label,
-    row(2),
-    (v) => choose("wear", state.groups.find((g) => g.label === v)!.items[0].id),
-    { format: (v) => "Outfits · " + v },
-  );
-  ui.select(
-    "practice-outfit",
-    "Outfit",
-    group.items.map((o) => o.id),
-    state.worn,
-    row(3),
-    (v) => choose("wear", v),
-    { format: (v) => group.items.find((o) => o.id === v)?.label ?? v },
-  );
-  ui.select(
-    "practice-speed",
-    "Target speed",
-    ["0", "0.5", "1", "1.5", "2"],
-    String(state.rate),
-    row(4),
-    (v) => choose("speed", v),
-    { format: (v) => (v === "0" ? "Targets paused" : "Targets · " + v + "×") },
-  );
-  for (const [i, action, label, selected] of [
-    [0, "reset", "Reset targets", false],
-    [1, "restock", "Restock", false],
-    [2, "combat", "V · Combat", state.combat],
-    [3, "crouch", "C · Crouch", state.crouch],
-  ] as const)
-    ui.button(
-      "practice-" + action,
-      label,
-      { ...row(5 + Math.floor(i / 2)), x: r.x + (i % 2) * (half + 6), w: half },
-      () => choose(action),
-      { selected },
+    if (state.flashlight !== undefined)
+      row(
+        "flashlight",
+        "practice-light",
+        "Flashlight in the other hand",
+        state.flashlight,
+      );
+    y += 10;
+    field("Target speed", (at) =>
+      drawSegmented(ui, "practice-speed", at, {
+        label: "Target speed",
+        options: TARGET_SPEEDS.map(pace),
+        value: String(state.rate),
+        change: (v) => choose("speed", v),
+      }),
     );
+    pair([
+      ["reset", "practice-reset", "Reset targets"],
+      ["restock", "practice-restock", "Restock"],
+    ]);
+    return y - r.y;
+  };
 }
+
 export function createTrainingRetry(
   canvas: HTMLCanvasElement,
   retry: () => void,
@@ -174,26 +237,32 @@ export function createTrainingRetry(
     const x = (ui.width - w) / 2;
     const y = (ui.height - 116) / 2;
     ui.panel({ x, y, w, h: 116 }, true);
-    ui.text(
-      "Couldn’t load the training station",
-      x + 16,
-      y + 18,
-      18,
-      palette.text,
-      w - 32,
-    );
-    ui.button(
+    drawText(ui, "The training station did not load", x + 16, y + 18, {
+      size: 18,
+      width: w - 32,
+    });
+    drawButton(
+      ui,
       "practice-retry",
-      "Retry loading",
+      "Retry",
       { x: x + 16, y: y + 58, w: w - 32, h: 40 },
       retry,
-      { variant: "primary" },
+      { variant: "primary", icon: "refresh" },
     );
   };
   ui.paint();
   return ui;
 }
 
+const WINDOW = "practice";
+const hints = [
+  { hint: ["W", "A", "S", "D"], label: "Move" },
+  { hint: "Shift", label: "Sprint" },
+  { hint: "C", label: "Crouch" },
+  { hint: "V", label: "Weapon" },
+  { hint: "R", label: "Reload" },
+  { hint: "H", label: "Visor" },
+];
 export function createTrainingHud(
   canvas: HTMLCanvasElement,
   read: () => TrainingState,
@@ -208,7 +277,7 @@ export function createTrainingHud(
 ) {
   const ui = new CanvasUI(canvas, undefined, {
     label:
-      "Training station. Escape opens practice settings. WASD moves. Shift sprints. E uses a display. F6 focuses controls.",
+      "Training station. Escape opens practice settings. WASD moves. Shift sprints. E uses a display. H moves the visor. F6 focuses controls.",
   });
   const diagnostics = createDiagnosticsUI(
     ui,
@@ -220,144 +289,164 @@ export function createTrainingHud(
       },
     },
   );
+  const manager = createWindowManager(ui);
+  const page = createScrollArea(ui, "practice-page", { label: "settings" });
+  const settings = createTrainingSettings(ui, choose);
   let open = false;
   const toggle = () => {
     open = !open;
+    if (!open) manager.close(WINDOW);
     stop();
     ui.invalidate();
   };
   ui.escape = toggle;
+
+  function drawSettings(state: TrainingState) {
+    const w = Math.min(340, ui.width - 20);
+    const rect = {
+      x: ui.width - w - 10,
+      y: ui.height < 480 ? 6 : 62,
+      w,
+      h: Math.min(660, ui.height - (ui.height < 480 ? 12 : 72)),
+    };
+    if (!manager.isOpen(WINDOW)) manager.open(WINDOW, rect);
+    manager.draw([
+      {
+        id: WINDOW,
+        title: "Settings",
+        icon: iconPainter("settings"),
+        rect,
+        minimumWidth: 280,
+        minimumHeight: 240,
+        minimizable: false,
+        onClose: () => {
+          if (open) toggle();
+        },
+        draw: ({ viewport: v }) => {
+          const foot = 46;
+          page.draw(
+            { ...v, h: v.h - foot },
+            (view) =>
+              settings({ x: view.x + 2, y: view.y, w: view.w - 10 }, state) + 4,
+          );
+          drawButton(
+            ui,
+            "practice-exit",
+            "Leave training",
+            { x: v.x, y: v.y + v.h - 36, w: v.w, h: 36 },
+            () => choose("exit"),
+            { icon: "sign-out", fontSize: 15 },
+          );
+        },
+      },
+    ]);
+  }
+  function drawTargets(state: TrainingState, x: number, y: number) {
+    const each = 62,
+      w = 20 + state.targets.length * each - 8;
+    const left = x - w / 2;
+    drawPlate(ui, { x: left, y, w, h: 48 }, { passive: true });
+    state.targets.forEach((hp, i) => {
+      const at = left + 10 + i * each;
+      drawText(ui, `T${i + 1}`, at, y + 9, { size: 13, color: palette.muted });
+      drawText(ui, String(hp), at + each - 8, y + 9, {
+        size: 14,
+        align: "right",
+      });
+      drawMeterBar(
+        ui,
+        { x: at, y: y + 31, w: each - 8, h: 6 },
+        hp / 100,
+        hp > 50 ? palette.blue : hp ? palette.gold : palette.red,
+      );
+    });
+  }
   const drawHud = () => {
     const state = read();
     const w = ui.width,
-      h = ui.height;
-    const compact = w < 860;
-    const pad = 10;
-    const right = w - pad;
-    const titleWidth = Math.max(10, Math.min(328, w - 158));
+      h = ui.height,
+      pad = 10;
     ui.modal = open;
-    ui.panel({ x: pad, y: pad, w: titleWidth, h: 60 });
-    ui.text(
+    const small = w < 620;
+    const title = { x: pad, y: pad, w: Math.min(300, w - 74), h: 54 };
+    drawPlate(ui, title);
+    drawText(
+      ui,
       state.factory ? "Test factory" : "Training station",
-      pad + 12,
-      pad + 8,
-      19,
-      palette.text,
-      titleWidth - 24,
+      title.x + 14,
+      title.y + 8,
+      { size: 18, width: title.w - 28 },
     );
-    ui.text(
-      state.factory
-        ? "Test only · Nothing is saved or kept"
-        : "Local practice · Unsaved · F3 stats",
-      pad + 12,
-      pad + 33,
-      14,
-      palette.blue,
-      titleWidth - 24,
+    drawText(
+      ui,
+      "Practice only. Nothing is saved.",
+      title.x + 14,
+      title.y + 31,
+      {
+        size: 13,
+        color: palette.muted,
+        width: title.w - 28,
+      },
     );
-    ui.button(
-      "practice-menu",
-      open ? "Resume" : "Esc · Settings",
-      { x: right - 128, y: pad, w: 128, h: 38 },
-      toggle,
-      { selected: open },
-    );
-    if (open) {
-      const width = Math.min(303, w - 2 * pad);
-      const box = {
-        x: right - width,
-        y: compact ? 76 : 56,
-        w: width,
-        h: Math.min(356, h - (compact ? 86 : 66)),
-      };
-      ui.panel(box, true);
-      const inner = {
-        x: box.x + 11,
-        y: box.y + 11,
-        w: box.w - 22,
-        h: box.h - 22,
-      };
-      const bottom = inner.y + inner.h - 32;
-      const controlsHeight = inner.h - 72;
-      drawTrainingSelectors(ui, { ...inner, h: controlsHeight }, state, choose);
-      if (state.flashlight !== undefined) {
-        ui.button(
-          "practice-light",
-          "Off-hand flashlight",
-          { x: inner.x, y: bottom - 37, w: inner.w, h: 31 },
-          () => choose("flashlight"),
-          { selected: state.flashlight },
-        );
-      } else {
-        ui.text(
-          "Shift sprint   ·   Wheel zoom   ·   E interact",
-          inner.x,
-          bottom - 26,
-          13,
-          palette.muted,
-          inner.w,
-        );
-      }
-      ui.button(
-        "practice-exit",
-        "Leave training",
-        { x: inner.x, y: inner.y + inner.h - 32, w: inner.w, h: 32 },
-        () => choose("exit"),
+    if (small)
+      drawIconButton(
+        ui,
+        "practice-menu",
+        "settings",
+        "Practice settings, Escape",
+        { x: w - pad - 44, y: pad, w: 44, h: 44 },
+        toggle,
+        { variant: "secondary" },
       );
-      return;
+    else
+      drawButton(
+        ui,
+        "practice-menu",
+        "Settings",
+        { x: w - pad - 128, y: pad, w: 128, h: 40 },
+        toggle,
+        { icon: "settings", fontSize: 15, selected: open },
+      );
+    if (open) return drawSettings(state);
+    if (!state.factory && state.targets.length) {
+      // Beside the name when there is room, under it when there is not.
+      if (w >= 860) drawTargets(state, w / 2, pad);
+      else if (h >= 480) drawTargets(state, w / 2, pad + title.h + 8);
     }
-    if (!compact && !state.factory && state.targets.length) {
-      const x = w / 2 - 89;
-      ui.panel({ x, y: pad, w: 178, h: 56 });
-      state.targets.forEach((hp, i) => {
-        const left = x + 11 + i * 54;
-        ui.text(
-          "T" + (i + 1) + "  " + hp,
-          left,
-          pad + 10,
-          13,
-          palette.text,
-          50,
-        );
-        ui.bar(
-          { x: left, y: pad + 33, w: 46, h: 7 },
-          hp / 100,
-          hp ? palette.blue : palette.red,
-        );
-      });
-    }
-    const footer = Math.min(540, w - 2 * pad);
-    const x = (w - footer) / 2,
-      y = h - 80;
-    ui.panel({ x, y, w: footer, h: 70 });
-    ui.text(
+    const plate = { w: Math.min(620, w - 2 * pad), h: 66 };
+    const x = (w - plate.w) / 2,
+      y = h - plate.h - pad;
+    drawPlate(ui, { x, y, ...plate });
+    drawText(
+      ui,
       state.factory
         ? "Goods store  ·  " + (state.factory.made || "Empty")
         : state.status,
-      x + 13,
+      x + 14,
       y + 10,
-      16,
-      palette.text,
-      footer - 26,
+      { size: 16, width: plate.w - 28 },
     );
-    ui.text(
-      state.feedback ||
-        (state.factory &&
-          "WASD walk · Wheel zoom · Esc factory speed, power and store") ||
-        state.nearby ||
-        "WASD move · Shift sprint · C crouch · V combat · R reload · E use",
-      x + 13,
-      y + 37,
-      14,
-      palette.blue,
-      footer - 26,
-    );
+    if (state.feedback)
+      drawText(ui, state.feedback, x + 14, y + 37, {
+        size: 14,
+        color: palette.blue,
+        width: plate.w - 28,
+      });
+    else
+      drawHintRow(
+        ui,
+        { x: x + 14, y: y + 34, w: plate.w - 28, h: 24 },
+        state.factory ? hints.slice(0, 2) : hints,
+        { size: 20 },
+      );
     if (state.nearby)
-      ui.button(
+      drawButton(
+        ui,
         "practice-use",
         state.nearby,
-        { x, y: y - 44, w: footer, h: 36 },
+        { x: x + plate.w / 2 - 150, y: y - 48, w: 300, h: 40 },
         () => choose("use"),
+        { fontSize: 15 },
       );
   };
   ui.draw = () => {
@@ -406,15 +495,24 @@ export function createWrenProfileHud(
   };
   ui.scroll = (delta, x, y) => panel.scroll(delta, x, y);
   ui.draw = () => {
-    const width = Math.min(376, ui.width - 16);
-    ui.panel({ x: 8, y: 8, w: width, h: 60 });
-    ui.text("Wren · Offline test", 20, 14, 18, palette.text, width - 114);
-    ui.text(message, 20, 39, 14, palette.blue, width - 114);
-    ui.button(
+    const width = Math.min(396, ui.width - 16);
+    drawPlate(ui, { x: 8, y: 8, w: width, h: 58 });
+    drawText(ui, "Wren · Offline test", 22, 16, {
+      size: 18,
+      width: width - 120,
+    });
+    drawText(ui, message, 22, 40, {
+      size: 13,
+      color: failed ? palette.red : palette.muted,
+      width: width - 120,
+    });
+    drawButton(
+      ui,
       "profile-exit",
       failed ? "Retry" : "Exit",
-      { x: width - 84, y: 20, w: 80, h: 36 },
+      { x: width - 86, y: 19, w: 80, h: 36 },
       failed ? retry : exit,
+      { fontSize: 15 },
     );
     panel.draw();
   };
@@ -426,11 +524,11 @@ export function createWrenProfileHud(
     },
     failed() {
       failed = true;
-      message = "Couldn’t load the Wren";
+      message = "The Wren did not load";
       ui.invalidate();
     },
     ready() {
-      message = "Fixed deck view · F3 stats";
+      message = "Fixed deck view. F3 shows the readings.";
       panel.toggle();
     },
     dispose() {
