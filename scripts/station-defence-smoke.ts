@@ -100,16 +100,20 @@ export async function stationDefenceSmoke(
       .slice(2)
       .filter((line) => line.includes("|") || line.trim())
       .map((line) => line.split("|").map((v) => v.trim().replace(/"/g, "")));
-  /** The station's fields. Nobody keeps count of them before the first visit or hit. */
+  /** The station's fields. Nobody keeps count of them before the first visit or hit.
+   * `growsAtMs`: when the sector hit last starts to charge again. */
   const field = () =>
-    rows("SELECT ship_id, charge_hp, capacity_hp FROM shield_sector")
+    rows(
+      "SELECT ship_id, charge_hp, capacity_hp, recharge_at_micros FROM shield_sector",
+    )
       .filter(([id]) => id!.startsWith(`station:${STATION}/`))
       .reduce(
-        ({ charge, capacity }, [, hp, full]) => ({
+        ({ charge, capacity, growsAtMs }, [, hp, full, grows]) => ({
           charge: charge + Number(hp),
           capacity: capacity + Number(full),
+          growsAtMs: Math.max(growsAtMs, Number(grows) / 1e3),
         }),
-        { charge: 0, capacity: 0 },
+        { charge: 0, capacity: 0, growsAtMs: 0 },
       );
   const broken = () =>
     rows("SELECT station_id, kind, target_id FROM station_power_fault")
@@ -182,9 +186,19 @@ export async function stationDefenceSmoke(
       trace.distanceM > 28 && trace.distanceM < 36,
       `hit after ${trace.distanceM} m`,
     );
-    const { charge: left, capacity: full } = field();
+    const { charge: left, capacity: full, growsAtMs } = field(),
+      late = Date.now() - growsAtMs;
     assert(full > 0, "the station has no field");
-    assert(left < full, `the field lost nothing: ${left} of ${full}`);
+    // A hit always moves this time, however late the field is read.
+    assert(
+      growsAtMs > untouched.growsAtMs,
+      `the field took no hit: ${left} of ${full}, shot at ${trace.distanceM} m`,
+    );
+    // On a busy computer the field may have charged again before it is read.
+    assert(
+      left < full || late > 0,
+      `the field lost nothing: ${left} of ${full}, ${late} ms`,
+    );
     assert.deepEqual(broken(), []);
     // The flash on the field, for those who know the station.
     const flashes = (p: StationPlayer) =>

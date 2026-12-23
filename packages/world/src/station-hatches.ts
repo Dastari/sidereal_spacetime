@@ -330,13 +330,13 @@ function stepCycle(
   }
 }
 
-/** Free bodies of this system, in the station's frame. */
+/** Bodies outside in this system, in the station's frame. Near a ship they ride in its frame (eva.ts),
+ * and the next docked ship is near enough for that. */
 function bodiesNear(ctx: Context, host: Host) {
   const found: { body: Body; at: [number, number] }[] = [];
   for (const body of ctx.db.evaBody.iter())
     if (
       body.systemId === host.systemId &&
-      body.phase === "free" &&
       ctx.db.character.id.find(body.characterId)
     )
       found.push({ body, at: worldToStation(host, [body.x, body.y]) });
