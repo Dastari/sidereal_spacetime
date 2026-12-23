@@ -1,6 +1,7 @@
 """Write the guns and mounts as GLB files, near and far, and the list the game reads.
 
 blender -b --factory-startup -noaudio -P scripts/art_library/gun_kit/export.py -- OUT LIST.json
+The list goes to packages/render/src/gun-kit/gun-kit.json; run prettier on it afterwards.
 Each file has the nodes of the mount standard: `yaw` > `pitch` > `barrel` > `spin`, and the sockets at the top.
 TEXCOORD_0.x names the paint slot, (slot + 0.5) / 16; COLOR_0 is the shade. The same source gives the same bytes."""
 
