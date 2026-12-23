@@ -448,6 +448,8 @@ export interface WorldOptions {
           panels: ReadonlyMap<string, { state: string; light: string }>;
         }
       >;
+      /** `visible_ships_running_dark`: ships with their lamps out and their windows shut. */
+      runningDark?: () => ReadonlySet<string>;
     };
   };
   construction?: ConstructionRenderInput & { visitId?: string };
@@ -2360,6 +2362,8 @@ async function buildWorld(
       sharedShips?.exhaust?.(),
       undefined,
       sharedShips?.exteriorLogic?.(),
+      sharedShips?.runningDark?.(),
+      state.reducedMotion,
     );
     if (
       docks.update(

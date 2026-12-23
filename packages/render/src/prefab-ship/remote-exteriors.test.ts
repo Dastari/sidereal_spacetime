@@ -1045,3 +1045,69 @@ test("a coupled hull follows the rendered deck through rotation and releases to 
   remote.dispose();
   scene.dispose();
 });
+
+test("a ship that runs dark puts out its lamps for others and lights up again", async () => {
+  const scene = headless();
+  const store = fakeStore([
+    { id: "dark", x: 0, y: 0 },
+    { id: "lit", x: 20, y: 0 },
+  ]);
+  const remote = createRemoteShipExteriors(scene, store, {
+    localShipId: () => undefined,
+    load: (s, r) =>
+      loadRemoteExteriorPrototype(s, r, { standinComponents: true }),
+  });
+  await remote.settled();
+  const camera = new FreeCamera("camera", new Vector3(0, 60, 0), scene);
+  camera.getViewMatrix(true);
+  let now = 0;
+  const step = (dark: string[], ms: number) => {
+    now += ms;
+    remote.update(
+      { x: 0, y: 0 },
+      now,
+      camera,
+      8000,
+      undefined,
+      undefined,
+      undefined,
+      new Set(dark),
+    );
+  };
+  const out = (id: string) =>
+    scene
+      .getTransformNodeByName(`remote-ship-${id}`)!
+      .getChildMeshes()
+      // The hull itself waits for its doors. Only the twins matter here.
+      .filter((m) => m.metadata?.runningDark && m.isEnabled(false)).length;
+  step([], 0);
+  expect(out("dark")).toBe(0);
+  // It takes a moment, as the ship's own crew sees it.
+  step(["dark"], 100);
+  expect(out("dark")).toBe(0);
+  step(["dark"], 500);
+  expect(out("dark")).toBeGreaterThan(0);
+  expect(out("lit")).toBe(0);
+  step([], 1000);
+  expect(out("dark")).toBe(0);
+  remote.dispose();
+  // A ship that comes into view while dark is dark at once.
+  const late = createRemoteShipExteriors(scene, store, {
+    localShipId: () => undefined,
+    load: (s, r) =>
+      loadRemoteExteriorPrototype(s, r, { standinComponents: true }),
+  });
+  await late.settled();
+  late.update(
+    { x: 0, y: 0 },
+    now,
+    camera,
+    8000,
+    undefined,
+    undefined,
+    undefined,
+    new Set(["lit"]),
+  );
+  expect(out("lit")).toBeGreaterThan(0);
+  late.dispose();
+});

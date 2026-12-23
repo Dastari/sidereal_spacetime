@@ -487,6 +487,19 @@ export default function App({
       ),
     [],
   );
+  const runningDarkCache = useMemo(
+    () =>
+      createVersionedCache(
+        (conn: DbConnection | null) =>
+          new Set(
+            Array.from(
+              conn?.db.visibleShipsRunningDark.iter() ?? [],
+              (row) => row.shipId,
+            ),
+          ),
+      ),
+    [],
+  );
   const exteriorLogicCache = useMemo(
     () =>
       createVersionedCache((conn: DbConnection | null) =>
@@ -3076,6 +3089,13 @@ export default function App({
                       return remoteExhaustCache.get(
                         conn,
                         getDomainRevisions(conn).exhaust,
+                      );
+                    },
+                    runningDark: () => {
+                      const conn = connection.current;
+                      return runningDarkCache.get(
+                        conn,
+                        getDomainRevisions(conn).shipLogic,
                       );
                     },
                     exteriorLogic: () => {
