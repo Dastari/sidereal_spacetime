@@ -9,8 +9,8 @@ import { STATION_KIT_URLS } from "../station-kit/game-kit";
 import { createStationKit, readStationKitFile } from "../station-kit/kit-file";
 import { stationKitPieces } from "../station-kit/kit-pieces";
 import { createStationExteriors } from "./exterior";
-import { createStationGeometry } from "./geometry";
-import { joinStationGlows } from "./glow-cards";
+import { createStationGeometry, type StationGlow } from "./geometry";
+import { joinStationGlows, stationGlowCards } from "./glow-cards";
 import { createStationView } from "./station-view";
 
 const kit = createStationKit(
@@ -79,6 +79,25 @@ describe("cards from the kit", () => {
     expect(lines).toHaveLength(1);
     expect(size(lines[0]!.u)).toBeCloseTo(20, 2);
     expect(lines[0]!.at[0]).toBeCloseTo(10, 2);
+  });
+  it("lets the thin light line of a faction shine like a lamp", () => {
+    const power = (slot: StationGlow["slot"], width: number) =>
+      stationGlowCards(
+        [
+          {
+            slot,
+            row: 0,
+            round: false,
+            at: [0, 0, 0],
+            u: [2, 0, 0],
+            v: [0, 0, width / 2],
+          },
+        ],
+        () => [1, 1, 1],
+      )[8]!;
+    expect(power("emit_a", 0.036)).toBe(1);
+    expect(power("emit_b", 0.036)).toBeLessThan(0.7);
+    expect(power("emit_a", 0.01)).toBeLessThan(0.5);
   });
 });
 

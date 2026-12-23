@@ -5,13 +5,11 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import { Vector3, Matrix } from "@babylonjs/core/Maths/math.vector";
-import {
-  type InventoryDefinition,
-  REPAIR_STOCK_ITEM_IDS,
-} from "@sidereal/content/inventory";
+import type { InventoryDefinition } from "@sidereal/content/inventory";
+import { itemModel } from "@sidereal/content/item-models";
 import { crewArmorAssetUrl, crewArmorPart } from "@sidereal/content/crew-armor";
 import { crewWardrobeItem } from "@sidereal/content/crew-wardrobe";
-import { CREW_ITEMS, CREW_ITEM_CATALOG } from "@sidereal/content/crew-items";
+import { placeItemModel } from "./item-model-view";
 export type GroundItem = {
   id: string;
   definitionId: string;
@@ -28,9 +26,8 @@ export type GroundItem = {
 export type GroundItemLabel = GroundItem & { x: number; y: number };
 /** Runtime GLB drawn for a dropped item, or undefined for a label-only item. */
 export function groundItemMeshUrl(d: InventoryDefinition): string | undefined {
-  // Sealed refills and repair materials share the authored supply case. Their labels carry the exact inventory identity.
-  if (AMMO_ITEM_IDS.includes(d.id) || REPAIR_STOCK_ITEM_IDS.includes(d.id))
-    return "/assets/equipment/supply-crate.glb";
+  const model = itemModel(d);
+  if (model) return model.far;
   // Wardrobe armour shows its armour-v1 part; a folded uniform has no ground mesh (label only).
   if (d.wardrobeId) {
     const part = crewArmorPart(crewWardrobeItem(d.wardrobeId)?.part ?? "");
@@ -38,11 +35,6 @@ export function groundItemMeshUrl(d: InventoryDefinition): string | undefined {
   }
   // Owned r008 armour items keep their published component mesh.
   if (d.characterComponentId) return d.iconUrl!.replace(".png", ".glb");
-  // r001 handhelds (and the legacy definitions upgraded to them) show the same art as in hand.
-  const handheld = d.crewItemId
-    ? CREW_ITEMS.find((item) => item.id === d.crewItemId)
-    : undefined;
-  if (handheld) return CREW_ITEM_CATALOG.assetBase + handheld.files.lod1;
   return "/assets/equipment/" + d.assetId + ".glb";
 }
 const LABEL_OFFSET = new Vector3(0, 0.75, 0);
@@ -116,16 +108,22 @@ export function createGroundItems(scene: Scene, ship: TransformNode) {
               return;
             }
             owned.asset = asset;
-            asset.addAllToScene();
-            const placement = new TransformNode(
-              "ground-surface:" + row.id,
-              scene,
-            );
-            for (const node of asset.rootNodes) node.parent = placement;
-            // Fit the sealed case to the one- or two-cell inventory pack before grounding it.
-            if (AMMO_ITEM_IDS.includes(d.id))
-              placement.scaling.setAll(d.height > 1 ? 0.4 : 0.28);
-            if (d.pose) placement.rotation.x = Math.PI / 2;
+            const model = itemModel(d);
+            let placement: TransformNode;
+            if (model)
+              placement = placeItemModel(scene, asset, model, d.crewItemId);
+            else {
+              asset.addAllToScene();
+              placement = new TransformNode("item-model", scene);
+              for (const node of asset.rootNodes) node.parent = placement;
+            }
+            placement.name = "ground-surface:" + row.id;
+            const magazine = AMMO_ITEM_IDS.includes(d.id);
+            // Larger than the one in the gun, so that it can be seen on a deck.
+            if (magazine) placement.scaling.setAll(0.55);
+            // Anything with a grip lies on its side, and so does a magazine.
+            if (magazine || d.equipSlot === "hand")
+              placement.rotation.z = Math.PI / 2;
             for (const mesh of placement.getChildMeshes())
               mesh.computeWorldMatrix(true);
             const bounds = placement.getHierarchyBoundingVectors(true);

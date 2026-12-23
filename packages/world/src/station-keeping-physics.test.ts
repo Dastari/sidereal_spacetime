@@ -6,6 +6,7 @@ import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-cat
 import { compilePrefabFlight } from "@sidereal/sim/prefab-handling";
 import { PREFAB_FLIGHT_PROFILE } from "@sidereal/sim/prefab-flight";
 import type { SystemActuatorConsumption } from "@sidereal/sim/system-space";
+import { shownThrottles } from "./shown-figures";
 import { joinSharedSystem } from "./shared-world";
 import {
   stepSharedWorld,
@@ -92,7 +93,12 @@ function rig(supply: Supply = {}) {
     }
   };
   const ship = (n = 1) => f.db.shipWorldMotion.shipId.find("ship" + n);
-  const outputs = () => [...f.db.actuatorOutput.by_ship.filter("ship1")];
+  const outputs = () => {
+    const now = shownThrottles(f.db, "ship1");
+    return [...f.db.actuatorOutput.by_ship.filter("ship1")].map((row) => ({
+      throttle: now(row.actuatorId),
+    }));
+  };
   return { f, step, place, ship, burned, outputs };
 }
 const speed = (m: { vx: number; vy: number }) => Math.hypot(m.vx, m.vy);

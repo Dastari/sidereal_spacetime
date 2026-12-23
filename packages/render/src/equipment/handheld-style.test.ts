@@ -5,8 +5,9 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
-import { CREW_STUDY } from "@sidereal/content/crew-study";
+import { CREW_STUDY, studyItemKey } from "@sidereal/content/crew-study";
 import { CREW_ITEM_CATALOG, crewItem } from "@sidereal/content/crew-items";
+import { SHOCK_COLOR } from "@sidereal/content/weapon-feel";
 import { expect, test } from "vitest";
 import { handheldStyle, handheldPalette } from "./handheld-style";
 import { createVoxelItemVisual } from "./voxel-items";
@@ -26,6 +27,7 @@ test("all ranged prop families keep authored geometry and enamel bands across bo
         continue;
       const style = handheldStyle(item)!;
       expect(style, item.id).toBeDefined();
+      if (style.family === "arc") continue; // The stun gun keeps the colours of its own model.
       const study = CREW_STUDY.items["item." + item.id.replaceAll("-", "_")];
       for (const lod of ["lod0", "lod1"] as const) {
         const file = study.files[lod];
@@ -75,7 +77,7 @@ test("all ranged prop families keep authored geometry and enamel bands across bo
       }
       count++;
     }
-    expect(count).toBe(9);
+    expect(count).toBe(8);
   } finally {
     engine.dispose();
   }
@@ -90,5 +92,42 @@ test("explicit personal colours survive the style pass and unrelated tools keep 
     suit_secondary: handheldStyle(item)!.inset,
   });
   const authored = { emit: "#bcde7c" };
+  expect(handheldPalette(crewItem("stun-gun"), authored)).toBe(authored);
+  expect(handheldStyle(crewItem("stun-gun"))!.light).toBe(SHOCK_COLOR);
   expect(handheldPalette(crewItem("scanner"), authored)).toBe(authored);
+});
+
+test("an outfit colours only the shell and accents of a tool, and nothing of a medkit", () => {
+  const look = {
+    suit: "#7a2a40",
+    trim: "#c7ccd6",
+    accent: "#ff1050",
+    insignia: "#ffd24a",
+    light: "#ff5a70",
+    visor: "#ff5a70",
+  };
+  for (const id of ["multi-tool", "utility-cutter", "stun-gun"]) {
+    const own = studyItemPalette({}, crewItem(id)),
+      worn = studyItemPalette(look, crewItem(id));
+    expect(worn.suit_primary, id).toBe(look.suit);
+    expect(worn.accent, id).toBe(look.insignia);
+    for (const slot of [
+      "suit_secondary",
+      "dark",
+      "metal",
+      "glass",
+      "visor",
+      "emit",
+      "emit_b",
+    ])
+      expect(worn[slot], `${id} ${slot}`).toBe(own[slot]);
+  }
+  // Anyone must know a medkit at a glance, whatever suit holds it.
+  for (const id of ["medkit-ampoule", "medkit", "medkit-cuff"]) {
+    const worn = studyItemPalette(look, crewItem(id));
+    expect(worn, id).toMatchObject({
+      ...CREW_STUDY.items[studyItemKey(id)].palette,
+    });
+    expect(worn.suit_primary, id).toBe("#dcdad2");
+  }
 });

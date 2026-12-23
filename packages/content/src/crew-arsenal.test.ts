@@ -5,11 +5,13 @@ import {
   ARSENAL_CATALOGUES,
   ARSENAL_KITS,
   ARSENAL_PARTS,
+  arsenalMark,
   ARSENAL_WEARABLES,
   arsenalPackUrl,
 } from "./crew-arsenal";
 import { CREW_STUDY, crewStudyEquipment, crewStudyUrl } from "./crew-study";
 import { crewWardrobeItem, evaRating, evaSuitCheck } from "./crew-wardrobe";
+import { GEAR_SETS } from "./gear-sets";
 import { INVENTORY_DEFINITIONS } from "./inventory";
 import { INVENTORY_PHYSICAL_DEFINITIONS } from "./inventory-physical-definitions";
 
@@ -70,6 +72,21 @@ it("gives the four qualities of a piece the same weight and size", () => {
     const plain = crewWardrobeItem(w.id.replace(/-[a-z]+$/, "-common"))!;
     expect([w.massKg, w.grid], w.id).toEqual([plain.massKg, plain.grid]);
   }
+});
+
+it("names the four shapes of a piece Mk 1 to Mk 4, and never by quality", () => {
+  for (const [id, part] of Object.entries(ARSENAL_PARTS)) {
+    const mark = arsenalMark(part);
+    expect(mark === undefined, id).toBe(
+      /^(epic|legendary)$/.test(part.quality),
+    );
+    if (!mark) continue;
+    expect(part.label.endsWith(` ${mark}`), id).toBe(true);
+    expect(part.label, id).not.toMatch(/common|rare|superior/i);
+  }
+  const names = GEAR_SETS.map((set) => set.name);
+  expect(names).toContain("Cordon Mk 3 set");
+  expect(names.filter((n) => /(common|rare|superior)/i.test(n))).toEqual([]);
 });
 
 it("makes a set an EVA suit exactly when its helmet has a visor", () => {

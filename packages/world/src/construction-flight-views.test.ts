@@ -340,7 +340,8 @@ test("compiled physics rejection is owner-visible before admission; actuator mou
       constructionFlightDirty: {
         shipId: { find: () => (pending ? { shipId: "ship" } : undefined) },
       },
-      actuatorOutput: { id: { find: () => ({ throttle: 0.5 }) } },
+      shipEnginesShown: { shipId: { find: () => ({ percent: [50] }) } },
+      shipRunningOrder: { shipId: { find: () => ({ engines: ["device1"] }) } },
     },
   };
   expect(ownAuthoredFlightPhysics(ctx)[0]).toMatchObject({
