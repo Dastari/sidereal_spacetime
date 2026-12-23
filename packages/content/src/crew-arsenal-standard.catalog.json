@@ -4,7 +4,7 @@
   "parts": {
     "armor.back.anvil.common": {
       "slot": "back",
-      "label": "Anvil weight pack (common)",
+      "label": "Anvil weight pack Mk 1",
       "family": "anvil",
       "set": "anvil.common",
       "quality": "common",
@@ -33,7 +33,7 @@
     },
     "armor.back.anvil.rare": {
       "slot": "back",
-      "label": "Anvil weight pack (rare)",
+      "label": "Anvil weight pack Mk 3",
       "family": "anvil",
       "set": "anvil.rare",
       "quality": "rare",
@@ -63,7 +63,7 @@
     },
     "armor.back.anvil.superior": {
       "slot": "back",
-      "label": "Anvil weight pack (superior)",
+      "label": "Anvil weight pack Mk 4",
       "family": "anvil",
       "set": "anvil.superior",
       "quality": "superior",
@@ -94,7 +94,7 @@
     },
     "armor.back.anvil.uncommon": {
       "slot": "back",
-      "label": "Anvil weight pack (uncommon)",
+      "label": "Anvil weight pack Mk 2",
       "family": "anvil",
       "set": "anvil.uncommon",
       "quality": "uncommon",
@@ -124,7 +124,7 @@
     },
     "armor.back.beacon.common": {
       "slot": "back",
-      "label": "Beacon coil pack (common)",
+      "label": "Beacon coil pack Mk 1",
       "family": "beacon",
       "set": "beacon.common",
       "quality": "common",
@@ -153,7 +153,7 @@
     },
     "armor.back.beacon.rare": {
       "slot": "back",
-      "label": "Beacon coil pack (rare)",
+      "label": "Beacon coil pack Mk 3",
       "family": "beacon",
       "set": "beacon.rare",
       "quality": "rare",
@@ -184,7 +184,7 @@
     },
     "armor.back.beacon.superior": {
       "slot": "back",
-      "label": "Beacon coil pack (superior)",
+      "label": "Beacon coil pack Mk 4",
       "family": "beacon",
       "set": "beacon.superior",
       "quality": "superior",
@@ -215,7 +215,7 @@
     },
     "armor.back.beacon.uncommon": {
       "slot": "back",
-      "label": "Beacon coil pack (uncommon)",
+      "label": "Beacon coil pack Mk 2",
       "family": "beacon",
       "set": "beacon.uncommon",
       "quality": "uncommon",
@@ -246,7 +246,7 @@
     },
     "armor.back.bulwark.common": {
       "slot": "back",
-      "label": "Bulwark slab reactor (common)",
+      "label": "Bulwark slab reactor Mk 1",
       "family": "bulwark",
       "set": "bulwark.common",
       "quality": "common",
@@ -275,7 +275,7 @@
     },
     "armor.back.bulwark.rare": {
       "slot": "back",
-      "label": "Bulwark slab reactor (rare)",
+      "label": "Bulwark slab reactor Mk 3",
       "family": "bulwark",
       "set": "bulwark.rare",
       "quality": "rare",
@@ -306,7 +306,7 @@
     },
     "armor.back.bulwark.superior": {
       "slot": "back",
-      "label": "Bulwark slab reactor (superior)",
+      "label": "Bulwark slab reactor Mk 4",
       "family": "bulwark",
       "set": "bulwark.superior",
       "quality": "superior",
@@ -337,7 +337,7 @@
     },
     "armor.back.bulwark.uncommon": {
       "slot": "back",
-      "label": "Bulwark slab reactor (uncommon)",
+      "label": "Bulwark slab reactor Mk 2",
       "family": "bulwark",
       "set": "bulwark.uncommon",
       "quality": "uncommon",
@@ -367,7 +367,7 @@
     },
     "armor.back.carapace.common": {
       "slot": "back",
-      "label": "Carapace twin canisters (common)",
+      "label": "Carapace twin canisters Mk 1",
       "family": "carapace",
       "set": "carapace.common",
       "quality": "common",
@@ -396,7 +396,7 @@
     },
     "armor.back.carapace.rare": {
       "slot": "back",
-      "label": "Carapace twin canisters (rare)",
+      "label": "Carapace twin canisters Mk 3",
       "family": "carapace",
       "set": "carapace.rare",
       "quality": "rare",
@@ -427,7 +427,7 @@
     },
     "armor.back.carapace.superior": {
       "slot": "back",
-      "label": "Carapace twin canisters (superior)",
+      "label": "Carapace twin canisters Mk 4",
       "family": "carapace",
       "set": "carapace.superior",
       "quality": "superior",
@@ -458,7 +458,7 @@
     },
     "armor.back.carapace.uncommon": {
       "slot": "back",
-      "label": "Carapace twin canisters (uncommon)",
+      "label": "Carapace twin canisters Mk 2",
       "family": "carapace",
       "set": "carapace.uncommon",
       "quality": "uncommon",
@@ -488,7 +488,7 @@
     },
     "armor.back.cask.common": {
       "slot": "back",
-      "label": "Cask tank pack (common)",
+      "label": "Cask tank pack Mk 1",
       "family": "cask",
       "set": "cask.common",
       "quality": "common",
@@ -517,7 +517,7 @@
     },
     "armor.back.cask.rare": {
       "slot": "back",
-      "label": "Cask tank pack (rare)",
+      "label": "Cask tank pack Mk 3",
       "family": "cask",
       "set": "cask.rare",
       "quality": "rare",
@@ -547,7 +547,7 @@
     },
     "armor.back.cask.superior": {
       "slot": "back",
-      "label": "Cask tank pack (superior)",
+      "label": "Cask tank pack Mk 4",
       "family": "cask",
       "set": "cask.superior",
       "quality": "superior",
@@ -578,7 +578,7 @@
     },
     "armor.back.cask.uncommon": {
       "slot": "back",
-      "label": "Cask tank pack (uncommon)",
+      "label": "Cask tank pack Mk 2",
       "family": "cask",
       "set": "cask.uncommon",
       "quality": "uncommon",
@@ -608,7 +608,7 @@
     },
     "armor.back.hatch.common": {
       "slot": "back",
-      "label": "Hatch crane pack (common)",
+      "label": "Hatch crane pack Mk 1",
       "family": "hatch",
       "set": "hatch.common",
       "quality": "common",
@@ -636,7 +636,7 @@
     },
     "armor.back.hatch.rare": {
       "slot": "back",
-      "label": "Hatch crane pack (rare)",
+      "label": "Hatch crane pack Mk 3",
       "family": "hatch",
       "set": "hatch.rare",
       "quality": "rare",
@@ -666,7 +666,7 @@
     },
     "armor.back.hatch.superior": {
       "slot": "back",
-      "label": "Hatch crane pack (superior)",
+      "label": "Hatch crane pack Mk 4",
       "family": "hatch",
       "set": "hatch.superior",
       "quality": "superior",
@@ -697,7 +697,7 @@
     },
     "armor.back.hatch.uncommon": {
       "slot": "back",
-      "label": "Hatch crane pack (uncommon)",
+      "label": "Hatch crane pack Mk 2",
       "family": "hatch",
       "set": "hatch.uncommon",
       "quality": "uncommon",
@@ -727,7 +727,7 @@
     },
     "armor.back.kite.common": {
       "slot": "back",
-      "label": "Kite folded fins (common)",
+      "label": "Kite folded fins Mk 1",
       "family": "kite",
       "set": "kite.common",
       "quality": "common",
@@ -756,7 +756,7 @@
     },
     "armor.back.kite.rare": {
       "slot": "back",
-      "label": "Kite folded fins (rare)",
+      "label": "Kite folded fins Mk 3",
       "family": "kite",
       "set": "kite.rare",
       "quality": "rare",
@@ -786,7 +786,7 @@
     },
     "armor.back.kite.superior": {
       "slot": "back",
-      "label": "Kite folded fins (superior)",
+      "label": "Kite folded fins Mk 4",
       "family": "kite",
       "set": "kite.superior",
       "quality": "superior",
@@ -817,7 +817,7 @@
     },
     "armor.back.kite.uncommon": {
       "slot": "back",
-      "label": "Kite folded fins (uncommon)",
+      "label": "Kite folded fins Mk 2",
       "family": "kite",
       "set": "kite.uncommon",
       "quality": "uncommon",
@@ -847,7 +847,7 @@
     },
     "armor.back.skiff.common": {
       "slot": "back",
-      "label": "Skiff twin bottles (common)",
+      "label": "Skiff twin bottles Mk 1",
       "family": "skiff",
       "set": "skiff.common",
       "quality": "common",
@@ -876,7 +876,7 @@
     },
     "armor.back.skiff.rare": {
       "slot": "back",
-      "label": "Skiff twin bottles (rare)",
+      "label": "Skiff twin bottles Mk 3",
       "family": "skiff",
       "set": "skiff.rare",
       "quality": "rare",
@@ -906,7 +906,7 @@
     },
     "armor.back.skiff.superior": {
       "slot": "back",
-      "label": "Skiff twin bottles (superior)",
+      "label": "Skiff twin bottles Mk 4",
       "family": "skiff",
       "set": "skiff.superior",
       "quality": "superior",
@@ -937,7 +937,7 @@
     },
     "armor.back.skiff.uncommon": {
       "slot": "back",
-      "label": "Skiff twin bottles (uncommon)",
+      "label": "Skiff twin bottles Mk 2",
       "family": "skiff",
       "set": "skiff.uncommon",
       "quality": "uncommon",
@@ -967,7 +967,7 @@
     },
     "armor.back.strider.common": {
       "slot": "back",
-      "label": "Strider bedroll pack (common)",
+      "label": "Strider bedroll pack Mk 1",
       "family": "strider",
       "set": "strider.common",
       "quality": "common",
@@ -996,7 +996,7 @@
     },
     "armor.back.strider.rare": {
       "slot": "back",
-      "label": "Strider bedroll pack (rare)",
+      "label": "Strider bedroll pack Mk 3",
       "family": "strider",
       "set": "strider.rare",
       "quality": "rare",
@@ -1026,7 +1026,7 @@
     },
     "armor.back.strider.superior": {
       "slot": "back",
-      "label": "Strider bedroll pack (superior)",
+      "label": "Strider bedroll pack Mk 4",
       "family": "strider",
       "set": "strider.superior",
       "quality": "superior",
@@ -1057,7 +1057,7 @@
     },
     "armor.back.strider.uncommon": {
       "slot": "back",
-      "label": "Strider bedroll pack (uncommon)",
+      "label": "Strider bedroll pack Mk 2",
       "family": "strider",
       "set": "strider.uncommon",
       "quality": "uncommon",
@@ -1086,7 +1086,7 @@
     },
     "armor.chest.anvil.common": {
       "slot": "chest",
-      "label": "Anvil collar plate (common)",
+      "label": "Anvil collar plate Mk 1",
       "family": "anvil",
       "set": "anvil.common",
       "quality": "common",
@@ -1120,7 +1120,7 @@
     },
     "armor.chest.anvil.rare": {
       "slot": "chest",
-      "label": "Anvil collar plate (rare)",
+      "label": "Anvil collar plate Mk 3",
       "family": "anvil",
       "set": "anvil.rare",
       "quality": "rare",
@@ -1156,7 +1156,7 @@
     },
     "armor.chest.anvil.superior": {
       "slot": "chest",
-      "label": "Anvil collar plate (superior)",
+      "label": "Anvil collar plate Mk 4",
       "family": "anvil",
       "set": "anvil.superior",
       "quality": "superior",
@@ -1193,7 +1193,7 @@
     },
     "armor.chest.anvil.uncommon": {
       "slot": "chest",
-      "label": "Anvil collar plate (uncommon)",
+      "label": "Anvil collar plate Mk 2",
       "family": "anvil",
       "set": "anvil.uncommon",
       "quality": "uncommon",
@@ -1229,7 +1229,7 @@
     },
     "armor.chest.beacon.common": {
       "slot": "chest",
-      "label": "Beacon lamp vest (common)",
+      "label": "Beacon lamp vest Mk 1",
       "family": "beacon",
       "set": "beacon.common",
       "quality": "common",
@@ -1265,7 +1265,7 @@
     },
     "armor.chest.beacon.rare": {
       "slot": "chest",
-      "label": "Beacon lamp vest (rare)",
+      "label": "Beacon lamp vest Mk 3",
       "family": "beacon",
       "set": "beacon.rare",
       "quality": "rare",
@@ -1302,7 +1302,7 @@
     },
     "armor.chest.beacon.superior": {
       "slot": "chest",
-      "label": "Beacon lamp vest (superior)",
+      "label": "Beacon lamp vest Mk 4",
       "family": "beacon",
       "set": "beacon.superior",
       "quality": "superior",
@@ -1339,7 +1339,7 @@
     },
     "armor.chest.beacon.uncommon": {
       "slot": "chest",
-      "label": "Beacon lamp vest (uncommon)",
+      "label": "Beacon lamp vest Mk 2",
       "family": "beacon",
       "set": "beacon.uncommon",
       "quality": "uncommon",
@@ -1376,7 +1376,7 @@
     },
     "armor.chest.bulwark.common": {
       "slot": "chest",
-      "label": "Bulwark breast slabs (common)",
+      "label": "Bulwark breast slabs Mk 1",
       "family": "bulwark",
       "set": "bulwark.common",
       "quality": "common",
@@ -1411,7 +1411,7 @@
     },
     "armor.chest.bulwark.rare": {
       "slot": "chest",
-      "label": "Bulwark breast slabs (rare)",
+      "label": "Bulwark breast slabs Mk 3",
       "family": "bulwark",
       "set": "bulwark.rare",
       "quality": "rare",
@@ -1448,7 +1448,7 @@
     },
     "armor.chest.bulwark.superior": {
       "slot": "chest",
-      "label": "Bulwark breast slabs (superior)",
+      "label": "Bulwark breast slabs Mk 4",
       "family": "bulwark",
       "set": "bulwark.superior",
       "quality": "superior",
@@ -1485,7 +1485,7 @@
     },
     "armor.chest.bulwark.uncommon": {
       "slot": "chest",
-      "label": "Bulwark breast slabs (uncommon)",
+      "label": "Bulwark breast slabs Mk 2",
       "family": "bulwark",
       "set": "bulwark.uncommon",
       "quality": "uncommon",
@@ -1521,7 +1521,7 @@
     },
     "armor.chest.carapace.common": {
       "slot": "chest",
-      "label": "Carapace breastplate (common)",
+      "label": "Carapace breastplate Mk 1",
       "family": "carapace",
       "set": "carapace.common",
       "quality": "common",
@@ -1556,7 +1556,7 @@
     },
     "armor.chest.carapace.rare": {
       "slot": "chest",
-      "label": "Carapace breastplate (rare)",
+      "label": "Carapace breastplate Mk 3",
       "family": "carapace",
       "set": "carapace.rare",
       "quality": "rare",
@@ -1593,7 +1593,7 @@
     },
     "armor.chest.carapace.superior": {
       "slot": "chest",
-      "label": "Carapace breastplate (superior)",
+      "label": "Carapace breastplate Mk 4",
       "family": "carapace",
       "set": "carapace.superior",
       "quality": "superior",
@@ -1630,7 +1630,7 @@
     },
     "armor.chest.carapace.uncommon": {
       "slot": "chest",
-      "label": "Carapace breastplate (uncommon)",
+      "label": "Carapace breastplate Mk 2",
       "family": "carapace",
       "set": "carapace.uncommon",
       "quality": "uncommon",
@@ -1666,7 +1666,7 @@
     },
     "armor.chest.cask.common": {
       "slot": "chest",
-      "label": "Cask barrel plate (common)",
+      "label": "Cask barrel plate Mk 1",
       "family": "cask",
       "set": "cask.common",
       "quality": "common",
@@ -1701,7 +1701,7 @@
     },
     "armor.chest.cask.rare": {
       "slot": "chest",
-      "label": "Cask barrel plate (rare)",
+      "label": "Cask barrel plate Mk 3",
       "family": "cask",
       "set": "cask.rare",
       "quality": "rare",
@@ -1737,7 +1737,7 @@
     },
     "armor.chest.cask.superior": {
       "slot": "chest",
-      "label": "Cask barrel plate (superior)",
+      "label": "Cask barrel plate Mk 4",
       "family": "cask",
       "set": "cask.superior",
       "quality": "superior",
@@ -1774,7 +1774,7 @@
     },
     "armor.chest.cask.uncommon": {
       "slot": "chest",
-      "label": "Cask barrel plate (uncommon)",
+      "label": "Cask barrel plate Mk 2",
       "family": "cask",
       "set": "cask.uncommon",
       "quality": "uncommon",
@@ -1810,7 +1810,7 @@
     },
     "armor.chest.hatch.common": {
       "slot": "chest",
-      "label": "Hatch door plate (common)",
+      "label": "Hatch door plate Mk 1",
       "family": "hatch",
       "set": "hatch.common",
       "quality": "common",
@@ -1845,7 +1845,7 @@
     },
     "armor.chest.hatch.rare": {
       "slot": "chest",
-      "label": "Hatch door plate (rare)",
+      "label": "Hatch door plate Mk 3",
       "family": "hatch",
       "set": "hatch.rare",
       "quality": "rare",
@@ -1881,7 +1881,7 @@
     },
     "armor.chest.hatch.superior": {
       "slot": "chest",
-      "label": "Hatch door plate (superior)",
+      "label": "Hatch door plate Mk 4",
       "family": "hatch",
       "set": "hatch.superior",
       "quality": "superior",
@@ -1918,7 +1918,7 @@
     },
     "armor.chest.hatch.uncommon": {
       "slot": "chest",
-      "label": "Hatch door plate (uncommon)",
+      "label": "Hatch door plate Mk 2",
       "family": "hatch",
       "set": "hatch.uncommon",
       "quality": "uncommon",
@@ -1954,7 +1954,7 @@
     },
     "armor.chest.kite.common": {
       "slot": "chest",
-      "label": "Kite harness vest (common)",
+      "label": "Kite harness vest Mk 1",
       "family": "kite",
       "set": "kite.common",
       "quality": "common",
@@ -1989,7 +1989,7 @@
     },
     "armor.chest.kite.rare": {
       "slot": "chest",
-      "label": "Kite harness vest (rare)",
+      "label": "Kite harness vest Mk 3",
       "family": "kite",
       "set": "kite.rare",
       "quality": "rare",
@@ -2025,7 +2025,7 @@
     },
     "armor.chest.kite.superior": {
       "slot": "chest",
-      "label": "Kite harness vest (superior)",
+      "label": "Kite harness vest Mk 4",
       "family": "kite",
       "set": "kite.superior",
       "quality": "superior",
@@ -2062,7 +2062,7 @@
     },
     "armor.chest.kite.uncommon": {
       "slot": "chest",
-      "label": "Kite harness vest (uncommon)",
+      "label": "Kite harness vest Mk 2",
       "family": "kite",
       "set": "kite.uncommon",
       "quality": "uncommon",
@@ -2098,7 +2098,7 @@
     },
     "armor.chest.skiff.common": {
       "slot": "chest",
-      "label": "Skiff diver vest (common)",
+      "label": "Skiff diver vest Mk 1",
       "family": "skiff",
       "set": "skiff.common",
       "quality": "common",
@@ -2133,7 +2133,7 @@
     },
     "armor.chest.skiff.rare": {
       "slot": "chest",
-      "label": "Skiff diver vest (rare)",
+      "label": "Skiff diver vest Mk 3",
       "family": "skiff",
       "set": "skiff.rare",
       "quality": "rare",
@@ -2169,7 +2169,7 @@
     },
     "armor.chest.skiff.superior": {
       "slot": "chest",
-      "label": "Skiff diver vest (superior)",
+      "label": "Skiff diver vest Mk 4",
       "family": "skiff",
       "set": "skiff.superior",
       "quality": "superior",
@@ -2206,7 +2206,7 @@
     },
     "armor.chest.skiff.uncommon": {
       "slot": "chest",
-      "label": "Skiff diver vest (uncommon)",
+      "label": "Skiff diver vest Mk 2",
       "family": "skiff",
       "set": "skiff.uncommon",
       "quality": "uncommon",
@@ -2242,7 +2242,7 @@
     },
     "armor.chest.strider.common": {
       "slot": "chest",
-      "label": "Strider half vest (common)",
+      "label": "Strider half vest Mk 1",
       "family": "strider",
       "set": "strider.common",
       "quality": "common",
@@ -2277,7 +2277,7 @@
     },
     "armor.chest.strider.rare": {
       "slot": "chest",
-      "label": "Strider half vest (rare)",
+      "label": "Strider half vest Mk 3",
       "family": "strider",
       "set": "strider.rare",
       "quality": "rare",
@@ -2314,7 +2314,7 @@
     },
     "armor.chest.strider.superior": {
       "slot": "chest",
-      "label": "Strider half vest (superior)",
+      "label": "Strider half vest Mk 4",
       "family": "strider",
       "set": "strider.superior",
       "quality": "superior",
@@ -2351,7 +2351,7 @@
     },
     "armor.chest.strider.uncommon": {
       "slot": "chest",
-      "label": "Strider half vest (uncommon)",
+      "label": "Strider half vest Mk 2",
       "family": "strider",
       "set": "strider.uncommon",
       "quality": "uncommon",
@@ -2387,7 +2387,7 @@
     },
     "armor.helmet.anvil.common": {
       "slot": "helmet",
-      "label": "Anvil block helm (common)",
+      "label": "Anvil block helm Mk 1",
       "family": "anvil",
       "set": "anvil.common",
       "quality": "common",
@@ -2428,7 +2428,7 @@
     },
     "armor.helmet.anvil.rare": {
       "slot": "helmet",
-      "label": "Anvil block helm (rare)",
+      "label": "Anvil block helm Mk 3",
       "family": "anvil",
       "set": "anvil.rare",
       "quality": "rare",
@@ -2470,7 +2470,7 @@
     },
     "armor.helmet.anvil.superior": {
       "slot": "helmet",
-      "label": "Anvil block helm (superior)",
+      "label": "Anvil block helm Mk 4",
       "family": "anvil",
       "set": "anvil.superior",
       "quality": "superior",
@@ -2513,7 +2513,7 @@
     },
     "armor.helmet.anvil.uncommon": {
       "slot": "helmet",
-      "label": "Anvil block helm (uncommon)",
+      "label": "Anvil block helm Mk 2",
       "family": "anvil",
       "set": "anvil.uncommon",
       "quality": "uncommon",
@@ -2555,7 +2555,7 @@
     },
     "armor.helmet.beacon.common": {
       "slot": "helmet",
-      "label": "Beacon brim helmet (common)",
+      "label": "Beacon brim helmet Mk 1",
       "family": "beacon",
       "set": "beacon.common",
       "quality": "common",
@@ -2597,7 +2597,7 @@
     },
     "armor.helmet.beacon.rare": {
       "slot": "helmet",
-      "label": "Beacon brim helmet (rare)",
+      "label": "Beacon brim helmet Mk 3",
       "family": "beacon",
       "set": "beacon.rare",
       "quality": "rare",
@@ -2641,7 +2641,7 @@
     },
     "armor.helmet.beacon.superior": {
       "slot": "helmet",
-      "label": "Beacon brim helmet (superior)",
+      "label": "Beacon brim helmet Mk 4",
       "family": "beacon",
       "set": "beacon.superior",
       "quality": "superior",
@@ -2685,7 +2685,7 @@
     },
     "armor.helmet.beacon.uncommon": {
       "slot": "helmet",
-      "label": "Beacon brim helmet (uncommon)",
+      "label": "Beacon brim helmet Mk 2",
       "family": "beacon",
       "set": "beacon.uncommon",
       "quality": "uncommon",
@@ -2729,7 +2729,7 @@
     },
     "armor.helmet.bulwark.common": {
       "slot": "helmet",
-      "label": "Bulwark great helm (common)",
+      "label": "Bulwark great helm Mk 1",
       "family": "bulwark",
       "set": "bulwark.common",
       "quality": "common",
@@ -2771,7 +2771,7 @@
     },
     "armor.helmet.bulwark.rare": {
       "slot": "helmet",
-      "label": "Bulwark great helm (rare)",
+      "label": "Bulwark great helm Mk 3",
       "family": "bulwark",
       "set": "bulwark.rare",
       "quality": "rare",
@@ -2814,7 +2814,7 @@
     },
     "armor.helmet.bulwark.superior": {
       "slot": "helmet",
-      "label": "Bulwark great helm (superior)",
+      "label": "Bulwark great helm Mk 4",
       "family": "bulwark",
       "set": "bulwark.superior",
       "quality": "superior",
@@ -2858,7 +2858,7 @@
     },
     "armor.helmet.bulwark.uncommon": {
       "slot": "helmet",
-      "label": "Bulwark great helm (uncommon)",
+      "label": "Bulwark great helm Mk 2",
       "family": "bulwark",
       "set": "bulwark.uncommon",
       "quality": "uncommon",
@@ -2901,7 +2901,7 @@
     },
     "armor.helmet.carapace.common": {
       "slot": "helmet",
-      "label": "Carapace helmet (common)",
+      "label": "Carapace helmet Mk 1",
       "family": "carapace",
       "set": "carapace.common",
       "quality": "common",
@@ -2943,7 +2943,7 @@
     },
     "armor.helmet.carapace.rare": {
       "slot": "helmet",
-      "label": "Carapace helmet (rare)",
+      "label": "Carapace helmet Mk 3",
       "family": "carapace",
       "set": "carapace.rare",
       "quality": "rare",
@@ -2986,7 +2986,7 @@
     },
     "armor.helmet.carapace.superior": {
       "slot": "helmet",
-      "label": "Carapace helmet (superior)",
+      "label": "Carapace helmet Mk 4",
       "family": "carapace",
       "set": "carapace.superior",
       "quality": "superior",
@@ -3030,7 +3030,7 @@
     },
     "armor.helmet.carapace.uncommon": {
       "slot": "helmet",
-      "label": "Carapace helmet (uncommon)",
+      "label": "Carapace helmet Mk 2",
       "family": "carapace",
       "set": "carapace.uncommon",
       "quality": "uncommon",
@@ -3073,7 +3073,7 @@
     },
     "armor.helmet.cask.common": {
       "slot": "helmet",
-      "label": "Cask porthole helm (common)",
+      "label": "Cask porthole helm Mk 1",
       "family": "cask",
       "set": "cask.common",
       "quality": "common",
@@ -3115,7 +3115,7 @@
     },
     "armor.helmet.cask.rare": {
       "slot": "helmet",
-      "label": "Cask porthole helm (rare)",
+      "label": "Cask porthole helm Mk 3",
       "family": "cask",
       "set": "cask.rare",
       "quality": "rare",
@@ -3158,7 +3158,7 @@
     },
     "armor.helmet.cask.superior": {
       "slot": "helmet",
-      "label": "Cask porthole helm (superior)",
+      "label": "Cask porthole helm Mk 4",
       "family": "cask",
       "set": "cask.superior",
       "quality": "superior",
@@ -3202,7 +3202,7 @@
     },
     "armor.helmet.cask.uncommon": {
       "slot": "helmet",
-      "label": "Cask porthole helm (uncommon)",
+      "label": "Cask porthole helm Mk 2",
       "family": "cask",
       "set": "cask.uncommon",
       "quality": "uncommon",
@@ -3245,7 +3245,7 @@
     },
     "armor.helmet.hatch.common": {
       "slot": "helmet",
-      "label": "Hatch wedge guard (common)",
+      "label": "Hatch wedge guard Mk 1",
       "family": "hatch",
       "set": "hatch.common",
       "quality": "common",
@@ -3286,7 +3286,7 @@
     },
     "armor.helmet.hatch.rare": {
       "slot": "helmet",
-      "label": "Hatch wedge guard (rare)",
+      "label": "Hatch wedge guard Mk 3",
       "family": "hatch",
       "set": "hatch.rare",
       "quality": "rare",
@@ -3328,7 +3328,7 @@
     },
     "armor.helmet.hatch.superior": {
       "slot": "helmet",
-      "label": "Hatch wedge guard (superior)",
+      "label": "Hatch wedge guard Mk 4",
       "family": "hatch",
       "set": "hatch.superior",
       "quality": "superior",
@@ -3371,7 +3371,7 @@
     },
     "armor.helmet.hatch.uncommon": {
       "slot": "helmet",
-      "label": "Hatch wedge guard (uncommon)",
+      "label": "Hatch wedge guard Mk 2",
       "family": "hatch",
       "set": "hatch.uncommon",
       "quality": "uncommon",
@@ -3413,7 +3413,7 @@
     },
     "armor.helmet.kite.common": {
       "slot": "helmet",
-      "label": "Kite glider hood (common)",
+      "label": "Kite glider hood Mk 1",
       "family": "kite",
       "set": "kite.common",
       "quality": "common",
@@ -3455,7 +3455,7 @@
     },
     "armor.helmet.kite.rare": {
       "slot": "helmet",
-      "label": "Kite glider hood (rare)",
+      "label": "Kite glider hood Mk 3",
       "family": "kite",
       "set": "kite.rare",
       "quality": "rare",
@@ -3498,7 +3498,7 @@
     },
     "armor.helmet.kite.superior": {
       "slot": "helmet",
-      "label": "Kite glider hood (superior)",
+      "label": "Kite glider hood Mk 4",
       "family": "kite",
       "set": "kite.superior",
       "quality": "superior",
@@ -3542,7 +3542,7 @@
     },
     "armor.helmet.kite.uncommon": {
       "slot": "helmet",
-      "label": "Kite glider hood (uncommon)",
+      "label": "Kite glider hood Mk 2",
       "family": "kite",
       "set": "kite.uncommon",
       "quality": "uncommon",
@@ -3585,7 +3585,7 @@
     },
     "armor.helmet.skiff.common": {
       "slot": "helmet",
-      "label": "Skiff bubble cap (common)",
+      "label": "Skiff bubble cap Mk 1",
       "family": "skiff",
       "set": "skiff.common",
       "quality": "common",
@@ -3614,7 +3614,7 @@
     },
     "armor.helmet.skiff.rare": {
       "slot": "helmet",
-      "label": "Skiff bubble cap (rare)",
+      "label": "Skiff bubble cap Mk 3",
       "family": "skiff",
       "set": "skiff.rare",
       "quality": "rare",
@@ -3646,7 +3646,7 @@
     },
     "armor.helmet.skiff.superior": {
       "slot": "helmet",
-      "label": "Skiff bubble cap (superior)",
+      "label": "Skiff bubble cap Mk 4",
       "family": "skiff",
       "set": "skiff.superior",
       "quality": "superior",
@@ -3679,7 +3679,7 @@
     },
     "armor.helmet.skiff.uncommon": {
       "slot": "helmet",
-      "label": "Skiff bubble cap (uncommon)",
+      "label": "Skiff bubble cap Mk 2",
       "family": "skiff",
       "set": "skiff.uncommon",
       "quality": "uncommon",
@@ -3710,7 +3710,7 @@
     },
     "armor.helmet.strider.common": {
       "slot": "helmet",
-      "label": "Strider field cap (common)",
+      "label": "Strider field cap Mk 1",
       "family": "strider",
       "set": "strider.common",
       "quality": "common",
@@ -3741,7 +3741,7 @@
     },
     "armor.helmet.strider.rare": {
       "slot": "helmet",
-      "label": "Strider field cap (rare)",
+      "label": "Strider field cap Mk 3",
       "family": "strider",
       "set": "strider.rare",
       "quality": "rare",
@@ -3773,7 +3773,7 @@
     },
     "armor.helmet.strider.superior": {
       "slot": "helmet",
-      "label": "Strider field cap (superior)",
+      "label": "Strider field cap Mk 4",
       "family": "strider",
       "set": "strider.superior",
       "quality": "superior",
@@ -3806,7 +3806,7 @@
     },
     "armor.helmet.strider.uncommon": {
       "slot": "helmet",
-      "label": "Strider field cap (uncommon)",
+      "label": "Strider field cap Mk 2",
       "family": "strider",
       "set": "strider.uncommon",
       "quality": "uncommon",
@@ -3838,7 +3838,7 @@
     },
     "armor.legs.anvil.common": {
       "slot": "legs",
-      "label": "Anvil leg armour (common)",
+      "label": "Anvil leg armour Mk 1",
       "family": "anvil",
       "set": "anvil.common",
       "quality": "common",
@@ -3873,7 +3873,7 @@
     },
     "armor.legs.anvil.rare": {
       "slot": "legs",
-      "label": "Anvil leg armour (rare)",
+      "label": "Anvil leg armour Mk 3",
       "family": "anvil",
       "set": "anvil.rare",
       "quality": "rare",
@@ -3909,7 +3909,7 @@
     },
     "armor.legs.anvil.superior": {
       "slot": "legs",
-      "label": "Anvil leg armour (superior)",
+      "label": "Anvil leg armour Mk 4",
       "family": "anvil",
       "set": "anvil.superior",
       "quality": "superior",
@@ -3946,7 +3946,7 @@
     },
     "armor.legs.anvil.uncommon": {
       "slot": "legs",
-      "label": "Anvil leg armour (uncommon)",
+      "label": "Anvil leg armour Mk 2",
       "family": "anvil",
       "set": "anvil.uncommon",
       "quality": "uncommon",
@@ -3982,7 +3982,7 @@
     },
     "armor.legs.beacon.common": {
       "slot": "legs",
-      "label": "Beacon leg armour (common)",
+      "label": "Beacon leg armour Mk 1",
       "family": "beacon",
       "set": "beacon.common",
       "quality": "common",
@@ -4016,7 +4016,7 @@
     },
     "armor.legs.beacon.rare": {
       "slot": "legs",
-      "label": "Beacon leg armour (rare)",
+      "label": "Beacon leg armour Mk 3",
       "family": "beacon",
       "set": "beacon.rare",
       "quality": "rare",
@@ -4051,7 +4051,7 @@
     },
     "armor.legs.beacon.superior": {
       "slot": "legs",
-      "label": "Beacon leg armour (superior)",
+      "label": "Beacon leg armour Mk 4",
       "family": "beacon",
       "set": "beacon.superior",
       "quality": "superior",
@@ -4087,7 +4087,7 @@
     },
     "armor.legs.beacon.uncommon": {
       "slot": "legs",
-      "label": "Beacon leg armour (uncommon)",
+      "label": "Beacon leg armour Mk 2",
       "family": "beacon",
       "set": "beacon.uncommon",
       "quality": "uncommon",
@@ -4122,7 +4122,7 @@
     },
     "armor.legs.bulwark.common": {
       "slot": "legs",
-      "label": "Bulwark pillars (common)",
+      "label": "Bulwark pillars Mk 1",
       "family": "bulwark",
       "set": "bulwark.common",
       "quality": "common",
@@ -4157,7 +4157,7 @@
     },
     "armor.legs.bulwark.rare": {
       "slot": "legs",
-      "label": "Bulwark pillars (rare)",
+      "label": "Bulwark pillars Mk 3",
       "family": "bulwark",
       "set": "bulwark.rare",
       "quality": "rare",
@@ -4193,7 +4193,7 @@
     },
     "armor.legs.bulwark.superior": {
       "slot": "legs",
-      "label": "Bulwark pillars (superior)",
+      "label": "Bulwark pillars Mk 4",
       "family": "bulwark",
       "set": "bulwark.superior",
       "quality": "superior",
@@ -4230,7 +4230,7 @@
     },
     "armor.legs.bulwark.uncommon": {
       "slot": "legs",
-      "label": "Bulwark pillars (uncommon)",
+      "label": "Bulwark pillars Mk 2",
       "family": "bulwark",
       "set": "bulwark.uncommon",
       "quality": "uncommon",
@@ -4266,7 +4266,7 @@
     },
     "armor.legs.carapace.common": {
       "slot": "legs",
-      "label": "Carapace leg shells (common)",
+      "label": "Carapace leg shells Mk 1",
       "family": "carapace",
       "set": "carapace.common",
       "quality": "common",
@@ -4301,7 +4301,7 @@
     },
     "armor.legs.carapace.rare": {
       "slot": "legs",
-      "label": "Carapace leg shells (rare)",
+      "label": "Carapace leg shells Mk 3",
       "family": "carapace",
       "set": "carapace.rare",
       "quality": "rare",
@@ -4337,7 +4337,7 @@
     },
     "armor.legs.carapace.superior": {
       "slot": "legs",
-      "label": "Carapace leg shells (superior)",
+      "label": "Carapace leg shells Mk 4",
       "family": "carapace",
       "set": "carapace.superior",
       "quality": "superior",
@@ -4374,7 +4374,7 @@
     },
     "armor.legs.carapace.uncommon": {
       "slot": "legs",
-      "label": "Carapace leg shells (uncommon)",
+      "label": "Carapace leg shells Mk 2",
       "family": "carapace",
       "set": "carapace.uncommon",
       "quality": "uncommon",
@@ -4410,7 +4410,7 @@
     },
     "armor.legs.cask.common": {
       "slot": "legs",
-      "label": "Cask leg armour (common)",
+      "label": "Cask leg armour Mk 1",
       "family": "cask",
       "set": "cask.common",
       "quality": "common",
@@ -4445,7 +4445,7 @@
     },
     "armor.legs.cask.rare": {
       "slot": "legs",
-      "label": "Cask leg armour (rare)",
+      "label": "Cask leg armour Mk 3",
       "family": "cask",
       "set": "cask.rare",
       "quality": "rare",
@@ -4481,7 +4481,7 @@
     },
     "armor.legs.cask.superior": {
       "slot": "legs",
-      "label": "Cask leg armour (superior)",
+      "label": "Cask leg armour Mk 4",
       "family": "cask",
       "set": "cask.superior",
       "quality": "superior",
@@ -4518,7 +4518,7 @@
     },
     "armor.legs.cask.uncommon": {
       "slot": "legs",
-      "label": "Cask leg armour (uncommon)",
+      "label": "Cask leg armour Mk 2",
       "family": "cask",
       "set": "cask.uncommon",
       "quality": "uncommon",
@@ -4554,7 +4554,7 @@
     },
     "armor.legs.hatch.common": {
       "slot": "legs",
-      "label": "Hatch leg armour (common)",
+      "label": "Hatch leg armour Mk 1",
       "family": "hatch",
       "set": "hatch.common",
       "quality": "common",
@@ -4588,7 +4588,7 @@
     },
     "armor.legs.hatch.rare": {
       "slot": "legs",
-      "label": "Hatch leg armour (rare)",
+      "label": "Hatch leg armour Mk 3",
       "family": "hatch",
       "set": "hatch.rare",
       "quality": "rare",
@@ -4623,7 +4623,7 @@
     },
     "armor.legs.hatch.superior": {
       "slot": "legs",
-      "label": "Hatch leg armour (superior)",
+      "label": "Hatch leg armour Mk 4",
       "family": "hatch",
       "set": "hatch.superior",
       "quality": "superior",
@@ -4659,7 +4659,7 @@
     },
     "armor.legs.hatch.uncommon": {
       "slot": "legs",
-      "label": "Hatch leg armour (uncommon)",
+      "label": "Hatch leg armour Mk 2",
       "family": "hatch",
       "set": "hatch.uncommon",
       "quality": "uncommon",
@@ -4694,7 +4694,7 @@
     },
     "armor.legs.kite.common": {
       "slot": "legs",
-      "label": "Kite leg armour (common)",
+      "label": "Kite leg armour Mk 1",
       "family": "kite",
       "set": "kite.common",
       "quality": "common",
@@ -4728,7 +4728,7 @@
     },
     "armor.legs.kite.rare": {
       "slot": "legs",
-      "label": "Kite leg armour (rare)",
+      "label": "Kite leg armour Mk 3",
       "family": "kite",
       "set": "kite.rare",
       "quality": "rare",
@@ -4763,7 +4763,7 @@
     },
     "armor.legs.kite.superior": {
       "slot": "legs",
-      "label": "Kite leg armour (superior)",
+      "label": "Kite leg armour Mk 4",
       "family": "kite",
       "set": "kite.superior",
       "quality": "superior",
@@ -4799,7 +4799,7 @@
     },
     "armor.legs.kite.uncommon": {
       "slot": "legs",
-      "label": "Kite leg armour (uncommon)",
+      "label": "Kite leg armour Mk 2",
       "family": "kite",
       "set": "kite.uncommon",
       "quality": "uncommon",
@@ -4834,7 +4834,7 @@
     },
     "armor.legs.skiff.common": {
       "slot": "legs",
-      "label": "Skiff leg armour (common)",
+      "label": "Skiff leg armour Mk 1",
       "family": "skiff",
       "set": "skiff.common",
       "quality": "common",
@@ -4868,7 +4868,7 @@
     },
     "armor.legs.skiff.rare": {
       "slot": "legs",
-      "label": "Skiff leg armour (rare)",
+      "label": "Skiff leg armour Mk 3",
       "family": "skiff",
       "set": "skiff.rare",
       "quality": "rare",
@@ -4903,7 +4903,7 @@
     },
     "armor.legs.skiff.superior": {
       "slot": "legs",
-      "label": "Skiff leg armour (superior)",
+      "label": "Skiff leg armour Mk 4",
       "family": "skiff",
       "set": "skiff.superior",
       "quality": "superior",
@@ -4939,7 +4939,7 @@
     },
     "armor.legs.skiff.uncommon": {
       "slot": "legs",
-      "label": "Skiff leg armour (uncommon)",
+      "label": "Skiff leg armour Mk 2",
       "family": "skiff",
       "set": "skiff.uncommon",
       "quality": "uncommon",
@@ -4974,7 +4974,7 @@
     },
     "armor.legs.strider.common": {
       "slot": "legs",
-      "label": "Strider trousers (common)",
+      "label": "Strider trousers Mk 1",
       "family": "strider",
       "set": "strider.common",
       "quality": "common",
@@ -5008,7 +5008,7 @@
     },
     "armor.legs.strider.rare": {
       "slot": "legs",
-      "label": "Strider trousers (rare)",
+      "label": "Strider trousers Mk 3",
       "family": "strider",
       "set": "strider.rare",
       "quality": "rare",
@@ -5043,7 +5043,7 @@
     },
     "armor.legs.strider.superior": {
       "slot": "legs",
-      "label": "Strider trousers (superior)",
+      "label": "Strider trousers Mk 4",
       "family": "strider",
       "set": "strider.superior",
       "quality": "superior",
@@ -5079,7 +5079,7 @@
     },
     "armor.legs.strider.uncommon": {
       "slot": "legs",
-      "label": "Strider trousers (uncommon)",
+      "label": "Strider trousers Mk 2",
       "family": "strider",
       "set": "strider.uncommon",
       "quality": "uncommon",
@@ -5114,7 +5114,7 @@
     },
     "armor.shoulders.anvil.common": {
       "slot": "shoulders",
-      "label": "Anvil block pads (common)",
+      "label": "Anvil block pads Mk 1",
       "family": "anvil",
       "set": "anvil.common",
       "quality": "common",
@@ -5145,7 +5145,7 @@
     },
     "armor.shoulders.anvil.rare": {
       "slot": "shoulders",
-      "label": "Anvil block pads (rare)",
+      "label": "Anvil block pads Mk 3",
       "family": "anvil",
       "set": "anvil.rare",
       "quality": "rare",
@@ -5178,7 +5178,7 @@
     },
     "armor.shoulders.anvil.superior": {
       "slot": "shoulders",
-      "label": "Anvil block pads (superior)",
+      "label": "Anvil block pads Mk 4",
       "family": "anvil",
       "set": "anvil.superior",
       "quality": "superior",
@@ -5212,7 +5212,7 @@
     },
     "armor.shoulders.anvil.uncommon": {
       "slot": "shoulders",
-      "label": "Anvil block pads (uncommon)",
+      "label": "Anvil block pads Mk 2",
       "family": "anvil",
       "set": "anvil.uncommon",
       "quality": "uncommon",
@@ -5245,7 +5245,7 @@
     },
     "armor.shoulders.beacon.common": {
       "slot": "shoulders",
-      "label": "Beacon barrel pads (common)",
+      "label": "Beacon barrel pads Mk 1",
       "family": "beacon",
       "set": "beacon.common",
       "quality": "common",
@@ -5277,7 +5277,7 @@
     },
     "armor.shoulders.beacon.rare": {
       "slot": "shoulders",
-      "label": "Beacon barrel pads (rare)",
+      "label": "Beacon barrel pads Mk 3",
       "family": "beacon",
       "set": "beacon.rare",
       "quality": "rare",
@@ -5310,7 +5310,7 @@
     },
     "armor.shoulders.beacon.superior": {
       "slot": "shoulders",
-      "label": "Beacon barrel pads (superior)",
+      "label": "Beacon barrel pads Mk 4",
       "family": "beacon",
       "set": "beacon.superior",
       "quality": "superior",
@@ -5345,7 +5345,7 @@
     },
     "armor.shoulders.beacon.uncommon": {
       "slot": "shoulders",
-      "label": "Beacon barrel pads (uncommon)",
+      "label": "Beacon barrel pads Mk 2",
       "family": "beacon",
       "set": "beacon.uncommon",
       "quality": "uncommon",
@@ -5378,7 +5378,7 @@
     },
     "armor.shoulders.bulwark.common": {
       "slot": "shoulders",
-      "label": "Bulwark tower slabs (common)",
+      "label": "Bulwark tower slabs Mk 1",
       "family": "bulwark",
       "set": "bulwark.common",
       "quality": "common",
@@ -5412,7 +5412,7 @@
     },
     "armor.shoulders.bulwark.rare": {
       "slot": "shoulders",
-      "label": "Bulwark tower slabs (rare)",
+      "label": "Bulwark tower slabs Mk 3",
       "family": "bulwark",
       "set": "bulwark.rare",
       "quality": "rare",
@@ -5447,7 +5447,7 @@
     },
     "armor.shoulders.bulwark.superior": {
       "slot": "shoulders",
-      "label": "Bulwark tower slabs (superior)",
+      "label": "Bulwark tower slabs Mk 4",
       "family": "bulwark",
       "set": "bulwark.superior",
       "quality": "superior",
@@ -5483,7 +5483,7 @@
     },
     "armor.shoulders.bulwark.uncommon": {
       "slot": "shoulders",
-      "label": "Bulwark tower slabs (uncommon)",
+      "label": "Bulwark tower slabs Mk 2",
       "family": "bulwark",
       "set": "bulwark.uncommon",
       "quality": "uncommon",
@@ -5518,7 +5518,7 @@
     },
     "armor.shoulders.carapace.common": {
       "slot": "shoulders",
-      "label": "Carapace dome pads (common)",
+      "label": "Carapace dome pads Mk 1",
       "family": "carapace",
       "set": "carapace.common",
       "quality": "common",
@@ -5550,7 +5550,7 @@
     },
     "armor.shoulders.carapace.rare": {
       "slot": "shoulders",
-      "label": "Carapace dome pads (rare)",
+      "label": "Carapace dome pads Mk 3",
       "family": "carapace",
       "set": "carapace.rare",
       "quality": "rare",
@@ -5584,7 +5584,7 @@
     },
     "armor.shoulders.carapace.superior": {
       "slot": "shoulders",
-      "label": "Carapace dome pads (superior)",
+      "label": "Carapace dome pads Mk 4",
       "family": "carapace",
       "set": "carapace.superior",
       "quality": "superior",
@@ -5619,7 +5619,7 @@
     },
     "armor.shoulders.carapace.uncommon": {
       "slot": "shoulders",
-      "label": "Carapace dome pads (uncommon)",
+      "label": "Carapace dome pads Mk 2",
       "family": "carapace",
       "set": "carapace.uncommon",
       "quality": "uncommon",
@@ -5652,7 +5652,7 @@
     },
     "armor.shoulders.cask.common": {
       "slot": "shoulders",
-      "label": "Cask ball pads (common)",
+      "label": "Cask ball pads Mk 1",
       "family": "cask",
       "set": "cask.common",
       "quality": "common",
@@ -5684,7 +5684,7 @@
     },
     "armor.shoulders.cask.rare": {
       "slot": "shoulders",
-      "label": "Cask ball pads (rare)",
+      "label": "Cask ball pads Mk 3",
       "family": "cask",
       "set": "cask.rare",
       "quality": "rare",
@@ -5717,7 +5717,7 @@
     },
     "armor.shoulders.cask.superior": {
       "slot": "shoulders",
-      "label": "Cask ball pads (superior)",
+      "label": "Cask ball pads Mk 4",
       "family": "cask",
       "set": "cask.superior",
       "quality": "superior",
@@ -5751,7 +5751,7 @@
     },
     "armor.shoulders.cask.uncommon": {
       "slot": "shoulders",
-      "label": "Cask ball pads (uncommon)",
+      "label": "Cask ball pads Mk 2",
       "family": "cask",
       "set": "cask.uncommon",
       "quality": "uncommon",
@@ -5784,7 +5784,7 @@
     },
     "armor.shoulders.hatch.common": {
       "slot": "shoulders",
-      "label": "Hatch rail pads (common)",
+      "label": "Hatch rail pads Mk 1",
       "family": "hatch",
       "set": "hatch.common",
       "quality": "common",
@@ -5817,7 +5817,7 @@
     },
     "armor.shoulders.hatch.rare": {
       "slot": "shoulders",
-      "label": "Hatch rail pads (rare)",
+      "label": "Hatch rail pads Mk 3",
       "family": "hatch",
       "set": "hatch.rare",
       "quality": "rare",
@@ -5851,7 +5851,7 @@
     },
     "armor.shoulders.hatch.superior": {
       "slot": "shoulders",
-      "label": "Hatch rail pads (superior)",
+      "label": "Hatch rail pads Mk 4",
       "family": "hatch",
       "set": "hatch.superior",
       "quality": "superior",
@@ -5886,7 +5886,7 @@
     },
     "armor.shoulders.hatch.uncommon": {
       "slot": "shoulders",
-      "label": "Hatch rail pads (uncommon)",
+      "label": "Hatch rail pads Mk 2",
       "family": "hatch",
       "set": "hatch.uncommon",
       "quality": "uncommon",
@@ -5920,7 +5920,7 @@
     },
     "armor.shoulders.kite.common": {
       "slot": "shoulders",
-      "label": "Kite half-moon pads (common)",
+      "label": "Kite half-moon pads Mk 1",
       "family": "kite",
       "set": "kite.common",
       "quality": "common",
@@ -5952,7 +5952,7 @@
     },
     "armor.shoulders.kite.rare": {
       "slot": "shoulders",
-      "label": "Kite half-moon pads (rare)",
+      "label": "Kite half-moon pads Mk 3",
       "family": "kite",
       "set": "kite.rare",
       "quality": "rare",
@@ -5985,7 +5985,7 @@
     },
     "armor.shoulders.kite.superior": {
       "slot": "shoulders",
-      "label": "Kite half-moon pads (superior)",
+      "label": "Kite half-moon pads Mk 4",
       "family": "kite",
       "set": "kite.superior",
       "quality": "superior",
@@ -6019,7 +6019,7 @@
     },
     "armor.shoulders.kite.uncommon": {
       "slot": "shoulders",
-      "label": "Kite half-moon pads (uncommon)",
+      "label": "Kite half-moon pads Mk 2",
       "family": "kite",
       "set": "kite.uncommon",
       "quality": "uncommon",
@@ -6052,7 +6052,7 @@
     },
     "armor.shoulders.skiff.common": {
       "slot": "shoulders",
-      "label": "Skiff fin pads (common)",
+      "label": "Skiff fin pads Mk 1",
       "family": "skiff",
       "set": "skiff.common",
       "quality": "common",
@@ -6084,7 +6084,7 @@
     },
     "armor.shoulders.skiff.rare": {
       "slot": "shoulders",
-      "label": "Skiff fin pads (rare)",
+      "label": "Skiff fin pads Mk 3",
       "family": "skiff",
       "set": "skiff.rare",
       "quality": "rare",
@@ -6117,7 +6117,7 @@
     },
     "armor.shoulders.skiff.superior": {
       "slot": "shoulders",
-      "label": "Skiff fin pads (superior)",
+      "label": "Skiff fin pads Mk 4",
       "family": "skiff",
       "set": "skiff.superior",
       "quality": "superior",
@@ -6151,7 +6151,7 @@
     },
     "armor.shoulders.skiff.uncommon": {
       "slot": "shoulders",
-      "label": "Skiff fin pads (uncommon)",
+      "label": "Skiff fin pads Mk 2",
       "family": "skiff",
       "set": "skiff.uncommon",
       "quality": "uncommon",
@@ -6184,7 +6184,7 @@
     },
     "armor.shoulders.strider.common": {
       "slot": "shoulders",
-      "label": "Strider swept guards (common)",
+      "label": "Strider swept guards Mk 1",
       "family": "strider",
       "set": "strider.common",
       "quality": "common",
@@ -6216,7 +6216,7 @@
     },
     "armor.shoulders.strider.rare": {
       "slot": "shoulders",
-      "label": "Strider swept guards (rare)",
+      "label": "Strider swept guards Mk 3",
       "family": "strider",
       "set": "strider.rare",
       "quality": "rare",
@@ -6249,7 +6249,7 @@
     },
     "armor.shoulders.strider.superior": {
       "slot": "shoulders",
-      "label": "Strider swept guards (superior)",
+      "label": "Strider swept guards Mk 4",
       "family": "strider",
       "set": "strider.superior",
       "quality": "superior",
@@ -6284,7 +6284,7 @@
     },
     "armor.shoulders.strider.uncommon": {
       "slot": "shoulders",
-      "label": "Strider swept guards (uncommon)",
+      "label": "Strider swept guards Mk 2",
       "family": "strider",
       "set": "strider.uncommon",
       "quality": "uncommon",
@@ -6317,7 +6317,7 @@
     },
     "belt.anvil.common": {
       "slot": "belt",
-      "label": "Anvil belt (common)",
+      "label": "Anvil belt Mk 1",
       "family": "anvil",
       "set": "anvil.common",
       "quality": "common",
@@ -6350,7 +6350,7 @@
     },
     "belt.anvil.rare": {
       "slot": "belt",
-      "label": "Anvil belt (rare)",
+      "label": "Anvil belt Mk 3",
       "family": "anvil",
       "set": "anvil.rare",
       "quality": "rare",
@@ -6385,7 +6385,7 @@
     },
     "belt.anvil.superior": {
       "slot": "belt",
-      "label": "Anvil belt (superior)",
+      "label": "Anvil belt Mk 4",
       "family": "anvil",
       "set": "anvil.superior",
       "quality": "superior",
@@ -6421,7 +6421,7 @@
     },
     "belt.anvil.uncommon": {
       "slot": "belt",
-      "label": "Anvil belt (uncommon)",
+      "label": "Anvil belt Mk 2",
       "family": "anvil",
       "set": "anvil.uncommon",
       "quality": "uncommon",
@@ -6456,7 +6456,7 @@
     },
     "belt.beacon.common": {
       "slot": "belt",
-      "label": "Beacon belt (common)",
+      "label": "Beacon belt Mk 1",
       "family": "beacon",
       "set": "beacon.common",
       "quality": "common",
@@ -6489,7 +6489,7 @@
     },
     "belt.beacon.rare": {
       "slot": "belt",
-      "label": "Beacon belt (rare)",
+      "label": "Beacon belt Mk 3",
       "family": "beacon",
       "set": "beacon.rare",
       "quality": "rare",
@@ -6524,7 +6524,7 @@
     },
     "belt.beacon.superior": {
       "slot": "belt",
-      "label": "Beacon belt (superior)",
+      "label": "Beacon belt Mk 4",
       "family": "beacon",
       "set": "beacon.superior",
       "quality": "superior",
@@ -6560,7 +6560,7 @@
     },
     "belt.beacon.uncommon": {
       "slot": "belt",
-      "label": "Beacon belt (uncommon)",
+      "label": "Beacon belt Mk 2",
       "family": "beacon",
       "set": "beacon.uncommon",
       "quality": "uncommon",
@@ -6595,7 +6595,7 @@
     },
     "belt.bulwark.common": {
       "slot": "belt",
-      "label": "Bulwark girdle (common)",
+      "label": "Bulwark girdle Mk 1",
       "family": "bulwark",
       "set": "bulwark.common",
       "quality": "common",
@@ -6628,7 +6628,7 @@
     },
     "belt.bulwark.rare": {
       "slot": "belt",
-      "label": "Bulwark girdle (rare)",
+      "label": "Bulwark girdle Mk 3",
       "family": "bulwark",
       "set": "bulwark.rare",
       "quality": "rare",
@@ -6662,7 +6662,7 @@
     },
     "belt.bulwark.superior": {
       "slot": "belt",
-      "label": "Bulwark girdle (superior)",
+      "label": "Bulwark girdle Mk 4",
       "family": "bulwark",
       "set": "bulwark.superior",
       "quality": "superior",
@@ -6697,7 +6697,7 @@
     },
     "belt.bulwark.uncommon": {
       "slot": "belt",
-      "label": "Bulwark girdle (uncommon)",
+      "label": "Bulwark girdle Mk 2",
       "family": "bulwark",
       "set": "bulwark.uncommon",
       "quality": "uncommon",
@@ -6731,7 +6731,7 @@
     },
     "belt.carapace.common": {
       "slot": "belt",
-      "label": "Carapace belt (common)",
+      "label": "Carapace belt Mk 1",
       "family": "carapace",
       "set": "carapace.common",
       "quality": "common",
@@ -6765,7 +6765,7 @@
     },
     "belt.carapace.rare": {
       "slot": "belt",
-      "label": "Carapace belt (rare)",
+      "label": "Carapace belt Mk 3",
       "family": "carapace",
       "set": "carapace.rare",
       "quality": "rare",
@@ -6800,7 +6800,7 @@
     },
     "belt.carapace.superior": {
       "slot": "belt",
-      "label": "Carapace belt (superior)",
+      "label": "Carapace belt Mk 4",
       "family": "carapace",
       "set": "carapace.superior",
       "quality": "superior",
@@ -6836,7 +6836,7 @@
     },
     "belt.carapace.uncommon": {
       "slot": "belt",
-      "label": "Carapace belt (uncommon)",
+      "label": "Carapace belt Mk 2",
       "family": "carapace",
       "set": "carapace.uncommon",
       "quality": "uncommon",
@@ -6870,7 +6870,7 @@
     },
     "belt.cask.common": {
       "slot": "belt",
-      "label": "Cask belt (common)",
+      "label": "Cask belt Mk 1",
       "family": "cask",
       "set": "cask.common",
       "quality": "common",
@@ -6903,7 +6903,7 @@
     },
     "belt.cask.rare": {
       "slot": "belt",
-      "label": "Cask belt (rare)",
+      "label": "Cask belt Mk 3",
       "family": "cask",
       "set": "cask.rare",
       "quality": "rare",
@@ -6938,7 +6938,7 @@
     },
     "belt.cask.superior": {
       "slot": "belt",
-      "label": "Cask belt (superior)",
+      "label": "Cask belt Mk 4",
       "family": "cask",
       "set": "cask.superior",
       "quality": "superior",
@@ -6974,7 +6974,7 @@
     },
     "belt.cask.uncommon": {
       "slot": "belt",
-      "label": "Cask belt (uncommon)",
+      "label": "Cask belt Mk 2",
       "family": "cask",
       "set": "cask.uncommon",
       "quality": "uncommon",
@@ -7009,7 +7009,7 @@
     },
     "belt.hatch.common": {
       "slot": "belt",
-      "label": "Hatch belt (common)",
+      "label": "Hatch belt Mk 1",
       "family": "hatch",
       "set": "hatch.common",
       "quality": "common",
@@ -7042,7 +7042,7 @@
     },
     "belt.hatch.rare": {
       "slot": "belt",
-      "label": "Hatch belt (rare)",
+      "label": "Hatch belt Mk 3",
       "family": "hatch",
       "set": "hatch.rare",
       "quality": "rare",
@@ -7077,7 +7077,7 @@
     },
     "belt.hatch.superior": {
       "slot": "belt",
-      "label": "Hatch belt (superior)",
+      "label": "Hatch belt Mk 4",
       "family": "hatch",
       "set": "hatch.superior",
       "quality": "superior",
@@ -7113,7 +7113,7 @@
     },
     "belt.hatch.uncommon": {
       "slot": "belt",
-      "label": "Hatch belt (uncommon)",
+      "label": "Hatch belt Mk 2",
       "family": "hatch",
       "set": "hatch.uncommon",
       "quality": "uncommon",
@@ -7148,7 +7148,7 @@
     },
     "belt.kite.common": {
       "slot": "belt",
-      "label": "Kite belt (common)",
+      "label": "Kite belt Mk 1",
       "family": "kite",
       "set": "kite.common",
       "quality": "common",
@@ -7181,7 +7181,7 @@
     },
     "belt.kite.rare": {
       "slot": "belt",
-      "label": "Kite belt (rare)",
+      "label": "Kite belt Mk 3",
       "family": "kite",
       "set": "kite.rare",
       "quality": "rare",
@@ -7216,7 +7216,7 @@
     },
     "belt.kite.superior": {
       "slot": "belt",
-      "label": "Kite belt (superior)",
+      "label": "Kite belt Mk 4",
       "family": "kite",
       "set": "kite.superior",
       "quality": "superior",
@@ -7252,7 +7252,7 @@
     },
     "belt.kite.uncommon": {
       "slot": "belt",
-      "label": "Kite belt (uncommon)",
+      "label": "Kite belt Mk 2",
       "family": "kite",
       "set": "kite.uncommon",
       "quality": "uncommon",
@@ -7287,7 +7287,7 @@
     },
     "belt.skiff.common": {
       "slot": "belt",
-      "label": "Skiff belt (common)",
+      "label": "Skiff belt Mk 1",
       "family": "skiff",
       "set": "skiff.common",
       "quality": "common",
@@ -7320,7 +7320,7 @@
     },
     "belt.skiff.rare": {
       "slot": "belt",
-      "label": "Skiff belt (rare)",
+      "label": "Skiff belt Mk 3",
       "family": "skiff",
       "set": "skiff.rare",
       "quality": "rare",
@@ -7355,7 +7355,7 @@
     },
     "belt.skiff.superior": {
       "slot": "belt",
-      "label": "Skiff belt (superior)",
+      "label": "Skiff belt Mk 4",
       "family": "skiff",
       "set": "skiff.superior",
       "quality": "superior",
@@ -7391,7 +7391,7 @@
     },
     "belt.skiff.uncommon": {
       "slot": "belt",
-      "label": "Skiff belt (uncommon)",
+      "label": "Skiff belt Mk 2",
       "family": "skiff",
       "set": "skiff.uncommon",
       "quality": "uncommon",
@@ -7426,7 +7426,7 @@
     },
     "belt.strider.common": {
       "slot": "belt",
-      "label": "Strider sling belt (common)",
+      "label": "Strider sling belt Mk 1",
       "family": "strider",
       "set": "strider.common",
       "quality": "common",
@@ -7460,7 +7460,7 @@
     },
     "belt.strider.rare": {
       "slot": "belt",
-      "label": "Strider sling belt (rare)",
+      "label": "Strider sling belt Mk 3",
       "family": "strider",
       "set": "strider.rare",
       "quality": "rare",
@@ -7495,7 +7495,7 @@
     },
     "belt.strider.superior": {
       "slot": "belt",
-      "label": "Strider sling belt (superior)",
+      "label": "Strider sling belt Mk 4",
       "family": "strider",
       "set": "strider.superior",
       "quality": "superior",
@@ -7531,7 +7531,7 @@
     },
     "belt.strider.uncommon": {
       "slot": "belt",
-      "label": "Strider sling belt (uncommon)",
+      "label": "Strider sling belt Mk 2",
       "family": "strider",
       "set": "strider.uncommon",
       "quality": "uncommon",
@@ -7566,7 +7566,7 @@
     },
     "boots.anvil.common": {
       "slot": "boots",
-      "label": "Anvil boots (common)",
+      "label": "Anvil boots Mk 1",
       "family": "anvil",
       "set": "anvil.common",
       "quality": "common",
@@ -7598,7 +7598,7 @@
     },
     "boots.anvil.rare": {
       "slot": "boots",
-      "label": "Anvil boots (rare)",
+      "label": "Anvil boots Mk 3",
       "family": "anvil",
       "set": "anvil.rare",
       "quality": "rare",
@@ -7632,7 +7632,7 @@
     },
     "boots.anvil.superior": {
       "slot": "boots",
-      "label": "Anvil boots (superior)",
+      "label": "Anvil boots Mk 4",
       "family": "anvil",
       "set": "anvil.superior",
       "quality": "superior",
@@ -7667,7 +7667,7 @@
     },
     "boots.anvil.uncommon": {
       "slot": "boots",
-      "label": "Anvil boots (uncommon)",
+      "label": "Anvil boots Mk 2",
       "family": "anvil",
       "set": "anvil.uncommon",
       "quality": "uncommon",
@@ -7701,7 +7701,7 @@
     },
     "boots.beacon.common": {
       "slot": "boots",
-      "label": "Beacon boots (common)",
+      "label": "Beacon boots Mk 1",
       "family": "beacon",
       "set": "beacon.common",
       "quality": "common",
@@ -7733,7 +7733,7 @@
     },
     "boots.beacon.rare": {
       "slot": "boots",
-      "label": "Beacon boots (rare)",
+      "label": "Beacon boots Mk 3",
       "family": "beacon",
       "set": "beacon.rare",
       "quality": "rare",
@@ -7767,7 +7767,7 @@
     },
     "boots.beacon.superior": {
       "slot": "boots",
-      "label": "Beacon boots (superior)",
+      "label": "Beacon boots Mk 4",
       "family": "beacon",
       "set": "beacon.superior",
       "quality": "superior",
@@ -7802,7 +7802,7 @@
     },
     "boots.beacon.uncommon": {
       "slot": "boots",
-      "label": "Beacon boots (uncommon)",
+      "label": "Beacon boots Mk 2",
       "family": "beacon",
       "set": "beacon.uncommon",
       "quality": "uncommon",
@@ -7836,7 +7836,7 @@
     },
     "boots.bulwark.common": {
       "slot": "boots",
-      "label": "Bulwark stompers (common)",
+      "label": "Bulwark stompers Mk 1",
       "family": "bulwark",
       "set": "bulwark.common",
       "quality": "common",
@@ -7870,7 +7870,7 @@
     },
     "boots.bulwark.rare": {
       "slot": "boots",
-      "label": "Bulwark stompers (rare)",
+      "label": "Bulwark stompers Mk 3",
       "family": "bulwark",
       "set": "bulwark.rare",
       "quality": "rare",
@@ -7905,7 +7905,7 @@
     },
     "boots.bulwark.superior": {
       "slot": "boots",
-      "label": "Bulwark stompers (superior)",
+      "label": "Bulwark stompers Mk 4",
       "family": "bulwark",
       "set": "bulwark.superior",
       "quality": "superior",
@@ -7941,7 +7941,7 @@
     },
     "boots.bulwark.uncommon": {
       "slot": "boots",
-      "label": "Bulwark stompers (uncommon)",
+      "label": "Bulwark stompers Mk 2",
       "family": "bulwark",
       "set": "bulwark.uncommon",
       "quality": "uncommon",
@@ -7976,7 +7976,7 @@
     },
     "boots.carapace.common": {
       "slot": "boots",
-      "label": "Carapace boots (common)",
+      "label": "Carapace boots Mk 1",
       "family": "carapace",
       "set": "carapace.common",
       "quality": "common",
@@ -8009,7 +8009,7 @@
     },
     "boots.carapace.rare": {
       "slot": "boots",
-      "label": "Carapace boots (rare)",
+      "label": "Carapace boots Mk 3",
       "family": "carapace",
       "set": "carapace.rare",
       "quality": "rare",
@@ -8044,7 +8044,7 @@
     },
     "boots.carapace.superior": {
       "slot": "boots",
-      "label": "Carapace boots (superior)",
+      "label": "Carapace boots Mk 4",
       "family": "carapace",
       "set": "carapace.superior",
       "quality": "superior",
@@ -8080,7 +8080,7 @@
     },
     "boots.carapace.uncommon": {
       "slot": "boots",
-      "label": "Carapace boots (uncommon)",
+      "label": "Carapace boots Mk 2",
       "family": "carapace",
       "set": "carapace.uncommon",
       "quality": "uncommon",
@@ -8114,7 +8114,7 @@
     },
     "boots.cask.common": {
       "slot": "boots",
-      "label": "Cask boots (common)",
+      "label": "Cask boots Mk 1",
       "family": "cask",
       "set": "cask.common",
       "quality": "common",
@@ -8146,7 +8146,7 @@
     },
     "boots.cask.rare": {
       "slot": "boots",
-      "label": "Cask boots (rare)",
+      "label": "Cask boots Mk 3",
       "family": "cask",
       "set": "cask.rare",
       "quality": "rare",
@@ -8180,7 +8180,7 @@
     },
     "boots.cask.superior": {
       "slot": "boots",
-      "label": "Cask boots (superior)",
+      "label": "Cask boots Mk 4",
       "family": "cask",
       "set": "cask.superior",
       "quality": "superior",
@@ -8215,7 +8215,7 @@
     },
     "boots.cask.uncommon": {
       "slot": "boots",
-      "label": "Cask boots (uncommon)",
+      "label": "Cask boots Mk 2",
       "family": "cask",
       "set": "cask.uncommon",
       "quality": "uncommon",
@@ -8249,7 +8249,7 @@
     },
     "boots.hatch.common": {
       "slot": "boots",
-      "label": "Hatch boots (common)",
+      "label": "Hatch boots Mk 1",
       "family": "hatch",
       "set": "hatch.common",
       "quality": "common",
@@ -8281,7 +8281,7 @@
     },
     "boots.hatch.rare": {
       "slot": "boots",
-      "label": "Hatch boots (rare)",
+      "label": "Hatch boots Mk 3",
       "family": "hatch",
       "set": "hatch.rare",
       "quality": "rare",
@@ -8315,7 +8315,7 @@
     },
     "boots.hatch.superior": {
       "slot": "boots",
-      "label": "Hatch boots (superior)",
+      "label": "Hatch boots Mk 4",
       "family": "hatch",
       "set": "hatch.superior",
       "quality": "superior",
@@ -8350,7 +8350,7 @@
     },
     "boots.hatch.uncommon": {
       "slot": "boots",
-      "label": "Hatch boots (uncommon)",
+      "label": "Hatch boots Mk 2",
       "family": "hatch",
       "set": "hatch.uncommon",
       "quality": "uncommon",
@@ -8384,7 +8384,7 @@
     },
     "boots.kite.common": {
       "slot": "boots",
-      "label": "Kite boots (common)",
+      "label": "Kite boots Mk 1",
       "family": "kite",
       "set": "kite.common",
       "quality": "common",
@@ -8417,7 +8417,7 @@
     },
     "boots.kite.rare": {
       "slot": "boots",
-      "label": "Kite boots (rare)",
+      "label": "Kite boots Mk 3",
       "family": "kite",
       "set": "kite.rare",
       "quality": "rare",
@@ -8451,7 +8451,7 @@
     },
     "boots.kite.superior": {
       "slot": "boots",
-      "label": "Kite boots (superior)",
+      "label": "Kite boots Mk 4",
       "family": "kite",
       "set": "kite.superior",
       "quality": "superior",
@@ -8487,7 +8487,7 @@
     },
     "boots.kite.uncommon": {
       "slot": "boots",
-      "label": "Kite boots (uncommon)",
+      "label": "Kite boots Mk 2",
       "family": "kite",
       "set": "kite.uncommon",
       "quality": "uncommon",
@@ -8521,7 +8521,7 @@
     },
     "boots.skiff.common": {
       "slot": "boots",
-      "label": "Skiff boots (common)",
+      "label": "Skiff boots Mk 1",
       "family": "skiff",
       "set": "skiff.common",
       "quality": "common",
@@ -8554,7 +8554,7 @@
     },
     "boots.skiff.rare": {
       "slot": "boots",
-      "label": "Skiff boots (rare)",
+      "label": "Skiff boots Mk 3",
       "family": "skiff",
       "set": "skiff.rare",
       "quality": "rare",
@@ -8588,7 +8588,7 @@
     },
     "boots.skiff.superior": {
       "slot": "boots",
-      "label": "Skiff boots (superior)",
+      "label": "Skiff boots Mk 4",
       "family": "skiff",
       "set": "skiff.superior",
       "quality": "superior",
@@ -8624,7 +8624,7 @@
     },
     "boots.skiff.uncommon": {
       "slot": "boots",
-      "label": "Skiff boots (uncommon)",
+      "label": "Skiff boots Mk 2",
       "family": "skiff",
       "set": "skiff.uncommon",
       "quality": "uncommon",
@@ -8658,7 +8658,7 @@
     },
     "boots.strider.common": {
       "slot": "boots",
-      "label": "Strider runners (common)",
+      "label": "Strider runners Mk 1",
       "family": "strider",
       "set": "strider.common",
       "quality": "common",
@@ -8691,7 +8691,7 @@
     },
     "boots.strider.rare": {
       "slot": "boots",
-      "label": "Strider runners (rare)",
+      "label": "Strider runners Mk 3",
       "family": "strider",
       "set": "strider.rare",
       "quality": "rare",
@@ -8725,7 +8725,7 @@
     },
     "boots.strider.superior": {
       "slot": "boots",
-      "label": "Strider runners (superior)",
+      "label": "Strider runners Mk 4",
       "family": "strider",
       "set": "strider.superior",
       "quality": "superior",
@@ -8760,7 +8760,7 @@
     },
     "boots.strider.uncommon": {
       "slot": "boots",
-      "label": "Strider runners (uncommon)",
+      "label": "Strider runners Mk 2",
       "family": "strider",
       "set": "strider.uncommon",
       "quality": "uncommon",
@@ -8794,7 +8794,7 @@
     },
     "gloves.anvil.common": {
       "slot": "gloves",
-      "label": "Anvil gauntlets (common)",
+      "label": "Anvil gauntlets Mk 1",
       "family": "anvil",
       "set": "anvil.common",
       "quality": "common",
@@ -8828,7 +8828,7 @@
     },
     "gloves.anvil.rare": {
       "slot": "gloves",
-      "label": "Anvil gauntlets (rare)",
+      "label": "Anvil gauntlets Mk 3",
       "family": "anvil",
       "set": "anvil.rare",
       "quality": "rare",
@@ -8863,7 +8863,7 @@
     },
     "gloves.anvil.superior": {
       "slot": "gloves",
-      "label": "Anvil gauntlets (superior)",
+      "label": "Anvil gauntlets Mk 4",
       "family": "anvil",
       "set": "anvil.superior",
       "quality": "superior",
@@ -8899,7 +8899,7 @@
     },
     "gloves.anvil.uncommon": {
       "slot": "gloves",
-      "label": "Anvil gauntlets (uncommon)",
+      "label": "Anvil gauntlets Mk 2",
       "family": "anvil",
       "set": "anvil.uncommon",
       "quality": "uncommon",
@@ -8934,7 +8934,7 @@
     },
     "gloves.beacon.common": {
       "slot": "gloves",
-      "label": "Beacon gauntlets (common)",
+      "label": "Beacon gauntlets Mk 1",
       "family": "beacon",
       "set": "beacon.common",
       "quality": "common",
@@ -8967,7 +8967,7 @@
     },
     "gloves.beacon.rare": {
       "slot": "gloves",
-      "label": "Beacon gauntlets (rare)",
+      "label": "Beacon gauntlets Mk 3",
       "family": "beacon",
       "set": "beacon.rare",
       "quality": "rare",
@@ -9002,7 +9002,7 @@
     },
     "gloves.beacon.superior": {
       "slot": "gloves",
-      "label": "Beacon gauntlets (superior)",
+      "label": "Beacon gauntlets Mk 4",
       "family": "beacon",
       "set": "beacon.superior",
       "quality": "superior",
@@ -9038,7 +9038,7 @@
     },
     "gloves.beacon.uncommon": {
       "slot": "gloves",
-      "label": "Beacon gauntlets (uncommon)",
+      "label": "Beacon gauntlets Mk 2",
       "family": "beacon",
       "set": "beacon.uncommon",
       "quality": "uncommon",
@@ -9073,7 +9073,7 @@
     },
     "gloves.bulwark.common": {
       "slot": "gloves",
-      "label": "Bulwark box gauntlets (common)",
+      "label": "Bulwark box gauntlets Mk 1",
       "family": "bulwark",
       "set": "bulwark.common",
       "quality": "common",
@@ -9107,7 +9107,7 @@
     },
     "gloves.bulwark.rare": {
       "slot": "gloves",
-      "label": "Bulwark box gauntlets (rare)",
+      "label": "Bulwark box gauntlets Mk 3",
       "family": "bulwark",
       "set": "bulwark.rare",
       "quality": "rare",
@@ -9142,7 +9142,7 @@
     },
     "gloves.bulwark.superior": {
       "slot": "gloves",
-      "label": "Bulwark box gauntlets (superior)",
+      "label": "Bulwark box gauntlets Mk 4",
       "family": "bulwark",
       "set": "bulwark.superior",
       "quality": "superior",
@@ -9178,7 +9178,7 @@
     },
     "gloves.bulwark.uncommon": {
       "slot": "gloves",
-      "label": "Bulwark box gauntlets (uncommon)",
+      "label": "Bulwark box gauntlets Mk 2",
       "family": "bulwark",
       "set": "bulwark.uncommon",
       "quality": "uncommon",
@@ -9213,7 +9213,7 @@
     },
     "gloves.carapace.common": {
       "slot": "gloves",
-      "label": "Carapace gauntlets (common)",
+      "label": "Carapace gauntlets Mk 1",
       "family": "carapace",
       "set": "carapace.common",
       "quality": "common",
@@ -9246,7 +9246,7 @@
     },
     "gloves.carapace.rare": {
       "slot": "gloves",
-      "label": "Carapace gauntlets (rare)",
+      "label": "Carapace gauntlets Mk 3",
       "family": "carapace",
       "set": "carapace.rare",
       "quality": "rare",
@@ -9281,7 +9281,7 @@
     },
     "gloves.carapace.superior": {
       "slot": "gloves",
-      "label": "Carapace gauntlets (superior)",
+      "label": "Carapace gauntlets Mk 4",
       "family": "carapace",
       "set": "carapace.superior",
       "quality": "superior",
@@ -9317,7 +9317,7 @@
     },
     "gloves.carapace.uncommon": {
       "slot": "gloves",
-      "label": "Carapace gauntlets (uncommon)",
+      "label": "Carapace gauntlets Mk 2",
       "family": "carapace",
       "set": "carapace.uncommon",
       "quality": "uncommon",
@@ -9351,7 +9351,7 @@
     },
     "gloves.cask.common": {
       "slot": "gloves",
-      "label": "Cask gauntlets (common)",
+      "label": "Cask gauntlets Mk 1",
       "family": "cask",
       "set": "cask.common",
       "quality": "common",
@@ -9385,7 +9385,7 @@
     },
     "gloves.cask.rare": {
       "slot": "gloves",
-      "label": "Cask gauntlets (rare)",
+      "label": "Cask gauntlets Mk 3",
       "family": "cask",
       "set": "cask.rare",
       "quality": "rare",
@@ -9420,7 +9420,7 @@
     },
     "gloves.cask.superior": {
       "slot": "gloves",
-      "label": "Cask gauntlets (superior)",
+      "label": "Cask gauntlets Mk 4",
       "family": "cask",
       "set": "cask.superior",
       "quality": "superior",
@@ -9456,7 +9456,7 @@
     },
     "gloves.cask.uncommon": {
       "slot": "gloves",
-      "label": "Cask gauntlets (uncommon)",
+      "label": "Cask gauntlets Mk 2",
       "family": "cask",
       "set": "cask.uncommon",
       "quality": "uncommon",
@@ -9491,7 +9491,7 @@
     },
     "gloves.hatch.common": {
       "slot": "gloves",
-      "label": "Hatch gauntlets (common)",
+      "label": "Hatch gauntlets Mk 1",
       "family": "hatch",
       "set": "hatch.common",
       "quality": "common",
@@ -9524,7 +9524,7 @@
     },
     "gloves.hatch.rare": {
       "slot": "gloves",
-      "label": "Hatch gauntlets (rare)",
+      "label": "Hatch gauntlets Mk 3",
       "family": "hatch",
       "set": "hatch.rare",
       "quality": "rare",
@@ -9559,7 +9559,7 @@
     },
     "gloves.hatch.superior": {
       "slot": "gloves",
-      "label": "Hatch gauntlets (superior)",
+      "label": "Hatch gauntlets Mk 4",
       "family": "hatch",
       "set": "hatch.superior",
       "quality": "superior",
@@ -9595,7 +9595,7 @@
     },
     "gloves.hatch.uncommon": {
       "slot": "gloves",
-      "label": "Hatch gauntlets (uncommon)",
+      "label": "Hatch gauntlets Mk 2",
       "family": "hatch",
       "set": "hatch.uncommon",
       "quality": "uncommon",
@@ -9630,7 +9630,7 @@
     },
     "gloves.kite.common": {
       "slot": "gloves",
-      "label": "Kite gauntlets (common)",
+      "label": "Kite gauntlets Mk 1",
       "family": "kite",
       "set": "kite.common",
       "quality": "common",
@@ -9663,7 +9663,7 @@
     },
     "gloves.kite.rare": {
       "slot": "gloves",
-      "label": "Kite gauntlets (rare)",
+      "label": "Kite gauntlets Mk 3",
       "family": "kite",
       "set": "kite.rare",
       "quality": "rare",
@@ -9698,7 +9698,7 @@
     },
     "gloves.kite.superior": {
       "slot": "gloves",
-      "label": "Kite gauntlets (superior)",
+      "label": "Kite gauntlets Mk 4",
       "family": "kite",
       "set": "kite.superior",
       "quality": "superior",
@@ -9734,7 +9734,7 @@
     },
     "gloves.kite.uncommon": {
       "slot": "gloves",
-      "label": "Kite gauntlets (uncommon)",
+      "label": "Kite gauntlets Mk 2",
       "family": "kite",
       "set": "kite.uncommon",
       "quality": "uncommon",
@@ -9769,7 +9769,7 @@
     },
     "gloves.skiff.common": {
       "slot": "gloves",
-      "label": "Skiff gauntlets (common)",
+      "label": "Skiff gauntlets Mk 1",
       "family": "skiff",
       "set": "skiff.common",
       "quality": "common",
@@ -9802,7 +9802,7 @@
     },
     "gloves.skiff.rare": {
       "slot": "gloves",
-      "label": "Skiff gauntlets (rare)",
+      "label": "Skiff gauntlets Mk 3",
       "family": "skiff",
       "set": "skiff.rare",
       "quality": "rare",
@@ -9837,7 +9837,7 @@
     },
     "gloves.skiff.superior": {
       "slot": "gloves",
-      "label": "Skiff gauntlets (superior)",
+      "label": "Skiff gauntlets Mk 4",
       "family": "skiff",
       "set": "skiff.superior",
       "quality": "superior",
@@ -9873,7 +9873,7 @@
     },
     "gloves.skiff.uncommon": {
       "slot": "gloves",
-      "label": "Skiff gauntlets (uncommon)",
+      "label": "Skiff gauntlets Mk 2",
       "family": "skiff",
       "set": "skiff.uncommon",
       "quality": "uncommon",
@@ -9908,7 +9908,7 @@
     },
     "gloves.strider.common": {
       "slot": "gloves",
-      "label": "Strider bracers (common)",
+      "label": "Strider bracers Mk 1",
       "family": "strider",
       "set": "strider.common",
       "quality": "common",
@@ -9941,7 +9941,7 @@
     },
     "gloves.strider.rare": {
       "slot": "gloves",
-      "label": "Strider bracers (rare)",
+      "label": "Strider bracers Mk 3",
       "family": "strider",
       "set": "strider.rare",
       "quality": "rare",
@@ -9976,7 +9976,7 @@
     },
     "gloves.strider.superior": {
       "slot": "gloves",
-      "label": "Strider bracers (superior)",
+      "label": "Strider bracers Mk 4",
       "family": "strider",
       "set": "strider.superior",
       "quality": "superior",
@@ -10012,7 +10012,7 @@
     },
     "gloves.strider.uncommon": {
       "slot": "gloves",
-      "label": "Strider bracers (uncommon)",
+      "label": "Strider bracers Mk 2",
       "family": "strider",
       "set": "strider.uncommon",
       "quality": "uncommon",

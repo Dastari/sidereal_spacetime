@@ -50,6 +50,9 @@ const PRIMARY: Record<string, string> = {
   shipTanksShown: "shipId",
   shipJetsShown: "shipId",
   shipEnginesShown: "shipId",
+  shipRunning: "shipId",
+  shipCharge: "shipId",
+  shipRunningOrder: "shipId",
   scannerSight: "observerId",
 };
 const FIELD: Record<string, string> = {

@@ -2,32 +2,91 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { CreateTorus } from "@babylonjs/core/Meshes/Builders/torusBuilder";
 import { Mesh as BabylonMesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
+import type { MedkitClip } from "./crew/crew-medkit-clips";
 import { setMeshRole } from "./mesh-roles";
 
 /** One body using a medkit now (the `visible_medkit_use` row). */
 export interface MedkitUseState {
   characterId: string;
+  /** Which medkit it is. */
+  definitionId?: string;
   startedMicros: bigint;
+  finishMicros: bigint;
 }
 interface Body {
   /** Ship-frame root of the body, at its feet. */
   root: TransformNode;
-  /** Play the use clip once. Absent for a seated body. */
-  play?: () => void;
+  /** Play a clip once over this many seconds. Absent for a seated body. */
+  play?: (clip: MedkitClip, lastsS: number) => void;
+  /** Break that clip off. */
+  stop?: (clip: MedkitClip) => void;
 }
 
-/** `use_interact` lasts 1 s and does not loop, so a 2 s use plays it twice. */
-const CLIP_MS = 1000;
+const CLIPS: Readonly<Record<string, MedkitClip>> = {
+  "medkit-ampoule": "use_medkit_ampoule",
+  medkit: "use_medkit_plate",
+  "medkit-cuff": "use_medkit_cuff",
+};
+/** The medical mark in its own units: half width 1, y up. Counter-clockwise from the front. */
+const MARK = [
+  [
+    [-1, 0.2],
+    [0, -0.9],
+    [0, -0.33],
+    [-0.48, 0.2],
+  ],
+  [
+    [0, -0.9],
+    [1, 0.2],
+    [0.48, 0.2],
+    [0, -0.33],
+  ],
+  [
+    [0, 0.08],
+    [0.42, 0.5],
+    [0, 0.92],
+    [-0.42, 0.5],
+  ],
+];
+const MARK_SIZE_M = 0.26;
+/** Two solid marks through each other, so one side always faces the camera. */
+function markMesh(scene: Scene) {
+  const positions: number[] = [];
+  const indices: number[] = [];
+  for (const crossed of [false, true])
+    for (const shape of MARK) {
+      const at = positions.length / 3;
+      for (const depth of [-0.14, 0.14])
+        for (const [x, y] of shape) {
+          const p = [x, y, depth].map((v) => v * MARK_SIZE_M);
+          positions.push(...(crossed ? [p[2], p[1], p[0]] : p));
+        }
+      const quad = (a: number, b: number, c: number, d: number) =>
+        indices.push(at + a, at + b, at + c, at + a, at + c, at + d);
+      quad(0, 1, 2, 3);
+      quad(7, 6, 5, 4);
+      for (let i = 0; i < 4; i++) {
+        const j = (i + 1) % 4;
+        quad(j, i, i + 4, j + 4);
+      }
+    }
+  const mesh = new BabylonMesh("medkit-use-mark", scene);
+  const data = new VertexData();
+  data.positions = positions;
+  data.indices = indices;
+  data.applyToMesh(mesh);
+  return mesh;
+}
 const MARK_HEIGHT_M = 2.25;
 
 /**
  * Shows everyone who can see the body that it is using a medkit: the use animation, a green ring
- * at the feet and a green cross above the head, for exactly as long as the server keeps the use.
+ * at the feet and the medical mark above the head, for exactly as long as the server keeps the use.
  */
 export function createMedkitFx(
   scene: Scene,
@@ -43,13 +102,15 @@ export function createMedkitFx(
   interface Live {
     started: bigint;
     at: number;
-    played: number;
+    lastsS: number;
+    clip: MedkitClip;
+    played: boolean;
     node: TransformNode;
     ring: Mesh;
-    cross: Mesh;
+    mark: Mesh;
   }
   const live = new Map<string, Live>();
-  const spare: Pick<Live, "node" | "ring" | "cross">[] = [];
+  const spare: Pick<Live, "node" | "ring" | "mark">[] = [];
   let material: StandardMaterial | undefined;
   const marker = () => {
     const kept = spare.pop();
@@ -57,9 +118,10 @@ export function createMedkitFx(
     if (!material) {
       material = new StandardMaterial("medkit-use", scene);
       material.disableLighting = true;
+      material.backFaceCulling = false;
       material.diffuseColor = Color3.Black();
       material.specularColor = Color3.Black();
-      material.emissiveColor = new Color3(0.3, 1, 0.52);
+      material.emissiveColor = Color3.FromHexString("#2ff0a4").toLinearSpace();
     }
     const node = new TransformNode("medkit-use", scene);
     node.parent = shipRoot;
@@ -69,26 +131,21 @@ export function createMedkitFx(
       scene,
     );
     ring.position.y = 0.05;
-    // Three bars: a cross from the side and from above.
-    const bar = (width: number, height: number, depth: number) =>
-      CreateBox("medkit-use-bar", { width, height, depth }, scene);
-    const cross = BabylonMesh.MergeMeshes(
-      [bar(0.34, 0.1, 0.1), bar(0.1, 0.34, 0.1), bar(0.1, 0.1, 0.34)],
-      true,
-    )!;
-    cross.name = "medkit-use-cross";
-    cross.position.y = MARK_HEIGHT_M;
-    for (const mesh of [ring, cross]) {
+    const mark = markMesh(scene);
+    mark.position.y = MARK_HEIGHT_M;
+    for (const mesh of [ring, mark]) {
       mesh.parent = node;
       mesh.material = material;
       mesh.isPickable = false;
       setMeshRole(mesh, "effect");
       options.onMesh?.(mesh);
     }
-    return { node, ring, cross };
+    return { node, ring, mark };
   };
   const drop = (id: string, entry: Live) => {
     live.delete(id);
+    // Nothing is left to stop after a use that ran its full time.
+    if (entry.played) options.bodyOf(id)?.stop?.(entry.clip);
     entry.node.setEnabled(false);
     spare.push(entry);
   };
@@ -110,11 +167,13 @@ export function createMedkitFx(
     const wave = options.reducedMotion()
       ? 0
       : Math.sin(((t - entry.at) / 500) * Math.PI);
-    entry.cross.scaling.setAll(1 + 0.12 * wave);
+    entry.mark.scaling.setAll(1 + 0.12 * wave);
     entry.ring.scaling.setAll(1 + 0.05 * wave);
-    if (t - entry.played >= CLIP_MS) {
-      entry.played = t;
-      body.play?.();
+    if (!entry.played) {
+      entry.played = true;
+      // A body that came into view late joins for the time that is left.
+      const left = entry.lastsS - (t - entry.at) / 1000;
+      if (left > 0.2) body.play?.(entry.clip, left);
     }
   };
   const observer = scene.onBeforeRenderObservable.add(() => {
@@ -131,7 +190,9 @@ export function createMedkitFx(
           ...marker(),
           started: use.startedMicros,
           at: now(),
-          played: -Infinity,
+          lastsS: Number(use.finishMicros - use.startedMicros) / 1e6,
+          clip: CLIPS[use.definitionId ?? "medkit"] ?? CLIPS.medkit,
+          played: false,
         };
         live.set(use.characterId, entry);
         place(use.characterId, entry);

@@ -169,6 +169,7 @@ export const exercisePrefabPowerSmoke = db.reducer({action:t.string()},auth.game
   if(!actor||!ship||!ship.owner.isEqual(ctx.sender))throw new SenderError("Own smoke ship required");
   if(args.action==="checkpoint"){
     for(const timer of ctx.db.movementTimer.iter())ctx.db.movementTimer.scheduledId.delete(timer.scheduledId);
+    shipFigures.settleShip(ctx.db,ship.id);
     const battery=[...ctx.db.shipPowerDevice.by_ship.filter(ship.id)].find(d=>d.mountId==="mount:battery");
     if(!battery)throw new SenderError("Issued battery required");
     // Fixture seeding of a non-full value exposes accidental compiler/restart charging.

@@ -5,6 +5,11 @@ import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
+import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
+import { itemModel } from "@sidereal/content/item-models";
+import { studyMaterials } from "./crew/crew-study-materials";
+
+const DRONE = itemModel({ id: "drone", crewItemId: "drone" })!;
 
 type Bay = { shipId: string; deviceId: string; dronesJson: string };
 type Flight = {
@@ -26,6 +31,7 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
     {
       root: TransformNode;
       arc: TransformNode;
+      clips: AnimationGroup[];
       workMs: number;
       lastWork: number;
       stamp: number;
@@ -36,18 +42,19 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
     disposed = false,
     stamp = 0;
   let light: StandardMaterial | undefined;
+  function drop(model: { root: TransformNode; clips: AnimationGroup[] }) {
+    for (const clip of model.clips) clip.dispose();
+    model.root.dispose();
+  }
   function request() {
     requested = true;
-    // Reuse the published utility drone until the dedicated mesh is approved.
-    void LoadAssetContainerAsync(
-      "/assets/crew/items/r001/drone.lod1.glb",
-      scene,
-    )
+    void LoadAssetContainerAsync(DRONE.far, scene)
       .then((data) => {
         if (disposed) {
           data.dispose();
           return;
         }
+        studyMaterials(data.materials, undefined, DRONE.item?.families);
         asset = data;
       })
       .catch(() => {
@@ -60,14 +67,18 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
     root.position.set(x, z, -y);
     const visual = new TransformNode("drone-body", scene);
     visual.parent = root;
-    visual.scaling.setAll(2.5);
-    visual.position.y = -0.24;
+    visual.position.y = -0.25;
     const copy = asset!.instantiateModelsToScene(
       (name) => key + "-" + name,
       false,
       { doNotInstantiate: true },
     );
     for (const node of copy.rootNodes) node.parent = visual;
+    // In flight the launch stem stays behind and the fans turn.
+    for (const node of visual.getChildTransformNodes(false))
+      if (node.name.endsWith("part.dock")) node.setEnabled(false);
+    for (const spin of copy.animationGroups)
+      if (spin.name.endsWith("idle")) spin.start(true);
     if (!light) {
       light = new StandardMaterial("welding-arc", scene);
       light.disableLighting = true;
@@ -90,7 +101,14 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
       mesh.isPickable = false;
       mesh.metadata = { ...mesh.metadata, role: "effect" };
     }
-    const model = { root, arc, workMs: 0, lastWork: -Infinity, stamp };
+    const model = {
+      root,
+      arc,
+      clips: copy.animationGroups,
+      workMs: 0,
+      lastWork: -Infinity,
+      stamp,
+    };
     models.set(key, model);
     return model;
   }
@@ -143,14 +161,14 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
       for (const [id, r] of rows) if (r.stamp !== stamp) rows.delete(id);
       for (const [id, m] of models)
         if (m.stamp !== stamp) {
-          m.root.dispose();
+          drop(m);
           models.delete(id);
         }
       return !!(models.size || previous);
     },
     dispose() {
       disposed = true;
-      for (const m of models.values()) m.root.dispose();
+      for (const m of models.values()) drop(m);
       models.clear();
       rows.clear();
       light?.dispose();
