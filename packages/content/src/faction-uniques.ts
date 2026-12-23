@@ -142,6 +142,7 @@ export const UNIQUE_FACTIONS = {
   },
   covert: {
     name: "Sable Crest",
+    secret: true,
     guns: {
       postern: "ballistic",
       mandrel: "ballistic",
@@ -185,6 +186,8 @@ export const UNIQUE_FACTIONS = {
   string,
   {
     name: string;
+    /** Players only hear rumours of it, so no item text may contain its name. */
+    secret?: true;
     /** Second colour of the muzzle flash. Sable Crest has none: its guns are silenced. */
     flashAccent?: string;
     /** Standard gun -> what this faction's version fires. */
@@ -216,11 +219,12 @@ export const FACTION_UNIQUES: readonly FactionUnique[] = Object.entries(
       (g) => g.id === `${chassis}-ballistic`,
     )!;
     const family = standard.fxProfile!.split(".")[1] as WeaponFamily;
+    const gunName = standard.name.split(" ")[0]!;
     return {
       ...standard,
       ...(damage === "ballistic" ? undefined : ENERGY_RULES[family]),
       id: `unique-${faction}-${chassis}`,
-      name: `${look.name} ${standard.name.split(" ")[0]}`,
+      name: "secret" in look ? gunName : `${look.name} ${gunName}`,
       fxProfile: `${damage}.${family}`,
       art: "faction-uniques-r001",
       faction: faction as UniqueFaction,

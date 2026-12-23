@@ -1,10 +1,14 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { crewArmedClass, crewItem } from "./crew-items";
+import { crewArmedClass, crewItem, CREW_ITEMS } from "./crew-items";
 import { CREW_STUDY, crewStudyUrl, FACTION_UNIQUE_CATALOG } from "./crew-study";
 import { FACTION_UNIQUES, UNIQUE_FACTIONS } from "./faction-uniques";
-import { inventoryDefinition, OPERATOR_ITEM_KITS } from "./inventory";
+import {
+  INVENTORY_DEFINITIONS,
+  inventoryDefinition,
+  OPERATOR_ITEM_KITS,
+} from "./inventory";
 import { INVENTORY_PHYSICAL_DEFINITIONS } from "./inventory-physical-definitions";
 import { manufacturingCatalog } from "./manufacturing";
 import { LAMP_CHANNEL } from "./weapon-lights";
@@ -59,6 +63,18 @@ it("gives each of the twelve factions eight guns, one per standard gun", () => {
   expect(Object.keys(FACTION_UNIQUE_CATALOG.items).sort()).toEqual(
     FACTION_UNIQUES.map((g) => "item." + g.id.replaceAll("-", "_")).sort(),
   );
+});
+
+it("names the secret faction in no item text", () => {
+  const secret = Object.values(UNIQUE_FACTIONS).filter((f) => "secret" in f);
+  expect(secret.map((f) => f.name)).toEqual(["Sable Crest"]);
+  expect(inventoryDefinition("unique-covert-postern").name).toBe("Postern");
+  // Every text of every item, whatever field it is in.
+  for (const item of [...INVENTORY_DEFINITIONS, ...CREW_ITEMS])
+    for (const { name } of secret)
+      expect(JSON.stringify(item).toLowerCase(), item.id).not.toContain(
+        name.toLowerCase(),
+      );
 });
 
 it("cannot be built in a factory", () => {
