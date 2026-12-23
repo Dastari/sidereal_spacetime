@@ -64,7 +64,7 @@ import {
   type SignCover,
   type SignDoorState,
 } from "./overhead";
-import { SignQuads } from "./quads";
+import { frontOnly, SignQuads } from "./quads";
 import { routeMap } from "./route-map";
 import { uniquesSign } from "./uniques";
 import {
@@ -152,7 +152,7 @@ export function createStationSigns(
   paint.specularColor = new Color3(0.06, 0.06, 0.06);
   // Reads in a dark hall too, without looking like a lamp.
   paint.emissiveColor = new Color3(0.42, 0.42, 0.42);
-  paint.backFaceCulling = false;
+  frontOnly(paint, scene);
   // Pieces lie in one plane and are drawn in order; none writes depth.
   paint.disableDepthWrite = true;
 
@@ -165,7 +165,7 @@ export function createStationSigns(
     panel.diffuseColor = light;
     panel.specularColor = light.scale(0.04);
     panel.emissiveColor = light.scale(0.8);
-    panel.backFaceCulling = false;
+    frontOnly(panel, scene);
     panel.forceDepthWrite = true;
     return panel;
   };

@@ -1,3 +1,6 @@
+import { Constants } from "@babylonjs/core/Engines/constants";
+import type { Material } from "@babylonjs/core/Materials/material";
+import type { Scene } from "@babylonjs/core/scene";
 import {
   isMedicalLetter,
   MEDICAL_MARK_SHARE,
@@ -12,6 +15,18 @@ export type Vec3 = readonly [number, number, number];
 export function signColor(hex: string, alpha = 1): Rgba {
   const n = parseInt(hex.slice(1), 16);
   return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255, alpha];
+}
+
+/**
+ * Draws pieces from the reader's side only. Signs never turn, so the camera
+ * also comes behind them, and print must not show there in mirror writing.
+ */
+export function frontOnly(material: Material, scene: Scene) {
+  material.backFaceCulling = true;
+  // A piece runs anticlockwise for its reader; a left-handed scene mirrors it.
+  material.sideOrientation = scene.useRightHandedSystem
+    ? Constants.MATERIAL_CounterClockWiseSideOrientation
+    : Constants.MATERIAL_ClockWiseSideOrientation;
 }
 
 /**
