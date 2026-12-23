@@ -1,6 +1,6 @@
 /** Where space can be seen from inside a station, worked out from the plan. No GPU here. */
 import type { StationPoint } from "@sidereal/content/station-plan";
-import { stationToWing } from "@sidereal/sim/station-structure";
+import { stationToWing, wingToStation } from "@sidereal/sim/station-structure";
 import type { CompiledStation } from "@sidereal/sim/station-structure";
 
 /** An outer window, or a way out: the mouth of a hangar, an open lock or collar. */
@@ -21,6 +21,44 @@ export interface SpaceRoom {
   angle: number;
   from: number;
   to: number;
+}
+
+/** A hole in the floor of a room in view, down to the floor below. */
+export interface SpacePit {
+  center: StationPoint;
+  half: StationPoint;
+  angle: number;
+  /** Heights of the two floors. */
+  top: number;
+  bottom: number;
+}
+
+/** The stairs and shafts one looks down into from a room in view while the room
+ * below is not in view itself. */
+export function stationSpacePits(
+  station: CompiledStation,
+  visible: ReadonlySet<string>,
+): SpacePit[] {
+  const { wings, links } = station.plan;
+  return links.flatMap(({ wing: wingId, rect: [x0, y0, x1, y1], stops }) =>
+    stops.flatMap(({ deck, room }) => {
+      const below = stops.find((s) => s.deck === deck - 1),
+        top = station.decks.get(deck)?.elevationM,
+        bottom = station.decks.get(deck - 1)?.elevationM;
+      if (!below || top === undefined || bottom === undefined) return [];
+      if (!visible.has(room) || visible.has(below.room)) return [];
+      const wing = wings.find(({ id }) => id === wingId)!;
+      return [
+        {
+          center: wingToStation(wing, [(x0 + x1) / 2, (y0 + y1) / 2]),
+          half: [(x1 - x0) / 2, (y1 - y0) / 2],
+          angle: (wing.angleDeg * Math.PI) / 180,
+          top,
+          bottom,
+        },
+      ];
+    }),
+  );
 }
 
 /** Everything that opens to space in the rooms in view. */

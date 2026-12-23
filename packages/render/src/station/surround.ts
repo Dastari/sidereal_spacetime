@@ -10,12 +10,7 @@ import { Constants } from "@babylonjs/core/Engines/constants";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import { Color4 } from "@babylonjs/core/Maths/math.color";
-import {
-  Matrix,
-  Vector2,
-  Vector3,
-  Vector4,
-} from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -24,6 +19,7 @@ import type { CompiledStation } from "@sidereal/sim/station-structure";
 import { setMeshRole } from "../mesh-roles";
 import {
   stationSpaceOpenings,
+  stationSpacePits,
   stationSpaceRooms,
   type SpaceOpening,
 } from "./space-openings";
@@ -36,6 +32,7 @@ export interface StationInside {
 }
 const ROOMS = 32,
   OPENINGS = 24,
+  PITS = 24,
   FADE_S = 0.4,
   /** Walls, and what hangs on their outer face. */
   WALL_M = 0.6,
@@ -57,9 +54,11 @@ varying vec4 vFar;
 uniform mat4 toClip;
 uniform vec3 eye;
 uniform vec4 look; // black 0..1, half depth range, near depth, distance without rooms
-uniform vec2 counts;
+uniform vec3 counts;
 uniform vec4 roomPlace[${ROOMS}];
 uniform vec4 roomSize[${ROOMS}];
+uniform vec4 pitPlace[${PITS}];
+uniform vec4 pitSize[${PITS}];
 uniform vec4 openingEnds[${OPENINGS}];
 uniform vec4 openingSize[${OPENINGS}];
 void main() {
@@ -77,6 +76,16 @@ void main() {
     vec3 near = min(t0,t1), far = max(t0,t1);
     float enter = max(max(near.x,near.y),near.z), leave = min(min(far.x,far.y),far.z);
     if (leave>max(enter,0.0)) leaves = max(leaves,leave);
+  }
+  // Through the hole of a stair or shaft one sees down to the next floor. Only
+  // through the hole: past the edge of the deck the pit stays covered.
+  if (dir.y<0.0) for (int i=0;i<${PITS};i++) {
+    if (float(i)>=counts.z) break;
+    vec4 place = pitPlace[i], size = pitSize[i];
+    float t = (size.z-eye.y)/dir.y;
+    vec2 at = eye.xz+dir.xz*t-place.xy, u = place.zw;
+    if (t>0.0&&abs(dot(at,u))<size.x&&abs(dot(at,vec2(-u.y,u.x)))<size.y)
+      leaves = max(leaves,(size.w-eye.y)/dir.y);
   }
   float clear = 0.0;
   for (int i=0;i<${OPENINGS};i++) {
@@ -112,7 +121,8 @@ export function createStationSurround(scene: Scene) {
   let mesh: Mesh | undefined, material: ShaderMaterial | undefined;
   let dark = 0,
     last: StationInside | undefined,
-    rooms = 0;
+    rooms = 0,
+    pits = 0;
   /** How far each opening has faded in. */
   let openings: (SpaceOpening & { shown: number })[] = [];
   const local = new Matrix(),
@@ -120,7 +130,7 @@ export function createStationSurround(scene: Scene) {
     fromClip = new Matrix(),
     eye = new Vector3(),
     look = new Vector4(),
-    counts = new Vector2();
+    counts = new Vector3();
   const build = () => {
     material = new ShaderMaterial(
       "station-surround",
@@ -136,6 +146,8 @@ export function createStationSurround(scene: Scene) {
           "counts",
           "roomPlace",
           "roomSize",
+          "pitPlace",
+          "pitSize",
           "openingEnds",
           "openingSize",
         ],
@@ -188,6 +200,34 @@ export function createStationSurround(scene: Scene) {
           to + ABOVE_M,
         ]),
         ROOMS,
+      ),
+    );
+    const holes = inside
+      ? stationSpacePits(inside.station, inside.visible).slice(0, PITS)
+      : [];
+    pits = holes.length;
+    material!.setArray4(
+      "pitPlace",
+      fill(
+        holes.flatMap(({ center: [x, y], angle }) => [
+          x,
+          -y,
+          Math.cos(angle),
+          -Math.sin(angle),
+        ]),
+        PITS,
+      ),
+    );
+    material!.setArray4(
+      "pitSize",
+      fill(
+        holes.flatMap(({ half: [u, v], top, bottom }) => [
+          u,
+          v,
+          top,
+          bottom - 0.3,
+        ]),
+        PITS,
       ),
     );
   }
@@ -296,7 +336,7 @@ export function createStationSurround(scene: Scene) {
               inside ? 0 : NEARBY_M,
             ),
           )
-          .setVector2("counts", counts.set(rooms, openings.length));
+          .setVector3("counts", counts.set(rooms, openings.length, pits));
       }
       return changed || dark !== before;
     },
