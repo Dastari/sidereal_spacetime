@@ -1,0 +1,501 @@
+/**
+ * Power on plan stations (#490): the ship's components and solver on the lines of
+ * the services list. Solved when somebody switches something and when a battery
+ * is full or empty, never on a clock, so a quiet station costs one row read a
+ * step. Everything else asks `stationPower`. Tables may be missing in the small
+ * databases of older tests: then everything has power.
+ */
+import {
+  SenderError,
+  type InferSchema,
+  type ReducerCtx,
+  type ViewCtx,
+} from "spacetimedb/server";
+import type world from "./index";
+import {
+  stationServicesOf,
+  type StationServices,
+} from "@sidereal/content/station-services";
+import type { ShipSystemsMode } from "@sidereal/sim/ship-systems";
+import {
+  changeStationPower,
+  compileStationPower,
+  freshStationPower,
+  settleStationPower,
+  type StationPowerNet,
+  type StationPowerSolve,
+  type StationPowerState,
+} from "@sidereal/sim/station-power";
+import {
+  stationPowerAnswers,
+  type StationPowerLevel,
+  type StationSectionState,
+} from "@sidereal/sim/station-sections";
+import {
+  wingToStation,
+  type CompiledStation,
+} from "@sidereal/sim/station-structure";
+import { activeCharacterFor } from "./active-character";
+import {
+  archiveJson,
+  priorOperation,
+  requireShipOperator,
+} from "./ship-operator";
+import { onStationSectionPower } from "./station-hooks";
+import {
+  stationPlaceOf,
+  stationStructureOf,
+  type StationReadContext,
+} from "./station-visit";
+
+type Context = ReducerCtx<InferSchema<typeof world>>;
+type ViewContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
+type Db = ViewContext["db"];
+type PowerContext = StationReadContext & {
+  db: Partial<
+    Pick<Db, "stationSectionPower" | "stationPowerDevice" | "stationPowerFault">
+  >;
+};
+type Row = NonNullable<ReturnType<Db["stationPower"]["stationId"]["find"]>>;
+const FAULTS = ["off", "cut", "broken"] as const;
+type FaultKind = (typeof FAULTS)[number];
+/** Reach of a hand from in front of the panel to its middle. */
+export const POWER_CONSOLE_REACH_M = 2.6;
+const keyOf = (stationId: string, id: string) => `${stationId}/${id}`;
+const fail = (message: string): never => {
+  throw new SenderError(message);
+};
+
+const nets = new WeakMap<StationServices, StationPowerNet>();
+function netOf(station: CompiledStation): StationPowerNet | undefined {
+  const services = stationServicesOf(station.plan.id, station.plan.revision);
+  if (!services) return undefined;
+  let net = nets.get(services);
+  if (!net)
+    nets.set(services, (net = compileStationPower(station.plan, services)));
+  return net;
+}
+const versionOf = ({ services: s }: StationPowerNet) =>
+  `${s.planId}@${s.planRevision}/${s.revision}`;
+
+// ------------------------------------------------------------------- questions
+
+/**
+ * Has it power? The one place where doors, lifts, lights, shops, consoles and
+ * turrets ask. `level` is mains, low (only shops and machines are shed) or
+ * emergency (dark but for the emergency lamps); `sinceMicros` is the last change.
+ */
+export function stationPower(ctx: PowerContext, stationId: string) {
+  const station = stationStructureOf(ctx, stationId),
+    known = new Map<string, StationSectionState | undefined>();
+  const answers =
+    station &&
+    stationPowerAnswers(station.plan, (sectionId) => {
+      if (!known.has(sectionId)) {
+        const row = ctx.db.stationSectionPower?.id.find(
+          keyOf(stationId, sectionId),
+        );
+        known.set(
+          sectionId,
+          row && (row.level !== "mains" || !row.motion)
+            ? { ...row, level: row.level as StationPowerLevel }
+            : undefined,
+        );
+      }
+      return known.get(sectionId);
+    });
+  const mains = { level: "mains" as const, sinceMicros: 0n };
+  return {
+    room: (id: string) => answers?.room(id) ?? mains,
+    door: (id: string) => answers?.door(id) ?? mains,
+    link: (id: string) => answers?.link(id) ?? mains,
+    /** Part of its demand that a machine, turret or shield generator gets, 0..1. */
+    supply: (deviceId: string) =>
+      ctx.db.stationPowerDevice?.id.find(keyOf(stationId, deviceId))?.supply ??
+      1,
+  };
+}
+/** Does this lift or tractor beam work now? */
+export function stationPowered(
+  ctx: PowerContext,
+  stationId: string,
+  { kind, id }: { kind: "lift" | "beam"; id: string },
+): boolean {
+  const power = stationPower(ctx, stationId);
+  return kind === "lift"
+    ? power.link(id).level === "mains"
+    : power.supply(id) >= 0.5;
+}
+
+// -------------------------------------------------------------------- the solve
+
+function read(ctx: Context, row: Row): StationPowerState {
+  const { stationId, mode } = row,
+    faults: Record<FaultKind, Set<string>> = {
+      off: new Set(),
+      cut: new Set(),
+      broken: new Set(),
+    };
+  for (const { kind, targetId } of ctx.db.stationPowerFault.by_station.filter(
+    stationId,
+  ))
+    faults[kind as FaultKind]?.add(targetId);
+  return {
+    ...faults,
+    mode: mode as ShipSystemsMode,
+    devices: new Map(
+      [...ctx.db.stationPowerDevice.by_station.filter(stationId)].map((d) => [
+        d.deviceId,
+        {
+          id: d.deviceId,
+          energyJ: d.energyJ,
+          rateW: d.rateW,
+          running: d.running,
+        },
+      ]),
+    ),
+  };
+}
+const secondsBetween = (from: bigint, to: bigint) =>
+  Math.max(0, Number(to - from)) / 1e6;
+const nextOf = (row: Row) =>
+  row.dueMicros ? secondsBetween(row.solvedMicros, row.dueMicros) : undefined;
+
+/** Rows change only where the answer did. A section that changed on the way gets
+ * the time when it did, and the hook hears of each change, oldest first. */
+function save(
+  ctx: Context,
+  net: StationPowerNet,
+  stationId: string,
+  solve: StationPowerSolve,
+  head: { revision: bigint; mode: string; solvedMicros: bigint },
+  path: readonly {
+    atMicros: bigint;
+    sections: StationPowerSolve["sections"];
+  }[] = [{ atMicros: head.solvedMicros, sections: solve.sections }],
+) {
+  const { db } = ctx,
+    changes: { sectionId: string; level: StationPowerLevel; at: bigint }[] = [];
+  const put = <T extends { id: string }>(
+    table: {
+      id: { find(id: string): T | null; update(row: T): T };
+      insert(row: T): T;
+    },
+    row: T,
+  ) => {
+    const old = table.id.find(row.id);
+    if (!old) table.insert(row);
+    else if (
+      (Object.keys(row) as (keyof T)[]).some((key) => row[key] !== old[key])
+    )
+      table.id.update(row);
+  };
+  for (const { id: deviceId } of net.services.equipment) {
+    const device = solve.devices.get(deviceId);
+    put(db.stationPowerDevice, {
+      id: keyOf(stationId, deviceId),
+      stationId,
+      deviceId,
+      energyJ: device?.energyJ ?? 0,
+      rateW: device?.rateW ?? 0,
+      running: device?.running ?? false,
+      supply: solve.supply[deviceId] ?? 1,
+    });
+  }
+  for (const [sectionId, s] of solve.sections) {
+    const id = keyOf(stationId, sectionId),
+      old = db.stationSectionPower.id.find(id);
+    let was: Pick<StationSectionState, "motion" | "sinceMicros"> & {
+      level: string;
+    } = old ?? { level: "mains", motion: true, sinceMicros: 0n };
+    for (const { atMicros, sections } of path) {
+      const { level, motion } = sections.get(sectionId)!;
+      if (level === was.level && motion === was.motion) continue;
+      if (level !== was.level) changes.push({ sectionId, level, at: atMicros });
+      was = { level, motion, sinceMicros: atMicros };
+    }
+    put(db.stationSectionPower, {
+      id,
+      stationId,
+      sectionId,
+      level: s.level,
+      motion: s.motion,
+      sinceMicros: was.sinceMicros,
+      reason: s.reason ?? "",
+      demandW: s.demandW,
+      suppliedW: s.suppliedW,
+    });
+  }
+  const row: Row = {
+    ...head,
+    stationId,
+    services: versionOf(net),
+    generationW: solve.generationW,
+    availableW: solve.availableW,
+    demandW: solve.demandW,
+    dueMicros:
+      solve.nextS === undefined
+        ? 0n
+        : head.solvedMicros + BigInt(Math.ceil(solve.nextS * 1e6)),
+  };
+  if (db.stationPower.stationId.find(stationId))
+    db.stationPower.stationId.update(row);
+  else db.stationPower.insert(row);
+  // Last, so that whoever listens reads the station as it is now.
+  changes.sort((p, q) => Number(p.at - q.at));
+  for (const { sectionId, level, at } of changes)
+    onStationSectionPower(ctx, stationId, sectionId, level, at);
+  return row;
+}
+
+/** The first look at a station, or at a new list of services: what is still
+ * installed keeps its charge and its switch. */
+function install(ctx: Context, stationId: string, net: StationPowerNet): Row {
+  const { db } = ctx,
+    old = db.stationPower.stationId.find(stationId),
+    now = ctx.timestamp.microsSinceUnixEpoch;
+  const start = freshStationPower(net);
+  let state = start;
+  if (old) {
+    const equipment = new Set(net.services.equipment.map(({ id }) => id)),
+      sections = new Set(net.services.sections.map(({ id }) => id));
+    for (const d of [...db.stationPowerDevice.by_station.filter(stationId)])
+      if (!equipment.has(d.deviceId)) db.stationPowerDevice.id.delete(d.id);
+    for (const s of [...db.stationSectionPower.by_station.filter(stationId)])
+      if (!sections.has(s.sectionId)) db.stationSectionPower.id.delete(s.id);
+    for (const f of [...db.stationPowerFault.by_station.filter(stationId)])
+      if (!targets(net, f.kind as FaultKind).has(f.targetId))
+        db.stationPowerFault.id.delete(f.id);
+    const kept = read(ctx, old);
+    state = {
+      ...kept,
+      devices: new Map(
+        [...start.devices].map(([id, d]) => [id, kept.devices.get(id) ?? d]),
+      ),
+    };
+  }
+  const { solve } = changeStationPower(net, state, undefined, 0, {});
+  return save(ctx, net, stationId, solve, {
+    revision: (old?.revision ?? 0n) + 1n,
+    mode: state.mode,
+    solvedMicros: now,
+  });
+}
+const targets = (net: StationPowerNet, kind: FaultKind): ReadonlySet<string> =>
+  kind === "off"
+    ? net.switches
+    : kind === "cut"
+      ? net.routes
+      : new Set(net.services.equipment.map(({ id }) => id));
+
+/** Bring a station up to date. Runs each world step while people are on it, and
+ * a turret or a factory line calls it for an empty one. After a long time without
+ * anybody, each change keeps the time when it happened. */
+export function stepStationPower(ctx: Context, stationId: string) {
+  if (!ctx.db.stationPower) return undefined;
+  const row = ctx.db.stationPower.stationId.find(stationId),
+    station = stationStructureOf(ctx, stationId),
+    net = station && netOf(station);
+  if (!net) return undefined;
+  if (!row || row.services !== versionOf(net))
+    return { net, row: install(ctx, stationId, net) };
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  if (!row.dueMicros || now < row.dueMicros) return { net, row };
+  const { solve, atS, steps } = settleStationPower(
+    net,
+    read(ctx, row),
+    nextOf(row),
+    secondsBetween(row.solvedMicros, now),
+  );
+  if (!solve) return { net, row };
+  const moment = (seconds: number) =>
+    row.solvedMicros + BigInt(Math.floor(seconds * 1e6));
+  return {
+    net,
+    row: save(
+      ctx,
+      net,
+      stationId,
+      solve,
+      {
+        revision: row.revision,
+        mode: row.mode,
+        solvedMicros: moment(atS),
+      },
+      steps.map(({ atS, sections }) => ({ atMicros: moment(atS), sections })),
+    ),
+  };
+}
+/** Switch, cut, break or mend one thing now. False: it already was so. */
+export function changeStationFault(
+  ctx: Context,
+  stationId: string,
+  kind: FaultKind,
+  targetId: string,
+  set: boolean,
+): boolean {
+  const { db } = ctx,
+    current = stepStationPower(ctx, stationId);
+  if (!current) throw new SenderError("This station has no installed services");
+  const { net, row } = current;
+  if (!targets(net, kind).has(targetId)) fail("No such switch or line");
+  const id = `${stationId}/${kind}/${targetId}`,
+    state = read(ctx, row),
+    now = ctx.timestamp.microsSinceUnixEpoch;
+  if (!!db.stationPowerFault.id.find(id) === set) return false;
+  const changed = new Set(state[kind]);
+  if (set) {
+    changed.add(targetId);
+    db.stationPowerFault.insert({
+      id,
+      stationId,
+      kind,
+      targetId,
+      sinceMicros: now,
+    });
+  } else {
+    changed.delete(targetId);
+    db.stationPowerFault.id.delete(id);
+  }
+  const { solve } = changeStationPower(
+    net,
+    state,
+    nextOf(row),
+    secondsBetween(row.solvedMicros, now),
+    { [kind]: changed },
+  );
+  save(ctx, net, stationId, solve, {
+    revision: row.revision + 1n,
+    mode: row.mode,
+    solvedMicros: now,
+  });
+  return true;
+}
+
+// ------------------------------------------------------------------- requests
+
+/** A switch on a power console: equipment, or the breaker of a section. */
+export function setStationSwitch(
+  ctx: Context,
+  {
+    targetId,
+    on,
+    expectedRevision,
+  }: { targetId: string; on: boolean; expectedRevision: bigint },
+) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender),
+    place = actor?.connected ? stationPlaceOf(ctx, actor.id) : undefined;
+  if (!actor || !place) throw new SenderError("You are not on a station");
+  const { station, stationId } = place;
+  const near = station.plan.fixtures.some(({ kind, wing, deck, at }) => {
+    if (kind !== "power-console" || deck !== place.deck) return false;
+    const [x, y] = wingToStation(
+      station.plan.wings.find(({ id }) => id === wing)!,
+      at,
+    );
+    return Math.hypot(x - place.x, y - place.y) <= POWER_CONSOLE_REACH_M;
+  });
+  if (!near) fail("Go to a power console first");
+  // Testers count as staff until stations have staff.
+  if (!ctx.db.stationTester.owner.find(actor.owner)) fail("Staff only");
+  const current = stepStationPower(ctx, stationId);
+  if (current && current.row.revision !== expectedRevision)
+    fail("Somebody else switched something. Look again");
+  changeStationFault(ctx, stationId, "off", targetId, !on);
+}
+/** Cut a line, destroy equipment, or mend it, for tests until damage does it. */
+export function operatorSetStationFault(
+  ctx: Context,
+  args: {
+    operationId: string;
+    stationId: string;
+    kind: string;
+    targetId: string;
+    present: boolean;
+  },
+) {
+  requireShipOperator(ctx);
+  const { db } = ctx,
+    operation = "set-station-fault",
+    request = archiveJson(args);
+  if (priorOperation(db, ctx.sender, args.operationId, operation, request))
+    return;
+  const kind = FAULTS.find((k) => k === args.kind);
+  if (!kind) throw new SenderError("Kind must be off, cut or broken");
+  const changed = changeStationFault(
+    ctx,
+    args.stationId,
+    kind,
+    args.targetId,
+    args.present,
+  );
+  db.shipOperatorOperation.insert({
+    operationId: args.operationId,
+    principal: ctx.sender,
+    kind: operation,
+    request,
+    summaryJson: archiveJson({ changed }),
+    createdMicros: ctx.timestamp.microsSinceUnixEpoch,
+  });
+}
+
+// ---------------------------------------------------------------------- views
+
+/** The station this account's character visits. Reads the character only when no
+ * session says which one plays: that row changes with every step they walk. */
+function visitOf(ctx: ViewContext) {
+  const { db, sender } = ctx,
+    id =
+      db.activeCharacterSession.owner.find(sender)?.characterId ??
+      activeCharacterFor(db, sender)?.id,
+    visit = id === undefined ? undefined : db.stationVisit.characterId.find(id);
+  return visit?.owner.isEqual(sender) ? visit : undefined;
+}
+export function visibleStationSections(ctx: ViewContext) {
+  const visit = visitOf(ctx);
+  if (!visit) return [];
+  return [...ctx.db.stationSectionPower.by_station.filter(visit.stationId)]
+    .filter(({ level, motion }) => level !== "mains" || !motion)
+    .map(({ sectionId, stationId, level, motion, sinceMicros }) => ({
+      sectionId,
+      stationId,
+      level,
+      motion,
+      sinceMicros,
+    }));
+}
+/** The figures of the switch panel, for staff only. */
+export function ownStationPower(ctx: ViewContext) {
+  const { db } = ctx,
+    visit = visitOf(ctx),
+    row = visit && db.stationPower.stationId.find(visit.stationId);
+  if (!row || !db.stationTester.owner.find(ctx.sender)) return [];
+  const { services: _, dueMicros: __, ...totals } = row,
+    { stationId } = row;
+  return [
+    {
+      ...totals,
+      devices: [...db.stationPowerDevice.by_station.filter(stationId)].map(
+        ({ deviceId: id, energyJ, rateW, running, supply }) => ({
+          id,
+          energyJ,
+          rateW,
+          running,
+          supply,
+        }),
+      ),
+      sections: [...db.stationSectionPower.by_station.filter(stationId)].map(
+        ({ sectionId: id, level, reason, demandW, suppliedW }) => ({
+          id,
+          level,
+          reason,
+          demandW,
+          suppliedW,
+        }),
+      ),
+      faults: [...db.stationPowerFault.by_station.filter(stationId)].map(
+        ({ kind, targetId: id }) => ({ kind, id }),
+      ),
+    },
+  ];
+}

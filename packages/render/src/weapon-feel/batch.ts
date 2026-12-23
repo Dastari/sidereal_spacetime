@@ -27,6 +27,8 @@ export const enum Shape {
   Bolt = 21,
   Slug = 22,
   Arc = 23,
+  /** One short piece of a curve. Its ends meet the next pieces, so many of them read as one ribbon. */
+  Ribbon = 24,
   Pool = 32,
   Scorch = 33,
   Dent = 34,
@@ -39,6 +41,33 @@ export const enum Shape {
 export const enum Part {
   Middle = 5,
   Outer = 10,
+}
+
+interface Place {
+  x: number;
+  y: number;
+  z: number;
+}
+export interface RibbonEnd {
+  at: Place;
+  /** Unit direction of the curve here. */
+  way: Place;
+  /** Half width, metres. */
+  wide: number;
+  strong: number;
+}
+/** A unit direction in one number that a 32-bit float holds exactly. */
+export function packDirection({ x, y, z }: Place) {
+  const l = Math.abs(x) + Math.abs(y) + Math.abs(z) || 1;
+  let u = x / l,
+    v = y / l;
+  if (z < 0)
+    [u, v] = [
+      (1 - Math.abs(v)) * (u < 0 ? -1 : 1),
+      (1 - Math.abs(u)) * (v < 0 ? -1 : 1),
+    ];
+  const cell = (n: number) => Math.round((n + 1) * 2047.5);
+  return cell(u) * 4096 + cell(v);
 }
 
 const softVertex = `
@@ -54,6 +83,14 @@ uniform mat4 projection;
 varying vec4 vCoord;
 varying vec4 vTint;
 varying vec4 vLook;
+// A unit direction folded onto a square, 12 bits a side: see packDirection.
+vec3 direction(float v){
+  float high=floor(v/4096.0);
+  vec2 e=vec2(high,v-high*4096.0)/2047.5-1.0;
+  vec3 n=vec3(e,1.0-abs(e.x)-abs(e.y));
+  if(n.z<0.0) n.xy=(1.0-abs(n.yx))*vec2(n.x<0.0?-1.0:1.0,n.y<0.0?-1.0:1.0);
+  return normalize(n);
+}
 void main(){
   float shape=floor(fxPlace.w);
   float hot=fract(fxPlace.w)/0.98;
@@ -61,6 +98,7 @@ void main(){
   vec3 eye;
   float along=q.y;
   float ratio=1.0;
+  float age=fxSize.z;
   float c=cos(fxAxis.w);
   float s=sin(fxAxis.w);
   if(shape<15.5){
@@ -77,9 +115,21 @@ void main(){
     vec3 dir=axis/len;
     vec3 side=cross(dir,normalize(tail+axis*0.5));
     side=side/max(length(side),0.02);
+    float t=q.y*0.5+0.5;
     // The strip runs one width past both ends for round caps.
-    float at=mix(-fxSize.x,len+fxSize.x,q.y*0.5+0.5);
-    eye=tail+dir*at+side*q.x*fxSize.x;
+    float at=mix(-fxSize.x,len+fxSize.x,t);
+    float wide=fxSize.x;
+    if(shape>23.5){
+      // A ribbon piece carries the width, strength and direction of both its ends, so it shares
+      // each edge with its neighbour: no gap and no overlap.
+      vec3 way=(view*world*vec4(direction(t<0.5?fxSize.z:fxSize.w),0.0)).xyz;
+      at=len*t;
+      side=cross(way,normalize(tail+dir*at));
+      side=side/max(length(side),0.02);
+      wide=mix(fxSize.y,fxSize.x,t);
+      age=mix(fxAxis.w,1.0,t);
+    }
+    eye=tail+dir*at+side*q.x*wide;
     ratio=len/fxSize.x;
     along=at/fxSize.x;
   } else {
@@ -91,7 +141,7 @@ void main(){
   }
   vCoord=vec4(q.x,along,ratio,shape);
   vTint=fxTint;
-  vLook=vec4(hot,fxSize.z,fxSize.w,0.0);
+  vLook=vec4(hot,age,fxSize.w,0.0);
   gl_Position=projection*vec4(eye,1.0);
 }`;
 
@@ -247,6 +297,13 @@ void main(){
     col=tint*(exp(-22.0*d*d)*0.6*inside(abs(p.x),0.8,0.18)+line+twig*0.9);
     col=mix(col,vec3(1.0),line*0.9)*on;
     cover=max(line,twig*0.5)*0.7*on;
+  } else if(shape<24.5){
+    // Ribbon: a thin white edge in soft light. Here age is its strength along the curve.
+    float d=abs(p.x);
+    float soft=max(0.0,1.0-d);
+    col=tint*(soft*soft*0.75+inside(d,0.4,0.25)*0.5);
+    col=mix(col,vec3(1.0),inside(d,0.17,0.13)*hot*age)*age;
+    cover=inside(d,0.4,0.25)*0.65*age;
   } else if(shape<32.5){
     float f=max(0.0,1.0-r*r);
     col=tint*f*f*f;
@@ -582,6 +639,35 @@ export function createFeelBatch(
       d[at + 10] = b;
       // Real pieces are far shorter than 0.5 m, so the length can carry the flag.
       d[at + 11] = Math.min(0.49, length) + (chip ? 2 : 0);
+    },
+    /** One piece of a curve, for this frame. Strength is 0..1 at each end. */
+    ribbon(
+      a: RibbonEnd,
+      b: RibbonEnd,
+      color: { r: number; g: number; b: number },
+      hot: number,
+      power: number,
+    ) {
+      if (!(b.strong > 0)) return;
+      this.soft(
+        Shape.Ribbon,
+        hot,
+        a.at.x,
+        a.at.y,
+        a.at.z,
+        b.at.x - a.at.x,
+        b.at.y - a.at.y,
+        b.at.z - a.at.z,
+        a.strong / b.strong,
+        color.r,
+        color.g,
+        color.b,
+        power * b.strong,
+        b.wide,
+        a.wide,
+        packDirection(a.way),
+        packDirection(b.way),
+      );
     },
     /** Upload this frame's instances. Returns how many of each were drawn. */
     flush(time: number) {

@@ -23,6 +23,7 @@ import {
 } from "./inventory";
 import type { CharacterEquipmentSlot } from "./character-components";
 import { shipAmmoItemId } from "./ship-ammunition";
+import { shipPart } from "./ship-part-items";
 
 export interface ItemModel {
   /** Entry in the picture catalogue and, for all but the backpack, in `CREW_STUDY.items`. */
@@ -55,6 +56,8 @@ const GOODS = new Map<string, { key: string }>([
     (id) => [id, { key: `item.part_${id.replace(/-/g, "_")}` }] as const,
   ),
 ]);
+/** A ship part travels in a crate. Shops show the part itself. */
+const CRATED = { key: "item.cargo_box" };
 const HELD_AS = new Map(INVENTORY_DEFINITIONS.map((d) => [d.id, d.crewItemId]));
 const ICONS: Readonly<Record<string, { sha256: string }>> = icons.items;
 
@@ -99,7 +102,7 @@ export function itemModel(d: {
     const key = "item.field_pack";
     return { key, near: url, far: url, icon: ICONS[key] && itemIconUrl(key) };
   }
-  const goods = GOODS.get(d.id);
+  const goods = GOODS.get(d.id) ?? (shipPart(d.id) ? CRATED : undefined);
   // An item made before its definition named a model is still the same thing.
   const crewItemId = d.crewItemId ?? HELD_AS.get(d.id);
   const key = crewItemId ? studyItemKey(crewItemId) : goods?.key;
