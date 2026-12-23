@@ -12,7 +12,7 @@ import {
   CLOSED_PASSAGES,
   stationStructure,
 } from "@sidereal/sim/station-structure";
-import { castPrefabBeam } from "@sidereal/sim/prefab-beam";
+import { beamDirection, castPrefabBeam } from "@sidereal/sim/prefab-beam";
 import { stationBeamModel } from "@sidereal/sim/station-walk";
 import { createStationGeometry } from "./geometry";
 import { stationRoomLayout, stationWallIsLow } from "./layout";
@@ -413,6 +413,11 @@ it("knows the face and material of an accepted hit on every deck", () => {
         if (hit.kind === "none" || hit.distanceM < 0.4 || height < 0.05)
           continue;
         hits++;
+        // Loose pieces stop no later than a shot at a wall does.
+        if (wanted.has(hit.targetId))
+          expect(
+            view.wall(number, from, beamDirection(angle), 60),
+          ).toBeLessThan(hit.distanceM + 1e-6);
         const face = view.surface(number, from, hit.point, height);
         if (!face) continue;
         expect(

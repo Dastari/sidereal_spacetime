@@ -578,6 +578,39 @@ describe("stun gun, baton and grenade", () => {
     expect(nearest).toBeGreaterThan(15);
     expect(nearest).toBeLessThan(40);
   });
+  it("cases and broken parts stay on their side of a wall", () => {
+    const furthest = (wall?: number) => {
+      let far = 0;
+      const spy = vi
+        .spyOn(Buffer.prototype, "updateDirectly")
+        .mockImplementation((data, _offset, count = 0) => {
+          const d = data as Float32Array;
+          // Solid pieces: 12 numbers each, place first.
+          if (d.length !== FEEL_CAPS.solids * 12) return;
+          for (let i = 0; i < count; i++) far = Math.max(far, d[i * 12]);
+        });
+      const player = createFeelPlayer(scene, ship, {
+        wall: ([x], [ux], max) =>
+          wall !== undefined && ux > 0 ? Math.max(0, (wall - x) / ux) : max,
+      });
+      for (let i = 0; i < 6; i++)
+        player.droneLoss({
+          loss: "plates",
+          at: () => new Vector3(0, 1.2, 0),
+          away: new Vector3(1, 0, 0),
+          radiusM: 0.45,
+          color: "#99dd22",
+          deck: 0,
+        });
+      tick(240);
+      player.dispose();
+      spy.mockRestore();
+      return far;
+    };
+    expect(furthest()).toBeGreaterThan(1.5);
+    expect(furthest(0.9)).toBeLessThan(0.9 + 1e-3);
+    expect(furthest(0.9)).toBeGreaterThan(0.7);
+  });
   it("a swing at nothing strikes nothing", () => {
     const { player, kinds } = listen();
     player.swing({

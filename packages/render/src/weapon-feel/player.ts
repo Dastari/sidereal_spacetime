@@ -14,6 +14,7 @@ import {
 } from "@sidereal/content/weapon-feel";
 import { weaponSound } from "@sidereal/content/weapon-sound";
 import type { ManagedLocalLight } from "../local-light-budget";
+import type { WallQuery } from "../hit-surface";
 import type { WeaponEvent, WeaponEventListener } from "../weapon-events";
 import { createFeelBatch, Part, Shape } from "./batch";
 import { createCloseEffects, type CloseShot } from "./close-effects";
@@ -165,6 +166,8 @@ interface Solid {
   g: number;
   b: number;
   floor: number;
+  /** Level distance left to the next wall, metres. */
+  room: number;
   bounces: number;
   rest: boolean;
   age: number;
@@ -276,6 +279,8 @@ export interface FeelPlayerOptions {
   /** Presentation time scale (slow motion in review). */
   timeScale?: number;
   onEvent?: WeaponEventListener;
+  /** Level distance to the next wall, so that cases and broken parts stay on their side of it. */
+  wall?: WallQuery;
 }
 
 /**
@@ -365,6 +370,7 @@ export function createFeelPlayer(
     g: 1,
     b: 1,
     floor: 0,
+    room: Infinity,
     bounces: 0,
     rest: false,
     age: 0,
@@ -573,6 +579,7 @@ export function createFeelPlayer(
     c.g = BRASS[1] * tone;
     c.b = BRASS[2] * tone;
     c.floor = deck;
+    c.room = roomFor(c);
     c.bounces = 0;
     c.rest = false;
     c.age = 0;
@@ -757,6 +764,13 @@ export function createFeelPlayer(
       ? out.set(-Math.sign(dx), 0, 0)
       : out.set(0, 0, -Math.sign(dz) || 1);
   }
+  /** How far a piece can fly. It flies straight over the deck, so asking once is enough. */
+  const roomFor = ({ x, z, vx, vz }: Solid) => {
+    const v = Math.hypot(vx, vz);
+    return v > 0.01 && options.wall
+      ? options.wall([x, -z], [vx / v, -vz / v], 8)
+      : Infinity;
+  };
   /** Solid scrap knocked off along `away`. */
   function pieces(
     count: number,
@@ -796,6 +810,7 @@ export function createFeelPlayer(
       c.g = color.g * shade;
       c.b = color.b * shade;
       c.floor = deck;
+      c.room = roomFor(c);
       c.bounces = 0;
       c.rest = false;
       c.age = 0;
@@ -1170,9 +1185,18 @@ export function createFeelPlayer(
     }
     if (c.rest) return;
     c.vy -= 9.8 * dt;
-    c.x += c.vx * dt;
     c.y += c.vy * dt;
-    c.z += c.vz * dt;
+    const go = Math.hypot(c.vx, c.vz) * dt,
+      part = go > c.room ? c.room / go : 1;
+    c.x += c.vx * dt * part;
+    c.z += c.vz * dt * part;
+    c.room -= go;
+    if (part < 1) {
+      // Off the wall with little left, and down.
+      c.vx *= -0.2;
+      c.vz *= -0.2;
+      c.room = Infinity;
+    }
     // Spin as a small rotation applied in world axes.
     const hx = c.wx * dt * 0.5,
       hy = c.wy * dt * 0.5,

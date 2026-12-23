@@ -29,7 +29,12 @@ import {
   stationBeamModel,
   stationDeckFrame,
 } from "@sidereal/sim/station-walk";
-import { createHitSurface, type HitSurfaceQuery } from "../hit-surface";
+import {
+  createHitSurface,
+  createWallQuery,
+  type HitSurfaceQuery,
+  type WallQuery,
+} from "../hit-surface";
 import { setMeshRole } from "../mesh-roles";
 import { createStationGeometry } from "./geometry";
 import { stationWallIsLow } from "./layout";
@@ -253,6 +258,7 @@ export function createStationView(
   /** Faces for hits, per deck, with every door shut: a shot that passed an open
    * door does not end in it, and one that ended in it was stopped by it. */
   const surfaces = new Map<number, HitSurfaceQuery | undefined>();
+  const walls = new Map<number, WallQuery>();
   const surfaceOf = (deckNumber: number) => {
     if (surfaces.has(deckNumber)) return surfaces.get(deckNumber);
     const deck = station.decks.get(deckNumber),
@@ -273,6 +279,7 @@ export function createStationView(
         },
       );
     surfaces.set(deckNumber, query);
+    if (model) walls.set(deckNumber, createWallQuery(model));
     return query;
   };
   const doorKey = () => [...passages.doors].sort().join();
@@ -353,6 +360,11 @@ export function createStationView(
         along.y / flat,
       );
       return hit.kind === "none" ? undefined : hit.distanceM / flat;
+    },
+    /** Level distance to the next wall or door on a deck, for loose pieces. */
+    wall(deckNumber: number, ...way: Parameters<WallQuery>) {
+      surfaceOf(deckNumber);
+      return walls.get(deckNumber)?.(...way);
     },
     /** Face and material an accepted shot stopped at on a deck. */
     surface(deckNumber: number, ...hit: Parameters<HitSurfaceQuery>) {
