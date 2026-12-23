@@ -532,6 +532,8 @@ import * as stationPlan from "./station-plan-host";
 import * as stationPlanTables from "./station-plan-tables";
 import * as stationPower from "./station-power";
 import * as stationPowerTables from "./station-power-tables";
+import * as stationDefenceTables from "./station-defence-tables";
+import * as stationDefence from "./station-defence";
 import * as stationDocking from "./station-docking";
 import * as stationDockingTables from "./station-docking-tables";
 import * as stationAirlock from "./station-airlock";
@@ -980,6 +982,7 @@ const db = schema(
     stationPowerDevice: stationPowerTables.stationPowerDevice,
     stationPowerFault: stationPowerTables.stationPowerFault,
     stationSectionPower: stationPowerTables.stationSectionPower,
+    stationAttacker: stationDefenceTables.stationAttacker,
     stationRoomPolicy,
     stationVisitorAdmission,
     stationContainerPolicy,
@@ -1996,6 +1999,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       if (count) dropJets(ctx.db, target.id);
     }
     stationPlan.stepStations(ctx);
+    stationDefence.stepStationDefence(ctx);
     const connected: { id: string }[] = [];
     for (const actor of ctx.db.character.iter()) {
       // Every write already did this; it also covers a row an operator changed with SQL.
@@ -4305,6 +4309,11 @@ export const ownStationPower = db.view(
   { name: "own_station_power", public: true },
   t.array(stationPowerTables.ownStationPowerProjection),
   auth.gameView(stationPower.ownStationPower),
+);
+export const ownStationWarnings = db.view(
+  { name: "own_station_warnings", public: true },
+  t.array(stationDefenceTables.ownStationWarningProjection),
+  auth.gameView(stationDefence.ownStationWarnings),
 );
 export const setStationSwitch = db.reducer(
   { targetId: t.string(), on: t.bool(), expectedRevision: t.u64() },

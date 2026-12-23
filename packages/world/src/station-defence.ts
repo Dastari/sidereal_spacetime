@@ -5,26 +5,34 @@
  * Walls and floors do not break. Only people who know the station can hit it.
  */
 import type { Identity } from "spacetimedb";
-import type { InferSchema, ReducerCtx } from "spacetimedb/server";
+import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import {
   componentDamageState,
   componentHitDamage,
 } from "@sidereal/sim/combat-damage";
 import type { Contact } from "@sidereal/sim/ship-defense";
+import { worldToShip } from "@sidereal/sim/eva";
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
 import { stationHullModel } from "@sidereal/sim/station-hull";
+import {
+  STATION_DEFENCE,
+  markAttacker,
+  stationShot,
+} from "@sidereal/sim/station-defence";
 import {
   stationDistanceM,
   stationToWing,
   wingToStation,
 } from "@sidereal/sim/station-structure";
 import type world from "./index";
+import { activeCharacterFor } from "./active-character";
 import { poseOf, stationKnownTo } from "./station-plan-host";
 import { stationStructureFor } from "./station-plans";
 import { changeStationFault, stationShieldsNow } from "./station-power";
 import { strikeStationShield } from "./station-shield-rows";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
+type ViewContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 type P2 = [number, number];
 const PREFIX = "station:";
 /** Farther than any ship weapon reaches. */
@@ -154,4 +162,90 @@ function damageEquipment(
   if (state.state === "destroyed")
     changeStationFault(ctx, stationId, "broken", hit.e.id, true);
   return before - hp;
+}
+
+// ------------------------------------------------------------------- attackers
+
+/** What a shot of `shipId` from its place means for the stations it knows.
+ * `hitId`: what it hit, if anything. Call `mark` once the shot has gone off. */
+export function stationsShotAt(
+  ctx: Context,
+  shipId: string,
+  systemId: string,
+  from: { x: number; y: number },
+  hitId = "",
+): { blocked: boolean; mark(): void } {
+  const { db } = ctx,
+    owner = db.ship?.id.find(shipId)?.owner,
+    offended: string[] = [];
+  let blocked = false;
+  for (const { shipId: contactId, x, y, heading } of stationContacts(
+    ctx,
+    systemId,
+    owner,
+    from,
+  )) {
+    const stationId = contactId.slice(PREFIX.length),
+      host = db.stationPlanHost.stationId.find(stationId)!;
+    const answer = stationShot(stationStructureFor(db, host)!.plan, {
+      from: worldToShip({ x, y, heading, vx: 0, vy: 0, omega: 0 }, [
+        from.x,
+        from.y,
+      ]),
+      hitsStation: contactId === hitId,
+    });
+    if (answer === "blocked") blocked = true;
+    else if (answer === "attack") offended.push(contactId);
+  }
+  return {
+    blocked,
+    mark: () => offended.forEach((id) => markStationAttack(ctx, id, shipId)),
+  };
+}
+/** `shipId` attacked the station with this contact id. */
+export function markStationAttack(
+  ctx: Context,
+  contactId: string,
+  shipId: string,
+) {
+  const table = ctx.db.stationAttacker;
+  if (!table) return;
+  const stationId = contactId.slice(PREFIX.length);
+  const id = `${stationId}/${shipId}`,
+    old = table.id.find(id) ?? undefined,
+    now = ctx.timestamp.microsSinceUnixEpoch,
+    next = { id, stationId, shipId, ...markAttacker(old, now) };
+  if (!old) table.insert(next);
+  // A burst does not write with every round: the mark lasts minutes.
+  else if (next.untilMicros - old.untilMicros >= 1_000_000n)
+    table.id.update(next);
+}
+
+/** Once per world step: forgets who has kept the peace long enough. */
+export function stepStationDefence(ctx: Context) {
+  const table = ctx.db.stationAttacker,
+    now = ctx.timestamp.microsSinceUnixEpoch;
+  for (const row of [...(table?.iter() ?? [])])
+    if (row.untilMicros <= now) table.id.delete(row.id);
+}
+
+/** The warning on the screens of the ship that the sender is aboard. */
+export function ownStationWarnings(ctx: ViewContext) {
+  const { db, sender } = ctx,
+    session = db.activeCharacterSession.owner.find(sender),
+    actor = session
+      ? db.character.id.find(session.characterId)
+      : activeCharacterFor(db, sender);
+  if (!actor?.owner.isEqual(sender)) return [];
+  return [...db.stationAttacker.by_ship.filter(actor.shipId)].map(
+    ({ stationId, shipId, sinceMicros, untilMicros }) => ({
+      stationId,
+      shipId,
+      markMicros:
+        untilMicros - BigInt(Math.round(STATION_DEFENCE.attackerS * 1e6)),
+      hostileMicros:
+        sinceMicros + BigInt(Math.round(STATION_DEFENCE.warningS * 1e6)),
+      untilMicros,
+    }),
+  );
 }

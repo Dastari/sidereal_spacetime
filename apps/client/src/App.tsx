@@ -211,6 +211,7 @@ import {
 } from "./station-airlock";
 import { stationBerthsNow } from "./station-berth-board";
 import { stationWaysView } from "./station-ways";
+import { stationAttackNotice } from "./station-attack";
 import { inventoryView, inventoryAppearance } from "./inventory";
 import { createCombatInput } from "./combat-input";
 import { createOperationId } from "./operation-id";
@@ -2327,7 +2328,11 @@ export default function App({
             ),
     interactionPrompt: assignment.notice ? undefined : interactionPrompt,
     stationLift: onStationWays ? stationWays?.lift : undefined,
-    stationNotice: onStationWays ? stationWays?.notice : undefined,
+    stationNotice: onStationWays
+      ? stationWays?.notice
+      : c && ready && actor?.connected
+        ? stationAttackNotice(c.db)
+        : undefined,
     stationStaff: onStationWays ? stationWays?.staff : undefined,
     suitWarning: suitWarning(
       evaSuitRow && {

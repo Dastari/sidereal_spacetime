@@ -140,13 +140,25 @@ export type StationWayNotice =
   | { kind: "locked" }
   | { kind: "no-power"; way: "door" | "lift" | "airlock" }
   | { kind: "gate"; reasons: readonly string[] }
-  | { kind: "gate-closed" };
+  | { kind: "gate-closed" }
+  | {
+      /** To the pilot of a ship that fired near a station or hit it. */
+      kind: "attacker";
+      station: string;
+      /** On the clock of `performance.now()`: when its guns may shoot, and
+       * when the station lets the matter rest. */
+      hostileAtMs: number;
+      untilMs: number;
+    };
 const REASONS: Record<string, string> = {
   "weapon-drawn": "Put your weapon away",
   wanted: "You are wanted here",
   "no-permit": "You need a permit",
 };
-export function stationWayNotice(notice: StationWayNotice): {
+export function stationWayNotice(
+  notice: StationWayNotice,
+  nowMs = performance.now(),
+): {
   title: string;
   text: string;
 } {
@@ -165,6 +177,19 @@ export function stationWayNotice(notice: StationWayNotice): {
               ? "Crank once to shut the other door, again to open this one"
               : "Turn the crank to move this door",
       };
+    case "attacker": {
+      const warning = Math.ceil((notice.hostileAtMs - nowMs) / 1000);
+      if (warning > 0)
+        return {
+          title: `${notice.station} warns you`,
+          text: `Hold your fire · Its guns wake in ${warning} s`,
+        };
+      const left = Math.max(0, Math.ceil((notice.untilMs - nowMs) / 1000));
+      return {
+        title: `${notice.station}: you are an attacker`,
+        text: `Its guns may shoot · ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`,
+      };
+    }
     case "gate-closed":
       return { title: "Gate closed", text: "Use a gate with a green arrow" };
     case "gate":
@@ -185,7 +210,11 @@ export function drawStationWayNotice(
   notice: StationWayNotice,
 ) {
   const { title, text } = stationWayNotice(notice);
-  const accent = notice.kind === "no-power" ? palette.gold : palette.red;
+  const accent =
+    notice.kind === "no-power" ||
+    (notice.kind === "attacker" && notice.hostileAtMs > performance.now())
+      ? palette.gold
+      : palette.red;
   drawPlate(ui, r, { accent, passive: true });
   drawText(ui, title, r.x + 14, r.y + 9, {
     size: 16,

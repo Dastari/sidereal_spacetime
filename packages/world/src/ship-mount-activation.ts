@@ -45,6 +45,7 @@ import {
   applyStationStrike,
   isStationContact,
   stationContacts,
+  stationsShotAt,
 } from "./station-defence";
 import { mountDisabled } from "./ship-shields";
 import { spawnMissiles, visibleMissiles, type Payload } from "./missile-flight";
@@ -493,6 +494,18 @@ function resolve(
       : undefined;
   const hit = intercept ? undefined : trace?.hit;
   if (target && !intercept && hit?.shipId !== target) return "Blocked";
+  // Shooting down a missile harms nobody. A missile counts from its launch.
+  const peace =
+    field && !intercept
+      ? stationsShotAt(
+          ctx,
+          shipId,
+          field.source.systemId,
+          field.source,
+          launched ? "" : hit?.shipId,
+        )
+      : undefined;
+  if (peace?.blocked) return "No weapons near the station";
   const sequence = (prior?.sequence ?? 0n) + 1n;
   if (chargeMicros && !charged) {
     const readyMicros = now + chargeMicros;
@@ -583,6 +596,7 @@ function resolve(
     damage = result.damage;
     offsetM = result.offsetM;
   }
+  peace?.mark();
   ammo.commit();
   if (bank) ctx.db.shipRailCharge.key.update(dissipated(bank));
   if (charge)

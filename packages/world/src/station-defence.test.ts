@@ -14,7 +14,11 @@ import { castEvaHullBeam } from "@sidereal/sim/eva";
 import {
   applyStationStrike,
   isStationContact,
+  markStationAttack,
+  ownStationWarnings,
   stationContacts,
+  stationsShotAt,
+  stepStationDefence,
 } from "./station-defence";
 import { changeStationFault, stepStationPower } from "./station-power";
 
@@ -51,6 +55,10 @@ beforeEach(() => {
     db: {
       stationPlanHost: table("stationId", { by_system: "systemId" }),
       stationTester: table("owner"),
+      stationAttacker: table("id", { by_ship: "shipId" }),
+      ship: table("id"),
+      activeCharacterSession: table("owner"),
+      character: table("id"),
       stationPower: table("stationId"),
       stationPowerDevice: table("id", byStation),
       stationPowerFault: table("id", byStation),
@@ -72,6 +80,14 @@ beforeEach(() => {
     heading: 0,
   });
   ctx.db.stationTester.insert({ owner: tester, addedMicros: 0n });
+  for (const [owner, id] of [
+    [tester, "wren"],
+    [stranger, "mule"],
+  ] as const) {
+    ctx.db.ship.insert({ id, owner });
+    ctx.db.activeCharacterSession.insert({ owner, characterId: `on-${id}` });
+    ctx.db.character.insert({ id: `on-${id}`, owner, shipId: id });
+  }
   stepStationPower(ctx, "keystone");
 });
 const near = { x: 1100, y: 900 };
@@ -187,5 +203,90 @@ describe("the station as a target", () => {
       offsetM: 0,
     });
     expect(ctx.db.shipComponentDamage.iter()).toEqual([]);
+  });
+});
+
+describe("who the station takes for an attacker", () => {
+  // Open space 260 m north of the station's middle, and 5 km away.
+  const far = { x: 6000, y: 500 };
+  const shoot = (ship: string, from = near, hit = "") => {
+    const shot = stationsShotAt(ctx, ship, "sol", from, hit);
+    shot.mark();
+    return shot.blocked;
+  };
+  const marks = () => ctx.db.stationAttacker.iter();
+  const warnings = (sender: Identity) => ownStationWarnings({ ...ctx, sender });
+  const T = 60n * SECOND;
+
+  it("marks a shot near it and a hit from afar, not a miss from afar", () => {
+    expect(shoot("wren", far)).toBe(false);
+    expect(marks()).toEqual([]);
+    shoot("wren", far, ID);
+    expect(marks()).toEqual([
+      {
+        id: "keystone/wren",
+        stationId: "keystone",
+        shipId: "wren",
+        sinceMicros: T,
+        untilMicros: T + 120n * SECOND,
+      },
+    ]);
+    marks().forEach((m: any) => ctx.db.stationAttacker.id.delete(m.id));
+    shoot("wren", near);
+    expect(marks()).toHaveLength(1);
+  });
+
+  it("does not mark before the shot has gone off", () => {
+    stationsShotAt(ctx, "wren", "sol", near);
+    expect(marks()).toEqual([]);
+  });
+
+  it("leaves people alone who do not know the station yet", () => {
+    shoot("mule", near, ID);
+    expect(marks()).toEqual([]);
+  });
+
+  it("warns once per fight, and writes at most once a second", () => {
+    shoot("wren");
+    writes = 0;
+    for (let i = 0; i < 50; i++) {
+      ctx.timestamp.microsSinceUnixEpoch += SECOND / 10n;
+      shoot("wren");
+    }
+    expect(writes).toBe(5);
+    expect(marks()[0].sinceMicros).toBe(T);
+    expect(marks()[0].untilMicros).toBe(T + 125n * SECOND);
+  });
+
+  it("counts a missile that hits, wherever its ship is by then", () => {
+    markStationAttack(ctx, ID, "wren");
+    expect(marks()).toHaveLength(1);
+  });
+
+  it("shows the warning to the people of that ship only", () => {
+    shoot("wren");
+    expect(warnings(tester)).toEqual([
+      {
+        stationId: "keystone",
+        shipId: "wren",
+        markMicros: T,
+        hostileMicros: T + 5n * SECOND,
+        untilMicros: T + 120n * SECOND,
+      },
+    ]);
+    expect(warnings(stranger)).toEqual([]);
+  });
+
+  it("forgets after two quiet minutes, and writes nothing until then", () => {
+    shoot("wren");
+    writes = 0;
+    ctx.timestamp.microsSinceUnixEpoch += 119n * SECOND;
+    stepStationDefence(ctx);
+    expect(writes).toBe(0);
+    ctx.timestamp.microsSinceUnixEpoch += SECOND;
+    stepStationDefence(ctx);
+    expect(marks()).toEqual([]);
+    stepStationDefence(ctx);
+    expect(writes).toBe(1);
   });
 });

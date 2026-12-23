@@ -131,3 +131,22 @@ it("shows a lift without power as dark, and says what to do instead", () => {
     "crank",
   );
 });
+
+it("a ship that fired near a station reads when its guns wake, then for how long", () => {
+  const notice = {
+    kind: "attacker",
+    station: "Keystone",
+    hostileAtMs: 5000,
+    untilMs: 120_000,
+  } as const;
+  expect(stationWayNotice(notice, 0)).toEqual({
+    title: "Keystone warns you",
+    text: "Hold your fire · Its guns wake in 5 s",
+  });
+  expect(stationWayNotice(notice, 4999).text).toContain("in 1 s");
+  expect(stationWayNotice(notice, 5000)).toEqual({
+    title: "Keystone: you are an attacker",
+    text: "Its guns may shoot · 1:55",
+  });
+  expect(stationWayNotice(notice, 200_000).text).toContain("0:00");
+});
