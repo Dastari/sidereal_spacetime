@@ -132,7 +132,8 @@ describe("the cursor on a station", () => {
     const { at, shot } = stand(118.4, 5.2);
     for (const [x, height] of [
       [122, 1.2],
-      [121.5, 2.6],
+      // Over the locker before the wall, which is 2.4 m high.
+      [121.5, 3],
       [122, 0.5],
       [119, 3.4],
     ] as const) {
@@ -184,7 +185,7 @@ describe("the cursor on a station", () => {
       view.beamClip(ship, 2, origin, direction, range),
     );
     // Past the divider of the lane for the muzzle, but not for the body.
-    const cursor = at(118.8, 7.6, 2.4),
+    const cursor = at(118.8, 7.43, 2.2),
       hit = shot(cursor),
       [beam, dot] = aim.meshes;
     const muzzle = {
@@ -229,7 +230,7 @@ it("aims at the drone under the cursor, at its height", () => {
   drones.update([row], 1000, 0.016, { floorM: 0, far: false });
   const from = ({ x, y, z }: Vector3) => [x, -z, y] as const;
   aim.setSurface((origin, direction) => {
-    const drone = drones.cursor(from(origin), from(direction));
+    const drone = drones.cursor(from(origin), from(direction))?.at;
     return drone ?? surface(origin, direction);
   });
   const { hoverM, radiusM } = DRONES.trooper;

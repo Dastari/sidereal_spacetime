@@ -5,9 +5,9 @@ from math import atan2, pi, sin, cos
 from forms import GRAPHITE, STEEL, bar_lamp, cut_rect, fillet, fitting, handle, inset, medmark, octagon, panel, rect, ring, screen, slashes, strip, structure, studs
 
 
-def cloth(p, slot, x, y, z, bevel=0.05, shade=1.0, paint="paper"):
+def cloth(p, slot, x, y, z, bevel=0.05, shade=1.0, paint="paper", steps=2, skip=""):
     with p.pin(paint):
-        p.box(slot, x, y, z, bevel, 2, shade)
+        p.box(slot, x, y, z, bevel, steps, shade, skip=skip)
 
 
 @fitting("bunk.pod.2", (2.2, 2.4, 2.6), "Two sleeping pods one above the other: pale shell, warm light inside, ladder; heads at the back", "living")
@@ -27,9 +27,9 @@ def _(p):
         p.box("metal", (-0.97, 0.97), (-1.14, -1.06), (z, z + 0.05), 0.01, shade=GRAPHITE * 1.4)
         p.box("emit_b", (-0.70, 0.70), (-1.02, -0.99), (z + 0.985, z + 1.015), 0)
         p.box("emit_b", (-0.80, 0.80), (1.08, 1.12), (z + 0.86, z + 0.89), 0)
-        cloth(p, "primary", (-0.90, 0.90), (-1.0, 1.08), (z, z + 0.20), 0.05)
-        cloth(p, "primary", (-0.92, 0.92), (-1.02, 0.42), (z + 0.10, z + 0.25), 0.05, 0.9, ("cargo:blue", "cargo:amber")[k])
-        cloth(p, "primary", (-0.36, 0.36), (0.58, 1.0), (z + 0.18, z + 0.30), 0.06, 1.05)
+        cloth(p, "primary", (-0.90, 0.90), (-1.0, 1.08), (z, z + 0.20), 0.04, steps=1, skip="d")
+        cloth(p, "primary", (-0.92, 0.92), (-1.02, 0.42), (z + 0.10, z + 0.25), 0.05, 0.9, ("cargo:blue", "cargo:amber")[k], 1, "d")
+        cloth(p, "primary", (-0.36, 0.36), (0.58, 1.0), (z + 0.18, z + 0.30), 0.06, 1.05, skip="d")
         p.light(0, 0.2, z + 0.85, "warm", 6, 0.3)
         with p.pin("screen"):
             with p.at(0.62, 1.115, z + 0.42):

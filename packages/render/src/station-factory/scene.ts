@@ -87,6 +87,11 @@ function createLine(
       if (mark) mark.metadata.snapshotRevision = seconds;
       return machines.length + view!.stats().batches;
     },
+    /** The meshes of one machine, while the line is drawn. */
+    machine: (id: string) =>
+      root.isEnabled()
+        ? machines[layout.machines.findIndex((m) => m.id === id)]?.meshes
+        : undefined,
     dispose() {
       gone = true;
       view?.dispose();
@@ -192,6 +197,14 @@ export function createFactoryScene(
       drawn = next;
       return changed;
     },
+    /** Machines that are drawn now, with the middle and turn of each. */
+    machines: () =>
+      [...lines].flatMap(([id, { line }]) =>
+        line.layout.machines.flatMap((spot) => {
+          const meshes = line.machine(spot.id);
+          return meshes ? [{ id: `${id}#${spot.id}`, meshes }] : [];
+        }),
+      ),
     dispose() {
       clear();
       group.dispose();

@@ -139,6 +139,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     visibleStationGates: "admission",
     visibleStationSections: "admission",
     ownStationPower: "admission",
+    ownStationWarnings: "combat",
     ownConstructionGrants: "admission",
     // Remote actuator exhaust plumes
     visibleActuatorExhaust: "exhaust",
@@ -245,6 +246,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownConstructionSeat: "world",
     currentPassengerInterior: "world",
     currentInteriorCrew: "world",
+    visibleCrewStance: "world",
     ownInteriorVisibility: "world",
     ownConstructionDoors: "world",
     ownConstructionNativePressure: "world",

@@ -59,17 +59,18 @@ it("keeps the complete production actor baseline and conditional review view", (
     "visibleShopShelves",
     "ownResaleOffers",
     "ownStationFreight",
+    "visibleCrewStance",
     "ownContrabandOffers",
     "ownLawCase",
     "ownSubstanceState",
   ])
     expect(GAME_VIEW_KEYS).toContain(key);
-  expect(GAME_VIEW_KEYS.length).toBe(126);
-  expect(new Set(GAME_VIEW_KEYS).size).toBe(126);
+  expect(GAME_VIEW_KEYS.length).toBe(128);
+  expect(new Set(GAME_VIEW_KEYS).size).toBe(128);
   for (const key of gameViewKeys()) expect(tables[key]).toBeDefined();
   expect(gameViewKeys()).not.toContain("ownConstructionGrants");
   const review = gameViewKeys(true);
-  expect(review.length).toBe(127);
+  expect(review.length).toBe(129);
   expect(GAME_VIEW_KEYS).toEqual(
     expect.arrayContaining([
       "ownShipDockingLinks",

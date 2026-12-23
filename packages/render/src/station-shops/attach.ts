@@ -2,7 +2,8 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
-import { stationToWing } from "@sidereal/sim/station-structure";
+import { stationToWing, wingToStation } from "@sidereal/sim/station-structure";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import type { StationView } from "../station/station-view";
 import { createShopGoods } from "./goods";
@@ -89,7 +90,29 @@ export function attachStationShops(scene: Scene, view: StationView) {
         shown.get(shop.id)?.setWallLow([x, y], isLow);
     }),
   ];
+  /** Behind the counter of each shop, where people see them. */
+  const staff = shops.flatMap(({ shop, layout, wing, room }) =>
+    layout.pieces
+      .filter((piece) => piece.kind === "keeper")
+      .slice(0, 1)
+      .map((piece) => {
+        const [x, y] = wingToStation(wing, piece.at);
+        return { id: shop.id, piece: piece.id, room, deck: layout.deck, x, y };
+      }),
+  );
   return {
+    staff,
+    /** Somebody behind a counter as drawn now, or undefined. */
+    person(shopId: string) {
+      const piece = staff.find(({ id }) => id === shopId)?.piece,
+        group = shown
+          .get(shopId)
+          ?.root.getChildTransformNodes(true)
+          .find(({ name }) => name === `shop-group:${piece}`);
+      return group
+        ?.getChildMeshes(false)
+        .filter((mesh): mesh is Mesh => mesh instanceof Mesh);
+    },
     /** After the view's own `update`: where the player stands now. */
     look(deck: number, player: StationPoint) {
       // In a doorway somebody still belongs to the room they come from.

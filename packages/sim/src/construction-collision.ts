@@ -38,6 +38,8 @@ export interface DeckObstacle {
   id: string;
   definitionId: string;
   vertices: Point[];
+  /** Its top above the deck, where that is known: what a body can go over (`findVault`). */
+  topM?: number;
 }
 export interface DeckOpeningState {
   openingId: string;

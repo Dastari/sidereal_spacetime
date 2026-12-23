@@ -148,6 +148,7 @@ import OperatorResyncItemDefinitionsReducer from "./operator_resync_item_definit
 import OperatorSetDefinitionGrantReducer from "./operator_set_definition_grant_reducer";
 import OperatorSetFactionPolicyReducer from "./operator_set_faction_policy_reducer";
 import OperatorSetFactoryCratePolicyReducer from "./operator_set_factory_crate_policy_reducer";
+import OperatorSetItemLookReducer from "./operator_set_item_look_reducer";
 import OperatorSetShipAmmoTestAccessReducer from "./operator_set_ship_ammo_test_access_reducer";
 import OperatorSetStarterPrefabReducer from "./operator_set_starter_prefab_reducer";
 import OperatorSetStationBerthClosedReducer from "./operator_set_station_berth_closed_reducer";
@@ -207,6 +208,7 @@ import SetConstructionComputerPowerReducer from "./set_construction_computer_pow
 import SetConstructionDoorReducer from "./set_construction_door_reducer";
 import SetConstructionEnginePowerReducer from "./set_construction_engine_power_reducer";
 import SetConstructionGrantReducer from "./set_construction_grant_reducer";
+import SetCrouchReducer from "./set_crouch_reducer";
 import SetEvaTetherModeReducer from "./set_eva_tether_mode_reducer";
 import SetExplorationFocusReducer from "./set_exploration_focus_reducer";
 import SetFactionStandingReducer from "./set_faction_standing_reducer";
@@ -226,6 +228,7 @@ import SetStationShopOpenReducer from "./set_station_shop_open_reducer";
 import SetStationSwitchReducer from "./set_station_switch_reducer";
 import SetSupercruiseReducer from "./set_supercruise_reducer";
 import SetTransitGateServiceReducer from "./set_transit_gate_service_reducer";
+import SetWalkFloorReducer from "./set_walk_floor_reducer";
 import SnapTractorCargoToGridReducer from "./snap_tractor_cargo_to_grid_reducer";
 import SocketShipComponentReducer from "./socket_ship_component_reducer";
 import SpawnConstructionBlueprintReducer from "./spawn_construction_blueprint_reducer";
@@ -249,6 +252,7 @@ import UpdateTractorTargetReducer from "./update_tractor_target_reducer";
 import UseInventoryItemReducer from "./use_inventory_item_reducer";
 import UseStationReducer from "./use_station_reducer";
 import UseStationAirlockReducer from "./use_station_airlock_reducer";
+import VaultReducer from "./vault_reducer";
 import WithdrawStationCargoReducer from "./withdraw_station_cargo_reducer";
 
 // Import all procedure arg schemas
@@ -371,6 +375,7 @@ import OwnStationFreightRow from "./own_station_freight_table";
 import OwnStationPowerRow from "./own_station_power_table";
 import OwnStationRoleRow from "./own_station_role_table";
 import OwnStationVisitRow from "./own_station_visit_table";
+import OwnStationWarningsRow from "./own_station_warnings_table";
 import OwnStationsRow from "./own_stations_table";
 import OwnSubstanceStateRow from "./own_substance_state_table";
 import OwnSupercruiseRow from "./own_supercruise_table";
@@ -388,6 +393,7 @@ import VisibleBodyDescriptionsRow from "./visible_body_descriptions_table";
 import VisibleBodyMotionRow from "./visible_body_motion_table";
 import VisibleCombatActionsRow from "./visible_combat_actions_table";
 import VisibleCrewPresentationRow from "./visible_crew_presentation_table";
+import VisibleCrewStanceRow from "./visible_crew_stance_table";
 import VisibleDronesRow from "./visible_drones_table";
 import VisibleEvaBodiesRow from "./visible_eva_bodies_table";
 import VisibleEvaTetherLinksRow from "./visible_eva_tether_links_table";
@@ -1245,6 +1251,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnStationVisitRow),
+  ownStationWarnings: __table({
+    name: 'own_station_warnings',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnStationWarningsRow),
   ownStations: __table({
     name: 'own_stations',
     indexes: [
@@ -1364,6 +1377,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleCrewPresentationRow),
+  visibleCrewStance: __table({
+    name: 'visible_crew_stance',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleCrewStanceRow),
   visibleDrones: __table({
     name: 'visible_drones',
     indexes: [
@@ -1713,6 +1733,7 @@ const reducersSchema = __reducers(
   __reducerSchema("operator_set_definition_grant", OperatorSetDefinitionGrantReducer),
   __reducerSchema("operator_set_faction_policy", OperatorSetFactionPolicyReducer),
   __reducerSchema("operator_set_factory_crate_policy", OperatorSetFactoryCratePolicyReducer),
+  __reducerSchema("operator_set_item_look", OperatorSetItemLookReducer),
   __reducerSchema("operator_set_ship_ammo_test_access", OperatorSetShipAmmoTestAccessReducer),
   __reducerSchema("operator_set_starter_prefab", OperatorSetStarterPrefabReducer),
   __reducerSchema("operator_set_station_berth_closed", OperatorSetStationBerthClosedReducer),
@@ -1772,6 +1793,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_construction_door", SetConstructionDoorReducer),
   __reducerSchema("set_construction_engine_power", SetConstructionEnginePowerReducer),
   __reducerSchema("set_construction_grant", SetConstructionGrantReducer),
+  __reducerSchema("set_crouch", SetCrouchReducer),
   __reducerSchema("set_eva_tether_mode", SetEvaTetherModeReducer),
   __reducerSchema("set_exploration_focus", SetExplorationFocusReducer),
   __reducerSchema("set_faction_standing", SetFactionStandingReducer),
@@ -1791,6 +1813,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_station_switch", SetStationSwitchReducer),
   __reducerSchema("set_supercruise", SetSupercruiseReducer),
   __reducerSchema("set_transit_gate_service", SetTransitGateServiceReducer),
+  __reducerSchema("set_walk_floor", SetWalkFloorReducer),
   __reducerSchema("snap_tractor_cargo_to_grid", SnapTractorCargoToGridReducer),
   __reducerSchema("socket_ship_component", SocketShipComponentReducer),
   __reducerSchema("spawn_construction_blueprint", SpawnConstructionBlueprintReducer),
@@ -1814,6 +1837,7 @@ const reducersSchema = __reducers(
   __reducerSchema("use_inventory_item", UseInventoryItemReducer),
   __reducerSchema("use_station", UseStationReducer),
   __reducerSchema("use_station_airlock", UseStationAirlockReducer),
+  __reducerSchema("vault", VaultReducer),
   __reducerSchema("withdraw_station_cargo", WithdrawStationCargoReducer),
 );
 

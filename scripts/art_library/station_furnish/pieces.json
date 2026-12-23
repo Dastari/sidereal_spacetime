@@ -377,8 +377,8 @@
         { "name": "top.1", "at": [0.0, 0.0, 0.55] }
       ],
       "paint": "cargo:dark",
-      "lod0": { "triangles": 1098, "vertices": 884, "draws": 1 },
-      "lod1": { "triangles": 92, "vertices": 176, "draws": 1 }
+      "lod0": { "triangles": 1158, "vertices": 996, "draws": 1 },
+      "lod1": { "triangles": 114, "vertices": 216, "draws": 1 }
     },
     {
       "id": "crate.m",
@@ -403,8 +403,8 @@
         { "name": "top.1", "at": [0.0, 0.0, 0.85] }
       ],
       "paint": "cargo:dark",
-      "lod0": { "triangles": 1116, "vertices": 920, "draws": 1 },
-      "lod1": { "triangles": 92, "vertices": 176, "draws": 1 }
+      "lod0": { "triangles": 1152, "vertices": 984, "draws": 1 },
+      "lod1": { "triangles": 114, "vertices": 216, "draws": 1 }
     },
     {
       "id": "crate.l",
@@ -429,8 +429,8 @@
         { "name": "top.1", "at": [0.0, 0.0, 0.95] }
       ],
       "paint": "cargo:dark",
-      "lod0": { "triangles": 1160, "vertices": 1008, "draws": 1 },
-      "lod1": { "triangles": 92, "vertices": 176, "draws": 1 }
+      "lod0": { "triangles": 1208, "vertices": 1096, "draws": 1 },
+      "lod1": { "triangles": 114, "vertices": 216, "draws": 1 }
     },
     {
       "id": "crate.store",
@@ -447,8 +447,8 @@
       "pinned": ["safety"],
       "collision": [[-0.48, -0.48, 0.48, 0.48, 0.85]],
       "paint": "cargo:dark",
-      "lod0": { "triangles": 122, "vertices": 236, "draws": 1 },
-      "lod1": { "triangles": 92, "vertices": 176, "draws": 1 }
+      "lod0": { "triangles": 144, "vertices": 276, "draws": 1 },
+      "lod1": { "triangles": 114, "vertices": 216, "draws": 1 }
     },
     {
       "id": "crate.medical",
@@ -466,8 +466,8 @@
       "collision": [[-0.48, -0.48, 0.48, 0.48, 0.85]],
       "sockets": [{ "name": "top.1", "at": [0.0, 0.0, 0.85] }],
       "paint": "medical",
-      "lod0": { "triangles": 1098, "vertices": 880, "draws": 1 },
-      "lod1": { "triangles": 104, "vertices": 196, "draws": 1 }
+      "lod0": { "triangles": 1134, "vertices": 944, "draws": 1 },
+      "lod1": { "triangles": 126, "vertices": 236, "draws": 1 }
     },
     {
       "id": "pallet",
@@ -485,8 +485,8 @@
       "collision": [[-0.6, -0.6, 0.6, 0.6, 0.16]],
       "sockets": [{ "name": "top.1", "at": [0.0, 0.0, 0.15] }],
       "paint": "cargo:amber",
-      "lod0": { "triangles": 354, "vertices": 204, "draws": 1 },
-      "lod1": { "triangles": 102, "vertices": 204, "draws": 1 }
+      "lod0": { "triangles": 372, "vertices": 228, "draws": 1 },
+      "lod1": { "triangles": 108, "vertices": 216, "draws": 1 }
     },
     {
       "id": "crate.stack.a",
@@ -503,8 +503,8 @@
       "pinned": ["cargo:amber", "cargo:dark", "cargo:white", "safety"],
       "collision": [[-1.0, -1.0, 1.0, 1.0, 1.8]],
       "paint": "faction",
-      "lod0": { "triangles": 1460, "vertices": 2780, "draws": 1 },
-      "lod1": { "triangles": 460, "vertices": 880, "draws": 1 }
+      "lod0": { "triangles": 1600, "vertices": 3028, "draws": 1 },
+      "lod1": { "triangles": 564, "vertices": 1076, "draws": 1 }
     },
     {
       "id": "crate.stack.b",
@@ -527,8 +527,8 @@
       ],
       "collision": [[-1.0, -1.0, 1.0, 1.0, 1.8]],
       "paint": "faction",
-      "lod0": { "triangles": 1748, "vertices": 3328, "draws": 1 },
-      "lod1": { "triangles": 552, "vertices": 1056, "draws": 1 }
+      "lod0": { "triangles": 1950, "vertices": 3688, "draws": 1 },
+      "lod1": { "triangles": 670, "vertices": 1272, "draws": 1 }
     },
     {
       "id": "crate.stack.c",
@@ -545,8 +545,8 @@
       "pinned": ["cargo:amber", "cargo:dark", "cargo:white", "safety"],
       "collision": [[-1.0, -0.5, 1.0, 0.5, 1.5]],
       "paint": "faction",
-      "lod0": { "triangles": 1160, "vertices": 2208, "draws": 1 },
-      "lod1": { "triangles": 368, "vertices": 704, "draws": 1 }
+      "lod0": { "triangles": 1276, "vertices": 2420, "draws": 1 },
+      "lod1": { "triangles": 454, "vertices": 868, "draws": 1 }
     },
     {
       "id": "barrel",
@@ -563,8 +563,8 @@
       "pinned": [],
       "collision": [[-0.31, -0.31, 0.31, 0.31, 0.9]],
       "paint": "cargo:blue",
-      "lod0": { "triangles": 318, "vertices": 236, "draws": 1 },
-      "lod1": { "triangles": 30, "vertices": 31, "draws": 1 }
+      "lod0": { "triangles": 338, "vertices": 260, "draws": 1 },
+      "lod1": { "triangles": 38, "vertices": 43, "draws": 1 }
     },
     {
       "id": "barrel.4",
@@ -581,8 +581,8 @@
       "pinned": ["cargo:amber", "cargo:blue", "cargo:red"],
       "collision": [[-0.65, -0.65, 0.65, 0.65, 1.1]],
       "paint": "faction",
-      "lod0": { "triangles": 1534, "vertices": 1092, "draws": 1 },
-      "lod1": { "triangles": 290, "vertices": 272, "draws": 1 }
+      "lod0": { "triangles": 1592, "vertices": 1164, "draws": 1 },
+      "lod1": { "triangles": 312, "vertices": 308, "draws": 1 }
     },
     {
       "id": "trolley",
@@ -602,8 +602,8 @@
         { "name": "top.1", "at": [0.02, 0.0, 0.315], "size": [1.6, 0.7] }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 1150, "vertices": 932, "draws": 1 },
-      "lod1": { "triangles": 594, "vertices": 572, "draws": 1 }
+      "lod0": { "triangles": 1190, "vertices": 1012, "draws": 1 },
+      "lod1": { "triangles": 640, "vertices": 664, "draws": 1 }
     },
     {
       "id": "lifter",
@@ -624,7 +624,7 @@
       ],
       "paint": "faction",
       "lod0": { "triangles": 1350, "vertices": 939, "draws": 1 },
-      "lod1": { "triangles": 550, "vertices": 647, "draws": 1 }
+      "lod1": { "triangles": 558, "vertices": 663, "draws": 1 }
     },
     {
       "id": "arm.loader",
@@ -641,8 +641,8 @@
       "pinned": ["safety"],
       "collision": [[-0.8, -0.8, 0.8, 0.8, 3.0]],
       "paint": "faction",
-      "lod0": { "triangles": 2012, "vertices": 1507, "draws": 1 },
-      "lod1": { "triangles": 695, "vertices": 875, "draws": 1 }
+      "lod0": { "triangles": 2028, "vertices": 1525, "draws": 1 },
+      "lod1": { "triangles": 710, "vertices": 900, "draws": 1 }
     },
     {
       "id": "cage.2",
@@ -675,8 +675,8 @@
         }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 1184, "vertices": 864, "draws": 1 },
-      "lod1": { "triangles": 160, "vertices": 320, "draws": 1 }
+      "lod0": { "triangles": 1186, "vertices": 868, "draws": 1 },
+      "lod1": { "triangles": 162, "vertices": 324, "draws": 1 }
     },
     {
       "id": "rack.pallet.3",
@@ -706,7 +706,7 @@
       ],
       "paint": "faction",
       "lod0": { "triangles": 728, "vertices": 696, "draws": 1 },
-      "lod1": { "triangles": 188, "vertices": 328, "draws": 1 }
+      "lod1": { "triangles": 192, "vertices": 336, "draws": 1 }
     },
     {
       "id": "armoury.crate",
@@ -748,8 +748,8 @@
       "use": [{ "kind": "open", "at": [0, -0.95], "faceDeg": 0 }],
       "parts": { "lid": [0.0, 0.4, 0.7] },
       "paint": "crate:weapon",
-      "lod0": { "triangles": 1848, "vertices": 1544, "draws": 2 },
-      "lod1": { "triangles": 544, "vertices": 868, "draws": 2 }
+      "lod0": { "triangles": 1902, "vertices": 1616, "draws": 2 },
+      "lod1": { "triangles": 566, "vertices": 908, "draws": 2 }
     },
     {
       "id": "shelf.office",
@@ -771,8 +771,8 @@
         { "name": "board.3", "at": [0.0, 0.0, 1.52], "size": [1.8, 0.34] }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 674, "vertices": 476, "draws": 1 },
-      "lod1": { "triangles": 178, "vertices": 356, "draws": 1 }
+      "lod0": { "triangles": 676, "vertices": 480, "draws": 1 },
+      "lod1": { "triangles": 180, "vertices": 360, "draws": 1 }
     },
     {
       "id": "slats.2",
@@ -789,8 +789,8 @@
       "pinned": ["wood"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 502, "vertices": 364, "draws": 1 },
-      "lod1": { "triangles": 182, "vertices": 364, "draws": 1 }
+      "lod0": { "triangles": 504, "vertices": 368, "draws": 1 },
+      "lod1": { "triangles": 184, "vertices": 368, "draws": 1 }
     },
     {
       "id": "chart.orbit",
@@ -807,8 +807,8 @@
       "pinned": ["screen"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 362, "vertices": 310, "draws": 1 },
-      "lod1": { "triangles": 162, "vertices": 214, "draws": 1 }
+      "lod0": { "triangles": 368, "vertices": 318, "draws": 1 },
+      "lod1": { "triangles": 164, "vertices": 218, "draws": 1 }
     },
     {
       "id": "screen.wall.1",
@@ -854,8 +854,8 @@
         { "name": "top.1", "at": [0.45, 0.0, 1.43], "size": [0.2, 0.2] }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 856, "vertices": 635, "draws": 1 },
-      "lod1": { "triangles": 304, "vertices": 519, "draws": 1 }
+      "lod0": { "triangles": 936, "vertices": 755, "draws": 1 },
+      "lod1": { "triangles": 344, "vertices": 599, "draws": 1 }
     },
     {
       "id": "table.council",
@@ -919,8 +919,8 @@
       "collision": [[-1.0, -0.6, 1.0, 0.6, 1.08]],
       "use": [{ "kind": "sit", "at": [-0.0, 1.0], "faceDeg": 180 }],
       "paint": "faction",
-      "lod0": { "triangles": 1446, "vertices": 1950, "draws": 1 },
-      "lod1": { "triangles": 282, "vertices": 506, "draws": 1 }
+      "lod0": { "triangles": 1454, "vertices": 1962, "draws": 1 },
+      "lod1": { "triangles": 286, "vertices": 514, "draws": 1 }
     },
     {
       "id": "console.end",
@@ -940,8 +940,8 @@
         { "name": "top.1", "at": [0.08, -0.05, 0.83], "size": [0.5, 0.6] }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 750, "vertices": 484, "draws": 1 },
-      "lod1": { "triangles": 210, "vertices": 396, "draws": 1 }
+      "lod0": { "triangles": 770, "vertices": 512, "draws": 1 },
+      "lod1": { "triangles": 218, "vertices": 412, "draws": 1 }
     },
     {
       "id": "screen.wall.4",
@@ -983,8 +983,8 @@
       ],
       "use": [{ "kind": "map", "at": [0, -0.9], "faceDeg": 0 }],
       "paint": "faction",
-      "lod0": { "triangles": 716, "vertices": 416, "draws": 1 },
-      "lod1": { "triangles": 164, "vertices": 288, "draws": 1 }
+      "lod0": { "triangles": 720, "vertices": 424, "draws": 1 },
+      "lod1": { "triangles": 166, "vertices": 292, "draws": 1 }
     },
     {
       "id": "bin.sort",
@@ -1001,8 +1001,8 @@
       "pinned": [],
       "collision": [[-0.5, -0.25, 0.5, 0.25, 1.05]],
       "paint": "faction",
-      "lod0": { "triangles": 410, "vertices": 274, "draws": 1 },
-      "lod1": { "triangles": 110, "vertices": 194, "draws": 1 }
+      "lod0": { "triangles": 418, "vertices": 286, "draws": 1 },
+      "lod1": { "triangles": 114, "vertices": 202, "draws": 1 }
     },
     {
       "id": "top.mug",
@@ -1019,8 +1019,8 @@
       "pinned": [],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 130, "vertices": 89, "draws": 1 },
-      "lod1": { "triangles": 30, "vertices": 25, "draws": 1 }
+      "lod0": { "triangles": 150, "vertices": 113, "draws": 1 },
+      "lod1": { "triangles": 38, "vertices": 37, "draws": 1 }
     },
     {
       "id": "top.tablet",
@@ -1037,8 +1037,8 @@
       "pinned": ["paper", "screen"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 74, "vertices": 76, "draws": 1 },
-      "lod1": { "triangles": 42, "vertices": 76, "draws": 1 }
+      "lod0": { "triangles": 78, "vertices": 84, "draws": 1 },
+      "lod1": { "triangles": 46, "vertices": 84, "draws": 1 }
     },
     {
       "id": "hero.mid.1",
@@ -1069,8 +1069,8 @@
         { "kind": "staff", "at": [0.0, 0.78], "faceDeg": 180 }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 604, "vertices": 534, "draws": 1 },
-      "lod1": { "triangles": 164, "vertices": 310, "draws": 1 }
+      "lod0": { "triangles": 692, "vertices": 692, "draws": 1 },
+      "lod1": { "triangles": 216, "vertices": 408, "draws": 1 }
     },
     {
       "id": "hero.mid.2",
@@ -1116,8 +1116,8 @@
         { "kind": "staff", "at": [0.5, 0.78], "faceDeg": 180 }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 1062, "vertices": 876, "draws": 1 },
-      "lod1": { "triangles": 294, "vertices": 562, "draws": 1 }
+      "lod0": { "triangles": 1156, "vertices": 1042, "draws": 1 },
+      "lod1": { "triangles": 342, "vertices": 656, "draws": 1 }
     },
     {
       "id": "hero.end.l",
@@ -1137,8 +1137,8 @@
         { "name": "top.1", "at": [0.05, 0.05, 0.9], "size": [0.6, 0.5] }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 1135, "vertices": 863, "draws": 1 },
-      "lod1": { "triangles": 311, "vertices": 593, "draws": 1 }
+      "lod0": { "triangles": 1422, "vertices": 1368, "draws": 1 },
+      "lod1": { "triangles": 412, "vertices": 770, "draws": 1 }
     },
     {
       "id": "hero.end.r",
@@ -1158,8 +1158,8 @@
         { "name": "top.1", "at": [-0.05, 0.05, 0.9], "size": [0.6, 0.5] }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 1135, "vertices": 863, "draws": 1 },
-      "lod1": { "triangles": 311, "vertices": 593, "draws": 1 }
+      "lod0": { "triangles": 1422, "vertices": 1368, "draws": 1 },
+      "lod1": { "triangles": 412, "vertices": 770, "draws": 1 }
     },
     {
       "id": "hero.turn",
@@ -1179,8 +1179,8 @@
         [-0.4, 0.4, 0.4, 0.5, 0.9]
       ],
       "paint": "faction",
-      "lod0": { "triangles": 789, "vertices": 541, "draws": 1 },
-      "lod1": { "triangles": 251, "vertices": 477, "draws": 1 }
+      "lod0": { "triangles": 1106, "vertices": 1078, "draws": 1 },
+      "lod1": { "triangles": 394, "vertices": 714, "draws": 1 }
     },
     {
       "id": "till.mid.1",
@@ -1219,8 +1219,8 @@
         { "kind": "staff", "at": [0.0, 0.78], "faceDeg": 180 }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 512, "vertices": 436, "draws": 1 },
-      "lod1": { "triangles": 148, "vertices": 278, "draws": 1 }
+      "lod0": { "triangles": 596, "vertices": 582, "draws": 1 },
+      "lod1": { "triangles": 196, "vertices": 368, "draws": 1 }
     },
     {
       "id": "till.mid.2",
@@ -1268,8 +1268,8 @@
         { "kind": "staff", "at": [0.5, 0.78], "faceDeg": 180 }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 970, "vertices": 806, "draws": 1 },
-      "lod1": { "triangles": 266, "vertices": 498, "draws": 1 }
+      "lod0": { "triangles": 1074, "vertices": 976, "draws": 1 },
+      "lod1": { "triangles": 322, "vertices": 600, "draws": 1 }
     },
     {
       "id": "till.end.l",
@@ -1297,8 +1297,8 @@
         { "name": "top.1", "at": [0.05, 0.05, 0.9], "size": [0.6, 0.5] }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 946, "vertices": 808, "draws": 1 },
-      "lod1": { "triangles": 257, "vertices": 485, "draws": 1 }
+      "lod0": { "triangles": 1187, "vertices": 1223, "draws": 1 },
+      "lod1": { "triangles": 360, "vertices": 670, "draws": 1 }
     },
     {
       "id": "till.end.r",
@@ -1326,8 +1326,8 @@
         { "name": "top.1", "at": [-0.05, 0.05, 0.9], "size": [0.6, 0.5] }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 946, "vertices": 808, "draws": 1 },
-      "lod1": { "triangles": 257, "vertices": 485, "draws": 1 }
+      "lod0": { "triangles": 1185, "vertices": 1219, "draws": 1 },
+      "lod1": { "triangles": 360, "vertices": 670, "draws": 1 }
     },
     {
       "id": "till.turn",
@@ -1355,8 +1355,8 @@
         [-0.4, 0.4, 0.4, 0.5, 0.9]
       ],
       "paint": "faction",
-      "lod0": { "triangles": 666, "vertices": 601, "draws": 1 },
-      "lod1": { "triangles": 205, "vertices": 385, "draws": 1 }
+      "lod0": { "triangles": 919, "vertices": 1024, "draws": 1 },
+      "lod1": { "triangles": 324, "vertices": 586, "draws": 1 }
     },
     {
       "id": "bar.mid.1",
@@ -1387,8 +1387,8 @@
         { "kind": "staff", "at": [0.0, 0.78], "faceDeg": 180 }
       ],
       "paint": "fit:warm",
-      "lod0": { "triangles": 550, "vertices": 428, "draws": 1 },
-      "lod1": { "triangles": 172, "vertices": 316, "draws": 1 }
+      "lod0": { "triangles": 648, "vertices": 604, "draws": 1 },
+      "lod1": { "triangles": 222, "vertices": 416, "draws": 1 }
     },
     {
       "id": "bar.mid.2",
@@ -1428,8 +1428,8 @@
         { "kind": "staff", "at": [0.5, 0.78], "faceDeg": 180 }
       ],
       "paint": "fit:warm",
-      "lod0": { "triangles": 984, "vertices": 748, "draws": 1 },
-      "lod1": { "triangles": 296, "vertices": 544, "draws": 1 }
+      "lod0": { "triangles": 1098, "vertices": 948, "draws": 1 },
+      "lod1": { "triangles": 354, "vertices": 660, "draws": 1 }
     },
     {
       "id": "bar.end.l",
@@ -1449,8 +1449,8 @@
         { "name": "top.1", "at": [0.05, 0.05, 0.9], "size": [0.6, 0.5] }
       ],
       "paint": "fit:warm",
-      "lod0": { "triangles": 856, "vertices": 630, "draws": 1 },
-      "lod1": { "triangles": 261, "vertices": 491, "draws": 1 }
+      "lod0": { "triangles": 1081, "vertices": 1027, "draws": 1 },
+      "lod1": { "triangles": 346, "vertices": 652, "draws": 1 }
     },
     {
       "id": "bar.end.r",
@@ -1470,8 +1470,8 @@
         { "name": "top.1", "at": [-0.05, 0.05, 0.9], "size": [0.6, 0.5] }
       ],
       "paint": "fit:warm",
-      "lod0": { "triangles": 856, "vertices": 630, "draws": 1 },
-      "lod1": { "triangles": 261, "vertices": 491, "draws": 1 }
+      "lod0": { "triangles": 1083, "vertices": 1031, "draws": 1 },
+      "lod1": { "triangles": 346, "vertices": 652, "draws": 1 }
     },
     {
       "id": "bar.turn",
@@ -1491,8 +1491,8 @@
         [-0.4, 0.4, 0.4, 0.5, 0.9]
       ],
       "paint": "fit:warm",
-      "lod0": { "triangles": 518, "vertices": 378, "draws": 1 },
-      "lod1": { "triangles": 171, "vertices": 333, "draws": 1 }
+      "lod0": { "triangles": 737, "vertices": 755, "draws": 1 },
+      "lod1": { "triangles": 270, "vertices": 504, "draws": 1 }
     },
     {
       "id": "bar.case.1",
@@ -1553,11 +1553,11 @@
         [0.35, 0.12, 0.527]
       ],
       "lamps": 0,
-      "slots": ["secondary", "metal", "emit_a"],
+      "slots": ["secondary", "metal", "dark", "emit_a"],
       "pinned": ["screen"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 358, "vertices": 236, "draws": 1 },
+      "lod0": { "triangles": 368, "vertices": 248, "draws": 1 },
       "lod1": { "triangles": 100, "vertices": 176, "draws": 1 }
     },
     {
@@ -1593,7 +1593,7 @@
       "pinned": ["screen", "signal"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 156, "vertices": 140, "draws": 1 },
+      "lod0": { "triangles": 166, "vertices": 152, "draws": 1 },
       "lod1": { "triangles": 64, "vertices": 116, "draws": 1 }
     },
     {
@@ -1611,8 +1611,8 @@
       "pinned": ["wood"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 222, "vertices": 149, "draws": 1 },
-      "lod1": { "triangles": 77, "vertices": 52, "draws": 1 }
+      "lod0": { "triangles": 246, "vertices": 177, "draws": 1 },
+      "lod1": { "triangles": 87, "vertices": 66, "draws": 1 }
     },
     {
       "id": "desk.office",
@@ -1634,8 +1634,8 @@
       ],
       "use": [{ "kind": "sit", "at": [-0.25, 0.95], "faceDeg": 180 }],
       "paint": "faction",
-      "lod0": { "triangles": 860, "vertices": 582, "draws": 1 },
-      "lod1": { "triangles": 208, "vertices": 380, "draws": 1 }
+      "lod0": { "triangles": 894, "vertices": 622, "draws": 1 },
+      "lod1": { "triangles": 218, "vertices": 396, "draws": 1 }
     },
     {
       "id": "desk.staff.l",
@@ -1663,8 +1663,8 @@
         { "kind": "customer", "at": [0.2, -1.5], "faceDeg": 0 }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 701, "vertices": 464, "draws": 1 },
-      "lod1": { "triangles": 195, "vertices": 373, "draws": 1 }
+      "lod0": { "triangles": 754, "vertices": 539, "draws": 1 },
+      "lod1": { "triangles": 236, "vertices": 432, "draws": 1 }
     },
     {
       "id": "chair.desk",
@@ -1682,8 +1682,8 @@
       "collision": [[-0.35, -0.35, 0.35, 0.35, 0.82]],
       "use": [{ "kind": "sit", "at": [0, 0], "faceDeg": 180 }],
       "paint": "faction",
-      "lod0": { "triangles": 1156, "vertices": 662, "draws": 1 },
-      "lod1": { "triangles": 208, "vertices": 288, "draws": 1 }
+      "lod0": { "triangles": 1192, "vertices": 710, "draws": 1 },
+      "lod1": { "triangles": 216, "vertices": 304, "draws": 1 }
     },
     {
       "id": "booth.guard",
@@ -1722,8 +1722,8 @@
         { "kind": "customer", "at": [0, -1.6], "faceDeg": 0 }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 2230, "vertices": 1560, "draws": 2 },
-      "lod1": { "triangles": 806, "vertices": 1462, "draws": 2 }
+      "lod0": { "triangles": 2394, "vertices": 1758, "draws": 2 },
+      "lod1": { "triangles": 862, "vertices": 1552, "draws": 2 }
     },
     {
       "id": "case.wall",
@@ -1733,12 +1733,13 @@
       "cells": [1, 1],
       "bounds": [
         [-0.5, -0.362, 0.0],
-        [0.5, 0.3, 2.4]
+        [0.5, 0.303, 2.4]
       ],
       "lamps": 1,
       "slots": [
         "primary",
         "secondary",
+        "accent",
         "metal",
         "dark",
         "emit_a",
@@ -1758,8 +1759,8 @@
       ],
       "use": [{ "kind": "customer", "at": [0, -0.9], "faceDeg": 0 }],
       "paint": "faction",
-      "lod0": { "triangles": 770, "vertices": 740, "draws": 2 },
-      "lod1": { "triangles": 226, "vertices": 432, "draws": 2 }
+      "lod0": { "triangles": 820, "vertices": 828, "draws": 2 },
+      "lod1": { "triangles": 244, "vertices": 466, "draws": 2 }
     },
     {
       "id": "rack.gun",
@@ -1769,10 +1770,10 @@
       "cells": [2, 1],
       "bounds": [
         [-1.0, -0.264, 0.0],
-        [1.0, 0.2, 2.4]
+        [1.0, 0.202, 2.4]
       ],
       "lamps": 1,
-      "slots": ["primary", "secondary", "metal", "dark", "emit_a"],
+      "slots": ["primary", "secondary", "accent", "metal", "dark", "emit_a"],
       "pinned": ["lamp"],
       "collision": [[-1.0, -0.2, 1.0, 0.2, 2.4]],
       "sockets": [
@@ -1799,8 +1800,8 @@
         }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 1408, "vertices": 926, "draws": 1 },
-      "lod1": { "triangles": 244, "vertices": 458, "draws": 1 }
+      "lod0": { "triangles": 1872, "vertices": 1321, "draws": 1 },
+      "lod1": { "triangles": 426, "vertices": 774, "draws": 1 }
     },
     {
       "id": "island",
@@ -1943,8 +1944,8 @@
         }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 2826, "vertices": 2076, "draws": 2 },
-      "lod1": { "triangles": 590, "vertices": 1100, "draws": 2 }
+      "lod0": { "triangles": 2830, "vertices": 2084, "draws": 2 },
+      "lod1": { "triangles": 594, "vertices": 1108, "draws": 2 }
     },
     {
       "id": "stand.plinth",
@@ -1979,8 +1980,8 @@
       ],
       "use": [{ "kind": "customer", "at": [0, -0.95], "faceDeg": 0 }],
       "paint": "faction",
-      "lod0": { "triangles": 812, "vertices": 604, "draws": 1 },
-      "lod1": { "triangles": 316, "vertices": 564, "draws": 1 }
+      "lod0": { "triangles": 818, "vertices": 612, "draws": 1 },
+      "lod1": { "triangles": 322, "vertices": 572, "draws": 1 }
     },
     {
       "id": "stand.armour",
@@ -2008,8 +2009,8 @@
       ],
       "use": [{ "kind": "customer", "at": [0, -1.0], "faceDeg": 0 }],
       "paint": "faction",
-      "lod0": { "triangles": 1130, "vertices": 778, "draws": 1 },
-      "lod1": { "triangles": 382, "vertices": 672, "draws": 1 }
+      "lod0": { "triangles": 1136, "vertices": 786, "draws": 1 },
+      "lod1": { "triangles": 388, "vertices": 680, "draws": 1 }
     },
     {
       "id": "shelf",
@@ -2095,8 +2096,8 @@
         { "name": "board.3", "at": [0.0, -0.02, 1.65], "size": [1.8, 0.42] }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 780, "vertices": 582, "draws": 1 },
-      "lod1": { "triangles": 200, "vertices": 382, "draws": 1 }
+      "lod0": { "triangles": 802, "vertices": 626, "draws": 1 },
+      "lod1": { "triangles": 210, "vertices": 402, "draws": 1 }
     },
     {
       "id": "shelf.gondola",
@@ -2213,8 +2214,8 @@
         }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 766, "vertices": 604, "draws": 1 },
-      "lod1": { "triangles": 254, "vertices": 492, "draws": 1 }
+      "lod0": { "triangles": 770, "vertices": 612, "draws": 1 },
+      "lod1": { "triangles": 258, "vertices": 500, "draws": 1 }
     },
     {
       "id": "rail.clothes",
@@ -2241,8 +2242,8 @@
         { "name": "stock", "at": [0.0, 0.0, 1.74], "size": [1.6, 0.5] }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 1940, "vertices": 1400, "draws": 1 },
-      "lod1": { "triangles": 488, "vertices": 808, "draws": 1 }
+      "lod0": { "triangles": 1960, "vertices": 1424, "draws": 1 },
+      "lod1": { "triangles": 500, "vertices": 832, "draws": 1 }
     },
     {
       "id": "stand.part.2",
@@ -2270,8 +2271,8 @@
       ],
       "use": [{ "kind": "customer", "at": [0, -1.6], "faceDeg": 0 }],
       "paint": "faction",
-      "lod0": { "triangles": 1848, "vertices": 1192, "draws": 1 },
-      "lod1": { "triangles": 568, "vertices": 1088, "draws": 1 }
+      "lod0": { "triangles": 1854, "vertices": 1200, "draws": 1 },
+      "lod1": { "triangles": 574, "vertices": 1096, "draws": 1 }
     },
     {
       "id": "stand.part.4",
@@ -2299,8 +2300,8 @@
       ],
       "use": [{ "kind": "customer", "at": [0, -2.6], "faceDeg": 0 }],
       "paint": "faction",
-      "lod0": { "triangles": 1848, "vertices": 1192, "draws": 1 },
-      "lod1": { "triangles": 568, "vertices": 1088, "draws": 1 }
+      "lod0": { "triangles": 1854, "vertices": 1200, "draws": 1 },
+      "lod1": { "triangles": 574, "vertices": 1096, "draws": 1 }
     },
     {
       "id": "rack.paint",
@@ -2336,8 +2337,8 @@
       ],
       "collision": [[-1.0, -0.25, 1.0, 0.25, 2.0]],
       "paint": "faction",
-      "lod0": { "triangles": 3090, "vertices": 2004, "draws": 1 },
-      "lod1": { "triangles": 962, "vertices": 1476, "draws": 1 }
+      "lod0": { "triangles": 3102, "vertices": 2028, "draws": 1 },
+      "lod1": { "triangles": 966, "vertices": 1484, "draws": 1 }
     },
     {
       "id": "rack.news",
@@ -2364,8 +2365,8 @@
       "collision": [[-1.0, -0.3, 1.0, 0.3, 1.7]],
       "use": [{ "kind": "customer", "at": [0, -0.9], "faceDeg": 0 }],
       "paint": "faction",
-      "lod0": { "triangles": 964, "vertices": 1072, "draws": 1 },
-      "lod1": { "triangles": 428, "vertices": 824, "draws": 1 }
+      "lod0": { "triangles": 966, "vertices": 1076, "draws": 1 },
+      "lod1": { "triangles": 430, "vertices": 828, "draws": 1 }
     },
     {
       "id": "vend.drink",
@@ -2375,7 +2376,7 @@
       "cells": [1, 1],
       "bounds": [
         [-0.5, -0.45, 0.0],
-        [0.537, 0.44, 2.1]
+        [0.537, 0.443, 2.1]
       ],
       "lamps": 1,
       "slots": [
@@ -2399,8 +2400,8 @@
       ],
       "use": [{ "kind": "customer", "at": [0, -0.95], "faceDeg": 0 }],
       "paint": "faction",
-      "lod0": { "triangles": 2352, "vertices": 1984, "draws": 2 },
-      "lod1": { "triangles": 700, "vertices": 718, "draws": 2 }
+      "lod0": { "triangles": 2490, "vertices": 2192, "draws": 2 },
+      "lod1": { "triangles": 710, "vertices": 734, "draws": 2 }
     },
     {
       "id": "vend.snack",
@@ -2410,7 +2411,7 @@
       "cells": [1, 1],
       "bounds": [
         [-0.5, -0.45, 0.0],
-        [0.537, 0.44, 2.1]
+        [0.537, 0.443, 2.1]
       ],
       "lamps": 1,
       "slots": [
@@ -2434,8 +2435,8 @@
       ],
       "use": [{ "kind": "customer", "at": [0, -0.95], "faceDeg": 0 }],
       "paint": "faction",
-      "lod0": { "triangles": 1388, "vertices": 1042, "draws": 2 },
-      "lod1": { "triangles": 412, "vertices": 802, "draws": 2 }
+      "lod0": { "triangles": 1426, "vertices": 1110, "draws": 2 },
+      "lod1": { "triangles": 422, "vertices": 818, "draws": 2 }
     },
     {
       "id": "kiosk.shell",
@@ -2517,8 +2518,8 @@
         { "kind": "staff", "at": [0, -0.45], "faceDeg": 180 }
       ],
       "paint": "fit:warm",
-      "lod0": { "triangles": 2978, "vertices": 2050, "draws": 1 },
-      "lod1": { "triangles": 824, "vertices": 1570, "draws": 1 }
+      "lod0": { "triangles": 3230, "vertices": 2364, "draws": 1 },
+      "lod1": { "triangles": 934, "vertices": 1742, "draws": 1 }
     },
     {
       "id": "good.can",
@@ -2535,8 +2536,8 @@
       "pinned": [],
       "collision": [],
       "paint": "pack:a",
-      "lod0": { "triangles": 72, "vertices": 64, "draws": 1 },
-      "lod1": { "triangles": 72, "vertices": 64, "draws": 1 }
+      "lod0": { "triangles": 100, "vertices": 112, "draws": 1 },
+      "lod1": { "triangles": 100, "vertices": 112, "draws": 1 }
     },
     {
       "id": "good.bottle",
@@ -2553,8 +2554,8 @@
       "pinned": ["paper"],
       "collision": [],
       "paint": "pack:a",
-      "lod0": { "triangles": 98, "vertices": 75, "draws": 1 },
-      "lod1": { "triangles": 98, "vertices": 75, "draws": 1 }
+      "lod0": { "triangles": 108, "vertices": 89, "draws": 1 },
+      "lod1": { "triangles": 108, "vertices": 89, "draws": 1 }
     },
     {
       "id": "good.box",
@@ -2625,8 +2626,8 @@
       "pinned": [],
       "collision": [],
       "paint": "pack:a",
-      "lod0": { "triangles": 108, "vertices": 109, "draws": 1 },
-      "lod1": { "triangles": 108, "vertices": 109, "draws": 1 }
+      "lod0": { "triangles": 178, "vertices": 230, "draws": 1 },
+      "lod1": { "triangles": 178, "vertices": 230, "draws": 1 }
     },
     {
       "id": "good.bowl",
@@ -2643,8 +2644,8 @@
       "pinned": [],
       "collision": [],
       "paint": "pack:b",
-      "lod0": { "triangles": 126, "vertices": 98, "draws": 1 },
-      "lod1": { "triangles": 126, "vertices": 98, "draws": 1 }
+      "lod0": { "triangles": 208, "vertices": 266, "draws": 1 },
+      "lod1": { "triangles": 208, "vertices": 266, "draws": 1 }
     },
     {
       "id": "good.glass",
@@ -2661,8 +2662,8 @@
       "pinned": [],
       "collision": [],
       "paint": "pack:a",
-      "lod0": { "triangles": 72, "vertices": 74, "draws": 2 },
-      "lod1": { "triangles": 72, "vertices": 74, "draws": 2 }
+      "lod0": { "triangles": 92, "vertices": 98, "draws": 2 },
+      "lod1": { "triangles": 92, "vertices": 98, "draws": 2 }
     },
     {
       "id": "good.fold",
@@ -2877,8 +2878,8 @@
       "pinned": ["leaf"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 724, "vertices": 1388, "draws": 1 },
-      "lod1": { "triangles": 284, "vertices": 636, "draws": 1 }
+      "lod0": { "triangles": 842, "vertices": 1776, "draws": 1 },
+      "lod1": { "triangles": 364, "vertices": 956, "draws": 1 }
     },
     {
       "id": "plant.hang",
@@ -2923,8 +2924,8 @@
         { "name": "plant.1", "at": [0.0, 0.0, 0.65] }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 724, "vertices": 544, "draws": 1 },
-      "lod1": { "triangles": 260, "vertices": 480, "draws": 1 }
+      "lod0": { "triangles": 760, "vertices": 592, "draws": 1 },
+      "lod1": { "triangles": 272, "vertices": 496, "draws": 1 }
     },
     {
       "id": "planter.box.2",
@@ -2953,8 +2954,8 @@
         { "name": "plant.3", "at": [0.62, 0.0, 0.65] }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 724, "vertices": 544, "draws": 1 },
-      "lod1": { "triangles": 260, "vertices": 480, "draws": 1 }
+      "lod0": { "triangles": 768, "vertices": 592, "draws": 1 },
+      "lod1": { "triangles": 272, "vertices": 496, "draws": 1 }
     },
     {
       "id": "planter.ring",
@@ -3002,8 +3003,8 @@
         { "kind": "sit", "at": [2.2, -2.2], "faceDeg": 225 }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 7134, "vertices": 5216, "draws": 1 },
-      "lod1": { "triangles": 1882, "vertices": 3044, "draws": 1 }
+      "lod0": { "triangles": 7360, "vertices": 5480, "draws": 1 },
+      "lod1": { "triangles": 2024, "vertices": 3216, "draws": 1 }
     },
     {
       "id": "planter.round",
@@ -3041,8 +3042,8 @@
         { "kind": "sit", "at": [1.08, -0.63], "faceDeg": 240 }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 2986, "vertices": 2256, "draws": 1 },
-      "lod1": { "triangles": 856, "vertices": 1374, "draws": 1 }
+      "lod0": { "triangles": 3136, "vertices": 2436, "draws": 1 },
+      "lod1": { "triangles": 928, "vertices": 1464, "draws": 1 }
     },
     {
       "id": "tree.broad",
@@ -3059,8 +3060,8 @@
       "pinned": ["leaf"],
       "collision": [[-0.3, -0.3, 0.3, 0.3, 4]],
       "paint": "faction",
-      "lod0": { "triangles": 1794, "vertices": 3516, "draws": 1 },
-      "lod1": { "triangles": 1106, "vertices": 1950, "draws": 1 }
+      "lod0": { "triangles": 2384, "vertices": 5158, "draws": 1 },
+      "lod1": { "triangles": 1505, "vertices": 3029, "draws": 1 }
     },
     {
       "id": "tree.small",
@@ -3077,8 +3078,8 @@
       "pinned": ["leaf"],
       "collision": [[-0.15, -0.15, 0.15, 0.15, 3]],
       "paint": "faction",
-      "lod0": { "triangles": 902, "vertices": 1837, "draws": 1 },
-      "lod1": { "triangles": 554, "vertices": 1005, "draws": 1 }
+      "lod0": { "triangles": 1282, "vertices": 2923, "draws": 1 },
+      "lod1": { "triangles": 782, "vertices": 1649, "draws": 1 }
     },
     {
       "id": "bunk.pod.2",
@@ -3110,8 +3111,8 @@
         { "kind": "sleep", "at": [0, 0.0], "faceDeg": 180 }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 1646, "vertices": 1286, "draws": 1 },
-      "lod1": { "triangles": 656, "vertices": 968, "draws": 1 }
+      "lod0": { "triangles": 1300, "vertices": 1178, "draws": 1 },
+      "lod1": { "triangles": 664, "vertices": 984, "draws": 1 }
     },
     {
       "id": "shower.1",
@@ -3128,8 +3129,8 @@
       "pinned": [],
       "collision": [[-0.5, -0.5, 0.5, 0.5, 2.3]],
       "paint": "faction",
-      "lod0": { "triangles": 514, "vertices": 407, "draws": 2 },
-      "lod1": { "triangles": 179, "vertices": 212, "draws": 2 }
+      "lod0": { "triangles": 516, "vertices": 411, "draws": 2 },
+      "lod1": { "triangles": 181, "vertices": 216, "draws": 2 }
     },
     {
       "id": "wash.2",
@@ -3147,8 +3148,8 @@
       "collision": [[-1.0, -0.3, 1.0, 0.3, 2.0]],
       "use": [{ "kind": "customer", "at": [-0.5, -0.8], "faceDeg": 0 }],
       "paint": "faction",
-      "lod0": { "triangles": 674, "vertices": 476, "draws": 1 },
-      "lod1": { "triangles": 314, "vertices": 380, "draws": 1 }
+      "lod0": { "triangles": 676, "vertices": 480, "draws": 1 },
+      "lod1": { "triangles": 316, "vertices": 384, "draws": 1 }
     },
     {
       "id": "kitchen.run.2",
@@ -3158,10 +3159,10 @@
       "cells": [2, 1],
       "bounds": [
         [-1.0, -0.379, 0.0],
-        [1.0, 0.35, 2.16]
+        [1.0, 0.353, 2.16]
       ],
       "lamps": 1,
-      "slots": ["primary", "secondary", "metal", "dark", "emit_b"],
+      "slots": ["primary", "secondary", "accent", "metal", "dark", "emit_b"],
       "pinned": ["wood"],
       "collision": [[-1.0, -0.35, 1.0, 0.35, 2.2]],
       "sockets": [
@@ -3169,8 +3170,8 @@
       ],
       "use": [{ "kind": "staff", "at": [0.0, -0.8], "faceDeg": 0 }],
       "paint": "faction",
-      "lod0": { "triangles": 900, "vertices": 682, "draws": 1 },
-      "lod1": { "triangles": 372, "vertices": 528, "draws": 1 }
+      "lod0": { "triangles": 974, "vertices": 814, "draws": 1 },
+      "lod1": { "triangles": 382, "vertices": 548, "draws": 1 }
     },
     {
       "id": "fridge.1",
@@ -3180,15 +3181,15 @@
       "cells": [1, 1],
       "bounds": [
         [-0.4, -0.374, 0.0],
-        [0.4, 0.35, 2.0]
+        [0.4, 0.353, 2.0]
       ],
       "lamps": 0,
       "slots": ["primary", "accent", "metal", "dark", "emit_a"],
       "pinned": ["screen"],
       "collision": [[-0.4, -0.35, 0.4, 0.35, 2.0]],
       "paint": "faction",
-      "lod0": { "triangles": 500, "vertices": 376, "draws": 1 },
-      "lod1": { "triangles": 94, "vertices": 172, "draws": 1 }
+      "lod0": { "triangles": 544, "vertices": 452, "draws": 1 },
+      "lod1": { "triangles": 100, "vertices": 184, "draws": 1 }
     },
     {
       "id": "bed.medical",
@@ -3206,8 +3207,8 @@
       "collision": [[-0.5, -1.1, 0.5, 1.1, 1.1]],
       "use": [{ "kind": "lie", "at": [0, 0], "faceDeg": 180 }],
       "paint": "medical",
-      "lod0": { "triangles": 1052, "vertices": 598, "draws": 1 },
-      "lod1": { "triangles": 260, "vertices": 310, "draws": 1 }
+      "lod0": { "triangles": 1054, "vertices": 602, "draws": 1 },
+      "lod1": { "triangles": 270, "vertices": 330, "draws": 1 }
     },
     {
       "id": "cabinet.medical",
@@ -3233,8 +3234,8 @@
       "pinned": ["lamp", "mark", "paper"],
       "collision": [[-0.5, -0.25, 0.5, 0.25, 2.0]],
       "paint": "medical",
-      "lod0": { "triangles": 1716, "vertices": 1362, "draws": 2 },
-      "lod1": { "triangles": 764, "vertices": 834, "draws": 2 }
+      "lod0": { "triangles": 1782, "vertices": 1452, "draws": 2 },
+      "lod1": { "triangles": 778, "vertices": 860, "draws": 2 }
     },
     {
       "id": "monitor.medical",
@@ -3251,8 +3252,8 @@
       "pinned": [],
       "collision": [[-0.3, -0.25, 0.3, 0.25, 1.7]],
       "paint": "medical",
-      "lod0": { "triangles": 942, "vertices": 580, "draws": 2 },
-      "lod1": { "triangles": 98, "vertices": 142, "draws": 2 }
+      "lod0": { "triangles": 994, "vertices": 648, "draws": 2 },
+      "lod1": { "triangles": 106, "vertices": 154, "draws": 2 }
     },
     {
       "id": "stool.medical",
@@ -3270,8 +3271,8 @@
       "collision": [[-0.25, -0.25, 0.25, 0.25, 0.366]],
       "use": [{ "kind": "sit", "at": [0, 0], "faceDeg": 0 }],
       "paint": "medical",
-      "lod0": { "triangles": 570, "vertices": 396, "draws": 1 },
-      "lod1": { "triangles": 63, "vertices": 63, "draws": 1 }
+      "lod0": { "triangles": 622, "vertices": 462, "draws": 1 },
+      "lod1": { "triangles": 70, "vertices": 72, "draws": 1 }
     },
     {
       "id": "headwall.medical.2",
@@ -3297,7 +3298,7 @@
       "pinned": ["screen"],
       "collision": [],
       "paint": "medical",
-      "lod0": { "triangles": 638, "vertices": 464, "draws": 1 },
+      "lod0": { "triangles": 672, "vertices": 508, "draws": 1 },
       "lod1": { "triangles": 102, "vertices": 172, "draws": 1 }
     },
     {
@@ -3315,8 +3316,717 @@
       "pinned": ["medical"],
       "collision": [[-1, -0.08, 1, 0.08, 2.2]],
       "paint": "medical",
-      "lod0": { "triangles": 240, "vertices": 280, "draws": 1 },
-      "lod1": { "triangles": 100, "vertices": 110, "draws": 1 }
+      "lod0": { "triangles": 268, "vertices": 316, "draws": 1 },
+      "lod1": { "triangles": 112, "vertices": 130, "draws": 1 }
+    },
+    {
+      "id": "gate.scan.wide",
+      "group": "security",
+      "note": "Wide walk-through scanner for a main way: 3.4 m clear, a deep lit head",
+      "size": [4.4, 1, 3.2],
+      "cells": [5, 1],
+      "bounds": [
+        [-2.21, -0.492, 0.0],
+        [2.21, 0.492, 3.12]
+      ],
+      "lamps": 1,
+      "slots": ["primary", "secondary", "metal", "dark", "emit_a"],
+      "pinned": ["lamp", "safety", "signal"],
+      "collision": [
+        [-2.2, -0.45, -1.68, 0.45, 3.1],
+        [1.68, -0.45, 2.2, 0.45, 3.1]
+      ],
+      "sockets": [
+        {
+          "name": "sign.header",
+          "at": [0.0, -0.493, 2.94],
+          "size": [1.5, 0.2]
+        },
+        {
+          "name": "sign.header.back",
+          "at": [0.0, 0.493, 2.94],
+          "turn": 3.1416,
+          "size": [1.5, 0.2]
+        }
+      ],
+      "use": [{ "kind": "pass", "at": [0, 0], "faceDeg": 0 }],
+      "paint": "faction",
+      "lod0": { "triangles": 1868, "vertices": 1628, "draws": 1 },
+      "lod1": { "triangles": 524, "vertices": 988, "draws": 1 }
+    },
+    {
+      "id": "scan.belt.2",
+      "group": "security",
+      "note": "Roller belt for trays, runs along X",
+      "size": [2, 1, 0.8],
+      "cells": [2, 1],
+      "bounds": [
+        [-1.0, -0.48, 0.0],
+        [1.0, 0.48, 0.755]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "metal", "dark", "emit_b"],
+      "pinned": [],
+      "collision": [[-1.0, -0.5, 1.0, 0.5, 0.8]],
+      "sockets": [
+        {
+          "name": "goods.1",
+          "at": [-0.5, 0, 0.722],
+          "box": [0.8, 0.5, 0.6],
+          "turnDeg": 0,
+          "hold": "flat"
+        },
+        {
+          "name": "goods.2",
+          "at": [0.5, 0, 0.722],
+          "box": [0.8, 0.5, 0.6],
+          "turnDeg": 0,
+          "hold": "flat"
+        }
+      ],
+      "use": [{ "kind": "customer", "at": [0, -0.9], "faceDeg": 0 }],
+      "paint": "faction",
+      "lod0": { "triangles": 876, "vertices": 668, "draws": 1 },
+      "lod1": { "triangles": 216, "vertices": 416, "draws": 1 }
+    },
+    {
+      "id": "scan.bag",
+      "group": "security",
+      "note": "Bag scanner: belt, thick pale tunnel with a white inner edge, operator screen at the back",
+      "size": [4, 1.4, 1.7],
+      "cells": [4, 2],
+      "bounds": [
+        [-2.0, -0.726, 0.0],
+        [2.0, 0.726, 1.853]
+      ],
+      "lamps": 2,
+      "slots": [
+        "primary",
+        "secondary",
+        "accent",
+        "trim",
+        "metal",
+        "dark",
+        "emit_a",
+        "emit_b"
+      ],
+      "pinned": ["lamp", "safety", "screen", "signal"],
+      "collision": [
+        [-2, -0.42, 2, 0.42, 0.76],
+        [-0.86, -0.7, 0.86, 0.7, 1.7]
+      ],
+      "sockets": [
+        {
+          "name": "goods.1",
+          "at": [-1.5, 0, 0.722],
+          "box": [0.8, 0.5, 0.6],
+          "turnDeg": 0,
+          "hold": "flat"
+        },
+        {
+          "name": "goods.2",
+          "at": [1.5, 0, 0.722],
+          "box": [0.8, 0.5, 0.6],
+          "turnDeg": 0,
+          "hold": "flat"
+        }
+      ],
+      "use": [
+        { "kind": "staff", "at": [0.2, 1.15], "faceDeg": 180 },
+        { "kind": "customer", "at": [-1.5, -1.1], "faceDeg": 0 }
+      ],
+      "paint": "faction",
+      "lod0": { "triangles": 3394, "vertices": 2878, "draws": 1 },
+      "lod1": { "triangles": 1032, "vertices": 1834, "draws": 1 }
+    },
+    {
+      "id": "tray.bag",
+      "group": "security",
+      "note": "Grey scanner tray",
+      "size": [0.72, 0.5, 0.2],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.355, -0.245, 0.0],
+        [0.355, 0.245, 0.13]
+      ],
+      "lamps": 0,
+      "slots": ["metal"],
+      "pinned": [],
+      "collision": [],
+      "sockets": [
+        {
+          "name": "goods.1",
+          "at": [0, 0, 0.022],
+          "box": [0.55, 0.35, 0.3],
+          "turnDeg": 0,
+          "hold": "flat"
+        }
+      ],
+      "paint": "faction",
+      "lod0": { "triangles": 114, "vertices": 112, "draws": 1 },
+      "lod1": { "triangles": 66, "vertices": 104, "draws": 1 }
+    },
+    {
+      "id": "post.queue",
+      "group": "security",
+      "note": "Queue post with a belt head; belts run between posts",
+      "size": [0.4, 0.4, 1.0],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.18, -0.18, 0.0],
+        [0.18, 0.18, 0.98]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "metal"],
+      "pinned": ["safety"],
+      "collision": [[-0.2, -0.2, 0.2, 0.2, 1.0]],
+      "paint": "faction",
+      "lod0": { "triangles": 260, "vertices": 225, "draws": 1 },
+      "lod1": { "triangles": 116, "vertices": 101, "draws": 1 }
+    },
+    {
+      "id": "belt.queue.2",
+      "group": "security",
+      "note": "Two metres of queue belt between two posts",
+      "size": [2, 0.05, 1.0],
+      "cells": [2, 1],
+      "bounds": [
+        [-0.95, -0.004, 0.83],
+        [0.95, 0.004, 0.915]
+      ],
+      "lamps": 0,
+      "slots": ["accent"],
+      "pinned": [],
+      "collision": [[-1, -0.03, 1, 0.03, 0.95]],
+      "paint": "faction",
+      "lod0": { "triangles": 32, "vertices": 40, "draws": 1 },
+      "lod1": { "triangles": 32, "vertices": 40, "draws": 1 }
+    },
+    {
+      "id": "gate.slim",
+      "group": "security",
+      "note": "Slim gate post with a green arrow and a card reader; two of them make a lane along Y",
+      "size": [0.35, 1.0, 1.1],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.152, -0.497, 0.0],
+        [0.152, 0.497, 1.061]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "metal", "dark", "emit_a", "emit_b"],
+      "pinned": ["safety", "signal"],
+      "collision": [[-0.175, -0.5, 0.175, 0.5, 1.1]],
+      "paint": "faction",
+      "lod0": { "triangles": 450, "vertices": 346, "draws": 1 },
+      "lod1": { "triangles": 146, "vertices": 258, "draws": 1 }
+    },
+    {
+      "id": "locker.row.2",
+      "group": "security",
+      "note": "Four tall crew lockers with vents, name slots and a small lamp each",
+      "size": [2, 0.6, 2.1],
+      "cells": [2, 1],
+      "bounds": [
+        [-1.0, -0.362, 0.0],
+        [1.0, 0.303, 2.1]
+      ],
+      "lamps": 0,
+      "slots": [
+        "primary",
+        "secondary",
+        "accent",
+        "metal",
+        "dark",
+        "emit_a",
+        "emit_b"
+      ],
+      "pinned": ["signal"],
+      "collision": [[-1.0, -0.3, 1.0, 0.3, 2.1]],
+      "paint": "faction",
+      "lod0": { "triangles": 1298, "vertices": 1178, "draws": 1 },
+      "lod1": { "triangles": 190, "vertices": 362, "draws": 1 }
+    },
+    {
+      "id": "cell.front.3",
+      "group": "security",
+      "note": "Cell front: thick frame, steel bars, sliding gate and a lock with a red lamp",
+      "size": [3, 0.3, 2.6],
+      "cells": [3, 1],
+      "bounds": [
+        [-1.5, -0.192, 0.0],
+        [1.5, 0.15, 2.6]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "metal", "dark", "emit_b"],
+      "pinned": ["signal"],
+      "collision": [[-1.5, -0.13, 1.5, 0.13, 2.6]],
+      "sockets": [
+        { "name": "sign.plate", "at": [0.0, -0.153, 2.48], "size": [1.2, 0.16] }
+      ],
+      "paint": "faction",
+      "lod0": { "triangles": 962, "vertices": 688, "draws": 1 },
+      "lod1": { "triangles": 320, "vertices": 472, "draws": 1 }
+    },
+    {
+      "id": "divider.2",
+      "group": "habitat",
+      "note": "Low divider: pale panels, a frosted top; runs along X and joins end to end",
+      "size": [2, 0.16, 1.25],
+      "cells": [2, 1],
+      "bounds": [
+        [-1.0, -0.08, 0.0],
+        [1.0, 0.08, 1.25]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent", "metal", "dark", "glass"],
+      "pinned": [],
+      "collision": [[-1, -0.08, 1, 0.08, 1.25]],
+      "paint": "faction",
+      "lod0": { "triangles": 332, "vertices": 304, "draws": 2 },
+      "lod1": { "triangles": 132, "vertices": 248, "draws": 2 }
+    },
+    {
+      "id": "divider.post",
+      "group": "habitat",
+      "note": "Post for the ends and corners of a divider, with a small lamp",
+      "size": [0.24, 0.24, 1.35],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.12, -0.12, 0.0],
+        [0.12, 0.12, 1.33]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "emit_b"],
+      "pinned": [],
+      "collision": [[-0.12, -0.12, 0.12, 0.12, 1.35]],
+      "paint": "faction",
+      "lod0": { "triangles": 224, "vertices": 176, "draws": 1 },
+      "lod1": { "triangles": 56, "vertices": 96, "draws": 1 }
+    },
+    {
+      "id": "toilet.stall.1",
+      "group": "habitat",
+      "note": "Toilet stall: thin walls, a door with a free lamp, open above; stalls share a wall line",
+      "size": [1.0, 1.6, 1.9],
+      "cells": [1, 2],
+      "bounds": [
+        [-0.5, -0.8, -0.0],
+        [0.5, 0.79, 1.9]
+      ],
+      "lamps": 1,
+      "slots": ["primary", "secondary", "accent", "metal", "dark", "emit_a"],
+      "pinned": ["paper", "signal"],
+      "collision": [[-0.5, -0.8, 0.5, 0.8, 1.9]],
+      "paint": "faction",
+      "lod0": { "triangles": 610, "vertices": 507, "draws": 1 },
+      "lod1": { "triangles": 218, "vertices": 401, "draws": 1 }
+    },
+    {
+      "id": "laundry.2",
+      "group": "habitat",
+      "note": "Two washers with a dryer on each: round glass doors, small screens",
+      "size": [2, 0.8, 2.05],
+      "cells": [2, 1],
+      "bounds": [
+        [-1.0, -0.397, 0.0],
+        [1.0, 0.393, 2.035]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "accent", "metal", "dark", "emit_a", "emit_b"],
+      "pinned": [
+        "cargo:amber",
+        "cargo:blue",
+        "pack:b",
+        "paper",
+        "screen",
+        "signal"
+      ],
+      "collision": [[-1.0, -0.4, 1.0, 0.4, 2.05]],
+      "use": [{ "kind": "customer", "at": [0, -0.9], "faceDeg": 0 }],
+      "paint": "faction",
+      "lod0": { "triangles": 2250, "vertices": 2004, "draws": 1 },
+      "lod1": { "triangles": 550, "vertices": 956, "draws": 1 }
+    },
+    {
+      "id": "shelf.linen.2",
+      "group": "habitat",
+      "note": "Open shelf with folded towels and sheets, baskets below",
+      "size": [2, 0.5, 1.9],
+      "cells": [2, 1],
+      "bounds": [
+        [-1.0, -0.25, 0.0],
+        [1.0, 0.25, 1.9]
+      ],
+      "lamps": 1,
+      "slots": ["primary", "secondary", "trim", "metal", "emit_b"],
+      "pinned": ["cargo:amber", "cargo:blue", "cargo:dark", "paper", "wood"],
+      "collision": [[-1.0, -0.25, 1.0, 0.25, 1.9]],
+      "paint": "faction",
+      "lod0": { "triangles": 1892, "vertices": 1704, "draws": 1 },
+      "lod1": { "triangles": 788, "vertices": 1544, "draws": 1 }
+    },
+    {
+      "id": "cart.linen",
+      "group": "habitat",
+      "note": "Housekeeping cart: towels on top, a laundry bag at the end",
+      "size": [1.2, 0.6, 1.1],
+      "cells": [2, 1],
+      "bounds": [
+        [-0.595, -0.27, 0.0],
+        [0.596, 0.27, 1.052]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "metal", "dark"],
+      "pinned": ["cargo:amber", "cargo:blue", "cargo:dark", "paper"],
+      "collision": [[-0.6, -0.3, 0.6, 0.3, 1.1]],
+      "paint": "faction",
+      "lod0": { "triangles": 1084, "vertices": 1020, "draws": 1 },
+      "lod1": { "triangles": 594, "vertices": 808, "draws": 1 }
+    },
+    {
+      "id": "hooks.2",
+      "group": "habitat",
+      "note": "Hook rail on the wall with towels, a coat and a bag",
+      "size": [2, 0.24, 1.75],
+      "cells": [2, 1],
+      "bounds": [
+        [-1.0, -0.09, 0.74],
+        [1.0, 0.12, 1.7]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "trim", "metal"],
+      "pinned": ["cargo:amber", "cargo:blue", "cargo:dark", "paper", "wood"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 702, "vertices": 508, "draws": 1 },
+      "lod1": { "triangles": 356, "vertices": 456, "draws": 1 }
+    },
+    {
+      "id": "rack.shoes.2",
+      "group": "habitat",
+      "note": "Shoe shelf: twelve boxes, most with a pair of shoes; plants or bags may stand on it",
+      "size": [2, 0.45, 1.05],
+      "cells": [2, 1],
+      "bounds": [
+        [-1.0, -0.22, 0.0],
+        [1.0, 0.225, 1.03]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "dark"],
+      "pinned": ["cargo:blue", "cargo:dark", "cargo:red", "paper", "wood"],
+      "collision": [[-1.0, -0.225, 1.0, 0.225, 1.05]],
+      "sockets": [
+        { "name": "top.1", "at": [-0.5, 0.0, 1.03], "size": [0.5, 0.3] },
+        { "name": "top.2", "at": [0.5, 0.0, 1.03], "size": [0.5, 0.3] }
+      ],
+      "paint": "faction",
+      "lod0": { "triangles": 1378, "vertices": 1396, "draws": 1 },
+      "lod1": { "triangles": 442, "vertices": 884, "draws": 1 }
+    },
+    {
+      "id": "bag.case",
+      "group": "habitat",
+      "note": "Travel case on wheels with a pulled-out handle",
+      "size": [0.5, 0.35, 0.85],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.225, -0.137, 0.0],
+        [0.225, 0.137, 0.853]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent", "metal", "dark"],
+      "pinned": [],
+      "collision": [[-0.25, -0.175, 0.25, 0.175, 0.85]],
+      "paint": "cargo:blue",
+      "lod0": { "triangles": 388, "vertices": 268, "draws": 1 },
+      "lod1": { "triangles": 60, "vertices": 120, "draws": 1 }
+    },
+    {
+      "id": "rack.luggage.2",
+      "group": "habitat",
+      "note": "Luggage rack: two decks with travel cases and soft bags",
+      "size": [2, 0.8, 1.35],
+      "cells": [2, 1],
+      "bounds": [
+        [-0.984, -0.37, 0.0],
+        [0.984, 0.361, 1.256]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "metal"],
+      "pinned": [
+        "cargo:amber",
+        "cargo:blue",
+        "cargo:dark",
+        "cargo:red",
+        "cargo:white"
+      ],
+      "collision": [[-1.0, -0.4, 1.0, 0.4, 1.35]],
+      "paint": "faction",
+      "lod0": { "triangles": 1768, "vertices": 1154, "draws": 1 },
+      "lod1": { "triangles": 516, "vertices": 784, "draws": 1 }
+    },
+    {
+      "id": "cooler.1",
+      "group": "habitat",
+      "note": "Water dispenser with a clear bottle and cups",
+      "size": [0.5, 0.5, 1.4],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.2, -0.225, 0.0],
+        [0.2, 0.213, 1.33]
+      ],
+      "lamps": 1,
+      "slots": ["primary", "accent", "metal", "dark", "emit_a"],
+      "pinned": ["cargo:blue", "cargo:red", "screen"],
+      "collision": [[-0.25, -0.25, 0.25, 0.25, 1.4]],
+      "paint": "faction",
+      "lod0": { "triangles": 338, "vertices": 308, "draws": 1 },
+      "lod1": { "triangles": 78, "vertices": 96, "draws": 1 }
+    },
+    {
+      "id": "board.pods.2",
+      "group": "habitat",
+      "note": "Wall board of the hotel: one lamp for each pod, green when it is free",
+      "size": [2, 0.1, 2.2],
+      "cells": [2, 1],
+      "bounds": [
+        [-1.0, -0.033, 0.98],
+        [1.0, 0.05, 2.16]
+      ],
+      "lamps": 1,
+      "slots": ["primary", "accent", "metal", "emit_a", "emit_b"],
+      "pinned": ["lamp", "paper", "signal"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 624, "vertices": 672, "draws": 1 },
+      "lod1": { "triangles": 372, "vertices": 488, "draws": 1 }
+    },
+    {
+      "id": "cell.open.3",
+      "group": "habitat",
+      "note": "Cell front with the gate slid open: 0.96 m clear at the right",
+      "size": [3, 0.3, 2.6],
+      "cells": [3, 1],
+      "bounds": [
+        [-1.5, -0.192, 0.0],
+        [1.5, 0.15, 2.6]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "metal", "emit_a", "emit_b"],
+      "pinned": ["signal"],
+      "collision": [
+        [-1.5, -0.13, 0.4, 0.13, 2.6],
+        [1.36, -0.13, 1.5, 0.13, 2.6]
+      ],
+      "sockets": [
+        { "name": "sign.plate", "at": [0.0, -0.153, 2.48], "size": [1.2, 0.16] }
+      ],
+      "paint": "faction",
+      "lod0": { "triangles": 868, "vertices": 636, "draws": 1 },
+      "lod1": { "triangles": 304, "vertices": 448, "draws": 1 }
+    },
+    {
+      "id": "cell.side.3",
+      "group": "habitat",
+      "note": "Side of a cell: pale wall to the waist, bars above; runs along X",
+      "size": [3, 0.2, 2.45],
+      "cells": [3, 1],
+      "bounds": [
+        [-1.5, -0.086, 0.0],
+        [1.5, 0.086, 2.45]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "metal"],
+      "pinned": [],
+      "collision": [[-1.5, -0.08, 1.5, 0.08, 2.45]],
+      "paint": "faction",
+      "lod0": { "triangles": 654, "vertices": 504, "draws": 1 },
+      "lod1": { "triangles": 294, "vertices": 436, "draws": 1 }
+    },
+    {
+      "id": "bunk.cell",
+      "group": "habitat",
+      "note": "Bed of a cell: a steel shelf with a thin mattress; the head is at +Y",
+      "size": [1.0, 2.0, 0.7],
+      "cells": [1, 2],
+      "bounds": [
+        [-0.46, -0.97, 0.0],
+        [0.46, 0.97, 0.55]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "metal"],
+      "pinned": ["cargo:blue", "cargo:dark", "paper"],
+      "collision": [[-0.5, -1.0, 0.5, 1.0, 0.7]],
+      "paint": "faction",
+      "lod0": { "triangles": 412, "vertices": 240, "draws": 1 },
+      "lod1": { "triangles": 68, "vertices": 136, "draws": 1 }
+    },
+    {
+      "id": "toilet.steel",
+      "group": "habitat",
+      "note": "Steel toilet with a hand basin on top, for cells",
+      "size": [0.6, 0.7, 1.05],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.24, -0.183, -0.0],
+        [0.24, 0.34, 1.052]
+      ],
+      "lamps": 0,
+      "slots": ["metal", "dark"],
+      "pinned": [],
+      "collision": [[-0.3, -0.35, 0.3, 0.35, 1.05]],
+      "paint": "faction",
+      "lod0": { "triangles": 304, "vertices": 243, "draws": 1 },
+      "lod1": { "triangles": 90, "vertices": 158, "draws": 1 }
+    },
+    {
+      "id": "rack.evidence.2",
+      "group": "habitat",
+      "note": "Evidence shelf: sealed boxes with labels and red tape, bags in trays",
+      "size": [2, 0.6, 2.1],
+      "cells": [2, 1],
+      "bounds": [
+        [-0.995, -0.286, 0.0],
+        [0.995, 0.285, 2.08]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "accent", "metal"],
+      "pinned": ["cargo:red", "paper", "wood"],
+      "collision": [[-1.0, -0.3, 1.0, 0.3, 2.1]],
+      "paint": "faction",
+      "lod0": { "triangles": 1096, "vertices": 1040, "draws": 1 },
+      "lod1": { "triangles": 452, "vertices": 904, "draws": 1 }
+    },
+    {
+      "id": "fence.mesh.2",
+      "group": "habitat",
+      "note": "Wire wall of a store; runs along X and joins end to end",
+      "size": [2, 0.12, 2.2],
+      "cells": [2, 1],
+      "bounds": [
+        [-1.0, -0.04, 0.0],
+        [1.0, 0.04, 2.2]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "metal"],
+      "pinned": [],
+      "collision": [[-1, -0.06, 1, 0.06, 2.2]],
+      "paint": "faction",
+      "lod0": { "triangles": 276, "vertices": 264, "draws": 1 },
+      "lod1": { "triangles": 116, "vertices": 176, "draws": 1 }
+    },
+    {
+      "id": "fence.gate.2",
+      "group": "habitat",
+      "note": "Gate of a wire store, standing open to -Y: 1.2 m clear, a lock with a lamp",
+      "size": [2, 1.2, 2.3],
+      "cells": [2, 2],
+      "bounds": [
+        [-1.0, -1.14, 0.0],
+        [1.0, 0.07, 2.3]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "metal", "emit_a"],
+      "pinned": ["signal"],
+      "collision": [
+        [-1, -0.07, -0.88, 0.07, 2.3],
+        [0.32, -0.07, 1, 0.07, 2.3],
+        [-0.97, -1.15, -0.87, -0.05, 2.2]
+      ],
+      "paint": "faction",
+      "lod0": { "triangles": 510, "vertices": 472, "draws": 1 },
+      "lod1": { "triangles": 196, "vertices": 336, "draws": 1 }
+    },
+    {
+      "id": "board.case.2",
+      "group": "habitat",
+      "note": "Case board: photos, notes and red threads on a dark board",
+      "size": [2, 0.1, 2.0],
+      "cells": [2, 1],
+      "bounds": [
+        [-1.0, -0.06, 0.8],
+        [1.0, 0.05, 2.0]
+      ],
+      "lamps": 1,
+      "slots": ["primary", "secondary", "trim", "emit_a"],
+      "pinned": ["cargo:dark", "cargo:red", "lamp", "paper"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 236, "vertices": 264, "draws": 1 },
+      "lod1": { "triangles": 172, "vertices": 264, "draws": 1 }
+    },
+    {
+      "id": "mug.wall.1",
+      "group": "habitat",
+      "note": "Wall with height lines for photographs of who is brought in",
+      "size": [1.2, 0.1, 2.1],
+      "cells": [2, 1],
+      "bounds": [
+        [-0.62, -0.03, 0.3],
+        [0.62, 0.05, 2.12]
+      ],
+      "lamps": 1,
+      "slots": ["primary", "secondary", "emit_a"],
+      "pinned": ["lamp", "paper"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 108, "vertices": 108, "draws": 1 },
+      "lod1": { "triangles": 52, "vertices": 104, "draws": 1 }
+    },
+    {
+      "id": "camera.stand",
+      "group": "habitat",
+      "note": "Camera on three legs with a lamp",
+      "size": [0.7, 0.7, 1.35],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.271, -0.313, -0.004],
+        [0.275, 0.168, 1.32]
+      ],
+      "lamps": 0,
+      "slots": ["secondary", "metal", "dark", "emit_a"],
+      "pinned": ["lamp"],
+      "collision": [[-0.35, -0.35, 0.35, 0.35, 1.35]],
+      "paint": "faction",
+      "lod0": { "triangles": 262, "vertices": 214, "draws": 1 },
+      "lod1": { "triangles": 102, "vertices": 150, "draws": 1 }
+    },
+    {
+      "id": "lectern.1",
+      "group": "habitat",
+      "note": "Lectern for briefings, with a small screen for the speaker at +Y",
+      "size": [0.8, 0.6, 1.25],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.38, -0.28, 0.0],
+        [0.38, 0.3, 1.23]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent", "metal", "dark"],
+      "pinned": ["wood"],
+      "collision": [[-0.4, -0.3, 0.4, 0.3, 1.25]],
+      "use": [{ "kind": "staff", "at": [0, 0.65], "faceDeg": 180 }],
+      "paint": "faction",
+      "lod0": { "triangles": 278, "vertices": 191, "draws": 1 },
+      "lod1": { "triangles": 64, "vertices": 124, "draws": 1 }
+    },
+    {
+      "id": "rack.duty.2",
+      "group": "habitat",
+      "note": "Duty rack: clear shields, helmets and batons for a shift",
+      "size": [2, 0.5, 1.9],
+      "cells": [2, 1],
+      "bounds": [
+        [-1.0, -0.22, 0.0],
+        [1.0, 0.24, 1.9]
+      ],
+      "lamps": 1,
+      "slots": ["primary", "secondary", "accent", "metal", "dark", "emit_a"],
+      "pinned": ["cargo:blue", "cargo:dark", "lamp", "screen"],
+      "collision": [[-1.0, -0.25, 1.0, 0.25, 1.9]],
+      "paint": "faction",
+      "lod0": { "triangles": 1274, "vertices": 1330, "draws": 1 },
+      "lod1": { "triangles": 546, "vertices": 870, "draws": 1 }
     },
     {
       "id": "machine.smelter",
@@ -3325,8 +4035,8 @@
       "size": [3.0, 4.0, 1.8],
       "cells": [3, 4],
       "bounds": [
-        [-1.494, -1.951, 0.0],
-        [1.494, 1.951, 1.775]
+        [-1.494, -1.943, 0.002],
+        [1.494, 1.943, 1.77]
       ],
       "lamps": 0,
       "slots": [
@@ -3341,8 +4051,8 @@
       "pinned": ["safety", "signal", "wood"],
       "collision": [[-1.5, -2.0, 1.5, 2.0, 1.8]],
       "paint": "faction",
-      "lod0": { "triangles": 3600, "vertices": 7078, "draws": 1 },
-      "lod1": { "triangles": 1200, "vertices": 2528, "draws": 1 }
+      "lod0": { "triangles": 3600, "vertices": 6718, "draws": 1 },
+      "lod1": { "triangles": 1200, "vertices": 2440, "draws": 1 }
     },
     {
       "id": "machine.chemical_refinery",
@@ -3351,7 +4061,7 @@
       "size": [3.0, 4.0, 2.6],
       "cells": [3, 4],
       "bounds": [
-        [-1.5, -1.951, 0.0],
+        [-1.5, -1.943, 0.002],
         [1.494, 2.0, 2.551]
       ],
       "lamps": 0,
@@ -3359,7 +4069,7 @@
       "pinned": ["safety", "signal", "wood"],
       "collision": [[-1.5, -2.0, 1.5, 2.0, 2.6]],
       "paint": "faction",
-      "lod0": { "triangles": 3600, "vertices": 7699, "draws": 1 },
+      "lod0": { "triangles": 3600, "vertices": 7588, "draws": 1 },
       "lod1": { "triangles": 1200, "vertices": 2594, "draws": 1 }
     },
     {
@@ -3369,16 +4079,16 @@
       "size": [3.0, 4.0, 1.5],
       "cells": [3, 4],
       "bounds": [
-        [-1.504, -1.951, 0.0],
-        [1.504, 1.951, 1.463]
+        [-1.504, -1.943, 0.002],
+        [1.504, 1.943, 1.463]
       ],
       "lamps": 0,
       "slots": ["primary", "secondary", "accent", "metal", "dark", "emit_a"],
       "pinned": ["safety", "signal", "wood"],
       "collision": [[-1.5, -2.0, 1.5, 2.0, 1.5]],
       "paint": "faction",
-      "lod0": { "triangles": 3599, "vertices": 7597, "draws": 1 },
-      "lod1": { "triangles": 1200, "vertices": 2644, "draws": 1 }
+      "lod0": { "triangles": 3600, "vertices": 7600, "draws": 1 },
+      "lod1": { "triangles": 1200, "vertices": 2676, "draws": 1 }
     },
     {
       "id": "machine.fabricator_sm",
@@ -3387,7 +4097,7 @@
       "size": [2.0, 4.0, 1.7],
       "cells": [2, 4],
       "bounds": [
-        [-1.0, -1.951, 0.0],
+        [-1.0, -1.943, 0.0],
         [0.994, 2.0, 1.668]
       ],
       "lamps": 0,
@@ -3395,8 +4105,8 @@
       "pinned": ["safety", "signal", "wood"],
       "collision": [[-1.0, -2.0, 1.0, 2.0, 1.7]],
       "paint": "faction",
-      "lod0": { "triangles": 3600, "vertices": 7620, "draws": 1 },
-      "lod1": { "triangles": 1200, "vertices": 2472, "draws": 1 }
+      "lod0": { "triangles": 3600, "vertices": 7610, "draws": 1 },
+      "lod1": { "triangles": 1200, "vertices": 2432, "draws": 1 }
     },
     {
       "id": "machine.composite_fabricator",
@@ -3405,16 +4115,16 @@
       "size": [4.0, 4.0, 1.5],
       "cells": [4, 4],
       "bounds": [
-        [-2.0, -1.951, 0.0],
-        [1.994, 1.996, 1.455]
+        [-2.0, -1.943, 0.002],
+        [1.994, 1.99, 1.455]
       ],
       "lamps": 0,
       "slots": ["primary", "secondary", "accent", "metal", "dark", "emit_a"],
       "pinned": ["safety", "signal", "wood"],
       "collision": [[-2.0, -2.0, 2.0, 2.0, 1.5]],
       "paint": "faction",
-      "lod0": { "triangles": 3600, "vertices": 7438, "draws": 1 },
-      "lod1": { "triangles": 1200, "vertices": 2390, "draws": 1 }
+      "lod0": { "triangles": 3600, "vertices": 7564, "draws": 1 },
+      "lod1": { "triangles": 1200, "vertices": 2284, "draws": 1 }
     },
     {
       "id": "machine.advanced_alloy_forge",
@@ -3423,8 +4133,8 @@
       "size": [4.0, 4.0, 2.5],
       "cells": [4, 4],
       "bounds": [
-        [-2.0, -1.951, 0.0],
-        [1.994, 1.996, 2.444]
+        [-2.0, -1.943, 0.002],
+        [1.994, 1.995, 2.444]
       ],
       "lamps": 0,
       "slots": [
@@ -3439,8 +4149,8 @@
       "pinned": ["safety", "signal", "wood"],
       "collision": [[-2.0, -2.0, 2.0, 2.0, 2.5]],
       "paint": "faction",
-      "lod0": { "triangles": 3600, "vertices": 7687, "draws": 1 },
-      "lod1": { "triangles": 1200, "vertices": 2538, "draws": 1 }
+      "lod0": { "triangles": 3600, "vertices": 7572, "draws": 1 },
+      "lod1": { "triangles": 1200, "vertices": 2496, "draws": 1 }
     },
     {
       "id": "machine.reactor",
@@ -3466,8 +4176,8 @@
       "pinned": [],
       "collision": [[-2.2, -2.4, 2.2, 2.4, 3.8]],
       "paint": "faction",
-      "lod0": { "triangles": 3532, "vertices": 7022, "draws": 1 },
-      "lod1": { "triangles": 1999, "vertices": 4130, "draws": 1 }
+      "lod0": { "triangles": 3920, "vertices": 7796, "draws": 1 },
+      "lod1": { "triangles": 2194, "vertices": 4721, "draws": 1 }
     },
     {
       "id": "system.reactor",
@@ -3493,8 +4203,8 @@
       "pinned": [],
       "collision": [[-1.9, -1.9, 1.9, 1.9, 3.2]],
       "paint": "faction",
-      "lod0": { "triangles": 3532, "vertices": 7022, "draws": 1 },
-      "lod1": { "triangles": 1932, "vertices": 3826, "draws": 1 }
+      "lod0": { "triangles": 3920, "vertices": 7796, "draws": 1 },
+      "lod1": { "triangles": 2042, "vertices": 4050, "draws": 1 }
     },
     {
       "id": "system.battery",
@@ -3520,8 +4230,8 @@
       "pinned": [],
       "collision": [[-0.9, -0.9, 0.9, 0.9, 1.8]],
       "paint": "faction",
-      "lod0": { "triangles": 612, "vertices": 1124, "draws": 1 },
-      "lod1": { "triangles": 300, "vertices": 500, "draws": 1 }
+      "lod0": { "triangles": 738, "vertices": 1342, "draws": 1 },
+      "lod1": { "triangles": 376, "vertices": 618, "draws": 1 }
     },
     {
       "id": "system.fuel-tank",
@@ -3546,8 +4256,8 @@
       "pinned": [],
       "collision": [[-1.45, -1.45, 1.45, 1.45, 1.5]],
       "paint": "faction",
-      "lod0": { "triangles": 576, "vertices": 1148, "draws": 1 },
-      "lod1": { "triangles": 204, "vertices": 404, "draws": 1 }
+      "lod0": { "triangles": 642, "vertices": 1278, "draws": 1 },
+      "lod1": { "triangles": 242, "vertices": 478, "draws": 1 }
     },
     {
       "id": "system.coolant-pump",
@@ -3572,8 +4282,8 @@
       "pinned": [],
       "collision": [[-0.9, -0.45, 0.9, 0.45, 1.4]],
       "paint": "faction",
-      "lod0": { "triangles": 256, "vertices": 508, "draws": 1 },
-      "lod1": { "triangles": 96, "vertices": 188, "draws": 1 }
+      "lod0": { "triangles": 302, "vertices": 598, "draws": 1 },
+      "lod1": { "triangles": 124, "vertices": 242, "draws": 1 }
     },
     {
       "id": "system.shield-generator",
@@ -3598,8 +4308,8 @@
       "pinned": [],
       "collision": [[-1.4, -1.4, 1.4, 1.4, 2.4]],
       "paint": "faction",
-      "lod0": { "triangles": 1160, "vertices": 2320, "draws": 1 },
-      "lod1": { "triangles": 280, "vertices": 560, "draws": 1 }
+      "lod0": { "triangles": 1402, "vertices": 2804, "draws": 1 },
+      "lod1": { "triangles": 322, "vertices": 644, "draws": 1 }
     },
     {
       "id": "system.life-support",
@@ -3626,8 +4336,8 @@
       "pinned": [],
       "collision": [[-0.9, -0.9, 0.9, 0.9, 2.2]],
       "paint": "faction",
-      "lod0": { "triangles": 724, "vertices": 1440, "draws": 2 },
-      "lod1": { "triangles": 204, "vertices": 400, "draws": 2 }
+      "lod0": { "triangles": 894, "vertices": 1778, "draws": 2 },
+      "lod1": { "triangles": 258, "vertices": 506, "draws": 2 }
     },
     {
       "id": "system.computer-core",
@@ -3644,8 +4354,8 @@
       "pinned": [],
       "collision": [[-0.9, -0.45, 0.9, 0.45, 2.1]],
       "paint": "faction",
-      "lod0": { "triangles": 780, "vertices": 1560, "draws": 1 },
-      "lod1": { "triangles": 234, "vertices": 468, "draws": 1 }
+      "lod0": { "triangles": 970, "vertices": 1940, "draws": 1 },
+      "lod1": { "triangles": 296, "vertices": 592, "draws": 1 }
     },
     {
       "id": "seat.row.2",
@@ -3666,8 +4376,8 @@
         { "kind": "sit", "at": [0.5, -0.1], "faceDeg": 180 }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 1398, "vertices": 834, "draws": 1 },
-      "lod1": { "triangles": 298, "vertices": 462, "draws": 1 }
+      "lod0": { "triangles": 1420, "vertices": 862, "draws": 1 },
+      "lod1": { "triangles": 306, "vertices": 478, "draws": 1 }
     },
     {
       "id": "seat.row.3",
@@ -3689,8 +4399,8 @@
         { "kind": "sit", "at": [1.0, -0.1], "faceDeg": 180 }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 2186, "vertices": 1298, "draws": 1 },
-      "lod1": { "triangles": 486, "vertices": 708, "draws": 1 }
+      "lod0": { "triangles": 2218, "vertices": 1338, "draws": 1 },
+      "lod1": { "triangles": 498, "vertices": 732, "draws": 1 }
     },
     {
       "id": "seat.row.end",
@@ -3715,8 +4425,8 @@
         }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 482, "vertices": 300, "draws": 1 },
-      "lod1": { "triangles": 158, "vertices": 182, "draws": 1 }
+      "lod0": { "triangles": 484, "vertices": 304, "draws": 1 },
+      "lod1": { "triangles": 160, "vertices": 186, "draws": 1 }
     },
     {
       "id": "bench.2",
@@ -3737,8 +4447,8 @@
         { "kind": "sit", "at": [0.5, 0], "faceDeg": 180 }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 842, "vertices": 484, "draws": 1 },
-      "lod1": { "triangles": 154, "vertices": 292, "draws": 1 }
+      "lod0": { "triangles": 844, "vertices": 488, "draws": 1 },
+      "lod1": { "triangles": 156, "vertices": 296, "draws": 1 }
     },
     {
       "id": "stool.bar",
@@ -3756,8 +4466,8 @@
       "collision": [[-0.25, -0.25, 0.25, 0.25, 0.54]],
       "use": [{ "kind": "sit", "at": [0, 0], "faceDeg": 0 }],
       "paint": "faction",
-      "lod0": { "triangles": 470, "vertices": 392, "draws": 1 },
-      "lod1": { "triangles": 163, "vertices": 155, "draws": 1 }
+      "lod0": { "triangles": 536, "vertices": 498, "draws": 1 },
+      "lod1": { "triangles": 194, "vertices": 208, "draws": 1 }
     },
     {
       "id": "chair.cafe",
@@ -3776,7 +4486,7 @@
       "use": [{ "kind": "sit", "at": [0, -0.02], "faceDeg": 180 }],
       "paint": "faction",
       "lod0": { "triangles": 716, "vertices": 436, "draws": 1 },
-      "lod1": { "triangles": 84, "vertices": 136, "draws": 1 }
+      "lod1": { "triangles": 88, "vertices": 144, "draws": 1 }
     },
     {
       "id": "rug.3",
@@ -3851,8 +4561,8 @@
         { "name": "top.2", "at": [0.0, 0.24, 0.58], "size": [0.5, 0.3] }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 418, "vertices": 286, "draws": 1 },
-      "lod1": { "triangles": 113, "vertices": 135, "draws": 1 }
+      "lod0": { "triangles": 434, "vertices": 304, "draws": 1 },
+      "lod1": { "triangles": 120, "vertices": 144, "draws": 1 }
     },
     {
       "id": "table.long",
@@ -3895,8 +4605,8 @@
         { "name": "top.1", "at": [0.0, 0.0, 0.3], "size": [0.8, 0.8] }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 650, "vertices": 556, "draws": 1 },
-      "lod1": { "triangles": 138, "vertices": 252, "draws": 1 }
+      "lod0": { "triangles": 652, "vertices": 560, "draws": 1 },
+      "lod1": { "triangles": 140, "vertices": 256, "draws": 1 }
     },
     {
       "id": "booth.seat",
@@ -3917,256 +4627,8 @@
         { "kind": "sit", "at": [0.49, -0.12], "faceDeg": 180 }
       ],
       "paint": "fit:warm",
-      "lod0": { "triangles": 1066, "vertices": 580, "draws": 1 },
-      "lod1": { "triangles": 162, "vertices": 324, "draws": 1 }
-    },
-    {
-      "id": "gate.scan.wide",
-      "group": "security",
-      "note": "Wide walk-through scanner for a main way: 3.4 m clear, a deep lit head",
-      "size": [4.4, 1, 3.2],
-      "cells": [5, 1],
-      "bounds": [
-        [-2.21, -0.492, 0.0],
-        [2.21, 0.492, 3.12]
-      ],
-      "lamps": 1,
-      "slots": ["primary", "secondary", "metal", "dark", "emit_a"],
-      "pinned": ["lamp", "safety", "signal"],
-      "collision": [
-        [-2.2, -0.45, -1.68, 0.45, 3.1],
-        [1.68, -0.45, 2.2, 0.45, 3.1]
-      ],
-      "sockets": [
-        {
-          "name": "sign.header",
-          "at": [0.0, -0.493, 2.94],
-          "size": [1.5, 0.2]
-        },
-        {
-          "name": "sign.header.back",
-          "at": [0.0, 0.493, 2.94],
-          "turn": 3.1416,
-          "size": [1.5, 0.2]
-        }
-      ],
-      "use": [{ "kind": "pass", "at": [0, 0], "faceDeg": 0 }],
-      "paint": "faction",
-      "lod0": { "triangles": 1868, "vertices": 1628, "draws": 1 },
-      "lod1": { "triangles": 524, "vertices": 988, "draws": 1 }
-    },
-    {
-      "id": "scan.belt.2",
-      "group": "security",
-      "note": "Roller belt for trays, runs along X",
-      "size": [2, 1, 0.8],
-      "cells": [2, 1],
-      "bounds": [
-        [-1.0, -0.48, 0.0],
-        [1.0, 0.48, 0.755]
-      ],
-      "lamps": 0,
-      "slots": ["primary", "metal", "dark", "emit_b"],
-      "pinned": [],
-      "collision": [[-1.0, -0.5, 1.0, 0.5, 0.8]],
-      "sockets": [
-        {
-          "name": "goods.1",
-          "at": [-0.5, 0, 0.722],
-          "box": [0.8, 0.5, 0.6],
-          "turnDeg": 0,
-          "hold": "flat"
-        },
-        {
-          "name": "goods.2",
-          "at": [0.5, 0, 0.722],
-          "box": [0.8, 0.5, 0.6],
-          "turnDeg": 0,
-          "hold": "flat"
-        }
-      ],
-      "use": [{ "kind": "customer", "at": [0, -0.9], "faceDeg": 0 }],
-      "paint": "faction",
-      "lod0": { "triangles": 858, "vertices": 640, "draws": 1 },
-      "lod1": { "triangles": 214, "vertices": 412, "draws": 1 }
-    },
-    {
-      "id": "scan.bag",
-      "group": "security",
-      "note": "Bag scanner: belt, thick pale tunnel with a white inner edge, operator screen at the back",
-      "size": [4, 1.4, 1.7],
-      "cells": [4, 2],
-      "bounds": [
-        [-2.0, -0.726, 0.0],
-        [2.0, 0.726, 1.853]
-      ],
-      "lamps": 2,
-      "slots": [
-        "primary",
-        "secondary",
-        "accent",
-        "trim",
-        "metal",
-        "dark",
-        "emit_a",
-        "emit_b"
-      ],
-      "pinned": ["lamp", "safety", "screen", "signal"],
-      "collision": [
-        [-2, -0.42, 2, 0.42, 0.76],
-        [-0.86, -0.7, 0.86, 0.7, 1.7]
-      ],
-      "sockets": [
-        {
-          "name": "goods.1",
-          "at": [-1.5, 0, 0.722],
-          "box": [0.8, 0.5, 0.6],
-          "turnDeg": 0,
-          "hold": "flat"
-        },
-        {
-          "name": "goods.2",
-          "at": [1.5, 0, 0.722],
-          "box": [0.8, 0.5, 0.6],
-          "turnDeg": 0,
-          "hold": "flat"
-        }
-      ],
-      "use": [
-        { "kind": "staff", "at": [0.2, 1.15], "faceDeg": 180 },
-        { "kind": "customer", "at": [-1.5, -1.1], "faceDeg": 0 }
-      ],
-      "paint": "faction",
-      "lod0": { "triangles": 3376, "vertices": 2850, "draws": 1 },
-      "lod1": { "triangles": 1028, "vertices": 1826, "draws": 1 }
-    },
-    {
-      "id": "tray.bag",
-      "group": "security",
-      "note": "Grey scanner tray",
-      "size": [0.72, 0.5, 0.2],
-      "cells": [1, 1],
-      "bounds": [
-        [-0.355, -0.245, 0.0],
-        [0.355, 0.245, 0.13]
-      ],
-      "lamps": 0,
-      "slots": ["metal"],
-      "pinned": [],
-      "collision": [],
-      "sockets": [
-        {
-          "name": "goods.1",
-          "at": [0, 0, 0.022],
-          "box": [0.55, 0.35, 0.3],
-          "turnDeg": 0,
-          "hold": "flat"
-        }
-      ],
-      "paint": "faction",
-      "lod0": { "triangles": 100, "vertices": 96, "draws": 1 },
-      "lod1": { "triangles": 60, "vertices": 96, "draws": 1 }
-    },
-    {
-      "id": "post.queue",
-      "group": "security",
-      "note": "Queue post with a belt head; belts run between posts",
-      "size": [0.4, 0.4, 1.0],
-      "cells": [1, 1],
-      "bounds": [
-        [-0.18, -0.18, 0.0],
-        [0.18, 0.18, 0.98]
-      ],
-      "lamps": 0,
-      "slots": ["primary", "secondary", "metal"],
-      "pinned": ["safety"],
-      "collision": [[-0.2, -0.2, 0.2, 0.2, 1.0]],
-      "paint": "faction",
-      "lod0": { "triangles": 236, "vertices": 197, "draws": 1 },
-      "lod1": { "triangles": 106, "vertices": 87, "draws": 1 }
-    },
-    {
-      "id": "belt.queue.2",
-      "group": "security",
-      "note": "Two metres of queue belt between two posts",
-      "size": [2, 0.05, 1.0],
-      "cells": [2, 1],
-      "bounds": [
-        [-0.95, -0.004, 0.83],
-        [0.95, 0.004, 0.915]
-      ],
-      "lamps": 0,
-      "slots": ["accent"],
-      "pinned": [],
-      "collision": [[-1, -0.03, 1, 0.03, 0.95]],
-      "paint": "faction",
-      "lod0": { "triangles": 16, "vertices": 20, "draws": 1 },
-      "lod1": { "triangles": 16, "vertices": 20, "draws": 1 }
-    },
-    {
-      "id": "gate.slim",
-      "group": "security",
-      "note": "Slim gate post with a green arrow and a card reader; two of them make a lane along Y",
-      "size": [0.35, 1.0, 1.1],
-      "cells": [1, 1],
-      "bounds": [
-        [-0.152, -0.497, 0.0],
-        [0.152, 0.497, 1.061]
-      ],
-      "lamps": 0,
-      "slots": ["primary", "secondary", "metal", "dark", "emit_a", "emit_b"],
-      "pinned": ["safety", "signal"],
-      "collision": [[-0.175, -0.5, 0.175, 0.5, 1.1]],
-      "paint": "faction",
-      "lod0": { "triangles": 448, "vertices": 342, "draws": 1 },
-      "lod1": { "triangles": 144, "vertices": 254, "draws": 1 }
-    },
-    {
-      "id": "locker.row.2",
-      "group": "security",
-      "note": "Four tall crew lockers with vents, name slots and a small lamp each",
-      "size": [2, 0.6, 2.1],
-      "cells": [2, 1],
-      "bounds": [
-        [-1.0, -0.362, 0.0],
-        [1.0, 0.3, 2.1]
-      ],
-      "lamps": 0,
-      "slots": [
-        "primary",
-        "secondary",
-        "accent",
-        "metal",
-        "dark",
-        "emit_a",
-        "emit_b"
-      ],
-      "pinned": ["signal"],
-      "collision": [[-1.0, -0.3, 1.0, 0.3, 2.1]],
-      "paint": "faction",
-      "lod0": { "triangles": 1226, "vertices": 1050, "draws": 1 },
-      "lod1": { "triangles": 182, "vertices": 346, "draws": 1 }
-    },
-    {
-      "id": "cell.front.3",
-      "group": "security",
-      "note": "Cell front: thick frame, steel bars, sliding gate and a lock with a red lamp",
-      "size": [3, 0.3, 2.6],
-      "cells": [3, 1],
-      "bounds": [
-        [-1.5, -0.192, 0.0],
-        [1.5, 0.15, 2.6]
-      ],
-      "lamps": 0,
-      "slots": ["primary", "secondary", "metal", "dark", "emit_b"],
-      "pinned": ["signal"],
-      "collision": [[-1.5, -0.13, 1.5, 0.13, 2.6]],
-      "sockets": [
-        { "name": "sign.plate", "at": [0.0, -0.153, 2.48], "size": [1.2, 0.16] }
-      ],
-      "paint": "faction",
-      "lod0": { "triangles": 926, "vertices": 644, "draws": 1 },
-      "lod1": { "triangles": 312, "vertices": 456, "draws": 1 }
+      "lod0": { "triangles": 1068, "vertices": 584, "draws": 1 },
+      "lod1": { "triangles": 164, "vertices": 328, "draws": 1 }
     },
     {
       "id": "tank.2",
@@ -4194,8 +4656,8 @@
         { "name": "sign.code", "at": [-0.1, -0.916, 1.4], "size": [0.38, 0.36] }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 1606, "vertices": 1107, "draws": 1 },
-      "lod1": { "triangles": 514, "vertices": 579, "draws": 1 }
+      "lod0": { "triangles": 1632, "vertices": 1139, "draws": 1 },
+      "lod1": { "triangles": 566, "vertices": 679, "draws": 1 }
     },
     {
       "id": "tank.4",
@@ -4223,8 +4685,8 @@
         { "name": "sign.code", "at": [-0.1, -1.876, 1.4], "size": [0.38, 0.36] }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 2424, "vertices": 1641, "draws": 1 },
-      "lod1": { "triangles": 602, "vertices": 715, "draws": 1 }
+      "lod0": { "triangles": 2480, "vertices": 1721, "draws": 1 },
+      "lod1": { "triangles": 640, "vertices": 787, "draws": 1 }
     },
     {
       "id": "pipe.straight",
@@ -4241,8 +4703,8 @@
       "pinned": ["cargo:dark"],
       "collision": [[-0.5, -0.25, 0.5, 0.25, 0.65]],
       "paint": "cargo:amber",
-      "lod0": { "triangles": 356, "vertices": 296, "draws": 1 },
-      "lod1": { "triangles": 142, "vertices": 178, "draws": 1 }
+      "lod0": { "triangles": 382, "vertices": 328, "draws": 1 },
+      "lod1": { "triangles": 176, "vertices": 228, "draws": 1 }
     },
     {
       "id": "pipe.turn",
@@ -4259,8 +4721,8 @@
       "pinned": [],
       "collision": [[-0.5, -0.5, 0.5, 0.5, 0.65]],
       "paint": "cargo:amber",
-      "lod0": { "triangles": 496, "vertices": 352, "draws": 1 },
-      "lod1": { "triangles": 176, "vertices": 188, "draws": 1 }
+      "lod0": { "triangles": 544, "vertices": 408, "draws": 1 },
+      "lod1": { "triangles": 200, "vertices": 224, "draws": 1 }
     },
     {
       "id": "pipe.tee",
@@ -4277,8 +4739,8 @@
       "pinned": [],
       "collision": [[-0.5, -0.5, 0.5, 0.5, 0.65]],
       "paint": "cargo:amber",
-      "lod0": { "triangles": 524, "vertices": 436, "draws": 1 },
-      "lod1": { "triangles": 220, "vertices": 242, "draws": 1 }
+      "lod0": { "triangles": 560, "vertices": 478, "draws": 1 },
+      "lod1": { "triangles": 266, "vertices": 310, "draws": 1 }
     },
     {
       "id": "pipe.valve",
@@ -4295,8 +4757,8 @@
       "pinned": ["cargo:red"],
       "collision": [[-0.5, -0.3, 0.5, 0.3, 1.1]],
       "paint": "cargo:amber",
-      "lod0": { "triangles": 1012, "vertices": 733, "draws": 1 },
-      "lod1": { "triangles": 446, "vertices": 459, "draws": 1 }
+      "lod0": { "triangles": 1036, "vertices": 761, "draws": 1 },
+      "lod1": { "triangles": 486, "vertices": 521, "draws": 1 }
     },
     {
       "id": "pipe.pump",
@@ -4313,8 +4775,8 @@
       "pinned": ["safety", "signal"],
       "collision": [[-1.0, -0.5, 1.0, 0.5, 1.0]],
       "paint": "cargo:amber",
-      "lod0": { "triangles": 1518, "vertices": 1384, "draws": 1 },
-      "lod1": { "triangles": 366, "vertices": 428, "draws": 1 }
+      "lod0": { "triangles": 1556, "vertices": 1440, "draws": 1 },
+      "lod1": { "triangles": 390, "vertices": 464, "draws": 1 }
     },
     {
       "id": "pipe.riser",
@@ -4331,8 +4793,8 @@
       "pinned": [],
       "collision": [[-0.5, -0.25, 0.5, 0.25, 2.6]],
       "paint": "cargo:amber",
-      "lod0": { "triangles": 448, "vertices": 364, "draws": 1 },
-      "lod1": { "triangles": 182, "vertices": 158, "draws": 1 }
+      "lod0": { "triangles": 524, "vertices": 476, "draws": 1 },
+      "lod1": { "triangles": 216, "vertices": 208, "draws": 1 }
     },
     {
       "id": "rail.guard.2",
@@ -4350,7 +4812,7 @@
       "collision": [],
       "paint": "faction",
       "lod0": { "triangles": 192, "vertices": 152, "draws": 1 },
-      "lod1": { "triangles": 64, "vertices": 112, "draws": 1 }
+      "lod1": { "triangles": 68, "vertices": 120, "draws": 1 }
     },
     {
       "id": "gantry.4",
@@ -4370,8 +4832,8 @@
         [1.75, -0.7, 1.95, 0.7, 4.1]
       ],
       "paint": "faction",
-      "lod0": { "triangles": 1480, "vertices": 1416, "draws": 1 },
-      "lod1": { "triangles": 688, "vertices": 1328, "draws": 1 }
+      "lod0": { "triangles": 1500, "vertices": 1448, "draws": 1 },
+      "lod1": { "triangles": 700, "vertices": 1352, "draws": 1 }
     },
     {
       "id": "gantry.stair",
@@ -4389,7 +4851,7 @@
       "collision": [],
       "paint": "faction",
       "lod0": { "triangles": 1552, "vertices": 1128, "draws": 1 },
-      "lod1": { "triangles": 364, "vertices": 512, "draws": 1 }
+      "lod1": { "triangles": 368, "vertices": 520, "draws": 1 }
     },
     {
       "id": "hopper.4",
@@ -4406,8 +4868,8 @@
       "pinned": ["safety"],
       "collision": [[-1.6, -1.6, 1.6, 1.6, 3.8]],
       "paint": "faction",
-      "lod0": { "triangles": 1236, "vertices": 912, "draws": 1 },
-      "lod1": { "triangles": 436, "vertices": 816, "draws": 1 }
+      "lod0": { "triangles": 1258, "vertices": 936, "draws": 1 },
+      "lod1": { "triangles": 442, "vertices": 824, "draws": 1 }
     },
     {
       "id": "cabinet.power",
@@ -4417,16 +4879,24 @@
       "cells": [1, 1],
       "bounds": [
         [-0.5, -0.33, 0.0],
-        [0.5, 0.3, 1.98]
+        [0.5, 0.303, 1.98]
       ],
       "lamps": 0,
-      "slots": ["primary", "trim", "metal", "dark", "emit_a", "emit_b"],
+      "slots": [
+        "primary",
+        "accent",
+        "trim",
+        "metal",
+        "dark",
+        "emit_a",
+        "emit_b"
+      ],
       "pinned": ["safety", "screen", "signal"],
       "collision": [[-0.5, -0.3, 0.5, 0.3, 2.0]],
       "use": [{ "kind": "use", "at": [0, -0.8], "faceDeg": 0 }],
       "paint": "faction",
-      "lod0": { "triangles": 461, "vertices": 349, "draws": 1 },
-      "lod1": { "triangles": 137, "vertices": 225, "draws": 1 }
+      "lod0": { "triangles": 503, "vertices": 421, "draws": 1 },
+      "lod1": { "triangles": 143, "vertices": 237, "draws": 1 }
     },
     {
       "id": "drum.cable",
@@ -4480,8 +4950,8 @@
       "pinned": [],
       "collision": [[-0.45, -0.3, 0.45, 0.3, 1.0]],
       "paint": "cargo:red",
-      "lod0": { "triangles": 1074, "vertices": 772, "draws": 1 },
-      "lod1": { "triangles": 406, "vertices": 420, "draws": 1 }
+      "lod0": { "triangles": 1076, "vertices": 776, "draws": 1 },
+      "lod1": { "triangles": 410, "vertices": 428, "draws": 1 }
     },
     {
       "id": "cover.metal.1",
@@ -4498,8 +4968,8 @@
       "pinned": ["safety"],
       "collision": [[-0.5, -0.24, 0.5, 0.24, 1.0]],
       "paint": "cargo:amber",
-      "lod0": { "triangles": 342, "vertices": 232, "draws": 1 },
-      "lod1": { "triangles": 98, "vertices": 184, "draws": 1 }
+      "lod0": { "triangles": 348, "vertices": 240, "draws": 1 },
+      "lod1": { "triangles": 100, "vertices": 188, "draws": 1 }
     },
     {
       "id": "cover.metal.2",
@@ -4516,8 +4986,8 @@
       "pinned": ["safety"],
       "collision": [[-0.5, -0.24, 0.5, 0.24, 2.0]],
       "paint": "cargo:amber",
-      "lod0": { "triangles": 342, "vertices": 232, "draws": 1 },
-      "lod1": { "triangles": 98, "vertices": 184, "draws": 1 }
+      "lod0": { "triangles": 348, "vertices": 240, "draws": 1 },
+      "lod1": { "triangles": 100, "vertices": 188, "draws": 1 }
     },
     {
       "id": "cover.thick.1",
@@ -4534,8 +5004,8 @@
       "pinned": [],
       "collision": [[-0.5, -0.4, 0.5, 0.4, 1.0]],
       "paint": "faction",
-      "lod0": { "triangles": 590, "vertices": 504, "draws": 1 },
-      "lod1": { "triangles": 74, "vertices": 136, "draws": 1 }
+      "lod0": { "triangles": 596, "vertices": 512, "draws": 1 },
+      "lod1": { "triangles": 76, "vertices": 140, "draws": 1 }
     },
     {
       "id": "cover.thick.2",
@@ -4552,8 +5022,8 @@
       "pinned": [],
       "collision": [[-0.5, -0.4, 0.5, 0.4, 2.0]],
       "paint": "faction",
-      "lod0": { "triangles": 590, "vertices": 504, "draws": 1 },
-      "lod1": { "triangles": 74, "vertices": 136, "draws": 1 }
+      "lod0": { "triangles": 596, "vertices": 512, "draws": 1 },
+      "lod1": { "triangles": 76, "vertices": 140, "draws": 1 }
     },
     {
       "id": "cover.glass.1",
@@ -4570,8 +5040,8 @@
       "pinned": ["safety"],
       "collision": [[-0.5, -0.24, 0.5, 0.24, 1.0]],
       "paint": "faction",
-      "lod0": { "triangles": 230, "vertices": 152, "draws": 2 },
-      "lod1": { "triangles": 82, "vertices": 152, "draws": 2 }
+      "lod0": { "triangles": 236, "vertices": 160, "draws": 2 },
+      "lod1": { "triangles": 84, "vertices": 156, "draws": 2 }
     },
     {
       "id": "cover.glass.2",
@@ -4588,8 +5058,8 @@
       "pinned": ["safety"],
       "collision": [[-0.5, -0.24, 0.5, 0.24, 2.0]],
       "paint": "faction",
-      "lod0": { "triangles": 230, "vertices": 152, "draws": 2 },
-      "lod1": { "triangles": 82, "vertices": 152, "draws": 2 }
+      "lod0": { "triangles": 236, "vertices": 160, "draws": 2 },
+      "lod1": { "triangles": 84, "vertices": 156, "draws": 2 }
     },
     {
       "id": "frame.target",
@@ -4652,8 +5122,8 @@
         { "name": "panel", "at": [0.0, 0.0, 0.14], "size": [2.4, 2.6] }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 636, "vertices": 424, "draws": 1 },
-      "lod1": { "triangles": 196, "vertices": 384, "draws": 1 }
+      "lod0": { "triangles": 662, "vertices": 456, "draws": 1 },
+      "lod1": { "triangles": 200, "vertices": 392, "draws": 1 }
     },
     {
       "id": "deck.test.2",
@@ -4759,8 +5229,8 @@
       ],
       "use": [{ "kind": "use", "at": [0, 0.85], "faceDeg": 180 }],
       "paint": "faction",
-      "lod0": { "triangles": 504, "vertices": 292, "draws": 1 },
-      "lod1": { "triangles": 104, "vertices": 196, "draws": 1 }
+      "lod0": { "triangles": 506, "vertices": 296, "draws": 1 },
+      "lod1": { "triangles": 106, "vertices": 200, "draws": 1 }
     },
     {
       "id": "range.lane",
@@ -4791,8 +5261,8 @@
         }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 302, "vertices": 194, "draws": 1 },
-      "lod1": { "triangles": 82, "vertices": 154, "draws": 1 }
+      "lod0": { "triangles": 308, "vertices": 202, "draws": 1 },
+      "lod1": { "triangles": 84, "vertices": 158, "draws": 1 }
     },
     {
       "id": "kitchen.range.2",
@@ -4802,16 +5272,16 @@
       "cells": [2, 1],
       "bounds": [
         [-1.0, -0.565, 0.0],
-        [1.0, 0.4, 2.6]
+        [1.0, 0.403, 2.6]
       ],
       "lamps": 1,
-      "slots": ["primary", "trim", "metal", "dark", "emit_b"],
+      "slots": ["primary", "accent", "trim", "metal", "dark", "emit_b"],
       "pinned": ["wood"],
       "collision": [[-1.0, -0.4, 1.0, 0.4, 2.6]],
       "use": [{ "kind": "staff", "at": [-0.4, -0.85], "faceDeg": 0 }],
       "paint": "fit:warm",
-      "lod0": { "triangles": 1526, "vertices": 1330, "draws": 1 },
-      "lod1": { "triangles": 561, "vertices": 662, "draws": 1 }
+      "lod0": { "triangles": 1618, "vertices": 1460, "draws": 1 },
+      "lod1": { "triangles": 596, "vertices": 715, "draws": 1 }
     },
     {
       "id": "kitchen.prep.2",
@@ -4839,15 +5309,15 @@
       "cells": [2, 1],
       "bounds": [
         [-1.0, -0.35, 0.0],
-        [1.0, 0.35, 1.478]
+        [1.0, 0.353, 1.478]
       ],
       "lamps": 0,
-      "slots": ["metal", "dark"],
+      "slots": ["accent", "metal", "dark"],
       "pinned": [],
       "collision": [[-1.0, -0.35, 1.0, 0.35, 1.5]],
       "paint": "fit:warm",
-      "lod0": { "triangles": 406, "vertices": 292, "draws": 1 },
-      "lod1": { "triangles": 178, "vertices": 220, "draws": 1 }
+      "lod0": { "triangles": 444, "vertices": 360, "draws": 1 },
+      "lod1": { "triangles": 188, "vertices": 240, "draws": 1 }
     },
     {
       "id": "bar.back.2",
@@ -4875,7 +5345,7 @@
         { "name": "top.1", "at": [0.0, 0.0, 0.9], "size": [1.8, 0.4] }
       ],
       "paint": "fit:warm",
-      "lod0": { "triangles": 2470, "vertices": 1847, "draws": 1 },
+      "lod0": { "triangles": 2538, "vertices": 1949, "draws": 1 },
       "lod1": { "triangles": 1148, "vertices": 902, "draws": 1 }
     },
     {
@@ -4894,7 +5364,7 @@
       "collision": [],
       "paint": "fit:warm",
       "lod0": { "triangles": 576, "vertices": 360, "draws": 1 },
-      "lod1": { "triangles": 240, "vertices": 208, "draws": 1 }
+      "lod1": { "triangles": 250, "vertices": 228, "draws": 1 }
     }
   ]
 }

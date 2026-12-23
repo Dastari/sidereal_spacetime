@@ -17,4 +17,6 @@ export default __t.row({
   itemLevel: __t.u32().name("item_level"),
   statsJson: __t.string().name("stats_json"),
   makerName: __t.string().name("maker_name"),
+  mark: __t.u8(),
+  skin: __t.string(),
 });

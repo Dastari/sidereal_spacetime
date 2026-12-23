@@ -24,8 +24,7 @@ function drawn(faction?: UniqueFaction) {
     typeof uniquesSign
   >[1]["piece"];
   const quads = new SignQuads(atlas);
-  for (const view of [0, 1, 2, 3] as const)
-    uniquesSign(quads, { piece, faction }, 0, view);
+  uniquesSign(quads, { piece, faction }, 0);
   return { marks, words, quads };
 }
 

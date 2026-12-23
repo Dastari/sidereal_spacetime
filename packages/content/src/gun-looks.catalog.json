@@ -1,0 +1,1457 @@
+{
+  "revision": "gun-looks-r001",
+  "status": "approved by the owner 2026-12-23",
+  "sourceCommit": "96434d695a2f6e752d66e63d9109a0a5b9ff407f",
+  "skins": {
+    "federation": {
+      "suit_primary": "#cacacf",
+      "suit_secondary": "#373953",
+      "accent": "#94283e",
+      "metal": "#a8aab1",
+      "dark": "#1c1e2f"
+    },
+    "riftjack": {
+      "suit_primary": "#a8302b",
+      "suit_secondary": "#302d2d",
+      "accent": "#d9b12b",
+      "metal": "#888380",
+      "dark": "#191717"
+    },
+    "industrial": {
+      "suit_primary": "#c2a041",
+      "suit_secondary": "#4c4c4f",
+      "accent": "#9ea0a4",
+      "metal": "#acacb0",
+      "dark": "#1c1c1c"
+    },
+    "aegis": {
+      "suit_primary": "#455f89",
+      "suit_secondary": "#152338",
+      "accent": "#d6e6f3",
+      "metal": "#697e94",
+      "dark": "#081523"
+    },
+    "helix": {
+      "suit_primary": "#d3e3e1",
+      "suit_secondary": "#22434c",
+      "accent": "#1fbba8",
+      "metal": "#9fb0b9",
+      "dark": "#10202a"
+    },
+    "corsair": {
+      "suit_primary": "#8d5340",
+      "suit_secondary": "#282427",
+      "accent": "#f49c46",
+      "metal": "#686161",
+      "dark": "#171316"
+    },
+    "verdant": {
+      "suit_primary": "#597962",
+      "suit_secondary": "#233c35",
+      "accent": "#e5d796",
+      "metal": "#899d93",
+      "dark": "#131e1a"
+    },
+    "umbra": {
+      "suit_primary": "#8069a2",
+      "suit_secondary": "#39364e",
+      "accent": "#cd4c9d",
+      "metal": "#817d97",
+      "dark": "#090b14"
+    },
+    "aurelian": {
+      "suit_primary": "#c7bdd6",
+      "suit_secondary": "#41305a",
+      "accent": "#d9ba61",
+      "metal": "#c2b7cd",
+      "dark": "#1f152b"
+    },
+    "crystalline": {
+      "suit_primary": "#41c2cd",
+      "suit_secondary": "#2b5561",
+      "accent": "#dce9ee",
+      "metal": "#cad9e0",
+      "dark": "#152229"
+    },
+    "security": {
+      "suit_primary": "#1a2d66",
+      "suit_secondary": "#0d1530",
+      "accent": "#f4f7fc",
+      "metal": "#8d97a6",
+      "dark": "#0a0d15"
+    },
+    "covert": {
+      "suit_primary": "#3b3e44",
+      "suit_secondary": "#1c1f24",
+      "accent": "#6a2832",
+      "metal": "#757c86",
+      "dark": "#0b0c0f"
+    }
+  },
+  "models": {
+    "item.postern_ballistic": {
+      "1": {
+        "lod0": {
+          "file": "items/postern_ballistic.mk1.glb",
+          "sha256": "3ef8203c1ede1a254011b1219ec7aa2e22f3076df1eee933460ef6b880a37763",
+          "bytes": 114336,
+          "tris": 1488
+        },
+        "lod1": {
+          "file": "items/postern_ballistic.mk1.lod1.glb",
+          "sha256": "84d494635587ab02162d185d1dd23e469fac8ffcfe7b5c96a69a2701e04a30ad",
+          "bytes": 33392,
+          "tris": 318
+        }
+      },
+      "2": {
+        "lod0": {
+          "file": "items/postern_ballistic.mk2.glb",
+          "sha256": "05d1237f54ee6e16cedeb61b099efc2316c57beb80b41b85bef5db69b3e70be0",
+          "bytes": 122128,
+          "tris": 1576
+        },
+        "lod1": {
+          "file": "items/postern_ballistic.mk2.lod1.glb",
+          "sha256": "ad1630de03a3d49a50f38427a5edeca038ab6475d99956005ee3f55978488520",
+          "bytes": 36968,
+          "tris": 358
+        }
+      },
+      "4": {
+        "lod0": {
+          "file": "items/postern_ballistic.mk4.glb",
+          "sha256": "020d77d27d07d6d1a640cd30d4f45ab71ee1c5f0f6603e08023afc67509c032e",
+          "bytes": 132528,
+          "tris": 1698
+        },
+        "lod1": {
+          "file": "items/postern_ballistic.mk4.lod1.glb",
+          "sha256": "a378e057a0c2bc4a645b35a29ab92e49804310df4258f3448236d6b187f58336",
+          "bytes": 40952,
+          "tris": 402
+        }
+      }
+    },
+    "item.mandrel_ballistic": {
+      "1": {
+        "lod0": {
+          "file": "items/mandrel_ballistic.mk1.glb",
+          "sha256": "7fbb394e312231a91c81f8e0ee69e7de00ed9fe42d3f854b2dec7238364b65bc",
+          "bytes": 136468,
+          "tris": 1746
+        },
+        "lod1": {
+          "file": "items/mandrel_ballistic.mk1.lod1.glb",
+          "sha256": "71d250eadd531c8c19bafa78a5b0f4802f440f5afbb095d195b47c4c73df7ce9",
+          "bytes": 39412,
+          "tris": 386
+        }
+      },
+      "2": {
+        "lod0": {
+          "file": "items/mandrel_ballistic.mk2.glb",
+          "sha256": "7e87bddf11c9468828ce176bf89017ac9c73470ce6d57ff3569e3806adc5ac3d",
+          "bytes": 141040,
+          "tris": 1794
+        },
+        "lod1": {
+          "file": "items/mandrel_ballistic.mk2.lod1.glb",
+          "sha256": "e6fdc94669f5b76b9b84be84ba8d84b98d68d0b8274620030e39acf92a4af608",
+          "bytes": 41528,
+          "tris": 414
+        }
+      },
+      "4": {
+        "lod0": {
+          "file": "items/mandrel_ballistic.mk4.glb",
+          "sha256": "c322aa461018116ccfa0825b49b083143446145299ab0a243a4923a7e39adb9a",
+          "bytes": 148608,
+          "tris": 1852
+        },
+        "lod1": {
+          "file": "items/mandrel_ballistic.mk4.lod1.glb",
+          "sha256": "42d5624e7eb7cd0caba510b55c3572052e870fe17b58a1dd294888300ca38003",
+          "bytes": 44984,
+          "tris": 432
+        }
+      }
+    },
+    "item.drover_ballistic": {
+      "1": {
+        "lod0": {
+          "file": "items/drover_ballistic.mk1.glb",
+          "sha256": "15701c689bf93349a1df1fc729d0d42be0edd1ece86d5dc0e3a5157388263b4c",
+          "bytes": 190504,
+          "tris": 2504
+        },
+        "lod1": {
+          "file": "items/drover_ballistic.mk1.lod1.glb",
+          "sha256": "0d4437628cb8c8151760b8283e8a2006173951650eee9f246a02a033750d030a",
+          "bytes": 46556,
+          "tris": 448
+        }
+      },
+      "2": {
+        "lod0": {
+          "file": "items/drover_ballistic.mk2.glb",
+          "sha256": "39f2cbd4c4520cda879bfb95d90ddb5bf1a3d93522dfa20eccec03c759379def",
+          "bytes": 199360,
+          "tris": 2620
+        },
+        "lod1": {
+          "file": "items/drover_ballistic.mk2.lod1.glb",
+          "sha256": "8acc34519990cf9125296f9be9637eab806e5c00a3c5770f507a2b3bd5be2d80",
+          "bytes": 47740,
+          "tris": 464
+        }
+      },
+      "4": {
+        "lod0": {
+          "file": "items/drover_ballistic.mk4.glb",
+          "sha256": "6d7d0e30eae83c7c31b0b794a52f3e542baa624808fb590ae1b723735c06caf9",
+          "bytes": 216956,
+          "tris": 2812
+        },
+        "lod1": {
+          "file": "items/drover_ballistic.mk4.lod1.glb",
+          "sha256": "1d806fac1d1edd3b9dd4b70e4ddd5c8af0910470c475b492d3e71dab680b5976",
+          "bytes": 54904,
+          "tris": 528
+        }
+      }
+    },
+    "item.outrider_ballistic": {
+      "1": {
+        "lod0": {
+          "file": "items/outrider_ballistic.mk1.glb",
+          "sha256": "9e9f387c83c8597dd0d691d48f5df3b6de212e352b4e9d19b518d841353c8dd3",
+          "bytes": 223172,
+          "tris": 2952
+        },
+        "lod1": {
+          "file": "items/outrider_ballistic.mk1.lod1.glb",
+          "sha256": "3dd42a502b0af10a5e7376574f48edf47a87d7a155929147166fabc2b45dd9fb",
+          "bytes": 58596,
+          "tris": 632
+        }
+      },
+      "2": {
+        "lod0": {
+          "file": "items/outrider_ballistic.mk2.glb",
+          "sha256": "ea5329041eb19d1d927d6225b587dba2e8901ae12fe677a11fdff4279385aa24",
+          "bytes": 227656,
+          "tris": 3014
+        },
+        "lod1": {
+          "file": "items/outrider_ballistic.mk2.lod1.glb",
+          "sha256": "f226f501958a2a3e50489667ee9835ba0c188ae9394495d4b60c89d337a20671",
+          "bytes": 59776,
+          "tris": 648
+        }
+      },
+      "4": {
+        "lod0": {
+          "file": "items/outrider_ballistic.mk4.glb",
+          "sha256": "91050f5ef83fc44728005d2cbb301c8ebd89bdbe3281c85674357e243712abf5",
+          "bytes": 248868,
+          "tris": 3258
+        },
+        "lod1": {
+          "file": "items/outrider_ballistic.mk4.lod1.glb",
+          "sha256": "e235dce637353d64c81252d44e659a7cb6f12cfc6b6a61c2e2b2d21be682c94e",
+          "bytes": 66780,
+          "tris": 710
+        }
+      }
+    },
+    "item.stockade_ballistic": {
+      "1": {
+        "lod0": {
+          "file": "items/stockade_ballistic.mk1.glb",
+          "sha256": "f34cb709b29ec728f8315a4bfb0f461b4e6cbe9319978c6293c011a430a2765e",
+          "bytes": 256628,
+          "tris": 3464
+        },
+        "lod1": {
+          "file": "items/stockade_ballistic.mk1.lod1.glb",
+          "sha256": "a238a354e27525630b3cac0c523e1188d3f361923c48cc58476984cc7a2864e9",
+          "bytes": 74192,
+          "tris": 836
+        }
+      },
+      "2": {
+        "lod0": {
+          "file": "items/stockade_ballistic.mk2.glb",
+          "sha256": "c8d22781908759892d283dd2169a8f8f159309b7bb5acc54c2b22dc931558557",
+          "bytes": 262060,
+          "tris": 3524
+        },
+        "lod1": {
+          "file": "items/stockade_ballistic.mk2.lod1.glb",
+          "sha256": "e961fe1684eff6a5f9589347ead7b2ce59a64999153def23b8a5fdbf205713d0",
+          "bytes": 72520,
+          "tris": 812
+        }
+      },
+      "4": {
+        "lod0": {
+          "file": "items/stockade_ballistic.mk4.glb",
+          "sha256": "a6755cc66c988e9fbde0026fb200262072fa8f2be881481105aff45327d4cf04",
+          "bytes": 282300,
+          "tris": 3766
+        },
+        "lod1": {
+          "file": "items/stockade_ballistic.mk4.lod1.glb",
+          "sha256": "e5c259ff792a11e9e36c5637deac59e680bb90d8db12de6e885e67ecbedcc5e3",
+          "bytes": 82352,
+          "tris": 914
+        }
+      }
+    },
+    "item.traverse_ballistic": {
+      "1": {
+        "lod0": {
+          "file": "items/traverse_ballistic.mk1.glb",
+          "sha256": "bcff572be26ef748b05af0a37168ee8d377c9328e88797556cab5f86a034115f",
+          "bytes": 235020,
+          "tris": 3034
+        },
+        "lod1": {
+          "file": "items/traverse_ballistic.mk1.lod1.glb",
+          "sha256": "82fc0344a133ff83307852e0b8db5591d52b4133f61cc3a6986f348b366105b5",
+          "bytes": 62248,
+          "tris": 660
+        }
+      },
+      "2": {
+        "lod0": {
+          "file": "items/traverse_ballistic.mk2.glb",
+          "sha256": "60ccc32e00f75c6f0e9244a07c269f5f1a169d6d963556cd50803e4a1566bc9a",
+          "bytes": 236944,
+          "tris": 3054
+        },
+        "lod1": {
+          "file": "items/traverse_ballistic.mk2.lod1.glb",
+          "sha256": "baf6083a9f17f78881e2677d7c6b907b17852a52c10a331f64aa63f0d807970b",
+          "bytes": 60596,
+          "tris": 636
+        }
+      },
+      "4": {
+        "lod0": {
+          "file": "items/traverse_ballistic.mk4.glb",
+          "sha256": "4292a5b62f8608c4cfdf8d883e99bfc0a4fc88143c0a5e0c32e150a39ccc0199",
+          "bytes": 255960,
+          "tris": 3266
+        },
+        "lod1": {
+          "file": "items/traverse_ballistic.mk4.lod1.glb",
+          "sha256": "74555b72208c270e7449ab55d6ec736727b1372fe7169b3a7fe4f2a340ec8fbf",
+          "bytes": 69656,
+          "tris": 728
+        }
+      }
+    },
+    "item.vantage_ballistic": {
+      "1": {
+        "lod0": {
+          "file": "items/vantage_ballistic.mk1.glb",
+          "sha256": "b77ba2dbf46a60f4894c950de8578bdd5b20cc98c452aeabc157289bdd4b41df",
+          "bytes": 219436,
+          "tris": 2932
+        },
+        "lod1": {
+          "file": "items/vantage_ballistic.mk1.lod1.glb",
+          "sha256": "fe8f4a794de209e2f18afc8d0e04eeb7a8a4d03a43b9c5dd6ef849e40d303164",
+          "bytes": 60876,
+          "tris": 628
+        }
+      },
+      "2": {
+        "lod0": {
+          "file": "items/vantage_ballistic.mk2.glb",
+          "sha256": "b42f0003a826cebdda95464c63a7a2e6dc6198cad4308aa0d0fccea978e833ad",
+          "bytes": 222956,
+          "tris": 2978
+        },
+        "lod1": {
+          "file": "items/vantage_ballistic.mk2.lod1.glb",
+          "sha256": "c01043925ff4f3096f315d3680fffdad231aba292c6460502da6ceed1ab52839",
+          "bytes": 61908,
+          "tris": 642
+        }
+      },
+      "4": {
+        "lod0": {
+          "file": "items/vantage_ballistic.mk4.glb",
+          "sha256": "101b4371695ef1a3aef6ff42b7b1decbc22ada37a58c3fb5c91e2e65e91daa56",
+          "bytes": 252764,
+          "tris": 3346
+        },
+        "lod1": {
+          "file": "items/vantage_ballistic.mk4.lod1.glb",
+          "sha256": "95ea1f0a2519ab0dd4f23ae74f5e0f4079508721371f0a3cf27cb2c8cf6c1522",
+          "bytes": 72416,
+          "tris": 750
+        }
+      }
+    },
+    "item.palisade_ballistic": {
+      "1": {
+        "lod0": {
+          "file": "items/palisade_ballistic.mk1.glb",
+          "sha256": "1e1b1f6bf19e7edfc67d3478df82f7b0b85b1e815fdb201b841e2f3e6ff2c6f7",
+          "bytes": 297680,
+          "tris": 3968
+        },
+        "lod1": {
+          "file": "items/palisade_ballistic.mk1.lod1.glb",
+          "sha256": "a4c6feb66540401f10950b193afb9fc2799c2b40b76ddbbb3dd23fa3a14e0c50",
+          "bytes": 68744,
+          "tris": 764
+        }
+      },
+      "2": {
+        "lod0": {
+          "file": "items/palisade_ballistic.mk2.glb",
+          "sha256": "b3f394574de59a410ec5cfddbef8bc415302e43e105c245b4b3a6143b5896c84",
+          "bytes": 298648,
+          "tris": 3972
+        },
+        "lod1": {
+          "file": "items/palisade_ballistic.mk2.lod1.glb",
+          "sha256": "35d0de84942ff9e15781bdbd6bfd0ac1798708dc2e2efe1ace7cda7146c0ab1e",
+          "bytes": 67096,
+          "tris": 740
+        }
+      },
+      "4": {
+        "lod0": {
+          "file": "items/palisade_ballistic.mk4.glb",
+          "sha256": "7e4223f6ee69788e3ee53ebb5f0910a822233c9780c50a1dc7f44384f78ba7c6",
+          "bytes": 325232,
+          "tris": 4316
+        },
+        "lod1": {
+          "file": "items/palisade_ballistic.mk4.lod1.glb",
+          "sha256": "967309f458a7776919a24d0429e432fc76c1245ba9d39a36ebab595ed654a22c",
+          "bytes": 78048,
+          "tris": 856
+        }
+      }
+    },
+    "item.bulkhead_ballistic": {
+      "1": {
+        "lod0": {
+          "file": "items/bulkhead_ballistic.mk1.glb",
+          "sha256": "6bfd78136ac2e471233f9fbf818195f3b201784052d533af85b5a07393813d38",
+          "bytes": 221164,
+          "tris": 2888
+        },
+        "lod1": {
+          "file": "items/bulkhead_ballistic.mk1.lod1.glb",
+          "sha256": "0732356e82ba48cedbbc2b131b51cf56f07439d9bcafac85ba179b26b8296ee8",
+          "bytes": 65188,
+          "tris": 688
+        }
+      },
+      "2": {
+        "lod0": {
+          "file": "items/bulkhead_ballistic.mk2.glb",
+          "sha256": "2c874415d5925a52b5db2780b048fdd01cf7ca494803f67444b1a031a5b31a1c",
+          "bytes": 219560,
+          "tris": 2860
+        },
+        "lod1": {
+          "file": "items/bulkhead_ballistic.mk2.lod1.glb",
+          "sha256": "98dde5f4f62a8f2562c245d576bf29697d2db967081c4383872548c441955d30",
+          "bytes": 65192,
+          "tris": 688
+        }
+      },
+      "4": {
+        "lod0": {
+          "file": "items/bulkhead_ballistic.mk4.glb",
+          "sha256": "538caa8c747de3122dfb32353ac6e280dd6c2a5876a2e4afd0e1c9bec9d1f869",
+          "bytes": 241292,
+          "tris": 3126
+        },
+        "lod1": {
+          "file": "items/bulkhead_ballistic.mk4.lod1.glb",
+          "sha256": "9d018dbdb0033d05ff02add78ef74baf3bbc2b8f4f0a5b8d3e2b5a262d883d06",
+          "bytes": 74036,
+          "tris": 776
+        }
+      }
+    },
+    "item.bastion_ballistic": {
+      "1": {
+        "lod0": {
+          "file": "items/bastion_ballistic.mk1.glb",
+          "sha256": "6c819e5c8266d34cfb32ba6015ba939595c37275bfcfa9e76ac0ead80226a022",
+          "bytes": 253012,
+          "tris": 3352
+        },
+        "lod1": {
+          "file": "items/bastion_ballistic.mk1.lod1.glb",
+          "sha256": "a1395adedd5fcd019acec207c78a0a0935d272c286ec2c7e3155e32667902057",
+          "bytes": 78312,
+          "tris": 820
+        }
+      },
+      "2": {
+        "lod0": {
+          "file": "items/bastion_ballistic.mk2.glb",
+          "sha256": "846a35d138f53364e1e91078166e5f2bf9127bd73feac54f8bd3001860822c3f",
+          "bytes": 255896,
+          "tris": 3390
+        },
+        "lod1": {
+          "file": "items/bastion_ballistic.mk2.lod1.glb",
+          "sha256": "33c47b137d1a443fcf91995d9554c9551f87106126d4cefeddfa2f4ee87e65ba",
+          "bytes": 79324,
+          "tris": 834
+        }
+      },
+      "4": {
+        "lod0": {
+          "file": "items/bastion_ballistic.mk4.glb",
+          "sha256": "2cb46b4a50b207f9da64bbbbf1b17232ccdacc651e2ed4855aefdaed40d5aa83",
+          "bytes": 282720,
+          "tris": 3712
+        },
+        "lod1": {
+          "file": "items/bastion_ballistic.mk4.lod1.glb",
+          "sha256": "dc73057ee2c5334f415b0ef3797c027fbb33a6b448fdebdb87ae2a3001f50ba7",
+          "bytes": 86604,
+          "tris": 900
+        }
+      }
+    },
+    "item.wicket_ballistic": {
+      "1": {
+        "lod0": {
+          "file": "items/wicket_ballistic.mk1.glb",
+          "sha256": "52678505945b792cf21babf2f4911f40ebf4a8749380c94804ca65ee75d0464a",
+          "bytes": 114292,
+          "tris": 1472
+        },
+        "lod1": {
+          "file": "items/wicket_ballistic.mk1.lod1.glb",
+          "sha256": "a0c33eb20ca38102311d80642b6942b32b16d302118979ecbc12563008420199",
+          "bytes": 33708,
+          "tris": 320
+        }
+      },
+      "2": {
+        "lod0": {
+          "file": "items/wicket_ballistic.mk2.glb",
+          "sha256": "db2c6a557b0c00e566d08a66fe28627f4fe56e033f06832d24cd7a90138ceade",
+          "bytes": 118688,
+          "tris": 1518
+        },
+        "lod1": {
+          "file": "items/wicket_ballistic.mk2.lod1.glb",
+          "sha256": "889431e268736cd1493c3d77f29eb382d8fad2fea18ad648a25975330883b307",
+          "bytes": 35660,
+          "tris": 346
+        }
+      },
+      "4": {
+        "lod0": {
+          "file": "items/wicket_ballistic.mk4.glb",
+          "sha256": "b984aaffb3f08c371accd90d734218e4901cca68bdc2b2a3423840501dcfbe24",
+          "bytes": 124396,
+          "tris": 1572
+        },
+        "lod1": {
+          "file": "items/wicket_ballistic.mk4.lod1.glb",
+          "sha256": "a8b1644cebe084b57d1d120c890bf63341d8bfeedb0a55f086d4895fc5906aaf",
+          "bytes": 37276,
+          "tris": 360
+        }
+      }
+    },
+    "item.hasp_ballistic": {
+      "1": {
+        "lod0": {
+          "file": "items/hasp_ballistic.mk1.glb",
+          "sha256": "1c16bb831f223e7ad7450c4a1fe71e3a0035a308a19a716269b91e3098fe5c10",
+          "bytes": 114332,
+          "tris": 1506
+        },
+        "lod1": {
+          "file": "items/hasp_ballistic.mk1.lod1.glb",
+          "sha256": "9ecd28c109cc2733d5ee3ef474a648256374a5950eb1714e9c2e955b3e432faf",
+          "bytes": 35964,
+          "tris": 348
+        }
+      },
+      "2": {
+        "lod0": {
+          "file": "items/hasp_ballistic.mk2.glb",
+          "sha256": "aaed9c6ecca6ce8ad18f6ca74297e50244894f0b1b539c0ed0db24c61ffd01ff",
+          "bytes": 113888,
+          "tris": 1482
+        },
+        "lod1": {
+          "file": "items/hasp_ballistic.mk2.lod1.glb",
+          "sha256": "d97841703e2e2f3c656ce946659cb7eae03345e5365ca093341cbb598c9a40ec",
+          "bytes": 35324,
+          "tris": 338
+        }
+      },
+      "4": {
+        "lod0": {
+          "file": "items/hasp_ballistic.mk4.glb",
+          "sha256": "8ded1316737905401ee688417acc599143ecf0a44840df89a3672c8ea18f3985",
+          "bytes": 124232,
+          "tris": 1602
+        },
+        "lod1": {
+          "file": "items/hasp_ballistic.mk4.lod1.glb",
+          "sha256": "ebe34ea4e83552f47f745546c967e7c47ea5a7d1347b5847d0c6e1d196e80fc3",
+          "bytes": 39692,
+          "tris": 390
+        }
+      }
+    },
+    "item.tenon_ballistic": {
+      "1": {
+        "lod0": {
+          "file": "items/tenon_ballistic.mk1.glb",
+          "sha256": "707b7bd845d7656dc13a8b6c29be9322f2bac57bb6cb61779fddb3df752034e9",
+          "bytes": 157428,
+          "tris": 1990
+        },
+        "lod1": {
+          "file": "items/tenon_ballistic.mk1.lod1.glb",
+          "sha256": "16a16e67ee17a8d237c3774a8a073e969734e27522495f3e0f20e9f5a6ca8a4e",
+          "bytes": 40532,
+          "tris": 386
+        }
+      },
+      "2": {
+        "lod0": {
+          "file": "items/tenon_ballistic.mk2.glb",
+          "sha256": "d609858ad6da08776533d06ad5a31f15d1242be47541807e14c208121818ecd8",
+          "bytes": 159112,
+          "tris": 2018
+        },
+        "lod1": {
+          "file": "items/tenon_ballistic.mk2.lod1.glb",
+          "sha256": "274fe52389797e0ba2f4ad9540d4f9768e3818aa32db899c6eeeb86671e96eae",
+          "bytes": 42648,
+          "tris": 414
+        }
+      },
+      "4": {
+        "lod0": {
+          "file": "items/tenon_ballistic.mk4.glb",
+          "sha256": "c9fa7203dfe869275f3245be0bebbfaf75503276a40803352c6ce418986bb4a8",
+          "bytes": 166464,
+          "tris": 2090
+        },
+        "lod1": {
+          "file": "items/tenon_ballistic.mk4.lod1.glb",
+          "sha256": "10b1fd88eb06b35098b89ed6edf9d31c099fa696df207109487e6243565d5e71",
+          "bytes": 44240,
+          "tris": 428
+        }
+      }
+    },
+    "item.turnstile_ballistic": {
+      "1": {
+        "lod0": {
+          "file": "items/turnstile_ballistic.mk1.glb",
+          "sha256": "07e92c12c3ef34d8b929928511b6e1495411630f8cd398560d641156e701b195",
+          "bytes": 173804,
+          "tris": 2278
+        },
+        "lod1": {
+          "file": "items/turnstile_ballistic.mk1.lod1.glb",
+          "sha256": "ed910ff7064c5fb6207c5ad0d691024a7973e03e9c2d50d62bc2a9d2de5256eb",
+          "bytes": 45796,
+          "tris": 458
+        }
+      },
+      "2": {
+        "lod0": {
+          "file": "items/turnstile_ballistic.mk2.glb",
+          "sha256": "c0ca48877997b0d576d1f97574bddc611973cb1b17d2502d062302603238df35",
+          "bytes": 181204,
+          "tris": 2374
+        },
+        "lod1": {
+          "file": "items/turnstile_ballistic.mk2.lod1.glb",
+          "sha256": "abf9d47589d108c9859f40ff694642638c3adbbe536bdc2fb297e7bfdb640a47",
+          "bytes": 46976,
+          "tris": 474
+        }
+      },
+      "4": {
+        "lod0": {
+          "file": "items/turnstile_ballistic.mk4.glb",
+          "sha256": "0c01236d35035958386d572771151f00411294052f542e0e0a113e1fd8c0a1d7",
+          "bytes": 194708,
+          "tris": 2510
+        },
+        "lod1": {
+          "file": "items/turnstile_ballistic.mk4.lod1.glb",
+          "sha256": "76fa69da1062ad1783aac67e6401f7f07d4ef84d52dadf9365a101fde5d3b322",
+          "bytes": 53172,
+          "tris": 526
+        }
+      }
+    },
+    "item.gantry_ballistic": {
+      "1": {
+        "lod0": {
+          "file": "items/gantry_ballistic.mk1.glb",
+          "sha256": "8af329980624dc84c08f0fdb0a7427ce2c2c5a7b9c0a4fc1ca0308103ef0b112",
+          "bytes": 155084,
+          "tris": 2034
+        },
+        "lod1": {
+          "file": "items/gantry_ballistic.mk1.lod1.glb",
+          "sha256": "8b8bf9316cee3f2578dc028179bf831a252d881d74c3e0467d60c7bed69de63e",
+          "bytes": 41036,
+          "tris": 402
+        }
+      },
+      "2": {
+        "lod0": {
+          "file": "items/gantry_ballistic.mk2.glb",
+          "sha256": "c965b209b3619412fd349690ab56636e9e005b2e6c3d3fc834fcb19d89583954",
+          "bytes": 163156,
+          "tris": 2142
+        },
+        "lod1": {
+          "file": "items/gantry_ballistic.mk2.lod1.glb",
+          "sha256": "466a46302583087c9085ce463c046e36afb906edec5ca5877d9c2fa4a314697e",
+          "bytes": 42216,
+          "tris": 418
+        }
+      },
+      "4": {
+        "lod0": {
+          "file": "items/gantry_ballistic.mk4.glb",
+          "sha256": "967707ccd9b53ca39a9a2f7efd94eabc08c9b9ec5444a68e3e73ede60d60310a",
+          "bytes": 176008,
+          "tris": 2266
+        },
+        "lod1": {
+          "file": "items/gantry_ballistic.mk4.lod1.glb",
+          "sha256": "53961251b0e1e11a494af4840208560dfa2eba33c5c6965de1337a437ff19a5f",
+          "bytes": 48420,
+          "tris": 470
+        }
+      }
+    },
+    "item.sally_ballistic": {
+      "1": {
+        "lod0": {
+          "file": "items/sally_ballistic.mk1.glb",
+          "sha256": "8adeb3d4b18112866701603ebeb78e0033b2362fc76985d46472b6e00d652193",
+          "bytes": 192072,
+          "tris": 2487
+        },
+        "lod1": {
+          "file": "items/sally_ballistic.mk1.lod1.glb",
+          "sha256": "2d33d79666c5990218305fc317bb4a938c3f703d4c9ea5abe1756d577c3ef2f7",
+          "bytes": 53580,
+          "tris": 572
+        }
+      },
+      "2": {
+        "lod0": {
+          "file": "items/sally_ballistic.mk2.glb",
+          "sha256": "cec67be93688a3883548a750bebf2a35ab2d983485aaf79fbe00aecdfc266dd1",
+          "bytes": 196244,
+          "tris": 2543
+        },
+        "lod1": {
+          "file": "items/sally_ballistic.mk2.lod1.glb",
+          "sha256": "e7c696668bab86ec4f50ea16bb1e6466e8d04eaf37a708df557c0da5d9850b39",
+          "bytes": 52904,
+          "tris": 564
+        }
+      },
+      "4": {
+        "lod0": {
+          "file": "items/sally_ballistic.mk4.glb",
+          "sha256": "04ac2bb78c8b95a5a9294673df82ae1f1dcc3579aad817c12ecce5e425b9ecfd",
+          "bytes": 218084,
+          "tris": 2799
+        },
+        "lod1": {
+          "file": "items/sally_ballistic.mk4.lod1.glb",
+          "sha256": "49bc8fffe32b6ff557f921784b047f6960b170d7ea878d72288e327392e61a36",
+          "bytes": 61896,
+          "tris": 652
+        }
+      }
+    },
+    "item.culvert_ballistic": {
+      "1": {
+        "lod0": {
+          "file": "items/culvert_ballistic.mk1.glb",
+          "sha256": "e9d34e7c3f86dbbbfeca468805547467a4b18c73d335c5ef5089c04a4a5a2481",
+          "bytes": 194164,
+          "tris": 2538
+        },
+        "lod1": {
+          "file": "items/culvert_ballistic.mk1.lod1.glb",
+          "sha256": "70e7a36b6040bbc389ed1e8cc123baeaf101dbdb8fe729e2f45b1053364744f0",
+          "bytes": 54280,
+          "tris": 586
+        }
+      },
+      "2": {
+        "lod0": {
+          "file": "items/culvert_ballistic.mk2.glb",
+          "sha256": "54c56a1924e3e995e56116d4b4f2a07d2db81fb7d0dcded77568d1e5436a348a",
+          "bytes": 200652,
+          "tris": 2624
+        },
+        "lod1": {
+          "file": "items/culvert_ballistic.mk2.lod1.glb",
+          "sha256": "7a706c17323a6ab147d8c98fc674b24eb44e107df2246174874411790be52a94",
+          "bytes": 55460,
+          "tris": 602
+        }
+      },
+      "4": {
+        "lod0": {
+          "file": "items/culvert_ballistic.mk4.glb",
+          "sha256": "7c6bb20a60d7d21e1895f0609f13dbbf5ea590b6ce1699d99d9d5e949bfcd8a9",
+          "bytes": 215364,
+          "tris": 2792
+        },
+        "lod1": {
+          "file": "items/culvert_ballistic.mk4.lod1.glb",
+          "sha256": "bf64f7b860e6bae06adbbd3f361b82284248edbc82a7ea106f7882883771c383",
+          "bytes": 62608,
+          "tris": 666
+        }
+      }
+    },
+    "item.escarp_ballistic": {
+      "1": {
+        "lod0": {
+          "file": "items/escarp_ballistic.mk1.glb",
+          "sha256": "17a5522601ccf00414691b9bde9a6eb94898553c0f9b89d250e1a72ce69ff7aa",
+          "bytes": 205060,
+          "tris": 2684
+        },
+        "lod1": {
+          "file": "items/escarp_ballistic.mk1.lod1.glb",
+          "sha256": "9cf3b3be1e4f143e180bb6ecc49a81ef96a253c9ace0c33807053fe77faf6a1e",
+          "bytes": 54152,
+          "tris": 554
+        }
+      },
+      "2": {
+        "lod0": {
+          "file": "items/escarp_ballistic.mk2.glb",
+          "sha256": "b8de70df7f920d941916796753967caf4233125d8681d0670daf091fb2aceecd",
+          "bytes": 212972,
+          "tris": 2788
+        },
+        "lod1": {
+          "file": "items/escarp_ballistic.mk2.lod1.glb",
+          "sha256": "644e623d41fd8888e59db46829075bec1bf62107b12b6508ff94ea70cd868a2a",
+          "bytes": 55332,
+          "tris": 570
+        }
+      },
+      "4": {
+        "lod0": {
+          "file": "items/escarp_ballistic.mk4.glb",
+          "sha256": "c9015abe979d5c9587a1cb26e434a7c2bd1c7756485380162f6b53a575800d02",
+          "bytes": 225972,
+          "tris": 2916
+        },
+        "lod1": {
+          "file": "items/escarp_ballistic.mk4.lod1.glb",
+          "sha256": "c28dd4764f27c843498dc5f9dd4355ec50a3b140c4b01ea266eb7c1b636af1d7",
+          "bytes": 61528,
+          "tris": 622
+        }
+      }
+    },
+    "item.revet_ballistic": {
+      "1": {
+        "lod0": {
+          "file": "items/revet_ballistic.mk1.glb",
+          "sha256": "93d219a425dcbe0786ac7ea589fa6303ef44cb8f22417fb5e515c6eeb7ab861f",
+          "bytes": 238216,
+          "tris": 3077
+        },
+        "lod1": {
+          "file": "items/revet_ballistic.mk1.lod1.glb",
+          "sha256": "dcb31640e19cf0e12b88b804504db9296b656b559d8be5c4cbcbaa2acdebdf68",
+          "bytes": 56848,
+          "tris": 606
+        }
+      },
+      "2": {
+        "lod0": {
+          "file": "items/revet_ballistic.mk2.glb",
+          "sha256": "8ef53652c92881ab7ab9087b94006e99d54da1ba0b03f2a481f9fc8bffd34fb7",
+          "bytes": 242060,
+          "tris": 3129
+        },
+        "lod1": {
+          "file": "items/revet_ballistic.mk2.lod1.glb",
+          "sha256": "8661ee735e995b29a4209db0944769a2c8409d687d450b9e6aaef7a3d9a2c899",
+          "bytes": 56160,
+          "tris": 598
+        }
+      },
+      "4": {
+        "lod0": {
+          "file": "items/revet_ballistic.mk4.glb",
+          "sha256": "6562a6e65a57ac29159790f828126df8ac2a974e5b6043c7a1f60bf386790af8",
+          "bytes": 264228,
+          "tris": 3389
+        },
+        "lod1": {
+          "file": "items/revet_ballistic.mk4.lod1.glb",
+          "sha256": "168c4fb84787d6834fab1be0f339ea82a3289e4249a8e6aabfa9191acac50db7",
+          "bytes": 65192,
+          "tris": 686
+        }
+      }
+    },
+    "item.abutment_ballistic": {
+      "1": {
+        "lod0": {
+          "file": "items/abutment_ballistic.mk1.glb",
+          "sha256": "997c7712d2b21ccd17dfcafe4973dba19f37114ed06fe16a03e5f3e415903cc6",
+          "bytes": 198328,
+          "tris": 2520
+        },
+        "lod1": {
+          "file": "items/abutment_ballistic.mk1.lod1.glb",
+          "sha256": "e4d60102abce58909ef5c6bfb95b2c349120852c930df222d46088ec0f1d3311",
+          "bytes": 58712,
+          "tris": 628
+        }
+      },
+      "2": {
+        "lod0": {
+          "file": "items/abutment_ballistic.mk2.glb",
+          "sha256": "f5900ea3d144db9c54969a54b785d74c54fa930b5a30bcb598e37c4c23d13975",
+          "bytes": 205788,
+          "tris": 2618
+        },
+        "lod1": {
+          "file": "items/abutment_ballistic.mk2.lod1.glb",
+          "sha256": "f84e1dcdde278d4e26c4b9dd4ae4596b8f4323266cb61ccec2ef6babda18213c",
+          "bytes": 59904,
+          "tris": 644
+        }
+      },
+      "4": {
+        "lod0": {
+          "file": "items/abutment_ballistic.mk4.glb",
+          "sha256": "8bc035dd0d9a33ba2465b1929d85744366c47f50d99c65ad46335608ad8ee31b",
+          "bytes": 224060,
+          "tris": 2828
+        },
+        "lod1": {
+          "file": "items/abutment_ballistic.mk4.lod1.glb",
+          "sha256": "e1e80ea50ae9e59fab4fd8edd7227f2b549840d75da32b7762b92340f8d61693",
+          "bytes": 67068,
+          "tris": 708
+        }
+      }
+    },
+    "item.parapet_ballistic": {
+      "1": {
+        "lod0": {
+          "file": "items/parapet_ballistic.mk1.glb",
+          "sha256": "0e2f671f9fd38c66b8d5b2bf6baf8a7e71ea14d392917c8275c44a44dc793b44",
+          "bytes": 226616,
+          "tris": 2978
+        },
+        "lod1": {
+          "file": "items/parapet_ballistic.mk1.lod1.glb",
+          "sha256": "46addd92f3af2ccbe5cd6a45e2529895eefdac1d192c24439a6c2ea475db9f2a",
+          "bytes": 63984,
+          "tris": 698
+        }
+      },
+      "2": {
+        "lod0": {
+          "file": "items/parapet_ballistic.mk2.glb",
+          "sha256": "e8f8f23f44e59090c3453d5c16bc6cea94dea53206edc6040aab9a79da388632",
+          "bytes": 232956,
+          "tris": 3062
+        },
+        "lod1": {
+          "file": "items/parapet_ballistic.mk2.lod1.glb",
+          "sha256": "83d20a75a5f60573bffe91d0eac18345f45f9a83dc9671f3713574d80d7d4073",
+          "bytes": 65176,
+          "tris": 714
+        }
+      },
+      "4": {
+        "lod0": {
+          "file": "items/parapet_ballistic.mk4.glb",
+          "sha256": "a8f454f88a4ae9e0ec6d39abec93ec5da0c3088bb1d3b2f17378ce96705b0967",
+          "bytes": 254800,
+          "tris": 3334
+        },
+        "lod1": {
+          "file": "items/parapet_ballistic.mk4.lod1.glb",
+          "sha256": "3c85e2edc5a30f5c91fe162567a458bd2ae74d8ab1b1c1e82fe3cc170c1ccfc2",
+          "bytes": 73140,
+          "tris": 788
+        }
+      }
+    },
+    "item.merlon_ballistic": {
+      "1": {
+        "lod0": {
+          "file": "items/merlon_ballistic.mk1.glb",
+          "sha256": "eb6d6235dd2f8ac9dda95392417e2f89855d6e03d9d0837be49243008a3da147",
+          "bytes": 228444,
+          "tris": 3068
+        },
+        "lod1": {
+          "file": "items/merlon_ballistic.mk1.lod1.glb",
+          "sha256": "2a906651fd29b2535fca42a463bb56445cc0dece120a122f912039d11c2ba460",
+          "bytes": 70472,
+          "tris": 760
+        }
+      },
+      "2": {
+        "lod0": {
+          "file": "items/merlon_ballistic.mk2.glb",
+          "sha256": "b91dbd6b37e1f3cdcd9d99bef40e23d3a823c0b058f6a0618506bd908089c186",
+          "bytes": 230260,
+          "tris": 3092
+        },
+        "lod1": {
+          "file": "items/merlon_ballistic.mk2.lod1.glb",
+          "sha256": "a302adc615f7f4a12370c171569e8afee991eae0d1219a1578f27f41c850a3e7",
+          "bytes": 71652,
+          "tris": 776
+        }
+      },
+      "4": {
+        "lod0": {
+          "file": "items/merlon_ballistic.mk4.glb",
+          "sha256": "3aff159e2426f9d27c1c00ab3bc6c07f47653d0ffbccf3dfb215952d3a17b690",
+          "bytes": 253720,
+          "tris": 3372
+        },
+        "lod1": {
+          "file": "items/merlon_ballistic.mk4.lod1.glb",
+          "sha256": "960dcaa9debfd9e349620508828622a432b7b3ecc6a9f4ffa013feb084a50ea2",
+          "bytes": 78828,
+          "tris": 840
+        }
+      }
+    },
+    "item.embrasure_ballistic": {
+      "1": {
+        "lod0": {
+          "file": "items/embrasure_ballistic.mk1.glb",
+          "sha256": "40d30609bff685e2bbef238b7acac237635181124e1ecdad5e9dbc4922f229ea",
+          "bytes": 197036,
+          "tris": 2624
+        },
+        "lod1": {
+          "file": "items/embrasure_ballistic.mk1.lod1.glb",
+          "sha256": "fd0b0d50780625aa75712d2380d619b9e07bafb6103cb76a766ef0266321567b",
+          "bytes": 63476,
+          "tris": 678
+        }
+      },
+      "2": {
+        "lod0": {
+          "file": "items/embrasure_ballistic.mk2.glb",
+          "sha256": "85e4f5dcb364851b317c44c5b79840eaabddcddd5b2cf152a5c3e30c15702612",
+          "bytes": 202588,
+          "tris": 2698
+        },
+        "lod1": {
+          "file": "items/embrasure_ballistic.mk2.lod1.glb",
+          "sha256": "6d0d1cb7067f8382ae781ef3de4e387f757b88de63f19241f824ac64b2a3a8f6",
+          "bytes": 64660,
+          "tris": 694
+        }
+      },
+      "4": {
+        "lod0": {
+          "file": "items/embrasure_ballistic.mk4.glb",
+          "sha256": "5db69fee05c4de8cd8168803b8f477a02a4028e86eeff7224cd190410c79ffa4",
+          "bytes": 222024,
+          "tris": 2924
+        },
+        "lod1": {
+          "file": "items/embrasure_ballistic.mk4.lod1.glb",
+          "sha256": "233ebf0ea842bd4609a9dc222e4667de0be050e82748bbc73f4f534999933917",
+          "bytes": 71860,
+          "tris": 758
+        }
+      }
+    },
+    "item.cairn_ballistic": {
+      "1": {
+        "lod0": {
+          "file": "items/cairn_ballistic.mk1.glb",
+          "sha256": "46abf4b938af1929dec1b9231257bae3858afbbf3e9c0e33c82424adba6f518e",
+          "bytes": 205008,
+          "tris": 2706
+        },
+        "lod1": {
+          "file": "items/cairn_ballistic.mk1.lod1.glb",
+          "sha256": "363685b1110ed92646e64dc412067988bdcc209c287d9fed9d2cfa38a20291bf",
+          "bytes": 56936,
+          "tris": 610
+        }
+      },
+      "2": {
+        "lod0": {
+          "file": "items/cairn_ballistic.mk2.glb",
+          "sha256": "2cedbfa6dd2d09c1e2e8d78b2e96700c641d79c9be46bec66bac734e38df53a8",
+          "bytes": 207316,
+          "tris": 2740
+        },
+        "lod1": {
+          "file": "items/cairn_ballistic.mk2.lod1.glb",
+          "sha256": "d92c10dc44aa18bc0fc3cf132176cfc8f796b120d5c98a40ccfb0a8d859a5d2d",
+          "bytes": 58904,
+          "tris": 636
+        }
+      },
+      "4": {
+        "lod0": {
+          "file": "items/cairn_ballistic.mk4.glb",
+          "sha256": "687cb2f5dbca82e0be3deee2e721486fea50a3dd20b100ff9d38dd9d1b907cd9",
+          "bytes": 221004,
+          "tris": 2904
+        },
+        "lod1": {
+          "file": "items/cairn_ballistic.mk4.lod1.glb",
+          "sha256": "90d05b1b5d503f0f50aac04991ee732a31af24f7d89ec5b5a2f887d1caea6ea0",
+          "bytes": 65132,
+          "tris": 688
+        }
+      }
+    },
+    "item.sluice_ballistic": {
+      "1": {
+        "lod0": {
+          "file": "items/sluice_ballistic.mk1.glb",
+          "sha256": "fc2500783a833f533ca43b991fac07ed45bf6f39ee78911a38ccc72fa75e28cb",
+          "bytes": 176188,
+          "tris": 2251
+        },
+        "lod1": {
+          "file": "items/sluice_ballistic.mk1.lod1.glb",
+          "sha256": "dcee6b22ed4b07d6299293f7228bd593ec4b9d27411b15a709fff8a79f88d3b8",
+          "bytes": 64260,
+          "tris": 684
+        }
+      },
+      "2": {
+        "lod0": {
+          "file": "items/sluice_ballistic.mk2.glb",
+          "sha256": "9a360f550e31904bdb7ae001fb19a6d237903f6768ab2c7a5fd7196a4a44a103",
+          "bytes": 179112,
+          "tris": 2291
+        },
+        "lod1": {
+          "file": "items/sluice_ballistic.mk2.lod1.glb",
+          "sha256": "b1639c3c4c3c7794c35620f314242631d0cb803e872b6904d8240c4768241929",
+          "bytes": 65448,
+          "tris": 700
+        }
+      },
+      "4": {
+        "lod0": {
+          "file": "items/sluice_ballistic.mk4.glb",
+          "sha256": "2041ca5d06ee689cea51f887d13893c11dd44fb64e15cd12c2c8ea1a46025feb",
+          "bytes": 190008,
+          "tris": 2427
+        },
+        "lod1": {
+          "file": "items/sluice_ballistic.mk4.lod1.glb",
+          "sha256": "3cc24354e1c9f94bbfed267a92359582066bc6bc84264164b2e79b372f8b2540",
+          "bytes": 68772,
+          "tris": 736
+        }
+      }
+    },
+    "item.portcullis_ballistic": {
+      "1": {
+        "lod0": {
+          "file": "items/portcullis_ballistic.mk1.glb",
+          "sha256": "d84a9decb4f1c1f4cb8f18b3140d50c5c9ccbaca3851b8ddfa63120391c11fe1",
+          "bytes": 206700,
+          "tris": 2722
+        },
+        "lod1": {
+          "file": "items/portcullis_ballistic.mk1.lod1.glb",
+          "sha256": "fea5dca5f0bc73d921a875f39cee00e7e53cd3b769981cd0f242d76d9f6f4525",
+          "bytes": 52012,
+          "tris": 542
+        }
+      },
+      "2": {
+        "lod0": {
+          "file": "items/portcullis_ballistic.mk2.glb",
+          "sha256": "b904354c2e9f0bbe48fb0127d999d1fc753238294d63395c918013b4892f8852",
+          "bytes": 206456,
+          "tris": 2720
+        },
+        "lod1": {
+          "file": "items/portcullis_ballistic.mk2.lod1.glb",
+          "sha256": "33716b1446d82163c58a7ba48cee6cae6c7d9a380797fe01c76ba3f2bf0f8b62",
+          "bytes": 53036,
+          "tris": 556
+        }
+      },
+      "4": {
+        "lod0": {
+          "file": "items/portcullis_ballistic.mk4.glb",
+          "sha256": "c9c6078a2898debdead6e43c0195291907a5bdd522ab1fdefd74d7f1c1d64801",
+          "bytes": 231308,
+          "tris": 3020
+        },
+        "lod1": {
+          "file": "items/portcullis_ballistic.mk4.lod1.glb",
+          "sha256": "f341de8e9967e026026d04076bb1eea0c131f34da6dabf5c2eeebed9df621863",
+          "bytes": 60204,
+          "tris": 620
+        }
+      }
+    },
+    "item.buttress_ballistic": {
+      "1": {
+        "lod0": {
+          "file": "items/buttress_ballistic.mk1.glb",
+          "sha256": "ddcc7aaf10e672d041ddf04a6e71f74ae62c5c344229c481cb30119a2744f131",
+          "bytes": 193112,
+          "tris": 2470
+        },
+        "lod1": {
+          "file": "items/buttress_ballistic.mk1.lod1.glb",
+          "sha256": "b87819beb9a94d99f8c21abdf21ce2eff55f45b4234322e20d65a0c93b1f5523",
+          "bytes": 57656,
+          "tris": 614
+        }
+      },
+      "2": {
+        "lod0": {
+          "file": "items/buttress_ballistic.mk2.glb",
+          "sha256": "60ad3695c8be482513f74d7081c6b4493a8089244a3695f8248778212494d3f2",
+          "bytes": 194372,
+          "tris": 2486
+        },
+        "lod1": {
+          "file": "items/buttress_ballistic.mk2.lod1.glb",
+          "sha256": "8b5ba7a1998a2ca334a45250f14d57a315dd3f6a5ad450f20db542c7a9967ec2",
+          "bytes": 58608,
+          "tris": 626
+        }
+      },
+      "4": {
+        "lod0": {
+          "file": "items/buttress_ballistic.mk4.glb",
+          "sha256": "35f08dd850340a1ad1d9e638d2b3b82d38f1a42b89bcf72c3630b0ddbf3b9ccf",
+          "bytes": 212304,
+          "tris": 2694
+        },
+        "lod1": {
+          "file": "items/buttress_ballistic.mk4.lod1.glb",
+          "sha256": "0bc4742f78acd1a47e729611b05ceec945351cc00d33fdf0ea5ee9fe8ae3399d",
+          "bytes": 65712,
+          "tris": 690
+        }
+      }
+    },
+    "item.barbican_ballistic": {
+      "1": {
+        "lod0": {
+          "file": "items/barbican_ballistic.mk1.glb",
+          "sha256": "8b086e6562b51b3b08c7fec31ee23c09d14e5619a2f421c28937555765eb0de1",
+          "bytes": 181080,
+          "tris": 2296
+        },
+        "lod1": {
+          "file": "items/barbican_ballistic.mk1.lod1.glb",
+          "sha256": "bce9bf11947176019024b8f7866b517787384e6adb4b427f5de85ee8cfe348a3",
+          "bytes": 50724,
+          "tris": 538
+        }
+      },
+      "2": {
+        "lod0": {
+          "file": "items/barbican_ballistic.mk2.glb",
+          "sha256": "8548403b5546b8907f59c8fde445475f2fa96455120942dfdc1663502bbcce52",
+          "bytes": 186636,
+          "tris": 2370
+        },
+        "lod1": {
+          "file": "items/barbican_ballistic.mk2.lod1.glb",
+          "sha256": "3bde5de01e5acd1e152671a6a2b08f6da5ad0985cea2117a7933ec371d63036b",
+          "bytes": 51748,
+          "tris": 552
+        }
+      },
+      "4": {
+        "lod0": {
+          "file": "items/barbican_ballistic.mk4.glb",
+          "sha256": "a12666244ac46a424fdf5afbf69d131f658c8833b82e84469b3abbb1786fa76b",
+          "bytes": 204828,
+          "tris": 2580
+        },
+        "lod1": {
+          "file": "items/barbican_ballistic.mk4.lod1.glb",
+          "sha256": "ec327af6c05f0b272295bf65856a67d53d3a773685354e35e5e3c66506c9e1ad",
+          "bytes": 58824,
+          "tris": 616
+        }
+      }
+    },
+    "item.redoubt_ballistic": {
+      "1": {
+        "lod0": {
+          "file": "items/redoubt_ballistic.mk1.glb",
+          "sha256": "c5a33e90a4dc91dfe60b3dcd94174e117bd55ae6da5d63e818c05b4d0f0bbe14",
+          "bytes": 248212,
+          "tris": 3188
+        },
+        "lod1": {
+          "file": "items/redoubt_ballistic.mk1.lod1.glb",
+          "sha256": "1571785e7f78bc689f23f00dfe52c0c772748542ea73f3c585a0a0c5557a30d5",
+          "bytes": 68188,
+          "tris": 712
+        }
+      },
+      "2": {
+        "lod0": {
+          "file": "items/redoubt_ballistic.mk2.glb",
+          "sha256": "99720fd15af3c25bdde0d9fe3a5f0f4b97ed28138e00ad7a8d3f321bd84646b4",
+          "bytes": 254876,
+          "tris": 3276
+        },
+        "lod1": {
+          "file": "items/redoubt_ballistic.mk2.lod1.glb",
+          "sha256": "7aca3cfc23ac7c9df214551d4d7741c61dbe9a3fed83bf4a491d2c4541d9017c",
+          "bytes": 69380,
+          "tris": 728
+        }
+      },
+      "4": {
+        "lod0": {
+          "file": "items/redoubt_ballistic.mk4.glb",
+          "sha256": "35ce29999c04cdb4f4f03b389238936a570fe0645a8b9a355d2e323f1a6cac71",
+          "bytes": 268192,
+          "tris": 3406
+        },
+        "lod1": {
+          "file": "items/redoubt_ballistic.mk4.lod1.glb",
+          "sha256": "14cb907352796904a0aee17ea303b23da664146b39c00c1e0c96f24d5be7e5ff",
+          "bytes": 75432,
+          "tris": 778
+        }
+      }
+    },
+    "item.glacis_ballistic": {
+      "1": {
+        "lod0": {
+          "file": "items/glacis_ballistic.mk1.glb",
+          "sha256": "7a2afcb8d65b897bbe684680beb0cea58c490a21fd9644d541747cfa03aa6db2",
+          "bytes": 226444,
+          "tris": 2936
+        },
+        "lod1": {
+          "file": "items/glacis_ballistic.mk1.lod1.glb",
+          "sha256": "4aa0c1be999a629cf5929a1f1a5a8f2657ba9da8053820e8835ada903763a0e3",
+          "bytes": 60376,
+          "tris": 632
+        }
+      },
+      "2": {
+        "lod0": {
+          "file": "items/glacis_ballistic.mk2.glb",
+          "sha256": "71b80556ccf84c43f92fb35ccb7f567a616230c68e857238a2ad0b98953f0d0e",
+          "bytes": 228408,
+          "tris": 2962
+        },
+        "lod1": {
+          "file": "items/glacis_ballistic.mk2.lod1.glb",
+          "sha256": "c783d6f49c74c422c971967ecf23c10995872ad9e078901d65762892a7d130d3",
+          "bytes": 61560,
+          "tris": 648
+        }
+      },
+      "4": {
+        "lod0": {
+          "file": "items/glacis_ballistic.mk4.glb",
+          "sha256": "8039b04f03115959697572711e1d4912749893985ea04d2ffc70819c2cba66b5",
+          "bytes": 252240,
+          "tris": 3246
+        },
+        "lod1": {
+          "file": "items/glacis_ballistic.mk4.lod1.glb",
+          "sha256": "be58b2714252320a0d0b5b48abad441e0a183c113e7e0324f6701a1302365a64",
+          "bytes": 68668,
+          "tris": 712
+        }
+      }
+    },
+    "item.casemate_ballistic": {
+      "1": {
+        "lod0": {
+          "file": "items/casemate_ballistic.mk1.glb",
+          "sha256": "d33e445f41c63d084063277fd24f96158fc4e8c98717bebe8ddd0527b6dc3872",
+          "bytes": 208756,
+          "tris": 2726
+        },
+        "lod1": {
+          "file": "items/casemate_ballistic.mk1.lod1.glb",
+          "sha256": "ee082e1ebb62bbf91a53685d5fa791e1c0658a5e5105e0f90c3d34ae404af8f1",
+          "bytes": 57944,
+          "tris": 622
+        }
+      },
+      "2": {
+        "lod0": {
+          "file": "items/casemate_ballistic.mk2.glb",
+          "sha256": "10233444de3c2c29400bad0d02cced320a4862cef949b1ffe0c7767675e374a9",
+          "bytes": 210072,
+          "tris": 2744
+        },
+        "lod1": {
+          "file": "items/casemate_ballistic.mk2.lod1.glb",
+          "sha256": "4074e70f095889fa4b598d49e22d7a51680926650742ba7e1343b4e54e451968",
+          "bytes": 59124,
+          "tris": 638
+        }
+      },
+      "4": {
+        "lod0": {
+          "file": "items/casemate_ballistic.mk4.glb",
+          "sha256": "7d12de86dd813e9356a0659f9152fbab8c964b84f76608c9ee5cd9d3791a8f5f",
+          "bytes": 234428,
+          "tris": 3032
+        },
+        "lod1": {
+          "file": "items/casemate_ballistic.mk4.lod1.glb",
+          "sha256": "3291426e75697cf8e003bfe46c9b2af4f179958636e99826bb9b3ec91bf2e47f",
+          "bytes": 66260,
+          "tris": 702
+        }
+      }
+    }
+  }
+}

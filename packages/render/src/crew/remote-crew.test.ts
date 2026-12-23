@@ -234,6 +234,19 @@ describe("remote crew", () => {
     expect(
       remote.beamClip(new Vector3(0, 1.3, 0), new Vector3(-1, 0, 0), 60),
     ).toBeUndefined();
+    // Crouched, a level beam passes over the body and one that points down does not.
+    const beam = (down: number) =>
+      remote.beamClip(
+        new Vector3(0, 0.1875 + 1.3, 0),
+        new Vector3(1, -down, 0),
+        60,
+      );
+    remote.sync([mate({ crouched: true })], { x: 0, y: 0 });
+    expect(beam(0)).toBeUndefined();
+    expect(beam(0.3)).toBeDefined();
+    remote.sync([mate({ crouched: true, aimActive: true })], { x: 0, y: 0 });
+    expect(beam(0)).toBeDefined();
+    remote.sync([mate()], { x: 0, y: 0 });
     // Walking: glides between accepted positions and plays the walk clip.
     for (let i = 1; i <= 4; i++) {
       t = 500 + i * 50;

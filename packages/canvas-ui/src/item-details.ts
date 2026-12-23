@@ -1,3 +1,4 @@
+import { gunLookText } from "@sidereal/content/gun-looks";
 import {
   ammoRefillSpec,
   WEAPON_CALIBRES,
@@ -437,7 +438,15 @@ export function itemCard(
   const inner = split
     ? (width - CARD_PAD * 2 - SPLIT_GAP) / 2
     : width - CARD_PAD * 2;
-  const name = clampLines(ui, d.name, inner - 78, 2, 20, "label").lines;
+  const look = gunLookText(roll ?? {});
+  const name = clampLines(
+    ui,
+    look.mark ? `${d.name}, ${look.mark}` : d.name,
+    inner - 78,
+    2,
+    20,
+    "label",
+  ).lines;
   const quantity = options.quantity ?? 1;
   const mass =
     quantity > 1
@@ -452,6 +461,7 @@ export function itemCard(
     { label: "Size", value: `${d.width} × ${d.height}` },
     ...(quantity > 1 ? [{ label: "Quantity", value: String(quantity) }] : []),
     ...(own?.maker ? [{ label: "Made by", value: own.maker }] : []),
+    ...(look.colours ? [{ label: "Colours", value: look.colours }] : []),
   ].map((f) =>
     f.label === "Equipment slot"
       ? { label: "Slot", value: sentence(f.value) }

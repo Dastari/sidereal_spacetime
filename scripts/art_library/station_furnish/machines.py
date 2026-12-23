@@ -153,10 +153,6 @@ def machine(p, path, scale=1.0, far=0.18, most=MOST):
                 continue
             for t in shell:
                 q = [points[i] for i in t]
-                u, v = ([q[j][k] - q[0][k] for k in range(3)] for j in (1, 2))
-                n = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
-                if n[2] < -0.94 * (n[0] ** 2 + n[1] ** 2 + n[2] ** 2) ** 0.5:
-                    continue  # nobody sees it from below
                 keys.append((slot, pin, shade))
                 corners.append(q)
     for (slot, pin, shade), points, normals in simpler(keys, corners, most[p.lod]):

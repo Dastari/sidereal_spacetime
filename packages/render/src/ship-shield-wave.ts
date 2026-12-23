@@ -1,4 +1,4 @@
-import { prefabEvaModel, type EvaShipModel, type P2 } from "@sidereal/sim/eva";
+import { prefabEvaModel, type P2 } from "@sidereal/sim/eva";
 import type {
   ShipPrefabDocumentV1,
   PrefabComponentCatalog,
@@ -23,11 +23,26 @@ export type ShieldImpactEvent = {
   sector: number;
   offsetM: number;
 };
-type Target = {
-  doc: ShipPrefabDocumentV1;
-  catalog: PrefabComponentCatalog;
-  root: TransformNode;
+/** What a field lies around. */
+export type ShieldHull = {
+  hull: readonly {
+    outline: { outer: readonly P2[] };
+    roofM: number;
+  }[];
+  radiusM: number;
 };
+/** A wing of a station: its field answers only around the hit. */
+export type StationField = { root: TransformNode; field: ShieldHull };
+type Target =
+  | {
+      doc: ShipPrefabDocumentV1;
+      catalog: PrefabComponentCatalog;
+      root: TransformNode;
+    }
+  | StationField;
+/** Metres that the wave runs along a station's wall, and its widest front. */
+const STATION_REACH_M = 22,
+  STATION_FRONT_M = 3;
 
 type ArcPoint = {
   x: number;
@@ -41,7 +56,7 @@ const clamp = (x: number) => Math.min(1, Math.max(0, x));
 // One taut, counterclockwise wrap around the whole ship. Supporting edges
 // bridge the recesses between pods and wings. EVA and weapons still collide
 // against the detailed hull, including the gaps.
-function envelope(model: EvaShipModel, offset: number): P2[] {
+function envelope(model: ShieldHull, offset: number): P2[] {
   const vertices = model.hull
     .flatMap((h) => h.outline.outer)
     .sort(([x, y], [u, v]) => x - u || y - v);
@@ -84,7 +99,7 @@ function envelope(model: EvaShipModel, offset: number): P2[] {
   return rim;
 }
 
-export function shieldLoops(model: EvaShipModel, offset: number): Loop[] {
+export function shieldLoops(model: ShieldHull, offset: number): Loop[] {
   const rim = envelope(model, offset);
   if (!rim.length) return [];
   const points: ArcPoint[] = [];
@@ -132,11 +147,14 @@ function roofSpans(rim: P2[]) {
   return spans;
 }
 const cache = new WeakMap<
-  EvaShipModel,
+  ShieldHull,
   { offset: number; loops: Loop[]; spans: P2[][]; roof: number }
 >();
 function wave(target: Target, row: ShieldImpactEvent, now: number) {
-  const model = prefabEvaModel(target.doc, target.catalog);
+  const local = "field" in target,
+    model: ShieldHull = local
+      ? target.field
+      : prefabEvaModel(target.doc, target.catalog);
   const offset = row.offsetM;
   let entry = cache.get(model);
   if (entry?.offset !== offset) {
@@ -172,7 +190,15 @@ function wave(target: Target, row: ShieldImpactEvent, now: number) {
     loop,
     origin,
     start: now,
-    spans: entry.spans,
+    // No flash over the whole roof of a station.
+    spans: local ? [] : entry.spans,
+    reach: local ? STATION_REACH_M : loop.length * 0.57,
+    width: Math.max(
+      1.05,
+      local
+        ? Math.min(STATION_FRONT_M, loop.length * 0.065)
+        : loop.length * 0.065,
+    ),
     roof: entry.roof,
     hitX,
     hitY,
@@ -246,8 +272,8 @@ export function createShieldWaves() {
             tint,
             t,
           );
-      const radius = reduced ? 0 : t * loop.length * 0.57;
-      const width = Math.max(1.05, loop.length * 0.065);
+      const radius = reduced ? 0 : t * pulse.reach;
+      const { width } = pulse;
       const fade = (1 - t * t) * pulse.power;
       for (let i = 0; i <= loop.points.length; i++) {
         const p = loop.points[i % loop.points.length];
