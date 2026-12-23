@@ -9,6 +9,7 @@ import {
   type TestSession,
 } from "./module-test-harness";
 import { saveShipMotion } from "./ship-place";
+import { saveCharge, saveFuel, tanksOf } from "./ship-running";
 import { syncPowerLevels } from "./ship-power-level";
 import { syncFuel } from "./shown-figures";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
@@ -23,8 +24,6 @@ const TABLES = [
   "shipBurnerShown",
   "shipFuelShown",
   "shipTanksShown",
-  "shipJetsShown",
-  "shipEnginesShown",
   "scannerSight",
 ] as const;
 const json = (value: unknown) =>
@@ -403,10 +402,14 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
       step("compiled again", 2);
       for (const litres of [100.04, 99.96, 99.94, 7.55])
         operator(`${litres} litres left`, (ctx) => {
-          for (const tank of [
-            ...ctx.db.shipPropellant.by_ship.filter(ships.pilot),
-          ])
-            ctx.db.shipPropellant.id.update({ ...tank, remainingL: litres });
+          saveFuel(
+            ctx.db,
+            ships.pilot,
+            tanksOf(ctx.db, ships.pilot).map((tank) => ({
+              ...tank,
+              remainingL: litres,
+            })),
+          );
           syncFuel(ctx.db, ships.pilot);
         });
       step("little fuel", 2);
@@ -424,8 +427,13 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
               };
             if (old) ctx.db.shipDeviceSwitch.deviceId.update(row);
             else ctx.db.shipDeviceSwitch.insert(row);
-            ctx.db.shipPowerDevice.id.update({ ...device, energyJ: 0 });
           }
+          const { stores } = ctx.db.shipRunningOrder.shipId.find(ships.pilot)!;
+          saveCharge(
+            ctx.db,
+            ships.pilot,
+            stores.map((id: string) => ({ id, energyJ: 0 })),
+          );
         });
       everything(false);
       step("without power", 4);
@@ -579,7 +587,7 @@ test("every write of a ship's motion outside physics goes through ship-place.ts"
   expect(
     writes(/\.shipPowerState\s*\.(insert|shipId\s*\.(update|delete))\b/),
     "the level must follow",
-  ).toEqual(["ship-power.ts"]);
+  ).toEqual(["ship-power.ts", "ship-running.ts"]);
   // Physics runs inside the world step, which measures again. The others call bodiesChanged.
   expect(
     writes(/\.bodyWorldMotion\s*\.(insert|bodyId\s*\.(update|delete))\b/),
@@ -589,18 +597,35 @@ test("every write of a ship's motion outside physics goes through ship-place.ts"
     "solar-system-migration.ts",
     "system-map.ts",
   ]);
+  // Fuel, heat and charge live in the small rows: the wide ones may be old (ship-running.ts).
+  expect(
+    writes(/\bship(Running|Charge|RunningOrder)\s*[?.]*\.(insert|shipId)\b/),
+    "use ship-running.ts",
+  ).toEqual(["ship-running.ts", "shown-figures.ts"]);
+  expect(
+    writes(/\bshipPropellant\s*\.(by_ship|iter|id\s*\.find)\b/),
+    "use tanksOf",
+  ).toEqual(["ship-running.ts"]);
+  expect(
+    writes(/\bshipAfterburner\s*\.(iter|shipId\s*\.find)\b/),
+    "use burnerOf",
+  ).toEqual(["ship-running.ts", "shown-figures.ts"]);
+  expect(
+    writes(/\bshipPowerDevice\s*\.(by_ship|iter)\b/),
+    "use devicesOf for what a device stores",
+  ).toEqual(["repair-bay.ts", "ship-running.ts", "ship-switches.ts"]);
   // The figures that views show must follow the exact ones (shown-figures.ts).
   expect(
     writes(/\.shipAfterburner\s*\.(insert|shipId\s*\.(update|delete))\b/),
     "use saveAfterburner",
-  ).toEqual([]);
+  ).toEqual(["ship-running.ts"]);
   expect(
     writes(/shipAfterburner\s*\.(insert|shipId\s*\.(update|delete))\b/),
-  ).toEqual(["shown-figures.ts"]);
+  ).toEqual(["ship-running.ts", "shown-figures.ts"]);
   expect(
     writes(/\.shipPropellant\s*\.(insert|id\s*\.(update|delete))\b/),
     "call syncFuel",
-  ).toEqual(["ship-power.ts", "ship-propellant.ts"]);
+  ).toEqual(["ship-power.ts", "ship-propellant.ts", "ship-running.ts"]);
   expect(
     writes(
       /\.(actuatorOutput|constructionFlightCompiled)\s*\.(insert|(id|shipId)\s*\.(update|delete))\b/,

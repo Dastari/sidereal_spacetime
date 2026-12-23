@@ -55,7 +55,7 @@ export interface StationWallSpec extends StationLookSpec {
   /** The near side of the camera: only the lowest 1.1 m stands. */
   low: boolean;
   outer: boolean;
-  /** Spans along the wall where furniture stands: no ribs, no equipment. */
+  /** Spans along the wall with furniture or a room code: flat plates only. */
   plain?: readonly (readonly [number, number])[];
 }
 export interface StationOpeningSpec {
@@ -726,7 +726,8 @@ export type StationPieceSet = typeof plain & {
   dress?: (
     solid: StationSink,
     clear: StationSink,
-    spec: { row: StationFurnishRow; far?: boolean },
+    /** `free`: nothing stands on it yet, so its lamps are out. */
+    spec: { row: StationFurnishRow; far?: boolean; free?: boolean },
   ) => void;
   /** A whole outside front with the corner at its end. Without it every wall is
    * drawn by itself with `hull` and `hullGlass`. */

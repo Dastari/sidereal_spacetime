@@ -48,8 +48,8 @@ it("names every choice of a group differently and puts each new set in a named g
   const names = arenaOutfits.map(({ group, label }) => `${group}: ${label}`);
   expect(names.filter((name, i) => names.indexOf(name) !== i)).toEqual([]);
   expect(arenaOutfits.map((o) => o.group)).not.toContain("New armour");
-  expect(names).toContain("New clothing: Drifter neck · Rare");
-  expect(names).toContain("New clothing: Garrison beret · Rare");
+  expect(names).toContain("New clothing: Drifter neck · Mk 3");
+  expect(names).toContain("New clothing: Garrison beret · Mk 3");
 });
 
 it("separates armour tiers, complete pressure kits and ordinary role clothing", () => {

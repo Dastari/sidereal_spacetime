@@ -3,8 +3,9 @@
  *
  * In flight the exact figures change at every step, so every view that read them ran at every step.
  * The screen shows whole percent, tenths of a litre and coarse plumes. These rows hold exactly that
- * and are written only when it changes. They are for views only: reducers read the exact rows, and
- * without a row a view rounds the exact ones itself, with the same answer.
+ * and are written only when it changes. They are for views only: reducers read the exact figures
+ * (ship-running.ts). Without a row a view rounds those itself, with the same answer; for jets no row
+ * means that nothing fires.
  */
 import type {
   Infer,
@@ -13,7 +14,17 @@ import type {
   ViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import { remembers } from "./ship-place";
+import {
+  burnerOf,
+  sameRow,
+  saveDrives,
+  saveHeat,
+  saveOrder,
+  tanksOf as fuelIn,
+  type RunningDb,
+} from "./ship-running";
 import type { shipAfterburner } from "./shared-world-tables";
 
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
@@ -39,13 +50,12 @@ function show<T extends ShownRow>(table: ShownTable<T> | undefined, next: T) {
   if (!table) return;
   const old = table.shipId.find(next.shipId);
   if (!old) table.insert(next);
-  else if ((Object.keys(next) as (keyof T)[]).some((k) => next[k] !== old[k]))
-    table.shipId.update(next);
+  else if (!sameRow(old, next)) table.shipId.update(next);
 }
 
 type Burner = Infer<typeof shipAfterburner.rowType>;
 /** Whole percent, as the ship HUD shows it. */
-const burnerOf = ({ shipId, requested, mode, locked, heat }: Burner) => ({
+const burnerShown = ({ shipId, requested, mode, locked, heat }: Burner) => ({
   shipId,
   requested,
   active: mode === "burn",
@@ -54,26 +64,26 @@ const burnerOf = ({ shipId, requested, mode, locked, heat }: Burner) => ({
 });
 /** The one way to write engine heat and the burner request. */
 export function saveAfterburner(db: object, row: Burner) {
-  const { shipAfterburner, shipBurnerShown } = db as Pick<
-    Db,
-    "shipAfterburner"
-  > &
-    ShownDb;
-  if (shipAfterburner.shipId.find(row.shipId))
+  const { shipAfterburner, shipBurnerShown } = db as RunningDb & ShownDb,
+    old = shipAfterburner.shipId.find(row.shipId);
+  if (!old) shipAfterburner.insert(row);
+  // Heat alone changes at every step; its place is the small row.
+  else if (!sameRow({ ...old, heat: row.heat }, row))
     shipAfterburner.shipId.update(row);
-  else shipAfterburner.insert(row);
-  show(shipBurnerShown, burnerOf(row));
+  saveHeat(db as RunningDb, row.shipId, row.heat);
+  show(shipBurnerShown, burnerShown(row));
 }
 export function shownBurner(db: ReadDb, shipId: string) {
   const shown = remembers(db) && db.shipBurnerShown?.shipId.find(shipId);
   if (shown) return shown;
-  const row = db.shipAfterburner.shipId.find(shipId);
-  return row && burnerOf(row);
+  const row = burnerOf(db, shipId);
+  return row && burnerShown(row);
 }
 
 type Tank = { id: string; remainingL: number; capacityL: number };
 type ShownTank = Tank & { mountId: string };
-type FuelDb = Pick<ReadDb, "shipPropellant" | "shipPowerDevice">;
+type FuelDb = Pick<ReadDb, "shipPropellant" | "shipPowerDevice"> &
+  Partial<Pick<ReadDb, "shipRunning" | "shipRunningOrder">>;
 /** A tenth of a litre, as the fuel line of the ship HUD shows it. */
 function fuelOf(banks: readonly Tank[]) {
   const remainingL = banks.reduce((sum, t) => sum + t.remainingL, 0);
@@ -98,13 +108,10 @@ function tanksOf(db: FuelDb, shipId: string, banks: readonly Tank[]) {
       : [];
   });
 }
-const banksOf = (db: FuelDb, shipId: string) => [
-  ...db.shipPropellant.by_ship.filter(shipId),
-];
-/** After any change of a ship's `ship_propellant` rows, or of which tanks are installed. */
+/** After any change of what is in the tanks of a ship, or of which are installed. */
 export function syncFuel(db: FuelDb & ShownDb, shipId: string) {
   if (!db.shipFuelShown || !db.shipTanksShown) return;
-  const banks = banksOf(db, shipId);
+  const banks = fuelIn(db, shipId);
   show(db.shipFuelShown, { shipId, ...fuelOf(banks) });
   show(db.shipTanksShown, {
     shipId,
@@ -120,7 +127,7 @@ export const fuelIsShown = (db: ShownDb, shipId: string) =>
 export function shownFuel(db: ReadDb, shipId: string) {
   const shown =
     (remembers(db) && db.shipFuelShown?.shipId.find(shipId)) ||
-    fuelOf(banksOf(db, shipId));
+    fuelOf(fuelIn(db, shipId));
   // A ship without a tank has no fuel line.
   return shown.capacityL > 0 ? shown : undefined;
 }
@@ -128,40 +135,18 @@ export function shownTanks(db: ReadDb, shipId: string): ShownTank[] {
   const shown = remembers(db) && db.shipTanksShown?.shipId.find(shipId);
   return shown
     ? (JSON.parse(shown.tanksJson) as ShownTank[])
-    : tanksOf(db, shipId, banksOf(db, shipId));
+    : tanksOf(db, shipId, fuelIn(db, shipId));
 }
 
 /** Steps of a plume's strength that others can see. */
 const EXHAUST_THROTTLE_STEPS = 16;
 /** `sourceId` is the public blueprint mount of the jet, never a fitting UUID. */
 export type ShownJet = { sourceId: string; throttle: number };
-function firingJets(
-  sources: readonly { id: string; sourceId: string }[],
-  throttleOf: (actuatorId: string) => number | undefined,
-): ShownJet[] {
-  return sources.flatMap(({ id, sourceId }) => {
-    const raw = throttleOf(id) ?? 0;
-    const throttle =
-      Math.round(
-        Math.max(0, Math.min(1, Number.isFinite(raw) ? raw : 0)) *
-          EXHAUST_THROTTLE_STEPS,
-      ) / EXHAUST_THROTTLE_STEPS;
-    return throttle > 0 ? [{ sourceId, throttle }] : [];
-  });
-}
-export interface ExhaustReadDatabase {
-  constructionFlightCompiled: {
-    shipId: {
-      find(
-        id: string,
-      ): { status: string; actuatorsJson: string } | null | undefined;
-    };
-  };
-  constructionFlightDirty: { shipId: { find(id: string): unknown } };
-  actuatorOutput: {
-    id: { find(id: string): { throttle: number } | null | undefined };
-  };
-}
+const plumeSteps = (throttle: number) =>
+  Math.round(
+    Math.max(0, Math.min(1, Number.isFinite(throttle) ? throttle : 0)) *
+      EXHAUST_THROTTLE_STEPS,
+  );
 /** Prefab flight source ids only (published blueprint mounts); anything else is withheld. */
 const PREFAB_FLIGHT_SOURCE =
   /^mount-[A-Za-z0-9][A-Za-z0-9._-]{0,63}(#[A-Za-z0-9._-]{1,32})?$/;
@@ -199,66 +184,78 @@ export function exhaustSources(shipId: string, json: string) {
   EXHAUST_SOURCES.set(shipId, { json, sources });
   return sources;
 }
-/** From the compiled ship and the exact outputs. */
-export function measuredJets(db: ExhaustReadDatabase, shipId: string) {
-  const compiled = db.constructionFlightCompiled.shipId.find(shipId);
-  return compiled?.status === "ready"
-    ? firingJets(
-        exhaustSources(shipId, compiled.actuatorsJson),
-        (id) => db.actuatorOutput.id.find(`${shipId}:${id}`)?.throttle,
-      )
-    : [];
-}
 /** Whole percent, finer than any plume or reading on the owner's screen. */
-const percentOf = (throttle = 0) => Math.round(throttle * 100);
-/** Physics, after it wrote the outputs of a ship. */
-export function saveJets(db: object, shipId: string) {
-  const { shipJetsShown, shipEnginesShown } = db as ShownDb;
-  if (!shipJetsShown || !shipEnginesShown) return;
-  const jets = measuredJets(db as ExhaustReadDatabase, shipId);
-  show(shipJetsShown, { shipId, jetsJson: JSON.stringify(jets) });
-  const firing: [string, number][] = [];
-  for (const row of (db as Db).actuatorOutput.by_ship.filter(shipId)) {
-    const percent = percentOf(row.throttle);
-    if (percent) firing.push([row.actuatorId, percent]);
+const percentOf = (throttle: number) => Math.round(throttle * 100);
+/** Physics, with what every engine of a ship does now. Returns how many readings changed. */
+export function saveJets(
+  db: object,
+  shipId: string,
+  engines: readonly { id: string; throttle: number }[],
+): number {
+  const { shipJetsShown, shipEnginesShown, constructionFlightCompiled } =
+      db as ShownDb & Pick<Db, "constructionFlightCompiled">,
+    compiled = constructionFlightCompiled?.shipId.find(shipId),
+    names = new Map(
+      compiled?.status === "ready"
+        ? exhaustSources(shipId, compiled.actuatorsJson).map(
+            (source) => [source.id, source.sourceId] as const,
+          )
+        : [],
+    ),
+    drives = new Map<string, number>();
+  for (const { id, throttle } of engines) {
+    const mount = prefabSourceMountId(names.get(id) ?? "");
+    if (mount) drives.set(mount, Math.max(drives.get(mount) ?? 0, throttle));
   }
-  firing.sort(([a], [b]) => (a < b ? -1 : 1));
-  show(shipEnginesShown, {
-    shipId,
-    percentJson: JSON.stringify(Object.fromEntries(firing)),
+  saveOrder(db as RunningDb, shipId, {
+    engines: engines.map(({ id }) => id),
+    sources: engines.map(({ id }) => names.get(id) ?? ""),
   });
+  saveDrives(db as RunningDb, shipId, drives);
+  show(shipJetsShown, {
+    shipId,
+    jetsJson: "",
+    steps: engines.map((e) => (names.has(e.id) ? plumeSteps(e.throttle) : 0)),
+  });
+  const old = shipEnginesShown?.shipId.find(shipId)?.percent ?? [],
+    percent = engines.map(({ throttle }) => percentOf(throttle));
+  show(shipEnginesShown, { shipId, percentJson: "", percent });
+  return percent.filter((value, i) => value !== (old[i] ?? 0)).length;
 }
-export const jetsAreShown = (db: object, shipId: string) => {
-  const { shipJetsShown, shipEnginesShown } = db as ShownDb;
-  return (
-    !shipJetsShown ||
-    !shipEnginesShown ||
-    (!!shipJetsShown.shipId.find(shipId) &&
-      !!shipEnginesShown.shipId.find(shipId))
-  );
-};
-/** After any other write of a ship's outputs or of its compiled jets: views measure until physics
- * has run. */
+/** After a ship's engines were removed, stopped or compiled anew: nothing fires until physics has
+ * run. */
 export function dropJets(db: object, shipId: string) {
-  const { shipJetsShown, shipEnginesShown } = db as ShownDb;
+  const { shipJetsShown, shipEnginesShown, shipRunning } = db as ShownDb &
+    Partial<RunningDb>;
   for (const table of [shipJetsShown, shipEnginesShown])
     if (table?.shipId.find(shipId)) table.shipId.delete(shipId);
+  if (shipRunning?.shipId.find(shipId)?.throttles.length)
+    saveDrives(db as RunningDb, shipId, new Map());
 }
-export function shownJets(db: object, shipId: string) {
-  const shown =
-    remembers(db) && (db as ShownDb).shipJetsShown?.shipId.find(shipId);
-  return shown ? (JSON.parse(shown.jetsJson) as ShownJet[]) : undefined;
+const orderOf = (db: object, shipId: string) =>
+  (db as Partial<RunningDb>).shipRunningOrder?.shipId.find(shipId);
+/** The jets of a ship that can be seen firing. */
+export function shownJets(db: object, shipId: string): ShownJet[] {
+  const row = (db as ShownDb).shipJetsShown?.shipId.find(shipId),
+    order = row && orderOf(db, shipId);
+  if (!order) return [];
+  return order.sources.flatMap((sourceId, i) => {
+    const step = row!.steps[i];
+    return sourceId && step
+      ? [{ sourceId, throttle: step / EXHAUST_THROTTLE_STEPS }]
+      : [];
+  });
 }
-/** How hard each engine of a ship fires, 0 to 1. */
+/** How hard each engine of a ship fires, 0 to 1, by actuator ID. */
 export function shownThrottles(
-  db: Pick<ExhaustReadDatabase, "actuatorOutput">,
+  db: object,
   shipId: string,
 ): (actuatorId: string) => number {
-  const shown =
-    remembers(db) && (db as ShownDb).shipEnginesShown?.shipId.find(shipId);
-  if (!shown)
-    return (id) =>
-      percentOf(db.actuatorOutput.id.find(`${shipId}:${id}`)?.throttle) / 100;
-  const percent = JSON.parse(shown.percentJson) as Record<string, number>;
-  return (id) => (percent[id] ?? 0) / 100;
+  const row = (db as ShownDb).shipEnginesShown?.shipId.find(shipId),
+    percent = new Map(
+      row
+        ? orderOf(db, shipId)?.engines.map((id, i) => [id, row.percent[i] ?? 0])
+        : [],
+    );
+  return (id) => (percent.get(id) ?? 0) / 100;
 }

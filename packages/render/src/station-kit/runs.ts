@@ -74,7 +74,7 @@ export function wallRun(
   length: number,
   seed: number,
   style: StationRoomStyle = "public",
-  /** Spans where furniture stands against the wall: flat plates only. */
+  /** Spans with furniture or a room code: flat plates only. */
   plain: readonly (readonly [number, number])[] = [],
 ): KitRun[] {
   const random = kitRandom(seed),
@@ -104,7 +104,7 @@ export function wallRun(
         kinds[Math.floor(random() * kinds.length)] ?? "face.wall.service.2",
         2,
       );
-    } else if (calm && left >= 4 && random() < 0.4)
+    } else if (calm && left >= 4 && random() < 0.4 && free(2))
       add("face.wall.service.2", 2);
     else if (calm && left >= 5 && random() < 0.5 && free(1)) {
       add("face.rib.1", 1);

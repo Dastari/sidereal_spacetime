@@ -16,6 +16,7 @@ import { stampFacade, stampFacadeCorner } from "./facade-pieces";
 import type { StationKit, StationKitLayer } from "./kit-file";
 import {
   STATION_FIXED_PAINT_ROW,
+  stationHasBand,
   stationKitFaction,
   type StationKitFaction,
 } from "./paints";
@@ -65,8 +66,6 @@ type Kinds =
   | "front"
   | "cargoBay";
 
-/** Factions with a checker band on the inside of their walls. */
-const CHECKERED: ReadonlySet<StationKitFaction> = new Set(["security"]);
 /** Walls whose lower plates, bare metal in the kit file, wear the colour of the
  * faction's frames: where the plates stand, and how light the paint is. */
 const PAINTED = /^face\.(wall|low|window|glass)\./;
@@ -150,8 +149,7 @@ export function stationKitPieces(
     layer: StationKitLayer = "solid",
     faction = options.faction,
   ) => {
-    const painted =
-      faction && CHECKERED.has(faction) ? sink : lowerPainted(sink);
+    const painted = stationHasBand(faction) ? sink : lowerPainted(sink);
     for (const { id, at, length, stretch } of runs)
       kit.stamp(
         PAINTED.test(id) ? painted : sink,
@@ -304,7 +302,7 @@ export function stationKitPieces(
         runs = low ? lowRun(length, from) : wallRun(length, from, style, plain);
       faces(sink, runs, 0, "solid", faction);
       if (!low) {
-        if (faction && CHECKERED.has(faction)) checks(sink, runs);
+        if (stationHasBand(faction)) checks(sink, runs);
         else stripe(sink, runs);
       }
     },

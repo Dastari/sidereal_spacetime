@@ -1,10 +1,21 @@
 /**
  * What a person can step up to in a station (#490): fixtures with the side they
- * are reached from, and the armoury's crates with what is in each. Pure; the
- * server checks a request with the same numbers the client offers it by.
+ * are reached from, and the cases, racks, islands and figures of the armoury
+ * with what is in each. Pure; the server checks a request with the same numbers
+ * the client offers it by.
  */
 import type { StationPlan, StationWing } from "@sidereal/content/station-plan";
-import { fillArmoury, type ArmouryCrate } from "@sidereal/content/gear-sets";
+import {
+  armouryLooks,
+  type ArmouryEntry,
+  type ArmouryLook,
+} from "@sidereal/content/gear-sets";
+import type { StationFurnish } from "@sidereal/content/station-furnish";
+import {
+  placedShopPieces,
+  type ShopPiece,
+  type ShopPlace,
+} from "@sidereal/content/station-shop-pieces";
 import {
   stationFixtureSize,
   stationToWing,
@@ -12,9 +23,10 @@ import {
   type CompiledStation,
 } from "./station-structure";
 
-/** Free items belong to the developer station only, whoever builds crates elsewhere. */
+/** Free items belong to the developer station only, whoever builds an armoury elsewhere. */
 const ARMOURY_PLANS: readonly string[] = ["keystone"];
-/** From the body to the side of a crate or a console. */
+export const ARMOURY_ROOM = "armoury";
+/** From the body to the side of a case or a console. */
 export const FIXTURE_REACH_M = 1.8;
 
 export interface PlacedFixture {
@@ -27,7 +39,20 @@ export interface PlacedFixture {
   at: readonly [number, number];
   half: readonly [number, number];
 }
-export type PlacedCrate = PlacedFixture & ArmouryCrate;
+/** One thing on show, and what can be taken there. */
+export interface ArmouryGood {
+  /** The look, as the baked models are named. */
+  id: string;
+  name: string;
+  entries: readonly ArmouryEntry[];
+  /** Its share of the spot; "none" when there was no room to show it. */
+  part: "all" | "left" | "right" | "none";
+}
+export type PlacedCrate = PlacedFixture & {
+  label: string;
+  goods: readonly (ArmouryGood & { place: ShopPlace })[];
+  entries: readonly ArmouryEntry[];
+};
 
 export function placeFixture(
   plan: StationPlan,
@@ -58,22 +83,139 @@ export function fixtureSide(f: PlacedFixture, x: number, y: number) {
   return { deck: f.deck, x: sx, y: sy };
 }
 
+const hands = (goods: readonly ArmouryGood[]) => {
+  const names = [...new Set(goods.map((g) => g.name))];
+  return names.length > 2
+    ? `${names[0]} and ${names.length - 1} more`
+    : names.join(" and ");
+};
+/** Bays along a locker island, and how deep it is. */
+const ISLAND_BAYS = 4;
+
+/**
+ * Give everything a place on the furniture of the armoury: one-of-a-kind guns
+ * in cases of their own, other long guns on the racks, small things in the
+ * islands, sets on figures. When something new does not fit any more, the last
+ * place of its kind takes it in without showing it.
+ */
+export function stockArmoury(
+  furnish: StationFurnish,
+  room: string,
+  looks: readonly ArmouryLook[] = armouryLooks(),
+): { place: ShopPlace; goods: ArmouryGood[] }[] {
+  const { places } = placedShopPieces(furnish, room);
+  const spots = places
+    // The far side of an island shows nothing: the camera never looks there.
+    .filter((p) => p.kind !== "island" || Math.abs(p.rotationDeg % 360) < 1)
+    .map((place) => ({ place, goods: [] as ArmouryGood[] }));
+  const of = (...kinds: ShopPlace["kind"][]) =>
+    kinds.flatMap((kind) => spots.filter((s) => s.place.kind === kind));
+  const put = (
+    some: readonly ArmouryLook[],
+    where: ReturnType<typeof of>,
+    pairs = false,
+  ) => {
+    let i = 0;
+    for (const look of some) {
+      const { id, name, entries } = look;
+      let spot = where[i];
+      if (pairs && spot?.goods.length)
+        // The second of a pair, or on to the next spot.
+        if (look.wide || spot.goods.length > 1 || spot.goods[0]!.part === "all")
+          spot = where[++i];
+      const last = where.at(-1);
+      if (!spot) {
+        last?.goods.push({ id, name, entries, part: "none" });
+        continue;
+      }
+      if (!pairs) i++;
+      spot.goods.push({
+        id,
+        name,
+        entries,
+        part:
+          !pairs || look.wide ? "all" : spot.goods.length ? "right" : "left",
+      });
+    }
+  };
+  const as = (kind: ArmouryLook["as"]) => looks.filter((l) => l.as === kind);
+  const long = as("long");
+  const cases = of("wall-case"),
+    racks = of("rack");
+  const own = long.filter((l) => l.special).slice(0, cases.length);
+  put(own, cases);
+  // Racks first, then the cases that are left; the last ones lie in a locker.
+  const others = long.filter((l) => !own.includes(l)),
+    wall = [...racks, ...cases.slice(own.length)];
+  put(others.slice(0, wall.length), wall);
+  put(
+    [
+      ...as("small"),
+      ...others.slice(wall.length).map((l) => ({ ...l, wide: true })),
+    ],
+    of("island"),
+    true,
+  );
+  put(as("figure"), of("mannequin"));
+  return spots;
+}
+
+/** The furniture of the armoury that holds nothing yet. */
+export function armourySpare(station: CompiledStation): ShopPiece[] {
+  const { furnish } = station;
+  if (!furnish?.rooms[ARMOURY_ROOM] || !ARMOURY_PLANS.includes(station.plan.id))
+    return [];
+  const used = new Set(
+    [...armouryOf(station).values()].flatMap(({ goods }) =>
+      goods.map(({ place }) => place.piece),
+    ),
+  );
+  return placedShopPieces(furnish, ARMOURY_ROOM).pieces.filter(
+    // The drones stand on the plinths.
+    ({ id, kind }) => kind !== "plinth" && !used.has(id),
+  );
+}
+
 const filled = new WeakMap<CompiledStation, Map<string, PlacedCrate>>();
+/** Every place of the armoury somebody can step up to, with what is in it. */
 export function armouryOf(station: CompiledStation) {
-  const { plan } = station;
+  const { plan, furnish } = station;
   let crates = filled.get(station);
-  if (!crates) {
-    crates = new Map();
-    if (ARMOURY_PLANS.includes(plan.id))
-      for (const crate of fillArmoury(plan.fixtures))
-        crates.set(crate.id, {
-          ...placeFixture(
-            plan,
-            plan.fixtures.find(({ id }) => id === crate.id)!,
-          ),
-          ...crate,
-        });
-    filled.set(station, crates);
+  if (crates) return crates;
+  crates = new Map();
+  filled.set(station, crates);
+  const room = plan.rooms.find(({ id }) => id === ARMOURY_ROOM);
+  if (!furnish || !room || !ARMOURY_PLANS.includes(plan.id)) return crates;
+  const wing = plan.wings.find(({ id }) => id === room.wing)!,
+    pieces = new Map(
+      placedShopPieces(furnish, room.id).pieces.map((p) => [p.id, p]),
+    );
+  for (const { place, goods } of stockArmoury(furnish, room.id)) {
+    if (!goods.length) continue;
+    const piece = pieces.get(place.piece)!,
+      bay = place.kind === "island" ? (place.slot - 1) % ISLAND_BAYS : 0,
+      id = place.kind === "island" ? `${piece.id}/bay-${bay + 1}` : piece.id;
+    // A bay is reached from both sides, so it is as deep as the island.
+    const [w, d] =
+      place.kind === "island"
+        ? [piece.size[0] / ISLAND_BAYS, piece.size[1]]
+        : piece.size;
+    const along = place.kind === "island" ? place.at[0] : piece.at[0],
+      sideways = Math.abs(piece.rotationDeg % 180) === 90;
+    const old = crates.get(id);
+    const all = [...(old?.goods ?? []), ...goods.map((g) => ({ ...g, place }))];
+    crates.set(id, {
+      id,
+      kind: "armoury",
+      room: room.id,
+      deck: room.deck,
+      wing,
+      at: [along, piece.at[1]],
+      half: sideways ? [d / 2, w / 2] : [w / 2, d / 2],
+      label: hands(all),
+      goods: all,
+      entries: all.flatMap((g) => g.entries),
+    });
   }
   return crates;
 }
