@@ -85,6 +85,14 @@ export function fixture() {
     inputControlCursor: table("connectionId"),
     station: table("shipId"),
     actuatorOutput: table("id", { by_ship: "shipId" }),
+    shipJetsShown: table("shipId"),
+    shipEnginesShown: table("shipId"),
+    shipAfterburner: table("shipId"),
+    shipPropellant: table("id", { by_ship: "shipId" }),
+    shipPowerDevice: table("id", { by_ship: "shipId" }),
+    shipRunning: table("shipId"),
+    shipCharge: table("shipId"),
+    shipRunningOrder: table("shipId"),
   };
   const args = (n = 1) => ({
     characterId: `actor${n}`,

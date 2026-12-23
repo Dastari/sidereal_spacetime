@@ -1,6 +1,6 @@
 import { table, t } from "spacetimedb/server";
 
-/** Latest nonzero accepted burn per ship. This is not a fuel balance or journal. */
+/** Burns from before #558, still to be paid for. New ones are in `ship_running`. */
 export const constructionFlightConsumption = table(
   { name: "construction_flight_consumption", public: false },
   {

@@ -141,8 +141,9 @@ export const shipTransit = table(
   },
 );
 
-/** Private engine temperature and held burner request. One row per ship that has
- * run its engines. `own_afterburner` projects the readout to those aboard. */
+/** Held burner request, and what the engines did. One row per ship that has run its engines. Their
+ * temperature now is in `ship_running`: read it with `burnerOf` (#558). `own_afterburner` projects
+ * the readout to those aboard. */
 export const shipAfterburner = table(
   { name: "ship_afterburner" },
   {
