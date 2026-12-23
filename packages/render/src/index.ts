@@ -2034,6 +2034,14 @@ async function buildWorld(
       displayed.localX = over.place.x;
       displayed.localY = over.place.y;
       walkPrediction.reset();
+      // Nor may the steps from before it be played after it.
+      const { constructionDeckId, selfCharacterId } = state;
+      advanceDeckMotion(
+        displayed,
+        { ...displayed, constructionDeckId, selfCharacterId },
+        dt,
+        false,
+      );
     } else if (deckFrame)
       predictedWalk = walkPrediction.advance(displayed, {
         place:

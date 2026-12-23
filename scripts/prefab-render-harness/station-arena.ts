@@ -458,7 +458,7 @@ async function main() {
         )[];
       },
       _mode: string,
-      options: { every?: number; settleMs?: number } = {},
+      options: { every?: number; settleMs?: number; hz?: number } = {},
     ) {
       clearInterval(pump);
       const { CHARACTER_COMPONENT_SETS } =
@@ -517,7 +517,9 @@ async function main() {
       caption = take.caption ?? "";
       ui!.invalidate();
       const every = options.every ?? 4,
-        pace = { walk: WALK_SPEED_MPS, sprint: SPRINT_SPEED_MPS, crouch: 2.9 };
+        pace = { walk: WALK_SPEED_MPS, sprint: SPRINT_SPEED_MPS, crouch: 2.9 },
+        // A slow machine draws half as many frames; the shown ones stay evenly spaced.
+        hz = options.hz ?? 60;
       let at = [...take.from] as [number, number],
         crouched = false,
         aiming: number | undefined,
@@ -545,7 +547,7 @@ async function main() {
           sprinting,
           vault: accepted,
         });
-        tick(1000 / 60);
+        tick(1000 / hz);
         if (!still && time++ % every === 0) await shoot(clip, shot++);
       };
       const end = Date.now() + (options.settleMs ?? 8000);
@@ -558,7 +560,7 @@ async function main() {
         if ("go" in s) {
           crouched = s.pace === "crouch";
           sprinting = s.pace === "sprint";
-          const speed = pace[s.pace ?? "walk"] / 60;
+          const speed = pace[s.pace ?? "walk"] / hz;
           for (let left = 1; left > 0;) {
             const dx = s.go[0] - at[0],
               dy = s.go[1] - at[1];
@@ -571,7 +573,7 @@ async function main() {
         } else if ("wait" in s) {
           crouched = !!s.crouched;
           aiming = s.aim;
-          for (let i = 0; i < s.wait * 60; i++) await step();
+          for (let i = 0; i < s.wait * hz; i++) await step();
           aiming = undefined;
         } else {
           crouched = false;
@@ -584,10 +586,10 @@ async function main() {
           if (!over || over.quick !== (s.over === "leap"))
             throw new Error(`${clip}: no ${s.over} from ${at.join(", ")}`);
           world.beginVault(over);
-          const frames = Math.ceil(vaultSeconds(over) * 60);
+          const frames = Math.ceil(vaultSeconds(over) * hz);
           for (let i = 0; i < frames; i++) {
             // The server's answer, a tenth of a second later.
-            if (i === 6) {
+            if (i === Math.round(hz / 10)) {
               accepted = { at: BigInt(time + 1), over };
               at = [over.toX, over.toY];
             }
