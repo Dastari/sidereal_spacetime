@@ -41,6 +41,7 @@ import {
   berthBoarding,
   shipToStation,
 } from "@sidereal/sim/station-berth-floor";
+import { ATTACKER_BERTH_TEXT } from "@sidereal/sim/station-defence";
 import { stationDockDeck } from "@sidereal/sim/station-structure";
 import { evaExitThrough } from "@sidereal/sim/eva";
 import { activeCharacterFor } from "./active-character";
@@ -257,6 +258,11 @@ export function obstructed(
   return false;
 }
 
+/** The station has marked this ship as an attacker. A ship at its berth may stay and leave. */
+const isAttacker = (ctx: Context, stationId: string, shipId: string) =>
+  (ctx.db.stationAttacker?.id.find(`${stationId}/${shipId}`)?.untilMicros ??
+    0n) > now(ctx);
+
 /** The first berth this claim can have now, or undefined. */
 function chooseBerth(
   ctx: Context,
@@ -300,6 +306,7 @@ export function requestStationBerth(
     distanceToStation(ctx.db, host, motion) > STATION_DOCKING.requestRangeM
   )
     fail("Fly closer to the station first");
+  if (isAttacker(ctx, args.stationId, shipId)) fail(ATTACKER_BERTH_TEXT);
   if (shipsDockedTo(ctx.db, shipId)) fail("Undock from the other ship first");
   const old = berthClaimOf(ctx.db, shipId);
   if (old && old.phase !== "hold" && old.phase !== "assigned")
@@ -534,6 +541,13 @@ export function stepStationBerths(ctx: Context) {
     const motion = shipMotionOf(ctx.db, claim.shipId);
     const binding = shipPrefabBinding(ctx.db, claim.shipId);
     if (!plan || !motion || !binding || motion.systemId !== host.systemId) {
+      ctx.db.stationBerthClaim.shipId.delete(claim.shipId);
+      continue;
+    }
+    if (
+      (claim.phase === "hold" || claim.phase === "assigned") &&
+      isAttacker(ctx, claim.stationId, claim.shipId)
+    ) {
       ctx.db.stationBerthClaim.shipId.delete(claim.shipId);
       continue;
     }

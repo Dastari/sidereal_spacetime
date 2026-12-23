@@ -27,6 +27,7 @@ import {
   type BerthTraffic,
   type ShipDockProfile,
 } from "@sidereal/sim/station-docking";
+import { ATTACKER_BERTH_TEXT } from "@sidereal/sim/station-defence";
 import { approachAdvice } from "@sidereal/sim/station-lanes";
 import {
   CARGO_WAIT_TEXT,
@@ -372,11 +373,13 @@ export function dockingPanel(
     ...base,
     phase: "",
     tooFar: rangeM > STATION_DOCKING.requestRangeM,
-    refusal: !profile?.airlocks.length
-      ? "This ship has no airlock that can open to a station."
-      : !berths?.any
-        ? "No berth here is the right size for your ship."
-        : undefined,
+    refusal: db.ownStationWarnings.stationId.find(host.stationId)
+      ? `${ATTACKER_BERTH_TEXT}.`
+      : !profile?.airlocks.length
+        ? "This ship has no airlock that can open to a station."
+        : !berths?.any
+          ? "No berth here is the right size for your ship."
+          : undefined,
     free: berths?.free ?? [],
   };
 }
