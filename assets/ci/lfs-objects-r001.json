@@ -22552,12 +22552,12 @@
     },
     {
       "path": "assets/ci/station-cameras-r001-lfs.tar.xz",
-      "bytes": 10932,
-      "sha256": "cd30fd81a427d37f9d4e16c9ef6bd8c35804f3588f03e95ac85438f55ce1e7ef",
+      "bytes": 11168,
+      "sha256": "ae4451020f2177840a2236731a80ad861ae25c488504b08a8f88c816aecf8c22",
       "objects": [
         {
-          "sha256": "70752342c9945d7c98e9a76f3ec4a9c1439196395b446ece233a6a52a7288dcb",
-          "bytes": 53344
+          "sha256": "c1a37c487dea6f52b2ecca5a5088021e0acada0774559533de82128a8c6208ae",
+          "bytes": 53880
         }
       ]
     }

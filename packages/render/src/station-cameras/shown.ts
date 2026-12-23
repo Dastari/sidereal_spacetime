@@ -153,6 +153,26 @@ export function seenMask(
   };
 }
 
+/** Soft edges: a shadow of cover comes in steps of a ray and of a ring. */
+export function softMask({ rays, steps, data }: SeenMask): Uint8Array {
+  const at = (r: number, s: number) =>
+      data[
+        Math.max(0, Math.min(rays - 1, r)) * steps +
+          Math.max(0, Math.min(steps - 1, s))
+      ]!,
+    out = new Uint8Array(rays * steps),
+    part = [1, 2, 1];
+  for (let r = 0; r < rays; r++)
+    for (let s = 0; s < steps; s++) {
+      let sum = 0;
+      for (let i = -1; i < 2; i++)
+        for (let k = -1; k < 2; k++)
+          sum += at(r + i, s + k) * part[i + 1]! * part[k + 1]!;
+      out[r * steps + s] = Math.round((sum * 255) / 16);
+    }
+  return out;
+}
+
 /** Corners of the drawn fan: a grid in polar form, as shares of its half angle
  * and of its reach. */
 export const FAN = { turns: 24, rings: 14 } as const;

@@ -36,6 +36,10 @@ async function main() {
     await import("../../packages/canvas-ui/src/scene-surface");
   const { drawNoticeMeter } =
     await import("../../packages/canvas-ui/src/notice-meter");
+  const { drawText } =
+    await import("../../packages/canvas-ui/src/kit/display/text");
+  const { characterEquipmentFromInventory, inventoryDefinition } =
+    await import("@sidereal/content/inventory");
   const { SceneInstrumentation } =
     await import("@babylonjs/core/Instrumentation/sceneInstrumentation");
   const { KEYSTONE_PLAN } = await import("@sidereal/content/station-plan");
@@ -72,6 +76,8 @@ async function main() {
   });
   if (failed) throw Error(failed);
   ui!.draw = () => {
+    // A window with nothing in it keeps its last picture.
+    drawText(ui!, "Test page", 12, ui!.height - 24, { size: 13 });
     const noticed = world.noticed();
     if (noticed)
       drawNoticeMeter(
@@ -114,7 +120,19 @@ async function main() {
       constructionDeckId: stationDeckId(id, deck),
       constructionSupportElevation: station.decks.get(deck)!.elevationM,
       selfCharacterId: "me",
-      crewAppearance: { bodyType: "male", weapon: "none" },
+      crewAppearance: {
+        bodyType: "male",
+        weapon: "none",
+        equippedComponents: characterEquipmentFromInventory(
+          ["chest", "legs", "boots", "gloves", "belt"].map((part) => {
+            const definitionId = `crew-marine-${part}`;
+            return {
+              definitionId,
+              equipmentSlot: inventoryDefinition(definitionId)?.equipSlot,
+            };
+          }) as never,
+        ),
+      },
       drones: (l.drones ?? []).map((d, i) => ({
         id: `w${i}`,
         droneType: "trooper",

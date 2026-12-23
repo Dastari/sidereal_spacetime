@@ -12,7 +12,14 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { PrefabBeamModel } from "@sidereal/sim/prefab-beam";
 import { SIGHT, type SightProfile } from "@sidereal/sim/watch-sight";
 import { setMeshRole } from "../mesh-roles";
-import { FAN, fanLight, seenMask, type SeenArea, type SeenMask } from "./shown";
+import {
+  FAN,
+  fanLight,
+  seenMask,
+  softMask,
+  type SeenArea,
+  type SeenMask,
+} from "./shown";
 
 type Colour = readonly [number, number, number];
 /** Calm like the camera's own lamp, amber while it makes up its mind, then the
@@ -75,6 +82,9 @@ export function createSeenAreas(scene: Scene, parent: TransformNode) {
     mesh.material = material;
     mesh.isPickable = false;
     mesh.hasVertexAlpha = false;
+    // Over the lines on the floor, but before faded signs and glass, which would
+    // hide what is drawn after them.
+    mesh.alphaIndex = -800;
     setMeshRole(mesh, "effect");
     mesh.setEnabled(false);
     return {
@@ -129,11 +139,12 @@ export function createSeenAreas(scene: Scene, parent: TransformNode) {
         ? swing.yaw + swing.swing + halfAngle
         : w.yaw + halfAngle + MARGIN,
       mask = seenMask(beam, w, { from, to }, reachM, bodyM),
+      soft = softMask(mask),
       pixels = new Uint8Array(mask.rays * mask.steps * 4);
     // A picture lies on its side: rays across, distance up.
     for (let r = 0; r < mask.rays; r++)
       for (let s = 0; s < mask.steps; s++) {
-        const v = mask.data[r * mask.steps + s]! * 255;
+        const v = soft[r * mask.steps + s]!;
         pixels.set([v, v, v, 255], (s * mask.rays + r) * 4);
       }
     if (m && m.rays === mask.rays && m.steps === mask.steps)

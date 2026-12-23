@@ -19,6 +19,7 @@ import {
   noticedNow,
   seenMask,
   shownAreas,
+  softMask,
   type OwnNotice,
   type StationWatchState,
 } from "./shown";
@@ -124,6 +125,14 @@ test("walls cut the seen area of a camera", () => {
   const lit = mask.data.reduce((n, v) => n + v, 0) / mask.data.length;
   expect(lit).toBeGreaterThan(0.2);
   expect(lit).toBeLessThan(1);
+  // Softened, but what is well inside stays as it was.
+  const soft = softMask(mask);
+  expect(soft).toHaveLength(mask.data.length);
+  expect(Math.max(...soft)).toBe(255);
+  expect(soft.reduce((n, v) => n + v / 255, 0) / soft.length).toBeCloseTo(
+    lit,
+    1,
+  );
 });
 
 test("cameras turn, go dark without power, hang when broken, and cost few draws", () => {
