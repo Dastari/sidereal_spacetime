@@ -1408,6 +1408,13 @@ test("a slot and its tooltip show equipped gear in the worn colours, and loose g
     "factory",
     "factory",
   ]);
+  // A spare field backpack goes with the player's suit; one from elsewhere keeps its own look.
+  Object.assign(state.items[1], { definitionId: "field-pack" });
+  expect(colours("")).toEqual([look.suit, look.suit]);
+  Object.assign(state.items[1], {
+    definitionId: "wardrobe-armor-back-strider-rare",
+  });
+  expect(colours("")).toEqual([look.suit, "factory"]);
 });
 
 test("category totals reflect search but physical usage includes dimmed footprints", () => {

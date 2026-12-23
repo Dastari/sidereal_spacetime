@@ -104,6 +104,13 @@ it("shows the backpack of a new character in the colours of the suit they start 
     (d) => d.id === "wardrobe-armor-back-strider-rare",
   )!;
   expect(wornItemPalette(other, wornModel(other)!).suit_primary).not.toBe(suit);
+  // Whoever looks at a dropped one sees it in their own suit colours, if they chose any.
+  const palette = (d: typeof pack) =>
+    wornItemPalette(d, wornModel(d)!, { suit: "#f2f4f8" }).suit_primary;
+  expect(palette(pack)).toBe("#f2f4f8");
+  expect(palette(other)).toBe(
+    wornItemPalette(other, wornModel(other)!).suit_primary,
+  );
   // On a character, the sheet's colour mask follows the wearer.
   expect(gearPicture(pack)).toBeUndefined();
   expect(gearPicture(pack, true)?.sheet.maskUrl).toBeDefined();

@@ -53,6 +53,7 @@ import {
   WARDROBE_DEFINITION_PREFIX,
 } from "@sidereal/content/crew-wardrobe";
 import {
+  looseLook,
   schemeColours,
   type CrewAppearance,
 } from "@sidereal/render/crew/appearance";
@@ -774,7 +775,10 @@ export function createInventoryUI(
       ui,
       d,
       r,
-      look ?? (isPlainClothing(d.id) ? cosmetics?.appearance?.() : undefined),
+      look ??
+        (isPlainClothing(d.id)
+          ? cosmetics?.appearance?.()
+          : looseLook(d, cosmetics?.appearance?.())),
     );
   /** The icon of one item, in the colours it is worn in while it is equipped. */
   const iconOf =
