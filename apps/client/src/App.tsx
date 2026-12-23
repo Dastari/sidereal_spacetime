@@ -99,6 +99,7 @@ import { constructionPresentation } from "./construction-presentation";
 import { groundItemsForScene } from "./ground-items";
 import { createMovementControl } from "./movement-control";
 import { createIntentTransmitter } from "./intent-transmitter";
+import { createWalkFloor } from "./walk-floor";
 import { createFlightTicker } from "./flight-ticker";
 import {
   createCruiseControl,
@@ -538,6 +539,12 @@ export default function App({
   > | null>(null);
   /** Movement commands sent so far, to know whether an answer is the newest one's. */
   const walkOrder = useRef(0);
+  const walkFloor = useRef(
+    createWalkFloor<DbConnection>({
+      now: () => performance.now(),
+      tell: (c, floorId) => c.reducers.setWalkFloor({ floorId }),
+    }),
+  );
   useEffect(() => {
     const control = createMovementControl<DbConnection>({
       claim: (c) => c.reducers.claimInputControl({}),
@@ -4808,6 +4815,8 @@ export default function App({
       view.current?.setWalkCommand(
         seated ? undefined : { ...walk, sprint: intent.sprint },
       );
+      if (!seated && actor)
+        walkFloor.current.offer(c, actor.id, view.current?.walkFloor());
       transmitter.offer(
         c,
         {

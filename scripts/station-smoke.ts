@@ -46,8 +46,14 @@ export async function stationPlayer(client: Client, wait: Wait, name: string) {
     name + " aboard",
   );
   const actor = () => [...c.db.ownCharacters.iter()][0]!;
-  const push = (dx: number, dy: number, sprint = false) =>
-    c.reducers.setIntent({
+  // Like the game: say once on which floor the next commands are made.
+  let floorId = "";
+  const push = (dx: number, dy: number, sprint = false) => {
+    const { shipId } = actor();
+    if (shipId !== floorId)
+      c.reducers.setWalkFloor({ floorId: shipId }).catch(() => (floorId = ""));
+    floorId = shipId;
+    return c.reducers.setIntent({
       sequence: nextSequence(c),
       throttle: 0,
       turn: 0,
@@ -55,6 +61,7 @@ export async function stationPlayer(client: Client, wait: Wait, name: string) {
       dy,
       sprint,
     });
+  };
   /** From the pilot seat. */
   const fly = (throttle: number, turn: number) =>
     c.reducers.setIntent({
