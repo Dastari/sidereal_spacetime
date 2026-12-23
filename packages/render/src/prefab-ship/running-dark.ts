@@ -25,7 +25,7 @@ export const toDark = (from: number, to: number, amount = 0) =>
 
 // ------------------------------------------------------------------ engines
 
-const ember = new Color3(0.85, 0.13, 0.04);
+const ember = new Color3(0.42, 0.075, 0.03);
 /** Blends the flame's colour towards a dull ember. */
 export const emberColour = (colour: Color3, amount: number) =>
   Color3.LerpToRef(colour, ember, amount, colour);
@@ -49,9 +49,9 @@ export const DARK_ROOM = {
   /** Share of the low light on walls near warm and near cool lamps. */
   warm: 0.34,
   cool: 0.2,
-  /** What is left of floor strips, of other lamps and of screens. */
-  strip: 0.4,
-  lamp: 0.12,
+  /** The most that is left of floor strips and of other lamps, and the share of screens. */
+  strip: 0.9,
+  lamp: 0.3,
   screen: 0.45,
   /** Colour left on the lens of a lamp that is nearly out. */
   lens: 0.12,

@@ -56,6 +56,10 @@ test("the same paint remains reflective on other ships and follows cabin power",
   paint.emissiveIntensity = 0.21;
   scene.onBeforeRenderObservable.notifyObservers(scene);
   expect((wall.material as PBRMaterial).emissiveIntensity).toBe(0.21);
+  // A dark ship's lamps change colour too.
+  paint.emissiveColor.set(0.05, 0.26, 0.85);
+  scene.onBeforeRenderObservable.notifyObservers(scene);
+  expect((wall.material as PBRMaterial).emissiveColor.b).toBe(0.85);
   scope.structure([]);
   scope.update(false);
   expect(wall.material).toBe(paint);

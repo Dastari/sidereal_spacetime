@@ -246,21 +246,19 @@ export function shipSystems(
       if (material.isFrozen) material.unfreeze();
       // Keep a little emergency visibility from room lights, but extinguish
       // the actual lenses when both generation and reserve are exhausted.
-      material.emissiveIntensity = offline
-        ? 0
-        : intensity *
-          (screen ? display : level) *
-          (inside
-            ? toDark(
-                1,
-                screen
-                  ? DARK_ROOM.screen
-                  : strip(material)
-                    ? DARK_ROOM.strip
-                    : DARK_ROOM.lamp,
-                rooms,
-              )
-            : 1 - runningDark);
+      const lit = offline ? 0 : intensity * (screen ? display : level);
+      material.emissiveIntensity = inside
+        ? toDark(
+            lit,
+            screen
+              ? lit * DARK_ROOM.screen
+              : Math.min(
+                  lit,
+                  strip(material) ? DARK_ROOM.strip : DARK_ROOM.lamp,
+                ),
+            rooms,
+          )
+        : lit * (1 - runningDark);
       if (strip(material))
         lowBlue(colour, inside ? rooms : 0, material.emissiveColor);
       // Screen glass also carries coloured pigment under the luminous ink.

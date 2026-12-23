@@ -348,8 +348,8 @@ it("runs dark in 0.6 s: lamps outside go out, rooms turn low blue, and all comes
   expect(systems(dark, 800, false, false)).toBe(false);
   // The same lamps seen from inside.
   expect(systems(dark, 900, false, true)).toBe(true);
-  expect(strip.emissiveIntensity).toBeCloseTo(3 * 0.12);
-  expect(bar.emissiveIntensity).toBeCloseTo(2 * 0.4);
+  expect(strip.emissiveIntensity).toBeCloseTo(0.3);
+  expect(bar.emissiveIntensity).toBeCloseTo(0.9);
   expect(bar.emissiveColor.b).toBeGreaterThan(bar.emissiveColor.r * 10);
   expect(screen.emissiveIntensity).toBeGreaterThan(1);
   expect(lamp.intensity).toBeCloseTo(0.6);

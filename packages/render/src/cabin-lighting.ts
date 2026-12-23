@@ -143,8 +143,6 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
       let copy = copies.get(source);
       if (!copy) {
         copy = source.clone(source.name);
-        copy.albedoColor = source.albedoColor;
-        copy.emissiveColor = source.emissiveColor;
         copies.set(source, copy);
       }
       copyCabinBounce(mesh, source, copy);
@@ -160,11 +158,15 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
     for (const [source, copy] of copies) {
       if (
         copy.emissiveIntensity !== source.emissiveIntensity ||
-        copy.alpha !== source.alpha
+        copy.alpha !== source.alpha ||
+        !copy.emissiveColor.equals(source.emissiveColor) ||
+        !copy.albedoColor.equals(source.albedoColor)
       ) {
         if (copy.isFrozen) copy.unfreeze();
         copy.emissiveIntensity = source.emissiveIntensity;
         copy.alpha = source.alpha;
+        copy.emissiveColor.copyFrom(source.emissiveColor);
+        copy.albedoColor.copyFrom(source.albedoColor);
       }
     }
   });
