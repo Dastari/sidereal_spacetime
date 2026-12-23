@@ -1,12 +1,16 @@
 import { isContraband } from "./contraband";
 import { shipPart } from "./ship-part-items";
 import { FACTORY_PROFILES, transportFor } from "./factory";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
 import { FACTORY_GOODS_IDS } from "./factory-goods";
 import { isFactionSignature } from "./faction-signatures";
 import { factionUnique } from "./faction-uniques";
 import { INVENTORY_DEFINITIONS } from "./inventory";
+import { uniqueQuality } from "./item-rolls";
+import { CONSTRUCTION_GRAMMAR } from "./construction-grammar";
+import { prefabStats, volumeGeometry } from "./ship-prefab";
+import { defaultPrefabComponentCatalog } from "./ship-prefab-catalog";
 import { buildShipComponentCatalog } from "./ship-components-source";
 import { FED_SENTINEL, PREFAB_SHIPS } from "./prefabs/index";
 import {
@@ -16,10 +20,11 @@ import {
   type Bill,
 } from "./manufacturing";
 const catalog = manufacturingCatalog();
+const NAMED_SET = /^wardrobe-(epic|legend)-/;
 describe("industrial catalogue", () => {
   it("resolves all equipment, ammunition, armour and prefabs through working facilities", () => {
     for (const [prefix, items] of [
-      // Faction Uniques and contraband have no recipe. Crated ship parts are made as the components below.
+      // What is only found, given or banned has no recipe. Crated ship parts are made as the components below.
       [
         "item",
         INVENTORY_DEFINITIONS.filter(
@@ -27,6 +32,8 @@ describe("industrial catalogue", () => {
             !factionUnique(d.id) &&
             !isFactionSignature(d.id) &&
             !isContraband(d.id) &&
+            !uniqueQuality(d.id) &&
+            !NAMED_SET.test(d.id) &&
             !shipPart(d.id),
         ),
       ],
@@ -79,7 +86,8 @@ describe("industrial catalogue", () => {
   });
   it("ships a valid binary glTF for each industrial asset family", () => {
     for (const path of new Set(Array.from(catalog.values(), (p) => p.model))) {
-      if (!path.startsWith("assets/art-library/industry/")) continue;
+      // The larger machines (r004) are the ones on the factory floor, tested with it.
+      if (!/^assets\/art-library\/industry\/(?!r004)/.test(path)) continue;
       const glb = readFileSync(new URL("../../../" + path, import.meta.url));
       expect(glb.subarray(0, 4).toString()).toBe("glTF");
       expect(glb.readUInt32LE(8)).toBe(glb.length);
@@ -172,11 +180,60 @@ it("assigns distinct stock and plant models and exposes compatible glTF ports", 
   }
 });
 
-it("has no recipe for what a faction gives out only once", () => {
+it("has no recipe for what is only found or given", () => {
   const made = INVENTORY_DEFINITIONS.filter((d) =>
     catalog.has("item:" + d.id),
   ).map((d) => d.id);
   expect(made).toContain("wardrobe-armor-back-canopy-rare");
+  expect(made).toContain("rifle");
   expect(made.filter(isFactionSignature)).toEqual([]);
   expect(made.filter((id) => factionUnique(id))).toEqual([]);
+  expect(made.filter((id) => uniqueQuality(id))).toEqual([]);
+  expect(made.filter((id) => NAMED_SET.test(id))).toEqual([]);
+  expect(catalog.has("item:legend-br71-treeline")).toBe(false);
+  expect(catalog.has("item:wardrobe-legend-longwatch-chest")).toBe(false);
+});
+
+it("weighs a ship's hull as the flight rules do", () => {
+  const components = defaultPrefabComponentCatalog();
+  const { massPerM2 } = CONSTRUCTION_GRAMMAR.heightClasses.deck;
+  const kg = (id: string) => catalog.get(id)!.massKg;
+  expect(kg("hull-tile") + kg("roof-tile")).toBe(massPerM2 * 1000);
+  for (const hull of [...PREFAB_SHIPS, FED_SENTINEL]) {
+    const { inputs } = catalog.get("ship:" + hull.id)!.recipe!;
+    const shellKg = hull.volumes.reduce(
+      (sum, v) =>
+        sum +
+        volumeGeometry(v).area *
+          CONSTRUCTION_GRAMMAR.heightClasses[v.height].massPerM2 *
+          1000,
+      0,
+    );
+    const listKg =
+      inputs["hull-tile"]! * kg("hull-tile") +
+      inputs["roof-tile"]! * kg("roof-tile");
+    // Whole tiles only, so at most one tile more.
+    expect(listKg, hull.id).toBeGreaterThanOrEqual(shellKg - 1e-6);
+    expect(listKg - shellKg, hull.id).toBeLessThan(massPerM2 * 1000);
+    // Inner walls are built in place; without them most ships stay a little below the flight weight.
+    const flight = prefabStats(hull, components).structureMassKg;
+    const share = (listKg + inputs["deck-tile"]! * kg("deck-tile")) / flight;
+    expect(share, hull.id).toBeGreaterThan(0.8);
+    expect(share, hull.id).toBeLessThan(1.1);
+  }
+});
+
+it("charges one lane more for a machine of the next size", () => {
+  for (const facility of Object.keys(FACILITIES)) {
+    const small = catalog.get("plant:" + facility)!;
+    for (const [i, size] of (["md", "lg", "xl"] as const).entries()) {
+      const plant = catalog.get(`plant:${facility}:${size}`)!;
+      expect(plant.massKg).toBe(small.massKg * (i + 2));
+      for (const [id, units] of Object.entries(small.recipe!.inputs))
+        expect(plant.recipe!.inputs[id]).toBe(units * (i + 2));
+      expect(
+        existsSync(new URL("../../../" + plant.model, import.meta.url)),
+      ).toBe(true);
+    }
+  }
 });

@@ -19,6 +19,8 @@ export type VoxelCrewUse =
       backrest?: boolean;
       /** A high seat: where the feet stand, and how far before its front edge. */
       rest?: { height: number; ahead: number };
+      /** Something is close above, as an upper bunk: bent forward, clear of it. */
+      under?: boolean;
     }
   /** Lying on the back with the feet ahead: the top of the mattress, and the edge that one gets in
    * over. `side` is 1 on the left of the body, -1 on the right, 0 past the feet. */
@@ -40,6 +42,8 @@ const HIP_SITTING = 0.3,
   ON_SIDE = 0.05;
 /** How far one leans forward on the edge of a bed, radians. */
 const DUCK = 0.45;
+/** And how far the back alone bends for one who stays there, under an upper bunk. */
+const BEND = 0.5;
 /** A bed no higher than this is sat on with the feet on the floor. */
 const BEDSIDE = 0.7;
 /** Longest useful reach ahead of the body, metres. */
@@ -153,6 +157,10 @@ export function createCrewUse(root: TransformNode, visual: TransformNode) {
     /** More in bed than on its edge. */
     get lying() {
       return shown?.kind === "bed" && lie > 0.12;
+    },
+    /** How far the back is bent forward under something low, radians. */
+    get bend() {
+      return shown?.kind === "bench" && shown.under ? BEND * smooth(sit) : 0;
     },
     get lift() {
       return visual.position.y;

@@ -16,11 +16,15 @@ import {
   verticallyDisjointCargoObstacleIds,
 } from "@sidereal/sim/cargo-containers";
 import { SCOPED_INVENTORY_LIMITS } from "@sidereal/sim/scoped-inventory";
+import { isRackContainer } from "@sidereal/sim/station-racks";
 import {
   canOccupyDeck,
   type DeckCollisionFrame,
 } from "@sidereal/sim/construction-collision";
 import { instancePrefabOrigin } from "./construction-doors";
+
+/** A long island is reached all around; where from is checked in full later. */
+const RACK_SPAN_M = 4;
 
 function nearestClearCargoApproach(
   frame: DeckCollisionFrame,
@@ -132,7 +136,8 @@ export function cargoOutOfReach(
     const row = ctx.db.shipCargoContainer?.id?.find(root.containerId);
     if (!row)
       return (
-        Math.hypot(root.accessX - from[0], root.accessY - from[1]) > reachM
+        Math.hypot(root.accessX - from[0], root.accessY - from[1]) >
+        (isRackContainer(root.containerId) ? reachM + RACK_SPAN_M : reachM)
       );
     if (row.shipId !== root.instanceId || row.deckId !== root.deckId)
       return false;

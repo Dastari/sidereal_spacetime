@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import type { StationSectionState } from "@sidereal/sim/station-sections";
-import { stationPaletteRow, type StationLighting } from "./station/materials";
+import type { StationLighting } from "./station/materials";
 import { createStationPowerLights } from "./station-power-lights";
 
 const state = (level: StationSectionState["level"]): StationSectionState => ({
@@ -10,11 +10,11 @@ const state = (level: StationSectionState["level"]): StationSectionState => ({
   motion: level !== "emergency",
   sinceMicros: 1n,
 });
-const market = stationPaletteRow(KEYSTONE_PLAN, "market");
+const market = "market";
 function fixture() {
-  const calls: [number, StationLighting][] = [];
+  const calls: [string, StationLighting][] = [];
   const lights = createStationPowerLights(KEYSTONE_PLAN, {
-    light: (row, how) => void calls.push([row, how]),
+    light: (section, how) => void calls.push([section, how]),
   });
   return { calls, lights };
 }
@@ -26,7 +26,7 @@ it("flickers one section into emergency light and back, then rests", () => {
   for (let t = 0; t < 2; t += 0.016) lights.update(dark, 0.016);
   expect(calls.length).toBeGreaterThan(3);
   expect(calls.length).toBeLessThan(12);
-  expect(calls.every(([row]) => row === market)).toBe(true);
+  expect(calls.every(([section]) => section === market)).toBe(true);
   expect(calls.at(-1)).toEqual([market, "emergency"]);
   // Lamps there lose their soft edge; every other room keeps it.
   const rooms = lights.dark();

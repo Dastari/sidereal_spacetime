@@ -15,7 +15,12 @@ import {
   distanceField,
   downhill,
 } from "@sidereal/sim/station-arena";
-import { armouryOf, fixtureSide } from "@sidereal/sim/station-armoury";
+import { fixtureSide } from "@sidereal/sim/station-armoury";
+import {
+  rackContainerId,
+  type StationRack,
+  stationRacks,
+} from "@sidereal/sim/station-racks";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { DbConnection, tables } from "../packages/net/src/generated";
 import { factorySmoke, shipFactorySmoke } from "./factory-smoke";
@@ -59,6 +64,9 @@ export async function subscribeArena(p: StationPlayer, wait: Wait) {
       tables.ownInventoryItems,
       tables.ownInventoryContainers,
       tables.ownTestItems,
+      tables.ownReachableCargoContainers,
+      tables.ownReachableCargoItems,
+      tables.visibleRackSlots,
     ]);
   await wait(() => ready, p.name + " reads the arena");
 }
@@ -300,7 +308,7 @@ export async function droneSmoke(
 }
 
 /**
- * The short check for every smoke run: take a test copy from the armoury,
+ * The short check for every smoke run: take a gun off a rack of the armoury,
  * be shot at by drones and clear them, and leave without the copy. The station
  * stands already (`stationSmoke` placed it).
  */
@@ -326,21 +334,26 @@ export async function arenaSmoke(
     await wait(() => p.actor().shipId === stationId, "aboard");
     const hatch = p.at();
 
-    const crates = armouryOf(
-        stationStructure(KEYSTONE_PLAN.id, KEYSTONE_PLAN.revision)!,
-      ),
-      crate = [...crates.values()].find(
-        (c) => c.entries[0]!.group === "weapon",
-      )!,
-      take = (from = crate, entry = from.entries[0]!) =>
-        p.c.reducers.takeFromArmoury({
-          crateId: from.id,
-          entryId: entry.id,
-          expectedRevision: [...p.c.db.ownInventoryState.iter()][0]!.revision,
-          operationId: crypto.randomUUID(),
-        });
-    await assert.rejects(take(), "far from the case");
-    const go = async (to: typeof crate) => {
+    const racks = [
+        ...stationRacks(
+          stationStructure(KEYSTONE_PLAN.id, KEYSTONE_PLAN.revision)!,
+        ).values(),
+      ],
+      rack = racks.find((r) => r.name === "Gun rack")!,
+      open = (r: StationRack) => p.c.reducers.openStationRack({ rackId: r.id }),
+      box = (r: StationRack) =>
+        [...p.c.db.ownReachableCargoContainers.iter()].find(
+          (c) => c.id === rackContainerId(stationId, r.id),
+        ),
+      revisions = (r: StationRack) => ({
+        sourceContainerId: box(r)!.id,
+        expectedSourceRevision: box(r)!.revision,
+        expectedCharacterRevision: [...p.c.db.ownInventoryState.iter()][0]!
+          .revision,
+        operationId: crypto.randomUUID(),
+      });
+    await assert.rejects(open(rack), "far from the rack");
+    const go = async ({ crate: to }: StationRack) => {
       const spot = fixtureSide(to, 100, 28),
         off = Math.hypot(100 - spot.x, 28 - spot.y) || 1;
       put(
@@ -350,23 +363,36 @@ export async function arenaSmoke(
       );
       await wait(
         () => Math.hypot(p.at()[0] - spot.x, p.at()[1] - spot.y) < 1.5,
-        "at the crate",
+        "at the rack",
       );
     };
-    await go(crate);
+    await go(rack);
+    await open(rack);
+    await wait(() => !!box(rack), "the rack is open");
     const gun = items().find((i) => i.equipmentSlot === "hand")!.id;
-    await take();
+    const hung = [...p.c.db.ownReachableCargoItems.iter()].find(
+      (i) => i.containerId === box(rack)!.id,
+    )!;
+    await p.c.reducers.equipScopedCargoItem({
+      ...revisions(rack),
+      itemId: hung.id,
+      expectedItemRevision: hung.revision,
+    });
+    await wait(
+      () => p.c.db.visibleRackSlots.count() === 1n,
+      "its hook is seen empty",
+    );
     await wait(() => p.c.db.ownTestItems.count() === 1n, "a test copy");
     const copy = [...p.c.db.ownTestItems.iter()][0]!.itemId,
       at = (id: string) => items().find((i) => i.id === id);
     // It is in the hands, and the own gun is in the worn pack or the pockets.
     await wait(() => at(copy)?.equipmentSlot === "hand", "copy in the hands");
-    const box = [...p.c.db.ownInventoryContainers.iter()].find(
+    const bag = [...p.c.db.ownInventoryContainers.iter()].find(
       (c) => c.id === at(gun)!.containerId,
     );
     assert(
-      box &&
-        (!box.parentItemId || at(box.parentItemId)?.equipmentSlot === "back"),
+      bag &&
+        (!bag.parentItemId || at(bag.parentItemId)?.equipmentSlot === "back"),
       "the own gun is where the player looks for it",
     );
 
@@ -377,22 +403,23 @@ export async function arenaSmoke(
           .map((i) => i.id)
           .sort(),
       dressed = worn(),
-      suits = [...crates.values()]
-        .flatMap((c) => c.entries.map((entry) => ({ c, entry })))
-        .filter(({ entry }) => entry.group !== "weapon" && !!entry.items[1])
-        .slice(0, 2);
-    assert(dressed.length > 0 && suits.length === 2);
-    for (const { c, entry } of suits) {
-      await go(c);
-      await take(c, entry);
+      stands = racks.filter((r) => r.policy.swapSlots).slice(0, 2);
+    assert(dressed.length > 0 && stands.length === 2);
+    for (const stand of stands) {
+      await go(stand);
+      await open(stand);
+      await wait(() => !!box(stand), stand.name + " can be reached");
+      await p.c.reducers.exchangeSuitLocker(revisions(stand));
       await wait(
         () =>
-          entry.items.every((definitionId) =>
-            items().some(
-              (i) => i.definitionId === definitionId && i.equipmentSlot,
-            ),
+          stand.slots.every(
+            ({ stock }) =>
+              !stock ||
+              items().some(
+                (i) => i.definitionId === stock.definitionId && i.equipmentSlot,
+              ),
           ),
-        entry.name + " is worn",
+        stand.name + " is worn",
       );
     }
 
@@ -418,7 +445,7 @@ export async function arenaSmoke(
     assert(!items().some((i) => i.id === copy), "no test copy goes home");
     assert.deepEqual(worn(), dressed, "in the own clothes again");
     assert.equal(items().length, own, "own things stay");
-    return { tookFrom: crate.id, dronesHit: true, copyStayed: false };
+    return { tookFrom: rack.id, dronesHit: true, copyStayed: false };
   } finally {
     p.c.disconnect();
   }

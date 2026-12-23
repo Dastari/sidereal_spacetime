@@ -22,7 +22,7 @@ export async function stationSeatSmoke(
   const away = (s: { x: number; y: number }) =>
     Math.hypot(s.x - from[0], s.y - from[1]);
   const [first] = [...allStationSeats(station)]
-    .filter((s) => s.room === "arrivals" && s.deck === 2)
+    .filter((s) => s.main && s.room === "arrivals" && s.deck === 2)
     .sort((p, q) => away(p) - away(q));
   assert(first && first.spec.places.length > 1, "a couch near the door");
   const couch = first.id.slice(0, first.id.lastIndexOf("/") + 1),

@@ -10,9 +10,9 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
-export default {
-  crateId: __t.string(),
-  entryId: __t.string(),
-  expectedRevision: __t.u64(),
-  operationId: __t.string(),
-};
+export default __t.row({
+  id: __t.string().primaryKey(),
+  rackId: __t.string().name("rack_id"),
+  slotId: __t.string().name("slot_id"),
+  definitionId: __t.string().name("definition_id"),
+});
