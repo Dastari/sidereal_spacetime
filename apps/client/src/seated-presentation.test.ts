@@ -32,14 +32,20 @@ test("current admitted bed geometry supplies all four yaws and bounded support; 
       (b) => b.placementId === `prefab:mount:${mount.id}`,
     )!;
     expect(bed).toBeDefined();
-    expect(
-      prefabSeatPresentation({ doc, catalog }, bed.seatX, bed.seatY),
-    ).toMatchObject({
-      facing: yaw,
-      lift: 0.375 - CREW_STUDY_SCALE * CREW_STUDY_SEATED_PELVIS_UNDERSIDE_M,
-      lean: (-35 * Math.PI) / 180,
-      footSupport: 0,
+    const shown = prefabSeatPresentation(
+      { doc, catalog },
+      bed.seatX,
+      bed.seatY,
+    )!;
+    // Lying on the mattress, along the bed, and not at the place on its edge.
+    expect(shown).toMatchObject({
+      facing: bed.lie!.facing,
+      use: { kind: "bed", height: 0.375 },
     });
+    expect(shown.at).toMatchObject({ x: bed.lie!.x, y: bed.lie!.y });
+    // Along the length of the bed, which turns with it.
+    const turned = Math.abs(Math.sin(bed.lie!.facing - yaw));
+    expect(turned).toBeCloseTo(1, 9);
     expect(
       prefabSeatPresentation({ doc, catalog }, bed.seatX + 0.5, bed.seatY),
     ).toBeUndefined();

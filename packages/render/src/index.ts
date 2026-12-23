@@ -150,6 +150,7 @@ import { createRenderDiagnostics } from "./diagnostics";
 import type { EquipmentAsset } from "./equipment";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import type { CrewAppearance } from "./crew/appearance";
+import type { SeatContact } from "./crew/seat-presentation";
 import { createVoxelCrewVisual } from "./crew/voxel-crew";
 import type { VisorEvent } from "./crew/crew-visor";
 import { createRemoteCrew, type RemoteCrewState } from "./crew/remote-crew";
@@ -372,7 +373,7 @@ export type SceneState = {
   grid: boolean;
   seated?: boolean;
   seatFacing?: number;
-  seatContact?: { lift: number; lean: number; footSupport: number };
+  seatContact?: SeatContact;
   sprinting?: boolean;
   /** Own character is dead (authoritative vitals): the crew rig plays and holds `death`. */
   dead?: boolean;
@@ -996,6 +997,7 @@ async function buildWorld(
   let evaCrew: ReturnType<typeof createRemoteCrew> | undefined;
   let ownEva: ReturnType<typeof createEvaBodyPresentation> | undefined;
   let evaShown = false;
+  let seatedAgoS = 1;
   const actorMeshes = () => [
     ...(crew?.root.getChildMeshes() ?? []),
     ...(remoteCrew?.meshes() ?? []),
@@ -1858,6 +1860,8 @@ async function buildWorld(
       dy = displayed.localY - beforeY;
     const travelled = Math.hypot(dx, dy);
     const gaitSeconds = predictedWalk ? walkSeconds : dt;
+    // Off a seat the body is put on the floor beside it: that is no step.
+    seatedAgoS = state.seated ? 0 : seatedAgoS + dt;
     const gait = locomotion(
       gaitSeconds > 0 ? travelled / gaitSeconds : 0,
       dt,
@@ -1867,7 +1871,8 @@ async function buildWorld(
         state.dead ||
         eva ||
         traversalFrame?.inTransit ||
-        (!predictedWalk && travelled > 2)
+        (!predictedWalk && travelled > 2) ||
+        (seatedAgoS < 0.2 && travelled > 0.3)
       ),
     );
     const walking = eva
@@ -1942,6 +1947,8 @@ async function buildWorld(
       reducedMotion: state.reducedMotion,
       dead: state.dead,
     });
+    const seat = state.seated ? state.seatContact : undefined,
+      seatUse = seat?.use;
     if ((cabinVisible || eva) && debugFeatures.snapshot().characters)
       crew?.update({
         eva,
@@ -1957,7 +1964,8 @@ async function buildWorld(
             ? undefined
             : movementHeading + avatar.rotation.y,
         combat: state.combat?.active ?? false,
-        seated: state.seated ?? false,
+        seated: !!state.seated && !seatUse,
+        use: seatUse,
         sprinting,
         dead: state.dead ?? false,
         reducedMotion: state.reducedMotion,
@@ -1982,11 +1990,11 @@ async function buildWorld(
     evaCrew?.frame(debugFeatures.snapshot().characters, {
       reducedMotion: state.reducedMotion,
     });
-    crew?.setSeatContact(state.seated ? state.seatContact : undefined);
+    crew?.setSeatContact(seat && !seatUse ? seat : undefined);
     avatar.position.set(
-      displayed.localX,
-      walkingElevation + (state.seated ? (state.seatContact?.lift ?? 0) : 0),
-      -displayed.localY,
+      seat?.at?.x ?? displayed.localX,
+      walkingElevation + (seat?.lift ?? 0),
+      -(seat?.at?.y ?? displayed.localY),
     );
     if (traversalFrame?.acceptedPositionM) {
       const [x, y, z] = traversalFrame.acceptedPositionM;

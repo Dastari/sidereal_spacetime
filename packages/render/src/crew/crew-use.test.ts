@@ -6,6 +6,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { CREW_GAITS, crewGaitUrl } from "@sidereal/content/crew-gaits";
 import { CREW_STUDY, crewStudyUrl } from "@sidereal/content/crew-study";
+import { SEATING_STANDARD, STATION_SEATS } from "@sidereal/content/seating";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createVoxelCrewVisual } from "./voxel-crew";
 import type { VoxelCrewMotion } from "./voxel-crew-clips";
@@ -225,5 +226,122 @@ it("leaves whatever it is using as soon as it walks, aims or is out of reach", a
   expect(body.crew.joints.get("hand.R")!.getAbsolutePosition().y).toBeLessThan(
     0.7,
   );
+  body.crew.dispose();
+}, 30000);
+
+it("sits on a high stool with the feet on its ring", async () => {
+  const body = await standing();
+  const seat = STATION_SEATS["stool.bar"]!;
+  const use = {
+    kind: "bench",
+    height: seat.height,
+    behind: -seat.front!,
+    rest: seat.rest,
+  } as const;
+  body.step({ use }, 100);
+  for (const side of ["R", "L"]) {
+    const sole = lowest(body.skin(new RegExp(`^(foot|toe).${side}`)));
+    expect(Math.abs(sole - seat.rest!.height)).toBeLessThan(0.03);
+  }
+  const under = lowest(body.skin(/^pelvis/)) - seat.height;
+  expect(under).toBeGreaterThan(-0.02);
+  expect(under).toBeLessThan(0.03);
+  body.crew.dispose();
+}, 30000);
+
+it("keeps to the numbers that seats are built to", async () => {
+  const { sit } = SEATING_STANDARD;
+  const body = await standing();
+  body.step({ use: { kind: "bench", height: sit.height, behind: 0 } }, 100);
+  const all = body.skin(/./);
+  const seated = body.skin(/^(pelvis|spine|chest)/);
+  // Room behind the front edge, and before it for knees and boots.
+  const back = Math.max(...seated.map((p) => p.z)),
+    knees = -Math.min(...body.skin(/^(shin|thigh)/).map((p) => p.z)),
+    toes = -Math.min(...body.skin(/^(foot|toe)/).map((p) => p.z)),
+    wide = Math.max(...all.map((p) => Math.abs(p.x))) * 2;
+  expect(back).toBeLessThan(sit.frontToBackrest);
+  expect(Math.max(knees, toes)).toBeLessThan(sit.legRoom);
+  expect(wide).toBeLessThan(sit.width + 0.02);
+  body.crew.dispose();
+}, 30000);
+
+it.each([
+  [0.47, 1],
+  [0.58, -1],
+  [0.47, 0],
+] as const)(
+  "lies down in a bed %s m high over side %s and gets up again",
+  async (height, side) => {
+    const body = await standing();
+    const place = body.crew.root.position.asArray();
+    const edge = side ? 0.42 : 1.3;
+    const use = { kind: "bed", height, side, edge } as const;
+    body.step({ use }, 40);
+    expect(body.crew.activeClips).toEqual(["sit_down"]);
+    body.step({ use }, 140);
+    expect(body.crew.activeClips).toEqual(["idle"]);
+    // A pack would be under the back.
+    expect(body.crew.seated).toBe(true);
+    for (let i = 0; i < 30; i++) {
+      body.step({ use });
+      const all = body.skin(/./);
+      const under = lowest(all) - height;
+      expect(under).toBeGreaterThan(-0.06);
+      expect(under).toBeLessThan(0.02);
+      // Flat, and no longer or wider than the standard says.
+      const long = [
+        Math.min(...all.map((p) => p.z)),
+        Math.max(...all.map((p) => p.z)),
+      ];
+      const { lie } = SEATING_STANDARD;
+      expect(long[1] - long[0]).toBeLessThan(lie.length);
+      expect(Math.abs(long[0] + long[1])).toBeLessThan(0.12);
+      expect(Math.max(...all.map((p) => Math.abs(p.x)))).toBeLessThan(
+        lie.width / 2 + 0.05,
+      );
+      // The feet are ahead and the face is up.
+      expect(Math.max(...body.skin(/^foot/).map((p) => p.z))).toBeLessThan(
+        -0.4,
+      );
+    }
+    body.step({}, 160);
+    expect(body.jump()).toBeLessThan(0.085);
+    expect(body.crew.root.position.asArray()).toEqual(place);
+    expect(body.crew.activeClips).toEqual(["idle"]);
+    expect(lowest(body.skin(/^(foot|toe)/))).toBeGreaterThan(-0.02);
+    expect(
+      body.crew.joints.get("head")!.getAbsolutePosition().y,
+    ).toBeGreaterThan(1);
+    body.crew.dispose();
+  },
+  30000,
+);
+
+it("goes to its seat and back from it instead of jumping there", async () => {
+  const body = await standing();
+  const { root } = body.crew;
+  const floor = root.position.clone(),
+    seat = floor.add(new Vector3(0.5, 0, 0.6));
+  const use = { kind: "bench", height: 0.3, behind: -0.36 } as const;
+  root.position.copyFrom(seat);
+  root.rotation.y = -2;
+  body.step({ use }, 100);
+  expect(body.jump()).toBeLessThan(0.09);
+  const pelvis = body.crew.joints.get("pelvis")!.getAbsolutePosition();
+  expect(Math.hypot(pelvis.x - seat.x, pelvis.z - seat.z)).toBeLessThan(0.3);
+  root.position.copyFrom(floor);
+  body.step({}, 100);
+  expect(body.jump()).toBeLessThan(0.09);
+  const up = body.crew.joints.get("pelvis")!.getAbsolutePosition();
+  expect(Math.hypot(up.x - floor.x, up.z - floor.z)).toBeLessThan(0.08);
+  // Moved right across the deck it is simply there.
+  root.position.x += 30;
+  body.step({ use }, 1);
+  expect(
+    Math.abs(
+      body.crew.joints.get("pelvis")!.getAbsolutePosition().x - root.position.x,
+    ),
+  ).toBeLessThan(0.3);
   body.crew.dispose();
 }, 30000);

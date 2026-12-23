@@ -9,14 +9,14 @@
     "frontToBackrest": 0.38,
     "frontToBackrestWithPack": 0.62,
     "backrestDeg": [0, 15],
-    "width": 0.45,
-    "legRoom": 0.3,
+    "width": 0.75,
+    "legRoom": 0.35,
     "standRoom": 0.6
   },
   "lie": {
     "heightRange": [0.3, 0.65],
     "length": 1.55,
-    "width": 0.6,
+    "width": 0.85,
     "headroom": 0.5,
     "standRoom": 0.6
   },
