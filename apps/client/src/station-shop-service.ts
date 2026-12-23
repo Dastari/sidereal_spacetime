@@ -26,7 +26,11 @@ import {
   type CrewAppearance,
   resolveCrewAppearance,
 } from "@sidereal/render/crew/appearance";
-import { shelfNow, shopOfferAt } from "@sidereal/sim/station-shops";
+import {
+  shelfNow,
+  shopOfferAt,
+  shopTakesBack,
+} from "@sidereal/sim/station-shops";
 import {
   type CompiledStation,
   stationToWing,
@@ -305,7 +309,8 @@ export function openStationShopService(
       resale: [...db.ownResaleOffers.iter()].flatMap((r) => {
         const definition = itemDefinitionOf(carried.get(r.itemId)) as
           InventoryDefinition | undefined;
-        return definition
+        // The server lists what any shop would take.
+        return definition && shopTakesBack(shop!, definition)
           ? [{ itemId: r.itemId, definition, credits: Number(r.credits) }]
           : [];
       }),

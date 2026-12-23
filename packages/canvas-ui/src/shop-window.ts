@@ -260,7 +260,9 @@ export function createShopWindow(
           line(
             mine.id === d.id
               ? "You already have one of these"
-              : `Compared with your ${mine.name}`,
+              : rows.length
+                ? `Compared with your ${mine.name}`
+                : `Same values as your ${mine.name}`,
           );
         for (const row of rows) {
           drawText(ui, row.label, page.x + 2, page.y + y, {

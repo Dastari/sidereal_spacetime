@@ -175,6 +175,13 @@ it("says why the server refused", async () => {
     tone: "danger",
   });
 });
+it("offers for resale only what this shop deals in", () => {
+  const carried = { ownResaleOffers: [{ itemId: "gun", credits: 288n }] };
+  world("weapons", carried);
+  expect(windows.read().resale).toHaveLength(1);
+  world("armour", carried);
+  expect(windows.read().resale).toEqual([]);
+});
 it("offers for resale only what is still carried", async () => {
   const w = world("weapons", {
     ownResaleOffers: [
