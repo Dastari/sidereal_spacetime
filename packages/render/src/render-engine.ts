@@ -1,5 +1,6 @@
 import { Engine } from "@babylonjs/core/Engines/engine";
 import type { AbstractEngine } from "@babylonjs/core/Engines/abstractEngine";
+import { Effect } from "@babylonjs/core/Materials/effect";
 import type { RenderBackend } from "./render-backend";
 import type { WebGPUFailureHandler } from "./webgpu-backend";
 
@@ -13,6 +14,10 @@ export async function chooseRenderEngine(
   requested: RenderBackend,
   factories: RenderEngineFactories,
 ) {
+  // Babylon throws a shader program away with its last user. Deck, flight and
+  // station order the lights of a mesh differently (pbr-light-budget.ts), so each
+  // way back compiled the same programs again. Keep them as long as the engine.
+  Effect.PersistentMode = true;
   if (requested === "webgl")
     return { engine: factories.webgl(), active: "webgl" as const };
   let reason = "WebGPU is unavailable in this browser. Using WebGL2.";
