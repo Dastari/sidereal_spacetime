@@ -3,6 +3,7 @@
  * where one stands up. Client and server ask the same questions here. Seats are
  * places on the loose furniture of the plan, never rows of their own.
  */
+import { insidePolygon } from "@sidereal/content/construction-grammar";
 import { STATION_SEATS, type SeatSpec } from "@sidereal/content/seating";
 import {
   canOccupyDeck,
@@ -41,6 +42,30 @@ interface Index {
   byId: Map<string, StationSeat>;
   cells: Map<string, StationSeat[]>;
 }
+/** Whether furniture stands right before a place, looking this way. */
+function facesCounter(
+  station: CompiledStation,
+  deck: number,
+  x: number,
+  y: number,
+  facing: number,
+) {
+  const blockers = station.decks.get(deck)?.blockers ?? [];
+  for (let d = 0.5; d < 1; d += 0.1) {
+    const at: [number, number] = [
+      x - Math.sin(facing) * d,
+      y + Math.cos(facing) * d,
+    ];
+    if (
+      blockers.some(
+        ({ polygon }) =>
+          insidePolygon(polygon, ...at) && !insidePolygon(polygon, x, y),
+      )
+    )
+      return true;
+  }
+  return false;
+}
 const indexes = new WeakMap<CompiledStation, Index>();
 
 function indexOf(station: CompiledStation): Index {
@@ -66,6 +91,13 @@ function indexOf(station: CompiledStation): Index {
           px + c * sx - s * sy,
           py + s * sx + c * sy,
         ]);
+        let facing = ((wing.angleDeg + turnDeg + faceDeg) * Math.PI) / 180;
+        if (
+          spec.turns &&
+          !facesCounter(station, room.deck, x, y, facing) &&
+          facesCounter(station, room.deck, x, y, facing + Math.PI)
+        )
+          facing += Math.PI;
         const seat: StationSeat = {
           id: `${roomId}/${piece}-${n}/${i + 1}`,
           room: roomId,
@@ -73,7 +105,7 @@ function indexOf(station: CompiledStation): Index {
           spec,
           x,
           y,
-          facing: ((wing.angleDeg + turnDeg + faceDeg) * Math.PI) / 180,
+          facing,
           heightM: pz + height,
         };
         index!.byId.set(seat.id, seat);

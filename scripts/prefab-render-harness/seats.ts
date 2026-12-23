@@ -292,7 +292,9 @@ async function main() {
         look = take.cam && { target: here, cam: take.cam };
         zoomTo(take.zoom ?? 1);
         world.update(stateOf(take, here, here.x, here.y, true));
-        await settle(n ? 5000 : 12000);
+        await settle(n ? 4000 : 12000);
+        // Drawing may be slow: the body still gets its two seconds to sit down.
+        for (let i = 0; i < 50; i++) tick(50);
         await shoot(clip, n);
       }
       return takes.length;

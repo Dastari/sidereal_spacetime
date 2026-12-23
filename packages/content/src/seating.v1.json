@@ -84,6 +84,7 @@
     "stool.bar": {
       "name": "Bar stool",
       "pose": "sit",
+      "turns": true,
       "height": 0.54,
       "front": 0.195,
       "rest": { "height": 0.2, "ahead": -0.03 },

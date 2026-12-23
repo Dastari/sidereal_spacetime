@@ -1,3 +1,4 @@
+import { insidePolygon } from "@sidereal/content/construction-grammar";
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import {
@@ -135,4 +136,25 @@ test("no seat is taken through a wall, from another deck or from afar", () => {
       ({ id }) => id === seat!.id,
     ).map(({ id }) => id),
   ).not.toContain(seat!.id);
+});
+
+test("turns a bar stool towards its bar", () => {
+  const stools = [...allStationSeats(keystone)].filter(
+    ({ spec }) => spec.turns,
+  );
+  expect(stools.length).toBeGreaterThan(20);
+  for (const { id, deck, x, y, facing } of stools) {
+    const ahead = [0.5, 0.6, 0.7, 0.8, 0.9].some((d) =>
+      keystone.decks
+        .get(deck)!
+        .blockers.some(({ polygon }) =>
+          insidePolygon(
+            polygon,
+            x - Math.sin(facing) * d,
+            y + Math.cos(facing) * d,
+          ),
+        ),
+    );
+    expect(ahead, id).toBe(true);
+  }
 });

@@ -28,6 +28,8 @@ export interface SeatSpec {
   /** From the middle of the lying body to that edge. */
   edge?: number;
   places: SeatPlace[];
+  /** Round, without a back: one sits towards the counter that is near it. */
+  turns?: true;
 }
 
 export const SEATING_STANDARD = { sit: file.sit, lie: file.lie } as unknown as {
