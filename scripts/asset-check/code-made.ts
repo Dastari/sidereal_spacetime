@@ -39,7 +39,7 @@ export const CODE_MADE = [
   ],
   [
     "ship-smoke",
-    "Smoke of damaged ships",
+    "Smoke of missiles and blasts",
     "packages/render/src/ship-smoke.ts",
     "space fights",
   ],
