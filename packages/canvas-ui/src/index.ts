@@ -1259,6 +1259,7 @@ export function createGameUI(
     if (networkInfo.draw() || flightInfo.draw(state)) return;
     if (tactical.draw(state)) return;
     const { framed, edge } = bearings();
+    const berth = dockingState();
     if (overlay && !menu && !inventory?.isOpen())
       drawEnvelope(
         ui,
@@ -1266,6 +1267,8 @@ export function createGameUI(
         state.shipHud?.fire?.missile,
         framed.map((m) => reticleLayout(ui.width, ui.height, m.frame, 2).box),
         [...instruments, ...edge.map(markerBounds)],
+        // On the way to a berth and at it the docking panel has the word.
+        !berth?.berthId || berth.phase === "hold",
       );
     for (const marker of framed) drawTargetReticle(ui, marker, marker.frame);
     for (const marker of edge) drawMarker(ui, marker, marker.x, marker.y);
@@ -1737,9 +1740,9 @@ export function createGameUI(
         },
       );
     }
-    const berth = dockingState();
+    let berthPanel: Rect | undefined;
     if (berth && actions.docking && topHud.bottom + 180 < status.y)
-      docking.draw(
+      berthPanel = docking.draw(
         ui,
         {
           x: 12,
@@ -2112,11 +2115,12 @@ export function createGameUI(
           ...(lock ? [airlock] : []),
           ...(payload ? [payload] : []),
           ...(destinationPanel ? [destinationPanel] : []),
+          ...(berthPanel ? [berthPanel] : []),
         ]
       : [];
-    // The markers above were placed around the panels of the last frame.
+    // The markers and the aim readout above were placed around the panels of the last frame.
     if (
-      edge.length &&
+      (edge.length || overlay) &&
       placed !== String(instruments.map((r) => Object.values(r)))
     )
       ui.invalidate();
