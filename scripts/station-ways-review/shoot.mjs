@@ -2,7 +2,9 @@
  *
  *   node scripts/station-ways-review/shoot.mjs --out=DIR [--name=walk] [--query=view=watcher]
  *     [--size=1280x720] [--fps=20] [--from=0] [--to=40] [--stills=1,5.5,9] [--outside=x,y,halfHeight] [--budget=600]
- *     [--landings=ID,ID or all] one picture before each way down, from the deck above
+ *     [--landings=ID,ID or all] one picture before each way down, from the deck above;
+ *     [--off=6] with the person that many metres away from it
+ *     [--at=deck,x,y] one picture with the person at that place
  *
  * The page advances by exact steps, so a slow computer films the same walk. */
 import { execFileSync, spawn } from "node:child_process";
@@ -33,7 +35,8 @@ const out = flags.out ?? "output/station-ways",
   [width, height] = (flags.size ?? "1280x720").split("x").map(Number);
 const base = `http://127.0.0.1:${port}/index.html`,
   frames = `${out}/${name}-frames`;
-mkdirSync(stills || flags.landings ? out : frames, { recursive: true });
+const standing = flags.landings ?? flags.at;
+mkdirSync(stills || standing ? out : frames, { recursive: true });
 let server;
 if (!(await up(base))) {
   server = spawn(
@@ -92,7 +95,7 @@ try {
     mobile: false,
   });
   await send("Page.navigate", {
-    url: `${base}?${flags.query ?? ""}${flags.landings ? "&stand" : ""}`,
+    url: `${base}?${flags.query ?? ""}${standing ? "&stand" : ""}`,
   });
   for (
     const start = Date.now();
@@ -112,10 +115,13 @@ try {
     });
     writeFileSync(file, Buffer.from(data, "base64"));
   };
-  if (flags.landings) {
-    const wanted = flags.landings.split(",");
+  if (standing) {
+    const wanted = flags.landings?.split(",") ?? ["at"],
+      [deck, x, y] = (flags.at ?? "").split(",").map(Number);
     let time = 0.1;
-    for (const { id, deck, x, y } of await evaluate("review.landings()")) {
+    for (const { id, deck, x, y } of flags.at
+      ? [{ id: "at", deck, x, y }]
+      : await evaluate(`review.landings(${flags.off ?? ""})`)) {
       if (flags.landings !== "all" && !wanted.some((w) => id.startsWith(w)))
         continue;
       await evaluate(`review.stand(${deck},${x},${y})`);
@@ -126,7 +132,7 @@ try {
       console.log(id, "draws", await evaluate("review.draws()"));
     }
   }
-  for (let i = 1; !flags.landings && i / fps <= to; i++) {
+  for (let i = 1; !standing && i / fps <= to; i++) {
     if (spent() > budget) {
       console.log("Out of time after", i / fps, "seconds of the walk");
       break;
@@ -167,7 +173,7 @@ try {
   await sleep(200);
   rmSync(profile, { recursive: true, force: true });
 }
-if (!stills && !flags.landings) {
+if (!stills && !standing) {
   execFileSync("ffmpeg", [
     "-v",
     "error",
