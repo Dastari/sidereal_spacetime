@@ -527,6 +527,7 @@ function bindRealWorldHooks(f: ReturnType<typeof fixture>) {
   db.authSession = table("connectionId", { by_owner: "owner" });
   db.connectionPresence = table("connectionId");
   db.inputControl = table("characterId");
+  db.inputControlCursor = table("connectionId");
   db.retiredIdentity = table("source");
   db.couchSeat = table("characterId");
   db.station = table("shipId");

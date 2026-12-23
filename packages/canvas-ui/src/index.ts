@@ -160,7 +160,7 @@ export type { CombatHitFeedback, VitalsFeedback } from "./combat-feedback";
 import { cargoReload, type RearmIntent } from "./ship-rearm";
 import { actionBarRect, playerStatusRect, contextHudRects } from "./action-bar";
 import { drawEffectStatus, type EffectStatus } from "./effect-status";
-import { drawMedkitHud, medkitPanel } from "./medkit-hud";
+import { drawMedkitHud, medkitName, medkitPanel } from "./medkit-hud";
 import {
   drawHudStatus,
   drawShipActions,
@@ -1674,6 +1674,7 @@ export function createGameUI(
     if (medkit)
       drawMedkitHud(ui, weapon, state.inventory?.medkit, {
         cancel: actions.cancelMedkit,
+        name: medkitName(state.inventory),
       });
     else if (showCombat && state.combat) {
       const r = weapon;

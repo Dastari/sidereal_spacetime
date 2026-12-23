@@ -205,7 +205,7 @@ describe("crew voxel items r001", () => {
   });
 
   it("derives every grid footprint from the voxel bounds (8 voxels per cell)", () => {
-    for (const item of CREW_ITEMS)
+    for (const item of CREW_ITEM_CATALOG.items)
       expect(item.grid, item.id).toEqual(
         crewItemGridFootprint(item.sizeVoxels),
       );

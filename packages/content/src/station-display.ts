@@ -1,4 +1,5 @@
-import { inventoryDefinition, handheldGridIconUrl } from "./inventory";
+import { inventoryDefinition } from "./inventory";
+import { itemModel } from "./item-models";
 
 export const fixtures = {
   case: { name: "Display case", capacity: 3 },
@@ -31,12 +32,13 @@ export const samples = [
   "scanner",
   "beam-rifle",
 ].map((definition, i) => {
-  const { width, height, name } = inventoryDefinition(definition);
+  const d = inventoryDefinition(definition);
+  const { width, height, name } = d;
   return {
     id: "sample-" + i,
     definition,
     name,
-    icon: handheldGridIconUrl(definition),
+    icon: itemModel(d)!.icon!,
     long: Math.max(width, height) >= 3,
   };
 });

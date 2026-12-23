@@ -156,7 +156,7 @@ const receipt = (id: string) => ({
   operationId: `op-${++operation}`,
 });
 function stand(id: string, { at }: { at: readonly number[] }, off = 1.2) {
-  // Whichever side of the crate is free of walls and other crates.
+  // Whichever side of the case is free of walls and furniture.
   db.character.id.update({
     ...db.character.id.find(id),
     localX: at[0],
@@ -216,7 +216,7 @@ beforeEach(() => {
   person(1);
 });
 
-test("a crate gives a test copy again and again, and one of a kind only once", () => {
+test("a case gives a test copy again and again, and one of a kind only once", () => {
   take("c1", "carbine");
   const [gun] = items("c1");
   expect(gun).toMatchObject({ definitionId: "carbine", equipmentSlot: "hand" });
@@ -261,7 +261,7 @@ test("everything in the catalogue can be taken by an empty-handed player", () =>
   expect(heavy.every((id) => id.startsWith("ship-ammo-"))).toBe(true);
 });
 
-test("only from the crate in reach, and only what is in it", () => {
+test("only from the case in reach, and only what is in it", () => {
   const crate = crateWith("carbine");
   ctx.sender = owner(1);
   db.character.id.update({
