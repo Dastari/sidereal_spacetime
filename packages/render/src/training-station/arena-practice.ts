@@ -1,3 +1,4 @@
+import { factionUnique } from "@sidereal/content/faction-uniques";
 import { crewItem } from "@sidereal/content/crew-items";
 import {
   inventoryDefinition,
@@ -23,8 +24,11 @@ function occupied(x: number, y: number, crew: Point) {
   );
 }
 
-// Keep the original inventory IDs even where two loadouts share one crew model.
-const ids = Object.keys(LAB_WEAPONS).filter((id) => LAB_WEAPONS[id].reloadMs);
+// Keep the original inventory IDs even where two loadouts share one crew model. Faction Uniques are
+// not handed out here.
+const ids = Object.keys(LAB_WEAPONS).filter(
+  (id) => LAB_WEAPONS[id].reloadMs && !factionUnique(id),
+);
 export const practiceItems: ReadonlyMap<string, InventoryDefinition> = new Map(
   ids.map((id) => [id, inventoryDefinition(id)]),
 );

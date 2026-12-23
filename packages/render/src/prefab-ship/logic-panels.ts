@@ -182,6 +182,7 @@ export function createLogicPanels(
   const bodies: { mesh: Mesh; button: boolean }[] = [];
   const lightMeshes = new Map<string, Mesh>();
   let disposed = false;
+  let visible: ((x: number, y: number) => boolean) | undefined;
   const finish = (mesh: Mesh) => {
     mesh.parent = parent;
     mesh.isPickable = false;
@@ -200,7 +201,15 @@ export function createLogicPanels(
 
   function rebuild(nowMs: number) {
     const shown = panels.filter(
-      (p) => view === "deck" || p.side === "exterior",
+      (p) =>
+        (view === "deck" || p.side === "exterior") &&
+        (!visible ||
+          p.side === "exterior" ||
+          // The button belongs to the room its face looks into.
+          visible(
+            p.surface[0] + p.normal[0] * 0.3,
+            p.surface[1] + p.normal[1] * 0.3,
+          )),
     );
     const body: number[] = [];
     const pressedBody: number[] = [];
@@ -253,6 +262,12 @@ export function createLogicPanels(
     setView(next: "deck" | "flight") {
       if (next === view) return;
       view = next;
+      rebuild(Date.now());
+    },
+    /** Which cabin buttons a visitor may see (ship-local metres); all of them when absent. */
+    setShown(next: typeof visible) {
+      if (!next && !visible) return;
+      visible = next;
       rebuild(Date.now());
     },
     /** Light and press state by button device id (from `visible_ship_logic`). */

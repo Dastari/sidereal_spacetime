@@ -95,7 +95,6 @@ export const PROBLEMS = {
   "too-many": "Too many belts meet here. Use a splitter, a merger or a sorter.",
   "no-inlet": "Nothing here can take another belt.",
   "no-outlet": "Nothing here can feed another belt.",
-  manual: "Small machines are loaded by hand and have no belt ports.",
   fluid: "Fluids and gases need pipes, not belts.",
   route: "No route fits. Clear some space or drag through a different side.",
 } as const;
@@ -489,7 +488,7 @@ export class FloorIndex {
 
 /** Unjoined belt ends and near misses, in words for the player. */
 export type Notice = {
-  code: "open" | "head-on" | "side-on" | "passes-over" | "wall" | "manual";
+  code: "open" | "head-on" | "side-on" | "passes-over" | "wall";
   message: string;
   owner: string;
   port: string;
@@ -498,10 +497,6 @@ export type Notice = {
 };
 export function connectionNotices(index: FloorIndex): Notice[] {
   const notices: Notice[] = [];
-  const manual = new Map<string, string>();
-  for (const m of index.layout.machines)
-    if (m.size === "sm")
-      for (const c of machineCells(m)) manual.set(spot(c.x, c.y), m.id);
   for (const p of index.layout.pieces) {
     const ports = piecePorts(p);
     // A splitter may leave a side unused.
@@ -523,10 +518,6 @@ export function connectionNotices(index: FloorIndex): Notice[] {
       if (index.wall(s.fx, s.fy)) {
         code = "wall";
         message = "A wall separates these belts.";
-      } else if (manual.has(spot(x, y)) && !s.level) {
-        code = "manual";
-        message = PROBLEMS.manual;
-        id = manual.get(spot(x, y));
       } else if (opposite) {
         code = "head-on";
         message = "These belts run into each other. Turn one around.";
@@ -850,10 +841,6 @@ export function planRun(
     problems,
     lengthM: 0,
   });
-  const smallMachine = (e: RunEnd) => {
-    const block = index.block(e.x, e.y);
-    return layout.machines.some((m) => m.id === block?.id && m.size === "sm");
-  };
   const portsOf = (id: string) => {
     const machine = layout.machines.find((m) => m.id === id);
     if (machine) return machinePorts(machine) ?? [];
@@ -911,7 +898,6 @@ export function planRun(
       }
     else return fail(problem("no-outlet", from, startPiece.id));
   } else if (startBlock) {
-    if (smallMachine(from)) return fail(problem("manual", from, startBlock.id));
     const open = portsOf(startBlock.id).filter(
       (p) => p.direction === "out" && !index.mate(p),
     );
@@ -967,7 +953,6 @@ export function planRun(
     }
     if (!goals.size) return fail(problem("no-inlet", to, endPiece.id));
   } else if (endBlock) {
-    if (smallMachine(to)) return fail(problem("manual", to, endBlock.id));
     const open = portsOf(endBlock.id).filter(
       (p) => p.direction === "in" && !index.mate(p),
     );

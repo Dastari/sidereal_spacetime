@@ -8,6 +8,7 @@ import {
   CREW_PACK_MOUNTS,
   CREW_PACK_SIDES_IN_USE,
 } from "@sidereal/content/crew-pack-mounts";
+import { ARSENAL_PARTS } from "@sidereal/content/crew-arsenal";
 import { CREW_STUDY, crewStudyUrl } from "@sidereal/content/crew-study";
 import "@babylonjs/loaders/glTF";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -47,6 +48,8 @@ const usual = new Set(
 
 const packs = Object.entries(CREW_STUDY.parts)
   .filter(([, part]) => part.slot === "back")
+  // A pack that a faction issues is the model of a released one.
+  .filter(([id]) => !ARSENAL_PARTS[id]?.issue)
   .map(([id]) => id);
 
 it("has a measured side for every pack, and no others", () => {

@@ -1,3 +1,4 @@
+import { downloads } from "@sidereal/render/asset-downloads";
 import { uiTheme } from "@sidereal/ui/theme";
 import {
   drawRepairStock,
@@ -383,7 +384,7 @@ function requestIcon(ui: CanvasUI, key: string) {
         ui.invalidate();
       }, wait * 1000);
     };
-    bitmap.src = key;
+    bitmap.src = downloads.address(key);
     cache.set(key, bitmap);
   }
   return bitmap;

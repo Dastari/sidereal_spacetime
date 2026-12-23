@@ -1,6 +1,6 @@
 """Render the inventory icons of the repair bench parts from the r002 item models.
 
-  blender -b --factory-startup -t 2 --python-exit-code 1 -P scripts/art_library/industry/part_icons.py
+  blender -b --factory-startup -t 2 --python-exit-code 1 -P scripts/art_library/industry/part_icons.py [-- names]
 
 Same lights, colours and orthographic camera as the crew item icons (crew_items/grid_icons.py), seen
 a little more from above because most parts are flat. The models are proposals: an icon does not
@@ -26,6 +26,8 @@ SIZE = 128
 PARTS = {
     "drone-frame": 0, "flight-controller": 0, "microdrive": 0, "weld-head": 45,
     "battery-cell": 0, "alloy-sheet": 0, "pressure-seal": 0, "patch-kit": 0,
+    # Goods of production lines (#565).
+    "iron-ore": 0, "iron-ingot": 0,
 }
 
 
@@ -59,5 +61,6 @@ def draw(name, roll):
 for existing in list(bpy.data.objects):
     bpy.data.objects.remove(existing, do_unlink=True)
 os.makedirs(OUT, exist_ok=True)
-for part, angle in PARTS.items():
-    draw(part, angle)
+only = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else list(PARTS)
+for part in only:
+    draw(part, PARTS[part])

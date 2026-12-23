@@ -571,7 +571,8 @@ describe("tractor-beam world authority", () => {
     const crate = db.shipCargoContainer.id.find("crate-1");
     expect(crate).toMatchObject({
       x: 6,
-      y: 3,
+      y: 3.5,
+      baseZM: 0,
       quarterTurns: 1,
       revision: 2n,
     });

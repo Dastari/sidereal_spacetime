@@ -658,7 +658,9 @@ export function createFeelPlayer(
     // Brake jets lean back from the muzzle.
     if (f.sideM) sideways(f.sideM, 0.03, 0.35);
     if (f.gap) sideways(f.gap.lengthM, f.gap.backM, 0);
-    if (f.shape === "burst") {
+    if (f.shape === "glow") {
+      // A silencer: the glow below is all there is.
+    } else if (f.shape === "burst") {
       light(Shape.Flame, {
         ...shared,
         hot: 1,
@@ -730,20 +732,21 @@ export function createFeelPlayer(
       hot: ballistic ? 0.25 : 0,
       size: f.sizeM * (ballistic ? 2.1 : 2.4) * dim,
       life: f.lifeS * 1.25,
-      power: 0.55,
+      power: f.shape === "glow" ? 0.35 : 0.55,
     });
-    add(Shape.Pool, white, {
-      x: anchor.x + anchor.dx * f.sizeM,
-      y: deck + 0.02,
-      z: anchor.z + anchor.dz * f.sizeM,
-      ay: 1,
-      size: f.pool.radiusM,
-      life: f.lifeS * 1.6,
-      fade: Fade.Quick,
-      power: f.pool.power * dim,
-      bright: true,
-      pool: 1,
-    });
+    if (f.pool.power)
+      add(Shape.Pool, white, {
+        x: anchor.x + anchor.dx * f.sizeM,
+        y: deck + 0.02,
+        z: anchor.z + anchor.dz * f.sizeM,
+        ay: 1,
+        size: f.pool.radiusM,
+        life: f.lifeS * 1.6,
+        fade: Fade.Quick,
+        power: f.pool.power * dim,
+        bright: true,
+        pool: 1,
+      });
     const { smoke } = s.feel;
     for (let i = some(smoke.wisps); i > 0; i--)
       add(

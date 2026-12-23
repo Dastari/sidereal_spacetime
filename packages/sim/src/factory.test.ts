@@ -120,7 +120,7 @@ test("pipes, belts and gantries are typed and capped before any stock moves", ()
   }
 });
 
-test("a small furnace has one stack each way, no conveyor access in either direction", () => {
+test("a small furnace has one stack each way and takes one belt each way", () => {
   const a = machine("iron-ore"),
     b = machine("iron-ingot");
   const taps = { a: tap(), b: tap() };
@@ -131,9 +131,17 @@ test("a small furnace has one stack each way, no conveyor access in either direc
   for (const size of ["md", "sm"] as const) {
     a.size = size;
     b.size = size === "sm" ? "md" : "sm";
-    expect(() => tick([link])).toThrow("Missing transport port");
-    expect(a.output["iron-ore"]).toBe(10);
+    a.output = { "iron-ore": 10 };
+    b.input = {};
+    tick([link]);
+    expect(b.input["iron-ore"]).toBe(4);
+    // There is no second belt on a small machine.
+    if (size === "sm")
+      expect(() => tick([{ ...link, fromLane: 1 }])).toThrow(
+        "Missing transport port",
+      );
   }
+  a.size = "md";
   b.size = "sm";
   b.input = { "iron-ore": 20, "nickel-ore": 1 };
   expect(() => tick()).toThrow("one stack");
@@ -232,7 +240,7 @@ function risersFor(
     }));
 }
 
-test("SM enforces manual-only stacks for fluids too, avoids empty staged leaks, and unloads cleanly", () => {
+test("SM has no pipes for fluids, avoids empty staged leaks, and unloads cleanly", () => {
   const gasMine = machine("hydrogen-gas");
   const refinery = machine("liquid-hydrogen");
   const fluidLink: Link = {

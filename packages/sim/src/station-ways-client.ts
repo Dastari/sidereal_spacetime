@@ -3,7 +3,10 @@ import type { StationGateState } from "./station-checkpoint";
 import { withBerthPassages, type BerthPassages } from "./station-berth-floor";
 import { stationDoorFraction, type StationDoorState } from "./station-door";
 import type { StationLiftPhase, StationLiftState } from "./station-lift";
-import type { CompiledStation } from "./station-structure";
+import {
+  withStationObstacles,
+  type CompiledStation,
+} from "./station-structure";
 import { stationDeckFrame } from "./station-walk";
 import { senseStationDoors, type StationLive } from "./station-ways";
 import {
@@ -201,6 +204,7 @@ const LAG_S = 1.5;
 /** The predicted feet of the player's own body: deck, height and link where the
  * body is drawn, not where the server saw it last. Going up a stair changes the
  * deck in the middle of a step; neither the height nor the prediction notices. */
+export type StationStanding = Parameters<typeof withStationObstacles>[1];
 export function createStationFooting() {
   let place = "",
     deck = 0,
@@ -210,6 +214,7 @@ export function createStationFooting() {
         key: string;
         live: StationLive["door"];
         berths?: BerthPassages;
+        standing?: StationStanding;
         until: number;
         frame: DeckCollisionFrame;
       }
@@ -251,6 +256,8 @@ export function createStationFooting() {
       seconds: number,
       /** Collars and ships in the bays; the same object while nothing changes. */
       berths?: BerthPassages,
+      /** Things on the floor that are not in the plan. */
+      standing?: StationStanding,
     ): DeckCollisionFrame | undefined {
       clock += seconds;
       const key = `${stationId}:${deck}`;
@@ -258,17 +265,19 @@ export function createStationFooting() {
         kept?.key === key &&
         kept.live === live.door &&
         kept.berths === berths &&
+        kept.standing === standing &&
         clock < kept.until
       )
         return kept.frame;
+      const ways = withBerthPassages(
+        stationWaysPassages(station, live, live.openRows, now),
+        berths,
+      );
       const frame = stationDeckFrame(
         station,
         stationId,
         deck,
-        withBerthPassages(
-          stationWaysPassages(station, live, live.openRows, now),
-          berths,
-        ),
+        standing ? withStationObstacles(ways, standing) : ways,
       );
       if (!frame) return undefined;
       // Leaves may be moving while a row exists; without rows nothing moves.
@@ -282,6 +291,7 @@ export function createStationFooting() {
         key,
         live: live.door,
         berths,
+        standing,
         until: moving ? clock + 0.05 : Infinity,
         frame,
       };

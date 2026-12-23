@@ -1,5 +1,10 @@
+import { FACTION_UNIQUES, factionUniqueReload } from "./faction-uniques";
 import { LEGENDARY_GUNS, legendaryGunReload } from "./legendary-guns";
-import { MILITARY_GUNS, militaryGunReload } from "./military-guns";
+import {
+  MILITARY_GUNS,
+  militaryGunReload,
+  type GunItem,
+} from "./military-guns";
 import type { WeaponDamage, WeaponFamily } from "./weapon-feel";
 
 /** Families that have a recorded suppressed shot. */
@@ -36,6 +41,15 @@ export type WeaponSound = {
 
 const CYLINDER = new Set(["mandrel-ballistic", "barbican-ballistic"]);
 
+/** The sound of one shot, quiet when the gun is silenced. No quiet machine gun has been recorded yet. */
+const shotOf = ({ fxProfile, silenced }: GunItem): WeaponSound =>
+  silenced && fxProfile !== "ballistic.heavy-gun"
+    ? {
+        profile: fxProfile as `ballistic.${SuppressedFamily}`,
+        suppressed: true,
+      }
+    : { profile: fxProfile! };
+
 /** Every weapon in `LAB_WEAPONS` has a row; `weapon-sound-events.test.ts` fails without one. */
 export const WEAPON_SOUNDS: Readonly<Record<string, WeaponSound>> = {
   "compact-pistol": { profile: "ballistic.pistol" },
@@ -68,19 +82,24 @@ export const WEAPON_SOUNDS: Readonly<Record<string, WeaponSound>> = {
     LEGENDARY_GUNS.map((g): [string, WeaponSound] => [
       g.id,
       g.fxProfile
-        ? { profile: g.fxProfile, reload: legendaryGunReload(g.id) }
+        ? { ...shotOf(g), reload: legendaryGunReload(g.id) }
         : { profile: "laser.melee" },
     ]),
+  ),
+  ...Object.fromEntries(
+    FACTION_UNIQUES.map((g): [string, WeaponSound] => {
+      const own = {
+        reload: factionUniqueReload(g),
+        ...(CYLINDER.has(`${g.chassis}-ballistic`) &&
+          g.fxProfile!.startsWith("ballistic") && { cylinder: true as const }),
+      };
+      return [g.id, { ...own, ...shotOf(g) }];
+    }),
   ),
   "legend-hr12-bailiff": {
     profile: "ballistic.heavy-pistol",
     reload: legendaryGunReload("legend-hr12-bailiff"),
     cylinder: true,
-  },
-  "legend-sx5-stillwater": {
-    profile: "ballistic.smg",
-    reload: legendaryGunReload("legend-sx5-stillwater"),
-    suppressed: true,
   },
 };
 
