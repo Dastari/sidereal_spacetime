@@ -9,7 +9,9 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 
 /** The nine paint slots of the station kit, in palette order, then the
- * two lamp colours dimmed: vertex colour does not dim a glowing surface. */
+ * two lamp colours dimmed: vertex colour does not dim a glowing surface. Last
+ * the light of plasma, the same for every faction. A place in this list is a
+ * column of the paint table that model files name, so add only at its end. */
 export const STATION_SLOTS = [
   "primary",
   "secondary",
@@ -24,6 +26,7 @@ export const STATION_SLOTS = [
   "emit_a_low",
   "emit_b_mid",
   "emit_b_low",
+  "emit_c",
 ] as const;
 export type StationSlot = (typeof STATION_SLOTS)[number];
 export type Point3 = [number, number, number];

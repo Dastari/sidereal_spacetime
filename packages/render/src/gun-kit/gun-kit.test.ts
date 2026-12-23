@@ -9,13 +9,18 @@ import "@babylonjs/loaders/glTF/2.0";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { weaponCycle } from "@sidereal/sim/ship-defense";
 import { afterAll, describe, expect, it } from "vitest";
+import { ENERGY_COLOR } from "@sidereal/content/weapon-feel";
+import type { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
+import { STATION_SLOTS } from "../station/geometry";
 import {
   createGunMaterials,
+  GUN_STATES,
   gunKitIds,
   gunKitPiece,
   gunMuzzles,
   loadGunKitPiece,
   turretFor,
+  type GunState,
 } from ".";
 import { firedMuzzles } from "../ship-activation";
 
@@ -243,4 +248,29 @@ it("lights the lamps of each state from one table", () => {
     materials.of("idle").albedoTexture,
   );
   materials.dispose();
+});
+
+it("shows plasma in the colour of its shots, whatever the faction", () => {
+  const texel = (factionId: string, state: GunState) => {
+    const materials = createGunMaterials(scene, factionId),
+      table = (materials.of(state).emissiveTexture as RawTexture)._texture!
+        ._bufferView as Uint8Array,
+      at = STATION_SLOTS.indexOf("emit_c") * 4,
+      out = [...table.slice(at, at + 3)];
+    materials.dispose();
+    return out;
+  };
+  const light = texel("federation", "tracking"),
+    [r, g, b] = [1, 3, 5].map((at) =>
+      parseInt(ENERGY_COLOR.plasma.slice(at, at + 2), 16),
+    ) as [number, number, number];
+  expect(light[1]! / light[0]!).toBeCloseTo(g / r, 1);
+  expect(light[2]! / light[0]!).toBeCloseTo(b / r, 1);
+  for (const faction of ["riftjack", "aurelian", "industrial"])
+    expect(texel(faction, "tracking")).toEqual(light);
+  // Brighter from state to state, and dark without power.
+  const strength = GUN_STATES.map((state) => texel("federation", state)[0]!);
+  expect(strength[0]).toBeLessThan(strength[1]!);
+  expect(strength[1]).toBeLessThan(strength[2]!);
+  expect(texel("federation", "off")).toEqual([0, 0, 0]);
 });
