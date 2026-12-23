@@ -1,5 +1,11 @@
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
+import { Effect } from "@babylonjs/core/Materials/effect";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Scene } from "@babylonjs/core/scene";
 import { chooseRenderEngine, createRenderEngine } from "./render-engine";
 import {
@@ -157,4 +163,40 @@ test("createRenderEngine defaults preserveDrawingBuffer to false and allows expl
   expect(
     seenOptions.every((opts) => opts?.preserveDrawingBuffer === true),
   ).toBe(true);
+});
+
+afterEach(() => {
+  Effect.PersistentMode = false;
+});
+test("a mesh that gets its material back finds the shader program it had", async () => {
+  const { engine } = await chooseRenderEngine("webgl", {
+      webgl: () => new NullEngine(),
+      webgpu: async () => undefined,
+    }),
+    scene = new Scene(engine!),
+    wall = CreateBox("wall", {}, scene),
+    plain = new StandardMaterial("plain", scene),
+    cabinLit = new StandardMaterial("cabin lit", scene);
+  plain.disableLighting = true;
+  new FreeCamera("camera", new Vector3(0, 0, -5), scene);
+  new HemisphericLight("sun", Vector3.Up(), scene);
+  const draw = async (material: StandardMaterial) => {
+    wall.material = material;
+    // A program that is let go leaves after a timer and the end of a frame.
+    for (let i = 0; i < 3; i++) {
+      engine!.beginFrame();
+      scene.render();
+      engine!.endFrame();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    return wall.subMeshes[0]!.effect;
+  };
+  const flight = await draw(plain),
+    deck = await draw(cabinLit);
+  expect(deck).toBeTruthy();
+  expect(flight).not.toBe(deck);
+  expect(await draw(plain)).toBe(flight);
+  expect(await draw(cabinLit)).toBe(deck);
+  scene.dispose();
+  engine!.dispose();
 });

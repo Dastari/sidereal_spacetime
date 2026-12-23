@@ -80,6 +80,65 @@ it("bakes local lamp colour and static foot contacts without new lights, meshes,
   engine.dispose();
 });
 
+it("lights a fitting the same way when it shares its mesh with a machine", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  try {
+    const source = fixtures(scene);
+    const desk = [1.7, 0.1875, 0, 1.9, 0.1875, 0, 1.7, 0.98, 0.2],
+      machine = [0.3, 0.1875, 0, 0.5, 0.1875, 0, 0.3, 0.98, 0.2];
+    const room = () => [
+      source(
+        "floor.square.plate",
+        "floor",
+        "deck",
+        [0, 0.1875, 0, 1.8, 0.1875, 0, 5, 0.1875, 0],
+      ),
+      source(
+        "wall.straight.a",
+        "wall",
+        "emit_b",
+        [1.6, 1.25, 0, 1.8, 1.25, 0, 1.7, 1.3, 0],
+      ),
+    ];
+    const own = source("prop.props_quarters.desk_set", "equipment", "primary", [
+      ...desk,
+    ]);
+    const alone = [...room(), own];
+    bakeOrbitalDeckLighting(alone, "federation");
+
+    const shared = source("engine.pod", "equipment", "primary", [
+      ...machine,
+      ...desk,
+    ]);
+    shared.setIndices([0, 1, 2, 3, 4, 5]);
+    shared.metadata.authoredStudy.placementRanges.push({
+      role: "equipment",
+      piece: "prop.props_quarters.desk_set",
+      object: "prop.props_quarters.desk_set",
+      indexStart: 3,
+      indexCount: 3,
+    });
+    const together = [...room(), shared];
+    bakeOrbitalDeckLighting(together, "federation");
+
+    const colours = Array.from(shared.getVerticesData("color")!);
+    // The machine keeps its own look, the desk is lit as if it stood alone.
+    expect(colours.slice(0, 12)).toEqual(Array(12).fill(1));
+    expect(colours.slice(12)).toEqual(
+      Array.from(own.getVerticesData("color")!),
+    );
+    expect(colours[12]).not.toBe(1);
+    // Its foot also darkens the floor, as it does in a mesh of its own.
+    expect(together[0].getVerticesData("color")).toEqual(
+      alone[0].getVerticesData("color"),
+    );
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
 it("shades opposite contacts up to the cabinet top and preserves the exposed bevels", () => {
   const engine = new NullEngine(),
     scene = new Scene(engine);
