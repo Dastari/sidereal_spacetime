@@ -34609,24 +34609,6 @@
     ]
   },
   {
-    "id": "factory/conveyor/r001/stock-1",
-    "name": "Belt goods 1",
-    "group": "Interiors",
-    "category": "Conveyors",
-    "path": "/assets/factory/conveyor/r001/stock-1.glb",
-    "triangles": 32240,
-    "materials": ["stock"]
-  },
-  {
-    "id": "factory/conveyor/r001/stock-2",
-    "name": "Belt goods 2",
-    "group": "Interiors",
-    "category": "Conveyors",
-    "path": "/assets/factory/conveyor/r001/stock-2.glb",
-    "triangles": 31720,
-    "materials": ["stock"]
-  },
-  {
     "id": "factory/conveyor/r002/pieces",
     "name": "Belt pieces",
     "group": "Interiors",
@@ -34644,6 +34626,24 @@
       "rubber",
       "trim"
     ]
+  },
+  {
+    "id": "factory/conveyor/r002/stock-1",
+    "name": "Belt goods 1",
+    "group": "Interiors",
+    "category": "Conveyors",
+    "path": "/assets/factory/conveyor/r002/stock-1.glb",
+    "triangles": 32240,
+    "materials": ["stock"]
+  },
+  {
+    "id": "factory/conveyor/r002/stock-2",
+    "name": "Belt goods 2",
+    "group": "Interiors",
+    "category": "Conveyors",
+    "path": "/assets/factory/conveyor/r002/stock-2.glb",
+    "triangles": 31720,
+    "materials": ["stock"]
   },
   {
     "id": "factory/industry/r004/advanced_alloy_forge/federation-md",
