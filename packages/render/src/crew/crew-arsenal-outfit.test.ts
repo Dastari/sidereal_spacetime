@@ -15,6 +15,7 @@ import { CREW_STUDY, crewStudyUrl } from "@sidereal/content/crew-study";
 import { STARTER_CLOTHING } from "@sidereal/content/crew-study-equipment";
 import type { CrewAppearance } from "./appearance";
 import { createStudyCrewOutfit } from "./crew-study-outfit";
+import { PATTERN_ATTRIBUTE } from "../surface-pattern";
 import { createVoxelCrewVisual } from "./voxel-crew";
 
 const RUNTIME = fileURLToPath(
@@ -183,4 +184,21 @@ it("shows the armour's own cloth over basic clothing, which leaves the study arm
   expect(outfit.armour["legs-cloth"]).toBe("uniform.liner.common");
   await wear({ chest: "wardrobe-t2-chest", uniform });
   expect(outfit.armour["chest-cloth"]).toBeUndefined();
+}, 30_000);
+
+it("keeps the colours of an issued uniform, whatever the wearer chose", async () => {
+  const checked = () =>
+    crew.root
+      .getChildMeshes()
+      .filter(
+        (m) => m.isEnabled() && m.isVerticesDataPresent(PATTERN_ATTRIBUTE),
+      )
+      .map((m) => [...m.getVerticesData("color")!]);
+  await wear(worn("security.riot"));
+  const plain = checked();
+  expect(plain.length).toBeGreaterThan(0);
+  await wear(worn("security.riot"), { suit: "#ff0000", trim: "#00ff00" });
+  expect(checked()).toEqual(plain);
+  await wear(worn("sapper.uncommon"));
+  expect(checked()).toEqual([]);
 }, 30_000);

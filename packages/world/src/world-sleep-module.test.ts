@@ -9,6 +9,7 @@ import { FED_BASTION_PIN } from "./prefab-ship-pins";
 import { currentShipPower } from "./ship-power";
 import { hitDrone, spawnDrones } from "./drones";
 import { saveShipMotion } from "./ship-place";
+import { isWatch } from "./station-watch";
 import { placeOnStation, stepStationActor } from "./station-plan-host";
 import {
   callLift,
@@ -319,6 +320,7 @@ function stationWorld() {
 const LIFT = `${STATION}/l1-lift-2`,
   SLIDING = `${STATION}/atrium--lobby`;
 
+const inArena = (row: { arenaId: string }) => !isWatch(row.arenaId);
 function stationStory(awake: boolean) {
   const w = stationWorld(),
     { db } = w,
@@ -355,7 +357,10 @@ function stationStory(awake: boolean) {
   w.pass(1_500, true);
   w.as(3, (ctx) =>
     hitDrone(ctx, {
-      droneId: [...ctx.db.stationDrone.iter()].map(({ id }) => id).sort()[0]!,
+      droneId: [...ctx.db.stationDrone.iter()]
+        .filter(inArena)
+        .map(({ id }) => id)
+        .sort()[0]!,
       characterId: w.people[3]!.id,
       from: { x: 110, y: 47 },
       damage: 10_000,
@@ -396,12 +401,14 @@ function stationStory(awake: boolean) {
   expect(db.stationDoorState.id.find(SLIDING)).toBeFalsy();
   expect(db.stationDoorState.id.find(blastId)).toBeFalsy();
   expect(db.stationRoomFight.count()).toBe(0n);
-  expect(db.stationDrone.count()).toBe(3n);
+  // Three of the arena, and the two that the Watch keeps in Arrivals.
+  expect(db.stationDrone.count()).toBe(3n + 2n);
   w.logout();
   w.alone(61_200, awake);
   w.connect();
   look("connected after the drones went home");
-  expect(db.stationDrone.count() + db.droneArena.count()).toBe(0n);
+  expect([...db.stationDrone.iter()].filter(inArena)).toEqual([]);
+  expect([...db.droneArena.iter()].filter(inArena)).toEqual([]);
   w.enter();
   w.pass(500, true);
   look("in the game");
@@ -491,16 +498,23 @@ describe("a world with nobody online (#501)", () => {
         const all = everything(w);
         return Object.fromEntries(
           Object.entries(all).filter(([name]) =>
-            /^(station|drone|arena|character)/.test(name),
+            /^(station|drone|arena|character|watch)/.test(name),
           ),
         );
       };
       const quiet = () => {
         w.pass(8_000, true);
-        const before = station();
+        // Some of them can see into Arrivals, where the Watch flies its round.
+        const still = () => {
+          const all: Record<string, unknown> = station();
+          for (const name of ["stationDrone", "droneArena"])
+            all[name] = (all[name] as { arenaId: string }[]).filter(inArena);
+          return all;
+        };
+        const before = still();
         for (let i = 0; i < 40; i++) {
           w.stepWorldTicks(1);
-          expect(station()).toEqual(before);
+          expect(still()).toEqual(before);
         }
         return before;
       };

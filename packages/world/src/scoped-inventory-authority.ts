@@ -69,6 +69,7 @@ import { recordItemMove } from "./lifecycle";
 import { itemDefinitions } from "./item-definitions";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { requireGame } from "./auth";
+import { beforeCrateChange } from "./factory-lines";
 import { stationCargo } from "./station-visit";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -738,6 +739,8 @@ function executeScopedCargoTransfer(
   const pickedUp =
     !!aboard(request.sourceContainerId) &&
     !aboard(request.destinationContainerId);
+  // A line that fills or empties these crates counts up to now first.
+  beforeCrateChange(ctx, affectedRoots);
   const result = transferScopedCargo(repo, request, options);
   if (!result.ok) fail(result.error.code + ": " + result.error.message);
   // Throws propagate through the enclosing transaction, including its receipt.
@@ -787,6 +790,7 @@ function executeScopedEquip(ctx: Context, request: ScopedEquipIntent) {
         )
       : [],
   );
+  beforeCrateChange(ctx, affectedRoots);
   const result = equipScopedCargo(repo, request);
   if (!result.ok) fail(result.error.code + ": " + result.error.message);
   if (!result.replay) {

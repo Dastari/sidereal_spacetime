@@ -22,6 +22,7 @@ import {
 import { ARSENAL_PARTS } from "@sidereal/content/crew-arsenal";
 import { flowingHair } from "./crew-hair-motion";
 import { createArmorMotion } from "./crew-armor-motion";
+import { paintCheckBand } from "./crew-check-band";
 import {
   acceptsBones,
   createVisorMotion,
@@ -166,6 +167,9 @@ export function garmentPalette(
   if (id === "headwear.medic_helmet") {
     palette.emit = appearance.light ?? "#3376ad";
   }
+  // An issued uniform says who somebody works for, so the wearer's own colours do not reach it.
+  if (ARSENAL_PARTS[id]?.issue)
+    Object.assign(palette, ARSENAL_PARTS[id].palette);
   if (CREW_STUDY.parts[id]?.ownGlow) {
     const { emit, emit_b } = CREW_STUDY.parts[id].palette;
     if (emit) palette.emit = emit;
@@ -363,6 +367,7 @@ export function createStudyCrewOutfit(
           swatches.forEach((paint) => paint(palette));
         const initial = garmentPalette(appearance, request.id, request.palette);
         repaint(initial);
+        paintCheckBand(request.id, meshes);
         const unattach = crew.attachPart(container);
         const registry = studyMaterials(
           container.materials,

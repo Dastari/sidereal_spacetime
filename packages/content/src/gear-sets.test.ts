@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { factionUnique, UNIQUE_FACTIONS } from "./faction-uniques";
 import { INVENTORY_DEFINITIONS } from "./inventory";
 import {
   ARMOURY_ENTRIES,
@@ -39,6 +40,17 @@ describe("armoury", () => {
         look.entries.length,
       );
     }
+  });
+  it("names the faction of its Uniques, eight each", () => {
+    const count = new Map<string, number>();
+    for (const { faction, entries } of armouryLooks()) {
+      expect(faction).toBe(factionUnique(entries[0]!.id)?.faction);
+      if (faction) count.set(faction, (count.get(faction) ?? 0) + 1);
+    }
+    expect([...count.keys()].sort()).toEqual(
+      Object.keys(UNIQUE_FACTIONS).sort(),
+    );
+    expect(new Set(count.values())).toEqual(new Set([8]));
   });
   it("keeps the pieces of a set together, one per slot", () => {
     for (const set of GEAR_SETS) {

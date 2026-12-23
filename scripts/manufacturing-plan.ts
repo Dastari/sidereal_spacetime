@@ -1,8 +1,9 @@
-import { SHIP_THEME_IDS } from "@sidereal/content/ship-prefab";
 import {
+  FACTORY_THEMES,
   MACHINE_CLIPS,
   MACHINE_SIZES,
   machineLayout,
+  machineModelPath,
   FACTORY_PROFILES,
   transportFor,
 } from "@sidereal/content/factory";
@@ -43,15 +44,14 @@ if (!target) {
                 : {}),
               clips: MACHINE_CLIPS,
               models: Object.fromEntries(
-                SHIP_THEME_IDS.map((theme) => [
+                FACTORY_THEMES.map((theme) => [
                   theme,
-                  "assets/art-library/industry/r004/" +
-                    id +
-                    "/" +
-                    theme +
-                    "-" +
-                    size +
-                    ".glb",
+                  "assets/art-library/" +
+                    machineModelPath(
+                      id as keyof typeof FACTORY_PROFILES,
+                      theme,
+                      size,
+                    ),
                 ]),
               ),
             })),

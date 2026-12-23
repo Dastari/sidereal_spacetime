@@ -1,3 +1,4 @@
+import type { StationFurnish } from "@sidereal/content/station-furnish";
 import { neonStrokes } from "@sidereal/content/station-neon-strokes";
 import type {
   StationFixture,
@@ -109,6 +110,84 @@ export interface SignShadow {
   deck: number;
   rect: StationRect;
 }
+
+/** Height of the frame around a lift or hoist, and of a flight of stairs. */
+const LIFT_M = 3.4,
+  FLIGHT_M = 4;
+/** Things away from the middle of the picture lean outwards, more the higher. */
+const LEAN = 0.2;
+
+export interface TallShadow extends SignShadow {
+  /** Behind a lift or stairs. */
+  link: boolean;
+  /** Behind a counter or case, not higher than a person's chest. */
+  low: boolean;
+}
+
+/** Furniture lower than this hides hardly a strip of floor. */
+const LOW_M = 0.7;
+
+/**
+ * Floor behind lifts, stairs going up, kiosks and furniture. Words keep off it
+ * if they find another place, and off that behind a lift or stair above all:
+ * the rest moves out from behind a shelf as one walks.
+ */
+export function tallShadows(
+  plan: StationPlan,
+  furnish?: StationFurnish,
+): TallShadow[] {
+  const out: TallShadow[] = [];
+  const add = (
+    { id, wing, deck }: { id: string; wing: string; deck: number },
+    [x0, , x1, y1]: readonly number[],
+    top: number,
+    link = false,
+  ) => {
+    // The frame of a lift is seen through at its sides.
+    const lean = link ? 0 : top * LEAN;
+    out.push({
+      link,
+      low: top < TALL_M,
+      sign: id,
+      wing,
+      deck,
+      rect: [x0 - lean, y1, x1 + lean, y1 + top * Math.SQRT2],
+    });
+  };
+  for (const { id, wing, kind, rect, stops } of plan.links) {
+    const top = Math.max(...stops.map(({ deck }) => deck));
+    for (const { deck } of stops)
+      if (kind !== "stair" || deck < top)
+        add(
+          { id, wing, deck },
+          rect,
+          kind === "stair" ? FLIGHT_M : LIFT_M,
+          true,
+        );
+  }
+  for (const f of plan.fixtures) {
+    const size = stationFixtureSize(f);
+    if (!size || size[2] < TALL_M || f.kind === "tree") continue;
+    const [w, d] =
+      Math.round(f.rotationDeg / 90) % 2 ? [size[1], size[0]] : size;
+    const [x, y] = f.at;
+    add(f, [x - w / 2, y - d / 2, x + w / 2, y + d / 2], size[2]);
+  }
+  for (const room of plan.rooms)
+    for (const [x, y, w, d, top, turnDeg = 0] of furnish?.blockers[room.id] ??
+      []) {
+      if (top < LOW_M) continue;
+      const turn = (turnDeg * Math.PI) / 180,
+        c = Math.abs(Math.cos(turn)),
+        n = Math.abs(Math.sin(turn)),
+        hw = (w * c + d * n) / 2,
+        hd = (w * n + d * c) / 2;
+      const rect = [x - hw, y - hd, x + hw, y + hd];
+      add({ ...room, id: `furniture/${room.id}` }, rect, top);
+    }
+  return out;
+}
+
 export function stationSignShadows(plan: StationPlan): SignShadow[] {
   const rooms = new Map(plan.rooms.map((r) => [r.id, r]));
   const out: SignShadow[] = [];

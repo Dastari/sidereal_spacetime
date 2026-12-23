@@ -1,0 +1,176 @@
+/**
+ * The Common Watch over real websockets (#490): two patrol drones fly their
+ * round in the Arrivals hall, leave a person with a gun in hand alone, warn
+ * after the first hit on one of them, and shoot back only after a second one.
+ */
+import assert from "node:assert/strict";
+import { DRONES } from "@sidereal/sim/drones";
+import { bearing } from "@sidereal/sim/station-arena";
+import { arm, subscribeArena } from "./drone-smoke";
+import { placeKeystone, stationPlayer } from "./station-smoke";
+import { tables } from "../packages/net/src/generated";
+
+type Client = Parameters<typeof stationPlayer>[0];
+type Wait = Parameters<typeof stationPlayer>[1];
+type Operator = Parameters<typeof placeKeystone>[0];
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export async function watchSmoke(
+  client: Client,
+  wait: Wait,
+  operator: Operator,
+  put: (characterId: string, x: number, y: number) => void,
+) {
+  const p = await stationPlayer(client, wait, "Watch Check");
+  try {
+    // Earlier steps moved the station to their own ships.
+    const ship = p.c.db.visibleShipMotion.shipId.find(p.actor().shipId)!;
+    placeKeystone(operator, ship, ship.systemId, [p.actor().id]);
+    await wait(() => p.c.db.visibleStations.count() === 1n, "station seen");
+    await subscribeArena(p, wait);
+    await arm(p, "carbine", wait);
+    const { stationId } = [...p.c.db.visibleStations.iter()][0]!;
+    await p.c.reducers.enterStation({ stationId });
+    await wait(() => p.actor().shipId === stationId, "aboard");
+    put(p.actor().id, 134, 115);
+    const drones = () => [...p.c.db.visibleDrones.iter()],
+      health = () => [...p.c.db.ownCharacterVitals.iter()][0]?.health ?? 0,
+      notice = () => drones()[0]?.notice;
+    await wait(() => drones().length === 2, "two drones on patrol");
+    for (const d of drones()) {
+      assert.equal(d.paint, "security");
+      assert.equal(d.signal, "patrol");
+    }
+    // By id: a busy computer steps the world late, so this waits for the way
+    // flown and not for a time. The simulation test checks the speed.
+    const from = new Map(drones().map((d) => [d.id, d] as const)),
+      since = Date.now();
+    await wait(
+      () =>
+        drones().some((d) => {
+          const old = from.get(d.id);
+          return old && Math.hypot(d.x - old.x, d.y - old.y) > 1;
+        }),
+      "the patrol moves",
+    );
+    const movedMs = Date.now() - since;
+    await sleep(1_000);
+    assert.equal(notice(), "", "a gun in hand is no attack");
+    const full = health();
+
+    /** Shoots at the nearest drone until this is so. */
+    const shoot = async (until: () => boolean, what: string) => {
+      const end = Date.now() + 15_000;
+      while (!until()) {
+        assert(Date.now() < end, what);
+        const [x, y] = p.at(),
+          away = (d: { x: number; y: number }) => Math.hypot(d.x - x, d.y - y),
+          target = drones()
+            .filter((d) => d.intent !== "dead")
+            .sort((a, b) => away(a) - away(b))[0],
+          weapon = [...p.c.db.ownCombat.iter()][0]!;
+        if (target)
+          await p.c.reducers
+            .fireWeaponAt({
+              itemId: weapon.weaponItemId,
+              expectedRevision: weapon.revision,
+              operationId: crypto.randomUUID(),
+              aimAngle: bearing(target.x - x, target.y - y),
+              aimDistance: away(target) + 1,
+              aimHeight: DRONES[target.droneType as keyof typeof DRONES].hoverM,
+            })
+            // Too soon after the last shot, or an old revision: try again.
+            .catch(() => {});
+        await sleep(100);
+      }
+    };
+    await shoot(() => notice() === "warned", "a warning after the first hit");
+    const warnedAt = Date.now();
+    await wait(
+      () => drones().every((d) => d.signal === "alarm"),
+      "both drones blink red and blue",
+    );
+    await sleep(3_000);
+    assert.equal(notice(), "warned");
+    assert.equal(health(), full, "nobody shoots after the first attack");
+    await sleep(Math.max(0, 4_500 - (Date.now() - warnedAt)));
+    await shoot(() => notice() === "answered", "an answer to the second hit");
+    let red = false;
+    await wait(() => {
+      // While a drone aims or fires its lamps are steady blue.
+      for (const d of drones())
+        if (["aim", "lock", "fire"].includes(d.intent) && d.signal !== "aim")
+          red = true;
+      return health() < full;
+    }, "the Watch shoots back");
+    assert(!red, "no blinking red on a drone that aims");
+    return {
+      warned: true,
+      answered: true,
+      movedMs,
+      health: health(),
+      parked: await parkSmoke(p, wait, operator, stationId),
+    };
+  } finally {
+    p.c.disconnect();
+  }
+}
+
+/** A patrol ship lies at a collar with its doors shut, and can be taken away. */
+async function parkSmoke(
+  p: Awaited<ReturnType<typeof stationPlayer>>,
+  wait: Wait,
+  operator: Operator,
+  stationId: string,
+) {
+  let ready = false;
+  p.c
+    .subscriptionBuilder()
+    .onApplied(() => (ready = true))
+    .subscribe([
+      tables.visibleShipDescriptions,
+      tables.visibleShipMotion,
+      tables.visibleStationBerths,
+    ]);
+  await wait(() => ready, "berths read");
+  const op = Date.now(),
+    park = (suffix: string, berthId: string) =>
+      operator(
+        "operator_park_watch_ship",
+        ...[
+          `watch-park-${suffix}-${op}`,
+          "cw.s.patrol",
+          stationId,
+          berthId,
+        ].map((v) => JSON.stringify(v)),
+      ),
+    ship = () =>
+      [...p.c.db.visibleShipDescriptions.iter()].find(
+        (d) => d.publishedExteriorAssetId === "prefab:cw.s.patrol",
+      );
+  park("a", "N3");
+  await wait(() => !!ship(), "the patrol ship is seen");
+  const { shipId } = ship()!,
+    motion = () =>
+      [...p.c.db.visibleShipMotion.iter()].find((m) => m.shipId === shipId),
+    berth = () =>
+      [...p.c.db.visibleStationBerths.iter()].find((b) => b.shipId === shipId);
+  await wait(() => berth()?.state === "docked", "it is at its berth");
+  assert.equal(berth()!.berthId, "N3");
+  await wait(() => !!motion(), "it has a place in space");
+  const { x, y } = motion()!;
+  await sleep(2_000);
+  assert(Math.hypot(motion()!.x - x, motion()!.y - y) < 0.01, "it is held");
+  assert.throws(
+    () => park("b", "N3"),
+    /Command failed/,
+    "a berth holds one ship",
+  );
+  operator(
+    "operator_remove_watch_ship",
+    JSON.stringify(`watch-gone-${op}`),
+    JSON.stringify(shipId),
+  );
+  await wait(() => !ship() && !berth(), "it is gone");
+  return true;
+}

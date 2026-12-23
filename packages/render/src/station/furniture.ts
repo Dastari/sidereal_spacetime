@@ -72,7 +72,9 @@ export function stationFurnitureSquares(
  * Lays the far version out at once, so the room knows its lamps; `finish` makes
  * a mesh, solid or see-through, once all lamps are known.
  */
-export function createStationFurniture(
+export function* createStationFurniture<T>(
+  /** Handed out at each pause, for a caller that works in small steps. */
+  pause: T,
   items: readonly StationFurnitureItem[],
   row: number,
   lampsOf: (geometry: StationGeometry) => void,
@@ -92,20 +94,36 @@ export function createStationFurniture(
     ],
     glow: glowOf(solid),
   });
-  const laid = stationFurnitureSquares(items).map((square) => {
+  const laid: {
+    box: Box;
+    items: StationFurnitureItem[];
+    far: ReturnType<typeof lay>;
+  }[] = [];
+  for (const square of stationFurnitureSquares(items)) {
     const far = lay(square.items, true);
     lampsOf(far.solid);
-    return { ...square, far };
-  });
-  return (): StationFurniture => {
-    const squares = laid.map(({ box, items: drawn, far }, i) => ({
-      box,
-      drawn,
-      name: `furniture:${i}`,
-      far: build(far, `furniture:${i}:far`),
-      near: undefined as ReturnType<typeof build> | undefined,
-      isNear: false,
-    }));
+    laid.push({ ...square, far });
+    yield pause;
+  }
+  return function* (): Generator<T, StationFurniture> {
+    const squares: {
+      box: Box;
+      drawn: StationFurnitureItem[];
+      name: string;
+      far: ReturnType<typeof build>;
+      near?: ReturnType<typeof build>;
+      isNear: boolean;
+    }[] = [];
+    for (const [i, { box, items: drawn, far }] of laid.entries()) {
+      squares.push({
+        box,
+        drawn,
+        name: `furniture:${i}`,
+        far: build(far, `furniture:${i}:far`),
+        isNear: false,
+      });
+      yield pause;
+    }
     return {
       glows: () =>
         squares.map(({ far, near, isNear }) => (isNear ? near! : far).glow),

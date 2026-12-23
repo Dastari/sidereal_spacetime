@@ -1,5 +1,4 @@
 import type { User } from "oidc-client-ts";
-import { tokenNeedsRefresh } from "@sidereal/net/connection-session";
 
 export function usableGameSession(user: User | null): user is User {
   return Boolean(user && !user.expired && user.id_token);
@@ -15,6 +14,9 @@ export async function refreshGameToken(
   currentToken?: string,
   nowMs: number = Date.now(),
 ): Promise<string | undefined> {
+  // With the network code of the game, which the sign-in screen does not need.
+  const { tokenNeedsRefresh } =
+    await import("@sidereal/net/connection-session");
   const existing = await manager.getUser();
   if (!existing) return undefined;
   if (

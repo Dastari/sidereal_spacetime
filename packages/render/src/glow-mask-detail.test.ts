@@ -220,6 +220,14 @@ test("masks appear whole and are thinned later; sources, small masks and hidden 
     camera.radius = 40;
     glow.update();
     expect(Array.from(first.getIndices()!)).toEqual(thin);
+    // Held for somebody who shortens the masks room by room: exact at once, at any distance.
+    glow.holdExact(true);
+    expect(first.getTotalIndices()).toBe(whole);
+    await pass(150);
+    expect(first.getTotalIndices()).toBe(whole);
+    glow.holdExact(false);
+    glow.update();
+    expect(Array.from(first.getIndices()!)).toEqual(thin);
     expect(scene.geometries.length).toBe(geometries);
     // Nothing is left behind when the masks go.
     glow.dispose();

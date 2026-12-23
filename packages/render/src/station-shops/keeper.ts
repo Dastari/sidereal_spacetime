@@ -28,7 +28,7 @@ const textureOf = (mesh: Mesh) =>
   mesh.material instanceof PBRMaterial ? mesh.material.albedoTexture : null;
 
 export function createShopKeepers(scene: Scene, finishes: Finishes) {
-  const owned: { dispose(): void }[] = [];
+  const owned = new Set<{ dispose(): void }>();
   let disposed = false;
 
   /** Clothes load and the pose settles while the scene draws; the half-dressed
@@ -70,8 +70,9 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
     skin.metallic = 0;
     skin.roughness = 0.8;
     skin.backFaceCulling = false;
+    let own: RawTexture | undefined;
     if (picture) {
-      const own = RawTexture.CreateRGBATexture(
+      own = RawTexture.CreateRGBATexture(
         picture.rgba,
         picture.size,
         picture.size,
@@ -82,12 +83,20 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
       );
       own.wrapU = own.wrapV = Texture.CLAMP_ADDRESSMODE;
       skin.albedoTexture = own;
-      owned.push(own);
+      owned.add(own);
     }
     copy.material = skin;
     copy.parent = node;
     dress(copy);
-    owned.push(skin);
+    owned.add(skin);
+    // The room of the shop can go long before the shops do.
+    copy.onDisposeObservable.addOnce(() => {
+      for (const thing of [skin, own]) {
+        if (!thing) continue;
+        thing.dispose();
+        owned.delete(thing);
+      }
+    });
   }
 
   // One body is dressed at a time: a shop full of figures must not stop a frame.

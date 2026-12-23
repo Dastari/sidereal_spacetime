@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { CREW_ITEMS } from "@sidereal/content/crew-items";
+import { FACTION_UNIQUES } from "@sidereal/content/faction-uniques";
 import { LEGENDARY_GUNS } from "@sidereal/content/legendary-guns";
 import {
   WEAPON_FEEL_IDS,
@@ -45,8 +46,10 @@ it.each(Object.keys(LAB_WEAPONS))(
     const profile = weaponProfileOf(id);
     const { key, damage, family, cylinder } = weaponSoundProfile(profile);
     const effect = weaponCalibre(id)!.effectKind;
-    // A legendary gun borrows the ammunition of a class, and may fire something else to the eye and ear.
-    const legend = LEGENDARY_GUNS.find((g) => g.id === id);
+    // A Unique gun borrows the ammunition of a class, and may fire something else to the eye and ear.
+    const legend = [...LEGENDARY_GUNS, ...FACTION_UNIQUES].find(
+      (g) => g.id === id,
+    );
     expect(damage, effect).toBe(
       legend
         ? (legend.fxProfile ?? "laser").split(".")[0]

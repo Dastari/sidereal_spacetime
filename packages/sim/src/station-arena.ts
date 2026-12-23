@@ -76,7 +76,26 @@ export function compileArena(plan: StationPlan, roomId: string): ArenaModel {
     .filter((f) => f.kind === "drone-pad")
     .map((f): StationPoint => [...f.at]);
   if (!pads.length) throw new Error(`Arena ${roomId} has no drone pad`);
-  const [x0, y0, x1, y1] = room.rect;
+  return droneFloor(
+    {
+      id: `${plan.id}@${plan.revision}:${roomId}`,
+      wing: room.wing,
+      deck: room.deck,
+      roomId,
+      rect: room.rect,
+    },
+    obstacles,
+    pads,
+  );
+}
+
+/** A floor drones can fly and shoot over: a rectangle with solid things in it. */
+export function droneFloor(
+  place: Pick<ArenaModel, "id" | "wing" | "deck" | "roomId" | "rect">,
+  obstacles: readonly ArenaObstacle[],
+  pads: readonly StationPoint[],
+): ArenaModel {
+  const [x0, y0, x1, y1] = place.rect;
   const corners: StationPoint[] = [
     [x0, y0],
     [x1, y0],
@@ -84,9 +103,9 @@ export function compileArena(plan: StationPlan, roomId: string): ArenaModel {
     [x0, y1],
   ];
   const beam: PrefabBeamModel = {
-    prefabId: plan.id,
+    prefabId: place.id,
     segments: corners.map((a, i) => ({
-      id: `${roomId}:${i}`,
+      id: `${place.roomId}:${i}`,
       kind: "wall",
       a,
       b: corners[(i + 1) % 4]!,
@@ -162,11 +181,7 @@ export function compileArena(plan: StationPlan, roomId: string): ArenaModel {
       });
     }
   return {
-    id: `${plan.id}@${plan.revision}:${roomId}`,
-    wing: room.wing,
-    deck: room.deck,
-    roomId,
-    rect: room.rect,
+    ...place,
     obstacles,
     pads,
     beam,

@@ -8,6 +8,7 @@ import { createGameAudio, normalizeMix } from "./game-audio";
 import { createWorldSound, playReload } from "./game-audio-events";
 import { weaponProfileOf } from "@sidereal/render/game-sound";
 import type { SceneState } from "@sidereal/render";
+import { FACTION_UNIQUES } from "@sidereal/content/faction-uniques";
 import { LAB_WEAPONS } from "@sidereal/content/weapons";
 
 const deck: SceneState = {
@@ -96,6 +97,12 @@ it("gives each gun with its own model the sound of its look, timed to its own re
     "legend-hr12-bailiff": ".cylinder",
     "legend-sx5-stillwater": ".quiet",
   };
+  // Faction Uniques follow the gun they are made from; Sable Crest is silenced, its machine gun not yet.
+  for (const g of FACTION_UNIQUES)
+    if (g.fxProfile!.startsWith("ballistic"))
+      extra[g.id] =
+        (g.faction === "covert" && g.hold !== "heavy-gun" ? ".quiet" : "") +
+        (extra[`${g.chassis}-ballistic`] ?? "");
   for (const g of GUN_ITEMS)
     expect(weaponProfileOf(g.id)).toBe(
       (g.fxProfile ?? "laser.melee") + (extra[g.id] ?? ""),

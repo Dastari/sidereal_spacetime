@@ -186,7 +186,7 @@ describe("joining", () => {
       ],
     });
     const codes = connectionNotices(new FloorIndex(layout)).map((n) => n.code);
-    for (const code of ["head-on", "side-on", "wall", "manual", "open"])
+    for (const code of ["head-on", "side-on", "wall", "open"])
       expect(codes).toContain(code);
   });
   test("machine and bin ports land on the grid in every quarter turn", () => {
@@ -387,7 +387,7 @@ describe("dragging", () => {
           y: 8.5,
           turns: 0,
         },
-        { id: "c", facility: "smelter", size: "sm", x: 4.5, y: 20, turns: 0 },
+        { id: "c", facility: "smelter", size: "sm", x: 4.5, y: 19.5, turns: 0 },
       ],
     });
     for (const m of layout.machines)
@@ -402,7 +402,15 @@ describe("dragging", () => {
       owner: "b",
       name: "solid_in",
     });
-    expect(run(layout, [5, 9], [4, 20]).problems[0].code).toBe("manual");
+    // A small machine has one belt each way, beside its hand slots.
+    const small = run(layout, [5, 9], [4, 19]);
+    expect(small.problems).toEqual([]);
+    expect(
+      new FloorIndex(small.layout).mate(piecePorts(small.pieces.at(-1)!)[1]),
+    ).toMatchObject({ owner: "c", name: "solid_in" });
+    expect(
+      run(small.layout, [12, 16], [4, 19]).problems.map((p) => p.code),
+    ).toEqual(["no-inlet"]);
     const boxed = floor({
       walls: ([0, 1, 2, 3] as const).map((side) => ({ x: 5, y: 5, side })),
       ceilingM: 1.2,
