@@ -8,6 +8,7 @@ import {
   priorOperation,
   requireShipOperator,
 } from "./ship-operator";
+import { shipMotionOf } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 export type CharacterRow = NonNullable<
@@ -166,7 +167,7 @@ export function boardPrefabShip(
 
   const boarded = ctx.db.character.id.find(actor.id);
   const ship = ctx.db.ship.id.find(shipId);
-  const motion = ctx.db.shipWorldMotion.shipId.find(shipId);
+  const motion = shipMotionOf(ctx.db, shipId);
   const location = ctx.db.constructionLocation.characterId.find(actor.id);
   const access = ctx.db.gameShipAccess.shipId.find(shipId);
   const owner = actor.owner.toHexString();

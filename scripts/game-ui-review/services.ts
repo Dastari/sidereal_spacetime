@@ -314,15 +314,17 @@ function systems(scene: string): Tables {
     })),
     visibleActuatorExhaust: [],
     ownShipCargoContainers: [
-      ["1", "Forward locker", 6, 4, 80],
-      ["2", "Main hold", 12, 8, 2400],
-    ].map(([id, label, gridWidth, gridHeight, maxMassKg]) => ({
+      ["1", "Forward locker", 6, 4, 80, 5, 1],
+      ["2", "Main hold", 12, 8, 2400, -3, 0],
+    ].map(([id, label, gridWidth, gridHeight, maxMassKg, x, y]) => ({
       shipId: "a",
       id,
       label,
       gridWidth,
       gridHeight,
       maxMassKg,
+      x,
+      y,
       deckId: "main",
     })),
   };

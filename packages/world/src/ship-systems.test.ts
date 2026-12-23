@@ -95,7 +95,7 @@ function fixture() {
     shipPowerClock: table("id"),
     shipSystemsDirty: table("shipId"),
     shipSystemsClock: table("id"),
-    simulationWindow: table("id"),
+    worldStep: table("id"),
     // Component damage also marks prefab flight dirty (FLIGHT-IFCS actuator supply); these ships
     // have no flight binding, so nothing is queued.
     constructionFlightBinding: table("shipId"),
@@ -108,8 +108,8 @@ function fixture() {
     };
     const result = stepShipSystems(ctx);
     // The world step stores its time after the systems step.
-    db.simulationWindow.id.delete(0);
-    db.simulationWindow.insert({
+    db.worldStep.id.delete(0);
+    db.worldStep.insert({
       id: 0,
       last: ctx.timestamp.microsSinceUnixEpoch,
     });

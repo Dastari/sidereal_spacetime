@@ -59,7 +59,7 @@ export function createOrbitalLighting(scene: Scene): { dispose(): void } {
     "environment",
   );
   const orion = new Texture(
-    "/assets/environment/orion-veil-v1.png",
+    "/assets/environment/orion-veil-v1.webp",
     scene,
     false,
     false,

@@ -20,6 +20,11 @@ export type EntryLayout = {
   /** Where the characters stand clear of the panels. */
   free: Rect;
 };
+export type EntryLoadingLayout = EntryLayout & {
+  /** Under the character: the bar, its lines and the buttons. */
+  progress: Rect;
+  compact: boolean;
+};
 
 /** Interface units per CSS pixel. The target is drawn for 1672 x 941. */
 export function entryScale(width: number, height: number) {
@@ -137,5 +142,30 @@ export function entryLayout(
     footer: { x: 0, y: h, w, h: 0 },
     region: { x: 0, y: 0, w, h: head + stage + 24 },
     free: { x: 0, y: head - 8, w, h: stage + 8 },
+  };
+}
+
+/** The way into the game: the character over the whole width, the bar below. */
+export function entryLoadingLayout(w: number, h: number): EntryLoadingLayout {
+  const l = entryLayout(w, h);
+  const compact = h < 560;
+  const height = compact ? 74 : 184;
+  const width = Math.min(compact ? 560 : 680, w - l.margin * 2);
+  const progress = {
+    x: (w - width) / 2,
+    y: h - height - (compact ? 6 : clamp(h * 0.03, 14, 40)),
+    w: width,
+    h: height,
+  };
+  const top = l.shape === "short" ? 26 : l.shape === "tall" ? 60 : 96;
+  const free = { x: 0, y: top, w, h: progress.y - top - 10 };
+  return {
+    ...l,
+    progress,
+    compact,
+    bar: { x: 0, y: progress.y, w, h: h - progress.y },
+    // The painting ends behind the bar, so the platform can stand above it.
+    region: { x: 0, y: 0, w, h: progress.y + (compact ? 6 : 30) },
+    free,
   };
 }

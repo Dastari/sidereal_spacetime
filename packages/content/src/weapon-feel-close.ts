@@ -60,6 +60,28 @@ export const BATON = {
   contactS: 0.18,
   impact: shock(0.22, 14),
 };
+/** The Shearline's lit edge: it cuts instead of shocking, at the moment the baton lands. */
+export const BLADE = {
+  ...BATON,
+  color: "#1fb6ff",
+  trailS: 0.26,
+  trailM: 0.085,
+  impact: {
+    ...shock(0.17, 22),
+    chips: 2,
+    markM: 0.13,
+    markS: 2.4,
+    pool: { radiusM: 0.8, power: 0.4 },
+  },
+};
+/** Swing of a melee weapon. */
+export const swingFeel = (itemId: string): SwingFeel | undefined =>
+  itemId === "baton"
+    ? BATON
+    : itemId === "legend-cb1-shearline"
+      ? BLADE
+      : undefined;
+export type SwingFeel = typeof BATON | typeof BLADE;
 export const GRENADE = {
   id: "close.grenade",
   /** The throwing arm; the charge itself leaves when the server says so. */

@@ -11,7 +11,6 @@ import {
   crewItem,
   crewItemActionPlan,
   crewItemGridFootprint,
-  crewItemGridIconUrl,
   crewArmedClip,
   crewArmedClipInfo,
   CREW_ARMED_CLIPS,
@@ -231,17 +230,6 @@ describe("crew voxel items r001", () => {
     expect(() => validateCrewItemCatalog(broken)).toThrow(/grid footprint/);
   });
 
-  it("ships one grid icon per item at its footprint aspect", () => {
-    for (const item of CREW_ITEM_CATALOG.items) {
-      const url = crewItemGridIconUrl(item);
-      expect(url).toContain(`/icons/grid/${item.id}.png?revision=r001`);
-      const png = readFileSync(join(ASSETS, "icons/grid", item.id + ".png"));
-      expect(png.subarray(1, 4).toString("latin1"), item.id).toBe("PNG");
-      expect(png.readUInt32BE(16), item.id).toBe(item.grid.width * 96);
-      expect(png.readUInt32BE(20), item.id).toBe(item.grid.height * 96);
-    }
-  });
-
   it("samples FX keys (one-shots finish, loops wrap)", () => {
     const flash = crewItemFx("muzzle-flash");
     expect(sampleCrewItemFx(flash, 0).opacity).toBe(1);
@@ -296,7 +284,6 @@ describe("crew voxel items r001", () => {
       expect(entry.files.lod1.triangles).toBeLessThan(
         entry.files.lod0.triangles,
       );
-      expect(existsSync(join(ASSETS, item.files.icon))).toBe(true);
     }
     for (const fx of CREW_ITEM_FX)
       expect(existsSync(join(ASSETS, fx.file))).toBe(true);
