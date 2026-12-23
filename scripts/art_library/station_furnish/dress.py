@@ -186,6 +186,16 @@ def arrive(room, mine, plan):
     return bad
 
 
+def chairs(placed, facts):
+    """Who sits on a desk chair looks at the desk. The chair looks to -Y at turn 0, as every piece."""
+    others = obstacles([q for q in placed if q[0] != "chair.desk"], facts)
+    for piece, x, y, _, turn, _ in placed:
+        if piece == "chair.desk":
+            ahead, behind = (any(hits(others, x + a, y + b) for a, b in (turned(0, -t / 10, turn + back) for t in range(4, 12))) for back in (0, 180))
+            if behind and not ahead:
+                yield f"a chair stands with its back to the desk at {x:.1f},{y:.1f}"
+
+
 def walk(room, boxes, uses):
     """Problems of a room for people on foot."""
     r = ROOMS[room]
@@ -358,7 +368,7 @@ def check(room, placed, facts):
                         for o in PLAN["doors"])
             if z < 0.3 and not open_:
                 uses.append((piece, u["kind"], x + ux, y + uy))
-    return bad + arrive(room, mine, plan) + walk(room, mine + plan, uses)
+    return bad + list(chairs(placed, facts)) + arrive(room, mine, plan) + walk(room, mine + plan, uses)
 
 
 def main():

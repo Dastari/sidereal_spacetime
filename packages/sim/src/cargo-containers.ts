@@ -34,6 +34,38 @@ export {
   isPlayerCargoSizeClass,
 } from "@sidereal/content/cargo-containers";
 
+/** `name` as it is, or with the first number that makes it different from every taken name. */
+export function freeCrateName(name: string, taken: ReadonlySet<string>) {
+  let free = name;
+  for (let n = 2; taken.has(free); n++) free = `${name} ${n}`;
+  return free;
+}
+/**
+ * What players call each crate. Two crates of one ship never share a name: of those with the same
+ * label the first by id keeps it, and the others get a number that no crate of the ship has yet.
+ */
+export function crateNames(
+  crates: Iterable<{
+    readonly id: string;
+    readonly shipId: string;
+    readonly label: string;
+  }>,
+): Map<string, string> {
+  const rows = [...crates].sort((a, b) => (a.id < b.id ? -1 : 1));
+  const key = (c: { shipId: string }, name: string) => c.shipId + "\n" + name;
+  const labels = new Set(rows.map((c) => key(c, c.label)));
+  const used = new Set<string>();
+  return new Map(
+    rows.map((c) => {
+      const label = key(c, c.label);
+      const name = used.has(label) ? freeCrateName(label, labels) : label;
+      used.add(name);
+      labels.add(name);
+      return [c.id, name.slice(c.shipId.length + 1)];
+    }),
+  );
+}
+
 export type CargoValidationErrorCode =
   | "invalid_size_class"
   | "invalid_rotation"

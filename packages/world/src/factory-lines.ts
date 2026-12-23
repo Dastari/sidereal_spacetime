@@ -23,16 +23,24 @@ import {
   TICK_MICROS,
   ticksBetween,
   ticksToRest,
-  type LineState,
+  type Finished,
   type LineStock,
 } from "@sidereal/sim/factory-line";
 import {
   LINE_CRATE,
+  machineGapM,
   lineDesign,
   lineLoadKw,
   lineObstacles,
   type LineDesign,
 } from "@sidereal/sim/factory-line-designs";
+import {
+  changeOrder,
+  startOrder,
+  type Returned,
+} from "@sidereal/sim/factory-orders";
+import { FIXTURE_REACH_M } from "@sidereal/sim/station-armoury";
+import { isInventoryItem } from "@sidereal/content/inventory";
 import { canOccupyDeck } from "@sidereal/sim/construction-collision";
 import { CARGO_STANDING_OFFSET_M } from "@sidereal/sim/cargo-containers";
 import { SCOPED_INVENTORY_LIMITS } from "@sidereal/sim/scoped-inventory";
@@ -60,6 +68,7 @@ import { resolveInteriorVisibility } from "./interior-visibility";
 import { prefabBindingOf } from "./combat-damage";
 import { stationLinePowered } from "./factory-station-power";
 import { wakeAt } from "./factory-timer";
+import { payBatches } from "./progression";
 import { stepStationPower } from "./station-power";
 import {
   stationPeople,
@@ -91,16 +100,6 @@ function itemsIn(ctx: Pick<Context, "db">, containerId: string) {
     .filter((item): item is NonNullable<typeof item> => !!item);
 }
 type Item = ReturnType<typeof itemsIn>[number];
-/** Goods that go through each crate: what it gives out, or what machines make.
- * No crate does both, and nothing else arrives; the tests of the designs hold
- * them to that. */
-function goodsOf({ plants, bins }: Pick<LineState, "plants" | "bins">) {
-  const made = [...new Set(Object.values(plants).map(({ target }) => target))];
-  return (storeId: string) => {
-    const lanes = bins[storeId]?.lanes;
-    return lanes ? [...new Set(lanes.flat())] : made;
-  };
-}
 function crateOf(ctx: Context, defs: Definitions, containerId: string) {
   const container = ctx.db.inventoryContainer.id.find(containerId);
   if (!container) throw new Error("Lost crate " + containerId);
@@ -137,8 +136,17 @@ function crateOf(ctx: Context, defs: Definitions, containerId: string) {
 }
 type Crate = ReturnType<typeof crateOf>;
 /** What a line may count on: its goods in the crate, and room for more. */
-function stockOf(crate: Crate, defs: Definitions, goods: readonly string[]) {
+function stockOf(
+  crate: Crate,
+  defs: Definitions,
+  goods: readonly string[],
+): LineStock[string] {
   const stock: Record<string, number> = {};
+  const other: Record<string, number> = {};
+  for (const { definitionId: id, quantity } of crate.items)
+    if (!goods.includes(id)) other[id] = (other[id] ?? 0) + (quantity ?? 1);
+  // A crate that nothing goes through.
+  if (!goods.length) return { stock, capacity: 0, other };
   let room = 0;
   for (const id of goods) {
     const { maxStack = 1 } = defs.preview(id);
@@ -153,7 +161,7 @@ function stockOf(crate: Crate, defs: Definitions, goods: readonly string[]) {
   room += Math.max(0, crate.free - (goods.length - 1)) * stack;
   room = Math.min(room, Math.floor(crate.spareKg / heavy + 1e-6));
   const total = Object.values(stock).reduce((sum, n) => sum + n, 0);
-  return { stock, capacity: total + Math.max(0, room) };
+  return { stock, capacity: total + Math.max(0, room), other };
 }
 /** Make the items in a crate agree with what the line did. No revision changes:
  * a person who moves a stack at the same time is checked against the items. */
@@ -231,26 +239,34 @@ function writeCrate(
 function openLine(ctx: Context, line: LineRow, run: RunRow) {
   const defs = itemDefinitions(ctx);
   const { layout } = layoutOf(line.layoutJson);
-  const goods = goodsOf(JSON.parse(run.stateJson));
   const stock: LineStock = {};
   const crates = new Map<string, Crate>();
   for (const { storeId, containerId } of ctx.db.factoryStore.by_line.filter(
     line.id,
-  )) {
-    const crate = crateOf(ctx, defs, containerId);
-    crates.set(storeId, crate);
-    stock[storeId] = stockOf(crate, defs, goods(storeId));
-  }
-  const floor = loadLine(catalog(), layout, run.stateJson, stock);
+  ))
+    crates.set(storeId, crateOf(ctx, defs, containerId));
+  const floor = loadLine(
+    catalog(),
+    layout,
+    run.stateJson,
+    (id, goods) => (stock[id] = stockOf(crates.get(id)!, defs, goods)),
+  );
   return { defs, floor, stock, crates };
 }
-const stockJson = ({ state }: Floor) =>
+const stockJson = ({ state }: Floor, before: LineStock) =>
   JSON.stringify(
     Object.fromEntries(
-      Object.entries(state.bins).map(([id, { stock, capacity }]) => [
-        id,
-        { stock, capacity },
-      ]),
+      Object.entries(state.bins).map(([id, { stock, capacity }]) => {
+        const { other = {} } = before[id]!;
+        return [
+          id,
+          {
+            stock,
+            capacity,
+            ...(Object.keys(other).length && { other }),
+          },
+        ];
+      }),
     ),
   );
 /** Power of the place now, or undefined while a ship works out its own. */
@@ -276,6 +292,7 @@ function syncLoad(ctx: Context, line: LineRow, on: boolean) {
 /** Run a floor from one moment to another. Power that came or went on the way
  * counts from its own moment on. What the step budget leaves stays for later. */
 function replay(floor: Floor, run: RunRow, now: bigint) {
+  const finished: (Finished & { fromMicros: bigint })[] = [];
   const turns = [...run.turns];
   let at = run.savedMicros;
   let budget = STEP_BUDGET;
@@ -283,11 +300,17 @@ function replay(floor: Floor, run: RunRow, now: bigint) {
     const [turn] = turns;
     const until = turn && turn.atMicros < now ? turn.atMicros : now;
     const ticks = ticksBetween(at, until);
+    const { tick } = floor.state;
     const done = advanceFloor(floor, ticks, { budget });
+    for (const batch of done.finished)
+      finished.push({
+        ...batch,
+        fromMicros: at + BigInt(batch.tick - tick) * TICK_MICROS,
+      });
     at += BigInt(done.ticks) * TICK_MICROS;
     budget -= done.steps;
-    if (done.ticks < ticks) return { at, turns, behind: true };
-    if (!turn) return { at, turns, behind: false };
+    if (done.ticks < ticks) return { at, turns, finished, behind: true };
+    if (!turn) return { at, turns, finished, behind: false };
     floor.state.powered = turn.on;
     turns.shift();
   }
@@ -322,7 +345,8 @@ export function settleLine(
   const { defs, floor, stock, crates } = open;
   for (const [id, crate] of crates)
     writeCrate(ctx, defs, crate, stock[id]!.stock, floor.state.bins[id]!.stock);
-  const { at, turns, behind } = done;
+  const { at, turns, finished, behind } = done;
+  payOrders(ctx, lineId, finished);
   let turned = turns.length < run.turns.length;
   if (!behind) {
     // The same already, unless a new plan put the room into another section.
@@ -334,7 +358,7 @@ export function settleLine(
   ctx.db.factoryRun.lineId.update({
     lineId,
     stateJson: saveLine(floor),
-    stockJson: stockJson(floor),
+    stockJson: stockJson(floor, stock),
     savedMicros: at,
     turns,
     restMicros: change || turned || behind ? 0n : run.restMicros,
@@ -393,6 +417,145 @@ export function beforeCrateChange(
   for (const lineId of lines) settleLine(ctx, lineId, () => {});
 }
 // ---------------------------------------------------------------------- people
+
+const HOUR_TICKS = 72_000;
+/** Pay whoever gave the orders for what was finished, in parts of an hour. */
+function payOrders(
+  ctx: Context,
+  lineId: string,
+  finished: ReturnType<typeof replay>["finished"],
+) {
+  if (!finished.length) return;
+  for (const machine of new Set(finished.map((batch) => batch.machine))) {
+    const order = ctx.db.factoryOrder.id.find(orderIdOf(lineId, machine));
+    if (!order) continue;
+    const parts = finished
+      .filter((batch) => batch.machine === machine)
+      .flatMap(({ fromMicros, every, count }) => {
+        const each = Math.max(1, Math.floor(HOUR_TICKS / (every || 1)));
+        return Array.from({ length: Math.ceil(count / each) }, (_, i) => ({
+          atMicros: fromMicros + BigInt(i * each * every) * TICK_MICROS,
+          count: Math.min(each, count - i * each),
+        }));
+      });
+    // A new order waits for the last batch, so all of these are of one product.
+    payBatches(
+      ctx,
+      order.characterId,
+      order.productId,
+      (catalog().get(order.productId)?.name ?? order.productId).toLowerCase(),
+      parts,
+      order.seenMicros,
+    );
+  }
+}
+const orderIdOf = (lineId: string, machineId: string) =>
+  `${lineId}#${machineId}`;
+/** The owner of a ship gives orders there, a tester on a station, until stations
+ * have staff. */
+const mayOrder = (
+  ctx: ViewContext,
+  line: Pick<LineRow, "deckId" | "instanceId">,
+) =>
+  readStationDeckId(line.deckId)
+    ? !!ctx.db.stationTester.owner.find(ctx.sender)
+    : ownedGameShipAccess(ctx, line.instanceId, line.deckId).useObjects;
+/** The line and machine that a person stands at and may command. */
+function commanded(
+  ctx: Context,
+  { lineId, machineId }: { lineId: string; machineId: string },
+) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  const line = [...linesInView(ctx)].find(({ id }) => id === lineId);
+  if (!actor || !line) return fail("You are not at this machine");
+  if (!mayOrder(ctx, line)) fail("Only the owner can give this machine orders");
+  const { layout } = layoutOf(line.layoutJson);
+  const gap = machineGapM(layout, machineId, [
+    actor.localX - line.x,
+    actor.localY - line.y,
+  ]);
+  // A step more than the client asks for: they may be walking.
+  if (gap > FIXTURE_REACH_M + 0.5) fail("Go to the machine first");
+  return { actor, line };
+}
+/** What a player can hold and a crate can take. */
+const isItem = isInventoryItem;
+
+/** Tell a machine what to make and how much; 0 batches is until it is stopped. */
+export function orderFactoryMachine(
+  ctx: Context,
+  args: {
+    lineId: string;
+    machineId: string;
+    productId: string;
+    batches: number;
+  },
+) {
+  const { lineId, machineId, productId, batches } = args;
+  const { actor } = commanded(ctx, args);
+  const floor = settleLine(ctx, lineId, (now) => {
+    let back: Returned;
+    try {
+      back = startOrder(now, machineId, productId, batches, isItem);
+    } catch (error) {
+      return fail(error instanceof Error ? error.message : String(error));
+    }
+    putBack(ctx, lineId, back);
+  });
+  if (!floor) fail("This line cannot go on");
+  // The crates again, with other goods in mind and with what came back.
+  settleLine(ctx, lineId, () => {});
+  const id = orderIdOf(lineId, machineId);
+  ctx.db.factoryOrder.id.delete(id);
+  ctx.db.factoryOrder.insert({
+    id,
+    lineId,
+    characterId: actor.id,
+    productId,
+    seenMicros: nowOf(ctx),
+  });
+}
+/** Goods that a new order has no use for go back into the crate they came from. */
+function putBack(ctx: Context, lineId: string, { store, goods }: Returned) {
+  const ids = Object.keys(goods);
+  if (!ids.length) return;
+  const row = [...ctx.db.factoryStore.by_line.filter(lineId)].find(
+    ({ storeId }) => storeId === store,
+  );
+  if (!row) return fail("Empty the machine and its belts first");
+  const defs = itemDefinitions(ctx);
+  const crate = crateOf(ctx, defs, row.containerId);
+  const { stock, capacity } = stockOf(crate, defs, ids);
+  const sum = (bill: Record<string, number>) =>
+    Object.values(bill).reduce((all, n) => all + n, 0);
+  if (sum(stock) + sum(goods) > capacity)
+    fail(
+      `Make room in the ${crate.container.name.toLowerCase()} first: ` +
+        ids
+          .map((id) => `${goods[id]} × ${defs.preview(id).name.toLowerCase()}`)
+          .join(" and ") +
+        " must go back into it",
+    );
+  writeCrate(ctx, defs, crate, {}, goods);
+}
+/** Pause, resume or stop the order of a machine. */
+export function changeFactoryOrder(
+  ctx: Context,
+  args: { lineId: string; machineId: string; change: string },
+) {
+  const { change } = args;
+  if (change !== "pause" && change !== "resume" && change !== "stop")
+    return fail("Unknown change");
+  commanded(ctx, args);
+  const floor = settleLine(ctx, args.lineId, (now) => {
+    try {
+      changeOrder(now, args.machineId, change);
+    } catch (error) {
+      fail(error instanceof Error ? error.message : String(error));
+    }
+  });
+  if (!floor) fail("This line cannot go on");
+}
 
 /** The middle of a line, which decides the room it is seen from. */
 function middleOf(line: LineRow) {
@@ -461,6 +624,7 @@ export function visibleFactoryLines(ctx: ViewContext) {
           ),
         ),
       ),
+      mayOrder: mayOrder(ctx, line),
     });
   }
   return out;
@@ -469,6 +633,7 @@ export function visibleFactoryLines(ctx: ViewContext) {
  * that has come to rest costs nothing. */
 export function lookAtFactory(ctx: Context) {
   for (const line of linesInView(ctx)) {
+    noteSeen(ctx, line.id);
     const run = ctx.db.factoryRun.lineId.find(line.id);
     if (!run || nowOf(ctx) - run.savedMicros < 1_000_000n) continue;
     const resting =
@@ -479,6 +644,21 @@ export function lookAtFactory(ctx: Context) {
     )
       continue;
     settleLine(ctx, line.id);
+  }
+}
+
+/** Whoever gave an order is paid for what it makes in the hours after they were
+ * last there. */
+const SEEN_STEP_MICROS = 600_000_000n;
+function noteSeen(ctx: Context, lineId: string) {
+  let me: string | undefined;
+  for (const order of [...ctx.db.factoryOrder.by_line.filter(lineId)]) {
+    if (nowOf(ctx) - order.seenMicros < SEEN_STEP_MICROS) continue;
+    me ??= activeCharacterFor(ctx.db, ctx.sender)?.id;
+    if (order.characterId !== me) continue;
+    // What was finished before this visit counts from the visit before it.
+    settleLine(ctx, lineId);
+    ctx.db.factoryOrder.id.update({ ...order, seenMicros: nowOf(ctx) });
   }
 }
 
@@ -756,6 +936,8 @@ export function removeFactoryLine(
     }
     const wake = db.factoryWake.lineId.find(args.lineId);
     if (wake) db.factoryWake.scheduledId.delete(wake.scheduledId);
+    for (const { id } of [...db.factoryOrder.by_line.filter(args.lineId)])
+      db.factoryOrder.id.delete(id);
     db.factoryRun.lineId.delete(args.lineId);
     db.factoryLoad.lineId.delete(args.lineId);
     if (aboard) markShipFlightDirty(ctx, line.instanceId);
@@ -804,6 +986,36 @@ export function supplyFactoryLine(
     });
     if (!floor) fail("No such line");
     return { added };
+  });
+}
+/** Who may use a crate of a line on a station. */
+export function setFactoryCratePolicy(
+  ctx: Context,
+  args: {
+    operationId: string;
+    lineId: string;
+    storeId: string;
+    policy: string;
+  },
+) {
+  record(ctx, args, "set-factory-crate-policy", () => {
+    const { policy } = args;
+    if (policy !== "read_only" && policy !== "staff_only" && policy !== "free")
+      return fail("Policy must be read_only, staff_only or free");
+    const store = [...ctx.db.factoryStore.by_line.filter(args.lineId)].find(
+      ({ storeId }) => storeId === args.storeId,
+    );
+    const old =
+      store &&
+      ctx.db.stationContainerPolicy.containerId.find(store.containerId);
+    if (!old) return fail("No such crate on a station");
+    ctx.db.stationContainerPolicy.containerId.update({
+      ...old,
+      transferPolicy: policy,
+      revision: old.revision + 1n,
+      updatedMicros: nowOf(ctx),
+    });
+    return { containerId: old.containerId, from: old.transferPolicy, policy };
   });
 }
 /** Break or repair a machine by hand, until shots can do it. */

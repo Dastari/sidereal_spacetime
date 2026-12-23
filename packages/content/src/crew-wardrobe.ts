@@ -48,6 +48,8 @@ export interface CrewWardrobeItem {
   study?: StudyWearable["study"];
   /** The crew piece whose protection this one has (`crew-arsenal.ts`). */
   comparable?: string;
+  /** The set that decides what a single piece does in vacuum, where it is not its own. */
+  ratedWith?: string;
   /** Basic clothing. It takes the wearer's colour scheme instead of colours of its own,
    * and role clothing shows over it. Looks only: no rule may read this. */
   plain?: boolean;
@@ -246,7 +248,7 @@ const EVA_RATINGS: ReadonlyMap<string, EvaRating> = (() => {
       })),
     );
   for (const item of CREW_WARDROBE) {
-    const key = item.set ?? item.id;
+    const key = item.ratedWith ?? item.set ?? item.id;
     const piece = {
       id: WARDROBE_DEFINITION_PREFIX + item.id,
       slot: item.slot,

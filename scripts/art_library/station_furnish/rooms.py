@@ -114,7 +114,7 @@ class Room:
             if t:
                 self.on(d, f"top.{i + 1}", t, 180)
         a = radians(turn)
-        self.put("chair.desk", x - 0.25 * cos(a) - 0.95 * sin(a), y - 0.25 * sin(a) + 0.95 * cos(a), turn + 180)
+        self.put("chair.desk", x - 0.25 * cos(a) - 0.95 * sin(a), y - 0.25 * sin(a) + 0.95 * cos(a), turn)
         return d
 
     def cafe(self, x, y, turn=0, chairs=4, dish=True):
@@ -140,7 +140,7 @@ class Room:
             t = 1 + 2 * i
             cx, cy = x + t * cos(a), y + t * sin(a)
             self.put("console.desk.2", cx, cy, turn)
-            self.put("chair.desk", cx - 1.15 * sin(a), cy + 1.15 * cos(a), turn + 180)
+            self.put("chair.desk", cx - 1.15 * sin(a), cy + 1.15 * cos(a), turn)
 
     def green(self, x, y, kind="plant.big", turn=0):
         self.on(self.put("planter.box.1", x, y), "plant.1", kind, turn)
@@ -198,7 +198,7 @@ def guns():
     r.on(run[0], "top.1", "top.terminal")
     r.on(run[1], "top.1", "top.monitor", 180)
     r.on(run[3], "top.1", "top.trays")
-    r.put("chair.desk", 11.9, 11.7, 200)
+    r.put("chair.desk", 11.9, 11.7, 20)
     # Show window: two lit stands, a suit, and green at both ends.
     for x, w in ((4.7, "meridian_laser_legendary"), (11.2, "causeway_ballistic")):
         r.goods(r.put("stand.plinth", x, 1.3, 180), [w])
@@ -250,8 +250,8 @@ def counter():
     r.on(run[2], "top.1", "top.lamp")
     r.on(run[3], "top.1", "top.monitor", 180)
     r.on(run[4], "top.1", "top.trays")
-    r.put("chair.desk", 6.6, 6.0, 180)
-    r.put("chair.desk", 9.6, 6.1, 160)
+    r.put("chair.desk", 6.6, 6.0, 0)
+    r.put("chair.desk", 9.6, 6.1, 340)
     r.north("slats.2", 9.3, 0.1)
     for x in (7.2, 16.0, 18.1):
         s = r.north("shelf.office", x, 0.45)
@@ -531,7 +531,7 @@ def inspect():
     d = r.put("desk.staff.l", 16.4, 5.2, 0)
     r.on(d, "top.1", "top.monitor", 180)
     r.on(d, "top.2", "top.trays")
-    r.put("chair.desk", 16.8, 5.7, 180)
+    r.put("chair.desk", 16.8, 5.7, 0)
     for i in range(3):
         r.east("locker.row.2", 1.6 + i * 2.05 if i < 1 else 7.6 + i * 2.05, 0.6)
     r.put("barrel.4", 1.6, 8.0)
@@ -560,7 +560,7 @@ def medical():
     run = r.along(["hero.end.l", "hero.mid.2", "hero.end.r"], 12.4, 8.2, 0, "medical")
     r.on(run[1], "top.1", "top.monitor", 180, "medical")
     r.on(run[0], "top.1", "top.trays")
-    r.put("chair.desk", 14.4, 9.2, 180)
+    r.put("chair.desk", 14.4, 9.2, 0)
     for i in range(3):
         r.east("cabinet.medical", 8.8 - i * 1.02, 0.5, "medical")
     r.seats(13.0, 2.0, 0, 2)
@@ -600,7 +600,7 @@ def office():
             d = r.put("desk.office", x, y)
             r.on(d, "top.1", "top.monitor", 180)
             r.on(d, "top.2", ("top.trays", "top.lamp", "top.tablet")[(row + col) % 3], 180)
-            r.put("chair.desk", x - 0.25, y + 0.95, 180 + 20 * ((row + col) % 3 - 1))
+            r.put("chair.desk", x - 0.25, y + 0.95, 20 * ((row + col) % 3 - 1))
         for x in (6.0, 14.0, 25.0):
             if row == 1:
                 r.green(x, y, "plant.big")
@@ -636,10 +636,10 @@ def traffic():
     r = Room("traffic", window=(12, 0, 32, 10))
     for x in (4.0, 6.0, 8.0, 15.0, 17.0, 19.0, 21.0, 23.0, 25.0, 27.0, 29.0, 36.0, 38.0, 40.0):
         r.put("console.desk.2", x, 7.4, 180)
-        r.put("chair.desk", x, 6.3, 0)
+        r.put("chair.desk", x, 6.3, 180)
     for x in (16.0, 18.0, 26.0, 28.0):
         r.put("console.desk.2", x, 3.6, 180)
-        r.put("chair.desk", x, 2.5, 0)
+        r.put("chair.desk", x, 2.5, 180)
     for x in (11.6, 32.4):
         r.hedge(x, 7.6, 90)
     r.green(22.0, 3.4)
