@@ -20,6 +20,7 @@ import {
   type FloorPrint,
 } from "./station-floor-signs";
 import { stationSignShadows, tallShadows } from "./station-sign-shadow";
+import { wallPrintsOf } from "./station-wall-signs";
 import { walkByFloor } from "./station-floor-walk";
 import { compileStation, stationFixtureSize } from "./station-structure";
 
@@ -60,7 +61,7 @@ it("lays few words behind lifts, stairs, kiosks and high furniture", () => {
         Math.abs(p.at[1] - (b + d) / 2) < (p.depth + d - b) / 2,
     );
   });
-  // Where a room has no other place; it was 60 before words kept off.
+  // Where a room has no other place; it was 80 before words kept off.
   expect(behind.length).toBeLessThanOrEqual(30);
 });
 
@@ -236,7 +237,13 @@ describe.each([
     const bare = plan.rooms
       .filter((r) => r.kind !== "void" && r.access === "public")
       .filter((r) => !named.has(r.id));
-    expect(bare.map((r) => r.id)).toEqual([]);
+    // All floor there lies behind the lift frames; the wall over them names it.
+    expect(bare.map((r) => r.id)).toEqual(floor === inPicture ? ["flift"] : []);
+    expect(
+      wallPrintsOf(plan, KEYSTONE_FURNISH).some(
+        (p) => p.room === "flift" && p.facing === 0 && !p.bare,
+      ),
+    ).toBe(true);
   });
 
   it("paints a shield at Security and a number at every stair and lift", () => {

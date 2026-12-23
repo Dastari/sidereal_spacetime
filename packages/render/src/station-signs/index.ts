@@ -265,8 +265,9 @@ export function createStationSigns(
           ],
           z:
             z +
+            // Seen from the side its top stays under the door's own plate.
             (side
-              ? 3.5
+              ? 3.4 - size
               : (low ? cutWallHeight + LOW_BOARD_M : NEON_BOARD.bottom) +
                 (NEON_BOARD.height - size) / 2 +
                 NEON_RAISE_M),

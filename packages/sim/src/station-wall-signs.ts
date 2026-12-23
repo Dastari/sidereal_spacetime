@@ -46,7 +46,7 @@ export const WALL_PRINT = {
 } as const;
 /** Lower edge of a print, of one high on the wall, and of the code alone there. */
 const PRINT_FOOT_M = 1.4,
-  HIGH_FOOT_M = 2.2,
+  HIGH_FOOT_M = 2.05,
   BARE_FOOT_M = 2.6;
 /** How much higher a thing hides for each metre it stands nearer to the camera. */
 const VIEW_RISE = Math.SQRT1_2;
