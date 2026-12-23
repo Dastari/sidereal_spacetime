@@ -139,14 +139,15 @@ export function overlayRevision(
 const meets = (a: Rect, b: Rect) =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 /** Put the aim readout beside the pointer, clear of what is already there: up
- * and to the right, else up and to the left, else at the nearest free place. */
+ * and to the right, else up and to the left, else at the nearest free place.
+ * Nothing when the view has no room for it. */
 export function placeReadout(
   pointer: P,
   size: { w: number; h: number },
   taken: readonly Rect[],
   width: number,
   height: number,
-): Rect {
+): Rect | undefined {
   const near = 18,
     gap = 6;
   const { w, h } = size;
@@ -169,32 +170,37 @@ export function placeReadout(
   }
   let best: Rect | undefined,
     least = Infinity;
-  for (const x of xs)
-    for (const y of ys) {
-      const far = Math.hypot(x + w / 2 - pointer.x, y + h / 2 - pointer.y);
-      const box = { x, y, w, h };
-      if (far < least && free(box)) {
-        best = box;
-        least = far;
+  const search = () => {
+    for (const x of xs)
+      for (const y of ys) {
+        const far = Math.hypot(x + w / 2 - pointer.x, y + h / 2 - pointer.y);
+        const box = { x, y, w, h };
+        if (far < least && free(box)) {
+          best = box;
+          least = far;
+        }
       }
-    }
-  return (
-    best ?? {
-      ...right,
-      x: Math.max(8, Math.min(width - w - 8, right.x)),
-      y: Math.max(8, Math.min(height - h - 8, above)),
-    }
-  );
+  };
+  search();
+  if (!best) {
+    // Along the edges of the view, as the last places.
+    xs.push(8, width - w - 8);
+    ys.push(8, height - h - 8);
+    search();
+  }
+  return best;
 }
 
 /** Captions move out of the way of the target frames in `framed`. The readout
- * also keeps clear of `occupied`: the panels and marks painted over this. */
+ * also keeps clear of `occupied`: the panels and marks painted over this. With
+ * `readout` false only the arc and the reticle show. */
 export function drawEnvelope(
   ui: CanvasUI,
   overlay: FireOverlay,
   missile: FireControl["missile"],
   framed: readonly Rect[] = [],
   occupied: readonly Rect[] = [],
+  readout = true,
 ) {
   const c = ui.ctx,
     w = ui.width,
@@ -291,6 +297,8 @@ export function drawEnvelope(
     c.setLineDash([]);
     c.globalAlpha = 1;
     drawReticle(ui, x(f.pointer), y(f.pointer), 14, "aim", tone);
+  }
+  if (readout && f.pointer && f.distance > 1) {
     const label =
       Math.round(f.distance) +
       " m · " +
@@ -315,12 +323,14 @@ export function drawEnvelope(
       w,
       h,
     );
-    drawPlate(ui, box, { accent: tone, passive: true });
-    drawText(ui, label, box.x + 12, box.y + 7, { size: 15, color: tone });
-    drawText(ui, reach, box.x + 12, box.y + 27, {
-      size: 13,
-      color: palette.muted,
-    });
+    if (box) {
+      drawPlate(ui, box, { accent: tone, passive: true });
+      drawText(ui, label, box.x + 12, box.y + 7, { size: 15, color: tone });
+      drawText(ui, reach, box.x + 12, box.y + 27, {
+        size: 13,
+        color: palette.muted,
+      });
+    }
   }
   c.setLineDash([]);
   c.globalAlpha = 1;
