@@ -501,6 +501,10 @@ async function main() {
                   characterId: "review",
                   definitionId: using,
                   startedMicros: uses,
+                  finishMicros:
+                    uses +
+                    BigInt({ "medkit-ampoule": 1, medkit: 2 }[using] ?? 3) *
+                      1_000_000n,
                 },
               ]
             : [],

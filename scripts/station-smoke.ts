@@ -11,6 +11,7 @@ import {
 } from "../packages/sim/src/station-structure";
 import { nextSequence } from "./native-starter-smoke";
 import { roundFurniture } from "./station-smoke-route";
+import { stationSeatSmoke } from "./station-seat-smoke";
 import { stationWaysSmoke } from "./station-ways-smoke";
 
 type Client = () => Promise<{ connection: DbConnection; token: string }>;
@@ -273,6 +274,7 @@ export async function stationSmoke(
       [b!.at()[0], wharf[1] + 2],
       [wharf[0], wharf[1] + 1.5],
     ]);
+    const seats = await stationSeatSmoke(a!, b!, wait);
     const ways = await stationWaysSmoke(a!, b!, stranger!, wait);
     for (const p of [a!, b!]) {
       await p.c.reducers.leaveStation({});
@@ -288,6 +290,7 @@ export async function stationSmoke(
       entered: 2,
       hiddenFromStrangers: true,
       doorHidesRoom: true,
+      ...seats,
       ...ways,
     };
   } finally {
