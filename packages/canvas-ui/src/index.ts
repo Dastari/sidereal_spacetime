@@ -126,6 +126,7 @@ import {
   visualStateEqual,
   type CanvasUIPaintMetrics,
 } from "./toolkit";
+import { sceneSurface } from "./scene-surface";
 import {
   airlockCountdown,
   drawAirlockStatus,
@@ -477,7 +478,7 @@ export function createGameUI(
   const liveSharedEntryActions = createLiveActionProxy(
     () => currentActions.sharedEntry,
   );
-  const ui = new CanvasUI(canvas, scene);
+  const ui = new CanvasUI(canvas, sceneSurface(scene));
   ui.reducedMotion = () => state.reducedMotion;
   const diagnostics = createDiagnosticsUI(
     ui,

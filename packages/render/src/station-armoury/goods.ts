@@ -283,24 +283,31 @@ export function attachStationArmoury(
 ) {
   let gone = false,
     loading: Promise<void> = Promise.resolve(),
-    meshes: Mesh[] | undefined,
+    models: ReturnType<typeof load> | undefined,
+    room: TransformNode | undefined,
+    meshes: Mesh[] = [],
     finishes: Record<Kind, PBRMaterial> | undefined;
+  const finish = () => {
+    if (finishes) return finishes;
+    const lit = new PBRMaterial("armoury-goods", scene),
+      glow = new PBRMaterial("armoury-goods-glow", scene);
+    lit.metallic = 0.25;
+    lit.roughness = 0.55;
+    setPbrLightBudget(lit, GAME_PBR_LIGHT_LIMIT);
+    glow.unlit = true;
+    return (finishes = { lit, glow });
+  };
   const stop = view.rooms.onVisible((rooms) => {
-    if (meshes || !rooms.has(ARMOURY_ROOM)) return;
+    if (!rooms.has(ARMOURY_ROOM)) return;
     const node = view.rooms.node(ARMOURY_ROOM);
-    if (!node) return;
+    // The room is released when the player is far away, and its goods with it.
+    if (!node || node === room) return;
+    room = node;
     meshes = [];
-    loading = load().then(
+    loading = (models ??= load()).then(
       (models) => {
-        if (gone) return;
-        const lit = new PBRMaterial("armoury-goods", scene),
-          glow = new PBRMaterial("armoury-goods-glow", scene);
-        lit.metallic = 0.25;
-        lit.roughness = 0.55;
-        setPbrLightBudget(lit, GAME_PBR_LIGHT_LIMIT);
-        glow.unlit = true;
-        finishes = { lit, glow };
-        meshes = drawArmouryGoods(scene, node, view.station, models, finishes);
+        if (gone || node !== room || node.isDisposed()) return;
+        meshes = drawArmouryGoods(scene, node, view.station, models, finish());
       },
       (error: unknown) => {
         // The cases stay empty; everything can still be taken.
@@ -314,7 +321,7 @@ export function attachStationArmoury(
     dispose() {
       gone = true;
       stop();
-      for (const mesh of meshes ?? []) mesh.dispose();
+      for (const mesh of meshes) mesh.dispose();
       finishes?.lit.dispose();
       finishes?.glow.dispose();
     },

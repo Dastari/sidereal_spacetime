@@ -3,6 +3,7 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Vector3, Matrix } from "@babylonjs/core/Maths/math.vector";
+import { sceneSurface } from "./scene-surface";
 import { CanvasUI } from "./toolkit";
 import { groundLootRevision } from "./ground-loot";
 afterEach(() => {
@@ -38,7 +39,7 @@ function fixture() {
     addEventListener() {},
     removeEventListener() {},
   } as unknown as HTMLCanvasElement;
-  const ui = new CanvasUI(canvas, scene);
+  const ui = new CanvasUI(canvas, sceneSurface(scene));
   let now = 1000;
   vi.spyOn(performance, "now").mockImplementation(() => now);
   return {

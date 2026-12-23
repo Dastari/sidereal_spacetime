@@ -144,7 +144,7 @@ test("the room draws them all in a few meshes, within its share of triangles", (
 
 test("the models are asked for once, when the room is first seen", async () => {
   const listeners = new Set<(rooms: ReadonlySet<string>) => void>();
-  const node = new TransformNode("armoury", scene);
+  let node = new TransformNode("armoury", scene);
   const load = vi.fn(async () => models);
   const armoury = attachStationArmoury(
     scene,
@@ -181,6 +181,15 @@ test("the models are asked for once, when the room is first seen", async () => {
   await vi.waitFor(() =>
     expect(meshes.filter((mesh) => !mesh.isReady(true))).toHaveLength(0),
   );
+  // The room is released when the player is far away. It comes back complete.
+  node.dispose();
+  node = new TransformNode("armoury", scene);
+  see("gunsmith");
+  expect(node.getChildMeshes()).toHaveLength(0);
+  see("armoury");
+  await armoury.ready();
+  expect(node.getChildMeshes()).toHaveLength(meshes.length);
+  expect(load).toHaveBeenCalledTimes(1);
   armoury.dispose();
   expect(node.getChildMeshes()).toHaveLength(0);
   expect(listeners.size).toBe(0);

@@ -15,6 +15,7 @@
     "./ship-systems": "./src/ship-systems.ts",
     "./entry": "./src/entry.ts",
     "./training": "./src/training.ts",
+    "./training-retry": "./src/training-retry.ts",
     "./service-window": "./src/service-window.ts",
     "./test-ui": "./src/kit/test-ui.ts",
     "./medkit-hud": "./src/medkit-hud.ts",

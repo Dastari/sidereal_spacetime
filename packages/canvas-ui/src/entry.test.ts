@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   createCanvasEntryUI,
+  loadCharacterParts,
   NEW_CHARACTER,
   type CharacterEntry,
   type EntryActions,
@@ -9,6 +10,7 @@ import {
 } from "./entry";
 import type { Rect } from "./layout";
 
+beforeAll(loadCharacterParts);
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
