@@ -17,6 +17,8 @@ import { stationSpaceRooms } from "./space-openings";
 export const ROOM_FADE_S = 0.25;
 /** Signs stand this far above the walls. */
 const ABOVE_M = 0.6;
+/** The outer face of a wall, with its trim, stands this far outside the room. */
+const OUTSIDE_M = 0.2;
 
 export function createRoomFade(
   scene: Scene,
@@ -84,9 +86,16 @@ export function createRoomFade(
             station,
             new Set([id]),
           )[0]!,
+          top = to + ABOVE_M,
+          // The edge of the floor shows below a room at the end of a deck.
+          bottom = from - (station.plan.deckPitchM - station.plan.clearHeightM),
           mesh = boxes[i] ?? box();
-        mesh.position.set(center[0], (from + to + ABOVE_M) / 2, -center[1]);
-        mesh.scaling.set(half[0] * 2, to + ABOVE_M - from, half[1] * 2);
+        mesh.position.set(center[0], (bottom + top) / 2, -center[1]);
+        mesh.scaling.set(
+          (half[0] + OUTSIDE_M) * 2,
+          top - bottom,
+          (half[1] + OUTSIDE_M) * 2,
+        );
         mesh.rotation.y = angle;
         mesh.visibility = 1 - share;
         mesh.setEnabled(true);
