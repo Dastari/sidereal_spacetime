@@ -5,13 +5,12 @@ import {
   type BlueprintSizeClassId,
 } from "@sidereal/content/construction-grammar";
 import {
-  SHIP_THEME_IDS,
   prefabBounds,
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
   type ShipThemeId,
 } from "@sidereal/content/ship-prefab";
-import { SHIP_THEMES } from "@sidereal/content/ship-themes";
+import { offeredThemes, SHIP_THEMES } from "@sidereal/content/ship-themes";
 import { STARTER_CANDIDATES } from "@sidereal/content/prefabs";
 import { Copy, FileUp, Plus, Trash2 } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
@@ -260,7 +259,7 @@ export function PrefabLibrary({
               role="radiogroup"
               aria-label="Theme"
             >
-              {SHIP_THEME_IDS.map((t) => (
+              {offeredThemes().map((t) => (
                 <button
                   type="button"
                   key={t}

@@ -136,6 +136,16 @@
       "model": "ca43e3231be5e4d8d564366c8a74ff5461ce19b516ad6c973017196b3486ebbd",
       "cells": [1, 1]
     },
+    "item.part_iron_ingot": {
+      "sha256": "041668783a4191fd371b3eb60fe3179227de3d1d5c585b8669dc29774714e534",
+      "model": "e56ce4a952fe5d2765ef2a6e5dae5acd9e5e32cd500a6dc3e27b0bf8317d7889",
+      "cells": [1, 1]
+    },
+    "item.part_iron_ore": {
+      "sha256": "ab9148fc7deef5fd9f1b3fe9a6f053acf2eeeac50645b300ea629a5fec1d541c",
+      "model": "35b9224f1b7942e864a665038e5e4647ad6efceeb8e503cc5a77e0bf2352cf47",
+      "cells": [1, 1]
+    },
     "item.part_microdrive": {
       "sha256": "df37f6b7693202193b401a710d9f4bf51b4bfb9a0d260e82809ed10e86109142",
       "model": "7f202e74fb3c8f2c5ed8e1ef2e96d960a4834ddbdcb93ffce1c015d238df0718",

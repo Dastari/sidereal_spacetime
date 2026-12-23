@@ -1,0 +1,325 @@
+/** Production lines that go on while nobody is there (#565). A line is saved with
+ * the time of its state. Whoever looks later runs the same floor rules up to now.
+ * A line at work repeats itself exactly, so whole repeats are counted and not
+ * run: a week costs about as much as a minute. Whole numbers only, so the server
+ * and every window work out the same. */
+import { BELT_SPEEDS, TICK_MS } from "@sidereal/content/conveyor";
+import { INDUSTRY_REVISION } from "@sidereal/content/industry-core";
+import type { Product } from "@sidereal/content/industry-core";
+import type { FactoryLayout } from "./conveyor-layout";
+import { compileNetwork } from "./conveyor-network";
+import {
+  stepFloor,
+  type Bin,
+  type Floor,
+  type FloorState,
+} from "./factory-floor";
+
+export const TICK_MICROS = BigInt(TICK_MS) * 1000n;
+/** Most steps in one go. A line that needs more is finished in a later call. */
+export const STEP_BUDGET = 8000;
+/** Long enough for any finite stock. */
+const FOREVER = 400 * 24 * 3600 * (1000 / TICK_MS);
+const PLANT_TICKS = 1000 / TICK_MS;
+
+/** `count` batches: the first at `tick`, then one every `every` ticks. */
+export type Finished = {
+  machine: string;
+  tick: number;
+  every: number;
+  count: number;
+};
+export type Advance = {
+  /** Ticks covered. Less than asked for when the budget ran out. */
+  ticks: number;
+  /** Steps really run, for tests and load figures. */
+  steps: number;
+  finished: Finished[];
+  /** Last tick at which a machine worked or a store changed. */
+  lastChange: number;
+  /** Nothing will change any more until somebody does something. */
+  idle: boolean;
+};
+
+const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+const lcm = (a: number, b: number) => (a / gcd(a, b)) * b;
+const stockOf = (floor: Floor) => {
+  const { bins, tanks } = floor.state;
+  const all: Record<string, number> = {};
+  for (const id in bins)
+    for (const product in bins[id].stock)
+      all[id + " " + product] = bins[id].stock[product];
+  for (const id in tanks) all["tank " + id] = tanks[id].stock;
+  return all;
+};
+const totalOf = (bin: Bin) => {
+  let sum = 0;
+  for (const product in bin.stock) sum += bin.stock[product];
+  return sum;
+};
+
+/** How often one repeat can follow without a store running out or filling up. */
+function repeats(
+  { state, net }: Floor,
+  before: Record<string, number>,
+  after: Record<string, number>,
+  beats: number,
+) {
+  let most = Infinity;
+  const limit = (room: number, each: number) =>
+    (most = Math.min(most, Math.max(0, Math.floor(room / each))));
+  const deltas = new Map<string, number>();
+  for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    const delta = (after[key] ?? 0) - (before[key] ?? 0);
+    if (delta) deltas.set(key, delta);
+  }
+  for (const [id, bin] of Object.entries(state.bins)) {
+    const offers = new Set(bin.lanes?.flat());
+    const ports = [net.sinks, net.sources].map(
+      (list) => list.filter(({ owner }) => owner === id).length,
+    );
+    // More than this store can give or take within one repeat.
+    const margin = Math.max(...ports) * beats + 1;
+    let sum = 0;
+    let moves = false;
+    for (const [key, delta] of deltas) {
+      if (!key.startsWith(id + " ")) continue;
+      moves = true;
+      sum += delta;
+      const product = key.slice(id.length + 1);
+      if (!offers.has(product)) continue;
+      const stock = after[key] ?? 0;
+      if (delta < 0) limit(stock - margin, -delta);
+      else if (Math.min(stock, before[key] ?? 0) < margin) return 0;
+    }
+    if (!moves) continue;
+    const room = bin.capacity - totalOf(bin) - margin;
+    if (room < 0) return 0;
+    if (sum > 0) limit(room, sum);
+  }
+  for (const id of Object.keys(state.tanks)) {
+    const delta = deltas.get("tank " + id) ?? 0;
+    if (delta < 0) limit(state.tanks[id].stock + 2 * delta, -delta);
+  }
+  return most;
+}
+
+/** Run a floor for a number of ticks, or until nothing can change any more. */
+export function advanceFloor(
+  floor: Floor,
+  ticks: number,
+  { budget = STEP_BUDGET, untilIdle = false } = {},
+): Advance {
+  const { state } = floor;
+  const beat = BELT_SPEEDS[state.speed];
+  const sample = lcm(PLANT_TICKS, beat);
+  // Belts that share a machine or a store take turns by the number of the beat.
+  let turns = 1;
+  for (
+    let n = 2;
+    n <= Math.max(floor.net.sinks.length, floor.net.sources.length);
+    n++
+  )
+    turns = lcm(turns, n);
+  const signature = () => {
+    const { plants, status, faults, broken, belts, bins } = state;
+    return JSON.stringify([
+      plants,
+      status,
+      faults,
+      broken,
+      belts.loads.map((load) => load?.product),
+      belts.from,
+      belts.turns,
+      belts.still,
+      Object.values(belts.buffers).map((b) => b.map((l) => l.product)),
+      Object.values(bins).map((bin) => bin.next),
+      belts.beat % turns,
+    ]);
+  };
+  const start = state.tick;
+  const end = start + ticks;
+  const finished: Finished[] = [];
+  const seen = new Map<
+    string,
+    {
+      tick: number;
+      stock: Record<string, number>;
+      nextLoad: number;
+      loads: (number | undefined)[];
+      batches: number;
+      changed: number;
+    }
+  >();
+  let steps = 0;
+  let changed = 0;
+  let lastChange = start;
+  let idle = false;
+  let last = JSON.stringify(stockOf(floor));
+  while (state.tick < end && steps < budget) {
+    if (state.tick % sample === 0) {
+      const key = signature();
+      const prior = seen.get(key);
+      const stock = stockOf(floor);
+      const loads = state.belts.loads.map((l) => l?.id);
+      if (prior) {
+        const length = state.tick - prior.tick;
+        const left = Math.floor((end - state.tick) / length);
+        const still = prior.changed === changed;
+        if (still && untilIdle) {
+          idle = true;
+          break;
+        }
+        const n = Math.min(
+          left,
+          repeats(floor, prior.stock, stock, length / beat),
+        );
+        if (n > 0) {
+          for (const id in state.bins) {
+            const { stock: bill } = state.bins[id];
+            for (const product of new Set([
+              ...Object.keys(bill),
+              ...Object.keys(prior.stock)
+                .filter((k) => k.startsWith(id + " "))
+                .map((k) => k.slice(id.length + 1)),
+            ])) {
+              const k = id + " " + product;
+              const next =
+                (stock[k] ?? 0) + n * ((stock[k] ?? 0) - (prior.stock[k] ?? 0));
+              if (next) bill[product] = next;
+              else delete bill[product];
+            }
+          }
+          for (const id in state.tanks) {
+            const k = "tank " + id;
+            state.tanks[id].stock += n * (stock[k] - prior.stock[k]);
+          }
+          // Goods that stand still keep their number, the others are new ones.
+          const made = n * (state.nextLoad - prior.nextLoad);
+          state.belts.loads.forEach((load, s) => {
+            if (load && prior.loads[s] !== load.id)
+              state.belts.loads[s] = { ...load, id: load.id + made };
+          });
+          for (const batch of finished.slice(prior.batches))
+            finished.push({
+              machine: batch.machine,
+              tick: batch.tick + length,
+              every: length,
+              count: n,
+            });
+          state.nextLoad += made;
+          state.tick += n * length;
+          state.belts.beat += (n * length) / beat;
+          if (!still) lastChange += n * length;
+          last = JSON.stringify(stockOf(floor));
+          seen.clear();
+          continue;
+        }
+      }
+      seen.set(key, {
+        tick: state.tick,
+        stock,
+        nextLoad: state.nextLoad,
+        loads,
+        batches: finished.length,
+        changed,
+      });
+    }
+    stepFloor(floor);
+    steps++;
+    let moved = false;
+    if (state.tick % PLANT_TICKS === 0)
+      for (const machine in state.status) {
+        const status = state.status[machine];
+        if (status === "working" || status === "completed") moved = true;
+        if (status === "completed")
+          finished.push({ machine, tick: state.tick, every: 0, count: 1 });
+      }
+    if (state.tick % beat === 0) {
+      const now = JSON.stringify(stockOf(floor));
+      if (now !== last) moved = true;
+      last = now;
+    }
+    if (moved) {
+      changed++;
+      lastChange = state.tick;
+    }
+  }
+  return { ticks: state.tick - start, steps, finished, lastChange, idle };
+}
+
+/** A line as it is saved: the running state without its layout and its stores.
+ * Goods in stores are ordinary items in ordinary crates, never a second copy. */
+export type LineState = Omit<FloorState, "layout" | "bins"> & {
+  bins: Record<string, Pick<Bin, "lanes" | "next" | "closed">>;
+};
+/** What the crates of a line hold now, and how much they can hold. */
+export type LineStock = Record<string, Pick<Bin, "stock" | "capacity">>;
+
+export function saveLine({ state }: Floor): string {
+  const { layout: _, bins, ...rest } = state;
+  return JSON.stringify({
+    ...rest,
+    bins: Object.fromEntries(
+      Object.entries(bins).map(([id, { lanes, next, closed }]) => [
+        id,
+        { lanes, next, closed },
+      ]),
+    ),
+  } satisfies LineState);
+}
+export function loadLine(
+  catalog: ReadonlyMap<string, Product>,
+  layout: FactoryLayout,
+  saved: string,
+  stock: LineStock,
+): Floor {
+  const { bins, ...rest } = JSON.parse(saved) as LineState;
+  if (rest.version !== 1) throw Error("Unknown factory save");
+  const net = compileNetwork(layout);
+  if (rest.belts.loads.length !== net.slots.length)
+    throw Error("Factory save does not match its layout");
+  for (const plant of Object.values(rest.plants)) {
+    // A changed recipe starts its batch again. Its materials are all still here.
+    if (!plant.job || plant.job.revision === INDUSTRY_REVISION) continue;
+    for (const [id, n] of Object.entries(plant.job.escrow))
+      plant.input[id] = (plant.input[id] ?? 0) + n;
+    delete plant.job;
+  }
+  return {
+    catalog,
+    net,
+    state: {
+      ...rest,
+      layout,
+      bins: Object.fromEntries(
+        Object.entries(bins).map(([id, bin]) => {
+          if (!stock[id]) throw Error("Missing stock bin " + id);
+          return [
+            id,
+            {
+              ...bin,
+              stock: { ...stock[id].stock },
+              capacity: stock[id].capacity,
+            },
+          ];
+        }),
+      ),
+    },
+  };
+}
+
+/** Ticks from a saved time to now. The rest of a tick stays for the next time. */
+export const ticksBetween = (savedMicros: bigint, nowMicros: bigint) =>
+  nowMicros > savedMicros ? Number((nowMicros - savedMicros) / TICK_MICROS) : 0;
+
+/** Ticks until a line comes to rest by itself, or undefined while that cannot
+ * be told. The floor is used up: pass one that was loaded for this. */
+export function ticksToRest(
+  floor: Floor,
+  budget = STEP_BUDGET,
+): number | undefined {
+  const { tick } = floor.state;
+  const run = advanceFloor(floor, FOREVER, { budget, untilIdle: true });
+  return run.idle ? run.lastChange - tick : undefined;
+}

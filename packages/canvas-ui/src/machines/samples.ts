@@ -203,10 +203,11 @@ export interface BenchOptions {
   };
 }
 
-/** One machine with its neighbours. Small machines run a number of batches the
- * player asks for; connected machines run while they are on. */
+/** One machine with its neighbours. Small machines without belts run a number of
+ * batches the player asks for; connected machines run while they are on. */
 export function createMachineBench(o: BenchOptions) {
-  const small = o.size === "sm";
+  const hand = o.size === "sm";
+  const small = hand && !o.feeds && !o.sink;
   const catalog = sampleCatalog;
   const profile = FACTORY_PROFILES[o.facility];
   const [powerKw] = FACILITIES[o.facility];
@@ -397,6 +398,14 @@ export function createMachineBench(o: BenchOptions) {
           on = value;
           status = undefined;
         },
+        ...(hand
+          ? {
+              load: (stack: SlotStack) =>
+                load(stack.definitionId, stack.quantity),
+              unload,
+              collect,
+            }
+          : {}),
       };
   return {
     plant,
@@ -430,7 +439,7 @@ export function createMachineBench(o: BenchOptions) {
             }
           : undefined,
         history,
-        carried: small
+        carried: hand
           ? Object.keys(bag).flatMap((id) =>
               // A stack holds at most what the slot does.
               Array.from(
@@ -459,6 +468,14 @@ export const MACHINE_BENCHES = {
     size: "sm",
     target: "iron-ingot",
     bag: { "iron-ore": 120, "nickel-ore": 40, "copper-ore": 40 },
+  },
+  "belted-smelter": {
+    facility: "smelter",
+    size: "sm",
+    target: "iron-ingot",
+    feeds: [{ product: "iron-ore", name: "Ore crate" }],
+    sink: { target: "steel", name: "Goods crate" },
+    bag: { "iron-ore": 40 },
   },
   "medium-smelter": {
     facility: "smelter",

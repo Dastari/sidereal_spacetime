@@ -16,4 +16,5 @@ export default __t.row({
   markMicros: __t.u64().name("mark_micros"),
   hostileMicros: __t.u64().name("hostile_micros"),
   untilMicros: __t.u64().name("until_micros"),
+  armed: __t.bool(),
 });

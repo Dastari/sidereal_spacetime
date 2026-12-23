@@ -3,6 +3,8 @@ import { furnishingState } from "./ship-furnishings-tables";
 import type { FurnishingOverrides } from "@sidereal/content/wayfarer-furnishings";
 import { prefabOrigin, readShipPrefab } from "@sidereal/content/ship-prefab";
 import { cargoContainerCollision } from "@sidereal/sim/cargo-containers";
+import { withLines } from "@sidereal/sim/factory-line-designs";
+import { factoryObstacles } from "./factory-floor-space";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { acceptedStationVisitorAccess } from "./construction-passenger-views";
 import {
@@ -314,12 +316,9 @@ export function constructionCollision(
       ),
     ],
   });
-  return shipCargoContainerCollision(
-    ctx,
-    instance.id,
-    deckId,
-    origin,
-    withCarriers,
+  return withLines(
+    shipCargoContainerCollision(ctx, instance.id, deckId, origin, withCarriers),
+    factoryObstacles(ctx, instance.id, deckId),
   );
 }
 export function requestDoor(

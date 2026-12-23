@@ -132,6 +132,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     visibleDrones: "combat",
     arenaBoard: "combat",
     ownTestItems: "inventory",
+    visibleFactoryLines: "inventory",
     // A door or lift that waits for the next slow refresh looks stuck.
     visibleStationDoors: "admission",
     visibleStationLifts: "admission",
@@ -235,6 +236,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownConstructionSeat: "world",
     currentPassengerInterior: "world",
     currentInteriorCrew: "world",
+    ownInteriorVisibility: "world",
     ownConstructionDoors: "world",
     ownConstructionNativePressure: "world",
     ownNativeAirlocks: "world",

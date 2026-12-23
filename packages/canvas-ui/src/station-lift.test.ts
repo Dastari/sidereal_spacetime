@@ -112,6 +112,16 @@ it("tells a refused person why, also for a reason it does not know", () => {
   ).toBe("Not allowed");
 });
 
+it("says what the Common Watch wants before it shoots", () => {
+  expect(stationWayNotice({ kind: "watch", stage: "warned" })).toEqual({
+    title: "Common Watch",
+    text: "Stop. Attack again and we return fire",
+  });
+  expect(stationWayNotice({ kind: "watch", stage: "answered" }).text).toBe(
+    "Hold your fire and we hold ours",
+  );
+});
+
 it("shows a lift without power as dark, and says what to do instead", () => {
   const choose = vi.fn();
   kit.ui.draw = () => {
@@ -136,6 +146,7 @@ it("a ship that fired near a station reads when its guns wake, then for how long
   const notice = {
     kind: "attacker",
     station: "Keystone",
+    armed: true,
     hostileAtMs: 5000,
     untilMs: 120_000,
   } as const;
@@ -149,4 +160,10 @@ it("a ship that fired near a station reads when its guns wake, then for how long
     text: "Its guns may shoot · 1:55",
   });
   expect(stationWayNotice(notice, 200_000).text).toContain("0:00");
+  // With its guns switched off a station only marks the pilot.
+  for (const now of [0, 5000])
+    expect(stationWayNotice({ ...notice, armed: false }, now)).toEqual({
+      title: "Keystone: you are an attacker",
+      text: now ? "The mark ends in 1:55" : "The mark ends in 2:00",
+    });
 });

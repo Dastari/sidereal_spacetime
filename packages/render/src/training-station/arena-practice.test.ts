@@ -9,7 +9,9 @@ const dummy = dummies[1];
 
 it("offers every beam and pellet profile once, including aliases with distinct stock", () => {
   const guns = Object.keys(LAB_WEAPONS).filter(
-    (id) => !["thrown", "melee"].includes(LAB_WEAPONS[id].mode ?? "beam"),
+    (id) =>
+      !["thrown", "melee"].includes(LAB_WEAPONS[id].mode ?? "beam") &&
+      !id.startsWith("unique-"),
   );
   expect(racks.flat().sort()).toEqual(guns.sort());
   const session = createPractice(dummies, cover);

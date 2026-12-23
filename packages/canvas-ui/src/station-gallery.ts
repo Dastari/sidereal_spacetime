@@ -143,13 +143,15 @@ const lift: KitPage = {
         },
         {
           label: "What a closed door says",
-          height: 206,
+          height: 338,
           draw: (r) => {
             for (const [i, notice] of (
               [
                 { kind: "staff-only" },
                 { kind: "no-power", way: "door" },
                 { kind: "gate", reasons: ["weapon-drawn"] },
+                { kind: "watch", stage: "warned" },
+                { kind: "watch", stage: "answered" },
               ] as const
             ).entries())
               drawStationWayNotice(
@@ -161,16 +163,23 @@ const lift: KitPage = {
         },
         {
           label: "What a station tells a ship that fired near it",
-          height: 140,
+          height: 206,
           draw: (r) => {
             const now = performance.now();
-            for (const [i, hostileAtMs] of [now + 4000, now - 1000].entries())
+            for (const [i, [armed, hostileAtMs]] of (
+              [
+                [true, now + 4000],
+                [true, now - 1000],
+                [false, now - 1000],
+              ] as const
+            ).entries())
               drawStationWayNotice(
                 ui,
                 { ...r, y: r.y + i * 66, h: 58 },
                 {
                   kind: "attacker",
                   station: "Keystone",
+                  armed,
                   hostileAtMs,
                   untilMs: now + 112_000,
                 },

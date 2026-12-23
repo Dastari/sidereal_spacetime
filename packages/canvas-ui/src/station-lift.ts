@@ -141,10 +141,14 @@ export type StationWayNotice =
   | { kind: "no-power"; way: "door" | "lift" | "airlock" }
   | { kind: "gate"; reasons: readonly string[] }
   | { kind: "gate-closed" }
+  /** The Common Watch warns this person, or answers their attack. */
+  | { kind: "watch"; stage: "warned" | "answered" }
   | {
       /** To the pilot of a ship that fired near a station or hit it. */
       kind: "attacker";
       station: string;
+      /** A gun of the station is switched on. */
+      armed: boolean;
       /** On the clock of `performance.now()`: when its guns may shoot, and
        * when the station lets the matter rest. */
       hostileAtMs: number;
@@ -179,7 +183,7 @@ export function stationWayNotice(
       };
     case "attacker": {
       const warning = Math.ceil((notice.hostileAtMs - nowMs) / 1000);
-      if (warning > 0)
+      if (warning > 0 && notice.armed)
         return {
           title: `${notice.station} warns you`,
           text: `Hold your fire · Its guns wake in ${warning} s`,
@@ -187,11 +191,19 @@ export function stationWayNotice(
       const left = Math.max(0, Math.ceil((notice.untilMs - nowMs) / 1000));
       return {
         title: `${notice.station}: you are an attacker`,
-        text: `Its guns may shoot · ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`,
+        text: `${notice.armed ? "Its guns may shoot ·" : "The mark ends in"} ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`,
       };
     }
     case "gate-closed":
       return { title: "Gate closed", text: "Use a gate with a green arrow" };
+    case "watch":
+      return {
+        title: "Common Watch",
+        text:
+          notice.stage === "warned"
+            ? "Stop. Attack again and we return fire"
+            : "Hold your fire and we hold ours",
+      };
     case "gate":
       return {
         title: "Stop",
@@ -212,7 +224,8 @@ export function drawStationWayNotice(
   const { title, text } = stationWayNotice(notice);
   const accent =
     notice.kind === "no-power" ||
-    (notice.kind === "attacker" && notice.hostileAtMs > performance.now())
+    (notice.kind === "attacker" &&
+      (!notice.armed || notice.hostileAtMs > performance.now()))
       ? palette.gold
       : palette.red;
   drawPlate(ui, r, { accent, passive: true });

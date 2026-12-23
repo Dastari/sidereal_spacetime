@@ -86,7 +86,7 @@ export const AU_LUMEN = prefab({
     armed("plasma", "fixed", "MD", [4, 2], "fore", "plasma-turret.md"),
     armed("sensor", "turret", "MD", [8, 2], "fore", "sensor-dish.sm"),
   ],
-  markings: { name: "LUMEN", number: "AS-03", emblem: "crystal" },
+  markings: { name: "LUMEN", number: "AS-03", emblem: "sun" },
 });
 
 // Revision 2 (2026-09-29): weapons and sensors on roof mount tiles, engines only aft/side.
@@ -182,7 +182,7 @@ export const AU_CRESCENT = prefab({
     armed("pd-p", "turret", "MD", [5.5, 8], "fore", "point-defense.sm"),
     armed("pd-s", "turret", "MD", [5.5, -2], "fore", "point-defense.sm"),
   ],
-  markings: { name: "CRESCENT", number: "AS-07", emblem: "crystal" },
+  markings: { name: "CRESCENT", number: "AS-07", emblem: "sun" },
 });
 
 // Revision 2 (2026-09-29): weapons and sensors on roof mount tiles, engines only aft/side.
@@ -312,7 +312,7 @@ export const AU_CATHEDRAL = prefab({
     armed("pd-p", "turret", "MD", [12, 12], "fore", "point-defense.sm"),
     armed("pd-s", "turret", "MD", [12, -2], "fore", "point-defense.sm"),
   ],
-  markings: { name: "CATHEDRAL", number: "AS-01", emblem: "crystal" },
+  markings: { name: "CATHEDRAL", number: "AS-01", emblem: "sun" },
 });
 
 // Revision 2 (2026-09-29): weapons and sensors on roof mount tiles, engines only aft/side.

@@ -1,3 +1,4 @@
+import { FACTION_UNIQUES } from "./faction-uniques";
 import { LEGENDARY_GUNS } from "./legendary-guns";
 import { MILITARY_GUNS, type GunItem } from "./military-guns";
 
@@ -5,6 +6,7 @@ import { MILITARY_GUNS, type GunItem } from "./military-guns";
 export const GUN_ITEMS: readonly GunItem[] = [
   ...MILITARY_GUNS,
   ...LEGENDARY_GUNS,
+  ...FACTION_UNIQUES,
 ];
 const BY_ID = new Map(GUN_ITEMS.map((g) => [g.id, g]));
 

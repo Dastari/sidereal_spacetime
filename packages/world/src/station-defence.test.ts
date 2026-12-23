@@ -293,9 +293,24 @@ describe("who the station takes for an attacker", () => {
         markMicros: T,
         hostileMicros: T + 5n * SECOND,
         untilMicros: T + 120n * SECOND,
+        armed: false,
       },
     ]);
     expect(warnings(stranger)).toEqual([]);
+    // Staff wake a gun a minute later: the pilot is warned before it shoots.
+    ctx.timestamp.microsSinceUnixEpoch += 60n * SECOND;
+    const gun = (id: string, on: boolean) =>
+      changeStationFault(ctx, "keystone", "off", id, !on);
+    gun("gun-4-laser", true);
+    expect(warnings(tester)[0]).toMatchObject({
+      armed: true,
+      hostileMicros: T + 65n * SECOND,
+      untilMicros: T + 120n * SECOND,
+    });
+    // A second gun changes nothing for them.
+    ctx.timestamp.microsSinceUnixEpoch += 10n * SECOND;
+    gun("gun-4-cannon", true);
+    expect(warnings(tester)[0]!.hostileMicros).toBe(T + 65n * SECOND);
   });
 
   it("forgets after two quiet minutes, and writes nothing until then", () => {

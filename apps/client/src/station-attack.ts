@@ -25,6 +25,7 @@ export function stationAttackNotice(
   return {
     kind: "attacker",
     station: (host && hostedStation(host)?.plan.name) || "The station",
+    armed: row.armed,
     hostileAtMs: here(row.hostileMicros),
     untilMs,
   };

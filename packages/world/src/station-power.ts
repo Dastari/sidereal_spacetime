@@ -133,6 +133,22 @@ export function stationPowered(
     : power.supply(id) >= 0.5;
 }
 
+/** Is a gun of the station switched on? Until then nobody has to fear them. */
+export function stationArmed(
+  ctx: PowerContext,
+  station: CompiledStation,
+  stationId: string,
+): boolean {
+  const { stationPowerDevice, stationPowerFault } = ctx.db;
+  return [...(netOf(station)?.guns ?? [])].some(
+    (id) =>
+      // A gun that was never delivered here is not there yet.
+      stationPowerDevice?.id.find(keyOf(stationId, id)) &&
+      !stationPowerFault?.id.find(`${stationId}/off/${id}`) &&
+      !stationPowerFault?.id.find(`${stationId}/broken/${id}`),
+  );
+}
+
 // -------------------------------------------------------------------- the solve
 
 function read(ctx: Context, row: Row): StationPowerState {
@@ -402,6 +418,14 @@ export function changeStationFault(
     state = read(ctx, row),
     now = ctx.timestamp.microsSinceUnixEpoch;
   if (!!db.stationPowerFault.id.find(id) === set) return false;
+  const guns = net.guns.has(targetId) ? [...net.guns] : [],
+    armed = () =>
+      guns.some(
+        (gun) =>
+          !db.stationPowerFault.id.find(`${stationId}/off/${gun}`) &&
+          !db.stationPowerFault.id.find(`${stationId}/broken/${gun}`),
+      ),
+    wasArmed = armed();
   const changed = new Set(state[kind]);
   if (set) {
     changed.add(targetId);
@@ -416,6 +440,12 @@ export function changeStationFault(
     changed.delete(targetId);
     db.stationPowerFault.id.delete(id);
   }
+  // The first gun wakes: whoever is marked is warned before it shoots.
+  if (!wasArmed && armed())
+    for (const mark of [
+      ...(db.stationAttacker?.by_station.filter(stationId) ?? []),
+    ])
+      db.stationAttacker.id.update({ ...mark, sinceMicros: now });
   const { solve } = changeStationPower(
     net,
     state,

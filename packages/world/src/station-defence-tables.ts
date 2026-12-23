@@ -29,4 +29,6 @@ export const ownStationWarningProjection = t.row("StationWarning", {
   /** From here on the guns may shoot. */
   hostileMicros: t.u64(),
   untilMicros: t.u64(),
+  /** A gun of the station is switched on. */
+  armed: t.bool(),
 });

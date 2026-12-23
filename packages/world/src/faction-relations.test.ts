@@ -121,6 +121,24 @@ test("standing threshold, explicit peace, bounds and safe alternative hulls", ()
   expect(ownFactions(ctx)).toEqual([]);
   expect(() => setDisposition(ctx, { factionId, standing: 0 })).toThrow();
 });
+test("the Common Watch is neutral to everyone until somebody decides otherwise", () => {
+  const { ctx } = setup();
+  expect(ownFactions(ctx).find((r) => r.id === "security")).toMatchObject({
+    name: "Common Watch",
+    yours: 0,
+    theirs: 0,
+    hostile: false,
+  });
+  expect(enemyShip(ctx, "security", "active")).toBe(false);
+  expect(enemyShip(ctx, "security", "platform")).toBe(false);
+});
+test("no player is told about the covert faction", () => {
+  const { ctx } = setup();
+  expect(ownFactions(ctx).map((r) => r.id)).not.toContain("covert");
+  expect(() =>
+    setDisposition(ctx, { factionId: "covert", standing: 10 }),
+  ).toThrow();
+});
 test("inter-faction declarations are separate from character relationships", () => {
   const { op, ctx } = setup();
   setFactionPolicy(op, {

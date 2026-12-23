@@ -17,6 +17,8 @@ export interface ShopStock {
 /**
  * The goods of every shop on the station the player walks in. A shop is filled
  * when its room first comes into view and then hides and shows with the room.
+ * When the room is released, far from the player, the goods go with it; a shop
+ * that was seen before is filled again as soon as its room is built.
  * Attach before the view's first `update`, so every cut wall is heard of.
  */
 export function attachStationShops(scene: Scene, view: StationView) {
@@ -46,28 +48,30 @@ export function attachStationShops(scene: Scene, view: StationView) {
         .map((row) => [row.definitionId, row.left]),
     );
 
+  const seen = new Set<string>();
+  function fill({ shop, layout, wing, room: id }: (typeof shops)[number]) {
+    const room = view.rooms.node(id);
+    if (!room || shown.has(shop.id)) return;
+    seen.add(shop.id);
+    const frame = new TransformNode(`shop-wing:${shop.id}`, scene);
+    frame.parent = room;
+    frame.position.set(wing.origin[0], 0, -wing.origin[1]);
+    frame.rotation.y = (wing.angleDeg * Math.PI) / 180;
+    // Plain furniture only where the station has none of its own.
+    const made = goods.show(layout, frame, { pieces: true, keeper: shop });
+    made.stock(leftIn(shop.id));
+    for (const wall of low.get(id) ?? [])
+      made.setWallLow(wall.normal, wall.low);
+    shown.set(shop.id, made);
+    frame.onDisposeObservable.addOnce(() => {
+      made.dispose();
+      shown.delete(shop.id);
+    });
+  }
+
   const stop = [
     view.rooms.onVisible((rooms) => {
-      for (const id of rooms) {
-        const room = view.rooms.node(id);
-        if (!room) continue;
-        for (const { shop, layout, wing, room: at } of shops) {
-          if (at !== id || shown.has(shop.id)) continue;
-          const frame = new TransformNode(`shop-wing:${shop.id}`, scene);
-          frame.parent = room;
-          frame.position.set(wing.origin[0], 0, -wing.origin[1]);
-          frame.rotation.y = (wing.angleDeg * Math.PI) / 180;
-          // Plain furniture only where the station has none of its own.
-          const made = goods.show(layout, frame, {
-            pieces: true,
-            keeper: shop,
-          });
-          made.stock(leftIn(shop.id));
-          for (const wall of low.get(id) ?? [])
-            made.setWallLow(wall.normal, wall.low);
-          shown.set(shop.id, made);
-        }
-      }
+      for (const shop of shops) if (rooms.has(shop.room)) fill(shop);
     }),
     view.rooms.onCut((id, normal, isLow) => {
       const here = shops.filter((s) => s.room === id);
@@ -90,9 +94,12 @@ export function attachStationShops(scene: Scene, view: StationView) {
     look(deck: number, player: StationPoint) {
       // In a doorway somebody still belongs to the room they come from.
       own = view.station.roomAt(deck, ...player)?.id ?? own;
-      for (const { shop, wing, layout, room } of shops)
+      for (const entry of shops) {
+        const { shop, wing, room } = entry;
+        if (seen.has(shop.id)) fill(entry);
         if (view.rooms.visible.has(room))
           shown.get(shop.id)?.look(stationToWing(wing, player), own === room);
+      }
     },
     /** Shelves that are not full, from the server's rows. */
     stock(rows: readonly ShopStock[]) {
@@ -103,7 +110,7 @@ export function attachStationShops(scene: Scene, view: StationView) {
     ready: () => Promise.all([...shown.values()].map((s) => s.ready())),
     dispose() {
       for (const off of stop) off();
-      for (const made of shown.values()) made.dispose();
+      for (const made of [...shown.values()]) made.dispose();
       goods.dispose();
     },
   };

@@ -17,6 +17,7 @@ const row = (mark: bigint, since = mark) => ({
   markMicros: mark,
   hostileMicros: since + 5n * SECOND,
   untilMicros: mark + 120n * SECOND,
+  armed: true,
 });
 
 it("counts on the server's clock, however wrong the player's own is", () => {

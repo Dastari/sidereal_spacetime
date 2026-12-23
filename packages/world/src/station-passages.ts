@@ -5,8 +5,11 @@
  */
 import {
   CLOSED_PASSAGES,
+  stationDeckId,
+  withStationObstacles,
   type StationPassages,
 } from "@sidereal/sim/station-structure";
+import { factoryObstacles } from "./factory-floor-space";
 import type { StationPlace, StationReadContext } from "./station-visit";
 import { stationStructureOf } from "./station-visit";
 import {
@@ -22,10 +25,13 @@ export function stationPassages(
 ): StationPassages {
   const station = stationStructureOf(ctx, stationId);
   if (!station) return CLOSED_PASSAGES;
-  return withBerthPassages(
+  const ways = withBerthPassages(
     stationWaysNow(ctx, stationId, station),
     // Collars and ships in the bays (docking lane).
     berthPassages(station.plan, berthedShips(ctx.db, stationId)),
+  );
+  return withStationObstacles(ways, (deck) =>
+    factoryObstacles(ctx, stationId, stationDeckId(stationId, deck)),
   );
 }
 

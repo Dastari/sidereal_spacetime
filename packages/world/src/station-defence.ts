@@ -38,6 +38,7 @@ import { stationStructureFor } from "./station-plans";
 import {
   changeStationFault,
   setStationMode,
+  stationArmed,
   stationShieldsNow,
 } from "./station-power";
 import { stationShieldKey, strikeStationShield } from "./station-shield-rows";
@@ -265,8 +266,14 @@ export function ownStationWarnings(ctx: ViewContext) {
       ? db.character.id.find(session.characterId)
       : activeCharacterFor(db, sender);
   if (!actor?.owner.isEqual(sender)) return [];
+  const armed = (stationId: string) => {
+    const host = db.stationPlanHost.stationId.find(stationId),
+      station = host && stationStructureFor(db, host);
+    return !!station && stationArmed(ctx, station, stationId);
+  };
   return [...db.stationAttacker.by_ship.filter(actor.shipId)].map(
     ({ stationId, shipId, sinceMicros, untilMicros }) => ({
+      armed: armed(stationId),
       stationId,
       shipId,
       markMicros:
