@@ -69,6 +69,7 @@
     "./consumables": "./src/consumables.ts",
     "./progression": "./src/progression.ts",
     "./inventory": "./src/inventory.ts",
+    "./rack-kinds": "./src/rack-kinds.ts",
     "./item-models": "./src/item-models.ts",
     "./manufacturing": "./src/manufacturing.ts",
     "./factory": "./src/factory.ts",

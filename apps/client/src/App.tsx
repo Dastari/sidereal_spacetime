@@ -23,6 +23,7 @@ import { sentinelApproach } from "./faction-navigation";
 import type { MissileVariant } from "@sidereal/sim/ship-defense";
 import { weaponsCold } from "@sidereal/sim/running-dark";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
+import { isRackContainer, rackContainerId } from "@sidereal/sim/station-racks";
 import { hostedStation, stationDeckId } from "@sidereal/sim/station-structure";
 import { helmLayout, helmTrigger } from "./helm-mounts";
 import { enterOnFreshPower } from "./pilot-power";
@@ -71,6 +72,7 @@ import {
   readCargo,
   cargoFailure,
   planCargoEquip,
+  planOutfitSwap,
   usesScopedCargo,
   usesScopedContainers,
   moveScopedCargo,
@@ -213,7 +215,6 @@ import {
   stationWayTo,
 } from "./station-map-service";
 import {
-  openArmouryService,
   openDroneService,
   stationFixtureAction,
   type FixtureAction,
@@ -724,14 +725,6 @@ export default function App({
             invalidate,
             fixture.current?.label === "Damage board" ? "board" : "setup",
           );
-        case "armoury":
-          return openArmouryService(
-            connection,
-            closeServicePanel,
-            invalidate,
-            () => stationSpot.current,
-            () => fixture.current?.id ?? "",
-          );
         case "machine":
           return openMachineService(
             connection,
@@ -785,7 +778,6 @@ export default function App({
           "inventory-operations",
           "cargo",
           "drones",
-          "armoury",
           "machine",
         ].includes(servicePanel) || !!shopOfPanel(servicePanel),
     };
@@ -1377,7 +1369,11 @@ export default function App({
     ready && actor?.connected && c && !seated
       ? [...c.db.ownReachableCargoContainers.iter()].find(
           (row) =>
-            !row.parentItemId && row.kind === "grid" && row.placedObjectId,
+            !row.parentItemId &&
+            row.kind === "grid" &&
+            row.placedObjectId &&
+            // A station's racks stand side by side: the nearest one is meant.
+            !isRackContainer(row.id),
         )
       : undefined;
   const airlock =
@@ -3116,6 +3112,19 @@ export default function App({
       }),
     );
   };
+  /** A rack has rows only while it is in use, so the server fills it first. */
+  const openRack = (current: DbConnection, rackId: string) =>
+    void perform(async () => {
+      const spot = stationSpot.current;
+      if (!spot) return;
+      await current.reducers.openStationRack({ rackId });
+      const id = rackContainerId(spot.station.stationId, rackId);
+      for (let tries = 0; tries < 40; tries++) {
+        if (gui.current?.openContainer(id)) return;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      throw Error("Step up to it to open it.");
+    });
   const useSeat = (objectId: string, action: "sit" | "stand", revision = 0n) =>
     void perform(() =>
       connection.current!.reducers.interactObject({
@@ -3134,6 +3143,11 @@ export default function App({
     return true;
   };
   const openFixture = (action: FixtureAction) => {
+    // A rack or stand is a container, not a service window.
+    if (action.service === "armoury") {
+      if (connection.current) openRack(connection.current, action.id);
+      return;
+    }
     fixture.current = action;
     setServicePanel(action.service);
     gui.current?.invalidate();
@@ -3911,6 +3925,16 @@ export default function App({
                               ...inventoryCommand(),
                             }),
                       ),
+                    swapOutfit: (containerId) =>
+                      void perform(() =>
+                        connection.current!.reducers.exchangeSuitLocker({
+                          ...planOutfitSwap(
+                            readCargo(connection.current!),
+                            containerId,
+                          ),
+                          operationId: createOperationId(),
+                        }),
+                      ),
                     dropItem: (itemId) =>
                       void perform(() =>
                         connection.current!.reducers.dropInventoryItem({
@@ -4304,6 +4328,8 @@ export default function App({
             : undefined)),
       stations: stationRows.map((row) => ({ ...row, id: row.stationId })),
       shopStock: c && stationVisit ? shopStock(c) : undefined,
+      rackSlots:
+        c && stationVisit ? [...c.db.visibleRackSlots.iter()] : undefined,
       stationGuide: stationWayLit,
       stationBerths:
         c && deliverInterior && stationHere

@@ -1422,8 +1422,10 @@ export function planScopedCargoEquip(
   }
 }
 
-/** Exchange every body slot, including vacancies. Backpacks travel with their
- * full subtrees. Nothing is first staged in pockets or spilled to the deck. */
+/** The outfit on the stand and the one worn change places, vacancies included.
+ * What is in the worn backpack moves into the one that is put on; where the stand
+ * has none, the worn one stays on. Into an empty locker everything goes, with
+ * the backpack and all that is in it. Nothing is staged in pockets or spilled. */
 function suitLockerLayout(
   state: ScopedInventoryState,
   source: ScopedContainer,
@@ -1438,9 +1440,17 @@ function suitLockerLayout(
   );
   const resolve = definitionResolver(definitions);
   const incoming = state.items.filter((i) => i.containerId === source.id);
+  const offered = new Set(incoming.map((i) => resolve(i)?.equipSlot));
   const outgoing = state.items.filter(
-    (i) => i.equipmentSlot && i.equipmentSlot !== "hand",
+    ({ equipmentSlot: slot }) =>
+      slot &&
+      slot !== "hand" &&
+      (offered.has(slot) ||
+        ((!policy.swapSlots || policy.swapSlots.includes(slot)) &&
+          (slot !== "back" || !incoming.length))),
   );
+  const pack = incoming.find((i) => resolve(i)?.equipSlot === "back"),
+    emptied = pack && outgoing.some((i) => i.equipmentSlot === "back");
   const parents = new Set(state.containers.map((c) => c.parentItemId));
   demand(
     incoming.length || outgoing.length,
@@ -1521,20 +1531,38 @@ function suitLockerLayout(
       y: 0,
       rotated: false,
     });
-  const items = state.items.map((i) => moves.get(i.id) ?? i);
+  if (emptied) {
+    moves.delete(pack.id);
+    for (const i of outgoing)
+      if (i.equipmentSlot === "back") moves.delete(i.id);
+  }
+  let items: GridItem[] = state.items.map((i) => moves.get(i.id) ?? i);
+  const rules = [
+    definitions,
+    liquidDensity,
+    state.character.pocketsId,
+    state.character.carryLimitKg,
+  ] as const;
   try {
-    validateInventory(
-      { items, containers: state.containers },
-      definitions,
-      liquidDensity,
-      state.character.pocketsId,
-      state.character.carryLimitKg,
-    );
+    if (emptied)
+      items = planBackpackEquip(
+        { items, containers: state.containers },
+        ...rules,
+        pack.id,
+        source.id,
+      );
+    validateInventory({ items, containers: state.containers }, ...rules);
   } catch (error) {
+    const reason = error instanceof Error ? error.message : "";
     throw new Reject(
       "inventory-invalid",
-      error instanceof Error ? error.message : "Invalid suit exchange",
+      /carry limit/i.test(reason)
+        ? "This is too heavy with all you carry. Nothing was changed"
+        : emptied
+          ? "What is in your backpack does not fit into the one on the stand. Nothing was changed"
+          : reason || "Invalid suit exchange",
     );
   }
+  checkDisplay(items.filter((i) => i.containerId === source.id));
   return { items, incoming, outgoing };
 }

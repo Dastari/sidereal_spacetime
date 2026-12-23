@@ -153,6 +153,52 @@ function seatNode(
   node.rotation.y = (rotationDeg * Math.PI) / 180;
 }
 
+/** One item as it lies on a shelf: one or two hidden meshes, to be copied. */
+export async function loadGood(
+  scene: Scene,
+  d: InventoryDefinition,
+  finishes: Finishes,
+  stopped: () => boolean,
+): Promise<Model | undefined> {
+  const worn = foldedColors(d) ? undefined : wornPart(d);
+  const source = worn ? undefined : modelOf(d);
+  const name = `shop-model:${d.id}`;
+  if (!source && !worn) {
+    const meshes = await standIn(scene, d);
+    const baked =
+      stopped() || !meshes.length
+        ? undefined
+        : bake(name, meshes, finishes, scene);
+    for (const mesh of meshes) mesh.dispose();
+    return baked;
+  }
+  try {
+    const asset = worn
+      ? await wornModel(scene, worn)
+      : await SceneLoader.LoadAssetContainerAsync(
+          "",
+          await source!,
+          scene,
+          undefined,
+          ".glb",
+        );
+    const meshes = asset.meshes.filter(
+      (m): m is Mesh => m instanceof Mesh && m.getTotalVertices() > 0,
+    );
+    const baked = stopped()
+      ? undefined
+      : bake(name, meshes, finishes, scene, {
+          profile: !worn && !d.wardrobeId,
+          turned: !!worn || !!d.wardrobeId,
+        });
+    asset.dispose();
+    return baked;
+  } catch {
+    // A good without its model stays for sale; only its picture is missing.
+    return undefined;
+  }
+}
+
 /** How many models are read at the same time. */
 const LOADS_AT_ONCE = 3;
 
@@ -200,45 +246,8 @@ export function createShopGoods(scene: Scene) {
       });
     }
   }
-  async function load(d: InventoryDefinition): Promise<Model | undefined> {
-    const worn = foldedColors(d) ? undefined : wornPart(d);
-    const source = worn ? undefined : modelOf(d);
-    const name = `shop-model:${d.id}`;
-    if (!source && !worn) {
-      const meshes = await standIn(scene, d);
-      const baked =
-        disposed || !meshes.length
-          ? undefined
-          : bake(name, meshes, finishes, scene);
-      for (const mesh of meshes) mesh.dispose();
-      return baked;
-    }
-    try {
-      const asset = worn
-        ? await wornModel(scene, worn)
-        : await SceneLoader.LoadAssetContainerAsync(
-            "",
-            await source!,
-            scene,
-            undefined,
-            ".glb",
-          );
-      const meshes = asset.meshes.filter(
-        (m): m is Mesh => m instanceof Mesh && m.getTotalVertices() > 0,
-      );
-      const baked = disposed
-        ? undefined
-        : bake(name, meshes, finishes, scene, {
-            profile: !worn && !d.wardrobeId,
-            turned: !!worn || !!d.wardrobeId,
-          });
-      asset.dispose();
-      return baked;
-    } catch {
-      // A good without its model stays for sale; only its picture is missing.
-      return undefined;
-    }
-  }
+  const load = (d: InventoryDefinition) =>
+    loadGood(scene, d, finishes, () => disposed);
 
   /** Put one shop's goods (and its plain furniture) under a wing's node. */
   function show(

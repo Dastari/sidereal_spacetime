@@ -329,6 +329,8 @@ export type SceneState = {
   stations?: readonly StationPose[];
   /** Shop shelves there that are not full. */
   shopStock?: readonly ShopStock[];
+  /** Places in the racks where something else hangs than the station keeps. */
+  rackSlots?: readonly import("./station-armoury/goods").RackSlotLook[];
   /** The way a map kiosk lit on the station floor, for this player only. */
   stationGuide?: StationGuide;
   /** Which ship is at which berth, for the boards of the station. */
