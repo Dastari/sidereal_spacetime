@@ -67,6 +67,7 @@ import {
   tryBoardFromStation,
   visibleStationBerths,
 } from "./station-docking";
+import { turnWalk } from "./walk-floor";
 import { stepEva, tryStepOut } from "./eva";
 import { useStationAirlock } from "./station-airlock";
 import { placeCharacter, stepStationActor } from "./station-plan-host";
@@ -329,16 +330,22 @@ function fixture() {
         heading: heading - HOST.heading,
       };
     },
-    walk(who: { id: string }, dx: number, dy: number, steps = 1) {
+    /** `floorId`: the floor on which the command was made, as a client of today says it. */
+    walk(who: { id: string }, dx: number, dy: number, steps = 1, floorId = "") {
       for (let i = 0; i < steps; i++) {
         const ctx = context(Identity.fromString("9".repeat(64))),
           actor = db.character.id.find(who.id),
-          command = { dx, dy, sprint: false };
+          command = turnWalk(db, actor.shipId, {
+            dx,
+            dy,
+            sprint: false,
+            walkFloorId: floorId,
+          });
         if (tryStepOut(ctx, actor, command)) continue;
         if (tryBoardFromStation(ctx, actor, command)) continue;
         if (stepStationActor(ctx, actor, command, 0.05)) continue;
-        actor.localX += dx * 0.12;
-        actor.localY += dy * 0.12;
+        actor.localX += command.dx * 0.12;
+        actor.localY += command.dy * 0.12;
       }
       return db.character.id.find(who.id);
     },
@@ -461,6 +468,92 @@ describe("station berths", () => {
     last = point(inside);
     expect(follow(berth.out[0], berth.out[1], who.shipId)).toBe(true);
     expect(f.db.stationVisit.characterId.find(who.id)).toBeUndefined();
+  });
+
+  // #745: the hatch of a ship that stands in the hangar at every quarter turn, at a slant.
+  describe.each([0, 90, 180, 270])("a ship turned by %i degrees", (degrees) => {
+    const heading = (degrees * Math.PI) / 180;
+    /** In and out again with every command 200 ms late. Returns how often the floor changed each way. */
+    const visit = (slant: number, across: number, tells: boolean) => {
+      const f = fixture(),
+        who = dock(f, 1, "H2"),
+        claim = f.claim(who);
+      f.db.constructionPilotSeat.characterId.delete(who.id);
+      f.db.stationBerthClaim.shipId.update({ ...claim, toHeading: heading });
+      f.run(1);
+      const entry = shipPrefabBinding(f.db, who.shipId)!.eva.entries.find(
+          ({ id }) => id === claim.entryId,
+        )!,
+        actor = () => f.db.character.id.find(who.id);
+      const turned = ([x, y]: readonly number[], by: number) => [
+        x! * Math.cos(by) - y! * Math.sin(by),
+        x! * Math.sin(by) + y! * Math.cos(by),
+      ];
+      // `way` is in the directions of the station, whatever floor the walker is on.
+      const go = (way: readonly number[], until: string) => {
+        const sent: { d: readonly number[]; floorId: string }[] = [];
+        let changes = 0,
+          there = 0;
+        // The key is held a little longer than the walker needs.
+        for (let i = 0; i < 50 && there < 8; i++) {
+          const { shipId } = actor(),
+            aboard = shipId === who.shipId;
+          sent.push({
+            d: aboard ? turned(way, -heading) : way,
+            floorId: shipId,
+          });
+          const late = sent[i - 4];
+          if (late)
+            f.walk(who, late.d[0]!, late.d[1]!, 1, tells ? late.floorId : "");
+          if (actor().shipId !== shipId) changes++;
+          if (actor().shipId === until) there++;
+          // The deck of this fixture has no walls. These are the sides of the hatch and the hull.
+          const at = actor();
+          if (at.shipId === who.shipId) {
+            const d = [at.localX - entry.hatch[0], at.localY - entry.hatch[1]],
+              dot = (v: readonly number[]) => d[0]! * v[0]! + d[1]! * v[1]!,
+              along = Math.max(-0.35, Math.min(0.35, dot(entry.along))),
+              out = Math.min(-0.3, dot(entry.normal));
+            Object.assign(at, {
+              localX:
+                entry.hatch[0] + entry.along[0] * along + entry.normal[0] * out,
+              localY:
+                entry.hatch[1] + entry.along[1] * along + entry.normal[1] * out,
+            });
+          }
+        }
+        expect(actor().shipId).toBe(until);
+        return changes;
+      };
+      const out = turned(entry.normal, heading);
+      Object.assign(actor(), {
+        localX: entry.inside[0] - entry.along[0] * across,
+        localY: entry.inside[1] - entry.along[1] * across,
+      });
+      const ashore = go(turned(out, slant), STATION);
+      return [ashore, go(turned(out, Math.PI + slant), who.shipId)];
+    };
+    const cases = [-60, -45, -20, 0, 20, 45, 60].flatMap((slant) =>
+      [-0.3, 0, 0.3].map((across) => [(slant * Math.PI) / 180, across]),
+    );
+
+    it("takes nobody back who goes through the hatch", () => {
+      for (const [slant, across] of cases)
+        expect(visit(slant!, across!, true), `${slant} ${across}`).toEqual([
+          1, 1,
+        ]);
+    });
+    if (degrees)
+      it("needs to know the floor for that", () => {
+        const moves = cases.map(([slant, across]) => {
+          try {
+            return Math.max(...visit(slant!, across!, false));
+          } catch {
+            return 9;
+          }
+        });
+        expect(Math.max(...moves)).toBeGreaterThan(1);
+      });
   });
 
   it.each([

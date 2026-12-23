@@ -13,6 +13,7 @@ import { stationShopSmoke } from "./station-shop-smoke";
 import { nextSequence } from "./native-starter-smoke";
 import { stationPowerSmoke } from "./station-power-smoke";
 import { roundFurniture } from "./station-smoke-route";
+import { stationCoverSmoke } from "./station-cover-smoke";
 import { stationSeatSmoke } from "./station-seat-smoke";
 import { stationWaysSmoke } from "./station-ways-smoke";
 
@@ -32,6 +33,7 @@ export async function stationPlayer(client: Client, wait: Wait, name: string) {
       tables.ownStationRole,
       tables.currentInteriorCrew,
       tables.visibleCrewPresentation,
+      tables.visibleCrewStance,
       tables.visibleStationDoors,
       tables.visibleStationLifts,
       tables.visibleStationGates,
@@ -46,8 +48,14 @@ export async function stationPlayer(client: Client, wait: Wait, name: string) {
     name + " aboard",
   );
   const actor = () => [...c.db.ownCharacters.iter()][0]!;
-  const push = (dx: number, dy: number, sprint = false) =>
-    c.reducers.setIntent({
+  // Like the game: say once on which floor the next commands are made.
+  let floorId = "";
+  const push = (dx: number, dy: number, sprint = false) => {
+    const { shipId } = actor();
+    if (shipId !== floorId)
+      c.reducers.setWalkFloor({ floorId: shipId }).catch(() => (floorId = ""));
+    floorId = shipId;
+    return c.reducers.setIntent({
       sequence: nextSequence(c),
       throttle: 0,
       turn: 0,
@@ -55,6 +63,7 @@ export async function stationPlayer(client: Client, wait: Wait, name: string) {
       dy,
       sprint,
     });
+  };
   /** From the pilot seat. */
   const fly = (throttle: number, turn: number) =>
     c.reducers.setIntent({
@@ -281,6 +290,7 @@ export async function stationSmoke(
       [b!.at()[0], wharf[1] + 2],
       [wharf[0], wharf[1] + 1.5],
     ]);
+    const cover = await stationCoverSmoke(a!, b!, wait);
     const seats = await stationSeatSmoke(a!, b!, wait);
     const { liftId, ...ways } = await stationWaysSmoke(a!, b!, stranger!, wait);
     const power = await stationPowerSmoke(a!, b!, stranger!, liftId, wait);
@@ -299,6 +309,7 @@ export async function stationSmoke(
       hiddenFromStrangers: true,
       doorHidesRoom: true,
       shopping,
+      ...cover,
       ...seats,
       ...ways,
       ...power,

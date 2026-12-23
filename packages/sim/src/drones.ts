@@ -7,6 +7,7 @@
  * arena's grid, so it never leaves the arena. Work per step has a fixed limit:
  * see `DRONE_WORK`. Numbers are provisional test values, not balance.
  */
+import { BODY_HEIGHT_M, CROUCHED_AIM_M, MUZZLE_HEIGHT_M } from "./body";
 import { castCharacterBeam, mitigateCharacterDamage } from "./combat-damage";
 import { beamDirection, castPrefabBeam } from "./prefab-beam";
 import {
@@ -46,9 +47,6 @@ export const DRONE_WRECK_MS = 4_000;
 export const DRONE_WAKE_MS = 900;
 /** Training fire: a quarter of the damage, and it never takes the last health. */
 export const TRAINING_DAMAGE = 0.25;
-/** Handheld shots leave at this height above the floor. */
-const MUZZLE_M = 1.3;
-
 /** The most sight lines, grid floods and decisions in one step of one arena. */
 export const DRONE_WORK = { rays: 160, floods: 3, thinks: 8 } as const;
 
@@ -242,6 +240,8 @@ export interface DroneTarget {
   id: string;
   x: number;
   y: number;
+  /** Low behind cover, not aiming over it. */
+  crouched?: boolean;
 }
 export interface DroneShot {
   droneId: string;
@@ -284,6 +284,9 @@ function roll(d: DroneState) {
   return v / 0x100000000;
 }
 
+/** What a drone looks at and shoots at. */
+const aimAt = (t: { crouched?: boolean }) =>
+  t.crouched ? CROUCHED_AIM_M : MUZZLE_HEIGHT_M;
 const heightOf = (d: DroneState) =>
   DRONES[d.type].hoverM * (d.ducked ? 0.45 : 1);
 
@@ -392,7 +395,7 @@ export function castDrones(
       def.radiusM,
     );
     if (!hit) continue;
-    const at = MUZZLE_M + slope * (hit.distanceM + def.radiusM),
+    const at = MUZZLE_HEIGHT_M + slope * (hit.distanceM + def.radiusM),
       middle = def.hoverM * (d.ducked ? 0.45 : 1);
     if (Math.abs(at - middle) > def.halfHeightM + 0.1) continue;
     best = { droneId: d.id, distanceM: hit.distanceM, point: hit.point };
@@ -482,8 +485,8 @@ export function stepDrones(
     ax: number,
     ay: number,
     ah: number,
-    t: { x: number; y: number },
-    th = MUZZLE_M,
+    t: { x: number; y: number; crouched?: boolean },
+    th = aimAt(t),
   ) => {
     if (work.rays >= DRONE_WORK.rays) return undefined;
     work.rays++;
@@ -780,14 +783,38 @@ export function stepDrones(
     const angle = d.aim + (roll(d) - 0.5) * 2 * def.spreadRad;
     const from: [number, number] = [d.x, d.y];
     work.rays++;
-    const wall = castPrefabBeam(model.beam, from, angle, def.rangeM);
-    const player = castCharacterBeam(from, angle, wall.distanceM, targets);
+    // Down at somebody crouched, as far as the cover before them lets it.
+    const target = targets.find((t) => t.id === d.targetId),
+      rise = target?.crouched
+        ? (aimAt(target) - MUZZLE_HEIGHT_M) /
+          Math.max(1, Math.hypot(target.x - d.x, target.y - d.y))
+        : 0;
+    const wall = castPrefabBeam(
+      model.beam,
+      from,
+      angle,
+      def.rangeM,
+      undefined,
+      rise,
+    );
+    const player = castCharacterBeam(
+      from,
+      angle,
+      wall.distanceM,
+      targets.map((t) => ({
+        ...t,
+        topM: BODY_HEIGHT_M[t.crouched ? "crouched" : "standing"],
+      })),
+      undefined,
+      rise,
+    );
     // Another drone stops the shot and takes nothing.
     const friend = castDrones(
       from,
       angle,
       player?.distanceM ?? wall.distanceM,
       alive.filter((o) => o !== d),
+      rise,
     );
     const end = friend ?? player ?? wall;
     const hit = friend ? undefined : player;

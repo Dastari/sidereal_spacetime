@@ -59,6 +59,17 @@ export interface StationFurnish {
 
 export const KEYSTONE_FURNISH = keystone as unknown as StationFurnish;
 
+/**
+ * Pieces that nobody may climb over although their size allows it, each with its reason. For
+ * everything else the size decides (`findVault`), so keep this list as short as it can be.
+ */
+export const STATION_FURNISH_NOT_OVER: Readonly<Record<string, string>> = {
+  "scan.belt.2": "A running belt: it carries trays into the scanner.",
+  "scan.bag": "A running belt, and the scanner is on it.",
+  "stand.plinth": "The one special item of a shop stands on it.",
+  "stand.part.2": "A ship part for sale stands on it.",
+};
+
 /** The wall that a piece of a room hangs on, by the place of the piece in the list. */
 export function stationFurnishWalls(
   furnish: StationFurnish | undefined,

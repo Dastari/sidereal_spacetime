@@ -1054,7 +1054,7 @@ export class CanvasUI {
     this.scopedInput = !!options.scopedInput;
     this.defaultLabel =
       options.label ??
-      "Sidereal game. WASD moves. Shift sprints on deck. Tab changes view. E uses the control seat. Escape opens the console. F6 focuses interface controls.";
+      "Sidereal game. WASD moves. Shift sprints on deck. E uses the control seat, and Tab there shows the outside view. Escape opens the console. F6 focuses interface controls.";
     if (surface) {
       this.surface = surface(
         () => this.paint(),

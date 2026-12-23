@@ -1,10 +1,6 @@
 import type { StationPoint } from "@sidereal/content/station-plan";
 import { signTextWidth } from "@sidereal/content/station-sign-text";
-import {
-  FLOOR_LINE_WIDTH_M,
-  type SignArrow,
-  type StationFacing,
-} from "@sidereal/content/station-wayfinding";
+import { FLOOR_LINE_WIDTH_M } from "@sidereal/content/station-wayfinding";
 import {
   FACING_DIR,
   FLOOR_CAPS,
@@ -138,18 +134,9 @@ export function floorBand(out: SignQuads, band: FloorBand, z: number) {
   }
 }
 
-/**
- * @param view turns prints to one side of the station, for a camera that looks
- * that way. Left out, each print faces the person who walks up to it.
- */
-export function floorPrint(
-  out: SignQuads,
-  print: FloorPrint,
-  z: number,
-  view?: StationFacing,
-) {
-  const facing = view ?? print.facing;
-  const { scale } = print;
+/** One print. It faces the person who walks up to it and never turns. */
+export function floorPrint(out: SignQuads, print: FloorPrint, z: number) {
+  const { scale, facing } = print;
   const [fx, fy] = FACING_DIR[facing];
   const page = new SignPage(
     out,
@@ -173,8 +160,6 @@ export function floorPrint(
   };
   if (print.arrow !== undefined) {
     const bottom = line(1.1);
-    const arrow = ((print.arrow + 2 * (print.facing - facing) + 16) %
-      8) as SignArrow;
     page.mark(
       "arrow",
       0,
@@ -183,18 +168,20 @@ export function floorPrint(
       1.1 * scale,
       PAINT,
       0,
-      (arrow * Math.PI) / 4,
+      (print.arrow * Math.PI) / 4,
     );
   }
   if (print.icon && !print.code) {
-    const bottom = line(1.7);
+    const bottom = line(1.7),
+      medical = print.icon === "medical";
     page.mark(
       print.icon,
       0,
       bottom + 0.85 * scale,
-      1.35 * scale,
-      1.7 * scale,
-      print.icon === "no-entry" ? RED : PAINT,
+      (medical ? FLOOR_ICON_M : 1.35) * scale,
+      // The medical mark is never stretched, even on the floor.
+      (medical ? FLOOR_ICON_M : 1.7) * scale,
+      print.icon === "no-entry" ? RED : medical ? MINT : PAINT,
     );
   }
   if (print.code) {
@@ -208,7 +195,6 @@ export function floorPrint(
         (-width / 2 + FLOOR_ICON_M / 2) * scale,
         bottom + (c.code / 2) * scale,
         FLOOR_ICON_M * scale,
-        // The medical mark is never stretched, even on the floor.
         (medical ? FLOOR_ICON_M : c.code * 0.92) * scale,
         medical ? MINT : PAINT,
       );
@@ -283,10 +269,9 @@ export function floorPrint(
       x += 0.72 * scale;
     }
   }
-  if (print.kind !== "deck" && print.kind !== "lane") {
+  if (print.kind !== "deck") {
     const bottom = line(0.34);
-    const color =
-      print.kind === "way" ? tint : print.kind === "room" ? RED : tint;
+    const color = print.kind === "room" ? RED : tint;
     page.mark(
       "slashes",
       0,

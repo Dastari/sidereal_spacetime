@@ -27,6 +27,7 @@ interface Motion {
   dy: number;
   sprint: boolean;
   updatedMicros: bigint;
+  walkFloorId?: string;
 }
 interface Index<K, R> {
   find(key: K): R | null | undefined;
@@ -177,6 +178,10 @@ export function claimInputControl(ctx: InputControlContext): InputControlLease {
   else if (cursor.characterId !== actor.id)
     ctx.db.inputControlCursor.connectionId.update(lease);
   clearMotion(ctx, actor.id, lease.sequence);
+  const motion = ctx.db.input.characterId.find(actor.id);
+  // Whoever connects now, perhaps with an older client, says anew whose directions it uses.
+  if (motion?.walkFloorId && cursor?.characterId !== actor.id)
+    ctx.db.input.characterId.update({ ...motion, walkFloorId: "" });
   if (prior) ctx.db.inputControl.characterId.update(lease);
   else ctx.db.inputControl.insert(lease);
   return lease;

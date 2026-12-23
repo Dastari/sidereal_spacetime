@@ -9,9 +9,11 @@ import {
   CREW_STUDY,
   FIELD_ITEMS,
   crewStudyEquipment,
+  crewStudyItem,
   crewStudyPartFile,
   crewStudyUrl,
   flightlineUrl,
+  gunLookIconUrl,
   studyItemKey,
   type StudyItem,
 } from "./crew-study";
@@ -25,6 +27,7 @@ import {
 import type { CharacterEquipmentSlot } from "./character-components";
 import { FACTORY_GOODS_IDS } from "./factory-goods";
 import { shipAmmoItemId } from "./ship-ammunition";
+import { splitLook } from "./gun-looks";
 import { shipPart } from "./ship-part-items";
 
 export interface ItemModel {
@@ -112,16 +115,21 @@ export function itemModel(d: {
   const part = shipPart(d.id);
   const goods = GOODS.get(d.id) ?? (part ? CRATED : undefined);
   // An item made before its definition named a model is still the same thing.
-  const crewItemId = d.crewItemId ?? HELD_AS.get(d.id);
+  const [crewItemId, look] = splitLook(d.crewItemId ?? HELD_AS.get(d.id) ?? "");
   const key = crewItemId ? studyItemKey(crewItemId) : goods?.key;
-  const item = key ? CREW_STUDY.items[key] : undefined;
+  const item = crewItemId
+    ? crewStudyItem({ id: crewItemId, look })
+    : key
+      ? CREW_STUDY.items[key]
+      : undefined;
   if (!key || !item) return undefined;
   return {
     key,
     near: crewStudyUrl(item.files.lod0.file),
     far: crewStudyUrl(item.files.lod1.file),
-    icon:
-      part && PART_ICONS[part.id]
+    icon: look
+      ? gunLookIconUrl({ id: crewItemId, look })
+      : part && PART_ICONS[part.id]
         ? partIconUrl(part.id)
         : ICONS[key]
           ? itemIconUrl(key)

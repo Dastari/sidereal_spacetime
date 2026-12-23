@@ -47,6 +47,8 @@ export interface StationPowerNet {
   switches: ReadonlySet<string>;
   routes: ReadonlySet<string>;
   capacityJ: ReadonlyMap<string, number>;
+  /** Weapons among the equipment. */
+  guns: ReadonlySet<string>;
 }
 export interface StationDeviceState {
   id: string;
@@ -235,6 +237,11 @@ export function compileStationPower(
       ...services.sections.map(({ id }) => stationBreakerId(id)),
     ]),
     routes: new Set(services.routes.map(({ id }) => id)),
+    guns: new Set(
+      services.equipment
+        .filter(({ component }) => known.get(component)!.weapon)
+        .map(({ id }) => id),
+    ),
     capacityJ: new Map(
       devices("combat")
         .filter(({ capacityJ }) => capacityJ > 0)

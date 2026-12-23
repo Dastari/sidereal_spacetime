@@ -82,6 +82,8 @@ export function releaseForDeath(
   )
     ctx.db.station.id.update({ ...station, occupantId: undefined });
   clearAim(ctx, characterId);
+  if (ctx.db.crewStance?.characterId.find(characterId))
+    ctx.db.crewStance.characterId.delete(characterId);
   releaseTractorBeamForCharacter(ctx, characterId);
   // EVA: a death cancels a running airlock cycle (either direction); the body stays where it is.
   if (ctx.db.evaAirlockCycle.characterId.find(characterId))

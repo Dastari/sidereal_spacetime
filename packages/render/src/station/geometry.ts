@@ -125,6 +125,13 @@ export interface StationGeometry extends StationSink {
     ambient: number,
     inside?: boolean,
   ): void;
+  /** The bare triangles, for picking and outlines: positions and corners, and
+   * the paint slot and row of each vertex. */
+  raw(): {
+    positions: readonly number[];
+    indices: readonly number[];
+    paints: readonly number[];
+  };
   /** Vertex colours as they stand, four numbers each. */
   shades(): readonly number[];
   build(name: string, scene: Scene): Mesh | undefined;
@@ -442,6 +449,7 @@ export function createStationGeometry(palette: number): StationGeometry {
     },
     lamps,
     glows,
+    raw: () => ({ positions, indices, paints }),
     shades: () => colors,
     light(lights, ambient, inside = false) {
       // Lamps by the squares of a grid, so a vertex asks only those near it.

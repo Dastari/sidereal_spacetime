@@ -18,6 +18,8 @@ import { PostProcess } from "@babylonjs/core/PostProcesses/postProcess";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Bone } from "@babylonjs/core/Bones/bone";
+import { Skeleton } from "@babylonjs/core/Bones/skeleton";
 import type { Material } from "@babylonjs/core/Materials/material";
 import type { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
@@ -282,6 +284,33 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     expect(modules).toBeGreaterThanOrEqual(fragments.length * 2);
     scene.dispose();
   });
+
+  it("outlines people, whose mesh follows a skeleton", async () => {
+    const scene = sceneWithCamera();
+    createObjectOutline(scene);
+    const mask = scene.getMaterialByName("object-outline-selected")!,
+      body = CreateBox("body", {}, scene),
+      corners = body.getTotalVertices(),
+      skeleton = new Skeleton("rig", "rig", scene);
+    new Bone("hips", skeleton, null, Matrix.Identity());
+    body.skeleton = skeleton;
+    body.setVerticesData("matricesIndices", new Float32Array(corners * 4));
+    body.setVerticesData(
+      "matricesWeights",
+      Float32Array.from({ length: corners * 4 }, (_, i) => +(i % 4 === 0)),
+    );
+    skeleton.prepare(true);
+    const failed = harness.failures.length,
+      stages = harness.glslStages.count;
+    const part = body.subMeshes[0]!;
+    await expect
+      .poll(() => mask.isReadyForSubMesh(body, part), { timeout: 20_000 })
+      .toBe(true);
+    expectClean(harness.failures.slice(failed), "outline of a person");
+    expect(harness.glslStages.count - stages).toBeGreaterThanOrEqual(2);
+    expect(part.effect?.defines).toContain("NUM_BONE_INFLUENCERS 4");
+    scene.dispose();
+  }, 30_000);
 
   it("registered sidereal post-process shaders", async () => {
     const scene = sceneWithCamera();

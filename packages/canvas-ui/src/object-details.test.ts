@@ -109,6 +109,17 @@ it("lists what a scan has not shown yet in one note, without a picture", () => {
   expect(text).not.toContain("Scan required");
 });
 
+it("tells in a sentence what a thing is, between its kind and its facts", () => {
+  const f = mount(state);
+  expect(f.text()).not.toContain("Room for two");
+  const low = f.rect().h;
+  f.show({ ...state, about: "Room for two. Soft enough to fall asleep on." });
+  const text = f.text();
+  expect(text.indexOf("Seating")).toBeLessThan(text.indexOf("Room for two"));
+  expect(text.indexOf("Room for two")).toBeLessThan(text.indexOf("Collision"));
+  f.inside("object-action-sit");
+  expect(f.rect().h).toBeGreaterThanOrEqual(low);
+});
 it("fits the window to its content and opens at that size", () => {
   const f = mount(state);
   const h = f.rect().h;

@@ -1,0 +1,495 @@
+/**
+ * Looking at things on a station (#727): the outline of what the cursor is on
+ * and of what is selected, and the picture for the details window. Furniture,
+ * drones, machines and people share one pick, behind the same walls. Nothing is
+ * drawn for it while nothing is outlined.
+ */
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
+import type { Color3 } from "@babylonjs/core/Maths/math.color";
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { Scene } from "@babylonjs/core/scene";
+import { Ray } from "@babylonjs/core/Culling/ray";
+import {
+  readStationThingId,
+  stationThingId,
+} from "@sidereal/content/station-things";
+import { createIndexedPicker } from "../combat-pick";
+import { createComponentPreview } from "../component-preview";
+import { createObjectOutline } from "../object-outline";
+import {
+  followingProxy,
+  hiddenProxy,
+  proxyPortrait,
+} from "../prefab-ship-interaction";
+import type { DronePart } from "../station-drones/view";
+import { still } from "../station-shops/bake";
+import type { StationRayPoint } from "./cursor";
+import type { StationThingShape } from "./things";
+import type { StationVessel } from "./vessel";
+
+type Portrait = Pick<ReturnType<typeof createComponentPreview>, "read">;
+interface Sources {
+  vessel(): StationVessel | undefined;
+  /** Deck row the player stands on. */
+  deckId(): string | undefined;
+  drones: {
+    cursor(
+      from: Vector3,
+      along: Vector3,
+    ): { id: string; at: number } | undefined;
+    parts(id: string): readonly DronePart[] | undefined;
+  };
+  crew():
+    | {
+        standing(): { id: string; x: number; y: number; z: number }[];
+        body(id: string): { crew: { root: TransformNode } } | undefined;
+      }
+    | undefined;
+  machines(): { id: string; meshes: readonly Mesh[] }[];
+  /** A window is under the cursor, or the weapon is up. */
+  blocked(): boolean;
+  /** Another outline is drawn, or none. */
+  onChange(): void;
+}
+/** A person as the cursor meets them, metres. */
+const BODY = { radiusM: 0.32, heightM: 1.8 };
+/** The world moves under a cursor at rest, so it is asked again this often. */
+const AGAIN_MS = 150;
+/** Spent in a frame on the first look at what stands in new rooms. */
+const FIRST_LOOK_MS = 3;
+
+interface Outlined {
+  id: string;
+  meshes: readonly Mesh[];
+  /** What it was made from: another one is drawn when that changes. */
+  from: unknown;
+  portrait?: () => Portrait | undefined;
+  dispose(): void;
+}
+
+/** Three corners of each triangle and a colour for it, as pictures want them.
+ * `turned`: furniture faces away from where pictures are taken, so it turns. */
+function flatPose(
+  parts: {
+    positions: ArrayLike<number>;
+    indices: ArrayLike<number>;
+    color(corner: number): readonly number[];
+  }[],
+  turned = false,
+) {
+  const size = parts.reduce((sum, { indices }) => sum + indices.length, 0),
+    positions = new Float32Array(size * 3),
+    colors = new Float32Array(size);
+  let at = 0;
+  for (const { positions: p, indices, color } of parts)
+    for (let i = 0; i < indices.length; i++, at++) {
+      for (let k = 0; k < 3; k++)
+        positions[at * 3 + k] =
+          p[indices[i]! * 3 + k]! * (turned && k !== 1 ? -1 : 1);
+      if (at % 3 === 0) colors.set(color(indices[i]!).slice(0, 3), at);
+    }
+  return { positions, colors, update: () => false, revision: 1 };
+}
+
+/** World to the frame of a node. */
+const within = (node: TransformNode) =>
+  Matrix.Invert(node.computeWorldMatrix(true));
+/** Cells along each edge of a triangle that carries a small picture. */
+const CELLS = 32;
+/** A face is a few pixels on two triangles: cut them up and colour each bit. */
+function pictured(data: VertexData, texture?: BaseTexture | null) {
+  const { positions: p, indices, uvs } = data,
+    // Kept beside the texture: reading one back would stop the frame.
+    picture = (
+      texture?.metadata as
+        { pixels?: { size: number; rgba: Uint8Array } } | undefined
+    )?.pixels;
+  if (!p || !indices || !uvs || !picture || indices.length > 60)
+    return undefined;
+  const positions: number[] = [],
+    colors: number[][] = [];
+  const { size, rgba } = picture;
+  const pixel = (u: number, v: number) => {
+    const cell = (value: number) =>
+        Math.min(size - 1, Math.max(0, Math.floor(value * size))),
+      i = (cell(v) * size + cell(u)) * 4;
+    return [0, 1, 2].map((k) => (rgba[i + k]! / 255) ** 2.2);
+  };
+  for (let t = 0; t < indices.length; t += 3) {
+    const corners = [indices[t]!, indices[t + 1]!, indices[t + 2]!];
+    const mix = (from: ArrayLike<number>, n: number, a: number, b: number) =>
+      Array.from({ length: n }, (_, k) =>
+        [CELLS - a - b, a, b].reduce(
+          (sum, share, c) => sum + (from[corners[c]! * n + k]! * share) / CELLS,
+          0,
+        ),
+      );
+    for (let a = 0; a < CELLS; a++)
+      for (let b = 0; a + b < CELLS; b++)
+        for (const bit of [
+          [a, b, a + 1, b, a, b + 1],
+          [a + 1, b, a + 1, b + 1, a, b + 1],
+        ]) {
+          if (bit[2]! + bit[3]! > CELLS) continue;
+          for (let c = 0; c < 6; c += 2)
+            positions.push(...mix(p, 3, bit[c]!, bit[c + 1]!));
+          const [u, v] = mix(
+            uvs,
+            2,
+            (bit[0]! + bit[2]! + bit[4]!) / 3,
+            (bit[1]! + bit[3]! + bit[5]!) / 3,
+          );
+          colors.push(pixel(u!, v!));
+        }
+  }
+  return {
+    positions,
+    indices: positions.slice(0, positions.length / 3).map((_, i) => i),
+    color: (corner: number) => colors[Math.floor(corner / 3)]!,
+  };
+}
+
+export function createStationInspector(
+  scene: Scene,
+  canvas: HTMLCanvasElement,
+  shipRoot: TransformNode,
+  sources: Sources,
+) {
+  const outline = createObjectOutline(scene),
+    nearest = createIndexedPicker(scene),
+    ray = Ray.Zero(),
+    identity = Matrix.Identity();
+  let hovered: Outlined | undefined,
+    selected: Outlined | undefined,
+    hoverId: string | undefined,
+    selectedId: string | undefined,
+    pointer: { x: number; y: number } | undefined,
+    moved = false,
+    asked = -Infinity;
+
+  function bodyAt(
+    [x, y, z]: StationRayPoint,
+    [dx, dy, dz]: StationRayPoint,
+    at: { x: number; y: number; z: number },
+  ) {
+    const flat = dx * dx + dy * dy,
+      way = flat && ((at.x - x) * dx + (at.y - y) * dy) / flat,
+      high = z + dz * way - at.z;
+    return way > 0 &&
+      Math.hypot(x + dx * way - at.x, y + dy * way - at.y) < BODY.radiusM &&
+      high > 0 &&
+      high < BODY.heightM
+      ? way
+      : undefined;
+  }
+  function pickAt(clientX: number, clientY: number): string | undefined {
+    const vessel = sources.vessel(),
+      camera = scene.activeCamera;
+    if (!vessel || !camera) return undefined;
+    const rect = canvas.getBoundingClientRect(),
+      engine = scene.getEngine(),
+      scaling = engine.getHardwareScalingLevel();
+    scene.createPickingRayToRef(
+      ((clientX - rect.left) / (rect.width || 1)) *
+        engine.getRenderWidth() *
+        scaling,
+      ((clientY - rect.top) / (rect.height || 1)) *
+        engine.getRenderHeight() *
+        scaling,
+      identity,
+      ray,
+      camera,
+    );
+    ray.direction.normalize();
+    const { origin, direction } = ray,
+      seen = vessel.thingAt(shipRoot, sources.deckId(), origin, direction);
+    if (!seen) return undefined;
+    let id = seen.hit?.thing.id,
+      best = Math.min(seen.hit?.at ?? Infinity, seen.limit);
+    const offer = (candidate: string, at: number | undefined) => {
+      if (at !== undefined && at < best) [id, best] = [candidate, at];
+    };
+    const drone = sources.drones.cursor(origin, direction);
+    if (drone) offer(stationThingId("drone", drone.id), drone.at);
+    const { rooms } = vessel.station;
+    for (const person of sources.crew()?.standing() ?? [])
+      offer(
+        stationThingId("person", person.id),
+        bodyAt(seen.from, seen.along, {
+          ...person,
+          z: person.z - seen.elevationM,
+        }),
+      );
+    for (const person of vessel.staff)
+      if (person.deck === seen.deck && rooms.visible.has(person.room))
+        offer(
+          stationThingId("staff", person.id),
+          bodyAt(seen.from, seen.along, { ...person, z: 0 }),
+        );
+    const machines = sources
+      .machines()
+      .filter(({ meshes }) =>
+        meshes.some(
+          (mesh) =>
+            mesh.isEnabled() &&
+            ray.intersectsSphere(mesh.getBoundingInfo().boundingSphere),
+        ),
+      );
+    if (machines.length) {
+      const all = new Set<AbstractMesh>(machines.flatMap((m) => m.meshes)),
+        hit = nearest(ray, (mesh) => all.has(mesh) && mesh.isEnabled(), best);
+      const machine =
+        hit.pickedMesh &&
+        machines.find(({ meshes }) =>
+          (meshes as readonly AbstractMesh[]).includes(hit.pickedMesh!),
+        );
+      if (machine) offer(stationThingId("machine", machine.id), hit.distance);
+    }
+    return id;
+  }
+
+  /** What a station thing is made of now; the same object while it stays. */
+  function sourceOf(id: string): unknown {
+    const read = readStationThingId(id),
+      vessel = sources.vessel();
+    if (!read || !vessel) return undefined;
+    switch (read.sort) {
+      case "drone":
+        return sources.drones.parts(read.id);
+      case "person":
+        return sources.crew()?.body(read.id)?.crew;
+      case "staff":
+        return vessel.staff.some(
+          (p) => p.id === read.id && vessel.station.rooms.visible.has(p.room),
+        )
+          ? vessel.staffMeshes(read.id)?.[0]
+          : undefined;
+      case "machine":
+        return sources.machines().find((m) => m.id === read.id)?.meshes[0];
+      default:
+        return vessel.station.thing(id)?.shape;
+    }
+  }
+  /** People and machines: their own meshes, and a picture of this moment. */
+  function live(
+    id: string,
+    from: unknown,
+    all: readonly Mesh[],
+    front: () => Matrix,
+  ): Outlined {
+    const meshes = all.filter(
+      (mesh) =>
+        mesh.isEnabled() &&
+        mesh.isVisible &&
+        mesh.getTotalVertices() > 0 &&
+        !mesh.name.startsWith("remote-crew-label"),
+    );
+    let portrait: Portrait | undefined;
+    return {
+      id,
+      from,
+      meshes,
+      portrait: () =>
+        (portrait ??= createComponentPreview(picture(meshes, front()))),
+      dispose() {},
+    };
+  }
+  /** `front`: turns what is looked at towards the one who looks. */
+  function picture(meshes: readonly Mesh[], front: Matrix) {
+    return flatPose(
+      meshes.flatMap((mesh) => {
+        if (mesh.isDisposed()) return [];
+        const data = still(mesh);
+        if (!data.positions || !data.indices) return [];
+        data.normals = null;
+        data.transform(mesh.computeWorldMatrix(true).multiply(front));
+        const material = mesh.material as {
+          albedoColor?: Color3;
+          emissiveColor?: Color3;
+          albedoTexture?: BaseTexture | null;
+        } | null;
+        const drawn = pictured(data, material?.albedoTexture);
+        if (drawn) return [drawn];
+        const tint = material?.albedoColor,
+          shine = material?.emissiveColor,
+          own = data.colors;
+        const base = [tint?.r ?? 0.4, tint?.g ?? 0.4, tint?.b ?? 0.4],
+          light = [shine?.r ?? 0, shine?.g ?? 0, shine?.b ?? 0];
+        return [
+          {
+            positions: data.positions,
+            indices: data.indices,
+            color: (corner: number) =>
+              base.map((v, k) => v * (own?.[corner * 4 + k] ?? 1) + light[k]!),
+          },
+        ];
+      }),
+    );
+  }
+  function make(id: string): Outlined | undefined {
+    const read = readStationThingId(id),
+      vessel = sources.vessel(),
+      from = sourceOf(id);
+    if (!read || !vessel || !from) return undefined;
+    if (read.sort === "person")
+      return live(
+        id,
+        from,
+        (from as { root: TransformNode }).root
+          .getChildMeshes(false)
+          .filter((mesh): mesh is Mesh => mesh instanceof Mesh),
+        () => within((from as { root: TransformNode }).root),
+      );
+    if (read.sort === "staff")
+      // Behind a counter they look the other way from their own frame.
+      return live(id, from, vessel.staffMeshes(read.id)!, () =>
+        within((from as Mesh).parent as TransformNode).multiply(
+          Matrix.RotationY(Math.PI),
+        ),
+      );
+    if (read.sort === "machine")
+      return live(
+        id,
+        from,
+        sources.machines().find((m) => m.id === read.id)!.meshes,
+        () => within(shipRoot),
+      );
+    if (read.sort === "drone") {
+      const mesh = followingProxy(
+        scene,
+        shipRoot,
+        (from as readonly DronePart[]).map((part) => ({
+          ...part,
+          vertices: Array.from(part.mesh.getIndices() ?? []),
+        })),
+        "station-drone-outlined",
+      );
+      return {
+        id,
+        from,
+        meshes: [mesh],
+        portrait: () => proxyPortrait(mesh),
+        dispose: () => mesh.dispose(),
+      };
+    }
+    const { thing, elevationM } = vessel.station.thing(id)!,
+      shape = from as StationThingShape,
+      // The picture shows all of a door, also while its wall is cut.
+      whole = thing.shape(false),
+      { materials } = vessel.station;
+    const mesh = new Mesh("station-thing-outlined", scene),
+      data = new VertexData();
+    data.positions = shape.positions;
+    data.indices = shape.indices;
+    data.applyToMesh(mesh);
+    hiddenProxy(mesh, shipRoot);
+    mesh.position.set(thing.at[0], elevationM + thing.at[2], -thing.at[1]);
+    mesh.rotation.y = thing.turn;
+    let portrait: Portrait | undefined;
+    return {
+      id,
+      from,
+      meshes: [mesh],
+      portrait: () =>
+        (portrait ??= createComponentPreview(
+          flatPose(
+            [
+              {
+                ...whole,
+                color(corner) {
+                  const [slot, row] = [
+                    whole.paints[corner * 2]!,
+                    whole.paints[corner * 2 + 1]!,
+                  ];
+                  return materials.paint(slot, row < 0 ? thing.row : row);
+                },
+              },
+            ],
+            true,
+          ),
+        )),
+      dispose: () => mesh.dispose(),
+    };
+  }
+  /** The outline of this moment for an id, kept while nothing about it changed. */
+  function renew(now: Outlined | undefined, id: string | undefined) {
+    const from = id && sourceOf(id);
+    if (now && now.id === id && now.from === from) return now;
+    now?.dispose();
+    return id && from ? make(id) : undefined;
+  }
+  const drawn = () => {
+    const before = [selected, hovered];
+    selected = renew(selected, selectedId);
+    // One outline is enough for a thing that is both.
+    hovered = renew(hovered, hoverId === selectedId ? undefined : hoverId);
+    if (before[0] === selected && before[1] === hovered) return;
+    outline.select([...(selected?.meshes ?? []), ...(hovered?.meshes ?? [])]);
+    sources.onChange();
+  };
+  const hover = (id: string | undefined) => {
+    if (id === hoverId) return;
+    hoverId = id;
+    // The HUD shows its "interact" pointer while this is set, as on a ship.
+    if (canvas.dataset) canvas.dataset.prefabObject = id ?? "";
+  };
+  const move = (event: PointerEvent) => {
+    // A finger has no place to rest: it only selects.
+    if (event.pointerType === "touch") return;
+    pointer = { x: event.clientX, y: event.clientY };
+    moved = true;
+  };
+  const leave = () => {
+    pointer = undefined;
+    hover(undefined);
+  };
+  canvas.addEventListener("pointermove", move);
+  canvas.addEventListener("pointerleave", leave);
+  canvas.addEventListener("pointercancel", leave);
+  return {
+    pick: (event: { clientX: number; clientY: number }) =>
+      pickAt(event.clientX, event.clientY),
+    select(id: string | undefined) {
+      selectedId = readStationThingId(id) && id;
+    },
+    preview: (id: string, refresh: () => void) =>
+      selected?.id === id ? selected.portrait?.()?.read(refresh) : undefined,
+    /** Once a frame, after the station moved. At most one pick a frame. */
+    update(now: number) {
+      const vessel = sources.vessel();
+      if (!vessel) {
+        if (hoverId || hovered || selected) {
+          hover(undefined);
+          selectedId = undefined;
+          drawn();
+        }
+        return;
+      }
+      if (
+        pointer &&
+        vessel.station.thingsReady(FIRST_LOOK_MS) &&
+        (moved || now - asked > AGAIN_MS)
+      ) {
+        moved = false;
+        asked = now;
+        hover(sources.blocked() ? undefined : pickAt(pointer.x, pointer.y));
+      }
+      if (hoverId || selectedId || hovered || selected) drawn();
+    },
+    /** For tests and review pages. */
+    state: () => ({ hover: hoverId, selected: selected?.id }),
+    dispose() {
+      canvas.removeEventListener("pointermove", move);
+      canvas.removeEventListener("pointerleave", leave);
+      canvas.removeEventListener("pointercancel", leave);
+      hoverId = selectedId = undefined;
+      drawn();
+      outline.dispose();
+    },
+  };
+}
+export type StationInspector = ReturnType<typeof createStationInspector>;
