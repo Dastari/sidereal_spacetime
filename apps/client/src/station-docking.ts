@@ -171,6 +171,7 @@ export function stationDockingScene(
     ].join("|"),
     stationId: host.stationId,
     plan,
+    factionId: host.factionId,
     pose: { x: host.x, y: host.y, heading: host.heading },
     traffic: status,
     viewer: claim ? { phase: claim.phase, berthId: claim.berthId } : undefined,

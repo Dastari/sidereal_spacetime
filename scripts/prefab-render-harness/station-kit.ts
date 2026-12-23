@@ -37,7 +37,10 @@ import { attachStationShops } from "../../packages/render/src/station-shops/atta
 import { attachStationSigns } from "../../packages/render/src/station-signs/attach";
 import { createVoxelCrewVisual } from "../../packages/render/src/crew/voxel-crew";
 import { createVoxelCrewOutfit } from "../../packages/render/src/crew/voxel-crew-outfit";
-import { stationPiecesFromKit } from "../../packages/render/src/station-kit/game-kit";
+import {
+  stationKit,
+  stationPiecesFromKit,
+} from "../../packages/render/src/station-kit/game-kit";
 import { stationFurnishPaintSets } from "../../packages/render/src/station-furnish/furnish";
 import { attachStationArmoury } from "../../packages/render/src/station-armoury/goods";
 import { createArenaConsoles } from "../../packages/render/src/station-drones/console";
@@ -228,22 +231,28 @@ void (async () => {
       moored.push(place);
       docked.push({ berthId, phase: "docked", collarM, shiftM });
     }
-    const state = outside
-      ? {
-          revision: JSON.stringify(ships),
-          stationId: "keystone",
-          plan,
-          pose: { x: 0, y: 0, heading: 0 },
-          traffic: {
-            taken: new Set(ships.map(([, b]) => b)),
-            closed: new Set<string>(),
-          },
-          ships: docked,
-          inside: false,
-        }
-      : undefined;
+    const state =
+      outside || ships.length
+        ? {
+            revision: JSON.stringify([ships, outside]),
+            stationId: "keystone",
+            plan,
+            factionId,
+            pose: { x: 0, y: 0, heading: 0 },
+            traffic: {
+              taken: new Set(ships.map(([, b]) => b)),
+              closed: new Set<string>(),
+            },
+            ships: docked,
+            inside: !outside,
+          }
+        : undefined;
     // The collar needs a few seconds to come out.
-    for (let s = 0; s < 6; s++) docks.update(state, { x: 0, y: 0 }, s, true);
+    for (let s = 0; s < 6; s++) {
+      docks.update(state, { x: 0, y: 0 }, s, true, outside ? "all" : "docked");
+      // The berths are drawn once the kit's files are there.
+      await stationKit();
+    }
   }
   async function look({
     x,
