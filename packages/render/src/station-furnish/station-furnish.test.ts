@@ -38,7 +38,7 @@ import {
 } from "./furnish";
 
 const folder = new URL(
-  "../../../../assets/runtime/station/furnish-r002/",
+  "../../../../assets/runtime/station/furnish-r003/",
   import.meta.url,
 );
 const kit = createStationKit(
