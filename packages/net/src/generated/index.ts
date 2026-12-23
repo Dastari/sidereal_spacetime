@@ -413,6 +413,7 @@ import VisibleStationBerthsRow from "./visible_station_berths_table";
 import VisibleStationCargoRow from "./visible_station_cargo_table";
 import VisibleStationDoorsRow from "./visible_station_doors_table";
 import VisibleStationGatesRow from "./visible_station_gates_table";
+import VisibleStationHatchesRow from "./visible_station_hatches_table";
 import VisibleStationInstancesRow from "./visible_station_instances_table";
 import VisibleStationLiftsRow from "./visible_station_lifts_table";
 import VisibleStationSectionsRow from "./visible_station_sections_table";
@@ -1545,6 +1546,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleStationGatesRow),
+  visibleStationHatches: __table({
+    name: 'visible_station_hatches',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleStationHatchesRow),
   visibleStationInstances: __table({
     name: 'visible_station_instances',
     indexes: [

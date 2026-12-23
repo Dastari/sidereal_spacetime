@@ -20,7 +20,9 @@ import {
   OPEN_CHECKPOINT,
   type StationGateState,
 } from "@sidereal/sim/station-checkpoint";
+import { hatchBehind, hatchRoomId } from "@sidereal/sim/station-airlock";
 import type { StationDoorState } from "@sidereal/sim/station-door";
+import { berthDoorstep } from "@sidereal/sim/station-doorstep";
 import {
   callStationLift,
   sendStationLift,
@@ -59,6 +61,7 @@ import {
 import { stepStationWays } from "@sidereal/sim/station-ways-step";
 import { stationDoorDrive } from "@sidereal/sim/station-sections";
 import { activeCharacterFor } from "./active-character";
+import { stationPassages } from "./station-passages";
 import { stationPower } from "./station-power";
 import {
   stationPeople,
@@ -162,7 +165,8 @@ export function stationRoomsInView(
   place: StationPlace,
 ): ReadonlySet<string> {
   const { station, stationId, x, y } = place;
-  const { doors } = stationWaysNow(ctx, stationId, station);
+  // Doors, and the hatches that are open.
+  const { doors } = stationPassages(ctx, stationId);
   const ways = stationWaysOf(station),
     link = place.visit.linkId;
   const stair = ways.stairs.get(link);
@@ -184,6 +188,25 @@ export function stationRoomsInView(
     if (!at || !stationPlaceRooms(ways, stationLive(ctx, stationId), at).length)
       return new Set();
   }
+  const hatch =
+    !station.roomAt(place.deck, x, y) &&
+    hatchBehind(station.plan, { deck: place.deck, x, y });
+  if (hatch) {
+    // Behind a shut inner door there is only the chamber. Through an open one they look in.
+    const step = doors.has(hatch.id) && berthDoorstep(station, hatch.id);
+    return new Set([
+      hatchRoomId(hatch.id),
+      ...(step
+        ? visibleStationRooms(
+            station,
+            place.deck,
+            ...step,
+            doors,
+            STATION_SEND_SIGHT_M,
+          )
+        : []),
+    ]);
+  }
   return visibleStationRooms(
     station,
     place.deck,
@@ -203,7 +226,12 @@ export function stationPersonRooms(
   const { station, stationId } = place;
   if (!place.visit.linkId) {
     const room = station.roomAt(place.deck, place.x, place.y);
-    return room ? [room.id] : [];
+    if (room) return [room.id];
+    const hatch = hatchBehind(station.plan, place);
+    if (!hatch) return [];
+    return stationPassages(ctx, stationId).doors.has(hatch.id)
+      ? [hatchRoomId(hatch.id), hatch.room]
+      : [hatchRoomId(hatch.id)];
   }
   const at = wingPlaceOf(station, place);
   return at

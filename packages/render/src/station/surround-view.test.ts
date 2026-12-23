@@ -6,6 +6,7 @@ import { Scene } from "@babylonjs/core/scene";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { visibleStationRooms } from "@sidereal/sim/station-visibility";
+import { stationChamber } from "@sidereal/sim/station-airlock";
 import { afterEach, describe, expect, it } from "vitest";
 import { RPG_BETA } from "../camera";
 import { createStationDockingView } from "../station-docking";
@@ -235,6 +236,28 @@ describe("what a player on the station sees of the outside, zoomed out", () => {
     expect(look(surround, gate.normalizeToNew()).black).toBeGreaterThan(
       gate.length(),
     );
+  });
+  it("shows the whole chamber of a hatch in use from every side, on black (#772)", () => {
+    const { surround, from } = stand(2, [100, 134]),
+      { halfM, endM } = stationChamber("collar");
+    surround.berths([], [{ berthId: "N1" }]);
+    for (const side of [0, 90, 180, 270]) {
+      const eye = from(side);
+      // Also the heads of the people in it, and the top of its outer door.
+      for (const [x, height, out] of [
+        [0, 0.1, 2],
+        [0, 2.2, endM - 0.6],
+        [-halfM, 2.8, endM],
+        [halfM, 2.8, endM],
+      ] as const) {
+        const at = new Vector3(100 + x, height, -138 - out).subtract(eye),
+          { black, sky } = look(surround, at.normalizeToNew());
+        expect(black, `${side}: ${[x, height, out]}`).toBeGreaterThan(
+          at.length(),
+        );
+        expect(sky).toBe(false);
+      }
+    }
   });
   it("is black in the first picture after boarding, its shader made before", () => {
     const scene = new Scene(engine),
