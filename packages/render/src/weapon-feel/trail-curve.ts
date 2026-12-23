@@ -12,7 +12,8 @@ export interface CurvePoint extends TrailPoint {
 /** A piece turns no more than this (radians), and is no longer than this (metres). */
 const TURN = 0.07;
 const PIECE_M = 0.2;
-const FINE = 10;
+/** The curve is first read this finely (metres), then thinned out. */
+const FINE_M = 0.03;
 
 const gap = (a: Vector3, b: Vector3) =>
   Math.max(1e-3, Math.sqrt(Vector3.Distance(a, b)));
@@ -49,8 +50,12 @@ export function trailCurve(
     const t1 = gap(a, b),
       t2 = t1 + gap(b, c),
       t3 = t2 + gap(c, d);
-    for (let k = 1; k <= FINE; k++) {
-      const part = k / FINE,
+    const steps = Math.min(
+      40,
+      Math.max(2, Math.ceil(Vector3.Distance(b, c) / FINE_M)),
+    );
+    for (let k = 1; k <= steps; k++) {
+      const part = k / steps,
         t = t1 + (t2 - t1) * part;
       const ab = mix(a, b, 0, t1, t),
         bc = mix(b, c, t1, t2, t),

@@ -653,7 +653,7 @@ describe("stun gun, baton and grenade", () => {
       tick(Math.round(0.15 * rate));
       const arc = drawn.at(-1)!;
       expect(arc.length).toBeGreaterThan(16);
-      expect(arc.length).toBeLessThanOrEqual(48);
+      expect(arc.length).toBeLessThanOrEqual(64);
       const start = (r: number[]) => new Vector3(r[0], r[1], r[2]);
       const along = (r: number[]) => new Vector3(r[4], r[5], r[6]);
       for (let i = 1; i < arc.length; i++) {
@@ -665,10 +665,10 @@ describe("stun gun, baton and grenade", () => {
         expect(b[13]).toBeCloseTo(a[12], 4);
         expect(b[7] * b[11]).toBeCloseTo(a[11], 4);
         expect(b[14]).toBe(a[15]);
-        // No corner to be seen.
+        // No corner to be seen; the first joint is where the tail has faded away.
         expect(
           Vector3.Dot(along(a).normalize(), along(b).normalize()),
-        ).toBeGreaterThan(Math.cos(0.2));
+        ).toBeGreaterThan(Math.cos(i > 1 ? 0.1 : 0.2));
         expect(b[11]).toBeGreaterThan(a[11]);
       }
       expect(arc[0][12]).toBeLessThan(0.5 * Math.max(...arc.map((r) => r[12])));

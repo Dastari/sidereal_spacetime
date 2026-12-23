@@ -31,7 +31,7 @@ export const FEEL_CAPS = {
   solids: 72,
   rounds: 64,
   /** Pieces of swing trails in one frame. */
-  ribbon: 144,
+  ribbon: 192,
   /** Particles alive with the reduced setting. */
   reducedCore: 160,
   reducedAmbient: 40,

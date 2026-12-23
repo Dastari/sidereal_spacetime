@@ -127,7 +127,7 @@ export function createCloseEffects(kit: EffectKit) {
       // One point past the end keeps the bend of the last piece.
       while (points.length > 2 && clock - points[1].time > look.tailS)
         points.shift();
-      const ends = trailCurve(points, kit.reduced() ? 16 : 48).map((p) => {
+      const ends = trailCurve(points, kit.reduced() ? 20 : 64).map((p) => {
         const left = Math.max(0, 1 - (clock - p.time) / look.tailS);
         return {
           at: p.at,
