@@ -195,6 +195,11 @@ import {
 import { interiorScopeFor } from "./interior-scope";
 import { prefabSeatPresentation } from "./seated-presentation";
 import { seatOnStation, stationSeatAction } from "./station-seat";
+import {
+  STATION_THING_PREFIX,
+  STATION_USE,
+  stationObjectDetails,
+} from "./station-objects";
 import { stationAction } from "./station-visit";
 import { openStationPowerService } from "./station-power-service";
 import {
@@ -1632,6 +1637,36 @@ export default function App({
         prefabShip?.furnishings,
       )
     : undefined;
+  const stationDetails =
+    selectedObject?.startsWith(STATION_THING_PREFIX) &&
+    c &&
+    actor &&
+    stationSpot.current &&
+    stationHere
+      ? stationObjectDetails(selectedObject, {
+          spot: { ...stationSpot.current, station: stationHere },
+          drones: c.db.visibleDrones.iter(),
+          people: [...c.db.currentInteriorCrew.iter()].flatMap((row) => {
+            const look = c.db.visibleCrewPresentation.characterId.find(
+              row.characterId,
+            );
+            return row.shipId === actor.shipId && row.characterId !== actor.id
+              ? [{ ...row, id: row.characterId, seated: !!look?.seated }]
+              : [];
+          }),
+          doors: c.db.visibleStationDoors.iter(),
+          lifts: c.db.visibleStationLifts.iter(),
+          sections: c.db.visibleStationSections.iter(),
+          lines: factoryLines ?? [],
+          near: {
+            shop: shopHere,
+            fixture: stationFixture,
+            mapId: mapKiosk?.id,
+            way: stationWay,
+          },
+          seated: seated || !!constructionSeat,
+        })
+      : undefined;
   const storageSelection = containerSelectionForShip(
     selectedObject,
     inventory.containers,
@@ -2397,24 +2432,26 @@ export default function App({
                   }),
             ],
           }
-        : selectedObject?.startsWith(PREFAB_OBJECT_PREFIX)
-          ? prefabDetails && {
-              ...prefabDetails,
-              placement:
-                furnishingEdit?.mode === "move" ? placementState : undefined,
-            }
-          : objectDetails(
-              selectedObject,
-              equipmentCatalog,
-              interactions,
-              actor,
-              { seated, near: nearStation, occupied: !!station?.occupantId },
-              ready ? displayedOutputs : [],
-              inventory.containers,
-              c && constructionScene.active
-                ? [...c.db.ownAuthoredFlightFittings.iter()]
-                : [],
-            ),
+        : selectedObject?.startsWith(STATION_THING_PREFIX)
+          ? stationDetails
+          : selectedObject?.startsWith(PREFAB_OBJECT_PREFIX)
+            ? prefabDetails && {
+                ...prefabDetails,
+                placement:
+                  furnishingEdit?.mode === "move" ? placementState : undefined,
+              }
+            : objectDetails(
+                selectedObject,
+                equipmentCatalog,
+                interactions,
+                actor,
+                { seated, near: nearStation, occupied: !!station?.occupantId },
+                ready ? displayedOutputs : [],
+                inventory.containers,
+                c && constructionScene.active
+                  ? [...c.db.ownAuthoredFlightFittings.iter()]
+                  : [],
+              ),
     interactionPrompt: assignment.notice ? undefined : interactionPrompt,
     stationLift: onStationWays ? stationWays?.lift : undefined,
     // A door concerns the person less than drones that are about to shoot.
@@ -2519,6 +2556,7 @@ export default function App({
     constructionInstance,
     stationWay,
     mapKioskId: mapKiosk?.id,
+    stationUse: stationDetails?.use,
     stationFixture,
     stationSeat,
     storageId: reachableStorage?.id,
@@ -2533,6 +2571,7 @@ export default function App({
   live.current = {
     stationWay,
     mapKioskId: mapKiosk?.id,
+    stationUse: stationDetails?.use,
     stationFixture,
     stationSeat,
     canDeck: acceptedInterior && installedSceneKey.current === sceneKey,
@@ -2829,6 +2868,10 @@ export default function App({
       return;
     }
     const connectionNow = connection.current;
+    if (action === STATION_USE) {
+      useStationThing();
+      return;
+    }
     if (action === REFILL_SUIT_PROPELLANT) {
       if (connectionNow?.isActive && live.current.actor?.connected)
         void perform(async () => {
@@ -3058,6 +3101,39 @@ export default function App({
     else useSeat(couch.id, "stand", couch.revision);
     return true;
   };
+  const openFixture = (action: FixtureAction) => {
+    fixture.current = action;
+    setServicePanel(action.service);
+    gui.current?.invalidate();
+  };
+  /** The door, lift or console next to the player. */
+  const useWay = () => {
+    const way = live.current.stationWay,
+      current = connection.current;
+    if (!way || !current) return;
+    if (way.kind === "power-console") return openServicePanel("station-power");
+    void perform(() =>
+      way.kind === "lift"
+        ? current.reducers.callStationLift({ liftId: way.id, deck: way.deck })
+        : way.kind === "airlock"
+          ? current.reducers.useStationAirlock({ stationId: way.stationId })
+          : way.kind === "door"
+            ? current.reducers.pressStationDoor({ doorId: way.id })
+            : way.kind === "enter"
+              ? current.reducers.enterStation({ stationId: way.stationId })
+              : current.reducers.leaveStation({}),
+    );
+  };
+  /** The button in the details of a thing on a station. */
+  const useStationThing = () => {
+    const use = live.current.stationUse;
+    if (!use || !live.current.actor?.connected) return;
+    setSelectedObject(undefined);
+    if (use.kind === "sit") useSeat(use.objectId, "sit");
+    else if (use.kind === "panel") openServicePanel(use.panel);
+    else if (use.kind === "fixture") openFixture(use.action);
+    else useWay();
+  };
   const interact = () => {
     if (standUp()) return;
     const row = live.current.contextObject;
@@ -3085,27 +3161,11 @@ export default function App({
     else if (live.current.storageId) {
       if (current) lookAtFactory(current);
       gui.current?.openContainer(live.current.storageId);
-    } else if (live.current.stationFixture) {
-      fixture.current = live.current.stationFixture;
-      setServicePanel(fixture.current.service);
-      gui.current?.invalidate();
-    } else if (live.current.mapKioskId) openServicePanel("station-map");
-    else if (live.current.stationWay && current) {
-      const way = live.current.stationWay;
-      if (way.kind === "power-console")
-        return openServicePanel("station-power");
-      void perform(() =>
-        way.kind === "lift"
-          ? current.reducers.callStationLift({ liftId: way.id, deck: way.deck })
-          : way.kind === "airlock"
-            ? current.reducers.useStationAirlock({ stationId: way.stationId })
-            : way.kind === "door"
-              ? current.reducers.pressStationDoor({ doorId: way.id })
-              : way.kind === "enter"
-                ? current.reducers.enterStation({ stationId: way.stationId })
-                : current.reducers.leaveStation({}),
-      );
-    } else if (live.current.stationSeat && current)
+    } else if (live.current.stationFixture)
+      openFixture(live.current.stationFixture);
+    else if (live.current.mapKioskId) openServicePanel("station-map");
+    else if (live.current.stationWay && current) useWay();
+    else if (live.current.stationSeat && current)
       useSeat(live.current.stationSeat.objectId, "sit");
   };
   const issuedKit = useRef("");
