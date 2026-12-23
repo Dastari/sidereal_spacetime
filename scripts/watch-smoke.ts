@@ -23,12 +23,17 @@ export async function watchSmoke(
   operator: Operator,
   put: (characterId: string, x: number, y: number) => void,
 ) {
-  const p = await stationPlayer(client, wait, "Watch Check");
+  const p = await stationPlayer(client, wait, "Watch Check"),
+    // Comes later, but a station moves only while nobody is on it.
+    second = await stationPlayer(client, wait, "Camera Check");
   let patrol;
   try {
     // Earlier steps moved the station to their own ships.
     const ship = p.c.db.visibleShipMotion.shipId.find(p.actor().shipId)!;
-    placeKeystone(operator, ship, ship.systemId, [p.actor().id]);
+    placeKeystone(operator, ship, ship.systemId, [
+      p.actor().id,
+      second.actor().id,
+    ]);
     await wait(() => p.c.db.visibleStations.count() === 1n, "station seen");
     await subscribeArena(p, wait);
     await arm(p, "carbine", wait);
@@ -117,7 +122,7 @@ export async function watchSmoke(
   } finally {
     p.c.disconnect();
   }
-  return { ...patrol, camera: await cameraSmoke(client, wait, operator, put) };
+  return { ...patrol, camera: await cameraSmoke(second, wait, put) };
 }
 
 /**
@@ -125,15 +130,11 @@ export async function watchSmoke(
  * and a camera on the wall can be shot to pieces.
  */
 async function cameraSmoke(
-  client: Client,
+  p: Awaited<ReturnType<typeof stationPlayer>>,
   wait: Wait,
-  operator: Operator,
   put: (characterId: string, x: number, y: number) => void,
 ) {
-  const p = await stationPlayer(client, wait, "Camera Check");
   try {
-    const ship = p.c.db.visibleShipMotion.shipId.find(p.actor().shipId)!;
-    placeKeystone(operator, ship, ship.systemId, [p.actor().id]);
     await wait(() => p.c.db.visibleStations.count() === 1n, "station seen");
     await subscribeArena(p, wait);
     await arm(p, "carbine", wait);
