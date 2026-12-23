@@ -29,7 +29,7 @@ export function factsOf(
   personId: string,
 ): Facts {
   return {
-    weaponRaised: () => conductOf(ctx, { id: characterId }, false).armed,
+    weaponRaised: () => !!conductOf(ctx, { id: characterId }, false).armed,
     room: () => stationPlaceOf(ctx, characterId)?.room,
     wanted: () => !!caseAt(ctx.db, characterId, stationId),
     itemCount: (id) =>
@@ -62,7 +62,9 @@ export function factsOf(
       const row = ctx.db.personNote.id.find(
         noteKey(personId, characterId, key),
       );
-      return row && { value: row.value, ageMs: nowMs(ctx) - row.atMs };
+      return row
+        ? { value: row.value, ageMs: nowMs(ctx) - row.atMs }
+        : undefined;
     },
   };
 }
