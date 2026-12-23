@@ -198,6 +198,7 @@ import {
   stationAirlockAction,
   stationHatchCues,
 } from "./station-airlock";
+import { stationBerthsNow } from "./station-berth-board";
 import { stationWaysView } from "./station-ways";
 import { inventoryView, inventoryAppearance } from "./inventory";
 import { createCombatInput } from "./combat-input";
@@ -3807,13 +3808,17 @@ export default function App({
     const medkitUses =
       ready && c && actor?.connected
         ? [...c.db.visibleMedkitUse.iter()].map(
-            ({ characterId, startedMicros }) => ({
+            ({ characterId, definitionId, startedMicros, finishMicros }) => ({
               characterId,
+              definitionId,
               startedMicros,
+              finishMicros,
             }),
           )
         : [];
-    const medkitUsers = new Set(medkitUses.map((use) => use.characterId));
+    const medkitUsers = new Map(
+      medkitUses.map((use) => [use.characterId, use.definitionId]),
+    );
     sceneState.current = {
       weaponAudio: worldSound.weaponEvent,
       stationAudio: worldSound.stationMoment,
@@ -3913,6 +3918,15 @@ export default function App({
             : undefined)),
       stations: stationRows.map((row) => ({ ...row, id: row.stationId })),
       stationGuide: stationWayLit,
+      stationBerths:
+        c && deliverInterior && stationHere
+          ? stationBerthsNow(
+              stationHere,
+              c.db.visibleStationBerths.iter(),
+              (shipId) =>
+                c.db.visibleShipDescriptions.shipId.find(shipId)?.displayName,
+            )
+          : undefined,
       stationWays: deliverInterior ? stationWays?.scene : undefined,
       constructionTraversal: deliverInterior
         ? (constructionScene.acceptedStair ??
@@ -3953,7 +3967,7 @@ export default function App({
             ),
       ...medkitInHand(
         inventoryAppearance(inventory, wornLook),
-        !!actor && medkitUsers.has(actor.id),
+        actor && medkitUsers.get(actor.id),
       ),
       // Keep the same world clock while walking on a moving deck. The
       // passenger projection names the identical motion bucket serverTick.

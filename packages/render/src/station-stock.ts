@@ -4,7 +4,10 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
+import { inventoryDefinition } from "@sidereal/content/inventory";
+import { itemModel } from "@sidereal/content/item-models";
 import type { StationLayout } from "@sidereal/content/station-layout";
+import { placeItemModel } from "./item-model-view";
 import {
   samples,
   rackSocket,
@@ -24,10 +27,9 @@ export async function stationStock(
   const definitions = [...new Set(samples.map((i) => i.definition))];
   await Promise.all(
     definitions.map(async (definition) => {
-      const response = await fetch(
-        "/assets/crew/items/r001/" + definition + ".lod1.glb",
-        { signal },
-      );
+      const d = inventoryDefinition(definition);
+      const look = itemModel(d)!;
+      const response = await fetch(look.far, { signal });
       if (!response.ok) throw Error("Missing stock model " + definition);
       const model = await LoadAssetContainerAsync(
         new Uint8Array(await response.arrayBuffer()),
@@ -38,12 +40,10 @@ export async function stationStock(
         model.dispose();
         return;
       }
-      model.addAllToScene();
-      for (const group of model.animationGroups) group.stop();
+      const holder = placeItemModel(scene, model, look, d.crewItemId);
+      holder.name = definition;
       for (const m of model.materials)
         if (m instanceof PBRMaterial) mats.add(m);
-      const holder = new TransformNode(definition, scene);
-      for (const node of model.rootNodes) node.parent = holder;
       const { min, max } = holder.getHierarchyBoundingVectors(true);
       holder.position.copyFrom(min.add(max).scale(-0.5));
       const origin = new TransformNode("stock-" + definition, scene);

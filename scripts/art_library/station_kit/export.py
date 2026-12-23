@@ -36,7 +36,7 @@ GROUPS = {
              "airlock.side"),
     "hull": ("hull.plate", "hull.split", "hull.dark", "hull.raised", "hull.notch", "hull.tiles", "hull.vent", "hull.hatch", "hull.pipes",
              "hull.radiator", "hull.box", "hull.patch", "hull.ladder", "hull.rib", "hull.emitter", "hull.window", "hull.strip", "hull.glass",
-             "hull.lean", "hull.control", "hull.number", "hull.alcove", "hull.stripe", "hull.corner", "hull.joint", "hull.lip", "hull.keel", "decal."),
+             "hull.lean", "hull.brace", "hull.oriel", "hull.blind", "hull.band", "hull.fin", "hull.tanks", "hull.armour", "hull.array", "hull.control", "hull.number", "hull.alcove", "hull.stripe", "hull.corner", "hull.joint", "hull.lip", "hull.keel", "decal."),
     "roof": ("roof.deck", "roof.armour", "roof.sheet", "roof.repair", "roof.bay", "roof.radiator", "roof.tanks", "roof.walk", "roof.lamp", "roof.mount",
              "roof.turret.tower", "roof.glass", "roof.dome.quarter", "roof.trench", "roof.vent", "roof.machine", "roof.hatch", "roof.skylight",
              "roof.mast", "roof.dish", "roof.pipe"),

@@ -41,7 +41,10 @@ import {
 
 /** Wrecks lie among the next wave for a moment. */
 const CAPACITY = MAX_DRONES * 2;
-const PAINT: Record<Exclude<PaintSlot, "accent" | "emit_b">, string> = {
+export const DRONE_PAINT: Record<
+  Exclude<PaintSlot, "accent" | "emit_b">,
+  string
+> = {
   primary: "#d9d7d0",
   secondary: "#3b4150",
   trim: "#565d6d",
@@ -142,7 +145,7 @@ export function createStationDrones(
           ? DRONE_ACCENT[type]
           : slot === "emit_b"
             ? "#000000"
-            : PAINT[slot],
+            : DRONE_PAINT[slot],
       );
       const bytes = [c.r, c.g, c.b].map((v) => Math.round(v * 255));
       albedo.set([...bytes, 255], i * 4);
@@ -464,6 +467,8 @@ export function createStationDrones(
         }
       return drawn;
     },
+    /** The drones as they were drawn last. */
+    poses: () => shown,
     at: (x: number, y: number) =>
       shown.some(
         (p) => Math.hypot(p.x - x, p.y - y) < DRONES[p.type].radiusM + 0.3,

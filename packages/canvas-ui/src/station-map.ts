@@ -198,7 +198,6 @@ export function deckScene(plan: StationPlan, wing: string, deck: number) {
         label: link.kind === "stair" ? "Stairs" : "Lift",
         icon: link.kind === "stair" ? "list-ordered" : "chevrons-up-down",
         color: palette.text,
-        size: 20,
       })),
     ...plan.berths
       .filter(
@@ -319,7 +318,9 @@ export function createStationMap(
       scene = deckScene(plan, here.wing, shown);
     }
     const target = chosen ? ways!.rooms.get(chosen) : undefined;
-    const width = clamp(1 / view!.camera.scale, 3.5, 6);
+    const metre = 1 / view!.camera.scale,
+      width = clamp(metre, 3.5, 6),
+      size = clamp(4 * metre, 14, 22);
     const way = (guide?.legs ?? [])
       .filter((leg) => leg.deck === shown)
       .map((leg, i): MapLine => ({
@@ -334,6 +335,8 @@ export function createStationMap(
       {
         ...scene!,
         lines: [...scene!.lines, ...way],
+        // Stairs and lifts shrink with the deck, so they never hide the rooms.
+        marks: scene!.marks.map((m) => (m.icon ? { ...m, size } : m)),
         here: here.deck === shown ? { at: here.at } : undefined,
       },
       {
@@ -570,7 +573,8 @@ export function createStationMap(
       label: "Station map",
       limits: [0.04, 4],
       // Berth numbers stand outside the hull; the longest is "REFIT".
-      margin: [54, 30],
+      margin: [50, 30],
+      side: 34,
       areaId: (room) => `station-map-room-${room}`,
       reducedMotion: still,
     });

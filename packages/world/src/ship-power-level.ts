@@ -20,6 +20,7 @@ import type world from "./index";
 import { remembers } from "./ship-place";
 import type { shipPowerLevel } from "./ship-place-tables";
 import type { shipPowerState } from "./ship-power-tables";
+import { withFigures } from "./ship-running";
 
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
 type ReadDb = ViewCtx<InferSchema<typeof world>>["db"];
@@ -84,17 +85,19 @@ export function syncPowerLevels(
       if (!current(db.shipPowerState.shipId.find(shipId)))
         levels.shipId.delete(shipId);
 }
-/** The stored solve as a view reads it. The figures change only with the stored row. Its time
+/** The stored solve as a view reads it. The figures come from `ship_running`. Its time
  * changes at every step: `dated` gives it when a view asks. */
 export function powerLevelFor(
-  db: Pick<ReadDb, "shipPowerState"> & Partial<Pick<ReadDb, "shipPowerLevel">>,
+  db: Pick<ReadDb, "shipPowerState"> &
+    Partial<Pick<ReadDb, "shipPowerLevel" | "shipRunning">>,
   shipId: string,
   dated: (stored: State) => State,
 ): State | undefined {
   const level = remembers(db) && db.shipPowerLevel?.shipId.find(shipId);
   if (!level) return undefined;
   let row: State | undefined, solved: State | undefined;
-  const exact = () => (row ??= db.shipPowerState.shipId.find(shipId)!),
+  const exact = () =>
+      (row ??= withFigures(db, db.shipPowerState.shipId.find(shipId)!)),
     latest = () => (solved ??= dated(exact()));
   return {
     ...level,

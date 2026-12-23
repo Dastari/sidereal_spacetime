@@ -295,6 +295,7 @@ export function createStationView(
         const low = shown.get(id)!;
         return [
           view.glow,
+          ...view.furniture.glows(),
           ...view.sides.map(({ fullGlow, lowGlow }, i) =>
             low[i] ? lowGlow : fullGlow,
           ),
