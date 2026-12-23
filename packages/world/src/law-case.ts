@@ -10,7 +10,7 @@ import { LAW, isContraband, substance } from "@sidereal/content/contraband";
 type Db = Partial<
   Pick<
     ViewCtx<InferSchema<typeof world>>["db"],
-    "lawCase" | "inventoryItem" | "inventoryContainer"
+    "lawCase" | "inventoryItem" | "inventoryContainer" | "stationPlanHost"
   >
 >;
 
@@ -46,6 +46,22 @@ export function carriedContraband(db: Db, characterId: string) {
     }
     return false;
   });
+}
+/** What an open case lists stays in the bag until the case is answered, on the
+ * station or off it: nobody lays it down, says "take it", and picks it up again.
+ * Call it before a change of the bag, and the result of it after. */
+export function holdGoods(db: Db, characterId: string) {
+  const row = db.lawCase?.characterId.find(characterId);
+  if (!row || !db.stationPlanHost?.stationId.find(row.stationId))
+    return () => {};
+  const before = carriedContraband(db, characterId).map((i) => i.id);
+  return () => {
+    const now = new Set(carriedContraband(db, characterId).map((i) => i.id));
+    if (before.some((id) => !now.has(id)))
+      throw new SenderError(
+        `The ${LAW.name} knows of that. Answer the ${LAW.name} first`,
+      );
+  };
 }
 export const loadOf = (goods: ReturnType<typeof carriedContraband>) =>
   goods.reduce(

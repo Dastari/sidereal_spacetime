@@ -23,6 +23,7 @@ import { ownContrabandOffers } from "./contraband";
 import { buyContraband, sellContraband } from "./contraband-trade";
 import { HIDDEN_CONTACTS, SCAN_FINDS, SCAN_LINES } from "./contraband-places";
 import { useInventoryItem } from "./inventory-consumables";
+import { dropItem } from "./inventory-operations";
 import { ownLawCase, scan } from "./law";
 import { answerLaw, leaveInterview } from "./law-answer";
 import {
@@ -564,6 +565,28 @@ describe("arrest", () => {
         .iter()
         .filter((r: any) => r.kind === "law-fine"),
     ).toEqual([expect.objectContaining({ creditsDelta: -30n })]);
+  });
+  it("keeps the goods in the bag until the answer: not dropped, drunk or put away", () => {
+    caught();
+    // A real reducer rolls back whole when it throws; each try has its own world here.
+    expect(() => f.drink()).toThrow("Answer the Common Watch first");
+    f = fixture();
+    caught();
+    expect(() =>
+      dropItem(f.ctx, { itemId: f.goods()[0].id, ...f.args() }),
+    ).toThrow("Answer the Common Watch first");
+    // Everything else in the bag is free to move.
+    f = fixture();
+    caught();
+    const other = f.db.inventoryItem
+      .iter()
+      .find((i: any) => i.definitionId !== BILGEFIRE && !i.equipmentSlot);
+    dropItem(f.ctx, { itemId: other.id, ...f.args() });
+    // A station that is gone holds nobody to a case.
+    f = fixture();
+    caught();
+    f.db.stationPlanHost.stationId.delete(STATION);
+    expect(() => f.drink()).not.toThrow();
   });
   it("never takes a wallet below zero: who cannot pay may wait", () => {
     caught(3);

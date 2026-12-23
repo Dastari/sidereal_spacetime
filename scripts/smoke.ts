@@ -29,6 +29,7 @@ import { identityLinkSmoke } from "./identity-link-smoke";
 import { persistenceSmoke, verifyPersistence } from "./persistence-smoke";
 import { arenaSmoke } from "./drone-smoke";
 import { factorySmoke } from "./factory-smoke";
+import { contrabandSmoke } from "./contraband-smoke";
 import { watchSmoke } from "./watch-smoke";
 import { stationSmoke } from "./station-smoke";
 import { stationCargoSmoke } from "./station-cargo-smoke";
@@ -1030,6 +1031,12 @@ if (restore) {
       );
     summary.arena_and_armoury = await arenaSmoke(client, wait, operator, put);
     summary.station_watch = await watchSmoke(client, wait, operator, put);
+    summary.contraband = await contrabandSmoke(
+      client,
+      wait,
+      operator,
+      (query) => operatorSql(host, database, query),
+    );
     summary.factory_line = await factorySmoke(client, wait, operator, (query) =>
       operatorSql(host, database, query),
     );
