@@ -17,6 +17,7 @@ import cargo  # noqa: E402,F401
 from mathutils import Vector  # noqa: E402
 
 import docks  # noqa: E402,F401
+import facade  # noqa: E402,F401
 import floors  # noqa: E402,F401
 import glb  # noqa: E402
 import hull  # noqa: E402,F401
@@ -37,9 +38,10 @@ GROUPS = {
     "hull": ("hull.plate", "hull.split", "hull.dark", "hull.raised", "hull.notch", "hull.tiles", "hull.vent", "hull.hatch", "hull.pipes",
              "hull.radiator", "hull.box", "hull.patch", "hull.ladder", "hull.rib", "hull.emitter", "hull.window", "hull.strip", "hull.glass",
              "hull.lean", "hull.brace", "hull.oriel", "hull.blind", "hull.band", "hull.fin", "hull.tanks", "hull.armour", "hull.array", "hull.control", "hull.number", "hull.alcove", "hull.stripe", "hull.corner", "hull.joint", "hull.lip", "hull.keel", "decal."),
+    "facade": ("facade.",),
     "roof": ("roof.deck", "roof.armour", "roof.sheet", "roof.repair", "roof.bay", "roof.radiator", "roof.tanks", "roof.walk", "roof.lamp", "roof.mount",
              "roof.turret.tower", "roof.glass", "roof.dome.quarter", "roof.trench", "roof.vent", "roof.machine", "roof.hatch", "roof.skylight",
-             "roof.mast", "roof.dish", "roof.pipe"),
+             "roof.mast", "roof.dish", "roof.pipe", "roof.street", "roof.house", "roof.cooler", "roof.ridge", "roof.landmark"),
     "docks": ("dock.", "truss.", "platform.", "aerial.", "sign.frame.", "joint.collar"),
     "services": ("service.", "riser.", "tray.", "plinth.", "battery.rack", "breaker.box"),
 }
@@ -49,7 +51,7 @@ def collision(p, name):
     """Boxes a body cannot enter: [x0, y0, x1, y1, height] in the piece's own frame. Empty: walk over it."""
     if name.startswith("dock.cargo.booth"):
         return [[0, 0, 4, 3, 2.8]]
-    if name.startswith(("hull.", "decal.", "roof.", "dock.", "truss.", "platform.", "aerial.", "sign.frame.", "joint.")):  # the outline of the station is solid by itself
+    if name.startswith(("hull.", "facade.", "decal.", "roof.", "dock.", "truss.", "platform.", "aerial.", "sign.frame.", "joint.")):  # the outline of the station is solid by itself
         return []
     if name.startswith(("floor.", "service.", "edge.", "tray.", "face.jamb")) and name != "floor.hatch.open.1":
         return []
@@ -68,7 +70,7 @@ def lamps(p):
     """[x, y, z, watts, colour] of what lights the surroundings: the game bakes it into the room's own mesh.
     A piece without a light of its own gets one for its lit faces, a hand in front of them."""
     if p.lights:
-        return [[*(round(v, 2) for v in l["at"]), l["watts"], l["colour"] if l["colour"] in ("emit_a", "amber", "beam") else "emit_b"] for l in p.lights]
+        return [[*(round(v, 2) for v in l["at"]), l["watts"], l["colour"] if l["colour"] in ("emit_a", "amber", "beam", "interior") else "emit_b"] for l in p.lights]
     total, at, out, amber = 0.0, Vector(), Vector(), False
     for ids, slot, shade, normals, paint in zip(p.faces, p.slots, p.shades, p.normals, p.paints):
         if slot != "emit_b" or shade < 0.6:

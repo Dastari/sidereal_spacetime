@@ -47,7 +47,7 @@ export interface StationKitFacts {
     number,
     number,
     number,
-    "emit_a" | "emit_b" | "amber" | "beam",
+    "emit_a" | "emit_b" | "amber" | "beam" | "interior",
   ][];
 }
 interface Part {
@@ -290,16 +290,27 @@ export function createStationKit(
       if (!parts) return;
       const target = sink.at(x, y, z, turn);
       // Lamps that code switches shine only while their part is drawn.
-      if (!moving && layer === (piece.lods[0]?.signal ? "signal" : "solid"))
+      // A stage set behind glass has nothing solid and lights itself.
+      const near = piece.lods[0];
+      if (
+        !moving &&
+        layer === (near?.signal ? "signal" : near?.solid ? "solid" : "glow")
+      )
         for (const [lx, ly, lz, watts, color] of piece.lamps ?? []) {
           const [sx, sy, sz] = stretch ?? [1, 1, 1];
           const at: [number, number, number] = [lx * sx, ly * sy, lz * sz];
-          if (color === "amber" || color === "beam")
+          if (color !== "emit_a" && color !== "emit_b")
             target.lamp?.(
               at,
               watts,
               "emit_b",
-              paintRow(color === "amber" ? "safety" : "tractor"),
+              paintRow(
+                color === "amber"
+                  ? "safety"
+                  : color === "beam"
+                    ? "tractor"
+                    : "interior",
+              ),
             );
           else target.lamp?.(at, watts, color);
         }

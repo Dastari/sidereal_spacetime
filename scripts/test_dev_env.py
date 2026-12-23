@@ -59,6 +59,12 @@ class DevEnvironmentTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 dev.cli_env({'UNKNOWN_KEY': 'x'})
 
+    def test_shop_test_plan_reaches_smoke_databases_only(self):
+        with patch.dict(os.environ, {'SIDEREAL_SHOP_TEST_PLAN': 'keystone'}), \
+                patch.object(dev, 'ensure_local_cli_identity', return_value=VALID_ID):
+            self.assertEqual(dev.smoke_env()['SIDEREAL_SHOP_TEST_PLAN'], 'keystone')
+            self.assertNotIn('SIDEREAL_SHOP_TEST_PLAN', dev.cli_env())
+
     def test_read_cli_identity_parses_jwt_and_rejects_invalid_tokens(self):
         with TemporaryDirectory() as folder:
             tools = Path(folder)

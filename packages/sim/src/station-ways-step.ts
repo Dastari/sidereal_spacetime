@@ -30,6 +30,11 @@ export interface StationWaysInput {
   pressed?: ReadonlySet<string>;
   /** Rooms with a fight in them: their blast doors stay shut. */
   fights?: ReadonlySet<string>;
+  /** What moves a door, and whether a lift has power. Without it all have. */
+  power?: {
+    door(id: string): "mains" | "cell" | "crank";
+    lift(id: string): boolean;
+  };
   /** Loose things standing in cabins, by lift. */
   loose?: ReadonlyMap<string, number>;
 }
@@ -67,6 +72,7 @@ export function stepStationWays(
   const write = (id: string, next: StationDoorState | undefined) => {
     if (next !== live.door(id)) changes.doors.set(id, next);
   };
+  const crank = (id: string) => input.power?.door(id) === "crank";
   const locks = new Set<string>();
   for (const id of due) {
     const way = ways.doorways.get(id);
@@ -88,6 +94,7 @@ export function stepStationWays(
         {
           ...sense(crowds.get(id), state),
           pressed: input.pressed?.has(id) ?? false,
+          crank: crank(id),
           sealed:
             way.door.kind === "blast" &&
             !!input.fights &&
@@ -102,10 +109,17 @@ export function stepStationWays(
       const way = ways.doorways.get(side)!,
         state = live.door(side),
         felt = sense(crowds.get(side), state);
+      let shut = false;
+      // By hand one side stays open until somebody turns the other crank.
+      if (crank(id)) {
+        shut = !!input.pressed?.has(side === id ? `${id}~b` : id);
+        felt.welcome = !!input.pressed?.has(side) || (!!state?.open && !shut);
+      }
       return {
         way,
         state,
         felt,
+        shut,
         open: stationDoorFraction(state, way.timing, now),
         wanted: felt.welcome,
         blocked: felt.blocked,
@@ -119,7 +133,11 @@ export function stepStationWays(
       const next = stepStationDoor(
         side.state,
         side.way.timing,
-        { ...side.felt, welcome: mine, sealed: !mine && turn !== undefined },
+        {
+          ...side.felt,
+          welcome: mine,
+          sealed: side.shut || (!mine && turn !== undefined),
+        },
         now,
       );
       // While anybody waits, remember which side moved last.
@@ -165,6 +183,7 @@ export function stepStationWays(
           shaft.link.kind !== "hoist" &&
           stationShaftBlocked(shaft, state.to, input.people),
         riders: (riders.get(id)?.length ?? 0) + (input.loose?.get(id) ? 1 : 0),
+        dead: input.power ? !input.power.lift(id) : false,
       },
       now,
     );

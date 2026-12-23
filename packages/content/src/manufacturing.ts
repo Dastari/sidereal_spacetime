@@ -6,6 +6,7 @@ import {
   type InventoryDefinition,
 } from "./inventory";
 import { buildShipComponentCatalog } from "./ship-components-source";
+import { shipPart } from "./ship-part-items";
 import { FED_SENTINEL, PREFAB_SHIPS } from "./prefabs/index";
 
 import {
@@ -225,6 +226,8 @@ const REPAIR_STOCK_ITEM_ID_SET = new Set(REPAIR_STOCK_ITEM_IDS);
 function personalParts(item: InventoryDefinition) {
   const { id } = item;
   if (REPAIR_STOCK_ITEM_ID_SET.has(id)) return id;
+  // Cooked and packed on the station; there is no farming yet.
+  if (/^(food|drink)-/.test(id)) return "distilled-water polymer-resin";
   if (/ammo|grenade/.test(id))
     return /missile|torpedo/.test(id)
       ? "missile-body warhead"
@@ -392,6 +395,8 @@ export function manufacturingCatalog() {
   for (const item of INVENTORY_DEFINITIONS) {
     // A Unique has one source, and it is not a factory.
     if (factionUnique(item.id)) continue;
+    // A crated ship part is the ship component below, not a second product.
+    if (shipPart(item.id)) continue;
     // A production run makes a box of ammunition. The item itself is still
     // a single round or magazine so counts match the inventory catalogue.
     const ammo = item.id.includes("ammo");

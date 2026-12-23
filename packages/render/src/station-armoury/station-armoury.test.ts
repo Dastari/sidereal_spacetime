@@ -9,7 +9,7 @@ import {
   UNIQUE_FACTIONS,
 } from "@sidereal/content/faction-uniques";
 import { publicFactionName } from "@sidereal/content/faction-emblems";
-import { armouryLooks } from "@sidereal/content/gear-sets";
+import { armouryLooks, isArmouryGear } from "@sidereal/content/gear-sets";
 import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { placedShopPieces } from "@sidereal/content/station-shop-pieces";
@@ -54,12 +54,16 @@ beforeAll(async () => {
 });
 afterAll(() => engine.dispose());
 
-test("everything of the game stands in the armoury, once, and can be seen", () => {
+test("all gear of the game stands in the armoury, once, and can be seen", () => {
   const places = [...armouryOf(station).values()],
     goods = places.flatMap((p) => p.goods);
   expect(
     goods.flatMap((g) => g.entries.flatMap((e) => e.items)).sort(),
-  ).toEqual(INVENTORY_DEFINITIONS.map((d) => d.id).sort());
+  ).toEqual(
+    INVENTORY_DEFINITIONS.filter(isArmouryGear)
+      .map((d) => d.id)
+      .sort(),
+  );
   expect(
     goods.filter((g) => g.part === "none").map((g) => g.id),
     "No free place in the armoury for these. Add stands, lockers or racks in armoury() of " +

@@ -7,11 +7,13 @@ import { board, boardFacings } from "./overhead";
 import { signColor, type SignQuads } from "./quads";
 
 const WIDTH_M = 1.88,
-  HEIGHT_M = 0.42,
+  HEIGHT_M = 0.4,
   /** Over the guns, no higher than the rack: a board on top would hide the row
    * behind it from the camera. */
-  BOTTOM_M = 2.07,
-  OUT_M = 0.2;
+  BOTTOM_M = 2.06,
+  LEAN = Math.PI / 18,
+  /** All of it stays in front of the rack's hood, which ends at 0.16 m. */
+  OUT_M = 0.25;
 const INK = signColor("#0b0e13"),
   TEXT = signColor("#f4f7fa"),
   QUIET = signColor("#8a949f");
@@ -39,6 +41,7 @@ export function uniquesSign(
     HEIGHT_M,
     view,
     color,
+    LEAN,
   );
   if (!faction || !sign) {
     const words = faction ? publicFactionName(faction) : "Reserved";

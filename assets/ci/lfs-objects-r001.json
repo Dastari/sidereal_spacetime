@@ -19909,38 +19909,6 @@
       ]
     },
     {
-      "path": "assets/ci/station-kit-r001-lfs.tar.xz",
-      "bytes": 555960,
-      "sha256": "d29eefa1aa0da28f76624be53e36f8b307c0805f88198a47387955a349e5532c",
-      "status": "Station kit r001 for #490; look approved as a direction, not final art; CI hydration only",
-      "objects": [
-        {
-          "sha256": "73c9290bf65c2f53f8b501edde946ebb1e9251abb431191469a3462cae9ff8bf",
-          "bytes": 1063672
-        },
-        {
-          "sha256": "7ffdd38432a6814b06812fb152de414c9a7a3b90a065c2013c7356feab0783fc",
-          "bytes": 3503564
-        },
-        {
-          "sha256": "8135de9269113a05b208800c2ec0270951d77a4149faed0bcc1cd32aaf7f794b",
-          "bytes": 283856
-        },
-        {
-          "sha256": "afa57227e24428d5f2eb6a41ca4caeff91611d041bbdcf268559f054ea901945",
-          "bytes": 755008
-        },
-        {
-          "sha256": "f1efaa227e6289ea1b4d6676f28aa4ab05654c157765f84c03a3446b469a0f07",
-          "bytes": 1860772
-        },
-        {
-          "sha256": "fcd367979d79981736b721703bd253a85b58e703468d797fde29df1ac02690fe",
-          "bytes": 466220
-        }
-      ]
-    },
-    {
       "path": "assets/ci/station-drones-r001-lfs.tar.xz",
       "bytes": 202884,
       "sha256": "61cdcd18227ca83bbb4e778997eb06e104c8d624b6f73c3bff5a7c5b194a2d7a",
@@ -20877,13 +20845,13 @@
     },
     {
       "path": "assets/ci/station-armoury-r001-lfs.tar.xz",
-      "bytes": 2304748,
-      "sha256": "536aafc10f9336ab6d6fdb43ca36e518b08fb7c33ae11c0fb15a66ab1991c72c",
+      "bytes": 2304764,
+      "sha256": "bfa7ff55ea95ff6af11d0883d19fb3357204521a5e6a01578293e9be8009e093",
       "status": "Simplified copies of the game's own item models for the armoury of #490; CI hydration only",
       "objects": [
         {
-          "sha256": "4b14f61b9d152600fd148003874821e7a349406888c449a0fbc7768efbe629e5",
-          "bytes": 12397152
+          "sha256": "6d5f5ed4e2abac85431163da4ebc415b979c545a3a3e7f21707d5e4d8bac9225",
+          "bytes": 12396948
         }
       ]
     },
@@ -21044,6 +21012,66 @@
         {
           "sha256": "f679a75bd07c60d61f4f79b1075d97c69f2644fb9b5033d7c71ecea038275015",
           "bytes": 6599
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/station-kit-r001-lfs.tar.xz",
+      "bytes": 689432,
+      "sha256": "2642be72b000dfe2cdb0e8f2ce25a95b2d9c6f3628e10b7d1ff8f63fa9ad1e32",
+      "status": "Station kit r001 for #490; look approved as a direction, not final art; CI hydration only",
+      "objects": [
+        {
+          "sha256": "03455c907faf2c2e4284c7eba2d16527f357b0c5bd3cd6f1a7dd3a9505ea42be",
+          "bytes": 1564320
+        },
+        {
+          "sha256": "73c9290bf65c2f53f8b501edde946ebb1e9251abb431191469a3462cae9ff8bf",
+          "bytes": 1063672
+        },
+        {
+          "sha256": "7ffdd38432a6814b06812fb152de414c9a7a3b90a065c2013c7356feab0783fc",
+          "bytes": 3503564
+        },
+        {
+          "sha256": "8135de9269113a05b208800c2ec0270951d77a4149faed0bcc1cd32aaf7f794b",
+          "bytes": 283856
+        },
+        {
+          "sha256": "d2ae62f6fc0f164cf8fb6c50d87c9bfa6d3bad3aa9bbfea5a0b626e62d441ca1",
+          "bytes": 1296336
+        },
+        {
+          "sha256": "f1efaa227e6289ea1b4d6676f28aa4ab05654c157765f84c03a3446b469a0f07",
+          "bytes": 1860772
+        },
+        {
+          "sha256": "fcd367979d79981736b721703bd253a85b58e703468d797fde29df1ac02690fe",
+          "bytes": 466220
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/station-systems-r001-lfs.tar.xz",
+      "bytes": 23644,
+      "sha256": "da2f52d0d0deb66d1538ce7a23e575410edbc4b2dd35a4ac3bde63de7703ecc3",
+      "status": "provisional, not owner-approved; CI-only runtime fixtures",
+      "objects": [
+        {
+          "sha256": "48948c2056c2823671d5ea27b9e6c07cba0a385249b6f02f74c4e31dceb19afc",
+          "bytes": 597648
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/crew-anims-r002-lfs.tar.xz",
+      "bytes": 145968,
+      "sha256": "b4f47d0b16f5ab853efa84805a2c83a55d77bc6c6c28bf7b445011e64d3caf4b",
+      "status": "Crew animations for the first picture, provisional; CI hydration only",
+      "objects": [
+        {
+          "sha256": "42f08fc24b0ca4e3b7d2e3cc08247a1cb38d83b15a5eed3e103732bbbbe7ca24",
+          "bytes": 389968
         }
       ]
     },
