@@ -50,7 +50,7 @@ describe("what somebody on foot in Keystone is sent of space (#797)", () => {
       });
     });
   let placed = 0;
-  const enter = (roomId: string) => {
+  const place = (roomId: string) =>
     operator((ctx) =>
       worldModule.operatorPlaceCharacter(ctx, {
         operationId: `outlook-${++placed}`,
@@ -59,6 +59,8 @@ describe("what somebody on foot in Keystone is sent of space (#797)", () => {
         roomId,
       }),
     );
+  const enter = (roomId: string) => {
+    place(roomId);
     world.stepWorldTicks(1);
   };
   const rows = (view: string): any[] => {
@@ -113,6 +115,15 @@ describe("what somebody on foot in Keystone is sent of space (#797)", () => {
     move("held", [134, -140]);
   });
 
+  test("somebody who arrives sees out at once, before the next step", () => {
+    expect(seen()).toContain("north");
+    place("wharf");
+    expect(seen()).toEqual(["visitor", "north"]);
+    world.stepWorldTicks(1);
+    expect(seen()).toEqual(["visitor", "north"]);
+    place("belts");
+    expect(seen()).toEqual(["visitor"]);
+  });
   test("only their own ship in a room without a window", () => {
     enter("belts");
     expect(seen()).toEqual(["visitor"]);

@@ -38,6 +38,29 @@ function outlookOf(
   );
 }
 
+/** For somebody who arrives between two steps: until the next one they would see nothing of space,
+ * and every ship near would go and come back. */
+export function startOutlook(ctx: { db: Db }, characterId: string) {
+  // Small test stand-ins have no such table.
+  if (ctx.db.stationOutlook && save(ctx.db, characterId))
+    // Measured by what they saw before; the next step fills it in again.
+    ctx.db.spaceContacts?.observerId.delete(characterId);
+}
+function save(db: Db, characterId: string): boolean {
+  const table = db.stationOutlook,
+    visit = db.stationVisit.characterId.find(characterId);
+  if (!visit) return false;
+  const old = table.characterId.find(characterId),
+    { stationId } = visit,
+    outlookJson = JSON.stringify(outlookOf({ db }, characterId));
+  if (old?.stationId === stationId && old.outlookJson === outlookJson)
+    return false;
+  const row = { characterId, stationId, outlookJson };
+  if (old) table.characterId.update(row);
+  else table.insert(row);
+  return true;
+}
+
 /** Before the contacts are measured (ship-place.ts). Returns whether anybody sees something else. */
 export function syncOutlooks(
   db: Db,
@@ -46,19 +69,10 @@ export function syncOutlooks(
   const table = db.stationOutlook,
     left = new Set([...table.iter()].map((row) => row.characterId));
   let changed = false;
-  for (const { id: characterId } of connected) {
-    const visit = db.stationVisit.characterId.find(characterId);
-    if (!visit) continue;
-    const old = table.characterId.find(characterId),
-      { stationId } = visit,
-      outlookJson = JSON.stringify(outlookOf({ db }, characterId));
-    left.delete(characterId);
-    if (old?.stationId === stationId && old.outlookJson === outlookJson)
-      continue;
-    changed = true;
-    const row = { characterId, stationId, outlookJson };
-    if (old) table.characterId.update(row);
-    else table.insert(row);
+  for (const { id } of connected) {
+    if (!db.stationVisit.characterId.find(id)) continue;
+    left.delete(id);
+    if (save(db, id)) changed = true;
   }
   for (const id of left) table.characterId.delete(id);
   return changed;
