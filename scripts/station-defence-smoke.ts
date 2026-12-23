@@ -76,10 +76,17 @@ export async function stationDefenceSmoke(
       .slice(2)
       .filter((line) => line.includes("|") || line.trim())
       .map((line) => line.split("|").map((v) => v.trim().replace(/"/g, "")));
-  const charge = () =>
-    rows("SELECT ship_id, charge_hp FROM shield_sector")
+  /** The station's fields. Nobody keeps count of them before the first hit. */
+  const field = () =>
+    rows("SELECT ship_id, charge_hp, capacity_hp FROM shield_sector")
       .filter(([id]) => id!.startsWith(`station:${STATION}/`))
-      .reduce((sum, [, hp]) => sum + Number(hp), 0);
+      .reduce(
+        ({ charge, capacity }, [, hp, full]) => ({
+          charge: charge + Number(hp),
+          capacity: capacity + Number(full),
+        }),
+        { charge: 0, capacity: 0 },
+      );
   const broken = () =>
     rows("SELECT station_id, kind, target_id FROM station_power_fault")
       .filter(([id, kind]) => id === STATION && kind === "broken")
@@ -121,8 +128,7 @@ export async function stationDefenceSmoke(
 
     await fire(stranger, 2);
     assert.equal(stranger.c.db.ownStationWarnings.count(), 0n);
-    const full = charge();
-    assert(full > 0, "the station has no field");
+    assert.deepEqual(field(), { charge: 0, capacity: 0 });
 
     await fire(one, 4);
     const [trace] = [...one.c.db.visibleShipMountTraces.iter()].filter(
@@ -133,7 +139,8 @@ export async function stationDefenceSmoke(
       trace.distanceM > 15 && trace.distanceM < 45,
       `hit after ${trace.distanceM} m`,
     );
-    const left = charge();
+    const { charge: left, capacity: full } = field();
+    assert(full > 0, "the station has no field");
     assert(left < full, `the field lost nothing: ${left} of ${full}`);
     assert.deepEqual(broken(), []);
     // The flash on the field, for those who know the station.
@@ -162,7 +169,7 @@ export async function stationDefenceSmoke(
       ({ component }) => component === "shield-generator.lg",
     );
     for (const { id } of generators) fault(id, true);
-    assert.equal(charge(), 0);
+    assert.equal(field().charge, 0);
     for (let tries = 0; !broken().length; tries++) {
       assert(tries < 10, "nothing behind the wall breaks");
       await fire(one, 3);
