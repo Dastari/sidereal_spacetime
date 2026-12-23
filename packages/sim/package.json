@@ -162,6 +162,7 @@
     "./station-hull": "./src/station-hull.ts",
     "./station-structure": "./src/station-structure.ts",
     "./station-walk": "./src/station-walk.ts",
+    "./station-outlook": "./src/station-outlook.ts",
     "./station-visibility": "./src/station-visibility.ts",
     "./tractor-beam": "./src/tractor-beam.ts",
     "./salvage": "./src/salvage.ts",

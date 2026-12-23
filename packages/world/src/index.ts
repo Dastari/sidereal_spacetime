@@ -12,6 +12,7 @@ import {
   systemPlace,
 } from "./ship-place-tables";
 import { syncShipPlaces } from "./ship-place";
+import { syncOutlooks } from "./station-outlook";
 import {
   changeMarkKey,
   gatherMarkChance,
@@ -991,6 +992,7 @@ const db = schema(
     stationPlanHost: stationPlanTables.stationPlanHost,
     stationTester: stationPlanTables.stationTester,
     stationVisit: stationPlanTables.stationVisit,
+    stationOutlook: stationPlanTables.stationOutlook,
     stationBerthClaim: stationDockingTables.stationBerthClaim,
     stationBerthState: stationDockingTables.stationBerthState,
     stationHatch: stationDockingTables.stationHatch,
@@ -2179,7 +2181,8 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       syncShipPlaces(
         ctx.db,
         connected,
-        physics.changedMotions > 0 ||
+        syncOutlooks(ctx.db, connected) ||
+          physics.changedMotions > 0 ||
           second(previous?.last) !== second(ctx.timestamp.microsSinceUnixEpoch),
       )
     )
