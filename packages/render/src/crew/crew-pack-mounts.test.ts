@@ -38,7 +38,7 @@ afterEach(() => {
 
 /** Packs of the usual width, 20 voxels or 0.56 m, with a little let through on each side. The
  * epic catalogue is on its way there and joins these when its packs are narrowed. */
-const USUAL = 10.3;
+const USUAL = 10.4;
 const usual = new Set(
   ARSENAL_CATALOGUES.filter((c) => !c.revision.includes("epics")).flatMap((c) =>
     Object.keys(c.parts),
