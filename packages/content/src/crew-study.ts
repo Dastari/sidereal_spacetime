@@ -13,6 +13,7 @@ import { crewWardrobeItem, EVA_SUIT_SET } from "./crew-wardrobe";
 import { ROLE_HELMETS, type VisorContract } from "./eva-rating";
 import visors from "./crew-visors.catalog.json";
 import medical from "./crew-medical.catalog.json";
+import medicalCap from "./crew-medical-cap.catalog.json";
 import { ARSENAL_PARTS, arsenalPackUrl } from "./crew-arsenal";
 
 export type StudyFile = { file: string; sha256: string; bytes: number };
@@ -76,10 +77,13 @@ export const CREW_EVA_PACK = evaPack;
 export const CREW_VISORS = visors;
 /** The medic pieces with Sidereal's own medical mark in place of the study's crosses. */
 export const CREW_MEDICAL = medical;
+/** The medic cap at the width of the head, worn over cut hair. It takes the place of the small one. */
+export const CREW_MEDICAL_CAP = medicalCap;
 const additions: readonly { revision: string; packs: object }[] = [
   evaPack,
   visors,
   medical,
+  medicalCap,
 ];
 /** The revision of an added part's file; undefined for the pinned study. */
 export const crewAdditionRevision = (file: string) =>
@@ -98,6 +102,7 @@ export const CREW_STUDY = {
     ...evaPack.parts,
     ...visors.parts,
     ...medical.parts,
+    ...medicalCap.parts,
     ...ARSENAL_PARTS,
   },
 } as unknown as {

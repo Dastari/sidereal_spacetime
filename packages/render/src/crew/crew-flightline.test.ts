@@ -21,6 +21,7 @@ import { ARSENAL_PARTS } from "@sidereal/content/crew-arsenal";
 import {
   CREW_EVA_PACK,
   CREW_MEDICAL,
+  CREW_MEDICAL_CAP,
   CREW_STUDY,
   CREW_VISORS,
   crewStudyUrl,
@@ -54,10 +55,13 @@ it("pins the fitted exports to the source or join refit, preserving each rig and
     CREW_EVA_PACK.packs,
     CREW_VISORS.packs,
     CREW_MEDICAL.packs,
+    CREW_MEDICAL_CAP.packs,
   );
-  // The medic pieces replace files of another name.
+  // The medic pieces replace files of another name, and the wide cap the small one.
   for (const file of Object.keys(CREW_MEDICAL.packs))
     delete manifest.files[file.replace("_mark@", "@")];
+  for (const file of Object.keys(CREW_MEDICAL_CAP.packs))
+    delete manifest.files[file.replace("_field@", "_mark@")];
   // `crew-arsenal.test.ts` pins the parts made after the study.
   const files = Object.entries(CREW_STUDY.parts)
     .flatMap(([id, part]) => (Object.hasOwn(ARSENAL_PARTS, id) ? [] : [part]))

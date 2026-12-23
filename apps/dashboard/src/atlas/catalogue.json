@@ -25416,6 +25416,20 @@
     ]
   },
   {
+    "id": "crew/medical-r002/parts/headwear/headwear.nurse_cap_field@all",
+    "name": "Headwear nurse cap field all",
+    "group": "Crew",
+    "category": "Medic clothing",
+    "path": "/assets/crew/medical-r002/parts/headwear/headwear.nurse_cap_field@all.glb",
+    "triangles": 546,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit_b",
+      "crew.suit_primary"
+    ]
+  },
+  {
     "id": "crew/military-guns-r001/items/bastion_ballistic",
     "name": "Bastion ballistic",
     "group": "Equipment",

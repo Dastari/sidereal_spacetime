@@ -39,7 +39,6 @@ import {
   loadCrewFaceAtlas,
 } from "./crew-study-face";
 import { fitNeckwear, neckwearWidth } from "./crew-neckwear";
-import { SMALL_HATS, fitSmallHat, smallHatLift } from "./crew-small-hat";
 import { toneCrewEmissive } from "./voxel-crew-outfit";
 import {
   crewWardrobeItem,
@@ -91,7 +90,6 @@ type Attachment = {
   pack?: PackFit;
   fitHair?: ReturnType<typeof fitStudyHair>;
   widen?: ReturnType<typeof fitNeckwear>;
-  raise?: ReturnType<typeof fitSmallHat>;
   occlude(regions: ReadonlySet<string>): void;
   dispose(): void;
 };
@@ -245,7 +243,6 @@ export function createStudyCrewOutfit(
       neck.widen?.(width ?? 0);
     }
     const hair = active.get("hair");
-    active.get("helmet")?.raise?.(smallHatLift(hair?.id));
     const pack = active.get("back")?.pack;
     const loose = !seated && hairState === "stand" && !pack?.tall;
     const packed = !!pack && loose;
@@ -405,7 +402,6 @@ export function createStudyCrewOutfit(
               ? fitStudyHair(meshes, request.id)
               : undefined,
           widen: slot === "neck" ? fitNeckwear(meshes) : undefined,
-          raise: SMALL_HATS.has(request.id) ? fitSmallHat(meshes) : undefined,
           recolor() {
             const palette = garmentPalette(
               appearance,

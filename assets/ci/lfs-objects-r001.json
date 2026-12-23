@@ -21074,6 +21074,22 @@
           "bytes": 389968
         }
       ]
+    },
+    {
+      "path": "assets/ci/crew-medical-r002-lfs.tar.xz",
+      "bytes": 111720,
+      "sha256": "1c99a4d522535a5caa1d60d5d98ea225c42dcb093ae16313c22105fc320c0460",
+      "status": "Medic cap at head width, provisional; CI hydration only",
+      "objects": [
+        {
+          "sha256": "4d74fc72879fb9202815c351ab0b678304f5bdf87fa7d08c01e40b590d53fbab",
+          "bytes": 56136
+        },
+        {
+          "sha256": "a9ee2ddb5327512aac0dcc065dc2860ac9a603c805edd167a828d44674b1fd9d",
+          "bytes": 105471
+        }
+      ]
     }
   ]
 }
