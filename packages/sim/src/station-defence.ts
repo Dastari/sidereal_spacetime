@@ -19,6 +19,9 @@ export const STATION_DEFENCE: {
   readonly gunsStartOn: boolean;
 } = { inZone: "mark", attackerS: 120, warningS: 5, gunsStartOn: false };
 
+/** Traffic control's answer to a ship that the station has marked as an attacker. */
+export const ATTACKER_BERTH_TEXT = "Attackers get no berth here";
+
 /** Equipment this close to the struck place takes what the shield lets through. */
 export const STATION_STRIKE_REACH_M = 4;
 

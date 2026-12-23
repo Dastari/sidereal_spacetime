@@ -1,0 +1,175 @@
+{
+  "schema": "sidereal.machine-kit/1",
+  "revision": "r001",
+  "pieces": {
+    "reactor.lg": {
+      "file": {
+        "file": "reactor.lg.glb",
+        "bytes": 185716,
+        "sha256": "e37807373ad9dd375dd12064ffc9600b6f28a1220dc2e69ac5e37a86074c82fe"
+      },
+      "triangles": [4252, 1766],
+      "size": [3.8, 3.8, 3.2],
+      "ports": [
+        {
+          "kind": "power",
+          "at": [-1.28, -1.65]
+        },
+        {
+          "kind": "power",
+          "at": [-0.64, -1.65]
+        },
+        {
+          "kind": "data",
+          "at": [0, -1.65]
+        },
+        {
+          "kind": "coolant",
+          "at": [0.64, -1.65]
+        },
+        {
+          "kind": "fuel",
+          "at": [1.28, -1.65]
+        }
+      ]
+    },
+    "battery.lg": {
+      "file": {
+        "file": "battery.lg.glb",
+        "bytes": 93768,
+        "sha256": "a7e6f68a229c79f6b3c5bca4f3aa483b70de678ceab720d1f830029e25b271cf"
+      },
+      "triangles": [2004, 766],
+      "size": [1.8, 1.8, 1.8],
+      "ports": [
+        {
+          "kind": "power",
+          "at": [-0.72, -0.65]
+        },
+        {
+          "kind": "power",
+          "at": [-0.24, -0.65]
+        },
+        {
+          "kind": "data",
+          "at": [0.24, -0.65]
+        },
+        {
+          "kind": "coolant",
+          "at": [0.72, -0.65]
+        }
+      ]
+    },
+    "fuel-tank.lg": {
+      "file": {
+        "file": "fuel-tank.lg.glb",
+        "bytes": 112860,
+        "sha256": "c6a460f04b7b992945b30f3028d3dedfd000dfe4e6b53edba5b0dd70406af847"
+      },
+      "triangles": [2554, 1230],
+      "size": [2.9, 2.9, 1.5],
+      "ports": [
+        {
+          "kind": "fuel",
+          "at": [0, -1.2]
+        }
+      ]
+    },
+    "coolant-pump.lg": {
+      "file": {
+        "file": "coolant-pump.lg.glb",
+        "bytes": 109904,
+        "sha256": "5682233b4a4a2a3d0b56daf4680082cb8dbfbf329a2c2cf2ab28466d564c1778"
+      },
+      "triangles": [2250, 1036],
+      "size": [1.8, 0.9, 1.4],
+      "ports": [
+        {
+          "kind": "power",
+          "at": [-0.72, -0.225]
+        },
+        {
+          "kind": "data",
+          "at": [-0.24, -0.225]
+        },
+        {
+          "kind": "coolant",
+          "at": [0.24, -0.225]
+        },
+        {
+          "kind": "coolant",
+          "at": [0.72, -0.225]
+        }
+      ]
+    },
+    "shield-generator.lg": {
+      "file": {
+        "file": "shield-generator.lg.glb",
+        "bytes": 141048,
+        "sha256": "bcfa4430beddb75a5996af87cb7313e7c74599e75b1a1d79de856ed02f18e012"
+      },
+      "triangles": [2968, 1679],
+      "size": [2.8, 2.8, 2.4],
+      "ports": [
+        {
+          "kind": "power",
+          "at": [-1.12, -1.15]
+        },
+        {
+          "kind": "data",
+          "at": [0, -1.15]
+        },
+        {
+          "kind": "coolant",
+          "at": [1.12, -1.15]
+        }
+      ]
+    },
+    "life-support.lg": {
+      "file": {
+        "file": "life-support.lg.glb",
+        "bytes": 98828,
+        "sha256": "006ef34a5b657fe1d9e9631adbbfe8751041877548582668007d2215f2e24aaf"
+      },
+      "triangles": [1992, 846],
+      "size": [1.8, 1.8, 2.2],
+      "ports": [
+        {
+          "kind": "power",
+          "at": [-0.72, -0.65]
+        },
+        {
+          "kind": "data",
+          "at": [-0.24, -0.65]
+        },
+        {
+          "kind": "coolant",
+          "at": [0.24, -0.65]
+        },
+        {
+          "kind": "air",
+          "at": [0.72, -0.65]
+        }
+      ]
+    },
+    "computer-core.lg": {
+      "file": {
+        "file": "computer-core.lg.glb",
+        "bytes": 82948,
+        "sha256": "432c2bdbf3b958059f289fa9642a8ef708b11a71817e343bb29bd0dab4aa4ba1"
+      },
+      "triangles": [1616, 666],
+      "size": [1.8, 0.9, 2.1],
+      "ports": [
+        {
+          "kind": "power",
+          "at": [-0.72, -0.225]
+        },
+        {
+          "kind": "data",
+          "at": [0.72, -0.225]
+        }
+      ]
+    }
+  }
+}

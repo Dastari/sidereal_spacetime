@@ -1,6 +1,7 @@
 import type { Rect } from "../../layout";
 import type { CanvasUI } from "../../toolkit";
 import { drawSpecimens, type KitPage } from "../gallery-page";
+import { type ActionTipRow, drawActionTip } from "./action-tip";
 import {
   createCommandPalette,
   createShortcutOverview,
@@ -1187,8 +1188,130 @@ const finders: KitPage = {
   },
 };
 
+/** What an object in the scene offers, beside it (#864). */
+const actionTips: KitPage = {
+  id: "action-tips",
+  title: "Actions beside an object",
+  create(ui) {
+    let last = "Nothing chosen yet";
+    const far = "Too far away";
+    const specimen = (
+      id: string,
+      name: string,
+      rows: readonly ActionTipRow[],
+      more: { brief?: boolean; accent?: string; person?: boolean } = {},
+    ) => {
+      return (r: Rect) => {
+        const object = { x: r.x + 18, y: r.y + r.h / 2 - 20, w: 44, h: 40 };
+        plate(ui, object, { outline: true });
+        const person = {
+          x: object.x + 58,
+          y: object.y - 14,
+          w: 30,
+          h: 62,
+        };
+        if (more.person) {
+          plate(ui, person, { outline: true, tone: colors.textMuted });
+          textCentre(
+            ui,
+            "You",
+            person.x + 15,
+            person.y + 24,
+            12,
+            colors.textMuted,
+          );
+        }
+        drawActionTip(ui, `gallery-tip-${id}`, {
+          anchor: object,
+          name,
+          rows,
+          brief: more.brief,
+          accent: more.accent,
+          avoid: more.person ? [person] : [],
+          bounds: r,
+          choose: (row) => {
+            last = `${name}: ${rows.find((o) => o.id === row)!.label}`;
+          },
+        });
+      };
+    };
+    const locker: readonly ActionTipRow[] = [
+      { id: "open", label: "Open", key: "E", allowed: true },
+      { id: "suit", label: "Put on the suit", key: "X", allowed: true },
+    ];
+    return ({ area }) => {
+      const used = drawSpecimens(
+        ui,
+        area,
+        [
+          {
+            label: "Close by: only the first action",
+            height: 90,
+            draw: specimen("brief", "Suit locker", locker, { brief: true }),
+          },
+          {
+            label: "Selected: everything it offers",
+            height: 110,
+            draw: specimen("full", "Suit locker", locker),
+          },
+          {
+            label: "Not possible now, and why",
+            height: 170,
+            draw: specimen("mixed", "Bunk", [
+              { id: "lie", label: "Lie down", key: "E", allowed: true },
+              { id: "sit", label: "Sit on the edge", key: "X", allowed: true },
+              { id: "store", label: "Open drawer", allowed: false, why: far },
+              { id: "lamp", label: "Turn on lamp", allowed: false, why: far },
+            ]),
+          },
+          {
+            label: "Seated: another chair",
+            height: 120,
+            draw: specimen("seated", "Chair", [
+              {
+                id: "sit",
+                label: "Sit down",
+                allowed: false,
+                why: "Stand up first",
+              },
+              { id: "up", label: "Stand up", key: "E", allowed: true },
+            ]),
+          },
+          {
+            label: "Nothing is possible",
+            height: 100,
+            draw: specimen("shut", "Security door", [
+              {
+                id: "open",
+                label: "Open door",
+                allowed: false,
+                why: "Staff only",
+              },
+            ]),
+          },
+          {
+            label: "Never over the character",
+            height: 220,
+            draw: specimen("person", "Suit locker", locker, { person: true }),
+          },
+          {
+            label: "In the owner's colour",
+            height: 110,
+            draw: specimen("owner", "Suit locker", locker, {
+              accent: colors.warning,
+            }),
+          },
+        ],
+        330,
+      );
+      prose(ui, last, area.x, area.y + used, area.w, 14, colors.textSecondary);
+      return used + 24;
+    };
+  },
+};
 export const overlayPages: readonly KitPage[] = [
   menus,
+  actionTips,
   popovers,
   dialogs,
   feedback,

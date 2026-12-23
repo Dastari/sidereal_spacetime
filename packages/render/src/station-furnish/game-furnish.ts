@@ -1,34 +1,39 @@
 /** The furniture as the game loads it: once, when a station comes near. */
+import { machineKitUrl } from "../machine-kit/pieces";
 import type { StationPieceSet } from "../station/pieces";
 import { loadStationKit, type StationKit } from "../station-kit/kit-file";
 import {
+  STATION_MACHINES,
   stationFurnishDress,
   stationFurnishFixtures,
   stationFurnishRow,
 } from "./furnish";
 
 export const STATION_FURNISH_URLS = [
-  "armoury",
-  "cargo",
-  "combat",
-  "control",
-  "counters",
-  "displays",
-  "drones",
-  "goods",
-  "green",
-  "habitat",
-  "kitchen",
-  "living",
-  "machines",
-  "medical",
-  "office",
-  "public",
-  "seating",
-  "security",
-  "systems",
-  "works",
-].map((group) => `/assets/station/furnish-r005/${group}.glb`);
+  ...[
+    "armoury",
+    "cargo",
+    "combat",
+    "control",
+    "counters",
+    "displays",
+    "drones",
+    "goods",
+    "green",
+    "habitat",
+    "kitchen",
+    "living",
+    "machines",
+    "medical",
+    "office",
+    "public",
+    "seating",
+    "security",
+    "works",
+  ].map((group) => `/assets/station/furnish-r005/${group}.glb`),
+  // The same machines as on ships (#858).
+  ...STATION_MACHINES.map(machineKitUrl),
+];
 
 let loading: Promise<StationKit> | undefined;
 export function stationFurnishKit() {

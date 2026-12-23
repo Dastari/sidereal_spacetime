@@ -132,6 +132,18 @@ describe("docking panel", () => {
     expect(panel).toMatchObject({ phase: "", tooFar: false });
     expect(panel.refusal).toBeUndefined();
   });
+  it("offers no berth to a ship that the station has marked as an attacker", () => {
+    const warnings = [{ stationId: "keystone", shipId: "wren", armed: false }];
+    const panel = (list: Record<string, unknown>[]) =>
+      dockingPanel(world({ at: [60, 186], warnings: list }), true, idle)!;
+    expect(panel(warnings).refusal).toBe("Attackers get no berth here.");
+    expect(panel([{ ...warnings[0], stationId: "other" }]).refusal).toBe(
+      undefined,
+    );
+    // Its own berth stays its own.
+    const own = world({ warnings, claim, berths: [docked] });
+    expect(dockingPanel(own, true, idle)).toMatchObject({ phase: "docked" });
+  });
   it("is for the pilot, near a station", () => {
     expect(dockingPanel(world({}), false, idle)).toBeUndefined();
     expect(dockingPanel(world({ at: [9000, 0] }), true, idle)).toBeUndefined();

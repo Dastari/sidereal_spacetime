@@ -1,5 +1,12 @@
 /** Windows, layers and navigation of the canvas kit. */
 export {
+  actionTipSize,
+  type ActionTipProps,
+  type ActionTipRow,
+  drawActionTip,
+  placeActionTip,
+} from "./action-tip";
+export {
   createCommandPalette,
   createShortcutOverview,
   fuzzyMatch,
