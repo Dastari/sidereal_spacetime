@@ -52,6 +52,22 @@
       "sha256": "c8b895ede7ee6854cb5029c1fcc32c90ed1de3349ff73cf2117ad0ce1f27f785",
       "model": "11285e38983dc26af6b8aa82fe55abad577df1ed410241acc122a470ace67159"
     },
+    "cover.dishes": {
+      "sha256": "2a04a9f896ea8f25c621c803af32c8a9f5e1033997f63336b810990f77ad0536",
+      "model": "0bcb3d99e76777d662fce93abe674338bee54cbfc6c787fb23a27d436024c028"
+    },
+    "cover.engines": {
+      "sha256": "74683955ce2a7ecc6708f99d5279e4f44ffec8358b77832f9d311c1adb102046",
+      "model": "41391884c6192793a48399b4ff94e73412df0b829acfc17b6a46c9871750f25e"
+    },
+    "cover.radiators": {
+      "sha256": "b7cd4c5464cf6a8a4ac71655830b7376156656ab0dba434575253e4a27e6e7e9",
+      "model": "284bb72f2694021a84599e586af307aae76721d64349dec061466577511e86b8"
+    },
+    "cover.thrusters": {
+      "sha256": "8071b21b23823f022d5b883dadbf89a50cf1d94b5d6650ed39c48fd979766355",
+      "model": "fca1ea752c1b8de2e95ccbc107b1128d37d454af6047b1ee12e45c3143e3d532"
+    },
     "flak-cannon.md": {
       "sha256": "984d737fedea4037d37d5e5b2891f53c9c3dc59defec01948230fe4716421791",
       "model": "25daed4419bb5b216f17c354b3717d71eb88d2959491140866bad038104cc9e3"

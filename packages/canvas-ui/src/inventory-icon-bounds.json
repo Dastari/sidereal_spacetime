@@ -833,6 +833,18 @@
   "/assets/ship-components/icons-r001/coolant-pump.sm.webp?v=c8b895ed": [
     6, 63, 122, 193
   ],
+  "/assets/ship-components/icons-r001/cover.dishes.webp?v=2a04a9f8": [
+    70, 8, 185, 162
+  ],
+  "/assets/ship-components/icons-r001/cover.engines.webp?v=74683955": [
+    50, 8, 205, 162
+  ],
+  "/assets/ship-components/icons-r001/cover.radiators.webp?v=b7cd4c54": [
+    12, 25, 243, 145
+  ],
+  "/assets/ship-components/icons-r001/cover.thrusters.webp?v=8071b21b": [
+    61, 8, 194, 162
+  ],
   "/assets/ship-components/icons-r001/flak-cannon.md.webp?v=984d737f": [
     10, 13, 200, 239
   ],
