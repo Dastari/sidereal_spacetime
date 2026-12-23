@@ -1,0 +1,131 @@
+import { expect, test, vi } from "vitest";
+import {
+  buildLineLayout,
+  createBuildLineView,
+  type BuildLineState,
+} from "./build-line";
+import { serviceTestUi } from "./kit/test-ui";
+import type { Rect } from "./layout";
+
+function open(
+  size: { width: number; height: number },
+  over: Partial<BuildLineState> = {},
+) {
+  const actions = {
+    choose: vi.fn(),
+    turn: vi.fn(),
+    clear: vi.fn(),
+    build: vi.fn(),
+  };
+  const state = {
+    tools: [
+      { id: "belt", name: "Belt", text: "1 iron ingot each", icon: "move" },
+      { id: "take", name: "Take away", text: "Gives all back", icon: "trash" },
+    ] as const,
+    selected: "belt",
+    note: "A whole line fits into this room.",
+    status: "Fits: 1 belt",
+    tone: "ok" as const,
+    price: "Costs 1 of your 5 iron ingots",
+    planned: true,
+    canBuild: true,
+    pending: false,
+    ...actions,
+    ...over,
+  } satisfies BuildLineState as BuildLineState & { status: string };
+  const close = vi.fn();
+  const buttons = new Map<string, { run: () => void; off: boolean }>();
+  const ui = serviceTestUi(
+    {
+      button: ((
+        id: string,
+        _label: string,
+        _r: Rect,
+        run: () => void,
+        o?: { disabled?: boolean },
+      ) => void buttons.set(id, { run, off: !!o?.disabled })) as never,
+    },
+    size,
+  );
+  let now: BuildLineState = state;
+  const view = createBuildLineView(() => now, close);
+  view.draw(ui);
+  return {
+    ui,
+    view,
+    buttons,
+    actions,
+    close,
+    change: (part: Partial<BuildLineState>) => (now = { ...now, ...part }),
+  };
+}
+
+test.each([
+  [1440, 900],
+  [1280, 720],
+  [900, 420],
+  [844, 390],
+  [390, 780],
+  [320, 480],
+])("every control lies on the screen and apart at %i × %i", (w, h) => {
+  const { panel, bar, list, buttons, text } = buildLineLayout(
+    { x: 0, y: 0, w, h },
+    4,
+  );
+  const all = [...list, ...buttons];
+  for (const r of [bar, text, ...all, ...(panel ? [panel] : [])]) {
+    expect(r.x).toBeGreaterThanOrEqual(0);
+    expect(r.y).toBeGreaterThanOrEqual(0);
+    expect(r.x + r.w).toBeLessThanOrEqual(w);
+    expect(r.y + r.h).toBeLessThanOrEqual(h);
+  }
+  const apart = (a: Rect, b: Rect) =>
+    a.x + a.w <= b.x ||
+    b.x + b.w <= a.x ||
+    a.y + a.h <= b.y ||
+    b.y + b.h <= a.y;
+  all.push(text);
+  for (const [i, a] of all.entries())
+    for (const b of all.slice(i + 1)) expect(apart(a, b)).toBe(true);
+  if (panel) expect(apart(panel, bar)).toBe(true);
+});
+
+test("the room takes the pointer and the keys for turning and walking", () => {
+  const { ui, view } = open({ width: 1280, height: 720 });
+  expect([ui.modal, ui.allowScenePointer]).toEqual([true, true]);
+  expect(ui.sceneKeyCodes!.has("KeyR")).toBe(true);
+  expect(ui.sceneKeyCodes!.has("KeyW")).toBe(true);
+  expect(ui.sceneKeyCodes!.has("KeyE")).toBe(false);
+  expect(view.allowWalking).toBe(true);
+});
+
+test("it builds the plan that is drawn, never a later one", () => {
+  const { buttons, actions, change } = open({ width: 1280, height: 720 });
+  change({ status: "Fits: 3 belts" });
+  buttons.get("build-commit")!.run();
+  expect(actions.build).not.toHaveBeenCalled();
+  change({ status: "Fits: 1 belt" });
+  buttons.get("build-commit")!.run();
+  expect(actions.build).toHaveBeenCalledOnce();
+  buttons.get("build-tool-take")!.run();
+  expect(actions.choose).toHaveBeenCalledWith("take");
+});
+
+test("while it waits for the ship nothing can be pressed or closed", () => {
+  const { buttons, close, view } = open(
+    { width: 390, height: 780 },
+    { pending: true },
+  );
+  expect([...buttons.values()].every(({ off }) => off)).toBe(true);
+  view.close!();
+  expect(close).not.toHaveBeenCalled();
+});
+
+test("a small screen can be left without a keyboard", () => {
+  const { buttons, close } = open(
+    { width: 390, height: 780 },
+    { planned: false, canBuild: false },
+  );
+  buttons.get("build-clear")!.run();
+  expect(close).toHaveBeenCalled();
+});

@@ -16,6 +16,7 @@ import { loadPieceShapes, loadStock } from "../conveyor/assets";
 import { createFloorView } from "../conveyor/floor-view";
 import { createMachine } from "../conveyor/machines";
 import type { StationVessel } from "../station/vessel";
+import { createLinePlan, type LinePlan } from "./plan";
 
 const theme = "federation";
 const assetUrl = (path: string) => "/assets/factory/" + path;
@@ -99,7 +100,7 @@ function createLine(
 /** The floor of the room that a point of a station is in, while it is in view. */
 export function stationFactoryHeight(
   { station: { station, rooms } }: StationVessel,
-  { deckId }: FactoryLineRow,
+  { deckId }: { deckId: string },
   x: number,
   y: number,
 ) {
@@ -115,29 +116,53 @@ export function createFactoryScene(
   shipRoot: TransformNode,
   /** Height of the floor under a line with its middle at x and y, or undefined
    * while nobody sees it. */
-  heightOf: (row: FactoryLineRow, x: number, y: number) => number | undefined,
+  heightOf: (
+    row: { deckId: string },
+    x: number,
+    y: number,
+  ) => number | undefined,
   onMesh: (mesh: AbstractMesh, casts: boolean) => void = () => {},
   url = assetUrl,
 ) {
   const catalog = manufacturingCatalog();
+  type Line = ReturnType<typeof createLine>;
+  /** `before`: how it looked before somebody built, until the new one is here. */
   const lines = new Map<
     string,
-    { layoutJson: string; line: ReturnType<typeof createLine> }
+    { layoutJson: string; line: Line; before?: Line }
   >();
   const live = createLiveLines(catalog);
   let models: Promise<Models> | undefined;
+  const load = () =>
+    (models ??= Promise.all([
+      loadPieceShapes(scene, url, theme),
+      loadStock(scene, url),
+    ]).then(([shapes, stock]) => ({ shapes, stock })));
   let running: ReturnType<typeof live.update> = new Map();
   let seconds = 0;
   let drawn = "";
   const group = new TransformNode("factory lines", scene);
   group.parent = shipRoot;
+  const show = (mesh: AbstractMesh, casts: boolean) => {
+    mesh.metadata = { ...mesh.metadata, role: "effect" };
+    onMesh(mesh, casts);
+  };
+  const planned = createLinePlan(scene, group, load, url, theme, (mesh) =>
+    show(mesh, false),
+  );
+  let plans = 0;
   function clear() {
-    for (const { line } of lines.values()) line.dispose();
+    for (const { line, before } of lines.values()) {
+      line.dispose();
+      before?.dispose();
+    }
     lines.clear();
   }
   return {
     /** Every line as it runs now, for sound. */
     lines: () => running,
+    /** What a player is about to build, or nothing. */
+    plan: (plan: LinePlan | undefined) => planned.set(plan),
     /** Once per picture. Says if other meshes are drawn than before. */
     update(
       rows: readonly FactoryLineRow[] | undefined,
@@ -145,30 +170,37 @@ export function createFactoryScene(
       localMs = Date.now(),
     ): boolean {
       const here = rows ?? [];
-      if (!here.length && !lines.size) return false;
+      const { plan } = planned;
+      const middle = (from: number, to: number) => (from + to) / 2;
+      const was = plans;
+      plans = planned.update(
+        plan &&
+          heightOf(
+            plan,
+            plan.x + middle(plan.add.bounds.x0, plan.add.bounds.x1),
+            plan.y + middle(plan.add.bounds.y0, plan.add.bounds.y1),
+          ),
+      );
+      if (!here.length && !lines.size) return was !== plans;
       seconds += dt;
       const now = (running = live.update(here, localMs, dt));
       for (const [id, known] of lines)
-        if (
-          here.find((row) => row.id === id)?.layoutJson !== known.layoutJson
-        ) {
+        if (!here.some((row) => row.id === id)) {
           known.line.dispose();
+          known.before?.dispose();
           lines.delete(id);
         }
       const counts: number[] = [];
       for (const row of here) {
         let known = lines.get(row.id);
-        if (!known) {
-          models ??= Promise.all([
-            loadPieceShapes(scene, url, theme),
-            loadStock(scene, url),
-          ]).then(([shapes, stock]) => ({ shapes, stock }));
+        if (known?.layoutJson !== row.layoutJson) {
+          const { before, line } = known ?? {};
+          // Two changes in a row: what is on the screen stays there.
+          if (before) line!.dispose();
           known = {
             layoutJson: row.layoutJson,
-            line: createLine(scene, group, row, models, url, (mesh, casts) => {
-              mesh.metadata = { ...mesh.metadata, role: "effect" };
-              onMesh(mesh, casts);
-            }),
+            line: createLine(scene, group, row, load(), url, show),
+            before: before ?? line,
           };
           lines.set(row.id, known);
         }
@@ -178,22 +210,26 @@ export function createFactoryScene(
           row.x + (bounds.x0 + bounds.x1) / 2,
           row.y + (bounds.y0 + bounds.y1) / 2,
         );
-        counts.push(
-          known.line.update(
-            now.get(row.id)!,
-            { x: row.x, y: row.y, z: z ?? 0 },
-            seconds,
-            z !== undefined,
-          ),
+        const drawnNow = known.line.update(
+          now.get(row.id)!,
+          { x: row.x, y: row.y, z: z ?? 0 },
+          seconds,
+          z !== undefined,
         );
+        if (known.before && (drawnNow || z === undefined)) {
+          known.before.dispose();
+          known.before = undefined;
+        }
+        counts.push(drawnNow);
       }
       const next = counts.join();
-      const changed = next !== drawn;
+      const changed = next !== drawn || was !== plans;
       drawn = next;
       return changed;
     },
     dispose() {
       clear();
+      planned.dispose();
       group.dispose();
     },
   };

@@ -1765,6 +1765,12 @@ export const FactionStance = __t.object("FactionStance", {
 });
 export type FactionStance = __Infer<typeof FactionStance>;
 
+export const FactoryBuild = __t.object("FactoryBuild", {
+  lineId: __t.string(),
+  paidJson: __t.string(),
+});
+export type FactoryBuild = __Infer<typeof FactoryBuild>;
+
 export const FactoryLine = __t.object("FactoryLine", {
   id: __t.string(),
   instanceId: __t.string(),
@@ -5384,6 +5390,8 @@ export const VisibleFactoryLine = __t.object("VisibleFactoryLine", {
   savedMicros: __t.u64(),
   cratesJson: __t.string(),
   mayOrder: __t.bool(),
+  mayUse: __t.bool(),
+  paidJson: __t.string(),
 });
 export type VisibleFactoryLine = __Infer<typeof VisibleFactoryLine>;
 
