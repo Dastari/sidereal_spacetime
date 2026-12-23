@@ -136,6 +136,17 @@ function stampMoving(
 /** Width of the piece `planter.ring`. */
 const RING_M = 7.2;
 
+/** Machines of the station's power, air and shields: the ship components. */
+const SYSTEMS = [
+  "reactor",
+  "battery",
+  "fuel-tank",
+  "coolant-pump",
+  "shield-generator",
+  "life-support",
+  "computer-core",
+];
+
 /** Paint of an armoury crate by the group of its fixture. */
 export const stationCratePaint = (group = "weapon") =>
   `crate:${group === "weapon-legendary" ? "legendary" : group}`;
@@ -159,6 +170,10 @@ export function stationFurnishFixtures(
       if (closed) stampMoving(kit, to, id);
     };
   return {
+    ...Object.fromEntries(
+      SYSTEMS.map((name) => [`equipment:${name}`, one(`system.${name}`)]),
+    ),
+    "power-console": one("console.desk.2"),
     "armoury-crate": one("armoury.crate", ({ group }) =>
       stationCratePaint(group),
     ),

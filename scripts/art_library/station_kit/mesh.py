@@ -17,7 +17,10 @@ from mathutils import Matrix, Vector
 SLOTS = ("primary", "secondary", "accent", "trim", "metal", "dark", "emit_a", "emit_b", "glass")
 # Some marks keep their colour in every faction: a slot of a fixed paint set (themes.FIXED).
 PINNED = {"yellow": ("accent", "safety"), "red": ("accent", "fire"), "amber": ("emit_b", "safety"), "mint": ("emit_a", "medical"),
-          "teal": ("accent", "medical"), "beam": ("emit_a", "tractor"), "beam_glass": ("glass", "tractor")}
+          "teal": ("accent", "medical"), "beam": ("emit_a", "tractor"), "beam_glass": ("glass", "tractor"),
+          # What shows behind the glass of the outer walls, in the same warm colours for every faction.
+          "in.wall": ("primary", "interior"), "in.dark": ("secondary", "interior"), "in.plant": ("accent", "interior"), "in.wood": ("trim", "interior"),
+          "in.floor": ("metal", "interior"), "in.steel": ("dark", "interior"), "in.lamp": ("emit_b", "interior")}
 AMBER_LAMPS = ("dock.", "platform.", "roof.bay.rail")
 FONTS = Path(__file__).resolve().parents[3] / "packages/canvas-ui/src/fonts"
 _font = {}

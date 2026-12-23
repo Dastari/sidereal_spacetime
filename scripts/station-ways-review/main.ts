@@ -282,6 +282,8 @@ function frame(time: number) {
     now = world.now - BigInt(Math.round((ticked - time) * 1e6)),
     dt = Math.max(1e-3, time - drawnAt);
   drawnAt = time;
+  // Legs, hair and packs move by the film's time, not by the computer's.
+  engine.getDeltaTime = () => dt * 1000;
   drawnNow = now;
   const own = world.people.get(following)!,
     from = actors.find((a) => a.id === following)!.before,

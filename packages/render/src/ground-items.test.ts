@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
@@ -9,6 +9,7 @@ import {
   INVENTORY_DEFINITIONS,
   REPAIR_STOCK_ITEM_IDS,
 } from "@sidereal/content/inventory";
+import { PROVISIONS } from "@sidereal/content/provisions";
 import type { CrewAppearance } from "./crew/appearance";
 import {
   createGroundItems,
@@ -171,6 +172,44 @@ describe("ground item meshes", () => {
       expect(again).not.toBe(pack);
       expect(pack!.isDisposed()).toBe(true);
       expect(same).toBe(other);
+    } finally {
+      ground.dispose();
+      scene.dispose();
+      engine.dispose();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("shows dropped food and drink as on the shelf of a shop", async () => {
+    vi.stubGlobal(
+      "fetch",
+      async (url: string) => new Response(readFileSync(file(url))),
+    );
+    const engine = new NullEngine(),
+      scene = new Scene(engine);
+    const ground = createGroundItems(scene, new TransformNode("ship", scene));
+    try {
+      const rows = PROVISIONS.map(({ id }) => ({
+        id,
+        definitionId: id,
+        localX: 0,
+        localY: 0,
+        reachable: true,
+      }));
+      ground.update(rows, true);
+      const meshes = (id: string) =>
+        scene
+          .getTransformNodeByName("ground-item:" + id)!
+          .getChildMeshes()
+          .filter((m) => m.getTotalVertices() > 0);
+      await vi.waitFor(
+        () => {
+          for (const { id } of rows) expect(meshes(id), id).not.toEqual([]);
+        },
+        { timeout: 20_000 },
+      );
+      ground.update([], true);
+      expect(scene.meshes).toEqual([]);
     } finally {
       ground.dispose();
       scene.dispose();

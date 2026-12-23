@@ -15,13 +15,12 @@ export function flightlineMotion(joints: ReadonlyMap<string, TransformNode>) {
     const offset = Quaternion.Identity();
     let sampled: Quaternion | undefined;
     return {
-      apply(yaw: number, pitch: number, bank: number, parentFrame = false) {
+      apply(yaw: number, pitch: number, bank: number) {
         const q = joint.rotationQuaternion;
         if (!q) return;
         sampled = q;
         Quaternion.RotationYawPitchRollToRef(yaw, pitch, bank, scratch);
-        if (parentFrame) scratch.multiplyToRef(q, offset);
-        else q.multiplyToRef(scratch, offset);
+        q.multiplyToRef(scratch, offset);
         joint.rotationQuaternion = offset;
       },
       restore() {
@@ -31,16 +30,11 @@ export function flightlineMotion(joints: ReadonlyMap<string, TransformNode>) {
       },
     };
   };
-  const neck = joints.get("neck");
-  const collar = neck && jointLayer(neck);
+  const hips = pelvis && jointLayer(pelvis);
   const torso = jointLayer(spine),
     gaze = jointLayer(head);
   // The unarmed sprint can bury the glove in a long fringe. Open each elbow
   // only at the crest of the forward swing, preserving the returning arm.
-  const shoulders = ["shoulder.L", "shoulder.R"].flatMap((name) => {
-    const joint = joints.get(name);
-    return joint ? [jointLayer(joint)] : [];
-  });
   const arms = ["L", "R"].flatMap((side) => {
     const upper = joints.get("upper_arm." + side),
       lower = joints.get("forearm." + side);
@@ -61,9 +55,8 @@ export function flightlineMotion(joints: ReadonlyMap<string, TransformNode>) {
   return {
     restore() {
       torso.restore();
-      collar?.restore();
+      hips?.restore();
       gaze.restore();
-      for (const shoulder of shoulders) shoulder.restore();
       for (const arm of arms) {
         arm.swing.restore();
         arm.bend.restore();
@@ -126,15 +119,12 @@ export function flightlineMotion(joints: ReadonlyMap<string, TransformNode>) {
         sampledHeight = pelvis.position.z;
         pelvis.position.z -= Math.abs(transfer) * 0.115;
       }
-      // The prone pelvis turns an upright upper-body clip toward the deck.
-      // Share the counter-rotation across the spine, gaze and both shoulders,
-      // before the grip solver runs. Keep the authored leg thrust and roll.
-      // Lift the helmet at the neck first so the chin clears the held prop.
-      const neckLift = collar ? prone * 0.73 : 0;
-      if (neckLift) collar?.apply(0, -neckLift, 0);
-      const pitch = transfer * 0.41 - prone * 0.42;
-      for (const shoulder of shoulders)
-        if (prone) shoulder.apply(0, -prone * 0.88, 0, true);
+      // In flight the body lies flat, and a weapon is aimed with an upright
+      // upper body. Raise the hips and the chest until the barrel is level, so
+      // that the head has to go back only a little, clear of the pack. The legs
+      // trail behind.
+      if (prone) hips?.apply(0, -prone * 0.5, 0);
+      const pitch = transfer * 0.41 - prone * 0.87;
       if (freeRunWeight > 0 && !m.eva)
         for (const arm of arms) {
           const rotation = arm.upper.rotationQuaternion;
@@ -174,7 +164,7 @@ export function flightlineMotion(joints: ReadonlyMap<string, TransformNode>) {
       if (Math.abs(roll) + Math.abs(glance) + Math.abs(pitch) > 0.0001)
         gaze.apply(
           glance,
-          0.18 * glance - level * pitch - prone * 1.62 + neckLift,
+          0.18 * glance - level * pitch - prone * 0.55,
           -0.66 * roll,
         );
     },

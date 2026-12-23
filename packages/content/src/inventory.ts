@@ -1,9 +1,11 @@
+import { PROVISION_DEFINITIONS } from "./provisions";
 import {
   CHARACTER_COMPONENTS,
   characterComponentImageUrl,
   type EquipmentSlot,
 } from "./character-components";
 import { SHIP_AMMO_DEFINITIONS, shipAmmoItemId } from "./ship-ammunition";
+import { SHIP_PART_DEFINITIONS } from "./ship-part-items";
 import {
   CREW_WARDROBE,
   LEGACY_CREW_WARDROBE,
@@ -427,7 +429,7 @@ export const REPAIR_STOCK_DEFINITIONS: readonly InventoryDefinition[] =
   );
 export const INVENTORY_DEFINITIONS: readonly InventoryDefinition[] = [
   ...LAB_DEFINITIONS,
-  ...SHIP_AMMO_DEFINITIONS.map((d) => ({
+  ...[...SHIP_AMMO_DEFINITIONS, ...SHIP_PART_DEFINITIONS].map((d) => ({
     ...d,
     iconUrl: handheldGridIconUrl("cargo-box"),
   })),
@@ -438,6 +440,7 @@ export const INVENTORY_DEFINITIONS: readonly InventoryDefinition[] = [
   ...MEDKIT_DEFINITIONS,
   ...AMMO_ITEM_DEFINITIONS,
   ...REPAIR_STOCK_DEFINITIONS,
+  ...PROVISION_DEFINITIONS,
   ...CHARACTER_ARMOR_DEFINITIONS,
   ...CREW_WARDROBE_DEFINITIONS,
 ];

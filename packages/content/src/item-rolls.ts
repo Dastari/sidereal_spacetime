@@ -44,6 +44,14 @@ export const QUALITY_BUDGET: Readonly<
   epic: { main: 0.65, lines: 4, line: 0.15 },
   legendary: { main: 0.75, lines: 4, line: 0.18 },
 };
+/** What an item is worth beside a common one of the same model and level. */
+export const QUALITY_PRICE: Readonly<Record<ItemQuality, number>> = {
+  common: 1,
+  uncommon: 1.5,
+  rare: 3,
+  epic: 6,
+  legendary: 12,
+};
 /** One line may be this much larger or smaller than the next. The total is always spent. */
 export const LINE_SPREAD = 0.25;
 
@@ -77,6 +85,8 @@ export const WEIGHT_FIRST_LEVEL = {
 export const QUALITY_ODDS = {
   found: { common: 600, uncommon: 260, rare: 110, epic: 27, legendary: 3 },
   crafted: { common: 55, uncommon: 30, rare: 12, epic: 3, legendary: 0 },
+  /** A shop names the quality it sells, so these are never drawn. */
+  shop: { common: 1, uncommon: 1, rare: 0, epic: 0, legendary: 0 },
   /** Armoury test copies, to try them all. */
   test: { common: 1, uncommon: 1, rare: 1, epic: 1, legendary: 1 },
 } as const satisfies Record<string, Record<ItemQuality, number>>;

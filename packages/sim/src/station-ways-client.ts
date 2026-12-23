@@ -134,6 +134,8 @@ export function createStationDoorGuess() {
     live: StationLive & { openRows: readonly string[] },
     at: { deck: number; x: number; y: number },
     now: bigint,
+    /** Doors that no longer open by themselves: no power. */
+    byHand: (id: string) => boolean = () => false,
   ): StationLive & { openRows: readonly string[] } => {
     const ways = stationWaysOf(station),
       place = wingPlace(station, at);
@@ -148,7 +150,8 @@ export function createStationDoorGuess() {
           way.pair ||
           way.staffOnly ||
           row?.locked ||
-          row?.refused
+          row?.refused ||
+          byHand(id)
         )
           continue;
         near.add(id);

@@ -43,7 +43,6 @@ test("all ranged prop families keep authored geometry and enamel bands across bo
           ),
         );
         const visual = await createVoxelItemVisual(scene, parent, item.id, {
-          study: true,
           source,
           lod,
         });

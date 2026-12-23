@@ -25,48 +25,6 @@ import { bindPoseEquipment } from "./pose-anchors";
 import { crewStudyItem, crewStudyUrl } from "@sidereal/content/crew-study";
 import { handheldPalette, styleHandheld } from "./handheld-style";
 import { studyMaterials } from "../crew/crew-study-materials";
-import {
-  verifiedCrewSourceBytes,
-  type VerifiedCrewSource,
-} from "../crew/crew-asset-cache";
-
-/** Materials exported by scripts/art_library/crew_items are named `slot:<slot>@<theme>`. */
-export function crewItemSlotFromMaterialName(
-  name: string,
-): CrewItemSlot | undefined {
-  const match = /^slot:([a-z_]+)@/.exec(name);
-  const slot = match?.[1] as CrewItemSlot | undefined;
-  return slot && CREW_ITEM_CATALOG.slots.includes(slot) ? slot : undefined;
-}
-
-/** Recolour loaded slot materials in place (albedo = slot colour x baked per-part shade vertex colour). */
-export function applyCrewItemTheme(
-  materials: readonly Material[],
-  item: CrewItemDefinition,
-  theme = item.defaultTheme,
-) {
-  const table = crewItemMaterials(item, theme);
-  let applied = 0;
-  for (const material of materials) {
-    const slot = crewItemSlotFromMaterialName(material.name);
-    if (!slot || !(material instanceof PBRMaterial)) continue;
-    const m = table[slot];
-    material.albedoColor = new Color3(m.color[0], m.color[1], m.color[2]);
-    material.roughness = m.roughness;
-    material.metallic = m.metallic;
-    if (m.emissive) {
-      material.emissiveColor = new Color3(
-        m.emissive[0],
-        m.emissive[1],
-        m.emissive[2],
-      );
-      material.emissiveIntensity = m.emissiveStrength ?? 1;
-    }
-    if (m.alpha !== undefined) material.alpha = m.alpha;
-    applied++;
-  }
-  return applied;
-}
 
 /** Socket.hand.R item rotation: convert the catalog's Blender axes to glTF (x, z, -y). */
 export function crewItemHandSocketRotation(): Quaternion {
@@ -75,23 +33,16 @@ export function crewItemHandSocketRotation(): Quaternion {
 }
 
 export interface VoxelItemVisualOptions {
-  study?: boolean;
   /** Exact in-memory asset for tests/review. */
   source?: ArrayBufferView;
-  theme?: string;
   lod?: "lod0" | "lod1";
-  baseUrl?: string;
   /** Optional local rotation of the item root under `parent` (e.g. a socket whose axes differ). */
   localRotation?: Quaternion;
-  /** Qualified ensemble parses these exact attested bytes; the ordinary URL path is unchanged. */
-  verifiedSource?: VerifiedCrewSource;
-  requiredSockets?: readonly CrewItemSocketName[];
 }
 
 /**
- * Load a voxel r001 crew item under a socket/placement node. Returns the same surface as
- * createEquipmentVisual (root, pose binding, muzzle, dispose) plus theme swap and item clips.
- * PRESENTATION ONLY: firing/reload/use clips play for already accepted events or previews.
+ * Load an item's model under a socket or placement node: its root, sockets, moving parts and
+ * colours. PRESENTATION ONLY: firing/reload/use clips play for already accepted events or previews.
  */
 export async function createVoxelItemVisual(
   scene: Scene,
@@ -100,85 +51,48 @@ export async function createVoxelItemVisual(
   options: VoxelItemVisualOptions = {},
 ) {
   const item = crewItem(itemId);
-  const studyItem = options.study ? crewStudyItem(item) : undefined;
-  if (options.study && !studyItem)
-    throw new Error(`No pinned study mesh for ${item.id}`);
-  const base = options.baseUrl ?? CREW_ITEM_CATALOG.assetBase;
+  const studyItem = crewStudyItem(item);
+  if (!studyItem) throw new Error(`No model for ${item.id}`);
   const container = await SceneLoader.LoadAssetContainerAsync(
-    options.verifiedSource || options.source || studyItem ? "" : base,
-    options.verifiedSource
-      ? verifiedCrewSourceBytes(options.verifiedSource)
-      : (options.source ??
-          (studyItem
-            ? crewStudyUrl(studyItem.files[options.lod ?? "lod0"].file)
-            : item.files[options.lod ?? "lod0"])),
+    "",
+    options.source ?? crewStudyUrl(studyItem.files[options.lod ?? "lod0"].file),
     scene,
     undefined,
     ".glb",
   );
-  if (
-    options.verifiedSource &&
-    (!options.requiredSockets?.includes("grip") ||
-      (item.twoHanded && !options.requiredSockets.includes("support")) ||
-      !container.meshes.some(
-        (mesh) => mesh.getTotalVertices() > 0 && !!mesh.getIndices()?.length,
-      ) ||
-      (options.requiredSockets ?? []).some((name) => !item.sockets[name]) ||
-      !(container.rootNodes[0] instanceof TransformNode))
-  ) {
-    container.dispose();
-    throw new Error("Operator held item geometry or socket unavailable");
-  }
   for (const material of container.materials)
     if (material instanceof PBRMaterial)
       setPbrLightBudget(material, GAME_PBR_LIGHT_LIMIT);
-  const studyRegistry = studyItem
-    ? studyMaterials(
-        container.materials,
-        handheldPalette(item, item.look ? studyItem.palette : undefined),
-        studyItem.families,
-      )
-    : undefined;
-  if (!studyItem) applyCrewItemTheme(container.materials, item, options.theme);
+  const registry = studyMaterials(
+    container.materials,
+    handheldPalette(item, item.look ? studyItem.palette : undefined),
+    studyItem.families,
+  );
   const root = new TransformNode(`crew-item-placement:${item.id}`, scene);
   root.parent = parent;
   if (options.localRotation)
     root.rotationQuaternion = options.localRotation.clone();
   container.addAllToScene();
-  if (studyItem) styleHandheld(container, item);
+  styleHandheld(container, item);
   for (const mesh of container.meshes) setMeshRole(mesh, "equipment");
   // An item under a crew glTF socket already inherits the crew handedness conversion.
-  if (studyItem)
-    for (const node of container.rootNodes)
-      if (node instanceof TransformNode && node.name === "__root__") {
-        node.position.setAll(0);
-        node.scaling.setAll(1);
-        node.rotationQuaternion = Quaternion.Identity();
-      }
+  for (const node of container.rootNodes)
+    if (node instanceof TransformNode && node.name === "__root__") {
+      node.position.setAll(0);
+      node.scaling.setAll(1);
+      node.rotationQuaternion = Quaternion.Identity();
+    }
   for (const node of container.rootNodes) node.parent = root;
   const imported = container.rootNodes[0];
-  // Position comes from this item's own exported socket metadata. The support target's axes
-  // match socket.hand.L/R, rather than the item's native -Z barrel frame.
-  const supportTarget = studyItem
-    ? // Some compact props use one hand for carry and two for close poses.
-      // The active study clip's supportIK windows own contact, including release.
-      (container.transformNodes.find(
-        (node) => node.name === "socket.support",
-      ) ?? null)
-    : item.sockets.support && imported instanceof TransformNode
-      ? new TransformNode(`crew-item-support:${item.id}`, scene)
-      : null;
-  if (!studyItem && supportTarget) {
-    supportTarget.parent = imported;
-    supportTarget.position.copyFromFloats(
-      ...item.sockets.support!.gltfPosition,
-    );
-    supportTarget.rotationQuaternion = crewItemHandSocketRotation().conjugate();
-  }
+  // Some compact props use one hand for carry and two for close poses.
+  // The active study clip's supportIK windows own contact, including release.
+  const supportTarget =
+    container.transformNodes.find((node) => node.name === "socket.support") ??
+    null;
   for (const group of container.animationGroups) group.stop();
-  const sight = studyItem
-    ? container.animationGroups.find((group) => group.name === "deploy_sight")
-    : undefined;
+  const sight = container.animationGroups.find(
+    (group) => group.name === "deploy_sight",
+  );
   let sightAmount = 0;
   let sightTarget = 0;
   if (sight) {
@@ -199,50 +113,24 @@ export async function createVoxelItemVisual(
   const poseItem = item.poseProfile ? toEquipmentPoseItem(item) : undefined;
   let disposed = false;
   const socketWorld = (name: CrewItemSocketName) => {
-    if (studyItem) {
-      const node = container.transformNodes.find(
-        (node) => node.name === `socket.${name}`,
-      );
-      if (disposed || !node) return undefined;
-      const world = node.computeWorldMatrix(true);
-      return {
-        position: world.getTranslation(),
-        direction: Vector3.TransformNormal(
-          new Vector3(0, 0, -1),
-          world,
-        ).normalize(),
-      };
-    }
-    const socket = item.sockets[name];
-    if (disposed || !socket || !(imported instanceof TransformNode))
-      return undefined;
-    const chain: TransformNode[] = [];
-    for (
-      let node: TransformNode | null = imported;
-      node;
-      node = node.parent as TransformNode | null
-    )
-      chain.push(node);
-    for (let i = chain.length - 1; i >= 0; i--)
-      chain[i].computeWorldMatrix(true);
-    const m: Matrix = imported.getWorldMatrix();
+    const node = container.transformNodes.find(
+      (node) => node.name === `socket.${name}`,
+    );
+    if (disposed || !node) return undefined;
+    const world = node.computeWorldMatrix(true);
     return {
-      position: Vector3.TransformCoordinates(
-        Vector3.FromArray(socket.gltfPosition),
-        m,
-      ),
+      position: world.getTranslation(),
       direction: Vector3.TransformNormal(
-        Vector3.FromArray(socket.gltfDirection),
-        m,
+        new Vector3(0, 0, -1),
+        world,
       ).normalize(),
     };
   };
   return {
     item,
     root,
-    /** Cosmetic links only; legacy item themes retain their existing behaviour. */
     setPalette(palette: Record<string, string>) {
-      if (!disposed) studyRegistry?.setPalette(palette);
+      if (!disposed) registry.setPalette(palette);
     },
     supportTarget,
     setSightDeployed(deployed: boolean) {
@@ -257,21 +145,15 @@ export async function createVoxelItemVisual(
     /** Plays the item-part clip matching an action and reports the character clip / FX to pair with it. */
     play(action: CrewItemAction) {
       const plan = crewItemActionPlan(item, action);
-      if (!disposed && (plan.itemClip || studyItem))
+      if (!disposed)
         container.animationGroups
-          .find((g) => g.name === (studyItem ? action : plan.itemClip))
+          .find((g) => g.name === action)
           ?.start(action === "idle");
       return plan;
     },
-    /** The clip of a study item's own parts for an action. */
+    /** The clip of the item's own parts for an action. */
     partClip: (action: CrewItemAction) =>
-      studyItem
-        ? container.animationGroups.find((g) => g.name === action)
-        : undefined,
-    setTheme(theme: string) {
-      if (!disposed && !studyItem)
-        applyCrewItemTheme(container.materials, item, theme);
-    },
+      container.animationGroups.find((g) => g.name === action),
     socketWorld,
     getMuzzleWorld: () =>
       socketWorld(item.sockets.muzzle ? "muzzle" : "emitter"),

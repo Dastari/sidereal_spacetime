@@ -53,7 +53,7 @@ const fail = (message: string): never => {
   throw new SenderError(message);
 };
 
-export const isTestCopy = (ctx: Pick<Context, "db">, itemId: string) =>
+export const isTestCopy = (ctx: Pick<ReadContext, "db">, itemId: string) =>
   !!ctx.db.armouryCopy?.itemId.find(itemId);
 /** A part split from a test stack is a test stack. */
 export function keepTestMark(ctx: Context, fromId: string, toId: string) {

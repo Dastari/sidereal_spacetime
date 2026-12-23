@@ -547,7 +547,6 @@ export function createVoxelHeldItem(
         localRotation: crew.study
           ? Quaternion.Identity()
           : crewItemHandSocketRotation(),
-        study: crew.study,
         lod,
       }),
       cls ? loadArmedClips(scene, crew) : undefined,
@@ -577,7 +576,6 @@ export function createVoxelHeldItem(
     const generation = ++lodGeneration;
     lodPending = true;
     void createVisual(scene, hand(), current.key, {
-      study: true,
       lod,
       localRotation: Quaternion.Identity(),
     })

@@ -144,6 +144,8 @@ export const CREW_STUDY_BASE = `/assets/crew/${CREW_STUDY.revision}/`;
 export const CREW_REFIT = refit;
 /** The same animations without the tracks that never move (`crew-clip-rest.ts`). */
 export const CREW_ANIMS = anims;
+/** Only the clips a body can need in its first picture; the whole file follows. */
+export const CREW_FIRST_ANIMS_URL = `/assets/crew/${anims.first.revision}/${anims.first.file}`;
 const GUN_CATALOGS: readonly {
   revision: string;
   items: Record<string, { files: Record<string, StudyFile> }>;
