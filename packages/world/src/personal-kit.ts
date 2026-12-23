@@ -14,6 +14,7 @@ import {
   weaponSupplyKind,
 } from "@sidereal/content/weapon-ammunition";
 import {
+  automaticStorage,
   firstInventoryPlacement,
   validateInventory,
 } from "@sidereal/sim/inventory";
@@ -253,28 +254,7 @@ export function ensureStarterAmmo(ctx: Context, characterId: string): boolean {
     (c) => c.carried && !c.parentItemId && c.kind === "grid",
   );
   if (!pockets) return false;
-  const carriedContainer = (id: string, path: string[] = []): boolean => {
-    if (path.length > 6 || path.includes(id)) return false;
-    const c = before.containers.find((x) => x.id === id);
-    if (!c) return false;
-    if (!c.parentItemId) return c.carried;
-    const parent = before.items.find((i) => i.id === c.parentItemId);
-    return (
-      !!parent &&
-      (!!parent.equipmentSlot ||
-        carriedContainer(parent.containerId, [...path, id]))
-    );
-  };
-  const equippedPack = before.items.find((i) => i.equipmentSlot === "back");
-  const targets = before.containers
-    .filter((c) => c.kind === "grid" && carriedContainer(c.id))
-    .sort(
-      (a, b) =>
-        Number(b.parentItemId === equippedPack?.id) -
-          Number(a.parentItemId === equippedPack?.id) ||
-        Number(b.id === pockets.id) - Number(a.id === pockets.id),
-    )
-    .map((c) => c.id);
+  const targets = automaticStorage(before, pockets.id);
   if (!targets.length) return false;
 
   const defs = itemDefinitions(ctx);

@@ -19,7 +19,16 @@ import type { Infer, InferSchema, ReducerCtx } from "spacetimedb/server";
 import { spatialCell, withinSpaceDiscovery } from "@sidereal/sim/spatial-cells";
 import type world from "./index";
 import type * as tables from "./ship-place-tables";
-import type { BodyMotionRow, ShipMotionRow, SystemRow } from "./shared-world";
+import type { BodyMotionRow, SystemRow } from "./shared-world";
+import {
+  allShipMotions,
+  insertShipMotion,
+  shipMotionOf,
+  shipMotionsAt,
+  shipMotionsIn,
+  writeShipMotion,
+  type ShipMotionRow,
+} from "./ship-motion";
 
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
 type PlaceTables =
@@ -80,14 +89,14 @@ function forgetContacts(
 /** The one way to change where a ship is, outside the physics of the world step. */
 export function saveShipMotion(db: object, row: ShipMotionRow) {
   const at = db as PlaceDb;
-  at.shipWorldMotion.shipId.update(row);
+  writeShipMotion(at, row, true);
   syncShipPlace(at, row);
   forgetContacts(at);
 }
 /** The one way to add a ship to a system. */
 export function addShipMotion(db: object, row: ShipMotionRow) {
   const at = db as PlaceDb;
-  at.shipWorldMotion.insert(row);
+  insertShipMotion(at, row);
   syncShipPlace(at, row);
   forgetContacts(at);
 }
@@ -168,7 +177,7 @@ export function syncShipPlaces(
   )
     return false;
 
-  const rows = [...db.shipWorldMotion.iter()],
+  const rows = [...allShipMotions(db)],
     byId = new Map(rows.map((row) => [row.shipId, row])),
     places = new Map<string, Place>([...shipPlace.iter()].map(keyed)),
     cells = new Map<string, Cell>([...shipCell.iter()].map(keyed));
@@ -223,7 +232,7 @@ type PlacedMotion = ShipMotionRow & {
 };
 function placedMotion(db: PlaceDb, place: Place): PlacedMotion {
   let row: ShipMotionRow | null | undefined;
-  const exact = () => (row ??= db.shipWorldMotion.shipId.find(place.shipId))!;
+  const exact = () => (row ??= shipMotionOf(db, place.shipId))!;
   return Object.defineProperty(
     {
       shipId: place.shipId,
@@ -304,12 +313,15 @@ export function placedShips(db: PlaceDb & Partial<Pick<Db, "worldSystem">>) {
         shipId: {
           find(id: string) {
             const place = places.shipId.find(id);
-            return place ? placedMotion(db, place) : motions.shipId.find(id);
+            return place ? placedMotion(db, place) : shipMotionOf(db, id);
           },
         },
-        by_system: motions.by_system,
-        by_cell: motions.by_cell,
-        iter: () => motions.iter(),
+        by_system: { filter: (id: string) => shipMotionsIn(db, id) },
+        by_cell: {
+          filter: (cell: Parameters<typeof shipMotionsAt>[1]) =>
+            shipMotionsAt(db, cell),
+        },
+        iter: () => allShipMotions(db),
         count: () => motions.count(),
       },
     };

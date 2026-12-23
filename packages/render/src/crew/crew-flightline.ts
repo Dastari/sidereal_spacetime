@@ -4,29 +4,13 @@ import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { FloatArray } from "@babylonjs/core/types";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
-import { arsenalPackUrl } from "@sidereal/content/crew-arsenal";
-import {
-  crewAdditionRevision,
-  crewStudyUrl,
-} from "@sidereal/content/crew-study";
+import { crewStudyUrl, flightlineUrl } from "@sidereal/content/crew-study";
 import { linearColour } from "./crew-recolor";
 
-export const FLIGHTLINE_REVISION = "flightline-r005";
-
-/** Same study identity and rest rig. Keep the lying hair cuts and facial
- * accessories on their original, immutable exports. */
-export function flightlineUrl(file: string) {
-  const arsenal = arsenalPackUrl(file);
-  if (arsenal) return arsenal;
-  if (
-    !/^parts\/[a-z]+\/(armor|uniform|gloves|boots|belt|headwear|back|visor|hair|groom)\.[a-z0-9_.]+@(all|wide|narrow)(#(full|cap|fringe)(@seated)?)?\.glb$/.test(
-      file,
-    )
-  )
-    return;
-  const revision = crewAdditionRevision(file) ?? FLIGHTLINE_REVISION;
-  return `/assets/crew/${revision}/${file.replace(/[@#]/g, "-")}.pack`;
-}
+export {
+  FLIGHTLINE_REVISION,
+  flightlineUrl,
+} from "@sidereal/content/crew-study";
 
 // The same uniform can supply two disjoint owned regions, and NPC outfits
 // frequently become visible together. Share in-flight work, never mutable skins.

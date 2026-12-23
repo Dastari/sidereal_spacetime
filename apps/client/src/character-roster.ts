@@ -114,6 +114,8 @@ export function createRosterReader() {
     ): CharacterEntry[] {
       const active = activeCharacter(db);
       const ships = [...db.ownShips.iter()];
+      // Aboard a station, a character's "ship" is that station.
+      const stations = [...(db.visibleStations?.iter() ?? [])];
       const looks = [...db.ownAppearance.iter()];
       const equipped = rosterEquipment(db.ownRosterEquipment?.iter() ?? []);
       // The server sends rows in no fixed order, and an update moves a row in the
@@ -128,6 +130,7 @@ export function createRosterReader() {
         const shipName = !row.shipId
           ? "No ship assigned"
           : (ships.find((ship) => ship.id === row.shipId)?.name ??
+            stations.find(({ stationId }) => stationId === row.shipId)?.name ??
             "Another ship");
         const entry: CharacterEntry = {
           id: row.id,

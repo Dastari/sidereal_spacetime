@@ -22,6 +22,11 @@ import {
   type PinnedPrefabShip,
 } from "./prefab-ship-pins";
 import { shipPrefabBinding } from "./ship-logic";
+import {
+  allShipMotions,
+  shipMotionOf,
+  type ShipMotionRow,
+} from "./ship-motion";
 import { saveShipMotion } from "./ship-place";
 import { currentShipPower } from "./ship-power";
 import * as figures from "./ship-running";
@@ -31,6 +36,8 @@ import { VIEW_NAMES, answer } from "./view-scenario-test-support";
 /** Rows that say when something was written, or that hold the same figures in another form. */
 const LEFT_OUT = new Set([
   "simulationWindow",
+  "worldStep",
+  "shipMotion",
   "simulationSample",
   "worldDrift",
   "shipPowerClock",
@@ -134,7 +141,7 @@ function flight(pin: PinnedPrefabShip, settled: boolean, seed: number) {
     let power: unknown;
     operator("read", (ctx) => (power = currentShipPower(ctx, S)));
     return plain({
-      motion: db.shipWorldMotion.shipId.find(S),
+      motion: shipMotionOf<ShipMotionRow>(db, S),
       tanks: figures.tanksOf(db, S),
       devices: figures.devicesOf(db, S).sort(byText),
       burner: figures.burnerOf(db, S),
@@ -160,6 +167,8 @@ function flight(pin: PinnedPrefabShip, settled: boolean, seed: number) {
     for (const name of Object.keys(db)) {
       if (LEFT_OUT.has(name) || !db[name]?.iter) continue;
       let list = [...db[name].iter()] as any[];
+      if (name === "shipWorldMotion")
+        list = [...allShipMotions<ShipMotionRow>(db)];
       if (name === "shipPropellant")
         list = [S, watcher.shipId].flatMap((id) => figures.tanksOf(db, id));
       if (name === "shipPowerDevice")
@@ -229,7 +238,7 @@ function flight(pin: PinnedPrefabShip, settled: boolean, seed: number) {
   };
   const move = (change: object) =>
     operator("move", (ctx) => {
-      const at = { ...ctx.db.shipWorldMotion.shipId.find(S)!, ...change };
+      const at = { ...shipMotionOf<ShipMotionRow>(ctx.db, S)!, ...change };
       saveShipMotion(ctx.db, { ...at, ...cellOf(at.x, at.y) });
     });
   const controls = () => {
@@ -241,12 +250,12 @@ function flight(pin: PinnedPrefabShip, settled: boolean, seed: number) {
 
   controls();
   step(2);
-  const berth = db.shipWorldMotion.shipId.find(watcher.shipId)!;
+  const berth = shipMotionOf<ShipMotionRow>(db, watcher.shipId)!;
   // Away from the depot at the berths, which fills the tanks.
   move({ x: berth.x + 3_000, y: berth.y + 3_000 });
   operator("the watcher is near", (ctx) => {
     const at = {
-      ...ctx.db.shipWorldMotion.shipId.find(watcher.shipId)!,
+      ...shipMotionOf<ShipMotionRow>(ctx.db, watcher.shipId)!,
       ...{ x: berth.x + 3_090, y: berth.y + 3_000 },
     };
     saveShipMotion(ctx.db, { ...at, ...cellOf(at.x, at.y) });
@@ -308,7 +317,7 @@ function flight(pin: PinnedPrefabShip, settled: boolean, seed: number) {
 
   // Keystone comes to the ship, which takes a berth and leaves it.
   move({ vx: 0, vy: 0, omega: 0 });
-  const here = db.shipWorldMotion.shipId.find(S)!,
+  const here = shipMotionOf<ShipMotionRow>(db, S)!,
     host = { x: here.x - 700, y: here.y, heading: 0.4 };
   operator("a station", (ctx) => {
     worldModule.operatorPlaceStation(ctx, {

@@ -5,7 +5,12 @@ export * from "./data";
 export * from "./display";
 export * from "./forms";
 export * from "./overlays";
-export { createKitGallery, kitSections, mountKitGallery } from "./gallery";
+export {
+  createKitGallery,
+  createKitGalleryWindow,
+  kitSections,
+  mountKitGallery,
+} from "./gallery";
 export {
   drawSpecimens,
   type KitPage,
