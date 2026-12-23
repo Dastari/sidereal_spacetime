@@ -189,8 +189,8 @@ export function stationObjectDetails(
         ...(rest.stats ?? []),
       ],
       ...(at && {
+        // No marker at the edge of the view: the outline shows where it is.
         distance: Math.hypot(at[0] - spot.x, at[1] - spot.y),
-        relativePosition: { x: at[0] - spot.x, y: at[1] - spot.y },
       }),
       status: rest.status ?? (use && !use.now ? CLOSER : undefined),
       actions: use

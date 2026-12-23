@@ -68,13 +68,15 @@ interface Outlined {
   dispose(): void;
 }
 
-/** Three corners of each triangle and a colour for it, as pictures want them. */
+/** Three corners of each triangle and a colour for it, as pictures want them.
+ * `turned`: furniture faces away from where pictures are taken, so it turns. */
 function flatPose(
   parts: {
     positions: ArrayLike<number>;
     indices: ArrayLike<number>;
     color(corner: number): readonly number[];
   }[],
+  turned = false,
 ) {
   const size = parts.reduce((sum, { indices }) => sum + indices.length, 0),
     positions = new Float32Array(size * 3),
@@ -83,7 +85,8 @@ function flatPose(
   for (const { positions: p, indices, color } of parts)
     for (let i = 0; i < indices.length; i++, at++) {
       for (let k = 0; k < 3; k++)
-        positions[at * 3 + k] = p[indices[i]! * 3 + k]!;
+        positions[at * 3 + k] =
+          p[indices[i]! * 3 + k]! * (turned && k !== 1 ? -1 : 1);
       if (at % 3 === 0) colors.set(color(indices[i]!).slice(0, 3), at);
     }
   return { positions, colors, update: () => false, revision: 1 };
@@ -314,18 +317,21 @@ export function createStationInspector(
       meshes: [mesh],
       portrait: () =>
         (portrait ??= createComponentPreview(
-          flatPose([
-            {
-              ...shape,
-              color(corner) {
-                const [slot, row] = [
-                  shape.paints[corner * 2]!,
-                  shape.paints[corner * 2 + 1]!,
-                ];
-                return materials.paint(slot, row < 0 ? thing.row : row);
+          flatPose(
+            [
+              {
+                ...shape,
+                color(corner) {
+                  const [slot, row] = [
+                    shape.paints[corner * 2]!,
+                    shape.paints[corner * 2 + 1]!,
+                  ];
+                  return materials.paint(slot, row < 0 ? thing.row : row);
+                },
               },
-            },
-          ]),
+            ],
+            true,
+          ),
         )),
       dispose: () => mesh.dispose(),
     };
