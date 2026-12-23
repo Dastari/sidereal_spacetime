@@ -14,6 +14,7 @@ import {
   type Floor,
   type FloorState,
 } from "./factory-floor";
+import { goodsOfStore, orderOpen } from "./factory-orders";
 
 export const TICK_MICROS = BigInt(TICK_MS) * 1000n;
 /** Most steps in one go. A line that needs more is finished in a later call. */
@@ -64,10 +65,17 @@ function repeats(
   before: Record<string, number>,
   after: Record<string, number>,
   beats: number,
+  done: Record<string, number>,
 ) {
   let most = Infinity;
   const limit = (room: number, each: number) =>
     (most = Math.min(most, Math.max(0, Math.floor(room / each))));
+  // An order must stay open for the whole of every repeat.
+  for (const [id, order] of Object.entries(state.orders ?? {})) {
+    const made = order.done - (done[id] ?? 0);
+    if (made && order.batches && orderOpen(order))
+      limit(order.batches - 1 - order.done, made);
+  }
   const deltas = new Map<string, number>();
   for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
     const delta = (after[key] ?? 0) - (before[key] ?? 0);
@@ -92,7 +100,8 @@ function repeats(
       if (delta < 0) limit(stock - margin, -delta);
       else if (Math.min(stock, before[key] ?? 0) < margin) return 0;
     }
-    if (!moves) continue;
+    // A crate that only gives cannot fill up.
+    if (!moves || !net.sinks.some(({ owner }) => owner === id)) continue;
     const room = bin.capacity - totalOf(bin) - margin;
     if (room < 0) return 0;
     if (sum > 0) limit(room, sum);
@@ -122,9 +131,10 @@ export function advanceFloor(
   )
     turns = lcm(turns, n);
   const signature = () => {
-    const { plants, status, faults, broken, belts, bins } = state;
+    const { plants, orders, status, faults, broken, belts, bins } = state;
     return JSON.stringify([
       plants,
+      Object.values(orders ?? {}).map((o) => [!!o.paused, orderOpen(o)]),
       status,
       faults,
       broken,
@@ -137,6 +147,10 @@ export function advanceFloor(
       belts.beat % turns,
     ]);
   };
+  const doneOf = () =>
+    Object.fromEntries(
+      Object.entries(state.orders ?? {}).map(([id, { done }]) => [id, done]),
+    );
   const start = state.tick;
   const end = start + ticks;
   const finished: Finished[] = [];
@@ -149,6 +163,7 @@ export function advanceFloor(
       loads: (number | undefined)[];
       batches: number;
       changed: number;
+      done: Record<string, number>;
     }
   >();
   let steps = 0;
@@ -172,7 +187,7 @@ export function advanceFloor(
         }
         const n = Math.min(
           left,
-          repeats(floor, prior.stock, stock, length / beat),
+          repeats(floor, prior.stock, stock, length / beat, prior.done),
         );
         if (n > 0) {
           for (const id in state.bins) {
@@ -194,6 +209,8 @@ export function advanceFloor(
             const k = "tank " + id;
             state.tanks[id].stock += n * (stock[k] - prior.stock[k]);
           }
+          for (const [id, order] of Object.entries(state.orders ?? {}))
+            order.done += n * (order.done - prior.done[id]);
           // Goods that stand still keep their number, the others are new ones.
           const made = n * (state.nextLoad - prior.nextLoad);
           state.belts.loads.forEach((load, s) => {
@@ -223,6 +240,7 @@ export function advanceFloor(
         loads,
         batches: finished.length,
         changed,
+        done: doneOf(),
       });
     }
     stepFloor(floor);
@@ -254,7 +272,13 @@ export type LineState = Omit<FloorState, "layout" | "bins"> & {
   bins: Record<string, Pick<Bin, "lanes" | "next" | "closed">>;
 };
 /** What the crates of a line hold now, and how much they can hold. */
-export type LineStock = Record<string, Pick<Bin, "stock" | "capacity">>;
+export type LineStock = Record<
+  string,
+  Pick<Bin, "stock" | "capacity"> & {
+    /** Goods in it that no order uses now, for windows. */
+    other?: Bin["stock"];
+  }
+>;
 
 export function saveLine({ state }: Floor): string {
   const { layout: _, bins, ...rest } = state;
@@ -272,7 +296,8 @@ export function loadLine(
   catalog: ReadonlyMap<string, Product>,
   layout: FactoryLayout,
   saved: string,
-  stock: LineStock,
+  /** What each crate holds, or how to find out for the goods it handles. */
+  crates: LineStock | ((storeId: string, goods: string[]) => LineStock[string]),
 ): Floor {
   const { bins, ...rest } = JSON.parse(saved) as LineState;
   if (rest.version !== 1) throw Error("Unknown factory save");
@@ -294,15 +319,13 @@ export function loadLine(
       layout,
       bins: Object.fromEntries(
         Object.entries(bins).map(([id, bin]) => {
-          if (!stock[id]) throw Error("Missing stock bin " + id);
-          return [
-            id,
-            {
-              ...bin,
-              stock: { ...stock[id].stock },
-              capacity: stock[id].capacity,
-            },
-          ];
+          const crate =
+            typeof crates === "function"
+              ? crates(id, goodsOfStore(net, { ...rest, bins }, id))
+              : crates[id];
+          if (!crate) throw Error("Missing stock bin " + id);
+          const { stock, capacity } = crate;
+          return [id, { ...bin, stock: { ...stock }, capacity }];
         }),
       ),
     },

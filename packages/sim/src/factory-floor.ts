@@ -23,6 +23,7 @@ import {
   type PieceState,
 } from "./conveyor-network";
 import { partHeld, partRoom, stepFactory, type Plant } from "./factory";
+import { orderRuns, type Order } from "./factory-orders";
 
 export type PlantStatus =
   | "working"
@@ -33,6 +34,9 @@ export type PlantStatus =
   | "cooling"
   | "fuel"
   | "damaged"
+  /** Its order is paused, or done: it waits for a person. */
+  | "paused"
+  | "idle"
   | "off";
 export type Bin = {
   stock: Bill;
@@ -56,6 +60,8 @@ export type FloorState = {
   powered: boolean;
   layout: FactoryLayout;
   plants: Record<string, Plant>;
+  /** Orders by machine. One without an entry makes its target without end. */
+  orders?: Record<string, Order>;
   status: Record<string, PlantStatus>;
   bins: Record<string, Bin>;
   faults: Record<string, PieceFault>;
@@ -212,10 +218,20 @@ export function stepFloor(floor: Floor) {
           : { powerKj: 0, coolingKj: 0, fuelKj: 0 },
       ]),
     );
-    Object.assign(
-      state.status,
-      stepFactory(floor.catalog, state.plants, [], taps),
+    const { orders } = state;
+    const at = Object.entries(state.plants);
+    const run = at.filter(([id, plant]) => orderRuns(orders?.[id], plant));
+    const result: Record<string, PlantStatus | undefined> = stepFactory(
+      floor.catalog,
+      Object.fromEntries(run),
+      [],
+      taps,
     );
+    for (const [id] of at)
+      state.status[id] =
+        result[id] ?? (orders?.[id]?.paused ? "paused" : "idle");
+    for (const [id] of run)
+      if (orders?.[id] && result[id] === "completed") orders[id].done++;
     if (!state.powered)
       for (const id of Object.keys(state.status)) state.status[id] = "power";
     for (const id of state.broken ?? []) state.status[id] = "damaged";
@@ -288,7 +304,10 @@ export type FloorReport = {
   pieces: { id: string; state: PieceState }[];
   machines: {
     id: string;
+    /** What it makes. */
     order: string;
+    /** How much of it, when somebody said so. */
+    job?: Order;
     status: PlantStatus;
     /** 0..1 through the current batch. */
     progress: number;
@@ -331,6 +350,7 @@ export function floorReport(floor: Floor): FloorReport {
       return {
         id: m.id,
         order: plant.target,
+        job: state.orders?.[m.id],
         status: state.status[m.id],
         progress: plant.job ? 1 - remainingMs / length : 0,
         remainingMs,

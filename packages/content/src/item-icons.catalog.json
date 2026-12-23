@@ -126,6 +126,16 @@
       "model": "bbde47f643c8787950a71c6d6a045839cadaf46032497a759c1a07d05bbf5fbf",
       "cells": [1, 1]
     },
+    "item.part_copper_cathode": {
+      "sha256": "de5926ec7e3254a5fc76faf0be34a832b19f4e61d22f537d04be33c23db35301",
+      "model": "9f42a195129178748d08527f1b29b60a7be3f83a25c7bb799bd0721326b5e8bf",
+      "cells": [1, 1]
+    },
+    "item.part_copper_ore": {
+      "sha256": "60ad54ff8ae8d608eadbb1b829d26b82832a76774054d76b91b3c5949ffc7f5e",
+      "model": "06f24d923029ec982d2f2533ae1a94997a4a31d8d35cf9c2e533481620c971b5",
+      "cells": [1, 1]
+    },
     "item.part_drone_frame": {
       "sha256": "f679a75bd07c60d61f4f79b1075d97c69f2644fb9b5033d7c71ecea038275015",
       "model": "d70370d5882ed295074878afbea65c4c54270ef84ff0f143551d79e0dc80cce5",
@@ -149,6 +159,16 @@
     "item.part_microdrive": {
       "sha256": "df37f6b7693202193b401a710d9f4bf51b4bfb9a0d260e82809ed10e86109142",
       "model": "7f202e74fb3c8f2c5ed8e1ef2e96d960a4834ddbdcb93ffce1c015d238df0718",
+      "cells": [1, 1]
+    },
+    "item.part_nickel_ingot": {
+      "sha256": "2cbae84fccbf7c7e46932501f8f6d43337815a6a2e4afa83a64f4c1b81688e72",
+      "model": "2da9940ca0d2bf12bd2262e888995daabcba8c183b9c29f748af56e02b1daac2",
+      "cells": [1, 1]
+    },
+    "item.part_nickel_ore": {
+      "sha256": "98069fd2a245465094f48df2c7f435d78decd521df042dfe5f7ae6d048064cfe",
+      "model": "ddc07fe335457e527ba83bed901a4ce995f5a1ec23bbd90c4aabcb9ab6245339",
       "cells": [1, 1]
     },
     "item.part_patch_kit": {

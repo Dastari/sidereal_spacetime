@@ -2,7 +2,7 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { ARSENAL_PARTS } from "@sidereal/content/crew-arsenal";
-import { shipTheme } from "@sidereal/content/ship-themes";
+import { SHIP_THEMES, type ShipTheme } from "@sidereal/content/ship-themes";
 import { bakePattern, PatternPaint } from "../surface-pattern";
 
 /** Crew models are built on a grid of 32 voxels to a metre, and face -Z in the rest pose. */
@@ -38,7 +38,9 @@ function paintedRanges(mesh: Mesh, slots: readonly string[]) {
  */
 export function paintCheckBand(id: string, meshes: readonly AbstractMesh[]) {
   const { check, issue } = ARSENAL_PARTS[id] ?? {};
-  const pattern = issue && shipTheme(issue).pattern;
+  // Not every faction has ships of its own.
+  const themes: Readonly<Partial<Record<string, ShipTheme>>> = SHIP_THEMES;
+  const pattern = issue && themes[issue]?.pattern;
   if (!check || !pattern) return [];
   const { rows } = pattern;
   const base = check.bottom * VOXEL,

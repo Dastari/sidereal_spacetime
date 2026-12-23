@@ -62,11 +62,11 @@ const crate = (store: string, line = LINE) => {
   return sum;
 };
 const state = () => JSON.parse(db().factoryRun.lineId.find(LINE)!.stateJson);
-const supply = (quantity: number) =>
+const supply = (quantity: number, definitionId = "iron-ore") =>
   operator("operatorSupplyFactoryLine", {
     lineId: LINE,
     storeId: "ore",
-    definitionId: "iron-ore",
+    definitionId,
     quantity,
   });
 const damage = (damaged: boolean) =>
@@ -271,7 +271,7 @@ describe("the power of the station", () => {
 });
 
 describe("people at the line", () => {
-  test("a tester sees it, takes ingots, and cannot take ore", () => {
+  test("a tester sees it, and takes ingots within reach of their crate", () => {
     supply(640);
     pass(1_000_000n);
     const { session, characterId } = visitor("Ada", true, 144, 63.5);
@@ -342,6 +342,150 @@ describe("people at the line", () => {
   });
 });
 
+describe("orders from the machine window", () => {
+  const MACHINE = { lineId: LINE, machineId: "smelter" };
+  const order = (
+    { session }: { session: TestSession },
+    productId: string,
+    batches: number,
+  ) => as(session, "orderFactoryMachine", { ...MACHINE, productId, batches });
+  const change = ({ session }: { session: TestSession }, what: string) =>
+    as(session, "changeFactoryOrder", { ...MACHINE, change: what });
+  const view = ({ session }: { session: TestSession }) =>
+    worldModule.visibleFactoryLines(world.harness.viewContext(session.auth))[0];
+  /** Beside the smelter, whose middle is at 135.5, 61.5. */
+  const beside = (name: string, tester = true) =>
+    visitor(name, tester, 135.5, 58.5);
+  /** Stand there, with the last batch of the first order done. */
+  function stopped() {
+    const ada = beside("Ada");
+    change(ada, "stop");
+    pass(60_000_000n);
+    return ada;
+  }
+  const industry = (characterId: string) =>
+    [...db().characterSkill.iter()].find(
+      (row) => row.characterId === characterId && row.skill === "industry",
+    );
+
+  test("so many batches and no more; the maker is paid", () => {
+    supply(400);
+    const ada = stopped();
+    const before = crate("goods")["iron-ingot"] ?? 0;
+    expect(industry(ada.characterId)).toBeUndefined();
+    order(ada, "iron-ingot", 12);
+    expect(() => order(ada, "iron-ingot", 5)).toThrow("Stop its order first");
+    pass(HOUR);
+    expect(state().orders.smelter).toEqual({ batches: 12, done: 12 });
+    expect(crate("goods")["iron-ingot"] - before).toBe(96);
+    expect([...db().factoryWake.iter()]).toEqual([]);
+    expect(industry(ada.characterId)).toBeDefined();
+    // Others are not told who gave the order.
+    expect(JSON.stringify(view(ada).stateJson)).not.toContain(ada.characterId);
+  });
+
+  test("another product: the ore on the way goes back into its crate", () => {
+    supply(400);
+    pass(60_000_000n);
+    const ada = stopped();
+    const ingots = crate("goods")["iron-ingot"];
+    const used = ingots / 0.8;
+    order(ada, "copper-cathode", 3);
+    expect(crate("ore")).toEqual({ "iron-ore": 400 - used });
+    expect(JSON.parse(view(ada).stockJson).ore).toMatchObject({
+      stock: {},
+      other: { "iron-ore": 400 - used },
+    });
+    expect(() => supply(10)).toThrow("does not take");
+    supply(50, "copper-ore");
+    pass(HOUR);
+    expect(crate("goods")).toEqual({
+      "iron-ingot": ingots,
+      "copper-cathode": 24,
+    });
+    expect(state().orders.smelter.done).toBe(3);
+    // Back to iron: the copper that waits before the machine goes back too.
+    order(ada, "iron-ingot", 1);
+    expect(crate("ore")).toEqual({
+      "iron-ore": 400 - used,
+      "copper-ore": 20,
+    });
+  });
+
+  test("a full crate refuses the change and nothing is lost", () => {
+    supply(400);
+    const ada = stopped();
+    const saved = state();
+    world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+      const id = LINE + "/ore";
+      ctx.db.inventoryContainer.id.update({
+        ...ctx.db.inventoryContainer.id.find(id)!,
+        maxMassKg: 1,
+      });
+    });
+    expect(() => order(ada, "copper-cathode", 3)).toThrow(
+      /Make room in the ore crate first: \d+ × iron ore/,
+    );
+    expect(state()).toEqual(saved);
+  });
+
+  test("pause holds the batch, resume goes on, and it says so to all", () => {
+    supply(200);
+    pass(44_000_000n);
+    const ada = beside("Ada");
+    change(ada, "pause");
+    const { remainingMs } = state().plants.smelter.job;
+    pass(HOUR);
+    expect(state().plants.smelter.job.remainingMs).toBe(remainingMs);
+    expect(state().status.smelter).toBe("paused");
+    change(ada, "resume");
+    pass(HOUR);
+    expect(crate("goods")).toEqual({ "iron-ingot": 160 });
+  });
+
+  test("only staff beside the machine may command it", () => {
+    supply(200);
+    const guest = beside("Bo", false);
+    expect(view(guest).mayOrder).toBe(false);
+    expect(() => change(guest, "stop")).toThrow("Only the owner");
+    const far = visitor("Cy", true, 144, 63.5);
+    expect(view(far).mayOrder).toBe(true);
+    expect(() => change(far, "stop")).toThrow("Go to the machine");
+    const ada = stopped();
+    for (const [product, batches, words] of [
+      ["steel", 1, "cannot take that away"],
+      ["titanium-sponge", 1, "cannot take that away"],
+      ["no-such-thing", 1, "cannot make"],
+      ["iron-ingot", 10_000, "Choose between"],
+    ] as const)
+      expect(() => order(ada, product, batches)).toThrow(words);
+    expect(() => change(ada, "explode")).toThrow("Unknown change");
+    expect(() =>
+      as(ada.session, "changeFactoryOrder", {
+        lineId: LINE,
+        machineId: "nothing",
+        change: "stop",
+      }),
+    ).toThrow();
+  });
+
+  test("a crate can be opened to staff, or closed to them again", () => {
+    const policy = () =>
+      db().stationContainerPolicy.containerId.find(LINE + "/ore")!
+        .transferPolicy;
+    expect(policy()).toBe("staff_only");
+    const set = (value: string) =>
+      operator("operatorSetFactoryCratePolicy", {
+        lineId: LINE,
+        storeId: "ore",
+        policy: value,
+      });
+    set("read_only");
+    expect(policy()).toBe("read_only");
+    expect(() => set("anything")).toThrow("Policy must be");
+  });
+});
+
 test("a line can be taken away, and leaves nothing behind", () => {
   supply(200);
   pass(60_000_000n);
@@ -351,6 +495,7 @@ test("a line can be taken away, and leaves nothing behind", () => {
     "factoryRun",
     "factoryStore",
     "factoryWake",
+    "factoryOrder",
     "stationContainerPolicy",
   ] as const)
     expect([...db()[table].iter()]).toEqual([]);

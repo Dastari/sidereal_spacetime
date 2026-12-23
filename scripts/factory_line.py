@@ -3,6 +3,7 @@
 
   factory_line.py place   PLACE_ID [--design keystone-iron]
   factory_line.py supply  PLACE_ID --quantity 1200 [--store ore --item iron-ore]
+  factory_line.py policy  PLACE_ID --store ore --policy staff_only
   factory_line.py remove  PLACE_ID
 
 Designs: keystone-iron for the station, bastion-iron for a ship of the kind fed.l.bastion.
@@ -19,12 +20,14 @@ from ship_wipe import call, ledger, require_operation_id
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('action', choices=('place', 'supply', 'remove'))
+    parser.add_argument('action', choices=('place', 'supply', 'policy', 'remove'))
     parser.add_argument('place', help='Station id, for example keystone, or ship id')
     parser.add_argument('--design', default='keystone-iron')
     parser.add_argument('--store', default='ore')
     parser.add_argument('--item', default='iron-ore')
     parser.add_argument('--quantity', type=int, default=1200, help='Fills up to what the crate can hold')
+    parser.add_argument('--policy', default='staff_only', choices=('read_only', 'staff_only', 'free'),
+                        help='Who may use a crate of a line on a station; testers are staff')
     parser.add_argument('--server', required=True, help='Explicit SpacetimeDB URL')
     parser.add_argument('--database', required=True, help='Explicit database name')
     parser.add_argument('--confirm-database', required=True, help='Repeat --database exactly')
@@ -42,6 +45,8 @@ def main(argv=None):
     elif args.action == 'supply':
         call(args.server, args.database, 'operator_supply_factory_line', operation, line, args.store, args.item,
              args.quantity)
+    elif args.action == 'policy':
+        call(args.server, args.database, 'operator_set_factory_crate_policy', operation, line, args.store, args.policy)
     else:
         call(args.server, args.database, 'operator_remove_factory_line', operation, line)
     print(json.dumps(ledger(args.server, args.database, operation)['summary'], indent=2))

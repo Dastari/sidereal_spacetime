@@ -24,6 +24,7 @@ import {
   withBerthPassages,
   type BerthPassages,
 } from "@sidereal/sim/station-berth-floor";
+import { stationDoorstep } from "@sidereal/sim/station-doorstep";
 import { visibleStationRooms } from "@sidereal/sim/station-visibility";
 import {
   doorsNearPeople,
@@ -383,11 +384,18 @@ export function createStationView(
           ),
       )
       .flatMap(({ rooms }) => rooms.filter((id) => id));
+  /** Where the eyes are for the choice of rooms: in the tube to a docked ship
+   * that is just inside its hatch. */
+  const doorstepOf = ({ deck, player }: StationViewFrame) =>
+    station.roomAt(deck, ...player)
+      ? player
+      : (stationDoorstep(station, deck, player) ?? player);
   /** Out of view: builds the rooms that come near, bit by bit, and releases the
    * far ones, one in a frame. */
   function tend(frame: StationViewFrame) {
     clock += frame.dt;
-    const { deck, player } = frame,
+    const { deck } = frame,
+      player = doorstepOf(frame),
       until =
         performance.now() +
         Math.min(TEND.to, Math.max(TEND.from, frame.dt * 1000 * TEND.share));
@@ -537,17 +545,12 @@ export function createStationView(
       }
       const first = frame.dt === Infinity,
         until = performance.now() + (frame.sliceMs ?? Infinity);
-      const inView =
-        frame.rooms ??
-        visibleStationRooms(
-          station,
-          frame.deck,
-          frame.player[0],
-          frame.player[1],
-          see,
-        );
+      const eyes = doorstepOf(frame);
+      const inView = frame.rooms?.size
+        ? frame.rooms
+        : visibleStationRooms(station, frame.deck, ...eyes, see);
       let next = inView;
-      const own = station.roomAt(frame.deck, ...frame.player)?.id;
+      const own = station.roomAt(frame.deck, ...eyes)?.id;
       settled = true;
       if (first) {
         // The room of the player first, the others as time allows.
