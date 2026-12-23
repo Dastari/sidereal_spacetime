@@ -596,6 +596,7 @@ export function* stationFarView(
       );
     }
   });
+  yield;
   // Outer walls: bands in the mean colour of all of them, and one lit strip.
   const total = walls.reduce((sum, { area }) => sum + area, 0),
     lit = [0, 1].map(
@@ -644,5 +645,6 @@ export function* stationFarView(
     );
   }
   standIns?.(far, station.plan);
+  yield;
   return far;
 }
