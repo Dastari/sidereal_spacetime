@@ -7,7 +7,7 @@ import {
   spatialFocusTarget,
   type GlassFocusItem,
 } from "./glass-focus";
-import { drawGlassCard, drawGlassTabBar } from "./glass-controls";
+import { drawTabs } from "./kit/overlays/tabs";
 import { CanvasUI } from "./toolkit";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -193,25 +193,27 @@ describe("glass-focus accessibility, multi-input navigation & focus ring", () =>
     expect(spatialFocusTarget(items, "d", "up")?.id).toBe("a");
   });
 
-  it("drives glass cards and tab bars across keyboard, gamepad and pointer while skipping disabled controls", () => {
+  it("drives a grid of buttons and tabs across keyboard, gamepad and pointer while skipping disabled controls", () => {
     const { ui, attrs, paint, key, click, pressPadButton } = canvasFixture();
     const activated: string[] = [];
-    let activeTab: "alpha" | "beta" | "locked" = "alpha";
+    let activeTab = "alpha";
 
     ui.draw = () => {
       ui.modal = true;
-      drawGlassTabBar(
+      drawTabs(
         ui,
         "tabs",
         { x: 16, y: 12, w: 320, h: 34 },
-        [
-          { id: "alpha", label: "Alpha" },
-          { id: "locked", label: "Locked", disabled: true },
-          { id: "beta", label: "Beta" },
-        ],
-        activeTab,
-        (next) => {
-          activeTab = next;
+        {
+          items: [
+            { id: "alpha", label: "Alpha" },
+            { id: "locked", label: "Locked", disabledReason: "No access" },
+            { id: "beta", label: "Beta" },
+          ],
+          value: activeTab,
+          change: (next) => {
+            activeTab = next;
+          },
         },
       );
 
@@ -238,11 +240,9 @@ describe("glass-focus accessibility, multi-input navigation & focus ring", () =>
         },
       );
       cards.forEach((c) =>
-        drawGlassCard(ui, c.id, c.rect, {
-          title: c.label!,
+        ui.button(c.id, c.label!, c.rect, () => activated.push(c.id), {
           disabled: c.disabled,
           grid: nav,
-          onActivate: () => activated.push(c.id),
         }),
       );
     };

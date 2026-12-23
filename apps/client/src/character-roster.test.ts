@@ -96,6 +96,14 @@ describe("the roster", () => {
     for (const key of ["health", "suit", "carried", "equipment", "location"])
       expect(b).not.toHaveProperty(key);
   });
+  it("names the station for a character who is aboard one", () => {
+    const [, b] = createRosterReader().read(
+      database({
+        visibleStations: rows({ stationId: "ship-b", name: "Keystone" }),
+      }),
+    );
+    expect(b.shipName).toBe("Keystone");
+  });
   it("keeps every character in its slot whatever order the rows arrive in", () => {
     const read = (...ids: string[]) =>
       createRosterReader()

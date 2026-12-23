@@ -94,6 +94,8 @@ export function fixtureInventory(kind: string): InventoryState {
             item("plates", "alloy-sheet", "bag", 0, 4, 48),
             item("patches", "patch-kit", "bag", 1, 4, 12),
             item("helmet", "crew-pilot-helmet", "bag", 4, 4),
+            item("scarf", "wardrobe-wear-scarf-layover-rare", "bag", 6, 4),
+            item("shawl", "wardrobe-wear-shawl-homeport-rare", "bag", 6, 0),
             item("cell-b", "power-cell", "pockets", 0, 0),
             item("grenade", "grenade", "pockets", 1, 0),
             item("mag-c", "ammo-mag-sidearm", "pockets", 2, 0, 2),

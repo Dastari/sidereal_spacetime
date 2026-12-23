@@ -294,40 +294,6 @@
         }
       }
     },
-    "epic.kilnborn.back": {
-      "label": "Kilnborn pack",
-      "family": "Kilnborn",
-      "set": "epic.kilnborn",
-      "quality": "epic",
-      "weight": "heavy",
-      "slot": "back",
-      "palette": {
-        "suit_primary": "#b9512f",
-        "suit_secondary": "#f6ead2",
-        "accent": "#2f8f8a",
-        "metal": "#6f6472",
-        "dark": "#2b2130",
-        "emit": "#ff7420"
-      },
-      "families": {
-        "suit_primary": "plastic",
-        "suit_secondary": "plastic",
-        "accent": "plastic_colour",
-        "dark": "plastic_dark",
-        "metal": "metal"
-      },
-      "covers": [],
-      "ownGlow": true,
-      "files": {
-        "all": {
-          "file": "parts/arsenal/armor.kilnborn.back@all.glb",
-          "sha256": "fc447ebfa9c8328628832cc48b2b9f491982df9f213e5e81f090ce03f6553c3d",
-          "bytes": 38075,
-          "tris": 2842
-        }
-      },
-      "highPack": true
-    },
     "epic.understory.helmet": {
       "label": "Understory helmet",
       "family": "Understory",
@@ -633,42 +599,6 @@
         }
       }
     },
-    "epic.understory.back": {
-      "label": "Understory pack",
-      "family": "Understory",
-      "set": "epic.understory",
-      "quality": "epic",
-      "weight": "medium",
-      "slot": "back",
-      "palette": {
-        "suit_primary": "#2f9a5c",
-        "suit_secondary": "#f3ead8",
-        "accent": "#ff7d6a",
-        "metal": "#c79a4a",
-        "dark": "#22302f",
-        "emit": "#c8ff6a",
-        "visor": "#2f8f7a",
-        "glass": "#a8f0dc"
-      },
-      "families": {
-        "suit_primary": "plastic",
-        "suit_secondary": "plastic",
-        "accent": "plastic_colour",
-        "dark": "plastic_dark",
-        "metal": "metal"
-      },
-      "covers": [],
-      "ownGlow": true,
-      "files": {
-        "all": {
-          "file": "parts/arsenal/armor.understory.back@all.glb",
-          "sha256": "37c33f335d859814d09a3d5a66c342a4f637e173d88d4acc389af9b7ad7f8ae6",
-          "bytes": 59534,
-          "tris": 4590
-        }
-      },
-      "highPack": true
-    },
     "epic.lamplighter.helmet": {
       "label": "Lamplighter helmet",
       "family": "Lamplighter",
@@ -948,40 +878,6 @@
           "tris": 1180
         }
       }
-    },
-    "epic.lamplighter.back": {
-      "label": "Lamplighter pack",
-      "family": "Lamplighter",
-      "set": "epic.lamplighter",
-      "quality": "epic",
-      "weight": "light",
-      "slot": "back",
-      "palette": {
-        "suit_primary": "#1f5a66",
-        "suit_secondary": "#e8d9ba",
-        "accent": "#dba03a",
-        "metal": "#8f7a5a",
-        "dark": "#1c2433",
-        "emit": "#ffc15a"
-      },
-      "families": {
-        "suit_primary": "plastic",
-        "suit_secondary": "plastic",
-        "accent": "plastic_colour",
-        "dark": "plastic_dark",
-        "metal": "metal"
-      },
-      "covers": [],
-      "ownGlow": true,
-      "files": {
-        "all": {
-          "file": "parts/arsenal/armor.lamplighter.back@all.glb",
-          "sha256": "0d550da6b1f1b9cc4ed1206f7c88fe525e453bee1c63f4f4b9cc536d6e19ba4d",
-          "bytes": 14663,
-          "tris": 1136
-        }
-      },
-      "highPack": true
     },
     "epic.magpie.helmet": {
       "label": "Magpie helmet",
@@ -1938,41 +1834,6 @@
         }
       }
     },
-    "epic.honeywarden.back": {
-      "label": "Honeywarden pack",
-      "family": "Honeywarden",
-      "set": "epic.honeywarden",
-      "quality": "epic",
-      "weight": "medium",
-      "slot": "back",
-      "palette": {
-        "suit_primary": "#f2a51f",
-        "suit_secondary": "#33293a",
-        "accent": "#fff0cf",
-        "metal": "#a8762e",
-        "dark": "#201a26",
-        "emit": "#ffb52a",
-        "visor": "#c26a10"
-      },
-      "families": {
-        "suit_primary": "plastic",
-        "suit_secondary": "plastic",
-        "accent": "plastic_colour",
-        "dark": "plastic_dark",
-        "metal": "metal"
-      },
-      "covers": [],
-      "ownGlow": true,
-      "files": {
-        "all": {
-          "file": "parts/arsenal/armor.honeywarden.back@all.glb",
-          "sha256": "7fd2a62edb34478b4b89909393e67b3774655ddcb6f5050931a214bc1791b3da",
-          "bytes": 17708,
-          "tris": 1408
-        }
-      },
-      "highPack": true
-    },
     "epic.firstlight.helmet": {
       "label": "Firstlight helmet",
       "family": "Firstlight",
@@ -2270,41 +2131,6 @@
           "tris": 1112
         }
       }
-    },
-    "epic.firstlight.back": {
-      "label": "Firstlight pack",
-      "family": "Firstlight",
-      "set": "epic.firstlight",
-      "quality": "epic",
-      "weight": "medium",
-      "slot": "back",
-      "palette": {
-        "suit_primary": "#2f2d78",
-        "suit_secondary": "#f6ead8",
-        "accent": "#f7b431",
-        "metal": "#c08a3c",
-        "dark": "#1a1838",
-        "emit": "#ffd36a",
-        "visor": "#ff9a4a"
-      },
-      "families": {
-        "suit_primary": "plastic",
-        "suit_secondary": "plastic",
-        "accent": "plastic_colour",
-        "dark": "plastic_dark",
-        "metal": "metal"
-      },
-      "covers": [],
-      "ownGlow": true,
-      "files": {
-        "all": {
-          "file": "parts/arsenal/armor.firstlight.back@all.glb",
-          "sha256": "9b2ea10be6760f310c16076df163f2fb568ac6ef7712c9d3a742b5375b746a94",
-          "bytes": 14158,
-          "tris": 1134
-        }
-      },
-      "highPack": true
     },
     "epic.tidewall.helmet": {
       "label": "Tidewall helmet",
@@ -3282,41 +3108,6 @@
         }
       }
     },
-    "epic.longcomet.back": {
-      "label": "Long Comet pack",
-      "family": "Long Comet",
-      "set": "epic.longcomet",
-      "quality": "epic",
-      "weight": "heavy",
-      "slot": "back",
-      "palette": {
-        "suit_primary": "#bfdff7",
-        "suit_secondary": "#2a4a9c",
-        "accent": "#56c6ff",
-        "metal": "#7f93b8",
-        "dark": "#161d3e",
-        "emit": "#52d8ff",
-        "visor": "#4aa8ff"
-      },
-      "families": {
-        "suit_primary": "plastic",
-        "suit_secondary": "plastic",
-        "accent": "plastic_colour",
-        "dark": "plastic_dark",
-        "metal": "metal"
-      },
-      "covers": [],
-      "ownGlow": true,
-      "files": {
-        "all": {
-          "file": "parts/arsenal/armor.longcomet.back@all.glb",
-          "sha256": "278b54b794f9992ba0c1aaa3d2e93eb9e610381b69d68095c446e3c3b37677ee",
-          "bytes": 27223,
-          "tris": 1270
-        }
-      },
-      "highPack": true
-    },
     "legend.moonmoth.helmet": {
       "label": "Moonmoth helmet",
       "family": "Moonmoth",
@@ -3612,40 +3403,6 @@
           "sha256": "34440f1a49c14ff07c4e2da322d4d84ac9ab598f490859628f924b757a1e8518",
           "bytes": 11801,
           "tris": 864
-        }
-      }
-    },
-    "legend.moonmoth.back": {
-      "label": "Moonmoth pack",
-      "family": "Moonmoth",
-      "set": "legend.moonmoth",
-      "quality": "legendary",
-      "weight": "light",
-      "slot": "back",
-      "palette": {
-        "suit_primary": "#bfe0b4",
-        "suit_secondary": "#fbf4e6",
-        "accent": "#7d3f92",
-        "metal": "#e2b75c",
-        "dark": "#2d2444",
-        "emit": "#3deeb0",
-        "visor": "#3a2468"
-      },
-      "families": {
-        "suit_primary": "plastic",
-        "suit_secondary": "plastic",
-        "accent": "plastic_colour",
-        "dark": "plastic_dark",
-        "metal": "metal"
-      },
-      "covers": [],
-      "ownGlow": true,
-      "files": {
-        "all": {
-          "file": "parts/arsenal/armor.moonmoth.back@all.glb",
-          "sha256": "375a7951500447630035214386d93170a8789e679788d644ccce1bce587bd102",
-          "bytes": 70616,
-          "tris": 6108
         }
       }
     },
@@ -3954,41 +3711,6 @@
         }
       }
     },
-    "legend.orrery.back": {
-      "label": "Orrery pack",
-      "family": "Orrery",
-      "set": "legend.orrery",
-      "quality": "legendary",
-      "weight": "medium",
-      "slot": "back",
-      "palette": {
-        "suit_primary": "#23337c",
-        "suit_secondary": "#f5ecd9",
-        "accent": "#e8833a",
-        "metal": "#dba840",
-        "dark": "#141a38",
-        "emit": "#ffc24a",
-        "emit_b": "#3cc0ff",
-        "visor": "#3f7dff"
-      },
-      "families": {
-        "suit_primary": "plastic",
-        "suit_secondary": "plastic",
-        "accent": "plastic_colour",
-        "dark": "plastic_dark",
-        "metal": "metal"
-      },
-      "covers": [],
-      "ownGlow": true,
-      "files": {
-        "all": {
-          "file": "parts/arsenal/armor.orrery.back@all.glb",
-          "sha256": "fdd542c042b37815972b45bf42d455eb35de40de1c26126d25f4dd0268ec91c6",
-          "bytes": 53011,
-          "tris": 2948
-        }
-      }
-    },
     "legend.slipway.helmet": {
       "label": "Slipway helmet",
       "family": "Slipway",
@@ -4294,42 +4016,6 @@
         }
       }
     },
-    "legend.slipway.back": {
-      "label": "Slipway pack",
-      "family": "Slipway",
-      "set": "legend.slipway",
-      "quality": "legendary",
-      "weight": "light",
-      "slot": "back",
-      "palette": {
-        "suit_primary": "#3d6f9c",
-        "suit_secondary": "#eef1f5",
-        "accent": "#ff8a26",
-        "metal": "#98a4b6",
-        "dark": "#222b3b",
-        "emit": "#ffb43a",
-        "emit_b": "#62e2ff",
-        "visor": "#48b8ff"
-      },
-      "families": {
-        "suit_primary": "plastic",
-        "suit_secondary": "plastic",
-        "accent": "plastic_colour",
-        "dark": "plastic_dark",
-        "metal": "metal"
-      },
-      "covers": [],
-      "ownGlow": true,
-      "files": {
-        "all": {
-          "file": "parts/arsenal/armor.slipway.back@all.glb",
-          "sha256": "e2e7830d3fb25d5968aa518fefd4629b861e623c85ef5ea67a2dffff52b28504",
-          "bytes": 29284,
-          "tris": 2412
-        }
-      },
-      "highPack": true
-    },
     "legend.calliope.helmet": {
       "label": "Calliope helmet",
       "family": "Calliope",
@@ -4616,41 +4302,6 @@
           "tris": 1288
         }
       }
-    },
-    "legend.calliope.back": {
-      "label": "Calliope pack",
-      "family": "Calliope",
-      "set": "legend.calliope",
-      "quality": "legendary",
-      "weight": "medium",
-      "slot": "back",
-      "palette": {
-        "suit_primary": "#96203f",
-        "suit_secondary": "#f8ecd3",
-        "accent": "#e6ad3a",
-        "metal": "#d9b05a",
-        "dark": "#2e1628",
-        "emit": "#ffb45c",
-        "emit_b": "#ff74b4"
-      },
-      "families": {
-        "suit_primary": "plastic",
-        "suit_secondary": "plastic",
-        "accent": "plastic_colour",
-        "dark": "plastic_dark",
-        "metal": "metal"
-      },
-      "covers": [],
-      "ownGlow": true,
-      "files": {
-        "all": {
-          "file": "parts/arsenal/armor.calliope.back@all.glb",
-          "sha256": "02e08835ad09f16fcd3e1ff7f60212c86f7fc75bc28cb7bb704b118d09974903",
-          "bytes": 37653,
-          "tris": 2992
-        }
-      },
-      "highPack": true
     },
     "legend.thunderhead.helmet": {
       "label": "Thunderhead helmet",
@@ -4957,42 +4608,6 @@
         }
       }
     },
-    "legend.thunderhead.back": {
-      "label": "Thunderhead pack",
-      "family": "Thunderhead",
-      "set": "legend.thunderhead",
-      "quality": "legendary",
-      "weight": "heavy",
-      "slot": "back",
-      "palette": {
-        "suit_primary": "#dfe6f4",
-        "suit_secondary": "#7f8fb8",
-        "accent": "#5b4fd8",
-        "metal": "#6d7694",
-        "dark": "#2a2d4c",
-        "emit": "#ffe65a",
-        "emit_b": "#8fd6ff",
-        "visor": "#7a6cff"
-      },
-      "families": {
-        "suit_primary": "plastic",
-        "suit_secondary": "plastic",
-        "accent": "plastic_colour",
-        "dark": "plastic_dark",
-        "metal": "metal"
-      },
-      "covers": [],
-      "ownGlow": true,
-      "files": {
-        "all": {
-          "file": "parts/arsenal/armor.thunderhead.back@all.glb",
-          "sha256": "56ee1ebd3ab5ec69ffbdb4813c4f8be4295e574d6daa814385796f38f0ae4def",
-          "bytes": 27328,
-          "tris": 1848
-        }
-      },
-      "highPack": true
-    },
     "legend.anglermaw.helmet": {
       "label": "Anglermaw helmet",
       "family": "Anglermaw",
@@ -5298,42 +4913,6 @@
         }
       }
     },
-    "legend.anglermaw.back": {
-      "label": "Anglermaw pack",
-      "family": "Anglermaw",
-      "set": "legend.anglermaw",
-      "quality": "legendary",
-      "weight": "heavy",
-      "slot": "back",
-      "palette": {
-        "suit_primary": "#1c5a63",
-        "suit_secondary": "#efe5c8",
-        "accent": "#ff6f52",
-        "metal": "#5f8790",
-        "dark": "#10222b",
-        "emit": "#3df0b8",
-        "emit_b": "#ffd95a",
-        "visor": "#1d5f66"
-      },
-      "families": {
-        "suit_primary": "plastic",
-        "suit_secondary": "plastic",
-        "accent": "plastic_colour",
-        "dark": "plastic_dark",
-        "metal": "metal"
-      },
-      "covers": [],
-      "ownGlow": true,
-      "files": {
-        "all": {
-          "file": "parts/arsenal/armor.anglermaw.back@all.glb",
-          "sha256": "e3266a4b7bf634e590dc16ab1145001521441b05812e43e6e38f33917205a4d0",
-          "bytes": 28258,
-          "tris": 1968
-        }
-      },
-      "highPack": true
-    },
     "epic.ridgeline.helmet": {
       "label": "Ridgeline helmet",
       "family": "Ridgeline",
@@ -5617,40 +5196,6 @@
           "file": "parts/arsenal/armor.ridgeline.boots@narrow.glb",
           "sha256": "d57808ceb288b1b5f4f23f245a0f034609e3f6cefa69a34deabb60df9fff45c0",
           "bytes": 14200,
-          "tris": 1112
-        }
-      }
-    },
-    "epic.ridgeline.back": {
-      "label": "Ridgeline pack",
-      "family": "Ridgeline",
-      "set": "epic.ridgeline",
-      "quality": "epic",
-      "weight": "light",
-      "slot": "back",
-      "palette": {
-        "suit_primary": "#59614a",
-        "suit_secondary": "#a08c68",
-        "accent": "#b8592a",
-        "metal": "#565c60",
-        "dark": "#23262a",
-        "emit": "#7fe6c0",
-        "visor": "#24453c"
-      },
-      "families": {
-        "suit_primary": "plastic",
-        "suit_secondary": "plastic",
-        "accent": "plastic_colour",
-        "dark": "plastic_dark",
-        "metal": "metal"
-      },
-      "covers": [],
-      "ownGlow": true,
-      "files": {
-        "all": {
-          "file": "parts/arsenal/armor.ridgeline.back@all.glb",
-          "sha256": "3f632e202491bcf4d21ab48ead647883cd9ed928b4965bbdde3de79c5815c571",
-          "bytes": 15027,
           "tris": 1112
         }
       }
@@ -5950,40 +5495,6 @@
           "sha256": "9c86e2a5fc2fc3affcf4b1185e5c61ffa4ec679506168efdc0d527a06aa8caa6",
           "bytes": 13890,
           "tris": 1076
-        }
-      }
-    },
-    "epic.standfast.back": {
-      "label": "Standfast pack",
-      "family": "Standfast",
-      "set": "epic.standfast",
-      "quality": "epic",
-      "weight": "heavy",
-      "slot": "back",
-      "palette": {
-        "suit_primary": "#4b5158",
-        "suit_secondary": "#2a2d33",
-        "accent": "#d49a2a",
-        "metal": "#8f9499",
-        "dark": "#141619",
-        "emit": "#ffd9a0",
-        "visor": "#2f5f78"
-      },
-      "families": {
-        "suit_primary": "plastic",
-        "suit_secondary": "plastic",
-        "accent": "plastic_colour",
-        "dark": "plastic_dark",
-        "metal": "metal"
-      },
-      "covers": [],
-      "ownGlow": true,
-      "files": {
-        "all": {
-          "file": "parts/arsenal/armor.standfast.back@all.glb",
-          "sha256": "e66d7e69bdf89f43e9f46956896e8444ed7165b3a08628272ee19418bb934bfb",
-          "bytes": 13955,
-          "tris": 1066
         }
       }
     },
@@ -6289,41 +5800,6 @@
           "sha256": "917dbf16d228fde6fc2c84d3fa61d5697301487a9d8b99cd89dcc2826fc2a5a4",
           "bytes": 12491,
           "tris": 952
-        }
-      }
-    },
-    "epic.goldenhour.back": {
-      "label": "Golden Hour pack",
-      "family": "Golden Hour",
-      "set": "epic.goldenhour",
-      "quality": "epic",
-      "weight": "medium",
-      "slot": "back",
-      "palette": {
-        "suit_primary": "#a7aca0",
-        "suit_secondary": "#4b5548",
-        "accent": "#1c7f72",
-        "metal": "#7b8286",
-        "dark": "#1f2425",
-        "emit": "#fff0d0",
-        "emit_b": "#2ff0a4",
-        "visor": "#3f8a86"
-      },
-      "families": {
-        "suit_primary": "plastic",
-        "suit_secondary": "plastic",
-        "accent": "plastic_colour",
-        "dark": "plastic_dark",
-        "metal": "metal"
-      },
-      "covers": [],
-      "ownGlow": true,
-      "files": {
-        "all": {
-          "file": "parts/arsenal/armor.goldenhour.back@all.glb",
-          "sha256": "c342aa7d66a1f4a1791080f0feb5274680e0cd6f263284c5510e56bf97f27644",
-          "bytes": 12862,
-          "tris": 912
         }
       }
     },
@@ -7637,42 +7113,6 @@
           "tris": 1144
         }
       }
-    },
-    "legend.longwatch.back": {
-      "label": "Longwatch pack",
-      "family": "Longwatch",
-      "set": "legend.longwatch",
-      "quality": "legendary",
-      "weight": "light",
-      "slot": "back",
-      "palette": {
-        "suit_primary": "#454f45",
-        "suit_secondary": "#7a7258",
-        "accent": "#b8452f",
-        "metal": "#6d7472",
-        "dark": "#1b1f1e",
-        "emit": "#ff5a42",
-        "emit_b": "#8fe0c0",
-        "visor": "#3a2020"
-      },
-      "families": {
-        "suit_primary": "plastic",
-        "suit_secondary": "plastic",
-        "accent": "plastic_colour",
-        "dark": "plastic_dark",
-        "metal": "metal"
-      },
-      "covers": [],
-      "ownGlow": true,
-      "files": {
-        "all": {
-          "file": "parts/arsenal/armor.longwatch.back@all.glb",
-          "sha256": "b7c5c2fe4093444f4fda31bf353071e47e23f513e5ecff1d194f4da6326c58bb",
-          "bytes": 18887,
-          "tris": 1056
-        }
-      },
-      "highPack": true
     },
     "legend.strongback.helmet": {
       "label": "Strongback helmet",
