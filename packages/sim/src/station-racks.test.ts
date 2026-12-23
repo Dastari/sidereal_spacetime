@@ -3,7 +3,7 @@ import { inventoryDefinition } from "@sidereal/content/inventory";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { validateContainerAgainstSlotPolicy } from "./inventory-slot-policy";
 import { validateInventory } from "./inventory";
-import { armouryOf } from "./station-armoury";
+import { armouryOf, uniquesRacks } from "./station-armoury";
 import {
   isRackContainer,
   rackChanges,
@@ -105,4 +105,37 @@ test("a container is named after its station and its furniture", () => {
   expect(isRackContainer(id)).toBe(true);
   expect(rackIdOf("s:1", id)).toBe("armoury/rack.gun-1");
   expect(rackIdOf("s:2", id)).toBeUndefined();
+});
+
+test("racks keep their numbers: what players hang up is stored under them", () => {
+  // A new rack goes after the last one. Moving these needs a move of the rows.
+  const ids = [...stationRacks(station).values()]
+    .filter(({ crate }) => /\/rack\.gun-\d+$/.test(crate.id))
+    .map(({ id }) => id);
+  expect(ids).toEqual(
+    Array.from({ length: 18 }, (_, i) => `armoury/rack.gun-${i + 1}`),
+  );
+  expect(
+    uniquesRacks(station.furnish!, "armoury").map(({ piece, faction }) => [
+      piece.id.split("-").pop(),
+      faction,
+    ]),
+  ).toEqual(
+    [
+      "federation",
+      "riftjack",
+      "industrial",
+      "aegis",
+      "helix",
+      "corsair",
+      "verdant",
+      "umbra",
+      "security",
+      "covert",
+      "aurelian",
+      "crystalline",
+      undefined,
+      undefined,
+    ].map((faction, i) => [String(i + 7), faction]),
+  );
 });
