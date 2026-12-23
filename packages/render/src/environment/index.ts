@@ -91,8 +91,8 @@ import {
 import { createBakedSky } from "./baked-sky";
 /** The sky behind everything. */
 export const SKY_URLS = {
-  nebula: "/assets/environment/veil-nebula-v1.png",
-  violet: "/assets/environment/orion-veil-v1.png",
+  nebula: "/assets/environment/veil-nebula-v1.webp",
+  violet: "/assets/environment/orion-veil-v1.webp",
 };
 export interface SpaceBodyState {
   id: string;
