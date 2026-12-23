@@ -1,4 +1,6 @@
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
@@ -103,6 +105,42 @@ test("around a lamp every corner stays where it is", () => {
   expect(lit.count).toBeLessThan(200);
 });
 
+test("a panel that covers a lamp stays, however far away its corners are", () => {
+  // Squares of 0.5 m, so no corner is near the lamp under the middle of one.
+  const { positions, indices } = plate(0.002),
+    wide = positions.map((at, i) => (i % 3 === 1 ? at : at * 5)),
+    cells = new Set<number>();
+  finish(
+    addLampCells(
+      cells,
+      [4.7, -0.01, 4.7, 4.8, -0.01, 4.7, 4.75, -0.01, 4.8],
+      [0, 1, 2],
+    ),
+  );
+  const around = (lamps?: Set<number>) => {
+    const thin = finish(
+      thinMask(
+        MeshoptSimplifier,
+        wide,
+        indices,
+        [{ start: 0, count: 800 }],
+        lamps,
+      ),
+    );
+    let corners = 0;
+    for (let i = 0; i < thin.positions.length; i += 3)
+      if (
+        Math.abs(thin.positions[i]! - 4.75) < 0.3 &&
+        Math.abs(thin.positions[i + 2]! - 4.75) < 0.3
+      )
+        corners++;
+    return { corners, count: thin.counts[0]! };
+  };
+  expect(around().corners).toBeLessThan(4);
+  expect(around(cells).corners).toBe(4);
+  expect(around(cells).count).toBeLessThan(200);
+});
+
 test("masks appear whole and are thinned later; sources, small masks and hidden objects are respected", async () => {
   const engine = new NullEngine(),
     scene = new Scene(engine),
@@ -129,6 +167,7 @@ test("masks appear whole and are thinned later; sources, small masks and hidden 
     mesh.parent = root;
     mesh.material = new PBRMaterial(mesh.name, scene);
   }
+  const camera = new ArcRotateCamera("camera", 0, 1, 40, Vector3.Zero(), scene);
   const glow = createShipGlowOccluders(scene, root, layer, true);
   const mask = (role: string) =>
     glow.proxies.find((p) => p.metadata.structuralRole === role)!;
@@ -170,6 +209,21 @@ test("masks appear whole and are thinned later; sources, small masks and hidden 
     expect(Array.from(first.getIndices()!)).not.toEqual(thin);
     withGlowPreviewIndexPatch(floor, "right", false, () => {});
     expect(Array.from(first.getIndices()!)).toEqual(thin);
+    // Close to the ship the exact mask is drawn, and further away the thin one again.
+    const geometries = scene.geometries.length;
+    camera.radius = 2;
+    glow.update();
+    expect(first.getTotalIndices()).toBe(whole);
+    expect(
+      glowPlacementAtTriangle(first, first.getTotalIndices() / 3 - 1),
+    ).toBe("right");
+    camera.radius = 40;
+    glow.update();
+    expect(Array.from(first.getIndices()!)).toEqual(thin);
+    expect(scene.geometries.length).toBe(geometries);
+    // Nothing is left behind when the masks go.
+    glow.dispose();
+    expect(scene.geometries).toHaveLength(2);
   } finally {
     glow.dispose();
     scene.dispose();
