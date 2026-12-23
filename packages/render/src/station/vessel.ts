@@ -7,7 +7,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { BerthNow } from "@sidereal/content/station-berth-board";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { readStationDeckId } from "@sidereal/sim/station-structure";
-import type { HitSurfaceQuery } from "../hit-surface";
+import type { HitSurfaceQuery, WallQuery } from "../hit-surface";
 import { doorsNearPeople } from "@sidereal/sim/station-walk";
 import { attachStationArmoury } from "../station-armoury/goods";
 import type { InstalledPlacement } from "../installed-equipment";
@@ -201,6 +201,10 @@ export function createStationVessel(
       return deck === undefined
         ? undefined
         : view.beamClip(shipRoot, deck, origin, direction, range);
+    },
+    wall(deckId: string | undefined, ...way: Parameters<WallQuery>) {
+      const deck = deckOf({ constructionDeckId: deckId });
+      return deck === undefined ? undefined : view.wall(deck, ...way);
     },
     surface(deckId: string | undefined, ...hit: Parameters<HitSurfaceQuery>) {
       const deck = deckOf({ constructionDeckId: deckId });
