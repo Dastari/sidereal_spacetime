@@ -111,7 +111,8 @@ export function roof(
         y + 1 > b + 0.01 &&
         y < b + d - 0.01,
     );
-  const ridge = tall ? ridgeOf(tiles, taken, [x0, x1], middle) : undefined;
+  const ridge =
+    tall && input.front ? ridgeOf(tiles, taken, [x0, x1], middle) : undefined;
   for (const { x, y, w, d } of fillTiles(
     tiles,
     [
@@ -178,9 +179,17 @@ export function roof(
             [2, 1],
             [1, 2],
           ] as const);
-  const share = tall
-    ? darkEnds(free, spine, ridge, [x0, x1], middle)
-    : undefined;
+  const share =
+    tall && input.front
+      ? darkEnds(free, spine, ridge, [x0, x1], middle)
+      : undefined;
+  const middleX = (x0 + x1) / 2,
+    /** How far out a tile lies: 0 in the middle, 1 at the edge. */
+    out01 = (x: number, y: number) =>
+      Math.max(
+        Math.abs(x + 0.5 - middleX) / (x1 - x0),
+        Math.abs(y + 0.5 - middle) / (y1 - y0),
+      ) * 2;
   const laid =
       mirrored && tall
         ? half
@@ -188,12 +197,22 @@ export function roof(
     /** Paint of a tile. A ship wears its colours in whole fields: a large warship
      * has wings and bow in the second colour and one broad band across in the
      * first; a small ship has a dark stern and bow, and a red plate on each side
-     * of the back. Wings are dark, so that the number on them reads. */
+     * of the back. Wings are dark, so that the number on them reads. Without a
+     * front there is a dark ring, with a red plate in the middle of each side. */
     paintOf = (x: number, y: number): StructureSlot => {
       if (!tall) return "secondary";
+      if (!share) {
+        if (out01(x, y) < RING) return "primary";
+        return Math.min(
+          Math.abs(x + 0.5 - middleX),
+          Math.abs(y + 0.5 - middle),
+        ) < 1
+          ? "accent"
+          : "secondary";
+      }
       if (!ridge) {
         const at = (x + 0.5 - x0) / (x1 - x0);
-        if (at < share!.stern || at > share!.bow) return "secondary";
+        if (at < share.stern || at > share.bow) return "secondary";
         if (at <= SMALL_BAND) return "primary";
         // On a broad back the plates stand on both sides of a dark middle.
         return y1 - y0 >= 10 && Math.abs(y + 0.5 - middle) < 2
@@ -203,7 +222,7 @@ export function roof(
       const at = (x - x0) / (x1 - x0),
         out = Math.abs(y + 0.5 - middle) - ridge.body;
       if (at >= BAND[0] && at < BAND[1] && out < 0) return "accent";
-      return out > 0 || at < share!.stern || at >= share!.bow
+      return out > 0 || at < share.stern || at >= share.bow
         ? "secondary"
         : "primary";
     },
@@ -238,7 +257,7 @@ export function roof(
     if (kind === order.at(-1) && options.length > 1)
       kind = options[(options.indexOf(kind) + 1) % options.length]!;
     // A small roof has one red hatch. Slashes stay rare on every roof.
-    if (!ridge && tall && slot === "primary" && w * d >= 4)
+    if (!ridge && tall && (!wide || share) && slot === "primary" && w * d >= 4)
       kind = order.includes("hatch") ? "plate" : "hatch";
     if (kind === "slash" && order.includes("slash")) kind = "plate";
     if (kind === "hatch" && !order.includes("hatch")) kind = "red hatch";
@@ -383,15 +402,19 @@ function darkEnds(
       dark: y === spine || (ridge && Math.abs(y + 0.5 - middle) > ridge.body),
     };
   });
-  const most = ridge ? 0.3 : 0.4;
+  // The light middle of a broad hull is a large part of its roof: the dark ends
+  // reach further there.
+  const broad = !!ridge && ridge.body >= 8,
+    most = ridge && !broad ? 0.3 : 0.4,
+    share = broad ? BROAD_DARK : DARK;
   let [stern, bow]: Range = ridge ? [0, BOW] : [STERN, SMALL_BOW];
   while (
     stern < most &&
     at.filter((t) => t.dark || t.at < stern || t.at >= bow).length <
-      DARK * at.length
+      share * at.length
   ) {
     stern += 0.03;
-    if (ridge) bow = Math.max(0.66, bow - 0.02);
+    if (ridge) bow = Math.max(broad ? 0.58 : 0.66, bow - 0.02);
   }
   return { stern, bow };
 }
@@ -468,9 +491,12 @@ const BAND = [0.36, 0.45] as const,
   BOW = 0.78,
   /** Part of a roof in the second colour, the wings not counted. */
   DARK = 0.45,
+  BROAD_DARK = 0.58,
   STERN = 0.25,
   SMALL_BAND = 0.58,
-  SMALL_BOW = 0.75;
+  SMALL_BOW = 0.75,
+  /** A roof without a front: where its dark ring begins. */
+  RING = 0.7;
 function roofPlate(
   pen: Pen,
   kind: string,

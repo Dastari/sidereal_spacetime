@@ -345,7 +345,13 @@ export function createShipStructure(
   }
   function setTheme(next: ShipThemeId) {
     theme = next;
-    const { hull, rooms, pane, parts: other } = shipStructurePaint(theme),
+    const {
+        hull,
+        rooms,
+        floor,
+        pane,
+        parts: other,
+      } = shipStructurePaint(theme),
       { emit_a, emit_b } = SHIP_THEMES[theme].slots;
     tintCabinBounce(paint, emit_b.colour, emit_a.colour);
     for (const { mesh, kind, part } of made) {
@@ -373,7 +379,10 @@ export function createShipStructure(
       part.spans.forEach(({ start, layer, slot }, i) => {
         const own = slot === layer.slot ? other[layer.part] : undefined,
           worn = own?.[0] ?? slot,
-          [r, g, b] = (layer.zone === "outside" ? hull : rooms)[worn],
+          [r, g, b] =
+            layer.part === "floor.field"
+              ? floor
+              : (layer.zone === "outside" ? hull : rooms)[worn],
           alpha = finishAlpha(finishRow(FINISH[worn])),
           end = part.spans[i + 1]?.start ?? vertices;
         for (let v = start; v < end; v++) {
