@@ -7,6 +7,7 @@ type Part = {
   fileName: string;
   facadeModuleId: string | null;
   imports: string[];
+  moduleIds?: string[];
 };
 /** The named parts and everything they import, without what the page loads first. */
 export function gameFiles(
@@ -22,9 +23,10 @@ export function gameFiles(
   };
   const first = withImports(parts.filter(({ isEntry }) => isEntry)),
     wanted = names.map((name) => {
-      const part = parts.find(({ facadeModuleId }) =>
-        facadeModuleId?.endsWith(name),
-      );
+      // A part shared by several places has no module of its own at the front.
+      const part =
+        parts.find(({ facadeModuleId }) => facadeModuleId?.endsWith(name)) ??
+        parts.find(({ moduleIds }) => moduleIds?.some((m) => m.endsWith(name)));
       if (!part) throw new Error(`No part of the program for ${name}`);
       return part;
     });

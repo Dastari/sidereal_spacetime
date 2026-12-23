@@ -11,6 +11,7 @@ import {
 import { downloads } from "@sidereal/render/asset-downloads";
 import { uiTheme } from "@sidereal/ui/theme";
 import { createScrollArea } from "./kit/data/scroll-area";
+import { createKitGalleryWindow } from "./kit/gallery-window";
 import {
   clampLines,
   drawAddSlot,
@@ -181,18 +182,13 @@ export function createCanvasEntryUI(
     label:
       "Sidereal entry. F6 focuses controls. Tab moves between controls. Enter activates the focused control.",
   });
-  let disposed = false;
-  let gallery:
-    | ReturnType<typeof import("./kit/gallery").createKitGalleryWindow>
-    | undefined;
-  if (new URLSearchParams(location.search).get("ui") === "gallery")
-    void import("./kit/gallery").then(({ createKitGalleryWindow }) => {
-      if (disposed) return;
-      gallery = createKitGalleryWindow(ui, () => {
-        location.assign(location.pathname);
-      });
-      gallery.open();
+  let gallery: ReturnType<typeof createKitGalleryWindow> | undefined;
+  if (new URLSearchParams(location.search).get("ui") === "gallery") {
+    gallery = createKitGalleryWindow(ui, () => {
+      location.assign(location.pathname);
     });
+    void gallery.open();
+  }
   const drawItem = (item: InventoryDefinition, r: Rect, look: object) =>
     characterParts?.drawInventoryIcon(ui, item, r, look);
   const reduced = () =>
@@ -1816,7 +1812,6 @@ export function createCanvasEntryUI(
       })),
     }),
     dispose() {
-      disposed = true;
       ui.dispose();
     },
   };
