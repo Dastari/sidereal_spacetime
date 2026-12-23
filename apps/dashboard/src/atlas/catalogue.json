@@ -34962,93 +34962,255 @@
     ]
   },
   {
-    "id": "gun-kit/r001/autocannon.lg",
+    "id": "gun-kit/r002/autocannon.lg",
     "name": "Autocannon lg",
     "group": "Equipment",
     "category": "Mounted guns",
-    "path": "/assets/gun-kit/r001/autocannon.lg.glb",
-    "triangles": 3670,
+    "path": "/assets/gun-kit/r002/autocannon.lg.glb",
+    "triangles": 3652,
     "materials": []
   },
   {
-    "id": "gun-kit/r001/laser-cannon.lg",
+    "id": "gun-kit/r002/autocannon.md",
+    "name": "Autocannon md",
+    "group": "Equipment",
+    "category": "Mounted guns",
+    "path": "/assets/gun-kit/r002/autocannon.md.glb",
+    "triangles": 2264,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r002/autocannon.sm",
+    "name": "Autocannon sm",
+    "group": "Equipment",
+    "category": "Mounted guns",
+    "path": "/assets/gun-kit/r002/autocannon.sm.glb",
+    "triangles": 1176,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r002/flak-cannon.lg",
+    "name": "Flak cannon lg",
+    "group": "Equipment",
+    "category": "Mounted guns",
+    "path": "/assets/gun-kit/r002/flak-cannon.lg.glb",
+    "triangles": 2008,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r002/flak-cannon.md",
+    "name": "Flak cannon md",
+    "group": "Equipment",
+    "category": "Mounted guns",
+    "path": "/assets/gun-kit/r002/flak-cannon.md.glb",
+    "triangles": 1852,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r002/flak-cannon.sm",
+    "name": "Flak cannon sm",
+    "group": "Equipment",
+    "category": "Mounted guns",
+    "path": "/assets/gun-kit/r002/flak-cannon.sm.glb",
+    "triangles": 1088,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r002/laser-cannon.lg",
     "name": "Laser cannon lg",
     "group": "Equipment",
     "category": "Mounted guns",
-    "path": "/assets/gun-kit/r001/laser-cannon.lg.glb",
+    "path": "/assets/gun-kit/r002/laser-cannon.lg.glb",
     "triangles": 3432,
     "materials": []
   },
   {
-    "id": "gun-kit/r001/mount.fixed.lg",
+    "id": "gun-kit/r002/laser-cannon.md",
+    "name": "Laser cannon md",
+    "group": "Equipment",
+    "category": "Mounted guns",
+    "path": "/assets/gun-kit/r002/laser-cannon.md.glb",
+    "triangles": 2116,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r002/laser-cannon.sm",
+    "name": "Laser cannon sm",
+    "group": "Equipment",
+    "category": "Mounted guns",
+    "path": "/assets/gun-kit/r002/laser-cannon.sm.glb",
+    "triangles": 1170,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r002/mining-laser.lg",
+    "name": "Mining laser lg",
+    "group": "Equipment",
+    "category": "Mounted guns",
+    "path": "/assets/gun-kit/r002/mining-laser.lg.glb",
+    "triangles": 1796,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r002/mining-laser.md",
+    "name": "Mining laser md",
+    "group": "Equipment",
+    "category": "Mounted guns",
+    "path": "/assets/gun-kit/r002/mining-laser.md.glb",
+    "triangles": 1566,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r002/mining-laser.sm",
+    "name": "Mining laser sm",
+    "group": "Equipment",
+    "category": "Mounted guns",
+    "path": "/assets/gun-kit/r002/mining-laser.sm.glb",
+    "triangles": 1088,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r002/missile-pod.lg",
+    "name": "Missile pod lg",
+    "group": "Equipment",
+    "category": "Mounted guns",
+    "path": "/assets/gun-kit/r002/missile-pod.lg.glb",
+    "triangles": 3334,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r002/missile-pod.md",
+    "name": "Missile pod md",
+    "group": "Equipment",
+    "category": "Mounted guns",
+    "path": "/assets/gun-kit/r002/missile-pod.md.glb",
+    "triangles": 2320,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r002/missile-pod.sm",
+    "name": "Missile pod sm",
+    "group": "Equipment",
+    "category": "Mounted guns",
+    "path": "/assets/gun-kit/r002/missile-pod.sm.glb",
+    "triangles": 1032,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r002/mount.fixed.lg",
     "name": "Mount fixed lg",
     "group": "Equipment",
     "category": "Gun mounts",
-    "path": "/assets/gun-kit/r001/mount.fixed.lg.glb",
+    "path": "/assets/gun-kit/r002/mount.fixed.lg.glb",
     "triangles": 448,
     "materials": []
   },
   {
-    "id": "gun-kit/r001/mount.fixed.md",
+    "id": "gun-kit/r002/mount.fixed.md",
     "name": "Mount fixed md",
     "group": "Equipment",
     "category": "Gun mounts",
-    "path": "/assets/gun-kit/r001/mount.fixed.md.glb",
+    "path": "/assets/gun-kit/r002/mount.fixed.md.glb",
     "triangles": 340,
     "materials": []
   },
   {
-    "id": "gun-kit/r001/mount.fixed.sm",
+    "id": "gun-kit/r002/mount.fixed.sm",
     "name": "Mount fixed sm",
     "group": "Equipment",
     "category": "Gun mounts",
-    "path": "/assets/gun-kit/r001/mount.fixed.sm.glb",
+    "path": "/assets/gun-kit/r002/mount.fixed.sm.glb",
     "triangles": 192,
     "materials": []
   },
   {
-    "id": "gun-kit/r001/mount.fixed.xl",
+    "id": "gun-kit/r002/mount.fixed.xl",
     "name": "Mount fixed xl",
     "group": "Equipment",
     "category": "Gun mounts",
-    "path": "/assets/gun-kit/r001/mount.fixed.xl.glb",
+    "path": "/assets/gun-kit/r002/mount.fixed.xl.glb",
     "triangles": 468,
     "materials": []
   },
   {
-    "id": "gun-kit/r001/mount.turret.lg",
+    "id": "gun-kit/r002/mount.turret.lg",
     "name": "Mount turret lg",
     "group": "Equipment",
     "category": "Gun mounts",
-    "path": "/assets/gun-kit/r001/mount.turret.lg.glb",
+    "path": "/assets/gun-kit/r002/mount.turret.lg.glb",
     "triangles": 592,
     "materials": []
   },
   {
-    "id": "gun-kit/r001/mount.turret.md",
+    "id": "gun-kit/r002/mount.turret.md",
     "name": "Mount turret md",
     "group": "Equipment",
     "category": "Gun mounts",
-    "path": "/assets/gun-kit/r001/mount.turret.md.glb",
+    "path": "/assets/gun-kit/r002/mount.turret.md.glb",
     "triangles": 364,
     "materials": []
   },
   {
-    "id": "gun-kit/r001/mount.turret.xl",
+    "id": "gun-kit/r002/mount.turret.xl",
     "name": "Mount turret xl",
     "group": "Equipment",
     "category": "Gun mounts",
-    "path": "/assets/gun-kit/r001/mount.turret.xl.glb",
+    "path": "/assets/gun-kit/r002/mount.turret.xl.glb",
     "triangles": 668,
     "materials": []
   },
   {
-    "id": "gun-kit/r001/point-defense.md",
+    "id": "gun-kit/r002/plasma-turret.lg",
+    "name": "Plasma turret lg",
+    "group": "Equipment",
+    "category": "Mounted guns",
+    "path": "/assets/gun-kit/r002/plasma-turret.lg.glb",
+    "triangles": 1970,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r002/plasma-turret.md",
+    "name": "Plasma turret md",
+    "group": "Equipment",
+    "category": "Mounted guns",
+    "path": "/assets/gun-kit/r002/plasma-turret.md.glb",
+    "triangles": 1746,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r002/point-defense.md",
     "name": "Point defense md",
     "group": "Equipment",
     "category": "Mounted guns",
-    "path": "/assets/gun-kit/r001/point-defense.md.glb",
+    "path": "/assets/gun-kit/r002/point-defense.md.glb",
     "triangles": 2348,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r002/point-defense.sm",
+    "name": "Point defense sm",
+    "group": "Equipment",
+    "category": "Mounted guns",
+    "path": "/assets/gun-kit/r002/point-defense.sm.glb",
+    "triangles": 1026,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r002/railgun.lg",
+    "name": "Railgun lg",
+    "group": "Equipment",
+    "category": "Mounted guns",
+    "path": "/assets/gun-kit/r002/railgun.lg.glb",
+    "triangles": 1766,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r002/railgun.md",
+    "name": "Railgun md",
+    "group": "Equipment",
+    "category": "Mounted guns",
+    "path": "/assets/gun-kit/r002/railgun.md.glb",
+    "triangles": 1664,
     "materials": []
   },
   {

@@ -12,6 +12,7 @@ import {
 } from "@sidereal/sim/station-seats";
 import {
   hostedStation,
+  stationDeckId,
   stationDockDeck,
 } from "@sidereal/sim/station-structure";
 import type { StationSpot } from "./station-arena";
@@ -74,6 +75,35 @@ export function stationSeatAction(
     label: seatLabel(spec.pose, spec.name),
   });
   return first && { ...action(first), ...(other && { other: action(other) }) };
+}
+/**
+ * The seat the character is in, where they are now. On a station there is no visit
+ * to a ship's deck, so the row is compared with the station's deck: without it the
+ * client walks off while the server keeps the sitter in place.
+ */
+export function ownSeat<
+  Row extends { characterId: string; instanceId: string; deckId: string },
+>(
+  rows: Iterable<Row>,
+  characterId: string | undefined,
+  station: { stationId: string; deck: number } | undefined,
+  ship: { instanceId: string; deckId: string } | undefined,
+): Row | undefined {
+  const here = station
+    ? {
+        instanceId: station.stationId,
+        deckId: stationDeckId(station.stationId, station.deck),
+      }
+    : ship;
+  if (!characterId || !here) return undefined;
+  for (const row of rows)
+    if (
+      row.characterId === characterId &&
+      row.instanceId === here.instanceId &&
+      row.deckId === here.deckId
+    )
+      return row;
+  return undefined;
 }
 /** The seat under somebody who sits on a station, from the height of their deck. */
 export function seatOnStation(

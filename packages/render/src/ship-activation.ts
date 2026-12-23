@@ -20,11 +20,10 @@ import {
 } from "@sidereal/content/ship-prefab";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { PDC_BURST } from "@sidereal/sim/ship-defense";
-import { orbitalSockets } from "./orbital-sockets";
-import {
-  prefabShipObjects,
-  prefabComponentDefinition,
-} from "@sidereal/sim/prefab-deck-objects";
+import { shipGunMuzzles } from "./orbital-sockets";
+import { gunPlinth } from "./gun-kit/plinths";
+import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
+import { ENERGY_COLOR } from "@sidereal/content/weapon-feel";
 
 import {
   createCombatBatch,
@@ -114,28 +113,20 @@ const RAIL_RECOIL_MS = 1250;
 const RAIL_BLUE = 0x4f9bff;
 const AMBER = 0xff8019;
 const CYAN = 0x22ceff;
+const PLASMA = Number.parseInt(ENERGY_COLOR.plasma.slice(1), 16);
 
-// Use the same authored lens centres as Atlas, measured in the local
-// frame before the yaw joint. The roof axis is -Z. Keep rotary PDC
-// streaks on their hub; individual rotating sub-barrels are subpixel.
+// The muzzles of the model in the local frame before the yaw joint. The roof
+// axis is -Z. Rotary guns fire from their hub.
 export function muzzleSockets(
   id: string,
   deck: number,
   y: number,
   tip: number,
 ) {
-  const envelope = prefabComponentDefinition(id)?.mount.envelopeM;
-  if (
-    !envelope ||
-    !/^(autocannon|flak-cannon|laser-cannon|railgun|plasma-turret)\./.test(id)
-  )
-    return [new Vector3(0, y, -tip)];
-  const [min, max] = envelope;
-  return orbitalSockets(
-    "module." + id,
-    new Vector3(min[0], deck + min[2], -max[1]),
-    new Vector3(max[0], deck + max[2], -min[1]),
-  );
+  const muzzles = shipGunMuzzles(id);
+  if (!muzzles.length) return [new Vector3(0, y, -tip)];
+  for (const muzzle of muzzles) muzzle.y += deck;
+  return muzzles;
 }
 
 function mountOrigins(
@@ -160,12 +151,18 @@ function mountOrigins(
       Math.abs(Math.cos(rest)) > 0.5
         ? Math.max(obj.max[0] - fore, fore - obj.min[0])
         : Math.max(obj.max[1] - port, port - obj.min[1]);
-    const y = obj.min[2] + (obj.max[2] - obj.min[2]) * 0.62;
+    const deck = obj.min[2] + gunPlinth(doc.id, obj.sourceId),
+      sockets = muzzleSockets(
+        obj.componentId,
+        deck,
+        deck + (obj.max[2] - obj.min[2]) * 0.62,
+        tip,
+      );
     origins.set(obj.sourceId, {
       x: oy - port,
-      y,
-      deck: obj.min[2],
-      sockets: muzzleSockets(obj.componentId, obj.min[2], y, tip),
+      y: sockets[0].y,
+      deck,
+      sockets,
       z: ox - fore,
       rest,
       tip,
@@ -391,7 +388,7 @@ function flight(
     dz,
     size,
     (bolt ? 0.28 : 0.155) * scale,
-    bolt ? 0x66aeff : 0xffa135,
+    burst.type === "bolt" ? PLASMA : bolt ? 0x66aeff : 0xffa135,
     1.7,
   );
 }
@@ -435,9 +432,11 @@ function drawBurst(
   const colour =
     b.type === "beam"
       ? CYAN
-      : b.type === "bolt" || b.type === "rail"
-        ? 0x82baff
-        : AMBER;
+      : b.type === "bolt"
+        ? PLASMA
+        : b.type === "rail"
+          ? 0x82baff
+          : AMBER;
   const heavy = b.type === "heavy";
   const rail = b.type === "rail";
   const burst = b.type === "pdc";

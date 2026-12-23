@@ -22,7 +22,12 @@ import { stationSeatsInReach } from "@sidereal/sim/station-seats";
 import { damageCharacter, stepDamage } from "./combat-damage";
 import { ownContrabandOffers } from "./contraband";
 import { buyContraband, sellContraband } from "./contraband-trade";
-import { HIDDEN_CONTACTS, SCAN_FINDS, SCAN_LINES } from "./contraband-places";
+import {
+  HIDDEN_CONTACTS,
+  PATROL_SCAN_M,
+  SCAN_FINDS,
+  SCAN_LINES,
+} from "./contraband-places";
 import { useInventoryItem } from "./inventory-consumables";
 import { dropItem } from "./inventory-operations";
 import { ownLawCase, scan } from "./law";
@@ -524,6 +529,36 @@ describe("scans", () => {
     const { link } = f.db.itemRollChain.id.find(1);
     f.run(20_000);
     expect(f.db.itemRollChain.id.find(1).link).toBe(link);
+  });
+  it("by the patrol, only of somebody a drone sees within its reach", () => {
+    finds(0, 0);
+    f.carry(2);
+    f.stand([2, 134, 114]);
+    f.run(100);
+    const [one, ...others] = f.db.stationDrone.iter();
+    for (const { id } of others) f.db.stationDrone.id.delete(id);
+    /** Is somebody scanned who stands this far east of a drone that looks so? */
+    const scanned = (metres: number, yaw: number) => {
+      f.db.scanPass.rows.clear();
+      for (let i = 0; i < 8; i++) {
+        f.db.stationDrone.id.update({
+          ...one,
+          x: 134 - metres,
+          y: 114,
+          yaw,
+          intent: "calm",
+        });
+        f.run(50);
+      }
+      return f.db.scanPass.rows.has("me|patrol");
+    };
+    const east = Math.PI / 2;
+    expect(scanned(5, east)).toBe(true);
+    expect(scanned(5, -east)).toBe(false);
+    // Right beside it, it notices them all the same.
+    expect(scanned(1.5, -east)).toBe(true);
+    // It sees farther than it scans.
+    expect(scanned(PATROL_SCAN_M + 1, east)).toBe(false);
   });
   it("cover the whole room, so that nobody walks round the arches", () => {
     const [line] = SCAN_LINES.keystone!;
