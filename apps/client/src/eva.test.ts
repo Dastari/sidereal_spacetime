@@ -401,7 +401,10 @@ describe("wall buttons (E)", () => {
       kind: "door",
       open: true,
     });
-    expect(notice([3, 0])?.title).toBe("Outer hatch open");
+    expect(notice([3, 0])).toMatchObject({
+      title: "Outer hatch open",
+      seconds: 5,
+    });
     expect(notice([0, 0])).toBeUndefined();
     expect(action()?.label).toBe("Open inner door");
     controller.state = "pressurising";

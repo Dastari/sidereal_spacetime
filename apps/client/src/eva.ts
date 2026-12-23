@@ -7,6 +7,7 @@
  * Same-plane model: a spacewalker in the loaded ship's frame (`local`) is drawn on the deck plane
  * next to the ship in the ordinary deck view; far away (`free`) the top-down space view follows it.
  */
+import type { ContextNotice } from "@sidereal/canvas-ui";
 import {
   evaMissingNames,
   isVisoredHelmet,
@@ -523,7 +524,7 @@ export function airlockNotice(
   shipId: string | undefined,
   logic: ShipLogicModel | null,
   at: readonly [number, number] | undefined,
-) {
+): ContextNotice | undefined {
   if (!shipId || !logic || !at) return;
   for (const chamber of logic.chambers) {
     const id = chamber.controllerId;
@@ -580,10 +581,9 @@ export function airlockNotice(
     )
       return {
         title: "Outer hatch open",
-        lines: [
-          "Walk through the hatch to exit.",
-          "Use the panel to return to the ship.",
-        ],
+        lines: ["Walk out, or use the panel to go back in."],
+        // It covers the way out, and the hatch itself shows that it is open.
+        seconds: 5,
       };
   }
 }
