@@ -10,6 +10,7 @@ import {
   type ShopView,
 } from "@sidereal/canvas-ui/shop-parts";
 import { createShopWindow } from "@sidereal/canvas-ui/shop-window";
+import { LAW } from "@sidereal/content/contraband";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
@@ -206,12 +207,18 @@ function frontOf(
     credits: wallet ? Number(wallet.credits) : undefined,
     closed:
       shop.closed ??
+      ([...db.ownLawCase.iter()].some((c) => c.stationId === row?.stationId)
+        ? `Answer the ${LAW.name} first`
+        : undefined) ??
       (row ? shutText(connection, row, shop) : "Too far from the counter"),
     connected: connection.isActive && !!actor?.connected,
   };
 }
 /** One order at a time, and what came of the last one. */
-function createOrders(connection: DbConnection, host: ShopHost) {
+export function createOrders(
+  connection: DbConnection,
+  host: Pick<ShopHost, "invalidate">,
+) {
   let pending = false,
     disposed = false;
   let notice: ShopFront["notice"];
@@ -224,10 +231,8 @@ function createOrders(connection: DbConnection, host: ShopHost) {
       host.invalidate();
       try {
         await send();
-        notice = {
-          text: typeof done === "string" ? done : done(),
-          tone: "success",
-        };
+        const text = typeof done === "string" ? done : done();
+        notice = text ? { text, tone: "success" } : undefined;
       } catch (e) {
         notice = { text: reason(e), tone: "danger" };
       } finally {
