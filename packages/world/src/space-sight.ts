@@ -49,7 +49,7 @@ export function sightFromStation(
     ...(db.stationBerthClaim?.by_station.filter(stationId) ?? []),
   ];
   /** A ship at a collar or gate is known to everybody on the station and part of the way aboard;
-   * one in a bay shows with the bay. */
+   * one in a bay belongs to the bay. */
   const atBerth = (shipId: string) =>
     (held ??= new Set(
       claims().flatMap((claim) => {

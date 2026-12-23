@@ -16,6 +16,10 @@ import { stationPassages } from "./station-passages";
 import { stationPlaceOf, type StationReadContext } from "./station-visit";
 import { stationRoomsInView } from "./station-ways";
 
+/** A door opens when somebody is 3 m from it, and their picture shows the next room at once. What the
+ * windows there show is sent from this far on: half a second before, also when they run. */
+const DOOR_AHEAD_M = 6.5;
+
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
 
 function outlookOf(
@@ -31,11 +35,24 @@ function outlookOf(
     hatchBehind(station.plan, { deck, x, y })
   )
     return WHOLE_OUTLOOK;
-  return stationOutlook(
-    station,
-    stationRoomsInView(ctx, place),
-    stationPassages(ctx, stationId).doors,
-  );
+  const outlook = stationOutlook(
+      station,
+      stationRoomsInView(ctx, place, DOOR_AHEAD_M),
+      stationPassages(ctx, stationId).doors,
+    ),
+    room = station.roomAt(deck, x, y)?.id,
+    // A ship of a type they have not seen yet takes a while to load, so they get those in the bays
+    // next door too, behind a shut door. They stand still and cost next to nothing.
+    bays = new Set([
+      ...outlook.bays,
+      ...station.decks
+        .get(deck)!
+        .openings.flatMap(({ rooms }) =>
+          room && rooms.includes(room) ? rooms : [],
+        )
+        .filter((id) => station.rooms.get(id)?.kind === "bay"),
+    ]);
+  return { ...outlook, bays: [...bays].sort() };
 }
 
 /** For somebody who arrives between two steps: until the next one they would see nothing of space,

@@ -145,7 +145,28 @@ describe("what somebody on foot in Keystone is sent of space (#797)", () => {
     world.stepWorldTicks(1);
     expect(seen("visibleShipDescriptions")).toEqual(["visitor", "north"]);
   });
-  test("a ship at a collar from every room, one in a hangar only with it", () => {
+  test("the ship before the glass of the next room, before the door to it opens", () => {
+    enter("eva");
+    const door = station.decks
+        .get(2)!
+        .openings.find(({ id }) => id === "eva--wharf")!,
+      walkTo = (before: number) => {
+        operator((ctx) =>
+          saveCharacter(ctx, {
+            ...ctx.db.character.id.find(characters.visitor),
+            localX: (door.a[0] + door.b[0]) / 2,
+            localY: door.a[1] - before,
+          }),
+        );
+        world.stepWorldTicks(1);
+        return seen();
+      };
+    expect(walkTo(8)).toEqual(["visitor"]);
+    expect(walkTo(5.5)).toEqual(["visitor", "north"]);
+    expect([...db.stationDoorState.iter()].map((row) => row.wayId)).toEqual([]);
+    expect(walkTo(8)).toEqual(["visitor"]);
+  });
+  test("a ship at a collar from every room, one in a hangar from there and from the room next to it", () => {
     const { by_station } = db.stationBerthClaim;
     expect([...by_station.filter("keystone-test")]).toEqual([]);
     const claim = (berthId: string, kind: string) =>
@@ -192,6 +213,8 @@ describe("what somebody on foot in Keystone is sent of space (#797)", () => {
     expect(seen("visibleShipDescriptions")).toEqual(["visitor", "held"]);
     enter("h1");
     expect(seen()).toContain("held");
+    enter("street");
+    expect(seen()).toEqual(["visitor", "held"]);
     operator((ctx) => void ctx.db.stationBerthClaim.shipId.delete(ships.held));
   });
   test("everything around from the chamber of an airlock", () => {
