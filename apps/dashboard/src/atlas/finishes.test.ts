@@ -4,8 +4,8 @@ import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import type { LocalTemplate } from "@sidereal/render/prefab-ship";
 import { readPalette, styles, withPalette } from "./finishes";
 
-it("round trips all ten Atlas finishes through their six-channel export format", () => {
-  expect(new Set(styles.map((style) => style.id)).size).toBe(10);
+it("round trips all eleven Atlas finishes through their six-channel export format", () => {
+  expect(new Set(styles.map((style) => style.id)).size).toBe(11);
   for (const { id, dye } of styles) {
     const data = {
       id,

@@ -203,6 +203,7 @@ import {
   stationFixtureAction,
   type FixtureAction,
   type StationSpot,
+  watchNotice,
 } from "./station-arena";
 import {
   factoryAction,
@@ -2358,7 +2359,11 @@ export default function App({
             ),
     interactionPrompt: assignment.notice ? undefined : interactionPrompt,
     stationLift: onStationWays ? stationWays?.lift : undefined,
-    stationNotice: onStationWays ? stationWays?.notice : undefined,
+    // A door concerns the person less than drones that are about to shoot.
+    stationNotice: onStationWays
+      ? ((c && stationVisit && watchNotice(c.db.visibleDrones.iter())) ??
+        stationWays?.notice)
+      : undefined,
     stationStaff: onStationWays ? stationWays?.staff : undefined,
     suitWarning: suitWarning(
       evaSuitRow && {

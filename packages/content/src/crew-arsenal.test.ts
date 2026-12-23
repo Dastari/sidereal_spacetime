@@ -103,8 +103,9 @@ it("puts every scarf, shawl and bow in the neck slot, apart from the hat of its 
 it("names the four shapes of a piece Mk 1 to Mk 4, and never by quality", () => {
   for (const [id, part] of Object.entries(ARSENAL_PARTS)) {
     const mark = arsenalMark(part);
+    // Bespoke designs and what a faction issues come in one shape.
     expect(mark === undefined, id).toBe(
-      /^(epic|legendary)$/.test(part.quality),
+      /^(epic|legendary)$/.test(part.quality) || !!part.issue,
     );
     if (!mark) continue;
     expect(part.label.endsWith(` ${mark}`), id).toBe(true);
@@ -168,4 +169,33 @@ it("holds the 24 bespoke sets, each of eight pieces", () => {
     "epic.ridgeline",
     "legend.calliope",
   ]);
+});
+
+it("dresses the Common Watch in released pieces, with the same protection", () => {
+  const issued = Object.entries(ARSENAL_PARTS).filter(([, p]) => p.issue);
+  expect([...new Set(issued.map(([, p]) => p.set))]).toEqual([
+    "security.uniform",
+    "security.checkpoint",
+    "security.suit",
+    "security.riot",
+  ]);
+  for (const [id, part] of issued) {
+    const base = ARSENAL_PARTS[id.replace(/security$/, "uncommon")];
+    expect(part.issue).toBe("security");
+    expect(part.files).toBe(base.files);
+    expect([part.weight, part.visor, part.covers]).toEqual([
+      base.weight,
+      base.visor,
+      base.covers,
+    ]);
+    expect(Object.keys(part.palette)).toEqual(Object.keys(base.palette));
+    for (const colour of Object.values(part.palette))
+      expect(colour, id).toMatch(/^#[0-9a-f]{6}$/);
+    if (part.under) expect(ARSENAL_PARTS[part.under], id).toBeDefined();
+    // A checkered band on a cap or helmet belongs to real police forces.
+    if (part.slot === "helmet") expect(part.check, id).toBeUndefined();
+  }
+  expect(ARSENAL_PARTS["wear.chest.garrison.security"].under).toBe(
+    "uniform.garrison.security",
+  );
 });

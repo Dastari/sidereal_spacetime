@@ -264,6 +264,7 @@ import {
   factoryGround,
   type FactoryLineRow,
 } from "@sidereal/sim/factory-line-client";
+import { createShipLightBars } from "./prefab-ship/light-bars";
 import { createFirstFrameGate } from "./first-frame-gate";
 import { droneActions } from "./station-drones/actions";
 import type { StationMoment, StationWaysState } from "./station-ways-link";
@@ -1014,6 +1015,12 @@ async function buildWorld(
   );
   glowOn = () => debugFeatures.snapshot().glow;
   const includeLocalGlowMesh = (mesh: AbstractMesh) => localGlow.include(mesh);
+  /** Lamps that share one mesh draw their own light into the glow. */
+  const glowLamps = (mesh: AbstractMesh) => {
+    includeLocalGlowMesh(mesh);
+    glow.referenceMeshToUseItsOwnMaterial(mesh);
+  };
+  const shipLightBars = createShipLightBars(scene, glowLamps);
   localGlow.sync();
   let flightEffects =
     !options.construction ||
@@ -1222,6 +1229,9 @@ async function buildWorld(
   );
   const repairDrones = createRepairDroneView(scene, shipRoot);
   const arenaDrones = createArenaDrones(scene, shipRoot, () => stationVessel, {
+    onMesh: (mesh) => {
+      if (mesh.metadata?.signalLamps) glowLamps(mesh);
+    },
     onLoss: (event) => fxPlayer?.feel.droneLoss(event),
   });
   let cabinShown = false;
@@ -2353,6 +2363,7 @@ async function buildWorld(
       dt,
       camera.radius * Math.tan(camera.fov / 2),
       state.arenaBoard,
+      { serverMs: Date.now(), reducedFlash: state.reducedFlash },
     );
     cabinShown = cabinVisible;
     const factoryChanged = factoryScene.update(
@@ -2393,6 +2404,16 @@ async function buildWorld(
       undefined,
       sharedShips?.exteriorLogic?.(),
     );
+    if (
+      shipLightBars.update(
+        remoteShips?.hulls() ?? [],
+        Date.now(),
+        !!state.reducedFlash,
+      )
+    ) {
+      flightActiveSet.invalidate();
+      fastSnapshot?.invalidate();
+    }
     if (
       docks.update(
         (docksNow = options.sharedWorld?.docks?.()),
@@ -3484,6 +3505,7 @@ async function buildWorld(
       shipCargo?.dispose();
       objects.dispose();
       combatAim.dispose();
+      shipLightBars.dispose();
       remoteShips?.dispose();
       docks.dispose();
       surround.dispose();

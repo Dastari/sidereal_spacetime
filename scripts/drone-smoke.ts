@@ -44,7 +44,7 @@ const order = {
   returns: "never",
 };
 
-async function subscribeArena(p: StationPlayer, wait: Wait) {
+export async function subscribeArena(p: StationPlayer, wait: Wait) {
   let ready = false;
   p.c
     .subscriptionBuilder()
@@ -62,7 +62,7 @@ async function subscribeArena(p: StationPlayer, wait: Wait) {
     ]);
   await wait(() => ready, p.name + " reads the arena");
 }
-async function arm(p: StationPlayer, definitionId: string, wait: Wait) {
+export async function arm(p: StationPlayer, definitionId: string, wait: Wait) {
   await p.c.reducers.claimStarterKit({});
   const item = () =>
     [...p.c.db.ownInventoryItems.iter()].find(
@@ -426,7 +426,9 @@ export async function arenaSmoke(
 
 // ------------------------------------------------------------- on its own
 
-if (process.argv[1]?.endsWith("drone-smoke.ts")) {
+// Not awaited here: `watch-smoke` imports this file and would wait for it.
+if (process.argv[1]?.endsWith("drone-smoke.ts")) void alone();
+async function alone() {
   const host = process.env.SIDEREAL_SMOKE_URL!,
     database = process.env.SIDEREAL_SMOKE_DATABASE!;
   if (!database.endsWith("-smoke") || new URL(host).port === "3100")
@@ -494,6 +496,8 @@ if (process.argv[1]?.endsWith("drone-smoke.ts")) {
   } else if (process.argv[2] === "short") {
     await stationSmoke(client, wait, operator);
     console.log(await arenaSmoke(client, wait, operator, put));
+    const { watchSmoke } = await import("./watch-smoke");
+    console.log(await watchSmoke(client, wait, operator, put));
   } else
     console.log(await droneSmoke(client, wait, operator, put, process.argv[2]));
   process.exit(0);

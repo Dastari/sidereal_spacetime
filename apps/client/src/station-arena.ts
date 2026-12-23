@@ -87,6 +87,14 @@ export function stationFixtureAction(
   };
 }
 
+/** What the Common Watch tells this person. Each drone it sees carries it. */
+export function watchNotice(drones: Iterable<{ notice: string }>) {
+  for (const { notice } of drones)
+    if (notice === "warned" || notice === "answered")
+      return { kind: "watch", stage: notice } as const;
+  return undefined;
+}
+
 /** Every armour a drone can wear: two quick choices, then the game's own sets. */
 export const DRONE_ARMOUR_CHOICES = [
   { value: "none", label: "None" },

@@ -76,6 +76,7 @@ const ARSENAL_GROUPS: Readonly<Record<string, string>> = {
   "arsenal-looks-r001": "Themed armour",
   "arsenal-clothing-r001": "New clothing",
   "arsenal-epics-r001": "Epic armour",
+  "arsenal-security-r001": "Common Watch",
 };
 /** "Drifter", or "Garrison beret" for a piece that is a set of its own. */
 const setName = (set: string, family: string) =>
@@ -139,7 +140,9 @@ export const arenaOutfits: readonly Choice[] = [
             ? "Legendary armour"
             : (ARSENAL_GROUPS[revision] ?? "New armour"),
           id,
-          `${setName(set, part.family)} · ${arsenalMark(part) ?? capital(part.quality)}`,
+          part.issue
+            ? setName(set, part.family)
+            : `${setName(set, part.family)} · ${arsenalMark(part) ?? capital(part.quality)}`,
           ARSENAL_KITS[id],
         );
       }),

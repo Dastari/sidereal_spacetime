@@ -6,6 +6,8 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { WATCH_SHIPS } from "@sidereal/content/prefabs";
+import { TRUSTED_PREFAB_BLUEPRINT_PREFIX } from "@sidereal/sim/game-ship-access";
 import { requireShipOperator } from "./ship-operator";
 import { shipMotionOf } from "./ship-motion";
 
@@ -17,6 +19,7 @@ const factions = new Map([
   ["aurelian", "Aurelian Synod"],
   ["frontier", "Frontier Guilds"],
   ["choir", "Vitreous Choir"],
+  ["security", "Common Watch"],
 ]);
 const faction = (id: string) => "f:" + id;
 const person = (id: string) => "p:" + id;
@@ -128,8 +131,28 @@ export function enemyShip(ctx: Context, source: string, shipId: string) {
   return relation(ctx.db, faction(source), person(actor.id)).hostile;
 }
 
-// A manufacturer is not an allegiance. Only registered platforms currently
-// represent a faction. Independent pilots can still trigger return fire.
+const blueprints = WATCH_SHIPS.map(
+  ({ id }) => `${TRUSTED_PREFAB_BLUEPRINT_PREFIX}${id}:`,
+);
+/** One of the Watch's own ships, whoever put it there. */
+export function isWatchShip(
+  ctx: {
+    db: {
+      constructionInstance: {
+        id: { find(id: string): { blueprintId: string } | null | undefined };
+      };
+    };
+  },
+  shipId: string,
+) {
+  const instance = ctx.db.constructionInstance.id.find(shipId);
+  return (
+    !!instance && blueprints.some((b) => instance.blueprintId.startsWith(b))
+  );
+}
+
+// A manufacturer is not an allegiance. Only registered platforms and the ships
+// of the Common Watch represent a faction. Independent pilots can still trigger return fire.
 export function scannerDisposition(
   ctx: Reader,
   actorId: string,
@@ -137,6 +160,11 @@ export function scannerDisposition(
   attacked: boolean,
 ) {
   const platform = ctx.db.defensePlatform.shipId.find(shipId);
+  if (!platform && isWatchShip(ctx, shipId))
+    return {
+      ...stationDisposition(ctx, actorId, "security"),
+      platform: false,
+    };
   if (!platform)
     return {
       faction: "Independent",
