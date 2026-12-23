@@ -149,6 +149,7 @@ export function commitPin(
   ctx: { db: WriteDb; timestamp: { microsSinceUnixEpoch: bigint } },
   defs: PinnedItemDefinitions,
   itemId: string,
+  source = "created",
 ) {
   const pin = defs.staged(itemId);
   if (!pin) throw new SenderError("New item instance has no staged pin");
@@ -157,7 +158,7 @@ export function commitPin(
     definitionId: pin.definitionId,
     itemRevision: pin.itemRevision,
     weaponRevision: pin.weaponRevision,
-    source: "created",
+    source,
     pinnedMicros: ctx.timestamp.microsSinceUnixEpoch,
   });
 }

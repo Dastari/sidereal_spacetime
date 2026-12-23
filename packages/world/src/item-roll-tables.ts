@@ -17,9 +17,9 @@ export const itemRoll = table(
     makerId: t.string(),
     /** The maker's name on the day it was made. */
     makerName: t.string(),
-    /** "found", "crafted" or "test": which quality odds the seed was read with. */
+    /** "found", "crafted", "shop" or "test": which quality odds the seed was read with. */
     source: t.string(),
-    /** An operator named the quality; the seed decided the rest. */
+    /** A shop or an operator named the quality; the seed decided the rest. */
     qualityChosen: t.bool(),
     ruleRevision: t.u32(),
     seed: t.string(),
