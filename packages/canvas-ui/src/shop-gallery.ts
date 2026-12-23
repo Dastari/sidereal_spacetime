@@ -2,8 +2,11 @@ import {
   INVENTORY_DEFINITIONS,
   inventoryDefinition,
 } from "@sidereal/content/inventory";
+import { chitsOf, CHIT_FACTIONS } from "@sidereal/content/currencies";
+import { jobsAt } from "@sidereal/content/station-jobs";
 import {
   SHOP_BUY_LIMIT,
+  shopCurrency,
   shopOffers,
   stationShop,
   wareKey,
@@ -14,10 +17,12 @@ import { drawSurface } from "./kit/display/card";
 import { inset } from "./kit/display/layout";
 import { createFreightWindow, type FreightView } from "./shop-freight";
 import { createKioskWindow } from "./shop-kiosk";
+import type { ShopJob } from "./shop-jobs";
 import type { ShopActions, ShopView } from "./shop-parts";
 import { shopIcon } from "./shop-parts";
 import { createShopWindow } from "./shop-window";
 import type { CanvasUI } from "./toolkit";
+import { createWalletWindow, type WalletView } from "./wallet-window";
 
 const worn = (
   definitionId: string,
@@ -35,7 +40,8 @@ const worn = (
 export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
   const shop = stationShop(shopId)!;
   const stock = new Map(shopOffers(shop).map((o) => [wareKey(o), o.full]));
-  let credits = 2_400;
+  let balance = shop.faction ? 185 : 2_400;
+  let state: ShopJob["state"] = "free";
   let notice: ShopView["notice"];
   let sold = 0;
   const resale = ["rifle", "wardrobe-t1-chest"].map((id, i) => ({
@@ -54,10 +60,28 @@ export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
       quality: o.quality,
       level: o.level,
       price: o.price,
+      opensAt: o.opensAt,
       left: stock.get(wareKey(o))!,
     })),
     resale: resale.slice(sold),
-    credits,
+    currency: shopCurrency(shop),
+    balance,
+    faction: shop.faction && {
+      name: CHIT_FACTIONS[shop.faction].name,
+      earned: 620,
+    },
+    jobs: jobsAt(shopId).map((job) => ({
+      id: job.id,
+      faction: job.faction,
+      name: job.name,
+      text: job.text,
+      rule: `A point counts within ${job.patrol.reachM} m, slower than ${job.patrol.maxSpeedMs} m/s.`,
+      ...job.pay,
+      state,
+      points: job.patrol.points,
+      pointsDone: state === "done" ? job.patrol.points : 1,
+      waitMin: 12,
+    })),
     closed: shop.closed,
     connected: true,
     pending: false,
@@ -73,7 +97,7 @@ export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
     buy(id, quantity, price, quality) {
       const ware = wareKey({ definitionId: id, quality });
       stock.set(ware, stock.get(ware)! - quantity);
-      credits -= price * quantity;
+      balance -= price * quantity;
       notice = {
         text: `Bought ${quantity > 1 ? quantity + " × " : ""}${inventoryDefinition(id).name}`,
         tone: "success",
@@ -82,12 +106,28 @@ export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
     },
     sell(_id, price) {
       sold++;
-      credits += price;
+      balance += price;
       ui.invalidate();
+    },
+    jobs: {
+      take: () => {
+        state = "active";
+        ui.invalidate();
+      },
+      drop: () => {
+        state = "waiting";
+        ui.invalidate();
+      },
+      claim: () => {
+        state = "waiting";
+        balance += 20;
+        ui.invalidate();
+      },
     },
     close: () => {},
   };
-  return { view, actions };
+  const setJob = (next: ShopJob["state"]) => void (state = next);
+  return { view, actions, setJob };
 }
 /** Goods waiting at the Freight exchange, with local state only. */
 export function sampleFreight(ui: Pick<CanvasUI, "invalidate">, ship?: string) {
@@ -107,7 +147,7 @@ export function sampleFreight(ui: Pick<CanvasUI, "invalidate">, ship?: string) {
     sign: shop.neon.text,
     icon: shopIcon(shop.neon.icon),
     accent: shop.neon.color,
-    credits: 2_400,
+    balance: 2_400,
     connected: true,
     pending: false,
     goods,
@@ -127,6 +167,38 @@ export function sampleFreight(ui: Pick<CanvasUI, "invalidate">, ship?: string) {
     },
   };
 }
+/** A wallet with some of everything. */
+export const sampleWallet = (): WalletView => ({
+  connected: true,
+  credits: 4_310,
+  chits: [{ faction: "federation", balance: 185, earned: 620, atWar: false }],
+  lodestars: 3,
+  changes: [
+    {
+      currency: chitsOf("federation"),
+      delta: 20,
+      text: "Patrol flown",
+      min: 2,
+    },
+    { currency: "credits" as const, delta: 600, text: "Patrol flown", min: 2 },
+    {
+      currency: chitsOf("federation"),
+      delta: -85,
+      text: "Bought in a shop",
+      min: 26,
+    },
+    {
+      currency: "credits" as const,
+      delta: -340,
+      text: "Ship rearmed",
+      min: 41,
+    },
+  ].map(({ min, ...change }, i) => ({
+    ...change,
+    id: `sample-${i}`,
+    when: `${min} min ago`,
+  })),
+});
 const page = (
   id: string,
   title: string,
@@ -168,6 +240,30 @@ export const pages: readonly KitPage[] = [
       const { view, actions } = sampleShop(ui, "kiosk-1");
       return createKioskWindow(view, actions).paint;
     },
+  ),
+  page(
+    "quartermaster",
+    "Quartermaster",
+    () => ({ w: 980, h: 640 }),
+    full("orion-quartermaster"),
+  ),
+  page(
+    "jobs",
+    "Quartermaster, jobs",
+    () => ({ w: 980, h: 420 }),
+    (ui) => {
+      const { view, actions, setJob } = sampleShop(ui, "orion-quartermaster");
+      setJob("active");
+      const window = createShopWindow(view, actions);
+      window.showJobs();
+      return window.paint;
+    },
+  ),
+  page(
+    "wallet",
+    "Wallet",
+    () => ({ w: 560, h: 470 }),
+    () => createWalletWindow(sampleWallet, { close: () => {} }).paint,
   ),
   page("parts", "Ship part shop", () => ({ w: 980, h: 640 }), full("engines")),
   page(

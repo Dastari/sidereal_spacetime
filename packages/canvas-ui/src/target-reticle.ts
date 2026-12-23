@@ -1,7 +1,12 @@
 import { palette, type CanvasUI } from "./toolkit";
 import { drawSegments } from "./flight-readouts";
 import { drawValueTag } from "./kit/display/hud";
-import { markerColors, rangeLabel, type BearingMarker } from "./edge-markers";
+import {
+  drawMarkerLines,
+  markerColors,
+  rangeLabel,
+  type BearingMarker,
+} from "./edge-markers";
 
 /** Scanner disclosure in percent. A missing or negative value is unknown. */
 export type TargetVitals = { hull?: number; shield?: number };
@@ -182,6 +187,17 @@ export function drawTargetReticle(
     ),
   );
   drawValueTag(ui, rangeLabel(marker.distance), at.label.x, at.label.y, color);
+  const lines = marker.lines?.length ?? 0;
+  if (lines)
+    drawMarkerLines(
+      ui,
+      marker,
+      Math.max(98, Math.min(width - 98, at.label.x)),
+      // Above the brackets when there is no room left under the range.
+      at.label.y + 20 * (lines + 1) > height
+        ? Math.max(EDGE, at.box.y - 20 * lines - 6)
+        : at.label.y + 20,
+    );
 }
 
 export const reticleRevision = (
