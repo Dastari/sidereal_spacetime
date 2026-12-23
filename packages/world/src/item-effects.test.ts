@@ -104,7 +104,7 @@ test(
     const fire = active(s, bob.characterId, "burning")!;
     expect(fire).toMatchObject({
       sourceId: alice.characterId,
-      drone: false,
+      arenaId: "",
       amount: burnStep(definition),
     });
     // Another hit does not make the fire bigger or longer.
@@ -287,12 +287,14 @@ test("an effect does not start twice on one target", () => {
       startEffect(
         ctx,
         "burning",
-        { id: "somebody", drone: true },
+        { id: "somebody", drone: false },
         { id: "a", weaponId: "" },
         { lastsMs: 1, pauseMs: 1000 },
       );
-    expect(start()).toBeTruthy();
+    const row = start();
+    expect(row).toBeTruthy();
     expect(start()).toBeUndefined();
+    ctx.db.activeEffect.id.update({ ...row!, arenaId: "arena" });
   });
   // A drone that is gone leaves nothing behind.
   s.world.stepWorldTicks(1, 50_000n);

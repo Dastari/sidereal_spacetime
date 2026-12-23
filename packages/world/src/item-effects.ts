@@ -39,12 +39,16 @@ export function startEffect(
   for_: { lastsMs: number; pauseMs: number; amount?: number; stepMs?: number },
 ): ActiveEffect | undefined {
   const now = ctx.timestamp.microsSinceUnixEpoch,
-    old = activeOn(ctx.db, target.id, effect);
+    old = activeOn(ctx.db, target.id, effect),
+    arenaId = target.drone
+      ? ctx.db.stationDrone.id.find(target.id)?.arenaId
+      : "";
   if (!ctx.db.activeEffect || (old && old.readyMicros > now)) return;
+  if (arenaId === undefined) return;
   const row: ActiveEffect = {
     id: `${target.id}|${effect}`,
     targetId: target.id,
-    drone: target.drone,
+    arenaId,
     effect,
     sourceId: source.id,
     weaponId: source.weaponId,
@@ -113,7 +117,8 @@ export const activeEffectProjection = t.row("VisibleActiveEffect", {
   /** Only of the viewer's own shield. */
   shieldLeft: t.f64(),
 });
-/** What is at work on the bodies and drones that the viewer sees. Never who caused it. */
+/** What is at work on the bodies and drones that the viewer sees. Never who caused it. Drones are
+ * found by their arena: they move at every step, and this view must not run again each time. */
 export function visibleActiveEffects(
   ctx: ReadContext,
   visible:
@@ -122,18 +127,18 @@ export function visibleActiveEffects(
         bodies: readonly { body: { id: string } }[];
       }
     | undefined,
-  drones: readonly { id: string }[],
+  arenas: readonly string[],
 ) {
-  const ids = [...(visible?.bodies.map((b) => b.body.id) ?? [])];
-  for (const drone of drones) ids.push(drone.id);
-  return ids.flatMap((id) =>
-    [...ctx.db.activeEffect.by_target.filter(id)].map((row) => ({
-      id: row.id,
-      targetId: row.targetId,
-      effect: row.effect,
-      startedMicros: row.startedMicros,
-      untilMicros: row.untilMicros,
-      shieldLeft: row.targetId === visible?.actor.id ? row.amount : 0,
-    })),
-  );
+  const { by_target, by_arena } = ctx.db.activeEffect;
+  return [
+    ...(visible?.bodies ?? []).flatMap((b) => [...by_target.filter(b.body.id)]),
+    ...arenas.flatMap((id) => [...by_arena.filter(id)]),
+  ].map((row) => ({
+    id: row.id,
+    targetId: row.targetId,
+    effect: row.effect,
+    startedMicros: row.startedMicros,
+    untilMicros: row.untilMicros,
+    shieldLeft: row.targetId === visible?.actor.id ? row.amount : 0,
+  }));
 }

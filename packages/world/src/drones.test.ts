@@ -85,7 +85,7 @@ function world() {
     stationDrone: table("id", { by_arena: "arenaId", by_group: "groupId" }),
     itemEffect: table("itemId"),
     itemRoll: table("itemId"),
-    activeEffect: table("id", { by_target: "targetId" }),
+    activeEffect: table("id", { by_target: "targetId", by_arena: "arenaId" }),
     droneScore: table("id", { by_arena: "arenaId" }),
     droneBoard: table("arenaId"),
     arenaFighter: table("characterId", { by_owner: "owner" }),

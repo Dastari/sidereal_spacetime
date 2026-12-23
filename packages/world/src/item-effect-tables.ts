@@ -21,6 +21,7 @@ export const activeEffect = table(
     name: "active_effect",
     indexes: [
       { accessor: "by_target", algorithm: "btree", columns: ["targetId"] },
+      { accessor: "by_arena", algorithm: "btree", columns: ["arenaId"] },
     ],
   },
   {
@@ -28,7 +29,8 @@ export const activeEffect = table(
     id: t.string().primaryKey(),
     /** A character or a station drone. */
     targetId: t.string(),
-    drone: t.bool(),
+    /** The arena of the drone, so that a view need not read drones that move. Empty for a character. */
+    arenaId: t.string(),
     effect: t.string(),
     /** The character who caused it, and with what. */
     sourceId: t.string(),
