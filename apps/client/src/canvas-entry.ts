@@ -150,6 +150,7 @@ export function startCanvasClient(parent: HTMLElement) {
           "position:fixed;inset:0;width:100%;height:100%;display:block;z-index:8999;pointer-events:none";
         parent.insertBefore(stage.canvas, entry);
         showCharacters();
+        stage?.setBusy(state.kind === "loading");
         stage?.start();
         ui.invalidate();
       })
@@ -174,6 +175,7 @@ export function startCanvasClient(parent: HTMLElement) {
     if (disposed) return;
     const before = state.kind;
     show();
+    stage?.setBusy(state.kind === "loading");
     if (state.kind === "loading" && before !== "loading") progress.restart();
     if (state.kind === "world" && before !== "world") progress.finish();
   };

@@ -516,7 +516,7 @@ export function createWorld(
   canvasStarts.set(canvas, pending);
   return pending;
 }
-/** Building a station takes this much of a frame until it is shown, so the
+/** Building a station takes at least this much of a frame until it is shown, so the
  * character and the bar on the loading screen keep moving. */
 const STATION_SLICE_MS = 8;
 /** What draws the inside of a hosted station: walls and furniture. */
@@ -2132,7 +2132,8 @@ async function buildWorld(
         displayed,
         camera,
         vesselPresented ? dt : Infinity,
-        STATION_SLICE_MS,
+        // Half of the time when frames are slow for other reasons.
+        Math.max(STATION_SLICE_MS, Math.min(250, engine.getDeltaTime() / 2)),
       )
     ) {
       fastSnapshot?.invalidate();

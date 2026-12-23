@@ -51,6 +51,7 @@ const harness = vi.hoisted(() => ({
     portrait: vi.fn(),
     retry: vi.fn(),
     start: vi.fn(),
+    setBusy: vi.fn(),
     dispose: vi.fn(),
   },
 }));
