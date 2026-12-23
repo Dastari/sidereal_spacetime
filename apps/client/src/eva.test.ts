@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { EVA, prefabEvaModel, shipToWorld } from "@sidereal/sim/eva";
-import { shipLogicModel } from "@sidereal/sim/ship-logic-model";
+import { inDoorway, shipLogicModel } from "@sidereal/sim/ship-logic-model";
 import {
   evaReserves,
   evaStatusLabel,
@@ -388,7 +388,12 @@ describe("wall buttons (E)", () => {
     ).toBeUndefined();
     controller.state = "depressurising";
     expect(action()).toBeUndefined();
-    expect(notice([1.9, 0])?.lines[0]).toContain("Step clear");
+    expect(notice([1.9, 0])?.lines[0]).toBe(
+      "Step into the airlock to let the door close.",
+    );
+    expect(notice([1.2, 0])?.lines[0]).toBe(
+      "Step back to let the airlock door close.",
+    );
     expect(notice()?.title).toBe("Inner door blocked");
     controller.endsMicros = 4000000n;
     expect(notice()?.title).toBe("Depressurising");
@@ -407,11 +412,59 @@ describe("wall buttons (E)", () => {
     });
     expect(notice([0, 0])).toBeUndefined();
     expect(action()?.label).toBe("Open inner door");
+    // Coming in: the button works in the hatch's doorway, but the hatch cannot close on a body.
+    expect(action()).not.toHaveProperty("step");
+    expect(notice()?.lines).toEqual([
+      "Walk out, or use the panel to go back in.",
+    ]);
+    expect(
+      logicButtonAction({ shipId: "wren", logic, aboard: [3, 0], rows }),
+    ).toMatchObject({
+      label: "Open inner door",
+      step: "Step further inside",
+    });
+    expect(notice([3, 0])?.lines).toEqual([
+      "Walk out, or step further inside to go back in.",
+    ]);
     controller.state = "pressurising";
-    expect(notice([3, 0])?.title).toBe("Outer hatch blocked");
+    expect(notice([3, 0])).toEqual({
+      title: "Outer hatch blocked",
+      lines: ["Step further inside to let the hatch close."],
+    });
     expect(action()).toBeUndefined();
   });
 
+  it("tells the way clear truly in every airlock: the cycle button is in the chamber, clear of both doors", () => {
+    let locks = 0;
+    for (const ship of PREFAB_SHIPS) {
+      const m = shipLogicModel(ship, catalog);
+      for (const chamber of m?.chambers ?? []) {
+        locks++;
+        const target = (from: string) => m!.graph.wires.get(from)?.[0];
+        const doors = ["inner", "outer"].map((side) =>
+          m!.doors.find(
+            (d) =>
+              d.deviceId === target(`${chamber.controllerId}.${side}`)?.device,
+          )!,
+        );
+        const buttons = m!.panels.filter((p) => {
+          const wire = target(p.deviceId + ".pressed");
+          return (
+            p.side === "interior" &&
+            wire?.device === chamber.controllerId &&
+            wire.port === "cycle"
+          );
+        });
+        expect(buttons.length).toBeGreaterThan(0);
+        for (const button of buttons) {
+          expect(button.room).toBe(chamber.room);
+          for (const door of doors)
+            expect(inDoorway(door, button.front)).toBe(false);
+        }
+      }
+    }
+    expect(locks).toBeGreaterThan(5);
+  });
   it("reads door states and lights from the logic view for the loaded ship only", () => {
     const rows: ShipLogicRow[] = [
       {

@@ -274,11 +274,12 @@ it("keeps stowed props clear, blends compact and long poses, and preserves conta
       frames(38);
       // Check the actual skinned rig. A deck upper clip on the prone pelvis
       // alone leaves the prop under the body even though the clip names match.
-      expect(position("head").z).toBeLessThan(position("pelvis").z - 0.4);
+      // The legs lie behind, and the chest is raised to the weapon.
+      expect(position("foot.R").z).toBeGreaterThan(position("pelvis").z + 0.4);
+      expect(position("head").z).toBeLessThan(position("pelvis").z - 0.2);
       expect(position("prop.R").z).toBeLessThan(position("head").z - 0.04);
-      expect(
-        Math.abs(position("prop.R").y - position("pelvis").y),
-      ).toBeLessThan(0.25);
+      expect(position("prop.R").y).toBeGreaterThan(position("pelvis").y);
+      expect(position("prop.R").y).toBeLessThan(position("head").y);
       if (crew.supportActive) expect(crew.supportError).toBeLessThan(0.004);
       expect(crew.activeClips).toContain("ZeroG_Prone:lower");
       expect(crew.activeClips).toContain(id + ".aim:upper");

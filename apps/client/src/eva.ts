@@ -345,6 +345,8 @@ export type EvaAction =
       shipId: string;
       deviceId: string;
       label: string;
+      /** Shown in place of the label while the person stands in the way of the door it closes. */
+      step?: string;
       cycle?: boolean;
       cycleSide?: "inner" | "outer";
       /** Published wiring for the actual panel target, including on other hulls. */
@@ -415,7 +417,36 @@ export function logicButtonAction(input: {
     input.aboard ? "interior" : "exterior",
   );
   if (!panel) return;
-  return panelAction(logic, shipId, panel.deviceId, input.rows);
+  const action = panelAction(logic, shipId, panel.deviceId, input.rows);
+  const step =
+    input.aboard &&
+    closingStep(logic, shipId, action, input.aboard, input.rows);
+  return action && step ? { ...action, step } : action;
+}
+
+/** The button already works in the doorway of the door it closes, and that door never closes on a
+ * body. Say so before the press, not only while the airlock waits. */
+function closingStep(
+  logic: ShipLogicModel,
+  shipId: string,
+  action: EvaAction,
+  at: readonly [number, number],
+  rows?: readonly ShipLogicRow[],
+) {
+  const id = action?.airlock?.controllerId;
+  if (!id || !action.cycleSide) return;
+  const device = logic.graph.wires.get(
+    `${id}.${action.cycleSide === "inner" ? "outer" : "inner"}`,
+  )?.[0]?.device;
+  const door = logic.doors.find((d) => d.deviceId === device);
+  if (
+    !door ||
+    !inDoorway(door, at) ||
+    !rows?.some((r) => r.shipId === shipId && r.deviceId === device && r.open)
+  )
+    return;
+  // Cycle buttons are in the chamber, so further in is clear of either door.
+  return "Step further inside";
 }
 
 function panelAction(
@@ -560,9 +591,13 @@ export function airlockNotice(
         return {
           title: leaving ? "Inner door blocked" : "Outer hatch blocked",
           lines: [
-            blocking
-              ? "Step clear of the doorway to finish cycling."
-              : "Waiting for the doorway to clear.",
+            !blocking
+              ? "Waiting for the doorway to clear."
+              : !leaving
+                ? "Step further inside to let the hatch close."
+                : inside
+                  ? "Step into the airlock to let the door close."
+                  : "Step back to let the airlock door close.",
           ],
         };
     } else if (inside && cycling)
@@ -578,13 +613,19 @@ export function airlockNotice(
       inside &&
       controller.state === "vacuum" &&
       rows.some((r) => r.shipId === shipId && r.deviceId === device && r.open)
-    )
+    ) {
+      const outer = logic.doors.find((d) => d.deviceId === device);
       return {
         title: "Outer hatch open",
-        lines: ["Walk out, or use the panel to go back in."],
+        lines: [
+          outer && inDoorway(outer, at)
+            ? "Walk out, or step further inside to go back in."
+            : "Walk out, or use the panel to go back in.",
+        ],
         // It covers the way out, and the hatch itself shows that it is open.
         seconds: 5,
       };
+    }
   }
 }
 

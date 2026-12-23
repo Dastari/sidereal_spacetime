@@ -11,8 +11,12 @@ import type { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
  */
 type Channel = "position" | "rotationQuaternion";
 
-/** The gaze moves the head forward on top of the clip. */
-const MOVED_BY_CODE = ["head"];
+/**
+ * The joints that any clip shifts, and the head, which the gaze moves forward. All others keep
+ * their own position. One list for every file: the clips of a small one also have to put back what
+ * a clip of another file shifted.
+ */
+const SHIFTED = new Set(["root", "pelvis", "head", "prop.L", "prop.R"]);
 
 export type ClipRest = ReturnType<typeof createClipRest>;
 
@@ -25,11 +29,6 @@ export function createClipRest(source: AssetContainer) {
       position: node.position.clone(),
       rotationQuaternion: node.rotationQuaternion!.clone(),
     }));
-  // Joints that nothing ever shifts keep their own position, and no clip changes a size.
-  const shifted = new Set(MOVED_BY_CODE);
-  for (const group of source.animationGroups)
-    for (const { target, animation } of group.targetedAnimations)
-      if (animation.targetProperty === "position") shifted.add(target.name);
   const whole = new WeakSet<AnimationGroup>();
   const still = new Map<string, Animation>();
   /** One track for all clips of the same length. */
@@ -75,7 +74,7 @@ export function createClipRest(source: AssetContainer) {
         for (const channel of ["position", "rotationQuaternion"] as const) {
           const { name } = joint.node;
           if (has.has(`${name}:${channel}`)) continue;
-          if (channel === "position" && !shifted.has(name)) continue;
+          if (channel === "position" && !SHIFTED.has(name)) continue;
           group.addTargetedAnimation(
             hold(name, channel, joint[channel], group),
             joint.node,
