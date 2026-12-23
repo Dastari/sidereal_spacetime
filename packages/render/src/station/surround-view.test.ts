@@ -219,6 +219,26 @@ describe("what a player on the station sees of the outside, zoomed out", () => {
       gate.length(),
     );
   });
+  it("is black in the first picture after boarding, its shader made before", () => {
+    const scene = new Scene(engine),
+      root = new TransformNode("station", scene),
+      camera = new ArcRotateCamera("c", 1, 0.9, 20, Vector3.Zero(), scene),
+      surround = createStationSurround(scene);
+    surround.prepare();
+    surround.prepare();
+    expect(scene.meshes).toHaveLength(1);
+    // While the rooms are being built nothing of it is drawn.
+    surround.update(undefined, root, camera, 0.016);
+    expect(surround.mesh!.isEnabled()).toBe(false);
+    surround.update(
+      { station, visible: new Set(["street"]), open: none },
+      root,
+      camera,
+      Infinity,
+    );
+    expect(surround.mesh!.isEnabled()).toBe(true);
+    expect(surround.complete).toBe(true);
+  });
   it("shows space through the open mouth of a hangar", () => {
     const { h1 } = { h1: station.rooms.get("h1")!.polygon },
       middle = [0, 1].map(

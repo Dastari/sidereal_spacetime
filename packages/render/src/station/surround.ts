@@ -237,6 +237,12 @@ export function createStationSurround(scene: Scene) {
   }
 
   return {
+    /** Before the rooms show, so that no picture waits for the shader. */
+    prepare() {
+      if (mesh) return;
+      const cover = build();
+      material!.isReady(cover);
+    },
     /** `inside` is undefined anywhere but inside a station; the same sets while
      * nothing changes. `dt` Infinity: the first look, nothing fades. True when
      * the picture changed other than by the camera. */

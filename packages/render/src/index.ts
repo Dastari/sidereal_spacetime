@@ -2367,10 +2367,12 @@ async function buildWorld(
     });
     prefabView?.updatePanels(state.shipLogic?.panels, Date.now());
     camera.getViewMatrix(true);
-    const insideStation =
+    if (stationVessel) surround.prepare();
+    const seenFromInside = () =>
       vesselPresented && state.interior && !state.eva && !focusedBodyId
         ? stationVessel?.inside(state)
         : undefined;
+    let insideStation = seenFromInside();
     if (
       surround.update(
         insideStation,
@@ -2435,6 +2437,9 @@ async function buildWorld(
       vesselRoot.setEnabled(true);
       vesselPresented = true;
       loadProgress.end("place");
+      // The first picture of the rooms has the black round them already.
+      insideStation = seenFromInside();
+      surround.update(insideStation, vesselRoot, camera, Infinity);
       cabinVisible = preparedCabin;
       groundItems.update(carried(state.groundItems ?? []), cabinVisible);
       remoteCrew?.frame(cabinVisible && debugFeatures.snapshot().characters, {
