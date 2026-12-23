@@ -549,7 +549,11 @@ test("nothing is put into a bag that is packed inside another one by itself", ()
   expect(at("cell").containerId).toBe("bag");
   // The gun in the hands goes back to the worn pack, from hands or by a swap.
   equipItem(f.ctx, { ...f.mutation(), itemId: "gun" });
-  unequipItem(f.ctx, { ...f.mutation(), itemId: "gun" });
+  unequipItem(f.ctx, {
+    ...f.mutation(),
+    itemId: "gun",
+    destinationContainerId: "",
+  });
   expect(at("gun")).toMatchObject({ containerId: "bag", equipmentSlot: "" });
   f.items.push(f.item("pistol", "compact-pistol", "a-spare-bag"));
   equipItem(f.ctx, { ...f.mutation(), itemId: "gun" });
