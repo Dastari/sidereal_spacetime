@@ -293,7 +293,7 @@ it("draws the outside only for people who are not in it", () => {
   const roofs = stationRoofs(station()).map(({ room }) => room.id);
   expect(roofs).toContain("h1");
   const camera = new FreeCamera("c", new Vector3(110, 200, -70), scene);
-  const outside = createStationExteriors(scene);
+  const outside = createStationExteriors(scene, { glassFadeMs: 0 });
   const pose = { ...KEYSTONE, x: 0, y: 0, heading: 0 };
   const near = () =>
     scene.meshes.filter((mesh) => mesh.isEnabled()).map(({ name }) => name);
@@ -322,6 +322,52 @@ it("draws the outside only for people who are not in it", () => {
   expect(near()).toEqual([]);
   outside.update([], { x: 0, y: 0 }, undefined, camera, 720);
   expect(scene.meshes).toHaveLength(0);
+  engine.dispose();
+});
+
+it("lets the roof of a hangar fade over the bay, and come back the same way", () => {
+  const { scene, engine } = setup(),
+    camera = new FreeCamera("c", new Vector3(110, 200, -70), scene),
+    outside = createStationExteriors(scene, { glassFadeMs: 1000 }),
+    pose = { ...KEYSTONE, x: 0, y: 0, heading: 0 };
+  let now = 5000;
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+  const at = (ms: number) => {
+      now = ms;
+      return outside.update([pose], { x: 0, y: 0 }, undefined, camera, 720);
+    },
+    mesh = (name: string) => scene.getMeshByName(name)!;
+  at(5000);
+  const roof = mesh("station-exterior:roof:h1");
+  outside.setOpenRoofs("k", new Set(["h1"]));
+  at(6000);
+  expect(roof.isEnabled()).toBe(true);
+  expect(mesh("station:h1:floor").isEnabled()).toBe(true);
+  expect(at(6400)).toBe(true);
+  expect(roof.visibility).toBeCloseTo(0.6);
+  // Turned back halfway, it goes on from there.
+  outside.setOpenRoofs("k", new Set());
+  at(6400);
+  at(6600);
+  expect(roof.visibility).toBeCloseTo(0.8);
+  outside.setOpenRoofs("k", new Set(["h1"]));
+  at(6600);
+  at(7500);
+  expect(roof.isEnabled()).toBe(false);
+  expect(at(7600)).toBe(false);
+  outside.setOpenRoofs("k", new Set());
+  at(8000);
+  at(9100);
+  expect(roof.isEnabled()).toBe(true);
+  expect(roof.visibility).toBe(1);
+  expect(mesh("station:h1:floor").isEnabled()).toBe(false);
+  // A station that comes into view with the hangar open shows it open.
+  outside.update([], { x: 0, y: 0 }, undefined, camera, 720);
+  outside.setOpenRoofs("k", new Set(["h1"]));
+  at(10000);
+  expect(mesh("station-exterior:roof:h1").isEnabled()).toBe(false);
+  clock.mockRestore();
+  outside.dispose();
   engine.dispose();
 });
 

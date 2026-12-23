@@ -8,6 +8,8 @@ import {
   type ReducerCtx,
   type ViewCtx,
 } from "spacetimedb/server";
+import { CREDITS } from "@sidereal/content/currencies";
+import { changeMoney } from "./wallet";
 import type world from "./index";
 import { serviceStation } from "./ship-service-station";
 import {
@@ -322,14 +324,14 @@ export function rearmShip(
       wallet.credits < BigInt(q.price)
     )
       throw new SenderError("Insufficient station credits");
-    const next = {
-      ...wallet,
-      credits: wallet.credits - BigInt(q.price),
-      revision: wallet.revision + 1n,
-      updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
-    };
-    db.characterWallet.characterId.update(next);
-    auth.commit(stationId, -BigInt(q.price), next.revision);
+    const paid = changeMoney(ctx, auth.actor, {
+      currency: CREDITS,
+      delta: -BigInt(q.price),
+      reason: "ship-rearm",
+      operationId: args.operationId,
+      ref: shipId,
+    });
+    auth.commit(stationId, -BigInt(q.price), paid.revision);
   } else throw new SenderError("Invalid ammunition source");
   for (const load of q.loads) {
     const reserve = db.shipReserve.key.find(load.slot)!;

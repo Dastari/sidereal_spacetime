@@ -245,6 +245,9 @@ import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import {
   cameraAlpha,
+  deckOrbitFromEva,
+  evaCameraAlpha,
+  evaTurnFromDeck,
   dragOrbit,
   angleDelta,
   screenToDeck,
@@ -1698,6 +1701,10 @@ async function buildWorld(
     orbitOnStation = !!stationVessel,
     orbit = firstOrbit(),
     zoom = initialDeckZoom;
+  /** Turn of the view in EVA, from north up. */
+  let evaTurn = 0;
+  /** Set on the way in through a hatch, until the deck is on screen. */
+  let evaTurnCarried = false;
   let flightZoom = initialFlightZoom;
   // Each view keeps its own wheel setting across transitions.
   let evaZoom = EVA_FLIGHT_ZOOM;
@@ -1721,11 +1728,10 @@ async function buildWorld(
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
   let drag: { id: number; x: number; y: number; moved: boolean } | undefined;
+  const viewTurns = () => state.interior || !!state.eva || !!focusedBodyId;
   const down = (e: PointerEvent) => {
     if (
-      (!state.interior &&
-        !focusedBodyId &&
-        (!prefabPicker || !vesselPresented || state.eva)) ||
+      (!viewTurns() && (!prefabPicker || !vesselPresented)) ||
       e.button !== 2 ||
       options.blocksCameraInput?.()
     )
@@ -1739,11 +1745,12 @@ async function buildWorld(
     if (!drag || drag.id !== e.pointerId) return;
     if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5)
       return;
-    if (!state.interior && !focusedBodyId) {
+    if (!viewTurns()) {
       drag.moved = true;
       return;
     }
     if (focusedBodyId) observation.drag(e.clientX - drag.x, e.clientY - drag.y);
+    else if (state.eva) evaTurn = dragOrbit(evaTurn, e.clientX - drag.x);
     else orbit = dragOrbit(orbit, e.clientX - drag.x);
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: true };
   };
@@ -2120,6 +2127,16 @@ async function buildWorld(
       awaiting: awaitingView,
       vesselPresented,
     });
+    // A hatch must not turn the picture: hand the angle over with the body.
+    if (selectedView.view !== playerView) {
+      if (selectedView.view === "eva" && playerView === "deck")
+        evaTurn = evaTurnFromDeck(displayed.heading, orbit);
+      if (playerView === "eva") evaTurnCarried = true;
+      if (selectedView.view === "deck" && evaTurnCarried) {
+        orbit = deckOrbitFromEva(displayed.heading, evaTurn);
+        evaTurnCarried = false;
+      }
+    }
     playerView = selectedView.view;
     const evaCamera = playerView === "eva";
     if (eva)
@@ -2354,7 +2371,9 @@ async function buildWorld(
             : 0,
       lift: deckView ? 0.8 : 0,
       halfExtent: deckView ? zoom : evaCamera ? evaZoom : flightZoom,
-      alpha: cameraAlpha(displayed.heading, deckView, orbit),
+      alpha: evaCamera
+        ? evaCameraAlpha(evaTurn)
+        : cameraAlpha(displayed.heading, deckView, orbit),
       beta: deckView
         ? RPG_BETA
         : state.inspect
@@ -3755,7 +3774,10 @@ async function buildWorld(
           q = project(x + nx, y + ny);
         if (p.z < 0 || p.z > 1 || !Number.isFinite(p.x + p.y + q.x + q.y))
           return [];
-        return [{ x: p.x, y: p.y, dx: q.x - p.x, dy: q.y - p.y, status }];
+        const distance = Math.hypot(x - displayed.localX, y - displayed.localY);
+        const dx = q.x - p.x,
+          dy = q.y - p.y;
+        return [{ x: p.x, y: p.y, dx, dy, status, distance }];
       });
     },
     groundItemLabels: () => groundItems.labels(),
@@ -3872,7 +3894,7 @@ async function buildWorld(
       objects.lights(next.objectLights ?? []);
       if (next.crewAppearance) customizeCrew(next.crewAppearance);
       heldItem?.setEmpty(!!next.combat?.empty);
-      if (!state.interior && !focusedBodyId) up();
+      if (!viewTurns()) up();
     },
     /** The walking command being sent, or nothing. Moves only the drawn body. */
     setWalkCommand(command?: WalkCommand) {
@@ -3920,8 +3942,13 @@ async function buildWorld(
     },
     /** The ship or station in whose directions `screenToDeck` answers. */
     walkFloor: () => state.mountShipId,
-    screenToDeck(horizontal: number, vertical: number) {
-      return screenToDeck(horizontal, vertical, camera.alpha, state.heading);
+    /** `heading` 0 gives the direction in the world instead of on the ship. */
+    screenToDeck(
+      horizontal: number,
+      vertical: number,
+      heading = state.heading,
+    ) {
+      return screenToDeck(horizontal, vertical, camera.alpha, heading);
     },
     customizeCrew,
     focusBody(id?: string) {
@@ -3934,6 +3961,13 @@ async function buildWorld(
       focusedBodyId = next;
       up();
     },
+    /** Turn the view back as it first was, keeping the zoom: north up in space
+     * and on a station, behind the ship aboard one. */
+    straightenView() {
+      up();
+      evaTurn = 0;
+      orbit = firstOrbit();
+    },
     resetCamera() {
       antialiasing.resetHistory();
       focusedBodyId = undefined;
@@ -3941,6 +3975,7 @@ async function buildWorld(
       up();
       flightZoom = initialFlightZoom;
       evaZoom = EVA_FLIGHT_ZOOM;
+      evaTurn = 0;
       orbit = firstOrbit();
       zoom = initialDeckZoom;
     },

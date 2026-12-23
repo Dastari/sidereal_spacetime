@@ -50,12 +50,17 @@ it("prints the name and the hangar numbers, which go with their roof", async () 
         .map(({ name }) => name.split(":").pop())
         .sort();
   // A hangar may open before the letters are there.
-  print.lift(new Set(["h1"]));
+  print.show("h1", 0);
   await vi.waitFor(() => expect(print.sync()).toBe(true));
   expect(print.sync()).toBe(false);
   expect(drawn()).toEqual(rooms.filter((room) => room !== "h1"));
-  print.lift();
+  // Half gone, then whole again.
+  const number = scene.getMeshByName("station-exterior:print:h1")!;
+  print.show("h1", 0.5);
   expect(drawn()).toContain("h1");
+  expect(number.visibility).toBe(0.5);
+  print.show("h1", 1);
+  expect(number.visibility).toBe(1);
   // The name lies above the plates of its own roof.
   const mesh = scene.getMeshByName(`station-exterior:print:${name.room}`)!;
   expect(mesh.getBoundingInfo().boundingBox.minimum.y).toBeCloseTo(

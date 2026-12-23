@@ -108,6 +108,12 @@ export function ownFactions(ctx: Reader) {
     };
   });
 }
+/** Whether the counters of a faction serve this character: not while either side is at war. */
+export const factionDeals = (
+  ctx: Pick<Reader, "db">,
+  characterId: string,
+  factionId: string,
+) => !relation(ctx.db, person(characterId), faction(factionId)).hostile;
 export function enemyShip(ctx: Context, source: string, shipId: string) {
   const platform = ctx.db.defensePlatform.shipId.find(shipId);
   if (platform)

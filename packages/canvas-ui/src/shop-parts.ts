@@ -1,12 +1,21 @@
+import {
+  CREDITS,
+  type Currency,
+  currencyInfo,
+  moneyText,
+} from "@sidereal/content/currencies";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import type { ItemQuality } from "@sidereal/content/item-rolls";
 import { uiTheme } from "@sidereal/ui/theme";
 import type { CharacterCosmetics } from "./character-sheet";
 import type { InventoryState } from "./inventory";
+import { drawMeterBar } from "./kit/charts/meters";
 import { drawButton, labelSize } from "./kit/display/button";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { drawText, textWidth } from "./kit/display/text";
 import type { Rect } from "./layout";
+import { drawMoney } from "./money";
+import type { ShopJob, ShopJobActions } from "./shop-jobs";
 import { type CanvasUI, type GridNavigation, palette, rgba } from "./toolkit";
 
 /** One good on the shelf: a model in one quality. */
@@ -14,12 +23,14 @@ export interface ShopGood {
   readonly definition: InventoryDefinition;
   readonly quality: ItemQuality;
   readonly section: string;
-  /** Credits for one. */
+  /** For one, in the money of the shop. */
   readonly price: number;
   /** Units left now, and the most one purchase may take. */
   readonly left: number;
   /** Item level, for goods that have one. */
   readonly level?: number;
+  /** Chits the customer must have earned in all before it is for sale. */
+  readonly opensAt?: number;
   /** Too heavy to carry; it is delivered. */
   readonly freight?: boolean;
 }
@@ -36,8 +47,10 @@ export interface ShopFront {
   readonly sign: string;
   readonly icon: KitIcon;
   readonly accent: ShopAccent;
-  /** Undefined while the wallet is not known. */
-  readonly credits?: number;
+  /** The money this counter takes. Without it: credits. */
+  readonly currency?: Currency;
+  /** What the customer has of it. Undefined while the wallet is not known. */
+  readonly balance?: number;
   /** Why nothing can be done here now. */
   readonly closed?: string;
   readonly connected: boolean;
@@ -52,6 +65,11 @@ export interface ShopView extends ShopFront {
   readonly goods: readonly ShopGood[];
   readonly resale: readonly ShopResale[];
   readonly buyLimit: number;
+  /** A faction's own counter: it takes no goods back, everything bought is bound, and more shelves
+   * open with what the customer has earned from it in all. */
+  readonly faction?: { readonly name: string; readonly earned: number };
+  /** Work this counter hands out. */
+  readonly jobs?: readonly ShopJob[];
   /** The customer's own level, when it is known. */
   readonly level?: number;
   readonly items: InventoryState["items"];
@@ -68,6 +86,7 @@ export interface ShopActions {
   ): void;
   sell(itemId: string, credits: number): void;
   allowance?(): void;
+  readonly jobs?: ShopJobActions;
   close(): void;
 }
 
@@ -95,7 +114,14 @@ export const iconPainter =
   (ui: CanvasUI, r: Rect, color: string): void => {
     drawIcon(ui, r, icon, { color });
   };
-export const creditText = (n: number) => `${n.toLocaleString("en-AU")} cr`;
+export const creditText = (n: number) => moneyText(CREDITS, n);
+/** A price in the money of the shop. */
+export const priceText = (view: ShopFront, n: number) =>
+  moneyText(view.currency ?? CREDITS, n);
+const count = (n: number) => n.toLocaleString("en-AU");
+/** On show, but the customer has not earned enough here yet. */
+export const locked = (view: ShopView, good: ShopGood) =>
+  (view.faction?.earned ?? 0) < (good.opensAt ?? 0);
 export const accentColor = (accent: ShopAccent) =>
   ({
     cyan: palette.blue,
@@ -110,10 +136,14 @@ export const accentColor = (accent: ShopAccent) =>
 export function buyBlock(view: ShopView, good: ShopGood, quantity = 1) {
   if (!view.connected) return "Offline";
   if (view.closed) return view.closed;
+  if (locked(view, good)) return `Opens at ${count(good.opensAt!)}`;
   if (good.left < quantity)
     return good.left ? "Not that many left" : "Sold out";
-  if (view.credits === undefined) return "Wallet unavailable";
-  if (view.credits < good.price * quantity) return "Not enough credits";
+  if (view.balance === undefined) return "Wallet unavailable";
+  if (view.balance < good.price * quantity)
+    return view.currency && view.currency !== CREDITS
+      ? `Not enough ${currencyInfo(view.currency)!.unit}`
+      : "Not enough credits";
   return undefined;
 }
 export const affordable = (view: ShopView, good: ShopGood) =>
@@ -122,7 +152,7 @@ export const affordable = (view: ShopView, good: ShopGood) =>
     Math.min(
       good.left,
       view.buyLimit,
-      Math.floor((view.credits ?? 0) / good.price),
+      Math.floor((view.balance ?? 0) / good.price),
     ),
   );
 
@@ -146,18 +176,18 @@ export function drawShopFront(
   c.fillStyle = color;
   c.fillRect(r.x, r.y, 3, r.h);
   c.restore();
-  const purse = view.credits === undefined ? "—" : creditText(view.credits);
-  const purseW = textWidth(ui, purse, 20) + 28;
+  const purse =
+    view.balance === undefined ? "—" : priceText(view, view.balance);
   const right = r.x + r.w - 10;
   const cy = r.y + r.h / 2;
-  drawIcon(ui, { x: right - purseW, y: cy - 10, w: 20, h: 20 }, "credits", {
-    color: palette.gold,
-  });
-  drawText(ui, purse, right, cy - 10, {
-    size: 20,
-    align: "right",
-    color: palette.text,
-  });
+  const purseW = drawMoney(
+    ui,
+    view.currency ?? CREDITS,
+    view.balance ?? 0,
+    right,
+    cy - 10,
+    { size: 20, align: "right", color: palette.text, text: purse },
+  );
   let end = right - purseW - 12;
   if (allowance) {
     const h = ui.pointerType === "touch" ? 44 : 30;
@@ -222,4 +252,56 @@ export function tileNavigation(
       return true;
     },
   };
+}
+
+/** What the customer has earned from a faction in all, and what opens next. Returns the height used. */
+export function drawShopSteps(
+  ui: CanvasUI,
+  r: Rect,
+  view: ShopView,
+  /** One row only, on a low screen. */
+  low: boolean,
+) {
+  const earned = view.faction!.earned;
+  const steps = [...new Set(view.goods.flatMap((g) => g.opensAt ?? []))].sort(
+    (a, b) => a - b,
+  );
+  const next = steps.find((at) => at > earned);
+  const before = steps.filter((at) => at <= earned).at(-1) ?? 0;
+  const part = next ? (earned - before) / (next - before) : 1;
+  const narrow = r.w < 560;
+  const label = drawText(
+    ui,
+    `${count(earned)} Chits earned here in all`,
+    r.x,
+    r.y + 2,
+    { size: 15, width: r.w * (narrow ? 1 : 0.4) },
+  );
+  const goal = next
+    ? `More goods at ${count(next)}. Spending does not lower this.`
+    : "Everything here is open to you.";
+  if (!narrow) {
+    const goalW = drawText(ui, goal, r.x + r.w, r.y + 3, {
+      size: 14,
+      align: "right",
+      color: next ? palette.muted : palette.green,
+      width: r.w * 0.45,
+    });
+    const bar = {
+      x: r.x + label + 16,
+      y: r.y + 7,
+      w: r.w - label - goalW - 32,
+      h: 6,
+    };
+    if (bar.w >= 24) drawMeterBar(ui, bar, part, palette.gold);
+    return 20;
+  }
+  if (low) return 20;
+  drawText(ui, goal, r.x, r.y + 22, {
+    size: 14,
+    color: next ? palette.muted : palette.green,
+    width: r.w,
+  });
+  drawMeterBar(ui, { x: r.x, y: r.y + 43, w: r.w, h: 6 }, part, palette.gold);
+  return 50;
 }

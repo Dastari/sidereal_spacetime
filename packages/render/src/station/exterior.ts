@@ -555,8 +555,11 @@ export function createStationExteriors(
     materials?: StationMaterials;
     structure?: CompiledStation;
     crew?: StationCrew;
-    /** The halls whose glass is changing. */
+    /** The halls whose glass is changing, and the bays whose roof is. */
     glass: ReturnType<typeof createGlassFade>;
+    roofs: ReturnType<typeof createGlassFade>;
+    /** Bays whose roof is off or on its way off. */
+    opened: Set<string>;
     dispose(): void;
   }
   const entries = new Map<string, Entry>(),
@@ -582,6 +585,8 @@ export function createStationExteriors(
       structure,
       materials,
       glass: createGlassFade(options.glassFadeMs ?? GLASS_FADE_MS),
+      roofs: createGlassFade(options.glassFadeMs ?? GLASS_FADE_MS),
+      opened: new Set(),
       work:
         structure &&
         materials &&
@@ -739,38 +744,56 @@ export function createStationExteriors(
         if (own.glass.step(known ? performance.now() : Infinity))
           changed = true;
         if (built.glow.sync()) changed = true;
-        const open = openRoofs.get(pose.id);
+        const open = openRoofs.get(pose.id),
+          { bays, near, print } = built;
         let turned = false;
-        for (const [room, roof] of built.roofs)
-          if (roof.isEnabled(false) === !!open?.has(room)) {
-            roof.setEnabled(!open?.has(room));
-            // Under the roof lies the real room; it is built when it is first looked into.
-            const { bays, near } = built;
-            if (open?.has(room) && !cargoRooms(own.structure!).has(room)) {
-              const bay =
-                bays.get(room) ??
-                createStationRoom(
-                  scene,
-                  near,
-                  own.structure!,
-                  room,
-                  pieces!,
-                  own.materials!,
-                  true,
-                );
-              if (bay && !bays.has(room)) {
-                bays.set(room, bay);
-                tiltRoom(built.tilt, bay, own.materials!);
-              }
+        for (const [room, roof] of built.roofs) {
+          const off = !!open?.has(room);
+          if (own.opened.has(room) === off) continue;
+          if (off) own.opened.add(room);
+          else own.opened.delete(room);
+          // Under the roof lies the real room; it is built when it is first looked into.
+          if (off && !bays.has(room) && !cargoRooms(own.structure!).has(room)) {
+            const bay = createStationRoom(
+              scene,
+              near,
+              own.structure!,
+              room,
+              pieces!,
+              own.materials!,
+              true,
+            );
+            if (bay) {
+              bays.set(room, bay);
+              tiltRoom(built.tilt, bay, own.materials!);
             }
-            bays.get(room)?.node.setEnabled(!!open?.has(room));
-            root.computeWorldMatrix(true);
-            changed = turned = true;
           }
-        if (turned) {
-          built.light(open);
-          built.print.lift(open);
+          // The roof dissolves over the room, and its number with it.
+          own.roofs.show(
+            room,
+            {
+              far: {
+                set visibility(left: number) {
+                  roof.visibility = left;
+                  print.show(room, left);
+                },
+                setEnabled(shown: boolean) {
+                  roof.setEnabled(shown);
+                  print.show(room, shown ? roof.visibility : 0);
+                },
+              },
+              near: (shown) => bays.get(room)?.node.setEnabled(shown),
+            },
+            off,
+            // Only now: building the room may have taken a while.
+            performance.now(),
+          );
+          root.computeWorldMatrix(true);
+          changed = turned = true;
         }
+        if (own.roofs.step(known ? performance.now() : Infinity))
+          changed = true;
+        if (turned) built.light(open);
         if (built.print.sync()) changed = true;
         if (built.tilt.update(lean, performance.now())) changed = true;
         if (own.fade?.(performance.now())) changed = true;

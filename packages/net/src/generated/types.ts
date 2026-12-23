@@ -308,6 +308,32 @@ export const CharacterCreationReceipt = __t.object("CharacterCreationReceipt", {
 });
 export type CharacterCreationReceipt = __Infer<typeof CharacterCreationReceipt>;
 
+export const CharacterCurrency = __t.object("CharacterCurrency", {
+  id: __t.string(),
+  characterId: __t.string(),
+  currency: __t.string(),
+  balance: __t.u64(),
+  earned: __t.u64(),
+  revision: __t.u64(),
+  updatedMicros: __t.i64(),
+});
+export type CharacterCurrency = __Infer<typeof CharacterCurrency>;
+
+export const CharacterJob = __t.object("CharacterJob", {
+  id: __t.string(),
+  characterId: __t.string(),
+  jobId: __t.string(),
+  stationId: __t.string(),
+  systemId: __t.string(),
+  route: __t.array(__t.f64()),
+  pointsDone: __t.u32(),
+  state: __t.string(),
+  takenMicros: __t.i64(),
+  updatedMicros: __t.i64(),
+  paidCount: __t.u32(),
+});
+export type CharacterJob = __Infer<typeof CharacterJob>;
+
 export const CharacterPastPay = __t.object("CharacterPastPay", {
   characterId: __t.string(),
   pastJson: __t.string(),
@@ -1415,6 +1441,19 @@ export const CrewStanceReading = __t.object("CrewStanceReading", {
 });
 export type CrewStanceReading = __Infer<typeof CrewStanceReading>;
 
+export const CurrencyChange = __t.object("CurrencyChange", {
+  id: __t.string(),
+  characterId: __t.string(),
+  currency: __t.string(),
+  delta: __t.i64(),
+  balance: __t.u64(),
+  reason: __t.string(),
+  ref: __t.string(),
+  operationId: __t.string(),
+  createdMicros: __t.i64(),
+});
+export type CurrencyChange = __Infer<typeof CurrencyChange>;
+
 export const CurrentInteriorCrew = __t.object("CurrentInteriorCrew", {});
 export type CurrentInteriorCrew = __Infer<typeof CurrentInteriorCrew>;
 
@@ -2467,6 +2506,28 @@ export type OwnConstructionTraversalLinks = __Infer<typeof OwnConstructionTraver
 export const OwnConstructionTraversals = __t.object("OwnConstructionTraversals", {});
 export type OwnConstructionTraversals = __Infer<typeof OwnConstructionTraversals>;
 
+export const OwnCurrencies = __t.object("OwnCurrencies", {});
+export type OwnCurrencies = __Infer<typeof OwnCurrencies>;
+
+export const OwnCurrency = __t.object("OwnCurrency", {
+  currency: __t.string(),
+  balance: __t.u64(),
+  earned: __t.u64(),
+});
+export type OwnCurrency = __Infer<typeof OwnCurrency>;
+
+export const OwnCurrencyChange = __t.object("OwnCurrencyChange", {
+  id: __t.string(),
+  currency: __t.string(),
+  delta: __t.i64(),
+  reason: __t.string(),
+  createdMicros: __t.i64(),
+});
+export type OwnCurrencyChange = __Infer<typeof OwnCurrencyChange>;
+
+export const OwnCurrencyChanges = __t.object("OwnCurrencyChanges", {});
+export type OwnCurrencyChanges = __Infer<typeof OwnCurrencyChanges>;
+
 export const OwnDockedBoardingRequests = __t.object("OwnDockedBoardingRequests", {});
 export type OwnDockedBoardingRequests = __Infer<typeof OwnDockedBoardingRequests>;
 
@@ -2546,6 +2607,22 @@ export type OwnItemEffects = __Infer<typeof OwnItemEffects>;
 
 export const OwnItemRolls = __t.object("OwnItemRolls", {});
 export type OwnItemRolls = __Infer<typeof OwnItemRolls>;
+
+export const OwnJob = __t.object("OwnJob", {
+  jobId: __t.string(),
+  stationId: __t.string(),
+  systemId: __t.string(),
+  state: __t.string(),
+  pointsDone: __t.u32(),
+  points: __t.u32(),
+  x: __t.f64(),
+  y: __t.f64(),
+  readyMicros: __t.i64(),
+});
+export type OwnJob = __Infer<typeof OwnJob>;
+
+export const OwnJobs = __t.object("OwnJobs", {});
+export type OwnJobs = __Infer<typeof OwnJobs>;
 
 export const OwnMapShips = __t.object("OwnMapShips", {});
 export type OwnMapShips = __Infer<typeof OwnMapShips>;

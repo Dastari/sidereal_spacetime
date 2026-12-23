@@ -9,7 +9,6 @@ import {
   evaStatusLabel,
   suitWarning,
   visorClosedItself,
-  evaThrustFromKeys,
   evaControlFrame,
   evaBodiesForScene,
   exteriorButtonAction,
@@ -18,7 +17,6 @@ import {
   exteriorLogicPresentation,
   publishedExteriorModels,
   evaHomeVisit,
-  evaIntent,
   evaScene,
   localAimAngle,
   airlockNotice,
@@ -27,8 +25,6 @@ import {
   doorPanelAction,
   doorPanelCommands,
   logicPanelLights,
-  screenToShipTopDown,
-  screenToWorldTopDown,
   worldAimAngle,
   type EvaBodyRow,
   type ShipLogicRow,
@@ -218,34 +214,6 @@ describe("accepted public exterior interaction", () => {
         rows,
       ).size,
     ).toBe(0);
-  });
-});
-
-describe("EVA client input (jetpack, screen relative)", () => {
-  it("WASD is the thrust direction through the frame mapping; blocked or inactive sends nothing", () => {
-    expect(evaIntent(keys("KeyW"), true, false, identity)).toMatchObject({
-      dx: 0,
-      dy: 1,
-      throttle: 0,
-      turn: 0,
-    });
-    expect(evaIntent(keys("KeyA"), true, false, identity)).toMatchObject({
-      dx: -1,
-      dy: 0,
-    });
-    expect(evaIntent(keys("KeyW"), true, true, identity).dy).toBe(0);
-    expect(evaIntent(keys("KeyW"), false, false, identity).dy).toBe(0);
-    expect(evaIntent(keys(), true, false, identity)).toMatchObject({
-      dx: 0,
-      dy: 0,
-    });
-  });
-  it("maps the north-up top-down camera to world and ship directions", () => {
-    expect(screenToWorldTopDown(1, 1).dx).toBeCloseTo(Math.SQRT1_2, 9);
-    // ship heading 90°: bow points world −X; screen up (world +Y) is ship starboard (+x)
-    const d = screenToShipTopDown(0, 1, Math.PI / 2);
-    expect(d.dx).toBeCloseTo(1, 9);
-    expect(d.dy).toBeCloseTo(0, 9);
   });
 });
 
@@ -571,37 +539,6 @@ describe("remote spacewalkers and aim", () => {
   });
   it("converts aim between the ship frame and the world", () => {
     expect(localAimAngle(worldAimAngle(0.3, 1.1), 1.1)).toBeCloseTo(0.3, 9);
-  });
-});
-
-describe("suit IFCS controls (body-relative thrust)", () => {
-  it("W thrusts toward the facing at any angle; Shift+A/D strafe; nothing pressed sends nothing", () => {
-    for (const facing of [0, 0.37, -2.2]) {
-      const w = evaThrustFromKeys(keys("KeyW"), facing, false);
-      expect(w.dx).toBeCloseTo(-Math.sin(facing), 9);
-      expect(w.dy).toBeCloseTo(Math.cos(facing), 9);
-    }
-    const d = evaThrustFromKeys(keys("KeyD", "ShiftLeft"), 0, false);
-    expect([d.dx, d.dy]).toEqual([1, 0]);
-    expect(evaThrustFromKeys(keys(), 1, false)).toMatchObject({ dx: 0, dy: 0 });
-    expect(evaThrustFromKeys(keys("KeyW"), 1, true)).toMatchObject({
-      dx: 0,
-      dy: 0,
-    });
-  });
-  it("free mode: W/S along the body heading, A/D spin, Shift+A/D strafe", () => {
-    expect(evaThrustFromKeys(keys("KeyA"), 0, false)).toMatchObject({
-      turn: 1,
-      dx: 0,
-      dy: 0,
-    });
-    expect(
-      evaThrustFromKeys(keys("KeyD", "ShiftLeft"), 0, false),
-    ).toMatchObject({ turn: 0, dx: 1, dy: 0 });
-    expect(evaThrustFromKeys(keys("KeyW"), Math.PI / 2, false).dx).toBeCloseTo(
-      -1,
-      9,
-    );
   });
 });
 

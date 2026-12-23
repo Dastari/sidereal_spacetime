@@ -9,6 +9,31 @@ export interface HatchCue {
   dx: number;
   dy: number;
   status: string;
+  /** Metres from the floating player. */
+  distance?: number;
+}
+const shut = (row: HatchCue) =>
+  row.status === "Locked" || row.status === "Blocked";
+
+/** Which way to turn or fly when no hatch that opens is on the screen: from its
+ * middle, in screen pixels, to the nearest one. */
+export function hatchOffScreen(
+  rows: readonly HatchCue[],
+  scale: number,
+  width: number,
+  height: number,
+) {
+  let nearest: { dx: number; dy: number; distance: number } | undefined;
+  for (const row of rows) {
+    if (shut(row)) continue;
+    const dx = row.x / scale - width / 2,
+      dy = row.y / scale - height / 2;
+    if (Math.abs(dx) <= width / 2 && Math.abs(dy) <= height / 2) return;
+    const distance = row.distance ?? 0;
+    if (distance > 0 && (!nearest || distance < nearest.distance))
+      nearest = { dx, dy, distance };
+  }
+  return nearest;
 }
 
 /** CSS pixels from the live camera. Positive Y points down the HUD. */
@@ -61,12 +86,11 @@ export function drawHatchGuidance(
     const layout = hatchLayout(row, ui.scale, ui.width, ui.height);
     if (!layout) continue;
     const { x, y, dx, dy, gap } = layout;
-    const colour =
-      row.status === "Locked" || row.status === "Blocked"
-        ? uiTheme.colors.signalRed
-        : row.status.startsWith("Open")
-          ? uiTheme.colors.signalGreen
-          : uiTheme.colors.signalYellow;
+    const colour = shut(row)
+      ? uiTheme.colors.signalRed
+      : row.status.startsWith("Open")
+        ? uiTheme.colors.signalGreen
+        : uiTheme.colors.signalYellow;
     c.save();
     c.translate(x, y);
     c.rotate(Math.atan2(dy, dx));

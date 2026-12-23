@@ -12,6 +12,8 @@ export type ConnectionStatus = "connecting" | "ready" | "offline";
 export type ConnectionStatusOptions = {
   /** Terminal auth/identity failure: stop retrying until fresh credentials arrive. */
   terminal?: boolean;
+  /** The token that the server accepted last, for the connection that follows. */
+  token?: string;
 };
 type Status = ConnectionStatus;
 /** Replace a socket on token change or transport failure, never on a ticket timer.
@@ -95,6 +97,8 @@ export function createConnectionSession<T extends { disconnect(): void }>(
             if (options?.terminal) {
               terminate(error);
             } else {
+              if (auth && options?.token)
+                auth = { ...auth, token: options.token };
               onStatus("connecting", error ?? "Reconnecting to your account…");
               if (!pending) schedule(0);
             }

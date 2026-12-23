@@ -70,6 +70,8 @@ import {
   FED_WREN_R8_PIN,
   FED_WREN_R9_PIN,
   PREFAB_UPGRADE_SOURCES,
+  RJ_MARAUDER_PIN,
+  RJ_MARAUDER_R4_PIN,
   WREN_SUIT_LOCKER_SOCKET,
   type PinnedPrefabShip,
 } from "./prefab-ship-pins";
@@ -331,6 +333,7 @@ test("upgrade table lists classify wiped per-ship tables once; the rest refuse",
 
   expect(PREFAB_UPGRADE_SOURCES).toEqual([
     FED_BASTION_R4_PIN,
+    RJ_MARAUDER_R4_PIN,
     FED_WAYFARER_R1_PIN,
     FED_WAYFARER_R2_PIN,
     FED_WREN_R2_PIN,
@@ -1437,6 +1440,94 @@ test(
       motion.y,
       motion.heading,
     ]);
+  },
+);
+
+test(
+  "Marauder r4 upgrades to working hatches and keeps what is on board (#527)",
+  HEAVY,
+  () => {
+    clearConstructionCollisionCache();
+    const f = fixture(120_000);
+    f.as(OWNER);
+    const characterId = onboardNewCharacter(f.ctx, "Marauder qualification");
+    f.as(SHIP_OPERATOR);
+    const source = structuredClone(
+      trustedPrefabTemplate(RJ_MARAUDER_PIN.prefabId).prefab,
+    );
+    source.revision = 4;
+    delete source.logic;
+    source.edges.find((e) => e.id === "d-cargo")!.type = "door.standard";
+    const plate = source.volumes.find((v) => v.id === "plate-s")!;
+    Object.assign(
+      plate,
+      volume(
+        "plate-s",
+        "plate",
+        "wing",
+        polygonTiles([
+          [6, -2],
+          [10, -2],
+          [12, 0],
+          [6, 0],
+        ]),
+      ),
+    );
+    const catalog = prefabComponentCatalogFor(
+      RJ_MARAUDER_R4_PIN.catalogRevision,
+    );
+    const template = trustedPrefabTemplateFor(source, catalog);
+    expect(template.snapshot.sha256).toBe(RJ_MARAUDER_R4_PIN.blueprintSha256);
+    const { shipId } = installPrefabShip(
+      f.ctx,
+      f.db.character.id.find(characterId),
+      { prefabId: source.id, pose: { kind: "berth" } },
+      { template },
+    );
+    expect(shipPrefabBinding(f.ctx.db, shipId)!.logic).toBeNull();
+    for (const socket of prefabCargoSockets(source, 0, catalog, {}))
+      issueEmptySocketStorage(f.ctx, shipId, socket.key, socket.designId);
+    const inventory = heldInventory(f, shipId);
+    const args = upgradeArgs(shipId, RJ_MARAUDER_R4_PIN, {
+      operationId: "marauder-r5-dryrun",
+      dryRun: true,
+      targetPrefabId: source.id,
+      expectedTargetBlueprintSha256: RJ_MARAUDER_PIN.blueprintSha256,
+    });
+    upgradePrefabShip(f.ctx, args);
+    const summary = JSON.parse(
+      f.db.shipOperatorOperation.operationId.find(args.operationId).summaryJson,
+    );
+    expect(summary.refusals).toEqual([]);
+    upgradePrefabShip(f.ctx, {
+      ...args,
+      dryRun: false,
+      operationId: "marauder-r5-apply",
+      fromDryRunOperationId: args.operationId,
+    });
+    expect(heldInventory(f, shipId)).toEqual(inventory);
+    expect(f.db.constructionInstance.id.find(shipId)).toMatchObject({
+      revision: 2n,
+      blueprintSha256: RJ_MARAUDER_PIN.blueprintSha256,
+    });
+    // The hold is a lock now: a button shuts its inner door and opens the hull.
+    const binding = shipPrefabBinding(f.ctx.db, shipId)!;
+    expect(openExteriorDoors(f.ctx.db, binding).size).toBe(0);
+    const panel = binding.logic!.panels.find(
+      (p) => p.deviceId === "cargo-inside",
+    )!;
+    f.as(OWNER);
+    f.db.character.id.update({
+      ...f.db.character.id.find(characterId),
+      shipId,
+      connected: true,
+      localX: panel.front[0],
+      localY: panel.front[1],
+    });
+    pressShipButton(f.ctx, { shipId, deviceId: panel.deviceId }, () => false);
+    f.ctx.timestamp.microsSinceUnixEpoch += 3_000_000n;
+    stepShipLogic(f.ctx);
+    expect([...openExteriorDoors(f.ctx.db, binding)]).toEqual(["cargo-door"]);
   },
 );
 

@@ -14,7 +14,8 @@ import { bindGameSessionProof } from "./game-session-proof";
 export const SIDEREAL_RECONNECT_OPTIONS: Readonly<AutomaticReconnectOptions> =
   Object.freeze({
     minDelayMs: 1_000,
-    maxDelayMs: 15_000,
+    // Somebody is looking at "Reconnecting…" for all of it.
+    maxDelayMs: 5_000,
   });
 
 export const RECONNECTING_MESSAGE = "Reconnecting to your account…";
@@ -191,6 +192,11 @@ export interface ReconnectLifecycleOptions<
   onTransportLost?: (connection: C, willReconnect: boolean) => void;
   /** Called synchronously inside `onAutomaticReconnect` before SDK subscription replay when proof is required. */
   onPrepareProofReconnect?: (connection: C) => void;
+  /** With proof: once the server answers again, hand over to a new connection
+   * ("offline" with the accepted token) instead of filling this one again. This
+   * one would lose all its rows until the proof is through; as it is, they stay
+   * until the new connection has its own. */
+  replaceOnReconnect?: boolean;
   /** Called after initial connect (and after proof-gated reconnect) once session proof has succeeded. */
   onSessionEstablished: (
     connection: C,
@@ -225,6 +231,7 @@ export function buildReconnectingConnection<
     onStatus,
     onTransportLost,
     onPrepareProofReconnect,
+    replaceOnReconnect,
     onSessionEstablished,
     onReplayedReconnect,
     onDispose,
@@ -416,7 +423,13 @@ export function buildReconnectingConnection<
         return;
       }
       if (auth && token) activeToken = token;
-      if (requireProof) {
+      if (requireProof && replaceOnReconnect) {
+        onStatus("offline", RECONNECTING_MESSAGE, {
+          token: activeToken ?? token,
+        });
+        // Before the SDK replays: an unproven replay empties the rows.
+        connection.disconnect();
+      } else if (requireProof) {
         // Unregister prior subscriptions synchronously while SDK #preparingReplay
         // is true so no unauthenticated SubscribeBatch runs before proof binds.
         onPrepareProofReconnect?.(connection);
