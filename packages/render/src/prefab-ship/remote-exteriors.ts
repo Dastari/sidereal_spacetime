@@ -550,6 +550,8 @@ export interface RemoteShipExteriorsOptions {
   /** Single-view gameplay. Keep the size-only policy for multi-view and export scenes. */
   viewDependentDetail?: boolean;
   onError?: (error: unknown) => void;
+  /** Every ship is about to go: the viewer's place in the world is a new one. */
+  onLeave?: () => void;
 }
 
 /**
@@ -811,6 +813,7 @@ export function createRemoteShipExteriors(
     if (disposed) return;
     const snapshot = store.getSnapshot();
     if (snapshot.epoch !== epoch) {
+      if (entries.size) options.onLeave?.();
       clear();
       epoch = snapshot.epoch;
       reconciledDescriptions = undefined;
