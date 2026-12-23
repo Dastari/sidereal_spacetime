@@ -166,7 +166,6 @@ export const PLACED_SHOP_PIECES: Readonly<Record<string, Placed>> = {
   "rack.gun": {
     kind: "rack",
     size: [2, 0.4, 2.4],
-    // The kit has six narrow sockets. A long gun at its real size takes two.
     slots: [-0.608, 0, 0.608].map((x) =>
       slot(x, -0.1, 0.7, [0.58, 1.5, 0.22], { hold: "upright" }),
     ),

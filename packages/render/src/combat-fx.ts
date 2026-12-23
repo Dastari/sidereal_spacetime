@@ -279,7 +279,7 @@ export function createCombatFx(
           holder.dispose();
         },
       };
-      void createVoxelItemVisual(scene, holder, item.id, { study: true })
+      void createVoxelItemVisual(scene, holder, item.id)
         .then((visual) => {
           if (cancelled) return visual.dispose();
           node = visual.root;

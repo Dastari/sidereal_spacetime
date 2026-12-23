@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { kitFixture } from "./kit/test-fixture";
 import {
   drawStationLiftPanel,
+  drawStationStaffButton,
   stationLiftPanelHeight,
   stationLiftStatus,
   stationWayNotice,
@@ -62,6 +63,33 @@ it("lets a rider choose the deck they left while the cabin moves", () => {
   expect(choose.mock.calls).toEqual([[3]]);
 });
 
+it("lets staff lock a door and close a gate, and undo it", () => {
+  const set = vi.fn();
+  let control = { kind: "door" as "door" | "gate", id: "d", shut: false };
+  kit.ui.draw = () =>
+    drawStationStaffButton(
+      kit.ui,
+      { x: 20, y: 20, w: 170, h: 40 },
+      control,
+      set,
+    );
+  const label = () => {
+    kit.paint();
+    return kit.find(`station-staff-${control.kind}-d`).a11y?.label;
+  };
+  expect(label()).toBe("Lock door");
+  kit.click("station-staff-door-d");
+  expect(set).toHaveBeenLastCalledWith(control, true);
+  control = { ...control, shut: true };
+  expect(label()).toBe("Unlock door");
+  kit.click("station-staff-door-d");
+  expect(set).toHaveBeenLastCalledWith(control, false);
+  control = { kind: "gate", id: "d", shut: false };
+  expect(label()).toBe("Close gate");
+  control = { ...control, shut: true };
+  expect(label()).toBe("Open gate");
+});
+
 it("says what the lift is doing", () => {
   expect(stationLiftStatus(state)).toBe("Deck 3");
   expect(stationLiftStatus({ ...state, phase: "closing" })).toBe(
@@ -82,4 +110,24 @@ it("tells a refused person why, also for a reason it does not know", () => {
   expect(
     stationWayNotice({ kind: "gate", reasons: ["constructor"] }).text,
   ).toBe("Not allowed");
+});
+
+it("shows a lift without power as dark, and says what to do instead", () => {
+  const choose = vi.fn();
+  kit.ui.draw = () => {
+    drawStationLiftPanel(kit.ui, area, { ...state, dead: true }, choose);
+  };
+  kit.paint();
+  kit.click("station-lift-west-1");
+  expect(choose).not.toHaveBeenCalled();
+  expect(stationLiftStatus({ ...state, dead: true })).toBe("No power");
+  expect(stationWayNotice({ kind: "no-power", way: "lift" }).text).toBe(
+    "Use the stairs",
+  );
+  expect(stationWayNotice({ kind: "no-power", way: "airlock" }).text).toContain(
+    "other door",
+  );
+  expect(stationWayNotice({ kind: "no-power", way: "door" }).text).toContain(
+    "crank",
+  );
 });

@@ -95,7 +95,6 @@ export async function createArenaCrew(
   const left = !mannequin && crew.joints.get("prop.L");
   const flashlight = left
     ? await createVoxelItemVisual(scene, left, "flashlight", {
-        study: true,
         // The authored cylinder runs along +Y. Turn its lens away from the belt.
         localRotation: Quaternion.RotationYawPitchRoll(0, -0.5, 0.63),
       }).catch((error: unknown) => {

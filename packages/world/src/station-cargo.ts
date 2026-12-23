@@ -24,6 +24,7 @@ import {
   cargoContainerSpec,
   cargoFootprintForRotation,
   findStackedCargoAbove,
+  findStackedCargoBelow,
   projectCargoFootprintToShipLocal,
   validateCargoDeckPlacement,
   validateCargoGridPlacement,
@@ -72,7 +73,7 @@ import {
   type ShipPrefabBinding,
 } from "./ship-logic";
 import { berthClaimOf, type BerthClaim } from "./station-berths";
-import { stationPowered } from "./station-hooks";
+import { stationPowered } from "./station-power";
 import { stationKnownTo } from "./station-plan-host";
 import { stationStructureFor } from "./station-plans";
 import { stationPeople, stationPlace, stationSight } from "./station-visit";
@@ -898,6 +899,8 @@ function tryStart(
       // Those that already fly are out of the way, though their places are kept.
       frame = deckCollisionWithoutCrates(ctx, shipId, crate.deckId, [
         containerId,
+        // The crates it stands on are below it, not in its way.
+        ...findStackedCargoBelow(containerId, aboard),
         ...[...db.stationBeamJob.by_ship.filter(shipId)].map(
           (job) => job.containerId,
         ),
