@@ -1,5 +1,6 @@
 import { crewPublicAssets } from "../../scripts/crew-public-assets";
 import { listGameFiles } from "../../scripts/game-files";
+import { leanCatalogues } from "../../scripts/lean-catalogues";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
@@ -28,6 +29,7 @@ export default defineConfig({
   plugins: [
     react(),
     crewPublicAssets(),
+    leanCatalogues(),
     listGameFiles([
       "/apps/client/src/game-root.ts",
       "/packages/render/src/index.ts",

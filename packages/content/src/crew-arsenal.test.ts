@@ -9,7 +9,12 @@ import {
   ARSENAL_WEARABLES,
   arsenalPackUrl,
 } from "./crew-arsenal";
-import { CREW_STUDY, crewStudyEquipment, crewStudyUrl } from "./crew-study";
+import {
+  CREW_STUDY,
+  crewStudyEquipment,
+  crewStudyUrl,
+  type PinnedStudyFile,
+} from "./crew-study";
 import { crewWardrobeItem, evaRating, evaSuitCheck } from "./crew-wardrobe";
 import { GEAR_SETS } from "./gear-sets";
 import { INVENTORY_DEFINITIONS } from "./inventory";
@@ -41,7 +46,7 @@ it("ships every pack that a catalogue names, unchanged", () => {
           ),
         );
         expect(createHash("sha256").update(pack).digest("hex")).toBe(
-          file.sha256,
+          (file as PinnedStudyFile).sha256,
         );
       }
     }
