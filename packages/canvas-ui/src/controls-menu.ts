@@ -21,6 +21,7 @@ export const CONTROL_GROUPS: readonly {
       ["KeyC", "Crouch, or stand up. Aiming stands up too"],
       ["Space", "Climb over cover and low furniture. Faster in a sprint"],
       ["KeyE", "Use, cycle an airlock, take or leave a seat"],
+      ["KeyX", "Sit on a bed, or lie down on a bench"],
       ["LMB", "Fire at the cursor"],
       ["KeyR", "Reload"],
       ["1–5", "Action bar"],

@@ -11,7 +11,7 @@ import {
   CREW_STUDY_SEATED_PELVIS_REAR_M,
   CREW_STUDY_PILOT_CHAIR,
 } from "@sidereal/content/crew-study";
-import { prefabBedSeats, prefabSofaSeats } from "@sidereal/sim/prefab-seats";
+import { prefabSeats } from "@sidereal/sim/prefab-seats";
 import { stationBedSide, stationSeatAt } from "@sidereal/sim/station-seats";
 import type { CompiledStation } from "@sidereal/sim/station-structure";
 import { seatHasPackRoom } from "@sidereal/content/seating";
@@ -73,6 +73,7 @@ export function stationSeatPresentation(
       behind: -(spec.front ?? 0),
       backrest: !seatHasPackRoom(spec),
       rest: spec.rest,
+      under: spec.under,
     },
     facing,
   );
@@ -95,8 +96,7 @@ type CachedChair = {
 type CachedSeatEntry = {
   catalog: PrefabComponentCatalog;
   furnishings: FurnishingOverrides | undefined;
-  beds: ReturnType<typeof prefabBedSeats>;
-  sofas: ReturnType<typeof prefabSofaSeats>;
+  seats: ReturnType<typeof prefabSeats>;
   chairs: CachedChair[];
 };
 
@@ -119,7 +119,6 @@ function seatLayoutFor(ship: {
     entries = [];
     seatLayoutCache.set(ship.doc, entries);
   }
-  const beds = prefabBedSeats(ship.doc, ship.catalog, ship.furnishings);
   const chairs: CachedChair[] = [];
   if (!ship.doc.authoredGameplay) {
     // Reuse dressShip output if another furnishing variant of the same (doc, catalog) is cached.
@@ -172,8 +171,7 @@ function seatLayoutFor(ship: {
   const created: CachedSeatEntry = {
     catalog: ship.catalog,
     furnishings: ship.furnishings,
-    beds,
-    sofas: prefabSofaSeats(ship.doc, ship.catalog, ship.furnishings),
+    seats: prefabSeats(ship.doc, ship.catalog, ship.furnishings),
     chairs,
   };
   if (entries.length >= 8) entries.shift();
@@ -196,18 +194,18 @@ export function prefabSeatPresentation(
 ): SeatPresentation | undefined {
   if (!ship) return undefined;
   const cached = seatLayoutFor(ship);
-  const bed = cached.beds.find(
-    (bed) => Math.hypot(bed.seatX - x, bed.seatY - y) < 1e-4,
+  const seat = cached.seats.find(
+    (place) => Math.hypot(place.seatX - x, place.seatY - y) < 1e-4,
   );
-  if (bed?.lie) {
-    const { lie } = bed;
+  if (seat?.lie) {
+    const { lie } = seat;
     // Left of the way the feet point, or right of it.
     const left =
       -Math.cos(lie.facing) * (x - lie.x) - Math.sin(lie.facing) * (y - lie.y);
     return using(
       {
         kind: "bed",
-        height: bed.supportHeight,
+        height: seat.supportHeight,
         edge: lie.edge,
         side: left < 0 ? -1 : 1,
       },
@@ -215,18 +213,16 @@ export function prefabSeatPresentation(
       lie,
     );
   }
-  const sofa = cached.sofas.find(
-    (place) => Math.hypot(place.seatX - x, place.seatY - y) < 1e-4,
-  );
-  if (sofa?.sofa)
+  if (seat?.sofa)
     return using(
       {
         kind: "bench",
-        height: Math.min(sofa.supportHeight - CUSHION_GIVES_M, SOFT_SEAT_M),
-        behind: -sofa.sofa.front,
-        backrest: !seatHasPackRoom(sofa.sofa),
+        height: Math.min(seat.supportHeight - CUSHION_GIVES_M, SOFT_SEAT_M),
+        behind: -seat.sofa.front,
+        backrest: !seatHasPackRoom(seat.sofa),
+        under: seat.sofa.under,
       },
-      sofa.facing,
+      seat.facing,
     );
   // Legacy authored Wayfarer has its own integrated command station, not this native chair.
   if (ship.doc.authoredGameplay) return undefined;

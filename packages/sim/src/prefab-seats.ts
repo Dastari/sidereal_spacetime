@@ -44,8 +44,11 @@ export interface PrefabSeatDefinition {
   /** A bed is lain on: the middle of the body, which way its feet point, and how
    * far from there the edge is that one gets in over. */
   lie?: { x: number; y: number; facing: number; edge: number };
-  /** A sofa is sat on: from the place to its front edge and to its backrest. */
-  sofa?: { front: number; back: number };
+  /** A sofa is sat on: from the place to its front edge and to its backrest. So is the edge of a
+   * bed, bent forward where there is a bunk above. */
+  sofa?: { front: number; back: number; under?: boolean };
+  /** Placements that need a cushion of this one: never taken together. */
+  shares?: readonly string[];
 }
 /** Way of looking for a direction in ship metres: 0 is fore, counter-clockwise. */
 const facingOf = (x: number, y: number) => Math.atan2(-x, y);
@@ -204,6 +207,56 @@ export function prefabBedSeats(
     ];
   });
 }
+/** Along the bed from its middle, and from its edge to the hips. */
+const EDGE_PLACES = [
+    ["edge-1", -0.42],
+    ["edge-2", 0.42],
+  ] as const,
+  EDGE_FRONT = 0.17,
+  STAND_APART = 0.31;
+/** Two places to sit on the free edge of every bed; whoever lies there takes both. The bed keeps
+ * the id it had, for lying. */
+export function prefabBedEdgeSeats(
+  beds: readonly PrefabSeatDefinition[],
+): PrefabSeatDefinition[] {
+  return beds.flatMap((bed) => {
+    const { lie } = bed;
+    if (!lie) return [];
+    const along = [-Math.sin(lie.facing), Math.cos(lie.facing)] as const,
+      // Out of the bed: across its length, to where one comes from.
+      left = [-along[1], along[0]] as const,
+      side =
+        left[0] * (bed.approachX - bed.x) + left[1] * (bed.approachY - bed.y) <
+        0
+          ? -1
+          : 1,
+      out = lie.edge - EDGE_FRONT;
+    return EDGE_PLACES.map(([place, by]) => {
+      const x = bed.x + left[0] * side * out + along[0] * by,
+        y = bed.y + left[1] * side * out + along[1] * by;
+      return {
+        ...bed,
+        placementId: `${bed.placementId}:${place}`,
+        x,
+        y,
+        seatX: x,
+        seatY: y,
+        // Side by side, so that both can get up, and near the middle, away from what
+        // stands at either end.
+        approachX: bed.approachX + along[0] * Math.sign(by) * STAND_APART,
+        approachY: bed.approachY + along[1] * Math.sign(by) * STAND_APART,
+        facing: facingOf(left[0] * side, left[1] * side),
+        lie: undefined,
+        sofa: {
+          front: EDGE_FRONT,
+          back: 1,
+          under: !/medical|single/i.test(bed.name + bed.placementId),
+        },
+        shares: [bed.placementId],
+      };
+    });
+  });
+}
 const SOFA = "shipyard.equipment.lounge-sofa";
 /** Places on the two sofa models, in metres of the model: it looks to +Y. */
 const SOFA_PLACES = {
@@ -322,8 +375,21 @@ export function prefabSeatsOfDocument(
   if (!binding?.catalog) return [];
   const doc = readShipPrefab(binding.document),
     catalog = prefabComponentCatalogFor(binding.catalog);
+  return prefabSeats(doc, catalog, furnishings);
+}
+/** Every place to sit or lie on in a ship. */
+export function prefabSeats(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  furnishings: FurnishingOverrides = {},
+): PrefabSeatDefinition[] {
+  const beds = prefabBedSeats(doc, catalog, furnishings);
   return [
-    ...prefabBedSeats(doc, catalog, furnishings),
+    ...beds.map((bed) => ({
+      ...bed,
+      shares: EDGE_PLACES.map(([place]) => `${bed.placementId}:${place}`),
+    })),
+    ...prefabBedEdgeSeats(beds),
     ...prefabSofaSeats(doc, catalog, furnishings),
   ];
 }

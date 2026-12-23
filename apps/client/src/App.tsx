@@ -200,7 +200,11 @@ import {
 import { interiorScopeFor } from "./interior-scope";
 import { prefabSeatPresentation } from "./seated-presentation";
 import { stancesOf } from "./crew-stance";
-import { seatOnStation, stationSeatAction } from "./station-seat";
+import {
+  seatOnStation,
+  shipSeatChoice,
+  stationSeatAction,
+} from "./station-seat";
 import {
   STATION_THING_PREFIX,
   STATION_USE,
@@ -1346,7 +1350,7 @@ export default function App({
       row.reachable &&
       (!row.occupied || row.seatedByYou),
   );
-  const nearestInteraction = interactions
+  const usable = interactions
     .filter(
       (row) =>
         row.reachable &&
@@ -1357,11 +1361,17 @@ export default function App({
       (a, b) =>
         Math.hypot(a.localX - actor!.localX, a.localY - actor!.localY) -
         Math.hypot(b.localX - actor!.localX, b.localY - actor!.localY),
-    )[0];
+    );
+  const { first: nearestInteraction, other: otherSeat } = shipSeatChoice(
+    selectedInteraction ?? usable[0],
+    usable,
+  );
   const contextObject =
     couch ??
     (!seated && !nearbyButton?.cycle
-      ? (selectedInteraction ?? (!nearStation ? nearestInteraction : undefined))
+      ? selectedInteraction || !nearStation
+        ? nearestInteraction
+        : undefined
       : undefined);
   // Ship cargo roots are only projected while the server finds the actor within reach of
   // their qualified approach point, so a visible root is an openable crate (E / Interact).
@@ -1527,6 +1537,19 @@ export default function App({
               (mapKiosk
                 ? "Station map"
                 : (stationWay?.label ?? stationSeat?.label)));
+  // The other way to use what the key offers: to sit on a bed, to lie on a bench.
+  const otherWay =
+    constructionSeat || seated
+      ? undefined
+      : contextObject
+        ? otherSeat &&
+          contextObject === nearestInteraction &&
+          interactionPrompt === interactionLabel(contextObject)
+          ? { row: otherSeat, label: interactionLabel(otherSeat) }
+          : undefined
+        : stationSeat && interactionPrompt === stationSeat.label
+          ? stationSeat.other
+          : undefined;
   // The legacy stock-ship inspection catalog (hull/cargo/equipment manifests,
   // wayfarer.json) belongs to the retired Wayfarer assets that the game client
   // no longer delivers, so it is never fetched.
@@ -2475,6 +2498,7 @@ export default function App({
                   : [],
               ),
     interactionPrompt: assignment.notice ? undefined : interactionPrompt,
+    otherPrompt: assignment.notice ? undefined : otherWay?.label,
     vaultPrompt:
       vaultHere && !assignment.notice && !seated && !constructionSeat,
     stationLift: onStationWays ? stationWays?.lift : undefined,
@@ -2586,6 +2610,7 @@ export default function App({
     stationUse: stationDetails?.use,
     stationFixture,
     stationSeat,
+    otherWay,
     storageId: reachableStorage?.id,
     shopHere: shopHere?.panel,
     evaAction,
@@ -2602,6 +2627,7 @@ export default function App({
     stationUse: stationDetails?.use,
     stationFixture,
     stationSeat,
+    otherWay,
     canDeck: acceptedInterior && installedSceneKey.current === sceneKey,
     outsideView,
     actor,
@@ -3245,6 +3271,13 @@ export default function App({
     else if (live.current.stationSeat && current)
       useSeat(live.current.stationSeat.objectId, "sit");
   };
+  const useOtherWay = () => {
+    const other = live.current.otherWay;
+    if (!other || !connection.current || !live.current.actor?.connected) return;
+    if ("row" in other)
+      objectCommand(interactionAction(other.row), other.row.placementId);
+    else useSeat(other.objectId, "sit");
+  };
   const issuedKit = useRef("");
   useEffect(() => {
     if (
@@ -3361,6 +3394,7 @@ export default function App({
                     review: () => sharedEntryActions.current.review(),
                   },
                   interact,
+                  interactOther: useOtherWay,
                   vault,
                   combat: () => setCombatEnabled((v) => !v),
                   targetFrames: (tracks) => view.current?.targetFrames(tracks),
@@ -5107,6 +5141,11 @@ export default function App({
       if (e.code === "KeyC" && afoot) {
         e.preventDefault();
         if (!e.repeat) crouch(!live.current.crouched);
+        return;
+      }
+      if (e.code === "KeyX" && afoot && live.current.otherWay) {
+        e.preventDefault();
+        if (!e.repeat) useOtherWay();
         return;
       }
       if (e.code === "KeyX" && !e.repeat && live.current.evaPhase) {

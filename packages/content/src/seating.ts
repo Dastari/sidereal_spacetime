@@ -12,7 +12,7 @@ export type SeatPlace = [
   faceDeg: number,
   heightM?: number,
 ];
-export interface SeatSpec {
+export interface SeatPose {
   name: string;
   pose: "sit" | "lie";
   /** Top of the cushion or mattress above the floor, metres. */
@@ -28,9 +28,32 @@ export interface SeatSpec {
   /** From the middle of the lying body to that edge. */
   edge?: number;
   places: SeatPlace[];
+  /** For each place the cushions it takes, by number. Two places with one cushion in common are
+   * never taken at once. Without it every place has its own. */
+  cushions?: number[][];
+  /** Something is close above, as an upper bunk: one sits bent forward. */
+  under?: true;
   /** Round, without a back: one sits towards the counter that is near it. */
   turns?: true;
 }
+/** Where and how many can sit or lie on a piece. */
+export interface SeatSpec extends SeatPose {
+  /** The other way to use the same cushions: sitting on a bed, lying on a bench. Its places are
+   * given for the side to +X and are at the side that one gets in over. */
+  also?: SeatPose;
+  /** Why a bed has no places to sit. */
+  lyingOnly?: string;
+}
+/** Whether two places of a piece need the same cushion. */
+export const seatsShareCushion = (
+  a: SeatPose,
+  i: number,
+  b: SeatPose,
+  j: number,
+) =>
+  a === b && i === j
+    ? false
+    : !!a.cushions?.[i]?.some((cushion) => b.cushions?.[j]?.includes(cushion));
 
 export const SEATING_STANDARD = { sit: file.sit, lie: file.lie } as unknown as {
   sit: {
@@ -67,7 +90,7 @@ export const seatHasPackRoom = (seat: Pick<SeatSpec, "front" | "back">) =>
   (seatDepth(seat) ?? Infinity) >= SEATING_STANDARD.sit.frontToBackrestWithPack;
 
 /** What keeps the common pose from fitting this piece. Empty when it fits. */
-export function seatProblems(seat: SeatSpec): string[] {
+export function seatProblems(seat: SeatPose): string[] {
   const { sit, lie } = SEATING_STANDARD,
     out: string[] = [];
   for (const height of new Set(
@@ -85,5 +108,23 @@ export function seatProblems(seat: SeatSpec): string[] {
   const depth = seatDepth(seat);
   if (seat.pose === "sit" && depth !== undefined && depth < sit.frontToBackrest)
     out.push(`the backrest is ${depth.toFixed(2)} m behind the front edge`);
+  return out;
+}
+/** What is missing in the places a piece declares. Empty when it is complete. */
+export function seatPlaceProblems(seat: SeatSpec): string[] {
+  const { also } = seat;
+  if (!seat.places.length) return ["no places"];
+  if (!also)
+    return seat.pose === "lie" && !seat.lyingOnly
+      ? ["a bed without places to sit, and without a reason (lyingOnly)"]
+      : [];
+  const out: string[] = [];
+  for (const pose of [seat, also])
+    if (pose.cushions?.length !== pose.places.length)
+      out.push(`${pose.name}: every place names its cushions`);
+  const lying = seat.pose === "lie" ? seat : also;
+  if (also.pose === seat.pose) out.push("both ways are the same pose");
+  if (lying.cushions?.some((taken) => taken.length < 2))
+    out.push("a lying body takes two cushions");
   return out;
 }

@@ -880,6 +880,29 @@ test("climbing over is offered above the key prompt, or in its place", () => {
   expect(show({ vaultPrompt: false })("vault")).toBeUndefined();
 });
 
+test("the other way to use a bed stands between its prompt and climbing over", () => {
+  const interactOther = vi.fn();
+  const { ui, game, actions, draw, state } = hud();
+  const show = (next: Partial<GameUIState>) => {
+    game.update({ ...state, ...next }, { ...actions, interactOther });
+    draw();
+    return (id: string) => ui.hits.find((h) => h.id === id);
+  };
+  const all = show({
+    interactionPrompt: "Lie down in crew bunk",
+    otherPrompt: "Sit on crew bunk",
+    vaultPrompt: true,
+  });
+  const [lie, sit, over] = ["station", "other", "vault"].map(
+    (id) => all(id)!.rect,
+  );
+  expect(sit.y + sit.h).toBeLessThanOrEqual(lie.y);
+  expect(over.y + over.h).toBeLessThanOrEqual(sit.y);
+  all("other")!.action!();
+  expect(interactOther).toHaveBeenCalledOnce();
+  expect(show({ interactionPrompt: "Sit" })("other")).toBeUndefined();
+});
+
 test("airlock timer repaints only on tenths, leaves E in charge and hides with menu", () => {
   const now = vi.spyOn(Date, "now").mockReturnValue(1000);
   try {
