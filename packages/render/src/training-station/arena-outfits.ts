@@ -12,6 +12,7 @@ import {
 } from "@sidereal/content/crew-study-equipment";
 import {
   CREW_WARDROBE_KITS,
+  isVisoredHelmet,
   LEGACY_CREW_WARDROBE,
   WARDROBE_DEFINITION_PREFIX,
 } from "@sidereal/content/crew-wardrobe";
@@ -78,7 +79,7 @@ const ARSENAL_GROUPS: Readonly<Record<string, string>> = {
   "arsenal-security-r001": "Common Watch",
   "arsenal-covert-r001": "Carbon gear",
 };
-/** "Drifter", "Garrison beret", or "Drifter neck" for a piece that is a set of its own. */
+/** "Drifter", or "Garrison beret" for a piece that is a set of its own. */
 const setName = (set: string, family: string) =>
   capital(set.startsWith(family + "_") ? set.split(".")[0] : family).replaceAll(
     "_",
@@ -122,19 +123,30 @@ export const arenaOutfits: readonly Choice[] = [
     );
   }),
   ...roles.filter((id) => id !== "marine").map(role),
-  ...ARSENAL_CATALOGUES.flatMap(({ parts, revision }) =>
-    [...new Set(Object.values(parts).map((part) => part.set))].map((set) => {
-      const part = Object.values(parts).find((part) => part.set === set)!;
-      const id = `arsenal-${set.replaceAll(".", "-")}`;
-      return kit(
-        ARSENAL_GROUPS[revision] ?? "New armour",
-        id,
-        part.issue
-          ? setName(set, part.family)
-          : `${setName(set, part.family)} · ${arsenalMark(part) ?? capital(part.quality)}`,
-        ARSENAL_KITS[id],
-      );
-    }),
+  ...ARSENAL_CATALOGUES.flatMap(({ parts, revision }, i) =>
+    // A later catalogue may hold single remodelled pieces of an earlier set.
+    [...new Set(Object.values(parts).map((part) => part.set))]
+      .filter(
+        (set) =>
+          !ARSENAL_CATALOGUES.slice(0, i).some((earlier) =>
+            Object.values(earlier.parts).some((part) => part.set === set),
+          ),
+      )
+      .map((set) => {
+        const part = Object.values(parts).find((part) => part.set === set)!;
+        const id = `arsenal-${set.replaceAll(".", "-")}`;
+        return kit(
+          // The list is long, so the best sets have a heading of their own.
+          part.quality === "legendary"
+            ? "Legendary armour"
+            : (ARSENAL_GROUPS[revision] ?? "New armour"),
+          id,
+          part.issue
+            ? setName(set, part.family)
+            : `${setName(set, part.family)} · ${arsenalMark(part) ?? capital(part.quality)}`,
+          ARSENAL_KITS[id],
+        );
+      }),
   ),
   ...LEGACY_CREW_WARDROBE.filter(
     (item) => item.slot === "uniform" && !item.set,
@@ -173,3 +185,7 @@ export function arenaOutfit(
 ): CharacterPreviewAppearance {
   return arenaOutfits.find((choice) => choice.id === id)?.gear ?? original;
 }
+
+/** Whether the helmet of an outfit has a visor that opens. */
+export const hasVisor = (gear: CharacterPreviewAppearance) =>
+  isVisoredHelmet(gear.equippedComponents?.helmet);

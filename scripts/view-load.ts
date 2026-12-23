@@ -163,7 +163,7 @@ function park(shipId: string, x: number, y: number) {
     "--yes",
     "--no-config",
     database,
-    `UPDATE ship_world_motion SET x = ${x}, y = ${y}, vx = 0, vy = 0, omega = 0 WHERE ship_id = '${shipId}'`,
+    `UPDATE ship_world_motion SET x = ${x}, y = ${y}, vx = 0, vy = 0, omega = 0, motion_id = 0 WHERE ship_id = '${shipId}'`,
   ]);
 }
 const motionOf = (p: Player) =>

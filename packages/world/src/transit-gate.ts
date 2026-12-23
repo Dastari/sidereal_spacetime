@@ -75,6 +75,7 @@ import type {
   transitGateState,
   transitGateStructure,
 } from "./transit-gate-tables";
+import { shipMotionOf } from "./ship-motion";
 export { visibleTransitGateProjection } from "./transit-gate-tables";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -454,7 +455,7 @@ function lockShipVelocityDuringTransit(
   pilotCharacterId: string,
 ): void {
   clearPilotAndShipInputs(ctx, pilotCharacterId, shipId);
-  const motion = ctx.db.shipWorldMotion.shipId.find(shipId);
+  const motion = shipMotionOf(ctx.db, shipId);
   if (motion && (motion.vx !== 0 || motion.vy !== 0 || motion.omega !== 0)) {
     saveShipMotion(ctx.db, {
       ...motion,
@@ -510,7 +511,7 @@ function commitShipArrival(
   event: Extract<TransitGateEvent, { kind: "arrival_commit" }>,
   pilotCharacterId: string,
 ): void {
-  const motion = ctx.db.shipWorldMotion.shipId.find(event.shipId);
+  const motion = shipMotionOf(ctx.db, event.shipId);
   if (motion) {
     const destX = structure.destinationX;
     const destY = structure.destinationY;
@@ -1300,7 +1301,7 @@ export function requestShipTransit(
     fail("Ship must be in the transit gate's star system");
   }
 
-  const motion = ctx.db.shipWorldMotion.shipId.find(args.shipId);
+  const motion = shipMotionOf(ctx.db, args.shipId);
   if (!motion || motion.systemId !== structure.systemId) {
     fail("Ship world motion in the transit gate's star system is required");
   }
@@ -1551,7 +1552,7 @@ export function stepTransitGatesTick(ctx: Context): number {
     let shipPresent: boolean | undefined;
     let shipAligned: boolean | undefined;
     if (isPreCommitPhase(stateRow.phase) && stateRow.activeShipId) {
-      const motion = ctx.db.shipWorldMotion.shipId.find(stateRow.activeShipId);
+      const motion = shipMotionOf(ctx.db, stateRow.activeShipId);
       const docked = isShipActivelyDocked(ctx.db, stateRow.activeShipId);
       if (!motion || motion.systemId !== structure.systemId || docked) {
         shipPresent = false;

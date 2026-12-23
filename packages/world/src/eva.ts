@@ -110,6 +110,7 @@ import {
   clearOutgoingEvaTethers,
   stepEvaTethers,
 } from "./eva-tether";
+import { shipMotionOf, shipMotionsAt, type ShipMotionRow } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -117,9 +118,7 @@ type Db = Context["db"];
 type CharacterRow = NonNullable<ReturnType<Db["character"]["id"]["find"]>>;
 type EvaRow = NonNullable<ReturnType<Db["evaBody"]["characterId"]["find"]>>;
 type SuitRow = NonNullable<ReturnType<Db["evaSuit"]["characterId"]["find"]>>;
-type MotionRow = NonNullable<
-  ReturnType<Db["shipWorldMotion"]["shipId"]["find"]>
->;
+type MotionRow = ShipMotionRow;
 
 /** Input older than this is stale (the walking rule). */
 const INPUT_FRESH_MICROS = 300_000n;
@@ -160,7 +159,7 @@ function nearbyShips(db: Db, systemId: string, x: number, y: number) {
   const found: { motion: MotionRow; model: EvaShipModel }[] = [];
   let examined = 0;
   for (const cell of neighboringSpatialCells(spatialCell({ x, y })))
-    for (const motion of db.shipWorldMotion.by_cell.filter([
+    for (const motion of shipMotionsAt(db, [
       systemId,
       BigInt(cell.cellX),
       BigInt(cell.cellY),
@@ -194,7 +193,7 @@ export function ownedDeckAccess(
     ship = ctx.db.ship.id.find(shipId),
     binding = ctx.db.gameShipAccess.shipId.find(shipId),
     admission = ctx.db.worldAdmission.characterId.find(actor.id),
-    motion = ctx.db.shipWorldMotion.shipId.find(shipId),
+    motion = shipMotionOf(ctx.db, shipId),
     deck = binding && ctx.db.constructionDeck.id.find(binding.deckId);
   if (
     !instance ||
@@ -249,7 +248,7 @@ export function passengerDeckAccess(
     ship = ctx.db.ship.id.find(shipId),
     flightBinding = ctx.db.constructionFlightBinding.shipId.find(shipId),
     admission = ctx.db.worldAdmission.characterId.find(actor.id),
-    motion = ctx.db.shipWorldMotion.shipId.find(shipId);
+    motion = shipMotionOf(ctx.db, shipId);
   if (
     !instance ||
     !ship ||
@@ -333,7 +332,7 @@ function dockedDeckAccess(
   if (!shipsActivelyDocked(ctx.db, actor.shipId, shipId)) return;
   const instance = ctx.db.constructionInstance.id.find(shipId);
   const flightBinding = ctx.db.constructionFlightBinding.shipId.find(shipId);
-  const motion = ctx.db.shipWorldMotion.shipId.find(shipId);
+  const motion = shipMotionOf(ctx.db, shipId);
   if (!instance || !flightBinding || !motion) return;
   const deck = ctx.db.constructionDeck.id.find(flightBinding.deckId);
   if (!deck || deck.instanceId !== instance.id) return;
@@ -895,9 +894,7 @@ export function evaStranded(
   // Legacy suits without a recorded balance still default to a full tank.
   const suit = db.evaSuit.characterId.find(actor.id);
   if (suit?.propellantKg === 0) return true;
-  const own = actor.shipId
-    ? db.shipWorldMotion.shipId.find(actor.shipId)
-    : undefined;
+  const own = actor.shipId ? shipMotionOf(db, actor.shipId) : undefined;
   return (
     !own ||
     own.systemId !== body.systemId ||
@@ -997,7 +994,7 @@ export function tryStepOut(
     [command.dx, command.dy],
     open,
   );
-  const motion = ctx.db.shipWorldMotion.shipId.find(actor.shipId);
+  const motion = shipMotionOf(ctx.db, actor.shipId);
   if (!entry || !motion) return false;
   // A station holds the ship here: onto its floor, or stay aboard.
   const ashore = tryStepAshore(ctx, actor, entry);
@@ -1321,7 +1318,7 @@ export function commitAboard(
     revision: (existing?.revision ?? 0n) + 1n,
   };
   const admission = ctx.db.worldAdmission.characterId.find(actor.id);
-  const motion = ctx.db.shipWorldMotion.shipId.find(shipId);
+  const motion = shipMotionOf(ctx.db, shipId);
   if (!admission || !motion || motion.systemId !== admission.systemId)
     throw Error("Boarding admission changed");
   const nextAdmissionRevision = admission.revision + 1n;
@@ -1716,7 +1713,7 @@ function stepLocal(
   tick: bigint,
 ) {
   const shipId = body.anchorShipId;
-  const motion = ctx.db.shipWorldMotion.shipId.find(shipId);
+  const motion = shipMotionOf(ctx.db, shipId);
   const model = motion && evaModelFor(ctx.db, shipId);
   if (!motion || !model || motion.systemId !== body.systemId) {
     // The ship went away: float free where the body was, with its last velocity.

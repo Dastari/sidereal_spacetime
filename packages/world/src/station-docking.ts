@@ -86,15 +86,14 @@ import {
 import { shipMayLeaveCargoBay } from "./station-cargo";
 import { stationStructureFor } from "./station-plans";
 import { stationPeople } from "./station-visit";
+import { shipMotionOf, shipMotionsIn, type ShipMotionRow } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 type Host = NonNullable<
   ReturnType<Context["db"]["stationPlanHost"]["stationId"]["find"]>
 >;
-type Motion = NonNullable<
-  ReturnType<Context["db"]["shipWorldMotion"]["shipId"]["find"]>
->;
+type Motion = ShipMotionRow;
 type Actor = NonNullable<ReturnType<Context["db"]["character"]["id"]["find"]>>;
 
 /** Claims looked at in one world step. */
@@ -128,7 +127,7 @@ function pilotOf(ctx: Context) {
     )
   )
     throw new SenderError("Take the pilot seat first");
-  const motion = ctx.db.shipWorldMotion.shipId.find(actor.shipId);
+  const motion = shipMotionOf(ctx.db, actor.shipId);
   const binding = shipPrefabBinding(ctx.db, actor.shipId);
   if (!motion || !binding) throw new SenderError("This ship cannot dock here");
   return { actor, shipId: actor.shipId, motion, binding };
@@ -240,7 +239,7 @@ function obstructed(
 ) {
   const [x, y] = stationToWorld(poseOf(host), [fit.pose.x, fit.pose.y]);
   let seen = 0;
-  for (const other of ctx.db.shipWorldMotion.by_system.filter(host.systemId)) {
+  for (const other of shipMotionsIn(ctx.db, host.systemId)) {
     if (++seen > 128) break;
     if (other.shipId === shipId) continue;
     const distance = Math.hypot(other.x - x, other.y - y);
@@ -528,7 +527,7 @@ export function stepStationBerths(ctx: Context) {
   for (const claim of claims) {
     const host = ctx.db.stationPlanHost.stationId.find(claim.stationId);
     const plan = host && planOf(ctx.db, host);
-    const motion = ctx.db.shipWorldMotion.shipId.find(claim.shipId);
+    const motion = shipMotionOf(ctx.db, claim.shipId);
     const binding = shipPrefabBinding(ctx.db, claim.shipId);
     if (!plan || !motion || !binding || motion.systemId !== host.systemId) {
       ctx.db.stationBerthClaim.shipId.delete(claim.shipId);

@@ -56,6 +56,7 @@ async function subscribeArena(p: StationPlayer, wait: Wait) {
       tables.visibleCombatActions,
       tables.ownInventoryState,
       tables.ownInventoryItems,
+      tables.ownInventoryContainers,
       tables.ownTestItems,
     ]);
   await wait(() => ready, p.name + " reads the arena");
@@ -330,29 +331,69 @@ export async function arenaSmoke(
       crate = [...crates.values()].find(
         (c) => c.entries[0]!.group === "weapon",
       )!,
-      take = () =>
+      take = (from = crate, entry = from.entries[0]!) =>
         p.c.reducers.takeFromArmoury({
-          crateId: crate.id,
-          entryId: crate.entries[0]!.id,
+          crateId: from.id,
+          entryId: entry.id,
           expectedRevision: [...p.c.db.ownInventoryState.iter()][0]!.revision,
           operationId: crypto.randomUUID(),
         });
     await assert.rejects(take(), "far from the case");
-    const spot = fixtureSide(crate, 100, 28),
-      off = Math.hypot(100 - spot.x, 28 - spot.y) || 1;
-    put(
-      p.actor().id,
-      spot.x + (100 - spot.x) / off,
-      spot.y + (28 - spot.y) / off,
-    );
-    await wait(
-      () => Math.hypot(p.at()[0] - spot.x, p.at()[1] - spot.y) < 1.5,
-      "at the crate",
-    );
+    const go = async (to: typeof crate) => {
+      const spot = fixtureSide(to, 100, 28),
+        off = Math.hypot(100 - spot.x, 28 - spot.y) || 1;
+      put(
+        p.actor().id,
+        spot.x + (100 - spot.x) / off,
+        spot.y + (28 - spot.y) / off,
+      );
+      await wait(
+        () => Math.hypot(p.at()[0] - spot.x, p.at()[1] - spot.y) < 1.5,
+        "at the crate",
+      );
+    };
+    await go(crate);
+    const gun = items().find((i) => i.equipmentSlot === "hand")!.id;
     await take();
     await wait(() => p.c.db.ownTestItems.count() === 1n, "a test copy");
-    const copy = [...p.c.db.ownTestItems.iter()][0]!.itemId;
-    assert(items().some((i) => i.id === copy));
+    const copy = [...p.c.db.ownTestItems.iter()][0]!.itemId,
+      at = (id: string) => items().find((i) => i.id === id);
+    // It is in the hands, and the own gun is in the worn pack or the pockets.
+    await wait(() => at(copy)?.equipmentSlot === "hand", "copy in the hands");
+    const box = [...p.c.db.ownInventoryContainers.iter()].find(
+      (c) => c.id === at(gun)!.containerId,
+    );
+    assert(
+      box &&
+        (!box.parentItemId || at(box.parentItemId)?.equipmentSlot === "back"),
+      "the own gun is where the player looks for it",
+    );
+
+    // A suit changes places with the clothes worn, two after each other.
+    const worn = () =>
+        items()
+          .filter((i) => i.equipmentSlot && i.equipmentSlot !== "hand")
+          .map((i) => i.id)
+          .sort(),
+      dressed = worn(),
+      suits = [...crates.values()]
+        .flatMap((c) => c.entries.map((entry) => ({ c, entry })))
+        .filter(({ entry }) => entry.group !== "weapon" && !!entry.items[1])
+        .slice(0, 2);
+    assert(dressed.length > 0 && suits.length === 2);
+    for (const { c, entry } of suits) {
+      await go(c);
+      await take(c, entry);
+      await wait(
+        () =>
+          entry.items.every((definitionId) =>
+            items().some(
+              (i) => i.definitionId === definitionId && i.equipmentSlot,
+            ),
+          ),
+        entry.name + " is worn",
+      );
+    }
 
     put(p.actor().id, 110, 47.5);
     await wait(() => !!boardOf(p)?.usable, "console in reach");
@@ -374,6 +415,7 @@ export async function arenaSmoke(
     await wait(() => p.actor().shipId === home, "home");
     await wait(() => p.c.db.ownTestItems.count() === 0n, "copy given back");
     assert(!items().some((i) => i.id === copy), "no test copy goes home");
+    assert.deepEqual(worn(), dressed, "in the own clothes again");
     assert.equal(items().length, own, "own things stay");
     return { tookFrom: crate.id, dronesHit: true, copyStayed: false };
   } finally {
