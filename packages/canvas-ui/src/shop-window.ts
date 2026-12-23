@@ -31,6 +31,7 @@ import {
   buyBlock,
   creditText,
   drawShopFront,
+  drawShopNotice,
   iconPainter,
   type ShopActions,
   type ShopGood,
@@ -446,14 +447,14 @@ export function createShopWindow(
     // A phone held sideways: every row counts, so two of them share one.
     const low = r.h < 360 && r.w >= 560;
     const front = { x: r.x, y: r.y, w: r.w, h: low ? 44 : 52 };
-    drawShopFront(
+    const frontH = drawShopFront(
       ui,
       front,
       view,
       "shop",
       view.allowance ? actions.allowance : undefined,
     );
-    let y = front.y + front.h + 8;
+    let y = front.y + frontH + 8;
     const modes = { x: r.x, y, w: Math.min(r.w, 230), h: control };
     drawTabs(ui, "shop-mode", modes, {
       variant: "pill",
@@ -475,14 +476,13 @@ export function createShopWindow(
     });
     y += control + 10;
     if (view.notice) {
-      const x = low ? r.x : modes.x + modes.w + 14;
-      const top = low ? y : modes.y + (control - 15) / 2;
-      drawText(ui, view.notice.text, x, top, {
-        size: 15,
-        color: view.notice.tone === "success" ? palette.green : palette.red,
-        width: Math.max(0, r.x + r.w - x),
-      });
-      if (low) y += 22;
+      const x = modes.x + modes.w + 14;
+      y += drawShopNotice(
+        ui,
+        view.notice,
+        low ? undefined : { ...modes, x, w: r.x + r.w - x },
+        { x: r.x, y, w: r.w },
+      );
     }
     const body = { x: r.x, y, w: r.w, h: r.y + r.h - y };
     const panel = wide ? 344 : r.w;

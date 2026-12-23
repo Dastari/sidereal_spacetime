@@ -160,6 +160,23 @@ export const pages: readonly KitPage[] = [
     () => ({ w: 360, h: 620 }),
     full("general"),
   ),
+  // The longest sign, the button for test credits and its message, on a phone.
+  page(
+    "phone",
+    "Full shop, phone",
+    () => ({ w: 386, h: 700 }),
+    (ui) => {
+      const { view, actions } = sampleShop(ui, "weapons");
+      return createShopWindow(
+        () => ({
+          ...view(),
+          allowance: true,
+          notice: { text: "Test credits received", tone: "success" },
+        }),
+        actions,
+      ).paint;
+    },
+  ),
   page(
     "kiosk",
     "Kiosk",

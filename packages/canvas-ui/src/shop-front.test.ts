@@ -1,0 +1,151 @@
+import { STATION_SHOPS } from "@sidereal/content/station-shops";
+import { afterEach, expect, it, vi } from "vitest";
+import { kitFixture } from "./kit/test-fixture";
+import { sampleShop } from "./shop-gallery";
+import { createKioskWindow } from "./shop-kiosk";
+import type { ShopView } from "./shop-parts";
+import { createShopWindow } from "./shop-window";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+interface Box {
+  text: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+/** Phones held upright and sideways, and a desktop. */
+const SIZES = [
+  [320, 568],
+  [360, 640],
+  [390, 844],
+  [430, 932],
+  [568, 320],
+  [640, 360],
+  [844, 390],
+  [1280, 720],
+] as const;
+const DONE = "Test credits received";
+
+/** Draws one shop for a finger and gives back every text with its place. Letters are taken a little
+ * wider than they are, and grow with the size, unlike in the plain fixture. */
+function draw(
+  shopId: string,
+  [width, height]: readonly [number, number],
+  patch: Partial<ShopView> = {},
+) {
+  const f = kitFixture(width, height);
+  vi.stubGlobal("Image", class {});
+  const texts: Box[] = [];
+  const c = f.ui.ctx;
+  const sizeOf = () => Number(/([\d.]+)px/.exec(c.font)?.[1] ?? 14);
+  const spacing = () => parseFloat(c.letterSpacing) || 0;
+  c.letterSpacing = "0px";
+  const stack: [string, string][] = [];
+  c.save = () => void stack.push([c.letterSpacing, c.font]);
+  c.restore = () => {
+    const last = stack.pop();
+    if (last) [c.letterSpacing, c.font] = last;
+  };
+  c.measureText = ((t: string) => ({
+    width: t.length * (sizeOf() * 0.56 + spacing()),
+  })) as never;
+  c.fillText = (text: string, x: number, y: number) =>
+    void (
+      text &&
+      texts.push({ text, x, y, w: c.measureText(text).width, h: sizeOf() })
+    );
+  const sample = sampleShop(f.ui, shopId);
+  const view = (): ShopView => ({
+    ...sample.view(),
+    allowance: true,
+    notice: { text: DONE, tone: "success" },
+    ...patch,
+  });
+  const actions = { ...sample.actions, allowance: vi.fn() };
+  const window = shopId.startsWith("kiosk")
+    ? createKioskWindow(view, actions)
+    : createShopWindow(view, actions);
+  f.ui.draw = () => {
+    texts.length = 0;
+    window.draw(f.ui);
+  };
+  f.ui.pointerType = "touch";
+  f.paint();
+  return { ...f, texts, view: view(), actions };
+}
+const apart = (a: Omit<Box, "text">, b: Omit<Box, "text">) =>
+  a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+
+it.each(SIZES)("shows the whole sign and purse at %i by %i", (...size) => {
+  for (const { id } of STATION_SHOPS.filter((s) => s.service !== "freight"))
+    // A million does not go beside the longest sign on the very smallest phone.
+    for (const credits of size[0] < 360 ? [23_920] : [23_920, 1_234_567]) {
+      const at = `${id} ${credits}`;
+      const f = draw(id, size, { credits, balance: credits } as never);
+      const button = f.ui.hits.find((h) => h.id.endsWith("-allowance"));
+      const purse = f.texts.find((t) =>
+        t.text.includes(credits.toLocaleString("en-AU")),
+      )!;
+      expect(purse, at).toBeTruthy();
+      // The sign is one line, or two whole ones in the same row as the purse.
+      const words = f.view.sign.split(" ");
+      const lines = f.texts.filter(
+        (t) =>
+          Math.abs(t.y + t.h / 2 - purse.y - purse.h / 2) < 26 &&
+          f.view.sign.includes(t.text) &&
+          t.x < purse.x,
+      );
+      expect(
+        lines
+          .map((t) => t.text)
+          .join(" ")
+          .split(" "),
+        at,
+      ).toEqual(words);
+      for (const line of lines) {
+        expect(line.h, at).toBeGreaterThanOrEqual(12);
+        expect(apart(line, purse), at).toBe(true);
+        if (button) expect(apart(line, button.rect), at).toBe(true);
+        expect(line.x, at).toBeGreaterThanOrEqual(0);
+      }
+      expect(purse.x + purse.w, at).toBeLessThanOrEqual(size[0]);
+      if (!button) continue;
+      expect(apart(purse, button.rect), at).toBe(true);
+      expect(button.rect.h, at).toBeGreaterThanOrEqual(44);
+      // Nothing else to press lies under it.
+      for (const h of f.ui.hits)
+        if (
+          /^(shop|kiosk)-(?!allowance|surface|scroll|resize|title|drag)/.test(
+            h.id,
+          )
+        )
+          expect(apart(h.rect, button.rect), `${at} ${h.id}`).toBe(true);
+    }
+});
+
+it.each(SIZES)("shows the whole message at %i by %i", (...size) => {
+  for (const id of ["weapons", "kiosk-2"])
+    for (const text of [DONE, "Bought Rifle"]) {
+      const f = draw(id, size, { notice: { text, tone: "success" } });
+      const message = f.texts.find((t) => t.text === text);
+      expect(message, `${id} ${text}`).toBeTruthy();
+      expect(message!.x + message!.w).toBeLessThanOrEqual(size[0]);
+      for (const h of f.ui.hits)
+        if (/^(shop|kiosk)-(?!surface|scroll|resize|title|drag)/.test(h.id))
+          expect(apart(message!, h.rect), `${text} ${h.id}`).toBe(true);
+    }
+});
+
+it("puts a long message on two lines of a narrow phone", () => {
+  const text = "This item is bound to you, so no shop can buy it";
+  const f = draw("weapons", [360, 640], { notice: { text, tone: "danger" } });
+  const lines = f.texts.filter(
+    (t) => text.includes(t.text) && t.text.length > 4,
+  );
+  expect(lines.map((t) => t.text).join(" ")).toBe(text);
+});
