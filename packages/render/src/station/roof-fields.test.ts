@@ -2,13 +2,15 @@ import { expect, it } from "vitest";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { stationAirlocks } from "@sidereal/sim/station-airlock";
 import { shipBerths } from "@sidereal/sim/station-docking";
-import { stationCodeFields } from "./roof-fields";
+import { stationRoofPrints } from "@sidereal/sim/station-wall-signs";
+import { stationRoofFields } from "./roof-fields";
 
-it("knows the roof that carries each berth code", () => {
-  const fields = stationCodeFields(KEYSTONE_PLAN),
+it("knows the roof that carries each name and code", () => {
+  const fields = stationRoofFields(KEYSTONE_PLAN),
     codes =
       shipBerths(KEYSTONE_PLAN).filter(({ kind }) => kind !== "bay").length +
-      stationAirlocks(KEYSTONE_PLAN).length;
+      stationAirlocks(KEYSTONE_PLAN).length +
+      stationRoofPrints(KEYSTONE_PLAN).length;
   // A code beside the station would stand over nothing.
   expect(fields).toHaveLength(codes);
   for (const { room, at } of fields) {

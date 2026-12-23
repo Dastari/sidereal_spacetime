@@ -7,7 +7,6 @@ export type RoofClear = readonly [
   y0: number,
   x1: number,
   y1: number,
-  raised?: boolean,
 ];
 export interface KitRoofTile {
   id: string;
@@ -72,8 +71,7 @@ export function roofTiles(
   d: number,
   seed: number,
   bay = false,
-  /** Where letters are to be read from space: dark plates, no machines. Low
-   * ones, but for letters that stand well above the roof. */
+  /** Where letters are to be read from space: dark plates, no machines. */
   clear: readonly RoofClear[] = [],
 ): KitRoofTile[] {
   const random = kitRandom(seed),
@@ -86,25 +84,13 @@ export function roofTiles(
     return [
       { id: "roof.deck.4", x: 0, y: 0, z: 0, stretch: [w / 4, d / 4, 1] },
     ];
-  if (bay) {
-    const fit: [number, number, number] = [
-      (w - 2 * edge) / columns / 4,
-      (d - 2 * edge) / rows / 4,
-      1,
-    ];
-    for (let i = 0; i < columns; i++)
-      for (let j = 0; j < rows; j++)
-        out.push({
-          id: "roof.bay.4x4",
-          x: edge + i * 4 * fit[0],
-          y: edge + j * 4 * fit[1],
-          z: 0,
-          stretch: fit,
-        });
-    return out;
-  }
-  const x0 = (w - columns * 4) / 2,
-    y0 = (d - rows * 4) / 2,
+  // The plates of a hangar are stretched a little to fill it from lip to lip.
+  const fit = bay
+      ? [(w - 2 * edge) / columns / 4, (d - 2 * edge) / rows / 4]
+      : [1, 1],
+    [cw, cd] = [4 * fit[0]!, 4 * fit[1]!],
+    x0 = (w - columns * cw) / 2,
+    y0 = (d - rows * cd) / 2,
     used = new Set<number>(),
     free = (i: number, j: number, n: number, m: number) => {
       for (let a = 0; a < n; a++)
@@ -120,8 +106,8 @@ export function roofTiles(
         const at = (piece: string, x: number, y: number, z: number) =>
           out.push({
             id: piece,
-            x: x0 + i * 4 + x,
-            y: y0 + j * 4 + y,
+            x: x0 + i * cw + x,
+            y: y0 + j * cd + y,
             z,
             stretch: [1, 1, 1],
           });
@@ -132,27 +118,29 @@ export function roofTiles(
       } else
         out.push({
           id,
-          x: x0 + i * 4,
-          y: y0 + j * 4,
+          x: x0 + i * cw,
+          y: y0 + j * cd,
           z: 0,
-          stretch: [1, 1, 1],
+          stretch: [fit[0]!, fit[1]!, 1],
           ...(shade !== 1 && { shade }),
         });
       return true;
     };
-  for (const [a, b, c, e, raised] of clear) {
-    const from = (at: number, zero: number) =>
-        Math.max(0, Math.floor((at - zero) / 4 + 1e-6)),
-      to = (at: number, zero: number, most: number) =>
-        Math.min(most, Math.ceil((at - zero) / 4 - 1e-6)),
-      [i, j] = [from(a, x0), from(b, y0)],
-      [n, m] = [to(c, x0, columns) - i, to(e, y0, rows) - j];
+  for (const [a, b, c, e] of clear) {
+    const from = (at: number, cell: number) =>
+        Math.max(0, Math.floor(at / cell + 1e-6)),
+      to = (at: number, cell: number, most: number) =>
+        Math.min(most, Math.ceil(at / cell - 1e-6)),
+      [i, j] = [from(a - x0, cw), from(b - y0, cd)],
+      [n, m] = [to(c - x0, cw, columns) - i, to(e - y0, cd, rows) - j];
     if (n <= 0 || m <= 0) continue;
     // One dark pad under the letters, whatever the field round it is.
-    if (raised) fill([i, j, n, m], { theme: "calm", tone: "dark" });
-    else
-      for (let y = j; y < j + m; y++)
-        for (let x = i; x < i + n; x++) put("roof.bay.4x4", x, y);
+    fill([i, j, n, m], { theme: "calm", tone: "dark" });
+  }
+  if (bay) {
+    for (let j = 0; j < rows; j++)
+      for (let i = 0; i < columns; i++) put("roof.bay.4x4", i, j);
+    return out;
   }
   const across = divide(columns, random() < 0.5),
     up = divide(rows, random() < 0.5),

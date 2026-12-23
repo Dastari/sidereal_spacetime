@@ -89,6 +89,11 @@ import {
   coronaFragment,
 } from "./shaders";
 import { createBakedSky } from "./baked-sky";
+/** The sky behind everything. */
+export const SKY_URLS = {
+  nebula: "/assets/environment/veil-nebula-v1.png",
+  violet: "/assets/environment/orion-veil-v1.png",
+};
 export interface SpaceBodyState {
   id: string;
   kind: string;
@@ -213,14 +218,14 @@ export function createSpaceEnvironment(
     { ...options, lightDirection: light, manageGlowEnabled: false },
   );
   const nebula = new Texture(
-    "/assets/environment/veil-nebula-v1.png",
+    SKY_URLS.nebula,
     scene,
     false,
     false,
     Texture.NEAREST_SAMPLINGMODE,
   );
   const violet = new Texture(
-    "/assets/environment/orion-veil-v1.png",
+    SKY_URLS.violet,
     scene,
     false,
     false,

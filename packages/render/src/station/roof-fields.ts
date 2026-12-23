@@ -1,17 +1,19 @@
-/** Where the codes of berths and airlocks stand on the roofs. */
+/** Where something is written on the roofs: the codes of berths and airlocks,
+ * the numbers of the hangars and the name of the station. */
 import type { StationPlan, StationPoint } from "@sidereal/content/station-plan";
 import { stationAirlocks } from "@sidereal/sim/station-airlock";
 import { berthFrame, shipBerths } from "@sidereal/sim/station-docking";
 import { stationToWing } from "@sidereal/sim/station-structure";
+import { stationRoofPrints } from "@sidereal/sim/station-wall-signs";
 import type { StationRoofField } from "./exterior";
 
 /** As `createNumbers` in `station-docking` paints them: in from the wall, and
  * the square that holds the letters whichever way the wing is turned. */
 const CODE = { berth: [5.5, 6], airlock: [4, 5] } as const;
 
-export function stationCodeFields(plan: StationPlan): StationRoofField[] {
-  return [
-    // Hangars and cargo bays have their own calm roof, or none.
+export function stationRoofFields(plan: StationPlan): StationRoofField[] {
+  const codes = [
+    // Hangars have their number in print.
     ...shipBerths(plan)
       .filter(({ kind }) => kind !== "bay")
       .map((berth) => [berth, CODE.berth] as const),
@@ -33,15 +35,21 @@ export function stationCodeFields(plan: StationPlan): StationRoofField[] {
         (a, b) => b.room.deck + b.room.storeys - a.room.deck - a.room.storeys,
       )[0];
     return under
-      ? [
-          {
-            room: under.room.id,
-            at: under.at,
-            width: size,
-            depth: size,
-            raised: true,
-          },
-        ]
+      ? [{ room: under.room.id, at: under.at, width: size, depth: size }]
       : [];
   });
+  return [
+    ...codes,
+    ...stationRoofPrints(plan).map(({ kind, room, at, width, cap }) =>
+      kind === "name"
+        ? { room, at, width, depth: cap * 1.15 }
+        : // Slashes stand under the number.
+          {
+            room,
+            at: [at[0], at[1] - cap * 0.13] as StationPoint,
+            width,
+            depth: cap * 1.26,
+          },
+    ),
+  ];
 }

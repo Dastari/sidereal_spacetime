@@ -62,7 +62,7 @@ describe("roofs", () => {
   });
   it("keeps the plates under letters free of machines", () => {
     for (let seed = 0; seed < 20; seed++) {
-      const at = [22, 30, 28, 36, true] as const,
+      const at = [22, 30, 28, 36] as const,
         tiles = roofTiles(60, 40, seed, false, [at]),
         under = tiles.filter((tile) => {
           const [a, b, c, e] = cells(tile);
