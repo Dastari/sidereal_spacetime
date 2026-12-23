@@ -40,7 +40,7 @@ test("current admitted bed geometry supplies all four yaws and bounded support; 
     // Lying on the mattress, along the bed, and not at the place on its edge.
     expect(shown).toMatchObject({
       facing: bed.lie!.facing,
-      use: { kind: "bed", height: 0.375 },
+      use: { kind: "bed", height: 0.48 },
     });
     expect(shown.at).toMatchObject({ x: bed.lie!.x, y: bed.lie!.y });
     // Along the length of the bed, which turns with it.

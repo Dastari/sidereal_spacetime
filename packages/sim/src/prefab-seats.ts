@@ -49,8 +49,18 @@ export interface PrefabSeatDefinition {
 }
 /** Way of looking for a direction in ship metres: 0 is fore, counter-clockwise. */
 const facingOf = (x: number, y: number) => Math.atan2(-x, y);
-/** Beds are drawn with the pillow at +X and are got into from +Y (model metres). */
-const BED = { towardsHead: 0.08, edge: 0.4 };
+/** Every bed the fleet draws has its pillow at -X and is got into from +Y (model metres). Heights
+ * of the mattress above the deck as they are drawn: a bed is made smaller to fit its place. */
+const TOWARDS_HEAD = 0.08;
+const BEDS = {
+  /** A bunk of its own mount. */
+  mount: { height: 0.48, edge: 0.47 },
+  /** A bunk dressed into quarters. */
+  bunk: { height: 0.39, edge: 0.38 },
+  medical: { height: 0.49, edge: 0.48 },
+  wayfarerBunk: { height: 0.5, edge: 0.48 },
+  wayfarerSingle: { height: 0.53, edge: 0.53 },
+};
 const normals = {
   fore: [1, 0],
   aft: [-1, 0],
@@ -67,6 +77,8 @@ export function prefabBedSeats(
     return WAYFARER_BED_OBJECTS.filter((id) => !furnishings[id]?.deleted).map(
       (id) => {
         const o = WAYFARER_GAMEPLAY_OBJECTS.find((row) => row.object === id)!;
+        const drawn =
+          BEDS[id.includes("single") ? "wayfarerSingle" : "wayfarerBunk"];
         const cx = (o.min[0] + o.max[0]) / 2,
           cy = (o.min[1] + o.max[1]) / 2;
         const effective = effectiveWayfarerObjects(furnishings).find(
@@ -95,20 +107,20 @@ export function prefabBedSeats(
           approachY: approach[0],
           obstacleId: `prefab-socket:${id}`,
           facing: Math.PI / 2 + (furnishings[id]?.yaw ?? 0),
-          supportHeight: id.includes("single") ? 0.48 : 0.465,
+          supportHeight: drawn.height,
           lie: (() => {
             const yaw = furnishings[id]?.yaw ?? 0,
               [mx, my] = transformFurnishingPoint(
                 o,
-                [cx + BED.towardsHead, cy],
+                [cx - TOWARDS_HEAD, cy],
                 furnishings[id],
               );
-            // Plan +X is fore, so the feet point aft.
+            // Plan +X is fore, so the feet point fore.
             return {
               x: -my,
               y: mx,
-              facing: facingOf(Math.sin(yaw), -Math.cos(yaw)),
-              edge: BED.edge,
+              facing: facingOf(-Math.sin(yaw), Math.cos(yaw)),
+              edge: drawn.edge,
             };
           })(),
         };
@@ -125,6 +137,14 @@ export function prefabBedSeats(
       o.designId === "shipyard.equipment.medical-bed" ||
       def?.kind === "crew-bunk";
     if (!bed) return [];
+    const drawn =
+      BEDS[
+        o.designId?.endsWith("medical-bed")
+          ? "medical"
+          : o.designId
+            ? "bunk"
+            : "mount"
+      ];
     const cx = (o.min[0] + o.max[0]) / 2,
       cy = (o.min[1] + o.max[1]) / 2;
     const socket = sockets.find(
@@ -164,19 +184,19 @@ export function prefabBedSeats(
         approachY,
         obstacleId: `prefab-${o.id}`,
         facing: Math.atan2(n[1], n[0]),
-        supportHeight: o.designId?.endsWith("medical-bed") ? 0.5 : 0.375,
+        supportHeight: drawn.height,
         lie: (() => {
-          // Model +Y is the way out, so the pillow is a quarter turn to its right.
-          const head = [n[1], -n[0]] as const;
+          // Model +Y is the way out, so the pillow is a quarter turn to its left.
+          const head = [-n[1], n[0]] as const;
           const [mx, my] = toShip([
-            cx + head[0] * BED.towardsHead,
-            cy + head[1] * BED.towardsHead,
+            cx + head[0] * TOWARDS_HEAD,
+            cy + head[1] * TOWARDS_HEAD,
           ]);
           return {
             x: mx,
             y: my,
             facing: facingOf(head[1], -head[0]),
-            edge: BED.edge,
+            edge: drawn.edge,
           };
         })(),
       },

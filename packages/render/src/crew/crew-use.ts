@@ -34,6 +34,12 @@ const FAR = 2.6;
 /** From the feet to the middle of the body, and from its middle line to its back, metres. */
 const HALF_BODY = 0.74,
   BACK = 0.125;
+/** From the feet to the hips, sitting and lying; how far up the hips are when on the side. */
+const HIP_SITTING = 0.3,
+  HIP_LYING = 0.55,
+  ON_SIDE = 0.05;
+/** How far one leans forward on the edge of a bed, radians. */
+const DUCK = 0.45;
 /** A bed no higher than this is sat on with the feet on the floor. */
 const BEDSIDE = 0.7;
 /** Longest useful reach ahead of the body, metres. */
@@ -98,8 +104,9 @@ export function createCrewUse(root: TransformNode, visual: TransformNode) {
   const way = { x: 0, z: 0, yaw: 0 };
   const out = new Vector3(),
     upright = new Quaternion(),
-    flat = new Quaternion(),
     spin = new Quaternion();
+  const turnBy = (pitch: number, roll: number) =>
+    Quaternion.RotationYawPitchRollToRef(0, pitch, roll, spin);
   const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
   /** Where the body is shown now, to go on from there when it turns back half way. */
   const depart = () => {
@@ -181,11 +188,8 @@ export function createCrewUse(root: TransformNode, visual: TransformNode) {
       const bed = shown?.kind === "bed";
       lie = ease(lie, seat && bed && sit >= 1, LIE_S);
       sit = ease(sit, seat || lie > 0, SIT_S);
-      from.left = ease(
-        from.left,
-        false,
-        seat || lie === 0 ? SIT_S : SIT_S + LIE_S,
-      );
+      // Out of a bed it first comes up to the edge, and goes from there.
+      if (seat || lie === 0) from.left = ease(from.left, false, SIT_S);
       if (Vector3.DistanceSquared(from.at, root.position) > FAR * FAR)
         from.left = 0;
       before.at.copyFrom(root.position);
@@ -196,6 +200,7 @@ export function createCrewUse(root: TransformNode, visual: TransformNode) {
       if ((isSeat(shown) && sit > 0) || from.left > 0) {
         const w = smooth(sit);
         let yaw = 0;
+        const down = shown?.kind === "bed" ? lie : 0;
         out.setAll(0);
         way.x = way.z = way.yaw = 0;
         if (shown?.kind === "bench")
@@ -214,6 +219,31 @@ export function createCrewUse(root: TransformNode, visual: TransformNode) {
             -Math.cos(yaw) * ahead,
           );
         }
+        Quaternion.RotationYawPitchRollToRef(yaw, 0, 0, upright);
+        if (shown?.kind === "bed") {
+          // Over sideways to the pillow while still at the edge, and from the side onto the back
+          // further in: so the head stays below an upper bunk.
+          const over = smooth(down / 0.65),
+            turned = shown.side ? smooth((down - 0.35) / 0.65) : over;
+          // Sitting, it leans out from under that bunk.
+          turnBy(-DUCK * w * (1 - turned) ** 3, 0);
+          upright.multiplyToRef(spin, upright);
+          turnBy((over * Math.PI) / 2, 0);
+          spin.multiplyToRef(upright, upright);
+          turnBy(0, (-shown.side * turned * Math.PI) / 2);
+          spin.multiplyToRef(upright, upright);
+          // Those turns are about the hips, which take the shortest way.
+          const hips =
+            HIP_SITTING + (HIP_LYING - HIP_SITTING) * smooth(down * 3);
+          at.set(
+            out.x * (1 - turned),
+            (out.y + HIP_SITTING) * (1 - over) + (shown.height + BACK) * over,
+            out.z * (1 - turned) + (HIP_LYING - HALF_BODY) * over,
+          );
+          if (shown.side) at.y += ON_SIDE * over * (1 - turned);
+          out.set(0, -hips, 0).rotateByQuaternionToRef(upright, out);
+          out.addInPlace(at);
+        }
         if (from.left > 0) {
           // The rest of the way, turned into the frame of the body.
           const rest = smooth(from.left);
@@ -231,16 +261,8 @@ export function createCrewUse(root: TransformNode, visual: TransformNode) {
             out.y + at.y * rest,
             out.z * cw - out.x * sw + way.z,
           );
-          yaw += way.yaw;
-        }
-        Quaternion.RotationYawPitchRollToRef(yaw, 0, 0, upright);
-        if (shown?.kind === "bed" && lie > 0) {
-          const down = smooth(lie);
-          Quaternion.RotationYawPitchRollToRef(0, Math.PI / 2, 0, flat);
-          Quaternion.SlerpToRef(upright, flat, down, spin);
-          upright.copyFrom(spin);
-          at.set(0, shown.height + BACK, -HALF_BODY);
-          Vector3.LerpToRef(out, at, down, out);
+          Quaternion.RotationYawPitchRollToRef(way.yaw, 0, 0, spin);
+          spin.multiplyToRef(upright, upright);
         }
         visual.position.copyFrom(out);
         visual.rotationQuaternion ??= new Quaternion();

@@ -345,3 +345,18 @@ it("goes to its seat and back from it instead of jumping there", async () => {
   ).toBeLessThan(0.3);
   body.crew.dispose();
 }, 30000);
+
+it("keeps its head below the upper bunk on the way in and out", async () => {
+  const body = await standing();
+  const height = 0.48,
+    edge = 0.47;
+  const use = { kind: "bed", height, side: 1, edge } as const;
+  for (let i = 0; i < 260; i++) {
+    body.step(i < 130 ? { use } : {});
+    // On its feet it may stand where it stood: here that is inside of the bed.
+    if (i < 32 || i > 200) continue;
+    for (const p of body.skin(/^(head|hair)/))
+      if (p.x > -edge) expect(p.y - height).toBeLessThan(0.58);
+  }
+  body.crew.dispose();
+}, 60000);
