@@ -11,6 +11,7 @@ import {
   BATON,
   defineLegend,
   flightSeconds,
+  swingFeel,
   WEAPON_FEEL_IDS,
   type HitMaterial,
   type WeaponFeel,
@@ -18,6 +19,7 @@ import {
 } from "@sidereal/content/weapon-feel";
 import { createLocalLightBudget } from "../local-light-budget";
 import type { WeaponEvent } from "../weapon-events";
+import { packDirection, Shape } from "./batch";
 import { createCameraKick, MAX_KICK_M } from "./camera-kick";
 import {
   createDroneHits,
@@ -274,6 +276,26 @@ describe("the server's result", () => {
     ]);
     expect(heard.map((e) => e.kind)).toContain("charge");
     expect(heard.map((e) => e.kind)).not.toContain("casing");
+  });
+
+  it("gas leaves on both sides of any weapon that has vents or a cylinder", () => {
+    const pieces = (flash: object, base = "plasma.pistol") => {
+      const player = createFeelPlayer(scene, ship);
+      vi.spyOn(Math, "random").mockReturnValue(0.5);
+      player.shot(
+        shot(base, {
+          feel: defineLegend("legend.x", { base, over: { flash } }),
+        }),
+      );
+      const { core } = player.stats();
+      player.dispose();
+      return core;
+    };
+    const plain = pieces({ sideM: 0 });
+    expect(pieces({ sideM: 0.3 })).toBe(plain + 2);
+    expect(pieces({ sideM: 0, gap: { backM: 0.3, lengthM: 0.3 } })).toBe(
+      plain + 2,
+    );
   });
 
   it("a broken listener stops neither the effects nor other listeners", () => {
@@ -577,6 +599,146 @@ describe("stun gun, baton and grenade", () => {
     tick(40);
     expect(nearest).toBeGreaterThan(15);
     expect(nearest).toBeLessThan(40);
+  });
+  it("the blade lands when the baton does, in its own colour", () => {
+    const { player, heard, kinds } = listen();
+    const blade = swingFeel("legend-cb1-shearline")!;
+    player.swing({ ...close, shooterId: "a" }, blade);
+    tick(Math.ceil(BATON.contactS * 60) - 2);
+    expect(kinds()).toEqual(["swing"]);
+    tick(3);
+    expect(heard.at(-1)).toMatchObject({ kind: "impact", profile: BATON.id });
+    expect(blade.color).not.toBe(BATON.color);
+  });
+  it.each([
+    [60, "baton"],
+    [60, "legend-cb1-shearline"],
+    [30, "legend-cb1-shearline"],
+  ])(
+    "a swing at %i frames a second leaves one smooth, tapering arc: %s",
+    (rate, id) => {
+      delta = 1000 / rate;
+      const drawn: number[][][] = [];
+      vi.spyOn(Buffer.prototype, "updateDirectly").mockImplementation(
+        (data, _offset, count = 0) => {
+          const d = data as Float32Array;
+          if (d.length < FEEL_CAPS.core * 16) return;
+          const rows = Array.from({ length: count }, (_, i) =>
+            Array.from(d.subarray(i * 16, i * 16 + 16)),
+          ).filter((r) => Math.floor(r[3]) === Shape.Ribbon);
+          if (rows.length) drawn.push(rows);
+        },
+      );
+      const { player } = listen();
+      // Over the head and down in 0.15 s: most of a half circle in a handful of frames.
+      let t = 0;
+      const tip = () => {
+        const angle = Math.min(1, t / 0.15) ** 2 * 2.6;
+        return new Vector3(0, 1.2 + Math.cos(angle), -Math.sin(angle));
+      };
+      player.swing(
+        {
+          ...close,
+          rays: [],
+          muzzle: {
+            ...close.muzzle,
+            follow: () => {
+              t += 1 / rate;
+              return { position: tip(), direction: new Vector3(0, 0, -1) };
+            },
+          },
+        },
+        swingFeel(id)!,
+      );
+      tick(Math.round(0.15 * rate));
+      const arc = drawn.at(-1)!;
+      expect(arc.length).toBeGreaterThan(16);
+      expect(arc.length).toBeLessThanOrEqual(64);
+      const start = (r: number[]) => new Vector3(r[0], r[1], r[2]);
+      const along = (r: number[]) => new Vector3(r[4], r[5], r[6]);
+      for (let i = 1; i < arc.length; i++) {
+        const [a, b] = [arc[i - 1], arc[i]];
+        // Each piece starts where the last one ends, as wide, as strong and facing the same way.
+        expect(Vector3.Distance(start(a).add(along(a)), start(b))).toBeLessThan(
+          1e-4,
+        );
+        expect(b[13]).toBeCloseTo(a[12], 4);
+        expect(b[7] * b[11]).toBeCloseTo(a[11], 4);
+        expect(b[14]).toBe(a[15]);
+        // No corner to be seen; the first joint is where the tail has faded away.
+        expect(
+          Vector3.Dot(along(a).normalize(), along(b).normalize()),
+        ).toBeGreaterThan(Math.cos(i > 1 ? 0.1 : 0.2));
+        expect(b[11]).toBeGreaterThan(a[11]);
+      }
+      expect(arc[0][12]).toBeLessThan(0.5 * Math.max(...arc.map((r) => r[12])));
+      // It lies on the circle the tip took, also between the frames.
+      for (const [x, y, z] of arc) {
+        expect(x).toBeCloseTo(0);
+        expect(Math.abs(Math.hypot(y - 1.2, z) - 1)).toBeLessThan(
+          rate < 60 ? 0.04 : 0.02,
+        );
+      }
+      tick(rate);
+      expect(player.stats().core).toBe(0);
+    },
+  );
+  it("packs a direction into one float and back", () => {
+    // The same steps as `direction` in the shader.
+    const open = (v: number) => {
+      const high = Math.floor(v / 4096);
+      const e = [high, v - high * 4096].map((c) => c / 2047.5 - 1);
+      const n = new Vector3(e[0], e[1], 1 - Math.abs(e[0]) - Math.abs(e[1]));
+      if (n.z < 0)
+        n.set(
+          (1 - Math.abs(e[1])) * (e[0] < 0 ? -1 : 1),
+          (1 - Math.abs(e[0])) * (e[1] < 0 ? -1 : 1),
+          n.z,
+        );
+      return n.normalize();
+    };
+    for (let i = 0; i < 400; i++) {
+      const z = 1 - (2 * (i + 0.5)) / 400,
+        r = Math.sqrt(1 - z * z),
+        a = i * 2.39996;
+      const way = new Vector3(r * Math.cos(a), r * Math.sin(a), z);
+      const packed = packDirection(way);
+      expect(Math.fround(packed)).toBe(packed);
+      expect(Vector3.Dot(open(packed), way)).toBeGreaterThan(0.99999);
+    }
+  });
+  it("cases and broken parts stay on their side of a wall", () => {
+    const furthest = (wall?: number) => {
+      let far = 0;
+      const spy = vi
+        .spyOn(Buffer.prototype, "updateDirectly")
+        .mockImplementation((data, _offset, count = 0) => {
+          const d = data as Float32Array;
+          // Solid pieces: 12 numbers each, place first.
+          if (d.length !== FEEL_CAPS.solids * 12) return;
+          for (let i = 0; i < count; i++) far = Math.max(far, d[i * 12]);
+        });
+      const player = createFeelPlayer(scene, ship, {
+        wall: ([x], [ux], max) =>
+          wall !== undefined && ux > 0 ? Math.max(0, (wall - x) / ux) : max,
+      });
+      for (let i = 0; i < 6; i++)
+        player.droneLoss({
+          loss: "plates",
+          at: () => new Vector3(0, 1.2, 0),
+          away: new Vector3(1, 0, 0),
+          radiusM: 0.45,
+          color: "#99dd22",
+          deck: 0,
+        });
+      tick(240);
+      player.dispose();
+      spy.mockRestore();
+      return far;
+    };
+    expect(furthest()).toBeGreaterThan(1.5);
+    expect(furthest(0.9)).toBeLessThan(0.9 + 1e-3);
+    expect(furthest(0.9)).toBeGreaterThan(0.7);
   });
   it("a swing at nothing strikes nothing", () => {
     const { player, kinds } = listen();

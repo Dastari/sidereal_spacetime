@@ -29,7 +29,7 @@ export const shipPowerInstallation = table(
 );
 /** Module's first runtime activation boundary. Survives deploy and restart.
  * While admission is valid every world step solves the whole admitted fleet, so the last
- * solve is the last step (`simulation_window.last`) and this row is not written. `lastTick`
+ * solve is the last step (`world_step.last`) and this row is not written. `lastTick`
  * and `solvedMicros` hold the last solve only when that is not so: admission is invalid, a
  * tick was stepped twice, or the clock ran backwards. Read both through `fleetSolve`. */
 export const shipPowerClock = table(

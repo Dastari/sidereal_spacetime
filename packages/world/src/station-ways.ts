@@ -54,7 +54,9 @@ import {
   type StationDoorRow,
 } from "@sidereal/sim/station-ways-client";
 import { stepStationWays } from "@sidereal/sim/station-ways-step";
+import { stationDoorDrive } from "@sidereal/sim/station-sections";
 import { activeCharacterFor } from "./active-character";
+import { stationPower } from "./station-power";
 import {
   stationPeople,
   stationPlaceOf,
@@ -228,7 +230,8 @@ export function stepStationWaysFor(
   for (const fight of [...db.stationRoomFight.by_station.filter(stationId)])
     if (fight.untilMicros > now) fights.add(fight.roomId);
     else db.stationRoomFight.id.delete(fight.id);
-  const rules = checkpointRules(station);
+  const rules = checkpointRules(station),
+    power = stationPower(ctx, stationId);
   const changes = stepStationWays(
     ways,
     stationLive(ctx, stationId),
@@ -252,6 +255,10 @@ export function stepStationWaysFor(
         }).length,
       pressed,
       fights,
+      power: {
+        door: (id) => stationDoorDrive(power.door(id), now),
+        lift: (id) => power.link(id).level === "mains",
+      },
     },
     now,
   );
@@ -410,6 +417,8 @@ export function callLift(
     throw new SenderError("Choose a deck in the lift");
   if (!shaft.spec.decks.includes(deck))
     throw new SenderError("The lift does not stop there");
+  if (stationPower(ctx, place.stationId).link(liftId).level !== "mains")
+    throw new SenderError("No power. Use the stairs");
   const state = liftOf(shaft, stationLive(ctx, place.stationId));
   const next = callStationLift(
     shaft.spec,
@@ -464,14 +473,18 @@ function doorInReach(ctx: Context, doorId: string, reachM: number) {
   }
   throw new SenderError("Go to the door first");
 }
-/** The button beside a blast door. */
+/** The button beside a blast door, or the crank of any door without power. */
 export function pressDoor(ctx: Context, { doorId }: { doorId: string }) {
   const { actor, place, at, way } = doorInReach(
     ctx,
     doorId,
     DOOR_BUTTON_REACH_M,
   );
-  if (way.timing.mode !== "button")
+  const drive = stationDoorDrive(
+    stationPower(ctx, place.stationId).door(doorId),
+    ctx.timestamp.microsSinceUnixEpoch,
+  );
+  if (way.timing.mode !== "button" && drive !== "crank")
     throw new SenderError("This door opens by itself");
   const inner = stationWaysOf(place.station).rooms.get(way.inner)!.rect;
   const leaving =

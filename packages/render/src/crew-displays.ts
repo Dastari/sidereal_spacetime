@@ -43,9 +43,7 @@ export async function createCrewDisplay(
   container.addAllToScene();
   const items = await Promise.all(
     stock.slice(0, 3).map(async (id, i) => {
-      const item = await createVoxelItemVisual(scene, root, id, {
-        study: true,
-      });
+      const item = await createVoxelItemVisual(scene, root, id, {});
       // Normalize the hanging pose by the actual mesh envelope, including off-centre grips.
       item.root.rotation.set(Math.PI / 2, 0.39, 0);
       const bounds = item.root.getHierarchyBoundingVectors(true);

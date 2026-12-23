@@ -29,7 +29,13 @@ import {
   stationBeamModel,
   stationDeckFrame,
 } from "@sidereal/sim/station-walk";
-import { createHitSurface, type HitSurfaceQuery } from "../hit-surface";
+import {
+  createHitSurface,
+  createWallQuery,
+  type HitSurfaceQuery,
+  type WallQuery,
+} from "../hit-surface";
+import { loadProgress } from "../load-progress";
 import { setMeshRole } from "../mesh-roles";
 import { createStationGeometry } from "./geometry";
 import { stationWallIsLow } from "./layout";
@@ -71,6 +77,9 @@ export interface StationViewFrame {
   /** Everyone the player can see, the player too: doors open for them. */
   people: readonly StationPerson[];
   dt: number;
+  /** For the first look, `dt` Infinity: stop building after this long and go on
+   * at the next call, until `settled`. Without it all is built at once. */
+  sliceMs?: number;
   /** The rooms to show, when somebody else knows better: on a stair, in a lift. */
   rooms?: ReadonlySet<string>;
 }
@@ -122,6 +131,10 @@ export function createStationView(
       input.factionId,
     );
   const glow = createStationGlow(scene, parent, options.glow);
+  /** Rooms that were tried, so one that cannot be drawn is not tried again. */
+  const tried = new Set<string>();
+  /** The first look takes several frames; until then it is not complete. */
+  let settled = true;
   const rooms = new Map<string, StationRoomView>(),
     shown = new Map<string, boolean[]>();
   let visible: ReadonlySet<string> = new Set();
@@ -196,28 +209,10 @@ export function createStationView(
     return door.leaves;
   }
 
-  // ---- the rest of the deck: dark plating where the player cannot see
-  const underlays = new Map<number, Mesh>();
-  function underlay(number: number) {
-    let mesh = underlays.get(number);
-    const deck = station.decks.get(number);
-    if (mesh || !deck) return mesh;
-    const geometry = createStationGeometry(0);
-    for (const room of deck.rooms)
-      for (const floor of room.drawnFloors)
-        geometry.plate("dark", floor, deck.elevationM - 0.08, 0.6);
-    mesh = geometry.build(`station-underlay:${number}`, scene);
-    if (!mesh) return undefined;
-    mesh.parent = parent;
-    mesh.material = materials.solid;
-    mesh.layerMask |= COVERED;
-    setMeshRole(mesh, "floor");
-    underlays.set(number, mesh);
-    return mesh;
-  }
   function room(id: string) {
     let built = rooms.get(id);
     if (!built) {
+      tried.add(id);
       built = createStationRoom(scene, parent, station, id, pieces, materials);
       if (built) {
         rooms.set(id, built);
@@ -253,6 +248,7 @@ export function createStationView(
   /** Faces for hits, per deck, with every door shut: a shot that passed an open
    * door does not end in it, and one that ended in it was stopped by it. */
   const surfaces = new Map<number, HitSurfaceQuery | undefined>();
+  const walls = new Map<number, WallQuery>();
   const surfaceOf = (deckNumber: number) => {
     if (surfaces.has(deckNumber)) return surfaces.get(deckNumber);
     const deck = station.decks.get(deckNumber),
@@ -273,6 +269,7 @@ export function createStationView(
         },
       );
     surfaces.set(deckNumber, query);
+    if (model) walls.set(deckNumber, createWallQuery(model));
     return query;
   };
   const doorKey = () => [...passages.doors].sort().join();
@@ -285,13 +282,14 @@ export function createStationView(
     from = Vector3.Zero(),
     along = Vector3.Zero();
 
-  let more: readonly Float32Array[] = [];
+  let more: readonly Float32Array[] = [],
+    dark: ReadonlySet<string> = new Set();
   /** Cards for every lamp in view, in the one mesh that draws them. */
   const light = () =>
     glow.set([
       ...[...visible].flatMap((id) => {
         const view = rooms.get(id);
-        if (!view) return [];
+        if (!view || dark.has(id)) return [];
         const low = shown.get(id)!;
         return [
           view.glow,
@@ -304,10 +302,27 @@ export function createStationView(
       ...more,
     ]);
 
+  /** Rooms beside those in view, made ready before somebody opens the door. */
+  let nextDoor: string[] = [],
+    idle = 0;
+  function buildAhead(dt: number) {
+    idle += dt;
+    if (idle < 0.4) return;
+    const id = nextDoor.pop();
+    if (id === undefined || tried.has(id)) return;
+    idle = 0;
+    room(id)?.node.setEnabled(false);
+  }
   return {
     input,
     station,
+    /** False while the first look at the station is still being built. */
+    settled: () => settled,
     rooms: facade,
+    /** What is open now, as of the last frame. */
+    get open() {
+      return passages.doors;
+    },
     materials,
     /** Collision for walking and prediction: the frame the server uses. Its
      * identity is kept while nothing changed. */
@@ -354,6 +369,11 @@ export function createStationView(
       );
       return hit.kind === "none" ? undefined : hit.distanceM / flat;
     },
+    /** Level distance to the next wall or door on a deck, for loose pieces. */
+    wall(deckNumber: number, ...way: Parameters<WallQuery>) {
+      surfaceOf(deckNumber);
+      return walls.get(deckNumber)?.(...way);
+    },
     /** Face and material an accepted shot stopped at on a deck. */
     surface(deckNumber: number, ...hit: Parameters<HitSurfaceQuery>) {
       return surfaceOf(deckNumber)?.(...hit);
@@ -374,7 +394,9 @@ export function createStationView(
         if (door.open > 0.02) see.add(id);
         else if (given !== undefined) see.delete(id);
       }
-      const next =
+      const first = frame.dt === Infinity,
+        until = performance.now() + (frame.sliceMs ?? Infinity);
+      const inView =
         frame.rooms ??
         visibleStationRooms(
           station,
@@ -383,24 +405,61 @@ export function createStationView(
           frame.player[1],
           see,
         );
+      let next = inView;
+      const own = station.roomAt(frame.deck, ...frame.player)?.id;
+      settled = true;
+      if (first) {
+        // The room of the player first, the others as time allows.
+        const missing = [...inView]
+          .filter((id) => !tried.has(id))
+          .sort((a, b) => Number(b === own) - Number(a === own));
+        for (const [i, id] of missing.entries()) {
+          if (i && performance.now() > until) {
+            settled = false;
+            break;
+          }
+          room(id);
+          loadProgress.advance(
+            "place",
+            [...inView].filter((id) => tried.has(id)).length /
+              (inView.size + 1),
+            station.rooms.get(id)?.name,
+          );
+        }
+        if (!settled) next = new Set([...inView].filter((id) => tried.has(id)));
+      }
       const moved =
         next.size !== visible.size || [...next].some((id) => !visible.has(id));
       if (moved && next.size) {
         for (const id of next) room(id);
         for (const [id, { node }] of rooms) node.setEnabled(next.has(id));
-        for (const number of station.decks.keys())
-          if (number === frame.deck) underlay(number)?.setEnabled(true);
-          else underlays.get(number)?.setEnabled(false);
         visible = next;
         changed = true;
+        nextDoor = station.decks
+          .get(frame.deck)!
+          .openings.filter(({ rooms }) => rooms.some((id) => next.has(id)))
+          .flatMap(({ rooms }) => rooms)
+          .filter((id) => !tried.has(id));
       }
-      const own = station.roomAt(frame.deck, ...frame.player)?.id;
+      if (!first && !moved) buildAhead(frame.dt);
       // One square of furniture in full detail a frame, so walking stays even.
-      let most = frame.dt === Infinity ? Infinity : 1;
+      let most = first ? Infinity : 1;
+      const sliced = first && frame.sliceMs !== undefined;
+      let started = false;
       for (const id of visible) {
         const view = rooms.get(id),
           state = shown.get(id)!;
-        if (view?.furniture.update(frame.player, id === own, most)) {
+        if (sliced)
+          while (true) {
+            if (started && performance.now() > until) {
+              settled = false;
+              break;
+            }
+            if (!view?.furniture.update(frame.player, id === own, 1)) break;
+            // Something is made in every frame, however slow the computer.
+            started = changed = true;
+          }
+        else if (view?.furniture.update(frame.player, id === own, most)) {
           changed = true;
           most--;
         }
@@ -454,6 +513,11 @@ export function createStationView(
       light();
       return true;
     },
+    /** Rooms on emergency lamps: those are too weak for a soft edge. */
+    setDark(rooms: ReadonlySet<string>) {
+      dark = rooms;
+      light();
+    },
     /** For measuring: what is drawn now. */
     stats() {
       let triangles = 0,
@@ -475,7 +539,6 @@ export function createStationView(
       for (const door of doors.values())
         for (const leaf of door.leaves) leaf.dispose();
       for (const source of sources.values()) source.dispose();
-      for (const mesh of underlays.values()) mesh.dispose();
       glow.dispose();
       materials.dispose();
     },

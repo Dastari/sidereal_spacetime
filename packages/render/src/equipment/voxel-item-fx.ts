@@ -20,11 +20,13 @@ import {
 import { setMeshRole } from "../mesh-roles";
 import {
   closeWeapon,
+  swingFeel,
   weaponFeel,
   weaponFeelId,
   type HitMaterial,
 } from "@sidereal/content/weapon-feel";
 import { createFeelPlayer } from "../weapon-feel/player";
+import type { WallQuery } from "../hit-surface";
 import type { WeaponEventListener } from "../weapon-events";
 
 /** One ray end of an accepted shot, in the FX parent's frame. */
@@ -147,6 +149,8 @@ export function createVoxelFxPlayer(
     timeScale?: number;
     /** Weapon moments, for sound. */
     onEvent?: WeaponEventListener;
+    /** Where loose pieces stop. */
+    wall?: WallQuery;
   } = {},
 ) {
   const base = options.baseUrl ?? CREW_ITEM_CATALOG.assetBase;
@@ -155,6 +159,7 @@ export function createVoxelFxPlayer(
   const feel = createFeelPlayer(scene, parent, {
     timeScale: options.timeScale,
     onEvent: options.onEvent,
+    wall: options.wall,
   });
   const containers = new Map<string, Promise<AssetContainer>>();
   const live: Live[] = [];
@@ -547,8 +552,9 @@ export function createVoxelFxPlayer(
       shooterId?: string,
     ) {
       if (disposed) return;
-      if (closeWeapon(item.id) === "baton") {
-        feel.swing({ shooterId, muzzle, rays });
+      const swing = swingFeel(item.id);
+      if (swing) {
+        feel.swing({ shooterId, muzzle, rays }, swing);
         return;
       }
       const ray = rays[0];

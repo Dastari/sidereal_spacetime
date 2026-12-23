@@ -23,6 +23,13 @@ export type HitSurfaceQuery = (
   height: number,
 ) => HitSurface | undefined;
 
+/** Level distance from a place along a unit direction to the nearest wall, or `maxM`. */
+export type WallQuery = (
+  from: readonly [number, number],
+  along: readonly [number, number],
+  maxM: number,
+) => number;
+
 const FLOOR_TOP_M = G.deck.floorTopTexels / 16;
 /** How far either side of the end a face may lie: rounding, and a thick partition's half. */
 const REACH_M = 0.34;
@@ -125,5 +132,30 @@ export function createHitSurface(
         return { material: "hull", normal };
     }
     return best;
+  };
+}
+
+/** Walls and shut doors of the same structure, for loose pieces. Furniture does not stop them. */
+export function createWallQuery(
+  model: Pick<PrefabBeamModel, "segments" | "interiorDoors">,
+): WallQuery {
+  const lines = [...model.segments, ...(model.interiorDoors ?? [])];
+  return ([x, y], [ux, uy], maxM) => {
+    let nearest = maxM;
+    for (const { a, b, halfM } of lines) {
+      const ex = b[0] - a[0],
+        ey = b[1] - a[1];
+      const cross = ux * ey - uy * ex;
+      if (Math.abs(cross) < 1e-9) continue;
+      const px = a[0] - x,
+        py = a[1] - y;
+      const t = (px * ey - py * ex) / cross,
+        s = (px * uy - py * ux) / cross;
+      if (t <= 0 || s < 0 || s > 1) continue;
+      // Up to its visible face, less the size of a piece.
+      const skin = (halfM + 0.03) * (Math.hypot(ex, ey) / Math.abs(cross));
+      nearest = Math.min(nearest, Math.max(0, t - skin));
+    }
+    return nearest;
   };
 }

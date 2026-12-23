@@ -24,6 +24,7 @@ import {
   cargoContainerSpec,
   cargoFootprintForRotation,
   findStackedCargoAbove,
+  findStackedCargoBelow,
   projectCargoFootprintToShipLocal,
   validateCargoDeckPlacement,
   validateCargoGridPlacement,
@@ -72,7 +73,7 @@ import {
   type ShipPrefabBinding,
 } from "./ship-logic";
 import { berthClaimOf, type BerthClaim } from "./station-berths";
-import { stationPowered } from "./station-hooks";
+import { stationPowered } from "./station-power";
 import { stationKnownTo } from "./station-plan-host";
 import { stationStructureFor } from "./station-plans";
 import { stationPeople, stationPlace, stationSight } from "./station-visit";
@@ -80,6 +81,7 @@ import {
   containerContentsMassKg,
   deckCollisionWithoutCrates,
 } from "./tractor-beam";
+import { shipMotionOf } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -131,7 +133,7 @@ function claimAt(
   return claim?.stationId === stationId &&
     claim.berthId === bay.berth &&
     (claim.phase === "docked" || claim.phase === "releasing") &&
-    db.shipWorldMotion.shipId.find(shipId)
+    shipMotionOf(db, shipId)
     ? claim
     : undefined;
 }
@@ -897,6 +899,8 @@ function tryStart(
       // Those that already fly are out of the way, though their places are kept.
       frame = deckCollisionWithoutCrates(ctx, shipId, crate.deckId, [
         containerId,
+        // The crates it stands on are below it, not in its way.
+        ...findStackedCargoBelow(containerId, aboard),
         ...[...db.stationBeamJob.by_ship.filter(shipId)].map(
           (job) => job.containerId,
         ),

@@ -120,7 +120,7 @@ export interface CrewItemDefinition {
     durationS: number;
   }[];
   clearance: readonly { name: string; center: Vec3; half: Vec3 }[];
-  files: { lod0: string; lod1: string; icon: string };
+  /** `icon` names a picture that is gone; `itemModelIcon` gives the picture of an item. */
   notes: string;
   /** Inventory grid footprint derived from the voxel bounds (see crewItemGridFootprint). */
   grid: CrewItemGridFootprint;
@@ -321,11 +321,6 @@ export function validateCrewItemCatalog(
       throw new Error(
         `${item.id}: grid footprint must follow the voxel bounds`,
       );
-    if (
-      !item.files.lod0.endsWith(".glb") ||
-      !item.files.lod1.endsWith(".lod1.glb")
-    )
-      throw new Error(`${item.id}: files`);
   }
   for (const fx of catalog.fx) {
     if (
@@ -388,10 +383,6 @@ export function crewItemFx(id: string): CrewItemFxDefinition {
   const found = CREW_ITEM_FX.find((fx) => fx.id === id);
   if (!found) throw new Error(`Unknown crew item FX ${id}`);
   return found;
-}
-/** Inventory grid icon, rendered at the footprint aspect (scripts/art_library/crew_items/grid_icons.py). */
-export function crewItemGridIconUrl(item: CrewItemDefinition): string {
-  return `${CREW_ITEM_CATALOG.assetBase}icons/grid/${item.id}.png?revision=${CREW_ITEM_CATALOG.revision}`;
 }
 
 /** Adapter for the existing r003 aim-space pose controller (glTF-authored frame, grip origin). */

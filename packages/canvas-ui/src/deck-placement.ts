@@ -1,4 +1,7 @@
-import { drawHudIcon } from "./hud-icons";
+import { drawButton } from "./kit/display/button";
+import { drawPlate } from "./kit/display/hud";
+import { drawIcon } from "./kit/display/icon";
+import { drawText } from "./kit/display/text";
 import { flex, type Rect } from "./layout";
 import type { CanvasServiceView } from "./ship-systems";
 import { palette, type CanvasUI } from "./toolkit";
@@ -88,31 +91,33 @@ export function drawDeckPlacement(
     : state.problem
       ? palette.gold
       : palette.green;
-  ui.panel(panel, true);
+  drawPlate(ui, panel);
   const glyph = r.w >= 310 ? (compact ? 30 : 40) : 0;
   if (glyph)
-    drawHudIcon(
+    drawIcon(
       ui,
       { x: r.x, y: r.y + (r.h - glyph) / 2, w: glyph, h: glyph },
-      "cargo",
-      { color: state.problem ? palette.gold : palette.blue, glow: true },
+      "crate",
+      { color: state.problem ? palette.gold : palette.blue },
     );
   const offset = glyph ? glyph + 12 : 0;
   const x = r.x + offset,
     width = r.w - offset;
   const line = compact ? 17 : 22;
-  ui.text(state.title, x, r.y, compact ? 15 : 18, palette.text, width);
-  ui.text(
-    cell,
-    x,
-    r.y + line,
-    compact || width < 220 ? 12 : 14,
-    palette.blue,
+  drawText(ui, state.title, x, r.y, { size: compact ? 15 : 18, width });
+  drawText(ui, cell, x, r.y + line, {
+    size: compact || width < 220 ? 12 : 14,
+    color: palette.blue,
     width,
-  );
-  ui.text(status, x, r.y + 2 * line, compact ? 12 : 14, accent, width);
+  });
+  drawText(ui, status, x, r.y + 2 * line, {
+    size: compact ? 12 : 14,
+    color: accent,
+    width,
+  });
   const description = state.title + ". " + cell + ". " + status;
-  ui.button(
+  drawButton(
+    ui,
     "deck-cancel",
     "Cancel",
     cancel,
@@ -126,7 +131,8 @@ export function drawDeckPlacement(
       description: "Cancel placement. " + description,
     },
   );
-  ui.button(
+  drawButton(
+    ui,
     "deck-rotate",
     ui.sceneKeyCodes && rotate.w >= 100 ? "R   Rotate" : "Rotate",
     rotate,
@@ -140,7 +146,8 @@ export function drawDeckPlacement(
       description: "Rotate 90 degrees. " + description,
     },
   );
-  ui.button(
+  drawButton(
+    ui,
     "deck-confirm",
     state.pending ? "Saving…" : "Apply",
     confirm,

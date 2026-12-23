@@ -9,7 +9,9 @@ import {
   stationDeckId,
   stationStructure,
 } from "../packages/sim/src/station-structure";
+import { stationShopSmoke } from "./station-shop-smoke";
 import { nextSequence } from "./native-starter-smoke";
+import { stationPowerSmoke } from "./station-power-smoke";
 import { roundFurniture } from "./station-smoke-route";
 import { stationSeatSmoke } from "./station-seat-smoke";
 import { stationWaysSmoke } from "./station-ways-smoke";
@@ -27,11 +29,14 @@ export async function stationPlayer(client: Client, wait: Wait, name: string) {
     .subscribe([
       tables.visibleStations,
       tables.ownStationVisit,
+      tables.ownStationRole,
       tables.currentInteriorCrew,
       tables.visibleCrewPresentation,
       tables.visibleStationDoors,
       tables.visibleStationLifts,
       tables.visibleStationGates,
+      tables.visibleStationSections,
+      tables.ownStationPower,
     ]);
   await wait(
     () =>
@@ -267,6 +272,8 @@ export async function stationSmoke(
     ]);
     await wait(() => !!sees(a!, b!), "back in the Wharf, both in view");
 
+    const shopping = await stationShopSmoke(b!, wait);
+
     // On to the Arrivals hall together.
     await a!.walkTo([[wharf[0], wharf[1] - 5]]);
     assert.equal(station.roomAt(2, ...a!.at())?.id, "arrivals");
@@ -275,7 +282,8 @@ export async function stationSmoke(
       [wharf[0], wharf[1] + 1.5],
     ]);
     const seats = await stationSeatSmoke(a!, b!, wait);
-    const ways = await stationWaysSmoke(a!, b!, stranger!, wait);
+    const { liftId, ...ways } = await stationWaysSmoke(a!, b!, stranger!, wait);
+    const power = await stationPowerSmoke(a!, b!, stranger!, liftId, wait);
     for (const p of [a!, b!]) {
       await p.c.reducers.leaveStation({});
       await wait(
@@ -290,8 +298,10 @@ export async function stationSmoke(
       entered: 2,
       hiddenFromStrangers: true,
       doorHidesRoom: true,
+      shopping,
       ...seats,
       ...ways,
+      ...power,
     };
   } finally {
     for (const p of players) p.c.disconnect();

@@ -612,8 +612,6 @@ export async function createWayfarerLiveView(
     setView(options.view);
     return {
       root,
-      navigationOperatorCapability: () => null,
-      navigationOperatorPlacement: () => null,
       mapExhaust: mountExhaust(doc, options.catalog, mounted),
       // Authored geometry is already dressed. No procedural dressing is admitted to this view.
       dressed: {

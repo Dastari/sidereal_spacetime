@@ -49,7 +49,9 @@ export function cargoFailure(error: unknown) {
     case "line-of-sight":
       return "Move closer to the container and keep it in view.";
     default:
-      return message;
+      if (/^UnknownCallResultError\b/.test(message))
+        return "The connection was lost. Check whether it worked before trying again.";
+      return message.replace(/^(?:Uncaught )?\w*Error: /, "");
   }
 }
 

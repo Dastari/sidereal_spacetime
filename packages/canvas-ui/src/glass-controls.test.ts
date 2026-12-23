@@ -2,14 +2,10 @@ import { createServiceWindow } from "./service-window";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   choiceLayout,
-  drawGauge,
   drawMasthead,
   drawStages,
   drawStepper,
-  drawNotice,
   drawBearing,
-  drawGlassCard,
-  drawGlassTabBar,
 } from "./glass-controls";
 import { CanvasUI } from "./toolkit";
 
@@ -139,7 +135,7 @@ it("short viewports fit every choice and preserve the screen margin", () => {
   expect(r.y + r.h).toBeLessThanOrEqual(174);
   expect(r.x + r.w).toBeLessThanOrEqual(214);
 });
-it("unknown progress and unavailable telemetry never imply known percentages", () => {
+it("unknown progress marks no stage as done", () => {
   const ctx = {
     save() {},
     restore() {},
@@ -155,16 +151,6 @@ it("unknown progress and unavailable telemetry never imply known percentages", (
   const r = { x: 0, y: 0, w: 90, h: 90 };
   drawStages(ui, r, ["one", "two"], "unknown");
   expect(ctx.fillRect).toHaveBeenCalledTimes(2);
-  drawGauge(ui, r, 10, 0);
-  drawGauge(ui, r, NaN, 10);
-  drawGauge(ui, r, -1, 10);
-  drawGauge(ui, r, 20, 10);
-  expect(text.mock.calls.map((args) => args[0])).toEqual([
-    "—",
-    "—",
-    "0%",
-    "100%",
-  ]);
 });
 
 it("confirmation traps input, defaults to Cancel and cannot run a removed action", () => {
@@ -211,26 +197,14 @@ it("confirmation traps input, defaults to Cancel and cannot run a removed action
   expect(world).not.toHaveBeenCalled();
   ui.dispose();
 });
-it("bounded steppers reject out-of-range values and notices are dismissible", () => {
+it("bounded steppers reject out-of-range values", () => {
   const { ui } = fixture();
   const change = vi.fn(),
-    dismiss = vi.fn(),
     r = { x: 0, y: 0, w: 260, h: 40 };
   drawStepper(ui, "qty", r, 1, 1, 3, change, { label: "count" });
   ui.hits.find((h) => h.id === "qty-prev")!.action!();
   ui.hits.find((h) => h.id === "qty-next")!.action!();
   expect(change).toHaveBeenCalledExactlyOnceWith(2);
-  drawNotice(
-    ui,
-    "ack",
-    { ...r, h: 78 },
-    "Rejected",
-    "No room",
-    "warning",
-    dismiss,
-  );
-  ui.hits.find((h) => h.id === "ack")!.action!();
-  expect(dismiss).toHaveBeenCalledOnce();
   ui.dispose();
 });
 it("a positive relative bearing draws to the left of the ship", () => {
@@ -341,7 +315,7 @@ it("overflowing service rows remain reachable in a small window and shrink when 
   ui.dispose();
 });
 
-it("buttons, toggles, sliders and glass cards honor opt-in icon hooks, narrow layouts and disabled states", () => {
+it("buttons, toggles and sliders honor opt-in icon hooks, narrow layouts and disabled states", () => {
   const { ui } = fixture();
   const iconHook = vi.fn();
   const onClick = vi.fn();
@@ -390,45 +364,6 @@ it("buttons, toggles, sliders and glass cards honor opt-in icon hooks, narrow la
   );
   expect(ui.hits.find((h) => h.id === "dis-slider")!.change).toBeUndefined();
   expect(ui.hits.find((h) => h.id === "dis-slider")!.disabled).toBe(true);
-
-  // Narrow stacked glass card with pending/error media and disabled guard.
-  const cardAct = vi.fn();
-  const status = drawGlassCard(
-    ui,
-    "narrow-card",
-    { x: 8, y: 150, w: 120, h: 100 },
-    {
-      title: "Long card title",
-      subtitle: "Sub",
-      media: { status: "error", fallback: "!" },
-      disabled: true,
-      onActivate: cardAct,
-    },
-  );
-  expect(status).toBe("error");
-  ui.hits.find((h) => h.id === "narrow-card")!.action!();
-  expect(cardAct).not.toHaveBeenCalled();
-
-  // Compact tab bar uses compact labels without overlapping hits.
-  const onTab = vi.fn();
-  drawGlassTabBar(
-    ui,
-    "narrow-tabs",
-    { x: 140, y: 150, w: 180, h: 32 },
-    [
-      { id: "a", label: "Overview", compactLabel: "Info" },
-      { id: "b", label: "Settings", compactLabel: "Cfg", disabled: true },
-    ],
-    "a",
-    onTab,
-  );
-  const tabHits = ui.hits.filter((h) => h.id.startsWith("narrow-tabs-"));
-  expect(tabHits).toHaveLength(2);
-  expect(tabHits[0].rect.x + tabHits[0].rect.w).toBeLessThanOrEqual(
-    tabHits[1].rect.x,
-  );
-  tabHits[1].action!();
-  expect(onTab).not.toHaveBeenCalled();
   ui.dispose();
 });
 

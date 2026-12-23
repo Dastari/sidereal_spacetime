@@ -3,6 +3,7 @@ import { SenderError, t } from "spacetimedb/server";
 import { access, transaction, commitItems, equip } from "./inventory";
 import { prepareGroundDrop } from "./inventory-ground";
 import {
+  automaticStorage,
   firstInventoryPlacement,
   validateInventory,
   type InventoryLocation,
@@ -50,20 +51,7 @@ function destinations(a: Access, target: string) {
       throw new SenderError("Destination is unavailable");
     return [target];
   }
-  const pack = a.data.items.find((i) => i.equipmentSlot === "back");
-  return a.data.containers
-    .filter(
-      (c) =>
-        c.kind === "grid" &&
-        a.canContainer(c.id) &&
-        (c.parentItemId === pack?.id || c.id === a.pockets?.id),
-    )
-    .sort(
-      (x, y) =>
-        Number(y.parentItemId === pack?.id) -
-        Number(x.parentItemId === pack?.id),
-    )
-    .map((c) => c.id);
+  return automaticStorage(a.data, a.pockets?.id);
 }
 function transfer(
   a: Access,

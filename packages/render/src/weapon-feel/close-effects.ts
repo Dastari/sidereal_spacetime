@@ -7,10 +7,18 @@ import {
   STUNNED_S,
   type HitMaterial,
   type ImpactFeel,
+  type SwingFeel,
 } from "@sidereal/content/weapon-feel";
 import type { WeaponEvent } from "../weapon-events";
 import { Shape } from "./batch";
-import { Fade, type EffectKit, type FeelPose, type FeelRay } from "./player";
+import { trailCurve, type TrailPoint } from "./trail-curve";
+import {
+  Fade,
+  type EffectKit,
+  type FeelPose,
+  type FeelRay,
+  type HitLook,
+} from "./player";
 
 export interface CloseShot {
   shooterId?: string;
@@ -48,12 +56,14 @@ export function createCloseEffects(kit: EffectKit) {
     source: { id: string; impact: ImpactFeel },
     shot: CloseShot,
     ray: FeelRay,
+    look: HitLook = "shock",
+    color = shock,
   ) =>
     kit.hit({
       id: source.id,
-      look: "shock",
+      look,
       impact: source.impact,
-      color: shock,
+      color,
       shooterId: shot.shooterId ?? "",
       from: shot.muzzle.position,
       at: ray.end,
@@ -84,26 +94,54 @@ export function createCloseEffects(kit: EffectKit) {
       bright: true,
       pool: slot,
     });
-  /** Draw the way of something that moves, for as long as it can be read. */
+  /**
+   * The way of something that moves, as one curve that is thinnest and faintest at its tail. It is
+   * read once a frame, which is only a few times in a fast swing, so the points between are curved.
+   */
   const trail = (
     read: () => Vector3 | undefined,
     seconds: number,
-    draw: (from: Vector3, to: Vector3) => void,
+    look: {
+      color: Color3;
+      size: number;
+      tailS: number;
+      hot: number;
+      power: number;
+    },
+    moved?: (from: Vector3, to: Vector3) => void,
   ) => {
-    let last: Vector3 | undefined;
-    let left = seconds;
+    /** Oldest first. */
+    let points: TrailPoint[] = [];
+    let clock = 0;
     kit.each((dt) => {
-      left -= dt;
-      const now = left > 0 ? read() : undefined;
-      if (!now) return false;
-      if (last) {
-        const moved = Vector3.Distance(last, now);
+      clock += dt;
+      const now = clock < seconds ? read() : undefined;
+      if (now) {
+        const last = points.at(-1);
+        const far = last ? Vector3.Distance(last.at, now) : Infinity;
         // A jump is a cut, not a swing.
-        if (moved > 0.012 && moved < 1.2) draw(last, now);
-        else if (moved <= 0.012) return true;
+        if (last && far >= 1.2) points = [];
+        if (far > 0.012) points.push({ at: now.clone(), time: clock });
+        if (last && far > 0.012 && far < 1.2) moved?.(last.at, now);
       }
-      last = now.clone();
-      return true;
+      // One point past the end keeps the bend of the last piece.
+      while (points.length > 2 && clock - points[1].time > look.tailS)
+        points.shift();
+      const ends = trailCurve(points, kit.reduced() ? 20 : 64).map((p) => {
+        const left = Math.max(0, 1 - (clock - p.time) / look.tailS);
+        return {
+          at: p.at,
+          way: p.way,
+          // The very front is narrow, like the edge that made it.
+          wide: look.size * left ** 0.8 * Math.min(1, 0.45 + (1 - left) * 4),
+          strong: left ** 1.5,
+        };
+      });
+      for (let i = 1; i < ends.length; i++)
+        kit.ribbon(ends[i - 1], ends[i], look.color, look.hot, look.power);
+      return now
+        ? true
+        : points.length > 0 && clock - points.at(-1)!.time < look.tailS;
     });
   };
 
@@ -177,29 +215,18 @@ export function createCloseEffects(kit: EffectKit) {
       touch(STUN_GUN, shot, ray);
     },
 
-    swing(shot: CloseShot) {
+    swing(shot: CloseShot, look: SwingFeel = BATON) {
       const { muzzle, rays } = shot;
+      const color = look === BATON ? shock : linear(look.color);
       say(BATON.id, shot.shooterId, muzzle.position, { kind: "swing" });
       if (muzzle.follow)
         trail(
           () => muzzle.follow!()?.position,
-          BATON.trailS,
+          look.trailS,
+          { color, size: look.trailM, tailS: look.tailS, hot: 0.7, power: 0.9 },
           (a, b) => {
-            add(Shape.Beam, shock, {
-              fade: Fade.Quick,
-              hot: 0.7,
-              x: a.x,
-              y: a.y,
-              z: a.z,
-              ax: b.x - a.x,
-              ay: b.y - a.y,
-              az: b.z - a.z,
-              size: BATON.trailM,
-              life: 0.13,
-              power: 0.75,
-            });
             if (random() < 0.4)
-              add(Shape.Spark, shock, {
+              add(Shape.Spark, color, {
                 hot: 1,
                 x: b.x,
                 y: b.y,
@@ -216,7 +243,12 @@ export function createCloseEffects(kit: EffectKit) {
           },
         );
       const ray = rays[0];
-      if (ray?.struck) later(BATON.contactS, () => touch(BATON, shot, ray));
+      if (ray?.struck)
+        later(look.contactS, () =>
+          look === BATON
+            ? touch(look, shot, ray)
+            : touch(look, shot, ray, "laser", color),
+        );
     },
 
     /** A stun landed: charge crawls over the body for a moment. */
@@ -259,21 +291,13 @@ export function createCloseEffects(kit: EffectKit) {
     fuse(shooterId: string, at: () => Vector3 | undefined, deck: number) {
       const start = at();
       if (start) say(GRENADE.id, shooterId, start, { kind: "throw" });
-      trail(at, 1.2, (a, b) =>
-        add(Shape.Beam, lamp, {
-          fade: Fade.Quick,
-          hot: 0,
-          x: a.x,
-          y: a.y,
-          z: a.z,
-          ax: b.x - a.x,
-          ay: b.y - a.y,
-          az: b.z - a.z,
-          size: 0.022,
-          life: 0.16,
-          power: 0.6,
-        }),
-      );
+      trail(at, 1.2, {
+        color: lamp,
+        size: 0.022,
+        tailS: 0.16,
+        hot: 0,
+        power: 0.6,
+      });
       let age = 0,
         due = 0;
       kit.each((dt) => {

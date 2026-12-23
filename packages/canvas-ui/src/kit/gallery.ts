@@ -7,7 +7,9 @@ import { pages as display } from "./display/gallery";
 import { pages as forms } from "./forms/gallery";
 import type { KitPageFrame, KitSection } from "./gallery-page";
 import { pages as overlays } from "./overlays/gallery";
+import { pages as shops } from "../shop-gallery";
 import { pages as machines } from "../machines/gallery";
+import { pages as station } from "../station-gallery";
 
 export const kitSections: readonly KitSection[] = [
   { id: "display", title: "Buttons and display", pages: display },
@@ -16,7 +18,9 @@ export const kitSections: readonly KitSection[] = [
   { id: "charts", title: "Charts and meters", pages: charts },
   { id: "data", title: "Data and collections", pages: data },
   { id: "overlays", title: "Windows and navigation", pages: overlays },
+  { id: "shops", title: "Shops", pages: shops },
   { id: "machines", title: "Machines", pages: machines },
+  { id: "station", title: "Station", pages: station },
 ];
 
 const RAIL = 214;
@@ -191,6 +195,43 @@ export function createKitGallery(
           h,
         );
       }
+    },
+  };
+}
+
+/** The gallery as a window of the game or the entry screen. It is built when it opens. */
+export function createKitGalleryWindow(
+  ui: CanvasUI,
+  onClose: () => void,
+  reducedMotion?: () => boolean,
+) {
+  let gallery: ReturnType<typeof createKitGallery> | undefined;
+  let motion = ui.reducedMotion;
+  const close = () => {
+    if (!gallery) return;
+    gallery = undefined;
+    // The gallery sets this for its samples; the game gets its own back.
+    ui.reducedMotion = motion;
+    ui.focus = "";
+    ui.keyboard = false;
+    onClose();
+    ui.invalidate();
+  };
+  return {
+    isOpen: () => !!gallery,
+    open() {
+      if (gallery) return;
+      motion = ui.reducedMotion;
+      gallery = createKitGallery(ui, close, { reducedMotion });
+      ui.focus = "";
+      ui.invalidate();
+    },
+    close,
+    scroll: (delta: number, x?: number, y?: number) =>
+      gallery?.scroll(delta, x, y) ?? false,
+    draw() {
+      gallery?.draw();
+      return !!gallery;
     },
   };
 }
