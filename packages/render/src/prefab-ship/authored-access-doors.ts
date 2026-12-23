@@ -300,6 +300,8 @@ export async function loadAuthoredAccessDoors(
           setMeshRole(mesh, "equipment");
           mesh.metadata = {
             ...mesh.metadata,
+            // The leaves the player walks through; the frame opens like a wall.
+            seePlayer: part === "frame",
             authoredAccessDoor: {
               id: placement.id,
               variant: placement.variant,

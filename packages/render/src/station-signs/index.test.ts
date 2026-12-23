@@ -55,12 +55,18 @@ it("builds every sign of Keystone in few draw calls", () => {
     signs.setView((turn * Math.PI) / 2);
     for (const deck of [1, 2, 3]) {
       for (const r of plan.rooms) signs.setRoomVisible(r.id, r.deck === deck);
-      signs.setPeople([[134, 100]]);
       signs.update(turn + deck, false);
     }
   }
   // Every glow and every letter found room in the two shared pictures.
   expect(warn).not.toHaveBeenCalled();
+  // Signs and neon open around the player (#754), paint on floors never does.
+  for (const { name, metadata } of scene.meshes)
+    if (/^station-(signs|neon|paint)/.test(name))
+      expect([name, !!metadata.seePlayer]).toEqual([
+        name,
+        !name.startsWith("station-paint"),
+      ]);
   // What a player sees at once: the Atrium and all it opens on.
   const seen = ["atrium", "security", "arrivals", "promw", "row", "lobby"];
   signs.setView(0);
