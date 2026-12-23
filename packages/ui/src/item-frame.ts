@@ -440,12 +440,13 @@ export const ITEM_PRESENTATION: Readonly<
   "field-pack": { rarity: "uncommon" },
   "resource-canister": { rarity: "common" },
 };
-/** Arsenal ids name their set (`wardrobe-epic-…`, `wardrobe-legend-…`) or end in
- * their quality. A superior piece is an ordinary one with epic statistics. The `legend-…` guns are
- * Uniques: one design from one source, always of epic quality. Their live ids keep the old word. */
+/** Arsenal ids name their set (`wardrobe-epic-…`, `wardrobe-legend-…`), are the
+ * Unique of a faction (`wardrobe-unique-…`), or end in their quality. A superior piece is an
+ * ordinary one with epic statistics. The `legend-…` guns are Uniques: one design from one source,
+ * always of epic quality. Their live ids keep the old word. */
 function arsenalRarity(definitionId: string): ItemRarity | undefined {
   if (definitionId.startsWith("wardrobe-legend-")) return "legendary";
-  if (/^(wardrobe-epic|legend)-/.test(definitionId)) return "epic";
+  if (/^(wardrobe-(epic|unique)|legend)-/.test(definitionId)) return "epic";
   const quality = /^wardrobe-.+-(uncommon|rare|superior)$/.exec(
     definitionId,
   )?.[1];

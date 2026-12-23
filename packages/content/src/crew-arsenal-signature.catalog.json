@@ -1,0 +1,79 @@
+{
+  "schema": "sidereal.crew-arsenal.v1",
+  "revision": "arsenal-signature-r001",
+  "status": "released for the owner to test",
+  "parts": {
+    "unique.federation.back": {
+      "slot": "back",
+      "label": "Orion ring pack",
+      "family": "Orion Crest",
+      "set": "unique.federation",
+      "quality": "epic",
+      "weight": "light",
+      "palette": {
+        "suit_primary": "#cacacf",
+        "suit_secondary": "#373953",
+        "accent": "#94283e",
+        "metal": "#a8aab1",
+        "dark": "#1c1e2f",
+        "emit": "#41b7ff"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": [],
+      "files": {
+        "all": {
+          "file": "parts/arsenal/armor.back.orbit_crest.rare@all.glb",
+          "sha256": "2765e2d7911db52adb147242e3dd9b94a86aeb9956a092e1b0ab720557225ee3",
+          "bytes": 26095
+        }
+      },
+      "issue": "federation",
+      "modelOf": "armor.back.orbit_crest.rare",
+      "ratedWith": "orbit.rare"
+    },
+    "unique.helix.chest": {
+      "slot": "chest",
+      "label": "Helix twin-strand vest",
+      "family": "Helix Research",
+      "set": "unique.helix",
+      "quality": "epic",
+      "weight": "light",
+      "palette": {
+        "suit_primary": "#1fbba8",
+        "suit_secondary": "#d3e3e1",
+        "accent": "#d3e3e1",
+        "dark": "#10202a"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["torso", "upperArms"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.chest.spiral_crest.rare@wide.glb",
+          "sha256": "b741a2c8de702fe902874b64be451bfd1a93d7a1d0c309406a81539cdaed90aa",
+          "bytes": 25525
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.chest.spiral_crest.rare@narrow.glb",
+          "sha256": "210c8e8d4d3e8809941cdee7cdedbda25a2f2e71e9faac20283084daf3024771",
+          "bytes": 26844
+        }
+      },
+      "under": "uniform.liner.rare",
+      "issue": "helix",
+      "modelOf": "armor.chest.spiral_crest.rare",
+      "ratedWith": "spiral.rare"
+    }
+  }
+}
