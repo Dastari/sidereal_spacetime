@@ -9,6 +9,7 @@
  * +Z up) and can also drive the existing r003 equipment pose controller via toEquipmentPoseItem.
  */
 import { GUN_ITEMS, gunItem } from "./gun-items";
+import { MEDKIT_KINDS } from "./medkits";
 import raw from "./crew-items-r001.json";
 import armedRaw from "./crew-items-r001-armed.json";
 import {
@@ -40,6 +41,7 @@ export type CrewItemSocketName =
   | "grip"
   | "support"
   | "muzzle"
+  | "vent"
   | "emitter"
   | "stock"
   | "sight"
@@ -359,9 +361,20 @@ const OWN_GUNS = GUN_ITEMS.map((g): CrewItemDefinition => {
     fxProfile: g.fxProfile,
   };
 });
+/** The other medkits are held and carried like the r001 one; their models are in `crew-study.ts`. */
+const MEDKIT_ITEMS = MEDKIT_KINDS.map((m): CrewItemDefinition => ({
+  ...R001_ITEMS.find((i) => i.id === "medkit")!,
+  id: m.id,
+  name: m.name,
+  label: m.name.toUpperCase(),
+  subLabel: m.role.toUpperCase(),
+  references: [],
+  grid: { width: m.width, height: m.height, view: "side" },
+}));
 export const CREW_ITEMS: readonly CrewItemDefinition[] = [
   ...R001_ITEMS,
   ...OWN_GUNS,
+  ...MEDKIT_ITEMS,
 ];
 export const CREW_ITEM_FX: readonly CrewItemFxDefinition[] =
   CREW_ITEM_CATALOG.fx;

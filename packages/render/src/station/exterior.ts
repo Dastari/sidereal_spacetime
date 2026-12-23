@@ -143,6 +143,7 @@ function* buildExterior(
     name: string,
     owner: TransformNode,
     material = materials.solid,
+    parts = false,
   ) => {
     // Lamps light the plates round them; the sun and the stars do the rest.
     if (material === materials.solid && geometry.lamps.length)
@@ -154,12 +155,15 @@ function* buildExterior(
         })),
         1,
       );
-    const mesh = geometry.build(`station-exterior:${name}`, scene);
-    if (!mesh) return undefined;
-    mesh.parent = owner;
-    mesh.material = material;
-    setMeshRole(mesh, "remote");
-    return mesh;
+    const id = `station-exterior:${name}`,
+      whole = parts ? undefined : geometry.build(id, scene),
+      meshes = parts ? geometry.buildParts(id, scene) : whole ? [whole] : [];
+    for (const mesh of meshes) {
+      mesh.parent = owner;
+      mesh.material = material;
+      setMeshRole(mesh, "remote");
+    }
+    return whole;
   };
   const turn = (wing: string) => {
     const { origin, angleDeg } = plan.wings.find(({ id }) => id === wing)!;
@@ -245,24 +249,36 @@ function* buildExterior(
             deck.elevationM,
             Math.atan2(to[1] - from[1], to[0] - from[0]),
           ),
-        room = station.rooms.get((wall.rooms[0] ?? wall.rooms[1])!)!;
+        room = station.rooms.get((wall.rooms[0] ?? wall.rooms[1])!)!,
+        seed = stationSeed(
+          room.id,
+          deck.elevationM,
+          Math.round(from[0]),
+          Math.round(from[1]),
+        );
       if (wall.glass) {
-        pieces.hullGlass(place(shell), { length, height, part: "frame" });
+        pieces.hullGlass(place(shell), { length, height, seed, part: "frame" });
         if (isOpen(room)) {
           const { glow, clear } = glassOf(room);
-          pieces.hullGlass(place(glow), { length, height, part: "glow" });
-          pieces.hullGlass(place(clear), { length, height, part: "clear" });
-        } else pieces.hullGlass(place(shell), { length, height, part: "glow" });
+          pieces.hullGlass(place(glow), { length, height, seed, part: "glow" });
+          pieces.hullGlass(place(clear), {
+            length,
+            height,
+            seed,
+            part: "clear",
+          });
+        } else
+          pieces.hullGlass(place(shell), {
+            length,
+            height,
+            seed,
+            part: "glow",
+          });
       } else if (wall.kind === "hull")
         pieces.hull(place(shell), {
           length,
           height,
-          seed: stationSeed(
-            room.id,
-            deck.elevationM,
-            Math.round(from[0]),
-            Math.round(from[1]),
-          ),
+          seed,
           style: stationRoomStyle(room),
           section: sections.get(wall),
           glass: isPublic(room),
@@ -279,7 +295,7 @@ function* buildExterior(
     panes.set(room, { glow: finish(parts.glow, `glow:${room}`, near), clear });
     yield;
   }
-  finish(shell, "shell", near);
+  finish(shell, "shell", near, materials.solid, true);
   yield;
   const glow = createStationGlow(scene, near, glowOn);
   const cards = (geometry: StationGeometry) =>

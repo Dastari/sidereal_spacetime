@@ -144,25 +144,12 @@ export function floorBand(out: SignQuads, band: FloorBand, z: number) {
  */
 export function floorPrint(
   out: SignQuads,
-  given: FloorPrint,
+  print: FloorPrint,
   z: number,
   view?: StationFacing,
 ) {
-  let print = given;
   const facing = view ?? print.facing;
-  const turned = (facing - print.facing + 4) % 2 === 1;
-  // Turned a quarter, the print must still fit the floor kept free for it.
-  const fit = () => {
-    const [w, d] = floorPrintSize(print);
-    return turned
-      ? Math.min(print.scale, print.depth / w, print.width / d)
-      : print.scale;
-  };
-  // An arrow and a letter to read say more than a name too small to.
-  if (fit() < 0.6 && print.name && (print.code || print.arrow !== undefined))
-    print = { ...print, name: undefined };
-  const scale = fit(),
-    [, d0] = floorPrintSize(print);
+  const { scale } = print;
   const [fx, fy] = FACING_DIR[facing];
   const page = new SignPage(
     out,
@@ -175,13 +162,10 @@ export function floorPrint(
   const tint = signColor(print.tile.color);
   if (print.field > 0) {
     // One plate field painted darker, so the pale code stands out on any floor.
-    const [w0] = floorPrintSize(print);
-    const [w, d] = turned
-      ? [w0 * scale, d0 * scale]
-      : [print.width, print.depth];
+    const { width: w, depth: d } = print;
     page.plate(0, 0, w + print.field * 2, d + print.field * 2, 0.34, FIELD);
   }
-  let y = (d0 * scale) / 2;
+  let y = print.depth / 2;
   const line = (d: number) => {
     const bottom = y - d * scale;
     y = bottom - 0.24 * scale;
@@ -233,18 +217,6 @@ export function floorPrint(
       stretch: k,
       font: "stencil",
     });
-  }
-  if (!print.name && print.kind === "way") {
-    const bottom = line(c.way);
-    areaTile(
-      page,
-      print.tile,
-      0,
-      bottom + (c.way / 2) * scale,
-      [0.8 * scale, (c.way + 0.26) * scale],
-      c.way * scale,
-      { stretch: k },
-    );
   }
   if (print.name) {
     const cap = print.kind === "way" ? c.way : c.name;

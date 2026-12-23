@@ -25,7 +25,7 @@ export const STATION_FURNISH_URLS = [
   "seating",
   "security",
   "works",
-].map((group) => `/assets/station/furnish-r001/${group}.glb`);
+].map((group) => `/assets/station/furnish-r002/${group}.glb`);
 
 let loading: Promise<StationKit> | undefined;
 export function stationFurnishKit() {

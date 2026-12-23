@@ -3133,6 +3133,12 @@ export const ShipCell = __t.object("ShipCell", {
 });
 export type ShipCell = __Infer<typeof ShipCell>;
 
+export const ShipCharge = __t.object("ShipCharge", {
+  shipId: __t.string(),
+  energyJ: __t.array(__t.f64()),
+});
+export type ShipCharge = __Infer<typeof ShipCharge>;
+
 export const ShipComponentDamage = __t.object("ShipComponentDamage", {
   id: __t.string(),
   shipId: __t.string(),
@@ -3273,6 +3279,7 @@ export type ShipDockingReceipt = __Infer<typeof ShipDockingReceipt>;
 export const ShipEnginesShown = __t.object("ShipEnginesShown", {
   shipId: __t.string(),
   percentJson: __t.string(),
+  percent: __t.byteArray(),
 });
 export type ShipEnginesShown = __Infer<typeof ShipEnginesShown>;
 
@@ -3334,6 +3341,7 @@ export type ShipInventoryGrantStatus = __Infer<typeof ShipInventoryGrantStatus>;
 export const ShipJetsShown = __t.object("ShipJetsShown", {
   shipId: __t.string(),
   jetsJson: __t.string(),
+  steps: __t.byteArray(),
 });
 export type ShipJetsShown = __Infer<typeof ShipJetsShown>;
 
@@ -3743,6 +3751,30 @@ export const ShipReserve = __t.object("ShipReserve", {
   spentGrams: __t.u64(),
 });
 export type ShipReserve = __Infer<typeof ShipReserve>;
+
+export const ShipRunning = __t.object("ShipRunning", {
+  shipId: __t.string(),
+  burnTick: __t.u64(),
+  energyJ: __t.f64(),
+  generationW: __t.f64(),
+  demandW: __t.f64(),
+  heat: __t.f64(),
+  fuelL: __t.array(__t.f64()),
+  burns: __t.array(__t.f32()),
+  throttles: __t.array(__t.f32()),
+});
+export type ShipRunning = __Infer<typeof ShipRunning>;
+
+export const ShipRunningOrder = __t.object("ShipRunningOrder", {
+  shipId: __t.string(),
+  tanks: __t.array(__t.string()),
+  stores: __t.array(__t.string()),
+  burns: __t.array(__t.string()),
+  drives: __t.array(__t.string()),
+  engines: __t.array(__t.string()),
+  sources: __t.array(__t.string()),
+});
+export type ShipRunningOrder = __Infer<typeof ShipRunningOrder>;
 
 export const ShipServiceFeedthrough = __t.object("ShipServiceFeedthrough", {
   key: __t.string(),
