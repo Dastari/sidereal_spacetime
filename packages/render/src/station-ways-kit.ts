@@ -82,6 +82,12 @@ const AMBIENT = { still: 0.62, moving: 0.7 };
 /** Handrails have a lamp for every step or two, close to white paint: together
  * they would wash the stair out. This much of each still counts. */
 const RAIL_LAMP = { flight: 0.15, well: 0.3 };
+/** Ends of the sides of a stair, a little larger than the sides themselves:
+ * half their width, how far they go below and above the line of the steps. */
+const STAIR_END_M = { half: 0.088, under: 0.43, over: 0.106, thick: 0.016 };
+/** The post at the head of a stair: how far before its end, and stretched so
+ * that it ends over the handrail. */
+const HEAD_POST = { inM: 0.104, tall: 1.12 };
 /** Size a kit step is modelled at. */
 const STEP = { tread: 0.36, riser: 5 / 28 };
 /** Height of a storey of the shaft pieces, and of the walls on the top deck. */
@@ -113,11 +119,16 @@ const PANE_BANDS_M = [
   ] as const,
   PANE_HALF_M = 0.09,
   LIFT_HEAD_M = { glass: 3.37, goods: 3.67 };
+/** The sign on a lift: how large, and how high its middle. */
+const MARK_M = { size: 1.1, z: 2 } as const;
+/** Lines of light on a whole post, metres of a full storey. */
+const POST_LINE_M = { from: 1.13, to: 3.32, half: 0.02, out: 0.136 } as const;
 /** A post ends a little over the panes beside it. */
 const POST_OVER = 1.004;
 /** From the edge of a hoist to the middle of its posts, 0.1 m to each side: in
- * the corner of a room their backs end inside the walls. */
-const HOIST_IN_M = 0.104;
+ * the corner of a room their backs end inside the walls. A millimetre more or
+ * less puts a face or a bevel in the plane of a wall (station-ways-planes). */
+const HOIST_IN_M = 0.1049;
 /** A rail round a well may end in a cut wall of its own height, or in a rail of
  * the room (room-mesh: 4 and 7 mm), or cross one of its own at a corner. */
 const WELL_OVER_M = [0.0055, 0.0085] as const;
@@ -260,6 +271,76 @@ export function cabinStamps(
       });
   }
   return stamps;
+}
+
+/** People see the colour of the faction's lines, goods the warm one. */
+const liftLight = (shaft: StationShaft) =>
+  shaft.link.kind === "goods-lift" ? "emit_b" : "emit_a";
+/** The sign for lifts on a dark board that looks to -Y: a frame with an arrow up
+ * and one down, as on the signs of the station. */
+function liftMark(
+  sink: StationSink,
+  size: number,
+  z: number,
+  out: number,
+  slot: "emit_a" | "emit_b",
+) {
+  const half = size / 2,
+    face = -out - 0.03;
+  sink.box("dark", [-half, face, z - half], [half, -out, z + half], {
+    skip: "b",
+  });
+  // Shares of the board, as in the picture of the sign (station-signs/atlas).
+  const flat = (points: readonly (readonly [number, number])[]) =>
+    sink.mesh({
+      slot,
+      positions: points.flatMap(([u, v]) => [
+        (u - 0.5) * size,
+        face - 0.004,
+        z + (v - 0.5) * size,
+      ]),
+      normals: points.flatMap(() => [0, -1, 0]),
+      indices: points.length === 3 ? [0, 1, 2] : [0, 1, 2, 0, 2, 3],
+    });
+  const box = (u0: number, v0: number, u1: number, v1: number) =>
+    flat([
+      [u0, v0],
+      [u1, v0],
+      [u1, v1],
+      [u0, v1],
+    ]);
+  box(0.06, 0.06, 0.94, 0.13);
+  box(0.06, 0.87, 0.94, 0.94);
+  box(0.06, 0.13, 0.13, 0.87);
+  box(0.87, 0.13, 0.94, 0.87);
+  flat([
+    [0.24, 0.56],
+    [0.76, 0.56],
+    [0.5, 0.82],
+  ]);
+  flat([
+    [0.24, 0.44],
+    [0.5, 0.18],
+    [0.76, 0.44],
+  ]);
+  // Only the frame shines, so that the board stays dark behind the arrows.
+  const [long, thin, off] = [0.44 * size, 0.035 * size, 0.405 * size];
+  for (const way of [-off, off]) {
+    const light = { round: false, slot } as const,
+      y = face - 0.004;
+    sink.glow?.({
+      ...light,
+      at: [0, y, z + way],
+      u: [long, 0, 0],
+      v: [0, 0, thin],
+    });
+    sink.glow?.({
+      ...light,
+      at: [way, y, z],
+      u: [thin, 0, 0],
+      v: [0, 0, long],
+    });
+  }
 }
 
 /** The parts of a line along a link's edge where the rooms have nothing of their
@@ -427,8 +508,56 @@ function wayPieces(kit: StationKit) {
             layer,
           });
       }
-      if (!near) kit.stamp(own, "stair.newel", at, 0, 0, 0, { layer });
+      if (!near) {
+        kit.stamp(own, "stair.newel", at, 0, 0, 0, { layer });
+        // One at the head too, on the last step, for the handrail to end in.
+        kit.stamp(
+          own,
+          "stair.newel",
+          at,
+          stair.run - HEAD_POST.inM,
+          stair.rise - riser,
+          0,
+          { layer, stretch: [1, 1, HEAD_POST.tall] },
+        );
+      }
+      if (layer !== "solid") continue;
+      // The pieces are open where the next one goes on: close both ends.
+      own.box(
+        "primary",
+        [at - STAIR_END_M.half, -STAIR_END_M.thick, 0],
+        [at + STAIR_END_M.half, 0.001, STAIR_END_M.over],
+      );
+      own.box(
+        "primary",
+        [
+          at - STAIR_END_M.half,
+          stair.run - 0.001,
+          stair.rise - STAIR_END_M.under,
+        ],
+        [
+          at + STAIR_END_M.half,
+          stair.run + STAIR_END_M.thick,
+          stair.rise + STAIR_END_M.over,
+        ],
+      );
     }
+    // And the back of the last step, which has none of its own.
+    if (layer === "solid")
+      own.box(
+        "metal",
+        [
+          0.1 + STAIR_END_M.half,
+          stair.run - 0.001,
+          stair.rise - STAIR_END_M.under,
+        ],
+        [
+          broad - 0.1 - STAIR_END_M.half,
+          stair.run + STAIR_END_M.thick,
+          stair.rise - riser - 0.004,
+        ],
+        { shade: 0.5 },
+      );
     const flat = whole - stair.run;
     if (flat > 0.01 && layer === "solid") {
       const top = own.at(0, stair.run, stair.rise);
@@ -550,6 +679,32 @@ function wayPieces(kit: StationKit) {
     if (deck === shaft.spec.decks[0])
       falling.box("metal", [x0, y0, -0.1], [x1, y1, 0], { skip: "dfblr" });
   }
+  /** The sign of a lift: on the inside of the side across from the camera, high
+   * up and over all that is cut low, so it shows from everywhere. */
+  function liftMarks(
+    sink: StationSink,
+    shaft: StationShaft,
+    [axis, line, from, to]: readonly [0 | 1, number, number, number],
+    [nx, ny]: StationPoint,
+    camera: TowardsCamera,
+    on: "pane" | "door" | "wall",
+  ) {
+    if (!faces([-nx, -ny], camera)) return;
+    const at = (from + to) / 2,
+      // Before the head of a door.
+      [z, out] = {
+        pane: [MARK_M.z, 0.11],
+        door: [LIFT_HEAD_M[glazing(shaft)] - 0.2, 0.215],
+        wall: [MARK_M.z, WALL_DEEP_M + 0.01],
+      }[on] as [number, number];
+    liftMark(
+      side(sink, [axis, line, at, at], [-nx, -ny]),
+      MARK_M.size,
+      z,
+      out,
+      liftLight(shaft),
+    );
+  }
   /** One storey of a shaft. */
   function landing(
     sink: StationSink,
@@ -602,6 +757,18 @@ function wayPieces(kit: StationKit) {
               layer,
               stretch: [1, 1, tall * POST_OVER],
             });
+            // A line of light on each face of the post, between its collars.
+            if (layer === "solid")
+              for (const [w, d] of [
+                [POST_LINE_M.half, POST_LINE_M.out],
+                [POST_LINE_M.out, POST_LINE_M.half],
+              ] as const)
+                sink.box(
+                  liftLight(shaft),
+                  [x - w, y - d, POST_LINE_M.from * tall],
+                  [x + w, y + d, POST_LINE_M.to * tall],
+                  { skip: w < d ? "udlr" : "udfb" },
+                );
             continue;
           }
           kit.stamp(sink, "lift.post.low", x, y, 0, 0, { layer });
@@ -613,6 +780,22 @@ function wayPieces(kit: StationKit) {
               [x + half, y + half, to],
             );
         }
+    if (layer === "solid" && !hoist)
+      for (const [name, axis, line, from, to, normal] of sidesOf(
+        shaft.link.rect,
+      ))
+        liftMarks(
+          sink,
+          shaft,
+          [axis, line, from, to],
+          normal,
+          camera,
+          door?.side === name
+            ? "door"
+            : sides.some(([open]) => open === name)
+              ? "pane"
+              : "wall",
+        );
     for (const [name, axis, line, from, to, normal] of sides) {
       const near = faces(normal, camera);
       if (hoist) {
@@ -742,12 +925,14 @@ function wayPieces(kit: StationKit) {
 }
 /** Stairs, lifts and hoists standing still, for views without their live state:
  * a station seen from outside. The origin of the sink is a corner of the shaft. */
-export function stationKitLinks(kit: StationKit): StationPieceSet["link"] {
+export function stationKitLinks(
+  kit: StationKit,
+  // From outside one sees it from all sides, so none is cut low.
+  camera: TowardsCamera = [0, 0],
+): StationPieceSet["link"] {
   const pieces = wayPieces(kit),
     known = new WeakMap<StationPlan, StationWays>(),
-    layer = "solid",
-    // Seen from all sides, so no side is cut low.
-    camera: TowardsCamera = [0, 0];
+    layer = "solid";
   const draw: StationPieceSet["link"]["lift"] = (sink, { of, from, at }) => {
     let ways = known.get(of.plan);
     if (!ways) known.set(of.plan, (ways = compileStationWays(of.plan)));

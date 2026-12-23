@@ -130,10 +130,10 @@ def _(p):
         w = min(w, W / 2 - x)
         h = r.choice((0.18, 0.24, 0.30))
         with p.pin(r.choice(("cargo:dark", "cargo:white", "cargo:amber", "paper"))):
-            p.box("primary", (x, x + w), (-0.18, 0.16), (0, h), 0.012, shade=0.9)
-            p.box("secondary", (x - 0.004, x + w + 0.004), (-0.185, 0.165), (h * 0.74, h + 0.006), 0.01)
+            p.box("primary", (x, x + w), (-0.172, 0.16), (0, h), 0.012, shade=0.9)
+            p.box("secondary", (x - 0.004, x + w + 0.004), (-0.177, 0.165), (h * 0.74, h + 0.006), 0.01)
             with p.fine():
-                p.plate("trim", x + w * 0.25, h * 0.25, x + w * 0.75, h * 0.55, -0.1815, 0)
+                p.plate("trim", x + w * 0.25, h * 0.25, x + w * 0.75, h * 0.55, -0.1735, 0)
         x += w + 0.02
     p.solid()
 

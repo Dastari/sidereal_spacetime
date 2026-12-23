@@ -26,7 +26,18 @@ export const STATION_SIGN_RULES = {
   /** From a junction a hanging sign or a line can be made out this far off. */
   signSeenM: 26,
   lineSeenM: 9,
+  /** From a sign across an east-west street to the second board beside it, and
+   * the least there may be: nearer than that, one covers part of the other. */
+  secondBoardM: 4.8,
+  secondBoardLeastM: 3,
 } as const;
+
+/**
+ * Rooms where a sign that hangs across an east-west street has a second board
+ * at a right angle, so that one of the two can be read from every camera
+ * direction. On trial in Market Row (#773).
+ */
+export const SECOND_BOARD_ROOMS: ReadonlySet<string> = new Set(["promw"]);
 
 interface Draft {
   id: string;

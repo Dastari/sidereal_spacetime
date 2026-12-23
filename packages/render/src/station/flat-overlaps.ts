@@ -345,12 +345,22 @@ export function openBacks(
   faces: readonly FlatFaces[],
   { within, towards = [] }: Pick<FlatOverlapOptions, "within" | "towards">,
 ): OpenBack[] {
-  const triangles = trianglesOf(faces, within),
+  // What stands a little outside the box still hides what is in it.
+  const triangles = trianglesOf(
+      faces,
+      within?.map((v, k) => (k < 3 ? v - 1 : v + 1)) as typeof within,
+    ),
+    inside = ({ least, most }: Triangle) =>
+      !within ||
+      [0, 1, 2].every(
+        (k) => most[k]! >= within[k]! && least[k]! <= within[k + 3]!,
+      ),
     found = new Map<string, OpenBack & { largest: number }>();
   for (const way of towards) {
     const { open } = viewAlong(way, triangles);
-    for (const { corners, normal, face, paint } of triangles) {
-      if (dot(way, normal) > -0.05) continue;
+    for (const triangle of triangles) {
+      const { corners, normal, face, paint } = triangle;
+      if (dot(way, normal) > -0.05 || !inside(triangle)) continue;
       const at = middleOf(corners);
       // Seen through the triangle itself: start a little towards the camera.
       if (!open(mix([at, way], (v, n) => v! + n! * 1e-3))) continue;

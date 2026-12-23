@@ -12,7 +12,7 @@ import type { InventoryState } from "./inventory";
 import { drawMeterBar } from "./kit/charts/meters";
 import { drawButton, labelSize } from "./kit/display/button";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
-import { drawText, textWidth } from "./kit/display/text";
+import { clampLines, drawText, textWidth } from "./kit/display/text";
 import type { Rect } from "./layout";
 import { drawMoney } from "./money";
 import type { ShopJob, ShopJobActions } from "./shop-jobs";
@@ -156,7 +156,26 @@ export const affordable = (view: ShopView, good: ShopGood) =>
     ),
   );
 
-/** The shop's own front: its sign in its own colour, and what you have to spend. */
+const SIGN_TRACKING = 2;
+/** Below this a sign goes on two lines, and a button beside it moves out of its way. */
+const SIGN_LEAST = 17;
+/** The sign as large as the room allows: smaller at first, then on two lines. A shop's name is never
+ * cut short while there is any other way. */
+function signLines(ui: CanvasUI, sign: string, width: number, size: number) {
+  const fits = (line: string, at: number) =>
+    textWidth(ui, line, at, "label", SIGN_TRACKING) <= width;
+  for (let at = size; at >= SIGN_LEAST; at--)
+    if (fits(sign, at)) return { size: at, lines: [sign] };
+  const words = sign.split(" ");
+  for (let at = SIGN_LEAST; at >= 12; at--)
+    for (let n = words.length - 1; n > 0; n--) {
+      const lines = [words.slice(0, n).join(" "), words.slice(n).join(" ")];
+      if (lines.every((line) => fits(line, at))) return { size: at, lines };
+    }
+  return { size: 12, lines: [sign] };
+}
+/** The shop's own front: its sign in its own colour, and what you have to spend. On a narrow screen
+ * the button for test credits goes on a row of its own. Returns the height used. */
 export function drawShopFront(
   ui: CanvasUI,
   r: Rect,
@@ -189,35 +208,75 @@ export function drawShopFront(
     { size: 20, align: "right", color: palette.text, text: purse },
   );
   let end = right - purseW - 12;
+  const size = r.w < 520 ? 20 : 26;
+  const mark = size + 2;
+  const signX = r.x + 24 + mark;
+  let used = r.h;
   if (allowance) {
     const h = ui.pointerType === "touch" ? 44 : 30;
     const label = r.w < 520 ? "Test credits" : "Get test credits";
     const w = textWidth(ui, label, labelSize(h)) + 28;
+    const beside = end - w - 12;
+    const room =
+      textWidth(ui, view.sign, SIGN_LEAST, "label", SIGN_TRACKING) <=
+      beside - signX;
+    if (room) end = beside;
+    else used += 8 + h;
     drawButton(
       ui,
       id + "-allowance",
       label,
-      { x: end - w, y: cy - h / 2, w, h },
+      room
+        ? { x: end + 12, y: cy - h / 2, w, h }
+        : { x: r.x, y: r.y + r.h + 8, w: r.w, h },
       allowance,
       { variant: "secondary", disabled: view.pending || !view.connected },
     );
-    end -= w + 12;
   }
-  const size = r.w < 520 ? 20 : 26;
-  const mark = size + 2;
   c.save();
   c.shadowColor = color;
   c.shadowBlur = uiTheme.glow.strong;
   drawIcon(ui, { x: r.x + 14, y: cy - mark / 2, w: mark, h: mark }, view.icon, {
     color,
   });
-  drawText(ui, view.sign, r.x + 24 + mark, cy - size / 2, {
-    size,
-    color,
-    tracking: 2,
-    width: Math.max(0, end - r.x - 24 - mark),
-  });
+  const width = Math.max(0, end - signX);
+  const sign = signLines(ui, view.sign, width, size);
+  const pitch = sign.size + 3;
+  sign.lines.forEach((line, i) =>
+    drawText(
+      ui,
+      line,
+      signX,
+      cy - (sign.lines.length * pitch - 3) / 2 + i * pitch,
+      { size: sign.size, color, tracking: SIGN_TRACKING, width },
+    ),
+  );
   c.restore();
+  return used;
+}
+
+/** What came of the last order: beside the tabs if it fits there, or on up to two lines below them.
+ * Returns the height it takes below them. */
+export function drawShopNotice(
+  ui: CanvasUI,
+  notice: NonNullable<ShopFront["notice"]>,
+  beside: Rect | undefined,
+  below: Omit<Rect, "h">,
+) {
+  const size = 15;
+  const color = notice.tone === "success" ? palette.green : palette.red;
+  if (beside && textWidth(ui, notice.text, size) <= beside.w) {
+    drawText(ui, notice.text, beside.x, beside.y + (beside.h - size) / 2, {
+      size,
+      color,
+    });
+    return 0;
+  }
+  const { lines } = clampLines(ui, notice.text, below.w, 2, size, "label");
+  lines.forEach((line, i) =>
+    drawText(ui, line, below.x, below.y + i * 19, { size, color }),
+  );
+  return lines.length * 19 + 3;
 }
 
 /** Arrow keys and a controller move between tiles laid out in rows. */

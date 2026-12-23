@@ -3,7 +3,7 @@ import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
 import { roomIcon } from "@sidereal/content/station-sign-icons";
 import { stationSigns } from "@sidereal/content/station-wayfinding";
 import { FACING_DIR, stationFloor } from "@sidereal/sim/station-floor-signs";
-import { SIGN_LEAN } from "@sidereal/sim/station-sign-shadow";
+import { overheadBox, SIGN_LEAN } from "@sidereal/sim/station-sign-shadow";
 import type { SignAtlas } from "./atlas";
 import { floorPrint, floorRuns } from "./floor";
 import {
@@ -57,7 +57,10 @@ it("points every arrow the right way on both sides of a hanging sign", () => {
   };
   const rooms = new Map(plan.rooms.map((r) => [r.id, r]));
   const goal = ({ to }: { to: object }) => JSON.stringify(to);
-  for (const sign of stationSigns(plan)) {
+  const boards = stationSigns(plan).flatMap((s) =>
+    s.second ? [s, s.second] : [s],
+  );
+  for (const sign of boards) {
     const [one, two] = sign.across;
     expect((one - two + 4) % 4, sign.id).toBe(2);
     // The same place lies the same way in the station, whichever side is read.
@@ -109,6 +112,59 @@ it("points every arrow the right way on both sides of a hanging sign", () => {
       );
     }
   }
+});
+
+it("can read a Market Row sign from every camera direction", () => {
+  const { rect } = plan.rooms.find((r) => r.id === "promw")!;
+  const signs = stationSigns(plan).filter((s) => s.room === "promw");
+  expect(signs.length).toBeGreaterThan(1);
+  for (const sign of signs) {
+    expect(sign.second, sign.id).toBeDefined();
+    const boards = [sign, sign.second!].map((s) => ({
+      sign: s,
+      ...overheadBox(s, rect),
+    }));
+    for (let turn = 0; turn < 24; turn++) {
+      const a = (turn * Math.PI) / 12,
+        // Over the floor, from the sign to the camera.
+        to = [-Math.sin(a), -Math.cos(a)] as [number, number];
+      const readable = boards.map(({ at, width, height, sides }, i) => {
+        const other = boards[1 - i]!;
+        const front = Math.max(
+          ...sides.map(({ facing }) => {
+            const [fx, fy] = FACING_DIR[facing]!;
+            return -(fx * to[0] + fy * to[1]);
+          }),
+        );
+        // Is any part of it behind the other board, for the camera?
+        const axis = sides[0]!.facing % 2;
+        let covered = false;
+        for (const s of [-0.5, -0.25, 0, 0.25, 0.5])
+          for (const h of [0, 0.5, 1]) {
+            const p: [number, number] = [...at];
+            p[axis] += s * width;
+            const o = other.sides[0]!.facing % 2,
+              n = 1 - o;
+            if (Math.abs(to[n]!) < 1e-6) continue;
+            const away = (other.at[n]! - p[n]!) / to[n]!;
+            if (away <= 0) continue;
+            const across = p[o]! + to[o]! * away - other.at[o]!,
+              rise = h * height + away * Math.SQRT1_2;
+            if (Math.abs(across) < other.width / 2 && rise < other.height)
+              covered = true;
+          }
+        return front > 0.7 && !covered;
+      });
+      expect(readable.some(Boolean), `${sign.id} at ${turn * 15}`).toBe(true);
+      // Straight on, both are whole: one is read, one is seen from its end.
+      if (turn % 6 === 0)
+        expect(readable.filter(Boolean).length, sign.id).toBe(1);
+    }
+  }
+  // Those in one street are no crowd.
+  const seconds = signs.map((s) => s.second!.at[0]).sort((a, b) => a - b);
+  for (let i = 1; i < seconds.length; i++)
+    expect(seconds[i]! - seconds[i - 1]!).toBeGreaterThan(15);
 });
 
 it("shows the approved medical mark and no cross or plus anywhere", () => {

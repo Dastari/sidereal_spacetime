@@ -403,8 +403,9 @@ export function createStationSigns(
     const z = (room.deck - 2) * pitch;
     const color = districts.get(room.district)!.color;
     const covers: Fade[] = [];
-    for (const sign of overhead) {
-      if (sign.room !== id) continue;
+    for (const sign of overhead.flatMap((s) =>
+      s.room !== id ? [] : s.second ? [s, s.second] : [s],
+    )) {
       const from = out.colors.length / 4;
       const cover = overheadSign(
         out,
