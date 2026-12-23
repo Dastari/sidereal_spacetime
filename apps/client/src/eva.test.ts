@@ -406,21 +406,26 @@ describe("wall buttons (E)", () => {
       kind: "door",
       open: true,
     });
-    expect(notice([3, 0])?.title).toBe("Outer hatch open");
+    expect(notice([3, 0])).toMatchObject({
+      title: "Outer hatch open",
+      seconds: 5,
+    });
     expect(notice([0, 0])).toBeUndefined();
     expect(action()?.label).toBe("Open inner door");
     // Coming in: the button works in the hatch's doorway, but the hatch cannot close on a body.
     expect(action()).not.toHaveProperty("step");
-    expect(notice()?.lines[1]).toBe("Use the panel to return to the ship.");
+    expect(notice()?.lines).toEqual([
+      "Walk out, or use the panel to go back in.",
+    ]);
     expect(
       logicButtonAction({ shipId: "wren", logic, aboard: [3, 0], rows }),
     ).toMatchObject({
       label: "Open inner door",
       step: "Step further inside",
     });
-    expect(notice([3, 0])?.lines[1]).toBe(
-      "To come in, step inside and use the panel.",
-    );
+    expect(notice([3, 0])?.lines).toEqual([
+      "Walk out, or step further inside to go back in.",
+    ]);
     controller.state = "pressurising";
     expect(notice([3, 0])).toEqual({
       title: "Outer hatch blocked",

@@ -39,6 +39,8 @@ import {
   type ProgressState,
 } from "./skills-window";
 export type { ProgressState } from "./skills-window";
+import { createContextNotice, type ContextNotice } from "./context-notice";
+export type { ContextNotice } from "./context-notice";
 import {
   drawEnvelope,
   drawPayload,
@@ -255,7 +257,7 @@ export type GameUIState = {
   /** Own level, skills and points (#471). Absent until the server has sent them. */
   progress?: ProgressState;
   zones?: readonly string[];
-  contextNotice?: { title: string; lines: readonly string[] };
+  contextNotice?: ContextNotice;
   accountKind?: "oidc" | "development";
   /** Account tab: signed-in name, status line and whether a character transfer applies. */
   account?: { name: string; note: string; transfer: boolean };
@@ -564,6 +566,7 @@ export function createGameUI(
   const factions = createFactionWindow(ui, actions);
   const skills = createSkillsWindow(ui, actions);
   const gainMessage = createGainMessage();
+  const contextNotice = createContextNotice(ui);
   const progressState = () =>
     state.hasActor && state.connected && state.status === "ready"
       ? state.progress
@@ -1274,26 +1277,7 @@ export function createGameUI(
         actions.hatchGuidance?.() ?? [],
         state.reducedMotion,
       );
-    if (state.contextNotice) {
-      const r = {
-        x: Math.max(12, (w - 430) / 2),
-        y: 64,
-        w: Math.min(430, w - 24),
-        h: 50 + state.contextNotice.lines.length * 22,
-      };
-      drawPlate(ui, r);
-      drawText(ui, state.contextNotice.title, r.x + 14, r.y + 11, {
-        size: 18,
-        width: r.w - 28,
-      });
-      state.contextNotice.lines.forEach((line, index) =>
-        drawText(ui, line, r.x + 14, r.y + 38 + index * 22, {
-          size: 15,
-          color: palette.muted,
-          width: r.w - 28,
-        }),
-      );
-    }
+    contextNotice.draw(state.contextNotice, { x: 12, y: 64, w: w - 24 });
     // Floating inventory/character windows own their panel bounds, not the
     // uncovered world. Keyboard/gameplay remains blocked while they are open.
     ui.modal = menu || !state.hasActor || state.status !== "ready";
