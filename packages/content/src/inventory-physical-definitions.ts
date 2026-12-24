@@ -1765,6 +1765,9 @@ export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[]
       "nickel-ingot": 1,
       glass: 1,
       "polymer-resin": 1,
+      "metal-frame": 1,
+      wire: 1,
+      "hull-paint": 1,
     }).map(([id, massKg]): FlightPhysicalDefinition => ({
       id: "inventory:" + id,
       revision: 1,

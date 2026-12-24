@@ -1,3 +1,5 @@
+import type { SHIP_GOODS } from "./factory-goods";
+
 /** Shop prices that a good's material decides (#750). Working rule: nothing is sold below 1.25 times
  * the material and energy in its recipe, or players would buy it only to recycle it. The other prices
  * are in `station-shops.ts`, ship ammunition in `ship-ammunition.ts`; the test
@@ -29,6 +31,18 @@ export const shipPartPrice = (part: {
   id: string;
   economy: { costCredits: number };
 }): number => SHIP_PART_PRICE[part.id] ?? part.economy.costCredits;
+
+/** The goods that ships are built from (#1045), credits for one unit of 1 kg. */
+export const SHIP_GOODS_PRICE: Readonly<
+  Record<(typeof SHIP_GOODS)[number], number>
+> = {
+  "alloy-sheet": 5,
+  "metal-frame": 5,
+  "pressure-seal": 7,
+  wire: 7,
+  "hull-paint": 6,
+  glass: 8,
+};
 
 /** Repair parts that cost more to make than the usual 20 credits allow. */
 export const REPAIR_PART_PRICE: Readonly<Record<string, number>> = {

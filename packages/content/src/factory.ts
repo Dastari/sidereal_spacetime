@@ -192,6 +192,16 @@ export const refineryRuns: Record<string, readonly [number, number, number]> = {
   "graviton-flakes": [8, 5, 24],
   "neutron-paste": [8, 3, 32],
   "reclaimed-alloy": [10, 6, 10],
+  // Goods of ships (#1045): pressing loses nothing.
+  "alloy-sheet": [10, 10, 6],
+  "metal-frame": [10, 10, 8],
+  "hull-paint": [10, 9, 12],
+  voidsteel: [10, 9, 24],
+  "aetherium-alloy": [10, 9, 24],
+  gravimetal: [10, 9, 24],
+  "phase-nickel": [10, 9, 24],
+  "sunforged-alloy": [10, 9, 24],
+  "neutronium-laminate": [10, 9, 24],
 };
 
 export const MACHINE_SIZES = ["sm", "md", "lg", "xl"] as const;

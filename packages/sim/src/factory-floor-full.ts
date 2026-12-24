@@ -8,7 +8,7 @@
  * - Drone frames: aluminium and copper become duralumin, carbon and piped resin
  *   become fibre. Both are shared over two lines and cross on two levels.
  * - Forge line: nickel and phase quartz become phase nickel, over a walkway.
- * - Recycling: scrap becomes alloy sheets. */
+ * - Recycling: scrap becomes reclaimed alloy. */
 import type { Product } from "@sidereal/content/industry-core";
 import type { FactoryLayout, MachineSpot } from "./conveyor-layout";
 import { checkTank } from "./conveyor-layout";
@@ -43,7 +43,6 @@ const MACHINES: [
   ["quartz", "chemical_refinery", 13.5, 2.5, "phase-quartz-lattice"],
   ["forge", "advanced_alloy_forge", 21, 6.5, "phase-nickel"],
   ["recycler", "recycler", 34.5, 2.5, "reclaimed-alloy"],
-  ["sheet", "fabricator_sm", 40, 2.5, "alloy-sheet"],
 ];
 
 export function testFactoryLayout(): FactoryLayout {
@@ -109,8 +108,7 @@ export function testFactoryLayout(): FactoryLayout {
   f = trace(f, "bridge", [23, 7], 0, "ff2ffb");
   f = lay(f, "forged", [29, 7], [45, 7], [45, 19], [46, 19]);
   f = lay(f, "scrap", [31, 1], [32, 1]);
-  f = lay(f, "reclaimed", [36, 1], [38, 1]);
-  f = lay(f, "sheets", [41, 1], [43, 1], [43, 7]);
+  f = lay(f, "reclaimed", [36, 1], [43, 1], [43, 7]);
   return f;
 }
 
