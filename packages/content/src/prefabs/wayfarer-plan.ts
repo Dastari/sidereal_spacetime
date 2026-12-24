@@ -148,8 +148,8 @@ export const WAYFARER_PLAN: ShipPrefabDocumentV1 = prefab({
     module("core", "computer-core.md", [24, -4], "port"),
   ],
   armed: [
-    armed("gun", "turret", "LG", [9, -1.5], "fore", "autocannon.md"),
-    armed("defense", "turret", "MD", [15, -1], "fore", "point-defense.sm"),
+    armed("gun", "turret", "LG", [7, -1.5], "fore", "autocannon.md"),
+    armed("defense", "turret", "MD", [22, -1], "fore", "point-defense.sm"),
     armed("sensor", "fixed", "MD", [19, -1], "fore", "sensor-dish.md"),
     armed("scanner", "fixed", "SM", [22, 2], "fore", "scanner-mast.sm"),
   ],
