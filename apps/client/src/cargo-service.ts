@@ -19,10 +19,10 @@ import type { DbConnection } from "@sidereal/net";
 import {
   type CargoContainerSpec,
   CARGO_CONTAINER_SIZE_CLASSES,
-  CARGO_STANDING_OFFSET_M,
   cargoContainerSpec,
   cargoFootprintForRotation,
   crateNames,
+  effectiveDeckClearHeightM,
   isPlayerCargoSizeClass,
   validateCargoGridPlacement,
 } from "@sidereal/sim/cargo-containers";
@@ -97,10 +97,6 @@ const integer = (input: string) =>
 // Keep item-grid coordinates and quantities integral. Only deck metres snap in halves.
 const deckCoordinate = (input: string) =>
   /^-?(?:\d+(?:\.[05])?|\.5)$/.test(input) ? Number(input) : NaN;
-const clearHeight = (ceiling: number) =>
-  Number.isFinite(ceiling) && ceiling > CARGO_STANDING_OFFSET_M + 1e-6
-    ? ceiling - CARGO_STANDING_OFFSET_M
-    : undefined;
 const reach = SCOPED_INVENTORY_LIMITS.reachM;
 export type CargoServiceHost = DeckCargoHost & {
   openStorage?(id: string): boolean;
@@ -739,7 +735,7 @@ export function openCargoService(
                     spec.footprintCellsX,
                     spec.footprintCellsY,
                   ),
-                  clearHeight(deck.ceiling),
+                  effectiveDeckClearHeightM(deck.ceiling, plan.isPrefab),
                 ) ?? at;
               draft = {
                 containerId: "",
@@ -778,7 +774,10 @@ export function openCargoService(
         containerId: held?.id,
         bounds,
         existing: holds,
-        deckClearHeightM: clearHeight(target.ceiling),
+        deckClearHeightM: effectiveDeckClearHeightM(
+          target.ceiling,
+          plan.isPrefab,
+        ),
       });
       text(
         (held?.label || spec.displayName) +
@@ -895,7 +894,7 @@ export function openCargoService(
             holds,
             held?.id,
             clear,
-            clearHeight(target.ceiling),
+            effectiveDeckClearHeightM(target.ceiling, plan.isPrefab),
           );
           if (proposed) {
             draft.x = String(proposed.x);

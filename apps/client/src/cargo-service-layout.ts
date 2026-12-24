@@ -82,6 +82,7 @@ export function cargoLayout(documentJson?: string, furnishingsJson?: string) {
   let frame: ReturnType<typeof prefabWalkFrame> | undefined;
   const toPlan = prefab && shipToPlanMetres(prefab);
   return {
+    isPrefab: Boolean(prefab),
     paintKey: freightPaintKey(prefab?.theme),
     actorCell(x: number, y: number) {
       const [u, v] = toPlan ? toPlan([x, y]) : [x, y];
