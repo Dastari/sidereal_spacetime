@@ -4,6 +4,7 @@ import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
@@ -11,7 +12,11 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { StationPlan } from "@sidereal/content/station-plan";
 import { CAMERA_LENS_M, type CameraEye } from "@sidereal/sim/station-cameras";
 import { setMeshRole } from "../mesh-roles";
-import { createStationGeometry } from "../station/geometry";
+import {
+  createStationGeometry,
+  STATION_PALETTE_COLUMNS,
+  STATION_TABLE_ROWS,
+} from "../station/geometry";
 import { stationRoomRow, type StationMaterials } from "../station/materials";
 import type { StationKit } from "../station-kit/kit-file";
 
@@ -25,8 +30,28 @@ export interface CameraPose {
   yaw: number;
   /** Colour of its lamp, or none: it does not work and its head hangs. */
   lamp?: readonly [number, number, number];
-  /** Shot to pieces, not only without power. */
-  broken: boolean;
+  /** Shot to pieces this many seconds ago. Without: only out of power. */
+  fell?: number;
+}
+/** How a head hangs from its arm after a shot: it drops, swings and comes to
+ * rest, askew. Radians and metres. */
+export function hangs(fell: number) {
+  const swing = (rate: number, calm: number) =>
+    fell === Infinity ? 1 : 1 - Math.cos(rate * fell) * Math.exp(-calm * fell);
+  return {
+    pitch: 0.95 * swing(6.5, 2.2),
+    roll: 0.85 * swing(4.6, 1.6),
+    drop: 0.24 * Math.min(1, (fell / 0.16) ** 2),
+  };
+}
+/** A drawn piece of one camera, kept where it is drawn. */
+export interface CameraPart {
+  mesh: Mesh;
+  instance: Matrix;
+  /** Colour of each vertex, linear, four numbers. */
+  paint: Float32Array;
+  /** The arm with its cable down the wall, which no shot counts on. */
+  arm: boolean;
 }
 type Part = "arm" | "head" | "lamp";
 const FULL = 32;
@@ -114,7 +139,46 @@ export function createCameraModels(
     }
     return b;
   }
-  const matrix = new Matrix(),
+  /** Pieces of cameras somebody looks at, by camera. */
+  const kept = new Map<string, { parts: CameraPart[]; asked: boolean }>(),
+    paints = new WeakMap<Mesh, Float32Array>();
+  function paintOf(mesh: Mesh) {
+    let paint = paints.get(mesh);
+    if (!paint) {
+      const uvs = mesh.getVerticesData(VertexBuffer.UV2Kind),
+        size = mesh.getTotalVertices();
+      paint = new Float32Array(size * 4).fill(1);
+      for (let i = 0; uvs && i < size; i++)
+        paint.set(
+          materials.paint(
+            Math.floor(uvs[i * 2]! * STATION_PALETTE_COLUMNS),
+            Math.floor(uvs[i * 2 + 1]! * STATION_TABLE_ROWS),
+          ),
+          i * 4,
+        );
+      paints.set(mesh, paint);
+    }
+    return paint;
+  }
+  /** The same list while its meshes stay, with the places of this frame. */
+  function keep(id: string, now: readonly [Batch | undefined, Matrix][]) {
+    const seen = kept.get(id);
+    if (!seen) return;
+    const drawn = now.flatMap(([b, at]) => (b ? [{ mesh: b.mesh, at }] : []));
+    if (
+      drawn.length !== seen.parts.length ||
+      drawn.some(({ mesh }, i) => mesh !== seen.parts[i]!.mesh)
+    )
+      seen.parts = drawn.map(({ mesh }) => ({
+        mesh,
+        arm: mesh.name === "station camera arm",
+        instance: new Matrix(),
+        paint: paintOf(mesh),
+      }));
+    drawn.forEach(({ at }, i) => seen.parts[i]!.instance.copyFrom(at));
+  }
+  const arm = new Matrix(),
+    matrix = new Matrix(),
     one = Vector3.One(),
     place = new Vector3(),
     turn = new Quaternion(),
@@ -133,7 +197,11 @@ export function createCameraModels(
     /** Once per frame. Names what is drawn, for "did other meshes appear". */
     update(cameras: readonly CameraPose[], floorM: number, lod: number) {
       for (const b of batches.values()) b.count = 0;
-      for (const { eye, yaw, lamp, broken } of cameras) {
+      for (const [id, seen] of kept)
+        if (seen.asked && cameras.some(({ eye }) => eye.id === id))
+          seen.asked = false;
+        else kept.delete(id);
+      for (const { eye, yaw, lamp, fell } of cameras) {
         const row = rows.get(eye.room) ?? 0;
         Quaternion.RotationAxisToRef(
           Vector3.UpReadOnly,
@@ -144,16 +212,17 @@ export function createCameraModels(
           one,
           turn,
           place.set(eye.wallX, floorM, -eye.wallY),
-          matrix,
+          arm,
         );
-        put(batch("arm", row, lod), matrix);
+        put(batch("arm", row, lod), arm);
         Quaternion.RotationAxisToRef(Vector3.UpReadOnly, turnOf(yaw), turn);
+        const fallen = fell === undefined ? undefined : hangs(fell);
         if (!lamp) {
-          // It nods down where it stopped; one that was shot hangs askew.
+          // Without power it nods down where it stopped.
           Quaternion.RotationYawPitchRollToRef(
             0,
-            broken ? 0.75 : 0.35,
-            broken ? 0.4 : 0,
+            fallen?.pitch ?? 0.35,
+            fallen?.roll ?? 0,
             hang,
           );
           turn.multiplyInPlace(hang);
@@ -161,11 +230,19 @@ export function createCameraModels(
         Matrix.ComposeToRef(
           one,
           turn,
-          place.set(eye.x, floorM + CAMERA_LENS_M, -eye.y),
+          place.set(
+            eye.x,
+            floorM + CAMERA_LENS_M - (fallen?.drop ?? 0),
+            -eye.y,
+          ),
           matrix,
         );
         put(batch("head", row, lod), matrix);
         put(batch("lamp", row, lod), matrix, lamp ?? [0.02, 0.022, 0.03]);
+        keep(eye.id, [
+          [batch("arm", row, lod), arm],
+          [batch("head", row, lod), matrix],
+        ]);
       }
       let drawn = "";
       for (const [key, b] of batches) {
@@ -177,6 +254,14 @@ export function createCameraModels(
         drawn += `${key}x${b.count} `;
       }
       return drawn;
+    },
+    /** What one camera is drawn from, for its outline. Ask in every frame to
+     * keep it; undefined before it is drawn again. */
+    parts(id: string): readonly CameraPart[] | undefined {
+      const seen = kept.get(id);
+      if (seen) seen.asked = true;
+      else kept.set(id, { parts: [], asked: true });
+      return seen?.parts.length ? seen.parts : undefined;
     },
     dispose() {
       for (const { mesh } of batches.values()) mesh.dispose();

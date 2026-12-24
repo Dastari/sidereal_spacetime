@@ -223,7 +223,7 @@ export const PLACED_SHOP_PIECES: Readonly<Record<string, Placed>> = {
   // Low stands for ship parts at their real size (#917).
   "stand.show.4": partStand([5, 1.5], [1.1, 2.2, 1.15], 1.725, 0.575),
   "stand.show.2": partStand([5, 1.5], [2.25, 2.2, 1.15], 1.175),
-  "stand.show.1": partStand([3.5, 1.5], [3.1, 2.2, 1.15], 0),
+  "stand.show.1": partStand([3.5, 1.5], [3.1, 2.4, 1.15], 0),
   "stand.show.pair": partStand([5, 2.5], [2.2, 2.3, 2.1], 1.175),
   "stand.show.big": partStand([3.5, 3.5], [3.1, 2.9, 3], 0),
   "stand.show.long": partStand([5.5, 2.5], [5.1, 2.9, 2.1], 0),

@@ -17,7 +17,7 @@ import { rollModel } from "./roll-models";
 import { provision } from "./provisions";
 import { REPAIR_PART_PRICE, shipPartPrice } from "./goods-prices";
 import { SHIP_AMMO_DEFINITIONS, shipAmmoPrice } from "./ship-ammunition";
-import { shipPart } from "./ship-part-items";
+import { isShipFitting, shipPart } from "./ship-part-items";
 import { needsShowroom } from "./ship-part-sizes";
 import { silencerItem, SILENCERS } from "./silencers";
 import { SHIP_COVERS, shipCoverItem } from "./ship-covers";
@@ -59,7 +59,8 @@ export type ShopGoods =
   | "ship-power"
   | "ship-gun"
   | "shield"
-  | "plate";
+  | "plate"
+  | "ship-fitting";
 export interface ShopRule {
   /** Tab in the shop window. */
   section: string;
@@ -158,6 +159,7 @@ export function shopGoods(d: InventoryDefinition): ShopGoods | undefined {
   if (d.reservoir) return "canister";
   if (SHOP_METALS.includes(d.id)) return "metal";
   const part = shipPart(d.id);
+  if (part && isShipFitting(part.id)) return "ship-fitting";
   if (part)
     switch (part.family) {
       case "propulsion":
@@ -276,6 +278,7 @@ const FULL_STOCK: Readonly<Record<ShopGoods, number>> = {
   "ship-gun": 2,
   shield: 2,
   plate: 8,
+  "ship-fitting": 2,
 };
 /** Rounds go by the hundred, a missile or a torpedo is one heavy piece. */
 const FULL_STOCK_OF: Readonly<Record<string, number>> = {
@@ -509,6 +512,10 @@ export const STATION_SHOPS: readonly StationShop[] = [
     place: { room: "power-s" },
     sells: [
       { section: "Power and cooling", goods: ["ship-power"], parts: "small" },
+      {
+        section: "Air and computers",
+        ids: ["part.life-support.sm", "part.computer-core.sm"],
+      },
     ],
     markup: 1,
   },
@@ -523,6 +530,7 @@ export const STATION_SHOPS: readonly StationShop[] = [
     sells: [
       { section: "Guns", goods: ["ship-gun"], parts: "small" },
       { section: "Shields", goods: ["shield"], parts: "small" },
+      { section: "Sensors", ids: ["part.sensor-dish.sm"] },
       { section: "Ship ammunition", goods: ["ship-ammo"] },
     ],
     markup: 1,
@@ -545,6 +553,15 @@ export const STATION_SHOPS: readonly StationShop[] = [
       },
       { section: "Guns", goods: ["ship-gun"], parts: "showroom" },
       { section: "Shields", goods: ["shield"], parts: "showroom" },
+      // Small, but the counter where a ship is changed stands here too (#985).
+      {
+        section: "Cabin and bridge",
+        ids: [
+          "part.crew-bunk.sm",
+          "part.console.navigation.sm",
+          "part.airlock.exterior.md",
+        ],
+      },
     ],
     markup: 1,
   },

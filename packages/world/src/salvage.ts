@@ -67,10 +67,10 @@ const MAX_ITEM_SCAN = 16_384;
 const MAX_EXPIRE_SCAN = 256;
 const MAX_EXPIRE_PER_TICK = 32;
 const MAX_NESTING_DEPTH = 6;
-const SALVAGE_GRID_WIDTH = 8;
-const SALVAGE_GRID_HEIGHT = 8;
+const SALVAGE_GRID_WIDTH = SALVAGE_LIMITS.gridWidth;
+const SALVAGE_GRID_HEIGHT = SALVAGE_LIMITS.gridHeight;
 const CORPSE_MAX_MASS_KG = 500;
-const WRECK_MAX_MASS_KG = 2000;
+const WRECK_MAX_MASS_KG = SALVAGE_LIMITS.maxMassKg;
 
 function fail(message: string): never {
   throw new SenderError(message);
@@ -281,6 +281,15 @@ function carriedMassKg(
     total += (def?.massKg ?? 1) * (item.quantity ?? 1);
   }
   return total;
+}
+
+/** The body of a player holds nothing, and a wreck can be emptied: nobody is told of those. */
+function holdsLoot(ctx: Pick<ReadContext, "db">, containerId: string) {
+  // Only stand-ins without the index: the items view looks through everything itself.
+  if (!ctx.db.inventoryItem?.by_container) return true;
+  for (const item of ctx.db.inventoryItem.by_container.filter(containerId))
+    if (!item.equipmentSlot && item.characterId === "") return true;
+  return false;
 }
 
 function projectSalvage(row: SalvageRow) {
@@ -1052,8 +1061,8 @@ export function expireSalvageContainers(ctx: Context) {
 }
 
 /**
- * Public filtered view: salvage containers on the viewer's current admitted deck/ship
- * or in nearby space cells via `spaceObserver`.
+ * Public filtered view: salvage containers with something in them, on the viewer's current
+ * admitted deck/ship or in nearby space cells via `spaceObserver`.
  */
 export function visibleSalvageContainers(ctx: ReadContext) {
   if (!canReadGame(ctx)) return [];
@@ -1085,6 +1094,7 @@ export function visibleSalvageContainers(ctx: ReadContext) {
       for (const row of ctx.db.salvageContainer.by_ship.filter(actor.shipId)) {
         if (++scanned > MAX_VISIBLE_SCAN) break;
         if (loc?.deckId && row.deckId && row.deckId !== loc.deckId) continue;
+        if (!holdsLoot(ctx, row.containerId)) continue;
         if (instance && deck && deck.instanceId === instance.id)
           visibility ??= resolveInteriorVisibility(ctx, actor, instance, deck);
         if (visibility && !visibility.isPointVisible(row.x, row.y)) continue;
@@ -1106,7 +1116,11 @@ export function visibleSalvageContainers(ctx: ReadContext) {
         if (row.shipId !== "" || row.systemId !== origin.admitted.systemId)
           continue;
         try {
-          if (withinSpaceDiscovery(origin.point, row) && origin.sees(row))
+          if (
+            withinSpaceDiscovery(origin.point, row) &&
+            origin.sees(row) &&
+            holdsLoot(ctx, row.containerId)
+          )
             found.set(row.id, projectSalvage(row));
         } catch {
           continue;

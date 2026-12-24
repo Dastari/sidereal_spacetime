@@ -29,6 +29,11 @@ export interface SightProfile {
   /** A thing on a wall: how much damage breaks it, and when a new one hangs. */
   health?: number;
   repairMs?: number;
+  /** It turns after somebody this fast (radians a second), this far to each side
+   * of its wall, and looks at the place it lost them for this long. */
+  turnRate?: number;
+  turnLimit?: number;
+  holdMs?: number;
 }
 const deg = Math.PI / 180;
 const drone = (
@@ -58,6 +63,9 @@ export const SIGHT = {
     noticeS: 1.6,
     health: 30,
     repairMs: 10 * 60_000,
+    turnRate: 75 * deg,
+    turnLimit: 80 * deg,
+    holdMs: 4_000,
   },
   keeper: { rangeM: 10, halfAngle: 80 * deg, nearM: 2, eyeM: 1.6, noticeS: 1 },
 } satisfies Record<string, SightProfile>;

@@ -98,6 +98,7 @@ function world() {
     arenaFighter: table("characterId", { by_owner: "owner" }),
     stationNotice: table("id", { by_group: "groupId", by_owner: "owner" }),
     stationCameraFault: table("id", { by_station: "stationId" }),
+    stationCameraWatch: table("id", { by_station: "stationId" }),
     inventoryItem: table("id", { by_character: "characterId" }),
     evaBody: table("characterId"),
     evaAirlockCycle: table("characterId"),

@@ -48,19 +48,27 @@ describe("prefab object details", () => {
     expect(stat(dish, "Sensitivity")).toBe("100%");
     expect(stat(reactor, "State")).toBe("Installed");
     expect(reactor.distance).toBeGreaterThan(0);
-    const drive = prefabObjectDetails(
-      PREFAB_OBJECT_PREFIX + "mount:main-s",
-      FED_WREN,
-      catalog,
-      "owner",
-      {
-        shipId: "ship-1",
-        powerFittings: [{ sourceDeviceId: "mount-main-s", powered: true }],
-        throttles: [{ actuatorId: "ship-1:mount-main-s", throttle: 0.5 }],
-      },
-    )!;
+    const driveOf = (powered: boolean) =>
+      prefabObjectDetails(
+        PREFAB_OBJECT_PREFIX + "mount:main-s",
+        FED_WREN,
+        catalog,
+        "owner",
+        {
+          shipId: "ship-1",
+          powerFittings: [
+            { kind: "actuator", sourceDeviceId: "mount-main-s", powered },
+          ],
+          throttles: [{ actuatorId: "ship-1:mount-main-s", throttle: 0.5 }],
+        },
+      )!;
+    const drive = driveOf(true);
+    // The same name as its row in the ship systems window.
+    expect(drive.name).toBe("Starboard main drive");
+    expect(stat(drive, "Model")).toBe("Thrust block SM");
+    expect(stat(driveOf(false), "State")).toBe("Switched off");
     expect(stat(drive, "Thrust")).toMatch(/kN$/);
-    expect(stat(drive, "State")).toBe("Powered");
+    expect(stat(drive, "State")).toBe("Switched on");
     expect(stat(drive, "Throttle")).toBe("50%");
     expect(stat(drive, "Location")).toBe("Hull face");
   });
@@ -156,7 +164,9 @@ describe("prefab object details", () => {
       // Even if live rows were supplied, a passenger view never reads them.
       {
         shipId: "s",
-        powerFittings: [{ sourceDeviceId: "mount-reactor", powered: true }],
+        powerFittings: [
+          { kind: "actuator", sourceDeviceId: "mount-reactor", powered: true },
+        ],
       },
     )!;
     expect(reactor.stats.map((s) => s.label)).toEqual([
