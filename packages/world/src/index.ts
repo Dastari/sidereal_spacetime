@@ -361,9 +361,14 @@ import * as shipServiceRoutes from "./ship-service-routes";
 import * as contentDefinitions from "./content-definitions";
 import * as developer from "./developer";
 import * as developerDefinitionReads from "./developer-definitions";
+import * as developerDrafts from "./developer-drafts";
 import * as developerLive from "./developer-live";
 import * as developerRead from "./developer-read";
-import { developerSession } from "./developer-tables";
+import {
+  developerSession,
+  vesselDraft,
+  vesselDraftStep,
+} from "./developer-tables";
 import {
   inventoryItemPin,
   combatActionPin,
@@ -1106,6 +1111,8 @@ const db = schema(
     progressReceipt,
     crewStance,
     developerSession,
+    vesselDraft,
+    vesselDraftStep,
   },
   {
     env: {
@@ -3495,6 +3502,28 @@ export const developerHistory = db.procedure(t.string(), (ctx) =>
   developer.answerDeveloper(() =>
     ctx.withTx((tx) => developerLive.developerHistory(tx)),
   ),
+);
+export const developerDraftChange = db.reducer(
+  {
+    draftId: t.string(),
+    operationId: t.string(),
+    expectedRevision: t.u64(),
+    changeJson: t.string(),
+  },
+  developerDrafts.developerDraftChange,
+);
+export const developerDraftList = db.procedure(t.string(), (ctx) =>
+  developer.answerDeveloper(() =>
+    ctx.withTx((tx) => developerDrafts.developerDrafts(tx)),
+  ),
+);
+export const developerDraft = db.procedure(
+  { id: t.string() },
+  t.string(),
+  (ctx, args) =>
+    developer.answerDeveloper(() =>
+      ctx.withTx((tx) => developerDrafts.developerDraft(tx, args)),
+    ),
 );
 export const developerDesigns = db.procedure(t.string(), (ctx) =>
   developer.answerDeveloper(() =>

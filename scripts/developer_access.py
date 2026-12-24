@@ -8,8 +8,10 @@
 
 inspect: enter developer mode, fly anywhere and read every value.
 edit:    also change the running world. It works only together with inspect.
-Designs keep their own rights (definition.* and blueprint.publish), so a helper can have one
-without the other.
+design:  also make and change drafts of ships. A draft changes nothing in the world. It works only
+         together with inspect.
+Definitions and publishing keep their own rights (definition.* and blueprint.publish), so a helper
+can have one without the other.
 
 give and take only say what they would do until --apply is added. Server and database are always
 explicit, and the database name is repeated to confirm. Only the deployment identity may do this.
@@ -48,7 +50,7 @@ def main(argv=None):
     who = parser.add_mutually_exclusive_group()
     who.add_argument('--character', help='A character of the account')
     who.add_argument('--identity', help='The account itself, as 64 hexadecimal figures')
-    parser.add_argument('--may', choices=('inspect', 'edit'))
+    parser.add_argument('--may', choices=('inspect', 'edit', 'design'))
     parser.add_argument('--days', type=float, help='Ends by itself after this many days')
     parser.add_argument('--apply', action='store_true', help='Really do it')
     parser.add_argument('--server', required=True, help='Explicit SpacetimeDB URL')
