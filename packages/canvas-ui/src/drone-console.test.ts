@@ -166,7 +166,8 @@ test("the board puts the highest damage per second first", () => {
 
 test("the gallery pages draw, and are longer on a small screen", () => {
   vi.stubGlobal("Image", class {});
-  for (const page of pages) {
+  // The building window lies over the game and has a height of its own.
+  for (const page of pages.filter(({ id }) => id !== "build-line")) {
     const draw = page.create(serviceTestUi({}));
     const height = (w: number, h: number) => {
       const area = { x: 0, y: 0, w, h };
