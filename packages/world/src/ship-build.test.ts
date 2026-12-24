@@ -1,16 +1,33 @@
 import { beforeAll, expect, it } from "vitest";
 import * as worldModule from "./index";
-import { WREN_PLAN } from "@sidereal/content/prefabs";
+import { outlineArea } from "@sidereal/content/construction-grammar";
+import { prefabById, WREN_PLAN } from "@sidereal/content/prefabs";
 import { SHIP_MATERIALS_REVISION } from "@sidereal/content/ship-materials";
 import { shipPart } from "@sidereal/content/ship-part-items";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { stationShop } from "@sidereal/content/station-shops";
-import { shipBerths } from "@sidereal/sim/station-docking";
+import { canOccupyDeck } from "@sidereal/sim/construction-collision";
+import {
+  prefabToShipMetres,
+  prefabWalkFrame,
+} from "@sidereal/sim/prefab-construction";
+import { compilePrefabFlight } from "@sidereal/sim/prefab-handling";
+import {
+  applyExteriorSwaps,
+  exteriorSwapsOf,
+} from "@sidereal/sim/ship-exterior";
+import { fitBerth, shipBerths } from "@sidereal/sim/station-docking";
 import { wingToStation } from "@sidereal/sim/station-structure";
 import { mountSlotKey } from "@sidereal/sim/ship-mounts";
-import type { VesselCommand } from "@sidereal/sim/vessel-edit";
+import {
+  engineSockets,
+  hullAddCandidates,
+  PLAYER_PROFILE,
+  type VesselCommand,
+} from "@sidereal/sim/vessel-edit";
+import { shipDockingProfile } from "./station-berths";
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
 import {
@@ -547,4 +564,146 @@ it("reports and applies a newer design revision to a player-changed ship, or ref
     upgradeChangedShip(ctx, okArgs, compatible),
   );
   expect(state()).toBe(afterUpgrade);
+}, 120_000);
+
+it("keeps added hull tiles sealed, updates collision, mass, thrust, visibility, and berth fit after a paid change (#940)", () => {
+  world.stepWorldTicks(2);
+  const beforeBind = shipPrefabBinding(db(), S)!;
+  const beforeFlight = compilePrefabFlight(beforeBind.doc, beforeBind.catalog);
+  const beforeArea = beforeBind.eva.hull.reduce(
+    (s, part) => s + outlineArea(part.outline),
+    0,
+  );
+  const beforeAtmos = [...db().prefabCompartmentAtmosphere.by_ship.filter(S)];
+  expect(beforeAtmos.length).toBeGreaterThan(0);
+
+  // Pick 2 adjacent exterior hull tiles along the port flank (outside existing rooms)
+  // plus move the aft boost thruster to a new valid socket.
+  const addCells: [number, number][] = [
+    [5, 4],
+    [6, 4],
+  ];
+  const validAdds = hullAddCandidates(
+    beforeBind.doc,
+    beforeBind.catalog,
+    PLAYER_PROFILE,
+  );
+  for (const c of addCells)
+    expect(validAdds.some(([x, y]) => x === c[0] && y === c[1])).toBe(true);
+
+  const boost = beforeBind.doc.mounts.find((m) => m.id === "boost")!;
+  const afterBoostSockets = engineSockets(beforeBind.doc, boost.component, {
+    catalog: beforeBind.catalog,
+    profile: PLAYER_PROFILE,
+    ignoreId: boost.id,
+  });
+  const newSocket = afterBoostSockets.find(
+    (s) => s.at[0] !== boost.at[0] || s.at[1] !== boost.at[1],
+  )!;
+  expect(newSocket).toBeTruthy();
+
+  change([
+    { do: "hull-add", cell: addCells[0]! },
+    { do: "hull-add", cell: addCells[1]! },
+    { do: "move", id: boost.id, at: newSocket.at, turn: newSocket.turn },
+  ]);
+  world.stepWorldTicks(4);
+
+  const afterBind = shipPrefabBinding(db(), S)!;
+  const afterFlight = compilePrefabFlight(afterBind.doc, afterBind.catalog);
+  const afterArea = afterBind.eva.hull.reduce(
+    (s, part) => s + outlineArea(part.outline),
+    0,
+  );
+
+  // 1. Walking & closed space: added tiles have no room -> NOT walkable, sealed from interior, spawn stays valid.
+  const frame = prefabWalkFrame(afterBind.doc, afterBind.catalog);
+  const toShip = prefabToShipMetres(afterBind.doc);
+  for (const [cx, cy] of addCells) {
+    const pos = toShip([cx + 0.5, cy + 0.5]);
+    expect(
+      canOccupyDeck(
+        frame,
+        { shipId: frame.shipId, deckId: frame.deckId, position: pos },
+        0.3,
+      ),
+    ).toBe(false);
+  }
+  const inst = instance();
+  expect(
+    canOccupyDeck(
+      frame,
+      {
+        shipId: frame.shipId,
+        deckId: frame.deckId,
+        position: [inst.spawnX, inst.spawnY],
+      },
+      0.3,
+    ),
+  ).toBe(true);
+
+  // 2. Air / atmosphere: all pressurized rooms stay intact with zero leaked/vented compartments.
+  const afterAtmos = [...db().prefabCompartmentAtmosphere.by_ship.filter(S)];
+  expect(afterAtmos.length).toBe(beforeAtmos.length);
+  expect(afterAtmos.every((a: any) => a.pressureKpa > 90 && !a.vented)).toBe(
+    true,
+  );
+  expect(db().constructionFlightCompiled.shipId.find(S)).toMatchObject({
+    status: "ready",
+  });
+
+  // 3. Collision outline & mass follow the added hull tiles.
+  expect(afterArea).toBeCloseTo(beforeArea + 2, 3);
+  expect(afterFlight.mass.massKg).toBeGreaterThan(beforeFlight.mass.massKg);
+
+  // 4. Thrust actuator follows the moved engine socket.
+  const beforeAct = beforeFlight.actuators.find((a) =>
+    a.id.includes(`mount-${boost.id}`),
+  )!;
+  const afterAct = afterFlight.actuators.find((a) =>
+    a.id.includes(`mount-${boost.id}`),
+  )!;
+  expect(afterAct).toBeTruthy();
+  expect(
+    Math.hypot(afterAct.x - beforeAct.x, afterAct.y - beforeAct.y),
+  ).toBeGreaterThan(0.5);
+
+  // 5. Remote visibility: publishedExteriorAssetId encodes the added hull tiles and moved engine.
+  const ext = db().shipExterior.shipId.find(S);
+  expect(ext).toBeTruthy();
+  expect(ext.publishedExteriorAssetId).toContain("+5_4.+6_4");
+  const basePrefab = prefabById(
+    afterBind.doc.id,
+    BigInt(afterBind.doc.revision),
+  )!;
+  const remoteDoc = applyExteriorSwaps(
+    basePrefab,
+    exteriorSwapsOf(ext.publishedExteriorAssetId)!,
+  );
+  const remoteHull = remoteDoc.volumes.find(
+    (v) => v.kind === "hull" && v.deck === 0,
+  )!;
+  expect(remoteHull.tiles.some((t) => t.x === 5 && t.y === 4)).toBe(true);
+  expect(remoteHull.tiles.some((t) => t.x === 6 && t.y === 4)).toBe(true);
+
+  // 6. Berth fit: the changed ship still fits its berth and claim geometry updated cleanly.
+  const claim = db().stationBerthClaim.shipId.find(S)!;
+  const fit = fitBerth(
+    KEYSTONE_PLAN,
+    claim.berthId,
+    shipDockingProfile(afterBind),
+  );
+  expect(fit.ok).toBe(true);
+  if (fit.ok) {
+    expect(claim.collarM).toBeCloseTo(fit.fit.collarM, 4);
+    expect(claim.shiftM).toBeCloseTo(fit.fit.shiftM, 4);
+  }
+  // Removing one of the added hull tiles returns structure mass cleanly.
+  change([{ do: "hull-remove", cell: addCells[1]! }]);
+  const afterRemoveBind = shipPrefabBinding(db(), S)!;
+  const afterRemoveFlight = compilePrefabFlight(
+    afterRemoveBind.doc,
+    afterRemoveBind.catalog,
+  );
+  expect(afterRemoveFlight.mass.massKg).toBeLessThan(afterFlight.mass.massKg);
 }, 120_000);

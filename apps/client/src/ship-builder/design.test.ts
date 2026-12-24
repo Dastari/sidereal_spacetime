@@ -2,7 +2,12 @@ import { expect, test } from "vitest";
 import { WREN_PLAN } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { DEVELOPER_PROFILE } from "@sidereal/sim/vessel-edit";
-import { createShipDesign, hasFloorFor } from "./design";
+import {
+  createShipDesign,
+  hasFloorFor,
+  HULL_ADD_TOOL,
+  HULL_REMOVE_TOOL,
+} from "./design";
 import { looseShow } from "./bench";
 import { pieceUnder, planFrame } from "./plan-frame";
 import { counterPrices, createReviewLock } from "./prices";
@@ -243,4 +248,29 @@ test("places, moves, shows firing arc & power/heat, and removes a side gun on th
 
   expect(design.takeOut(added.id)).toEqual([]);
   expect(design.pieces.find((p) => p.id === added.id)).toBeUndefined();
+});
+
+test("adds and removes exterior hull tiles with material cost / 100% back and lists engine sockets (#940)", () => {
+  const design = open();
+  design.pick(HULL_ADD_TOOL);
+  expect(design.hullCells.length).toBeGreaterThan(0);
+  const [hx, hy] = design.hullCells[0]!;
+  design.point([hx + 0.5, hy + 0.5]);
+  expect(design.preview()?.why).toBeUndefined();
+  expect(design.place()).toEqual([]);
+
+  const addView = orderView(design, counter().quote);
+  expect(addView.total).toBeGreaterThan(0);
+  expect(addView.changes.some((c) => c.label === "HULL TILE")).toBe(true);
+
+  design.pick(HULL_REMOVE_TOOL);
+  expect(design.hullCells).toContainEqual([hx, hy]);
+  design.point([hx + 0.5, hy + 0.5]);
+  expect(design.place()).toEqual([]);
+  expect(design.ship.volumes[0]!.tiles.length).toBe(
+    design.original.volumes[0]!.tiles.length,
+  );
+
+  design.pick("thrust-block.sm");
+  expect(design.engineSlots.length).toBeGreaterThan(0);
 });

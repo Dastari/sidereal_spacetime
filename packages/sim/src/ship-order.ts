@@ -121,16 +121,29 @@ export function orderCommands(
       });
     else later.push({ do: "place", id: to.id, what: to.what, ...spot(to) });
   }
+  // Hull tile additions run before new exterior pieces; removals run after pieces leave those tiles (#940).
+  const hullOf = (doc: ShipPrefabDocumentV1) =>
+    doc.volumes.find((v) => v.kind === "hull" && v.deck === 0)?.tiles ?? [];
+  const beforeCells = new Set(hullOf(before).map((t) => `${t.x},${t.y}`));
+  const afterCells = new Set(hullOf(after).map((t) => `${t.x},${t.y}`));
+  const hullAdds: VesselCommand[] = hullOf(after)
+    .filter((t) => !beforeCells.has(`${t.x},${t.y}`))
+    .map((t): VesselCommand => ({ do: "hull-add", cell: [t.x, t.y] }));
+  const hullRemovals: VesselCommand[] = hullOf(before)
+    .filter((t) => !afterCells.has(`${t.x},${t.y}`))
+    .map((t): VesselCommand => ({ do: "hull-remove", cell: [t.x, t.y] }));
   // The chair goes before its helm, which would take it along, and a bunk last: people wake beside
   // one, so another has to stand there first.
   const isBunk = (p: VesselPiece) => (catalog.get(p.what)?.berths ?? 0) > 0;
   const remove = (pieces: VesselPiece[]) =>
     pieces.map(({ id }): VesselCommand => ({ do: "remove", id }));
   return [
+    ...hullAdds,
     ...remove(gone.filter((p) => p.kind === "furniture")),
     ...remove(gone.filter((p) => p.kind !== "furniture" && !isBunk(p))),
     ...commands,
     ...later,
     ...remove(gone.filter(isBunk)),
+    ...hullRemovals,
   ];
 }

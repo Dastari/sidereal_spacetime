@@ -43,6 +43,8 @@ export function vesselStepWords(
       if (c.do === "restore") return `${VERBS.restore} ${named(c.piece.what)}`;
       if (c.do === "replace")
         return `${VERBS.replace} ${old} with ${named(c.what)}`;
+      if (c.do === "hull-add") return "Added hull tile";
+      if (c.do === "hull-remove") return "Removed hull tile";
       return `${VERBS[c.do]} ${old}`;
     });
   return words.length > 1
