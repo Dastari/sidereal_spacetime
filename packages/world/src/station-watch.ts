@@ -69,6 +69,7 @@ import {
   startleGroup,
   workingCameras,
 } from "./station-sight";
+import { bangsOn, forgetBangs, heardAt, hears } from "./station-hearing";
 import {
   stationPeople,
   stationPlaceOf,
@@ -252,16 +253,17 @@ export function securitySees(
     ...(counters ? keepersOf(station).filter((k) => k.deck === deck) : []),
   ].filter((w) => inView(w, seen) > 0 && line(w, seen));
 }
-/** Harm that somebody of the station saw or heard. */
+/** Harm that somebody of the station saw. Whoever was hurt can tell who did it,
+ * if the patrol hears that something happened; a camera cannot. */
 function noticedHarm(
   ctx: Context,
   attackerId: string,
-  victimId: string | undefined,
-  quiet: boolean,
+  victimId?: string,
+  quiet = false,
 ) {
-  const heard =
-    !quiet && (onBeat(ctx, attackerId) ?? (victimId && onBeat(ctx, victimId)));
-  if (heard) return heard;
+  const told =
+    !quiet && !!victimId && (onBeat(ctx, attackerId) ?? onBeat(ctx, victimId));
+  if (told) return told;
   return securitySees(ctx, attackerId, true).length ||
     (victimId && securitySees(ctx, victimId, true).length)
     ? stationPlaceOf(ctx, attackerId)
@@ -273,11 +275,10 @@ export function shotAtCamera(
   characterId: string,
   cameraId: string,
   damage: number,
-  quiet: boolean,
 ) {
   if (!ctx.db.watchPerson) return undefined;
   // Asked first: the camera itself may have seen it.
-  const seen = () => noticedHarm(ctx, characterId, undefined, quiet);
+  const seen = () => noticedHarm(ctx, characterId);
   const hit = hitCamera(ctx, characterId, cameraId, damage, seen);
   if (hit?.seen) charge(ctx, characterId, hit.stationId, "drone");
   return hit;
@@ -418,9 +419,12 @@ function securityLooks(
     const at = { x: p.x, y: p.y };
     return [{ body, deck, at, reason, seen: bodyInSight(at, conduct) }];
   });
-  const group = securityOf(stationId);
+  const group = securityOf(stationId),
+    bangs = bangsOn(ctx, stationId);
+  forgetBangs(ctx, stationId);
   if (
     !people.length &&
+    !bangs.length &&
     ![...ctx.db.stationNotice.by_group.filter(group.id)].length &&
     ![...(ctx.db.stationCameraWatch?.by_station.filter(stationId) ?? [])].length
   )
@@ -463,6 +467,7 @@ function securityLooks(
       noticeStage(n, group.memory, now),
     ]),
   );
+  const hear = hears(ctx, stationId);
   followWithCameras(
     ctx,
     stationId,
@@ -481,6 +486,7 @@ function securityLooks(
     }),
     (deck) => decks.get(deck),
     now,
+    bangs.map((bang) => ({ ...bang, reaches: (at) => hear(bang, at) })),
   );
 }
 function stepFloor(
@@ -584,11 +590,24 @@ function stepFloor(
     const [x, y] = stationToWing(wing, [place.x, place.y]);
     noticed.push({ id: n.characterId, x, y });
   }
+  // One of them flies to a shot in its rooms, or looks towards one outside.
+  let heard: { x: number; y: number } | undefined;
+  for (const { x, y, intent } of rows) {
+    const bang =
+      intent !== "dead" && heardAt(ctx, stationId, { deck: beat.deck, x, y });
+    if (!bang) continue;
+    const [bx, by] = stationToWing(wing, [bang.x, bang.y]),
+      room = station.roomAt(bang.deck, bang.x, bang.y)?.id;
+    if (bang.deck === beat.deck && room && beat.rooms.includes(room))
+      heard = { x: bx, y: by };
+    else noticed.push({ id: "", x: bx, y: by });
+    break;
+  }
   const step = stepPatrol(
     model,
     beat,
     rows.map((r) => stateOf(r, floor)),
-    { warned, answered, noticed, seek },
+    { warned, answered, noticed, seek, heard },
     now,
     // After a pause a drone still moves one ordinary step.
     Math.min(since, 2 * DRONE_STEP_MS),

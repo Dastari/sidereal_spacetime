@@ -56,7 +56,8 @@ export function openToStationAir(
 }
 
 export function berthTraffic(
-  db: Pick<Db, "stationBerthClaim" | "stationBerthState">,
+  db: Pick<Db, "stationBerthClaim" | "stationBerthState"> &
+    Partial<Pick<Db, "stationDeliveryShip">>,
   stationId: string,
   exceptShipId = "",
 ): BerthTraffic {
@@ -65,6 +66,10 @@ export function berthTraffic(
   for (const claim of db.stationBerthClaim.by_station.filter(stationId))
     if (claim.berthId && claim.shipId !== exceptShipId)
       taken.add(claim.berthId);
+  for (const { berthId } of db.stationDeliveryShip?.by_station.filter(
+    stationId,
+  ) ?? [])
+    if (berthId) taken.add(berthId);
   for (const row of db.stationBerthState.by_station.filter(stationId))
     if (row.closed) closed.add(row.berthId);
   return { taken, closed };

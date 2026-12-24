@@ -90,6 +90,7 @@ export function stationWorld() {
   let uuid = 0;
   const ctx: any = {
     db,
+    databaseIdentity: Identity.fromString("d".repeat(64)),
     timestamp: { microsSinceUnixEpoch: 1_000_000_000n },
     newUuidV4: () => ({
       toString: () =>

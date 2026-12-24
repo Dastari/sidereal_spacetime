@@ -9,6 +9,9 @@ import { table, t } from "spacetimedb/server";
  * What one group of watchers knows of one person: the drones of an arena, or a
  * station's security. Attention runs on by itself from `atMs`, so a row is
  * written only when its course changes.
+ *
+ * The group `<stationId>/heard` holds shots that were heard instead (#951): one
+ * row for each room, without a person, see station-hearing.ts.
  */
 export const stationNotice = table(
   {
@@ -22,7 +25,7 @@ export const stationNotice = table(
   {
     /** `<groupId>|<characterId>` */
     id: t.string().primaryKey(),
-    /** An arena id, or `<stationId>/security`. */
+    /** An arena id, `<stationId>/security` or `<stationId>/heard`. */
     groupId: t.string(),
     stationId: t.string(),
     characterId: t.string(),

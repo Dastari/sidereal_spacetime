@@ -91,7 +91,8 @@ const DEFAULT_RADIUS_M = 8;
 
 export interface RemoteShipSnapshot {
   epoch: number;
-  shipMotion: readonly { shipId: string }[];
+  /** Scenery is drawn like a ship, but cannot be picked. */
+  shipMotion: readonly { shipId: string; scenery?: boolean }[];
   shipDescription: readonly {
     shipId: string;
     publishedExteriorAssetId: string;

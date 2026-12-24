@@ -18,6 +18,7 @@
     "./asteroid-preview": "./src/environment/asteroid-preview.ts",
     "./atlas": "./src/atlas.ts",
     "./faction-finishes": "./src/faction-finishes.ts",
+    "./remote-exteriors": "./src/prefab-ship/remote-exteriors.ts",
     "./station-signs": "./src/station-signs/index.ts",
     "./faction-marks": "./src/station-signs/faction-marks.ts",
     "./station-preview": "./src/station-preview.ts",

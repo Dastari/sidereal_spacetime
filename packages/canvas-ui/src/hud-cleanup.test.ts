@@ -963,8 +963,8 @@ const bunk = (more: Partial<ObjectTipState> = {}): ObjectTipState => ({
   name: "Crew bunk",
   brief: true,
   rows: [
-    { id: "lie", label: "Lie down in crew bunk", key: "E", allowed: true },
-    { id: "sit", label: "Sit on crew bunk", key: "X", allowed: true },
+    { id: "lie", label: "Lie down in CREW BUNK", key: "E", allowed: true },
+    { id: "sit", label: "Sit on CREW BUNK", key: "X", allowed: true },
     { id: "move", label: "Move", allowed: false, why: "Too far away" },
   ],
   ...more,
