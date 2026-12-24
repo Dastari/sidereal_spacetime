@@ -139,13 +139,14 @@ export function authoredTemplateObjects(
 export const hasPlacedPilotChair = (dressed: Pick<DressedShip, "objects">) =>
   dressed.objects.some((o) => o.fixture && o.designId === PILOT_CHAIR);
 
-/** `placedChair`: the helm console is then drawn as itself, and not as the chair in its place. */
+/** The helm console is drawn as a chair with screens, and as a desk when a chair stands in front
+ * of it (`placedChair`). */
 export function authoredInteriorComponentPiece(
   component: string,
   placedChair = false,
 ): string | null {
-  if (component === "console.navigation.sm")
-    return placedChair ? null : "prop.props_bridge.pilot_chair";
+  if (component === "console.navigation.sm" && !placedChair)
+    return "prop.props_bridge.pilot_chair";
   if (component.startsWith("console."))
     return "prop.props_workrooms.utility_console";
   if (component === "crew-bunk.sm") return "prop.props_quarters.bunk_bed";
@@ -172,7 +173,7 @@ export function authoredTemplateComponents(
     // The native chair's +Y is its view direction; consoles face the operator's side.
     const turns =
       (p.quarterTurns +
-        (c.component === "console.navigation.sm"
+        (c.component === "console.navigation.sm" && !placedChair
           ? 0
           : interiorArtQuarterTurns(c.component))) %
       4;
