@@ -42923,13 +42923,23 @@
     }
   },
   {
-    "id": "ship-objects/salvage-r001/salvage-pile",
-    "name": "Salvage pile",
+    "id": "ship-objects/salvage-r002/debris",
+    "name": "Scrap pieces",
     "group": "Interiors",
     "category": "Furniture",
-    "path": "/assets/ship-objects/salvage-r001/salvage-pile.glb",
-    "triangles": 930,
-    "materials": ["accent", "dark", "metal", "primary", "secondary", "trim"]
+    "path": "/assets/ship-objects/salvage-r002/debris.glb",
+    "triangles": 2398,
+    "materials": [
+      "accent",
+      "dark",
+      "emit_a",
+      "emit_b",
+      "glass",
+      "metal",
+      "primary",
+      "secondary",
+      "trim"
+    ]
   },
   {
     "id": "beam.normal",
