@@ -115,7 +115,10 @@ def tubes(p, x, k):
     p.box("dark", (x - 0.15, x + 0.15), (-0.10, 0.10), (0, 0.07), 0.008, shade=2.0)
     for i in range(4):
         c, h = x - 0.105 + i * 0.07, 0.30 - 0.05 * (i % 2)
-        p.lathe("emit_a" if (i + k) % 3 else "accent", [(0.024, 0.07), (0.024, h)], (c, 0), 8)
+        # Coloured glass with one soft band of light: whole glowing tubes melt into a white blot.
+        with p.pin("pack:b" if (i + k) % 2 else "pack:a"):
+            p.lathe("trim", [(0.024, 0.07), (0.024, h)], (c, 0), 8)
+            p.lathe("emit_a", [(0.0255, h * 0.55), (0.0255, h * 0.55 + 0.025)], (c, 0), 8)
         p.lathe("metal", [(0.028, h), (0.028, h + 0.035), (0.012, h + 0.045), (0, h + 0.045)], (c, 0), 8)
 
 

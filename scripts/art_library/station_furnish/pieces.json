@@ -5532,11 +5532,11 @@
         [0.874, 0.15, 0.346]
       ],
       "lamps": 0,
-      "slots": ["primary", "accent", "metal", "dark", "emit_a"],
-      "pinned": ["cargo:red", "pack:b"],
+      "slots": ["primary", "trim", "metal", "dark", "emit_a"],
+      "pinned": ["cargo:red", "pack:a", "pack:b"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 2072, "vertices": 1919, "draws": 1 },
+      "lod0": { "triangles": 2136, "vertices": 1983, "draws": 1 },
       "lod1": { "triangles": 1074, "vertices": 1039, "draws": 1 }
     },
     {
