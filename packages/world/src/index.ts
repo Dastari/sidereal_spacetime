@@ -525,6 +525,7 @@ import {
 import * as cargoContainers from "./cargo-containers";
 import { fitShipStores } from "./ship-stores-fit";
 import { refillSuitPropellant as refillSuitPropellantAction } from "./suit-propellant";
+import { refuelShipFromCanister as refuelShipFromCanisterAction } from "./ship-propellant";
 import {
   stationConveyorLane,
   stationConveyorReceipt,
@@ -2827,6 +2828,17 @@ export const refillSuitPropellant = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(refillSuitPropellantAction), true),
+);
+/** Pour fuel from a reachable fuel canister into an installed ship propellant tank. */
+export const refuelShipFromCanister = db.reducer(
+  {
+    containerId: t.string(),
+    tankId: t.string(),
+    litres: t.f64(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(refuelShipFromCanisterAction), true),
 );
 export const evaSetHelmetSeal = db.reducer(
   { sealed: t.bool(), expectedRevision: t.u64(), operationId: t.string() },

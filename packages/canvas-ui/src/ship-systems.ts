@@ -1,6 +1,13 @@
 import { nameText } from "./kit/display/text";
 import { createSystemsMapView, type SystemsMap } from "./systems-map";
 export type { MapPoint, MapLine, SystemsMap } from "./systems-map";
+import {
+  drawShipFuel,
+  fuelRowHeight,
+  type ShipFuelCanister,
+  type ShipFuelState,
+} from "./ship-refuel";
+export type { ShipFuelCanister, ShipFuelState };
 import { drawMeter } from "./kit/charts/meters";
 import { choiceRowHeight, drawSwitch } from "./kit/choices/toggles";
 import { drawFactList } from "./kit/data/facts";
@@ -94,6 +101,8 @@ export type ShipSystemsState = {
     owned: boolean;
     enabled: boolean;
   }[];
+  /** Ship propellant tank status and reachable fuel canisters for hand refuelling. */
+  fuel?: ShipFuelState;
   canInspect: boolean;
 };
 type Entry = ComponentDirectory[number];
@@ -134,6 +143,7 @@ export function createShipSystemsWindow(
     installFrame?: (mountId: string, deckId: string, frameKind: string) => void;
     socketPart?: (mountId: string, itemId: string) => void;
     unsocketPart?: (mountId: string) => void;
+    refuel?: (containerId: string, litres: number) => void;
   },
   options?: { initialGroup?: Group; frame?: () => Rect },
 ): CanvasServiceView {
@@ -312,8 +322,26 @@ export function createShipSystemsWindow(
     return y + 16 - r.y;
   }
 
+  function fuel(ui: CanvasUI, r: Row, state: ShipSystemsState) {
+    if (!state.fuel) return 0;
+    const trailing = !state.fuel.hasTank
+      ? "No tank"
+      : state.fuel.tankDestroyed
+        ? "Destroyed"
+        : `${Math.round((state.fuel.remainingL / state.fuel.capacityL) * 100)}%`;
+    let y = r.y + heading(ui, r, "Fuel", trailing);
+    const h = fuelRowHeight(r.w);
+    drawShipFuel(ui, { x: r.x, y, w: r.w, h }, state.fuel, actions.refuel, {
+      disabled: !state.ready || !!state.pending,
+      pending: state.pending === "ship-refuel",
+    });
+    y += h + 16;
+    return y - r.y;
+  }
+
   function overview(ui: CanvasUI, r: Row, state: ShipSystemsState) {
     let y = r.y + status(ui, r, state);
+    y += fuel(ui, { ...r, y }, state);
     if (r.w < BESIDE) {
       y += connections(ui, { ...r, y }, state);
       y += covers(ui, { ...r, y }, state);

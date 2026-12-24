@@ -66,6 +66,12 @@ import {
 } from "@sidereal/render/crew/appearance";
 import { drawItemActions, type ItemAction } from "./item-actions";
 import {
+  canisterRefuelRefusal,
+  formatFuelLitres,
+  shipTankNeedL,
+  type ShipFuelState,
+} from "./ship-refuel";
+import {
   INVENTORY_DEFINITIONS,
   LIQUID_DENSITY_KG_PER_LITRE,
   type InventoryDefinition,
@@ -169,6 +175,8 @@ export interface InventoryContainer {
 }
 export interface InventoryState {
   repairBays?: readonly RepairStock[];
+  /** Present while aboard a ship so fuel canister menus can offer ship refuelling. */
+  shipFuel?: ShipFuelState;
   revision: string;
   items: InventoryItem[];
   containers: InventoryContainer[];
@@ -189,6 +197,8 @@ export interface InventoryActions {
   openSupply?(itemId: string): void;
   /** Start using a medkit now. The server times it, and the player can still stop it. */
   useSupply?(itemId: string): void;
+  /** Pour fuel from a reachable fuel canister into the current ship's fuel tank. */
+  refuelShip?(containerId: string, litres: number): void;
   openOperation?(section: "stacks" | "liquids" | "weapon", id: string): void;
   setSuitGear?(itemId: string, slot: "helmet" | "boots", value: boolean): void;
   claimKit(): void;
@@ -2954,6 +2964,31 @@ export function createInventoryUI(
           label: "Transfer liquid…",
           action: () => actions.openOperation?.("liquids", child.id),
         });
+    }
+    if (
+      state.shipFuel &&
+      actions.refuelShip &&
+      !source?.takeOnly &&
+      !source?.scopedCargo &&
+      child?.kind === "liquid" &&
+      (child.liquidType === "fuel" ||
+        (!child.liquidType &&
+          child.amountLitres <= 0 &&
+          item.definitionId === "resource-canister"))
+    ) {
+      const refusal = canisterRefuelRefusal(state.shipFuel, child.amountLitres);
+      const pourL = Math.min(child.amountLitres, shipTankNeedL(state.shipFuel));
+      entries.push({
+        id: "refuel-ship",
+        icon: "fuel",
+        label: "Refuel ship",
+        hint: refusal ? undefined : formatFuelLitres(pourL),
+        disabled: !!refusal,
+        reason: refusal,
+        action: () => {
+          if (!refusal && pourL > 0) actions.refuelShip?.(child.id, pourL);
+        },
+      });
     }
     if (actions.fitSilencer && carried) {
       const fit = actions.fitSilencer;

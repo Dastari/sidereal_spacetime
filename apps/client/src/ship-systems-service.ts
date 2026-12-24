@@ -30,6 +30,7 @@ import {
   runSocketShipComponent,
   runUnsocketShipComponent,
 } from "./ship-repair-fit";
+import { buildShipFuelState, runRefuelShipFromCanister } from "./ship-refuel";
 /** SDK state/commands only. All service and inspection chrome is drawn by CanvasUI. */
 export function openShipSystemsService(
   connection: DbConnection,
@@ -282,6 +283,9 @@ export function openShipSystemsService(
           enabled: owned,
         };
       }),
+      fuel: actor?.shipId
+        ? buildShipFuelState(connection.db, { shipId: actor.shipId, owned })
+        : undefined,
     };
     refreshDirectory();
     callbacks.invalidate();
@@ -468,6 +472,10 @@ export function openShipSystemsService(
         runUnsocketShipComponent(connection, { shipId, mountId }),
       );
     },
+    refuel: (containerId, litres) =>
+      void runRepairOrFit("ship-refuel", () =>
+        runRefuelShipFromCanister(connection, containerId, litres),
+      ),
     inspect: () => {
       const { instance, actor } = context();
       const source = systemsDesignSource(instance?.documentJson);
@@ -527,7 +535,10 @@ export function openShipSystemsService(
     connection.db.ownShipSystemsReport,
     connection.db.ownShipComponentDamage,
     connection.db.ownShipVoxelDamage,
+    connection.db.ownShipPropellant,
+    connection.db.ownShipTanks,
     connection.db.visibleShipCovers,
+    connection.db.ownInventoryState,
     connection.db.ownInventoryItems,
     connection.db.ownInventoryContainers,
   ];
@@ -602,6 +613,8 @@ export function openShipSystemsService(
       tables.ownRepairBays,
       tables.ownReachableCargoItems,
       tables.ownShipVoxelDamage,
+      tables.ownShipPropellant,
+      tables.ownShipTanks,
       tables.ownShipServiceRoutes,
       tables.ownShipPowerDevices,
     ]);

@@ -183,6 +183,7 @@ import RearmShipReducer from "./rearm_ship_reducer";
 import RefillSuitPropellantReducer from "./refill_suit_propellant_reducer";
 import RefitConstructionInstanceReducer from "./refit_construction_instance_reducer";
 import RefreshDefinitionUsageReducer from "./refresh_definition_usage_reducer";
+import RefuelShipFromCanisterReducer from "./refuel_ship_from_canister_reducer";
 import RegisterTransitGateReducer from "./register_transit_gate_reducer";
 import ReleaseInputControlReducer from "./release_input_control_reducer";
 import ReleaseStationCargoReducer from "./release_station_cargo_reducer";
@@ -1967,6 +1968,7 @@ const reducersSchema = __reducers(
   __reducerSchema("refill_suit_propellant", RefillSuitPropellantReducer),
   __reducerSchema("refit_construction_instance", RefitConstructionInstanceReducer),
   __reducerSchema("refresh_definition_usage", RefreshDefinitionUsageReducer),
+  __reducerSchema("refuel_ship_from_canister", RefuelShipFromCanisterReducer),
   __reducerSchema("register_transit_gate", RegisterTransitGateReducer),
   __reducerSchema("release_input_control", ReleaseInputControlReducer),
   __reducerSchema("release_station_cargo", ReleaseStationCargoReducer),
