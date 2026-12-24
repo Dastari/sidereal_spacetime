@@ -100,6 +100,7 @@ type Feedback = {
   cruise: boolean;
   weaponDefinitionId?: string;
   locked?: boolean;
+  incoming?: boolean;
   health?: number;
   contacts?: number;
   error?: string;
@@ -528,12 +529,13 @@ export function createWorldSound(audio: Audio = gameAudio) {
         drives: engines?.drives,
         jets: eva ? thrust : engines?.jets,
         exterior: !s.interior && !eva,
-        alarms:
-          s.shipSystems?.pressureWarnings?.length && !eva
-            ? ["oxygen"]
-            : s.shipSystems?.power?.brownout
-              ? ["warning"]
-              : [],
+        alarms: [
+          ...(meta.incoming && !eva ? (["incoming"] as const) : []),
+          ...(s.shipSystems?.pressureWarnings?.length && !eva
+            ? (["oxygen"] as const)
+            : []),
+          ...(s.shipSystems?.power?.brownout ? (["warning"] as const) : []),
+        ],
         speed: Math.hypot(s.vx ?? 0, s.vy ?? 0),
         powered: meta.powered ?? true,
         cruise: meta.cruise,

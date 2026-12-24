@@ -821,7 +821,8 @@ export function startShipBuildQueue(
     !order.comesOut.length &&
     !order.moves.length &&
     !Object.keys(order.needs).length &&
-    !Object.keys(order.left).length
+    !Object.keys(order.left).length &&
+    JSON.stringify(design.rooms) === JSON.stringify(after.rooms)
   )
     fail("Nothing would change");
   // Check storage compatibility up front before taking any materials.

@@ -11,7 +11,7 @@ export const DRAFTS_MOST = 200;
 export const DRAFTS_KEPT = 1000;
 const CHANGE_MOST = 400_000;
 
-export const DRAFT_KINDS = ["vessel", "system", "people"] as const;
+export const DRAFT_KINDS = ["vessel", "station", "system", "people"] as const;
 export type DraftKind = (typeof DRAFT_KINDS)[number];
 export const isDraftKind = (v: unknown): v is DraftKind =>
   DRAFT_KINDS.some((k) => k === v);

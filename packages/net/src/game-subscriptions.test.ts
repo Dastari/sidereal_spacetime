@@ -17,6 +17,7 @@ it("keeps the complete production actor baseline and conditional review view", (
   expect(GAME_VIEW_KEYS).toContain("ownRearmStation");
   expect(GAME_VIEW_KEYS).toContain("ownShipWeapons");
   expect(GAME_VIEW_KEYS).toContain("ownMissileLock");
+  expect(GAME_VIEW_KEYS).toContain("ownIncomingMissiles");
   expect(GAME_VIEW_KEYS).toContain("visibleMissiles");
   expect(GAME_VIEW_KEYS).toContain("visibleOrdnanceImpacts");
   expect(GAME_VIEW_KEYS).toContain("visibleShieldImpacts");

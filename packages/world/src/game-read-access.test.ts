@@ -13,6 +13,7 @@ import {
   reachableCargoSlotPolicies,
 } from "./scoped-inventory-authority";
 import { placedContext, saveCharacter } from "./character-place";
+import { ownItemDefinitionPins } from "./item-definition-views";
 import { FED_WREN_PIN } from "./prefab-ship-pins";
 import * as worldModule from "./index";
 
@@ -427,5 +428,169 @@ describe("game read access & cargo view short-circuits (#758)", () => {
         placedContext(w.harness.viewContext(alice.auth)),
       ).map((c) => c.id),
     ).toContain(crateScope.containerId);
+  });
+
+  test("reachableCargoContainers skips item reads for flat roots and reads constructionInstance once", () => {
+    const w = createWorldTestContext();
+    w.configureStarterPrefab(FED_WREN_PIN);
+    const alice = w.connectDevPlayer("cargo-containers-flat");
+    const { characterId, shipId } = w.enterPlayer(alice, "Alice");
+    const deckId =
+      w.harness.db.constructionLocation.characterId.find(characterId)!.deckId;
+    const crateScope = [
+      ...w.harness.db.inventoryContainerScope.by_instance_deck.filter([
+        shipId,
+        deckId,
+      ]),
+    ].find(
+      (m) => m.rootContainerId === m.containerId && m.lifecycle === "active",
+    )!;
+    expect(crateScope).toBeDefined();
+    // Remove nested child containers under the root so this test exercises the flat-root fast path.
+    w.harness.withReducerTx(w.operatorAuth, (ctx) => {
+      for (const m of [
+        ...ctx.db.inventoryContainerScope.by_root.filter(
+          crateScope.containerId,
+        ),
+      ]) {
+        if (m.containerId !== crateScope.containerId) {
+          ctx.db.inventoryContainerScope.containerId.delete(m.containerId);
+          ctx.db.inventoryContainer.id.delete(m.containerId);
+        }
+      }
+      const actor = ctx.db.character.id.find(characterId)!;
+      saveCharacter(ctx, {
+        ...actor,
+        localX: crateScope.accessX,
+        localY: crateScope.accessY,
+      });
+    });
+
+    const rawView = w.harness.viewContext(alice.auth);
+    let instanceReads = 0;
+    let itemReads = 0;
+    const realInstance = rawView.db.constructionInstance;
+    const realMembership = rawView.db.inventoryItemMembership;
+    const trackedView = placedContext({
+      ...rawView,
+      db: Object.create(rawView.db, {
+        constructionInstance: {
+          value: {
+            ...realInstance,
+            id: {
+              find: (id: string) => {
+                instanceReads++;
+                return realInstance.id.find(id);
+              },
+            },
+          },
+        },
+        inventoryItemMembership: {
+          value: {
+            ...realMembership,
+            by_root: {
+              filter: (root: string) => {
+                itemReads++;
+                return realMembership.by_root.filter(root);
+              },
+            },
+          },
+        },
+      }),
+    } as typeof rawView);
+
+    const containers = reachableCargoContainers(trackedView);
+    expect(containers.map((c) => c.id)).toContain(crateScope.containerId);
+    expect(itemReads).toBe(0);
+    expect(instanceReads).toBe(1);
+  });
+
+  test("reachableCargoSlotPolicies gates before reach/instance reads when the deck has no policies", () => {
+    const w = createWorldTestContext();
+    w.configureStarterPrefab(FED_WREN_PIN);
+    const alice = w.connectDevPlayer("cargo-policy-deck-gate");
+    const { characterId, shipId } = w.enterPlayer(alice, "Alice");
+    const deckId =
+      w.harness.db.constructionLocation.characterId.find(characterId)!.deckId;
+    // Remove all slot policies on this deck so the deck has crates but zero policies.
+    w.harness.withReducerTx(w.operatorAuth, (ctx) => {
+      for (const m of [
+        ...ctx.db.inventoryContainerScope.by_instance_deck.filter([
+          shipId,
+          deckId,
+        ]),
+      ]) {
+        if (ctx.db.inventoryContainerSlotPolicy.containerId.find(m.containerId))
+          ctx.db.inventoryContainerSlotPolicy.containerId.delete(m.containerId);
+      }
+    });
+
+    const rawView = w.harness.viewContext(alice.auth);
+    let reachReads = 0;
+    let instanceReads = 0;
+    const realReach = rawView.db.characterCargoReach;
+    const realInstance = rawView.db.constructionInstance;
+    const trackedView = placedContext({
+      ...rawView,
+      db: Object.create(rawView.db, {
+        characterCargoReach: {
+          value: {
+            ...realReach,
+            id: {
+              find: (id: string) => {
+                reachReads++;
+                return realReach.id.find(id);
+              },
+            },
+          },
+        },
+        constructionInstance: {
+          value: {
+            ...realInstance,
+            id: {
+              find: (id: string) => {
+                instanceReads++;
+                return realInstance.id.find(id);
+              },
+            },
+          },
+        },
+      }),
+    } as typeof rawView);
+
+    expect(reachableCargoSlotPolicies(trackedView)).toEqual([]);
+    expect(reachReads).toBe(0);
+    expect(instanceReads).toBe(0);
+  });
+
+  test("ownItemDefinitionPins skips characterSight for the ship owner on their own ship", () => {
+    const w = createWorldTestContext();
+    w.configureStarterPrefab(FED_WREN_PIN);
+    const alice = w.connectDevPlayer("pins-owner-gate");
+    w.enterPlayer(alice, "Alice");
+
+    const rawView = w.harness.viewContext(alice.auth);
+    let sightReads = 0;
+    const realSight = rawView.db.characterSight;
+    const trackedView = placedContext({
+      ...rawView,
+      db: Object.create(rawView.db, {
+        characterSight: {
+          value: {
+            ...realSight,
+            id: {
+              find: (id: string) => {
+                sightReads++;
+                return realSight.id.find(id);
+              },
+            },
+          },
+        },
+      }),
+    } as typeof rawView);
+
+    const pins = ownItemDefinitionPins(trackedView);
+    expect(Array.isArray(pins)).toBe(true);
+    expect(sightReads).toBe(0);
   });
 });

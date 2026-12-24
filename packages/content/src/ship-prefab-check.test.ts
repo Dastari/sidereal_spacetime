@@ -8,9 +8,8 @@ const catalog = defaultPrefabComponentCatalog();
 
 describe("the ship check", () => {
   // It runs inside reducers, where the whole world waits for it.
-  it.each([...PREFAB_SHIPS, ...SHIP_PLANS].map((ship) => [ship.id, ship]))(
-    "derives %s once, not once for every machine and button",
-    (_, source) => {
+  it("derives each prefab ship and plan once, not once for every machine and button", () => {
+    for (const source of [...PREFAB_SHIPS, ...SHIP_PLANS]) {
       const ship = structuredClone(source as (typeof SHIP_PLANS)[number]);
       const { volumes } = ship;
       let asked = 0;
@@ -19,9 +18,9 @@ describe("the ship check", () => {
         get: () => (asked++, volumes),
       });
       validateShipPrefab(ship, catalog);
-      expect(asked).toBeLessThan(20);
-    },
-  );
+      expect(asked, source.id).toBeLessThan(20);
+    }
+  });
 
   it("forgets the ship afterwards, because editors change it in place", () => {
     const ship = structuredClone(CATHEDRAL_PLAN);

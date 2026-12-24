@@ -1,7 +1,10 @@
 import { describe, expect, test, vi } from "vitest";
 import type { DeveloperVesselsProps } from "@sidereal/canvas-ui/developer";
 import { EDITABLE_PREFAB_SHIPS, SHIP_PLANS } from "@sidereal/content/prefabs";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { editStation } from "@sidereal/sim/station-draft";
+import type { StationDraftDetail } from "@sidereal/sim/station-draft";
 import { editVessel, DEVELOPER_PROFILE } from "@sidereal/sim/vessel-edit";
 import type { DraftList } from "@sidereal/sim/developer-draft";
 import type { VesselDraftDetail } from "@sidereal/sim/vessel-draft";
@@ -407,5 +410,154 @@ describe("createVesselsRoom", () => {
     fakeBench.close();
     expect(room.onBench()).toBe(false);
     expect(benchStateChanged).toHaveBeenCalledWith(false);
+  });
+
+  test("lists Station plans in the Vessels room, edits a room on a station draft, and publishes rev 2", async () => {
+    const ui = { invalidate: vi.fn() } as unknown as {
+      invalidate: ReturnType<typeof vi.fn>;
+      view: DeveloperVesselsProps;
+    };
+    const edited = editStation(KEYSTONE_PLAN, [
+      { do: "set-room", id: "wharf", patch: { name: "The Outer Wharf" } },
+    ]);
+    if (!edited.ok) throw new Error("expected station edit to succeed");
+
+    let stationDoc = KEYSTONE_PLAN;
+    let stationRev = 1n;
+    let published = false;
+    const stationDraftId = "22222222-3333-4444-8555-666666666666";
+    const sent: Array<{
+      draftId: string;
+      expectedRevision: bigint;
+      do: string;
+    }> = [];
+
+    const calls: DraftCalls = {
+      draftList: async ({ kind }) =>
+        JSON.stringify(
+          kind === "station"
+            ? ({
+                drafts: [
+                  {
+                    id: stationDraftId,
+                    kind: "station",
+                    name: "Keystone Draft",
+                    from: "keystone",
+                    revision: String(stationRev),
+                    by: "Admin",
+                    micros: "200",
+                    dropped: false,
+                  },
+                ],
+                designs: [
+                  ...(published
+                    ? [
+                        {
+                          id: "bp:ks-rev-2",
+                          name: "Keystone (rev 2)",
+                          detail: "Published rev 2",
+                          plan: false,
+                          published: true,
+                          revision: 2,
+                          designId: "keystone",
+                        },
+                      ]
+                    : []),
+                  {
+                    id: "keystone",
+                    name: KEYSTONE_PLAN.name,
+                    detail: "rev 1",
+                    plan: false,
+                    designId: "keystone",
+                  },
+                ],
+              } satisfies DraftList)
+            : ({ drafts: [], designs: [] } satisfies DraftList),
+        ),
+      draft: async ({ id }) =>
+        JSON.stringify({
+          id,
+          kind: "station",
+          name: "Keystone Draft",
+          from: "keystone",
+          revision: id.startsWith("live:") ? "0" : String(stationRev),
+          by: "Admin",
+          micros: "200",
+          dropped: false,
+          document: id.startsWith("live:") ? KEYSTONE_PLAN : stationDoc,
+          steps:
+            stationDoc === KEYSTONE_PLAN
+              ? []
+              : [
+                  {
+                    n: 1,
+                    words: "Updated room The Wharf",
+                    by: "Admin",
+                    micros: "200",
+                    undone: false,
+                  },
+                ],
+          problems: [],
+        } satisfies StationDraftDetail),
+      draftChange: async (args) => {
+        const parsed = JSON.parse(args.changeJson) as { do: string };
+        sent.push({
+          draftId: args.draftId,
+          expectedRevision: args.expectedRevision,
+          do: parsed.do,
+        });
+        if (parsed.do === "edit") {
+          stationDoc = edited.document;
+          stationRev += 1n;
+        } else if (parsed.do === "publish") {
+          published = true;
+          stationRev += 1n;
+        }
+      },
+    };
+
+    const room = createVesselsRoom(ui as never, {
+      ask: async <T>(q: (c: DraftCalls) => Promise<string>) =>
+        JSON.parse(await q(calls)) as T,
+      may: () => true,
+      calls: () => calls,
+      renderer: () => undefined,
+      covered: {} as HTMLCanvasElement,
+      built: () => true,
+      changed: vi.fn(),
+      benchStateChanged: vi.fn(),
+      choose: vi.fn(),
+    });
+
+    room.open();
+    await vi.waitFor(() =>
+      expect(room.state().stationDraftDetail).toBeDefined(),
+    );
+
+    // Edit room name via commitStationCommands
+    await room.commitStationCommands([
+      { do: "set-room", id: "wharf", patch: { name: "The Outer Wharf" } },
+    ]);
+    expect(room.state().stationDraftDetail?.revision).toBe("2");
+
+    // Draw room and verify diff + enabled Publish rev 2 button
+    room.draw({ x: 12, y: 52, w: 1416, h: 800 });
+    expect(ui.view.inspector?.primary?.label).toBe("Publish rev 2…");
+    expect(ui.view.inspector?.primary?.disabled).toBe(false);
+    expect(
+      ui.view.inspector?.changes.some((c) => c.id === "room-mod:wharf"),
+    ).toBe(true);
+
+    // Publish rev 2
+    await room.executePublishStation();
+    expect(sent).toContainEqual({
+      draftId: stationDraftId,
+      expectedRevision: 2n,
+      do: "publish",
+    });
+    expect(published).toBe(true);
+    expect(room.state().stationList?.designs.some((d) => d.published)).toBe(
+      true,
+    );
   });
 });

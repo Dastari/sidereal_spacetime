@@ -4,6 +4,7 @@
  * what is new in the design, what merges cleanly, and what conflicts before anything changes.
  */
 import { CABIN_FURNITURE } from "@sidereal/content/cabin-furniture";
+import { shipRoomStamp } from "@sidereal/content/ship-room-stamps";
 import {
   prefabStats,
   type PrefabComponentCatalog,
@@ -74,6 +75,14 @@ function describeCommand(
       return `Remove ${findName(cmd.id)}`;
     case "restore":
       return `Restore ${cmd.piece.id}`;
+    case "room-stamp":
+      return `Add ${shipRoomStamp(cmd.stamp)?.name ?? "room"}`;
+    case "room-move":
+      return `Move ${current.rooms.find((r) => r.id === cmd.id)?.label ?? latest.rooms.find((r) => r.id === cmd.id)?.label ?? "room"}`;
+    case "room-remove":
+      return `Remove ${current.rooms.find((r) => r.id === cmd.id)?.label ?? latest.rooms.find((r) => r.id === cmd.id)?.label ?? "room"}`;
+    case "room-restore":
+      return `Restore ${cmd.room.label}`;
   }
   return "Change piece";
 }

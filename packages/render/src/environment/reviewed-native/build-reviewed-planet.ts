@@ -31,7 +31,11 @@ export type ReviewedBuildInput = {
   seed: number;
   lod: 0 | 1 | 2;
   recipe: PlanetRecipe;
-  partition?: "complete" | "temperate-common-banks" | "temperate-lod-banks";
+  partition?:
+    | "complete"
+    | "temperate-common-banks"
+    | "temperate-lod-banks"
+    | "temperate-far";
 };
 /** Inputs are validated once on worker registration; no kit is mutated here.
  * Readonly structural composer inputs preserve source buffers without cloning.
@@ -56,7 +60,11 @@ export function composeReviewedPlanet(
   if (
     partition !== "complete" &&
     (String(kit.layout) !== "temperate-native-continents" ||
-      !["temperate-common-banks", "temperate-lod-banks"].includes(partition))
+      ![
+        "temperate-common-banks",
+        "temperate-lod-banks",
+        "temperate-far",
+      ].includes(partition))
   )
     throw Error("Unsupported reviewed partition");
   const native: NativePlanetKit = kit;
@@ -76,7 +84,9 @@ export function composeReviewedPlanet(
             ? "all"
             : partition === "temperate-common-banks"
               ? "common"
-              : "lod",
+              : partition === "temperate-far"
+                ? "far"
+                : "lod",
         );
       case "single-glacial-cut-diagnostic":
         return ice(native, seed, lod);

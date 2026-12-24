@@ -282,10 +282,11 @@ export async function createReviewedPlanetRuntime(
     };
     cache = createPlanetLODCache(
       async (lod) => {
-        if (share) await lifetime.wait(ensureCommon());
+        const useFar = share && lod === 2;
+        if (share && !useFar) await lifetime.wait(ensureCommon());
         const result = await build(
           lod,
-          share ? "temperate-lod-banks" : undefined,
+          useFar ? "temperate-far" : share ? "temperate-lod-banks" : undefined,
         );
         const node = new TransformNode(`planet-level:${bodyId}:${lod}`, scene);
         node.parent = root;
@@ -313,7 +314,8 @@ export async function createReviewedPlanetRuntime(
           descriptor.fixedDetail ? 0 : previous,
           projected,
         );
-        common?.setEnabled(active !== undefined);
+        const activeLod = cache!.snapshot().active;
+        common?.setEnabled(active !== undefined && !(share && activeLod === 2));
         lights?.syncWorldScale();
       },
       stats: () => ({

@@ -1,8 +1,11 @@
 import {
   FACE_NORMALS,
+  G,
+  fullCells,
   insideOutline,
   placedTileSize,
   type FaceNormal,
+  type RoomTypeId,
 } from "@sidereal/content/construction-grammar";
 import { cabinPiece } from "@sidereal/content/cabin-furniture";
 import { ROOM_PROPS } from "@sidereal/content/ship-furniture";
@@ -10,6 +13,15 @@ import {
   isSideGun,
   mountTileRequired,
 } from "@sidereal/content/ship-mount-tiles";
+import {
+  buildStampedRoom,
+  roomStampSize,
+  rotateFaceNormal,
+  rotateLocalRect,
+  shipRoomStamp,
+  turnQuarterSteps,
+  type ShipRoomStamp,
+} from "@sidereal/content/ship-room-stamps";
 import {
   FIXTURE_WALL_GAP_M,
   COMMAND_POST,
@@ -37,10 +49,12 @@ import {
   validateShipPrefabDraft,
   volumeGeometry,
   type PrefabComponentCatalog,
+  type PrefabEdge,
   type PrefabFixture,
   type PrefabFixtureDesign,
   type PrefabIssue,
   type PrefabMount,
+  type PrefabRoom,
   type ShipPrefabDocumentV1,
   type VolumeGeometry,
 } from "@sidereal/content/ship-prefab";
@@ -96,7 +110,34 @@ export type VesselCommand =
   /** Add one 1 × 1 m hull tile inside the hull plan border (#940). */
   | { do: "hull-add"; cell: [number, number] }
   /** Remove one 1 × 1 m exterior hull tile outside rooms (#940). */
-  | { do: "hull-remove"; cell: [number, number] };
+  | { do: "hull-remove"; cell: [number, number] }
+  /** Stamp a predefined room onto free deck-0 hull tiles (#940). */
+  | {
+      do: "room-stamp";
+      id: string;
+      stamp: string;
+      at: [number, number];
+      turn?: Turn;
+    }
+  /** Move an existing deck-0 room and everything inside it onto free hull tiles (#940). */
+  | {
+      do: "room-move";
+      id: string;
+      at: [number, number];
+      turn?: Turn;
+    }
+  /** Remove an existing deck-0 room, its interior pieces, and its shared edges (#940). */
+  | { do: "room-remove"; id: string }
+  /** Only undo makes it: restores a removed or moved room, its edges, and its interior pieces. */
+  | {
+      do: "room-restore";
+      room: PrefabRoom;
+      order: number;
+      edges: PrefabEdge[];
+      pieces: StoredPiece[];
+      removeEdges?: string[];
+      replace?: true;
+    };
 
 export interface VesselProblem {
   code: string;
@@ -870,6 +911,58 @@ function readCommand(value: unknown): VesselCommand {
         throw new Refused("command", "A hull tile must stand on whole metres");
       return { do: kind, cell };
     }
+    case "room-stamp": {
+      const o = fields(value, ["do", "id", "stamp", "at"], ["turn"]);
+      const at = spot(o.at);
+      if (!Number.isInteger(at[0]) || !Number.isInteger(at[1]))
+        throw new Refused("command", "A room must stand on whole metres");
+      return {
+        do: "room-stamp",
+        id: idText(o.id),
+        stamp: text(o.stamp),
+        at,
+        ...(o.turn === undefined ? {} : { turn: turnOf(o.turn) }),
+      };
+    }
+    case "room-move": {
+      const o = fields(value, ["do", "id", "at"], ["turn"]);
+      const at = spot(o.at);
+      if (!Number.isInteger(at[0]) || !Number.isInteger(at[1]))
+        throw new Refused("command", "A room must stand on whole metres");
+      return {
+        do: "room-move",
+        id: idText(o.id),
+        at,
+        ...(o.turn === undefined ? {} : { turn: turnOf(o.turn) }),
+      };
+    }
+    case "room-remove":
+      return {
+        do: "room-remove",
+        id: idText(fields(value, ["do", "id"]).id),
+      };
+    case "room-restore": {
+      const o = fields(
+        value,
+        ["do", "room", "order", "edges", "pieces"],
+        ["removeEdges", "replace"],
+      );
+      if (!Number.isInteger(o.order) || (o.order as number) < 0)
+        throw new Refused("command", "An order in the command is not valid");
+      if (!Array.isArray(o.edges) || !Array.isArray(o.pieces))
+        throw new Refused("command", "A room restore command is not valid");
+      return {
+        do: "room-restore",
+        room: o.room as PrefabRoom,
+        order: o.order as number,
+        edges: o.edges as PrefabEdge[],
+        pieces: o.pieces as StoredPiece[],
+        ...(Array.isArray(o.removeEdges)
+          ? { removeEdges: o.removeEdges as string[] }
+          : {}),
+        ...(o.replace === true ? { replace: true as const } : {}),
+      };
+    }
     default:
       throw new Refused("command", "There is no such command");
   }
@@ -909,7 +1002,11 @@ function mayPlace(w: Working, what: string, id: string) {
 }
 function newId(doc: ShipPrefabDocumentV1, id: string) {
   // A roof mount may have the name of the gun on it, as on the Wren.
-  if (find(doc, id) || doc.edges.some((e) => e.id === id))
+  if (
+    find(doc, id) ||
+    doc.edges.some((e) => e.id === id) ||
+    doc.rooms.some((r) => r.id === id)
+  )
     throw new Refused("id.taken", `${id} exists already`, id);
 }
 function existing(w: Working, id: string): Found {
@@ -1268,6 +1365,328 @@ function apply(w: Working, c: VesselCommand) {
         volumes: swapped(w.doc.volumes, hullIdx, 1, nextHull),
       };
       undo({ do: "hull-add", cell: [x, y] });
+      return;
+    }
+    case "room-stamp": {
+      const stamp = shipRoomStamp(c.stamp);
+      if (!stamp)
+        throw new Refused("room.unknown", `There is no room ${c.stamp}`, c.id);
+      newId(w.doc, c.id);
+      const turn = c.turn ?? "fore";
+      const res = roomStampCheck(
+        w.doc,
+        stamp,
+        c.at,
+        turn,
+        w.catalog,
+        w.profile,
+      );
+      if (!res.ok) throw new Refused(res.problem.code, res.problem.text, c.id);
+      const built = buildStampedRoom(stamp, c.id, c.at, turn, w.catalog);
+      for (const f of built.fixtures) {
+        newId(w.doc, f.id);
+        mayPlace(w, f.design, f.id);
+      }
+      for (const m of built.mounts) {
+        newId(w.doc, m.id);
+        mayPlace(w, m.component, m.id);
+      }
+      const doorEdge = makeRoomDoorEdge(w.doc, c.id, res.door.a, res.door.b);
+      w.doc = {
+        ...w.doc,
+        rooms: [...w.doc.rooms, built.room],
+        edges: [...w.doc.edges, doorEdge],
+        mounts: [...w.doc.mounts, ...built.mounts],
+        fixtures: [...(w.doc.fixtures ?? []), ...built.fixtures],
+      };
+      for (const f of built.fixtures) w.changed.add(f.id);
+      for (const m of built.mounts) w.changed.add(m.id);
+      undo({ do: "room-remove", id: c.id });
+      return;
+    }
+    case "room-move": {
+      const roomIdx = w.doc.rooms.findIndex(
+        (r) => r.id === c.id && (r.deck ?? 0) === 0,
+      );
+      if (roomIdx < 0)
+        throw new Refused("room.gone", "This room is not there", c.id);
+      const origRoom = w.doc.rooms[roomIdx]!;
+      const turn = c.turn ?? origRoom.stampTurn ?? "fore";
+      const res = roomMoveCheck(w.doc, c.id, c.at, turn, w.catalog, w.profile);
+      if (!res.ok) throw new Refused(res.problem.code, res.problem.text, c.id);
+      const prevTurn = origRoom.stampTurn ?? "fore";
+      const q = ((turnQuarterSteps(turn) - turnQuarterSteps(prevTurn) + 4) %
+        4) as 0 | 1 | 2 | 3;
+      const [ox0, oy0, ox1, oy1] = origRoom.rect;
+      const ow = ox1 - ox0;
+      const oh = oy1 - oy0;
+      const [nx0, ny0] = c.at;
+      const [nw, nh] = q % 2 === 1 ? [oh, ow] : [ow, oh];
+      const movedRect: Rect = [nx0, ny0, nx0 + nw, ny0 + nh];
+      const nextRoom: PrefabRoom = {
+        ...origRoom,
+        rect: movedRect,
+        ...(origRoom.cargoGrid
+          ? {
+              cargoGrid: translateLocalRect(
+                rotateLocalRect(
+                  [
+                    origRoom.cargoGrid[0] - ox0,
+                    origRoom.cargoGrid[1] - oy0,
+                    origRoom.cargoGrid[2] - ox0,
+                    origRoom.cargoGrid[3] - oy0,
+                  ],
+                  ow,
+                  oh,
+                  q,
+                ),
+                nx0,
+                ny0,
+              ),
+            }
+          : {}),
+        ...(c.turn !== undefined || origRoom.stampTurn !== undefined
+          ? { stampTurn: turn }
+          : {}),
+      };
+      const origPieces: StoredPiece[] = [];
+      const nextMounts = w.doc.mounts.map((m, idx) => {
+        if (m.attach !== "interior") return m;
+        const p = placeMount(m, w.catalog.get(m.component), [], w.doc);
+        if (!rectCenterInside(p.rect, origRoom.rect)) return m;
+        origPieces.push({
+          ...stored({ mount: m }),
+          order: idx,
+          ...(w.doc.wakeBeside === m.id ? { wake: true as const } : {}),
+        });
+        const [lx0, ly0] = rotateLocalRect(
+          [p.rect[0] - ox0, p.rect[1] - oy0, p.rect[2] - ox0, p.rect[3] - oy0],
+          ow,
+          oh,
+          q,
+        );
+        w.changed.add(m.id);
+        return {
+          ...m,
+          at: [round(nx0 + lx0, 1e-6), round(ny0 + ly0, 1e-6)] as [
+            number,
+            number,
+          ],
+          normal: rotateFaceNormal(m.normal ?? "fore", q),
+        };
+      });
+      const nextFixtures = (w.doc.fixtures ?? []).map((f, idx) => {
+        const r = fixtureRect(f);
+        if (!rectCenterInside(r, origRoom.rect)) return f;
+        origPieces.push({
+          ...stored({ fixture: f }),
+          order: idx,
+        });
+        const [lx0, ly0, lx1, ly1] = rotateLocalRect(
+          [r[0] - ox0, r[1] - oy0, r[2] - ox0, r[3] - oy0],
+          ow,
+          oh,
+          q,
+        );
+        const fW = lx1 - lx0;
+        const fH = ly1 - ly0;
+        const snapAxis = (v: number, span: number, size: number) => {
+          const lo = Math.ceil(FIXTURE_WALL_GAP_M * 20 - 1e-6) / 20;
+          const hi =
+            Math.floor((span - FIXTURE_WALL_GAP_M - size) * 20 + 1e-6) / 20;
+          const s = Math.round(v * 20) / 20;
+          return round(Math.max(lo, Math.min(hi, s)), 1e-6);
+        };
+        w.changed.add(f.id);
+        return {
+          ...f,
+          at: [
+            round(nx0 + snapAxis(lx0, nw, fW), 1e-6),
+            round(ny0 + snapAxis(ly0, nh, fH), 1e-6),
+          ] as [number, number],
+          facing: rotateFaceNormal(f.facing, q),
+        };
+      });
+      const { kept: keptEdges, removed: removedEdges } = stripRoomEdges(
+        w.doc.edges,
+        origRoom,
+        w.doc.rooms.filter((r) => r.id !== c.id),
+      );
+      const baseDoc: ShipPrefabDocumentV1 = {
+        ...w.doc,
+        rooms: swapped(w.doc.rooms, roomIdx, 1, nextRoom),
+        edges: keptEdges,
+        mounts: nextMounts,
+        fixtures: nextFixtures,
+      };
+      const doorEdge = makeRoomDoorEdge(baseDoc, c.id, res.door.a, res.door.b);
+      w.doc = {
+        ...baseDoc,
+        edges: [...keptEdges, doorEdge],
+      };
+      undo({
+        do: "room-restore",
+        room: origRoom,
+        order: roomIdx,
+        edges: removedEdges,
+        pieces: origPieces,
+        removeEdges: [doorEdge.id],
+        replace: true,
+      });
+      return;
+    }
+    case "room-remove": {
+      const roomIdx = w.doc.rooms.findIndex(
+        (r) => r.id === c.id && (r.deck ?? 0) === 0,
+      );
+      if (roomIdx < 0)
+        throw new Refused("room.gone", "This room is not there", c.id);
+      const why = roomRemoveReason(w.doc, c.id, w.catalog);
+      if (why) throw new Refused(why.code, why.text, c.id);
+      const room = w.doc.rooms[roomIdx]!;
+      const removedPieces: StoredPiece[] = [];
+      const removedMountIds = new Set<string>();
+      const keptMounts: PrefabMount[] = [];
+      w.doc.mounts.forEach((m, idx) => {
+        if (m.attach === "interior") {
+          const p = placeMount(m, w.catalog.get(m.component), [], w.doc);
+          if (rectCenterInside(p.rect, room.rect)) {
+            removedMountIds.add(m.id);
+            removedPieces.push({
+              ...stored({ mount: m }),
+              order: idx,
+              ...(w.doc.wakeBeside === m.id ? { wake: true as const } : {}),
+            });
+            w.changed.add(m.id);
+            return;
+          }
+        }
+        keptMounts.push(m);
+      });
+      const keptFixtures: PrefabFixture[] = [];
+      (w.doc.fixtures ?? []).forEach((f, idx) => {
+        if (rectCenterInside(fixtureRect(f), room.rect)) {
+          removedPieces.push({
+            ...stored({ fixture: f }),
+            order: idx,
+          });
+          w.changed.add(f.id);
+          return;
+        }
+        keptFixtures.push(f);
+      });
+      const nextRooms = swapped(w.doc.rooms, roomIdx, 1);
+      const { kept: keptEdges, removed: removedEdges } = stripRoomEdges(
+        w.doc.edges,
+        room,
+        nextRooms,
+      );
+      let wakeBeside = w.doc.wakeBeside;
+      if (wakeBeside && removedMountIds.has(wakeBeside)) {
+        const replacement = keptMounts.find(
+          (m) =>
+            m.attach === "interior" &&
+            (w.catalog.get(m.component)?.berths ?? 0) > 0,
+        );
+        if (!replacement)
+          throw new Refused(
+            "wake.bunk",
+            "People wake in this room. Place a bunk in another room first",
+            c.id,
+          );
+        wakeBeside = replacement.id;
+      }
+      w.doc = {
+        ...w.doc,
+        rooms: nextRooms,
+        edges: keptEdges,
+        mounts: keptMounts,
+        fixtures: keptFixtures,
+        ...(wakeBeside !== undefined ? { wakeBeside } : {}),
+      };
+      undo({
+        do: "room-restore",
+        room,
+        order: roomIdx,
+        edges: removedEdges,
+        pieces: removedPieces,
+      });
+      return;
+    }
+    case "room-restore": {
+      const rooms = c.replace
+        ? w.doc.rooms.map((r) => (r.id === c.room.id ? c.room : r))
+        : swapped(
+            w.doc.rooms,
+            Math.min(c.order, w.doc.rooms.length),
+            0,
+            c.room,
+          );
+      const dropIds = new Set(c.removeEdges ?? []);
+      const edges = [
+        ...w.doc.edges.filter((e) => !dropIds.has(e.id)),
+        ...c.edges,
+      ];
+      let mounts = [...w.doc.mounts];
+      let fixtures = [...(w.doc.fixtures ?? [])];
+      let wakeBeside = w.doc.wakeBeside;
+      if (c.replace) {
+        const byId = new Map(c.pieces.map((p) => [p.id, p]));
+        mounts = mounts.map((m) => {
+          const orig = byId.get(m.id);
+          if (!orig) return m;
+          const made = pieceOf(orig, w.catalog);
+          w.changed.add(m.id);
+          return "mount" in made ? made.mount : m;
+        });
+        fixtures = fixtures.map((f) => {
+          const orig = byId.get(f.id);
+          if (!orig) return f;
+          const made = pieceOf(orig, w.catalog);
+          w.changed.add(f.id);
+          return "fixture" in made ? made.fixture : f;
+        });
+      } else {
+        const mountRestores = c.pieces
+          .filter((p) => !isFurniture(p.what))
+          .sort((a, b) => a.order - b.order);
+        const fixtureRestores = c.pieces
+          .filter((p) => isFurniture(p.what))
+          .sort((a, b) => a.order - b.order);
+        for (const p of mountRestores) {
+          const made = pieceOf(p, w.catalog);
+          if ("mount" in made) {
+            mounts = swapped(
+              mounts,
+              Math.min(p.order, mounts.length),
+              0,
+              made.mount,
+            );
+            if (p.wake) wakeBeside = p.id;
+            w.changed.add(p.id);
+          }
+        }
+        for (const p of fixtureRestores) {
+          const made = pieceOf(p, w.catalog);
+          if ("fixture" in made) {
+            fixtures = swapped(
+              fixtures,
+              Math.min(p.order, fixtures.length),
+              0,
+              made.fixture,
+            );
+            w.changed.add(p.id);
+          }
+        }
+      }
+      w.doc = {
+        ...w.doc,
+        rooms,
+        edges,
+        mounts,
+        fixtures,
+        ...(wakeBeside !== undefined ? { wakeBeside } : {}),
+      };
       return;
     }
   }
@@ -1864,6 +2283,7 @@ function hullAnalysisOf(
   }
 
   // 2. Exterior edges (doors, airlocks, canopies) block removing their wall tile or covering their opening.
+  const canopyEndpoints: [number, number][] = [];
   for (const e of doc.edges) {
     if ((e.deck ?? 0) !== 0) continue;
     const isCanopy = e.type === "canopy";
@@ -1874,6 +2294,10 @@ function hullAnalysisOf(
       ? "A bridge window opens onto this tile"
       : "A door or airlock opens onto this tile";
     const { a, b } = e;
+    if (isCanopy) {
+      canopyEndpoints.push([a[0], a[1]], [b[0], b[1]]);
+      continue;
+    }
     if (Math.abs(a[1] - b[1]) <= 1e-6) {
       const y = Math.round(a[1]);
       const x0 = Math.floor(Math.min(a[0], b[0]) + 1e-6);
@@ -1893,6 +2317,63 @@ function hullAnalysisOf(
         blockRemove(x - 1, y, "hull.wall", removeMsg);
         blockAdd(x, y, "hull.wall", addMsg);
         blockAdd(x - 1, y, "hull.wall", addMsg);
+      }
+    }
+  }
+  // Protect canopy endpoint cells whose removal/addition would drop a canopy vertex from the outline.
+  if (canopyEndpoints.length && hull) {
+    const checkCanopyCell = (
+      cx: number,
+      cy: number,
+      mode: "add" | "remove",
+    ) => {
+      const k = `${cx},${cy}`;
+      if (mode === "add" && (hullTileAt.has(k) || addBlockers.has(k))) return;
+      if (mode === "remove" && (!hullTileAt.has(k) || removeBlockers.has(k)))
+        return;
+      const nextTiles =
+        mode === "add"
+          ? [
+              ...hull.tiles,
+              {
+                shape: "square" as const,
+                x: cx,
+                y: cy,
+                rot: 0 as const,
+                reflected: false,
+              },
+            ]
+          : swapped(hull.tiles, hullTileAt.get(k)!, 1);
+      const outer = volumeGeometry({ ...hull, tiles: nextTiles }).outline
+        ?.outer;
+      const keepsAll =
+        !!outer &&
+        canopyEndpoints.every(([px, py]) =>
+          outer.some(
+            (q) => Math.abs(q[0] - px) < 1e-6 && Math.abs(q[1] - py) < 1e-6,
+          ),
+        );
+      if (!keepsAll) {
+        if (mode === "add")
+          blockAdd(cx, cy, "hull.wall", "A bridge window opens onto this tile");
+        else
+          blockRemove(
+            cx,
+            cy,
+            "hull.wall",
+            "A bridge window stands on this hull wall",
+          );
+      }
+    };
+    for (const [px, py] of canopyEndpoints) {
+      for (const [dx, dy] of [
+        [-1, -1],
+        [0, -1],
+        [-1, 0],
+        [0, 0],
+      ]) {
+        checkCanopyCell(Math.round(px) + dx, Math.round(py) + dy, "add");
+        checkCanopyCell(Math.round(px) + dx, Math.round(py) + dy, "remove");
       }
     }
   }
@@ -2007,6 +2488,16 @@ function hullAnalysisOf(
         for (let y = Math.floor(ry0 + 1e-6); y < Math.ceil(ry1 - 1e-6); y++)
           blockRemove(x, y, "hull.mount", `${label} stands on this hull tile`);
     }
+  }
+
+  // 4b. Exterior logic buttons (e.g. hull airlock button) must stay uncovered outside the hull.
+  for (const d of doc.logic?.devices ?? []) {
+    if (d.kind !== "button" || !d.at || !d.normal) continue;
+    const [bx, by] = d.at;
+    const [nx, ny] = OUTWARD_FACE[d.normal];
+    const cx = Math.floor(bx + nx * 0.5);
+    const cy = Math.floor(by + ny * 0.5);
+    blockAdd(cx, cy, "hull.wall", "An airlock button sits on this hull wall");
   }
 
   // 5. Single-pass Tarjan articulation points on the hull tile graph.
@@ -2407,4 +2898,857 @@ export function snapEngine(
     return best;
   }
   return { at: [round(near[0], 0.5), round(near[1], 0.5)], turn: "aft" };
+}
+
+// ---------------------------------------------------------------- stamped rooms (#940)
+
+export interface RoomDoorChoice {
+  readonly a: [number, number];
+  readonly b: [number, number];
+  readonly neighborId: string;
+  readonly neighborLabel: string;
+}
+
+export type RoomStampCheck =
+  | { readonly ok: true; readonly rect: Rect; readonly door: RoomDoorChoice }
+  | {
+      readonly ok: false;
+      readonly rect: Rect;
+      readonly problem: VesselProblem;
+    };
+
+interface RoomAnalysis {
+  /** Full 1 × 1 m cells inside the deck-0 hull outline where rooms can stand. */
+  readonly fullHullCells: ReadonlySet<string>;
+  /** Full hull cells not currently covered by any deck-0 room. */
+  readonly freeHullCells: readonly [number, number][];
+  /** Deck-0 room occupying each "x,y" cell. */
+  readonly cellRoom: ReadonlyMap<string, PrefabRoom>;
+  /** Existing deck-0 edge unit segments ("x0,y0|x1,y1"). */
+  readonly edgeKeys: ReadonlySet<string>;
+  /** Exclusion rects (fixtures, mounts, cargoGrids, buttons, pilot/wake zones) bucketed per cell. */
+  readonly blockedCells: ReadonlyMap<
+    string,
+    readonly { id: string; roomId?: string; rect: Rect }[]
+  >;
+  /** Rooms that are airlocks or hold exterior openings (cannot auto-door into them). */
+  readonly airlockRoomIds: ReadonlySet<string>;
+  /** Rooms bordering a logic-wired door (e.g. airlock inner door; cannot be moved or removed). */
+  readonly logicLockedRoomIds: ReadonlySet<string>;
+  /** Rooms touching a bridge/observation canopy edge. */
+  readonly canopyRoomIds: ReadonlySet<string>;
+  /** Deck-0 room adjacency graph across doors and open edges. */
+  readonly adjacency: ReadonlyMap<string, ReadonlySet<string>>;
+  /** ID of the deck-0 room holding the pilot helm console, if any. */
+  readonly helmRoomId: string | undefined;
+  /** Deck-0 rooms holding a crew bunk mount. */
+  readonly bunkRoomCounts: ReadonlyMap<string, number>;
+}
+
+const roomAnalyses = new WeakMap<
+  ShipPrefabDocumentV1,
+  { catalog: Catalog; analysis: RoomAnalysis }
+>();
+
+const roomSpotCache = new WeakMap<ShipPrefabDocumentV1, Map<string, boolean>>();
+
+const coordTag = (n: number) => (n < 0 ? `m${Math.abs(n)}` : String(n));
+
+function unitEdgeKey(
+  a: readonly [number, number],
+  b: readonly [number, number],
+): string {
+  const [p, q] =
+    a[0] < b[0] || (a[0] === b[0] && a[1] <= b[1]) ? [a, b] : [b, a];
+  return `${p[0]},${p[1]}|${q[0]},${q[1]}`;
+}
+
+function edgeUnitSegments(
+  a: readonly [number, number],
+  b: readonly [number, number],
+): [[number, number], [number, number]][] {
+  const out: [[number, number], [number, number]][] = [];
+  if (Math.abs(a[1] - b[1]) < 1e-6) {
+    const y = Math.round(a[1]);
+    const lo = Math.round(Math.min(a[0], b[0]));
+    const hi = Math.round(Math.max(a[0], b[0]));
+    for (let x = lo; x < hi; x++)
+      out.push([
+        [x, y],
+        [x + 1, y],
+      ]);
+  } else if (Math.abs(a[0] - b[0]) < 1e-6) {
+    const x = Math.round(a[0]);
+    const lo = Math.round(Math.min(a[1], b[1]));
+    const hi = Math.round(Math.max(a[1], b[1]));
+    for (let y = lo; y < hi; y++)
+      out.push([
+        [x, y],
+        [x, y + 1],
+      ]);
+  }
+  return out;
+}
+
+function rectCenterInside(r: Rect, roomRect: Rect): boolean {
+  const cx = (r[0] + r[2]) / 2;
+  const cy = (r[1] + r[3]) / 2;
+  return (
+    cx >= roomRect[0] - 1e-6 &&
+    cx <= roomRect[2] + 1e-6 &&
+    cy >= roomRect[1] - 1e-6 &&
+    cy <= roomRect[3] + 1e-6
+  );
+}
+
+function translateLocalRect(r: Rect, dx: number, dy: number): Rect {
+  return [
+    round(r[0] + dx, 1e-6),
+    round(r[1] + dy, 1e-6),
+    round(r[2] + dx, 1e-6),
+    round(r[3] + dy, 1e-6),
+  ];
+}
+
+function makeRoomDoorEdge(
+  doc: ShipPrefabDocumentV1,
+  roomId: string,
+  a: [number, number],
+  b: [number, number],
+): PrefabEdge {
+  const base =
+    `${roomId}-d-${coordTag(a[0])}-${coordTag(a[1])}-${coordTag(b[0])}-${coordTag(b[1])}`.slice(
+      0,
+      74,
+    );
+  let id = base;
+  for (let n = 2; doc.edges.some((e) => e.id === id); n++) id = `${base}-${n}`;
+  return { id, deck: 0, a, b, type: "door.standard" };
+}
+
+function cellSidesOfSegment(
+  a: readonly [number, number],
+  b: readonly [number, number],
+): [[number, number], [number, number]] {
+  if (a[1] === b[1]) {
+    const x = Math.min(a[0], b[0]);
+    const y = a[1];
+    return [
+      [x, y],
+      [x, y - 1],
+    ];
+  }
+  const x = a[0];
+  const y = Math.min(a[1], b[1]);
+  return [
+    [x, y],
+    [x - 1, y],
+  ];
+}
+
+function cellInRect(cell: readonly [number, number], rect: Rect): boolean {
+  return (
+    cell[0] >= rect[0] &&
+    cell[0] < rect[2] &&
+    cell[1] >= rect[1] &&
+    cell[1] < rect[3]
+  );
+}
+
+/** Removes deck-0 non-canopy edges bordering `room`, preserving any segments still between two other rooms. */
+function stripRoomEdges(
+  edges: readonly PrefabEdge[],
+  room: PrefabRoom,
+  otherRooms: readonly PrefabRoom[],
+): { kept: PrefabEdge[]; removed: PrefabEdge[] } {
+  const kept: PrefabEdge[] = [];
+  const removed: PrefabEdge[] = [];
+  const otherHas = (cell: readonly [number, number]) =>
+    otherRooms.some((r) => (r.deck ?? 0) === 0 && cellInRect(cell, r.rect));
+
+  for (const e of edges) {
+    if ((e.deck ?? 0) !== 0 || G.edgeTypes[e.type].exterior) {
+      kept.push(e);
+      continue;
+    }
+    const segs = edgeUnitSegments(e.a, e.b);
+    const touchesRoom = segs.some(([p, q]) => {
+      const [c1, c2] = cellSidesOfSegment(p, q);
+      return cellInRect(c1, room.rect) || cellInRect(c2, room.rect);
+    });
+    if (!touchesRoom) {
+      kept.push(e);
+      continue;
+    }
+    removed.push(e);
+    // Keep any surviving non-door segments that still lie between two remaining rooms.
+    if (!G.edgeTypes[e.type].door) {
+      const surviving = segs.filter(([p, q]) => {
+        const [c1, c2] = cellSidesOfSegment(p, q);
+        if (cellInRect(c1, room.rect) || cellInRect(c2, room.rect))
+          return false;
+        return otherHas(c1) && otherHas(c2);
+      });
+      if (surviving.length) {
+        const first = surviving[0]!;
+        const last = surviving[surviving.length - 1]!;
+        kept.push({ ...e, a: first[0], b: last[1] });
+      }
+    }
+  }
+  return { kept, removed };
+}
+
+function doorApproachForSide(
+  a: readonly [number, number],
+  b: readonly [number, number],
+  cell: readonly [number, number],
+): Rect {
+  const depth = 0.75;
+  const inset = 0.1;
+  if (a[1] === b[1]) {
+    const x = Math.min(a[0], b[0]);
+    const y = a[1];
+    return cell[1] >= y
+      ? [x + inset, y, x + 1 - inset, y + depth]
+      : [x + inset, y - depth, x + 1 - inset, y];
+  }
+  const x = a[0];
+  const y = Math.min(a[1], b[1]);
+  return cell[0] >= x
+    ? [x, y + inset, x + depth, y + 1 - inset]
+    : [x - depth, y + inset, x, y + 1 - inset];
+}
+
+function roomAnalysisOf(
+  doc: ShipPrefabDocumentV1,
+  catalog: Catalog,
+): RoomAnalysis {
+  const cached = roomAnalyses.get(doc);
+  if (cached?.catalog === catalog) return cached.analysis;
+
+  const hull = hullAnalysisOf(doc, catalog);
+  const { interior, taken, geoms } = benchOf(doc, catalog);
+  const fullHullCells = new Set<string>();
+  if (hull.hullGeom?.outline) {
+    for (const [x, y] of fullCells(hull.hullGeom.outline)) {
+      fullHullCells.add(`${x},${y}`);
+    }
+  }
+
+  const deckRooms = doc.rooms.filter((r) => (r.deck ?? 0) === 0);
+  const cellRoom = new Map<string, PrefabRoom>();
+  for (const r of deckRooms) {
+    for (let x = Math.floor(r.rect[0]); x < Math.ceil(r.rect[2]); x++) {
+      for (let y = Math.floor(r.rect[1]); y < Math.ceil(r.rect[3]); y++) {
+        const k = `${x},${y}`;
+        if (fullHullCells.has(k) && !cellRoom.has(k)) cellRoom.set(k, r);
+      }
+    }
+  }
+
+  const freeHullCells: [number, number][] = [];
+  for (const k of fullHullCells) {
+    if (!cellRoom.has(k)) {
+      const [x, y] = k.split(",").map(Number) as [number, number];
+      freeHullCells.push([x, y]);
+    }
+  }
+  freeHullCells.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+
+  const edgeKeys = new Set<string>();
+  const canopyRoomIds = new Set<string>();
+  const airlockRoomIds = new Set<string>();
+  for (const r of deckRooms) {
+    if (r.type === "airlock") airlockRoomIds.add(r.id);
+  }
+  for (const w of interior.exteriorWalls) {
+    if (w.type === "canopy" && w.rooms[0]) canopyRoomIds.add(w.rooms[0]);
+  }
+  for (const s of interior.exteriorSlopes) {
+    if (s.glass && s.room) canopyRoomIds.add(s.room);
+  }
+  for (const e of doc.edges) {
+    if ((e.deck ?? 0) !== 0 || G.edgeTypes[e.type].exterior) continue;
+    for (const [p, q] of edgeUnitSegments(e.a, e.b)) {
+      edgeKeys.add(unitEdgeKey(p, q));
+    }
+  }
+
+  // Exterior airlock/cargo openings mark their rooms as airlocks; logic-wired doors lock their rooms against move/remove.
+  const logicLockedRoomIds = new Set<string>();
+  for (const d of interior.doors) {
+    if (d.exterior) {
+      if (d.rooms[0]) airlockRoomIds.add(d.rooms[0]);
+      if (d.rooms[1]) airlockRoomIds.add(d.rooms[1]);
+    }
+  }
+  const logicDoors = new Set(
+    (doc.logic?.devices ?? []).flatMap((d) =>
+      "door" in d && d.door ? [d.door] : [],
+    ),
+  );
+  for (const d of interior.doors) {
+    if (logicDoors.has(d.id)) {
+      if (d.rooms[0]) logicLockedRoomIds.add(d.rooms[0]);
+      if (d.rooms[1]) logicLockedRoomIds.add(d.rooms[1]);
+    }
+  }
+
+  // Bucket interior obstacles per cell for O(1) doorway clearance checks.
+  const blockedCells = new Map<
+    string,
+    { id: string; roomId?: string; rect: Rect }[]
+  >();
+  const addBlocked = (id: string, rect: Rect, roomId?: string) => {
+    const x0 = Math.floor(rect[0]);
+    const y0 = Math.floor(rect[1]);
+    const x1 = Math.ceil(rect[2]);
+    const y1 = Math.ceil(rect[3]);
+    for (let x = x0; x < x1; x++) {
+      for (let y = y0; y < y1; y++) {
+        const k = `${x},${y}`;
+        let list = blockedCells.get(k);
+        if (!list) {
+          list = [];
+          blockedCells.set(k, list);
+        }
+        list.push({ id, roomId, rect });
+      }
+    }
+  };
+
+  for (const f of doc.fixtures ?? []) {
+    const r = fixtureRect(f);
+    const owner = deckRooms.find((rm) => rectCenterInside(r, rm.rect))?.id;
+    addBlocked(f.id, r, owner);
+  }
+  const bunkRoomCounts = new Map<string, number>();
+  let helmRoomId: string | undefined;
+  const helm = helmOf(doc, catalog);
+  for (const m of doc.mounts) {
+    if (m.attach !== "interior") continue;
+    const spec = catalog.get(m.component);
+    if (!spec) continue;
+    const placed = placeMount(m, spec, geoms, doc);
+    const owner = deckRooms.find((rm) =>
+      rectCenterInside(placed.rect, rm.rect),
+    )?.id;
+    if (helm && m.id === helm.id) helmRoomId = owner;
+    if ((spec.berths ?? 0) > 0 && owner) {
+      bunkRoomCounts.set(owner, (bunkRoomCounts.get(owner) ?? 0) + 1);
+    }
+    for (const r of [
+      ...mountOccupiedRects(placed),
+      ...mountClearanceRects(placed),
+    ])
+      addBlocked(m.id, r, owner);
+  }
+  for (const r of deckRooms) {
+    if (r.cargoGrid) addBlocked(`cargo:${r.id}`, r.cargoGrid, r.id);
+  }
+  for (const b of taken.buttons) addBlocked(b.id, b.rect);
+  for (const z of taken.zones) {
+    if (z.id === "pilot-approach" || z.id === WAKE_ZONE_ID)
+      addBlocked(z.id, z.rect);
+  }
+
+  // Room connectivity graph over interior doors and open edges.
+  const adjacency = new Map<string, Set<string>>();
+  const link = (a: string | null | undefined, b: string | null | undefined) => {
+    if (!a || !b || a === b) return;
+    if (!adjacency.has(a)) adjacency.set(a, new Set());
+    if (!adjacency.has(b)) adjacency.set(b, new Set());
+    adjacency.get(a)!.add(b);
+    adjacency.get(b)!.add(a);
+  };
+  for (const d of interior.doors) link(d.rooms[0], d.rooms[1]);
+  for (const e of doc.edges) {
+    if ((e.deck ?? 0) !== 0 || e.type !== "open") continue;
+    for (const [p, q] of edgeUnitSegments(e.a, e.b)) {
+      const [c1, c2] = cellSidesOfSegment(p, q);
+      link(
+        cellRoom.get(`${c1[0]},${c1[1]}`)?.id,
+        cellRoom.get(`${c2[0]},${c2[1]}`)?.id,
+      );
+    }
+  }
+
+  const analysis: RoomAnalysis = {
+    fullHullCells,
+    freeHullCells,
+    cellRoom,
+    edgeKeys,
+    blockedCells,
+    airlockRoomIds,
+    logicLockedRoomIds,
+    canopyRoomIds,
+    adjacency,
+    helmRoomId,
+    bunkRoomCounts,
+  };
+  roomAnalyses.set(doc, { catalog, analysis });
+  return analysis;
+}
+
+const NEIGHBOR_PRIORITY: Readonly<Record<RoomTypeId, number>> = {
+  corridor: 0,
+  lounge: 1,
+  galley: 2,
+  cargo: 3,
+  workshop: 4,
+  hydro: 5,
+  quarters: 6,
+  medbay: 7,
+  engineering: 8,
+  armory: 9,
+  bridge: 10,
+  cockpit: 11,
+  airlock: 99,
+};
+
+/** Checks if all remaining deck-0 rooms stay reachable from the bridge/anchor without `removedRoomId`. */
+function disconnectedAfterRemoving(
+  doc: ShipPrefabDocumentV1,
+  analysis: RoomAnalysis,
+  removedRoomId: string,
+): PrefabRoom | undefined {
+  const remaining = doc.rooms.filter(
+    (r) => (r.deck ?? 0) === 0 && r.id !== removedRoomId,
+  );
+  if (remaining.length <= 1) return undefined;
+  const anchor =
+    remaining.find((r) => G.roomTypes[r.type].control) ?? remaining[0]!;
+  const seen = new Set<string>([anchor.id]);
+  const queue: string[] = [anchor.id];
+  while (queue.length) {
+    const cur = queue.shift()!;
+    for (const next of analysis.adjacency.get(cur) ?? []) {
+      if (next === removedRoomId || seen.has(next)) continue;
+      seen.add(next);
+      queue.push(next);
+    }
+  }
+  return remaining.find((r) => !seen.has(r.id));
+}
+
+function checkRoomPlacement(
+  doc: ShipPrefabDocumentV1,
+  rect: Rect,
+  ownObstacles: readonly Rect[],
+  catalog: Catalog,
+  profile: VesselProfile,
+  ignoreRoomId?: string,
+): RoomStampCheck {
+  const a = roomAnalysisOf(doc, catalog);
+  const plan = profile.withinPlan && vesselPlan(doc);
+  if (plan && outsidePlan(plan, rect)) {
+    return {
+      ok: false,
+      rect,
+      problem: {
+        code: "plan.outside",
+        text: `Outside your plan of ${plan.length} × ${plan.width} m`,
+      },
+    };
+  }
+  const [x0, y0, x1, y1] = rect;
+  for (let x = x0; x < x1; x++) {
+    for (let y = y0; y < y1; y++) {
+      const k = `${x},${y}`;
+      if (!a.fullHullCells.has(k)) {
+        return {
+          ok: false,
+          rect,
+          problem: {
+            code: "room.outside",
+            text: "A room has to stand on full hull tiles",
+          },
+        };
+      }
+      const existing = a.cellRoom.get(k);
+      if (existing && existing.id !== ignoreRoomId) {
+        return {
+          ok: false,
+          rect,
+          problem: {
+            code: "room.overlap",
+            text: `Overlaps ${existing.label}`,
+          },
+        };
+      }
+    }
+  }
+
+  // Scan the perimeter for valid 1 m shared walls with adjacent rooms for an automatic door.
+  let touchedAnyNonAirlock = false;
+  let blockedBySelfOnly = false;
+  let touchedAirlockOnly = false;
+  interface DoorCandidate {
+    a: [number, number];
+    b: [number, number];
+    neighbor: PrefabRoom;
+    centerDist: number;
+  }
+  const candidates: DoorCandidate[] = [];
+  const cx = (x0 + x1) / 2;
+  const cy = (y0 + y1) / 2;
+
+  const trySegment = (
+    sa: [number, number],
+    sb: [number, number],
+    insideCell: [number, number],
+    outsideCell: [number, number],
+  ) => {
+    const outKey = `${outsideCell[0]},${outsideCell[1]}`;
+    const neighbor = a.cellRoom.get(outKey);
+    if (!neighbor || neighbor.id === ignoreRoomId) return;
+    if (a.airlockRoomIds.has(neighbor.id)) {
+      touchedAirlockOnly = true;
+      return;
+    }
+    touchedAnyNonAirlock = true;
+    // Ignore old edges of the moved room, reject existing edges on other room walls.
+    if (!ignoreRoomId && a.edgeKeys.has(unitEdgeKey(sa, sb))) return;
+    const outApproach = doorApproachForSide(sa, sb, outsideCell);
+    const neighborBlockers = a.blockedCells.get(outKey);
+    if (
+      neighborBlockers?.some(
+        (b) =>
+          b.roomId !== ignoreRoomId && planRectsOverlap(b.rect, outApproach),
+      )
+    )
+      return;
+    const inApproach = doorApproachForSide(sa, sb, insideCell);
+    if (ownObstacles.some((obs) => planRectsOverlap(obs, inApproach))) {
+      blockedBySelfOnly = true;
+      return;
+    }
+    const mx = (sa[0] + sb[0]) / 2;
+    const my = (sa[1] + sb[1]) / 2;
+    candidates.push({
+      a: sa,
+      b: sb,
+      neighbor,
+      centerDist: Math.hypot(mx - cx, my - cy),
+    });
+  };
+
+  for (let x = x0; x < x1; x++) {
+    trySegment([x, y0], [x + 1, y0], [x, y0], [x, y0 - 1]);
+    trySegment([x, y1], [x + 1, y1], [x, y1 - 1], [x, y1]);
+  }
+  for (let y = y0; y < y1; y++) {
+    trySegment([x0, y], [x0, y + 1], [x0, y], [x0 - 1, y]);
+    trySegment([x1, y], [x1, y + 1], [x1 - 1, y], [x1, y]);
+  }
+
+  if (!candidates.length) {
+    return {
+      ok: false,
+      rect,
+      problem: blockedBySelfOnly
+        ? {
+            code: "room.door-blocked",
+            text: "Turn this room (R) so its doorway faces the neighbouring room",
+          }
+        : touchedAnyNonAirlock
+          ? {
+              code: "room.door-blocked",
+              text: "Something in the neighbouring room blocks the doorway",
+            }
+          : touchedAirlockOnly
+            ? {
+                code: "room.airlock-only",
+                text: "Connect rooms to a corridor or cabin, not directly to the airlock",
+              }
+            : {
+                code: "room.disconnected",
+                text: "A room must touch an existing room so a door can open into it",
+              },
+    };
+  }
+
+  candidates.sort((p, q) => {
+    const prio =
+      NEIGHBOR_PRIORITY[p.neighbor.type] - NEIGHBOR_PRIORITY[q.neighbor.type];
+    if (prio !== 0) return prio;
+    if (Math.abs(p.centerDist - q.centerDist) > 1e-6)
+      return p.centerDist - q.centerDist;
+    return p.a[0] - q.a[0] || p.a[1] - q.a[1];
+  });
+  const best = candidates[0]!;
+  return {
+    ok: true,
+    rect,
+    door: {
+      a: best.a,
+      b: best.b,
+      neighborId: best.neighbor.id,
+      neighborLabel: best.neighbor.label,
+    },
+  };
+}
+
+/** O(w × h) check for stamping a predefined room at integer corner `at` with orientation `turn` (#940). */
+export function roomStampCheck(
+  doc: ShipPrefabDocumentV1,
+  stamp: ShipRoomStamp,
+  at: readonly [number, number],
+  turn: Turn,
+  catalog: Catalog,
+  profile: VesselProfile = PLAYER_PROFILE,
+): RoomStampCheck {
+  const [rw, rh] = roomStampSize(stamp, turn);
+  const rect: Rect = [at[0], at[1], at[0] + rw, at[1] + rh];
+  const built = buildStampedRoom(stamp, "__probe", at, turn, catalog);
+  const ownObstacles: Rect[] = [
+    ...built.fixtures.map(fixtureRect),
+    ...built.mounts.flatMap((m) => {
+      const p = placeMount(m, catalog.get(m.component), [], doc);
+      return [...mountOccupiedRects(p), ...mountClearanceRects(p)];
+    }),
+  ];
+  return checkRoomPlacement(doc, rect, ownObstacles, catalog, profile);
+}
+
+/** O(w × h + R) check for moving an existing deck-0 room to integer corner `at` with orientation `turn` (#940). */
+export function roomMoveCheck(
+  doc: ShipPrefabDocumentV1,
+  roomId: string,
+  at: readonly [number, number],
+  turn: Turn,
+  catalog: Catalog,
+  profile: VesselProfile = PLAYER_PROFILE,
+): RoomStampCheck {
+  const room = doc.rooms.find((r) => r.id === roomId && (r.deck ?? 0) === 0);
+  if (!room) {
+    return {
+      ok: false,
+      rect: [at[0], at[1], at[0] + 1, at[1] + 1],
+      problem: { code: "room.gone", text: "This room is not there" },
+    };
+  }
+  const a = roomAnalysisOf(doc, catalog);
+  const prevTurn = room.stampTurn ?? "fore";
+  const q = ((turnQuarterSteps(turn) - turnQuarterSteps(prevTurn) + 4) % 4) as
+    0 | 1 | 2 | 3;
+  const [ox0, oy0, ox1, oy1] = room.rect;
+  const ow = ox1 - ox0;
+  const oh = oy1 - oy0;
+  const [nw, nh] = q % 2 === 1 ? [oh, ow] : [ow, oh];
+  const rect: Rect = [at[0], at[1], at[0] + nw, at[1] + nh];
+
+  if (a.airlockRoomIds.has(room.id) || a.logicLockedRoomIds.has(room.id)) {
+    return {
+      ok: false,
+      rect,
+      problem: {
+        code: "room.fixed",
+        text: "This room holds the ship's airlock",
+      },
+    };
+  }
+  if (a.canopyRoomIds.has(room.id)) {
+    return {
+      ok: false,
+      rect,
+      problem: {
+        code: "room.fixed",
+        text: "This room has a hull window",
+      },
+    };
+  }
+  const cut = disconnectedAfterRemoving(doc, a, room.id);
+  if (cut) {
+    return {
+      ok: false,
+      rect,
+      problem: {
+        code: "room.disconnects",
+        text: `Moving ${room.label} would cut off ${cut.label} from the rest of the ship`,
+      },
+    };
+  }
+  const ownObstacles: Rect[] = [];
+  for (const f of doc.fixtures ?? []) {
+    const r = fixtureRect(f);
+    if (!rectCenterInside(r, room.rect)) continue;
+    ownObstacles.push(
+      translateLocalRect(
+        rotateLocalRect(
+          [r[0] - ox0, r[1] - oy0, r[2] - ox0, r[3] - oy0],
+          ow,
+          oh,
+          q,
+        ),
+        at[0],
+        at[1],
+      ),
+    );
+  }
+  for (const m of doc.mounts) {
+    if (m.attach !== "interior") continue;
+    const spec = catalog.get(m.component);
+    const p = placeMount(m, spec, [], doc);
+    if (!rectCenterInside(p.rect, room.rect)) continue;
+    for (const r of [...mountOccupiedRects(p), ...mountClearanceRects(p)]) {
+      ownObstacles.push(
+        translateLocalRect(
+          rotateLocalRect(
+            [r[0] - ox0, r[1] - oy0, r[2] - ox0, r[3] - oy0],
+            ow,
+            oh,
+            q,
+          ),
+          at[0],
+          at[1],
+        ),
+      );
+    }
+  }
+  return checkRoomPlacement(doc, rect, ownObstacles, catalog, profile, room.id);
+}
+
+/** O(R) plain-words check whether an existing deck-0 room can be removed cleanly (#940). */
+export function roomRemoveReason(
+  doc: ShipPrefabDocumentV1,
+  roomId: string,
+  catalog: Catalog,
+): VesselProblem | undefined {
+  const room = doc.rooms.find((r) => r.id === roomId && (r.deck ?? 0) === 0);
+  if (!room) return { code: "room.gone", text: "This room is not there" };
+  const a = roomAnalysisOf(doc, catalog);
+  if (
+    G.roomTypes[room.type].control &&
+    doc.rooms.filter(
+      (r) =>
+        (r.deck ?? 0) === 0 && r.id !== roomId && G.roomTypes[r.type].control,
+    ).length === 0
+  ) {
+    return {
+      code: "room.control",
+      text: "The ship needs a bridge or cockpit room",
+    };
+  }
+  if (a.airlockRoomIds.has(room.id) || a.logicLockedRoomIds.has(room.id)) {
+    return {
+      code: "room.fixed",
+      text: "This room holds the ship's airlock",
+    };
+  }
+  if (a.helmRoomId === room.id) {
+    return {
+      code: "room.helm",
+      text: "Move the helm out of this room first",
+    };
+  }
+  if (doc.wakeBeside) {
+    const wakeMount = doc.mounts.find((m) => m.id === doc.wakeBeside);
+    if (wakeMount && wakeMount.attach === "interior") {
+      const p = placeMount(
+        wakeMount,
+        catalog.get(wakeMount.component),
+        [],
+        doc,
+      );
+      if (rectCenterInside(p.rect, room.rect)) {
+        const otherBunks = [...a.bunkRoomCounts.entries()].some(
+          ([rid, count]) => rid !== room.id && count > 0,
+        );
+        if (!otherBunks) {
+          return {
+            code: "wake.bunk",
+            text: "People wake in this room. Place a bunk in another room first",
+          };
+        }
+      }
+    }
+  }
+  const cut = disconnectedAfterRemoving(doc, a, room.id);
+  if (cut) {
+    return {
+      code: "room.disconnects",
+      text: `Removing ${room.label} would cut off ${cut.label} from the rest of the ship`,
+    };
+  }
+  return undefined;
+}
+
+/** Fast cached check whether at least one valid free hull spot exists for this room stamp (stops at first hit). */
+export function hasRoomStampSpot(
+  doc: ShipPrefabDocumentV1,
+  stamp: ShipRoomStamp,
+  catalog: Catalog,
+  profile: VesselProfile = PLAYER_PROFILE,
+): boolean {
+  const key = `${catalog.revision}|${profile.withinPlan ? 1 : 0}|${stamp.id}`;
+  let byDoc = roomSpotCache.get(doc);
+  if (!byDoc) {
+    byDoc = new Map();
+    roomSpotCache.set(doc, byDoc);
+  }
+  const hit = byDoc.get(key);
+  if (hit !== undefined) return hit;
+
+  const a = roomAnalysisOf(doc, catalog);
+  const minCells = stamp.size[0] * stamp.size[1];
+  if (a.freeHullCells.length < minCells) {
+    byDoc.set(key, false);
+    return false;
+  }
+  const freeSet = new Set(a.freeHullCells.map(([x, y]) => `${x},${y}`));
+  const turns: readonly Turn[] = ["fore", "port", "aft", "starboard"];
+  for (const turn of turns) {
+    const [rw, rh] = roomStampSize(stamp, turn);
+    const tried = new Set<string>();
+    for (const [fx, fy] of a.freeHullCells) {
+      // Only consider origins where at least one cell covers (fx, fy) and fits free cells.
+      for (let ox = fx - rw + 1; ox <= fx; ox++) {
+        for (let oy = fy - rh + 1; oy <= fy; oy++) {
+          const ok = `${ox},${oy}`;
+          if (tried.has(ok)) continue;
+          tried.add(ok);
+          let allFree = true;
+          for (let dx = 0; dx < rw && allFree; dx++) {
+            for (let dy = 0; dy < rh; dy++) {
+              if (!freeSet.has(`${ox + dx},${oy + dy}`)) {
+                allFree = false;
+                break;
+              }
+            }
+          }
+          if (!allFree) continue;
+          if (roomStampCheck(doc, stamp, [ox, oy], turn, catalog, profile).ok) {
+            byDoc.set(key, true);
+            return true;
+          }
+        }
+      }
+    }
+  }
+  byDoc.set(key, false);
+  return false;
+}
+
+/** Free full deck-0 hull cells where rooms can stand (optionally treating `ignoreRoomId` as free). */
+export function roomFreeHullCells(
+  doc: ShipPrefabDocumentV1,
+  catalog: Catalog,
+  ignoreRoomId?: string,
+): [number, number][] {
+  const a = roomAnalysisOf(doc, catalog);
+  if (!ignoreRoomId) return a.freeHullCells.map(([x, y]) => [x, y]);
+  const out: [number, number][] = a.freeHullCells.map(([x, y]) => [x, y]);
+  const room = doc.rooms.find(
+    (r) => r.id === ignoreRoomId && (r.deck ?? 0) === 0,
+  );
+  if (room) {
+    for (let x = Math.floor(room.rect[0]); x < Math.ceil(room.rect[2]); x++) {
+      for (let y = Math.floor(room.rect[1]); y < Math.ceil(room.rect[3]); y++) {
+        if (a.fullHullCells.has(`${x},${y}`)) out.push([x, y]);
+      }
+    }
+  }
+  return out;
 }

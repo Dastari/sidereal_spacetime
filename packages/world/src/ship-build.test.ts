@@ -2,6 +2,7 @@ import { beforeAll, expect, it } from "vitest";
 import * as worldModule from "./index";
 import { outlineArea } from "@sidereal/content/construction-grammar";
 import { prefabById, WREN_PLAN } from "@sidereal/content/prefabs";
+import { deriveInterior } from "@sidereal/content/ship-prefab";
 import { SHIP_MATERIALS_REVISION } from "@sidereal/content/ship-materials";
 import { shipPart } from "@sidereal/content/ship-part-items";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
@@ -13,6 +14,8 @@ import {
   prefabToShipMetres,
   prefabWalkFrame,
 } from "@sidereal/sim/prefab-construction";
+import { walkFrom } from "@sidereal/sim/ship-build-check";
+import { shipOrder } from "@sidereal/sim/ship-order";
 import { compilePrefabFlight } from "@sidereal/sim/prefab-handling";
 import {
   applyExteriorSwaps,
@@ -36,6 +39,7 @@ import {
 } from "@sidereal/sim/ship-build-quote";
 import { publishedShipExterior } from "./shared-world-views";
 import { shipsAtCounter, upgradeChangedShip } from "./ship-build";
+import { isCompartmentSealed, ownShipAtmosphere } from "./compartment-pressure";
 import { shipFeatureQualified } from "./ship-feature-qualification";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
@@ -706,4 +710,170 @@ it("keeps added hull tiles sealed, updates collision, mass, thrust, visibility, 
     afterRemoveBind.catalog,
   );
   expect(afterRemoveFlight.mass.massKg).toBeLessThan(afterFlight.mass.massKg);
+}, 120_000);
+
+it("stamps a room with auto-door, pressurized air, walkability from spawn, move, and 100% material back (#940)", () => {
+  // Expand a 4 × 2 hull bay on the port side of Wren's cabin ([5..9, 4..6], clear of wings and airlock)
+  // and clear one wall locker in `cabin` so the auto-door opens straight from `cabin` into the new room.
+  const startBind = shipPrefabBinding(db(), S)!;
+  const hasCell = (x: number, y: number) =>
+    startBind.doc.volumes[0]!.tiles.some((t) => t.x === x && t.y === y);
+  const bayCells: [number, number][] = [
+    [5, 4],
+    [6, 4],
+    [7, 4],
+    [8, 4],
+    [5, 5],
+    [6, 5],
+    [7, 5],
+    [8, 5],
+  ].filter(([x, y]) => !hasCell(x, y)) as [number, number][];
+  // Clear any fixture or extra interior mount occupying the doorway strip [6..8, 3..4] in `cabin`.
+  const clearDoor: VesselCommand[] = [
+    ...(startBind.doc.fixtures ?? [])
+      .filter(
+        (f) => f.at[0] >= 5.5 && f.at[0] < 8 && f.at[1] >= 2.5 && f.at[1] < 4,
+      )
+      .map((f): VesselCommand => ({ do: "remove", id: f.id })),
+    ...startBind.doc.mounts
+      .filter(
+        (m) =>
+          m.attach === "interior" &&
+          m.id !== startBind.doc.wakeBeside &&
+          m.at[0] >= 5.5 &&
+          m.at[0] < 8 &&
+          m.at[1] >= 2.5 &&
+          m.at[1] < 4,
+      )
+      .map((m): VesselCommand => ({ do: "remove", id: m.id })),
+  ];
+
+  const beforeAtmos = [...db().prefabCompartmentAtmosphere.by_ship.filter(S)];
+  const beforeRooms = startBind.doc.rooms.length;
+
+  change([
+    ...clearDoor,
+    ...bayCells.map((cell) => ({ do: "hull-add" as const, cell })),
+    {
+      do: "room-stamp" as const,
+      id: "new-washroom",
+      stamp: "room.washroom.2x3",
+      at: [5, 4] as [number, number],
+      turn: "port" as const,
+    },
+  ]);
+
+  const afterBind = shipPrefabBinding(db(), S)!;
+  expect(afterBind.doc.rooms.length).toBe(beforeRooms + 1);
+  const newRoom = afterBind.doc.rooms.find(
+    (r) => !startBind.doc.rooms.some((o) => o.id === r.id),
+  )!;
+  expect(newRoom).toBeTruthy();
+  expect(newRoom.label).toBe("WASHROOM");
+  expect(newRoom.rect).toEqual([5, 4, 8, 6]);
+
+  const autoDoor = afterBind.doc.edges.find(
+    (e) => e.id.startsWith(`${newRoom.id}-d-`) && e.type === "door.standard",
+  );
+  expect(autoDoor).toBeTruthy();
+
+  // Walkability: player stands in the new room AND walks from spawn all the way into it.
+  const frame = prefabWalkFrame(afterBind.doc, afterBind.catalog);
+  const toShip = prefabToShipMetres(afterBind.doc);
+  const inst = instance();
+  const reached = walkFrom(frame, [inst.spawnX, inst.spawnY]);
+  const washFloorShip = toShip([7.5, 4.5]);
+  expect(
+    canOccupyDeck(
+      frame,
+      { shipId: frame.shipId, deckId: frame.deckId, position: washFloorShip },
+      0.3,
+    ),
+  ).toBe(true);
+  expect(
+    reached.some(
+      ([rx, ry]) =>
+        Math.hypot(rx - washFloorShip[0], ry - washFloorShip[1]) < 0.35,
+    ),
+  ).toBe(true);
+
+  // Air: pressurized breathable compartment derived and reported for the new room (pressureKpa > 90, not vented).
+  const beforeComps = deriveInterior(
+    startBind.doc,
+    0,
+    startBind.catalog,
+  ).compartments;
+  const afterComps = deriveInterior(
+    afterBind.doc,
+    0,
+    afterBind.catalog,
+  ).compartments;
+  expect(afterComps.length).toBe(beforeComps.length + 1);
+  const newRoomComp = afterComps.find((c) => c.rooms.includes(newRoom.id));
+  expect(newRoomComp).toBeTruthy();
+  let atmRows: ReturnType<typeof ownShipAtmosphere> = [];
+  let sealed = false;
+  world.harness.withReducerTx(session.auth, (ctx) => {
+    atmRows = ownShipAtmosphere(ctx);
+    sealed = isCompartmentSealed(ctx, S, newRoom.id);
+  });
+  expect(sealed).toBe(true);
+  const liveComp = atmRows.find(
+    (a) => a.shipId === S && a.compartmentId === newRoom.id,
+  );
+  expect(liveComp).toBeTruthy();
+  expect(liveComp!.pressureKpa).toBeGreaterThan(90);
+  expect(liveComp!.vented).toBe(false);
+  expect(liveComp!.breathable).toBe(true);
+  const afterAtmos = [...db().prefabCompartmentAtmosphere.by_ship.filter(S)];
+  expect(afterAtmos.every((a: any) => a.pressureKpa > 90 && !a.vented)).toBe(
+    true,
+  );
+
+  // Move the room 1 m fore ([6..9, 4..6]) and verify walkability stays intact.
+  change([{ do: "room-move", id: newRoom.id, at: [6, 4], turn: "port" }]);
+  const movedBind = shipPrefabBinding(db(), S)!;
+  expect(movedBind.doc.rooms.find((r) => r.id === newRoom.id)?.rect).toEqual([
+    6, 4, 9, 6,
+  ]);
+  const movedFrame = prefabWalkFrame(movedBind.doc, movedBind.catalog);
+  const movedReached = walkFrom(movedFrame, [
+    instance().spawnX,
+    instance().spawnY,
+  ]);
+  const movedFloorShip = prefabToShipMetres(movedBind.doc)([8.5, 4.5]);
+  expect(
+    movedReached.some(
+      ([rx, ry]) =>
+        Math.hypot(rx - movedFloorShip[0], ry - movedFloorShip[1]) < 0.35,
+    ),
+  ).toBe(true);
+
+  // Remove the room and verify 100% of wall, floor, door, and furniture material returns to Freight exchange.
+  const beforeRemoveBind = shipPrefabBinding(db(), S)!;
+  const freightBefore = new Map<string, number>();
+  for (const row of db().stationFreight.by_character.filter(me)) {
+    if (row.stationId === STATION)
+      freightBefore.set(row.definitionId, row.quantity);
+  }
+  change([{ do: "room-remove", id: newRoom.id }]);
+  const afterRemoveBind = shipPrefabBinding(db(), S)!;
+  expect(
+    afterRemoveBind.doc.rooms.find((r) => r.id === newRoom.id),
+  ).toBeUndefined();
+  const expectedBack = shipOrder(
+    beforeRemoveBind.doc,
+    afterRemoveBind.doc,
+    beforeRemoveBind.catalog,
+  ).left;
+  expect(expectedBack["alloy-sheet"]).toBeGreaterThan(0);
+  expect(expectedBack["metal-frame"]).toBeGreaterThan(0);
+  expect(expectedBack.wire).toBeGreaterThanOrEqual(1);
+  for (const [defId, qty] of Object.entries(expectedBack)) {
+    const afterQty =
+      [...db().stationFreight.by_character.filter(me)].find(
+        (r) => r.stationId === STATION && r.definitionId === defId,
+      )?.quantity ?? 0;
+    expect(afterQty - (freightBefore.get(defId) ?? 0)).toBe(qty);
+  }
 }, 120_000);

@@ -20,7 +20,7 @@ import { constructionCollision } from "./construction-doors";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { createConstructionStandingSupport } from "./construction-standing-support";
 import { activeCharacterFor } from "./active-character";
-import { ownedGameShipAccess } from "./game-ship-access-authority";
+import { readGameShipInstance } from "./game-ship-access-authority";
 import { resolveInteriorVisibility } from "./interior-visibility";
 import {
   ownLocationOnStation,
@@ -324,15 +324,24 @@ export function groundItemsInSight(ctx: ReadContext) {
     ? { ...ownLocationOnStation(onStation), characterId: actor.id }
     : ctx.db.constructionLocation?.characterId.find(actor.id);
   if (!location || location.instanceId !== actor.shipId) return [];
+  const shipInstance = onStation
+    ? undefined
+    : ctx.db.constructionInstance
+      ? readGameShipInstance(ctx, actor.shipId)
+      : undefined;
+  const ownerInterior =
+    !onStation && shipInstance?.access(location.deckId).readInterior === true;
   if (
     !onStation &&
-    !ownedGameShipAccess(ctx, actor.shipId, location.deckId).readInterior &&
+    !ownerInterior &&
     !acceptedPassengerAccess(ctx, actor.id).readInterior &&
     !acceptedStationVisitorAccess(ctx, actor.id).readInterior
   )
     return [];
-  const instance = ctx.db.constructionInstance?.id.find(actor.shipId);
-  const deck = ctx.db.constructionDeck?.id.find(location.deckId);
+  const instance = shipInstance?.instance;
+  const deck = onStation
+    ? undefined
+    : ctx.db.constructionDeck?.id.find(location.deckId);
   if (!onStation && (!instance || !deck || deck.instanceId !== instance.id))
     return [];
   const { instanceId, deckId } = location;
@@ -340,10 +349,12 @@ export function groundItemsInSight(ctx: ReadContext) {
   // the normal update.
   let seen: ((x: number, y: number) => boolean) | undefined;
   let frame: ReturnType<typeof constructionCollision> | undefined;
-  const seated =
-    Boolean(ctx.db.constructionPilotSeat?.characterId.find(actor.id)) ||
-    Boolean(ctx.db.couchSeat?.characterId.find(actor.id)) ||
-    ctx.db.station?.shipId.find(actor.shipId)?.occupantId === actor.id;
+  let seated: boolean | undefined;
+  const isSeated = () =>
+    (seated ??=
+      Boolean(ctx.db.constructionPilotSeat?.characterId.find(actor.id)) ||
+      Boolean(ctx.db.couchSeat?.characterId.find(actor.id)) ||
+      ctx.db.station?.shipId.find(actor.shipId)?.occupantId === actor.id);
   let cargoAllowed: boolean | undefined;
   const out: {
     id: string;
@@ -383,6 +394,8 @@ export function groundItemsInSight(ctx: ReadContext) {
       if (onStation) {
         const sight = stationSight(ctx, onStation);
         seen = (x, y) => sight.sees({ deck: onStation.deck, x, y });
+      } else if (ownerInterior) {
+        seen = () => true;
       } else
         seen = resolveInteriorVisibility(
           ctx,
@@ -417,7 +430,7 @@ export function groundItemsInSight(ctx: ReadContext) {
       continue;
     const scope = ctx.db.inventoryContainerScope.containerId.find(c.id);
     const reachable = () =>
-      !seated &&
+      !isSeated() &&
       canReachOnDeck(
         (frame ??= onStation
           ? stationFrame(ctx, onStation, onStation)

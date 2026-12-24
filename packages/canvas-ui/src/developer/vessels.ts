@@ -166,7 +166,12 @@ const toneColor = (tone: VesselStatCard["tone"]) =>
 
 export function createDeveloperVessels(ui: CanvasUI, id: string) {
   const outliner = createDeveloperOutliner(ui, id + "-list", {
-      expanded: ["group-drafts", "group-published", "group-authored"],
+      expanded: [
+        "group-drafts",
+        "group-published",
+        "group-stations",
+        "group-authored",
+      ],
     }),
     grid = createPropertyGrid(ui, id + "-fields", { label: "Ship properties" }),
     changes = createChangeList(ui, id + "-changes", {

@@ -138,6 +138,10 @@ function rows(index: string) {
       filter: (id: string) =>
         [...values.values()].filter((r) => r.shipId === id),
     },
+    by_target_ship: {
+      filter: (id: string) =>
+        [...values.values()].filter((r) => r.targetShipId === id),
+    },
   };
 }
 // Each fixture replaces the same test ship. Its instance revision, unlike

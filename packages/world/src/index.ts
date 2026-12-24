@@ -343,6 +343,7 @@ import {
   shipOrdnanceImpact,
   missileFlightProjection,
   ordnanceImpactProjection,
+  incomingMissileProjection,
 } from "./ordnance-tables";
 import * as missiles from "./missile-flight";
 import {
@@ -3087,6 +3088,11 @@ export const visibleMissiles = db.view(
   { name: "visible_missiles", public: true },
   t.array(missileFlightProjection),
   auth.gameView(missiles.visibleMissiles),
+);
+export const ownIncomingMissiles = db.view(
+  { name: "own_incoming_missiles", public: true },
+  t.array(incomingMissileProjection),
+  auth.gameView(missiles.ownIncomingMissiles),
 );
 export const visibleOrdnanceImpacts = db.view(
   { name: "visible_ordnance_impacts", public: true },
