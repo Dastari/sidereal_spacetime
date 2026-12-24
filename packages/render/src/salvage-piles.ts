@@ -83,8 +83,9 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
       const world = mesh.computeWorldMatrix(true),
         name = mesh.name.split("_primitive")[0]!,
         indices = [...mesh.getIndices()!];
-      // The file is right-handed: its triangles turn over with it.
-      if (world.determinant() < 0)
+      // The loader mirrors the right-handed file, which turns its triangles to
+      // the side that the scene shows. Without that they are turned here.
+      if (world.determinant() > 0)
         for (let i = 0; i < indices.length; i += 3)
           [indices[i], indices[i + 1]] = [indices[i + 1]!, indices[i]!];
       const shape = { slot, positions: [], normals: [], indices };
