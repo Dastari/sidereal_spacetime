@@ -35,6 +35,11 @@ export function lastStepMicros(db: object): bigint | undefined {
   return stepWindow(db)?.last;
 }
 
+/** Monotonic count of completed world steps (#508), or undefined before the first step. */
+export function completedWorldSteps(db: object): number | undefined {
+  return stepWindow(db)?.completedSteps;
+}
+
 /** Tick up to which a system has been simulated. The row keeps only a clock that ran
  * backwards; otherwise the latest step says it. */
 export function systemTick(

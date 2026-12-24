@@ -36,6 +36,7 @@ import {
 import * as shipFigures from "./ship-running";
 import {
   shipCharge,
+  shipRun,
   shipRunning,
   shipRunningOrder,
 } from "./ship-running-tables";
@@ -64,6 +65,7 @@ import {
   classifyPilotIntentRejection,
   DAMAGE_UPDATE_ERROR,
   LATE_COMMAND_ERROR,
+  NO_FUEL_ERROR,
   OCCUPY_CONTROL_STATION_ERROR,
   STALE_SHIP_POWER_ERROR,
 } from "./pilot-intent-guard";
@@ -572,7 +574,15 @@ import * as substances from "./substances";
 import { ownStationFreight as ownStationFreightRows } from "./station-freight";
 import * as stationJobs from "./station-jobs";
 import * as shipBuilding from "./ship-build";
-import { shipBuild, shipExterior } from "./ship-build-tables";
+import * as shipBuildQueueOps from "./ship-build-queue";
+import {
+  ownShipBuildQueueProjection,
+  shipBuild,
+  shipBuildPolicy,
+  shipBuildQueue,
+  shipBuildWake,
+  shipExterior,
+} from "./ship-build-tables";
 import * as wallet from "./wallet";
 import * as walletTables from "./wallet-tables";
 import {
@@ -581,6 +591,7 @@ import {
   visibleStationPurseProjection,
   ownStationFreightProjection,
   stationFreight,
+  stationFreightOrigin,
   stationShopState,
   stationShopStock,
   visibleShopShelfProjection,
@@ -770,6 +781,8 @@ const simulationWindow = table(
     impacts: t.u32(),
     /** Physics steps run since this column exists; coasting bodies count from it. */
     physicsSteps: t.u32().default(0),
+    /** Monotonic count of completed world steps (#508). */
+    completedSteps: t.u32().default(0),
   },
 );
 /** The one row written on every world step, so it is as small as it can be. `last` is that step's
@@ -789,6 +802,8 @@ const worldStep = table(
     impacts: t.u32(),
     /** Physics steps run since #501; coasting bodies count from it. */
     physicsSteps: t.u32(),
+    /** Monotonic count of completed world steps (#508). */
+    completedSteps: t.u32().default(0),
   },
 );
 const simulationSample = table(
@@ -971,6 +986,7 @@ const db = schema(
     shipPowerInstallation,
     shipPowerClock,
     shipPowerState,
+    shipRun,
     shipRunning,
     shipRunningDark,
     shipCover,
@@ -1132,7 +1148,11 @@ const db = schema(
     stationDeliveryShip,
     stationStockChange,
     stationFreight,
+    stationFreightOrigin,
     shipBuild,
+    shipBuildPolicy,
+    shipBuildQueue,
+    shipBuildWake,
     shipExterior,
     substanceState: contrabandTables.substanceState,
     scanPass: contrabandTables.scanPass,
@@ -1639,7 +1659,9 @@ export const setIntent = db.reducer(
             ? DAMAGE_UPDATE_ERROR
             : reason === "late-command"
               ? LATE_COMMAND_ERROR
-              : OCCUPY_CONTROL_STATION_ERROR,
+              : reason === "no-fuel"
+                ? NO_FUEL_ERROR
+                : OCCUPY_CONTROL_STATION_ERROR,
       );
     }
     // Dead characters' movement and helm intents are ignored (their input was zeroed).
@@ -2244,7 +2266,9 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     // Ship power has already stored this step's time in the row.
     saveStepWindow(
       ctx.db,
-      asleep ? emptyWindow(window.last, window.physicsSteps) : window,
+      asleep
+        ? emptyWindow(window.last, window.physicsSteps, window.completedSteps)
+        : window,
     );
     if (sample && !asleep) {
       if (ctx.db.simulationSample.id.find(0))
@@ -4865,6 +4889,13 @@ export const operatorDamageFactoryMachine = db.reducer(
   },
   factoryLines.setFactoryMachineDamaged,
 );
+export const repairFactoryMachine = db.reducer(
+  {
+    lineId: t.string(),
+    machineId: t.string(),
+  },
+  auth.gameAction(alive(factoryLines.repairFactoryMachine), true),
+);
 
 // The arena's combat drones (#490).
 export const visibleDrones = db.view(
@@ -5045,6 +5076,38 @@ export const upgradeChangedShip = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(shipBuilding.upgradeChangedShip), true),
+);
+/** Additive (#986): operator switch between instant-for-credits and drone build queue. */
+export const operatorSetShipBuildMode = db.reducer(
+  { operationId: t.string(), mode: t.string() },
+  shipBuildQueueOps.operatorSetShipBuildMode,
+);
+/** Additive (#986): start a piece-by-piece drone build queue after reserving all material. */
+export const startShipBuildQueue = db.reducer(
+  {
+    shipId: t.string(),
+    expectedInstanceRevision: t.u64(),
+    commandsJson: t.string(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(shipBuildQueueOps.startShipBuildQueue), true),
+);
+/** Additive (#986): stop a build queue and return all unbuilt reserved materials. */
+export const cancelShipBuildQueue = db.reducer(
+  { shipId: t.string(), operationId: t.string() },
+  auth.gameAction(alive(shipBuildQueueOps.cancelShipBuildQueue), true),
+);
+/** Additive (#986): scheduled wake that commits one finished piece per timer firing. */
+export const wakeShipBuildQueue = db.reducer(
+  { onSchedule: shipBuildWake },
+  { wake: shipBuildWake.rowType },
+  shipBuildQueueOps.wakeShipBuildQueue,
+);
+/** Additive (#986): filtered view of the active character's own ship build queues. */
+export const ownShipBuildQueue = db.view(
+  { name: "own_ship_build_queue", public: true },
+  t.array(ownShipBuildQueueProjection),
+  auth.gameView(shipBuildQueueOps.ownShipBuildQueue),
 );
 export const buyShopItem = db.reducer(
   {

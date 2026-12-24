@@ -3,6 +3,13 @@
  * to the economy; this only reads it.
  */
 import { nameText, type PropertyGroup } from "@sidereal/canvas-ui/kit";
+import {
+  inventoryDefinition,
+  isInventoryItem,
+} from "@sidereal/content/inventory";
+import { hasOrigin, itemSources } from "@sidereal/content/item-sources";
+import { manufacturingCatalog } from "@sidereal/content/manufacturing";
+import { STATION_SHOPS } from "@sidereal/content/station-shops";
 import { FACILITY_NAMES } from "@sidereal/canvas-ui/machines";
 import type { Facility } from "@sidereal/content/industry-core";
 
@@ -108,5 +115,23 @@ export function sourceGroup(
         ...{ id: `source-${i}`, label, value, kind: "fact" as const },
       })),
     ],
+  };
+}
+
+/** Connects the definitions room to the economy's live table of item sources (#1045, #1077). */
+export function gameItemSources(): SourceTable {
+  let catalog: ReturnType<typeof manufacturingCatalog> | undefined;
+  const shops = new Map(STATION_SHOPS.map((s) => [s.id, s.name]));
+  return {
+    of: itemSources,
+    hasOrigin,
+    itemName(id) {
+      catalog ??= manufacturingCatalog();
+      const fromCatalog = catalog.get(id)?.name;
+      if (fromCatalog) return fromCatalog;
+      const bare = id.replace(/^(item|component):/, "");
+      return isInventoryItem(bare) ? inventoryDefinition(bare).name : bare;
+    },
+    shopName: (id) => shops.get(id) ?? id,
   };
 }

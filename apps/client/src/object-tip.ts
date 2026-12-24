@@ -37,6 +37,8 @@ export type TipCommand =
   | { kind: "shuttle" }
   /** Pull a pile in space, or let go of it. */
   | { kind: "beam"; pile: string }
+  /** Repair a damaged production machine on the current deck. */
+  | { kind: "repair-machine"; lineId: string; machineId: string }
   /** The projector of the flown ship brings it into the hold. */
   | { kind: "collect"; pile: string }
   /** Personal tractor beam actions (no window: tooltip actions and refusal lines only). */
