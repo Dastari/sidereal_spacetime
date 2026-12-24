@@ -36,6 +36,7 @@ import {
 import * as shipFigures from "./ship-running";
 import {
   shipCharge,
+  shipRun,
   shipRunning,
   shipRunningOrder,
 } from "./ship-running-tables";
@@ -64,6 +65,7 @@ import {
   classifyPilotIntentRejection,
   DAMAGE_UPDATE_ERROR,
   LATE_COMMAND_ERROR,
+  NO_FUEL_ERROR,
   OCCUPY_CONTROL_STATION_ERROR,
   STALE_SHIP_POWER_ERROR,
 } from "./pilot-intent-guard";
@@ -588,6 +590,7 @@ import {
   visibleStationPurseProjection,
   ownStationFreightProjection,
   stationFreight,
+  stationFreightOrigin,
   stationShopState,
   stationShopStock,
   visibleShopShelfProjection,
@@ -982,6 +985,7 @@ const db = schema(
     shipPowerInstallation,
     shipPowerClock,
     shipPowerState,
+    shipRun,
     shipRunning,
     shipRunningDark,
     shipCover,
@@ -1143,6 +1147,7 @@ const db = schema(
     stationDeliveryShip,
     stationStockChange,
     stationFreight,
+    stationFreightOrigin,
     shipBuild,
     shipBuildPolicy,
     shipBuildQueue,
@@ -1653,7 +1658,9 @@ export const setIntent = db.reducer(
             ? DAMAGE_UPDATE_ERROR
             : reason === "late-command"
               ? LATE_COMMAND_ERROR
-              : OCCUPY_CONTROL_STATION_ERROR,
+              : reason === "no-fuel"
+                ? NO_FUEL_ERROR
+                : OCCUPY_CONTROL_STATION_ERROR,
       );
     }
     // Dead characters' movement and helm intents are ignored (their input was zeroed).

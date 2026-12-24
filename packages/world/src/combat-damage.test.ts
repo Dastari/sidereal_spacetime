@@ -611,6 +611,41 @@ test("incoming physical EVA hits respect ship rotation, system and privacy, deck
     15,
   );
   expect(db.shieldSector.key.find("wren|0").chargeHp).toBe(15);
+
+  // Legendary laser and plasma guns hit shields as laser (1.5x, 0% bypass) and plasma (1.25x, 0% bypass) (#576).
+  db.shieldSector.key.update({
+    ...db.shieldSector.key.find("wren|0"),
+    chargeHp: 100,
+  });
+  const laserHit = applyEvaHullHit(
+    ctx,
+    shooter,
+    { ...surface, point: [44, 10], distanceM: 4 },
+    20,
+    { causationId: "eva:laser:1", actorId: "pilot" },
+    "legend-la8-halyard",
+  );
+  expect(laserHit).toBeUndefined();
+  expect(db.shieldSector.key.find("wren|0").chargeHp).toBeCloseTo(70, 6);
+  expect(db.shieldImpact.key.find("wren|0")).toMatchObject({
+    kind: "laser",
+    absorbed: 20,
+  });
+
+  const plasmaHit = applyEvaHullHit(
+    ctx,
+    shooter,
+    { ...surface, point: [44, 10], distanceM: 4 },
+    20,
+    { causationId: "eva:plasma:1", actorId: "pilot" },
+    "legend-pa21-mainstay",
+  );
+  expect(plasmaHit).toBeUndefined();
+  expect(db.shieldSector.key.find("wren|0").chargeHp).toBeCloseTo(45, 6);
+  expect(db.shieldImpact.key.find("wren|0")).toMatchObject({
+    kind: "plasma",
+    absorbed: 20,
+  });
 });
 
 test("legendary and unique energy guns hit ship shields as laser or plasma with 0% hull bypass (#576)", () => {

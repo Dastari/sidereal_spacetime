@@ -341,6 +341,15 @@ export const CharacterAppearanceStatus = __t.object("CharacterAppearanceStatus",
 });
 export type CharacterAppearanceStatus = __Infer<typeof CharacterAppearanceStatus>;
 
+export const CharacterCargoReach = __t.object("CharacterCargoReach", {
+  id: __t.string(),
+  instanceId: __t.string(),
+  deckId: __t.string(),
+  stamp: __t.string(),
+  rootsJson: __t.string(),
+});
+export type CharacterCargoReach = __Infer<typeof CharacterCargoReach>;
+
 export const CharacterCreationReceipt = __t.object("CharacterCreationReceipt", {
   characterId: __t.string(),
   operationId: __t.string(),
@@ -2040,6 +2049,12 @@ export const FieldAsteroid = __t.object("FieldAsteroid", {
 });
 export type FieldAsteroid = __Infer<typeof FieldAsteroid>;
 
+export const GameReadAccess = __t.object("GameReadAccess", {
+  owner: __t.identity(),
+  allowed: __t.bool(),
+});
+export type GameReadAccess = __Infer<typeof GameReadAccess>;
+
 export const GameShipAccess = __t.object("GameShipAccess", {
   shipId: __t.string(),
   instanceId: __t.string(),
@@ -3658,6 +3673,7 @@ export const SharedThrusterExhaustProjection = __t.object("SharedThrusterExhaust
   shipId: __t.string(),
   sourceId: __t.string(),
   throttle: __t.f64(),
+  redline: __t.bool(),
 });
 export type SharedThrusterExhaustProjection = __Infer<typeof SharedThrusterExhaustProjection>;
 
@@ -3812,6 +3828,7 @@ export const ShipBuildQueue = __t.object("ShipBuildQueue", {
   workSecondsUsed: __t.f64(),
   reservedJson: __t.string(),
   spentJson: __t.string(),
+  craftedJson: __t.string(),
   status: __t.string(),
   statusReason: __t.string(),
   materialsRevision: __t.u32(),
@@ -4120,6 +4137,7 @@ export const ShipJetsShown = __t.object("ShipJetsShown", {
   shipId: __t.string(),
   jetsJson: __t.string(),
   steps: __t.byteArray(),
+  redline: __t.bool(),
 });
 export type ShipJetsShown = __Infer<typeof ShipJetsShown>;
 
@@ -4374,6 +4392,7 @@ export const ShipPieceShed = __t.object("ShipPieceShed", {
   piece: __t.string(),
   cells: __t.u32(),
   billJson: __t.string(),
+  kitsSpent: __t.u32(),
 });
 export type ShipPieceShed = __Infer<typeof ShipPieceShed>;
 
@@ -4551,6 +4570,18 @@ export const ShipReserve = __t.object("ShipReserve", {
 });
 export type ShipReserve = __Infer<typeof ShipReserve>;
 
+export const ShipRun = __t.object("ShipRun", {
+  id: __t.u32(),
+  burnTick: __t.u64(),
+  energyJ: __t.f64(),
+  generationW: __t.f32(),
+  demandW: __t.f32(),
+  heat: __t.f32(),
+  fuelL: __t.array(__t.f64()),
+  burns: __t.array(__t.f32()),
+});
+export type ShipRun = __Infer<typeof ShipRun>;
+
 export const ShipRunning = __t.object("ShipRunning", {
   shipId: __t.string(),
   burnTick: __t.u64(),
@@ -4582,6 +4613,7 @@ export const ShipRunningOrder = __t.object("ShipRunningOrder", {
   drives: __t.array(__t.string()),
   engines: __t.array(__t.string()),
   sources: __t.array(__t.string()),
+  runId: __t.u32(),
 });
 export type ShipRunningOrder = __Infer<typeof ShipRunningOrder>;
 
@@ -5427,6 +5459,12 @@ export const StationFreight = __t.object("StationFreight", {
 });
 export type StationFreight = __Infer<typeof StationFreight>;
 
+export const StationFreightOrigin = __t.object("StationFreightOrigin", {
+  freightId: __t.string(),
+  source: __t.string(),
+});
+export type StationFreightOrigin = __Infer<typeof StationFreightOrigin>;
+
 export const StationGateInView = __t.object("StationGateInView", {
   id: __t.string(),
   stationId: __t.string(),
@@ -5863,6 +5901,7 @@ export const SystemBody = __t.object("SystemBody", {
   height: __t.f64(),
   massKg: __t.f64(),
   charted: __t.bool(),
+  name: __t.string(),
 });
 export type SystemBody = __Infer<typeof SystemBody>;
 

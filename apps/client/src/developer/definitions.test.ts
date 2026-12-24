@@ -320,7 +320,7 @@ describe("the room for definitions", () => {
     expect(
       Object.fromEntries(b.draw().lines.map((l) => [l.id, l.values.source])),
     ).toEqual({ [GUN]: "Made", [SECOND]: "None" });
-    expect(b.field("Made in").value).toBe("Fabricator SM, 1 in 6 s");
+    expect(b.field("Made in").value).toBe("Parts fabricator, 1 in 6 s");
     expect(b.field("Needs").value).toBe("2 × IRON INGOT");
     for (const [id, warned] of [
       [GUN, false],

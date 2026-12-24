@@ -85,7 +85,9 @@ export const shipBuildQueue = table(
     reservedJson: t.string(),
     /** JSON Record<definitionId, quantity> already spent by finished steps. */
     spentJson: t.string(),
-    /** "active" | "paused_no_power". */
+    /** JSON string[] of definitionIds where any reserved unit was crafted (preserves #1081 cap). */
+    craftedJson: t.string(),
+    /** "active" | "paused_no_power" | "paused_no_room". */
     status: t.string(),
     statusReason: t.string(),
     materialsRevision: t.u32(),

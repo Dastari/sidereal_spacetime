@@ -4,6 +4,7 @@ export interface RemoteExhaustRow {
   shipId: string;
   sourceId: string;
   throttle: number;
+  redline?: boolean;
 }
 
 export function remoteExhaustByShip(
@@ -15,6 +16,18 @@ export function remoteExhaustByShip(
     let ship = out.get(r.shipId);
     if (!ship) out.set(r.shipId, (ship = new Map()));
     ship.set(r.sourceId, Math.min(1, r.throttle));
+  }
+  return out;
+}
+
+/** Ships whose visible firing exhaust is flagged for cruise or overload tint (#398). */
+export function remoteRedlineShips(
+  rows: Iterable<RemoteExhaustRow>,
+): Set<string> {
+  const out = new Set<string>();
+  for (const r of rows) {
+    if (r.redline && Number.isFinite(r.throttle) && r.throttle > 0)
+      out.add(r.shipId);
   }
   return out;
 }

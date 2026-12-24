@@ -27,7 +27,7 @@ import {
 } from "./kit/display/text";
 import type { CanvasUI } from "./toolkit";
 import { palette } from "./toolkit";
-import type { Rect } from "./layout";
+import { compassDegrees, type Rect } from "./layout";
 
 const { colors } = uiTheme;
 
@@ -246,7 +246,7 @@ function shipMeters(ship: ShipHudState, mass?: number): StatusMeter[] {
 
 const facing = (heading?: number) =>
   heading !== undefined && Number.isFinite(heading)
-    ? (((Math.round(heading) % 360) + 360) % 360) + "°"
+    ? (Math.round(compassDegrees(heading)) % 360) + "°"
     : "—";
 const velocity = (speed?: number) =>
   speed !== undefined && Number.isFinite(speed)
