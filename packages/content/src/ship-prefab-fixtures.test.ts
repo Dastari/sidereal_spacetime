@@ -5,7 +5,9 @@ import { defaultPrefabComponentCatalog } from "./ship-prefab-catalog";
 import {
   canonicalShipPrefabJson,
   deriveInterior,
+  fixtureGridIssue,
   fixtureSize,
+  FIXTURE_WALL_GAP_M,
   PILOT_CHAIR,
   prefabCargoGrids,
   readShipPrefab,
@@ -208,5 +210,46 @@ describe("prefab storage fixtures (hand-placed storage sockets)", () => {
         fixtures: post.fixtures!.filter((f) => f.design !== PILOT_CHAIR),
       }),
     ).toContain("fixture.post");
+  });
+
+  it("enforces half-tile and wall-face alignment (rule F2) on new ships and strict checks (#743)", () => {
+    const hold = FED_WREN.rooms.find((r) => r.id === "hold")!;
+    // FED_WREN's legacy locker at [6.95, 1.2] is off the 0.5 m grid along the wall.
+    expect(fixtureGridIssue(hold, locker)).toMatch(/0\.5 m half-tile/);
+    expect(
+      validatePrefabFixtures(FED_WREN, catalog, { strictGrid: true }).map(
+        (i) => i.code,
+      ),
+    ).toContain("fixture.grid");
+    // A new ship design (not in the legacy allowlist) fails validation if a fixture is off F2.
+    const newShip = (fixtures: PrefabFixture[]): ShipPrefabDocumentV1 => ({
+      ...FED_WREN,
+      id: "fed.s.new-grid-test",
+      fixtures,
+    });
+    expect(
+      validateShipPrefab(newShip([locker]), catalog).map((i) => i.code),
+    ).toContain("fixture.grid");
+    // Snapping along the wall to 0.5 m with back touching the room's wall face passes F2.
+    const [w, h] = fixtureSize(locker);
+    expect(w).toBe(0.75);
+    const onWallFace: PrefabFixture = {
+      ...locker,
+      at: [6.5, hold.rect[3] - FIXTURE_WALL_GAP_M - h],
+      facing: "starboard",
+    };
+    expect(fixtureGridIssue(hold, onWallFace)).toBeNull();
+    expect(
+      validatePrefabFixtures(newShip([onWallFace]), catalog).filter(
+        (i) => i.code === "fixture.grid",
+      ),
+    ).toEqual([]);
+    // Free-standing on half-tile edges also passes F2.
+    const onHalfTiles: PrefabFixture = {
+      ...locker,
+      at: [6.5, 1.0],
+      facing: "starboard",
+    };
+    expect(fixtureGridIssue(hold, onHalfTiles)).toBeNull();
   });
 });

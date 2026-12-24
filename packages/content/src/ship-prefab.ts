@@ -3495,6 +3495,79 @@ function checkShipPrefab(
 // ---------------------------------------------------------------- storage fixtures
 /** Fixtures keep this much floor between them and the walls of their room (m). */
 export const FIXTURE_WALL_GAP_M = 0.2;
+
+/** Ships authored before half-tile fixture rule F2 (#743). Remove a ship when its rooms are rebuilt. */
+export const LEGACY_OFF_GRID_FIXTURE_SHIPS: ReadonlySet<string> = new Set([
+  "au.l.cathedral-plan",
+  "au.m.crescent-plan",
+  "au.s.lumen-plan",
+  "au.s.shuttle-plan",
+  "cry.m.shard-plan",
+  "cry.s.shuttle-plan",
+  "cw.m.cutter-plan",
+  "cw.s.patrol",
+  "cw.s.patrol-plan",
+  "cw.s.shuttle-plan",
+  "fed.l.albatross-fleet",
+  "fed.l.albatross-plan",
+  "fed.l.bastion-plan",
+  "fed.l.kestrel-fleet",
+  "fed.l.kestrel-plan",
+  "fed.m.crest-plan",
+  "fed.m.heron-fleet",
+  "fed.m.heron-plan",
+  "fed.m.wayfarer-plan",
+  "fed.s.petrel-fleet",
+  "fed.s.petrel-plan",
+  "fed.s.shuttle-plan",
+  "fed.s.wren",
+  "fed.s.wren-plan",
+  "ind.m.mule-plan",
+  "ind.s.shuttle-plan",
+  "rj.l.maw-plan",
+  "rj.m.marauder-plan",
+  "rj.s.jackal-plan",
+  "rj.s.shuttle-plan",
+]);
+
+const isHalfTile = (v: number) => Math.abs(v * 2 - Math.round(v * 2)) < 1e-6;
+const nearCoord = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+
+/**
+ * Art Bible rule F2 (#743) for ship fixtures:
+ * - along the wall (or free in the room): edge sits on a 0.5 m half-tile line;
+ * - towards the wall: back edge sits on a 0.5 m half-tile line or touches the room's wall face
+ *   (`FIXTURE_WALL_GAP_M` inside the room tile line).
+ */
+export function fixtureGridIssue(
+  room: Pick<PrefabRoom, "id" | "rect">,
+  f: PrefabFixture,
+): string | null {
+  const [w, h] = fixtureSize(f);
+  const r: Rect4 = [f.at[0], f.at[1], f.at[0] + w, f.at[1] + h];
+  const along = f.facing === "port" || f.facing === "starboard" ? r[0] : r[1];
+  const back =
+    f.facing === "port"
+      ? r[1]
+      : f.facing === "starboard"
+        ? r[3]
+        : f.facing === "fore"
+          ? r[0]
+          : r[2];
+  const wallFace =
+    f.facing === "port"
+      ? room.rect[1] + FIXTURE_WALL_GAP_M
+      : f.facing === "starboard"
+        ? room.rect[3] - FIXTURE_WALL_GAP_M
+        : f.facing === "fore"
+          ? room.rect[0] + FIXTURE_WALL_GAP_M
+          : room.rect[2] - FIXTURE_WALL_GAP_M;
+  if (!isHalfTile(along))
+    return `${f.id} must snap to a 0.5 m half-tile line along its wall in ${room.id}`;
+  if (!isHalfTile(back) && !nearCoord(back, wallFace))
+    return `${f.id} back edge must snap to a 0.5 m half-tile line or touch the ${FIXTURE_WALL_GAP_M} m wall face of ${room.id}`;
+  return null;
+}
 /** Keep-clear zone in front of an interior wall button: half width and depth from its surface (m). */
 export const BUTTON_APPROACH_HALF_M = 0.3;
 export const BUTTON_APPROACH_DEPTH_M = 0.7;
@@ -3631,6 +3704,7 @@ export function prefabPilotChair(
 export function validatePrefabFixtures(
   doc: ShipPrefabDocumentV1,
   catalog?: PrefabComponentCatalog,
+  options?: { strictGrid?: boolean },
 ): {
   severity: "error" | "warning";
   code: string;
@@ -3642,8 +3716,18 @@ export function validatePrefabFixtures(
   const interior = deriveInterior(doc, 0, catalog);
   const taken = storageExclusions(doc, interior, 0, catalog);
   const chair = prefabPilotChair(doc, catalog);
+  const checkGrid =
+    options?.strictGrid || !LEGACY_OFF_GRID_FIXTURE_SHIPS.has(doc.id);
   return fixtures.flatMap((f, i) =>
-    fixtureIssues(doc, f, interior, taken, fixtures.slice(0, i), chair),
+    fixtureIssues(
+      doc,
+      f,
+      interior,
+      taken,
+      fixtures.slice(0, i),
+      chair,
+      checkGrid,
+    ),
   );
 }
 
@@ -3658,6 +3742,7 @@ export function fixtureIssues(
   { zones, modules, buttons }: ReturnType<typeof storageExclusions>,
   others: readonly PrefabFixture[],
   chair?: ReturnType<typeof prefabPilotChair>,
+  checkGrid = false,
 ): ReturnType<typeof validatePrefabFixtures> {
   const out: ReturnType<typeof validatePrefabFixtures> = [];
   const push = (code: string, message: string) =>
@@ -3708,6 +3793,10 @@ export function fixtureIssues(
       "fixture.wall",
       `${f.id} must keep ${FIXTURE_WALL_GAP_M} m from the walls of ${room.id}`,
     );
+  if (!walkable && checkGrid) {
+    const gridMsg = fixtureGridIssue(room, f);
+    if (gridMsg) push("fixture.grid", gridMsg);
+  }
   for (const z of walkable ? [] : zones)
     if (planRectsOverlap(z.rect, r))
       push(

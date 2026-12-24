@@ -8,12 +8,14 @@ import {
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { describe, expect, it } from "vitest";
 import { BODY_HEIGHT_M, MUZZLE_HEIGHT_M } from "./body";
-import type {
-  DeckCollisionFrame,
-  DeckObstacle,
+import {
+  canOccupyDeck,
+  type DeckCollisionFrame,
+  type DeckObstacle,
 } from "./construction-collision";
 import { COVER_HEIGHT_M, findVault, VAULTABLE, vaultableDepthM } from "./cover";
-import { prefabDeckObstacles } from "./prefab-deck-objects";
+import { prefabToShipMetres, prefabWalkFrame } from "./prefab-construction";
+import { prefabDeckBlockers, prefabDeckObstacles } from "./prefab-deck-objects";
 import { compileStation } from "./station-structure";
 import { stationDeckFrame } from "./station-walk";
 import { vaultSwings } from "./vault";
@@ -315,6 +317,49 @@ describe("things made as cover", () => {
     for (const part of ["lounge-sofa", "medical-bed", "command-console"])
       expect(new Set(answers(part)), part).toEqual(new Set([""]));
     expect(answers("equipment.crew-bunk")).toEqual(["0.05 too high"]);
+  });
+  it("splits the L-shaped ship sofa into two boxes so the long part can be climbed over and the corner walked (#746)", () => {
+    const catalog = defaultPrefabComponentCatalog();
+    const kestrel = prefabById("fed.l.kestrel-fleet")!;
+    const sofaBoxes = prefabDeckBlockers(kestrel, catalog).filter(
+      (b) => b.definitionId === "shipyard.equipment.lounge-sofa",
+    );
+    expect(sofaBoxes).toHaveLength(2);
+    // Long back is 1.0 m deep (<= VAULTABLE.deepestM = 1.3 m), chaise nose is 1.0 x 0.625 m.
+    const depths = sofaBoxes
+      .map((b) => Math.min(b.rect[2] - b.rect[0], b.rect[3] - b.rect[1]))
+      .sort((a, b) => a - b);
+    expect(depths[0]).toBeCloseTo(0.625, 4);
+    expect(depths[1]).toBeCloseTo(1.0, 4);
+    expect(depths[1]!).toBeLessThanOrEqual(VAULTABLE.deepestM);
+    // The empty corner in front of the long part is free to stand in, and one can climb over the long back.
+    const frame = prefabWalkFrame(kestrel, catalog);
+    const toShip = prefabToShipMetres(kestrel);
+    // Kestrel ready-sofa at plan [20.5, 11] facing starboard: empty corner is plan [21.5..23.0] x [11.0..11.625].
+    const corner = toShip([22.25, 11.3]);
+    expect(
+      canOccupyDeck(
+        frame,
+        { shipId: frame.shipId, deckId: frame.deckId, position: corner },
+        0.3,
+      ),
+    ).toBe(true);
+    // Standing in front of the long part (plan [22.25, 11.15]) facing port (toward long back y=11.625..12.625),
+    // vault over the 1.0 m-deep long back onto free floor behind it (if behind has room, use synthetic room check too).
+    const sofaObstacles = prefabDeckObstacles(kestrel, catalog).filter(
+      (o) => o.definitionId === "shipyard.equipment.lounge-sofa",
+    );
+    const open = deck(sofaObstacles);
+    // In ship metres: plan +Y (port) is ship -X (bearing = -Math.PI / 2), plan -Y (starboard) is ship +X (bearing = Math.PI / 2).
+    const behindLong = toShip([22.25, 12.95]);
+    const over = findVault(
+      open,
+      { x: behindLong[0], y: behindLong[1] },
+      Math.PI / 2,
+      false,
+    );
+    expect(over).toBeDefined();
+    expect(over!.farM - over!.nearM).toBeCloseTo(1.0, 2);
   });
   it("lets one swing over a roller belt from both sides, but not over its crates", () => {
     const station = compileStation(KEYSTONE_PLAN, KEYSTONE_FURNISH),
