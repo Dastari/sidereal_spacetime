@@ -20,6 +20,7 @@ import {
   room,
   top,
   volume,
+  commandPost,
   furnished,
 } from "./builders";
 
@@ -145,7 +146,7 @@ export const HERON_PLAN: ShipPrefabDocumentV1 = prefab({
     module("engineer", "console.engineering.sm", [4, 6], "port"),
     module("bunk-a", "crew-bunk.sm", [18, 4], "starboard"),
     module("bunk-b", "crew-bunk.sm", [18, 1], "fore"),
-    module("helm", "console.navigation.sm", [24.5, -0.5]),
+    module("helm", "console.navigation.sm", [23.5, -0.5]),
     module("sensors", "console.sensor.sm", [24, 1.5]),
     module("command", "console.command.sm", [24, -2.5]),
     module("core", "computer-core.md", [22, -4], "port"),
@@ -155,6 +156,7 @@ export const HERON_PLAN: ShipPrefabDocumentV1 = prefab({
     armed("sensor", "fixed", "MD", [18, -1], "fore", "sensor-dish.md"),
   ],
   fixtures: [
+    ...commandPost([24.5, -1.5]),
     fixture("stretcher", bed, [9.8, -7.7], "aft"),
     fixture("suits-a", locker, [6.2, -8.2], "fore"),
     fixture("suits-b", locker, [6.2, -7.4], "fore"),

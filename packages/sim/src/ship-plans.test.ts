@@ -255,7 +255,7 @@ const LEGS: [ShipPrefabDocumentV1, Leg[]][] = [
       ["port way to the mates", [22, 5], [24.2, 7.2]],
       ["port way to the captain", [22, 5], [28.8, 7.2]],
       ["captain to the command seat", [28.8, 7.2], [32.5, 7.5]],
-      ["lookout to the helm", [30, 4.4], [35.1, 5.5]],
+      ["lookout to the helm", [30, 4.4], [34.3, 6]],
     ],
   ],
 ];

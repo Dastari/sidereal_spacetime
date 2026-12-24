@@ -19,6 +19,7 @@ import {
   room,
   top,
   volume,
+  commandPost,
   furnished,
 } from "./builders";
 
@@ -208,9 +209,9 @@ export const MAW_PLAN: ShipPrefabDocumentV1 = prefab({
     module("bunk-4", "crew-bunk.sm", [9, 8], "starboard"),
     module("bunk-5", "crew-bunk.sm", [22, 8], "starboard"),
     module("bunk-6", "crew-bunk.sm", [28, 8], "starboard"),
-    module("helm", "console.navigation.sm", [36, 5]),
+    module("helm", "console.navigation.sm", [34, 5.5]),
     module("fire", "console.fire-control.sm", [34, 7.5]),
-    module("command", "console.command.sm", [33, 7]),
+    module("command", "console.command.sm", [33, 8]),
     module("core", "computer-core.lg", [30, -9], "port"),
   ],
   armed: [
@@ -223,6 +224,7 @@ export const MAW_PLAN: ShipPrefabDocumentV1 = prefab({
     armed("sensor", "fixed", "MD", [26, -6], "fore", "sensor-dish.md"),
   ],
   fixtures: [
+    ...commandPost([35, 4.5]),
     fixture("suits-a", locker, [15.5, -1.7], "starboard"),
     fixture("suits-b", locker, [16.25, -1.7], "starboard"),
     fixture("suits-c", locker, [17, -1.7], "starboard"),

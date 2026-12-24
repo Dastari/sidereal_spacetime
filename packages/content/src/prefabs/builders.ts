@@ -246,6 +246,15 @@ export const fixture = (
   at: [number, number],
   facing: FaceNormal,
 ): PrefabFixture => ({ id, design, at, facing });
+/**
+ * The command post of a bridge: a half ring of screens round the helm, open to the stern. `at` is the
+ * corner of the front piece; the helm stands at [x - 1, y + 1].
+ */
+export const commandPost = ([x, y]: [number, number]): PrefabFixture[] => [
+  fixture("post-front", "cabin.command.front", [x, y], "aft"),
+  fixture("post-s", "cabin.command.side", [x - 1.25, y], "port"),
+  fixture("post-p", "cabin.command.side", [x - 1.25, y + 2.5], "starboard"),
+];
 
 /** A roof mount tile with its linked items (1, 2 or 4 identical weapons or sensors). */
 export interface ArmedTile {

@@ -20,6 +20,7 @@ import {
   room,
   top,
   volume,
+  commandPost,
   furnished,
 } from "./builders";
 
@@ -149,7 +150,7 @@ export const WAYFARER_PLAN: ShipPrefabDocumentV1 = prefab({
     module("bunk-a", bed, [8, 4], "starboard"),
     module("bunk-b", bed, [10, 4], "starboard"),
     module("ammo", "magazine.ballistic.sm", [14, -5], "port"),
-    module("helm", "console.navigation.sm", [27, -0.5]),
+    module("helm", "console.navigation.sm", [26.5, -0.5]),
     module("sensors", "console.sensor.sm", [26.5, 1.5]),
     module("fire", "console.fire-control.sm", [26.5, -2.5]),
     module("command", "console.command.sm", [25, 2.5]),
@@ -200,6 +201,7 @@ export const WAYFARER_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("captain-chair", "cabin.chair.desk", [22.35, 1.35], "fore"),
     fixture("sickbed", "shipyard.equipment.medical-bed", [21.3, -3.8], "port"),
     fixture("sick-basin", "cabin.basin", [23.3, -2.75], "aft"),
+    ...commandPost([27.5, -1.5]),
     fixture("map-table", "cabin.table.map", [24.3, -2.6], "fore"),
     fixture("arms", "cabin.locker.gun", [24.2, 3.75], "fore"),
   ],

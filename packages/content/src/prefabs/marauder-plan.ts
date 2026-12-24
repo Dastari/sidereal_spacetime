@@ -19,6 +19,7 @@ import {
   room,
   top,
   volume,
+  commandPost,
   furnished,
 } from "./builders";
 
@@ -156,7 +157,7 @@ export const MARAUDER_PLAN: ShipPrefabDocumentV1 = prefab({
     module("bunk-b", "crew-bunk.sm", [7, 4], "starboard"),
     module("bunk-c", "crew-bunk.sm", [9, 3], "aft"),
     module("bunk-d", "crew-bunk.sm", [19, 4], "starboard"),
-    module("helm", "console.navigation.sm", [24, 0]),
+    module("helm", "console.navigation.sm", [23.5, 0]),
     module("fire", "console.fire-control.sm", [23.5, -2.5]),
     module("command", "console.command.sm", [22, 3]),
     module("core", "computer-core.md", [21, -4], "port"),
@@ -168,6 +169,7 @@ export const MARAUDER_PLAN: ShipPrefabDocumentV1 = prefab({
     armed("sensor", "fixed", "SM", [20, 1], "fore", "sensor-dish.sm"),
   ],
   fixtures: [
+    ...commandPost([24.5, -1]),
     fixture("table-a", table, [12.9, 1.6], "port"),
     fixture("table-b", table, [14.4, 1.6], "port"),
     fixture("arms-a", locker, [12.2, -2.8], "port"),
