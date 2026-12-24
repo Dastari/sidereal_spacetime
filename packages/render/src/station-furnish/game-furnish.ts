@@ -1,62 +1,175 @@
-/** The furniture as the game loads it: once, when a station comes near. */
+/** The furniture as the game loads it: first the files that the rooms in view
+ * need, the others after the first picture (#966). */
+import type { StationPoint } from "@sidereal/content/station-plan";
+import {
+  hostedStation,
+  stationFixtureSize,
+  type CompiledStation,
+  type StationPlanRef,
+} from "@sidereal/sim/station-structure";
+import { visibleStationRooms } from "@sidereal/sim/station-visibility";
 import { machineKitUrl } from "../machine-kit/pieces";
-import type { StationPieceSet } from "../station/pieces";
-import { loadStationKit, type StationKit } from "../station-kit/kit-file";
+import type { StationSink } from "../station/geometry";
+import {
+  createStationPieces,
+  type StationFixtureSpec,
+  type StationPieceSet,
+} from "../station/pieces";
+import {
+  createStationKit,
+  readStationKitFile,
+  type StationKit,
+} from "../station-kit/kit-file";
 import {
   STATION_MACHINES,
   stationFurnishDress,
   stationFurnishFixtures,
   stationFurnishRow,
 } from "./furnish";
+import pieceFiles from "./piece-files.json";
 
-export const STATION_FURNISH_URLS = [
-  ...[
-    "armoury",
-    "cargo",
-    "combat",
-    "control",
-    "counters",
-    "displays",
-    "drones",
-    "goods",
-    "green",
-    "habitat",
-    "kitchen",
-    "living",
-    "machines",
-    "medical",
-    "office",
-    "public",
-    "seating",
-    "security",
-    "showroom",
-    "works",
-  ].map((group) => `/assets/station/furnish-r005/${group}.glb`),
+/** Which file a piece is in. A test compares the list with the files. */
+const FILE_OF: ReadonlyMap<string, string> = new Map([
+  ...Object.entries(pieceFiles).flatMap(([group, ids]) =>
+    ids.map((id) => [id, `/assets/station/furnish-r005/${group}.glb`] as const),
+  ),
   // The same machines as on ships (#858).
-  ...STATION_MACHINES.map(machineKitUrl),
+  ...STATION_MACHINES.map((id) => [id, machineKitUrl(id)] as const),
+]);
+export const STATION_FURNISH_URLS: readonly string[] = [
+  ...new Set(FILE_OF.values()),
 ];
 
-let loading: Promise<StationKit> | undefined;
-export function stationFurnishKit() {
-  return (loading ??= loadStationKit(
-    STATION_FURNISH_URLS,
-    undefined,
-    stationFurnishRow,
-  ).catch((error: unknown) => {
-    // Ask again at the next station instead of failing for good.
-    loading = undefined;
-    throw error;
-  }));
+/** What a fixture is made of, as the fixture itself says. */
+function piecesOfFixture(spec: StationFixtureSpec): readonly string[] {
+  const used: string[] = [],
+    sink = { at: () => sink } as unknown as StationSink;
+  stationFurnishFixtures({
+    has: () => true,
+    piece: () => undefined,
+    ids: () => [],
+    stamp: (_, id) => void used.push(id),
+  })[spec.kind]?.(sink, spec);
+  return used;
 }
-/** Rooms stay empty, and fixtures plain, when the files cannot be had. */
-export const stationFurnishPieces = (): Promise<Partial<StationPieceSet>> =>
-  stationFurnishKit().then(
-    (kit) => ({
-      dress: stationFurnishDress(kit),
-      fixture: stationFurnishFixtures(kit),
-    }),
-    (error: unknown) => {
-      console.warn("station furniture unavailable", error);
-      return {};
+const needs = new WeakMap<CompiledStation, Map<string, readonly string[]>>();
+/** The files with everything that stands in a room. */
+export function stationFurnishFiles(
+  station: CompiledStation,
+  roomId: string,
+): readonly string[] {
+  let rooms = needs.get(station);
+  if (!rooms) needs.set(station, (rooms = new Map()));
+  let files = rooms.get(roomId);
+  if (files) return files;
+  const used = new Set(station.furnish?.rooms[roomId]?.map(([piece]) => piece));
+  for (const { id, kind, group, material, ...fixture } of station.plan.fixtures)
+    if (fixture.room === roomId)
+      for (const piece of piecesOfFixture({
+        id,
+        kind,
+        group,
+        material,
+        size: stationFixtureSize({ kind, ...fixture }) ?? [1, 1, 1],
+      }))
+        used.add(piece);
+  files = [...new Set([...used].flatMap((piece) => FILE_OF.get(piece) ?? []))];
+  rooms.set(roomId, files);
+  return files;
+}
+/** The files for everything in view from a place, with the doors shut. */
+export function stationFurnishFilesAt(
+  ref: StationPlanRef,
+  deck: number,
+  at: StationPoint,
+): readonly string[] {
+  const station = hostedStation(ref);
+  if (!station) return STATION_FURNISH_URLS;
+  const rooms = visibleStationRooms(station, deck, ...at, new Set());
+  return [
+    ...new Set([...rooms].flatMap((id) => stationFurnishFiles(station, id))),
+  ];
+}
+
+/** One kit that grows with every file. */
+export function createStationFurnishLoader(
+  read: (url: string) => Promise<ArrayBuffer>,
+) {
+  const kit = createStationKit([], stationFurnishRow),
+    asked = new Map<string, Promise<void>>(),
+    /** Those that came in, and those that could not be had. */
+    over = new Set<string>();
+  const load = (url: string) => {
+    let file = asked.get(url);
+    if (!file) {
+      file = read(url)
+        .then((bytes) => kit.add(readStationKitFile(bytes)))
+        .catch((error: unknown) => {
+          // What is in it stays away; the next station asks again.
+          console.warn("station furniture unavailable", error);
+          asked.delete(url);
+        })
+        .finally(() => over.add(url));
+      asked.set(url, file);
+    }
+    return file;
+  };
+  return {
+    kit: kit as StationKit,
+    load: (urls: readonly string[]) => Promise.all(urls.map(load)),
+    /** Asks for files that nobody has asked for. True when no more will come. */
+    ready(urls: readonly string[]) {
+      const missing = urls.filter((url) => !over.has(url));
+      missing.forEach(load);
+      return !missing.length;
     },
-  );
+  };
+}
+const loader = createStationFurnishLoader(async (url) => {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url}: ${response.status}`);
+  return response.arrayBuffer();
+});
+
+/** Furniture is left out, and a fixture plain, when its file could not be had. */
+export function stationFurnishPiecesOf(
+  kit: StationKit,
+): Pick<StationPieceSet, "dress" | "fixture"> {
+  const plain = createStationPieces();
+  return {
+    dress: stationFurnishDress(kit),
+    fixture: Object.fromEntries(
+      Object.entries(stationFurnishFixtures(kit)).map(([kind, draw]) => [
+        kind,
+        (sink, spec) =>
+          (piecesOfFixture(spec).every(kit.has)
+            ? draw
+            : (plain.fixture[kind] ?? plain.box))(sink, spec),
+      ]),
+    ),
+  };
+}
+const pieces = stationFurnishPiecesOf(loader.kit);
+/** For the inside of a station. A room can be drawn once `ready` says so. */
+export const stationFurnishByRoom = {
+  pieces,
+  ready: (station: CompiledStation, roomId: string) =>
+    loader.ready(stationFurnishFiles(station, roomId)),
+};
+/** Everything, for a view that shows any room. */
+export async function stationFurnishPieces(): Promise<
+  Partial<StationPieceSet>
+> {
+  await loader.load(STATION_FURNISH_URLS);
+  return pieces;
+}
+export async function stationFurnishKit() {
+  await loader.load(STATION_FURNISH_URLS);
+  return loader.kit;
+}
+/** One piece; undefined when its file cannot be had. */
+export async function stationFurnishPiece(id: string) {
+  const file = FILE_OF.get(id);
+  if (file) await loader.load([file]);
+  return loader.kit.piece(id);
+}
