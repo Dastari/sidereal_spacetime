@@ -15,6 +15,7 @@ import { resolveShotImpact } from "./combat-impact";
 import { damageFactoryMachineByShot, settleLine } from "./factory-lines";
 import { consumePatchKits, PATCH_KIT_DEFINITION_ID } from "./patch-kits";
 import { FED_BASTION_PIN } from "./prefab-ship-pins";
+import { applyShipStrike } from "./ship-strike";
 import { createWorldTestContext } from "./module-test-harness";
 
 describe("factory machines damaged and destroyed by shots (#700)", () => {
@@ -439,6 +440,147 @@ describe("factory machines damaged and destroyed by shots (#700)", () => {
       expect(restoredState.broken).toBeUndefined();
       expect(restoredState.health).toBeUndefined();
       expect(restoredState.repairAtMs).toBeUndefined();
+    },
+  );
+
+  test(
+    "penetrating ship hull strikes damage and destroy nearby cargo-room factory machines while sparing shields and distant rooms (#422)",
+    { timeout: 30_000 },
+    () => {
+      const worldCtx = createWorldTestContext({ rngSeed: 70_003 });
+      const { harness } = worldCtx;
+      worldCtx.configureStarterPrefab(FED_BASTION_PIN);
+
+      const alice = worldCtx.connectDevPlayer("alice-hull-machine");
+      const { shipId: victimId } = worldCtx.enterPlayer(alice, "Alice");
+      const bob = worldCtx.connectDevPlayer("bob-hull-machine");
+      const { shipId: attackerId } = worldCtx.enterPlayer(bob, "Bob");
+      worldCtx.stepWorldTicks(20);
+
+      // Install the Bastion port cargo-wing iron line (`origin: [-10, -12]`, smelter at x≈-8.5, y≈-5.5).
+      const lineId = `${victimId}/bastion-iron`;
+      harness.withReducerTx(worldCtx.operatorAuth, (ctx) => {
+        worldModule.operatorPlaceFactoryLine(ctx, {
+          operationId: "hull-machine-place-1",
+          instanceId: victimId,
+          designId: "bastion-iron",
+        });
+      });
+      const readRun = () =>
+        JSON.parse(harness.db.factoryRun.lineId.find(lineId)!.stateJson);
+      expect(readRun().broken).toBeUndefined();
+      expect(
+        [...harness.db.shieldSector.by_ship.filter(victimId)].length,
+      ).toBeGreaterThan(0);
+
+      // 1. A shielded laser strike on the port cargo-wing hull leaves the hull and smelter untouched.
+      const portHullSpot: [number, number] = [-10.0, -5.5];
+      let shielded: ReturnType<typeof applyShipStrike> | undefined;
+      harness.withReducerTx(worldCtx.operatorAuth, (ctx) => {
+        for (const sector of [
+          ...ctx.db.shieldSector.by_ship.filter(victimId),
+        ]) {
+          ctx.db.shieldSector.key.update({
+            ...sector,
+            powered: true,
+            capacityHp: 500,
+            chargeHp: 500,
+          });
+        }
+        shielded = applyShipStrike(
+          ctx,
+          attackerId,
+          victimId,
+          portHullSpot,
+          80,
+          "laser",
+          "strike:shielded",
+        );
+      });
+      expect(typeof shielded === "object" && shielded.structural).toBe(0);
+      expect(readRun().broken).toBeUndefined();
+
+      // Drop shields for subsequent structural/penetrating hits.
+      harness.withReducerTx(worldCtx.operatorAuth, (ctx) => {
+        for (const sector of [
+          ...ctx.db.shieldSector.by_ship.filter(victimId),
+        ]) {
+          ctx.db.shieldSector.key.update({ ...sector, chargeHp: 0 });
+        }
+      });
+
+      // 2. A non-penetrating hull strike (absorbed by hull armour) still protects the smelter inside.
+      let absorbedByHull: ReturnType<typeof applyShipStrike> | undefined;
+      harness.withReducerTx(worldCtx.operatorAuth, (ctx) => {
+        absorbedByHull = applyShipStrike(
+          ctx,
+          attackerId,
+          victimId,
+          portHullSpot,
+          80,
+          "kinetic",
+          "strike:armour-holds",
+        );
+      });
+      expect(
+        typeof absorbedByHull === "object" && absorbedByHull.structural,
+      ).toBe(80);
+      expect(readRun().broken).toBeUndefined();
+
+      // 3. A penetrating strike on the opposite (starboard) hull spares the port smelter.
+      harness.withReducerTx(worldCtx.operatorAuth, (ctx) => {
+        applyShipStrike(
+          ctx,
+          attackerId,
+          victimId,
+          [10.0, -5.5],
+          260,
+          "kinetic",
+          "strike:starboard",
+        );
+      });
+      expect(readRun().broken).toBeUndefined();
+
+      // 4. A penetrating strike on the port cargo-wing hull breaches the weakened cell and damages/pauses the smelter.
+      harness.withReducerTx(worldCtx.operatorAuth, (ctx) => {
+        applyShipStrike(
+          ctx,
+          attackerId,
+          victimId,
+          portHullSpot,
+          180,
+          "kinetic",
+          "strike:port-1",
+        );
+      });
+      const damaged = readRun();
+      expect(damaged.broken).toContain("smelter");
+      expect(damaged.status.smelter).toBe("damaged");
+      expect(damaged.health.smelter).toBeGreaterThan(0);
+      expect(damaged.health.smelter).toBeLessThan(120);
+
+      // 5. Follow-up penetrating strike through the breached hull destroys the smelter and drops a deck wreck.
+      harness.withReducerTx(worldCtx.operatorAuth, (ctx) => {
+        applyShipStrike(
+          ctx,
+          attackerId,
+          victimId,
+          portHullSpot,
+          260,
+          "kinetic",
+          "strike:port-2",
+        );
+      });
+      const afterKill = readRun();
+      expect(afterKill.plants.smelter).toBeUndefined();
+      const updatedLine = harness.db.factoryLine.id.find(lineId);
+      expect(updatedLine).not.toBeNull();
+      expect(JSON.parse(updatedLine!.layoutJson).machines).toHaveLength(0);
+      const wreck = [...harness.db.salvageContainer.iter()].find(
+        (r) => r.sourceId === `${lineId}#smelter`,
+      );
+      expect(wreck).toBeDefined();
+      expect(wreck?.sourceName).toBe("Destroyed smelter");
     },
   );
 });

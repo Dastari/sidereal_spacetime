@@ -41,6 +41,7 @@ import {
   type LineStock,
 } from "@sidereal/sim/factory-line";
 import {
+  hullImpactMachineHits,
   LINE_CRATE,
   machineGapM,
   lineDesign,
@@ -1308,6 +1309,10 @@ export function damageFactoryMachineByShot(
           ...latest,
           layoutJson: JSON.stringify(nextLayout),
         });
+        if (!isStationOwned) {
+          markShipFlightDirty(ctx, latest.instanceId);
+          wakeShipPower(ctx.db, latest.instanceId);
+        }
       }
     }
     spawnDeckSalvageGoods(ctx, {
@@ -1328,6 +1333,86 @@ export function damageFactoryMachineByShot(
     targetHp: outcome.hp,
     targetMaxHp: outcome.maxHp,
   };
+}
+
+export interface ShipFactoryMachineImpactHit {
+  lineId: string;
+  machineId: string;
+  damage: number;
+  targetState: string;
+  targetHp: number;
+  targetMaxHp: number;
+}
+
+/**
+ * Propagate a penetrating ship hull impact at ship-local `local` (`[x, y]`) on
+ * `deckIndex` into nearby player-placed factory machines on that ship (#422).
+ * Ships without factory lines exit after a single index lookup.
+ */
+export function damageShipFactoryMachinesAtImpact(
+  ctx: Context,
+  shipId: string,
+  deckIndex: number,
+  local: readonly [number, number],
+  penetrationDamage: number,
+  cause: LifecycleCause,
+): ShipFactoryMachineImpactHit[] {
+  if (
+    !ctx.db.factoryLine?.by_instance ||
+    !(penetrationDamage > 0) ||
+    !Number.isFinite(penetrationDamage)
+  ) {
+    return [];
+  }
+  const lines = [...ctx.db.factoryLine.by_instance.filter(shipId)];
+  if (!lines.length) return [];
+
+  let targetDeckId = `deck-${deckIndex}`;
+  let matchedDeck = false;
+  if (ctx.db.constructionDeck?.by_instance) {
+    for (const deck of ctx.db.constructionDeck.by_instance.filter(shipId)) {
+      if (deck.sourceDeckId === targetDeckId) {
+        targetDeckId = deck.id;
+        matchedDeck = true;
+        break;
+      }
+    }
+  }
+  if (!matchedDeck && deckIndex === 0) {
+    const instance = ctx.db.constructionInstance?.id.find(shipId);
+    if (instance?.spawnDeckId) targetDeckId = instance.spawnDeckId;
+  }
+
+  lines.sort((a, b) => a.id.localeCompare(b.id));
+  const results: ShipFactoryMachineImpactHit[] = [];
+  for (const line of lines) {
+    if (readStationDeckId(line.deckId) || line.deckId !== targetDeckId)
+      continue;
+    const layout = layoutOf(line.layoutJson).layout;
+    const hits = hullImpactMachineHits(
+      layout,
+      [line.x, line.y],
+      [local[0], local[1]],
+      penetrationDamage,
+    );
+    for (const hit of hits) {
+      const outcome = damageFactoryMachineByShot(
+        ctx,
+        line.id,
+        hit.machineId,
+        hit.damage,
+        cause,
+      );
+      if (outcome.damage > 0) {
+        results.push({
+          lineId: line.id,
+          machineId: hit.machineId,
+          ...outcome,
+        });
+      }
+    }
+  }
+  return results;
 }
 
 /** Repair a damaged factory machine so it resumes right where it stopped (#700). */
