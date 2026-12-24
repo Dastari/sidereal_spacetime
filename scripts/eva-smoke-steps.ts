@@ -42,7 +42,8 @@ export async function evaSmoke(
 ) {
   const model = prefabEvaModel(prefab, catalog);
   const logic = shipLogicModel(prefab, catalog);
-  const lock = model.entries[0];
+  // The hatch of the airlock: a ship may have a cargo door too, and that one can come first.
+  const lock = model.entries.find((e) => e.airlock);
   assert(lock && logic, "the prefab has an exterior hatch and ship logic");
   const panel = (id: string) => {
     const p = logic.panels.find((x) => x.deviceId === id);
