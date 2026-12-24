@@ -624,7 +624,10 @@ it("permits a straight cruise target only for fresh authorized and aligned pilot
   }
 });
 
-it("integrates the admitted top-down outline in the shared ship contact island", () => {
+it.each([
+  ["integrates the admitted top-down outline in the contact island", "", 1],
+  ["lets a ship pass through one that a gate has in its light", "ship1", 0],
+])("%s", (_name, inTheLight, impacts) => {
   const f = setup();
   const hull = prefabEvaModel(
     prefabById("fed.s.wren")!,
@@ -644,10 +647,11 @@ it("integrates the admitted top-down outline in the shared ship contact island",
   }
   const result = stepSharedWorld(f.physics(), undefined, {
     hullForShip: () => hull,
+    untouchable: (id) => id === inTheLight,
   });
   expect(result.status).toBe("stepped");
-  expect(result.impacts).toBe(1);
-  expect(f.db.shipWorldMotion.shipId.find("ship1").vy).toBeLessThan(0);
+  expect(result.impacts).toBe(impacts);
+  expect(f.db.shipWorldMotion.shipId.find("ship1").vy < 0).toBe(!!impacts);
 });
 
 it("keeps field momentum outside contacts, bills installed drives, traces zones and drops on power loss", () => {

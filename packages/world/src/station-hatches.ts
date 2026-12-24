@@ -39,6 +39,7 @@ import { isTestCopy } from "./armoury";
 import { saveCharacter } from "./character-place";
 import { closeVisor, isDead } from "./combat-damage";
 import { floatFree, leaveSuit, ownedDeckAccess } from "./eva";
+import { isShipLockedInTransit } from "./gate-hold";
 import { onStationLeave } from "./station-hooks";
 import {
   clearControls,
@@ -106,6 +107,8 @@ export function notOutside(
   const { id, connected } = person.body;
   if (!connected || isDead(ctx, id)) return "away" as const;
   if (!suitReady(ctx, id)) return "suit" as const;
+  if (isShipLockedInTransit(ctx.db, person.visit.returnShipId))
+    return "gate" as const;
   return homeOf(ctx, person) ? undefined : ("ship" as const);
 }
 
