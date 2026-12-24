@@ -101,19 +101,33 @@ interface VoxelBreachSummary {
 }
 
 interface VoxelBreachCacheEntry {
-  readonly tableRef: unknown;
   readonly revision: bigint;
+  readonly damageCount: bigint;
   readonly summary: VoxelBreachSummary;
 }
 
 const voxelBreachCache = new Map<string, VoxelBreachCacheEntry>();
-const shipLastStepByTable = new WeakMap<object, Map<string, bigint>>();
+const shipLastStep = new Map<string, bigint>();
 const FIRST_STEP_IDLE_CAP_SECONDS = 0.05;
 
 /** Drop the cached hull-voxel breach summary for a ship when its damage rows change (#892). */
 export function invalidateShipVoxelBreaches(shipId?: string) {
-  if (shipId === undefined) voxelBreachCache.clear();
-  else voxelBreachCache.delete(shipId);
+  if (shipId === undefined) {
+    voxelBreachCache.clear();
+    shipLastStep.clear();
+  } else {
+    voxelBreachCache.delete(shipId);
+  }
+}
+
+/** Read-only cache inspection for real-module tests (#892). */
+export function isShipVoxelBreachCached(shipId: string): boolean {
+  return voxelBreachCache.has(shipId);
+}
+
+/** Last world-step timestamp recorded for a ship's atmosphere, for real-module tests (#892). */
+export function shipLastAtmosphereStep(shipId: string): bigint | undefined {
+  return shipLastStep.get(shipId);
 }
 
 function zero(n: number) {
@@ -259,19 +273,24 @@ function openOuterDoorBreaches(
 /**
  * Hull voxel breaches (lost edge cell count per room) and breached interior
  * partition links, cached per ship until damage rows change (#892).
+ * Only `stepShipAtmospheres` sets `allowCacheWrite = true`, so a user reducer
+ * that throws and rolls back its DB writes can never leave rolled-back state
+ * in module memory.
  */
 function shipVoxelBreaches(
   db: ReadContext["db"],
   binding: ShipPrefabBinding,
   geo: CompartmentGeometry,
+  allowCacheWrite = false,
 ): VoxelBreachSummary {
   const table = db.shipVoxelDamage;
   if (!table?.by_ship) return { hullLeakCells: new Map(), breachLinks: [] };
+  const damageCount = typeof table.count === "function" ? table.count() : -1n;
   const cached = voxelBreachCache.get(binding.shipId);
   if (
     cached &&
-    cached.tableRef === table &&
-    cached.revision === binding.revision
+    cached.revision === binding.revision &&
+    cached.damageCount === damageCount
   )
     return cached.summary;
 
@@ -321,11 +340,13 @@ function shipVoxelBreaches(
     }
   }
   const summary: VoxelBreachSummary = { hullLeakCells, breachLinks };
-  voxelBreachCache.set(binding.shipId, {
-    tableRef: table,
-    revision: binding.revision,
-    summary,
-  });
+  if (allowCacheWrite) {
+    voxelBreachCache.set(binding.shipId, {
+      revision: binding.revision,
+      damageCount,
+      summary,
+    });
+  }
   return summary;
 }
 
@@ -333,6 +354,7 @@ function directShipBreaches(
   ctx: Pick<ReadContext, "db"> & { timestamp?: Context["timestamp"] },
   binding: ShipPrefabBinding,
   geo: CompartmentGeometry,
+  allowCacheWrite = false,
 ): {
   openOuterDoors: Set<string>;
   hullLeakCells: ReadonlyMap<string, number>;
@@ -343,6 +365,7 @@ function directShipBreaches(
     ctx.db,
     binding,
     geo,
+    allowCacheWrite,
   );
   return { openOuterDoors, hullLeakCells, breachLinks };
 }
@@ -723,6 +746,7 @@ export function stepShipAtmospheres(ctx: Context) {
       solved,
       binding,
       geo,
+      true,
     );
 
     // Fast path at rest: all tracked rows nominal, unvented, matching power, no open outer
@@ -752,13 +776,8 @@ export function stepShipAtmospheres(ctx: Context) {
           r.pressureKpa === COMPARTMENT_PRESSURE.nominalKpa &&
           r.powered === powered,
       );
-    let lastSteps = shipLastStepByTable.get(ctx.db.prefabCompartmentAtmosphere);
-    if (!lastSteps) {
-      lastSteps = new Map();
-      shipLastStepByTable.set(ctx.db.prefabCompartmentAtmosphere, lastSteps);
-    }
-    const prevStep = lastSteps.get(shipId);
-    lastSteps.set(shipId, now);
+    const prevStep = shipLastStep.get(shipId);
+    shipLastStep.set(shipId, now);
     if (allRestingNominal) continue;
 
     const rowByRoom = new Map(rows.map((r) => [r.compartmentId, r] as const));
@@ -779,7 +798,8 @@ export function stepShipAtmospheres(ctx: Context) {
     // Never charge idle time on the first step after a module publish/restart, or on the
     // first unshielded tick of a ship that had been resting at nominal pressure.
     const firstStepAfterIdle =
-      prevStep === undefined && elapsedSec > MAX_STEP_SECONDS;
+      (prevStep === undefined || now < prevStep) &&
+      elapsedSec > MAX_STEP_SECONDS;
     const dtLimit = firstStepAfterIdle
       ? FIRST_STEP_IDLE_CAP_SECONDS
       : !anyVentedOrLow && (openOuterDoors.size > 0 || anyHullLoss)
