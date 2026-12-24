@@ -27,21 +27,21 @@
     },
     {
       "part": "module.radiator.lg",
-      "sha256": "1ec758ce072d79cee1b359611b4479df9410263178712ae7932bd91dd12aac7f",
-      "triangles": 2534,
-      "bytes": 179140
+      "sha256": "a97c179a6533e9bd6a00c98cca6b5747040ac0e1f0d2b0af5b04a7c00cd0e53a",
+      "triangles": 2542,
+      "bytes": 178628
     },
     {
       "part": "module.radiator.md",
-      "sha256": "c8d555a3b7ff51d190b3a54f86799715350b0a535abae524d4c41884534e1734",
-      "triangles": 1554,
-      "bytes": 114756
+      "sha256": "53e9f4fccf892093f8b96dca43e29b3ebbc4da931a9cfc24b80b61a7539e05b8",
+      "triangles": 1562,
+      "bytes": 114244
     },
     {
       "part": "module.radiator.sm",
-      "sha256": "a3698fe38fb1ddc5e27588ee48f11c10537df541cef3797673e46a3187f3f928",
-      "triangles": 1034,
-      "bytes": 80932
+      "sha256": "4ba62cf89cafc518d67a9f2ed46601198f15316d3ce6d5ec8ba5d2068f802fc3",
+      "triangles": 1042,
+      "bytes": 80416
     }
   ]
 }

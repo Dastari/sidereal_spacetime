@@ -442,10 +442,11 @@ void (async () => {
     engine.stopRenderLoop();
     aim([oy - y, height, -(x - ox)], orbit, zoom, beta);
     await scene.whenReadyAsync();
-    for (let i = 0; i < (burn ? 30 : 2); i++) {
-      if (burn) shown.updateExhaust(actuators, (now += 50));
-      scene.render();
-    }
+    // Only the last two pictures are drawn: a software picture is slow.
+    for (let i = 0; burn && i < 30; i++)
+      shown.updateExhaust(actuators, (now += 50));
+    scene.render();
+    scene.render();
     return counts();
   };
   Object.assign(window, {

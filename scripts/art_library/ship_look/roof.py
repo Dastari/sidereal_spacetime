@@ -1,6 +1,6 @@
 """Radiators in the look of the hull (#885): the fans, teeth, rails and lamps of today on a stronger case.
 
-Z up, the mounting plane is z = 0. Only the plain box between foot and fans is new."""
+Z up, the mounting plane is z = 0. Only the plain box between foot and fans is new: cooling plates with lit edges."""
 
 from math import pi
 
@@ -32,8 +32,9 @@ def radiator(size, solids):
         with p.at(turn=side * pi / 2):
             for k in range(rows):
                 z = foot + (k + 0.2) * step
-                p.box("metal", (-reach, reach), (-front, -core), (z, z + 0.42 * step), 0, skip="blr")
-                if k:
-                    z -= 0.4 * step
-                    p.face("emit_b@low", [(-reach, -core - 0.004, z), (reach, -core - 0.004, z), (reach, -core - 0.004, z + 0.24 * step), (-reach, -core - 0.004, z + 0.24 * step)])
+                # Every plate carries a line of light along its edge.
+                tall, y = 0.42 * step, -front
+                p.box("metal", (-reach, reach), (y, -core), (z, z + tall), 0, skip="blrf")
+                for name, low, high in (("metal", 0, 0.45), ("emit_b", 0.45, 1)):
+                    p.face(name, [(-reach, y, z + low * tall), (reach, y, z + low * tall), (reach, y, z + high * tall), (-reach, y, z + high * tall)])
     return p
