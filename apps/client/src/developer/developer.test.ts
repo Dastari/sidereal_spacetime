@@ -137,7 +137,7 @@ test("the list sorts names as people do and loads people when asked", () => {
   );
   expect(total).toBe(3);
   const ships = nodes[1].children!;
-  expect(ships.map((n) => n.label)).toEqual(["Wren 9", "Wren 10"]);
+  expect(ships.map((n) => n.label)).toEqual(["WREN 9", "WREN 10"]);
   expect(readNodeId(ships[0].children![0].id)).toEqual({
     kind: "person",
     id: "p|1",

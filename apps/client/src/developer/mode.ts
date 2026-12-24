@@ -13,6 +13,7 @@ import {
 import {
   createCommandPalette,
   iconPainter,
+  nameText,
   type PaletteCommand,
   type StatusItem,
   type ToolbarItem,
@@ -571,7 +572,7 @@ export function openDeveloperMode(host: DeveloperHost) {
             ...got.groups.flatMap(({ kind, total, found }) =>
               found.map((f) => ({
                 id: nodeId(kind, f.id),
-                label: f.name,
+                label: nameText(f.name),
                 detail: f.detail,
                 group:
                   total > found.length
@@ -760,7 +761,11 @@ export function openDeveloperMode(host: DeveloperHost) {
             : hovered?.id === s.id && hovered.kind === s.kind
               ? ("hovered" as const)
               : undefined;
-        const label = s.name || (state ? KIND_NAMES[s.kind][0] : "");
+        const label = s.name
+          ? nameText(s.name)
+          : state
+            ? KIND_NAMES[s.kind][0]
+            : "";
         return label && (state || s.kind !== "person" || !many)
           ? [
               {

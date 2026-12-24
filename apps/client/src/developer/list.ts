@@ -1,5 +1,6 @@
 import {
   iconPainter,
+  nameText,
   type KitIcon,
   type TreeItem,
 } from "@sidereal/canvas-ui/kit";
@@ -61,7 +62,7 @@ export function worldNodes(
 ): { nodes: TreeItem[]; total: number } {
   const found = (f: Found): TreeItem => ({
     id: nodeId(f.kind, f.id),
-    label: f.name,
+    label: nameText(f.name),
     detail: f.detail,
     icon: icon(f.kind),
     ...(f.kind === "person" && within(f.id)),
@@ -76,9 +77,9 @@ export function worldNodes(
     (kind: "ship" | "station") =>
     (v: { id: string; name: string; of?: string }): TreeItem => ({
       id: nodeId(kind, v.id),
-      label: v.name || "Without a name",
+      label: v.name ? nameText(v.name) : "Without a name",
       // Many ships have the name of their design.
-      detail: v.of || undefined,
+      detail: v.of ? nameText(v.of) : undefined,
       icon: icon(kind),
       ...within(v.id),
     });
@@ -86,7 +87,7 @@ export function worldNodes(
     (kind: "body" | "rock") =>
     (v: { id: string; name?: string }): TreeItem => ({
       id: nodeId(kind, v.id),
-      label: v.name ?? v.id,
+      label: v.name ? nameText(v.name) : v.id,
       icon: icon(kind),
     });
   const byName = (a: TreeItem, b: TreeItem) =>
