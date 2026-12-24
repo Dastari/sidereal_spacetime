@@ -326,7 +326,7 @@ it("sells a part once, and builds it in again for nothing", () => {
   expect(credits()).toBe(money - paid);
 }, 120_000);
 
-it("gives ammunition back in full boxes, and a magazine put in again is not full", () => {
+it("gives every round back, and a magazine put in again is not full", () => {
   const shell = "ship-ammo-ac-30mm",
     was = WREN_PLAN.mounts.find((m) => m.id === "ammo")!,
     loaded = (id: string) => answer().ships[0]!.contents[id]?.rounds;
@@ -352,8 +352,7 @@ it("gives ammunition back in full boxes, and a magazine put in again is not full
   expect(id).not.toBe("ammo");
   expect(loaded(id)).toEqual({ definitionId: shell, quantity: 1498 });
   change([{ do: "remove", id }]);
-  // 23 boxes of 64; the last 26 rounds are gone.
-  expect(waiting(shell)).toBe(1472);
+  expect(waiting(shell)).toBe(1498);
   expect(waiting("part." + was.component)).toBe(1);
   expect([...db().shipReserve.iter()]).toEqual([]);
 }, 120_000);

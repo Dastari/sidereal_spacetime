@@ -6,7 +6,6 @@ import type {
   PrefabComponentCatalog,
   ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
-import { inventoryDefinition } from "@sidereal/content/inventory";
 import { prefabComponentDefinition } from "./prefab-deck-objects";
 import type { ShipOrder } from "./ship-order";
 
@@ -21,10 +20,10 @@ export type ShipContents = Record<
   }
 >;
 export interface ShipLeftovers {
-  /** Full boxes of ammunition, in rounds. They go to the Freight exchange. */
-  boxes: Record<string, number>;
+  /** Every round of the magazines that are taken out. They go to the Freight exchange. */
+  rounds: Record<string, number>;
   /** Gone for good. */
-  lost: { rounds: Record<string, number>; fuelL: number; chargeKwh: number };
+  lost: { fuelL: number; chargeKwh: number };
 }
 
 export function shipLeftovers(
@@ -33,21 +32,15 @@ export function shipLeftovers(
   catalog: PrefabComponentCatalog,
   contents: ShipContents,
 ): ShipLeftovers {
-  const rounds: Record<string, number> = {},
-    out: ShipLeftovers = {
-      boxes: {},
-      lost: { rounds: {}, fuelL: 0, chargeKwh: 0 },
-    };
+  const out: ShipLeftovers = {
+    rounds: {},
+    lost: { fuelL: 0, chargeKwh: 0 },
+  };
   for (const { id } of comesOut) {
     const loaded = contents[id]?.rounds;
     if (loaded)
-      rounds[loaded.definitionId] =
-        (rounds[loaded.definitionId] ?? 0) + loaded.quantity;
-  }
-  for (const [id, quantity] of Object.entries(rounds)) {
-    const loose = quantity % (inventoryDefinition(id).maxStack ?? 1);
-    if (quantity > loose) out.boxes[id] = quantity - loose;
-    if (loose) out.lost.rounds[id] = loose;
+      out.rounds[loaded.definitionId] =
+        (out.rounds[loaded.definitionId] ?? 0) + loaded.quantity;
   }
   // The yard pours fuel and charge into what the ship then has, as far as it goes in.
   for (const { fuelL = 0, chargeKwh = 0 } of Object.values(contents)) {

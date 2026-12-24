@@ -297,7 +297,7 @@ export function orderView(
 ) {
   const order = shipOrder(design.original, design.ship, design.catalog),
     quote = price(order),
-    { boxes, lost } = shipLeftovers(
+    { rounds, lost } = shipLeftovers(
       order,
       design.ship,
       design.catalog,
@@ -340,7 +340,7 @@ export function orderView(
       before: place(p),
       after: isPart(p) ? "Freight exchange" : "Its material",
     })),
-    ...Object.entries(boxes).map(([id, quantity]) => ({
+    ...Object.entries(rounds).map(([id, quantity]) => ({
       ...{ id, group: "Comes out", label: roundsText(id, quantity) },
       ...{ before: "Magazine", after: "Freight exchange" },
     })),
@@ -361,7 +361,6 @@ export function orderView(
   ];
   const [short] = quote.missing;
   const gone = [
-    ...Object.entries(lost.rounds).map(([id, n]) => roundsText(id, n)),
     ...(lost.fuelL >= 1 ? [`${number(lost.fuelL)} L of fuel`] : []),
     ...(lost.chargeKwh >= 0.1
       ? [`${number(lost.chargeKwh, 1)} kWh of charge`]
@@ -372,16 +371,7 @@ export function orderView(
     lost: gone.length
       ? {
           title: "This is lost",
-          detail: `${gone.join(", ")}. ${[
-            Object.keys(lost.rounds).length
-              ? "Only full boxes of ammunition go to the Freight exchange."
-              : "",
-            lost.fuelL >= 1 || lost.chargeKwh >= 0.1
-              ? "The tanks and batteries of the new design cannot hold more."
-              : "",
-          ]
-            .filter(Boolean)
-            .join(" ")}`,
+          detail: `${gone.join(", ")}. The tanks and batteries of the new design cannot hold more.`,
         }
       : undefined,
     order,

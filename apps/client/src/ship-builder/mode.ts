@@ -225,7 +225,7 @@ export function openShipBuilder(
       note: {
         title: "What comes out is still yours",
         detail:
-          "A machine waits for you at the Freight exchange. Furniture comes back as its material, all of it.",
+          "A machine waits for you at the Freight exchange, and so does its ammunition. Furniture comes back as its material, all of it.",
       },
       lost: order.lost,
       blocked: !host.calls()

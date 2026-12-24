@@ -175,7 +175,7 @@ const builder: KitPage = {
         lost: {
           title: "This is lost",
           detail:
-            "26 rounds of 30 mm autocannon. Only full boxes of ammunition go to the Freight exchange.",
+            "120 L of fuel. The tanks and batteries of the new design cannot hold more.",
         },
         ...(blocked ? { blocked: "Somebody is aboard the ship." } : {}),
         accept: review.close,

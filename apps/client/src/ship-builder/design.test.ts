@@ -153,7 +153,7 @@ test("the pointer finds the piece one sees, also behind a low one", () => {
   expect(pieceUnder([low, high], look(-3))).toBeUndefined();
 });
 
-test("before the order it says what is lost, and what comes back in full boxes", () => {
+test("before the order it says what is lost, and that every round comes back", () => {
   const design = open(),
     contents = {
       ammo: { rounds: { definitionId: "ship-ammo-ac-30mm", quantity: 1498 } },
@@ -164,11 +164,11 @@ test("before the order it says what is lost, and what comes back in full boxes",
   expect(design.takeOut("ammo")).toEqual([]);
   expect(now().changes).toContainEqual(
     expect.objectContaining({
-      label: "1,472 rounds of 30 mm autocannon",
+      label: "1,498 rounds of 30 mm autocannon",
       after: "Freight exchange",
     }),
   );
-  expect(now().lost?.detail).toMatch(/^26 rounds of 30 mm autocannon\. /);
+  expect(now().lost).toBeUndefined();
   expect(design.takeOut("fuel")).toEqual([]);
   expect(now().lost?.detail).toMatch(/900 L of fuel/);
 });

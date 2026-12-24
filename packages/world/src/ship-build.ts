@@ -682,13 +682,13 @@ export function changeShip(ctx: Context, args: ChangeShipArgs) {
       freightRow(ctx, actor.id, stationId, definitionId, COMMON)?.quantity ?? 0,
     nowMicros: ctx.timestamp.microsSinceUnixEpoch,
   });
-  const { boxes } = shipLeftovers(
+  const { rounds } = shipLeftovers(
     order,
     after,
     catalog,
     contentsOf(ctx, shipId),
   );
-  const back = { ...quote.back, ...boxes };
+  const back = { ...quote.back, ...rounds };
   const [short] = quote.missing;
   if (short) fail(`The shops do not have enough: ${short.name}`);
   const credits = BigInt(quote.credits);
