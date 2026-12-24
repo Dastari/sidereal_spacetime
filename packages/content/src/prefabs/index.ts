@@ -31,6 +31,7 @@ import { JACKAL_PLAN } from "./jackal-plan";
 import { MAW_PLAN } from "./maw-plan";
 import { LANTERN_PLAN } from "./lantern-plan";
 import { LONG_WATCH_PLAN } from "./long-watch-plan";
+import { SHUTTLE_PLAN } from "./shuttle-plan";
 export {
   ALBATROSS_PLAN,
   PETREL_PLAN,
@@ -50,6 +51,7 @@ export {
   WREN_PLAN,
   LANTERN_PLAN,
   LONG_WATCH_PLAN,
+  SHUTTLE_PLAN,
 };
 export {
   CW_CUTTER,
@@ -65,8 +67,11 @@ export {
   fleetAccessPhysicalGeometry,
 } from "./federation-fleet";
 
+/** Designs no new ship is made from. They resolve by id while ships of theirs still fly. */
+export const RETIRED_SHIPS: readonly ShipPrefabDocumentV1[] = [FED_WREN];
+
 export const PREFAB_SHIPS: readonly ShipPrefabDocumentV1[] = [
-  FED_WREN,
+  WREN_PLAN,
   FED_CREST,
   FED_BASTION,
   RJ_JACKAL,
@@ -82,8 +87,8 @@ export const PREFAB_SHIPS: readonly ShipPrefabDocumentV1[] = [
 ];
 
 /**
- * Plans whose outside is not built yet. They resolve by id and draw like any ship; nothing builds,
- * sells or issues them.
+ * Plans whose outside is not built yet. They resolve by id and draw like any ship; nothing builds or
+ * sells them, and only an operator issues the ones that have a pin.
  */
 export const SHIP_PLANS: readonly ShipPrefabDocumentV1[] = [
   WAYFARER_PLAN,
@@ -91,7 +96,6 @@ export const SHIP_PLANS: readonly ShipPrefabDocumentV1[] = [
   CREST_PLAN,
   KESTREL_PLAN,
   BASTION_PLAN,
-  WREN_PLAN,
   LUMEN_PLAN,
   CRESCENT_PLAN,
   CATHEDRAL_PLAN,
@@ -104,6 +108,7 @@ export const SHIP_PLANS: readonly ShipPrefabDocumentV1[] = [
   JACKAL_PLAN,
   LANTERN_PLAN,
   LONG_WATCH_PLAN,
+  SHUTTLE_PLAN,
 ];
 
 /** Templates expressible and editable with the ordinary Shipyard grammar tools. */
@@ -113,7 +118,7 @@ export const EDITABLE_PREFAB_SHIPS = PREFAB_SHIPS.filter(
 
 /** Small ships offered to the owner as starter candidates (one per faction). */
 export const STARTER_CANDIDATES: readonly string[] = [
-  "fed.s.wren",
+  WREN_PLAN.id,
   "rj.s.jackal",
   "au.s.lumen",
 ];
@@ -139,6 +144,7 @@ export function prefabById(
   // The Watch's own ships resolve the same way, outside the player fleet too.
   return (
     PREFAB_SHIPS.find(named) ??
+    RETIRED_SHIPS.find(named) ??
     WATCH_SHIPS.find(named) ??
     SHIP_PLANS.find(named)
   );

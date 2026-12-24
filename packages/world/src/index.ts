@@ -76,7 +76,6 @@ import * as crewPresentation from "./crew-presentation";
 import * as rosterEquipment from "./roster-equipment";
 import * as passengers from "./construction-passenger-authority";
 import { commitFlightCharacter } from "./construction-flight-dirty";
-import { setConstructionEnginePower as setEnginePower } from "./construction-device-power";
 import "./prefab-ship-spawners";
 import {
   shipPolicy,
@@ -537,6 +536,20 @@ import {
 } from "./station-hosting-tables";
 import * as stationHosting from "./station-hosting";
 import * as stationShops from "./station-shops";
+import { stepStationEconomy } from "./station-economy";
+import {
+  stepDeliveryShips,
+  visibleDeliveryShips as visibleDeliveryShipRows,
+} from "./station-delivery-ship";
+import {
+  stationDeliveryShip,
+  visibleDeliveryShipProjection,
+} from "./station-delivery-ship-tables";
+import {
+  stationDelivery,
+  stationEconomy,
+  stationStockChange,
+} from "./station-economy-tables";
 import * as contraband from "./contraband";
 import * as contrabandTables from "./contraband-tables";
 import * as contrabandTrade from "./contraband-trade";
@@ -549,6 +562,8 @@ import * as wallet from "./wallet";
 import * as walletTables from "./wallet-tables";
 import {
   ownResaleOfferProjection,
+  visibleStationDeliveryProjection,
+  visibleStationPurseProjection,
   ownStationFreightProjection,
   stationFreight,
   stationShopState,
@@ -1029,6 +1044,7 @@ const db = schema(
     watchPerson: droneTables.watchPerson,
     stationNotice: stationSightTables.stationNotice,
     stationCameraFault: stationSightTables.stationCameraFault,
+    stationCameraWatch: stationSightTables.stationCameraWatch,
     ruleState: ruleTables.ruleState,
     personNote: ruleTables.personNote,
     characterQuest: ruleTables.characterQuest,
@@ -1068,6 +1084,10 @@ const db = schema(
     medkitWait,
     stationShopStock,
     stationShopState,
+    stationEconomy,
+    stationDelivery,
+    stationDeliveryShip,
+    stationStockChange,
     stationFreight,
     substanceState: contrabandTables.substanceState,
     scanPass: contrabandTables.scanPass,
@@ -2009,6 +2029,8 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     );
     runningDark.stepRunningDark(ctx, shipDocked);
     shipPower.stepShipPower(ctx);
+    stepStationEconomy(ctx, previous?.last);
+    stepDeliveryShips(ctx, previous?.last);
     // The canonical contact island advances once for all admitted ships/bodies,
     // never inside the legacy per-owner loop below.
     const physics = stepSharedWorld(ctx, undefined, {
@@ -2522,6 +2544,11 @@ export const setShipDeviceEnabled = db.reducer(
     expectedRevision: t.u64(),
   },
   auth.gameAction(shipSwitches.setShipDeviceEnabled, true),
+);
+/** Turns one engine or thruster on or off from the ship systems window. */
+export const setShipEngineEnabled = db.reducer(
+  { shipId: t.string(), mountId: t.string(), enabled: t.bool() },
+  auth.gameAction(alive(shipSwitches.setShipEngineEnabled)),
 );
 export const setCombatAim = db.reducer(
   { active: t.bool(), angle: t.f64() },
@@ -4089,16 +4116,6 @@ export const operatorReplacePrefabShip = db.reducer(
   withComponentSnapshots(replacePrefabShip),
 );
 
-export const setConstructionEnginePower = db.reducer(
-  {
-    shipId: t.string(),
-    enginePlacedObjectId: t.string(),
-    connected: t.bool(),
-    expectedRevision: t.u64(),
-    operationId: t.string(),
-  },
-  alive(setEnginePower),
-);
 export const ownAuthoredFlightPhysics = db.view(
   { name: "own_authored_flight_physics", public: true },
   t.array(authoredFlightPhysicsProjection),
@@ -4750,6 +4767,11 @@ export const visibleBrokenCameras = db.view(
   t.array(stationSightTables.brokenCameraProjection),
   auth.gameView(stationSight.visibleBrokenCameras),
 );
+export const visibleWatchingCameras = db.view(
+  { name: "visible_watching_cameras", public: true },
+  t.array(stationSightTables.watchingCameraProjection),
+  auth.gameView(stationSight.visibleWatchingCameras),
+);
 export const arenaBoard = db.view(
   { name: "arena_board", public: true },
   t.array(droneTables.arenaBoardProjection),
@@ -4830,6 +4852,21 @@ export const ownResaleOffers = db.view(
   { name: "own_resale_offers", public: true },
   t.array(ownResaleOfferProjection),
   auth.gameView(stationShops.ownResaleOffers),
+);
+export const visibleStationPurse = db.view(
+  { name: "visible_station_purse", public: true },
+  t.array(visibleStationPurseProjection),
+  auth.gameView(stationShops.visibleStationPurse),
+);
+export const visibleStationDeliveries = db.view(
+  { name: "visible_station_deliveries", public: true },
+  t.array(visibleStationDeliveryProjection),
+  auth.gameView(stationShops.visibleStationDeliveries),
+);
+export const visibleDeliveryShips = db.view(
+  { name: "visible_delivery_ships", public: true },
+  t.array(visibleDeliveryShipProjection),
+  auth.gameView(visibleDeliveryShipRows),
 );
 export const ownStationFreight = db.view(
   { name: "own_station_freight", public: true },
@@ -4954,6 +4991,10 @@ export const operatorGrantCurrency = db.reducer(
 export const setStationShopOpen = db.reducer(
   { stationId: t.string(), shopId: t.string(), open: t.bool() },
   stationShops.setStationShopOpen,
+);
+export const callStationDelivery = db.reducer(
+  { stationId: t.string(), route: t.string() },
+  stationShops.callStationDelivery,
 );
 
 export const visibleTransitGates = db.view(

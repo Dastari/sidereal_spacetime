@@ -100,7 +100,7 @@ test("pipes, belts and gantries are typed and capped before any stock moves", ()
     ["hydrogen-gas", "liquid-hydrogen", 10],
     ["lithium-brine", "lithium-salts", 8],
     ["iron-ore", "iron-ingot", 4],
-    ["component:thrust-block.sm", "ship:fed.s.wren", 1],
+    ["component:thrust-block.sm", "ship:fed.s.wren-plan", 1],
   ] as const) {
     const a = machine(id),
       b = machine(target),
@@ -399,7 +399,7 @@ test("MD+ links support independent fromLane/toLane routing and strict fluid/sol
     ),
   ).toThrow("Incompatible transport");
   const thrust = machine("component:thrust-block.sm");
-  const ship = machine("ship:fed.s.wren");
+  const ship = machine("ship:fed.s.wren-plan");
   expect(() =>
     stepFactory(
       catalog,

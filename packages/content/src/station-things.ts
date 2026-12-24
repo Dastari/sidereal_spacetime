@@ -901,12 +901,20 @@ const PEOPLE = read({
   player: ["Traveller", "Person", "Somebody on their own way through space."],
 });
 
+const CAMERAS = read({
+  security: [
+    "Security camera",
+    "Security",
+    "Shows the Watch what happens in this room. It turns after trouble.",
+  ],
+});
 const TEXTS = {
   piece: PIECES,
   fixture: FIXTURES,
   door: DOORS,
   link: LINKS,
   drone: DRONES,
+  camera: CAMERAS,
   person: PEOPLE,
 } as const;
 export type StationThingFamily = keyof typeof TEXTS;

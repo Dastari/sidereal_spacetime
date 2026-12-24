@@ -7,10 +7,13 @@ import { prefabFlightModel } from "../packages/sim/src/prefab-flight";
 import { prefabPilotPose } from "../packages/sim/src/construction-pilot";
 import { prefabWalkRoute } from "../packages/sim/src/prefab-construction";
 import { enterOnFreshPower } from "../apps/client/src/pilot-power";
+import { FED_WREN_PLAN_PIN } from "../packages/world/src/prefab-ship-pins";
 import { traversalWait as wait } from "./traversal-smoke";
 
-/** The starter ship the standard smoke configures (the owner-picked Wren). */
-export const STARTER_PREFAB_ID = "fed.s.wren";
+/** The starter ship the standard smoke configures: the one every new captain gets. */
+export const STARTER_PREFAB_ID = FED_WREN_PLAN_PIN.prefabId;
+/** Its locker with the space suit. */
+export const STARTER_SUIT_LOCKER = FED_WREN_PLAN_PIN.issueStock![0]!.socketKey;
 export const STARTER_PREFAB = prefabById(STARTER_PREFAB_ID)!;
 export const STARTER_CATALOG = defaultPrefabComponentCatalog();
 export const STARTER_FLIGHT_MODEL = prefabFlightModel(

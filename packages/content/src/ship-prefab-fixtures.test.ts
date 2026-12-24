@@ -1,16 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { FED_BASTION, FED_WREN } from "./prefabs/federation";
-import { PREFAB_SHIPS } from "./prefabs";
+import { PREFAB_SHIPS, prefabById } from "./prefabs";
 import { defaultPrefabComponentCatalog } from "./ship-prefab-catalog";
 import {
   canonicalShipPrefabJson,
   deriveInterior,
   fixtureSize,
+  PILOT_CHAIR,
   prefabCargoGrids,
   readShipPrefab,
   validatePrefabFixtures,
   validateShipPrefab,
   type PrefabFixture,
+  type ShipPrefabDocumentV1,
 } from "./ship-prefab";
 
 const catalog = defaultPrefabComponentCatalog();
@@ -69,12 +71,16 @@ describe("prefab cargo grids", () => {
   });
 });
 
+const withoutChair = (plan: ShipPrefabDocumentV1) => ({
+  ...plan,
+  fixtures: plan.fixtures!.filter((f) => f.design !== PILOT_CHAIR),
+});
 describe("prefab storage fixtures (hand-placed storage sockets)", () => {
-  it("current Wren and the four fleet designs carry fixtures; documents without them keep no key", () => {
+  it("the Wren and the four fleet designs carry fixtures; documents without them keep no key", () => {
     expect(
       PREFAB_SHIPS.filter((p) => p.fixtures).map((p) => [p.id, p.revision]),
     ).toEqual([
-      ["fed.s.wren", 10],
+      ["fed.s.wren-plan", 1],
       ["fed.s.petrel-fleet", 1],
       ["fed.m.heron-fleet", 1],
       ["fed.l.kestrel-fleet", 1],
@@ -161,5 +167,37 @@ describe("prefab storage fixtures (hand-placed storage sockets)", () => {
         .filter((i) => i.ref.kind === "fixture")
         .map((i) => [i.code, i.ref]),
     ).toEqual([["fixture.approach", { kind: "fixture", id: "suit-locker" }]]);
+  });
+
+  it("a chair in front of the helm console is where one flies, and it goes nowhere else", () => {
+    const plan = withoutChair(prefabById("fed.s.wren-plan")!);
+    const helm = plan.mounts.find((m) => m.id === "helm")!;
+    const chair = (dx: number, facing: PrefabFixture["facing"] = "fore") => ({
+      ...plan,
+      fixtures: [
+        ...plan.fixtures!,
+        {
+          id: "chair",
+          design: PILOT_CHAIR,
+          at: [helm.at[0] + dx, helm.at[1]] as [number, number],
+          facing,
+        } as const,
+      ],
+    });
+    const codes = (doc: typeof plan) =>
+      validateShipPrefab(doc, catalog).map((i) => i.code);
+    const seat = (doc: typeof plan) => deriveInterior(doc, 0, catalog).station;
+    expect(codes(chair(-1))).toEqual(codes(plan));
+    expect(seat(chair(-1))!.at).toEqual([helm.at[0] - 0.5, helm.at[1] + 0.5]);
+    // A tile too far away, or turned round: only a chair, and the console stays the station.
+    for (const wrong of [chair(-2), chair(-1, "aft")]) {
+      expect(codes(wrong)).toContain("fixture.chair");
+      expect(seat(wrong)).toEqual(seat(plan));
+    }
+    // Without its console the ship has no place to fly from.
+    const alone = chair(-1);
+    alone.mounts = alone.mounts.filter((m) => m !== helm);
+    expect(codes(alone)).toContain("fixture.chair");
+    expect(seat(alone)).toBeNull();
   });
 });

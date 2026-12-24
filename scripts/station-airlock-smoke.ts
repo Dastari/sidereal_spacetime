@@ -21,10 +21,10 @@ import {
   worldToStation,
 } from "../packages/sim/src/station-docking";
 import { prefabCargoSockets } from "../packages/sim/src/prefab-cargo-sockets";
-import { WREN_SUIT_LOCKER_SOCKET } from "../packages/world/src/prefab-ship-pins";
 import {
   STARTER_CATALOG,
   STARTER_PREFAB,
+  STARTER_SUIT_LOCKER,
   walkStarterTo,
 } from "./native-starter-smoke";
 import { patient } from "./station-dock-smoke";
@@ -117,7 +117,7 @@ export async function stationAirlockSmoke(
 
     // The suit from the locker of their own ship.
     const socket = prefabCargoSockets(STARTER_PREFAB, 0, STARTER_CATALOG).find(
-      ({ key }) => key === WREN_SUIT_LOCKER_SOCKET,
+      ({ key }) => key === STARTER_SUIT_LOCKER,
     )!;
     await walkStarterTo(c, socket.approachesM[0]!);
     const suitParts = () =>

@@ -64,7 +64,8 @@ export function doorway(
         [a, b],
         [0, 2],
         [floor, wall],
-        { soft: EDGE, skip: "<" },
+        // Its other half lies behind it.
+        { soft: EDGE, skip: "<", hide: [0] },
       );
       if (jamb < 6) continue;
       const m = inner > 0 ? b - 2 : a + 1;
@@ -247,7 +248,7 @@ export function hullDoor(
     "doorframe",
     "metal",
     "up",
-    [a + 0.1, b - 0.1],
+    [a + 0.2, b - 0.2],
     [-6, 4],
     [floor - 1, floor + 0.3],
     { soft: [0.3, 0.3], skip: "<", skin: "rail" },

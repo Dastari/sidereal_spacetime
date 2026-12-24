@@ -33,7 +33,9 @@ export type TipCommand =
   | { kind: "door"; id: string }
   | { kind: "lift"; id: string; deck: number }
   | { kind: "airlock"; stationId: string }
-  | { kind: "shuttle" };
+  | { kind: "shuttle" }
+  /** Pull a pile in space, or let go of it. */
+  | { kind: "beam"; pile: string };
 export interface TipOffer extends OfferedAction {
   run: TipCommand;
 }

@@ -260,17 +260,7 @@ async function main() {
         ? `${button[1]}-${button[2] === "inside" ? "chamber-outer" : button[2]}-button`
         : id;
     }
-    if (doc?.id !== STARTER_PREFAB.id) return id;
-    return (
-      (
-        {
-          "personnel-inside": "btn-lock-in",
-          "personnel-outside": "btn-lock-out",
-          "personnel-outer-actuator": "door-outer",
-          "personnel-controller": "lock",
-        } as Record<string, string>
-      )[id] ?? id
-    );
+    return id;
   };
   const ownSnapshot = (c: any) =>
     encode(
@@ -326,11 +316,7 @@ async function main() {
   };
   const descriptor = (ship: Ship, role: AccessRole = "personnel") => {
     const model = prefabEvaModel(ship.document, catalog);
-    const lock =
-      model.entries.find((entry) => entry.id === `${role}-outer`) ??
-      (role === "personnel" && ship.document.id === STARTER_PREFAB.id
-        ? model.entries[0]
-        : undefined);
+    const lock = model.entries.find((entry) => entry.id === `${role}-outer`);
     check(lock);
     const controls = shipLogicModel(ship.document, catalog)!;
     const panel = (deviceId: string) => {

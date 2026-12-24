@@ -1,7 +1,7 @@
 /** The game's own service windows over an invented connection, so their rows,
  * confirmations and refusals are the ones players see. `scene` picks the
  * situation; nothing here reaches a server. */
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import type { DbConnection } from "@sidereal/net";
 import { shipToWorld } from "@sidereal/sim/eva";
@@ -246,7 +246,7 @@ function links(scene: string): Tables {
 }
 
 function systems(scene: string): Tables {
-  const document = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+  const document = prefabById("fed.s.wren")!;
   const catalog = defaultPrefabComponentCatalog().revision;
   const reactor = document.mounts.find((m) =>
     m.component.startsWith("reactor."),

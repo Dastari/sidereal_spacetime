@@ -17,7 +17,7 @@ vi.mock("./auth", () => ({
   canReadGame: (ctx: { live: boolean }) => ctx.live,
 }));
 
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { fireShipLogic, visibleShipLogic } from "./ship-logic";
 import { COMPARTMENT_PRESSURE } from "@sidereal/sim/compartment-pressure";
@@ -512,7 +512,7 @@ describe("a breach with the visor open (#475)", () => {
 describe("powered hull airlock", () => {
   function openWren() {
     const { db, ctx, shipId, advanceMicros } = makeFixture();
-    const wren = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+    const wren = prefabById("fed.s.wren")!;
     db.constructionInstance.insert({
       owner: ctx.sender,
       id: shipId,

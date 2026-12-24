@@ -17,12 +17,13 @@ import { rollModel } from "./roll-models";
 import { provision } from "./provisions";
 import { REPAIR_PART_PRICE, shipPartPrice } from "./goods-prices";
 import { SHIP_AMMO_DEFINITIONS, shipAmmoPrice } from "./ship-ammunition";
-import { shipPart } from "./ship-part-items";
+import { isShipFitting, shipPart } from "./ship-part-items";
 import { needsShowroom } from "./ship-part-sizes";
 import { silencerItem, SILENCERS } from "./silencers";
 import { SHIP_COVERS, shipCoverItem } from "./ship-covers";
 import { AMMO_ITEM_IDS } from "./weapon-ammunition";
 import { LAB_WEAPONS, weaponMode } from "./weapons";
+import { METAL_SHELF } from "./shop-metal";
 
 /**
  * Shops as data (#490, #244). A shop says where it is and which kinds of goods
@@ -59,7 +60,8 @@ export type ShopGoods =
   | "ship-power"
   | "ship-gun"
   | "shield"
-  | "plate";
+  | "plate"
+  | "ship-fitting";
 export interface ShopRule {
   /** Tab in the shop window. */
   section: string;
@@ -158,6 +160,7 @@ export function shopGoods(d: InventoryDefinition): ShopGoods | undefined {
   if (d.reservoir) return "canister";
   if (SHOP_METALS.includes(d.id)) return "metal";
   const part = shipPart(d.id);
+  if (part && isShipFitting(part.id)) return "ship-fitting";
   if (part)
     switch (part.family) {
       case "propulsion":
@@ -276,12 +279,18 @@ const FULL_STOCK: Readonly<Record<ShopGoods, number>> = {
   "ship-gun": 2,
   shield: 2,
   plate: 8,
+  "ship-fitting": 2,
 };
-/** New goods arrive in batches: a quarter of a full shelf every ten minutes. */
-export const SHOP_RESTOCK_MS = 600_000;
+/** Rounds go by the hundred, a missile or a torpedo is one heavy piece. */
+const FULL_STOCK_OF: Readonly<Record<string, number>> = {
+  "ship-ammo-pd-20mm": 400,
+  "ship-ammo-ac-30mm": 400,
+  "ship-ammo-flak-40mm": 200,
+  "ship-ammo-missile-std": 16,
+  "ship-ammo-torpedo-hvy": 2,
+  ...METAL_SHELF,
+};
 export const SHOP_BUY_LIMIT = 20;
-/** Share of the base price a shop pays for used goods. */
-export const SHOP_SELL_SHARE = 0.4;
 
 export interface ShopOffer {
   definitionId: string;
@@ -290,13 +299,12 @@ export interface ShopOffer {
   quality: ItemQuality;
   section: string;
   goods: ShopGoods;
-  /** For one, in the money of the shop. */
+  /** For one from a full shelf, in the money of the shop. */
   price: number;
   /** Chits earned in all before this is for sale. */
   opensAt?: number;
-  /** Units on a full shelf, and in one delivery. */
+  /** Units on a full shelf. */
   full: number;
-  batch: number;
   level?: number;
   /** Too heavy to carry: it waits at the Freight exchange after buying. */
   freight?: true;
@@ -506,6 +514,10 @@ export const STATION_SHOPS: readonly StationShop[] = [
     place: { room: "power-s" },
     sells: [
       { section: "Power and cooling", goods: ["ship-power"], parts: "small" },
+      {
+        section: "Air and computers",
+        ids: ["part.life-support.sm", "part.computer-core.sm"],
+      },
     ],
     markup: 1,
   },
@@ -520,6 +532,7 @@ export const STATION_SHOPS: readonly StationShop[] = [
     sells: [
       { section: "Guns", goods: ["ship-gun"], parts: "small" },
       { section: "Shields", goods: ["shield"], parts: "small" },
+      { section: "Sensors", ids: ["part.sensor-dish.sm"] },
       { section: "Ship ammunition", goods: ["ship-ammo"] },
     ],
     markup: 1,
@@ -542,6 +555,15 @@ export const STATION_SHOPS: readonly StationShop[] = [
       },
       { section: "Guns", goods: ["ship-gun"], parts: "showroom" },
       { section: "Shields", goods: ["shield"], parts: "showroom" },
+      // Small, but the counter where a ship is changed stands here too (#985).
+      {
+        section: "Cabin and bridge",
+        ids: [
+          "part.crew-bunk.sm",
+          "part.console.navigation.sm",
+          "part.airlock.exterior.md",
+        ],
+      },
     ],
     markup: 1,
   },
@@ -725,7 +747,8 @@ export function buildShopOffers(
         })
         .map((quality) => {
           const full = Math.ceil(
-            FULL_STOCK[goods] / (quality === "common" ? 1 : 2),
+            (FULL_STOCK_OF[d.id] ?? FULL_STOCK[goods]) /
+              (quality === "common" ? 1 : 2),
           );
           return {
             definitionId: d.id,
@@ -739,7 +762,6 @@ export function buildShopOffers(
               ),
             ...(rule.opensAt ? { opensAt: rule.opensAt } : {}),
             full,
-            batch: Math.ceil(full / 4),
             ...(level === undefined ? {} : { level }),
             ...(d.massKg > SHOP_CARRY_MAX_KG ? { freight: true as const } : {}),
           };

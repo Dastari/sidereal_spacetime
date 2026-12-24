@@ -148,6 +148,10 @@ import {
 import { createEvaCollars, type EvaCollarSceneState } from "./eva/eva-collars";
 export type { EvaCollarSceneState } from "./eva/eva-collars";
 export type { EvaTetherSceneState } from "./eva/eva-tethers";
+import {
+  createSalvagePiles,
+  type SalvagePileSceneState,
+} from "./salvage-piles";
 import { createDebugFeatures, type DebugFeature } from "./debug-features";
 import { createDebugCollisionSource } from "./debug-collision-source";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
@@ -291,7 +295,7 @@ import { createVesselAhead } from "./vessel-ahead";
 import type { ShopStock } from "./station-shops/attach";
 import type { ArenaBoardState } from "./station-drones/board";
 import { createArenaDrones, type SceneDrone } from "./station-drones/scene";
-import type { StationWatchState } from "./station-cameras";
+import type { CameraFault, StationWatchState } from "./station-cameras";
 import {
   createFactoryScene,
   stationFactoryHeight,
@@ -477,6 +481,7 @@ export type SceneState = {
   evaBodies?: readonly RemoteCrewState[];
   /** Accepted EVA links. Only visible and currently drawn endpoints can be joined. */
   evaTethers?: readonly EvaTetherSceneState[];
+  salvagePiles?: readonly SalvagePileSceneState[];
   evaDocking?: {
     collars: readonly EvaCollarSceneState[];
     coupled: ReadonlyMap<string, { x: number; y: number; heading: number }>;
@@ -784,6 +789,15 @@ async function buildWorld(
     options.constructionEgress ||
     options.station
   );
+  const onCameraFault = ({ kind, at, away, floorM }: CameraFault) =>
+    fxPlayer?.feel.droneLoss({
+      loss: kind === "break" ? "camera" : "wires",
+      at: () => at,
+      away,
+      radiusM: 0.2,
+      color: "#d9d7d0",
+      deck: floorM,
+    });
   let leavingStation = () => {};
   const remoteShips = sharedShips
     ? await import("./prefab-ship/remote-exteriors").then(
@@ -947,6 +961,7 @@ async function buildWorld(
         ...(await stationInside()),
         glow: stationGlow,
         ...stationBerths,
+        onCameraFault,
         ...(await stationInside()),
       });
       walkingElevation = stationVessel.walkingElevation;
@@ -1305,8 +1320,9 @@ async function buildWorld(
           0.8,
         );
     }
-    for (const { shipId } of sharedShips?.store.getSnapshot().shipMotion ??
-      []) {
+    for (const { shipId, scenery } of sharedShips?.store.getSnapshot()
+      .shipMotion ?? []) {
+      if (scenery) continue;
       const b = remoteShips?.pickBounds(shipId);
       if (b)
         pick.offer(
@@ -1387,6 +1403,8 @@ async function buildWorld(
     crew: () => remoteCrew,
     machines: factoryScene.machines,
     blocked: selectionBlocked,
+    aiming: () =>
+      !!state.combat?.active && !(options.blocksCameraInput?.() ?? false),
     ...objectAsks,
     onChange: () => fastSnapshot?.invalidate(),
   });
@@ -1500,10 +1518,11 @@ async function buildWorld(
         ) ?? prefabBeamClip?.(origin, direction, range, prefabView?.doors());
       const limit = structure ?? range,
         body = remoteCrew?.beamClip(origin, direction, limit),
-        drone = arenaDrones.beamClip(origin, direction, limit);
-      return body === undefined && drone === undefined
+        drone = arenaDrones.beamClip(origin, direction, limit),
+        eye = stationVessel?.cameras.beamClip(origin, direction, limit);
+      return body === undefined && drone === undefined && eye === undefined
         ? structure
-        : Math.min(body ?? limit, drone ?? limit);
+        : Math.min(body ?? limit, drone ?? limit, eye ?? limit);
     });
     aim.setSurface((origin, direction) => {
       const built = stationVessel
@@ -1514,10 +1533,14 @@ async function buildWorld(
               direction,
             )
           : prefabBeamClip?.cursor(origin, direction),
-        drone = stationVessel && arenaDrones.cursor(origin, direction)?.at;
-      return built === undefined || drone === undefined
-        ? (built ?? drone)
-        : Math.min(built, drone);
+        drone = stationVessel && arenaDrones.cursor(origin, direction)?.at,
+        eye = stationVessel?.cameras.cursor(origin, direction),
+        first = Math.min(
+          built ?? Infinity,
+          drone ?? Infinity,
+          eye && !eye.broken ? eye.at : Infinity,
+        );
+      return first === Infinity ? undefined : first;
     });
     return aim;
   }
@@ -2594,6 +2617,8 @@ async function buildWorld(
       flightActiveSet.invalidate();
       fastSnapshot?.invalidate();
     }
+    const named = aboard && remoteShips?.ownName(aboard);
+    if (named !== undefined) prefabView?.setName?.(named);
     deckLight.dim(prefabView?.darkRooms?.() ?? 0);
     // Per-actuator exhaust from the achieved allocation (own ship; FLIGHT-IFCS).
     prefabView?.updateExhaust(
@@ -2856,6 +2881,7 @@ async function buildWorld(
       dt,
       frameStarted,
     );
+    salvagePiles.update(state.salvagePiles ?? [], displayed, dt);
     if (
       mountEffects.update(
         state.mountEvents ?? [],
@@ -3029,6 +3055,10 @@ async function buildWorld(
     );
   }
   const evaCollars = createEvaCollars(scene, shipRoot);
+  const salvagePiles = createSalvagePiles(scene, () => {
+    fastSnapshot?.invalidate();
+    flightActiveSet.invalidate();
+  });
   const evaTethers = createEvaTethers(scene, shipRoot, (id, out) =>
     id === state.selfCharacterId
       ? !!state.eva && evaTetherMount(crew?.socketNodes["socket.belt"], out)
@@ -3128,6 +3158,7 @@ async function buildWorld(
             ...(await stationInside()),
             glow: stationGlow,
             ...stationBerths,
+            onCameraFault,
             ...(await stationInside()),
           })
         : input.constructionEgress
@@ -4010,6 +4041,24 @@ async function buildWorld(
         ),
       };
     },
+    /** A camera on the wall under the cursor. It offers nothing, but has a name. */
+    cameraPointed() {
+      const id = stationInspector.camera(),
+        at = id && stationVessel?.cameras.placeOf(id);
+      return at
+        ? {
+            id,
+            box: [
+              at.x - 0.25,
+              at.y - 0.25,
+              at.z - 0.25,
+              at.x + 0.25,
+              at.y + 0.25,
+              at.z + 0.2,
+            ] as SceneBox,
+          }
+        : undefined;
+    },
     /** Whose attention is on the player on a station, now. */
     noticed: () =>
       vesselPresented && state.watch?.notices.length
@@ -4287,6 +4336,7 @@ async function buildWorld(
       remoteCrew = undefined;
       evaCollars.dispose();
       evaTethers.dispose();
+      salvagePiles.dispose();
       evaCrew?.dispose();
       evaCrew = undefined;
       ownEva?.dispose();

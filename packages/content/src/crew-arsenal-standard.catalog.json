@@ -1055,11 +1055,11 @@
       "files": {
         "all": {
           "file": "parts/arsenal/armor.back.strider.superior@all.glb",
-          "sha256": "f752b2411a8234e3870184f84ef6ac0b13e9bbd3cadf9c7db8faefdf20c08b58",
-          "bytes": 21827
+          "sha256": "c54f0c6fd1db582a8c6c7a0cb48fc298f890f5527aaaf75b0d3a9236a27a18c6",
+          "bytes": 21836
         }
       },
-      "revision": "arsenal-standard-r002"
+      "revision": "arsenal-standard-r003"
     },
     "armor.back.strider.uncommon": {
       "slot": "back",

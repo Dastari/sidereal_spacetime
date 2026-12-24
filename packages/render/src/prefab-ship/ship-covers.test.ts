@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { coverKindOf, SHIP_COVERS } from "@sidereal/content/ship-covers";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
@@ -18,7 +18,7 @@ const runtime = fileURLToPath(
 );
 const ALL = SHIP_COVERS.map((c) => c.kind).join(",");
 const catalog = defaultPrefabComponentCatalog();
-const wren = PREFAB_SHIPS.find((d) => d.id === "fed.s.wren")!;
+const wren = prefabById("fed.s.wren")!;
 const engines: NullEngine[] = [];
 let fetched: string[] = [];
 function setup(broken?: { on: boolean }) {

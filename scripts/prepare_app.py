@@ -38,10 +38,12 @@ PUBLISHED_RUNTIME = (
     "currencies/r001",
     "ship-kit/r002",
     # Relief and paint of the plates of a ship built from layers (#509).
-    "ship-structure/r001",
+    "ship-structure/r002",
     "ship-objects/r001",
     "ship-objects/freight-r001",
     "ship-objects/airlock-r001/eva-propellant.glb",
+    # What a lost ship leaves in space (#981).
+    "ship-objects/salvage-r001/salvage-pile.glb",
     "ship-logic/r001",
     "station/cameras-r001",
     # Guns and mounts of ships and stations (#761), and their machines (#858).

@@ -1,0 +1,172 @@
+/**
+ * What a lost ship leaves in space (#981). The beam of the suit pulls it in, and
+ * then it opens like a crate, to take things out only. The server checks reach,
+ * room and weight of every command again.
+ */
+import type { InventoryState } from "@sidereal/canvas-ui";
+import type { DbConnection } from "@sidereal/net";
+import type { EvaTetherSceneState } from "@sidereal/render";
+import { type ShipPose, worldToShip } from "@sidereal/sim/eva";
+import { SALVAGE_LIMITS } from "@sidereal/sim/salvage";
+import { TRACTOR_BEAM_LIMITS } from "@sidereal/sim/tractor-beam";
+import { boxAt, type TipObject } from "./object-tip";
+import { createOperationId } from "./operation-id";
+
+type Point = { x: number; y: number };
+type Pile = Point & { id: string; containerId: string; sourceName: string };
+/** Where the beam brings a pile to: near enough to take things out. */
+const HOLD_M = 2.5;
+/** Later than any pull takes, so that a pile which is stuck does not drain the suit. */
+const PULL_MS = 8000;
+const between = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+
+const inSpace = (db: DbConnection["db"]) => [...db.ownEvaBody.iter()][0];
+export const pilesInSpace = (db: DbConnection["db"]) =>
+  [...db.visibleSalvageContainers.iter()].filter((row) => !row.shipId);
+/** Those the player can take things out of now. */
+export function openPiles(db: DbConnection["db"]) {
+  const body = inSpace(db);
+  return body
+    ? pilesInSpace(db).filter(
+        (pile) => between(pile, body) <= SALVAGE_LIMITS.maxReachEvaM,
+      )
+    : [];
+}
+/** Like a thing on the floor: nothing goes in, and there is nowhere to drop it. */
+export const pileContainer = (
+  pile: Pile,
+): InventoryState["containers"][number] => ({
+  id: pile.containerId,
+  parentItemId: "",
+  kind: "grid",
+  name: pile.sourceName,
+  width: SALVAGE_LIMITS.gridWidth,
+  height: SALVAGE_LIMITS.gridHeight,
+  maxMassKg: SALVAGE_LIMITS.maxMassKg,
+  capacityLitres: 0,
+  amountLitres: 0,
+  liquidType: "",
+  placementId: `ground:${pile.id}`,
+  scopedCargo: true,
+  carried: false,
+});
+
+export function salvageTips(input: {
+  /** The picture is drawn from this ship. */
+  ship: ShipPose;
+  body: Point;
+  piles: readonly Pile[];
+  /** The pile in the beam. */
+  held?: string;
+}): TipObject[] {
+  return input.piles.flatMap((pile): TipObject[] => {
+    const distanceM = between(pile, input.body);
+    if (distanceM > TRACTOR_BEAM_LIMITS.maxRangeM) return [];
+    const held = pile.id === input.held,
+      beam = {
+        id: "beam",
+        verb: "salvage" as const,
+        label: held ? "Let go" : "Pull it in",
+        distanceM,
+        reachM: TRACTOR_BEAM_LIMITS.maxRangeM,
+        run: { kind: "beam" as const, pile: held ? "" : pile.id },
+      },
+      open = {
+        id: "open",
+        verb: "salvage" as const,
+        label: "Open",
+        distanceM,
+        reachM: SALVAGE_LIMITS.maxReachEvaM,
+        run: { kind: "container" as const, id: pile.containerId },
+      };
+    return [
+      {
+        id: `salvage:${pile.id}`,
+        name: pile.sourceName,
+        box: boxAt(...worldToShip(input.ship, [pile.x, pile.y]), 1.2, 0, 1.8),
+        offers:
+          distanceM > SALVAGE_LIMITS.maxReachEvaM
+            ? [beam]
+            : held
+              ? [open, beam]
+              : [open],
+      },
+    ];
+  });
+}
+
+export const beamOf = (db: DbConnection["db"]) =>
+  [...db.ownTractorBeamLinks.iter()].find(
+    (link) => link.active && link.targetKind === "salvage_container",
+  );
+/** The beam as the picture draws it: a line that is being reeled in. */
+export function beamForScene(
+  ship: ShipPose,
+  db: DbConnection["db"],
+): EvaTetherSceneState[] {
+  const link = beamOf(db),
+    pile = link && pilesInSpace(db).find(({ id }) => id === link.targetId);
+  if (!link || !pile) return [];
+  const [localX, localY] = worldToShip(ship, [pile.x, pile.y]);
+  return [
+    {
+      sourceCharacterId: link.characterId,
+      targetKind: "salvage",
+      targetId: pile.id,
+      mode: "reel_in",
+      maxLengthM: TRACTOR_BEAM_LIMITS.maxRangeM,
+      anchor: { localX, localY },
+    },
+  ];
+}
+
+export async function letGo(c: DbConnection, expectedRevision?: bigint) {
+  const link = beamOf(c.db);
+  if (!link || (expectedRevision ?? link.revision) !== link.revision) return;
+  await c.reducers.releaseTractorBeam({
+    expectedRevision: link.revision,
+    operationId: createOperationId(),
+  });
+}
+/** Brings the pile to the player. The beam goes out by itself when it is there. */
+export async function pullIn(c: DbConnection, pileId: string) {
+  const body = inSpace(c.db),
+    pile = pilesInSpace(c.db).find(({ id }) => id === pileId);
+  if (!body || !pile) throw Error("It is no longer there.");
+  const { revision = 0n } = [...c.db.ownTractorBeamLinks.iter()][0] ?? {},
+    share = Math.min(1, HOLD_M / between(pile, body));
+  await c.reducers.engageTractorBeam({
+    targetKind: "salvage_container",
+    targetId: pileId,
+    expectedRevision: revision,
+    operationId: createOperationId(),
+  });
+  await c.reducers.updateTractorTarget({
+    holdX: body.x + (pile.x - body.x) * share,
+    holdY: body.y + (pile.y - body.y) * share,
+    holdZ: 0,
+    holdRotation: 0,
+    expectedRevision: revision + 1n,
+    operationId: createOperationId(),
+  });
+  void letGoWhenHere(c, pileId, revision + 2n).catch(() => {});
+}
+async function letGoWhenHere(
+  c: DbConnection,
+  pileId: string,
+  revision: bigint,
+) {
+  for (const until = Date.now() + PULL_MS; c.isActive && Date.now() < until;) {
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const link = beamOf(c.db),
+      pile = pilesInSpace(c.db).find(({ id }) => id === pileId);
+    // Not here yet, or the player has let go.
+    if (!link && Date.now() > until - PULL_MS + 1000) return;
+    if (
+      link &&
+      (!pile || between(pile, { x: link.holdX, y: link.holdY }) < 0.4)
+    )
+      break;
+  }
+  await letGo(c, revision);
+}

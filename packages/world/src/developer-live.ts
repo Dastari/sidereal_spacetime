@@ -61,6 +61,7 @@ import {
   takeRows,
   type SchemaTables,
 } from "./developer-rows";
+import { takeLeftCharactersAlong } from "./developer-safety";
 import {
   shipsDockedTo,
   updateShipWorldPose,
@@ -81,6 +82,7 @@ import { archiveJson, archiveRow, requireOperationId } from "./ship-operator";
 import {
   applyPrefabReplacement,
   planPrefabReplacement,
+  replacedShipName,
   type ReplacePrefabShipArgs,
 } from "./ship-replace";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
@@ -494,7 +496,7 @@ function changeShipDesign(w: Work, id: string, design: string): Effect {
       undefined,
       {
         prefabId: design,
-        name: ship.name,
+        name: replacedShipName(db, ship, design),
         pose: { kind: "at", ...poseOfShip(motion) },
       },
       {
@@ -1144,7 +1146,8 @@ export function developerChange(
       return;
     fail("This operation ID belongs to another change");
   }
-  const w = workOf(ctx, schema, args.operationId, false);
+  const w = workOf(ctx, schema, args.operationId, false),
+    settle = takeLeftCharactersAlong(ctx);
   let effect: Effect;
   try {
     effect = perform(w, change);
@@ -1153,6 +1156,7 @@ export function developerChange(
   }
   if (basisOf(change, w) !== args.basis)
     fail("Something has changed since you looked. Look at it again");
+  settle();
   const receipt: Receipt = {
     ...{ lines: w.lines, effect },
     undoes: change.do === "undo" ? change.operationId : undefined,

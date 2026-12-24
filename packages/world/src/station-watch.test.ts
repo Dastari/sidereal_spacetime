@@ -13,7 +13,16 @@ import { damageCharacter } from "./combat-damage";
 import { droneInRay, dronesNear, hitDrone, visibleDrones } from "./drones";
 import { onStationLeave } from "./station-hooks";
 import { attackedPerson, shotAtCamera } from "./station-watch";
-import { ownStationNotices, visibleBrokenCameras } from "./station-sight";
+import {
+  cameraInShot,
+  deckBeam,
+  eyeLine,
+  ownStationNotices,
+  visibleBrokenCameras,
+  visibleWatchingCameras,
+} from "./station-sight";
+import { LINE_DESIGNS } from "@sidereal/sim/factory-line-designs";
+import { CROUCHED_M } from "@sidereal/sim/watch-sight";
 import { cameraEyes } from "@sidereal/sim/station-cameras";
 import {
   stationDeckId,
@@ -228,17 +237,18 @@ describe("cameras (#728)", () => {
       localX: x,
       localY: y,
     });
-    return { id: "c1", localX: x, localY: y };
+    return { id: "c1", shipId: STATION, localX: x, localY: y };
   };
-  const fire = (away: number, damage = 40) =>
-    shotAtCamera(
+  const fire = (away: number, damage = 40, slope = 1.4 / away) => {
+    const hit = cameraInShot(
       w.ctx,
       stand(away),
       camera().wallYaw + Math.PI,
       away + 0.4,
-      damage,
-      false,
+      slope,
     );
+    return hit && shotAtCamera(w.ctx, "c1", hit.cameraId, damage, false);
+  };
   const aim = () =>
     w.db.combatAim.insert({
       characterId: "c1",
@@ -288,13 +298,35 @@ describe("cameras (#728)", () => {
     w.run(1_000);
     expect(ownStationNotices(w.as(1))).toMatchObject([{ reason: "armed" }]);
   });
+  test("one that noticed somebody turns after them and later back (#949)", () => {
+    stand(6);
+    aim();
+    const watching = () => visibleWatchingCameras(w.as(1)) as any[];
+    // It has them in view for a while before it is sure enough.
+    for (let i = 0; i < 40 && !watching().length; i++) w.run(500);
+    expect(watching()).toMatchObject([
+      { cameraId: camera().id, characterId: "c1", seen: true },
+    ]);
+    // Longer than a whole swing, and with no more than that one write.
+    const writes = w.db.stationCameraWatch.writes;
+    w.run(20_000);
+    expect(watching()).toMatchObject([{ seen: true }]);
+    expect(w.db.stationCameraWatch.writes).toBe(writes);
+    w.db.combatAim.characterId.delete("c1");
+    w.run(1_000);
+    expect(watching()).toMatchObject([{ seen: false }]);
+    w.run(8_000);
+    expect(watching()).toEqual([]);
+  });
   test("one breaks from shots, sees nothing then, and is replaced later", () => {
-    expect(fire(5, 10)).toBe(true);
+    // Level shots pass far below it.
+    expect(fire(5, 40, 0)).toBeUndefined();
+    expect(fire(5, 10)).toMatchObject({ health: 20, broken: false });
     expect(visibleBrokenCameras(w.as(1))).toEqual([]);
     fire(5);
     expect(visibleBrokenCameras(w.as(1))).toEqual([{ cameraId: camera().id }]);
     // Further damage has nothing left to break.
-    expect(fire(5)).toBe(false);
+    expect(fire(5)).toBeUndefined();
     w.db.watchPerson.characterId.delete("c1");
     for (const n of w.db.stationNotice.iter())
       w.db.stationNotice.id.delete(n.id);
@@ -310,6 +342,40 @@ describe("cameras (#728)", () => {
   });
 });
 
+test("a smelter hides who crouches behind it from a patrol and a camera, a plain belt does not", () => {
+  // In the hall, with nothing else between these places.
+  const [x, y] = [HALL[0] - 9.5, HALL[1] - 4.5];
+  const sees = (kind: "patrol" | "camera", eye: number[], person: number[]) =>
+    eyeLine(deckBeam(w.ctx, STATION, w.structure(), 2)!)(
+      { id: kind, kind, x: x + eye[0]!, y: y + eye[1]!, yaw: 0 },
+      { x: x + person[0]!, y: y + person[1]!, heightM: CROUCHED_M, shows: 1 },
+    );
+  const smelter: [number[], number[]] = [
+      [9.5, 8.5],
+      [9.5, 2.3],
+    ],
+    belt: [number[], number[]] = [
+      [14.5, 6.5],
+      [14.5, 1.5],
+    ];
+  expect(sees("patrol", ...smelter)).toBe(true);
+  w.db.factoryLine.insert({
+    id: "line",
+    instanceId: STATION,
+    deckId: stationDeckId(STATION, 2),
+    x,
+    y,
+    layoutJson: JSON.stringify(
+      LINE_DESIGNS.find(({ id }) => id === "keystone-iron")!.layout,
+    ),
+  });
+  for (const kind of ["patrol", "camera"] as const) {
+    expect(sees(kind, ...smelter)).toBe(false);
+    expect(sees(kind, ...belt)).toBe(true);
+  }
+  w.db.factoryLine.id.delete("line");
+  expect(sees("patrol", ...smelter)).toBe(true);
+});
 test("whoever leaves the station is forgotten, and an empty hall costs nothing", () => {
   shoot();
   onStationLeave(w.ctx, "c1", STATION);

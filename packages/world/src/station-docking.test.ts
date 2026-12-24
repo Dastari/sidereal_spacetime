@@ -41,7 +41,7 @@ vi.mock("./character-death", () => ({
   }),
 }));
 
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
@@ -109,7 +109,7 @@ import {
 const STATION = "keystone";
 /** The station stands turned and away from the origin, so that a mixed-up frame shows. */
 const HOST = { x: 5000, y: -3000, heading: 0.7 };
-const wren = PREFAB_SHIPS.find((ship) => ship.id === "fed.s.wren")!;
+const wren = prefabById("fed.s.wren")!;
 // The server keeps parsed ships by id and revision, so the two kinds differ in it.
 const SMALL = {
   revision: 1n,

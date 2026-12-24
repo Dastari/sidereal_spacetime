@@ -60,7 +60,7 @@ def rect_at(x, y, w, d):
 STANDS = {
     "stand.show.4": ((5.0, 1.5), "Low stand for four ship parts one tile wide", [(x, (1.1, 2.2, 1.15)) for x in (-1.725, -0.575, 0.575, 1.725)]),
     "stand.show.2": ((5.0, 1.5), "Low stand for two ship parts two tiles long", [(x, (2.25, 2.2, 1.15)) for x in (-1.175, 1.175)]),
-    "stand.show.1": ((3.5, 1.5), "Low stand for one ship part three tiles long", [(0.0, (3.1, 2.2, 1.15))]),
+    "stand.show.1": ((3.5, 1.5), "Low stand for one ship part three tiles long, or a door", [(0.0, (3.1, 2.4, 1.15))]),
     "stand.show.pair": ((5.0, 2.5), "Low stand for two ship parts of two by two tiles", [(x, (2.2, 2.3, 2.1)) for x in (-1.175, 1.175)]),
     "stand.show.big": ((3.5, 3.5), "Showroom floor plate for one part of up to three by three tiles", [(0.0, (3.1, 2.9, 3.0))]),
     "stand.show.long": ((5.5, 2.5), "Showroom floor plate for one drive or ship gun of up to five tiles", [(0.0, (5.1, 2.9, 2.1))]),
@@ -138,7 +138,8 @@ def nozzle(p, x, k):
         p.lathe("primary", [(r * 0.70, 0.05), (r, 0.05), (r, -0.03), (r * 0.86, -0.07)][::-1], (0, 0), 16)
         with p.pin("cargo:white"):
             p.lathe("emit_a", [(r * 0.58, 0.052), (r * 0.70, 0.052)], (0, 0), 16)
-        p.lathe("metal", [(0, 0.045), (r * 0.58, 0.045)], (0, 0), 16, shade=0.6)
+        # A closed plate behind the ring, so that nobody looks through the nozzle.
+        p.lathe("metal", [(0, -0.02), (r * 0.9, -0.02), (r * 0.9, 0.045), (0, 0.045)], (0, 0), 16, shade=0.6)
 
 
 def pump(p, x, k):

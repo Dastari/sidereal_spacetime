@@ -4,7 +4,7 @@
  *
  *   node scripts/prefab-render-harness/wardrobe-capture.mjs JOBS.json OUT [--port 5407] [--tile 360x560] [--backdrop r,g,b]
  *
- * JOBS: [{ name, body, wear: [inventory definition ids], hand?, hair?, views?: ["front"|"q"|"back"|"backgun"|"face"|"nape"|"game"|"gameback"|"gamegun"], poses?: [{ name, motion?, aim?, walk?, sprint?, visor?, ms?, view? }] }]
+ * JOBS: [{ name, body, wear: [inventory definition ids], hand?, hair?, look?, views?: ["front"|"q"|"back"|"backgun"|"face"|"nape"|"game"|"gameback"|"gamegun"], poses?: [{ name, motion?, aim?, walk?, sprint?, visor?, ms?, view? }] }]
  * Writes OUT/<name>_<view or pose>.png and OUT/metrics.json (triangles, draw calls, console problems).
  */
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -100,7 +100,7 @@ const faceAhead = () =>
 let opened = "";
 const metrics = {};
 for (const j of jobs) {
-  const search = `?prefab=fed.s.wren&interior=1&clear=stage&x=${X}&y=${Y}&w=${W}&h=${H}&body=${j.body ?? "male"}${j.hair ? `&hair=${j.hair}` : ""}`;
+  const search = `?prefab=fed.s.wren&interior=1&clear=stage&x=${X}&y=${Y}&w=${W}&h=${H}&body=${j.body ?? "male"}${j.hair ? `&hair=${j.hair}` : ""}${j.look ? `&look=${encodeURIComponent(JSON.stringify(j.look))}` : ""}`;
   if (search !== opened) {
     await page("Page.navigate", {
       url: `http://127.0.0.1:${PORT}/crew.html${search}`,

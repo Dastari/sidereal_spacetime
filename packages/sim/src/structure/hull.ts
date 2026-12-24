@@ -16,6 +16,7 @@ import {
   lengthOf,
   frameOf,
   bevelled,
+  depthOf,
   octagon,
 } from "./pen";
 import { bendAt, curveAt, mitreOf, SMOOTH, holds } from "./outline";
@@ -335,6 +336,9 @@ function wingsOn(
   }
   return out;
 }
+/** Starboard or port, by the way a side looks. */
+const halfOf = (a: Pt2, b: Pt2) =>
+  Math.cos(frameOf(a, b).turn) > 0 ? "s" : "p";
 /** What is mounted on this side, along it; `below`: only what reaches down there. */
 function sideMounts(
   { mounts }: StructureInput,
@@ -374,9 +378,11 @@ function boardOn(
     if (a - at > best[1] - best[0]) best = [at, a];
     at = Math.max(at, b);
   }
-  const room = best[1] - best[0] - 10,
-    w = Math.min(most, room);
-  if (w < letters * 4.2 + 12) return undefined;
+  const least = letters * 4.2 + 12,
+    free = best[1] - best[0],
+    // A short side gives the board a little more of its length.
+    w = Math.min(most, free - 10 < least ? free - 8 : free - 10);
+  if (w < least) return undefined;
   const m = (best[0] + best[1]) / 2;
   return [Math.round(m - w / 2), Math.round(m + w / 2)];
 }
@@ -464,13 +470,36 @@ export function hullSides(
     /** Tall blocks of armour, from the lower hull to the rim. */
     heavy = !!input.belly && volume.rooms && tall,
     /** Once on each half of a ship: the red door and the number. */
-    seen = new Set<string>();
+    seen = new Set<string>(),
+    depth = depthOf(input),
+    /** One place for a tall block at most on this half: the red door takes it. */
+    lonely = (half: string) =>
+      outline.flatMap((a, i) => {
+        const b = outline[(i + 1) % outline.length]!;
+        if (
+          covered[i] ||
+          named.has(i) ||
+          curveAt(outline, i) ||
+          halfOf(a, b) !== half
+        )
+          return [];
+        let at = 0;
+        const length = lengthOf(a, b) * TEXELS,
+          taken = [...sideMounts(input, a, b), ...wingsOn(input, volume, a, b)]
+            .sort((p, q) => p[0] - q[0])
+            .concat([[length, length]]);
+        return taken.filter(([u, v]) => {
+          const free = u - at;
+          at = Math.max(at, v);
+          return free >= 42;
+        });
+      }).length < 2;
   outline.forEach((a, i) => {
     const n = outline.length,
       b = outline[(i + 1) % n]!,
       length = lengthOf(a, b) * TEXELS,
       frame = frameOf(a, b),
-      pen = new Pen(out, "outside", frame);
+      pen = new Pen(out, "outside", frame, undefined, depth);
     if (covered[i]) {
       // While walking the other part is cut lower: its neighbour shows a side.
       const free = input.cut ?? full;
@@ -510,7 +539,7 @@ export function hullSides(
         (curve ? 0.047 + 0.013 * (i % 7) : 0) +
         0.037 * input.volumes.indexOf(volume),
       knee = z0 - Math.round((input.belly ?? 0) * 0.52) - 3,
-      half = Math.cos(frame.turn) > 0 ? "s" : "p",
+      half = halfOf(a, b),
       belt: Range = [
         z0 + skirt + 1 + own,
         z1 - rim - (open && tall ? 0 : 1) - own,
@@ -660,14 +689,12 @@ export function hullSides(
           high = Math.min(sill - 2.5, cut),
           // Boards that meet round a corner keep a hand of air between them.
           air = ends.map((by) => 2 + Math.abs(by) * ARMOUR) as Range;
-        if (board) armourChin(pen, board, { z: [knee, high], own }, true);
+        if (board) armourChin(pen, board, { z: [knee, high], own }, "name");
         else
-          armourChin(
-            pen,
-            [air[0], length - air[1]],
-            { z: [knee, Math.min(high, 14)], own },
-            false,
-          );
+          armourChin(pen, [air[0], length - air[1]], {
+            z: [knee, Math.min(high, 14)],
+            own,
+          });
       }
       return;
     }
@@ -698,7 +725,26 @@ export function hullSides(
             if (wing && (wing[0] > u + 7 || wing[1] < v - 7)) {
               const [p, q] = [Math.max(wing[0], u), Math.min(wing[1], v)];
               if (p - u >= 7) run(u, p, `${seed}:a`);
-              run(p - u >= 7 ? p : u, v - q >= 7 ? q : v, `${seed}:w`);
+              const under: Range = [p - u >= 7 ? p : u, v - q >= 7 ? q : v];
+              if (
+                under[1] - under[0] >= (input.small ? 28 : 60) &&
+                (input.patched || (input.small && input.front)) &&
+                !["sign", "slogan"].some((kind) =>
+                  seen.has(`${kind}:${half}`),
+                ) &&
+                lonely(half)
+              ) {
+                // The large number of a raider or a shuttle under its wing, where this half has no
+                // other board.
+                seen.add(`slogan:${half}`);
+                armourChin(
+                  pen,
+                  [under[0] + 3, under[1] - 3],
+                  { z: [knee, 14.5], own },
+                  "number",
+                );
+                armourBay(pen, "over", under, { ...bay, seed: `${seed}:w` });
+              } else run(...under, `${seed}:w`);
               if (v - q >= 7) run(q, v, `${seed}:b`);
               return;
             }
@@ -723,7 +769,7 @@ export function hullSides(
           name = `${input.id}:${volume.id}:${i}:${from}`;
         if (board && board[0] >= from && board[1] <= to) {
           run(lo, board[0] - 3, name);
-          armourChin(pen, board, { z: [knee, 14.5], own }, true);
+          armourChin(pen, board, { z: [knee, 14.5], own }, "name");
           armourBay(pen, "over", board, { ...bay, seed: name });
           run(board[1] + 3, hi, `${name}:b`);
         } else run(lo, hi, name);
@@ -845,7 +891,7 @@ export function hullSides(
       const at = new Pen(out, "outside", { x: b[0], y: b[1], turn: turns[i]! }),
         reach = Math.tan(by / 2);
       // One strong post round the corner, as deep as the plates beside it.
-      const r = heavy ? 9.4 : tall ? 6.4 : 3.4,
+      const r = (heavy ? 9.4 : tall ? 6.4 : 3.4) * depth,
         arm = reach * r + (heavy ? 4.5 : tall ? 7 : 3),
         [c, s] = [Math.cos(by), Math.sin(by)];
       at.prism(
