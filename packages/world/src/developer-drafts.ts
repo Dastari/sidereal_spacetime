@@ -14,6 +14,7 @@ import {
   DRAFTS_KEPT,
   DRAFTS_MOST,
   isDraftKind,
+  LIVE_DRAFT,
   readDraftChange,
   type DraftDesign,
   type DraftDetail,
@@ -206,9 +207,20 @@ export function developerDrafts(ctx: Context, args: { kind: string }): string {
     designs: BOOKS[kind].designs(ctx),
   } satisfies DraftList);
 }
-/** One draft with its document, which is also what an export writes. */
+/** One draft with its document, which is also what an export writes; or what the game has now. */
 export function developerDraft(ctx: Context, args: { id: string }): string {
   requireDeveloper(ctx, "developer.design");
+  const live = args.id.startsWith(LIVE_DRAFT) && args.id.split(":");
+  if (live) {
+    const kind = kindOf(live[1]!),
+      design = live.slice(2).join(":"),
+      { document, source } = said(() => BOOKS[kind].start(ctx, { design }));
+    return JSON.stringify({
+      ...{ id: args.id, kind, name: design, from: source, revision: "0" },
+      ...{ by: "", micros: "0", dropped: false },
+      ...{ document, steps: [], problems: [] },
+    } satisfies DraftDetail);
+  }
   const { db } = ctx,
     draft =
       db.developerDraft.id.find(args.id) ??

@@ -103,6 +103,16 @@ describe("drafts of a star system", () => {
       worldModule.developerDraftList(asked(), { kind: "system" }),
     );
     expect(designs.map((d) => d.id)).toContain(systemId);
+    // The live map can be looked at in the same way, and nobody works on it.
+    const live = read(`live:system:${systemId}`);
+    expect(live.revision).toBe("0");
+    expect(live.document.bodies.length).toBeGreaterThan(5);
+    expect(() => change(live.id, { do: "drop" })).toThrow("Invalid draft ID");
+    expect(() =>
+      readDeveloperAnswer(
+        worldModule.developerDraft(asked(player), { id: live.id }),
+      ),
+    ).toThrow("Developer access required");
     const before = JSON.stringify(bodies(), (_k, v) =>
         typeof v === "bigint" ? String(v) : v,
       ),

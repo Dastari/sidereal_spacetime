@@ -11,6 +11,7 @@ import {
   editSystemMap,
   plainSystemMap,
   readSystemCommands,
+  systemCommands,
   systemDifference,
   type SystemCommand,
 } from "./system-draft";
@@ -81,4 +82,20 @@ test("the second system is a map like any other", () => {
   expect(
     systemDifference(plain, editSystemMap(plain, [move]).document)[0],
   ).toMatch(/^Gregale ice rocks has \d+ asteroids instead of \d+$/);
+});
+
+test("the step between two maps makes the one out of the other", () => {
+  const after = structuredClone(home);
+  after.name = "Other";
+  after.color = "#ffcc00";
+  after.bodies[1]!.x += 5;
+  after.bodies.pop();
+  after.fields.push(newAsteroidField("ice", planet.x, planet.y));
+  const commands = systemCommands(home, after);
+  expect(commands).toHaveLength(4);
+  expect(editSystemMap(home, commands).document).toEqual(after);
+  expect(systemCommands(after, after)).toEqual([]);
+  // What is left out in the second map is taken away.
+  const { document } = editSystemMap(after, systemCommands(after, home));
+  expect(document.color).toBeUndefined();
 });

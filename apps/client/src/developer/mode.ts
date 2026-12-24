@@ -68,9 +68,11 @@ import {
   type DeveloperPlace,
   type DeveloperVesselInput,
 } from "./scene";
+import { createSystemsRoom, type DraftCalls } from "./systems";
 
 /** The calls of the server, each answered with JSON. */
-export interface DeveloperCalls extends DeveloperEditCalls, DefinitionCalls {
+export interface DeveloperCalls
+  extends DeveloperEditCalls, DefinitionCalls, DraftCalls {
   enter(): Promise<unknown>;
   leave(): Promise<unknown>;
   look(args: {
@@ -209,7 +211,7 @@ export function openDeveloperMode(host: DeveloperHost) {
     listKey = "",
     listedAt = -Infinity;
   /** Which room is open. The world stays the picture behind the others. */
-  let room: "world" | "definitions" = "world";
+  let room: "world" | "definitions" | "systems" = "world";
   let hovered: Seen | undefined,
     seen: Seen[] = [],
     commands: readonly PaletteCommand[] = [],
@@ -222,6 +224,7 @@ export function openDeveloperMode(host: DeveloperHost) {
     if (closed) return;
     // Before the end: what was typed last still goes to the server.
     definitions.close();
+    maps.close();
     closed = true;
     clearInterval(timer);
     clearTimeout(searchTimer);
@@ -571,6 +574,19 @@ export function openDeveloperMode(host: DeveloperHost) {
           ...(room === "definitions" ? definitions.commands() : []),
         ]
       : []),
+    ...(maps.any()
+      ? [
+          {
+            id: "systems",
+            label: "Open the star systems",
+            detail: "Planets, asteroid fields, zones",
+            group: "Commands",
+            icon: iconPainter("galaxy"),
+            run: () => openRoom("systems"),
+          },
+          ...(room === "systems" ? maps.commands() : []),
+        ]
+      : []),
     {
       id: "leave",
       label: "Back to the game",
@@ -706,6 +722,7 @@ export function openDeveloperMode(host: DeveloperHost) {
         changed: (done) => {
           lookedAt = stillAt = inspectedAt = listedAt = -Infinity;
           definitions.refresh();
+          maps.refresh();
           if (!done?.id) return;
           hollow.delete(done.id);
           // The rooms on the picture may be other rooms now.
@@ -734,14 +751,56 @@ export function openDeveloperMode(host: DeveloperHost) {
     choose: pickOne,
     storage: localStorage,
   });
+  const maps = createSystemsRoom(ui, {
+    ask,
+    may: () => host.rights().includes("developer.design"),
+    live:
+      editor &&
+      ((change, title, accept) =>
+        void editor.begin(change, title, accept, true)),
+    choose: pickOne,
+    storage: localStorage,
+    systemId: () => systemId,
+    things: async (id, { x, y }) => {
+      const got = await ask<LookAnswer>((c) =>
+        c.look({
+          ...{ systemId: id, x, y, radiusM: EVERYWHERE_M },
+          ...{ vesselId: "", still: false },
+        }),
+      );
+      return [
+        ...(got?.stations ?? []).map((s) => ({
+          ...{ id: nodeId("station", s.id), name: nameText(s.name) },
+          ...{ x: s.x, y: s.y, icon: KIND_ICONS.station },
+        })),
+        ...(got?.ships ?? []).map((s) => ({
+          ...{ id: nodeId("ship", s.id), name: nameText(s.name || "Ship") },
+          ...{ x: s.x, y: s.y, icon: KIND_ICONS.ship },
+        })),
+      ];
+    },
+    show: ({ id, at }) => goTo({ kind: "body", id, at }),
+  });
+  /** The rooms that have a page of their own in place of the world. */
+  const desk = () =>
+    room === "definitions"
+      ? definitions
+      : room === "systems"
+        ? maps
+        : undefined;
   const openRoom = (next: string) => {
-    if (next === room || (next === "definitions" && !definitions.any())) return;
+    if (
+      next === room ||
+      (next === "definitions" && !definitions.any()) ||
+      (next === "systems" && !maps.any())
+    )
+      return;
+    desk()?.rest();
     room = next as typeof room;
     editor?.stop();
     flight.held.clear();
     hover(undefined);
-    if (room === "definitions") definitions.open();
-    else definitions.rest();
+    desk()?.open();
     ui.invalidate();
   };
 
@@ -894,6 +953,15 @@ export function openDeveloperMode(host: DeveloperHost) {
             },
           ]
         : []),
+      ...(maps.any()
+        ? [
+            {
+              id: "systems",
+              label: "Star systems",
+              icon: iconPainter("galaxy"),
+            },
+          ]
+        : []),
     ],
     workspace: room,
     openWorkspace: openRoom,
@@ -903,13 +971,15 @@ export function openDeveloperMode(host: DeveloperHost) {
           access: "Nobody else sees them",
           history: definitions.steps(),
         }
-      : {
-          world: { label: "LIVE WORLD", tone: "danger" },
-          access: editor
-            ? "You can look and change"
-            : "You can look, not change",
-          history: editor?.steps(),
-        }),
+      : room === "systems"
+        ? { ...maps.badge(), history: maps.steps() }
+        : {
+            world: { label: "LIVE WORLD", tone: "danger" },
+            access: editor
+              ? "You can look and change"
+              : "You can look, not change",
+            history: editor?.steps(),
+          }),
     search: openSearch,
     leave: () => close(),
   });
@@ -922,12 +992,13 @@ export function openDeveloperMode(host: DeveloperHost) {
       onQuery: find,
     });
   const draw = () => {
-    if (room === "definitions") {
+    const page = desk();
+    if (page) {
       const areas = screen.draw({
         bar: barOf(),
-        room: definitions.draw,
+        room: page.draw,
         status: {
-          left: definitions.status(),
+          left: page.status(),
           right: [safetyText(look?.left)],
         },
       });
@@ -1074,8 +1145,9 @@ export function openDeveloperMode(host: DeveloperHost) {
       return close();
     }
     if (typing || ui.blocked()) return;
-    if (room === "definitions") {
-      const { undo, redo } = definitions.steps(),
+    const page = desk();
+    if (page) {
+      const { undo, redo } = page.steps(),
         next =
           e.code === "KeyY" || (e.code === "KeyZ" && e.shiftKey)
             ? redo
@@ -1084,7 +1156,7 @@ export function openDeveloperMode(host: DeveloperHost) {
               : undefined;
       if ((e.ctrlKey || e.metaKey) && next) next.run();
       else if (e.key === "/") openSearch();
-      else return;
+      else if (page !== maps || !maps.key(e)) return;
       return e.preventDefault();
     }
     if (editor && !e.repeat && editor.key(e, selected)) {
@@ -1279,8 +1351,9 @@ export function openDeveloperMode(host: DeveloperHost) {
   ui.draw = draw;
   ui.escape = () => {
     canvas.style.cursor = "";
-    if (room === "definitions") {
-      if (!definitions.stop()) openRoom("world");
+    const page = desk();
+    if (page) {
+      if (!page.stop()) openRoom("world");
     } else if (!editor?.stop()) select(undefined);
   };
   ui.frameRevision = () => {

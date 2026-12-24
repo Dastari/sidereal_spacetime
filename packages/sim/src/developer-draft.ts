@@ -16,6 +16,11 @@ export type DraftKind = (typeof DRAFT_KINDS)[number];
 export const isDraftKind = (v: unknown): v is DraftKind =>
   DRAFT_KINDS.some((k) => k === v);
 
+/** Read like a draft: how a design is in the game now, as `live:<kind>:<design>`. */
+export const LIVE_DRAFT = "live:";
+export const liveDraftId = (kind: DraftKind, design: string) =>
+  `${LIVE_DRAFT}${kind}:${design}`;
+
 export type DraftChange<Document = unknown, Command = unknown> =
   /** From something the game has, or from a file that was exported before. */
   | { do: "open"; kind: DraftKind; name: string; design: string }

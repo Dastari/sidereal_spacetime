@@ -52,6 +52,9 @@ const pick = (v: unknown, keys: readonly string[]) => {
     keys.flatMap((k) => (from[k] === undefined ? [] : [[k, from[k]]])),
   );
 };
+const SETTINGS = [
+  ...["name", "radius", "backgroundId", "color", "primaryStarId", "center"],
+];
 const PLACE = ["x", "y", "height"] as const,
   VOLUME = [
     ...["id", "name", "parentId", "color", "backgroundId", "feather"],
@@ -110,10 +113,7 @@ export function readSystemCommands(v: unknown): SystemCommand[] {
     if (c.do === "take" && typeof c.id === "string")
       return { do: "take", list: listOf(c.list), id: c.id };
     if (c.do !== "set") return refuse("Unknown change");
-    const to = pick(c.to, [
-      ...["name", "radius", "backgroundId", "color", "primaryStarId"],
-      "center",
-    ]) as SystemSettings;
+    const to = pick(c.to, SETTINGS) as SystemSettings;
     if (to.name !== undefined) readName(to.name);
     if (to.center) to.center = pick(to.center, PLACE) as never;
     return { do: "set", to };
@@ -206,6 +206,32 @@ export function editSystemMap(
     }
   validateSystemMap(document);
   return { document, undo };
+}
+
+/** The step that makes the second map out of the first: for tools that change a copy. */
+export function systemCommands(
+  before: SystemMapDocument,
+  after: SystemMapDocument,
+): SystemCommand[] {
+  const out: SystemCommand[] = [],
+    was = before as unknown as Record<string, unknown>,
+    is = after as unknown as Record<string, unknown>,
+    to = Object.fromEntries(
+      SETTINGS.flatMap((key) =>
+        same(was[key], is[key]) ? [] : [[key, is[key] ?? null]],
+      ),
+    );
+  if (Object.keys(to).length) out.push({ do: "set", to });
+  for (const list of SYSTEM_LISTS) {
+    const old = new Map((before[list] ?? []).map((i) => [i.id, i]));
+    for (const item of after[list] ?? []) {
+      if (!same(old.get(item.id), item))
+        out.push({ do: "put", list, item } as SystemCommand);
+      old.delete(item.id);
+    }
+    for (const id of old.keys()) out.push({ do: "take", list, id });
+  }
+  return out;
 }
 
 // ------------------------------------------------------------------ words
