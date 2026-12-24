@@ -82,6 +82,16 @@ const TRANSIENT_BURNS = new Map<
   { tick: bigint; burns: Map<string, number> }
 >();
 const MAX_TRANSIENT_BURNS = 1024;
+/** Last `sampleTick` stepped by `stepSharedWorld` in this V8 isolate (#558). */
+let lastTransientStepTick = 0n;
+
+export function noteTransientStepTick(tick: bigint) {
+  if (tick > lastTransientStepTick) lastTransientStepTick = tick;
+}
+
+export function transientStepTick(): bigint {
+  return lastTransientStepTick;
+}
 
 export function saveTransientBurns(
   shipId: string,
@@ -96,11 +106,57 @@ export function saveTransientBurns(
   const rounded = new Map<string, number>();
   for (const [key, value] of burns) rounded.set(key, Math.fround(value));
   TRANSIENT_BURNS.set(shipId, { tick: burnTick, burns: rounded });
+  if (burnTick > lastTransientStepTick) lastTransientStepTick = burnTick;
 }
 
 export function clearTransientBurns(shipId?: string) {
-  if (shipId === undefined) TRANSIENT_BURNS.clear();
-  else TRANSIENT_BURNS.delete(shipId);
+  if (shipId === undefined) {
+    TRANSIENT_BURNS.clear();
+    lastTransientStepTick = 0n;
+  } else {
+    TRANSIENT_BURNS.delete(shipId);
+  }
+}
+
+/** Durable `burnTick` stored in `ship_run` / `ship_running`, ignoring in-memory transient burns. */
+export function durableBurnTickOf(db: ReadDb, shipId: string): bigint {
+  return runRowOf(db, shipId)?.burnTick ?? 0n;
+}
+
+/**
+ * Guard against SpacetimeDB routing consecutive `step_world` ticks to different V8 isolates (#558):
+ * if this isolate already stepped an earlier tick (`lastTransientStepTick > 0n`) yet missed
+ * `expectedTick` (`lastTransientStepTick < expectedTick`, within a 4-tick active window) while a
+ * ship's persisted `ship_plumes` show active thrust and no burn is present for `expectedTick`,
+ * stamp `ship_run.burnTick` so `recordFlightConsumption` in every isolate falls back to durable
+ * `saveBurns` and the ship can never fly for free unnoticed.
+ */
+export function ensureDurableBurnsOnIsolateMiss(
+  db: RunningDb,
+  shipId: string,
+  expectedTick: bigint,
+): boolean {
+  if (
+    expectedTick <= 0n ||
+    lastTransientStepTick <= 0n ||
+    lastTransientStepTick >= expectedTick ||
+    expectedTick - lastTransientStepTick > 4n
+  )
+    return false;
+  if (burnTickOf(db, shipId) >= expectedTick) return false;
+  const order = db.shipRunningOrder?.shipId.find(shipId);
+  const plumes =
+    order?.runId && db.shipPlumes
+      ? db.shipPlumes.id.find(order.runId)
+      : undefined;
+  const percent =
+    plumes?.percent ?? db.shipEnginesShown?.shipId.find(shipId)?.percent;
+  if (!percent?.some((p) => p > 0)) return false;
+  console.warn(
+    `[ship-running] isolate handoff missed tick ${expectedTick} (last local ${lastTransientStepTick}); switching ship ${shipId} to durable burns`,
+  );
+  saveBurns(db, shipId, expectedTick, new Map());
+  return true;
 }
 
 /** Behind a mount in `burns`: the sideways nozzles, which are rated on their own. */

@@ -3,7 +3,13 @@ import {
   lastBurn,
   recordFlightConsumption,
 } from "./construction-flight-consumption";
-import { SIDE, burnTickOf, clearTransientBurns } from "./ship-running";
+import {
+  SIDE,
+  burnTickOf,
+  clearTransientBurns,
+  ensureDurableBurnsOnIsolateMiss,
+  noteTransientStepTick,
+} from "./ship-running";
 import { fixture as world } from "./shared-world-test-fixture";
 
 function fixture() {
@@ -106,6 +112,35 @@ test("transient burns hand off impulse without writing ship_running or ship_runn
   });
   clearTransientBurns("ship");
   expect(burnTickOf(f.db, "ship")).toBe(0n);
+});
+test("isolate handoff miss switches a firing ship to durable burns so it cannot fly for free", () => {
+  clearTransientBurns();
+  const f = fixture();
+  // Simulate isolate A stepping tick 19, then tick 20 running in another isolate while plumes fire.
+  noteTransientStepTick(19n);
+  f.db.shipRunningOrder.insert({
+    shipId: "ship",
+    tanks: [],
+    stores: [],
+    burns: [],
+    drives: [],
+    engines: ["main"],
+    sources: ["mount-block"],
+    runId: 0,
+  });
+  f.db.shipEnginesShown.insert({
+    shipId: "ship",
+    percentJson: "",
+    percent: [80],
+  });
+  expect(ensureDurableBurnsOnIsolateMiss(f.db, "ship", 20n)).toBe(true);
+  expect(f.db.shipRunning.writes).toBeGreaterThan(0);
+  const writesBefore = f.db.shipRunning.writes;
+  // Subsequent transient burn calls now automatically persist durably because burnTick > 0n.
+  recordFlightConsumption(f.ctx, 21n, f.usage, { transient: true });
+  expect(f.db.shipRunning.writes).toBeGreaterThan(writesBefore);
+  expect(lastBurn(f.db, "ship", 21n)!.tick).toBe(21n);
+  clearTransientBurns();
 });
 test("invalid later samples reject before any records are written", () => {
   const f = fixture();
