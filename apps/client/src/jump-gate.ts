@@ -12,17 +12,20 @@ import {
   type JumpMoment,
 } from "@sidereal/render/environment/jump-look";
 import type { JumpGateState } from "@sidereal/render/jump-gate";
+import { CREDITS } from "@sidereal/content/currencies";
 import { gateLook, type GateLook } from "@sidereal/content/jump-gates";
 import {
   gateAdvice,
   gateApproach,
+  gateFare,
   gateWait,
   inGate,
 } from "@sidereal/sim/jump-gate";
 import { DEFAULT_TRANSIT_DURATIONS_MICROS } from "@sidereal/sim/transit-gate";
 import { activeCharacter } from "./character-roster";
 import { createOperationId } from "./operation-id";
-import { serverSeconds, shipHalfSize } from "./station-docking";
+import { serverSeconds, shipHalfSize, shipSizeClass } from "./station-docking";
+import { purse } from "./wallet-service";
 
 /** The panel shows within this distance of a gate (m), and offers the way there from outside the second. */
 const PANEL_RANGE_M = 25_000,
@@ -166,6 +169,7 @@ export function gatePanel(
   const { gate, look, rangeM, ship } = near,
     out = db.visibleTransitGates.gateId.find(gate.destinationGateId),
     mine = gate.activeShipId === ship.shipId,
+    arriving = !!out && out.activeShipId === ship.shipId && using(out.phase),
     wait = gateWait(gate, look),
     distanceM = Math.hypot(wait.x - ship.x, wait.y - ship.y);
   const state = (
@@ -184,7 +188,7 @@ export function gatePanel(
     error: request.error || undefined,
     gate: { title, tone, text, command },
     approach:
-      rangeM > 0 && rangeM < 2000 && !mine
+      rangeM > 0 && rangeM < 2000 && !mine && !arriving
         ? {
             text,
             distanceM,
@@ -219,14 +223,22 @@ export function gatePanel(
           `To ${out?.name ?? "the other gate"}.`,
         );
     }
+  if (arriving) return state("Arriving", "ready", "Coming out of the gate.");
   if (using(gate.phase) || (out && using(out.phase)))
     return state("In use", "wait", "Another ship is on its way. Wait here.");
   if (gate.phase !== "standby")
     return state("Cooling", "wait", "The gate is ready again in a moment.");
-  const leads = `Leads to ${out?.name ?? "another gate"}.`;
+  const sizeClass = shipSizeClass(db, ship.shipId),
+    money = purse({ db }, CREDITS)?.balance,
+    { fare, short } = sizeClass
+      ? gateFare(look.fares, sizeClass, gate.systemId, money ?? Infinity)
+      : { fare: 0, short: 0 },
+    leads = `Leads to ${out?.name ?? "another gate"}. ${fare ? `${fare} credits` : "Free"}.`;
   if (rangeM > FLY_THERE_M)
     return state("", "ready", leads, { id: "fly", text: "Fly to the gate" });
-  const missing = gateAdvice(gate, look, ship);
+  const missing = short
+    ? `You need ${short} more credits`
+    : gateAdvice(gate, look, ship);
   return missing
     ? state("", "wait", `${missing}.`)
     : state("Ready", "ready", leads, { id: "open", text: "Open the gate" });
