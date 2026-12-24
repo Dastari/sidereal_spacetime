@@ -8,6 +8,7 @@ import {
   type BuildLineState,
   type BuildTool,
 } from "@sidereal/canvas-ui/build-line";
+import { FACILITY_NAMES, machineName } from "@sidereal/canvas-ui/machines";
 import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import type { Heading } from "@sidereal/content/conveyor";
 import type { Bill } from "@sidereal/content/industry-core";
@@ -114,22 +115,28 @@ const TOOLS: readonly BuildTool[] = [
   },
   {
     id: "smelter",
-    name: "Small smelter",
-    short: "Smelter",
+    name: machineName(
+      BUILD_MACHINES.smelter.facility,
+      BUILD_MACHINES.smelter.size,
+    ),
+    short: FACILITY_NAMES[BUILD_MACHINES.smelter.facility],
     text: goodsText(BUILD_PRICES.smelter).replace(" and ", ", "),
     icon: "smelter",
   },
   {
     id: "press",
-    name: "Small press",
-    short: "Press",
+    name: machineName(BUILD_MACHINES.press.facility, BUILD_MACHINES.press.size),
+    short: FACILITY_NAMES[BUILD_MACHINES.press.facility],
     text: goodsText(BUILD_PRICES.press).replace(" and ", ", "),
     icon: "hammer",
   },
   {
     id: "refinery",
-    name: "Small refinery",
-    short: "Refinery",
+    name: machineName(
+      BUILD_MACHINES.refinery.facility,
+      BUILD_MACHINES.refinery.size,
+    ),
+    short: FACILITY_NAMES[BUILD_MACHINES.refinery.facility],
     text: goodsText(BUILD_PRICES.refinery).replace(" and ", ", "),
     icon: "flask",
   },

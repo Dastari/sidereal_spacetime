@@ -10,6 +10,8 @@ import {
 import { hasOrigin, itemSources } from "@sidereal/content/item-sources";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
+import { FACILITY_NAMES } from "@sidereal/canvas-ui/machines";
+import type { Facility } from "@sidereal/content/industry-core";
 
 type Bill = Readonly<Record<string, number>>;
 export type ItemSource =
@@ -38,8 +40,9 @@ export interface SourceTable {
   readonly shopName: (id: string) => string;
 }
 
-/** "chemical_refinery" is a Chemical refinery, "fabricator_sm" a Fabricator SM. */
+/** One machine, one name across build list, tooltips, windows and developer views. */
 const machineName = (id: string) =>
+  FACILITY_NAMES[id as Facility] ??
   (id[0]!.toUpperCase() + id.slice(1)).replace(
     /_(sm|md|lg|xl)$|_/g,
     (_, size) => (size ? ` ${String(size).toUpperCase()}` : " "),
