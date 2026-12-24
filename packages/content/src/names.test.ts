@@ -2,6 +2,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import registry from "./names.json";
 import { itemNames, namesInGame } from "./names-in-game";
+import { KEYSTONE_PLAN } from "./station-plan";
+import { DIALOGUES } from "./stories/dialogues";
+import { QUESTS } from "./stories/quests";
+import { REACTIONS } from "./stories/reactions";
 
 /**
  * Names come from sources, not from an AI's memory (#899). How to draw one: wiki `Design/Names`.
@@ -73,6 +77,42 @@ test("new names say where they come from and are easy to read", () => {
     expect(stock(words.join(" ")), name).toEqual([]);
   }
   expect(known.size).toBe(sourced.length + registry.before.length);
+});
+
+/** Words with a capital inside a sentence. Links like {person:…} name their thing by its id. */
+const namesIn = (text: string) =>
+  [
+    ...text
+      .replace(/\{[^}|]*\|?([^}]*)\}/g, "$1")
+      .matchAll(/(?<=[a-z0-9,;:] )[A-Z][a-z]+(?: [A-Z][a-z]+)*/g),
+  ].map(([name]) => name);
+
+test("talks and quests name only what the game knows, and no quest has a stock name", () => {
+  const texts: string[] = [];
+  const read = (value: unknown): void => {
+    if (typeof value === "string") texts.push(value);
+    else if (value && typeof value === "object")
+      Object.values(value).forEach(read);
+  };
+  read([DIALOGUES, QUESTS, REACTIONS]);
+  const words = new Set(
+    [
+      ...game.map(({ name }) => name),
+      ...KEYSTONE_PLAN.rooms.map(({ name }) => name),
+      "Chits",
+    ].flatMap((name) => name.split(" ")),
+  );
+  const unknown = (name: string) =>
+    name.split(" ").some((word) => !words.has(word));
+  expect(namesIn("Ask {person:x|them} about the Starfall.")).toEqual([
+    "Starfall",
+  ]);
+  expect(texts.flatMap(namesIn).filter(unknown), HOW).toEqual([]);
+  expect(
+    Object.values(QUESTS)
+      .map(({ name }) => name)
+      .filter((name) => stock(name).length),
+  ).toEqual([]);
 });
 
 test("no item brings back a stock name", () => {
