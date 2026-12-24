@@ -49,6 +49,13 @@ def models():
         if part in wanted:
             found[part] = {"cells": wanted[part], "model": piece["sha256"], "bytes": data[at:at + piece["bytes"]]}
         at += piece["bytes"]
+    # Parts with a new shape of their own (packages/render/src/prefab-ship/part-looks.ts).
+    looks = json.loads((ROOT / "packages/render/src/prefab-ship/part-looks.json").read_text())
+    for piece in looks["pieces"]:
+        part = re.sub(r"^(drive|module)\.", "", piece["part"])
+        if part in found:
+            model = (ROOT / f"assets/runtime/ship-components/{looks['revision']}/{piece['part']}.glb").read_bytes()
+            found[part] |= {"model": piece["sha256"], "bytes": model}
     for kind, part in COVERS.items():
         model = (ROOT / f"assets/runtime/ship-components/covers-r001/{part}.glb").read_bytes()
         found["cover." + kind] = {"cells": [3, 2], "model": hashlib.sha256(model).hexdigest(), "bytes": model}

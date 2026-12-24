@@ -1,9 +1,10 @@
 /**
- * Outside parts with new shapes (issue #885): models of their own in place of the kit's, with the same
- * box, mounting plane and exhaust points. Their surfaces have the names of the kit's, so coat and paint
+ * Outside parts with new shapes (issue #885): models of their own in place of the kit's, on the same
+ * mounting plane. The small main engines are shorter and say where their exhaust leaves (#990). Their surfaces have the names of the kit's, so coat and paint
  * reach them as before.
  */
 import manifest from "./part-looks.json";
+import { fleetBytes, fleetModel, fleetUrl } from "./fleet-components";
 import { pinnedModel } from "./pinned-models";
 
 const pins = new Map(manifest.pieces.map((pin) => [pin.part, pin]));
@@ -32,4 +33,22 @@ export async function partLooks<
     }),
   );
   return looks;
+}
+
+/** The model that a ship shows for one part, for places that show the part alone: a shop, the
+ * systems window. */
+export async function shownPart(definitionId: string) {
+  const kit = fleetModel(definitionId);
+  if (!kit) throw Error("Missing fleet model: " + definitionId);
+  const pin = pins.get(kit.id);
+  if (pin)
+    try {
+      const url = partLookUrl(kit.id);
+      const data = await pinnedModel(url, pin.sha256);
+      return { url, sha256: pin.sha256, data };
+    } catch (error) {
+      console.warn(error);
+    }
+  const data = await fleetBytes(kit.sha256, kit.bytes);
+  return { url: fleetUrl(kit.sha256), sha256: kit.sha256, data };
 }

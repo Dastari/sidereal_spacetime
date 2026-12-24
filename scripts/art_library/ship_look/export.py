@@ -2,7 +2,8 @@
 
 blender -b --factory-startup -noaudio -P scripts/art_library/ship_look/export.py [-- --check] [name ...]
 
-They keep most solids of today's part (`today.py`) and stand in for the kit's model of the same part. Same box, same mounting plane, same exhaust points. --check writes nothing and fails on a difference."""
+They keep most solids of today's part (`today.py`) and stand in for the kit's model of the same part, on the same mounting
+plane. The small main engines are shorter; their hoods (`hoods.py`) are made here too. --check writes nothing and fails on a difference."""
 
 import hashlib
 import json
@@ -16,6 +17,7 @@ sys.dont_write_bytecode = True
 from ship_parts import ROOT, model  # noqa: E402
 
 import engines  # noqa: E402
+import hoods  # noqa: E402
 import roof  # noqa: E402
 from shapes import KEPT  # noqa: E402
 from today import pinned, solids  # noqa: E402
@@ -23,6 +25,8 @@ from today import pinned, solids  # noqa: E402
 REVISION = "look-r001"
 OUT = ROOT / "assets/runtime/ship-components" / REVISION
 LIST = ROOT / "packages/render/src/prefab-ship/part-looks.json"
+HOODS = ROOT / "assets/runtime/ship-components/covers-r001"
+HOOD_LIST = ROOT / "packages/render/src/prefab-ship/part-covers.json"
 #: Half the width and height of the place on the hull that a small engine has.
 SMALL_BOX = (0.625, 0, 0.5)
 LAMPS = [("emit_a@high", None, 5), ("emit_b@low", [1, 0.3, 0.025], 1), ("emit_w@mid", [1, 0.86, 0.66], 4)]
@@ -43,6 +47,26 @@ def rows(part):
     """Faces for the exporter. New ones take the names and materials of the kit."""
     for slot, face, normals, places in zip(part.slots, part.faces, part.normals, part.uvs):
         yield (slot[len(KEPT) :] if slot.startswith(KEPT) else slot), [part.verts[k] for k in face], normals, places
+
+
+def write(path, block, check, bad):
+    if not path.exists() or path.read_bytes() != block:
+        bad.append(path.stem)
+        if not check:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(block)
+
+
+def small_hoods(check, bad):
+    """The hoods over the small engines, and the list of all hoods with their new rows."""
+    listed = json.loads(HOOD_LIST.read_text())
+    for kind in engines.SHORT:
+        block, count = hoods.small(kind, (HOODS / f"{kind}.md.glb").read_bytes())
+        write(HOODS / f"{kind}.sm.glb", block, check, bad)
+        row = next(v for v in listed["pieces"] if v["part"] == f"{kind}.sm")
+        row.update(sha256=hashlib.sha256(block).hexdigest(), triangles=count, bytes=len(block))
+        print("HOOD", kind, count)
+    return json.dumps(listed, indent=2) + "\n"
 
 
 def main():
@@ -68,18 +92,15 @@ def main():
         assert count <= pin["triangles"], (name, count, pin["triangles"])
         digest = hashlib.sha256(block).hexdigest()
         pieces.append(dict(part=name, sha256=digest, triangles=count, bytes=len(block), **(dict(exits=engines.exits(name[6:-3])) if small else {})))
-        path = OUT / f"{name}.glb"
-        if not path.exists() or path.read_bytes() != block:
-            bad.append(name)
-            if not check:
-                OUT.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(block)
+        write(OUT / f"{name}.glb", block, check, bad)
         print("LOOK", name, pin["triangles"], "->", count, len(block))
-    text = json.dumps(dict(revision=REVISION, pieces=pieces), indent=2) + "\n"
+    lists = {LIST: json.dumps(dict(revision=REVISION, pieces=pieces), indent=2) + "\n", HOOD_LIST: small_hoods(check, bad)}
     if check:
-        print("DIFFERENT" if bad or LIST.read_text() != text else "SAME", bad)
-        sys.exit(bool(bad) or LIST.read_text() != text)
-    LIST.write_text(text)
+        bad += [path.name for path, text in lists.items() if path.read_text() != text]
+        print("DIFFERENT" if bad else "SAME", bad)
+        sys.exit(bool(bad))
+    for path, text in lists.items():
+        path.write_text(text)
 
 
 main()

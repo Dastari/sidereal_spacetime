@@ -57,9 +57,9 @@
     },
     {
       "part": "drive.thrust-block.sm",
-      "sha256": "7e1713a05407a488e0e56fb71725a72d49cb20f425918768bdee4613ca31657b",
+      "sha256": "707323172decac63229f8f7ef3f0b56071e65c4102c029879cbed63f4fd791cf",
       "triangles": 1496,
-      "bytes": 110472,
+      "bytes": 110488,
       "exits": [
         [
           0,

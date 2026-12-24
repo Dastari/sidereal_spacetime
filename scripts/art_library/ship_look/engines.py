@@ -48,10 +48,11 @@ def thrust_block(size, solids):
 
 #: The small main engines are as long outside the hull as they are wide (owner, 2026-12-24): one of them alone is
 #: often all that a small ship has. `marks` push the body of today together, `body` is where it ends (today),
-#: `nozzle` the new one: x of its middle, half width, half height (none: round), from, to.
+#: `nozzle` the new one: x of its middle, half width, half height (none: round), from, to. The stands of the shops
+#: take no part wider than 1.15 m.
 SHORT = {
     "thrust-block": dict(
-        marks=[(0, 0), (-0.173, -0.12), (-0.437, -0.28), (-1.49, -0.84), (-1.76, -1.0)], body=-1.75, across=1.2, nozzle=(0, 0.6, 0.5, 0.98, 1.42), lamp="emit_a@high"
+        marks=[(0, 0), (-0.173, -0.12), (-0.437, -0.28), (-1.49, -0.84), (-1.76, -1.0)], body=-1.75, across=1.14, nozzle=(0, 0.57, 0.5, 0.98, 1.42), lamp="emit_a@high"
     ),
     "ion-drive": dict(
         marks=[(0, 0), (-0.201, -0.12), (-0.506, -0.28), (-1.73, -0.86), (-2.03, -1.02)], body=-2.03, across=1.0, nozzle=(0, 0.5, None, 0.98, 1.42), lamp="emit_a@high"

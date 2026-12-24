@@ -101,12 +101,12 @@
       "model": "579831275f7ebc6f53b8971a5004c39d1f5c53451703110c251193c9f0dc90ee"
     },
     "ion-drive.salvaged.sm": {
-      "sha256": "c71c09e08591d1eaf212783ec81b68056c39d8e7389151025b6964d31f8897bd",
-      "model": "50c3993df8c7a8e9e0fbac4c5ca0d4d44d1122268d467984327567fb5405995e"
+      "sha256": "49b0e93e41456291aaab61547600d46da9c954fda94ab2a21129b2a230218ed5",
+      "model": "d4b444c69e1814b48c98815aba1892c95104aa5f13821cd38f6cef8f355fe8b3"
     },
     "ion-drive.sm": {
-      "sha256": "92dc83f9f6435a51cf96be863122fe13d24e2af84ade50ab4c10bfedd5e34a92",
-      "model": "1461d144ee26afcf56c4f355c3661387ee34484c9afa4f4f16cee10ff216cc48"
+      "sha256": "d79f944cb3f2cbe5d75473537867719e35a31681b2dca6368abed87c202a52d1",
+      "model": "467730390edacd972801a9c53f7cc88771935ea00c4f078369171be7326022fa"
     },
     "laser-cannon.md": {
       "sha256": "5faf1e399df3db59d054429ec572bc19e7e956be659907a44eb3878d910755ef",
@@ -149,12 +149,12 @@
       "model": "2813371de2ba82125fec05447b5b829484e2e147076d786a487d676fdf53e1a1"
     },
     "radiator.md": {
-      "sha256": "db20272daec6367415c29a1de074f94731c8f62cb3c723c145b888db7e5c4ec4",
-      "model": "496d2023c7cddd639b859a0210b15b3097f23e3bcf5ddd3cf4caab14d0a5f461"
+      "sha256": "e1395ce47e5452fa8877b3702be4b6f7ff487c9e947e058afedf2bd092f5e119",
+      "model": "c9f03108073a4678a5fb8dae4603d84e4dd0645e781e517a445d30dc31ea16f6"
     },
     "radiator.sm": {
-      "sha256": "1506d939a9c9647028dacd4ecdccc16c38e6543ec6a26ba264bbac045d388320",
-      "model": "388dc5c2a798d94ad2fa2cec3c865e2867235b80db485019c59a1b23baff7fe3"
+      "sha256": "185f15a8a231ab4590e74d4775367048cabc79bd538e88583fa2fdddc12594c6",
+      "model": "55694b2b413e3c5f0f641a1eb89e9539d392240049c52f1baefe44bd078ce2ad"
     },
     "railgun.md": {
       "sha256": "331cab3455ef89d429fc7bbf9ebb346c13bd22b03929df19456fd3fc0174d8f0",
@@ -181,8 +181,8 @@
       "model": "369e8dc6dff406f7803bfa1739a86a7141ea5af93bf5d67649515b9fdbc6ad02"
     },
     "resonance-drive.aurelian.sm": {
-      "sha256": "70ebe723e0a4d3869fef8f730ba0255622ce602ad4297dce74a4f72e3385217d",
-      "model": "2ee0c285f24210a464ad3ac51d082e8ab92a118bdf9fad2350e543eedf524d98"
+      "sha256": "1fc1199a4ed2e90ac3e5eb4009efd606bb71296fcb29330f85da7d877461f78e",
+      "model": "545f3a8efd30ff19d13e8ce64989005e95accc93955a87e38ad79ba26452294e"
     },
     "shield-emitter.md": {
       "sha256": "0d12f0602c057cf9024f60a8c2a5865b56cacd811497d5752fadfbba56f37c7a",
@@ -209,12 +209,12 @@
       "model": "51f1ee7cc15a3720f5b54253717118f6d2c7c5d5d276f6039a5c705686d68e59"
     },
     "thrust-block.md": {
-      "sha256": "f2a002b8ddea94ba0d8cc3eaa9984eb4a0b8e62ca65d167fa6885dad07ead650",
-      "model": "1187f2b57360c1fa39ae661bb09f4018545a7e718935600f52c6dc6c774bf40e"
+      "sha256": "332d95bcdc382e8432ae8528038f6174e5dc022927c5aff187972050787750c1",
+      "model": "940689d78622128717b6b7f3ba03b1612f4bbd4935f3a3cbfe1f16a1a5e24b84"
     },
     "thrust-block.sm": {
-      "sha256": "f59d7f74cbafbfd37b21ce1cfd472af13235fc3f5b1f24cbd0165f22ca2312bd",
-      "model": "fbcbc4f1a537b4035bc6db9b2e0f7e472735d97ef4179b0864b0fa4d26f8c53c"
+      "sha256": "3b7bd847cbbed7f6f7a583d155159fae483f9ad74c005fb86c04ccc30e6af0e7",
+      "model": "707323172decac63229f8f7ef3f0b56071e65c4102c029879cbed63f4fd791cf"
     }
   }
 }
