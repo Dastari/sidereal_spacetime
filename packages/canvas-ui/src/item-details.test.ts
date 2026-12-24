@@ -289,4 +289,15 @@ describe("item card", () => {
     const short = painted({}, 200);
     expect(short.height).toBeLessThan(painted({}).height);
   });
+  it("describes non-equippable ship and factory goods by their role, not as wearable armour", () => {
+    for (const [id, expected] of [
+      ["alloy-sheet", "Patch kit stock."],
+      ["metal-frame", "Holds hulls and walls up."],
+      ["hull-paint", "For the outside of ships."],
+      ["iron-ore", "Smelted into iron ingots."],
+    ] as const) {
+      const details = itemDetails(inventoryDefinition(id));
+      expect(details.description).toBe(expected);
+    }
+  });
 });
