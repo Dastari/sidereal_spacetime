@@ -88,6 +88,11 @@ describe("shop economy on the server", () => {
     for (let i = 0; i < 7 * 24 * 60; i++) step();
     expect(kinds().filter((k: string) => k === "supply")).toHaveLength(28);
     expect(kinds().filter((k: string) => k === "parts")).toHaveLength(7);
+    expect(kinds().filter((k: string) => k === "metal")).toHaveLength(7);
+    // One round of the station's people an hour. In the first ones everything is sold out.
+    const rounds = kinds().filter((k: string) => k === "residents").length;
+    expect(rounds).toBeGreaterThan(155);
+    expect(rounds).toBeLessThanOrEqual(169);
     const sums = new Map<string, number>();
     for (const { goods } of records())
       for (const [shopId, id, quality, change] of JSON.parse(goods)) {

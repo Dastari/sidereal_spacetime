@@ -34,7 +34,8 @@ import type {
 import { flightlinePaint, loadFlightlinePart } from "../crew/crew-flightline";
 import { studyMaterials } from "../crew/crew-study-materials";
 import { groundItemMeshUrl } from "../ground-items";
-import { fleetBytes, fleetModel } from "../prefab-ship/fleet-components";
+import { fleetModel } from "../prefab-ship/fleet-components";
+import { shownPart } from "../prefab-ship/part-looks";
 import { stationFurnitureIsNear } from "../station/furniture";
 import { bake, dress, type Finishes, type GoodsBox, type Model } from "./bake";
 import { soldOutSign } from "./sold-out";
@@ -115,8 +116,8 @@ function modelOf(
   d: InventoryDefinition,
 ): string | Promise<Uint8Array> | undefined {
   const part = shipPart(d.id);
-  const kit = part && fleetModel(part.id);
-  if (kit) return fleetBytes(kit.sha256, kit.bytes);
+  if (part && fleetModel(part.id))
+    return shownPart(part.id).then(({ data }) => data);
   return foldedColors(d) ? undefined : groundItemMeshUrl(d);
 }
 
@@ -323,7 +324,11 @@ export function createShopGoods(scene: Scene) {
       const spots = goodsCopies(
         seat.size,
         display.box,
-        left.get(display.definitionId) ?? Infinity,
+        // A ship part has its stand to itself.
+        Math.min(
+          left.get(display.definitionId) ?? Infinity,
+          display.floor ? 1 : Infinity,
+        ),
         (d.maxStack ?? 1) > 1,
       );
       const now = drawn.get(display.id);

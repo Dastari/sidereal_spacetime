@@ -2,6 +2,27 @@
   "revision": "look-r001",
   "pieces": [
     {
+      "part": "drive.ion-drive.salvaged.sm",
+      "sha256": "d4b444c69e1814b48c98815aba1892c95104aa5f13821cd38f6cef8f355fe8b3",
+      "triangles": 2198,
+      "bytes": 160280,
+      "exits": [[-0.05, -1.42, 0, 0.427]]
+    },
+    {
+      "part": "drive.ion-drive.sm",
+      "sha256": "467730390edacd972801a9c53f7cc88771935ea00c4f078369171be7326022fa",
+      "triangles": 1814,
+      "bytes": 133592,
+      "exits": [[0, -1.42, 0, 0.475]]
+    },
+    {
+      "part": "drive.resonance-drive.aurelian.sm",
+      "sha256": "545f3a8efd30ff19d13e8ce64989005e95accc93955a87e38ad79ba26452294e",
+      "triangles": 1270,
+      "bytes": 96540,
+      "exits": [[0, -1.42, 0, 0.475]]
+    },
+    {
       "part": "drive.thrust-block.lg",
       "sha256": "70d9237104e45498bb31de25d3dc94f94203395fe9da04d9f032aeac51e80e8f",
       "triangles": 2428,
@@ -15,9 +36,10 @@
     },
     {
       "part": "drive.thrust-block.sm",
-      "sha256": "41077ff427dc3a13d8abcce0765a5095eb5661abadbecadebbea6046cb468790",
-      "triangles": 1500,
-      "bytes": 110512
+      "sha256": "707323172decac63229f8f7ef3f0b56071e65c4102c029879cbed63f4fd791cf",
+      "triangles": 1496,
+      "bytes": 110488,
+      "exits": [[0, -1.42, 0, 0.475]]
     },
     {
       "part": "drive.thrust-block.xl",

@@ -2144,6 +2144,75 @@
         "suit_secondary": "plastic_dark",
         "dark": "plastic_dark"
       }
+    },
+    "item.part_glass": {
+      "files": {
+        "lod0": {
+          "file": "field/part_glass.glb",
+          "sha256": "8bdd60a02ae4465d8363ec833fca0f2921554948da63f48d7bba8b5537f1ee4b",
+          "bytes": 108680,
+          "tris": 1036
+        },
+        "lod1": {
+          "file": "field/part_glass.lod1.glb",
+          "sha256": "b9bf5abb2e27406381492285c761b8aa19e37bb8973bba4488cbe3fb049ea302",
+          "bytes": 29980,
+          "tris": 258
+        }
+      },
+      "palette": {
+        "dark": "#6b4526",
+        "suit_secondary": "#6b4526",
+        "metal": "#79c6d8",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#6b4526",
+        "accent": "#1c7f8a"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor",
+        "metal": "plastic"
+      },
+      "fixedGlow": true
+    },
+    "item.part_polymer_resin": {
+      "files": {
+        "lod0": {
+          "file": "field/part_polymer_resin.glb",
+          "sha256": "1cb1944bc17302730aea189fc0c6a4fba70516c528305062e89aacbd430636cb",
+          "bytes": 125096,
+          "tris": 1424
+        },
+        "lod1": {
+          "file": "field/part_polymer_resin.lod1.glb",
+          "sha256": "2cd39f8ea37e31e865517b568d03fa7fed6217fb9defaa11f3c292e58af102da",
+          "bytes": 34600,
+          "tris": 356
+        }
+      },
+      "palette": {
+        "dark": "#1a1d26",
+        "suit_secondary": "#27324a",
+        "metal": "#7f93ad",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#f0a02c",
+        "accent": "#dfe9f5"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
     }
   }
 }

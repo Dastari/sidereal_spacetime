@@ -35,6 +35,11 @@ export function fleetAsset(name: string) {
     }
   }
   const raw = fleet.get(name);
+  // Parts with a new shape are files of their own.
+  if (!raw && name.startsWith("/assets/ship-components/look-"))
+    return new Response(
+      Uint8Array.from(readFileSync(join(runtime, name.slice(8)))),
+    );
   if (!raw) throw Error(name);
   return new Response(Uint8Array.from(gzipSync(raw, { level: 1 })));
 }

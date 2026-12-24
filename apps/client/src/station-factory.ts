@@ -3,6 +3,7 @@
  * character, its window, and the request that brings the crates up to now. The
  * server works out every change; this shows it.
  */
+import { actionText } from "@sidereal/canvas-ui/kit";
 import { lineDesign, machineGapM } from "@sidereal/sim/factory-line-designs";
 import {
   machineCells,
@@ -81,7 +82,7 @@ export function machineTips(
           {
             id: "open",
             verb: "screen",
-            label: `Open ${name.toLowerCase()}`,
+            label: actionText("Open", name),
             distanceM: machineGapM(layout, machine.id, [
               here.x - row.x,
               here.y - row.y,

@@ -90,6 +90,10 @@ export function cameraTowards(
     to = turned(bearing(at.x - c.x, at.y - c.y) - c.wallYaw);
   return Math.max(-limit, Math.min(limit, to));
 }
+/** Whether the head turns so far that it looks at a place. */
+export const cameraReaches = (c: CameraEye, at: { x: number; y: number }) =>
+  Math.abs(turned(bearing(at.x - c.x, at.y - c.y) - c.wallYaw)) <=
+  cameraTurnLimit(c);
 const turnOn = (from: number, to: number, ms: number) => {
   const most = (SIGHT.camera.turnRate * Math.max(0, ms)) / 1000;
   return Math.abs(to - from) <= most ? to : from + Math.sign(to - from) * most;

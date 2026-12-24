@@ -9,6 +9,7 @@ import {
   DELIVERY_ROUTES,
   type DeliveryRoute,
   PARTS_PIECES,
+  RESIDENTS,
   SHOP_PRICES,
   SHOP_PURSE,
   SHOP_STOCK,
@@ -17,6 +18,7 @@ import {
   SUPPLY_FILL,
   SUPPLY_LINES,
 } from "@sidereal/content/shop-economy";
+import { METAL_A_DAY } from "@sidereal/content/shop-metal";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import {
   shopOffers,
@@ -141,8 +143,11 @@ export function openingAmount(stationId: string, shelf: Shelf): number {
       what,
     );
   if (shelf.kind === "basic") return full;
-  if (shelf.kind === "scarce") return Math.round(chance("fill") * full);
-  if (chance("empty") < SHOP_STOCK.emptyShare) return 0;
+  // At least one of each, or a ship builder could be stuck on the first day.
+  if (shelf.kind === "scarce")
+    return Math.max(1, Math.round(chance("fill") * full));
+  if (shelf.kind === "ordinary" && chance("empty") < SHOP_STOCK.emptyShare)
+    return 0;
   const { leastShare } = SHOP_STOCK;
   return Math.max(
     1,
@@ -258,6 +263,15 @@ export function loadDelivery(
     load(below(0.5, "issue"), PARTS_PIECES.issue, 0.6, () => 1);
     return lines;
   }
+  if (route === "metal") {
+    load(
+      shelves.filter(({ kind }) => kind === "metal"),
+      Infinity,
+      0,
+      ({ offer }) => METAL_A_DAY[offer.definitionId] ?? 0,
+    );
+    return lines;
+  }
   const ordinary = shelves.filter(({ kind }) => kind === "ordinary");
   const filled =
     ordinary.reduce(
@@ -275,4 +289,28 @@ export function loadDelivery(
     ({ offer }) => Math.ceil(offer.full / 4),
   );
   return lines;
+}
+
+/** What the people of the station buy in one round: ordinary goods only, one of each. They pay the
+ * station, not the purse for players, whose daily money already counts them. */
+export function residentsBuy(
+  shelves: readonly StockedShelf[],
+  /** Names the round: the same round always buys the same. */
+  round: string,
+): DeliveryLine[] {
+  const chance = ({ shop, offer }: Shelf, what: string) =>
+    hash01(round, shop.id, offer.definitionId, offer.quality, what);
+  return shelves
+    .filter(
+      (shelf) =>
+        shelf.kind === "ordinary" &&
+        shelf.quantity > 0 &&
+        chance(shelf, "look") <
+          shelf.quantity / shelf.offer.full + RESIDENTS.leastChance &&
+        (shelf.quantity > 1 || chance(shelf, "last") >= RESIDENTS.leaveLast),
+    )
+    .map((shelf) => ({ shelf, turn: chance(shelf, "turn") }))
+    .sort((a, b) => a.turn - b.turn)
+    .slice(0, RESIDENTS.piecesARound)
+    .map(({ shelf }) => ({ shelf, count: 1 }));
 }

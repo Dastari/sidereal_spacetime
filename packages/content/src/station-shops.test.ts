@@ -473,7 +473,7 @@ describe("ship parts in the shops (#917)", () => {
       high: "2.0 m",
     });
     expect(shipPartSize("part.battery.sm")!.tiles).toBe("1 × 1 tile");
-    expect(shipPartSize("part.ion-drive.sm")!.tiles).toBe("3 × 1 tiles");
+    expect(shipPartSize("part.ion-drive.sm")!.tiles).toBe("2 × 1 tiles");
     expect(shipPartSize("rifle")).toBeUndefined();
   });
 });

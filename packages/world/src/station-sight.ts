@@ -17,6 +17,7 @@ import {
   cameraEyes,
   cameraHead,
   cameraInRay,
+  cameraReaches,
   cameraSwings,
   cameraTowards,
   cameraWatcher,
@@ -369,10 +370,21 @@ export interface Followed {
   /** False: only a camera that has them already keeps them. */
   caught: boolean;
 }
+/** A bang that cameras turn to, and which of them it reaches. */
+export interface Bang {
+  deck: number;
+  x: number;
+  y: number;
+  atMs: number;
+  reaches: (at: { deck: number; x: number; y: number }) => boolean;
+}
+/** Shots that go on turn a camera that already looks there no sooner than this. */
+const BANG_AGAIN_MS = SIGHT.camera.holdMs * 0.75;
 /**
  * Cameras leave their swing for whoever security has noticed and who is in their
  * own view, stay with them, and look at the place where they lost them for a
- * moment (#949). Costs no write while a camera turns.
+ * moment (#949). One that follows nobody looks for a moment to where it banged
+ * (#951). Costs no write while a camera turns.
  */
 export function followWithCameras(
   ctx: Context,
@@ -386,6 +398,7 @@ export function followWithCameras(
       }
     | undefined,
   now: number,
+  bangs: readonly Bang[] = [],
 ) {
   const { stationCameraWatch } = ctx.db;
   if (!stationCameraWatch) return;
@@ -396,7 +409,7 @@ export function followWithCameras(
       ]),
     ),
     caught = people.filter((p) => p.caught);
-  if (!rows.size && !caught.length) return;
+  if (!rows.size && !caught.length && !bangs.length) return;
   const eyes = cameraEyes(station),
     works = worksNow(ctx, stationId, now),
     write = (c: CameraEye, watch: CameraWatch, characterId: string) => {
@@ -413,8 +426,8 @@ export function followWithCameras(
       if (rows.has(c.id)) stationCameraWatch.id.update(row);
       else stationCameraWatch.insert(row);
     };
-  // Only cameras of a deck with somebody to watch, or with a row.
-  const decks = new Set(caught.map(({ deck }) => deck));
+  // Only cameras of a deck with something to look at, or with a row.
+  const decks = new Set([...caught, ...bangs].map(({ deck }) => deck));
   for (const c of eyes.values()) {
     const row = rows.get(c.id);
     if (!row && !decks.has(c.deck)) continue;
@@ -472,8 +485,30 @@ export function followWithCameras(
         },
         row.characterId,
       );
-    } else if (row && cameraSwings(c, now, row))
-      stationCameraWatch.id.delete(row.id);
+    } else {
+      const bang = bangs.find(
+        (b) =>
+          b.deck === c.deck &&
+          (!row || (b.atMs > row.atMs && now - row.atMs > BANG_AGAIN_MS)) &&
+          now - b.atMs < BANG_AGAIN_MS &&
+          cameraReaches(c, b) &&
+          works(c) &&
+          b.reaches(c),
+      );
+      if (bang)
+        write(
+          c,
+          {
+            fromYaw: cameraHead(c, now, row),
+            goalYaw: cameraTowards(c, bang),
+            atMs: now,
+            seen: false,
+          },
+          "",
+        );
+      else if (row && cameraSwings(c, now, row))
+        stationCameraWatch.id.delete(row.id);
+    }
   }
 }
 

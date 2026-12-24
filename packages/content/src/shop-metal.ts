@@ -1,0 +1,23 @@
+/**
+ * Metal for ship building in the shops (#988, #999). One number sets it all: how many Wrens could be
+ * built in a day from what the metal ship brings. A small start on purpose (owner, 2026-12-24); the
+ * number is a proposal.
+ */
+export const WRENS_A_DAY = 0.25;
+/** All material of one Wren, units of 1 kg. Goods that no shop sells yet are not brought. */
+const ONE_WREN: Readonly<Record<string, number>> = {
+  "iron-ingot": 4_790,
+  "copper-cathode": 1_960,
+  "nickel-ingot": 1_501,
+};
+/** What the metal ship brings of each in one visit, at most. */
+export const METAL_A_DAY: Readonly<Record<string, number>> = Object.fromEntries(
+  Object.entries(ONE_WREN).map(([id, units]) => [
+    id,
+    Math.round((units * WRENS_A_DAY) / 10) * 10,
+  ]),
+);
+/** A shelf holds two visits. */
+export const METAL_SHELF: Readonly<Record<string, number>> = Object.fromEntries(
+  Object.entries(METAL_A_DAY).map(([id, units]) => [id, units * 2]),
+);
