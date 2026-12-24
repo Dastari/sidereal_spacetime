@@ -438,8 +438,8 @@ function rebuild(t: Doc): Doc {
 }
 
 describe("every editable grammar preset is authorable with the Shipyard tools", () => {
-  it("covers all eighteen templates, including all six new fleet designs", () => {
-    expect(EDITABLE_PREFAB_SHIPS.length).toBe(18);
+  it("covers every template, including the fleet designs", () => {
+    expect(EDITABLE_PREFAB_SHIPS.length).toBe(15);
   });
   // Each incremental editor operation revalidates the growing document. Large
   // fleet templates need more than Vitest's 5 s default on shared CI runners.

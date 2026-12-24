@@ -19,6 +19,7 @@ import {
   room,
   top,
   volume,
+  furnished,
 } from "./builders";
 
 const locker = "shipyard.equipment.wall-locker",
@@ -54,16 +55,19 @@ export const LUMEN_PLAN: ShipPrefabDocumentV1 = prefab({
       arcTile(3, -6, 2, "se"),
     ]),
   ],
-  rooms: [
-    room("eng", "RESONATOR", "engineering", [0, -4, 4, 4]),
-    room("store", "STORE", "engineering", [4, -4, 6, -1]),
-    room("lock", "AIRLOCK", "airlock", [6, -4, 9, -1]),
-    room("wash", "WASHROOM", "corridor", [4, 2, 6, 4]),
-    room("entry", "ENTRY", "corridor", [4, -1, 6, 2]),
-    room("sanctum", "SANCTUM", "quarters", [6, -1, 9, 4]),
-    room("garden", "GARDEN", "hydro", [9, -4, 11, 4]),
-    room("crown", "CROWN", "bridge", [11, -4, 15, 4]),
-  ].map((r) => ({ ...r, placedOnly: true as const })),
+  rooms: furnished(
+    [
+      room("eng", "RESONATOR", "engineering", [0, -4, 4, 4]),
+      room("store", "STORE", "engineering", [4, -4, 6, -1]),
+      room("lock", "AIRLOCK", "airlock", [6, -4, 9, -1]),
+      room("wash", "WASHROOM", "corridor", [4, 2, 6, 4]),
+      room("entry", "ENTRY", "corridor", [4, -1, 6, 2]),
+      room("sanctum", "SANCTUM", "quarters", [6, -1, 9, 4]),
+      room("garden", "GARDEN", "hydro", [9, -4, 11, 4]),
+      room("crown", "CROWN", "bridge", [11, -4, 15, 4]),
+    ],
+    { wash: { use: "washroom" }, store: { lamp: "warm" } },
+  ),
   edges: [
     // A field, not a leaf: from the bed you see the core turn, from the helm the garden behind you.
     door("d-eng", [4, -1], [4, 1], "door.forcefield"),

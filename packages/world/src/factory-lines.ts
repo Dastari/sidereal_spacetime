@@ -79,6 +79,7 @@ import { prefabBindingOf } from "./combat-damage";
 import { stationLinePowered } from "./factory-station-power";
 import { wakeAt } from "./factory-timer";
 import { payBatches } from "./progression";
+import { reachNow } from "./seat-reach";
 import { stepStationPower } from "./station-power";
 import {
   stationPeople,
@@ -554,7 +555,8 @@ export function commanded(
     actor.localY - line.y,
   ]);
   // A step more than the client asks for: they may be walking.
-  if (gap > FIXTURE_REACH_M + 0.5) fail("Go to the machine first");
+  const reachM = reachNow(ctx, actor.id, "screen", FIXTURE_REACH_M + 0.5);
+  if (reachM === undefined || gap > reachM) fail("Go to the machine first");
   return { actor, line };
 }
 /** What a player can hold and a crate can take. */

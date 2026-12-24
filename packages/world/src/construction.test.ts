@@ -184,7 +184,7 @@ test("server draft admission fixes class across renamed updates and forged templ
   f.grant(f.alice, "draft.write");
   f.grant(f.alice, "draft.read");
   f.grant(f.alice, "blueprint.publish");
-  const source = prefabById("fed.s.wren-fleet")!;
+  const source = prefabById("fed.s.petrel-fleet")!;
   const bytes = (patch: Partial<typeof source>) =>
     JSON.stringify(
       prefabConstructionDocument(
@@ -220,7 +220,7 @@ test("server draft admission fixes class across renamed updates and forged templ
   expect(() =>
     saveDraft(f.a, {
       ...args,
-      draftId: "prefab.fed.s.wren-fleet",
+      draftId: "prefab.fed.s.petrel-fleet",
       documentJson: bytes({ id: "renamed", sizeClass: "L" }),
       operationId: "size-forged-name",
     }),

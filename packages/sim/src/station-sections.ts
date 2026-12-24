@@ -33,6 +33,8 @@ export interface StationSections {
   /** A lift hangs on the section of its dock deck stop, else its lowest one. */
   ofLink: ReadonlyMap<string, string>;
 }
+/** Reach of a hand from in front of a power console to its middle, metres. */
+export const POWER_CONSOLE_REACH_M = 2.6;
 export const STATION_DOOR_CELL_MICROS = 600_000_000n;
 
 const known = new WeakMap<StationPlan, StationSections | null>();

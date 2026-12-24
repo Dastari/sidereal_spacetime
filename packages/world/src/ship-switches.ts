@@ -15,11 +15,13 @@ import {
 import {
   canOccupyDeck,
   canReachOnDeck,
+  withoutPenetratedObstacles,
 } from "@sidereal/sim/construction-collision";
 import { activeCharacterFor } from "./active-character";
 import { prefabBindingOf } from "./combat-damage";
 import { constructionCollision } from "./construction-doors";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
+import { bodyPose, reachNow } from "./seat-reach";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Reader = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -90,8 +92,6 @@ function installedSwitches(ctx: Reader, now?: bigint): Switch[] {
     !visit ||
     visit.instanceId !== shipId ||
     ctx.db.evaBody.characterId.find(id) ||
-    ctx.db.couchSeat.characterId.find(id) ||
-    ctx.db.constructionPilotSeat.characterId.find(id) ||
     ctx.db.constructionTraversal.characterId.find(id) ||
     ctx.db.constructionStairWalk.characterId.find(id)
   )
@@ -120,6 +120,8 @@ function installedSwitches(ctx: Reader, now?: bigint): Switch[] {
   const position: Point = [actor.localX, actor.localY];
   if (!position.every(Number.isFinite)) return [];
   const from = { shipId, deckId: visit.deckId, position };
+  const sits = bodyPose(ctx, id) !== "standing",
+    reachM = reachNow(ctx, id, "switch", DEVICE_SWITCH_REACH_M) ?? -1;
   let frame: ReturnType<typeof constructionCollision> | undefined;
   const installed = new Map(
     [...ctx.db.shipPowerDevice.by_ship.filter(shipId)].map((d) => [
@@ -137,17 +139,19 @@ function installedSwitches(ctx: Reader, now?: bigint): Switch[] {
     // Installed controls remain visible to the authorised owner. Only test
     // collision and sight lines for casings close enough to operate.
     let reachable = false;
-    if (distance <= DEVICE_SWITCH_REACH_M) {
+    if (distance <= reachM) {
       if (!frame) {
         frame = constructionCollision(ctx, instance, visit.deckId);
-        if (!canOccupyDeck(frame, from, 0.3)) return [];
+        // Whoever sits is inside a chair; that alone does not keep an arm back.
+        if (sits) frame = withoutPenetratedObstacles(frame, position, 0.3);
+        else if (!canOccupyDeck(frame, from, 0.3)) return [];
       }
       const scale = distance > 0.005 ? 0.005 / distance : 1;
       reachable = canReachOnDeck(
         frame,
         from,
         { ...from, position: [x + dx * scale, y + dy * scale] },
-        DEVICE_SWITCH_REACH_M,
+        reachM,
       );
     }
     const device = installed.get(mountId);

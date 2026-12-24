@@ -14,17 +14,15 @@ import {
 } from "./ship-prefab";
 
 const catalog = defaultPrefabComponentCatalog();
-describe("six additive Federation fleet designs", () => {
-  it("registers six new identities without replacing the current Wren or Wayfarer", () => {
+describe("additive Federation fleet designs", () => {
+  it("registers its own identities without replacing the current Wren or Wayfarer", () => {
     expect(FEDERATION_FLEET.map((d) => d.name)).toEqual([
-      "Wren",
       "Petrel",
-      "Wayfarer",
       "Heron",
       "Kestrel",
       "Albatross",
     ]);
-    expect(new Set(FEDERATION_FLEET.map((d) => d.id)).size).toBe(6);
+    expect(new Set(FEDERATION_FLEET.map((d) => d.id)).size).toBe(4);
     expect(prefabById("fed.s.wren")!.revision).toBe(10);
     expect(prefabById("fed.m.wayfarer")!.authoredGameplay).toBeDefined();
     for (const d of FEDERATION_FLEET) expect(prefabById(d.id)).toBe(d);
@@ -93,28 +91,19 @@ describe("six additive Federation fleet designs", () => {
         d.volumes.flatMap((v) => v.tiles.map((t) => t.shape)),
       ),
     );
-    for (const shape of [
-      "slope1",
-      "slope2",
-      "slope3",
-      "slope4",
-      "arc2c",
-      "arc3",
-      "arc4",
-    ])
+    for (const shape of ["slope1", "slope2", "slope4", "arc2c", "arc3", "arc4"])
       expect(shapes.has(shape)).toBe(true);
     const outlines = FEDERATION_FLEET.map((d) =>
       JSON.stringify(volumeGeometry(d.volumes[0]).outline),
     );
-    expect(new Set(outlines).size).toBe(6);
-    expect(FEDERATION_FLEET[0].volumes[0].tiles.length).toBeLessThan(
-      FEDERATION_FLEET[2].volumes[0].tiles.length / 2,
+    expect(new Set(outlines).size).toBe(4);
+    const [petrel, heron, , albatross] = FEDERATION_FLEET;
+    expect(petrel!.volumes[0].tiles.length).toBeLessThan(
+      albatross!.volumes[0].tiles.length / 2,
     );
-    expect(
-      FEDERATION_FLEET[3].rooms.filter((r) => r.type === "medbay"),
-    ).toHaveLength(2);
-    expect(
-      FEDERATION_FLEET[5].rooms.find((r) => r.id === "cargo")!.rect,
-    ).toEqual([8, 0, 28, 11]);
+    expect(heron!.rooms.filter((r) => r.type === "medbay")).toHaveLength(2);
+    expect(albatross!.rooms.find((r) => r.id === "cargo")!.rect).toEqual([
+      8, 0, 28, 11,
+    ]);
   });
 });

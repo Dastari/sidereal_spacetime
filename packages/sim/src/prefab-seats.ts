@@ -401,6 +401,14 @@ export function prefabSeats(
     ...prefabCabinSeats(doc, catalog, prefabBedEdgeSeats),
   ];
 }
+/** The edge of a bed is a place of its own beside it, `<bed>:edge-1`. */
+export const bedOf = (placementId: string) =>
+  placementId.replace(/:edge-\d+$/, "");
+/** The pose of a place in a ship: beds are lain in, their edges and all else sat on. */
+export const shipSeatPose = (row: { placementId: string; assetId: string }) =>
+  /bunk|bed/i.test(row.assetId) && bedOf(row.placementId) === row.placementId
+    ? "lie"
+    : "sit";
 /** Only the exact own bed collider is exempt for seat transitions. Other geometry stays solid. */
 export function prefabBedTransitionFrame(
   frame: DeckCollisionFrame,

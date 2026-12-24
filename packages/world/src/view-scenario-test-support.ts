@@ -284,6 +284,11 @@ export function playViewScenario(check: (moment: ScenarioMoment) => void) {
     });
   });
   step("medkit and dropped item", 2);
+  push("owner", 0, 1);
+  push("guest", 0, -1);
+  step("walking near a dropped item", 2);
+  push("owner", 0, 0);
+  push("guest", 0, 0);
   operator("guest is hurt", (ctx) => void damageCharacter(ctx, ids.guest, 20));
   operator("guest dies", (ctx) => void damageCharacter(ctx, ids.guest, 500));
   step("guest lies dead", 2);

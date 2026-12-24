@@ -123,9 +123,7 @@ function collect<T>(rows: Iterable<T>, limit: number): T[] | undefined {
 /** Current owner review policy retains its existing workspace instance.spawn
  * grant. Crew access additionally needs BOTH accepted entry and inventory grant.
  * There is deliberately no reducer here that fabricates crew visits. */
-export function resolveCargoAccess(
-  reader: CargoAccessReader,
-): InventoryActorAccess | ScopedInventoryRejection {
+function resolveCargoRight(reader: CargoAccessReader) {
   const actor = reader.actor();
   if (
     !actor?.admitted ||
@@ -188,6 +186,30 @@ export function resolveCargoAccess(
       "grant-denied",
       "Current review or accepted crew access required",
     );
+  return { actor, visit, instance, gameOwned, stationVisit, grant };
+}
+/** Which crates of the viewer's deck they may look into once they stand beside one, or undefined
+ * for none. Does not read the position, so a view on it does not run at every step. */
+export function inspectableCargo(
+  reader: CargoInventoryReader,
+): ((rootContainerId: string) => boolean) | undefined {
+  const right = resolveCargoRight(reader);
+  if ("ok" in right) return;
+  const { actor, visit } = right;
+  return (containerId) =>
+    reader.stationContainerInspectCheck?.({
+      containerId,
+      actorId: actor.id,
+      visit,
+    }) !== false;
+}
+/** The right to the cargo, and a body that stands where it can use it. */
+export function resolveCargoAccess(
+  reader: CargoAccessReader,
+): InventoryActorAccess | ScopedInventoryRejection {
+  const right = resolveCargoRight(reader);
+  if ("ok" in right) return right;
+  const { actor, visit, instance, gameOwned, stationVisit, grant } = right;
   if (!actor.supportedStanding)
     return reject("unsupported-pose", "Supported standing pose required");
   const geometry = reader.geometry(instance.id, visit.deckId);

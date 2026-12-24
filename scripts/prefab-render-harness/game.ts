@@ -140,9 +140,7 @@ async function main() {
   // exterior projections. These accepted-shaped rows never connect to a DB.
   const fleetSize = Math.max(1, Math.min(140, Number(q.get("fleet")) || 1));
   const fleetIds = [
-    "fed.s.wren-fleet",
     "fed.s.petrel-fleet",
-    "fed.m.wayfarer-fleet",
     "fed.m.heron-fleet",
     "fed.l.kestrel-fleet",
     "fed.l.albatross-fleet",

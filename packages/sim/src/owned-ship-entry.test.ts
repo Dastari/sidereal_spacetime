@@ -23,7 +23,7 @@ function facts(): GameShipAccessFacts {
       ownerId: "owner",
       revision: 2n,
       blueprintSha256: "pin",
-      blueprintId: "trusted-prefab:fed.s.wren-fleet:r1",
+      blueprintId: "trusted-prefab:fed.s.petrel-fleet:r1",
     },
     deck: { id: "deck", instanceId: "target" },
     motion: { shipId: "target", systemId: "system" },

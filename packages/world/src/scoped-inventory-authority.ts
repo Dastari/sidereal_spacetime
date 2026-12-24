@@ -71,6 +71,7 @@ import { itemDefinitions } from "./item-definitions";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { requireGame } from "./auth";
 import { beforeCrateChange } from "./factory-lines";
+import { besideSeat } from "./seat-reach";
 import { rackContents, rackInReach, settleRacks } from "./station-racks";
 import { stationCargo } from "./station-visit";
 
@@ -192,6 +193,14 @@ export function readCargoBase(
   let found: { cargo: ReturnType<typeof stationCargo> } | undefined;
   const onStation = () =>
     (found ??= { cargo: stationCargo(ctx, actorFor(ctx)) }).cargo;
+  /** The free floor beside the seat of somebody who sits on a station. From there
+   * the rules for goods are the same; only racks are in reach of an arm. */
+  let floor: { beside?: { x: number; y: number } } | undefined;
+  const beside = () =>
+    // The small databases of some tests have no people.
+    (floor ??= {
+      beside: ctx.db.character ? besideSeat(ctx, onStation()) : undefined,
+    }).beside;
   const geometry = (instanceId: string, deckId: string) => {
     if (
       onStation()?.visit.instanceId === instanceId &&
@@ -239,7 +248,13 @@ export function readCargoBase(
       isRackContainer(id) &&
       onStation() &&
       rackInReach(ctx, onStation()!.place, id)
-        ? onStation()!.place
+        ? {
+            ...(beside() ?? {
+              x: onStation()!.place.x,
+              y: onStation()!.place.y,
+            }),
+            elevationM: onStation()!.place.elevationM,
+          }
         : undefined;
     const scope = row.parentItemId
       ? undefined
@@ -263,7 +278,9 @@ export function readCargoBase(
       ...row,
       revision: effectivePlacedCargoRevision(id, m.revision),
       lifecycle:
-        m.lifecycle === "active" && !crateInStationBeam(ctx.db, id)
+        m.lifecycle === "active" &&
+        !crateInStationBeam(ctx.db, id) &&
+        (at || scope?.kind !== "instance" || !beside())
           ? "active"
           : "removed",
       scope,
@@ -277,22 +294,29 @@ export function readCargoBase(
       const a = actorFor(ctx);
       if (!a) return;
       const visit =
-          onStation()?.visit ??
-          ctx.db.constructionLocation.characterId.find(a.id),
-        g = visit && geometry(visit.instanceId, visit.deckId);
+        onStation()?.visit ??
+        ctx.db.constructionLocation.characterId.find(a.id);
       return {
         id: a.id,
         principal: a.owner.toHexString(),
         admitted: true,
         connected: a.connected,
         shipId: a.shipId,
-        localX: a.localX,
-        localY: a.localY,
-        supportedHeightM: g?.supportHeightAt(a.localX, a.localY) ?? NaN,
+        // Read on use: a rule that needs no position must not run at every step.
+        get localX() {
+          return beside()?.x ?? a.localX;
+        },
+        get localY() {
+          return beside()?.y ?? a.localY;
+        },
+        get supportedHeightM() {
+          const g = visit && geometry(visit.instanceId, visit.deckId);
+          return g?.supportHeightAt(a.localX, a.localY) ?? NaN;
+        },
         supportedStanding:
           !ctx.db.constructionTraversal.characterId.find(a.id) &&
           !ctx.db.constructionStairWalk.characterId.find(a.id) &&
-          !ctx.db.couchSeat.characterId.find(a.id) &&
+          (!ctx.db.couchSeat.characterId.find(a.id) || !!beside()) &&
           ctx.db.station.shipId.find(a.shipId)?.occupantId !== a.id,
       };
     },
