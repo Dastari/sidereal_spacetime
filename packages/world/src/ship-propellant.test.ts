@@ -1,0 +1,158 @@
+import { expect, test } from "vitest";
+import * as worldModule from "./index";
+import {
+  createWorldTestContext,
+  type TestSession,
+} from "./module-test-harness";
+import { FED_BASTION_PIN } from "./prefab-ship-pins";
+import { saveFuel, tanksOf } from "./ship-running";
+
+function setup() {
+  const world = createWorldTestContext();
+  world.configureStarterPrefab(FED_BASTION_PIN);
+  const owner = world.connectDevPlayer("pilot");
+  const { characterId, shipId } = world.enterPlayer(owner, "Pilot");
+  const as = (
+    session: TestSession,
+    name: keyof typeof worldModule,
+    args: object,
+  ) =>
+    world.harness.withReducerTx(session.auth, (ctx) => {
+      (worldModule[name] as any)(ctx, args);
+    });
+  as(owner, "claimStarterKit", {});
+  // Step once so ship_propellant tanks are initialized.
+  world.stepWorldTicks(2);
+  const db = () => world.harness.db;
+  const revision = () =>
+    db().inventoryState.characterId.find(characterId)!.revision;
+  const fuelCanister = () => {
+    const item = [...db().inventoryItem.by_character.filter(characterId)].find(
+      (i) => i.definitionId === "resource-canister",
+    )!;
+    return [...db().inventoryContainer.iter()].find(
+      (c) => c.parentItemId === item.id,
+    )!;
+  };
+  return { world, owner, characterId, shipId, as, db, revision, fuelCanister };
+}
+
+test("a player aboard their ship pours fuel from a carried fuel canister into a drained tank", () => {
+  const { world, owner, shipId, as, db, revision, fuelCanister } = setup();
+  const tanks = tanksOf(db() as any, shipId);
+  expect(tanks.length).toBeGreaterThan(0);
+  const tank = tanks[0]!;
+  // Drain 10 L from the tank.
+  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+    saveFuel(
+      ctx.db as any,
+      shipId,
+      tanks.map((t) =>
+        t.id === tank.id ? { ...t, remainingL: t.capacityL - 10 } : t,
+      ),
+    );
+  });
+  const canBefore = fuelCanister();
+  expect(canBefore.liquidType).toBe("fuel");
+  expect(canBefore.amountLitres).toBeGreaterThan(0);
+
+  const op = {
+    containerId: canBefore.id,
+    tankId: tank.id,
+    litres: 5,
+    expectedRevision: revision(),
+    operationId: "refuel-1",
+  };
+  as(owner, "refuelShipFromCanister", op);
+  const canAfter = fuelCanister();
+  const tankAfter = tanksOf(db() as any, shipId).find((t) => t.id === tank.id)!;
+  expect(canAfter.amountLitres).toBeCloseTo(0, 6);
+  expect(tankAfter.remainingL).toBeCloseTo(
+    tank.capacityL - 10 + canBefore.amountLitres,
+    6,
+  );
+
+  // Replaying the exact same operationId is a no-op.
+  as(owner, "refuelShipFromCanister", op);
+  expect(
+    tanksOf(db() as any, shipId).find((t) => t.id === tank.id)!.remainingL,
+  ).toBeCloseTo(tankAfter.remainingL, 6);
+
+  // Refuses empty canister.
+  expect(() =>
+    as(owner, "refuelShipFromCanister", {
+      containerId: canAfter.id,
+      tankId: tank.id,
+      litres: 1,
+      expectedRevision: revision(),
+      operationId: "refuel-empty",
+    }),
+  ).toThrow("Fuel canister is empty");
+});
+
+test("refuelShipFromCanister refuses full tanks, destroyed tanks, non-fuel containers, and strangers", () => {
+  const { world, owner, shipId, as, db, revision, fuelCanister } = setup();
+  const can = fuelCanister();
+  const tank = tanksOf(db() as any, shipId)[0]!;
+
+  // Tank starts full -> refused.
+  expect(() =>
+    as(owner, "refuelShipFromCanister", {
+      containerId: can.id,
+      tankId: tank.id,
+      litres: 1,
+      expectedRevision: revision(),
+      operationId: "refuel-full",
+    }),
+  ).toThrow("Fuel tank is already full");
+
+  // Non-fuel grid container -> refused.
+  const grid = [...db().inventoryContainer.iter()].find(
+    (c) =>
+      c.characterId === db().character.iter().next().value!.id &&
+      c.kind === "grid",
+  )!;
+  expect(() =>
+    as(owner, "refuelShipFromCanister", {
+      containerId: grid.id,
+      tankId: tank.id,
+      litres: 1,
+      expectedRevision: revision(),
+      operationId: "refuel-grid",
+    }),
+  ).toThrow("A fuel canister is required");
+
+  // Destroyed tank -> refused even when drained.
+  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+    saveFuel(
+      ctx.db as any,
+      shipId,
+      tanksOf(ctx.db as any, shipId).map((t) =>
+        t.id === tank.id ? { ...t, remainingL: t.capacityL - 10 } : t,
+      ),
+    );
+    const dev = ctx.db.shipPowerDevice.id.find(tank.id)!;
+    ctx.db.shipComponentDamage.insert({
+      id: `${shipId}|${dev.mountId}`,
+      shipId,
+      objectId: dev.mountId,
+      componentId: tank.id,
+      catalog: "ship-components-v1@4",
+      hp: 0,
+      maxHp: 100,
+      state: "destroyed",
+      performance: 0,
+      revision: 1n,
+      updatedMicros: 1n,
+    });
+  });
+  expect(() =>
+    as(owner, "refuelShipFromCanister", {
+      containerId: can.id,
+      tankId: tank.id,
+      litres: 1,
+      expectedRevision: revision(),
+      operationId: "refuel-dead-tank",
+    }),
+  ).toThrow("Fuel tank is destroyed");
+});

@@ -7,13 +7,16 @@ import {
 } from "./ship-systems";
 
 function makeSampleState(
-  initialTab: "Hull" | "Mounts",
+  initialTab: "Hull" | "Mounts" | undefined,
   frame: () => Rect,
   invalidate: () => void,
 ) {
   let integrityA = 0.45;
   let integrityB = 0.2;
   let patchKits = 3;
+  let fuelRemainingL = 42;
+  const fuelCapacityL = 100;
+  let canisterFuelL = 20;
   let frameInstalled = true;
   let socketedItemId: string | undefined;
   let socketedName: string | undefined;
@@ -23,15 +26,15 @@ function makeSampleState(
     ...(integrityA < 1
       ? [
           {
-            id: "hull:ship-1:0:12:4:16",
+            id: "hull:bridge-port",
             group: "Hull" as const,
-            name: "Hull Deck 1 (0.8, 0.3)",
-            status: `${Math.round(integrityA * 100)}% integrity · 1.8 m`,
-            details: ["Cell 0:12:4:16 at (0.78, 0.28, 1.03) m"],
+            name: "Hull at the bridge, port side",
+            status: "1.8 m",
+            details: [],
             links: [],
             ports: [],
             hullRepair: {
-              spotId: "ship-1:0:12:4:16",
+              spotId: "bridge-port",
               deckIndex: 0,
               integrity: integrityA,
               distanceM: 1.8,
@@ -49,15 +52,15 @@ function makeSampleState(
     ...(integrityB < 1
       ? [
           {
-            id: "hull:ship-1:0:84:12:16",
+            id: "hull:engine-starboard",
             group: "Hull" as const,
-            name: "Hull Deck 1 (5.3, 0.8)",
-            status: `${Math.round(integrityB * 100)}% integrity · 6.4 m`,
-            details: ["Cell 0:84:12:16 at (5.28, 0.78, 1.03) m"],
+            name: "Hull at the engine room, starboard side",
+            status: "6.4 m",
+            details: [],
             links: [],
             ports: [],
             hullRepair: {
-              spotId: "ship-1:0:84:12:16",
+              spotId: "engine-starboard",
               deckIndex: 0,
               integrity: integrityB,
               distanceM: 6.4,
@@ -76,15 +79,16 @@ function makeSampleState(
       status: socketedItemId
         ? `Fitted · ${socketedName}`
         : frameInstalled
-          ? "Empty frame · interior.sm"
+          ? "Empty frame"
           : "No frame installed",
       details: ["Interior utility mount on Deck 1"],
       links: ["Main power bus"],
-      ports: ["power.in", "power.out"],
+      ports: ["Power · in", "Power · out"],
       mountFit: {
         mountId: "aux-bat-1",
         deckId: "deck-1",
         frameKind: "interior.sm",
+        frameLabel: "Small interior mount",
         frameInstalled,
         socketedItemId,
         socketedName,
@@ -99,8 +103,7 @@ function makeSampleState(
             itemId: "part-drive-lg",
             name: "Large Main Drive",
             compatible: false,
-            refusal:
-              "Component size lg exceeds frame 'interior.sm' capacity (sm)",
+            refusal: "Too large for a small interior mount.",
           },
         ],
       },
@@ -120,6 +123,24 @@ function makeSampleState(
     ],
     issues: [],
     engines: [],
+    fuel: {
+      shipId: "ship-1",
+      remainingL: fuelRemainingL,
+      capacityL: fuelCapacityL,
+      hasTank: true,
+      tankDestroyed: false,
+      canRefuel: true,
+      canister:
+        canisterFuelL > 0
+          ? {
+              containerId: "canister-1",
+              amountLitres: canisterFuelL,
+              capacityLitres: 20,
+            }
+          : undefined,
+      canisterFuelL,
+      canisterCount: 1,
+    },
     canInspect: false,
     directoryKey: "sample-ship",
     directory: directory(),
@@ -135,11 +156,11 @@ function makeSampleState(
         error = "";
         if (patchKits < 1) {
           error = "No patch kit in your bag or aboard";
-        } else if (spotId === "ship-1:0:12:4:16") {
+        } else if (spotId === "bridge-port") {
           patchKits -= 1;
           integrityA = Math.min(1, integrityA + amount);
-        } else if (spotId === "ship-1:0:84:12:16") {
-          error = "Move within 4.0 m of the damaged hull voxel";
+        } else if (spotId === "engine-starboard") {
+          error = "Move within 4.0 m of this damaged hull spot";
         }
         invalidate();
       },
@@ -154,13 +175,24 @@ function makeSampleState(
           socketedName = "Compact Capacitor Cell";
           error = "";
         } else {
-          error = "Component size lg exceeds frame capacity (sm)";
+          error = "Too large for a small interior mount.";
         }
         invalidate();
       },
       unsocketPart: () => {
         socketedItemId = undefined;
         socketedName = undefined;
+        error = "";
+        invalidate();
+      },
+      refuel: (_containerId, litres) => {
+        const poured = Math.min(
+          litres,
+          canisterFuelL,
+          fuelCapacityL - fuelRemainingL,
+        );
+        canisterFuelL = Math.max(0, canisterFuelL - poured);
+        fuelRemainingL = Math.min(fuelCapacityL, fuelRemainingL + poured);
         error = "";
         invalidate();
       },
@@ -171,7 +203,11 @@ function makeSampleState(
   return view;
 }
 
-const page = (id: string, title: string, tab: "Hull" | "Mounts"): KitPage => ({
+const page = (
+  id: string,
+  title: string,
+  tab: "Hull" | "Mounts" | undefined,
+): KitPage => ({
   id,
   title,
   create(ui) {
@@ -196,6 +232,7 @@ const page = (id: string, title: string, tab: "Hull" | "Mounts"): KitPage => ({
 });
 
 export const pages: readonly KitPage[] = [
+  page("fuel", "Ship refuelling", undefined),
   page("hull", "Hand hull repair", "Hull"),
   page("mounts", "Fit ship parts", "Mounts"),
 ];

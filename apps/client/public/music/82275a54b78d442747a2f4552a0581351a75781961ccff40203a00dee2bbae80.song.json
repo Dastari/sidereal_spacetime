@@ -1,0 +1,78 @@
+{
+  "name": "03-theme-development-v01",
+  "bpm": 82.85714285714286,
+  "stepsPerBeat": 96,
+  "beatsPerBar": 4,
+  "loopBars": 29,
+  "swing": 0,
+  "masterGainDb": 0,
+  "channels": [],
+  "patterns": {},
+  "sections": [
+    {
+      "name": "performance",
+      "entry": 0,
+      "exit": 29,
+      "repeat": true
+    }
+  ],
+  "recording": [
+    {
+      "name": "Performance",
+      "floor": 1,
+      "quantize": "beat",
+      "fadeBeats": 1,
+      "gain": 0.5352785,
+      "clips": [
+        {
+          "file": "439c3d8be7079832a8589c60efe6459865d9b97bcebd14b7dd62081500fe425f.opus",
+          "step": 0,
+          "frames": 556138,
+          "offset": 0.0
+        },
+        {
+          "file": "0e76f3dc222da8618b3b6fbb109afd49a8f406c58fd065d7de5772fe0e06cb9e.opus",
+          "step": 1536,
+          "frames": 556138,
+          "offset": 0.12
+        },
+        {
+          "file": "041a0014c992d71e41ec27fe0a6e52e0e63e798bbf3b988d1b8df09416f1d049.opus",
+          "step": 3072,
+          "frames": 556138,
+          "offset": 0.12
+        },
+        {
+          "file": "f6fc8b94e2b90f57d1ea8a34792661999406f94f8e85e65db5e1494373a76dd0.opus",
+          "step": 4608,
+          "frames": 556138,
+          "offset": 0.12
+        },
+        {
+          "file": "6e7a4d8afac7b1850e579f142c5c83459569038440e3c77b609ebbe4e6461d61.opus",
+          "step": 6144,
+          "frames": 556138,
+          "offset": 0.12
+        },
+        {
+          "file": "bb9afeac1b24c0791049495d4aa31c45d976bd996bb568d1c266aafd014a18a7.opus",
+          "step": 7680,
+          "frames": 556138,
+          "offset": 0.12
+        },
+        {
+          "file": "2b141e9ce555bdaf69fbb429f151e376d5132927de87243da00dac61157ebafe.opus",
+          "step": 9216,
+          "frames": 556138,
+          "offset": 0.12
+        },
+        {
+          "file": "7f737ee8f068aee45d6049c2240d73bd5e42d2f7c58f5edf345322c91f37a84e.opus",
+          "step": 10752,
+          "frames": 139034,
+          "offset": 0.12
+        }
+      ]
+    }
+  ]
+}

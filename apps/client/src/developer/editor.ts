@@ -483,6 +483,61 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
         priority: 2,
         action: () => copy(kind, id),
       },
+      ...(kind === "ship"
+        ? [
+            {
+              kind: "menu" as const,
+              id: "jump-drive",
+              label: "Jump drive",
+              icon: iconPainter("wrench"),
+              priority: 2,
+              entries: [
+                {
+                  id: "jump-drive-large",
+                  label: "Fit with large tank (280 l)",
+                  action: () =>
+                    void begin(
+                      {
+                        do: "jump-drive",
+                        id,
+                        installed: true,
+                        tank: "large",
+                        fuelL: 280,
+                      },
+                      `Fit tester jump drive on ${at.name}?`,
+                      "Fit drive",
+                    ),
+                },
+                {
+                  id: "jump-drive-medium",
+                  label: "Fit with medium tank (140 l)",
+                  action: () =>
+                    void begin(
+                      {
+                        do: "jump-drive",
+                        id,
+                        installed: true,
+                        tank: "medium",
+                        fuelL: 140,
+                      },
+                      `Fit tester jump drive on ${at.name}?`,
+                      "Fit drive",
+                    ),
+                },
+                {
+                  id: "jump-drive-remove",
+                  label: "Remove jump drive",
+                  action: () =>
+                    void begin(
+                      { do: "jump-drive", id, installed: false },
+                      `Remove jump drive from ${at.name}?`,
+                      "Remove drive",
+                    ),
+                },
+              ],
+            },
+          ]
+        : []),
       ...(kind === "station"
         ? [
             {

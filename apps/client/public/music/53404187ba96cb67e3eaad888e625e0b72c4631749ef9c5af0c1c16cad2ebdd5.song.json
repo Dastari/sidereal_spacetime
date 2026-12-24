@@ -1,0 +1,60 @@
+{
+  "name": "23-close-v01",
+  "bpm": 80.0,
+  "stepsPerBeat": 96,
+  "beatsPerBar": 4,
+  "loopBars": 20,
+  "swing": 0,
+  "masterGainDb": 0,
+  "channels": [],
+  "patterns": {},
+  "sections": [
+    {
+      "name": "performance",
+      "entry": 0,
+      "exit": 20,
+      "repeat": true
+    }
+  ],
+  "recording": [
+    {
+      "name": "Performance",
+      "floor": 1,
+      "quantize": "beat",
+      "fadeBeats": 1,
+      "gain": 0.6184294,
+      "clips": [
+        {
+          "file": "76dffa79a26e14a7d0e36a9bee2f4b54dad7a59164278f8f44a10d7db3446a70.opus",
+          "step": 0,
+          "frames": 576000,
+          "offset": 0.0
+        },
+        {
+          "file": "f38f03d13389a77c16861ff3f89205fad15ecbbba9e4c643673dcd29f85beaab.opus",
+          "step": 1536,
+          "frames": 576000,
+          "offset": 0.12
+        },
+        {
+          "file": "807be4dbf4bf8583224feb44251904a9e750974d8605fae2fb1713e8a01afa1c.opus",
+          "step": 3072,
+          "frames": 576000,
+          "offset": 0.12
+        },
+        {
+          "file": "7796a4352644f6d9ea2ca39bddd5b9c416c60aa6c9bfcc78c63f57b1772611cf.opus",
+          "step": 4608,
+          "frames": 576000,
+          "offset": 0.12
+        },
+        {
+          "file": "0400c62b590c09e6ff8d99ceb81de3c582cdbf28f90ee3c008e512270d538eaa.opus",
+          "step": 6144,
+          "frames": 576000,
+          "offset": 0.12
+        }
+      ]
+    }
+  ]
+}

@@ -1,25 +1,8 @@
 import { inventoryMetadataTestTables } from "./scoped-inventory-test-support";
 import { expect, test, vi } from "vitest";
-vi.mock("spacetimedb/server", () => ({
-  SenderError: class extends Error {},
-  table: () => ({}),
-  t: new Proxy(
-    {},
-    {
-      get: () => () => ({
-        primaryKey() {
-          return this;
-        },
-        unique() {
-          return this;
-        },
-        default() {
-          return this;
-        },
-      }),
-    },
-  ),
-}));
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 import { seedStorage } from "./inventory";
 import { LAB_STORAGE_FIXTURES } from "../../content/src/storage-fixtures";
 test("fixture migration retains the original container and creates only empty stable links once", () => {

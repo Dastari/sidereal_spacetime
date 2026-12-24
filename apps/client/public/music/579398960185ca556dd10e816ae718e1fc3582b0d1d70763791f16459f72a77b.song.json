@@ -1,0 +1,54 @@
+{
+  "name": "11-scifi-b-pulse-v01",
+  "bpm": 72.0,
+  "stepsPerBeat": 96,
+  "beatsPerBar": 4,
+  "loopBars": 15,
+  "swing": 0,
+  "masterGainDb": 0,
+  "channels": [],
+  "patterns": {},
+  "sections": [
+    {
+      "name": "performance",
+      "entry": 0,
+      "exit": 15,
+      "repeat": true
+    }
+  ],
+  "recording": [
+    {
+      "name": "Performance",
+      "floor": 1,
+      "quantize": "beat",
+      "fadeBeats": 1,
+      "gain": 0.362495,
+      "clips": [
+        {
+          "file": "7a1b8b725a9106a5ad3601bb30de8e8e79030eb7d4c227f4a15809dd6a53e1ba.opus",
+          "step": 0,
+          "frames": 640000,
+          "offset": 0.0
+        },
+        {
+          "file": "d077a1ac3d8ed5c61692bcb9a659244950277f1c5d2c00b74fe51f0f7f4db391.opus",
+          "step": 1536,
+          "frames": 640000,
+          "offset": 0.12
+        },
+        {
+          "file": "647d0de1d101c0a33f12f75f8caa220426615d5ead7d940eb264d5705d4d17f2.opus",
+          "step": 3072,
+          "frames": 640000,
+          "offset": 0.12
+        },
+        {
+          "file": "330dde85f93a1dfa53697d6145dff2c0a0ae6fd89b7fbc6184203ad2d03aaf14.opus",
+          "step": 4608,
+          "frames": 480000,
+          "offset": 0.12
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "name": "01-theme-piano-v01",
+  "bpm": 80.0,
+  "stepsPerBeat": 96,
+  "beatsPerBar": 4,
+  "loopBars": 12,
+  "swing": 0,
+  "masterGainDb": 0,
+  "channels": [],
+  "patterns": {},
+  "sections": [
+    {
+      "name": "performance",
+      "entry": 0,
+      "exit": 12,
+      "repeat": true
+    }
+  ],
+  "recording": [
+    {
+      "name": "Performance",
+      "floor": 1,
+      "quantize": "beat",
+      "fadeBeats": 1,
+      "gain": 0.5440823,
+      "clips": [
+        {
+          "file": "5c344979d0336670bcb6c6dad0d00fc48293f07b97afdf58ec9e8e09b1b958db.opus",
+          "step": 0,
+          "frames": 576000,
+          "offset": 0.0
+        },
+        {
+          "file": "227c1c91d4d648fb073b5a157c5da5ce07d0039f62ceaa73f44604aa50fd496e.opus",
+          "step": 1536,
+          "frames": 576000,
+          "offset": 0.12
+        },
+        {
+          "file": "c0831f7f116e38fd54ef75cc10193d2495cef3b29ffc1079eaa4b7ffe984c87a.opus",
+          "step": 3072,
+          "frames": 576000,
+          "offset": 0.12
+        }
+      ]
+    }
+  ]
+}

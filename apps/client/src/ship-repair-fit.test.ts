@@ -1,8 +1,10 @@
 import { expect, test } from "vitest";
 import type { DbConnection } from "@sidereal/net";
+import { prefabById } from "@sidereal/content/prefabs";
 import { buildShipComponentCatalog } from "@sidereal/content/ship-components-source";
 import {
   availablePatchKits,
+  describeFrameKind,
   enrichMountDirectoryEntries,
   hullDamageDirectoryEntries,
   runInstallMountFrame,
@@ -64,6 +66,17 @@ test("hullDamageDirectoryEntries checks reach + patch kit count across bag, bay,
         revision: 3n,
       },
       {
+        id: "ship-1:0:20:0:16",
+        shipId: "ship-1",
+        cellKey: "0:20:0:16",
+        deckIndex: 0,
+        vx: 20,
+        vy: 0,
+        vz: 16,
+        integrity: 0.6,
+        revision: 2n,
+      },
+      {
         id: "ship-1:0:128:0:16",
         shipId: "ship-1",
         cellKey: "0:128:0:16",
@@ -77,14 +90,22 @@ test("hullDamageDirectoryEntries checks reach + patch kit count across bag, bay,
     ],
   });
 
+  const doc = prefabById("fed.s.wren")!;
   expect(availablePatchKits(db, "ship-1")).toBe(3);
-  const entries = hullDamageDirectoryEntries(db, "ship-1");
-  expect(entries).toHaveLength(2);
+  const entries = hullDamageDirectoryEntries(db, "ship-1", doc);
+  expect(entries).toHaveLength(3);
+  // Plain-word names by nearest room + side, numbered only when two read the same.
+  expect(entries[0]?.name).toBe("Hull at the hall, starboard side 1");
+  expect(entries[1]?.name).toBe("Hull at the hall, starboard side 2");
+  expect(entries[2]?.name).toMatch(/^Hull at the .+, starboard side$/);
+  expect(entries[2]?.name).not.toMatch(/\d$/);
+  expect(entries[0]?.status).toMatch(/^\d+\.\d m$/);
+  expect(entries[0]?.details).toEqual([]);
   expect(entries[0]?.hullRepair?.inReach).toBe(true);
   expect(entries[0]?.hullRepair?.refusal).toBeUndefined();
   expect(entries[0]?.hullRepair?.materialNote).toBe("1 PATCH KIT · YOU HAVE 3");
-  expect(entries[1]?.hullRepair?.inReach).toBe(false);
-  expect(entries[1]?.hullRepair?.refusal).toMatch(/4\.0 m/);
+  expect(entries[2]?.hullRepair?.inReach).toBe(false);
+  expect(entries[2]?.hullRepair?.refusal).toMatch(/4\.0 m/);
 
   // Without any patch kits, an in-reach spot shows the exact refusal line.
   const emptyDb = makeDb({
@@ -188,6 +209,8 @@ test("mount fitting evaluates bag compatibility and calls install/socket/unsocke
     "deck-1",
     true,
   );
+  expect(enriched[0]?.mountFit?.frameLabel).toBe("Small interior mount");
+  expect(describeFrameKind("roof.turret.md")).toBe("Medium turret roof mount");
   expect(enriched[0]?.mountFit?.bagParts[0]).toMatchObject({
     itemId: "item-1",
     compatible: true,

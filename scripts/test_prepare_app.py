@@ -5,7 +5,14 @@ import re
 import tempfile
 import unittest
 
-from prepare_app import PUBLISHED_RUNTIME, ROOT, check_references, prepare
+from prepare_app import (
+    DASHBOARD_ONLY_MANIFESTS,
+    PUBLISHED_RUNTIME,
+    ROOT,
+    check_references,
+    prepare,
+    published_runtime_entries,
+)
 
 ASSET_LITERAL = re.compile(r'["\'`](/assets/[^"\'`\s]+)')
 
@@ -33,6 +40,18 @@ def seed_runtime(root: Path) -> None:
             write(root, f"assets/runtime/{entry}")
         else:
             path.mkdir(parents=True, exist_ok=True)
+    write(
+        root,
+        "packages/content/src/construction-complex-visuals.json",
+        json.dumps({"parts": [{"url": "/assets/construction/complex-preview-r000/complex-r005/part-q1.glb"}]}),
+    )
+    write(root, "assets/runtime/construction/complex-preview-r000/complex-r005/part-q1.glb")
+    write(
+        root,
+        "packages/content/src/construction-inset-visuals.json",
+        json.dumps({"parts": [{"url": "/assets/construction/inset250-r000/convex-r004/part-q1.glb"}]}),
+    )
+    write(root, "assets/runtime/construction/inset250-r000/convex-r004/part-q1.glb")
 
 
 class PrepareAppTests(unittest.TestCase):
@@ -73,6 +92,12 @@ class PrepareAppTests(unittest.TestCase):
                     for name in ("docs", "reference", "PIVOT.md", "help/stale.md"):
                         self.assertFalse((output / name).exists(), str(output / name))
                 self.assertEqual((public / "help/shipyard.md").exists(), app == "dashboard")
+                # Construction preview kits (`inset250-v1`, #759) publish with dashboard only.
+                for preview in (
+                    "assets/construction/complex-preview-r000/complex-r005/part-q1.glb",
+                    "assets/construction/inset250-r000/convex-r004/part-q1.glb",
+                ):
+                    self.assertEqual((public / preview).is_file(), app == "dashboard", f"{app}: {preview}")
             self.assertTrue((root / "docs/handoffs/private.md").exists())
             self.assertTrue((root / "reference/legacy.md").exists())
 
@@ -175,11 +200,27 @@ class PrepareAppTests(unittest.TestCase):
             self.skipTest("runtime assets not exported in this checkout")
         for entry in PUBLISHED_RUNTIME:
             self.assertTrue((runtime / entry).exists(), f"allowlisted entry missing: {entry}")
+        dashboard_entries = published_runtime_entries("dashboard", ROOT)
+        native_pins = {
+            m["path"]
+            for m in json.loads((ROOT / "assets/ci/native-inputs-r001.json").read_text())["members"]
+        }
+        for manifest_rel in DASHBOARD_ONLY_MANIFESTS:
+            self.assertTrue((ROOT / manifest_rel).is_file(), f"missing manifest: {manifest_rel}")
+        for entry in set(dashboard_entries) - set(PUBLISHED_RUNTIME):
+            self.assertTrue(
+                (runtime / entry).exists() or f"assets/runtime/{entry}" in native_pins,
+                f"dashboard manifest entry missing from runtime and native-inputs pin: {entry}",
+            )
         # The client build writes this one itself, so it is not in the published tree.
         built = re.search(r'GAME_FILES = "assets/([^"]+)"',
                           (ROOT / "scripts/game-files.ts").read_text()).group(1)
         unresolved = set()
-        for base in ("apps/client/src", "apps/dashboard/src", "packages"):
+        for base, allowed in (
+            ("apps/client/src", PUBLISHED_RUNTIME),
+            ("apps/dashboard/src", dashboard_entries),
+            ("packages", dashboard_entries),
+        ):
             for source in (ROOT / base).rglob("*.ts*"):
                 if ".test." in source.name or "node_modules" in source.parts:
                     continue
@@ -191,9 +232,9 @@ class PrepareAppTests(unittest.TestCase):
                     if relative == built:
                         continue
                     if not any(relative == e or relative.startswith(e.rstrip("/") + "/") or
-                               relative.rstrip("/") == e for e in PUBLISHED_RUNTIME):
+                               relative.rstrip("/") == e for e in allowed):
                         unresolved.add(f"{source.relative_to(ROOT)}: {url}")
-                    elif not (runtime / relative).exists():
+                    elif not (runtime / relative).exists() and f"assets/runtime/{relative}" not in native_pins:
                         unresolved.add(f"{source.relative_to(ROOT)}: {url} (missing)")
         self.assertEqual(unresolved, set())
 
@@ -207,9 +248,11 @@ class PrepareAppTests(unittest.TestCase):
             (root / "packages").symlink_to(ROOT / "packages")
             (root / "docs/public").mkdir(parents=True)
             (root / "docs/public/shipyard.md").write_text("help")
-            prepare("dashboard", root)
-            public = root / "apps/dashboard/public/assets"
+            prepare("client", root)
+            public = root / "apps/client/public/assets"
             check_references(public)
+            self.assertFalse((public / "construction/complex-preview-r000").exists())
+            self.assertFalse((public / "construction/inset250-r000").exists())
             manifest = json.loads((root / "packages/render/src/prefab-ship/orbital-kit.json").read_text())
             released = {manifest["surfaceSha256"]}
             fittings = {"access.passage", "access.seal"}

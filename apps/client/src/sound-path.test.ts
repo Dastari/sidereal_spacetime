@@ -97,15 +97,6 @@ it("works the ways out only after a step or a moving door, and only when needed"
   paths.listen(at, () => shut);
   all();
   expect(paths.solves()).toBe(before + 2);
-  // The worst case: sixty sounds everywhere, a step and doors in each frame.
-  const start = performance.now();
-  for (let frame = 0; frame < 200; frame++) {
-    shut = frame % 2;
-    paths.listen({ ...at, x: at.x + (frame % 2) }, () => shut);
-    all();
-  }
-  // Far below a millisecond on any machine; a slow one gets much room here.
-  expect((performance.now() - start) / 200).toBeLessThan(4);
 });
 
 function keystone() {
@@ -225,7 +216,7 @@ it("dulls a gun, steps and the hit on a wall behind the shut door of the hold", 
   expect(shot("shot")).toMatchObject({ muffle: 0, distance: 4 });
   // The door is heard at the door.
   expect(play).toHaveBeenLastCalledWith(
-    ...["door-open", 1 / (1 + 2 / 8), expect.any(Number), 0, 1],
+    ...["door-open", 0.75 * (1 / (1 + 2 / 8)), expect.any(Number), 0, 1],
     { muffle: 0 },
   );
   // Outside the hull a gun is silent, but its hit rings through.

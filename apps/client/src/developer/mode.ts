@@ -51,6 +51,8 @@ import { gameItemSources } from "./sources";
 import { createDeveloperEditor, type DeveloperEditCalls } from "./editor";
 import { createDeveloperFeed } from "./feed";
 import { createDeveloperFlight, type FlightKey } from "./flight";
+import { createMusicRoom } from "./music";
+import { createPeopleRoom } from "./people";
 import {
   distance,
   KIND_ICONS,
@@ -212,7 +214,7 @@ export function openDeveloperMode(host: DeveloperHost) {
     listKey = "",
     listedAt = -Infinity;
   /** Which room is open. The world stays the picture behind the others. */
-  let room: "world" | "definitions" | "systems" = "world";
+  let room: "world" | "definitions" | "systems" | "people" | "music" = "world";
   let hovered: Seen | undefined,
     seen: Seen[] = [],
     commands: readonly PaletteCommand[] = [],
@@ -226,6 +228,8 @@ export function openDeveloperMode(host: DeveloperHost) {
     // Before the end: what was typed last still goes to the server.
     definitions.close();
     maps.close();
+    people.close();
+    music.close();
     closed = true;
     clearInterval(timer);
     clearTimeout(searchTimer);
@@ -588,6 +592,32 @@ export function openDeveloperMode(host: DeveloperHost) {
           ...(room === "systems" ? maps.commands() : []),
         ]
       : []),
+    ...(people.any()
+      ? [
+          {
+            id: "people",
+            label: "Open people",
+            detail: "Station posts and staff",
+            group: "Commands",
+            icon: iconPainter("users"),
+            run: () => openRoom("people"),
+          },
+          ...(room === "people" ? people.commands() : []),
+        ]
+      : []),
+    ...(music.any()
+      ? [
+          {
+            id: "music",
+            label: "Open music",
+            detail: "Listen to any piece in the game",
+            group: "Commands",
+            icon: iconPainter("music"),
+            run: () => openRoom("music"),
+          },
+          ...(room === "music" ? music.commands() : []),
+        ]
+      : []),
     {
       id: "leave",
       label: "Back to the game",
@@ -783,18 +813,33 @@ export function openDeveloperMode(host: DeveloperHost) {
     },
     show: ({ id, at }) => goTo({ kind: "body", id, at }),
   });
+  const people = createPeopleRoom(ui, {
+    ask,
+    may: () => host.rights().includes("developer.design"),
+    choose: pickOne,
+    storage: localStorage,
+  });
+  const music = createMusicRoom(ui, {
+    may: () => host.rights().includes("developer.inspect"),
+  });
   /** The rooms that have a page of their own in place of the world. */
   const desk = () =>
     room === "definitions"
       ? definitions
       : room === "systems"
         ? maps
-        : undefined;
+        : room === "people"
+          ? people
+          : room === "music"
+            ? music
+            : undefined;
   const openRoom = (next: string) => {
     if (
       next === room ||
       (next === "definitions" && !definitions.any()) ||
-      (next === "systems" && !maps.any())
+      (next === "systems" && !maps.any()) ||
+      (next === "people" && !people.any()) ||
+      (next === "music" && !music.any())
     )
       return;
     desk()?.rest();
@@ -964,6 +1009,24 @@ export function openDeveloperMode(host: DeveloperHost) {
             },
           ]
         : []),
+      ...(people.any()
+        ? [
+            {
+              id: "people",
+              label: "People",
+              icon: iconPainter("users"),
+            },
+          ]
+        : []),
+      ...(music.any()
+        ? [
+            {
+              id: "music",
+              label: "Music",
+              icon: iconPainter("music"),
+            },
+          ]
+        : []),
     ],
     workspace: room,
     openWorkspace: openRoom,
@@ -975,13 +1038,17 @@ export function openDeveloperMode(host: DeveloperHost) {
         }
       : room === "systems"
         ? { ...maps.badge(), history: maps.steps() }
-        : {
-            world: { label: "LIVE WORLD", tone: "danger" },
-            access: editor
-              ? "You can look and change"
-              : "You can look, not change",
-            history: editor?.steps(),
-          }),
+        : room === "people"
+          ? { ...people.badge(), history: people.steps() }
+          : room === "music"
+            ? { ...music.badge(), history: music.steps() }
+            : {
+                world: { label: "LIVE WORLD", tone: "danger" },
+                access: editor
+                  ? "You can look and change"
+                  : "You can look, not change",
+                history: editor?.steps(),
+              }),
     search: openSearch,
     leave: () => close(),
   });

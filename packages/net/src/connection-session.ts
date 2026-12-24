@@ -9,6 +9,8 @@ export type GameAuthentication = {
   onAuthExpired?: (reason: string) => void;
 };
 export type ConnectionStatus = "connecting" | "ready" | "offline";
+/** How long an active connection may stay in SDK "connecting" before opening a fresh socket (#574). */
+export const RECONNECT_STALL_MS = 20_000;
 export type ConnectionStatusOptions = {
   /** Terminal auth/identity failure: stop retrying until fresh credentials arrive. */
   terminal?: boolean;
@@ -44,10 +46,16 @@ export function createConnectionSession<T extends { disconnect(): void }>(
   let retryDelay = 1_000;
   let generation = 0,
     retryTimer: ReturnType<typeof setTimeout> | undefined,
-    timeout: ReturnType<typeof setTimeout> | undefined;
+    timeout: ReturnType<typeof setTimeout> | undefined,
+    reconnectTimeout: ReturnType<typeof setTimeout> | undefined;
+  const clearReconnectTimeout = () => {
+    clearTimeout(reconnectTimeout);
+    reconnectTimeout = undefined;
+  };
   const clearTimers = () => {
     clearTimeout(retryTimer);
     clearTimeout(timeout);
+    clearReconnectTimeout();
   };
   const schedule = (delay: number) => {
     clearTimeout(retryTimer);
@@ -84,6 +92,7 @@ export function createConnectionSession<T extends { disconnect(): void }>(
         if (disposed || (run !== generation && candidate !== current)) return;
         if (state === "ready" && pending === candidate) {
           clearTimeout(timeout);
+          clearReconnectTimeout();
           pending = undefined;
           const old = current;
           current = candidate;
@@ -94,6 +103,7 @@ export function createConnectionSession<T extends { disconnect(): void }>(
           old?.disconnect();
         } else if (candidate === current) {
           if (state === "offline") {
+            clearReconnectTimeout();
             if (options?.terminal) {
               terminate(error);
             } else {
@@ -103,11 +113,23 @@ export function createConnectionSession<T extends { disconnect(): void }>(
               if (!pending) schedule(0);
             }
           } else if (state === "ready") {
+            clearReconnectTimeout();
             retryDelay = 1_000;
             onStatus("ready");
             onChange();
           } else {
             onStatus(state, error);
+            if (!reconnectTimeout && !pending && !disposed) {
+              reconnectTimeout = setTimeout(() => {
+                reconnectTimeout = undefined;
+                if (disposed || current !== candidate || pending) return;
+                onStatus(
+                  "connecting",
+                  "Reconnection timed out; opening a fresh connection…",
+                );
+                replace();
+              }, RECONNECT_STALL_MS);
+            }
           }
         } else if (state === "offline" && pending === candidate) {
           clearTimeout(timeout);

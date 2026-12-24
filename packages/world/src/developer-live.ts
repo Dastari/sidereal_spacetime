@@ -101,6 +101,7 @@ import {
   stationKnownTo,
   writeStation,
 } from "./station-plan-host";
+import { applyShipJumpDriveConfig } from "./jump-drive";
 import { stationStructureFor } from "./station-plans";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -138,6 +139,13 @@ type Effect =
       id: string;
       /** The things that changed: the revision they had, the one they got, and which they are. */
       moved: [from: number, to: number, items: string[]][];
+    }
+  | {
+      did: "jump-drive";
+      id: string;
+      before:
+        | { installed: true; tank: "medium" | "large"; fuelL: number }
+        | { installed: false };
     };
 interface Work {
   readonly ctx: Context;
@@ -978,6 +986,44 @@ function rename(w: Work, kind: VesselKind, id: string, name: string): Effect {
   w.basis.push(id, ship.name);
   return { did: "named", id, before: ship.name };
 }
+function configureJumpDrive(
+  w: Work,
+  id: string,
+  installed: boolean,
+  tank?: "medium" | "large",
+  fuelL?: number,
+): Effect {
+  const { ctx } = w,
+    name = shipName(ctx.db, id),
+    { before, after } = applyShipJumpDriveConfig(ctx, {
+      shipId: id,
+      installed,
+      tankSize: tank,
+      fuelL,
+    });
+  w.basis.push(
+    id,
+    before ? [before.installed, before.tankSize, before.fuelL] : null,
+  );
+  if (after) {
+    w.lines.push(
+      `${name} has a tester jump drive (${after.tankSize} tank, ${Math.round(after.fuelL)}/${after.tankCapacityL} l quantum fuel)`,
+    );
+  } else {
+    w.lines.push(`Removed the tester jump drive from ${name}`);
+  }
+  return {
+    did: "jump-drive",
+    id,
+    before: before?.installed
+      ? {
+          installed: true,
+          tank: before.tankSize === "medium" ? "medium" : "large",
+          fuelL: before.fuelL,
+        }
+      : { installed: false },
+  };
+}
 function undo(w: Work, operationId: string): Effect {
   const { effect } = receiptOf(w.ctx.db, operationId);
   if (takenBack(w.ctx.db).has(operationId))
@@ -1013,6 +1059,16 @@ function undo(w: Work, operationId: string): Effect {
       );
       return revise(w, effect.kind, effect.id, (item) => had.get(item), true);
     }
+    case "jump-drive":
+      return effect.before.installed
+        ? configureJumpDrive(
+            w,
+            effect.id,
+            true,
+            effect.before.tank,
+            effect.before.fuelL,
+          )
+        : configureJumpDrive(w, effect.id, false);
   }
 }
 function copy(w: Work, change: DeveloperChange & { do: "copy" }): Effect {
@@ -1077,6 +1133,14 @@ function perform(w: Work, change: DeveloperChange): Effect {
         : removeStation(w, change.id);
     case "revise":
       return revise(w, change.kind, change.id, () => ({ to: change.revision }));
+    case "jump-drive":
+      return configureJumpDrive(
+        w,
+        change.id,
+        change.installed,
+        change.tank,
+        change.fuelL,
+      );
     case "map":
       return {
         did: "charted",
@@ -1222,6 +1286,7 @@ const KIND_OF: Readonly<Record<string, string>> = {
   swapped: "ship",
   named: "ship",
   edited: "station",
+  "jump-drive": "ship",
   charted: "system",
 };
 /** Designs that can be put into the world now. */

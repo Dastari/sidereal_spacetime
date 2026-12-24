@@ -53,6 +53,7 @@ import {
   type ShopView,
   tileNavigation,
 } from "./shop-parts";
+import type { HullPlanId } from "@sidereal/sim/hull-plans";
 import { drawShopHullPlans } from "./shop-hull-plans";
 import { drawShopJobs } from "./shop-jobs";
 import { drawShopTrade, stockNotes } from "./shop-trade";
@@ -170,7 +171,11 @@ export function createShopWindow(
     /** The job that is about to be given up. */
     dropping = "",
     /** On a narrow screen: the details have been opened over the shelf. */
-    opened = !!start.definitionId;
+    opened = !!start.definitionId,
+    /** Selected crafted material for hull plan trial delivery (#987). */
+    trialDefId = "",
+    /** Selected target hull plan per berthed ship (#987). */
+    resizeChoice: Record<string, HullPlanId> = {};
 
   const pick = (good: ShopGood) => {
     if (chosen !== good.definition.id) {
@@ -629,7 +634,19 @@ export function createShopWindow(
         h: drawShopHullPlans(ui, { ...page, h: 0 }, plans, {
           block: !view.connected ? "Offline" : view.closed,
           pending: view.pending,
+          selectedTrialDef: trialDefId,
+          onSelectTrialDef: (defId) => {
+            trialDefId = defId;
+            ui.invalidate();
+          },
+          selectedResize: resizeChoice,
+          onSelectResize: (shipId, plan) => {
+            resizeChoice = { ...resizeChoice, [shipId]: plan };
+            ui.invalidate();
+          },
           claim: actions.hullPlans?.claim,
+          deliverTrial: actions.hullPlans?.deliverTrial,
+          resizeShip: actions.hullPlans?.resizeShip,
         }),
       }));
       return;

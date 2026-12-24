@@ -4,6 +4,7 @@
  */
 import type { PropertyGroup } from "@sidereal/canvas-ui/kit";
 import { CELESTIAL_ASSETS } from "@sidereal/content/celestial-assets";
+import { GATE_LOOKS } from "@sidereal/content/jump-gates";
 import {
   MAP_BACKGROUNDS,
   MAP_RESOURCES,
@@ -25,6 +26,8 @@ export type Doc = SystemMapDocument;
 export type Body = SystemItem<"bodies">;
 export type Field = SystemItem<"fields">;
 export type Zone = SystemItem<"zones">;
+export type Gate = SystemItem<"gates">;
+export type Depot = SystemItem<"depots">;
 type Place = { readonly x: number; readonly y: number };
 type Fields = PropertyGroup["fields"];
 /** Changes a copy of the map. */
@@ -159,6 +162,14 @@ export function systemGroups(d: Doc, edit: Edit | undefined): PropertyGroup[] {
         {
           ...{ id: "rocks", kind: "fact", label: "Asteroids" },
           value: `${d.fields.reduce((n, f) => n + fieldCount(f), 0)} of ${MAP_LIMITS.asteroids}`,
+        },
+        {
+          ...{ id: "gates", kind: "fact", label: "Jump gates" },
+          value: `${d.gates?.length ?? 0} of ${MAP_LIMITS.gates}`,
+        },
+        {
+          ...{ id: "depots", kind: "fact", label: "Service depots" },
+          value: `${d.depots?.length ?? 0} of ${MAP_LIMITS.depots}`,
         },
       ],
     },
@@ -530,6 +541,178 @@ export function areaGroups(
             change((a) => void (a.priority = Math.round(n))),
         },
       ],
+    },
+  ];
+}
+
+const GATE_LOOK_OPTIONS = [
+  { value: "", label: "No look" },
+  ...Object.entries(GATE_LOOKS).map(([id, look]) => ({
+    value: id,
+    label: look.plan.name,
+  })),
+];
+const deg = (rad: number) =>
+  Number((((rad * 180) / Math.PI + 360) % 360).toFixed(1));
+const rad = (degrees: number) => (degrees * Math.PI) / 180;
+
+export function gateGroups(
+  d: Doc,
+  gate: Gate,
+  edit: Edit | undefined,
+  systems: readonly { id: string; name: string }[] = [],
+): PropertyGroup[] {
+  const disabled = !edit,
+    change = (run: (g: Gate) => void) =>
+      edit?.((m) => {
+        const found = m.gates?.find((g) => g.id === gate.id);
+        if (found) run(found);
+      }),
+    destOptions = [
+      { value: "", label: "Not linked" },
+      ...systems
+        .filter((s) => s.id !== d.id)
+        .map((s) => ({ value: s.id, label: s.name })),
+      ...(gate.destinationSystemId &&
+      !systems.some((s) => s.id === gate.destinationSystemId)
+        ? [{ value: gate.destinationSystemId, label: gate.destinationSystemId }]
+        : []),
+    ];
+  return [
+    {
+      id: "gate",
+      title: "Jump gate",
+      fields: [
+        {
+          ...{ id: "name", label: "Name", kind: "text", max: 80, disabled },
+          value: gate.name,
+          onChange: (name: string) => change((g) => void (g.name = name)),
+        },
+        {
+          ...{ id: "look", label: "Look", kind: "choice", disabled },
+          value: gate.look ?? "",
+          options: GATE_LOOK_OPTIONS,
+          onChange: (look: string) =>
+            change((g) => {
+              if (look) g.look = look;
+              else delete g.look;
+            }),
+        },
+      ],
+    },
+    {
+      id: "place",
+      title: "Where it stands",
+      fields: [
+        ...(["x", "y"] as const).map((key) => ({
+          ...{
+            id: key,
+            label: key.toUpperCase(),
+            kind: "number" as const,
+            disabled,
+          },
+          ...{ value: km(gate[key]), unit: "km", step: 1 },
+          onChange: (n: number) => change((g) => void (g[key] = n * 1000)),
+        })),
+        {
+          ...{
+            id: "heading",
+            label: "Facing",
+            kind: "number",
+            unit: "°",
+            disabled,
+          },
+          ...{ value: deg(gate.heading), min: 0, max: 360, step: 5 },
+          onChange: (n: number) => change((g) => void (g.heading = rad(n))),
+        },
+      ],
+    },
+    {
+      id: "destination",
+      title: "Where it leads",
+      fields: [
+        {
+          ...{
+            id: "dest-system",
+            label: "Destination system",
+            kind: "choice",
+            disabled,
+          },
+          value: gate.destinationSystemId ?? "",
+          options: destOptions,
+          onChange: (id: string) =>
+            change((g) => {
+              if (id) g.destinationSystemId = id;
+              else delete g.destinationSystemId;
+            }),
+        },
+        {
+          ...{
+            id: "dest-gate",
+            label: "Destination gate ID",
+            kind: "text",
+            max: 100,
+            disabled,
+          },
+          value: gate.destinationGateId ?? "",
+          onChange: (id: string) =>
+            change((g) => {
+              if (id.trim()) g.destinationGateId = id.trim();
+              else delete g.destinationGateId;
+            }),
+        },
+      ],
+    },
+  ];
+}
+
+export function depotGroups(
+  _d: Doc,
+  depot: Depot,
+  edit: Edit | undefined,
+): PropertyGroup[] {
+  const disabled = !edit,
+    change = (run: (dp: Depot) => void) =>
+      edit?.((m) => {
+        const found = m.depots?.find((dp) => dp.id === depot.id);
+        if (found) run(found);
+      });
+  return [
+    {
+      id: "depot",
+      title: "Service depot",
+      fields: [
+        {
+          ...{ id: "name", label: "Name", kind: "text", max: 80, disabled },
+          value: depot.name,
+          onChange: (name: string) => change((dp) => void (dp.name = name)),
+        },
+        {
+          ...{
+            id: "radius",
+            label: "Reach",
+            kind: "number",
+            unit: "m",
+            disabled,
+          },
+          ...{ value: metres(depot.radiusM), min: 10, max: 100_000, step: 10 },
+          onChange: (n: number) => change((dp) => void (dp.radiusM = n)),
+        },
+      ],
+    },
+    {
+      id: "place",
+      title: "Where it is",
+      fields: (["x", "y"] as const).map((key) => ({
+        ...{
+          id: key,
+          label: key.toUpperCase(),
+          kind: "number" as const,
+          disabled,
+        },
+        ...{ value: km(depot[key]), unit: "km", step: 1 },
+        onChange: (n: number) => change((dp) => void (dp[key] = n * 1000)),
+      })),
     },
   ];
 }

@@ -4,9 +4,11 @@ import {
   CARGO_GRID_STEP_M,
   CARGO_STANDING_OFFSET_M,
   DEFAULT_DECK_CLEAR_HEIGHT_M,
+  PREFAB_DECK_CLEAR_HEIGHT_M,
   cargoContainerSpec,
   cargoFootprintForRotation,
   crateNames,
+  effectiveDeckClearHeightM,
   findStackedCargoAbove,
   findStackedCargoBelow,
   hasClearCargoApproachToFootprint,
@@ -422,6 +424,47 @@ describe("validateCargoGridPlacement", () => {
       previewBaseZM: 1.5,
     });
     expect(DEFAULT_DECK_CLEAR_HEIGHT_M).toBeCloseTo(2.8125, 6);
+    expect(PREFAB_DECK_CLEAR_HEIGHT_M).toBeCloseTo(2.3125, 6);
+    expect(effectiveDeckClearHeightM(3.0, true)).toBeCloseTo(2.3125, 6);
+    expect(effectiveDeckClearHeightM(3.0, false)).toBeCloseTo(2.8125, 6);
+
+    // #736: On a prefab ship (2.3125 m clear height), stacking 1.0 m atop 1.5 m (2.5 m) exceeds the walls.
+    const prefabBase = [
+      {
+        id: "tall-1",
+        deckId: "deck-0",
+        sizeClass: "cargo-crate-tall" as const,
+        x: 0.5,
+        y: 0.5,
+        baseZM: 0,
+        quarterTurns: 0,
+      },
+    ];
+    expect(
+      validateCargoGridPlacement({
+        deckId: "deck-0",
+        sizeClass: "cargo-crate-small",
+        x: 0.5,
+        y: 0.5,
+        quarterTurns: 0,
+        bounds: DECK_BOUNDS,
+        existing: prefabBase,
+        deckClearHeightM: effectiveDeckClearHeightM(3.0, true),
+      }),
+    ).toMatchObject({ ok: false, code: "ceiling_exceeded" });
+    // Stacking a 0.5 m flat crate atop the 1.5 m tall crate (2.0 m <= 2.3125 m) still fits.
+    expect(
+      validateCargoGridPlacement({
+        deckId: "deck-0",
+        sizeClass: "cargo-crate-flat",
+        x: 0.5,
+        y: 0.5,
+        quarterTurns: 0,
+        bounds: DECK_BOUNDS,
+        existing: prefabBase,
+        deckClearHeightM: effectiveDeckClearHeightM(3.0, true),
+      }),
+    ).toMatchObject({ ok: true, baseZM: 1.5 });
 
     // Uneven support heights (flat 0.5 m beside small 1.0 m) cannot support a 2x1 medium crate.
     const uneven = validateCargoGridPlacement({

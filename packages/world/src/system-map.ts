@@ -1,4 +1,5 @@
 import { SHARED_SYSTEM_SEED } from "@sidereal/content/shared-system";
+import { SERVICE_DEPOTS } from "@sidereal/content/star-systems";
 import { rockInStation } from "./station-rocks";
 import { stationDistanceM } from "@sidereal/sim/station-structure";
 import { stationStructureFor } from "./station-plans";
@@ -24,6 +25,8 @@ import {
   systemCenter,
   type FieldAsteroid,
   type MapBody,
+  type MapDepot,
+  type MapGate,
   type SystemMapDocument,
 } from "@sidereal/content/system-map";
 import { readSystemMap, generateMapFields } from "@sidereal/sim/system-map";
@@ -115,8 +118,48 @@ const starterScape = {
     fields: [STARTER_BANK],
   }),
 };
-function firstMap(id: string, bodies: MapBody[]): SystemMapDocument {
-  const map = { ...newSystemMap(id, bodies), name: "Bosona system" };
+function liveGates(ctx: Rows, systemId: string): MapGate[] {
+  const rows = ctx.db.transitGateStructure?.by_system.filter(systemId);
+  if (!rows) return [];
+  return [...rows]
+    .map((g): MapGate => {
+      let look: string | undefined;
+      try {
+        const spec = JSON.parse(g.specJson) as { look?: unknown };
+        if (typeof spec.look === "string" && spec.look) look = spec.look;
+      } catch {
+        // Ignore malformed specJson in minimal fixtures.
+      }
+      return {
+        id: g.gateId,
+        name: g.name,
+        x: g.x,
+        y: g.y,
+        heading: g.heading,
+        ...(look ? { look } : {}),
+        ...(g.destinationSystemId
+          ? { destinationSystemId: g.destinationSystemId }
+          : {}),
+        ...(g.destinationGateId
+          ? { destinationGateId: g.destinationGateId }
+          : {}),
+      };
+    })
+    .sort((a, b) => a.id.localeCompare(b.id));
+}
+function liveDepots(systemId: string): MapDepot[] {
+  const depot = SERVICE_DEPOTS[systemId];
+  return depot ? [{ ...depot }] : [];
+}
+function firstMap(ctx: Rows, id: string, bodies: MapBody[]): SystemMapDocument {
+  const gates = liveGates(ctx, id),
+    depots = liveDepots(id),
+    map: SystemMapDocument = {
+      ...newSystemMap(id, bodies),
+      name: "Bosona system",
+      ...(gates.length ? { gates } : {}),
+      ...(depots.length ? { depots } : {}),
+    };
   if (id !== starterScape.id) return map;
   const { backgroundId } = STARTER_BANK;
   return {
@@ -129,7 +172,15 @@ function projection(ctx: Rows, id: string) {
     bodies = liveBodies(ctx, id);
   const doc: SystemMapDocument = stored
     ? JSON.parse(stored.documentJson)
-    : firstMap(id, bodies);
+    : firstMap(ctx, id, bodies);
+  if (doc.gates === undefined) {
+    const gates = liveGates(ctx, id);
+    if (gates.length) doc.gates = gates;
+  }
+  if (doc.depots === undefined) {
+    const depots = liveDepots(id);
+    if (depots.length) doc.depots = depots;
+  }
   doc.bodies = bodies.map((b) => ({
     ...b,
     name: doc.bodies.find((old) => old.id === b.id)?.name ?? b.name,

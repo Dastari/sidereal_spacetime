@@ -525,6 +525,7 @@ import {
 import * as cargoContainers from "./cargo-containers";
 import { fitShipStores } from "./ship-stores-fit";
 import { refillSuitPropellant as refillSuitPropellantAction } from "./suit-propellant";
+import { refuelShipFromCanister as refuelShipFromCanisterAction } from "./ship-propellant";
 import {
   stationConveyorLane,
   stationConveyorReceipt,
@@ -644,6 +645,13 @@ import {
 } from "./transit-gate-tables";
 import { shipTow, visibleShipTowProjection } from "./ship-tow-tables";
 import * as shipTows from "./ship-tow";
+import { isJumpDriveActivePhase } from "@sidereal/sim/jump-drive";
+import {
+  shipJumpDrive,
+  shipJumpDriveReceipt,
+  visibleShipJumpDriveProjection,
+} from "./jump-drive-tables";
+import * as jumpDrive from "./jump-drive";
 import { isShipInTheLight } from "./gate-hold";
 import * as transitGate from "./transit-gate";
 import {
@@ -1144,6 +1152,8 @@ const db = schema(
     transitGateState,
     transitGateReceipt,
     shipTow,
+    shipJumpDrive,
+    shipJumpDriveReceipt,
     medkitUse,
     medkitWait,
     stationShopStock,
@@ -2092,6 +2102,8 @@ function driftWatch(
     ids.add(link.shipAId).add(link.shipBId);
   for (const gate of db.transitGateState.iter())
     if (gate.activeShipId) ids.add(gate.activeShipId);
+  for (const drive of db.shipJumpDrive.iter())
+    if (isJumpDriveActivePhase(drive.phase)) ids.add(drive.shipId);
   // A berth takes a ship over from where its row says it is.
   for (const claim of db.stationBerthClaim.iter()) ids.add(claim.shipId);
   return { ids, points, everything: db.shipMissileFlight.count() > 0n };
@@ -2289,6 +2301,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stationDocking.stepStationBerths(ctx);
     stationCargo.stepStationCargo(ctx);
     transitGate.stepTransitGatesTick(ctx);
+    jumpDrive.stepShipJumpDrives(ctx);
     shipTows.stepShipTows(ctx);
     shipLogic.stepShipLogic(ctx);
     shipMountActivations.stepShipDefense(ctx);
@@ -2823,6 +2836,17 @@ export const refillSuitPropellant = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(refillSuitPropellantAction), true),
+);
+/** Pour fuel from a reachable fuel canister into an installed ship propellant tank. */
+export const refuelShipFromCanister = db.reducer(
+  {
+    containerId: t.string(),
+    tankId: t.string(),
+    litres: t.f64(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(refuelShipFromCanisterAction), true),
 );
 export const evaSetHelmetSeal = db.reducer(
   { sealed: t.bool(), expectedRevision: t.u64(), operationId: t.string() },
@@ -5322,4 +5346,37 @@ export const cancelShipTransit = db.reducer(
     gateId: t.string(),
   },
   operatorOrGameAction(transitGate.cancelShipTransit, true),
+);
+export const visibleShipJumpDrives = db.view(
+  { name: "visible_ship_jump_drives", public: true },
+  t.array(visibleShipJumpDriveProjection),
+  auth.gameView(jumpDrive.visibleShipJumpDrives),
+);
+export const requestShipJumpDrive = db.reducer(
+  {
+    operationId: t.string(),
+    shipId: t.string(),
+    targetSystemId: t.string(),
+    targetX: t.f64(),
+    targetY: t.f64(),
+    targetName: t.string(),
+  },
+  auth.gameAction(alive(jumpDrive.requestShipJumpDrive), true),
+);
+export const cancelShipJumpDrive = db.reducer(
+  {
+    operationId: t.string(),
+    shipId: t.string(),
+  },
+  auth.gameAction(jumpDrive.cancelShipJumpDrive, true),
+);
+export const operatorSetShipJumpDrive = db.reducer(
+  {
+    operationId: t.string(),
+    shipId: t.string(),
+    installed: t.bool(),
+    tankSize: t.string(),
+    fuelL: t.f64(),
+  },
+  jumpDrive.operatorSetShipJumpDrive,
 );

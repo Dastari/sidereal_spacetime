@@ -2,10 +2,11 @@ import { expect, test, vi } from "vitest";
 import { kitFixture } from "./kit/test-fixture";
 import { createShipSystemsWindow, type ShipSystemsState } from "./ship-systems";
 
-test("Ship systems Hull tab repairs damaged spots in reach and Mounts tab fits/removes parts", () => {
+test("Ship systems Hull tab repairs damaged spots in reach and Mounts tab fits/removes parts without raw IDs", () => {
   const { ui } = kitFixture(1280, 800);
   ui.width = 1280;
   ui.height = 800;
+  const textSpy = vi.spyOn(ui, "text");
   const repairVoxel = vi.fn();
   const socketPart = vi.fn();
   const unsocketPart = vi.fn();
@@ -23,17 +24,17 @@ test("Ship systems Hull tab repairs damaged spots in reach and Mounts tab fits/r
     directoryKey: "k1",
     directory: [
       {
-        id: "hull:spot-1",
+        id: "hull:ship-1:0:12:4:16",
         group: "Hull",
-        name: "Hull Deck 1 (1.0, 0.5)",
-        status: "40% integrity · 1.5 m",
+        name: "Hull at the bridge, port side",
+        status: "1.5 m",
         details: [],
         links: [],
         ports: [],
         hullRepair: {
-          spotId: "spot-1",
+          spotId: "ship-1:0:12:4:16",
           deckIndex: 0,
-          integrity: 0.4,
+          integrity: 0.45,
           distanceM: 1.5,
           reachM: 4,
           inReach: true,
@@ -41,17 +42,18 @@ test("Ship systems Hull tab repairs damaged spots in reach and Mounts tab fits/r
         },
       },
       {
-        id: "mount:aux-1",
+        id: "mount:aux-bat-1",
         group: "Mounts",
-        name: "Aux Bay",
+        name: "Auxiliary Power Bay",
         status: "Empty frame",
         details: [],
         links: [],
         ports: [],
         mountFit: {
-          mountId: "aux-1",
+          mountId: "aux-bat-1",
           deckId: "deck-1",
           frameKind: "interior.sm",
+          frameLabel: "Small interior mount",
           frameInstalled: true,
           canEdit: true,
           bagParts: [
@@ -60,7 +62,7 @@ test("Ship systems Hull tab repairs damaged spots in reach and Mounts tab fits/r
               itemId: "item-bad",
               name: "Huge Drive",
               compatible: false,
-              refusal: "Too large",
+              refusal: "Too large for a small interior mount.",
             },
           ],
         },
@@ -79,11 +81,21 @@ test("Ship systems Hull tab repairs damaged spots in reach and Mounts tab fits/r
     { initialGroup: "Hull" },
   );
   ui.hits = [];
+  textSpy.mockClear();
   hullWin.draw(ui);
-  const fullBtn = ui.hits.find((h) => h.id === "hull-repair-full-spot-1");
+  const hullWords = textSpy.mock.calls.map(([s]) => s);
+  expect(hullWords.filter((w) => w.includes("45"))).toEqual(["45 %"]);
+  expect(
+    hullWords.some(
+      (w) => w.includes("ship-1") || w.includes("hull:") || w.includes("Cell "),
+    ),
+  ).toBe(false);
+  const fullBtn = ui.hits.find(
+    (h) => h.id === "hull-repair-full-ship-1:0:12:4:16",
+  );
   expect(fullBtn?.disabled).toBeFalsy();
   fullBtn?.action?.();
-  expect(repairVoxel).toHaveBeenCalledWith("spot-1", 0.6);
+  expect(repairVoxel).toHaveBeenCalledWith("ship-1:0:12:4:16", 0.55);
 
   const mountWin = createShipSystemsWindow(
     () => state,
@@ -97,10 +109,20 @@ test("Ship systems Hull tab repairs damaged spots in reach and Mounts tab fits/r
     { initialGroup: "Mounts" },
   );
   ui.hits = [];
+  textSpy.mockClear();
   mountWin.draw(ui);
+  const mountWords = textSpy.mock.calls.map(([s]) => s);
   expect(
-    ui.hits.find((h) => h.id === "mount-socket-aux-1-item-bad")?.disabled,
+    mountWords.some(
+      (w) =>
+        w.includes("mount:") ||
+        w.includes("aux-bat-1") ||
+        w.includes("interior.sm"),
+    ),
+  ).toBe(false);
+  expect(
+    ui.hits.find((h) => h.id === "mount-socket-aux-bat-1-item-bad")?.disabled,
   ).toBe(true);
-  ui.hits.find((h) => h.id === "mount-socket-aux-1-item-ok")?.action?.();
-  expect(socketPart).toHaveBeenCalledWith("aux-1", "item-ok");
+  ui.hits.find((h) => h.id === "mount-socket-aux-bat-1-item-ok")?.action?.();
+  expect(socketPart).toHaveBeenCalledWith("aux-bat-1", "item-ok");
 });
