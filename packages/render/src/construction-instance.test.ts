@@ -6,9 +6,9 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { emptyLayout, stampTile } from "../../content/src/ship-layout";
 import { bindConstructionLayout } from "../../sim/src/construction-layout";
 import { PINNED_FLOOR_KIT } from "../../sim/src/construction-transactions";
-import { prefabConstructionDocument } from "../../sim/src/prefab-construction";
-import { prefabById } from "../../content/src/prefabs";
-import { defaultPrefabComponentCatalog } from "../../content/src/ship-prefab-catalog";
+import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
+import { prefabById } from "@sidereal/content/prefabs";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 vi.mock("./installed-equipment", () => ({
   loadEquipmentPrototypes: async () => new Map(),
   equipmentPlacement: (
