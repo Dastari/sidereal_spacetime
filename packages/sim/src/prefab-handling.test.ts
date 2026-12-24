@@ -112,6 +112,7 @@ it("Bastion hauls its full dry mass and has counter-thrust on both yaw axes", ()
 it.each([
   ["au.s.lumen-plan", "au.s.lumen"],
   ["fed.s.petrel-plan", "fed.s.petrel-fleet"],
+  ["fed.s.wren-plan", "fed.s.wren"],
 ])("%s speeds up, stops and turns like %s", (planId, todayId) => {
   const [plan, today] = [planId, todayId].map((id) => {
     const ship = prefabById(id)!;

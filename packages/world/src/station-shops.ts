@@ -683,7 +683,7 @@ export function callStationDelivery(
   args: { stationId: string; route: string },
 ) {
   if (!isStaff(ctx)) fail("Only station staff can do that");
-  callDelivery(ctx, args.stationId, args.route);
+  callDelivery(ctx, args.stationId, args.route, ctx.sender.toHexString());
 }
 
 // A display is in reach on its own too, so its shop and shelf are sent then.
