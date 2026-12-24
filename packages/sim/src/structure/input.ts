@@ -79,6 +79,8 @@ export interface StructureInput {
   name?: number;
   /** Glass on its bow or on its roof, see `cockpit.ts`. */
   cockpit?: CockpitKind;
+  /** A pilot chair of its own stands in the ship: the cockpit brings neither seat nor desk. */
+  seated?: boolean;
   /** Worked out from `cockpit`: what stands on the roof. */
   house?: House;
   /** Everything above this is cut off: the view while walking. */

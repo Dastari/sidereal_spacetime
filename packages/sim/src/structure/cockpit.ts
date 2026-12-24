@@ -1146,6 +1146,7 @@ export function noseInside(
     seat([w * 0.36, w * 0.64], [20, 28], [floor + 1, floor + 6], "secondary");
     return;
   }
+  if (input.seated) return;
   if (small) return pilotSeat(wall, w, floor, (d1 - d0) * 16);
   for (const i of panes) {
     const [a, b] = side(i),

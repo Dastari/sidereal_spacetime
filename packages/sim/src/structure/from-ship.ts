@@ -23,7 +23,8 @@ const WORKS = new Set([
   "hangar",
   "utility",
 ]);
-const FLOOR = 3;
+const FLOOR = 3,
+  PILOT_CHAIR = ".pilot-seat";
 
 /** Floor tiles on the 1 m grid. The authored Wayfarer stands half a tile beside it:
  * its tiles come from its rooms. */
@@ -172,6 +173,9 @@ export function structureOfShip(
     ...(small && { small }),
     ...(letters && { name: letters }),
     ...(COCKPITS[doc.id] && { cockpit: COCKPITS[doc.id] }),
+    ...(doc.fixtures?.some(({ design }) => design.endsWith(PILOT_CHAIR)) && {
+      seated: true,
+    }),
     ...(doc.theme === "aurelian" && { crystals: true }),
     ...(doc.theme === "riftjack" && { patched: true }),
     floor: FLOOR,
