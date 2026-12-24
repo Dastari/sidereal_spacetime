@@ -76,10 +76,7 @@ import * as crewPresentation from "./crew-presentation";
 import * as rosterEquipment from "./roster-equipment";
 import * as passengers from "./construction-passenger-authority";
 import { commitFlightCharacter } from "./construction-flight-dirty";
-import {
-  setConstructionEnginePower as setEnginePower,
-  setConstructionComputerPower as setComputerPower,
-} from "./construction-device-power";
+import { setConstructionEnginePower as setEnginePower } from "./construction-device-power";
 import "./prefab-ship-spawners";
 import {
   shipPolicy,
@@ -192,10 +189,7 @@ import {
   constructionPassengerVisit,
   constructionPassengerReceipt,
 } from "./construction-passenger-tables";
-import {
-  changeFlightFittingDisposition,
-  consumeFlightDamage,
-} from "./construction-flight-availability";
+import { consumeFlightDamage } from "./construction-flight-availability";
 import {
   enterConstructionPilotAuthority,
   canConsumeConstructionPilot,
@@ -3986,29 +3980,6 @@ export const setConstructionEnginePower = db.reducer(
   },
   alive(setEnginePower),
 );
-export const setConstructionComputerPower = db.reducer(
-  {
-    shipId: t.string(),
-    computerPlacedObjectId: t.string(),
-    connected: t.bool(),
-    expectedRevision: t.u64(),
-    operationId: t.string(),
-  },
-  alive(setComputerPower),
-);
-
-export const changeShipFlightFitting = db.reducer(
-  {
-    shipId: t.string(),
-    fittingId: t.string(),
-    action: t.string(),
-    expectedRevision: t.u64(),
-    expectedFittingRevision: t.u64(),
-    operationId: t.string(),
-  },
-  alive((ctx, args) => changeFlightFittingDisposition(ctx, args)),
-);
-
 export const ownAuthoredFlightPhysics = db.view(
   { name: "own_authored_flight_physics", public: true },
   t.array(authoredFlightPhysicsProjection),

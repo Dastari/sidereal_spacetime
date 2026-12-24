@@ -17,43 +17,12 @@ export interface ConstructionEnginePowerArgs {
   expectedRevision: bigint;
   operationId: string;
 }
-export interface ConstructionComputerPowerArgs {
-  shipId: string;
-  computerPlacedObjectId: string;
-  connected: boolean;
-  expectedRevision: bigint;
-  operationId: string;
-}
 /** Owner edits the qualified reactor-to-engine circuit, not a generic powered
  * override. Existing fittings are initially connected. No fuel or J are minted:
  * this first installation has unrated on/off power, matching its prior IFCS gate. */
 export function setConstructionEnginePower(
   ctx: ConstructionPilotContext,
   args: ConstructionEnginePowerArgs,
-) {
-  return setDevicePower(ctx, args, "actuator");
-}
-/** Separate additive command; engine power never accepts a computer target. */
-export function setConstructionComputerPower(
-  ctx: ConstructionPilotContext,
-  args: ConstructionComputerPowerArgs,
-) {
-  return setDevicePower(
-    ctx,
-    {
-      shipId: args.shipId,
-      enginePlacedObjectId: args.computerPlacedObjectId,
-      connected: args.connected,
-      expectedRevision: args.expectedRevision,
-      operationId: args.operationId,
-    },
-    "computer",
-  );
-}
-function setDevicePower(
-  ctx: ConstructionPilotContext,
-  args: ConstructionEnginePowerArgs,
-  kind: "actuator" | "computer",
 ) {
   requireGame(ctx);
   if (
@@ -80,11 +49,9 @@ function setDevicePower(
     throw Error("Current active qualified power installation required");
   const id = JSON.stringify([ctx.sender.toHexString(), args.operationId]);
   const requestJson = JSON.stringify({
-    kind: kind === "computer" ? "computer-power" : "engine-power",
+    kind: "engine-power",
     shipId: args.shipId,
-    ...(kind === "computer"
-      ? { computerPlacedObjectId: args.enginePlacedObjectId }
-      : { enginePlacedObjectId: args.enginePlacedObjectId }),
+    enginePlacedObjectId: args.enginePlacedObjectId,
     connected: args.connected,
     expectedRevision: args.expectedRevision.toString(),
   });
@@ -153,7 +120,8 @@ function setDevicePower(
       throw Error("Definition-bound power fitting set required");
   }
   const engine = fittings.find(
-    (f) => f.placedObjectId === args.enginePlacedObjectId && f.kind === kind,
+    (f) =>
+      f.placedObjectId === args.enginePlacedObjectId && f.kind === "actuator",
   );
   const placed = document.layout.assembly?.parts.find(
     (p) => p.id === args.enginePlacedObjectId,
@@ -164,7 +132,7 @@ function setDevicePower(
       (d) =>
         d.id === "physical:" + placed.assetId &&
         d.revision === engine?.definitionRevision &&
-        d.kind === kind,
+        d.kind === "actuator",
     );
   if (
     !engine ||
@@ -174,17 +142,11 @@ function setDevicePower(
     !engine.installed ||
     !mappings.objects.some(
       (m) =>
-        m.sourceId ===
-          (kind === "computer"
-            ? "equipment-control-console"
-            : engine.sourceDeviceId) && m.instanceId === engine.placedObjectId,
+        m.sourceId === engine.sourceDeviceId &&
+        m.instanceId === engine.placedObjectId,
     )
   )
-    throw Error(
-      kind === "computer"
-        ? "Installed qualified computer required"
-        : "Installed qualified engine required",
-    );
+    throw Error("Installed qualified engine required");
   // Permission, stale revision, exact mappings and complete source checks precede writes.
   ctx.db.constructionFlightFitting.id.update({
     ...engine,

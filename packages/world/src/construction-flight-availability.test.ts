@@ -1,13 +1,7 @@
 import { expect, test, vi } from "vitest";
 vi.mock("spacetimedb/server", () => ({ Range: class {} }));
-vi.mock("./auth", () => ({
-  requireGame: (ctx: { live: boolean }) => {
-    if (!ctx.live) throw Error("Live game required");
-  },
-}));
 import { Identity } from "spacetimedb";
 import {
-  changeFlightFittingDisposition,
   queueFlightDamage,
   consumeFlightDamage,
 } from "./construction-flight-availability";
@@ -98,16 +92,7 @@ function fixture() {
     db,
     sender: owner,
     databaseIdentity: server,
-    live: true,
     timestamp: { microsSinceUnixEpoch: 10n },
-  };
-  const args = {
-    shipId: "ship",
-    fittingId: "engine",
-    action: "remove",
-    expectedRevision: 1n,
-    expectedFittingRevision: 1n,
-    operationId: "edit",
   };
   const event = {
     id: "impact",
@@ -150,19 +135,8 @@ function fixture() {
     if (c.status !== "ready") throw Error(c.reason);
     return c;
   };
-  return { ctx, db, args, event, server, compiled };
+  return { ctx, db, event, server, compiled };
 }
-test("fitting disposition fails closed for prefab ships until they are qualified", () => {
-  const f = fixture(),
-    before = structuredClone(f.db.constructionFlightFitting.id.find("engine"));
-  for (const action of ["remove", "detach"])
-    expect(() =>
-      changeFlightFittingDisposition(f.ctx, { ...f.args, action }),
-    ).toThrow("Current active qualified flight fitting required");
-  expect(f.db.constructionFlightFitting.id.find("engine")).toEqual(before);
-  expect(f.db.constructionFlightReceipt.rows.size).toBe(0);
-  expect(f.db.constructionFlightDirty.rows.size).toBe(0);
-});
 test("only server events can cause damage, with replay conservation and consumption revision checks", () => {
   const f = fixture(),
     before = f.compiled();
