@@ -36,6 +36,7 @@ it("keeps the complete production actor baseline and conditional review view", (
   expect(GAME_VIEW_KEYS).toContain("visibleShipsRunningDark");
   expect(GAME_VIEW_KEYS).toContain("visibleShipCovers");
   expect(GAME_VIEW_KEYS).toContain("ownRepairBays");
+  expect(GAME_VIEW_KEYS).toContain("ownHullPlans");
   expect(GAME_VIEW_KEYS).toContain("ownStruck");
   expect(GAME_VIEW_KEYS).toContain("ownMedkitUse");
   expect(GAME_VIEW_KEYS).toContain("visibleMedkitUse");

@@ -98,6 +98,7 @@ import {
 import { berthClaimOf } from "./station-berths";
 import { deliveriesOf, moveStock, shelfRow } from "./station-economy";
 import { freightRow, keepFreight, takeFreight } from "./station-freight";
+import { assertShipSizeAllowed, hullPlanStatusFor } from "./hull-plans";
 import { availableMaterialSources } from "./ship-build-queue";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import { requireOpen, requireShelves, servedAt } from "./station-shops";
@@ -706,6 +707,7 @@ export function changeShip(ctx: Context, args: ChangeShipArgs) {
   const revision = nextRevision(instance, request);
   const commands = readOrder(args.commandsJson, revision);
   const after = designAfter(berthed, commands);
+  assertShipSizeAllowed(ctx, actor.id, design.sizeClass, after.sizeClass);
   const order = shipOrder(design, after, catalog);
   if (!order.goesIn.length && !order.comesOut.length && !order.moves.length)
     fail("Nothing would change");
@@ -1027,6 +1029,7 @@ export function shipsAtCounter(
     planId,
     nowMicros: ctx.timestamp.microsSinceUnixEpoch.toString(),
     buildMode,
+    hullPlans: hullPlanStatusFor(ctx, actor.id),
     ships,
     shelves,
     coming,

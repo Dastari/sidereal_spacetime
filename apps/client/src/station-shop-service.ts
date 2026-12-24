@@ -37,7 +37,12 @@ import {
   type CrewAppearance,
   resolveCrewAppearance,
 } from "@sidereal/render/crew/appearance";
+import {
+  hullPlanProgress,
+  type HullPlanStatus,
+} from "@sidereal/sim/hull-plans";
 import { levelProgress } from "@sidereal/sim/progression";
+import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
 import {
   askPrice,
   payPrice,
@@ -480,6 +485,30 @@ export function openStationShopService(
           : [];
       }),
       trade: trade.view,
+      ...(shopId === SHIP_BUILD_SHOP_ID
+        ? {
+            hullPlans: (() => {
+              const planRow = [
+                ...(connection.db.ownHullPlans?.iter() ?? []),
+              ][0];
+              if (planRow?.summaryJson) {
+                try {
+                  return JSON.parse(planRow.summaryJson) as HullPlanStatus;
+                } catch {
+                  // Fall back to starter plans below.
+                }
+              }
+              return hullPlanProgress({
+                highestPlan: "S",
+                xpSinceUnlock: 0,
+                trialDeliveredKg: 0,
+                researchDelivered: 0,
+                skillRanks: [],
+                canUseAboveS: false,
+              });
+            })(),
+          }
+        : {}),
       buyLimit: SHOP_BUY_LIMIT,
       level: progress && levelProgress(Number(progress.experience)).level,
       items,
@@ -558,6 +587,41 @@ export function openStationShopService(
           connection.reducers.dropStationJob({ jobId }),
         ),
     },
+    ...(shopId === SHIP_BUILD_SHOP_ID
+      ? {
+          hullPlans: {
+            claim: () =>
+              void order("Hull plan licence unlocked.", () =>
+                connection.reducers.claimHullPlan({
+                  operationId: createOperationId(),
+                }),
+              ),
+            deliverTrial: (definitionId: string, quantity: number) =>
+              void order(
+                `Delivered ${quantity.toLocaleString("en-US")} kg ${nameOf(inventoryDefinition(definitionId))} to shipyard trial.`,
+                () =>
+                  connection.reducers.deliverHullPlanTrial({
+                    definitionId,
+                    quantity,
+                    operationId: createOperationId(),
+                  }),
+              ),
+            resizeShip: (
+              shipId: string,
+              expectedInstanceRevision: string,
+              targetSizeClass: string,
+            ) =>
+              void order(`Ship hull plan changed to ${targetSizeClass}.`, () =>
+                connection.reducers.resizeShipPlan({
+                  shipId,
+                  expectedInstanceRevision: BigInt(expectedInstanceRevision),
+                  targetSizeClass,
+                  operationId: createOperationId(),
+                }),
+              ),
+          },
+        }
+      : {}),
     callShip: () => {
       const { route, stationId } = tradeOf(
         connection,

@@ -47,6 +47,7 @@ import { editVessel, PLAYER_PROFILE } from "@sidereal/sim/vessel-edit";
 import { activeCharacterFor } from "./active-character";
 import { connectedActor } from "./cargo-containers";
 import { markShipFlightDirty } from "./construction-flight-dirty";
+import { assertShipSizeAllowed } from "./hull-plans";
 import { commitPin, itemDefinitions } from "./item-definitions";
 import {
   contentsOf,
@@ -810,6 +811,7 @@ export function startShipBuildQueue(
   const plannedRev = nextRevision(instance, request);
   const commands = readOrder(args.commandsJson, plannedRev);
   const after = designAfter(berthed, commands);
+  assertShipSizeAllowed(ctx, actor.id, design.sizeClass, after.sizeClass);
   const order = shipOrder(design, after, catalog);
   if (!order.goesIn.length && !order.comesOut.length && !order.moves.length)
     fail("Nothing would change");

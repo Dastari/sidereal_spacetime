@@ -67,6 +67,7 @@ import ChangeFactoryOrderReducer from "./change_factory_order_reducer";
 import ChangeShipReducer from "./change_ship_reducer";
 import ChooseDialogueReducer from "./choose_dialogue_reducer";
 import ClaimCharacterArmoryReducer from "./claim_character_armory_reducer";
+import ClaimHullPlanReducer from "./claim_hull_plan_reducer";
 import ClaimInputControlReducer from "./claim_input_control_reducer";
 import ClaimStarterKitReducer from "./claim_starter_kit_reducer";
 import ClaimStationJobReducer from "./claim_station_job_reducer";
@@ -78,6 +79,7 @@ import CollectSalvageByDroneReducer from "./collect_salvage_by_drone_reducer";
 import CommitShipServiceGraphReducer from "./commit_ship_service_graph_reducer";
 import CreateCrewCharacterReducer from "./create_crew_character_reducer";
 import CycleShipVentReducer from "./cycle_ship_vent_reducer";
+import DeliverHullPlanTrialReducer from "./deliver_hull_plan_trial_reducer";
 import DestroyInventoryItemReducer from "./destroy_inventory_item_reducer";
 import DetachEvaTetherReducer from "./detach_eva_tether_reducer";
 import DeveloperChangeReducer from "./developer_change_reducer";
@@ -200,6 +202,7 @@ import RequestShipJumpDriveReducer from "./request_ship_jump_drive_reducer";
 import RequestShipTransitReducer from "./request_ship_transit_reducer";
 import RequestStationBerthReducer from "./request_station_berth_reducer";
 import ResetTalentsReducer from "./reset_talents_reducer";
+import ResizeShipPlanReducer from "./resize_ship_plan_reducer";
 import RetireDefinitionReducer from "./retire_definition_reducer";
 import ReturnAuthoredFlightReviewReducer from "./return_authored_flight_review_reducer";
 import ReturnShipPassengerReducer from "./return_ship_passenger_reducer";
@@ -340,6 +343,7 @@ import OwnExposureRow from "./own_exposure_table";
 import OwnFactionsRow from "./own_factions_table";
 import OwnGameShipAccessRow from "./own_game_ship_access_table";
 import OwnGroundItemsRow from "./own_ground_items_table";
+import OwnHullPlansRow from "./own_hull_plans_table";
 import OwnIdentityLinksRow from "./own_identity_links_table";
 import OwnInteractionsRow from "./own_interactions_table";
 import OwnInteriorVisibilityRow from "./own_interior_visibility_table";
@@ -884,6 +888,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnGroundItemsRow),
+  ownHullPlans: __table({
+    name: 'own_hull_plans',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnHullPlansRow),
   ownIdentityLinks: __table({
     name: 'own_identity_links',
     indexes: [
@@ -1852,6 +1863,7 @@ const reducersSchema = __reducers(
   __reducerSchema("change_ship", ChangeShipReducer),
   __reducerSchema("choose_dialogue", ChooseDialogueReducer),
   __reducerSchema("claim_character_armory", ClaimCharacterArmoryReducer),
+  __reducerSchema("claim_hull_plan", ClaimHullPlanReducer),
   __reducerSchema("claim_input_control", ClaimInputControlReducer),
   __reducerSchema("claim_starter_kit", ClaimStarterKitReducer),
   __reducerSchema("claim_station_job", ClaimStationJobReducer),
@@ -1863,6 +1875,7 @@ const reducersSchema = __reducers(
   __reducerSchema("commit_ship_service_graph", CommitShipServiceGraphReducer),
   __reducerSchema("create_crew_character", CreateCrewCharacterReducer),
   __reducerSchema("cycle_ship_vent", CycleShipVentReducer),
+  __reducerSchema("deliver_hull_plan_trial", DeliverHullPlanTrialReducer),
   __reducerSchema("destroy_inventory_item", DestroyInventoryItemReducer),
   __reducerSchema("detach_eva_tether", DetachEvaTetherReducer),
   __reducerSchema("developer_change", DeveloperChangeReducer),
@@ -1985,6 +1998,7 @@ const reducersSchema = __reducers(
   __reducerSchema("request_ship_transit", RequestShipTransitReducer),
   __reducerSchema("request_station_berth", RequestStationBerthReducer),
   __reducerSchema("reset_talents", ResetTalentsReducer),
+  __reducerSchema("resize_ship_plan", ResizeShipPlanReducer),
   __reducerSchema("retire_definition", RetireDefinitionReducer),
   __reducerSchema("return_authored_flight_review", ReturnAuthoredFlightReviewReducer),
   __reducerSchema("return_ship_passenger", ReturnShipPassengerReducer),

@@ -575,6 +575,12 @@ import { ownStationFreight as ownStationFreightRows } from "./station-freight";
 import * as stationJobs from "./station-jobs";
 import * as shipBuilding from "./ship-build";
 import * as shipBuildQueueOps from "./ship-build-queue";
+import * as hullPlansOps from "./hull-plans";
+import {
+  characterHullPlan,
+  hullPlanReceipt,
+  ownHullPlansProjection,
+} from "./hull-plan-tables";
 import {
   ownShipBuildQueueProjection,
   shipBuild,
@@ -1163,6 +1169,8 @@ const db = schema(
     shipBuildQueue,
     shipBuildWake,
     shipExterior,
+    characterHullPlan,
+    hullPlanReceipt,
     substanceState: contrabandTables.substanceState,
     scanPass: contrabandTables.scanPass,
     lawRecord: contrabandTables.lawRecord,
@@ -5120,6 +5128,36 @@ export const ownShipBuildQueue = db.view(
   { name: "own_ship_build_queue", public: true },
   t.array(ownShipBuildQueueProjection),
   auth.gameView(shipBuildQueueOps.ownShipBuildQueue),
+);
+/** Additive (#987): deliver crafted production-chain ship goods toward the next hull plan trial. */
+export const deliverHullPlanTrial = db.reducer(
+  {
+    definitionId: t.string(),
+    quantity: t.u32(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(hullPlansOps.deliverHullPlanTrial), true),
+);
+/** Additive (#987): claim the next hull plan licence once XP, skills, and trial/research are met. */
+export const claimHullPlan = db.reducer(
+  { operationId: t.string() },
+  auth.gameAction(alive(hullPlansOps.claimHullPlan), true),
+);
+/** Additive (#987): move a berthed ship's hull size class up (with plan) or down (when it fits). */
+export const resizeShipPlan = db.reducer(
+  {
+    shipId: t.string(),
+    expectedInstanceRevision: t.u64(),
+    targetSizeClass: t.string(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(hullPlansOps.resizeShipPlan), true),
+);
+/** Additive (#987): filtered view of the active character's own hull plans and progress. */
+export const ownHullPlans = db.view(
+  { name: "own_hull_plans", public: true },
+  t.array(ownHullPlansProjection),
+  auth.gameView(hullPlansOps.ownHullPlans),
 );
 export const buyShopItem = db.reducer(
   {

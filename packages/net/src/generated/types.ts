@@ -369,6 +369,17 @@ export const CharacterCurrency = __t.object("CharacterCurrency", {
 });
 export type CharacterCurrency = __Infer<typeof CharacterCurrency>;
 
+export const CharacterHullPlan = __t.object("CharacterHullPlan", {
+  characterId: __t.string(),
+  highestPlan: __t.string(),
+  planXpSinceUnlock: __t.u64(),
+  trialDeliveredKg: __t.u64(),
+  researchDelivered: __t.u64(),
+  revision: __t.u64(),
+  updatedMicros: __t.i64(),
+});
+export type CharacterHullPlan = __Infer<typeof CharacterHullPlan>;
+
 export const CharacterJob = __t.object("CharacterJob", {
   id: __t.string(),
   characterId: __t.string(),
@@ -2085,6 +2096,17 @@ export const GravityEcho = __t.object("GravityEcho", {
 });
 export type GravityEcho = __Infer<typeof GravityEcho>;
 
+export const HullPlanReceipt = __t.object("HullPlanReceipt", {
+  id: __t.string(),
+  characterId: __t.string(),
+  operationId: __t.string(),
+  kind: __t.string(),
+  request: __t.string(),
+  summaryJson: __t.string(),
+  createdMicros: __t.i64(),
+});
+export type HullPlanReceipt = __Infer<typeof HullPlanReceipt>;
+
 export const IdentityLink = __t.object("IdentityLink", {
   id: __t.string(),
   operationKey: __t.string(),
@@ -2753,6 +2775,21 @@ export type OwnGameShipAccess = __Infer<typeof OwnGameShipAccess>;
 
 export const OwnGroundItems = __t.object("OwnGroundItems", {});
 export type OwnGroundItems = __Infer<typeof OwnGroundItems>;
+
+export const OwnHullPlans = __t.object("OwnHullPlans", {});
+export type OwnHullPlans = __Infer<typeof OwnHullPlans>;
+
+export const OwnHullPlansProjection = __t.object("OwnHullPlansProjection", {
+  characterId: __t.string(),
+  highestPlan: __t.string(),
+  canUseAboveS: __t.bool(),
+  planXpSinceUnlock: __t.u64(),
+  trialDeliveredKg: __t.u64(),
+  researchDelivered: __t.u64(),
+  summaryJson: __t.string(),
+  revision: __t.u64(),
+});
+export type OwnHullPlansProjection = __Infer<typeof OwnHullPlansProjection>;
 
 export const OwnIdentityLinks = __t.object("OwnIdentityLinks", {});
 export type OwnIdentityLinks = __Infer<typeof OwnIdentityLinks>;
