@@ -22,6 +22,8 @@ export async function developerLiveSmoke(p: {
   readonly grantEdit: () => void;
   /** Every ship in the world: id and place. */
   readonly ships: () => Record<string, unknown>[];
+  /** The design a ship is built from. */
+  readonly design: (shipId: string) => string;
 }) {
   const plan = async (c: DbConnection, change: DeveloperChange) =>
     readDeveloperAnswer<DeveloperPlan>(
@@ -99,11 +101,23 @@ export async function developerLiveSmoke(p: {
   await assert.rejects(write(p.admin, move, "an old look"), /changed/i);
   const moved = await does(move);
   assert.deepEqual(place(), [42_000, -37_000]);
+  // Another design, and the first one back, on the same ship at the same place.
+  const other = readDeveloperAnswer<{ ship: { id: string }[] }>(
+      await p.admin.procedures.developerDesigns({}),
+    ).ship.find((d) => d.id !== STARTER_PREFAB_ID)!,
+    built = p.design(id);
+  const swap = await does({
+    ...{ do: "design", kind: "ship", id, design: other.id },
+  });
+  assert.notEqual(p.design(id), built, "the ship has another design");
+  assert.deepEqual(place(), [42_000, -37_000], "it stays where it was");
+  await does({ do: "undo", operationId: swap.id });
+  assert.equal(p.design(id), built, "undo gives the first design back");
   await does({ do: "undo", operationId: moved.id });
   assert.deepEqual(place(), [41_000, -37_000], "undo puts it back");
   await does({ do: "undo", operationId: made.id });
   assert.deepEqual(world(), before, "undo leaves the world as it was");
   const done = await history(p.admin);
-  assert.equal(done.filter((d) => d.mine).length, 4);
-  return { refused: true, made: 1, moved: 1, undone: 2 };
+  assert.equal(done.filter((d) => d.mine).length, 6);
+  return { refused: true, made: 1, moved: 1, swapped: 1, undone: 3 };
 }
