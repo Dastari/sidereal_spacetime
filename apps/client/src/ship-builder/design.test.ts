@@ -6,7 +6,7 @@ import { createShipDesign, hasFloorFor } from "./design";
 import { looseShow } from "./bench";
 import { pieceUnder, planFrame } from "./plan-frame";
 import { counterPrices, createReviewLock } from "./prices";
-import { orderView, shelfGroups } from "./view";
+import { orderView, pieceView, shelfGroups, statsOf, worldView } from "./view";
 
 /** A counter with full shelves. */
 const counter = (own = 0) =>
@@ -190,4 +190,57 @@ test("review price lock warns and requires a fresh click when the price moves", 
   // Closing clears the lock.
   lock.close();
   expect(lock.locked).toBeUndefined();
+});
+
+test("places, moves, shows firing arc & power/heat, and removes a side gun on the hull (#1055)", () => {
+  const design = open();
+  const beforeStats = statsOf(design, design.original);
+  expect(design.hasPlace("side-cannon.sm")).toBe(true);
+
+  design.pick("side-cannon.sm");
+  expect(design.sideSlots.length).toBeGreaterThan(0);
+  const port = design.sideSlots.find((s) => s.turn === "port")!;
+  const stbd = design.sideSlots.find((s) => s.turn === "starboard")!;
+  design.point(port.at);
+  const pre = design.preview();
+  expect(pre?.why).toBeUndefined();
+  expect(pre?.firingArc?.arcDeg).toBe(90);
+
+  const wvHeld = worldView(design, (x, y) => ({ x, y }));
+  expect(wvHeld.places?.length).toBe(design.sideSlots.length);
+  expect(wvHeld.firingArc?.arcDeg).toBe(90);
+
+  expect(design.place()).toEqual([]);
+  design.drop();
+  const added = design.pieces.find((p) => p.what === "side-cannon.sm")!;
+  expect(added).toBeDefined();
+  const afterStats = statsOf(design, design.ship);
+  expect(afterStats.powerDrawW).toBeGreaterThan(beforeStats.powerDrawW);
+  expect(afterStats.heatGenerationW).toBeGreaterThan(
+    beforeStats.heatGenerationW,
+  );
+  expect(looseShow(design).pieces.some((p) => p.piece.id === added.id)).toBe(
+    true,
+  );
+
+  // Selected side gun exposes firing arc, Move, Swap and Take out.
+  design.select(added.id);
+  const pv = pieceView(
+    design,
+    () => [],
+    () => {},
+  );
+  expect(pv?.detail).toMatch(/Port side · Firing arc \d+% free \(±45°\)/);
+  expect(pv?.actions.map((a) => a.id)).toEqual(
+    expect.arrayContaining(["move", "swap", "out"]),
+  );
+
+  // Move to starboard side, then take out.
+  design.lift(added.id);
+  design.point(stbd.at);
+  expect(design.place()).toEqual([]);
+  expect(design.pieces.find((p) => p.id === added.id)?.turn).toBe("starboard");
+
+  expect(design.takeOut(added.id)).toEqual([]);
+  expect(design.pieces.find((p) => p.id === added.id)).toBeUndefined();
 });

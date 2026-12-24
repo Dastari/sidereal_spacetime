@@ -25,6 +25,7 @@ import {
   type PrefabStats,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
+import { isSideGun } from "@sidereal/content/ship-mount-tiles";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { insideOutline } from "@sidereal/content/construction-grammar";
 import { interiorArtQuarterTurns } from "@sidereal/content/ship-furniture";
@@ -234,7 +235,7 @@ export function shelfGroups(
       id: "outside",
       label: "Outside",
       icon: "thruster",
-      note: "For now an outside part can only take the place of one of the same kind and size.",
+      note: "Side guns mount on free port and starboard hull tiles. Other outside parts swap in place.",
       parts: parts(false, ({ id }) =>
         design.hasPlace(id)
           ? ""
@@ -544,8 +545,15 @@ export function worldView(
     rect: p.rect,
     z: [0, pieceHeight(p.what, design.catalog)] as const,
   });
-  const { held, selected, fitting } = design,
-    preview = design.preview();
+  const { held, selected, fitting, sideSlots } = design,
+    preview = design.preview(),
+    holdingSideGun =
+      !!held &&
+      !!design.catalog.get(held.what) &&
+      isSideGun(design.catalog.get(held.what)!),
+    firingArc =
+      (holdingSideGun ? preview?.firingArc : undefined) ??
+      (!held ? design.arcFor(selected) : undefined);
   return {
     project,
     ...(border
@@ -557,21 +565,29 @@ export function worldView(
         }
       : {}),
     modelled,
-    ...(fitting ? { places: fitting.places.map(box) } : {}),
-    ...(held ? { floors: design.floors } : {}),
+    ...(fitting
+      ? { places: fitting.places.map(box) }
+      : holdingSideGun && sideSlots.length
+        ? { places: sideSlots.map((s) => ({ rect: s.rect, z: s.z })) }
+        : {}),
+    ...(held && !holdingSideGun ? { floors: design.floors } : {}),
     ...(hovered && hovered.id !== selected?.id && !held
       ? { hovered: box(hovered) }
       : {}),
     ...(selected && !held ? { selected: box(selected) } : {}),
+    ...(firingArc ? { firingArc } : {}),
     ...(held?.from ? { from: box(held.from) } : {}),
     ...(preview && held
       ? {
           held: {
             boxes: preview.pieces.map((p) => ({
               ...box(p),
-              front: frontOf(p),
+              ...(p.kind === "side" ? {} : { front: frontOf(p) }),
             })),
-            label: `${nameText(design.name(held.what))} fits here`,
+            label:
+              holdingSideGun && preview.firingArc
+                ? `${nameText(design.name(held.what))} fits here · arc ${preview.firingArc.freePercent}% free`
+                : `${nameText(design.name(held.what))} fits here`,
             ...(preview.why
               ? { why: said(design, preview.why, design.name(held.what)) }
               : {}),
@@ -609,21 +625,32 @@ export function pieceView(
         },
       ],
     };
-  if (held)
+  if (held) {
+    const isSide =
+      !!design.catalog.get(held.what) &&
+      isSideGun(design.catalog.get(held.what)!);
     return {
       name: design.name(held.what),
-      detail: held.from
-        ? "Click where it should stand"
-        : "Click where it should stand. The next click adds one more",
+      detail: isSide
+        ? held.from
+          ? "Click a free port or starboard hull tile"
+          : "Click a free port or starboard hull tile. The next click adds one more"
+        : held.from
+          ? "Click where it should stand"
+          : "Click where it should stand. The next click adds one more",
       held: true,
       actions: [
-        {
-          id: "turn",
-          label: "Turn",
-          icon: "rotate-cw",
-          hint: "R",
-          run: act(() => design.turnHeld()),
-        },
+        ...(isSide
+          ? []
+          : [
+              {
+                id: "turn",
+                label: "Turn",
+                icon: "rotate-cw" as const,
+                hint: "R",
+                run: act(() => design.turnHeld()),
+              },
+            ]),
         {
           id: "stop",
           label: "Put away",
@@ -633,6 +660,7 @@ export function pieceView(
         },
       ],
     };
+  }
   if (!selected) return undefined;
   if (design.swapping)
     return {
@@ -651,11 +679,19 @@ export function pieceView(
       ],
     };
   const inside = selected.kind === "part" || selected.kind === "furniture";
+  const sideGun =
+    selected.kind === "side" &&
+    !!design.catalog.get(selected.what) &&
+    isSideGun(design.catalog.get(selected.what)!);
+  const arc = sideGun ? design.arcFor(selected) : undefined;
+  const sideDetail = sideGun
+    ? `${selected.turn === "starboard" ? "Starboard" : "Port"} side${arc ? ` · Firing arc ${arc.freePercent}% free (±${Math.round(arc.arcDeg / 2)}°)` : ""}`
+    : (roomAt(design, selected) ?? "On the hull");
   return {
     name: selected.name,
-    detail: roomAt(design, selected) ?? "On the hull",
+    detail: sideDetail,
     actions: [
-      ...(inside
+      ...(inside || sideGun
         ? [
             {
               id: "move",
@@ -677,8 +713,7 @@ export function pieceView(
               run: act(() => design.startSwap(selected.id, offered())),
             },
           ]),
-      // Nothing could go back to an empty place on the hull yet.
-      ...(inside
+      ...(inside || sideGun
         ? [
             {
               id: "out",

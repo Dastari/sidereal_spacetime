@@ -18,6 +18,7 @@ import {
   volumeGeometry,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
+import { isSideGun } from "@sidereal/content/ship-mount-tiles";
 import type { FreeCamera, FreeCameraView, LooseShow } from "@sidereal/render";
 import { shipOrder } from "@sidereal/sim/ship-order";
 import type { VesselPiece } from "@sidereal/sim/vessel-edit";
@@ -105,7 +106,12 @@ const around = ([x0, y0, x1, y1]: readonly number[]) =>
 export function looseShow(design: ShipDesign, modelled = true): LooseShow {
   const order = shipOrder(design.original, design.ship, design.catalog),
     preview = design.preview(),
-    inside = ({ kind }: VesselPiece) => kind === "part" || kind === "furniture",
+    loosePiece = ({ kind, what }: VesselPiece) =>
+      kind === "part" ||
+      kind === "furniture" ||
+      (kind === "side" &&
+        !!design.catalog.get(what) &&
+        isSideGun(design.catalog.get(what)!)),
     inHand = new Set(preview?.pieces.map(({ id }) => id)),
     { from } = design.held ?? {};
   return {
@@ -114,7 +120,7 @@ export function looseShow(design: ShipDesign, modelled = true): LooseShow {
     pieces: modelled
       ? [
           ...[...order.goesIn, ...order.moves.map(({ to }) => to)]
-            .filter((p) => inside(p) && !inHand.has(p.id))
+            .filter((p) => loosePiece(p) && !inHand.has(p.id))
             .map((piece) => ({ piece, tint: "plan" as const })),
           ...(preview?.pieces ?? []).map((piece) => ({
             piece,
@@ -124,7 +130,7 @@ export function looseShow(design: ShipDesign, modelled = true): LooseShow {
       : [],
     hidden: [
       ...[...order.comesOut, ...order.moves.map((m) => m.from)]
-        .filter(inside)
+        .filter(loosePiece)
         .map(({ id }) => id),
       // The pilot's chair goes along with the helm.
       ...(from ? inHand : []),

@@ -1,10 +1,14 @@
 import {
   FACE_NORMALS,
+  insideOutline,
   type FaceNormal,
 } from "@sidereal/content/construction-grammar";
 import { cabinPiece } from "@sidereal/content/cabin-furniture";
 import { ROOM_PROPS } from "@sidereal/content/ship-furniture";
-import { mountTileRequired } from "@sidereal/content/ship-mount-tiles";
+import {
+  isSideGun,
+  mountTileRequired,
+} from "@sidereal/content/ship-mount-tiles";
 import {
   FIXTURE_WALL_GAP_M,
   COMMAND_POST,
@@ -20,9 +24,11 @@ import {
   mountClearanceRects,
   mountOccupiedRects,
   placeMount,
+  prefabBounds,
   prefabPilotChair,
   planRectsOverlap,
   readShipPrefab,
+  sideGunArc,
   storageExclusions,
   validateMount,
   validateMountTile,
@@ -552,6 +558,16 @@ function pieceOf({ id, what, at, turn, on }: Wanted, catalog: Catalog): Made {
         normal: turn ?? "fore",
       } as PrefabMount,
     };
+  if (isSideGun(spec))
+    return {
+      mount: {
+        id,
+        component: what,
+        attach: "face",
+        at,
+        normal: turn ?? "port",
+      } as PrefabMount,
+    };
   if (mountTileRequired(spec.category))
     throw new Refused(
       "mount.tile-required",
@@ -851,6 +867,22 @@ function placed(w: Working, piece: Wanted, from?: Wanted) {
     return made;
   }
   const at = "mount" in made ? made.mount.at : made.fixture.at;
+  if ("mount" in made && made.mount.attach === "face") {
+    const spec = w.catalog.get(made.mount.component);
+    if (spec && isSideGun(spec)) {
+      const normal = made.mount.normal ?? "port";
+      const along = normal === "port" || normal === "starboard" ? 0 : 1;
+      const wholeFace =
+        onLine(at[along] - spec.cells[0] / 2, 1) && onLine(at[1 - along], 1);
+      if (!wholeFace)
+        throw new Refused(
+          "mount.face-grid",
+          `${vesselPieceName(spec.id, w.catalog)} has to stand on whole tiles`,
+          piece.id,
+        );
+      return made;
+    }
+  }
   const step =
     "mount" in made ? w.profile.grid.parts : w.profile.grid.furniture;
   const free = at.every(
@@ -952,10 +984,21 @@ function apply(w: Working, c: VesselCommand) {
     case "move": {
       const found = existing(w, c.id);
       const kind = kindOf(found);
-      if (kind === "side" || kind === "door")
+      const sideGun =
+        "mount" in found &&
+        found.mount.attach === "face" &&
+        !!w.catalog.get(found.mount.component) &&
+        isSideGun(w.catalog.get(found.mount.component)!);
+      if ((kind === "side" && !sideGun) || kind === "door")
         throw new Refused(
           "piece.fixed",
           "This piece belongs to the hull",
+          c.id,
+        );
+      if (sideGun && c.do === "turn")
+        throw new Refused(
+          "piece.fixed",
+          "A side gun faces out from the side of the hull",
           c.id,
         );
       const partner = partnerOf(w.doc, c.id, w.catalog);
@@ -1007,7 +1050,12 @@ function apply(w: Working, c: VesselCommand) {
     case "remove": {
       const found = existing(w, c.id);
       const kind = kindOf(found);
-      if (kind === "side" || kind === "door")
+      const sideGun =
+        "mount" in found &&
+        found.mount.attach === "face" &&
+        !!w.catalog.get(found.mount.component) &&
+        isSideGun(w.catalog.get(found.mount.component)!);
+      if ((kind === "side" && !sideGun) || kind === "door")
         throw new Refused(
           "piece.fixed",
           "This piece belongs to the hull. It can only be replaced",
@@ -1196,5 +1244,229 @@ export function editVessel(
       text: i.message,
       ...("id" in i.ref ? { piece: i.ref.id } : {}),
     })),
+  };
+}
+
+// ---------------------------------------------------------------- side guns (#1055)
+
+export interface SideGunSlot {
+  readonly at: [number, number];
+  readonly turn: "port" | "starboard";
+  readonly rect: Rect;
+  readonly z: readonly [number, number];
+}
+
+export interface SideGunArcClearance {
+  readonly at: readonly [number, number];
+  readonly z: number;
+  readonly radiusM: number;
+  readonly boresightRad: number;
+  readonly arcDeg: number;
+  readonly freePercent: number;
+  readonly rays: readonly {
+    readonly angleRad: number;
+    readonly blockedAtM: number | null;
+  }[];
+}
+
+/** Candidate whole-tile spots along every straight port and starboard hull face. */
+function sideGunCandidates(
+  doc: ShipPrefabDocumentV1,
+  what: string,
+  catalog: Catalog,
+): { at: [number, number]; turn: "port" | "starboard" }[] {
+  const spec = catalog.get(what);
+  if (!spec || !isSideGun(spec)) return [];
+  const span = spec.cells[0];
+  const geoms = doc.volumes.map(volumeGeometry);
+  const seen = new Set<string>();
+  const out: { at: [number, number]; turn: "port" | "starboard" }[] = [];
+  for (const g of geoms) {
+    const outer = g.outline?.outer;
+    if (!outer || outer.length < 3) continue;
+    for (let i = 0; i < outer.length; i++) {
+      const a = outer[i]!,
+        b = outer[(i + 1) % outer.length]!;
+      if (Math.abs(a[1] - b[1]) > 1e-6) continue;
+      const y = round(a[1], 1);
+      if (Math.abs(y - a[1]) > 1e-6) continue;
+      const xMin = Math.min(a[0], b[0]),
+        xMax = Math.max(a[0], b[0]);
+      if (xMax - xMin + 1e-6 < span) continue;
+      const midX = (xMin + xMax) / 2;
+      const portIn = insideOutline(g.outline!, midX, y + 0.1);
+      const stbdIn = insideOutline(g.outline!, midX, y - 0.1);
+      const turn: "port" | "starboard" | undefined =
+        stbdIn && !portIn
+          ? "port"
+          : portIn && !stbdIn
+            ? "starboard"
+            : undefined;
+      if (!turn) continue;
+      const lo = Math.ceil(xMin - 1e-6),
+        hi = Math.floor(xMax + 1e-6) - span;
+      for (let x = lo; x <= hi; x++) {
+        const at: [number, number] = [x + span / 2, y];
+        const key = `${turn}:${at[0]}:${at[1]}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push({ at, turn });
+      }
+    }
+  }
+  return out;
+}
+
+/** All valid free places for a side gun on the ship's port and starboard hull faces (#1055). */
+export function sideGunSlots(
+  doc: ShipPrefabDocumentV1,
+  what: string,
+  {
+    catalog,
+    profile,
+    ignoreId,
+  }: { catalog: Catalog; profile?: VesselProfile; ignoreId?: string },
+): SideGunSlot[] {
+  const spec = catalog.get(what);
+  if (!spec || !isSideGun(spec)) return [];
+  const geoms = doc.volumes.map(volumeGeometry);
+  const probeId = ignoreId ?? "__side-gun-probe";
+  const out: SideGunSlot[] = [];
+  for (const { at, turn } of sideGunCandidates(doc, what, catalog)) {
+    const problems = canPlace(
+      doc,
+      { id: probeId, what, at, turn },
+      { catalog, profile },
+    );
+    if (problems.length) continue;
+    const placedMount = placeMount(
+      { id: probeId, component: what, attach: "face", at, normal: turn },
+      spec,
+      geoms,
+      doc,
+    );
+    out.push({
+      at,
+      turn,
+      rect: placedMount.rect,
+      z: [placedMount.z[0] / 16, placedMount.z[1] / 16],
+    });
+  }
+  return out;
+}
+
+/** Snaps a pointer position to the nearest straight port/starboard hull face spot for a side gun (#1055). */
+export function snapSideGun(
+  doc: ShipPrefabDocumentV1,
+  what: string,
+  near: readonly [number, number],
+  { catalog }: { catalog: Catalog },
+): { at: [number, number]; turn: "port" | "starboard" } {
+  const spec = catalog.get(what);
+  const candidates = sideGunCandidates(doc, what, catalog);
+  if (candidates.length) {
+    let best = candidates[0]!;
+    let bestD2 = Infinity;
+    for (const c of candidates) {
+      const dx = c.at[0] - near[0],
+        dy = c.at[1] - near[1];
+      const d2 = dx * dx + dy * dy;
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        best = c;
+      }
+    }
+    return best;
+  }
+  const span = spec?.cells[0] ?? 1;
+  const [, y0, , y1] = prefabBounds(doc.volumes.map(volumeGeometry));
+  const turn = near[1] >= (y0 + y1) / 2 ? "port" : "starboard";
+  return {
+    at: [Math.floor(near[0] - span / 2 + 0.5) + span / 2, round(near[1], 1)],
+    turn,
+  };
+}
+
+/**
+ * Samples the firing arc of a side gun against the ship's volumes and other outside mounts (#1055).
+ * Parts of the ship inside the arc block shots there without forbidding placement; returns free %.
+ */
+export function sideGunArcClearance(
+  doc: ShipPrefabDocumentV1,
+  mount: PrefabMount,
+  catalog: Catalog,
+  sampleCount = 31,
+): SideGunArcClearance | undefined {
+  const spec = catalog.get(mount.component);
+  if (!spec || !isSideGun(spec)) return undefined;
+  const geoms = doc.volumes.map(volumeGeometry);
+  const arc = sideGunArc(
+    doc.mountTiles ? doc : { ...doc, mountTiles: [] },
+    mount,
+    spec,
+    geoms,
+  );
+  if (!arc || arc.arcDeg <= 0) return undefined;
+  const [bx0, by0, bx1, by1] = prefabBounds(geoms);
+  const shipSpan = Math.hypot(bx1 - bx0, by1 - by0);
+  const maxDist = Math.max(8, shipSpan + 2);
+  const radiusM = Math.max(4.5, Math.min(9, shipSpan * 0.45));
+  const gunZ = placeMount(mount, spec, geoms, doc).z;
+  const otherMounts = doc.mounts
+    .filter((m) => m.id !== mount.id && m.attach !== "interior")
+    .map((m) => {
+      const p = placeMount(m, catalog.get(m.component), geoms, doc);
+      return { rect: p.rect, z: p.z };
+    });
+
+  const halfRad = (arc.arcDeg * Math.PI) / 360;
+  const count = Math.max(3, sampleCount);
+  const rays: { angleRad: number; blockedAtM: number | null }[] = [];
+  let freeCount = 0;
+
+  for (let i = 0; i < count; i++) {
+    const t = count === 1 ? 0 : (i / (count - 1)) * 2 - 1;
+    const angleRad = arc.boresightRad + t * halfRad;
+    const dx = Math.cos(angleRad),
+      dy = Math.sin(angleRad);
+    let blockedAtM: number | null = null;
+    for (let dist = 0.35; dist <= maxDist; dist += 0.25) {
+      const px = arc.at[0] + dx * dist,
+        py = arc.at[1] + dy * dist;
+      const hitVol = geoms.some(
+        (g) =>
+          g.outline &&
+          g.z[0] < gunZ[1] &&
+          gunZ[0] < g.z[1] &&
+          insideOutline(g.outline, px, py),
+      );
+      const hitMount =
+        !hitVol &&
+        otherMounts.some(
+          (o) =>
+            o.z[0] < gunZ[1] &&
+            gunZ[0] < o.z[1] &&
+            px >= o.rect[0] &&
+            px <= o.rect[2] &&
+            py >= o.rect[1] &&
+            py <= o.rect[3],
+        );
+      if (hitVol || hitMount) {
+        blockedAtM = dist;
+        break;
+      }
+    }
+    if (blockedAtM === null) freeCount++;
+    rays.push({ angleRad, blockedAtM });
+  }
+
+  return {
+    at: arc.at,
+    z: arc.heightM ?? (gunZ[0] + gunZ[1]) / 32,
+    radiusM,
+    boresightRad: arc.boresightRad,
+    arcDeg: arc.arcDeg,
+    freePercent: Math.round((freeCount / count) * 100),
+    rays,
   };
 }

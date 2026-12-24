@@ -12,6 +12,8 @@ import {
   canPlace,
   carriedPieces,
   editVessel,
+  sideGunArcClearance,
+  sideGunSlots,
   snapPiece,
   vesselPieces,
   type VesselCommand,
@@ -454,5 +456,112 @@ describe("the border of the hull plan", () => {
       { catalog, profile: DEVELOPER_PROFILE },
     );
     expect(free!.code).not.toBe("plan.outside");
+  });
+});
+
+describe("side guns on a hull side (#1055)", () => {
+  it("lists free port/starboard slots, places, moves, and removes a side gun under PLAYER_PROFILE", () => {
+    const slots = sideGunSlots(WREN_PLAN, "side-cannon.sm", {
+      catalog,
+      profile: PLAYER_PROFILE,
+    });
+    const port = slots.find((s) => s.turn === "port");
+    const stbd = slots.find((s) => s.turn === "starboard");
+    expect(port, "free port slot on Wren").toBeDefined();
+    expect(stbd, "free starboard slot on Wren").toBeDefined();
+
+    // Off-grid whole-tile placement is refused with mount.face-grid.
+    const offGrid = edit(
+      WREN_PLAN,
+      [
+        {
+          do: "place",
+          id: "sg-bad",
+          what: "side-cannon.sm",
+          at: [port!.at[0] + 0.25, port!.at[1]],
+          turn: port!.turn,
+        },
+      ],
+      PLAYER_PROFILE,
+    );
+    expect(offGrid.ok).toBe(false);
+
+    // Place on port side, move to starboard side, then remove cleanly.
+    const placed = edit(
+      WREN_PLAN,
+      [
+        {
+          do: "place",
+          id: "sg-1",
+          what: "side-cannon.sm",
+          at: port!.at,
+          turn: port!.turn,
+        },
+      ],
+      PLAYER_PROFILE,
+    );
+    expect(placed.ok).toBe(true);
+    if (!placed.ok) return;
+
+    const arc = sideGunArcClearance(
+      placed.document,
+      placed.document.mounts.find((m) => m.id === "sg-1")!,
+      catalog,
+    );
+    expect(arc?.arcDeg).toBe(90);
+    expect(arc?.freePercent).toBeGreaterThan(0);
+
+    const moved = edit(
+      placed.document,
+      [{ do: "move", id: "sg-1", at: stbd!.at, turn: stbd!.turn }],
+      PLAYER_PROFILE,
+    );
+    expect(moved.ok).toBe(true);
+    if (!moved.ok) return;
+    expect(moved.document.mounts.find((m) => m.id === "sg-1")?.normal).toBe(
+      "starboard",
+    );
+
+    const removed = edit(
+      moved.document,
+      [{ do: "remove", id: "sg-1" }],
+      PLAYER_PROFILE,
+    );
+    expect(removed.ok).toBe(true);
+    if (!removed.ok) return;
+    expect(
+      removed.document.mounts.find((m) => m.id === "sg-1"),
+    ).toBeUndefined();
+  });
+
+  it("reports reduced firing arc clearance when hull geometry sits in the arc, and checks torpedo launcher ±30°", () => {
+    const slots = sideGunSlots(WREN_PLAN, "torpedo-launcher.md", {
+      catalog,
+      profile: PLAYER_PROFILE,
+    });
+    expect(slots.length).toBeGreaterThan(0);
+    const first = slots[0]!;
+    const placed = edit(
+      WREN_PLAN,
+      [
+        {
+          do: "place",
+          id: "torp-1",
+          what: "torpedo-launcher.md",
+          at: first.at,
+          turn: first.turn,
+        },
+      ],
+      PLAYER_PROFILE,
+    );
+    expect(placed.ok).toBe(true);
+    if (!placed.ok) return;
+    const arc = sideGunArcClearance(
+      placed.document,
+      placed.document.mounts.find((m) => m.id === "torp-1")!,
+      catalog,
+    );
+    expect(arc?.arcDeg).toBe(60);
+    expect(arc?.rays.length).toBeGreaterThanOrEqual(3);
   });
 });
