@@ -46,6 +46,7 @@ import {
   type StationPerson,
   type StationViewFrame,
 } from "./station-view";
+import type { StationPoint } from "@sidereal/content/station-plan";
 import type { StationInside } from "./surround";
 import { createStationPieces } from "./pieces";
 
@@ -58,7 +59,9 @@ interface StationSceneState {
   stationAudio?: (moment: StationMoment) => void;
   localX?: number;
   localY?: number;
-  crewmates?: readonly { localX: number; localY: number }[];
+  crewmates?: readonly { id: string; localX: number; localY: number }[];
+  /** Station staff: no words at all, or not while a window is open. */
+  stationTalk?: { quiet?: boolean; busy?: boolean };
   shopStock?: readonly ShopStock[];
   rackSlots?: readonly RackSlotLook[];
   stationGuide?: StationGuide;
@@ -158,7 +161,11 @@ export function createStationVessel(
     station: view,
     /** Who stands behind the counters, for a look at them. */
     staff: shops.staff,
-    staffMeshes: shops.person,
+    staffBody: shops.person,
+    /** What people behind the counters say now. */
+    speech: shops.speech,
+    faces: shops.faces,
+    holdPerson: shops.hold,
     meshes: [] as AbstractMesh[],
     placements: [] as InstalledPlacement[],
     walkingElevation: 0,
@@ -309,6 +316,23 @@ export function createStationVessel(
       if (lit) view.setDark((dark = lights.dark()));
       changed = lit || changed;
       shops.look(frame.deck, [at.x, at.y]);
+      changed =
+        shops.live({
+          deck: frame.deck,
+          people: [
+            { id: "self", at: [at.x, at.y] },
+            ...(state.crewmates ?? []).map(({ id, localX, localY }) => ({
+              id,
+              at: [localX, localY] as StationPoint,
+            })),
+          ],
+          // The first look has no length.
+          dt: Number.isFinite(dt) ? Math.min(dt, 0.1) : 0,
+          sharedMs: Date.now(),
+          quiet: state.stationTalk?.quiet,
+          busy: state.stationTalk?.busy,
+          reducedMotion: state.reducedMotion,
+        }) || changed;
       if (live) {
         const drawn = ways.draw(at, toCamera, view.rooms.visible);
         changed = view.addGlow(ways.glows()) || drawn || changed;
