@@ -46,6 +46,43 @@ import {
 } from "./prefab-construction";
 /** Pure memo of prefab canonicals already proven equal to their grammar derivation. */
 const VERIFIED_PREFAB_CANONICALS = new Set<string>();
+/**
+ * What the grammar derives for a prefab binding (hash of the binding -> canonical document). One
+ * ship placement compares two documents with the same derivation: the blueprint and, under new
+ * ids, the instance. The derivation is the dear part, and it depends on the binding alone.
+ */
+const DERIVED_PREFAB_CANONICALS = new Map<string, string>();
+const DERIVED_PREFABS_KEPT = 16;
+
+function derivedPrefabCanonical(sourceBinding: Record<string, unknown>) {
+  const binding = stableStringify(sourceBinding);
+  const key = constructionHash(binding);
+  const known = DERIVED_PREFAB_CANONICALS.get(key);
+  if (known !== undefined) return known;
+  const { servicePipes, furnishings } = sourceBinding;
+  const expected = prefabConstructionDocument(
+    readShipPrefab(sourceBinding.document),
+    prefabComponentCatalogFor(sourceBinding.catalog as string),
+    { allowMultiDeck: true },
+    {
+      ...(servicePipes !== undefined
+        ? { servicePipes: servicePipes as never }
+        : {}),
+      ...(furnishings !== undefined
+        ? { furnishings: furnishings as never }
+        : {}),
+    },
+  );
+  if (stableStringify(expected.prefab) !== binding)
+    throw Error("Prefab binding is not canonical");
+  const { canonical } = readConstructionDraft(JSON.stringify(expected), {
+    prefabDerivation: true,
+  });
+  if (DERIVED_PREFAB_CANONICALS.size >= DERIVED_PREFABS_KEPT)
+    DERIVED_PREFAB_CANONICALS.clear();
+  DERIVED_PREFAB_CANONICALS.set(key, canonical);
+  return canonical;
+}
 export const PINNED_FLOOR_KIT = floorKitJson as unknown as TilesetInterface;
 export const constructionHash = (text: string | Uint8Array) =>
   bytesToHex(
@@ -269,23 +306,8 @@ export function readConstructionDraft(
         typeof binding.catalog !== "string"
       )
         throw Error("Unsupported prefab binding");
-      const catalog = prefabComponentCatalogFor(binding.catalog);
-      const expected = prefabConstructionDocument(
-        readShipPrefab(binding.document),
-        catalog,
-        { allowMultiDeck: true },
-        {
-          ...(binding.servicePipes !== undefined
-            ? { servicePipes: binding.servicePipes as never }
-            : {}),
-          ...(binding.furnishings !== undefined
-            ? { furnishings: binding.furnishings as never }
-            : {}),
-        },
-      );
       const { identities, ...sourceBinding } = binding;
-      if (stableStringify(expected.prefab) !== stableStringify(sourceBinding))
-        throw Error("Prefab binding is not canonical");
+      const derived = derivedPrefabCanonical(sourceBinding);
       const source =
         identities === undefined
           ? (normalized as unknown as PrefabConstructionDocument)
@@ -295,16 +317,13 @@ export function readConstructionDraft(
             );
       if (identities === undefined && normalized.layout.source !== null)
         throw Error("Spawned prefab instance requires an identity map");
-      const derived = readConstructionDraft(JSON.stringify(expected), {
-        prefabDerivation: true,
-      });
       const actual =
         identities === undefined
           ? canonical
           : readConstructionDraft(JSON.stringify(source), {
               prefabDerivation: true,
             }).canonical;
-      if (derived.canonical !== actual)
+      if (derived !== actual)
         throw Error("Prefab layout differs from its grammar derivation");
       if (VERIFIED_PREFAB_CANONICALS.size >= 64)
         VERIFIED_PREFAB_CANONICALS.clear();

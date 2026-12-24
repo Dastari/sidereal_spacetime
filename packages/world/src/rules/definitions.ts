@@ -1,85 +1,177 @@
 /**
- * Which reactions run (#879): the authored ones, or a published definition of the same id. A
+ * Which reactions and dialogues run (#879): the authored ones, or a published definition of the same id. A
  * definition that fails several times in a row stops until another revision is published.
  */
+import { DIALOGUES } from "@sidereal/content/stories/dialogues";
+import { QUESTS } from "@sidereal/content/stories/quests";
 import { REACTIONS } from "@sidereal/content/stories/reactions";
 import {
   asBehaviour,
+  asDialogue,
+  asQuest,
+  behaviourIssues,
+  dialogueFits,
+  isJobQuest,
+  dialogueIssues,
+  questIssues,
   RULE_LIMITS,
   type Behaviour,
+  type Dialogue,
+  type KnowsId,
+  type Quest,
 } from "@sidereal/scripting/rules";
 import {
   definitionRef,
   formatIssues,
   validateDefinition,
 } from "@sidereal/sim/content-definitions";
+import type { InferSchema, ViewCtx } from "spacetimedb/server";
+import type world from "../index";
 import type { Context } from "./facts";
 
-export interface RunningBehaviour {
-  id: string;
-  /** `behaviour:<id>@<revision>`; revision 0 is the authored one. */
-  ref: string;
+/** Enough for a view too. */
+type Reads = Pick<ViewCtx<InferSchema<typeof world>>, "db">;
+
+interface Kinds {
   behaviour: Behaviour;
+  dialogue: Dialogue;
+  quest: Quest;
 }
+type Kind = keyof Kinds;
+export interface Running<K extends Kind> {
+  id: string;
+  /** `<kind>:<id>@<revision>`; revision 0 is the authored one. */
+  ref: string;
+  rule: Kinds[K];
+}
+const authored = <K extends Kind>(
+  kind: K,
+  rules: Readonly<Record<string, Kinds[K]>>,
+): readonly Running<K>[] =>
+  Object.entries(rules).map(([id, rule]) => ({
+    id,
+    ref: definitionRef(kind, id, 0),
+    rule,
+  }));
+const AUTHORED: { [K in Kind]: readonly Running<K>[] } = {
+  behaviour: authored("behaviour", REACTIONS),
+  dialogue: authored("dialogue", DIALOGUES),
+  quest: authored("quest", QUESTS),
+};
+const READ: { [K in Kind]: (value: object) => Kinds[K] } = {
+  behaviour: asBehaviour,
+  dialogue: asDialogue,
+  quest: asQuest,
+};
+
 /** Published payloads never change, so each is read and checked once. */
-const parsed = new Map<string, Behaviour | Error>();
-const PARSED_KEPT = 64;
-function behaviourOf(ctx: Context, id: string, ref: string) {
+const parsed = new Map<string, Kinds[Kind] | Error>();
+const PARSED_KEPT = 128;
+function published<K extends Kind>(
+  ctx: Reads,
+  kind: K,
+  id: string,
+  ref: string,
+): Kinds[K] {
   let found = parsed.get(ref);
   if (!found) {
     // An older validator may have let through what this one refuses.
     const checked = validateDefinition(
-      "behaviour",
+      kind,
       id,
       ctx.db.contentDefinition.definitionRef.find(ref)?.payloadJson,
     );
     found = checked.ok
-      ? asBehaviour(checked.value)
+      ? READ[kind](checked.value)
       : new Error(formatIssues(checked.issues));
     if (parsed.size >= PARSED_KEPT) parsed.delete(parsed.keys().next().value!);
     parsed.set(ref, found);
   }
   if (found instanceof Error) throw found;
-  return found;
+  return found as Kinds[K];
 }
 
-const AUTHORED = new Map<string, RunningBehaviour>(
-  Object.entries(REACTIONS).map(([id, behaviour]) => [
-    id,
-    { id, ref: definitionRef("behaviour", id, 0), behaviour },
-  ]),
-);
 /** `behaviour:<id>`, for every revision. */
 const nameOf = (ref: string) => ref.slice(0, ref.lastIndexOf("@"));
-const isStopped = (ctx: Context, ref: string) => {
+const isStopped = (ctx: Reads, ref: string) => {
   const row = ctx.db.ruleHealth.definition.find(nameOf(ref));
   return !!row?.stopped && row.ref === ref;
 };
-/** All reactions of one kind of speaker that are switched on, always in the same order. */
-export function runningBehaviours(
-  ctx: Context,
-  by: Behaviour["by"],
-): RunningBehaviour[] {
-  const all = new Map(AUTHORED);
-  for (const head of ctx.db.contentDefinitionHead.by_kind.filter("behaviour")) {
+/** All rules of a kind that are switched on, always in the same order. */
+const running = <K extends Kind>(ctx: Context, kind: K) =>
+  runningIn(ctx, kind, (ref, e) => ruleFailed(ctx, ref, e));
+/** A view uses it without `failed`: it cannot write. */
+function runningIn<K extends Kind>(
+  ctx: Reads,
+  kind: K,
+  failed?: (ref: string, error: unknown) => void,
+): Running<K>[] {
+  const all = new Map(AUTHORED[kind].map((one) => [one.id, one]));
+  for (const head of ctx.db.contentDefinitionHead.by_kind.filter(kind)) {
     if (!head.currentRevision) continue;
     const id = head.definitionId,
-      ref = definitionRef("behaviour", id, head.currentRevision);
+      ref = definitionRef(kind, id, head.currentRevision);
     all.delete(id);
     if (isStopped(ctx, ref)) continue;
     try {
-      all.set(id, { id, ref, behaviour: behaviourOf(ctx, id, ref) });
+      all.set(id, { id, ref, rule: published(ctx, kind, id, ref) });
     } catch (e) {
-      ruleFailed(ctx, ref, e);
+      failed?.(ref, e);
     }
   }
   return [...all.values()]
-    .filter(
-      ({ ref, behaviour }) =>
-        behaviour.by === by && !behaviour.off && !isStopped(ctx, ref),
-    )
-    .sort((a, b) => (a.id < b.id ? -1 : 1))
+    .filter(({ ref, rule }) => !rule.off && !isStopped(ctx, ref))
+    .sort((a, b) => (a.id < b.id ? -1 : 1));
+}
+export const runningBehaviours = (ctx: Context, by: Behaviour["by"]) =>
+  running(ctx, "behaviour")
+    .filter(({ rule }) => rule.by === by)
     .slice(0, RULE_LIMITS.behaviours);
+/** What this person says: their own dialogue before one for everybody there, and a published one
+ * before one that ships with the game. */
+export function dialogueOf(ctx: Context, personId: string) {
+  let best: Running<"dialogue"> | undefined,
+    fits = 0;
+  for (const one of running(ctx, "dialogue")) {
+    const fit = dialogueFits(one.rule, personId),
+      now = fit && fit * 2 + (one.ref.endsWith("@0") ? 0 : 1);
+    if (now > fits) {
+      best = one;
+      fits = now;
+    }
+  }
+  return best;
+}
+/** The exact rule that something began with. It may have been replaced since then. */
+export function pinned<K extends Kind>(ctx: Reads, kind: K, ref: string) {
+  const own = AUTHORED[kind].find((one) => one.ref === ref);
+  if (own) return own.rule;
+  const row = ctx.db.contentDefinition.definitionRef.find(ref);
+  return row?.kind === kind
+    ? published(ctx, kind, row.definitionId, ref)
+    : undefined;
+}
+export const runningQuest = (ctx: Context, id: string) =>
+  running(ctx, "quest").find((one) => one.id === id);
+/** The quest that a job of a counter is shown as. */
+export const questOfJob = (ctx: Reads, jobId: string) =>
+  [...runningIn(ctx, "quest"), ...AUTHORED.quest].find(
+    ({ rule }) => isJobQuest(rule) && rule.job === jobId,
+  );
+/** What a definition names that nobody has written yet. Asked when it is published. */
+export function linkIssues(ctx: Context, kind: string, value: object) {
+  const knows: KnowsId = (of, id) =>
+    of !== "quest" ||
+    AUTHORED.quest.some((q) => q.id === id) ||
+    !!ctx.db.contentDefinitionHead.definitionKey.find(`quest:${id}`)
+      ?.currentRevision;
+  return kind === "dialogue"
+    ? dialogueIssues(value, knows)
+    : kind === "quest"
+      ? questIssues(value, knows)
+      : kind === "behaviour"
+        ? behaviourIssues(value, knows)
+        : [];
 }
 
 /** Counts a failure. The step of the world goes on without this definition. */

@@ -4,13 +4,10 @@
  *   /index.html?state=helm&scale=1
  *
  * `window.review` drives the page through the real canvas listeners. */
-import {
-  createGameUI,
-  type GameUIState,
-  type WarningView,
-} from "../../packages/canvas-ui/src";
+import { createGameUI, type GameUIState } from "../../packages/canvas-ui/src";
 import { CanvasUI } from "../../packages/canvas-ui/src/toolkit";
 import { fixtureActions, states, vistas } from "./fixtures";
+import { createTalkReview } from "./talk";
 
 const query = new URLSearchParams(location.search);
 const canvas = document.querySelector("canvas")!;
@@ -36,8 +33,15 @@ const actions = fixtureActions(
   (patch) => apply(patch),
   (name, value) => calls.push([name, value]),
 );
-let warning: WarningView | undefined;
-actions.warning = () => warning;
+const talks = createTalkReview(() => ui?.invalidate());
+let service: ReturnType<typeof talks.log | typeof talks.shop> | undefined;
+const { readService, objectTip } = actions;
+Object.assign(actions, talks.actions, {
+  readService: () => service ?? readService?.(),
+  // As in the game: a talk stands where the tooltip would.
+  objectTip: () =>
+    talks.actions.talk.read() || service ? undefined : objectTip?.(),
+});
 // No scene: the interface paints straight onto this canvas.
 const game = createGameUI(canvas, undefined as never, state, actions, vistas);
 const apply = (patch: Partial<GameUIState>) =>
@@ -73,9 +77,14 @@ const centre = (name: string) => {
 };
 const review = {
   calls,
-  /** What a guard says to the player. */
-  warn(next?: WarningView) {
-    warning = next;
+  /** The talks, quests and warnings of talk.ts. */
+  talks,
+  quests() {
+    service = talks.log(() => (service = undefined));
+    ui.invalidate();
+  },
+  shop(id: string) {
+    service = talks.shop(id, () => (service = undefined));
     ui.invalidate();
   },
   settle,
