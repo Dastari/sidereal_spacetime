@@ -48,6 +48,7 @@ import {
   type Watcher,
 } from "@sidereal/sim/watch-sight";
 import { aimIsFresh } from "@sidereal/sim/combat";
+import { completedWorldSteps } from "./world-clock";
 import { activeCharacterFor } from "./active-character";
 import { bodyInStance } from "./crew-stance";
 import { visibleBodiesToDraw } from "./construction-passenger-views";
@@ -114,7 +115,15 @@ export function conductOf(
   return {
     crouched: isCrouched(ctx, body.id),
     running: !!body.sprinting,
-    armed: !!aim && aimIsFresh(aim.active, aim.updatedMicros, now),
+    armed:
+      !!aim &&
+      aimIsFresh(
+        aim.active,
+        aim.updatedMicros,
+        now,
+        aim.updatedStep,
+        completedWorldSteps(ctx.db),
+      ),
     dark,
     ...(shot?.shotMicros &&
       now - shot.shotMicros < BigInt(SHOT_SHOWS_MS) * 1000n && {

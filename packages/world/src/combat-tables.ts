@@ -6,6 +6,8 @@ export const combatAim = table(
     active: t.bool(),
     angle: t.f64(),
     updatedMicros: t.u64(),
+    /** World step counter when aim was refreshed (#508). */
+    updatedStep: t.u32().default(0),
   },
 );
 export const weaponEnergy = table(

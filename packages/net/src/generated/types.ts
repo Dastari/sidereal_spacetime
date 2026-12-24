@@ -579,6 +579,7 @@ export const CombatAim = __t.object("CombatAim", {
   active: __t.bool(),
   angle: __t.f64(),
   updatedMicros: __t.u64(),
+  updatedStep: __t.u32(),
 });
 export type CombatAim = __Infer<typeof CombatAim>;
 
@@ -3994,6 +3995,13 @@ export const ShipEnginesShown = __t.object("ShipEnginesShown", {
 });
 export type ShipEnginesShown = __Infer<typeof ShipEnginesShown>;
 
+export const ShipExterior = __t.object("ShipExterior", {
+  shipId: __t.string(),
+  publishedExteriorAssetId: __t.string(),
+  appearanceRevision: __t.u64(),
+});
+export type ShipExterior = __Infer<typeof ShipExterior>;
+
 export const ShipFuelShown = __t.object("ShipFuelShown", {
   shipId: __t.string(),
   remainingL: __t.f64(),
@@ -4926,6 +4934,7 @@ export const SimulationWindow = __t.object("SimulationWindow", {
   steps: __t.u32(),
   impacts: __t.u32(),
   physicsSteps: __t.u32(),
+  completedSteps: __t.u32(),
 });
 export type SimulationWindow = __Infer<typeof SimulationWindow>;
 
@@ -6616,6 +6625,7 @@ export const WorldStep = __t.object("WorldStep", {
   steps: __t.u8(),
   impacts: __t.u32(),
   physicsSteps: __t.u32(),
+  completedSteps: __t.u32(),
 });
 export type WorldStep = __Infer<typeof WorldStep>;
 
