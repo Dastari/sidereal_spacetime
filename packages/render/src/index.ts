@@ -152,6 +152,7 @@ import {
   createSalvagePiles,
   type SalvagePileSceneState,
 } from "./salvage-piles";
+export type { SalvagePileSceneState } from "./salvage-piles";
 import { createDebugFeatures, type DebugFeature } from "./debug-features";
 import { createDebugCollisionSource } from "./debug-collision-source";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
@@ -308,7 +309,6 @@ import {
   type FactoryLineRow,
   type LiveLine,
 } from "@sidereal/sim/factory-line-client";
-import { TRACTOR_BEAM_LIMITS } from "@sidereal/sim/tractor-beam";
 import { createShipLightBars } from "./prefab-ship/light-bars";
 import { createFirstFrameGate } from "./first-frame-gate";
 import { droneActions } from "./station-drones/actions";
@@ -483,6 +483,8 @@ export type SceneState = {
   /** Accepted EVA links. Only visible and currently drawn endpoints can be joined. */
   evaTethers?: readonly EvaTetherSceneState[];
   salvagePiles?: readonly SalvagePileSceneState[];
+  /** How far the beam of the suit or of the flown ship reaches a pile. None: no beam. */
+  salvageReachM?: number;
   evaDocking?: {
     collars: readonly EvaCollarSceneState[];
     coupled: ReadonlyMap<string, { x: number; y: number; heading: number }>;
@@ -3943,20 +3945,40 @@ async function buildWorld(
         return [{ x: p.x, y: p.y, dx, dy, status, distance }];
       });
     },
-    /** What the beam of the suit reaches, on the screen or beyond its edge. */
+    /** The pile under the pointer, for whoever flies a ship. */
+    salvageAtPointer() {
+      if (!pointerClient || !state.salvageReachM || focusedBodyId) return;
+      const rect = canvas.getBoundingClientRect(),
+        px = pointerClient.x - rect.left,
+        py = pointerClient.y - rect.top;
+      for (const id of salvagePiles.ids()) {
+        const bounds = pileBounds(id),
+          seen = bounds && screenBounds(bounds);
+        // From high up a pile is only a few pixels.
+        if (
+          seen &&
+          Math.abs(px - seen.x - seen.w / 2) <= Math.max(18, seen.w / 2) &&
+          Math.abs(py - seen.y - seen.h / 2) <= Math.max(18, seen.h / 2)
+        )
+          return `salvage:${id}`;
+      }
+      return;
+    },
+    /** What the beam reaches, on the screen or beyond its edge. */
     salvageGuidance() {
-      if (!state.eva || focusedBodyId || state.dead || state.awaitingInterior)
+      const reachM = state.salvageReachM;
+      if (!reachM || focusedBodyId || state.dead || state.awaitingInterior)
         return [];
       const viewport = camera.viewport.toGlobal(
         canvas.clientWidth,
         canvas.clientHeight,
       );
-      const body = avatar.getAbsolutePosition(),
+      const body = (state.eva ? avatar : shipRoot).getAbsolutePosition(),
         found = [];
       for (const id of salvagePiles.ids()) {
         if (!salvagePiles.place(id, pileAt)) continue;
         const distance = Math.hypot(pileAt.x - body.x, pileAt.z - body.z);
-        if (distance > TRACTOR_BEAM_LIMITS.maxRangeM) continue;
+        if (distance > reachM) continue;
         const { x, y } = Vector3.Project(
           pileAt,
           Matrix.IdentityReadOnly,

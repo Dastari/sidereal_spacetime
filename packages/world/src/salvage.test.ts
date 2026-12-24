@@ -34,7 +34,10 @@ import { SenderError } from "spacetimedb/server";
 import { hullSurfaceAt } from "@sidereal/sim/eva";
 import { SALVAGE_LIMITS } from "@sidereal/sim/salvage";
 import {
+  collectPile,
   expireSalvageContainers,
+  holdHasRoom,
+  layScrap,
   lootSalvageItem,
   spawnCorpseSalvage,
   spawnShipWreckSalvage,
@@ -847,6 +850,64 @@ describe("salvage world authority", () => {
     again();
     expect(sum(units())).toBeGreaterThan(lying);
     expect(db.salvageContainer.count()).toBe(1n);
+  });
+
+  it("brings a pile into the hold of a ship as far as it fits, whoever carries it", () => {
+    const { db, ctxFor } = makeFixture();
+    const ctx = ctxFor(OWNER);
+    const pile = layScrap(
+      ctx,
+      {
+        sourceId: "raider",
+        systemId: "sys-1",
+        x: 0,
+        y: 0,
+        sourceName: "Raider",
+        theme: "riftjack",
+        debris: "hull:900",
+      },
+      { "iron-ingot": 200 },
+      24,
+    );
+    const goods = (id: string) =>
+      [...db.inventoryItem.by_container.filter(id)] as Row[];
+    const [{ containerId, id }] = [...db.salvageContainer.iter()] as [Row];
+    const lying = goods(containerId).length;
+    expect(pile.rest).toEqual({});
+    expect(lying).toBeGreaterThan(4);
+    db.shipCargoContainer.insert({
+      id: "crate",
+      shipId: "ship-1",
+      sizeClass: "cargo-crate-quarter",
+      revision: 1n,
+    });
+    const cause = { causationId: "test", actorId: "char-owner" };
+    const collect = (max: number) => collectPile(ctx, id, "ship-1", cause, max);
+    // Without a crate that is really there, everything stays outside.
+    expect(collect(24)).toEqual({ moved: 0, done: true });
+    db.inventoryContainer.insert({
+      id: "crate",
+      kind: "grid",
+      width: 2,
+      height: 2,
+      maxMassKg: 1e6,
+      shipId: "ship-1",
+    });
+    expect(holdHasRoom(ctx, pileRow(), "ship-1")).toBe(true);
+    const ids = goods(containerId).map((i) => i.id);
+    expect(collect(3)).toEqual({ moved: 3, done: false });
+    expect(collect(24)).toEqual({ moved: 1, done: true });
+    expect(holdHasRoom(ctx, pileRow(), "ship-1")).toBe(false);
+    expect(goods("crate")).toHaveLength(4);
+    // The rest is still outside, and nothing was made or lost on the way.
+    expect(goods(containerId)).toHaveLength(lying - 4);
+    expect(
+      [...goods("crate"), ...goods(containerId)].map((i) => i.id).sort(),
+    ).toEqual(ids.sort());
+
+    function pileRow() {
+      return db.salvageContainer.id.find(id);
+    }
   });
 
   it("fairly expires salvage rows beyond row 256 via indexed due-time schedule without starving", () => {

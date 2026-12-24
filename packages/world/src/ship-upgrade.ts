@@ -149,6 +149,7 @@ export const UPGRADE_REBUILT_SHIP_TABLES = [
   ["shipVoxelDamage", "shipId"],
   ["shipPieceShed", "shipId"],
   ["scrapPending", "shipId"],
+  ["shipSalvageBeam", "shipId"],
   ["shipSystemsState", "shipId"],
   ["shipSystemsDirty", "shipId"],
   ["shipPowerState", "shipId"],

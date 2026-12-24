@@ -142,6 +142,7 @@
     "./ship-logic": "./src/ship-logic.ts",
     "./ship-mount-tiles": "./src/ship-mount-tiles.ts",
     "./ship-materials": "./src/ship-materials.ts",
+    "./salvage-debris": "./src/salvage-debris.ts",
     "./ship-prefab-components": "./src/ship-prefab-components.ts",
     "./ship-prefab-catalog": "./src/ship-prefab-catalog.ts",
     "./ship-furniture": "./src/ship-furniture.ts",

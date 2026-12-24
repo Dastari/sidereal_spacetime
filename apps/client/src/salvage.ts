@@ -5,15 +5,23 @@
  */
 import type { InventoryState } from "@sidereal/canvas-ui";
 import type { DbConnection } from "@sidereal/net";
-import type { EvaTetherSceneState } from "@sidereal/render";
-import { type ShipPose, worldToShip } from "@sidereal/sim/eva";
+import type {
+  EvaTetherSceneState,
+  SalvagePileSceneState,
+} from "@sidereal/render";
+import { type ShipPose, shipToWorld, worldToShip } from "@sidereal/sim/eva";
 import { SALVAGE_LIMITS } from "@sidereal/sim/salvage";
+import {
+  salvageProjectors,
+  type SalvageProjector,
+} from "@sidereal/sim/salvage-projector";
 import { TRACTOR_BEAM_LIMITS } from "@sidereal/sim/tractor-beam";
 import { boxAt, type TipObject } from "./object-tip";
 import { createOperationId } from "./operation-id";
 
 type Point = { x: number; y: number };
 type Pile = Point & { id: string; containerId: string; sourceName: string };
+type ShipPile = Pile & { pulledBy: string };
 /** Where the beam brings a pile to: near enough to take things out. */
 const HOLD_M = 2.5;
 /** Later than any pull takes, so that a pile which is stuck does not drain the suit. */
@@ -94,6 +102,101 @@ export function salvageTips(input: {
     ];
   });
 }
+
+/** What the pilot can bring in with a projector of the ship. Only for the pointer:
+ * the key belongs to the helm until something is meant. */
+export function shipSalvageTips(input: {
+  ship: ShipPose & { id: string };
+  projectors: readonly SalvageProjector[];
+  piles: readonly ShipPile[];
+  /** There is a crate aboard. */
+  hold: boolean;
+}): TipObject[] {
+  const { ship, projectors, piles, hold } = input;
+  if (!projectors.length) return [];
+  return piles.map((pile): TipObject => {
+    const from = projectors.map((p) => ({
+        distanceM: between(pile, xy(shipToWorld(ship, p.at))),
+        reachM: p.rangeM,
+      })),
+      { distanceM, reachM } =
+        from.find((p) => p.distanceM <= p.reachM) ?? from[0]!;
+    return {
+      id: `salvage:${pile.id}`,
+      name: pile.sourceName,
+      box: boxAt(...worldToShip(ship, [pile.x, pile.y]), 1.2, 0, 1.8),
+      quiet: true,
+      farOff: true,
+      offers: [
+        {
+          id: "collect",
+          verb: "salvage",
+          label: "Bring it aboard",
+          distanceM,
+          reachM,
+          run: { kind: "collect", pile: pile.id },
+          ...(pile.pulledBy
+            ? {
+                refusal:
+                  pile.pulledBy === ship.id
+                    ? "On its way"
+                    : "Another beam has it",
+              }
+            : hold
+              ? {}
+              : { refusal: "This ship has no cargo crate" }),
+        },
+      ],
+    };
+  });
+}
+const xy = ([x, y]: readonly [number, number]): Point => ({ x, y });
+
+/** The piles as the picture draws them. One in the beam of a ship flies to its projector. */
+export function pilesForScene(
+  db: DbConnection["db"],
+  own: (ShipPose & { id: string }) | undefined,
+  ownProjectors: readonly SalvageProjector[],
+): SalvagePileSceneState[] {
+  return pilesInSpace(db).map((row) => {
+    const { id, x, y, theme, debris, pulledBy, pulledMount, pullSeconds } = row,
+      ship =
+        pulledBy &&
+        (pulledBy === own?.id
+          ? own
+          : [...db.visibleShipMotion.iter()].find(
+              (m) => m.shipId === pulledBy,
+            ));
+    if (!ship) return { id, x, y, theme, debris };
+    const at =
+      pulledBy === own?.id
+        ? ownProjectors.find(({ mountId }) => mountId === pulledMount)?.at
+        : undefined;
+    return {
+      id,
+      x,
+      y,
+      theme,
+      debris,
+      pull: { ...xy(shipToWorld(ship, at ?? [0, 0])), seconds: pullSeconds },
+    };
+  });
+}
+export { salvageProjectors };
+/** The beams of ships, as lines that are being reeled in. */
+export const shipSalvageBeams = (
+  piles: readonly SalvagePileSceneState[],
+): EvaTetherSceneState[] =>
+  piles
+    .filter(({ pull }) => pull)
+    .map(({ id }) => ({
+      sourceCharacterId: `ship-beam:${id}`,
+      targetKind: "salvage",
+      targetId: id,
+      mode: "reel_in",
+      maxLengthM: 400,
+      width: 5,
+    }));
 
 export const beamOf = (db: DbConnection["db"]) =>
   [...db.ownTractorBeamLinks.iter()].find(

@@ -14,6 +14,13 @@ import {
   addBill,
   partMaterials,
 } from "@sidereal/content/ship-materials";
+import {
+  addDebris,
+  debrisKindOf,
+  readDebris,
+  writeDebris,
+  type DebrisKind,
+} from "@sidereal/content/salvage-debris";
 import { prefabOrigin } from "@sidereal/content/ship-prefab";
 import {
   hullSurfaceAt,
@@ -87,11 +94,16 @@ function shed(
   binding: Binding,
   at: () => P2,
   add: Bill,
+  kind: DebrisKind,
 ) {
+  const kg = Object.values(add).reduce((sum, n) => sum + n, 0);
   const pending = ctx.db.scrapPending.shipId.find(shipId);
   if (pending) {
     const billJson = JSON.stringify(addBill(JSON.parse(pending.billJson), add));
-    ctx.db.scrapPending.shipId.update({ ...pending, billJson });
+    const debris = writeDebris(
+      addDebris(readDebris(pending.debris), { [kind]: kg }),
+    );
+    ctx.db.scrapPending.shipId.update({ ...pending, billJson, debris });
     return;
   }
   const pose = shipMotionOf(ctx.db, shipId);
@@ -107,6 +119,7 @@ function shed(
     sourceName: `${ctx.db.ship.id.find(shipId)?.name || "Ship"} Scrap`,
     theme: binding.doc.theme,
     billJson: JSON.stringify(add),
+    debris: writeDebris({ [kind]: kg }),
   });
 }
 
@@ -141,7 +154,15 @@ export function shedHull(
   if (row) ctx.db.shipPieceShed.key.update(next);
   else ctx.db.shipPieceShed.insert(next);
   const add = addBill({ ...now }, before, -1);
-  if (Object.keys(add).length) shed(ctx, shipId, binding, () => local, add);
+  if (!Object.keys(add).length) return;
+  const [ox, oy] = prefabOrigin(binding.doc),
+    [tx, ty] = [local[1] + ox, oy - local[0]],
+    glazed = binding.doc.edges.some(
+      ({ type, a, b }) =>
+        type.startsWith("canopy") &&
+        Math.hypot((a[0] + b[0]) / 2 - tx, (a[1] + b[1]) / 2 - ty) < 1,
+    );
+  shed(ctx, shipId, binding, () => local, add, glazed ? "glass" : "hull");
 }
 
 /** A shot must never fail because a new kind of part has no material yet. */
@@ -190,6 +211,7 @@ export function shedPart(
         : [0, 0];
     },
     add,
+    debrisKindOf(part.id),
   );
 }
 
@@ -213,6 +235,8 @@ export function dropScrap(ctx: Context) {
       ctx.db.scrapPending.shipId.update({
         ...row,
         billJson: JSON.stringify(rest),
+        // The pile has it already.
+        debris: "",
       });
     else ctx.db.scrapPending.shipId.delete(row.shipId);
   }

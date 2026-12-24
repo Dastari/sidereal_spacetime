@@ -2115,11 +2115,14 @@ export function hullBetween(
   systemId: string,
   from: Readonly<{ x: number; y: number }>,
   to: Readonly<{ x: number; y: number }>,
+  /** The ship that the line starts from. */
+  except?: string,
 ): boolean {
   const dx = to.x - from.x,
     dy = to.y - from.y;
   return nearbyShips(ctx.db, systemId, from.x, from.y).some(
     ({ motion, model }) => {
+      if (motion.shipId === except) return false;
       const binding = shipPrefabBinding(ctx.db, motion.shipId);
       return !!castEvaHullBeam(
         model,

@@ -69,6 +69,7 @@ import ClaimStationJobReducer from "./claim_station_job_reducer";
 import ClaimTestAllowanceReducer from "./claim_test_allowance_reducer";
 import ClearDronesReducer from "./clear_drones_reducer";
 import CloseStationGateReducer from "./close_station_gate_reducer";
+import CollectSalvageReducer from "./collect_salvage_reducer";
 import CommitShipServiceGraphReducer from "./commit_ship_service_graph_reducer";
 import CreateCrewCharacterReducer from "./create_crew_character_reducer";
 import CycleShipVentReducer from "./cycle_ship_vent_reducer";
@@ -1785,6 +1786,7 @@ const reducersSchema = __reducers(
   __reducerSchema("claim_test_allowance", ClaimTestAllowanceReducer),
   __reducerSchema("clear_drones", ClearDronesReducer),
   __reducerSchema("close_station_gate", CloseStationGateReducer),
+  __reducerSchema("collect_salvage", CollectSalvageReducer),
   __reducerSchema("commit_ship_service_graph", CommitShipServiceGraphReducer),
   __reducerSchema("create_crew_character", CreateCrewCharacterReducer),
   __reducerSchema("cycle_ship_vent", CycleShipVentReducer),

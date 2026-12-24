@@ -177,6 +177,7 @@
     "./station-visibility": "./src/station-visibility.ts",
     "./tractor-beam": "./src/tractor-beam.ts",
     "./salvage": "./src/salvage.ts",
+    "./salvage-projector": "./src/salvage-projector.ts",
     "./ship-mounts": "./src/ship-mounts.ts",
     "./ship-defense": "./src/ship-defense.ts",
     "./manufacturing": "./src/manufacturing.ts",

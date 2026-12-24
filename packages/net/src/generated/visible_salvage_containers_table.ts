@@ -23,4 +23,8 @@ export default __t.row({
   expiresMicros: __t.u64().name("expires_micros"),
   revision: __t.u64(),
   theme: __t.string(),
+  debris: __t.string(),
+  pulledBy: __t.string().name("pulled_by"),
+  pulledMount: __t.string().name("pulled_mount"),
+  pullSeconds: __t.f64().name("pull_seconds"),
 });

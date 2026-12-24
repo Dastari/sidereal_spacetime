@@ -1,89 +1,194 @@
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
-import { Matrix, type Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import type { Scene } from "@babylonjs/core/scene";
+import { readDebris } from "@sidereal/content/salvage-debris";
+import type { ShipKitSlot } from "@sidereal/content/ship-kit";
 import type { ShipThemeId } from "@sidereal/content/ship-prefab";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
-import { Mesh } from "@babylonjs/core/Meshes/mesh";
-import "@babylonjs/core/Meshes/thinInstanceMesh";
-import type { Scene } from "@babylonjs/core/scene";
 import "./gltf2-loader";
 import { setMeshRole } from "./mesh-roles";
-import {
-  isShipKitSlot,
-  roleSlotMaterial,
-  slotOfMaterialName,
-} from "./prefab-ship/materials";
+import { roleSlotMaterial, slotOfMaterialName } from "./prefab-ship/materials";
+import { composeDebris } from "./salvage-debris";
 
-/** What a lost ship leaves in space, in the world. */
+/** What destroyed things leave in space, in the world. */
 export interface SalvagePileSceneState {
   id: string;
   x: number;
   y: number;
   /** Colours of the ship it came from. */
   theme: string;
+  /** What was destroyed (`@sidereal/content/salvage-debris`). */
+  debris: string;
+  /** On its way to a ship: where to, and how long this takes in all. */
+  pull?: { x: number; y: number; seconds: number };
 }
-const MODEL = "/assets/ship-objects/salvage-r001/salvage-pile.glb";
+/** With the id of a pile: where the ship's beam that has it comes from. */
+const BEAM = "ship-beam:";
+const MODEL = "/assets/ship-objects/salvage-r002/debris.glb";
 /** At the height of a body in a suit. */
 const HEIGHT_M = 0.9;
 const MAX_PILES = 16;
 
-/** Every pile lies differently, and the same for everybody. */
-function turnOf(id: string) {
-  let hash = 0;
-  for (let i = 0; i < id.length; i++)
-    hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
-  return ((hash % 360) * Math.PI) / 180;
-}
-
 const themeOf = (id: string): ShipThemeId =>
   Object.hasOwn(SHIP_THEMES, id) ? (id as ShipThemeId) : "federation";
 
-/** Six draws for all piles of one livery, and nothing is loaded before there is one. */
+interface Shape {
+  slot: ShipKitSlot;
+  positions: number[];
+  normals: number[];
+  indices: number[];
+}
+interface Shown {
+  id: string;
+  x: number;
+  y: number;
+  theme: ShipThemeId;
+  debris: string;
+  /** Not where the server has it yet. */
+  moving: boolean;
+  /** Seconds in the beam of a ship, and where that comes from. */
+  pulled: number;
+  from?: { x: number; y: number };
+}
+/** Piles that are one mesh for each colour: all that lie still in one livery, or one in a beam. */
+interface Heap {
+  key: string;
+  x: number;
+  y: number;
+  meshes: Mesh[];
+}
+
+/** At most nine draws for all piles of one livery that lie still, and as many for each that moves.
+ * Nothing is loaded before there is one. */
 export function createSalvagePiles(scene: Scene, changed: () => void) {
-  type Shown = { x: number; y: number; turn: number; theme: ShipThemeId };
-  type Part = { mesh: Mesh; world: Matrix; back: Matrix };
   const shown = new Map<string, Shown>(),
-    liveries = new Map<ShipThemeId, { parts: Part[]; count: number }>(),
-    at = { x: 0, y: 0 },
-    buffer = new Float32Array(MAX_PILES * 16);
+    heaps = new Map<string, Heap>(),
+    at = { x: 0, y: 0 };
   let asset: AssetContainer | undefined,
-    drawn = false,
-    loading = false,
+    pieces: Map<string, Shape[]> | undefined,
     disposed = false;
   async function load() {
-    loading = true;
     const loaded = await LoadAssetContainerAsync(MODEL, scene);
     if (disposed) return loaded.dispose();
     asset = loaded;
-    loaded.addAllToScene();
-    // Only its copies are drawn, one set for each livery.
-    for (const mesh of loaded.meshes) mesh.isVisible = false;
+    pieces = new Map();
+    for (const mesh of loaded.meshes) {
+      const slot = slotOfMaterialName(mesh.material?.name),
+        found = mesh.getVerticesData(VertexBuffer.PositionKind);
+      if (!slot || !found) continue;
+      const world = mesh.computeWorldMatrix(true),
+        name = mesh.name.split("_primitive")[0]!,
+        indices = [...mesh.getIndices()!];
+      // The file is right-handed: its triangles turn over with it.
+      if (world.determinant() < 0)
+        for (let i = 0; i < indices.length; i += 3)
+          [indices[i], indices[i + 1]] = [indices[i + 1]!, indices[i]!];
+      const shape = { slot, positions: [], normals: [], indices };
+      append(
+        shape,
+        found,
+        mesh.getVerticesData(VertexBuffer.NormalKind)!,
+        world,
+      );
+      pieces.set(name, [...(pieces.get(name) ?? []), shape]);
+    }
   }
-  function paint(theme: ShipThemeId) {
-    const parts: Part[] = [];
-    for (const model of asset!.meshes) {
-      if (!(model instanceof Mesh) || !model.getTotalVertices()) continue;
-      const mesh = model.clone(`${model.name}-${theme}`, model.parent),
-        slot = slotOfMaterialName(model.material?.name);
-      if (slot && isShipKitSlot(slot))
-        mesh.material = roleSlotMaterial(scene, theme, slot, "hull");
-      setMeshRole(mesh, "cargo");
-      mesh.isVisible = true;
+  function build(piles: readonly Shown[], x: number, y: number): Mesh[] {
+    const slots = new Map<ShipKitSlot, Shape>();
+    for (const pile of piles) {
+      const place = Matrix.Translation(pile.x - x, 0, y - pile.y);
+      for (const { piece, at, turn, scale } of composeDebris(
+        readDebris(pile.debris),
+        pile.id,
+        (id) => pieces!.get(id)!.reduce((n, s) => n + s.indices.length / 3, 0),
+      )) {
+        const world = Matrix.Compose(
+          new Vector3(scale, scale, scale),
+          Quaternion.FromEulerAngles(...turn),
+          new Vector3(...at),
+        ).multiply(place);
+        for (const { slot, positions, normals, indices } of pieces!.get(
+          piece,
+        )!) {
+          let to = slots.get(slot);
+          if (!to)
+            slots.set(
+              slot,
+              (to = { slot, positions: [], normals: [], indices: [] }),
+            );
+          const first = to.positions.length / 3;
+          append(to, positions, normals, world);
+          for (const i of indices) to.indices.push(first + i);
+        }
+      }
+    }
+    return [...slots.values()].map(({ slot, ...shape }) => {
+      const mesh = setMeshRole(new Mesh(`salvage-${slot}`, scene), "cargo"),
+        data = new VertexData();
+      data.positions = shape.positions;
+      data.normals = shape.normals;
+      data.indices = shape.indices;
+      data.applyToMesh(mesh);
+      mesh.material = roleSlotMaterial(scene, piles[0]!.theme, slot, "hull");
       mesh.receiveShadows = true;
       mesh.isPickable = false;
       mesh.alwaysSelectAsActiveMesh = true;
-      const world = mesh.computeWorldMatrix(true).clone();
-      parts.push({ mesh, world, back: Matrix.Invert(world) });
-    }
-    return { parts, count: -1 };
+      return mesh;
+    });
   }
+  const drop = (heap: Heap) => heap.meshes.forEach((mesh) => mesh.dispose());
+  function draw() {
+    const wanted = new Map<string, Shown[]>();
+    for (const pile of shown.values()) {
+      const id = pile.moving ? `pile:${pile.id}` : `livery:${pile.theme}`;
+      wanted.set(id, [...(wanted.get(id) ?? []), pile]);
+    }
+    let other = false;
+    for (const [id, heap] of heaps)
+      if (!wanted.has(id)) {
+        drop(heap);
+        heaps.delete(id);
+        other = true;
+      }
+    for (const [id, piles] of wanted) {
+      const key = piles
+          .map((p) =>
+            [p.id, p.debris, ...(p.moving ? [] : [p.x, p.y])].join("|"),
+          )
+          .join(";"),
+        first = piles[0]!;
+      let heap = heaps.get(id);
+      if (heap?.key !== key) {
+        if (heap) drop(heap);
+        const { x, y } = first;
+        heap = { key, x, y, meshes: build(piles, x, y) };
+        heaps.set(id, heap);
+        other = true;
+      }
+      const { x, y } = first.moving ? first : heap;
+      for (const mesh of heap.meshes)
+        mesh.position.set(x - at.x, HEIGHT_M, at.y - y);
+    }
+    if (other) changed();
+  }
+  let loading = false;
   return {
     /** The piles as they are drawn now. */
     ids: () => shown.keys(),
     /** The middle of a pile as it is drawn now, which is a little behind the server. */
     place(id: string, out: Vector3) {
-      const pile = shown.get(id);
+      const beam = id.startsWith(BEAM),
+        pile = shown.get(beam ? id.slice(BEAM.length) : id);
       if (!pile) return false;
+      if (beam) {
+        if (!pile.from) return false;
+        out.set(pile.from.x - at.x, 1.4, at.y - pile.from.y);
+        return true;
+      }
       out.set(pile.x - at.x, HEIGHT_M, at.y - pile.y);
       return true;
     },
@@ -92,80 +197,90 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
       origin: { x: number; y: number },
       dt: number,
     ) {
-      if (!piles.length && !shown.size && !drawn) return;
+      if (!piles.length && !shown.size && !heaps.size) return;
       at.x = origin.x;
       at.y = origin.y;
-      if (piles.length && !loading)
+      if (piles.length && !loading) {
+        loading = true;
         void load().catch((error) =>
-          console.warn("salvage pile unavailable", error),
+          console.warn("salvage unavailable", error),
         );
-      const near = piles.slice(0, MAX_PILES);
+      }
+      const far = (p: { x: number; y: number }) =>
+          Math.hypot(p.x - origin.x, p.y - origin.y),
+        near =
+          piles.length > MAX_PILES
+            ? [...piles].sort((a, b) => far(a) - far(b)).slice(0, MAX_PILES)
+            : piles;
       for (const id of shown.keys())
         if (!near.some((pile) => pile.id === id)) shown.delete(id);
       // The server moves a pile in the beam a few times a second.
       const follow = 1 - Math.exp(-dt * 6);
-      for (const { id, x, y, theme } of near) {
-        const pile = shown.get(id);
+      for (const { id, x: restX, y: restY, theme, debris, pull } of near) {
+        let x = restX,
+          y = restY;
+        let pile = shown.get(id);
         if (!pile)
-          shown.set(id, { x, y, turn: turnOf(id), theme: themeOf(theme) });
-        else {
-          pile.x += (x - pile.x) * follow;
-          pile.y += (y - pile.y) * follow;
+          shown.set(
+            id,
+            (pile = {
+              id,
+              x,
+              y,
+              theme: "federation",
+              debris,
+              moving: false,
+              pulled: 0,
+            }),
+          );
+        pile.theme = themeOf(theme);
+        pile.debris = debris;
+        pile.from = pull;
+        pile.pulled = pull ? pile.pulled + dt : 0;
+        if (pull) {
+          // Slowly at first. The server says when it is in.
+          const way = Math.min(1, pile.pulled / pull.seconds) ** 1.5;
+          x += (pull.x - x) * way;
+          y += (pull.y - y) * way;
         }
+        pile.moving = !!pull || Math.hypot(x - pile.x, y - pile.y) > 0.01;
+        pile.x = pile.moving ? pile.x + (x - pile.x) * follow : x;
+        pile.y = pile.moving ? pile.y + (y - pile.y) * follow : y;
       }
-      if (!asset) return;
-      drawn = shown.size > 0;
-      for (const { theme } of shown.values())
-        if (!liveries.has(theme)) liveries.set(theme, paint(theme));
-      let other = false;
-      for (const [theme, livery] of liveries)
-        if (draw(theme, livery)) other = true;
-      if (other) changed();
+      if (pieces) draw();
     },
     dispose() {
       disposed = true;
-      liveries.clear();
+      heaps.forEach(drop);
+      heaps.clear();
       asset?.dispose();
     },
   };
-  /** Says whether there are more or fewer than before. */
-  function draw(
-    theme: ShipThemeId,
-    livery: { parts: Part[]; count: number },
-  ): boolean {
-    const { parts, count } = livery;
-    const places = [...shown.values()]
-      .filter((pile) => pile.theme === theme)
-      .map(({ x, y, turn }) =>
-        Matrix.RotationY(turn).multiply(
-          Matrix.Translation(x - at.x, HEIGHT_M, at.y - y),
-        ),
-      );
-    if (!places.length && !count) return false;
-    for (const { mesh, world, back } of parts) {
-      // An instance comes before the mesh's own transform, a place after it.
-      places.forEach((place, i) =>
-        world
-          .multiply(place)
-          .multiply(back)
-          .copyToArray(buffer, i * 16),
-      );
-      if (count !== places.length) {
-        mesh.setEnabled(places.length > 0);
-        mesh.thinInstanceSetBuffer(
-          "matrix",
-          places.length ? buffer.slice(0, places.length * 16) : null,
-          16,
-          false,
-        );
-      } else if (places.length)
-        mesh.thinInstancePartialBufferUpdate(
-          "matrix",
-          buffer.subarray(0, places.length * 16),
-          0,
-        );
-    }
-    livery.count = places.length;
-    return count !== places.length;
+}
+const point = new Vector3();
+function append(
+  to: Shape,
+  positions: ArrayLike<number>,
+  normals: ArrayLike<number>,
+  world: Matrix,
+) {
+  for (let i = 0; i < positions.length; i += 3) {
+    Vector3.TransformCoordinatesFromFloatsToRef(
+      positions[i]!,
+      positions[i + 1]!,
+      positions[i + 2]!,
+      world,
+      point,
+    );
+    to.positions.push(point.x, point.y, point.z);
+    Vector3.TransformNormalFromFloatsToRef(
+      normals[i]!,
+      normals[i + 1]!,
+      normals[i + 2]!,
+      world,
+      point,
+    );
+    point.normalize();
+    to.normals.push(point.x, point.y, point.z);
   }
 }

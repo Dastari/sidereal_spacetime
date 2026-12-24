@@ -225,12 +225,17 @@ import {
 import { groundTips, shipTips, spaceTips } from "./ship-tips";
 import {
   beamForScene,
+  pilesForScene,
+  salvageProjectors,
+  shipSalvageBeams,
+  shipSalvageTips,
   beamOf,
   letGo,
   pilesInSpace,
   pullIn,
   salvageTips,
 } from "./salvage";
+import { TRACTOR_BEAM_LIMITS } from "@sidereal/sim/tractor-beam";
 import { stationTips } from "./station-tips";
 import type { BodyPose } from "@sidereal/sim/object-actions";
 import { shipSeatPose } from "@sidereal/sim/prefab-seats";
@@ -1734,6 +1739,10 @@ export default function App({
       ),
     [constructionInstance?.documentJson, constructionInstance?.furnishingsJson],
   );
+  const salvageBeams = useMemo(
+    () => (prefabShip ? salvageProjectors(prefabShip.doc) : []),
+    [prefabShip],
+  );
   const ownsCurrentShip =
     !!c &&
     !!actor &&
@@ -2827,6 +2836,18 @@ export default function App({
         details: detailsOf,
       });
       ({ near, object } = tips);
+      if (seated && evaShipPose)
+        near = [
+          ...near,
+          ...shipSalvageTips({
+            ship: evaShipPose,
+            projectors: salvageBeams,
+            piles: pilesInSpace(c.db),
+            hold: [...c.db.ownShipCargoContainers.iter()].some(
+              (row) => row.shipId === evaShipPose.id,
+            ),
+          }),
+        ];
     }
     // The seat itself may be out of sight or from an older ship.
     if (sits && !near.some(({ own }) => own))
@@ -3467,7 +3488,9 @@ export default function App({
       last = lastTip.current,
       facing = view.current?.playerFacing() ?? 0,
       pointer =
-        (pointerAsks() && canvas.current?.dataset.prefabObject) || undefined;
+        (pointerAsks() && canvas.current?.dataset.prefabObject) ||
+        (live.current.uiState.seated && view.current?.salvageAtPointer()) ||
+        undefined;
     if (
       last.of === tipsHere &&
       last.pointer === pointer &&
@@ -3572,6 +3595,13 @@ export default function App({
       case "beam":
         return void perform(() =>
           command.pile ? pullIn(current, command.pile) : letGo(current),
+        );
+      case "collect":
+        return void perform(() =>
+          current.reducers.collectSalvage({
+            shipId: live.current.ship!.id,
+            salvageId: command.pile,
+          }),
         );
       case "fixture":
         return openFixture(command.action);
@@ -4592,6 +4622,10 @@ export default function App({
   ]);
   useLayoutEffect(() => {
     if (paused) return;
+    const salvagePiles =
+      ready && c && actor?.connected
+        ? pilesForScene(c.db, evaShipPose, salvageBeams)
+        : [];
     const deliverInterior =
       acceptedInterior && installedSceneKey.current === sceneKey;
     // Bodies in view that are using a medkit, own included.
@@ -4889,9 +4923,15 @@ export default function App({
                 c.db.visibleShipMotion.iter(),
               ),
               ...(evaBody ? beamForScene(c.db) : []),
+              ...shipSalvageBeams(salvagePiles),
             ]
           : [],
-      salvagePiles: ready && c && actor?.connected ? pilesInSpace(c.db) : [],
+      salvagePiles,
+      salvageReachM: evaBody
+        ? TRACTOR_BEAM_LIMITS.maxRangeM
+        : seated
+          ? Math.max(0, ...salvageBeams.map(({ rangeM }) => rangeM))
+          : 0,
       evaBodies:
         ready && c && actor?.connected && evaShipPose
           ? evaBodiesForScene(

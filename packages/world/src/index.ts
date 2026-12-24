@@ -616,9 +616,14 @@ import {
   salvageReceipt,
   scrapPending,
   shipPieceShed,
+  shipSalvageBeam,
 } from "./salvage-tables";
 import * as salvage from "./salvage";
 import { dropScrap } from "./scrap";
+import {
+  collectSalvage as collect,
+  stepShipSalvageBeams,
+} from "./ship-salvage-beam";
 import { ScheduleAt, Timestamp, type Infer } from "spacetimedb";
 import {
   schema,
@@ -963,6 +968,7 @@ const db = schema(
     salvageExpiryCursor,
     shipPieceShed,
     scrapPending,
+    shipSalvageBeam,
     stationConveyorLane,
     stationConveyorReceipt,
     stationConveyorBinding,
@@ -2241,6 +2247,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     }
     tractorBeam.stepTractorBeams(ctx);
     dropScrap(ctx);
+    stepShipSalvageBeams(ctx);
     salvage.expireSalvageContainers(ctx);
     // A position that an operator changed with SQL shows within a second.
     const second = (micros = 0n) => micros / 1_000_000n;
@@ -4407,6 +4414,10 @@ export const lootSalvageItem = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(salvage.lootSalvageItem), true),
+);
+export const collectSalvage = db.reducer(
+  { shipId: t.string(), salvageId: t.string() },
+  auth.gameAction(alive(collect), true),
 );
 
 // Plan stations (#490).

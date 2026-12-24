@@ -3399,6 +3399,7 @@ export const SalvageContainer = __t.object("SalvageContainer", {
   expiresMicros: __t.u64(),
   revision: __t.u64(),
   theme: __t.string(),
+  debris: __t.string(),
 });
 export type SalvageContainer = __Infer<typeof SalvageContainer>;
 
@@ -3553,6 +3554,7 @@ export const ScrapPending = __t.object("ScrapPending", {
   sourceName: __t.string(),
   theme: __t.string(),
   billJson: __t.string(),
+  debris: __t.string(),
 });
 export type ScrapPending = __Infer<typeof ScrapPending>;
 
@@ -4481,6 +4483,16 @@ export const ShipRunningOrder = __t.object("ShipRunningOrder", {
   sources: __t.array(__t.string()),
 });
 export type ShipRunningOrder = __Infer<typeof ShipRunningOrder>;
+
+export const ShipSalvageBeam = __t.object("ShipSalvageBeam", {
+  salvageId: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  characterId: __t.string(),
+  startMicros: __t.u64(),
+  endMicros: __t.u64(),
+});
+export type ShipSalvageBeam = __Infer<typeof ShipSalvageBeam>;
 
 export const ShipServiceFeedthrough = __t.object("ShipServiceFeedthrough", {
   key: __t.string(),
@@ -6170,6 +6182,10 @@ export const VisibleSalvageContainerStatus = __t.object("VisibleSalvageContainer
   expiresMicros: __t.u64(),
   revision: __t.u64(),
   theme: __t.string(),
+  debris: __t.string(),
+  pulledBy: __t.string(),
+  pulledMount: __t.string(),
+  pullSeconds: __t.f64(),
 });
 export type VisibleSalvageContainerStatus = __Infer<typeof VisibleSalvageContainerStatus>;
 

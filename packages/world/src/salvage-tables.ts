@@ -38,6 +38,8 @@ export const salvageContainer = table(
     revision: t.u64(),
     /** Colours of the ship it came from. */
     theme: t.string().default(""),
+    /** What was destroyed (`@sidereal/content/salvage-debris`). */
+    debris: t.string().default(""),
   },
 );
 
@@ -75,6 +77,26 @@ export const scrapPending = table(
     sourceName: t.string(),
     theme: t.string(),
     billJson: t.string(),
+    debris: t.string(),
+  },
+);
+
+/** Private: a pile on its way into the hold of a ship, in the beam of a projector (#981).
+ * One pile for each projector, and one projector for each pile. */
+export const shipSalvageBeam = table(
+  {
+    name: "ship_salvage_beam",
+    public: false,
+    indexes: [{ accessor: "by_ship", algorithm: "btree", columns: ["shipId"] }],
+  },
+  {
+    salvageId: t.string().primaryKey(),
+    shipId: t.string(),
+    mountId: t.string(),
+    /** Who asked for it, for the record of what was moved. */
+    characterId: t.string(),
+    startMicros: t.u64(),
+    endMicros: t.u64(),
   },
 );
 
@@ -113,6 +135,11 @@ export const visibleSalvageContainerProjection = t.row(
     expiresMicros: t.u64(),
     revision: t.u64(),
     theme: t.string(),
+    debris: t.string(),
+    /** The ship whose beam pulls it in, with the projector and the seconds this takes. */
+    pulledBy: t.string(),
+    pulledMount: t.string(),
+    pullSeconds: t.f64(),
   },
 );
 
