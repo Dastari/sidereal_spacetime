@@ -148,10 +148,7 @@ for (const [index, name] of accounts.entries()) {
     assert.equal(c.db.ownShips.count(), 0n, `${name} gets no automatic ship`);
   } else await wait(() => c.db.ownShips.count() === 1n, `${name} starter ship`);
   await c.reducers.claimStarterKit({});
-  await wait(
-    () => c.db.ownInventoryItems.count() > 0n,
-    `${name} starter kit`,
-  );
+  await wait(() => c.db.ownInventoryItems.count() > 0n, `${name} starter kit`);
   const characterId = [...c.db.ownCharacters.iter()][0]!.id;
   if (prefabPin && index === 0) {
     // The operator assigns the baseline's pinned prefab, exactly as live's owner got it.
