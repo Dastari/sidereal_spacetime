@@ -19,6 +19,9 @@ import {
   prefabOrigin,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
+import { SHIP_FLIGHT_SPEED } from "@sidereal/content/physical-definitions";
+import { pilotDesiredMotion, solveFlight } from "@sidereal/sim/ifcs";
+import { PREFAB_FLIGHT_PROFILE } from "@sidereal/sim/prefab-flight";
 import { compilePrefabFlight } from "@sidereal/sim/prefab-handling";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { cabinLighting } from "../../packages/render/src/cabin-lighting";
@@ -324,7 +327,7 @@ async function alone(ids: string[]) {
       }),
     },
   );
-  const burn = Number(params.get("burn"));
+  const burn = params.get("burn") === "ahead" ? 1 : Number(params.get("burn"));
   for (const mesh of loaded.meshes) {
     const material = mesh.material as PBRMaterial,
       lamp = authoredThemeSlot(material.name, {});
@@ -478,14 +481,36 @@ void (async () => {
       await new Promise((done) => setTimeout(done, 100));
     }
   }
-  // `burn`: the engines run, 0 to 1.
-  const burn = Number(params.get("burn")),
-    actuators = burn
-      ? compilePrefabFlight(doc, catalog).actuators.map((a) => ({
-          ...a,
-          throttle: burn,
-        }))
-      : [];
+  // `burn`: what the flight computer fires. `ahead` or a number is the pilot's throttle from
+  // rest, `turn` a turn to port from rest, `stop` all keys released at full speed.
+  const burn = params.get("burn"),
+    actuators = burn ? firing(burn) : [];
+  function firing(how: string) {
+    const flight = compilePrefabFlight(doc, catalog),
+      { forward, reverse } = SHIP_FLIGHT_SPEED,
+      throttle = how === "ahead" ? 1 : Number(how) || 0,
+      motion = { x: 0, y: 0, vx: 0, vy: 0, heading: 0, omega: 0 };
+    if (!throttle && how !== "turn" && how !== "stop" && how !== "0")
+      throw Error("burn is ahead, turn, stop or a number");
+    if (how === "stop") motion.vy = forward;
+    const { commands } = solveFlight(
+      motion,
+      pilotDesiredMotion(
+        motion,
+        { throttle, turn: how === "turn" ? 1 : 0 },
+        forward,
+        reverse,
+        PREFAB_FLIGHT_PROFILE.maxAngularSpeed,
+      ),
+      flight.mass,
+      flight.actuators,
+      true,
+      PREFAB_FLIGHT_PROFILE,
+      flight.envelope,
+    );
+    const set = new Map(commands.map((c) => [c.id, c.throttle]));
+    return flight.actuators.map((a) => ({ ...a, throttle: set.get(a.id)! }));
+  }
   let now = 0;
   const look = async ({
     x,

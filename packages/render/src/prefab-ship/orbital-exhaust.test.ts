@@ -195,7 +195,20 @@ it("splits only achieved main thrust over the exact authored outlets", async () 
   expect(jets.map((j) => [j.nozzleX, j.height, -j.nozzleY])).toEqual(
     nozzles.filter((n) => n.id === jet.id).map((n) => n.center.asArray()),
   );
-  expect(map([{ ...jet, kind: "reverser" }])).toEqual([
-    { ...jet, kind: "reverser" },
-  ]);
+  // Reverse jets keep their place inside the drive, and come back into it from behind.
+  const end = Math.min(...jets.map((j) => j.nozzleY));
+  const reverse = (nozzleY: number) =>
+    map([
+      {
+        ...jet,
+        id: jet.id + "#reverser",
+        kind: "reverser",
+        nozzleY,
+        exhaustY: 1,
+      },
+    ])[0].nozzleY;
+  expect(reverse(end + 0.5)).toBe(end + 0.5);
+  expect(reverse(end - 1)).toBeCloseTo(
+    end + Math.min(...jets.map((j) => j.radius)),
+  );
 });
