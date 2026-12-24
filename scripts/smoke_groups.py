@@ -12,11 +12,14 @@ from pathlib import Path
 import shutil
 import socket
 import subprocess
+import tempfile
 import time
 from urllib.parse import urlparse
+import urllib.request
 
 SMOKE_GROUPS = ('ships', 'inventory', 'combat', 'station')
 PRIVATE_SMOKE_HOST = '127.0.0.2'
+FORBIDDEN_PORTS = (3100, 3200)
 
 
 def parse_groups(spec):
@@ -52,35 +55,65 @@ def group_database_name(base_database, group, smoke_name=None):
 
 def refuse_live_port(url):
     parsed = urlparse(url)
-    if parsed.port == 3100:
+    if parsed.port in FORBIDDEN_PORTS:
         raise RuntimeError(
-            'Refusing smoke run against live port 3100. Pass --private-server or configure an isolated port.'
+            f'Refusing smoke run against protected port {parsed.port}. Pass --private-server or configure an isolated port.'
         )
 
 
 def pick_private_port(host=PRIVATE_SMOKE_HOST, requested=None):
     if requested is not None:
-        if int(requested) == 3100 or not (1024 <= int(requested) <= 65535):
-            raise ValueError('Private smoke port must be between 1024 and 65535 and never 3100')
+        if int(requested) in FORBIDDEN_PORTS or not (1024 <= int(requested) <= 65535):
+            raise ValueError('Private smoke port must be between 1024 and 65535 and never 3100 or 3200')
         return int(requested)
     for _ in range(32):
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
             sock.bind((host, 0))
             port = sock.getsockname()[1]
-        if port != 3100:
+        if port not in FORBIDDEN_PORTS:
             return port
-    raise RuntimeError('Unable to allocate an ephemeral non-3100 port for private smoke server')
+    raise RuntimeError('Unable to allocate an ephemeral private port for private smoke server')
+
+
+def _wait_private_ping(url, proc, log_path, timeout_s=45):
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            tail = ''
+            try:
+                tail = '\n'.join(log_path.read_text(errors='ignore').splitlines()[-20:])
+            except OSError:
+                pass
+            raise RuntimeError(f'Private smoke server exited early (code {proc.returncode}): {tail}')
+        try:
+            with urllib.request.urlopen(url + '/v1/ping', timeout=1) as response:
+                if response.status == 200:
+                    return
+        except Exception:
+            time.sleep(0.15)
+    raise RuntimeError(f'Private smoke server readiness timed out at {url}')
+
+
+def _private_data_root():
+    env_root = os.environ.get('SIDEREAL_SCRATCH')
+    if env_root:
+        root = Path(env_root)
+        root.mkdir(parents=True, exist_ok=True)
+        return root
+    default_scratch = Path.home() / 'sidereal-scratch'
+    if default_scratch.is_dir():
+        return default_scratch
+    return Path(tempfile.gettempdir())
 
 
 @contextmanager
 def private_smoke_server(dev_module, *, host=PRIVATE_SMOKE_HOST, port=None):
-    """Launch a throw-away SpacetimeDB instance on a private non-3100 port and clean it up."""
+    """Launch a throw-away SpacetimeDB instance on a private non-3100/3200 port outside the repo."""
     chosen_port = pick_private_port(host, port)
     url = f'http://{host}:{chosen_port}'
     refuse_live_port(url)
-    data_dir = dev_module.STATE / f'private-smoke-{os.getpid()}-{chosen_port}'
-    shutil.rmtree(data_dir, ignore_errors=True)
-    data_dir.mkdir(parents=True, mode=0o700)
+    data_dir = Path(tempfile.mkdtemp(prefix=f'private-smoke-{os.getpid()}-{chosen_port}-', dir=str(_private_data_root())))
+    os.chmod(data_dir, 0o700)
     log_path = data_dir / 'spacetimedb.log'
     cmd = dev_module.CLI + [
         'start',
@@ -91,7 +124,7 @@ def private_smoke_server(dev_module, *, host=PRIVATE_SMOKE_HOST, port=None):
     with log_path.open('wb') as log_file:
         proc = subprocess.Popen(cmd, cwd=dev_module.ROOT, stdout=log_file, stderr=subprocess.STDOUT)
     try:
-        dev_module.ready(url + '/v1/ping', f'private-smoke-database:{chosen_port}')
+        _wait_private_ping(url, proc, log_path)
         yield url
     finally:
         if proc.poll() is None:
@@ -139,6 +172,8 @@ def _run_one_group(dev_module, group, database, url, evidence_dir):
             print(f'[{group}] {line}', flush=True)
     if completed.stderr:
         for line in completed.stderr.splitlines():
+            if not line.strip() or 'WARNING: This command is UNSTABLE' in line:
+                continue
             print(f'[{group}:err] {line}', flush=True)
     faults = []
     results_root = Path(evidence_dir) if evidence_dir else dev_module.ROOT / '.runtime'
@@ -167,6 +202,7 @@ def _run_one_group(dev_module, group, database, url, evidence_dir):
 
 def run_smoke_groups(dev_module, groups, *, url, smoke_name=None, parallel=False, evidence=None, reset=True):
     """Publish one private -smoke database per group and execute all selected groups."""
+    suite_started = time.monotonic()
     refuse_live_port(url)
     dev_module.require_development()
     dev_module.run(['npm', 'run', 'typecheck', '--workspace', '@sidereal/world'])
@@ -189,11 +225,14 @@ def run_smoke_groups(dev_module, groups, *, url, smoke_name=None, parallel=False
         for group, database in targets:
             results.append(_run_one_group(dev_module, group, database, url, evidence))
 
+    total_s = time.monotonic() - suite_started
+    sum_s = sum(row['durationS'] for row in results)
     all_faults = [fault for row in results for fault in row['faults']]
     print('=== Grouped Smoke Summary ===', flush=True)
     for row in results:
         state = 'PASS' if row['ok'] else 'FAIL'
         print(f"  {state} {row['group']} ({row['durationS']:.2f}s, db={row['database']})", flush=True)
+    print(f'  Total wall-clock: {total_s:.2f}s (group sum: {sum_s:.2f}s)', flush=True)
     if all_faults:
         print('=== All Faults ===', flush=True)
         for fault in all_faults:

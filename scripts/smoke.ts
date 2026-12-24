@@ -85,8 +85,13 @@ const host = requiredEnv("SIDEREAL_SMOKE_URL");
 const database = requiredEnv("SIDEREAL_SMOKE_DATABASE");
 const evidenceDirectory = process.env.SIDEREAL_SMOKE_EVIDENCE_DIR ?? ".runtime";
 const evidencePath = (name: string) => join(evidenceDirectory, name);
-if (!database.endsWith("-smoke") || new URL(host).port === "3100")
-  throw new Error("Smoke requires an isolated -smoke database off port 3100");
+if (
+  !database.endsWith("-smoke") ||
+  ["3100", "3200"].includes(new URL(host).port)
+)
+  throw new Error(
+    "Smoke requires an isolated -smoke database off ports 3100/3200",
+  );
 
 const wait = async (fn: () => boolean, message: string) => {
   // Long on purpose: a step that is right arrives late on a busy machine.
@@ -762,11 +767,18 @@ if (restore) {
             "one idempotent receipt",
           );
           summary.revision_idempotency = true;
-          await enterNativePilotSeatFresh({
-            phase: "alpha:authoritative-flight:enter-pilot",
-            conn: a,
-            walkToApproach: () => walkStarterTo(a, STARTER_PILOT_POSE.approach),
-          });
+          if (
+            ![...a.db.ownAuthoredFlights.iter()].some(
+              (r) => r.seatState === "seated",
+            )
+          ) {
+            await enterNativePilotSeatFresh({
+              phase: "alpha:authoritative-flight:enter-pilot",
+              conn: a,
+              walkToApproach: () =>
+                walkStarterTo(a, STARTER_PILOT_POSE.approach),
+            });
+          }
           await sendSeatedPilotIntent({
             phase: "alpha:authoritative-flight:set-intent",
             conn: a,

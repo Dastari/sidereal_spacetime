@@ -25,14 +25,27 @@ class SmokeGroupsTests(unittest.TestCase):
             'sidereal-spacetime-dev-r37-station-smoke',
         )
 
-    def test_refuses_live_port_3100(self):
-        with self.assertRaises(RuntimeError):
-            sg.refuse_live_port('http://127.0.0.1:3100')
-        with self.assertRaises(ValueError):
-            sg.pick_private_port(requested=3100)
+    def test_refuses_live_ports_3100_and_3200(self):
+        for port in (3100, 3200):
+            with self.assertRaises(RuntimeError):
+                sg.refuse_live_port(f'http://127.0.0.1:{port}')
+            with self.assertRaises(ValueError):
+                sg.pick_private_port(requested=port)
         port = sg.pick_private_port()
-        self.assertNotEqual(port, 3100)
+        self.assertNotIn(port, (3100, 3200))
         self.assertGreaterEqual(port, 1024)
+
+    def test_private_data_root_outside_repo_and_wait_ping_checks_early_exit(self):
+        with TemporaryDirectory() as tmp:
+            with patch.dict('os.environ', {'SIDEREAL_SCRATCH': tmp}):
+                self.assertEqual(sg._private_data_root(), Path(tmp))
+            log_path = Path(tmp) / 'spacetimedb.log'
+            log_path.write_text('bind failed: address in use\n')
+            dead_proc = SimpleNamespace(poll=lambda: 1, returncode=1)
+            with self.assertRaises(RuntimeError) as ctx:
+                sg._wait_private_ping('http://127.0.0.2:49999', dead_proc, log_path, timeout_s=1)
+            self.assertIn('exited early', str(ctx.exception))
+            self.assertIn('bind failed', str(ctx.exception))
 
     def test_parallel_run_continues_after_fault_and_collects_all_faults(self):
         with TemporaryDirectory() as tmp:
