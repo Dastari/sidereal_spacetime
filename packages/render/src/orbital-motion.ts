@@ -27,6 +27,8 @@ function withinLocalRange(
 export type MachineryState =
   "off" | "running" | "overload" | "damaged" | "firing";
 export type Playback = {
+  /** The light of the engines, when it is not blue. */
+  plume?: Color3;
   state: MachineryState;
   paused: boolean;
   effects?: boolean;
@@ -136,7 +138,11 @@ export function machineryMotion(
         drive,
         phase: 0,
         strength: m.emissiveIntensity,
-        albedo: m.albedoColor.clone(),
+        // Off, a lamp shows its own colour: the model's blue, or the light of this ship.
+        albedo: (drive && m.name.startsWith("emit_a") && controls.plume
+          ? controls.plume
+          : m.albedoColor
+        ).clone(),
         colour: m.emissiveColor.clone(),
       });
     if (m.name === "rotor") {
@@ -271,7 +277,7 @@ export function machineryMotion(
       );
       if (broken) lamp.emissiveColor.set(1, 0.09, 0.012);
       else if (drive) {
-        ionColour(lamp.emissiveColor, driveHeat);
+        ionColour(lamp.emissiveColor, driveHeat, controls.plume);
         if (controls.dark) emberColour(lamp.emissiveColor, controls.dark);
       } else if (state === "overload") lamp.emissiveColor.set(1, 0.32, 0.025);
       else lamp.emissiveColor.copyFrom(colour);

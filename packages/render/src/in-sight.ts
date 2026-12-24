@@ -1,0 +1,58 @@
+/**
+ * What the picture shows at one point (#916): the first solid surface on a ray of
+ * the camera, over the meshes that were drawn in the last frame. So a cut wall
+ * hides only up to its cut, a room out of view hides nothing and shows nothing,
+ * and one sees through glass and through the circle around the player (#754).
+ * Only what lies in front of it may be hovered, selected or outlined.
+ */
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { Scene } from "@babylonjs/core/scene";
+import { createDistanceTest } from "./combat-pick";
+import { openedForPlayer, opensForPlayer } from "./see-player";
+
+/** People are met by their shape, and light hides nothing. */
+const AIRY = new Set(["crew", "effect", "proxy"]);
+const hides = (mesh: AbstractMesh) =>
+  // A hanging sign is an opaque board, also where its letters are blended.
+  mesh.metadata?.seePlayer === true ||
+  (!AIRY.has(mesh.metadata?.role) &&
+    mesh.visibility > 0.5 &&
+    !mesh.material?.needAlphaBlendingForMesh(mesh));
+
+const DRAWN = { copies: true, drawn: true };
+
+export interface Surface {
+  /** Way along the ray in metres; Infinity where nothing solid is drawn. */
+  at: number;
+  mesh?: AbstractMesh;
+}
+export function createSight(scene: Scene) {
+  const distance = createDistanceTest();
+  /** `direction` of length one; nothing farther than `maxM` is looked at. */
+  return (origin: Vector3, direction: Vector3, maxM = Infinity): Surface => {
+    const drawn = scene.getActiveMeshes(),
+      opened = openedForPlayer(scene, origin, direction),
+      start = origin.clone(),
+      seen: Surface = { at: Infinity };
+    let best = Math.min(maxM, 1e7);
+    if (opened) start.addInPlace(direction.scale(opened));
+    for (let i = 0; i < drawn.length; i++) {
+      const mesh = drawn.data[i]!;
+      if (!hides(mesh)) continue;
+      const skipped = opened && opensForPlayer(mesh) ? opened : 0,
+        at = distance(
+          mesh,
+          skipped ? start : origin,
+          direction,
+          best - skipped,
+          DRAWN,
+        );
+      if (at === undefined) continue;
+      best = seen.at = at + skipped;
+      seen.mesh = mesh;
+    }
+    return seen;
+  };
+}
+export type Sight = ReturnType<typeof createSight>;
