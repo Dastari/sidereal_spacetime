@@ -14,7 +14,23 @@ import { FED_SENTINEL } from "./sentinel";
 export { FED_SENTINEL };
 import { WATCH_SHIPS } from "./common-watch";
 import { WAYFARER_PLAN } from "./wayfarer-plan";
-export { WAYFARER_PLAN };
+import { WREN_PLAN } from "./wren-plan";
+import { LUMEN_PLAN } from "./lumen-plan";
+import { MARAUDER_PLAN } from "./marauder-plan";
+import { HERON_PLAN } from "./heron-plan";
+import { ALBATROSS_PLAN } from "./albatross-plan";
+import { JACKAL_PLAN } from "./jackal-plan";
+import { MAW_PLAN } from "./maw-plan";
+export {
+  ALBATROSS_PLAN,
+  HERON_PLAN,
+  JACKAL_PLAN,
+  LUMEN_PLAN,
+  MARAUDER_PLAN,
+  MAW_PLAN,
+  WAYFARER_PLAN,
+  WREN_PLAN,
+};
 export {
   CW_CUTTER,
   CW_PATROL,
@@ -46,6 +62,21 @@ export const PREFAB_SHIPS: readonly ShipPrefabDocumentV1[] = [
   ...FEDERATION_FLEET,
 ];
 
+/**
+ * Plans whose outside is not built yet. They resolve by id and draw like any ship; nothing builds,
+ * sells or issues them.
+ */
+export const SHIP_PLANS: readonly ShipPrefabDocumentV1[] = [
+  WAYFARER_PLAN,
+  WREN_PLAN,
+  LUMEN_PLAN,
+  MARAUDER_PLAN,
+  HERON_PLAN,
+  ALBATROSS_PLAN,
+  MAW_PLAN,
+  JACKAL_PLAN,
+];
+
 /** Templates expressible and editable with the ordinary Shipyard grammar tools. */
 export const EDITABLE_PREFAB_SHIPS = PREFAB_SHIPS.filter(
   (ship) => !ship.authoredGameplay,
@@ -75,9 +106,11 @@ export function prefabById(
     return BASTION_REPAIR_FIT;
   // Range emplacements resolve for remote rendering without joining the player fleet.
   if (id === FED_SENTINEL.id) return FED_SENTINEL;
-  // A plan whose outside is not built yet draws like a ship; nothing builds, sells or issues it.
-  if (id === WAYFARER_PLAN.id) return WAYFARER_PLAN;
   const named = (p: ShipPrefabDocumentV1) => p.id === id;
   // The Watch's own ships resolve the same way, outside the player fleet too.
-  return PREFAB_SHIPS.find(named) ?? WATCH_SHIPS.find(named);
+  return (
+    PREFAB_SHIPS.find(named) ??
+    WATCH_SHIPS.find(named) ??
+    SHIP_PLANS.find(named)
+  );
 }

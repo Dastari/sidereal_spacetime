@@ -300,6 +300,8 @@ export function fixtureDesignTexels(
   // Auto-derived room sockets retain their original grammar dimensions/live pins.
   if (design === "shipyard.equipment.lounge-sofa") return [40, 26, 14];
   if (design === "shipyard.equipment.bridge-bank") return [32, 13, 22];
+  // One cupboard of a kitchen line: stand several side by side.
+  if (design === "pale-studless.kitchen.standard") return [12, 12, 16];
   for (const spec of Object.values(G.roomTypes))
     for (const [id, w, d, h] of spec.sockets)
       if (id === design) return [w, d, h];
@@ -358,6 +360,11 @@ export interface ShipPrefabDocumentV1 {
    * (every prefab before Wren r8).
    */
   fixtures?: PrefabFixture[];
+  /**
+   * Bunk (interior mount id) beside which people wake: on arrival aboard and after death.
+   * Absent = behind the pilot seat, as every ship did before.
+   */
+  wakeBeside?: string;
 }
 
 // ---------------------------------------------------------------- component catalog adapter
@@ -524,7 +531,7 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
       "skylights",
       "markings",
     ],
-    ["mountTiles", "logic", "fixtures", "authoredGameplay"],
+    ["mountTiles", "logic", "fixtures", "wakeBeside", "authoredGameplay"],
   );
   if (o.schema !== SHIP_PREFAB_SCHEMA)
     fail("schema", `expected ${SHIP_PREFAB_SCHEMA}`);
@@ -831,6 +838,12 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
         };
       },
     );
+  if (o.wakeBeside !== undefined) {
+    doc.wakeBeside = str(o.wakeBeside, "wakeBeside", ID);
+    const bunk = doc.mounts.find((m) => m.id === doc.wakeBeside);
+    if (bunk?.attach !== "interior")
+      fail("wakeBeside", `no interior module ${doc.wakeBeside}`);
+  }
   if (tileCount > SHIP_PREFAB_LIMITS.tiles) fail("volumes", "too many tiles");
   uniq(
     doc.volumes.map((v) => v.id),
@@ -3196,6 +3209,12 @@ export function validateShipPrefab(
   if (doc.logic)
     for (const i of validatePrefabLogic(doc, catalog))
       push(i.severity, i.code, i.message, { kind: "logic", id: i.id });
+  const bunk = doc.mounts.find((m) => m.id === doc.wakeBeside);
+  if (catalog && bunk && !catalog.get(bunk.component)?.berths)
+    push("error", "wake.bunk", `${bunk.id} is no bunk to wake beside`, {
+      kind: "mount",
+      id: bunk.id,
+    });
   for (const i of validatePrefabFixtures(doc, catalog))
     push(i.severity, i.code, i.message, { kind: "fixture", id: i.id });
   return issues;
@@ -3226,6 +3245,26 @@ export function buttonApproachRect(
   ];
 }
 
+/** Standing place beside a bunk: this far out from its open side, this much kept clear around it. */
+export const WAKE_OFFSET_M = 0.5;
+export const WAKE_HALF_M = 0.4;
+const WAKE_ZONE_ID = "wake-place";
+
+/** Where people wake (prefab plan metres): on the open side of the bunk the ship names. */
+export function prefabWakePoint(
+  doc: ShipPrefabDocumentV1,
+  catalog?: PrefabComponentCatalog,
+): Pt | null {
+  const bunk = doc.mounts.find((m) => m.id === doc.wakeBeside);
+  if (!bunk) return null;
+  const { rect } = placeMount(bunk, catalog?.get(bunk.component), [], doc);
+  const [nx, ny] = NORMAL_VECTOR[bunk.normal ?? "fore"];
+  return [
+    (rect[0] + rect[2]) / 2 + nx * ((rect[2] - rect[0]) / 2 + WAKE_OFFSET_M),
+    (rect[1] + rect[3]) / 2 + ny * ((rect[3] - rect[1]) / 2 + WAKE_OFFSET_M),
+  ];
+}
+
 /** Fixtures and cargo grids must leave the same equipment and approaches clear. */
 function storageExclusions(
   doc: ShipPrefabDocumentV1,
@@ -3241,6 +3280,17 @@ function storageExclusions(
         (f) => f.cell[0] === Math.floor(x) && f.cell[1] === Math.floor(y),
       ),
   );
+  const wake = deck === 0 ? prefabWakePoint(doc, catalog) : null;
+  if (wake)
+    zones.push({
+      id: WAKE_ZONE_ID,
+      rect: [
+        wake[0] - WAKE_HALF_M,
+        wake[1] - WAKE_HALF_M,
+        wake[0] + WAKE_HALF_M,
+        wake[1] + WAKE_HALF_M,
+      ],
+    });
   const modules =
     deck === 0 && catalog
       ? doc.mounts
@@ -3336,7 +3386,7 @@ export function validatePrefabFixtures(
       if (planRectsOverlap(z.rect, r))
         push(
           "fixture.approach",
-          `${f.id} blocks the ${z.id === "pilot-approach" ? "pilot seat" : `door ${z.id}`} approach`,
+          `${f.id} blocks the ${z.id === "pilot-approach" ? "pilot seat approach" : z.id === WAKE_ZONE_ID ? "place where people wake" : `door ${z.id} approach`}`,
           f.id,
         );
     for (const b of buttons)
