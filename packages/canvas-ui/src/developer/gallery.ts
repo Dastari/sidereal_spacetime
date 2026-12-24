@@ -60,10 +60,10 @@ const VALUES: readonly PropertyGroup[] = [
 const nothing = () => {};
 const PLAN = {
   lines: [
-    "Wren 12 goes away, with everything in it",
+    "Wren 12 goes away, with everything in it. Undo brings it back",
     "Its berth is free again",
   ],
-  warnings: ["3 things in its storage go away too", "Undo brings it back"],
+  warnings: ["3 things in its storage go away too"],
 };
 
 const parts: KitPage = {

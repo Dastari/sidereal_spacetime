@@ -222,6 +222,27 @@ describe("changing the world", () => {
       plan: { blocked: "Somebody moved it" },
     });
   });
+  it("keeps a thing in the hand when it does not fit, for another try", async () => {
+    const { asked, calls, editor, ui } = bench();
+    calls.plan.mockResolvedValueOnce(
+      JSON.stringify({
+        ...{ lines: [], warnings: [], basis: "" },
+        blocked: "Another ship is in the way",
+      }),
+    );
+    editor.key(key("KeyM"), ship);
+    editor.point({ x: 40, y: 12 }, true);
+    editor.put();
+    await settle();
+    expect(ui.review.open).not.toHaveBeenCalled();
+    expect(asked).toHaveLength(0);
+    expect(editor.carrying()).toBe(true);
+    editor.put();
+    await settle();
+    expect(JSON.parse(asked[0]!.changeJson)).toMatchObject({
+      to: { x: 40, y: 12 },
+    });
+  });
   it("puts nobody where there is no floor", async () => {
     const { calls, editor } = bench();
     editor.key(key("KeyM"), { kind: "person", id: "p", name: "p" });

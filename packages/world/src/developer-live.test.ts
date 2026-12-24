@@ -232,11 +232,11 @@ describe("ships", () => {
         ...{ do: "make", kind: "ship", design: "fed.s.wren", name: "Second" },
         to: at(3005, 0),
       }),
-    ).toBe("Target is in the way");
+    ).toMatch(/^Target is in the way\. \d+ m more room is needed$/);
     makeStation();
     expect(
       refused({ do: "move", kind: "ship", id: admin.shipId, to: at(9000, 0) }),
-    ).toBe("Test post is in the way");
+    ).toMatch(/^Test post is in the way\. \d+ m more/);
   });
   test("a removed ship comes back exactly as it was", () => {
     const { id } = makeShip(),
@@ -251,7 +251,7 @@ describe("ships", () => {
     const before = own();
     expect(Object.keys(before).length).toBeGreaterThan(8);
     const gone = does({ do: "remove", kind: "ship", id: id! });
-    expect(gone.warnings.length).toBeGreaterThan(0);
+    expect(gone.lines[0]).toMatch("Undo brings it back");
     expect(own()).toEqual({});
     const back = undo(gone.operationId);
     // Its motion is written anew, at the same place.

@@ -413,7 +413,12 @@ export function openDeveloperMode(host: DeveloperHost) {
     }
   };
   const select = (next: Selection | undefined) => {
-    if (next?.id === selected?.id && next?.kind === selected?.kind) return;
+    if (next?.id === selected?.id && next?.kind === selected?.kind) {
+      // The same thing, perhaps with another name or design by now.
+      if (next) selected = { ...selected, ...next };
+      ui.invalidate();
+      return;
+    }
     selected = next;
     selection++;
     answer = undefined;
