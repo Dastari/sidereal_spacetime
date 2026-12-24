@@ -3,7 +3,8 @@
  *   node scripts/game-ui-review/shoot.mjs [--out=output/game-ui] [--back=picture.png] SHOT ...
  *
  * SHOT is `name|WIDTHxHEIGHT|query|script`. The script runs in the page with
- * `review` in scope and may await; a returned value is printed. The page and
+ * `review` in scope and may await; a returned value is printed. The query `same`
+ * goes on with the page of the shot before. The page and
  * browser are reused, so a set of shots takes seconds. */
 import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -62,6 +63,14 @@ try {
   });
   let current = "";
   client.on((msg) => {
+    if (
+      msg.method === "Runtime.consoleAPICalled" &&
+      msg.params.type === "warning"
+    )
+      console.error(
+        current,
+        ...msg.params.args.map((a) => a.value ?? a.description),
+      );
     if (msg.method !== "Runtime.exceptionThrown") return;
     failed = true;
     const e = msg.params.exceptionDetails;
@@ -92,7 +101,8 @@ try {
         deviceScaleFactor: 1,
         mobile: false,
       });
-      await send("Page.navigate", { url: `${base}?${query}` });
+      if (query !== "same")
+        await send("Page.navigate", { url: `${base}?${query}` });
       const started = Date.now();
       while (!(await evaluate("!!window.review?.ready()"))) {
         if (Date.now() - started > 30_000)

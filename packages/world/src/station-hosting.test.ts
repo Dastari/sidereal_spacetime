@@ -66,6 +66,8 @@ import {
   reachableCargoContainers,
   reachableCargoItems,
 } from "./scoped-inventory-authority";
+import { ownItemDefinitionPins } from "./item-definition-views";
+import { ownItemEffects, ownItemRolls } from "./item-rolls";
 
 type Row = Record<string, any>;
 
@@ -115,6 +117,8 @@ const PRIMARY: Record<string, string> = {
   inventoryContainerScope: "containerId",
   inventoryContainerSlotPolicy: "containerId",
   inventoryItem: "id",
+  itemRoll: "itemId",
+  itemEffect: "itemId",
   inventoryItemMembership: "itemId",
   inventoryItemPin: "itemId",
   inventoryHotbar: "id",
@@ -961,6 +965,38 @@ describe("station-hosting authority (#246)", () => {
     // Visitor sees only public containers (c-free, c-display, c-shop) — NOT locker, staff, or respawn
     const visContainers = reachableCargoContainers(f.ctx).map((c) => c.id);
     expect(visContainers.sort()).toEqual(["c-display", "c-free", "c-shop"]);
+    // Nor what is in those, by its definition, roll or effects.
+    for (const item of f.db.inventoryItem.rows.filter(
+      (i: Row) => i.containerId,
+    )) {
+      if (!f.db.inventoryItemPin.itemId.find(item.id))
+        f.db.inventoryItemPin.insert({
+          itemId: item.id,
+          definitionId: item.definitionId,
+          itemRevision: 2n,
+          weaponRevision: 0n,
+        });
+      f.db.itemRoll.insert({
+        itemId: item.id,
+        definitionId: item.definitionId,
+        quality: "rare",
+      });
+      f.db.itemEffect.insert({ itemId: item.id, effectsJson: "[]" });
+    }
+    const toldOf = (rows: { itemId: string }[]) => {
+      const ids = new Set(rows.map((row) => row.itemId));
+      return visAll.filter((cid) => ids.has(itemIn(cid).id));
+    };
+    const visAll = [
+      "c-display",
+      "c-free",
+      "c-locker",
+      "c-respawn",
+      "c-shop",
+      "c-staff",
+    ];
+    for (const view of [ownItemDefinitionPins, ownItemRolls, ownItemEffects])
+      expect(toldOf(view(f.ctx))).toEqual(["c-display", "c-free", "c-shop"]);
 
     const visPolicies = reachableStationContainerPolicies(f.ctx);
     expect(visPolicies.map((p) => p.containerId).sort()).toEqual([

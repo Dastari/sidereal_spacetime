@@ -24,10 +24,17 @@ export function requireNoCase(db: Db, characterId: string, stationId: string) {
     throw new SenderError(`Answer the ${LAW.name} first`);
 }
 
-/** Contraband somebody has on them: worn, in the pockets, or in a bag they wear. */
-export function carriedContraband(db: Db, characterId: string) {
+/** Contraband somebody has on them. */
+export const carriedContraband = (db: Db, characterId: string) =>
+  carriedItems(db, characterId, isContraband);
+/** Items of some kinds that somebody has on them: worn, in the pockets, or in a bag they wear. */
+export function carriedItems(
+  db: Db,
+  characterId: string,
+  wants: (definitionId: string) => boolean,
+) {
   const items = [...(db.inventoryItem?.by_character.filter(characterId) ?? [])];
-  const goods = items.filter((i) => isContraband(i.definitionId));
+  const goods = items.filter((i) => wants(i.definitionId));
   if (!goods.length) return goods;
   const byId = new Map(items.map((i) => [i.id, i]));
   const containers = new Map(

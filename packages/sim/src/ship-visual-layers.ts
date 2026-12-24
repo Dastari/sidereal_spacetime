@@ -7,6 +7,7 @@ import {
 } from "@sidereal/content/construction-grammar";
 import { bowGlass, bowHeights } from "@sidereal/content/bow-profiles";
 import {
+  SINGLE_DOOR_JAMB_M,
   deriveInterior,
   volumeGeometry,
   type PrefabComponentCatalog,
@@ -581,8 +582,9 @@ export function shipVisualLayers(
         len = Math.hypot(dx, dy),
         u: Pt = [dx / len, dy / len];
       const p = (t: number): Pt => [d.a[0] + u[0] * t, d.a[1] + u[1] * t];
-      edge(`${d.id}:left`, d.a, p(0.375), true);
-      edge(`${d.id}:right`, p(len - 0.375), d.b, true);
+      const jamb = len > 1 ? 0.375 : SINGLE_DOOR_JAMB_M;
+      edge(`${d.id}:left`, d.a, p(jamb), true);
+      edge(`${d.id}:right`, p(len - jamb), d.b, true);
     }
     for (const [i, p] of interior.posts.entries())
       box(

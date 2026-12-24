@@ -100,6 +100,7 @@ import EvaSetHelmetSealReducer from "./eva_set_helmet_seal_reducer";
 import EvaSetSuitReducer from "./eva_set_suit_reducer";
 import EvaToggleMaglockReducer from "./eva_toggle_maglock_reducer";
 import ExchangeSuitLockerReducer from "./exchange_suit_locker_reducer";
+import ExplainRuleReducer from "./explain_rule_reducer";
 import FireLockedMissileReducer from "./fire_locked_missile_reducer";
 import FireShipMountAtReducer from "./fire_ship_mount_at_reducer";
 import FireWeaponReducer from "./fire_weapon_reducer";
@@ -274,9 +275,12 @@ import * as DeveloperSearchProcedure from "./developer_search_procedure";
 import * as DeveloperVesselProcedure from "./developer_vessel_procedure";
 
 // Import all table schema definitions
+import AdminAuthoredRulesRow from "./admin_authored_rules_table";
 import AdminContentDefinitionHeadsRow from "./admin_content_definition_heads_table";
 import AdminContentDefinitionUsageRow from "./admin_content_definition_usage_table";
 import AdminContentDefinitionsRow from "./admin_content_definitions_table";
+import AdminRuleHealthRow from "./admin_rule_health_table";
+import AdminRuleTracesRow from "./admin_rule_traces_table";
 import AdmittedSystemScapesRow from "./admitted_system_scapes_table";
 import ArenaBoardRow from "./arena_board_table";
 import ComponentCatalogSnapshotsRow from "./component_catalog_snapshots_table";
@@ -351,6 +355,7 @@ import OwnProgressRow from "./own_progress_table";
 import OwnReachableCargoContainersRow from "./own_reachable_cargo_containers_table";
 import OwnReachableCargoItemsRow from "./own_reachable_cargo_items_table";
 import OwnReachableCargoSlotPoliciesRow from "./own_reachable_cargo_slot_policies_table";
+import OwnReactionsRow from "./own_reactions_table";
 import OwnRearmStationRow from "./own_rearm_station_table";
 import OwnRepairBaysRow from "./own_repair_bays_table";
 import OwnResaleOffersRow from "./own_resale_offers_table";
@@ -398,6 +403,7 @@ import OwnStationRoleRow from "./own_station_role_table";
 import OwnStationVisitRow from "./own_station_visit_table";
 import OwnStationWarningsRow from "./own_station_warnings_table";
 import OwnStationsRow from "./own_stations_table";
+import OwnStruckRow from "./own_struck_table";
 import OwnSubstanceStateRow from "./own_substance_state_table";
 import OwnSupercruiseRow from "./own_supercruise_table";
 import OwnSystemMapsRow from "./own_system_maps_table";
@@ -457,6 +463,13 @@ import VisibleTransitGatesRow from "./visible_transit_gates_table";
 
 /** The schema information for all tables in this module. This is defined the same was as the tables would have been defined in the server. */
 const tablesSchema = __schema({
+  adminAuthoredRules: __table({
+    name: 'admin_authored_rules',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, AdminAuthoredRulesRow),
   adminContentDefinitionHeads: __table({
     name: 'admin_content_definition_heads',
     indexes: [
@@ -478,6 +491,20 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, AdminContentDefinitionsRow),
+  adminRuleHealth: __table({
+    name: 'admin_rule_health',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, AdminRuleHealthRow),
+  adminRuleTraces: __table({
+    name: 'admin_rule_traces',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, AdminRuleTracesRow),
   admittedSystemScapes: __table({
     name: 'admitted_system_scapes',
     indexes: [
@@ -996,6 +1023,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnReachableCargoSlotPoliciesRow),
+  ownReactions: __table({
+    name: 'own_reactions',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnReactionsRow),
   ownRearmStation: __table({
     name: 'own_rearm_station',
     indexes: [
@@ -1325,6 +1359,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnStationsRow),
+  ownStruck: __table({
+    name: 'own_struck',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnStruckRow),
   ownSubstanceState: __table({
     name: 'own_substance_state',
     indexes: [
@@ -1773,6 +1814,7 @@ const reducersSchema = __reducers(
   __reducerSchema("eva_set_suit", EvaSetSuitReducer),
   __reducerSchema("eva_toggle_maglock", EvaToggleMaglockReducer),
   __reducerSchema("exchange_suit_locker", ExchangeSuitLockerReducer),
+  __reducerSchema("explain_rule", ExplainRuleReducer),
   __reducerSchema("fire_locked_missile", FireLockedMissileReducer),
   __reducerSchema("fire_ship_mount_at", FireShipMountAtReducer),
   __reducerSchema("fire_weapon", FireWeaponReducer),

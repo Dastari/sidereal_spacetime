@@ -28,7 +28,7 @@ const CONTENT_TYPES: Record<string, string> = {
   ".webp": "image/webp",
 };
 
-function assetContentType(filePath: string): string {
+export function assetContentType(filePath: string): string {
   return (
     CONTENT_TYPES[extname(filePath).toLowerCase()] ?? "application/octet-stream"
   );
