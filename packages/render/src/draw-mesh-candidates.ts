@@ -14,17 +14,39 @@ export function createDrawMeshCandidates(
   const emitters = new Set<unknown>();
   const receivers: AbstractMesh[] = [],
     materialUses: AbstractMesh[] = [];
+  const parentEnabled = new Map<unknown, boolean>();
+  let lastParent: unknown = null;
+  let lastParentEnabled = true;
+  const isParentEnabled = (parent: AbstractMesh["parent"]): boolean => {
+    if (!parent) return true;
+    if (parent === lastParent) return lastParentEnabled;
+    let cached = parentEnabled.get(parent);
+    if (cached === undefined) {
+      cached = parent.isEnabled();
+      parentEnabled.set(parent, cached);
+    }
+    lastParent = parent;
+    lastParentEnabled = cached;
+    return cached;
+  };
+  const resetParentCache = () => {
+    if (parentEnabled.size > 0) parentEnabled.clear();
+    lastParent = null;
+    lastParentEnabled = true;
+  };
   const drawable = (mesh: AbstractMesh) =>
-    !mesh.isDisposed() &&
-    mesh.isEnabled() &&
     mesh.isVisible &&
-    mesh.visibility > 0;
+    mesh.visibility > 0 &&
+    !mesh.isDisposed() &&
+    mesh.isEnabled(false) &&
+    isParentEnabled(mesh.parent);
   let disposed = false;
   const candidates: Scene["getActiveMeshCandidates"] = function () {
     const upstream = previous.call(scene);
     // A custom selector can have observable side effects even for hidden uses.
     if (disposed || !enabled() || typeof scene.customLODSelector === "function")
       return upstream;
+    resetParentCache();
     emitters.clear();
     for (const system of scene.particleSystems)
       if (system.isStarted()) emitters.add(system.emitter);
@@ -52,16 +74,25 @@ export function createDrawMeshCandidates(
     // returning mesh by a frame. Buffers belong to separate consumers.
     receivers() {
       if (!enabled()) return scene.meshes;
+      resetParentCache();
       receivers.length = 0;
-      for (const mesh of scene.meshes) if (drawable(mesh)) receivers.push(mesh);
+      const meshes = scene.meshes;
+      for (let i = 0; i < meshes.length; i++) {
+        const mesh = meshes[i];
+        if (drawable(mesh)) receivers.push(mesh);
+      }
       return receivers;
     },
     materialUses() {
       if (!enabled()) return scene.meshes;
+      resetParentCache();
       materialUses.length = 0;
-      for (const mesh of scene.meshes)
+      const meshes = scene.meshes;
+      for (let i = 0; i < meshes.length; i++) {
+        const mesh = meshes[i];
         if (drawable(mesh) || !isStaticMaterialUse(mesh))
           materialUses.push(mesh);
+      }
       return materialUses;
     },
     dispose() {

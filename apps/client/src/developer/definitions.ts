@@ -89,7 +89,9 @@ export interface DefinitionsHost {
 }
 
 const KEPT = "sidereal.developer.definitions.v1",
-  SAVE_MS = 900;
+  SAVE_MS = 900,
+  /** Edited in the Stories room instead of the generic definitions table. */
+  STORY_KINDS = new Set(["dialogue", "behaviour", "quest"]);
 const words = (error: unknown) =>
   (error instanceof Error ? error.message : String(error)).replace(
     /^(SenderError|Error): /,
@@ -246,9 +248,10 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
   };
   const loadKinds = async () => {
     try {
-      kinds =
-        (await host.ask<DefinitionKindRow[]>((c) => c.definitionKinds())) ??
-        kinds;
+      const got = await host.ask<DefinitionKindRow[]>((c) =>
+        c.definitionKinds(),
+      );
+      if (got) kinds = got.filter((k) => !STORY_KINDS.has(k.kind));
       trouble = "";
       kind ??= kinds.find((k) => k.kind === "weapon")?.kind ?? kinds[0]?.kind;
     } catch (error) {

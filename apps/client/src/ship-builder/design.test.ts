@@ -2,11 +2,16 @@ import { expect, test } from "vitest";
 import { WREN_PLAN } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { DEVELOPER_PROFILE } from "@sidereal/sim/vessel-edit";
-import { createShipDesign, hasFloorFor } from "./design";
+import {
+  createShipDesign,
+  hasFloorFor,
+  HULL_ADD_TOOL,
+  HULL_REMOVE_TOOL,
+} from "./design";
 import { looseShow } from "./bench";
 import { pieceUnder, planFrame } from "./plan-frame";
 import { counterPrices, createReviewLock } from "./prices";
-import { orderView, shelfGroups } from "./view";
+import { orderView, pieceView, shelfGroups, statsOf, worldView } from "./view";
 
 /** A counter with full shelves. */
 const counter = (own = 0) =>
@@ -190,4 +195,82 @@ test("review price lock warns and requires a fresh click when the price moves", 
   // Closing clears the lock.
   lock.close();
   expect(lock.locked).toBeUndefined();
+});
+
+test("places, moves, shows firing arc & power/heat, and removes a side gun on the hull (#1055)", () => {
+  const design = open();
+  const beforeStats = statsOf(design, design.original);
+  expect(design.hasPlace("side-cannon.sm")).toBe(true);
+
+  design.pick("side-cannon.sm");
+  expect(design.sideSlots.length).toBeGreaterThan(0);
+  const port = design.sideSlots.find((s) => s.turn === "port")!;
+  const stbd = design.sideSlots.find((s) => s.turn === "starboard")!;
+  design.point(port.at);
+  const pre = design.preview();
+  expect(pre?.why).toBeUndefined();
+  expect(pre?.firingArc?.arcDeg).toBe(90);
+
+  const wvHeld = worldView(design, (x, y) => ({ x, y }));
+  expect(wvHeld.places?.length).toBe(design.sideSlots.length);
+  expect(wvHeld.firingArc?.arcDeg).toBe(90);
+
+  expect(design.place()).toEqual([]);
+  design.drop();
+  const added = design.pieces.find((p) => p.what === "side-cannon.sm")!;
+  expect(added).toBeDefined();
+  const afterStats = statsOf(design, design.ship);
+  expect(afterStats.powerDrawW).toBeGreaterThan(beforeStats.powerDrawW);
+  expect(afterStats.heatGenerationW).toBeGreaterThan(
+    beforeStats.heatGenerationW,
+  );
+  expect(looseShow(design).pieces.some((p) => p.piece.id === added.id)).toBe(
+    true,
+  );
+
+  // Selected side gun exposes firing arc, Move, Swap and Take out.
+  design.select(added.id);
+  const pv = pieceView(
+    design,
+    () => [],
+    () => {},
+  );
+  expect(pv?.detail).toMatch(/Port side · Firing arc \d+% free \(±45°\)/);
+  expect(pv?.actions.map((a) => a.id)).toEqual(
+    expect.arrayContaining(["move", "swap", "out"]),
+  );
+
+  // Move to starboard side, then take out.
+  design.lift(added.id);
+  design.point(stbd.at);
+  expect(design.place()).toEqual([]);
+  expect(design.pieces.find((p) => p.id === added.id)?.turn).toBe("starboard");
+
+  expect(design.takeOut(added.id)).toEqual([]);
+  expect(design.pieces.find((p) => p.id === added.id)).toBeUndefined();
+});
+
+test("adds and removes exterior hull tiles with material cost / 100% back and lists engine sockets (#940)", () => {
+  const design = open();
+  design.pick(HULL_ADD_TOOL);
+  expect(design.hullCells.length).toBeGreaterThan(0);
+  const [hx, hy] = design.hullCells[0]!;
+  design.point([hx + 0.5, hy + 0.5]);
+  expect(design.preview()?.why).toBeUndefined();
+  expect(design.place()).toEqual([]);
+
+  const addView = orderView(design, counter().quote);
+  expect(addView.total).toBeGreaterThan(0);
+  expect(addView.changes.some((c) => c.label === "HULL TILE")).toBe(true);
+
+  design.pick(HULL_REMOVE_TOOL);
+  expect(design.hullCells).toContainEqual([hx, hy]);
+  design.point([hx + 0.5, hy + 0.5]);
+  expect(design.place()).toEqual([]);
+  expect(design.ship.volumes[0]!.tiles.length).toBe(
+    design.original.volumes[0]!.tiles.length,
+  );
+
+  design.pick("thrust-block.sm");
+  expect(design.engineSlots.length).toBeGreaterThan(0);
 });

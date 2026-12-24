@@ -50,6 +50,7 @@ import { markShipFlightDirty } from "./construction-flight-dirty";
 import { assertShipSizeAllowed } from "./hull-plans";
 import { commitPin, itemDefinitions } from "./item-definitions";
 import {
+  berthFitAfter,
   contentsOf,
   designAfter,
   matchStorage,
@@ -812,8 +813,15 @@ export function startShipBuildQueue(
   const commands = readOrder(args.commandsJson, plannedRev);
   const after = designAfter(berthed, commands);
   assertShipSizeAllowed(ctx, actor.id, design.sizeClass, after.sizeClass);
+  berthFitAfter(db, shipId, after, catalog);
   const order = shipOrder(design, after, catalog);
-  if (!order.goesIn.length && !order.comesOut.length && !order.moves.length)
+  if (
+    !order.goesIn.length &&
+    !order.comesOut.length &&
+    !order.moves.length &&
+    !Object.keys(order.needs).length &&
+    !Object.keys(order.left).length
+  )
     fail("Nothing would change");
   // Check storage compatibility up front before taking any materials.
   matchStorage(ctx, berthed, after);

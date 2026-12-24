@@ -41,7 +41,6 @@ import type { IndicesArray } from "@babylonjs/core/types";
 import type { ObjectBounds } from "./object-on-screen";
 import { createSight } from "./in-sight";
 import { createSeenOutline } from "./seen-outline";
-import { G } from "@sidereal/content/construction-grammar";
 import {
   prefabOrigin,
   readShipPrefab,
@@ -55,6 +54,7 @@ import {
   type PrefabShipObject,
 } from "@sidereal/sim/prefab-deck-objects";
 import {
+  FLOOR_TOP_M,
   castPrefabBeam,
   prefabBeamModel,
   withStanding,
@@ -71,7 +71,6 @@ import { setMeshRole } from "./mesh-roles";
 
 /** Selection ids handed to the client are namespaced so they never collide with native parts. */
 export const PREFAB_OBJECT_PREFIX = "prefab:";
-const FLOOR_TOP = G.deck.floorTopTexels / 16;
 
 export interface PrefabShipBinding {
   doc: ShipPrefabDocumentV1;
@@ -155,7 +154,7 @@ export function createPrefabBeamClip(
         [o.x, -o.z],
         Math.atan2(d.x, -d.z),
         range * horizontal,
-        Math.max(0.05, o.y - FLOOR_TOP),
+        Math.max(0.05, o.y - FLOOR_TOP_M),
         d.y / horizontal,
       );
       if (hit.kind !== "none") best = hit.distanceM / horizontal;
@@ -180,8 +179,8 @@ export function createPrefabBeamClip(
           continue;
         best = Math.max(0, t - 0.035 / Math.abs(rate));
       }
-    if (d.y < -1e-6 && o.y >= FLOOR_TOP)
-      best = Math.min(best, (o.y - FLOOR_TOP) / -d.y);
+    if (d.y < -1e-6 && o.y >= FLOOR_TOP_M)
+      best = Math.min(best, (o.y - FLOOR_TOP_M) / -d.y);
     return best <= range ? best : undefined;
   };
   let designs: Map<string, string | null> | undefined;
@@ -263,7 +262,7 @@ export function createImpactFlash(
     meshes: () => live.flatMap((f) => f.meshes),
     /** Play a flash at ship-local (x, y), `heightM` above the deck floor top. */
     play(x: number, y: number, heightM: number) {
-      const at = new Vector3(x, FLOOR_TOP + heightM, -y);
+      const at = new Vector3(x, FLOOR_TOP_M + heightM, -y);
       const core = CreateSphere(
         "prefab-impact-core",
         { diameter: 1, segments: 6 },

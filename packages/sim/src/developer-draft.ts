@@ -31,7 +31,9 @@ export type DraftChange<Document = unknown, Command = unknown> =
   | { do: "rename"; name: string }
   /** Out of the list. Nothing is lost: "bring" puts it back. */
   | { do: "drop" }
-  | { do: "bring" };
+  | { do: "bring" }
+  /** Publishes an immutable revision of the design; never modifies live ships. */
+  | { do: "publish" };
 
 /** The change, or what is wrong with it. Commands and documents are read by the rules of their kind. */
 export function readDraftChange(
@@ -59,6 +61,7 @@ export function readDraftChange(
       case "redo":
       case "drop":
       case "bring":
+      case "publish":
         return { do: v.do };
       default:
         return { wrong: "Unknown change" };
@@ -88,6 +91,12 @@ export interface DraftDesign {
   readonly detail: string;
   /** A plan that is not issued yet. */
   readonly plan: boolean;
+  /** True when this entry is a published immutable blueprint revision. */
+  readonly published?: boolean;
+  /** Published revision number (1, 2, …) when `published` is true. */
+  readonly revision?: number;
+  /** Stable design identifier shared across revisions of the same design. */
+  readonly designId?: string;
 }
 export interface DraftList {
   readonly drafts: readonly DraftRow[];
@@ -106,6 +115,7 @@ export interface DraftProblem {
   readonly code: string;
   readonly text: string;
   readonly piece?: string;
+  readonly severity?: "error" | "warning";
 }
 export interface DraftDetail<Document = unknown> extends DraftRow {
   /** Also what an export writes. */

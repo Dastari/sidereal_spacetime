@@ -23,7 +23,11 @@ import { drawDeveloperMarkers } from "./markers";
 import { createDeveloperMusic } from "./music";
 import { createDeveloperOutliner } from "./outliner";
 import { createDeveloperPeople } from "./people";
+import { createDeveloperStories } from "./stories";
 import { createDeveloperSystem } from "./system";
+import { createDeveloperVessels } from "./vessels";
+import { createTalkWindow } from "../talk";
+import { npcProfile } from "@sidereal/content/npcs";
 
 const SHIPS = ["Wren 12", "Heron 01", "Pack Mule 07"];
 const NODES: readonly TreeItem[] = [
@@ -904,6 +908,655 @@ const peoplePage: KitPage = {
     };
   },
 };
+const storiesPage: KitPage = {
+  id: "stories",
+  title: "Stories",
+  create(ui) {
+    const view = createDeveloperStories(ui, "sample-stories");
+    let selected: string | undefined = "node:again";
+    let talking = false;
+    let preset = "regular";
+    const qm = npcProfile("keystone.orion-quartermaster");
+    const talk = createTalkWindow(
+      () =>
+        talking
+          ? {
+              key: `sample:${preset}`,
+              name: qm?.name ?? "Quartermaster",
+              role: qm?.role ?? "Quartermaster",
+              mood: "friendly",
+              parts: [
+                preset === "first"
+                  ? "We have not talked before. I keep the stores of Orion Crest here. Fly for us, Visitor, and I open the good locker."
+                  : "Regular! Good to see you. Work, or shopping?",
+              ],
+              choices: [
+                {
+                  n: 1,
+                  kind: "shop",
+                  text: "Show me the board and the stores.",
+                },
+                {
+                  n: 2,
+                  kind: "ask",
+                  text: "What about that good locker?",
+                  locked:
+                    preset === "crest"
+                      ? undefined
+                      : "Earn 100 Orion Crest Chits first",
+                },
+                {
+                  n: 3,
+                  kind: "ask",
+                  text: "What should I see on this station?",
+                },
+                { n: 4, kind: "leave", text: "I have to go." },
+              ],
+              history: [],
+              pending: false,
+              connected: true,
+            }
+          : undefined,
+      {
+        choose: () => {
+          talking = false;
+          ui.invalidate();
+        },
+        leave: () => {
+          talking = false;
+          ui.invalidate();
+        },
+      },
+      {
+        portrait: () => ({
+          status: "empty",
+          fallback: (qm?.name ?? "Q").slice(0, 1),
+        }),
+      },
+    );
+    const places = new Map<string, { x: number; y: number }>([
+      ["entry:0", { x: 0, y: 170 }],
+      ["node:hello", { x: -180, y: 65 }],
+      ["node:again", { x: 75, y: 65 }],
+      ["choice:again:locker", { x: -135, y: -45 }],
+      ["choice:again:shop", { x: 85, y: -45 }],
+      ["choice:again:bye", { x: 300, y: -45 }],
+      ["node:locker", { x: -135, y: -150 }],
+      ["end", { x: 190, y: -150 }],
+    ]);
+    const at = (id: string) => places.get(id)!;
+    return ({ area }) => {
+      const h = Math.max(660, area.h - 20);
+      const reserveBottom = talking
+        ? talk.rect
+          ? Math.max(0, area.y + h - (talk.rect.y - 38) + 10)
+          : 312
+        : 0;
+      view.draw(
+        { x: area.x, y: area.y, w: area.w, h },
+        {
+          reserveBottom,
+          outliner: {
+            title: "Stories",
+            icon: "chat",
+            nodes: [
+              {
+                id: "conversations",
+                label: "Conversations",
+                badge: { label: "2" },
+                children: [
+                  {
+                    id: "dialogue:quartermaster-keystone",
+                    label: "Quartermaster of Orion Crest",
+                    badge: { label: "Draft", tone: "warning" },
+                  },
+                  {
+                    id: "dialogue:general-keystone",
+                    label: "General goods on Keystone",
+                  },
+                ],
+              },
+              {
+                id: "quests",
+                label: "Quests",
+                badge: { label: "2" },
+                children: [
+                  {
+                    id: "quest:find-your-feet",
+                    label: "Find your feet",
+                    detail: "3 steps",
+                  },
+                  {
+                    id: "quest:quest-system-check",
+                    label: "Quest system check",
+                    detail: "4 steps",
+                  },
+                ],
+              },
+              {
+                id: "reactions",
+                label: "Reactions",
+                badge: { label: "1" },
+                children: [
+                  {
+                    id: "behaviour:raised-weapon",
+                    label: "Raised weapon in a public room",
+                  },
+                ],
+              },
+            ],
+            total: 5,
+            selected: "dialogue:quartermaster-keystone",
+            select: nothing,
+            goTo: nothing,
+            add: { label: "New", run: nothing },
+          },
+          tools: [
+            {
+              id: "line",
+              label: "Line",
+              icon: iconPainter("add"),
+              text: true,
+              action: nothing,
+            },
+            {
+              id: "choice",
+              label: "Choice",
+              icon: iconPainter("add"),
+              text: true,
+              action: nothing,
+            },
+            {
+              id: "opening",
+              label: "Opening",
+              icon: iconPainter("add"),
+              text: true,
+              action: nothing,
+            },
+            {
+              kind: "toggle",
+              id: "talk",
+              label: "Talk to them now",
+              icon: iconPainter("chat"),
+              text: true,
+              active: talking,
+              change: (on) => {
+                talking = on;
+                ui.invalidate();
+              },
+            },
+          ],
+          tryout: talking
+            ? {
+                title: "Player",
+                chips: [
+                  {
+                    id: "first",
+                    label: "First visit",
+                    selected: preset === "first",
+                    press: () => {
+                      preset = "first";
+                      ui.invalidate();
+                    },
+                  },
+                  {
+                    id: "regular",
+                    label: "Regular",
+                    selected: preset === "regular",
+                    press: () => {
+                      preset = "regular";
+                      ui.invalidate();
+                    },
+                  },
+                  {
+                    id: "crest",
+                    label: "Orion Crest 100+",
+                    selected: preset === "crest",
+                    press: () => {
+                      preset = "crest";
+                      ui.invalidate();
+                    },
+                  },
+                ],
+                actions: [],
+                close: () => {
+                  talking = false;
+                  ui.invalidate();
+                },
+              }
+            : undefined,
+          graph: {
+            key: "sample-quartermaster",
+            nodes: [
+              {
+                id: "entry:0",
+                kind: "opening",
+                title: "Opening · met",
+                subtitle: "If remembered: met",
+                icon: "flag",
+                ...at("entry:0"),
+              },
+              {
+                id: "node:hello",
+                kind: "line",
+                title: "hello",
+                subtitle: "“We have not talked before...”",
+                icon: "chat",
+                draggable: true,
+                ...at("node:hello"),
+              },
+              {
+                id: "node:again",
+                kind: "line",
+                title: "again",
+                subtitle: "“{player}! Good to see you. Work, or shopping?”",
+                icon: "chat",
+                badge: { label: "Draft", tone: "warning" },
+                draggable: true,
+                ...at("node:again"),
+              },
+              {
+                id: "choice:again:locker",
+                kind: "choice",
+                title: "“What about that good locker?”",
+                subtitle: "Choice · standing ≥ 100",
+                icon: "lock",
+                ...at("choice:again:locker"),
+              },
+              {
+                id: "choice:again:shop",
+                kind: "choice",
+                title: "“Show me the board and stores.”",
+                subtitle: "Choice · opens shop",
+                icon: "store",
+                ...at("choice:again:shop"),
+              },
+              {
+                id: "choice:again:bye",
+                kind: "choice",
+                title: "“I have to go.”",
+                subtitle: "Choice · ends talk",
+                icon: "sign-out",
+                ...at("choice:again:bye"),
+              },
+              {
+                id: "node:locker",
+                kind: "line",
+                title: "locker",
+                subtitle: "“You have earned a look...”",
+                icon: "chat",
+                draggable: true,
+                ...at("node:locker"),
+              },
+              {
+                id: "end",
+                kind: "end",
+                title: "Goodbye",
+                subtitle: "Ends the talk",
+                icon: "sign-out",
+                ...at("end"),
+              },
+            ],
+            edges: [
+              { id: "e-h", from: "entry:0", to: "node:hello", label: "no" },
+              {
+                id: "e-a",
+                from: "entry:0",
+                to: "node:again",
+                label: "yes",
+                tone: "primary",
+              },
+              { id: "e-c1", from: "node:again", to: "choice:again:locker" },
+              { id: "e-c2", from: "node:again", to: "choice:again:shop" },
+              { id: "e-c3", from: "node:again", to: "choice:again:bye" },
+              {
+                id: "e-l",
+                from: "choice:again:locker",
+                to: "node:locker",
+                tone: "warning",
+              },
+              {
+                id: "e-s",
+                from: "choice:again:shop",
+                to: "end",
+                tone: "success",
+              },
+              { id: "e-b", from: "choice:again:bye", to: "end" },
+            ],
+          },
+          selected,
+          select: (next) => {
+            selected = next;
+            ui.invalidate();
+          },
+          move: (nodeId, to) => {
+            places.set(nodeId, to);
+            ui.invalidate();
+          },
+          traces: [
+            {
+              id: "t1",
+              time: "08:41",
+              badge: "Started",
+              tone: "success",
+              text: "Opening again matched: Note met is 1, 4 min old.",
+            },
+            {
+              id: "t2",
+              time: "08:44",
+              badge: "Held back",
+              tone: "warning",
+              text: "Answer locker locked: Earned 40 with federation, needs 100.",
+            },
+          ],
+          form: {
+            title: "again",
+            detail: "Line",
+            icon: "chat",
+            tools: [],
+            groups: [
+              {
+                id: "say",
+                title: "They say",
+                fields: [
+                  {
+                    id: "text",
+                    label: "Text",
+                    kind: "text",
+                    value: "{player}! Good to see you. Work, or shopping?",
+                    onChange: nothing,
+                  },
+                  {
+                    id: "mood",
+                    label: "Face",
+                    kind: "choice",
+                    value: "friendly",
+                    options: [
+                      { value: "neutral", label: "Neutral" },
+                      { value: "friendly", label: "Friendly" },
+                    ],
+                    onChange: nothing,
+                  },
+                ],
+              },
+              {
+                id: "then",
+                title: "Then",
+                fields: [
+                  {
+                    id: "a0",
+                    label: "Action 1",
+                    kind: "fact",
+                    value: "Remember met",
+                  },
+                ],
+              },
+            ],
+            problems: [],
+            changes: [
+              {
+                id: "nodes.again.mood",
+                label: "Line again: Face",
+                before: "Neutral",
+                after: "Friendly",
+              },
+            ],
+            discard: nothing,
+            publish: { label: "Publish revision 1…", run: nothing },
+          },
+        },
+      );
+      if (talking) talk.draw(ui);
+      return h;
+    };
+  },
+};
+const vesselsPage: KitPage = {
+  id: "vessels",
+  title: "Vessels",
+  create(ui) {
+    const room = createDeveloperVessels(ui, "sample-vessels");
+    let selected: string | undefined = "draft:wren-mk2";
+    const select = (next: string) => {
+      selected = next;
+      ui.invalidate();
+    };
+    return ({ area }) => {
+      const h = Math.max(area.h, 760);
+      drawDeveloperBar(
+        ui,
+        { x: area.x, y: area.y, w: area.w, h: DEVELOPER_BAR },
+        {
+          workspaces: [
+            { id: "world", label: "World", icon: iconPainter("globe") },
+            { id: "vessels", label: "Vessels", icon: iconPainter("ship") },
+            {
+              id: "definitions",
+              label: "Definitions",
+              icon: iconPainter("book"),
+            },
+            {
+              id: "systems",
+              label: "Star systems",
+              icon: iconPainter("galaxy"),
+            },
+          ],
+          workspace: "vessels",
+          openWorkspace: nothing,
+          world: { label: "SHIP DRAFTS", tone: "warning" },
+          access:
+            "Publishing writes a design revision · live ships stay untouched",
+          history: {
+            undo: { label: "Moved Chair", run: nothing },
+            redo: undefined,
+          },
+          search: nothing,
+          leave: nothing,
+        },
+      );
+      room.draw(
+        {
+          x: area.x + 12,
+          y: area.y + DEVELOPER_BAR + 10,
+          w: area.w - 24,
+          h: h - DEVELOPER_BAR - 22,
+        },
+        {
+          outliner: {
+            title: "Vessels",
+            icon: "ship",
+            nodes: [
+              {
+                id: "group-drafts",
+                label: "Drafts",
+                icon: iconPainter("edit"),
+                badge: { label: "2" },
+                children: [
+                  {
+                    id: "draft:wren-mk2",
+                    label: "Wren Courier Mk II",
+                    detail: "3 steps · rev 4",
+                    badge: { label: "Draft", tone: "warning" },
+                  },
+                  {
+                    id: "draft:heron-cargo",
+                    label: "Heron Extended Bay",
+                    detail: "1 step · rev 2",
+                    badge: { label: "Draft", tone: "warning" },
+                  },
+                ],
+              },
+              {
+                id: "group-published",
+                label: "Published revisions",
+                icon: iconPainter("check"),
+                badge: { label: "1" },
+                children: [
+                  {
+                    id: "design:bp:wren-rev1",
+                    label: "Wren (rev 1)",
+                    detail: "Published rev 1 · courier · size S",
+                    badge: { label: "Rev 1", tone: "success" },
+                  },
+                ],
+              },
+              {
+                id: "group-authored",
+                label: "Ship designs",
+                icon: iconPainter("ship"),
+                badge: { label: "3" },
+                children: [
+                  {
+                    id: "design:fed.s.wren-plan",
+                    label: "Wren",
+                    detail: "courier · size S",
+                  },
+                  {
+                    id: "design:fed.m.heron-plan",
+                    label: "Heron",
+                    detail: "freighter · size M",
+                  },
+                  {
+                    id: "design:fed.s.kite-plan",
+                    label: "Kite",
+                    detail: "scout · size S",
+                    badge: { label: "Plan" },
+                  },
+                ],
+              },
+            ],
+            total: 6,
+            selected,
+            select,
+            goTo: select,
+            add: { label: "New draft", run: nothing },
+          },
+          stage: {
+            title: "WREN COURIER MK II",
+            detail: "Draft · from Wren (rev 1) · 3 steps · rev 4",
+            badge: { label: "Draft · 3 changes vs published", tone: "warning" },
+            tools: [
+              {
+                id: "rename",
+                label: "Rename",
+                text: true,
+                icon: iconPainter("edit"),
+                action: nothing,
+              },
+              {
+                id: "steps",
+                label: "Steps",
+                text: true,
+                icon: iconPainter("clock"),
+                action: nothing,
+              },
+              {
+                id: "export",
+                label: "Export JSON",
+                text: true,
+                icon: iconPainter("download"),
+                action: nothing,
+              },
+              {
+                id: "import",
+                label: "Import JSON",
+                text: true,
+                icon: iconPainter("upload"),
+                action: nothing,
+              },
+            ],
+            launch: {
+              label: "Open on 3D bench",
+              detail:
+                "Place, move, swap, or remove modules and cabin pieces on the shared 3D ship bench.",
+              run: nothing,
+            },
+            stats: [
+              {
+                id: "power",
+                label: "Power",
+                value: "4.4 / 6.0 MW",
+                delta: "+0.6 MW",
+                tone: "success",
+              },
+              { id: "thrust", label: "Thrust", value: "180 kN" },
+              { id: "mass", label: "Mass", value: "44.2 t", delta: "+1.4 t" },
+              {
+                id: "cargo",
+                label: "Cargo",
+                value: "36 m³",
+                delta: "+12 m³",
+                tone: "success",
+              },
+              { id: "crew", label: "Crew seats", value: "2" },
+              { id: "pieces", label: "Pieces", value: "15", delta: "+1" },
+            ],
+            checks: [
+              {
+                id: "warn-1",
+                severity: "warning",
+                text: "Power reserve drops to 26% under full boost",
+              },
+            ],
+            note: "Publishing creates an immutable design revision. Live ships are never modified here (refit and capture stay in World).",
+          },
+          inspector: {
+            title: "WREN COURIER MK II",
+            detail: "Draft · rev 4",
+            groups: [
+              {
+                id: "design",
+                title: "Design",
+                fields: [
+                  {
+                    id: "base",
+                    label: "Base design",
+                    kind: "fact",
+                    value: "Wren (rev 1)",
+                  },
+                  { id: "role", label: "Role", kind: "fact", value: "Courier" },
+                  { id: "size", label: "Size class", kind: "fact", value: "S" },
+                  {
+                    id: "edited",
+                    label: "Updated by",
+                    kind: "fact",
+                    value: "Admin",
+                  },
+                ],
+              },
+            ],
+            changes: [
+              {
+                id: "add-rack",
+                group: "Interior",
+                label: "Added Cargo rack",
+                after: "Cargo rack",
+              },
+              {
+                id: "move-chair",
+                group: "Interior",
+                label: "Moved Chair",
+                before: "(4.0, 0.4)",
+                after: "(5.4, 0.4)",
+              },
+              {
+                id: "swap-drive",
+                group: "Hull",
+                label: "Replaced Thruster",
+                before: "Small ion drive",
+                after: "Tuned ion drive",
+              },
+            ],
+            primary: { label: "Publish rev 2…", run: nothing },
+            secondary: { label: "Remove draft", danger: true, run: nothing },
+          },
+        },
+      );
+      return h;
+    };
+  },
+};
+
 export const pages: readonly KitPage[] = [
   parts,
   changes,
@@ -911,4 +1564,6 @@ export const pages: readonly KitPage[] = [
   system,
   peoplePage,
   musicPage,
+  storiesPage,
+  vesselsPage,
 ];

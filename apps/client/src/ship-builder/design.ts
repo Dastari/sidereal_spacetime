@@ -1,4 +1,8 @@
 import {
+  isSideGun,
+  mountTileRequired,
+} from "@sidereal/content/ship-mount-tiles";
+import {
   deriveInterior,
   fixtureDesignTexels,
   type PrefabComponentCatalog,
@@ -7,20 +11,39 @@ import {
 } from "@sidereal/content/ship-prefab";
 import { cabinPiece } from "@sidereal/content/cabin-furniture";
 import { nameText } from "@sidereal/canvas-ui/kit";
+import { fastShipBuildProblems } from "@sidereal/sim/ship-build-check";
 import {
   canPlace,
   carriedPieces,
   editVessel,
+  engineSockets,
+  hasEngineSocket,
+  hasSideGunSlot,
+  hullAddCandidates,
+  hullRemoveCandidates,
+  hullTileReason,
   PLAYER_PROFILE,
+  sideGunArcClearance,
+  sideGunSlots,
+  snapEngine,
   snapPiece,
+  snapSideGun,
   vesselPieceName,
   vesselPieces,
+  type EngineSocket,
+  type SideGunArcClearance,
+  type SideGunSlot,
   type Turn,
   type VesselCommand,
   type VesselPiece,
   type VesselProblem,
   type VesselProfile,
 } from "@sidereal/sim/vessel-edit";
+
+export const HULL_ADD_TOOL = "__hull-add__";
+export const HULL_REMOVE_TOOL = "__hull-remove__";
+export const isHullTool = (what: string) =>
+  what === HULL_ADD_TOOL || what === HULL_REMOVE_TOOL;
 
 const TURNS: readonly Turn[] = ["fore", "port", "aft", "starboard"];
 interface Step {
@@ -64,9 +87,59 @@ export function createShipDesign(
     held: HeldPiece | undefined,
     swapping: { id: string; fits: readonly string[] } | undefined,
     fitting: { what: string; places: readonly string[] } | undefined,
+    sideSlots: readonly SideGunSlot[] = [],
+    engineSlots: readonly EngineSocket[] = [],
+    hullCells: readonly [number, number][] = [],
     near: readonly [number, number] | undefined,
     serial = 0;
-  const name = (what: string) => vesselPieceName(what, catalog);
+  let baseProblemsCache: ReadonlySet<string> | undefined;
+  const baseProblemsOf = () =>
+    (baseProblemsCache ??= new Set(
+      fastShipBuildProblems(original, catalog).map((p) => p.message),
+    ));
+  let hasPlaceDoc: ShipPrefabDocumentV1 | undefined;
+  const hasPlaceCache = new Map<string, boolean>();
+  let arcDoc: ShipPrefabDocumentV1 | undefined;
+  const arcCache = new Map<string, SideGunArcClearance | undefined>();
+  let previewCache:
+    | {
+        key: string;
+        ship: ShipPrefabDocumentV1;
+        value: {
+          why?: string;
+          code?: string;
+          firingArc?: SideGunArcClearance;
+          pieces: VesselPiece[];
+        };
+      }
+    | undefined;
+  const sideGunSpec = (what: string) => {
+    const part = catalog.get(what);
+    return part && isSideGun(part) ? part : undefined;
+  };
+  const engineSpec = (what: string) => {
+    const part = catalog.get(what);
+    return part &&
+      part.category === "propulsion" &&
+      (part.attach.includes("face") || part.attach.includes("rear"))
+      ? part
+      : undefined;
+  };
+  const openRoofSpec = (what: string) => {
+    const part = catalog.get(what);
+    return part &&
+      part.attach.includes("top") &&
+      !part.attach.includes("interior") &&
+      !mountTileRequired(part.category)
+      ? part
+      : undefined;
+  };
+  const name = (what: string) =>
+    what === HULL_ADD_TOOL
+      ? "Add hull tile"
+      : what === HULL_REMOVE_TOOL
+        ? "Remove hull tile"
+        : vesselPieceName(what, catalog);
   // Walls and floors do not change in the first version.
   const floors = deriveInterior(original, 0, catalog).floors.map(
     ({ cell: [x, y], extentM: [w, h] = [1, 1] }) =>
@@ -81,7 +154,19 @@ export function createShipDesign(
     ship = edit.document;
     swapping = undefined;
     fitting = undefined;
-    problems = edit.problems;
+    const baseProblems = baseProblemsOf();
+    const buildRules = fastShipBuildProblems(ship, catalog)
+      .filter((p) => !baseProblems.has(p.message))
+      .map((p) => ({
+        code: p.code,
+        text: p.message,
+        ...("id" in p.ref ? { piece: p.ref.id } : {}),
+      }));
+    const seenTexts = new Set(edit.problems.map((p) => p.text));
+    problems = [
+      ...edit.problems,
+      ...buildRules.filter((p) => !seenTexts.has(p.text)),
+    ];
     pieces = vesselPieces(ship, catalog);
     if (!pieces.some(({ id }) => id === selected)) selected = undefined;
     return edit;
@@ -130,6 +215,33 @@ export function createShipDesign(
     held = undefined;
     swapping = undefined;
     fitting = undefined;
+    sideSlots = [];
+    engineSlots = [];
+    hullCells = [];
+  };
+  const refreshExteriorGuides = () => {
+    sideSlots =
+      held && sideGunSpec(held.what)
+        ? sideGunSlots(ship, held.what, {
+            catalog,
+            profile,
+            ignoreId: held.from?.id,
+          })
+        : [];
+    engineSlots =
+      held && engineSpec(held.what)
+        ? engineSockets(ship, held.what, {
+            catalog,
+            profile,
+            ignoreId: held.from?.id,
+          })
+        : [];
+    hullCells =
+      held?.what === HULL_ADD_TOOL
+        ? hullAddCandidates(ship, catalog, profile)
+        : held?.what === HULL_REMOVE_TOOL
+          ? hullRemoveCandidates(ship, catalog, profile)
+          : [];
   };
   const replace = (old: VesselPiece, what: string) => {
     const swap = replacing(old.id, what);
@@ -142,6 +254,18 @@ export function createShipDesign(
   const wanted = () => {
     if (!held || !near) return undefined;
     const { id, what, turn, from } = held;
+    if (isHullTool(what)) {
+      const cell: [number, number] = [Math.floor(near[0]), Math.floor(near[1])];
+      return { id, what, turn: "fore" as Turn, at: cell };
+    }
+    if (sideGunSpec(what)) {
+      const snapped = snapSideGun(ship, what, near, { catalog });
+      return { id, what, turn: snapped.turn, at: snapped.at };
+    }
+    if (engineSpec(what)) {
+      const snapped = snapEngine(ship, what, near, { catalog });
+      return { id, what, turn: snapped.turn, at: snapped.at };
+    }
     return {
       id,
       what,
@@ -205,8 +329,55 @@ export function createShipDesign(
       const old = pieces.find((p) => p.id === swapping?.id);
       return old ? replace(old, what) : [];
     },
-    /** Whether something on the hull could make room for this part. */
-    hasPlace: (what: string) => pieces.some((p) => sameSocket(what, p.what)),
+    /** Whether something on the hull could make room for this part (or free side/engine/roof/hull spots). */
+    hasPlace(what: string) {
+      if (hasPlaceDoc !== ship) {
+        hasPlaceDoc = ship;
+        hasPlaceCache.clear();
+      }
+      const cached = hasPlaceCache.get(what);
+      if (cached !== undefined) return cached;
+      const result =
+        what === HULL_ADD_TOOL
+          ? hullAddCandidates(ship, catalog, profile).length > 0
+          : what === HULL_REMOVE_TOOL
+            ? hullRemoveCandidates(ship, catalog, profile).length > 0
+            : sideGunSpec(what)
+              ? hasSideGunSlot(ship, what, { catalog, profile })
+              : engineSpec(what)
+                ? hasEngineSocket(ship, what, { catalog, profile })
+                : openRoofSpec(what)
+                  ? true
+                  : pieces.some((p) => sameSocket(what, p.what));
+      hasPlaceCache.set(what, result);
+      return result;
+    },
+    /** Free port/starboard hull slots while holding a side gun (#1055). */
+    get sideSlots() {
+      return sideSlots;
+    },
+    /** Free aft/side hull sockets while holding an engine/thruster (#940). */
+    get engineSlots() {
+      return engineSlots;
+    },
+    /** Valid 1 × 1 m hull cells while holding the add/remove hull tile tool (#940). */
+    get hullCells() {
+      return hullCells;
+    },
+    /** Firing arc clearance of a placed side gun, cached per design revision (#1055). */
+    arcFor(piece: VesselPiece | undefined) {
+      if (!piece || piece.kind !== "side" || !sideGunSpec(piece.what))
+        return undefined;
+      if (arcDoc !== ship) {
+        arcDoc = ship;
+        arcCache.clear();
+      }
+      if (arcCache.has(piece.id)) return arcCache.get(piece.id);
+      const mount = ship.mounts.find((m) => m.id === piece.id);
+      const arc = mount ? sideGunArcClearance(ship, mount, catalog) : undefined;
+      arcCache.set(piece.id, arc);
+      return arc;
+    },
     /** An outside part in the hand, and the pieces it can replace. */
     get fitting() {
       return (
@@ -232,9 +403,24 @@ export function createShipDesign(
         part = catalog.get(what);
       letGo();
       selected = undefined;
-      if (!part || part.attach.includes("interior"))
-        held = { id: freshId(what), what, turn };
-      else
+      if (isHullTool(what)) {
+        held = { id: what, what, turn: "fore" };
+        refreshExteriorGuides();
+      } else if (
+        !part ||
+        part.attach.includes("interior") ||
+        isSideGun(part) ||
+        engineSpec(what) ||
+        openRoofSpec(what)
+      ) {
+        held = {
+          id: freshId(what),
+          what,
+          turn:
+            part && isSideGun(part) ? "port" : engineSpec(what) ? "aft" : turn,
+        };
+        refreshExteriorGuides();
+      } else
         fitting = {
           what,
           places: pieces
@@ -244,13 +430,24 @@ export function createShipDesign(
     },
     lift(id: string) {
       const from = pieces.find((p) => p.id === id);
-      if (!from || (from.kind !== "part" && from.kind !== "furniture")) return;
+      if (
+        !from ||
+        (from.kind !== "part" &&
+          from.kind !== "furniture" &&
+          !(
+            from.kind === "side" &&
+            (sideGunSpec(from.what) || engineSpec(from.what))
+          ) &&
+          !(from.kind === "roof" && openRoofSpec(from.what)))
+      )
+        return;
       letGo();
       held = { id, what: from.what, turn: from.turn ?? "fore", from };
       near = [
         (from.rect[0] + from.rect[2]) / 2,
         (from.rect[1] + from.rect[3]) / 2,
       ];
+      refreshExteriorGuides();
     },
     point(at: readonly [number, number] | undefined) {
       near = at;
@@ -264,14 +461,61 @@ export function createShipDesign(
     },
     /** Nothing in the hand any more; what is chosen stays chosen. */
     drop: letGo,
-    /** Everything the hand carries, and why it does not fit here. */
+    /** Everything the hand carries, and why it does not fit here (memoized per snapped position). */
     preview() {
       const at = wanted();
       if (!at) return undefined;
+      const key = `${at.id}|${at.what}|${at.turn}|${at.at[0]},${at.at[1]}`;
+      if (previewCache?.ship === ship && previewCache.key === key)
+        return previewCache.value;
+      if (isHullTool(at.what)) {
+        const cell: [number, number] = [at.at[0], at.at[1]];
+        const problem = hullTileReason(
+          ship,
+          at.what === HULL_ADD_TOOL ? "add" : "remove",
+          cell,
+          catalog,
+          profile,
+        );
+        const value = {
+          ...{ why: problem?.text, code: problem?.code },
+          firingArc: undefined as SideGunArcClearance | undefined,
+          pieces: [
+            {
+              id: at.what,
+              kind: "side" as const,
+              what: at.what,
+              name: name(at.what),
+              at: cell,
+              rect: [cell[0], cell[1], cell[0] + 1, cell[1] + 1] as [
+                number,
+                number,
+                number,
+                number,
+              ],
+            },
+          ],
+        };
+        previewCache = { key, ship, value };
+        return value;
+      }
       const boxes = carriedPieces(ship, at, { catalog });
       const problem = canPlace(ship, at, { catalog, profile })[0];
-      return {
+      const isSide = !!sideGunSpec(at.what);
+      const previewMount = isSide
+        ? {
+            id: at.id,
+            component: at.what,
+            attach: "face" as const,
+            at: at.at,
+            normal: at.turn,
+          }
+        : undefined;
+      const value = {
         ...{ why: problem?.text, code: problem?.code },
+        ...(previewMount
+          ? { firingArc: sideGunArcClearance(ship, previewMount, catalog) }
+          : {}),
         pieces: vesselPieces(
           {
             ...ship,
@@ -280,7 +524,12 @@ export function createShipDesign(
               .map((b) => ({
                 id: b.id,
                 component: b.what,
-                attach: "interior" as const,
+                attach:
+                  sideGunSpec(b.what) || engineSpec(b.what)
+                    ? ("face" as const)
+                    : openRoofSpec(b.what)
+                      ? ("top" as const)
+                      : ("interior" as const),
                 at: b.at,
                 normal: b.turn,
               })),
@@ -296,11 +545,26 @@ export function createShipDesign(
           catalog,
         ),
       };
+      previewCache = { key, ship, value };
+      return value;
     },
     /** Puts the held piece down where the pointer is. */
     place() {
       const at = wanted();
       if (!at || !held) return [];
+      if (isHullTool(at.what)) {
+        const cell: [number, number] = [at.at[0], at.at[1]];
+        const cmd: VesselCommand =
+          at.what === HULL_ADD_TOOL
+            ? { do: "hull-add", cell }
+            : { do: "hull-remove", cell };
+        const said = change(
+          at.what === HULL_ADD_TOOL ? "Add hull tile" : "Remove hull tile",
+          [cmd],
+        );
+        if (!said.length) refreshExteriorGuides();
+        return said;
+      }
       const { from } = held;
       const { id, what, turn } = at;
       const said = change(`${from ? "Move" : "Add"} ${nameText(name(what))}`, [
@@ -312,8 +576,14 @@ export function createShipDesign(
       if (from) {
         selected = id;
         held = undefined;
+        sideSlots = [];
+        engineSlots = [];
+        hullCells = [];
       } // One more of the same, as from a box of them.
-      else held = { ...held, id: freshId(what) };
+      else {
+        held = { ...held, id: freshId(what) };
+        refreshExteriorGuides();
+      }
       return [];
     },
     takeOut(id: string) {
@@ -351,35 +621,48 @@ export function createShipDesign(
 }
 export type ShipDesign = ReturnType<typeof createShipDesign>;
 
+const floorFitCache = new WeakMap<ShipPrefabDocumentV1, Map<string, boolean>>();
+
 /** Whether a machine of this size can stand in any room, with everything else out of the way. */
 export function hasFloorFor(
   design: ShipDesign,
   [w, d]: readonly [number, number],
 ) {
+  const [a, b] = [Math.ceil(w), Math.ceil(d)];
+  const key = a <= b ? `${a}x${b}` : `${b}x${a}`;
+  let byDoc = floorFitCache.get(design.ship);
+  if (!byDoc) {
+    byDoc = new Map();
+    floorFitCache.set(design.ship, byDoc);
+  }
+  const hit = byDoc.get(key);
+  if (hit !== undefined) return hit;
   const { rooms } = design.ship;
-  return rooms.some(({ rect: [x0, y0, x1, y1] }) => {
+  const fits = rooms.some(({ rect: [x0, y0, x1, y1] }) => {
     const inside = new Set(
       design.floors
         .filter((f) => f[0] >= x0 && f[1] >= y0 && f[2] <= x1 && f[3] <= y1)
         .filter((f) => f[2] - f[0] === 1 && f[3] - f[1] === 1)
         .map((f) => `${f[0]},${f[1]}`),
     );
-    const clear = (x: number, y: number, a: number, b: number) => {
-      for (let i = 0; i < a; i++)
-        for (let j = 0; j < b; j++)
+    const clear = (x: number, y: number, cw: number, ch: number) => {
+      for (let i = 0; i < cw; i++)
+        for (let j = 0; j < ch; j++)
           if (!inside.has(`${x + i},${y + j}`)) return false;
       return true;
     };
-    return [...inside].some((key) => {
-      const [x, y] = key.split(",").map(Number) as [number, number];
-      const [a, b] = [Math.ceil(w), Math.ceil(d)];
+    return [...inside].some((cellKey) => {
+      const [x, y] = cellKey.split(",").map(Number) as [number, number];
       return clear(x, y, a, b) || clear(x, y, b, a);
     });
   });
+  byDoc.set(key, fits);
+  return fits;
 }
 
 /** Metres from the deck to the top of a piece, for the box around it. */
 export function pieceHeight(what: string, catalog: PrefabComponentCatalog) {
+  if (isHullTool(what)) return 2.31;
   const part = catalog.get(what);
   return (
     (part?.heightTexels ??

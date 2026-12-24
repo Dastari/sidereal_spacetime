@@ -108,6 +108,12 @@ export function openedForPlayer(
 /** The code is always present: the first wall never waits for a shader. */
 class SeePlayer extends MaterialPluginBase {
   private readonly middle = new Vector3();
+  private lastBuf: UniformBuffer | null = null;
+  private lastX = NaN;
+  private lastY = NaN;
+  private lastZ = NaN;
+  private lastStrength = NaN;
+  private lastCell = NaN;
   constructor(
     material: Material,
     private readonly circle: Circle,
@@ -149,6 +155,23 @@ class SeePlayer extends MaterialPluginBase {
         scene.floatingOriginOffset,
         this.middle,
       );
+    if (
+      buffer.useUbo &&
+      buffer.isSync &&
+      this.lastBuf === buffer &&
+      this.lastX === middle.x &&
+      this.lastY === middle.y &&
+      this.lastZ === middle.z &&
+      this.lastStrength === strength &&
+      this.lastCell === cell
+    )
+      return;
+    this.lastBuf = buffer;
+    this.lastX = middle.x;
+    this.lastY = middle.y;
+    this.lastZ = middle.z;
+    this.lastStrength = strength;
+    this.lastCell = cell;
     buffer.updateFloat4("seePlayer", middle.x, middle.y, middle.z, strength);
     buffer.updateFloat4("seePlayerDots", cell, 0, 0, 0);
   }
@@ -206,9 +229,19 @@ export function createSeePlayer(scene: Scene) {
   const blocked = createBlockedTest(),
     way = new Vector3(),
     from = new Vector3(),
-    hits = POINTS.map(() => false);
+    hits = POINTS.map(() => false),
+    lastHits: (AbstractMesh | undefined)[] = POINTS.map(() => undefined);
   let next = 0,
     hidden = false;
+  function blocks(mesh: AbstractMesh, maxDist: number): boolean {
+    return (
+      opensForPlayer(mesh) &&
+      mesh.visibility > 0.5 &&
+      blocked(mesh, from, way, maxDist) &&
+      (mesh.metadata?.seePlayer ||
+        !mesh.material?.needAlphaBlendingForMesh(mesh))
+    );
+  }
   /** One ray in each frame, over what was drawn in the last one. */
   function look(feet: Vector3, eye: Vector3) {
     const [across, up] = POINTS[next]!;
@@ -223,16 +256,27 @@ export function createSeePlayer(scene: Scene) {
     if (length <= clear) return;
     way.scaleInPlace(1 / length);
     from.addInPlaceFromFloats(way.x * clear, way.y * clear, way.z * clear);
+    const maxDist = length - clear;
     const drawn = scene.getActiveMeshes();
     let hit = false;
-    for (let i = 0; i < drawn.length && !hit; i++) {
-      const mesh = drawn.data[i]!;
-      hit =
-        opensForPlayer(mesh) &&
-        mesh.visibility > 0.5 &&
-        (mesh.metadata?.seePlayer ||
-          !mesh.material?.needAlphaBlendingForMesh(mesh)) &&
-        blocked(mesh, from, way, length - clear);
+    const prior = lastHits[next];
+    if (
+      prior &&
+      !prior.isDisposed() &&
+      prior.isVisible &&
+      prior.isEnabled() &&
+      blocks(prior, maxDist)
+    ) {
+      hit = true;
+    } else {
+      lastHits[next] = undefined;
+      for (let i = 0; i < drawn.length && !hit; i++) {
+        const mesh = drawn.data[i]!;
+        if (mesh !== prior && blocks(mesh, maxDist)) {
+          hit = true;
+          lastHits[next] = mesh;
+        }
+      }
     }
     hits[next] = hit;
     next = (next + 1) % POINTS.length;

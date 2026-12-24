@@ -16,9 +16,12 @@ export class CabinBounce extends MaterialPluginBase {
     material: PBRMaterial,
     readonly controls: Playback,
   ) {
-    super(material, "CabinBounce", 186, { CABIN_BOUNCE: false }, true, true);
+    super(material, "CabinBounce", 186, { CABIN_BOUNCE: false }, true, false);
     this.doNotSerialize = true;
-    material.metadata = { ...material.metadata, mutableMaterial: true };
+    // Update cabin uniforms via hardBindForSubMesh when power, dark or palette
+    // values change so static interior materials can stay frozen in steady state.
+    this.registerForExtraEvents = true;
+    this._enable(true);
   }
   override getClassName() {
     return "CabinBounce";
@@ -60,34 +63,88 @@ export class CabinBounce extends MaterialPluginBase {
   }
   warm: readonly number[] = [0, 0, 0];
   cool: readonly number[] = [0, 0, 0];
-  override bindForSubMesh(buffer: UniformBuffer) {
+  private lastBuf: UniformBuffer | null = null;
+  private lastCeiling = NaN;
+  private lastWr = NaN;
+  private lastWg = NaN;
+  private lastWb = NaN;
+  private lastCr = NaN;
+  private lastCg = NaN;
+  private lastCb = NaN;
+  private lastDisplay = NaN;
+  private applyUniforms(buffer: UniformBuffer, force: boolean) {
     const c = this.controls;
     const power = c.state === "off" ? 0 : (c.supply ?? 1);
     // Diffuse ceiling panels and emergency floor lights share the ship's
     // supply envelope. The bake already carries contact and normal shading.
     const dark = c.darkRooms ?? 0;
     // Without power there is no low light either.
-    const low = (i: number, share: number) => DARK_ROOM.low[i] * share * power;
-    buffer.updateFloat(
-      "cabinCeiling",
-      toDark(0.19 + 0.89 * power, DARK_ROOM.ceiling, dark),
+    const ceiling = toDark(0.19 + 0.89 * power, DARK_ROOM.ceiling, dark);
+    const wr = toDark(
+      this.warm[0] * power,
+      DARK_ROOM.low[0] * DARK_ROOM.warm * power,
+      dark,
     );
-    buffer.updateFloat3(
-      "cabinWarm",
-      toDark(this.warm[0] * power, low(0, DARK_ROOM.warm), dark),
-      toDark(this.warm[1] * power, low(1, DARK_ROOM.warm), dark),
-      toDark(this.warm[2] * power, low(2, DARK_ROOM.warm), dark),
+    const wg = toDark(
+      this.warm[1] * power,
+      DARK_ROOM.low[1] * DARK_ROOM.warm * power,
+      dark,
     );
-    buffer.updateFloat3(
-      "cabinCool",
-      toDark(this.cool[0] * power, low(0, DARK_ROOM.cool), dark),
-      toDark(this.cool[1] * power, low(1, DARK_ROOM.cool), dark),
-      toDark(this.cool[2] * power, low(2, DARK_ROOM.cool), dark),
+    const wb = toDark(
+      this.warm[2] * power,
+      DARK_ROOM.low[2] * DARK_ROOM.warm * power,
+      dark,
     );
-    buffer.updateFloat(
-      "cabinDisplay",
-      c.state === "off" ? 0 : (c.display ?? power),
+    const cr = toDark(
+      this.cool[0] * power,
+      DARK_ROOM.low[0] * DARK_ROOM.cool * power,
+      dark,
     );
+    const cg = toDark(
+      this.cool[1] * power,
+      DARK_ROOM.low[1] * DARK_ROOM.cool * power,
+      dark,
+    );
+    const cb = toDark(
+      this.cool[2] * power,
+      DARK_ROOM.low[2] * DARK_ROOM.cool * power,
+      dark,
+    );
+    const display = c.state === "off" ? 0 : (c.display ?? power);
+    if (
+      !force &&
+      buffer.useUbo &&
+      buffer.isSync &&
+      this.lastBuf === buffer &&
+      this.lastCeiling === ceiling &&
+      this.lastWr === wr &&
+      this.lastWg === wg &&
+      this.lastWb === wb &&
+      this.lastCr === cr &&
+      this.lastCg === cg &&
+      this.lastCb === cb &&
+      this.lastDisplay === display
+    )
+      return;
+    this.lastBuf = buffer;
+    this.lastCeiling = ceiling;
+    this.lastWr = wr;
+    this.lastWg = wg;
+    this.lastWb = wb;
+    this.lastCr = cr;
+    this.lastCg = cg;
+    this.lastCb = cb;
+    this.lastDisplay = display;
+    buffer.updateFloat("cabinCeiling", ceiling);
+    buffer.updateFloat3("cabinWarm", wr, wg, wb);
+    buffer.updateFloat3("cabinCool", cr, cg, cb);
+    buffer.updateFloat("cabinDisplay", display);
+  }
+  override bindForSubMesh(buffer: UniformBuffer) {
+    this.applyUniforms(buffer, true);
+  }
+  override hardBindForSubMesh(buffer: UniformBuffer) {
+    this.applyUniforms(buffer, false);
   }
   override getCustomCode(
     type: string,

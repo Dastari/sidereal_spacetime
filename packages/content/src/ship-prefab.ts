@@ -2841,12 +2841,13 @@ export function validateMount(
           }
     }
   }
+  const lineKind = (a: string) => (a === "edge" ? "face" : a);
+  const mountKind = lineKind(mount.attach);
   for (const o of others) {
     if (o.tile !== undefined) continue;
+    if (lineKind(o.attach) !== mountKind) continue;
     const ospec = catalog.get(o.component);
     const op = placeMount(o, ospec, geoms, doc);
-    const lineKind = (a: string) => (a === "edge" ? "face" : a);
-    if (lineKind(o.attach) !== lineKind(mount.attach)) continue;
     const onFace = mount.attach === "face" || mount.attach === "edge";
     if (onFace && o.normal !== mount.normal) continue;
     if (
