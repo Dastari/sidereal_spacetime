@@ -15,7 +15,8 @@ export { FED_SENTINEL };
 import { WATCH_SHIPS } from "./common-watch";
 import { WAYFARER_PLAN } from "./wayfarer-plan";
 import { WREN_PLAN } from "./wren-plan";
-export { WAYFARER_PLAN, WREN_PLAN };
+import { LUMEN_PLAN } from "./lumen-plan";
+export { LUMEN_PLAN, WAYFARER_PLAN, WREN_PLAN };
 export {
   CW_CUTTER,
   CW_PATROL,
@@ -54,6 +55,7 @@ export const PREFAB_SHIPS: readonly ShipPrefabDocumentV1[] = [
 export const SHIP_PLANS: readonly ShipPrefabDocumentV1[] = [
   WAYFARER_PLAN,
   WREN_PLAN,
+  LUMEN_PLAN,
 ];
 
 /** Templates expressible and editable with the ordinary Shipyard grammar tools. */

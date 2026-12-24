@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  LUMEN_PLAN,
   PREFAB_SHIPS,
   SHIP_PLANS,
   STARTER_CANDIDATES,
@@ -108,6 +109,22 @@ const LEGS: [ShipPrefabDocumentV1, Leg[]][] = [
       ["hold to the airlock", [5.6, -2.6], [8.4, -2.6]],
       ["airlock to the table", [8.4, -2.6], [5.7, 1.1]],
       ["entry to the washroom", [9, 0.6], [9, 3]],
+    ],
+  ],
+  [
+    LUMEN_PLAN,
+    [
+      ["bunk to the reactor", [7.6, 2.6], [3.5, 0]],
+      ["reactor to the coolant pump", [3.5, 0], [0.7, -2.4]],
+      ["reactor to the life support", [3.5, 0], [0.8, 2.4]],
+      ["reactor to the store", [3.5, 0], [4.6, -2.5]],
+      ["store to the airlock", [4.6, -2.5], [7.6, -2.5]],
+      ["airlock to the table", [7.6, -2.5], [7.5, 0.5]],
+      ["airlock to the garden", [7.6, -2.5], [10.4, -3.4]],
+      ["entry to the washroom", [4.6, 1], [5, 3]],
+      ["bunk to the port plants", [7.6, 2.6], [10.4, 2]],
+      ["garden to the helm", [10.4, 2], [12.3, 0]],
+      ["helm to the glass", [12.3, 0], [12.2, 2.4]],
     ],
   ],
 ];
