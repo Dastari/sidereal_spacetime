@@ -196,6 +196,56 @@ export function machineGapM(
   );
 }
 
+/** Maximum planar distance (m) from a penetrating ship hull impact to a machine footprint edge. */
+export const HULL_IMPACT_MACHINE_RADIUS_M = 3.5;
+
+export interface HullImpactMachineHit {
+  machineId: string;
+  distanceM: number;
+  damage: number;
+}
+
+/**
+ * Determine which machines on a ship-board factory line are hit by a
+ * penetrating hull strike at ship-local `impact` (`[x, y]` in metres), with
+ * linear distance falloff from each machine's footprint edge (#422).
+ */
+export function hullImpactMachineHits(
+  layout: Pick<FactoryLayout, "machines">,
+  lineOrigin: StationPoint,
+  impact: StationPoint,
+  penetrationDamage: number,
+  radiusM: number = HULL_IMPACT_MACHINE_RADIUS_M,
+): HullImpactMachineHit[] {
+  if (
+    !(penetrationDamage > 0) ||
+    !Number.isFinite(penetrationDamage) ||
+    !(radiusM > 0) ||
+    !Number.isFinite(radiusM) ||
+    !Number.isFinite(impact[0]) ||
+    !Number.isFinite(impact[1]) ||
+    !layout.machines.length
+  ) {
+    return [];
+  }
+  const rel: StationPoint = [
+    impact[0] - lineOrigin[0],
+    impact[1] - lineOrigin[1],
+  ];
+  const hits: HullImpactMachineHit[] = [];
+  for (const machine of layout.machines) {
+    const distanceM = machineGapM(layout, machine.id, rel);
+    if (!(distanceM < radiusM)) continue;
+    const damage = Math.round(penetrationDamage * (1 - distanceM / radiusM));
+    if (damage > 0) hits.push({ machineId: machine.id, distanceM, damage });
+  }
+  hits.sort(
+    (a, b) =>
+      a.distanceM - b.distanceM || a.machineId.localeCompare(b.machineId),
+  );
+  return hits;
+}
+
 /** Head room of a person under a belt. */
 const HEAD_M = 1.9;
 type Box = {

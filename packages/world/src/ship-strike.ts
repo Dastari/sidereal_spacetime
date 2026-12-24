@@ -14,6 +14,7 @@ import {
 import { applyShipVoxelDamage } from "./ship-voxel-damage";
 import { resolveShipStrike } from "./ship-shields";
 import { damageComponent, isShipDestroyed } from "./combat-damage";
+import { damageShipFactoryMachinesAtImpact } from "./factory-lines";
 import { shipPrefabBinding } from "./ship-logic";
 import { shedHull } from "./scrap";
 import { isShipLockedInTransit } from "./transit-gate";
@@ -95,8 +96,21 @@ export function applyShipStrike(
           causationId,
         }).damage
       : 0;
+  const machineHits =
+    penetration > 0
+      ? damageShipFactoryMachinesAtImpact(
+          ctx,
+          victimId,
+          structure?.deckIndex ?? 0,
+          structure?.centre ?? local,
+          penetration,
+          { causationId },
+        )
+      : [];
+  const machineDamage = machineHits.reduce((sum, hit) => sum + hit.damage, 0);
   if (
     damage > 0 ||
+    machineDamage > 0 ||
     result.absorbed > 0 ||
     result.disabled ||
     (structure?.absorbed ?? 0) > 0
@@ -155,5 +169,11 @@ function strikeStructureCell(
     if (!applied.affectedCount) return { absorbed: 0, penetration: physical };
     if (applied.breachedCount) shedHull(ctx, victimId, binding, [x, y]);
   }
-  return { absorbed, penetration, cellKey: id };
+  return {
+    absorbed,
+    penetration,
+    cellKey: id,
+    deckIndex: hit.cell.deckIndex,
+    centre: [hit.centre[0], hit.centre[1]] as P2,
+  };
 }

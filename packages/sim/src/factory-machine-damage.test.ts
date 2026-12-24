@@ -15,6 +15,8 @@ import {
 } from "./factory-floor";
 import {
   factoryMachineBeamId,
+  HULL_IMPACT_MACHINE_RADIUS_M,
+  hullImpactMachineHits,
   lineBeamObjects,
   parseFactoryMachineBeamId,
 } from "./factory-line-designs";
@@ -222,5 +224,56 @@ describe("factory machine shot damage and destruction (#700)", () => {
     expect(floor.state.health).toBeUndefined();
     expect(floor.state.repairAtMs).toBeUndefined();
     expect(nextScheduledRepairMicros(floor)).toBeUndefined();
+  });
+
+  it("maps penetrating hull impacts to nearby machines with distance falloff and ignores distant ones (#422)", () => {
+    const layout = {
+      machines: [
+        {
+          id: "near",
+          facility: "smelter" as const,
+          size: "sm" as const,
+          x: 1.5,
+          y: 2.5,
+          turns: 0 as const,
+        },
+        {
+          id: "far",
+          facility: "smelter" as const,
+          size: "sm" as const,
+          x: 12.5,
+          y: 2.5,
+          turns: 0 as const,
+        },
+      ],
+    };
+    const origin: [number, number] = [-10, -10];
+    // `smelter` sm at (1.5, 2.5) covers cells x=0..2 (west edge at layout x=0 -> ship x=-10).
+    // Impact 1.75 m west of the footprint edge -> 50% falloff at default 3.5 m radius.
+    const hits = hullImpactMachineHits(
+      layout,
+      origin,
+      [-10 - HULL_IMPACT_MACHINE_RADIUS_M / 2, -10 + 2.5],
+      100,
+    );
+    expect(hits).toHaveLength(1);
+    expect(hits[0]!.machineId).toBe("near");
+    expect(hits[0]!.distanceM).toBeCloseTo(HULL_IMPACT_MACHINE_RADIUS_M / 2, 5);
+    expect(hits[0]!.damage).toBe(50);
+
+    // Impact directly on the footprint -> full penetrating damage.
+    expect(hullImpactMachineHits(layout, origin, [-8.5, -7.5], 60)).toEqual([
+      { machineId: "near", distanceM: 0, damage: 60 },
+    ]);
+
+    // Beyond radius -> no hit.
+    expect(
+      hullImpactMachineHits(
+        layout,
+        origin,
+        [-10 - HULL_IMPACT_MACHINE_RADIUS_M - 0.1, -7.5],
+        200,
+      ),
+    ).toEqual([]);
   });
 });
