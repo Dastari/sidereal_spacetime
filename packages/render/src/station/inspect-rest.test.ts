@@ -18,7 +18,7 @@ import { foldedColors } from "../station-shops/stand-ins";
 import { createStationView } from "./station-view";
 
 const KEYSTONE = { id: "keystone", planId: "keystone", planRevision: 1 };
-const PUBLIC_DIR = resolve(process.cwd(), "apps/client/public");
+const ASSETS = resolve(process.cwd(), "assets/runtime");
 
 function setup() {
   const engine = new NullEngine();
@@ -33,7 +33,7 @@ function withDiskAssets<T>(run: () => Promise<T>): Promise<T> {
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = typeof input === "string" ? input : input.toString();
     if (url.startsWith("/assets/")) {
-      const bytes = readFileSync(resolve(PUBLIC_DIR, url.slice(1)));
+      const bytes = readFileSync(resolve(ASSETS, url.slice("/assets/".length)));
       return new Response(bytes, { status: 200 });
     }
     return new Response(null, { status: 404 });
