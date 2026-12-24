@@ -31,6 +31,7 @@ import CancelConstructionTraversalReducer from "../cancel_construction_traversal
 import CancelDockedBoardingRequestReducer from "../cancel_docked_boarding_request_reducer";
 import CancelMedkitUseReducer from "../cancel_medkit_use_reducer";
 import CancelShipBuildQueueReducer from "../cancel_ship_build_queue_reducer";
+import CancelShipJumpDriveReducer from "../cancel_ship_jump_drive_reducer";
 import CancelShipTransitReducer from "../cancel_ship_transit_reducer";
 import CancelStationBerthReducer from "../cancel_station_berth_reducer";
 import CaptureConstructionBlueprintReducer from "../capture_construction_blueprint_reducer";
@@ -131,6 +132,7 @@ import OperatorSetFactoryCratePolicyReducer from "../operator_set_factory_crate_
 import OperatorSetItemLookReducer from "../operator_set_item_look_reducer";
 import OperatorSetShipAmmoTestAccessReducer from "../operator_set_ship_ammo_test_access_reducer";
 import OperatorSetShipBuildModeReducer from "../operator_set_ship_build_mode_reducer";
+import OperatorSetShipJumpDriveReducer from "../operator_set_ship_jump_drive_reducer";
 import OperatorSetStarterPrefabReducer from "../operator_set_starter_prefab_reducer";
 import OperatorSetStationBerthClosedReducer from "../operator_set_station_berth_closed_reducer";
 import OperatorSetStationFaultReducer from "../operator_set_station_fault_reducer";
@@ -165,6 +167,7 @@ import RepairShipVoxelReducer from "../repair_ship_voxel_reducer";
 import RequestDockedBoardingReducer from "../request_docked_boarding_reducer";
 import RequestIdentityLinkReducer from "../request_identity_link_reducer";
 import RequestShipDockReducer from "../request_ship_dock_reducer";
+import RequestShipJumpDriveReducer from "../request_ship_jump_drive_reducer";
 import RequestShipTransitReducer from "../request_ship_transit_reducer";
 import RequestStationBerthReducer from "../request_station_berth_reducer";
 import ResetTalentsReducer from "../reset_talents_reducer";
@@ -258,6 +261,7 @@ export type CancelConstructionTraversalParams = __Infer<typeof CancelConstructio
 export type CancelDockedBoardingRequestParams = __Infer<typeof CancelDockedBoardingRequestReducer>;
 export type CancelMedkitUseParams = __Infer<typeof CancelMedkitUseReducer>;
 export type CancelShipBuildQueueParams = __Infer<typeof CancelShipBuildQueueReducer>;
+export type CancelShipJumpDriveParams = __Infer<typeof CancelShipJumpDriveReducer>;
 export type CancelShipTransitParams = __Infer<typeof CancelShipTransitReducer>;
 export type CancelStationBerthParams = __Infer<typeof CancelStationBerthReducer>;
 export type CaptureConstructionBlueprintParams = __Infer<typeof CaptureConstructionBlueprintReducer>;
@@ -358,6 +362,7 @@ export type OperatorSetFactoryCratePolicyParams = __Infer<typeof OperatorSetFact
 export type OperatorSetItemLookParams = __Infer<typeof OperatorSetItemLookReducer>;
 export type OperatorSetShipAmmoTestAccessParams = __Infer<typeof OperatorSetShipAmmoTestAccessReducer>;
 export type OperatorSetShipBuildModeParams = __Infer<typeof OperatorSetShipBuildModeReducer>;
+export type OperatorSetShipJumpDriveParams = __Infer<typeof OperatorSetShipJumpDriveReducer>;
 export type OperatorSetStarterPrefabParams = __Infer<typeof OperatorSetStarterPrefabReducer>;
 export type OperatorSetStationBerthClosedParams = __Infer<typeof OperatorSetStationBerthClosedReducer>;
 export type OperatorSetStationFaultParams = __Infer<typeof OperatorSetStationFaultReducer>;
@@ -392,6 +397,7 @@ export type RepairShipVoxelParams = __Infer<typeof RepairShipVoxelReducer>;
 export type RequestDockedBoardingParams = __Infer<typeof RequestDockedBoardingReducer>;
 export type RequestIdentityLinkParams = __Infer<typeof RequestIdentityLinkReducer>;
 export type RequestShipDockParams = __Infer<typeof RequestShipDockReducer>;
+export type RequestShipJumpDriveParams = __Infer<typeof RequestShipJumpDriveReducer>;
 export type RequestShipTransitParams = __Infer<typeof RequestShipTransitReducer>;
 export type RequestStationBerthParams = __Infer<typeof RequestStationBerthReducer>;
 export type ResetTalentsParams = __Infer<typeof ResetTalentsReducer>;

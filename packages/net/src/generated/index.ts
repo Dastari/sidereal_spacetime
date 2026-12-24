@@ -59,6 +59,7 @@ import CancelConstructionTraversalReducer from "./cancel_construction_traversal_
 import CancelDockedBoardingRequestReducer from "./cancel_docked_boarding_request_reducer";
 import CancelMedkitUseReducer from "./cancel_medkit_use_reducer";
 import CancelShipBuildQueueReducer from "./cancel_ship_build_queue_reducer";
+import CancelShipJumpDriveReducer from "./cancel_ship_jump_drive_reducer";
 import CancelShipTransitReducer from "./cancel_ship_transit_reducer";
 import CancelStationBerthReducer from "./cancel_station_berth_reducer";
 import CaptureConstructionBlueprintReducer from "./capture_construction_blueprint_reducer";
@@ -159,6 +160,7 @@ import OperatorSetFactoryCratePolicyReducer from "./operator_set_factory_crate_p
 import OperatorSetItemLookReducer from "./operator_set_item_look_reducer";
 import OperatorSetShipAmmoTestAccessReducer from "./operator_set_ship_ammo_test_access_reducer";
 import OperatorSetShipBuildModeReducer from "./operator_set_ship_build_mode_reducer";
+import OperatorSetShipJumpDriveReducer from "./operator_set_ship_jump_drive_reducer";
 import OperatorSetStarterPrefabReducer from "./operator_set_starter_prefab_reducer";
 import OperatorSetStationBerthClosedReducer from "./operator_set_station_berth_closed_reducer";
 import OperatorSetStationFaultReducer from "./operator_set_station_fault_reducer";
@@ -193,6 +195,7 @@ import RepairShipVoxelReducer from "./repair_ship_voxel_reducer";
 import RequestDockedBoardingReducer from "./request_docked_boarding_reducer";
 import RequestIdentityLinkReducer from "./request_identity_link_reducer";
 import RequestShipDockReducer from "./request_ship_dock_reducer";
+import RequestShipJumpDriveReducer from "./request_ship_jump_drive_reducer";
 import RequestShipTransitReducer from "./request_ship_transit_reducer";
 import RequestStationBerthReducer from "./request_station_berth_reducer";
 import ResetTalentsReducer from "./reset_talents_reducer";
@@ -443,6 +446,7 @@ import VisibleShipBarrelsRow from "./visible_ship_barrels_table";
 import VisibleShipCoversRow from "./visible_ship_covers_table";
 import VisibleShipDescriptionsRow from "./visible_ship_descriptions_table";
 import VisibleShipDockingLinksRow from "./visible_ship_docking_links_table";
+import VisibleShipJumpDrivesRow from "./visible_ship_jump_drives_table";
 import VisibleShipLogicRow from "./visible_ship_logic_table";
 import VisibleShipMotionRow from "./visible_ship_motion_table";
 import VisibleShipMountActivationsRow from "./visible_ship_mount_activations_table";
@@ -1628,6 +1632,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleShipDockingLinksRow),
+  visibleShipJumpDrives: __table({
+    name: 'visible_ship_jump_drives',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleShipJumpDrivesRow),
   visibleShipLogic: __table({
     name: 'visible_ship_logic',
     indexes: [
@@ -1832,6 +1843,7 @@ const reducersSchema = __reducers(
   __reducerSchema("cancel_docked_boarding_request", CancelDockedBoardingRequestReducer),
   __reducerSchema("cancel_medkit_use", CancelMedkitUseReducer),
   __reducerSchema("cancel_ship_build_queue", CancelShipBuildQueueReducer),
+  __reducerSchema("cancel_ship_jump_drive", CancelShipJumpDriveReducer),
   __reducerSchema("cancel_ship_transit", CancelShipTransitReducer),
   __reducerSchema("cancel_station_berth", CancelStationBerthReducer),
   __reducerSchema("capture_construction_blueprint", CaptureConstructionBlueprintReducer),
@@ -1932,6 +1944,7 @@ const reducersSchema = __reducers(
   __reducerSchema("operator_set_item_look", OperatorSetItemLookReducer),
   __reducerSchema("operator_set_ship_ammo_test_access", OperatorSetShipAmmoTestAccessReducer),
   __reducerSchema("operator_set_ship_build_mode", OperatorSetShipBuildModeReducer),
+  __reducerSchema("operator_set_ship_jump_drive", OperatorSetShipJumpDriveReducer),
   __reducerSchema("operator_set_starter_prefab", OperatorSetStarterPrefabReducer),
   __reducerSchema("operator_set_station_berth_closed", OperatorSetStationBerthClosedReducer),
   __reducerSchema("operator_set_station_fault", OperatorSetStationFaultReducer),
@@ -1966,6 +1979,7 @@ const reducersSchema = __reducers(
   __reducerSchema("request_docked_boarding", RequestDockedBoardingReducer),
   __reducerSchema("request_identity_link", RequestIdentityLinkReducer),
   __reducerSchema("request_ship_dock", RequestShipDockReducer),
+  __reducerSchema("request_ship_jump_drive", RequestShipJumpDriveReducer),
   __reducerSchema("request_ship_transit", RequestShipTransitReducer),
   __reducerSchema("request_station_berth", RequestStationBerthReducer),
   __reducerSchema("reset_talents", ResetTalentsReducer),
