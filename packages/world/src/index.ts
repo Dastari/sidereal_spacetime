@@ -127,7 +127,7 @@ import {
   systemMapEdit,
 } from "./system-map-tables";
 import { asteroidRockState } from "./asteroid-field-tables";
-import { nearbyFieldPhysicsBodies, stepFieldRespawns } from "./asteroid-fields";
+import { nearbyFieldRocksForMover, stepFieldRespawns } from "./asteroid-fields";
 import * as systemMap from "./system-map";
 import { migrateSolarSystem } from "./solar-system-migration";
 import { constructionCargoAssembly } from "./construction-cargo-assembly-tables";
@@ -2345,18 +2345,10 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
           inLightShips
             ? inLightShips.has(shipId)
             : isShipInTheLight(ctx.db, shipId),
-        fixedBodies: (systemId, movers, maxBodies = 64) => {
-          const stations = stationHull.stationBodies(ctx.db, systemId, movers);
-          const remaining = Math.max(0, maxBodies - stations.length);
-          if (remaining <= 0) return stations;
-          const rocks = nearbyFieldPhysicsBodies(
-            ctx.db,
-            systemId,
-            movers,
-            remaining,
-          );
-          return rocks.length ? [...stations, ...rocks] : stations;
-        },
+        fixedBodies: (systemId, movers) =>
+          stationHull.stationBodies(ctx.db, systemId, movers),
+        fixedObstaclesForMover: (systemId, mover) =>
+          nearbyFieldRocksForMover(ctx.db, systemId, mover),
         hullForShip: (shipId) =>
           shipLogic.shipPrefabBindingOfInstance(instanceOf(shipId))?.eva,
         stationKeeping: (shipId) =>

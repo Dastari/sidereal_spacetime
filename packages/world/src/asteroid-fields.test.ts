@@ -21,10 +21,26 @@ import {
   clearCompiledFieldCache,
   depleteFieldRock,
   nearbyFieldPhysicsBodies,
+  nearbyFieldRocksForMover,
   stepFieldRespawns,
   touchFieldRock,
 } from "./asteroid-fields";
 import { applySystemMap, nearbyFieldAsteroids } from "./system-map";
+import {
+  clearPhysicsStepCursor,
+  stepSharedWorld,
+  type SharedPhysicsContext,
+} from "./shared-world-physics";
+import {
+  LAB_FLIGHT_ACTUATORS,
+  LAB_FLIGHT_COMPUTER,
+  LAB_FLIGHT_MASS,
+  LAB_FLIGHT_PROFILE,
+  LAB_FLIGHT_SPEED,
+} from "@sidereal/content/flight";
+import { LAB_HULL } from "@sidereal/content/space";
+import { deriveEnvelope } from "@sidereal/sim/ifcs";
+import { SPATIAL_CELL_WIDTH_METERS } from "@sidereal/sim/spatial-cells";
 
 function makeDb() {
   const owner = Identity.fromString("1".repeat(64));
@@ -102,7 +118,18 @@ function makeDb() {
       by_owner: "owner",
       by_system: "systemId",
     }),
-    character: table("id"),
+    character: table("id", { by_owner: "owner" }),
+    station: table("shipId"),
+    pilotInput: table("shipId"),
+    actuatorOutput: table("id", { by_ship: "shipId" }),
+    shipJetsShown: table("shipId"),
+    shipEnginesShown: table("shipId"),
+    shipAfterburner: table("shipId"),
+    shipPropellant: table("id", { by_ship: "shipId" }),
+    shipPowerDevice: table("id", { by_ship: "shipId" }),
+    shipRunning: table("shipId"),
+    shipCharge: table("shipId"),
+    shipRunningOrder: table("shipId"),
   };
   for (const capability of ["draft.read", "draft.write"]) {
     db.constructionGrant.insert({
@@ -344,4 +371,176 @@ test("procedural field creates zero static rows, zero idle writes, and only send
   expect(sixtyMovers.length + crowdedFixed.length).toBeLessThanOrEqual(
     SYSTEM_SPACE_LIMITS.bodies,
   );
+});
+
+test("60 ships inside a procedural ring are all stopped by their own nearest rock outside the 64-body island", () => {
+  clearCompiledFieldCache();
+  clearPhysicsStepCursor();
+  const { ctx, db, writes } = makeDb();
+  const doc = newSystemMap("sys-ring-60");
+  doc.radius = 50_000;
+  const field: AsteroidField = {
+    ...newAsteroidField("ring-60", 0, 0),
+    procedural: true,
+    shape: "ring",
+    innerRadius: 2000,
+    outerRadius: 10_000,
+    arcStartRad: 0,
+    arcSweepRad: Math.PI * 2,
+    depth: 4,
+    density: 50,
+    edgeFalloff: 0.15,
+    minRadius: 5,
+    maxRadius: 14,
+    seed: 777,
+    resources: [],
+    materials: [
+      {
+        materialId: "iron-ore",
+        chancePct: 100,
+        richness: { small: 10, medium: 25, large: 50 },
+      },
+    ],
+  };
+  doc.fields = [field];
+
+  applySystemMap(ctx, {
+    documentJson: JSON.stringify(doc),
+    expectedRevision: 0n,
+    sourceFingerprint: constructionHash("[]"),
+    operationId: "apply-ring-60",
+  });
+  const sysRow = db.worldSystem.id.find("sys-ring-60");
+  if (sysRow) {
+    db.worldSystem.id.update({ ...sysRow, lastSimulationTick: 0n });
+  } else {
+    db.worldSystem.insert({
+      id: "sys-ring-60",
+      name: "Ring 60",
+      seed: 777,
+      lastSimulationTick: 0n,
+    });
+  }
+
+  // Pick 60 well-separated flight-plane rocks around the ring (at least 120 m apart).
+  const targetRocks: { id: string; x: number; y: number; radius: number }[] =
+    [];
+  const minCell = Math.floor(-10_000 / SPATIAL_CELL_WIDTH_METERS);
+  const maxCell = Math.floor(10_000 / SPATIAL_CELL_WIDTH_METERS);
+  outer: for (let cx = minCell; cx <= maxCell; cx++) {
+    for (let cy = minCell; cy <= maxCell; cy++) {
+      for (const rock of fieldRocksInCell(field, doc.bodies, cx, cy, {
+        systemId: "sys-ring-60",
+      })) {
+        if (Math.abs(rock.height) > rock.radius + 12) continue;
+        if (
+          targetRocks.some((r) => Math.hypot(r.x - rock.x, r.y - rock.y) < 120)
+        )
+          continue;
+        targetRocks.push(rock);
+        if (targetRocks.length === 60) break outer;
+      }
+    }
+  }
+  expect(targetRocks).toHaveLength(60);
+
+  // Place 60 ships, each aimed straight at its own rock at 60 m/s (+3 m per 50 ms tick).
+  const shipBoundR = LAB_HULL.radius;
+  const targets = new Map<
+    string,
+    { id: string; x: number; y: number; radius: number }
+  >();
+  for (let i = 0; i < 60; i++) {
+    const rock = targetRocks[i]!;
+    const shipId = `ship-${String(i).padStart(2, "0")}`;
+    // Ship approaches along +X at heading = 0 (capsule spine along Y, radius along X).
+    const startX = rock.x - rock.radius - shipBoundR - 0.8;
+    const startY = rock.y;
+    const cell = spatialCell({ x: startX, y: startY });
+    db.ship.insert({ id: shipId });
+    db.shipWorldMotion.insert({
+      shipId,
+      systemId: "sys-ring-60",
+      x: startX,
+      y: startY,
+      vx: 60,
+      vy: 0,
+      heading: 0,
+      omega: 0,
+      serverTick: 0n,
+      cellX: BigInt(cell.cellX),
+      cellY: BigInt(cell.cellY),
+      motionId: 0,
+    });
+    targets.set(shipId, rock);
+  }
+
+  const envelope = deriveEnvelope(LAB_FLIGHT_ACTUATORS, LAB_FLIGHT_MASS);
+  const actuators = LAB_FLIGHT_ACTUATORS.map((a) => ({
+    ...a,
+    sourceDeviceId: a.id,
+    placedObjectId: a.id,
+    definitionRevision: 1,
+    nozzleX: a.x,
+    nozzleY: a.y,
+    height: 0,
+    exhaustX: Math.sin(a.rotation),
+    exhaustY: -Math.cos(a.rotation),
+  }));
+
+  const report = stepSharedWorld(
+    {
+      ...ctx,
+      timestamp: { microsSinceUnixEpoch: 100_000n },
+    } as unknown as SharedPhysicsContext,
+    "sys-ring-60",
+    {
+      recordConsumption: () => {},
+      compileDirty: () => {},
+      canPilot: () => false,
+      definitionForShip: () => ({
+        status: "ready",
+        reason: "",
+        kind: "construction",
+        stationId: "",
+        deckId: "",
+        mass: LAB_FLIGHT_MASS,
+        profile: LAB_FLIGHT_PROFILE,
+        speed: LAB_FLIGHT_SPEED,
+        hull: {
+          ...LAB_HULL,
+          id: "test-hull",
+          revision: 1,
+          lateralOffset: 0,
+          authoredMidpointX: 0,
+          authoredMidpointY: LAB_HULL.longitudinalOffset,
+        },
+        computer: LAB_FLIGHT_COMPUTER,
+        envelope,
+        actuators,
+      }),
+      fixedObstaclesForMover: (sysId, mover) =>
+        nearbyFieldRocksForMover(db, sysId, mover),
+    },
+  );
+
+  expect(report.status).toBe("stepped");
+  expect(report.advanced).toBe(true);
+  // Shared contact island held all 60 ships without using island slots for rocks.
+  expect(report.bodyCount).toBe(60);
+  expect(report.impacts).toBeGreaterThanOrEqual(60);
+
+  let stopped = 0;
+  for (const [shipId, rock] of targets) {
+    const after = db.shipWorldMotion.shipId.find(shipId)!;
+    // Deflected back (vx < 0) and kept outside the rock (did not pass through).
+    if (after.vx < 0 && after.x < rock.x) stopped++;
+  }
+  expect(stopped).toBe(60);
+  // Still ZERO DB writes to asteroid_rock_state.
+  expect(writes).toEqual({
+    rockStateInserts: 0,
+    rockStateUpdates: 0,
+    rockStateDeletes: 0,
+  });
 });

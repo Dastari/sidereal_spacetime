@@ -371,6 +371,115 @@ export function nearbyFieldPhysicsBodies(
 }
 
 /**
+ * Nearest flight-plane procedural field rocks overlapping a single mover's swept
+ * path this tick. Tested per mover outside the shared 64-body contact island so
+ * every ship is stopped by rocks it sees even when 60 ships are active (#1180).
+ * Zero DB writes.
+ */
+export function nearbyFieldRocksForMover(
+  db: FieldReadDb,
+  systemId: string,
+  mover: {
+    id: string;
+    x: number;
+    y: number;
+    nextX: number;
+    nextY: number;
+    boundRadius: number;
+  },
+  inStation?: (rock: {
+    x: number;
+    y: number;
+    height: number;
+    radius: number;
+  }) => boolean,
+  maxRocks = 8,
+): RigidBody[] {
+  if (maxRocks <= 0) return [];
+  const compiled = compiledFieldsFor(db, systemId);
+  if (!compiled || !compiled.fields.length) return [];
+
+  const pad = mover.boundRadius + compiled.maxRockRadius + 4;
+  const minX = Math.min(mover.x, mover.nextX) - pad;
+  const maxX = Math.max(mover.x, mover.nextX) + pad;
+  const minY = Math.min(mover.y, mover.nextY) - pad;
+  const maxY = Math.max(mover.y, mover.nextY) + pad;
+
+  const W = SPATIAL_CELL_WIDTH_METERS;
+  const minCx = Math.floor(minX / W);
+  const maxCx = Math.floor(maxX / W);
+  const minCy = Math.floor(minY / W);
+  const maxCy = Math.floor(maxY / W);
+
+  const candidates: { distSq: number; rock: ProceduralFieldRock }[] = [];
+  for (const entry of compiled.fields) {
+    const { field, bounds } = entry;
+    if (
+      bounds.minH > FIELD_FLIGHT_PLANE_MARGIN_M ||
+      bounds.maxH < -FIELD_FLIGHT_PLANE_MARGIN_M ||
+      bounds.maxX < minX ||
+      bounds.minX > maxX ||
+      bounds.maxY < minY ||
+      bounds.minY > maxY
+    ) {
+      continue;
+    }
+    for (let cellX = minCx; cellX <= maxCx; cellX++) {
+      for (let cellY = minCy; cellY <= maxCy; cellY++) {
+        const rocks = cachedFieldRocksInCell(
+          compiled,
+          entry,
+          systemId,
+          cellX,
+          cellY,
+        );
+        for (const raw of rocks) {
+          const state = db.asteroidRockState?.rockId.find(raw.id);
+          const rock = applyRockState(field, compiled.bodies, raw, state);
+          if (!rock) continue;
+          if (Math.abs(rock.height) > rock.radius + FIELD_FLIGHT_PLANE_MARGIN_M)
+            continue;
+          const rockPad = mover.boundRadius + rock.radius + 2;
+          if (
+            rock.x < Math.min(mover.x, mover.nextX) - rockPad ||
+            rock.x > Math.max(mover.x, mover.nextX) + rockPad ||
+            rock.y < Math.min(mover.y, mover.nextY) - rockPad ||
+            rock.y > Math.max(mover.y, mover.nextY) + rockPad
+          ) {
+            continue;
+          }
+          if (inStation?.(rock)) continue;
+          const dx = rock.x - mover.x;
+          const dy = rock.y - mover.y;
+          candidates.push({ distSq: dx * dx + dy * dy, rock });
+        }
+      }
+    }
+  }
+  if (!candidates.length) return [];
+  if (candidates.length > maxRocks) {
+    candidates.sort(
+      (a, b) => a.distSq - b.distSq || (a.rock.id < b.rock.id ? -1 : 1),
+    );
+  }
+  const solidFor = new Set([mover.id]);
+  return candidates.slice(0, maxRocks).map(({ rock }) => ({
+    id: rock.id,
+    x: rock.x,
+    y: rock.y,
+    vx: 0,
+    vy: 0,
+    heading: 0,
+    omega: 0,
+    massKg: ROCK_OBSTACLE_MASS_KG,
+    inertia: ROCK_OBSTACLE_MASS_KG * rock.radius * rock.radius,
+    radius: rock.radius,
+    halfLength: 0,
+    solidFor,
+  }));
+}
+
+/**
  * Fast cell-based ship safety check for `putSystemMap`: checks only the 9 cells around
  * each live ship/EVA instead of enumerating every rock in a large procedural field.
  */

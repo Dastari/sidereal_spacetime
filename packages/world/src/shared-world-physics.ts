@@ -41,6 +41,7 @@ import type { Motion } from "@sidereal/sim";
 import type { EvaShipModel } from "@sidereal/sim/eva";
 import {
   contactOutline,
+  resolveFixedObstacles,
   type RigidBody,
   type MotionSegment,
 } from "@sidereal/sim/collision";
@@ -135,6 +136,12 @@ export interface SpaceMover {
   kind: "ship" | "rock";
   x: number;
   y: number;
+}
+/** Swept single-tick motion of a mover tested against fixed obstacles outside the 64-body island. */
+export interface SpaceMoverSweep extends SpaceMover {
+  nextX: number;
+  nextY: number;
+  boundRadius: number;
 }
 export interface SharedPhysicsReport {
   systemId: string;
@@ -426,6 +433,11 @@ export function stepSharedWorld(
       systemId: string,
       movers: readonly SpaceMover[],
       maxBodies?: number,
+    ): readonly RigidBody[];
+    /** Fixed obstacles (e.g. procedural field rocks) checked per mover outside the 64-body island. */
+    fixedObstaclesForMover?(
+      systemId: string,
+      mover: SpaceMoverSweep,
     ): readonly RigidBody[];
     definitionForShip(
       shipId: string,
@@ -1121,10 +1133,54 @@ export function stepSharedWorld(
   }
   hooks.recordConsumption(sampleTick, result.consumption);
   const changed = new Set(result.changedBodyIds);
-  for (const { id } of fixed) changed.delete(id);
+  const fixedIds = new Set(fixed.map(({ id }) => id));
+  for (const id of fixedIds) changed.delete(id);
   report.advanced = !result.exhausted;
   const before = new Map(bodies.map((body) => [body.id, body]));
-  for (const body of result.bodies) {
+  let steppedBodies = result.bodies;
+  if (report.advanced && hooks.fixedObstaclesForMover) {
+    const resolved: RigidBody[] = [];
+    for (const body of result.bodies) {
+      if (fixedIds.has(body.id) || flights.has(body.id)) {
+        resolved.push(body);
+        continue;
+      }
+      const prev = before.get(body.id);
+      if (!prev) {
+        resolved.push(body);
+        continue;
+      }
+      const boundRadius =
+        body.radius +
+        body.halfLength +
+        Math.abs(body.longitudinalOffset ?? 0) +
+        Math.abs(body.lateralOffset ?? 0);
+      const obstacles = hooks.fixedObstaclesForMover(systemId, {
+        id: body.id,
+        kind: shipRows.has(body.id) ? "ship" : "rock",
+        x: prev.x,
+        y: prev.y,
+        nextX: body.x,
+        nextY: body.y,
+        boundRadius,
+      });
+      if (!obstacles.length) {
+        resolved.push(body);
+        continue;
+      }
+      const hit = resolveFixedObstacles(prev, body, obstacles, STEP_SECONDS);
+      if (hit.changed) {
+        resolved.push(hit.body);
+        changed.add(body.id);
+        report.impacts += hit.impacts;
+        report.status = "stepped";
+      } else {
+        resolved.push(body);
+      }
+    }
+    steppedBodies = resolved;
+  }
+  for (const body of steppedBodies) {
     // Stations are in the solver but have no motion row.
     const old = stored.get(body.id);
     if (!old || (!changed.has(body.id) && !old.behind)) continue;
