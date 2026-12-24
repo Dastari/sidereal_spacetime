@@ -113,7 +113,7 @@ export const JACKAL_PLAN: ShipPrefabDocumentV1 = prefab({
   fixtures: [
     fixture("table", table, [4.3, 0.7], "port"),
     fixture("kitchen", kitchen, [6.05, -0.8], "port"),
-    fixture("locker", locker, [5.3, 2.9], "aft"),
+    fixture("locker", locker, [5.3, 2.2], "aft"),
     fixture("suits", locker, [3.2, -1.7], "starboard"),
     fixture("chair", "shipyard.equipment.pilot-seat", [10, 0.5], "fore"),
   ],

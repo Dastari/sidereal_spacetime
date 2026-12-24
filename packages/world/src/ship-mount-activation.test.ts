@@ -2310,3 +2310,42 @@ test("rotary bursts absorb network jitter without exceeding their sustained rate
   const [reserve] = [...ctx.db.shipReserve.iter()];
   expect(Number(reserve.spentGrams)).toBe(shots * 6 * 120);
 });
+
+test("side guns fire from the side of a hull: one shot from each barrel, and only away from the ship", () => {
+  const base = prefabById("rj.m.marauder-plan")!;
+  const side = (id: string, component: string, x: number) => ({
+    id,
+    component,
+    attach: "face" as const,
+    at: [x, -6] as [number, number],
+    normal: "starboard" as const,
+  });
+  const { ctx } = fixture({
+    ...base,
+    mounts: [
+      ...base.mounts,
+      side("cannon", "side-cannon.lg", 11.5),
+      side("tube", "torpedo-launcher.md", 15),
+      {
+        id: "torpedoes",
+        component: "magazine.torpedo.lg",
+        attach: "interior",
+        at: [0, 0],
+      },
+    ],
+  });
+  const starboard = -Math.PI / 2;
+  for (const mountId of ["cannon", "tube"])
+    expect(() =>
+      fireShipMountAt(ctx, { ...cmd, mountId, localHeading: 0 }),
+    ).toThrow(/arc/i);
+  fireShipMountAt(ctx, { ...cmd, mountId: "cannon", localHeading: starboard });
+  const spent = () =>
+    [...ctx.db.shipReserve.values.values()].map((r: any) => r.spentGrams);
+  expect(spent()).toEqual([7500n]);
+  fireShipMountAt(ctx, { ...cmd, mountId: "tube", localHeading: starboard });
+  expect(spent()).toEqual([7500n, 600000n]);
+  const [torpedo] = [...ctx.db.shipMissileFlight.values.values()] as any[];
+  expect(torpedo).toMatchObject({ mountId: "tube", damage: 1400 });
+  expect(torpedo.vx).toBeGreaterThan(0);
+});

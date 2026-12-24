@@ -5910,6 +5910,7 @@ export const TransitGateStatus = __t.object("TransitGateStatus", {
   powerAvailableMw: __t.f64(),
   reasonCode: __t.string(),
   revision: __t.u64(),
+  look: __t.string(),
 });
 export type TransitGateStatus = __Infer<typeof TransitGateStatus>;
 

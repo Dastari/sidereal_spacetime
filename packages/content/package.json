@@ -19,6 +19,7 @@
     "./ship-layout": "./src/ship-layout.ts",
     "./station-space": "./src/station-space.ts",
     "./station-plan": "./src/station-plan.ts",
+    "./jump-gates": "./src/jump-gates.ts",
     "./station-cameras": "./src/station-cameras.ts",
     "./weapon-noise": "./src/weapon-noise.ts",
     "./station-watch": "./src/station-watch.ts",

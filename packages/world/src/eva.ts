@@ -105,6 +105,11 @@ import {
   pairedCollarDoorsOpen,
   shipsActivelyDocked,
 } from "./eva-docking";
+import {
+  GATE_HOLD_TEXT,
+  isShipInTheLight,
+  isShipLockedInTransit,
+} from "./gate-hold";
 import { tryStepAshore } from "./station-docking";
 import {
   clearAllEvaTethersFor,
@@ -166,7 +171,8 @@ function nearbyShips(db: Db, systemId: string, x: number, y: number) {
       BigInt(cell.cellY),
     ])) {
       if (++examined > 256) return found;
-      if (motion.systemId !== systemId) continue;
+      if (motion.systemId !== systemId || isShipInTheLight(db, motion.shipId))
+        continue;
       const model = evaModelFor(db, motion.shipId);
       if (model) found.push({ motion, model });
     }
@@ -357,6 +363,7 @@ export function evaEntryAllowed(
   shipId: string,
   _entry: { kind: "door"; id: string } | { kind: "panel"; id: string },
 ) {
+  if (isShipLockedInTransit(ctx.db, shipId)) return undefined;
   return (
     ownedDeckAccess(ctx, actor, shipId) ??
     passengerDeckAccess(ctx, actor, shipId) ??
@@ -967,6 +974,8 @@ export function tryStepOut(
 ) {
   const location = ctx.db.constructionLocation.characterId.find(actor.id);
   if (!location || location.instanceId !== actor.shipId) return false;
+  // Else they would stay behind, or stand in space where the gate was.
+  if (isShipLockedInTransit(ctx.db, actor.shipId)) return false;
   const binding = shipPrefabBinding(ctx.db, actor.shipId);
   if (!binding?.logic) return false;
   const open = openExteriorDoors(ctx.db, binding);
@@ -1165,6 +1174,8 @@ export function resolveBoardingAuthority(
   shipId: string,
   sourceShipIdHint?: string,
 ): BoardingAuthorityResult {
+  if (isShipLockedInTransit(ctx.db, shipId))
+    return { ok: false, reason: GATE_HOLD_TEXT };
   const owned = ownedDeckAccess(ctx, actor, shipId);
   if (owned) {
     return { ok: true, access: owned, homeAccess: undefined };

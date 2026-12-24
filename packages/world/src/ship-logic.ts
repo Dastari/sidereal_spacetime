@@ -50,6 +50,7 @@ import {
 import { reachNow } from "./seat-reach";
 import { hatchShipIds } from "./shared-world-views";
 import { stationWalkerInDoor } from "./station-berths";
+import { GATE_HOLD_TEXT, isShipLockedInTransit } from "./gate-hold";
 import { shipMotionOf } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -327,6 +328,8 @@ export function pressShipButton(
   if (!binding?.logic || !panel) throw new SenderError("No button there");
   if (!shipMotionOf(ctx.db, args.shipId))
     throw new SenderError("The ship is not in open space");
+  if (isShipLockedInTransit(ctx.db, args.shipId))
+    throw new SenderError(GATE_HOLD_TEXT);
   const body = ctx.db.evaBody.characterId.find(actor.id);
   const location = ctx.db.constructionLocation.characterId.find(actor.id);
   if (!body && location) {

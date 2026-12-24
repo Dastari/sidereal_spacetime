@@ -252,6 +252,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     visibleShipDockingLinks: "eva",
     visibleStationBerths: "eva",
     visibleStationHatches: "eva",
+    visibleTransitGates: "eva",
     ownStationBerth: "eva",
     visibleStationCargo: "eva",
     visibleDeliveryShips: "eva",

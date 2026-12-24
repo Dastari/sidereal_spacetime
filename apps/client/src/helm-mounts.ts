@@ -1,4 +1,9 @@
-import { prefabMountArcs } from "@sidereal/content/ship-prefab";
+import {
+  prefabMountArcs,
+  sideGunArc,
+  volumeGeometry,
+  type PrefabMountArc,
+} from "@sidereal/content/ship-prefab";
 import { mountArc, mountTileAccepts } from "@sidereal/content/ship-mount-tiles";
 import {
   fireControlArc,
@@ -42,13 +47,42 @@ export function helmLayout(binding: Binding) {
       },
     ];
   });
-  return (slots: readonly Socket[] = []) =>
-    mounts.flatMap(({ arc, x, y, height, tile }) => {
+  const geoms = doc.volumes.map(volumeGeometry);
+  const gun = (arc: PrefabMountArc, x: number, y: number, height: number) => {
+    const item = weapons.find((w) => w.id === arc.component);
+    if (!item?.weapon) return [];
+    const { cooldownMs, chargeMs, roundsPerShot } = weaponCycle(item);
+    // Rotary bursts chain without a gap. The server bounds their rate.
+    const rotary = item.kind === "point-defense";
+    const group: Battery =
+      item.weapon.class === "missile" ? "missiles" : "guns";
+    return [
+      {
+        ...arc,
+        damageType: item.weapon.damageType,
+        rpm: item.weapon.shotsPerMinute,
+        rounds: roundsPerShot,
+        x,
+        y,
+        height,
+        group,
+        chargeMs,
+        rotary,
+        cadenceMs: cooldownMs + (rotary ? 0 : 50),
+      },
+    ];
+  };
+  return (slots: readonly Socket[] = []) => {
+    const fitted = (mount: string, component: string) => {
+      const slot = slots.find((s) => s.mountId === mount);
+      return slot
+        ? slot.socketedItemId && slot.componentDefinitionId
+        : component;
+    };
+    const roof = mounts.flatMap(({ arc, x, y, height, tile }) => {
       const slot = slots.find((s) => s.mountId === arc.mount);
       if (slot && !slot.frameKind.startsWith(`roof.${tile.kind}.`)) return [];
-      const component = slot
-        ? slot.socketedItemId && slot.componentDefinitionId
-        : arc.component;
+      const component = fitted(arc.mount, arc.component);
       const item = weapons.find((w) => w.id === component);
       if (!item?.weapon) return [];
       const spec = catalog.get(item.id);
@@ -57,9 +91,7 @@ export function helmLayout(binding: Binding) {
         !mountTileAccepts(tile.kind, tile.size, arc.linked, item.sizeClass)
       )
         return [];
-      const group: Battery =
-        item.weapon.class === "missile" ? "missiles" : "guns";
-      return [
+      return gun(
         {
           ...arc,
           ...fireControlArc(
@@ -68,25 +100,22 @@ export function helmLayout(binding: Binding) {
             mountArc(tile.kind, tile.size, tile.facing, spec),
             item.id,
           ),
-          damageType: item.weapon.damageType,
-          rpm: item.weapon.shotsPerMinute,
-          rounds: weaponCycle(item).roundsPerShot,
           component: item.id,
           category: spec.category,
           rangeM: spec.rangeM ?? 0,
-          x,
-          y,
-          height,
-          group,
-          chargeMs: weaponCycle(item).chargeMs,
-          // Rotary bursts chain without a gap. The server bounds their rate.
-          rotary: item.kind === "point-defense",
-          cadenceMs:
-            weaponCycle(item).cooldownMs +
-            (item.kind === "point-defense" ? 0 : 50),
         },
-      ];
+        x,
+        y,
+        height,
+      );
     });
+    const sides = doc.mounts.flatMap((m) => {
+      const spec = catalog.get(fitted(m.id, m.component));
+      const arc = sideGunArc(doc, m, spec, geoms);
+      return arc ? gun(arc, ...mountOrigin(doc, arc), arc.heightM ?? 0) : [];
+    });
+    return [...roof, ...sides];
+  };
 }
 export type HelmMount = ReturnType<
   NonNullable<ReturnType<typeof helmLayout>>

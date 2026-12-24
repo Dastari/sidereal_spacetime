@@ -132,6 +132,7 @@ export interface SharedPhysicsReport {
   /** All three substeps ran, so every coasting body is one step further on. */
   advanced?: boolean;
 }
+const NOBODY: ReadonlySet<string> = new Set();
 function limited<T>(rows: Iterable<T>, max: number): T[] | undefined {
   const result: T[] = [];
   for (const row of rows) {
@@ -167,6 +168,8 @@ export function stepSharedWorld(
     runningDark?(shipId: string): boolean;
     compileDirty(): void;
     hullForShip?(shipId: string): EvaShipModel | undefined;
+    /** A jump gate has it in its light: it meets nothing. */
+    untouchable?(shipId: string): boolean;
     /** Unmanned platforms only. They accept no helm or transit control. */
     stationKeeping?(shipId: string): StationBerth | undefined;
     /** Stations: bodies that never move and are never written back. */
@@ -309,6 +312,7 @@ export function stepSharedWorld(
       massKg: mass.massKg,
       inertia: mass.inertiaKgM2,
       ...(berth ? { contactMassFactor: STATION_KEEPING.massFactor } : {}),
+      ...(hooks.untouchable?.(ship.shipId) && { solidFor: NOBODY }),
     });
     if (berth) {
       // Unmanned platforms accept no helm, transit or overdrive. Their keeper is

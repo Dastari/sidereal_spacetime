@@ -1,4 +1,9 @@
 import {
+  JUMP_VIEW,
+  jumpDrawsBack,
+  type JumpMoment,
+} from "./environment/jump-look";
+import {
   createStationDockingView,
   openHangar,
   type StationDockingState,
@@ -321,7 +326,16 @@ import {
 export type { FreeCamera, FreeCameraPose, FreeCameraView } from "./free-camera";
 import type { StationMoment, StationWaysState } from "./station-ways-link";
 export type { StationMoment, StationWaysState } from "./station-ways-link";
-import { stationKitOrNone, stationPiecesFromKit } from "./station-kit/game-kit";
+import {
+  createJumpGates,
+  shipsInTheLight,
+  type JumpGateState,
+} from "./jump-gate";
+import {
+  stationKit,
+  stationKitOrNone,
+  stationPiecesFromKit,
+} from "./station-kit/game-kit";
 import { stationFurnishPaintSets } from "./station-furnish/furnish";
 import {
   stationFurnishByRoom,
@@ -476,6 +490,8 @@ export type SceneState = {
   /** The player's own choice; without one, weapon effects follow `reducedMotion`. */
   reducedFlash?: boolean;
   bodies?: readonly SpaceBodyState[];
+  /** The jump the ship is making. Drawn only; the server says when each part begins. */
+  jump?: JumpMoment;
   crewAppearance?: CrewAppearance;
   /** Other characters on this deck (server views only; never inventory or health). */
   crewmates?: readonly RemoteCrewState[];
@@ -521,6 +537,13 @@ export interface WorldOptions {
     bodies: (nowMs: number) => readonly SpaceBodyState[] | undefined;
     /** Lane lights, gates and collars of the station nearby. */
     docks?: () => StationDockingState | undefined;
+    /** Jump gates, and the jump that the player's ship makes. */
+    gates?: () =>
+      | {
+          gates: readonly JumpGateState[];
+          jump?: import("./environment/jump-look").JumpMoment;
+        }
+      | undefined;
     /** Other players' ships from the accepted `visible_ship_*` views (exterior only). */
     ships?: {
       store: import("./prefab-ship/remote-exteriors").RemoteShipStore;
@@ -790,6 +813,15 @@ async function buildWorld(
   const docks = createStationDockingView(scene);
   const surround = createStationSurround(scene);
   let docksNow: StationDockingState | undefined;
+  const jumpGates = createJumpGates(scene, {
+    kit: stationKit,
+    paintSets: stationFurnishPaintSets(),
+    glow: () => glowOn(),
+  });
+  let gatesNow: ReturnType<
+    NonNullable<NonNullable<typeof options.sharedWorld>["gates"]>
+  >;
+  let inTheLight: ReadonlySet<string> = new Set();
   const stationBerths = { berths: () => docksNow?.berths };
   let vesselPresented = !!(
     options.construction ||
@@ -822,6 +854,7 @@ async function buildWorld(
               fastSnapshot?.invalidate();
             },
             onLeave: () => leavingStation(),
+            hidden: (id) => environment.jumpCovers || inTheLight.has(id),
             onError: (error) =>
               console.warn("remote ship exterior unavailable", error),
           }),
@@ -2479,7 +2512,14 @@ async function buildWorld(
             ? deckCameraActorWeight(zoom, initialDeckZoom, !!reviewDeck, aspect)
             : 0,
       lift: deckView ? 0.8 : 0,
-      halfExtent: deckView ? zoom : evaCamera ? evaZoom : flightZoom,
+      halfExtent: evaCamera
+        ? evaZoom
+        : Math.max(
+            deckView ? zoom : flightZoom,
+            state.jump && !state.reducedMotion && jumpDrawsBack(state.jump)
+              ? JUMP_VIEW[deckView ? "deck" : "flight"]
+              : 0,
+          ),
       alpha: evaCamera
         ? evaCameraAlpha(evaTurn)
         : cameraAlpha(displayed.heading, deckView, orbit),
@@ -2691,6 +2731,7 @@ async function buildWorld(
       fastSnapshot?.invalidate();
       antialiasing.resetHistory();
     }
+    gatesNow = options.sharedWorld?.gates?.();
     environment.update({
       id: state.vistaId ?? DEFAULT_SPACE_VISTA,
       region: state.spaceRegion,
@@ -2710,6 +2751,7 @@ async function buildWorld(
       planetsEnabled: debugFeatures.snapshot().planets,
       reducedMotion: state.reducedMotion ?? false,
       bodies: insideStation ? bodiesFromStation(bodies) : bodies,
+      jump: focusedBodyId ? undefined : (state.jump ?? gatesNow?.jump),
     });
     debugFeatures.afterFrame();
     localGlow.sync();
@@ -2821,6 +2863,7 @@ async function buildWorld(
         !firstFrame &&
           !state.awaitingInterior &&
           (vesselPresented || !options.station),
+        environment.jumpCovers,
       ) ||
       dronesChanged ||
       watchChanged ||
@@ -2830,6 +2873,16 @@ async function buildWorld(
       flightActiveSet.invalidate();
       antialiasing.resetHistory();
     }
+    if (
+      jumpGates.update(gatesNow?.gates ?? [], displayed, frameStarted / 1000, {
+        still: state.reducedMotion,
+        hidden: environment.jumpCovers,
+      })
+    ) {
+      fastSnapshot?.invalidate();
+      flightActiveSet.invalidate();
+    }
+    inTheLight = shipsInTheLight(gatesNow?.gates ?? []);
     remoteShips?.update(
       {
         x: displayed.x,
@@ -3519,6 +3572,10 @@ async function buildWorld(
   });
   return {
     updateFurnishings,
+    /** Nothing but the own ship is left in the picture of a jump; the rest may be hidden. */
+    get jumpCovers() {
+      return environment.jumpCovers;
+    },
     setVessel(input: VesselInput) {
       const source = options.construction;
       const owner = input.ownedVesselId;
@@ -4359,6 +4416,7 @@ async function buildWorld(
       shipLightBars.dispose();
       remoteShips?.dispose();
       docks.dispose();
+      jumpGates.dispose();
       surround.dispose();
       fastSnapshot?.dispose();
       flightActiveSet.dispose();

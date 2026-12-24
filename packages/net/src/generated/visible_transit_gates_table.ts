@@ -36,4 +36,5 @@ export default __t.row({
   powerAvailableMw: __t.f64().name("power_available_mw"),
   reasonCode: __t.string().name("reason_code"),
   revision: __t.u64(),
+  look: __t.string(),
 });
