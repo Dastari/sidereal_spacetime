@@ -30,6 +30,7 @@ import {
   type DeveloperOutlinerProps,
 } from "./outliner";
 import { drawDeveloperPanel } from "./panel";
+import { createSceneTimeline, type StoryTimelineProps } from "./scene-timeline";
 
 type Place = { readonly x: number; readonly y: number };
 
@@ -126,6 +127,8 @@ export interface DeveloperStoriesProps {
     readonly edges: readonly StoryGraphEdge[];
     readonly key: string;
   };
+  /** Alternative center view for scripted scenes (live stage + 6-track timeline). */
+  readonly timeline?: StoryTimelineProps;
   readonly status?: CollectionStatus;
   readonly selected?: string;
   readonly select: (id: string | undefined) => void;
@@ -263,8 +266,9 @@ function drawArrowHead(
 /** Stories workspace: grouped list, interactive node graph, trace log, and live inspector. */
 export function createDeveloperStories(ui: CanvasUI, id: string) {
   const outliner = createDeveloperOutliner(ui, id + "-list", {
-      expanded: ["conversations", "quests", "reactions"],
+      expanded: ["conversations", "quests", "reactions", "scenes"],
     }),
+    timeline = createSceneTimeline(ui, id + "-timeline"),
     grid = createPropertyGrid(ui, id + "-fields", { label: "Values" }),
     changes = createChangeList(ui, id + "-changes", {
       label: "What this changes",
@@ -411,6 +415,10 @@ export function createDeveloperStories(ui: CanvasUI, id: string) {
       w: all.w,
       h: Math.max(0, all.y + all.h - top),
     };
+    if (p.timeline) {
+      timeline.draw(r, p.timeline);
+      return;
+    }
     if (!p.graph) {
       drawPlate(ui, r, { opacity: 0.95 });
       if (p.status) drawStatusMessage(ui, id + "-status", r, p.status);
