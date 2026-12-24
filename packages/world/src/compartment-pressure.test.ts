@@ -29,9 +29,13 @@ import {
   compartmentAtmosphereId,
   cycleShipVent,
   isCharacterInVacuumInterior,
+  isCompartmentSealed,
   ownShipAtmosphere,
   stepShipAtmospheres,
 } from "./compartment-pressure";
+import { applyShipVoxelDamage, repairShipVoxel } from "./ship-voxel-damage";
+import { prefabOrigin } from "@sidereal/content/ship-prefab";
+import { metresToVoxel } from "@sidereal/sim/ship-voxel-damage";
 import { stepDamage } from "./combat-damage";
 import { evaSetHelmetSeal } from "./eva";
 
@@ -643,5 +647,320 @@ describe("powered hull airlock", () => {
     cycle();
     expect(hatch()).toMatchObject({ open: false, light: "off" });
     expect(pressure()).toMatchObject({ vented: true, revision: 1n });
+  });
+});
+
+describe("room-to-room air flow (#892)", () => {
+  let nextPrefabRev = 100n;
+  const doorStateJson = (open: boolean) =>
+    JSON.stringify({
+      kind: "door",
+      open,
+      locked: false,
+      pendingClose: false,
+      pendingLock: false,
+      retryMicros: 0,
+    });
+
+  function makePrefabShip(prefabId: string) {
+    const f = makeFixture();
+    const doc = prefabById(prefabId)!;
+    const rev = nextPrefabRev++;
+    f.db.constructionInstance.insert({
+      owner: f.ctx.sender,
+      id: f.shipId,
+      revision: rev,
+      documentJson: JSON.stringify({
+        prefab: {
+          document: doc,
+          catalog: defaultPrefabComponentCatalog().revision,
+        },
+      }),
+    });
+    f.db.shipPowerInstallation.insert({ shipId: f.shipId });
+    const compiled = {
+      shipId: f.shipId,
+      instanceRevision: rev,
+      inputHash: `${prefabId}-${rev}`,
+    };
+    f.db.shipSystemsState.insert(compiled);
+    f.db.shipPowerClock.insert({ id: 0, admissionValid: true, lastTick: 0n });
+    f.db.shipPowerState.insert({ ...compiled });
+    const solve = (corePowered = true, supply: Record<string, number> = {}) => {
+      const solvedMicros = f.ctx.timestamp.microsSinceUnixEpoch;
+      const tick = solvedMicros / 50_000n;
+      f.db.shipPowerClock.id.update({
+        id: 0,
+        admissionValid: true,
+        lastTick: tick,
+      });
+      f.db.shipPowerState.shipId.update({
+        ...compiled,
+        tick,
+        solvedMicros,
+        corePowered,
+        supplyJson: JSON.stringify(supply),
+      });
+    };
+    solve(true, {});
+    const setLogicDoor = (deviceId: string, open: boolean) => {
+      const key = `${f.shipId}/${deviceId}`;
+      const row = {
+        key,
+        shipId: f.shipId,
+        deviceId,
+        kind: "door",
+        instanceRevision: rev,
+        stateJson: doorStateJson(open),
+        updatedMicros: f.ctx.timestamp.microsSinceUnixEpoch,
+      };
+      if (f.db.shipLogicState.key.find(key))
+        f.db.shipLogicState.key.update(row);
+      else f.db.shipLogicState.insert(row);
+    };
+    const [ox, oy] = prefabOrigin(doc);
+    for (const cid of ["char-owner", "char-crew"]) {
+      const c = f.db.character.id.find(cid);
+      if (c) {
+        f.db.character.id.update({
+          ...c,
+          localX: 999 - oy,
+          localY: 999 - ox,
+        });
+        f.db.constructionLocation.insert({
+          characterId: cid,
+          instanceId: f.shipId,
+          deckId: `${f.shipId}:deck-0`,
+        });
+      }
+    }
+    const room = (id: string) =>
+      ownShipAtmosphere(f.ctx).find((r) => r.compartmentId === id)!;
+    return { ...f, doc, rev, solve, setLogicDoor, room };
+  }
+
+  it("evens out pressure across an open interior door and keeps closed rooms isolated", () => {
+    const { ctx, db, shipId, advanceMicros, solve, setLogicDoor, room } =
+      makePrefabShip("fed.s.wren");
+    // Close `door-inner` first (Wren starts with inner airlock door open), then vent `hold` to vacuum.
+    setLogicDoor("door-inner", false);
+    cycleShipVent(ctx, {
+      shipId,
+      compartmentId: "hold",
+      vented: true,
+      expectedRevision: 0n,
+      operationId: "vent-hold",
+    });
+    advanceMicros(4_500_000n);
+    solve(false);
+    stepShipAtmospheres(ctx);
+    expect(room("hold").pressureKpa).toBe(0);
+    expect(room("hall").pressureKpa).toBe(COMPARTMENT_PRESSURE.nominalKpa);
+    expect(room("bridge").pressureKpa).toBe(COMPARTMENT_PRESSURE.nominalKpa);
+
+    // Close vent (unpowered so we observe pure equalization), then open inner door `door-inner`.
+    cycleShipVent(ctx, {
+      shipId,
+      compartmentId: "hold",
+      vented: false,
+      expectedRevision: 1n,
+      operationId: "seal-hold",
+    });
+    setLogicDoor("door-inner", true);
+
+    advanceMicros(500_000n);
+    stepShipAtmospheres(ctx);
+    // Air flows smoothly from hall into hold; bridge stays untouched behind its closed door.
+    expect(room("hold").pressureKpa).toBeGreaterThan(20);
+    expect(room("hold").pressureKpa).toBeLessThan(room("hall").pressureKpa);
+    expect(room("hall").pressureKpa).toBeLessThan(
+      COMPARTMENT_PRESSURE.nominalKpa,
+    );
+    expect(room("bridge").pressureKpa).toBe(COMPARTMENT_PRESSURE.nominalKpa);
+
+    // Let them finish equalizing; once settled, further steps perform zero writes.
+    advanceMicros(5_000_000n);
+    stepShipAtmospheres(ctx);
+    expect(room("hold").pressureKpa).toBe(room("hall").pressureKpa);
+    expect(room("hold").pressureKpa).toBeCloseTo(
+      COMPARTMENT_PRESSURE.nominalKpa / 2,
+      1,
+    );
+    const snapshot = db.prefabCompartmentAtmosphere.rows.map((r: Row) => r);
+    advanceMicros(2_000_000n);
+    stepShipAtmospheres(ctx);
+    expect(db.prefabCompartmentAtmosphere.rows).toEqual(snapshot);
+    db.prefabCompartmentAtmosphere.rows.forEach((r: Row, i: number) =>
+      expect(r).toBe(snapshot[i]),
+    );
+
+    // Restoring power repressurizes both connected rooms back to nominal.
+    solve(true);
+    advanceMicros(4_000_000n);
+    stepShipAtmospheres(ctx);
+    expect(room("hold").pressureKpa).toBe(COMPARTMENT_PRESSURE.nominalKpa);
+    expect(room("hall").pressureKpa).toBe(COMPARTMENT_PRESSURE.nominalKpa);
+  });
+
+  it("empties connected rooms when an unshielded outer lock and inner door are open, while closed doors hold", () => {
+    const { ctx, db, doc, shipId, advanceMicros, solve, setLogicDoor, room } =
+      makePrefabShip("fed.s.wren");
+    // Open outer hatch (without airlock field supply) and open inner door `d-hold`.
+    setLogicDoor("door-outer", true);
+    setLogicDoor("door-inner", true);
+    db.prefabCompartmentAtmosphere.insert({
+      id: compartmentAtmosphereId(shipId, "hold"),
+      shipId,
+      compartmentId: "hold",
+      pressureKpa: COMPARTMENT_PRESSURE.nominalKpa,
+      vented: false,
+      powered: true,
+      revision: 0n,
+      updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+    });
+
+    expect(isCompartmentSealed(ctx, shipId, "hold")).toBe(false);
+    expect(isCompartmentSealed(ctx, shipId, "hall")).toBe(false);
+    expect(isCompartmentSealed(ctx, shipId, "bridge")).toBe(true);
+
+    // Powered ship still empties hold + hall through the open unshielded airlock.
+    for (let i = 0; i < 20; i++) {
+      advanceMicros(1_000_000n);
+      solve(true, {});
+      stepShipAtmospheres(ctx);
+    }
+    expect(room("hold").pressureKpa).toBe(0);
+    expect(room("hall").pressureKpa).toBe(0);
+    expect(room("bridge").pressureKpa).toBe(COMPARTMENT_PRESSURE.nominalKpa);
+    expect(room("bunks").pressureKpa).toBe(COMPARTMENT_PRESSURE.nominalKpa);
+
+    // Existing `ownShipAtmosphere` view reflects unsafe rooms (`hold`, `hall`) and keeps `bridge` safe.
+    const readings = ownShipAtmosphere(ctx);
+    expect(readings.find((r) => r.compartmentId === "hold")).toMatchObject({
+      breathable: false,
+      exposureSeverity: "vacuum",
+    });
+    expect(readings.find((r) => r.compartmentId === "hall")).toMatchObject({
+      breathable: false,
+      exposureSeverity: "vacuum",
+    });
+    expect(readings.find((r) => r.compartmentId === "bridge")).toMatchObject({
+      breathable: true,
+      exposureSeverity: "none",
+    });
+
+    // Once emptied, steady ticks write nothing.
+    const emptySnapshot = db.prefabCompartmentAtmosphere.rows.map(
+      (r: Row) => r,
+    );
+    advanceMicros(1_000_000n);
+    solve(true, {});
+    stepShipAtmospheres(ctx);
+    db.prefabCompartmentAtmosphere.rows.forEach((r: Row, i: number) =>
+      expect(r).toBe(emptySnapshot[i]),
+    );
+
+    // Walking near automatic door `d-bridge` slides it open and pulls air from `bridge` into `hall`.
+    const [ox, oy] = prefabOrigin(doc);
+    db.character.id.update({
+      ...db.character.id.find("char-owner"),
+      localX: -(3 - oy),
+      localY: 8 - ox,
+    });
+    expect(isCompartmentSealed(ctx, shipId, "bridge")).toBe(false);
+    advanceMicros(1_000_000n);
+    solve(true, {});
+    stepShipAtmospheres(ctx);
+    expect(room("bridge").pressureKpa).toBeLessThan(
+      COMPARTMENT_PRESSURE.nominalKpa,
+    );
+
+    // Stepping away closes the automatic door, and shutting `door-inner` seals `hall` so life support restores both.
+    db.character.id.update({
+      ...db.character.id.find("char-owner"),
+      localX: 999 - oy,
+      localY: 999 - ox,
+    });
+    setLogicDoor("door-inner", false);
+    expect(isCompartmentSealed(ctx, shipId, "hall")).toBe(true);
+    expect(isCompartmentSealed(ctx, shipId, "bridge")).toBe(true);
+    advanceMicros(5_000_000n);
+    solve(true, {});
+    stepShipAtmospheres(ctx);
+    expect(room("hold").pressureKpa).toBe(0);
+    expect(room("hall").pressureKpa).toBeGreaterThanOrEqual(
+      COMPARTMENT_PRESSURE.breathableThresholdKpa,
+    );
+    expect(room("bridge").pressureKpa).toBe(COMPARTMENT_PRESSURE.nominalKpa);
+  });
+
+  it("shares air across open edges and empties rooms connected to a hull voxel breach until repaired", () => {
+    const { ctx, db, doc, shipId, advanceMicros, solve, room } = makePrefabShip(
+      "fed.m.wayfarer-plan",
+    );
+    // On Wayfarer, `commons`, `galley`, and `lounge` are joined by open edges.
+    const [ox, oy] = prefabOrigin(doc);
+    // Exterior hull wall of `lounge` [15..21, 1..8]: top edge y=8 in plan -> ship-local x = -(8 - oy), y = 18 - ox.
+    const breachX = -(8 - oy);
+    const breachY = 18 - ox;
+    const breachZ = 1.2;
+    const hit = applyShipVoxelDamage(ctx, shipId, {
+      deckIndex: 0,
+      x: breachX,
+      y: breachY,
+      z: breachZ,
+      radiusM: 0.1,
+      damage: 1,
+      maxCells: 1,
+    });
+    expect(hit.breachedCount).toBe(1);
+    expect(isCompartmentSealed(ctx, shipId, "lounge")).toBe(false);
+    expect(isCompartmentSealed(ctx, shipId, "commons")).toBe(false);
+    expect(isCompartmentSealed(ctx, shipId, "galley")).toBe(false);
+    expect(isCompartmentSealed(ctx, shipId, "bridge")).toBe(true);
+
+    for (let i = 0; i < 6; i++) {
+      advanceMicros(1_000_000n);
+      solve(true);
+      stepShipAtmospheres(ctx);
+    }
+    expect(room("lounge").pressureKpa).toBeLessThan(
+      COMPARTMENT_PRESSURE.breathableThresholdKpa,
+    );
+    expect(room("commons").pressureKpa).toBeLessThan(
+      COMPARTMENT_PRESSURE.nominalKpa,
+    );
+    expect(room("galley").pressureKpa).toBeLessThan(
+      COMPARTMENT_PRESSURE.nominalKpa,
+    );
+    expect(room("bridge").pressureKpa).toBe(COMPARTMENT_PRESSURE.nominalKpa);
+
+    // Repair the breached hull voxel: all three rooms become sealed and life support restores them.
+    const damaged = db.shipVoxelDamage.rows[0]!;
+    db.character.id.update({
+      ...db.character.id.find("char-owner"),
+      localX: breachX,
+      localY: breachY,
+    });
+    repairShipVoxel(ctx, {
+      shipId,
+      deckIndex: 0,
+      vx: metresToVoxel(breachX),
+      vy: metresToVoxel(breachY),
+      vz: metresToVoxel(breachZ),
+      amount: 1,
+      expectedRevision: damaged.revision,
+      operationId: "patch-hull",
+    });
+    expect(isCompartmentSealed(ctx, shipId, "lounge")).toBe(true);
+    advanceMicros(5_000_000n);
+    solve(true);
+    stepShipAtmospheres(ctx);
+    advanceMicros(5_000_000n);
+    solve(true);
+    stepShipAtmospheres(ctx);
+    expect(room("lounge").pressureKpa).toBe(COMPARTMENT_PRESSURE.nominalKpa);
+    expect(room("commons").pressureKpa).toBe(COMPARTMENT_PRESSURE.nominalKpa);
+    expect(room("galley").pressureKpa).toBe(COMPARTMENT_PRESSURE.nominalKpa);
   });
 });

@@ -18,6 +18,8 @@ import type world from "./index";
 import { activeCharacterFor, activeCharacterListFor } from "./active-character";
 import { requireAlive } from "./combat-damage";
 import { severRoutesAtWorldCell } from "./ship-service-routes";
+import { trackHullBreach } from "./compartment-pressure";
+import { touchShipAtmosphere } from "./airlock-field";
 import { G } from "@sidereal/content/construction-grammar";
 import { stableStringify } from "@sidereal/sim/layout-geometry";
 import { worldToShip } from "@sidereal/sim/eva";
@@ -183,6 +185,7 @@ export function applyShipVoxelDamage(
       impact.radiusM,
     );
   }
+  if (breachedCount > 0) trackHullBreach(ctx, shipId);
 
   return { shipId, affectedCount, breachedCount, cells };
 }
@@ -360,6 +363,7 @@ export function repairShipVoxel(
 
   const nextRevision = row.revision + 1n;
   const now = ctx.timestamp.microsSinceUnixEpoch;
+  const wasBreached = isVoxelBreached(row.integrity);
   if (repair.restoredIntact) {
     ctx.db.shipVoxelDamage.id.delete(row.id);
   } else {
@@ -370,6 +374,7 @@ export function repairShipVoxel(
       updatedMicros: now,
     });
   }
+  if (wasBreached) touchShipAtmosphere(ctx, row.shipId);
   ctx.db.shipVoxelRepairReceipt.insert({
     operationId: receiptKey,
     principal: ctx.sender,
