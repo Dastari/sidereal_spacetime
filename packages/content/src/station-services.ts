@@ -175,17 +175,7 @@ export const stationServiceFixtures = (
   ...services.equipment
     .filter(({ mount }) => mount === "floor")
     .map(
-      ({
-        id,
-        wing,
-        deck,
-        room,
-        at,
-        quarterTurns,
-        size,
-        raisedM,
-        component,
-      }) =>
+      ({ id, wing, deck, room, at, quarterTurns, size, raisedM, component }) =>
         ({
           id,
           wing,

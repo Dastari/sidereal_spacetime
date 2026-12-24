@@ -1290,7 +1290,7 @@ def plant():
         r.put("rack.pipe.6", cx - 9 + 6 * i, rack)
     for x in (-12.2, -10.3, -2.1, -0.2, 1.7, 11.8, 13.7):  # the pumps
         r.put("riser.pump", cx + x - 0.35, cy + 5.9)
-        for y in (4.9,) if abs(x) < 5 else (3.85, 4.85):
+        for y in (4.7,) if abs(x) < 5 else (3.7, 4.7):
             r.put("pipe.straight", cx + x + 0.35, cy + y, 90, "cargo:blue")
     r.wall("n", 13.0, ["tank.2", 0.2, "tank.2", 0.2, "tank.2", 0.6] + ["cabinet.power"] * 6)
     r.wall("e", 11.0, ["bench.work.3", 0.4, "locker.row.2"])

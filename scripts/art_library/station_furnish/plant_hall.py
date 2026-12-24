@@ -325,11 +325,11 @@ def _(p):
 
 @fitting("frame.battery", (2.6, 2.6, 2.5), "Frame with bus bars round one battery block of 1.8 m", "power")
 def _(p):
-    block(p, "trim", 0, 0, 0, 2.6, 2.6, 0.06, 0.02, skip="d")
-    ticks(p, -1.28, 0.005, 2.5, 0.05, -1.3025)
+    block(p, "trim", 0, 0, 0, 2.6, 2.6, 0.05, 0.015, skip="d")
+    ticks(p, -1.28, 0.005, 2.5, 0.04, -1.3025)
     for x in (-1.15, 1.15):
         for y in (-1.15, 1.15):
-            block(p, "secondary", x, y, 0.06, 0.16, 0.16, 2.24, 0.02, shade=1.4)
+            block(p, "secondary", x, y, 0.05, 0.16, 0.16, 2.25, 0.02, shade=1.4)
         block(p, "secondary", x, 0, 2.3, 0.16, 2.46, 0.16, 0.02, shade=1.4)
         block(p, "secondary", 0, x, 2.3, 2.14, 0.16, 0.16, 0.02, shade=1.4)
     for s in (-0.4, 0.4):
