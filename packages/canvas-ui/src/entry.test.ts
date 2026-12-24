@@ -240,9 +240,8 @@ const readyStage: EntryStage = {
 };
 
 describe("choosing a character", () => {
-  it.each(SIZES)(
-    "keeps every control on screen and apart at %i x %i",
-    (w, h) => {
+  it("keeps every control on screen and apart across all viewport sizes", () => {
+    for (const [w, h] of SIZES) {
       for (let n = 0; n <= 4; n++) {
         const people = [full, ...crew("b", "c", "d")].slice(0, n);
         const f = create(w, h, chosen(people));
@@ -275,8 +274,8 @@ describe("choosing a character", () => {
             ).toBe(true);
         f.ui.dispose();
       }
-    },
-  );
+    }
+  });
   it("shows only what the server sent for the selected character", () => {
     const f = create(1920, 1080, chosen([full, person("b")]));
     expect(f.shown("On board")).toBe(true);
@@ -442,22 +441,24 @@ describe("creating a character", () => {
     expect(f.actions.create).not.toHaveBeenCalled();
     f.ui.dispose();
   });
-  it.each(SIZES)("reaches every editor tab at %i x %i", (w, h) => {
-    const f = create(w, h, chosen(crew("a")));
-    f.press("new-character");
-    for (const tab of ["face", "hair", "outfit", "colors", "body"]) {
-      f.press("editor-tab-" + tab);
-      const options = f.ui
-        .snapshot()
-        .controls.filter((c) => c.id.startsWith("editor-"));
-      expect(options.length).toBeGreaterThan(5);
+  it("reaches every editor tab across all viewport sizes", () => {
+    for (const [w, h] of SIZES) {
+      const f = create(w, h, chosen(crew("a")));
+      f.press("new-character");
+      for (const tab of ["face", "hair", "outfit", "colors", "body"]) {
+        f.press("editor-tab-" + tab);
+        const options = f.ui
+          .snapshot()
+          .controls.filter((c) => c.id.startsWith("editor-"));
+        expect(options.length).toBeGreaterThan(5);
+      }
+      const button = f.control("create-character")!.rect,
+        name = f.control("character-name")!.rect;
+      expect(name.y + name.h <= button.y || button.y + button.h <= name.y).toBe(
+        true,
+      );
+      f.ui.dispose();
     }
-    const button = f.control("create-character")!.rect,
-      name = f.control("character-name")!.rect;
-    expect(name.y + name.h <= button.y || button.y + button.h <= name.y).toBe(
-      true,
-    );
-    f.ui.dispose();
   });
   it("freezes the form while the server works", () => {
     const f = create(1366, 768, chosen(crew("a")));
@@ -595,9 +596,8 @@ describe("before and after the roster", () => {
       f.ui.dispose();
     }
   });
-  it.each(SIZES)(
-    "keeps the name clear of the loading bar at %i x %i",
-    (width, height) => {
+  it("keeps the name clear of the loading bar across all viewport sizes", () => {
+    for (const [width, height] of SIZES) {
       const f = create(width, height, chosen(crew("a")), { stage: readyStage });
       f.settle();
       f.setUnpainted({ kind: "loading", error: "", cancellable: true });
@@ -615,8 +615,8 @@ describe("before and after the roster", () => {
       expect(clear()).toBe(true);
       expect(f.ui.layout.frameRect().y).toBeGreaterThanOrEqual(0);
       f.ui.dispose();
-    },
-  );
+    }
+  });
   it("forgets drafts and characters after signing out", () => {
     const f = create(1366, 768, chosen(crew("a")));
     f.press("new-character");

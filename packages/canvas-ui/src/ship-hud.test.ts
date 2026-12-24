@@ -80,9 +80,8 @@ test("deliberate keyboard cruise activation returns focus to gameplay before sen
   expect(pausedWhenSent).toBe(false);
   expect(ui.focus).toBe("");
 });
-test.each(["modal", "editor"])(
-  "cruise cannot dismiss a blocking %s",
-  (blocker) => {
+test("cruise cannot dismiss a blocking modal or editor", () => {
+  for (const blocker of ["modal", "editor"] as const) {
     const cruise = vi.fn();
     const { ui, hit } = paint(ship, { navigation: vi.fn(), cruise });
     ui.focus = "edit-field";
@@ -93,8 +92,8 @@ test.each(["modal", "editor"])(
     expect(cruise).not.toHaveBeenCalled();
     expect(ui.keyboard).toBe(true);
     expect(ui.focus).toBe("edit-field");
-  },
-);
+  }
+});
 test("compact helm displays confirmed return-fire status and toggles without stealing focus", () => {
   const defense = vi.fn();
   const { ui, hit, text } = paint(
@@ -148,9 +147,8 @@ const fire = {
     missiles: i === 1 ? 1 : 0,
   })),
 };
-test.each([320, 370, 500, 515, 560, 710, 1280, 1920])(
-  "seven flight actions and eight weapons controls fit their respective panels at %d px",
-  (width) => {
+test("seven flight actions and eight weapons controls fit their respective panels across viewport widths", () => {
+  for (const width of [320, 370, 500, 515, 560, 710, 1280, 1920]) {
     const { ui, text, rects } = paint(
       { ...ship, fire, cruiseActive: true, cruiseSpeed: 1300.5 },
       { navigation: vi.fn(), selectGroup: vi.fn() },
@@ -217,8 +215,8 @@ test.each([320, 370, 500, 515, 560, 710, 1280, 1920])(
       }
       expect(end).toBeLessThanOrEqual(panel.x + panel.w);
     }
-  },
-);
+  }
+});
 test("clicking a highlighted group reaches the same selection action, and deselection clears the highlight", () => {
   const selectGroup = vi.fn();
   const { ui } = paint({ ...ship, fire }, { selectGroup });
@@ -240,9 +238,8 @@ test("clicking a highlighted group reaches the same selection action, and desele
   expect(labels).toContain("No group selected");
   expect(labels).not.toContain("Tracking");
 });
-test.each(["Tracking", "In arc", "Out of arc"] as const)(
-  "selected bank shows %s in compact and wide layouts",
-  (aim) => {
+test("selected bank shows aim states in compact and wide layouts", () => {
+  for (const aim of ["Tracking", "In arc", "Out of arc"] as const) {
     const weapons = {
       selected: "missiles" as const,
       guns: { count: 1 },
@@ -271,8 +268,8 @@ test.each(["Tracking", "In arc", "Out of arc"] as const)(
     expect(text.mock.calls.map(([label]) => label)).toContain(
       "Missiles · Destroyed",
     );
-  },
-);
+  }
+});
 test("the flight panel mirrors cruise and autopilot state and opens each action", () => {
   const actions = {
     cruise: vi.fn(),
@@ -302,18 +299,17 @@ test("the flight panel mirrors cruise and autopilot state and opens each action"
   expect(off.hit("cruise").label).not.toContain("active");
 });
 
-test.each([
-  [320, 568],
-  [390, 700],
-  [480, 320],
-  [640, 480],
-  [960, 540],
-  [1024, 768],
-  [1280, 720],
-  [1920, 1080],
-])(
-  "outlined helm readings clear navigation, the centered guns and the seat at %i × %i",
-  (width, height) => {
+test("outlined helm readings clear navigation, the centered guns and the seat across viewport sizes", () => {
+  for (const [width, height] of [
+    [320, 568],
+    [390, 700],
+    [480, 320],
+    [640, 480],
+    [960, 540],
+    [1024, 768],
+    [1280, 720],
+    [1920, 1080],
+  ] as const) {
     const r = playerStatusRect(width, height, true);
     const { navigation, weapons } = shipActionRects(width, height);
     const { interaction } = contextHudRects(width, height, false, true);
@@ -328,53 +324,57 @@ test.each([
     text.mockClear();
     const before = ui.panels.length;
     const bars = vi.spyOn(meters, "drawMeterBar");
-    const plate = drawHudStatus(ui, r, {
-      name: "Aster",
-      mode: "Helm",
-      speed: 0,
-      heading: 359.9,
-      mass: 85000,
-      ship: {
-        ...ship,
-        integrity: { hp: 400, maxHp: 500, count: 4, damaged: 1 },
-        shields: [
-          { sector: 0, chargeHp: 80, capacityHp: 100, powered: true },
-          { sector: 1, chargeHp: 10, capacityHp: 40, powered: true },
-        ],
-        grid: { generationW: 200000, demandW: 150000, brownout: false },
-        propellant: { remainingL: 0, capacityL: 1200 },
-      },
-    });
-    // A readout never takes a click meant for the world.
-    expect(ui.panels).toHaveLength(before);
-    expect(plate.x).toBe(r.x);
-    expect(plate.y).toBeGreaterThanOrEqual(r.y);
-    expect(plate.y + plate.h).toBe(r.y + r.h);
-    const labels = text.mock.calls.map((args) => args[0]);
-    expect(labels).toEqual(
-      expect.arrayContaining(["0°", "0.0 m/s", "80%", "25%", "75%", "0%"]),
-    );
-    expect(labels).not.toContain("Core powered");
-    expect(bars.mock.calls.map((args) => args[2])).toEqual([
-      0.8, 0.25, 0.75, 0,
-    ]);
-    for (const [, x, y, size] of text.mock.calls) {
-      expect(size).toBeGreaterThanOrEqual(11);
-      expect(x).toBeGreaterThan(plate.x);
-      expect(y).toBeGreaterThan(plate.y);
-      expect(y + size!).toBeLessThan(plate.y + plate.h);
+    try {
+      const plate = drawHudStatus(ui, r, {
+        name: "Aster",
+        mode: "Helm",
+        speed: 0,
+        heading: 359.9,
+        mass: 85000,
+        ship: {
+          ...ship,
+          integrity: { hp: 400, maxHp: 500, count: 4, damaged: 1 },
+          shields: [
+            { sector: 0, chargeHp: 80, capacityHp: 100, powered: true },
+            { sector: 1, chargeHp: 10, capacityHp: 40, powered: true },
+          ],
+          grid: { generationW: 200000, demandW: 150000, brownout: false },
+          propellant: { remainingL: 0, capacityL: 1200 },
+        },
+      });
+      // A readout never takes a click meant for the world.
+      expect(ui.panels).toHaveLength(before);
+      expect(plate.x).toBe(r.x);
+      expect(plate.y).toBeGreaterThanOrEqual(r.y);
+      expect(plate.y + plate.h).toBe(r.y + r.h);
+      const labels = text.mock.calls.map((args) => args[0]);
+      expect(labels).toEqual(
+        expect.arrayContaining(["0°", "0.0 m/s", "80%", "25%", "75%", "0%"]),
+      );
+      expect(labels).not.toContain("Core powered");
+      expect(bars.mock.calls.map((args) => args[2])).toEqual([
+        0.8, 0.25, 0.75, 0,
+      ]);
+      for (const [, x, y, size] of text.mock.calls) {
+        expect(size).toBeGreaterThanOrEqual(11);
+        expect(x).toBeGreaterThan(plate.x);
+        expect(y).toBeGreaterThan(plate.y);
+        expect(y + size!).toBeLessThan(plate.y + plate.h);
+      }
+      for (const [i, [, bar]] of bars.mock.calls.entries()) {
+        expect(bar.w).toBeGreaterThanOrEqual(60);
+        expect(bar.x + bar.w).toBeLessThan(plate.x + plate.w);
+        expect(bar.y + bar.h).toBeLessThan(plate.y + plate.h);
+        for (const [, other] of bars.mock.calls.slice(0, i))
+          expect(bar.y >= other.y + other.h || bar.x >= other.x + other.w).toBe(
+            true,
+          );
+      }
+    } finally {
+      bars.mockRestore();
     }
-    for (const [i, [, bar]] of bars.mock.calls.entries()) {
-      expect(bar.w).toBeGreaterThanOrEqual(60);
-      expect(bar.x + bar.w).toBeLessThan(plate.x + plate.w);
-      expect(bar.y + bar.h).toBeLessThan(plate.y + plate.h);
-      for (const [, other] of bars.mock.calls.slice(0, i))
-        expect(bar.y >= other.y + other.h || bar.x >= other.x + other.w).toBe(
-          true,
-        );
-    }
-  },
-);
+  }
+});
 
 test("passive hover reveals exact units and weakest sector, including saturation", () => {
   const { ui, text } = paint(ship, {});

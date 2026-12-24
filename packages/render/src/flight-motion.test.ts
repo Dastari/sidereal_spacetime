@@ -113,14 +113,13 @@ it("keeps cruise speed through skipped wall-clock buckets and coalesced packets 
   expect(worst).toBeLessThan(0.09);
 });
 
-it.each([
-  [59, 90],
-  [120, 90],
-  [59, 200],
-  [120, 200],
-])(
-  "absorbs repeated 200 ms delivery gaps at %i Hz at %i m/s without predicting past the server",
-  (hz, cruise) => {
+it("absorbs repeated 200 ms delivery gaps across frame rates and cruise speeds without predicting past the server", () => {
+  for (const [hz, cruise] of [
+    [59, 90],
+    [120, 90],
+    [59, 200],
+    [120, 200],
+  ] as const) {
     const motion = createFlightMotion(),
       out = pose(0);
     let tick = -1,
@@ -149,8 +148,8 @@ it.each([
     }
     expect(min).toBeGreaterThan(cruise * 0.955);
     expect(max).toBeLessThan(cruise * 1.045);
-  },
-);
+  }
+});
 it("distinguishes a render suspension from packet loss and drains the reserve", () => {
   const motion = createFlightMotion(),
     out = pose(0);
@@ -177,9 +176,8 @@ it("distinguishes a render suspension from packet loss and drains the reserve", 
   expect(motion.metrics(31010)).toBeUndefined();
 });
 
-it.each([30, 59, 120, 144])(
-  "keeps cruise and dust motion even across periodic late ticks at %i Hz",
-  (hz) => {
+it("keeps cruise and dust motion even across periodic late ticks across frame rates", () => {
+  for (const hz of [30, 59, 120, 144]) {
     for (const period of [20, 30, 40]) {
       const motion = createFlightMotion(),
         out = pose(0);
@@ -221,12 +219,11 @@ it.each([30, 59, 120, 144])(
       expect(max - min).toBeLessThan(0.03);
       expect(sum / (12 * hz)).toBeCloseTo(1 - 1 / period, 3);
     }
-  },
-);
+  }
+});
 
-it.each([59, 120])(
-  "absorbs repeated runs of late packets at %i Hz even when no ticks are skipped",
-  (hz) => {
+it("absorbs repeated runs of late packets across frame rates even when no ticks are skipped", () => {
+  for (const hz of [59, 120]) {
     const motion = createFlightMotion(),
       out = pose(0);
     let tick = 0,
@@ -256,12 +253,11 @@ it.each([59, 120])(
     }
     expect(min).toBeGreaterThan(0.919);
     expect(max).toBeLessThan(1.081);
-  },
-);
+  }
+});
 
-it.each([-1, 1])(
-  "tracks sustained missed steps in a pure turn (%i), then resumes full speed",
-  (omega) => {
+it("tracks sustained missed steps in both turn directions, then resumes full speed", () => {
+  for (const omega of [-1, 1]) {
     const motion = createFlightMotion(),
       out = pose(0);
     let steps = 0,
@@ -297,8 +293,8 @@ it.each([-1, 1])(
     expect(motion.metrics(18000)?.bufferMs).toBeLessThan(170);
     motion.sample(out, 18500);
     expect(motion.metrics(18500)?.held).toBe(true);
-  },
-);
+  }
+});
 
 it("plays accepted field travel across packet gaps and drops the reserve on exit", () => {
   const motion = createFlightMotion(),

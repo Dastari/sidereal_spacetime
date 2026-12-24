@@ -95,21 +95,21 @@ const STEPS: Record<string, VesselCommand[]> = {
 };
 
 describe("one step", () => {
-  it.each(Object.entries(STEPS))(
-    "%s: is done, and undo brings all back",
-    (_, step) => {
+  it("every step is done and undo brings all back", () => {
+    for (const [name, step] of Object.entries(STEPS)) {
       const before = JSON.stringify(WREN_PLAN);
       const now = done(WREN_PLAN, step);
-      expect(JSON.stringify(WREN_PLAN)).toBe(before);
-      expect(now.document).not.toEqual(WREN_PLAN);
-      expect(readShipPrefab(JSON.parse(JSON.stringify(now.document)))).toEqual(
-        now.document,
-      );
+      expect(JSON.stringify(WREN_PLAN), name).toBe(before);
+      expect(now.document, name).not.toEqual(WREN_PLAN);
+      expect(
+        readShipPrefab(JSON.parse(JSON.stringify(now.document))),
+        name,
+      ).toEqual(now.document);
       const back = done(now.document, JSON.parse(JSON.stringify(now.undo)));
-      expect(back.document).toEqual(WREN_PLAN);
-      expect(done(WREN_PLAN, back.undo).document).toEqual(now.document);
-    },
-  );
+      expect(back.document, name).toEqual(WREN_PLAN);
+      expect(done(WREN_PLAN, back.undo).document, name).toEqual(now.document);
+    }
+  });
 
   it("is refused as a whole", () => {
     expect(
@@ -379,9 +379,8 @@ describe("where a hand puts it", () => {
 
 /** The quick test of a drag and the full check give the same answer, on every plan. */
 describe("the quick test", () => {
-  it.each(SHIP_PLANS.map((s) => [s.id, s] as const))(
-    "agrees on %s",
-    (_, plan) => {
+  it("agrees with the full check on every ship plan", () => {
+    for (const plan of SHIP_PLANS) {
       const pieces = vesselPieces(plan, catalog).filter(
         (p) => p.kind === "part" || p.kind === "furniture",
       );
@@ -393,8 +392,8 @@ describe("the quick test", () => {
       const clean = new Set(
         validateShipPrefabDraft(plan, catalog).map((i) => i.message),
       );
-      expect(clean.size).toBe(0);
-      for (const p of pieces) expect(quick(p)).toEqual([]);
+      expect(clean.size, plan.id).toBe(0);
+      for (const p of pieces) expect(quick(p), plan.id).toEqual([]);
       // Some pieces, each to some places spread over the ship, the same in every run.
       let seed = plan.id.length;
       const next = (n: number) =>
@@ -421,16 +420,16 @@ describe("the quick test", () => {
         const full = validateShipPrefabDraft(moved, catalog).filter(
           (x) => x.severity === "error" && x.code !== "rooms.station",
         );
-        expect([p.id, at, said.length > 0]).toEqual([
+        expect([p.id, at, said.length > 0], plan.id).toEqual([
           p.id,
           at,
           full.length > 0,
         ]);
         if (full.length) bad++;
       }
-      expect(bad).toBeGreaterThan(0);
-    },
-  );
+      expect(bad, plan.id).toBeGreaterThan(0);
+    }
+  });
 });
 
 describe("the border of the hull plan", () => {
