@@ -416,7 +416,7 @@ describe("createStoriesRoom", () => {
     const sampleScene = {
       name: "Dock briefing",
       station: "keystone",
-      room: "keystone.atrium",
+      room: "atrium",
       durationMs: 12000,
       cast: [
         { id: "visitor", person: "player", x: 0, y: 0, deck: 2, facing: 0 },
@@ -475,11 +475,13 @@ describe("createStoriesRoom", () => {
     };
 
     let picked: readonly { id: string; run: () => void }[] = [];
+    const tryScene = vi.fn((_scene: unknown, done: () => void) => done());
     const room = createStoriesRoom(ui, {
       ask: async (q) => JSON.parse(await q(calls)),
       choose: (_placeholder, items) => {
         picked = items;
       },
+      tryScene,
       still: () => true,
     });
     room.open();
@@ -501,6 +503,19 @@ describe("createStoriesRoom", () => {
     expect(
       ui.hits.some((h) => h.id === "developer-stories-timeline-cue-line-1"),
     ).toBe(true);
+
+    // "Try in game" launches local playback when the scene is valid.
+    const tryGame = ui.hits.find(
+      (h) => h.id === "developer-stories-tools-scene-try-game",
+    );
+    expect(tryGame).toBeDefined();
+    expect(tryGame!.disabled).toBeFalsy();
+    tryGame!.action?.();
+    expect(tryScene).toHaveBeenCalledTimes(1);
+    expect(tryScene.mock.calls[0]![0]).toMatchObject({
+      name: "Dock briefing",
+      station: "keystone",
+    });
 
     // Add a cast member and undo/redo it.
     const addCast = ui.hits.find(

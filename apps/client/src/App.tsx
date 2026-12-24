@@ -1344,6 +1344,7 @@ export default function App({
     },
     builtKey: installedSceneKey,
     showStore: showToolStore,
+    tryScene: (scene, onDone) => scenePlayer.playLocal(scene, onDone),
     refresh: () => refresh((v) => v + 1),
     notice: setError,
   });
@@ -1361,7 +1362,8 @@ export default function App({
     opened: closeServicePanel,
   });
   openBuilder.current = builder.open;
-  developerOpen.current = developer.active || builder.active;
+  developerOpen.current =
+    (developer.active && !developer.tryingScene()) || builder.active;
   onBench.current = builder.active || developer.onBench();
   openDeveloper.current = developer.open;
   developerField.current = developer.rocks;

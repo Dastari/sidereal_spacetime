@@ -47,6 +47,7 @@ import type {
   SearchAnswer,
   VesselAnswer,
 } from "./answers";
+import type { Scene } from "@sidereal/scripting/rules";
 import { createDefinitionsRoom, type DefinitionCalls } from "./definitions";
 import { createStoriesRoom, type LiveRuleTrace } from "./stories";
 import { gameItemSources } from "./sources";
@@ -126,6 +127,10 @@ export interface DeveloperHost {
   readonly changed: (what: "scene" | "place") => void;
   /** Switches the remote-ships/bodies store shown by the renderer (empty while on the 3D ship bench). */
   readonly showStore?: (store: SharedWorldStore | undefined) => void;
+  /** Shows or hides the game HUD overlay (e.g. while testing a draft scene locally in the world). */
+  readonly hudVisible?: (visible: boolean) => void;
+  /** Runs a local-only draft scene in the real 3D game world and calls `onDone` when finished or skipped. */
+  readonly tryScene?: (scene: Scene, onDone: () => void) => void;
   /** Optional live rule traces for the Stories room. */
   readonly traces?: () => readonly LiveRuleTrace[];
   readonly closed: (message?: string) => void;
@@ -194,6 +199,7 @@ export function openDeveloperMode(host: DeveloperHost) {
     aboard = new Map<string, readonly Found[]>();
   const me = host.character();
   let closed = false,
+    tryingScene = false,
     systemId = me?.systemId ?? "",
     look: LookAnswer | undefined,
     still_: Pick<LookAnswer, "bodies" | "rocks"> = {},
@@ -888,6 +894,29 @@ export function openDeveloperMode(host: DeveloperHost) {
     ask,
     choose: pickOne,
     traces: host.traces,
+    tryScene: host.tryScene
+      ? (sc, onDone) => {
+          if (tryingScene || closed) return;
+          tryingScene = true;
+          overlay.canvas.style.display = "none";
+          renderer.setFreeCamera(undefined);
+          host.showStore?.(undefined);
+          host.hudVisible?.(true);
+          host.changed("place");
+          host.tryScene?.(sc, () => {
+            tryingScene = false;
+            if (!closed) {
+              overlay.canvas.style.display = "";
+              host.hudVisible?.(false);
+              host.showStore?.(feed.store);
+              renderer.setFreeCamera((seconds) => flight.step(seconds));
+              host.changed("place");
+              ui.invalidate();
+            }
+            onDone();
+          });
+        }
+      : undefined,
     still,
     storage: localStorage,
   });
@@ -1299,8 +1328,8 @@ export function openDeveloperMode(host: DeveloperHost) {
   // ---------------------------------------------------------------- input
   const release = () => flight.held.clear();
   const keyDown = (e: KeyboardEvent) => {
-    // While the shared 3D ship bench is open, it owns all keyboard input.
-    if (vesselRoom.onBench()) return;
+    // While the shared 3D ship bench or a local scene try-out is open, it owns all keyboard input.
+    if (vesselRoom.onBench() || tryingScene) return;
     const typing =
       e.target instanceof HTMLInputElement ||
       e.target instanceof HTMLTextAreaElement;
@@ -1545,6 +1574,7 @@ export function openDeveloperMode(host: DeveloperHost) {
       vesselRoom.onBench() ? [] : feed.rocks(),
     /** Undefined: the game's own vessel stays as it is. */
     vessel: (): { key: string; input: DeveloperVesselInput } | undefined => {
+      if (tryingScene) return undefined;
       const bench = vesselRoom.benchView();
       if (bench) return bench.vessel();
       return place.kind === "own"
@@ -1559,10 +1589,14 @@ export function openDeveloperMode(host: DeveloperHost) {
     },
     /** The vessel that is built in full, so it is not drawn a second time from outside. */
     builtVesselId: () =>
-      vesselRoom.benchView()?.builtVesselId() ??
-      (place.kind === "open" ? undefined : place.id),
+      tryingScene
+        ? undefined
+        : (vesselRoom.benchView()?.builtVesselId() ??
+          (place.kind === "open" ? undefined : place.id)),
     onBench: () => vesselRoom.onBench(),
+    tryingScene: () => tryingScene,
     scene: (game: SceneState) => {
+      if (tryingScene) return game;
       const bench = vesselRoom.benchView();
       if (bench) return bench.scene(game);
       return developerScene(game, place, look, {

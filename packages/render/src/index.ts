@@ -519,6 +519,7 @@ export type SceneState = {
           readonly y: number;
           readonly deck: number;
           readonly facing: number;
+          readonly moving?: boolean;
         };
       }
     | undefined;
@@ -2534,20 +2535,30 @@ async function buildWorld(
       reducedMotion: state.reducedMotion,
       dead: state.dead,
     });
+    const activeScripted = stationVessel ? state.scriptedScene?.() : undefined;
     const seat = state.seated ? state.seatContact : undefined,
       seatUse = seat?.use;
     if ((cabinVisible || eva) && debugFeatures.snapshot().characters)
       crew?.update({
         eva,
-        moving: walking,
+        moving: activeScripted?.playerActor
+          ? Boolean(activeScripted.playerActor.moving)
+          : walking,
         // An equipped weapon still appears in the outfit even on the backpack.
         weaponPose: heldItem?.phase === "stowed" ? "none" : undefined,
         holdPose: state.combat?.presentation,
         secondaryHandOccupied: state.combat?.secondaryHandOccupied,
         aimPoint: cursor?.target,
-        speed: eva || stairMoving ? undefined : gait.speed,
-        travelYaw:
-          movementHeading === undefined
+        speed: activeScripted?.playerActor
+          ? activeScripted.playerActor.moving
+            ? 1.4
+            : 0
+          : eva || stairMoving
+            ? undefined
+            : gait.speed,
+        travelYaw: activeScripted?.playerActor
+          ? 0
+          : movementHeading === undefined
             ? undefined
             : movementHeading + avatar.rotation.y,
         combat: !over && (state.combat?.active ?? false),
@@ -2589,7 +2600,6 @@ async function buildWorld(
       const [x, y, z] = traversalFrame.acceptedPositionM;
       avatar.position.set(x, z, -y);
     }
-    const activeScripted = stationVessel ? state.scriptedScene?.() : undefined;
     if (activeScripted?.playerActor && stationVessel) {
       // Visual-only local puppet pose; authoritative character and room visibility stay untouched.
       const pa = activeScripted.playerActor;
