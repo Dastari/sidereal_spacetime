@@ -15,7 +15,7 @@
  * Structure hits (walls, hull, glass, hatches) are recorded on the impact row only: prefab ships
  * have no pressure/breach model, and per-tile hull hp is deferred.
  */
-import { weaponPassesOver } from "./developer";
+import { weaponPassesOver } from "./developer-safety";
 import { stationDeckOf } from "./station-visit";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import { SenderError, t } from "spacetimedb/server";
