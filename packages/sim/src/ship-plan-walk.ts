@@ -138,7 +138,7 @@ export function piecesOutOfReach(ship: ShipPrefabDocumentV1): string[] {
         )
           return false;
         // Not from the other side of a wall.
-        const to = [-ux * (out - 0.1), -uy * (out - 0.1)] as const;
+        const to: [number, number] = [-ux * (out - 0.1), -uy * (out - 0.1)];
         const { position } = sweepDeckCircle(
           frame,
           { shipId, deckId, position: [px, py] },
