@@ -41,7 +41,14 @@ import {
 import { WIPED_SHIP_TABLES } from "./ship-wipe";
 import { GAME_OWNED_TEMPLATE_NAMESPACE } from "./game-ship-access-authority";
 import { TRUSTED_PREFAB_BLUEPRINT_PREFIX } from "@sidereal/sim/game-ship-access";
-import { prefabById } from "@sidereal/content/prefabs";
+import {
+  FED_SENTINEL,
+  PREFAB_SHIPS,
+  prefabById,
+  SHIP_PLANS,
+  WATCH_SHIPS,
+} from "@sidereal/content/prefabs";
+import { shipName } from "@sidereal/content/display-names";
 import { prefabCargoSockets } from "@sidereal/sim/prefab-cargo-sockets";
 import { issueEmptySocketStorage } from "./ship-cargo-operator";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -85,6 +92,24 @@ function rows(db: Db, table: keyof Db): Row[] {
     out.push(row);
   }
   return out;
+}
+const DESIGN_NAMES: ReadonlySet<string> = new Set(
+  [FED_SENTINEL, ...PREFAB_SHIPS, ...SHIP_PLANS, ...WATCH_SHIPS].flatMap(
+    (design) => [design.name, shipName(design)],
+  ),
+);
+/** The name of a ship that becomes another design: a name its owner gave stays, the name of the
+ * old design gives way to that of the new one. */
+export function replacedShipName(
+  db: Pick<Db, "editReceipt">,
+  ship: { id: string; name: string },
+  prefabId: string,
+) {
+  const design = prefabById(prefabId);
+  if (!design || !DESIGN_NAMES.has(ship.name)) return ship.name;
+  for (const receipt of db.editReceipt.iter())
+    if (receipt.shipId === ship.id) return ship.name;
+  return shipName(design);
 }
 const rowFingerprint = (values: readonly unknown[]) =>
   JSON.stringify(values.map(archiveJson).sort());
@@ -510,7 +535,7 @@ export function applyPrefabReplacement(
     p.actor,
     {
       prefabId: p.target.prefabId,
-      name: p.ship.name,
+      name: replacedShipName(ctx.db, p.ship, p.target.prefabId),
       pose: {
         kind: "at",
         systemId: p.motion.systemId,

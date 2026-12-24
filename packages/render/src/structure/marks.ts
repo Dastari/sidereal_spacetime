@@ -18,12 +18,13 @@ export function structureDecals({
     h,
     light,
     flat,
+    always,
   } of names) {
     // Seen from outside a side runs from left to right, counter-clockwise.
     const [c, s] = [Math.cos(turn), Math.sin(turn)];
     out.push({
       kind: what,
-      view: flat ? "flight" : "both",
+      view: flat && !always ? "flight" : "both",
       ...(light && { light }),
       normal: flat ? [0, 0, 1] : [s, -c, 0],
       corners: (

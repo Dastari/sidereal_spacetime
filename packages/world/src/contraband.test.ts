@@ -103,6 +103,8 @@ function fixture() {
     stationSectionPower: table("id", { by_station: "stationId" }),
     stationShopStock: table("id", { by_shop: "shopKey" }),
     stationShopState: table("shopKey"),
+    stationEconomy: table("stationId"),
+    stationStockChange: table("id"),
     droneArena: table("arenaId"),
     droneGroup: table("id", { by_arena: "arenaId" }),
     stationDrone: table("id", { by_arena: "arenaId", by_group: "groupId" }),

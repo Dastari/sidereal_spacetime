@@ -3,7 +3,6 @@ import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import { ITEM_QUALITIES, type ItemQuality } from "@sidereal/content/item-rolls";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import {
-  SHOP_RESTOCK_MS,
   shopOffers,
   STATION_SHOPS,
   stationShop,
@@ -13,8 +12,7 @@ import { roomToStand } from "@sidereal/content/station-shop-pieces";
 import {
   canReachShop,
   quotePurchase,
-  resalePrice,
-  shelfNow,
+  resaleWorth,
   shopTakesBack,
 } from "./station-shops";
 
@@ -31,7 +29,6 @@ const KEYSTONE = { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH };
 
 const shop = stationShop("weapons")!;
 const def = (id: string) => INVENTORY_DEFINITIONS.find((d) => d.id === id)!;
-const period = BigInt(SHOP_RESTOCK_MS) * 1000n;
 const quote = (over: Partial<Parameters<typeof quotePurchase>[0]> = {}) =>
   quotePurchase({
     shop,
@@ -46,20 +43,6 @@ const quote = (over: Partial<Parameters<typeof quotePurchase>[0]> = {}) =>
   });
 
 describe("shop rules", () => {
-  it("refills in batches, never past a full shelf, and keeps part of a period", () => {
-    const offer = { full: 10, batch: 3 };
-    expect(shelfNow(undefined, offer, 5n).quantity).toBe(10);
-    const row = { quantity: 2, sinceMicros: 0n };
-    expect(shelfNow(row, offer, period - 1n)).toEqual(row);
-    expect(shelfNow(row, offer, period * 2n + 7n)).toEqual({
-      quantity: 8,
-      sinceMicros: period * 2n,
-    });
-    expect(shelfNow(row, offer, period * 99n).quantity).toBe(10);
-    expect(shelfNow({ quantity: 2, sinceMicros: 9n }, offer, 0n).quantity).toBe(
-      2,
-    );
-  });
   it("prices on the server's list and refuses everything else", () => {
     expect(quote()).toMatchObject({ ok: true, total: 720n });
     const reason = (over: Parameters<typeof quote>[0]) => {
@@ -67,6 +50,14 @@ describe("shop rules", () => {
       return q.ok ? "ok" : q.reason;
     };
     expect(reason({ expectedUnitPrice: 1n })).toBe("price-changed");
+    // Who saw a higher price pays what it costs now.
+    expect(quote({ expectedUnitPrice: 999n })).toMatchObject({ total: 720n });
+    // The last one costs more than one from a full shelf.
+    const last = { quantity: 1, sinceMicros: 0n };
+    expect(reason({ shelf: last })).toBe("price-changed");
+    expect(quote({ shelf: last, expectedUnitPrice: 990n })).toMatchObject({
+      total: 990n,
+    });
     expect(reason({ balance: 719n })).toBe("too-expensive");
     expect(reason({ quantity: 5, balance: 99999n })).toBe("sold-out");
     for (const quantity of [0, -1, 1.5, NaN, 21])
@@ -74,51 +65,37 @@ describe("shop rules", () => {
     expect(reason({ definitionId: "drink-tea" })).toBe("not-sold");
     expect(reason({ shop: { ...shop, closed: "Soon" } })).toBe("closed");
   });
-  it("never pays more for an item than any shop asks for it", () => {
-    // What a quartermaster sells is bound, so no shop takes it.
-    for (const s of STATION_SHOPS.filter((s) => !s.faction))
-      for (const offer of shopOffers(s)) {
-        const back = resalePrice(
-          def(offer.definitionId),
-          "shop",
-          offer.level === undefined
-            ? undefined
-            : { quality: offer.quality, itemLevel: offer.level },
-        );
-        if (back !== undefined) expect(back < BigInt(offer.price)).toBe(true);
-      }
-  });
   it("pays for quality and level, and takes standard issue as common of level 1", () => {
     const rifle = def("rifle");
     const pay = (quality: ItemQuality, itemLevel: number) =>
-      resalePrice(rifle, "x", { quality, itemLevel })!;
-    expect(resalePrice(rifle, "x")).toBe(pay("common", 1));
+      resaleWorth(rifle, "x", { quality, itemLevel })!;
+    expect(resaleWorth(rifle, "x")).toBe(pay("common", 1));
     const steps = ITEM_QUALITIES.map((q) => pay(q, 1));
     expect(steps).toEqual([...steps].sort((a, b) => Number(a - b)));
     expect(new Set(steps).size).toBe(steps.length);
     expect(pay("common", 11)).toBe(pay("common", 1) * 2n);
   });
   it("does not buy back what the game hands out free", () => {
-    expect(resalePrice(def("scanner"), "created")).toBeUndefined();
+    expect(resaleWorth(def("scanner"), "created")).toBeUndefined();
     // Metal is for building: smelting it is no way to earn credits.
-    expect(resalePrice(def("iron-ingot"), "shop")).toBeUndefined();
-    expect(resalePrice(def("scanner"), undefined)).toBeUndefined();
-    expect(resalePrice(def("scanner"), "shop")).toBeGreaterThan(0n);
-    expect(resalePrice(def("wardrobe-suit-helmet"), "created")).toBeUndefined();
+    expect(resaleWorth(def("iron-ingot"), "shop")).toBeUndefined();
+    expect(resaleWorth(def("scanner"), undefined)).toBeUndefined();
+    expect(resaleWorth(def("scanner"), "shop")).toBeGreaterThan(0n);
+    expect(resaleWorth(def("wardrobe-suit-helmet"), "created")).toBeUndefined();
     // The clothes every new character arrives in.
-    expect(resalePrice(def("wardrobe-basic-jumpsuit"), "x")).toBeUndefined();
-    expect(resalePrice(def("wardrobe-basic-deck-boots"), "x")).toBeUndefined();
-    expect(resalePrice(def("ammo-mag-carbine"), "shop")).toBeUndefined();
+    expect(resaleWorth(def("wardrobe-basic-jumpsuit"), "x")).toBeUndefined();
+    expect(resaleWorth(def("wardrobe-basic-deck-boots"), "x")).toBeUndefined();
+    expect(resaleWorth(def("ammo-mag-carbine"), "shop")).toBeUndefined();
     expect(shopTakesBack(shop, def("rifle"))).toBe(true);
     // Uniques cannot be traded, whoever brings them.
     const unique = def("legend-hr12-bailiff");
-    expect(resalePrice(unique, "x")).toBeUndefined();
+    expect(resaleWorth(unique, "x")).toBeUndefined();
     expect(
-      resalePrice({ ...unique, id: "unique-aegis-tenon" }, "x"),
+      resaleWorth({ ...unique, id: "unique-aegis-tenon" }, "x"),
     ).toBeUndefined();
     // The themed armour sets are Uniques too, the others are not.
     expect(
-      resalePrice(def("wardrobe-epic-kilnborn-chest"), "x"),
+      resaleWorth(def("wardrobe-epic-kilnborn-chest"), "x"),
     ).toBeUndefined();
     expect(shopTakesBack(shop, def("wrench"))).toBe(false);
     expect(shopTakesBack(stationShop("kiosk-1")!, def("medkit"))).toBe(false);

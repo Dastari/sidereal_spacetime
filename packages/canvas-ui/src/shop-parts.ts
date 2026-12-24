@@ -19,6 +19,7 @@ import { clampLines, drawText, textWidth } from "./kit/display/text";
 import type { Rect } from "./layout";
 import { drawMoney } from "./money";
 import type { ShopJob, ShopJobActions } from "./shop-jobs";
+import type { ShopTrade } from "./shop-trade";
 import { type CanvasUI, type GridNavigation, palette, rgba } from "./toolkit";
 
 /** One good on the shelf: a model in one quality. */
@@ -28,6 +29,10 @@ export interface ShopGood {
   readonly section: string;
   /** For one, in the money of the shop. */
   readonly price: number;
+  /** What it costs with a full shelf. */
+  readonly usual?: number;
+  /** Units on the next ship. */
+  readonly coming?: number;
   /** Units left now, and the most one purchase may take. */
   readonly left: number;
   /** Item level, for goods that have one. */
@@ -45,6 +50,8 @@ export interface ShopResale {
   readonly itemId: string;
   readonly definition: InventoryDefinition;
   readonly credits: number;
+  /** Why the shop does not take it now. */
+  readonly refusal?: string;
 }
 export type ShopAccent = "cyan" | "amber" | "magenta" | "green" | "white";
 /** What every window at a counter knows. */
@@ -73,6 +80,7 @@ export interface ShopFront {
 export interface ShopView extends ShopFront {
   readonly goods: readonly ShopGood[];
   readonly resale: readonly ShopResale[];
+  readonly trade?: ShopTrade;
   readonly buyLimit: number;
   /** A faction's own counter: it takes no goods back, everything bought is bound, and more shelves
    * open with what the customer has earned from it in all. */
@@ -95,6 +103,8 @@ export interface ShopActions {
   ): void;
   sell(itemId: string, credits: number): void;
   allowance?(): void;
+  /** For a tester: let the next ship come. */
+  callShip?(): void;
   readonly jobs?: ShopJobActions;
   close(): void;
 }

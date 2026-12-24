@@ -29,6 +29,8 @@ export type ActionVerb =
   /** A cargo crate of a ship. */
   | "crate"
   | "pick-up"
+  /** What a lost ship leaves in space. */
+  | "salvage"
   /** Through an airlock or a berth: into space, or in from there. */
   | "board";
 
@@ -138,7 +140,7 @@ export function poseReachM(
   if (!sits(pose)) return reachM;
   return rules[pose].has(verb) ? Math.min(reachM, rules.armM) : undefined;
 }
-const SPACE = new Set<ActionVerb>(["button", "board"]);
+const SPACE = new Set<ActionVerb>(["button", "board", "salvage"]);
 /** Only for whoever is in that place already. */
 const LEAVES: Partial<Record<ActionVerb, readonly BodyPose[]>> = {
   stand: ["seated", "lying"],

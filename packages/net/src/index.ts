@@ -183,6 +183,9 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownReachableCargoSlotPolicies: "inventory",
     ownCarriedInventoryRevisions: "inventory",
     visibleGroundItems: "inventory",
+    visibleSalvageContainers: "inventory",
+    visibleSalvageItems: "inventory",
+    ownTractorBeamLinks: "eva",
     publishedItemDefinitions: "inventory",
     ownItemDefinitionPins: "inventory",
     ownItemRolls: "inventory",
@@ -193,6 +196,8 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     visibleStationShops: "inventory",
     visibleShopShelves: "inventory",
     ownResaleOffers: "inventory",
+    visibleStationPurse: "inventory",
+    visibleStationDeliveries: "inventory",
     ownStationFreight: "inventory",
     // Contraband: the hidden place beside the player, and the law
     ownContrabandOffers: "inventory",

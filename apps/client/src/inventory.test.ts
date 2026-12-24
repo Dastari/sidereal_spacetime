@@ -123,6 +123,7 @@ test("reachable cargo preserves actual nested liquid payload and drops revoked c
       ownInventoryContainers: table([]),
       ownInventoryHotbar: table([]),
       ownReachableCargoSlotPolicies: table([]),
+      ownEvaBody: table([]),
       ownReachableCargoContainers: table(cargo),
       ownShipCargoContainers: table([
         { id: "a-far-one", shipId: "ship", label: "Case", x: 4, y: 0.5 },
@@ -175,6 +176,7 @@ test("only current reachable rows expose compartments, including layout changes 
       ownInventoryHotbar: table(),
       ownShipCargoContainers: table(),
       ownReachableCargoItems: table(),
+      ownEvaBody: table([]),
       ownReachableCargoContainers: table(cargo),
       ownReachableCargoSlotPolicies: table(policies),
     },

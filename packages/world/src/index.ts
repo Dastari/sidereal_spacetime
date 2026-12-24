@@ -535,6 +535,12 @@ import {
 } from "./station-hosting-tables";
 import * as stationHosting from "./station-hosting";
 import * as stationShops from "./station-shops";
+import { stepStationEconomy } from "./station-economy";
+import {
+  stationDelivery,
+  stationEconomy,
+  stationStockChange,
+} from "./station-economy-tables";
 import * as contraband from "./contraband";
 import * as contrabandTables from "./contraband-tables";
 import * as contrabandTrade from "./contraband-trade";
@@ -547,6 +553,8 @@ import * as wallet from "./wallet";
 import * as walletTables from "./wallet-tables";
 import {
   ownResaleOfferProjection,
+  visibleStationDeliveryProjection,
+  visibleStationPurseProjection,
   ownStationFreightProjection,
   stationFreight,
   stationShopState,
@@ -1067,6 +1075,9 @@ const db = schema(
     medkitWait,
     stationShopStock,
     stationShopState,
+    stationEconomy,
+    stationDelivery,
+    stationStockChange,
     stationFreight,
     substanceState: contrabandTables.substanceState,
     scanPass: contrabandTables.scanPass,
@@ -2008,6 +2019,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     );
     runningDark.stepRunningDark(ctx, shipDocked);
     shipPower.stepShipPower(ctx);
+    stepStationEconomy(ctx, previous?.last);
     // The canonical contact island advances once for all admitted ships/bodies,
     // never inside the legacy per-owner loop below.
     const physics = stepSharedWorld(ctx, undefined, {
@@ -4805,6 +4817,16 @@ export const ownResaleOffers = db.view(
   t.array(ownResaleOfferProjection),
   auth.gameView(stationShops.ownResaleOffers),
 );
+export const visibleStationPurse = db.view(
+  { name: "visible_station_purse", public: true },
+  t.array(visibleStationPurseProjection),
+  auth.gameView(stationShops.visibleStationPurse),
+);
+export const visibleStationDeliveries = db.view(
+  { name: "visible_station_deliveries", public: true },
+  t.array(visibleStationDeliveryProjection),
+  auth.gameView(stationShops.visibleStationDeliveries),
+);
 export const ownStationFreight = db.view(
   { name: "own_station_freight", public: true },
   t.array(ownStationFreightProjection),
@@ -4928,6 +4950,10 @@ export const operatorGrantCurrency = db.reducer(
 export const setStationShopOpen = db.reducer(
   { stationId: t.string(), shopId: t.string(), open: t.bool() },
   stationShops.setStationShopOpen,
+);
+export const callStationDelivery = db.reducer(
+  { stationId: t.string(), route: t.string() },
+  stationShops.callStationDelivery,
 );
 
 export const visibleTransitGates = db.view(

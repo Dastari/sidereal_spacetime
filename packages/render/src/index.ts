@@ -148,6 +148,10 @@ import {
 import { createEvaCollars, type EvaCollarSceneState } from "./eva/eva-collars";
 export type { EvaCollarSceneState } from "./eva/eva-collars";
 export type { EvaTetherSceneState } from "./eva/eva-tethers";
+import {
+  createSalvagePiles,
+  type SalvagePileSceneState,
+} from "./salvage-piles";
 import { createDebugFeatures, type DebugFeature } from "./debug-features";
 import { createDebugCollisionSource } from "./debug-collision-source";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
@@ -477,6 +481,7 @@ export type SceneState = {
   evaBodies?: readonly RemoteCrewState[];
   /** Accepted EVA links. Only visible and currently drawn endpoints can be joined. */
   evaTethers?: readonly EvaTetherSceneState[];
+  salvagePiles?: readonly SalvagePileSceneState[];
   evaDocking?: {
     collars: readonly EvaCollarSceneState[];
     coupled: ReadonlyMap<string, { x: number; y: number; heading: number }>;
@@ -2611,6 +2616,8 @@ async function buildWorld(
       flightActiveSet.invalidate();
       fastSnapshot?.invalidate();
     }
+    const named = aboard && remoteShips?.ownName(aboard);
+    if (named !== undefined) prefabView?.setName?.(named);
     deckLight.dim(prefabView?.darkRooms?.() ?? 0);
     // Per-actuator exhaust from the achieved allocation (own ship; FLIGHT-IFCS).
     prefabView?.updateExhaust(
@@ -2873,6 +2880,7 @@ async function buildWorld(
       dt,
       frameStarted,
     );
+    salvagePiles.update(state.salvagePiles ?? [], displayed, dt);
     if (
       mountEffects.update(
         state.mountEvents ?? [],
@@ -3046,6 +3054,10 @@ async function buildWorld(
     );
   }
   const evaCollars = createEvaCollars(scene, shipRoot);
+  const salvagePiles = createSalvagePiles(scene, () => {
+    fastSnapshot?.invalidate();
+    flightActiveSet.invalidate();
+  });
   const evaTethers = createEvaTethers(scene, shipRoot, (id, out) =>
     id === state.selfCharacterId
       ? !!state.eva && evaTetherMount(crew?.socketNodes["socket.belt"], out)
@@ -4323,6 +4335,7 @@ async function buildWorld(
       remoteCrew = undefined;
       evaCollars.dispose();
       evaTethers.dispose();
+      salvagePiles.dispose();
       evaCrew?.dispose();
       evaCrew = undefined;
       ownEva?.dispose();
