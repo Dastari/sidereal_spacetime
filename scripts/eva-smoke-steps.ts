@@ -346,6 +346,10 @@ export async function evaSmoke(
   await flyTo(plus(lock.hatch, lock.normal, 0.8), "in front of the hatch");
   const inEnd = Date.now() + 8000;
   let lastOutside: [number, number] = localOf();
+  // Where one stands when the server says aboard, before walking on.
+  let aboardAt: [number, number] | undefined;
+  const firstAboard = () => (aboardAt ??= [actor().localX, actor().localY]);
+  s.db.ownConstructionLocation.onInsert(firstAboard);
   while (body() && Date.now() < inEnd) {
     lastOutside = localOf();
     await intent({ dx: -lock.normal[0] * 0.6, dy: -lock.normal[1] * 0.6 });
@@ -353,14 +357,16 @@ export async function evaSmoke(
   }
   await intent({});
   await wait(() => !body() && !!location(), "aboard again", 5000);
-  const entry = doorwayCoords(lock, [actor().localX, actor().localY]);
+  s.db.ownConstructionLocation.removeOnInsert(firstAboard);
+  assert(aboardAt, "stepped aboard");
+  const entry = doorwayCoords(lock, aboardAt);
   assert(
     entry.depth >= EVA.entryDepthM - 0.01 && entry.depth < 1.2,
     `stepped aboard in the doorway (depth ${entry.depth} m)`,
   );
   const entryGap = Math.hypot(
-    actor().localX - lastOutside[0],
-    actor().localY - lastOutside[1],
+    aboardAt[0] - lastOutside[0],
+    aboardAt[1] - lastOutside[1],
   );
 
   // 7. Cycle back to pressure from inside.
