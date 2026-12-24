@@ -35,7 +35,7 @@ const mapStops = (
 
 test("the sample recipes are the real ones", () => {
   const real = manufacturingCatalog();
-  for (const id of ["glass", "rare-earth-oxides", "optics"]) {
+  for (const id of ["iron-ingot", "nickel-ingot", "metal-frame"]) {
     const mine = sampleCatalog.get(id)!,
       theirs = real.get(id)!;
     expect(mine.name).toBe(theirs.name);
@@ -52,33 +52,33 @@ test("belts are read as runs between machines, stores and junctions", () => {
   const runs = readRuns(floor);
   expect(runs.every((r) => !r.to.startsWith("end-"))).toBe(true);
   const line = createFloorLine(floor, LINE_NAMES).read();
-  expect(ids(neighbours(line, "lens", "rare-earth-oxides"))).toEqual([
-    "oxide-1",
-    "oxide-2",
+  expect(ids(neighbours(line, "press", "iron-ingot"))).toEqual([
+    "iron-1",
+    "iron-2",
   ]);
-  expect(ids(neighbours(line, "lens", "glass"))).toEqual(["glass"]);
+  expect(ids(neighbours(line, "press", "nickel-ingot"))).toEqual(["nickel"]);
   expect(ids(neighbours(line, "ore", undefined, true))).toEqual([
-    "oxide-1",
-    "oxide-2",
+    "iron-1",
+    "iron-2",
   ]);
-  const lens = line.stops.find((s) => s.id === "lens") as LineMachine;
-  expect(lens.view.ports.map((p) => p.link?.other.name)).toContain(
-    "Oxide smelter 1 and 1 more",
+  const press = line.stops.find((s) => s.id === "press") as LineMachine;
+  expect(press.view.ports.map((p) => p.link?.other.name)).toContain(
+    "Iron smelter 1 and 1 more",
   );
 });
 
 test("the first thing to look at is the cause, not a machine that waits", () => {
   const found = (sample: string) => findBottleneck(run(sample));
-  expect(found("running")).toMatchObject({ kind: "limit", at: ["lens"] });
+  expect(found("running")).toMatchObject({ kind: "limit", at: ["press"] });
   expect(found("dry")).toMatchObject({
     kind: "stopped",
-    at: ["sand"],
-    title: "Silica store has no silica",
+    at: ["nickel-ore"],
+    title: "Nickel ore store has no nickel ore",
   });
   expect(found("closed")).toMatchObject({ kind: "stopped", at: ["goods"] });
   expect(found("broken")).toMatchObject({
     title: "A belt is broken",
-    advice: "Repair the belt from Glass smelter to Lens fabricator.",
+    advice: "Repair the belt from Nickel smelter to Frame press.",
   });
   expect(found("power")).toMatchObject({
     title: "Every machine: power is not connected",
@@ -89,31 +89,31 @@ test("the first thing to look at is the cause, not a machine that waits", () => 
 test("the slowest machine is found from recipe times, and shares its work", () => {
   const line = run("running");
   const load = lineLoad(line);
-  expect(load.get("lens")).toBe(1);
-  // 2 lenses in 6 s use one oxide; two smelters make 4 each in 22 s.
-  expect(load.get("oxide-1")).toBeCloseTo(1 / 6 / (8 / 22), 5);
-  expect(load.get("oxide-1")).toBe(load.get("oxide-2"));
+  expect(load.get("press")).toBe(1);
+  // 10 frames in 8 s use 8 iron; two smelters make 8 each in 8 s.
+  expect(load.get("iron-1")).toBeCloseTo(8 / 8 / (16 / 8), 5);
+  expect(load.get("iron-1")).toBe(load.get("iron-2"));
   const slow = mapStops(line, (s) =>
-    s.id === "glass" && s.kind === "machine"
+    s.id === "nickel" && s.kind === "machine"
       ? { ...s, view: { ...s.view, seconds: 540 } }
       : s,
   );
-  expect(findBottleneck(slow)).toMatchObject({ kind: "limit", at: ["glass"] });
+  expect(findBottleneck(slow)).toMatchObject({ kind: "limit", at: ["nickel"] });
 });
 
 test("a line without a belt to take goods away says so", () => {
   const line = run("running");
   const cut = {
     ...mapStops(line, (s) =>
-      s.id === "lens" && s.kind === "machine"
+      s.id === "press" && s.kind === "machine"
         ? { ...s, view: { ...s.view, state: "full" as const } }
         : s,
     ),
-    belts: line.belts.filter((b) => b.from !== "lens"),
+    belts: line.belts.filter((b) => b.from !== "press"),
   };
   expect(findBottleneck(cut)).toMatchObject({
-    at: ["lens"],
-    title: "Nothing takes the optics away",
+    at: ["press"],
+    title: "Nothing takes the metal frame away",
   });
 });
 
@@ -138,8 +138,8 @@ test("a press on a machine opens it, at every size and in every state", () => {
         expect(rect.x, hit).toBeGreaterThanOrEqual(r.x - 1);
         expect(rect.x + rect.w, hit).toBeLessThanOrEqual(r.x + r.w + 1);
       }
-      f.click("o-line:oxide-1");
-      expect(open, `${width} ${id}`).toHaveBeenCalledExactlyOnceWith("oxide-1");
+      f.click("o-line:iron-1");
+      expect(open, `${width} ${id}`).toHaveBeenCalledExactlyOnceWith("iron-1");
       open.mockClear();
       f.click("o-line:ore");
       expect(open).not.toHaveBeenCalled();
@@ -152,9 +152,9 @@ test("the machine window leads back to its line", () => {
   f.ui.modal = true;
   f.ui.draw = () => demo.draw({ x: 20, y: 40, w: 1200, h: 640 });
   f.paint();
-  f.click("line-line:glass");
+  f.click("line-line:nickel");
   f.paint();
-  expect(demo.open).toBe("glass");
+  expect(demo.open).toBe("nickel");
   f.click("line-machine-line");
   expect(demo.open).toBeUndefined();
 });

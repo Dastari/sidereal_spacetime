@@ -70,11 +70,11 @@ describe("the complete test factory", () => {
     }
     const { stock } = floor.state.bins.goods;
     expect(Object.keys(stock).sort()).toEqual([
-      "item:drone-frame",
+      "drone-frame",
       "phase-nickel",
       "reclaimed-alloy",
     ]);
-    expect(stock["item:drone-frame"]).toBeGreaterThan(150);
+    expect(stock["drone-frame"]).toBeGreaterThan(120);
     expect(stock["reclaimed-alloy"]).toBeGreaterThan(80);
     expect(stock["phase-nickel"]).toBeGreaterThan(100);
     expect(floor.state.tanks.resin.stock).toBeLessThan(4000);
@@ -82,17 +82,17 @@ describe("the complete test factory", () => {
   test("the ore ring recovers after a long time with one ore nobody could use", () => {
     const floor = testFactory(catalog);
     run(floor, 60);
-    // The bauxite smelter is cut off, so only two ores leave the ring.
-    const feed = floor.state.layout.pieces.find((p) => p.id === "bauxite.1")!;
+    // The iron smelter is cut off, so only two ores leave the ring.
+    const feed = floor.state.layout.pieces.find((p) => p.id === "iron-ore.1")!;
     floor.state.faults[feed.id] = "damaged";
     run(floor, 900);
-    const { copper } = floor.state.plants;
-    expect(copper.output["copper-cathode"] ?? 0).toBeGreaterThan(0);
+    const nickel = floor.state.plants["nickel-2"];
+    expect(nickel.output["nickel-ingot"] ?? 0).toBeGreaterThan(0);
     floor.state.faults = {};
-    const made = floor.state.bins.goods.stock["item:drone-frame"];
+    const made = floor.state.bins.goods.stock["drone-frame"];
     run(floor, 300);
     expect(
-      floor.state.bins.goods.stock["item:drone-frame"] - made,
+      floor.state.bins.goods.stock["drone-frame"] - made,
       // A hundred in normal running, less the time the line needs to refill.
     ).toBeGreaterThan(70);
   }, 60000);
@@ -100,7 +100,7 @@ describe("the complete test factory", () => {
     const layout = testFactoryLayout();
     expect(checkTank(layout, { id: "resin", machine: "fiber" })).toEqual([]);
     // A smelter has no fluid port.
-    expect(checkTank(layout, { id: "t", machine: "copper" })[0].code).toBe(
+    expect(checkTank(layout, { id: "t", machine: "nickel-2" })[0].code).toBe(
       "no-inlet",
     );
     const blocked = { ...layout, walkways: [{ x: 19, y: 15 }] };

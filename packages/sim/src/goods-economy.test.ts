@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { MATERIAL_MARKUP } from "@sidereal/content/goods-prices";
+import { SHOP_PRICES } from "@sidereal/content/shop-economy";
 import {
   INVENTORY_DEFINITIONS,
   type InventoryDefinition,
@@ -8,6 +9,7 @@ import {
   manufacturingCatalog,
   type Product,
 } from "@sidereal/content/manufacturing";
+import { materialWorth } from "@sidereal/content/item-sources";
 import { shipPart } from "@sidereal/content/ship-part-items";
 import {
   STATION_SHOPS,
@@ -26,16 +28,9 @@ const productOf = (d: InventoryDefinition) => {
     ? catalog.get("component:" + part.id)
     : (catalog.get("item:" + d.id) ?? catalog.get(d.id));
 };
-/** Material and energy in one unit. A ship part lists its shop price as cost, so count its parts. */
-function material(p: Product): number {
-  const { recipe } = p;
-  if (!recipe) return p.costCredits;
-  const parts = Object.entries(recipe.inputs).reduce(
-    (sum, [id, units]) => sum + units * catalog.get(id)!.costCredits,
-    0,
-  );
-  return (parts + recipe.energyKj / 1000) / recipe.output;
-}
+const material = (p: Product) =>
+  materialWorth({ id: p.id.replace(/^(item|component):/, "") }) ??
+  p.costCredits;
 /** What a shop gives for one at the best moment, with none on its shelf, or nothing. */
 function buyBack(d: InventoryDefinition | undefined, quality = "common") {
   if (!d || !STATION_SHOPS.some((shop) => shopTakesBack(shop, d))) return 0;
@@ -115,4 +110,55 @@ it("leaves no way to earn by buying, recycling and selling", () => {
       earning.push(`${shop.id} ${d.id}: pays ${least}, gets ${most}`);
   }
   expect(earning).toEqual([]);
+});
+
+it("pays a maker at most 0.75 of the material, guns and ship parts included", () => {
+  let checked = 0;
+  for (const d of definitions.values()) {
+    const p = productOf(d);
+    if (!p?.recipe || !resaleWorth(d, "crafted", undefined, material(p)))
+      continue;
+    checked++;
+    const legendary = { quality: "legendary", itemLevel: 20 } as const;
+    const worth = resaleWorth(d, "crafted", legendary, material(p))!;
+    expect(
+      Number(payPrice(worth, { quantity: 0, full: 1 })),
+      d.id,
+    ).toBeLessThanOrEqual(material(p) * 0.75);
+    expect(resaleWorth(d, "found")).toBe(resaleWorth(d, "found", undefined, 1));
+  }
+  expect(checked).toBeGreaterThan(500);
+});
+it("leaves no way to earn by making things from what shops sell", () => {
+  const least = new Map<string, number>();
+  for (const { shop, offer } of offers) {
+    const p = productOf(definitions.get(offer.definitionId)!);
+    if (p)
+      least.set(
+        p.id,
+        Math.min(
+          least.get(p.id) ?? Infinity,
+          askPrice({ shop, offer }, 2 * offer.full),
+        ),
+      );
+  }
+  /** The cheapest way to one, bought or made. */
+  const cost = (p: Product): number =>
+    Math.min(
+      least.get(p.id) ?? Infinity,
+      p.recipe
+        ? Object.entries(p.recipe.inputs).reduce(
+            (sum, [id, n]) => sum + n * cost(catalog.get(id)!),
+            0,
+          ) / p.recipe.output
+        : Infinity,
+    );
+  // A ready tool that costs far more than its two parts, so no shop may ever take one back.
+  expect(resaleWorth(definitions.get("patch-kit")!, "shop")).toBeUndefined();
+  for (const p of catalog.values()) {
+    const d = definitions.get(p.id);
+    // Stacks are not bought back today. This holds the prices ready for the day they are.
+    if (d && !p.setAside && least.has(p.id) && p.id !== "patch-kit")
+      expect(basePrice(d) * SHOP_PRICES.pay.empty, p.id).toBeLessThan(cost(p));
+  }
 });

@@ -27,6 +27,8 @@ export type Product = {
   tier: number;
   model: string;
   source?: string;
+  /** No recipe of today needs it. Only old records and the test factory still name it. */
+  setAside?: true;
   recipe?: {
     id: string;
     facility: Facility;
@@ -34,6 +36,8 @@ export type Product = {
     energyKj: number;
     output: number;
     inputs: Bill;
+    /** Left over beside the output, and lost in a machine with one outlet. */
+    waste?: Bill;
   };
 };
 

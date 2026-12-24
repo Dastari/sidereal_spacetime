@@ -5,9 +5,10 @@
  * - Ore ring: three ores share one loop. Sorters serve the smelters, and a
  *   splitter returns part of what goes round to the store, so the ring can
  *   never fill up with an ore nobody needs.
- * - Drone frames: aluminium and copper become duralumin, carbon and piped resin
- *   become fibre. Both are shared over two lines and cross on two levels.
+ * - Drone frames: iron and nickel become metal frames, carbon and piped resin
+ *   become fabric. Both are shared over two lines and cross on two levels.
  * - Forge line: nickel and phase quartz become phase nickel, over a walkway.
+ *   This line and the recycler still make goods that are set aside.
  * - Recycling: scrap becomes reclaimed alloy. */
 import type { Product } from "@sidereal/content/industry-core";
 import type { FactoryLayout, MachineSpot } from "./conveyor-layout";
@@ -30,15 +31,13 @@ const MACHINES: [
   y: number,
   order: string,
 ][] = [
-  ["aluminum", "smelter", 13.5, 27.5, "aluminum-ingot"],
-  ["copper", "smelter", 13.5, 21.5, "copper-cathode"],
+  ["iron", "smelter", 13.5, 27.5, "iron-ingot"],
+  ["nickel-2", "smelter", 13.5, 21.5, "nickel-ingot"],
   ["carbon", "smelter", 13.5, 15.5, "carbon-powder"],
-  ["alloy", "smelter", 21.5, 24.5, "duralumin"],
-  ["fiber", "composite_fabricator", 22, 15.5, "carbon-fiber"],
+  ["press", "advanced_alloy_forge", 21, 24.5, "metal-frame"],
+  ["fiber", "composite_fabricator", 22, 15.5, "armor-liner"],
   ["frame-1", "fabricator_sm", 33, 24.5, "drone-frame"],
   ["frame-2", "fabricator_sm", 33, 15.5, "drone-frame"],
-  ["finish-1", "fabricator_sm", 39, 24.5, "item:drone-frame"],
-  ["finish-2", "fabricator_sm", 39, 15.5, "item:drone-frame"],
   ["nickel", "smelter", 13.5, 8.5, "nickel-ingot"],
   ["quartz", "chemical_refinery", 13.5, 2.5, "phase-quartz-lattice"],
   ["forge", "advanced_alloy_forge", 21, 6.5, "phase-nickel"],
@@ -80,25 +79,23 @@ export function testFactoryLayout(): FactoryLayout {
     "f".repeat(17) + "lfl" + "f".repeat(17) + "lfl",
   );
   f = swap(f, [8, 14], { kind: "sorter", filter: ["carbonaceous-rock"] });
-  f = swap(f, [8, 20], { kind: "sorter", filter: ["copper-ore"] });
-  f = swap(f, [8, 26], { kind: "sorter", filter: ["bauxite"] });
+  f = swap(f, [8, 20], { kind: "sorter", filter: ["nickel-ore"] });
+  f = swap(f, [8, 26], { kind: "sorter", filter: ["iron-ore"] });
   f = lay(f, "rock", [9, 14], [11, 14]);
-  f = lay(f, "copper-ore", [9, 20], [11, 20]);
-  f = lay(f, "bauxite", [9, 26], [11, 26]);
+  f = lay(f, "nickel-ore-2", [9, 20], [11, 20]);
+  f = lay(f, "iron-ore", [9, 26], [11, 26]);
   f = lay(f, "ore", [4, 17], [6, 17]);
   f = lay(f, "surplus", [6, 24], [1, 24], [1, 18]);
 
-  f = lay(f, "aluminum", [15, 26], [17, 26], [17, 25], [19, 25]);
-  f = lay(f, "cathode", [15, 22], [17, 22], [17, 23], [19, 23]);
+  f = lay(f, "iron", [15, 26], [17, 26], [17, 25], [18, 25]);
+  f = lay(f, "nickel-bars", [15, 22], [17, 22], [17, 23], [18, 23]);
   f = lay(f, "powder", [15, 16], [19, 16]);
-  f = lay(f, "alloy", [23, 25], [31, 25]);
-  f = lay(f, "alloy-2", [29, 25], [29, 16], [31, 16]);
+  f = lay(f, "metal", [23, 25], [31, 25]);
+  f = lay(f, "metal-2", [29, 25], [29, 16], [31, 16]);
   f = lay(f, "fiber", [24, 14], [31, 14]);
   f = lay(f, "fiber-2", [26, 14], [26, 20], [26, 23, 1], [29, 23, 1], [31, 23]);
-  f = lay(f, "frames-1", [34, 25], [37, 25]);
-  f = lay(f, "frames-2", [34, 16], [37, 16]);
-  f = lay(f, "drones-1", [40, 25], [43, 25], [43, 20], [46, 20]);
-  f = lay(f, "drones-2", [40, 16], [43, 16], [43, 20]);
+  f = lay(f, "drones-1", [34, 25], [43, 25], [43, 20], [46, 20]);
+  f = lay(f, "drones-2", [34, 16], [43, 16], [43, 20]);
 
   f = lay(f, "nickel-ore", [4, 6], [6, 6], [6, 7], [11, 7]);
   f = lay(f, "quartz-ore", [4, 5], [6, 5], [6, 3], [11, 3]);
@@ -120,8 +117,8 @@ export function testFactory(catalog: ReadonlyMap<string, Product>): Floor {
     Object.fromEntries(MACHINES.map(([id, , , , order]) => [id, order])),
     {
       ores: stockBin(
-        { bauxite: 4000, "copper-ore": 4000, "carbonaceous-rock": 4000 },
-        [["bauxite", "copper-ore", "carbonaceous-rock"], []],
+        { "iron-ore": 4000, "nickel-ore": 4000, "carbonaceous-rock": 4000 },
+        [["iron-ore", "nickel-ore", "carbonaceous-rock"], []],
       ),
       minerals: stockBin({ "nickel-ore": 4000, "phase-quartz": 4000 }, [
         ["phase-quartz"],
