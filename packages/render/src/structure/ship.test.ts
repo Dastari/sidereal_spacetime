@@ -65,6 +65,7 @@ describe("the switch for structure built from layers", () => {
         "au.s.lumen",
         "au.s.lumen-plan",
         "fed.s.wren-plan",
+        "fed.s.shuttle-plan",
         "fed.m.wayfarer-plan",
         "fed.s.petrel-plan",
         "fed.m.crest-plan",
