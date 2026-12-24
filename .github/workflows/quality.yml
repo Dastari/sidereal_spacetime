@@ -9,38 +9,52 @@ concurrency:
   cancel-in-progress: true
 permissions:
   contents: read
+env:
+  GIT_LFS_SKIP_SMUDGE: "1"
 jobs:
-  source:
+  # The tests in four parts that run side by side; three workers fit the 4 cores and 16 GB of a runner.
+  tests:
+    name: tests ${{ matrix.part }} of 4
     runs-on: ubuntu-latest
-    env:
-      GIT_LFS_SKIP_SMUDGE: "1"
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
         with:
           lfs: false
-      - uses: actions/setup-node@v7
+      - uses: ./.github/actions/setup
+      - run: npx vitest run --maxWorkers=3 --shard=${{ matrix.part }}/4
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
         with:
-          node-version: "24.24.0"
-          cache: npm
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-      - uses: actions/cache@v6
-        with:
-          path: .runtime/ci-lfs
-          key: ci-lfs-${{ hashFiles('assets/ci/lfs-objects-r001.json') }}
-      - run: python scripts/prepare_ci_lfs_assets.py
-      - run: python scripts/prepare_ci_assets.py
-      - run: npm ci
-      - run: python -m pip install -r scripts/art_library/requirements.txt
-      - run: python -m venv .runtime/construction-enclosure-python
-      - run: .runtime/construction-enclosure-python/bin/python -m pip install -r scripts/geometry_tests/requirements.txt
+          lfs: false
+      - uses: ./.github/actions/setup
       - run: npm run typecheck
-      - run: npm test
       - run: node --test scripts/quality-rules.test.mjs scripts/canvas-ui-rules.test.mjs scripts/asset_list.test.mjs
       - run: node scripts/check_canvas_ui.mjs
       - run: npm run lint
       - run: npm run format:check
-      - run: npm run test:python
       - run: npm run art:check
       - run: python scripts/check_docs.py
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          lfs: false
+      - uses: ./.github/actions/setup
+      - run: python -m pip install -r scripts/art_library/requirements.txt
+      - run: python -m venv .runtime/construction-enclosure-python
+      - run: .runtime/construction-enclosure-python/bin/python -m pip install -r scripts/geometry_tests/requirements.txt
+      - run: npm run test:python
+  # One name for all of it: green only when every part is.
+  source:
+    if: always()
+    needs: [tests, checks, python]
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.tests.result }} ${{ needs.checks.result }} ${{ needs.python.result }}" = "success success success"
