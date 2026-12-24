@@ -118,8 +118,10 @@ function fabricPalette(
     (item) =>
       isPlainClothing(item) && crewWardrobeItem(item!)?.study?.id === id,
   );
+  // The starter pack always takes its owner's colours, as in the bag and on the floor (`looseLook`).
+  const scheme = plain || id === "back.field";
   return studyCrewPalette(
-    plain ? { ...appearance, ...schemeColours(appearance) } : appearance,
+    scheme ? { ...appearance, ...schemeColours(appearance) } : appearance,
     { ...CREW_STUDY.parts[id].palette, ...own },
   );
 }
