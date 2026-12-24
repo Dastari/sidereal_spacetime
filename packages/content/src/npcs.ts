@@ -141,7 +141,7 @@ function poster(post: StationPost): NpcProfile {
     name: NAMES[id] ?? post.role,
     role: post.role,
     trade: post.trade,
-    manner: pick(NPC_MANNERS, id, "manner"),
+    manner: post.manner,
     look: postLook(post),
     indoors: false,
     at: { planId: post.planId, postId: post.id },

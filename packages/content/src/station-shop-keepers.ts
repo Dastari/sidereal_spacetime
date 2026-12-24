@@ -56,6 +56,8 @@ export function shopKeeperLook(shopId: string, fitout: ShopFitout) {
 export const postLook = (post: StationPost): NpcLook => ({
   ...person(post.id).look,
   bodyType: post.bodyType,
+  hairStyle: post.hair[0] as NpcLook["hairStyle"],
+  hair: post.hair[1],
   equippedComponents: dressed(post.clothes),
 });
 export type NpcLook = ReturnType<typeof shopKeeperLook>;

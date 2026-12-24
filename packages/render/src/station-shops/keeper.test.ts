@@ -3,6 +3,7 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -290,6 +291,73 @@ it("steps back from the counter without turning round", async () => {
     }
     // Radians a second; it was 23 while the hips led the way.
     expect(fastest).toBeLessThan(6);
+  } finally {
+    clearInterval(turn);
+    keepers.dispose();
+    scene.dispose();
+    engine.dispose();
+  }
+}, 30_000);
+
+it("sits still and awake on the same seat, with a tablet before the chest", async () => {
+  const { engine, scene, keepers } = fitting();
+  const turn = setInterval(() => scene.render(), 5);
+  const seat = { kind: "bench" as const, height: 0.304, behind: -0.2 },
+    look = shopKeeperLook("general", "bright");
+  try {
+    const face = (name: string, meshes: readonly AbstractMesh[]) => {
+      const mesh = meshes.find((m) => m.name === name)!;
+      mesh.computeWorldMatrix(true);
+      return mesh.getBoundingInfo().boundingBox.centerWorld.clone();
+    };
+    const stands = (await keepers.pose("post", look))!,
+      sits = (await keepers.pose("post", look, seat))!;
+    const [up, down] = [stands, sits].map((node) =>
+      face("shop-keeper:face", node.getChildMeshes()),
+    ) as [Vector3, Vector3];
+    expect(up.y - down.y).toBeGreaterThan(0.1);
+    // The knees go to the front, and the feet stay on the floor.
+    const { min } = sits.getHierarchyBoundingVectors();
+    expect(min.y).toBeGreaterThan(-0.05);
+    expect(min.y).toBeLessThan(0.08);
+
+    const body = (await keepers.wake(look, () => true))!;
+    clearInterval(turn);
+    vi.spyOn(engine, "getDeltaTime").mockReturnValue(1000 / 30);
+    const act = {
+      ahead: 0,
+      right: 0,
+      yaw: 0,
+      eyes: 0 as const,
+      job: "rest" as "rest" | "tablet",
+      jobS: 0,
+      mood: "neutral" as const,
+    };
+    const run = (frames: number) => {
+      for (let i = 0; i < frames; i++) {
+        body.step(1 / 30, act, { seat });
+        scene.render();
+      }
+      const at = (joint: "head" | "prop.L" | "hand.R") =>
+        body.crew.joints
+          .get(joint)!
+          .computeWorldMatrix(true)
+          .getTranslation()
+          .clone();
+      return { head: at("head"), left: at("prop.L"), right: at("hand.R") };
+    };
+    const calm = run(3);
+    // Nobody jumps when the moving body takes over.
+    expect(Math.abs(run(40).head.y - calm.head.y)).toBeLessThan(0.03);
+    expect(Math.abs(calm.head.z - down.z)).toBeLessThan(0.3);
+    const lap = run(1).left.y;
+    act.job = "tablet";
+    const reads = run(40);
+    expect(reads.left.y - lap).toBeGreaterThan(0.1);
+    expect(reads.left.y).toBeLessThan(reads.head.y);
+    expect(reads.left.z).toBeGreaterThan(reads.head.z + 0.1);
+    expect([body.node.position.x, body.crew.root.position.z]).toEqual([0, 0]);
+    body.dispose();
   } finally {
     clearInterval(turn);
     keepers.dispose();

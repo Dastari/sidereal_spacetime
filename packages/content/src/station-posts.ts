@@ -7,6 +7,7 @@
  * They only look the part. What the station's guards see, warn and shoot at is
  * decided by its cameras and drones (#799); nobody here watches for them.
  */
+import type { NpcManner } from "./npcs";
 import type { StationPoint } from "./station-plan";
 
 export interface StationPost {
@@ -17,6 +18,9 @@ export interface StationPost {
   /** What others call them, and their name until one from the sourced lists. */
   role: string;
   bodyType: "male" | "female";
+  manner: NpcManner;
+  /** Mates and neighbours look different: a cut and a colour. */
+  hair: readonly [style: `hair.${string}`, colour: string];
   /** What they wear over the plain body and the deck boots. */
   clothes: string;
   place:
@@ -52,6 +56,8 @@ const KEYSTONE: readonly Omit<StationPost, "planId">[] = [
     trade: "watch",
     role: "Gate guard",
     bodyType: "female",
+    manner: "cheerful",
+    hair: ["hair.short_bob", "#8A8D93"],
     clothes: SECURITY,
     place: stands(136.5, 101.6, -20),
     mate: "arrivals-baggage",
@@ -61,6 +67,8 @@ const KEYSTONE: readonly Omit<StationPost, "planId">[] = [
     trade: "watch",
     role: "Baggage guard",
     bodyType: "male",
+    manner: "bored",
+    hair: ["hair.crop", "#1F1B1E"],
     clothes: SECURITY,
     place: stands(138.8, 101.6, 20),
     mate: "arrivals-gate",
@@ -70,6 +78,8 @@ const KEYSTONE: readonly Omit<StationPost, "planId">[] = [
     trade: "watch",
     role: "Checkpoint guard",
     bodyType: "male",
+    manner: "dry",
+    hair: ["hair.tousled", "#743A2A"],
     clothes: SECURITY,
     place: stands(66.4, 83.6, -90),
   },
@@ -78,6 +88,8 @@ const KEYSTONE: readonly Omit<StationPost, "planId">[] = [
     trade: "dock",
     role: "Cargo inspector",
     bodyType: "female",
+    manner: "brisk",
+    hair: ["hair.bun", "#1F1B1E"],
     clothes: ENGINEER,
     place: stands(77.2, 114.9, 130),
     mate: "cargo-loader",
@@ -87,6 +99,8 @@ const KEYSTONE: readonly Omit<StationPost, "planId">[] = [
     trade: "dock",
     role: "Loader",
     bodyType: "male",
+    manner: "grumpy",
+    hair: ["hair.short_side", "#5A3A28"],
     clothes: MECHANIC,
     place: stands(75.4, 113.4, -50),
     mate: "cargo-inspector",
@@ -96,6 +110,8 @@ const KEYSTONE: readonly Omit<StationPost, "planId">[] = [
     trade: "dock",
     role: "Berth steward",
     bodyType: "female",
+    manner: "gentle",
+    hair: ["hair.high_ponytail", "#743A2A"],
     clothes: ENGINEER,
     place: stands(124.5, 133.9, -140),
     mate: "wharf-loader",
@@ -105,6 +121,8 @@ const KEYSTONE: readonly Omit<StationPost, "planId">[] = [
     trade: "dock",
     role: "Loader",
     bodyType: "male",
+    manner: "grumpy",
+    hair: ["hair.crop", "#8A8D93"],
     clothes: MECHANIC,
     place: stands(126.6, 133.9, 140),
     mate: "berth-steward",
@@ -114,6 +132,8 @@ const KEYSTONE: readonly Omit<StationPost, "planId">[] = [
     trade: "visitor",
     role: "Visitor",
     bodyType: "male",
+    manner: "dry",
+    hair: ["hair.short_side", "#1F1B1E"],
     clothes: CIVILIAN,
     place: { seat: "lounge/chair.cafe-1/1" },
     mate: "visitor-lounge-2",
@@ -123,6 +143,8 @@ const KEYSTONE: readonly Omit<StationPost, "planId">[] = [
     trade: "visitor",
     role: "Visitor",
     bodyType: "female",
+    manner: "bored",
+    hair: ["hair.high_ponytail", "#5A3A28"],
     clothes: CIVILIAN_F,
     place: { seat: "lounge/chair.cafe-3/1" },
     mate: "visitor-lounge-1",
@@ -132,6 +154,8 @@ const KEYSTONE: readonly Omit<StationPost, "planId">[] = [
     trade: "visitor",
     role: "Visitor",
     bodyType: "female",
+    manner: "gentle",
+    hair: ["hair.bun", "#1F1B1E"],
     clothes: SCIENTIST,
     place: { seat: "atrium/bench.2-3/1" },
   },
@@ -140,6 +164,8 @@ const KEYSTONE: readonly Omit<StationPost, "planId">[] = [
     trade: "visitor",
     role: "Visitor",
     bodyType: "male",
+    manner: "cheerful",
+    hair: ["hair.tousled", "#743A2A"],
     clothes: MECHANIC,
     place: { seat: "canteen/chair.cafe-17/1" },
     mate: "visitor-terrace-2",
@@ -149,6 +175,8 @@ const KEYSTONE: readonly Omit<StationPost, "planId">[] = [
     trade: "visitor",
     role: "Visitor",
     bodyType: "female",
+    manner: "dry",
+    hair: ["hair.short_bob", "#1F1B1E"],
     clothes: CIVILIAN_F,
     place: { seat: "canteen/chair.cafe-19/1" },
     mate: "visitor-terrace-1",
@@ -158,6 +186,8 @@ const KEYSTONE: readonly Omit<StationPost, "planId">[] = [
     trade: "visitor",
     role: "Visitor",
     bodyType: "male",
+    manner: "bored",
+    hair: ["hair.crop", "#8A8D93"],
     clothes: CIVILIAN,
     place: { seat: "arrivals/seat.row.3-1/2" },
   },

@@ -24,8 +24,8 @@ Math.random = () => {
   return ((dice ^ (dice >>> 13)) >>> 0) / 0x100000000;
 };
 /** The clock that everybody on a station shares goes with it. */
-const SHARED = Date.UTC(2026, 11, 24, 9);
-Date.now = () => SHARED + clock;
+let shared = Date.UTC(2026, 11, 24, 9);
+Date.now = () => shared + clock;
 window.requestAnimationFrame = (run) => waiting.push(run);
 function tick(ms: number) {
   clock += ms;
@@ -183,8 +183,17 @@ async function main() {
       {
         zoom = 1,
         deck = 2,
+        people = 1,
+        sharedMs,
         ...next
-      }: Moment & { zoom?: number; deck?: number },
+      }: Moment & {
+        zoom?: number;
+        deck?: number;
+        /** So many must be awake. */
+        people?: number;
+        /** The shared clock when it is calm, for talks that begin by it. */
+        sharedMs?: number;
+      },
       wallMs = 8000,
       calm = 60,
     ) {
@@ -194,8 +203,10 @@ async function main() {
       push();
       tick(0);
       zoomTo(zoom);
-      // Until the first of the people near by is awake, however slow it loads.
-      const awake = () => scene!.getMeshByName("station-person:lit");
+      // Until the people near by are awake, however slow it loads.
+      const awake = () =>
+        scene!.meshes.filter(({ name }) => name === "station-person:lit")
+          .length >= people;
       for (
         const from = wall();
         wall() - from < wallMs || (!awake() && wall() - from < 60_000);
@@ -204,6 +215,7 @@ async function main() {
         await breath();
       }
       dice = 1;
+      if (sharedMs !== undefined) shared = sharedMs - clock - calm * 33;
       for (let i = 0; i < calm; i++) tick(33);
     },
     shot: (next?: Shot) => (shot = next),
