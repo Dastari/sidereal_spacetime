@@ -17,6 +17,7 @@ import type { DressedShip } from "@sidereal/sim/ship-dresser";
 import {
   fittedObjectMatrix,
   authoredInteriorComponentPiece,
+  hasPlacedPilotChair,
   type TemplateObjectInstance,
 } from "./authored-template-objects";
 import { orbitalWalls } from "./orbital-walls";
@@ -319,6 +320,7 @@ export function orbitalDressing(
   }
 
   const anchors = boundaryAnchors(interior, tiles);
+  const placedChair = hasPlacedPilotChair(dressed);
   const rooms = doc.rooms.flatMap(({ id, type, rect, dressingSeed }) => {
     const salt = seed(id);
     const slots = anchors.get(id);
@@ -335,7 +337,7 @@ export function orbitalDressing(
           id
       )
         continue;
-      const model = authoredInteriorComponentPiece(component);
+      const model = authoredInteriorComponentPiece(component, placedChair);
       if (model) existing.add(model);
     }
 

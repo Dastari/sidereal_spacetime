@@ -330,9 +330,9 @@ function post(pen: Pen, wall: number, floor: number) {
     "frame",
     "secondary",
     "up",
-    [-2, 2],
-    [-2, 2],
-    // A hair higher than the rails that end in it.
+    // A hair wider than the walls and higher than the rails that end in it.
+    [-2.15, 2.15],
+    [-2.15, 2.15],
     [floor, wall + 0.2],
     { soft: EDGE, skip: "<", cut: 1 },
   );

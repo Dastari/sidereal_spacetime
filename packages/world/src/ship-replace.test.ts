@@ -31,7 +31,13 @@ import {
   FED_WREN_R8_PIN,
 } from "./prefab-ship-pins";
 import { clearConstructionCollisionCache } from "./construction-doors";
-import { planPrefabReplacement, replacePrefabShip } from "./ship-replace";
+import {
+  planPrefabReplacement,
+  replacedShipName,
+  replacePrefabShip,
+} from "./ship-replace";
+import { prefabById } from "@sidereal/content/prefabs";
+import { shipName } from "@sidereal/content/display-names";
 import { installFactionFleet } from "./faction-fleet";
 import {
   FEDERATION_FLEET_PINS,
@@ -369,6 +375,14 @@ test(
     const legacyPrivate = f.json(
       f.db.inventoryContainer.id.find("legacy-private-root"),
     );
+    // Another player who sees the ship: the new one drops their contacts until the next step.
+    f.db.spaceContacts.insert({
+      observerId: "unrelated-ship",
+      systemId: f.db.shipWorldMotion.shipId.find(shipId).systemId,
+      shipsJson: JSON.stringify([shipId]),
+      nearJson: "[]",
+      bodiesJson: "[]",
+    });
     const personal = f.json(f.db.inventoryItem.rows),
       actors = f.json(
         f.db.character.rows.filter((r: Row) => r.id !== characterId),
@@ -927,3 +941,19 @@ test(
     replacePrefabShip(f.ctx, dryRun(target));
   },
 );
+
+test("a replaced ship takes the name of its new design, unless its owner named it", () => {
+  const db = (named: boolean) =>
+      ({
+        editReceipt: { iter: () => (named ? [{ shipId: "s" }] : []) },
+      }) as never,
+    next = (name: string, named = false) =>
+      replacedShipName(db(named), { id: "s", name }, "au.s.lumen-plan");
+  const lumen = shipName(prefabById("au.s.lumen-plan")!);
+  expect(lumen).not.toBe("Lumen");
+  // The names of the old design, before and after the renaming (#899).
+  expect(next("Wren")).toBe(lumen);
+  expect(next("Teal")).toBe(lumen);
+  expect(next("Teal", true)).toBe("Teal");
+  expect(next("Second Chance")).toBe("Second Chance");
+});

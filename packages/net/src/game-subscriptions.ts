@@ -137,6 +137,8 @@ export const GAME_VIEW_KEYS = [
   "visibleStationShops",
   "visibleShopShelves",
   "ownResaleOffers",
+  "visibleStationPurse",
+  "visibleStationDeliveries",
   "ownStationFreight",
   "ownContrabandOffers",
   "ownLawCase",

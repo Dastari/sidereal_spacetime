@@ -48,7 +48,11 @@ import {
 } from "./ship-power";
 import { recordFlightConsumption } from "./construction-flight-consumption";
 import { devicesOf, settleShip, tanksOf } from "./ship-running";
-import { ownShipSwitches, setShipDeviceEnabled } from "./ship-switches";
+import {
+  ownShipSwitches,
+  setShipDeviceEnabled,
+  setShipEngineEnabled,
+} from "./ship-switches";
 import { compileDirtyFlights } from "./construction-flight-compilation";
 import { readConstructionFlightInput } from "./construction-flight-input";
 const OWNER = Identity.fromString("1".repeat(64)),
@@ -1277,6 +1281,63 @@ test("a drive isolator removes actual IFCS authority without consuming fuel or r
   f.tick();
   expect(availability()).toBeGreaterThan(0);
   expect(f.fuel()).toEqual(fuel);
+});
+test("ship systems turns any engine off from anywhere aboard, and only for the owner or the pilot", () => {
+  const f = physicalSwitchFixture();
+  const set = (mountId: string, enabled: boolean, ctx = f.ctx) =>
+    setShipEngineEnabled(ctx, { shipId: "ship", mountId, enabled });
+  const plan = () => {
+    f.tick();
+    f.tick();
+    compileDirtyFlights(f.db, () => readConstructionFlightInput(f.ctx, "ship"));
+    const row = f.db.constructionFlightCompiled.shipId.find("ship");
+    expect(row.status).toBe("ready");
+    const actuators: { id: string; availability: number }[] = JSON.parse(
+      row.actuatorsJson,
+    );
+    return {
+      ...JSON.parse(row.envelopeJson),
+      off: actuators.filter((a) => a.availability === 0).map((a) => a.id),
+    };
+  };
+  // Out of reach of every panel.
+  f.stand(0, -1);
+  const all = plan(),
+    demandW = currentShipPower(f.ctx, "ship")!.demandW;
+  expect(all.off).toEqual([]);
+
+  set("main-c", false);
+  set("main-c", false);
+  set("rcs-bow-p", false);
+  const some = plan();
+  expect(some.off.length).toBeGreaterThan(2);
+  expect(
+    some.off.every((id: string) => /^mount-(main-c|rcs-bow-p)/.test(id)),
+  ).toBe(true);
+  expect(some.forward).toBeGreaterThan(0);
+  expect(some.forward).toBeLessThan(all.forward);
+  expect(currentShipPower(f.ctx, "ship")!.demandW).toBeLessThan(demandW);
+  // The same switch as the one on the panel.
+  expect(
+    ownShipSwitches(f.ctx).find((s) => s.mountId === "main-c"),
+  ).toMatchObject({ enabled: false, revision: 1n });
+
+  for (const id of ["reactor", "battery", "none"])
+    expect(() => set(id, false)).toThrow("not on this ship");
+  expect(() => set("main-c", true, { ...f.ctx, sender: GUEST })).toThrow();
+  const pilot = f.db.character.id.find("pilot");
+  f.db.character.id.update({ ...pilot, shipId: "other" });
+  expect(() => set("main-c", true)).toThrow("not aboard");
+  f.db.character.id.update(pilot);
+  // Aboard, but neither its owner nor at the helm.
+  const access = f.db.gameShipAccess.rows.pop();
+  expect(() => set("main-c", true)).toThrow("Only the owner or the pilot");
+  f.db.gameShipAccess.insert(access);
+
+  for (const id of ["main-p", "main-s"]) set(id, false);
+  expect(plan().forward).toBeLessThan(some.forward);
+  for (const id of ["main-p", "main-c", "main-s", "rcs-bow-p"]) set(id, true);
+  expect(plan()).toEqual(all);
 });
 test("switches check current owner, UUID, seating, health, range and partitions", () => {
   const f = physicalSwitchFixture();
