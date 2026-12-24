@@ -3257,7 +3257,7 @@
       "deck": 2,
       "room": "wharf",
       "kind": "kiosk-shop",
-      "at": [151, 134],
+      "at": [180, 133.8],
       "rotationDeg": 0
     },
     {
@@ -3297,30 +3297,12 @@
       "rotationDeg": 0
     },
     {
-      "id": "kiosk-shop-7",
-      "wing": "main",
-      "deck": 2,
-      "room": "promw",
-      "kind": "kiosk-shop",
-      "at": [97, 80],
-      "rotationDeg": 0
-    },
-    {
-      "id": "kiosk-shop-8",
-      "wing": "main",
-      "deck": 2,
-      "room": "row",
-      "kind": "kiosk-shop",
-      "at": [168.5, 79.2],
-      "rotationDeg": 0
-    },
-    {
       "id": "kiosk-shop-9",
       "wing": "main",
       "deck": 2,
       "room": "lobby",
       "kind": "kiosk-shop",
-      "at": [140, 57],
+      "at": [143.4, 58.2],
       "rotationDeg": 0
     },
     {

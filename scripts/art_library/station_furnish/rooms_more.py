@@ -18,6 +18,10 @@ def wharf():
     for x in (15.0, 62.3, 76.2, 106.0, 118.0):
         r.put("bench.2", x, 1.0, 180)
         r.hedge(x + 2.2, 0.9)
+    # Seats by the kiosks (#923).
+    r.put("bench.2", 142.2, 6.4, 90)
+    r.green(142.2, 8.2, "plant.fern")
+    r.wall("n", 148.6, ["bench.2", "bench.2"])
     r.put("trolley", 63.2, 4.3, 15)
     r.put("crate.m", 63.0, 4.25, 15, "cargo:amber", 0.315)
     r.person("crew.a", 70.4, 4.6, 40)
@@ -284,6 +288,9 @@ def hall():
     r.put("chair.desk", 20.5, 38.2, 0)
     r.wall("n", 10.0, ["slats.2", "chart.orbit", "slats.2", "chart.orbit", "slats.2", "chart.orbit", "slats.2"])
     r.wall("w", 26.8, ["vend.drink", "vend.snack"])
+    # A place to sit by the brew kiosk (#923).
+    for x in (30.6, 39.4):
+        r.cafe(x, 34.6)
     for s in r.wall("w", 30.0, ["shelf"] * 6):
         r.store(s, *BOX)
     for s in r.wall("e", 4.0, ["shelf"] * 6):
@@ -333,7 +340,7 @@ def refit():
 def lobby():
     r = Room("lobby", window=(8, 0, 36, 8))
     r.wall("n", 8.0, ["bench.2", "bench.2", 0.3, "vend.drink", "vend.snack", 0.3, "bench.2", "bench.2", 0.3, "bin.sort"])
-    r.wall("n", 41.4, ["locker.row.2"] * 4 + [0.4, "bench.2", "bench.2", 0.4, "vend.drink"])
+    r.wall("n", 41.4, ["bench.2", "bench.2", 0.4] + ["locker.row.2"] * 4 + [0.4, "vend.drink"])
     r.wall("s", 10.0, ["slats.2", "chart.orbit", "slats.2", 0.6, "locker.row.2", "locker.row.2"])
     run = r.along(["hero.end.l", "hero.mid.2", "hero.end.r"], 19.8, 2.2)
     r.on(run[1], "top.1", "top.monitor", 180)

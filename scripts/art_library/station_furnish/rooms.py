@@ -455,7 +455,9 @@ def atrium():
     r.tree(25.6, 2.6)
     r.tree(8.6, 35.6)
     r.wall("n", 1.2, ["bin.sort", 0.3, "rack.news"])
-    r.wall("e", 7.0, ["vend.drink", "vend.snack", 0.3, "bench.2", "bench.2"])
+    # The two kiosks have seats, and no machines that sell the same beside them (#923).
+    r.wall("e", 7.0, ["bench.2", "bench.2", 0.3, "bench.2"])
+    r.wall("n", 7.7, ["bench.2"])
     r.person("crew.a", 14.6, 16.4, 200)
     r.person("crew.c", 15.5, 16.0, 60)
     return r
