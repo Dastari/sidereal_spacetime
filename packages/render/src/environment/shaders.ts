@@ -17,12 +17,12 @@ void main(){vLocal=position;gl_Position=viewProjection*world*vec4(position,1.);
 ${backgroundDepth}
 }
 `;
-const noise = /* glsl */ `
+export const noise = /* glsl */ `
 float hash31(vec3 p){p=fract(p*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
 float noise3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(hash31(i),hash31(i+vec3(1,0,0)),f.x),mix(hash31(i+vec3(0,1,0)),hash31(i+vec3(1,1,0)),f.x),f.y),mix(mix(hash31(i+vec3(0,0,1)),hash31(i+vec3(1,0,1)),f.x),mix(hash31(i+vec3(0,1,1)),hash31(i+vec3(1,1,1)),f.x),f.y),f.z);}
 float fbm(vec3 p){float f=0.,a=.5;for(int i=0;i<5;i++){f+=a*noise3(p);p=p*2.03+vec3(7.2,3.7,1.4);a*=.5;}return f;}
 `;
-const skyPlates = /* glsl */ `
+export const skyPlates = /* glsl */ `
 precision highp float;varying vec3 vLocal;
 uniform sampler2D nebula;uniform sampler2D nebula2;uniform vec3 tint2;uniform float gasStrength;uniform vec3 tint;
 // Returns the plate UV (xy) and its seam/pole weight (z). Sampling stays at the call site:
@@ -36,10 +36,8 @@ vec3 skyPlate(vec3 p,vec3 core){
  float poles=smoothstep(0.,.15,uv.y)*smoothstep(0.,.15,1.-uv.y);
  return vec3(clamp(uv,vec2(.001),vec2(.999)),seam*poles);
 }
-void main(){
+vec3 skyPictures(vec3 p){
  // Both art projections are fixed world directions, never camera-relative plates.
- vec3 direction=normalize(vLocal);
- vec3 p=direction;
  vec3 rpgPlate=skyPlate(p,normalize(vec3(.74,-.58,.355)));
  vec3 downPlate=skyPlate(p,normalize(vec3(-.20,-.96,-.18)));
  vec4 rpg=vec4(texture2D(nebula,rpgPlate.xy).rgb,rpgPlate.z);
@@ -48,9 +46,15 @@ void main(){
  vec4 rpg2=vec4(texture2D(nebula2,rpgPlate.xy).rgb,rpgPlate.z);
  vec4 downward2=vec4(texture2D(nebula2,downPlate.xy).rgb,downPlate.z);
  vec3 image2=mix(rpg2.rgb*rpg2.a,downward2.rgb*downward2.a,smoothstep(.78,.97,-p.y));
+ return (image*tint+image2*tint2)*.65;
+}
+`;
+const skyMain = /* glsl */ `
+void main(){
+ vec3 p=normalize(vLocal);
 `;
 const skyOutput = /* glsl */ `
- vec3 color=vec3(.005,.008,.028)+gas*gasStrength+(image*tint+image2*tint2)*.65;
+ vec3 color=vec3(.005,.008,.028)+gas*gasStrength+skyPictures(p);
  gl_FragColor=vec4(color,1.);
 }
 `;
@@ -67,6 +71,7 @@ precision highp float;
 uniform float seed;
 ${noise}
 ${skyPlates}
+${skyMain}
 ${skyGas}
 ${skyOutput}`;
 export const skyGasFragment = /* glsl */ `
@@ -81,7 +86,8 @@ export const skyCubeFragment = /* glsl */ `
 precision highp float;
 uniform samplerCube skyCube;
 ${skyPlates}
- vec3 gas=textureCube(skyCube,direction).rgb;
+${skyMain}
+ vec3 gas=textureCube(skyCube,p).rgb;
 ${skyOutput}`;
 export const planetFragment = /* glsl */ `
 precision highp float; varying vec3 vLocal;varying vec3 vNormal;varying vec3 vWorld;

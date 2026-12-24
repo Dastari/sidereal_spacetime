@@ -1,6 +1,7 @@
 /** Where roofs are taken: by the codes of berths and airlocks, the numbers of the
  * hangars, the name of the station, and what is mounted there. */
 import type { StationPlan, StationPoint } from "@sidereal/content/station-plan";
+import { gateLookOfPlan } from "@sidereal/content/jump-gates";
 import { stationServicesOf } from "@sidereal/content/station-services";
 import { stationToWing, wingToStation } from "@sidereal/sim/station-structure";
 import { stationRoofPrints } from "@sidereal/sim/station-wall-signs";
@@ -100,7 +101,15 @@ export const stationPrintsBesideCodes = (plan: StationPlan) =>
   );
 
 export function stationRoofFields(plan: StationPlan): StationRoofField[] {
+  // A jump gate brings its own machines (jump-gate/index.ts).
+  const gate = gateLookOfPlan(plan.id);
   return [
+    ...(gate?.roofs ?? []).map(({ room, at, size: [width, depth] }) => ({
+      room,
+      at,
+      width,
+      depth,
+    })),
     ...codeFields(plan),
     ...stationPrintsBesideCodes(plan).map((print) => {
       const { kind, room, at, width, cap } = print;

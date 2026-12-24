@@ -22,6 +22,8 @@ import {
 } from "spacetimedb/server";
 import {
   prefabMountArcs,
+  sideGunArc,
+  volumeGeometry,
   type PrefabMountArc,
 } from "@sidereal/content/ship-prefab";
 import {
@@ -193,7 +195,14 @@ function deriveArmament(
   const installed = (id: string) => fittings.get(id);
   // The tile supplies geometry. A replacement must fit that actual tile and
   // uses its own arc, slew rate and range, never the original weapon's.
-  const arcs = prefabMountArcs(doc, catalog).map((arc) => {
+  const geoms = doc.volumes.map(volumeGeometry);
+  const roof = prefabMountArcs(doc, catalog).filter((arc) => arc.tile);
+  // The gun that is fitted counts, not the part the design came with.
+  const sides = doc.mounts.flatMap((m) => {
+    const id = slots.has(m.id) ? installed(m.id)?.id : m.component;
+    return sideGunArc(doc, m, id ? catalog.get(id) : undefined, geoms) ?? [];
+  });
+  const arcs = roof.map((arc) => {
     const slot = slots.get(arc.mount);
     if (!slot)
       return {
@@ -224,7 +233,14 @@ function deriveArmament(
       rangeM: spec.rangeM ?? 0,
     };
   });
-  return { shipId, doc, mounts: doc.mounts, definitions, arcs, installed };
+  return {
+    shipId,
+    doc,
+    mounts: doc.mounts,
+    definitions,
+    arcs: [...arcs, ...sides],
+    installed,
+  };
 }
 
 export function loadRig(ctx: Context, shipId: string) {
@@ -759,7 +775,7 @@ function manualFire(
   const rig = loadRig(ctx, shipId);
   if (!rig) throw new SenderError("Mount unavailable");
   const arc = rig.arcs.find((a) => a.mount === mountId);
-  if (!arc) throw new SenderError("Unknown roof mount");
+  if (!arc) throw new SenderError("Unknown gun mount");
   const state = readState(ctx, shipId);
   let solution: ReturnType<typeof missileSolution>;
   if (missile) {

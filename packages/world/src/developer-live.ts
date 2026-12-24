@@ -398,6 +398,11 @@ const shipDesigns = () =>
     ...prefabShipSpawners().map(({ prefabId }) => prefabId),
     ...WATCH_SHIPS.map(({ id }) => id),
   ].flatMap((id) => prefabById(id) ?? []);
+/** Two designs can share a name, such as an old and a new Wren. */
+const sharesName = (id: string, name: string) =>
+  shipDesigns().some((p) => p.name === name && p.id !== id);
+const designName = ({ id, name }: { id: string; name: string }) =>
+  sharesName(id, name) ? `${name} (${id})` : name;
 function shipDesign(design: string) {
   return (
     shipDesigns().find(({ id }) => id === design) ??
@@ -454,9 +459,9 @@ function changeShipDesign(w: Work, id: string, design: string): Effect {
   if (template.snapshot.sha256 === instance.blueprintSha256)
     fail(`${name} already has this design`);
   w.basis.push(shipBasis(db, id), design);
-  const old = shipPrefabBinding(db, id)?.doc.name;
+  const old = shipPrefabBinding(db, id)?.doc;
   w.lines.push(
-    `${name} changes ${old ? `from ${old} ` : ""}to ${prefab.name}. It keeps its name and place`,
+    `${name} changes ${old ? `from ${designName(old)} ` : ""}to ${designName(prefab)}. It keeps its name and place`,
   );
   let stored = 0;
   if (captain) {
@@ -1212,7 +1217,7 @@ export function developerDesigns(ctx: Context): string {
     ship: shipDesigns().map((p) => ({
       id: p.id,
       name: p.name.slice(0, VESSEL_NAME_MOST),
-      detail: `${p.role} · size ${p.sizeClass}`,
+      detail: `${p.role} · size ${p.sizeClass}${sharesName(p.id, p.name) ? ` · ${p.id}` : ""}`,
     })),
     station: stationDesigns().map(({ id, name, plan }) => ({
       ...{ id, name },

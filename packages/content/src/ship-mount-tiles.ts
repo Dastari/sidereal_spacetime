@@ -1,7 +1,8 @@
 /**
  * Roof mount tiles (owner decision 2026-09-29, wiki `Decisions/2026-09-29 Sensors Mounts and
  * Starter Handling` items 3-4): every ship weapon and sensor mounts on the ROOF through a special
- * roof tile. Engines are the only side/aft-mounted equipment.
+ * roof tile. Engines are the only side/aft-mounted equipment, with one exception (#940): side guns,
+ * which bring their own mount and stand on whole tiles of a straight hull face.
  *
  * - FIXED directional mounts carry full-size items along a fixed boresight with a narrow cone.
  * - TURRET mounts rotate, but carry one size smaller: a size-2 (LG) turret holds one size-1 (MD)
@@ -71,6 +72,20 @@ export function mountTileAccepts(
 
 export const mountTileRequired = (category: string): boolean =>
   G.mountTiles.families.includes(category);
+
+/** A gun for the side of a hull: side cannons and torpedo launchers. */
+export const isSideGun = (item: {
+  category: string;
+  attach: readonly string[];
+}): boolean => item.category === "weapon" && !item.attach.includes("top");
+
+/** From the hull to the axis that a side gun turns on, metres. */
+export const sideGunAxisM = (size: MountSizeId): number =>
+  0.45 * G.mountSizes[size].cells;
+
+/** From the hull to the end of the barrels, metres. */
+export const sideGunLengthM = (size: MountSizeId): number =>
+  2.15 * G.mountSizes[size].cells;
 
 export const mountTileHeightTexels = (kind: MountTileKind): number =>
   G.mountTiles.heightTexels[kind];

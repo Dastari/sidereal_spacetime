@@ -580,6 +580,8 @@ export interface RemoteShipExteriorsOptions {
   viewDependentDetail?: boolean;
   onError?: (error: unknown) => void;
   /** Every ship is about to go: the viewer's place in the world is a new one. */
+  /** Ships nobody can see now: they are in the light of a jump gate. */
+  hidden?: (shipId: string) => boolean;
   onLeave?: () => void;
 }
 
@@ -1092,7 +1094,7 @@ export function createRemoteShipExteriors(
           flight.sample(displayed, nowMs, nearby ? origin.formationMs : 0);
           sample = displayed;
         } else entry.flight = undefined;
-        entry.root.setEnabled(id !== local);
+        entry.root.setEnabled(id !== local && !options.hidden?.(id));
         // A coupled hull and the sleeve share one rigid frame. Independent
         // remote interpolation leaves a gap during motion and camera catch-up.
         const mate = origin.coupled?.get(id);
