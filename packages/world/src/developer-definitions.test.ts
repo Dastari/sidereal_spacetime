@@ -254,13 +254,15 @@ describe("what differs", () => {
   });
 });
 
-describe("authored dialogues and reactions", () => {
+describe("authored dialogues, quests, and reactions", () => {
   test("require their own grants and expose authored defaults through draft and publish", () => {
     expect(() => list("dialogue", player)).toThrow(/grant required/);
+    expect(() => list("quest", player)).toThrow(/grant required/);
     expect(() => list("behaviour", player)).toThrow(/grant required/);
     expect(() => list("dialogue")).toThrow(/grant required/);
+    expect(() => list("quest")).toThrow(/grant required/);
 
-    for (const kind of ["dialogue", "behaviour"])
+    for (const kind of ["dialogue", "quest", "behaviour"])
       for (const c of ["definition.write", "definition.publish"])
         grant(admin, kind, c);
 
@@ -270,10 +272,64 @@ describe("authored dialogues and reactions", () => {
     expect(general).toMatchObject({ revision: "0", latest: 0, current: 0 });
     expect(general.published).toBeDefined();
 
+    const questRows = list("quest");
+    const checkQuest = questRows.find((r) => r.id === "quest-system-check")!;
+    expect(checkQuest).toMatchObject({ revision: "0", latest: 0, current: 0 });
+    expect(checkQuest.published).toBeDefined();
+
     const reactionRows = list("behaviour");
     const raised = reactionRows.find((r) => r.id === "raised-weapon")!;
     expect(raised).toMatchObject({ revision: "0", latest: 0, current: 0 });
     expect(raised.published).toBeDefined();
+
+    // Save a draft and publish revision 1 of a quest.
+    const nextQuest = {
+      ...(JSON.parse(checkQuest.published!) as Record<string, unknown>),
+      about: "Updated quest in Stories room",
+    };
+    run(admin, (ctx) =>
+      worldModule.saveDefinitionDraft(ctx, {
+        kind: "quest",
+        definitionId: "quest-system-check",
+        payloadJson: JSON.stringify(nextQuest),
+        expectedRevision: 0n,
+        operationId: op(),
+      }),
+    );
+    const draftedQuest = list("quest").find(
+      (r) => r.id === "quest-system-check",
+    )!;
+    expect(draftedQuest.draft).toBeDefined();
+    run(admin, (ctx) =>
+      worldModule.publishDefinition(ctx, {
+        kind: "quest",
+        definitionId: "quest-system-check",
+        expectedRevision: 1n,
+        expectedDraftSha256: draftedQuest.draftSha256!,
+        operationId: op(),
+      }),
+    );
+    expect(
+      detail("quest", "quest-system-check").past.map((p) => p.revision),
+    ).toEqual([1, 0]);
+
+    // Repeatable quest money-loop guard is enforced when saving a draft.
+    const loopQuest = {
+      ...(JSON.parse(checkQuest.published!) as Record<string, unknown>),
+      repeatMinutes: 10,
+      reward: { credits: 5000 },
+    };
+    expect(() =>
+      run(admin, (ctx) =>
+        worldModule.saveDefinitionDraft(ctx, {
+          kind: "quest",
+          definitionId: "quest-system-check",
+          payloadJson: JSON.stringify(loopQuest),
+          expectedRevision: 2n,
+          operationId: op(),
+        }),
+      ),
+    ).toThrow(/credits per hour/);
 
     // Save a draft and publish revision 1 of a dialogue.
     const nextPayload = {

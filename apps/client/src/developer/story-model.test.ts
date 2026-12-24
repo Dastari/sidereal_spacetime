@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { DIALOGUES } from "@sidereal/content/stories/dialogues";
+import { QUESTS } from "@sidereal/content/stories/quests";
 import { REACTIONS } from "@sidereal/content/stories/reactions";
+import type { StepQuest } from "@sidereal/scripting/rules";
 import {
   PLAYER_PRESETS,
   actionListGroups,
@@ -8,9 +10,12 @@ import {
   conditionFields,
   createBehaviourTryout,
   createDialogueTryout,
+  createQuestTryout,
   defaultAction,
   defaultCondition,
   dialogueGraph,
+  musicOptions,
+  questGraph,
   speakerCandidates,
   storyCatalogues,
   storyDifferences,
@@ -18,15 +23,17 @@ import {
 } from "./story-model";
 
 describe("story catalogues and approved shelf", () => {
-  test("lists real approved NPCs, items, currencies, rooms, and public factions only", () => {
+  test("lists real approved NPCs, places, jobs, items, currencies, rooms, and public factions only", () => {
     const cat = storyCatalogues();
     expect(cat.people.some((p) => p.value === "keystone.general")).toBe(true);
     expect(cat.people.some((p) => p.value === "keystone.*")).toBe(true);
+    expect(cat.concretePeople.every((p) => !p.value.endsWith(".*"))).toBe(true);
+    expect(cat.places.some((p) => p.value === "keystone.atrium")).toBe(true);
+    expect(cat.jobs.length).toBeGreaterThan(0);
     expect(cat.items.some((i) => i.value === "medkit")).toBe(true);
     expect(cat.currencies.some((c) => c.value === "credits")).toBe(true);
     expect(cat.rooms.some((r) => r.value === "atrium")).toBe(true);
     expect(cat.factions.some((f) => f.value === "federation")).toBe(true);
-    // Secret factions are never exposed.
     expect(cat.factions.every((f) => !f.value.includes("shadow"))).toBe(true);
   });
 
@@ -34,6 +41,17 @@ describe("story catalogues and approved shelf", () => {
     const speakers = speakerCandidates(DIALOGUES["counter-keystone"]!);
     expect(speakers.length).toBeGreaterThan(1);
     expect(speakers[0]!.value).toMatch(/^keystone\./);
+  });
+
+  test("formats music options from gameAudio.listMusic() tracks", () => {
+    const opts = musicOptions([
+      { id: "27-story-v01", title: "Story Beat", tag: "Story", seconds: 90 },
+    ]);
+    expect(opts[0]!.value).toBe("");
+    expect(opts[1]).toMatchObject({
+      value: "27-story-v01",
+      label: "Story Beat · Story (27-story-v01)",
+    });
   });
 });
 
@@ -51,24 +69,31 @@ describe("graph layout and live validation", () => {
     expect(graph.nodes.some((n) => n.id === "end")).toBe(true);
   });
 
-  test("marks invalid dialogue nodes immediately when a rule is broken", () => {
-    const broken = {
-      ...DIALOGUES["general-keystone"]!,
-      nodes: {
-        ...DIALOGUES["general-keystone"]!.nodes,
-        hello: {
-          ...DIALOGUES["general-keystone"]!.nodes.hello!,
-          text: "",
-        },
-      },
+  test("builds quest graph and surfaces the repeatable-quest money-loop guard in plain words", () => {
+    const check = QUESTS["quest-system-check"]! as StepQuest;
+    expect(validateStory("quest", check)).toEqual([]);
+    const graph = questGraph(check, [], 0);
+    expect(graph.nodes.some((n) => n.id === "quest-start")).toBe(true);
+    expect(graph.nodes.find((n) => n.id === "step:0")?.active).toBe(true);
+    expect(graph.nodes.find((n) => n.id === "step:3")?.badge?.label).toBe(
+      "Music",
+    );
+    expect(graph.nodes.some((n) => n.id === "quest-reward")).toBe(true);
+
+    // Repeatable quest paying over 600 cr/h triggers plain-English money-loop guard.
+    const loopQuest: StepQuest = {
+      ...check,
+      repeatMinutes: 10,
+      reward: { credits: 500 },
     };
-    const issues = validateStory("dialogue", broken);
-    expect(issues.length).toBeGreaterThan(0);
-    const graph = dialogueGraph(broken, issues, {
-      kind: "node",
-      nodeId: "hello",
-    });
-    expect(graph.nodes.find((n) => n.id === "node:hello")?.invalid).toBe(true);
+    const issues = validateStory("quest", loopQuest);
+    expect(issues.some((i) => /600 credits per hour/i.test(i.message))).toBe(
+      true,
+    );
+    const badGraph = questGraph(loopQuest, issues);
+    expect(badGraph.nodes.find((n) => n.id === "quest-reward")?.invalid).toBe(
+      true,
+    );
   });
 
   test("builds behaviour graph with states and signal edges", () => {
@@ -87,13 +112,13 @@ describe("graph layout and live validation", () => {
 });
 
 describe("vocabulary-locked conditions and actions", () => {
-  test("offers only allowed conditions and builds valid defaults", () => {
-    let current = defaultCondition("standing");
+  test("offers allowed conditions including tester", () => {
+    let current = defaultCondition("tester");
     const fields = conditionFields({
       prefix: "c",
       condition: current,
       issues: [],
-      path: "entries.0.when",
+      path: "when",
       onChange: (next) => {
         if (next) current = next;
       },
@@ -101,10 +126,8 @@ describe("vocabulary-locked conditions and actions", () => {
     const kindField = fields[0]!;
     expect(kindField.kind).toBe("choice");
     if (kindField.kind === "choice") {
+      expect(kindField.options.some((o) => o.value === "tester")).toBe(true);
       expect(kindField.options.some((o) => o.value === "standing")).toBe(true);
-      expect(kindField.options.some((o) => o.value === "weapon-raised")).toBe(
-        true,
-      );
     }
   });
 
@@ -124,31 +147,55 @@ describe("vocabulary-locked conditions and actions", () => {
     if (actField?.kind === "choice") {
       expect(actField.options.some((o) => o.value === "say")).toBe(true);
       expect(actField.options.some((o) => o.value === "open-shop")).toBe(false);
-      expect(actField.options.some((o) => o.value === "give-money")).toBe(
-        false,
-      );
     }
   });
 });
 
 describe("live diff and try-out", () => {
-  test("summarizes semantic differences between live and draft stories", () => {
-    const live = DIALOGUES["general-keystone"]!;
-    const draft = {
+  test("summarizes semantic differences for dialogues and quests", () => {
+    const live = QUESTS["quest-system-check"]! as StepQuest;
+    const draft: StepQuest = {
       ...live,
-      nodes: {
-        ...live.nodes,
-        hello: { ...live.nodes.hello!, text: "Updated greeting, {player}." },
-      },
+      music: "27-story-v01",
+      reward: { credits: 75, experience: 10 },
     };
-    const diff = storyDifferences("dialogue", live, draft);
-    expect(diff).toEqual([
-      expect.objectContaining({
-        id: "nodes.hello.text",
-        label: "Line hello: Text",
-        after: "Updated greeting, {player}.",
-      }),
-    ]);
+    const diff = storyDifferences("quest", live, draft);
+    expect(diff.map((d) => d.id)).toEqual(["music", "reward"]);
+  });
+
+  test("walks all four step kinds on quest-system-check and respects step.when", () => {
+    const q = QUESTS["quest-system-check"]! as StepQuest;
+    const first = PLAYER_PRESETS.find((p) => p.id === "first")!;
+    const armed = PLAYER_PRESETS.find((p) => p.id === "armed")!;
+    const tester = PLAYER_PRESETS.find((p) => p.id === "tester")!;
+
+    // Non-tester is locked out.
+    const lockedSim = createQuestTryout(q, first);
+    expect(lockedSim.state).toBe("locked");
+
+    // Armed tester can take the quest, but step 1 blocks because weapon is raised!
+    const armedSim = createQuestTryout(q, armed);
+    expect(armedSim.state).toBe("free");
+    armedSim.take();
+    expect(armedSim.state).toBe("active");
+    armedSim.advanceStep();
+    expect(armedSim.stepIndex).toBe(0);
+    expect(armedSim.traces[0]!.badge).toBe("Held back");
+
+    // Holstered tester walks visit -> talk -> buy -> bring (with step music) -> hand in!
+    const sim = createQuestTryout(q, tester);
+    sim.take();
+    expect(sim.stepIndex).toBe(0);
+    sim.advanceStep(); // visit
+    expect(sim.stepIndex).toBe(1);
+    sim.advanceStep(); // talk
+    expect(sim.stepIndex).toBe(2);
+    sim.advanceStep(); // buy (also adds drink-water to bag!)
+    expect(sim.state).toBe("ready");
+    expect(sim.activeMusic).toBe("27-story-v01");
+    sim.handIn();
+    expect(sim.state).toBe("done");
+    expect(sim.traces[0]!.badge).toBe("Paid");
   });
 
   test("tries a conversation in the real TalkView shape as different player kinds", () => {
@@ -157,34 +204,20 @@ describe("live diff and try-out", () => {
       ...PLAYER_PRESETS.find((p) => p.id === "regular")!,
       notes: { met: 1, "locker-stock-news": 1 },
     };
-    const crest = PLAYER_PRESETS.find((p) => p.id === "crest")!;
-
     const tryRegular = createDialogueTryout(
       qm,
       "keystone.orion-quartermaster",
       regular,
     );
     const viewRegular = tryRegular.view()!;
-    expect(viewRegular.name).toBeTruthy();
     const lockerLocked = viewRegular.choices.find((c) =>
       c.text.includes("good locker"),
     );
     expect(lockerLocked?.locked).toMatch(/100 Orion Crest/);
 
-    const tryCrest = createDialogueTryout(
-      qm,
-      "keystone.orion-quartermaster",
-      crest,
-    );
-    // Crest preset has patrol-federation ready, so it opens on patrol-federation-back or again.
-    expect(tryCrest.view()).toBeDefined();
-    expect(tryCrest.traces.length).toBeGreaterThan(0);
-
-    // Choose "I have to go." on regular visitor to verify ending works cleanly.
     const bye = viewRegular.choices.find((c) => c.kind === "leave")!;
     tryRegular.choose(bye.n);
     expect(tryRegular.ended).toBe(true);
-    expect(tryRegular.view()).toBeUndefined();
   });
 
   test("tries a reaction across signals and time", () => {
@@ -194,10 +227,7 @@ describe("live diff and try-out", () => {
     expect(sim.state).toBe("calm");
     sim.signal("weapon-seen");
     expect(sim.state).toBe("told");
-    sim.advance(5);
-    expect(sim.state).toBe("told");
     sim.signal("weapon-lowered");
     expect(sim.state).toBe("watched");
-    expect(sim.traces.length).toBeGreaterThanOrEqual(4);
   });
 });

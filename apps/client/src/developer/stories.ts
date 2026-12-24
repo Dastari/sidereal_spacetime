@@ -1,7 +1,8 @@
 /**
  * The Stories room in developer mode (#876 item 9, backed by #879):
- * Conversations (`dialogue`) and Reactions (`behaviour`) with a clear placeholder for Quests.
- * Reuses the real content-definition draft/publish path and the real in-game TalkWindow for try-out.
+ * Conversations (`dialogue`), Quests (`quest`), and Reactions (`behaviour`).
+ * Reuses the real content-definition draft/publish path, `gameAudio.listMusic()`,
+ * and the real in-game TalkWindow for conversation try-out.
  */
 import {
   createDeveloperNameDialog,
@@ -26,7 +27,7 @@ import { npcProfile } from "@sidereal/content/npcs";
 import {
   SIGNALS,
   TALK_END,
-  type Action,
+  isJobQuest,
   type RuleIssue,
 } from "@sidereal/scripting/rules";
 import {
@@ -44,11 +45,13 @@ import type {
 } from "@sidereal/sim/developer-definitions";
 import { stableStringify } from "@sidereal/sim/layout-geometry";
 import type { DefinitionCalls } from "./definitions";
+import { gameAudioMusicPlayer, type DeveloperMusicPlayer } from "./music";
 import {
   CHOICE_KIND_OPTIONS,
   HINT_OPTIONS,
   MOOD_OPTIONS,
   PLAYER_PRESETS,
+  QUEST_STEP_KIND_OPTIONS,
   SIGNAL_OPTIONS,
   actionListGroups,
   autoLayoutBehaviour,
@@ -57,8 +60,12 @@ import {
   conditionFields,
   createBehaviourTryout,
   createDialogueTryout,
+  createQuestTryout,
+  defaultQuestStep,
   dialogueGraph,
+  musicOptions,
   parseSelectionId,
+  questGraph,
   selectionId,
   speakerCandidates,
   storyCatalogues,
@@ -73,9 +80,14 @@ import {
   type Hint,
   type Mood,
   type PlayerPreset,
+  type Quest,
+  type QuestReward,
+  type QuestStep,
   type SignalId,
+  type StepQuest,
   type StoryKind,
   type StorySelection,
+  type StoryValue,
 } from "./story-model";
 
 type Ui = Parameters<typeof createDeveloperReview>[0];
@@ -101,13 +113,15 @@ export interface StoriesHost {
   ) => void;
   /** Optional live rule traces from `adminRuleTraces` view when subscribed. */
   readonly traces?: () => readonly LiveRuleTrace[];
+  /** Optional audio provider; defaults to `gameAudioMusicPlayer()`. */
+  readonly music?: DeveloperMusicPlayer;
   readonly still?: () => boolean;
   readonly storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
 }
 
 const KEPT = "sidereal.developer.stories.v1",
   SAVE_MS = 900,
-  STORY_KINDS: readonly StoryKind[] = ["dialogue", "behaviour"];
+  STORY_KINDS: readonly StoryKind[] = ["dialogue", "quest", "behaviour"];
 
 const words = (error: unknown) =>
   (error instanceof Error ? error.message : String(error)).replace(
@@ -115,7 +129,7 @@ const words = (error: unknown) =>
     "",
   );
 const parseStory = (json: string | undefined) =>
-  json ? (JSON.parse(json) as Dialogue | Behaviour) : undefined;
+  json ? (JSON.parse(json) as StoryValue) : undefined;
 
 function formatMicrosTime(micros: bigint) {
   const ms = Number(micros / 1000n);
@@ -127,15 +141,16 @@ function formatMicrosTime(micros: bigint) {
 interface Work {
   readonly kind: StoryKind;
   readonly id: string;
-  value: Dialogue | Behaviour;
-  readonly before: { value: Dialogue | Behaviour; label: string }[];
-  readonly after: { value: Dialogue | Behaviour; label: string }[];
+  value: StoryValue;
+  readonly before: { value: StoryValue; label: string }[];
+  readonly after: { value: StoryValue; label: string }[];
 }
 
 export function createStoriesRoom(ui: Ui, host: StoriesHost) {
   const view = createDeveloperStories(ui, "developer-stories"),
     review = createDeveloperReview(ui, "developer-story-review"),
-    naming = createDeveloperNameDialog(ui, "developer-new-story");
+    naming = createDeveloperNameDialog(ui, "developer-new-story"),
+    music = host.music ?? gameAudioMusicPlayer();
 
   let kinds: readonly DefinitionKindRow[] = [],
     trouble = "",
@@ -143,7 +158,6 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
   const rows = new Map<StoryKind, readonly DefinitionRow[]>();
   let work: Work | undefined,
     detail: DefinitionDetail | undefined,
-    questNotice = false,
     selection: StorySelection = { kind: "story" },
     ruleIndex = 0,
     saving = false,
@@ -151,11 +165,29 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
     savedAt = 0,
     notSaved = "";
 
-  // Try-out state
+  // Try-out & music preview state
   let preset: PlayerPreset = PLAYER_PRESETS[0]!,
     speakerId = "",
+    previewTrack = "",
     dialogueTryout: ReturnType<typeof createDialogueTryout> | undefined,
+    questTryout: ReturnType<typeof createQuestTryout> | undefined,
     behaviourTryout: ReturnType<typeof createBehaviourTryout> | undefined;
+
+  const stopPreviewMusic = () => {
+    if (!previewTrack) return;
+    previewTrack = "";
+    music.stopMusic();
+  };
+  const togglePreviewMusic = (trackId: string) => {
+    if (!trackId) return;
+    if (previewTrack === trackId) {
+      stopPreviewMusic();
+    } else {
+      music.playMusic(trackId);
+      previewTrack = trackId;
+    }
+    ui.invalidate();
+  };
 
   const portrait = createTalkPortrait({
     look: () =>
@@ -200,14 +232,14 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
     kind && id ? rows.get(kind)?.find((r) => r.id === id) : undefined;
 
   // ------------------------------------------------------------ local draft cache
-  const kept = (): Record<string, Dialogue | Behaviour> => {
+  const kept = (): Record<string, StoryValue> => {
     try {
       return JSON.parse(host.storage?.getItem(KEPT) ?? "{}");
     } catch {
       return {};
     }
   };
-  const keep = (w: Work, value: Dialogue | Behaviour | undefined) => {
+  const keep = (w: Work, value: StoryValue | undefined) => {
     const all = kept(),
       key = `${w.kind}:${w.id}`;
     if (value) all[key] = value;
@@ -246,11 +278,14 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
       trouble = words(error);
     }
     await Promise.all(kinds.map((k) => load(k.kind as StoryKind)));
-    if (!work && !questNotice) {
-      const firstDialogue = rows.get("dialogue")?.[0];
-      const firstBehaviour = rows.get("behaviour")?.[0];
-      if (firstDialogue) selectStory("dialogue", firstDialogue.id);
-      else if (firstBehaviour) selectStory("behaviour", firstBehaviour.id);
+    if (!work) {
+      for (const kind of STORY_KINDS) {
+        const first = rows.get(kind)?.[0];
+        if (first) {
+          selectStory(kind, first.id);
+          break;
+        }
+      }
     }
     ui.invalidate();
   };
@@ -270,19 +305,16 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
 
   const stopTryout = () => {
     dialogueTryout = undefined;
+    questTryout = undefined;
     behaviourTryout = undefined;
+    stopPreviewMusic();
     portrait.dispose();
   };
 
-  const selectStory = (
-    kind: StoryKind,
-    id: string,
-    start?: Dialogue | Behaviour,
-  ) => {
+  const selectStory = (kind: StoryKind, id: string, start?: StoryValue) => {
     if (work?.kind === kind && work.id === id && !start) return;
     void saveNow();
     stopTryout();
-    questNotice = false;
     detail = undefined;
     notSaved = "";
     const row = rowOf(kind, id);
@@ -298,6 +330,8 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
         ? { kind: "node", nodeId: firstNode }
         : { kind: "story" };
       speakerId = speakerCandidates(work.value as Dialogue)[0]?.value ?? "";
+    } else if (work?.kind === "quest") {
+      selection = { kind: "story" };
     } else if (work?.kind === "behaviour") {
       const rx = work.value as Behaviour;
       selection = rx.states[rx.start]
@@ -360,14 +394,14 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
     clearTimeout(saveTimer);
     if (!closed) saveTimer = setTimeout(() => void saveNow(), SAVE_MS);
   };
-  const put = (value: Dialogue | Behaviour) => {
+  const put = (value: StoryValue) => {
     if (!work) return;
     work.value = value;
     keep(work, value);
     saveSoon();
     ui.invalidate();
   };
-  const change = (value: Dialogue | Behaviour, label: string) => {
+  const change = (value: StoryValue, label: string) => {
     if (!work || stableStringify(value) === stableStringify(work.value)) return;
     work.before.push({ value: work.value, label });
     work.after.length = 0;
@@ -428,7 +462,9 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
         ),
         w.kind === "dialogue"
           ? "New talks follow this revision; active talks finish cleanly on the revision they started with."
-          : "Stations follow this revision immediately on the next step.",
+          : w.kind === "quest"
+            ? "New quest accepts follow this revision; players already mid-quest finish the revision they started."
+            : "Stations follow this revision immediately on the next step.",
       ],
       warnings: [
         "A published revision cannot be edited, only followed by another.",
@@ -594,16 +630,25 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
       return ui.invalidate();
     }
     host.choose(
-      "Make a new conversation or reaction",
+      "Make a new conversation, quest, or reaction",
       writable.map((k) => ({
         id: `new-${k}`,
-        label: k === "dialogue" ? "New conversation" : "New reaction",
+        label:
+          k === "dialogue"
+            ? "New conversation"
+            : k === "quest"
+              ? "New quest"
+              : "New reaction",
         detail:
           k === "dialogue"
             ? "Lines, choices, conditions and actions"
-            : "States, signals, conditions and actions",
+            : k === "quest"
+              ? "Ordered steps, conditions, music and reward"
+              : "States, signals, conditions and actions",
         group: "Stories",
-        icon: iconPainter(k === "dialogue" ? "chat" : "siren"),
+        icon: iconPainter(
+          k === "dialogue" ? "chat" : k === "quest" ? "task-list" : "siren",
+        ),
         run: () => {
           naming_ = { kind: k, value: "" };
           naming.open();
@@ -685,7 +730,6 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
     if (!work || work.kind !== "dialogue") return;
     const d = work.value as Dialogue;
     const first = Object.keys(d.nodes)[0] ?? "hello";
-    // Keep the final unconditional fallback last.
     const insertAt = Math.max(0, d.entries.length - 1);
     const entries = [...d.entries];
     entries.splice(insertAt, 0, {
@@ -694,6 +738,35 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
     });
     change({ ...d, entries }, "Add opening");
     selection = { kind: "entry", index: insertAt };
+  };
+
+  // ------------------------------------------------------------ quest mutations
+  const addQuestStep = () => {
+    if (!work || work.kind !== "quest") return;
+    const q = work.value as Quest;
+    if (isJobQuest(q)) return;
+    const used = new Set(q.steps.map((s) => s.id));
+    let id = "step-1";
+    for (let n = 1; used.has(id); n++) id = `step-${n}`;
+    // Keep any existing `bring` step last as required by quest rules.
+    const bringIdx = q.steps.findIndex((s) => s.kind === "bring");
+    const insertAt = bringIdx >= 0 ? bringIdx : q.steps.length;
+    const nextSteps = [...q.steps];
+    nextSteps.splice(insertAt, 0, defaultQuestStep(id, "visit"));
+    change({ ...q, steps: nextSteps }, `Add step ${id}`);
+    selection = { kind: "step", index: insertAt };
+  };
+  const moveQuestStep = (index: number, delta: -1 | 1) => {
+    if (!work || work.kind !== "quest") return;
+    const q = work.value as Quest;
+    if (isJobQuest(q)) return;
+    const target = index + delta;
+    if (target < 0 || target >= q.steps.length) return;
+    const nextSteps = [...q.steps];
+    const [moved] = nextSteps.splice(index, 1);
+    nextSteps.splice(target, 0, moved!);
+    change({ ...q, steps: nextSteps }, `Reorder step ${moved!.id}`);
+    selection = { kind: "step", index: target };
   };
 
   // ------------------------------------------------------------ behaviour mutations
@@ -727,10 +800,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
         : b.start;
     const st = b.states[sid];
     if (!st) return;
-    const rule: BehaviourRule = {
-      on: SIGNALS[0].id,
-      go: b.start,
-    };
+    const rule: BehaviourRule = { on: SIGNALS[0].id, go: b.start };
     const next: Behaviour = {
       ...b,
       states: {
@@ -751,6 +821,12 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
     if (!candidates.some((c) => c.value === speakerId))
       speakerId = candidates[0]?.value ?? "";
     dialogueTryout = createDialogueTryout(d, speakerId, preset);
+    ui.invalidate();
+  };
+  const startQuestTryout = () => {
+    if (!work || work.kind !== "quest") return;
+    stopPreviewMusic();
+    questTryout = createQuestTryout(work.value as Quest, preset);
     ui.invalidate();
   };
   const startBehaviourTryout = () => {
@@ -805,6 +881,88 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
             label: "Restart",
             icon: "history" as const,
             press: startDialogueTryout,
+          },
+        ],
+        close: () => {
+          stopTryout();
+          ui.invalidate();
+        },
+      };
+    }
+    if (work.kind === "quest" && questTryout) {
+      const qt = questTryout;
+      const track = qt.activeMusic;
+      return {
+        title: `Quest: ${qt.state}`,
+        chips: PLAYER_PRESETS.map((p) => ({
+          id: p.id,
+          label: p.label,
+          selected: preset.id === p.id,
+          press: () => {
+            preset = p;
+            startQuestTryout();
+          },
+        })),
+        actions: [
+          ...(qt.state === "free" || qt.state === "locked"
+            ? [
+                {
+                  id: "take",
+                  label: "Start quest",
+                  icon: "task-list" as const,
+                  tone: "primary" as const,
+                  press: () => {
+                    qt.take();
+                    ui.invalidate();
+                  },
+                },
+              ]
+            : []),
+          ...(qt.state === "active"
+            ? [
+                {
+                  id: "step",
+                  label: "Do step",
+                  icon: "check" as const,
+                  tone: "success" as const,
+                  press: () => {
+                    qt.advanceStep();
+                    ui.invalidate();
+                  },
+                },
+              ]
+            : []),
+          ...(qt.state === "ready"
+            ? [
+                {
+                  id: "handin",
+                  label: "Hand in",
+                  icon: "gift" as const,
+                  tone: "warning" as const,
+                  press: () => {
+                    qt.handIn();
+                    ui.invalidate();
+                  },
+                },
+              ]
+            : []),
+          ...(track
+            ? [
+                {
+                  id: "music",
+                  label: previewTrack === track ? "Stop music" : "Play music",
+                  icon: (previewTrack === track ? "volume" : "music") as
+                    "volume" | "music",
+                  selected: previewTrack === track,
+                  press: () => togglePreviewMusic(track),
+                },
+              ]
+            : []),
+          {
+            id: "restart",
+            label: "Reset",
+            icon: "history" as const,
+            press: startQuestTryout,
           },
         ],
         close: () => {
@@ -869,6 +1027,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
       row = rowOf(),
       writable = may(w.kind, "definition.write"),
       cat = storyCatalogues(),
+      tracks = musicOptions(music.listMusic()),
       diff = differences(),
       drafted = !!row?.draft || unsaved(),
       blocker = publishBlocker(w.kind);
@@ -879,8 +1038,18 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
     const edit = writable ? change : undefined;
 
     let title = nameText(w.value.name || w.id),
-      detailText = w.kind === "dialogue" ? "Conversation" : "Reaction",
-      icon: StoryFormProps["icon"] = w.kind === "dialogue" ? "chat" : "siren",
+      detailText =
+        w.kind === "dialogue"
+          ? "Conversation"
+          : w.kind === "quest"
+            ? "Quest"
+            : "Reaction",
+      icon: StoryFormProps["icon"] =
+        w.kind === "dialogue"
+          ? "chat"
+          : w.kind === "quest"
+            ? "task-list"
+            : "siren",
       tools: ToolbarItem[] = [],
       groups: PropertyGroup[] = [];
 
@@ -1252,7 +1421,6 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
           }),
         ];
       } else {
-        // Conversation overview (name, about, off, approved speakers).
         const peopleFields: PropertyField[] = [
           {
             id: "story-people-count",
@@ -1342,6 +1510,644 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
             fields: peopleFields,
           },
         ];
+      }
+    } else if (w.kind === "quest") {
+      const q = w.value as Quest;
+      const musicTrackOpts = (current: string | undefined) =>
+        current && !tracks.some((t) => t.value === current)
+          ? [{ value: current, label: `${current} (unlisted)` }, ...tracks]
+          : tracks;
+
+      if (
+        !isJobQuest(q) &&
+        selection.kind === "step" &&
+        q.steps[selection.index]
+      ) {
+        const idx = selection.index,
+          st = q.steps[idx]!;
+        title = `Step ${idx + 1}: ${st.id}`;
+        detailText = `Step (${st.kind})`;
+        icon =
+          st.kind === "visit"
+            ? "map-pin"
+            : st.kind === "talk"
+              ? "chat"
+              : st.kind === "buy"
+                ? "store"
+                : "package";
+
+        const replaceStep = (nextStep: QuestStep, label: string) =>
+          edit?.(
+            { ...q, steps: q.steps.map((s, i) => (i === idx ? nextStep : s)) },
+            label,
+          );
+
+        tools = [
+          {
+            id: "quest-overview",
+            label: "Quest",
+            icon: iconPainter("task-list"),
+            text: true,
+            action: () => {
+              selection = { kind: "story" };
+              ui.invalidate();
+            },
+          },
+          ...(writable && idx > 0
+            ? [
+                {
+                  id: "step-up",
+                  label: "Move up",
+                  icon: iconPainter("arrow-up"),
+                  action: () => moveQuestStep(idx, -1),
+                },
+              ]
+            : []),
+          ...(writable && idx < q.steps.length - 1
+            ? [
+                {
+                  id: "step-down",
+                  label: "Move down",
+                  icon: iconPainter("arrow-down"),
+                  action: () => moveQuestStep(idx, 1),
+                },
+              ]
+            : []),
+          ...(st.music
+            ? [
+                {
+                  id: "step-music-play",
+                  label: previewTrack === st.music ? "Stop" : "Listen",
+                  icon: iconPainter(
+                    previewTrack === st.music ? "volume" : "music",
+                  ),
+                  text: true,
+                  action: () => togglePreviewMusic(st.music!),
+                },
+              ]
+            : []),
+          ...(writable && q.steps.length > 1
+            ? [
+                {
+                  id: "del-step",
+                  label: "Delete",
+                  icon: iconPainter("trash"),
+                  danger: true,
+                  action: () => {
+                    edit?.(
+                      { ...q, steps: q.steps.filter((_, i) => i !== idx) },
+                      `Remove step ${st.id}`,
+                    );
+                    selection = { kind: "story" };
+                  },
+                },
+              ]
+            : []),
+        ];
+
+        const targetFields: PropertyField[] =
+          st.kind === "visit"
+            ? [
+                {
+                  id: `step-${idx}-place`,
+                  label: "Place",
+                  kind: "choice",
+                  value: st.place,
+                  options: cat.places,
+                  disabled: !writable,
+                  invalid: err(`steps.${idx}.place`),
+                  onChange: (place) =>
+                    replaceStep({ ...st, place }, "Change place"),
+                },
+              ]
+            : st.kind === "talk"
+              ? [
+                  {
+                    id: `step-${idx}-person`,
+                    label: "Person",
+                    kind: "choice",
+                    value: st.person,
+                    options: cat.concretePeople,
+                    disabled: !writable,
+                    invalid: err(`steps.${idx}.person`),
+                    onChange: (person) =>
+                      replaceStep({ ...st, person }, "Change person"),
+                  },
+                ]
+              : [
+                  {
+                    id: `step-${idx}-item`,
+                    label: "Item",
+                    kind: "choice",
+                    value: st.item,
+                    options: cat.items,
+                    disabled: !writable,
+                    invalid: err(`steps.${idx}.item`),
+                    onChange: (item) =>
+                      replaceStep({ ...st, item }, "Change item"),
+                  },
+                  {
+                    id: `step-${idx}-count`,
+                    label: "How many",
+                    kind: "number",
+                    min: 1,
+                    max: 99,
+                    step: 1,
+                    value: st.count,
+                    disabled: !writable,
+                    invalid: err(`steps.${idx}.count`),
+                    onChange: (count) =>
+                      replaceStep(
+                        { ...st, count: Math.round(count) },
+                        "Change count",
+                      ),
+                  },
+                ];
+
+        groups = [
+          {
+            id: `step-${idx}-main`,
+            title: "Step",
+            fields: [
+              {
+                id: `step-${idx}-id`,
+                label: "Step ID",
+                kind: "text",
+                max: 40,
+                value: st.id,
+                disabled: !writable,
+                invalid: err(`steps.${idx}.id`),
+                onChange: (id) =>
+                  replaceStep(
+                    {
+                      ...st,
+                      id: id.toLowerCase().replace(/[^a-z0-9-]+/g, "-"),
+                    },
+                    "Rename step ID",
+                  ),
+              },
+              {
+                id: `step-${idx}-kind`,
+                label: "Kind",
+                kind: "choice",
+                value: st.kind,
+                options: QUEST_STEP_KIND_OPTIONS,
+                disabled: !writable,
+                invalid: err(`steps.${idx}.kind`),
+                onChange: (nextKind) => {
+                  const fresh = defaultQuestStep(
+                    st.id,
+                    nextKind as QuestStep["kind"],
+                  );
+                  replaceStep(
+                    {
+                      ...fresh,
+                      text: st.text,
+                      ...(st.hidden ? { hidden: true } : {}),
+                      ...(st.when ? { when: st.when } : {}),
+                      ...(st.music ? { music: st.music } : {}),
+                      ...(st.editor ? { editor: st.editor } : {}),
+                    },
+                    `Change step kind to ${nextKind}`,
+                  );
+                },
+              },
+              ...targetFields,
+              {
+                id: `step-${idx}-text`,
+                label: "Text",
+                kind: "text",
+                max: 120,
+                value: st.text,
+                disabled: !writable,
+                invalid: err(`steps.${idx}.text`),
+                onChange: (text) =>
+                  replaceStep({ ...st, text }, "Edit step text"),
+              },
+              {
+                id: `step-${idx}-hidden`,
+                label: "Hidden until reached",
+                kind: "toggle",
+                value: !!st.hidden,
+                disabled: !writable,
+                onChange: (hidden) => {
+                  const next = { ...st };
+                  if (hidden) (next as { hidden?: boolean }).hidden = true;
+                  else delete (next as { hidden?: boolean }).hidden;
+                  replaceStep(next, "Toggle hidden step");
+                },
+              },
+              {
+                id: `step-${idx}-music`,
+                label: "Music track",
+                kind: "choice",
+                value: st.music ?? "",
+                options: musicTrackOpts(st.music),
+                disabled: !writable,
+                invalid: err(`steps.${idx}.music`),
+                onChange: (track) => {
+                  const next = { ...st };
+                  if (track) (next as { music?: string }).music = track;
+                  else delete (next as { music?: string }).music;
+                  replaceStep(next, "Change step music");
+                },
+              },
+            ],
+          },
+          {
+            id: `step-${idx}-when`,
+            title: "Only if (step condition)",
+            fields: conditionFields({
+              prefix: `step-${idx}-when`,
+              condition: st.when,
+              issues,
+              path: `steps.${idx}.when`,
+              onChange: edit
+                ? (when, label) => {
+                    const next = { ...st };
+                    if (when) (next as { when?: typeof when }).when = when;
+                    else delete (next as { when?: unknown }).when;
+                    replaceStep(next, label);
+                  }
+                : undefined,
+            }),
+          },
+        ];
+      } else if (!isJobQuest(q) && selection.kind === "reward") {
+        title = "Reward";
+        detailText = q.repeatMinutes
+          ? `Repeatable (${q.repeatMinutes}m)`
+          : "One-time reward";
+        icon = "gift";
+        const r = q.reward;
+        const updateReward = (nextReward: QuestReward, label: string) =>
+          edit?.({ ...q, reward: nextReward }, label);
+        const items = r.items ?? [];
+
+        tools = [
+          {
+            id: "quest-overview",
+            label: "Quest details",
+            icon: iconPainter("task-list"),
+            text: true,
+            action: () => {
+              selection = { kind: "story" };
+              ui.invalidate();
+            },
+          },
+        ];
+
+        const itemFields: PropertyField[] = [
+          {
+            id: "reward-items-count",
+            label: "Reward items",
+            kind: "number",
+            min: 0,
+            max: 6,
+            step: 1,
+            value: items.length,
+            disabled: !writable,
+            invalid: err("reward.items"),
+            onChange: (n) => {
+              const count = Math.max(0, Math.min(6, Math.round(n)));
+              const nextItems = Array.from({ length: count }, (_, i) =>
+                i < items.length
+                  ? items[i]!
+                  : { item: cat.items[0]?.value ?? "medkit", count: 1 },
+              );
+              const next = { ...r };
+              if (nextItems.length) next.items = nextItems;
+              else delete (next as { items?: unknown }).items;
+              updateReward(next, "Change reward items");
+            },
+          },
+          ...items.flatMap((entry, i): PropertyField[] => [
+            {
+              id: `reward-item-${i}-id`,
+              label: `Item ${i + 1}`,
+              kind: "choice",
+              value: entry.item,
+              options: cat.items,
+              disabled: !writable,
+              invalid: err(`reward.items.${i}.item`),
+              onChange: (item) =>
+                updateReward(
+                  {
+                    ...r,
+                    items: items.map((e, idx) =>
+                      idx === i ? { ...e, item } : e,
+                    ),
+                  },
+                  "Change reward item",
+                ),
+            },
+            {
+              id: `reward-item-${i}-count`,
+              label: `Item ${i + 1} count`,
+              kind: "number",
+              min: 1,
+              max: 99,
+              step: 1,
+              value: entry.count,
+              disabled: !writable,
+              invalid: err(`reward.items.${i}.count`),
+              onChange: (count) =>
+                updateReward(
+                  {
+                    ...r,
+                    items: items.map((e, idx) =>
+                      idx === i ? { ...e, count: Math.round(count) } : e,
+                    ),
+                  },
+                  "Change reward item count",
+                ),
+            },
+          ]),
+        ];
+
+        groups = [
+          {
+            id: "reward-pay",
+            title: "Payout",
+            fields: [
+              {
+                id: "reward-credits",
+                label: "Credits",
+                kind: "text",
+                max: 8,
+                value: r.credits !== undefined ? String(r.credits) : "",
+                disabled: !writable,
+                invalid: err("reward.credits") ?? err("reward"),
+                onChange: (typed) => {
+                  const n = Number(typed);
+                  const next = { ...r };
+                  if (typed.trim() && Number.isFinite(n) && n > 0)
+                    next.credits = Math.round(n);
+                  else delete (next as { credits?: unknown }).credits;
+                  updateReward(next, "Change credits reward");
+                },
+              },
+              {
+                id: "reward-xp",
+                label: "Experience",
+                kind: "text",
+                max: 6,
+                value: r.experience !== undefined ? String(r.experience) : "",
+                disabled: !writable,
+                invalid: err("reward.experience"),
+                onChange: (typed) => {
+                  const n = Number(typed);
+                  const next = { ...r };
+                  if (typed.trim() && Number.isFinite(n) && n > 0)
+                    next.experience = Math.round(n);
+                  else delete (next as { experience?: unknown }).experience;
+                  updateReward(next, "Change experience reward");
+                },
+              },
+              {
+                id: "reward-chits-faction",
+                label: "Chits faction",
+                kind: "choice",
+                value: r.chits?.faction ?? "",
+                options: [{ value: "", label: "No chits" }, ...cat.factions],
+                disabled: !writable,
+                invalid: err("reward.chits.faction"),
+                onChange: (faction) => {
+                  const next = { ...r };
+                  if (faction)
+                    next.chits = {
+                      faction,
+                      amount: r.chits?.amount ?? 10,
+                    };
+                  else delete (next as { chits?: unknown }).chits;
+                  updateReward(next, "Change chits faction");
+                },
+              },
+              ...(r.chits
+                ? [
+                    {
+                      id: "reward-chits-amount",
+                      label: "Chits amount",
+                      kind: "number" as const,
+                      min: 1,
+                      max: 500,
+                      step: 1,
+                      value: r.chits.amount,
+                      disabled: !writable,
+                      invalid: err("reward.chits.amount"),
+                      onChange: (amount: number) =>
+                        updateReward(
+                          {
+                            ...r,
+                            chits: { ...r.chits!, amount: Math.round(amount) },
+                          },
+                          "Change chits amount",
+                        ),
+                    },
+                  ]
+                : []),
+            ],
+          },
+          { id: "reward-items", title: "Items", fields: itemFields },
+        ];
+      } else {
+        // Quest overview
+        tools = [
+          ...(!isJobQuest(q)
+            ? [
+                {
+                  id: "edit-reward",
+                  label: "Reward",
+                  icon: iconPainter("gift"),
+                  text: true,
+                  action: () => {
+                    selection = { kind: "reward" };
+                    ui.invalidate();
+                  },
+                },
+              ]
+            : []),
+          ...(q.music
+            ? [
+                {
+                  id: "quest-music-play",
+                  label: previewTrack === q.music ? "Stop" : "Listen",
+                  icon: iconPainter(
+                    previewTrack === q.music ? "volume" : "music",
+                  ),
+                  text: true,
+                  action: () => togglePreviewMusic(q.music!),
+                },
+              ]
+            : []),
+        ];
+
+        const baseFields: PropertyField[] = [
+          {
+            id: "quest-name",
+            label: "Name",
+            kind: "text",
+            max: 60,
+            value: q.name,
+            disabled: !writable,
+            invalid: err("name"),
+            onChange: (name) => edit?.({ ...q, name }, "Rename quest"),
+          },
+          {
+            id: "quest-summary",
+            label: "Summary",
+            description:
+              "Shown to the player; supports {item:id}, {place:plan.room}, {person:id}, {faction:id}",
+            kind: "text",
+            max: 600,
+            value: q.summary,
+            disabled: !writable,
+            invalid: err("summary"),
+            onChange: (summary) => edit?.({ ...q, summary }, "Edit summary"),
+          },
+          {
+            id: "quest-about",
+            label: "Author note",
+            kind: "text",
+            max: 400,
+            value: q.about ?? "",
+            disabled: !writable,
+            invalid: err("about"),
+            onChange: (about) => {
+              const next = { ...q };
+              if (about) next.about = about;
+              else delete (next as { about?: unknown }).about;
+              edit?.(next, "Edit author note");
+            },
+          },
+          {
+            id: "quest-giver",
+            label: "Giver",
+            kind: "choice",
+            value: q.giver,
+            options: cat.concretePeople,
+            disabled: !writable,
+            invalid: err("giver"),
+            onChange: (giver) => edit?.({ ...q, giver }, "Change giver"),
+          },
+          {
+            id: "quest-level",
+            label: "From level",
+            kind: "number",
+            min: 1,
+            max: 100,
+            step: 1,
+            value: q.level,
+            disabled: !writable || isJobQuest(q),
+            invalid: err("level"),
+            onChange: (level) =>
+              edit?.({ ...q, level: Math.round(level) }, "Change level"),
+          },
+          {
+            id: "quest-music",
+            label: "Music track",
+            kind: "choice",
+            value: q.music ?? "",
+            options: musicTrackOpts(q.music),
+            disabled: !writable,
+            invalid: err("music"),
+            onChange: (track) => {
+              const next = { ...q };
+              if (track) (next as { music?: string }).music = track;
+              else delete (next as { music?: string }).music;
+              edit?.(next, "Change quest music");
+            },
+          },
+          {
+            id: "quest-off",
+            label: "Switched off",
+            kind: "toggle",
+            value: !!q.off,
+            disabled: !writable,
+            onChange: (off) => {
+              const next = { ...q };
+              if (off) next.off = true;
+              else delete (next as { off?: unknown }).off;
+              edit?.(next, off ? "Switch off" : "Switch on");
+            },
+          },
+        ];
+
+        if (isJobQuest(q)) {
+          groups = [
+            {
+              id: "quest-meta",
+              title: "Counter job quest",
+              fields: [
+                ...baseFields,
+                {
+                  id: "quest-job",
+                  label: "Station job",
+                  kind: "choice",
+                  value: q.job,
+                  options: cat.jobs,
+                  disabled: !writable,
+                  invalid: err("job"),
+                  onChange: (job) =>
+                    edit?.({ ...q, job }, "Change counter job"),
+                },
+              ],
+            },
+          ];
+        } else {
+          groups = [
+            {
+              id: "quest-meta",
+              title: "Quest",
+              fields: [
+                ...baseFields,
+                {
+                  id: "quest-repeat",
+                  label: "Repeat after (min)",
+                  description:
+                    "Blank = once per character. Repeatable quests are checked by the money-loop guard (max 600 cr/h, no shop arbitrage, no Unique items).",
+                  kind: "text",
+                  max: 8,
+                  value:
+                    q.repeatMinutes !== undefined
+                      ? String(q.repeatMinutes)
+                      : "",
+                  disabled: !writable,
+                  invalid: err("repeatMinutes"),
+                  onChange: (typed) => {
+                    const n = Number(typed);
+                    const next: StepQuest = { ...q };
+                    if (typed.trim() && Number.isFinite(n))
+                      (next as { repeatMinutes?: number }).repeatMinutes =
+                        Math.round(n);
+                    else
+                      delete (next as { repeatMinutes?: unknown })
+                        .repeatMinutes;
+                    edit?.(next, "Change repeat interval");
+                  },
+                },
+              ],
+            },
+            {
+              id: "quest-when",
+              title: "Only if (who can take it)",
+              fields: conditionFields({
+                prefix: "quest-when",
+                condition: q.when,
+                issues,
+                path: "when",
+                onChange: edit
+                  ? (when, label) => {
+                      const next: StepQuest = { ...q };
+                      if (when) (next as { when?: typeof when }).when = when;
+                      else delete (next as { when?: unknown }).when;
+                      edit(next, label);
+                    }
+                  : undefined,
+              }),
+            },
+          ];
+        }
       }
     } else {
       // Behaviour (Reaction)
@@ -1652,9 +2458,16 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
         work?.kind === kind && work.id === r.id
           ? work.value
           : (parseStory(r.draft) ?? parseStory(r.published));
+      const detail =
+        kind === "quest" && val
+          ? isJobQuest(val as Quest)
+            ? "Job"
+            : `${(val as StepQuest).steps.length} step${(val as StepQuest).steps.length === 1 ? "" : "s"}`
+          : undefined;
       return {
         id: `${kind}:${r.id}`,
         label: nameText(val?.name ?? r.id),
+        detail,
         badge: r.draft
           ? { label: r.published ? "Draft" : "New", tone: "warning" }
           : val?.off
@@ -1665,11 +2478,12 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
     const dialogues = (rows.get("dialogue") ?? []).map((r) =>
       mapRow("dialogue", r),
     );
+    const quests = (rows.get("quest") ?? []).map((r) => mapRow("quest", r));
     const behaviours = (rows.get("behaviour") ?? []).map((r) =>
       mapRow("behaviour", r),
     );
     return {
-      total: dialogues.length + behaviours.length,
+      total: dialogues.length + quests.length + behaviours.length,
       nodes: [
         {
           id: "conversations",
@@ -1682,13 +2496,8 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
           id: "quests",
           label: "Quests",
           icon: iconPainter("task-list"),
-          children: [
-            {
-              id: "quest:placeholder",
-              label: "Coming with #879",
-              detail: "Built in the quests branch",
-            },
-          ],
+          badge: { label: String(quests.length) },
+          children: quests,
         },
         {
           id: "reactions",
@@ -1702,7 +2511,11 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
   };
 
   const mergedTraces = (): StoryTraceRow[] => {
-    const local = dialogueTryout?.traces ?? behaviourTryout?.traces ?? [];
+    const local =
+      dialogueTryout?.traces ??
+      questTryout?.traces ??
+      behaviourTryout?.traces ??
+      [];
     const key = work ? `${work.kind}:${work.id}@` : "";
     const server = (host.traces?.() ?? [])
       .filter((t) => !key || t.ref.startsWith(key))
@@ -1802,6 +2615,69 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
         },
       ];
     }
+    if (w.kind === "quest") {
+      const q = w.value as Quest;
+      return [
+        ...(writable && !isJobQuest(q)
+          ? [
+              {
+                id: "add-step",
+                label: "Step",
+                icon: iconPainter("add"),
+                text: true,
+                action: addQuestStep,
+              },
+              {
+                id: "edit-reward",
+                label: "Reward",
+                icon: iconPainter("gift"),
+                text: true,
+                action: () => {
+                  selection = { kind: "reward" };
+                  ui.invalidate();
+                },
+              },
+            ]
+          : []),
+        {
+          kind: "toggle",
+          id: "try-quest",
+          label: "Try out",
+          icon: iconPainter("task-list"),
+          text: true,
+          active: !!questTryout,
+          change: (on) =>
+            on ? startQuestTryout() : (stopTryout(), ui.invalidate()),
+        },
+        ...(detail?.past.length
+          ? [
+              {
+                id: "revisions",
+                label: `Revisions: ${detail.past.length}`,
+                icon: iconPainter("history"),
+                text: true,
+                action: revisions,
+              },
+            ]
+          : []),
+        {
+          id: "arrange",
+          label: "Arrange",
+          icon: iconPainter("grid"),
+          text: true,
+          action: () => {
+            if (!writable || isJobQuest(q)) return view.resetView();
+            const cleared = q.steps.map((s) => {
+              const next = { ...s };
+              delete (next as { editor?: unknown }).editor;
+              return next;
+            });
+            change({ ...q, steps: cleared }, "Arrange quest steps");
+            view.resetView();
+          },
+        },
+      ];
+    }
     return [
       ...(writable
         ? [
@@ -1887,7 +2763,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
       redo: work && step(work.after, work.before),
     }),
     stop() {
-      if (dialogueTryout || behaviourTryout) {
+      if (dialogueTryout || questTryout || behaviourTryout) {
         stopTryout();
         ui.invalidate();
         return true;
@@ -1906,8 +2782,19 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
           id: `story-${kind}-${r.id}`,
           label: nameText(parseStory(r.draft ?? r.published)?.name ?? r.id),
           detail: r.id,
-          group: kind === "dialogue" ? "Conversations" : "Reactions",
-          icon: iconPainter(kind === "dialogue" ? "chat" : "siren"),
+          group:
+            kind === "dialogue"
+              ? "Conversations"
+              : kind === "quest"
+                ? "Quests"
+                : "Reactions",
+          icon: iconPainter(
+            kind === "dialogue"
+              ? "chat"
+              : kind === "quest"
+                ? "task-list"
+                : "siren",
+          ),
           run: () => selectStory(kind, r.id),
         })),
       ),
@@ -1940,14 +2827,23 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
                 dialogueTryout?.nodeId,
               ),
             }
-          : {
-              key: `behaviour:${work.id}`,
-              ...behaviourGraph(
-                work.value as Behaviour,
-                issues,
-                behaviourTryout?.state,
-              ),
-            }
+          : work.kind === "quest"
+            ? {
+                key: `quest:${work.id}`,
+                ...questGraph(
+                  work.value as Quest,
+                  issues,
+                  questTryout?.stepIndex,
+                ),
+              }
+            : {
+                key: `behaviour:${work.id}`,
+                ...behaviourGraph(
+                  work.value as Behaviour,
+                  issues,
+                  behaviourTryout?.state,
+                ),
+              }
         : undefined;
 
       view.draw(r, {
@@ -1956,18 +2852,8 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
           icon: "chat",
           nodes: list.nodes,
           total: list.total,
-          selected: questNotice
-            ? "quest:placeholder"
-            : work
-              ? `${work.kind}:${work.id}`
-              : undefined,
+          selected: work ? `${work.kind}:${work.id}` : undefined,
           select: (id) => {
-            if (id === "quest:placeholder") {
-              stopTryout();
-              questNotice = true;
-              work = undefined;
-              return ui.invalidate();
-            }
             const cut = id.indexOf(":");
             if (cut < 0) return;
             const kind = id.slice(0, cut) as StoryKind,
@@ -1988,19 +2874,12 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
         },
         tools: topTools(),
         graph,
-        status: questNotice
+        status: !work
           ? {
               kind: "empty",
-              title: "Quests arrive with #879",
-              detail:
-                "Quests are being built on the #879 quests branch and will appear here once their data format lands.",
+              title: "Pick a conversation, quest, or reaction on the left",
             }
-          : !work
-            ? {
-                kind: "empty",
-                title: "Pick a conversation or reaction on the left",
-              }
-            : undefined,
+          : undefined,
         selected: selectionId(selection),
         select: (id) => {
           selection = parseSelectionId(id);
@@ -2033,6 +2912,31 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
                   if (done) change(next, `Move line ${nid}`);
                   else put(next);
                 } else if (
+                  work.kind === "quest" &&
+                  nodeKey.startsWith("step:")
+                ) {
+                  const idx = Number(nodeKey.slice(5)),
+                    q = work.value as Quest;
+                  if (isJobQuest(q) || !q.steps[idx]) return;
+                  const st = q.steps[idx]!;
+                  const next: StepQuest = {
+                    ...q,
+                    steps: q.steps.map((s, i) =>
+                      i === idx
+                        ? {
+                            ...s,
+                            editor: {
+                              ...s.editor,
+                              x: Math.round(to.x),
+                              y: Math.round(to.y),
+                            },
+                          }
+                        : s,
+                    ),
+                  };
+                  if (done) change(next, `Move step ${st.id}`);
+                  else put(next);
+                } else if (
                   work.kind === "behaviour" &&
                   nodeKey.startsWith("state:")
                 ) {
@@ -2061,15 +2965,13 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
             : undefined,
         tryout: tryoutBar(),
         traces: mergedTraces(),
-        tracesDetail: dialogueTryout
-          ? `trying as ${preset.label}`
-          : behaviourTryout
+        tracesDetail:
+          dialogueTryout || questTryout || behaviourTryout
             ? `trying as ${preset.label}`
             : "live & try-out",
         form: buildForm(issues),
       });
 
-      // Render the real in-game TalkWindow over the room while trying out a conversation!
       if (dialogueTryout) talkWindow.draw(ui);
 
       if (asking)
@@ -2093,7 +2995,9 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
           title:
             n.kind === "dialogue"
               ? "Which ID does this conversation get?"
-              : "Which ID does this reaction get?",
+              : n.kind === "quest"
+                ? "Which ID does this quest get?"
+                : "Which ID does this reaction get?",
           value: n.value,
           max: 80,
           acceptLabel: "Make a draft",
@@ -2110,7 +3014,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
               return;
             const start = DEFINITION_KIND_SPECS[n.kind].template(
               id,
-            ) as unknown as Dialogue | Behaviour;
+            ) as unknown as StoryValue;
             selectStory(n.kind, id, start);
             if (work) keep(work, work.value);
             saveSoon();

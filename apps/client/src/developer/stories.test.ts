@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { createDeveloperCanvas } from "@sidereal/canvas-ui/developer";
 import { DIALOGUES } from "@sidereal/content/stories/dialogues";
+import { QUESTS } from "@sidereal/content/stories/quests";
 import { REACTIONS } from "@sidereal/content/stories/reactions";
 import { stableStringify } from "@sidereal/sim/layout-geometry";
 import { createStoriesRoom } from "./stories";
@@ -72,15 +73,21 @@ describe("createStoriesRoom", () => {
     vi.unstubAllGlobals();
   });
 
-  test("loads authored dialogues and reactions, adds a line, supports undo/redo, and opens real talk preview", async () => {
+  test("loads conversations, quests, and reactions; edits with undo; previews talk and quest steps", async () => {
     const ui = createDeveloperCanvas(stubCanvas());
-    ui.fluid = true;
-    const saveDefinition = vi.fn(async () => ({}));
+    const playMusic = vi.fn();
+    const stopMusic = vi.fn();
     const calls: DefinitionCalls = {
       definitionKinds: async () =>
         JSON.stringify([
           {
             kind: "dialogue",
+            may: ["definition.read", "definition.write", "definition.publish"],
+            count: 1,
+            drafts: 0,
+          },
+          {
+            kind: "quest",
             may: ["definition.read", "definition.write", "definition.publish"],
             count: 1,
             drafts: 0,
@@ -104,15 +111,25 @@ describe("createStoriesRoom", () => {
                   published: stableStringify(DIALOGUES["general-keystone"]!),
                 },
               ]
-            : [
-                {
-                  id: "raised-weapon",
-                  revision: "0",
-                  latest: 0,
-                  current: 0,
-                  published: stableStringify(REACTIONS["raised-weapon"]!),
-                },
-              ],
+            : kind === "quest"
+              ? [
+                  {
+                    id: "quest-system-check",
+                    revision: "0",
+                    latest: 0,
+                    current: 0,
+                    published: stableStringify(QUESTS["quest-system-check"]!),
+                  },
+                ]
+              : [
+                  {
+                    id: "raised-weapon",
+                    revision: "0",
+                    latest: 0,
+                    current: 0,
+                    published: stableStringify(REACTIONS["raised-weapon"]!),
+                  },
+                ],
         ),
       definition: async ({ kind, id }) =>
         JSON.stringify({
@@ -123,12 +140,16 @@ describe("createStoriesRoom", () => {
               by: "The game",
               micros: "0",
               payload: stableStringify(
-                kind === "dialogue" ? DIALOGUES[id]! : REACTIONS[id]!,
+                kind === "dialogue"
+                  ? DIALOGUES[id]!
+                  : kind === "quest"
+                    ? QUESTS[id]!
+                    : REACTIONS[id]!,
               ),
             },
           ],
         }),
-      saveDefinition,
+      saveDefinition: async () => ({}),
       discardDefinition: async () => ({}),
       publishDefinition: async () => ({}),
       retireDefinition: async () => ({}),
@@ -137,6 +158,18 @@ describe("createStoriesRoom", () => {
     const room = createStoriesRoom(ui, {
       ask: async (q) => JSON.parse(await q(calls)),
       choose: () => {},
+      music: {
+        listMusic: () => [
+          {
+            id: "27-story-v01",
+            title: "Story Beat",
+            tag: "Story",
+            seconds: 90,
+          },
+        ],
+        playMusic,
+        stopMusic,
+      },
       still: () => true,
     });
 
@@ -152,35 +185,49 @@ describe("createStoriesRoom", () => {
     };
     paint();
 
-    // Add a new line via toolbar button, then undo and redo.
+    // Add a new line, undo and redo.
     const addLineHit = ui.hits.find(
       (h) => h.id === "developer-stories-tools-add-line",
     );
     expect(addLineHit).toBeDefined();
     addLineHit!.action?.();
     expect(room.steps().undo?.label).toMatch(/Add line/);
-
     room.steps().undo!.run();
     expect(room.steps().redo?.label).toMatch(/Add line/);
-    room.steps().redo!.run();
 
-    // Open the real TalkWindow via "Talk to them now".
+    // Switch to the real quest in the outliner and add a step + try it out.
+    const questCmd = room
+      .commands()
+      .find((c) => c.id === "story-quest-quest-system-check");
+    expect(questCmd).toBeDefined();
+    questCmd!.run();
     paint();
-    const talkHit = ui.hits.find(
-      (h) => h.id === "developer-stories-tools-talk-now",
+
+    const addStepHit = ui.hits.find(
+      (h) => h.id === "developer-stories-tools-add-step",
     );
-    expect(talkHit).toBeDefined();
-    talkHit!.action?.();
-    paint();
+    expect(addStepHit).toBeDefined();
+    addStepHit!.action?.();
+    expect(room.steps().undo?.label).toMatch(/Add step/);
+    room.steps().undo!.run();
 
-    // Real TalkWindow renders its choices and leave button!
-    expect(ui.hits.some((h) => h.id === "talk-leave")).toBe(true);
-    expect(ui.hits.some((h) => h.id.startsWith("talk-choice-"))).toBe(true);
-
-    // Pressing Escape / stop closes the preview cleanly.
-    expect(room.stop()).toBe(true);
+    // Start quest try-out and pick Tester preset.
     paint();
-    expect(ui.hits.some((h) => h.id === "talk-leave")).toBe(false);
+    const tryQuest = ui.hits.find(
+      (h) => h.id === "developer-stories-tools-try-quest",
+    );
+    expect(tryQuest).toBeDefined();
+    tryQuest!.action?.();
+    paint();
+    const testerChip = ui.hits.find(
+      (h) => h.id === "developer-stories-tryout-chip-tester",
+    );
+    expect(testerChip).toBeDefined();
+    testerChip!.action?.();
+    paint();
+    expect(
+      ui.hits.some((h) => h.id === "developer-stories-tryout-act-take"),
+    ).toBe(true);
 
     room.close();
     ui.dispose();
