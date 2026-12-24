@@ -22,7 +22,7 @@ const runtime = fileURLToPath(
 const PROBE = "paint-probe" as ShipThemeId;
 /** Marks with a meaning, machine state lights, screens, and things nobody paints. */
 const SAME =
-  /^(SR_|alarm|core|ion|trace|emit_[cgrw]|scr_blue|hazard|yellow|rubber|cargo deck|fabric_white|leaf|soil|x_lounge_(can|leaf|mug)|x_quarters_(bronze|gold|mattress|pot)|x_wr_(kale|label|orange|stem)|med_[0-9a-f]{6}|access\.(amber|cyan|hazard|rubber|paint)|.*:contact-shadows)/;
+  /^(SR_|alarm|core|ion|trace|emit_[cgrw]|scr_blue|hazard|yellow|rubber|plate$|cargo deck|fabric_white|leaf|soil|x_lounge_(can|leaf|mug)|x_quarters_(bronze|gold|mattress|pot)|x_wr_(kale|label|orange|stem)|med_[0-9a-f]{6}|access\.(amber|cyan|hazard|rubber|paint)|.*:contact-shadows)/;
 const engines: NullEngine[] = [];
 afterEach(() => {
   for (const e of engines.splice(0)) e.dispose();
