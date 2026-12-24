@@ -74,6 +74,8 @@ export type FloorState = {
   broken?: string[];
   /** Remaining HP for damaged machines (omitted = full health). */
   health?: Record<string, number>;
+  /** Epoch ms when the station automatically restores a damaged station machine (#700). */
+  repairAtMs?: Record<string, number>;
   /** Liquid left in each tank. */
   tanks: Record<string, Tank>;
   belts: NetworkState;
@@ -295,6 +297,7 @@ export function rebuildFloor(
     delete state.orders?.[id];
     if (state.broken) state.broken = state.broken.filter((b) => b !== id);
     if (state.health) delete state.health[id];
+    if (state.repairAtMs) delete state.repairAtMs[id];
   }
   for (const [id, machine] of machines) {
     if (state.plants[id]) continue;
@@ -324,6 +327,10 @@ export const MACHINE_MAX_HP: Readonly<Record<MachineSize, number>> = {
 };
 /** Fraction of build materials dropped as cargo when a machine is destroyed. */
 export const MACHINE_DESTROY_DROP_SHARE = 0.5;
+/** Patch kits required per started 120 HP missing when repairing a machine (#700). */
+export const MACHINE_REPAIR_HP_PER_KIT = 120;
+/** Public station machines at 0 HP stay damaged and are restored by the station after 10 minutes (#700). */
+export const STATION_MACHINE_REPAIR_MS = 10 * 60 * 1000;
 
 export interface MachineDamageResult {
   applied: number;
@@ -331,19 +338,83 @@ export interface MachineDamageResult {
   hp: number;
   maxHp: number;
   dropped: Bill;
+  /** Epoch ms when the station will restore a station-owned machine, if scheduled. */
+  repairAtMs?: number;
+}
+
+export interface MachineDamageOptions {
+  /** Station/shop property: stays damaged at 0 HP instead of being removed, auto-repaired after 10 minutes. */
+  keepDestroyed?: boolean;
+  /** Current wall-clock ms for scheduling station auto-repair. */
+  nowMs?: number;
+}
+
+/** Patch kits needed to repair `machineId` (1 per started 120 HP missing: sm 1, md 2, lg 4, xl 5). */
+export function machineRepairPatchKits(
+  floor: Floor,
+  machineId: string,
+): number {
+  const { state } = floor;
+  const plant = state.plants[machineId];
+  if (!plant) return 0;
+  const maxHp = MACHINE_MAX_HP[plant.size] ?? MACHINE_MAX_HP.sm;
+  const hp = state.health?.[machineId] ?? maxHp;
+  const missing = Math.max(0, maxHp - hp);
+  if (missing > 0) return Math.ceil(missing / MACHINE_REPAIR_HP_PER_KIT);
+  return state.broken?.includes(machineId) ? 1 : 0;
+}
+
+/** Earliest scheduled station auto-repair time across the floor, in microseconds. */
+export function nextScheduledRepairMicros(floor: Floor): bigint | undefined {
+  const entries = floor.state.repairAtMs;
+  if (!entries) return undefined;
+  let earliest: number | undefined;
+  for (const ms of Object.values(entries)) {
+    if (Number.isFinite(ms) && (earliest === undefined || ms < earliest))
+      earliest = ms;
+  }
+  return earliest === undefined
+    ? undefined
+    : BigInt(Math.round(earliest)) * 1000n;
+}
+
+/** Restore any station machine whose 10-minute repair timer has elapsed. */
+export function applyScheduledMachineRepairs(
+  floor: Floor,
+  nowMs: number,
+): boolean {
+  const entries = floor.state.repairAtMs;
+  if (!entries) return false;
+  let changed = false;
+  for (const [id, dueMs] of Object.entries(entries)) {
+    if (nowMs >= dueMs) {
+      if (floor.state.plants[id]) {
+        repairMachineInFloor(floor, id);
+      } else {
+        delete entries[id];
+      }
+      changed = true;
+    }
+  }
+  if (floor.state.repairAtMs && !Object.keys(floor.state.repairAtMs).length)
+    delete floor.state.repairAtMs;
+  return changed;
 }
 
 /**
  * Apply shot damage to a machine (#700).
  * - While HP > 0: marks it damaged so work pauses with its in-progress batch intact.
- * - At HP <= 0: destroys the machine, loses the in-progress item (`plant.job`),
+ * - At HP <= 0 on a player-owned line: destroys the machine, loses the in-progress item (`plant.job`),
  *   and returns the resting materials in it plus part of its build materials as cargo.
+ * - At HP <= 0 on station/shop property (`keepDestroyed: true`): stays damaged at 0 HP and schedules
+ *   automatic station restoration after 10 minutes (`STATION_MACHINE_REPAIR_MS`).
  */
 export function damageMachineInFloor(
   floor: Floor,
   machineId: string,
   damage: number,
   buildCost: Bill = {},
+  options?: MachineDamageOptions,
 ): MachineDamageResult | undefined {
   const { state } = floor;
   const plant = state.plants[machineId];
@@ -359,6 +430,25 @@ export function damageMachineInFloor(
     state.broken = [...others, machineId];
     state.status[machineId] = "damaged";
     return { applied, destroyed: false, hp: nextHp, maxHp, dropped: {} };
+  }
+
+  if (options?.keepDestroyed) {
+    (state.health ??= {})[machineId] = 0;
+    const others = (state.broken ?? []).filter((id) => id !== machineId);
+    state.broken = [...others, machineId];
+    state.status[machineId] = "damaged";
+    const repairAt =
+      state.repairAtMs?.[machineId] ??
+      (options.nowMs ?? 0) + STATION_MACHINE_REPAIR_MS;
+    (state.repairAtMs ??= {})[machineId] = repairAt;
+    return {
+      applied,
+      destroyed: false,
+      hp: 0,
+      maxHp,
+      dropped: {},
+      repairAtMs: repairAt,
+    };
   }
 
   // Destroyed: in-progress item (`plant.job`) is lost; resting materials + part of build cost drop as cargo.
@@ -392,6 +482,10 @@ export function damageMachineInFloor(
     delete state.health[machineId];
     if (!Object.keys(state.health).length) delete state.health;
   }
+  if (state.repairAtMs) {
+    delete state.repairAtMs[machineId];
+    if (!Object.keys(state.repairAtMs).length) delete state.repairAtMs;
+  }
   return { applied, destroyed: true, hp: 0, maxHp, dropped };
 }
 
@@ -414,6 +508,10 @@ export function repairMachineInFloor(
   if (state.health) {
     delete state.health[machineId];
     if (!Object.keys(state.health).length) delete state.health;
+  }
+  if (state.repairAtMs) {
+    delete state.repairAtMs[machineId];
+    if (!Object.keys(state.repairAtMs).length) delete state.repairAtMs;
   }
   if (state.status[machineId] === "damaged")
     state.status[machineId] = plant.job ? "working" : "starved";

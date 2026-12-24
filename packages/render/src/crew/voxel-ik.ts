@@ -47,6 +47,27 @@ function rotationBetween(a: Vector3, b: Vector3) {
   return Quaternion.RotationAxis(axis, Math.acos(d));
 }
 
+/** Turns by `q` about the point `at`, in root space. */
+function turnAbout(at: Vector3, q: Quaternion) {
+  const rot = Matrix.Identity();
+  q.toRotationMatrix(rot);
+  return Matrix.Translation(-at.x, -at.y, -at.z)
+    .multiply(rot)
+    .multiply(Matrix.Translation(at.x, at.y, at.z));
+}
+/** Writes only the rotation of `node`, whose parent is at `parentRel`. */
+function setRotation(
+  node: TransformNode,
+  desiredRel: Matrix,
+  parentRel: Matrix,
+) {
+  const q = new Quaternion();
+  desiredRel
+    .multiply(parentRel.clone().invert())
+    .decompose(new Vector3(), q, new Vector3());
+  node.rotationQuaternion = q;
+}
+
 /** Rotate `node` (in root space) by quaternion `q` about its own origin. */
 function rotateRel(node: TransformNode, q: Quaternion, rootInv: Matrix) {
   const m = rel(node, rootInv);
@@ -93,13 +114,23 @@ export function solveTwoBone(
     throw new Error("Operator hand contact unavailable");
   const rootInv = chain.root.computeWorldMatrix(true).clone().invert();
   const target = targetWorld.multiply(rootInv);
+  // A forced matrix forces everything above it, up to the station. So that
+  // happens once here and once at the end; in between the joints below a turn
+  // are carried along by the same turn (#877).
+  chain.effector.computeWorldMatrix(true);
+  const fresh = (node: TransformNode) =>
+    node.getWorldMatrix().multiply(rootInv);
+  const above = (node: TransformNode) =>
+    node.parent ? fresh(node.parent as TransformNode) : Matrix.Identity();
   // desired end transform = target * inverse(end->effector)
-  const endRel = rel(chain.end, rootInv);
-  const effRel = rel(chain.effector, rootInv);
+  const endRel = fresh(chain.end);
+  const effRel = fresh(chain.effector);
   const endToEff = effRel.multiply(endRel.clone().invert());
   const desiredEnd = endToEff.clone().invert().multiply(target);
-  const S = rel(chain.upper, rootInv).getTranslation();
-  const E = rel(chain.lower, rootInv).getTranslation();
+  const upperRel = fresh(chain.upper);
+  const lowerRel = fresh(chain.lower);
+  const S = upperRel.getTranslation();
+  const E = lowerRel.getTranslation();
   const W = endRel.getTranslation();
   const Wt = desiredEnd.getTranslation();
   const l1 = Vector3.Distance(S, E);
@@ -117,26 +148,31 @@ export function solveTwoBone(
     pole = new Vector3(0, 0, 1).subtract(dir.scale(dir.z));
   pole.normalize();
   const Et = S.add(dir.scale(a)).add(pole.scale(h));
-  rotateRel(
-    chain.upper,
-    rotationBetween(E.subtract(S), Et.subtract(S)),
-    rootInv,
+  // All of these before anything turns.
+  const aboveUpper = above(chain.upper),
+    aboveLower = above(chain.lower),
+    aboveEnd = above(chain.end);
+  const first = turnAbout(S, rotationBetween(E.subtract(S), Et.subtract(S)));
+  setRotation(chain.upper, upperRel.multiply(first), aboveUpper);
+  const lower2 = lowerRel.multiply(first);
+  const end2 = endRel.multiply(first);
+  const E2 = lower2.getTranslation();
+  const second = turnAbout(
+    E2,
+    rotationBetween(end2.getTranslation().subtract(E2), Wt.subtract(E2)),
   );
-  const E2 = rel(chain.lower, rootInv).getTranslation();
-  const W2 = rel(chain.end, rootInv).getTranslation();
-  rotateRel(
-    chain.lower,
-    rotationBetween(W2.subtract(E2), Wt.subtract(E2)),
-    rootInv,
-  );
+  setRotation(chain.lower, lower2.multiply(second), aboveLower.multiply(first));
   if (matchRotation) {
-    const pos = rel(chain.end, rootInv).getTranslation();
-    const s = new Vector3();
     const q = new Quaternion();
-    desiredEnd.decompose(s, q, new Vector3());
+    desiredEnd.decompose(new Vector3(), q, new Vector3());
     const m = Matrix.Identity();
-    Matrix.ComposeToRef(Vector3.One(), q, pos, m);
-    setRel(chain.end, m, rootInv);
+    Matrix.ComposeToRef(
+      Vector3.One(),
+      q,
+      end2.multiply(second).getTranslation(),
+      m,
+    );
+    setRotation(chain.end, m, aboveEnd.multiply(first).multiply(second));
   }
   const reached = rel(chain.effector, rootInv).getTranslation();
   return Vector3.Distance(reached, target.getTranslation());

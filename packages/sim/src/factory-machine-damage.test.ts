@@ -2,11 +2,15 @@ import { describe, expect, it } from "vitest";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 import { emptyLayout } from "./factory-floor-demo";
 import {
+  applyScheduledMachineRepairs,
   createFloor,
   damageMachineInFloor,
   MACHINE_DESTROY_DROP_SHARE,
   MACHINE_MAX_HP,
+  machineRepairPatchKits,
+  nextScheduledRepairMicros,
   repairMachineInFloor,
+  STATION_MACHINE_REPAIR_MS,
   stepFloor,
 } from "./factory-floor";
 import {
@@ -125,5 +129,98 @@ describe("factory machine shot damage and destruction (#700)", () => {
         buildCost["copper-ingot"] * MACHINE_DESTROY_DROP_SHARE,
       ),
     });
+  });
+
+  it("requires 1 patch kit per started 120 HP missing (sm 1, md 2, lg 4, xl 5)", () => {
+    const catalog = manufacturingCatalog();
+    for (const [size, expectedFull] of [
+      ["sm", 1],
+      ["md", 2],
+      ["lg", 4],
+      ["xl", 5],
+    ] as const) {
+      const layout = {
+        ...emptyLayout(8, 8),
+        machines: [
+          {
+            id: "m",
+            facility: "smelter" as const,
+            size,
+            x: 1,
+            y: 1,
+            turns: 0 as const,
+          },
+        ],
+      };
+      const floor = createFloor(catalog, layout, { m: "iron-ingot" }, {});
+      expect(machineRepairPatchKits(floor, "m")).toBe(0);
+      floor.state.health = { m: 0 };
+      floor.state.broken = ["m"];
+      expect(machineRepairPatchKits(floor, "m"), size).toBe(expectedFull);
+    }
+    // Partial HP boundary: md (240 HP) missing 120 -> 1 kit, missing 121 -> 2 kits.
+    const mdLayout = {
+      ...emptyLayout(8, 8),
+      machines: [
+        {
+          id: "m",
+          facility: "smelter" as const,
+          size: "md" as const,
+          x: 1,
+          y: 1,
+          turns: 0 as const,
+        },
+      ],
+    };
+    const md = createFloor(catalog, mdLayout, { m: "iron-ingot" }, {});
+    md.state.health = { m: 120 };
+    expect(machineRepairPatchKits(md, "m")).toBe(1);
+    md.state.health = { m: 119 };
+    expect(machineRepairPatchKits(md, "m")).toBe(2);
+  });
+
+  it("keeps public station machines damaged at 0 HP and restores them automatically after 10 minutes", () => {
+    const floor = sampleFloor();
+    const startMs = 5_000_000;
+    const hit = damageMachineInFloor(
+      floor,
+      "smelter-1",
+      MACHINE_MAX_HP.sm + 50,
+      { "iron-ingot": 10 },
+      { keepDestroyed: true, nowMs: startMs },
+    );
+    expect(hit).toEqual({
+      applied: MACHINE_MAX_HP.sm,
+      destroyed: false,
+      hp: 0,
+      maxHp: MACHINE_MAX_HP.sm,
+      dropped: {},
+      repairAtMs: startMs + STATION_MACHINE_REPAIR_MS,
+    });
+    expect(floor.state.plants["smelter-1"]).toBeDefined();
+    expect(floor.state.layout.machines).toHaveLength(1);
+    expect(floor.state.status["smelter-1"]).toBe("damaged");
+    expect(floor.state.broken).toContain("smelter-1");
+    expect(nextScheduledRepairMicros(floor)).toBe(
+      BigInt(startMs + STATION_MACHINE_REPAIR_MS) * 1000n,
+    );
+
+    // Before 10 minutes: stays damaged.
+    expect(
+      applyScheduledMachineRepairs(
+        floor,
+        startMs + STATION_MACHINE_REPAIR_MS - 1,
+      ),
+    ).toBe(false);
+    expect(floor.state.broken).toContain("smelter-1");
+
+    // At 10 minutes: station restores it automatically to full HP.
+    expect(
+      applyScheduledMachineRepairs(floor, startMs + STATION_MACHINE_REPAIR_MS),
+    ).toBe(true);
+    expect(floor.state.broken).toBeUndefined();
+    expect(floor.state.health).toBeUndefined();
+    expect(floor.state.repairAtMs).toBeUndefined();
+    expect(nextScheduledRepairMicros(floor)).toBeUndefined();
   });
 });

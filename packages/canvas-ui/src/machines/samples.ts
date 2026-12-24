@@ -42,10 +42,27 @@ const RECIPES: readonly (readonly [
   seconds: number,
   output: number,
   inputs: string,
+  waste?: Bill,
 ])[] = [
-  ["iron-ingot", "Iron Ingot", "smelter", 8, 8, "iron-ore:10"],
-  ["nickel-ingot", "Nickel Ingot", "smelter", 12, 7, "nickel-ore:10"],
-  ["copper-cathode", "Copper Cathode", "smelter", 10, 8, "copper-ore:10"],
+  ["iron-ingot", "Iron Ingot", "smelter", 8, 8, "iron-ore:10", { slag: 2 }],
+  [
+    "nickel-ingot",
+    "Nickel Ingot",
+    "smelter",
+    12,
+    7,
+    "nickel-ore:10",
+    { slag: 3 },
+  ],
+  [
+    "copper-cathode",
+    "Copper Cathode",
+    "smelter",
+    10,
+    8,
+    "copper-ore:10",
+    { slag: 2 },
+  ],
   ["aluminum-ingot", "Aluminum Ingot", "smelter", 14, 7, "bauxite:12"],
   ["titanium-sponge", "Titanium Sponge", "smelter", 18, 6, "titanium-ore:12"],
   ["chromium-metal", "Chromium Metal", "smelter", 16, 6, "chromite-ore:10"],
@@ -119,19 +136,41 @@ const RECIPES: readonly (readonly [
     "carbon-fiber:5 ceramic-slurry:5",
   ],
   ["reclaimed-alloy", "Reclaimed Alloy", "recycler", 10, 6, "raw-scrap:10"],
-  ["alloy-sheet", "Alloy Sheet", "fabricator_sm", 6, 1, "reclaimed-alloy:1"],
-  ["optics", "Optics", "fabricator_sm", 6, 2, "glass:1 rare-earth-oxides:1"],
+  [
+    "alloy-sheet",
+    "Alloy Sheet",
+    "advanced_alloy_forge",
+    6,
+    10,
+    "iron-ingot:10",
+  ],
+  [
+    "metal-frame",
+    "Metal Frame",
+    "advanced_alloy_forge",
+    8,
+    10,
+    "iron-ingot:8 nickel-ingot:2",
+  ],
+  ["optics", "Optics", "fabricator_sm", 6, 2, "glass:1 alloy-sheet:1"],
   ["bearing", "Bearing", "fabricator_sm", 6, 2, "stainless-steel:1 graphite:1"],
-  ["coil", "Coil", "fabricator_sm", 6, 2, "wire:1 alnico:1"],
+  ["coil", "Coil", "fabricator_sm", 6, 2, "wire:1 iron-ingot:1"],
   [
     "logic-board",
     "Logic Board",
     "fabricator_sm",
     6,
     3,
-    "silicon-wafer:1 fiberglass:1 wire:1",
+    "silicon-wafer:1 polymer-resin:1 wire:1",
   ],
-  ["servo", "Servo", "fabricator_sm", 6, 3, "coil:1 bearing:1 logic-board:1"],
+  [
+    "servo",
+    "Servo",
+    "fabricator_sm",
+    6,
+    3,
+    "coil:1 metal-frame:1 logic-board:1",
+  ],
   [
     "turret-ring",
     "Turret Ring",
@@ -160,7 +199,7 @@ const product = (
 ];
 export const sampleCatalog: ReadonlyMap<string, Product> = new Map([
   ...RESOURCES.map(([id, name, source]) => product(id, name, { source })),
-  ...RECIPES.map(([id, name, facility, seconds, output, bill]) =>
+  ...RECIPES.map(([id, name, facility, seconds, output, bill, waste]) =>
     product(id, name, {
       recipe: {
         id: "make:" + id,
@@ -174,6 +213,7 @@ export const sampleCatalog: ReadonlyMap<string, Product> = new Map([
             return [item, Number(n)];
           }),
         ),
+        ...(waste && { waste }),
       },
     }),
   ),
@@ -503,7 +543,7 @@ export const MACHINE_BENCHES = {
     target: "servo",
     feeds: [
       { product: "coil", name: "Coil fabricator" },
-      { product: "bearing", name: "Bearing fabricator" },
+      { product: "metal-frame", name: "Frame press" },
       { product: "logic-board", name: "Board fabricator" },
     ],
     sink: { target: "turret-ring", name: "Turret fabricator" },

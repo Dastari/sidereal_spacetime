@@ -1,5 +1,5 @@
 import type { MapZone, ZoneAnchor } from "./zones";
-import { SOLAR_SYSTEM } from "./solar-system";
+import { NAMED_BODIES } from "./star-systems";
 import { SPACE_VISTAS, DEFAULT_SPACE_VISTA } from "./environment";
 export const MAP_WORKSPACE = "universe-map";
 export const MAP_BACKGROUNDS = SPACE_VISTAS.map(
@@ -126,18 +126,18 @@ export function newAsteroidField(id: string, x = 0, y = 0): AsteroidField {
 }
 
 export function mapBodyName(id: string, fallback: string) {
-  return SOLAR_SYSTEM.bodies.find((b) => b.id === id)?.name ?? fallback;
+  return NAMED_BODIES.find((b) => b.id === id)?.name ?? fallback;
 }
 export function mapBodyRole(
   body: Pick<MapBody, "id" | "kind" | "parentId">,
   bodies?: readonly MapBody[],
 ) {
-  const source = SOLAR_SYSTEM.bodies.find((b) => b.id === body.id);
+  const source = NAMED_BODIES.find((b) => b.id === body.id);
   const parentId =
     body.parentId === undefined ? source?.parentId : body.parentId;
   const parent =
     bodies?.find((b) => b.id === parentId) ??
-    SOLAR_SYSTEM.bodies.find((b) => b.id === parentId);
+    NAMED_BODIES.find((b) => b.id === parentId);
   return parent && parent.kind !== "star" ? "moon" : body.kind;
 }
 /** Stable parent-first outline, including malformed/orphan local drafts without hiding data. */
@@ -158,7 +158,7 @@ export function mapBodyOutline(bodies: readonly MapBody[]) {
 }
 
 export function mapBodyMetadata(id: string) {
-  const b = SOLAR_SYSTEM.bodies.find((b) => b.id === id);
+  const b = NAMED_BODIES.find((b) => b.id === id);
   return b
     ? { parentId: b.parentId, appearance: b.appearance, seed: b.seed }
     : {};

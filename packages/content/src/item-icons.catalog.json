@@ -206,6 +206,11 @@
       "model": "8bdd60a02ae4465d8363ec833fca0f2921554948da63f48d7bba8b5537f1ee4b",
       "cells": [1, 1]
     },
+    "item.part_hull_paint": {
+      "sha256": "e7284fbca44e3d1345da759ca3d0c97ae26db5fa54bea2f36318f56650841ecc",
+      "model": "ca01844a86e49b897da48b875c19cee838fc92702d1ffaaed651bcdc5cc37523",
+      "cells": [1, 1]
+    },
     "item.part_iron_ingot": {
       "sha256": "041668783a4191fd371b3eb60fe3179227de3d1d5c585b8669dc29774714e534",
       "model": "e56ce4a952fe5d2765ef2a6e5dae5acd9e5e32cd500a6dc3e27b0bf8317d7889",
@@ -214,6 +219,11 @@
     "item.part_iron_ore": {
       "sha256": "ab9148fc7deef5fd9f1b3fe9a6f053acf2eeeac50645b300ea629a5fec1d541c",
       "model": "35b9224f1b7942e864a665038e5e4647ad6efceeb8e503cc5a77e0bf2352cf47",
+      "cells": [1, 1]
+    },
+    "item.part_metal_frame": {
+      "sha256": "7525373b2f7a43ca0a615f2c0619e4cdb06addb19adb8ad9e3b7a64b2fdf2e2c",
+      "model": "2bd67cbb83360120ab832d33e6d4045c4923a90f451e954c7b547197be0214eb",
       "cells": [1, 1]
     },
     "item.part_microdrive": {
@@ -249,6 +259,11 @@
     "item.part_weld_head": {
       "sha256": "14c4d44929656849b86f6275793dbdf060ef1ab7c2c5c2fd68a7b509380bf81b",
       "model": "88d4aba4575907a567ee5198338a5a3a7fefe6cb71be7f2e72e590165d400af8",
+      "cells": [1, 1]
+    },
+    "item.part_wire": {
+      "sha256": "dcf61c02c5d8e7efb620f9b2c2a9ae3597a85338b13a609db12a8977ab010b75",
+      "model": "733f90a8ae8ea25257c326aca1c7c4b647d693b9ee02eec1f1443037855b8167",
       "cells": [1, 1]
     },
     "item.pistol": {

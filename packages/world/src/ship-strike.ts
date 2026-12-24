@@ -15,6 +15,7 @@ import { applyShipVoxelDamage } from "./ship-voxel-damage";
 import { resolveShipStrike } from "./ship-shields";
 import { damageComponent, isShipDestroyed } from "./combat-damage";
 import { shipPrefabBinding } from "./ship-logic";
+import { shedHull } from "./scrap";
 import { isShipLockedInTransit } from "./transit-gate";
 import { shipsActivelyDocked } from "./eva-docking";
 
@@ -152,6 +153,7 @@ function strikeStructureCell(
     });
     // The per-ship row cap can refuse a new cell; then nothing was absorbed.
     if (!applied.affectedCount) return { absorbed: 0, penetration: physical };
+    if (applied.breachedCount) shedHull(ctx, victimId, binding, [x, y]);
   }
   return { absorbed, penetration, cellKey: id };
 }

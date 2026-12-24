@@ -19,8 +19,11 @@ import { FACTORY_GOODS_IDS } from "@sidereal/content/factory-goods";
 import type { Bill } from "@sidereal/content/industry-core";
 import type { FactoryLayout } from "@sidereal/sim/conveyor-layout";
 import {
+  applyScheduledMachineRepairs,
   createFloor,
   damageMachineInFloor,
+  machineRepairPatchKits,
+  nextScheduledRepairMicros,
   rebuildFloor,
   repairMachineInFloor,
   type Floor,
@@ -61,6 +64,7 @@ import {
   stationDeckId,
   wingToStation,
 } from "@sidereal/sim/station-structure";
+import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import { activeCharacterFor } from "./active-character";
 import { commitPin, itemDefinitions } from "./item-definitions";
 import { forgetRoll } from "./item-rolls";
@@ -84,8 +88,10 @@ import { prefabBindingOf } from "./combat-damage";
 import { stationLinePowered } from "./factory-station-power";
 import { wakeAt } from "./factory-timer";
 import { payBatches } from "./progression";
+import { consumePatchKits } from "./patch-kits";
 import { reachNow } from "./seat-reach";
 import { stepStationPower } from "./station-power";
+import { shotAtStationProperty } from "./station-watch";
 import {
   stationPeople,
   stationPlace,
@@ -187,6 +193,7 @@ function writeCrate(
   crate: Crate,
   before: Record<string, number>,
   after: Record<string, number>,
+  source?: string,
 ) {
   const { container, items, taken } = crate;
   const put = (item: Item, quantity: number) =>
@@ -215,7 +222,17 @@ function writeCrate(
     const { maxStack = 1 } = defs.preview(id);
     for (const item of mine) {
       const n = Math.min(change, maxStack - (item.quantity ?? 1));
-      if (n > 0) put(item, (item.quantity ?? 1) + n);
+      if (n > 0) {
+        put(item, (item.quantity ?? 1) + n);
+        if (source === CRAFTED_ITEM_SOURCE) {
+          const pin = ctx.db.inventoryItemPin.itemId.find(item.id);
+          if (pin && pin.source !== CRAFTED_ITEM_SOURCE)
+            ctx.db.inventoryItemPin.itemId.update({
+              ...pin,
+              source: CRAFTED_ITEM_SOURCE,
+            });
+        }
+      }
       change -= Math.max(0, n);
     }
     for (let y = 0; y < container.height && change; y++)
@@ -237,7 +254,7 @@ function writeCrate(
           rotated: false,
           quantity,
         });
-        commitPin(ctx, defs, itemId);
+        commitPin(ctx, defs, itemId, source);
         ctx.db.inventoryItemMembership.insert({
           itemId,
           revision: 1n,
@@ -267,12 +284,13 @@ export function addToCrate(
   containerId: string,
   id: string,
   quantity: number,
+  source?: string,
 ) {
   const defs = itemDefinitions(ctx);
   const crate = crateOf(ctx, defs, containerId);
   const { stock, capacity } = stockOf(crate, defs, [id]);
   const n = Math.min(quantity, capacity - (stock[id] ?? 0));
-  if (n > 0) writeCrate(ctx, defs, crate, { [id]: 0 }, { [id]: n });
+  if (n > 0) writeCrate(ctx, defs, crate, { [id]: 0 }, { [id]: n }, source);
   return Math.max(0, n);
 }
 
@@ -386,7 +404,14 @@ export function settleLine(
   }
   const { defs, floor, stock, crates } = open;
   for (const [id, crate] of crates)
-    writeCrate(ctx, defs, crate, stock[id]!.stock, floor.state.bins[id]!.stock);
+    writeCrate(
+      ctx,
+      defs,
+      crate,
+      stock[id]!.stock,
+      floor.state.bins[id]!.stock,
+      CRAFTED_ITEM_SOURCE,
+    );
   const { at, turns, finished, behind } = done;
   payOrders(ctx, lineId, finished);
   let turned = turns.length < run.turns.length;
@@ -396,6 +421,10 @@ export function settleLine(
     turned ||= floor.state.powered !== on;
     floor.state.powered = on;
   }
+  const autoRepaired = applyScheduledMachineRepairs(
+    floor,
+    Number(nowOf(ctx) / 1000n),
+  );
   change?.(floor);
   ctx.db.factoryRun.lineId.update({
     lineId,
@@ -403,9 +432,11 @@ export function settleLine(
     stockJson: stockJson(floor, stock),
     savedMicros: at,
     turns,
-    restMicros: change || turned || behind ? 0n : run.restMicros,
+    restMicros:
+      change || turned || behind || autoRepaired ? 0n : run.restMicros,
   });
-  if (change || turned || behind) wakeAt(ctx, lineId, nowOf(ctx) + SOON_MICROS);
+  if (change || turned || behind || autoRepaired)
+    wakeAt(ctx, lineId, nowOf(ctx) + SOON_MICROS);
   syncLoad(ctx, line, floor.state.powered);
   return floor;
 }
@@ -416,6 +447,12 @@ export function settleLine(
 export function relayLine(ctx: Context, line: LineRow, layout: FactoryLayout) {
   const run = ctx.db.factoryRun.lineId.find(line.id)!;
   const { floor } = openLine(ctx, line, run);
+  const produced = new Set<string>();
+  for (const plant of Object.values(floor.state.plants)) {
+    if (plant.target) produced.add(plant.target);
+    if (plant.job?.product) produced.add(plant.job.product);
+    for (const id of Object.keys(plant.output)) produced.add(id);
+  }
   const goods: Bill = rebuildFloor(
     floor,
     layout,
@@ -433,7 +470,8 @@ export function relayLine(ctx: Context, line: LineRow, layout: FactoryLayout) {
   for (const { id } of [...ctx.db.factoryOrder.by_line.filter(line.id)])
     if (!floor.state.plants[id.slice(line.id.length + 1)])
       ctx.db.factoryOrder.id.delete(id);
-  return goods;
+  const crafted = new Set(Object.keys(goods).filter((id) => produced.has(id)));
+  return { goods, crafted };
 }
 
 // ------------------------------------------------------------------- the timer
@@ -451,8 +489,21 @@ export function wakeLine(ctx: Context, { wake }: { wake: { lineId: string } }) {
   const floor = settleLine(ctx, lineId);
   const run = ctx.db.factoryRun.lineId.find(lineId);
   if (!floor || !run) return; // It cannot go on.
+  const nextRepair = nextScheduledRepairMicros(floor);
+  const dueRepair =
+    nextRepair !== undefined && nextRepair > nowOf(ctx)
+      ? nextRepair
+      : undefined;
   // The ship woke it, but nothing changed: it still stops when it would have.
-  if (run.restMicros > nowOf(ctx)) wakeAt(ctx, lineId, run.restMicros);
+  if (run.restMicros > nowOf(ctx)) {
+    const next =
+      dueRepair !== undefined && dueRepair < run.restMicros
+        ? dueRepair
+        : run.restMicros;
+    wakeAt(ctx, lineId, next);
+  } else if (run.restMicros && dueRepair !== undefined) {
+    wakeAt(ctx, lineId, dueRepair);
+  }
   if (run.restMicros) return;
   // Behind: the next timer is set already.
   if (ticksBetween(run.savedMicros, nowOf(ctx))) return;
@@ -461,9 +512,19 @@ export function wakeLine(ctx: Context, { wake }: { wake: { lineId: string } }) {
   const rest =
     ticks === undefined ? 0n : run.savedMicros + BigInt(ticks) * TICK_MICROS;
   ctx.db.factoryRun.lineId.update({ ...run, restMicros: rest });
-  if (ticks === undefined)
-    wakeAt(ctx, lineId, nowOf(ctx) + UNKNOWN_REST_MICROS);
-  else if (rest > nowOf(ctx)) wakeAt(ctx, lineId, rest);
+  const planned =
+    ticks === undefined
+      ? nowOf(ctx) + UNKNOWN_REST_MICROS
+      : rest > nowOf(ctx)
+        ? rest
+        : undefined;
+  const nextWake =
+    planned !== undefined && dueRepair !== undefined
+      ? planned < dueRepair
+        ? planned
+        : dueRepair
+      : (planned ?? dueRepair);
+  if (nextWake !== undefined) wakeAt(ctx, lineId, nextWake);
   syncLoad(ctx, line, floor.state.powered);
   // What it made weighs other than what it took.
   if (!readStationDeckId(line.deckId))
@@ -1196,6 +1257,7 @@ export function damageFactoryMachineByShot(
   const spot = layoutBefore.machines.find((m) => m.id === machineId);
   if (!spot) return { damage: 0, targetState: "", targetHp: 0, targetMaxHp: 0 };
 
+  const isStationOwned = !!readStationDeckId(line.deckId);
   const buildRow = ctx.db.factoryBuild?.lineId.find(lineId);
   const paid: Record<string, Bill> = buildRow
     ? JSON.parse(buildRow.paidJson)
@@ -1206,11 +1268,18 @@ export function damageFactoryMachineByShot(
   let outcome: ReturnType<typeof damageMachineInFloor>;
   let nextLayout: FactoryLayout | undefined;
   settleLine(ctx, lineId, (floor) => {
-    outcome = damageMachineInFloor(floor, machineId, damage, buildCost);
+    outcome = damageMachineInFloor(floor, machineId, damage, buildCost, {
+      keepDestroyed: isStationOwned,
+      nowMs: Number(nowOf(ctx) / 1000n),
+    });
     if (outcome?.destroyed) nextLayout = floor.state.layout;
   });
   if (!outcome)
     return { damage: 0, targetState: "", targetHp: 0, targetMaxHp: 0 };
+
+  // Public station machines react with the same Watch/wanted rules as other station property.
+  if (isStationOwned && cause.actorId)
+    shotAtStationProperty(ctx, cause.actorId);
 
   if (outcome.destroyed && nextLayout) {
     ctx.db.factoryOrder.id.delete(orderIdOf(lineId, machineId));
@@ -1302,6 +1371,24 @@ export function repairFactoryMachine(
     ]) > FIXTURE_REACH_M
   )
     return fail("Move closer to repair this machine");
+
+  const current = settleLine(ctx, args.lineId);
+  if (!current) return fail("Unable to repair machine");
+  if (!current.state.plants[args.machineId]) return fail("No such machine");
+  const kitsNeeded = machineRepairPatchKits(current, args.machineId);
+  if (kitsNeeded <= 0) return fail("Machine is not damaged");
+
+  consumePatchKits(ctx, {
+    actor,
+    count: kitsNeeded,
+    reason: "machine-repair",
+    causationId: `machine-repair:${args.lineId}:${args.machineId}@${nowOf(ctx)}`,
+    shipId: stationDeck ? undefined : line.instanceId,
+    deckId: line.deckId,
+    onLineCrate: (crateLineId) => {
+      settleLine(ctx, crateLineId, () => {});
+    },
+  });
 
   let repaired = false;
   const floor = settleLine(ctx, args.lineId, (f) => {

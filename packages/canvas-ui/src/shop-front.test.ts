@@ -102,6 +102,28 @@ it("leads back to a talk that waits, clear of the sign", () => {
     );
   }
 });
+it("offers what a counter does besides selling, beside the talk", () => {
+  for (const size of SIZES) {
+    const run = vi.fn(),
+      service = { label: "Change your ship", short: "Change", run };
+    const f = draw("ship-hall", size, {
+        ...{ service, talk: vi.fn(), allowance: false },
+      }),
+      hit = (end: string) => f.ui.hits.find((h) => h.id.endsWith(end))!,
+      button = hit("-service"),
+      talk = hit("-talk");
+    expect(button.rect.h).toBeGreaterThanOrEqual(44);
+    expect(button.rect.x, `${size}`).toBeGreaterThanOrEqual(0);
+    expect(apart(button.rect, talk.rect), `${size}`).toBe(true);
+    for (const t of f.texts.filter((t) => f.view.sign.includes(t.text)))
+      if (t.y < button.rect.y + 50)
+        expect(apart(t, button.rect), `${size} ${t.text}`).toBe(true);
+    f.click(button.id);
+    expect(run).toHaveBeenCalledOnce();
+  }
+  const off = draw("ship-hall", [1280, 720]);
+  expect(off.ui.hits.some((h) => h.id.endsWith("-service"))).toBe(false);
+});
 it.each(SIZES)("shows the whole sign and purse at %i by %i", (...size) => {
   for (const { id } of STATION_SHOPS.filter((s) => s.service !== "freight"))
     // A million does not go beside the longest sign on the very smallest phone.

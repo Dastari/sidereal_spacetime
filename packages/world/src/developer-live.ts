@@ -61,6 +61,7 @@ import {
   takeRows,
   type SchemaTables,
 } from "./developer-rows";
+import { goLive, mapBefore } from "./developer-draft-system";
 import { takeLeftCharactersAlong } from "./developer-safety";
 import {
   shipsDockedTo,
@@ -75,7 +76,12 @@ import {
 import { REGISTERED_PREFAB_PINS } from "./prefab-ship-pins";
 import { prefabShipSpawners } from "./ship-assign";
 import { shipPrefabBinding } from "./ship-logic";
-import { shipMotionOf, shipMotionsIn, type ShipMotionRow } from "./ship-motion";
+import {
+  shipMotionOf,
+  shipMotionsIn,
+  shipPlacesIn,
+  type ShipMotionRow,
+} from "./ship-motion";
 import { planPins, writePins } from "./item-definition-resync";
 import { registryReader } from "./item-definitions";
 import { archiveJson, archiveRow, requireOperationId } from "./ship-operator";
@@ -125,6 +131,7 @@ type Effect =
       before: Pick<Host, "name" | "stage" | "planId" | "planRevision">;
     }
   | { did: "named"; id: string; before: string }
+  | { did: "charted"; id: string }
   | {
       did: "revised";
       kind: "item" | "weapon";
@@ -417,8 +424,7 @@ function makeShip(
 ): Effect {
   const { ctx } = w,
     prefab = shipDesign(design);
-  let ships = 1;
-  for (const _ of shipMotionsIn(ctx.db, to.systemId)) ships++;
+  const ships = shipPlacesIn(ctx.db, to.systemId) + 1;
   if (ships > SHARED_SYSTEM_MAX_SHIPS)
     fail(
       `This star system has its ${SHARED_SYSTEM_MAX_SHIPS} ships already. Remove one first`,
@@ -997,6 +1003,8 @@ function undo(w: Work, operationId: string): Effect {
       return editStation(w, effect.id, effect.before);
     case "named":
       return rename(w, "ship", effect.id, effect.before);
+    case "charted":
+      return { did: "charted", id: mapBefore(w, operationId) };
     case "revised": {
       const had = new Map(
         effect.moved.flatMap(([to, from, items]) =>
@@ -1069,6 +1077,11 @@ function perform(w: Work, change: DeveloperChange): Effect {
         : removeStation(w, change.id);
     case "revise":
       return revise(w, change.kind, change.id, () => ({ to: change.revision }));
+    case "map":
+      return {
+        did: "charted",
+        id: goLive(w, change.draftId, change.revision),
+      };
     case "undo":
       return undo(w, change.operationId);
   }
@@ -1209,6 +1222,7 @@ const KIND_OF: Readonly<Record<string, string>> = {
   swapped: "ship",
   named: "ship",
   edited: "station",
+  charted: "system",
 };
 /** Designs that can be put into the world now. */
 export function developerDesigns(ctx: Context): string {
