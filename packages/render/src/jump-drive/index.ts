@@ -396,6 +396,9 @@ export interface JumpDriveShip {
   readonly catalog: PrefabComponentCatalog;
 }
 
+/** Seconds of the clip in which a drive breaks. */
+const BREAKS = 3;
+
 export function createShipJumpDrive(scene: Scene, parent: TransformNode) {
   let home: TransformNode | undefined,
     ship: ShipPrefabDocumentV1 | undefined,
@@ -403,6 +406,7 @@ export function createShipJumpDrive(scene: Scene, parent: TransformNode) {
     drive: ReturnType<typeof createJumpDriveModel> | undefined,
     tank: JumpPart | undefined,
     charge = 0,
+    breaking = 1,
     last = "",
     disposed = false;
   const clear = () => {
@@ -493,7 +497,17 @@ export function createShipJumpDrive(scene: Scene, parent: TransformNode) {
         state.phase === "charging" && step > 0 && step < 0.3
           ? charge + step * (1 - Math.exp(-6 * dt))
           : state.charge;
-      const moment = jumpDriveMoment({ ...state, charge }, seconds, still),
+      // Whoever comes later finds it broken; whoever is there sees it break, once.
+      breaking = !state.destroyed
+        ? 0
+        : last && had
+          ? Math.min(1, breaking + dt / BREAKS)
+          : 1;
+      const moment = jumpDriveMoment(
+          { ...state, charge, breaking },
+          seconds,
+          still,
+        ),
         now = `${moment.clip}:${moment.t.toFixed(4)}:${state.fuel.toFixed(3)}:${!!tank}:${bend}`;
       if (now === last && had && !drive?.settling) return false;
       last = now;

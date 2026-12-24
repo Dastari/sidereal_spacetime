@@ -264,6 +264,21 @@ it("shows large-ship jump drive status, fuel shortage, hyperspace moment and com
     jumpGateScene(driveWorld({ phase: "transit" }))?.jump?.mouth,
   ).toBeUndefined();
 
+  // The machine shows what the server says of the part and of the power, not an old refusal.
+  const shown = (hp: number, energyJ: number) =>
+    jumpGateScene({
+      ...driveWorld({ reasonCode: "drive_damaged" }),
+      ownShipComponentDamage: table("id", [
+        { shipId: "wren", componentId: "warp-drive.xl.r001", hp, maxHp: 100 },
+      ]),
+      ownShipPower: table("shipId", [
+        { shipId: "wren", generationW: 0, energyJ },
+      ]),
+    } as unknown as DbConnection["db"])?.drive;
+  expect(shown(100, 5)).toMatchObject({ damaged: false, dark: false });
+  expect(shown(40, 0)).toMatchObject({ damaged: true, dark: true });
+  expect(shown(0, 5)).toMatchObject({ destroyed: true });
+
   const calls: string[] = [];
   const run = createGateCommand(
     (task) =>

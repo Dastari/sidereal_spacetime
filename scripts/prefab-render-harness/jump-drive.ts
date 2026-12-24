@@ -15,6 +15,7 @@ import { HDRCubeTexture } from "@babylonjs/core/Materials/Textures/hdrCubeTextur
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { PassPostProcess } from "@babylonjs/core/PostProcesses/passPostProcess";
 import { Scene } from "@babylonjs/core/scene";
 import "@babylonjs/loaders/glTF";
 import type { ShipThemeId } from "@sidereal/content/ship-prefab";
@@ -110,6 +111,10 @@ const camera = new ArcRotateCamera(
   scene,
 );
 camera.fov = 0.5;
+// As in the game, smooth edges come first and the bending after them.
+const smooth = new PassPostProcess("smooth", 1, null, undefined, engine);
+smooth.samples = 4;
+camera.attachPostProcess(smooth);
 const sky = new HemisphericLight("fill", new Vector3(0.2, 1, 0.1), scene);
 sky.intensity = 0.55;
 sky.groundColor = new Color3(0.12, 0.13, 0.16);

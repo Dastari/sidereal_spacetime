@@ -14,6 +14,8 @@ export interface JumpDriveState {
   /** The drive was hit; `destroyed` when nothing of it works any more. */
   damaged: boolean;
   destroyed?: boolean;
+  /** From 0 to 1 while it breaks; left out, it lies there broken. */
+  breaking?: number;
   /** The ship gives it no power. */
   dark?: boolean;
 }
@@ -83,7 +85,7 @@ export function jumpDriveLight(
 }
 
 export function jumpDriveMoment(
-  { phase, part, charge, damaged, destroyed, dark }: JumpDriveState,
+  { phase, part, charge, damaged, destroyed, breaking, dark }: JumpDriveState,
   seconds: number,
   still = false,
 ): JumpDriveMoment {
@@ -95,7 +97,7 @@ export function jumpDriveMoment(
     }),
     loop = (clip: keyof typeof JUMP_LOOPS) =>
       at(clip, still ? 0 : (seconds / JUMP_LOOPS[clip]) % 1);
-  if (destroyed) return at("destroyed", 1);
+  if (destroyed) return at("destroyed", still ? 1 : (breaking ?? 1));
   switch (phase) {
     case "charging":
       return charge >= 1 ? loop("hold") : at("charge", clamp(charge));

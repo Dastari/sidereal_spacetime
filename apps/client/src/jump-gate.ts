@@ -146,10 +146,16 @@ function driveJumpOf(
 
 /** What the drive in the ship itself shows: its charge, its light and the level of its tank. */
 export function driveStateOf(
+  db: Db,
   drive: Drive,
   now: number,
 ): JumpDriveState | undefined {
   if (!drive.installed || !drive.own) return;
+  const hit = [...(db.ownShipComponentDamage?.iter() ?? [])].find(
+      (row) =>
+        row.shipId === drive.shipId && row.componentId.startsWith("warp-drive"),
+    ),
+    power = db.ownShipPower?.shipId?.find(drive.shipId);
   const share = (a: number, b: number) =>
     b > 0 ? Math.min(1, Math.max(0, a / b)) : 0;
   return {
@@ -158,7 +164,10 @@ export function driveStateOf(
     charge: share(drive.energyChargedMj, drive.energyRequiredMj),
     fuel: share(drive.fuelL, drive.tankCapacityL),
     tank: drive.tankSize === "medium" ? "medium" : "large",
-    damaged: drive.reasonCode === "drive_damaged",
+    // What the server says of the part itself; the reason of the last refusal stays after a repair.
+    damaged: !!hit && hit.hp < hit.maxHp / 2,
+    destroyed: !!hit && hit.hp <= 0,
+    dark: !!power && power.generationW <= 0 && power.energyJ <= 0,
   };
 }
 
@@ -294,7 +303,7 @@ export function jumpGateScene(db: Db):
       ? own.tankSize
       : undefined;
   if (!gates.length && !jump && !driveTank) return;
-  return { gates, jump, driveTank, drive: own && driveStateOf(own, now) };
+  return { gates, jump, driveTank, drive: own && driveStateOf(db, own, now) };
 }
 
 /** The gate the pilot's ship uses now, or the nearest one. */
