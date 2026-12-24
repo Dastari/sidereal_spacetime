@@ -4,6 +4,8 @@ from math import cos, pi, sin
 
 
 def reactor(Block, size):
+    if size in ("xl", "xxl"):
+        return large(Block, size)
     part = Block("reactor." + size)
     if size != "lg":
         return compact(part, size == "sm")
@@ -304,4 +306,145 @@ def compact(part, upright):
             0,
         )
     panel("alarm", x, y + 0.144, 0.853, 0.381, 0.022, 0.018, 0)
+    return part
+
+
+def solids(part):
+    """The closed bodies of a part: the numbers of their corners and faces."""
+    root = list(range(len(part.verts)))
+
+    def find(i):
+        while root[i] != i:
+            root[i] = root[root[i]]
+            i = root[i]
+        return i
+
+    for face in part.faces:
+        for i in face[1:]:
+            root[find(i)] = find(face[0])
+    bodies = {}
+    for n, face in enumerate(part.faces):
+        bodies.setdefault(find(face[0]), []).append(n)
+    return bodies.values()
+
+
+# Collars on a drum, metres from the middle of the drum to its end, and how far
+# to the side the drums lie. XL: one drum; XXL: two longer ones. In front of the
+# base stays room for the lines that come up through the floor.
+LARGE = {"xl": (2, 2.32, (0,)), "xxl": (3, 3.76, (-1.7, 1.7))}
+
+
+def large(Block, size):
+    """The large reactor with a longer drum: more collars of the same make between
+    the same two end bells. No higher, because a ship has no room above it."""
+    from orbital_drives import drum
+
+    one, part = reactor(Block, "lg"), Block("reactor." + size)
+    collars, end, drums = LARGE[size]
+    # The collar of the large reactor reaches so far from its middle.
+    reach, bell = 0.96, 0.92
+    step = (end - bell) * 2 / collars
+    squeeze = min(1, step / (2 * reach))
+
+    def put(faces, move, side):
+        number = {}
+        for n in faces:
+            for i in one.faces[n]:
+                if i not in number:
+                    x, y, z = one.verts[i]
+                    number[i] = len(part.verts)
+                    part.verts.append((move(x), y * side[1] + side[0], z))
+            loop = [number[i] for i in one.faces[n]]
+            part.faces.append(loop if side[1] > 0 else loop[::-1])
+            part.slots.append(one.slots[n])
+
+    for faces in solids(one):
+        xs = [one.verts[i][0] for n in faces for i in one.faces[n]]
+        lo, hi, mid = min(xs), max(xs), (min(xs) + max(xs)) / 2
+        # Bolts and hose clamps would cost a third of the triangles of a machine
+        # that is seen as a whole.
+        ends = [[one.verts[i][a] for n in faces for i in one.faces[n]] for a in (1, 2)]
+        if max(hi - lo, *(max(e) - min(e) for e in ends)) < 0.3 and not one.slots[
+            faces[0]
+        ].startswith("trace"):
+            continue
+        for y in drums:
+            # The service side of both drums of a pair looks outward.
+            side = (y, -1 if y < 0 else 1)
+            if lo < -0.98 and hi > 0.98:
+                # The bed, the core and the pipes: as long as the machine.
+                long = (end - 1.85 + hi) / hi
+                put(faces, lambda x: x * long, side)
+            elif abs(mid) > reach:
+                put(faces, lambda x: x + (end - 1.85) * (1 if mid > 0 else -1), side)
+            else:
+                for i in range(collars):
+                    at = (i - (collars - 1) / 2) * step
+                    put(faces, lambda x: x * squeeze + at, side)
+
+    def panel(slot, x, y, z, w, d, h, c=0.035):
+        part.panel(slot, x - w / 2, z - h / 2, w, h, y - d / 2, y + d / 2, c, c * 0.32)
+
+    # Beside each drum lie two coolant tanks in saddles; between a pair of drums
+    # runs the common header under a walkway.
+    outer = max(drums) + 1.45
+    for s in (-1, 1):
+        panel("trim", 0, s * outer, 0.07, end * 2 - 0.5, 0.84, 0.14, 0.06)
+        for t in (-1, 1):
+            x, span = t * end * 0.47, end * 0.72
+            drum(part, "secondary", (x, s * outer, 0.62), span, 0.36, 0, 16)
+            for e in (-1, 1):
+                drum(part, "metal", (x + e * span * 0.5, s * outer, 0.62), 0.07, 0.30, 0, 16)
+                drum(part, "blue", (x + e * span * 0.3, s * outer, 0.62), 0.11, 0.385, 0, 16)
+                panel("primary", x + e * span * 0.3, s * outer, 0.27, 0.26, 0.76, 0.34, 0.05)
+            panel("alarm", x, s * (outer + 0.352), 0.62, span * 0.3, 0.03, 0.05, 0)
+            drum(part, "blue", (x, s * (outer - 0.32), 1.06), 0.62, 0.06, 1, 8)
+        drum(part, "metal", (0, s * outer, 1.06), end * 1.5, 0.06, 0, 8)
+    if len(drums) > 1:
+        panel("trim", 0, 0, 0.07, end * 2 - 0.5, 1.2, 0.14, 0.06)
+        for y, slot in ((-0.3, "hazard"), (0, "blue"), (0.3, "metal")):
+            drum(part, slot, (0, y, 0.42), end * 2 - 0.6, 0.11, 0, 12)
+        for i in range(7):
+            x = (i - 3) * (end * 2 - 0.9) / 6
+            panel("secondary", x, 0, 0.42, 0.18, 0.98, 0.42, 0.05)
+            panel("dark", x, 0, 0.67, (end * 2 - 0.9) / 6 - 0.03, 0.9, 0.05, 0)
+    return part
+
+
+def plain(Block, size, far=False):
+    """The same machine for a station, where many stand in one view: without the
+    small fittings, and with one band of light for each collar."""
+    from orbital_drives import drum
+
+    whole, part = large(Block, size), Block("reactor." + size)
+    collars, end, drums = LARGE[size]
+    small = 1.3 if far else 0.42
+    for faces in solids(whole):
+        ids = sorted({i for n in faces for i in whole.faces[n]})
+        low, high = ([f(whole.verts[i][a] for i in ids) for a in range(3)] for f in (min, max))
+        slot = whole.slots[faces[0]]
+        if max(b - a for a, b in zip(low, high)) < small or slot.split(".")[0] in ("core", "ion", "trace"):
+            continue
+        # The slats of the light bands lie under the band here.
+        middle = [(a + b) / 2 for a, b in zip(low, high)]
+        round_core = min(((middle[1] - y) ** 2 + (middle[2] - 1.095) ** 2) ** 0.5 for y in drums)
+        if slot == "dark" and 0.6 < round_core < 0.72:
+            continue
+        number = {i: len(part.verts) + k for k, i in enumerate(ids)}
+        part.verts += [whole.verts[i] for i in ids]
+        part.faces += [[number[i] for i in whole.faces[n]] for n in faces]
+        part.slots += [whole.slots[n] for n in faces]
+    step = (end - 0.92) * 2 / collars
+    squeeze = min(1, step / 1.92)
+    for y in drums:
+        for i in range(collars):
+            x = (i - (collars - 1) / 2) * step
+            for s in (-1, 1):
+                drum(part, "core", (x + s * 0.3 * squeeze, y, 1.095), 0.5 * squeeze, 0.665, 0, 12 if far else 16)
+            drum(part, "metal", (x, y, 1.095), 0.09, 0.70, 0, 12 if far else 16)
+            for k in range(0 if far else 8):
+                a = (k + 0.5) * pi / 4
+                drum(part, "dark", (x, y + 0.665 * cos(a), 1.095 + 0.665 * sin(a)), 1.1 * squeeze, 0.035, 0, 6)
+        for s in (-1, 1):
+            drum(part, "core", (s * (end - 0.03), y, 1.095), 0.05, 0.28, 0, 12)
     return part

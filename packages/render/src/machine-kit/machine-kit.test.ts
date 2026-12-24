@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import components from "@sidereal/content/ship-components.v1.json";
+import { buildShipComponentCatalog } from "@sidereal/content/ship-components-source";
 import { KEYSTONE_SERVICES } from "@sidereal/content/station-services";
 import { STATION_MACHINES } from "../station-furnish/furnish";
 import { readRuntimeKit } from "../station-furnish/furnish-test-kit";
@@ -12,8 +12,9 @@ const file = (id: string) =>
     `../../../../assets/runtime/${machineKitUrl(id).replace("/assets/", "")}`,
     import.meta.url,
   );
-const component = (id: string) =>
-  components.components.find((c) => c.id === id)!;
+// The newest list: it has the sizes that only stations use as well.
+const { components } = buildShipComponentCatalog(5);
+const component = (id: string) => components.find((c) => c.id === id)!;
 
 describe("machines of ships and stations", () => {
   it("has one file for each machine, and no other", () => {
@@ -27,13 +28,15 @@ describe("machines of ships and stations", () => {
 
   it("draws every machine that a station has", () => {
     expect(STATION_MACHINES.filter((id) => !machineKitPiece(id))).toEqual([]);
-    // The game draws a machine by its family: the size must be the one in the station's list.
-    const family = (id: string) => id.split(".")[0]!,
-      drawn = new Map(STATION_MACHINES.map((id) => [family(id), id]));
     const placed = KEYSTONE_SERVICES.equipment
-      .map(({ component }) => component)
-      .filter((id) => drawn.has(family(id)));
+      .filter(({ mount }) => mount === "floor")
+      .map(({ component }) => component);
     expect(new Set(placed)).toEqual(new Set(STATION_MACHINES));
+    // The plan gives the game the family and the size of a machine: that names one model.
+    const known = STATION_MACHINES.map(
+      (id) => `${id.split(".")[0]} ${machineKitPiece(id)!.size[0]}`,
+    );
+    expect(new Set(known).size).toBe(known.length);
   });
 
   it.each(machineKitIds())("%s is the component of that name", (id) => {
@@ -48,7 +51,10 @@ describe("machines of ships and stations", () => {
     expect(more).toEqual([]);
     expect(piece!.id).toBe(id);
 
-    const [low, high] = mount.envelopeM as [number[], number[]];
+    const [low, high] = mount.envelopeM as readonly (readonly number[])[] as [
+      readonly number[],
+      readonly number[],
+    ];
     expect(size).toEqual(low.map((v, k) => +(high[k]! - v).toFixed(3)));
     piece!.lods.forEach((layers, lod) => {
       const parts = Object.values(layers).flat();

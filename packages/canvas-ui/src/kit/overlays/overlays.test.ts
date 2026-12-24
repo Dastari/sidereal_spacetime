@@ -498,6 +498,14 @@ test("the command palette searches, runs and remembers", () => {
   f.type("dock");
   f.key("Enter");
   expect(ran).toEqual(["map"]);
+  // On a slow page Enter comes before the picture of the text just typed.
+  palette!.open();
+  f.paint();
+  const paint = vi.spyOn(f.ui, "paint").mockImplementation(() => {});
+  f.type("hold");
+  f.key("Enter");
+  paint.mockRestore();
+  expect(ran).toEqual(["map", "hold"]);
 });
 
 test("the shortcut list opens, filters and closes", () => {
