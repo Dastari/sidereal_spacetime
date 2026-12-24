@@ -21,7 +21,13 @@ import { drawSurface } from "../kit/display/card";
 import { drawFlowLine, type FlowLineState } from "../kit/display/flow-line";
 import { drawIcon, type KitIcon } from "../kit/display/icon";
 import { controlHeight, inset, place, row } from "../kit/display/layout";
-import { clampLines, drawText, textWidth, nameText } from "../kit/display/text";
+import {
+  clampLines,
+  drawText,
+  nameLines,
+  nameText,
+  textWidth,
+} from "../kit/display/text";
 import {
   drawHave,
   drawItemArt,
@@ -316,10 +322,12 @@ export function createMachineWindow(
   ) {
     const name = stock ? nameText(stock.item.name) : "Empty";
     const long = textWidth(ui, name, 16) > w;
-    const lines = long ? clampLines(ui, name, w, 2, 14, "label").lines : [name];
+    const { lines, size } = long
+      ? nameLines(ui, name, w, 2, 14)
+      : { lines: [name], size: 16 };
     lines.forEach((line, i) =>
       drawText(ui, line, x, y + (long ? i * 16 : 4), {
-        size: long ? 14 : 16,
+        size,
         color: stock ? palette.text : palette.muted,
       }),
     );
@@ -477,16 +485,15 @@ export function createMachineWindow(
       const have = i.count + i.staged;
       const used = drawHave(ui, r.x + r.w, y + 4, have, i.batch);
       drawItemArt(ui, { x: r.x, y, w: 24, h: 24 }, i.item, art);
-      const { lines } = clampLines(
+      const { lines, size } = nameLines(
         ui,
-        nameText(i.item.name),
+        i.item.name,
         r.w - 36 - used,
         2,
         14,
-        "label",
       );
       lines.forEach((line, n) =>
-        drawText(ui, line, r.x + 30, y + 4 + n * 16, { size: 14 }),
+        drawText(ui, line, r.x + 30, y + 4 + n * 16, { size }),
       );
       y += 12 + lines.length * 16;
     }

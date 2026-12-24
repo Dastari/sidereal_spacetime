@@ -45,7 +45,9 @@ export const nameText = (name: string) =>
   name
     .split(/(\d\s?(?:mm|cm|m|km|g|kg|kN|kW|kWh|MJ|l)\b)/)
     .map((part, i) => (i % 2 ? part : part.toUpperCase()))
-    .join("");
+    .join("")
+    // A line never breaks between "MK" and its number.
+    .replace(/\bMK (?=\d)/g, "MK\u00a0");
 
 export interface TextOptions {
   /** A name as title, label, list entry or tag: capitals, and a little smaller
@@ -179,6 +181,24 @@ export function clampLines(
     face,
   );
   return { lines: kept, clipped: true };
+}
+
+/** A name on up to `lines` lines, in capitals: a little smaller rather than
+ * cut. Draw the lines at the size it returns. */
+export function nameLines(
+  ui: CanvasUI,
+  name: string,
+  width: number,
+  lines: number,
+  size: number = type.body,
+  face: CanvasTypeface = "label",
+) {
+  const text = nameText(name),
+    least = Math.min(size, Math.max(11, Math.round(size * 0.75)));
+  let fit = clampLines(ui, text, width, lines, size, face);
+  while (fit.clipped && size > least)
+    fit = clampLines(ui, text, width, lines, --size, face);
+  return { lines: fit.lines, size };
 }
 
 /** Uppercase section title with an optional spaced caption and trailing value.
