@@ -4794,6 +4794,13 @@ export const ShipZoneState = __t.object("ShipZoneState", {
 });
 export type ShipZoneState = __Infer<typeof ShipZoneState>;
 
+export const ShopPurse = __t.object("ShopPurse", {
+  stationId: __t.string(),
+  credits: __t.u64(),
+  sinceMicros: __t.i64(),
+});
+export type ShopPurse = __Infer<typeof ShopPurse>;
+
 export const SimulationSample = __t.object("SimulationSample", {
   id: __t.u8(),
   tick: __t.u64(),
@@ -6230,6 +6237,19 @@ export type VisibleStationBerths = __Infer<typeof VisibleStationBerths>;
 export const VisibleStationCargo = __t.object("VisibleStationCargo", {});
 export type VisibleStationCargo = __Infer<typeof VisibleStationCargo>;
 
+export const VisibleStationDeliveries = __t.object("VisibleStationDeliveries", {});
+export type VisibleStationDeliveries = __Infer<typeof VisibleStationDeliveries>;
+
+export const VisibleStationDelivery = __t.object("VisibleStationDelivery", {
+  id: __t.string(),
+  stationId: __t.string(),
+  route: __t.string(),
+  arrivesMicros: __t.i64(),
+  loaded: __t.bool(),
+  goods: __t.string(),
+});
+export type VisibleStationDelivery = __Infer<typeof VisibleStationDelivery>;
+
 export const VisibleStationDoors = __t.object("VisibleStationDoors", {});
 export type VisibleStationDoors = __Infer<typeof VisibleStationDoors>;
 
@@ -6244,6 +6264,9 @@ export type VisibleStationInstances = __Infer<typeof VisibleStationInstances>;
 
 export const VisibleStationLifts = __t.object("VisibleStationLifts", {});
 export type VisibleStationLifts = __Infer<typeof VisibleStationLifts>;
+
+export const VisibleStationPurse = __t.object("VisibleStationPurse", {});
+export type VisibleStationPurse = __Infer<typeof VisibleStationPurse>;
 
 export const VisibleStationSections = __t.object("VisibleStationSections", {});
 export type VisibleStationSections = __Infer<typeof VisibleStationSections>;

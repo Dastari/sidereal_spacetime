@@ -24,11 +24,13 @@ import {
   wareKey,
 } from "@sidereal/content/station-shops";
 import {
+  type Cargo,
   loadDelivery,
   loadedAt,
   nextVisit,
   openingAmount,
   openingPurse,
+  parseCargo,
   planShelves,
   purseAfterSale,
   purseNow,
@@ -233,7 +235,11 @@ const deliveryId = (stationId: string, route: DeliveryRoute) =>
   JSON.stringify([stationId, route]);
 /** Names one visit of one ship. */
 const visitOf = ({ id, arrivesMicros }: Delivery) => `${id}@${arrivesMicros}`;
-type Cargo = [string, string, string, number][];
+export const deliveriesOf = (ctx: ReadContext, stationId: string) =>
+  ROUTES.flatMap(
+    (route) =>
+      ctx.db.stationDelivery.id.find(deliveryId(stationId, route)) ?? [],
+  );
 
 function load(ctx: Context, delivery: Delivery, planId: string): Delivery {
   const now = micros(ctx);
@@ -263,7 +269,7 @@ function unload(ctx: Context, delivery: Delivery, planId: string) {
   const shelves = new Map(
     planShelves(planId).map((s) => [`${s.shop.id} ${wareKey(s.offer)}`, s]),
   );
-  const moves = (JSON.parse(delivery.goods) as Cargo).flatMap(
+  const moves = parseCargo(delivery.goods).flatMap(
     ([shopId, definitionId, quality, count]): StockMove[] => {
       const ware = { definitionId, quality };
       const shelf = shelves.get(`${shopId} ${wareKey(ware)}`);

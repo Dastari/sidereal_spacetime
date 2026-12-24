@@ -49,6 +49,7 @@ import {
   tileNavigation,
 } from "./shop-parts";
 import { drawShopJobs } from "./shop-jobs";
+import { drawShopTrade, stockNotes } from "./shop-trade";
 import { drawMoney } from "./money";
 import { type CanvasUI, palette } from "./toolkit";
 import { createWindowManager } from "./window-manager";
@@ -357,6 +358,15 @@ export function createShopWindow(
             `So far you have earned ${view.faction!.earned.toLocaleString("en-AU")}.`,
           );
         }
+        for (const note of stockNotes(good, view.trade))
+          line(
+            note.text,
+            note.tone === "dear"
+              ? palette.gold
+              : note.tone === "cheap"
+                ? palette.green
+                : palette.muted,
+          );
         if (view.faction) line("It binds to you when you buy it.");
         if (good.soldAt) line(`On show in the ${good.soldAt}.`, palette.gold);
         y += drawPartScale(ui, { ...page, y: page.y + y, h: 0 }, d.id);
@@ -478,15 +488,15 @@ export function createShopWindow(
     drawButton(
       ui,
       "shop-sell",
-      `Sell for ${creditText(item.credits)}`,
+      item.refusal ?? `Sell for ${creditText(item.credits)}`,
       { x: r.x, y: r.y + r.h - h, w: r.w, h },
       () => actions.sell(item.itemId, item.credits),
       {
         variant: "primary",
         icon: "credits",
         pending: view.pending,
-        disabled: !view.connected || !!view.closed,
-        reason: view.closed,
+        disabled: !view.connected || !!view.closed || !!item.refusal,
+        reason: view.closed ?? item.refusal,
       },
     );
   }
@@ -550,6 +560,14 @@ export function createShopWindow(
         { x: r.x, y, w: r.w },
       );
     }
+    // On a narrow screen the details take all the room there is.
+    if (view.trade && mode !== "jobs" && (wide || !opened))
+      y +=
+        drawShopTrade(ui, { x: r.x, y, w: r.w }, view.trade, mode, {
+          low,
+          call: view.allowance ? actions.callShip : undefined,
+          callBlocked: view.pending || !view.connected,
+        }) + 8;
     const body = { x: r.x, y, w: r.w, h: r.y + r.h - y };
     const panel = wide ? PANEL_W : r.w;
     const left = wide ? { ...body, w: body.w - panel - 17 } : body;

@@ -36,14 +36,19 @@ import {
 import {
   canReachShop,
   quotePurchase,
-  resalePrice,
+  resaleWorth,
   SHOP_ITEM_SOURCE,
   SHOP_REFUSAL_TEXT,
   shopRefusalText,
   shopTakesBack,
   TEST_ALLOWANCE_CREDITS,
 } from "@sidereal/sim/station-shops";
-import { shelfNow, takesMore } from "@sidereal/sim/station-economy";
+import {
+  parseCargo,
+  payPrice,
+  shelfNow,
+  takesMore,
+} from "@sidereal/sim/station-economy";
 import { CREDITS } from "@sidereal/content/currencies";
 import { activeCharacterFor } from "./active-character";
 import { factionDeals } from "./faction-relations";
@@ -63,6 +68,7 @@ import { requireNoCase } from "./law-case";
 import { spendItemUnit } from "./medkit-use";
 import {
   callDelivery,
+  deliveriesOf,
   moveStock,
   setUpShelves,
   shelfRow,
@@ -469,12 +475,12 @@ export function buyShopItem(
   });
 }
 
-/** Price of a carried item, or why it cannot be sold. */
+/** Worth of a carried item, or why it cannot be sold. */
 function resaleOf(
   ctx: Pick<ReadContext, "db">,
   a: Pick<Access, "data" | "defs">,
   item: Item,
-): { credits: bigint } | { refusal: string } {
+): { worth: bigint } | { refusal: string } {
   if (isTestCopy(ctx, item.id))
     return { refusal: "Free test items cannot be sold" };
   if (ctx.db.itemBinding?.itemId.find(item.id))
@@ -490,10 +496,8 @@ function resaleOf(
     return { refusal: "Take the silencer off first" };
   const d = a.defs.find(item);
   const source = ctx.db.inventoryItemPin.itemId.find(item.id)?.source;
-  const credits = d && resalePrice(d, source, rollOf(ctx.db, item));
-  return credits === undefined
-    ? { refusal: "Shops do not buy this" }
-    : { credits };
+  const worth = d && resaleWorth(d, source, rollOf(ctx.db, item));
+  return worth === undefined ? { refusal: "Shops do not buy this" } : { worth };
 }
 export function sellShopItem(
   ctx: Context,
@@ -518,21 +522,26 @@ export function sellShopItem(
     if (!shopTakesBack(shop, d)) fail("This shop does not deal in that");
     const resale = resaleOf(ctx, a, item);
     if ("refusal" in resale) fail(resale.refusal);
-    if (resale.credits !== args.expectedCredits)
-      fail(SHOP_REFUSAL_TEXT["price-changed"]);
-
     const quality = rollOf(ctx.db, item)?.quality ?? "common";
     const offer = shopOffers(shop).find(
       (o) => o.definitionId === d.id && o.quality === quality,
     );
     requireShelves(ctx, place);
     const now = ctx.timestamp.microsSinceUnixEpoch;
-    if (offer) {
-      const row = shelfRow(ctx, place.stationId, shop.id, offer);
-      if (!takesMore(shelfNow(row, { shop, offer }, now).quantity, offer.full))
-        fail(SHOP_REFUSAL_TEXT.enough);
-    }
-    if (shopPurse(ctx, place.stationId, now) < resale.credits)
+    const shelf = offer && {
+      full: offer.full,
+      quantity: shelfNow(
+        shelfRow(ctx, place.stationId, shop.id, offer),
+        { shop, offer },
+        now,
+      ).quantity,
+    };
+    if (shelf && !takesMore(shelf.quantity, shelf.full))
+      fail(SHOP_REFUSAL_TEXT.enough);
+    const credits = payPrice(resale.worth, shelf);
+    if (credits < args.expectedCredits || credits <= 0n)
+      fail(SHOP_REFUSAL_TEXT["price-changed"]);
+    if (shopPurse(ctx, place.stationId, now) < credits)
       fail(SHOP_REFUSAL_TEXT["no-purse"]);
     for (const own of a.data.containers.filter(
       (c) => c.parentItemId === item.id,
@@ -553,11 +562,11 @@ export function sellShopItem(
       moves: [
         { shop, offer, ware: { definitionId: d.id, quality }, change: 1 },
       ],
-      paid: resale.credits,
+      paid: credits,
     });
     const paid = changeMoney(ctx, a.actor, {
       currency: CREDITS,
-      delta: resale.credits,
+      delta: credits,
       reason: "shop-sell",
       operationId,
       ref: item.id,
@@ -570,7 +579,7 @@ export function sellShopItem(
       kind: "shop-sell",
       request: JSON.stringify(request),
       targetId: item.id,
-      creditsDelta: resale.credits,
+      creditsDelta: credits,
       resultingRevision: paid.revision,
     });
   });
@@ -724,6 +733,39 @@ export function visibleShopShelves(ctx: ReadContext) {
     })),
   );
 }
+/** What the shops here can pay, while the player is at one of them. */
+export function visibleStationPurse(ctx: ReadContext) {
+  const seen = shopsInView(ctx);
+  const row = seen?.shops.length
+    ? ctx.db.stationEconomy.stationId.find(seen.place.stationId)
+    : undefined;
+  return row
+    ? [
+        {
+          stationId: row.stationId,
+          credits: row.purse,
+          sinceMicros: row.purseMicros,
+        },
+      ]
+    : [];
+}
+export function visibleStationDeliveries(ctx: ReadContext) {
+  const seen = shopsInView(ctx);
+  if (!seen?.shops.length) return [];
+  const here = new Set(seen.shops.map((s) => s.id));
+  return deliveriesOf(ctx, seen.place.stationId).map(
+    ({ id, stationId, route, arrivesMicros, loaded, goods }) => ({
+      id,
+      stationId,
+      route,
+      arrivesMicros,
+      loaded,
+      goods: JSON.stringify(
+        parseCargo(goods).filter(([shopId]) => here.has(shopId)),
+      ),
+    }),
+  );
+}
 export function ownResaleOffers(ctx: ReadContext) {
   if (!shopsInView(ctx)) return [];
   const a = access(ctx);
@@ -731,8 +773,8 @@ export function ownResaleOffers(ctx: ReadContext) {
   return a.data.items.flatMap((item) => {
     if (item.equipmentSlot || !a.carriedContainer(item.containerId)) return [];
     const resale = resaleOf(ctx, a, item);
-    return "credits" in resale
-      ? [{ itemId: item.id, credits: resale.credits }]
+    return "worth" in resale
+      ? [{ itemId: item.id, credits: resale.worth }]
       : [];
   });
 }

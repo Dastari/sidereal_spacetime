@@ -434,11 +434,13 @@ import VisibleShipsRunningDarkRow from "./visible_ships_running_dark_table";
 import VisibleShopShelvesRow from "./visible_shop_shelves_table";
 import VisibleStationBerthsRow from "./visible_station_berths_table";
 import VisibleStationCargoRow from "./visible_station_cargo_table";
+import VisibleStationDeliveriesRow from "./visible_station_deliveries_table";
 import VisibleStationDoorsRow from "./visible_station_doors_table";
 import VisibleStationGatesRow from "./visible_station_gates_table";
 import VisibleStationHatchesRow from "./visible_station_hatches_table";
 import VisibleStationInstancesRow from "./visible_station_instances_table";
 import VisibleStationLiftsRow from "./visible_station_lifts_table";
+import VisibleStationPurseRow from "./visible_station_purse_table";
 import VisibleStationSectionsRow from "./visible_station_sections_table";
 import VisibleStationShopsRow from "./visible_station_shops_table";
 import VisibleStationsRow from "./visible_stations_table";
@@ -1660,6 +1662,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleStationCargoRow),
+  visibleStationDeliveries: __table({
+    name: 'visible_station_deliveries',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleStationDeliveriesRow),
   visibleStationDoors: __table({
     name: 'visible_station_doors',
     indexes: [
@@ -1695,6 +1704,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleStationLiftsRow),
+  visibleStationPurse: __table({
+    name: 'visible_station_purse',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleStationPurseRow),
   visibleStationSections: __table({
     name: 'visible_station_sections',
     indexes: [

@@ -9,6 +9,7 @@ import {
   DELIVERY_ROUTES,
   type DeliveryRoute,
   PARTS_PIECES,
+  SHOP_PRICES,
   SHOP_PURSE,
   SHOP_STOCK,
   type StockKind,
@@ -84,6 +85,36 @@ export function shelfNow(
       };
 }
 
+/** What one costs now. Basics and the goods of a faction keep their price. */
+export function askPrice(
+  { shop, offer }: Pick<Shelf, "shop" | "offer">,
+  quantity: number,
+): number {
+  const kind = stockKind(shop, offer);
+  if (kind === "basic" || kind === "issue") return offer.price;
+  const { empty, full, least } = SHOP_PRICES.ask,
+    filled = quantity / offer.full;
+  const times =
+    filled <= 1
+      ? empty - (empty - full) * filled
+      : Math.max(least, full - (full - least) * (filled - 1));
+  // Rounded up, or cheap goods would fall below the least a shop may ask.
+  return Math.ceil(offer.price * times - 1e-9);
+}
+/** What a shop pays for something of this worth. Without a shelf for it: as for a full one. */
+export function payPrice(
+  worth: bigint,
+  shelf?: { quantity: number; full: number },
+): bigint {
+  const { empty, full, least } = SHOP_PRICES.pay,
+    filled = shelf ? shelf.quantity / shelf.full : 1;
+  const share =
+    filled <= 1
+      ? empty - (empty - full) * filled
+      : Math.max(least, full - (full - least) * (filled - 1));
+  return BigInt(Math.floor(Number(worth) * share + 1e-9));
+}
+
 /** A shelf on the first day, always the same for the same station and goods. */
 export function openingAmount(stationId: string, shelf: Shelf): number {
   const { full } = shelf.offer;
@@ -151,6 +182,10 @@ export function nextVisit(route: DeliveryRoute, afterMicros: bigint): bigint {
 }
 export const loadedAt = (arrivesMicros: bigint) =>
   arrivesMicros - BigInt(DELIVERY_LEAD_HOURS) * HOUR;
+
+/** Goods aboard a ship as they are written down: shop, model, quality, count. */
+export type Cargo = [string, string, string, number][];
+export const parseCargo = (goods: string) => JSON.parse(goods) as Cargo;
 
 export interface StockedShelf extends Shelf {
   quantity: number;

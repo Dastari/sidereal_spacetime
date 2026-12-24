@@ -143,6 +143,7 @@ function fixture() {
         db.stationShopStock.id.update({ ...row, quantity: full.get(row.id) });
   };
   fill("test:keystone");
+  const refill = () => fill("test:keystone");
   const shelf = (shopId: string, definitionId: string, quality = "common") =>
     visibleShopShelves(ctx).find(
       (r) =>
@@ -186,6 +187,7 @@ function fixture() {
     sell,
     items,
     fill,
+    refill,
     shelf,
     revision,
     credits: () => db.characterWallet.characterId.find("me")?.credits ?? 0n,
@@ -278,6 +280,7 @@ describe("station shops", () => {
   });
   it("fills matching stacks first and starts new ones after that", () => {
     f.buy("kiosk-1", "drink-coffee", 3, 6);
+    f.refill();
     f.buy("kiosk-1", "drink-coffee", 3, 6);
     expect(
       f
@@ -296,7 +299,7 @@ describe("station shops", () => {
       const before = f.snapshot();
       try {
         f.buy("general", "mining-drill", 1, 370);
-        f.fill("test:keystone");
+        f.refill();
       } catch (error) {
         refused = (error as Error).message;
         expect(f.snapshot()).toBe(before);
@@ -319,6 +322,7 @@ describe("station shops", () => {
     // One at a time onto a stack that has room left, in a pack that has no more.
     let refused = "";
     for (let i = 0; i < 20 && !refused; i++) {
+      f.refill();
       const kept = f.snapshot();
       try {
         f.buy("general", "iron-ingot", 1, 4);
@@ -342,9 +346,11 @@ describe("station shops", () => {
         .filter((c: any) => c.parentItemId === bought.id);
     expect(inside()).toMatchObject([{ kind: "liquid", amountLitres: 0 }]);
     const offer = ownResaleOffers(f.ctx).find((o) => o.itemId === bought.id)!;
-    f.sell("general", bought.id, offer.credits);
+    // Worth 60, and five of six are on the shelf.
+    expect(offer.credits).toBe(60n);
+    f.sell("general", bought.id, 25n);
     expect(inside()).toHaveLength(0);
-    expect(f.credits()).toBe(25_000n - 63n + offer.credits);
+    expect(f.credits()).toBe(25_000n - 63n + 25n);
   });
   it("sells silencers beside the guns, and takes a gun back only without one", () => {
     f.buy("weapons", "silencer-short", 1, 90);
@@ -372,20 +378,22 @@ describe("station shops", () => {
     expect(f.items("silencer-short").map((i: any) => i.id)).toEqual([
       silencer.id,
     ]);
-    f.sell("weapons", gun.id, offer()!.credits);
+    expect(offer()).toBeDefined();
+    f.sell("weapons", gun.id, 1n);
     expect(f.items("postern-ballistic")).toHaveLength(0);
   });
   it("buys back what it sold for less, puts it on the shelf, and never issued goods", () => {
     f.buy("weapons", "rifle", 1, 720);
     const rifle = f.items("rifle")[0];
+    // What it is worth. With three of four on the shelf a shop pays 0.4375 of that.
     expect(ownResaleOffers(f.ctx)).toEqual([
-      { itemId: rifle.id, credits: 288n },
+      { itemId: rifle.id, credits: 720n },
     ]);
-    expect(() => f.sell("weapons", rifle.id, 9999n)).toThrow(/price/);
-    f.sell("weapons", rifle.id, 288n);
+    expect(() => f.sell("weapons", rifle.id, 316n)).toThrow(/price/);
+    f.sell("weapons", rifle.id, 315n);
     expect(f.items("rifle")).toHaveLength(0);
     expect(f.db.inventoryItemPin.itemId.find(rifle.id)).toBeFalsy();
-    expect(f.credits()).toBe(24_568n);
+    expect(f.credits()).toBe(24_595n);
     expect(f.shelf("weapons", "rifle")).toBe(4);
     const issued = f.items("carbine")[0];
     expect(() => f.sell("weapons", issued.id, 1n)).toThrow(/do not buy/);
@@ -424,9 +432,9 @@ describe("station shops", () => {
     f.buy("weapons", "rifle", 1, 1080, { quality: "uncommon" });
     const rifle = f.items("rifle")[0];
     expect(ownResaleOffers(f.ctx)).toEqual([
-      { itemId: rifle.id, credits: 432n },
+      { itemId: rifle.id, credits: 1080n },
     ]);
-    f.sell("weapons", rifle.id, 432n);
+    f.sell("weapons", rifle.id, 513n);
     expect(f.db.itemRoll.iter()).toEqual([]);
     // Its receipt stays, so the same sale cannot make it again.
     expect(f.db.itemOrigin.iter()).toHaveLength(1);
@@ -556,6 +564,7 @@ describe("station shops", () => {
 
     it("wait at the Freight exchange while no ship is docked", () => {
       f.buy("engines", ENGINE, 1, 5500);
+      f.refill();
       f.buy("engines", ENGINE, 1, 5500);
       expect(f.items(ENGINE)).toEqual([]);
       expect(f.credits()).toBe(14_000n);
@@ -603,6 +612,7 @@ describe("station shops", () => {
       f.buy("engines", ENGINE, 1, 5500);
       expect(where()).toEqual(["cargo"]);
       // The crate has no room for a second one of 430 kg.
+      f.refill();
       f.buy("engines", ENGINE, 1, 5500);
       expect(where()).toEqual(["cargo", "crate-wren"]);
     });
@@ -637,6 +647,7 @@ describe("station shops", () => {
     it("fill up a stack of missiles before starting another", () => {
       dock();
       f.buy("guns-and-shields", "ship-ammo-missile-std", 3, 340);
+      f.refill();
       f.buy("guns-and-shields", "ship-ammo-missile-std", 2, 340);
       expect(
         f.items("ship-ammo-missile-std").map((i: any) => i.quantity),
@@ -725,7 +736,7 @@ describe("station shops", () => {
     ).toEqual([
       ["test-allowance", "credits", 25_000n, 25_000n],
       ["shop-buy", "credits", -720n, 24_280n],
-      ["shop-sell", "credits", 288n, 24_568n],
+      ["shop-sell", "credits", 315n, 24_595n],
     ]);
   });
   it("sells for Chits at the quartermaster, bound to the buyer", () => {

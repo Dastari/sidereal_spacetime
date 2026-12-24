@@ -57,6 +57,14 @@ export const SHOP_PURSE = {
   most: 24_000,
 } as const;
 
+/** Times the price of a full shelf. The gap between the two keeps every circle of buying and
+ * selling at a loss: a shop never pays more than 0.55 and never asks less than 0.9. */
+export const SHOP_PRICES = {
+  ask: { empty: 1.5, full: 1, least: 0.9 },
+  /** Of the base price, without the markup of the shop. */
+  pay: { empty: 0.55, full: 0.4, least: 0.1 },
+} as const;
+
 export type DeliveryRoute = "supply" | "parts";
 export interface DeliveryRule {
   name: string;

@@ -554,6 +554,8 @@ import * as wallet from "./wallet";
 import * as walletTables from "./wallet-tables";
 import {
   ownResaleOfferProjection,
+  visibleStationDeliveryProjection,
+  visibleStationPurseProjection,
   ownStationFreightProjection,
   stationFreight,
   stationShopState,
@@ -4814,6 +4816,16 @@ export const ownResaleOffers = db.view(
   { name: "own_resale_offers", public: true },
   t.array(ownResaleOfferProjection),
   auth.gameView(stationShops.ownResaleOffers),
+);
+export const visibleStationPurse = db.view(
+  { name: "visible_station_purse", public: true },
+  t.array(visibleStationPurseProjection),
+  auth.gameView(stationShops.visibleStationPurse),
+);
+export const visibleStationDeliveries = db.view(
+  { name: "visible_station_deliveries", public: true },
+  t.array(visibleStationDeliveryProjection),
+  auth.gameView(stationShops.visibleStationDeliveries),
 );
 export const ownStationFreight = db.view(
   { name: "own_station_freight", public: true },
