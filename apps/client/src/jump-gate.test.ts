@@ -97,6 +97,26 @@ it("lets the own ship stop the charging, and others wait", () => {
   });
   expect(gate(true)?.text).toContain("40 %");
   expect(gate(false)).toMatchObject({ title: "In use", command: undefined });
+  // When arriving from the paired gate in exit phase, show Arriving instead of "Another ship is on its way".
+  const arrivingDb = world([0, 40], "standby", false) as unknown as {
+    visibleTransitGates: {
+      gateId: { find(id: string): Record<string, unknown> };
+    };
+  };
+  Object.assign(arrivingDb.visibleTransitGates.gateId.find("b"), {
+    phase: "exit",
+    activeShipId: "wren",
+  });
+  const arrivingPanel = gatePanel(
+    arrivingDb as unknown as Parameters<typeof gatePanel>[0],
+    true,
+    idle,
+  );
+  expect(arrivingPanel?.gate).toMatchObject({
+    title: "Arriving",
+    text: "Coming out of the gate.",
+  });
+  expect(arrivingPanel?.approach).toBeUndefined();
 });
 
 it("shows the jump only to the people aboard, with the light at its real distance", () => {
