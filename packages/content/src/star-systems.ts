@@ -38,6 +38,8 @@ export interface StarSystem {
   bodies: readonly SystemBodySeed[];
   map: SystemMapDocument;
   depot: ServiceDepot;
+  /** How the rocks of its fields look; it says nothing about what is in them. */
+  rocks: "stone" | "ice";
   /** Where its jump gate stands. Ships that arrive leave it towards +y. */
   gate: { x: number; y: number; heading: number };
 }
@@ -175,7 +177,7 @@ export const ACUBENS: StarSystem = {
     primaryStarId: STAR,
     radius: 40_000_000,
     feather: 1_000_000,
-    backgroundId: "ash-belt",
+    backgroundId: "veil-expanse",
     bodies: BODIES.map(
       ({ id, name, kind, x, y, height, radius, parentId, ...look }) => ({
         ...{ id, name, kind, x, y, height, radius, parentId },
@@ -209,11 +211,14 @@ export const ACUBENS: StarSystem = {
     y: GATE.y,
     radiusM: 250,
   },
+  rocks: "ice",
   gate: GATE,
 };
 
 export const HOME_SYSTEM: string = SHARED_SYSTEM_SEED.systemId;
 export const STAR_SYSTEMS: readonly StarSystem[] = [ACUBENS];
+export const rockLook = (systemId: string) =>
+  STAR_SYSTEMS.find(({ id }) => id === systemId)?.rocks ?? "stone";
 /** Every planet, moon and star with a name, in all systems. */
 export const NAMED_BODIES = [
   ...SOLAR_SYSTEM.bodies,

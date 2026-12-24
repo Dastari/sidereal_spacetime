@@ -203,6 +203,7 @@ const UI_REACTIVE_DOMAINS: readonly RevisionDomain[] = [
 ];
 import { SPACE_VISTAS, DEFAULT_SPACE_VISTA } from "@sidereal/content";
 import { LAB_BODIES } from "@sidereal/content/space";
+import { rockLook } from "@sidereal/content/star-systems";
 import { LAB_INTERACTIONS } from "@sidereal/content/interactions";
 import {
   containerSelection,
@@ -547,7 +548,7 @@ export default function App({
               key: r.id,
               shipId: "",
               kind: "asteroid",
-              appearance: "stone",
+              appearance: rockLook(r.systemId),
               x: r.x,
               y: r.y,
               height: r.height,
