@@ -35,6 +35,7 @@ import {
 import * as shipFigures from "./ship-running";
 import {
   shipCharge,
+  shipRun,
   shipRunning,
   shipRunningOrder,
 } from "./ship-running-tables";
@@ -956,6 +957,7 @@ const db = schema(
     shipPowerInstallation,
     shipPowerClock,
     shipPowerState,
+    shipRun,
     shipRunning,
     shipRunningDark,
     shipCover,

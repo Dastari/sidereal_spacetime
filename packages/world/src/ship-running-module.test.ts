@@ -44,6 +44,7 @@ const LEFT_OUT = new Set([
   "shipPowerLevel",
   "scannerMarkKey",
   "shipPowerState",
+  "shipRun",
   "shipRunning",
   "shipCharge",
   "shipRunningOrder",
