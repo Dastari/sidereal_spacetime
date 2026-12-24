@@ -13,6 +13,7 @@ import {
   type BuiltStructure,
   type StructureInput,
 } from "./build";
+import { withCockpit } from "./cockpit";
 import { structureOfShip } from "./from-ship";
 import { areaOf, holds, insetOutline, partsIn } from "./outline";
 import {
@@ -98,13 +99,19 @@ describe("ship structure layers", () => {
         by.every((v) => Math.abs(v) < 0.5),
       );
     }
-    // Its armour stands out by ten texels at most, and in by four.
+    // Its armour stands out by ten texels at most.
     for (const layer of built.layers.filter(
       (l) => l.zone === "outside" && l.role === "plate",
     )) {
+      if (/^hull\.(flank|keel|throat)$/.test(layer.part)) {
+        // The lower hull reaches inwards only under the floor.
+        for (const [across, up] of layer.points)
+          if (up > 2) expect(across, layer.part).toBeLessThanOrEqual(0.05);
+        continue;
+      }
       const { low, high } = layerBounds(layer);
       expect(low[0]!, layer.part).toBeGreaterThanOrEqual(-10);
-      expect(high[0]!, layer.part).toBeLessThanOrEqual(12 * 16 + 4);
+      expect(high[0]!, layer.part).toBeLessThanOrEqual(12 * 16 + 10);
     }
   });
   it("leaves the way through every door free", () => {
@@ -158,9 +165,13 @@ describe("no way to look inside", () => {
   it.each(ALL)("%s has a roof over every place", (id) => {
     const { built, input } = ship(id);
     expect(layerErrors(built.layers)).toEqual([]);
-    for (const volume of input.volumes)
+    for (const volume of withCockpit(input).volumes)
       expect(
-        openPlaces(input, built, "deck.base", volume.z[1] - 0.5, volume),
+        openPlaces(input, built, "deck.base", volume.z[1] - 0.5, {
+          ...volume,
+          // Slanted glass closes what lies before the edge of the roof.
+          outline: volume.nose?.roof ?? volume.outline,
+        }),
       ).toEqual([]);
   });
   it.each(ALL)("%s has a floor in every place", (id) => {

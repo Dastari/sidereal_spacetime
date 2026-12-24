@@ -12,6 +12,7 @@ import {
 } from "./input";
 import { Pen, octagon, EDGE, lengthOf, frameOf, pointAt } from "./pen";
 import {
+  areaOf,
   curveAt,
   fillTiles,
   divideAt,
@@ -86,7 +87,8 @@ export function roof(
         ),
     },
     tiles: string[] = [];
-  for (let x = x0; x < x1; x++)
+  // Behind slanted glass the edge of the roof lies between two tile lines.
+  for (let x = x0; x < Math.max(...xs) - 0.01; x++)
     for (let y = y0; y < y1; y++)
       if (
         partsIn(
@@ -205,18 +207,13 @@ export function roof(
 
 /** The whole tile lies inside of these outlines. */
 function isWhole(tile: string, loops: Pt2[][]) {
-  const [x, y] = tile.split(",").map((v) => Number(v) * 16) as [number, number],
-    parts = partsIn(octagon([x, x + 16], [y, y + 16], 0), loops),
-    area = parts.reduce(
-      (sum, part) =>
-        sum +
-        part.reduce((s, [a, b], i) => {
-          const [c, d] = part[(i + 1) % part.length]!;
-          return s + (a * d - c * b) / 2;
-        }, 0),
+  const [x, y] = tile.split(",").map((v) => Number(v) * 16) as [number, number];
+  return (
+    partsIn(octagon([x, x + 16], [y, y + 16], 0), loops).reduce(
+      (sum, part) => sum + Math.abs(areaOf(part)),
       0,
-    );
-  return area > 255;
+    ) > 255
+  );
 }
 /** Lengths of a row of plates: long ones first, never a splinter. */
 export function rowOf(length: number, seed: string): number[] {
@@ -274,7 +271,10 @@ function armour(shape: RoofShape, input: StructureInput, a: Armour) {
         ),
       ),
       inner = a.deck.size ? reach + 0.5 : 0,
-      left = Math.round((y1 - y0) / 2 - inner),
+      // An odd ship without a deck keeps one row in its middle for the end.
+      left = a.deck.size
+        ? Math.round((y1 - y0) / 2 - inner)
+        : Math.floor((y1 - y0) / 2),
       bands =
         BANDS[left] ??
         Array.from({ length: Math.ceil(left / 3) }, (_, i) =>
@@ -282,7 +282,7 @@ function armour(shape: RoofShape, input: StructureInput, a: Armour) {
         );
     let low = middle - inner;
     // Where no deck reaches, the rows meet in the middle.
-    if (!a.deck.size && (y1 - y0) % 2) low = Math.ceil(low);
+    if (!a.deck.size && (y1 - y0) % 2) low = Math.floor(low);
     bands.forEach((d, band) => {
       const y = low - d;
       rects.set(

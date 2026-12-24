@@ -10,17 +10,12 @@ export const STRUCTURE_CUT = 32;
 
 type CockpitKind = NonNullable<StructureInput["cockpit"]>;
 const chosen = new WeakMap<Scene, boolean>(),
-  bellies = new WeakMap<Scene, number>(),
   cockpits = new WeakMap<Scene, CockpitKind>();
-/** A trial: how far the hull hangs under its deck, texels. */
-export const structureBelly = (scene: Scene) => bellies.get(scene);
-/** A trial: glass on the bow or on the roof. */
+/** For reviews: another cockpit than the one of the ship. */
 export const structureCockpit = (scene: Scene) => cockpits.get(scene);
 /** `?shipStructure=new` shows every ship that has layers in them, `old` shows none. */
 export function configureShipStructure(scene: Scene, params?: URLSearchParams) {
   const wish = params?.get("shipStructure");
-  const belly = Number(params?.get("shipBelly"));
-  if (belly) bellies.set(scene, belly);
   const cockpit = params?.get("shipCockpit");
   if (cockpit) cockpits.set(scene, cockpit as CockpitKind);
   if (wish === "new" || wish === "old") chosen.set(scene, wish === "new");

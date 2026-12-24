@@ -63,6 +63,9 @@ export interface StructureInput {
   wall: number;
   /** How far the hull hangs under its deck, texels. */
   belly?: number;
+  /** Letters of its name: it stands on the lower hull beside the bow, when `marks`
+   * has no place for it. */
+  name?: number;
   /** Glass on its bow or on its roof, see `cockpit.ts`. */
   cockpit?: CockpitKind;
   /** Worked out from `cockpit`: what stands on the roof. */
@@ -96,6 +99,8 @@ export interface BuiltStructure {
   /** Quiet plates on the roof for the sign and the number of the ship: middle,
    * height and size, metres. */
   signs: { at: Pt2; z: number; w: number; d: number }[];
+  /** Dark plates on the sides for the name: middle, the way they look, size, metres. */
+  names: { at: Pt2; z: number; turn: number; w: number; h: number }[];
 }
 export type WallKind = "screen" | "clock" | "gauge" | "switches" | "red";
 export interface WallPlate {

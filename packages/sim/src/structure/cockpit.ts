@@ -10,7 +10,7 @@ import {
   type StructureVolume,
 } from "./input";
 import { type Look, Pen, frameOf, lengthOf, octagon, turnOf } from "./pen";
-import { bendAt, curveAt, insetOutline, partsIn } from "./outline";
+import { areaOf, bendAt, curveAt, insetOutline, partsIn } from "./outline";
 
 export type CockpitKind =
   "canopy" | "dome" | "strip" | "side" | "bridge" | "bubble";
@@ -384,15 +384,7 @@ function withHouse(
         octagon([x * 16, (x + l) * 16], [y * 16, (y + d) * 16], 0),
         roof,
       ),
-      area = whole.reduce(
-        (sum, p) =>
-          sum +
-          p.reduce((s, [a, b], i) => {
-            const [c, e] = p[(i + 1) % p.length]!;
-            return s + (a * e - c * b) / 2;
-          }, 0),
-        0,
-      );
+      area = whole.reduce((sum, p) => sum + Math.abs(areaOf(p)), 0);
     if (area < l * d * 256 - 4) continue;
     if (
       input.mounts.some(
@@ -811,9 +803,17 @@ export function noseInside(
         shade: 0.62,
       },
     );
-  const [x, y] = back([d0, w1]),
+  // The wall behind ends at the hull, which may be narrower there than the glass.
+  const inside = partsIn(
+      octagon([d0 * 16, d0 * 16 + 1.3], [w0 * 16, w1 * 16], 0).map(back),
+      insetOutline(outline, 2),
+    ).flatMap((part) => part.map((p) => turned(p)[1] / 16)),
+    [left, right] = inside.length
+      ? [Math.min(...inside), Math.max(...inside)]
+      : [w0, w1],
+    [x, y] = back([d0, right]),
     wall = new Pen(out, "outside", { x, y, turn: face - Math.PI / 2 }),
-    w = (w1 - w0) * 16,
+    w = (right - left) * 16,
     warm = bay ? "emit_b" : "emit_a";
   wall.box(
     "nose.back",

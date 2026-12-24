@@ -11,7 +11,7 @@ export const flatDecal = ({ normal }: Pick<DecalPlacement, "normal">) =>
  * for them, and the sign on the roof lies on its quiet field, the bow upwards. */
 export function structureDecals(
   decals: readonly DecalPlacement[],
-  signs: BuiltStructure["signs"],
+  { signs, names }: Pick<BuiltStructure, "signs" | "names">,
 ): DecalPlacement[] {
   // The dresser puts them on plates of two texels.
   const by = (NAME - 2) / TEXELS,
@@ -23,6 +23,33 @@ export function structureDecals(
           c.map((v, k) => v + d.normal[k]! * by),
         ) as DecalPlacement["corners"],
       }));
+  for (const {
+    at: [x, y],
+    z,
+    turn,
+    w,
+    h,
+  } of names) {
+    // Seen from outside a side runs from left to right, counter-clockwise.
+    const [c, s] = [Math.cos(turn), Math.sin(turn)];
+    out.push({
+      kind: "name",
+      view: "both",
+      normal: [s, -c, 0],
+      corners: (
+        [
+          [-1, -1],
+          [1, -1],
+          [1, 1],
+          [-1, 1],
+        ] as const
+      ).map(([u, v]) => [
+        x + (c * u * w) / 2 + s * 0.004,
+        y + (s * u * w) / 2 - c * 0.004,
+        z + (v * h) / 2,
+      ]) as DecalPlacement["corners"],
+    });
+  }
   for (const {
     at: [x, y],
     z,

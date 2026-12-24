@@ -66,4 +66,5 @@ const empty = (): BuiltStructure => ({
   walls: [],
   equipment: new Map(),
   signs: [],
+  names: [],
 });

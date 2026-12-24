@@ -67,7 +67,6 @@ configureShipStructure(
   scene,
   new URLSearchParams({
     shipStructure: params.has("new") ? "new" : "old",
-    shipBelly: params.get("belly") ?? "",
     shipCockpit: params.get("cockpit") ?? "",
   }),
 );

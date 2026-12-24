@@ -1,7 +1,7 @@
 /** The lower hull: one heavy body under the side armour. It closes to the armour
  * above with a short dark gap, and ends far inside in the dark. */
 import { hash01 } from "@sidereal/content/construction-grammar";
-import { type Pt2, type StructureSlot } from "./layers";
+import { TEXELS, toPlan, type Pt2, type StructureSlot } from "./layers";
 import { type Range } from "./input";
 import { type Look, type Pen } from "./pen";
 import { type curveAt } from "./outline";
@@ -19,6 +19,8 @@ interface Belly {
   dark: (u: number) => boolean;
   /** Under a door or an engine it stays below the deck. */
   low: readonly Range[];
+  /** Letters of the name that this side carries. */
+  name?: number;
 }
 /** Pieces of about four metres, cut where one has to stay low. */
 function pieces(length: number, low: readonly Range[]) {
@@ -49,15 +51,38 @@ function pieces(length: number, low: readonly Range[]) {
   free(length);
   return out;
 }
+/** Where the name stands on a side: in the middle of its longest free part. */
+export function signOf(
+  length: number,
+  low: readonly Range[],
+  letters: number,
+): Range | undefined {
+  const w = Math.round(letters * 5.6 + 9);
+  let at = 0,
+    best: Range = [0, 0];
+  for (const [a, b] of [
+    ...[...low].sort((p, q) => p[0] - q[0]),
+    [length, length],
+  ]) {
+    if (a! - at > best[1] - best[0]) best = [at, a!];
+    at = Math.max(at, b!);
+  }
+  const m = Math.round((best[0] + best[1]) / 2);
+  return best[1] - best[0] >= w + 8
+    ? [m - Math.floor(w / 2), m + Math.ceil(w / 2)]
+    : undefined;
+}
 export function belly(
   pen: Pen,
-  { length, ends, top, deep, seed, curve, own, dark, low: stays }: Belly,
+  { length, ends, top, deep, seed, curve, own, dark, low: stays, name }: Belly,
 ) {
   const foot = top - Math.round(deep * 0.82),
     knee = top - Math.round(deep * 0.52),
     /** Closed to the armour, and under a door. */
     high = top + 5.4 - own - (curve ? 0.023 : 0),
     under = top - 5 - own,
+    // Round a tight curve the sides behind each other would cross.
+    reach = curve ? 8 : 14,
     strip = (
       part: string,
       slot: StructureSlot,
@@ -87,8 +112,8 @@ export function belly(
         "hull.flank",
         slot,
         [
-          [14, foot + own],
-          [14, top - 5.2 - own],
+          [reach, foot + own],
+          [reach, top - 5.2 - own],
           [0.05, top - 5.2 - own],
           [0.05, up],
           [2.4 - out, up],
@@ -106,8 +131,9 @@ export function belly(
     "secondary",
     [
       [12, foot + 2],
-      [12, top + 0.5],
-      [2.6, top + 0.5],
+      // Below the floor: a way in runs over it.
+      [12, Math.min(top + 0.5, 1.5)],
+      [2.6, Math.min(top + 0.5, 1.5)],
       [2.6, foot + 6],
     ],
     whole,
@@ -136,6 +162,35 @@ export function belly(
     );
     return;
   }
+  const sign = name ? signOf(length, stays, name) : undefined;
+  if (sign) {
+    // A dark plate for the name, so that its letters read.
+    const [z0, z1] = [knee - 1, Math.floor(high) - 1],
+      face = 10;
+    pen.box(
+      "hull.plate",
+      "service",
+      "secondary",
+      "across",
+      sign,
+      [-face, -5],
+      [z0, z1],
+      {
+        skip: ">",
+        soft: HEAVY,
+        cut: 2,
+        skin: "sign",
+      },
+    );
+    const m = (sign[0] + sign[1]) / 2;
+    pen.out.names.push({
+      at: toPlan(pen.frame, m, -face),
+      turn: pen.frame.turn,
+      z: (z0 + z1) / 2 / TEXELS,
+      w: (sign[1] - sign[0] - 8) / TEXELS,
+      h: (z1 - z0 - 5) / TEXELS,
+    });
+  }
   let last = "";
   pieces(length, stays).forEach(({ u: [a, b], low }, k, all) => {
     const w = b - a,
@@ -146,9 +201,14 @@ export function belly(
       out = low ? 6 : 7 + own,
       face = Math.round(out + 2.4);
     flank(out, up, u, main, {
+      // Beside a piece that stays low, also round a corner, one sees its end.
+      skip: low
+        ? "<>"
+        : `${!k || all[k - 1]!.low ? "" : "<"}${k === all.length - 1 || all[k + 1]!.low ? "" : ">"}`,
       shade: 1 + (hash01(seed, "shade", k) - 0.5) * 0.12,
     });
     if (w < 34) return;
+    if (sign && sign[0] < b && sign[1] > a) return;
     const kinds = ["plate", "vent", "thruster"].filter((x) => x !== last),
       kind = low
         ? "plate"

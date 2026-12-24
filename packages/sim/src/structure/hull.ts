@@ -20,7 +20,7 @@ import {
 } from "./pen";
 import { bendAt, curveAt, mitreOf, SMOOTH, holds } from "./outline";
 import { hullDoor } from "./doors";
-import { belly } from "./belly";
+import { belly, signOf } from "./belly";
 import { cutRim, CUT_RIM } from "./rim";
 import { glazingOf, noseSide } from "./cockpit";
 
@@ -311,6 +311,62 @@ function hullBlock(
       lamp("emit_b", [m - 5, m + 5], [at(0.83), at(0.83) + 1.1], 4);
   }
 }
+/** Doors and low engines on a side: the lower hull stays under the deck there. */
+function lowOn(
+  { mounts }: StructureInput,
+  { outline, z: [z0] }: StructureVolume,
+  i: number,
+) {
+  const a = outline[i]!,
+    b = outline[(i + 1) % outline.length]!,
+    { turn } = frameOf(a, b),
+    [c, s] = [Math.cos(turn), Math.sin(turn)],
+    length = lengthOf(a, b) * TEXELS;
+  return mounts.flatMap(({ on, at, cells, door, z }): Range[] => {
+    if (on !== "side" || !(door || (z && z[0] < z0 + 8))) return [];
+    const [dx, dy] = [at[0] - a[0], at[1] - a[1]],
+      along = (dx * c + dy * s) * TEXELS,
+      half = (cells[0] * TEXELS) / 2 + 1;
+    return Math.abs(dy * c - dx * s) * TEXELS < 1 &&
+      along > -1 &&
+      along < length + 1
+      ? [[along - half, along + half]]
+      : [];
+  });
+}
+/** The name stands once on each half of a ship, on the free side nearest to the bow
+ * that does not look straight ahead. */
+function nameSides(
+  input: StructureInput,
+  volume: StructureVolume,
+  covered: readonly boolean[],
+) {
+  const { outline } = volume,
+    out = new Set<number>();
+  if (!input.name || !input.belly || !volume.rooms || input.marks?.length)
+    return out;
+  for (const half of [-1, 1]) {
+    let best = -1,
+      far = -Infinity;
+    outline.forEach((a, i) => {
+      const b = outline[(i + 1) % outline.length]!,
+        turn = turnOf(a, b),
+        x = (a[0] + b[0]) / 2;
+      if (
+        covered[i] ||
+        curveAt(outline, i) ||
+        // It looks to starboard (-1) or to port.
+        -Math.cos(turn) * half < 0.3 ||
+        x <= far ||
+        !signOf(lengthOf(a, b) * TEXELS, lowOn(input, volume, i), input.name!)
+      )
+        return;
+      [best, far] = [i, x];
+    });
+    if (best >= 0) out.add(best);
+  }
+  return out;
+}
 export function hullSides(
   out: BuiltStructure,
   input: StructureInput,
@@ -346,6 +402,7 @@ export function hullSides(
           holds(v.outline, x, y),
       );
     });
+  const named = nameSides(input, volume, covered);
   outline.forEach((a, i) => {
     const n = outline.length,
       b = outline[(i + 1) % n]!,
@@ -501,13 +558,10 @@ export function hullSides(
         deep: input.belly,
         seed: `${input.id}:${volume.id}:${i}`,
         curve,
-        own,
-        low: mounts
-          .filter(({ m }) => m.door || (m.z && m.z[0] < z0 + 8))
-          .map(({ m, along }): Range => {
-            const half = (m.cells[0] * TEXELS) / 2 + 1;
-            return [along - half, along + half];
-          }),
+        // Many sides of a curve reach under the ship at one place.
+        own: own + (curve ? 0.0011 * i : 0),
+        low: lowOn(input, volume, i),
+        ...(named.has(i) && { name: input.name }),
         dark: (u) => darkAt(a[0] + (Math.cos(frame.turn) * u) / TEXELS),
       });
     // The armour stays as thick as it is when the roof is open.

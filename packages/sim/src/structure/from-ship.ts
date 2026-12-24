@@ -45,6 +45,14 @@ function tilesOf(
   );
 }
 
+/** The hull of every ship hangs this far under its deck, texels (owner, 2026-12-24). */
+export const HULL_DEPTH = 22;
+/** Ships whose cockpit is settled. */
+const COCKPITS: Record<string, StructureInput["cockpit"]> = {
+  "fed.m.wayfarer-plan": "canopy",
+  "fed.s.wren": "canopy",
+  "fed.s.wren-fleet": "canopy",
+};
 /** `cut`: the height the walls are cut at while walking, texels; without it
  * the ship is seen from outside, with its roof. */
 export function structureOfShip(
@@ -125,6 +133,9 @@ export function structureOfShip(
     id: doc.id,
     deck,
     front: true,
+    belly: HULL_DEPTH,
+    ...(doc.markings.name && { name: doc.markings.name.length }),
+    ...(COCKPITS[doc.id] && { cockpit: COCKPITS[doc.id] }),
     floor: FLOOR,
     wall: cut ?? CONSTRUCTION_GRAMMAR.deck.wallTopTexels,
     ...(cut !== undefined && { cut }),

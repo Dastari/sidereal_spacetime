@@ -45,7 +45,7 @@ import { drawLayers, type StructureHole } from "./draw";
 import { structureDecals, structureMarks } from "./marks";
 import { ShipSkin, shipSkinOptions } from "./skin";
 import { PLAIN_AT } from "./skin-map";
-import { STRUCTURE_CUT, structureBelly, structureCockpit } from "./switch";
+import { STRUCTURE_CUT, structureCockpit } from "./switch";
 
 type Slot = StructureSlot;
 const FINISH: Record<Slot, SurfaceFamily> = {
@@ -187,8 +187,7 @@ export function createShipStructure(
     ),
     built = buildStructure({
       ...input,
-      belly: structureBelly(scene),
-      cockpit: structureCockpit(scene),
+      cockpit: structureCockpit(scene) ?? input.cockpit,
       marks: structureMarks(options.decals ?? []),
     }),
     parts = new Map<Kind, Part>();
@@ -390,7 +389,7 @@ export function createShipStructure(
         glass!.albedoColor.copyFromFloats(
           ...(inside ? pane.colour : hull.glass),
         );
-        if (!inside && structureCockpit(scene)) {
+        if (!inside && (structureCockpit(scene) ?? input.cockpit)) {
           // One sees the lamps and the desks behind it; higher up more of the sky.
           const rgba = new Float32Array(part.shades.length * 4);
           part.spans.forEach(({ start, layer }, i) => {
@@ -450,7 +449,7 @@ export function createShipStructure(
   }
   setTheme(theme);
   return {
-    decals: structureDecals(options.decals ?? [], built.signs),
+    decals: structureDecals(options.decals ?? [], built),
     meshes: made.map(({ mesh }) => mesh),
     lamps: made
       .filter(({ kind }) => kind === "emit_a" || kind === "emit_b")
