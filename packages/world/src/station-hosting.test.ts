@@ -928,6 +928,66 @@ describe("station-hosting authority (#246)", () => {
     );
   });
 
+  it("keeps staff and rented containers closed to visitors in a public room too", () => {
+    const f = makeFixture();
+    f.hostStation();
+    f.roomPolicy("market", "public");
+    f.addStationContainer("c-free", 4.5, 4);
+    f.addStationContainer("c-staff", 4.8, 4);
+    f.addStationContainer("c-rented", 5, 4);
+    f.addStationContainer("c-elsewhere", 3.5, 4);
+    f.containerPolicy("c-free", "market", "free");
+    f.containerPolicy("c-staff", "market", "staff_only");
+    f.containerPolicy("c-rented", "market", "lessee_only", 0n, "char-lessee");
+    // A rule written for another station gives nothing here.
+    f.containerPolicy("c-elsewhere", "market", "free");
+    const foreign = f.db.stationContainerPolicy.containerId.find("c-elsewhere");
+    f.db.stationContainerPolicy.containerId.update({
+      ...foreign,
+      stationId: "another-station",
+    });
+    for (const policy of f.db.stationContainerPolicy.rows)
+      f.stockPistol(policy.containerId);
+
+    const listed = () =>
+      reachableStationContainerPolicies(f.ctx)
+        .map((policy) => policy.containerId)
+        .sort();
+    // What is inside may be looked at, by the containers a character is sent.
+    const opened = () =>
+      reachableCargoContainers(f.ctx)
+        .map((container) => container.id)
+        .filter((id) => id === "c-staff" || id === "c-rented")
+        .sort();
+    const take = (containerId: string) =>
+      moveScopedCargo(f.ctx, {
+        operationId: `op-take-${containerId}`,
+        itemId: `pistol-in-${containerId}`,
+        expectedItemRevision: 1n,
+        sourceContainerId: containerId,
+        expectedSourceRevision: 1n,
+        destinationContainerId: f.visitor.pocketsId,
+        expectedDestinationRevision: 1n,
+        expectedCharacterRevision: 1n,
+        x: 0,
+        y: 0,
+        rotated: false,
+      });
+
+    f.admit("char-visitor");
+    expect(listed()).toEqual(["c-free"]);
+    expect(opened()).toEqual([]);
+    expect(() => take("c-staff")).toThrow(/staff-only/);
+    expect(() => take("c-rented")).toThrow(/lessee-only/);
+    expect(() => take("c-elsewhere")).toThrow();
+    f.admit("char-lessee", "lessee");
+    expect(listed()).toEqual(["c-free", "c-rented"]);
+    expect(opened()).toEqual(["c-rented"]);
+    f.admit("char-staff", "staff");
+    expect(listed()).toEqual(["c-free", "c-rented", "c-staff"]);
+    expect(opened()).toEqual(["c-rented", "c-staff"]);
+  });
+
   it("shows a player the stations of their own system and their own money only", () => {
     const f = makeFixture();
     f.hostStation();

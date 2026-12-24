@@ -1,9 +1,8 @@
 /**
- * Authoritative station freight conveyor tables & view projections (#247, #260).
+ * Tables of the first station freight conveyor (#247, #260).
  *
- * Private tables only: clients read conveyor lane and parcel state exclusively
- * through the actor-scoped public views `own_station_conveyor_lanes` and
- * `own_station_conveyor_parcels`.
+ * Nothing writes them any more: factory belts have replaced it. They stay,
+ * private and unread by clients, so that databases with saved rows still update.
  *
  * Companion tables `station_conveyor_binding` and `station_conveyor_parcel_item`
  * are strictly additive so existing databases migrate without schema breakage.
