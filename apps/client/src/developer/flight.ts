@@ -10,6 +10,8 @@ const STEEPEST = 0.05,
 const PACE = 1.1,
   FAST = 4,
   TURN = 1.6;
+/** No deck of a ship or station is this high. */
+const DEEP_M = 60;
 /** The picture catches up in about a quarter of a second. */
 const EASE = 14;
 
@@ -37,6 +39,8 @@ export function createDeveloperFlight(
   const held = new Set<FlightKey>();
   let follow: (() => Place | undefined) | undefined;
   const cut = () => Object.assign(at, goal);
+  /** Where the last thing was that lies far above or below the plane ships fly in. */
+  let deep: Place | undefined;
   return {
     held,
     get pose(): FreeCameraPose {
@@ -55,6 +59,7 @@ export function createDeveloperFlight(
     goTo(look: Partial<FreeCameraPose>) {
       follow = undefined;
       Object.assign(goal, look);
+      deep = Math.abs(goal.z) > DEEP_M ? { x: goal.x, y: goal.y } : undefined;
       goal.halfExtent = between(NEAREST_M, goal.halfExtent, FARTHEST_M);
       // Farther than a few screens there is nothing to see on the way.
       if (
@@ -106,6 +111,15 @@ export function createDeveloperFlight(
           way = PACE * quick * goal.halfExtent * seconds;
         goal.x += dx * way;
         goal.y += dy * way;
+      }
+      // A planet lies deep below. Away from it the camera looks at ships again.
+      if (
+        deep &&
+        !follow &&
+        Math.hypot(goal.x - deep.x, goal.y - deep.y) > 2.5 * goal.halfExtent
+      ) {
+        deep = undefined;
+        goal.z = 0;
       }
       const kept = follow?.();
       if (kept) {

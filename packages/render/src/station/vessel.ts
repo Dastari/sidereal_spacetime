@@ -46,6 +46,7 @@ import {
   type StationPerson,
   type StationViewFrame,
 } from "./station-view";
+import { createStationOverview } from "./overview";
 import type { StationInside } from "./surround";
 import { createStationPieces } from "./pieces";
 
@@ -65,6 +66,8 @@ interface StationSceneState {
   /** Ships at the berths, for the boards. */
   stationBerths?: readonly BerthNow[];
   reducedMotion?: boolean;
+  /** Nobody stands here: every room of the deck this near is shown (#876). */
+  overview?: { readonly reachM: number };
   /** Who watches the player, and the cameras that do not work. */
   watch?: StationWatchState;
 }
@@ -115,6 +118,7 @@ export function createStationVessel(
     options.kit &&
       stationWaysKit(scene, view.station, options.kit, view.materials),
   );
+  const overview = createStationOverview(view.station);
   const lights = createStationPowerLights(view.station.plan, view.materials);
   const shops = attachStationShops(scene, view);
   const armoury = attachStationArmoury(scene, view);
@@ -142,7 +146,9 @@ export function createStationVessel(
     displayed: Displayed,
     deck: number,
   ): StationPerson[] => [
-    { deck, x: displayed.localX, y: displayed.localY },
+    ...(state.overview
+      ? []
+      : [{ deck, x: displayed.localX, y: displayed.localY }]),
     ...(state.crewmates ?? []).map((mate) => ({
       deck,
       x: mate.localX,
@@ -185,7 +191,7 @@ export function createStationVessel(
       live ? state.stationWays!.visit : undefined,
     /** What the player sees from inside; undefined when they are not in it. */
     inside: (state: StationSceneState): StationInside | undefined =>
-      deckOf(state) === undefined
+      deckOf(state) === undefined || state.overview
         ? undefined
         : {
             station: view.station,
@@ -297,7 +303,10 @@ export function createStationVessel(
         people: people(state, displayed, deck),
         dt,
         sliceMs,
-        rooms: look?.rooms,
+        rooms: state.overview
+          ? overview(deck, [at.x, at.y], state.overview.reachM)
+          : look?.rooms,
+        overview: !!state.overview,
         sudden,
       };
       let changed = view.update(frame);

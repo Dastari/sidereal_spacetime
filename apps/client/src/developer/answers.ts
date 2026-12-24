@@ -35,6 +35,8 @@ interface Moving {
 export interface LookShip extends Moving {
   readonly id: string;
   readonly name: string;
+  /** The character it belongs to, or "". */
+  readonly of?: string;
   readonly heading: number;
   readonly omega: number;
   readonly asset: string;

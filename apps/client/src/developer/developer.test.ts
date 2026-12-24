@@ -6,7 +6,12 @@ import { createDeveloperFeed } from "./feed";
 import { distance, readNodeId, worldNodes } from "./list";
 import { EVERYTHING, inspectorPages, rowName } from "./pages";
 import { pickSeen } from "./pick";
-import { developerScene, stationDecks, vesselInputOf } from "./scene";
+import {
+  developerScene,
+  stationDecks,
+  stationMiddle,
+  vesselInputOf,
+} from "./scene";
 
 const still = { vx: 0, vy: 0, heading: 0, omega: 0 };
 const ship = (id: string, x = 0) => ({
@@ -80,13 +85,19 @@ const answer: InspectAnswer = {
 };
 test("values are on the page they belong to, with a name and a unit", () => {
   const choose = vi.fn(),
-    pages = inspectorPages(answer, "a", { choose });
-  expect(pages.map((p) => p.id)).toEqual(["motion", "power", EVERYTHING]);
-  expect(pages[0].groups![0].fields[1]).toMatchObject({
+    pages = inspectorPages(answer, "ship", "a", { choose });
+  expect(pages.map((p) => p.id)).toEqual([
+    ...["main", "motion", "power"],
+    EVERYTHING,
+  ]);
+  expect(pages[0].groups![0].fields).toContainEqual(
+    expect.objectContaining({ label: "X", value: "12 m" }),
+  );
+  expect(pages[1].groups![0].fields[0]).toMatchObject({
     label: "X",
     value: "12 m",
   });
-  const [power] = pages[1].groups!;
+  const [power] = pages[2].groups!;
   expect(power.title).toBe("Ship power device (5)");
   expect(power.fields[0]).toMatchObject({
     label: "Pump 1",
@@ -95,15 +106,15 @@ test("values are on the page they belong to, with a name and a unit", () => {
 });
 test("the last page has every row of the chosen table in full", () => {
   const choose = vi.fn(),
-    groups = inspectorPages(answer, "a", {
+    groups = inspectorPages(answer, "ship", "a", {
       table: "shipPowerDevice",
       choose,
     }).at(-1)!.groups!;
   expect(groups).toHaveLength(6);
   expect(groups[1].fields.map((f) => f.label)).toEqual([
+    "Draw",
     "Key",
     "Ship ID",
-    "Draw",
   ]);
   const [table, unread] = groups[0].fields;
   if (table.kind !== "choice") throw Error("no choice");
@@ -157,7 +168,7 @@ const game = {
   ...{ inspect: false, grid: false, seated: true, constructionDeckId: "deck" },
   selectedObject: "door",
 } as unknown as SceneState;
-const at = { x: 40, y: 3 };
+const at = { x: 40, y: 3, halfExtent: 20 };
 const built = { built: true, rooms: true, at };
 test("in the own vessel the game's picture goes on, without its cursor and seat", () => {
   const scene = developerScene(
@@ -211,4 +222,18 @@ test("a station shows the people of the deck that is open", () => {
     }).crewmates!.map((p) => p.id);
   expect(names()).toEqual(["dock"]);
   expect(names(other)).toEqual(["other"]);
+});
+test("a station is looked at in its middle, whichever way it is turned", () => {
+  const { x, y, radius } = stationMiddle(station),
+    away = Math.hypot(x - station.x, y - station.y);
+  expect(radius).toBeGreaterThan(50);
+  expect(away).toBeLessThan(radius * 1.5);
+  const turned = stationMiddle({ ...station, heading: station.heading + 1 });
+  expect(turned.radius).toBe(radius);
+  expect(Math.hypot(turned.x - station.x, turned.y - station.y)).toBeCloseTo(
+    away,
+  );
+  expect(stationMiddle({ ...station, planId: "unknown" })).toMatchObject({
+    ...{ x: station.x, y: station.y },
+  });
 });

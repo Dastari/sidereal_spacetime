@@ -57,6 +57,7 @@ import { pickSeen, type Seen } from "./pick";
 import {
   developerScene,
   stationDecks,
+  stationMiddle,
   vesselInputOf,
   type DeveloperPlace,
   type DeveloperVesselInput,
@@ -245,7 +246,7 @@ export function openDeveloperMode(host: DeveloperHost) {
   // ---------------------------------------------------------------- the world
   const vessels = function* (): Generator<AnchorVessel> {
     for (const s of look?.stations ?? [])
-      yield { id: s.id, kind: "station", x: s.x, y: s.y };
+      yield { id: s.id, kind: "station", ...stationMiddle(s) };
     for (const s of look?.ships ?? [])
       if (!hollow.has(s.id)) yield { id: s.id, kind: "ship", x: s.x, y: s.y };
   };
@@ -347,7 +348,7 @@ export function openDeveloperMode(host: DeveloperHost) {
   // ---------------------------------------------------------------- selection
   const describe = () => {
     pages = answer
-      ? inspectorPages(answer, selected!.id, {
+      ? inspectorPages(answer, selected!.kind, selected!.id, {
           ...whole,
           choose: (table) => {
             whole = { table };
@@ -416,15 +417,21 @@ export function openDeveloperMode(host: DeveloperHost) {
     kind: DeveloperKind,
     id: string,
   ): { x: number; y: number; z?: number; radius?: number } | undefined => {
+    if (kind === "station") {
+      const station = look?.stations.find((s) => s.id === id);
+      return station && stationMiddle(station);
+    }
     if (place.kind !== "open" && place.id === id && host.built())
       return renderer.freeCameraView.origin();
     if (kind === "ship") return feed.store.sampleShip(id);
-    if (kind === "station") return look?.stations.find((s) => s.id === id);
     if (kind === "body") {
       const body = still_.bodies?.find((b) => b.id === id);
-      return body && { x: body.x, y: body.y, radius: body.radius };
+      return body && { ...body, z: body.height };
     }
-    if (kind === "rock") return still_.rocks?.find((r) => r.id === id);
+    if (kind === "rock") {
+      const rock = still_.rocks?.find((r) => r.id === id);
+      return rock && { ...rock, z: rock.height };
+    }
     if (kind === "person") {
       const outside = look?.outside.find((p) => p.id === id);
       return outside ?? seenPeople().find((p) => p.id === id);
@@ -462,7 +469,10 @@ export function openDeveloperMode(host: DeveloperHost) {
     const radius = "radius" in at ? (at.radius ?? 0) : 0;
     flight.goTo({
       ...{ x: at.x, y: at.y, z: "z" in at ? (at.z ?? 0) : 0 },
-      halfExtent: CLOSE_UP[f.kind] || Math.max(20, radius * 2.2),
+      halfExtent:
+        f.kind === "station" && radius
+          ? radius * 1.25
+          : CLOSE_UP[f.kind] || Math.max(20, radius * 2.2),
     });
     anchoredAt = -Infinity;
     ui.invalidate();
@@ -624,17 +634,21 @@ export function openDeveloperMode(host: DeveloperHost) {
       if (p) out.push({ kind, id: thing.id, name: thing.name, ...p });
     };
     if (!look) return out;
-    for (const s of look.stations) add("station", s, s, 60);
+    for (const s of look.stations) {
+      const middle = stationMiddle(s);
+      add("station", s, middle, middle.radius);
+    }
     for (const s of look.ships)
       add("ship", { ...s, name: s.name || "Ship" }, whereIs("ship", s.id), 12);
     if (flight.pose.halfExtent < 120)
       for (const p of seenPeople())
         if (rooms()) add("person", p, { ...p, z: p.z + 0.9 }, 0.5);
     for (const p of look.outside) add("person", p, p, 0.6);
-    for (const b of still_.bodies ?? []) add("body", b, b, b.radius);
+    for (const b of still_.bodies ?? [])
+      add("body", b, { ...b, z: b.height }, b.radius);
     if (flight.pose.halfExtent < 20_000)
       for (const r of still_.rocks ?? [])
-        add("rock", { id: r.id, name: "" }, r, r.radius);
+        add("rock", { id: r.id, name: "" }, { ...r, z: r.height }, r.radius);
     return out;
   };
   const safetyText = (left: LeftSafety | undefined): StatusItem => {
@@ -796,9 +810,10 @@ export function openDeveloperMode(host: DeveloperHost) {
         subject: {
           id: selected.id,
           name: selected.name,
-          kind: selected.detail
-            ? `${KIND_NAMES[selected.kind][0]} · ${selected.detail}`
-            : KIND_NAMES[selected.kind][0],
+          kind:
+            selected.detail && selected.detail !== KIND_NAMES[selected.kind][0]
+              ? `${KIND_NAMES[selected.kind][0]} · ${selected.detail}`
+              : KIND_NAMES[selected.kind][0],
           icon: KIND_ICONS[selected.kind],
         },
         tools: tools(selected),
@@ -894,7 +909,7 @@ export function openDeveloperMode(host: DeveloperHost) {
         goTo(s);
         flight.follow(() => whereIs(s.kind, s.id));
       }
-    } else if (e.code === "Escape") select(undefined);
+    }
   };
   const keyUp = (e: KeyboardEvent) => {
     // The game hears it too: a key that was down when the tool opened has to come up there.
@@ -1047,6 +1062,7 @@ export function openDeveloperMode(host: DeveloperHost) {
     }
   };
   ui.draw = draw;
+  ui.escape = () => select(undefined);
   ui.frameRevision = () => {
     const p = flight.pose;
     return `${p.x}:${p.y}:${p.z}:${p.halfExtent}:${p.alpha}:${p.beta}`;

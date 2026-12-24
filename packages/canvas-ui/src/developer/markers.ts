@@ -15,6 +15,8 @@ export interface DeveloperMarker {
   readonly tone?: KitTone;
 }
 const HEIGHT = 20;
+/** Below the bar. */
+const TOP = 58;
 
 /** Names that do not cover each other. The first ones in the list win. */
 export function freeLabels<
@@ -49,7 +51,11 @@ export function drawDeveloperMarkers(
         m,
         w,
         x: m.x - w / 2,
-        y: m.y - Math.max(12, m.size) - HEIGHT - 4,
+        // The name of something larger than the picture stays in the picture.
+        y: Math.max(
+          Math.min(TOP, m.y),
+          m.y - Math.max(12, m.size) - HEIGHT - 4,
+        ),
       };
     }),
     HEIGHT + 2,

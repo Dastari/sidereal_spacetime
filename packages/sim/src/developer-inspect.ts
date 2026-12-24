@@ -75,6 +75,7 @@ const ENDINGS: readonly (readonly [string, Unit])[] = [
   ["J", { kind: "unit", unit: "J" }],
   ["N", { kind: "unit", unit: "N" }],
   ["K", { kind: "unit", unit: "K" }],
+  ["L", { kind: "unit", unit: "l" }],
   ["S", { kind: "unit", unit: "s" }],
 ];
 /** Columns whose name does not say the unit. */
@@ -268,3 +269,90 @@ export function developerPageOf(table: string): DeveloperPage {
   const words = readableName(table).toLowerCase();
   return PAGES_BY_WORD.find(([, starts]) => starts.test(words))?.[0] ?? "main";
 }
+
+/** Columns that only the server's own bookkeeping needs. They come after the others. */
+export const isBookkeeping = (column: string) =>
+  /^(?:id|key|owner|micros|tick|workspaceId|accountId)$|(?:Id|Key|Ref|Hash|Sha256|Revision|Sequence|Tick)$|^(?:revision|sequence)$|^cell[XY]$/.test(
+    column,
+  );
+
+/** One line of the short summary at the top. */
+export interface GlanceLine {
+  readonly label: string;
+  readonly table: string;
+  readonly column: string;
+  /** "of" a largest value, or the second part of a speed. */
+  readonly of?: string;
+  readonly speed?: string;
+  /** The number of rows instead of a value. */
+  readonly count?: boolean;
+}
+const line = (
+  label: string,
+  table: string,
+  column: string,
+  more: Partial<GlanceLine> = {},
+): GlanceLine => ({ label, table, column, ...more });
+const moving = (table: string) => [
+  line("X", table, "x"),
+  line("Y", table, "y"),
+  line("Speed", table, "vx", { speed: "vy" }),
+  line("Heading", table, "heading"),
+];
+/** What people ask first about a thing. A line whose table has no row is left out. */
+export const DEVELOPER_GLANCE: Readonly<
+  Record<DeveloperKind, readonly GlanceLine[]>
+> = {
+  ship: [
+    line("Name", "ship", "name"),
+    line("Design", "shipSystemsState", "prefabId"),
+    ...moving("shipWorldMotion"),
+    line("Mass", "constructionFlightCompiled", "massKg"),
+    line("Propellant", "shipFuelShown", "remainingL", { of: "capacityL" }),
+    line("Power made", "shipRunning", "generationW"),
+    line("Power used", "shipRunning", "demandW"),
+    line("Too little power", "shipPowerLevel", "brownout"),
+    line("Flight", "constructionFlightCompiled", "status"),
+    line("People aboard", "character", "id", { count: true }),
+  ],
+  station: [
+    line("Name", "stationPlanHost", "name"),
+    line("Faction", "stationPlanHost", "factionId"),
+    line("Plan", "stationPlanHost", "planId"),
+    line("Who sees it", "stationPlanHost", "stage"),
+    line("X", "stationPlanHost", "x"),
+    line("Y", "stationPlanHost", "y"),
+    line("Heading", "stationPlanHost", "heading"),
+    line("People here", "stationVisit", "characterId", { count: true }),
+  ],
+  person: [
+    line("Name", "character", "name"),
+    line("Playing now", "character", "connected"),
+    line("Health", "characterVitals", "health", { of: "maxHealth" }),
+    line("State", "characterVitals", "state"),
+    line("Credits", "characterWallet", "credits"),
+    line("Experience", "characterProgress", "experience"),
+    line("X aboard", "character", "localX"),
+    line("Y aboard", "character", "localY"),
+    line("Things carried", "inventoryItem", "id", { count: true }),
+  ],
+  item: [
+    line("Item", "inventoryItem", "definitionId"),
+    line("Amount", "inventoryItem", "quantity"),
+    line("Worn as", "inventoryItem", "equipmentSlot"),
+  ],
+  body: [
+    line("Kind", "systemBody", "kind"),
+    line("Look", "systemBody", "appearance"),
+    line("Radius", "systemBody", "radius"),
+    line("Mass", "systemBody", "massKg"),
+    ...moving("bodyWorldMotion"),
+  ],
+  rock: [
+    line("Radius", "fieldAsteroid", "radius"),
+    line("X", "fieldAsteroid", "x"),
+    line("Y", "fieldAsteroid", "y"),
+    line("Holds", "fieldAsteroid", "resourcesJson"),
+  ],
+  system: [],
+};

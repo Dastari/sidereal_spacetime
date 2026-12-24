@@ -5,7 +5,7 @@ import {
   stationDeckId,
   stationDockDeck,
 } from "@sidereal/sim/station-structure";
-import { worldToShip } from "@sidereal/sim/eva";
+import { shipToWorld, worldToShip } from "@sidereal/sim/eva";
 import { presentationLook } from "../crewmates";
 import { seatOnStation } from "../station-seat";
 import type {
@@ -70,12 +70,43 @@ export function vesselInputOf(
     : {};
 }
 
-const planOf = (s: LookStation) =>
+const structureOf = (s: LookStation) =>
   hostedStation({
     stationId: s.id,
     planId: s.planId,
     planRevision: s.planRevision,
-  })?.plan;
+  });
+const planOf = (s: LookStation) => structureOf(s)?.plan;
+
+const spans = new Map<string, { x: number; y: number; radius: number }>();
+/** Where the middle of a station is in the world. Its own place is a corner of its plan. */
+export function stationMiddle(s: LookStation) {
+  const key = `${s.planId}:${s.planRevision}`;
+  let span = spans.get(key);
+  if (!span) {
+    const points = [...(structureOf(s)?.rooms.values() ?? [])].flatMap(
+      ({ polygon }) => polygon,
+    );
+    if (!points.length) return { x: s.x, y: s.y, radius: 60 };
+    const [low, high] = [Math.min, Math.max].map((pick) =>
+      [0, 1].map((axis) =>
+        points.reduce((v, p) => pick(v, p[axis]!), points[0]![axis]!),
+      ),
+    ) as [number[], number[]];
+    const x = (low[0]! + high[0]!) / 2,
+      y = (low[1]! + high[1]!) / 2;
+    span = {
+      ...{ x, y },
+      radius: Math.max(...points.map((p) => Math.hypot(p[0] - x, p[1] - y))),
+    };
+    spans.set(key, span);
+  }
+  const [x, y] = shipToWorld(
+    { ...{ vx: 0, vy: 0, omega: 0 }, x: s.x, y: s.y, heading: s.heading },
+    [span.x, span.y],
+  );
+  return { x, y, radius: span.radius };
+}
 /** Every deck of a station, lowest first, and the one its docks are on. */
 export function stationDecks(s: LookStation) {
   const plan = planOf(s);
@@ -155,7 +186,11 @@ export function developerScene(
     readonly rooms: boolean;
     readonly deck?: number;
     /** What the camera looks at: rooms are built and opened round it. */
-    readonly at: { readonly x: number; readonly y: number };
+    readonly at: {
+      readonly x: number;
+      readonly y: number;
+      readonly halfExtent: number;
+    };
   },
 ): SceneState {
   const stations = look?.stations ?? [],
@@ -182,6 +217,9 @@ export function developerScene(
     walkSpeeds: undefined,
     vault: undefined,
     stationGuide: undefined,
+    // Its doors and lifts move with the visit of one player.
+    stationWays: undefined,
+    overview: { reachM: view.at.halfExtent * 2.2 + 12 },
     stations: stations.map((s) => ({ ...s })),
     stationPeople: [],
     crewmates,

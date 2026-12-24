@@ -355,10 +355,12 @@ export function developerLook(
     for (const row of rows) if (row.systemId === args.systemId) yield row;
   }
   const ships = near(inSystem(allShipMotions<ShipMotionRow>(db))).map((m) => {
-    const exterior = publishedShipExterior(db, m.shipId);
+    const exterior = publishedShipExterior(db, m.shipId),
+      flown = db.gameShipAccess.shipId.find(m.shipId)?.characterId;
     return {
       id: m.shipId,
       name: db.ship.id.find(m.shipId)?.name ?? "",
+      of: (flown && db.character.id.find(flown)?.name) || "",
       ...{ x: m.x, y: m.y, vx: m.vx, vy: m.vy },
       ...{ heading: m.heading, omega: m.omega },
       asset: exterior.publishedExteriorAssetId,

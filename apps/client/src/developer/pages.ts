@@ -1,8 +1,11 @@
 import type { DeveloperInspectorPage } from "@sidereal/canvas-ui/developer";
 import type { PropertyField, PropertyGroup } from "@sidereal/canvas-ui/kit";
 import {
+  DEVELOPER_GLANCE,
   DEVELOPER_PAGES,
   developerPageOf,
+  type DeveloperKind,
+  isBookkeeping,
   readableColumn,
   readableName,
   readableValue,
@@ -21,15 +24,49 @@ const fact = (
   column: string,
   value: unknown,
   now: bigint,
-): PropertyField => {
+): PropertyField => ({
+  id,
+  label: readableColumn(column),
+  kind: "fact",
+  value: inWords(column, value, now),
+});
+const inWords = (column: string, value: unknown, now: bigint) => {
   const { text, unit } = readableValue(column, value, now);
-  return {
-    id,
-    label: readableColumn(column),
-    kind: "fact",
-    value: unit ? `${text}${/^[%°]/.test(unit) ? "" : " "}${unit}` : text,
-  };
+  return unit ? `${text}${/^[%°]/.test(unit) ? "" : " "}${unit}` : text;
 };
+/** The few things people ask first, from whatever tables they are stored in. */
+function atAGlance(
+  kind: DeveloperKind,
+  answer: InspectAnswer,
+  now: bigint,
+): PropertyGroup | undefined {
+  const fields = DEVELOPER_GLANCE[kind].flatMap((line): PropertyField[] => {
+    const stored = answer.tables.find(({ table }) => table === line.table),
+      row = stored?.rows[0];
+    if (!stored || !row || !(line.column in row)) return [];
+    const value = row[line.column],
+      other = line.speed ? row[line.speed] : line.of ? row[line.of] : undefined;
+    return [
+      {
+        id: `glance:${line.label}`,
+        label: line.label,
+        kind: "fact",
+        value: line.count
+          ? String(stored.total)
+          : line.speed
+            ? inWords("vx", Math.hypot(Number(value), Number(other)), now)
+            : line.of
+              ? `${readableValue(line.column, value, now).text} of ${inWords(line.of, other, now)}`
+              : typeof value === "string" && /^[a-z][a-z-]*$/.test(value)
+                ? readableName(value)
+                : inWords(line.column, value, now),
+      },
+    ];
+  });
+  return fields.length
+    ? { id: "glance", title: "At a glance", fields }
+    : undefined;
+}
 const NAMES = [
   ...["name", "label", "title", "definitionId", "kind"],
   ...["objectId", "id", "key"],
@@ -73,14 +110,18 @@ const inFull = (
   ({
     id: `${table}:${i}`,
     title,
-    fields: Object.entries(row).map(([column, value]) =>
-      fact(`${table}:${i}:${column}`, column, value, now),
-    ),
+    fields: Object.entries(row)
+      // What the server needs for itself stands below what it is about.
+      .sort(([a], [b]) => Number(isBookkeeping(a)) - Number(isBookkeeping(b)))
+      .map(([column, value]) =>
+        fact(`${table}:${i}:${column}`, column, value, now),
+      ),
   }) satisfies PropertyGroup;
 
 /** Everything about the selected thing, sorted by what it is about. */
 export function inspectorPages(
   answer: InspectAnswer,
+  kind: DeveloperKind,
   subject: string,
   whole: {
     /** The table that is read in full, and what came back. */
@@ -90,8 +131,14 @@ export function inspectorPages(
   },
 ): DeveloperInspectorPage[] {
   const now = BigInt(answer.micros),
-    groups = new Map<string, PropertyGroup[]>();
-  for (const { table, total, rows } of answer.tables) {
+    glance = atAGlance(kind, answer, now),
+    groups = new Map<string, PropertyGroup[]>(glance && [["main", [glance]]]),
+    // Tables the summary names say most; the others follow as they are.
+    leads = [...new Set(DEVELOPER_GLANCE[kind].map(({ table }) => table))],
+    rank = (table: string) => (leads.indexOf(table) + 1 || Infinity) as number;
+  for (const { table, total, rows } of [...answer.tables].sort((a, b) =>
+    rank(a.table) === rank(b.table) ? 0 : rank(a.table) - rank(b.table),
+  )) {
     const page = developerPageOf(table),
       title = readableName(table),
       list = groups.get(page) ?? [];

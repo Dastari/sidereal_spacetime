@@ -28,6 +28,7 @@ import {
 import { stationRoomLayout, stationWallIsLow } from "./layout";
 import { createStationPieces, type StationWallSpec } from "./pieces";
 import { createStationView } from "./station-view";
+import { createStationOverview } from "./overview";
 import { createStationRoom } from "./room-mesh";
 import {
   createStationMaterials,
@@ -632,5 +633,31 @@ it("draws what hangs on a wall with that wall, so both are cut together", () => 
     hanging += walls.size;
   }
   expect(hanging).toBeGreaterThan(100);
+  engine.dispose();
+});
+
+it("shows a whole deck to a camera that belongs to nobody, room by room", () => {
+  const { engine, scene, root } = setup(),
+    view = createStationView(scene, root, KEYSTONE),
+    rooms = createStationOverview(view.station),
+    [deck] = [...view.station.decks.values()].filter((d) => d.rooms.length > 5),
+    at = deck!.rooms[0]!.polygon[0]!,
+    all = rooms(deck!.deck, at, Infinity);
+  expect(all.size).toBeGreaterThanOrEqual(deck!.rooms.length);
+  expect(rooms(deck!.deck, at, Infinity)).toBe(all);
+  expect(rooms(deck!.deck, at, 1).size).toBeLessThan(all.size);
+  const frame = {
+    ...{ deck: deck!.deck, player: at, toCamera: [1, 0] as [number, number] },
+    ...{ people: [], dt: 0.1, rooms: all, overview: true, sudden: true },
+  };
+  let looks = 0;
+  while (view.rooms.visible.size < all.size && ++looks < 500) {
+    view.update(frame);
+    // What is in view is always built.
+    for (const id of view.rooms.visible)
+      expect(view.rooms.node(id)).toBeTruthy();
+  }
+  expect([...view.rooms.visible].sort()).toEqual([...all].sort());
+  view.dispose();
   engine.dispose();
 });

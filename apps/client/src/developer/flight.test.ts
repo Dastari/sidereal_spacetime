@@ -65,3 +65,15 @@ test("the view never turns upside down", () => {
   flight.turn(0, -9);
   expect(flight.pose.beta).toBeGreaterThan(0);
 });
+test("a planet is looked at in its depth, and away from it ships are in view again", () => {
+  const flight = createDeveloperFlight(start);
+  flight.goTo({ x: 90_000, y: 500, z: -4000, halfExtent: 3000 });
+  flight.held.add("nearer");
+  expect(run(flight, 0.5).z).toBe(-4000);
+  flight.held.clear();
+  flight.held.add("right");
+  expect(run(flight, 6).z).toBeCloseTo(0, 0);
+  // The upper deck of a station is not deep.
+  flight.goTo({ x: 0, y: 0, z: 8, halfExtent: 20 });
+  expect(run(flight, 6).z).toBe(8);
+});

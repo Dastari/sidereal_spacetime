@@ -74,9 +74,11 @@ export function worldNodes(
   };
   const vessel =
     (kind: "ship" | "station") =>
-    (v: { id: string; name: string }): TreeItem => ({
+    (v: { id: string; name: string; of?: string }): TreeItem => ({
       id: nodeId(kind, v.id),
       label: v.name || "Without a name",
+      // Many ships have the name of their design.
+      detail: v.of || undefined,
       icon: icon(kind),
       ...within(v.id),
     });

@@ -457,6 +457,8 @@ export type SceneState = {
   dead?: boolean;
   vistaId?: string;
   spaceRegion?: SpaceRegion;
+  /** A free camera (#876): whole decks of a station within this reach, closed doors or not. */
+  overview?: { readonly reachM: number };
   reducedMotion?: boolean;
   /** The player's own choice; without one, weapon effects follow `reducedMotion`. */
   reducedFlash?: boolean;
@@ -1933,6 +1935,7 @@ async function buildWorld(
   const isElsewhere = (next: SceneState) => {
     if (
       !stationVessel ||
+      !!next.overview ||
       !next.interior ||
       !next.constructionDeckId ||
       next.mountShipId !== state.mountShipId ||
@@ -2600,7 +2603,10 @@ async function buildWorld(
     // What hides the body opens up around it, once the camera stands still.
     if (
       seePlayer.update(
-        vesselPresented && (state.interior || eva) && !focusedBodyId
+        vesselPresented &&
+          (state.interior || eva) &&
+          !focusedBodyId &&
+          !freePose
           ? avatar.getAbsolutePosition()
           : undefined,
         camera.globalPosition,
@@ -2694,9 +2700,15 @@ async function buildWorld(
     );
     throughLock &&= lastPicture.active;
     if (!vesselPresented) vesselRoot.setEnabled(false);
-    else if (stationVessel && shownStation !== stationVessel) {
-      shownStation = stationVessel;
-      options.onStationShown?.(stationVessel.station.input.id);
+    else if (stationVessel) {
+      if (shownStation !== stationVessel) {
+        shownStation = stationVessel;
+        options.onStationShown?.(stationVessel.station.input.id);
+      }
+      // Seen from space it has its roofs on.
+      const roofed = !!state.overview && !state.interior;
+      if (vesselRoot.isEnabled(false) === roofed)
+        vesselRoot.setEnabled(!roofed);
     }
     const dronesChanged = arenaDrones.update(
       vesselPresented ? state.drones : undefined,
@@ -2725,7 +2737,10 @@ async function buildWorld(
       stationExteriors.update(
         state.stations ?? [],
         displayed,
-        vesselPresented || lastPicture.active ? options.station?.id : undefined,
+        (vesselPresented || lastPicture.active) &&
+          !(state.overview && !state.interior)
+          ? options.station?.id
+          : undefined,
         camera,
         engine.getRenderHeight(),
         viewerPoint(),
