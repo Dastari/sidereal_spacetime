@@ -261,7 +261,13 @@ export function openShipBuilder(
       },
     });
   }
+  let lastPurse = host.purse();
   const timer = setInterval(() => {
+    const nextPurse = host.purse();
+    if (nextPurse !== lastPurse) {
+      lastPurse = nextPurse;
+      bench.ui.invalidate();
+    }
     if (
       performance.now() - answeredAt > REFRESH_MS &&
       !pending &&
