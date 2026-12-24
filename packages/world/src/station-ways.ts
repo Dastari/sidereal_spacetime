@@ -66,7 +66,7 @@ import { stationDoorDrive } from "@sidereal/sim/station-sections";
 import { activeCharacterFor } from "./active-character";
 import { reachNow } from "./seat-reach";
 import { stationPassages } from "./station-passages";
-import { stationPower } from "./station-power";
+import { stationPower, stationPowered } from "./station-power";
 import {
   stationPeople,
   stationPlaceOf,
@@ -314,7 +314,9 @@ export function stepStationWaysFor(
     now = ctx.timestamp.microsSinceUnixEpoch,
     ways = stationWaysOf(station);
   const fights = new Set<string>();
-  for (const fight of [...db.stationRoomFight.by_station.filter(stationId)])
+  for (const fight of [
+    ...(db.stationRoomFight?.by_station.filter(stationId) ?? []),
+  ])
     if (fight.untilMicros > now) fights.add(fight.roomId);
     else db.stationRoomFight.id.delete(fight.id);
   const rules = checkpointRules(station),
@@ -324,19 +326,19 @@ export function stepStationWaysFor(
     stationLive(ctx, stationId),
     {
       people: walkersOf(ctx, stationId, station, sweptFrom),
-      doors: [...db.stationDoorState.by_station.filter(stationId)].map(
+      doors: [...(db.stationDoorState?.by_station.filter(stationId) ?? [])].map(
         (row) => row.wayId,
       ),
-      lifts: [...db.stationLiftState.by_station.filter(stationId)].map(
+      lifts: [...(db.stationLiftState?.by_station.filter(stationId) ?? [])].map(
         (row) => row.liftId,
       ),
-      gates: [...db.stationGateState.by_station.filter(stationId)].map(
+      gates: [...(db.stationGateState?.by_station.filter(stationId) ?? [])].map(
         (row) => row.gateId,
       ),
       mayPass: (person) =>
         !rules.length ||
         !checkpointReasons(rules, {
-          weaponDrawn: !!db.combatAim.characterId.find(person.id)?.active,
+          weaponDrawn: !!db.combatAim?.characterId.find(person.id)?.active,
           wanted: false,
           permits: [],
         }).length,
@@ -344,7 +346,7 @@ export function stepStationWaysFor(
       fights,
       power: {
         door: (id) => stationDoorDrive(power.door(id), now),
-        lift: (id) => power.link(id).level === "mains",
+        lift: (id) => stationPowered(ctx, stationId, { kind: "lift", id }),
       },
     },
     now,
@@ -445,6 +447,8 @@ function arrive(
         revision: visit.revision + 1n,
       });
   // Loose things on the cabin floor. They are few: only what lies on this station.
+  if (!db.inventoryContainer?.by_ship || !db.storageBinding?.containerId)
+    return;
   const [x0, y0, x1, y1] = shaft.link.rect;
   for (const container of [
     ...db.inventoryContainer.by_ship.filter(stationId),
@@ -540,6 +544,38 @@ export function sendGoods(
     ctx.timestamp.microsSinceUnixEpoch,
   );
   if (!next) return false;
+  if (next !== state) saveLift(ctx, stationId, liftId, next);
+  return true;
+}
+/** Current live or resting state of a station lift shaft (#588). */
+export function stationLiftStateOf(
+  ctx: WaysContext,
+  stationId: string,
+  liftId: string,
+): StationLiftState | undefined {
+  const station = stationStructureOf(ctx, stationId),
+    shaft = station && stationWaysOf(station).shafts.get(liftId);
+  return shaft ? liftOf(shaft, stationLive(ctx, stationId)) : undefined;
+}
+/** Open a goods lift standing at `deck` so a crate can visibly enter its cabin (#588). */
+export function openGoodsLift(
+  ctx: Context,
+  stationId: string,
+  liftId: string,
+  deck: number,
+): boolean {
+  const station = stationStructureOf(ctx, stationId),
+    shaft = station && stationWaysOf(station).shafts.get(liftId);
+  if (!shaft || shaft.link.kind === "lift") return false;
+  const state = liftOf(shaft, stationLive(ctx, stationId));
+  if (state.phase === "moving" || state.to !== deck) return false;
+  const next = callStationLift(
+    shaft.spec,
+    state,
+    deck,
+    false,
+    ctx.timestamp.microsSinceUnixEpoch,
+  );
   if (next !== state) saveLift(ctx, stationId, liftId, next);
   return true;
 }
