@@ -29,6 +29,8 @@ export type SystemCommand =
         readonly do: "put";
         readonly list: L;
         readonly item: SystemItem<L>;
+        /** Its place in the list again, when it is brought back. */
+        readonly at?: number;
       };
     }[SystemList]
   | { readonly do: "take"; readonly list: SystemList; readonly id: string }
@@ -100,7 +102,10 @@ export function readSystemCommands(v: unknown): SystemCommand[] {
     const c = fields(one);
     if (c.do === "put") {
       const list = listOf(c.list);
-      return { do: "put", list, item: readItem(list, c.item) } as SystemCommand;
+      return {
+        ...{ do: "put", list, item: readItem(list, c.item) },
+        ...(Number.isInteger(c.at) ? { at: c.at } : {}),
+      } as SystemCommand;
     }
     if (c.do === "take" && typeof c.id === "string")
       return { do: "take", list: listOf(c.list), id: c.id };
@@ -133,20 +138,26 @@ export function plainSystemMap(document: SystemMapDocument): SystemMapDocument {
   } as unknown as SystemMapDocument;
 }
 /** What the checks of a map do not look at, because old maps may have it. */
-function checkLook(document: SystemMapDocument) {
-  for (const { name, kind, appearance, seed } of document.bodies) {
-    const asset = appearance ? celestialAsset(appearance) : undefined;
-    if (!asset) refuse(`${name} needs a look that the game has`);
-    else if ((kind === "star") !== (asset.kind === "star"))
-      refuse(`${name} is a ${kind} and cannot look like ${asset.label}`);
-    else if (asset.kind === "star" && seed !== asset.seed)
-      refuse(`The look of ${name} has a fixed number`);
-  }
+function checkLook(
+  { name, kind, appearance, seed }: SystemItem<"bodies">,
+  was?: SystemItem<"bodies">,
+) {
+  if (was && was.kind !== kind)
+    refuse(`${name} is a ${was.kind} and stays one`);
+  if (was?.appearance === appearance && was?.seed === seed) return;
+  const asset = appearance ? celestialAsset(appearance) : undefined;
+  if (!asset) refuse(`${name} needs a look that the game has`);
+  else if ((kind === "star") !== (asset.kind === "star"))
+    refuse(`${name} is a ${kind} and cannot look like ${asset.label}`);
+  else if (asset.kind === "star" && seed !== asset.seed)
+    refuse(`The look of ${name} has a fixed number`);
 }
-/** Does a step. Throws what is wrong with it; nothing has happened then. */
+/** Does a step. Throws what is wrong with it; nothing has happened then. `again`: this step was
+ * allowed before and is only taken back or brought again. */
 export function editSystemMap(
   before: SystemMapDocument,
   commands: readonly SystemCommand[],
+  again = false,
 ): { document: SystemMapDocument; undo: SystemCommand[] } {
   const document = structuredClone(before),
     undo: SystemCommand[] = [];
@@ -171,16 +182,29 @@ export function editSystemMap(
       list.splice(at, 1);
       // Zones that nobody made are no list at all, as in the maps before.
       if (!list.length && !before[c.list]) delete document[c.list];
-    } else if (old) list[at] = structuredClone(c.item);
-    else list.push(structuredClone(c.item));
+    } else {
+      if (c.list === "bodies" && !again)
+        checkLook(c.item, old as SystemItem<"bodies"> | undefined);
+      if (old) list[at] = structuredClone(c.item);
+      else list.splice(c.at ?? list.length, 0, structuredClone(c.item));
+    }
     undo.unshift(
       (old
-        ? { do: "put", list: c.list, item: old }
+        ? { do: "put", list: c.list, item: old, at }
         : { do: "take", list: c.list, id }) as SystemCommand,
     );
   }
+  const ids = new Set(document.bodies.map((b) => b.id));
+  for (const { name, parentId } of document.bodies)
+    if (parentId && !ids.has(parentId)) {
+      const parent = before.bodies.find((b) => b.id === parentId);
+      refuse(
+        parent
+          ? `${name} goes round ${parent.name}. Remove it first, or give it another centre`
+          : `${name} goes round something that is not on the map`,
+      );
+    }
   validateSystemMap(document);
-  checkLook(document);
   return { document, undo };
 }
 
@@ -217,10 +241,15 @@ function difference(
     "appearance",
     `looks like ${celestialAsset(String(b.appearance))?.label ?? "another one"}`,
   );
-  if (list !== "bodies" && ["shape", "width", "length", "vertices"].some((k) => !same(a[k], b[k])))
+  if (
+    list !== "bodies" &&
+    ["shape", "width", "length", "vertices"].some((k) => !same(a[k], b[k]))
+  )
     words.push("gets another shape");
   if (list === "fields") {
-    const [from, to] = [was, is].map((f) => fieldCount(f as SystemItem<"fields">));
+    const [from, to] = [was, is].map((f) =>
+      fieldCount(f as SystemItem<"fields">),
+    );
     if (from !== to) words.push(`has ${to} asteroids instead of ${from}`);
     say("resources", "holds other resources");
   }

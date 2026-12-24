@@ -18,6 +18,8 @@ import {
   mapBodyMetadata,
   MAP_WORKSPACE,
   newSystemMap,
+  systemCenter,
+  type FieldAsteroid,
   type MapBody,
   type SystemMapDocument,
 } from "@sidereal/content/system-map";
@@ -218,6 +220,139 @@ export function writeMapFields(
     });
   }
 }
+const MAP_EDITS_MOST = 1000;
+/** The map of a system as it is now, with the live places of its bodies. */
+export const liveSystemMap = (ctx: ReadContext, id: string) =>
+  projection(ctx, id);
+/**
+ * A checked map becomes the live one: bodies, rocks, zones, a new revision, and the maps before and
+ * after for the record. The caller has asked for the right and knows what is there now.
+ */
+export function putSystemMap(
+  ctx: Context,
+  doc: SystemMapDocument,
+  editId: string,
+): bigint {
+  const { db } = ctx,
+    old = db.systemMapDefinition.id.find(doc.id),
+    system = db.worldSystem.id.find(doc.id),
+    bodies = liveBodies(ctx, doc.id);
+  if (!system && [...db.worldSystem.iter()].length >= 32)
+    throw new SenderError("System budget exceeded");
+  const ships = [...shipMotionsIn(db, doc.id)],
+    overShip = (at: MapBody | FieldAsteroid) =>
+      ships.some(
+        (s) => Math.hypot(s.x - at.x, s.y - at.y, at.height) < at.radius + 100,
+      );
+  for (const b of doc.bodies) {
+    const prior = bodies.find((p) => p.id === b.id);
+    const appearance = b.appearance ?? prior?.appearance;
+    const asset = appearance ? celestialAsset(appearance) : undefined;
+    if (appearance !== prior?.appearance && !asset)
+      throw new SenderError("Choose an approved Genesis asset");
+    if (asset && (b.kind === "star") !== (asset.kind === "star"))
+      throw new SenderError("Genesis asset must match the celestial type");
+    if (asset?.kind === "star" && b.seed !== undefined && b.seed !== asset.seed)
+      throw new SenderError(
+        "The authored star uses its fixed composition seed",
+      );
+    if (
+      prior &&
+      prior.x === b.x &&
+      prior.y === b.y &&
+      prior.height === b.height &&
+      b.radius <= prior.radius
+    )
+      continue;
+    if (overShip(b))
+      throw new SenderError("Celestial edit overlaps a live ship safety area");
+  }
+  if ([...db.systemMapEdit.by_system.filter(doc.id)].length >= MAP_EDITS_MOST)
+    throw new SenderError(
+      "System edit history full; operator archival required",
+    );
+  const beforeJson = system ? projection(ctx, doc.id).documentJson : "",
+    before = beforeJson
+      ? (JSON.parse(beforeJson) as SystemMapDocument)
+      : undefined,
+    space = (d: SystemMapDocument) =>
+      JSON.stringify([d.fields, d.zones ?? [], d.radius, systemCenter(d)]),
+    // The same fields make the same rocks.
+    population =
+      before && space(before) === space(doc)
+        ? undefined
+        : generateMapFields(doc);
+  if (population?.some(overShip))
+    throw new SenderError("Asteroid field overlaps a live ship safety area");
+  if (!system)
+    db.worldSystem.insert({
+      id: doc.id,
+      seedRevision: 0n,
+      seedSha256: "map-authored",
+      migrationRevision: 0n,
+      lastSimulationTick: 0n,
+    });
+  for (const { id } of bodies)
+    if (!doc.bodies.some((b) => b.id === id)) {
+      db.worldDrift.id.delete(id);
+      db.bodyWorldMotion.bodyId.delete(id);
+      db.systemBody.id.delete(id);
+    }
+  for (const b of doc.bodies) {
+    const row = db.systemBody.id.find(b.id),
+      motion = db.bodyWorldMotion.bodyId.find(b.id),
+      cell = spatialCell(b),
+      at = {
+        ...{ x: b.x, y: b.y },
+        ...{ cellX: BigInt(cell.cellX), cellY: BigInt(cell.cellY) },
+      };
+    if (row && motion) {
+      if (row.systemId !== doc.id)
+        throw new SenderError(`${b.name} belongs to another system`);
+      if (row.kind !== b.kind)
+        throw new SenderError(`${b.name} is a ${row.kind} and stays one`);
+      db.worldDrift.id.delete(b.id);
+      db.systemBody.id.update({
+        ...row,
+        height: b.height,
+        radius: b.radius,
+        appearance: b.appearance ?? row.appearance,
+        seed: b.seed ?? row.seed,
+      });
+      db.bodyWorldMotion.bodyId.update({ ...motion, ...at });
+      continue;
+    }
+    if (row || motion || !b.appearance)
+      throw new SenderError(`${b.name} cannot be put into the world`);
+    db.systemBody.insert({
+      ...{ id: b.id, systemId: doc.id, kind: b.kind, charted: true },
+      authoredKey: b.name,
+      ...{ appearance: b.appearance, seed: b.seed ?? 1 },
+      ...{ radius: b.radius, height: b.height, massKg: 0 },
+    });
+    db.bodyWorldMotion.insert({
+      ...{ bodyId: b.id, systemId: doc.id, ...at },
+      ...{ vx: 0, vy: 0, heading: 0, omega: 0, serverTick: 0n },
+    });
+  }
+  bodiesChanged(db);
+  if (population) writeMapFields(ctx, doc, population);
+  const revision = (old?.revision ?? 0n) + 1n,
+    row = { id: doc.id, revision, documentJson: JSON.stringify(doc) };
+  if (old) db.systemMapDefinition.id.update(row);
+  else db.systemMapDefinition.insert(row);
+  publishZones(ctx, doc, revision);
+  db.systemMapEdit.insert({
+    id: editId,
+    systemId: doc.id,
+    principal: ctx.sender,
+    revision,
+    beforeJson,
+    afterJson: row.documentJson,
+    createdMicros: ctx.timestamp.microsSinceUnixEpoch,
+  });
+  return revision;
+}
 export function applySystemMap(
   ctx: Context,
   args: {
@@ -235,8 +370,7 @@ export function applySystemMap(
   } catch (e) {
     throw new SenderError(String(e));
   }
-  const old = ctx.db.systemMapDefinition.id.find(doc.id),
-    system = ctx.db.worldSystem.id.find(doc.id);
+  const old = ctx.db.systemMapDefinition.id.find(doc.id);
   const op = operation(
     ctx,
     args.operationId,
@@ -261,94 +395,7 @@ export function applySystemMap(
     throw new SenderError(
       "Celestial identity and type must match the live chart",
     );
-  if (!system && [...ctx.db.worldSystem.iter()].length >= 32)
-    throw new SenderError("System budget exceeded");
-  const ships = [...shipMotionsIn(ctx.db, doc.id)];
-  for (const b of doc.bodies) {
-    const prior = bodies.find((p) => p.id === b.id)!;
-    const appearance = b.appearance ?? prior.appearance;
-    const asset = appearance ? celestialAsset(appearance) : undefined;
-    if (appearance !== prior.appearance && !asset)
-      throw new SenderError("Choose an approved Genesis asset");
-    if (asset && (b.kind === "star") !== (asset.kind === "star"))
-      throw new SenderError("Genesis asset must match the celestial type");
-    if (asset?.kind === "star" && b.seed !== undefined && b.seed !== asset.seed)
-      throw new SenderError(
-        "The authored star uses its fixed composition seed",
-      );
-    if (
-      prior.x === b.x &&
-      prior.y === b.y &&
-      prior.height === b.height &&
-      b.radius <= prior.radius
-    )
-      continue;
-    if (
-      ships.some(
-        (s) => Math.hypot(s.x - b.x, s.y - b.y, b.height) < b.radius + 100,
-      )
-    )
-      throw new SenderError("Celestial edit overlaps a live ship safety area");
-  }
-  if ([...ctx.db.systemMapEdit.by_system.filter(doc.id)].length >= 128)
-    throw new SenderError(
-      "System edit history full; operator archival required",
-    );
-  const beforeJson = system ? projection(ctx, doc.id).documentJson : "";
-  const population = generateMapFields(doc);
-  for (const rock of population)
-    if (
-      ships.some(
-        (s) =>
-          Math.hypot(s.x - rock.x, s.y - rock.y, rock.height) <
-          rock.radius + 100,
-      )
-    )
-      throw new SenderError("Asteroid field overlaps a live ship safety area");
-  if (!system)
-    ctx.db.worldSystem.insert({
-      id: doc.id,
-      seedRevision: 0n,
-      seedSha256: "map-authored",
-      migrationRevision: 0n,
-      lastSimulationTick: 0n,
-    });
-  for (const b of doc.bodies) {
-    const row = ctx.db.systemBody.id.find(b.id)!,
-      motion = ctx.db.bodyWorldMotion.bodyId.find(b.id)!,
-      cell = spatialCell(b);
-    ctx.db.worldDrift.id.delete(b.id);
-    ctx.db.systemBody.id.update({
-      ...row,
-      height: b.height,
-      radius: b.radius,
-      appearance: b.appearance ?? row.appearance,
-      seed: b.seed ?? row.seed,
-    });
-    ctx.db.bodyWorldMotion.bodyId.update({
-      ...motion,
-      x: b.x,
-      y: b.y,
-      cellX: BigInt(cell.cellX),
-      cellY: BigInt(cell.cellY),
-    });
-  }
-  bodiesChanged(ctx.db);
-  writeMapFields(ctx, doc, population);
-  const revision = (old?.revision ?? 0n) + 1n,
-    row = { id: doc.id, revision, documentJson: JSON.stringify(doc) };
-  if (old) ctx.db.systemMapDefinition.id.update(row);
-  else ctx.db.systemMapDefinition.insert(row);
-  publishZones(ctx, doc, revision);
-  ctx.db.systemMapEdit.insert({
-    id: op.key,
-    systemId: doc.id,
-    principal: ctx.sender,
-    revision,
-    beforeJson,
-    afterJson: row.documentJson,
-    createdMicros: ctx.timestamp.microsSinceUnixEpoch,
-  });
+  const revision = putSystemMap(ctx, doc, op.key);
   receipt(ctx, op.key, op.request, doc.id, revision);
 }
 

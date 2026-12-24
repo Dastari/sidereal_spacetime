@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type { DbConnection } from "../packages/net/src/generated";
 import { readDeveloperAnswer } from "../packages/sim/src/developer-rights";
+import type { DraftList } from "../packages/sim/src/developer-draft";
 import type {
   VesselDraftChange,
   VesselDraftDetail,
-  VesselDraftList,
 } from "../packages/sim/src/vessel-draft";
 
 const DENIED = /Developer access required/,
@@ -25,8 +25,8 @@ export async function developerDraftsSmoke(p: {
   const { admin, player } = p,
     draftId = randomUUID();
   const list = async (c: DbConnection) =>
-    readDeveloperAnswer<VesselDraftList>(
-      await c.procedures.developerDraftList({}),
+    readDeveloperAnswer<DraftList>(
+      await c.procedures.developerDraftList({ kind: "vessel" }),
     );
   const read = async (c: DbConnection) =>
     readDeveloperAnswer<VesselDraftDetail>(
@@ -45,7 +45,7 @@ export async function developerDraftsSmoke(p: {
     return operationId;
   };
   const open: VesselDraftChange = {
-    ...{ do: "open", name: "Smoke draft", design: DESIGN },
+    ...{ do: "open", kind: "vessel", name: "Smoke draft", design: DESIGN },
   };
   const refused = async (c: DbConnection, who: string) => {
     await assert.rejects(list(c), DENIED, who);
