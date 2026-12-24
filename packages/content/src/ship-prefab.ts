@@ -3954,7 +3954,7 @@ function smallPlanPropulsion(
     lateralRcsMultiplier: 1,
     scale(componentId: string, reverse = false) {
       if (componentId === drive) return reverse ? astern : ahead;
-      return componentId === "rcs.md" ? rcs : 1;
+      return componentId.startsWith("rcs.") ? rcs : 1;
     },
   };
 }
@@ -3977,6 +3977,16 @@ const SMALL_PLANS = new Map([
       1.15,
       1.65,
       1.3,
+    ),
+  ],
+  [
+    "fed.s.shuttle-plan",
+    smallPlanPropulsion(
+      "shuttle-plan-propulsion-v1",
+      "thrust-block.sm",
+      1,
+      1.1,
+      1.15,
     ),
   ],
 ]);

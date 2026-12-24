@@ -31,6 +31,7 @@ import { JACKAL_PLAN } from "./jackal-plan";
 import { MAW_PLAN } from "./maw-plan";
 import { LANTERN_PLAN } from "./lantern-plan";
 import { LONG_WATCH_PLAN } from "./long-watch-plan";
+import { SHUTTLE_PLAN } from "./shuttle-plan";
 export {
   ALBATROSS_PLAN,
   PETREL_PLAN,
@@ -50,6 +51,7 @@ export {
   WREN_PLAN,
   LANTERN_PLAN,
   LONG_WATCH_PLAN,
+  SHUTTLE_PLAN,
 };
 export {
   CW_CUTTER,
@@ -82,8 +84,8 @@ export const PREFAB_SHIPS: readonly ShipPrefabDocumentV1[] = [
 ];
 
 /**
- * Plans whose outside is not built yet. They resolve by id and draw like any ship; nothing builds,
- * sells or issues them.
+ * Plans whose outside is not built yet. They resolve by id and draw like any ship; nothing builds or
+ * sells them, and only an operator issues the ones that have a pin.
  */
 export const SHIP_PLANS: readonly ShipPrefabDocumentV1[] = [
   WAYFARER_PLAN,
@@ -104,6 +106,7 @@ export const SHIP_PLANS: readonly ShipPrefabDocumentV1[] = [
   JACKAL_PLAN,
   LANTERN_PLAN,
   LONG_WATCH_PLAN,
+  SHUTTLE_PLAN,
 ];
 
 /** Templates expressible and editable with the ordinary Shipyard grammar tools. */
