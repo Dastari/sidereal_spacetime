@@ -3,6 +3,7 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { machineryMotion, playback, signalLevel } from "./orbital-motion";
 
 it("tints only the nozzle with the jet and respects achieved thrust at redline", () => {
@@ -31,6 +32,33 @@ it("tints only the nozzle with the jet and respects achieved thrust at redline",
     expect(lamp.emissiveIntensity).toBe(0);
   } finally {
     scene.dispose();
+    engine.dispose();
+  }
+});
+
+it("gives engines the glow of their ship and still turns red at redline", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  try {
+    const nozzle = CreateBox("nozzle", {}, scene),
+      lamp = (nozzle.material = new PBRMaterial("emit_a@high", scene));
+    nozzle.metadata = { driveSource: "bank" };
+    lamp.albedoColor.set(0.05, 0.48, 1);
+    const pink = new Color3(0.85, 0.3, 1),
+      controls = playback();
+    Object.assign(controls, { plume: pink, thrust: 0 });
+    const step = machineryMotion([nozzle], controls)!;
+    step(0.016);
+    // Off, the glass is pink as well.
+    expect(lamp.albedoColor.r).toBeGreaterThan(2 * lamp.albedoColor.g);
+    controls.thrust = 1;
+    step(0.016);
+    expect(lamp.emissiveColor.equalsWithEpsilon(pink, 0.001)).toBe(true);
+    controls.redline = true;
+    for (let i = 0; i < 40; i++) step(0.016);
+    expect(lamp.emissiveColor.b).toBeLessThan(0.05);
+    expect(lamp.emissiveColor.r).toBeGreaterThan(0.95);
+  } finally {
     engine.dispose();
   }
 });

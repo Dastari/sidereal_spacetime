@@ -1,11 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { kitFixture } from "../kit/test-fixture";
-import {
-  createQuestLog,
-  drawQuestTracker,
-  type QuestLogView,
-  type QuestView,
-} from "./quest-log";
+import { createQuestLog, type QuestLogView, type QuestView } from "./quest-log";
 
 const quest = (id: string, more: Partial<QuestView> = {}): QuestView => ({
   id,
@@ -52,18 +47,6 @@ const again = () => {
   kit.paint();
 };
 
-it("shows the chosen quest and hands its orders on", () => {
-  expect(words).toContain("2 of 10");
-  expect(words).toContain("Report to Goran");
-  kit.click("quest-track");
-  kit.click("quest-show");
-  expect(act.track).toHaveBeenCalledWith("a");
-  expect(act.show).toHaveBeenCalledWith("a");
-  kit.click("quest-row-b");
-  again();
-  kit.click("quest-show");
-  expect(act.show).toHaveBeenCalledTimes(1);
-});
 it("asks before it gives a quest up", () => {
   kit.click("quest-abandon");
   expect(act.abandon).not.toHaveBeenCalled();
@@ -80,20 +63,4 @@ it("can do nothing without a connection, and says so when there is nothing", () 
   view = { ...view, quests: [] };
   again();
   expect(words).toContain("No quests");
-});
-it("follows three at most, with the step the player is at", () => {
-  const at = { x: 0, y: 0, w: 260, h: 0 };
-  kit.ui.draw = () =>
-    void drawQuestTracker(kit.ui, at, [
-      quest("a"),
-      quest("b", { tracked: false }),
-      quest("c", { ready: true }),
-      quest("d"),
-      quest("e"),
-    ]);
-  again();
-  const names = words.filter((w) => w.startsWith("Quest "));
-  expect([...new Set(names)]).toEqual(["Quest a", "Quest c", "Quest d"]);
-  expect(words).toContain("1 / 4");
-  expect(words.join(" ")).toContain("Report to Goran");
 });

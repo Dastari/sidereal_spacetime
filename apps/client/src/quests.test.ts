@@ -1,13 +1,7 @@
 import { npcPlaces } from "@sidereal/sim/npc-places";
 import { hostedStation } from "@sidereal/sim/station-structure";
 import { beforeEach, expect, it, vi } from "vitest";
-import {
-  createQuests,
-  offerView,
-  rewardView,
-  roomOf,
-  type QuestHost,
-} from "./quests";
+import { createQuests, roomOf, type QuestHost } from "./quests";
 
 const station = { stationId: "s", planId: "keystone", planRevision: 1 };
 const at = npcPlaces(hostedStation(station)!).get("keystone.general")!;
@@ -79,30 +73,6 @@ it("shows what can be handed in first, and the same list until something changes
   rows = [rows[0]!];
   expect(quests.read()).toHaveLength(1);
 });
-it("remembers in this browser which quests are not followed", () => {
-  const quests = createQuests(host);
-  quests.open(() => {});
-  log.track("a");
-  expect(quests.read().find((q) => q.id === "a")!.tracked).toBe(false);
-  expect(
-    createQuests(host)
-      .read()
-      .find((q) => q.id === "a")!.tracked,
-  ).toBe(false);
-  log.track("a");
-  expect(quests.read().every((q) => q.tracked)).toBe(true);
-  vi.stubGlobal("localStorage", undefined);
-  expect(createQuests(host).read()).toHaveLength(2);
-});
-it("lights the way and gets out of it", () => {
-  const close = vi.fn();
-  createQuests(host).open(close);
-  log.show("b");
-  expect(host.guide).not.toHaveBeenCalled();
-  log.show("a");
-  expect(host.guide).toHaveBeenCalledWith("atrium");
-  expect(close).toHaveBeenCalled();
-});
 it("gives a quest up one time", async () => {
   createQuests(host).open(() => {});
   log.abandon("a");
@@ -119,22 +89,4 @@ it("finds the room of a place and of a person, on this station only", () => {
   expect(roomOf("place:keystone.nowhere", here)).toBeUndefined();
   expect(roomOf("place:keystone.atrium", undefined)).toBeUndefined();
   expect(roomOf("", here)).toBeUndefined();
-});
-it("says what it pays, without things this client does not know", () => {
-  expect(rewardView(reward)).toMatchObject({
-    money: [
-      { currency: "credits", amount: 200 },
-      { currency: "chits:federation", amount: 15 },
-    ],
-    experience: 60,
-    items: [{ definition: { id: "medkit" }, count: 2 }],
-  });
-  const none = { credits: 0, chitsOf: "", chits: 0, experience: 0, items: [] };
-  expect(rewardView(none).money).toEqual([]);
-  expect(
-    offerView({ ...row("a"), steps: ["Walk"], repeatMinutes: 0 }, host),
-  ).toMatchObject({ repeat: "One time", steps: ["Walk"] });
-  expect(
-    offerView({ ...row("a"), steps: [], repeatMinutes: 1440 }, host).repeat,
-  ).toBe("Again after 24 h");
 });

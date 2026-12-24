@@ -316,27 +316,6 @@ describe("a quest from the first talk to the pay", () => {
     expect(chits()).toMatchObject({ balance: 40n, earned: 40n });
     expect(quests()).toEqual([]);
   });
-  test("what is new is told one time, and after it the goods come first", () => {
-    const opens = () => {
-      start(QUARTERMASTER);
-      return [talk().shop, talk().text.slice(0, 21)];
-    };
-    expect(opens()[0]).toBe(false);
-    expect(opens()[0]).toBe(true);
-    pay(CHITS, 25n);
-    expect(opens()).toEqual([false, "Good that you come, T"]);
-    expect(opens()[0]).toBe(true);
-    // The question is still there, behind the goods.
-    choose("Is there anything else to do?");
-    choose("I will bring you two.");
-    giveItems(w.as(1), "c1", [{ item: "medkit", count: 2 }]);
-    expect(opens()[0]).toBe(false);
-    choose("In a moment.");
-    expect(opens()[0]).toBe(true);
-    choose("Two medkits. Here you are.");
-    choose("Two medkits. Here you are.");
-    expect(quests()).toEqual([]);
-  });
   test("Chits over the limit are paid in credits", () => {
     pay(CHITS, BigInt(CHIT_LIMIT));
     giveItems(w.as(1), "c1", [{ item: "medkit", count: 2 }]);

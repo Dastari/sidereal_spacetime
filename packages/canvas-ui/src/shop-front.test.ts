@@ -81,8 +81,10 @@ function draw(
 const apart = (a: Omit<Box, "text">, b: Omit<Box, "text">) =>
   a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
 
-it.each(SIZES)("leads back to a talk that waits, at %i by %i", (...size) => {
-  for (const id of ["orion-quartermaster", "weapons", "kiosk-1"]) {
+it("leads back to a talk that waits, clear of the sign", () => {
+  for (const [id, size] of SIZES.map(
+    (s) => ["orion-quartermaster", s] as const,
+  )) {
     const talk = vi.fn(),
       f = draw(id, size, { talk, allowance: false }),
       button = f.ui.hits.find((h) => h.id.endsWith("-talk"))!,

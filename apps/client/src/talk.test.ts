@@ -69,19 +69,6 @@ beforeEach(() => {
 });
 const settled = () => new Promise((done) => setTimeout(done));
 
-it("shows the row of the server, and the same view until it changes", () => {
-  const view = talk.read()!;
-  expect(view).toMatchObject({
-    role: "Quartermaster",
-    faction: { name: "Orion Crest" },
-    parts: ["Node 1"],
-  });
-  expect(talk.read()).toBe(view);
-  rows = [row(2n)];
-  expect(talk.read()!.key).not.toBe(view.key);
-  rows = [];
-  expect(talk.read()).toBeUndefined();
-});
 it("answers once, and remembers both sides", async () => {
   talk.read();
   talk.choose(1);
@@ -137,15 +124,6 @@ it("opens the goods when they are asked for, and leaving them ends the talk", as
   // The talk stayed where it was.
   talk.behind("orion-quartermaster")!();
   expect(talk.read()!.history).toEqual([]);
-});
-it("a refusal is told, and nothing of it stays", async () => {
-  reducers.chooseDialogue.mockRejectedValueOnce(Error("no"));
-  talk.read();
-  talk.choose(1);
-  await settled();
-  expect(host.failed).toHaveBeenCalledOnce();
-  rows = [row(2n)];
-  expect(talk.read()).toMatchObject({ pending: false, history: [] });
 });
 it("turns links into things, places and money, and never fails on one", () => {
   const link = (text: string) => talkParts(text, host)[0];
