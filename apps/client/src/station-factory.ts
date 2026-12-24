@@ -61,12 +61,32 @@ export function machineTips(
   return [...rows].flatMap((row) => {
     if (row.deckId !== here.deckId) return [];
     const layout = layoutOf(row);
+    const broken = (() => {
+      try {
+        const parsed = JSON.parse(row.stateJson) as {
+          broken?: string[];
+          status?: Record<string, string>;
+        };
+        return new Set([
+          ...(parsed.broken ?? []),
+          ...Object.entries(parsed.status ?? {})
+            .filter(([, s]) => s === "damaged")
+            .map(([id]) => id),
+        ]);
+      } catch {
+        return new Set<string>();
+      }
+    })();
     return layout.machines.map((machine): TipObject => {
       const name = machineName(machine.facility, machine.size),
         id = `${row.id}#${machine.id}`,
         cells = machineCells(machine),
         xs = cells.map((c) => row.x + c.x),
-        ys = cells.map((c) => row.y + c.y);
+        ys = cells.map((c) => row.y + c.y),
+        distanceM = machineGapM(layout, machine.id, [
+          here.x - row.x,
+          here.y - row.y,
+        ]);
       return {
         id: stationThingId("machine", id),
         name,
@@ -79,14 +99,27 @@ export function machineTips(
           1.4,
         ],
         offers: [
+          ...(broken.has(machine.id)
+            ? [
+                {
+                  id: "repair",
+                  verb: "screen" as const,
+                  label: actionText("Repair", name),
+                  distanceM,
+                  reachM: FIXTURE_REACH_M,
+                  run: {
+                    kind: "repair-machine" as const,
+                    lineId: row.id,
+                    machineId: machine.id,
+                  },
+                },
+              ]
+            : []),
           {
             id: "open",
             verb: "screen",
             label: actionText("Open", name),
-            distanceM: machineGapM(layout, machine.id, [
-              here.x - row.x,
-              here.y - row.y,
-            ]),
+            distanceM,
             reachM: FIXTURE_REACH_M,
             run: {
               kind: "fixture",

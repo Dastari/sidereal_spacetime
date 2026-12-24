@@ -678,6 +678,136 @@ export function spawnShipWreckSalvage(
   return row;
 }
 
+/**
+ * Spawn a deck-local salvage container holding dropped cargo materials (e.g. a
+ * destroyed production machine, #700). Lootable via `lootSalvageItem` on both
+ * ship and station decks.
+ */
+export function spawnDeckSalvageGoods(
+  ctx: Context,
+  input: {
+    shipId: string;
+    deckId: string;
+    x: number;
+    y: number;
+    sourceId: string;
+    sourceName: string;
+    goods: Record<string, number>;
+    cause?: { readonly causationId: string; readonly actorId?: string };
+  },
+): SalvageRow | undefined {
+  const defs = itemDefinitions(ctx);
+  const entries = Object.entries(input.goods).filter(
+    ([id, n]) =>
+      Number.isSafeInteger(n) &&
+      n > 0 &&
+      !!defs.find({ id: "", definitionId: id }),
+  );
+  if (!entries.length) return undefined;
+
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const salvageId = ctx.newUuidV4().toString();
+  const containerId = ctx.newUuidV4().toString();
+  const systemId = input.shipId
+    ? (shipMotionOf(ctx.db, input.shipId)?.systemId ?? "")
+    : "";
+  const container = {
+    id: containerId,
+    characterId: "",
+    parentItemId: "",
+    kind: "grid",
+    name: input.sourceName,
+    width: SALVAGE_GRID_WIDTH,
+    height: SALVAGE_GRID_HEIGHT,
+    maxMassKg: WRECK_MAX_MASS_KG,
+    capacityLitres: 0,
+    amountLitres: 0,
+    liquidType: "",
+    shipId: input.shipId,
+    localX: input.x,
+    localY: input.y,
+    carried: false,
+  };
+  ctx.db.inventoryContainer.insert(container);
+
+  const occupied: { x: number; y: number; w: number; h: number }[] = [];
+  let inserted = 0;
+  for (const [definitionId, total] of entries) {
+    const def = defs.find({ id: "", definitionId });
+    if (!def) continue;
+    const stackLimit = Math.max(1, def.maxStack ?? 1);
+    const w = def.width ?? 1;
+    const h = def.height ?? 1;
+    let left = total;
+    while (left > 0 && inserted < SALVAGE_LIMITS.maxItemsPerSalvage) {
+      const quantity = Math.min(left, stackLimit);
+      const slot = findGridSlot(
+        SALVAGE_GRID_WIDTH,
+        SALVAGE_GRID_HEIGHT,
+        occupied,
+        w,
+        h,
+      );
+      if (!slot) break;
+      const itemId = ctx.newUuidV4().toString();
+      if (ctx.db.inventoryItemPin) {
+        const pin = defs.pin({ id: itemId, definitionId });
+        ctx.db.inventoryItemPin.insert({
+          itemId,
+          definitionId,
+          itemRevision: pin.itemRevision,
+          weaponRevision: pin.weaponRevision,
+          source: "salvage",
+          pinnedMicros: now,
+        });
+      }
+      ctx.db.inventoryItem.insert({
+        id: itemId,
+        characterId: "",
+        definitionId,
+        containerId,
+        x: slot.x,
+        y: slot.y,
+        rotated: slot.rotated,
+        quantity,
+        equipmentSlot: "",
+      });
+      occupied.push({
+        x: slot.x,
+        y: slot.y,
+        w: slot.rotated ? h : w,
+        h: slot.rotated ? w : h,
+      });
+      inserted++;
+      left -= quantity;
+    }
+  }
+  if (!inserted) {
+    ctx.db.inventoryContainer.id.delete(containerId);
+    return undefined;
+  }
+
+  const row: SalvageRow = {
+    id: salvageId,
+    kind: "machine_wreck",
+    sourceId: input.sourceId,
+    sourceName: input.sourceName,
+    systemId,
+    shipId: input.shipId,
+    deckId: input.deckId,
+    x: input.x,
+    y: input.y,
+    cellX: 0n,
+    cellY: 0n,
+    containerId,
+    expiresMicros: now + SALVAGE_LIMITS.shipWreckTtlMicros,
+    revision: 1n,
+  };
+  ctx.db.salvageContainer.insert(row);
+  registerSalvageExpiry(ctx, row.id, row.expiresMicros);
+  return row;
+}
+
 export interface LootSalvageItemArgs {
   salvageId: string;
   itemId: string;

@@ -13,13 +13,16 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { machineBuildPrice } from "@sidereal/content/build-prices";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 import { FACTORY_GOODS_IDS } from "@sidereal/content/factory-goods";
 import type { Bill } from "@sidereal/content/industry-core";
 import type { FactoryLayout } from "@sidereal/sim/conveyor-layout";
 import {
   createFloor,
+  damageMachineInFloor,
   rebuildFloor,
+  repairMachineInFloor,
   type Floor,
 } from "@sidereal/sim/factory-floor";
 import {
@@ -73,6 +76,8 @@ import { canAccessShipCargo } from "./cargo-containers";
 import { cargoOnGround, stowCrates } from "./factory-stow";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
+import { spawnDeckSalvageGoods } from "./salvage";
+import type { LifecycleCause } from "./lifecycle";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { resolveInteriorVisibility } from "./interior-visibility";
 import { prefabBindingOf } from "./combat-damage";
@@ -1170,4 +1175,140 @@ export function setFactoryMachineDamaged(
     if (!floor) fail("No such line");
     return { machine: args.machineId, damaged: args.damaged };
   });
+}
+
+/** Apply real handheld shot damage to a factory machine (#700). */
+export function damageFactoryMachineByShot(
+  ctx: Context,
+  lineId: string,
+  machineId: string,
+  damage: number,
+  cause: LifecycleCause,
+): {
+  damage: number;
+  targetState: string;
+  targetHp: number;
+  targetMaxHp: number;
+} {
+  const line = ctx.db.factoryLine?.id.find(lineId);
+  if (!line) return { damage: 0, targetState: "", targetHp: 0, targetMaxHp: 0 };
+  const layoutBefore = layoutOf(line.layoutJson).layout;
+  const spot = layoutBefore.machines.find((m) => m.id === machineId);
+  if (!spot) return { damage: 0, targetState: "", targetHp: 0, targetMaxHp: 0 };
+
+  const buildRow = ctx.db.factoryBuild?.lineId.find(lineId);
+  const paid: Record<string, Bill> = buildRow
+    ? JSON.parse(buildRow.paidJson)
+    : {};
+  const buildCost =
+    paid[machineId] ?? machineBuildPrice(spot.facility, spot.size);
+
+  let outcome: ReturnType<typeof damageMachineInFloor>;
+  let nextLayout: FactoryLayout | undefined;
+  settleLine(ctx, lineId, (floor) => {
+    outcome = damageMachineInFloor(floor, machineId, damage, buildCost);
+    if (outcome?.destroyed) nextLayout = floor.state.layout;
+  });
+  if (!outcome)
+    return { damage: 0, targetState: "", targetHp: 0, targetMaxHp: 0 };
+
+  if (outcome.destroyed && nextLayout) {
+    ctx.db.factoryOrder.id.delete(orderIdOf(lineId, machineId));
+    if (buildRow) {
+      delete paid[machineId];
+      ctx.db.factoryBuild.lineId.update({
+        ...buildRow,
+        paidJson: JSON.stringify(paid),
+      });
+    }
+    const latest = ctx.db.factoryLine.id.find(lineId);
+    if (latest) {
+      if (
+        !nextLayout.pieces.length &&
+        !nextLayout.machines.length &&
+        !nextLayout.stores.length
+      ) {
+        dropLine(ctx, latest);
+      } else {
+        ctx.db.factoryLine.id.update({
+          ...latest,
+          layoutJson: JSON.stringify(nextLayout),
+        });
+      }
+    }
+    spawnDeckSalvageGoods(ctx, {
+      shipId: line.instanceId,
+      deckId: line.deckId,
+      x: line.x + spot.x + 0.5,
+      y: line.y + spot.y + 0.5,
+      sourceId: `${lineId}#${machineId}`,
+      sourceName: `Destroyed ${spot.facility}`,
+      goods: outcome.dropped,
+      cause,
+    });
+  }
+
+  return {
+    damage: outcome.applied,
+    targetState: outcome.destroyed ? "destroyed" : "damaged",
+    targetHp: outcome.hp,
+    targetMaxHp: outcome.maxHp,
+  };
+}
+
+/** Repair a damaged factory machine so it resumes right where it stopped (#700). */
+export function repairFactoryMachine(
+  ctx: Context,
+  args: { lineId: string; machineId: string },
+) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor?.connected) return fail("Active character required");
+  const line = ctx.db.factoryLine.id.find(args.lineId);
+  if (!line) return fail("No such line");
+  const stationDeck = readStationDeckId(line.deckId);
+  if (stationDeck) {
+    const visit = ctx.db.stationVisit?.characterId.find(actor.id);
+    if (
+      !visit ||
+      visit.stationId !== stationDeck.stationId ||
+      visit.deck !== stationDeck.deck
+    )
+      return fail("Move onto the machine deck to repair it");
+  } else {
+    const loc = ctx.db.constructionLocation.characterId.find(actor.id);
+    if (
+      !loc ||
+      loc.instanceId !== line.instanceId ||
+      loc.deckId !== line.deckId
+    )
+      return fail("Move onto the machine deck to repair it");
+    if (
+      !canAccessShipCargo(
+        ctx,
+        line.instanceId,
+        actor,
+        ctx.timestamp.microsSinceUnixEpoch,
+      )
+    )
+      return fail("You need access to the cargo of this ship");
+  }
+  const layout = layoutOf(line.layoutJson).layout;
+  const spot = layout.machines.find((m) => m.id === args.machineId);
+  if (!spot) return fail("No such machine");
+  if (
+    machineGapM(layout, args.machineId, [
+      actor.localX - line.x,
+      actor.localY - line.y,
+    ]) > FIXTURE_REACH_M
+  )
+    return fail("Move closer to repair this machine");
+
+  let repaired = false;
+  const floor = settleLine(ctx, args.lineId, (f) => {
+    const res = repairMachineInFloor(f, args.machineId);
+    if (!res) return fail("No such machine");
+    if (!res.repaired) return fail("Machine is not damaged");
+    repaired = true;
+  });
+  if (!floor || !repaired) return fail("Unable to repair machine");
 }

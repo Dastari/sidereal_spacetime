@@ -7,7 +7,11 @@ import {
   TICK_MS,
   type BeltSpeed,
 } from "@sidereal/content/conveyor";
-import { FACTORY_PROFILES, transportFor } from "@sidereal/content/factory";
+import {
+  FACTORY_PROFILES,
+  transportFor,
+  type MachineSize,
+} from "@sidereal/content/factory";
 import type { Bill, Product } from "@sidereal/content/industry-core";
 import type { FactoryLayout, FloorPort, MachineSpot } from "./conveyor-layout";
 import {
@@ -68,6 +72,8 @@ export type FloorState = {
   faults: Record<string, PieceFault>;
   /** Machines out of order. A batch waits in them until the repair. */
   broken?: string[];
+  /** Remaining HP for damaged machines (omitted = full health). */
+  health?: Record<string, number>;
   /** Liquid left in each tank. */
   tanks: Record<string, Tank>;
   belts: NetworkState;
@@ -288,6 +294,7 @@ export function rebuildFloor(
     delete state.status[id];
     delete state.orders?.[id];
     if (state.broken) state.broken = state.broken.filter((b) => b !== id);
+    if (state.health) delete state.health[id];
   }
   for (const [id, machine] of machines) {
     if (state.plants[id]) continue;
@@ -309,6 +316,110 @@ export function rebuildFloor(
     };
   return goods;
 }
+export const MACHINE_MAX_HP: Readonly<Record<MachineSize, number>> = {
+  sm: 120,
+  md: 240,
+  lg: 400,
+  xl: 600,
+};
+/** Fraction of build materials dropped as cargo when a machine is destroyed. */
+export const MACHINE_DESTROY_DROP_SHARE = 0.5;
+
+export interface MachineDamageResult {
+  applied: number;
+  destroyed: boolean;
+  hp: number;
+  maxHp: number;
+  dropped: Bill;
+}
+
+/**
+ * Apply shot damage to a machine (#700).
+ * - While HP > 0: marks it damaged so work pauses with its in-progress batch intact.
+ * - At HP <= 0: destroys the machine, loses the in-progress item (`plant.job`),
+ *   and returns the resting materials in it plus part of its build materials as cargo.
+ */
+export function damageMachineInFloor(
+  floor: Floor,
+  machineId: string,
+  damage: number,
+  buildCost: Bill = {},
+): MachineDamageResult | undefined {
+  const { state } = floor;
+  const plant = state.plants[machineId];
+  if (!plant || !(damage > 0) || !Number.isFinite(damage)) return undefined;
+  const maxHp = MACHINE_MAX_HP[plant.size] ?? MACHINE_MAX_HP.sm;
+  const before = state.health?.[machineId] ?? maxHp;
+  const nextHp = Math.max(0, Math.round(before - damage));
+  const applied = Math.max(0, before - nextHp);
+
+  if (nextHp > 0) {
+    (state.health ??= {})[machineId] = nextHp;
+    const others = (state.broken ?? []).filter((id) => id !== machineId);
+    state.broken = [...others, machineId];
+    state.status[machineId] = "damaged";
+    return { applied, destroyed: false, hp: nextHp, maxHp, dropped: {} };
+  }
+
+  // Destroyed: in-progress item (`plant.job`) is lost; resting materials + part of build cost drop as cargo.
+  const dropped: Bill = {};
+  const put = (bill: Bill | undefined, share = 1) => {
+    if (!bill) return;
+    for (const [id, n] of Object.entries(bill)) {
+      const qty = Math.floor(n * share);
+      if (qty > 0) add(dropped, id, qty);
+    }
+  };
+  put(plant.input);
+  put(plant.output);
+  put(plant.staged?.inputs);
+  put(buildCost, MACHINE_DESTROY_DROP_SHARE);
+
+  const nextLayout: FactoryLayout = {
+    ...state.layout,
+    machines: state.layout.machines.filter((m) => m.id !== machineId),
+    tanks: state.layout.tanks?.filter((t) => t.machine !== machineId),
+  };
+  editFloor(floor, nextLayout);
+  delete state.plants[machineId];
+  delete state.status[machineId];
+  delete state.orders?.[machineId];
+  if (state.broken) {
+    state.broken = state.broken.filter((b) => b !== machineId);
+    if (!state.broken.length) delete state.broken;
+  }
+  if (state.health) {
+    delete state.health[machineId];
+    if (!Object.keys(state.health).length) delete state.health;
+  }
+  return { applied, destroyed: true, hp: 0, maxHp, dropped };
+}
+
+/** Repair a damaged machine so work resumes where it stopped (#700). */
+export function repairMachineInFloor(
+  floor: Floor,
+  machineId: string,
+): { repaired: boolean; maxHp: number } | undefined {
+  const { state } = floor;
+  const plant = state.plants[machineId];
+  if (!plant) return undefined;
+  const maxHp = MACHINE_MAX_HP[plant.size] ?? MACHINE_MAX_HP.sm;
+  const isBroken = !!state.broken?.includes(machineId);
+  const currentHp = state.health?.[machineId] ?? maxHp;
+  if (!isBroken && currentHp >= maxHp) return { repaired: false, maxHp };
+  if (state.broken) {
+    state.broken = state.broken.filter((b) => b !== machineId);
+    if (!state.broken.length) delete state.broken;
+  }
+  if (state.health) {
+    delete state.health[machineId];
+    if (!Object.keys(state.health).length) delete state.health;
+  }
+  if (state.status[machineId] === "damaged")
+    state.status[machineId] = plant.job ? "working" : "starved";
+  return { repaired: true, maxHp };
+}
+
 export function saveFloor(floor: Floor) {
   return JSON.stringify(floor.state);
 }
