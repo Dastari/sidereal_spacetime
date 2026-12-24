@@ -1,3 +1,4 @@
+import { shownMarkings } from "@sidereal/content/display-names";
 import { it, expect } from "vitest";
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -86,7 +87,7 @@ it("selects supported room signs and themed panels once, allowing opt-out per ro
   expect(flight.every((d) => !d.room)).toBe(true);
   const deck = orbitalPrints(doc, p, "deck", () => 1, [], dressed.components);
   expect(
-    deck.some((d) => d.art === "badge" && d.text === doc.markings.name),
+    deck.some((d) => d.art === "badge" && d.text === shownMarkings(doc).name),
   ).toBe(true);
   const withCrewPoster = orbitalPrints(
     doc,
