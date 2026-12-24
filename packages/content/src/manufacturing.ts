@@ -86,7 +86,8 @@ const CHAINS: Record<string, Chain> = {
   "metal-frame": ["advanced_alloy_forge", 8, 10, "8 iron-ingot 2 nickel-ingot"],
   wire: ["fabricator_sm", 6, 2, "copper-cathode polymer-resin"],
   "pressure-seal": ["fabricator_sm", 6, 1, "reinforced-polymer"],
-  "hull-paint": ["chemical_refinery", 12, 9, "5 polymer-resin 5 slag"],
+  // Iron oxide is the pigment; slag stays factory waste rather than a carried item.
+  "hull-paint": ["chemical_refinery", 12, 9, "5 polymer-resin 5 iron-ore"],
   "armor-liner": ["composite_fabricator", 16, 2, "polymer-resin carbon-powder"],
   greens: ["biotech_vat", 32, 8, "8 distilled-water 2 slag"],
   "med-gel": ["biotech_vat", 32, 9, "5 greens 5 distilled-water"],
