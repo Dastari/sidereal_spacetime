@@ -73,8 +73,8 @@ it("keeps the complete production actor baseline and conditional review view", (
     "ownSubstanceState",
   ])
     expect(GAME_VIEW_KEYS).toContain(key);
-  expect(GAME_VIEW_KEYS.length).toBe(137);
-  expect(new Set(GAME_VIEW_KEYS).size).toBe(137);
+  expect(GAME_VIEW_KEYS.length).toBe(138);
+  expect(new Set(GAME_VIEW_KEYS).size).toBe(138);
   for (const key of gameViewKeys()) expect(tables[key]).toBeDefined();
   expect(gameViewKeys()).not.toContain("ownConstructionGrants");
   const review = gameViewKeys(true);
