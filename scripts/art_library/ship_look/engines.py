@@ -68,7 +68,7 @@ SHORT = {
 def exits(kind):
     """Where the exhaust of a small engine leaves, as in the pins of the kit: x, y, z, radius."""
     x, w, h, _, end = SHORT[kind]["nozzle"]
-    return [[x, -end, 0.0, round(0.95 * (h or w), 3)]]
+    return [[x, -end, 0, round(0.95 * (h or w), 3)]]
 
 
 def bell(p, x, r, start, end, lamp, rim, sides=12):

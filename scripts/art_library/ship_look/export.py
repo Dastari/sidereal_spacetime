@@ -7,6 +7,7 @@ plane. The small main engines are shorter; their hoods (`hoods.py`) are made her
 
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -91,10 +92,12 @@ def main():
         block, count = model(name, rows(part), LAMPS, {}, given)
         assert count <= pin["triangles"], (name, count, pin["triangles"])
         digest = hashlib.sha256(block).hexdigest()
-        pieces.append(dict(part=name, sha256=digest, triangles=count, bytes=len(block), **(dict(exits=engines.exits(name[6:-3])) if small else {})))
+        pieces.append(dict(part=name, sha256=digest, triangles=count, bytes=len(block), **(dict(exits=json.dumps(engines.exits(name[6:-3]))) if small else {})))
         write(OUT / f"{name}.glb", block, check, bad)
         print("LOOK", name, pin["triangles"], "->", count, len(block))
-    lists = {LIST: json.dumps(dict(revision=REVISION, pieces=pieces), indent=2) + "\n", HOOD_LIST: small_hoods(check, bad)}
+    # Numbers of one exit stay on one line, as the formatter of the repository wants them.
+    text = re.sub(r'"exits": "(.*?)"', r'"exits": \1', json.dumps(dict(revision=REVISION, pieces=pieces), indent=2)) + "\n"
+    lists = {LIST: text, HOOD_LIST: small_hoods(check, bad)}
     if check:
         bad += [path.name for path, text in lists.items() if path.read_text() != text]
         print("DIFFERENT" if bad else "SAME", bad)

@@ -324,7 +324,11 @@ export function createShopGoods(scene: Scene) {
       const spots = goodsCopies(
         seat.size,
         display.box,
-        left.get(display.definitionId) ?? Infinity,
+        // A ship part has its stand to itself.
+        Math.min(
+          left.get(display.definitionId) ?? Infinity,
+          display.floor ? 1 : Infinity,
+        ),
         (d.maxStack ?? 1) > 1,
       );
       const now = drawn.get(display.id);
