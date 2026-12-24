@@ -9,7 +9,7 @@ from facade import PALE, sloped
 from hull import bolts, skin
 from structure import GRAPHITE, STEEL, octagon, piece
 
-DEEP = -1.5  # floor of the channel; the deepest hull reaches 1.06
+DEEP = -1.5  # floor of the channel, under the keel of every ship: packages/sim/src/station-channel-hull.test.ts
 SLOT = -0.26  # under the covers
 APRON = -0.96  # foot of the plate that hangs from the front of a cover
 
@@ -77,13 +77,13 @@ for n in (1, 2, 4):
 
     @piece(f"dock.channel.wall.{n}", (n, 1, 1), "Side of the channel: ribs, a pipe and a line of lamps", ("light",))
     def _(p, n=n):
-        p.box("dark", (0, n), (-0.02, 0.30), (SLOT, -0.20), 0, skip="lrub")
-        p.box("metal", (0, n), (-0.06, 0.10), (DEEP, SLOT), 0, skip="lrdb", shade=GRAPHITE * 0.5)
-        p.box("dark", (0, n), (0.06, 0.12), (DEEP, -0.02), 0, skip="lrudf")
+        p.box("dark", (0, n), (-0.02, 0.30), (SLOT, -0.20), 0)
+        p.box("metal", (0, n), (-0.06, 0.10), (DEEP, SLOT), 0, skip="d", shade=GRAPHITE * 0.5)
+        p.box("dark", (0, n), (0.06, 0.12), (DEEP, -0.02), 0, skip="d")
         for x in range(n):
             skin(p, "metal", x + 0.16, DEEP + 0.42, x + 0.84, SLOT - 0.10, 0.12, 0.06, STEEL * 0.6, 0.02)
             p.box("secondary", (x - 0.07 if x else 0, x + 0.07), (-0.22, -0.05), (DEEP, SLOT), 0.02, skip="db")
-        p.box("secondary", (n - 0.07, n), (-0.22, -0.05), (DEEP, SLOT), 0.02, skip="dbr")
+        p.box("secondary", (n - 0.07, n), (-0.22, -0.05), (DEEP, SLOT), 0.02, skip="db")
         p.box("emit_b", (0, n), (-0.145, -0.06), (-0.56, -0.46), 0, skip="lrb")
         p.tube("metal", [(0, -0.16, DEEP + 0.28), (n, -0.16, DEEP + 0.28)], 0.055, 6, shade=STEEL * 0.9, caps=False)
         for x in range(n):
@@ -124,27 +124,27 @@ for n in (4,):
 @piece("dock.channel.edge.1", (1, 1, 0), "Front of a cover: hazard band, a line of light and a rubber lip; its lip is at Y=-0.6", ("light",))
 def _(p):
     top = -0.03
-    p.box("metal", (0.0, 1.0), (-0.54, 0), (SLOT, top - 0.004), 0, skip="b", shade=GRAPHITE * 1.2)
+    p.box("metal", (0.0, 1.0), (-0.54, 0), (SLOT, top - 0.004), 0, shade=GRAPHITE * 1.2)
     p.box("metal", (0.0, 1.0), (-0.12, -0.02), (top - 0.01, top + 0.012), 0.008, skip="d", shade=STEEL)
     stripes(p, 0.0, 1.0, -0.46, -0.14, top, 0.5)
     p.box("emit_b", (0.0, 1.0), (-0.52, -0.475), (top - 0.03, top + 0.006), 0, skip="d")
-    p.box("dark", (0.0, 1.0), (-0.60, -0.53), (SLOT - 0.03, top + 0.002), 0.012, skip="b")
+    p.box("dark", (0.0, 1.0), (-0.60, -0.53), (SLOT - 0.03, top + 0.002), 0.012)
     hazard(p, 0.0, 1.0, SLOT + 0.02, -0.09, -0.604, 0.33)
     # The apron that hangs from it is the side of the gap: bright under its lamps, dark at its foot.
     y = -0.50
-    p.box("metal", (0.0, 1.0), (y, y + 0.05), (APRON, SLOT), 0, skip="lrub", shade=GRAPHITE * 0.55)
+    p.box("metal", (0.0, 1.0), (y, y + 0.05), (APRON, SLOT), 0, skip="lru", shade=GRAPHITE * 0.55)
     p.box("emit_b", (0.04, 0.96), (y - 0.05, y), (SLOT - 0.085, SLOT - 0.045), 0, skip="b")
     for i in range(2):
         x = i * 0.5
         p.box("metal", (x + 0.05, x + 0.45), (y - 0.035, y), (-0.66, SLOT - 0.12), 0.012, skip="b", shade=STEEL * 1.25)
         p.box("metal", (x + 0.05, x + 0.45), (y - 0.03, y), (APRON + 0.06, -0.69), 0.012, skip="b", shade=STEEL * 0.34)
-    p.box("yellow", (0.0, 1.0), (y - 0.04, y + 0.05), (APRON - 0.03, APRON + 0.03), 0, skip="lrb")
+    p.box("yellow", (0.0, 1.0), (y - 0.04, y + 0.05), (APRON - 0.03, APRON + 0.03), 0, skip="lr")
     p.light(0.5, -0.5, 0.45, "emit_b", 7, 0.2)
 
 
 @piece("dock.channel.lip.1", (1, 1, 0), "Bridge from a cover to the hatch of a ship, 1 m wide and 1 m deep; the cover ends at Y=0. Stretch it")
 def _(p):
-    p.box("metal", (0, 1), (-1, 0.5), (-0.17, -0.018), 0, skip="b", shade=GRAPHITE * 1.3)
+    p.box("metal", (0, 1), (-1, 0.5), (-0.17, -0.018), 0, shade=GRAPHITE * 1.3)
     p.box("metal", (0.02, 0.98), (-0.97, 0.47), (-0.018, 0.012), 0.012, skip="d", shade=STEEL * 1.05)
     for k in range(5):
         y = -0.86 + k * 0.27

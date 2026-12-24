@@ -108,7 +108,7 @@ describe("which berth fits", () => {
     for (const [berth, id] of [
       ["H1", "fed.l.albatross-fleet"],
       ["H2", "fed.m.crest"],
-      ["ORE", "fed.m.heron-fleet"],
+      ["ORE", "fed.m.crest"],
       ["REFIT", "fed.l.bastion"],
     ] as const) {
       const ship = profile(id),
@@ -135,6 +135,9 @@ describe("which berth fits", () => {
       return r.ok ? "ok" : r.code;
     };
     expect(code("H1", "fed.s.wren")).toBe("kept-for-large");
+    // Its lower hull would leave nobody a way beside it (#903).
+    expect(code("ORE", "fed.m.heron-fleet")).toBe("no-room");
+    expect(code("H2", "fed.m.heron-fleet")).toBe("ok");
     expect(code("L1", "fed.m.crest")).toBe("kept-for-large");
     expect(code("N1", "fed.l.bastion")).toBe("too-big");
     expect(code("L1", "fed.l.bastion")).toBe("ok");

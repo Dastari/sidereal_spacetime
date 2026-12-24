@@ -1,5 +1,8 @@
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { stationChannel } from "@sidereal/sim/station-channel";
+import { buildStructure } from "@sidereal/sim/structure/build";
+import { structureOfShip } from "@sidereal/sim/structure/from-ship";
+import { TEXELS, layerBounds } from "@sidereal/sim/structure/layers";
 import {
   compileStation,
   stationDockDeck,
@@ -316,7 +319,23 @@ describe("the fronts of Keystone", () => {
         ),
       ) as { pieces: { id: string; bounds: [number[], number[]] }[] },
       bounds = new Map(pieces.map(({ id, bounds }) => [id, bounds])),
-      dock = station.decks.get(stationDockDeck(KEYSTONE_PLAN))!.elevationM;
+      dock = station.decks.get(stationDockDeck(KEYSTONE_PLAN))!.elevationM,
+      // From the keel of the deepest ship to the roof of the highest.
+      heights = PREFAB_SHIPS.flatMap((doc) =>
+        buildStructure(
+          structureOfShip(
+            doc,
+            prefabComponentCatalogFor("ship-components-v1@4"),
+            0,
+          ),
+        ).layers.flatMap((layer) => {
+          if (layer.role === "void") return [];
+          const { low, high } = layerBounds(layer);
+          return [low[2]! / TEXELS, high[2]! / TEXELS];
+        }),
+      ),
+      keel = heights.reduce((a, b) => Math.min(a, b)),
+      roof = heights.reduce((a, b) => Math.max(a, b));
     for (const berth of KEYSTONE_PLAN.berths) {
       const channel = stationChannel(KEYSTONE_PLAN, berth);
       if (!channel) continue;
@@ -342,7 +361,7 @@ describe("the fronts of Keystone", () => {
           const box = bounds.get(id)!,
             base = elevationM + z - dock;
           under.push(id);
-          if (base + box[1][2]! > -1.09 && base + box[0][2]! < 3.27)
+          if (base + box[1][2]! > keel && base + box[0][2]! < roof)
             inWay.push(`${id} at ${start}`);
         }
       }

@@ -25,7 +25,7 @@ export const STATION_CHANNEL = {
   rowM: 1,
   /** Rows in front of the mouth, over its sill. */
   sillRows: 1,
-  /** Floor of the channel; the deepest hull reaches 1.06. */
+  /** Floor of the channel, under the keel of every ship (station-channel-hull.test.ts). */
   depthM: 1.5,
   /** Fixed floor along the side walls, where carts and drums stand; less, or next to none, where
    * the widest ship needs the room. */
@@ -37,8 +37,9 @@ export const STATION_CHANNEL = {
   backM: 4,
   /** The hull line to a cover, */
   clearM: 1.05,
-  /** and where the room is narrow: the lower hull with its lamps just passes. */
-  leastM: 0.68,
+  /** and where the room is narrow: the lower hull with its lamps just passes, which
+   * station-channel-hull.test.ts measures on every ship. */
+  leastM: 0.97,
   /** A cover comes this near to the hull only to leave a way this wide beside it. */
   wayM: 1,
   /** Toes over the edge of a cover: so far a body may stand over it. */

@@ -45,13 +45,13 @@ export const STATION_DOCKING = {
   porchHalfM: 2,
   /** Half width of the walkway through the collar (m). */
   tubeHalfM: 1.25,
-  /** Clear space around a ship in a bay: to the side walls and to the two ends (m). */
-  baySideM: 1,
+  /** Clear space at the two ends of a ship in a bay (m). */
   bayEndM: 2,
   /** In a narrow bay the ship stands nearer to the wall without hatches: people need this much beside a
-   * hatch, and on the other side the lower hull just clears the wall (m). */
+   * hatch, and on the other side the lower hull with its lamps just clears the wall (m). A bay without
+   * both is too narrow for the ship. */
   bayWayM: 1.6,
-  bayLeastM: 0.78,
+  bayLeastM: 0.98,
   /** A ship at a cargo bay waits this far from the mouth, measured at its widest part (m). */
   cargoGapM: 5,
   /** The clamps hold the ship still, then the collar needs this long to extend or retract (s). */
@@ -449,7 +449,10 @@ function fitBay(
     oLo = Math.min(oLo, dot(q, f.out));
     oHi = Math.max(oHi, dot(q, f.out));
   }
-  if (aHi - aLo > hi - lo - 2 * D.baySideM || oHi - oLo > depth - 2 * D.bayEndM)
+  if (
+    aHi - aLo > hi - lo - D.bayWayM - D.bayLeastM ||
+    oHi - oLo > depth - 2 * D.bayEndM
+  )
     return { ok: false, code: "no-room" };
   // The middle of the hull stands on the middle of the room, if people can get to its hatches there.
   const half = (aHi - aLo) / 2,
@@ -468,13 +471,8 @@ function fitBay(
         : D.bayLeastM;
   const least = lo + half + way(lo, -1),
     most = hi - half - way(hi, 1);
-  const spare = hi - lo - 2 * (half + D.bayLeastM);
   const offset =
-    least <= most
-      ? Math.min(most, Math.max(least, middle))
-      : way(lo, -1) === way(hi, 1)
-        ? (lo + hi) / 2
-        : lo + half + D.bayLeastM + (way(lo, -1) > way(hi, 1) ? spare : 0);
+    least <= most ? Math.min(most, Math.max(least, middle)) : (lo + hi) / 2;
   const spot = from(f, offset - (aLo + aHi) / 2, -depth / 2 - (oLo + oHi) / 2);
   return {
     ok: true,

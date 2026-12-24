@@ -49,15 +49,35 @@ type SomeDb = Partial<
   >
 >;
 
-/** Ships with the deeper hull at a station. Until a ship wears it nothing here costs anything. */
+/** The deeper hulls that lie in a berth, for a view: it has no clock, so there the covers have come to
+ * rest. It reads no motion of a ship, or it would run again at every step of every ship. */
+function* deepShipsAtRest(
+  { stationBerthClaim, constructionInstance }: SomeDb,
+  stationId: string,
+): Iterable<DeepShip> {
+  if (!stationBerthClaim?.by_station || !constructionInstance) return;
+  for (const claim of stationBerthClaim.by_station.filter(stationId)) {
+    if (claim.phase !== "docked") continue;
+    const binding = shipPrefabBinding({ constructionInstance }, claim.shipId);
+    if (!binding || !shipWearsStructure(binding.doc.id)) continue;
+    yield {
+      pose: { x: claim.toX, y: claim.toY, heading: claim.toHeading },
+      model: binding.eva,
+      berth: { id: claim.berthId, phase: claim.phase, seconds: Infinity },
+    };
+  }
+}
+
+/** Ships with the deeper hull at a station, for a step or a command. Until a ship wears it nothing here
+ * costs anything. */
 function* deepShips(
   db: SomeDb,
   stationId: string,
-  now: bigint | undefined,
+  now: bigint,
 ): Iterable<DeepShip> {
   const host = db.stationPlanHost?.stationId.find(stationId);
-  const { shipWorldMotion, constructionInstance } = db;
-  if (!host || !shipWorldMotion?.by_cell || !constructionInstance) return;
+  const { shipWorldMotion: motions, constructionInstance } = db;
+  if (!host || !motions?.by_cell || !constructionInstance) return;
   for (const cell of neighboringSpatialCells(spatialCell(host)))
     for (const motion of shipMotionsAt(db as Db, [
       host.systemId,
@@ -78,8 +98,7 @@ function* deepShips(
             ? {
                 id: claim.berthId,
                 phase: claim.phase,
-                // Views have no clock: there the covers have come to rest.
-                seconds: now ? Number(now - claim.phaseMicros) / 1e6 : Infinity,
+                seconds: Number(now - claim.phaseMicros) / 1e6,
               }
             : undefined,
       };
@@ -95,14 +114,16 @@ export function deepShipsOf(
 ): ShipOverChannel[] {
   const now = (ctx as { timestamp?: { microsSinceUnixEpoch: bigint } })
       .timestamp?.microsSinceUnixEpoch,
-    key = `${stationId}@${now}`;
-  if (now && latest?.key === key) return latest.ships;
-  const ships = shipsOverChannel(
-    plan,
-    deepShips(ctx.db as SomeDb, stationId, now),
-  );
-  if (now) latest = { key, ships };
-  return ships;
+    db = ctx.db as SomeDb;
+  if (now === undefined)
+    return shipsOverChannel(plan, deepShipsAtRest(db, stationId));
+  const key = `${stationId}@${now}`;
+  if (latest?.key !== key)
+    latest = {
+      key,
+      ships: shipsOverChannel(plan, deepShips(db, stationId, now)),
+    };
+  return latest.ships;
 }
 
 /** Before anybody walks: whoever stands where the covers have just opened stands beside the gap. */
