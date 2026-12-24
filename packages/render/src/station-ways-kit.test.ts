@@ -20,6 +20,7 @@ import {
   sideStart,
   stationKitLinks,
 } from "./station-ways-kit";
+import { sidesOf } from "./station-ways-pieces";
 import { createStationGeometry } from "./station/geometry";
 import { createStationVessel } from "./station/vessel";
 
@@ -163,7 +164,7 @@ function visit(deck: number, x: number, y: number) {
     scene.meshes.filter(
       (m) => name.test(m.name) && m.isEnabled() && m.getTotalVertices(),
     ) as Mesh[];
-  return { game, vessel, look, drawn, scene };
+  return { game, vessel, look, drawn, scene, camera };
 }
 
 it(
@@ -284,7 +285,7 @@ it.each([0, 1, 2, 3, 4, 5, 6, 7])(
         // all of one length that nothing else of a lift has.
         const facing = geometry.glows.filter(({ u, v, round }) => {
           const [wide, high] = [Math.hypot(...u), Math.hypot(...v)];
-          if (round || Math.abs(Math.max(wide, high) - 0.484) > 1e-6) return;
+          if (round || Math.abs(Math.max(wide, high) - 0.4048) > 1e-6) return;
           // Shines to u x v; in the scene the station's Y is -Z.
           const out = [u[1] * v[2] - u[2] * v[1], u[0] * v[1] - u[1] * v[0]];
           return (
@@ -296,6 +297,100 @@ it.each([0, 1, 2, 3, 4, 5, 6, 7])(
     expect(without).toEqual([]);
   },
 );
+
+/** Every eighth of a turn, as the camera direction in a wing. */
+const AROUND = Array.from({ length: 8 }, (_, i): [number, number] => [
+  Math.cos((i * Math.PI) / 4),
+  Math.sin((i * Math.PI) / 4),
+]);
+describe("what one can see through stays whole (#914)", () => {
+  const { ways } = world();
+  it("keeps the glass doors of a lift, and cuts only the solid ones of a goods lift", () => {
+    for (const shaft of ways.shafts.values())
+      for (const camera of AROUND) {
+        const deck = shaft.spec.decks[0]!,
+          kinds = liftPanelStamps(kit, shaft, deck, 0, camera).map((s) => s.id);
+        if (shaft.link.kind === "lift")
+          expect(kinds).toEqual(["leaf.lift.glass", "leaf.lift.glass"]);
+        if (shaft.link.kind !== "goods-lift") continue;
+        const { side } = shaft.doors.get(deck)!,
+          [, , , , , [nx, ny]] = sidesOf(shaft.link.rect).find(
+            ([name]) => name === side,
+          )!,
+          near = nx * camera[0] + ny * camera[1] > 0.4;
+        expect(kinds[0]).toBe(near ? "leaf.low.1" : "leaf.lift.goods");
+      }
+  });
+  it("draws a stair the same from every side", () => {
+    const { id, rect, stops } = [...ways.stairs.values()][0]!.link,
+      drawn = AROUND.map((camera) => {
+        const geometry = createStationGeometry(0);
+        stationKitLinks(kit, camera).stair(geometry, {
+          w: rect[2] - rect[0],
+          d: rect[3] - rect[1],
+          from: 0,
+          to: 5,
+          at: 0,
+          of: { plan: ways.plan, id, deck: stops[0]!.deck },
+        });
+        return geometry.triangles;
+      });
+    expect(new Set(drawn).size).toBe(1);
+  });
+  it("leaves no side of a lift open: glass up to its frame, or a whole wall", () => {
+    const lifts = [
+      ["l1-lift-2", 3], // free on three sides
+      ["l4-lift-11", 3], // in the corner of a room
+      ["l5-lift-13", 2],
+      ["l2-goods-lift-6", 2],
+    ] as const;
+    for (const [id, deck] of lifts) {
+      const { link, doors, spec } = ways.shafts.get(id)!,
+        [x0, y0, x1, y1] = link.rect,
+        door = doors.get(deck)!,
+        [, axis, line, , , normal] = sidesOf(link.rect).find(
+          ([side]) => side === door.side,
+        )!,
+        out = line + 1.2 * (normal[0] + normal[1]),
+        middle = [(x0 + x1) / 2, (y0 + y1) / 2],
+        { vessel, look, drawn, camera } = visit(
+          deck,
+          axis ? out : middle[0]!,
+          axis ? middle[1]! : out,
+        ),
+        floor = (deck - ways.zeroDeck) * 5,
+        top = floor + (deck === spec.decks.at(-1) ? 4 : 5);
+      for (let eighth = 0; eighth < 8; eighth++) {
+        camera.alpha = (eighth * Math.PI) / 4;
+        for (let i = 0; i < 3; i++) look();
+        const high = drawn(/^station( ways \d solid|:)/).flatMap((mesh) => {
+          const at = mesh.getVerticesData("position")!,
+            place = mesh.computeWorldMatrix(true),
+            points: [number, number][] = [];
+          for (let i = 0; i < at.length; i += 3) {
+            const p = Vector3.TransformCoordinates(
+              Vector3.FromArray(at, i),
+              place,
+            );
+            // The top frame of the glass, or the top of a wall.
+            if (p.y > Math.min(top, floor + 4) - 0.35 && p.y < top + 0.05)
+              points.push([p.x, -p.z]);
+          }
+          return points;
+        });
+        for (const [side, along, at, from, to] of sidesOf(link.rect)) {
+          const ends = high
+            .filter((p) => Math.abs(p[1 - along]! - at) < 0.3)
+            .map((p) => p[along]!);
+          const where = `${id}, side ${side}, camera at ${eighth} eighths`;
+          expect(Math.min(...ends), where).toBeLessThan(from + 0.3);
+          expect(Math.max(...ends), where).toBeGreaterThan(to - 0.3);
+        }
+      }
+      vessel.dispose();
+    }
+  }, 60_000);
+});
 
 it(
   "lets the stair down fall into the dark, seen from the deck above",
