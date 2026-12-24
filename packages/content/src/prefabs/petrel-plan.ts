@@ -23,8 +23,6 @@ import {
 } from "./builders";
 
 const locker = "shipyard.equipment.wall-locker";
-const kitchen = "pale-studless.kitchen.standard";
-const table = "pale-studless.table.standard";
 const bench = "pale-studless.console.standard";
 
 export const PETREL_PLAN: ShipPrefabDocumentV1 = prefab({
@@ -111,12 +109,20 @@ export const PETREL_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("bench-1", bench, [6.65, -5.8], "starboard"),
     fixture("rack-1", locker, [4.25, -1.7], "starboard"),
     fixture("rack-2", locker, [5, -1.7], "starboard"),
-    fixture("suits-1", locker, [9.2, -5.05], "fore"),
     fixture("locker-1", locker, [4.2, 1.2], "port"),
     fixture("locker-2", locker, [4.95, 1.2], "port"),
-    fixture("kitchen-1", kitchen, [10.25, 5.05], "starboard"),
-    fixture("kitchen-2", kitchen, [11, 5.05], "starboard"),
-    fixture("round-table-1", table, [14.05, 2.8], "port"),
+    fixture("finds", "cabin.finds", [8.3, -5.75], "aft"),
+    fixture("suits", "cabin.locker.suit", [9.2, -5.2], "fore"),
+    fixture("shower", "cabin.shower", [8.95, 4.95], "starboard"),
+    fixture("toilet", "cabin.toilet", [8.25, 5.1], "starboard"),
+    fixture("basin", "cabin.basin", [9.3, 1.5], "aft"),
+    fixture("galley", "cabin.galley", [10.2, 5.15], "starboard"),
+    fixture("cold-store", "cabin.cold-store", [11.2, 5.15], "starboard"),
+    fixture("table", "cabin.table", [14, 3], "fore"),
+    fixture("chair-a", "cabin.chair", [13.4, 3.25], "fore"),
+    fixture("chair-b", "cabin.chair", [15.1, 3.25], "aft"),
+    fixture("bench", "cabin.bench.1", [12.2, 4.5], "fore"),
+    fixture("telescope", "cabin.telescope", [16.1, 3.6], "fore"),
     fixture("chair", "shipyard.equipment.pilot-seat", [14.5, -0.5], "fore"),
   ],
   wakeBeside: "bunk-b",

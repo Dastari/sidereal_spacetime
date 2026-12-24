@@ -22,7 +22,7 @@ const TOURS: [ShipPrefabDocumentV1, Place[]][] = [
     CRESCENT_PLAN,
     [
       ["bunk", null],
-      ["envoy's desk", [20.4, 3.4]],
+      ["envoy's desk", [21, 3.5]],
       ["helm", [23.4, 0]],
       ["command seat", [23, 2]],
       ["galley", [20.6, -3.4]],
@@ -34,8 +34,8 @@ const TOURS: [ShipPrefabDocumentV1, Place[]][] = [
       ["fuel", [1, -2.5]],
       ["reactor", [5.5, 0]],
       ["life support", [2.6, 3.4]],
-      ["round table", [10, 3]],
-      ["glass of the reception", [10, 7.4]],
+      ["round table", [10.25, 2.25]],
+      ["glass of the reception", [9, 7]],
       ["washroom", [15.2, 2.4]],
     ],
   ],
@@ -80,7 +80,7 @@ const TOURS: [ShipPrefabDocumentV1, Place[]][] = [
       ["engineer's place", [3.7, 3.4]],
       ["cargo bay", [9, 4]],
       ["kitchen", [16.8, 3.6]],
-      ["washroom", [19, 2.8]],
+      ["washroom", [18.5, 2.5]],
     ],
   ],
   [
