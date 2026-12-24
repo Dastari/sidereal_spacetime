@@ -12,6 +12,7 @@ import { stationWallIsLow } from "./station/layout";
 import {
   stationDoorGlazed,
   type StationPoint,
+  type StationSide,
 } from "@sidereal/content/station-plan";
 import type { StationGateState } from "@sidereal/sim/station-checkpoint";
 import { stationDoorFraction } from "@sidereal/sim/station-door";
@@ -36,6 +37,7 @@ import {
   liftLandingDoors,
   pitWalls,
   scannerGate,
+  sidesOf,
   stairSteps,
   stairWell,
   type DoorLamp,
@@ -212,7 +214,12 @@ function colorOf(tone: WayTone) {
 /** What a painter is told of one deck. Only what may be seen is in it. */
 export interface StationDeckLook {
   doors: { way: StationDoorway; lamp: DoorLamp; low: boolean }[];
-  landings: { shaft: StationShaft; called: boolean }[];
+  /** `cut`: the sides whose place is cut low where a wall of a room stands. */
+  landings: {
+    shaft: StationShaft;
+    called: boolean;
+    cut: readonly StationSide[];
+  }[];
   flights: StationStair[];
   wells: StationStair[];
   pits: StationPits;
@@ -297,7 +304,7 @@ export function stationWayBoxes(
               ...(way.id === way.door.id ? airlockSides(way) : []),
             ]),
             ...landings.flatMap(({ shaft, called }) =>
-              liftLanding(shaft, deck, pitchM, camera, called),
+              liftLanding(shaft, deck, pitchM, called),
             ),
             ...flights.flatMap(stairSteps),
             ...wells.flatMap(stairWell),
@@ -310,13 +317,13 @@ export function stationWayBoxes(
             ),
             ...gates.flatMap(({ gate, state }) => scannerGate(gate, state)),
           ]),
-        moving: ({ doors, landings, camera }) =>
+        moving: ({ doors, landings }) =>
           moving.set([
             ...doors.flatMap(({ way, open, low }) =>
               doorLeaves(way, open, stationDoorGlazed(way.door), low),
             ),
             ...landings.flatMap(({ shaft, open }) =>
-              liftLandingDoors(shaft, deck, open, camera),
+              liftLandingDoors(shaft, deck, open),
             ),
           ]),
       };
@@ -398,6 +405,21 @@ export function createStationWaysView(
       player,
       exact,
     );
+  /** The sides of a lift where a wall of its room may stand that is cut now. */
+  const cutSides = ({ link }: StationShaft, deck: number) => {
+    const stop = link.stops.find((s) => s.deck === deck),
+      rect = plan.rooms.find((room) => room.id === stop?.room)?.rect;
+    return sidesOf(link.rect).flatMap(([side, axis, line, from, , normal]) =>
+      (rect?.[1 - axis] === line || rect?.[3 - axis] === line) &&
+      stationWallIsLow(
+        { at: axis === 0 ? [from, line] : [line, from], normal },
+        player,
+        exact,
+      )
+        ? [side]
+        : [],
+    );
+  };
 
   return {
     root,
@@ -480,7 +502,9 @@ export function createStationWaysView(
               seen(w.door.a) +
               seen(w.door.b),
           ),
-          ...landings.map((s) => s.link.id + lit(s.link.id)),
+          ...landings.map(
+            (s) => s.link.id + lit(s.link.id) + cutSides(s, deck),
+          ),
           ...flights.map((s) => s.link.id),
           "^",
           ...wells.map((s) => s.link.id),
@@ -503,6 +527,7 @@ export function createStationWaysView(
             landings: landings.map((shaft) => ({
               shaft,
               called: lit(shaft.link.id),
+              cut: cutSides(shaft, deck),
             })),
             flights,
             wells,
