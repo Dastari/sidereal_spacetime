@@ -1,4 +1,4 @@
-"""Write the machines that ships and stations share, one GLB for each component, and the list the game reads.
+"""Write the round machines of the stations, one GLB for each component, and the list the game reads.
 
 blender -b --factory-startup -noaudio -P scripts/art_library/machine_kit/export.py -- OUT LIST.json [--check]
 OUT is assets/runtime/machine-kit/<revision>; LIST.json is packages/render/src/machine-kit/machine-kit.json, run prettier
@@ -16,6 +16,7 @@ sys.path[:0] = [str(HERE), str(HERE.parent / "station_furnish")]
 sys.dont_write_bytecode = True
 
 import components  # noqa: E402
+import sizes  # noqa: E402,F401
 import pack  # noqa: E402
 from forms import FITTINGS  # noqa: E402
 from mathutils.geometry import tessellate_polygon  # noqa: E402
@@ -48,7 +49,7 @@ def main():
                 file=dict(file=file.name, bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest()),
                 triangles=[counts[f"lod{lod}"]["triangles"] for lod in (0, 1)],
                 size=facts["size"],
-                ports=[dict(kind=kind, at=[x, y]) for kind, x, y in components.TAPS[name.rsplit(".", 1)[0]]],
+                ports=[dict(kind=kind, at=[x, y]) for kind, x, y in components.TAPS[name]],
             )
             print("MACHINE", name, rows[name]["triangles"], len(raw))
             if check and (not (out / file.name).is_file() or (out / file.name).read_bytes() != raw):

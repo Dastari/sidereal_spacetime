@@ -15,7 +15,7 @@ const file = (id: string) =>
 const component = (id: string) =>
   components.components.find((c) => c.id === id)!;
 
-describe("machines of ships and stations", () => {
+describe("round machines of stations", () => {
   it("has one file for each machine, and no other", () => {
     const folder = new URL(".", file(machineKitIds()[0]!));
     expect(readdirSync(folder).sort()).toEqual(

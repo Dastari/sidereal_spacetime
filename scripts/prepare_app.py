@@ -41,9 +41,9 @@ PUBLISHED_RUNTIME = (
     "ship-objects/airlock-r001/eva-propellant.glb",
     "ship-logic/r001",
     "station/cameras-r001",
-    # Guns and mounts of ships and stations (#761), and their machines (#858).
+    # Guns and mounts of ships and stations (#761), and the round machines of stations (#858).
     "gun-kit/r002",
-    "machine-kit/r001",
+    "machine-kit/r002",
     "station/drones-r001",
     "station/kit-r001",
     "station/furnish-r005",

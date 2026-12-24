@@ -1,27 +1,28 @@
-"""The working machines that ships and stations share (#858): reactor, battery bank, fuel tank, coolant pump, shield
-generator, air plant and computer. A machine is a component of packages/content/src/ship-components.v1.json, by the
+"""The round version of the working machines (#849, #858): reactor, battery bank, fuel tank, coolant pump, shield
+generator, air plant and computer. Stations use it. Ships keep their own animated machines (owner, 2026-12-24), which
+are drawn by orbital_reactor.py, orbital_power.py, orbital_sensors.py and orbital_deck_equipment.py. A machine is a component of packages/content/src/ship-components.v1.json, by the
 same name and size. Nobody owns a look of their own: who places a machine gives it paint and light.
 
 TAPS holds the connections of the component, seen from above; a line comes up through the floor there and goes into the
 machine, in the same colour on every machine. They have no lamp of their own that lights the room: what glows goes out
 with the power of the room."""
 
+import json
 from math import cos, pi, sin
+from pathlib import Path
 
-from forms import armour, cut_rect, fillet, fitting, ring, screen, slashes, ticks
+from mathutils import Vector
+
+from forms import FITTINGS, armour, cut_rect, fillet, fitting, ring, screen, slashes, ticks
 
 NAVY = 1.4  # shade of `secondary` on machines, as on the other pieces of the works
 DECK = 0.05  # the machines stand on feet; lines cross this gap
 
-# (what, x, y): the ports of the component, all in the floor.
+SPECS = {c["id"]: c for c in json.loads((Path(__file__).resolve().parents[3] / "packages/content/src/ship-components.v1.json").read_text())["components"]}
+# (what, x, y): the ports of each component, all in the floor, in the component's own order.
+KINDS = {"ventilation": "air"}
 TAPS = {
-    "reactor": (("power", -1.28, -1.65), ("power", -0.64, -1.65), ("data", 0, -1.65), ("coolant", 0.64, -1.65), ("fuel", 1.28, -1.65)),
-    "battery": (("power", -0.72, -0.65), ("power", -0.24, -0.65), ("data", 0.24, -0.65), ("coolant", 0.72, -0.65)),
-    "fuel-tank": (("fuel", 0, -1.2),),
-    "coolant-pump": (("power", -0.72, -0.225), ("data", -0.24, -0.225), ("coolant", 0.24, -0.225), ("coolant", 0.72, -0.225)),
-    "shield-generator": (("power", -1.12, -1.15), ("data", 0, -1.15), ("coolant", 1.12, -1.15)),
-    "life-support": (("power", -0.72, -0.65), ("data", -0.24, -0.65), ("coolant", 0.24, -0.65), ("air", 0.72, -0.65)),
-    "computer-core": (("power", -0.72, -0.225), ("data", 0.72, -0.225)),
+    c: tuple((KINDS.get(q["channel"], q["channel"]), *q["position"][:2]) for q in spec["ports"]) for c, spec in SPECS.items()
 }
 # What a line looks like: radius, slot and paint of the line, slot and paint of its collar.
 LINE = {
@@ -44,8 +45,30 @@ def tap(p, kind, x, y, z, up, to):
         p.lathe("metal", [(0, 0.004), (r + 0.045, 0.004), (r + 0.045, DECK + 0.01)], (x, y), 8, shade=0.6)
 
 
-def taps(p, kind, z, up, to):
-    for what, x, y in TAPS[kind]:
+# A machine keeps 0.125 m to the edge of its cells: a wall of a ship stands on that edge. These are drawn wider and are
+# made slimmer afterwards: (width, depth, height). Nothing that stands inside is higher than 2.20 m, under a roof at 2.31 m.
+SLIM = {
+    "battery.sm": (0.87, 0.87, 1), "battery.md": (0.87, 1, 1), "fuel-tank.sm": (0.87, 0.87, 1), "fuel-tank.md": (0.945, 0.945, 1),
+    "fuel-tank.lg": (0.965, 0.965, 1), "coolant-pump.sm": (0.985, 0.985, 1), "coolant-pump.md": (0.87, 0.87, 1),
+    "shield-generator.sm": (0.87, 0.87, 1), "shield-generator.lg": (1, 1, 0.956), "shield-emitter.sm": (1, 1, 0.997), "life-support.sm": (0.87, 0.87, 1),
+    "computer-core.sm": (0.87, 0.87, 1), "computer-core.md": (0.87, 0.87, 1), "computer-core.lg": (1, 0.87, 1),
+}  # fmt: skip
+CELLS = {c: spec["mount"]["cells"] for c, spec in SPECS.items() if spec["mount"].get("cells")}
+
+
+def slimmer(p, scale):
+    """The finished piece, narrower: the fans of a machine with fans must stay round."""
+    assert scale[0] == scale[1] or not getattr(p, "turning", [])
+    p.verts = [Vector([v[k] * scale[k] for k in range(3)]) for v in p.verts]
+    p.normals = [[Vector([n[k] / scale[k] for k in range(3)]).normalized() for n in face] for face in p.normals]
+    p.turning = [(joint, Vector([c[k] * scale[k] for k in range(3)]), r * scale[0]) for joint, c, r in getattr(p, "turning", [])]
+
+
+def taps(p, component, z, up, to):
+    scale = SLIM.get(component, (1, 1, 1))
+    for what, x, y in TAPS[component]:
+        # The line comes out of the floor beside its port when a wall may stand there.
+        x, y = (max(-far, min(far, v)) for v, far in ((v, (CELLS[component][k] / 2 - 0.125) / scale[k] - LINE[what][0] - 0.047) for k, v in enumerate((x, y))))
         tap(p, what, x, y, z, up, to(x) if callable(to) else to)
 
 
@@ -71,12 +94,18 @@ def louvres(p, x0, z0, x1, z1, y, n, slot="dark", shade=1.4):
         p.plate(slot, x0, z0 + i * h, x1, z0 + i * h + h * 0.55, y, 0, shade=shade)
 
 
-def fan(p, x, y, z, r, blades=7, slot="accent"):
+def turns(p, joint, centre, radius):
+    """The blades round this point turn on a ship: an even number of them, so that their middle is the axis."""
+    p.__dict__.setdefault("turning", []).append((joint, p.matrix @ Vector(centre), radius))
+
+
+def fan(p, x, y, z, r, blades=8, slot="accent"):
     """A fan that lies in a ring and blows up: rim, dark well, blades and hub."""
     n = 14
     p.lathe(slot, [(r, z - 0.10), (r, z - 0.02), (r - 0.02, z), (r - 0.06, z), (r - 0.07, z - 0.07)], (x, y), n)
     p.flat("dark", ring(r - 0.06, 8 if p.lod else n, 0, (x, y)), 0, 0, z - 0.07, "top")
     q = r - 0.075
+    turns(p, "fan", (x, y, z - 0.03), q)
     for i in range(blades):
         a = 2 * pi * i / blades
         at = lambda s, t, h: (x + s * cos(a + t), y + s * sin(a + t), z + h)
@@ -92,63 +121,20 @@ def sides_of(p, x, y):
 
 
 def machine(component, size, note):
-    return fitting(component, size, note, "machines")
+    def wrap(draw):
+        fitting(component, size, note, "machines")(draw)
+        make = FITTINGS[component]
 
+        def slim(lod=0):
+            p = make(lod)
+            slimmer(p, SLIM[component])
+            return p
 
-@machine("reactor.lg", (3.8, 3.8, 3.2), "Station reactor: one band of light round the core, a flat armoured crown with the rod drives, four braces")
-def _(p):
-    plinth(p, (-1.87, 1.87), (-1.87, 1.87), 0.30, 0.42)
-    n, turn = 20, pi / 20
-    # The core: one band of light all the way round, brightest in the middle, between two steel rings.
-    core = 1.30
-    p.lathe("emit_a", [(core, 1.10), (core, 1.55)], (0, 0), n, turn, shade=0.4)
-    p.lathe("emit_a", [(core, 1.55), (core, 1.67)], (0, 0), n, turn)
-    p.lathe("emit_a", [(core, 1.67), (core, 2.12)], (0, 0), n, turn, shade=0.4)
-    for z in (1.10, 2.02):
-        p.lathe("metal", [(core, z), (core + 0.06, z), (core + 0.06, z + 0.10), (core, z + 0.10)], (0, 0), n, turn, shade=0.45)
-    # Lower half of the vessel, and the upper one: it ends in a flat crown.
-    p.lathe("metal", [(1.44, 0.28), (1.44, 0.40), (1.38, 0.44)], (0, 0), n, turn, shade=0.5)
-    p.lathe("primary", [(1.38, 0.42), (1.45, 0.49), (1.45, 1.00), (1.37, 1.10), (core, 1.10)], (0, 0), n, turn)
-    p.lathe("primary", [(core, 2.12), (1.37, 2.12), (1.45, 2.22), (1.45, 2.66), (1.36, 2.76), (1.16, 2.78)], (0, 0), n, turn)
-    for z in (0.80, 2.32):
-        p.lathe("accent", [(1.449, z), (1.462, z + 0.01), (1.462, z + 0.10), (1.449, z + 0.11)], (0, 0), n, turn)
-    # The crown: armoured deck with bolts, a sunk ring of light, and the drives of the control rods.
-    p.lathe("secondary", [(1.20, 2.76), (1.20, 2.84), (1.15, 2.88), (0.74, 2.88)], (0, 0), n, turn, shade=NAVY)
-    p.lathe("emit_a", [(0.74, 2.86), (0.66, 2.86)], (0, 0), n, turn)
-    p.lathe("metal", [(0.66, 2.84), (0.66, 2.93), (0.62, 2.96), (0, 2.96)], (0, 0), n, turn, shade=0.5)
-    for i in range(7):
-        a = 2 * pi * i / 6
-        c = (0.38 * cos(a), 0.38 * sin(a)) if i < 6 else (0, 0)
-        p.lathe("primary", [(0.125, 2.95), (0.125, 3.12), (0.10, 3.145)], c, 8, pi / 8)
-        p.lathe("secondary", [(0.10, 3.13), (0.075, 3.20), (0, 3.20)], c, 8, pi / 8, shade=NAVY)
-    with p.fine():
-        for i in range(12):
-            a = 2 * pi * (i + 0.5) / 12
-            p.lathe("metal", [(0.036, 2.878), (0.030, 2.905), (0, 2.905)], (0.95 * cos(a), 0.95 * sin(a)), 5, shade=0.8)
-    # A brace on every corner: it stands off the core and grips the crown.
-    for i in range(4):
-        with p.at(0, 0, 0, pi / 4 + i * pi / 2):
-            p.loft("secondary", [(0.28, cut_rect((-0.28, 0.28), (-2.02, -1.40), 0.10)), (1.10, cut_rect((-0.23, 0.23), (-1.92, -1.44), 0.09)), (2.60, cut_rect((-0.20, 0.20), (-1.74, -1.43), 0.08)), (2.98, cut_rect((-0.20, 0.20), (-1.62, -1.40), 0.08))], 0.02, 1, NAVY)
-            p.box("secondary", (-0.20, 0.20), (-1.52, -1.02), (2.78, 2.98), 0.03, 1, NAVY)
-            p.box("accent", (-0.15, 0.15), (-1.47, -1.07), (2.975, 3.01), 0.012)
-            p.box("metal", (-0.30, 0.30), (-1.52, -1.38), (0.86, 1.00), 0.02, shade=0.55)
-            with p.at(0, -1.92, 1.10, 0, -0.1194):
-                p.plate("dark", -0.075, 0.12, 0.075, 1.30, -0.0025, 0.03, shade=1.2, steps=1)
-                p.plate("emit_b", -0.035, 0.17, 0.035, 1.25, -0.004, 0.0)
-    taps(p, "reactor", 0.30, 0.66, lambda x: -(1.40**2 - x * x) ** 0.5 if abs(x) < 1.3 else -0.5)
-    for i in range(4):
-        with p.at(0, 0, 0, i * pi / 2):
-            if i:
-                ticks(p, -0.62, 0.135, 1.24, 0.10, -1.8715)
-            else:
-                foot_lamp(p, -0.9, 0.9, 0.19, -1.87)
-    # Work place on the left side: a screen in a hood.
-    with p.at(0, 0, 0, -pi / 2):
-        p.prism("primary", [(-1.46, 0.98), (-1.70, 0.98), (-1.70, 1.10), (-1.58, 1.52), (-1.40, 1.52)][::-1], -0.34, 0.34, "x", 0.022)
-        p.box("secondary", (-0.12, 0.12), (-1.62, -1.40), (0.30, 1.0), 0.02, shade=NAVY, skip="d")
-        with p.at(0, -1.70, 1.10, 0, -0.2783):
-            p.plate("dark", -0.29, 0.035, 0.29, 0.395, -0.002, 0.03, shade=1.0, steps=1)
-            screen(p, -0.26, 0.06, 0.52, 0.31, -0.0035, "chart")
+        if component in SLIM:
+            FITTINGS[component] = slim
+        return draw
+
+    return wrap
 
 
 @machine("battery.lg", (1.8, 1.8, 1.8), "Battery bank: four cells on one base, charge lamps in front, red bus bars on top")
@@ -183,7 +169,7 @@ def _(p):
                     p.plate("metal", a - 0.20, 0.36, a + 0.20, 1.18, -0.8265, 0.04, shade=0.75, steps=1)
                     louvres(p, a - 0.12, 0.84, a + 0.12, 1.08, -0.828, 4)
                 ticks(p, -0.50, 0.115, 1.0, 0.06, -0.8715)
-    taps(p, "battery", 0.20, 0.44, -0.44)
+    taps(p, "battery.lg", 0.20, 0.44, -0.44)
     foot_lamp(p, -0.55, 0.55, 0.135, -0.87)
 
 
@@ -222,7 +208,7 @@ def _(p):
     p.plate("dark", -0.36, 0.60, 0.36, 0.96, y - 0.0565, 0.04, shade=1.1, steps=1)
     for i in range(8):
         p.plate("emit_b", -0.31 + i * 0.079, 0.68, -0.31 + i * 0.079 + 0.055, 0.88, y - 0.058, 0, shade=1.0 if i < 6 else 0.3)
-    taps(p, "fuel-tank", 0.20, 0.36, -0.60)
+    taps(p, "fuel-tank.lg", 0.20, 0.36, -0.60)
     for i in range(4):
         with p.at(0, 0, 0, i * pi / 2):
             if i:
@@ -238,8 +224,8 @@ def _(p):
 
 @machine("coolant-pump.lg", (1.8, 0.9, 1.4), "Coolant pump: two pumps with fans on top, a gauge between them")
 def _(p):
-    plinth(p, (-0.87, 0.87), (-0.425, 0.425), 0.18, 0.10)
-    y, n = 0.13, 14
+    plinth(p, (-0.87, 0.87), (-0.37, 0.37), 0.18, 0.10)
+    y, n = 0.07, 14
     for x in (-0.48, 0.48):
         p.lathe("metal", [(0.30, 0.17), (0.30, 0.25), (0.275, 0.27)], (x, y), n, shade=0.55)
         p.lathe("primary", [(0.25, 0.25), (0.275, 0.29), (0.275, 0.68), (0.25, 0.72)], (x, y), n)
@@ -252,21 +238,21 @@ def _(p):
             a = pi / 4 + i * pi / 2
             p.box("secondary", (x + 0.262 * cos(a) - 0.035, x + 0.262 * cos(a) + 0.035), (y + 0.262 * sin(a) - 0.035, y + 0.262 * sin(a) + 0.035), (0.18, 1.27), 0, 1, NAVY, "du")
     # Between them: the pipe that joins both, and the gauge.
-    p.box("secondary", (-0.16, 0.16), (-0.02, 0.36), (0.18, 1.02), 0.022, 1, NAVY, "d")
-    p.plate("dark", -0.125, 0.62, 0.125, 0.94, -0.0215, 0.03, shade=1.1, steps=1)
+    p.box("secondary", (-0.16, 0.16), (-0.08, 0.30), (0.18, 1.02), 0.022, 1, NAVY, "d")
+    p.plate("dark", -0.125, 0.62, 0.125, 0.94, -0.0815, 0.03, shade=1.1, steps=1)
     with p.pin("screen"):
-        p.plate("emit_a", -0.095, 0.66, 0.095, 0.90, -0.023, 0.015, shade=0.1, steps=1)
+        p.plate("emit_a", -0.095, 0.66, 0.095, 0.90, -0.083, 0.015, shade=0.1, steps=1)
         for i in range(4):
-            p.plate("emit_a", -0.075 + i * 0.04, 0.69, -0.047 + i * 0.04, 0.74 + 0.045 * (i * 3 % 4), -0.0245, 0, shade=0.9)
+            p.plate("emit_a", -0.075 + i * 0.04, 0.69, -0.047 + i * 0.04, 0.74 + 0.045 * (i * 3 % 4), -0.0845, 0, shade=0.9)
     with p.pin("cargo:blue"):
-        p.tube("primary", fillet([(-0.30, 0.17, 1.10), (-0.10, 0.17, 1.10), (0.10, 0.17, 1.10), (0.30, 0.17, 1.10)], 0.02, False, 1), 0.06, 8, caps=False)
-    taps(p, "coolant-pump", 0.18, 0.40, 0.10)
-    foot_lamp(p, -0.55, 0.55, 0.118, -0.425)
+        p.tube("primary", fillet([(-0.30, 0.11, 1.10), (-0.10, 0.11, 1.10), (0.10, 0.11, 1.10), (0.30, 0.11, 1.10)], 0.02, False, 1), 0.06, 8, caps=False)
+    taps(p, "coolant-pump.lg", 0.18, 0.40, 0.04)
+    foot_lamp(p, -0.55, 0.55, 0.118, -0.37)
     with p.at(0, 0, 0, pi):
-        ticks(p, -0.6, 0.112, 1.2, 0.05, -0.4265)
+        ticks(p, -0.6, 0.112, 1.2, 0.05, -0.3715)
         with p.fine():
-            p.plate("metal", -0.12, 0.28, 0.12, 0.94, -0.3615, 0.03, shade=0.7, steps=1)
-            louvres(p, -0.08, 0.70, 0.08, 0.88, -0.363, 4)
+            p.plate("metal", -0.12, 0.28, 0.12, 0.94, -0.3015, 0.03, shade=0.7, steps=1)
+            louvres(p, -0.08, 0.70, 0.08, 0.88, -0.303, 4)
 
 
 @machine("shield-generator.lg", (2.8, 2.8, 2.4), "Shield generator: four armoured shells round glowing coils, an emitter on top")
@@ -298,16 +284,16 @@ def _(p):
         for z0, z1, slot in ((0.72, 0.98, "accent"), (1.34, 1.44, "secondary"))[: 1 if p.lod else 2]:
             p.lathe(slot, [(k(z0) - 0.008, z0), (k(z0), z0 + 0.004), (k(z1), z1 - 0.004), (k(z1) - 0.008, z1)], c, steps, a + 0.02, wide - 0.04, 1.0 if slot == "accent" else NAVY)
     # The emitter.
-    p.lathe("secondary", [(0.60, 2.02), (0.66, 2.06), (0.66, 2.16), (0.61, 2.21), (0.46, 2.21)], c, n, shade=NAVY)
-    p.lathe("metal", [(0.46, 2.19), (0.46, 2.27), (0.41, 2.30), (0.36, 2.30)], c, n, shade=0.7)
-    p.lathe("emit_a", [(0.36, 2.29), (0.27, 2.355), (0.14, 2.39), (0, 2.40)], c, 14, shade=0.4)
+    p.lathe("secondary", [(0.60, 2.02), (0.66, 2.05), (0.66, 2.12), (0.61, 2.16), (0.46, 2.16)], c, n, shade=NAVY)
+    p.lathe("metal", [(0.46, 2.14), (0.46, 2.20), (0.41, 2.22), (0.36, 2.22)], c, n, shade=0.7)
+    p.lathe("emit_a", [(0.36, 2.21), (0.27, 2.26), (0.14, 2.285), (0, 2.29)], c, 14, shade=0.4)
     # Small coils at the back corners and field posts at the front ones.
     for x in (-1.10, 1.10):
         for y in (-0.72, 1.08):
             p.cylinder("primary", (x, y), 0.15, (0.24, 0.62), 8, 0.03)
             p.lathe("emit_a", [(0.12, 0.62), (0.12, 0.69)], (x, y), 8, shade=0.4)
             p.cylinder("accent", (x, y), 0.15, (0.68, 0.76), 8, 0.025, bottom=True)
-    taps(p, "shield-generator", 0.24, 0.50, lambda x: -0.72 if not x else -0.60)
+    taps(p, "shield-generator.lg", 0.24, 0.50, lambda x: -0.72 if not x else -0.60)
     for i in range(4):
         with p.at(0, 0, 0, i * pi / 2):
             if i:
@@ -324,13 +310,14 @@ def _(p):
     p.cbox("secondary", (-0.80, 0.80), (-0.44, 0.80), (1.95, 2.08), 0.12, 0.025, 1, NAVY, "d")
     p.cbox("accent", (x[0] - 0.008, x[1] + 0.008), (y[0] - 0.008, y[1] + 0.008), (1.76, 1.84), 0.112, 0, skip="du")
     for a in (-0.40, 0.40):
-        fan(p, a, 0.18, 2.19, 0.34, 7, "primary")
+        fan(p, a, 0.18, 2.19, 0.34, 8, "primary")
     front = y[0]
     # Right: the fan that draws the air in, behind bars.
     with p.at(0.36, front, 1.12, 0, pi / 2):
         # In this frame Z points out of the front.
         p.lathe("secondary", [(0.40, -0.01), (0.40, 0.03), (0.38, 0.05), (0.33, 0.05), (0.31, 0.012)], (0, 0), 16, shade=NAVY)
         p.flat("dark", ring(0.33, 8 if p.lod else 16), 0, 0, 0.012, "top")
+        turns(p, "blower", (0, 0, 0.03), 0.30)
         for i in range(6):
             t = i * pi / 3
             at = lambda s, u, h: (s * cos(t + u), s * sin(t + u), h)
@@ -361,7 +348,7 @@ def _(p):
                 louvres(p, m - w * 0.7, 1.12, m + w * 0.7, 1.52, out - 0.0195, 6)
                 if i == 2:
                     slashes(p, m - w * 0.7, 0.42, 0.10, out - 0.0195)
-    taps(p, "life-support", 0.20, 0.42, -0.44)
+    taps(p, "life-support.lg", 0.20, 0.42, -0.44)
     foot_lamp(p, -0.55, 0.55, 0.135, -0.87)
 
 
@@ -396,5 +383,5 @@ def _(p):
                 m = s * half * 0.48
                 armour(p, "primary", m - w, 0.28, m + w, 1.68, 0.05, out, out - 0.012, 0.008, 1, 1.0)
                 louvres(p, m - w * 0.66, 0.42, m + w * 0.66, 0.86, out - 0.0135, 6)
-    taps(p, "computer-core", 0.16, 0.38, -0.06)
+    taps(p, "computer-core.lg", 0.16, 0.38, -0.06)
     foot_lamp(p, -0.45, 0.45, 0.105, -0.425)

@@ -1,5 +1,6 @@
 /**
- * The machines that ships and stations share (#858): one model for each component, by the component's own name.
+ * The round version of the working machines (#858), by the name of the component. Stations use it; ships keep their
+ * own animated machines, which stay the main design (owner, 2026-12-24).
  * Files are written by scripts/art_library/machine_kit/export.py, in the format of the station kit.
  */
 import list from "./machine-kit.json";
