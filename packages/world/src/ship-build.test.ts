@@ -17,6 +17,7 @@ import {
   SHIP_BUILD_SHOP_ID,
   type ShipsAtCounter,
 } from "@sidereal/sim/ship-build-quote";
+import { publishedShipExterior } from "./shared-world-views";
 import { shipsAtCounter } from "./ship-build";
 import { shipFeatureQualified } from "./ship-feature-qualification";
 import { shipPrefabBinding } from "./ship-logic";
@@ -302,6 +303,12 @@ it("changes the ship in one step and keeps all that stays", () => {
   expect(shipFeatureQualified("docking", now, db())).toBe(true);
   const [built] = [...db().shipBuild.by_ship.filter(S)];
   expect(built).toMatchObject({ characterId: me, credits: 0n });
+  // Interior-only changes keep the plain prefab exterior id so other players share the base hull (#1064).
+  expect(publishedShipExterior(db(), S)).toEqual({
+    publishedExteriorAssetId: "prefab:fed.s.wren-plan",
+    appearanceRevision: BigInt(WREN_PLAN.revision),
+  });
+  expect(db().shipExterior.shipId.find(S)).toBeNull();
   const back = [...db().stationFreight.by_character.filter(me)];
   expect(back).not.toEqual([]);
   // The record names finished parts only, never what a piece is made of.
@@ -433,4 +440,27 @@ it("never makes fuel, charge or ammunition", () => {
   ] as VesselCommand[]);
   expect(sum(tanksOf(db(), S), "remainingL")).toBeCloseTo(fuel, 3);
   expect(sum(devicesOf(db(), S), "energyJ")).toBeLessThanOrEqual(charge + 1);
+  // Swapped exterior guns (and the roof sensor removed above) update the published exterior (#1064).
+  expect(publishedShipExterior(db(), S)).toEqual({
+    publishedExteriorAssetId:
+      "prefab:fed.s.wren-plan;guns-a=flak-cannon.sm,guns-b=flak-cannon.sm,sensor=-",
+    appearanceRevision: BigInt(WREN_PLAN.revision),
+  });
+  // Swapping guns back to stock updates the canonical exterior id accordingly.
+  const swapped = shipPrefabBinding(db(), S)!.doc.mounts.filter(
+    (m) => m.component === "flak-cannon.sm",
+  );
+  expect(swapped).toHaveLength(2);
+  change(
+    swapped.map((m, i) => ({
+      do: "replace" as const,
+      id: m.id,
+      newId: `stock-${i}`,
+      what: "autocannon.sm",
+    })),
+  );
+  expect(publishedShipExterior(db(), S)).toEqual({
+    publishedExteriorAssetId: "prefab:fed.s.wren-plan;sensor=-",
+    appearanceRevision: BigInt(WREN_PLAN.revision),
+  });
 }, 120_000);

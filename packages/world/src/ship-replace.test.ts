@@ -50,6 +50,7 @@ type Row = Record<string, any>;
 const PRIMARY: Record<string, string> = {
   stationBerthClaim: "shipId",
   shipFurnishingState: "shipId",
+  shipExterior: "shipId",
   shipPowerInstallation: "shipId",
   shipPowerState: "shipId",
   shipSystemsDirty: "shipId",

@@ -565,7 +565,7 @@ import * as substances from "./substances";
 import { ownStationFreight as ownStationFreightRows } from "./station-freight";
 import * as stationJobs from "./station-jobs";
 import * as shipBuilding from "./ship-build";
-import { shipBuild } from "./ship-build-tables";
+import { shipBuild, shipExterior } from "./ship-build-tables";
 import * as wallet from "./wallet";
 import * as walletTables from "./wallet-tables";
 import {
@@ -1116,6 +1116,7 @@ const db = schema(
     stationStockChange,
     stationFreight,
     shipBuild,
+    shipExterior,
     substanceState: contrabandTables.substanceState,
     scanPass: contrabandTables.scanPass,
     lawRecord: contrabandTables.lawRecord,
