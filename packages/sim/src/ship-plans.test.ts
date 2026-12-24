@@ -113,9 +113,10 @@ describe("every ship plan", () => {
         const s = prefabStats(ship, catalog);
         expect(s.powerBalanceW).toBeGreaterThan(0);
         expect(s.heatBalanceW).toBeLessThan(0);
-        // The Cathedral is the slowest of the fleet, today as well.
+        // The Cathedral is the slowest of the fleet: it carries the reactor of
+        // its large gun.
         expect(s.accelerationMs2).toBeGreaterThan(
-          ship.id === "au.l.cathedral-plan" ? 1.8 : 2.3,
+          ship.id === "au.l.cathedral-plan" ? 1.7 : 2.3,
         );
       },
     ));
@@ -264,26 +265,26 @@ const LEGS: [ShipPrefabDocumentV1, Leg[]][] = [
   [
     MAW_PLAN,
     [
-      ["engineer's place to the reactors", [1.5, 0.5], [5, -4]],
+      ["engineer's place to the reactor", [1.5, 0.5], [5, -3]],
       ["engineer's place to the fuel", [1.5, 0.5], [4.4, 5]],
       ["engineer's place to the way", [1.5, 0.5], [9, 0]],
-      ["reactors to the armory", [5, -4], [9, -3]],
-      ["armory to the magazine", [9, -3], [9, -5.6]],
-      ["armory to the way", [9, -3], [10, 0]],
-      ["armory to the muster", [9, -3], [15, -3]],
-      ["muster to the way", [15, -3], [14, 0]],
-      ["muster to the boarding lock", [15, -3], [15, -7]],
-      ["muster to the scrap bay", [15, -3], [18.5, -4.6]],
+      ["reactor to the armory", [5, -3], [8.5, -3.5]],
+      ["armory to the magazine", [8.5, -3.5], [9, -5.6]],
+      ["armory to the way", [8.5, -3.5], [10, 0]],
+      ["armory to the muster", [8.5, -3.5], [15, -2.25]],
+      ["muster to the way", [15, -2.25], [14, 0]],
+      ["muster to the boarding lock", [15, -2.25], [15, -7]],
+      ["muster to the scrap bay", [15, -2.25], [18.5, -4.6]],
       ["way to the hangar", [12, 0], [19, 0]],
       ["hangar to the scrap bay", [19, 0], [21, -5.4]],
-      ["hangar to the workshop", [26.8, 0], [27, -6.5]],
-      ["scrap bay to the workshop", [23.6, -5.5], [27, -6.5]],
-      ["workshop to the crane", [27, -6.5], [33.2, -5.6]],
+      ["hangar to the workshop", [26.8, 0], [27, -7]],
+      ["scrap bay to the workshop", [23.6, -5.5], [27, -7]],
+      ["workshop to the crane", [27, -7], [33.25, -6]],
       ["hangar to the lookout", [27.2, 3.4], [30, 4.4]],
       ["way to the bunks", [12, 0], [9.5, 2.4]],
       ["bunks to the washroom", [9.5, 2.4], [10, 4.8]],
       ["washroom to the other bunks", [10, 4.8], [9.2, 7.3]],
-      ["other bunks to the kitchen", [9.2, 7.3], [14.5, 7.4]],
+      ["other bunks to the kitchen", [9.2, 7.3], [14.5, 7.75]],
       ["washroom to the den", [10, 4.8], [12.5, 2.4]],
       ["way to the den", [12, 0], [14.5, 1.5]],
       ["den to the port way", [16.5, 5], [22, 5]],

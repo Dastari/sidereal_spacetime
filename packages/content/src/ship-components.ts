@@ -594,6 +594,8 @@ export interface ShipComponentPlacement {
   reflected: boolean;
   hardpointId: string | null;
   deckId?: string;
+  /** The drive of the gun mount it stands on, if that counts (kW). */
+  mountDraw?: { restKw: number; activeKw: number; heatKw: number };
 }
 export interface ShipPortRef {
   placementId: string;

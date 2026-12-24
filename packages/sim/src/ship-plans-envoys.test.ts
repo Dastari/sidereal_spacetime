@@ -60,7 +60,7 @@ const TOURS: [ShipPrefabDocumentV1, Place[]][] = [
       ["command seat", [38.4, 3]],
       ["envoy", [34.4, 4]],
       ["refectory", [29, 3]],
-      ["choir", [22, 7.4]],
+      ["choir", [22, 6]],
       ["crossing", [22, 0]],
       ["garden hall", [15, 1.4]],
     ],
