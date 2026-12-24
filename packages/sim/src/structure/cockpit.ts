@@ -165,7 +165,10 @@ function takenOn(input: StructureInput, outline: readonly Pt2[], i: number) {
     const [dx, dy] = [at[0] - a[0], at[1] - a[1]],
       u = (dx * c + dy * s) * TEXELS,
       half = cells[0] * 8;
-    return Math.abs(dy * c - dx * s) < 0.1 && u > -half && u < length + half
+    // One that ends at the corner only touches the first side of a curve.
+    return Math.abs(dy * c - dx * s) < 0.1 &&
+      u > 0.5 - half &&
+      u < length + half - 0.5
       ? [[u - half, u + half]]
       : [];
   });
