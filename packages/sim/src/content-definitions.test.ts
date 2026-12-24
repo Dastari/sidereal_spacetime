@@ -48,7 +48,15 @@ describe("kind registry", () => {
       DEFINITION_KINDS.filter(
         (k) => DEFINITION_KIND_SPECS[k].stage === "seeded",
       ),
-    ).toEqual(["item", "weapon", "component", "interaction", "behaviour"]);
+    ).toEqual([
+      "item",
+      "weapon",
+      "component",
+      "interaction",
+      "quest",
+      "dialogue",
+      "behaviour",
+    ]);
     // Loot tables have a validator but keep drafts until destruction profiles exist.
     expect(
       DEFINITION_KINDS.filter(

@@ -198,6 +198,8 @@ const reason = (e: unknown) => {
 
 interface ShopHost {
   close(): void;
+  /** Set while a talk with whoever serves here waits behind the goods. */
+  talk?(): (() => void) | undefined;
   invalidate(): void;
   now?(): number;
 }
@@ -205,6 +207,7 @@ interface ShopHost {
 function frontOf(
   connection: DbConnection,
   shop: StationShop,
+  host?: Pick<ShopHost, "talk">,
 ): Omit<ShopFront, "pending" | "notice"> & {
   row?: { stationId: string; open: boolean; testCredits: boolean };
 } {
@@ -228,6 +231,7 @@ function frontOf(
         : undefined) ??
       (row ? shutText(connection, row, shop) : "Too far from the counter"),
     connected: connection.isActive && !!actor?.connected,
+    talk: host?.talk?.(),
   };
 }
 /** One order at a time, and what came of the last one. */
@@ -278,7 +282,7 @@ function openFreight(
   const waiting = (stationId?: string) =>
     [...db.ownStationFreight.iter()].filter((g) => g.stationId === stationId);
   const read = (): FreightView => {
-    const { row, ...front } = frontOf(connection, shop);
+    const { row, ...front } = frontOf(connection, shop, host);
     const shipId = dockedAt(row?.stationId);
     return {
       ...front,
@@ -355,7 +359,7 @@ export function openStationShopService(
 
   function read(): ShopView {
     const { db } = connection;
-    const { row, ...front } = frontOf(connection, shop!);
+    const { row, ...front } = frontOf(connection, shop!, host);
     const left = shelvesOf(connection, shopId, (host.now ?? Date.now)());
     const progress = [...db.ownProgress.iter()][0];
     const { items } = host.inventory();

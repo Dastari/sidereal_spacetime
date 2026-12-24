@@ -693,7 +693,11 @@ async function createPrefabShipViewImpl(
       out.decals = buildDecals(
         scene,
         frame,
-        { ...dressed, markings: shownMarkings(dressed) },
+        {
+          ...dressed,
+          markings: shownMarkings(dressed),
+          ...(out.authored?.decals && { decals: out.authored.decals }),
+        },
         theme,
         !!out.authored,
         out.authored?.layered,

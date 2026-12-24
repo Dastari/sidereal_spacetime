@@ -978,6 +978,14 @@ export async function buildAuthoredTemplateView(
     return {
       plan,
       layered,
+      /** Marks of a hull built from layers; it has its own places for them. */
+      decals: layered
+        ? banks.flatMap(({ tag, structure }) =>
+            (structure?.decals ?? []).filter(
+              ({ view }) => tag === "flight" || view === "deck",
+            ),
+          )
+        : undefined,
       footings,
       cargoFloor,
       mapExhaust: mountExhaust(doc, options.catalog, propulsion),

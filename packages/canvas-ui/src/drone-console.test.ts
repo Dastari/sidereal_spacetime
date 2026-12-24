@@ -165,6 +165,7 @@ test("the board puts the highest damage per second first", () => {
 });
 
 test("the gallery pages draw, and are longer on a small screen", () => {
+  vi.stubGlobal("Image", class {});
   for (const page of pages) {
     const draw = page.create(serviceTestUi({}));
     const height = (w: number, h: number) => {
@@ -173,4 +174,5 @@ test("the gallery pages draw, and are longer on a small screen", () => {
     };
     expect(height(380, 500), page.id).toBeGreaterThan(height(940, 700));
   }
+  vi.unstubAllGlobals();
 });

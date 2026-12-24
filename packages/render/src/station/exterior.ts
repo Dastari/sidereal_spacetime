@@ -915,6 +915,13 @@ export function createStationExteriors(
     /** For measuring: rooms shown through glass now. */
     roomsSeen: (stationId: string): ReadonlySet<string> =>
       entries.get(stationId)?.built?.seen ?? new Set(),
+    /** Is the floor of a room drawn, through glass or under an open roof? */
+    floorSeen(stationId: string, room: string) {
+      const built = entries.get(stationId)?.built;
+      return [built?.rooms, built?.bays].some((of) =>
+        of?.get(room)?.node.isEnabled(false),
+      );
+    },
     /** For parts on the outside: station frame, metres. */
     root: (stationId: string) => entries.get(stationId)?.root,
     dispose() {

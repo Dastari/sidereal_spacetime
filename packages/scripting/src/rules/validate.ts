@@ -1,5 +1,13 @@
 /** Checks definitions when they are saved and published (#879), with messages for the author. */
 import type { Behaviour, BehaviourRule } from "./behaviour";
+import {
+  CHOICE_KINDS,
+  HINTS,
+  MOODS,
+  TALK_END,
+  type Dialogue,
+} from "./dialogue";
+import { QUEST_STEPS, type Quest } from "./quest";
 import { parseText, type LinkKind } from "./text";
 import {
   ACTIONS,
@@ -17,7 +25,7 @@ export interface RuleIssue {
 }
 /** Does an id exist? The caller knows the catalogues; this package knows only the words. */
 export type KnowsId = (
-  kind: LinkKind | "currency" | "room",
+  kind: LinkKind | "currency" | "room" | "job",
   id: string,
 ) => boolean;
 
@@ -59,6 +67,8 @@ export class RuleCheck {
           const kind = part.kind === "money" ? "currency" : part.kind;
           if (!this.knows(kind, part.id))
             this.add(path, `Unknown ${kind} ${part.id}`);
+          else if (kind === "quest" && !part.label)
+            this.add(path, `Give the link to quest ${part.id} a name`);
         }
     } catch (e) {
       this.add(path, (e as Error).message);
@@ -76,6 +86,31 @@ export class RuleCheck {
       if (!Number.isFinite(v[key]) || Math.abs(v[key] as number) > 1e5)
         this.add(`${path}.${key}`, "A number up to 100000");
     if (v.note !== undefined) this.text(v.note, `${path}.note`, 400);
+  }
+  oneOf(v: unknown, of: readonly string[], path: string, optional = false) {
+    if (!(optional && v === undefined) && !of.includes(v as string))
+      this.add(path, `One of: ${of.join(", ")}`);
+  }
+  list(
+    v: unknown,
+    path: string,
+    min: number,
+    max: number,
+    each: (one: unknown, at: string, i: number, all: unknown[]) => void,
+  ) {
+    if (!Array.isArray(v) || v.length < min || v.length > max)
+      this.add(path, `A list of ${min} to ${max}`);
+    if (Array.isArray(v))
+      v.slice(0, max).forEach((one, i, all) =>
+        each(one, `${path}.${i}`, i, all),
+      );
+  }
+  noShop(v: unknown, path: string) {
+    if (Array.isArray(v))
+      v.forEach((a, i) => {
+        if (isRow(a) && a.do === "open-shop")
+          this.add(`${path}.${i}.do`, "Only in an answer that ends the talk");
+      });
   }
   private value(spec: ValueSpec, v: unknown, path: string) {
     if (v === undefined) {
@@ -216,6 +251,234 @@ export function behaviourIssues(v: unknown, knows: KnowsId): RuleIssue[] {
   }
   return check.issues;
 }
+export function dialogueIssues(v: unknown, knows: KnowsId): RuleIssue[] {
+  const check = new RuleCheck(knows);
+  if (!isRow(v)) return [{ path: "", message: "Not a dialogue" }];
+  check.only(v, ["name", "about", "off", "people", "entries", "nodes"], "");
+  check.text(v.name, "name", 80);
+  if (v.about !== undefined) check.text(v.about, "about", 400);
+  if (v.off !== undefined && typeof v.off !== "boolean")
+    check.add("off", "Yes or no");
+  check.list(v.people, "people", 1, RULE_LIMITS.people, (id, at) => {
+    if (typeof id !== "string" || !knows("person", id))
+      check.add(at, "Unknown person");
+  });
+  const nodes = isRow(v.nodes) ? v.nodes : {},
+    names = Object.keys(nodes),
+    leads = (go: unknown, at: string, end: boolean) => {
+      if (
+        typeof go !== "string" ||
+        !(Object.hasOwn(nodes, go) || (end && go === TALK_END))
+      )
+        check.add(at, `Not one of the nodes${end ? `, or ${TALK_END}` : ""}`);
+    };
+  if (!names.length || names.length > RULE_LIMITS.nodes)
+    check.add("nodes", `1 to ${RULE_LIMITS.nodes} nodes`);
+  if (Object.hasOwn(nodes, TALK_END))
+    check.add(`nodes.${TALK_END}`, "This name ends a talk");
+  check.list(v.entries, "entries", 1, RULE_LIMITS.entries, (e, at, i, all) => {
+    if (!isRow(e)) return check.add(at, "Not an opening");
+    check.only(e, ["when", "go", "quiet"], at);
+    check.condition(e.when, `${at}.when`);
+    leads(e.go, `${at}.go`, false);
+    if (e.quiet !== undefined && typeof e.quiet !== "boolean")
+      check.add(`${at}.quiet`, "Yes or no");
+    const node = e.quiet && nodes[String(e.go)];
+    if (
+      isRow(node) &&
+      !(
+        Array.isArray(node.choices) &&
+        node.choices.some(
+          (c) =>
+            isRow(c) &&
+            c.when === undefined &&
+            Array.isArray(c.do) &&
+            c.do.some((a) => isRow(a) && a.do === "open-shop"),
+        )
+      )
+    )
+      check.add(`${at}.quiet`, "Its node has no answer that opens the shop");
+    // Otherwise some player finds nobody to talk to.
+    if (i === all.length - 1 && e.when !== undefined)
+      check.add(`${at}.when`, "The last opening has no condition");
+  });
+  for (const name of names.slice(0, RULE_LIMITS.nodes)) {
+    const path = `nodes.${name}`,
+      node = nodes[name];
+    check.name(name, path);
+    if (!isRow(node)) {
+      check.add(path, "Not a node");
+      continue;
+    }
+    check.only(
+      node,
+      ["text", "mood", "quest", "do", "choices", "editor"],
+      path,
+    );
+    if (node.quest !== undefined && !knows("quest", node.quest as string))
+      check.add(`${path}.quest`, "Unknown quest");
+    check.line(node.text, `${path}.text`);
+    check.oneOf(node.mood, MOODS, `${path}.mood`, true);
+    check.actions(node.do, `${path}.do`, "request");
+    check.noShop(node.do, `${path}.do`);
+    check.editor(node.editor, `${path}.editor`);
+    const ids = new Set<unknown>();
+    let open = false;
+    check.list(
+      node.choices,
+      `${path}.choices`,
+      1,
+      RULE_LIMITS.choices,
+      (c, at) => {
+        if (!isRow(c)) return check.add(at, "Not an answer");
+        check.only(
+          c,
+          [
+            "id",
+            "kind",
+            "text",
+            "when",
+            "locked",
+            "hint",
+            "hintText",
+            "do",
+            "go",
+          ],
+          at,
+        );
+        if (check.name(c.id, `${at}.id`) && ids.has(c.id))
+          check.add(`${at}.id`, "Another answer here has this id");
+        ids.add(c.id);
+        check.oneOf(c.kind, CHOICE_KINDS, `${at}.kind`);
+        check.text(c.text, `${at}.text`, RULE_LIMITS.choiceLength);
+        check.condition(c.when, `${at}.when`);
+        if (c.locked !== undefined) {
+          check.text(c.locked, `${at}.locked`, RULE_LIMITS.choiceLength);
+          if (c.when === undefined)
+            check.add(`${at}.locked`, "Needs a condition");
+        }
+        check.oneOf(c.hint, HINTS, `${at}.hint`, true);
+        if (c.hintText !== undefined)
+          check.text(c.hintText, `${at}.hintText`, 12);
+        check.actions(c.do, `${at}.do`, "request");
+        leads(c.go, `${at}.go`, true);
+        if (c.go !== TALK_END) check.noShop(c.do, `${at}.do`);
+        if (c.when === undefined) open = true;
+      },
+    );
+    if (Array.isArray(node.choices) && node.choices.length && !open)
+      check.add(
+        `${path}.choices`,
+        "One answer needs no condition, so that nobody is stuck",
+      );
+  }
+  return check.issues;
+}
+/** Only after `dialogueIssues` found nothing. */
+export const asDialogue = (v: unknown) => v as Dialogue;
 /** Only after `behaviourIssues` found nothing. */
 export const asBehaviour = (v: unknown) => v as Behaviour;
 export type { BehaviourRule };
+
+export function questIssues(v: unknown, knows: KnowsId): RuleIssue[] {
+  const check = new RuleCheck(knows);
+  if (!isRow(v)) return [{ path: "", message: "Not a quest" }];
+  const job = v.job !== undefined;
+  check.only(
+    v,
+    [
+      "name",
+      "about",
+      "off",
+      "summary",
+      "giver",
+      "level",
+      // A job has its own wait, steps and pay.
+      ...(job ? ["job"] : ["when", "repeatMinutes", "steps", "reward"]),
+    ],
+    "",
+  );
+  check.text(v.name, "name", 60);
+  if (v.about !== undefined) check.text(v.about, "about", 400);
+  if (v.off !== undefined && typeof v.off !== "boolean")
+    check.add("off", "Yes or no");
+  check.line(v.summary, "summary");
+  const known = (kind: Parameters<KnowsId>[0], id: unknown, at: string) => {
+    if (typeof id !== "string" || !knows(kind, id) || id.endsWith("*"))
+      check.add(at, `Unknown ${kind}`);
+  };
+  known("person", v.giver, "giver");
+  check.number(v.level, "level", 1, 100);
+  if (job) {
+    known("job", v.job, "job");
+    if (v.level !== 1) check.add("level", "A job is open to everybody: 1");
+    return check.issues;
+  }
+  check.condition(v.when, "when");
+  if (v.repeatMinutes !== undefined)
+    check.number(v.repeatMinutes, "repeatMinutes", 5, 43_200);
+  const ids = new Set<unknown>();
+  check.list(v.steps, "steps", 1, RULE_LIMITS.steps, (s, at, i, all) => {
+    if (!isRow(s)) return check.add(at, "Not a step");
+    const counts = s.kind === "buy" || s.kind === "bring",
+      target =
+        s.kind === "visit" ? "place" : s.kind === "talk" ? "person" : "item";
+    check.only(
+      s,
+      [
+        "id",
+        "kind",
+        "text",
+        "hidden",
+        "editor",
+        target,
+        ...(counts ? ["count"] : []),
+      ],
+      at,
+    );
+    if (check.name(s.id, `${at}.id`) && ids.has(s.id))
+      check.add(`${at}.id`, "Another step has this id");
+    ids.add(s.id);
+    check.oneOf(s.kind, QUEST_STEPS, `${at}.kind`);
+    check.text(s.text, `${at}.text`, RULE_LIMITS.choiceLength);
+    if (s.hidden !== undefined && typeof s.hidden !== "boolean")
+      check.add(`${at}.hidden`, "Yes or no");
+    check.editor(s.editor, `${at}.editor`);
+    known(target, s[target], `${at}.${target}`);
+    if (counts) check.number(s.count, `${at}.count`, 1, 99);
+    if (s.kind === "bring" && i !== all.length - 1)
+      check.add(`${at}.kind`, "Things are handed over last");
+  });
+  const { reward } = v;
+  if (!isRow(reward)) check.add("reward", "What it pays");
+  else {
+    check.only(reward, ["credits", "chits", "experience", "items"], "reward");
+    if (!Object.keys(reward).length) check.add("reward", "What it pays");
+    if (reward.credits !== undefined)
+      check.number(reward.credits, "reward.credits", 1, 100_000);
+    if (reward.experience !== undefined)
+      check.number(reward.experience, "reward.experience", 1, 5_000);
+    if (reward.chits !== undefined) {
+      const chits = isRow(reward.chits) ? reward.chits : {};
+      check.only(chits, ["faction", "amount"], "reward.chits");
+      known("currency", `chits:${chits.faction}`, "reward.chits.faction");
+      check.number(chits.amount, "reward.chits.amount", 1, 500);
+    }
+    if (reward.items !== undefined)
+      check.list(
+        reward.items,
+        "reward.items",
+        1,
+        RULE_LIMITS.rewardItems,
+        (one, at) => {
+          if (!isRow(one)) return check.add(at, "Not an item");
+          check.only(one, ["item", "count"], at);
+          known("item", one.item, `${at}.item`);
+          check.number(one.count, `${at}.count`, 1, 99);
+        },
+      );
+  }
+  return check.issues;
+}
+/** Call it only with something that has no issues. */
+export const asQuest = (v: object) => v as Quest;
