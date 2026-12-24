@@ -48,5 +48,11 @@
   "armor-plate.light.sm": [0.99, 0.99, 0.13],
   "armor-plate.medium.sm": [0.99, 0.99, 0.19],
   "armor-plate.heavy.sm": [0.99, 0.99, 0.25],
-  "armor-plate.reactive.sm": [0.99, 0.99, 0.25]
+  "armor-plate.reactive.sm": [0.99, 0.99, 0.25],
+  "sensor-dish.sm": [0.99, 1.38, 0.99],
+  "airlock.exterior.md": [2, 2.31, 0.38],
+  "life-support.sm": [0.74, 1.79, 0.74],
+  "computer-core.sm": [0.74, 1.19, 0.74],
+  "console.navigation.sm": [0.75, 1.29, 0.75],
+  "crew-bunk.sm": [1.75, 1.58, 0.75]
 }

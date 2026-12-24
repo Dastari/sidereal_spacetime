@@ -748,6 +748,39 @@ export function snapPiece(
   );
 }
 
+/** A ramp that begins on this cell and level, or a lift where a ramp has no room.
+ * Of those that fit, the one that joins most belts; then up before down, and the
+ * hand direction first. */
+export function snapRamp(
+  index: FloorIndex,
+  cell: Cell,
+  id: string,
+  turns: Heading = 0,
+): Snap {
+  let best: Snap | undefined;
+  for (const kind of ["ramp-up", "ramp-down", "lift-up", "lift-down"] as const)
+    for (let by = 0; by < 4; by++) {
+      const lift = kind.startsWith("lift");
+      const piece: ConveyorPiece = {
+        id,
+        kind,
+        x: cell.x,
+        y: cell.y,
+        level: cell.level - (kind.endsWith("down") ? 1 : 0),
+        turns: turn(turns, by),
+        ...(lift && { rise: 1 }),
+      };
+      const problems = index.check(piece);
+      const joins = piecePorts(piece).flatMap((p) => index.mate(p) ?? []);
+      const better =
+        !best ||
+        (!problems.length &&
+          (best.problems.length > 0 || joins.length > best.joins.length));
+      if (better) best = { piece, problems, joins };
+    }
+  return best!;
+}
+
 /** One end of a dragged run: a free cell, a belt, a machine or a bin. */
 export type RunEnd = { x: number; y: number; level: number };
 export type RunPlan = {

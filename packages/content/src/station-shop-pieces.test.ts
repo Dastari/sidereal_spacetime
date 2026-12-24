@@ -10,6 +10,7 @@ import {
 } from "./station-shop-pieces";
 import { SHIP_PART_DEFINITIONS, shipPart } from "./ship-part-items";
 import { drawnSizeM } from "./ship-part-sizes";
+import { WREN_PLAN } from "./prefabs";
 import { shopLayout } from "./station-shop-layout";
 import { shopOffers, STATION_SHOPS, stationShop } from "./station-shops";
 
@@ -126,7 +127,7 @@ describe("goods on the furniture of a station", () => {
     }
     expect(parts).toBe(SHIP_PART_DEFINITIONS.length);
     const hall = shopLayout(KEYSTONE, stationShop("ship-hall")!)!;
-    expect(hall.displays).toHaveLength(13);
+    expect(hall.displays).toHaveLength(16);
     expect(hall.displays.every((d) => d.floor)).toBe(true);
     // The camera looks north: a hanging sign just south of a part would hide it.
     const signs = KEYSTONE_PLAN.fixtures.filter(
@@ -149,5 +150,33 @@ describe("goods on the furniture of a station", () => {
     const row = displays.filter((d) => d.piece === "power-s/stand.show.4-1");
     expect(row).toHaveLength(4);
     expect(row.every((d) => d.reachM === 2)).toBe(true);
+    // Seen from the south end: no part stands behind a higher one.
+    const heights = [...row]
+      .sort((a, b) => a.at[1] - b.at[1])
+      .map((d) => drawnSizeM(shipPart(d.definitionId)!.id)![1]);
+    expect(heights).toEqual([...heights].sort((a, b) => a - b));
   });
+});
+
+it("sells what the inside of a Wren is changed with, two of each in stock (#1001)", () => {
+  const fitted = new Set(WREN_PLAN.mounts.map((m) => m.component));
+  for (const [id, shopId] of [
+    ["life-support.sm", "power"],
+    ["computer-core.sm", "power"],
+    ["sensor-dish.sm", "guns-and-shields"],
+    ["crew-bunk.sm", "ship-hall"],
+    ["console.navigation.sm", "ship-hall"],
+    ["airlock.exterior.md", "ship-hall"],
+  ] as const) {
+    expect(fitted, id).toContain(id);
+    const sold = STATION_SHOPS.flatMap((shop) =>
+      shopOffers(shop)
+        .filter((o) => o.definitionId === `part.${id}`)
+        .map((o) => [shop.id, o.full]),
+    );
+    expect(sold, id).toEqual([[shopId, 2]]);
+    const { displays } = shopLayout(KEYSTONE, stationShop(shopId)!)!;
+    const stand = displays.find((d) => d.definitionId === `part.${id}`);
+    expect(stand?.floor, id).toBe(true);
+  }
 });

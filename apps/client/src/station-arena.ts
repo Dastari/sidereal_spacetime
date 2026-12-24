@@ -88,9 +88,10 @@ export function watchNotice(drones: Iterable<{ notice: string }>) {
 
 type WatchRows = Pick<
   DbConnection["db"],
-  "ownStationNotices" | "visibleBrokenCameras"
+  "ownStationNotices" | "visibleBrokenCameras" | "visibleWatchingCameras"
 >;
-/** Who has noticed this character, and the cameras that do not work. How the
+/** Who has noticed this character, the cameras that do not work and
+ * those that look after somebody. How the
  * body behaves is this client's own knowledge, for the picture on the floor. */
 export const stationWatchView = (
   db: WatchRows,
@@ -98,6 +99,7 @@ export const stationWatchView = (
 ): StationWatchState => ({
   notices: [...db.ownStationNotices.iter()],
   broken: [...db.visibleBrokenCameras.iter()].map(({ cameraId }) => cameraId),
+  watching: [...db.visibleWatchingCameras.iter()],
   conduct: {
     running: body.sprinting,
     armed: body.armed,

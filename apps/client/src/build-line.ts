@@ -15,9 +15,15 @@ import { inventoryDefinition } from "@sidereal/content/inventory";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import { tables, type DbConnection } from "@sidereal/net";
 import type { LinePlan } from "@sidereal/render";
-import { planRun, type FactoryLayout } from "@sidereal/sim/conveyor-layout";
+import {
+  planRun,
+  surfaceM,
+  type FactoryLayout,
+} from "@sidereal/sim/conveyor-layout";
 import {
   addBills,
+  BUILD_KINDS,
+  BUILD_LEVELS,
   BUILD_MACHINES,
   BUILD_PRICES,
   buildRooms,
@@ -28,6 +34,7 @@ import {
   pieceAt,
   roomFits,
   snapFixture,
+  type BeltEnd,
   type BuildDraft,
   type BuildEdit,
   type BuildKind,
@@ -81,6 +88,25 @@ const TOOLS: readonly BuildTool[] = [
     icon: "move",
   },
   {
+    id: "ramp",
+    name: "Ramp or lift",
+    short: "Ramp",
+    text: goodsText(BUILD_PRICES.ramp),
+    icon: "arrow-up-down",
+  },
+  {
+    id: "splitter",
+    name: "Splitter",
+    text: goodsText(BUILD_PRICES.splitter),
+    icon: "split",
+  },
+  {
+    id: "merger",
+    name: "Merger",
+    text: goodsText(BUILD_PRICES.merger),
+    icon: "merge",
+  },
+  {
     id: "crate",
     name: "Crate",
     text: goodsText(BUILD_PRICES.crate),
@@ -89,6 +115,7 @@ const TOOLS: readonly BuildTool[] = [
   {
     id: "smelter",
     name: "Small smelter",
+    short: "Smelter",
     text: goodsText(BUILD_PRICES.smelter).replace(" and ", ", "),
     icon: "smelter",
   },
@@ -99,6 +126,12 @@ const TOOLS: readonly BuildTool[] = [
     icon: "trash",
   },
 ];
+/** Where belts of each level lie. */
+const LEVELS = [
+  "On the deck",
+  "Above the belts on the deck",
+  "People walk under it",
+] as const;
 const NOTES = {
   line: "A whole line fits here: crate, belt, smelter, belt, crate.",
   smelter:
@@ -108,12 +141,15 @@ const NOTES = {
 
 const pieceNames: Record<BuildKind, readonly [string, string]> = {
   belt: ["1 belt", "belts"],
+  ramp: ["a ramp or lift", "ramps or lifts"],
+  splitter: ["a splitter", "splitters"],
+  merger: ["a merger", "mergers"],
   crate: ["a crate", "crates"],
   smelter: ["a smelter", "smelters"],
 };
 /** `3 belts, a crate and a smelter` */
 export function piecesText(kinds: readonly BuildKind[]) {
-  const parts = (["belt", "crate", "smelter"] as const).flatMap((kind) => {
+  const parts = BUILD_KINDS.flatMap((kind) => {
     const n = kinds.filter((k) => k === kind).length;
     const [one, many] = pieceNames[kind];
     return n ? [n === 1 ? one : `${n} ${many}`] : [];
@@ -131,11 +167,16 @@ const only = (layout: FactoryLayout, ids: ReadonlySet<string>) => ({
 /** A piece by itself, for a place where it cannot be. */
 function alone(edit: BuildEdit): Partial<FactoryLayout> {
   if (edit.do === "take") return {};
+  if ("level" in edit) {
+    const { do: kind, x, y, level, turns } = edit;
+    const piece = { id: "not", x, y, level, turns };
+    return { pieces: [{ ...piece, kind: kind === "ramp" ? "ramp-up" : kind }] };
+  }
   if (edit.do === "belt") {
-    const [from, to] = [edit.from, edit.to].map(([x, y]) => ({
+    const [from, to] = [edit.from, edit.to].map(([x, y, level = 0]) => ({
       x,
       y,
-      level: 0,
+      level,
     }));
     const at = { x0: from!.x, y0: from!.y, x1: from!.x, y1: from!.y };
     const reach = 64;
@@ -149,7 +190,7 @@ function alone(edit: BuildEdit): Partial<FactoryLayout> {
       },
     };
     const { pieces } = planRun(layout, from!, to!, (n) => "not" + n, {
-      flat: true,
+      flat: from!.level === to!.level,
     });
     return { pieces };
   }
@@ -168,7 +209,7 @@ export function priceOf(
   mine: Mine,
   crates: Bill = {},
 ) {
-  const back = addBills(draft.removed.map((id) => paid[id] ?? {}));
+  const back = addBills(draft.back.map((id) => paid[id] ?? {}));
   const due: Bill = {};
   const gain: Bill = {};
   for (const id of new Set([
@@ -211,10 +252,12 @@ export function openBuildLineService(
   const { canvas } = host;
   let tool: Tool = "belt";
   let turns: Heading = 0;
+  /** Where belts are laid now. */
+  let level = 0;
   let edits: BuildEdit[] = [];
   /** The pointer, in metres of the ship, and where it was pressed. */
   let pointer: StationPoint | undefined;
-  let pressed: { id: number; at: StationPoint } | undefined;
+  let pressed: { id: number; at: StationPoint; level: number } | undefined;
   let pending = false;
   let refused = "";
   let disposed = false;
@@ -362,6 +405,10 @@ export function openBuildLineService(
     Math.floor(x),
     Math.floor(y),
   ];
+  /** Crates and machines always stand on the deck. */
+  const levelNow = () => (tool === "crate" || tool === "smelter" ? 0 : level);
+  const beltEnd = ([x, y]: StationPoint, on: number): BeltEnd =>
+    on ? [x, y, on] : [x, y];
   /** What a press at the pointer would do. */
   function hovered(now: Place, layout: FactoryLayout): BuildEdit | undefined {
     if (!pointer) return undefined;
@@ -370,13 +417,17 @@ export function openBuildLineService(
     const at = lineAt(now, pointer);
     const [x, y] = cell(at);
     if (tool === "take")
-      return pieceAt(layout, x, y) ? { do: "take", x, y } : undefined;
+      return pieceAt(layout, x, y) ? { do: "take", x, y, level } : undefined;
     if (tool === "belt")
       return {
         do: "belt",
-        from: pressed ? cell(lineAt(now, pressed.at)) : [x, y],
-        to: [x, y],
+        from: pressed
+          ? beltEnd(cell(lineAt(now, pressed.at)), pressed.level)
+          : beltEnd([x, y], level),
+        to: beltEnd([x, y], level),
       };
+    if (tool === "ramp" || tool === "splitter" || tool === "merger")
+      return { do: tool, x, y, level, turns };
     const [fx, fy] = snapFixture(tool, turns, at);
     return { do: tool, x: fx, y: fy, turns };
   }
@@ -389,13 +440,18 @@ export function openBuildLineService(
   let look: Look = {};
   let lookKey = "";
   function planned(now: Place): Look {
+    // Belts are planned by the cell, so a small move asks for no new route.
+    const whole = tool !== "crate" && tool !== "smelter";
+    const at = pointer && lineAt(now, pointer);
     const key = JSON.stringify([
       placeKey,
       edits,
-      pointer,
+      at && (whole ? cell(at) : at),
+      pointer && inBox(now.room, ...pointer),
       pressed,
       tool,
       turns,
+      level,
     ]);
     if (key === lookKey) return look;
     lookKey = key;
@@ -420,7 +476,11 @@ export function openBuildLineService(
         deckId: now.deckId,
         x: site.at[0],
         y: site.at[1],
-        add: only(good.layout, new Set(good.added.map(({ id }) => id))),
+        level: levelNow(),
+        add: only(
+          good.layout,
+          new Set([...good.added.map(({ id }) => id), ...good.changed]),
+        ),
         not: {
           ...gone,
           pieces: [...gone.pieces, ...(wrong.pieces ?? [])],
@@ -470,6 +530,7 @@ export function openBuildLineService(
       if (!disposed) invalidate();
     }
   }
+  const nextLevel = () => (level = (level + 1) % BUILD_LEVELS);
   function state(): BuildLineState {
     const now = here();
     const base = {
@@ -477,6 +538,12 @@ export function openBuildLineService(
       selected: tool,
       choose: (id: string) => change(() => (tool = id as Tool)),
       pending,
+      level: {
+        name: `Level ${level + 1} of ${BUILD_LEVELS}`,
+        short: `Level ${level + 1}`,
+        text: LEVELS[level]!,
+        next: () => change(nextLevel),
+      },
       turn: () => change(() => (turns = ((turns + 1) % 4) as Heading)),
       clear: () => change(() => (edits = [])),
       build: () => void build(),
@@ -545,18 +612,21 @@ export function openBuildLineService(
   }
 
   // --------------------------------------------------------------- the hand
+  let last: { clientX: number; clientY: number } | undefined;
   const lost = () => {
     const id = pressed?.id;
     pressed = undefined;
     if (id !== undefined && canvas.hasPointerCapture(id))
       canvas.releasePointerCapture(id);
   };
-  /** Put the pointer on the floor of the ship. */
-  function aim(e: PointerEvent): boolean {
+  /** Put the pointer on the floor of the ship, or on the belts of the level. */
+  function aim(e: { clientX: number; clientY: number }): boolean {
+    last = { clientX: e.clientX, clientY: e.clientY };
     const ray = host.renderer()?.cargoRay(e.clientX, e.clientY);
+    const height = levelNow() && surfaceM(levelNow());
     const at =
       ray && ray.direction[2] < 0
-        ? furnishingPlanePoint(ray, ray.floor)
+        ? furnishingPlanePoint(ray, ray.floor + height)
         : undefined;
     pointer =
       at && ship ? prefabToShipMetres(ship.doc)([at[0], at[1]]) : undefined;
@@ -570,7 +640,7 @@ export function openBuildLineService(
     if (e.button !== 0 || pressed || host.blocked() || pending || !aim(e))
       return;
     stop(e);
-    pressed = { id: e.pointerId, at: pointer! };
+    pressed = { id: e.pointerId, at: pointer!, level };
     canvas.focus({ preventScroll: true });
     canvas.setPointerCapture(e.pointerId);
     change(() => {});
@@ -610,15 +680,21 @@ export function openBuildLineService(
     pointer = undefined;
     invalidate();
   };
-  let last: Tool = "belt";
+  let before: Tool = "belt";
   const key = (e: KeyboardEvent) => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.repeat || pending) return;
     if (e.code === "KeyR")
       change(() => (turns = ((turns + (e.shiftKey ? 3 : 1)) % 4) as Heading));
+    else if (e.code === "KeyF")
+      change(() => {
+        nextLevel();
+        // The same place on the screen lies elsewhere on another level.
+        if (pointer && last) aim(last);
+      });
     else if (e.code === "KeyX")
       change(() => {
-        if (tool !== "take") [last, tool] = [tool, "take"];
-        else tool = last;
+        if (tool !== "take") [before, tool] = [tool, "take"];
+        else tool = before;
       });
     else return;
     stop(e);

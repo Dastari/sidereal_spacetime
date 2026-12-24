@@ -75,7 +75,10 @@ function stand(x: number, y: number, deck = 2) {
     removeEventListener: (type: string) => heard.delete(type),
   };
   const people: { id: string; x: number; y: number; z: number }[] = [];
-  let blocked = false;
+  let blocked = false,
+    aiming = false,
+    /** A camera of the station right under the cursor. */
+    eye: { id: string; at: number; near: number; broken: boolean } | undefined;
   const onChange = vi.fn(),
     onLost = vi.fn();
   let offers = (_: string) => true;
@@ -86,6 +89,12 @@ function stand(x: number, y: number, deck = 2) {
     served = new Set<string>();
   const vessel = {
     station: view,
+    cameras: {
+      cursor: () => eye,
+      parts: () => [
+        { mesh: box, instance: Matrix.Identity(), paint: new Float32Array(96) },
+      ],
+    },
     staff,
     staffBody: (id: string) =>
       served.has(id) ? { meshes: [box], front: body } : undefined,
@@ -111,6 +120,7 @@ function stand(x: number, y: number, deck = 2) {
       }),
       machines: () => [],
       blocked: () => blocked,
+      aiming: () => aiming,
       offers: (id) => offers(id),
       onLost,
       onChange,
@@ -147,6 +157,8 @@ function stand(x: number, y: number, deck = 2) {
     screen,
     floorM,
     block: (on: boolean) => (blocked = on),
+    aim: (on: boolean) => (aiming = blocked = on),
+    hang: (next: typeof eye) => (eye = next),
     outlined: () => scene.customRenderTargets.length,
     /** The first look at the room is over. */
     look() {
@@ -196,6 +208,25 @@ describe("looking at things on a station", () => {
     expect(s.onChange).not.toHaveBeenCalled();
     s.leave();
     expect(s.canvas.dataset.prefabObject).toBe("");
+    expect(s.outlined()).toBe(0);
+  });
+  it("outlines a camera only for who aims at it, and names it otherwise (#949)", () => {
+    const s = atDoor(),
+      at = s.screen(s.x, s.y, 1.2),
+      eye = { id: "cam-1", at: 0.1, near: 0, broken: false };
+    s.offer(() => false);
+    s.hang(eye);
+    s.point(at);
+    expect(s.inspector.camera()).toBe("cam-1");
+    expect(s.outlined()).toBe(0);
+    s.aim(true);
+    s.wait(200);
+    expect(s.inspector.state().aimed).toBe(stationThingId("camera", "cam-1"));
+    expect(s.outlined()).toBe(1);
+    // It is no thing to use, so the pointer stays a crosshair.
+    expect(s.canvas.dataset.prefabObject ?? "").toBe("");
+    s.hang({ ...eye, broken: true });
+    s.wait(200);
     expect(s.outlined()).toBe(0);
   });
   it("means the person who serves, not the whole kiosk around them (#915)", () => {

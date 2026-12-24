@@ -295,7 +295,7 @@ import { createVesselAhead } from "./vessel-ahead";
 import type { ShopStock } from "./station-shops/attach";
 import type { ArenaBoardState } from "./station-drones/board";
 import { createArenaDrones, type SceneDrone } from "./station-drones/scene";
-import type { StationWatchState } from "./station-cameras";
+import type { CameraFault, StationWatchState } from "./station-cameras";
 import {
   createFactoryScene,
   stationFactoryHeight,
@@ -789,6 +789,15 @@ async function buildWorld(
     options.constructionEgress ||
     options.station
   );
+  const onCameraFault = ({ kind, at, away, floorM }: CameraFault) =>
+    fxPlayer?.feel.droneLoss({
+      loss: kind === "break" ? "camera" : "wires",
+      at: () => at,
+      away,
+      radiusM: 0.2,
+      color: "#d9d7d0",
+      deck: floorM,
+    });
   let leavingStation = () => {};
   const remoteShips = sharedShips
     ? await import("./prefab-ship/remote-exteriors").then(
@@ -952,6 +961,7 @@ async function buildWorld(
         ...(await stationInside()),
         glow: stationGlow,
         ...stationBerths,
+        onCameraFault,
         ...(await stationInside()),
       });
       walkingElevation = stationVessel.walkingElevation;
@@ -1392,6 +1402,8 @@ async function buildWorld(
     crew: () => remoteCrew,
     machines: factoryScene.machines,
     blocked: selectionBlocked,
+    aiming: () =>
+      !!state.combat?.active && !(options.blocksCameraInput?.() ?? false),
     ...objectAsks,
     onChange: () => fastSnapshot?.invalidate(),
   });
@@ -1505,10 +1517,11 @@ async function buildWorld(
         ) ?? prefabBeamClip?.(origin, direction, range, prefabView?.doors());
       const limit = structure ?? range,
         body = remoteCrew?.beamClip(origin, direction, limit),
-        drone = arenaDrones.beamClip(origin, direction, limit);
-      return body === undefined && drone === undefined
+        drone = arenaDrones.beamClip(origin, direction, limit),
+        eye = stationVessel?.cameras.beamClip(origin, direction, limit);
+      return body === undefined && drone === undefined && eye === undefined
         ? structure
-        : Math.min(body ?? limit, drone ?? limit);
+        : Math.min(body ?? limit, drone ?? limit, eye ?? limit);
     });
     aim.setSurface((origin, direction) => {
       const built = stationVessel
@@ -1519,10 +1532,14 @@ async function buildWorld(
               direction,
             )
           : prefabBeamClip?.cursor(origin, direction),
-        drone = stationVessel && arenaDrones.cursor(origin, direction)?.at;
-      return built === undefined || drone === undefined
-        ? (built ?? drone)
-        : Math.min(built, drone);
+        drone = stationVessel && arenaDrones.cursor(origin, direction)?.at,
+        eye = stationVessel?.cameras.cursor(origin, direction),
+        first = Math.min(
+          built ?? Infinity,
+          drone ?? Infinity,
+          eye && !eye.broken ? eye.at : Infinity,
+        );
+      return first === Infinity ? undefined : first;
     });
     return aim;
   }
@@ -3140,6 +3157,7 @@ async function buildWorld(
             ...(await stationInside()),
             glow: stationGlow,
             ...stationBerths,
+            onCameraFault,
             ...(await stationInside()),
           })
         : input.constructionEgress
@@ -4021,6 +4039,24 @@ async function buildWorld(
             : { min: [x - 0.3, y, z - 0.3], max: [x + 0.3, y + 1.8, z + 0.3] },
         ),
       };
+    },
+    /** A camera on the wall under the cursor. It offers nothing, but has a name. */
+    cameraPointed() {
+      const id = stationInspector.camera(),
+        at = id && stationVessel?.cameras.placeOf(id);
+      return at
+        ? {
+            id,
+            box: [
+              at.x - 0.25,
+              at.y - 0.25,
+              at.z - 0.25,
+              at.x + 0.25,
+              at.y + 0.25,
+              at.z + 0.2,
+            ] as SceneBox,
+          }
+        : undefined;
     },
     /** Whose attention is on the player on a station, now. */
     noticed: () =>

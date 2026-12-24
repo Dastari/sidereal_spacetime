@@ -428,7 +428,8 @@ describe("ship parts in the shops (#917)", () => {
     expect(sellers("part.reactor.sm")).toEqual(["power"]);
     expect(sellers("part.reactor.md")).toEqual(["ship-hall"]);
     expect(sellers("part.ion-drive.md")).toEqual(["ship-hall"]);
-    expect(shopOffers(stationShop("ship-hall")!)).toHaveLength(13);
+    // Thirteen big ones, and the three of its cabin and bridge section.
+    expect(shopOffers(stationShop("ship-hall")!)).toHaveLength(16);
   });
   it("tells the customer of a small shop what the Ship Hall has of its kind", () => {
     const { shop, offers } = showroomOffers(stationShop("engines")!)!;
@@ -445,6 +446,7 @@ describe("ship parts in the shops (#917)", () => {
     );
     expect(named.sort()).toEqual(
       shopOffers(shop)
+        .filter((o) => o.goods !== "ship-fitting")
         .map((o) => o.definitionId)
         .sort(),
     );

@@ -18,6 +18,8 @@ test("the prices that the owner set on 2026-12-23", () => {
     belt: { "iron-ingot": 1 },
     crate: { "iron-ingot": 8 },
     smelter: { "iron-ingot": 16, "copper-cathode": 4 },
+    ramp: { "iron-ingot": 2 },
+    junction: { "iron-ingot": 4 },
   });
   // The scale comes out where the owner did: the same, and 22 metal for 20.
   expect(buildPrice("machine", 0.47)).toEqual(OWNER_BUILD_PRICES.belt);
