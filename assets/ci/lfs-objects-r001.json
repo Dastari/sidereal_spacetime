@@ -26236,6 +26236,41 @@
           "bytes": 35216
         }
       ]
+    },
+    {
+      "path": "assets/ci/ship-components-look-r001-lfs.tar.xz",
+      "bytes": 81476,
+      "sha256": "d1a0ab8a1983598d6c5fdd209506687bd64e8684f239f0b2427711d7690e4c5d",
+      "objects": [
+        {
+          "sha256": "1ec758ce072d79cee1b359611b4479df9410263178712ae7932bd91dd12aac7f",
+          "bytes": 179140
+        },
+        {
+          "sha256": "a3698fe38fb1ddc5e27588ee48f11c10537df541cef3797673e46a3187f3f928",
+          "bytes": 80932
+        },
+        {
+          "sha256": "c89a5857e2d1711b357f1f9b6edb123387a83dabcc97df90431c584ca0289df8",
+          "bytes": 142228
+        },
+        {
+          "sha256": "c8d555a3b7ff51d190b3a54f86799715350b0a535abae524d4c41884534e1734",
+          "bytes": 114756
+        },
+        {
+          "sha256": "ca2e32f692e5a91722266578f7be215417cab98877fe6298247b961772251543",
+          "bytes": 228040
+        },
+        {
+          "sha256": "dc827ee3fefabb2cda6b0c035f3e4b4c190c8c01d2ef03960b87d960e0218d86",
+          "bytes": 112300
+        },
+        {
+          "sha256": "f462a0df7f0caeca583ed43a2e6a98ac056c2f1351052aedbb00ece854ea5e24",
+          "bytes": 172160
+        }
+      ]
     }
   ]
 }
