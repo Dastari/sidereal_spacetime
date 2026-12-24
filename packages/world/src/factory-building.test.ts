@@ -1,8 +1,13 @@
 /** A player builds a production line in the cargo wing of their Bastion (#699). */
 import { beforeEach, expect, test, vi } from "vitest";
 import type { Bill } from "@sidereal/content/industry-core";
+import { inventoryDefinition } from "@sidereal/content/inventory";
 import { prefabById } from "@sidereal/content/prefabs";
-import { buildRooms, type BuildEdit } from "@sidereal/sim/factory-build";
+import {
+  buildRooms,
+  snapFixture,
+  type BuildEdit,
+} from "@sidereal/sim/factory-build";
 import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
 import { shipToPlanMetres } from "@sidereal/sim/prefab-deck-objects";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
@@ -638,4 +643,142 @@ test("hand-unloaded and dismantled machine outputs are marked crafted, raw input
   for (const item of allIngots)
     expect(db().inventoryItemPin.itemId.find(item.id)?.source).toBe("crafted");
   expect(holds(crate)).toBeGreaterThanOrEqual(0);
+});
+
+test("a player can place a small press and refinery, press plates and frames by hand, and get full refunds", () => {
+  strip(owner);
+  const crate = deckCrate([9, 1]);
+  // Put metal into the room crate so building pays from it (57 iron + 14 copper for press + refinery).
+  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+    for (const [id, n] of [
+      ["iron-ingot", 60],
+      ["copper-cathode", 20],
+    ] as const) {
+      const def = inventoryDefinition(id)!;
+      for (let left = n, slot = 0; left > 0; slot++) {
+        const q = Math.min(left, def.maxStack ?? 10);
+        left -= q;
+        const itemId = `crate-metal-${id}-${slot}`;
+        ctx.db.inventoryItem.insert({
+          id: itemId,
+          characterId: "",
+          definitionId: id,
+          containerId: crate,
+          equipmentSlot: "",
+          x: slot % 10,
+          y: Math.floor(slot / 10) + (id === "copper-cathode" ? 2 : 0),
+          rotated: false,
+          quantity: q,
+        });
+        ctx.db.inventoryItemMembership.insert({
+          itemId,
+          revision: 1n,
+          containerId: crate,
+          rootContainerId: crate,
+          rootCharacterId: "",
+        });
+      }
+    }
+  });
+  const pressAt = snapFixture("press", 1, [1.5, 4]);
+  const refineryAt = snapFixture("refinery", 1, [1.5, 10.5]);
+  build([
+    { do: "press", x: pressAt[0], y: pressAt[1], turns: 1 },
+    { do: "refinery", x: refineryAt[0], y: refineryAt[1], turns: 1 },
+  ]);
+  const lineId = lineRow()!.id;
+  const { x: lineX, y: lineY } = lineRow()!;
+  const held = (definitionId: string) =>
+    [...db().inventoryItem.by_character.filter(owner.id)]
+      .filter((i) => i.definitionId === definitionId)
+      .reduce((n, i) => n + (i.quantity ?? 1), 0);
+  expect(
+    Object.values(state().plants)
+      .map((p: any) => p.facility)
+      .sort(),
+  ).toEqual(["advanced_alloy_forge", "chemical_refinery"]);
+  const pressId = Object.entries(state().plants).find(
+    ([, p]: any) => p.facility === "advanced_alloy_forge",
+  )![0];
+
+  // Press 10 alloy-sheet (metal plate) from 10 iron-ingot.
+  put(owner, lineX + 3.4, lineY + pressAt[1]);
+  give(owner, { "iron-ingot": 10 });
+  as(owner, "orderFactoryMachine", {
+    lineId,
+    machineId: pressId,
+    productId: "alloy-sheet",
+    batches: 1,
+  });
+  as(owner, "loadFactoryMachine", {
+    lineId,
+    machineId: pressId,
+    productId: "iron-ingot",
+    units: 10,
+    ...operation(owner),
+  });
+  pass(10_000_000n);
+  as(owner, "unloadFactoryMachine", {
+    lineId,
+    machineId: pressId,
+    slot: "out",
+    ...operation(owner),
+  });
+  expect(held("alloy-sheet")).toBe(10);
+  const sheet = [...db().inventoryItem.iter()].find(
+    (i) => i.characterId === owner.id && i.definitionId === "alloy-sheet",
+  )!;
+  expect(db().inventoryItemPin.itemId.find(sheet.id)?.source).toBe("crafted");
+
+  // Press 10 metal-frame from 8 iron-ingot and 2 nickel-ingot sequentially by hand.
+  strip(owner);
+  give(owner, { "iron-ingot": 10, "nickel-ingot": 4 });
+  as(owner, "orderFactoryMachine", {
+    lineId,
+    machineId: pressId,
+    productId: "metal-frame",
+    batches: 1,
+  });
+  as(owner, "loadFactoryMachine", {
+    lineId,
+    machineId: pressId,
+    productId: "iron-ingot",
+    units: 10,
+    ...operation(owner),
+  });
+  // Batch staging caps loading to 8 iron ingots (leaving 2 in the pack).
+  expect(held("iron-ingot")).toBe(2);
+  pass(2_000_000n);
+  as(owner, "loadFactoryMachine", {
+    lineId,
+    machineId: pressId,
+    productId: "nickel-ingot",
+    units: 4,
+    ...operation(owner),
+  });
+  expect(held("nickel-ingot")).toBe(2);
+  pass(12_000_000n);
+  as(owner, "unloadFactoryMachine", {
+    lineId,
+    machineId: pressId,
+    slot: "out",
+    ...operation(owner),
+  });
+  expect(held("metal-frame")).toBe(10);
+  const frame = [...db().inventoryItem.iter()].find(
+    (i) => i.characterId === owner.id && i.definitionId === "metal-frame",
+  )!;
+  expect(db().inventoryItemPin.itemId.find(frame.id)?.source).toBe("crafted");
+
+  // Taking away both machines returns their full building metal (57 iron + 14 copper).
+  strip(owner);
+  const beforeMetal = holds(crate);
+  build([
+    { do: "take", x: Math.floor(pressAt[0]), y: Math.floor(pressAt[1]) },
+    { do: "take", x: Math.floor(refineryAt[0]), y: Math.floor(refineryAt[1]) },
+  ]);
+  expect(lineRow()).toBeUndefined();
+  const { "iron-ingot": packIron = 0, "copper-cathode": packCopper = 0 } =
+    carried(owner);
+  expect(packIron + packCopper + holds(crate) - beforeMetal).toBe(57 + 14);
 });
