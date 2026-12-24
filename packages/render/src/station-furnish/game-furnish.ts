@@ -29,6 +29,7 @@ export const STATION_FURNISH_URLS = [
     "public",
     "seating",
     "security",
+    "showroom",
     "works",
   ].map((group) => `/assets/station/furnish-r005/${group}.glb`),
   // The same machines as on ships (#858).

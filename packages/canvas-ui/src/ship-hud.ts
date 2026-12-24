@@ -19,7 +19,12 @@ import {
   type Reading,
 } from "./kit/display/hud";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
-import { drawSeparator, drawText, textWidth } from "./kit/display/text";
+import {
+  drawSeparator,
+  drawText,
+  nameText,
+  textWidth,
+} from "./kit/display/text";
 import type { CanvasUI } from "./toolkit";
 import { palette } from "./toolkit";
 import type { Rect } from "./layout";
@@ -396,7 +401,7 @@ function drawCrewStatus(ui: CanvasUI, r: Rect, state: HudStatus) {
     ui,
     { x, y, w, h: size.title },
     Math.min(20, size.title - 5),
-    state.name,
+    nameText(state.name),
     label && !size.label ? label : state.mode,
   );
   y += size.title;
@@ -574,6 +579,7 @@ export function drawShipNavigation(
     width: r.w * 0.5,
   });
   drawText(ui, name, r.x + 42, r.y + (compact ? 11 : 10), {
+    name: true,
     size: compact ? 17 : 20,
     width: r.w - status - 64,
   });

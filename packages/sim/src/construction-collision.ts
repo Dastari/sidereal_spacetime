@@ -40,6 +40,8 @@ export interface DeckObstacle {
   vertices: Point[];
   /** Its top above the deck, where that is known: what a body can go over (`findVault`). */
   topM?: number;
+  /** It carries goods along: nobody sets a foot on it, the legs swing over. */
+  runs?: true;
 }
 export interface DeckOpeningState {
   openingId: string;

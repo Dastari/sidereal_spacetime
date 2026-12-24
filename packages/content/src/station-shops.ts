@@ -18,6 +18,7 @@ import { provision } from "./provisions";
 import { REPAIR_PART_PRICE, shipPartPrice } from "./goods-prices";
 import { SHIP_AMMO_DEFINITIONS, shipAmmoPrice } from "./ship-ammunition";
 import { shipPart } from "./ship-part-items";
+import { needsShowroom } from "./ship-part-sizes";
 import { silencerItem, SILENCERS } from "./silencers";
 import { SHIP_COVERS, shipCoverItem } from "./ship-covers";
 import { AMMO_ITEM_IDS } from "./weapon-ammunition";
@@ -67,8 +68,9 @@ export interface ShopRule {
   ids?: readonly string[];
   /** Only items up to this level. */
   maxLevel?: number;
-  /** Only goods of at least this mass. */
-  minMassKg?: number;
+  /** Ship parts that a small shop has room for, or those that need a showroom
+   * (#917). A part is for sale in one of the two, never in both. */
+  parts?: "small" | "showroom";
   /** Instead of the qualities that every shop sells. */
   qualities?: readonly ItemQuality[];
   /** Chits the customer must have earned from the faction in all. */
@@ -489,7 +491,7 @@ export const STATION_SHOPS: readonly StationShop[] = [
     fitout: "workshop",
     place: { room: "engines" },
     sells: [
-      { section: "Engines", goods: ["engine"] },
+      { section: "Engines", goods: ["engine"], parts: "small" },
       { section: "Covers", goods: ["ship-cover"] },
     ],
     markup: 1,
@@ -502,7 +504,9 @@ export const STATION_SHOPS: readonly StationShop[] = [
     kind: "full",
     fitout: "workshop",
     place: { room: "power-s" },
-    sells: [{ section: "Power and cooling", goods: ["ship-power"] }],
+    sells: [
+      { section: "Power and cooling", goods: ["ship-power"], parts: "small" },
+    ],
     markup: 1,
   },
   {
@@ -514,14 +518,14 @@ export const STATION_SHOPS: readonly StationShop[] = [
     fitout: "workshop",
     place: { room: "mounts" },
     sells: [
-      { section: "Guns", goods: ["ship-gun"] },
-      { section: "Shields", goods: ["shield"] },
+      { section: "Guns", goods: ["ship-gun"], parts: "small" },
+      { section: "Shields", goods: ["shield"], parts: "small" },
       { section: "Ship ammunition", goods: ["ship-ammo"] },
     ],
     markup: 1,
   },
   {
-    // The biggest parts of the three shops beside it, at their real size.
+    // The showroom: the parts that the three shops beside it have no room for.
     id: "ship-hall",
     planId,
     name: "Ship Hall",
@@ -530,10 +534,14 @@ export const STATION_SHOPS: readonly StationShop[] = [
     fitout: "clean",
     place: { room: "hall" },
     sells: [
-      { section: "Engines", goods: ["engine"], minMassKg: 500 },
-      { section: "Power and cooling", goods: ["ship-power"], minMassKg: 500 },
-      { section: "Guns", goods: ["ship-gun"], minMassKg: 500 },
-      { section: "Shields", goods: ["shield"], minMassKg: 500 },
+      { section: "Engines", goods: ["engine"], parts: "showroom" },
+      {
+        section: "Power and cooling",
+        goods: ["ship-power"],
+        parts: "showroom",
+      },
+      { section: "Guns", goods: ["ship-gun"], parts: "showroom" },
+      { section: "Shields", goods: ["shield"], parts: "showroom" },
     ],
     markup: 1,
   },
@@ -665,6 +673,10 @@ export const SHOP_CARRY_MAX_KG = 20;
 export const wareKey = (ware: { definitionId: string; quality: string }) =>
   JSON.stringify([ware.definitionId, ware.quality]);
 
+function rightSize({ parts }: ShopRule, definitionId: string) {
+  const part = parts && shipPart(definitionId);
+  return !part || needsShowroom(part.id) === (parts === "showroom");
+}
 /** Everything a shop carries, in shelf order. Pure: same catalogue, same list. */
 export function buildShopOffers(
   shop: StationShop,
@@ -698,7 +710,7 @@ export function buildShopOffers(
       const level = levelOf(d.id);
       if (
         !goods ||
-        d.massKg < (rule.minMassKg ?? 0) ||
+        !rightSize(rule, d.id) ||
         (rule.maxLevel !== undefined && (level ?? 1) > rule.maxLevel)
       )
         return [];
@@ -749,6 +761,41 @@ export const shopModels = (shop: StationShop) =>
     (o, i, all) =>
       all.findIndex((first) => first.definitionId === o.definitionId) === i,
   );
+/** The parts of a small shop's own kind that only the showroom has. Its screen
+ * lists them and says where to go. */
+export function showroomOffers(shop: StationShop) {
+  const kinds = new Set(
+    shop.sells.flatMap((r) => (r.parts === "small" ? (r.goods ?? []) : [])),
+  );
+  const hall =
+    kinds.size &&
+    STATION_SHOPS.find(
+      (s) =>
+        s.planId === shop.planId && s.sells.some((r) => r.parts === "showroom"),
+    );
+  return hall
+    ? {
+        shop: hall,
+        offers: shopModels(hall).filter((o) => kinds.has(o.goods)),
+      }
+    : undefined;
+}
+/**
+ * Shelves that went to another shop with their goods (#917): from where, by the
+ * shop that sells them now. What was sold from the old shelf stays sold.
+ */
+const MOVED_SHELVES: Readonly<
+  Record<string, Readonly<Record<string, string>>>
+> = {
+  "ship-hall": {
+    "part.point-defense.md": "guns-and-shields",
+    "part.shield-emitter.md": "guns-and-shields",
+  },
+};
+export const shelfMovedFrom = (
+  shopId: string,
+  definitionId: string,
+): string | undefined => MOVED_SHELVES[shopId]?.[definitionId];
 /** What a shop takes for its goods. */
 export const shopCurrency = (shop: StationShop) =>
   shop.faction ? chitsOf(shop.faction) : CREDITS;

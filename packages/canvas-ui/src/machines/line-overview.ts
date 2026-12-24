@@ -12,12 +12,7 @@ import { drawSurface } from "../kit/display/card";
 import { drawFlowLine, type FlowLineState } from "../kit/display/flow-line";
 import { drawIcon, type KitIcon } from "../kit/display/icon";
 import { controlHeight } from "../kit/display/layout";
-import {
-  clampLines,
-  drawText,
-  textWidth,
-  toneColor,
-} from "../kit/display/text";
+import { drawText, nameLines, textWidth, toneColor } from "../kit/display/text";
 import { drawGlassFocusRing } from "../glass-focus";
 import type { Rect } from "../layout";
 import { palette, type CanvasUI } from "../toolkit";
@@ -115,13 +110,19 @@ export function createLineOverview(
       v,
       art,
     );
-    if (tight)
-      clampLines(ui, s.name, right - x, 2, 13, "label").lines.forEach(
-        (line, i) => drawText(ui, line, x, r.y + 7 + i * 15, { size: 13 }),
+    if (tight) {
+      const { lines, size } = nameLines(ui, s.name, right - x, 2, 13);
+      lines.forEach((line, i) =>
+        drawText(ui, line, x, r.y + 7 + i * 15, { size }),
       );
-    else {
-      drawText(ui, s.name, x, r.y + 11, { size: 15, width: right - x });
+    } else {
+      drawText(ui, s.name, x, r.y + 11, {
+        name: true,
+        size: 15,
+        width: right - x,
+      });
       drawText(ui, v.output.item.name, x, r.y + 32, {
+        name: true,
         size: 13,
         color: palette.muted,
         width: right - x,
@@ -150,13 +151,17 @@ export function createLineOverview(
     else drawIcon(ui, box, "container", { color: palette.muted });
     const x = box.x + size + 7,
       w = r.x + r.w - 8 - x;
-    const lines = tight
-      ? clampLines(ui, s.name, w, 2, 13, "label").lines
-      : [s.name];
+    const { lines, size: text } = nameLines(
+      ui,
+      s.name,
+      w,
+      tight ? 2 : 1,
+      tight ? 13 : 15,
+    );
     const h = lines.length * 16 + 17;
     lines.forEach((line, i) =>
       drawText(ui, line, x, r.y + (r.h - h) / 2 + i * 16, {
-        size: tight ? 13 : 15,
+        size: text,
         width: w,
       }),
     );
@@ -185,7 +190,13 @@ export function createLineOverview(
       s.held === undefined ? s.name : `${s.held} / ${s.capacity}`,
       r.x + r.w / 2,
       r.y + r.h - 18,
-      { size: 12, align: "center", color: palette.muted, width: r.w - 4 },
+      {
+        name: true,
+        size: 12,
+        align: "center",
+        color: palette.muted,
+        width: r.w - 4,
+      },
     );
   }
 

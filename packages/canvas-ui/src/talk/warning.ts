@@ -78,7 +78,12 @@ export function drawWarning(ui: CanvasUI, r: Rect, w: WarningView) {
     { lines } = fit(size);
   if (lines.length > 1) ({ lines } = fit((size = 15)));
   const two = lines.length > 1;
-  drawText(ui, w.who, x, r.y + (two ? 7 : 13), { size: 14, color, width });
+  drawText(ui, w.who, x, r.y + (two ? 7 : 13), {
+    name: true,
+    size: 14,
+    color,
+    width,
+  });
   lines.forEach((line, i) =>
     drawText(ui, line, x, r.y + (two ? 24 : 33) + i * 18, { size, width }),
   );

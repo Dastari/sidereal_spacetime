@@ -448,7 +448,7 @@ test("the combat readout stays visible without control hints", () => {
   const labels = [...text.mock.calls, ...paragraphs.mock.calls]
     .map(([s]) => s)
     .join(" ");
-  expect(labels).toContain("Tool");
+  expect(labels).toContain("TOOL");
   expect(labels).not.toMatch(/Mouse aim|V leave combat|WASD walk/);
 });
 
@@ -874,7 +874,7 @@ test.each([
     const { navigation, weapons } = shipActionRects(width, height);
     expect(ui.panels).toContainEqual(navigation);
     expect(ui.panels).toContainEqual(weapons);
-    expect(labels.mock.calls.filter(([s]) => s === "Wren")).toHaveLength(1);
+    expect(labels.mock.calls.filter(([s]) => s === "WREN")).toHaveLength(1);
     const level = ui.hits.find((h) => h.id === "skills")!.rect;
     expect(Math.min(level.w, level.h)).toBeGreaterThanOrEqual(44);
     expect(level.x + level.w).toBeLessThanOrEqual(width - 12);

@@ -9,6 +9,7 @@ import {
   placeScuFootprint,
   type ScuFootprintMask,
 } from "./scu-footprints";
+import { CABIN_DESIGNS, cabinPiece } from "./cabin-furniture";
 import { interiorArtQuarterTurns } from "./ship-furniture";
 import { fleetAccessDoorClearance } from "./fleet-access-physical";
 import {
@@ -335,6 +336,7 @@ export const PREFAB_FIXTURE_DESIGNS = [
   "shipyard.equipment.bridge-bank",
   "shipyard.equipment.command-console",
   "pale-studless.kitchen.standard",
+  ...CABIN_DESIGNS,
 ] as const;
 export type PrefabFixtureDesign = (typeof PREFAB_FIXTURE_DESIGNS)[number];
 
@@ -351,6 +353,8 @@ export interface PrefabFixture {
 export function fixtureDesignTexels(
   design: PrefabFixtureDesign,
 ): [number, number, number] {
+  const cabin = cabinPiece(design);
+  if (cabin) return [...cabin.texels];
   // Explicit fleet fixtures reserve the native study furniture's full plan envelope.
   // Auto-derived room sockets retain their original grammar dimensions/live pins.
   if (design === "shipyard.equipment.lounge-sofa") return [40, 26, 14];
@@ -954,6 +958,28 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
         fail(`mounts.${m.id}`, `unknown mount tile ${m.tile}`);
   }
   if (isWayfarerGameplay(doc)) assertWayfarerPrefabContract(doc);
+  return doc;
+}
+
+/** Parsed plans of ships in the world, by catalogue and text. Oldest use leaves first. */
+const SHARED_PREFABS = new Map<string, ShipPrefabDocumentV1>();
+const SHARED_PREFABS_KEPT = 64;
+
+/**
+ * The plan stored with a placed ship, parsed once for all ships that carry the same one. What is
+ * worked out from a plan is remembered by the plan object, so twenty ships of one kind then cost
+ * as much as one. The result is shared: read it, never change it.
+ */
+export function sharedShipPrefab(
+  value: unknown,
+  catalog: string,
+): ShipPrefabDocumentV1 {
+  const key = `${catalog}\n${JSON.stringify(value)}`;
+  const doc = SHARED_PREFABS.get(key) ?? readShipPrefab(value);
+  SHARED_PREFABS.delete(key);
+  SHARED_PREFABS.set(key, doc);
+  if (SHARED_PREFABS.size > SHARED_PREFABS_KEPT)
+    SHARED_PREFABS.delete(SHARED_PREFABS.keys().next().value!);
   return doc;
 }
 
@@ -3876,7 +3902,48 @@ const BASTION_R4 = bastionPropulsion("bastion-propulsion-v2", 1.5, 8, 6);
 const BASTION_R5 = bastionPropulsion("bastion-propulsion-v3", 1.6, 9, 7);
 /** The plan that replaces it is 23 t heavier, with medium jets instead of small ones. */
 const BASTION_PLAN = bastionPropulsion("bastion-plan-propulsion-v1", 1.5, 5, 3);
+/** These plans have to fly like the lighter or stronger ships they replace. */
+function smallPlanPropulsion(
+  revision: string,
+  drive: string,
+  ahead: number,
+  astern: number,
+  rcs: number,
+) {
+  return {
+    revision,
+    lateralRcsMultiplier: 1,
+    scale(componentId: string, reverse = false) {
+      if (componentId === drive) return reverse ? astern : ahead;
+      return componentId === "rcs.md" ? rcs : 1;
+    },
+  };
+}
+const SMALL_PLANS = new Map([
+  [
+    "au.s.lumen-plan",
+    smallPlanPropulsion(
+      "lumen-plan-propulsion-v1",
+      "resonance-drive.aurelian.md",
+      1.3,
+      2,
+      1.3,
+    ),
+  ],
+  [
+    "fed.s.petrel-plan",
+    smallPlanPropulsion(
+      "petrel-plan-propulsion-v1",
+      "thrust-block.md",
+      1.15,
+      1.65,
+      1.3,
+    ),
+  ],
+]);
 export function installedPropulsion(doc: ShipPrefabDocumentV1) {
+  const small = SMALL_PLANS.get(doc.id);
+  if (small) return small;
   if (doc.id === "fed.l.bastion-plan") return BASTION_PLAN;
   if (doc.id !== "fed.l.bastion") return;
   if (doc.revision === 4) return BASTION_R4;

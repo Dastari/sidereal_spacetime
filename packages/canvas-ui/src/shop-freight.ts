@@ -100,7 +100,7 @@ export function createFreightWindow(
           quantity > 1 ? `${quantity} × ${d.name}` : d.name,
           text,
           row.y + 15,
-          { size: 16, color: palette.text, width },
+          { name: true, size: 16, color: palette.text, width },
         );
         drawText(
           ui,

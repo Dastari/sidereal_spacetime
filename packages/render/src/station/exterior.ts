@@ -782,12 +782,12 @@ export function createStationExteriors(
       /** Where the player's ship or suit is, in the world. */
       viewer: { x: number; y: number } = origin,
       /** False until the player has the first picture: until then no outside is
-       * built, and after that it fades in. */
+       * loaded or built, and after that it fades in. */
       opened = true,
     ) {
       let changed = false;
       const lean = viewLean(camera, scene.getEngine().getAspectRatio(camera));
-      if (stations.length) ask();
+      if (stations.length && opened) ask();
       const kept = new Set(stations.map(({ id }) => id));
       for (const [id, old] of entries)
         if (!kept.has(id)) {

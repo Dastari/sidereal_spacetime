@@ -1784,7 +1784,7 @@ test("the chart filters admitted ships by powered scanner arc and current return
     atWar: true,
   });
   expect(view()[0]).toMatchObject({
-    faction: "Federation",
+    faction: "Orion Crest",
     hostile: true,
     atWar: true,
     platform: true,
@@ -1909,7 +1909,7 @@ test("offline, EVA and unowned sensors return no plot, gravity is passive and ac
   expect(plot().gravity.map((b) => b.bodyId)).toEqual(["sun", "planet"]);
   expect(plot().echoes[0]).toMatchObject({
     station: true,
-    faction: "Federation",
+    faction: "Orion Crest",
   });
   local.heading = Math.PI;
   expect(plot().echoes).toEqual([]);

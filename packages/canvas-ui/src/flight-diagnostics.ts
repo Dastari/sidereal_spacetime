@@ -1,3 +1,4 @@
+import { nameText } from "./kit/display/text";
 import {
   flightHistory,
   manoeuvres,
@@ -69,7 +70,12 @@ export function createFlightDiagnostics(ui: CanvasUI) {
     keyOf: (s) => s.id,
     cardsBelow: 460,
     columns: [
-      { id: "name", title: "Component", value: (s) => s.name, minWidth: 150 },
+      {
+        id: "name",
+        title: "Component",
+        value: (s) => nameText(s.name),
+        minWidth: 150,
+      },
       { id: "mount", title: "Mount", value: (s) => s.id, width: 210 },
       {
         id: "draw",
