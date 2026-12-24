@@ -10,6 +10,11 @@ vi.mock("spacetimedb/server", () => {
     t: new Proxy({}, { get: () => () => chain }),
   };
 });
+/** Whether the ships of a test have the deeper hull (#903). */
+const look = vi.hoisted(() => ({ deep: false }));
+vi.mock("@sidereal/content/ship-structure-paint", () => ({
+  shipWearsStructure: () => look.deep,
+}));
 vi.mock("./auth", () => ({ requireGame: () => {}, canConsume: () => true }));
 vi.mock("./input-control", () => ({ consumeInputControl: () => true }));
 vi.mock("./interactions", () => ({ leaveCouch: () => {} }));
@@ -88,9 +93,17 @@ import {
   stepStationActor,
 } from "./station-plan-host";
 import { stationPassages } from "./station-passages";
-import { stationPlace, stationSight } from "./station-visit";
+import { stepStationChannels } from "./station-channels";
+import { stationFrame, stationPlace, stationSight } from "./station-visit";
 import { isCompartmentSealed } from "./compartment-pressure";
 import { mockTable } from "./station-test-tables";
+import { canOccupyDeck } from "@sidereal/sim/construction-collision";
+import { writeGroundPlacement } from "@sidereal/sim/ground-placement";
+import { shipToStation } from "@sidereal/sim/station-berth-floor";
+import {
+  STATION_BODY_RADIUS_M,
+  stationDeckId,
+} from "@sidereal/sim/station-structure";
 
 const STATION = "keystone";
 /** The station stands turned and away from the origin, so that a mixed-up frame shows. */
@@ -171,6 +184,8 @@ function fixture() {
     stationHatch: ["key", { by_station: "stationId" }],
     armouryCopy: ["itemId", { by_character: "characterId" }],
     stationBeamJob: ["containerId", { by_ship: "shipId" }],
+    inventoryContainer: ["id", { by_ship: "shipId" }],
+    storageBinding: ["containerId"],
   };
   const db: any = {};
   for (const [name, [key, indexes]] of Object.entries(tables))
@@ -1447,5 +1462,267 @@ describe("a hatch without a ship is an airlock (#772)", () => {
     ).toThrow("Dock at the station");
     expect(v.ashore()).toBe(false);
     expect(hatchFront(plan, v.hatch)[1]).toBeLessThan(v.hatch.at[1]);
+  });
+});
+
+describe("the channel under a hangar (#903)", () => {
+  const OPERATOR = Identity.fromString("9".repeat(64)),
+    DECK = stationDeckId(STATION, 2);
+  beforeEach(() => {
+    look.deep = true;
+    return () => {
+      look.deep = false;
+    };
+  });
+  /** A hangar with people on its whole floor and a ship that flies in from space. */
+  function hangar(berthId: string, kind = SMALL) {
+    const f = fixture(),
+      motions = f.db.shipWorldMotion;
+    motions.by_cell.filter = ([, x, y]: bigint[]) =>
+      motions.rows.filter((row: any) => {
+        const { cellX, cellY } = spatialCell(row);
+        return BigInt(cellX) === x && BigInt(cellY) === y;
+      });
+    const berth = plan.berths.find(({ id }) => id === berthId)!,
+      [x0, y0, x1, y1] = plan.rooms.find(({ id }) => id === berth.room)!.rect,
+      ctx = () => f.context(OPERATOR),
+      frame = () => {
+        const place = stationPlace(ctx(), people()[0]!)!;
+        return stationFrame(ctx(), place);
+      },
+      people = () =>
+        f.db.character.rows.filter((row: any) => row.shipId === STATION),
+      free = (row: any, floor = frame()) =>
+        canOccupyDeck(
+          floor,
+          { shipId: STATION, deckId: DECK, position: [row.localX, row.localY] },
+          STATION_BODY_RADIUS_M,
+        );
+    let n = 0;
+    for (let x = x0 + 1.5; x < x1 - 1; x += 4.3)
+      for (let y = y0 + 1.1; y < y1 - 1; y += 3.7) {
+        const characterId = `guest-${n++}`;
+        f.db.character.insert({
+          id: characterId,
+          owner: Identity.fromString("7".repeat(64)),
+          shipId: STATION,
+          localX: x,
+          localY: y,
+          connected: true,
+          sprinting: false,
+        });
+        f.db.stationVisit.insert({
+          characterId,
+          visitId: characterId,
+          stationId: STATION,
+          deck: 2,
+          z: 0,
+          linkId: "",
+          revision: 1n,
+        });
+      }
+    // Not on top of the machines along the walls.
+    const empty = frame();
+    for (const row of people())
+      if (!free(row, empty)) {
+        f.db.character.id.delete(row.id);
+        f.db.stationVisit.characterId.delete(row.id);
+      }
+    expect(people().length).toBeGreaterThan(40);
+    const dropped = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 + 0.2 };
+    f.db.inventoryContainer.insert({
+      id: "dropped",
+      parentItemId: "",
+      carried: false,
+      shipId: STATION,
+      localX: dropped.x,
+      localY: dropped.y,
+    });
+    f.db.storageBinding.insert({
+      containerId: "dropped",
+      placementId: writeGroundPlacement({
+        version: 2,
+        itemId: "tool",
+        instanceId: STATION,
+        deckId: DECK,
+        elevationM: 0,
+      }),
+    });
+    let farthest = 0;
+    /** A world step: ships, covers, then everybody walks a little. */
+    const step = (i: number) => {
+      f.run(0.05);
+      const before = people().map((row: any) => [row.localX, row.localY]);
+      stepStationChannels(ctx(), STATION);
+      people().forEach((row: any, k: number) => {
+        farthest = Math.max(
+          farthest,
+          Math.hypot(row.localX - before[k][0], row.localY - before[k][1]),
+        );
+      });
+      if (i % 20) return;
+      const floor = frame();
+      for (const row of people()) {
+        expect(
+          free(row, floor),
+          `${row.id} at ${row.localX},${row.localY}`,
+        ).toBe(true);
+        const turn = i + Number(row.id.slice(6));
+        stepStationActor(
+          ctx(),
+          row,
+          { dx: Math.cos(turn), dy: Math.sin(turn), sprint: false },
+          0.05,
+        );
+      }
+    };
+    return { f, berth, step, ctx, people, dropped, farthest: () => farthest };
+  }
+  /** The ship 3 m a second along its way into the berth. */
+  const fly = (
+    { f, step }: ReturnType<typeof hangar>,
+    who: { shipId: string },
+    pose: (out: number) => { x: number; y: number; heading: number },
+    from: number,
+    to: number,
+  ) => {
+    for (let i = 0, out = from; Math.abs(out - to) > 0.1; i++) {
+      const row = f.db.shipWorldMotion.shipId.find(who.shipId);
+      out += Math.sign(to - from) * 0.15;
+      const at = pose(out),
+        c = Math.cos(HOST.heading),
+        s = Math.sin(HOST.heading);
+      Object.assign(row, {
+        x: HOST.x + at.x * c - at.y * s,
+        y: HOST.y + at.x * s + at.y * c,
+        heading: at.heading + HOST.heading,
+      });
+      step(i);
+      if (f.claim(who)?.phase === "clamping") return;
+    }
+  };
+
+  it.each([
+    ["H1", LARGE],
+    ["H2", SMALL],
+  ] as const)(
+    "opens at %s for a ship that comes and shuts behind it; nobody falls in or gets stuck",
+    (id, kind) => {
+      const h = hangar(id, kind),
+        { f, step } = h,
+        { x, y, heading } = poseAt(id, 0, kind),
+        out = h.berth.normal,
+        pose = (m: number) => ({
+          x: x + out[0] * m,
+          y: y + out[1] * m,
+          heading,
+        }),
+        who = f.install(1, pose(60), kind),
+        walls = () => {
+          const place = stationPlace(h.ctx(), h.people()[0]!)!;
+          return stationFrame(h.ctx(), place).segments.filter(({ id }) =>
+            id.startsWith("channel:"),
+          ).length;
+        };
+      f.ask(who, id);
+      step(0);
+      expect(walls()).toBe(0);
+      fly(h, who, pose, 60, 0);
+      expect(f.claim(who).phase).toBe("clamping");
+      for (let i = 0; i < 400; i++) step(i);
+      expect(f.claim(who)).toMatchObject({ phase: "docked", collarOut: true });
+      expect(walls()).toBeGreaterThan(4);
+      const thing = f.db.inventoryContainer.id.find("dropped");
+      expect(
+        Math.hypot(thing.localX - h.dropped.x, thing.localY - h.dropped.y),
+      ).toBeGreaterThan(3);
+
+      // The pilot leaves the ship over its bridge and comes back.
+      const { entryId } = f.claim(who),
+        entry = shipPrefabBinding(f.db, who.shipId)!.eva.entries.find(
+          (e) => e.id === entryId,
+        )!,
+        actor = () => f.db.character.id.find(who.id),
+        c = Math.cos(heading),
+        s = Math.sin(heading),
+        way = [
+          entry.normal[0] * c - entry.normal[1] * s,
+          entry.normal[0] * s + entry.normal[1] * c,
+        ];
+      f.db.constructionPilotSeat.characterId.delete(who.id);
+      Object.assign(actor(), {
+        localX: entry.inside[0],
+        localY: entry.inside[1],
+      });
+      const go = (sign: number, until: string) => {
+        for (let i = 0; i < 40; i++) {
+          const aboard = actor().shipId === who.shipId,
+            [dx, dy] = aboard ? entry.normal : way;
+          f.walk(who, sign * dx!, sign * dy!);
+          stepStationChannels(h.ctx(), STATION);
+          if (i > 25 && actor().shipId === until) return;
+        }
+        expect(actor().shipId).toBe(until);
+      };
+      go(1, STATION);
+      go(-1, who.shipId);
+      // Out of the doorway, to the seat.
+      Object.assign(actor(), {
+        localX: entry.inside[0] - 2 * entry.normal[0],
+        localY: entry.inside[1] - 2 * entry.normal[1],
+      });
+      f.db.constructionPilotSeat.insert({
+        characterId: who.id,
+        shipId: who.shipId,
+      });
+
+      // Who stands in the door of the ship is not shut in: the ship waits until they have left.
+      const door = shipToStation({ x, y, heading }, entry.hatch);
+      let left = false;
+      for (let i = 0; i < 200 && !left; i++) {
+        step(i);
+        for (const row of h.people())
+          if (Math.hypot(row.localX - door[0], row.localY - door[1]) < 4)
+            stepStationActor(
+              h.ctx(),
+              row,
+              { dx: way[0]!, dy: way[1]!, sprint: false },
+              0.05,
+            );
+        try {
+          f.leave(who);
+          left = true;
+        } catch (error) {
+          expect(String(error)).toContain("Someone is in the doorway");
+        }
+      }
+      expect(left).toBe(true);
+      for (let i = 0; i < 400 && f.claim(who).phase === "releasing"; i++)
+        step(i);
+      expect(f.claim(who).phase).toBe("departing");
+      fly(h, who, pose, 0, 70);
+      expect(walls()).toBe(0);
+      // At 3 m a second a step is 0.15 m; who stands between hull and wall goes back one cover.
+      expect(h.farthest()).toBeLessThan(1.05);
+    },
+    30000,
+  );
+
+  it("stays shut for a ship of the old depth", () => {
+    look.deep = false;
+    const h = hangar("H2"),
+      { x, y, heading } = poseAt("H2", 0),
+      pose = (m: number) => ({ x: x - m, y, heading }),
+      who = h.f.install(1, pose(5));
+    h.f.ask(who, "H2");
+    for (let i = 0; i < 200; i++) {
+      h.f.run(0.05);
+      stepStationChannels(h.ctx(), STATION);
+    }
+    expect(h.f.claim(who).phase).toBe("docked");
+    expect(h.farthest()).toBe(0);
+    expect(h.f.db.inventoryContainer.id.find("dropped").localX).toBe(
+      h.dropped.x,
+    );
   });
 });

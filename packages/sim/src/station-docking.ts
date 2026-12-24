@@ -10,6 +10,7 @@ import {
   type StationBerth,
   type StationPlan,
   type StationPoint,
+  type StationRect,
 } from "@sidereal/content/station-plan";
 import { segmentDistance } from "./cargo-carrier-collision";
 import type { EvaEntry, EvaShipModel } from "./eva";
@@ -47,6 +48,10 @@ export const STATION_DOCKING = {
   /** Clear space around a ship in a bay: to the side walls and to the two ends (m). */
   baySideM: 1,
   bayEndM: 2,
+  /** In a narrow bay the ship stands nearer to the wall without hatches: people need this much beside a
+   * hatch, and on the other side the lower hull just clears the wall (m). */
+  bayWayM: 1.6,
+  bayLeastM: 0.78,
   /** A ship at a cargo bay waits this far from the mouth, measured at its widest part (m). */
   cargoGapM: 5,
   /** The clamps hold the ship still, then the collar needs this long to extend or retract (s). */
@@ -394,6 +399,21 @@ function fitCargo(
   };
 }
 
+/** The floor of a bay that a ship can use: an airlock inside the room takes its side wall away. */
+export function bayFloor(plan: StationPlan, berth: StationBerth): StationRect {
+  const room = plan.rooms.find(({ id }) => id === berth.room)!;
+  const rect: StationRect = [...room.rect];
+  for (const door of plan.doors) {
+    if (!door.chamber || door.b !== room.id) continue;
+    const i = door.axis === "x" ? 1 : 0,
+      high = door.at[i]! > (room.rect[i]! + room.rect[i + 2]!) / 2;
+    if (Math.abs(berth.normal[i]!) > 0.5) continue;
+    if (high) rect[i + 2] = Math.min(rect[i + 2]!, door.at[i]! - door.chamber);
+    else rect[i] = Math.max(rect[i]!, door.at[i]! + door.chamber);
+  }
+  return rect;
+}
+
 function fitBay(
   plan: StationPlan,
   berth: StationBerth,
@@ -407,8 +427,15 @@ function fitBay(
   const [x0, y0, x1, y1] = room.rect,
     n = berth.normal;
   const sideways = Math.abs(n[0]) > 0.5;
-  const depth = sideways ? x1 - x0 : y1 - y0,
-    width = sideways ? y1 - y0 : x1 - x0;
+  const depth = sideways ? x1 - x0 : y1 - y0;
+  const alongWing: StationPoint = [n[1], -n[0]];
+  const along = (x: number, y: number) =>
+    dot([x - berth.at[0], y - berth.at[1]], alongWing);
+  const [fx0, fy0, fx1, fy1] = bayFloor(plan, berth);
+  const [lo, hi] = [along(fx0, fy0), along(fx1, fy1)].sort((a, b) => a - b) as [
+    number,
+    number,
+  ];
   // Nose first: forward points into the station.
   const heading = wrapAngle(Math.atan2(f.out[0], -f.out[1]));
   let aLo = Infinity,
@@ -422,12 +449,32 @@ function fitBay(
     oLo = Math.min(oLo, dot(q, f.out));
     oHi = Math.max(oHi, dot(q, f.out));
   }
-  if (aHi - aLo > width - 2 * D.baySideM || oHi - oLo > depth - 2 * D.bayEndM)
+  if (aHi - aLo > hi - lo - 2 * D.baySideM || oHi - oLo > depth - 2 * D.bayEndM)
     return { ok: false, code: "no-room" };
-  // The middle of the hull stands on the middle of the floor.
-  const mid: StationPoint = [(x0 + x1) / 2, (y0 + y1) / 2];
-  const alongWing: StationPoint = [n[1], -n[0]];
-  const offset = dot([mid[0] - berth.at[0], mid[1] - berth.at[1]], alongWing);
+  // The middle of the hull stands on the middle of the room, if people can get to its hatches there.
+  const half = (aHi - aLo) / 2,
+    middle = (along(x0, y0) + along(x1, y1)) / 2;
+  const sides = ship.airlocks.map(({ normal }) =>
+      dot(rotate(normal, heading), f.along),
+    ),
+    // People come out of an airlock of the room as well.
+    way = (wall: number, side: 1 | -1) =>
+      wall !==
+        along(
+          side * alongWing[0] > 0 ? x1 : x0,
+          side * alongWing[1] > 0 ? y1 : y0,
+        ) || sides.some((s) => s * side > 0.5)
+        ? D.bayWayM
+        : D.bayLeastM;
+  const least = lo + half + way(lo, -1),
+    most = hi - half - way(hi, 1);
+  const spare = hi - lo - 2 * (half + D.bayLeastM);
+  const offset =
+    least <= most
+      ? Math.min(most, Math.max(least, middle))
+      : way(lo, -1) === way(hi, 1)
+        ? (lo + hi) / 2
+        : lo + half + D.bayLeastM + (way(lo, -1) > way(hi, 1) ? spare : 0);
   const spot = from(f, offset - (aLo + aHi) / 2, -depth / 2 - (oLo + oHi) / 2);
   return {
     ok: true,

@@ -119,8 +119,9 @@ describe("which berth fits", () => {
       for (const [x, y] of hullAt(ship, fit)) {
         expect(x).toBeGreaterThanOrEqual(x0 + 2 - 1e-6);
         expect(x).toBeLessThanOrEqual(x1 - 2 + 1e-6);
-        expect(y).toBeGreaterThanOrEqual(y0 + 1 - 1e-6);
-        expect(y).toBeLessThanOrEqual(y1 - 1 + 1e-6);
+        const side = STATION_DOCKING.bayLeastM - 1e-6;
+        expect(y).toBeGreaterThanOrEqual(y0 + side);
+        expect(y).toBeLessThanOrEqual(y1 - side);
       }
       const nose = rotate([0, 1], fit.pose.heading),
         n = berthOf(berth).normal;

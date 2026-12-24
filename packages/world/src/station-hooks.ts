@@ -16,6 +16,7 @@ import { leaveLaw, stepStationLaw } from "./law";
 import { leaveWatch, stepStationWatch } from "./station-watch";
 import { leaveReactions, stepReactions } from "./rules/reactions";
 import { stepStationWaysFor } from "./station-ways";
+import { stepStationChannels } from "./station-channels";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 
 /** Once per world step for each station with people on it, before they walk:
@@ -27,6 +28,7 @@ export function beforeStationWalk(ctx: Context, stationId: string) {
   stepReactions(ctx, stationId);
   stepStationLaw(ctx, stationId);
   stepStationWaysFor(ctx, stationId);
+  stepStationChannels(ctx, stationId);
 }
 
 /** Just before a visit ends, while the character still stands on the station:
