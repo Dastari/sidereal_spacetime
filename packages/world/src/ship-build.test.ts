@@ -1,6 +1,8 @@
 import { beforeAll, expect, it } from "vitest";
 import * as worldModule from "./index";
 import { WREN_PLAN } from "@sidereal/content/prefabs";
+import { SHIP_MATERIALS_REVISION } from "@sidereal/content/ship-materials";
+import { shipPart } from "@sidereal/content/ship-part-items";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
@@ -269,9 +271,15 @@ it("changes the ship in one step and keeps all that stays", () => {
   expect(shipFeatureQualified("docking", now, db())).toBe(true);
   const [built] = [...db().shipBuild.by_ship.filter(S)];
   expect(built).toMatchObject({ characterId: me, credits: 0n });
-  const back = Object.entries<number>(JSON.parse(built.goods).back);
+  const back = [...db().stationFreight.by_character.filter(me)];
   expect(back).not.toEqual([]);
-  for (const [id, quantity] of back) expect(waiting(id), id).toBe(quantity);
+  // The record names finished parts only, never what a piece is made of.
+  expect(built.materialsRevision).toBe(SHIP_MATERIALS_REVISION);
+  for (const { definitionId } of back)
+    if (!shipPart(definitionId))
+      expect(JSON.stringify([built.parts, built.commands])).not.toContain(
+        definitionId,
+      );
   // The same order once more does nothing.
   const after = state();
   change(order as VesselCommand[], {

@@ -18,8 +18,11 @@ export const shipBuild = table(
     operationId: t.string(),
     /** What was done to the ship: JSON of `VesselCommand[]`, with the ids that the pieces got. */
     commands: t.string(),
-    /** JSON {own, bought, back}: goods of the player, goods of the shops, goods given back. */
-    goods: t.string(),
+    /** JSON {own, bought, back}: finished parts of the player, of the shops, and given back. */
+    parts: t.string(),
+    /** `SHIP_MATERIALS_REVISION` then. What the pieces were made of follows from it and `commands`;
+     * no material is named here, so that the table of materials can change. */
+    materialsRevision: t.u32(),
     credits: t.u64(),
     createdMicros: t.i64(),
   },

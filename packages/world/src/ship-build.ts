@@ -15,7 +15,10 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import { CREDITS } from "@sidereal/content/currencies";
-import { SHIP_MATERIAL_PRICE } from "@sidereal/content/ship-materials";
+import {
+  SHIP_MATERIAL_PRICE,
+  SHIP_MATERIALS_REVISION,
+} from "@sidereal/content/ship-materials";
 import { shipPart } from "@sidereal/content/ship-part-items";
 import {
   prefabOrigin,
@@ -591,6 +594,9 @@ function settleGuns(
   }
 }
 
+const onlyParts = (goods: Readonly<Record<string, number>>) =>
+  Object.fromEntries(Object.entries(goods).filter(([id]) => shipPart(id)));
+
 export interface ChangeShipArgs {
   shipId: string;
   expectedInstanceRevision: bigint;
@@ -688,15 +694,14 @@ export function changeShip(ctx: Context, args: ChangeShipArgs) {
     characterId: actor.id,
     operationId,
     commands: JSON.stringify(commands),
-    goods: JSON.stringify({
-      own: quote.own,
-      bought: quote.bought.map((b) => [
-        b.shelf?.shop.id ?? "",
-        b.definitionId,
-        b.quantity,
-      ]),
-      back: quote.back,
+    parts: JSON.stringify({
+      own: onlyParts(quote.own),
+      bought: quote.bought
+        .filter(({ definitionId }) => shipPart(definitionId))
+        .map((b) => [b.shelf?.shop.id ?? "", b.definitionId, b.quantity]),
+      back: onlyParts(quote.back),
     }),
+    materialsRevision: SHIP_MATERIALS_REVISION,
     credits,
     createdMicros: ctx.timestamp.microsSinceUnixEpoch,
   });
