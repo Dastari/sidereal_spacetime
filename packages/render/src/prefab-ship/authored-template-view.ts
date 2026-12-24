@@ -7,7 +7,7 @@ import {
 } from "../structure/switch";
 import { partLooks } from "./part-looks";
 import { shipBatchesEnabled, tintShipPaint } from "./ship-palette";
-import { structuralDetail } from "./structural-detail";
+import { structuralDetail, type StructuralFaceMode } from "./structural-detail";
 import { routePaint } from "./orbital-route-paint";
 import {
   applyOrbitalPortals,
@@ -495,6 +495,26 @@ export async function buildAuthoredTemplateView(
           },
         );
         const byObject = new Map(plan.instances.map((r) => [r.object, r]));
+        // Track which `:base` hull plates sit directly beneath a solid non-grate
+        // floor or permanent roof, and which volumes have walkable deck interiors,
+        // so sealed internal faces can be dropped without affecting any view (#626).
+        const solidFloors = new Set(
+          plan.instances
+            .filter(
+              (r) => r.object.endsWith(":floor") && !r.piece.includes("grate"),
+            )
+            .map((r) => r.object.slice(0, -":floor".length)),
+        );
+        const permanentRoofs = new Set(
+          plan.instances
+            .filter((r) => r.object.endsWith(":roof") && r.view === "both")
+            .map((r) => r.object.slice(0, -":roof".length)),
+        );
+        const inhabitedVolumes = new Set(
+          plan.instances
+            .filter((r) => r.view === "deck" && r.role === "floor")
+            .map((r) => r.region.split(":")[0]),
+        );
         loaded = await loadAuthoredStudy(
           scene,
           required,
@@ -538,13 +558,49 @@ export async function buildAuthoredTemplateView(
                 structure && !modifier?.verticalProfile
                   ? cuttingPlanes(source.get(row.piece)!, row.matrix, planes)
                   : planes;
+              // Diagonal corner-miter planes on straight hull walls meet the
+              // adjacent wall and corner column face-to-face, so internal hidden
+              // triangles stay sealed; only non-miter cuts keep internal faces.
+              const exposesInterior =
+                cuts.length > 0 &&
+                !(
+                  row.piece.startsWith("hull.straight.") &&
+                  !modifier?.verticalProfile &&
+                  cuts.every(
+                    (p) =>
+                      Math.abs(p[2]) < 1e-6 &&
+                      Math.abs(p[0]) > 1e-6 &&
+                      Math.abs(p[1]) > 1e-6,
+                  )
+                );
+              let faceMode: StructuralFaceMode = "all";
+              if (structure) {
+                if (
+                  row.piece.startsWith("hull.straight.") &&
+                  modifier &&
+                  (modifier.view === "flight" ||
+                    !inhabitedVolumes.has(modifier.region.split(":")[0]))
+                ) {
+                  faceMode = "hull-exterior";
+                } else if (row.object.endsWith(":base")) {
+                  const prefix = row.object.slice(0, -":base".length);
+                  if (solidFloors.has(prefix) || permanentRoofs.has(prefix))
+                    faceMode = "base-underside";
+                } else if (
+                  row.object.endsWith(":floor") &&
+                  row.piece === "floor.square.plate"
+                ) {
+                  faceMode = "floor-top";
+                }
+              }
               if (structure)
                 geometry = structuralDetail(
                   scene,
                   row.piece,
                   materialName,
                   geometry,
-                  cuts.length > 0,
+                  exposesInterior,
+                  faceMode,
                 );
               const plinth =
                 row.object.startsWith("mount:") &&

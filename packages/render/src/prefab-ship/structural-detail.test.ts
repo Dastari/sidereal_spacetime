@@ -8,6 +8,9 @@ import { cuttingPlanes } from "./authored-template-geometry";
 import { rayIndex, raysToward } from "../../../../scripts/triangle-rays";
 import {
   configureStructuralDetail,
+  dropCoveredBaseTop,
+  dropFloorUnderside,
+  dropHullInterior,
   STRUCTURAL_PIECES,
   structuralDetail,
 } from "./structural-detail";
@@ -161,4 +164,90 @@ it("knows a clip plane at the end of a tile from one that cuts it", () => {
     mitre,
     shorter,
   ]);
+});
+
+it("drops sealed hull cabin lining, covered base deck ribs, and floor undersides without touching visible faces", async () => {
+  const engine = new NullEngine();
+  try {
+    const scene = new Scene(engine);
+    configureStructuralDetail(scene);
+    // 1. Straight hull exterior-only removes interior cabin lining (Z >= 0.05) and keeps exterior armor (Z < 0).
+    const hull = await LoadAssetContainerAsync(
+      Uint8Array.from(readFileSync(new URL("hull.straight.c.glb", kit))),
+      scene,
+      { pluginExtension: ".glb" },
+    );
+    let fullTris = 0,
+      extTris = 0;
+    for (const mesh of hull.meshes) {
+      if (!mesh.getTotalVertices()) continue;
+      const name = mesh.material!.name;
+      const source: AuthoredPrimitive = {
+        positions: Array.from(mesh.getVerticesData("position")!),
+        normals: Array.from(mesh.getVerticesData("normal")!),
+        indices: Array.from(mesh.getIndices()!),
+      };
+      const all = structuralDetail(scene, "hull.straight.c", name, source);
+      const ext = structuralDetail(
+        scene,
+        "hull.straight.c",
+        name,
+        source,
+        false,
+        "hull-exterior",
+      );
+      fullTris += all.indices.length / 3;
+      extTris += ext.indices.length / 3;
+      if (name === "scr_blue@mid") expect(ext.indices.length).toBe(0);
+      expect(dropHullInterior(ext)).toBe(ext);
+    }
+    expect(fullTris - extTris).toBeGreaterThan(600);
+    hull.dispose();
+
+    // 2. Covered :base keeps underside belly and outer slab rim, drops top ribs/trim; :floor drops underside only.
+    const floor = await LoadAssetContainerAsync(
+      Uint8Array.from(readFileSync(new URL("floor.square.plate.glb", kit))),
+      scene,
+      { pluginExtension: ".glb" },
+    );
+    let baseKept = 0,
+      floorDropped = 0;
+    for (const mesh of floor.meshes) {
+      if (!mesh.getTotalVertices()) continue;
+      const name = mesh.material!.name;
+      const source: AuthoredPrimitive = {
+        positions: Array.from(mesh.getVerticesData("position")!),
+        normals: Array.from(mesh.getVerticesData("normal")!),
+        indices: Array.from(mesh.getIndices()!),
+      };
+      const all = structuralDetail(scene, "floor.square.plate", name, source);
+      const base = structuralDetail(
+        scene,
+        "floor.square.plate",
+        name,
+        source,
+        false,
+        "base-underside",
+      );
+      const top = structuralDetail(
+        scene,
+        "floor.square.plate",
+        name,
+        source,
+        false,
+        "floor-top",
+      );
+      baseKept += base.indices.length / 3;
+      floorDropped += (all.indices.length - top.indices.length) / 3;
+      if (name === "trim" || name === "deck")
+        expect(base.indices.length).toBe(0);
+      expect(dropCoveredBaseTop("floor.square.plate", base)).toBe(base);
+      expect(dropFloorUnderside(top)).toBe(top);
+    }
+    expect(baseKept).toBe(10);
+    expect(floorDropped).toBe(2);
+    floor.dispose();
+  } finally {
+    engine.dispose();
+  }
 });
