@@ -1388,6 +1388,11 @@ describe("a gate with a picture (#248)", () => {
     f.db.evaBody.insert(crew);
     f.until("cancelled");
     expect(f.db.shipWorldMotion.shipId.find("ship-1").y).toBe(2000);
+    // Another ship between this one and the light.
+    f.until("standby");
+    f.db.evaBody.characterId.delete(crew.characterId);
+    f.move("ship-2", { x: 1000, y: 2040 });
+    expect(() => f.ask()).toThrow("in front of the light");
   });
 
   it("shows its other half in another system, but not which ship is on its way", () => {
