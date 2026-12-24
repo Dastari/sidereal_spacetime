@@ -1007,7 +1007,58 @@ function tileBounds(volume: PrefabVolume): VolumeGeometry["bounds"] {
   return [minX, minY, maxX, maxY];
 }
 
+/**
+ * What one run over an unchanging document has already derived. Mount, button and fixture rules
+ * each ask for the same outlines, cells and interior; on a ship with a long outline that was most
+ * of the check. The memory lives only while `whileUnchanged` runs, because editors change their
+ * documents between calls. Everything it hands out is shared: read it, never write to it.
+ */
+interface DerivedOnce {
+  doc: ShipPrefabDocumentV1;
+  volumes: Map<PrefabVolume, VolumeGeometry>;
+  decks: Map<number, VolumeGeometry | null>;
+  interiors: Map<
+    PrefabComponentCatalog | undefined,
+    Map<number, DerivedInterior>
+  >;
+  cells: Map<Outline, [number, number][]>;
+  roomCells: Map<Outline, Map<PrefabRoom, [number, number][]>>;
+}
+let derivedOnce: DerivedOnce | null = null;
+
+/** Run synchronous `work` that only reads `doc`, deriving each part of it at most once. */
+function whileUnchanged<T>(doc: ShipPrefabDocumentV1, work: () => T): T {
+  if (derivedOnce?.doc === doc) return work();
+  const outer = derivedOnce;
+  derivedOnce = {
+    doc,
+    volumes: new Map(),
+    decks: new Map(),
+    interiors: new Map(),
+    cells: new Map(),
+    roomCells: new Map(),
+  };
+  try {
+    return work();
+  } finally {
+    derivedOnce = outer;
+  }
+}
+
+function once<K, V>(known: Map<K, V> | undefined, key: K, derive: () => V): V {
+  if (!known) return derive();
+  if (!known.has(key)) known.set(key, derive());
+  return known.get(key)!;
+}
+
+const outlineFullCells = (outline: Outline) =>
+  once(derivedOnce?.cells, outline, () => fullCells(outline));
+
 export function volumeGeometry(volume: PrefabVolume): VolumeGeometry {
+  return once(derivedOnce?.volumes, volume, () => deriveVolume(volume));
+}
+
+function deriveVolume(volume: PrefabVolume): VolumeGeometry {
   const u = unionTiles(volume.tiles);
   const outline = u.outers.length
     ? { outer: u.outers[0], holes: u.holes }
@@ -1682,6 +1733,12 @@ export function roomCells(
   room: PrefabRoom,
   outline: Outline,
 ): [number, number][] {
+  const known =
+    derivedOnce && once(derivedOnce.roomCells, outline, () => new Map());
+  return once(known ?? undefined, room, () => findRoomCells(room, outline));
+}
+
+function findRoomCells(room: PrefabRoom, outline: Outline): [number, number][] {
   const out: [number, number][] = [];
   const [x0, y0, x1, y1] = room.rect;
   for (let x = x0; x < x1; x++)
@@ -1703,6 +1760,17 @@ export function deckVolume(
   doc: ShipPrefabDocumentV1,
   deck = 0,
 ): VolumeGeometry | null {
+  return once(
+    derivedOnce?.doc === doc ? derivedOnce.decks : undefined,
+    deck,
+    () => findDeckVolume(doc, deck),
+  );
+}
+
+function findDeckVolume(
+  doc: ShipPrefabDocumentV1,
+  deck: number,
+): VolumeGeometry | null {
   const g = doc.volumes
     .filter(
       (v) =>
@@ -1717,6 +1785,18 @@ export function deckVolume(
 export function deriveInterior(
   doc: ShipPrefabDocumentV1,
   deck = 0,
+  catalog?: PrefabComponentCatalog,
+): DerivedInterior {
+  const known =
+    derivedOnce?.doc === doc
+      ? once(derivedOnce.interiors, catalog, () => new Map())
+      : undefined;
+  return once(known, deck, () => workOutInterior(doc, deck, catalog));
+}
+
+function workOutInterior(
+  doc: ShipPrefabDocumentV1,
+  deck: number,
   catalog?: PrefabComponentCatalog,
 ): DerivedInterior {
   if (isWayfarerGameplay(doc)) {
@@ -1747,7 +1827,7 @@ export function deriveInterior(
   const outline = vg.outline;
   const rooms = doc.rooms.filter((r) => r.deck === deck);
   const cellRoom = new Map<string, PrefabRoom>();
-  const full = new Set(fullCells(outline).map(([x, y]) => `${x},${y}`));
+  const full = new Set(outlineFullCells(outline).map(([x, y]) => `${x},${y}`));
   const floors: DerivedFloor[] = [];
   for (const room of rooms)
     for (const [x, y] of roomCells(room, outline)) {
@@ -2500,7 +2580,7 @@ export function validateMount(
         for (const [x, y] of roomCells(room, deck.outline))
           if (!cellRoom.has(`${x},${y}`)) cellRoom.set(`${x},${y}`, room.id);
       const full = new Set(
-        fullCells(deck.outline).map(([x, y]) => `${x},${y}`),
+        outlineFullCells(deck.outline).map(([x, y]) => `${x},${y}`),
       );
       const rooms = new Set<string>();
       let outside = false;
@@ -2682,6 +2762,14 @@ export function validateShipPrefab(
   catalog: PrefabComponentCatalog,
   options?: ValidateShipPrefabOptions,
 ): PrefabIssue[] {
+  return whileUnchanged(doc, () => checkShipPrefab(doc, catalog, options));
+}
+
+function checkShipPrefab(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  options?: ValidateShipPrefabOptions,
+): PrefabIssue[] {
   if (isWayfarerGameplay(doc)) {
     if (doc.rooms.some((r) => r.dressingSeed !== undefined)) {
       return [
@@ -2826,7 +2914,7 @@ export function validateShipPrefab(
     if (dv?.outline) {
       deckCellSets.set(
         d.index,
-        new Set(fullCells(dv.outline).map(([x, y]) => `${x},${y}`)),
+        new Set(outlineFullCells(dv.outline).map(([x, y]) => `${x},${y}`)),
       );
     }
     if (d.index > 0) {
