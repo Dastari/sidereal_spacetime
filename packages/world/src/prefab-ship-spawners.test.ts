@@ -33,6 +33,7 @@ import { flightDefinitionCatalogHash } from "@sidereal/sim/flight-definition";
 import { prefabShipSpawner, prefabShipSpawners } from "./ship-assign";
 import { FED_WREN_PIN, REGISTERED_PREFAB_PINS } from "./prefab-ship-spawners";
 import {
+  AU_LUMEN_PIN,
   FED_SENTINEL_PIN,
   FED_SHUTTLE_PIN,
   FED_WAYFARER_PIN,
@@ -162,7 +163,7 @@ test("Sentinel can black-start, feed and cool all four guns from real modules", 
   }
 });
 
-test.each([RJ_MARAUDER_PIN, FED_BASTION_PIN, FED_SHUTTLE_PIN])(
+test.each([RJ_MARAUDER_PIN, FED_BASTION_PIN, AU_LUMEN_PIN, FED_SHUTTLE_PIN])(
   "operator-issued $prefabId has a pinned flight definition and blueprint",
   HEAVY,
   (pin) => {
@@ -238,6 +239,7 @@ test(
       ...FEDERATION_FLEET_PINS.map((p) => p.prefabId),
       "rj.m.marauder",
       "fed.l.bastion",
+      "au.s.lumen-plan",
       "fed.s.shuttle-plan",
     ]);
     const nonLegacy = prefabShipSpawners().filter((s) => !s.legacy);
@@ -248,6 +250,7 @@ test(
       ...FEDERATION_FLEET_PINS.map((p) => p.prefabId),
       "rj.m.marauder",
       "fed.l.bastion",
+      "au.s.lumen-plan",
       "fed.s.shuttle-plan",
     ]);
     expect(prefabShipSpawner("fed.s.wren")).toMatchObject({

@@ -1,11 +1,10 @@
 /**
  * Live state of station shops (#490, #244). What a shop carries and asks is
- * content (`@sidereal/content/station-shops`); a row exists only where the live
- * state differs from it. All base tables are private.
+ * content (`@sidereal/content/station-shops`). All base tables are private.
  */
 import { table, t } from "spacetimedb/server";
 
-/** Goods that are not at a full shelf. */
+/** What is on each shelf of the shops (#997). */
 export const stationShopStock = table(
   {
     name: "station_shop_stock",
@@ -22,7 +21,7 @@ export const stationShopStock = table(
     definitionId: t.string(),
     quality: t.string(),
     quantity: t.u32(),
-    /** When the next delivery started counting. */
+    /** Basics: since when the station fills up its reserve. */
     sinceMicros: t.i64(),
   },
 );
@@ -87,7 +86,27 @@ export const visibleShopShelfProjection = t.row("VisibleShopShelf", {
   quantity: t.u32(),
   sinceMicros: t.i64(),
 });
-/** What a shop here would pay for something the player carries. */
+/** The purse of the shops here. */
+export const visibleStationPurseProjection = t.row("ShopPurse", {
+  stationId: t.string().primaryKey(),
+  credits: t.u64(),
+  sinceMicros: t.i64(),
+});
+/** The next visit of a ship that brings goods. */
+export const visibleStationDeliveryProjection = t.row(
+  "VisibleStationDelivery",
+  {
+    id: t.string().primaryKey(),
+    stationId: t.string(),
+    route: t.string(),
+    arrivesMicros: t.i64(),
+    loaded: t.bool(),
+    /** JSON list of [shopId, definitionId, quality, count], only for the shops in this room. */
+    goods: t.string(),
+  },
+);
+/** What something the player carries is worth to a shop. It pays a share of that, by what is on its
+ * shelf; the browser works that out by the same rule. */
 export const ownResaleOfferProjection = t.row("OwnResaleOffer", {
   itemId: t.string().primaryKey(),
   credits: t.u64(),

@@ -284,6 +284,30 @@ export const FED_BASTION_PIN: PinnedPrefabShip = {
 };
 
 /**
+ * The new Lumen, only issued by an operator (#509, #886). A change of the plan needs a new
+ * `revision` there and a new pin here; this one then moves to `PREFAB_UPGRADE_SOURCES`, with the old
+ * plan in `fixtures/`, so that ships already issued keep theirs until an explicit upgrade.
+ */
+export const AU_LUMEN_PIN: PinnedPrefabShip = {
+  prefabId: "au.s.lumen-plan",
+  catalogRevision: "ship-components-v1@4",
+  blueprintSha256:
+    "44a009486aa24b7eac95c3c61c900f9990e6404e864f160a6ecd6f68015a984b",
+  flightDefinitionSha256:
+    "d5daa8e0fe1fa22188000d793ded9b3277a670c8100e7aa1514432bae96927f3",
+  description: "Lumen (Aurelian scout, size S, plan r1)",
+  // The locker beside the airlock. The one in the cabin stays empty.
+  issueStock: [
+    {
+      socketKey: "entry/shipyard.equipment.wall-locker",
+      containerName: "EVA suit locker",
+      kit: "eva-suit",
+    },
+  ],
+  issueEmptyStorage: true,
+};
+
+/**
  * The shuttle (#948), only issued by an operator: no price, no shop, no starter. A change of the
  * plan needs a new `revision` there and a new pin here; this one then moves to
  * `PREFAB_UPGRADE_SOURCES`, with the old plan in `fixtures/`.
@@ -369,6 +393,7 @@ export const REGISTERED_PREFAB_PINS: readonly PinnedPrefabShip[] = [
   ...FEDERATION_FLEET_PINS,
   RJ_MARAUDER_PIN,
   FED_BASTION_PIN,
+  AU_LUMEN_PIN,
   FED_SHUTTLE_PIN,
 ];
 

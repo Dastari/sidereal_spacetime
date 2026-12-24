@@ -18,6 +18,7 @@ import {
   loadGunKitPiece,
   turretFor,
   type GunKitNode,
+  type GunNode,
   type GunState,
 } from "../gun-kit";
 import { setMeshRole } from "../mesh-roles";
@@ -75,7 +76,7 @@ export function createStationGuns(
     mount?: string;
     /** Hidden with the roof while the player is inside. */
     onRoof: boolean;
-    nodes: Readonly<Record<GunKitNode, TransformNode>>;
+    nodes: Readonly<Record<GunNode, TransformNode>>;
     turn: number;
     to: number;
     shotAt: number;
@@ -165,7 +166,8 @@ export function createStationGuns(
           lit.set(key, source);
         }
         const copy = source.createInstance(`station-gun:${gun.id}:${key}`);
-        copy.parent = gun.nodes[node];
+        // Side guns have more nodes; they stand on no ring of a station.
+        copy.parent = gun.nodes[node as GunNode];
         copy.isPickable = false;
         setMeshRole(copy, "environment");
         out.push(copy);

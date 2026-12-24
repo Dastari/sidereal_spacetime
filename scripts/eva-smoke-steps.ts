@@ -13,7 +13,10 @@ import {
   pointVelocity,
   prefabEvaModel,
 } from "../packages/sim/src/eva";
-import { shipLogicModel } from "../packages/sim/src/ship-logic-model";
+import {
+  inDoorway,
+  shipLogicModel,
+} from "../packages/sim/src/ship-logic-model";
 import { insidePolygon } from "../packages/content/src/construction-grammar";
 import type {
   PrefabComponentCatalog,
@@ -352,6 +355,12 @@ export async function evaSmoke(
   ))
     await walkNative(s, x, y);
   await press("personnel-inside");
+  // In a small lock the button is beside the hatch: the hatch shuts once nobody stands in it.
+  const outer = logic.doors.find((d) => d.doorId === lock.id)!;
+  if (inDoorway(outer, [actor().localX, actor().localY])) {
+    const [x, y] = plus(lock.hatch, lock.normal, -1);
+    await walkNative(s, x, y);
+  }
   await wait(
     () => device("personnel-controller")?.state === "pressurised",
     "pressurised",

@@ -1,3 +1,4 @@
+import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import { shownThrottles } from "./shown-figures";
 import {
   activeCharacterFor,
@@ -94,7 +95,8 @@ export interface FlightViewContext {
         }
       >;
     };
-  } & GameShipAccessDatabase;
+  } & GameShipAccessDatabase &
+    SwitchReadDatabase;
 }
 export type AcceptedFlightContext = {
   sender: Identity;
@@ -285,15 +287,41 @@ export function ownAuthoredFlightFittings(ctx: FlightViewContext) {
     }),
   );
 }
+type SwitchReadDatabase = {
+  shipDeviceSwitch: {
+    by_ship: {
+      filter(shipId: string): Iterable<{ deviceId: string; enabled: boolean }>;
+    };
+  };
+  shipPowerDevice: {
+    id: { find(id: string): { mountId: string } | null | undefined };
+  };
+};
+/** Mounts of this ship whose switch is off. */
+function switchedOffMounts(db: SwitchReadDatabase, shipId: string) {
+  const off = new Set<string>();
+  for (const { deviceId, enabled } of db.shipDeviceSwitch.by_ship.filter(
+    shipId,
+  )) {
+    const device = enabled ? undefined : db.shipPowerDevice.id.find(deviceId);
+    if (device) off.add(device.mountId.replace(/^mount:/, ""));
+  }
+  return off;
+}
+
+/** `powered` is false for a fitting without power and for an engine that is switched off. */
 export function ownAuthoredFlightPowerFittings(ctx: FlightViewContext) {
-  return acceptedOwnerFittings(ctx).map(
+  const rows = acceptedOwnerFittings(ctx);
+  if (!rows.length) return [];
+  const off = switchedOffMounts(ctx.db, rows[0].shipId);
+  return rows.map(
     ({ id, shipId, placedObjectId, sourceDeviceId, kind, powered }) => ({
       id,
       shipId,
       placedObjectId,
       sourceDeviceId,
       kind,
-      powered,
+      powered: powered && !off.has(prefabSourceMountId(sourceDeviceId) ?? ""),
     }),
   );
 }

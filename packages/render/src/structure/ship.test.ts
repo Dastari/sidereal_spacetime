@@ -4,7 +4,11 @@ import { Scene } from "@babylonjs/core/scene";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
-import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
+import {
+  PREFAB_SHIPS,
+  prefabById,
+  SHIP_PLANS,
+} from "@sidereal/content/prefabs";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import { shipWearsStructure } from "@sidereal/content/ship-structure-paint";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -56,10 +60,12 @@ const kinds = (meshes: readonly Mesh[]) =>
 
 describe("the switch for structure built from layers", () => {
   it("is on only for the ships the owner has said yes to", () => {
-    const scene = makeScene();
-    const worn = PREFAB_SHIPS.filter((doc) => usesShipStructure(scene, doc));
-    expect(worn.map((doc) => doc.id)).toEqual(["fed.s.wren-plan"]);
-    expect(worn.every((doc) => shipWearsStructure(doc.id))).toBe(true);
+    const scene = makeScene(),
+      yes = ["au.s.lumen", "au.s.lumen-plan", "fed.s.wren-plan"];
+    for (const doc of [...PREFAB_SHIPS, ...SHIP_PLANS]) {
+      expect(shipWearsStructure(doc.id), doc.id).toBe(yes.includes(doc.id));
+      expect(usesShipStructure(scene, doc), doc.id).toBe(yes.includes(doc.id));
+    }
   });
   it("can be turned on for one scene, but never for the authored Wayfarer", () => {
     const [on, off] = [makeScene(), makeScene()];

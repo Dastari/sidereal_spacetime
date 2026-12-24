@@ -10,13 +10,13 @@ import {
 } from "@sidereal/content/manufacturing";
 import { shipPart } from "@sidereal/content/ship-part-items";
 import {
-  SHOP_SELL_SHARE,
   STATION_SHOPS,
   basePrice,
   itemLevelOf,
   shopOffers,
 } from "@sidereal/content/station-shops";
-import { resalePrice, shopTakesBack } from "./station-shops";
+import { askPrice, payPrice } from "./station-economy";
+import { resaleWorth, shopTakesBack } from "./station-shops";
 
 const catalog = manufacturingCatalog();
 const definitions = new Map(INVENTORY_DEFINITIONS.map((d) => [d.id, d]));
@@ -36,15 +36,14 @@ function material(p: Product): number {
   );
   return (parts + recipe.energyKj / 1000) / recipe.output;
 }
-/** What the highest-paying shop gives for one, or nothing. */
+/** What a shop gives for one at the best moment, with none on its shelf, or nothing. */
 function buyBack(d: InventoryDefinition | undefined, quality = "common") {
   if (!d || !STATION_SHOPS.some((shop) => shopTakesBack(shop, d))) return 0;
-  return Number(
-    resalePrice(d, "shop", {
-      quality: quality as "common",
-      itemLevel: itemLevelOf(d.id) ?? 1,
-    }) ?? 0n,
-  );
+  const worth = resaleWorth(d, "shop", {
+    quality: quality as "common",
+    itemLevel: itemLevelOf(d.id) ?? 1,
+  });
+  return worth ? Number(payPrice(worth, { quantity: 0, full: 1 })) : 0;
 }
 /** The most credits one unit can bring: sold as it is, valued as material, or taken apart without
  * any loss, again and again. No real recycler returns this much, so it bounds every rule to come. */
@@ -101,7 +100,6 @@ it("sells nothing below 1.25 times its material", () => {
 });
 
 it("leaves no way to earn by buying, recycling and selling", () => {
-  expect(SHOP_SELL_SHARE).toBe(0.4);
   expect(offers.length).toBeGreaterThan(500);
   expect(new Set(offers.map((o) => o.offer.quality)).size).toBeGreaterThan(1);
   const earning: string[] = [];
@@ -109,13 +107,12 @@ it("leaves no way to earn by buying, recycling and selling", () => {
     const d = definitions.get(offer.definitionId)!;
     const p = productOf(d);
     const back = buyBack(d, offer.quality);
-    // Selling it back returns 40 %, whatever shop sells it and whatever shop takes it.
-    expect(back, d.id).toBeLessThanOrEqual(
-      Math.ceil(offer.price * SHOP_SELL_SHARE),
-    );
+    // The cheapest moment to buy, with shelves twice full, and the best one to sell.
+    const least = askPrice({ shop, offer }, 2 * offer.full);
+    expect(back / least, d.id).toBeLessThan(0.75);
     const most = Math.max(back, p ? takenApart(p) : 0);
-    if (most >= offer.price)
-      earning.push(`${shop.id} ${d.id}: pays ${offer.price}, gets ${most}`);
+    if (most >= least)
+      earning.push(`${shop.id} ${d.id}: pays ${least}, gets ${most}`);
   }
   expect(earning).toEqual([]);
 });
