@@ -38,6 +38,8 @@
     "./ship-part-items": "./src/ship-part-items.ts",
     "./npcs": "./src/npcs.ts",
     "./npc-remarks": "./src/npc-remarks.ts",
+    "./npc-talks": "./src/npc-talks.ts",
+    "./station-posts": "./src/station-posts.ts",
     "./station-shop-keepers": "./src/station-shop-keepers.ts",
     "./provisions": "./src/provisions.ts",
     "./contraband": "./src/contraband.ts",

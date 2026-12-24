@@ -435,6 +435,8 @@ export default function App({
   /** The canvas service panel opened from the system menu ("" when none). */
   const [servicePanel, setServicePanel] = useState("");
   /** What the player wears, for trying clothes on in a shop. */
+  /** For the thanks of whoever sold it (#877). */
+  const shopPurchase = useRef({ shopId: "", count: 0 });
   const shopLook = useRef({ look: {} as CrewAppearance, reducedMotion: false });
   /** On a hosted station: where the character stands, and what it opened. */
   const stationSpot = useRef<StationSpot | undefined>(undefined),
@@ -795,6 +797,10 @@ export default function App({
       if (shop)
         return openStationShopService(connection, shop.shopId, {
           definitionId: shop.definitionId,
+          bought: (shopId) => {
+            const { count } = shopPurchase.current;
+            shopPurchase.current = { shopId, count: count + 1 };
+          },
           close: closeServicePanel,
           talk: () => talk.behind(shop.shopId),
           invalidate,
@@ -4800,6 +4806,7 @@ export default function App({
             : undefined)),
       stations: stationRows.map((row) => ({ ...row, id: row.stationId })),
       shopStock: c && stationVisit ? shopStock(c) : undefined,
+      shopPurchase: shopPurchase.current,
       rackSlots:
         c && stationVisit ? [...c.db.visibleRackSlots.iter()] : undefined,
       stationGuide: stationWayLit,

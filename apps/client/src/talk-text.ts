@@ -65,7 +65,9 @@ function linkPart(
         },
       };
     case "person": {
-      const npc = npcProfile(id);
+      const npc = npcProfile(id),
+        shop =
+          npc?.at.shopId && stationShop(npc.at.shopId, npc.at.planId)?.name;
       return npc
         ? {
             label: label ?? npc.name,
@@ -76,14 +78,10 @@ function linkPart(
                 title: npc.name,
                 subtitle: npc.role,
                 text: NPC_MANNER_TEXT[npc.manner],
-                rows: [
-                  {
-                    label: "Works at",
-                    value: nameText(
-                      stationShop(npc.at.shopId, npc.at.planId)?.name ?? "",
-                    ),
-                  },
-                ],
+                // Guards, dock staff and visitors belong to no shop.
+                rows: shop
+                  ? [{ label: "Works at", value: nameText(shop) }]
+                  : [],
               },
             },
           }

@@ -219,6 +219,8 @@ interface ShopHost {
   /** Set while a talk with whoever serves here waits behind the goods. */
   talk?(): (() => void) | undefined;
   invalidate(): void;
+  /** The server took the order: something was bought here. */
+  bought?(shopId: string): void;
   now?(): number;
 }
 /** What the front of any counter shows, from the server's rows. */
@@ -502,8 +504,10 @@ export function openStationShopService(
       quality: ItemQuality,
     ) =>
       void order(
-        () =>
-          `Bought ${quantity > 1 ? `${quantity} × ` : ""}${nameOf(inventoryDefinition(definitionId))}${sentTo(definitionId)}`,
+        () => (
+          host.bought?.(shopId),
+          `Bought ${quantity > 1 ? `${quantity} × ` : ""}${nameOf(inventoryDefinition(definitionId))}${sentTo(definitionId)}`
+        ),
         () =>
           connection.reducers.buyShopItem({
             shopId,
