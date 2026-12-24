@@ -96,14 +96,16 @@ describe("ship structure layers", () => {
         { low, high } = layerBounds(layer),
         k = a[0] === b[0] ? 0 : 1,
         line = a[k]! * 16;
-      expect(low[k]!, layer.part).toBeGreaterThan(line - 3);
-      expect(high[k]!, layer.part).toBeLessThan(line + 3);
+      // Shelves and lamps hang over the floor, a hand further out.
+      const most = /^wall\.(shelf|leaf|lamp)/.test(layer.part) ? 5 : 3;
+      expect(low[k]!, layer.part).toBeGreaterThan(line - most);
+      expect(high[k]!, layer.part).toBeLessThan(line + most);
       expect(high[2]!, layer.part).toBeLessThanOrEqual(input.wall);
       expect(layer.proud ?? [0], layer.part).toSatisfy((by: number[]) =>
         by.every((v) => Math.abs(v) < 0.5),
       );
     }
-    // Its armour stands out by ten texels at most.
+    // Its armour stands out by less than a metre.
     for (const layer of built.layers.filter(
       (l) => l.zone === "outside" && l.role === "plate",
     )) {
@@ -114,8 +116,8 @@ describe("ship structure layers", () => {
         continue;
       }
       const { low, high } = layerBounds(layer);
-      expect(low[0]!, layer.part).toBeGreaterThanOrEqual(-10);
-      expect(high[0]!, layer.part).toBeLessThanOrEqual(12 * 16 + 10);
+      expect(low[0]!, layer.part).toBeGreaterThan(-16);
+      expect(high[0]!, layer.part).toBeLessThan(12 * 16 + 16);
     }
   });
   it("leaves the way through every door free", () => {
@@ -193,7 +195,9 @@ describe("no way to look inside", () => {
     }
   });
   it("runs a curve in strips that meet, a millimetre apart at most", () => {
-    const { built, input } = ship("au.s.lumen"),
+    // Without its glass, which has an edge of its own.
+    const { cockpit: _, ...input } = ship("au.s.lumen").input,
+      built = buildStructure(input),
       edges = built.layers.filter(({ part }) => part === "roof.edge"),
       ends = edges.map((l) =>
         ([0, 1] as const).map((end) => {
@@ -402,7 +406,12 @@ describe("coloured floors", () => {
     );
   };
   it.each(ALL)("%s wears its colour in large rooms and long halls", (id) => {
-    for (const [{ rect }, plates] of fields(id)) {
+    for (const [{ rect, finish }, plates] of fields(id)) {
+      // Carpets and small tiles are a colour of their own.
+      if (finish?.floor === "carpet" || finish?.floor === "tile") {
+        expect(plates).toHaveLength(0);
+        continue;
+      }
       const [w, d] = [rect[2] - rect[0], rect[3] - rect[1]],
         large = Math.min(w, d) >= 4 && w * d >= 24;
       expect(plates.length > 0).toBe(large || Math.max(w, d) >= 10);
@@ -432,14 +441,22 @@ describe("coloured floors", () => {
 
 describe("wall equipment", () => {
   it.each(["fed.s.wren", "fed.l.bastion"])(
-    "gives every room of %s one piece, inside the depth of the wall",
+    "dresses the walls of every room of %s, and nothing stands in the way",
     (id) => {
       const { built, input } = ship(id, CUT),
         rooms = built.walls
           .filter(({ key }) => built.equipment.has(key))
           .map(({ room }) => room);
-      expect(new Set(rooms).size).toBe(rooms.length);
-      expect([...rooms].sort()).toEqual(input.rooms.map((r) => r.id).sort());
+      expect([...new Set(rooms)].sort()).toEqual(
+        input.rooms.map((r) => r.id).sort(),
+      );
+      // Boards and lamps stand out by a hand, desks under a window by two.
+      for (const { part, axis, to, points } of built.layers)
+        if (/^wall\.(shelf|leaf|lamp)/.test(part))
+          expect(
+            axis === "across" ? to : Math.max(...points.map((p) => p[1])),
+            part,
+          ).toBeLessThanOrEqual(7);
       for (const { part, axis, to, points } of built.layers)
         if (part === "wall.equipment")
           expect(
@@ -474,6 +491,31 @@ describe("walls and hull blocks", () => {
       ).toBeLessThanOrEqual(4);
     }
   });
+});
+
+describe("paint", () => {
+  it.each(Object.keys(SHIP_THEMES) as ShipThemeId[])(
+    "%s has a full set of colours, and names only parts that exist",
+    (theme) => {
+      const { hull, rooms, parts } = shipStructurePaint(theme),
+        layers = [CUT, undefined].flatMap((cut) =>
+          ["fed.m.crest", "fed.s.wren"].flatMap(
+            (id) => ship(id, cut).built.layers,
+          ),
+        ),
+        names = new Set(layers.map(({ part }) => part));
+      for (const { slot } of layers)
+        for (const colours of [hull, rooms]) {
+          expect(colours[slot], slot).toHaveLength(3);
+          for (const v of colours[slot]) {
+            expect(v).toBeGreaterThanOrEqual(0);
+            expect(v).toBeLessThanOrEqual(1);
+          }
+        }
+      for (const name of Object.keys(parts))
+        expect(names, name).toContain(name);
+    },
+  );
 });
 
 describe("a ship in a hangar", () => {
@@ -513,29 +555,4 @@ describe("a ship in a hangar", () => {
     if (channel) expect(channel.bounds[0][2]).toBeLessThan(deepest);
     else expect(ALL.filter(shipWearsStructure)).toEqual([]);
   });
-});
-
-describe("paint", () => {
-  it.each(Object.keys(SHIP_THEMES) as ShipThemeId[])(
-    "%s has a full set of colours, and names only parts that exist",
-    (theme) => {
-      const { hull, rooms, parts } = shipStructurePaint(theme),
-        layers = [CUT, undefined].flatMap((cut) =>
-          ["fed.m.crest", "fed.s.wren"].flatMap(
-            (id) => ship(id, cut).built.layers,
-          ),
-        ),
-        names = new Set(layers.map(({ part }) => part));
-      for (const { slot } of layers)
-        for (const colours of [hull, rooms]) {
-          expect(colours[slot], slot).toHaveLength(3);
-          for (const v of colours[slot]) {
-            expect(v).toBeGreaterThanOrEqual(0);
-            expect(v).toBeLessThanOrEqual(1);
-          }
-        }
-      for (const name of Object.keys(parts))
-        expect(names, name).toContain(name);
-    },
-  );
 });

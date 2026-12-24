@@ -17,6 +17,8 @@ interface Rim {
   tall: boolean;
   seed: string;
   curve: ReturnType<typeof curveAt>;
+  /** Over upright glass: a flat edge that hides nothing of it. */
+  flat?: boolean;
   /** Sides that meet in an inner corner cross: each has its own height. */
   own: number;
 }
@@ -52,7 +54,7 @@ const rimBlock = (
 /** The rim of the roof: heavy blocks of different height with dark gaps, no band. */
 export function rimOf(
   pen: Pen,
-  { length, ends, top, tall, seed, curve, own }: Rim,
+  { length, ends, top, tall, seed, curve, flat, own }: Rim,
 ) {
   const strip = (
     part: string,
@@ -71,11 +73,35 @@ export function rimOf(
       [u[0] < 0.01 ? ends[0] : 0, u[1] > length - 0.01 ? ends[1] : 0],
       { skip, shade, skin: "rail", hide: [0] },
     );
+  if (flat) {
+    // One slim plate from pane to pane, with a dark seam at each.
+    strip(
+      "roof.rim",
+      "primary",
+      [
+        [0, top - 1.6],
+        [RIM - 0.5, top - 1.6],
+        [RIM - 0.5, top + 2.6 + own],
+        [RIM - 1.4, top + 3.6 + own],
+        [-3.6, top + 3.6 + own],
+        [-5.4 - own, top + 1.8],
+        [-5.4 - own, top - 0.6],
+        [-4.4 - own, top - 1.6],
+      ],
+      [
+        !curve || curve.first ? 0.3 : 0,
+        length - (!curve || curve.last ? 0.3 : 0),
+      ],
+      `${!curve || curve.first ? "" : "<"}${!curve || curve.last ? "" : ">"}`,
+      1,
+    );
+    return;
+  }
   // A dark beam under all of it closes the gaps.
   strip(
     "roof.edge",
     "secondary",
-    rimBlock(top, tall ? 2 : 1, 1.5, tall, 0.35 + own),
+    rimBlock(top, tall ? 2 : 1, tall ? 3.5 : 1.5, tall, 0.35 + own),
     [0, length],
     "<>",
     0.8,
@@ -88,7 +114,7 @@ export function rimOf(
       rimBlock(
         top,
         (tall ? 6.7 : 3.3) + own,
-        (tall ? 4.6 : 3) + own,
+        (tall ? 8.2 : 3) + own,
         tall,
         own,
       ),
@@ -148,18 +174,77 @@ export function rimOf(
     }
     strip(
       "roof.rim",
-      kind ? "secondary" : "primary",
+      "primary",
       rimBlock(
         top,
         (kind ? 5.3 : 7.5) + own,
-        (kind ? 3 : 4.6) + own,
+        (kind ? 6.2 : 8.2) + own,
         true,
         own,
       ),
       u,
       "",
-      1 + (hash01(seed, k) - 0.5) * 0.1,
+      1 + (hash01(seed, k) - 0.5) * 0.16,
     );
+    if (b - a < 30) continue;
+    // What stands on it: a heavy cap that reaches over the edge, or a lamp in a
+    // dark bracket. No two pieces beside each other look the same.
+    const m = (a + b) / 2,
+      over = (
+        part: string,
+        slot: StructureSlot,
+        along: Range,
+        across: Range,
+        up: Range,
+        skin?: string,
+      ) =>
+        pen.box(part, "frame", slot, "up", along, across, up, {
+          skip: "<",
+          soft: [0.9, 0.95],
+          ...(skin && { skin }),
+        });
+    const look = hash01(seed, "on", k);
+    if (look < 0.55) {
+      over(
+        "roof.clamp",
+        "secondary",
+        [m - 9, m + 9],
+        [-8.4 - own, 3],
+        [top - 4, top + 6.6 + own],
+        "plain",
+      );
+      pen.box(
+        "roof.line",
+        "light",
+        look < 0.22 ? "emit_a" : "emit_b",
+        "across",
+        [m - 6, m + 6],
+        [-8.9 - own, -8.4 - own],
+        [top + 0.4, top + 2.2],
+        { skip: ">" },
+      );
+    } else {
+      over(
+        "roof.rim",
+        "primary",
+        [a + 6, b - (k % 2 ? 17 : 6)],
+        [-10.6 - own, 5],
+        [top - 3, top + 9.6 + own],
+        "rail",
+      );
+      // A small warm lamp near one end of its face.
+      if (b - a >= 30)
+        pen.box(
+          "roof.line",
+          "light",
+          "emit_b",
+          "across",
+          [a + 9, a + 14],
+          [-11 - own, -10.6 - own],
+          [top + 1.6, top + 3],
+          { skip: ">" },
+        );
+    }
   }
 }
 /** The edge of the roof over slanted glass: a flat wedge that goes on from the
@@ -273,7 +358,7 @@ export function cutRim(
       strip(
         "hull.rim",
         "primary",
-        [9 + own, 6.97 - own, 0.72 + own],
+        [9 + own, 6.95 - own, 0.72 + own],
         [
           from ? from + 0.6 : curve.first ? 0.3 : 0,
           to < length ? to - 0.6 : length - (curve.last ? 0.3 : 0),
@@ -332,7 +417,7 @@ export function cutRim(
       }
       strip(
         "hull.rim",
-        kind ? "secondary" : "primary",
+        kind === 1 && k % 2 ? "secondary" : "primary",
         kind
           ? [7.6 + own, 7 - own, 1.8 + own]
           : [9.1 + own, 7 - own, 0.6 + own],

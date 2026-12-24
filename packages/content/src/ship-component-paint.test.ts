@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  componentGlow,
-  componentPaint,
-  componentWears,
-} from "./ship-component-paint";
+import { componentPaint, componentWears } from "./ship-component-paint";
 import type { ShipThemeId } from "./ship-prefab";
 import { shipStructurePaint } from "./ship-structure-paint";
 import { SHIP_THEMES } from "./ship-themes";
@@ -50,7 +46,6 @@ describe("paint of outside parts beside a hull built from layers", () => {
     const ring = (theme: ShipThemeId) =>
       componentPaint(theme, "drive.ion-drive.md", "blue");
     // The Federation keeps the usual blue of the model.
-    expect(componentGlow("federation")).toBeUndefined();
     expect(ring("federation")).toBeUndefined();
     const [r, g, b] = ring("aurelian")!;
     expect(Math.min(r, b)).toBeGreaterThan(4 * g);

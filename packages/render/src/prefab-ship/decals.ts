@@ -12,6 +12,7 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import type { DecalPlacement, DressedShip } from "@sidereal/sim/ship-dresser";
+import { shipStructurePaint } from "@sidereal/content/ship-structure-paint";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import type { ShipThemeId } from "@sidereal/content/ship-prefab";
 import { drawEmblemMask, drawTextMask } from "./decal-art";
@@ -52,13 +53,17 @@ export function decalOnPlate(
  */
 export function decalInk(
   theme: ShipThemeId,
-  decal: Pick<DecalPlacement, "kind" | "corners">,
+  decal: Pick<DecalPlacement, "kind" | "corners"> & { light?: boolean },
   authored: boolean,
-  /** On a hull built from layers every mark has a dark plate behind it. */
+  /** On a hull built from layers every mark has a board of its own behind it. */
   layered = false,
 ): [number, number, number] {
   const t = SHIP_THEMES[theme];
-  if (layered) return t.inkOnDark;
+  if (layered)
+    return decal.light &&
+      luminance(shipStructurePaint(theme).hull.primary) > 0.18
+      ? t.inkOnLight
+      : t.inkOnDark;
   const backing =
     !authored && decalOnPlate(decal)
       ? t.slots.primary.colour
@@ -123,8 +128,11 @@ export function buildDecals(
     // Pad-printed ink on the moulded panel: same finish and grading as the plate beneath it.
     applySurfaceFinish(material, "plastic-light");
     // The smooth wings end closer to a mark: its clear part must not shine beyond them.
-    if (layered)
+    if (layered) {
+      // Ink is matt: at a low angle it stays as dark as from above.
+      material.metallicF0Factor = 0.15;
       material.useRadianceOverAlpha = material.useSpecularOverAlpha = false;
+    }
     material.zOffset = -2;
     const mesh = new Mesh(`prefab-decal-${dressed.id}-${d.kind}-${i}`, scene);
     const n = d.normal;

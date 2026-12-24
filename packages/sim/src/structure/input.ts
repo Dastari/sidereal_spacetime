@@ -4,10 +4,20 @@
 import { type CockpitKind, type House, type Nose } from "./cockpit";
 import { type Pt2, type StructureLamp, type StructureLayer } from "./layers";
 
+export interface RoomFinish {
+  floor: "plate" | "carpet" | "tile" | "grate" | "tread";
+  /** Colour of the middle of the floor. */
+  tone: "primary" | "secondary" | "accent";
+  lamp: "warm" | "cool";
+}
 export interface StructureRoom {
   id: string;
   /** Plain metal and warm work lamps, or a room to live in. */
   works: boolean;
+  /** What it is for, as in the plan of a ship: it decides what hangs on its walls. */
+  use?: string;
+  /** How its floor and its light look. A room without it follows its size. */
+  finish?: RoomFinish;
   /** Whole tiles, `[x0, y0, x1, y1)`. */
   rect: [number, number, number, number];
 }
@@ -63,8 +73,7 @@ export interface StructureInput {
   wall: number;
   /** How far the hull hangs under its deck, texels. */
   belly?: number;
-  /** Letters of its name: it stands on the lower hull beside the bow, when `marks`
-   * has no place for it. */
+  /** Letters of its name: it stands on the lower hull beside the bow, or on its armour. */
   name?: number;
   /** Glass on its bow or on its roof, see `cockpit.ts`. */
   cockpit?: CockpitKind;
@@ -85,8 +94,21 @@ export interface StructureInput {
   doorsOpen?: number;
   /** A faction with a checker band: the edge of one square, texels. */
   checks?: number;
-  /** Name plates on the sides: the middle on the hull line, and the length. */
-  marks?: { at: Pt2; metres: number }[];
+  /** Crystals grow on its wings. */
+  crystals?: boolean;
+}
+export interface StructureBoard {
+  what: "name" | "number" | "emblem";
+  at: Pt2;
+  z: number;
+  /** Along the board as one reads it: it looks to the right of this. */
+  turn: number;
+  w: number;
+  h: number;
+  /** It is painted in the main colour, not in the dark one. */
+  light?: boolean;
+  /** It lies on the roof. */
+  flat?: boolean;
 }
 export interface BuiltStructure {
   layers: StructureLayer[];
@@ -99,10 +121,24 @@ export interface BuiltStructure {
   /** Quiet plates on the roof for the sign and the number of the ship: middle,
    * height and size, metres. */
   signs: { at: Pt2; z: number; w: number; d: number }[];
-  /** Dark plates on the sides for the name: middle, the way they look, size, metres. */
-  names: { at: Pt2; z: number; turn: number; w: number; h: number }[];
+  /** Boards for the marks of a ship: middle, the way they look, size, metres. */
+  names: StructureBoard[];
 }
-export type WallKind = "screen" | "clock" | "gauge" | "switches" | "red";
+export type WallKind =
+  | "screen"
+  | "clock"
+  | "gauge"
+  | "switches"
+  | "red"
+  /** A niche with a warm lamp: plants, boxes and books, or tools. */
+  | "shelf"
+  | "poster"
+  /** Over the basin of a washroom, with a towel beside it. */
+  | "mirror"
+  /** Suits and tools hang on them. */
+  | "hooks"
+  /** A wall of screens. */
+  | "monitors";
 export interface WallPlate {
   key: string;
   room: string;

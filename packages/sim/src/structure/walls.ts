@@ -12,6 +12,7 @@ import {
   type StructureInput,
   type BuiltStructure,
   type Range,
+  type RoomFinish,
 } from "./input";
 import {
   Pen,
@@ -56,12 +57,19 @@ function wallFace(
   pen: Pen,
   [from, to]: Range,
   { floor, wall }: StructureInput,
-  look: { works: boolean; seed: string; feature: boolean },
+  look: {
+    works: boolean;
+    seed: string;
+    feature: boolean;
+    lamp?: RoomFinish["lamp"] | undefined;
+  },
 ) {
   const { works, seed } = look,
     top = wall - 2,
     line = floor + 3,
-    belt = floor + 9;
+    belt = floor + 9,
+    // The line along the floor glows like the lamps of its room.
+    glow = look.lamp === "warm" ? "emit_b" : "emit_a";
   pen.box(
     "wall.core",
     "core",
@@ -86,7 +94,7 @@ function wallFace(
     pen.box(
       "wall.line",
       "light",
-      "emit_a",
+      glow,
       "across",
       [from, to],
       [0, 1.15],
@@ -94,7 +102,7 @@ function wallFace(
       { skip: "<" },
     );
     // The lamp sits in a groove: the cell in front of it stays free.
-    for (let x = from + 8; x < to; x += 16) pen.lamp(x, 4, line, 1.4, "emit_a");
+    for (let x = from + 8; x < to; x += 16) pen.lamp(x, 4, line, 1.4, glow);
   }
   pen.box(
     "wall.rail",
@@ -174,21 +182,34 @@ function wallFace(
           },
         );
     });
-    if (!works && w >= 32 && !kind && i !== special) {
-      // A short lamp under the rail.
-      const m = Math.round((a + b) / 2) + (w > 32 ? 8 : 0),
-        lamp = hash01(key, "lamp") < 0.3 ? "emit_b" : "emit_a";
+    if (!works && w >= 16 && kind !== "shelf") {
+      // A lamp on the edge of the wall: more warm ones than cool ones.
+      const m = Math.round((a + b) / 2),
+        lamp = (look.lamp ? look.lamp === "warm" : hash01(key, "lamp") < 0.6)
+          ? "emit_b"
+          : "emit_a",
+        half = w >= 32 ? 7 : 4;
+      pen.box(
+        "wall.lamp.back",
+        "frame",
+        "secondary",
+        "up",
+        [m - half - 1.5, m + half + 1.5],
+        [1.6, 3.6],
+        [top - 2, top + 1.6],
+        { skip: "<", soft: EDGE },
+      );
       pen.box(
         "wall.lamp",
         "light",
         lamp,
         "across",
-        [m - 6, m + 6],
-        [2, 2.5],
-        [top - 2.4, top - 1.2],
+        [m - half, m + half],
+        [3.6, 4],
+        [top - 1.2, top + 0.7],
         { skip: "<" },
       );
-      pen.lamp(m, 5, top - 2, 2.4, lamp);
+      pen.lamp(m, 7, top - 2, w >= 32 ? 7 : 5, lamp);
     }
     if (works && i) {
       pen.box(
@@ -204,14 +225,14 @@ function wallFace(
       pen.box(
         "wall.lamp",
         "light",
-        "emit_b",
+        look.lamp === "cool" ? "emit_a" : "emit_b",
         "across",
         [a - 1, a + 1],
         [2, 2.5],
         [belt + 5, top - 3],
         { skip: "<" },
       );
-      pen.lamp(a, 5, belt + 6, 4, "emit_b");
+      pen.lamp(a, 5, belt + 6, 4, look.lamp === "cool" ? "emit_a" : "emit_b");
     }
     x = b;
     i++;
@@ -442,6 +463,7 @@ export function walls(out: BuiltStructure, input: StructureInput) {
       else
         wallFace(pen, [...range], input, {
           works: works(room),
+          lamp: rooms.find((r) => r.id === room)?.finish?.lamp,
           seed: `${name}:${side}`,
           feature: hash01(name, side) < (works(room) ? 0.8 : 0.35),
         });
@@ -534,6 +556,7 @@ export function lining(
       }
       wallFace(new Pen(out, room.id, inner), [u, v], input, {
         works: room.works,
+        lamp: room.finish?.lamp,
         seed: `${i}:${k}`,
         feature: hash01(input.id, i, k) < (room.works ? 0.8 : 0.5),
       });
@@ -718,26 +741,69 @@ function glassLining(
     [floor + 2, floor + 3],
     { skip: "<", ...(curve && { glow: false }) },
   );
-  pen.strip(
-    "wall.low",
-    "plate",
-    "primary",
-    [
-      [0, floor + 3],
-      [1.3, floor + 3],
-      [2, floor + 3.6],
-      [2, floor + rise - 1.6],
-      [1.3, floor + rise - 1],
-      [0, floor + rise - 1],
-    ],
-    along,
-    ends,
-    { hide: [5] },
-  );
+  // Upright glass stands on the line of light itself.
+  if (rise > 6)
+    pen.strip(
+      "wall.low",
+      "plate",
+      "primary",
+      [
+        [0, floor + 3],
+        [1.3, floor + 3],
+        [2, floor + 3.6],
+        [2, floor + rise - 1.6],
+        [1.3, floor + rise - 1],
+        [0, floor + rise - 1],
+      ],
+      along,
+      ends,
+      { hide: [5] },
+    );
   if (curve) {
     pen.lamp(length / 2, 4, floor + 3, 0.6, "emit_a");
     return;
   }
   for (let x = from + 8; x < to; x += 16)
     pen.lamp(x, 4, floor + 3, 1.4, "emit_a");
+  if (room.use === "bridge" && rise > 10 && to - from > 40)
+    sillDesk(pen, [from + 6, to - 6], floor + rise);
+}
+/** Under the windows of a bridge runs a narrow desk, full of screens. */
+function sillDesk(pen: Pen, [a, b]: Range, top: number) {
+  pen.box(
+    "wall.shelf",
+    "service",
+    "secondary",
+    "up",
+    [a, b],
+    [1, 7],
+    [top - 5, top - 1],
+    { skip: "<", soft: [0.8, 0.9], skin: "plain" },
+  );
+  const n = Math.max(2, Math.round((b - a) / 11)),
+    w = (b - a) / n;
+  for (let k = 0; k < n; k++) {
+    const u = a + w * k + 1.4,
+      cool = k % 3 !== 1,
+      lit = (along: Range, across: Range, slot: "emit_a" | "emit_b") =>
+        pen.box(
+          "wall.lamp",
+          "light",
+          slot,
+          "up",
+          along,
+          across,
+          [top - 1, top - 0.8],
+          { skip: "<" },
+        );
+    if (cool) lit([u, u + w - 2.8], [2.4, 5.8], "emit_a");
+    else
+      for (let j = 0; j < 3; j++)
+        lit(
+          [u + j * 2.6, u + j * 2.6 + 1.5],
+          [3, 4.6],
+          j === 1 ? "emit_a" : "emit_b",
+        );
+  }
+  pen.lamp((a + b) / 2, 9, top, 5, "emit_a");
 }

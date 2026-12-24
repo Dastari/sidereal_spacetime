@@ -46,7 +46,7 @@ it("gives engines the glow of their ship and still turns red at redline", () => 
     lamp.albedoColor.set(0.05, 0.48, 1);
     const pink = new Color3(0.85, 0.3, 1),
       controls = playback();
-    Object.assign(controls, { glow: pink, thrust: 0 });
+    Object.assign(controls, { plume: pink, thrust: 0 });
     const step = machineryMotion([nozzle], controls)!;
     step(0.016);
     // Off, the glass is pink as well.

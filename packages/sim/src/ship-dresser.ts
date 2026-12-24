@@ -86,6 +86,8 @@ export interface DecalPlacement {
   /** Outward unit normal. */
   normal: [number, number, number];
   view: DressView;
+  /** On a hull built from layers: its board wears the main colour of the ship. */
+  light?: boolean;
 }
 
 export interface ComponentPlacement {

@@ -1,11 +1,10 @@
 /** Which ships wear the structure built from layers (issue #509), and what of
  * today's kit it replaces. Small, because every ship asks; the rules load later. */
-import { Color3 } from "@babylonjs/core/Maths/math.color";
 import type { Scene } from "@babylonjs/core/scene";
-import { componentGlow } from "@sidereal/content/ship-component-paint";
 import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
 import type { StructureInput } from "@sidereal/sim/structure/build";
 import { shipWearsStructure } from "@sidereal/content/ship-structure-paint";
+import { driveColour } from "../prefab-ship/ion-colour";
 
 /** Walls are cut 1.81 m above the floor while walking, texels above the datum. */
 export const STRUCTURE_CUT = 32;
@@ -29,17 +28,14 @@ const plainParts = new WeakSet<Scene>(),
   plainShapes = new WeakSet<Scene>();
 /** For before and after: `?shipParts=old` keeps the old paint on outside parts. */
 export const usesPartsPaint = (scene: Scene) => !plainParts.has(scene);
-/** The colour of engine light and plumes on this ship. Undefined: the usual blue. */
-export const engineGlow = (
+/** The light and the plumes of the engines of this ship. Undefined: the usual blue. */
+export const engineLight = (
   scene: Scene,
   doc: Pick<ShipPrefabDocumentV1, "id" | "theme">,
-) => {
-  const glow =
-    usesShipStructure(scene, doc) &&
-    usesPartsPaint(scene) &&
-    componentGlow(doc.theme);
-  return glow ? Color3.FromArray(glow) : undefined;
-};
+) =>
+  usesShipStructure(scene, doc) && usesPartsPaint(scene)
+    ? driveColour(doc.theme)
+    : undefined;
 /** `?shipParts=paint` keeps today's shapes and changes only the paint. */
 export const usesPartLooks = (scene: Scene) =>
   usesPartsPaint(scene) && !plainShapes.has(scene);

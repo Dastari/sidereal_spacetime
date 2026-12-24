@@ -148,10 +148,6 @@ const slotOf = (
   return best;
 };
 
-/** Light of engines, their rings and their plumes. Undefined: the usual blue. */
-export const componentGlow = (theme: ShipThemeId): RGB | undefined =>
-  theme === "federation" ? undefined : SHIP_THEMES[theme].plume;
-
 const paints = new Map<ShipThemeId, ShipStructurePaint>();
 /** The colour of a surface, or undefined when the model's usual paint stays. */
 export function componentPaint(
@@ -166,7 +162,10 @@ export function componentPaint(
   let paint = paints.get(theme);
   if (!paint) paints.set(theme, (paint = shipStructurePaint(theme)));
   if (rule[0] === "glow")
-    return componentGlow(theme)?.map((v) => 0.8 * v * v) as RGB | undefined;
+    // The Federation keeps the blue of the model.
+    return theme === "federation"
+      ? undefined
+      : (SHIP_THEMES[theme].plume.map((v) => 0.8 * v * v) as unknown as RGB);
   const [wish, shade = 1] = rule,
     colour =
       wish === "bold" || wish === "body" || wish === "show" || wish === "edge"

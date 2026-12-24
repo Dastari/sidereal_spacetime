@@ -14,10 +14,11 @@ import { wallEquipment } from "./wall-equipment";
 import { hullSides } from "./hull";
 import { floors } from "./floors";
 import { roof } from "./roof";
+import { crystals } from "./crystals";
 import { house, noseInside, noseMate, withCockpit } from "./cockpit";
 export type * from "./input";
 export { fillTiles } from "./outline";
-export { hullBlocks, NAME } from "./hull";
+export { hullBlocks } from "./hull";
 export { wallLengths } from "./walls";
 
 export function buildStructure(plain: StructureInput): BuiltStructure {
@@ -38,6 +39,8 @@ export function buildStructure(plain: StructureInput): BuiltStructure {
     if (inside && volume.rooms) lining(out, input, volume);
     else {
       roof(out, input, volume);
+      if (input.crystals && !volume.rooms && volume.z[1] - volume.z[0] < 28)
+        crystals(out, input, volume);
       for (const run of volume.nose?.runs ?? [])
         noseInside(out, input, volume, run);
       noseMate(out, input, volume);

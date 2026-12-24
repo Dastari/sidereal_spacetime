@@ -616,9 +616,9 @@ export function createShipExhaust(
   options: {
     /** Private experiment; defaults to the established individual plume path. */
     instances?: boolean;
+    /** The light of the engines, when it is not blue. */
+    plume?: Color3;
     onGlowMesh?: (mesh: AbstractMesh) => void;
-    /** Colour of the hot jets, when it is not the usual blue. */
-    glow?: Color3;
   } = {},
 ): ShipExhaust {
   const root = new TransformNode("ship-exhaust", scene);
@@ -626,7 +626,7 @@ export function createShipExhaust(
   const hot = jetMaterial(
     scene,
     `ship-exhaust-${theme}`,
-    ionColour(new Color3(), 0, options.glow),
+    ionColour(new Color3(), 0, options.plume),
   );
   const cold = jetMaterial(scene, "ship-rcs-puff", new Color3(0.85, 0.95, 1));
   const flow = new IonFlow(hot);
@@ -813,7 +813,7 @@ export function createShipExhaust(
       if (next !== heat || dark !== ember) {
         heat = next;
         ember = dark;
-        emberColour(ionColour(hot.emissiveColor, heat, options.glow), dark);
+        emberColour(ionColour(hot.emissiveColor, heat, options.plume), dark);
         flow.density = toDark(1, EMBER_DENSITY, dark);
         puff.scaleToRef(toDark(1, EMBER_LAMP, dark), cold.emissiveColor);
       }

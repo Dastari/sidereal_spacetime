@@ -17,6 +17,7 @@
  * authority (who may press, obstruction facts, timers).
  */
 import {
+  AIRLOCK_INNER_STATE_PORTS,
   SHIP_LOGIC_DEVICES,
   SHIP_LOGIC_LIMITS,
   shipLogicPort,
@@ -65,6 +66,8 @@ export interface AirlockControllerState {
   /** Last reported door states. */
   inner: DoorStateValue;
   outer: DoorStateValue;
+  /** The other inner doors by input port; only a chamber with more than one has them. */
+  moreInner?: Record<string, DoorStateValue>;
 }
 export type LogicDeviceState = ButtonState | DoorState | AirlockControllerState;
 
@@ -154,6 +157,10 @@ export function defaultDeviceState(
 export const doorOutput = (s: DoorState): DoorStateValue =>
   s.open ? "open" : s.locked ? "locked" : "closed";
 const sealed = (v: DoorStateValue) => v !== "open";
+
+/** Are all inner doors of the chamber shut? */
+const innerSealed = (s: AirlockControllerState) =>
+  sealed(s.inner) && Object.values(s.moreInner ?? {}).every(sealed);
 
 /** When the device wants to be woken (µs), or 0. */
 export function logicTimerOf(state: LogicDeviceState): number {
@@ -306,17 +313,17 @@ function handleAirlock(
   const begin = (phase: "depressurising" | "pressurising") => {
     s.phase = phase;
     s.endsMicros = 0;
-    // Interlock: both doors seal before the stage timer starts.
+    // Interlock: all doors seal before the stage timer starts.
     emits.push({ port: "inner", value: "close" });
     emits.push({ port: "outer", value: "close" });
     report();
   };
-  /** Start the stage timer once both doors report sealed. */
+  /** Start the stage timer once all doors report sealed. */
   const arm = () => {
     if (
       (s.phase === "depressurising" || s.phase === "pressurising") &&
       !s.endsMicros &&
-      sealed(s.inner) &&
+      innerSealed(s) &&
       sealed(s.outer)
     )
       s.endsMicros = env.now + node.cycleMicros;
@@ -336,8 +343,8 @@ function handleAirlock(
         s.endsMicros = 0;
         if (s.phase === "depressurising") {
           s.phase = "vacuum";
-          // Interlock: open the outer door only while the inner reports sealed.
-          if (sealed(s.inner)) emits.push({ port: "outer", value: "open" });
+          // Interlock: open the outer door only while every inner door reports sealed.
+          if (innerSealed(s)) emits.push({ port: "outer", value: "open" });
           report();
         } else if (s.phase === "pressurising") {
           s.phase = "pressurised";
@@ -347,17 +354,21 @@ function handleAirlock(
       }
       break;
     case "signal":
-      if (input.port === "inner_state" || input.port === "outer_state") {
+      if (
+        input.port === "outer_state" ||
+        AIRLOCK_INNER_STATE_PORTS.includes(input.port)
+      ) {
         const v = (input.value as DoorStateValue) ?? "closed";
         if (input.port === "inner_state") s.inner = v;
-        else s.outer = v;
+        else if (input.port === "outer_state") s.outer = v;
+        else s.moreInner = { ...s.moreInner, [input.port]: v };
         arm();
       } else if (input.port === "cycle") {
         if (s.phase === "pressurised") begin("depressurising");
         else if (s.phase === "vacuum") begin("pressurising");
       } else if (input.port === "open_outer") {
         if (s.phase === "pressurised") begin("depressurising");
-        else if (s.phase === "vacuum" && sealed(s.inner))
+        else if (s.phase === "vacuum" && innerSealed(s))
           emits.push({ port: "outer", value: "open" });
       } else if (input.port === "open_inner") {
         if (s.phase === "vacuum") begin("pressurising");
