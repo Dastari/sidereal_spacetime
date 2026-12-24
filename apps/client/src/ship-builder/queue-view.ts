@@ -1,0 +1,326 @@
+/**
+ * View models and drone-flight adapters for the Ship Hall build queue (#986).
+ * Reuses existing canvas-ui vessel-designer props (`review.ts`, `screen.ts`) and
+ * the existing `createRepairDroneView` (`packages/render/src/repair-drone-view.ts`).
+ */
+import type {
+  DesignerPriceLine,
+  DesignerReviewProps,
+  ShipDesignerProps,
+} from "@sidereal/canvas-ui/vessel-designer";
+import { nameText } from "@sidereal/canvas-ui/kit";
+import { inventoryDefinition } from "@sidereal/content/inventory";
+import {
+  BUILD_DRONE_SPECS,
+  STATION_BUILD_DRONES,
+  buildDroneFlights,
+  buildOrderMaterials,
+  buildQueueSteps,
+  formatBuildDuration,
+  type BuildDroneTier,
+} from "@sidereal/sim/ship-build-queue";
+import type { MaterialSourceBreakdown } from "@sidereal/sim/ship-build-quote";
+import { orderCommands, shipOrder } from "@sidereal/sim/ship-order";
+import type { ShipDesign } from "./design";
+
+/** Client projection of an `own_ship_build_queue` row. */
+export interface ShipBuildQueueRow {
+  readonly shipId: string;
+  readonly stationId: string;
+  readonly droneTier: string;
+  readonly droneCount: number;
+  readonly currentStep: number;
+  readonly totalSteps: number;
+  readonly currentLabel: string;
+  readonly nextLabel: string;
+  readonly remainingSeconds: number;
+  readonly currentTargetJson: string;
+  readonly stepStartedMicros: bigint;
+  readonly stepFinishesMicros: bigint;
+  readonly workSecondsUsed: number;
+  readonly status: string;
+  readonly statusReason: string;
+  readonly revision: bigint;
+}
+
+const EMPTY_SOURCE: MaterialSourceBreakdown = {
+  station: 0,
+  hold: 0,
+  crates: 0,
+  inventory: 0,
+};
+
+const totalOf = (s: MaterialSourceBreakdown) =>
+  s.station + s.hold + s.crates + s.inventory;
+
+const itemName = (definitionId: string) => {
+  try {
+    return nameText(inventoryDefinition(definitionId).name);
+  } catch {
+    return definitionId;
+  }
+};
+
+/** Compact, plain-words list of where the player's stock of an item sits. */
+export function describeSources(s: MaterialSourceBreakdown): string {
+  const parts: string[] = [];
+  if (s.station > 0) parts.push("station");
+  if (s.hold > 0) parts.push("hold");
+  if (s.crates > 0) parts.push("crates");
+  if (s.inventory > 0) parts.push("inventory");
+  return parts.length ? parts.join(", ") : "none";
+}
+
+export function droneSummary(
+  droneCount: number,
+  droneTier: string,
+  fromStation: boolean,
+): string {
+  const tier = droneTier === "medium" ? "medium" : "small";
+  const where = fromStation ? "station" : "ship bay";
+  return `${droneCount} ${tier} (${where})`;
+}
+
+/** Plain-words explanation when a build queue is paused. */
+export function plainPauseReason(status: string, reason: string): string {
+  const clean = reason.trim();
+  if (clean) {
+    const cap = clean[0]!.toUpperCase() + clean.slice(1);
+    return /[.!?]$/.test(cap) ? cap : `${cap}.`;
+  }
+  if (status === "paused_no_power")
+    return "The ship's drone bay has no power. Restore power to continue.";
+  if (status === "paused_no_room")
+    return "No room on board for removed materials. Make room to continue.";
+  return "Building is paused.";
+}
+
+export interface QueueConfirmSummary {
+  readonly lines: readonly DesignerPriceLine[];
+  readonly totalTimeText: string;
+  readonly dronesText: string;
+  readonly missingReason?: string;
+  readonly reviewPatch: Pick<
+    DesignerReviewProps,
+    | "title"
+    | "subtitle"
+    | "prices"
+    | "totalLabel"
+    | "total"
+    | "balanceLabel"
+    | "purse"
+    | "acceptLabel"
+    | "note"
+  >;
+}
+
+/** Builds the confirm-step and right-panel summary when `buildMode === "queue"`. */
+export function queueConfirmView(
+  design: ShipDesign,
+  ship: {
+    readonly materialSources?: Readonly<
+      Record<string, MaterialSourceBreakdown>
+    >;
+    readonly droneCount?: number;
+    readonly droneSource?: "station" | "bay";
+  },
+  fallbackOwn?: (definitionId: string) => number,
+): QueueConfirmSummary {
+  const order = shipOrder(design.original, design.ship, design.catalog);
+  const sourcesOf = (id: string): MaterialSourceBreakdown => {
+    const s = ship.materialSources?.[id];
+    if (s) return s;
+    const station = fallbackOwn?.(id) ?? 0;
+    return station > 0 ? { ...EMPTY_SOURCE, station } : EMPTY_SOURCE;
+  };
+  const { required, missing } = buildOrderMaterials(
+    order,
+    design.catalog,
+    (id) => totalOf(sourcesOf(id)),
+  );
+  const droneTier: BuildDroneTier = STATION_BUILD_DRONES.tier;
+  const droneCount = ship.droneCount ?? STATION_BUILD_DRONES.count;
+  const fromStation = (ship.droneSource ?? "station") === "station";
+  const commands = orderCommands(design.original, design.ship, design.catalog);
+  const steps = commands.length
+    ? buildQueueSteps(
+        design.original,
+        design.ship,
+        commands,
+        design.catalog,
+        BUILD_DRONE_SPECS[droneTier],
+        droneCount,
+        required,
+      )
+    : [];
+  const totalMicros = steps.reduce(
+    (sum, s) => sum + BigInt(s.durationMicros),
+    0n,
+  );
+  const totalSeconds = Number(totalMicros / 1_000_000n);
+  const totalTimeText = steps.length
+    ? formatBuildDuration(totalSeconds)
+    : "0 s";
+  const dronesText = droneSummary(droneCount, droneTier, fromStation);
+
+  const entries = Object.entries(required).sort(([a], [b]) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  );
+  const lines: DesignerPriceLine[] = entries.map(([id, needed]) => {
+    const src = sourcesOf(id);
+    const have = totalOf(src);
+    const short = Math.max(0, needed - have);
+    const where = describeSources(src);
+    return {
+      label: `${itemName(id)} (${where})`,
+      price:
+        short > 0
+          ? `need ${needed}, have ${have} (short ${short})`
+          : `need ${needed}, have ${have}`,
+      ...(short > 0 ? { tone: "danger" as const } : {}),
+    };
+  });
+  if (!lines.length && commands.length) {
+    lines.push({ label: "No extra material needed", price: "Ready" });
+  }
+
+  const missingReason = missing.length
+    ? `Missing material: ${itemName(missing[0]!.definitionId)} (${missing[0]!.quantity} more needed)${
+        missing.length > 1 ? ` and ${missing.length - 1} more` : ""
+      }`
+    : undefined;
+
+  return {
+    lines,
+    totalTimeText,
+    dronesText,
+    missingReason,
+    reviewPatch: {
+      title: "Start building your ship?",
+      subtitle:
+        "Nothing has changed yet. All material is set aside when the drones start.",
+      prices: lines,
+      totalLabel: "Build time",
+      total: totalTimeText,
+      balanceLabel: "Drones",
+      purse: dronesText,
+      acceptLabel: "Start building",
+      note: {
+        title: "You get everything back if you cancel",
+        detail:
+          "All material is set aside in one step. Removed parts wait for you at the Freight exchange.",
+      },
+    },
+  };
+}
+
+/** Computes total remaining wall-clock seconds for an active queue at `nowMicros`. */
+export function queueTimeLeftSeconds(
+  queue: Pick<
+    ShipBuildQueueRow,
+    "stepFinishesMicros" | "remainingSeconds" | "status"
+  >,
+  nowMicros: bigint,
+): number {
+  const stepLeft =
+    queue.stepFinishesMicros > nowMicros
+      ? Number((queue.stepFinishesMicros - nowMicros) / 1_000_000n)
+      : 0;
+  return stepLeft + queue.remainingSeconds;
+}
+
+/** Builds the right-panel `order` + `notice` props while a build queue is running or paused. */
+export function queuePanelView(
+  queue: ShipBuildQueueRow,
+  nowMicros: bigint,
+  actions: {
+    readonly cancel: () => void;
+    readonly pending?: boolean;
+  },
+): {
+  readonly order: NonNullable<ShipDesignerProps["order"]>;
+  readonly notice: NonNullable<ShipDesignerProps["notice"]>;
+} {
+  const paused = queue.status !== "active";
+  const stepText = `${Math.min(queue.currentStep + 1, Math.max(1, queue.totalSteps))} of ${Math.max(1, queue.totalSteps)}`;
+  const dronesText = paused
+    ? "Paused"
+    : droneSummary(queue.droneCount, queue.droneTier, !!queue.stationId);
+  const timeLeftText = paused
+    ? "Paused"
+    : formatBuildDuration(queueTimeLeftSeconds(queue, nowMicros));
+
+  const prices: DesignerPriceLine[] = [
+    { label: "Now", price: queue.currentLabel || "Working" },
+    { label: "Next", price: queue.nextLabel || "Last piece" },
+    { label: "Pieces", price: stepText },
+    { label: "Drones", price: dronesText },
+  ];
+
+  return {
+    order: {
+      heading: paused ? "Build paused" : "Building",
+      prices,
+      totalLabel: "Time left",
+      total: timeLeftText,
+      label: actions.pending ? "Cancelling..." : "Cancel build",
+      danger: true,
+      review: actions.pending ? undefined : actions.cancel,
+    },
+    notice: paused
+      ? {
+          tone: "warning",
+          title: "Build paused",
+          detail: `${plainPauseReason(queue.status, queue.statusReason)} Cancel anytime. You get everything back.`,
+        }
+      : {
+          tone: "primary",
+          title: "Drones at work",
+          detail:
+            "Pieces appear as they finish. Cancel anytime. You get everything back that is not built yet.",
+        },
+  };
+}
+
+/** Converts active build queues into `repairBays` entries consumed by `createRepairDroneView`. */
+export function queueRepairBays(
+  queues: readonly Pick<
+    ShipBuildQueueRow,
+    "shipId" | "droneCount" | "status" | "currentTargetJson"
+  >[],
+  nowMs: number,
+): { shipId: string; deviceId: string; dronesJson: string }[] {
+  const out: { shipId: string; deviceId: string; dronesJson: string }[] = [];
+  for (const q of queues) {
+    if (q.status !== "active" || !q.currentTargetJson) continue;
+    let target: [number, number, number] | undefined;
+    try {
+      const parsed = JSON.parse(q.currentTargetJson) as unknown;
+      if (
+        Array.isArray(parsed) &&
+        parsed.length === 3 &&
+        parsed.every((n) => typeof n === "number" && Number.isFinite(n))
+      ) {
+        target = parsed as [number, number, number];
+      }
+    } catch {
+      continue;
+    }
+    if (!target) continue;
+    const flights = buildDroneFlights(
+      {
+        droneCount: q.droneCount,
+        status: q.status,
+        currentTarget: target,
+      },
+      nowMs,
+    );
+    if (!flights.length) continue;
+    out.push({
+      shipId: q.shipId,
+      deviceId: `build-queue:${q.shipId}`,
+      dronesJson: JSON.stringify(flights),
+    });
+  }
+  return out;
+}

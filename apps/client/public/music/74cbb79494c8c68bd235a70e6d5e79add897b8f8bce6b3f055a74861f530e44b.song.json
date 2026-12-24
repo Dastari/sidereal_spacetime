@@ -1,0 +1,60 @@
+{
+  "name": "23-detuned-violin-v01",
+  "bpm": 80.0,
+  "stepsPerBeat": 96,
+  "beatsPerBar": 4,
+  "loopBars": 20,
+  "swing": 0,
+  "masterGainDb": 0,
+  "channels": [],
+  "patterns": {},
+  "sections": [
+    {
+      "name": "performance",
+      "entry": 0,
+      "exit": 20,
+      "repeat": true
+    }
+  ],
+  "recording": [
+    {
+      "name": "Performance",
+      "floor": 1,
+      "quantize": "beat",
+      "fadeBeats": 1,
+      "gain": 0.9126631,
+      "clips": [
+        {
+          "file": "d69a404168f40f8adbda4d18bed3d404d213b0c8a0f105418aaaac1d31314941.opus",
+          "step": 0,
+          "frames": 576000,
+          "offset": 0.0
+        },
+        {
+          "file": "487cc025dea77ce08e7951446d7e18d7d03ea1cacb784f1fd5a852c732390ec2.opus",
+          "step": 1536,
+          "frames": 576000,
+          "offset": 0.12
+        },
+        {
+          "file": "6be5459d23601fb8f8db22a6a0a8fdea32d172c8da51264f39df1d5bf667bbc6.opus",
+          "step": 3072,
+          "frames": 576000,
+          "offset": 0.12
+        },
+        {
+          "file": "0daf5f5b5572d787f08b31bd031e0957d89395fc2422a1a618a1315a804b3d09.opus",
+          "step": 4608,
+          "frames": 576000,
+          "offset": 0.12
+        },
+        {
+          "file": "d745c5f8a0a764fc8b89fd7d41382913c47a2d4cbd21de72794f71ad06a4d52e.opus",
+          "step": 6144,
+          "frames": 576000,
+          "offset": 0.12
+        }
+      ]
+    }
+  ]
+}

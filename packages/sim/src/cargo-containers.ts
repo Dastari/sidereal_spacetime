@@ -10,6 +10,7 @@ import {
   isCargoContainerSizeClass,
   type CargoContainerSpec,
 } from "@sidereal/content/cargo-containers";
+import { G } from "@sidereal/content/construction-grammar";
 import {
   canOccupyDeck,
   deckLineOfSight,
@@ -221,8 +222,30 @@ const MASS_EPSILON = 1e-8;
 const HEIGHT_EPSILON = 1e-6;
 const HALF_METRE_EPSILON = 1e-9;
 
-/** Standard clear height above the standing floor on a 3.0 m (96/32 m) deck: 2.8125 m (90/32 m). */
+/** Standard clear height above the standing floor on a 3.0 m (96/32 m) native deck: 2.8125 m (90/32 m). */
 export const DEFAULT_DECK_CLEAR_HEIGHT_M = 3 - 6 / 32;
+
+/**
+ * Clear height above the standing floor inside a prefab ship deck (#736), derived from the
+ * construction grammar (`wallTopTexels - floorTopTexels` = 37/16 m = 2.3125 m) so cargo stacks
+ * never protrude above the walls and through the roof.
+ */
+export const PREFAB_DECK_CLEAR_HEIGHT_M =
+  (G.deck.wallTopTexels - G.deck.floorTopTexels) / G.texelsPerMeter;
+
+/** Effective clear height above the standing floor for cargo placement & previews (#736). */
+export function effectiveDeckClearHeightM(
+  ceilingM: number | undefined,
+  isPrefab: boolean,
+): number {
+  const base =
+    ceilingM !== undefined &&
+    Number.isFinite(ceilingM) &&
+    ceilingM > CARGO_STANDING_OFFSET_M + 1e-6
+      ? ceilingM - CARGO_STANDING_OFFSET_M
+      : DEFAULT_DECK_CLEAR_HEIGHT_M;
+  return isPrefab ? Math.min(base, PREFAB_DECK_CLEAR_HEIGHT_M) : base;
+}
 
 function fail(
   code: CargoValidationErrorCode,

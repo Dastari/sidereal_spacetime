@@ -15,6 +15,7 @@ import {
 import type world from "./index";
 import { machineBuildPrice } from "@sidereal/content/build-prices";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
+import { FACILITY_NAMES } from "@sidereal/content/factory";
 import { FACTORY_GOODS_IDS } from "@sidereal/content/factory-goods";
 import type { Bill } from "@sidereal/content/industry-core";
 import type { FactoryLayout } from "@sidereal/sim/conveyor-layout";
@@ -1311,7 +1312,7 @@ export function damageFactoryMachineByShot(
       x: line.x + spot.x + 0.5,
       y: line.y + spot.y + 0.5,
       sourceId: `${lineId}#${machineId}`,
-      sourceName: `Destroyed ${spot.facility}`,
+      sourceName: `Destroyed ${(FACILITY_NAMES[spot.facility] ?? spot.facility).toLowerCase()}`,
       goods: outcome.dropped,
       cause,
     });

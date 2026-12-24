@@ -5,15 +5,9 @@ import { stationDeckId } from "@sidereal/sim/station-structure";
 import { startShotEffects, stepItemEffects } from "./item-effect-steps";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { Identity } from "spacetimedb";
-vi.mock("spacetimedb/server", () => {
-  const chain: any = new Proxy({}, { get: () => () => chain });
-  return {
-    SenderError: class extends Error {},
-    Range: class {},
-    table: () => ({}),
-    t: new Proxy({}, { get: () => () => chain }),
-  };
-});
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 vi.mock("./auth", () => ({ requireGame: () => {} }));
 import { anglesOf, sideOf } from "@sidereal/sim/first-shot";
 import { DRONES, MAX_DRONES } from "@sidereal/sim/drones";

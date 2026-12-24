@@ -8,20 +8,14 @@ import { stockProfile, type StockProfile } from "./crew-worn-profile";
 import { createGunTravel } from "./crew-gun-travel";
 import { createReloadHand, type ReloadHand } from "./crew-reload-hand";
 import { itemTriangles, slingWeapon, type WornBack } from "./crew-sling";
-import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
-import "@babylonjs/loaders/glTF";
 import {
-  CREW_ITEM_CATALOG,
   crewArmedClass,
   crewArmedClipInfo,
   crewItem,
   type CrewItemDefinition,
   type CrewItemHolster,
 } from "@sidereal/content/crew-items";
-import {
-  createVoxelItemVisual,
-  crewItemHandSocketRotation,
-} from "../equipment/voxel-items";
+import { createVoxelItemVisual } from "../equipment/voxel-items";
 import type { createVoxelCrewVisual } from "./voxel-crew";
 import type { VoxelCrewAction } from "@sidereal/content/crew-voxel-bundle";
 import {
@@ -83,39 +77,8 @@ export function studyItemPalette(
 const sourceItem = (item: CrewItemDefinition): StudyItem | undefined =>
   crewStudyItem(item);
 
-/** Ready/aim/fire grips follow the item; authored reload/draw/holster and seated poses release it. */
-export function crewUsesSupportGrip(clips: readonly string[]) {
-  return (
-    clips.some((name) =>
-      /\.(idle_armed|walk_armed|run_armed|aim|shoot)(:|$)/.test(name),
-    ) && !clips.some((name) => /\.(reload|draw|holster)(:|$)/.test(name))
-  );
-}
-
-const armedClipsLoaded = new WeakMap<object, Promise<void>>();
-/** Register CHAR-WEAPONS armed-actions.glb clips (`<class>.<clip>`) on a voxel crew once. */
-export function loadArmedClips(scene: Scene, crew: VoxelCrew) {
-  if (crew.study) return Promise.resolve();
-  let promise = armedClipsLoaded.get(crew);
-  if (!promise) {
-    promise = SceneLoader.LoadAssetContainerAsync(
-      CREW_ITEM_CATALOG.assetBase,
-      "armed-actions.glb",
-      scene,
-      undefined,
-      ".glb",
-    ).then((armed) => {
-      crew.addClips(armed);
-      armed.dispose();
-    });
-    armedClipsLoaded.set(crew, promise);
-  }
-  return promise;
-}
-
 /**
- * Local transform of an item riding its holster, in the same socket convention as the hand
- * (crewItemHandSocketRotation): the catalogue's socket-local rotation and offset.
+ * Local transform of an item riding its holster: the catalogue's socket-local rotation and offset.
  */
 export function holsterTransform(holster: CrewItemHolster) {
   const [w, x, y, z] = holster.rotationWXYZ;
@@ -395,33 +358,27 @@ export function createVoxelHeldItem(
             crew.root.getAbsolutePosition(),
           )
         : 0);
-  const holsters = crew.study
-    ? new Map(
-        Object.keys(CREW_STUDY.holsters).map((name) => [
-          name,
-          studyHolsterTransform(crew, name),
-        ]),
-      )
-    : undefined;
+  const holsters = new Map(
+    Object.keys(CREW_STUDY.holsters).map((name) => [
+      name,
+      studyHolsterTransform(crew, name),
+    ]),
+  );
   const syncPalette = () => {
-    if (!held || !crew.study || paintedAppearance === crew.appearance) return;
+    if (!held || paintedAppearance === crew.appearance) return;
     paintedAppearance = crew.appearance;
     held.visual.setPalette(studyItemPalette(crew.appearance, held.item));
   };
-  const hand = () =>
-    crew.study ? crew.joints.get("prop.R")! : crew.socketNodes["socket.hand.R"];
+  const hand = () => crew.joints.get("prop.R")!;
   const toHand = (visual: HeldItemVisual) => {
     visual.root.parent = hand();
-    if (crew.study && visual.item.id === "data-pad")
-      return fitStudyDataPad(visual.root);
-    visual.root.rotationQuaternion = crew.study
-      ? Quaternion.Identity()
-      : crewItemHandSocketRotation();
+    if (visual.item.id === "data-pad") return fitStudyDataPad(visual.root);
+    visual.root.rotationQuaternion = Quaternion.Identity();
     visual.root.position.setAll(0);
   };
   // It takes a short way between the hand and the body instead of jumping there.
   const travel = createGunTravel();
-  const chest = crew.study ? crew.joints.get("chest") : undefined,
+  const chest = crew.joints.get("chest"),
     chestBind = crew.skeleton?.bones
       .find((b) => b.name === "chest")
       ?.getAbsoluteInverseBindMatrix();
@@ -475,10 +432,8 @@ export function createVoxelHeldItem(
     const hand = crew.joints.get("prop.L");
     if (hand && held?.phase === "held") return held.reload?.guide(hand);
   };
-  if (crew.study) {
-    crew.setGripGuide(gripGuide);
-    crew.setFreeHandGuide(magazineGuide);
-  }
+  crew.setGripGuide(gripGuide);
+  crew.setFreeHandGuide(magazineGuide);
   const travelObserver = scene.onAfterAnimationsObservable.add(() => {
     seen = false;
     if (!held || !chest || !chestBind || held.lod !== "lod0") return;
@@ -519,7 +474,7 @@ export function createVoxelHeldItem(
         : createSlingStrap(crew.root.getChildMeshes(), seat.pose.slant)
       : undefined;
     h.strap?.mesh.setEnabled(!crew.seated);
-    if (crew.study) crew.setSlungRoom(seat?.pose.room);
+    crew.setSlungRoom(seat?.pose.room);
   };
   /** Rest a slung weapon on the outfit worn now. */
   const sling = (h: Held) => {
@@ -541,7 +496,7 @@ export function createVoxelHeldItem(
     wearStrap(h);
   };
   const attach = (h: Held) => {
-    if (crew.study && !h.fit) {
+    if (!h.fit) {
       const stock = fitStudyHeldProp(
         h.visual.root,
         h.cls,
@@ -596,16 +551,11 @@ export function createVoxelHeldItem(
     if (!id) return;
     const item = crewItem(id);
     const cls = crewArmedClass(item);
-    const lod = crew.study ? studyItemLod(distance()) : "lod0";
-    const [visual] = await Promise.all([
-      createVisual(scene, hand(), id, {
-        localRotation: crew.study
-          ? Quaternion.Identity()
-          : crewItemHandSocketRotation(),
-        lod,
-      }),
-      cls ? loadArmedClips(scene, crew) : undefined,
-    ]);
+    const lod = studyItemLod(distance());
+    const visual = await createVisual(scene, hand(), id, {
+      localRotation: Quaternion.Identity(),
+      lod,
+    });
     if (disposed || generation !== loading || wanted !== id || held) {
       visual.dispose();
       return;
@@ -613,7 +563,7 @@ export function createVoxelHeldItem(
     held = { key: id, item, visual, cls, phase: "held", lod };
     paintedAppearance = undefined;
     syncPalette();
-    const lights = crew.study && sourceItem(item)?.lights;
+    const lights = sourceItem(item)?.lights;
     if (lights) {
       held.lamp = createLampLight(scene, lights);
       held.lamp.setEmpty(spent);
@@ -624,7 +574,7 @@ export function createVoxelHeldItem(
   };
   const observer = scene.onBeforeRenderObservable.add(updateLod);
   function updateLod() {
-    if (!crew.study || !held || lodPending || disposed) return;
+    if (!held || lodPending || disposed) return;
     const lod = studyItemLod(distance(), held.lod);
     if (lod === held.lod) return;
     const current = held;
@@ -685,22 +635,10 @@ export function createVoxelHeldItem(
     updateSupport();
   });
   function updateSupport() {
-    // The study rig applies its own animated contact windows after clip evaluation.
-    if (crew.study) {
-      held?.visual.setSightDeployed(crew.raisedSight);
-      crew.setSupportTarget(
-        held?.phase === "held" ? held.visual.supportTarget : null,
-      );
-      return;
-    }
-    // Reload/draw/holster author the free hand reaching a magazine or holster. Keep those
-    // choreographed tracks free; solve the foregrip in ready/aim/fire and locomotion poses.
+    // The rig applies its own animated contact windows after clip evaluation.
+    held?.visual.setSightDeployed(crew.raisedSight);
     crew.setSupportTarget(
-      held?.phase === "held" &&
-        held.item.twoHanded &&
-        crewUsesSupportGrip(crew.activeClips)
-        ? held.visual.supportTarget
-        : null,
+      held?.phase === "held" ? held.visual.supportTarget : null,
     );
   }
   /** How far the body is into changing the magazine. */
@@ -712,7 +650,7 @@ export function createVoxelHeldItem(
     );
   }
   function step() {
-    if (crew.study && held && options.resting) setStowed(resting(held.item));
+    if (held && options.resting) setStowed(resting(held.item));
     if (held?.against) {
       sling(held);
       // No seat has room for it behind the spine: put it away until they stand up.
@@ -725,7 +663,7 @@ export function createVoxelHeldItem(
     syncPalette();
   }
   function setStowed(on: boolean) {
-    if (disposed || !crew.study || stowed === on) return;
+    if (disposed || stowed === on) return;
     stowed = on;
     if (held) attach(held);
   }
@@ -788,7 +726,7 @@ export function createVoxelHeldItem(
     reload() {
       if (!held || held.phase !== "held") return false;
       const info = held.cls ? crewArmedClipInfo(held.item, "reload") : null;
-      if (crew.study && held.lod === "lod0")
+      if (held.lod === "lod0")
         held.reload ??=
           createReloadHand(
             held.visual.root,
@@ -807,10 +745,8 @@ export function createVoxelHeldItem(
       scene.onBeforeRenderObservable.remove(observer);
       scene.onBeforeAnimationsObservable.remove(supportObserver);
       scene.onAfterAnimationsObservable.remove(travelObserver);
-      if (crew.study) {
-        crew.setGripGuide(undefined);
-        crew.setFreeHandGuide(undefined);
-      }
+      crew.setGripGuide(undefined);
+      crew.setFreeHandGuide(undefined);
       crew.setSupportTarget(null);
       if (held) unsling(held);
       held?.reload?.dispose();

@@ -1,0 +1,60 @@
+{
+  "name": "10-scifi-a-vast-v01",
+  "bpm": 81.6,
+  "stepsPerBeat": 96,
+  "beatsPerBar": 4,
+  "loopBars": 17,
+  "swing": 0,
+  "masterGainDb": 0,
+  "channels": [],
+  "patterns": {},
+  "sections": [
+    {
+      "name": "performance",
+      "entry": 0,
+      "exit": 17,
+      "repeat": true
+    }
+  ],
+  "recording": [
+    {
+      "name": "Performance",
+      "floor": 1,
+      "quantize": "beat",
+      "fadeBeats": 1,
+      "gain": 0.4508304,
+      "clips": [
+        {
+          "file": "a41371653033575e410a6e5cb9a0ba682fd6765131d79b667b93afb2548b6810.opus",
+          "step": 0,
+          "frames": 564706,
+          "offset": 0.0
+        },
+        {
+          "file": "8fdb13c1c415d62720fef28647b357332a3acc06924774b24a42de2391924865.opus",
+          "step": 1536,
+          "frames": 564706,
+          "offset": 0.12
+        },
+        {
+          "file": "0146a869e734712574f623451b206c14684b883e7136bc18488c8d26a6bd51fc.opus",
+          "step": 3072,
+          "frames": 564706,
+          "offset": 0.12
+        },
+        {
+          "file": "e4a0a7bb98e1a38d675934cbf51db43e7434b6bd3fa9590a9a9f688043374ecc.opus",
+          "step": 4608,
+          "frames": 564706,
+          "offset": 0.12
+        },
+        {
+          "file": "65498f28799578f3e3d5945281c8612cc714cd2584f0e845fd97ed864a8216eb.opus",
+          "step": 6144,
+          "frames": 141176,
+          "offset": 0.12
+        }
+      ]
+    }
+  ]
+}

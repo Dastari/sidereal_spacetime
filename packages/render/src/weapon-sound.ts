@@ -9,7 +9,9 @@ import { muffled } from "./muffle";
 import { sampleBank, SAMPLE_CACHE_BYTES } from "./sample-bank";
 type Space = "interior" | "open" | "vacuum";
 type Clip = { buffer: AudioBuffer; index: number; count: number };
-const path = (name: string) => `/audio/weapons/r002/${name}.opus`;
+export const weaponUrl = (name: string) =>
+  `/audio/weapons/${name.startsWith("quiet.") && !name.endsWith(".room") ? "r003" : "r002"}/${name}.opus`;
+const path = weaponUrl;
 /** One weapon moment. Presentation only: it is sent after the server has accepted the action. */
 export type WeaponCue = {
   /** `<damage>.<family>` or `legend.<slug>` */
@@ -122,9 +124,7 @@ export function createWeaponSound(
   out.connect(output);
 
   const voices = new Set<Voice>();
-  let generation = 0;
   const spinning = new Map<string, { cue: WeaponCue; place: WeaponPlace }>();
-  const tickets = new Map<string, number>();
   const clip = (name: string, index: number, count = 5): Clip | undefined => {
     const buffer = bank.get(path(name));
     return buffer && { buffer, index, count };
@@ -329,6 +329,8 @@ export function createWeaponSound(
       wait +
       (since < 0.16 ? random() * 0.004 : 0) +
       (place.own ? 0 : Math.min(0.06, d / 340));
+    const suppressed = name.startsWith("quiet.");
+    if (suppressed) level *= 0.84;
     const options = { shooter, rate, cutoff, delay };
     const order: Rank = place.own ? "own" : "shot";
     if (vacuum) {
@@ -350,7 +352,8 @@ export function createWeaponSound(
         tail,
         place,
         place.own ? "handling" : "tail",
-        place.own ? 1 : (0.8 * (1 + Math.min(1, d / 18))) / (1 + d / 22),
+        (suppressed ? 0.25 : 1) *
+          (place.own ? 1 : (0.8 * (1 + Math.min(1, d / 18))) / (1 + d / 22)),
         { ...options, kind: "tail", cutoff: cutoff && Math.max(900, cutoff) },
       );
   }
@@ -383,21 +386,7 @@ export function createWeaponSound(
     )
       void bank.preload(path(name + ".room"));
     if (!bank.get(path(name))) {
-      const now = ctx.currentTime,
-        stamp = generation,
-        ticket = tickets.get(shooter);
-      void bank.preload(path(name)).then(() => {
-        const elapsed = ctx.currentTime - now;
-        if (
-          disposed ||
-          stamp !== generation ||
-          ticket !== tickets.get(shooter) ||
-          elapsed > delay + 0.15 ||
-          !bank.get(path(name))
-        )
-          return;
-        play({ ...cue, delay: Math.max(0, delay - elapsed) }, place);
-      });
+      void bank.preload(path(name));
       return;
     }
     if (cue.kind === "shot") return shot(name, id, shooter, place, delay);
@@ -480,8 +469,6 @@ export function createWeaponSound(
     cancel(characterId: string) {
       const motor = spinning.get(characterId);
       spinning.delete(characterId);
-      tickets.set(characterId, (tickets.get(characterId) ?? 0) + 1);
-      if (tickets.size > 128) tickets.delete(tickets.keys().next().value!);
       for (const v of voices)
         if (
           v.shooter === characterId &&
@@ -516,9 +503,7 @@ export function createWeaponSound(
       out.gain.setTargetAtTime(1, now + seconds, 0.16);
     },
     clear() {
-      generation++;
       spinning.clear();
-      tickets.clear();
       for (const v of voices) {
         v.source.stop();
         for (const n of v.nodes) n.disconnect();

@@ -1,5 +1,7 @@
 import { expect, test, vi } from "vitest";
-vi.mock("spacetimedb/server", () => ({ SenderError: class extends Error {} }));
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 vi.mock("./character-sight", () => ({ syncSight: () => {} }));
 import { SenderError } from "spacetimedb/server";
 import { planConstructionInstance } from "@sidereal/sim/construction-instance";

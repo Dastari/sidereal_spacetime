@@ -3,6 +3,7 @@
 import type { PrefabComponentCatalog } from "@sidereal/content/ship-prefab";
 import {
   deriveInterior,
+  roomFinish,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { createRoomMap, deckRooms } from "@sidereal/render/deck-rooms";
@@ -42,8 +43,18 @@ export function shipSoundPlan({ documentJson, deckId, prefab }: ShipCabin) {
   /** Doors by the id ship logic uses, and which doorway of the live ship each is. */
   const spots = new Map<string, { x: number; y: number; gap?: string }>();
   const named = new Map<string, { id: string; field: boolean }>();
+  const mounts = new Map<string, readonly [number, number]>();
+  const carpets: ReturnType<typeof boxOf>[] = [];
   if (prefab) {
     const toShip = prefabToShipMetres(prefab.doc);
+    for (const m of prefab.doc.mounts)
+      mounts.set("mount:" + m.id, toShip(m.at));
+    for (const room of prefab.doc.rooms) {
+      if (room.deck !== deck.order || roomFinish(room).floor !== "carpet")
+        continue;
+      const [x0, y0, x1, y1] = room.rect;
+      carpets.push(boxOf(toShip([x0, y0]), toShip([x1, y1])));
+    }
     for (const door of deriveInterior(prefab.doc, deck.order, prefab.catalog)
       .doors) {
       const [ax, ay] = toShip(door.a),
@@ -72,6 +83,10 @@ export function shipSoundPlan({ documentJson, deckId, prefab }: ShipCabin) {
       });
   return {
     gaps,
+    mounts,
+    hasCarpets: carpets.length > 0,
+    carpet: (x: number, y: number) =>
+      carpets.some((r) => x >= r.x0 && y >= r.y0 && x < r.x1 && y < r.y1),
     roomAt: (_deck: number, x: number, y: number) => map.roomAt(x, y),
     /** Close to a room, or outside the hull. */
     inside: (x: number, y: number) => map.nearest(x, y, SILL_M),

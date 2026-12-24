@@ -9,6 +9,7 @@ import {
 import type { ChitFaction } from "@sidereal/content/currencies";
 import type { Facts } from "@sidereal/scripting/rules";
 import { levelProgress } from "@sidereal/sim/progression";
+import { rightsOf } from "../developer-safety";
 import { factionDeals } from "../faction-relations";
 import { carriedItems, caseAt } from "../law-case";
 import { conductOf } from "../station-sight";
@@ -67,6 +68,12 @@ export function factsOf(
       return row
         ? { value: row.value, ageMs: nowMs(ctx) - row.atMs }
         : undefined;
+    },
+    tester: () => {
+      const owner = ctx.db.character.id.find(characterId)?.owner;
+      if (!owner) return false;
+      if (ctx.db.stationTester?.owner.find(owner)) return true;
+      return !!ctx.db.constructionGrant && rightsOf(ctx, owner).length > 0;
     },
   };
   return facts;

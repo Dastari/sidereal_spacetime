@@ -24,6 +24,7 @@ import {
   type DraftRow,
 } from "@sidereal/sim/developer-draft";
 import { requireDeveloper } from "./developer";
+import { PEOPLE_DRAFTS } from "./developer-draft-people";
 import { SYSTEM_DRAFTS } from "./developer-draft-system";
 import { VESSEL_DRAFTS } from "./developer-draft-vessel";
 import { requireOperationId } from "./ship-operator";
@@ -58,6 +59,7 @@ export interface DraftBook<Document> {
 const BOOKS: Readonly<Record<DraftKind, DraftBook<unknown>>> = {
   vessel: VESSEL_DRAFTS as DraftBook<unknown>,
   system: SYSTEM_DRAFTS as DraftBook<unknown>,
+  people: PEOPLE_DRAFTS as DraftBook<unknown>,
 };
 const DRAFT_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const fail = (why: string): never => {

@@ -1,6 +1,8 @@
 import { expect, test, vi } from "vitest";
 vi.mock("./character-sight", () => ({ syncSight: () => {} }));
-vi.mock("spacetimedb/server", () => ({ SenderError: class extends Error {} }));
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { compilePrefabFlight } from "@sidereal/sim/prefab-handling";

@@ -140,14 +140,42 @@ export const damagePrefabSmokeCharacter = db.reducer({damage:t.f64()},auth.gameA
 // UUID, fresh weapon state), so one smoke identity can exercise every fire mode. Production stocks
 // real items through operator_stock_ship_cargo and equips them.
 import { LAB_WEAPONS as SMOKE_WEAPONS } from "../../content/src/weapons";
+import { compatibleAmmoItemIds as smokeCompatibleAmmo } from "@sidereal/content/weapon-ammunition";
 export const holdPrefabSmokeWeapon = db.reducer({definitionId:t.string()},auth.gameAction((ctx,args)=>{
   const actors=[...ctx.db.character.by_owner.filter(ctx.sender)];
   if(actors.length!==1)throw new SenderError("One owned smoke character required");
   if(!SMOKE_WEAPONS[args.definitionId])throw new SenderError("Weapon definition required");
-  const item=[...ctx.db.inventoryItem.by_character.filter(actors[0].id)].find(i=>i.equipmentSlot==="hand");
+  const actor=actors[0];
+  const item=[...ctx.db.inventoryItem.by_character.filter(actor.id)].find(i=>i.equipmentSlot==="hand");
   if(!item)throw new SenderError("Hold the starter pistol first");
   ctx.db.inventoryItem.id.update({...item,definitionId:args.definitionId});
+  if(ctx.db.inventoryItemPin?.itemId.find(item.id))ctx.db.inventoryItemPin.itemId.delete(item.id);
   if(ctx.db.weaponEnergy.itemId.find(item.id))ctx.db.weaponEnergy.itemId.delete(item.id);
+  const compat=smokeCompatibleAmmo(args.definitionId);
+  if(compat.length>0){
+    const before=smokeInventorySnapshot(ctx,actor.id);
+    if(!before.items.some(i=>!i.equipmentSlot&&compat.includes(i.definitionId))){
+      const pockets=before.containers.find(c=>c.carried&&!c.parentItemId&&c.kind==="grid");
+      if(!pockets)throw new SenderError("Existing carried smoke pockets required");
+      const targets=[pockets,...before.containers.filter(c=>{if(c.id===pockets.id||c.kind!=="grid")return false;if(!c.parentItemId)return c.carried;const p=before.items.find(i=>i.id===c.parentItemId);return Boolean(p&&(p.equipmentSlot||p.containerId===pockets.id));})];
+      const defs=smokeItemDefinitions(ctx), id=ctx.newUuidV4().toString(), ammoDefId=compat[0]!;
+      defs.stage(id,ammoDefId);
+      const ammo={id,characterId:actor.id,definitionId:ammoDefId,containerId:"",equipmentSlot:"",x:0,y:0,rotated:false,quantity:1};
+      const pending={...before,items:[...before.items,ammo]};
+      let location:ReturnType<typeof smokePlacement>|undefined;
+      for(const target of targets){
+        location=smokePlacement(pending,defs.grid,smokeDensity,pockets.id,smokeCarryLimit,id,target.id);
+        if(location)break;
+      }
+      if(!location)throw new SenderError("Free carried ammo fixture space required for "+ammoDefId);
+      const placed={...ammo,...location};
+      validateSmokeInventory({...before,items:[...before.items,placed]},defs.grid,smokeDensity,pockets.id,smokeCarryLimit);
+      ctx.db.inventoryItem.insert(placed);commitSmokePin(ctx,defs,id);
+      const state=ctx.db.inventoryState.characterId.find(actor.id);
+      if(state)ctx.db.inventoryState.characterId.update({...state,revision:state.revision+1n});
+      syncSmokeInventory(ctx,actor.id,before);
+    }
+  }
 },true));
 // Smoke-only (EVA milestone 2): wear the EVA suit (pressure suit, helmet, jetpack, mag boots) on
 // the caller's character. Production stocks it (ship_cargo.py --kit eva-suit) and the player equips it.

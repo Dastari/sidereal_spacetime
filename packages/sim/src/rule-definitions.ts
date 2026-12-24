@@ -4,15 +4,30 @@
  */
 import { CURRENCIES } from "@sidereal/content/currencies";
 import { FACTION_EMBLEMS } from "@sidereal/content/faction-emblems";
-import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
+import {
+  INVENTORY_DEFINITIONS,
+  type InventoryDefinition,
+} from "@sidereal/content/inventory";
+import { uniqueQuality } from "@sidereal/content/item-rolls";
 import { npcsOf } from "@sidereal/content/npcs";
+import { SHOP_PRICES } from "@sidereal/content/shop-economy";
 import { STATION_JOBS } from "@sidereal/content/station-jobs";
 import {
+  basePrice,
+  shopOffers,
+  STATION_SHOPS,
+} from "@sidereal/content/station-shops";
+import {
+  asQuest,
   behaviourIssues,
+  broughtStep,
   dialogueIssues,
+  isJobQuest,
   questIssues,
   RULE_LIMITS,
   type KnowsId,
+  type Quest,
+  type RuleIssue,
 } from "@sidereal/scripting/rules";
 import {
   flag,
@@ -22,6 +37,7 @@ import {
   type FieldSpec,
 } from "./content-definition-schema";
 import type { DefinitionKindSpec } from "./content-definitions";
+import { resaleWorth, SHOP_ITEM_SOURCE } from "./station-shops";
 import { PINNED_STATION_PLANS } from "./station-structure";
 
 let ids: Partial<Record<Parameters<KnowsId>[0], ReadonlySet<string>>>;
@@ -141,6 +157,87 @@ export const DIALOGUE_KIND: DefinitionKindSpec = {
   }),
 };
 
+/** Maximum liquid payout (credits + max item resale) per hour for repeatable on-station quests. */
+export const REPEATABLE_QUEST_MAX_CREDITS_PER_HOUR = 600;
+let defsById: ReadonlyMap<string, InventoryDefinition> | undefined;
+let creditShopItems: ReadonlySet<string> | undefined;
+function economyLookups() {
+  if (!defsById) {
+    defsById = new Map(INVENTORY_DEFINITIONS.map((d) => [d.id, d]));
+    creditShopItems = new Set(
+      STATION_SHOPS.filter((s) => !s.faction && !s.closed).flatMap((s) =>
+        shopOffers(s).map((o) => o.definitionId),
+      ),
+    );
+  }
+  return { defs: defsById, sold: creditShopItems! };
+}
+/** Anti-money-loop guard for repeatable quests: prevents shop buy/turn-in arbitrage and unbounded payouts. */
+export function questEconomyIssues(quest: Quest): RuleIssue[] {
+  if (isJobQuest(quest) || quest.repeatMinutes === undefined) return [];
+  const issues: RuleIssue[] = [];
+  const { defs, sold } = economyLookups();
+  let rewardResale = 0;
+  for (const [i, { item, count }] of (quest.reward.items ?? []).entries()) {
+    if (uniqueQuality(item))
+      issues.push({
+        path: `reward.items.${i}.item`,
+        message: "A repeatable quest cannot award a Unique item",
+      });
+    const def = defs.get(item);
+    const worth = def && resaleWorth(def, "quest");
+    if (worth)
+      rewardResale += Math.ceil(Number(worth) * SHOP_PRICES.pay.empty) * count;
+  }
+  const liquidPayout = (quest.reward.credits ?? 0) + rewardResale;
+  if (liquidPayout <= 0) return issues;
+  if (
+    liquidPayout * (60 / quest.repeatMinutes) >
+    REPEATABLE_QUEST_MAX_CREDITS_PER_HOUR
+  ) {
+    issues.push({
+      path: "reward",
+      message: `Repeatable quest payout exceeds ${REPEATABLE_QUEST_MAX_CREDITS_PER_HOUR} credits per hour`,
+    });
+  }
+  const brings = broughtStep(quest);
+  if (brings) {
+    const def = defs.get(brings.item);
+    if (def && sold.has(def.id)) {
+      const minBuyCost =
+        Math.floor(basePrice(def) * SHOP_PRICES.ask.full) * brings.count;
+      if (liquidPayout > minBuyCost)
+        issues.push({
+          path: "reward",
+          message:
+            "Repeatable quest payout cannot exceed the shop cost of brought items",
+        });
+    }
+  } else {
+    const buys = quest.steps.filter((s) => s.kind === "buy");
+    if (buys.length) {
+      let unrecoverable = 0;
+      for (const step of buys) {
+        const def = defs.get(step.item);
+        if (!def) continue;
+        const minBuy = Math.floor(basePrice(def) * SHOP_PRICES.ask.full);
+        const maxResell = resaleWorth(def, SHOP_ITEM_SOURCE);
+        const resellPay = maxResell
+          ? Math.ceil(Number(maxResell) * SHOP_PRICES.pay.empty)
+          : 0;
+        unrecoverable += Math.max(0, minBuy - resellPay) * step.count;
+      }
+      if (liquidPayout > unrecoverable)
+        issues.push({
+          path: "reward",
+          message:
+            "Repeatable buy quest payout cannot exceed the unrecoverable shop cost",
+        });
+    }
+  }
+  return issues;
+}
+
 export const QUEST_KIND: DefinitionKindSpec = {
   kind: "quest",
   label: "Quests",
@@ -160,6 +257,7 @@ export const QUEST_KIND: DefinitionKindSpec = {
     }),
     text("giver", "Who gives it", 80, { required: true }),
     num("level", "From level", 1, 100, { required: true, integer: true }),
+    text("music", "Music track", 64),
     text("job", "Job of a counter", 80),
     { key: "when", type: "json", label: "Condition" },
     num("repeatMinutes", "Again after (minutes)", 5, 43_200, { integer: true }),
@@ -172,7 +270,10 @@ export const QUEST_KIND: DefinitionKindSpec = {
     ),
     { key: "reward", type: "json", label: "Reward" },
   ],
-  rules: (value) => questIssues(value, knowsId),
+  rules: (value) => {
+    const structural = questIssues(value, knowsId);
+    return structural.length ? structural : questEconomyIssues(asQuest(value));
+  },
   template: () => ({
     name: "New quest",
     off: true,

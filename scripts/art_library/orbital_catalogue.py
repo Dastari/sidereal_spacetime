@@ -14,7 +14,7 @@ from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
-from prepare_app import PUBLISHED_RUNTIME, _unpublished
+from prepare_app import published_runtime_entries, _unpublished
 
 RUNTIME = ROOT / "assets/runtime"
 OUT = ROOT / "apps/dashboard/src/atlas/catalogue.json"
@@ -39,7 +39,7 @@ EPS = 1e-5  # Single-precision POSITION values in metres.
 def published():
     """Mirror prepare_app without depending on a prior dashboard build."""
     files = set()
-    for entry in PUBLISHED_RUNTIME:
+    for entry in published_runtime_entries("dashboard"):
         source = RUNTIME / entry
         if not source.exists():
             raise FileNotFoundError(source)

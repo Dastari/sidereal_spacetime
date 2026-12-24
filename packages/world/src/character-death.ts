@@ -38,6 +38,8 @@ import { evaReturnAboard, restoreEvaSuitOnRespawn } from "./eva";
 import { recordLifecycleEvent } from "./lifecycle";
 import { spawnCorpseSalvage } from "./salvage";
 import { clearSubstance } from "./substances";
+import { leaveTalk } from "./rules/dialogues";
+import { leaveReactions } from "./rules/reactions";
 import { releaseTractorBeamForCharacter } from "./tractor-beam";
 import { shipMotionOf } from "./ship-motion";
 
@@ -87,6 +89,8 @@ export function releaseForDeath(
   if (ctx.db.crewStance?.characterId.find(characterId))
     ctx.db.crewStance.characterId.delete(characterId);
   releaseTractorBeamForCharacter(ctx, characterId);
+  leaveTalk(ctx, characterId);
+  leaveReactions(ctx, characterId);
   // EVA: a death cancels a running airlock cycle (either direction); the body stays where it is.
   if (ctx.db.evaAirlockCycle.characterId.find(characterId))
     ctx.db.evaAirlockCycle.characterId.delete(characterId);

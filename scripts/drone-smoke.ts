@@ -23,6 +23,7 @@ import {
 } from "@sidereal/sim/station-racks";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { DbConnection, tables } from "../packages/net/src/generated";
+import { waitForServerTicks } from "./smoke-runner";
 import { factorySmoke, shipFactorySmoke } from "./factory-smoke";
 import { STARTER_CATALOG, STARTER_PREFAB_ID } from "./native-starter-smoke";
 import { operatorCall, operatorSql } from "./smoke-operator";
@@ -70,6 +71,7 @@ export async function subscribeArena(p: StationPlayer, wait: Wait) {
       tables.ownReachableCargoContainers,
       tables.ownReachableCargoItems,
       tables.visibleRackSlots,
+      tables.ownSimulationStats,
     ]);
   await wait(() => ready, p.name + " reads the arena");
 }
@@ -428,13 +430,35 @@ export async function arenaSmoke(
     await p.c.reducers.spawnDrones({ ...order, count: 2, behaviour: "hunt" });
     put(p.actor().id, 150, 24);
     await wait(() => p.c.db.visibleDrones.count() === 2n, "drones in view");
-    await wait(
-      () => ([...p.c.db.ownCharacterVitals.iter()][0]?.health ?? 100) < 100,
-      "a drone hits",
-    );
+    const readTick = () => [...p.c.db.ownSimulationStats.iter()][0]?.tick;
+    await waitForServerTicks({
+      done: () =>
+        ([...p.c.db.ownCharacterVitals.iter()][0]?.health ?? 100) < 100,
+      message: "a drone hits",
+      readTick,
+      // 900 world steps (~45 simulated seconds at 20 Hz) so a busy machine running slow ticks
+      // still gives the hunting drones their full simulated approach and shot time.
+      maxTicks: 900n,
+      diagnostics: () =>
+        JSON.stringify({
+          health: [...p.c.db.ownCharacterVitals.iter()][0]?.health ?? null,
+          drones: [...p.c.db.visibleDrones.iter()].map((d) => ({
+            id: d.id,
+            x: Number(d.x.toFixed(1)),
+            y: Number(d.y.toFixed(1)),
+            intent: d.intent,
+            shots: d.shotSequence.toString(),
+          })),
+        }),
+    });
     // #887: the person hit reads the side, not who or how far, and only for a moment.
     const struck = () => [...p.c.db.ownStruck.iter()];
-    await wait(() => struck().length === 1, "the side of the hit");
+    await waitForServerTicks({
+      done: () => struck().length === 1,
+      message: "the side of the hit",
+      readTick,
+      maxTicks: 200n,
+    });
     assert.deepEqual(Object.keys(struck()[0]!).sort(), [
       "characterId",
       "hitMicros",
@@ -446,7 +470,12 @@ export async function arenaSmoke(
     await wait(() => !!boardOf(p)?.usable, "back at the console");
     await p.c.reducers.clearDrones({});
     await wait(() => boardOf(p)?.standing === 0, "arena cleared");
-    await wait(() => struck().length === 0, "the hit is forgotten");
+    await waitForServerTicks({
+      done: () => struck().length === 0,
+      message: "the hit is forgotten",
+      readTick,
+      maxTicks: 300n,
+    });
 
     put(p.actor().id, ...SHUTTLE_STOP);
     await wait(() => p.at()[1] === SHUTTLE_STOP[1], "at the berth board");

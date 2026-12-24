@@ -1,26 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { Identity } from "spacetimedb";
 
-vi.mock("spacetimedb/server", () => {
-  const chain: any = new Proxy({}, { get: () => () => chain });
-  class MockRange<T> {
-    from: { tag: string; value?: T };
-    to: { tag: string; value?: T };
-    constructor(
-      from?: { tag: string; value?: T } | null,
-      to?: { tag: string; value?: T } | null,
-    ) {
-      this.from = from ?? { tag: "unbounded" };
-      this.to = to ?? { tag: "unbounded" };
-    }
-  }
-  return {
-    SenderError: class SenderError extends Error {},
-    Range: MockRange,
-    table: () => ({}),
-    t: new Proxy({}, { get: () => () => chain }),
-  };
-});
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 
 vi.mock("./auth", () => ({
   requireGame: (ctx: { live?: boolean }) => {

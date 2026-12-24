@@ -1,7 +1,9 @@
 import { expect, test, vi } from "vitest";
 import { issuePrefabShip } from "./ship-issue";
 import { SHIP_OPERATOR } from "./ship-operator";
-vi.mock("spacetimedb/server", () => ({ SenderError: class extends Error {} }));
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 vi.mock("./combat", () => ({ clearAim: vi.fn() }));
 vi.mock("./combat-damage", () => ({ isDead: () => false }));
 const spawn = vi.hoisted(() => vi.fn());

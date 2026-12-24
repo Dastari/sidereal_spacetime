@@ -10,6 +10,7 @@
 import { spawn } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import {
+  assertServerCheckout,
   cdp,
   launchChrome,
   repo,
@@ -32,7 +33,9 @@ const [width, height] = String(flags.size ?? "1440x900")
 const base = `http://127.0.0.1:${port}/scripts/ui-kit-review/index.html`;
 
 let server;
-if (!(await up(base))) {
+if (await up(base)) {
+  await assertServerCheckout(base, "ui-kit-review");
+} else {
   server = spawn(
     process.execPath,
     [
@@ -45,6 +48,16 @@ if (!(await up(base))) {
     { cwd: repo, stdio: "ignore" },
   );
   for (let i = 0; i < 120 && !(await up(base)); i++) await sleep(250);
+  if (!(await up(base))) {
+    server.kill();
+    throw new Error(`UI kit review server did not start on ${base}`);
+  }
+  try {
+    await assertServerCheckout(base, "ui-kit-review");
+  } catch (error) {
+    server.kill();
+    throw error;
+  }
 }
 const { chrome, endpoint, profile } = await launchChrome(width, height);
 let failed = false;

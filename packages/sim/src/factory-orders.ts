@@ -120,7 +120,13 @@ function planFor(
   const nameOf = (id: string) => (catalog.get(id)?.name ?? id).toLowerCase();
   const { bufferUnits } = FACTORY_PROFILES[plant.facility];
   const byHand = plant.size === "sm";
-  if (transportFor(product) !== "belt" || !isItem(product.id))
+  const beltedOut = net.sources.some(
+    (source, i) => source.owner === machineId && sinksFrom(net, i).length > 0,
+  );
+  if (
+    !isItem(product.id) ||
+    (transportFor(product) !== "belt" && (!byHand || beltedOut))
+  )
     return "A belt cannot take that away";
   const parts: string[] = [];
   for (const id of Object.keys(recipe.inputs).sort()) {

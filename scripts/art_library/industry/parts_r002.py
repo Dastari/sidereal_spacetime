@@ -176,6 +176,8 @@ for i, (id, m) in enumerate(
         [white, green, light, violet, brass, pink, amber, red],
     )
 ):
+    if id == "phase-quartz-lattice":  # Cut and set, further down.
+        continue
     disc(0.022, 0.35, 0.045, black, 8)
     disc(0.048, 0.32, 0.026, iron, 8)
     for j in range(7):
@@ -590,3 +592,18 @@ for x in (-0.07, 0.07):
     piece((x, 0, 0.66), (0.024, 0.036, 0.1), black)
 piece((0, 0, 0.71), (0.17, 0.04, 0.03), amber)
 save("quantum-canister")
+
+# Worked crystal: seven cut hexagons of one size in a frame, where the raw quartz is a wild cluster.
+disc(0.018, 0.37, 0.036, black, 6)
+disc(0.045, 0.35, 0.03, iron, 6)
+for j in range(6):
+    a = j * pi / 3
+    piece((0.163 * cos(a), 0.163 * sin(a), 0.068), (0.026, 0.06, 0.05), iron, 0, (0, 0, a))
+for j in range(7):
+    a = j * pi / 3 + pi / 6
+    d = 0.099 if j < 6 else 0
+    h = 0.075 if j < 6 else 0.115
+    at = (d * cos(a), d * sin(a))
+    piece((*at, 0.055 + h / 2), (0.108, 0.0935, h), pink, 6)
+    piece((*at, 0.055 + h + 0.018), (0.1, 0.0866, 0.036), pink, 6, taper=0.52)
+save("phase-quartz-lattice")

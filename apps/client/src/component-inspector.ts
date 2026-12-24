@@ -5,6 +5,7 @@ import {
 } from "@sidereal/sim/prefab-ship-systems";
 import { prefabPartSourceId } from "@sidereal/sim/prefab-flight";
 import type { ComponentDirectory } from "@sidereal/canvas-ui/ship-systems";
+import { describeFrameKind } from "./ship-repair-fit";
 import type { SystemsDesignSource } from "./systems-design-source";
 
 type Rows<T> = Iterable<T & { shipId: string }>;
@@ -106,10 +107,13 @@ export function componentDirectory(
       live.push(reading.running ? "Generator running" : "Generator stopped");
     if (d && reading && d.power.storageKwh > 0)
       live.push((reading.energyJ / 3600000).toFixed(2) + " kWh stored");
+    const location = m.location.includes(".")
+      ? describeFrameKind(m.location)
+      : m.location;
     const details = [
       m.origin +
         " · " +
-        m.location +
+        location +
         (d ? " · " + d.family + " · " + d.sizeClass : ""),
     ];
     if (d) {
@@ -145,8 +149,13 @@ export function componentDirectory(
       details,
       links,
       ports:
-        d?.ports.map((p) => p.id + " · " + p.channel + " / " + p.direction) ??
-        [],
+        d?.ports.map(
+          (p) =>
+            p.channel.slice(0, 1).toUpperCase() +
+            p.channel.slice(1) +
+            " · " +
+            p.direction,
+        ) ?? [],
     });
   }
   for (const dev of doc.logic?.devices ?? []) {

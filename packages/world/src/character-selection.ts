@@ -20,6 +20,8 @@ import { alignPilotLayout } from "./pilot-layout";
 import { giveStarterClothing } from "./personal-kit";
 import { moveWornNeckwear } from "./neckwear";
 import { isAwaitingShip } from "./ship-policy";
+import { leaveTalk } from "./rules/dialogues";
+import { leaveReactions } from "./rules/reactions";
 import { releaseTractorBeamForCharacter } from "./tractor-beam";
 import { shipMotionOf } from "./ship-motion";
 
@@ -133,6 +135,8 @@ export function detachCharacterForSwitch(
   if (ctx.db.combatAim) combat.clearAim(ctx, actor.id);
   if (ctx.db.couchSeat) interactions.leaveCouch(ctx, actor.id, "disconnect");
   releaseTractorBeamForCharacter(ctx, actor.id);
+  leaveTalk(ctx, actor.id);
+  leaveReactions(ctx, actor.id);
   const fresh = ctx.db.character.id.find(actor.id);
   if (fresh && (fresh.connected || fresh.sprinting)) {
     saveCharacter(ctx, {
