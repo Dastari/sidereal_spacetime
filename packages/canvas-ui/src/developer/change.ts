@@ -26,6 +26,8 @@ export interface DeveloperReviewProps {
     readonly blocked?: string;
   };
   readonly acceptLabel: string;
+  /** It takes the whole thing away. */
+  readonly removes?: boolean;
   readonly pending?: boolean;
   readonly accept: () => void;
   readonly again: () => void;
@@ -69,11 +71,12 @@ export function createDeveloperReview(ui: CanvasUI, id: string) {
           ? "Nothing has changed."
           : "Nothing has changed yet. This is what will happen in the running game.",
         icon: iconPainter("wrench"),
-        tone: blocked
-          ? "danger"
-          : plan?.warnings.length
-            ? "warning"
-            : "primary",
+        tone:
+          blocked || p.removes
+            ? "danger"
+            : plan?.warnings.length
+              ? "warning"
+              : "primary",
         initialFocus: id + "-cancel",
         onClose: p.closed,
         actions: [
@@ -95,9 +98,11 @@ export function createDeveloperReview(ui: CanvasUI, id: string) {
                 {
                   id: "accept",
                   label: p.acceptLabel,
-                  variant: plan?.warnings.length
-                    ? ("warning" as const)
-                    : ("primary" as const),
+                  variant: p.removes
+                    ? ("danger" as const)
+                    : plan?.warnings.length
+                      ? ("warning" as const)
+                      : ("primary" as const),
                   disabled: !plan,
                   pending: p.pending,
                   stay: true,
