@@ -4676,6 +4676,17 @@ export const ShipReserve = __t.object("ShipReserve", {
 });
 export type ShipReserve = __Infer<typeof ShipReserve>;
 
+export const ShipRest = __t.object("ShipRest", {
+  shipId: __t.string(),
+  power: __t.bool(),
+  flight: __t.bool(),
+  flightKey: __t.string(),
+  air: __t.bool(),
+  airRows: __t.u32(),
+  checkedTick: __t.u64(),
+});
+export type ShipRest = __Infer<typeof ShipRest>;
+
 export const ShipRun = __t.object("ShipRun", {
   id: __t.u32(),
   burnTick: __t.u64(),
