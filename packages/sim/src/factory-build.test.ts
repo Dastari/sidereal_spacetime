@@ -600,6 +600,27 @@ test("ship material chain 6/6: Glass panes from raw silica on placed smelter", (
   expect(stock.glass).toBe(9);
 });
 
+test("quantum fuel chain: crystals, ice, alloy sheets and seals yield quantum canisters on placed small machines", () => {
+  const stock = runChain(
+    ["refinery", "fabricator"],
+    [
+      { machine: "refinery", product: "phase-quartz-lattice", batches: 1 },
+      { machine: "fabricator", product: "pressure-vessel", batches: 3 },
+      { machine: "refinery", product: "quantum-canister", batches: 1 },
+    ],
+    {
+      "phase-quartz": 8,
+      "water-ice": 40,
+      "alloy-sheet": 6,
+      "pressure-seal": 3,
+    },
+  );
+  expect(stock["quantum-canister"]).toBe(2);
+  expect(stock["phase-quartz-lattice"]).toBe(3);
+  expect(stock["water-ice"]).toBe(0);
+  expect(stock["pressure-vessel"]).toBe(0);
+});
+
 test("a request with anything else in it is refused", () => {
   for (const bad of [
     "[]",
