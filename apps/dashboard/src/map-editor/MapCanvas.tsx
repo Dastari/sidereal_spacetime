@@ -16,8 +16,8 @@ import {
   orbitLabelPath,
 } from "./map-measurements";
 import type { ZoneAnchor } from "@sidereal/content/zones";
-import type { MapZone } from "@sidereal/content/zones";
-import { mapZones, subtree } from "./map-commands";
+import { mapZones, subtree, type MapZoneLike } from "./map-commands";
+import { fieldWorldBounds } from "@sidereal/sim/asteroid-fields";
 import { cubicAt, setZoneHandle } from "@sidereal/sim/zone-path";
 import { useCelestialSnapshots } from "./useCelestialSnapshots";
 import { MapBackground } from "./MapBackground";
@@ -291,7 +291,7 @@ export default function MapCanvas({
     y += step
   )
     linesY.push(y);
-  const fieldShape = (f: MapZone) => {
+  const fieldShape = (f: MapZoneLike) => {
     if (drag?.id === f.id && drag.vertex !== undefined && drag.side) {
       f = { ...f, vertices: structuredClone(f.vertices) };
       const a = f.vertices[drag.vertex];
@@ -303,6 +303,42 @@ export default function MapCanvas({
       );
     }
     const p = position(f.id, f.x, f.y);
+    if (
+      f.shape === "ring" ||
+      f.shape === "disc" ||
+      f.shape === "ellipse" ||
+      f.shape === "belt" ||
+      f.shape === "blob"
+    ) {
+      const b = fieldWorldBounds(
+        {
+          ...f,
+          x: p.x,
+          y: p.y,
+        } as import("@sidereal/content/system-map").AsteroidField,
+        doc.bodies,
+      );
+      if (f.shape === "disc" || f.shape === "ring" || f.shape === "ellipse") {
+        const cx = (b.minX + b.maxX) / 2;
+        const cy = (b.minY + b.maxY) / 2;
+        return (
+          <ellipse
+            cx={px(cx)}
+            cy={py(cy)}
+            rx={((b.maxX - b.minX) / 2) * scale}
+            ry={((b.maxY - b.minY) / 2) * scale}
+          />
+        );
+      }
+      return (
+        <rect
+          x={px(b.minX)}
+          y={py(b.maxY)}
+          width={(b.maxX - b.minX) * scale}
+          height={(b.maxY - b.minY) * scale}
+        />
+      );
+    }
     return f.shape === "ellipsoid" ? (
       <ellipse
         cx={px(p.x)}

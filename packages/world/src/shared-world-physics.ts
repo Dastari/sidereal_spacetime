@@ -412,10 +412,11 @@ export function stepSharedWorld(
     untouchable?(shipId: string): boolean;
     /** Unmanned platforms only. They accept no helm or transit control. */
     stationKeeping?(shipId: string): StationBerth | undefined;
-    /** Stations: bodies that never move and are never written back. */
+    /** Stations and nearby procedural field rocks: bodies that never move and are never written back. */
     fixedBodies?(
       systemId: string,
       movers: readonly SpaceMover[],
+      maxBodies?: number,
     ): readonly RigidBody[];
     definitionForShip(
       shipId: string,
@@ -996,23 +997,29 @@ export function stepSharedWorld(
     }
   }
   bodies.push(...rockBodies);
-  // A crowded system flies on without its stations rather than standing still.
+  // A crowded system flies on without its stations/field rocks rather than standing still.
+  const maxFixed = Math.max(0, SYSTEM_SPACE_LIMITS.bodies - bodies.length);
   const fixed =
-    hooks.fixedBodies?.(systemId, [
-      ...ships.map(({ shipId, x, y }) => ({
-        id: shipId,
-        kind: "ship" as const,
-        x,
-        y,
-      })),
-      ...[...rockRows].map(([id, { x, y }]) => ({
-        id,
-        kind: "rock" as const,
-        x,
-        y,
-      })),
-    ]) ?? [];
-  if (bodies.length + fixed.length <= 64) bodies.push(...fixed);
+    hooks.fixedBodies?.(
+      systemId,
+      [
+        ...ships.map(({ shipId, x, y }) => ({
+          id: shipId,
+          kind: "ship" as const,
+          x,
+          y,
+        })),
+        ...[...rockRows].map(([id, { x, y }]) => ({
+          id,
+          kind: "rock" as const,
+          x,
+          y,
+        })),
+      ],
+      maxFixed,
+    ) ?? [];
+  if (bodies.length + fixed.length <= SYSTEM_SPACE_LIMITS.bodies)
+    bodies.push(...fixed);
   report.bodyCount = bodies.length;
   // Do not truncate/partition an over-budget shared island or move a subset of it.
   if (bodies.length > 64) return rejectIsland("body-budget", ships);

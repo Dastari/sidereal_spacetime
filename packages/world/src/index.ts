@@ -126,6 +126,8 @@ import {
   fieldAsteroid,
   systemMapEdit,
 } from "./system-map-tables";
+import { asteroidRockState } from "./asteroid-field-tables";
+import { nearbyFieldPhysicsBodies, stepFieldRespawns } from "./asteroid-fields";
 import * as systemMap from "./system-map";
 import { migrateSolarSystem } from "./solar-system-migration";
 import { constructionCargoAssembly } from "./construction-cargo-assembly-tables";
@@ -919,6 +921,7 @@ const db = schema(
     systemMapDefinition,
     systemMapEdit,
     fieldAsteroid,
+    asteroidRockState,
     worldSystem,
     celestialMigrationReceipt,
     shipWorldMotion,
@@ -2172,8 +2175,9 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stepDeliveryShips(ctx, previous?.last);
     // Each star system's contact island advances once for all admitted ships/bodies,
     // never inside the legacy per-owner loop below. The first one keeps the statistics.
-    const stepSystem = (id: string) =>
-      stepSharedWorld(ctx, id, {
+    const stepSystem = (id: string) => {
+      stepFieldRespawns(ctx.db, id, ctx.timestamp.microsSinceUnixEpoch);
+      return stepSharedWorld(ctx, id, {
         clock: {
           previousTick: (previous?.last ?? 0n) / STEP_MICROS,
           steps: previous?.physicsSteps ?? 0,
@@ -2234,8 +2238,18 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         },
         runningDark: (id) => runningDark.isRunningDark(ctx.db, id),
         untouchable: (id) => isShipInTheLight(ctx.db, id),
-        fixedBodies: (systemId, ships) =>
-          stationHull.stationBodies(ctx.db, systemId, ships),
+        fixedBodies: (systemId, movers, maxBodies = 64) => {
+          const stations = stationHull.stationBodies(ctx.db, systemId, movers);
+          const remaining = Math.max(0, maxBodies - stations.length);
+          if (remaining <= 0) return stations;
+          const rocks = nearbyFieldPhysicsBodies(
+            ctx.db,
+            systemId,
+            movers,
+            remaining,
+          );
+          return rocks.length ? [...stations, ...rocks] : stations;
+        },
         hullForShip: (shipId) =>
           shipLogic.shipPrefabBinding(ctx.db, shipId)?.eva,
         stationKeeping: (shipId) =>
@@ -2313,6 +2327,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
           );
         },
       });
+    };
     const physics = stepSystem(HOME_SYSTEM);
     for (const id of starSystem.systemsWithShips(ctx.db).slice(1)) {
       const { bodyCount, changedMotions, impacts } = stepSystem(id);
