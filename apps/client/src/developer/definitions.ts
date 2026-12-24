@@ -514,7 +514,9 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
       [
         p.by && `by ${p.by}`,
         Number(p.micros) &&
-          new Date(Number(p.micros) / 1000).toLocaleDateString(),
+          new Date(Number(p.micros) / 1000).toLocaleDateString(undefined, {
+            ...{ day: "numeric", month: "short", year: "numeric" },
+          }),
         `${detail?.uses?.[p.revision] ?? 0} exist`,
         p.retired && "retired",
       ]
@@ -645,7 +647,8 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
               : undefined,
         },
         Infinity,
-        true,
+        // Two columns are too narrow to read in a small panel.
+        w >= 520,
       ),
     };
   };
