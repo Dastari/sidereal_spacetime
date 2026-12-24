@@ -21,6 +21,7 @@ import {
   trustedPrefabTemplateFor,
 } from "./prefab-ship-authority";
 import {
+  FED_BASTION_REPAIR_PIN,
   FED_WAYFARER_PIN,
   FED_WREN_PIN,
   FED_WREN_R8_PIN,
@@ -28,6 +29,7 @@ import {
 import { clearConstructionCollisionCache } from "./construction-doors";
 import {
   planPrefabReplacement,
+  REPLACEABLE_PINS,
   replacedShipName,
   replacePrefabShip,
 } from "./ship-replace";
@@ -964,4 +966,8 @@ test("a replaced ship takes the name of its new design, unless its owner named i
   expect(next("Teal")).toBe(lumen);
   expect(next("Teal", true)).toBe("Teal");
   expect(next("Second Chance")).toBe("Second Chance");
+});
+
+test("a Bastion with the roof repair bay can be replaced too", () => {
+  expect(REPLACEABLE_PINS).toContain(FED_BASTION_REPAIR_PIN);
 });
