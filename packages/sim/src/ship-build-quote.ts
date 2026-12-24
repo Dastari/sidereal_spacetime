@@ -155,6 +155,14 @@ export function quoteShipOrder(
   return quote;
 }
 
+/** Authoritative per-source quantities available to build a ship (#986). */
+export interface MaterialSourceBreakdown {
+  readonly station: number;
+  readonly hold: number;
+  readonly crates: number;
+  readonly inventory: number;
+}
+
 /** The answer as the window reads it; whole numbers that may be long are text. */
 export interface ShipsAtCounter {
   stationId: string;
@@ -175,6 +183,12 @@ export interface ShipsAtCounter {
     contents: ShipContents;
     /** Present when a newer revision of this ship's prefab design exists (#1065). */
     designUpdate?: ShipDesignUpdate;
+    /** Per-definition material quantities across station storage, ship hold, crates, and inventory (#986). */
+    materialSources?: Record<string, MaterialSourceBreakdown>;
+    /** Number of drones available to build this ship here (4 small at station dock, #986). */
+    droneCount?: number;
+    /** Where the build drones come from ("station" when docked, "bay" otherwise). */
+    droneSource?: "station" | "bay";
     /** Why it cannot be changed now, in words for the player. */
     problem: string;
   }[];

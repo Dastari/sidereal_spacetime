@@ -45,9 +45,9 @@ export interface ShipDesignerProps {
   readonly numbers: readonly PropertyGroup[];
   /** What is wrong with the design as it stands. */
   readonly problems: readonly string[];
-  /** Informational or warning notice in the ship panel (e.g. a newer design version, #1065). */
+  /** Informational or warning notice in the ship panel (e.g. a newer design version, #1065, or queue status, #986). */
   readonly notice?: {
-    readonly tone: "primary" | "warning";
+    readonly tone: "primary" | "warning" | "danger";
     readonly title: string;
     readonly detail: string;
     readonly action?: {
@@ -56,12 +56,18 @@ export interface ShipDesignerProps {
       readonly run: () => void;
     };
   };
-  /** What has to be paid. Left out for somebody who builds without money. */
+  /** What has to be paid or built. Left out for somebody who builds without money. */
   readonly order?: {
+    /** Section heading; defaults to "Changes". */
+    readonly heading?: string;
     readonly prices: readonly DesignerPriceLine[];
+    /** Summary row label; defaults to "To pay". */
+    readonly totalLabel?: string;
     readonly total: string;
-    /** On the button: "Check and pay". */
+    /** On the button: "Check and pay", "Check and start", or "Cancel build". */
     readonly label: string;
+    /** Danger button styling (e.g. Cancel build, #986). */
+    readonly danger?: boolean;
     /** Left out while nothing has changed. */
     readonly review?: () => void;
   };
@@ -156,11 +162,15 @@ export function createShipDesigner(ui: CanvasUI) {
     r: Rect,
     priceY: number,
     lines: readonly DesignerPriceLine[],
-    { total, label: button, review }: Order,
+    { heading, totalLabel, total, label: button, danger, review }: Order,
     blocked: boolean,
   ) => {
     const foot = r.y + r.h - PAY;
-    drawSectionHeading(ui, { x: r.x, y: priceY, w: r.w, h: 24 }, "Changes");
+    drawSectionHeading(
+      ui,
+      { x: r.x, y: priceY, w: r.w, h: 24 },
+      heading ?? "Changes",
+    );
     let y = priceY + 34;
     if (!lines.length)
       drawText(ui, "Nothing changed yet", r.x, y, {
@@ -175,7 +185,10 @@ export function createShipDesigner(ui: CanvasUI) {
     }
     y = foot - 14 - 38;
     drawSeparator(ui, { x: r.x, y: y - 8, w: r.w, h: 1 });
-    drawText(ui, "To pay", r.x, y + 4, { size: 18, face: "title" });
+    drawText(ui, totalLabel ?? "To pay", r.x, y + 4, {
+      size: 18,
+      face: "title",
+    });
     drawText(ui, total, r.x + r.w, y + 2, {
       size: 21,
       face: "title",
@@ -189,9 +202,9 @@ export function createShipDesigner(ui: CanvasUI) {
       { x: r.x, y: foot, w: r.w, h: PAY },
       () => review?.(),
       {
-        variant: "primary",
-        icon: "receipt",
-        disabled: !review || blocked,
+        variant: danger ? "danger" : "primary",
+        icon: danger ? "close" : "receipt",
+        disabled: !review || (blocked && !danger),
       },
     );
   };

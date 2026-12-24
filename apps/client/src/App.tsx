@@ -8,6 +8,7 @@ import { flushSync } from "react-dom";
 import { createSceneHold, RESUME_MS } from "./scene-hold";
 import { useDeveloperMode } from "./developer/hook";
 import { useShipBuilder } from "./ship-builder/hook";
+import { queueRepairBays } from "./ship-builder/queue-view";
 import { observeCrateDrag } from "./furnishing-drag";
 import { useNetworkDiagnostics } from "./network-diagnostics";
 import { flightReading } from "./flight-diagnostics";
@@ -5008,7 +5009,16 @@ export default function App({
       ordnanceImpacts:
         ready && c ? [...c.db.visibleOrdnanceImpacts.iter()] : [],
       shieldImpacts: ready && c ? [...c.db.visibleShieldImpacts.iter()] : [],
-      repairBays: ready && c ? [...c.db.ownRepairBays.iter()] : [],
+      repairBays:
+        ready && c
+          ? [
+              ...c.db.ownRepairBays.iter(),
+              ...queueRepairBays(
+                [...c.db.ownShipBuildQueue.iter()],
+                performance.now(),
+              ),
+            ]
+          : [],
       mountAudio: gameAudio.mountAudio,
       mountCharges: ready && c ? [...c.db.visibleShipRailCharges.iter()] : [],
       mountEvents:

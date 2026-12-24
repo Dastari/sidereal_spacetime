@@ -11,10 +11,18 @@ import { palette, type CanvasUI } from "../toolkit";
 import type { DesignerPriceLine } from "./screen";
 
 export interface DesignerReviewProps {
+  /** Dialog title; defaults to "Rebuild your ship?". */
+  readonly title?: string;
+  /** Dialog subtitle. */
+  readonly subtitle?: string;
   /** Goes in, comes out, moves and stays, each under its heading. */
   readonly changes: readonly ChangeItem[];
   readonly prices: readonly DesignerPriceLine[];
+  /** Label for the highlighted summary row; defaults to "To pay". */
+  readonly totalLabel?: string;
   readonly total: string;
+  /** Label for the muted second summary row; defaults to "You have". */
+  readonly balanceLabel?: string;
   readonly purse: string;
   /** What the owner should know, such as where the old parts go. */
   readonly note?: { readonly title: string; readonly detail: string };
@@ -59,8 +67,10 @@ export function createDesignerReview(ui: CanvasUI) {
       if (p.note && !p.blocked)
         messages.push(["note", { tone: "primary", ...p.note }]);
       dialog.draw({
-        title: "Rebuild your ship?",
-        subtitle: "Nothing has changed yet. This is what the shipyard will do.",
+        title: p.title ?? "Rebuild your ship?",
+        subtitle:
+          p.subtitle ??
+          "Nothing has changed yet. This is what the shipyard will do.",
         icon: iconPainter("wrench"),
         size: "xl",
         height: 640,
@@ -96,7 +106,10 @@ export function createDesignerReview(ui: CanvasUI) {
           }
           drawSeparator(ui, { x, y: y + 2, w: side, h: 1 });
           y += 14;
-          drawText(ui, "To pay", x, y + 2, { size: 19, face: "title" });
+          drawText(ui, p.totalLabel ?? "To pay", x, y + 2, {
+            size: 19,
+            face: "title",
+          });
           drawText(ui, p.total, x + side, y, {
             size: 23,
             face: "title",
@@ -104,7 +117,10 @@ export function createDesignerReview(ui: CanvasUI) {
             color: palette.gold,
           });
           y += 36;
-          drawText(ui, "You have", x, y, { size: 14, color: palette.muted });
+          drawText(ui, p.balanceLabel ?? "You have", x, y, {
+            size: 14,
+            color: palette.muted,
+          });
           drawText(ui, p.purse, x + side, y, {
             size: 14,
             align: "right",
