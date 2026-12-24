@@ -50,13 +50,13 @@ const at = (shipId: string, tick: number, x: number): ShipMotionRow => ({
   ...{ cellX: BigInt(Math.floor(x / 400)), cellY: 0n },
 });
 
-test("each step writes only the small row; the wide one follows once a second and on a new cell", () => {
+test("each step writes only the small row; the wide one follows every 100 ticks and on a new cell", () => {
   const db = world();
   insertShipMotion(db, at("a", 1, 0));
   expect(db.shipMotion.all.size).toBe(0);
   writeShipMotion(db, at("a", 2, 1));
   let wide = db.shipWorldMotion.writes();
-  for (let tick = 3; tick < 22; tick++) {
+  for (let tick = 3; tick < 102; tick++) {
     writeShipMotion(db, at("a", tick, tick));
     for (const found of [
       shipMotionOf<ShipMotionRow>(db, "a"),
@@ -67,11 +67,11 @@ test("each step writes only the small row; the wide one follows once a second an
       expect(found).toEqual(at("a", tick, tick));
   }
   expect(db.shipWorldMotion.writes()).toBe(wide);
-  writeShipMotion(db, at("a", 22, 22));
+  writeShipMotion(db, at("a", 102, 102));
   expect(db.shipWorldMotion.writes()).toBe(++wide);
-  writeShipMotion(db, at("a", 23, 401));
+  writeShipMotion(db, at("a", 103, 401));
   expect(db.shipWorldMotion.writes()).toBe(++wide);
-  expect([...shipMotionsAt(db, ["sol", 1n, 0n])]).toEqual([at("a", 23, 401)]);
+  expect([...shipMotionsAt(db, ["sol", 1n, 0n])]).toEqual([at("a", 103, 401)]);
   // A clock that was set back, and a write outside physics.
   writeShipMotion(db, at("a", 9, 402));
   writeShipMotion(db, at("a", 9, 403), true);

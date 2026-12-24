@@ -139,11 +139,12 @@ function rowsOf(db: Db, table: keyof Db, column: string, id: string): Row[] {
 // ------------------------------------------------------------------ may it be changed
 
 /** The ship of this player at a berth of this station, at rest and with nobody in it. */
-function shipInBerth(
+export function shipInBerth(
   ctx: Context,
   actor: Actor,
   stationId: string,
   shipId: string,
+  { requireStation = true }: { requireStation?: boolean } = {},
 ) {
   const { db } = ctx,
     ship = db.ship.id.find(shipId),
@@ -157,7 +158,10 @@ function shipInBerth(
     !instance
   )
     return fail("This is not your ship");
-  if (claim?.stationId !== stationId || claim.phase !== "docked")
+  if (
+    requireStation &&
+    (claim?.stationId !== stationId || claim.phase !== "docked")
+  )
     fail(`${ship.name} has to lie at a berth of this station`);
   if (isShipLockedInTransit(db, shipId)) fail(GATE_HOLD_TEXT);
   const document = JSON.parse(instance.documentJson) as unknown;
@@ -169,10 +173,13 @@ function shipInBerth(
   )
     return fail("This ship cannot be changed here");
   if (
-    [...db.character.by_ship.filter(shipId)].length ||
-    db.station.shipId.find(shipId)?.occupantId
+    requireStation &&
+    ([...db.character.by_ship.filter(shipId)].length ||
+      db.station.shipId.find(shipId)?.occupantId)
   )
     fail(`Somebody is aboard ${ship.name}`);
+  if (!requireStation && db.station.shipId.find(shipId)?.occupantId)
+    fail(`Leave the helm of ${ship.name} first`);
   // The parts of a damaged ship would come back whole.
   if (
     [...db.shipComponentDamage.by_ship.filter(shipId)].length ||
@@ -188,7 +195,8 @@ function shipInBerth(
         table !== "shipCargoContainer" &&
         // Tied to the ship as it was: whoever may come aboard is asked again.
         table !== "constructionPassengerGrant" &&
-        table !== "shipInventoryGrant",
+        table !== "shipInventoryGrant" &&
+        table !== "shipBuildQueue",
     ),
     ...(
       [
@@ -216,11 +224,14 @@ function shipInBerth(
     catalog: prefabComponentCatalogFor(document.prefab.catalog),
   };
 }
-type Berthed = ReturnType<typeof shipInBerth>;
+export type Berthed = ReturnType<typeof shipInBerth>;
 
 /** The orders of the client. New pieces get names that this ship never had, so that nothing which
  * the server remembers about an old piece can fall to a new one. */
-function readOrder(commandsJson: string, revision: bigint): VesselCommand[] {
+export function readOrder(
+  commandsJson: string,
+  revision: bigint,
+): VesselCommand[] {
   if (commandsJson.length > COMMANDS_TEXT_MOST) fail("This order is too long");
   let commands: VesselCommand[];
   try {
@@ -255,7 +266,7 @@ function readOrder(commandsJson: string, revision: bigint): VesselCommand[] {
 }
 
 /** The design after the order, or why it cannot be built, in words for the player. */
-function designAfter(
+export function designAfter(
   { design, catalog }: Berthed,
   commands: readonly VesselCommand[],
 ): ShipPrefabDocumentV1 {
@@ -286,7 +297,7 @@ const near = (a: Point, b: Point) =>
 
 /** Which box belongs to which piece of furniture before and after. The key of a socket counts the
  * pieces of a room, so it changes when one of them goes; the piece itself does not. */
-function matchStorage(
+export function matchStorage(
   { db }: Context,
   { ship, deck, design, catalog }: Berthed,
   after: ShipPrefabDocumentV1,
@@ -344,7 +355,7 @@ function matchStorage(
 type Storage = ReturnType<typeof matchStorage>;
 
 /** Every box goes to its place in the new design, before the ship stands: its mass counts there. */
-function moveStorage(
+export function moveStorage(
   { db }: Context,
   { ship, deck }: Berthed,
   storage: Storage,
@@ -379,7 +390,7 @@ function moveStorage(
 }
 
 /** Storage and crates stand in the changed ship: same box, same contents, checked again. */
-function settleStorage(
+export function settleStorage(
   ctx: Context,
   { ship, deck }: Berthed,
   { kept, fresh }: Storage,
@@ -488,13 +499,13 @@ function settleStorage(
 /** The number of the ship after an order. Some things that the server works out are remembered by
  * ship and revision, also when the order is refused at the last moment. So every other order gets
  * another number, and what was remembered of a refused one is never used. */
-const nextRevision = (instance: { revision: bigint }, order: string) =>
+export const nextRevision = (instance: { revision: bigint }, order: string) =>
   instance.revision +
   1n +
   BigInt(parseInt(constructionHash(order).slice(0, 5), 16));
 
 /** The same ship again, with the new design. */
-function rebuild(
+export function rebuild(
   ctx: Context,
   actor: Actor,
   { ship, instance, deck, catalog }: Berthed,
@@ -560,12 +571,13 @@ function rebuild(
   if (row.revision <= ship.revision)
     db.ship.id.update({ ...row, revision: ship.revision + 1n });
   // Its doors are shut again, so the berth opens the one to the station once more.
-  const claim = berthClaimOf(db, S)!;
-  db.stationBerthClaim.shipId.update({
-    ...claim,
-    doorOpened: false,
-    revision: claim.revision + 1n,
-  });
+  const claim = berthClaimOf(db, S);
+  if (claim)
+    db.stationBerthClaim.shipId.update({
+      ...claim,
+      doorOpened: false,
+      revision: claim.revision + 1n,
+    });
   // Whoever is on the station and has to be brought back to the ship comes to its entrance.
   for (const visit of [...db.stationVisit.iter()])
     if (visit.returnShipId === S)
@@ -591,7 +603,7 @@ function rebuild(
 }
 
 /** Ammunition, fuel and charge in the machines of a ship now. */
-function contentsOf({ db }: Context, shipId: string): ShipContents {
+export function contentsOf({ db }: Context, shipId: string): ShipContents {
   const contents: ShipContents = {},
     add = (id: string, what: ShipContents[string]) =>
       (contents[id] = { ...contents[id], ...what });
@@ -609,7 +621,7 @@ function contentsOf({ db }: Context, shipId: string): ShipContents {
 
 /** New guns come without a shot in them, one that only got another place or name keeps its own, and
  * nothing stays of the ones that are gone. */
-function settleGuns(
+export function settleGuns(
   { db }: Context,
   shipId: string,
   { goesIn, comesOut, renamed }: ShipOrder,
@@ -684,6 +696,8 @@ export function changeShip(ctx: Context, args: ChangeShipArgs) {
   const { stationId } = place;
 
   const berthed = shipInBerth(ctx, actor, stationId, shipId);
+  if (db.shipBuildQueue?.shipId.find(shipId))
+    fail("A build queue is already running on this ship");
   const { design, catalog, instance } = berthed;
   if (instance.revision !== args.expectedInstanceRevision)
     fail("Your ship has changed since. Open it again");
@@ -867,6 +881,8 @@ export function upgradeChangedShip(
   const { stationId } = place;
 
   const berthed = shipInBerth(ctx, actor, stationId, shipId);
+  if (db.shipBuildQueue?.shipId.find(shipId))
+    fail("A build queue is already running on this ship");
   const { design, catalog, instance } = berthed;
   if (instance.revision !== args.expectedInstanceRevision)
     fail("Your ship has changed since. Open it again");
@@ -993,10 +1009,14 @@ export function shipsAtCounter(
         )
       : [],
   );
+  const modeRow = db.shipBuildPolicy?.id.find("global");
+  const buildMode =
+    modeRow?.mode === "queue" ? ("queue" as const) : ("instant" as const);
   const answer: ShipsAtCounter = {
     stationId,
     planId,
     nowMicros: ctx.timestamp.microsSinceUnixEpoch.toString(),
+    buildMode,
     ships,
     shelves,
     coming,

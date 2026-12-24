@@ -27,6 +27,8 @@ import { shipToWorld, type EvaShipModel } from "@sidereal/sim/eva";
 import { EVA_SUIT_RESOURCES, evaExposureKind } from "@sidereal/sim/eva-suit";
 import { isBreathablePressure } from "@sidereal/sim/compartment-pressure";
 import { characterInteriorExposure, isAirUnsafe } from "./compartment-pressure";
+import { parseFactoryMachineBeamId } from "@sidereal/sim/factory-line-designs";
+import { damageFactoryMachineByShot } from "./factory-lines";
 import {
   availabilityLoss,
   catalogDamageStates,
@@ -587,6 +589,15 @@ export function applyShotDamage(
       strike,
     });
   if (hit.kind === "object") {
+    const machine = parseFactoryMachineBeamId(hit.targetId);
+    if (machine)
+      return damageFactoryMachineByShot(
+        ctx,
+        machine.lineId,
+        machine.machineId,
+        damage,
+        cause,
+      );
     const ship = ctx.db.ship.id.find(actor.shipId);
     return damageComponent(
       ctx,
@@ -762,7 +773,8 @@ export function stepDamage(ctx: Context) {
     let charCount = 0;
     for (const actor of ctx.db.character.by_ship.filter(shipId)) {
       if (++charCount > 256) break;
-      if (!ctx.db.evaBody?.characterId.find(actor.id))
+      // Nobody dies of bad air while logged off. The breath reserve starts when they are back.
+      if (actor.connected && !ctx.db.evaBody?.characterId.find(actor.id))
         applyExposure(actor.id, actor.owner, false);
     }
   }
