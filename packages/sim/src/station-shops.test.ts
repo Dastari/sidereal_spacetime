@@ -9,6 +9,7 @@ import {
   stationShop,
 } from "@sidereal/content/station-shops";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
+import { roomToStand } from "@sidereal/content/station-shop-pieces";
 import {
   canReachShop,
   quotePurchase,
@@ -135,6 +136,45 @@ describe("shop rules", () => {
     expect(canReachShop(layout, there, shown.definitionId)).toBe(true);
     expect(canReachShop(layout, there)).toBe(false);
   });
+  it.each(STATION_SHOPS.map((shop) => [shop.id, shop] as const))(
+    "%s serves opposite the person there and along its whole front (#915)",
+    (_id, shop) => {
+      const layout = shopLayout(KEYSTONE, shop)!,
+        room = layout.rooms[0]!,
+        stands = roomToStand(KEYSTONE_FURNISH, room),
+        desks = layout.desks.filter(({ service }) => service === "shop"),
+        keeper = layout.pieces.find(({ kind }) => kind === "keeper")!,
+        [from, to] = [keeper.at, desks[0]!.at],
+        away = Math.hypot(to[0] - from[0], to[1] - from[1]);
+      const counter = layout.pieces.find(({ id }) => id === desks[0]!.piece),
+        turn = ((counter?.rotationDeg ?? keeper.rotationDeg) * Math.PI) / 180,
+        along = [Math.cos(turn), Math.sin(turn)] as const;
+      // Straight across the counter from the person, not beside them.
+      expect(
+        Math.abs((to[0] - from[0]) * along[0] + (to[1] - from[1]) * along[1]),
+      ).toBeLessThan(0.05);
+      expect(away).toBeLessThan(4);
+      const [width, depth] = counter?.size ?? [1, 1],
+        middle = counter?.at ?? to,
+        out = [(to[0] - from[0]) / away, (to[1] - from[1]) / away] as const;
+      let tried = 0;
+      for (let u = -width / 2; u <= width / 2 + 1e-9; u += 0.1)
+        for (let d = 0.35; d <= 1.2; d += 0.1) {
+          const off = depth / 2 + d,
+            at: [number, number] = [
+              middle[0] + along[0] * u + out[0] * off,
+              middle[1] + along[1] * u + out[1] * off,
+            ];
+          if (!stands(at)) continue;
+          tried++;
+          expect(
+            canReachShop(layout, { room, at }),
+            `${u.toFixed(1)} along, ${d.toFixed(2)} out`,
+          ).toBe(true);
+        }
+      expect(tried).toBeGreaterThan(5);
+    },
+  );
 });
 
 describe("walking in a shop", () => {

@@ -187,6 +187,7 @@ export const HERON_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("kitchen-c", kitchen, [19.7, -4.8], "port"),
     fixture("table", table, [20.6, -3.7], "fore"),
   ],
+  wakeBeside: "bunk-a",
   logic: lockLogic({
     personnel: {
       inner: "personnel-inner",

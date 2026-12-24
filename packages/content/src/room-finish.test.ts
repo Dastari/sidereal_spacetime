@@ -5,26 +5,9 @@ import {
   roomFinish,
   type PrefabRoom,
 } from "./ship-prefab";
-import { ALBATROSS_PLAN } from "./prefabs/albatross-plan";
+import { SHIP_PLANS, WREN_PLAN } from "./prefabs";
 import { furnished } from "./prefabs/builders";
-import { HERON_PLAN } from "./prefabs/heron-plan";
-import { JACKAL_PLAN } from "./prefabs/jackal-plan";
-import { LUMEN_PLAN } from "./prefabs/lumen-plan";
-import { MARAUDER_PLAN } from "./prefabs/marauder-plan";
-import { MAW_PLAN } from "./prefabs/maw-plan";
-import { WAYFARER_PLAN } from "./prefabs/wayfarer-plan";
-import { WREN_PLAN } from "./prefabs/wren-plan";
 
-const PLANS = [
-  WREN_PLAN,
-  WAYFARER_PLAN,
-  LUMEN_PLAN,
-  MARAUDER_PLAN,
-  HERON_PLAN,
-  ALBATROSS_PLAN,
-  MAW_PLAN,
-  JACKAL_PLAN,
-];
 const withFinish = (finish: unknown) =>
   JSON.stringify({
     ...WREN_PLAN,
@@ -68,7 +51,7 @@ test("a finish for a room that is not there is a mistake in the plan", () => {
   expect(() => furnished([], { wash: { use: "washroom" } })).toThrow("wash");
 });
 
-test.each(PLANS.map((p) => [p.id, p] as const))(
+test.each(SHIP_PLANS.map((p) => [p.id, p] as const))(
   "%s: washrooms are washrooms, and living rooms side by side differ",
   (_, plan) => {
     for (const r of plan.rooms)

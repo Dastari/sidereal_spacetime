@@ -41,6 +41,52 @@ export function still(mesh: Mesh): VertexData {
   data.matricesIndicesExtra = data.matricesWeightsExtra = null;
   return data;
 }
+/** One mesh with its colour in its points, moved by `place`. */
+export function painted(mesh: Mesh, data: VertexData, place: Matrix) {
+  const material = mesh.material;
+  const pbr = material instanceof PBRMaterial ? material : undefined;
+  const shine = pbr?.emissiveColor.scale(pbr.emissiveIntensity);
+  const glows = !!shine && Math.max(shine.r, shine.g, shine.b) > 0.2;
+  const tint = glows
+    ? shine
+    : (pbr?.albedoColor ??
+      // Without a material the points carry the whole colour.
+      (data.colors ? Color3.White() : new Color3(0.4, 0.4, 0.4)));
+  const count = data.positions!.length / 3;
+  const own = glows ? null : data.colors;
+  const colors = new Float32Array(count * 4);
+  for (let i = 0; i < count; i++) {
+    colors[i * 4] = Math.min(1, tint.r * (own?.[i * 4] ?? 1));
+    colors[i * 4 + 1] = Math.min(1, tint.g * (own?.[i * 4 + 1] ?? 1));
+    colors[i * 4 + 2] = Math.min(1, tint.b * (own?.[i * 4 + 2] ?? 1));
+    colors[i * 4 + 3] = 1;
+  }
+  const part = new VertexData();
+  part.positions = [...data.positions!];
+  part.indices = data.indices!;
+  part.colors = colors;
+  part.transform(place);
+  // The faces must turn the same way as the model's own shading says.
+  const facing: number[] = [];
+  VertexData.ComputeNormals(part.positions, part.indices, facing);
+  if (data.normals) {
+    const shaded = new VertexData();
+    shaded.positions = [...data.positions!];
+    shaded.normals = data.normals;
+    shaded.transform(place);
+    let agree = 0;
+    for (let i = 0; i < facing.length; i++)
+      agree += facing[i]! * shaded.normals![i]!;
+    if (agree < 0) {
+      const turned = Array.from(part.indices);
+      for (let i = 0; i < turned.length; i += 3)
+        [turned[i], turned[i + 1]] = [turned[i + 1]!, turned[i]!];
+      part.indices = turned;
+    }
+    part.normals = shaded.normals;
+  } else part.normals = facing;
+  return { kind: glows ? ("glow" as const) : ("lit" as const), part };
+}
 /**
  * One item as one or two meshes that carry their colours in the points. The
  * item models have a material for every colour and no pictures, so all goods
@@ -84,49 +130,12 @@ export function bake(
   for (const mesh of meshes) {
     const data = still(mesh);
     if (!data.positions || !data.indices) continue;
-    const material = mesh.material;
-    const pbr = material instanceof PBRMaterial ? material : undefined;
-    const shine = pbr?.emissiveColor.scale(pbr.emissiveIntensity);
-    const glows = !!shine && Math.max(shine.r, shine.g, shine.b) > 0.2;
-    const tint = glows
-      ? shine
-      : (pbr?.albedoColor ??
-        // Without a material the points carry the whole colour.
-        (data.colors ? Color3.White() : new Color3(0.4, 0.4, 0.4)));
-    const count = data.positions.length / 3;
-    const own = glows ? null : data.colors;
-    const colors = new Float32Array(count * 4);
-    for (let i = 0; i < count; i++) {
-      colors[i * 4] = Math.min(1, tint.r * (own?.[i * 4] ?? 1));
-      colors[i * 4 + 1] = Math.min(1, tint.g * (own?.[i * 4 + 1] ?? 1));
-      colors[i * 4 + 2] = Math.min(1, tint.b * (own?.[i * 4 + 2] ?? 1));
-      colors[i * 4 + 3] = 1;
-    }
-    const part = new VertexData();
-    part.positions = data.positions;
-    part.indices = data.indices;
-    part.colors = colors;
-    part.transform(mesh.getWorldMatrix().multiply(home));
-    // The faces must turn the same way as the model's own shading says.
-    const facing: number[] = [];
-    VertexData.ComputeNormals(part.positions, part.indices, facing);
-    if (data.normals) {
-      const shaded = new VertexData();
-      shaded.positions = [...data.positions];
-      shaded.normals = data.normals;
-      shaded.transform(mesh.getWorldMatrix().multiply(home));
-      let agree = 0;
-      for (let i = 0; i < facing.length; i++)
-        agree += facing[i]! * shaded.normals![i]!;
-      if (agree < 0) {
-        const turned = Array.from(part.indices);
-        for (let i = 0; i < turned.length; i += 3)
-          [turned[i], turned[i + 1]] = [turned[i + 1]!, turned[i]!];
-        part.indices = turned;
-      }
-      part.normals = shaded.normals;
-    } else part.normals = facing;
-    groups[glows ? "glow" : "lit"].push(part);
+    const { kind, part } = painted(
+      mesh,
+      data,
+      mesh.getWorldMatrix().multiply(home),
+    );
+    groups[kind].push(part);
   }
   const parts = (["lit", "glow"] as const).flatMap((kind) => {
     const [first, ...rest] = groups[kind];

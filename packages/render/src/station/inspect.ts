@@ -253,6 +253,16 @@ export function createStationInspector(
     return id;
   }
 
+  /** Person, counter and kiosk are one thing: who serves is meant, not the
+   * whole kiosk with its roof (#915). */
+  function servedAt(id: string | undefined) {
+    const vessel = sources.vessel(),
+      person = id && vessel?.staff.find(({ kiosk }) => kiosk === id);
+    if (!person) return id;
+    const staff = stationThingId("staff", person.id);
+    return sourceOf(staff) ? staff : id;
+  }
+
   /** What a station thing is made of now; the same object while it stays. */
   function sourceOf(id: string): unknown {
     const read = readStationThingId(id),
@@ -267,7 +277,7 @@ export function createStationInspector(
         return vessel.staff.some(
           (p) => p.id === read.id && vessel.station.rooms.visible.has(p.room),
         )
-          ? vessel.staffMeshes(read.id)?.[0]
+          ? vessel.staffBody(read.id)?.meshes[0]
           : undefined;
       case "machine":
         return sources.machines().find((m) => m.id === read.id)?.meshes[0];
@@ -345,13 +355,15 @@ export function createStationInspector(
           .filter((mesh): mesh is Mesh => mesh instanceof Mesh),
         () => within((from as { root: TransformNode }).root),
       );
-    if (read.sort === "staff")
-      // Behind a counter they look the other way from their own frame.
-      return live(id, from, vessel.staffMeshes(read.id)!, () =>
-        within((from as Mesh).parent as TransformNode).multiply(
-          Matrix.RotationY(Math.PI),
-        ),
+    if (read.sort === "staff") {
+      const { meshes, front, turned } = vessel.staffBody(read.id)!;
+      // The still ones look the other way from their own frame.
+      return live(id, from, meshes, () =>
+        turned
+          ? within(front).multiply(Matrix.RotationY(Math.PI))
+          : within(front),
       );
+    }
     if (read.sort === "machine")
       return live(
         id,
@@ -453,7 +465,7 @@ export function createStationInspector(
   canvas.addEventListener("pointercancel", leave);
   return {
     pick: (event: { clientX: number; clientY: number }) =>
-      pickAt(event.clientX, event.clientY),
+      servedAt(pickAt(event.clientX, event.clientY)),
     select(id: string | undefined) {
       selectedId = readStationThingId(id) && id;
     },
@@ -490,7 +502,11 @@ export function createStationInspector(
       ) {
         moved = false;
         asked = now;
-        hover(sources.blocked() ? undefined : pickAt(pointer.x, pointer.y));
+        hover(
+          sources.blocked()
+            ? undefined
+            : servedAt(pickAt(pointer.x, pointer.y)),
+        );
       }
       if (hoverId || selectedId || hovered || selected) drawn();
     },

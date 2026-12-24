@@ -143,10 +143,7 @@ export function shopThings(
   return {
     counter: (shop) => ({
       panel: shopPanel(shop.id),
-      label:
-        shop.service === "freight"
-          ? "Collect freight"
-          : `Shop at ${shop.faction ? CHIT_FACTIONS[shop.faction].name : shop.name}`,
+      label: `Shop at ${shop.name}`,
       refusal: read(shop).shut,
     }),
     ware(shop, definitionId) {
