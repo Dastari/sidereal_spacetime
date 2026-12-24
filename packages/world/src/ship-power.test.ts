@@ -1565,7 +1565,8 @@ test("installed bay escrows parts, pauses on isolation, launches once and repair
     revision: 2n,
   });
   expect(db.constructionFlightFitting.id.find("main-p").availability).toBe(0);
-  expect(report().patches).toBe(6);
+  // 180 missing health: two kits, one per started 120 (#422).
+  expect(report().patches).toBe(5);
   replaceInstalledPowerDevice(ctx, "ship", "mount:rad-a", device.id);
   const replaced = ownRepairBays(ctx);
   expect(replaced).toHaveLength(1);
