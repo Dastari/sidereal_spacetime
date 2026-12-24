@@ -590,3 +590,91 @@ it("shares the first minute download allowance across scenes and resumes nearby 
     for (const url of urls) files.cold.delete(url);
   }
 });
+
+function driveGraph() {
+  const { sound, ctx, starts } = graph();
+  const base = {
+    shipId: "mine",
+    size: "XL",
+    phase: "standby",
+    charge: 0,
+    powerKw: 2000,
+    fuelL: 10,
+    dark: false,
+    damaged: false,
+    destroyed: false,
+  } as const;
+  const update = (patch?: Partial<NonNullable<SoundState["jumpDrive"]>>) =>
+    sound.update({
+      scene: "helm",
+      powered: true,
+      speed: 0,
+      thrust: 0,
+      cruise: false,
+      jumpDrive: patch && { ...base, ...patch },
+    });
+  const clips = () =>
+    starts.filter((n) =>
+      (n.buffer as { url?: string })?.url?.includes("/jump-drive/"),
+    );
+  const names = () =>
+    clips().map((n) =>
+      (n.buffer as unknown as { url: string }).url.split("/").pop(),
+    );
+  return { update, ctx, clips, names, sound };
+}
+
+it("fades a charge on abort and never starts a cancelled download", async () => {
+  const { update, ctx, clips, names, sound } = driveGraph();
+  const request = { phase: "charging", powerKw: 1500 };
+  update(request);
+  update({ ...request, charge: 0.2 });
+  expect(names()).toEqual(["xl-charge.opus"]);
+  const charge = clips()[0];
+  expect(charge.playbackRate.value).toBe(0.75);
+  ctx.currentTime = 4;
+  update({});
+  expect(charge.outputs[0].gain.setTargetAtTime).toHaveBeenLastCalledWith(
+    0,
+    4,
+    0.012,
+  );
+  expect(charge.stop).toHaveBeenCalledWith(4.095);
+  const key = "/audio/jump-drive/r001/l-charge.opus";
+  files.cold.add(key);
+  update({ ...request, size: "L" });
+  update();
+  files.cold.delete(key);
+  await Promise.resolve();
+  expect(names()).toEqual(["xl-charge.opus", "xl-idle.opus"]);
+  sound.dispose();
+});
+
+it("only plays the local stroke on opening and never repeats an accepted fill or a snapshot", () => {
+  const { update, clips, names, sound } = driveGraph();
+  update({ phase: "opening" });
+  update({ shipId: "other", destroyed: true });
+  expect(names()).toEqual([]);
+  update({});
+  update({ fuelL: 20 });
+  update({ fuelL: 20 });
+  update({ phase: "charging", charge: 1 });
+  expect(clips()[2].loop).toBe(true);
+  for (const phase of [
+    "opening",
+    "opening",
+    "transit",
+    "exit",
+    "cooldown",
+    "cooldown",
+  ])
+    update({ phase });
+  expect(names()).toEqual([
+    "xl-idle.opus",
+    "xl-canister.opus",
+    "xl-hold.opus",
+    "xl-jump.opus",
+    "xl-cooldown.opus",
+  ]);
+  sound.dispose();
+});
