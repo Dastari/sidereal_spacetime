@@ -128,6 +128,7 @@ export function useDeveloperMode(door: DeveloperDoor) {
           if (what === "place") now.current.refresh();
           draw();
         },
+        showStore: (store) => now.current.showStore(store),
         traces: () => {
           const table = connection.current?.db.adminRuleTraces;
           return table ? [...table.iter()] : [];

@@ -360,6 +360,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
   let bench: ShipBench | undefined,
     benchDesign: ReturnType<typeof createShipDesign> | undefined,
     benchReview: ReturnType<typeof createDeveloperReview> | undefined,
+    benchInstanceId = BENCH_SHIP_ID,
     benchDocJson = "",
     benchDeckId = "deck-0",
     benchKey = "",
@@ -746,6 +747,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     const compiled = prefabConstructionDocument(detail.document, catalog, {
       allowMultiDeck: true,
     });
+    benchInstanceId = compiled.layout.id;
     benchDocJson = JSON.stringify(compiled);
     benchDeckId = compiled.layout.decks?.[0]?.id ?? "deck-0";
     benchKey = `dev-draft:${detail.id}:${detail.revision}`;
@@ -915,9 +917,9 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     if (!bench || !draftDetail) return undefined;
     const place: DeveloperPlace = {
       kind: "ship",
-      id: BENCH_SHIP_ID,
+      id: benchInstanceId,
       ship: {
-        instanceId: BENCH_SHIP_ID,
+        instanceId: benchInstanceId,
         name: draftDetail.name,
         revision: Number(draftDetail.revision),
         documentJson: benchDocJson,
@@ -932,7 +934,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
         key: benchKey,
         input: vesselInputOf(place, []),
       }),
-      builtVesselId: () => BENCH_SHIP_ID,
+      builtVesselId: () => benchInstanceId,
       scene: (game: SceneState) =>
         developerScene(
           game,
@@ -945,7 +947,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
             outside: [],
             ships: [
               {
-                id: BENCH_SHIP_ID,
+                id: benchInstanceId,
                 name: draftDetail!.name,
                 heading: 0,
                 x: 0,
@@ -1099,7 +1101,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     },
     badge: (): Pick<DeveloperBarProps, "world" | "access"> => ({
       world: { label: "SHIP DRAFTS", tone: "warning" },
-      access: "Publishing writes a design revision · live ships stay untouched",
+      access: "Design revisions only",
     }),
     steps: () => {
       if (!draftDetail || draftDetail.dropped || busy) return {};
