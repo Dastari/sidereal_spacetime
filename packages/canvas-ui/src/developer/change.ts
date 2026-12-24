@@ -69,7 +69,11 @@ export function createDeveloperReview(ui: CanvasUI, id: string) {
           ? "Nothing has changed."
           : "Nothing has changed yet. This is what will happen in the running game.",
         icon: "wrench",
-        tone: blocked ? "danger" : plan?.warnings.length ? "warning" : "primary",
+        tone: blocked
+          ? "danger"
+          : plan?.warnings.length
+            ? "warning"
+            : "primary",
         initialFocus: id + "-cancel",
         onClose: p.closed,
         actions: [

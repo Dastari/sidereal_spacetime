@@ -1,0 +1,288 @@
+import {
+  createPropertyGrid,
+  type PropertyGroup,
+} from "../kit/data/property-grid";
+import { createChangeList, type ChangeItem } from "../kit/data/diff-view";
+import { createDataTable } from "../kit/data/data-table";
+import { drawStatusMessage, type CollectionStatus } from "../kit/data/paint";
+import type { DataIcon } from "../kit/data/paint";
+import type { TableColumn } from "../kit/data/table-model";
+import { drawSegmented } from "../kit/choices/toggles";
+import { drawButton } from "../kit/display/button";
+import type { KitIcon } from "../kit/display/icon";
+import {
+  clampLines,
+  drawSectionHeading,
+  drawText,
+  type KitTone,
+} from "../kit/display/text";
+import { drawTabs, type NavItem } from "../kit/overlays/tabs";
+import { drawToolbar, type ToolbarItem } from "../kit/overlays/toolbar";
+import type { Rect } from "../layout";
+import { palette, type CanvasUI } from "../toolkit";
+import { drawDeveloperPanel } from "./panel";
+
+export interface DefinitionLine {
+  readonly id: string;
+  readonly name: string;
+  readonly icon?: DataIcon;
+  readonly state: { readonly label: string; readonly tone: KitTone };
+  /** What the columns of this kind show. */
+  readonly values: Readonly<Record<string, string | number | undefined>>;
+}
+export interface DefinitionColumn {
+  readonly id: string;
+  readonly title: string;
+  readonly unit?: string;
+  readonly number?: boolean;
+  readonly width?: number;
+}
+export interface DefinitionFormProps {
+  readonly title: string;
+  readonly detail: string;
+  readonly icon: KitIcon;
+  readonly close: () => void;
+  readonly tools: readonly ToolbarItem[];
+  /** Ways to look at it. Left out when it has no picture. */
+  readonly looks?: {
+    readonly value: string;
+    readonly options: readonly {
+      readonly value: string;
+      readonly label: string;
+    }[];
+    readonly change: (value: string) => void;
+    readonly draw: (r: Rect) => void;
+  };
+  readonly groups: readonly PropertyGroup[];
+  /** Why it cannot be saved or published as it is. */
+  readonly problems: readonly string[];
+  readonly changes: readonly ChangeItem[];
+  readonly discard?: () => void;
+  readonly publish?: {
+    readonly label: string;
+    readonly run: () => void;
+    /** Why not now. */
+    readonly blocked?: string;
+  };
+}
+export interface DeveloperDefinitionsProps {
+  readonly tabs: readonly NavItem[];
+  readonly tab: string;
+  readonly openTab: (id: string) => void;
+  readonly title: string;
+  readonly icon: KitIcon;
+  readonly detail: string;
+  readonly columns: readonly DefinitionColumn[];
+  /** Pass a new array when something changes. */
+  readonly lines: readonly DefinitionLine[];
+  readonly selected?: string;
+  readonly select: (id: string | undefined) => void;
+  readonly status?: CollectionStatus;
+  readonly add?: { readonly label: string; readonly run: () => void };
+  readonly form?: DefinitionFormProps;
+}
+
+const GAP = 12;
+/** The table, and the form of the selected line beside it, or over it on a small screen. */
+export function definitionsLayout(r: Rect, open: boolean) {
+  const tabs = { ...r, h: 38 },
+    body = { ...r, y: r.y + 46, h: Math.max(0, r.h - 46) };
+  if (!open) return { tabs, table: body };
+  if (r.w < 900) return { tabs, form: body };
+  const w = Math.min(548, Math.max(400, r.w * 0.38));
+  return {
+    tabs,
+    table: { ...body, w: r.w - w - GAP },
+    form: { ...body, x: r.x + r.w - w, w },
+  };
+}
+
+/** Everything of one kind in a table, and one of them as a form with its picture. */
+export function createDeveloperDefinitions(ui: CanvasUI, id: string) {
+  // The columns belong to the kind, so each kind keeps its own sorting and search.
+  const tables = new Map<
+    string,
+    ReturnType<typeof createDataTable<DefinitionLine>>
+  >();
+  const grid = createPropertyGrid(ui, id + "-fields", { label: "Values" }),
+    list = createChangeList(ui, id + "-changes", {
+      label: "What this changes",
+    });
+  const tableOf = (tab: string, columns: readonly DefinitionColumn[]) => {
+    let table = tables.get(tab);
+    if (!table) {
+      const shown: TableColumn<DefinitionLine>[] = [
+        {
+          id: "name",
+          title: "Name",
+          value: (d) => d.name,
+          cell: (d) => ({ text: d.name, icon: d.icon }),
+          ...{ width: 250, grow: 1 },
+        },
+        ...columns.map((c): TableColumn<DefinitionLine> => ({
+          ...{ id: c.id, title: c.title, unit: c.unit },
+          value: (d) => d.values[c.id] ?? "",
+          align: c.number ? "end" : "start",
+          filter: c.number ? "number" : "text",
+          width: c.width ?? 110,
+        })),
+        {
+          id: "state",
+          title: "State",
+          value: (d) => d.state.label,
+          cell: (d) => ({ badge: d.state }),
+          filter: "choice",
+          ...{ width: 120, card: "badge" },
+        },
+      ];
+      table = createDataTable<DefinitionLine>(ui, `${id}-${tab}`, {
+        label: "Definitions",
+        keyOf: (d) => d.id,
+        columns: shown,
+      });
+      tables.set(tab, table);
+    }
+    return table;
+  };
+  const drawForm = (r: Rect, p: DefinitionFormProps) => {
+    const body = drawDeveloperPanel(ui, id + "-form", r, {
+      ...{ title: p.title, detail: p.detail, icon: p.icon, close: p.close },
+    });
+    let y = body.y;
+    const looks = body.h > 420 ? p.looks : undefined;
+    if (looks) {
+      const h = Math.min(230, Math.round(body.h * 0.26));
+      looks.draw({ x: body.x, y, w: body.w, h });
+      y += h + 8;
+      if (looks.options.length > 1) {
+        drawSegmented(
+          ui,
+          id + "-look",
+          { x: body.x, y, w: body.w, h: 34 },
+          { label: "Picture", ...looks },
+        );
+        y += 42;
+      }
+    }
+    if (p.tools.length) {
+      drawToolbar(
+        ui,
+        id + "-tools",
+        { x: body.x, y, w: body.w, h: 32 },
+        p.tools,
+        {
+          frame: false,
+        },
+      );
+      y += 38;
+    }
+    // From the bottom up: the buttons, what stands in the way, what changes.
+    const bottom = body.y + body.h,
+      foot = p.discard || p.publish ? 38 : 0;
+    let floor = bottom - foot;
+    if (foot) {
+      const half = (body.w - 10) / 2;
+      if (p.discard)
+        drawButton(
+          ui,
+          id + "-discard",
+          "Throw the draft away",
+          { x: body.x, y: floor, w: half, h: foot },
+          p.discard,
+          { variant: "ghost" },
+        );
+      if (p.publish)
+        drawButton(
+          ui,
+          id + "-publish",
+          p.publish.label,
+          { x: body.x + half + 10, y: floor, w: half, h: foot },
+          p.publish.run,
+          {
+            variant: "primary",
+            icon: "upload",
+            disabled: !!p.publish.blocked,
+          },
+        );
+      floor -= 10;
+    }
+    const said = [
+      ...p.problems.map((text) => ({ text, color: palette.red })),
+      ...(p.publish?.blocked && !p.problems.length
+        ? [{ text: p.publish.blocked, color: palette.muted }]
+        : []),
+    ].flatMap(({ text, color }) =>
+      clampLines(ui, text, body.w, 2, 13).lines.map((line) => ({
+        line,
+        color,
+      })),
+    );
+    const words = said.slice(0, 4);
+    floor -= words.length * 18;
+    words.forEach(({ line, color }, i) =>
+      drawText(ui, line, body.x, floor + i * 18, { size: 13, color }),
+    );
+    if (words.length) floor -= 8;
+    if (p.changes.length) {
+      const h = Math.min(
+        (floor - y) * 0.45,
+        34 + p.changes.length * (body.w < 460 ? 50 : 34),
+      );
+      floor -= h;
+      drawSectionHeading(
+        ui,
+        { x: body.x, y: floor, w: body.w, h: 24 },
+        "What this changes",
+      );
+      list.draw(
+        { x: body.x, y: floor + 28, w: body.w, h: h - 30 },
+        { changes: p.changes },
+      );
+      floor -= 8;
+    }
+    grid.draw(
+      { x: body.x - 4, y, w: body.w + 8, h: Math.max(0, floor - y) },
+      { groups: p.groups },
+    );
+  };
+  return {
+    draw(r: Rect, p: DeveloperDefinitionsProps) {
+      const at = definitionsLayout(r, !!p.form);
+      ui.panels.push(r);
+      drawTabs(ui, id + "-kinds", at.tabs, {
+        items: p.tabs,
+        value: p.tab,
+        change: p.openTab,
+      });
+      if (at.table) {
+        const body = drawDeveloperPanel(ui, id + "-list", at.table, {
+          ...{ title: p.title, icon: p.icon, detail: p.detail },
+        });
+        let h = body.h;
+        if (p.add) {
+          h -= 44;
+          drawButton(
+            ui,
+            id + "-add",
+            p.add.label,
+            { x: body.x, y: body.y + h + 8, w: Math.min(260, body.w), h: 36 },
+            p.add.run,
+            { icon: "add" },
+          );
+        }
+        const table = { ...body, h };
+        if (p.status && !p.lines.length)
+          drawStatusMessage(ui, id + "-status", table, p.status);
+        else
+          tableOf(p.tab, p.columns).draw(table, {
+            rows: p.lines,
+            mode: "single",
+            selected: new Set(p.selected === undefined ? [] : [p.selected]),
+            onSelect: (next) => p.select([...next][0]),
+            empty: "There are none yet",
+          });
+      }
+      if (at.form && p.form) drawForm(at.form, p.form);
+    },
+  };
+}
