@@ -61,6 +61,12 @@
       "seed": "names-2:Vantage"
     },
     {
+      "name": "Cromarty",
+      "meaning": "Sea area in the British weather forecast for ships",
+      "source": "https://en.wikipedia.org/wiki/Shipping_Forecast",
+      "seed": "names-5:Sky"
+    },
+    {
       "name": "Dufflin Logistics",
       "meaning": "Old sweet apple from Devonshire",
       "source": "https://en.wikipedia.org/wiki/List_of_apple_cultivars",
@@ -71,6 +77,12 @@
       "meaning": "Organ stop: a reed stop that sounds like a bassoon",
       "source": "https://en.wikipedia.org/wiki/List_of_pipe_organ_stops",
       "seed": "names-1:Shard"
+    },
+    {
+      "name": "Fastnet",
+      "meaning": "Sea area, named after a rock south of Ireland",
+      "source": "https://en.wikipedia.org/wiki/Shipping_Forecast",
+      "seed": "names-5:Sky"
     },
     {
       "name": "Gousset",
@@ -157,6 +169,12 @@
       "seed": "names-1:Mule"
     },
     {
+      "name": "Rockall",
+      "meaning": "Sea area, named after a lonely rock in the cold Atlantic",
+      "source": "https://en.wikipedia.org/wiki/Shipping_Forecast",
+      "seed": "names-5:Sky"
+    },
+    {
       "name": "Rondel",
       "meaning": "Circular metal plate used on late-medieval armour",
       "source": "https://en.wikipedia.org/wiki/Rondel_(armour)",
@@ -229,6 +247,248 @@
       "seed": "names-1:Frontier Industrial"
     }
   ],
+  "shelf": {
+    "Orion Crest small ship": [
+      {
+        "name": "Curlew",
+        "meaning": "Shore bird. US Navy minesweeper from 1918",
+        "source": "https://en.wikipedia.org/wiki/Lapwing-class_minesweeper",
+        "seed": "names-5:Orion Crest small ship"
+      },
+      {
+        "name": "Vireo",
+        "meaning": "Small songbird. US Navy minesweeper from 1918",
+        "source": "https://en.wikipedia.org/wiki/Lapwing-class_minesweeper",
+        "seed": "names-5:Orion Crest small ship"
+      },
+      {
+        "name": "Redwing",
+        "meaning": "Small thrush. US Navy minesweeper from 1918",
+        "source": "https://en.wikipedia.org/wiki/Lapwing-class_minesweeper",
+        "seed": "names-5:Orion Crest small ship"
+      }
+    ],
+    "Orion Crest large ship": [
+      {
+        "name": "Barnegat",
+        "meaning": "US lightship station, manned from 1927",
+        "source": "https://en.wikipedia.org/wiki/List_of_lightships_of_the_United_States",
+        "seed": "names-5:Orion Crest large ship"
+      },
+      {
+        "name": "Okracoke",
+        "meaning": "US lightship station, manned from 1852",
+        "source": "https://en.wikipedia.org/wiki/List_of_lightships_of_the_United_States",
+        "seed": "names-5:Orion Crest large ship"
+      },
+      {
+        "name": "Varne",
+        "meaning": "Sand bank off Dover; had a lightship",
+        "source": "https://en.wikipedia.org/wiki/Varne_Bank",
+        "seed": "names-5:Orion Crest large ship"
+      }
+    ],
+    "Riftjack ship": [
+      {
+        "name": "Cloy",
+        "meaning": "To steal",
+        "source": "https://www.gutenberg.org/ebooks/5402",
+        "seed": "names-5:Riftjack ship"
+      },
+      {
+        "name": "Galloper",
+        "meaning": "A blood horse, the highwayman's way out",
+        "source": "https://www.gutenberg.org/ebooks/5402",
+        "seed": "names-5:Riftjack ship"
+      },
+      {
+        "name": "Rum Cove",
+        "meaning": "A clever rogue",
+        "source": "https://www.gutenberg.org/ebooks/5402",
+        "seed": "names-5:Riftjack ship"
+      }
+    ],
+    "Hamal ship": [
+      {
+        "name": "Ligong",
+        "meaning": "Star in Pegasus. Chinese: a palace away from home",
+        "source": "https://en.wikipedia.org/wiki/List_of_proper_names_of_stars",
+        "seed": "names-5:Hamal ship"
+      },
+      {
+        "name": "Elnath",
+        "meaning": "Star in the Bull. Arabic: the butting",
+        "source": "https://en.wikipedia.org/wiki/List_of_proper_names_of_stars",
+        "seed": "names-5:Hamal ship"
+      },
+      {
+        "name": "Gigir",
+        "meaning": "Star in the Bull. Sumerian: the chariot",
+        "source": "https://en.wikipedia.org/wiki/List_of_proper_names_of_stars",
+        "seed": "names-5:Hamal ship"
+      }
+    ],
+    "Windarra ship": [
+      {
+        "name": "Telfer",
+        "meaning": "Gold mine in Western Australia",
+        "source": "https://en.wikipedia.org/wiki/Telfer_mine",
+        "seed": "names-5:Windarra ship"
+      },
+      {
+        "name": "Geevor",
+        "meaning": "Old tin mine in Cornwall",
+        "source": "https://en.wikipedia.org/wiki/Geevor_Tin_Mine",
+        "seed": "names-5:Windarra ship"
+      },
+      {
+        "name": "Iwami",
+        "meaning": "Old silver mine in Japan, a World Heritage Site",
+        "source": "https://en.wikipedia.org/wiki/Iwami_Ginzan_Silver_Mine",
+        "seed": "names-5:Windarra ship"
+      }
+    ],
+    "Vitreous ship": [
+      {
+        "name": "Quint",
+        "meaning": "Organ stop that sounds a fifth higher",
+        "source": "https://en.wikipedia.org/wiki/List_of_pipe_organ_stops",
+        "seed": "names-5:Vitreous ship"
+      },
+      {
+        "name": "Gemshorn",
+        "meaning": "Organ stop, first a flute made of a goat's horn",
+        "source": "https://en.wikipedia.org/wiki/List_of_pipe_organ_stops",
+        "seed": "names-5:Vitreous ship"
+      },
+      {
+        "name": "Fugara",
+        "meaning": "Organ stop with a sharp, stringy tone",
+        "source": "https://en.wikipedia.org/wiki/List_of_pipe_organ_stops",
+        "seed": "names-5:Vitreous ship"
+      }
+    ],
+    "Common Watch ship": [
+      {
+        "name": "Provost",
+        "meaning": "Military police",
+        "source": "https://en.wikipedia.org/wiki/Provost_(military_police)",
+        "seed": "names-5:Common Watch ship"
+      },
+      {
+        "name": "Fifer",
+        "meaning": "Soldier who gave the signals with a fife",
+        "source": "https://en.wikipedia.org/wiki/List_of_obsolete_occupations",
+        "seed": "names-5:Common Watch ship"
+      }
+    ],
+    "Station": [
+      {
+        "name": "Shamiani",
+        "meaning": "Old trading town on Pemba, Tanzania",
+        "source": "https://en.wikipedia.org/wiki/Shamiani",
+        "seed": "names-5:Station"
+      },
+      {
+        "name": "Nelcynda",
+        "meaning": "Ancient port in Kerala, India",
+        "source": "https://en.wikipedia.org/wiki/Nelcynda",
+        "seed": "names-5:Station"
+      },
+      {
+        "name": "Chwaka",
+        "meaning": "Old trading town on Pemba, Tanzania",
+        "source": "https://en.wikipedia.org/wiki/Chwaka,_Pemba",
+        "seed": "names-5:Station"
+      }
+    ],
+    "Star": [
+      {
+        "name": "Acubens",
+        "meaning": "Star in the Crab. Arabic: the claws",
+        "source": "https://en.wikipedia.org/wiki/List_of_proper_names_of_stars",
+        "seed": "names-5:Star"
+      },
+      {
+        "name": "Nunki",
+        "meaning": "Star in the Archer. Name from Sumer",
+        "source": "https://en.wikipedia.org/wiki/List_of_proper_names_of_stars",
+        "seed": "names-5:Star"
+      },
+      {
+        "name": "Darlugal",
+        "meaning": "Star in the Hare. Sumerian: the rooster",
+        "source": "https://en.wikipedia.org/wiki/List_of_proper_names_of_stars",
+        "seed": "names-5:Star"
+      }
+    ],
+    "Planet": [
+      {
+        "name": "Alisio",
+        "meaning": "Trade wind of the Caribbean",
+        "source": "https://en.wikipedia.org/wiki/List_of_local_winds",
+        "seed": "names-5:Planet"
+      },
+      {
+        "name": "Gregale",
+        "meaning": "North-east wind from Greece",
+        "source": "https://en.wikipedia.org/wiki/List_of_local_winds",
+        "seed": "names-5:Planet"
+      },
+      {
+        "name": "Halny",
+        "meaning": "Warm storm wind of the Carpathians",
+        "source": "https://en.wikipedia.org/wiki/List_of_local_winds",
+        "seed": "names-5:Planet"
+      },
+      {
+        "name": "Gilavar",
+        "meaning": "South wind on the Caspian Sea",
+        "source": "https://en.wikipedia.org/wiki/List_of_local_winds",
+        "seed": "names-5:Planet"
+      }
+    ],
+    "Gun": [
+      {
+        "name": "Berm",
+        "meaning": "Raised bank in front of a wall",
+        "source": "https://en.wikipedia.org/wiki/Berm",
+        "seed": "names-5:Gun"
+      },
+      {
+        "name": "Outwork",
+        "meaning": "Small fort outside the main wall",
+        "source": "https://en.wikipedia.org/wiki/Outwork",
+        "seed": "names-5:Gun"
+      },
+      {
+        "name": "Lunette",
+        "meaning": "Half-moon outwork",
+        "source": "https://en.wikipedia.org/wiki/Lunette_(fortification)",
+        "seed": "names-5:Gun"
+      }
+    ],
+    "Armour set": [
+      {
+        "name": "Couter",
+        "meaning": "Armour for the elbow",
+        "source": "https://en.wikipedia.org/wiki/Couter",
+        "seed": "names-5:Armour set"
+      },
+      {
+        "name": "Hauberk",
+        "meaning": "Long shirt of mail",
+        "source": "https://en.wikipedia.org/wiki/Hauberk",
+        "seed": "names-5:Armour set"
+      },
+      {
+        "name": "Bascinet",
+        "meaning": "Open helmet of the 14th century",
+        "source": "https://en.wikipedia.org/wiki/Bascinet",
+        "seed": "names-5:Armour set"
+      }
+    ]
+  },
   "before": [
     "Abutment",
     "Albatross",
@@ -268,7 +528,6 @@
     "Hatch",
     "Hatchway",
     "Headland",
-    "Helion Reach",
     "Heron",
     "Homeport",
     "Keel",
@@ -283,7 +542,6 @@
     "Maw",
     "Merlon",
     "Orion Crest",
-    "Orion Veil",
     "Outrider",
     "Overmatch",
     "Palisade",
@@ -319,7 +577,6 @@
     "Turnstile",
     "Undercity",
     "Vedette",
-    "Veil Expanse",
     "Wayfarer",
     "Wicket"
   ],

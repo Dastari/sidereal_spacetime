@@ -6,18 +6,17 @@ import { itemNames, namesInGame } from "./names-in-game";
 /**
  * Names come from sources, not from an AI's memory (#899). How to draw one: wiki `Design/Names`.
  *
- * `names.json`: `names` have a source; `before` were in the game on 2026-12-24 and were checked;
+ * `names.json`: `names` have a source; `shelf` are approved names that wait for something new:
+ * take the first free one of its row and move it to `names`; `before` were in the game on 2026-12-24 and were checked;
  * `warning` are the words that AI models give again and again (sessions out of 60);
  * `plain` are words of that list that the game uses as ordinary words.
  */
 const HOW =
-  "Draw a name from a real source (wiki Design/Names) and add it to `names` in packages/content/src/names.json, " +
-  "or use a plain working name until the owner has chosen.";
+  "Take the first free name of its row on `shelf` in packages/content/src/names.json (wiki Design/Names). " +
+  "Nothing fits: draw one from a real source, use a plain working name, and ask the owner.";
 const game = namesInGame();
-const known = new Set([
-  ...registry.names.map((n) => n.name),
-  ...registry.before,
-]);
+const sourced = [...registry.names, ...Object.values(registry.shelf).flat()];
+const known = new Set([...sourced.map((n) => n.name), ...registry.before]);
 const plain = new Set(registry.plain);
 const stock = (name: string) =>
   name
@@ -44,6 +43,10 @@ test("every ship, faction, station, planet, sky, gun and set has a sourced name 
   expect(problems(game), HOW).toEqual([]);
 });
 
+test("a name from the shelf may be used", () => {
+  expect(problems([{ kind: "ship", name: "Curlew" }])).toEqual([]);
+});
+
 test("a name without a source and a name used twice are found", () => {
   expect(
     problems([
@@ -61,7 +64,7 @@ test("a name without a source and a name used twice are found", () => {
 test("new names say where they come from and are easy to read", () => {
   const role =
     /^(Industrial|Naval|Research|Salvage|Logistics|Syndicate|Synod|Vitreous)$/;
-  for (const { name, meaning, source, seed } of registry.names) {
+  for (const { name, meaning, source, seed } of sourced) {
     expect(source, name).toMatch(/^https:\/\//);
     expect(meaning, name).not.toBe("");
     expect(seed, name).toMatch(/^names-\d+:/);
@@ -69,7 +72,7 @@ test("new names say where they come from and are easy to read", () => {
     expect(words.join(" "), name).toMatch(/^[A-Za-z ]{3,10}$/);
     expect(stock(words.join(" ")), name).toEqual([]);
   }
-  expect(known.size).toBe(registry.names.length + registry.before.length);
+  expect(known.size).toBe(sourced.length + registry.before.length);
 });
 
 test("no item brings back a stock name", () => {
