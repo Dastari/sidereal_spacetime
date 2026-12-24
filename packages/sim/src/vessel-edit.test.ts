@@ -18,14 +18,18 @@ import {
 } from "@sidereal/content/ship-room-stamps";
 import {
   DEVELOPER_PROFILE,
+  PLAYER_HULL_SHAPES,
   PLAYER_PROFILE,
   canPlace,
   carriedPieces,
   editVessel,
   engineSockets,
+  hasHullAddSpot,
   hasRoomStampSpot,
   hullAddCandidates,
   hullRemoveCandidates,
+  hullTileOrientations,
+  hullTileReason,
   roomMoveCheck,
   roomRemoveReason,
   roomStampCheck,
@@ -37,6 +41,9 @@ import {
   type VesselCommand,
   type VesselProfile,
 } from "./vessel-edit";
+import { buildStructure } from "./structure/build";
+import { structureOfShip } from "./structure/from-ship";
+import { layerErrors } from "./structure/layers";
 import { engineExhaustBlocked, shipBuildProblems } from "./ship-build-check";
 import { buildQueueSteps, BUILD_DRONE_SPECS } from "./ship-build-queue";
 import { orderCommands, shipOrder } from "./ship-order";
@@ -973,5 +980,226 @@ describe("changing the outside: hull tiles, sockets, plain-words rules, and dron
     );
     expect(overlap.ok).toBe(false);
     if (!overlap.ok) expect(overlap.problem.code).toBe("room.overlap");
+  });
+
+  it("adds, rotates, removes, and replays slope and convex arc hull tiles with 100% return and zero structure errors (#940)", () => {
+    const heron = prefabById("fed.m.heron-plan")!;
+    expect(hullTileOrientations("square")).toHaveLength(1);
+    expect(hullTileOrientations("slope1")).toHaveLength(4);
+    expect(hullTileOrientations("slope2")).toHaveLength(8);
+    expect(hullTileOrientations("slope3")).toHaveLength(8);
+    expect(hullTileOrientations("slope4")).toHaveLength(8);
+    expect(hullTileOrientations("arc1")).toHaveLength(4);
+    expect(hullTileOrientations("arc2")).toHaveLength(4);
+    expect(hullTileOrientations("arc3")).toHaveLength(4);
+    expect(hullTileOrientations("arc4")).toHaveLength(4);
+
+    // Concave arcs are refused under PLAYER_PROFILE until #1021 is fixed.
+    for (const concave of ["arc2c", "arc3c", "arc4c"] as const) {
+      const res = edit(
+        heron,
+        [{ do: "hull-add", cell: [18, -7], shape: concave, rot: 0 }],
+        PLAYER_PROFILE,
+      );
+      expect(res.ok).toBe(false);
+      if (!res.ok) expect(res.problems[0]?.code).toBe("hull.concave");
+    }
+
+    // Wrong rotation beside a straight wall suggests pressing R.
+    const validSlopeSpot = hullAddCandidates(heron, catalog, PLAYER_PROFILE, {
+      shape: "slope2",
+      rot: 0,
+      reflected: false,
+    })[0]!;
+    expect(validSlopeSpot).toBeDefined();
+    const wrongTurn = hullTileReason(
+      heron,
+      "add",
+      validSlopeSpot,
+      catalog,
+      PLAYER_PROFILE,
+      { shape: "slope2", rot: 2, reflected: false },
+    );
+    expect(wrongTurn?.code).toBe("hull.turn");
+    expect(wrongTurn?.text).toMatch(/Turn this hull tile \(R\)/i);
+
+    // Every player slope and convex arc shape finds a valid placement on a broad hull side (Mule),
+    // builds cleanly with zero structure layerErrors (inside and outside), and returns 100% of material on removal.
+    const muleForShapes = prefabById("ind.m.mule-plan")!;
+    const baseMaterials = shipMaterials(muleForShapes, catalog).built;
+    for (const shape of PLAYER_HULL_SHAPES) {
+      if (shape === "square") continue;
+      expect(
+        hasHullAddSpot(muleForShapes, shape, catalog, PLAYER_PROFILE),
+        `${shape} has spot on Mule`,
+      ).toBe(true);
+      let placedDoc = muleForShapes;
+      let placedCmd: VesselCommand | undefined;
+      for (const orient of hullTileOrientations(shape)) {
+        const spots = hullAddCandidates(
+          muleForShapes,
+          catalog,
+          PLAYER_PROFILE,
+          {
+            shape,
+            ...orient,
+          },
+        );
+        if (!spots.length) continue;
+        const cell = spots[0]!;
+        const cmd: VesselCommand = {
+          do: "hull-add",
+          cell,
+          shape,
+          rot: orient.rot,
+          reflected: orient.reflected,
+        };
+        const res = edit(muleForShapes, [cmd], PLAYER_PROFILE);
+        expect(res.ok, `${shape} at ${cell}`).toBe(true);
+        if (res.ok) {
+          placedDoc = res.document;
+          placedCmd = cmd;
+          break;
+        }
+      }
+      expect(placedCmd, `${shape} placed`).toBeDefined();
+      expect(
+        layerErrors(
+          buildStructure(structureOfShip(placedDoc, catalog, 0, undefined))
+            .layers,
+        ),
+        `${shape} outside structure`,
+      ).toEqual([]);
+      expect(
+        layerErrors(
+          buildStructure(structureOfShip(placedDoc, catalog, 0, 32)).layers,
+        ),
+        `${shape} inside structure`,
+      ).toEqual([]);
+
+      const cell = (placedCmd as { cell: [number, number] }).cell;
+      const removed = edit(
+        placedDoc,
+        [{ do: "hull-remove", cell }],
+        PLAYER_PROFILE,
+      );
+      expect(removed.ok, `${shape} remove`).toBe(true);
+      if (!removed.ok) continue;
+      expect(shipMaterials(removed.document, catalog).built).toEqual(
+        baseMaterials,
+      );
+      const redone = edit(removed.document, removed.undo, PLAYER_PROFILE);
+      expect(redone.ok, `${shape} undo remove`).toBe(true);
+      if (redone.ok) {
+        expect(shipMaterials(redone.document, catalog).built).toEqual(
+          shipMaterials(placedDoc, catalog).built,
+        );
+      }
+    }
+
+    // Chained square + slope2 addition, then replacing square with slope1, replays cleanly via orderCommands.
+    const chain = edit(
+      WREN_PLAN,
+      [
+        { do: "hull-add", cell: [5, 4] },
+        { do: "hull-add", cell: [6, 4] },
+        {
+          do: "hull-add",
+          cell: [5, 5],
+          shape: "slope2",
+          rot: 0,
+          reflected: false,
+        },
+      ],
+      PLAYER_PROFILE,
+    );
+    expect(chain.ok).toBe(true);
+    if (!chain.ok) return;
+    const cmds = orderCommands(WREN_PLAN, chain.document, catalog);
+    expect(cmds.filter((c) => c.do === "hull-add")).toHaveLength(3);
+    const replayed = edit(WREN_PLAN, cmds, PLAYER_PROFILE);
+    expect(replayed.ok).toBe(true);
+    if (replayed.ok) {
+      expect(shipMaterials(replayed.document, catalog).built).toEqual(
+        shipMaterials(chain.document, catalog).built,
+      );
+    }
+
+    const swapped = edit(
+      chain.document,
+      [
+        { do: "hull-remove", cell: [5, 5] },
+        { do: "hull-remove", cell: [6, 4] },
+        {
+          do: "hull-add",
+          cell: [6, 4],
+          shape: "slope1",
+          rot: 0,
+          reflected: false,
+        },
+      ],
+      PLAYER_PROFILE,
+    );
+    expect(swapped.ok).toBe(true);
+    if (!swapped.ok) return;
+    const swapCmds = orderCommands(chain.document, swapped.document, catalog);
+    const swapReplay = edit(chain.document, swapCmds, PLAYER_PROFILE);
+    expect(swapReplay.ok).toBe(true);
+    if (swapReplay.ok) {
+      expect(shipMaterials(swapReplay.document, catalog).built).toEqual(
+        shipMaterials(swapped.document, catalog).built,
+      );
+    }
+
+    // Loose wedge / 1 m neck guards (#940): refuse dangling a slope3 off a 1 m short leg
+    // or placing any slope/arc onto a 1 m-wide protruding hull finger.
+    const mule = prefabById("ind.m.mule-plan")!;
+    const dangling = edit(
+      mule,
+      [
+        {
+          do: "hull-add",
+          cell: [3, 8],
+          shape: "slope3",
+          rot: 0,
+          reflected: false,
+        },
+      ],
+      PLAYER_PROFILE,
+    );
+    expect(dangling.ok).toBe(false);
+    if (!dangling.ok) {
+      expect(dangling.problems[0]?.code).toBe("hull.neck");
+      expect(dangling.problems[0]?.text).toMatch(/2 m|add hull tiles/i);
+    }
+
+    const withFinger = edit(
+      WREN_PLAN,
+      [{ do: "hull-add", cell: [6, 4] }],
+      PLAYER_PROFILE,
+    );
+    expect(withFinger.ok).toBe(true);
+    if (withFinger.ok) {
+      const onFinger = edit(
+        withFinger.document,
+        [
+          {
+            do: "hull-add",
+            cell: [6, 5],
+            shape: "slope1",
+            rot: 0,
+            reflected: false,
+          },
+        ],
+        PLAYER_PROFILE,
+      );
+      expect(onFinger.ok).toBe(false);
+      if (!onFinger.ok) {
+        expect(onFinger.problems[0]?.code).toBe("hull.neck");
+        expect(onFinger.problems[0]?.text).toMatch(
+          /1 m wide|add hull tiles beside it first/i,
+        );
+      }
+    }
   });
 });
