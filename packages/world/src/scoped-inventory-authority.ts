@@ -277,18 +277,25 @@ export function readCargoBase(
       const a = actorFor(ctx);
       if (!a) return;
       const visit =
-          onStation()?.visit ??
-          ctx.db.constructionLocation.characterId.find(a.id),
-        g = visit && geometry(visit.instanceId, visit.deckId);
+        onStation()?.visit ??
+        ctx.db.constructionLocation.characterId.find(a.id);
       return {
         id: a.id,
         principal: a.owner.toHexString(),
         admitted: true,
         connected: a.connected,
         shipId: a.shipId,
-        localX: a.localX,
-        localY: a.localY,
-        supportedHeightM: g?.supportHeightAt(a.localX, a.localY) ?? NaN,
+        // Read on use: a rule that needs no position must not run at every step.
+        get localX() {
+          return a.localX;
+        },
+        get localY() {
+          return a.localY;
+        },
+        get supportedHeightM() {
+          const g = visit && geometry(visit.instanceId, visit.deckId);
+          return g?.supportHeightAt(a.localX, a.localY) ?? NaN;
+        },
         supportedStanding:
           !ctx.db.constructionTraversal.characterId.find(a.id) &&
           !ctx.db.constructionStairWalk.characterId.find(a.id) &&
