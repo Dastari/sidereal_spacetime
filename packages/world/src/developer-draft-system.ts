@@ -13,7 +13,7 @@ import {
   systemStepWords,
 } from "@sidereal/sim/system-draft";
 import type { Context, DraftBook } from "./developer-drafts";
-import { liveSystemMap, putSystemMap } from "./system-map";
+import { liveSystemMap, othersIn, putSystemMap } from "./system-map";
 
 const fail = (why: string): never => {
   throw new SenderError(why);
@@ -78,18 +78,13 @@ interface Work {
 }
 const LINES_MOST = 40;
 function put(w: Work, next: SystemMapDocument, live = liveMap(w.ctx, next.id)) {
-  const { db, sender } = w.ctx,
-    lines = systemDifference(live.document, next);
+  const lines = systemDifference(live.document, next);
   if (!lines.length) fail("The live map is like this already");
   w.basis.push(next.id, String(live.revision), JSON.stringify(live.document));
   w.lines.push(...lines.slice(0, LINES_MOST));
   if (lines.length > LINES_MOST)
     w.lines.push(`And ${lines.length - LINES_MOST} more changes`);
-  const here = [...db.worldAdmission.by_system.filter(next.id)].flatMap((a) => {
-    const c = db.character.id.find(a.characterId);
-    return c?.connected && !c.owner.isEqual(sender) ? [c.name] : [];
-  });
-  here.sort();
+  const here = othersIn(w.ctx, next.id);
   w.basis.push(here);
   if (here.length)
     w.warnings.push(

@@ -353,6 +353,15 @@ export function putSystemMap(
   });
   return revision;
 }
+/** The names of the other players who are in a star system now. */
+export function othersIn(ctx: Context, systemId: string): string[] {
+  return [...ctx.db.worldAdmission.by_system.filter(systemId)]
+    .flatMap(({ characterId }) => {
+      const c = ctx.db.character.id.find(characterId);
+      return c?.connected && !c.owner.isEqual(ctx.sender) ? [c.name] : [];
+    })
+    .sort();
+}
 export function applySystemMap(
   ctx: Context,
   args: {
@@ -394,6 +403,11 @@ export function applySystemMap(
   )
     throw new SenderError(
       "Celestial identity and type must match the live chart",
+    );
+  // Here nothing is shown first, so it is only for a system where nobody else is.
+  if (othersIn(ctx, doc.id).length)
+    throw new SenderError(
+      "Players are in this star system. Change it in developer mode in the game, which shows first what will be different",
     );
   const revision = putSystemMap(ctx, doc, op.key);
   receipt(ctx, op.key, op.request, doc.id, revision);
