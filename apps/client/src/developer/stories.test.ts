@@ -200,6 +200,30 @@ describe("createStoriesRoom", () => {
       .commands()
       .find((c) => c.id === "story-quest-quest-system-check");
     expect(questCmd).toBeDefined();
+
+    // Open "Talk to them now" and verify graph zoom, traces, and publish stay above TalkWindow.
+    const talkHit = ui.hits.find(
+      (h) => h.id === "developer-stories-tools-talk-now",
+    );
+    expect(talkHit).toBeDefined();
+    talkHit!.action?.();
+    paint();
+    paint();
+    const talkLeave = ui.hits.find((h) => h.id === "talk-leave");
+    const zoomIn = ui.hits.find((h) => h.id === "developer-stories-graph-in");
+    const publishHit = ui.hits.find(
+      (h) => h.id === "developer-stories-publish",
+    );
+    expect(talkLeave).toBeDefined();
+    expect(zoomIn).toBeDefined();
+    expect(zoomIn!.rect.y + zoomIn!.rect.h).toBeLessThan(talkLeave!.rect.y);
+    if (publishHit)
+      expect(publishHit.rect.y + publishHit.rect.h).toBeLessThan(
+        talkLeave!.rect.y,
+      );
+    expect(room.stop()).toBe(true);
+    paint();
+
     questCmd!.run();
     paint();
 

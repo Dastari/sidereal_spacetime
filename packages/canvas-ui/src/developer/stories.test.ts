@@ -19,6 +19,17 @@ describe("storiesLayout", () => {
     expect(l.traces).toBeUndefined();
     expect(l.form?.y).toBeGreaterThan(l.center.y);
   });
+
+  test("reserves space above an open TalkWindow at 1440x900 without hiding graph, traces, or inspector", () => {
+    const reserve = 312;
+    const l = storiesLayout({ x: 0, y: 52, w: 1440, h: 820 }, true, reserve);
+    const limit = 52 + 820 - reserve;
+    expect(l.outliner!.y + l.outliner!.h).toBeLessThanOrEqual(limit);
+    expect(l.center.y + l.center.h).toBeLessThanOrEqual(limit);
+    expect(l.traces).toBeDefined();
+    expect(l.traces!.y + l.traces!.h).toBeLessThanOrEqual(limit);
+    expect(l.form!.y + l.form!.h).toBeLessThanOrEqual(limit);
+  });
 });
 
 describe("createDeveloperStories", () => {
