@@ -46,6 +46,27 @@ describe.each(SHIP_PLANS.map((ship) => [ship.id, ship] as const))(
       expect(STARTER_CANDIDATES).not.toContain(ship.id);
     });
 
+    it("wakes people beside a bunk, on free floor", () => {
+      expect(prefabWakePoint(ship, catalog)).not.toBeNull();
+      const frame = prefabWalkFrame(ship, catalog);
+      // The bunk first, the pilot's place second.
+      const places = prefabConstructionSpawnPreference(
+        prefabConstructionDocument(ship, catalog),
+      );
+      expect(places).toHaveLength(2);
+      expect(
+        canOccupyDeck(
+          frame,
+          {
+            shipId: frame.shipId,
+            deckId: frame.deckId,
+            position: places[0],
+          },
+          0.3,
+        ),
+      ).toBe(true);
+    });
+
     it("has power, cooling and thrust to spare", () => {
       const s = prefabStats(ship, catalog);
       expect(s.powerBalanceW).toBeGreaterThan(0);
