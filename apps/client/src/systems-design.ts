@@ -1,3 +1,4 @@
+import { shipName } from "@sidereal/content/display-names";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { Scene } from "@babylonjs/core/scene";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
@@ -58,7 +59,7 @@ export function openSystemsDesign(
       host.canvas,
       allocatedScene,
       model,
-      source.doc.name,
+      shipName(source.doc),
       {
         close,
         plan,

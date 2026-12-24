@@ -4,14 +4,15 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { CREW_STUDY } from "@sidereal/content/crew-study";
 import { createVoxelCrewVisual } from "../crew/voxel-crew";
 import { EVA_PRONE_PITCH } from "./eva-body";
 
-const asset = () =>
+const asset = (file: string) =>
   new Uint8Array(
     readFileSync(
       new URL(
-        "../../../../assets/runtime/crew/voxel/r005/crew-body.glb",
+        `../../../../assets/runtime/crew/${CREW_STUDY.revision}/${file}`,
         import.meta.url,
       ),
     ),
@@ -25,8 +26,8 @@ describe("EVA prone fallback on the real crew body", () => {
     const crew = await createVoxelCrewVisual(
       scene,
       new TransformNode("ship-frame", scene),
-      asset(),
-      { faceAtlas: false },
+      asset("crew-body.glb"),
+      { faceAtlas: false, studyAnimation: asset("anim/crew-anims.glb") },
     );
     const at = (name: string): Vector3 => {
       const node = crew.socketNodes[name as keyof typeof crew.socketNodes]!;

@@ -21,7 +21,13 @@ import { drawSurface } from "../kit/display/card";
 import { drawFlowLine, type FlowLineState } from "../kit/display/flow-line";
 import { drawIcon, type KitIcon } from "../kit/display/icon";
 import { controlHeight, inset, place, row } from "../kit/display/layout";
-import { clampLines, drawText, textWidth } from "../kit/display/text";
+import {
+  clampLines,
+  drawText,
+  nameLines,
+  nameText,
+  textWidth,
+} from "../kit/display/text";
 import {
   drawHave,
   drawItemArt,
@@ -202,6 +208,7 @@ export function createMachineWindow(
     }
     const x = r.x + size + 12;
     drawText(ui, v.output.item.name, x, r.y + (mode === "short" ? 2 : 4), {
+      name: true,
       size: 21,
       least: 16,
       width: right - x,
@@ -313,12 +320,14 @@ export function createMachineWindow(
     used: number,
     v: MachineView,
   ) {
-    const name = stock?.item.name ?? "Empty";
+    const name = stock ? nameText(stock.item.name) : "Empty";
     const long = textWidth(ui, name, 16) > w;
-    const lines = long ? clampLines(ui, name, w, 2, 14, "label").lines : [name];
+    const { lines, size } = long
+      ? nameLines(ui, name, w, 2, 14)
+      : { lines: [name], size: 16 };
     lines.forEach((line, i) =>
       drawText(ui, line, x, y + (long ? i * 16 : 4), {
-        size: long ? 14 : 16,
+        size,
         color: stock ? palette.text : palette.muted,
       }),
     );
@@ -365,6 +374,7 @@ export function createMachineWindow(
             { color: colors.success },
           );
         drawText(ui, i.item.name, view.x + 30, y + 8, {
+          name: true,
           size: 14,
           width: view.w - used - 36,
         });
@@ -475,16 +485,15 @@ export function createMachineWindow(
       const have = i.count + i.staged;
       const used = drawHave(ui, r.x + r.w, y + 4, have, i.batch);
       drawItemArt(ui, { x: r.x, y, w: 24, h: 24 }, i.item, art);
-      const { lines } = clampLines(
+      const { lines, size } = nameLines(
         ui,
         i.item.name,
         r.w - 36 - used,
         2,
         14,
-        "label",
       );
       lines.forEach((line, n) =>
-        drawText(ui, line, r.x + 30, y + 4 + n * 16, { size: 14 }),
+        drawText(ui, line, r.x + 30, y + 4 + n * 16, { size }),
       );
       y += 12 + lines.length * 16;
     }
@@ -679,6 +688,7 @@ export function createMachineWindow(
       { size: 14, calm, left: narrow ? x : undefined },
     );
     drawText(ui, stock.item.name, x, r.y + (short ? 5 : 8), {
+      name: true,
       size: 15,
       least: 13,
       width: right - x - (narrow ? 0 : count + 8),
@@ -722,7 +732,10 @@ export function createMachineWindow(
       if (mode === "tall") {
         const names = [...new Set(wired.map((p) => p.link!.other.name))];
         for (const name of names) {
-          drawText(ui, `from ${name}`, r.x, y, { size: 13, width: r.w });
+          drawText(ui, `from ${nameText(name)}`, r.x, y, {
+            size: 13,
+            width: r.w,
+          });
           y += 20;
         }
       }
@@ -787,6 +800,7 @@ export function createMachineWindow(
     const x = r.x + 55,
       right = r.x + r.w - 10;
     drawText(ui, kept.item.name, x, y + 8, {
+      name: true,
       size: 15,
       least: 13,
       width: right - x,
@@ -1338,6 +1352,7 @@ export function createMachineWindow(
           align: "right",
         });
       drawText(ui, item.name, r.x + 42, y + 9, {
+        name: true,
         size: 15,
         width: r.w - 50 - used,
       });
@@ -1454,6 +1469,7 @@ export function createMachineWindow(
           },
         );
         drawText(ui, productName(p), x, box.y + 8, {
+          name: true,
           size: 16,
           width: right - x - 24,
         });
@@ -1480,6 +1496,7 @@ export function createMachineWindow(
       let y = view.y;
       drawItemTile(ui, { x, y, w: 64, h: 64 }, v.itemOf(shown.id), art);
       drawText(ui, productName(shown), x + 76, y + 8, {
+        name: true,
         size: 20,
         width: w - 76,
       });

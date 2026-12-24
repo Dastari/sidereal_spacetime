@@ -603,7 +603,7 @@ describe("before and after the roster", () => {
       f.setUnpainted({ kind: "loading", error: "", cancellable: true });
       f.actions.progress = () => ({ fraction: 0.34, label: "Loading" });
       const clear = () => {
-        const name = f.text.find((t) => t.value === "Name a"),
+        const name = f.text.find((t) => t.value === "NAME A"),
           number = f.text.find((t) => t.value === "34%")!;
         if (name) expect(number.y - name.y).toBeGreaterThan(24);
         return !!name;

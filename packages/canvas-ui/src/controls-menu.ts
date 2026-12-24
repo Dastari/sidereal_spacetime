@@ -67,6 +67,7 @@ export const CONTROL_GROUPS: readonly {
       ["KeyY", "Ship systems"],
       ["KeyF", "Factions and war"],
       ["KeyK", "Skills, level and points"],
+      ["KeyJ", "Quests, away from the helm"],
       ["KeyV", "Combat mode"],
       ["Tab", "Deck or outside view, at the helm"],
       ["KeyZ", "Loot labels"],

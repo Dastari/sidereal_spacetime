@@ -104,6 +104,42 @@ export function planFleetFormation(
   return placed;
 }
 
+/** Half the length and beam of a ship with its engines and door housings, round its origin. */
+export function shipHalfSize(
+  ...ship: Parameters<typeof prefabFormationBounds>
+): Pick<FleetFootprint, "halfX" | "halfY"> {
+  const { min, max } = prefabFormationBounds(...ship).ship;
+  return {
+    halfX: Math.max(Math.abs(min[0]), Math.abs(max[0])),
+    halfY: Math.max(Math.abs(min[1]), Math.abs(max[1])),
+  };
+}
+
+/** Every ship in the cells round this place, by ship id. */
+export function nearbyShipFootprints(
+  { db }: Pick<Context, "db">,
+  at: { systemId: string; x: number; y: number },
+): Map<string, FleetFootprint> {
+  const found = new Map<string, FleetFootprint>();
+  for (const cell of neighboringSpatialCells(spatialCell(at)))
+    for (const motion of shipMotionsAt(db, [
+      at.systemId,
+      BigInt(cell.cellX),
+      BigInt(cell.cellY),
+    ])) {
+      if (found.size >= 512)
+        throw new SenderError("Nearby fleet placement budget exceeded");
+      const binding = shipPrefabBinding(db, motion.shipId);
+      if (!binding)
+        throw new SenderError("Nearby ship lacks qualified formation geometry");
+      found.set(motion.shipId, {
+        ...motion,
+        ...shipHalfSize(binding.doc, binding.catalog),
+      });
+    }
+  return found;
+}
+
 export function installFactionFleet(
   ctx: Context,
   args: {
@@ -169,40 +205,13 @@ export function installFactionFleet(
     throw new SenderError(
       "Park the current ship before installing its nearby fleet",
     );
-  const obstacles: FleetFootprint[] = [];
-  let foundSource = false;
-  for (const cell of neighboringSpatialCells(spatialCell(source)))
-    for (const motion of shipMotionsAt(ctx.db, [
-      source.systemId,
-      BigInt(cell.cellX),
-      BigInt(cell.cellY),
-    ])) {
-      if (obstacles.length >= 512)
-        throw new SenderError("Nearby fleet placement budget exceeded");
-      const binding = shipPrefabBinding(ctx.db, motion.shipId);
-      if (!binding)
-        throw new SenderError("Nearby ship lacks qualified formation geometry");
-      const bounds = prefabFormationBounds(binding.doc, binding.catalog).ship;
-      obstacles.push({
-        ...motion,
-        halfX: Math.max(Math.abs(bounds.min[0]), Math.abs(bounds.max[0])),
-        halfY: Math.max(Math.abs(bounds.min[1]), Math.abs(bounds.max[1])),
-      });
-      if (motion.shipId === source.shipId) foundSource = true;
-    }
-  if (!foundSource)
+  const nearby = nearbyShipFootprints(ctx, source);
+  if (!nearby.has(source.shipId))
     throw new SenderError("Source ship missing from current placement index");
-  const sizes = FEDERATION_FLEET.map((doc) => {
-    const bounds = prefabFormationBounds(
-      doc,
-      defaultPrefabComponentCatalog(),
-    ).ship;
-    return {
-      halfX: Math.max(Math.abs(bounds.min[0]), Math.abs(bounds.max[0])),
-      halfY: Math.max(Math.abs(bounds.min[1]), Math.abs(bounds.max[1])),
-    };
-  });
-  const formation = planFleetFormation(source, sizes, obstacles);
+  const sizes = FEDERATION_FLEET.map((doc) =>
+    shipHalfSize(doc, defaultPrefabComponentCatalog()),
+  );
+  const formation = planFleetFormation(source, sizes, [...nearby.values()]);
   const before = archiveJson({
     actor,
     location,

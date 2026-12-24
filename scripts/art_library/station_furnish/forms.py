@@ -43,6 +43,7 @@ class Fitting(Piece):
         self.pins, self.hinges, self.uses, self.solids = [], {}, [], None
         self._pin, self._hide = "", 0
         self.caps, self._gone = [], []
+        self.breath = {}  # face number -> lamp of the ships that breathes (packages/render/src/orbital-motion.ts)
 
     # ---- what a face belongs to ----------------------------------------------------------------
     def face(self, slot, points, normals=None, shade=1.0):
@@ -102,6 +103,13 @@ class Fitting(Piece):
         old, self._pin = self._pin, paint
         yield
         self._pin = old
+
+    @contextmanager
+    def breathe(self, lamp):
+        """Full light in here swells and fades on ships, by the name of its lamp. Stations show it steady."""
+        first = len(self.faces)
+        yield
+        self.breath.update((i, lamp) for i in range(first, len(self.faces)) if self.shades[i] > 0.6)
 
     @contextmanager
     def moving(self, name, pivot):

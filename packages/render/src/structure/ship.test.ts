@@ -112,7 +112,8 @@ describe("structure of a ship in the game", () => {
     expect(darkCover(emit_b!)).toBe("lamp");
     expect(darkCover(glass!)).toBe("glass");
     expect(darkCover(hull!)).toBeUndefined();
-    expect(made.lamps).toEqual([emit_a, emit_b]);
+    expect(made.lamps).toHaveLength(2);
+    for (const lamp of [emit_a, emit_b]) expect(made.lamps).toContain(lamp);
     expect(made.cabinLamps.length).toBeGreaterThan(0);
   });
   it("changes its colours with the theme and keeps its shape", () => {

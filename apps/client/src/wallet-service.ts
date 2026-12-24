@@ -51,6 +51,9 @@ const REASONS: Readonly<Record<string, string>> = {
   "contraband-buy": "Private purchase",
   "contraband-sell": "Private sale",
   "law-fine": "Fine paid",
+  quest: "Quest finished",
+  gift: "Gift",
+  talk: "Paid in a talk",
 };
 export const reasonText = (reason: string, delta: number) =>
   REASONS[reason] ?? (delta < 0 ? "Payment" : "Income");

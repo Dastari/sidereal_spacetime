@@ -20,6 +20,7 @@ import {
 } from "@sidereal/content/inventory";
 import {
   FREIGHT_SHOP_ID,
+  shelfMovedFrom,
   shopCurrency,
   type ShopOffer,
   shopOffers,
@@ -64,6 +65,7 @@ import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import { reachNow } from "./seat-reach";
 import { stationPower } from "./station-power";
 import { shopPlace, type ShopPlace } from "./station-shop-place";
+import { questEvent } from "./rules/quests";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<
@@ -136,6 +138,24 @@ export function requireOpen(ctx: Context, place: ShopPlace, shop: StationShop) {
   if (shut) fail(SHOP_REFUSAL_TEXT[shut]);
 }
 
+/** The row of a shelf: the shop's own or, for goods that came from another shop
+ * and were not touched since, the one of that shop. */
+function shelfRow(
+  ctx: ReadContext,
+  stationId: string,
+  shopId: string,
+  ware: Ware,
+) {
+  const own = ctx.db.stationShopStock.id.find(
+      stockIdOf(stationId, shopId, ware),
+    ),
+    before = shelfMovedFrom(shopId, ware.definitionId);
+  if (own || !before) return own ?? undefined;
+  return (
+    ctx.db.stationShopStock.id.find(stockIdOf(stationId, before, ware)) ??
+    undefined
+  );
+}
 function putShelf(
   ctx: Context,
   stationId: string,
@@ -146,6 +166,11 @@ function putShelf(
 ) {
   const id = stockIdOf(stationId, shopId, { definitionId, quality });
   const old = ctx.db.stationShopStock.id.find(id);
+  const before = shelfMovedFrom(shopId, definitionId);
+  if (before)
+    ctx.db.stationShopStock.id.delete(
+      stockIdOf(stationId, before, { definitionId, quality }),
+    );
   if (shelf.quantity >= full) {
     if (old) ctx.db.stationShopStock.id.delete(id);
     return;
@@ -415,10 +440,7 @@ export function buyShopItem(
       quality: args.quality,
       quantity: args.quantity,
       expectedUnitPrice: args.expectedUnitPrice,
-      shelf:
-        ctx.db.stationShopStock.id.find(
-          stockIdOf(place.stationId, shop.id, args),
-        ) ?? undefined,
+      shelf: shelfRow(ctx, place.stationId, shop.id, args),
       balance,
       earned,
       nowMicros: now,
@@ -470,6 +492,11 @@ export function buyShopItem(
       targetId: itemId,
       creditsDelta: shop.faction ? 0n : -quote.total,
       resultingRevision: paid.revision,
+    });
+    questEvent(ctx, a.actor.id, {
+      kind: "buy",
+      item: args.definitionId,
+      count: args.quantity,
     });
   });
 }
@@ -542,11 +569,7 @@ export function sellShopItem(
     const offer = shopOffers(shop).find(
       (o) => o.definitionId === d.id && o.quality === quality,
     );
-    const row =
-      offer &&
-      ctx.db.stationShopStock.id.find(
-        stockIdOf(place.stationId, shop.id, offer),
-      );
+    const row = offer && shelfRow(ctx, place.stationId, shop.id, offer);
     if (offer && row) {
       const shelf = shelfNow(row, offer, ctx.timestamp.microsSinceUnixEpoch);
       putShelf(
@@ -698,14 +721,26 @@ export function visibleStationShops(ctx: ReadContext) {
     testCredits: hasTestCredits(ctx, seen!.place),
   }));
 }
+/** The shelves of a shop that are not full. A row for goods it no longer sells
+ * says nothing. */
+function shelvesOf(ctx: ReadContext, stationId: string, shop: StationShop) {
+  const offers = shopOffers(shop),
+    moved = offers.filter((o) => shelfMovedFrom(shop.id, o.definitionId));
+  return [
+    ...[
+      ...ctx.db.stationShopStock.by_shop.filter(shopKeyOf(stationId, shop.id)),
+    ].filter(
+      (row) =>
+        !shelfMovedFrom(shop.id, row.definitionId) &&
+        offers.some((o) => o.definitionId === row.definitionId),
+    ),
+    ...moved.flatMap((o) => shelfRow(ctx, stationId, shop.id, o) ?? []),
+  ];
+}
 export function visibleShopShelves(ctx: ReadContext) {
   const seen = shopsInView(ctx);
   return (seen?.shops ?? []).flatMap((shop) =>
-    [
-      ...ctx.db.stationShopStock.by_shop.filter(
-        shopKeyOf(seen!.place.stationId, shop.id),
-      ),
-    ].map((row) => ({
+    shelvesOf(ctx, seen!.place.stationId, shop).map((row) => ({
       id: row.id,
       shopId: shop.id,
       definitionId: row.definitionId,

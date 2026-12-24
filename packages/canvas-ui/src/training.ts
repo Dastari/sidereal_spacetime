@@ -443,7 +443,7 @@ export function createWrenProfileHud(
   retry: () => void,
 ) {
   const ui = new CanvasUI(canvas, undefined, {
-    label: "Wren performance test. F3 toggles diagnostics.",
+    label: "Teal performance test. F3 toggles diagnostics.",
   });
   let message = "Loading ship…",
     failed = false;
@@ -468,7 +468,7 @@ export function createWrenProfileHud(
   ui.draw = () => {
     const width = Math.min(396, ui.width - 16);
     drawPlate(ui, { x: 8, y: 8, w: width, h: 58 });
-    drawText(ui, "Wren · Offline test", 22, 16, {
+    drawText(ui, "Teal · Offline test", 22, 16, {
       size: 18,
       width: width - 120,
     });
@@ -495,7 +495,7 @@ export function createWrenProfileHud(
     },
     failed() {
       failed = true;
-      message = "The Wren did not load";
+      message = "The Teal did not load";
       ui.invalidate();
     },
     ready() {

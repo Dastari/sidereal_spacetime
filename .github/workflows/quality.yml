@@ -3,7 +3,10 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
+# GitHub runs about 20 jobs at once for the whole account. One run takes four of those
+# places: a superseded run ends at once, and a draft takes none until it is ready.
 concurrency:
   group: source-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -12,27 +15,30 @@ permissions:
 env:
   GIT_LFS_SKIP_SMUDGE: "1"
 jobs:
-  # The tests in four parts that run side by side; three workers fit the 4 cores and 16 GB of a runner.
+  # The tests in three parts that run side by side; three workers fit the 4 cores and 16 GB of a runner.
   tests:
-    name: tests ${{ matrix.part }} of 4
+    if: ${{ !github.event.pull_request.draft }}
+    name: tests ${{ matrix.part }} of 3
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
         with:
           lfs: false
       - uses: ./.github/actions/setup
-      - run: npx vitest run --maxWorkers=3 --shard=${{ matrix.part }}/4
+      - run: npx vitest run --maxWorkers=3 --shard=${{ matrix.part }}/3
   checks:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
           lfs: false
       - uses: ./.github/actions/setup
+        id: setup
       - run: npm run typecheck
       - run: node --test scripts/quality-rules.test.mjs scripts/canvas-ui-rules.test.mjs scripts/asset_list.test.mjs
       - run: node scripts/check_canvas_ui.mjs
@@ -40,21 +46,20 @@ jobs:
       - run: npm run format:check
       - run: npm run art:check
       - run: python scripts/check_docs.py
-  python:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          lfs: false
-      - uses: ./.github/actions/setup
-      - run: python -m pip install -r scripts/art_library/requirements.txt
-      - run: python -m venv .runtime/construction-enclosure-python
-      - run: .runtime/construction-enclosure-python/bin/python -m pip install -r scripts/geometry_tests/requirements.txt
-      - run: npm run test:python
-  # One name for all of it: green only when every part is.
+      # These also run after a fault above, so that one run shows both.
+      - id: python
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: |
+          python -m pip install -r scripts/art_library/requirements.txt
+          python -m venv .runtime/construction-enclosure-python
+          .runtime/construction-enclosure-python/bin/python -m pip install -r scripts/geometry_tests/requirements.txt
+      - if: ${{ !cancelled() && steps.python.outcome == 'success' }}
+        run: npm run test:python
+  # One name for all of it: green only when every part is. Not `always()`: that keeps a
+  # superseded run in the queue, and the next run of the branch waits for it.
   source:
-    if: always()
-    needs: [tests, checks, python]
+    if: ${{ !cancelled() && !github.event.pull_request.draft }}
+    needs: [tests, checks]
     runs-on: ubuntu-latest
     steps:
-      - run: test "${{ needs.tests.result }} ${{ needs.checks.result }} ${{ needs.python.result }}" = "success success success"
+      - run: test "${{ needs.tests.result }} ${{ needs.checks.result }}" = "success success"

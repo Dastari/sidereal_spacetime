@@ -33,8 +33,8 @@ it("shows every kind of money and the latest changes", () => {
   expect(text).toMatch(/Patrol flown/);
 });
 it("hides Lodestars from somebody who never had one", () => {
-  expect(words().text).toMatch(/Lodestars/);
-  expect(words({ lodestars: undefined }).text).not.toMatch(/Lodestar/);
+  expect(words().text).toMatch(/LODESTARS/);
+  expect(words({ lodestars: undefined }).text).not.toMatch(/LODESTAR/);
 });
 it("says when a faction does not deal with the player", () => {
   const [chits] = sampleWallet().chits;

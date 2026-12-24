@@ -66,6 +66,17 @@ export interface StructureLayer {
   mitre?: readonly [number, number];
   /** A lamp without a soft halo of its own: short parts of one long line. */
   glow?: false;
+  /** Kind of plate its detail maps show: louvres, a hatch, a deck. For the eye only. */
+  skin?: string;
+  /** The plate before anything was cut from it, low and high corner in the plane of
+   * `points`: a cut plate shows a part of its picture, not a squeezed one. */
+  box?: readonly [number, number, number, number];
+  /** It lies lower than what stands round it: its border is in their shade, texels. */
+  sunk?: number;
+  /** Room the floor lies in, low and high corner: it is darker beside the walls. */
+  within?: readonly [number, number, number, number];
+  /** Letters on it are read from the other side of the ship. */
+  turned?: boolean;
   /** Not drawn: "<" and ">" the two ends, "|" the sides. */
   skip?: string;
   /** Sides that lie against another layer and are not drawn, by first corner. */

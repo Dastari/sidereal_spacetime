@@ -37,6 +37,8 @@ PUBLISHED_RUNTIME = (
     "ship-components/look-r001",
     "currencies/r001",
     "ship-kit/r002",
+    # Relief and paint of the plates of a ship built from layers (#509).
+    "ship-structure/r001",
     "ship-objects/r001",
     "ship-objects/freight-r001",
     "ship-objects/airlock-r001/eva-propellant.glb",
@@ -1596,6 +1598,17 @@ def _fleet_assets(root: Path, output: Path) -> dict[str, Path]:
         cursor = end
     if wanted or cursor != len(data):
         raise ValueError(f"Incomplete fleet art: {sorted(wanted)}")
+    # The furniture of ship rooms has an archive of its own: only models, all of them wanted.
+    manifest = json.loads((root / "packages/render/src/prefab-ship/cabin-kit.json").read_text())
+    archive = (root / "assets/source/ship-kit/cabin-r001/cabin.kit.gz").read_bytes()
+    if hashlib.sha256(archive).hexdigest() != manifest["sha256"]:
+        raise ValueError("Ship furniture differs from its pinned archive")
+    data, cursor = gzip.decompress(archive), 0
+    for piece in manifest["pieces"]:
+        stage(data[cursor:cursor + piece["bytes"]], piece["sha256"])
+        cursor += piece["bytes"]
+    if cursor != len(data):
+        raise ValueError("Incomplete ship furniture")
     return files
 
 

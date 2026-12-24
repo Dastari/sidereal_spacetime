@@ -243,7 +243,7 @@
     },
     "armor.back.eclipse.common": {
       "slot": "back",
-      "label": "Eclipse crescent pack Mk 1",
+      "label": "Steelant crescent pack Mk 1",
       "family": "eclipse",
       "set": "eclipse.common",
       "quality": "common",
@@ -271,7 +271,7 @@
     },
     "armor.back.eclipse.rare": {
       "slot": "back",
-      "label": "Eclipse crescent pack Mk 3",
+      "label": "Steelant crescent pack Mk 3",
       "family": "eclipse",
       "set": "eclipse.rare",
       "quality": "rare",
@@ -301,7 +301,7 @@
     },
     "armor.back.eclipse.superior": {
       "slot": "back",
-      "label": "Eclipse crescent pack Mk 4",
+      "label": "Steelant crescent pack Mk 4",
       "family": "eclipse",
       "set": "eclipse.superior",
       "quality": "superior",
@@ -332,7 +332,7 @@
     },
     "armor.back.eclipse.uncommon": {
       "slot": "back",
-      "label": "Eclipse crescent pack Mk 2",
+      "label": "Steelant crescent pack Mk 2",
       "family": "eclipse",
       "set": "eclipse.uncommon",
       "quality": "uncommon",
@@ -723,7 +723,7 @@
     },
     "armor.back.orbit.common": {
       "slot": "back",
-      "label": "Orbit ring pack Mk 1",
+      "label": "Brenton ring pack Mk 1",
       "family": "orbit",
       "set": "orbit.common",
       "quality": "common",
@@ -752,7 +752,7 @@
     },
     "armor.back.orbit.rare": {
       "slot": "back",
-      "label": "Orbit ring pack Mk 3",
+      "label": "Brenton ring pack Mk 3",
       "family": "orbit",
       "set": "orbit.rare",
       "quality": "rare",
@@ -783,7 +783,7 @@
     },
     "armor.back.orbit.superior": {
       "slot": "back",
-      "label": "Orbit ring pack Mk 4",
+      "label": "Brenton ring pack Mk 4",
       "family": "orbit",
       "set": "orbit.superior",
       "quality": "superior",
@@ -815,7 +815,7 @@
     },
     "armor.back.orbit.uncommon": {
       "slot": "back",
-      "label": "Orbit ring pack Mk 2",
+      "label": "Brenton ring pack Mk 2",
       "family": "orbit",
       "set": "orbit.uncommon",
       "quality": "uncommon",
@@ -1491,7 +1491,7 @@
     },
     "armor.chest.eclipse.common": {
       "slot": "chest",
-      "label": "Eclipse crescent plate Mk 1",
+      "label": "Steelant crescent plate Mk 1",
       "family": "eclipse",
       "set": "eclipse.common",
       "quality": "common",
@@ -1525,7 +1525,7 @@
     },
     "armor.chest.eclipse.rare": {
       "slot": "chest",
-      "label": "Eclipse crescent plate Mk 3",
+      "label": "Steelant crescent plate Mk 3",
       "family": "eclipse",
       "set": "eclipse.rare",
       "quality": "rare",
@@ -1560,7 +1560,7 @@
     },
     "armor.chest.eclipse.superior": {
       "slot": "chest",
-      "label": "Eclipse crescent plate Mk 4",
+      "label": "Steelant crescent plate Mk 4",
       "family": "eclipse",
       "set": "eclipse.superior",
       "quality": "superior",
@@ -1596,7 +1596,7 @@
     },
     "armor.chest.eclipse.uncommon": {
       "slot": "chest",
-      "label": "Eclipse crescent plate Mk 2",
+      "label": "Steelant crescent plate Mk 2",
       "family": "eclipse",
       "set": "eclipse.uncommon",
       "quality": "uncommon",
@@ -2062,7 +2062,7 @@
     },
     "armor.chest.orbit.common": {
       "slot": "chest",
-      "label": "Orbit shell Mk 1",
+      "label": "Brenton shell Mk 1",
       "family": "orbit",
       "set": "orbit.common",
       "quality": "common",
@@ -2097,7 +2097,7 @@
     },
     "armor.chest.orbit.rare": {
       "slot": "chest",
-      "label": "Orbit shell Mk 3",
+      "label": "Brenton shell Mk 3",
       "family": "orbit",
       "set": "orbit.rare",
       "quality": "rare",
@@ -2133,7 +2133,7 @@
     },
     "armor.chest.orbit.superior": {
       "slot": "chest",
-      "label": "Orbit shell Mk 4",
+      "label": "Brenton shell Mk 4",
       "family": "orbit",
       "set": "orbit.superior",
       "quality": "superior",
@@ -2170,7 +2170,7 @@
     },
     "armor.chest.orbit.uncommon": {
       "slot": "chest",
-      "label": "Orbit shell Mk 2",
+      "label": "Brenton shell Mk 2",
       "family": "orbit",
       "set": "orbit.uncommon",
       "quality": "uncommon",
@@ -2926,7 +2926,7 @@
     },
     "armor.helmet.eclipse.common": {
       "slot": "helmet",
-      "label": "Eclipse layered hood Mk 1",
+      "label": "Steelant layered hood Mk 1",
       "family": "eclipse",
       "set": "eclipse.common",
       "quality": "common",
@@ -2967,7 +2967,7 @@
     },
     "armor.helmet.eclipse.rare": {
       "slot": "helmet",
-      "label": "Eclipse layered hood Mk 3",
+      "label": "Steelant layered hood Mk 3",
       "family": "eclipse",
       "set": "eclipse.rare",
       "quality": "rare",
@@ -3009,7 +3009,7 @@
     },
     "armor.helmet.eclipse.superior": {
       "slot": "helmet",
-      "label": "Eclipse layered hood Mk 4",
+      "label": "Steelant layered hood Mk 4",
       "family": "eclipse",
       "set": "eclipse.superior",
       "quality": "superior",
@@ -3052,7 +3052,7 @@
     },
     "armor.helmet.eclipse.uncommon": {
       "slot": "helmet",
-      "label": "Eclipse layered hood Mk 2",
+      "label": "Steelant layered hood Mk 2",
       "family": "eclipse",
       "set": "eclipse.uncommon",
       "quality": "uncommon",
@@ -3606,7 +3606,7 @@
     },
     "armor.helmet.orbit.common": {
       "slot": "helmet",
-      "label": "Orbit halo helmet Mk 1",
+      "label": "Brenton halo helmet Mk 1",
       "family": "orbit",
       "set": "orbit.common",
       "quality": "common",
@@ -3648,7 +3648,7 @@
     },
     "armor.helmet.orbit.rare": {
       "slot": "helmet",
-      "label": "Orbit halo helmet Mk 3",
+      "label": "Brenton halo helmet Mk 3",
       "family": "orbit",
       "set": "orbit.rare",
       "quality": "rare",
@@ -3690,7 +3690,7 @@
     },
     "armor.helmet.orbit.superior": {
       "slot": "helmet",
-      "label": "Orbit halo helmet Mk 4",
+      "label": "Brenton halo helmet Mk 4",
       "family": "orbit",
       "set": "orbit.superior",
       "quality": "superior",
@@ -3733,7 +3733,7 @@
     },
     "armor.helmet.orbit.uncommon": {
       "slot": "helmet",
-      "label": "Orbit halo helmet Mk 2",
+      "label": "Brenton halo helmet Mk 2",
       "family": "orbit",
       "set": "orbit.uncommon",
       "quality": "uncommon",
@@ -4513,7 +4513,7 @@
     },
     "armor.legs.eclipse.common": {
       "slot": "legs",
-      "label": "Eclipse leg armour Mk 1",
+      "label": "Steelant leg armour Mk 1",
       "family": "eclipse",
       "set": "eclipse.common",
       "quality": "common",
@@ -4547,7 +4547,7 @@
     },
     "armor.legs.eclipse.rare": {
       "slot": "legs",
-      "label": "Eclipse leg armour Mk 3",
+      "label": "Steelant leg armour Mk 3",
       "family": "eclipse",
       "set": "eclipse.rare",
       "quality": "rare",
@@ -4582,7 +4582,7 @@
     },
     "armor.legs.eclipse.superior": {
       "slot": "legs",
-      "label": "Eclipse leg armour Mk 4",
+      "label": "Steelant leg armour Mk 4",
       "family": "eclipse",
       "set": "eclipse.superior",
       "quality": "superior",
@@ -4618,7 +4618,7 @@
     },
     "armor.legs.eclipse.uncommon": {
       "slot": "legs",
-      "label": "Eclipse leg armour Mk 2",
+      "label": "Steelant leg armour Mk 2",
       "family": "eclipse",
       "set": "eclipse.uncommon",
       "quality": "uncommon",
@@ -5080,7 +5080,7 @@
     },
     "armor.legs.orbit.common": {
       "slot": "legs",
-      "label": "Orbit leg armour Mk 1",
+      "label": "Brenton leg armour Mk 1",
       "family": "orbit",
       "set": "orbit.common",
       "quality": "common",
@@ -5114,7 +5114,7 @@
     },
     "armor.legs.orbit.rare": {
       "slot": "legs",
-      "label": "Orbit leg armour Mk 3",
+      "label": "Brenton leg armour Mk 3",
       "family": "orbit",
       "set": "orbit.rare",
       "quality": "rare",
@@ -5149,7 +5149,7 @@
     },
     "armor.legs.orbit.superior": {
       "slot": "legs",
-      "label": "Orbit leg armour Mk 4",
+      "label": "Brenton leg armour Mk 4",
       "family": "orbit",
       "set": "orbit.superior",
       "quality": "superior",
@@ -5185,7 +5185,7 @@
     },
     "armor.legs.orbit.uncommon": {
       "slot": "legs",
-      "label": "Orbit leg armour Mk 2",
+      "label": "Brenton leg armour Mk 2",
       "family": "orbit",
       "set": "orbit.uncommon",
       "quality": "uncommon",
@@ -5907,7 +5907,7 @@
     },
     "armor.shoulders.eclipse.common": {
       "slot": "shoulders",
-      "label": "Eclipse crescent pads Mk 1",
+      "label": "Steelant crescent pads Mk 1",
       "family": "eclipse",
       "set": "eclipse.common",
       "quality": "common",
@@ -5940,7 +5940,7 @@
     },
     "armor.shoulders.eclipse.rare": {
       "slot": "shoulders",
-      "label": "Eclipse crescent pads Mk 3",
+      "label": "Steelant crescent pads Mk 3",
       "family": "eclipse",
       "set": "eclipse.rare",
       "quality": "rare",
@@ -5974,7 +5974,7 @@
     },
     "armor.shoulders.eclipse.superior": {
       "slot": "shoulders",
-      "label": "Eclipse crescent pads Mk 4",
+      "label": "Steelant crescent pads Mk 4",
       "family": "eclipse",
       "set": "eclipse.superior",
       "quality": "superior",
@@ -6009,7 +6009,7 @@
     },
     "armor.shoulders.eclipse.uncommon": {
       "slot": "shoulders",
-      "label": "Eclipse crescent pads Mk 2",
+      "label": "Steelant crescent pads Mk 2",
       "family": "eclipse",
       "set": "eclipse.uncommon",
       "quality": "uncommon",
@@ -6431,7 +6431,7 @@
     },
     "armor.shoulders.orbit.common": {
       "slot": "shoulders",
-      "label": "Orbit disc pads Mk 1",
+      "label": "Brenton disc pads Mk 1",
       "family": "orbit",
       "set": "orbit.common",
       "quality": "common",
@@ -6463,7 +6463,7 @@
     },
     "armor.shoulders.orbit.rare": {
       "slot": "shoulders",
-      "label": "Orbit disc pads Mk 3",
+      "label": "Brenton disc pads Mk 3",
       "family": "orbit",
       "set": "orbit.rare",
       "quality": "rare",
@@ -6496,7 +6496,7 @@
     },
     "armor.shoulders.orbit.superior": {
       "slot": "shoulders",
-      "label": "Orbit disc pads Mk 4",
+      "label": "Brenton disc pads Mk 4",
       "family": "orbit",
       "set": "orbit.superior",
       "quality": "superior",
@@ -6530,7 +6530,7 @@
     },
     "armor.shoulders.orbit.uncommon": {
       "slot": "shoulders",
-      "label": "Orbit disc pads Mk 2",
+      "label": "Brenton disc pads Mk 2",
       "family": "orbit",
       "set": "orbit.uncommon",
       "quality": "uncommon",
@@ -7241,7 +7241,7 @@
     },
     "belt.eclipse.common": {
       "slot": "belt",
-      "label": "Eclipse belt Mk 1",
+      "label": "Steelant belt Mk 1",
       "family": "eclipse",
       "set": "eclipse.common",
       "quality": "common",
@@ -7274,7 +7274,7 @@
     },
     "belt.eclipse.rare": {
       "slot": "belt",
-      "label": "Eclipse belt Mk 3",
+      "label": "Steelant belt Mk 3",
       "family": "eclipse",
       "set": "eclipse.rare",
       "quality": "rare",
@@ -7309,7 +7309,7 @@
     },
     "belt.eclipse.superior": {
       "slot": "belt",
-      "label": "Eclipse belt Mk 4",
+      "label": "Steelant belt Mk 4",
       "family": "eclipse",
       "set": "eclipse.superior",
       "quality": "superior",
@@ -7345,7 +7345,7 @@
     },
     "belt.eclipse.uncommon": {
       "slot": "belt",
-      "label": "Eclipse belt Mk 2",
+      "label": "Steelant belt Mk 2",
       "family": "eclipse",
       "set": "eclipse.uncommon",
       "quality": "uncommon",
@@ -7794,7 +7794,7 @@
     },
     "belt.orbit.common": {
       "slot": "belt",
-      "label": "Orbit belt Mk 1",
+      "label": "Brenton belt Mk 1",
       "family": "orbit",
       "set": "orbit.common",
       "quality": "common",
@@ -7827,7 +7827,7 @@
     },
     "belt.orbit.rare": {
       "slot": "belt",
-      "label": "Orbit belt Mk 3",
+      "label": "Brenton belt Mk 3",
       "family": "orbit",
       "set": "orbit.rare",
       "quality": "rare",
@@ -7862,7 +7862,7 @@
     },
     "belt.orbit.superior": {
       "slot": "belt",
-      "label": "Orbit belt Mk 4",
+      "label": "Brenton belt Mk 4",
       "family": "orbit",
       "set": "orbit.superior",
       "quality": "superior",
@@ -7898,7 +7898,7 @@
     },
     "belt.orbit.uncommon": {
       "slot": "belt",
-      "label": "Orbit belt Mk 2",
+      "label": "Brenton belt Mk 2",
       "family": "orbit",
       "set": "orbit.uncommon",
       "quality": "uncommon",
@@ -8623,7 +8623,7 @@
     },
     "boots.eclipse.common": {
       "slot": "boots",
-      "label": "Eclipse boots Mk 1",
+      "label": "Steelant boots Mk 1",
       "family": "eclipse",
       "set": "eclipse.common",
       "quality": "common",
@@ -8655,7 +8655,7 @@
     },
     "boots.eclipse.rare": {
       "slot": "boots",
-      "label": "Eclipse boots Mk 3",
+      "label": "Steelant boots Mk 3",
       "family": "eclipse",
       "set": "eclipse.rare",
       "quality": "rare",
@@ -8689,7 +8689,7 @@
     },
     "boots.eclipse.superior": {
       "slot": "boots",
-      "label": "Eclipse boots Mk 4",
+      "label": "Steelant boots Mk 4",
       "family": "eclipse",
       "set": "eclipse.superior",
       "quality": "superior",
@@ -8724,7 +8724,7 @@
     },
     "boots.eclipse.uncommon": {
       "slot": "boots",
-      "label": "Eclipse boots Mk 2",
+      "label": "Steelant boots Mk 2",
       "family": "eclipse",
       "set": "eclipse.uncommon",
       "quality": "uncommon",
@@ -9164,7 +9164,7 @@
     },
     "boots.orbit.common": {
       "slot": "boots",
-      "label": "Orbit boots Mk 1",
+      "label": "Brenton boots Mk 1",
       "family": "orbit",
       "set": "orbit.common",
       "quality": "common",
@@ -9197,7 +9197,7 @@
     },
     "boots.orbit.rare": {
       "slot": "boots",
-      "label": "Orbit boots Mk 3",
+      "label": "Brenton boots Mk 3",
       "family": "orbit",
       "set": "orbit.rare",
       "quality": "rare",
@@ -9231,7 +9231,7 @@
     },
     "boots.orbit.superior": {
       "slot": "boots",
-      "label": "Orbit boots Mk 4",
+      "label": "Brenton boots Mk 4",
       "family": "orbit",
       "set": "orbit.superior",
       "quality": "superior",
@@ -9267,7 +9267,7 @@
     },
     "boots.orbit.uncommon": {
       "slot": "boots",
-      "label": "Orbit boots Mk 2",
+      "label": "Brenton boots Mk 2",
       "family": "orbit",
       "set": "orbit.uncommon",
       "quality": "uncommon",
@@ -9990,7 +9990,7 @@
     },
     "gloves.eclipse.common": {
       "slot": "gloves",
-      "label": "Eclipse gauntlets Mk 1",
+      "label": "Steelant gauntlets Mk 1",
       "family": "eclipse",
       "set": "eclipse.common",
       "quality": "common",
@@ -10023,7 +10023,7 @@
     },
     "gloves.eclipse.rare": {
       "slot": "gloves",
-      "label": "Eclipse gauntlets Mk 3",
+      "label": "Steelant gauntlets Mk 3",
       "family": "eclipse",
       "set": "eclipse.rare",
       "quality": "rare",
@@ -10058,7 +10058,7 @@
     },
     "gloves.eclipse.superior": {
       "slot": "gloves",
-      "label": "Eclipse gauntlets Mk 4",
+      "label": "Steelant gauntlets Mk 4",
       "family": "eclipse",
       "set": "eclipse.superior",
       "quality": "superior",
@@ -10094,7 +10094,7 @@
     },
     "gloves.eclipse.uncommon": {
       "slot": "gloves",
-      "label": "Eclipse gauntlets Mk 2",
+      "label": "Steelant gauntlets Mk 2",
       "family": "eclipse",
       "set": "eclipse.uncommon",
       "quality": "uncommon",
@@ -10548,7 +10548,7 @@
     },
     "gloves.orbit.common": {
       "slot": "gloves",
-      "label": "Orbit gauntlets Mk 1",
+      "label": "Brenton gauntlets Mk 1",
       "family": "orbit",
       "set": "orbit.common",
       "quality": "common",
@@ -10581,7 +10581,7 @@
     },
     "gloves.orbit.rare": {
       "slot": "gloves",
-      "label": "Orbit gauntlets Mk 3",
+      "label": "Brenton gauntlets Mk 3",
       "family": "orbit",
       "set": "orbit.rare",
       "quality": "rare",
@@ -10616,7 +10616,7 @@
     },
     "gloves.orbit.superior": {
       "slot": "gloves",
-      "label": "Orbit gauntlets Mk 4",
+      "label": "Brenton gauntlets Mk 4",
       "family": "orbit",
       "set": "orbit.superior",
       "quality": "superior",
@@ -10652,7 +10652,7 @@
     },
     "gloves.orbit.uncommon": {
       "slot": "gloves",
-      "label": "Orbit gauntlets Mk 2",
+      "label": "Brenton gauntlets Mk 2",
       "family": "orbit",
       "set": "orbit.uncommon",
       "quality": "uncommon",
