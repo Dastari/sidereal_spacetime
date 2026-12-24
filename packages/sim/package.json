@@ -99,7 +99,6 @@
     "./cargo-carrier-access": "./src/cargo-carrier-access.ts",
     "./cargo-carrier-assembly": "./src/cargo-carrier-assembly.ts",
     "./cargo-carrier-collision": "./src/cargo-carrier-collision.ts",
-    "./cargo-carrier-handling": "./src/cargo-carrier-handling.ts",
     "./cargo-containers": "./src/cargo-containers.ts",
     "./compartment-pressure": "./src/compartment-pressure.ts",
     "./construction-cargo": "./src/construction-cargo.ts",

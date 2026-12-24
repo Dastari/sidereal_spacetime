@@ -145,8 +145,6 @@ export function ShipPanel({
           </dd>
           <dt>Largest mount</dt>
           <dd>{size.maxMount}</dd>
-          <dt>Hardpoint mounts</dt>
-          <dd>{size.maxMounts}</dd>
           <dt>Decks</dt>
           <dd>{size.maxDecks}</dd>
         </dl>

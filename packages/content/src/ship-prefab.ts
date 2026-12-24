@@ -122,8 +122,10 @@ export const SHIP_PREFAB_LIMITS = {
   tiles: 4096,
   rooms: 96,
   edges: 512,
-  mounts: 64,
-  mountTiles: 32,
+  /** Nothing in the game limits what stands on a hull but room, power and heat (owner decision of
+   * 2026-12-24). These two only bound the work of the server. */
+  mounts: 256,
+  mountTiles: 128,
   skylights: 16,
   fixtures: 64,
   coordinate: 128,
@@ -2972,22 +2974,6 @@ function checkShipPrefab(
       `Structure is ${bx1 - bx0} x ${by1 - by0} m; size ${doc.sizeClass} allows ${size.maxCells[0]} x ${size.maxCells[1]} m`,
       docRef,
     );
-  // A roof mount tile is one hardpoint however many linked items it carries. Edge openings
-  // (airlocks, cargo doors, docking ports) are hull doors, not hardpoint mounts (Roof Mounts rule,
-  // 2026-09-29), so they do not count against the size-class budget.
-  const hardpoints =
-    doc.mounts.filter(
-      (m) =>
-        m.attach !== "interior" && m.attach !== "edge" && m.tile === undefined,
-    ).length + (doc.mountTiles?.length ?? 0);
-  if (hardpoints > size.maxMounts)
-    push(
-      "error",
-      "size.mounts",
-      `Size ${doc.sizeClass} allows ${size.maxMounts} hardpoint mounts (has ${hardpoints})`,
-      docRef,
-    );
-
   // Rooms (validated per deck).
   const claimedByDeck = new Map<number, Map<string, string>>();
   for (const room of doc.rooms) {

@@ -162,23 +162,16 @@ describe("mount rules in prefab documents", () => {
     expect(codes(big)).toContain("tile.size-class");
   });
 
-  it("counts a tile as one hardpoint however many items it carries; hull doors are not hardpoints", () => {
-    const hardpoints =
-      wren.mounts.filter(
-        (m) => m.attach !== "interior" && m.attach !== "edge" && !m.tile,
-      ).length + wren.mountTiles!.length;
-    expect(hardpoints).toBe(12);
-    // One more face mount would exceed the size-S budget; an extra edge opening would not count.
-    const over = clone(wren);
-    over.mounts.push({
+  it("lets a small ship carry as much as its hull has room for", () => {
+    const more = clone(wren);
+    more.mounts.push({
       id: "rcs-extra",
       component: "rcs.sm",
       attach: "face",
-      at: [2.5, 7],
+      at: [5.5, 7],
       normal: "port",
     });
-    expect(codes(over)).toContain("size.mounts");
-    expect(wren.mounts.filter((m) => m.tile).length).toBe(4);
+    expect(codes(more)).toEqual(codes(wren));
   });
 
   it("legacy documents without mountTiles keep their pinned rules", () => {

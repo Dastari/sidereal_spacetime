@@ -50,7 +50,6 @@ export interface BlueprintSizeClass {
   maxCells: [number, number];
   maxMount: MountSizeId;
   maxDecks: number;
-  maxMounts: number;
 }
 
 /** Roof mount tile kinds (owner 2026-09-29): fixed directional plinths and rotating turret rings. */
