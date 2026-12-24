@@ -49,7 +49,6 @@ import {
   stepEvaFree,
   stepEvaLocal,
   worldToLocal,
-  worldToShip,
   wrapAngle,
   type CircleBeamTarget,
   type EvaReferenceCandidate,
@@ -777,24 +776,6 @@ const inShipFrame = (body: EvaRow) =>
   (body.phase === "local" || body.phase === "maglocked") && !!body.anchorShipId;
 
 // ------------------------------------------------------------------ reducers
-
-/**
- * Milestone-1 reducer kept for schema compatibility: the teleporting airlock cycle is gone.
- * Airlocks are operated with the wall buttons (`press_ship_button`).
- */
-export function cycleAirlock(
-  ctx: Context,
-  args: { shipId: string; airlockId: string },
-) {
-  actorOf(ctx);
-  if (
-    !shipPrefabBinding(ctx.db, args.shipId)?.eva.entries.some(
-      (e) => e.id === args.airlockId,
-    )
-  )
-    throw new SenderError("No exterior airlock there");
-  throw new SenderError("Open the door and move through it");
-}
 
 /** M: mag boots work only inside a ship (space-suit boots, zero gravity); never on the hull. */
 export function toggleMaglock(ctx: Context) {

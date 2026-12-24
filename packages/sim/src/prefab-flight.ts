@@ -52,7 +52,7 @@ import { flightDefinitionCatalogHash } from "./flight-definition";
 import { readConstructionDraft } from "./construction-transactions";
 import { prefabComponentCatalogFor } from "./prefab-catalog";
 import { spatialCell, validateSpacePoint } from "./spatial-cells";
-import { readShipPrefab } from "@sidereal/content/ship-prefab";
+import { sharedShipPrefab } from "@sidereal/content/ship-prefab";
 import { BASE_FLIGHT_PROFILE } from "@sidereal/content/physical-definitions";
 import type { FlightProfile } from "./ifcs";
 
@@ -628,9 +628,21 @@ export function prefabDocumentOf(documentJson: string) {
   };
   if (!doc.prefab) throw Error("Prefab construction document required");
   return {
-    document: readShipPrefab(doc.prefab.document),
+    document: sharedShipPrefab(doc.prefab.document, doc.prefab.catalog),
     catalog: prefabComponentCatalogFor(doc.prefab.catalog),
   };
+}
+
+const MODELS = new WeakMap<ShipPrefabDocumentV1, PrefabFlightModel>();
+/** The flight model of a placed ship's plan, worked out once for all ships that share the plan. */
+export function sharedPrefabFlightModel(
+  documentJson: string,
+): PrefabFlightModel {
+  const { document, catalog } = prefabDocumentOf(documentJson);
+  let model = MODELS.get(document);
+  if (!model)
+    MODELS.set(document, (model = prefabFlightModel(document, catalog)));
+  return model;
 }
 
 /** Bounded memo: walking marks a ship dirty every tick, so the model is reused per source. */
@@ -641,8 +653,7 @@ export function prefabFlightModelFor(
 ): PrefabFlightModel {
   const hit = MODEL_MEMO.get(key);
   if (hit) return hit;
-  const { document, catalog } = prefabDocumentOf(documentJson);
-  const model = prefabFlightModel(document, catalog);
+  const model = sharedPrefabFlightModel(documentJson);
   if (MODEL_MEMO.size >= 64) MODEL_MEMO.clear();
   MODEL_MEMO.set(key, model);
   return model;

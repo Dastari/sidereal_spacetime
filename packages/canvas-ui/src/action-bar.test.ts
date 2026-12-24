@@ -7,51 +7,52 @@ import {
   drawActionBar,
   playerStatusRect,
 } from "./action-bar";
+import { every } from "@sidereal/content/test-every";
 
-it.each([
-  [320, 568],
-  [390, 700],
-  [430, 672],
-  [480, 320],
-  [512, 320],
-  [568, 320],
-  [568, 640],
-  [640, 480],
-  [667, 375],
-  [883, 540],
-  [884, 540],
-  [960, 540],
-  [1150, 700],
-  [1440, 900],
-])(
-  "keeps the station prompt clear of status, action bar and combat readouts at %ix%i",
-  (w, h) => {
-    const { weapon, interaction, airlock } = contextHudRects(w, h, true);
-    const panels = [
-      weapon,
-      interaction,
-      airlock,
-      playerStatusRect(w, h),
-      actionBarRect(w, h),
-    ];
-    for (const [i, r] of panels.entries()) {
-      expect(r.y).toBeGreaterThanOrEqual(55);
-      expect(r.x + r.w).toBeLessThanOrEqual(w);
-      expect(r.y + r.h).toBeLessThanOrEqual(h);
-      for (const b of panels.slice(i + 1))
-        expect(
-          r.x + r.w <= b.x ||
-            b.x + b.w <= r.x ||
-            r.y + r.h <= b.y ||
-            b.y + b.h <= r.y,
-        ).toBe(true);
-    }
-  },
-);
+it("keeps the station prompt clear of status, action bar and combat readouts at every size", () =>
+  every(
+    [
+      [320, 568],
+      [390, 700],
+      [430, 672],
+      [480, 320],
+      [512, 320],
+      [568, 320],
+      [568, 640],
+      [640, 480],
+      [667, 375],
+      [883, 540],
+      [884, 540],
+      [960, 540],
+      [1150, 700],
+      [1440, 900],
+    ],
+    (w, h) => {
+      const { weapon, interaction, airlock } = contextHudRects(w, h, true);
+      const panels = [
+        weapon,
+        interaction,
+        airlock,
+        playerStatusRect(w, h),
+        actionBarRect(w, h),
+      ];
+      for (const [i, r] of panels.entries()) {
+        expect(r.y).toBeGreaterThanOrEqual(55);
+        expect(r.x + r.w).toBeLessThanOrEqual(w);
+        expect(r.y + r.h).toBeLessThanOrEqual(h);
+        for (const b of panels.slice(i + 1))
+          expect(
+            r.x + r.w <= b.x ||
+              b.x + b.w <= r.x ||
+              r.y + r.h <= b.y ||
+              b.y + b.h <= r.y,
+          ).toBe(true);
+      }
+    },
+  ));
 
-it.each([320, 360, 515, 540, 850, 1200, 1920])(
-  "keeps keycaps, quick items and ten full-height action targets inside %i px",
-  (width) => {
+it("keeps keycaps, quick items and ten full-height action targets inside every width", () =>
+  every([320, 360, 515, 540, 850, 1200, 1920], (width) => {
     const ctx = new Proxy(
       {
         createLinearGradient: () => ({ addColorStop: vi.fn() }),
@@ -107,5 +108,4 @@ it.each([320, 360, 515, 540, 850, 1200, 1920])(
     }
     ui.hits[9].action?.();
     expect(activateQuick).toHaveBeenCalledWith(1);
-  },
-);
+  }));

@@ -237,7 +237,10 @@ export function prefabSeatPresentation(
     return using(
       {
         kind: "bench",
-        height: Math.min(seat.supportHeight - CUSHION_GIVES_M, SOFT_SEAT_M),
+        height: seat.sofa.rest
+          ? seat.supportHeight
+          : Math.min(seat.supportHeight - CUSHION_GIVES_M, SOFT_SEAT_M),
+        rest: seat.sofa.rest,
         behind: -seat.sofa.front,
         backrest: !seatHasPackRoom(seat.sofa),
         under: seat.sofa.under,

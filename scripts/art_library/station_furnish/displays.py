@@ -219,7 +219,7 @@ BOARDS = (0.35, 1.0, 1.65)
 
 
 @fitting("shelf", (2.0, 0.6, 2.4), "Lit shop shelf, three boards; real goods or a filling per board", "displays")
-def _(p):
+def shelf(p):
     p.box("dark", (-0.96, 0.96), (-0.22, 0.29), (0, 0.10), 0, skip="db")
     for s in (-1, 1):
         p.prism("primary", [(-0.30, 0.06), (-0.30, 0.42), (-0.24, 0.52), (-0.24, 2.24), (-0.10, 2.38), (0.30, 2.38), (0.30, 0.06)], s * 0.965 - 0.035, s * 0.965 + 0.035, "x", 0.016, 2)

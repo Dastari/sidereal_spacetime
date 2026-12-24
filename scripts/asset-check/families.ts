@@ -190,18 +190,18 @@ const apply = (rules: Rule[], id: string) => {
   return hit && { family: hit[1], title: hit[2] };
 };
 const FACTION: Record<string, string> = {
-  aegis: "Aegis Naval",
-  aurelian: "Aurelian Synod",
-  corsair: "Corsair Salvage",
+  aegis: "Kossol Naval",
+  aurelian: "Hamal Synod",
+  corsair: "Scroby Salvage",
   covert: "Covert faction",
-  crystalline: "Vitreous Choir",
+  crystalline: "Vitreous Nonet",
   federation: "Orion Crest",
-  helix: "Helix Research",
-  industrial: "Frontier Industrial",
+  helix: "Astrarium Research",
+  industrial: "Windarra Industrial",
   riftjack: "Riftjack Raiders",
   security: "Common Watch",
-  umbra: "Umbra Syndicate",
-  verdant: "Verdant Logistics",
+  umbra: "Almonde Syndicate",
+  verdant: "Dufflin Logistics",
 };
 
 export function familyOf(row: Row): { family: string; title: string } {

@@ -7,7 +7,7 @@
     {
       "id": "7a99b4e9-c8b8-5bae-8626-9fe2c7f2ee35",
       "key": "helion",
-      "name": "Helion",
+      "name": "Bosona",
       "kind": "star",
       "appearance": "yellow-main-sequence-r013",
       "x": -15000120,
@@ -22,7 +22,7 @@
     {
       "id": "6e1c58ab-aef5-5df9-b3ec-40775cf582ac",
       "key": "cinder-volcanic",
-      "name": "Cinder",
+      "name": "Leste",
       "kind": "planet",
       "appearance": "volcanic-r023",
       "x": -11048928.402572218,
@@ -37,7 +37,7 @@
     {
       "id": "30061a60-06fc-5d89-985b-622cf95891c2",
       "key": "cinder-volcanic-moon-1",
-      "name": "Cinder I",
+      "name": "Leste I",
       "kind": "planet",
       "appearance": "volcanic-moon-1-r003",
       "x": -10772580.888316624,
@@ -53,7 +53,7 @@
     {
       "id": "e5644b16-4c38-545b-9be2-388ad9afcd38",
       "key": "cinder-volcanic-moon-2",
-      "name": "Cinder II",
+      "name": "Leste II",
       "kind": "planet",
       "appearance": "volcanic-moon-2-r006",
       "x": -11387982.957703177,
@@ -69,7 +69,7 @@
     {
       "id": "5a626553-f791-50dc-b8d1-46c8ec2f552f",
       "key": "basalt-rock",
-      "name": "Basalt",
+      "name": "Ostro",
       "kind": "planet",
       "appearance": "rocky-r010",
       "x": -16030875.954364197,
@@ -84,7 +84,7 @@
     {
       "id": "d00e938a-29ab-51b7-962b-48acd827ced6",
       "key": "basalt-rock-moon-1",
-      "name": "Basalt I",
+      "name": "Ostro I",
       "kind": "planet",
       "appearance": "rocky-moon-r002",
       "x": -16318240.16964044,
@@ -100,7 +100,7 @@
     {
       "id": "f715117d-0d1a-5e6b-b5d2-777eeb545b68",
       "key": "basalt-rock-moon-2",
-      "name": "Basalt II",
+      "name": "Ostro II",
       "kind": "planet",
       "appearance": "rocky-moon-2-r001",
       "x": -15871947.748081371,
@@ -116,7 +116,7 @@
     {
       "id": "04482c63-55de-5807-b5de-14a7917ccd8e",
       "key": "dunes-desert",
-      "name": "Dunes",
+      "name": "Cers",
       "kind": "planet",
       "appearance": "desert-r014",
       "x": -23812699.77101627,
@@ -131,7 +131,7 @@
     {
       "id": "830d3aeb-7565-5eaf-9c03-bcfd23c584e3",
       "key": "dunes-desert-moon-1",
-      "name": "Dunes I",
+      "name": "Cers I",
       "kind": "planet",
       "appearance": "desert-moon-1-r001",
       "x": -23746989.214867294,
@@ -147,7 +147,7 @@
     {
       "id": "535b72e1-1f83-5373-8654-168a653d9558",
       "key": "dunes-desert-moon-2",
-      "name": "Dunes II",
+      "name": "Cers II",
       "kind": "planet",
       "appearance": "desert-moon-2-r001",
       "x": -23594546.834252443,
@@ -163,7 +163,7 @@
     {
       "id": "2193aac5-5da2-5ba6-86a4-42d4dc308b48",
       "key": "pelagic",
-      "name": "Pelagic",
+      "name": "Bise",
       "kind": "planet",
       "appearance": "temperate-r003",
       "x": -120.0,
@@ -178,7 +178,7 @@
     {
       "id": "f4cdcce4-231b-569d-b4f0-3ce53848aa5f",
       "key": "pelagic-moon-1",
-      "name": "Pelagic I",
+      "name": "Bise I",
       "kind": "planet",
       "appearance": "temperate-moon-1-r002",
       "x": 122444.17303365085,
@@ -194,7 +194,7 @@
     {
       "id": "f23b5e08-d802-5548-a8aa-ac57e10b425a",
       "key": "pelagic-moon-2",
-      "name": "Pelagic II",
+      "name": "Bise II",
       "kind": "planet",
       "appearance": "temperate-moon-2-r002",
       "x": -357466.963176063,
@@ -210,7 +210,7 @@
     {
       "id": "181bead1-f8a9-58b5-83a5-14985b64bd20",
       "key": "azure-ocean",
-      "name": "Azure",
+      "name": "Pampero",
       "kind": "planet",
       "appearance": "ocean-r007",
       "x": -3811140.5711280406,
@@ -225,7 +225,7 @@
     {
       "id": "0abe3b56-1574-5efa-ac64-8e46e9171a87",
       "key": "azure-ocean-moon-1",
-      "name": "Azure I",
+      "name": "Pampero I",
       "kind": "planet",
       "appearance": "ocean-moon-1-r001",
       "x": -3949483.7538710264,
@@ -241,7 +241,7 @@
     {
       "id": "deb62ed7-b3d3-545d-bf11-ab5296816dce",
       "key": "azure-ocean-moon-2",
-      "name": "Azure II",
+      "name": "Pampero II",
       "kind": "planet",
       "appearance": "ocean-moon-2-r002",
       "x": -3944097.2319941223,
@@ -257,7 +257,7 @@
     {
       "id": "e4b37879-64ef-5e35-9e1e-69ebd3c1b792",
       "key": "amethyst",
-      "name": "Amethyst",
+      "name": "Sarma",
       "kind": "planet",
       "appearance": "gas-r005",
       "x": -35829854.00422028,
@@ -272,7 +272,7 @@
     {
       "id": "1ee700fd-d300-5f07-994e-39e8542a5ffe",
       "key": "amethyst-moon-1",
-      "name": "Amethyst I",
+      "name": "Sarma I",
       "kind": "planet",
       "appearance": "gas-giant-moon-1-r005",
       "x": -36091967.8210822,
@@ -288,7 +288,7 @@
     {
       "id": "b094dbc5-38d9-5bf1-82e6-6d4c8081ae36",
       "key": "amethyst-moon-2",
-      "name": "Amethyst II",
+      "name": "Sarma II",
       "kind": "planet",
       "appearance": "gas-giant-moon-2-r001",
       "x": -35475417.285280704,
@@ -304,7 +304,7 @@
     {
       "id": "f79d3361-1fc3-54b9-90ae-be1bb027486c",
       "key": "amethyst-moon-3",
-      "name": "Amethyst III",
+      "name": "Sarma III",
       "kind": "planet",
       "appearance": "gas-giant-moon-3-r005",
       "x": -36003467.03066733,
@@ -320,7 +320,7 @@
     {
       "id": "fa8106a1-5917-5189-8f43-3b9ae57366b9",
       "key": "prism-crystal",
-      "name": "Prism",
+      "name": "Lodos",
       "kind": "planet",
       "appearance": "crystal-r013",
       "x": -22724991.21956496,
@@ -335,7 +335,7 @@
     {
       "id": "83ebab23-3a86-5d27-a0ae-d0359c3a2684",
       "key": "prism-crystal-moon-1",
-      "name": "Prism I",
+      "name": "Lodos I",
       "kind": "planet",
       "appearance": "crystal-moon-1-r010",
       "x": -22486136.943333216,
@@ -351,7 +351,7 @@
     {
       "id": "6b8916ca-8ae6-5856-8aba-05d5e4f655d4",
       "key": "prism-crystal-moon-2",
-      "name": "Prism II",
+      "name": "Lodos II",
       "kind": "planet",
       "appearance": "crystal-moon-2-r010",
       "x": -22754664.330010682,
@@ -367,7 +367,7 @@
     {
       "id": "7e7b4c4f-7cbf-535f-b71f-676c0eb089b4",
       "key": "viridian-toxic",
-      "name": "Viridian",
+      "name": "Cierzo",
       "kind": "planet",
       "appearance": "toxic-r007",
       "x": 25526563.736126944,
@@ -382,7 +382,7 @@
     {
       "id": "47705f74-5cf1-5dd9-a516-7e71346ac1d5",
       "key": "viridian-toxic-moon-1",
-      "name": "Viridian I",
+      "name": "Cierzo I",
       "kind": "planet",
       "appearance": "toxic-moon-1-r001",
       "x": 25746100.74724337,
@@ -398,7 +398,7 @@
     {
       "id": "785e893b-2be8-5cb4-ad24-9886c4044550",
       "key": "viridian-toxic-moon-2",
-      "name": "Viridian II",
+      "name": "Cierzo II",
       "kind": "planet",
       "appearance": "toxic-moon-2-r001",
       "x": 25153096.001169648,
@@ -414,7 +414,7 @@
     {
       "id": "68c229bd-ca74-5d63-b6ed-8146635647e0",
       "key": "frost-ice",
-      "name": "Frost",
+      "name": "Karakaze",
       "kind": "planet",
       "appearance": "ice-r026",
       "x": -5142025.711786021,
@@ -429,7 +429,7 @@
     {
       "id": "28d33f21-7894-5fe6-8037-22a39c152415",
       "key": "frost-ice-moon-1",
-      "name": "Frost I",
+      "name": "Karakaze I",
       "kind": "planet",
       "appearance": "ice-moon-1-r002",
       "x": -5391078.228307854,
@@ -445,7 +445,7 @@
     {
       "id": "7320d8e3-fd3d-5ffb-85ca-2d5351f08fad",
       "key": "frost-ice-moon-2",
-      "name": "Frost II",
+      "name": "Karakaze II",
       "kind": "planet",
       "appearance": "ice-moon-2-r003",
       "x": -5090578.516848219,

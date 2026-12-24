@@ -1,10 +1,10 @@
 import { expect, it } from "vitest";
 import { stationLayout } from "@sidereal/content/station-layout";
 import { deckUV, freightZones, galleryProjection } from "./station-deck";
+import { every } from "@sidereal/content/test-every";
 
-it.each(["cargo", "gateway", "research", "resort"] as const)(
-  "projects %s metre coordinates continuously onto three separate padded atlas bands",
-  (program) => {
+it("projects metre coordinates continuously onto three separate padded atlas bands in every program", () =>
+  every(["cargo", "gateway", "research", "resort"] as const, (program) => {
     for (const seed of [0, 713, 0x7fffffff, 0xffffffff]) {
       const plan = stationLayout(program, seed);
       let previous = 0;
@@ -31,12 +31,10 @@ it.each(["cargo", "gateway", "research", "resort"] as const)(
         );
       }
     }
-  },
-);
+  }));
 
-it.each(["cargo", "gateway", "research", "resort"] as const)(
-  "keeps %s freight stencils inside the curved shell and clear of each other, belt warnings and dispatch aisle",
-  (program) => {
+it("keeps freight stencils inside the curved shell and clear of each other, belt warnings and dispatch aisle in every program", () =>
+  every(["cargo", "gateway", "research", "resort"] as const, (program) => {
     for (let i = 0; i < 32; i++) {
       const plan = stationLayout(program, Math.imul(i, 0x9e3779b9) >>> 0);
       const [entry, exit] = freightZones(plan);
@@ -52,12 +50,10 @@ it.each(["cargo", "gateway", "research", "resort"] as const)(
       );
       expect(Math.max(entry.y, exit.y) + 2).toBeLessThan(first - 0.58);
     }
-  },
-);
+  }));
 
-it.each(["cargo", "gateway", "research", "resort"] as const)(
-  "keeps %s shop stencils sharp and maps each gallery floor with one affine scale",
-  (program) => {
+it("keeps shop stencils sharp and maps each gallery floor with one affine scale in every program", () =>
+  every(["cargo", "gateway", "research", "resort"] as const, (program) => {
     const wings = new Set<number>();
     for (let i = 0; i < 16; i++) {
       const plan = stationLayout(program, Math.imul(i, 0x9e3779b9) >>> 0);
@@ -93,5 +89,4 @@ it.each(["cargo", "gateway", "research", "resort"] as const)(
       }
     }
     expect(wings.size).toBe(2);
-  },
-);
+  }));

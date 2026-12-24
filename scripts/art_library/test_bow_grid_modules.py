@@ -94,7 +94,7 @@ class BowGridTests(unittest.TestCase):
             if s['family']!='bow':continue
             shape,hc,step,axis,part=s['args'];poly=polygon(shape)
             pts=positions(s['id'])
-            for v in pts:
+            for v in set(pts): # triangles share their corners
                 self.assertTrue(inside(poly,v), (s['id'],v,'outside polygon'))
                 lo,hi=heights(shape,hc,step,axis,*v[:2])
                 self.assertGreaterEqual(v[2]+3e-5,lo,(s['id'],v,lo))

@@ -64,11 +64,15 @@ export const KEYSTONE_FURNISH = keystone as unknown as StationFurnish;
  * everything else the size decides (`findVault`), so keep this list as short as it can be.
  */
 export const STATION_FURNISH_NOT_OVER: Readonly<Record<string, string>> = {
-  "scan.belt.2": "A running belt: it carries trays into the scanner.",
-  "scan.bag": "A running belt, and the scanner is on it.",
+  "scan.bag": "The scanner is on it, and it closes the checkpoint.",
   "stand.plinth": "The one special item of a shop stands on it.",
   "stand.part.2": "A ship part for sale stands on it.",
 };
+
+/** Pieces that carry goods along: one swings over them and never steps on them. */
+export const STATION_FURNISH_RUNS: ReadonlySet<string> = new Set([
+  "scan.belt.2",
+]);
 
 /** The wall that a piece of a room hangs on, by the place of the piece in the list. */
 export function stationFurnishWalls(

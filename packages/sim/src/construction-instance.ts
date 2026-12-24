@@ -176,81 +176,22 @@ function* candidates(polygons: readonly Point[][]): Generator<Point> {
   }
 }
 
-/** Validate source geometry before allocating IDs. The allocator is injected so a world adapter
- * uses server UUID creation inside its own atomic transaction; browser RNG is irrelevant.
- * This returns a plan, not a live spawn, control grant, inventory or database mutation.
- */
-export function planConstructionInstance(
-  snapshot: ConstructionSnapshot,
+interface SafeSpawn {
+  positionM: Point;
+  candidatesChecked: number;
+}
+/** Safe spawns of prefab blueprints already placed by this module, by blueprint hash and body. */
+const PREFAB_SPAWNS = new Map<string, SafeSpawn>();
+const PREFAB_SPAWNS_KEPT = 64;
+
+/** The first floor position a standing body can take, against every collision shape of the deck. */
+function findSafeSpawn(
+  source: ConstructionDocument,
+  verified: ConstructionSnapshot,
   request: ConstructionSpawnRequest,
-  allocateId: (kind: ConstructionInstanceIdKind, sourceId: string) => string,
-): ConstructionInstancePlan {
-  assert(
-    snapshot.schema === CONSTRUCTION_SCHEMA &&
-      snapshot.compiler === CONSTRUCTION_COMPILER &&
-      typeof snapshot.canonical === "string",
-    "Unsupported snapshot contract",
-  );
-  assert(
-    new TextEncoder().encode(snapshot.canonical).length <=
-      CONSTRUCTION_LIMITS.bytes,
-    "Snapshot exceeds byte budget",
-  );
-  assert(
-    sourceId(request.blueprintRevisionId) &&
-      sha(request.expectedBlueprintSha256) &&
-      sha(snapshot.sha256),
-    "Invalid blueprint revision/hash",
-  );
-  assert(
-    snapshot.sha256 === request.expectedBlueprintSha256 &&
-      constructionHash(snapshot.canonical) === request.expectedBlueprintSha256,
-    "Exact blueprint SHA mismatch",
-  );
-  // Revalidate the canonical publication rather than trusting caller readiness flags.
-  const verified = compileConstruction(snapshot.canonical);
-  assert(
-    verified.canonical === snapshot.canonical &&
-      verified.sha256 === snapshot.sha256,
-    "Snapshot is not canonical compiled content",
-  );
-  const source = JSON.parse(verified.canonical) as ConstructionDocument;
-  const sourceDeck = source.layout.decks.find(
-    (d) => d.id === request.sourceDeckId,
-  );
-  assert(sourceDeck, "Unknown source spawn deck");
-  assert(
-    Number.isFinite(request.bodyRadiusM) &&
-      request.bodyRadiusM > 0 &&
-      request.bodyRadiusM <= 4,
-    "Invalid spawn body radius",
-  );
-  assert(
-    Number.isFinite(request.bodyHeightM) &&
-      request.bodyHeightM > 0 &&
-      request.bodyHeightM <= 16,
-    "Invalid spawn standing height",
-  );
-  assert(
-    request.bodyHeightM <=
-      (sourceDeck.ceiling - PINNED_FLOOR_KIT.datums.floorTop) / 32,
-    "Selected deck has insufficient standing clearance above native floor top",
-  );
-  assert(
-    !(source.traversalRoom || source.stairRoom || source.airlockRoom) ||
-      (request.bodyRadiusM === 0.3 && request.bodyHeightM === 1.8),
-    "Native traversal fixture requires its qualified standing body",
-  );
-  const objects = [
-    ...source.layout.fittings,
-    ...(source.layout.assembly?.parts ?? []),
-  ];
-  const objectIds = new Set(objects.map((o) => o.id)),
-    deckIds = new Set(source.layout.decks.map((d) => d.id));
-  assert(
-    request.objectCollisionBindings.length === objects.length,
-    "Every object requires explicit collision coverage before safe spawn",
-  );
+  objectIds: ReadonlySet<string>,
+  deckIds: ReadonlySet<string>,
+): SafeSpawn {
   const coverage = new Set<string>(),
     obstacles: DeckObstacle[] =
       "prefab" in source && source.prefab
@@ -357,6 +298,102 @@ export function planConstructionInstance(
     positionM,
     "No safe spawn within bounded floor candidates; adjust approved geometry or spawn adapter, never clamp/teleport",
   );
+  return { positionM, candidatesChecked };
+}
+
+/** Validate source geometry before allocating IDs. The allocator is injected so a world adapter
+ * uses server UUID creation inside its own atomic transaction; browser RNG is irrelevant.
+ * This returns a plan, not a live spawn, control grant, inventory or database mutation.
+ */
+export function planConstructionInstance(
+  snapshot: ConstructionSnapshot,
+  request: ConstructionSpawnRequest,
+  allocateId: (kind: ConstructionInstanceIdKind, sourceId: string) => string,
+): ConstructionInstancePlan {
+  assert(
+    snapshot.schema === CONSTRUCTION_SCHEMA &&
+      snapshot.compiler === CONSTRUCTION_COMPILER &&
+      typeof snapshot.canonical === "string",
+    "Unsupported snapshot contract",
+  );
+  assert(
+    new TextEncoder().encode(snapshot.canonical).length <=
+      CONSTRUCTION_LIMITS.bytes,
+    "Snapshot exceeds byte budget",
+  );
+  assert(
+    sourceId(request.blueprintRevisionId) &&
+      sha(request.expectedBlueprintSha256) &&
+      sha(snapshot.sha256),
+    "Invalid blueprint revision/hash",
+  );
+  assert(
+    snapshot.sha256 === request.expectedBlueprintSha256 &&
+      constructionHash(snapshot.canonical) === request.expectedBlueprintSha256,
+    "Exact blueprint SHA mismatch",
+  );
+  // Revalidate the canonical publication rather than trusting caller readiness flags.
+  const verified = compileConstruction(snapshot.canonical);
+  assert(
+    verified.canonical === snapshot.canonical &&
+      verified.sha256 === snapshot.sha256,
+    "Snapshot is not canonical compiled content",
+  );
+  const source = JSON.parse(verified.canonical) as ConstructionDocument;
+  const sourceDeck = source.layout.decks.find(
+    (d) => d.id === request.sourceDeckId,
+  );
+  assert(sourceDeck, "Unknown source spawn deck");
+  assert(
+    Number.isFinite(request.bodyRadiusM) &&
+      request.bodyRadiusM > 0 &&
+      request.bodyRadiusM <= 4,
+    "Invalid spawn body radius",
+  );
+  assert(
+    Number.isFinite(request.bodyHeightM) &&
+      request.bodyHeightM > 0 &&
+      request.bodyHeightM <= 16,
+    "Invalid spawn standing height",
+  );
+  assert(
+    request.bodyHeightM <=
+      (sourceDeck.ceiling - PINNED_FLOOR_KIT.datums.floorTop) / 32,
+    "Selected deck has insufficient standing clearance above native floor top",
+  );
+  assert(
+    !(source.traversalRoom || source.stairRoom || source.airlockRoom) ||
+      (request.bodyRadiusM === 0.3 && request.bodyHeightM === 1.8),
+    "Native traversal fixture requires its qualified standing body",
+  );
+  const objects = [
+    ...source.layout.fittings,
+    ...(source.layout.assembly?.parts ?? []),
+  ];
+  const objectIds = new Set(objects.map((o) => o.id)),
+    deckIds = new Set(source.layout.decks.map((d) => d.id));
+  assert(
+    request.objectCollisionBindings.length === objects.length,
+    "Every object requires explicit collision coverage before safe spawn",
+  );
+  // Nothing but the blueprint and the body decides where a prefab ship is entered.
+  const spawnKey =
+    "prefab" in source && source.prefab && !objects.length
+      ? JSON.stringify([
+          verified.sha256,
+          request.sourceDeckId,
+          request.bodyRadiusM,
+          request.perimeterHalfWidthM,
+          request.partitionHalfWidthM,
+        ])
+      : undefined;
+  const known = spawnKey ? PREFAB_SPAWNS.get(spawnKey) : undefined;
+  const { positionM, candidatesChecked } =
+    known ?? findSafeSpawn(source, verified, request, objectIds, deckIds);
+  if (spawnKey && !known) {
+    if (PREFAB_SPAWNS.size >= PREFAB_SPAWNS_KEPT) PREFAB_SPAWNS.clear();
+    PREFAB_SPAWNS.set(spawnKey, { positionM, candidatesChecked });
+  }
   const layout = source.layout;
   const entities = [
     layout.decks,
@@ -632,7 +669,7 @@ export function planConstructionInstance(
     spawn: {
       deckId: mapped(request.sourceDeckId),
       sourceDeckId: request.sourceDeckId,
-      positionM,
+      positionM: [...positionM],
       walkingElevationM:
         (sourceDeck.elevation + PINNED_FLOOR_KIT.datums.floorTop) / 32,
       bodyRadiusM: request.bodyRadiusM,

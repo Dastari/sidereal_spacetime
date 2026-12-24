@@ -1,6 +1,14 @@
 /** Production lines that an operator can set up (#565), each for one room of a
  * station plan or one kind of ship. */
-import { PIECE_POWER_KW } from "@sidereal/content/conveyor";
+import {
+  BELT_Z_M,
+  MACHINE_HEIGHT_M,
+  MAX_LEVEL,
+  PIECE_POWER_KW,
+  STORE,
+  TANK,
+  type PieceLook,
+} from "@sidereal/content/conveyor";
 import { machineLayout } from "@sidereal/content/factory";
 import { FACILITIES } from "@sidereal/content/industry-core";
 import type { StationPoint } from "@sidereal/content/station-plan";
@@ -9,14 +17,17 @@ import type {
   DeckObstacle,
 } from "./construction-collision";
 import {
+  FloorIndex,
   machineCells,
   pieceCells,
   storeCells,
   tankPort,
+  surfaceM,
   undersideM,
   type FactoryLayout,
 } from "./conveyor-layout";
 import { emptyLayout, fixtures, lay } from "./factory-floor-demo";
+import { FLOOR_TOP_M, type BeamObject } from "./prefab-beam";
 
 export type LineCrate = {
   /** The store of the layout that this crate stands in. */
@@ -187,21 +198,52 @@ export function machineGapM(
 
 /** Head room of a person under a belt. */
 const HEAD_M = 1.9;
-type Box = { x0: number; y0: number; x1: number; y1: number };
-/** The floor a line takes up, as few boxes. People pass under a high belt. */
-export function lineBoxes(layout: FactoryLayout): Box[] {
+type Box = {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  /** Set for a belt that one can go over. */
+  topM?: number;
+};
+/** Top of each model above its belt surface; a lift's is that of its upper end. */
+const LOOK_TOP_M: Record<PieceLook, number> = {
+  straight: 0.09,
+  "corner-left": 0.09,
+  "corner-right": 0.09,
+  "end-stop": 0.23,
+  bridge: 0.26,
+  "feed-in": 0.58,
+  "feed-out": 0.58,
+  splitter: 0.12,
+  merger: 0.12,
+  sorter: 0.62,
+  buffer: 0.64,
+  "ramp-up": 0.98,
+  "ramp-down": 0.98,
+  "lift-up": 0.59,
+  "lift-down": 0.59,
+};
+/** The lower half of a ramp is this much lower than the upper one. */
+const RAMP_HALF_M = 0.45;
+const cm = (m: number) => Math.round(m * 100) / 100;
+/** The top of a plain belt on the deck with nothing above it. Hoods at the ports of machines
+ * and crates, ramps, lifts and junctions stay closed. */
+function openBelt(floor: FloorIndex, p: FactoryLayout["pieces"][number]) {
+  if (p.level) return undefined;
+  for (let level = 1; level <= MAX_LEVEL; level++)
+    if (floor.piece(p.x, p.y, level)) return undefined;
+  const look = floor.look(p);
+  return look === "end-stop" || look === "straight" || look.startsWith("corner")
+    ? cm(BELT_Z_M + LOOK_TOP_M[look])
+    : undefined;
+}
+/** Whole cells as few boxes. */
+function boxesOf(cells: readonly { x: number; y: number }[]): Box[] {
   const rows = new Map<number, Set<number>>();
-  const add = ({ x, y }: { x: number; y: number }) => {
+  for (const { x, y } of cells) {
     if (!rows.has(y)) rows.set(y, new Set());
     rows.get(y)!.add(x);
-  };
-  for (const p of layout.pieces)
-    for (const c of pieceCells(p)) if (undersideM(c.level) < HEAD_M) add(c);
-  for (const s of layout.stores) storeCells(s).forEach(add);
-  for (const t of layout.tanks ?? []) {
-    const machine = layout.machines.find((m) => m.id === t.machine);
-    const port = machine && tankPort(machine, t.lane);
-    if (port) add(port);
   }
   const boxes: Box[] = [];
   for (const y of [...rows.keys()].sort((a, b) => a - b)) {
@@ -215,18 +257,102 @@ export function lineBoxes(layout: FactoryLayout): Box[] {
       else boxes.push({ x0, y0: y, x1, y1: y + 1 });
     }
   }
-  // A machine stands half a metre into its outer rows and leaves the rest free.
-  for (const m of layout.machines) {
-    const { widthM, depthM } = machineLayout(m.facility, m.size);
-    const [w, d] = m.turns % 2 ? [depthM, widthM] : [widthM, depthM];
-    boxes.push({
-      x0: m.x - w / 2,
-      y0: m.y - d / 2,
-      x1: m.x + w / 2,
-      y1: m.y + d / 2,
+  return boxes;
+}
+/** The floor a line takes up, as few boxes. People pass under a high belt. */
+export function lineBoxes(layout: FactoryLayout): Box[] {
+  const floor = new FloorIndex(layout);
+  const cells = new Map<number | undefined, { x: number; y: number }[]>();
+  const add = (cell: { x: number; y: number }, topM?: number) => {
+    const known = cells.get(topM);
+    if (known) known.push(cell);
+    else cells.set(topM, [cell]);
+  };
+  for (const p of layout.pieces) {
+    const topM = openBelt(floor, p);
+    for (const c of pieceCells(p))
+      if (undersideM(c.level) < HEAD_M) add(c, topM);
+  }
+  for (const s of layout.stores) storeCells(s).forEach((c) => add(c));
+  tankCells(layout).forEach((c) => add(c));
+  const boxes = [...cells].flatMap(([topM, own]) =>
+    boxesOf(own).map((b) => (topM === undefined ? b : { ...b, topM })),
+  );
+  boxes.push(...layout.machines.map(machineBox));
+  return boxes;
+}
+/** A machine stands half a metre into its outer rows and leaves the rest free. */
+function machineBox(m: FactoryLayout["machines"][number]): Box {
+  const { widthM, depthM } = machineLayout(m.facility, m.size);
+  const [w, d] = m.turns % 2 ? [depthM, widthM] : [widthM, depthM];
+  return {
+    x0: m.x - w / 2,
+    y0: m.y - d / 2,
+    x1: m.x + w / 2,
+    y1: m.y + d / 2,
+  };
+}
+/** What of a line stops a shot, each part between its real heights above the floor. Apart from
+ * the obstacles, so that walking stays as cheap as it is. */
+export function lineBeamObjects(
+  lineId: string,
+  layout: FactoryLayout,
+  [x, y]: StationPoint,
+): BeamObject[] {
+  const out: BeamObject[] = [];
+  const add = (design: string, lowM: number, topM: number, boxes: Box[]) => {
+    for (const { x0, y0, x1, y1 } of boxes)
+      out.push({
+        id: `factory:${lineId}:beam-${out.length}`,
+        design,
+        polygon: [
+          [x + x0, y + y0],
+          [x + x1, y + y0],
+          [x + x1, y + y1],
+          [x + x0, y + y1],
+        ],
+        z: [lowM && FLOOR_TOP_M + lowM, FLOOR_TOP_M + topM],
+      });
+  };
+  const floor = new FloorIndex(layout);
+  const belts = new Map<
+    string,
+    { lowM: number; topM: number; cells: { x: number; y: number }[] }
+  >();
+  for (const p of layout.pieces) {
+    const look = floor.look(p),
+      cells = pieceCells(p),
+      ramp = look === "ramp-up" || look === "ramp-down",
+      last = look.startsWith("lift")
+        ? Math.max(...cells.map(({ level }) => level))
+        : p.level;
+    // A piece on the deck stands on its legs, a raised one hangs.
+    const lowM = p.level ? undersideM(p.level) : 0;
+    cells.forEach((cell, i) => {
+      if (cell.level !== p.level) return;
+      const upper = (look === "ramp-up") === i >= cells.length / 2;
+      const topM = cm(
+        surfaceM(last) + LOOK_TOP_M[look] - (ramp && !upper ? RAMP_HALF_M : 0),
+      );
+      const key = `${lowM}:${topM}`,
+        known = belts.get(key);
+      if (known) known.cells.push(cell);
+      else belts.set(key, { lowM, topM, cells: [cell] });
     });
   }
-  return boxes;
+  for (const { lowM, topM, cells } of belts.values())
+    add("machine", lowM, topM, boxesOf(cells));
+  add("crate", 0, STORE.heightM, boxesOf(layout.stores.flatMap(storeCells)));
+  add("machine", 0, TANK.heightM, boxesOf(tankCells(layout)));
+  for (const m of layout.machines)
+    add("machine", 0, MACHINE_HEIGHT_M[m.facility], [machineBox(m)]);
+  return out;
+}
+function tankCells(layout: FactoryLayout) {
+  return (layout.tanks ?? []).flatMap((t) => {
+    const machine = layout.machines.find((m) => m.id === t.machine);
+    return (machine && tankPort(machine, t.lane)) || [];
+  });
 }
 /** The same floor as collision, in metres of the place the line stands in. */
 export const lineObstacles = (
@@ -234,7 +360,7 @@ export const lineObstacles = (
   layout: FactoryLayout,
   [x, y]: StationPoint,
 ): DeckObstacle[] =>
-  lineBoxes(layout).map(({ x0, y0, x1, y1 }, i) => ({
+  lineBoxes(layout).map(({ x0, y0, x1, y1, topM }, i) => ({
     id: `factory:${lineId}:${i}`,
     definitionId: "factory",
     vertices: [
@@ -243,6 +369,7 @@ export const lineObstacles = (
       [x + x1, y + y1],
       [x + x0, y + y1],
     ],
+    ...(topM !== undefined && { topM, runs: true as const }),
   }));
 
 /** A walking frame with the lines on that deck as solid things. */

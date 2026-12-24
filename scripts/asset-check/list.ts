@@ -44,6 +44,7 @@ import {
 import { familyOf } from "./families";
 import { CODE_MADE } from "./code-made";
 import { MACHINE, stationFolders } from "./folders";
+import { CABIN_FURNITURE } from "../../packages/content/src/cabin-furniture";
 import { fleetId, fleetPins } from "./fleet";
 import { finishOutside, kitTriangles, stationUsage } from "./station-usage";
 
@@ -375,6 +376,18 @@ for (const [id, pin] of fleetPins)
       use: "used",
       where: ["released ships"],
     });
+for (const { id } of CABIN_FURNITURE) {
+  const where = list(uses.object.get(id));
+  add({
+    id: `prop.${id}`,
+    kind: "Ship furniture",
+    source: "fleet",
+    files: [`fleet:prop.${id}`],
+    near: fleetPins.get(`prop.${id}`)!.triangles,
+    use: where.length ? "used" : "ready",
+    where: where.length ? where : ["ship plans"],
+  });
+}
 for (const o of json("assets/runtime/ship-objects/r001/manifest.json")
   .objects) {
   const where = list(uses.object.get(o.designId));

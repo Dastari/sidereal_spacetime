@@ -94,7 +94,7 @@ test("a dense ground pile keeps pickup labels separate and inside a compact view
   expect(labels.mock.calls.some(([text]) => text.includes("more nearby"))).toBe(
     true,
   );
-  expect(labels.mock.calls.some(([text]) => text === "Survey scanner")).toBe(
+  expect(labels.mock.calls.some(([text]) => text === "SURVEY SCANNER")).toBe(
     true,
   );
 });
@@ -1072,7 +1072,7 @@ test("no item tooltip while dragging, nor after the drop until the pointer moves
   draw();
   const texts = vi.spyOn(ui, "text");
   const tooltip = () =>
-    texts.mock.calls.some(([t]) => String(t).includes("Frontier"));
+    texts.mock.calls.some(([t]) => String(t).includes("FRONTIER"));
   const source = hit("item-inventory-gun"),
     target = hit("slot-bag-4-1").rect,
     release = { x: target.x + 5, y: target.y + 5 };

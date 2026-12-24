@@ -2,12 +2,17 @@
  * boxes and some furniture (packages/render/src/prefab-ship/fleet-components.ts). */
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
+import cabin from "../../packages/render/src/prefab-ship/cabin-kit.json";
 import pins from "../../packages/render/src/prefab-ship/orbital-kit.json";
 
 /** Three pictures come before the models. */
 const PICTURES = 512 * 512 * 4 * 3;
 export const FLEET_FILE = "assets/source/ship-kit/orbital-r001/orbital.kit.gz";
-export const fleetPins = new Map(pins.pieces.map((p) => [p.id, p]));
+/** The furniture of ship rooms has a file of its own, without pictures. */
+const CABIN_FILE = "assets/source/ship-kit/cabin-r001/cabin.kit.gz";
+export const fleetPins = new Map(
+  [...pins.pieces, ...cabin.pieces].map((p) => [p.id, p]),
+);
 /** The name of a ship part in this set. */
 export const fleetId = (part: string) =>
   ["drive.", "module.", ""]
@@ -22,6 +27,12 @@ export function fleetModels(root: string) {
   let at = PICTURES;
   for (const p of pins.pieces) {
     out.set(p.id, whole.subarray(at, at + p.bytes));
+    at += p.bytes;
+  }
+  const rooms = gunzipSync(readFileSync(`${root}/${CABIN_FILE}`));
+  at = 0;
+  for (const p of cabin.pieces) {
+    out.set(p.id, rooms.subarray(at, at + p.bytes));
     at += p.bytes;
   }
   return out;

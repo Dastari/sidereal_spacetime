@@ -8,6 +8,7 @@ import {
   KEYSTONE_PLAN,
   type StationPlan,
 } from "@sidereal/content/station-plan";
+import { every } from "@sidereal/content/test-every";
 import { berthFrame } from "@sidereal/sim/station-docking";
 import { compileStation, hostedStation } from "@sidereal/sim/station-structure";
 import index from "../../../../assets/runtime/station/kit-r001/index.json";
@@ -30,68 +31,78 @@ const PLANS: [string, StationPlan][] = [
 const frontsOf = (plan: StationPlan) =>
   stationFronts(compileStation(plan), new Map(), new Set());
 
-describe.each(PLANS)("the outside of %s", (_, plan) => {
-  const station = compileStation(plan),
-    fronts = stationFronts(station, new Map(), new Set());
-  it("has every outer wall in one front, with pieces of the kit", () => {
-    const outer = [...station.decks.values()]
-      .flatMap(({ walls }) => walls)
-      .filter(({ kind }) => kind === "hull" || kind === "curtain");
-    expect(new Set(fronts.flatMap(({ walls }) => walls))).toEqual(
-      new Set(outer),
-    );
-    const known = new Set(Object.keys(index.pieces));
-    for (const { facade, length } of fronts)
-      for (const { id, at, length: wide } of facade.parts) {
-        expect(known).toContain(id);
-        expect(at).toBeGreaterThan(-0.01);
-        expect(at + wide).toBeLessThan(length + 0.01);
+const BUILT = PLANS.map(([name, plan]) => {
+  const station = compileStation(plan);
+  return [
+    name,
+    { plan, station, fronts: stationFronts(station, new Map(), new Set()) },
+  ] as const;
+});
+
+describe("the outside of every plan", () => {
+  it("has every outer wall in one front, with pieces of the kit", () =>
+    every(BUILT, (_, { plan, station, fronts }) => {
+      const outer = [...station.decks.values()]
+        .flatMap(({ walls }) => walls)
+        .filter(({ kind }) => kind === "hull" || kind === "curtain");
+      expect(new Set(fronts.flatMap(({ walls }) => walls))).toEqual(
+        new Set(outer),
+      );
+      const known = new Set(Object.keys(index.pieces));
+      for (const { facade, length } of fronts)
+        for (const { id, at, length: wide } of facade.parts) {
+          expect(known).toContain(id);
+          expect(at).toBeGreaterThan(-0.01);
+          expect(at + wide).toBeLessThan(length + 0.01);
+        }
+    }));
+  it("keeps the way of ships and people free at every berth", () =>
+    every(BUILT, (_, { plan, station, fronts }) => {
+      for (const berth of plan.berths) {
+        const least = { collar: 7, gate: 4, eva: 2.5 }[berth.kind as "collar"];
+        if (!least) continue;
+        const { at: door } = berthFrame(plan, berth);
+        let nearest = Infinity,
+          found = false;
+        for (const { at, turn, facade, length, elevationM } of fronts) {
+          const [x, y] = [door[0] - at[0], door[1] - at[1]],
+            along = x * Math.cos(turn) + y * Math.sin(turn),
+            off = Math.abs(y * Math.cos(turn) - x * Math.sin(turn));
+          if (off > 0.5 || along < 0 || along > length || elevationM) continue;
+          found = true;
+          for (const { id, at: from, length: wide } of facade.parts)
+            if (/\.(pylon|buttress|crest)\./.test(id))
+              nearest = Math.min(
+                nearest,
+                Math.max(from - along, along - from - wide),
+              );
+        }
+        expect(found, berth.id).toBe(true);
+        expect(nearest, berth.id).toBeGreaterThan(least - 0.01);
       }
-  });
-  it("keeps the way of ships and people free at every berth", () => {
-    for (const berth of plan.berths) {
-      const least = { collar: 7, gate: 4, eva: 2.5 }[berth.kind as "collar"];
-      if (!least) continue;
-      const { at: door } = berthFrame(plan, berth);
-      let nearest = Infinity,
-        found = false;
-      for (const { at, turn, facade, length, elevationM } of fronts) {
-        const [x, y] = [door[0] - at[0], door[1] - at[1]],
-          along = x * Math.cos(turn) + y * Math.sin(turn),
-          off = Math.abs(y * Math.cos(turn) - x * Math.sin(turn));
-        if (off > 0.5 || along < 0 || along > length || elevationM) continue;
-        found = true;
-        for (const { id, at: from, length: wide } of facade.parts)
-          if (/\.(pylon|buttress|crest)\./.test(id))
-            nearest = Math.min(
-              nearest,
-              Math.max(from - along, along - from - wide),
-            );
+    }));
+  it("finds a roof for every code and name", () =>
+    every(BUILT, (_, { plan, station, fronts }) => {
+      for (const { room, at } of stationRoofFields(plan)) {
+        const [x0, y0, x1, y1] = plan.rooms.find(({ id }) => id === room)!.rect;
+        expect(at[0] > x0 && at[0] < x1 && at[1] > y0 && at[1] < y1).toBe(true);
       }
-      expect(found, berth.id).toBe(true);
-      expect(nearest, berth.id).toBeGreaterThan(least - 0.01);
-    }
-  });
-  it("finds a roof for every code and name", () => {
-    for (const { room, at } of stationRoofFields(plan)) {
-      const [x0, y0, x1, y1] = plan.rooms.find(({ id }) => id === room)!.rect;
-      expect(at[0] > x0 && at[0] < x1 && at[1] > y0 && at[1] < y1).toBe(true);
-    }
-  });
-  it("has nothing but plates under every code and name", () => {
-    for (const field of stationRoofFields(plan)) {
-      const [w, d] = [field.width, field.depth],
-        [x, y] = [field.at[0] - w / 2, field.at[1] - d / 2];
-      let covered = 0;
-      for (const { room, rect } of stationRoofs(station))
-        if (isOnRoof(station, field, room))
-          covered +=
-            Math.max(0, Math.min(x + w, rect[2]) - Math.max(x, rect[0])) *
-            Math.max(0, Math.min(y + d, rect[3]) - Math.max(y, rect[1]));
-      // The margin of a code may reach over the edge.
-      expect(covered / (w * d), field.room).toBeGreaterThan(0.75);
-    }
-  });
+    }));
+  it("has nothing but plates under every code and name", () =>
+    every(BUILT, (_, { plan, station, fronts }) => {
+      for (const field of stationRoofFields(plan)) {
+        const [w, d] = [field.width, field.depth],
+          [x, y] = [field.at[0] - w / 2, field.at[1] - d / 2];
+        let covered = 0;
+        for (const { room, rect } of stationRoofs(station))
+          if (isOnRoof(station, field, room))
+            covered +=
+              Math.max(0, Math.min(x + w, rect[2]) - Math.max(x, rect[0])) *
+              Math.max(0, Math.min(y + d, rect[3]) - Math.max(y, rect[1]));
+        // The margin of a code may reach over the edge.
+        expect(covered / (w * d), field.room).toBeGreaterThan(0.75);
+      }
+    }));
 });
 
 it("leaves the other wings as they are when one gets longer", () => {

@@ -107,6 +107,18 @@ class Room:
                 self.on(shelf, f"board.{i + 1}", "fill." + f, 180 if back and i > 1 else 0, paint)
         return shelf
 
+    def store(self, shelf, *fills):
+        """A shelf of a shop that keeps its boxes on every board: nothing for sale there fits on it."""
+        self.fill(shelf, *fills)
+        for q in self.rows:
+            if q.get("on") is shelf:
+                q["keep"] = True
+
+    def wares(self, shelf, k, boards=3):
+        """Small workshop goods on the boards of shop shelf number `k`, no two alike side by side or above each other."""
+        kinds = "coils", "pumps", "boxes", "tubes", "fuses"
+        self.store(shelf, *(kinds[(2 * k + b) % 5] if b != 1 or boards == 3 else None for b in range(3)))
+
     def desk(self, x, y, turn=0, things=("top.monitor", "top.trays"), paint=None):
         """An office desk with its chair behind it."""
         d = self.put("desk.office", x, y, turn, paint)
@@ -395,30 +407,30 @@ def noodles():
 
 
 def engines():
+    """Small engines at their real size (#917); the big ones are in the Ship Hall. Covers lie on the shelves."""
     r = Room("engines", "fit:workshop")
-    parts = iter(("part:thruster", "part:turret", "part:reactor", "part:laser", "part:turret", "part:thruster"))
-    for x, y in ((2.4, 13.6), (2.4, 10.2), (2.4, 6.8), (2.4, 3.4), (6.2, 4.6), (6.2, 8.0)):
-        r.goods(r.put("stand.part.2", x, y), [next(parts)])
+    for y in (5.0, 8.0):
+        r.goods(r.put("stand.show.1", 6.4, y), ["part:thruster"])
+    r.goods(r.west("stand.show.2", 5.5, 1.5), ["part:thruster", None])
+    r.goods(r.west("stand.show.1", 10.0, 1.5), ["part:thruster"])
+    r.goods(r.put("stand.plinth", 9.6, 1.5, 180), [None])
     run = r.along(["till.end.l", "till.mid.2", "till.end.r"], 5.4, 12.4)
     r.on(run[1], "top.1", "top.monitor", 180)
     r.on(run[0], "top.1", "top.terminal")
     for i in range(4):
-        s = r.north("shelf", 3.3 + i * 2.05, 0.6)
-        for b in (1, 2, 3):
-            r.on(s, f"board.{b}", "fill.boxes")
+        # The covers for sale lie on the middle board.
+        r.wares(r.north("shelf.wide", 3.3 + i * 2.05, 0.6), i, boards=2)
     r.east("bench.work.3", 13.6, 0.9)
     r.east("rack.paint", 10.6, 0.5)
     for i in range(3):
-        s = r.east("shelf", 8.2 - i * 2.05, 0.6)
-        for b in (1, 2, 3):
-            r.on(s, f"board.{b}", "fill.boxes")
+        r.wares(r.east("shelf", 8.2 - i * 2.05, 0.6), i + 4)
     r.put("cart.tool", 9.8, 11.4, 240, "cargo:red")
-    r.put("drum.cable", 10.9, 1.4, 20, "cargo:amber")
-    r.put("bench.2", 9.0, 1.3)
+    r.put("drum.cable", 11.0, 1.4, 20, "cargo:amber")
+    r.put("bench.2", 3.0, 1.0, 180)
     r.green(1.0, 1.0)
-    r.green(7.4, 1.2, "plant.sword")
+    r.green(8.2, 1.0, "plant.sword")
     r.person("crew.a", 7.2, 13.4, 0)
-    r.person("crew.c", 8.2, 9.8, 160)
+    r.person("crew.c", 8.9, 6.6, 160)
     return r
 
 
@@ -449,7 +461,9 @@ def atrium():
     r.tree(25.6, 2.6)
     r.tree(8.6, 35.6)
     r.wall("n", 1.2, ["bin.sort", 0.3, "rack.news"])
-    r.wall("e", 7.0, ["vend.drink", "vend.snack", 0.3, "bench.2", "bench.2"])
+    # The two kiosks have seats, and no machines that sell the same beside them (#923).
+    r.wall("e", 7.0, ["bench.2", "bench.2", 0.3, "bench.2"])
+    r.wall("n", 7.7, ["bench.2"])
     r.person("crew.a", 14.6, 16.4, 200)
     r.person("crew.c", 15.5, 16.0, 60)
     return r
@@ -958,7 +972,7 @@ def stocked(scene):
             r.fill(q, "boxes", "books", ("books", "boxes")[i % 2])
         if r.id in SHOPS:
             for q in r.rows:
-                if q["piece"].startswith("fill.") and "on" in q and (q["on"]["piece"] == "shelf.gondola" or q["on"]["piece"] == "shelf" and q["socket"] != "board.1"):
+                if q["piece"].startswith("fill.") and "on" in q and not q.get("keep") and (q["on"]["piece"] == "shelf.gondola" or q["on"]["piece"] in ("shelf", "shelf.wide") and q["socket"] != "board.1"):
                     q["plan"] = True
         return r
 

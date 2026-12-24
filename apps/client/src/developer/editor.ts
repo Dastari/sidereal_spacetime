@@ -1,0 +1,689 @@
+/**
+ * Changing the world from developer mode (#876). The server tries every change out first; what
+ * takes something away from somebody is shown as a list and agreed to, the rest happens at once.
+ * Everything can be taken back.
+ */
+import {
+  createDeveloperHistory,
+  createDeveloperNameDialog,
+  createDeveloperReview,
+  drawDeveloperGhost,
+  drawDeveloperPlacing,
+  type DeveloperStep,
+} from "@sidereal/canvas-ui/developer";
+import {
+  createToasts,
+  iconPainter,
+  nameText,
+  type PaletteCommand,
+  type ToolbarItem,
+} from "@sidereal/canvas-ui/kit";
+import {
+  STATION_STAGE_NAMES,
+  undoAndRedo,
+  VESSEL_NAME_MOST,
+  type DeveloperChange,
+  type DeveloperDone,
+  type DeveloperPlan,
+  type SpacePlace,
+  type StationStage,
+  type VesselKind,
+} from "@sidereal/sim/developer-change";
+import {
+  carriedWords,
+  floorPlace,
+  heldAt,
+  shipOutline,
+  stationOutline,
+  toWorld,
+  turned,
+  type Carried,
+} from "./carry";
+import type { DeveloperKind } from "./answers";
+
+type Ui = Parameters<typeof createDeveloperReview>[0];
+type Rect = Parameters<typeof drawDeveloperPlacing>[2];
+export interface DeveloperEditCalls {
+  plan(args: { changeJson: string }): Promise<string>;
+  change(args: {
+    operationId: string;
+    changeJson: string;
+    basis: string;
+  }): Promise<unknown>;
+  history(): Promise<string>;
+  designs(): Promise<string>;
+}
+export interface EditedThing {
+  readonly kind: DeveloperKind;
+  readonly id: string;
+  readonly name: string;
+}
+interface Design {
+  readonly id: string;
+  readonly name: string;
+  readonly detail: string;
+}
+export interface DeveloperEditorHost {
+  /** Asks the server; undefined when the tool was closed meanwhile. */
+  readonly ask: <T>(
+    question: (calls: DeveloperEditCalls) => Promise<string>,
+  ) => Promise<T | undefined>;
+  readonly systemId: () => string;
+  /** Where a vessel is now, and what it is built from. */
+  readonly vessel: (
+    kind: VesselKind,
+    id: string,
+  ) =>
+    | (SpacePlace & {
+        readonly name: string;
+        readonly design: string;
+        readonly stage?: string;
+      })
+    | undefined;
+  /** The vessel whose rooms are open, and the deck that is shown. */
+  readonly floor: () =>
+    | {
+        readonly id: string;
+        readonly x: number;
+        readonly y: number;
+        readonly heading: number;
+        readonly deck: number;
+      }
+    | undefined;
+  readonly person: (id: string) => { x: number; y: number } | undefined;
+  readonly middle: () => { x: number; y: number };
+  readonly project: (
+    x: number,
+    y: number,
+  ) => { x: number; y: number } | undefined;
+  /** Lets somebody pick one of these with the search box. */
+  readonly choose: (
+    placeholder: string,
+    commands: readonly PaletteCommand[],
+  ) => void;
+  /** The world has changed: read it again. */
+  readonly changed: (done: DeveloperDone | undefined) => void;
+}
+const words = (error: unknown) =>
+  (error instanceof Error ? error.message : String(error)).replace(
+    /^(SenderError|Error): /,
+    "",
+  );
+interface Looking {
+  readonly title: string;
+  readonly accept: string;
+  readonly change: DeveloperChange;
+  plan?: DeveloperPlan;
+  pending?: boolean;
+}
+export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
+  const review = createDeveloperReview(ui, "developer-review"),
+    naming = createDeveloperNameDialog(ui, "developer-name"),
+    log = createDeveloperHistory(ui, "developer-history"),
+    toasts = createToasts(ui, "developer-toast");
+  let history: readonly DeveloperDone[] = [],
+    historyTrouble = "",
+    designs: Readonly<Record<VesselKind, readonly Design[]>> | undefined;
+  /** The change that is being looked at. */
+  let looking: Looking | undefined;
+  let named:
+    | {
+        title: string;
+        accept: string;
+        value: string;
+        then: (v: string) => void;
+      }
+    | undefined;
+  let carried: Carried | undefined,
+    pointer: { x: number; y: number } | undefined,
+    free = false;
+
+  const readHistory = async () => {
+    try {
+      const got = await host.ask<DeveloperDone[]>((c) => c.history());
+      if (got) history = got;
+      historyTrouble = "";
+    } catch (error) {
+      historyTrouble = words(error);
+    }
+    ui.invalidate();
+  };
+  const failed = (title: string, error: unknown) =>
+    toasts.push({
+      id: "failed",
+      title,
+      detail: words(error),
+      tone: "danger",
+      icon: "warning",
+      duration: 9000,
+    });
+  const perform = async (change: DeveloperChange, plan: DeveloperPlan) => {
+    // One ID for as long as it is asked, so a lost answer never does it twice.
+    const operationId = `dev-${crypto.randomUUID()}`;
+    await host.ask<unknown>(async (c) => {
+      await c.change({
+        ...{ operationId, basis: plan.basis },
+        changeJson: JSON.stringify(change),
+      });
+      return "null";
+    });
+    await readHistory();
+    const done = history.find((h) => h.operationId === operationId);
+    host.changed(done);
+    const text = plan.lines[0] ?? "Done";
+    if (change.do === "undo" || !done)
+      toasts.push({ id: "done", title: text, tone: "success", icon: "check" });
+    else {
+      toasts.dismiss("done");
+      toasts.push({
+        ...{ id: "done", title: text, icon: "check" as const },
+        tone: "success",
+        action: { label: "Undo", run: () => takeBack(done) },
+      });
+    }
+  };
+  const tryOut = (change: DeveloperChange) =>
+    host.ask<DeveloperPlan>((c) =>
+      c.plan({ changeJson: JSON.stringify(change) }),
+    );
+  /** The one way to every change. */
+  const begin = async (
+    change: DeveloperChange,
+    title: string,
+    accept: string,
+    always = false,
+    /** Shows a refusal in another way than as a list. */
+    refused?: (why: string) => void,
+  ) => {
+    if (looking) return;
+    const mine: Looking = { title, accept, change };
+    looking = mine;
+    if (always) review.open();
+    try {
+      const plan = await tryOut(change);
+      if (looking !== mine || !plan) return;
+      if (!always && !plan.blocked && !plan.warnings.length) {
+        await perform(change, plan);
+        looking = undefined;
+        return;
+      }
+      if (plan.blocked && refused) {
+        looking = undefined;
+        refused(plan.blocked);
+        return;
+      }
+      mine.plan = plan;
+      if (!always) review.open();
+    } catch (error) {
+      if (looking === mine) {
+        looking = undefined;
+        review.close();
+      }
+      failed("It has not been changed", error);
+    } finally {
+      ui.invalidate();
+    }
+  };
+  const agree = async () => {
+    const mine = looking;
+    if (!mine?.plan || mine.pending) return;
+    mine.pending = true;
+    ui.invalidate();
+    try {
+      await perform(mine.change, mine.plan);
+      looking = undefined;
+      review.close();
+    } catch (error) {
+      // Somebody was faster, or it is no longer possible: the list says so.
+      mine.pending = false;
+      mine.plan = { ...mine.plan, blocked: words(error) };
+    }
+    ui.invalidate();
+  };
+  const again = async () => {
+    const mine = looking;
+    if (!mine) return;
+    mine.plan = undefined;
+    ui.invalidate();
+    try {
+      const plan = await tryOut(mine.change);
+      if (plan && looking === mine) mine.plan = plan;
+    } catch (error) {
+      mine.plan = { lines: [], warnings: [], basis: "", blocked: words(error) };
+    }
+    ui.invalidate();
+  };
+  const takeBack = (done: DeveloperDone) =>
+    void begin(
+      { do: "undo", operationId: done.operationId },
+      `Take back: ${done.lines[0] ?? "a change"}?`,
+      "Take it back",
+    );
+  const step = (done?: DeveloperDone): DeveloperStep | undefined =>
+    done && { label: done.lines[0] ?? "", run: () => takeBack(done) };
+  const steps = () => {
+    const { undo, redo } = undoAndRedo(history);
+    // The words of an undo say what it did; doing it again is about the change before it.
+    const before = redo && history.find((h) => h.operationId === redo.undoes);
+    return {
+      undo: step(undo),
+      redo: redo && { ...step(redo)!, label: before?.lines[0] ?? "" },
+    };
+  };
+
+  // ---------------------------------------------------------------- placing
+  const drop = () => {
+    carried = undefined;
+    ui.invalidate();
+  };
+  const carry = (next: Carried) => {
+    carried = next;
+    pointer = undefined;
+    ui.invalidate();
+  };
+  const heldPlace = (c: Carried) =>
+    heldAt(
+      pointer ?? (c.from ? toWorld(c.from, c.outline.middle) : host.middle()),
+      c.heading,
+      c.outline,
+      free || c.kind === "person",
+    );
+  const put = () => {
+    const c = carried;
+    if (!c) return;
+    const at = heldPlace(c);
+    const change =
+      c.kind === "person"
+        ? c.change(at)
+        : c.change({ ...at, systemId: c.systemId });
+    const held = c,
+      where = pointer;
+    drop();
+    if (change)
+      void begin(change, `${c.title}?`, "Put it there", false, (why) => {
+        // Still in the hand, so the next click can be a better place.
+        if (!carried) {
+          carry(held);
+          pointer = where;
+        }
+        failed("It does not fit there", why);
+      });
+    else
+      failed(
+        "There is no floor there",
+        "Open the rooms of a ship or station first",
+      );
+  };
+  const move = (thing: EditedThing) => {
+    if (thing.kind === "person")
+      return carry({
+        kind: "person",
+        title: `Moving ${thing.name}`,
+        outline: { shapes: [], middle: [0, 0] },
+        systemId: host.systemId(),
+        heading: 0,
+        from: (() => {
+          const at = host.person(thing.id);
+          return at && { ...at, heading: 0 };
+        })(),
+        change: (p) => {
+          const floor = host.floor();
+          return (
+            floor && {
+              ...{ do: "stand" as const, id: thing.id },
+              to: floorPlace(floor, floor.deck, p),
+            }
+          );
+        },
+      });
+    const kind = thing.kind as VesselKind,
+      at = host.vessel(kind, thing.id);
+    if (!at) return;
+    carry({
+      kind,
+      ...{ title: `Moving ${at.name}`, systemId: at.systemId },
+      outline: (kind === "ship" ? shipOutline : stationOutline)(at.design),
+      ...{ heading: at.heading, from: at },
+      change: (to) => ({ do: "move", kind, id: thing.id, to }),
+    });
+  };
+  const askName = (
+    title: string,
+    value: string,
+    accept: string,
+    then: (name: string) => void,
+  ) => {
+    named = { title, accept, then, value: value.slice(0, VESSEL_NAME_MOST) };
+    naming.open();
+  };
+  const place = (kind: VesselKind, design: Design) =>
+    askName("What is it called?", design.name, "Choose a place", (name) =>
+      carry({
+        kind,
+        ...{ title: `Placing ${name}`, systemId: host.systemId() },
+        outline: (kind === "ship" ? shipOutline : stationOutline)(design.id),
+        heading: 0,
+        change: (to) => ({ do: "make", kind, design: design.id, name, to }),
+      }),
+    );
+  const copy = (kind: VesselKind, id: string) => {
+    const at = host.vessel(kind, id);
+    if (at)
+      askName(
+        "What is the copy called?",
+        `${at.name} 2`,
+        "Choose a place",
+        (name) =>
+          carry({
+            kind,
+            ...{ title: `Placing ${name}`, systemId: at.systemId },
+            outline: (kind === "ship" ? shipOutline : stationOutline)(
+              at.design,
+            ),
+            heading: at.heading,
+            change: (to) => ({ do: "copy", kind, id, name, to }),
+          }),
+      );
+  };
+  const KINDS = [
+    ["ship", "Ships", "freighter"],
+    ["station", "Stations", "station"],
+  ] as const;
+  /** Every design of these kinds, to run something with it. */
+  const pickDesign = async (
+    placeholder: string,
+    kinds: readonly VesselKind[],
+    run: (kind: VesselKind, design: Design) => void,
+  ) => {
+    try {
+      designs ??= await host.ask((c) => c.designs());
+      const known = designs;
+      if (!known) return;
+      host.choose(
+        placeholder,
+        KINDS.filter(([kind]) => kinds.includes(kind)).flatMap(
+          ([kind, group, icon]) =>
+            known[kind].map((d) => ({
+              id: `${kind}-${d.id}`,
+              ...{ label: nameText(d.name), detail: d.detail, group },
+              icon: iconPainter(icon),
+              run: () => run(kind, d),
+            })),
+        ),
+      );
+    } catch (error) {
+      failed("The designs cannot be read", error);
+    }
+  };
+  const placeNew = () =>
+    void pickDesign("Place a new ship or station", ["ship", "station"], place);
+  const showHistory = () => {
+    log.open();
+    void readHistory();
+  };
+
+  /** What can be done with the selected thing. */
+  const tools = (thing: EditedThing): ToolbarItem[] => {
+    const { kind, id } = thing;
+    const moveTool: ToolbarItem = {
+      id: "move",
+      label: "Move",
+      icon: iconPainter("move"),
+      shortcut: "M",
+      priority: 4,
+      action: () => move(thing),
+    };
+    if (kind === "person") return [{ kind: "separator", id: "edit" }, moveTool];
+    if (kind !== "ship" && kind !== "station") return [];
+    const at = host.vessel(kind, id);
+    if (!at) return [];
+    return [
+      { kind: "separator", id: "edit" },
+      moveTool,
+      {
+        id: "design",
+        label: "Change the design",
+        icon: iconPainter("wrench"),
+        priority: 3,
+        action: () =>
+          void pickDesign(
+            `Another design for ${at.name}`,
+            [kind],
+            (_, d) =>
+              void begin(
+                { do: "design", kind, id, design: d.id },
+                `Change ${at.name} to ${d.name}?`,
+                "Change the design",
+                true,
+              ),
+          ),
+      },
+      {
+        id: "rename",
+        label: "Rename",
+        icon: iconPainter("edit"),
+        priority: 2,
+        action: () =>
+          askName(
+            "What is it called?",
+            at.name,
+            "Save the name",
+            (name) =>
+              void begin(
+                { do: "name", kind, id, name },
+                `Rename ${at.name}?`,
+                "Rename it",
+              ),
+          ),
+      },
+      {
+        id: "duplicate",
+        label: "Place a copy",
+        icon: iconPainter("add"),
+        priority: 2,
+        action: () => copy(kind, id),
+      },
+      ...(kind === "station"
+        ? [
+            {
+              kind: "menu" as const,
+              id: "stage",
+              label: "Who can see it",
+              icon: iconPainter("eye"),
+              priority: 3,
+              entries: Object.entries(STATION_STAGE_NAMES).map(
+                ([stage, label]) => ({
+                  kind: "radio" as const,
+                  ...{ id: `stage-${stage}`, label },
+                  checked: at.stage === stage,
+                  change: () =>
+                    void begin(
+                      { do: "stage", id, stage: stage as StationStage },
+                      `Show ${at.name} to ${label.toLowerCase()}?`,
+                      "Change it",
+                    ),
+                }),
+              ),
+            },
+          ]
+        : []),
+      {
+        id: "remove",
+        label: "Remove",
+        icon: iconPainter("trash"),
+        danger: true,
+        priority: 3,
+        action: () => remove(thing),
+      },
+    ];
+  };
+  const remove = (thing: EditedThing) => {
+    const { kind, id, name } = thing;
+    if (kind === "ship" || kind === "station")
+      void begin(
+        { do: "remove", kind, id },
+        `Remove ${name}?`,
+        `Remove the ${kind}`,
+        true,
+      );
+  };
+  void readHistory();
+  return {
+    tools,
+    placeNew,
+    steps,
+    showHistory,
+    readHistory,
+    carrying: () => !!carried,
+    /** The pointer is over this spot of the world. */
+    point(at: { x: number; y: number } | undefined, grid: boolean) {
+      if (!carried) return;
+      if (at) pointer = at;
+      free = !grid;
+      ui.invalidate();
+    },
+    put,
+    /** True: there was something to stop. */
+    stop() {
+      if (!carried) return false;
+      drop();
+      return true;
+    },
+    /** True: the key was for this. */
+    key(e: KeyboardEvent, thing: EditedThing | undefined): boolean {
+      const { undo, redo } = steps();
+      if (e.ctrlKey || e.metaKey) {
+        const next =
+          e.code === "KeyY" || (e.code === "KeyZ" && e.shiftKey)
+            ? redo
+            : e.code === "KeyZ"
+              ? undo
+              : undefined;
+        if (next) next.run();
+        return e.code === "KeyZ" || e.code === "KeyY";
+      }
+      if (e.altKey && !carried) return false;
+      if (carried) {
+        if (e.code === "KeyR" && carried.kind !== "person") {
+          carried.heading = turned(carried.heading, e.shiftKey ? 1 : -1);
+          ui.invalidate();
+          return true;
+        }
+        if (e.code === "Enter") {
+          put();
+          return true;
+        }
+        return false;
+      }
+      if (!thing) return false;
+      if (e.code === "KeyM") move(thing);
+      else if (e.code === "Delete") remove(thing);
+      else return false;
+      return true;
+    },
+    commands: (): PaletteCommand[] => [
+      {
+        id: "place-new",
+        label: "Place a new ship or station",
+        group: "Commands",
+        icon: iconPainter("add"),
+        run: placeNew,
+      },
+      {
+        id: "changes",
+        label: "Show what was changed",
+        group: "Commands",
+        icon: iconPainter("clock"),
+        run: showHistory,
+      },
+    ],
+    /** Over the names of the world, and under the panels. */
+    drawWorld() {
+      const c = carried;
+      if (!c) return;
+      const at = heldPlace(c),
+        middle = toWorld(at, c.outline.middle),
+        on = host.project(middle.x, middle.y);
+      if (!on) return;
+      const shapes = c.outline.shapes.map((shape) =>
+          shape.flatMap((p) => {
+            const w = toWorld(at, p);
+            return host.project(w.x, w.y) ?? [];
+          }),
+        ),
+        ahead = toWorld({ ...middle, heading: at.heading }, [10, 0]),
+        from = c.from && toWorld(c.from, c.outline.middle);
+      drawDeveloperGhost(ui, {
+        ...{ at: on, outlines: shapes },
+        front: c.kind === "person" ? undefined : host.project(ahead.x, ahead.y),
+        from: from && host.project(from.x, from.y),
+        label: carriedWords(c, at) || c.title,
+      });
+    },
+    drawTop(area: Rect) {
+      if (carried) {
+        const c = carried;
+        drawDeveloperPlacing(ui, "developer-placing", area, {
+          title: c.title,
+          hint:
+            c.kind === "person"
+              ? "Click on the floor. Esc stops."
+              : "Click where it goes. R turns it, Alt leaves the 1 m grid, Esc stops.",
+          turn:
+            c.kind === "person"
+              ? undefined
+              : (n) => {
+                  c.heading = turned(c.heading, n);
+                  ui.invalidate();
+                },
+          stop: drop,
+        });
+      }
+      if (looking)
+        review.draw({
+          title: looking.title,
+          acceptLabel: looking.accept,
+          removes: looking.change.do === "remove",
+          ...{ plan: looking.plan, pending: looking.pending },
+          accept: () => void agree(),
+          again: () => void again(),
+          closed: () => {
+            if (!looking?.pending) looking = undefined;
+          },
+        });
+      if (named) {
+        const n = named;
+        naming.draw({
+          ...{ title: n.title, value: n.value, max: VESSEL_NAME_MOST },
+          acceptLabel: n.accept,
+          change: (value) => {
+            n.value = value;
+            ui.invalidate();
+          },
+          accept: () => n.then(n.value.trim()),
+          closed: () => {},
+        });
+      }
+      log.draw({
+        events: history.map((h) => ({
+          id: h.operationId,
+          text: h.lines.join(". "),
+          detail: `${h.mine ? "You" : h.by || "Somebody"}${h.undone ? " · taken back" : ""}`,
+          at: Number(BigInt(h.micros) / 1000n),
+          icon: iconPainter(h.undoes ? "undo" : "edit"),
+          takeBack: h.undone ? undefined : () => takeBack(h),
+        })),
+        status: historyTrouble
+          ? {
+              kind: "error",
+              title: "The changes cannot be read",
+              detail: historyTrouble,
+            }
+          : undefined,
+        closed: () => {},
+      });
+      toasts.draw(area);
+    },
+  };
+}
+export type DeveloperEditor = ReturnType<typeof createDeveloperEditor>;

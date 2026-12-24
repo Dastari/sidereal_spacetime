@@ -4,7 +4,13 @@ import { drawEmptyState, drawSurface } from "../kit/display/card";
 import { drawPlate } from "../kit/display/hud";
 import { drawIcon } from "../kit/display/icon";
 import { controlHeight } from "../kit/display/layout";
-import { alpha, clampLines, drawText, textWidth } from "../kit/display/text";
+import {
+  alpha,
+  clampLines,
+  drawText,
+  nameText,
+  textWidth,
+} from "../kit/display/text";
 import type { Rect } from "../layout";
 import { iconPainter } from "../shop-parts";
 import { type CanvasUI, palette } from "../toolkit";
@@ -145,6 +151,7 @@ export function createQuestLog(
         color: palette.gold,
       });
     drawText(ui, q.name, r.x + 50, r.y + 11, {
+      name: true,
       size: 17,
       width: r.w - 84,
       least: 14,
@@ -173,6 +180,7 @@ export function createQuestLog(
       let y = v.y;
       const w = v.w - 6;
       drawText(ui, q.name, v.x, y, {
+        name: true,
         size: 23,
         color: palette.gold,
         width: w,
@@ -181,7 +189,9 @@ export function createQuestLog(
       y += 31;
       drawText(
         ui,
-        [`Level ${q.level} · ${q.giver}`, q.place].filter(Boolean).join(", "),
+        [`Level ${q.level} · ${nameText(q.giver)}`, nameText(q.place)]
+          .filter(Boolean)
+          .join(", "),
         v.x,
         y,
         {
@@ -388,6 +398,7 @@ export function drawQuestTracker(
       { accent: q.ready ? palette.green : palette.gold, passive: true },
     );
     drawText(ui, q.name, r.x + 14, y + 8, {
+      name: true,
       size: 16,
       color: palette.gold,
       width: r.w - 26,

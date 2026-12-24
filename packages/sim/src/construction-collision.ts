@@ -40,6 +40,8 @@ export interface DeckObstacle {
   vertices: Point[];
   /** Its top above the deck, where that is known: what a body can go over (`findVault`). */
   topM?: number;
+  /** It carries goods along: nobody sets a foot on it, the legs swing over. */
+  runs?: true;
 }
 export interface DeckOpeningState {
   openingId: string;
@@ -92,6 +94,19 @@ function nearest(p: Point, a: Point, b: Point): Point {
 }
 const distanceToSegment = (p: Point, s: DeckColliderSegment) =>
   Math.hypot(...sub(p, nearest(p, s.a, s.b)));
+/** Whether a segment lies wholly to one side of the box round two points, further off than
+ * `width`. Most walls of a ship do, and need no exact answer. */
+function farFrom(s: DeckColliderSegment, p: Point, q: Point, width: number) {
+  const { a, b } = s;
+  for (let k = 0; k < 2; k++) {
+    const low = Math.min(p[k], q[k]) - width,
+      high = Math.max(p[k], q[k]) + width;
+    if ((a[k] < low && b[k] < low) || (a[k] > high && b[k] > high)) return true;
+  }
+  return false;
+}
+/** More than the tolerances of the exact answer can add up to. */
+const FAR_M = 1e-4;
 
 export function compileDeckCollision(
   document: LayoutDocument,
@@ -281,7 +296,9 @@ function occupancy(frame: DeckCollisionFrame, p: Point, radius: number) {
     frame.floors.some((poly) => inside(p, poly)) &&
     !frame.obstacles.some((o) => inside(p, o.vertices)) &&
     frame.segments.every(
-      (s) => distanceToSegment(p, s) >= radius + s.halfWidthM - EPS,
+      (s) =>
+        farFrom(s, p, p, radius + s.halfWidthM) ||
+        distanceToSegment(p, s) >= radius + s.halfWidthM - EPS,
     )
   );
 }
@@ -394,7 +411,10 @@ export function sweepDeckCircle(
       break;
     }
     let hit: Hit | undefined;
+    const end = add(position, remaining);
     for (const segment of frame.segments) {
+      if (farFrom(segment, position, end, radiusM + segment.halfWidthM + FAR_M))
+        continue;
       const candidate = sweepSegment(position, remaining, segment, radiusM);
       if (candidate && (!hit || candidate.time < hit.time - EPS))
         hit = candidate;
