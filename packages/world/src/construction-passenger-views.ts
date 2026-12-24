@@ -4,6 +4,7 @@ import {
   isStationActorRole,
   isStationAdmissionSource,
 } from "@sidereal/sim/station-hosting";
+import { hasGameReadAccess } from "./game-read-access";
 import { activeCharacterFor } from "./active-character";
 import { supportedBody } from "./character-place";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
@@ -61,20 +62,21 @@ export function acceptedStationVisitorAccess(
     return denied;
 
   const actor = db.character.id.find(characterId);
-  if (
-    !actor ||
-    !actor.connected ||
-    !actor.owner.isEqual(ctx.sender) ||
-    db.retiredIdentity?.source?.find(ctx.sender)
-  )
+  if (!actor || !actor.connected || !actor.owner.isEqual(ctx.sender))
     return denied;
 
   let liveGame = false;
-  let sessions = 0;
-  for (const s of db.authSession.by_owner.filter(ctx.sender)) {
-    if (++sessions > 64) return denied;
-    if (s.game && (nowMicros === undefined || s.expiresMicros > nowMicros))
-      liveGame = true;
+  if (nowMicros === undefined) {
+    liveGame = hasGameReadAccess(
+      db as unknown as Parameters<typeof hasGameReadAccess>[0],
+      ctx.sender,
+    );
+  } else if (!db.retiredIdentity?.source?.find(ctx.sender)) {
+    let sessions = 0;
+    for (const s of db.authSession.by_owner.filter(ctx.sender)) {
+      if (++sessions > 64) return denied;
+      if (s.game && s.expiresMicros > nowMicros) liveGame = true;
+    }
   }
   if (!liveGame) return denied;
 

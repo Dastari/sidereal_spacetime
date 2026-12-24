@@ -1,7 +1,8 @@
 import { expect, it, vi } from "vitest";
 import type { DbConnection } from "@sidereal/net";
 import { GATE_LOOKS } from "@sidereal/content/jump-gates";
-import { prefabById } from "@sidereal/content/prefabs";
+import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
+import { HOME_SYSTEM } from "@sidereal/content/star-systems";
 import { prefabExteriorAssetId } from "@sidereal/sim/ship-exterior";
 import { gateToWorld } from "@sidereal/sim/jump-gate";
 import { createGateCommand, gatePanel, jumpGateScene } from "./jump-gate";
@@ -28,6 +29,7 @@ function world(at: readonly [number, number], phase = "standby", own = true) {
     energyRequiredMj: 100,
   };
   const db = {
+    ownCharacterWallet: table("characterId"),
     ownCharacters: table("id", [{ id: "me", connected: true, shipId: "wren" }]),
     visibleShipMotion: table("shipId", [
       {
@@ -83,9 +85,40 @@ it("offers the way there, then the gate, and says what is missing", () => {
   });
   expect(panel(front)?.gate).toMatchObject({
     title: "Ready",
-    text: "Leads to Gate B.",
+    text: "Leads to Gate B. Free.",
     command: { id: "open" },
   });
+});
+
+it("names the fare, and what is missing at home", () => {
+  const medium = PREFAB_SHIPS.find(({ sizeClass }) => sizeClass === "M")!,
+    gate = (systemId: string, credits: bigint) => {
+      const db = world(front) as unknown as Record<
+        string,
+        { iter(): Iterable<Record<string, unknown>> }
+      >;
+      for (const row of db.visibleShipDescriptions!.iter())
+        Object.assign(row, {
+          publishedExteriorAssetId: prefabExteriorAssetId(medium.id),
+          appearanceRevision: BigInt(medium.revision),
+        });
+      for (const name of ["visibleTransitGates", "visibleShipMotion"])
+        for (const row of db[name]!.iter()) row.systemId = systemId;
+      db.ownCharacterWallet = table("characterId", [
+        { characterId: "me", credits },
+      ]);
+      return gatePanel(
+        db as unknown as Parameters<typeof gatePanel>[0],
+        true,
+        idle,
+      )?.gate;
+    };
+  expect(gate(HOME_SYSTEM, 500n)?.text).toContain("100 credits");
+  expect(gate(HOME_SYSTEM, 40n)).toMatchObject({
+    text: "You need 60 more credits.",
+    command: undefined,
+  });
+  expect(gate("far", 40n)?.command?.id).toBe("open");
 });
 
 it("lets the own ship stop the charging, and others wait", () => {
@@ -97,6 +130,27 @@ it("lets the own ship stop the charging, and others wait", () => {
   });
   expect(gate(true)?.text).toContain("40 %");
   expect(gate(false)).toMatchObject({ title: "In use", command: undefined });
+  // When arriving from the paired gate in exit phase, show Arriving instead of "Another ship is on its way".
+  const arrivingDb = world([0, 40], "standby", false) as unknown as {
+    visibleTransitGates: {
+      gateId: { find(id: string): Record<string, unknown> };
+    };
+  };
+  Object.assign(arrivingDb.visibleTransitGates.gateId.find("b"), {
+    systemId: "other",
+    phase: "exit",
+    activeShipId: "wren",
+  });
+  const arrivingPanel = gatePanel(
+    arrivingDb as unknown as Parameters<typeof gatePanel>[0],
+    true,
+    idle,
+  );
+  expect(arrivingPanel?.gate).toMatchObject({
+    title: "Arriving",
+    text: "Coming out of the gate.",
+  });
+  expect(arrivingPanel?.approach).toBeUndefined();
 });
 
 it("shows the jump only to the people aboard, with the light at its real distance", () => {

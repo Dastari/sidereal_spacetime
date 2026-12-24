@@ -406,6 +406,7 @@ async function setupWrenWithOwnerAndCrew() {
       localX: crateScope.accessX,
       localY: crateScope.accessY,
     });
+    f.db.characterCargoReach?.id.delete(crewId);
     return passGrant;
   };
 
@@ -1382,6 +1383,7 @@ describe("Slice 1 Parts 4 & 5: shared ground drops, race-safe pickup, and crew c
       });
       // What the sight row says is from before; without one the views use the position.
       f.db.characterSight.id.delete(id);
+      f.db.characterCargoReach?.id.delete(id);
     };
     const allow = (allowed: boolean, revision: bigint) => {
       f.as(OWNER);

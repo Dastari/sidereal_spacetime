@@ -213,16 +213,20 @@ describe("going live", () => {
     // The world goes on, and somebody new gets a ship (#1063).
     world.stepWorldTicks(5);
     world.enterPlayer(world.connectDevPlayer("Later"), "Later");
-    act({ do: "undo", operationId: done });
-    // A planet that was brought back is the same planet, also in what holds it.
-    expect(bodies().map(({ authoredKey: _name, ...b }: any) => b)).toEqual(
-      was.map(({ authoredKey: _name, ...b }: any) => b),
-    );
+    const undone = act({ do: "undo", operationId: done });
+    // A planet that was brought back is the same planet, including authoredKey, mass and motion.
+    expect(bodies()).toEqual(was);
     expect([...db().fieldAsteroid.iter()]).toHaveLength(0);
+    // Undoing an undo re-applies the map, and undoing again restores the exact original rows.
+    const redone = act({ do: "undo", operationId: undone });
+    expect(bodies().find((b: any) => b.id === "new-world")).toBeTruthy();
+    expect(bodies().find((b: any) => b.id === last.id)).toBeUndefined();
+    act({ do: "undo", operationId: redone });
+    expect(bodies()).toEqual(was);
     const history = readDeveloperAnswer<DeveloperDone[]>(
       worldModule.developerHistory(asked(), {}),
     );
-    expect(history[1]).toMatchObject({ kind: "system", undone: true });
+    expect(history[3]).toMatchObject({ kind: "system", undone: true });
   });
 
   test("is refused when anything has changed since the preview", () => {
@@ -245,10 +249,120 @@ describe("going live", () => {
     expect(plan(stale).blocked).toContain("Somebody else has changed");
   });
 
-  test("never puts a planet on a ship", () => {
+  test("never puts a planet on a ship, an EVA player, or an active station", () => {
     const id = open(),
-      ship = [...db().shipWorldMotion.iter()][0];
-    edit(id, put({ ...named(id, "Leste"), x: ship.x, y: ship.y }));
+      ship = [...db().shipWorldMotion.iter()][0],
+      leste = named(id, "Leste");
+    edit(id, put({ ...leste, x: ship.x, y: ship.y, height: 0 }));
     expect(plan(goLive(id)).blocked).toContain("overlaps a live ship");
+
+    // EVA character outside in space is also protected.
+    const evaAt = { x: ship.x + 50_000, y: ship.y + 50_000 };
+    db().evaBody.insert({
+      characterId: "eva-tester",
+      owner: player.identity,
+      systemId,
+      cellX: 0n,
+      cellY: 0n,
+      phase: "free",
+      x: evaAt.x,
+      y: evaAt.y,
+      vx: 0,
+      vy: 0,
+      heading: 0,
+      anchorShipId: "",
+      localX: 0,
+      localY: 0,
+      localHeading: 0,
+      refShipId: "",
+      refVx: 0,
+      refVy: 0,
+      forward: 0,
+      strafe: 0,
+      turn: 0,
+      walking: false,
+      exitShipId: ship.shipId,
+      visitId: "",
+      deckId: "",
+      returnEndsMicros: 0n,
+      serverTick: 0n,
+      revision: 1n,
+    });
+    edit(id, put({ ...leste, x: evaAt.x, y: evaAt.y, height: 0 }));
+    expect(plan(goLive(id)).blocked).toContain("overlaps a live ship");
+    db().evaBody.characterId.delete("eva-tester");
+
+    // Active station is protected against celestial body overlap.
+    const station = [...db().stationPlanHost.iter()].find(
+      (s: any) => s.systemId === systemId && s.stage !== "off",
+    );
+    if (station) {
+      edit(id, put({ ...leste, x: station.x, y: station.y, height: 0 }));
+      expect(plan(goLive(id)).blocked).toContain("overlaps a live station");
+    }
+  });
+
+  test("warns when undoing an older map edit after a newer one", () => {
+    const first = open(),
+      second = open(),
+      leste = named(first, "Leste"),
+      pampero = named(second, "Pampero");
+    edit(first, put({ ...leste, x: leste.x + 1000 }));
+    const op1 = act(goLive(first));
+    edit(second, put({ ...pampero, x: pampero.x + 1000 }));
+    act(goLive(second));
+    const undoPlan = plan({ do: "undo", operationId: op1 });
+    expect(undoPlan.blocked).toBeUndefined();
+    expect(undoPlan.warnings.join(" ")).toContain("changed again after");
+  });
+
+  test("changing a planet's size, height, look or seed still lets new players join (#1063)", () => {
+    const id = open(),
+      leste = named(id, "Leste");
+    edit(
+      id,
+      put({
+        ...leste,
+        radius: leste.radius + 5,
+        height: leste.height - 20,
+        appearance: "ice-r026",
+        seed: 42,
+      }),
+    );
+    act(goLive(id));
+    world.stepWorldTicks(3);
+    const newcomer = world.connectDevPlayer("Newcomer1063");
+    world.enterPlayer(newcomer, "Newcomer1063");
+    const row = [...db().character.iter()].find(
+      (c: any) => c.name === "Newcomer1063",
+    );
+    expect(row?.shipId).toBeTruthy();
+  });
+
+  test("developer.inspect alone cannot read private draft tables", () => {
+    const id = open();
+    // Grant player inspect only (no developer.design)
+    world.harness.withReducerTx(world.operatorAuth, (ctx) =>
+      worldModule.operatorSetDeveloperGrant(ctx, {
+        operationId: operation(),
+        capability: "developer.inspect",
+        revoked: false,
+        principal: player.identity.toHexString(),
+        expiresMicros: FOREVER,
+      }),
+    );
+    const inspected = readDeveloperAnswer<{ tables: { table: string }[] }>(
+      worldModule.developerInspect(asked(player), {
+        kind: "system",
+        id,
+        table: "",
+      }),
+    );
+    expect(inspected.tables.map((t) => t.table)).not.toContain(
+      "developerDraft",
+    );
+    expect(inspected.tables.map((t) => t.table)).not.toContain(
+      "developerDraftStep",
+    );
   });
 });
