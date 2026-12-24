@@ -918,6 +918,42 @@ describe("same-plane EVA: the doorway hand-off", () => {
     expect(ctx.db.constructionFlightDirty.shipId.find("wren")).toBeDefined();
   });
 
+  it("nobody leaves a ship that a jump gate has, and they can when it lets go", () => {
+    const out = goOutside();
+    ctx.db.evaBody.characterId.delete("cap");
+    ctx.db.constructionLocation.insert({
+      characterId: "cap",
+      instanceId: "wren",
+      deckId: out.deckId,
+      visitId: out.visitId,
+      revision: 1n,
+    });
+    const leave = () =>
+      tryStepOut(ctx, ctx.db.character.id.find("cap"), {
+        dx: lock.normal[0],
+        dy: lock.normal[1],
+      });
+    const gate = (phase: string) => ({
+      gateId: "gate",
+      activeShipId: "wren",
+      phase,
+    });
+    ctx.db.transitGateState = table("gateId", {
+      by_active_ship: "activeShipId",
+    });
+    ctx.db.transitGateState.insert(gate("transit"));
+    for (const phase of ["transit", "exit"]) {
+      ctx.db.transitGateState.gateId.update(gate(phase));
+      expect(leave()).toBe(false);
+      place("cap", panel("btn-lock-in").front);
+      expect(() => press("btn-lock-in")).toThrow("jump gate has the ship");
+      place("cap", plusN(lock.hatch, lock.normal, -0.3));
+      expect(ctx.db.evaBody.characterId.find("cap")).toBeUndefined();
+    }
+    ctx.db.transitGateState.gateId.update(gate("cooldown"));
+    expect(leave()).toBe(true);
+  });
+
   it("a shut hatch is a wall: no step-out, and pushing does nothing", () => {
     place("cap", plusN(lock.hatch, lock.normal, -0.3));
     const actor = ctx.db.character.id.find("cap");

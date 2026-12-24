@@ -69,10 +69,29 @@ export const starfieldVertex = /* glsl */ `
 precision highp float;
 attribute vec3 position;attribute vec2 uv;attribute vec4 color;attribute vec3 starCenter;
 uniform mat4 world;uniform mat4 viewProjection;uniform vec4 starStreak;
+uniform vec4 starMouth;uniform vec4 starLens;uniform vec3 cameraFromShip;
 varying vec2 vUV;varying vec4 vColor;
+/** Where the star at n is seen when a mass at c bends its light: pushed away from it. */
+vec3 bent(vec3 n,vec3 c,float ring){
+ float a=acos(clamp(dot(n,c),-1.,1.));
+ vec3 away=n-c*dot(n,c);float l=length(away);
+ if(l<1e-4)return n;
+ float seen=(a+sqrt(a*a+4.*ring*ring))*.5;
+ return c*cos(seen)+away/l*sin(seen);
+}
 void main(){
  vUV=uv;vColor=color;
  vec3 p=position;
+ if(starLens.z>0.){
+  // A jump: mouth from the camera and its radius; rings in radians, x mouth, y ship.
+  vec3 n=normalize(starCenter);float far=length(starMouth.xyz);
+  vec3 c=starMouth.xyz/max(far,.001);
+  if(starLens.y>0.)n=bent(n,normalize(-cameraFromShip),starLens.y);
+  if(starLens.x>0.)n=bent(n,c,starLens.x);
+  bool inside=far<starMouth.w||dot(n,c)>sqrt(max(0.,1.-pow(starMouth.w/max(far,.001),2.)));
+  float shown=inside==(starLens.w>.5)?1.:0.;
+  p=n*600.+(position-starCenter);vColor.rgb*=shown*starLens.z;
+ }
  if(starStreak.w>0.){
   vec3 n=normalize(starCenter);
   vec3 along=starStreak.xyz-n*dot(starStreak.xyz,n);
@@ -142,7 +161,14 @@ export function createDistantStarfield(scene: Scene, parent?: TransformNode) {
     { vertexSource: starfieldVertex, fragmentSource: starfieldFragment },
     {
       attributes: ["position", "uv", "color", "starCenter"],
-      uniforms: ["world", "viewProjection", "starStreak"],
+      uniforms: [
+        "world",
+        "viewProjection",
+        "starStreak",
+        "starMouth",
+        "starLens",
+        "cameraFromShip",
+      ],
       needAlphaBlending: true,
     },
   );
@@ -152,9 +178,19 @@ export function createDistantStarfield(scene: Scene, parent?: TransformNode) {
   mesh.material = material;
   const streak = new Vector4(0, 0, 0, 0);
   material.setVector4("starStreak", streak);
+  const still = new Vector4(0, 0, 0, 0);
+  material.setVector4("starMouth", still);
+  material.setVector4("starLens", still);
+  material.setVector3("cameraFromShip", Vector3.Up());
   let disposed = false;
   return {
     mesh,
+    /** Bends the stars round a jump; without one they stand as they are. */
+    jump(look?: { mouth: Vector4; lens: Vector4; cameraFromShip: Vector3 }) {
+      material.setVector4("starMouth", look?.mouth ?? still);
+      material.setVector4("starLens", look?.lens ?? still);
+      if (look) material.setVector3("cameraFromShip", look.cameraFromShip);
+    },
     update(camera: Vector3, motion?: { x: number; z: number; amount: number }) {
       if (disposed || !camera.asArray().every(Number.isFinite)) return;
       mesh.position.copyFrom(camera);

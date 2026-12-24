@@ -1,0 +1,410 @@
+/**
+ * What moves and shines at a jump gate (#248): the machines on its roofs, the lamps beside the way and
+ * the light that opens. Everything stands where `@sidereal/content/jump-gates` says; the solid halves are
+ * drawn like every station (`station/exterior.ts`). The server says what the gate does.
+ */
+import { Constants } from "@babylonjs/core/Engines/constants";
+import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Scene } from "@babylonjs/core/scene";
+import { gateLook, type GateLook } from "@sidereal/content/jump-gates";
+import { GATE_PULL_S } from "@sidereal/sim/jump-gate";
+import { setMeshRole } from "../mesh-roles";
+import { createStationGeometry } from "../station/geometry";
+import { createStationGlow, stationGlowCards } from "../station/glow-cards";
+import {
+  createStationMaterials,
+  STATION_OUTSIDE_ROW,
+} from "../station/materials";
+import type { StationKitPaint } from "../station-kit/paints";
+import type { StationKit } from "../station-kit/kit-file";
+import {
+  createGlowMesh,
+  GlowShape,
+  type GlowQuad,
+} from "../station-docking/glow";
+
+export interface JumpGateState {
+  id: string;
+  look: string;
+  factionId: string;
+  x: number;
+  y: number;
+  heading: number;
+  /** `TransitGatePhase`, seconds since it began and how long it lasts. */
+  phase: string;
+  elapsed: number;
+  length: number;
+  /** The other gate of the pair is in use, or this one is out of order. */
+  busy: boolean;
+  /** How far the light is open for a ship that comes out here, 0 to 1. */
+  arriving: number;
+  shipId: string;
+}
+const VISIBLE_M = 3000;
+const clamp = (v: number) => Math.min(1, Math.max(0, v));
+
+/** How far the light is open: 0 shut, 1 a way for ships. */
+export function gatePower(s: JumpGateState): number {
+  if (s.arriving) return s.arriving;
+  const p = clamp(s.elapsed / Math.max(0.001, s.length));
+  switch (s.phase) {
+    case "charging":
+      // It ends when the energy is there, so it never looks finished before.
+      return 0.12 + 0.36 * (1 - Math.exp(-s.elapsed));
+    case "opening":
+      return 0.48 + 0.52 * p * p * (3 - 2 * p);
+    case "transit":
+      // The way closes behind the ship.
+      return 1 - 0.85 * clamp((s.elapsed - GATE_PULL_S - 0.4) / 1.2);
+    case "exit":
+      return 0.15 * (1 - p);
+    default:
+      return 0;
+  }
+}
+/** Ships that are in the light: nobody outside sees them. */
+export const shipsInTheLight = (gates: readonly JumpGateState[]) =>
+  new Set(
+    gates.flatMap(({ phase, elapsed, shipId }) =>
+      phase === "transit" && elapsed >= GATE_PULL_S && shipId ? [shipId] : [],
+    ),
+  );
+
+const CURTAIN_VERTEX = `precision highp float;
+attribute vec3 position;
+attribute vec2 uv;
+uniform mat4 worldViewProjection;
+varying vec2 at;
+void main(){at=uv;gl_Position=worldViewProjection*vec4(position,1.0);}`;
+/** A lens of light in the plane the ships fly in, and the lines that hold it. */
+const CURTAIN_FRAGMENT = `precision highp float;
+varying vec2 at;
+uniform vec3 tint;
+uniform float power;
+uniform float time;
+float line(float d,float w){return exp(-d*d/(w*w));}
+float hash(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}
+float noise(vec2 p){
+  vec2 i=floor(p),f=fract(p);
+  f=f*f*(3.0-2.0*f);
+  return mix(mix(hash(i),hash(i+vec2(1.0,0.0)),f.x),mix(hash(i+vec2(0.0,1.0)),hash(i+vec2(1.0,1.0)),f.x),f.y);
+}
+void main(){
+  // Thick in the middle and thin at the two sides.
+  float bulge=sqrt(max(0.0,1.0-at.x*at.x));
+  float s=at.y/max(0.06,bulge*0.92);
+  float lines=0.0;
+  for(int i=-5;i<=5;i++){
+    float k=float(i)/5.0;
+    float wave=0.012*sin(at.x*9.0+time*2.0+float(i)*1.7);
+    lines+=(0.3+0.3*(1.0-abs(k)))*line(s-k*power-wave,0.022/max(0.35,bulge));
+  }
+  float body=(1.0-smoothstep(0.0,1.0,abs(s)))*power*power;
+  float n=noise(vec2(at.x*7.0+time*0.3,s*5.0))*0.6+noise(vec2(at.x*18.0,s*14.0-time))*0.4;
+  float core=line(s,0.16)*power*power;
+  float side=pow(abs(at.x),10.0)*bulge*power*(1.0-smoothstep(0.1,1.0,abs(at.y)*1.6));
+  lines*=0.35+0.65*power;
+  vec3 light=tint*(lines*0.9+body*(0.18+0.5*n)+side)+mix(tint,vec3(1.0),0.75)*core*(0.55+0.5*n);
+  gl_FragColor=vec4(light*(1.0-smoothstep(0.9,1.0,abs(at.y)))*smoothstep(0.0,0.1,power),1.0);
+}`;
+
+const linear = (hex: string) => {
+  const { r, g, b } = Color3.FromHexString(hex).toLinearSpace();
+  return [r, g, b] as const;
+};
+const FREE = linear("#3dff8f"),
+  WAIT = linear("#ff9e1f"),
+  STOP = linear("#ff3b30"),
+  WHITE = linear("#dbe9ff");
+
+export function createCurtain(
+  scene: Scene,
+  root: TransformNode,
+  look: GateLook,
+) {
+  const mesh = setMeshRole(new Mesh("jump-gate-light", scene), "effect"),
+    data = new VertexData(),
+    w = look.mouthM + 1,
+    d = look.light.deepM;
+  data.positions = [-w, 0, -d, w, 0, -d, w, 0, d, -w, 0, d];
+  data.uvs = [-1, -1, 1, -1, 1, 1, -1, 1];
+  data.indices = [0, 2, 1, 0, 3, 2];
+  data.applyToMesh(mesh);
+  const material = new ShaderMaterial(
+    "jump-gate-light",
+    scene,
+    { vertexSource: CURTAIN_VERTEX, fragmentSource: CURTAIN_FRAGMENT },
+    {
+      attributes: ["position", "uv"],
+      uniforms: ["worldViewProjection", "tint", "power", "time"],
+      needAlphaBlending: true,
+    },
+  );
+  material.alphaMode = Constants.ALPHA_ADD;
+  material.backFaceCulling = false;
+  material.disableDepthWrite = true;
+  mesh.material = material;
+  mesh.isPickable = false;
+  mesh.position.y = 1.2;
+  mesh.parent = root;
+  const charging = new Color3(...linear(look.light.charging)),
+    open = new Color3(...linear(look.light.open)),
+    tint = new Vector3();
+  return {
+    mesh,
+    set(power: number, seconds: number) {
+      mesh.setEnabled(power > 0.01);
+      const { r, g, b } = Color3.Lerp(
+        charging,
+        open,
+        clamp((power - 0.48) / 0.3),
+      );
+      material.setVector3("tint", tint.set(r, g, b));
+      material.setFloat("power", power);
+      // Kept small: the noise is not made for large numbers.
+      material.setFloat("time", seconds % 600);
+    },
+    dispose() {
+      material.dispose();
+      mesh.dispose();
+    },
+  };
+}
+
+/** Roof machines and lamp bars as one mesh with the paints of the faction. */
+function buildSolids(
+  scene: Scene,
+  root: TransformNode,
+  look: GateLook,
+  kit: StationKit,
+  materials: ReturnType<typeof createStationMaterials>,
+) {
+  const geometry = createStationGeometry(STATION_OUTSIDE_ROW),
+    { plan } = look,
+    ground = plan.wings[0]!.decks[0]!;
+  for (const part of look.parts)
+    for (const { piece, wing: id, room, at, turns = 0 } of look.roofs) {
+      const wing = plan.wings.find((w) => w.id === id)!,
+        { deck, storeys } = plan.rooms.find((r) => r.id === room)!,
+        sink = geometry
+          .at(part.at[0], part.at[1], 0, part.heading)
+          .at(
+            wing.origin[0],
+            wing.origin[1],
+            (deck - ground + storeys) * plan.deckPitchM - 0.1,
+            (wing.angleDeg * Math.PI) / 180,
+          );
+      kit.stamp(sink, piece, at[0], at[1], 0, (turns * Math.PI) / 2, {
+        lod: 0,
+      });
+    }
+  const both = (
+    piece: string,
+    points: readonly (readonly [number, number])[],
+  ) => {
+    for (const [x, y] of points)
+      for (const side of [x, -x])
+        for (const layer of ["solid", "signal"] as const)
+          kit.stamp(geometry, piece, side, y, 0, 0, { lod: 0, layer });
+  };
+  both("dock.approach.bar", [...look.lamps.entry, ...look.lamps.exit]);
+  both("dock.lane.post", look.posts);
+  for (const mesh of geometry.buildParts("jump-gate", scene)) {
+    mesh.parent = root;
+    mesh.material = materials.solid;
+    mesh.isPickable = false;
+  }
+  return geometry.glows;
+}
+
+/** One lamp quad on each bar and post, and where it is on the way: 0 at the gate. */
+function lampQuads(look: GateLook) {
+  const quads: GlowQuad[] = [],
+    lamps: { exit: boolean; place: number; big: boolean }[] = [];
+  const add = (
+    [x, y]: readonly [number, number],
+    half: number,
+    up: number,
+    lamp: (typeof lamps)[number],
+  ) => {
+    for (const side of [x, -x]) {
+      quads.push({
+        shape: GlowShape.Lamp,
+        at: [side, y, up],
+        right: [half, 0, 0],
+        up: [0, half, 0],
+      });
+      lamps.push(lamp);
+    }
+  };
+  for (const exit of [false, true]) {
+    const row = exit ? look.lamps.exit : look.lamps.entry;
+    row.forEach((at, i) =>
+      add(at, 3, 1, {
+        exit,
+        place: i / Math.max(1, row.length - 1),
+        big: false,
+      }),
+    );
+  }
+  for (const at of look.posts)
+    add(at, 7, 7.4, { exit: at[1] > 0, place: 1, big: true });
+  return { quads, lamps };
+}
+
+export function createJumpGates(
+  scene: Scene,
+  options: {
+    kit: () => Promise<StationKit>;
+    paintSets?: readonly StationKitPaint[];
+    glow?: () => boolean;
+  },
+) {
+  interface Entry {
+    key: string;
+    root: TransformNode;
+    curtain: ReturnType<typeof createCurtain>;
+    lights: ReturnType<typeof createGlowMesh>;
+    lamps: ReturnType<typeof lampQuads>["lamps"];
+    glow: ReturnType<typeof createStationGlow>;
+    dispose(): void;
+  }
+  const entries = new Map<string, Entry>();
+  let kit: StationKit | undefined,
+    asked = false,
+    disposed = false;
+  function ask() {
+    if (asked) return;
+    asked = true;
+    options.kit().then(
+      (loaded) => {
+        kit = loaded;
+      },
+      (error: unknown) => {
+        console.warn("jump gate unavailable", error);
+      },
+    );
+  }
+  function build(
+    state: JumpGateState,
+    look: GateLook,
+    pieces: StationKit,
+  ): Entry {
+    const root = new TransformNode(`jump-gate:${state.id}`, scene),
+      materials = createStationMaterials(
+        scene,
+        look.plan,
+        options.paintSets ?? [],
+        state.factionId,
+      ),
+      glows = buildSolids(scene, root, look, pieces, materials),
+      curtain = createCurtain(scene, root, look),
+      { quads, lamps } = lampQuads(look),
+      lights = createGlowMesh(scene, root, quads),
+      glow = createStationGlow(scene, root, options.glow);
+    glow.set([stationGlowCards(glows, materials.lampColor)]);
+    return {
+      key: `${state.look}|${state.factionId}`,
+      root,
+      curtain,
+      lights,
+      lamps,
+      glow,
+      dispose() {
+        glow.dispose();
+        lights.dispose();
+        curtain.dispose();
+        root.dispose();
+        materials.dispose();
+      },
+    };
+  }
+  /** Lamps run towards the gate on the way in, and away from it on the way out. */
+  function shine(
+    entry: Entry,
+    s: JumpGateState,
+    seconds: number,
+    still: boolean,
+  ) {
+    const using = /alignment|charging|opening|transit/.test(s.phase),
+      out = /fault|power_loss/.test(s.phase),
+      entryColor =
+        out || s.busy ? STOP : using || s.phase !== "standby" ? WAIT : FREE,
+      speed = using ? 1.4 : 0.5;
+    entry.lamps.forEach(({ exit, place, big }, i) => {
+      const color = exit ? (s.arriving ? WAIT : WHITE) : entryColor,
+        wave = still
+          ? 0.6
+          : 0.5 +
+            0.5 *
+              Math.cos(
+                2 * Math.PI * (seconds * speed + (exit ? -place : place)),
+              );
+      entry.lights.set(
+        i,
+        color,
+        out && !exit
+          ? 0.35
+          : (big ? 0.7 : 0.25) + (big ? 0.2 : 0.75) * wave ** 3,
+      );
+    });
+    entry.lights.flush();
+  }
+  return {
+    /** True when a gate came or went. */
+    update(
+      gates: readonly JumpGateState[],
+      origin: { x: number; y: number },
+      seconds: number,
+      { still = false, hidden = false } = {},
+    ): boolean {
+      let changed = false;
+      const near = gates.filter(
+        ({ x, y, arriving }) =>
+          // The gate where a ship is about to come out is ready before it is seen.
+          arriving > 0 || Math.hypot(x - origin.x, y - origin.y) < VISIBLE_M,
+      );
+      if (near.length) ask();
+      const kept = new Set(near.map(({ id }) => id));
+      for (const [id, entry] of entries)
+        if (!kept.has(id)) {
+          entry.dispose();
+          entries.delete(id);
+          changed = true;
+        }
+      if (!kit || disposed) return changed;
+      for (const state of near) {
+        const look = gateLook(state.look);
+        if (!look) continue;
+        let entry = entries.get(state.id);
+        if (entry?.key !== `${state.look}|${state.factionId}`) {
+          entry?.dispose();
+          entries.set(state.id, (entry = build(state, look, kit)));
+          changed = true;
+        }
+        if (entry.root.isEnabled(false) === hidden) {
+          entry.root.setEnabled(!hidden);
+          changed = true;
+        }
+        entry.root.position.set(state.x - origin.x, 0, origin.y - state.y);
+        entry.root.rotation.y = state.heading;
+        const lit = entry.curtain.mesh.isEnabled(false);
+        entry.curtain.set(gatePower(state), still ? 0 : seconds);
+        if (lit !== entry.curtain.mesh.isEnabled(false)) changed = true;
+        shine(entry, state, seconds, still);
+        if (entry.glow.sync()) changed = true;
+      }
+      return changed;
+    },
+    dispose() {
+      disposed = true;
+      for (const entry of entries.values()) entry.dispose();
+      entries.clear();
+    },
+  };
+}

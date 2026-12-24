@@ -31,7 +31,7 @@ const TOURS: [ShipPrefabDocumentV1, Place[]][] = [
       ["sensors", [13.9, -3]],
       ["airlock", [10.6, -3.6]],
       ["lab", [7.4, -4.4]],
-      ["fuel", [2.6, -2.4]],
+      ["fuel", [1, -1.5]],
       ["reactor", [3.5, 0]],
     ],
   ],

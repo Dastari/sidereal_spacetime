@@ -2,8 +2,9 @@
 /**
  * Pictures of the actions beside an object (#864), with action-tips.ts.
  *   node action-tips-capture.mjs --out DIR [--port 5483] [--size 1280x720] [--only name,name]
+ *   --shots FILE.json shows other pictures than the ones below, in the same form
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { cdp, launchChrome, sleep, startHarness } from "./cdp.mjs";
 
@@ -220,7 +221,7 @@ async function take({ query, shots }) {
   const error = await js("window.__error || ''");
   if (error) throw Error(`${query}: ${error}`);
   for (const [i, name] of names.entries()) {
-    const { picture, drawn } = await js(
+    const { picture, drawn, time } = await js(
       `window.__tips.show(${JSON.stringify(shots[name])}, ${i ? 2500 : 12000})`,
       true,
     );
@@ -228,12 +229,14 @@ async function take({ query, shots }) {
       join(out, `${name}.png`),
       Buffer.from(picture.split(",")[1], "base64"),
     );
-    console.log(name, JSON.stringify(drawn));
+    console.log(name, JSON.stringify(time ?? drawn));
   }
   await session.send("Target.closeTarget", { targetId });
 }
 try {
-  for (const p of PAGES)
+  for (const p of args.includes("--shots")
+    ? JSON.parse(readFileSync(opt("--shots"), "utf8"))
+    : PAGES)
     await take(p).catch((e) => {
       process.exitCode = 1;
       console.error(e.message.slice(0, 900));

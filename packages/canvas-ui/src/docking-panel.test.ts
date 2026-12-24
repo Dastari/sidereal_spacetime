@@ -37,6 +37,7 @@ function draw(
     leaveBerth: vi.fn(),
     moveCargo: vi.fn(),
     stopCargo: vi.fn(),
+    useGate: vi.fn(),
   };
   const changed = vi.fn();
   const rect = panel.draw(ui, area, { ...base, ...change }, actions, changed);
@@ -177,6 +178,7 @@ it("keeps every button inside the panel in a small window", () => {
             leaveBerth: vi.fn(),
             moveCargo: vi.fn(),
             stopCargo: vi.fn(),
+            useGate: vi.fn(),
           },
           vi.fn(),
         );
@@ -209,4 +211,22 @@ it("keeps every button inside the panel in a small window", () => {
       paint({ phase: "docked", berthId: "C1", cargo, error: "Stand clear." });
     }
   expect(faults).toEqual([]);
+});
+
+it("shows a jump gate with its own command and no berths", () => {
+  const { buttons, words, actions } = draw(createDockingPanel(), {
+    free: [],
+    gate: {
+      title: "Ready",
+      tone: "ready",
+      text: "Leads to the far gate.",
+      command: { id: "open", text: "Open the gate" },
+    },
+  });
+  expect([...buttons.keys()]).toEqual(["gate-open"]);
+  expect(words).toEqual(
+    expect.arrayContaining(["Ready", "Leads to the far gate."]),
+  );
+  buttons.get("gate-open")!();
+  expect(actions.useGate).toHaveBeenCalledWith("open");
 });

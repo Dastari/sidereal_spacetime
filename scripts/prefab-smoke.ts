@@ -367,10 +367,6 @@ try {
     );
 
     // Furniture collision (SHIP-INTERACTION): walk up to a blocking module and push into it.
-    const blocker =
-      prefabDeckBlockers(prefab, catalog).find((b) =>
-        b.objectId.includes("bunk"),
-      ) ?? prefabDeckBlockers(prefab, catalog)[0];
     const frame = prefabWalkFrame(prefab, catalog);
     const toShip = prefabToShipMetres(prefab);
     const toPlan = shipToPlanMetres(prefab);
@@ -380,15 +376,25 @@ try {
         { shipId: frame.shipId, deckId: frame.deckId, position: p },
         0.3,
       );
+    const isBunk = (b: { objectId: string }) => b.objectId.includes("bunk");
+    // A bunk if there is one, and the first with room before the middle of a side.
+    const [found] = prefabDeckBlockers(prefab, catalog)
+      .sort((a, b) => Number(isBunk(b)) - Number(isBunk(a)))
+      .flatMap((blocker) => {
+        const [bx0, by0, bx1, by1] = blocker.rect;
+        const faces: { at: [number, number]; into: [number, number] }[] = [
+          { at: [(bx0 + bx1) / 2, by0 - 0.35], into: [0, 1] },
+          { at: [(bx0 + bx1) / 2, by1 + 0.35], into: [0, -1] },
+          { at: [bx0 - 0.35, (by0 + by1) / 2], into: [1, 0] },
+          { at: [bx1 + 0.35, (by0 + by1) / 2], into: [-1, 0] },
+        ];
+        return faces
+          .filter((f) => standing(toShip(f.at)))
+          .map((face) => ({ blocker, face }));
+      });
+    assert(found, "a standing spot beside a piece of furniture");
+    const { blocker, face } = found;
     const [bx0, by0, bx1, by1] = blocker.rect;
-    const faces: { at: [number, number]; into: [number, number] }[] = [
-      { at: [(bx0 + bx1) / 2, by0 - 0.35], into: [0, 1] },
-      { at: [(bx0 + bx1) / 2, by1 + 0.35], into: [0, -1] },
-      { at: [bx0 - 0.35, (by0 + by1) / 2], into: [1, 0] },
-      { at: [bx1 + 0.35, (by0 + by1) / 2], into: [-1, 0] },
-    ];
-    const face = faces.find((f) => standing(toShip(f.at)));
-    assert(face, `a standing spot beside ${blocker.objectId}`);
     for (const [x, y] of prefabWalkRoute(
       prefab,
       catalog,
