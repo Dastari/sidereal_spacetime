@@ -1231,3 +1231,49 @@ test("a renamed ship has its own name on its hull, beside one with the design's"
   expect(scene.textures.length).toBe(shared);
   remote.dispose();
 });
+
+it("resolves swapped exterior guns and shares one prototype for identical outsides (#1064)", async () => {
+  const doc = prefabById("fed.s.wren")!;
+  const asset = "prefab:fed.s.wren;guns-a=flak-cannon.sm,guns-b=flak-cannon.sm";
+  const resolved = resolvePublishedExterior(asset, BigInt(doc.revision))!;
+  expect(resolved.key).toBe(`${asset}@r${doc.revision}`);
+  expect(resolved.doc.mounts.find((m) => m.id === "guns-a")?.component).toBe(
+    "flak-cannon.sm",
+  );
+  expect(resolved.doc.mounts.find((m) => m.id === "guns-b")?.component).toBe(
+    "flak-cannon.sm",
+  );
+
+  const scene = headless();
+  const store = {
+    getSnapshot: () => ({
+      epoch: 1,
+      shipMotion: [{ shipId: "a" }, { shipId: "b" }],
+      shipDescription: [
+        {
+          shipId: "a",
+          publishedExteriorAssetId: asset,
+          appearanceRevision: BigInt(doc.revision),
+        },
+        {
+          shipId: "b",
+          publishedExteriorAssetId: asset,
+          appearanceRevision: BigInt(doc.revision),
+        },
+      ],
+    }),
+    subscribeTable: () => () => {},
+    sampleShip: (id: string) => ({ x: id === "a" ? 0 : 25, y: 0, heading: 0 }),
+  };
+  const load = vi.fn((s, r) =>
+    loadRemoteExteriorPrototype(s, r, { standinComponents: true }),
+  );
+  const remote = createRemoteShipExteriors(scene, store, {
+    localShipId: () => undefined,
+    load,
+  });
+  await remote.settled();
+  expect(load).toHaveBeenCalledOnce();
+  expect(remote.count).toBe(2);
+  remote.dispose();
+});

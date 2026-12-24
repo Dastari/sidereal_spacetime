@@ -20,6 +20,7 @@ import {
   SHIP_MATERIALS_REVISION,
 } from "@sidereal/content/ship-materials";
 import { shipPart } from "@sidereal/content/ship-part-items";
+import { prefabById } from "@sidereal/content/prefabs";
 import {
   prefabOrigin,
   readShipPrefab,
@@ -53,6 +54,10 @@ import {
   type ShipsAtCounter,
 } from "@sidereal/sim/ship-build-quote";
 import { parseCargo, planShelves } from "@sidereal/sim/station-economy";
+import {
+  prefabExteriorAssetId,
+  prefabExteriorAssetIdForDocument,
+} from "@sidereal/sim/ship-exterior";
 import { mountSlotKey } from "@sidereal/sim/ship-mounts";
 import { shipOrder, type ShipOrder } from "@sidereal/sim/ship-order";
 import {
@@ -565,6 +570,19 @@ function rebuild(
         returnX: next.spawnX,
         returnY: next.spawnY,
       });
+  // Record canonical exterior-only appearance when outside mounts differ from the base prefab (#1064).
+  const basePrefab = prefabById(after.id, BigInt(after.revision));
+  const baseAssetId = prefabExteriorAssetId(after.id);
+  const exteriorAssetId = basePrefab
+    ? prefabExteriorAssetIdForDocument(basePrefab, after)
+    : baseAssetId;
+  if (exteriorAssetId !== baseAssetId) {
+    db.shipExterior.insert({
+      shipId: S,
+      publishedExteriorAssetId: exteriorAssetId,
+      appearanceRevision: BigInt(after.revision),
+    });
+  }
   return { ...next, was: instance.revision };
 }
 

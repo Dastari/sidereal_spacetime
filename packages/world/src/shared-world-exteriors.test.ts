@@ -216,6 +216,38 @@ describe("published exteriors (hard rule 6: exterior only)", () => {
     ])
       expect(wire).not.toContain(secret);
   });
+
+  it("delivers canonical exterior swaps for modified ships with zero interior leakage (#1064)", () => {
+    const f = setup();
+    f.place("ship1", 0, 0);
+    f.place("ship2", 50, 0);
+    installPrefab(f, "ship2");
+    const exteriorRows = new Map<string, any>([
+      [
+        "ship2",
+        {
+          shipId: "ship2",
+          publishedExteriorAssetId:
+            "prefab:fed.s.wren;guns-a=flak-cannon.sm,guns-b=flak-cannon.sm",
+          appearanceRevision: 6n,
+        },
+      ],
+    ]);
+    f.db.shipExterior = {
+      shipId: { find: (id: string) => exteriorRows.get(id) },
+    };
+    const descriptions = visibleShipDescriptions(f.view(owner), (id) =>
+      publishedShipExterior(f.db, id),
+    );
+    expect(descriptions.find((d) => d.shipId === "ship2")).toEqual({
+      shipId: "ship2",
+      publishedExteriorAssetId:
+        "prefab:fed.s.wren;guns-a=flak-cannon.sm,guns-b=flak-cannon.sm",
+      appearanceRevision: 6n,
+      displayName: expect.any(String),
+    });
+    expect(json(descriptions)).not.toContain("room-armory-secret");
+  });
 });
 
 describe("remote thruster exhaust (exterior-only, coarse)", () => {
