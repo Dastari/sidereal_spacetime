@@ -1045,21 +1045,6 @@ export default function App({
       ? boardingAhead(c.db, lastInside.current)
       : undefined;
   const aboardStation = !!stationHere || !!boarding?.files;
-  useEffect(() => {
-    if (!aboardStation) return;
-    let release: (() => void) | undefined,
-      left = false;
-    void renderModulePreloader.load().then(
-      ({ fetchStationFiles }) => {
-        if (!left) release = fetchStationFiles();
-      },
-      () => undefined,
-    );
-    return () => {
-      left = true;
-      release?.();
-    };
-  }, [aboardStation]);
   const spotHere: StationSpot | undefined = stationVisit &&
     stationHere &&
     actor && {
@@ -1068,6 +1053,23 @@ export default function App({
       x: actor.localX,
       y: actor.localY,
     };
+  const spotNow = useRef(spotHere);
+  spotNow.current = spotHere;
+  useEffect(() => {
+    if (!aboardStation) return;
+    let release: (() => void) | undefined,
+      left = false;
+    void renderModulePreloader.load().then(
+      ({ fetchStationFiles }) => {
+        if (!left) release = fetchStationFiles(spotNow.current);
+      },
+      () => undefined,
+    );
+    return () => {
+      left = true;
+      release?.();
+    };
+  }, [aboardStation]);
   const stationRoom = stationRoomHere(spotHere);
   // The lit way goes out where it leads to, and with the station.
   useEffect(() => {

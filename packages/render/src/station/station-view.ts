@@ -22,6 +22,7 @@ import {
   CLOSED_PASSAGES,
   hostedStation,
   readStationDeckId,
+  type CompiledStation,
   type StationOpening,
   type StationPassages,
 } from "@sidereal/sim/station-structure";
@@ -143,6 +144,9 @@ export function createStationView(
     paintSets?: readonly StationKitPaint[];
     /** Live doors and links; until the ways lane brings them, people open doors. */
     passages?: (people: readonly StationPerson[]) => StationPassages;
+    /** False while parts of a room are still on their way; asks for them. The
+     * room is built and shown when they are there. */
+    ready?: (station: CompiledStation, roomId: string) => boolean;
     /** Production lines on a deck, which stop shots; the same list while nothing changes. */
     standing?: (deck: number) => readonly BeamObject[] | undefined;
     /** Ships at the berths: open hatches, collars, hulls in the bays. The same object while nothing changes. */
@@ -287,6 +291,8 @@ export function createStationView(
     startedNode?.dispose();
     started = startedNode = undefined;
   }
+  const canBuild = (id: string) =>
+    tried.has(id) || (options.ready?.(station, id) ?? true);
   function room(id: string) {
     if (!tried.has(id)) buildUntil(id, Infinity);
     return rooms.get(id);
@@ -501,7 +507,7 @@ export function createStationView(
           ...[...ahead]
             .filter(([, walk]) => walk < STATION_AHEAD_M)
             .map(([id]) => id),
-        ].find((id) => !tried.has(id));
+        ].find((id) => !tried.has(id) && canBuild(id));
       if (next === undefined) break;
       wanted.set(next, clock);
       if (!buildUntil(next, until)) return;
@@ -514,7 +520,8 @@ export function createStationView(
   return {
     input,
     station,
-    /** False while the first look at the station is still being built. */
+    /** False while the first look at the station is still being built, or a room in
+     * view waits for its parts. */
     settled: () => settled,
     rooms: facade,
     /** What is open now, as of the last frame. */
@@ -668,12 +675,15 @@ export function createStationView(
         : shownStationRooms(station, frame.deck, ...eyes, see, inView);
       let next = inView;
       const own = station.roomAt(frame.deck, ...eyes)?.id;
-      settled = true;
+      // All are asked, so that everything they need comes in together.
+      const late = new Set([...inView].filter((id) => !canBuild(id)));
+      settled = !late.size;
+      if (late.size) next = new Set([...inView].filter((id) => !late.has(id)));
       if (first || frame.overview) {
-        let left = false;
+        let left = !!late.size;
         // The room of the player first, the others as time allows.
         const missing = [...inView]
-          .filter((id) => !tried.has(id))
+          .filter((id) => !tried.has(id) && !late.has(id))
           .sort((a, b) => Number(b === own) - Number(a === own));
         for (const [i, id] of missing.entries()) {
           if (i && performance.now() > until) {
