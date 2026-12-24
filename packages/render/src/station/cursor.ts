@@ -5,6 +5,7 @@
  * plain boxes, which costs far less than the triangles of the rooms in view.
  */
 import type { StationPoint } from "@sidereal/content/station-plan";
+import type { BeamObject } from "@sidereal/sim/prefab-beam";
 import {
   STATION_WALL_HALF_M,
   type CompiledStation,
@@ -21,7 +22,7 @@ export type StationRayPoint = readonly [x: number, y: number, z: number];
  * trunk the player sees through to what stands behind. */
 const TREE_TOP_M = 0.6;
 
-interface CursorBody {
+export interface CursorBody {
   /** Outward normal and offset of each side, flat: x, y, x * px + y * py. */
   sides: Float64Array;
   /** Middle and reach over the floor, to pass over what is far from the ray. */
@@ -113,6 +114,13 @@ export function stationCursorBodies(
       ),
   ];
 }
+
+/** Things that people set up, such as production lines. `floorM`: the floor in their heights. */
+export const standingCursorBodies = (
+  things: readonly BeamObject[] = [],
+  floorM = 0,
+): CursorBody[] =>
+  things.map(({ polygon, z }) => body(polygon, z[0] - floorM, z[1] - floorM));
 
 /** Way along the ray to where it enters a body, or Infinity. */
 function entry(

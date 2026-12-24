@@ -17,11 +17,18 @@ import {
   castPrefabBeam,
   castSegmentBeam,
   prefabBeamModel,
+  withStanding,
   type BeamHit,
+  type BeamObject,
   type BeamShipTarget,
   type PrefabBeamModel,
 } from "@sidereal/sim/prefab-beam";
-import { constructionCollision } from "./construction-doors";
+import {
+  constructionCollision,
+  instancePrefabOrigin,
+} from "./construction-doors";
+import { cargoBeamObjects } from "@sidereal/sim/cargo-containers";
+import { factoryCover } from "./factory-floor-space";
 import { castCharacterBeam } from "@sidereal/sim/combat-damage";
 import {
   characterTargets,
@@ -69,6 +76,26 @@ function beamModelFor(
   }
   models.set(key, model);
   return model;
+}
+
+/** Cargo crates and production lines on the shooter's deck: they stop shots as furniture does. */
+function standingAboard(
+  ctx: Context,
+  instance: Instance,
+  characterId: string,
+): BeamObject[] {
+  const location = ctx.db.constructionLocation.characterId.find(characterId),
+    // A blast may outlast the stay of the person who threw the charge.
+    deckId = location?.instanceId === instance.id ? location.deckId : undefined;
+  return [
+    ...cargoBeamObjects(
+      [
+        ...(ctx.db.shipCargoContainer?.by_ship.filter(instance.id) ?? []),
+      ].filter((row) => deckId === undefined || row.deckId === deckId),
+      instancePrefabOrigin(instance),
+    ),
+    ...factoryCover(ctx, instance.id, deckId),
+  ];
 }
 
 /** Other ships further than this from the shooter's ship are never tested. */
@@ -153,9 +180,13 @@ function resolveStructureImpact(
           (d) => logicDoorOpen(ctx.db, binding, d.id) === false,
         )
       : undefined;
-    const model = closed?.length
-      ? { ...base, segments: base.segments.concat(closed) }
-      : base;
+    const standing = standingAboard(ctx, instance, actor.id);
+    const model = withStanding(
+      closed?.length
+        ? { ...base, segments: base.segments.concat(closed) }
+        : base,
+      () => standing,
+    );
     const own = ctx.db.ship.id.find(actor.shipId);
     if (!own)
       return castPrefabBeam(model, origin, angle, rangeM, undefined, slope);

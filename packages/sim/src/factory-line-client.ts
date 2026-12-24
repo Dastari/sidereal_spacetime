@@ -2,6 +2,7 @@
  * by the same rules up to the server's time now. It never changes anything. */
 import type { Product } from "@sidereal/content/industry-core";
 import type { DeckObstacle } from "./construction-collision";
+import type { FactoryLayout } from "./conveyor-layout";
 import type { Floor } from "./factory-floor";
 import {
   advanceFloor,
@@ -10,7 +11,7 @@ import {
   ticksBetween,
   type LineStock,
 } from "./factory-line";
-import { lineObstacles } from "./factory-line-designs";
+import { lineBeamObjects, lineObstacles } from "./factory-line-designs";
 import { stationDeckId } from "./station-structure";
 import { createStationClock } from "./station-ways-client";
 
@@ -185,10 +186,15 @@ export function factoryStanding() {
   };
 }
 /** The same by deck id, for ships as well. The same map until something changes. */
-export function factoryGround() {
+export const factoryGround = () => linesByDeck(lineObstacles);
+/** What of the lines stops a shot, by deck id. */
+export const factoryCover = () => linesByDeck(lineBeamObjects);
+function linesByDeck<T>(
+  of: (id: string, layout: FactoryLayout, at: [number, number]) => T[],
+) {
   let key = "";
   let last: readonly FactoryLineRow[] | undefined;
-  let known: ReadonlyMap<string, DeckObstacle[]> | undefined;
+  let known: ReadonlyMap<string, T[]> | undefined;
   return (rows?: readonly FactoryLineRow[]) => {
     if (rows === last) return known;
     last = rows;
@@ -203,11 +209,11 @@ export function factoryGround() {
     );
     if (next === key) return known;
     key = next ?? "";
-    const decks = new Map<string, DeckObstacle[]>();
+    const decks = new Map<string, T[]>();
     for (const row of rows ?? [])
       decks.set(row.deckId, [
         ...(decks.get(row.deckId) ?? []),
-        ...lineObstacles(row.id, JSON.parse(row.layoutJson), [row.x, row.y]),
+        ...of(row.id, JSON.parse(row.layoutJson), [row.x, row.y]),
       ]);
     known = rows?.length ? decks : undefined;
     return known;
