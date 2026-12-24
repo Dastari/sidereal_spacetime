@@ -303,7 +303,7 @@ describe("remote thruster exhaust (exterior-only, coarse)", () => {
         key: "ship2/mount-rcs-bow-s#fore",
         shipId: "ship2",
         sourceId: "mount-rcs-bow-s#fore",
-        throttle: 0.1875,
+        throttle: 0.25,
         redline: false,
       },
     ]);
