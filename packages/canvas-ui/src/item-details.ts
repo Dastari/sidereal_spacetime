@@ -297,6 +297,7 @@ export function itemDescription(d: InventoryDefinition) {
         ? `${article(d.role ?? d.category)} item. You can hold it, but it has no action yet.`
         : `${d.role ?? sentence(d.category)}.`
       : undefined) ??
+    (!d.equipSlot && d.role ? `${d.role}.` : undefined) ??
     (d.equipSlot === "neck"
       ? `${NECKWEAR} Fits either body type.`
       : undefined) ??
