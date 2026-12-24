@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { SHOP_PURSE } from "@sidereal/content/shop-economy";
 import {
+  askPrice,
   loadDelivery,
   nextVisit,
   openingAmount,
+  payPrice,
   planShelves,
   purseAfterSale,
   purseNow,
@@ -45,6 +47,23 @@ describe("shop economy", () => {
     expect(empty).toBeLessThan(0.18);
     expect(Math.min(...fill.filter((f) => f > 0))).toBeGreaterThan(0.3);
     expect(Math.max(...fill)).toBeLessThanOrEqual(1);
+  });
+  it("follows the stock with its prices, within what the owner approved", () => {
+    const { shop, offer } = shelves.find(
+      (s) => s.offer.definitionId === "rifle" && s.offer.quality === "common",
+    )!;
+    expect(
+      [0, 1, 2, 4, 8, 20].map((n) => askPrice({ shop, offer }, n)),
+    ).toEqual([1080, 990, 900, 720, 648, 648]);
+    expect(
+      [0, 1, 4, 8].map((quantity) =>
+        payPrice(720n, { quantity, full: offer.full }),
+      ),
+    ).toEqual([396n, 369n, 288n, 72n]);
+    // Nobody keeps a shelf of these, so they bring what a full shelf brings.
+    expect(payPrice(720n)).toBe(288n);
+    for (const kind of ["basic", "issue"] as const)
+      expect(askPrice(shelf(kind), 0)).toBe(shelf(kind).offer.price);
   });
   it("lets the purse grow by its daily money and by sales, but not over its limit", () => {
     const start = { credits: 0n, sinceMicros: 0n };

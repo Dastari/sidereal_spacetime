@@ -286,8 +286,6 @@ const FULL_STOCK_OF: Readonly<Record<string, number>> = {
   "ship-ammo-torpedo-hvy": 2,
 };
 export const SHOP_BUY_LIMIT = 20;
-/** Share of the base price a shop pays for used goods. */
-export const SHOP_SELL_SHARE = 0.4;
 
 export interface ShopOffer {
   definitionId: string;
@@ -296,7 +294,7 @@ export interface ShopOffer {
   quality: ItemQuality;
   section: string;
   goods: ShopGoods;
-  /** For one, in the money of the shop. */
+  /** For one from a full shelf, in the money of the shop. */
   price: number;
   /** Chits earned in all before this is for sale. */
   opensAt?: number;

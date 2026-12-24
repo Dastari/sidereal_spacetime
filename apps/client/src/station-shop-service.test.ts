@@ -58,6 +58,8 @@ function world(shopId: string, patch: Record<string, unknown[]> = {}) {
     ]),
     visibleShopShelves: rows(),
     ownResaleOffers: rows(),
+    visibleStationPurse: rows(),
+    visibleStationDeliveries: rows(),
     ownProgress: rows([{ experience: 0n }]),
     ownStationFreight: rows(),
     ownLawCase: rows(),
@@ -219,6 +221,61 @@ it("counts every quality of a model as what is left on its shelf", () => {
   expect(stock(row("common"))).toMatchObject({ left: 2 });
   expect(stock(row("common"), row("uncommon"))).toMatchObject({ left: 0 });
 });
+it("shows prices by the stock, the next ship with its goods, and what the shops can pay", () => {
+  const goods = (
+    id: string,
+    quality: string,
+    count: number,
+    shop = "weapons",
+  ) => [shop, id, quality, count] as const;
+  world("weapons", {
+    visibleShopShelves: ["common", "uncommon"].map((quality) => ({
+      shopId: "weapons",
+      definitionId: "rifle",
+      quality,
+      quantity: quality === "common" ? 1 : 0,
+      sinceMicros: 0n,
+    })),
+    visibleStationPurse: [
+      { stationId: "s1", credits: 200n, sinceMicros: BigInt(NOW) * 1000n },
+    ],
+    visibleStationDeliveries: [
+      {
+        route: "supply",
+        stationId: "s1",
+        loaded: true,
+        arrivesMicros: BigInt(NOW + 130 * 60_000) * 1000n,
+        goods: JSON.stringify([
+          goods("rifle", "uncommon", 1),
+          goods("drink-tea", "common", 6, "general"),
+        ]),
+      },
+      // Brings ship parts, which this shop does not sell.
+      {
+        route: "parts",
+        stationId: "s1",
+        loaded: false,
+        arrivesMicros: BigInt(NOW) * 1000n,
+        goods: "[]",
+      },
+    ],
+    ownResaleOffers: [{ itemId: "gun", credits: 720n }],
+  });
+  const view = windows.read();
+  expect(view.trade).toMatchObject({
+    ship: { name: "Supply ship", when: "in 2 h 10 min", brings: 1 },
+    purse: 200,
+  });
+  const rifles = view.goods.filter((g: any) => g.definition.id === "rifle");
+  expect(rifles).toMatchObject([
+    { left: 1, price: 990, usual: 720, coming: 0 },
+    { left: 0, price: 1620, usual: 1080, coming: 1 },
+  ]);
+  // One of four is left, so it is worth more to the shop than its purse holds.
+  expect(view.resale).toMatchObject([
+    { credits: 369, refusal: "Not enough money left here" },
+  ]);
+});
 it("says why the server refused", async () => {
   const w = world("weapons");
   w.buyShopItem.mockRejectedValueOnce(new Error("not enough credits"));
@@ -239,7 +296,7 @@ it("offers for resale only what this shop deals in", () => {
 it("offers for resale only what is still carried", async () => {
   const w = world("weapons", {
     ownResaleOffers: [
-      { itemId: "gun", credits: 240n },
+      { itemId: "gun", credits: 600n },
       { itemId: "gone", credits: 5n },
     ],
   });

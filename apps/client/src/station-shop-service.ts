@@ -14,7 +14,10 @@ import { LAW } from "@sidereal/content/contraband";
 import { CHIT_FACTIONS, moneyText } from "@sidereal/content/currencies";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { inventoryDefinition } from "@sidereal/content/inventory";
-import { itemDefinitionOf } from "@sidereal/content/item-presentation";
+import {
+  itemDefinitionOf,
+  itemRollOf,
+} from "@sidereal/content/item-presentation";
 import type { ItemQuality } from "@sidereal/content/item-rolls";
 import {
   SHOP_BUY_LIMIT,
@@ -34,7 +37,12 @@ import {
   resolveCrewAppearance,
 } from "@sidereal/render/crew/appearance";
 import { levelProgress } from "@sidereal/sim/progression";
-import { shelfNow } from "@sidereal/sim/station-economy";
+import {
+  askPrice,
+  payPrice,
+  shelfNow,
+  takesMore,
+} from "@sidereal/sim/station-economy";
 import { shopTakesBack } from "@sidereal/sim/station-shops";
 import {
   stationPowerAnswers,
@@ -43,6 +51,7 @@ import {
 import { hostedStation } from "@sidereal/sim/station-structure";
 import { activeCharacter } from "./character-roster";
 import { createOperationId } from "./operation-id";
+import { tradeOf } from "./shop-trade";
 import { jobsOf } from "./station-jobs";
 import { atWarWith, purse } from "./wallet-service";
 
@@ -160,7 +169,7 @@ export function shopThings(
       return {
         panel: shopPanel(shop.id, definitionId),
         label: offer
-          ? `Buy ${name}, ${moneyText(shopCurrency(shop), offer.price)}`
+          ? `Buy ${name}, ${moneyText(shopCurrency(shop), askPrice({ shop, offer }, left(offer)))}`
           : `Buy ${name}`,
         refusal:
           shut ??
@@ -389,6 +398,32 @@ export function openStationShopService(
       hallAt = station && hall && shopLayout(station, hall.shop);
     const { items } = host.inventory();
     const carried = new Map(items.map((i) => [i.id, i]));
+    const trade = tradeOf(connection, shop!, left, (host.now ?? Date.now)());
+    /** What this shop gives for one now, and why not. */
+    const pays = (
+      worth: bigint,
+      definition: InventoryDefinition,
+      item: Parameters<typeof itemRollOf>[0],
+    ) => {
+      const quality = itemRollOf(item)?.quality ?? "common";
+      const shelf = offers.find(
+        ({ offer }) =>
+          offer.definitionId === definition.id && offer.quality === quality,
+      )?.offer;
+      const quantity = shelf && left(shelf);
+      const credits = Number(
+        payPrice(worth, shelf && { quantity: quantity!, full: shelf.full }),
+      );
+      return {
+        credits,
+        refusal:
+          shelf && !takesMore(quantity!, shelf.full)
+            ? "It has enough of these"
+            : credits > (trade.view.purse ?? Infinity)
+              ? "Not enough money left here"
+              : undefined,
+      };
+    };
     return {
       ...front,
       ...orders.state(),
@@ -397,7 +432,9 @@ export function openStationShopService(
           definition,
           quality: offer.quality,
           section: offer.section,
-          price: offer.price,
+          price: askPrice({ shop: shop!, offer }, left(offer)),
+          usual: offer.price,
+          coming: trade.coming(offer),
           left: left(offer),
           level: offer.level,
           opensAt: offer.opensAt,
@@ -425,9 +462,16 @@ export function openStationShopService(
           InventoryDefinition | undefined;
         // The server lists what any shop would take.
         return definition && shopTakesBack(shop!, definition)
-          ? [{ itemId: r.itemId, definition, credits: Number(r.credits) }]
+          ? [
+              {
+                itemId: r.itemId,
+                definition,
+                ...pays(r.credits, definition, carried.get(r.itemId)),
+              },
+            ]
           : [];
       }),
+      trade: trade.view,
       buyLimit: SHOP_BUY_LIMIT,
       level: progress && levelProgress(Number(progress.experience)).level,
       items,
@@ -502,6 +546,18 @@ export function openStationShopService(
         void order("Patrol given up", () =>
           connection.reducers.dropStationJob({ jobId }),
         ),
+    },
+    callShip: () => {
+      const { route, stationId } = tradeOf(
+        connection,
+        shop,
+        () => 0,
+        Date.now(),
+      );
+      if (route && stationId)
+        void order("The ship is on its way: two minutes", () =>
+          connection.reducers.callStationDelivery({ stationId, route }),
+        );
     },
     allowance: () =>
       void order("Test credits received", () =>

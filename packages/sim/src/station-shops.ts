@@ -3,7 +3,6 @@ import type { ItemRoll } from "./item-rolls";
 import {
   basePrice,
   SHOP_BUY_LIMIT,
-  SHOP_SELL_SHARE,
   shopGoods,
   shopOffers,
   type ShopOffer,
@@ -25,7 +24,7 @@ import {
   WARDROBE_DEFINITION_PREFIX,
 } from "@sidereal/content/crew-wardrobe";
 import { STARTER_CLOTHING } from "@sidereal/content/crew-study-equipment";
-import { shelfNow, type ShelfRow } from "./station-economy";
+import { askPrice, shelfNow, type ShelfRow } from "./station-economy";
 
 export type ShopRefusal =
   | "closed"
@@ -63,6 +62,7 @@ export function quotePurchase(input: {
   definitionId: string;
   quality: string;
   quantity: number;
+  /** What the customer saw. If it became cheaper since, they pay less. */
   expectedUnitPrice: bigint;
   shelf: ShelfRow | undefined;
   /** What the customer has in the money of the shop. */
@@ -83,15 +83,15 @@ export function quotePurchase(input: {
   const { quantity } = input;
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > SHOP_BUY_LIMIT)
     return no("bad-quantity");
-  if (BigInt(offer.price) !== input.expectedUnitPrice)
-    return no("price-changed");
   const shelf = shelfNow(
     input.shelf,
     { shop: input.shop, offer },
     input.nowMicros,
   );
   if (shelf.quantity < quantity) return no("sold-out");
-  const total = BigInt(offer.price) * BigInt(quantity);
+  const unit = BigInt(askPrice({ shop: input.shop, offer }, shelf.quantity));
+  if (unit > input.expectedUnitPrice) return no("price-changed");
+  const total = unit * BigInt(quantity);
   if (input.balance < total) return no("too-expensive");
   return {
     ok: true,
@@ -111,9 +111,10 @@ const ISSUED = new Set<string>([
 ]);
 export const SHOP_ITEM_SOURCE = "shop";
 
-/** Credits a shop pays for one, or undefined when no shop takes it. The price follows the item's own
- * quality and level; standard issue counts as common of level 1. */
-export function resalePrice(
+/** What one is worth to a shop, or undefined when no shop takes it. It pays a share of that, by what
+ * is on its shelf (`payPrice`). The worth follows the item's own quality and level; standard issue
+ * counts as common of level 1. */
+export function resaleWorth(
   d: InventoryDefinition,
   source: string | undefined,
   roll?: Pick<ItemRoll, "quality" | "itemLevel">,
@@ -124,12 +125,11 @@ export function resalePrice(
   // free or in ship crates are never bought back as stacks.
   if ((d.maxStack ?? 1) > 1) return undefined;
   if (ISSUED.has(d.id) && source !== SHOP_ITEM_SOURCE) return undefined;
-  const price = Math.floor(
+  const worth = Math.floor(
     basePrice(d, () => roll?.itemLevel) *
-      QUALITY_PRICE[roll?.quality ?? "common"] *
-      SHOP_SELL_SHARE,
+      QUALITY_PRICE[roll?.quality ?? "common"],
   );
-  return price > 0 ? BigInt(price) : undefined;
+  return worth > 0 ? BigInt(worth) : undefined;
 }
 /** A shop buys back what it deals in; a kiosk and a quartermaster buy nothing. */
 export const shopTakesBack = (shop: StationShop, d: InventoryDefinition) =>
