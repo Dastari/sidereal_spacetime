@@ -14,6 +14,7 @@ import {
   STATION_FIXED_PAINT_ROW,
   type StationKitPaint,
 } from "../station-kit/paints";
+import { machineKitPiece } from "../machine-kit/pieces";
 import file from "./paints.json";
 
 const FIXED = file.fixed as unknown as Record<string, StationKitPaint>;
@@ -138,7 +139,8 @@ const RING_M = 7.2;
 
 /** Components of the machine kit that stations have: power, air and shields. */
 export const STATION_MACHINES = [
-  "reactor.lg",
+  "reactor.xxl",
+  "reactor.xl",
   "battery.lg",
   "fuel-tank.lg",
   "coolant-pump.lg",
@@ -169,12 +171,19 @@ export function stationFurnishFixtures(
       kit.stamp(to, id, 0, 0, 0, 0, { lod: spec.far ? 1 : 0 });
       if (closed) stampMoving(kit, to, id);
     };
+  /** The plan says family and size: two reactors differ only in size. */
+  const machine =
+    (family: string): StationPiece<StationFixtureSpec> =>
+    (sink, spec) => {
+      const sizes = STATION_MACHINES.filter((c) => c.split(".")[0] === family),
+        id = sizes.find((c) => machineKitPiece(c)!.size[0] === spec.size[0]);
+      one(id ?? sizes[0]!)(sink, spec);
+    };
   return {
     ...Object.fromEntries(
-      STATION_MACHINES.map((component) => [
-        `equipment:${component.split(".")[0]}`,
-        one(component),
-      ]),
+      STATION_MACHINES.map((component) => component.split(".")[0]!).map(
+        (family) => [`equipment:${family}`, machine(family)],
+      ),
     ),
     "power-console": one("console.desk.2"),
     "armoury-crate": one("armoury.crate", ({ group }) =>

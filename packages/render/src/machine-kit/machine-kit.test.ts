@@ -27,13 +27,15 @@ describe("machines of ships and stations", () => {
 
   it("draws every machine that a station has", () => {
     expect(STATION_MACHINES.filter((id) => !machineKitPiece(id))).toEqual([]);
-    // The game draws a machine by its family: the size must be the one in the station's list.
-    const family = (id: string) => id.split(".")[0]!,
-      drawn = new Map(STATION_MACHINES.map((id) => [family(id), id]));
     const placed = KEYSTONE_SERVICES.equipment
-      .map(({ component }) => component)
-      .filter((id) => drawn.has(family(id)));
+      .filter(({ mount }) => mount === "floor")
+      .map(({ component }) => component);
     expect(new Set(placed)).toEqual(new Set(STATION_MACHINES));
+    // The plan gives the game the family and the size of a machine: that names one model.
+    const known = STATION_MACHINES.map(
+      (id) => `${id.split(".")[0]} ${machineKitPiece(id)!.size[0]}`,
+    );
+    expect(new Set(known).size).toBe(known.length);
   });
 
   it.each(machineKitIds())("%s is the component of that name", (id) => {
