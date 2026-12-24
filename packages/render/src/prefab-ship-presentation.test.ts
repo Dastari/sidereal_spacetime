@@ -9,9 +9,12 @@ import {
   bankWarmup,
   loadPrefabShipPresentation,
 } from "./prefab-ship-presentation";
+import { createPrefabShipView } from "./prefab-ship/ship-view";
+import { prefabById } from "@sidereal/content/prefabs";
 const fixtures = vi.hoisted(() => ({
   viewDispose: vi.fn(),
   exhaustDispose: vi.fn(),
+  exhaust: vi.fn(),
   doorsDispose: vi.fn(),
   doors: vi.fn(),
 }));
@@ -22,7 +25,10 @@ vi.mock("./prefab-ship/ship-view", () => ({
   })),
 }));
 vi.mock("./prefab-ship/exhaust", () => ({
-  createShipExhaust: () => ({ dispose: fixtures.exhaustDispose }),
+  createShipExhaust: (...args: unknown[]) => {
+    fixtures.exhaust(...args);
+    return { dispose: fixtures.exhaustDispose };
+  },
   prefabExhaustJets: vi.fn(),
 }));
 vi.mock("./prefab-ship/wayfarer-access-doors", () => ({
@@ -35,6 +41,36 @@ const documentJson = JSON.stringify(
     defaultPrefabComponentCatalog(),
   ),
 );
+test.each([
+  ["au.s.lumen", true],
+  ["rj.l.maw", false],
+])("%s burns in the light of its faction: %s", async (id, lit) => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  const load = loadPrefabShipPresentation(
+    scene,
+    new TransformNode("ship", scene),
+    JSON.stringify(
+      prefabConstructionDocument(
+        prefabById(id)!,
+        defaultPrefabComponentCatalog(),
+      ),
+    ),
+  ).catch(() => undefined); // What follows the engines needs files.
+  try {
+    await vi.waitFor(() => expect(fixtures.exhaust).toHaveBeenCalled());
+    const { plume } = fixtures.exhaust.mock.calls[0]![3];
+    if (!lit) return void expect(plume).toBeUndefined();
+    expect(Math.min(plume.r, plume.b)).toBeGreaterThan(4 * plume.g);
+    // Flames and lamps share it.
+    const { playback } = vi.mocked(createPrefabShipView).mock.calls[0]![2];
+    expect(playback!.plume).toBe(plume);
+  } finally {
+    await load;
+    scene.dispose();
+    engine.dispose();
+  }
+});
 test("a delayed door failure disposes previously prepared view and exhaust", async () => {
   const engine = new NullEngine(),
     scene = new Scene(engine),
