@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from "vitest/config";
 import { spacetimedbModuleTestPlugin } from "spacetimedb/server/test-utils/vitest";
+import { TimedSequencer } from "./scripts/test-parts.ts";
 
 /**
  * Work around a SpacetimeDB 2.19.0 packaging split where
@@ -146,6 +147,7 @@ export default defineConfig({
     exclude: ["reference/**", "assets/**"],
     // Native geometry/renderer suites are CPU and memory intensive.
     maxWorkers: 2,
+    sequence: { sequencer: TimedSequencer },
     // Many tests load real models or run the real module. On a busy machine such a
     // test takes over the usual 5 s without being wrong.
     testTimeout: 30_000,
