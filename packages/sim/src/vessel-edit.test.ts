@@ -17,6 +17,7 @@ import {
   type VesselCommand,
   type VesselProfile,
 } from "./vessel-edit";
+import { outsidePlan, vesselPlan } from "./vessel-plan";
 
 const catalog = defaultPrefabComponentCatalog();
 const edit = (
@@ -407,4 +408,44 @@ describe("the quick test", () => {
       expect(bad).toBeGreaterThan(0);
     },
   );
+});
+
+describe("the border of the hull plan", () => {
+  const { length, width, rect } = vesselPlan(WREN_PLAN);
+  const at = (x: number, y: number, what = "crew-bunk.sm") =>
+    canPlace(
+      WREN_PLAN,
+      { id: "new", what, at: [x, y], turn: "fore" },
+      { catalog },
+    )[0];
+  it("is the size the rules allow, in whole tiles round the hull", () => {
+    expect([length, width]).toEqual([18, 12]);
+    expect(rect).toEqual(rect.map(Math.round));
+    for (const plan of SHIP_PLANS)
+      for (const { rect: r, kind } of vesselPieces(plan, catalog))
+        if (kind !== "side" && kind !== "door")
+          expect(outsidePlan(vesselPlan(plan), r)).toBe(false);
+  });
+  it("is said first of a piece that crosses it, and only then", () => {
+    const [x0, y0, x1, y1] = rect;
+    for (const what of ["crew-bunk.sm", "cabin.table"]) {
+      for (const [x, y] of [
+        [x1 - 0.5, y0 + 1],
+        [x0 - 1, y0 + 1],
+        [x0 + 1, y1],
+      ] as const)
+        expect(at(x, y, what)).toMatchObject({
+          code: "plan.outside",
+          text: "Outside your plan of 18 × 12 m",
+        });
+      expect(at(x0, y0, what)?.code).not.toBe("plan.outside");
+    }
+    expect(
+      refused(
+        WREN_PLAN,
+        [{ do: "place", id: "new", what: "crew-bunk.sm", at: [x1, y0] }],
+        PLAYER_PROFILE,
+      )[0],
+    ).toMatch(/Outside your plan/);
+  });
 });

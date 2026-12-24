@@ -23,8 +23,21 @@ export interface DesignerBox {
     readonly toward: readonly [number, number];
   };
 }
+/** The border of the hull plan, in whole tiles. */
+export interface DesignerPlan {
+  readonly rect: DesignerBox["rect"];
+  /** Its size: "PLAN S: 18 × 12 m". */
+  readonly label: string;
+  /** The piece in the hand crosses the border. */
+  readonly crossed?: boolean;
+  /** Tiles of the ship, which hide the ground behind them. */
+  readonly solid: readonly DesignerBox["rect"][];
+  readonly solidM: number;
+}
 export interface DesignerWorldProps {
   readonly project: PlanProjection;
+  /** The ground the hull plan gives, and the ship that stands on it. */
+  readonly plan?: DesignerPlan;
   /** Squares of the floor, shown while a piece is placed. */
   readonly floors?: readonly DesignerBox["rect"][];
   readonly hovered?: DesignerBox;
@@ -114,10 +127,88 @@ export function drawDesignerWorld(
       if (path([at(0, -0.16), at(0.13, 0), at(0, 0.16)], false)) c.stroke();
     }
   };
+  /** Drawn before all else, because the ship then wipes away what stands behind it. */
+  const ground = ({ rect, label, crossed, solid, solidM }: DesignerPlan) => {
+    const [x0, y0, x1, y1] = rect,
+      color = crossed ? toneColor("danger") : palette.gold,
+      line = (...ends: [number, number][]) =>
+        path(
+          ends.map(([x, y]) => p.project(x, y, 0)),
+          false,
+        ) && c.stroke();
+    c.lineWidth = 1;
+    c.strokeStyle = alpha(crossed ? color : palette.text, 0.13);
+    for (let x = x0 + 1; x < x1; x++) line([x, y0], [x, y1]);
+    for (let y = y0 + 1; y < y1; y++) line([x0, y], [x1, y]);
+    const edge = ring(rect, 0);
+    if (path(edge)) {
+      c.lineJoin = "round";
+      c.lineWidth = 7;
+      c.strokeStyle = alpha(color, 0.22);
+      c.stroke();
+      c.lineWidth = 2.5;
+      c.strokeStyle = color;
+      c.stroke();
+    }
+    c.save();
+    c.globalCompositeOperation = "destination-out";
+    c.fillStyle = "#000";
+    c.beginPath();
+    for (const tile of solid) {
+      const low = ring(tile, 0),
+        high = ring(tile, solidM);
+      for (const face of [
+        ...[low, high],
+        ...low.map((_, i) => {
+          const n = (i + 1) % 4;
+          return [low[i], low[n], high[n], high[i]];
+        }),
+      ]) {
+        if (face.some((q) => !q)) continue;
+        // All the same way round, so that no two of them open a hole.
+        const f = face as Point[],
+          turn = f.reduce((sum, q, i) => {
+            const n = f[(i + 1) % 4]!;
+            return sum + q.x * n.y - n.x * q.y;
+          }, 0);
+        (turn < 0 ? [...f].reverse() : f).forEach((q, i) =>
+          i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y),
+        );
+        c.closePath();
+      }
+    }
+    c.fill();
+    c.restore();
+    // On the side of the border that is nearest to the viewer.
+    const near = edge
+      .map((q, i) => {
+        const n = edge[(i + 1) % 4];
+        return q && n && { x: (q.x + n.x) / 2, y: (q.y + n.y) / 2 };
+      })
+      .filter((q) => !!q)
+      .sort((a, b) => b.y - a.y)[0];
+    if (!near) return;
+    const size = 15,
+      w = textWidth(ui, label, size) + 24,
+      x = Math.max(
+        area.x + 8,
+        Math.min(area.x + area.w - w - 8, near.x - w / 2),
+      ),
+      y = Math.max(area.y + 8, Math.min(area.y + area.h - 36, near.y + 12));
+    c.fillStyle = alpha(uiTheme.surface.panelBottom, 0.9);
+    c.strokeStyle = color;
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.roundRect(x, y, w, 28, 5);
+    c.fill();
+    c.stroke();
+    drawText(ui, label, x + 12, y + 6, { size, color });
+  };
   c.save();
   c.beginPath();
   c.rect(area.x, area.y, area.w, area.h);
   c.clip();
+  if (p.plan) ground(p.plan);
   c.lineWidth = 1;
   c.strokeStyle = alpha(palette.blue, 0.28);
   for (const square of p.floors ?? []) if (path(ring(square, 0.02))) c.stroke();

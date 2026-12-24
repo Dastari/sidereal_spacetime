@@ -2,6 +2,7 @@
 import type { KitPage } from "../kit/gallery-page";
 import { drawSpecimens } from "../kit/gallery-page";
 import { drawButton } from "../kit/display/button";
+import { drawDesignerCamera } from "./camera-row";
 import { drawDesignerPiece } from "./piece";
 import { drawDesignerWorld, type PlanProjection } from "./overlay";
 import { createDesignerReview } from "./review";
@@ -53,6 +54,10 @@ const builder: KitPage = {
               });
               drawDesignerWorld(ui, r, {
                 project,
+                plan: {
+                  ...{ rect: [-1, -1, 7, 5], label: "PLAN S: 8 × 6 m" },
+                  ...{ crossed: !fits, solid: [], solidM: 0 },
+                },
                 floors: SQUARES,
                 selected: { rect: [0, 2, 1, 4], z: [0, 1.4] },
                 from: { rect: [1, 0, 3, 1], z: [0, 1] },
@@ -67,6 +72,10 @@ const builder: KitPage = {
                   label: "CREW BUNK SM fits here",
                   ...(fits ? {} : { why: "Crew bunk SM blocks a door" }),
                 },
+              });
+              drawDesignerCamera(ui, r, {
+                ...{ nearer: nothing, farther: nothing, whole: nothing },
+                ...{ turnLeft: nothing, turnRight: nothing },
               });
               drawDesignerPiece(ui, r, {
                 name: "Crew bunk SM",

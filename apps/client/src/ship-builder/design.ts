@@ -254,8 +254,9 @@ export function createShipDesign(
       const at = wanted();
       if (!at) return undefined;
       const boxes = carriedPieces(ship, at, { catalog });
+      const problem = canPlace(ship, at, { catalog })[0];
       return {
-        why: canPlace(ship, at, { catalog })[0]?.text,
+        ...{ why: problem?.text, code: problem?.code },
         pieces: vesselPieces(
           {
             ...ship,

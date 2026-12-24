@@ -94,3 +94,29 @@ test("the ship keeps an open middle between the panels", () => {
     expect(world.h).toBeGreaterThan(300);
   }
 });
+
+test("the buttons for the camera do not lie under another control", () => {
+  for (const width of [1920, 1366, 900, 390]) {
+    const names = ["nearer", "farther", "turnLeft", "turnRight", "whole"],
+      camera = Object.fromEntries(names.map((name) => [name, vi.fn()])),
+      { ui } = open(width, {
+        camera: camera as unknown as ShipDesignerProps["camera"],
+      }),
+      row = ui.hits.filter((h) => h.id.startsWith("designer-camera-"));
+    expect(row).toHaveLength(5);
+    for (const { id, rect: r, action } of row) {
+      for (const { id: other, rect: q } of ui.hits)
+        if (other !== id && !other.startsWith("designer-world"))
+          expect(
+            r.x + r.w <= q.x ||
+              q.x + q.w <= r.x ||
+              r.y + r.h <= q.y ||
+              q.y + q.h <= r.y,
+            `${width}: ${id} on ${other}`,
+          ).toBe(true);
+      action?.();
+    }
+    for (const run of Object.values(camera)) expect(run).toHaveBeenCalledOnce();
+    ui.dispose();
+  }
+});

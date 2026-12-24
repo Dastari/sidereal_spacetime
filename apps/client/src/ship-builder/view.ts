@@ -2,6 +2,7 @@ import type {
   DesignerBox,
   DesignerPart,
   DesignerPartGroup,
+  DesignerPlan,
   DesignerPriceLine,
   DesignerWorldProps,
   PlanProjection,
@@ -19,13 +20,17 @@ import {
 import { cabinIcon, shipPartIcon } from "@sidereal/content/item-models";
 import {
   prefabStats,
+  volumeGeometry,
   type PrefabComponentSpec,
   type PrefabStats,
+  type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
+import { insideOutline } from "@sidereal/content/construction-grammar";
 import { interiorArtQuarterTurns } from "@sidereal/content/ship-furniture";
 import { shipPartItemId } from "@sidereal/content/ship-part-items";
 import type { ShipQuote } from "@sidereal/sim/ship-build-quote";
 import { shipOrder, type ShipOrder } from "@sidereal/sim/ship-order";
+import { vesselPlan } from "@sidereal/sim/vessel-plan";
 import type { VesselPiece } from "@sidereal/sim/vessel-edit";
 import { hasFloorFor, pieceHeight, type ShipDesign } from "./design";
 
@@ -360,6 +365,29 @@ export function frontOf({
 }
 
 /** What the screen over the ship shows. */
+const plans = new WeakMap<
+  ShipPrefabDocumentV1,
+  Omit<DesignerPlan, "crossed">
+>();
+/** The same border the server checks, with the tiles the hull stands on. */
+function planOf({ original }: ShipDesign) {
+  let plan = plans.get(original);
+  if (!plan) {
+    const { size, length, width, rect } = vesselPlan(original),
+      hulls = original.volumes.map((v) => volumeGeometry(v).outline),
+      solid: [number, number, number, number][] = [];
+    for (let x = rect[0]; x < rect[2]; x++)
+      for (let y = rect[1]; y < rect[3]; y++)
+        if (hulls.some((o) => o && insideOutline(o, x + 0.5, y + 0.5)))
+          solid.push([x, y, x + 1, y + 1]);
+    plan = {
+      ...{ rect, solid, solidM: 2.2 },
+      label: `PLAN ${size}: ${length} × ${width} m`,
+    };
+    plans.set(original, plan);
+  }
+  return plan;
+}
 export function worldView(
   design: ShipDesign,
   project: PlanProjection,
@@ -375,6 +403,10 @@ export function worldView(
     preview = design.preview();
   return {
     project,
+    plan: {
+      ...planOf(design),
+      crossed: preview?.code === "plan.outside",
+    },
     modelled,
     ...(fitting ? { places: fitting.places.map(box) } : {}),
     ...(held ? { floors: design.floors } : {}),

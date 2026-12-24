@@ -18,6 +18,7 @@ import { drawDeveloperPanel } from "../developer/panel";
 import type { Rect } from "../layout";
 import { CanvasUI, palette } from "../toolkit";
 import { designerLayout, type DesignerSide } from "./layout";
+import { drawDesignerCamera, type DesignerCameraProps } from "./camera-row";
 import { drawDesignerPiece, type DesignerPieceProps } from "./piece";
 import { drawDesignerWorld, type DesignerWorldProps } from "./overlay";
 import { createDesignerShelf, type DesignerShelfProps } from "./shelf";
@@ -47,6 +48,7 @@ export interface ShipDesignerProps {
   /** Left out while nothing has changed. */
   readonly review?: () => void;
   readonly world?: DesignerWorldProps;
+  readonly camera?: DesignerCameraProps;
 }
 
 /** The builder paints on a canvas of its own, over the ship that is drawn underneath. */
@@ -204,6 +206,7 @@ export function createShipDesigner(ui: CanvasUI) {
           { x: 0, y: 0, w: ui.width, h: ui.height },
           p.world,
         );
+      if (p.camera) drawDesignerCamera(ui, at.world, p.camera);
       if (p.piece) drawDesignerPiece(ui, at.world, p.piece);
       const shipPanel = {
         title: nameText(p.shipName),

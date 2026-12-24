@@ -35,6 +35,7 @@ import {
   type PrefabMount,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
+import { outsidePlan, vesselPlan } from "./vessel-plan";
 
 /**
  * The shared core of the vessel designer (developer mode, #876) and the ship builder of the
@@ -413,6 +414,23 @@ function issuesOf(
       })
     )
       add("part.button", `${name} blocks a button on the wall`);
+  }
+  // Said first: what else is wrong out there helps nobody.
+  const plan = vesselPlan(doc);
+  for (const made of pieces) {
+    const kind = "mount" in made ? MOUNT_KIND[made.mount.attach] : "furniture";
+    if (kind === "side" || kind === "door") continue;
+    const rect =
+      "mount" in made
+        ? placeMount(made.mount, catalog.get(made.mount.component), [], doc)
+            .rect
+        : fixtureRect(made.fixture);
+    if (outsidePlan(plan, rect))
+      said.unshift({
+        code: "plan.outside",
+        text: `Outside your plan of ${plan.length} × ${plan.width} m`,
+        piece: idOf(made),
+      });
   }
   // Furniture that stays may now stand where the pilot or the sleeper needs the floor.
   const users: [PrefabMount | undefined, string][] = [

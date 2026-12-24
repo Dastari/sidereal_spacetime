@@ -13,10 +13,13 @@ import {
   createDesignerReview,
   createShipDesigner,
   createShipDesignerCanvas,
+  designerLayout,
   type DesignerPartGroup,
 } from "@sidereal/canvas-ui/vessel-designer";
 import {
+  prefabBounds,
   readShipPrefab,
+  volumeGeometry,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { SharedWorldStore } from "@sidereal/net";
@@ -30,8 +33,10 @@ import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import type { ShipsAtCounter } from "@sidereal/sim/ship-build-quote";
 import { orderCommands } from "@sidereal/sim/ship-order";
 import type { VesselPiece } from "@sidereal/sim/vessel-edit";
-import { createDeveloperFlight, type FlightKey } from "../developer/flight";
+import { vesselPlan } from "@sidereal/sim/vessel-plan";
+import type { FlightKey } from "../developer/flight";
 import { developerScene, vesselInputOf } from "../developer/scene";
+import { createBuilderCamera } from "./camera";
 import { createShipDesign, pieceHeight, type ShipDesign } from "./design";
 import { pieceUnder, planFrame } from "./plan-frame";
 import { counterPrices, type CounterPrices } from "./prices";
@@ -92,8 +97,6 @@ const KEYS: Readonly<Record<string, FlightKey>> = {
   ArrowLeft: "left",
   KeyD: "right",
   ArrowRight: "right",
-  KeyQ: "turnLeft",
-  KeyE: "turnRight",
   Equal: "nearer",
   Minus: "farther",
 };
@@ -167,7 +170,7 @@ export function openShipBuilder(
   firstShip: CounterShip,
 ) {
   const overlay = mountCanvasOverlay(
-    "Ship builder. Click a part and click where it should stand. R turns it, M moves, X swaps, Delete takes out, Escape puts away or leaves.",
+    "Ship builder. Click a part and click where it should stand. R turns it, M moves, X swaps, Delete takes out, Escape puts away or leaves. Q and E turn the ship, F shows all of it.",
     host.covered,
   );
   const { canvas } = overlay,
@@ -212,33 +215,31 @@ export function openShipBuilder(
   settle(first);
 
   // ---------------------------------------------------------------- camera
-  const outline = design.original.rooms.reduce(
-    ([x0, y0, x1, y1], { rect: r }) =>
+  const corners = ([x0, y0, x1, y1]: readonly [
+    number,
+    number,
+    number,
+    number,
+  ]) =>
+    (
       [
-        Math.min(x0, r[0]),
-        Math.min(y0, r[1]),
-        Math.max(x1, r[2]),
-        Math.max(y1, r[3]),
-      ] as const,
-    [Infinity, Infinity, -Infinity, -Infinity] as readonly [
-      number,
-      number,
-      number,
-      number,
-    ],
-  );
-  const middle = frame.toWorld([
-    (outline[0] + outline[2]) / 2,
-    (outline[1] + outline[3]) / 2,
-  ]);
-  const flight = createDeveloperFlight(
+        [x0, y0],
+        [x1, y0],
+        [x1, y1],
+        [x0, y1],
+      ] as const
+    ).map(frame.toWorld);
+  // The hull keeps its size in the first version, and so the camera its stage.
+  const camera = createBuilderCamera(
     {
-      ...{ x: middle[0], y: middle[1], z: ship.floorM },
-      // The bow to the left and towards the viewer, so that no wall hides much.
-      ...{ alpha: Math.PI - ship.heading + 0.45, beta: 0.62 },
-      halfExtent:
-        0.62 * Math.hypot(outline[2] - outline[0], outline[3] - outline[1]),
+      hull: corners(prefabBounds(design.original.volumes.map(volumeGeometry))),
+      plan: corners(vesselPlan(design.original).rect),
+      ...{ floorM: ship.floorM, topM: 2.5, heading: ship.heading },
     },
+    () => ({
+      ...{ width: ui.width, height: ui.height },
+      clear: designerLayout(ui.width, ui.height).world,
+    }),
     still,
   );
   /** A point of the page to the plan, at a height above the floor. */
@@ -416,6 +417,13 @@ export function openShipBuilder(
             changed();
           }
         : undefined,
+      camera: {
+        nearer: () => camera.zoom(0.75),
+        farther: () => camera.zoom(1 / 0.75),
+        turnLeft: () => camera.step(1),
+        turnRight: () => camera.step(-1),
+        whole: camera.whole,
+      },
       world: host.built()
         ? worldView(design, project, hovered, true)
         : undefined,
@@ -459,12 +467,16 @@ export function openShipBuilder(
     } else leave();
   };
   ui.frameRevision = () => {
-    const p = flight.pose;
+    const p = camera.pose;
     return `${p.x}:${p.y}:${p.halfExtent}:${p.alpha}:${p.beta}`;
   };
 
   // ---------------------------------------------------------------- input
-  const release = () => flight.held.clear();
+  let grabbing = false;
+  const release = () => {
+    camera.held.clear();
+    grabbing = false;
+  };
   const act = (id: string) =>
     piece()
       ?.actions.find((a) => a.id === id)
@@ -488,10 +500,25 @@ export function openShipBuilder(
     const key = KEYS[e.code];
     if (key) {
       e.preventDefault();
-      flight.held.add(key);
+      camera.held.add(key);
+      return;
+    }
+    if (e.code === "Space") {
+      e.preventDefault();
+      grabbing = true;
+      canvas.style.cursor = "grab";
       return;
     }
     if (e.repeat) return;
+    const look = {
+      KeyQ: () => camera.step(1),
+      KeyE: () => camera.step(-1),
+      ...{ KeyF: camera.whole, Home: camera.whole },
+    }[e.code];
+    if (look) {
+      e.preventDefault();
+      return look();
+    }
     const action = {
       ...{ KeyR: "turn", KeyM: "move", KeyX: "swap" },
       ...{ Delete: "out", Backspace: "out" },
@@ -502,7 +529,11 @@ export function openShipBuilder(
   };
   const keyUp = (e: KeyboardEvent) => {
     const key = KEYS[e.code];
-    if (key) flight.held.delete(key);
+    if (key) camera.held.delete(key);
+    if (e.code === "Space") {
+      grabbing = false;
+      canvas.style.cursor = "";
+    }
   };
   window.addEventListener("keydown", keyDown, true);
   window.addEventListener("keyup", keyUp, true);
@@ -529,10 +560,11 @@ export function openShipBuilder(
     canvas.focus();
     canvas.setPointerCapture(e.pointerId);
     press = {
-      ...{ id: e.pointerId, button: e.button, moved: false },
+      // With the space bar the hand only moves the view.
+      ...{ id: e.pointerId, button: e.button, moved: grabbing },
       ...{ x: e.clientX, y: e.clientY },
     };
-    if (design.held) carry(e);
+    if (design.held && !grabbing) carry(e);
   });
   canvas.addEventListener("pointermove", (e) => {
     if (press?.id === e.pointerId) {
@@ -542,13 +574,14 @@ export function openShipBuilder(
       )
         return;
       press.moved = true;
-      if (press.button === 0) {
+      // The left button, or the left and the right one together.
+      if (press.button === 0 || (e.buttons & 3) === 3) {
         const z = ship.floorM,
           from = renderer.freeCameraView.ground(press.x, press.y, z),
           to = renderer.freeCameraView.ground(e.clientX, e.clientY, z);
-        if (from && to) flight.drag(from, to);
+        if (from && to) camera.drag(from, to);
       } else
-        flight.turn(
+        camera.turn(
           (press.x - e.clientX) * 0.006,
           (press.y - e.clientY) * 0.004,
         );
@@ -556,6 +589,7 @@ export function openShipBuilder(
       press.y = e.clientY;
       return;
     }
+    if (grabbing) return;
     if (ui.pointerBlocked()) {
       canvas.style.cursor = "";
       return;
@@ -593,7 +627,7 @@ export function openShipBuilder(
       e.preventDefault();
       if (ui.pointerBlocked()) return;
       const lines = e.deltaMode === 1 ? 20 : e.deltaMode === 2 ? 400 : 1;
-      flight.zoom(
+      camera.zoom(
         Math.exp(Math.max(-300, Math.min(300, e.deltaY * lines)) * 0.0016),
         renderer.freeCameraView.ground(e.clientX, e.clientY, ship.floorM),
       );
@@ -630,7 +664,7 @@ export function openShipBuilder(
     )
       void readAgain();
   }, 100);
-  renderer.setFreeCamera((seconds) => flight.step(seconds));
+  renderer.setFreeCamera((seconds) => camera.next(seconds));
   ui.invalidate();
 
   const place = () => ({
@@ -663,10 +697,10 @@ export function openShipBuilder(
             },
           ],
         } as unknown as Parameters<typeof developerScene>[2],
-        { built: host.built(), rooms: true, at: flight.pose },
+        { built: host.built(), rooms: true, at: camera.pose },
       ),
     /** For tests and reviews. */
-    state: () => ({ design, answer, pose: { ...flight.pose } }),
+    state: () => ({ design, answer, pose: { ...camera.pose } }),
   };
 }
 export type ShipBuilder = ReturnType<typeof openShipBuilder>;
