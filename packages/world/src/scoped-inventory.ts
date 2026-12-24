@@ -345,7 +345,6 @@ export type CargoTransferResult =
 export function transferScopedCargo(
   repo: CargoRepository,
   request: ScopedTransferRequest,
-  options?: { bypassStationSourcePolicy?: boolean },
 ): CargoTransferResult {
   const access = resolveCargoAccess(repo);
   if ("ok" in access) return access;
@@ -399,10 +398,7 @@ export function transferScopedCargo(
   }
   if (repo.stationContainerTransferCheck && visit) {
     const sourceRoot = rootRows.get(sourceRootId);
-    if (
-      sourceRoot?.scope?.kind === "instance" &&
-      !options?.bypassStationSourcePolicy
-    ) {
+    if (sourceRoot?.scope?.kind === "instance") {
       const check = repo.stationContainerTransferCheck({
         containerId: sourceRootId,
         intent: "take",

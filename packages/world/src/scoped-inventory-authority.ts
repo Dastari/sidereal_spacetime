@@ -741,22 +741,6 @@ function buildCargoRepo(
   };
 }
 export function moveScopedCargo(ctx: Context, request: ScopedTransferRequest) {
-  executeScopedCargoTransfer(ctx, request);
-}
-/** Internal helper shared by `moveScopedCargo` and atomic `purchaseStationItem` (#246). */
-export function executeAuthorizedStationPurchaseTransfer(
-  ctx: Context,
-  request: ScopedTransferRequest,
-) {
-  return executeScopedCargoTransfer(ctx, request, {
-    bypassStationSourcePolicy: true,
-  });
-}
-function executeScopedCargoTransfer(
-  ctx: Context,
-  request: ScopedTransferRequest,
-  options?: { bypassStationSourcePolicy?: boolean },
-) {
   const reader = readCargo(ctx, ctx.timestamp.microsSinceUnixEpoch);
   const mover = activeCharacterFor(ctx.db, ctx.sender)?.id;
   const repo = buildCargoRepo(ctx, reader, mover, request.operationId);
@@ -786,7 +770,7 @@ function executeScopedCargoTransfer(
   // A line that fills or empties these crates counts up to now first.
   beforeCrateChange(ctx, affectedRoots);
   const racks = rackContents(ctx, affectedRoots);
-  const result = transferScopedCargo(repo, request, options);
+  const result = transferScopedCargo(repo, request);
   if (!result.ok) fail(result.error.code + ": " + result.error.message);
   // Throws propagate through the enclosing transaction, including its receipt.
   if (!result.replay) {
@@ -804,7 +788,6 @@ function executeScopedCargoTransfer(
       settleWornHealth(ctx, mover);
     }
   }
-  return result;
 }
 /** Atomic direct equip/swap from a reachable ship cargo container into an equipment slot. */
 export function equipScopedCargoItem(
