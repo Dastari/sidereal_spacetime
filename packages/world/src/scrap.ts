@@ -139,6 +139,31 @@ export function noteHullRepair(
   return false;
 }
 
+/**
+ * Record patch kits spent repairing a damaged ship mount (`mount:<id>`). When
+ * cumulative paid kits hold strictly more material (units and value) than the
+ * scrap shed by that mount (`pieceShed`), call `forgetShed` so it may shed
+ * again if destroyed later; otherwise retain the shed record (#422).
+ */
+export function noteMountRepair(
+  ctx: Pick<Context, "db">,
+  shipId: string,
+  piece: string,
+  kitsSpent: number,
+): boolean {
+  if (!ctx.db.shipPieceShed || kitsSpent <= 0) return false;
+  const key = keyOf(shipId, piece);
+  const row = ctx.db.shipPieceShed.key.find(key);
+  if (!row) return false;
+  const totalKits = (row.kitsSpent ?? 0) + kitsSpent;
+  if (kitsCoverScrap(totalKits, pieceShed(ctx.db, shipId, piece))) {
+    forgetShed(ctx.db, shipId, piece);
+    return true;
+  }
+  ctx.db.shipPieceShed.key.update({ ...row, kitsSpent: totalKits });
+  return false;
+}
+
 /** From a place in the ship straight out of its hull, and a little further. */
 export function outsideHull(
   { hull, radiusM }: Pick<EvaShipModel, "hull" | "radiusM">,
