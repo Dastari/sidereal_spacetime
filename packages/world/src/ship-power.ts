@@ -63,6 +63,7 @@ import {
   saveFigures,
   settleCharge,
   withFigures,
+  tanksOf,
 } from "./ship-running";
 import { shipMotionsIn, type ShipMotionRow } from "./ship-motion";
 import { systemsWithShips } from "./star-system";
@@ -200,13 +201,16 @@ function reconcile(
       { mountId: d.id, energyJ, policy },
     );
   }
+  const fuel = new Map(
+    tanksOf(ctx.db, shipId).map((tank) => [tank.id, tank.remainingL]),
+  );
   let spareJ = 0,
     spareL = 0;
   for (const row of old)
     if (!seen.has(row.id)) {
       change();
       spareJ += row.energyJ;
-      spareL += ctx.db.shipPropellant.id.find(row.id)?.remainingL ?? 0;
+      spareL += fuel.get(row.id) ?? 0;
       retire(ctx, row);
     }
   if (policy === "refit") pourOver(ctx, shipId, devices, spareJ, spareL);
@@ -232,7 +236,7 @@ function pourOver(
     energyJ -= more;
     ctx.db.shipPowerDevice.id.update({ ...row, energyJ: row.energyJ + more });
   }
-  for (const tank of [...ctx.db.shipPropellant.by_ship.filter(shipId)]) {
+  for (const tank of tanksOf(ctx.db, shipId)) {
     const more = Math.min(fuelL, tank.capacityL - tank.remainingL);
     if (!(more > 0)) continue;
     fuelL -= more;

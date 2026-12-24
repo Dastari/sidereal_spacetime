@@ -238,7 +238,12 @@ export interface MapBodyArchiveHooks {
   ) => void;
   restoreBody?: (id: string) =>
     | {
-        body: { authoredKey: string; massKg: number; charted: boolean };
+        body: {
+          authoredKey: string;
+          name: string;
+          massKg: number;
+          charted: boolean;
+        };
         motion: {
           vx: number;
           vy: number;
@@ -361,7 +366,8 @@ export function putSystemMap(
       db.worldDrift.id.delete(b.id);
       db.systemBody.id.update({
         ...row,
-        name: b.name,
+        // Only a name of its own is kept; the known planets have theirs from the content.
+        name: b.name === mapBodyName(b.id, row.authoredKey) ? "" : b.name,
         height: b.height,
         radius: b.radius,
         appearance: b.appearance ?? row.appearance,
@@ -377,7 +383,7 @@ export function putSystemMap(
       ...{ id: b.id, systemId: doc.id, kind: b.kind },
       charted: kept?.body.charted ?? true,
       authoredKey: kept?.body.authoredKey ?? b.name,
-      name: b.name,
+      name: kept?.body.name ?? b.name,
       ...{ appearance: b.appearance, seed: b.seed ?? 1 },
       ...{ radius: b.radius, height: b.height },
       massKg: kept?.body.massKg ?? 0,

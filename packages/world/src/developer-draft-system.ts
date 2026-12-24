@@ -177,6 +177,7 @@ export function mapBefore(w: Work, operationId: string) {
     return {
       body: {
         authoredKey: String(body.authoredKey),
+        name: String(body.name ?? ""),
         massKg: Number(body.massKg),
         charted: Boolean(body.charted),
       },
