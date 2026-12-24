@@ -11,6 +11,7 @@
     "./vessel-plan": "./src/vessel-plan.ts",
     "./ship-build-check": "./src/ship-build-check.ts",
     "./ship-build-contents": "./src/ship-build-contents.ts",
+    "./ship-build-queue": "./src/ship-build-queue.ts",
     "./ship-build-quote": "./src/ship-build-quote.ts",
     "./ship-order": "./src/ship-order.ts",
     "./vessel-draft": "./src/vessel-draft.ts",

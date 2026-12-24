@@ -1,0 +1,936 @@
+/**
+ * Server-authoritative drone build queue for player ship edits (#986).
+ *
+ * Rules (wiki "Players Build Their Own Ships", sections "5. Material, price and time" & "Drones build it"):
+ * - Server switch (`ship_build_policy`): "instant" (default: first version for credits) or "queue".
+ * - All required material must be present across hold, crates aboard, player inventory, and
+ *   station storage (while docked), and is set aside in one atomic step before the queue starts.
+ * - Progress is derived from timestamps; `ship_build_wake` fires once per finished piece so there
+ *   is one database write per finished piece, continuing offline and surviving server restarts.
+ * - Station dock lends 4 small drones; away from a station the ship needs its own powered drone bay.
+ * - Stopping returns 100% of all unbuilt reserved materials/parts.
+ */
+import { ScheduleAt } from "spacetimedb";
+import {
+  SenderError,
+  type Infer,
+  type InferSchema,
+  type ReducerCtx,
+  type ViewCtx,
+} from "spacetimedb/server";
+import type world from "./index";
+import type { Bill } from "@sidereal/content/industry-core";
+import { inventoryDefinition } from "@sidereal/content/inventory";
+import {
+  addBill,
+  SHIP_MATERIALS_REVISION,
+} from "@sidereal/content/ship-materials";
+import { shipPart } from "@sidereal/content/ship-part-items";
+import { shipLeftovers } from "@sidereal/sim/ship-build-contents";
+import {
+  BUILD_DRONE_SPECS,
+  buildOrderMaterials,
+  buildQueueSteps,
+  STATION_BUILD_DRONES,
+  type BuildDroneTier,
+  type BuildQueueStep,
+  type ShipBuildMode,
+} from "@sidereal/sim/ship-build-queue";
+import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
+import { shipOrder } from "@sidereal/sim/ship-order";
+import { editVessel, PLAYER_PROFILE } from "@sidereal/sim/vessel-edit";
+import { activeCharacterFor } from "./active-character";
+import { connectedActor } from "./cargo-containers";
+import { markShipFlightDirty } from "./construction-flight-dirty";
+import { commitPin, itemDefinitions } from "./item-definitions";
+import {
+  contentsOf,
+  designAfter,
+  matchStorage,
+  moveStorage,
+  nextRevision,
+  readOrder,
+  rebuild,
+  settleGuns,
+  settleStorage,
+  shipInBerth,
+} from "./ship-build";
+import type {
+  ownShipBuildQueueProjection,
+  shipBuildWake,
+} from "./ship-build-tables";
+import { shipBuildId } from "./ship-feature-qualification";
+import {
+  archiveJson,
+  priorOperation,
+  requireShipOperator,
+} from "./ship-operator";
+import { devicesOf } from "./ship-running";
+import { berthClaimOf } from "./station-berths";
+import { freightRow, keepFreight, takeFreight } from "./station-freight";
+import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
+import { requireOpen, servedAt } from "./station-shops";
+
+type Context = ReducerCtx<InferSchema<typeof world>>;
+type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
+type Db = Context["db"];
+type Actor = ReturnType<typeof connectedActor>;
+type WakeRow = Infer<typeof shipBuildWake.rowType>;
+type QueueViewRow = Infer<typeof ownShipBuildQueueProjection>;
+
+export const SHIP_BUILD_POLICY_ID = "global";
+const COMMON = "common";
+const RETRY_NO_POWER_MICROS = 15_000_000n;
+const WAKE_APART_MICROS = 50_000n;
+
+function fail(message: string): never {
+  throw new SenderError(message);
+}
+
+/** Active server build mode: defaults to "instant" (first version) until switched to "queue". */
+export function shipBuildMode(db: Pick<Db, "shipBuildPolicy">): ShipBuildMode {
+  return db.shipBuildPolicy?.id.find(SHIP_BUILD_POLICY_ID)?.mode === "queue"
+    ? "queue"
+    : "instant";
+}
+
+export function operatorSetShipBuildMode(
+  ctx: Context,
+  args: { operationId: string; mode: string },
+) {
+  requireShipOperator(ctx);
+  if (args.mode !== "instant" && args.mode !== "queue")
+    fail('Ship build mode must be "instant" or "queue"');
+  const request = JSON.stringify({ mode: args.mode });
+  if (
+    priorOperation(
+      ctx.db,
+      ctx.sender,
+      args.operationId,
+      "ship-build-mode",
+      request,
+    )
+  )
+    return;
+  const prior = ctx.db.shipBuildPolicy.id.find(SHIP_BUILD_POLICY_ID);
+  const row = {
+    id: SHIP_BUILD_POLICY_ID,
+    mode: args.mode,
+    revision: (prior?.revision ?? 0n) + 1n,
+    operationId: args.operationId,
+    updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+  };
+  if (prior) ctx.db.shipBuildPolicy.id.update(row);
+  else ctx.db.shipBuildPolicy.insert(row);
+  ctx.db.shipOperatorOperation.insert({
+    operationId: args.operationId,
+    principal: ctx.sender,
+    kind: "ship-build-mode",
+    request,
+    summaryJson: archiveJson({
+      mode: args.mode,
+      previous: prior?.mode ?? "instant",
+      revision: row.revision,
+    }),
+    createdMicros: ctx.timestamp.microsSinceUnixEpoch,
+  });
+}
+
+// ------------------------------------------------------------------ scheduling
+
+function scheduleQueueWake(ctx: Context, shipId: string, at: bigint) {
+  const old = ctx.db.shipBuildWake.shipId.find(shipId);
+  if (old) ctx.db.shipBuildWake.scheduledId.delete(old.scheduledId);
+  const others = [...ctx.db.shipBuildWake.iter()]
+    .map(({ scheduledAt }) =>
+      scheduledAt.tag === "Time" ? scheduledAt.value.microsSinceUnixEpoch : 0n,
+    )
+    .sort((a, b) => (a < b ? -1 : 1));
+  let target = at;
+  for (const other of others)
+    if (
+      target < other + WAKE_APART_MICROS &&
+      other < target + WAKE_APART_MICROS
+    )
+      target = other + WAKE_APART_MICROS;
+  ctx.db.shipBuildWake.insert({
+    scheduledId: 0n,
+    scheduledAt: ScheduleAt.time(target),
+    shipId,
+  });
+}
+
+function clearQueueWake(db: Db, shipId: string) {
+  const old = db.shipBuildWake.shipId.find(shipId);
+  if (old) db.shipBuildWake.scheduledId.delete(old.scheduledId);
+}
+
+// ------------------------------------------------------------------ drones & power
+
+interface DroneBayState {
+  bay?: { activeKw?: number; drones?: readonly unknown[] };
+}
+
+/** Counts loaded drones in enabled, powered drone bays aboard a ship away from a station. */
+function shipBayDrones(
+  ctx: Context,
+  shipId: string,
+): { tier: BuildDroneTier; count: number; problem?: string } {
+  const bays = [...ctx.db.shipRepairBay.by_ship.filter(shipId)];
+  if (!bays.length)
+    return {
+      tier: "small",
+      count: 0,
+      problem: "Dock at a station or install a drone bay to build here",
+    };
+  let enabledBays = 0;
+  let loadedDrones = 0;
+  let activeKw = 0;
+  for (const row of bays) {
+    if (!row.enabled) continue;
+    const dev = ctx.db.shipPowerDevice.id.find(row.deviceId);
+    if (!dev || !dev.definition.includes("/drone-bay.")) continue;
+    enabledBays++;
+    const state = JSON.parse(row.stateJson) as DroneBayState;
+    const count = state.bay?.drones?.length ?? 0;
+    loadedDrones += count;
+    if (count > 0) activeKw += state.bay?.activeKw ?? 25;
+  }
+  if (!enabledBays)
+    return {
+      tier: "small",
+      count: 0,
+      problem: "Turn on a drone bay to build away from a station",
+    };
+  if (loadedDrones <= 0)
+    return {
+      tier: "small",
+      count: 0,
+      problem: "Load drones into your drone bay first",
+    };
+  // Check ship power: reject if ship power level reports brownout/no core power or power state is depleted.
+  const powerLevel = ctx.db.shipPowerLevel.shipId.find(shipId);
+  if (powerLevel && (powerLevel.brownout || !powerLevel.corePowered))
+    return { tier: "small", count: 0, problem: "Drone bay has no power" };
+  const powerState = ctx.db.shipPowerState.shipId.find(shipId);
+  if (
+    powerState &&
+    (powerState.brownout ||
+      !powerState.corePowered ||
+      (powerState.demandW > powerState.generationW && powerState.energyJ <= 0))
+  )
+    return { tier: "small", count: 0, problem: "Drone bay has no power" };
+  const devices = devicesOf(ctx.db, shipId);
+  const hasPowerSupply = devices.some((d) => {
+    const sw = ctx.db.shipDeviceSwitch.deviceId.find(d.id);
+    if (sw && !sw.enabled) return false;
+    return (
+      d.definition.includes("/reactor.") ||
+      d.definition.includes("/aux-generator.") ||
+      d.definition.includes("/solar-array.") ||
+      d.energyJ > 0
+    );
+  });
+  if (!hasPowerSupply && activeKw > 0)
+    return { tier: "small", count: 0, problem: "Drone bay has no power" };
+  return { tier: "small", count: loadedDrones };
+}
+
+// ------------------------------------------------------------------ material sources
+
+/** All grid containers owned by this ship (hold sockets + crates aboard) and personal inventory. */
+function sourceContainers(
+  db: Db,
+  actorId: string,
+  shipId: string,
+): { id: string; isShip: boolean }[] {
+  const seen = new Set<string>();
+  const out: { id: string; isShip: boolean }[] = [];
+  const push = (id: string, isShip: boolean) => {
+    if (seen.has(id)) return;
+    const c = db.inventoryContainer.id.find(id);
+    if (!c || c.kind !== "grid") return;
+    seen.add(id);
+    out.push({ id, isShip });
+  };
+  // 1. Ship hold / socket storage
+  for (const b of db.instanceInventoryBinding.by_instance.filter(shipId))
+    push(b.containerId, true);
+  // 2. Crates aboard the ship
+  for (const crate of db.shipCargoContainer.by_ship.filter(shipId))
+    push(crate.id, true);
+  // 3. Player's personal inventory (pockets + equipped bags)
+  for (const c of db.inventoryContainer.by_character.filter(actorId))
+    push(c.id, false);
+  return out;
+}
+
+function availableMaterials(
+  ctx: Context,
+  actorId: string,
+  shipId: string,
+  stationId: string,
+): Map<string, number> {
+  const counts = new Map<string, number>();
+  const add = (id: string, qty: number) => {
+    if (qty > 0) counts.set(id, (counts.get(id) ?? 0) + qty);
+  };
+  // Station storage counts while docked.
+  if (stationId) {
+    for (const row of ctx.db.stationFreight.by_character.filter(actorId)) {
+      if (row.stationId === stationId && row.quality === COMMON)
+        add(row.definitionId, row.quantity);
+    }
+  }
+  for (const { id } of sourceContainers(ctx.db, actorId, shipId)) {
+    for (const item of ctx.db.inventoryItem.by_container.filter(id)) {
+      if (item.equipmentSlot) continue;
+      if ([...ctx.db.inventoryContainer.by_parent_item.filter(item.id)].length)
+        continue;
+      add(item.definitionId, item.quantity ?? 1);
+    }
+  }
+  return counts;
+}
+
+function bumpShipContainerRevision(ctx: Context, containerId: string) {
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const scope = ctx.db.inventoryContainerScope.containerId.find(containerId);
+  const cargo = ctx.db.shipCargoContainer.id.find(containerId);
+  const nextRev =
+    (scope && cargo
+      ? scope.revision > cargo.revision
+        ? scope.revision
+        : cargo.revision
+      : (scope?.revision ?? cargo?.revision ?? 0n)) + 1n;
+  if (cargo) {
+    ctx.db.shipCargoContainer.id.update({
+      ...cargo,
+      revision: nextRev,
+      updatedMicros: now,
+    });
+  }
+  if (scope) {
+    ctx.db.inventoryContainerScope.containerId.update({
+      ...scope,
+      revision: nextRev,
+    });
+  }
+}
+
+function findGridSlot(
+  width: number,
+  height: number,
+  existing: readonly {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+  }[],
+  itemW: number,
+  itemH: number,
+): { x: number; y: number; rotated: boolean } | null {
+  const occupied = new Uint8Array(width * height);
+  for (const box of existing) {
+    for (let dy = 0; dy < box.h; dy++) {
+      for (let dx = 0; dx < box.w; dx++) {
+        const gx = box.x + dx;
+        const gy = box.y + dy;
+        if (gx >= 0 && gx < width && gy >= 0 && gy < height)
+          occupied[gy * width + gx] = 1;
+      }
+    }
+  }
+  const orientations: [number, number, boolean][] =
+    itemW === itemH
+      ? [[itemW, itemH, false]]
+      : [
+          [itemW, itemH, false],
+          [itemH, itemW, true],
+        ];
+  for (const [w, h, rotated] of orientations) {
+    for (let y = 0; y <= height - h; y++) {
+      for (let x = 0; x <= width - w; x++) {
+        let free = true;
+        for (let dy = 0; dy < h && free; dy++) {
+          for (let dx = 0; dx < w; dx++) {
+            if (occupied[(y + dy) * width + (x + dx)]) {
+              free = false;
+              break;
+            }
+          }
+        }
+        if (free) return { x, y, rotated };
+      }
+    }
+  }
+  return null;
+}
+
+/** Atomically deducts `bill` from station freight (when docked), ship hold, crates, and inventory. */
+function reserveMaterialBill(
+  ctx: Context,
+  actor: Actor,
+  shipId: string,
+  stationId: string,
+  bill: Readonly<Bill>,
+) {
+  const containers = sourceContainers(ctx.db, actor.id, shipId);
+  const touchedShip = new Set<string>();
+  let touchedPersonal = false;
+
+  for (const [definitionId, needed] of Object.entries(bill)) {
+    let left = needed;
+    if (left <= 0) continue;
+    // 1. Station storage while docked
+    if (stationId) {
+      const f = freightRow(ctx, actor.id, stationId, definitionId, COMMON);
+      if (f && f.quantity > 0) {
+        const take = Math.min(left, f.quantity);
+        takeFreight(ctx, f, take);
+        left -= take;
+      }
+    }
+    // 2. Ship hold, crates aboard, personal inventory
+    for (const { id: containerId, isShip } of containers) {
+      if (left <= 0) break;
+      const items = [...ctx.db.inventoryItem.by_container.filter(containerId)]
+        .filter(
+          (i) =>
+            i.definitionId === definitionId &&
+            !i.equipmentSlot &&
+            ![...ctx.db.inventoryContainer.by_parent_item.filter(i.id)].length,
+        )
+        .sort((a, b) => (a.id < b.id ? -1 : 1));
+      for (const item of items) {
+        if (left <= 0) break;
+        const have = item.quantity ?? 1;
+        const take = Math.min(left, have);
+        if (take < have) {
+          ctx.db.inventoryItem.id.update({ ...item, quantity: have - take });
+        } else {
+          ctx.db.inventoryItem.id.delete(item.id);
+          ctx.db.inventoryItemMembership.itemId.delete(item.id);
+          ctx.db.inventoryItemPin.itemId.delete(item.id);
+        }
+        left -= take;
+        if (isShip) touchedShip.add(containerId);
+        else touchedPersonal = true;
+      }
+    }
+    if (left > 0) fail(`Missing material: ${definitionId}`);
+  }
+
+  for (const cid of touchedShip) bumpShipContainerRevision(ctx, cid);
+  if (touchedShip.size) markShipFlightDirty(ctx, shipId);
+  if (touchedPersonal) {
+    const st = ctx.db.inventoryState.characterId.find(actor.id);
+    if (st)
+      ctx.db.inventoryState.characterId.update({
+        ...st,
+        revision: st.revision + 1n,
+      });
+  }
+}
+
+/** Returns materials/parts to station Freight exchange (when docked) or ship hold/crates/inventory. */
+function returnMaterials(
+  ctx: Context,
+  actor: Actor,
+  shipId: string,
+  stationId: string,
+  bill: Readonly<Bill>,
+) {
+  if (stationId) {
+    for (const [definitionId, quantity] of Object.entries(bill)) {
+      if (quantity > 0)
+        keepFreight(
+          ctx,
+          actor,
+          stationId,
+          definitionId,
+          COMMON,
+          quantity,
+          Infinity,
+        );
+    }
+    return;
+  }
+  // Away from a station: place into ship crates/hold or personal inventory (never lose material).
+  const defs = itemDefinitions(ctx);
+  const containers = sourceContainers(ctx.db, actor.id, shipId);
+  const touchedShip = new Set<string>();
+  let touchedPersonal = false;
+
+  for (const [definitionId, total] of Object.entries(bill)) {
+    let left = total;
+    if (left <= 0) continue;
+    const def = defs.preview(definitionId);
+    const maxStack = def.maxStack ?? 1;
+    // Stack onto existing stacks first.
+    for (const { id: containerId, isShip } of containers) {
+      if (left <= 0) break;
+      for (const item of ctx.db.inventoryItem.by_container.filter(
+        containerId,
+      )) {
+        if (left <= 0) break;
+        const have = item.quantity ?? 1;
+        if (
+          item.definitionId !== definitionId ||
+          item.equipmentSlot ||
+          have >= maxStack
+        )
+          continue;
+        const add = Math.min(left, maxStack - have);
+        ctx.db.inventoryItem.id.update({ ...item, quantity: have + add });
+        left -= add;
+        if (isShip) touchedShip.add(containerId);
+        else touchedPersonal = true;
+      }
+    }
+    // Place remaining units as new stacks in available grid slots.
+    for (const { id: containerId, isShip } of containers) {
+      if (left <= 0) break;
+      const c = ctx.db.inventoryContainer.id.find(containerId)!;
+      while (left > 0) {
+        const units = Math.min(left, maxStack);
+        const existing = [
+          ...ctx.db.inventoryItem.by_container.filter(containerId),
+        ].map((i) => {
+          const d = defs.find(i);
+          const w = d ? (i.rotated ? d.height : d.width) : 1;
+          const h = d ? (i.rotated ? d.width : d.height) : 1;
+          return { x: i.x, y: i.y, w, h };
+        });
+        const slot = findGridSlot(
+          c.width,
+          c.height,
+          existing,
+          def.width,
+          def.height,
+        );
+        if (!slot) break;
+        const itemId = ctx.newUuidV4().toString();
+        defs.stage(itemId, definitionId);
+        ctx.db.inventoryItem.insert({
+          id: itemId,
+          characterId: isShip ? "" : actor.id,
+          definitionId,
+          containerId,
+          equipmentSlot: "",
+          x: slot.x,
+          y: slot.y,
+          rotated: slot.rotated,
+          quantity: units,
+        });
+        const scope =
+          ctx.db.inventoryContainerScope.containerId.find(containerId);
+        if (scope) {
+          ctx.db.inventoryItemMembership.insert({
+            itemId,
+            containerId,
+            rootContainerId: scope.rootContainerId,
+            rootCharacterId: scope.rootCharacterId,
+            revision: 1n,
+          });
+        }
+        commitPin(ctx, defs, itemId, "created");
+        left -= units;
+        if (isShip) touchedShip.add(containerId);
+        else touchedPersonal = true;
+      }
+    }
+    // If every container on the ship is completely full, keep any overflow in the first ship
+    // container stacked cleanly so cancel never destroys material.
+    if (left > 0 && containers.length > 0) {
+      const { id: containerId, isShip } = containers[0]!;
+      const itemId = ctx.newUuidV4().toString();
+      defs.stage(itemId, definitionId);
+      ctx.db.inventoryItem.insert({
+        id: itemId,
+        characterId: isShip ? "" : actor.id,
+        definitionId,
+        containerId,
+        equipmentSlot: "",
+        x: 0,
+        y: 0,
+        rotated: false,
+        quantity: left,
+      });
+      const scope =
+        ctx.db.inventoryContainerScope.containerId.find(containerId);
+      if (scope) {
+        ctx.db.inventoryItemMembership.insert({
+          itemId,
+          containerId,
+          rootContainerId: scope.rootContainerId,
+          rootCharacterId: scope.rootCharacterId,
+          revision: 1n,
+        });
+      }
+      commitPin(ctx, defs, itemId, "created");
+      if (isShip) touchedShip.add(containerId);
+      else touchedPersonal = true;
+    }
+  }
+
+  for (const cid of touchedShip) bumpShipContainerRevision(ctx, cid);
+  if (touchedShip.size) markShipFlightDirty(ctx, shipId);
+  if (touchedPersonal) {
+    const st = ctx.db.inventoryState.characterId.find(actor.id);
+    if (st)
+      ctx.db.inventoryState.characterId.update({
+        ...st,
+        revision: st.revision + 1n,
+      });
+  }
+}
+
+// ------------------------------------------------------------------ reducers
+
+export interface StartShipBuildQueueArgs {
+  shipId: string;
+  expectedInstanceRevision: bigint;
+  commandsJson: string;
+  operationId: string;
+}
+
+export function startShipBuildQueue(
+  ctx: Context,
+  args: StartShipBuildQueueArgs,
+) {
+  const { db } = ctx;
+  if (shipBuildMode(db) !== "queue")
+    fail("Drone build queue is not enabled on this server");
+  const actor = connectedActor(ctx);
+  const { shipId } = args;
+  const request = JSON.stringify([
+    shipId,
+    args.expectedInstanceRevision.toString(),
+    args.commandsJson,
+  ]);
+  const operationId = `ship-build-queue:${args.operationId}`;
+  const claim = berthClaimOf(db, shipId);
+  const dockedStationId = claim?.phase === "docked" ? claim.stationId : "";
+  const receipt = checkStationReceipt(ctx, actor.id, operationId, request);
+  if (receipt.replay) return;
+
+  if (db.shipBuildQueue.shipId.find(shipId))
+    fail("A build queue is already running on this ship");
+
+  let droneTier: BuildDroneTier;
+  let droneCount: number;
+  if (dockedStationId) {
+    // At a station: must be served at the open Ship Hall counter; dock lends 4 small drones.
+    const { place, shop } = servedAt(ctx, actor, SHIP_BUILD_SHOP_ID);
+    requireOpen(ctx, place, shop);
+    if (place.stationId !== dockedStationId)
+      fail("Your ship has to lie at a berth of this station");
+    droneTier = STATION_BUILD_DRONES.tier;
+    droneCount = STATION_BUILD_DRONES.count;
+  } else {
+    // Away from a station: ship needs its own powered drone bay with loaded drones.
+    const bay = shipBayDrones(ctx, shipId);
+    if (bay.problem) fail(bay.problem);
+    droneTier = bay.tier;
+    droneCount = bay.count;
+  }
+
+  const berthed = shipInBerth(ctx, actor, dockedStationId, shipId, {
+    requireStation: !!dockedStationId,
+  });
+  const { design, catalog, instance } = berthed;
+  if (instance.revision !== args.expectedInstanceRevision)
+    fail("Your ship has changed since. Open it again");
+
+  const plannedRev = nextRevision(instance, request);
+  const commands = readOrder(args.commandsJson, plannedRev);
+  const after = designAfter(berthed, commands);
+  const order = shipOrder(design, after, catalog);
+  if (!order.goesIn.length && !order.comesOut.length && !order.moves.length)
+    fail("Nothing would change");
+  // Check storage compatibility up front before taking any materials.
+  matchStorage(ctx, berthed, after);
+
+  const available = availableMaterials(ctx, actor.id, shipId, dockedStationId);
+  const { required, missing } = buildOrderMaterials(
+    order,
+    catalog,
+    (id) => available.get(id) ?? 0,
+  );
+  if (missing.length) {
+    const first = missing[0]!;
+    const name = (() => {
+      try {
+        return inventoryDefinition(first.definitionId).name;
+      } catch {
+        return first.definitionId;
+      }
+    })();
+    fail(`Missing material: ${name} (${first.quantity} needed)`);
+  }
+
+  const drone = BUILD_DRONE_SPECS[droneTier];
+  const steps = buildQueueSteps(
+    design,
+    after,
+    commands,
+    catalog,
+    drone,
+    droneCount,
+    required,
+  );
+  if (!steps.length) fail("Nothing would change");
+
+  // Atomically reserve all required materials in one step.
+  reserveMaterialBill(ctx, actor, shipId, dockedStationId, required);
+
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const firstEnd = now + BigInt(steps[0]!.durationMicros);
+  db.shipBuildQueue.insert({
+    shipId,
+    characterId: actor.id,
+    stationId: dockedStationId,
+    operationId,
+    droneTier,
+    droneCount,
+    targetDocumentJson: JSON.stringify(after),
+    stepsJson: JSON.stringify(steps),
+    currentStep: 0,
+    stepStartedMicros: now,
+    stepFinishesMicros: firstEnd,
+    workSecondsUsed: 0,
+    reservedJson: JSON.stringify(required),
+    spentJson: JSON.stringify({}),
+    status: "active",
+    statusReason: "",
+    materialsRevision: SHIP_MATERIALS_REVISION,
+    createdMicros: now,
+    revision: 1n,
+  });
+  scheduleQueueWake(ctx, shipId, firstEnd);
+  writeStationReceipt(ctx, {
+    id: receipt.id,
+    actorId: actor.id,
+    stationId: dockedStationId || "field",
+    operationId,
+    kind: "ship-build-queue-start",
+    request,
+    targetId: shipId,
+    creditsDelta: 0n,
+    resultingRevision: instance.revision,
+  });
+}
+
+/** Scheduled reducer: executes ONE finished piece per wake, continuing offline and across restarts. */
+export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
+  const { db } = ctx;
+  const { shipId } = args.wake;
+  const queue = db.shipBuildQueue.shipId.find(shipId);
+  if (!queue) return;
+
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  if (now < queue.stepFinishesMicros) {
+    scheduleQueueWake(ctx, shipId, queue.stepFinishesMicros);
+    return;
+  }
+
+  const actor = db.character.id.find(queue.characterId);
+  if (!actor) {
+    clearQueueWake(db, shipId);
+    db.shipBuildQueue.shipId.delete(shipId);
+    return;
+  }
+
+  // Away from a station: verify drone bay still has power before completing this piece.
+  if (!queue.stationId) {
+    const bay = shipBayDrones(ctx, shipId);
+    if (bay.problem) {
+      db.shipBuildQueue.shipId.update({
+        ...queue,
+        status: "paused_no_power",
+        statusReason: bay.problem,
+        revision: queue.revision + 1n,
+      });
+      scheduleQueueWake(ctx, shipId, now + RETRY_NO_POWER_MICROS);
+      return;
+    }
+  }
+
+  const steps = JSON.parse(queue.stepsJson) as BuildQueueStep[];
+  const step = steps[queue.currentStep];
+  if (!step) {
+    clearQueueWake(db, shipId);
+    db.shipBuildQueue.shipId.delete(shipId);
+    return;
+  }
+
+  // Apply this single finished step onto the live ship (one write for this finished piece).
+  const berthed = shipInBerth(ctx, actor, queue.stationId, shipId, {
+    requireStation: !!queue.stationId,
+  });
+  const { design, catalog, instance } = berthed;
+  const edit = editVessel(design, step.commands, {
+    catalog,
+    profile: PLAYER_PROFILE,
+  });
+  if (!edit.ok) {
+    // Unexpected mid-queue conflict: pause cleanly rather than losing materials.
+    db.shipBuildQueue.shipId.update({
+      ...queue,
+      status: "paused_no_power",
+      statusReason: edit.problems[0]?.text ?? "Build paused",
+      revision: queue.revision + 1n,
+    });
+    clearQueueWake(db, shipId);
+    return;
+  }
+  const after = edit.document;
+  const order = shipOrder(design, after, catalog);
+  const { rounds } = shipLeftovers(
+    order,
+    after,
+    catalog,
+    contentsOf(ctx, shipId),
+  );
+  const storage = matchStorage(ctx, berthed, after);
+  const revision = nextRevision(
+    instance,
+    `${queue.operationId}:step:${queue.currentStep}`,
+  );
+
+  moveStorage(ctx, berthed, storage);
+  const built = rebuild(ctx, actor, berthed, after, revision);
+  settleStorage(ctx, berthed, storage);
+  settleGuns(ctx, shipId, order, catalog);
+
+  // Return any removed parts, material, and magazine rounds from this step.
+  const back: Bill = { ...step.backBill };
+  addBill(back, rounds);
+  if (Object.keys(back).length) {
+    returnMaterials(ctx, actor, shipId, queue.stationId, back);
+  }
+
+  // Move this step's material from reserved -> spent.
+  const reserved = JSON.parse(queue.reservedJson) as Bill;
+  const spent = JSON.parse(queue.spentJson) as Bill;
+  for (const [id, qty] of Object.entries(step.materialBill)) {
+    const taken = Math.min(qty, reserved[id] ?? 0);
+    if (taken > 0) {
+      addBill(reserved, { [id]: taken }, -1);
+      addBill(spent, { [id]: taken });
+    }
+  }
+
+  db.shipBuild.insert({
+    id: shipBuildId(shipId, revision),
+    shipId,
+    blueprintSha256: built.blueprintSha256,
+    stationId: queue.stationId || "field",
+    characterId: actor.id,
+    operationId: `${queue.operationId}:step:${queue.currentStep}`,
+    commands: JSON.stringify(step.commands),
+    parts: JSON.stringify({
+      own: Object.fromEntries(
+        Object.entries(step.materialBill).filter(([id]) => !!shipPart(id)),
+      ),
+      bought: [],
+      back: Object.fromEntries(
+        Object.entries(back).filter(([id]) => !!shipPart(id) || id in rounds),
+      ),
+    }),
+    materialsRevision: queue.materialsRevision,
+    credits: 0n,
+    createdMicros: now,
+  });
+
+  const nextIndex = queue.currentStep + 1;
+  const nextWorkUsed = queue.workSecondsUsed + step.workSeconds;
+  if (nextIndex >= steps.length) {
+    // Queue complete! Return any residual reserved material if non-empty.
+    if (Object.keys(reserved).length)
+      returnMaterials(ctx, actor, shipId, queue.stationId, reserved);
+    clearQueueWake(db, shipId);
+    db.shipBuildQueue.shipId.delete(shipId);
+    return;
+  }
+
+  const nextStep = steps[nextIndex]!;
+  const nextFinish = now + BigInt(nextStep.durationMicros);
+  db.shipBuildQueue.shipId.update({
+    ...queue,
+    currentStep: nextIndex,
+    stepStartedMicros: now,
+    stepFinishesMicros: nextFinish,
+    workSecondsUsed: nextWorkUsed,
+    reservedJson: JSON.stringify(reserved),
+    spentJson: JSON.stringify(spent),
+    status: "active",
+    statusReason: "",
+    revision: queue.revision + 1n,
+  });
+  scheduleQueueWake(ctx, shipId, nextFinish);
+}
+
+/** Stops an active build queue and returns 100% of every material/part reserved for unbuilt steps. */
+export function cancelShipBuildQueue(
+  ctx: Context,
+  args: { shipId: string; operationId: string },
+) {
+  const { db } = ctx;
+  const actor = connectedActor(ctx);
+  const { shipId } = args;
+  const operationId = `ship-build-queue-cancel:${args.operationId}`;
+  const request = JSON.stringify([shipId]);
+  const receipt = checkStationReceipt(ctx, actor.id, operationId, request);
+  if (receipt.replay) return;
+
+  const queue = db.shipBuildQueue.shipId.find(shipId);
+  if (!queue) fail("No build queue is running on this ship");
+  if (queue.characterId !== actor.id) fail("This is not your build queue");
+
+  const reserved = JSON.parse(queue.reservedJson) as Bill;
+  if (Object.keys(reserved).length) {
+    returnMaterials(ctx, actor, shipId, queue.stationId, reserved);
+  }
+  clearQueueWake(db, shipId);
+  db.shipBuildQueue.shipId.delete(shipId);
+  writeStationReceipt(ctx, {
+    id: receipt.id,
+    actorId: actor.id,
+    stationId: queue.stationId || "field",
+    operationId,
+    kind: "ship-build-queue-cancel",
+    request,
+    targetId: shipId,
+    creditsDelta: 0n,
+    resultingRevision: queue.revision,
+  });
+}
+
+/** Actor-scoped filtered view: exposes only the active character's own ship build queues. */
+export function ownShipBuildQueue(ctx: ReadContext): QueueViewRow[] {
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor) return [];
+  const rows: QueueViewRow[] = [];
+  for (const q of ctx.db.shipBuildQueue.by_character.filter(actor.id)) {
+    const steps = JSON.parse(q.stepsJson) as BuildQueueStep[];
+    const current = steps[q.currentStep];
+    rows.push({
+      shipId: q.shipId,
+      stationId: q.stationId,
+      droneTier: q.droneTier,
+      droneCount: q.droneCount,
+      currentStep: q.currentStep,
+      totalSteps: steps.length,
+      currentLabel: current?.label ?? "",
+      stepStartedMicros: q.stepStartedMicros,
+      stepFinishesMicros: q.stepFinishesMicros,
+      workSecondsUsed: q.workSecondsUsed,
+      status: q.status,
+      statusReason: q.statusReason,
+      revision: q.revision,
+    });
+  }
+  return rows;
+}

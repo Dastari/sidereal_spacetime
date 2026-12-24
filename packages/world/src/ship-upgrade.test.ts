@@ -92,6 +92,8 @@ const PRIMARY: Record<string, string> = {
   shipLogicTimer: "key",
   shipPowerInstallation: "shipId",
   shipFurnishingState: "shipId",
+  shipBuildQueue: "shipId",
+  shipBuildWake: "scheduledId",
   shipPowerState: "shipId",
   shipGravityState: "shipId",
   personalStarterReceipt: "owner",

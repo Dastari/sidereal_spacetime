@@ -12,6 +12,7 @@ import {
 } from "@sidereal/content/ship-materials";
 import { shipPart, shipPartItemId } from "@sidereal/content/ship-part-items";
 import type { ShipContents } from "./ship-build-contents";
+import type { ShipBuildMode } from "./ship-build-queue";
 import type { ShipOrder } from "./ship-order";
 import {
   askPrice,
@@ -158,6 +159,8 @@ export interface ShipsAtCounter {
   stationId: string;
   planId: string;
   nowMicros: string;
+  /** Server switch (#986): "instant" (first version, credits) or "queue" (drones build over time). */
+  buildMode?: ShipBuildMode;
   ships: {
     shipId: string;
     name: string;
