@@ -20,6 +20,7 @@ import {
   room,
   top,
   volume,
+  furnished,
 } from "./builders";
 
 const OUTLINE: Pt[] = [
@@ -65,18 +66,21 @@ export const WREN_PLAN: ShipPrefabDocumentV1 = prefab({
     wing("wing-s", -1),
     wing("wing-p", 1),
   ],
-  rooms: [
-    room("eng", "MACHINE ROOM", "engineering", [0, -4, 4, 4]),
-    room("cabin", "CABIN", "quarters", [4, -1, 8, 4]),
-    room("hall", "ENTRY", "corridor", [8, -1, 10, 2]),
-    room("wash", "WASHROOM", "corridor", [8, 2, 10, 4]),
-    {
-      ...room("hold", "HOLD", "cargo", [4, -4, 7, -1]),
-      cargoGrid: [5, -2, 7, -1] as [number, number, number, number],
-    },
-    room("lock", "AIRLOCK", "airlock", [7, -4, 10, -1]),
-    room("bridge", "BRIDGE", "bridge", [10, -4, 14, 4]),
-  ].map((r) => ({ ...r, placedOnly: true as const })),
+  rooms: furnished(
+    [
+      room("eng", "MACHINE ROOM", "engineering", [0, -4, 4, 4]),
+      room("cabin", "CABIN", "quarters", [4, -1, 8, 4]),
+      room("hall", "ENTRY", "corridor", [8, -1, 10, 2]),
+      room("wash", "WASHROOM", "corridor", [8, 2, 10, 4]),
+      {
+        ...room("hold", "HOLD", "cargo", [4, -4, 7, -1]),
+        cargoGrid: [5, -2, 7, -1] as [number, number, number, number],
+      },
+      room("lock", "AIRLOCK", "airlock", [7, -4, 10, -1]),
+      room("bridge", "BRIDGE", "bridge", [10, -4, 14, 4]),
+    ],
+    { wash: { use: "washroom" } },
+  ),
   edges: [
     door("d-engine", [4, -1], [4, 1], "door.sliding"),
     // The core turns behind this glass, seen from the bed and the table.

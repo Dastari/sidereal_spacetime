@@ -20,6 +20,7 @@ import {
   room,
   top,
   volume,
+  furnished,
 } from "./builders";
 
 /** Starboard half of the outline from the stern forward; port mirrors it. */
@@ -55,29 +56,42 @@ export const WAYFARER_PLAN: ShipPrefabDocumentV1 = prefab({
     volume("hull", "hull", "deck", polygonTiles(OUTLINE), { spine: true }),
   ],
   rooms: [
-    room("eng", "MACHINE ROOM", "engineering", [1, -6, 6, 6]),
-    room("way", "AFT WAY", "corridor", [6, -1, 15, 1]),
-    room("commons", "COMMONS", "corridor", [15, -1, 21, 1]),
-    room("fore", "FORE WAY", "corridor", [21, -1, 24, 1]),
-    room("bridge", "BRIDGE", "bridge", [24, -5, 29, 5]),
-    // Starboard, the working side.
+    ...furnished(
+      [
+        room("eng", "MACHINE ROOM", "engineering", [1, -6, 6, 6]),
+        room("way", "AFT WAY", "corridor", [6, -1, 15, 1]),
+        room("commons", "COMMONS", "corridor", [15, -1, 21, 1]),
+        room("fore", "FORE WAY", "corridor", [21, -1, 24, 1]),
+        room("bridge", "BRIDGE", "bridge", [24, -5, 29, 5]),
+        // Starboard, the working side.
+        {
+          ...room("hold", "HOLD", "cargo", [6, -6, 12, -1]),
+          // Crates stand here, clear of the hatch and of the three doors.
+          cargoGrid: [6.5, -5, 11.5, -3] as [number, number, number, number],
+        },
+        room("shop", "WORKSHOP", "workshop", [12, -5, 15, -1]),
+        room("lock", "AIRLOCK", "airlock", [15, -8, 18, -5]),
+        room("suit", "SUIT BAY", "corridor", [15, -5, 18, -1]),
+        room("galley", "GALLEY", "galley", [18, -5, 21, -1]),
+        room("sick", "SICKBAY", "medbay", [21, -4, 24, -1]),
+        // Port, the living side. The washroom keeps the machines away from the beds.
+        room("wash", "WASHROOM", "corridor", [6, 1, 8, 5]),
+        room("bunks", "CREW CABIN", "quarters", [8, 1, 12, 5]),
+        room("plants", "PLANT ROOM", "hydro", [12, 1, 15, 5]),
+        room("lounge", "LOUNGE", "lounge", [15, 1, 21, 8]),
+      ],
+      {
+        wash: { use: "washroom" },
+        suit: { use: "suits" },
+        bunks: { tone: "secondary" },
+      },
+    ),
+    // The room type still gives the captain a bed and a desk.
     {
-      ...room("hold", "HOLD", "cargo", [6, -6, 12, -1]),
-      // Crates stand here, clear of the hatch and of the three doors.
-      cargoGrid: [6.5, -5, 11.5, -3] as [number, number, number, number],
+      ...room("captain", "CAPTAIN", "quarters", [21, 1, 24, 4]),
+      finish: { tone: "primary" },
     },
-    room("shop", "WORKSHOP", "workshop", [12, -5, 15, -1]),
-    room("lock", "AIRLOCK", "airlock", [15, -8, 18, -5]),
-    room("suit", "SUIT BAY", "corridor", [15, -5, 18, -1]),
-    room("galley", "GALLEY", "galley", [18, -5, 21, -1]),
-    room("sick", "SICKBAY", "medbay", [21, -4, 24, -1]),
-    // Port, the living side. The washroom keeps the machines away from the beds.
-    room("wash", "WASHROOM", "corridor", [6, 1, 8, 5]),
-    room("bunks", "CREW CABIN", "quarters", [8, 1, 12, 5]),
-    room("plants", "PLANT ROOM", "hydro", [12, 1, 15, 5]),
-    room("lounge", "LOUNGE", "lounge", [15, 1, 21, 8]),
-    room("captain", "CAPTAIN", "quarters", [21, 1, 24, 4]),
-  ].map((r) => (r.id === "captain" ? r : { ...r, placedOnly: true as const })),
+  ],
   edges: [
     // Pressure doors make three sections of the way.
     // The reactor lies across the way: its turning core shows through the glass beside the door.
