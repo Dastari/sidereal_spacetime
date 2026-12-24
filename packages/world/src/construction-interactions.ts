@@ -37,10 +37,13 @@ import {
 } from "@sidereal/sim/prefab-seats";
 import {
   canOccupyDeck,
+  canReachOnDeck,
   sweepDeckCircle,
+  withoutPenetratedObstacles,
   type DeckCollisionFrame,
 } from "@sidereal/sim/construction-collision";
 import { constructionCollision } from "./construction-doors";
+import { bodyPose, reachNow, shipSeatsOf } from "./seat-reach";
 import { ownStationSeat } from "./station-seats";
 import { stableStringify } from "@sidereal/sim/layout-geometry";
 
@@ -205,6 +208,26 @@ function unobstructed(
   );
   return (
     Math.hypot(swept.position[0] - to[0], swept.position[1] - to[1]) < 1e-5
+  );
+}
+/** From a seat only an arm goes to the switch, not the whole body. */
+function armReaches(
+  ctx: ReadContext,
+  actor: { id: string; localX: number; localY: number },
+  binding: ConstructionInteractionBinding,
+  q: Pick<ReturnType<typeof qualified>, "frame" | "definition" | "approach">,
+) {
+  const from: [number, number] = [actor.localX, actor.localY],
+    reach = reachNow(ctx, actor.id, "switch", DEFAULT_INTERACTION_REACH_M);
+  return (
+    reach !== undefined &&
+    Math.hypot(from[0] - q.definition.x, from[1] - q.definition.y) <= reach &&
+    canReachOnDeck(
+      withoutPenetratedObstacles(q.frame, from, 0.3),
+      loc(binding, ...from),
+      loc(binding, ...q.approach),
+      DEFAULT_INTERACTION_REACH_M,
+    )
   );
 }
 function seatTransitionFrame(
@@ -490,13 +513,20 @@ export function interactWithConstructionObject(
   if (args.action === "stand")
     throw new SenderError("Own occupied seat required");
   else {
-    if (
-      ownSeat ||
-      ctx.db.station.shipId.find(actor.shipId)?.occupantId === actor.id
-    )
+    const sits =
+      !!ownSeat ||
+      ctx.db.station.shipId.find(actor.shipId)?.occupantId === actor.id;
+    if (sits && q.definition.kind !== "light")
       throw new SenderError("Stand up before interacting");
     if (
-      !unobstructed(q.frame, binding, [actor.localX, actor.localY], q.approach)
+      sits
+        ? !armReaches(ctx, actor, binding, q)
+        : !unobstructed(
+            q.frame,
+            binding,
+            [actor.localX, actor.localY],
+            q.approach,
+          )
     )
       throw new SenderError("Move to the object's clear approach");
     if (args.action === "sit") {
@@ -557,38 +587,6 @@ export function interactWithConstructionObject(
       .slice(0, receipts.length - 127))
       ctx.db.interactionReceipt.id.delete(r.id);
   return true;
-}
-
-// Only reuse geometry for identical serialized inputs. Permissions, reach,
-// supported approaches and occupancy remain live on every view read.
-const bedLayouts = new Map<
-  string,
-  {
-    document: string;
-    furnishings: string;
-    beds: PrefabSeatDefinition[];
-  }
->();
-function viewBeds(
-  ctx: ReadContext,
-  instance: { id: string; documentJson: string },
-) {
-  const state = furnishingState(ctx.db, instance.id);
-  const prior = bedLayouts.get(instance.id);
-  if (
-    prior &&
-    prior.document === instance.documentJson &&
-    prior.furnishings === state.overridesJson
-  )
-    return prior.beds;
-  const beds = prefabSeatsOfDocument(instance.documentJson, state.overrides);
-  if (bedLayouts.size >= 16) bedLayouts.clear();
-  bedLayouts.set(instance.id, {
-    document: instance.documentJson,
-    furnishings: state.overridesJson,
-    beds,
-  });
-  return beds;
 }
 
 /** Register behind auth.gameView. Workspace grant loss removes every general
@@ -657,12 +655,15 @@ export function constructionInteractionView(ctx: ReadContext) {
               ) <=
                 (interactionRules(ctx.db, q.object.id, q.definition.kind)
                   ?.reachM ?? DEFAULT_INTERACTION_REACH_M) &&
-              unobstructed(
-                q.frame,
-                binding,
-                [actor.localX, actor.localY],
-                q.approach,
-              )),
+              (q.definition.kind === "light" &&
+              bodyPose(ctx, actor.id) !== "standing"
+                ? armReaches(ctx, actor, binding, q)
+                : unobstructed(
+                    q.frame,
+                    binding,
+                    [actor.localX, actor.localY],
+                    q.approach,
+                  ))),
         },
       ];
     } catch {
@@ -671,7 +672,7 @@ export function constructionInteractionView(ctx: ReadContext) {
   });
   if (visit.deckId !== instance.spawnDeckId) return registered;
   const known = new Set(registered.map((r) => r.id));
-  const definitions = viewBeds(ctx, instance);
+  const definitions = shipSeatsOf(ctx, instance);
   if (!definitions.length) return registered;
   const frame = constructionCollision(ctx, instance, visit.deckId);
   const beds = definitions.flatMap((definition) => {

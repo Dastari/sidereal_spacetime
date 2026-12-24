@@ -8,8 +8,9 @@ import { stationStructure } from "@sidereal/sim/station-structure";
 import { serviceTestUi } from "@sidereal/canvas-ui/test-ui";
 import {
   DRONE_ARMOUR_CHOICES,
+  fixtureOffer,
+  openableFixtures,
   openDroneService,
-  stationFixtureAction,
   watchNotice,
 } from "./station-arena";
 
@@ -38,24 +39,44 @@ function beside(id: string) {
 }
 
 it("offers each case, the consoles and the board from beside them", () => {
-  for (const [id, crate] of crates) {
-    const action = stationFixtureAction(beside(id));
-    expect(action?.service, id).toBe("armoury");
-    expect(armouryOf(hosted).get(action!.id)!.room).toBe(crate.room);
+  const fixtures = openableFixtures(hosted);
+  const offer = (id: string, here: { deck: number; x: number; y: number }) =>
+    fixtureOffer(
+      hosted,
+      fixtures.find((f) => f.id === id)!,
+      here,
+    );
+  for (const id of crates.keys()) {
+    const at = offer(id, beside(id));
+    expect(at, id).toMatchObject({
+      verb: "rack",
+      blocked: false,
+      run: { kind: "fixture", action: { id, service: "armoury" } },
+    });
+    expect(at.distanceM, id).toBeLessThanOrEqual(at.reachM);
   }
-  // What hangs in a rack changes, so the prompt does not name it.
-  expect(stationFixtureAction(beside("armoury/rack.gun-1"))?.label).toBe(
-    "Gun rack",
-  );
+  // What hangs in a rack changes, so the offer does not name it.
+  const rack = beside("armoury/rack.gun-1");
+  expect(offer("armoury/rack.gun-1", rack).label).toBe("Open gun rack");
+  expect(
+    offer("armoury/rack.gun-1", { ...rack, deck: rack.deck + 1 }).distanceM,
+  ).toBe(Infinity);
+  // Everything in reach that no wall is between, by its words.
   const near = (deck: number, x: number, y: number) =>
-    stationFixtureAction({ station, deck, x, y })?.label;
-  expect(near(2, 114, 46.2)).toBe("Drone console");
-  expect(near(3, 113.8, 45)).toBe("Drone console");
-  expect(near(2, 124, 50.2)).toBe("Damage board");
+    fixtures.flatMap((f) => {
+      const { blocked, distanceM, reachM, label } = fixtureOffer(hosted, f, {
+        deck,
+        x,
+        y,
+      });
+      return !blocked && distanceM <= reachM ? [label] : [];
+    });
+  expect(near(2, 114, 46.2)).toContain("Open drone console");
+  expect(near(3, 113.8, 45)).toContain("Open drone console");
+  expect(near(2, 124, 50.2)).toContain("Open damage board");
   // Through the wall, on another deck and in the middle of the arena: nothing.
-  expect(near(3, 114, 46.2 + 6)).toBeUndefined();
-  expect(near(2, 144, 30)).toBeUndefined();
-  expect(stationFixtureAction(undefined)).toBeUndefined();
+  expect(near(3, 114, 46.2 + 6)).toEqual([]);
+  expect(near(2, 144, 30)).toEqual([]);
 });
 
 type Tables = DbConnection["db"];

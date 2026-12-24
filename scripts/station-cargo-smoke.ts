@@ -34,7 +34,7 @@ const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 let serial = 0;
 const operation = () => `cargo-smoke-${Date.now()}-${++serial}`;
 
-export const FREIGHTER = { prefabId: "fed.m.wayfarer-fleet", catalog: 4 };
+export const FREIGHTER = { prefabId: "fed.m.heron-fleet", catalog: 4 };
 export const freighterModel = () => {
   const doc = prefabById(FREIGHTER.prefabId)!,
     catalog = prefabComponentCatalogFor(

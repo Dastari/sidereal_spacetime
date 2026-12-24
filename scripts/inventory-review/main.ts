@@ -58,7 +58,6 @@ const state = (): GameUIState => ({
   shipName: RHEA.ship,
   characterAppearance: RHEA.look,
   seated: false,
-  nearStation: false,
   interior: true,
   receipts: 0,
   vistaId: "default",
@@ -127,7 +126,6 @@ const game = createGameUI(
   state(),
   {
     view: nothing,
-    station: nothing,
     enter: nothing,
     rename: nothing,
     vista: nothing,

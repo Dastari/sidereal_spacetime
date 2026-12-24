@@ -75,7 +75,7 @@ function walkTo(
   return { at, board: undefined };
 }
 
-it.each(["fed.s.wren", "fed.m.meridian", "fed.m.wayfarer-fleet"])(
+it.each(["fed.s.wren", "fed.m.crest", "fed.m.heron-fleet"])(
   "walks from the Wharf through the collar into %s at one unbroken point",
   (prefab) => {
     const ship = berthed("N2", prefab);
@@ -162,7 +162,7 @@ it("ends the collar at a shut ship door, with floor to stand on", () => {
 });
 
 it("cannot step off the side of a collar", () => {
-  const ship = berthed("N2", "fed.m.meridian");
+  const ship = berthed("N2", "fed.m.crest");
   const x = 134 + ship.shiftM;
   for (const side of [-1, 1]) {
     const { at } = walkTo(
@@ -181,7 +181,7 @@ it("cannot step off the side of a collar", () => {
 });
 
 it("walks round a ship in a hangar and in through its open door only", () => {
-  const ship = berthed("H2", "fed.m.wayfarer-fleet");
+  const ship = berthed("H2", "fed.m.heron-fleet");
   const entry = ship.model.entries.find(({ id }) => id === ship.entryId)!;
   const out = (m: number) =>
     shipToStation(ship.pose, [

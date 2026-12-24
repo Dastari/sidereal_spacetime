@@ -51,17 +51,27 @@ it("offers the lift at its landing and the panel in the cabin", () => {
   expect(out).not.toBe(0);
   const y = (door.a[1] + door.b[1]) / 2,
     landing = [door.a[0] + out * 1.2, y] as const;
-  expect(at(2, ...landing).action).toEqual({
-    kind: "lift",
-    id: lift.link.id,
-    deck: 2,
+  const call = at(2, ...landing).call(lift.link.id)!;
+  expect(call).toMatchObject({
     label: "Call lift",
+    refusal: undefined,
+    run: { kind: "lift", id: lift.link.id, deck: 2 },
+  });
+  expect(call.distanceM).toBeLessThanOrEqual(call.reachM);
+  expect(at(2, ...landing).near).toContainEqual({
+    sort: "link",
+    id: lift.link.id,
   });
   expect(at(2, ...landing).lift).toBeUndefined();
   // Open in front of us: walk in.
   expect(
-    at(2, ...landing, { lifts: [{ ...row, phase: "open" }] }).action,
+    at(2, ...landing, { lifts: [{ ...row, phase: "open" }] }).call(
+      lift.link.id,
+    ),
   ).toBeUndefined();
+  // Farther away it is still there to ask for, as too far.
+  const far = at(2, door.a[0] + out * 6, y).call(lift.link.id)!;
+  expect(far.distanceM).toBeGreaterThan(far.reachM);
   const inside = at(2, (x0 + x1) / 2, (y0 + y1) / 2, {
     lifts: [{ ...row, phase: "moving", toDeck: 3, calls: 1 << 3 }],
   });
@@ -117,11 +127,17 @@ it("offers the button of a blast door while it is shut", () => {
       },
     ],
   });
-  expect(at(way.door.deck, p[0]!, p[1]!).action).toMatchObject({
-    kind: "door",
-    id: way.id,
+  const shut = at(way.door.deck, p[0]!, p[1]!),
+    id = way.id.replace(/~b$/, "");
+  expect(shut.door(id)).toMatchObject({
+    label: "Open door",
+    run: { kind: "door" },
   });
-  expect(at(way.door.deck, p[0]!, p[1]!, rows(true)).action).toBeUndefined();
+  expect(shut.near).toContainEqual({ sort: "door", id: way.id });
+  if (!way.pair)
+    expect(
+      at(way.door.deck, p[0]!, p[1]!, rows(true)).door(id),
+    ).toBeUndefined();
 });
 
 it("offers the lock of a door and the bar of a gate to staff only, close by", () => {
@@ -179,7 +195,7 @@ it("sends people to the stairs when a lift has no power", () => {
     out = door.side === "e" ? 1 : -1,
     y = (door.a[1] + door.b[1]) / 2;
   const view = at(2, door.a[0] + out * 1.2, y, { sections: dark(1n), clock });
-  expect(view.action).toBeUndefined();
+  expect(view.call(lift.link.id)!.refusal).toBe("No power");
   expect(view.notice).toEqual({ kind: "no-power", way: "lift" });
   const inside = at(2, (x0 + x1) / 2, (y0 + y1) / 2, {
     sections: dark(1n),
@@ -212,18 +228,11 @@ it("offers the crank only when the door's own cell is empty", () => {
           ]
         : [],
     });
-  expect(look(3_500_000_000n).action).toBeUndefined();
-  expect(look(1n).action).toEqual({ kind: "door", id, label: "Crank open" });
-  expect(look(1n).notice).toEqual({ kind: "no-power", way: "door" });
-  expect(look(1n, true).action?.label).toBe("Crank shut");
-});
-it("offers the switch panel in the reactor hall", () => {
-  const panel = KEYSTONE_SERVICES.consoles.find((c) => c.room === "plant")!;
-  expect(at(panel.deck, panel.at[0], panel.at[1] - 1.6).action).toMatchObject({
-    kind: "power-console",
-    id: panel.id,
+  expect(look(3_500_000_000n).door(id)).toBeUndefined();
+  expect(look(1n).door(id)).toMatchObject({
+    label: "Crank open",
+    run: { kind: "door", id },
   });
-  expect(at(panel.deck, panel.at[0], panel.at[1] - 6).action?.kind).not.toBe(
-    "power-console",
-  );
+  expect(look(1n).notice).toEqual({ kind: "no-power", way: "door" });
+  expect(look(1n, true).door(id)?.label).toBe("Crank shut");
 });

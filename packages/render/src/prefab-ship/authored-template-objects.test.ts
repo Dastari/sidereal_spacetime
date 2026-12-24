@@ -73,12 +73,12 @@ describe("template furnishing socket fit", () => {
       ).toBe(TEMPLATE_OBJECT_PIECES[sofa]);
     }
   });
-  it("keeps the full corner sofa for Wayfarer’s deep fixtures", () => {
+  it("keeps the full corner sofa for the deep fixture of the Kestrel", () => {
     const catalog = defaultPrefabComponentCatalog();
-    const fixtures = dressShip(prefabById("fed.m.wayfarer-fleet")!, {
+    const fixtures = dressShip(prefabById("fed.l.kestrel-fleet")!, {
       catalog,
     }).objects.filter((o) => o.designId === sofa);
-    expect(fixtures).toHaveLength(2);
+    expect(fixtures).toHaveLength(1);
     for (const fixture of fixtures)
       expect(authoredTemplateObjectPiece(fixture, true)).toBe(
         "prop.props_lounge.sofa_l",

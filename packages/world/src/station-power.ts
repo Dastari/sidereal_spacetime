@@ -31,6 +31,7 @@ import {
   stationPowerAnswers,
   type StationPowerLevel,
   type StationSectionState,
+  POWER_CONSOLE_REACH_M,
 } from "@sidereal/sim/station-sections";
 import {
   stationShields,
@@ -46,6 +47,7 @@ import {
   priorOperation,
   requireShipOperator,
 } from "./ship-operator";
+import { reachNow } from "./seat-reach";
 import { onStationSectionPower } from "./station-hooks";
 import { syncStationShields } from "./station-shield-rows";
 import {
@@ -65,8 +67,6 @@ type PowerContext = StationReadContext & {
 type Row = NonNullable<ReturnType<Db["stationPower"]["stationId"]["find"]>>;
 const FAULTS = ["off", "cut", "broken"] as const;
 type FaultKind = (typeof FAULTS)[number];
-/** Reach of a hand from in front of the panel to its middle. */
-export const POWER_CONSOLE_REACH_M = 2.6;
 const keyOf = (stationId: string, id: string) => `${stationId}/${id}`;
 const fail = (message: string): never => {
   throw new SenderError(message);
@@ -519,13 +519,14 @@ export function setStationSwitch(
     place = actor?.connected ? stationPlaceOf(ctx, actor.id) : undefined;
   if (!actor || !place) throw new SenderError("You are not on a station");
   const { station, stationId } = place;
+  const reachM = reachNow(ctx, actor.id, "screen", POWER_CONSOLE_REACH_M) ?? -1;
   const near = station.plan.fixtures.some(({ kind, wing, deck, at }) => {
     if (kind !== "power-console" || deck !== place.deck) return false;
     const [x, y] = wingToStation(
       station.plan.wings.find(({ id }) => id === wing)!,
       at,
     );
-    return Math.hypot(x - place.x, y - place.y) <= POWER_CONSOLE_REACH_M;
+    return Math.hypot(x - place.x, y - place.y) <= reachM;
   });
   if (!near) fail("Go to a power console first");
   // Testers count as staff until stations have staff.

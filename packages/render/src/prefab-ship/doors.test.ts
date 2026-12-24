@@ -1,6 +1,9 @@
 import "@babylonjs/core/Meshes/thinInstanceMesh";
 import legacyWayfarer from "@sidereal/content/wayfarer-prefab.v1.json";
-import { readShipPrefab } from "@sidereal/content/ship-prefab";
+import {
+  readShipPrefab,
+  SINGLE_DOOR_JAMB_M,
+} from "@sidereal/content/ship-prefab";
 import { describe, expect, it } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
@@ -11,6 +14,7 @@ import {
   DOOR_TRAVEL_S,
   airlockOuterTarget,
   createPrefabDoors,
+  interiorLeafM,
   prefabDoorSpecs,
   stepDoor,
   withoutAirlockLeaves,
@@ -155,6 +159,61 @@ describe("airlock GLB leaf strip", () => {
 });
 
 describe("door leaves", () => {
+  it("fills the opening of a door one tile wide, and slides out of it completely (#893)", () => {
+    // Two leaves meet in the middle and close the clear width people walk through.
+    expect(2 * interiorLeafM(1)).toBeCloseTo(1 - 2 * SINGLE_DOOR_JAMB_M);
+    expect(2 * interiorLeafM(2)).toBeCloseTo(1.25);
+    const narrow = structuredClone(wren);
+    const door = prefabDoorSpecs(wren, catalog).find((s) => !s.exterior)!;
+    for (const edges of [narrow.edges])
+      for (const edge of edges)
+        if (edge.id === door.id)
+          edge.b = [(edge.a[0] + edge.b[0]) / 2, (edge.a[1] + edge.b[1]) / 2];
+    const spec = prefabDoorSpecs(narrow, catalog).find(
+      (s) => s.id === door.id,
+    )!;
+    expect(spec.span).toBe(1);
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const doors = createPrefabDoors(
+      scene,
+      new TransformNode("root", scene),
+      narrow,
+      catalog,
+      narrow.theme,
+      true,
+      new Set(
+        prefabDoorSpecs(narrow, catalog)
+          .filter((s) => s.id !== spec.id)
+          .map((s) => s.id),
+      ),
+    );
+    const reach = () => {
+      let out = 0;
+      for (const mesh of doors.meshes())
+        if (mesh.isEnabled())
+          for (const { m } of mesh.thinInstanceGetWorldMatrices())
+            out = Math.max(
+              out,
+              Math.abs(
+                (m[12] - spec.center[0]) * spec.along[0] +
+                  (-m[14] - spec.center[1]) * spec.along[1],
+              ) +
+                Math.hypot(m[0], m[2]) / 2,
+            );
+      return out;
+    };
+    expect(reach()).toBeCloseTo(0.5 - SINGLE_DOOR_JAMB_M, 1);
+    doors.update({
+      nowMs: 0,
+      dt: DOOR_TRAVEL_S,
+      actors: [],
+      logic: new Map([[spec.id, true]]),
+    });
+    expect(doors.instances()).toBe(0);
+    scene.dispose();
+    engine.dispose();
+  });
   it("keeps both faces and all trim inside each Wren aperture through opening, reversal and closing", () => {
     const engine = new NullEngine();
     const scene = new Scene(engine);
