@@ -5984,6 +5984,7 @@ export const VesselDraft = __t.object("VesselDraft", {
   updatedBy: __t.identity(),
   updatedMicros: __t.u64(),
   droppedMicros: __t.u64(),
+  kind: __t.string(),
 });
 export type VesselDraft = __Infer<typeof VesselDraft>;
 

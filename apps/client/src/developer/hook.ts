@@ -55,6 +55,9 @@ const callsOf = (c: DbConnection): DeveloperCalls => ({
   discardDefinition: (args) => c.reducers.discardDefinitionDraft(args),
   publishDefinition: (args) => c.reducers.publishDefinition(args),
   retireDefinition: (args) => c.reducers.retireDefinition(args),
+  draftList: (args) => c.procedures.developerDraftList(args),
+  draft: (args) => c.procedures.developerDraft(args),
+  draftChange: (args) => c.reducers.developerDraftChange(args),
 });
 
 export function useDeveloperMode(door: DeveloperDoor) {

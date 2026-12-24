@@ -18,6 +18,10 @@ import {
   readableName,
   type DeveloperKind,
 } from "@sidereal/sim/developer-inspect";
+import {
+  systemCenter,
+  type SystemMapDocument,
+} from "@sidereal/content/system-map";
 import { shipToWorld } from "@sidereal/sim/eva";
 import { FLOOR_PLATE_M } from "./construction-standing-support";
 import { bodyPresentation } from "./crew-presentation";
@@ -32,6 +36,7 @@ import {
   type ShipMotionRow,
 } from "./ship-motion";
 import { archiveJson } from "./ship-operator";
+import { liveSystemMap } from "./system-map";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Db = Context["db"];
@@ -263,9 +268,12 @@ const ON_SHELF: Record<
       yield { row, words: `${readableName(row.id)} ${row.resourcesJson}` };
   },
   *system(db) {
-    for (const row of db.worldSystem.iter()) yield { row, words: row.id };
+    for (const row of db.worldSystem.iter())
+      yield { row, words: `${row.id} ${mapOf(db, row.id).name}` };
   },
 };
+const mapOf = (db: Db, id: string) =>
+  JSON.parse(liveSystemMap({ db }, id).documentJson) as SystemMapDocument;
 function found(db: Db, kind: DeveloperKind, row: Row): DeveloperFound {
   if (kind === "person") return personFound(db, row);
   if (kind === "item") return itemFound(db, row);
@@ -273,12 +281,12 @@ function found(db: Db, kind: DeveloperKind, row: Row): DeveloperFound {
   if (kind === "ship") return shipFound(db, String(row.id), String(row.name));
   if (kind === "body") return bodyFound(db, row);
   if (kind === "rock") return rockFound(row);
+  const id = String(row.id),
+    map = mapOf(db, id),
+    { x, y } = systemCenter(map);
   return {
-    kind,
-    id: String(row.id),
-    name: readableName(String(row.id)),
-    detail: "Star system",
-    at: { systemId: String(row.id), x: 0, y: 0 },
+    ...{ kind, id, name: map.name, detail: "Star system" },
+    at: { systemId: id, x, y },
   };
 }
 export const DEVELOPER_SEARCH_MOST = 200;
