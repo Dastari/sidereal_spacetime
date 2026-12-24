@@ -15,6 +15,7 @@ import { resolveShotImpact } from "./combat-impact";
 import { damageFactoryMachineByShot, settleLine } from "./factory-lines";
 import { consumePatchKits, PATCH_KIT_DEFINITION_ID } from "./patch-kits";
 import { FED_BASTION_PIN } from "./prefab-ship-pins";
+import { wakeShipPower } from "./ship-rest";
 import { applyShipStrike } from "./ship-strike";
 import { createWorldTestContext } from "./module-test-harness";
 
@@ -581,6 +582,104 @@ describe("factory machines damaged and destroyed by shots (#700)", () => {
       );
       expect(wreck).toBeDefined();
       expect(wreck?.sourceName).toBe("Destroyed smelter");
+    },
+  );
+
+  test(
+    "ship repair drones autonomously mend damaged cargo-room factory machines using bay patch kits (#422)",
+    { timeout: 30_000 },
+    () => {
+      const worldCtx = createWorldTestContext({ rngSeed: 70_004 });
+      const { harness } = worldCtx;
+      worldCtx.configureStarterPrefab(FED_BASTION_PIN);
+
+      const alice = worldCtx.connectDevPlayer("alice-drone-machine-repair");
+      const { shipId } = worldCtx.enterPlayer(alice, "Alice");
+      worldCtx.stepWorldTicks(2);
+      const { repairBayDeviceId } = worldCtx.upgradeBastionToRepairBay(
+        alice,
+        shipId,
+        "drone-machine-refit",
+      );
+      worldCtx.stepWorldTicks(4);
+
+      const lineId = `${shipId}/bastion-iron`;
+      harness.withReducerTx(worldCtx.operatorAuth, (ctx) => {
+        worldModule.operatorPlaceFactoryLine(ctx, {
+          operationId: "drone-machine-place-1",
+          instanceId: shipId,
+          designId: "bastion-iron",
+        });
+      });
+
+      // Seed the repair bay with 1 docked repair drone and 0 patch kits.
+      const bayDevice = harness.db.shipPowerDevice.id.find(repairBayDeviceId)!;
+      const seedBay = (kits: number) => {
+        const existing =
+          harness.db.shipRepairBay.deviceId.find(repairBayDeviceId);
+        const state = existing
+          ? JSON.parse(existing.stateJson)
+          : {
+              stock: {},
+              bench: { facility: "fabricator_sm" },
+              bay: {
+                origin: [0, 0, 2],
+                rangeM: 3500,
+                slots: 4,
+                activeKw: 40,
+                drones: [
+                  {
+                    slot: 0,
+                    position: [0, 0, 2],
+                    phase: "docked",
+                    workMs: 0,
+                    carryingPatch: false,
+                  },
+                ],
+              },
+            };
+        state.stock = kits > 0 ? { "patch-kit": kits } : {};
+        const nextRow = {
+          deviceId: repairBayDeviceId,
+          shipId,
+          mountId: bayDevice.mountId,
+          enabled: true,
+          revision: (existing?.revision ?? 0n) + 1n,
+          stateJson: JSON.stringify(state),
+        };
+        if (existing) harness.db.shipRepairBay.deviceId.update(nextRow);
+        else harness.db.shipRepairBay.insert(nextRow);
+        wakeShipPower(harness.db, shipId);
+      };
+      seedBay(0);
+
+      // Damage the smelter (non-lethal).
+      harness.withReducerTx(worldCtx.operatorAuth, (ctx) => {
+        damageFactoryMachineByShot(ctx, lineId, "smelter", 50, {
+          causationId: "drone-machine-hit-1",
+        });
+      });
+      const readRun = () =>
+        JSON.parse(harness.db.factoryRun.lineId.find(lineId)!.stateJson);
+      expect(readRun().broken).toContain("smelter");
+      expect(readRun().status.smelter).toBe("damaged");
+
+      // With 0 patch kits in the bay, drones do not repair the smelter for free.
+      worldCtx.stepShipPowerTicks(40);
+      expect(readRun().broken).toContain("smelter");
+
+      // Load 1 patch kit -> drone launches, welds the smelter, consumes the kit, and restores it!
+      seedBay(1);
+      worldCtx.stepShipPowerTicks(300);
+      const after = readRun();
+      const bayAfter = JSON.parse(
+        harness.db.shipRepairBay.deviceId.find(repairBayDeviceId)!.stateJson,
+      );
+      expect(after.broken).toBeUndefined();
+      expect(after.health).toBeUndefined();
+      expect(after.status.smelter).not.toBe("damaged");
+      expect(bayAfter.stock["patch-kit"] ?? 0).toBe(0);
+      expect(bayAfter.bay.drones[0].phase).toBe("docked");
     },
   );
 });

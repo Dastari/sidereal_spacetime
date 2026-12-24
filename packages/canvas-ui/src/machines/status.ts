@@ -237,7 +237,8 @@ export function describeStop(v: MachineView): MachineStop | undefined {
       return {
         tone: "danger",
         title: "This machine is damaged",
-        advice: "Repair it before it can run again.",
+        advice:
+          "Repair it with a patch kit or a ship repair bay before it can run again.",
       };
     case "off":
       return {
