@@ -4,9 +4,9 @@ import catalogue from "./music-catalogue.json";
 import { createFallback } from "./music-fallback";
 
 const title = "06-theme-finale-v02b";
-const station = "25-station-synth-v01";
+const stations = ["25-station-synth-v01", "25-station-synth-a2-v01"];
 const flight = "26-flight-synth-v01";
-const cabin = "21-station-quiet-v02";
+const cabins = ["21-station-quiet-v02", "25-cabin-a3-v01"];
 const combat = "19-riff-combat-v01";
 const quantum = "22-quantum-v02";
 const dark = ["24-dark-bass-v03b", "24-dark-pulse-v05"];
@@ -39,6 +39,8 @@ type Active = {
   id: string;
   player: Transport;
   adaptive: boolean;
+  attached: number;
+  loop?: NonNullable<SongSource["sections"]>[number];
   layer?: "loading" | "ready";
 };
 
@@ -65,8 +67,9 @@ async function musicBytes(file: string, cancel?: AbortSignal) {
   }
   return data;
 }
-async function readScore(id: string): Promise<SongSource> {
-  const file = byId.get(id)?.score;
+async function readScore(id: string, layers = false): Promise<SongSource> {
+  const row = byId.get(id);
+  const file = layers ? row?.layers : row?.score;
   if (!file || !/^[a-f0-9]{64}\.song\.json$/.test(file))
     throw Error("Unknown music");
   const data = await musicBytes(file);
@@ -121,7 +124,9 @@ export function createBeds(
     override: string | undefined;
   let enabled = true,
     closed = false;
-  let darkVisits = 0,
+  let stationVisits = 0,
+    cabinVisits = 0,
+    darkVisits = 0,
     fieldVisits = 0;
   let current: Active | undefined,
     pending: Transport | undefined,
@@ -162,20 +167,26 @@ export function createBeds(
     if (!active.layer) {
       active.layer = "loading";
       try {
-        const score = await read(combat);
-        if (current !== active || closed) return;
-        const layer = score.recording![0]!;
-        if (
-          !(await active.player.addLayer({
-            ...layer,
-            name: "Combat",
-            floor: 0,
-            fadeBeats: 2,
-          }))
-        ) {
-          active.layer = undefined;
-          return;
+        const score = await read(combat, true);
+        const layers = score.recording!;
+        // Keep both stems silent until the pair is complete. If a fetch fails,
+        // retry from the first missing layer on the next disclosed combat event.
+        if (layers.length !== 2) throw Error("Missing combat layers");
+        while (active.attached < layers.length) {
+          if (current !== active || closed) return;
+          if (!(await active.player.addLayer(layers[active.attached]!))) {
+            active.layer = undefined;
+            return;
+          }
+          active.attached++;
         }
+        // These release targets exist only once the two optional layers have
+        // joined the playing section. Use the timing of the approved demo.
+        if (active.loop?.transition)
+          active.loop.transition.release = {
+            Percussion: { delayBeats: 0, fadeBeats: 4 },
+            Guitar: { delayBeats: 2, fadeBeats: 6 },
+          };
         active.layer = "ready";
       } catch {
         active.layer = undefined;
@@ -201,9 +212,19 @@ export function createBeds(
         return;
       }
       pending = next;
-      const adaptive = [station, flight, cabin].includes(id);
-      if (adaptive)
-        Object.assign(score.recording![0]!, { ceiling: 0, fadeBeats: 2 });
+      const adaptive = [
+        ...stations,
+        flight,
+        ...cabins,
+        "21-station-v01",
+      ].includes(id);
+      const loop = score.sections?.find((part) => part.repeat);
+      if (adaptive) {
+        // Leave the underlying performance running during a fight. Its phrasing
+        // and the combat layers share the same 20 bars, including on return.
+        Object.assign(score.recording![0]!, { ceiling: 0.35, fadeBeats: 3 });
+        if (loop) loop.transition = { leadBeats: 2, holdSeconds: 3 };
+      }
       await next.load(score);
       if (token !== generation) return;
       const from =
@@ -224,7 +245,7 @@ export function createBeds(
         initial.gain.setTargetAtTime(0, t, 0.12);
         fadeEnd = t + 1;
       }
-      current = { id, player: next, adaptive };
+      current = { id, player: next, adaptive, attached: 0, loop };
       pending = undefined;
       tick();
       void engage(current);
@@ -253,6 +274,8 @@ export function createBeds(
     update(next: State) {
       if (closed) return;
       if (next.musicZone !== state.musicZone) {
+        if (next.musicZone === "station") stationVisits++;
+        if (next.musicZone === "cabin") cabinVisits++;
         if (next.musicZone === "dark") darkVisits++;
         if (next.musicZone === "field") fieldVisits++;
       }
@@ -266,8 +289,10 @@ export function createBeds(
         auto = dark[(darkVisits - 1) % dark.length]!;
       else if (state.musicZone === "field")
         auto = field[(fieldVisits - 1) % field.length]!;
-      else if (state.musicZone === "station") auto = station;
-      else if (state.musicZone === "cabin") auto = cabin;
+      else if (state.musicZone === "station")
+        auto = stations[(stationVisits - 1) % stations.length]!;
+      else if (state.musicZone === "cabin")
+        auto = cabins[(cabinVisits - 1) % cabins.length]!;
       else auto = flight;
       choose();
     },
