@@ -9,7 +9,6 @@ export const wallAllowance = G.deck.partitionTexels * TEXEL;
 const bedEnds = new Map<string, [number, number]>([
   ["module.crew-bunk.sm", [-0.868646, 0.873]],
   ["prop.props_quarters.bunk_bed", [-0.994838, 1.07]],
-  ["prop.props_quarters.bed_single", [-1, 1]],
 ]);
 export function fitBedEnds(piece: string, positions: number[]) {
   const ends = bedEnds.get(piece);
