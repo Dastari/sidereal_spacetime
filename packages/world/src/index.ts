@@ -230,6 +230,8 @@ import {
   visibleShipCovers as shipCoversSeen,
 } from "./ship-covers";
 import { shipCover, visibleShipCoversProjection } from "./ship-covers-tables";
+import { characterStruck, ownStruckProjection } from "./first-shot-tables";
+import { ownStruckView, stepStruck } from "./first-shot";
 import {
   ownRunningDarkProjection,
   shipRunningDark,
@@ -584,6 +586,8 @@ import * as drones from "./drones";
 import * as droneTables from "./drones-tables";
 import * as stationSight from "./station-sight";
 import * as stationSightTables from "./station-sight-tables";
+import * as reactions from "./rules/reactions";
+import * as ruleTables from "./rules/tables";
 import * as armoury from "./armoury";
 import * as armouryTables from "./armoury-tables";
 import * as factoryBuilding from "./factory-building";
@@ -885,6 +889,7 @@ const db = schema(
     combatImpact,
     combatAction,
     characterVitals,
+    characterStruck,
     shipComponentDamage,
     shipVoxelDamage,
     shipVoxelRepairReceipt,
@@ -1032,6 +1037,10 @@ const db = schema(
     watchPerson: droneTables.watchPerson,
     stationNotice: stationSightTables.stationNotice,
     stationCameraFault: stationSightTables.stationCameraFault,
+    ruleState: ruleTables.ruleState,
+    personNote: ruleTables.personNote,
+    ruleHealth: ruleTables.ruleHealth,
+    ruleTrace: ruleTables.ruleTrace,
     armouryCopy: armouryTables.armouryCopy,
     armouryRounds: armouryTables.armouryRounds,
     stationRackGuest: stationRacksTables.stationRackGuest,
@@ -1304,6 +1313,7 @@ export const disconnect = db.clientDisconnected((ctx) => {
     traversal.interruptConstructionTraversalOwner(ctx, ctx.sender);
     tractorBeam.releaseTractorBeamForOwner(ctx, ctx.sender);
     auth.clearOwner(ctx, ctx.sender, "disconnect");
+    reactions.leaveOwner(ctx, ctx.sender);
   }
 });
 export const claimInputControl = db.reducer((ctx) => {
@@ -1989,6 +1999,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stairs.stepConstructionStairs(ctx, createConstructionStairWorldHooks(ctx));
     combat.stepCombat(ctx);
     compartmentPressure.stepShipAtmospheres(ctx);
+    stepStruck(ctx);
     combatDamage.stepDamage(ctx);
     stepItemEffects(ctx);
     substances.stepSubstances(ctx);
@@ -2459,6 +2470,12 @@ export const ownCharacterVitals = db.view(
   { name: "own_character_vitals", public: true },
   t.array(combatDamage.vitalsProjection),
   auth.gameView(combatDamage.vitalsView),
+);
+/** Additive (#887): the sides that the last hits on the own body came from. */
+export const ownStruck = db.view(
+  { name: "own_struck", public: true },
+  t.array(ownStruckProjection),
+  auth.gameView(ownStruckView),
 );
 export const ownShipComponentDamage = db.view(
   { name: "own_ship_component_damage", public: true },
@@ -3221,6 +3238,27 @@ export const adminContentDefinitionUsage = db.view(
   { name: "admin_content_definition_usage", public: true },
   t.array(contentDefinitionUsage.rowType),
   auth.gameView(contentDefinitions.adminUsage),
+);
+/** Reactions for whoever holds a grant on `definitions:behaviour` (#879): the authored ones, why
+ * they fired, and which ones failed. */
+export const adminAuthoredRules = db.view(
+  { name: "admin_authored_rules", public: true },
+  t.array(ruleTables.authoredRuleProjection),
+  auth.gameView(reactions.adminAuthoredRules),
+);
+export const adminRuleTraces = db.view(
+  { name: "admin_rule_traces", public: true },
+  t.array(ruleTables.ruleTrace.rowType),
+  auth.gameView(reactions.adminRuleTraces),
+);
+export const adminRuleHealth = db.view(
+  { name: "admin_rule_health", public: true },
+  t.array(ruleTables.ruleHealth.rowType),
+  auth.gameView(reactions.adminRuleHealth),
+);
+export const explainRule = db.reducer(
+  { behaviourId: t.string(), characterId: t.string() },
+  auth.gameAction(reactions.explainRule),
 );
 export const saveDefinitionDraft = db.reducer(
   {
@@ -4816,6 +4854,12 @@ export const ownStationNotices = db.view(
   { name: "own_station_notices", public: true },
   t.array(stationSightTables.stationNoticeProjection),
   auth.gameView(stationSight.ownStationNotices),
+);
+// What a guard says to the player (#879).
+export const ownReactions = db.view(
+  { name: "own_reactions", public: true },
+  t.array(ruleTables.ownReactionProjection),
+  auth.gameView(reactions.ownReactions),
 );
 export const visibleBrokenCameras = db.view(
   { name: "visible_broken_cameras", public: true },

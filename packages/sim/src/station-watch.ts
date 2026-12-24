@@ -45,6 +45,7 @@ export interface WatchCase {
   stage: WatchStage;
   /** When this stage began. */
   sinceMs: number;
+  /** The last harm. 0 when they are only warned to behave: nobody was hurt. */
   harmMs: number;
 }
 export const NO_CASE: WatchCase = { stage: "", sinceMs: 0, harmMs: 0 };
@@ -55,12 +56,18 @@ export function watchHarm(
   against: "person" | "drone",
   now: number,
 ): WatchCase {
-  if (!old.stage) return { stage: "warned", sinceMs: now, harmMs: now };
+  // A warning for something else does not make a first attack the second one.
+  if (!old.stage || !old.harmMs)
+    return { stage: "warned", sinceMs: now, harmMs: now };
   const wait = against === "person" ? WATCH_BURST_MS : WATCH_WARN_MS;
   if (old.stage === "warned" && now - old.sinceMs >= wait)
     return { stage: "answered", sinceMs: now, harmMs: now };
   return { ...old, harmMs: now };
 }
+/** A warning without any harm, for a weapon that stays raised. It never brings fire nearer, and
+ * a case with harm stays as it is. */
+export const watchWarns = (old: WatchCase, now: number): WatchCase =>
+  old.harmMs ? old : { stage: "warned", sinceMs: now, harmMs: 0 };
 /** Time passes: fire turns back into a warning and the warning into nothing. */
 export function watchCalms(old: WatchCase, now: number): WatchCase {
   if (old.stage === "answered" && now - old.harmMs >= WATCH_CALM_MS)

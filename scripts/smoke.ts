@@ -373,6 +373,7 @@ if (restore) {
       owner: a,
       observer: b,
       observerToken: second.token,
+      sql: ownerSql(host, database),
       wait,
     });
     await wait(
@@ -1004,6 +1005,7 @@ if (restore) {
       owner: a,
       observer: b,
       observerToken: second.token,
+      sql: lifecycleSql,
       wait,
     });
     summary.plan_station_visit = await stationSmoke(

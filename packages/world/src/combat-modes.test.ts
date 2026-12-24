@@ -1,4 +1,4 @@
-import { expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { Identity } from "spacetimedb";
 vi.mock("spacetimedb/server", () => {
   const chain: any = new Proxy({}, { get: () => () => chain });
@@ -1104,4 +1104,68 @@ test("deck intent stops at the cursor, clips earlier bodies and binds the operat
   expect(y).toBeLessThan(3);
   expect(hit).toBe(1);
   expect(h).toBeCloseTo(1.3 * (1 - y / 7));
+});
+
+describe("first shot rule and hit direction (#887)", () => {
+  const with887 = (weapon: string, mateAt: [number, number]) => {
+    const f = fixture(weapon, mateAt);
+    f.db.characterStruck = table("characterId");
+    // What a death lets go of.
+    for (const name of [
+      "constructionPilotSeat",
+      "constructionPassengerVisit",
+      "input",
+    ])
+      f.db[name] = table("characterId");
+    return f;
+  };
+  const health = (db: any, id = "mate") =>
+    db.characterVitals.characterId.find(id)?.health ?? 100;
+
+  test("a rail rifle from out of view leaves half, and its second shot kills as ever", () => {
+    const { db, shoot, at } = with887("rail-rifle", [0, 20]);
+    shoot();
+    expect(health(db)).toBe(50);
+    expect(db.characterStruck.characterId.find("mate")).toMatchObject({
+      // From behind: the shooter stands at -Y of them.
+      sides: 1 << 8,
+      space: false,
+    });
+    at(10_000_000n + 2_000_000n);
+    shoot();
+    expect(health(db)).toBe(0);
+  });
+  test("in plain sight the same shot counts in full, and shows its side too", () => {
+    const { db, shoot } = with887("rail-rifle", [0, 14]);
+    shoot();
+    expect(health(db)).toBe(20);
+    expect(db.characterStruck.characterId.find("mate").sides).toBe(1 << 8);
+  });
+  test("a blast points to where it went off, and never spares who threw it", () => {
+    const { db, shoot, at, ctx } = with887("grenade", [0, 3]);
+    shoot();
+    at(12_000_000n);
+    stepCombat(ctx);
+    const { landY } = db.combatAction.characterId.find("shooter");
+    expect(landY).toBeGreaterThan(0);
+    // The thrower looks along +Y at it.
+    expect(db.characterStruck.characterId.find("shooter")).toMatchObject({
+      sides: 1,
+      openedMicros: 0n,
+    });
+    expect(db.characterStruck.characterId.find("mate").openedMicros).toBe(0n);
+  });
+  test("whoever throws from out of view and walks off is still out of view", () => {
+    const { db, shoot, at, ctx } = with887("grenade", [0, 3]);
+    shoot();
+    db.character.id.update({
+      ...db.character.id.find("shooter"),
+      localY: -20,
+    });
+    at(12_000_000n);
+    stepCombat(ctx);
+    expect(
+      db.characterStruck.characterId.find("mate").openedMicros,
+    ).toBeGreaterThan(0n);
+  });
 });
