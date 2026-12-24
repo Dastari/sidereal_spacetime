@@ -47,6 +47,9 @@ export interface FixedMainMigrationDatabase extends FlightCompilationDatabase {
   };
 }
 
+/** Pure cache: blueprint + flight definition hashes that have no disabled fixed-main actuators. */
+const NO_DISABLED_ACTUATORS = new Set<string>();
+
 /** Called only from the already bounded trusted shared-world schedule. The persistent receipt
  * is committed with the dirty marker/output clear, so rollback cannot suppress a retry. */
 export function queueWayfarerFixedMainCorrection(
@@ -54,14 +57,27 @@ export function queueWayfarerFixedMainCorrection(
   shipId: string,
   timestamp: bigint,
 ): boolean {
-  const access = db.gameShipAccess.shipId.find(shipId);
   const binding = db.constructionFlightBinding.shipId.find(shipId);
   if (
-    !access ||
     !binding ||
-    access.lifecycle !== "active" ||
     binding.lifecycle !== "active" ||
-    binding.definitionId !== PREFAB_FLIGHT_DEFINITION ||
+    binding.definitionId !== PREFAB_FLIGHT_DEFINITION
+  )
+    return false;
+  const contentKey = `${binding.blueprintSha256}|${binding.definitionSha256}`;
+  if (NO_DISABLED_ACTUATORS.has(contentKey)) return false;
+  const receiptId = JSON.stringify([
+    "wayfarer-fixed-main-v1",
+    shipId,
+    binding.instanceRevision.toString(),
+    binding.blueprintSha256,
+    binding.definitionSha256,
+  ]);
+  if (db.constructionFlightReceipt.id.find(receiptId)) return false;
+  const access = db.gameShipAccess.shipId.find(shipId);
+  if (
+    !access ||
+    access.lifecycle !== "active" ||
     access.instanceId !== binding.instanceId ||
     access.instanceRevision !== binding.instanceRevision ||
     access.templateSha256 !== binding.blueprintSha256 ||
@@ -78,14 +94,6 @@ export function queueWayfarerFixedMainCorrection(
     !instance.owner.isEqual(binding.owner)
   )
     return false;
-  const receiptId = JSON.stringify([
-    "wayfarer-fixed-main-v1",
-    shipId,
-    instance.revision.toString(),
-    instance.blueprintSha256,
-    binding.definitionSha256,
-  ]);
-  if (db.constructionFlightReceipt.id.find(receiptId)) return false;
   let model;
   try {
     model = prefabFlightModelFor(
@@ -99,8 +107,13 @@ export function queueWayfarerFixedMainCorrection(
   if (
     !model.disabledActuatorSources?.length ||
     flightDefinitionCatalogHash(model.catalog) !== binding.definitionSha256
-  )
+  ) {
+    if (!model.disabledActuatorSources?.length) {
+      if (NO_DISABLED_ACTUATORS.size >= 256) NO_DISABLED_ACTUATORS.clear();
+      NO_DISABLED_ACTUATORS.add(contentKey);
+    }
     return false;
+  }
   const expected = new Set(model.disabledActuatorSources);
   const disabledFittings = new Set<string>();
   let count = 0;

@@ -4,6 +4,7 @@ import { prefabPowerReady, prefabPowerStatus } from "./ship-power";
 import { compileShipFlight } from "./construction-flight-compilation";
 import { readConstructionFlightInput } from "./construction-flight-input";
 import { commitFlightCharacter } from "./construction-flight-dirty";
+import { wakeShipFlight } from "./ship-rest";
 import {
   ownedGameShipAccess,
   GAME_OWNED_TEMPLATE_NAMESPACE,
@@ -306,6 +307,7 @@ export function constructionPilotRepository(
         ...binding,
         revision: s.revision,
       });
+      wakeShipFlight(ctx.db, s.shipId);
     },
     setActorPose: (id, p) => {
       const a = ctx.db.character.id.find(id);

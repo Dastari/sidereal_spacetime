@@ -35,6 +35,7 @@ import { compileFlightDefinition } from "@sidereal/sim/flight-definition";
 import { lifecycleTestTables } from "./lifecycle-test-tables";
 import { stepShipSystems } from "./ship-systems";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
+import { wakeShipPower } from "./ship-rest";
 import {
   installPrefabPower,
   replaceInstalledPowerDevice,
@@ -982,6 +983,7 @@ test("a Crest laser draws from its routed network to fill one shot then idles", 
   expect(charge().energyJ).toBe(110000);
   expect(drawing - firingDemand()).toBeCloseTo(82500);
   f.db.shipWeaponCharge.key.update({ ...charge(), energyJ: 0 });
+  wakeShipPower(f.db, "ship");
   f.tick();
   expect(charge().energyJ).toBeCloseTo(4125);
   f.damage("laser", 0);
@@ -1046,6 +1048,7 @@ test("Bastion qualifies all eight sectors, pays for recovery and loses protectio
   expect(sectors.every((s: any) => s.powered && s.chargeHp === 300)).toBe(true);
   const idle = currentShipPower(f.ctx, "ship")!.demandW;
   f.db.shieldSector.key.update({ ...sectors[0], chargeHp: 20 });
+  wakeShipPower(f.db, "ship");
   f.tick();
   expect(sectors[0].chargeHp).toBeCloseTo(23);
   expect(currentShipPower(f.ctx, "ship")!.demandW - idle).toBeCloseTo(198000);
@@ -1734,8 +1737,8 @@ test.each(["fed.s.wren", "fed.l.bastion"])(
     for (let i = 0; i < 20; i++) {
       f.tick();
       const { reads, writes } = m.take();
-      expect(reads["constructionInstance.find"]).toBe(ships.length);
-      expect(reads["shipPowerDevice.filter"]).toBe(ships.length);
+      expect(reads["constructionInstance.find"]).toBeUndefined();
+      expect(reads["shipPowerDevice.filter"]).toBeUndefined();
       expect(reads["shipPowerState.iter"]).toBeUndefined();
       expect(writes).toEqual({ "worldStep.update": 1 });
     }
@@ -1764,6 +1767,7 @@ test.each(["fed.s.wren", "fed.l.bastion"])(
       ...charge,
       energyJ: charge.energyJ.map(() => 1_000),
     });
+    wakeShipPower(f.db, "ship");
     m.take();
     f.tick();
     // The totals and the charge, not the wide rows of the solve and the battery.

@@ -18,6 +18,7 @@ import type world from "./index";
 import { activeCharacterFor, activeCharacterListFor } from "./active-character";
 import { requireAlive } from "./combat-damage";
 import { severRoutesAtWorldCell } from "./ship-service-routes";
+import { wakeShipPower } from "./ship-rest";
 import { G } from "@sidereal/content/construction-grammar";
 import { stableStringify } from "@sidereal/sim/layout-geometry";
 import { worldToShip } from "@sidereal/sim/eva";
@@ -165,6 +166,7 @@ export function applyShipVoxelDamage(
   }
 
   if (affectedCount > 0) {
+    wakeShipPower(ctx.db, shipId);
     let deckId = `deck-${impact.deckIndex}`;
     if (ctx.db.constructionDeck?.by_instance) {
       for (const deck of ctx.db.constructionDeck.by_instance.filter(shipId)) {
@@ -370,6 +372,7 @@ export function repairShipVoxel(
       updatedMicros: now,
     });
   }
+  wakeShipPower(ctx.db, row.shipId);
   ctx.db.shipVoxelRepairReceipt.insert({
     operationId: receiptKey,
     principal: ctx.sender,

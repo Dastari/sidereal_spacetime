@@ -7,6 +7,7 @@
  * at most one ship. `station_berth_claim.phase` says what happens; `stepStationBerths` moves it on.
  */
 import { SenderError } from "spacetimedb/server";
+import { wakeShip } from "./ship-rest";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import {
@@ -198,6 +199,7 @@ export function reserve(
 function save(ctx: Context, claim: BerthClaim, change: Partial<BerthClaim>) {
   const row = { ...claim, ...change, revision: claim.revision + 1n };
   ctx.db.stationBerthClaim.shipId.update(row);
+  wakeShip(ctx.db, claim.shipId);
   return row;
 }
 /** Reservations and places in the queue end by themselves: "gone" when this one just did. */
@@ -356,6 +358,7 @@ export function requestStationBerth(
       revision: old.revision + 1n,
     });
   else ctx.db.stationBerthClaim.insert(claim);
+  wakeShip(ctx.db, shipId);
   writeReceipt(
     ctx,
     actor.id,
@@ -379,6 +382,7 @@ export function cancelStationBerth(
     if (claim.phase !== "hold" && claim.phase !== "assigned")
       fail("Your ship is still at its berth");
     ctx.db.stationBerthClaim.shipId.delete(shipId);
+    wakeShip(ctx.db, shipId);
   }
   writeReceipt(ctx, actor.id, args.operationId, request, shipId, 0n);
 }

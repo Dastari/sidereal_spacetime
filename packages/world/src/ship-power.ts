@@ -61,6 +61,7 @@ import {
 } from "./ship-power-level";
 import { shownFuel, shownTanks, syncFuel } from "./shown-figures";
 import {
+  burnTickOf,
   devicesOf,
   saveCharge,
   saveFigures,
@@ -68,6 +69,13 @@ import {
   withFigures,
 } from "./ship-running";
 import { shipMotionsIn } from "./ship-motion";
+import {
+  notePowerVerified,
+  powerReverifyDue,
+  setShipRest,
+  shipRestOf,
+  wakeShipPower,
+} from "./ship-rest";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -268,6 +276,7 @@ export function installPrefabPower(ctx: Context, shipId: string) {
   reconcile(ctx, shipId, pinned.binding.catalog, compile(ctx, pinned), "issue");
   ctx.db.shipPowerState.shipId.delete(shipId);
   dropPowerLevel(ctx.db, shipId);
+  wakeShipPower(ctx.db, shipId);
 }
 function initializeLegacy(
   ctx: Context,
@@ -506,7 +515,32 @@ export function stepShipPower(ctx: Context) {
     syncPowerLevels(ctx.db, nextClock, []);
     return;
   }
-  const selected = admitted
+  const current = new Set<string>();
+  const written = new Set<string>();
+  const awakeMotions: typeof admitted = [];
+  for (const motion of admitted) {
+    const shipId = motion.shipId;
+    const rest = shipRestOf(ctx.db, shipId);
+    if (
+      rest?.power &&
+      tick > last.tick &&
+      !powerReverifyDue(shipId, tick) &&
+      ctx.db.ship.id.find(shipId) &&
+      !ctx.db.shipSystemsDirty.shipId.find(shipId) &&
+      !ctx.db.station?.shipId.find(shipId)?.occupantId &&
+      ctx.db.shipTransit?.shipId.find(shipId)?.reason !== "" &&
+      !ctx.db.shipAfterburner?.shipId.find(shipId)?.mode &&
+      burnTickOf(ctx.db, shipId) < last.tick &&
+      (ctx.db.shipPowerLevel
+        ? !!ctx.db.shipPowerLevel.shipId.find(shipId)
+        : !!ctx.db.shipPowerState.shipId.find(shipId))
+    ) {
+      current.add(shipId);
+      continue;
+    }
+    awakeMotions.push(motion);
+  }
+  const selected = awakeMotions
     .flatMap((motion) => {
       const instance = ctx.db.constructionInstance.id.find(motion.shipId);
       const binding =
@@ -522,9 +556,6 @@ export function stepShipPower(ctx: Context) {
           ? 1
           : 0,
     );
-  // Ships whose solved row is current for the new stamp. Any other row is dropped below.
-  const current = new Set<string>();
-  const written = new Set<string>();
   for (const pinned of selected) {
     const { instance, binding, motion } = pinned;
     const shipId = instance.id;
@@ -659,6 +690,7 @@ export function stepShipPower(ctx: Context) {
     // delivered load above idle, after network and physical route losses.
     const chargeLasers: ((supply: Readonly<Record<string, number>>) => void)[] =
       [];
+    let lasersSteady = true;
     for (const d of devices) {
       if (
         isolated.has(d.id) ||
@@ -679,6 +711,7 @@ export function stepShipPower(ctx: Context) {
         d.alive && prev?.deviceId === installedLaser.id
           ? Math.min(prev.energyJ, capacity)
           : 0;
+      if (d.alive && initial < capacity) lasersSteady = false;
       // The mount follows the target all the time, also when the pulse is ready.
       const heldW = d.idleW + (d.mountW ?? 0);
       d.demandW = Math.min(
@@ -693,6 +726,7 @@ export function stepShipPower(ctx: Context) {
         const energyJ = Math.min(capacity, initial + delivered);
         if (prev?.deviceId === installedLaser.id && energyJ === prev.energyJ)
           return;
+        lasersSteady = false;
         const next = { key, deviceId: installedLaser.id, energyJ };
         if (prev) ctx.db.shipWeaponCharge.key.update(next);
         else ctx.db.shipWeaponCharge.insert(next);
@@ -719,9 +753,12 @@ export function stepShipPower(ctx: Context) {
         running: r.running,
       })),
     );
+    let devicesSteady = true;
     for (const state of result.devices) {
       if (state.id === lines?.id) continue;
       const old = installed.find((r) => r.id === state.uuid)!;
+      if (old.energyJ !== state.energyJ || old.running !== state.running)
+        devicesSteady = false;
       if (old.running !== state.running)
         ctx.db.shipPowerDevice.id.update({
           ...old,
@@ -732,7 +769,7 @@ export function stepShipPower(ctx: Context) {
     const stores = new Set(
       devices.filter((d) => d.capacityJ > 0).map((d) => d.id),
     );
-    saveCharge(
+    const chargeChanged = saveCharge(
       ctx.db,
       shipId,
       result.devices
@@ -823,7 +860,7 @@ export function stepShipPower(ctx: Context) {
         delayS = Math.max(delayS, shield.rechargeDelayS);
       }
     }
-    tickShipShields(
+    const shieldsSteady = tickShipShields(
       ctx,
       shipId,
       capacityHp,
@@ -848,11 +885,13 @@ export function stepShipPower(ctx: Context) {
       supplyJson,
       networksJson: JSON.stringify(result.networks),
     };
-    saveFigures(ctx.db, shipId, next);
-    if (!previous || !sameSolve(previous, next)) {
+    const figuresChanged = saveFigures(ctx.db, shipId, next);
+    const solveChanged = !previous || !sameSolve(previous, next);
+    if (solveChanged) {
       written.add(shipId);
       if (previous) ctx.db.shipPowerState.shipId.update(next);
       else ctx.db.shipPowerState.insert(next);
+      wakeShipPower(ctx.db, shipId);
     }
     current.add(shipId);
     if (lines) linesSupplyChanged(ctx, shipId, previous, supply);
@@ -864,6 +903,28 @@ export function stepShipPower(ctx: Context) {
       markShipFlightDirty(ctx, shipId);
     if (!corePowered || (previous && !previous.corePowered))
       clearShipControl(ctx.db, shipId);
+    const canRest =
+      !solveChanged &&
+      !figuresChanged &&
+      !chargeChanged &&
+      devicesSteady &&
+      driveSupply.steady &&
+      shieldsSteady &&
+      (!charging || capacityHp === 0) &&
+      lasersSteady &&
+      (advanceBays ? advanceBays.steady : true) &&
+      !lines &&
+      disrupted.size === 0 &&
+      mode === "combat" &&
+      !fieldActive &&
+      !station?.occupantId &&
+      marker.policy !== "legacy-pending";
+    if (canRest) {
+      setShipRest(ctx.db, shipId, { power: true, checkedTick: tick });
+      notePowerVerified(shipId, tick);
+    } else if (shipRestOf(ctx.db, shipId)?.power) {
+      setShipRest(ctx.db, shipId, { power: false });
+    }
   }
   // The shared stamp must never vouch for a ship this step did not solve, such as one
   // that left the island. The count keeps the normal step from decoding every row again.
@@ -923,6 +984,7 @@ function stampWorldStep(db: Db, now: bigint) {
 function dropSolve(ctx: Context, row: StateRow, fleetTick: bigint) {
   ctx.db.shipPowerState.shipId.delete(row.shipId);
   dropPowerLevel(ctx.db, row.shipId);
+  wakeShipPower(ctx.db, row.shipId);
   const marker = ctx.db.shipPowerInstallation.shipId.find(row.shipId);
   const lastSolvedTick = solvedTickOf(row, fleetTick);
   if (marker && marker.lastSolvedTick < lastSolvedTick)

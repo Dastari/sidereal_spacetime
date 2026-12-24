@@ -3,6 +3,7 @@ import type world from "./index";
 import { COMPARTMENT_PRESSURE } from "@sidereal/sim/compartment-pressure";
 import type { ShipPrefabBinding } from "./ship-logic";
 import { currentShipPower } from "./ship-power";
+import { wakeShipAir } from "./ship-rest";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type PowerContext = {
@@ -55,4 +56,5 @@ export function trackOpenHatch(
     revision: 0n,
     updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
   });
+  wakeShipAir(ctx.db, shipId);
 }

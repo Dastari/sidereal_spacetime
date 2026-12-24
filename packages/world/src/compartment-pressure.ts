@@ -40,6 +40,7 @@ import {
   isRoomNameVisible,
   resolveInteriorVisibility,
 } from "./interior-visibility";
+import { setShipRest, shipRestOf, wakeShipAir } from "./ship-rest";
 export { compartmentAtmosphereId } from "./airlock-field";
 export { shipAtmosphereProjection } from "./compartment-pressure-tables";
 
@@ -267,6 +268,7 @@ export function cycleShipVent(ctx: Context, args: CycleShipVentArgs) {
   };
   if (existing) ctx.db.prefabCompartmentAtmosphere.id.update(row);
   else ctx.db.prefabCompartmentAtmosphere.insert(row);
+  wakeShipAir(ctx.db, args.shipId);
 
   const receipts = [
     ...ctx.db.compartmentVentReceipt.by_actor.filter(actor.id),
@@ -291,25 +293,95 @@ export function cycleShipVent(ctx: Context, args: CycleShipVentArgs) {
  */
 export function stepShipAtmospheres(ctx: Context) {
   if (!ctx.db.prefabCompartmentAtmosphere) return;
+  const restTable = (
+    ctx.db as {
+      shipRest?: {
+        iter(): Iterable<{ shipId: string; air: boolean; airRows: number }>;
+      };
+    }
+  ).shipRest;
+  if (restTable) {
+    const total = Number(ctx.db.prefabCompartmentAtmosphere.count());
+    if (total === 0) return;
+    let restingRows = 0;
+    for (const r of restTable.iter()) if (r.air) restingRows += r.airRows;
+    if (restingRows === total) return;
+  }
   const now = ctx.timestamp.microsSinceUnixEpoch;
   // This runs before the power solve of the same step, so the last solve is always one step old.
   // Read without a clock: a world step that comes late is not a power cut. With the clock every
   // late step took air through a powered airlock field and wrote each row twice (#758).
   const solved = { db: ctx.db };
+  const bindings = new Map<string, ShipPrefabBinding | null>();
+  const entryRooms = new Map<string, Set<string>>();
+  const hasPowerInstall = new Map<string, boolean>();
+  const powerCache = new Map<string, boolean>();
+  const shipStatus = new Map<string, { rows: number; steady: boolean }>();
   let count = 0;
   for (const row of [...ctx.db.prefabCompartmentAtmosphere.iter()]) {
     if (++count > MAX_STEP_ROWS) break;
-    const sealed = isCompartmentSealed(solved, row.shipId, row.compartmentId);
-    const powered = isCompartmentPowered(solved, row.shipId, row.powered);
+    if (restTable && shipRestOf(ctx.db, row.shipId)?.air) continue;
+    let binding = bindings.get(row.shipId);
+    if (binding === undefined) {
+      binding =
+        ctx.db.constructionInstance && ctx.db.shipLogicState
+          ? shipPrefabBinding(ctx.db, row.shipId)
+          : null;
+      bindings.set(row.shipId, binding);
+      const rooms = new Set<string>();
+      for (const e of binding?.eva.entries ?? []) if (e.room) rooms.add(e.room);
+      entryRooms.set(row.shipId, rooms);
+    }
+    let sealed = true;
+    let fieldHeld = false;
+    if (binding?.logic && entryRooms.get(row.shipId)!.has(row.compartmentId)) {
+      for (const entry of binding.eva.entries) {
+        if (entry.room !== row.compartmentId) continue;
+        if (!logicDoorOpen(ctx.db, binding, entry.id)) continue;
+        if (openToStationAir(ctx.db, row.shipId, entry.id)) continue;
+        if (airlockFieldPowered(solved, binding, entry.id)) {
+          fieldHeld = true;
+          continue;
+        }
+        sealed = false;
+        break;
+      }
+    }
+    let installed = hasPowerInstall.get(row.shipId);
+    if (installed === undefined) {
+      installed = Boolean(
+        ctx.db.shipPowerInstallation?.shipId.find(row.shipId),
+      );
+      hasPowerInstall.set(row.shipId, installed);
+      if (installed)
+        powerCache.set(row.shipId, prefabPowerReady(solved, row.shipId));
+    }
+    const powered = installed ? powerCache.get(row.shipId)! : row.powered;
     const nextPressure = pressureAt(row, now, sealed, powered);
+    let st = shipStatus.get(row.shipId);
+    if (!st) shipStatus.set(row.shipId, (st = { rows: 0, steady: true }));
+    st.rows++;
     if (nextPressure !== row.pressureKpa || powered !== row.powered) {
+      st.steady = false;
       ctx.db.prefabCompartmentAtmosphere.id.update({
         ...row,
         pressureKpa: nextPressure,
         powered,
         updatedMicros: now,
       });
+    } else {
+      const equilibrium =
+        !fieldHeld &&
+        (row.vented || !sealed
+          ? row.pressureKpa === 0
+          : !powered || row.pressureKpa === COMPARTMENT_PRESSURE.nominalKpa);
+      if (!equilibrium) st.steady = false;
     }
+  }
+  if (restTable) {
+    for (const [shipId, st] of shipStatus)
+      if (st.steady)
+        setShipRest(ctx.db, shipId, { air: true, airRows: st.rows });
   }
 }
 

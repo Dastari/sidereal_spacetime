@@ -25,6 +25,7 @@ import {
   tanksOf as fuelIn,
   type RunningDb,
 } from "./ship-running";
+import { wakeShipFlight, wakeShipPower } from "./ship-rest";
 import type { shipAfterburner } from "./shared-world-tables";
 
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
@@ -66,11 +67,19 @@ const burnerShown = ({ shipId, requested, mode, locked, heat }: Burner) => ({
 export function saveAfterburner(db: object, row: Burner) {
   const { shipAfterburner, shipBurnerShown } = db as RunningDb & ShownDb,
     old = shipAfterburner.shipId.find(row.shipId);
-  if (!old) shipAfterburner.insert(row);
+  if (!old) {
+    shipAfterburner.insert(row);
+    wakeShipFlight(db, row.shipId);
+    wakeShipPower(db, row.shipId);
+  }
   // Heat alone changes at every step; its place is the small row.
-  else if (!sameRow({ ...old, heat: row.heat }, row))
+  else if (!sameRow({ ...old, heat: row.heat }, row)) {
     shipAfterburner.shipId.update(row);
-  saveHeat(db as RunningDb, row.shipId, row.heat);
+    wakeShipFlight(db, row.shipId);
+    wakeShipPower(db, row.shipId);
+  }
+  if (saveHeat(db as RunningDb, row.shipId, row.heat))
+    wakeShipFlight(db, row.shipId);
   show(shipBurnerShown, burnerShown(row));
 }
 export function shownBurner(db: ReadDb, shipId: string) {
@@ -225,6 +234,7 @@ export function saveJets(
 /** After a ship's engines were removed, stopped or compiled anew: nothing fires until physics has
  * run. */
 export function dropJets(db: object, shipId: string) {
+  wakeShipFlight(db, shipId);
   const { shipJetsShown, shipEnginesShown, shipRunning } = db as ShownDb &
     Partial<RunningDb>;
   for (const table of [shipJetsShown, shipEnginesShown])

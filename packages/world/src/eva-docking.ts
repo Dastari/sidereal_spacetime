@@ -12,6 +12,7 @@
  */
 import { SenderError, t } from "spacetimedb/server";
 import { saveShipMotion } from "./ship-place";
+import { wakeShip } from "./ship-rest";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
@@ -367,6 +368,8 @@ export function requestShipDock(
     createdMicros: now,
     updatedMicros: now,
   });
+  wakeShip(ctx.db, args.shipId);
+  wakeShip(ctx.db, args.targetShipId);
 
   if (immediate) {
     updateShipWorldPose(ctx, b.motion, check.coupledB);
@@ -437,6 +440,8 @@ export function acceptShipDock(
     revision: nextRevision,
     updatedMicros: now,
   });
+  wakeShip(ctx.db, link.shipAId);
+  wakeShip(ctx.db, link.shipBId);
   updateShipWorldPose(ctx, b.motion, check.coupledB);
   zeroShipPilotInputs(ctx, link.shipBId);
 
@@ -496,6 +501,8 @@ export function undockShip(
 
   const wasDocked = link.state === "docked";
   ctx.db.shipDockingLink.id.delete(link.id);
+  wakeShip(ctx.db, link.shipAId);
+  wakeShip(ctx.db, link.shipBId);
   clearDockedBoardingRequestsForLink(ctx, link.id);
 
   if (wasDocked) {

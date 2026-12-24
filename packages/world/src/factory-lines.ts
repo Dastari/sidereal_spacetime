@@ -72,6 +72,7 @@ import { constructionCollision } from "./construction-doors";
 import { canAccessShipCargo } from "./cargo-containers";
 import { cargoOnGround, stowCrates } from "./factory-stow";
 import { markShipFlightDirty } from "./construction-flight-dirty";
+import { wakeShipPower } from "./ship-rest";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { resolveInteriorVisibility } from "./interior-visibility";
@@ -324,6 +325,7 @@ function syncLoad(ctx: Context, line: LineRow, on: boolean) {
   const row = { lineId: line.id, shipId: line.instanceId, loadW };
   if (old) ctx.db.factoryLoad.lineId.update(row);
   else ctx.db.factoryLoad.insert(row);
+  wakeShipPower(ctx.db, line.instanceId);
 }
 
 /** Run a floor from one moment to another. Power that came or went on the way
@@ -941,8 +943,10 @@ export function dropLine(ctx: Context, line: LineRow) {
   db.factoryRun.lineId.delete(line.id);
   db.factoryLoad.lineId.delete(line.id);
   db.factoryBuild.lineId.delete(line.id);
-  if (!readStationDeckId(line.deckId))
+  if (!readStationDeckId(line.deckId)) {
     markShipFlightDirty(ctx, line.instanceId);
+    wakeShipPower(db, line.instanceId);
+  }
   db.factoryLine.id.delete(line.id);
 }
 

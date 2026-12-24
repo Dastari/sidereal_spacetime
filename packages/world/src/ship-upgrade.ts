@@ -151,6 +151,7 @@ export const UPGRADE_REBUILT_SHIP_TABLES = [
   ["shipSystemsDirty", "shipId"],
   ["shipPowerState", "shipId"],
   ["shipPowerLevel", "shipId"],
+  ["shipRest", "shipId"],
   ["shipRunning", "shipId"],
   ["shipCharge", "shipId"],
   ["shipRunningOrder", "shipId"],

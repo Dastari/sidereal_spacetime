@@ -13,6 +13,7 @@ import type world from "./index";
 import type { shipAfterburner } from "./shared-world-tables";
 import type { shipPowerDevice, shipPropellant } from "./ship-power-tables";
 import type { shipRunning, shipRunningOrder } from "./ship-running-tables";
+import { wakeShipPower } from "./ship-rest";
 
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
 type Running = Infer<typeof shipRunning.rowType>;
@@ -107,6 +108,9 @@ export function burnerOf(
   const heat = db.shipRunning?.shipId.find(shipId)?.heat;
   return heat === undefined ? row : { ...row, heat };
 }
+/** The tick of the last nonzero propulsion burn recorded for this ship, or 0n. */
+export const burnTickOf = (db: ReadDb, shipId: string) =>
+  db.shipRunning?.shipId.find(shipId)?.burnTick ?? 0n;
 /** The last burn, in newton-seconds by `burns` key. */
 export function burnsOf(db: ReadDb, shipId: string) {
   const row = db.shipRunning?.shipId.find(shipId);
@@ -148,7 +152,7 @@ function save(
   db: RunningDb,
   shipId: string,
   change: Partial<Omit<Running, "shipId">>,
-) {
+): boolean {
   let old = db.shipRunning.shipId.find(shipId);
   if (!old) {
     const tanks = [...db.shipPropellant.by_ship.filter(shipId)];
@@ -163,10 +167,14 @@ function save(
       throttles: [],
       ...change,
     });
-    return;
+    return true;
   }
   const next = { ...old, ...change };
-  if (!sameRow(old, next)) db.shipRunning.shipId.update(next);
+  if (!sameRow(old, next)) {
+    db.shipRunning.shipId.update(next);
+    return true;
+  }
+  return false;
 }
 export const saveFigures = (
   db: RunningDb,
@@ -182,14 +190,15 @@ export function saveFuel(
 ) {
   // A tank that leaves the list is no longer installed: `retire` deletes its row.
   saveOrder(db, shipId, { tanks: tanks.map((tank) => tank.id) });
-  save(db, shipId, { fuelL: tanks.map((tank) => tank.remainingL) });
+  if (save(db, shipId, { fuelL: tanks.map((tank) => tank.remainingL) }))
+    wakeShipPower(db, shipId);
 }
 /** Every device of the ship that can store energy. */
 export function saveCharge(
   db: RunningDb,
   shipId: string,
   stores: readonly Pick<Device, "id" | "energyJ">[],
-) {
+): boolean {
   const ids = stores.map(({ id }) => id),
     old = orderOf(db, shipId)?.stores ?? [];
   // A device that can no longer store anything keeps its last figure in its own row.
@@ -197,8 +206,15 @@ export function saveCharge(
   saveOrder(db, shipId, { stores: ids });
   const next = { shipId, energyJ: stores.map((store) => store.energyJ) },
     row = db.shipCharge.shipId.find(shipId);
-  if (!row) db.shipCharge.insert(next);
-  else if (!sameRow(row, next)) db.shipCharge.shipId.update(next);
+  if (!row) {
+    db.shipCharge.insert(next);
+    return true;
+  }
+  if (!sameRow(row, next)) {
+    db.shipCharge.shipId.update(next);
+    return true;
+  }
+  return false;
 }
 /** The burn of this step, by `burns` key. */
 export function saveBurns(
@@ -259,4 +275,5 @@ export function settleShip(
   const solve = db.shipPowerState.shipId.find(shipId);
   if (solve) db.shipPowerState.shipId.update(withFigures(db, solve));
   db.shipRunning.shipId.delete(shipId);
+  wakeShipPower(db, shipId);
 }

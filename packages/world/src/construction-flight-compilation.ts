@@ -1,4 +1,5 @@
 import { dropJets } from "./shown-figures";
+import { wakeShipFlight } from "./ship-rest";
 import { Range, type Infer } from "spacetimedb/server";
 import type {
   constructionFlightCompiled,
@@ -39,8 +40,11 @@ export function markFlightDirty(
   shipId: string,
   revision: bigint,
 ) {
-  if (shipId && !db.constructionFlightDirty.shipId.find(shipId))
-    db.constructionFlightDirty.insert({ shipId, revision });
+  if (shipId) {
+    wakeShipFlight(db, shipId);
+    if (!db.constructionFlightDirty.shipId.find(shipId))
+      db.constructionFlightDirty.insert({ shipId, revision });
+  }
 }
 export const FLIGHT_COMPILATIONS_PER_TICK = 2;
 
@@ -51,6 +55,8 @@ export function compileDirtyFlights(
   db: FlightCompilationDatabase,
   inputForShip: (shipId: string) => FlightDefinitionInput,
 ) {
+  if (db.constructionFlightDirty.count() === 0n)
+    return { attempted: 0, changed: 0, rejected: 0, remaining: 0 };
   const pending: DirtyRow[] = [];
   // Indexed oldest-first scan stops after the fixed compilation budget; neither
   // queue size nor the number of simultaneous dirty ships expands tick work.
@@ -144,6 +150,7 @@ export function compileShipFlight(
   // Stable rejection and unchanged input are quiet, including malformed inputs
   // that cannot be hashed. The next real dirty event still retries compilation.
   if (!old || !sameCompiledState(old, row)) {
+    wakeShipFlight(db, shipId);
     if (old?.status !== row.status || old.actuatorsJson !== row.actuatorsJson)
       dropJets(db, shipId);
     if (old) db.constructionFlightCompiled.shipId.update(row);
