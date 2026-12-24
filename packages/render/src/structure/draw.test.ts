@@ -182,7 +182,7 @@ describe("structure drawing", () => {
       ({ id }) =>
         [
           [id, 32, 250],
-          [id, undefined, 125],
+          [id, undefined, 150],
         ] as const,
     ),
   )(

@@ -3,7 +3,7 @@
 import { hash01 } from "@sidereal/content/construction-grammar";
 import { TEXELS, toPlan, type Pt2, type StructureSlot } from "./layers";
 import { type Range } from "./input";
-import { type Look, type Pen } from "./pen";
+import { type Look, type Pen, rectangle } from "./pen";
 import { type curveAt } from "./outline";
 
 const HEAVY: [number, number] = [0.9, 0.95];
@@ -19,8 +19,12 @@ interface Belly {
   dark: (u: number) => boolean;
   /** Under a door or an engine it stays below the deck. */
   low: readonly Range[];
-  /** Letters of the name that this side carries. */
-  name?: number;
+  /** Heavy armour stands before it: only the body itself. */
+  bare?: boolean;
+  /** Upright glass goes down to the deck over it. */
+  glazed?: boolean;
+  /** A golden line runs round it. */
+  gilded?: boolean;
 }
 /** Pieces of about four metres, cut where one has to stay low. */
 function pieces(length: number, low: readonly Range[]) {
@@ -51,35 +55,27 @@ function pieces(length: number, low: readonly Range[]) {
   free(length);
   return out;
 }
-/** Where the name stands on a side: in the middle of its longest free part. */
-export function signOf(
-  length: number,
-  low: readonly Range[],
-  letters: number,
-): Range | undefined {
-  const w = Math.round(letters * 5.6 + 9);
-  let at = 0,
-    best: Range = [0, 0];
-  for (const [a, b] of [
-    ...[...low].sort((p, q) => p[0] - q[0]),
-    [length, length],
-  ]) {
-    if (a! - at > best[1] - best[0]) best = [at, a!];
-    at = Math.max(at, b!);
-  }
-  const m = Math.round((best[0] + best[1]) / 2);
-  return best[1] - best[0] >= w + 8
-    ? [m - Math.floor(w / 2), m + Math.ceil(w / 2)]
-    : undefined;
-}
 export function belly(
   pen: Pen,
-  { length, ends, top, deep, seed, curve, own, dark, low: stays, name }: Belly,
+  {
+    length,
+    ends,
+    top,
+    deep,
+    seed,
+    curve,
+    own,
+    dark,
+    low: stays,
+    bare,
+    glazed,
+    gilded,
+  }: Belly,
 ) {
   const foot = top - Math.round(deep * 0.82),
     knee = top - Math.round(deep * 0.52),
     /** Closed to the armour, and under a door. */
-    high = top + 5.4 - own - (curve ? 0.023 : 0),
+    high = top + (glazed ? 1.4 : 5.4) - own - (curve ? 0.023 : 0),
     under = top - 5 - own,
     // Round a tight curve the sides behind each other would cross.
     reach = curve ? 8 : 14,
@@ -152,6 +148,14 @@ export function belly(
     whole,
     { skip: "<>" },
   );
+  if (gilded && glazed)
+    strip(
+      "hull.trim",
+      "accent",
+      rectangle([-7.6 - own, -6.8], [knee + 1.5, knee + 4]),
+      whole,
+      { hide: [1], skin: "plain" },
+    );
   if (curve) {
     flank(
       7,
@@ -161,35 +165,6 @@ export function belly(
       { skip: `${curve.first ? "" : "<"}${curve.last ? "" : ">"}` },
     );
     return;
-  }
-  const sign = name ? signOf(length, stays, name) : undefined;
-  if (sign) {
-    // A dark plate for the name, so that its letters read.
-    const [z0, z1] = [knee - 1, Math.floor(high) - 1],
-      face = 10;
-    pen.box(
-      "hull.plate",
-      "service",
-      "secondary",
-      "across",
-      sign,
-      [-face, -5],
-      [z0, z1],
-      {
-        skip: ">",
-        soft: HEAVY,
-        cut: 2,
-        skin: "sign",
-      },
-    );
-    const m = (sign[0] + sign[1]) / 2;
-    pen.out.names.push({
-      at: toPlan(pen.frame, m, -face),
-      turn: pen.frame.turn,
-      z: (z0 + z1) / 2 / TEXELS,
-      w: (sign[1] - sign[0] - 8) / TEXELS,
-      h: (z1 - z0 - 5) / TEXELS,
-    });
   }
   let last = "";
   pieces(length, stays).forEach(({ u: [a, b], low }, k, all) => {
@@ -208,7 +183,7 @@ export function belly(
       shade: 1 + (hash01(seed, "shade", k) - 0.5) * 0.12,
     });
     if (w < 34) return;
-    if (sign && sign[0] < b && sign[1] > a) return;
+    if (bare && !low) return;
     const kinds = ["plate", "vent", "thruster"].filter((x) => x !== last),
       kind = low
         ? "plate"

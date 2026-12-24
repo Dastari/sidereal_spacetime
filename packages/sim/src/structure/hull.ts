@@ -20,13 +20,12 @@ import {
 } from "./pen";
 import { bendAt, curveAt, mitreOf, SMOOTH, holds } from "./outline";
 import { hullDoor } from "./doors";
-import { belly, signOf } from "./belly";
+import { belly } from "./belly";
+import { ARMOUR, armourBay, armourBays, armourChin } from "./armour";
 import { cutRim, CUT_RIM } from "./rim";
 import { glazingOf, noseSide } from "./cockpit";
 
 const HEAVY: [number, number] = [0.9, 0.95];
-/** Thickness of the plate that carries the name, texels. */
-export const NAME = 4;
 interface Block {
   kind: string;
   w: number;
@@ -311,19 +310,44 @@ function hullBlock(
       lamp("emit_b", [m - 5, m + 5], [at(0.83), at(0.83) + 1.1], 4);
   }
 }
-/** Doors and low engines on a side: the lower hull stays under the deck there. */
-function lowOn(
+/** Where wings grow out of this side, along it. */
+function wingsOn(
+  input: StructureInput,
+  volume: StructureVolume,
+  a: Pt2,
+  b: Pt2,
+): Range[] {
+  const frame = frameOf(a, b),
+    length = lengthOf(a, b) * TEXELS,
+    out: Range[] = [];
+  for (let u = 4; u < length; u += 8) {
+    const beside = toPlan(frame, u, -8);
+    if (
+      !input.volumes.some(
+        (v) =>
+          v !== volume && v.z[1] > volume.z[0] && holds(v.outline, ...beside),
+      )
+    )
+      continue;
+    const last = out.at(-1);
+    if (last && last[1] >= u - 4) last[1] = u + 4;
+    else out.push([u - 4, u + 4]);
+  }
+  return out;
+}
+/** What is mounted on this side, along it; `below`: only what reaches down there. */
+function sideMounts(
   { mounts }: StructureInput,
-  { outline, z: [z0] }: StructureVolume,
-  i: number,
+  a: Pt2,
+  b: Pt2,
+  below = Infinity,
 ) {
-  const a = outline[i]!,
-    b = outline[(i + 1) % outline.length]!,
-    { turn } = frameOf(a, b),
+  const { turn } = frameOf(a, b),
     [c, s] = [Math.cos(turn), Math.sin(turn)],
     length = lengthOf(a, b) * TEXELS;
   return mounts.flatMap(({ on, at, cells, door, z }): Range[] => {
-    if (on !== "side" || !(door || (z && z[0] < z0 + 8))) return [];
+    if (on !== "side" || !(door || below > 1e3 || (z && z[0] < below)))
+      return [];
     const [dx, dy] = [at[0] - a[0], at[1] - a[1]],
       along = (dx * c + dy * s) * TEXELS,
       half = (cells[0] * TEXELS) / 2 + 1;
@@ -334,6 +358,28 @@ function lowOn(
       : [];
   });
 }
+/** Where the name board stands on a side: in the middle of its longest free part. */
+function boardOn(
+  length: number,
+  letters: number,
+  low: readonly Range[],
+): Range | undefined {
+  const most = letters * 9 + 14;
+  let at = 0,
+    best: Range = [0, 0];
+  for (const [a, b] of [
+    ...[...low].sort((p, q) => p[0] - q[0]),
+    [length, length] as Range,
+  ]) {
+    if (a - at > best[1] - best[0]) best = [at, a];
+    at = Math.max(at, b);
+  }
+  const room = best[1] - best[0] - 10,
+    w = Math.min(most, room);
+  if (w < letters * 4.2 + 12) return undefined;
+  const m = (best[0] + best[1]) / 2;
+  return [Math.round(m - w / 2), Math.round(m + w / 2)];
+}
 /** The name stands once on each half of a ship, on the free side nearest to the bow
  * that does not look straight ahead. */
 function nameSides(
@@ -342,9 +388,8 @@ function nameSides(
   covered: readonly boolean[],
 ) {
   const { outline } = volume,
-    out = new Set<number>();
-  if (!input.name || !input.belly || !volume.rooms || input.marks?.length)
-    return out;
+    out = new Map<number, Range>();
+  if (!input.name || !input.belly || !volume.rooms) return out;
   for (const half of [-1, 1]) {
     let best = -1,
       far = -Infinity;
@@ -358,12 +403,25 @@ function nameSides(
         // It looks to starboard (-1) or to port.
         -Math.cos(turn) * half < 0.3 ||
         x <= far ||
-        !signOf(lengthOf(a, b) * TEXELS, lowOn(input, volume, i), input.name!)
+        !boardOn(lengthOf(a, b) * TEXELS, input.name!, [
+          ...sideMounts(input, a, b),
+          ...wingsOn(input, volume, a, b),
+        ])
       )
         return;
       [best, far] = [i, x];
     });
-    if (best >= 0) out.add(best);
+    if (best >= 0) {
+      const a = outline[best]!,
+        b = outline[(best + 1) % outline.length]!;
+      out.set(
+        best,
+        boardOn(lengthOf(a, b) * TEXELS, input.name, [
+          ...sideMounts(input, a, b),
+          ...wingsOn(input, volume, a, b),
+        ])!,
+      );
+    }
   }
   return out;
 }
@@ -402,7 +460,11 @@ export function hullSides(
           holds(v.outline, x, y),
       );
     });
-  const named = nameSides(input, volume, covered);
+  const named = nameSides(input, volume, covered),
+    /** Tall blocks of armour, from the lower hull to the rim. */
+    heavy = !!input.belly && volume.rooms && tall,
+    /** Once on each half of a ship: the red door and the number. */
+    seen = new Set<string>();
   outline.forEach((a, i) => {
     const n = outline.length,
       b = outline[(i + 1) % n]!,
@@ -437,6 +499,8 @@ export function hullSides(
       ],
       glass = volume.glass.includes(i) && tall,
       slanted = glazingOf(nose, i),
+      /** Upright glass goes down to the floor. */
+      foot = slanted?.upright ? 2.5 : skirt,
       // Sides that meet in an inner corner cross: none has the height of the next.
       own =
         0.1 +
@@ -445,6 +509,8 @@ export function hullSides(
         0.017 * (Math.floor(i / 6) % 3) +
         (curve ? 0.047 + 0.013 * (i % 7) : 0) +
         0.037 * input.volumes.indexOf(volume),
+      knee = z0 - Math.round((input.belly ?? 0) * 0.52) - 3,
+      half = Math.cos(frame.turn) > 0 ? "s" : "p",
       belt: Range = [
         z0 + skirt + 1 + own,
         z1 - rim - (open && tall ? 0 : 1) - own,
@@ -525,11 +591,11 @@ export function hullSides(
       pen.strip(
         "hull.skirt",
         "plate",
-        glass ? "primary" : "secondary",
+        glass && !slanted?.upright ? "primary" : "secondary",
         [
-          [0, z0 + skirt],
-          [-3, z0 + skirt],
-          [-3, z0 + skirt / 2],
+          [0, z0 + foot],
+          [-3, z0 + foot],
+          [-3, z0 + foot / 2],
           [-1, z0],
           [0, z0],
         ],
@@ -560,8 +626,9 @@ export function hullSides(
         curve,
         // Many sides of a curve reach under the ship at one place.
         own: own + (curve ? 0.0011 * i : 0),
-        low: lowOn(input, volume, i),
-        ...(named.has(i) && { name: input.name }),
+        low: sideMounts(input, a, b, z0 + 8),
+        bare: heavy,
+        ...(slanted?.upright && { glazed: true, gilded: !!input.crystals }),
         dark: (u) => darkAt(a[0] + (Math.cos(frame.turn) * u) / TEXELS),
       });
     // The armour stays as thick as it is when the roof is open.
@@ -572,7 +639,8 @@ export function hullSides(
         top: z1,
         seed: `${input.id}:${volume.id}:rim:${i}`,
         curve,
-        own,
+        // Its edges are thin: the heights differ by less there.
+        own: own * 0.7,
         closed,
       });
     const top: Range = glass ? [belt[0], sill - 1] : belt;
@@ -585,64 +653,83 @@ export function hullSides(
         ends,
         own,
         cut,
-        dark: darkAt((a[0] + b[0]) / 2),
+        dark: !heavy && darkAt((a[0] + b[0]) / 2),
       });
+      if (heavy && !curve) {
+        const board = named.get(i),
+          high = Math.min(sill - 2.5, cut),
+          // Boards that meet round a corner keep a hand of air between them.
+          air = ends.map((by) => 2 + Math.abs(by) * ARMOUR) as Range;
+        if (board) armourChin(pen, board, { z: [knee, high], own }, true);
+        else
+          armourChin(
+            pen,
+            [air[0], length - air[1]],
+            { z: [knee, Math.min(high, 14)], own },
+            false,
+          );
+      }
       return;
     }
-    if (curve) curvedSide(pen, length, ends, curve, top, bays);
+    if (curve)
+      curvedSide(pen, length, ends, curve, top, bays, heavy ? knee : undefined);
+    const bay = {
+        z: [knee, full - 6.6] as Range,
+        cut: open ? belt[1] : Infinity,
+        own,
+      },
+      /** Heavy blocks from one mount or corner to the next. */
+      armour = (from: number, to: number) => {
+        // In an inner corner the blocks of both sides would cross.
+        const lo =
+            from < 0.01
+              ? Math.max(1.37, -ends[0] * ARMOUR + 1.37)
+              : from + 1.37,
+          hi =
+            to > length - 0.01
+              ? length - Math.max(1.41, -ends[1] * ARMOUR + 1.41)
+              : to - 1.41,
+          board = named.get(i),
+          wings = wingsOn(input, volume, a, b),
+          run = (u: number, v: number, seed: string) => {
+            if (v - u < 7) return;
+            // Behind a wing stands nothing that one should see.
+            const wing = wings.find(([p, q]) => p < v - 1 && q > u + 1);
+            if (wing && (wing[0] > u + 7 || wing[1] < v - 7)) {
+              const [p, q] = [Math.max(wing[0], u), Math.min(wing[1], v)];
+              if (p - u >= 7) run(u, p, `${seed}:a`);
+              run(p - u >= 7 ? p : u, v - q >= 7 ? q : v, `${seed}:w`);
+              if (v - q >= 7) run(q, v, `${seed}:b`);
+              return;
+            }
+            const long = !wing && v - u >= 76,
+              want = {
+                cargo: !wing && v - u >= 44 && !seen.has(`cargo:${half}`),
+                sign: long && !!input.front && !seen.has(`sign:${half}`),
+              };
+            let at = u;
+            for (const { kind, w } of armourBays(v - u, seed, want)) {
+              if (kind === "cargo" || kind === "sign")
+                seen.add(`${kind}:${half}`);
+              armourBay(pen, kind, [at, at + w], { ...bay, seed: seed + at });
+              at += w;
+            }
+          },
+          name = `${input.id}:${volume.id}:${i}:${from}`;
+        if (board && board[0] >= from && board[1] <= to) {
+          run(lo, board[0] - 3, name);
+          armourChin(pen, board, { z: [knee, 14.5], own }, true);
+          armourBay(pen, "over", board, { ...bay, seed: name });
+          run(board[1] + 3, hi, `${name}:b`);
+        } else run(lo, hi, name);
+      };
     const plates = (to: number) => {
       if (curve) return;
       if (to - from < 1) return;
-      const named = (input.marks ?? [])
-        .map(({ at, metres }) => {
-          const x = (at[0] - a[0]) * TEXELS,
-            y = (at[1] - a[1]) * TEXELS,
-            c = Math.cos(frame.turn),
-            s = Math.sin(frame.turn),
-            half = Math.ceil((metres * TEXELS) / 2) + 2,
-            m = Math.round(x * c + y * s);
-          return Math.abs(y * c - x * s) < 6
-            ? ([m - half, m + half] as Range)
-            : undefined;
-        })
-        .find((r) => r && r[0] >= from && r[1] <= to);
-      if (named) {
-        plates(named[0]);
-        // A dark plate for the name, so that its letters read.
-        pen.box(
-          "hull.plate",
-          "plate",
-          "secondary",
-          "across",
-          [named[0] + 0.5, named[1] - 0.5],
-          [-NAME, 0],
-          top,
-          { skip: ">", soft: HEAVY, skin: "sign" },
-        );
-        for (const u of [named[0] - 1, named[1] - 3])
-          pen.box(
-            "hull.post",
-            "frame",
-            "secondary",
-            "across",
-            [u, u + 4],
-            [-7, 0],
-            [z0 + 1, top[1]],
-            { skip: ">", soft: HEAVY, skin: "rail" },
-          );
-        const m = (named[0] + named[1]) / 2;
-        pen.box(
-          "hull.line",
-          "light",
-          "emit_a",
-          "across",
-          [m - 9, m + 9],
-          [-3.4, -3],
-          [z0 + skirt - 2.6, z0 + skirt - 1.4],
-          { skip: ">" },
-        );
-        from = named[1];
-        if (to - from < 1) return;
+      if (heavy && !glass) {
+        armour(from, to);
+        from = to;
+        return;
       }
       let u = from;
       const blocks = hullBlocks(
@@ -753,13 +840,13 @@ export function hullSides(
       const at = new Pen(out, "outside", { x: b[0], y: b[1], turn: turns[i]! }),
         reach = Math.tan(by / 2);
       // One strong post round the corner, as deep as the plates beside it.
-      const r = tall ? 6.4 : 3.4,
-        arm = reach * r + (tall ? 7 : 3),
+      const r = heavy ? 9.4 : tall ? 6.4 : 3.4,
+        arm = reach * r + (heavy ? 4.5 : tall ? 7 : 3),
         [c, s] = [Math.cos(by), Math.sin(by)];
       at.prism(
         "hull.corner",
         "frame",
-        darkAt(b[0]) ? "secondary" : "primary",
+        !heavy && darkAt(b[0]) ? "secondary" : "primary",
         "up",
         [
           [-(arm - reach * r), 0],
@@ -769,7 +856,7 @@ export function hullSides(
           [c * (arm - reach * r), s * (arm - reach * r)],
           [0, 0],
         ],
-        [z0 + 2, z1 - (open && !tall ? 0 : rim - 0.4)],
+        [heavy ? knee - 1 : z0 + 2, z1 - (open && !tall ? 0 : rim - 0.4)],
         {
           soft: tall ? HEAVY : [0.3, 0.5],
           skip: "<",
@@ -789,11 +876,15 @@ function curvedSide(
   { plate, first, last }: NonNullable<ReturnType<typeof curveAt>>,
   [low, high]: Range,
   { high: full }: Belt,
+  /** The armour starts down there, on the lower hull. */
+  knee?: number,
 ) {
   // Under a window there is only the foot.
   if (high - low < 1) return;
   // Thin seams: all plates together are one armoured corner.
-  const span: Range = [first ? 0.3 : 0, last ? length - 0.3 : length],
+  const gap = knee === undefined ? 0.3 : 0.5,
+    span: Range = [first ? gap : 0, last ? length - gap : length],
+    foot = knee ?? low,
     meet: Range = [first ? 0 : ends[0], last ? 0 : ends[1]],
     tall = full - low >= 12,
     step = low + (full - low) * 0.55;
@@ -807,10 +898,21 @@ function curvedSide(
           [0, high],
           [1.2 - 8, high],
           [-8, high - 1.2],
-          [-8, step],
-          [-5, step - 2],
-          [-5, low + 1],
-          [-4, low],
+          ...(knee === undefined
+            ? ([
+                [-8, step],
+                [-5, step - 2],
+                [-5, low + 1],
+                [-4, low],
+              ] as Pt2[])
+            : ([
+                [-8, step - 5],
+                [-11, step - 7],
+                [-11, foot + 2],
+                [-9, foot],
+                [-6, foot],
+                [-6, low],
+              ] as Pt2[])),
         ]
       : [
           [0, low],

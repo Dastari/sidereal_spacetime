@@ -13,7 +13,7 @@ import { type Look, Pen, frameOf, lengthOf, octagon, turnOf } from "./pen";
 import { areaOf, bendAt, curveAt, insetOutline, partsIn } from "./outline";
 
 export type CockpitKind =
-  "canopy" | "dome" | "strip" | "side" | "bridge" | "bubble";
+  "canopy" | "dome" | "strip" | "side" | "upright" | "bridge" | "bubble";
 interface Shape {
   /** (inwards, up), texels: from the sill to the edge of the roof. A standing person
    * fits below: at most 8 inwards at a height of 31. */
@@ -59,6 +59,18 @@ const BOW: Record<"canopy" | "dome" | "strip" | "side", Shape> = {
     pane: 28,
   },
 };
+/** A front of glass that stands upright, from the floor to the edge of the roof,
+ * with one bar across: panes as wide as the plates of a curve. */
+const UPRIGHT: Shape = {
+  profile: [
+    [0, 8],
+    [0, 29],
+    [0, 43],
+  ],
+  pane: 26,
+};
+/** The line of light over the upright glass, under the edge of the roof. */
+const LINTEL = 38.5;
 /** On the roof: heights over the roof. */
 const HOUSE: Record<"bridge" | "bubble", Shape & { band: number }> = {
   bridge: {
@@ -90,6 +102,8 @@ export interface Glazing {
   cheeks: readonly number[];
   /** A place to sit behind it, no desks. */
   bay: boolean;
+  /** It stands upright: the roof keeps its edge over it. */
+  upright?: true;
 }
 export interface Nose {
   runs: readonly Glazing[];
@@ -148,8 +162,14 @@ export function withCockpit(input: StructureInput): StructureInput {
   const kind = input.cockpit,
     volume = input.volumes.find((v) => v.rooms);
   if (!kind || !volume) return input;
-  if (!isBow(kind)) return withHouse(input, volume, kind);
-  const nose = noseOf(input, volume, kind);
+  const nose =
+    kind === "upright"
+      ? uprightOf(input, volume)
+      : isBow(kind)
+        ? noseOf(input, volume, kind)
+        : undefined;
+  if (!nose && kind !== "upright" && !isBow(kind))
+    return withHouse(input, volume, kind);
   if (!nose) return input;
   const next: StructureVolume = {
     ...volume,
@@ -160,6 +180,53 @@ export function withCockpit(input: StructureInput): StructureInput {
   return {
     ...input,
     volumes: input.volumes.map((v) => (v === volume ? next : v)),
+  };
+}
+/** Upright glass: every free side that looks ahead, and the whole of a curve there.
+ * The hull line and the roof keep their shape. */
+function uprightOf(
+  input: StructureInput,
+  volume: StructureVolume,
+): (Nose & { outline: Pt2[] }) | undefined {
+  const { outline } = volume,
+    n = outline.length,
+    rise = volume.z[1] - 43,
+    clear = outline.map((a, i) => {
+      const planned = volume.glass.includes(i),
+        ahead = Math.sin(turnOf(a, outline[(i + 1) % n]!));
+      return (
+        !takenOn(input, outline, i).length &&
+        (planned || ahead > (curveAt(outline, i) ? 0.02 : 0.25))
+      );
+    });
+  const start = clear.findIndex((is, i) => is && !clear[(i + n - 1) % n]);
+  if (start < 0) return;
+  const runs: number[][] = [];
+  for (let k = 0; k < n; k++) {
+    const i = (start + k) % n;
+    if (!clear[i]) continue;
+    if (k && clear[(i + n - 1) % n]) runs.at(-1)!.push(i);
+    else runs.push([i]);
+  }
+  const front = (run: readonly number[]) =>
+      Math.max(...run.map((i) => outline[i]![0])),
+    bow = Math.max(...runs.map(front));
+  return {
+    outline,
+    runs: runs.map((panes) => ({
+      profile: UPRIGHT.profile.map(([a, z], k): Pt2 => [
+        a,
+        k === UPRIGHT.profile.length - 1 ? z + rise : z,
+      ]),
+      pane: UPRIGHT.pane,
+      panes,
+      cheeks: [],
+      bay: front(panes) < bow - 0.01,
+      upright: true,
+    })),
+    roof: outline,
+    steps: [],
+    brows: [],
   };
 }
 function noseOf(
@@ -541,6 +608,17 @@ function slope(
           hide: [0, 1, 2],
         });
     }
+  // On a curve it runs over two short sides in the middle of a pane.
+  if (curve && (curve.nth === 1 || curve.nth === 2))
+    bars(
+      curve.nth === 1 ? "nose.glint.in" : "nose.glint.out",
+      "glass",
+      "glass",
+      [0.12, 0],
+      [0, length],
+      ends,
+      { hide: [0, 1, 2] },
+    );
   for (let k = 1; k < n; k++) {
     const t = k / n;
     rib(
@@ -578,6 +656,123 @@ function slope(
       ),
     );
 }
+/** Behind upright glass one sees the whole room: a bright bulkhead with a golden
+ * sun over its door, tall panels of light, a ring of light in the floor, and the
+ * seat of the pilot. `wall` stands on the bulkhead, across it lies the room. */
+function bridgeBehind(
+  wall: Pen,
+  w: number,
+  floor: number,
+  roof: number,
+  deep: number,
+) {
+  const m = w / 2,
+    light = (slot: "emit_a" | "emit_b", u: Range, v: Range, out = 2) =>
+      wall.box("nose.line", "light", slot, "across", u, [out, out + 0.4], v, {
+        skip: "<",
+      }),
+    block = (
+      slot: StructureSlot,
+      u: Range,
+      across: Range,
+      v: Range,
+      look: Look & { cut?: number } = {},
+    ) =>
+      wall.box("nose.desk", "service", slot, "up", u, across, v, {
+        skip: "<",
+        skin: "plain",
+        soft: [0.8, 0.9],
+        ...look,
+      });
+  // Tall panels of light on both sides of the door, between dark posts.
+  const n = Math.max(1, Math.round((m - 16) / 15));
+  for (const side of [-1, 1])
+    for (let k = 0; k < n; k++) {
+      const a = 15 + ((m - 18) * k) / n,
+        b = 15 + ((m - 18) * (k + 1)) / n - 3,
+        u: Range = side < 0 ? [m - b, m - a] : [m + a, m + b];
+      light("emit_a", u, [floor + 3, roof - 11], 1);
+      block("accent", u, [1, 5], [floor, floor + 2]);
+    }
+  for (const u of [m - 13, m + 10])
+    block("accent", [u, u + 3], [1, 4], [floor, roof - 6]);
+  // The sun over the door.
+  wall.prism(
+    "nose.desk",
+    "service",
+    "accent",
+    "across",
+    octagon([m - 8, m + 8], [roof - 25, roof - 9], 5),
+    [1, 3],
+    { skip: "<", skin: "plain" },
+  );
+  wall.prism(
+    "nose.line",
+    "light",
+    "emit_a",
+    "across",
+    octagon([m - 5.5, m + 5.5], [roof - 22.5, roof - 11.5], 3.5),
+    [3, 3.5],
+    { skip: "<" },
+  );
+  // A ring in the floor round the pilot.
+  const at = deep * 0.56,
+    r = Math.min(deep * 0.34, m * 0.5),
+    ring = (k: number, by: number): Pt2 => [
+      m + Math.cos((k * Math.PI) / 8) * by,
+      at + Math.sin((k * Math.PI) / 8) * by,
+    ];
+  for (let k = 0; k < 16; k++)
+    wall.prism(
+      "nose.line",
+      "light",
+      k % 4 ? "emit_a" : "emit_b",
+      "up",
+      [ring(k, r), ring(k, r + 1.6), ring(k + 0.8, r + 1.6), ring(k + 0.8, r)],
+      [floor, floor + 0.3],
+      { skip: "<" },
+    );
+  // Rays of gold from there to the glass.
+  for (let k = 0; k < 16; k += 2)
+    wall.prism(
+      "nose.ray",
+      "paint",
+      "accent",
+      "up",
+      [
+        ring(k + 0.28, r + 4),
+        ring(k + 0.34, r + 12),
+        ring(k + 0.46, r + 12),
+        ring(k + 0.52, r + 4),
+      ],
+      [floor, floor + 0.1],
+      { skip: "<" },
+    );
+  // Desk with screens, and a seat that looks out.
+  block("secondary", [m - 14, m + 14], [at + 9, at + 17], [floor, floor + 11]);
+  for (const [slot, a, b] of [
+    ["emit_b", -12, -3],
+    ["emit_a", -1.5, 4],
+    ["emit_b", 6, 12],
+  ] as const)
+    wall.box(
+      "nose.line",
+      "light",
+      slot,
+      "up",
+      [m + a, m + b],
+      [at + 10.5, at + 15],
+      [floor + 11, floor + 11.4],
+      { skip: "<" },
+    );
+  block("accent", [m - 5, m + 5], [at - 6, at + 4], [floor + 3, floor + 8]);
+  block("primary", [m - 5, m + 5], [at - 9, at - 6], [floor + 3, floor + 21]);
+  // Low benches along the glass.
+  for (const side of [-1, 1]) {
+    const u = m + side * (m - 26);
+    block("accent", [u - 9, u + 9], [12, 21], [floor + 1, floor + 7]);
+  }
+}
 /** Everything above the foot of one glass side of a hull. */
 export function noseSide(
   pen: Pen,
@@ -613,7 +808,7 @@ export function noseSide(
     whole: Range = [0, length],
     strip = (
       part: string,
-      role: "plate" | "frame",
+      role: "plate" | "frame" | "light",
       slot: StructureSlot,
       points: Pt2[],
       look: Look = {},
@@ -689,7 +884,7 @@ export function noseSide(
     );
   // A shoulder closes the side of the slope against the hull behind it.
   closes.forEach((closed, k) => {
-    if (!closed) return;
+    if (!closed || nose.upright) return;
     pen.prism(
       "nose.cheek",
       "plate",
@@ -716,7 +911,36 @@ export function noseSide(
     ],
     { hide: [4], skin: "plain" },
   );
-  if (!curve || curve.plate % 2)
+  if (nose.upright) {
+    // One line of light under the glass and one over it, whole round the bow.
+    const line = (z: number, out: number) =>
+      pen.box(
+        "hull.line",
+        "light",
+        "emit_a",
+        "across",
+        [-0.15, length + 0.15],
+        [-out - own * 0.2, -3],
+        [z, z + 1.7],
+        { skip: ">" },
+      );
+    line(sill - 1.6, 5.4);
+    if (cut > LINTEL + 4) {
+      line(LINTEL - 1.7, 4.4);
+      strip(
+        "nose.sill",
+        "frame",
+        "secondary",
+        [
+          [1.6, LINTEL - 2],
+          [1.6, LINTEL + 3],
+          [-3.4, LINTEL + 3],
+          [-3.4, LINTEL - 2],
+        ],
+        { hide: [1], skin: "plain" },
+      );
+    }
+  } else if (!curve || curve.plate % 2)
     pen.box(
       "hull.line",
       "light",
@@ -761,7 +985,7 @@ export function noseInside(
   out: BuiltStructure,
   input: StructureInput,
   { outline, z }: StructureVolume,
-  { panes, cheeks, bay }: Glazing,
+  { panes, cheeks, bay, upright }: Glazing,
 ) {
   const n = outline.length,
     side = (i: number) => [outline[i]!, outline[(i + 1) % n]!] as const,
@@ -779,7 +1003,8 @@ export function noseInside(
     back = ([d, w]: Pt2): Pt2 => [d * c - w * s, d * s + w * c],
     run = [...panes, ...cheeks].flatMap((i) => side(i).map(turned)),
     [d0, d1, w0, w1] = [
-      Math.min(...run.map((p) => p[0])) - 1.5,
+      // A bridge behind upright glass is one room, up to its door.
+      Math.min(...run.map((p) => p[0])) - (upright && !bay ? 0.1 : 1.5),
       Math.max(...run.map((p) => p[0])),
       Math.min(...run.map((p) => p[1])) - 0.5,
       Math.max(...run.map((p) => p[1])) + 0.5,
@@ -800,7 +1025,7 @@ export function noseInside(
       {
         skip: "<|",
         skin: "panel",
-        shade: 0.62,
+        shade: upright ? 1.3 : 0.62,
       },
     );
   // The wall behind ends at the hull, which may be narrower there than the glass.
@@ -829,6 +1054,8 @@ export function noseInside(
       shade: 1.25,
     },
   );
+  if (upright && !bay)
+    return bridgeBehind(wall, w, floor, z[1], (d1 - d0) * 16);
   // One long lamp under the roof lights the room, small ones stand in the wall.
   wall.box(
     "nose.line",

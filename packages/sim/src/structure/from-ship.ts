@@ -4,6 +4,7 @@ import {
   deriveInterior,
   placeMount,
   placeMountTile,
+  roomFinish,
   volumeGeometry,
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
@@ -52,6 +53,9 @@ const COCKPITS: Record<string, StructureInput["cockpit"]> = {
   "fed.m.wayfarer-plan": "canopy",
   "fed.s.wren": "canopy",
   "fed.s.wren-fleet": "canopy",
+  "fed.s.wren-plan": "canopy",
+  "au.s.lumen": "upright",
+  "au.s.lumen-plan": "upright",
 };
 /** `cut`: the height the walls are cut at while walking, texels; without it
  * the ship is seen from outside, with its roof. */
@@ -65,11 +69,17 @@ export function structureOfShip(
     interior = deriveInterior(doc, deck, catalog),
     rooms = doc.rooms
       .filter((r) => r.deck === deck)
-      .map(({ id, type, rect }) => ({
-        id,
-        works: WORKS.has(type),
-        rect: [...rect] as [number, number, number, number],
-      })),
+      .map((room) => {
+        const { id, type, rect } = room,
+          { use = type, ...finish } = roomFinish(room);
+        return {
+          id,
+          use,
+          finish,
+          works: WORKS.has(type),
+          rect: [...rect] as [number, number, number, number],
+        };
+      }),
     roomAt = (x: number, y: number) =>
       rooms.find(({ rect: [a, b, c, d] }) => x > a && x < c && y > b && y < d)
         ?.id ?? null,
@@ -136,6 +146,7 @@ export function structureOfShip(
     belly: HULL_DEPTH,
     ...(doc.markings.name && { name: doc.markings.name.length }),
     ...(COCKPITS[doc.id] && { cockpit: COCKPITS[doc.id] }),
+    ...(doc.theme === "aurelian" && { crystals: true }),
     floor: FLOOR,
     wall: cut ?? CONSTRUCTION_GRAMMAR.deck.wallTopTexels,
     ...(cut !== undefined && { cut }),

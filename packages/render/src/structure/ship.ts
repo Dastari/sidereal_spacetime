@@ -42,7 +42,7 @@ import { roomLightingIndex } from "../prefab-ship/pressure-light";
 import { finishRow, ShipFinishes } from "../prefab-ship/ship-finishes";
 import { finishAlpha } from "../prefab-ship/ship-palette";
 import { drawLayers, type StructureHole } from "./draw";
-import { structureDecals, structureMarks } from "./marks";
+import { structureDecals } from "./marks";
 import { ShipSkin, shipSkinOptions } from "./skin";
 import { PLAIN_AT } from "./skin-map";
 import { STRUCTURE_CUT, structureCockpit } from "./switch";
@@ -87,6 +87,10 @@ const ROLE: Record<Kind, MeshRole> = {
   glass: "hull",
 };
 
+/** Plants are green on every ship. */
+const LEAF: [number, number, number] = [0.05, 0.36, 0.035],
+  /** So are the marks on the floor amber. */
+  MARK: [number, number, number] = [0.6, 0.27, 0.02];
 const LAMP = 1.6,
   /** How much stronger the thin lamps are in the glow. */
   HALO = 4;
@@ -97,7 +101,7 @@ const BEAM =
   DEEP = /^(hull\.(deep|core|keel|throat))/;
 /** Light of the lamps in a room, as the cool and the warm share of a vertex. */
 const REACH_M = 5,
-  LAMP_SHARE = 0.35,
+  LAMP_SHARE = 0.55,
   /** Of the light from the ceiling. */
   CEILING = { floor: 0.72, walls: 0.66 };
 function cabinWeights(
@@ -188,7 +192,6 @@ export function createShipStructure(
     built = buildStructure({
       ...input,
       cockpit: structureCockpit(scene) ?? input.cockpit,
-      marks: structureMarks(options.decals ?? []),
     }),
     parts = new Map<Kind, Part>();
   let current: StructureLayer | undefined;
@@ -430,11 +433,15 @@ export function createShipStructure(
           [r, g, b] =
             layer.part === "floor.field"
               ? floor
-              : !own && layer.zone === "outside" && BEAM.test(layer.part)
-                ? slate
-                : !own && layer.zone === "outside" && DEEP.test(layer.part)
-                  ? deep
-                  : (layer.zone === "outside" ? hull : rooms)[worn],
+              : layer.part === "floor.mark"
+                ? MARK
+                : layer.part === "wall.leaf"
+                  ? LEAF
+                  : !own && layer.zone === "outside" && BEAM.test(layer.part)
+                    ? slate
+                    : !own && layer.zone === "outside" && DEEP.test(layer.part)
+                      ? deep
+                      : (layer.zone === "outside" ? hull : rooms)[worn],
           alpha = finishAlpha(finishRow(FINISH[worn])),
           end = part.spans[i + 1]?.start ?? vertices;
         for (let v = start; v < end; v++) {
@@ -449,7 +456,7 @@ export function createShipStructure(
   }
   setTheme(theme);
   return {
-    decals: structureDecals(options.decals ?? [], built),
+    decals: options.decals ? structureDecals(built) : [],
     meshes: made.map(({ mesh }) => mesh),
     lamps: made
       .filter(({ kind }) => kind === "emit_a" || kind === "emit_b")

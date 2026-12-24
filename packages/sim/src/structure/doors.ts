@@ -19,6 +19,32 @@ export function doorway(
 ) {
   const w = lengthOf(door.a, door.b) * TEXELS,
     jamb = w > 16 ? 6 : 2;
+  // Over the way through lies a beam with a lamp: one finds every door from above.
+  {
+    const room = door.rooms[0] ?? door.rooms[1]!,
+      pen = new Pen(out, room, frameOf(door.a, door.b), `door:${door.id}`),
+      lamp = door.rooms.some(works) ? "emit_b" : "emit_a";
+    pen.box(
+      "door.beam",
+      "doorframe",
+      "secondary",
+      "up",
+      [jamb, w - jamb],
+      [-2, 2],
+      [wall - 2, wall - 0.6],
+      { soft: EDGE },
+    );
+    pen.box(
+      "door.line",
+      "light",
+      lamp,
+      "up",
+      [jamb + 1, w - jamb - 1],
+      [-1, 1],
+      [wall - 0.6, wall - 0.1],
+      { skip: "<" },
+    );
+  }
   for (const [side, frame] of [
     [0, frameOf(door.a, door.b)],
     [1, behind(door.a, door.b)],
