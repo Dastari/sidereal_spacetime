@@ -149,6 +149,7 @@ export function gatePanel(
   const { gate, look, rangeM, ship } = near,
     out = db.visibleTransitGates.gateId.find(gate.destinationGateId),
     mine = gate.activeShipId === ship.shipId,
+    arriving = !!out && out.activeShipId === ship.shipId && using(out.phase),
     wait = gateWait(gate, look),
     distanceM = Math.hypot(wait.x - ship.x, wait.y - ship.y);
   const state = (
@@ -167,7 +168,7 @@ export function gatePanel(
     error: request.error || undefined,
     gate: { title, tone, text, command },
     approach:
-      rangeM > 0 && rangeM < 2000 && !mine
+      rangeM > 0 && rangeM < 2000 && !mine && !arriving
         ? {
             text,
             distanceM,
@@ -202,6 +203,7 @@ export function gatePanel(
           `To ${out?.name ?? "the other gate"}.`,
         );
     }
+  if (arriving) return state("Arriving", "ready", "Coming out of the gate.");
   if (using(gate.phase) || (out && using(out.phase)))
     return state("In use", "wait", "Another ship is on its way. Wait here.");
   if (gate.phase !== "standby")
