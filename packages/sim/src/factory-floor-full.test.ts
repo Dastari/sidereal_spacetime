@@ -70,12 +70,12 @@ describe("the complete test factory", () => {
     }
     const { stock } = floor.state.bins.goods;
     expect(Object.keys(stock).sort()).toEqual([
-      "alloy-sheet",
       "item:drone-frame",
       "phase-nickel",
+      "reclaimed-alloy",
     ]);
     expect(stock["item:drone-frame"]).toBeGreaterThan(150);
-    expect(stock["alloy-sheet"]).toBeGreaterThan(80);
+    expect(stock["reclaimed-alloy"]).toBeGreaterThan(80);
     expect(stock["phase-nickel"]).toBeGreaterThan(100);
     expect(floor.state.tanks.resin.stock).toBeLessThan(4000);
   }, 60000);

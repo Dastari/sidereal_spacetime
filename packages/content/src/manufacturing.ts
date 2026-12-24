@@ -14,7 +14,7 @@ import {
   REPAIR_STOCK_ITEM_IDS,
   type InventoryDefinition,
 } from "./inventory";
-import { FACTORY_GOODS_IDS } from "./factory-goods";
+import { FACTORY_GOODS_IDS, isShipGoods } from "./factory-goods";
 import { buildShipComponentCatalog } from "./ship-components-source";
 import { shipPart } from "./ship-part-items";
 import { FED_SENTINEL, PREFAB_SHIPS } from "./prefabs/index";
@@ -63,6 +63,8 @@ const raw = {
   ],
   "living reef": ["sunspine-coral", "mycelium-bloom", "cryoflora-resin"],
   "recovered wreckage": ["raw-scrap"],
+  // Left over in the furnace; no machine hands it out yet (#1045).
+  smelting: ["slag"],
 };
 // Each line defines one recipe. Repeated sources express proportions at
 // assembly. Refining losses and fabrication offcuts never create mass.
@@ -108,6 +110,7 @@ graviton-flakes graviton-shale
 phase-quartz-lattice phase-quartz
 neutron-paste neutron-dust
 coolant distilled-water ammonia methanol
+hull-paint polymer-resin slag
 inert-gas nitrogen-gas`,
   polymer_plant: `
 polymer-resin plastics-feedstock
@@ -124,6 +127,8 @@ phase-mesh carbon-fiber phase-quartz-lattice
 cryoceramic ceramic-slurry cryoresin tungsten-bar
 lattice-foam phase-mesh reinforced-polymer`,
   advanced_alloy_forge: `
+alloy-sheet iron-ingot
+metal-frame iron-ingot iron-ingot iron-ingot iron-ingot nickel-ingot
 voidsteel steel void-salt-crystals nickel-ingot
 aetherium-alloy titanium-alloy aetherite-shards
 gravimetal tungsten-bar graviton-flakes cobalt-metal
@@ -161,7 +166,6 @@ valve bearing pressure-seal steel
 microdrive valve nichrome duralumin
 nozzle tungsten-steel ceramic-matrix
 weld-head nozzle power-stage
-alloy-sheet reclaimed-alloy
 drone-frame duralumin carbon-fiber
 flight-controller sensor-head logic-board
 barrel tungsten-steel nichrome
@@ -461,8 +465,8 @@ export function manufacturingCatalog() {
     }
   }
   for (const item of INVENTORY_DEFINITIONS) {
-    // Ore and metal are products already, with recipes of their own.
-    if (FACTORY_GOODS_IDS.includes(item.id)) continue;
+    // Material is a product already, with a recipe of its own.
+    if (FACTORY_GOODS_IDS.includes(item.id) || isShipGoods(item.id)) continue;
     if (neverMade(item.id)) continue;
     // A crated ship part is the ship component below, not a second product.
     if (shipPart(item.id)) continue;
