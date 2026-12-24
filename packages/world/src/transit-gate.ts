@@ -71,6 +71,7 @@ import { shipsActivelyDocked } from "./eva-docking";
 import { isShipLockedInTransit } from "./gate-hold";
 export { isShipLockedInTransit };
 import { shipPrefabBinding } from "./ship-logic";
+import { changeMoney, moneyOf } from "./wallet";
 import { isShipClamped } from "./station-berths";
 import { recordLifecycleEvent } from "./lifecycle";
 import type {
@@ -78,9 +79,11 @@ import type {
   transitGateStructure,
 } from "./transit-gate-tables";
 import { shipMotionOf, shipMotionsIn } from "./ship-motion";
+import { CREDITS } from "@sidereal/content/currencies";
 import { gateLook, type GateLook } from "@sidereal/content/jump-gates";
 import { SHARED_SYSTEM_MAX_SHIPS } from "@sidereal/content/shared-system";
 import {
+  gateFare,
   gateDurations,
   gateAdvice,
   gateParts,
@@ -256,6 +259,25 @@ export const gateLeadsOut = (
       row.lifecycle === "active" &&
       gateKnownTo(db, row, lookOf(row), owner),
   );
+
+/** What this pilot pays for this ship. Gates without a picture are free. */
+function fareOf(
+  ctx: Context,
+  structure: StructureRow,
+  shipId: string,
+  pilotId: string,
+) {
+  const look = lookOf(structure),
+    sizeClass = look && shipPrefabBinding(ctx.db, shipId)?.doc.sizeClass;
+  return sizeClass
+    ? gateFare(
+        look.fares,
+        sizeClass,
+        structure.systemId,
+        Number(moneyOf(ctx.db, pilotId, CREDITS).balance),
+      )
+    : { fare: 0, short: 0 };
+}
 
 /** Why the ship cannot go now, apart from its place before the gate. */
 export function shipHeldBack(
@@ -800,6 +822,19 @@ function applyTransitEvents(
     switch (event.kind) {
       case "departure_commit": {
         lockShipVelocityDuringTransit(ctx, event.shipId, pilotCharacterId);
+        // Whoever has spent the money since the gate began still goes: it takes what is there.
+        const pilot = ctx.db.character.id.find(pilotCharacterId),
+          { fare, short } = pilot
+            ? fareOf(ctx, structure, event.shipId, pilot.id)
+            : { fare: 0, short: 0 };
+        if (pilot && fare > short)
+          changeMoney(ctx, pilot, {
+            currency: CREDITS,
+            delta: -BigInt(fare - short),
+            reason: "jump-gate",
+            operationId: `gate:${event.gateId}:${event.sequenceId}`,
+            ref: event.shipId,
+          });
         safeRecordLifecycle(
           ctx,
           {
@@ -1522,6 +1557,8 @@ export function requestShipTransit(
         ? "The way out is not free. Wait a moment"
         : undefined);
     if (wrong) fail(wrong);
+    const { short } = fareOf(ctx, structure, args.shipId, actor.id);
+    if (short) fail(`You need ${short} more credits for this gate`);
   }
 
   // Prevent starting a second sequence for a ship already bound to any active gate.

@@ -83,6 +83,8 @@ function profileOf(db: Db, shipId: string): ShipDockProfile | null {
   }
   return profile;
 }
+export const shipSizeClass = (db: Db, shipId: string) =>
+  profileOf(db, shipId)?.shipClass;
 /** Half of the ship's length and width (m). */
 export function shipHalfSize(db: Db, shipId: string) {
   const hull = profileOf(db, shipId)?.hull;

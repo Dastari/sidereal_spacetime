@@ -23,7 +23,7 @@ vi.mock("./construction-pilot-authority", () => ({
   canConsumeConstructionPilot: () => mockConstructionPilotAllowed,
 }));
 
-import { prefabById } from "@sidereal/content/prefabs";
+import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { prefabEvaModel } from "@sidereal/sim/eva";
@@ -1291,6 +1291,7 @@ describe("a gate with a picture (#248)", () => {
     const f = makeFixture();
     f.db.stationPlanHost = mockTable("stationId", { by_system: "systemId" });
     f.db.stationTester = mockTable("owner");
+    f.db.characterWallet = mockTable("characterId");
     f.db.stationVisit = mockTable("characterId", { by_station: "stationId" });
     f.db.evaBody = mockTable("characterId", { by_anchor: "anchorShipId" });
     const near = { x: 1000, y: 2062, heading: 0 },
@@ -1424,6 +1425,37 @@ describe("a gate with a picture (#248)", () => {
     ]);
   });
 
+  it("takes the fare once, as the ship goes in, and never keeps anybody away from home", () => {
+    const f = pair(),
+      medium = PREFAB_SHIPS.find(({ sizeClass }) => sizeClass === "M")!,
+      credits = () =>
+        f.db.characterWallet.characterId.find("char-pilot").credits;
+    f.db.currencyChange = mockTable("id");
+    f.db.characterWallet.insert({
+      characterId: "char-pilot",
+      owner: f.pilotOwner,
+      credits: 130n,
+      revision: 1n,
+    });
+    f.db.constructionInstance.id.update({
+      id: "ship-1",
+      revision: 2n,
+      documentJson: JSON.stringify(
+        prefabConstructionDocument(medium, defaultPrefabComponentCatalog()),
+      ),
+    });
+    f.ask();
+    f.until("opening");
+    expect(credits()).toBe(130n);
+    f.until("standby");
+    expect(credits()).toBe(30n);
+    expect(f.db.currencyChange.rows).toHaveLength(1);
+    // Away from home it takes the last 30 credits instead of refusing.
+    f.move("ship-1", { ...f.near, y: f.near.y - 62, vx: 0, vy: 0 });
+    f.ask();
+    f.until("transit");
+    expect(credits()).toBe(0n);
+  });
   it("does not leave the system while its crew is on a station or the other one is full", () => {
     const f = pair(),
       gate = f.db.transitGateStructure.gateId.find("gate-near");

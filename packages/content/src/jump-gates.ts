@@ -7,6 +7,7 @@
  */
 import halves from "./station-gate-halves.v1.json";
 import ring from "./station-gate-ring.v1.json";
+import type { BlueprintSizeClassId } from "./construction-grammar";
 import type { StationPlan, StationPoint } from "./station-plan";
 
 export interface GateLook {
@@ -53,7 +54,12 @@ export interface GateLook {
   reachM: number;
   bowDeg: number;
   speedMs: number;
+  /** Credits for one ship by its size. */
+  fares: GateFares;
 }
+export type GateFares = Readonly<Record<BlueprintSizeClassId, number>>;
+/** Owner, 24 December 2026: 0, 100 and 300 to start with, and wild gates cost nothing. */
+const WATCH_FARES: GateFares = { S: 0, M: 100, L: 300, XL: 300 };
 
 const HALVES = halves as unknown as StationPlan,
   RING_LINE = ring as unknown as StationPlan;
@@ -132,6 +138,7 @@ export const GATE_LOOKS: Readonly<Record<string, GateLook>> = {
     reachM: 110,
     bowDeg: 30,
     speedMs: 20,
+    fares: WATCH_FARES,
   },
   /** Four rings that throw the ship: the large gate between star systems. */
   ring: {
@@ -179,6 +186,7 @@ export const GATE_LOOKS: Readonly<Record<string, GateLook>> = {
     reachM: 175,
     bowDeg: 30,
     speedMs: 20,
+    fares: WATCH_FARES,
   },
 };
 export const gateLook = (id: string | undefined): GateLook | undefined =>
