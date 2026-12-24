@@ -212,6 +212,7 @@ export const ownWorldAdmissionProjection = t.row("SharedAdmissionProjection", {
   systemId: t.string(),
   revision: t.u64(),
 });
+import { hasGameReadAccess } from "./game-read-access";
 function limited<T>(rows: Iterable<T>, max: number): T[] | undefined {
   const result: T[] = [];
   for (const row of rows) {
@@ -223,11 +224,9 @@ function limited<T>(rows: Iterable<T>, max: number): T[] | undefined {
 function game(ctx: SharedViewContext): boolean {
   // Views lack a wall clock. Existing admission expiry reducer removes expired
   // sessions; root must preserve that scheduler and additionally use auth.gameView.
-  return (
-    !ctx.db.retiredIdentity.source.find(ctx.sender) &&
-    !!limited(ctx.db.authSession.by_owner.filter(ctx.sender), 64)?.some(
-      (s) => s.game,
-    )
+  return hasGameReadAccess(
+    ctx.db as unknown as Parameters<typeof hasGameReadAccess>[0],
+    ctx.sender,
   );
 }
 function admission(ctx: SharedViewContext): AdmissionRow | undefined {
