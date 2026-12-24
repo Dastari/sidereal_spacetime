@@ -133,7 +133,7 @@ void main(){
  }
  // 2. The mouth: a ball that holds the other kind of space.
  vec3 c=mouth.xyz-o;float R=mouth.w,far=length(c);
- bool within=far<R;bool hit=within;float ring=0.,window=0.;
+ bool within=far<R;bool hit=within;float ring=0.,window=0.,near=0.;
  // From close by the edge is everywhere and the view into the ball is straight, as it is inside.
  float apart=R>0.?smoothstep(0.,1.2,far/R-1.):0.;
  if(R>0.&&!within){
@@ -144,7 +144,7 @@ void main(){
    vec3 q=mix(face,cut(face,4.),look.x>.5?0.:.3);
    d=normalize(d-(q-d*dot(q,d))*.75*apart);
    // Ordinary space is dark: from afar the ball gathers its light, or it would look like a hole.
-   window=look.x*(1.-smoothstep(.3,.85,R/far))*(1.-.45*rho*rho);
+   near=R/far;window=look.x*(1.-smoothstep(.3,.85,near))*(1.-.45*rho*rho);
    ring=pow(rho,9.)*(look.x>.5?.06:.3);
    vec3 r=abs(fract(face*4.)-.5);ring+=smoothstep(.46,.5,max(r.x,max(r.y,r.z)))*(look.x>.5?.05:.12)*rho;
   }else if(t>0.){
@@ -167,7 +167,7 @@ void main(){
  #endif
  vec3 sky=gas*gasStrength+skyPictures(p);
  vec3 ordinary=vec3(.005,.008,.028)+sky*(1.+3.5*window);
- if(window>0.)ordinary+=(vec3(.05,.09,.2)+mix(vec3(1.),stream,.25)*gathered(d))*window;
+ if(window>0.)ordinary+=(vec3(.05,.09,.2)+mix(vec3(1.),stream,.25)*gathered(d)*(1.-smoothstep(.2,.45,near)))*window;
  vec3 color=other?otherSpace(o,d,sky):ordinary;
  if(flow.z>0.)color=mix(ordinary,otherSpace(o,d,sky),flow.z);
  color=color*shade+mix(stream,vec3(1.),.35)*edge+mix(stream,body*2.2,.35)*ring+vec3(.4)*ring*ring*ring;
