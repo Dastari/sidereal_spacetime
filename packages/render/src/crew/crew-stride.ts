@@ -29,6 +29,8 @@ export type StrideInput = {
   upperHips?: Quaternion;
   /** Keep the chest on the actor's facing while the hips follow the feet. */
   aiming: boolean;
+  /** Faces the same way whatever way it steps, with free arms. */
+  steady?: boolean;
   moving: boolean;
   /** Metres per second the owner reports, used only while the body is not carried along (previews). */
   speed: number;
@@ -695,7 +697,7 @@ export function createCrewStride(
     awayFor = Math.abs(astray) > 1.9 ? awayFor + dt : 0;
     // Free crew always turn to face where they go, so the hips lead into the new direction, round
     // the same way as the body. Aiming, or carried backwards for long, they step sideways instead.
-    aimlessFor = input.aiming ? 0 : aimlessFor + dt;
+    aimlessFor = input.aiming || input.steady ? 0 : aimlessFor + dt;
     leading = moving && aimlessFor > 0.06 && awayFor < 0.35;
     facing.x = heading + wrapAngle(facing.x - heading);
     facing.to(leading ? heading + astray : heading, TURN_HALF_LIFE, dt);
