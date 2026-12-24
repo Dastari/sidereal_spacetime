@@ -9,10 +9,12 @@ import type {
   StoryGraphNode,
   StoryTraceRow,
 } from "@sidereal/canvas-ui/developer";
-import type {
-  ChangeItem,
-  PropertyField,
-  PropertyGroup,
+import {
+  nameText,
+  type ChangeItem,
+  type KitTone,
+  type PropertyField,
+  type PropertyGroup,
 } from "@sidereal/canvas-ui/kit";
 import {
   plainText,
@@ -36,9 +38,11 @@ import {
   SIGNALS,
   TALK_END,
   asQuest,
+  behaviourGraphIssues,
   behaviourIssues,
   broughtStep,
   countedSteps,
+  dialogueGraphIssues,
   dialogueIssues,
   explain,
   explainBehaviour,
@@ -56,6 +60,9 @@ import {
   questState,
   questStep,
   stepBehaviour,
+  storyCrossLinks,
+  storySetIssues,
+  storyUsedBy,
   type Action,
   type ActionId,
   type ActionUse,
@@ -81,6 +88,11 @@ import {
   type RuleIssue,
   type SignalId,
   type StepQuest,
+  type StoryAuditCode,
+  type StoryAuditIssue,
+  type StoryCollection,
+  type StoryLinkRole,
+  type StoryReference,
   type ValueSpec,
 } from "@sidereal/scripting/rules";
 import { knowsId, questEconomyIssues } from "@sidereal/sim/rule-definitions";
@@ -577,6 +589,7 @@ export function dialogueGraph(
   issues: readonly RuleIssue[],
   selection: StorySelection,
   activeNodeId?: string,
+  audit: readonly StoryAuditIssue[] = [],
 ): { nodes: StoryGraphNode[]; edges: StoryGraphEdge[] } {
   const auto = autoLayoutDialogue(dialogue);
   const pos = (id: string) => {
@@ -585,6 +598,7 @@ export function dialogueGraph(
   };
   const hasIssue = (prefix: string) =>
     issues.some((i) => i.path === prefix || i.path.startsWith(prefix + "."));
+  const auditAt = (path: string) => audit.find((i) => i.path === path);
 
   const nodes: StoryGraphNode[] = [];
   const edges: StoryGraphEdge[] = [];
@@ -599,14 +613,20 @@ export function dialogueGraph(
   const entryStart = -((dialogue.entries.length - 1) * entryGap) / 2;
   dialogue.entries.forEach((entry, i) => {
     const id = `entry:${i}`;
+    const entryAudit = auditAt(`entries.${i}`);
     nodes.push({
       id,
       kind: "opening",
       title: `Opening ${i + 1}`,
       subtitle: conditionSummary(entry.when),
       icon: "flag",
-      badge: entry.quiet ? { label: "Shop first", tone: "neutral" } : undefined,
-      invalid: hasIssue(`entries.${i}`),
+      badge: entryAudit
+        ? storyAuditBadge(entryAudit.code)
+        : entry.quiet
+          ? { label: "Shop first", tone: "neutral" }
+          : undefined,
+      tone: entryAudit ? "warning" : undefined,
+      invalid: hasIssue(`entries.${i}`) || entryAudit?.severity === "error",
       x: Math.round(entryStart + i * entryGap),
       y: entryY,
     });
@@ -616,7 +636,8 @@ export function dialogueGraph(
         from: id,
         to: `node:${entry.go}`,
         label: entry.when ? "if met" : "else",
-        tone: entry.when ? "primary" : "neutral",
+        tone: entryAudit ? "warning" : entry.when ? "primary" : "neutral",
+        dashed: !!entryAudit,
       });
     }
   });
@@ -638,19 +659,23 @@ export function dialogueGraph(
     const expand = expandAll || focusedNode === nodeId;
     const snippet =
       node.text.length > 34 ? `“${node.text.slice(0, 33)}…”` : `“${node.text}”`;
+    const nodeAudit = auditAt(`nodes.${nodeId}`);
     nodes.push({
       id: `node:${nodeId}`,
       kind: "line",
       title: nodeId,
       subtitle: snippet,
       icon: "chat",
-      badge: node.quest
-        ? { label: "Quest", tone: "primary" }
-        : node.mood && node.mood !== "neutral"
-          ? { label: readable(node.mood), tone: "neutral" }
-          : undefined,
+      badge: nodeAudit
+        ? storyAuditBadge(nodeAudit.code)
+        : node.quest
+          ? { label: "Quest", tone: "primary" }
+          : node.mood && node.mood !== "neutral"
+            ? { label: readable(node.mood), tone: "neutral" }
+            : undefined,
+      tone: nodeAudit?.severity === "warning" ? "warning" : undefined,
       active: activeNodeId === nodeId,
-      invalid: hasIssue(`nodes.${nodeId}`),
+      invalid: hasIssue(`nodes.${nodeId}`) || nodeAudit?.severity === "error",
       draggable: true,
       x: p.x,
       y: p.y,
@@ -909,27 +934,33 @@ export function behaviourGraph(
   behaviour: Behaviour,
   issues: readonly RuleIssue[],
   activeStateId?: string,
+  audit: readonly StoryAuditIssue[] = [],
 ): { nodes: StoryGraphNode[]; edges: StoryGraphEdge[] } {
   const auto = autoLayoutBehaviour(behaviour);
   const hasIssue = (prefix: string) =>
     issues.some((i) => i.path === prefix || i.path.startsWith(prefix + "."));
+  const auditAt = (path: string) => audit.find((i) => i.path === path);
   const nodes: StoryGraphNode[] = [];
   const edges: StoryGraphEdge[] = [];
 
   for (const [stateId, state] of Object.entries(behaviour.states)) {
     const pos = state.editor ?? auto.get(stateId) ?? { x: 0, y: 0 };
+    const stateAudit = auditAt(`states.${stateId}`);
     nodes.push({
       id: `state:${stateId}`,
       kind: "state",
       title: stateId,
       subtitle: `${state.rules.length} rule${state.rules.length === 1 ? "" : "s"}`,
       icon: stateId === behaviour.start ? "flag" : "siren",
-      badge:
-        stateId === behaviour.start
+      badge: stateAudit
+        ? storyAuditBadge(stateAudit.code)
+        : stateId === behaviour.start
           ? { label: "Start", tone: "success" }
           : undefined,
+      tone: stateAudit?.severity === "warning" ? "warning" : undefined,
       active: activeStateId === stateId,
-      invalid: hasIssue(`states.${stateId}`),
+      invalid:
+        hasIssue(`states.${stateId}`) || stateAudit?.severity === "error",
       draggable: true,
       x: pos.x,
       y: pos.y,
@@ -2207,6 +2238,503 @@ export const QUEST_STEP_KIND_OPTIONS: readonly Option[] = QUEST_STEPS.map(
     label: readable(k),
   }),
 );
+
+// ------------------------------------------------------------------ quest board & story audit
+
+export function storyAuditBadge(code: StoryAuditCode): {
+  readonly label: string;
+  readonly tone: "danger" | "warning";
+} {
+  switch (code) {
+    case "dead-end-cycle":
+      return { label: "Dead end", tone: "danger" };
+    case "conditional-dead-end":
+      return { label: "Cond. exit", tone: "warning" };
+    case "shadowed-opening":
+      return { label: "Shadowed", tone: "warning" };
+    case "unreachable-node":
+      return { label: "Unreachable", tone: "warning" };
+    case "unreachable-state":
+      return { label: "Unreachable", tone: "warning" };
+    case "trap-state":
+      return { label: "Trap state", tone: "warning" };
+    case "quest-not-offered":
+      return { label: "Not offered", tone: "warning" };
+    case "quest-no-finish":
+      return { label: "No hand-in", tone: "warning" };
+    case "quest-prereq-cycle":
+      return { label: "Prereq cycle", tone: "danger" };
+    case "unknown-quest-ref":
+      return { label: "Missing quest", tone: "danger" };
+    case "duplicate-speaker":
+      return { label: "Shared NPC", tone: "warning" };
+  }
+}
+
+export function storyLinkRoleLabel(
+  role: StoryLinkRole,
+  direction: "incoming" | "outgoing",
+): string {
+  if (direction === "incoming") {
+    switch (role) {
+      case "offers":
+        return "Offered by";
+      case "finishes":
+        return "Handed in to";
+      case "requires":
+        return "Required by";
+      case "talk-step":
+        return "Talk step in";
+      case "shows":
+        return "Shown in";
+      case "checks":
+        return "Checked by";
+    }
+  }
+  switch (role) {
+    case "offers":
+      return "Offers";
+    case "finishes":
+      return "Finishes";
+    case "requires":
+      return "Requires";
+    case "talk-step":
+      return "Talk step";
+    case "shows":
+      return "Shows";
+    case "checks":
+      return "Checks";
+  }
+}
+
+export function storyLinkRoleBadge(role: StoryLinkRole): {
+  readonly label: string;
+  readonly tone: KitTone;
+} {
+  switch (role) {
+    case "offers":
+      return { label: "Offers", tone: "primary" };
+    case "finishes":
+      return { label: "Finishes", tone: "success" };
+    case "requires":
+      return { label: "Requires", tone: "warning" };
+    case "talk-step":
+      return { label: "Talk step", tone: "primary" };
+    case "shows":
+      return { label: "Shows", tone: "neutral" };
+    case "checks":
+      return { label: "Checks", tone: "neutral" };
+  }
+}
+
+function dialogueSubtitle(d: Dialogue): string {
+  const n = Object.keys(d.nodes).length;
+  const first = d.people[0] ?? "";
+  const who =
+    d.people.length > 1
+      ? `${d.people.length} NPCs`
+      : first.endsWith(".*")
+        ? `All on ${first.slice(0, -2)}`
+        : (npcProfile(first)?.name ?? first);
+  return `${who} · ${n} line${n === 1 ? "" : "s"}`;
+}
+
+function questSubtitle(q: Quest): string {
+  if (isJobQuest(q)) return `Lv ${q.level} · Counter job`;
+  const steps = `${q.steps.length} step${q.steps.length === 1 ? "" : "s"}`;
+  const pay = q.reward.credits
+    ? `${q.reward.credits} cr`
+    : q.reward.experience
+      ? `${q.reward.experience} XP`
+      : "";
+  return [`Lv ${q.level}`, steps, pay].filter(Boolean).join(" · ");
+}
+
+function behaviourSubtitle(b: Behaviour): string {
+  const n = Object.keys(b.states).length;
+  return `Station Watch · ${n} state${n === 1 ? "" : "s"}`;
+}
+
+export type StoryBoardFilter = "all" | "linked";
+
+/** Overview graph of all conversations, quests and reactions and how they hang together. */
+export function storyBoardGraph(
+  stories: StoryCollection,
+  issues: readonly StoryAuditIssue[],
+  filter: StoryBoardFilter = "all",
+): { nodes: StoryGraphNode[]; edges: StoryGraphEdge[] } {
+  const links = storyCrossLinks(stories);
+  const issuesByKey = new Map<string, StoryAuditIssue[]>();
+  for (const issue of issues) {
+    const key = `${issue.kind}:${issue.id}`;
+    const list = issuesByKey.get(key) ?? [];
+    list.push(issue);
+    issuesByKey.set(key, list);
+  }
+  const worstOf = (key: string): StoryAuditIssue | undefined => {
+    const list = issuesByKey.get(key);
+    if (!list?.length) return undefined;
+    return list.find((i) => i.severity === "error") ?? list[0];
+  };
+
+  // Classify dialogues into:
+  // 1) quest-giving / quest-linked conversations (top lane, arrows flow down to quests)
+  // 2) talk-step targets (lane below quests, arrows flow down from quests)
+  // 3) standalone conversations (bottom lane when filter === "all")
+  const giverDialogueIds = new Set<string>();
+  const talkTargetIds = new Set<string>();
+  for (const link of links) {
+    if (link.fromKind === "dialogue" && link.toKind === "quest") {
+      if (stories.quests.has(link.toId)) giverDialogueIds.add(link.fromId);
+    } else if (
+      link.fromKind === "quest" &&
+      link.toKind === "dialogue" &&
+      link.role === "talk-step"
+    ) {
+      if (stories.dialogues.has(link.toId)) talkTargetIds.add(link.toId);
+    }
+  }
+
+  // Group quests by prerequisite depth (depth 0 = no quest prereqs).
+  const prereqs = new Map<string, string[]>();
+  for (const link of links) {
+    if (
+      link.fromKind === "quest" &&
+      link.toKind === "quest" &&
+      link.role === "requires" &&
+      stories.quests.has(link.toId)
+    ) {
+      const list = prereqs.get(link.fromId) ?? [];
+      if (!list.includes(link.toId)) list.push(link.toId);
+      prereqs.set(link.fromId, list);
+    }
+  }
+  const questDepth = new Map<string, number>();
+  const depthOf = (qid: string, trail: Set<string>): number => {
+    const cached = questDepth.get(qid);
+    if (cached !== undefined) return cached;
+    let d = 0;
+    for (const req of prereqs.get(qid) ?? []) {
+      if (trail.has(req)) continue;
+      trail.add(req);
+      d = Math.max(d, depthOf(req, trail) + 1);
+      trail.delete(req);
+    }
+    questDepth.set(qid, d);
+    return d;
+  };
+  for (const qid of stories.quests.keys()) depthOf(qid, new Set([qid]));
+
+  const topDialogues = [...stories.dialogues.keys()].filter((id) =>
+    giverDialogueIds.has(id),
+  );
+  const giverOrder = new Map(topDialogues.map((id, i) => [id, i]));
+  const primaryGiverForQuest = (qid: string): number => {
+    for (const link of links) {
+      if (
+        link.fromKind === "dialogue" &&
+        link.toKind === "quest" &&
+        link.toId === qid &&
+        (link.role === "offers" || link.role === "finishes")
+      ) {
+        const ord = giverOrder.get(link.fromId);
+        if (ord !== undefined) return ord;
+      }
+    }
+    return topDialogues.length + 1;
+  };
+
+  const questsByDepth = new Map<number, string[]>();
+  for (const qid of stories.quests.keys()) {
+    const d = questDepth.get(qid) ?? 0;
+    const list = questsByDepth.get(d) ?? [];
+    list.push(qid);
+    questsByDepth.set(d, list);
+  }
+  for (const list of questsByDepth.values()) {
+    list.sort((a, b) => {
+      const ga = primaryGiverForQuest(a),
+        gb = primaryGiverForQuest(b);
+      if (ga !== gb) return ga - gb;
+      return a.localeCompare(b);
+    });
+  }
+
+  const talkDialogues = [...stories.dialogues.keys()].filter(
+    (id) => !giverDialogueIds.has(id) && talkTargetIds.has(id),
+  );
+  const otherDialogues = [...stories.dialogues.keys()].filter(
+    (id) =>
+      !giverDialogueIds.has(id) &&
+      !talkTargetIds.has(id) &&
+      (filter === "all" || issuesByKey.has(`dialogue:${id}`)),
+  );
+  const reactionIds = [...stories.behaviours.keys()].filter(
+    (id) =>
+      filter === "all" ||
+      issuesByKey.has(`behaviour:${id}`) ||
+      links.some((l) => l.fromKind === "behaviour" && l.fromId === id),
+  );
+
+  const nodes: StoryGraphNode[] = [];
+  const cardW = 232,
+    cardH = 68,
+    colGap = 252,
+    rowGap = 152;
+  const placeRow = (
+    ids: readonly string[],
+    y: number,
+    build: (id: string, x: number, y: number) => StoryGraphNode,
+    maxPerRow = 5,
+    gap = colGap,
+  ): number => {
+    if (!ids.length) return y;
+    let curY = y;
+    for (let offset = 0; offset < ids.length; offset += maxPerRow) {
+      const slice = ids.slice(offset, offset + maxPerRow);
+      const startX = -((slice.length - 1) * gap) / 2;
+      slice.forEach((id, i) => {
+        nodes.push(build(id, Math.round(startX + i * gap), curY));
+      });
+      curY -= rowGap;
+    }
+    return curY;
+  };
+
+  const makeDialogueCard = (
+    id: string,
+    x: number,
+    y: number,
+  ): StoryGraphNode => {
+    const d = stories.dialogues.get(id)!;
+    const key = `dialogue:${id}`;
+    const worst = worstOf(key);
+    return {
+      id: key,
+      kind: "line",
+      title: nameText(d.name),
+      subtitle: dialogueSubtitle(d),
+      icon: "chat",
+      badge: worst
+        ? storyAuditBadge(worst.code)
+        : d.off
+          ? { label: "Off", tone: "neutral" }
+          : undefined,
+      tone:
+        worst?.severity === "warning"
+          ? "warning"
+          : giverDialogueIds.has(id)
+            ? "primary"
+            : "neutral",
+      invalid: worst?.severity === "error",
+      width: cardW,
+      height: cardH,
+      x,
+      y,
+    };
+  };
+
+  const makeQuestCard = (id: string, x: number, y: number): StoryGraphNode => {
+    const q = stories.quests.get(id)!;
+    const key = `quest:${id}`;
+    const worst = worstOf(key);
+    return {
+      id: key,
+      kind: "opening",
+      title: nameText(q.name),
+      subtitle: questSubtitle(q),
+      icon: "task-list",
+      badge: worst
+        ? storyAuditBadge(worst.code)
+        : q.off
+          ? { label: "Off", tone: "neutral" }
+          : isJobQuest(q)
+            ? { label: "Job", tone: "neutral" }
+            : undefined,
+      tone: worst?.severity === "warning" ? "warning" : "primary",
+      invalid: worst?.severity === "error",
+      width: cardW,
+      height: cardH,
+      x,
+      y,
+    };
+  };
+
+  const makeBehaviourCard = (
+    id: string,
+    x: number,
+    y: number,
+  ): StoryGraphNode => {
+    const b = stories.behaviours.get(id)!;
+    const key = `behaviour:${id}`;
+    const worst = worstOf(key);
+    return {
+      id: key,
+      kind: "state",
+      title: nameText(b.name),
+      subtitle: behaviourSubtitle(b),
+      icon: "siren",
+      badge: worst
+        ? storyAuditBadge(worst.code)
+        : b.off
+          ? { label: "Off", tone: "neutral" }
+          : undefined,
+      tone: worst?.severity === "warning" ? "warning" : "neutral",
+      invalid: worst?.severity === "error",
+      width: cardW,
+      height: cardH,
+      x,
+      y,
+    };
+  };
+
+  let nextY = 260;
+  const topGap =
+    topDialogues.length > 0 &&
+    topDialogues.length <= 3 &&
+    stories.quests.size >= 3
+      ? colGap * 1.9
+      : colGap;
+  nextY = placeRow(topDialogues, nextY, makeDialogueCard, 4, topGap);
+
+  const depths = [...questsByDepth.keys()].sort((a, b) => a - b);
+  for (const d of depths) {
+    nextY = placeRow(questsByDepth.get(d) ?? [], nextY, makeQuestCard, 4);
+  }
+
+  nextY = placeRow(talkDialogues, nextY, makeDialogueCard, 4);
+  nextY = placeRow(otherDialogues, nextY, makeDialogueCard, 4);
+  placeRow(reactionIds, nextY, makeBehaviourCard, 4);
+
+  // Deduplicate cross-story edges per (from -> to) pair and merge roles cleanly.
+  const present = new Set(nodes.map((n) => n.id));
+  const grouped = new Map<
+    string,
+    {
+      from: string;
+      to: string;
+      roles: Set<StoryLinkRole>;
+      anyReachable: boolean;
+    }
+  >();
+  for (const link of links) {
+    const from = `${link.fromKind}:${link.fromId}`,
+      to = `${link.toKind}:${link.toId}`;
+    if (!present.has(from) || !present.has(to)) continue;
+    const key = `${from}->${to}`;
+    const entry = grouped.get(key) ?? {
+      from,
+      to,
+      roles: new Set<StoryLinkRole>(),
+      anyReachable: false,
+    };
+    entry.roles.add(link.role);
+    if (link.reachable) entry.anyReachable = true;
+    grouped.set(key, entry);
+  }
+
+  const edges: StoryGraphEdge[] = [];
+  for (const [key, g] of grouped) {
+    const hasOffer = g.roles.has("offers"),
+      hasFinish = g.roles.has("finishes"),
+      hasReq = g.roles.has("requires"),
+      hasTalk = g.roles.has("talk-step");
+    let label = "Checks";
+    let tone: KitTone = "neutral";
+    let dashed = true;
+    if (hasOffer && hasFinish) {
+      label = "Give & finish";
+      tone = "success";
+      dashed = false;
+    } else if (hasOffer) {
+      label = "Offers";
+      tone = "primary";
+      dashed = false;
+    } else if (hasFinish) {
+      label = "Finishes";
+      tone = "success";
+      dashed = false;
+    } else if (hasReq) {
+      const cycle = issues.some(
+        (i) => i.code === "quest-prereq-cycle" && `quest:${i.id}` === g.from,
+      );
+      label = cycle ? "Prereq cycle" : "Requires";
+      tone = cycle ? "danger" : "warning";
+      dashed = false;
+    } else if (hasTalk) {
+      label = "Talk step";
+      tone = "primary";
+      dashed = true;
+    } else if (g.roles.has("shows")) {
+      label = "Shows";
+      tone = "neutral";
+      dashed = true;
+    }
+    if (!g.anyReachable) {
+      tone = "warning";
+      dashed = true;
+    }
+    edges.push({
+      id: `board-${key}`,
+      from: g.from,
+      to: g.to,
+      label,
+      tone,
+      dashed,
+    });
+  }
+
+  return { nodes, edges };
+}
+
+/** Formats whole-set audit findings into clickable rows for the Board's checks panel. */
+export function storyAuditTraces(
+  stories: StoryCollection,
+  issues: readonly StoryAuditIssue[],
+  openIssue: (issue: StoryAuditIssue) => void,
+): StoryTraceRow[] {
+  if (!issues.length) {
+    const noun = (n: number, one: string, many: string) =>
+      `${n} ${n === 1 ? one : many}`;
+    return [
+      {
+        id: "audit-clean",
+        time: "OK",
+        badge: "All clean",
+        tone: "success",
+        text: `Checked ${noun(stories.dialogues.size, "conversation", "conversations")}, ${noun(stories.quests.size, "quest", "quests")} and ${noun(stories.behaviours.size, "reaction", "reactions")}: no dead ends, unreachable lines, unoffered quests or broken links.`,
+      },
+    ];
+  }
+  const ordered = [...issues].sort((a, b) =>
+    a.severity === b.severity ? 0 : a.severity === "error" ? -1 : 1,
+  );
+  return ordered.map((issue, i) => {
+    const badge = storyAuditBadge(issue.code);
+    const storyTitle =
+      issue.kind === "dialogue"
+        ? (stories.dialogues.get(issue.id)?.name ?? issue.id)
+        : issue.kind === "quest"
+          ? (stories.quests.get(issue.id)?.name ?? issue.id)
+          : (stories.behaviours.get(issue.id)?.name ?? issue.id);
+    return {
+      id: `audit-${i}-${issue.kind}-${issue.id}-${issue.code}`,
+      time: issue.severity === "error" ? "Error" : "Warn",
+      badge: badge.label,
+      tone: badge.tone,
+      text: `${nameText(storyTitle)}: ${issue.message}`,
+      press: () => openIssue(issue),
+    };
+  });
+}
+
+export {
+  behaviourGraphIssues,
+  dialogueGraphIssues,
+  storyCrossLinks,
+  storySetIssues,
+  storyUsedBy,
+};
 export type {
   Behaviour,
   BehaviourRule,
@@ -2224,4 +2752,9 @@ export type {
   QuestStep,
   SignalId,
   StepQuest,
+  StoryAuditCode,
+  StoryAuditIssue,
+  StoryCollection,
+  StoryLinkRole,
+  StoryReference,
 };
