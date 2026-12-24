@@ -253,9 +253,8 @@ export function armouryGoods(
 
 // ------------------------------------------------------------------ drawing
 
-/** Things nearer than this to each other share a mesh, so the part of the room
- * that is out of the picture is not drawn. */
-const TILE_M = [16, 11] as const;
+/** All static armoury goods in the room share one mesh per material (lit + glow). */
+const ROOM_TILE_KEY = "room";
 
 const KINDS = ["lit", "glow"] as const;
 type Finishes = Record<Kind, PBRMaterial>;
@@ -299,11 +298,11 @@ export function drawArmouryGoods(
   finishes: Finishes,
 ) {
   const tiles = new Map<string, Record<Kind, Piece[]>>();
-  for (const { id, at, matrix, good } of [
+  for (const { id, matrix, good } of [
     ...armouryGoods(station, models),
     ...armouryFittings(station),
   ]) {
-    const key = at.map((v, i) => Math.floor(v / TILE_M[i]!)).join();
+    const key = ROOM_TILE_KEY;
     let tile = tiles.get(key);
     if (!tile) tiles.set(key, (tile = { lit: [], glow: [] }));
     for (const kind of KINDS) {
