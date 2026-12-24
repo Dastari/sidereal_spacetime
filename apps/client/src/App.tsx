@@ -119,7 +119,7 @@ import { LAB_STORAGE_FIXTURES } from "@sidereal/content/storage-fixtures";
 import {
   openStationShopService,
   shopOfPanel,
-  shopPrompt,
+  shopThings,
   shopStock,
   shopsInReach,
 } from "./station-shop-service";
@@ -209,21 +209,25 @@ import {
 import { interiorScopeFor } from "./interior-scope";
 import { prefabSeatPresentation } from "./seated-presentation";
 import { stancesOf } from "./crew-stance";
+import { seatOnStation, ownSeat } from "./station-seat";
+import { STATION_THING_PREFIX, stationObjectDetails } from "./station-objects";
 import {
-  seatOnStation,
-  shipSeatChoice,
-  ownSeat,
-  stationSeatAction,
-} from "./station-seat";
-import {
-  STATION_THING_PREFIX,
-  STATION_USE,
-  stationObjectDetails,
-} from "./station-objects";
-import { stationAction } from "./station-visit";
+  boxAt,
+  ownSeatObject,
+  readObjectTip,
+  type ObjectTip,
+  type TipInput,
+  type TipObject,
+  type TipOffer,
+} from "./object-tip";
+import { groundTips, shipTips, spaceTips } from "./ship-tips";
+import { stationTips } from "./station-tips";
+import type { BodyPose } from "@sidereal/sim/object-actions";
+import { shipSeatPose } from "@sidereal/sim/prefab-seats";
+import { stationHatches } from "@sidereal/sim/station-airlock";
+import { stationSeatAt } from "@sidereal/sim/station-seats";
 import { openStationPowerService } from "./station-power-service";
 import {
-  mapKioskNear,
   openStationMap,
   stationRoomHere,
   stationWayTo,
@@ -231,7 +235,6 @@ import {
 import { reactionWarning } from "./reactions";
 import {
   openDroneService,
-  stationFixtureAction,
   type FixtureAction,
   type StationSpot,
   stationWatchView,
@@ -239,7 +242,7 @@ import {
 } from "./station-arena";
 import { openBuildLineService } from "./build-line";
 import {
-  factoryAction,
+  machineTips,
   lookAtFactory,
   openMachineService,
   watchFactory,
@@ -258,6 +261,7 @@ import { inventoryView, inventoryAppearance } from "./inventory";
 import { createCombatInput } from "./combat-input";
 import { createOperationId } from "./operation-id";
 import { readReducedFlash, writeReducedFlash } from "./reduced-flash";
+import { readStationChatter, writeStationChatter } from "./station-chatter";
 import {
   activeAppearance,
   activeCharacter,
@@ -307,6 +311,7 @@ import {
   createGameUI,
   carriedRefills,
   isEditableTarget,
+  type ObjectDetailsState,
   type GameUIState,
   type MenuService,
 } from "@sidereal/canvas-ui";
@@ -471,6 +476,7 @@ export default function App({
   );
   const [flashChoice, setFlashChoice] = useState(readReducedFlash);
   const reducedFlash = flashChoice ?? reducedMotion;
+  const [chatter, setChatter] = useState(readStationChatter);
   const [loadedSceneKey, setLoadedSceneKey] = useState<string>();
   const [worldReady, setWorldReady] = useState(false);
   /** The station whose rooms are built and on the picture. */
@@ -1450,57 +1456,12 @@ export default function App({
         )
       : undefined;
   // In space their row still holds the last place aboard, often beside the seat.
-  const nearStation =
+  const helmHere =
     !evaBody &&
     (!constructionScene.active || authoredFlight.admitted) &&
     !!actor &&
     !!station &&
-    actor.shipId === station.shipId &&
-    Math.hypot(actor.localX - station.localX, actor.localY - station.localY) <=
-      1.8;
-  const selectedInteraction = interactions.find(
-    (row) =>
-      row.placementId === selectedObject &&
-      (row.kind !== "seat" || row.enabled || row.seatedByYou) &&
-      row.reachable &&
-      (!row.occupied || row.seatedByYou),
-  );
-  const usable = interactions
-    .filter(
-      (row) =>
-        row.reachable &&
-        (row.kind !== "seat" || row.enabled || row.seatedByYou) &&
-        (!row.occupied || row.seatedByYou),
-    )
-    .sort(
-      (a, b) =>
-        Math.hypot(a.localX - actor!.localX, a.localY - actor!.localY) -
-        Math.hypot(b.localX - actor!.localX, b.localY - actor!.localY),
-    );
-  const { first: nearestInteraction, other: otherSeat } = shipSeatChoice(
-    selectedInteraction ?? usable[0],
-    usable,
-  );
-  const contextObject =
-    couch ??
-    (!seated && !nearbyButton?.cycle
-      ? selectedInteraction || !nearStation
-        ? nearestInteraction
-        : undefined
-      : undefined);
-  // Ship cargo roots are only projected while the server finds the actor within reach of
-  // their qualified approach point, so a visible root is an openable crate (E / Interact).
-  const reachableStorage =
-    ready && actor?.connected && c && !seated
-      ? [...c.db.ownReachableCargoContainers.iter()].find(
-          (row) =>
-            !row.parentItemId &&
-            row.kind === "grid" &&
-            row.placedObjectId &&
-            // A station's racks stand side by side: the nearest one is meant.
-            !isRackContainer(row.id),
-        )
-      : undefined;
+    actor.shipId === station.shipId;
   const airlock =
     c?.isActive &&
     actor?.connected &&
@@ -1523,19 +1484,6 @@ export default function App({
       ? undefined
       : nearbyButton;
   const stationNow = stationHere && hostedStation(stationHere);
-  const shopHere =
-    c && actor && ready && stationVisit && stationNow
-      ? (contrabandPrompt(c, {
-          planId: stationNow.plan.id,
-          room: stationNow.roomAt(stationVisit.deck, actor.localX, actor.localY)
-            ?.id,
-        }) ??
-        shopPrompt(c, stationNow, {
-          deck: stationVisit.deck,
-          x: actor.localX,
-          y: actor.localY,
-        }))
-      : undefined;
   // A find is an arrest: its window opens by itself, and closes when it is over.
   const lawStage = c && ready ? [...c.db.ownLawCase.iter()][0]?.stage : "";
   useEffect(() => {
@@ -1575,15 +1523,6 @@ export default function App({
           suited: evaSuitCheck(wornGear).ready,
         })
       : undefined;
-  const stationWay =
-    stationAirlock ??
-    (ready && actor?.connected && acceptedInterior && !seated
-      ? (stationWays?.action ??
-        // At a berth you walk between the ship and the station.
-        (spotHere && c && !atStationBerth(c.db)
-          ? stationAction(spotHere)
-          : undefined))
-      : undefined);
   stationSpot.current =
     ready && actor?.connected && acceptedInterior && stationVisit && stationHere
       ? {
@@ -1605,63 +1544,9 @@ export default function App({
     () => (c && factoryHere ? watchFactory(c) : undefined),
     [c, factoryHere],
   );
-  const stationFixture = seated
-    ? undefined
-    : (stationFixtureAction(stationSpot.current) ??
-      (deckHere && actor
-        ? factoryAction(
-            { deckId: deckHere, x: actor.localX, y: actor.localY },
-            factoryLines ?? [],
-          )
-        : undefined));
-  const mapKiosk =
-    !seated && stationSpot.current
-      ? mapKioskNear(stationSpot.current)
-      : undefined;
-  // Last of all: chairs stand beside everything else one can use.
-  const stationSeat =
-    seated || constructionSeat || !c
-      ? undefined
-      : stationSeatAction(
-          stationSpot.current,
-          [...c.db.currentInteriorCrew.iter()].filter(
-            (row) =>
-              row.characterId !== actor?.id && row.shipId === actor?.shipId,
-          ),
-        );
   const stances = stancesOf(c?.db.visibleCrewStance.iter() ?? []);
   const crouched =
     crouchWish ?? stances.get(actor?.id ?? "")?.crouched ?? false;
-  // The key gets a sitter up before anything else.
-  const interactionPrompt = constructionSeat
-    ? "Stand up"
-    : evaAction && (evaBody || !contextObject)
-      ? (evaAction.step ?? evaAction.label)
-      : contextObject
-        ? interactionLabel(contextObject)
-        : seated
-          ? "Leave control seat"
-          : nearStation
-            ? "Control seat"
-            : (shopHere?.label ??
-              reachableStorage?.name ??
-              stationFixture?.label ??
-              (mapKiosk
-                ? "Station map"
-                : (stationWay?.label ?? stationSeat?.label)));
-  // The other way to use what the key offers: to sit on a bed, to lie on a bench.
-  const otherWay =
-    constructionSeat || seated
-      ? undefined
-      : contextObject
-        ? otherSeat &&
-          contextObject === nearestInteraction &&
-          interactionPrompt === interactionLabel(contextObject)
-          ? { row: otherSeat, label: interactionLabel(otherSeat) }
-          : undefined
-        : stationSeat && interactionPrompt === stationSeat.label
-          ? stationSeat.other
-          : undefined;
   // The legacy stock-ship inspection catalog (hull/cargo/equipment manifests,
   // wayfarer.json) belongs to the retired Wayfarer assets that the game client
   // no longer delivers, so it is never fetched.
@@ -1760,9 +1645,23 @@ export default function App({
     c && ship && ready && ownsCurrentShip
       ? [...c.db.ownShipWeapons.iter()].filter((row) => row.shipId === ship.id)
       : [];
-  const prefabBaseDetails = selectedObject?.startsWith(PREFAB_OBJECT_PREFIX)
-    ? prefabObjectDetails(
-        selectedObject,
+  const storageOf = (id: string | undefined) =>
+    containerSelectionForShip(
+      id,
+      inventory.containers,
+      constructionVisit && prefabShip
+        ? {
+            instanceId: constructionVisit.instanceId,
+            deckId: constructionVisit.deckId,
+            ship: prefabShip,
+          }
+        : undefined,
+    );
+  /** What is known of a thing on the ship, and the commands that go with it. */
+  const prefabDetailsOf = (id: string) =>
+    storageObjectDetails(
+      prefabObjectDetails(
+        id,
         prefabShip?.doc,
         prefabShip?.catalog,
         ownsCurrentShip
@@ -1792,8 +1691,10 @@ export default function App({
         },
         actor,
         prefabShip?.furnishings,
-      )
-    : undefined;
+      ),
+      storageOf(id),
+      ownsCurrentShip,
+    );
   const stationDetails =
     selectedObject?.startsWith(STATION_THING_PREFIX) &&
     c &&
@@ -1815,33 +1716,14 @@ export default function App({
           lifts: c.db.visibleStationLifts.iter(),
           sections: c.db.visibleStationSections.iter(),
           lines: factoryLines ?? [],
-          near: {
-            shop: shopHere,
-            fixture: stationFixture,
-            mapId: mapKiosk?.id,
-            way: stationWay,
-          },
-          seated: seated || !!constructionSeat,
         })
       : undefined;
-  const storageSelection = containerSelectionForShip(
-    selectedObject,
-    inventory.containers,
-    constructionVisit && prefabShip
-      ? {
-          instanceId: constructionVisit.instanceId,
-          deckId: constructionVisit.deckId,
-          ship: prefabShip,
-        }
-      : undefined,
-  );
+  const storageSelection = storageOf(selectedObject);
   const propellantSource =
     ready && c ? suitPropellantSource(c.db, selectedObject) : undefined;
-  const prefabDetails = storageObjectDetails(
-    prefabBaseDetails,
-    storageSelection,
-    ownsCurrentShip,
-  );
+  const prefabDetails = selectedObject?.startsWith(PREFAB_OBJECT_PREFIX)
+    ? prefabDetailsOf(selectedObject)
+    : undefined;
   const [opening, setOpening] = useState<{ id: string; ship: string }>();
   useEffect(() => {
     if (!opening) return;
@@ -1892,45 +1774,10 @@ export default function App({
     setObjectMenuAt(undefined);
     setSelectedObject(undefined);
   }, [sceneKey, actor?.id, interior]);
-  if (
-    prefabDetails &&
-    selectedObject?.startsWith(PREFAB_OBJECT_PREFIX + "door:") &&
-    aboardPoint &&
-    !seated &&
-    !couch
-  ) {
-    prefabDetails.actions = doorPanelCommands(
-      logicModel,
-      evaAction,
-      selectedObject.slice((PREFAB_OBJECT_PREFIX + "door:").length),
-      logicShipId,
-      logicRows,
-    );
-  }
-  if (prefabDetails && selectedObject === PREFAB_OBJECT_PREFIX + "mount:helm") {
-    prefabDetails.actions = [
-      {
-        id: "use-station",
-        label: seated ? "Leave control seat" : "Use control seat",
-        enabled: seated || (nearStation && !station?.occupantId && !couch),
-      },
-    ];
-  }
   const inspectedSeat = interactions.find(
     (row) => row.placementId === selectedObject && row.kind === "seat",
   );
   if (prefabDetails && inspectedSeat) {
-    prefabDetails.actions = [
-      {
-        id: interactionAction(inspectedSeat),
-        label: interactionLabel(inspectedSeat),
-        enabled:
-          (inspectedSeat.enabled || inspectedSeat.seatedByYou) &&
-          inspectedSeat.reachable &&
-          (!inspectedSeat.occupied || inspectedSeat.seatedByYou),
-      },
-      ...prefabDetails.actions,
-    ];
     prefabDetails.status = inspectedSeat.seatedByYou
       ? "You are seated here"
       : inspectedSeat.occupied
@@ -2587,33 +2434,16 @@ export default function App({
               ? "Ground item"
               : (propellantSource?.name ?? "Cargo"),
             category: propellantSource ? "Suit service" : "Storage",
-            reachable:
-              !!actor?.connected &&
-              !seated &&
-              !couch &&
-              !evaBody &&
-              (selectedObject.startsWith("ground:")
-                ? !!c?.db.visibleGroundItems.id.find(selectedObject.slice(7))
-                    ?.reachable
-                : propellantSource
-                  ? !!propellantSource.tank
-                  : !!storageSelection.containerId),
             stats: propellantSource?.stats ?? [],
-            actions: [
-              selectedObject.startsWith("ground:")
-                ? { id: "pickup", label: "Pick up", enabled: true }
-                : (propellantSource?.action ?? {
-                    id: "open-storage",
-                    label: "Open storage",
-                    enabled: true,
-                  }),
-            ],
+            // What it offers stands in the tooltip beside it.
+            actions: [],
           }
         : selectedObject?.startsWith(STATION_THING_PREFIX)
           ? stationDetails
           : selectedObject?.startsWith(PREFAB_OBJECT_PREFIX)
             ? prefabDetails && {
                 ...prefabDetails,
+                actions: [],
                 placement:
                   furnishingEdit?.mode === "move" ? placementState : undefined,
               }
@@ -2622,15 +2452,12 @@ export default function App({
                 equipmentCatalog,
                 interactions,
                 actor,
-                { seated, near: nearStation, occupied: !!station?.occupantId },
                 ready ? displayedOutputs : [],
                 inventory.containers,
                 c && constructionScene.active
                   ? [...c.db.ownAuthoredFlightFittings.iter()]
                   : [],
               ),
-    interactionPrompt: assignment.notice ? undefined : interactionPrompt,
-    otherPrompt: assignment.notice ? undefined : otherWay?.label,
     vaultPrompt:
       vaultHere && !assignment.notice && !seated && !constructionSeat,
     stationLift: onStationWays ? stationWays?.lift : undefined,
@@ -2688,7 +2515,6 @@ export default function App({
           ? "Stairway / safe exit"
           : (ship?.name ?? ""))),
     seated,
-    nearStation: !assignment.notice && nearStation,
     interior,
     speed:
       transit?.speed ??
@@ -2710,7 +2536,197 @@ export default function App({
     vistaId,
     reducedMotion,
     reducedFlash,
+    chatter,
     destinations: bodyDestinations(navigationBodies),
+  };
+
+  /** What is known of a thing aboard, with the commands that go with it. */
+  const detailsOf = (
+    id: string | undefined,
+  ): ObjectDetailsState | undefined => {
+    if (!id || !c) return undefined;
+    if (id.startsWith(PREFAB_OBJECT_PREFIX)) return prefabDetailsOf(id);
+    const stowed =
+      id.startsWith("cargo:") &&
+      c.db.ownShipCargoContainers.id.find(id.slice("cargo:".length));
+    if (!stowed) return undefined;
+    const tank = suitPropellantSource(c.db, id);
+    return {
+      placementId: id,
+      name: stowed.label,
+      category: "Storage",
+      stats: [],
+      actions: tank ? [tank.action] : [],
+    };
+  };
+  /** What the player could do here (#864). Worked out when the picture asks. */
+  const tipsHere = ():
+    Pick<TipInput, "near" | "object" | "actor" | "at"> | undefined => {
+    if (!c || !ready || !actor?.connected || assignment.notice)
+      return undefined;
+    const dead = ownVitals?.state === "dead";
+    if (evaBody)
+      return (
+        evaView &&
+        evaShipPose && {
+          near: spaceTips({
+            ship: evaShipPose,
+            button: evaAction,
+            hull: evaAction?.hull && {
+              ...evaAction.hull,
+              ...(evaAction.shipId === evaShipPose.id && { pose: evaShipPose }),
+            },
+            hatch: stationAirlock?.at && {
+              id: stationAirlock.hatchId,
+              stationId: stationAirlock.stationId,
+              name: "Airlock",
+              label: stationAirlock.label,
+              refusal: stationAirlock.refusal,
+              x: stationAirlock.at[0],
+              y: stationAirlock.at[1],
+            },
+          }),
+          object: () => undefined,
+          actor: { pose: "space", dead },
+          at: { x: evaView.localX, y: evaView.localY },
+        }
+      );
+    const at = { x: actor.localX, y: actor.localY },
+      sits = !!couch || !!constructionSeat,
+      ground = [...c.db.visibleGroundItems.iter()].filter(
+        (row) => row.deckId === deckHere,
+      ),
+      spot = stationSpot.current;
+    let pose: BodyPose = seated
+      ? "helm"
+      : sits
+        ? "seated"
+        : crouched
+          ? "crouched"
+          : "standing";
+    let near: TipObject[], object: (id: string) => TipObject | undefined;
+    if (spot && stationNow) {
+      if (
+        sits &&
+        stationSeatAt(stationNow, spot.deck, spot.x, spot.y)?.spec.pose ===
+          "lie"
+      )
+        pose = "lying";
+      const law = contrabandPrompt(c, {
+        planId: stationNow.plan.id,
+        room: stationNow.roomAt(spot.deck, spot.x, spot.y)?.id,
+      });
+      const tips = stationTips(stationNow, {
+          spot,
+          sitting: sits,
+          people: [...c.db.currentInteriorCrew.iter()].filter(
+            (row) =>
+              row.characterId !== actor.id && row.shipId === actor.shipId,
+          ),
+          lines: factoryLines ?? [],
+          ways: stationWays,
+          airlock: stationAirlock,
+          hatchFree: (id) => {
+            const own = hatches?.own === `${spot.station.stationId}/${id}`;
+            return (
+              !own &&
+              hatches?.use(spot.station.stationId, id) === "free" &&
+              stationHatches(stationNow.plan).some((hatch) => hatch.id === id)
+            );
+          },
+          shops: shopThings(c),
+          shuttle: !atStationBerth(c.db),
+        }),
+        floor = groundTips(ground, at);
+      near = [
+        // Nobody else sees that there is something here: it has no place of its own.
+        ...(law
+          ? [
+              {
+                id: "law",
+                name: law.label,
+                box: boxAt(at.x, at.y),
+                offers: [
+                  {
+                    id: "open",
+                    verb: "screen",
+                    label: law.label,
+                    distanceM: 0,
+                    reachM: 1,
+                    run: { kind: "panel", panel: law.panel },
+                  } satisfies TipOffer,
+                ],
+              },
+            ]
+          : []),
+        ...tips.near,
+        ...floor,
+      ];
+      object = (id) => tips.object(id) ?? floor.find((item) => item.id === id);
+    } else {
+      if (couch && shipSeatPose(couch) === "lie") pose = "lying";
+      const tips = shipTips({
+        at,
+        ship: prefabShip,
+        place:
+          constructionVisit &&
+          `${constructionVisit.instanceId}:${constructionVisit.deckId}:`,
+        interactions,
+        helm:
+          helmHere && station
+            ? {
+                x: station.localX,
+                y: station.localY,
+                taken: !!station.occupantId && !seated,
+              }
+            : undefined,
+        sits: seated ? "helm" : sits ? "seated" : undefined,
+        button: evaAction,
+        logic: logicModel,
+        doorButtons: (door) =>
+          doorPanelCommands(
+            logicModel,
+            evaAction,
+            door,
+            logicShipId,
+            logicRows,
+          ),
+        shipId: logicShipId,
+        containers: [...c.db.ownReachableCargoContainers.iter()].filter(
+          (row) =>
+            !row.parentItemId &&
+            row.kind === "grid" &&
+            !!row.placedObjectId &&
+            !isRackContainer(row.id),
+        ),
+        cargo: [...c.db.ownShipCargoContainers.iter()],
+        ground,
+        machines: deckHere
+          ? machineTips({ deckId: deckHere, ...at }, factoryLines ?? [])
+          : [],
+        details: detailsOf,
+      });
+      ({ near, object } = tips);
+    }
+    // The seat itself may be out of sight or from an older ship.
+    if (sits && !near.some(({ own }) => own))
+      near = [...near, ownSeatObject("seated", at)];
+    return {
+      near,
+      object,
+      actor: {
+        pose,
+        dead,
+        way: stationVisit?.linkId
+          ? "link"
+          : [...c.db.ownConstructionTraversals.iter()].some(
+                (row) => row.characterId === actor.id,
+              )
+            ? "traversal"
+            : undefined,
+      },
+      at,
+    };
   };
 
   const live = useRef({
@@ -2739,20 +2755,13 @@ export default function App({
     transit,
     envelope,
     evaShipPose,
-    contextObject,
     couch: couch ?? constructionSeat,
     combat,
     combatEnabled,
     constructionInstance,
-    stationWay,
-    mapKioskId: mapKiosk?.id,
-    stationUse: stationDetails?.use,
-    stationFixture,
-    stationSeat,
-    otherWay,
-    storageId: reachableStorage?.id,
-    shopHere: shopHere?.panel,
-    evaAction,
+    detailsOf,
+    tipsHere,
+    selectedObject,
     evaPhase: evaView?.phase,
     evaFrameHeading: 0,
     evaInShipFrame: false,
@@ -2762,12 +2771,6 @@ export default function App({
   });
   live.current = {
     crouched,
-    stationWay,
-    mapKioskId: mapKiosk?.id,
-    stationUse: stationDetails?.use,
-    stationFixture,
-    stationSeat,
-    otherWay,
     canDeck: acceptedInterior && installedSceneKey.current === sceneKey,
     outsideView,
     actor,
@@ -2792,14 +2795,13 @@ export default function App({
     transit,
     envelope,
     evaShipPose,
-    contextObject,
     couch: couch ?? constructionSeat,
     combat,
     combatEnabled,
     constructionInstance,
-    storageId: reachableStorage?.id,
-    shopHere: shopHere?.panel,
-    evaAction,
+    detailsOf,
+    tipsHere,
+    selectedObject,
     evaPhase: evaView?.phase,
     // The body's heading in its current frame (the facing fallback when there is no pointer).
     evaFrameHeading: evaBody
@@ -3063,10 +3065,6 @@ export default function App({
       return;
     }
     const connectionNow = connection.current;
-    if (action === STATION_USE) {
-      useStationThing();
-      return;
-    }
     if (action === REFILL_SUIT_PROPELLANT) {
       if (connectionNow?.isActive && live.current.actor?.connected)
         void perform(async () => {
@@ -3088,7 +3086,7 @@ export default function App({
       return;
     }
     if (action === "repair-stock" || action.startsWith("repair-bay:")) {
-      const details = live.current.uiState.objectDetails;
+      const details = live.current.detailsOf(placementId);
       if (
         !connectionNow?.isActive ||
         !details ||
@@ -3120,7 +3118,7 @@ export default function App({
       return;
     }
     if (action.startsWith("switch:")) {
-      const details = live.current.uiState.objectDetails;
+      const details = live.current.detailsOf(placementId);
       if (
         !connectionNow?.isActive ||
         !details ||
@@ -3147,26 +3145,6 @@ export default function App({
       );
       return;
     }
-    if (action.startsWith("panel:")) {
-      const { evaAction: panel, uiState } = live.current;
-      const details = uiState.objectDetails;
-      if (
-        !connectionNow?.isActive ||
-        !panel ||
-        action !== "panel:" + panel.deviceId ||
-        !details ||
-        details.placementId !== placementId ||
-        !details.actions.some((row) => row.id === action && row.enabled)
-      )
-        return;
-      void perform(() =>
-        connectionNow.reducers.pressShipButton({
-          shipId: panel.shipId,
-          deviceId: panel.deviceId,
-        }),
-      );
-      return;
-    }
     if (
       action === "pickup" &&
       placementId?.startsWith("ground:") &&
@@ -3187,7 +3165,7 @@ export default function App({
         action,
       )
     ) {
-      const details = live.current.uiState.objectDetails;
+      const details = live.current.detailsOf(placementId);
       if (
         !connectionNow?.isActive ||
         !live.current.actor?.connected ||
@@ -3292,7 +3270,7 @@ export default function App({
       }
       throw Error("Step up to it to open it.");
     });
-  const useSeat = (objectId: string, action: "sit" | "stand", revision = 0n) =>
+  const useSeat = (objectId: string, action: string, revision = 0n) =>
     void perform(() =>
       connection.current!.reducers.interactObject({
         objectId,
@@ -3318,32 +3296,6 @@ export default function App({
     fixture.current = action;
     setServicePanel(action.service);
     gui.current?.invalidate();
-  };
-  /** The door, lift or console next to the player. */
-  const useWay = () => {
-    const way = live.current.stationWay,
-      current = connection.current;
-    if (!way || !current) return;
-    if (way.kind === "power-console") return openServicePanel("station-power");
-    void perform(() =>
-      way.kind === "lift"
-        ? current.reducers.callStationLift({ liftId: way.id, deck: way.deck })
-        : way.kind === "airlock"
-          ? current.reducers.useStationAirlock({ stationId: way.stationId })
-          : way.kind === "door"
-            ? current.reducers.pressStationDoor({ doorId: way.id })
-            : current.reducers.leaveStation({}),
-    );
-  };
-  /** The button in the details of a thing on a station. */
-  const useStationThing = () => {
-    const use = live.current.stationUse;
-    if (!use || !live.current.actor?.connected) return;
-    setSelectedObject(undefined);
-    if (use.kind === "sit") useSeat(use.objectId, "sit");
-    else if (use.kind === "panel") openServicePanel(use.panel);
-    else if (use.kind === "fixture") openFixture(use.action);
-    else useWay();
   };
   const crouch = (down: boolean) => {
     const current = connection.current;
@@ -3376,46 +3328,120 @@ export default function App({
       .finally(() => setCrouchWish(undefined));
     return true;
   };
-  const interact = () => {
-    if (standUp()) return;
-    const row = live.current.contextObject;
-    const eva = live.current.evaAction;
-    const current = connection.current;
+  /** The tooltip that is right now, made anew when something about it changed. */
+  const lastTip = useRef<{
+    of?: unknown;
+    pointer?: string;
+    facing?: number;
+    tip?: ObjectTip;
+  }>({});
+  const readTip = () => {
+    const { tipsHere, selectedObject, uiState } = live.current,
+      last = lastTip.current,
+      flying = uiState.seated && !uiState.interior,
+      facing = view.current?.playerFacing() ?? 0,
+      // With a weapon up the pointer aims, and from the outside view it only looks.
+      pointer =
+        flying || (uiState.combat?.enabled && !uiState.seated)
+          ? undefined
+          : canvas.current?.dataset.prefabObject || undefined;
     if (
-      eva &&
-      current &&
-      live.current.actor?.connected &&
-      (live.current.evaPhase || !row)
+      last.of === tipsHere &&
+      last.pointer === pointer &&
+      Math.abs((last.facing ?? Infinity) - facing) < 0.12
     )
-      void perform(() =>
-        current.reducers.pressShipButton({
-          shipId: eva.shipId,
-          deviceId: eva.deviceId,
-        }),
-      );
-    else if (row) objectCommand(interactionAction(row), row.placementId);
-    else if (
-      live.current.actor?.connected &&
-      (live.current.uiState.seated || live.current.uiState.nearStation)
-    )
-      useControlStation();
-    else if (live.current.shopHere) openServicePanel(live.current.shopHere);
-    else if (live.current.storageId) {
-      if (current) lookAtFactory(current);
-      gui.current?.openContainer(live.current.storageId);
-    } else if (live.current.stationFixture)
-      openFixture(live.current.stationFixture);
-    else if (live.current.mapKioskId) openServicePanel("station-map");
-    else if (live.current.stationWay && current) useWay();
-    else if (live.current.stationSeat && current)
-      useSeat(live.current.stationSeat.objectId, "sit");
+      return last.tip;
+    const here = tipsHere(),
+      tip =
+        here &&
+        readObjectTip({
+          ...here,
+          facing,
+          pointer,
+          selected: selectedObject,
+          previous: last.tip?.object.id,
+        });
+    lastTip.current = { of: tipsHere, pointer, facing, tip };
+    return tip;
   };
-  const useOtherWay = () => {
-    const other = live.current.otherWay;
-    if (!other || !connection.current || !live.current.actor?.connected) return;
-    if ("row" in other)
-      objectCommand(interactionAction(other.row), other.row.placementId);
-    else useSeat(other.objectId, "sit");
+  /** What the tooltip shows, beside its object as the picture has it now. */
+  const objectTip = () => {
+    const tip = readTip();
+    if (!tip) return undefined;
+    const { object, rows, by } = tip,
+      { uiState, evaPhase } = live.current,
+      seen = view.current?.objectOnScreen(object),
+      // From outside, the seat is somewhere behind the hull.
+      hidden = object.own && !uiState.interior;
+    return {
+      name: object.name,
+      note: object.note,
+      accent: object.accent,
+      rows,
+      brief: by === "near",
+      anchor: hidden ? undefined : seen?.object,
+      avoid:
+        seen?.player && (uiState.interior || evaPhase) ? [seen.player] : [],
+    };
+  };
+  const runTip = (id: string) => {
+    const tip = readTip(),
+      command = tip?.commands.get(id),
+      current = connection.current;
+    if (!tip || !command || !current || !live.current.actor?.connected) return;
+    const target = tip.object.id;
+    // A window opens or the player goes elsewhere: the thing is done with.
+    if (!/^(object|button|door|lift|place)$/.test(command.kind))
+      setSelectedObject(undefined);
+    switch (command.kind) {
+      case "stand":
+        return void standUp();
+      case "helm":
+        return useControlStation();
+      case "object":
+        return objectCommand(command.action, target);
+      case "seat":
+        return useSeat(command.objectId, "sit");
+      case "place":
+        return useSeat(command.objectId, command.action, command.revision);
+      case "button":
+        return void perform(() =>
+          current.reducers.pressShipButton({
+            shipId: command.shipId,
+            deviceId: command.deviceId,
+          }),
+        );
+      case "panel":
+        return openServicePanel(command.panel);
+      case "container":
+        lookAtFactory(current);
+        return void gui.current?.openContainer(command.id);
+      case "fixture":
+        return openFixture(command.action);
+      case "door":
+        return void perform(() =>
+          current.reducers.pressStationDoor({ doorId: command.id }),
+        );
+      case "lift":
+        return void perform(() =>
+          current.reducers.callStationLift({
+            liftId: command.id,
+            deck: command.deck,
+          }),
+        );
+      case "airlock":
+        return void perform(() =>
+          current.reducers.useStationAirlock({ stationId: command.stationId }),
+        );
+      case "shuttle":
+        return void perform(() => current.reducers.leaveStation({}));
+    }
+  };
+  /** The row of the tooltip with this key. False when there is none. */
+  const interact = (key: "E" | "X" = "E") => {
+    const row = readTip()?.rows.find((r) => r.key === key);
+    if (row) runTip(row.id);
+    return !!row;
   };
   const issuedKit = useRef("");
   useEffect(() => {
@@ -3539,8 +3565,8 @@ export default function App({
                     join: () => sharedEntryActions.current.join(),
                     review: () => sharedEntryActions.current.review(),
                   },
-                  interact,
-                  interactOther: useOtherWay,
+                  objectTip,
+                  objectAction: runTip,
                   vault,
                   combat: () => setCombatEnabled((v) => !v),
                   targetFrames: (tracks) => view.current?.targetFrames(tracks),
@@ -3863,7 +3889,6 @@ export default function App({
                     },
                   },
                   view: () => toggleVesselView(),
-                  station: useControlStation,
                   chooseLiftDeck: (liftId, deck) => {
                     const current = connection.current;
                     if (current)
@@ -3913,6 +3938,10 @@ export default function App({
                   flash(reduced) {
                     setFlashChoice(reduced);
                     writeReducedFlash(reduced);
+                  },
+                  chatter: (on) => {
+                    setChatter(on);
+                    writeStationChatter(on);
                   },
                   camera: () => view.current?.resetCamera(),
                   diagnostics: (enabled) =>
@@ -3979,6 +4008,8 @@ export default function App({
                   bodyCompass: (space) => view.current?.bodyCompass(space),
                   groundItems: () => view.current?.groundItemLabels() ?? [],
                   noticed: () => view.current?.noticed(),
+                  speech: () => view.current?.speech() ?? [],
+                  faces: () => view.current?.faces() ?? [],
                   warning: () =>
                     connection.current
                       ? reactionWarning(connection.current.db)
@@ -4224,7 +4255,8 @@ export default function App({
                 trigger.cancel();
                 setWeaponGroup(assignedGroup(selected, bindings));
               }
-              setObjectMenuAt(menu);
+              // Everything it offers stands beside it as soon as it is selected.
+              setObjectMenuAt(undefined);
               if (menu) {
                 setSelectedObject(id);
                 return;
@@ -4835,6 +4867,19 @@ export default function App({
           : undefined,
       reducedMotion,
       reducedFlash,
+      stationTalk: {
+        // Both are read in every frame: they change between two updates.
+        // While a guard warns the player nobody makes small talk.
+        get quiet() {
+          return (
+            !chatter ||
+            !!(connection.current && reactionWarning(connection.current.db))
+          );
+        },
+        get busy() {
+          return !!serviceDisplay.current;
+        },
+      },
       bodies: !staticConstruction ? navigationBodies : [],
     };
     view.current?.update(sceneState.current);
@@ -4886,6 +4931,7 @@ export default function App({
     vistaId,
     reducedMotion,
     reducedFlash,
+    chatter,
     status,
     error,
     modelStatus,
@@ -5326,9 +5372,9 @@ export default function App({
         if (!e.repeat) crouch(!live.current.crouched);
         return;
       }
-      if (e.code === "KeyX" && afoot && live.current.otherWay) {
+      // At the helm and in space X means something else, and no row has it.
+      if (e.code === "KeyX" && !e.repeat && interact("X")) {
         e.preventDefault();
-        if (!e.repeat) useOtherWay();
         return;
       }
       if (e.code === "KeyX" && !e.repeat && live.current.evaPhase) {

@@ -594,6 +594,20 @@ def export(part, folder):
     )
 
 
+def shared_parts():
+    """The guns, which ships share with stations, and the medical bed. Their own scripts (gun_kit/ship_export.py and
+    ship_medical_bed.py) draw them into the archive, so this script takes them over as they are: {id: (pin, bytes)}."""
+    guns = json.loads((ROOT / "packages/render/src/gun-kit/gun-kit.json").read_text())["pieces"]
+    names = {"prop.props_quarters.bed_single", *("module." + name for name in guns)}
+    data = gzip.decompress((ROOT / "assets/source/ship-kit/orbital-r001/orbital.kit.gz").read_bytes())
+    found, at = {}, 512 * 512 * 4 * 3
+    for pin in json.loads((ROOT / "packages/render/src/prefab-ship/orbital-kit.json").read_text())["pieces"]:
+        if pin["id"] in names:
+            found[pin["id"]] = pin, data[at : at + pin["bytes"]]
+        at += pin["bytes"]
+    return found
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -630,7 +644,8 @@ def main():
     from orbital_roof import roofs
     from orbital_belt import belts
 
-    parts += utilities(Block) + furniture(Block) + roofs(Block) + belts(Block)
+    parts += utilities(Block) + ["prop.props_quarters.bed_single"] + furniture(Block)
+    parts += roofs(Block) + belts(Block)
     from orbital_salvage import salvage
 
     parts += salvage(Block)
@@ -644,8 +659,11 @@ def main():
     from orbital_power import exchangers, power
     from orbital_deck_equipment import equipment
 
+    shared = shared_parts()
     for spec in COMPONENTS:
-        if spec["family"] == "propulsion":
+        if "module." + spec["id"] in shared:
+            parts.append("module." + spec["id"])
+        elif spec["family"] == "propulsion":
             parts.append(
                 (drive if spec["mount"]["frame"] == "face" else lift)(Block, spec)
             )
@@ -675,10 +693,16 @@ def main():
     parts += stations(Block)
     parts += exchangers(Block)
     parts += ordnance(Block) + extra_batteries(Block) + extra_launchers(Block)
-    assert len(set(p.name for p in parts)) == len(parts)
+    names = [p if isinstance(p, str) else p.name for p in parts]
+    assert len(set(names)) == len(parts)
     pins = []
     payload = bytearray(coating())
     for i, part in enumerate(parts):
+        if isinstance(part, str):
+            pin, block = shared[part]
+            pins.append(pin)
+            payload.extend(block)
+            continue
         ob, pin = export(part, out)
         pins.append(pin)
         path = out / (part.name + ".glb")

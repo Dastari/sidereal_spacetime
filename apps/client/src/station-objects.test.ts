@@ -1,15 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { stationThingId } from "@sidereal/content/station-things";
+import { hostedStation } from "@sidereal/sim/station-structure";
 import {
-  stationPieceRows,
-  stationThingId,
-} from "@sidereal/content/station-things";
-import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
-import { STATION_SEATS } from "@sidereal/content/seating";
-import { STATION_SHOPS } from "@sidereal/content/station-shops";
-import { hostedStation, wingToStation } from "@sidereal/sim/station-structure";
-import {
-  STATION_USE,
   stationObjectDetails,
   type StationObjectsInput,
 } from "./station-objects";
@@ -30,21 +22,9 @@ function input(more: Partial<StationObjectsInput> = {}): StationObjectsInput {
     lifts: [],
     sections: [],
     lines: [],
-    near: {},
-    seated: false,
     ...more,
   };
 }
-const rowsOf = (room: string) => stationPieceRows(KEYSTONE_FURNISH, room);
-const place = (room: string, id: string) => {
-  const { row } = rowsOf(room).find((r) => r.id === id)!,
-    { wing, deck } = station.rooms.get(room)!;
-  const [x, y] = wingToStation(
-    KEYSTONE_PLAN.wings.find((w) => w.id === wing)!,
-    [row[1], row[2]],
-  );
-  return { x, y, deck };
-};
 const value = (
   details: ReturnType<typeof stationObjectDetails>,
   label: string,
@@ -136,44 +116,6 @@ describe("details of things on a station", () => {
     expect(told({ dead: true }).status).toBe("Knocked out");
     // Where somebody belongs is theirs to tell.
     expect(value(told(), "Belongs to")).toBeUndefined();
-  });
-  it("offers a seat only from close by, and not to somebody who sits", () => {
-    const row = rowsOf("arrivals").find(({ row }) => row[0] in STATION_SEATS)!,
-      id = stationThingId("piece", row.id),
-      at = place("arrivals", row.id),
-      spot = { ...input().spot, ...at };
-    const near = stationObjectDetails(id, input({ spot }))!;
-    expect(near.actions).toEqual([
-      { id: STATION_USE, label: "Sit down", enabled: true },
-    ]);
-    expect(near.use).toMatchObject({ kind: "sit" });
-    const far = stationObjectDetails(
-      id,
-      input({ spot: { ...spot, x: at.x + 30 } }),
-    )!;
-    expect(far.actions[0]!.enabled).toBe(false);
-    expect(far.use).toBeUndefined();
-    expect(far.status).toBe("Come closer to sit down");
-    expect(
-      stationObjectDetails(id, input({ spot, seated: true }))!.actions,
-    ).toEqual([]);
-  });
-  it("sells only while the shop can be reached", () => {
-    const shop = STATION_SHOPS.find(
-        (s) => s.planId === "keystone" && !s.closed && "fixture" in s.place,
-      )!,
-      id = stationThingId(
-        "fixture",
-        (shop.place as { fixture: string }).fixture,
-      ),
-      panel = `station-shop:${shop.id}`;
-    const far = stationObjectDetails(id, input())!;
-    expect(far.name).toBe(shop.name);
-    expect(far.actions[0]!.enabled).toBe(false);
-    expect(
-      stationObjectDetails(id, input({ near: { shop: { panel, label: "" } } }))!
-        .use,
-    ).toEqual({ kind: "panel", panel });
   });
   it("tells the state of a door", () => {
     const door = station.decks

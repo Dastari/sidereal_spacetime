@@ -1,0 +1,207 @@
+/**
+ * The tooltip beside an object (#864): which object is meant and what its rows
+ * say. What an object offers comes from `station-objects.ts` and `ship-tip.ts`,
+ * the rules from `@sidereal/sim/object-actions`. The server checks every
+ * command again.
+ */
+import type { ActionTipRow } from "@sidereal/canvas-ui/kit";
+import {
+  type ActionTarget,
+  type ActorCondition,
+  chooseActionTarget,
+  objectActions,
+  type OfferedAction,
+  type TargetChoice,
+  withStandUp,
+} from "@sidereal/sim/object-actions";
+import type { FixtureAction } from "./station-arena";
+
+/** What the client sends or opens for a row. */
+export type TipCommand =
+  | { kind: "stand" }
+  | { kind: "helm" }
+  /** One of the commands for a selected object, by its own name. */
+  | { kind: "object"; action: string }
+  /** A seat of a station. */
+  | { kind: "seat"; objectId: string }
+  /** A seat or a light of a ship. */
+  | { kind: "place"; objectId: string; action: string; revision: bigint }
+  | { kind: "button"; shipId: string; deviceId: string }
+  | { kind: "panel"; panel: string }
+  | { kind: "container"; id: string }
+  | { kind: "fixture"; action: FixtureAction }
+  | { kind: "door"; id: string }
+  | { kind: "lift"; id: string; deck: number }
+  | { kind: "airlock"; stationId: string }
+  | { kind: "shuttle" };
+export interface TipOffer extends OfferedAction {
+  run: TipCommand;
+}
+/** x, y as on the deck, heights from its floor: from, to. */
+export type TipBox = readonly [
+  x0: number,
+  y0: number,
+  z0: number,
+  x1: number,
+  y1: number,
+  z1: number,
+];
+export interface TipObject {
+  /** As the picture knows it, so that a click and the pointer find it. */
+  id: string;
+  name: string;
+  /** Under the name: who that is, "Cook, Food terrace". */
+  note?: string;
+  /** Used where the picture has no such object, or to mean a part of it. */
+  box: TipBox;
+  /** The box is a part of the object, for example one of four lockers. */
+  part?: boolean;
+  /** The colour of whoever owns it. */
+  accent?: string;
+  /** The character sits on it. */
+  own?: boolean;
+  /** Its refusal is news to somebody who walks up to it: a door that stays shut,
+   * a lift without power. A chair that is taken shows that by itself. */
+  speaks?: boolean;
+  /** Only when it is asked for: nobody passes a reactor to switch it off. */
+  quiet?: boolean;
+  offers: readonly TipOffer[];
+}
+export interface TipInput {
+  /** What is about the character, nearest or not. */
+  near: readonly TipObject[];
+  /** Any object by its id, from any distance. */
+  object: (id: string) => TipObject | undefined;
+  actor: ActorCondition;
+  at: { x: number; y: number };
+  /** Radians, `atan2(dx, dy)` as the character looks. */
+  facing: number;
+  selected?: string;
+  pointer?: string;
+  previous?: string;
+}
+export interface ObjectTip {
+  object: TipObject;
+  by: TargetChoice["by"];
+  rows: ActionTipRow[];
+  /** The command of a row, by its id. */
+  commands: ReadonlyMap<string, TipCommand>;
+}
+
+/** A box about a point, metres. */
+export const boxAt = (
+  x: number,
+  y: number,
+  halfM = 0.35,
+  z0 = 0,
+  z1 = 1,
+): TipBox => [x - halfM, y - halfM, z0, x + halfM, y + halfM, z1];
+/** Metres from a point to a box on the floor. */
+export const boxGapM = (b: TipBox, x: number, y: number) =>
+  Math.hypot(Math.max(b[0] - x, 0, x - b[3]), Math.max(b[1] - y, 0, y - b[4]));
+
+/** Something it offers could be done here, or it says why not. */
+function answers(object: TipObject, actor: ActorCondition) {
+  return objectActions(object.offers, actor).some(
+    ({ key, reason }) => !!key || (!!object.speaks && reason === "object"),
+  );
+}
+
+export function readObjectTip(input: TipInput): ObjectTip | undefined {
+  const { near, actor, at, selected, pointer } = input;
+  if (actor.dead) return undefined;
+  const known = new Map(near.map((object) => [object.id, object]));
+  for (const id of [selected, pointer]) {
+    const object = id && !known.has(id) ? input.object(id) : undefined;
+    if (object) known.set(object.id, object);
+  }
+  const targets = [...known.values()].flatMap((object): ActionTarget[] => {
+    // A chair behind glass offers nothing, and neither does a flower pot.
+    if (!object.offers.length) return [];
+    const { box } = object,
+      x = (box[0] + box[3]) / 2,
+      y = (box[1] + box[4]) / 2;
+    return [
+      {
+        id: object.id,
+        distanceM: boxGapM(box, at.x, at.y),
+        bearing: Math.atan2(x - at.x, y - at.y),
+        usable: !object.quiet && answers(object, actor),
+        own: object.own,
+      },
+    ];
+  });
+  const choice = chooseActionTarget({
+      targets,
+      facing: input.facing,
+      selected,
+      pointer,
+      previous: input.previous,
+    }),
+    object = choice && known.get(choice.id);
+  if (!choice || !object) return undefined;
+  const offers =
+      choice.by === "near"
+        ? object.offers
+        : (withStandUp(object.offers, actor) as readonly OfferedAction[]),
+    actions = objectActions(offers, actor);
+  if (!actions.length) return undefined;
+  const runs = new Map<string, TipCommand>(
+    object.offers.map(({ id, run }) => [id, run]),
+  );
+  return {
+    object,
+    by: choice.by,
+    rows: actions.map(({ id, label, allowed, key, why }) => ({
+      id,
+      label,
+      allowed,
+      ...(key && { key }),
+      ...(why && { why }),
+    })),
+    commands: new Map(
+      actions.flatMap(({ id, verb, allowed }) => {
+        const run =
+          runs.get(id) ??
+          (verb === "stand"
+            ? ({ kind: "stand" } as const)
+            : verb === "leave-helm"
+              ? ({ kind: "helm" } as const)
+              : undefined);
+        return allowed && run ? [[id, run] as const] : [];
+      }),
+    ),
+  };
+}
+
+/** The own seat or the helm, for whoever sits there. */
+export const ownSeatObject = (
+  pose: "seated" | "helm",
+  at: { x: number; y: number },
+  id = "own-seat",
+  name = pose === "helm" ? "Helm" : "Seat",
+): TipObject => ({
+  id,
+  name,
+  box: boxAt(at.x, at.y, 0.3, 0, 1),
+  own: true,
+  offers: [
+    pose === "helm"
+      ? {
+          id: "leave-helm",
+          verb: "leave-helm",
+          label: "Leave the helm",
+          distanceM: 0,
+          reachM: 1,
+          run: { kind: "helm" },
+        }
+      : {
+          id: "stand",
+          verb: "stand",
+          label: "Stand up",
+          distanceM: 0,
+          reachM: 1,
+          run: { kind: "stand" },
+        },
+  ],
+});

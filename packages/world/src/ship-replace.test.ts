@@ -293,7 +293,7 @@ test(
   },
 );
 test(
-  "six-ship fleet installs atomically without boarding; exact replay creates no duplicates",
+  "the fleet installs atomically without boarding; exact replay creates no duplicates",
   HEAVY,
   () => {
     const { f, characterId, shipId } = sourceShip();
@@ -312,7 +312,7 @@ test(
       expectedFleetPinSet: FEDERATION_FLEET_PIN_SET,
     };
     installFactionFleet(f.ctx, request);
-    expect(f.db.ship.rows.length).toBe(count + 6);
+    expect(f.db.ship.rows.length).toBe(count + 4);
     expect(
       f.json({
         actor: f.db.character.id.find(characterId),

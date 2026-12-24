@@ -48,6 +48,14 @@ import {
   type NoticeMeterState,
 } from "./notice-meter";
 export type { NoticeMeterState } from "./notice-meter";
+import {
+  drawSpeechBubble,
+  speechRevision,
+  speechRoom,
+  type FaceOnScreen,
+  type SpeechBubble,
+} from "./speech-bubble";
+export type { SpeechBubble } from "./speech-bubble";
 export type { WarningView } from "./talk";
 import { createContextNotice, type ContextNotice } from "./context-notice";
 export type { ContextNotice } from "./context-notice";
@@ -189,6 +197,11 @@ export type {
   VitalsFeedback,
 } from "./combat-feedback";
 import { cargoReload, type RearmIntent } from "./ship-rearm";
+import {
+  actionTipSize,
+  drawActionTip,
+  type ActionTipRow,
+} from "./kit/overlays/action-tip";
 import { actionBarRect, playerStatusRect, contextHudRects } from "./action-bar";
 import { drawEffectStatus, type EffectStatus } from "./effect-status";
 import { drawMedkitHud, medkitName, medkitPanel } from "./medkit-hud";
@@ -333,9 +346,6 @@ export type GameUIState = {
     note?: boolean;
   };
   objectMenuAt?: { x: number; y: number };
-  interactionPrompt?: string;
-  /** Another way to use the same thing: to sit on a bed instead of lying down. */
-  otherPrompt?: string;
   /** Something chest-high stands before the player, with free floor behind it. */
   vaultPrompt?: boolean;
   /** On a station: the panel of the lift the player stands in. */
@@ -366,7 +376,6 @@ export type GameUIState = {
   shipName: string;
   seated: boolean;
   resting?: boolean;
-  nearStation: boolean;
   interior: boolean;
   speed?: number;
   heading?: number;
@@ -381,6 +390,8 @@ export type GameUIState = {
   reducedMotion: boolean;
   /** Signal lights hold still and gunfire is dimmer. */
   reducedFlash: boolean;
+  /** People on stations make short remarks. */
+  chatter?: boolean;
   destinations: {
     appearance?: string;
     id: string;
@@ -390,6 +401,21 @@ export type GameUIState = {
     y: number;
   }[];
 };
+/** What stands in the tooltip beside an object. Places are on the canvas, in
+ * CSS pixels. */
+export interface ObjectTipState {
+  name: string;
+  /** Under the name, when it was asked for. */
+  note?: string;
+  rows: readonly ActionTipRow[];
+  /** Nobody asked for it: only what the key does. */
+  brief: boolean;
+  accent?: string;
+  /** Nothing while the object is out of the picture. */
+  anchor?: Rect;
+  /** What must stay in sight: the player's own character. */
+  avoid?: readonly Rect[];
+}
 export type GameUIActions = FireActions &
   FactionActions &
   ProgressActions & {
@@ -416,6 +442,12 @@ export type GameUIActions = FireActions &
     };
     /** Whose attention is on the player on a station, read each frame. */
     noticed?: () => NoticeMeterState | undefined;
+    /** What people near by say now, above their heads. */
+    speech?: () => readonly SpeechBubble[];
+    /** Heads of who may speak: the tooltip beside an object keeps off them. */
+    faces?: () => readonly FaceOnScreen[];
+    /** Their short remarks, on or off. */
+    chatter?: (on: boolean) => void;
     /** What somebody shouts at the player, with the time they give; read each frame. */
     warning?: () => WarningView | undefined;
     audio?: (patch: Partial<AudioMix>) => void;
@@ -446,9 +478,10 @@ export type GameUIActions = FireActions &
     signOut?: () => void;
     inventory?: InventoryActions;
     objectDetails?: ObjectDetailsActions;
-    interact?: () => void;
-    /** What `otherPrompt` offers. */
-    interactOther?: () => void;
+    /** The object the player means and what it offers, read each frame. */
+    objectTip?: () => ObjectTipState | undefined;
+    /** One of its rows was clicked. */
+    objectAction?: (id: string) => void;
     /** Over what stands in the way. */
     vault?: () => void;
     chooseLiftDeck?: (liftId: string, deck: number) => void;
@@ -462,7 +495,6 @@ export type GameUIActions = FireActions &
       patch: Partial<import("@sidereal/render/render-quality").RenderQuality>,
     ) => void;
     view: () => void;
-    station: () => void;
     enter: (name: string) => void;
     rename: (name: string) => void;
     vista: (id: string) => void;
@@ -1042,10 +1074,12 @@ export function createGameUI(
       dockingRevision(dockingState()) +
       warningRevision(warned()) +
       noticeMeterRevision(noticedState()) +
+      speechRevision(speechNow()) +
       ";" +
       reticleRevision(framed, ui.width, ui.height) +
       ";" +
       edge.map((p) => Math.round(p.x) + "," + Math.round(p.y)).join("|") +
+      tipRevision() +
       // The seconds of a station's warning.
       (state.stationNotice?.kind === "attacker"
         ? stationWayNotice(state.stationNotice).text
@@ -1058,7 +1092,7 @@ export function createGameUI(
         ? groundLootRevision(actions.groundItems?.() ?? [])
         : "";
     const cycle = airlockStatus()?.cycle;
-    if (cycle) return ground + "|" + airlockCountdown(cycle);
+    if (cycle) return tipRevision() + ground + "|" + airlockCountdown(cycle);
     if (ground) return cue + ground;
     const banks = state.shipHud?.weapons;
     if (
@@ -1085,6 +1119,19 @@ export function createGameUI(
     state.hasActor && state.connected && !menu && !inventory?.isOpen()
       ? actions.noticed?.()
       : undefined;
+  const speechNow = (): readonly SpeechBubble[] =>
+    state.hasActor &&
+    state.connected &&
+    !menu &&
+    !inventory?.isOpen() &&
+    !warned() &&
+    !actions.readService?.()
+      ? (actions.speech?.() ?? []).map((said) => ({
+          ...said,
+          x: said.x / ui.scale,
+          y: said.y / ui.scale,
+        }))
+      : [];
   const dockingState = () =>
     state.hasActor &&
     state.connected &&
@@ -1101,6 +1148,35 @@ export function createGameUI(
   let lastGraphicsAntialiasing: AntialiasingSnapshot | undefined;
   let lastGraphicsBackend: RenderBackendSnapshot | undefined;
   let skippedUnchanged = 0;
+  const onUi = ({ x, y, w, h }: Rect): Rect => ({
+    x: x / ui.scale,
+    y: y / ui.scale,
+    w: w / ui.scale,
+    h: h / ui.scale,
+  });
+  const tipNow = () =>
+    state.hasActor &&
+    state.connected &&
+    state.status === "ready" &&
+    state.vitals?.state !== "dead" &&
+    !menu &&
+    !state.objectMenuAt &&
+    !state.objectDetails?.placement &&
+    !inventory?.isOpen() &&
+    !kitGallery.isOpen() &&
+    !actions.readService?.()
+      ? actions.objectTip?.()
+      : undefined;
+  /** It follows its object, so it is painted again when that moved a pixel. */
+  const tipRevision = () => {
+    const tip = tipNow();
+    if (!tip) return "";
+    const { anchor, name, rows, brief } = tip;
+    return `;${name};${brief};${rows.map(({ id, label, key, why }) => id + label + key + why).join()};${
+      anchor &&
+      [anchor.x, anchor.y, anchor.w, anchor.h].map(Math.round).join(",")
+    }`;
+  };
   const airlockStatus = () =>
     state.hasActor &&
     state.connected &&
@@ -1190,6 +1266,8 @@ export function createGameUI(
         motion: actions.motion,
         reducedFlash: state.reducedFlash,
         flash: actions.flash,
+        chatter: state.chatter,
+        setChatter: actions.chatter,
         vistas,
         vista: state.vistaId,
         setVista: actions.vista,
@@ -1572,10 +1650,6 @@ export function createGameUI(
     const medkit = showStatus && !!medkitPanel(state.inventory?.medkit);
     const showCombat =
       medkit || (showStatus && !!state.combat?.enabled && !shipContext);
-    const showPrompt =
-      showStatus &&
-      state.vitals?.state !== "dead" &&
-      !!(state.interactionPrompt || state.nearStation || state.seated);
     const vaulting =
       showStatus && state.vitals?.state !== "dead" && !!state.vaultPrompt;
     const status = playerStatusRect(w, h, shipContext);
@@ -1620,33 +1694,9 @@ export function createGameUI(
         messageTop + 60 > status.y ? status.x + status.w : 0,
       );
     const lock = airlockStatus();
-    const prompt = !showPrompt
-      ? ""
-      : state.interactionPrompt ||
-        (state.seated
-          ? interaction.w < 100
-            ? "Exit"
-            : "Leave seat"
-          : "Control seat");
-    if (prompt && interaction.w >= 100) {
-      // A long prompt grows to the left, as far as its row is free.
-      const right = interaction.x + interaction.w;
-      const free = [status, bar, ...(showCombat ? [weapon] : [])]
-        .filter(
-          (r) =>
-            r.x < interaction.x &&
-            r.y < interaction.y + interaction.h + 6 &&
-            r.y + r.h + 6 > interaction.y,
-        )
-        .reduce((x, r) => Math.max(x, r.x + r.w + 8), 16);
-      interaction.w = Math.min(
-        360,
-        right - free,
-        Math.max(interaction.w, buttonWidth(ui, prompt, { hint: "E" })),
-      );
-      interaction.x = right - interaction.w;
-    }
     let readings: Rect | undefined;
+    /** The tooltip while it stands down here, without its object. */
+    let docked: Rect | undefined;
     hudReadings = undefined;
     if (showStatus) {
       const r = status;
@@ -1759,58 +1809,82 @@ export function createGameUI(
           noticed!,
         );
       }
-      if (prompt)
+      const tip = tipNow();
+      const details = objectDetails?.bounds();
+      let tipAt: Rect | undefined;
+      let vault = interaction;
+      if (tip) {
+        const narrow = interaction.w < 100,
+          rows =
+            narrow && !tip.anchor && tip.brief
+              ? tip.rows.map((row) =>
+                  row.allowed ? { ...row, label: "Exit" } : row,
+                )
+              : tip.rows,
+          size = actionTipSize(ui, { ...tip, rows });
+        const at = drawActionTip(ui, "object-tip", {
+          ...tip,
+          rows,
+          anchor: tip.anchor && onUi(tip.anchor),
+          avoid: [
+            ...(tip.avoid ?? []).map(onUi),
+            ...(actions.faces?.() ?? []).flatMap(({ x, y, h }) =>
+              speechRoom({ x: x / ui.scale, y: y / ui.scale, h: h / ui.scale }),
+            ),
+            status,
+            bar,
+            ...(showCombat ? [weapon] : []),
+            ...(lock ? [airlock] : []),
+            ...(details ? [details] : []),
+          ],
+          bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
+          // Something nearby that is out of the picture keeps its key, down here.
+          dock: tip.brief
+            ? { ...interaction, h: narrow ? size.h : interaction.h }
+            : undefined,
+          // With a weapon up, a click is a shot.
+          passive: !!state.combat?.enabled && state.interior && !state.seated,
+          choose: (id) => currentActions.objectAction?.(id),
+        });
+        tipAt = at;
+        if (
+          at &&
+          at.y < vault.y + vault.h + 6 &&
+          at.y + at.h + 6 > vault.y &&
+          at.x + at.w > vault.x
+        ) {
+          docked = at;
+          vault = { ...vault, y: at.y - vault.h - 6 };
+        }
+      }
+      if (vaulting) {
+        const wide = buttonWidth(ui, "Climb over", { hint: "Space" });
         drawButton(
           ui,
-          "station",
-          prompt,
-          interaction,
-          () => (currentActions.interact ?? currentActions.station)(),
+          "vault",
+          "Climb over",
+          { ...vault, x: vault.x + vault.w - wide, w: wide },
+          () => currentActions.vault?.(),
           {
-            variant: "primary",
-            hint: "E",
+            hint: "Space",
             align: "center",
             fontSize: 16,
             disabled: !state.connected,
             reason: "Waiting for the connection.",
-            description: prompt === "Exit" ? "Leave seat" : undefined,
           },
         );
-      // Above the key prompt, or in its place when there is none.
-      let above = prompt ? 1 : 0;
-      const offer = (
-        id: string,
-        label: string,
-        hint: string,
-        action: () => void,
-      ) => {
-        const wide = buttonWidth(ui, label, { hint });
-        drawButton(
-          ui,
-          id,
-          label,
-          {
-            x: interaction.x + interaction.w - wide,
-            y: interaction.y - above++ * (interaction.h + 6),
-            w: wide,
-            h: interaction.h,
-          },
-          action,
-          {
-            hint,
-            align: "center",
-            fontSize: 16,
-            disabled: !state.connected,
-            reason: "Waiting for the connection.",
-          },
-        );
-      };
-      if (prompt && state.otherPrompt)
-        offer("other", state.otherPrompt, "X", () =>
-          currentActions.interactOther?.(),
-        );
-      if (vaulting)
-        offer("vault", "Climb over", "Space", () => currentActions.vault?.());
+      }
+      // The tooltip beside the object and the bars come first: a remark gives
+      // way to them.
+      for (const bubble of speechNow())
+        drawSpeechBubble(ui, bubble, {
+          bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
+          avoid: [
+            ...(tipAt ? [tipAt] : []),
+            ...(vaulting ? [vault] : []),
+            ...(details ? [details] : []),
+          ],
+        });
     }
     if (medkit)
       drawMedkitHud(ui, weapon, state.inventory?.medkit, {
@@ -1872,8 +1946,8 @@ export function createGameUI(
         state,
         change,
         effectsTop,
-        // On a phone the prompt sits above the weapon.
-        prompt && w < 600 ? Math.min(interaction.y, weapon.y) : weapon.y,
+        // On a phone the tooltip of the own seat sits above the weapon.
+        docked && w < 600 ? Math.min(docked.y, weapon.y) : weapon.y,
         actions.bodyCompass,
       );
     if (state.status !== "ready" || !state.connected) {
@@ -1921,7 +1995,7 @@ export function createGameUI(
       clearance(bar),
       payload ? clearance(payload) : h,
       showStatus ? clearance(status) : h,
-      lock ? clearance(airlock) : showPrompt ? clearance(interaction) : h,
+      lock ? clearance(airlock) : docked ? clearance(docked) : h,
       showCombat ? clearance(weapon) : h,
     );
     let destinationPanel: Rect | undefined;
@@ -2267,7 +2341,7 @@ export function createGameUI(
           topHud.vessel,
           ...topHud.buttons,
           ...(readings ? [readings, bar] : []),
-          ...(prompt ? [interaction] : []),
+          ...(docked ? [docked] : []),
           ...(showCombat ? [weapon] : []),
           ...(lock ? [airlock] : []),
           ...(payload ? [payload] : []),

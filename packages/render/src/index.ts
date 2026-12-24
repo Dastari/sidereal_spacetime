@@ -64,6 +64,7 @@ import type {
   resolveConstructionTraversalFrame,
 } from "./construction-traversal";
 import { createGroundItems, type GroundItem } from "./ground-items";
+import { createScreenBounds, type SceneBox } from "./object-on-screen";
 import { createShipCargo, type ShipCargoPlacement } from "./ship-cargo";
 export type { ShipCargoPlacement } from "./ship-cargo";
 import {
@@ -337,6 +338,8 @@ export type SceneState = {
   stations?: readonly StationPose[];
   /** Shop shelves there that are not full. */
   shopStock?: readonly ShopStock[];
+  /** Station staff: no words at all, or not while a window is open. */
+  stationTalk?: { quiet?: boolean; busy?: boolean };
   /** Places in the racks where something else hangs than the station keeps. */
   rackSlots?: readonly import("./station-armoury/goods").RackSlotLook[];
   /** The way a map kiosk lit on the station floor, for this player only. */
@@ -1312,6 +1315,19 @@ async function buildWorld(
     shipRoot,
     () => state.crewAppearance,
   );
+  const screenBounds = createScreenBounds(scene, shipRoot);
+  /** A point of the world on the canvas, in CSS pixels. */
+  const pointOnScreen = (at: Vector3) => {
+    const p = Vector3.Project(
+      at,
+      Matrix.IdentityReadOnly,
+      scene.getTransformMatrix(),
+      camera.viewport.toGlobal(canvas.clientWidth, canvas.clientHeight),
+    );
+    return p.z < 0 || p.z > 1 || !Number.isFinite(p.x + p.y)
+      ? undefined
+      : { x: p.x, y: p.y };
+  };
   const repairDrones = createRepairDroneView(scene, shipRoot);
   const arenaDrones = createArenaDrones(scene, shipRoot, () => stationVessel, {
     onMesh: (mesh) => {
@@ -3859,6 +3875,68 @@ async function buildWorld(
       };
     },
     groundItemLabels: () => groundItems.labels(),
+    /** Holds somebody on the station in a conversation; without `how` they go
+     * back to their work. */
+    holdPerson(...hold: Parameters<StationVessel["holdPerson"]>) {
+      stationVessel?.holdPerson(...hold);
+    },
+    /** What people on the station say now: where above their heads on the
+     * canvas, in CSS pixels. */
+    speech() {
+      const said = vesselPresented ? stationVessel?.speech() : undefined;
+      if (!said?.length || focusedBodyId) return [];
+      return said.flatMap(({ at, ...words }) => {
+        const p = pointOnScreen(at);
+        return p ? [{ ...words, ...p }] : [];
+      });
+    },
+    /** Heads of who may speak to the player, on the canvas in CSS pixels:
+     * above the middle, and how high. */
+    faces() {
+      const all = vesselPresented ? stationVessel?.faces() : undefined;
+      if (!all?.length || focusedBodyId) return [];
+      return all.flatMap(({ top, chin }) => {
+        const p = pointOnScreen(top),
+          low = p && pointOnScreen(chin);
+        return low ? [{ ...p, h: Math.max(0, low.y - p.y) }] : [];
+      });
+    },
+    /** Where the player looks, for what is meant when nothing is pointed at:
+     * 0 is +Y, clockwise, radians. */
+    playerFacing: () => -avatar.rotation.y,
+    /** Where a thing and the player are on the canvas now, in CSS pixels. `box`
+     * stands on the floor under the player, for what the picture does not know
+     * by this id. Nothing for what is not in the picture. */
+    objectOnScreen(object: {
+      id: string;
+      box: SceneBox;
+      /** The box is a part of the thing with this id. */
+      part?: boolean;
+    }) {
+      if (state.dead || state.awaitingInterior || focusedBodyId) return {};
+      const floor = state.eva ? 0 : avatar.position.y,
+        { x, y, z } = avatar.position,
+        { box } = object;
+      const own = object.part
+        ? undefined
+        : stationVessel
+          ? stationInspector.bounds(object.id)
+          : prefabPicker?.bounds(object.id);
+      return {
+        object: screenBounds(
+          own ?? {
+            min: [box[0], floor + box[2], -box[4]],
+            max: [box[3], floor + box[5], -box[1]],
+          },
+        ),
+        // In space the body lies flat, whichever way it is turned.
+        player: screenBounds(
+          state.eva
+            ? { min: [x - 0.7, y, z - 0.7], max: [x + 0.7, y + 1, z + 0.7] }
+            : { min: [x - 0.3, y, z - 0.3], max: [x + 0.3, y + 1.8, z + 0.3] },
+        ),
+      };
+    },
     /** Whose attention is on the player on a station, now. */
     noticed: () =>
       vesselPresented && state.watch?.notices.length

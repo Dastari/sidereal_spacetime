@@ -5,8 +5,8 @@ import { resolve, dirname } from "node:path";
 import { writeFileSync } from "node:fs";
 import {
   FEDERATION_FLEET,
-  FLEET_WAYFARER,
   FEDERATION_FLEET_ACCESS,
+  FLEET_HERON,
 } from "../packages/content/src/prefabs/federation-fleet";
 import { prefabCargoSockets } from "../packages/sim/src/prefab-cargo-sockets";
 import {
@@ -729,10 +729,9 @@ async function main() {
     const starterId = actor(c).shipId;
     docs.set(starterId, STARTER_PREFAB);
     await c.reducers.claimInputControl({});
-    const originalKind =
-      process.env.SIDEREAL_FLEET_ORIGINAL ?? "fleet-wayfarer";
+    const originalKind = process.env.SIDEREAL_FLEET_ORIGINAL ?? "fleet-heron";
     check(
-      ["fleet-wayfarer", "legacy-wren", "authored-wayfarer-access"].includes(
+      ["fleet-heron", "legacy-wren", "authored-wayfarer-access"].includes(
         originalKind,
       ),
     );
@@ -744,7 +743,7 @@ async function main() {
           ? STARTER_PREFAB.id
           : originalKind === "authored-wayfarer-access"
             ? WAYFARER_ACCESS_SOURCE.id
-            : FLEET_WAYFARER.id,
+            : FLEET_HERON.id,
     });
     await wait(() => actor(c).shipId !== starterId);
     const original: Ship = {
@@ -754,7 +753,7 @@ async function main() {
           ? STARTER_PREFAB
           : originalKind === "authored-wayfarer-access"
             ? WAYFARER_ACCESS_SOURCE
-            : FLEET_WAYFARER,
+            : FLEET_HERON,
     };
     docs.set(original.id, original.document);
     await interior(c, original.id);
@@ -790,7 +789,11 @@ async function main() {
       );
     phase = "INSTALL_PRESERVES_CURRENT";
     callFleet();
-    await wait(() => c.db.ownShips.count() === BigInt(beforeIds.size + 6));
+    await wait(
+      () =>
+        c.db.ownShips.count() ===
+        BigInt(beforeIds.size + FEDERATION_FLEET.length),
+    );
     check(
       privatePreserved(
         privateBefore,
@@ -810,8 +813,9 @@ async function main() {
       return { id: entry.shipId, document };
     });
     check(
-      fleet.length === 6 &&
-        new Set(fleet.map((ship) => ship.document.id)).size === 6,
+      fleet.length === FEDERATION_FLEET.length &&
+        new Set(fleet.map((ship) => ship.document.id)).size ===
+          FEDERATION_FLEET.length,
     );
     for (const ship of fleet)
       check(
@@ -823,7 +827,8 @@ async function main() {
     phase = "REPLAY_AND_PINS";
     callFleet();
     check(
-      c.db.ownShips.count() === BigInt(beforeIds.size + 6) &&
+      c.db.ownShips.count() ===
+        BigInt(beforeIds.size + FEDERATION_FLEET.length) &&
         privatePreserved(
           privateBefore,
           snapshotPrivate(actor(c).id, original.id),
@@ -847,7 +852,10 @@ async function main() {
       rejected = true;
     }
     check(rejected);
-    check(c.db.ownShips.count() === BigInt(beforeIds.size + 6));
+    check(
+      c.db.ownShips.count() ===
+        BigInt(beforeIds.size + FEDERATION_FLEET.length),
+    );
     recordPhase();
     phase = "OWNERSHIP_NOT_PILOTING";
     step = "FOREIGN_STATIONS";
@@ -983,12 +991,12 @@ async function main() {
     const outsiderStarter = actor(outsider).shipId;
     docs.set(outsiderStarter, STARTER_PREFAB);
     await outsider.reducers.assignPrefabSmokeShip({
-      prefabId: FLEET_WAYFARER.id,
+      prefabId: FLEET_HERON.id,
     });
     await wait(() => actor(outsider).shipId !== outsiderStarter);
     const outsiderShip: Ship = {
       id: actor(outsider).shipId,
-      document: FLEET_WAYFARER,
+      document: FLEET_HERON,
     };
     docs.set(outsiderShip.id, outsiderShip.document);
     for (const row of outsider.db.ownShips.iter()) poses.set(row.id, row);
@@ -1011,8 +1019,8 @@ async function main() {
       JSON.stringify({
         status: "PASS",
         checks: passed,
-        additionalShips: 6,
-        boardedShips: 6,
+        additionalShips: FEDERATION_FLEET.length,
+        boardedShips: FEDERATION_FLEET.length,
         returnedToOriginal: true,
         outsiderDenied: true,
         cargoBoardedShips: cargoQualifications.length,

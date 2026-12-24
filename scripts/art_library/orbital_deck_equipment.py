@@ -16,7 +16,7 @@ def _centre(part, w, d, h):
 
 
 def _berth(part):
-    _bed(part, True)
+    _bed(part)
     _centre(part, 1.746, 0.748, 1.583)
     # Place the lower quilt crown on the prefab seat contact plane. Preserve
     # upper bedding, the frame, ladder and the gap for a seated character.

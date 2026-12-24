@@ -750,9 +750,10 @@ export function planPrefabUpgrade(ctx: Context, args: UpgradePrefabShipArgs) {
   const z = deck.elevation + PREFAB_STANDING_OFFSET_M;
   const standable = (p: Point) =>
     canOccupyDeck(frame, { shipId: S, deckId: deck.id, position: p }, 0.3);
-  const spawn = prefabConstructionSpawnPreference({
+  const spawns = prefabConstructionSpawnPreference({
     prefab: { document: targetPrefab, catalog: target.catalogRevision },
-  })[0];
+  });
+  const spawn = spawns.find(standable) ?? spawns[0];
   if (!spawn) fail("Target prefab spawn is not defined");
   if (!standable(spawn)) refuse("target prefab spawn is not standable");
   const targetSockets = new Map(

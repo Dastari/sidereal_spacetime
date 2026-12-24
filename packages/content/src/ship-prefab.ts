@@ -162,12 +162,69 @@ export interface PrefabRoom {
   rect: [number, number, number, number];
   /** Cargo-only loading area in plan metres, on half-metre boundaries. Replaces default furniture. */
   cargoGrid?: [number, number, number, number];
+  /** Only what the document places stands here: the room type adds no furniture of its own. */
+  placedOnly?: true;
   /**
    * Optional cosmetic dressing choice: omitted = default/inherit, null = disabled (bare),
    * integer 0..2147483647 = locked deterministic seed. Purely cosmetic; never creates
    * furnishings or affects layout, collision, or flight.
    */
   dressingSeed?: number | null;
+  /** What sets this room apart in looks. What is left out follows from its type. */
+  finish?: Partial<RoomFinish>;
+}
+
+export const ROOM_FLOORS = [
+  "plate",
+  "carpet",
+  "tile",
+  "grate",
+  "tread",
+] as const;
+export const ROOM_TONES = ["primary", "secondary", "accent"] as const;
+export const ROOM_LAMPS = ["warm", "cool"] as const;
+/** Rooms that have the type of a corridor but are not one. */
+export const ROOM_USES = ["washroom", "suits"] as const;
+export interface RoomFinish {
+  floor: (typeof ROOM_FLOORS)[number];
+  /** Colour of the floor, from the theme of the ship. */
+  tone: (typeof ROOM_TONES)[number];
+  lamp: (typeof ROOM_LAMPS)[number];
+  use?: (typeof ROOM_USES)[number];
+}
+const finishOf = (
+  floor: RoomFinish["floor"],
+  tone: RoomFinish["tone"],
+  lamp: RoomFinish["lamp"],
+): RoomFinish => ({ floor, tone, lamp });
+const TYPE_FINISH: Record<RoomTypeId, RoomFinish> = {
+  bridge: finishOf("plate", "secondary", "cool"),
+  cockpit: finishOf("plate", "secondary", "cool"),
+  quarters: finishOf("carpet", "accent", "warm"),
+  lounge: finishOf("carpet", "accent", "warm"),
+  galley: finishOf("tile", "primary", "warm"),
+  medbay: finishOf("tile", "primary", "cool"),
+  hydro: finishOf("grate", "primary", "warm"),
+  engineering: finishOf("grate", "secondary", "cool"),
+  cargo: finishOf("tread", "secondary", "warm"),
+  workshop: finishOf("tread", "secondary", "warm"),
+  armory: finishOf("tread", "secondary", "warm"),
+  corridor: finishOf("plate", "primary", "warm"),
+  airlock: finishOf("tread", "accent", "cool"),
+};
+const USE_FINISH: Record<NonNullable<RoomFinish["use"]>, RoomFinish> = {
+  washroom: finishOf("tile", "primary", "cool"),
+  suits: finishOf("tread", "secondary", "cool"),
+};
+/** The looks of a room: its own choices, else those of its use, else of its type. */
+export function roomFinish({
+  type,
+  finish,
+}: Pick<PrefabRoom, "type" | "finish">): RoomFinish {
+  return {
+    ...(finish?.use ? USE_FINISH[finish.use] : TYPE_FINISH[type]),
+    ...finish,
+  };
 }
 
 /** Shared footprint for crate placement and deck markings, in prefab plan metres. */
@@ -298,6 +355,8 @@ export function fixtureDesignTexels(
   // Auto-derived room sockets retain their original grammar dimensions/live pins.
   if (design === "shipyard.equipment.lounge-sofa") return [40, 26, 14];
   if (design === "shipyard.equipment.bridge-bank") return [32, 13, 22];
+  // One cupboard of a kitchen line: stand several side by side.
+  if (design === "pale-studless.kitchen.standard") return [12, 12, 16];
   for (const spec of Object.values(G.roomTypes))
     for (const [id, w, d, h] of spec.sockets)
       if (id === design) return [w, d, h];
@@ -356,6 +415,11 @@ export interface ShipPrefabDocumentV1 {
    * (every prefab before Wren r8).
    */
   fixtures?: PrefabFixture[];
+  /**
+   * Bunk (interior mount id) beside which people wake: on arrival aboard and after death.
+   * Absent = behind the pilot seat, as every ship did before.
+   */
+  wakeBeside?: string;
 }
 
 // ---------------------------------------------------------------- component catalog adapter
@@ -522,7 +586,7 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
       "skylights",
       "markings",
     ],
-    ["mountTiles", "logic", "fixtures", "authoredGameplay"],
+    ["mountTiles", "logic", "fixtures", "wakeBeside", "authoredGameplay"],
   );
   if (o.schema !== SHIP_PREFAB_SCHEMA)
     fail("schema", `expected ${SHIP_PREFAB_SCHEMA}`);
@@ -640,7 +704,7 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
         v,
         p,
         ["id", "label", "type", "deck", "rect"],
-        ["dressingSeed", "cargoGrid"],
+        ["dressingSeed", "cargoGrid", "placedOnly", "finish"],
       );
       const rect = arr(r.rect, `${p}.rect`, 4).map((n, k) =>
         int(n, `${p}.rect[${k}]`),
@@ -670,6 +734,28 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
         )
           fail(`${p}.cargoGrid`, "expected a rectangle inside a cargo room");
         room.cargoGrid = grid as PrefabRoom["rect"];
+      }
+      if (r.placedOnly !== undefined) {
+        if (r.placedOnly !== true) fail(`${p}.placedOnly`, "expected true");
+        room.placedOnly = true;
+      }
+      if (r.finish !== undefined) {
+        const q = `${p}.finish`;
+        const f = obj(r.finish, q, [], ["floor", "tone", "lamp", "use"]);
+        room.finish = {
+          ...(f.floor !== undefined && {
+            floor: oneOf(f.floor, `${q}.floor`, ROOM_FLOORS),
+          }),
+          ...(f.tone !== undefined && {
+            tone: oneOf(f.tone, `${q}.tone`, ROOM_TONES),
+          }),
+          ...(f.lamp !== undefined && {
+            lamp: oneOf(f.lamp, `${q}.lamp`, ROOM_LAMPS),
+          }),
+          ...(f.use !== undefined && {
+            use: oneOf(f.use, `${q}.use`, ROOM_USES),
+          }),
+        };
       }
       if (r.dressingSeed !== undefined) {
         room.dressingSeed =
@@ -825,6 +911,12 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
         };
       },
     );
+  if (o.wakeBeside !== undefined) {
+    doc.wakeBeside = str(o.wakeBeside, "wakeBeside", ID);
+    const bunk = doc.mounts.find((m) => m.id === doc.wakeBeside);
+    if (bunk?.attach !== "interior")
+      fail("wakeBeside", `no interior module ${doc.wakeBeside}`);
+  }
   if (tileCount > SHIP_PREFAB_LIMITS.tiles) fail("volumes", "too many tiles");
   uniq(
     doc.volumes.map((v) => v.id),
@@ -1932,7 +2024,7 @@ export function deriveInterior(
       text: room.label,
       at: [(x0 + x1) / 2, (y0 + y1) / 2],
     });
-    if (room.cargoGrid) continue;
+    if (room.cargoGrid || room.placedOnly) continue;
     if (spec.control) {
       // Control rooms: the pilot seat faces fore on the room's centre line near the bow end;
       // consoles sit ahead of it (their operator looks fore) and banks behind it (worked from the
@@ -3190,6 +3282,12 @@ export function validateShipPrefab(
   if (doc.logic)
     for (const i of validatePrefabLogic(doc, catalog))
       push(i.severity, i.code, i.message, { kind: "logic", id: i.id });
+  const bunk = doc.mounts.find((m) => m.id === doc.wakeBeside);
+  if (catalog && bunk && !catalog.get(bunk.component)?.berths)
+    push("error", "wake.bunk", `${bunk.id} is no bunk to wake beside`, {
+      kind: "mount",
+      id: bunk.id,
+    });
   for (const i of validatePrefabFixtures(doc, catalog))
     push(i.severity, i.code, i.message, { kind: "fixture", id: i.id });
   return issues;
@@ -3220,6 +3318,26 @@ export function buttonApproachRect(
   ];
 }
 
+/** Standing place beside a bunk: this far out from its open side, this much kept clear around it. */
+export const WAKE_OFFSET_M = 0.5;
+export const WAKE_HALF_M = 0.4;
+const WAKE_ZONE_ID = "wake-place";
+
+/** Where people wake (prefab plan metres): on the open side of the bunk the ship names. */
+export function prefabWakePoint(
+  doc: ShipPrefabDocumentV1,
+  catalog?: PrefabComponentCatalog,
+): Pt | null {
+  const bunk = doc.mounts.find((m) => m.id === doc.wakeBeside);
+  if (!bunk) return null;
+  const { rect } = placeMount(bunk, catalog?.get(bunk.component), [], doc);
+  const [nx, ny] = NORMAL_VECTOR[bunk.normal ?? "fore"];
+  return [
+    (rect[0] + rect[2]) / 2 + nx * ((rect[2] - rect[0]) / 2 + WAKE_OFFSET_M),
+    (rect[1] + rect[3]) / 2 + ny * ((rect[3] - rect[1]) / 2 + WAKE_OFFSET_M),
+  ];
+}
+
 /** Fixtures and cargo grids must leave the same equipment and approaches clear. */
 function storageExclusions(
   doc: ShipPrefabDocumentV1,
@@ -3235,6 +3353,17 @@ function storageExclusions(
         (f) => f.cell[0] === Math.floor(x) && f.cell[1] === Math.floor(y),
       ),
   );
+  const wake = deck === 0 ? prefabWakePoint(doc, catalog) : null;
+  if (wake)
+    zones.push({
+      id: WAKE_ZONE_ID,
+      rect: [
+        wake[0] - WAKE_HALF_M,
+        wake[1] - WAKE_HALF_M,
+        wake[0] + WAKE_HALF_M,
+        wake[1] + WAKE_HALF_M,
+      ],
+    });
   const modules =
     deck === 0 && catalog
       ? doc.mounts
@@ -3330,7 +3459,7 @@ export function validatePrefabFixtures(
       if (planRectsOverlap(z.rect, r))
         push(
           "fixture.approach",
-          `${f.id} blocks the ${z.id === "pilot-approach" ? "pilot seat" : `door ${z.id}`} approach`,
+          `${f.id} blocks the ${z.id === "pilot-approach" ? "pilot seat approach" : z.id === WAKE_ZONE_ID ? "place where people wake" : `door ${z.id} approach`}`,
           f.id,
         );
     for (const b of buttons)

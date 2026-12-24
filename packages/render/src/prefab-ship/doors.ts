@@ -24,7 +24,11 @@ import type {
   ShipPrefabDocumentV1,
   ShipThemeId,
 } from "@sidereal/content/ship-prefab";
-import { deriveInterior, prefabOrigin } from "@sidereal/content/ship-prefab";
+import {
+  deriveInterior,
+  prefabOrigin,
+  SINGLE_DOOR_JAMB_M,
+} from "@sidereal/content/ship-prefab";
 import {
   NORMAL_VECTOR,
   type FaceNormal,
@@ -69,6 +73,12 @@ export const AIRLOCK_LEAF_M = 0.6;
 export const AIRLOCK_LEAF_OFFSET_M = 0.09;
 /** Interior door module: 2 m edge with 0.375 m jambs, so a 1.25 m opening (ship_kit idoor). */
 const INTERIOR_JAMB_M = 0.375;
+/** Width of one of the two leaves in an interior opening; a door one tile wide has the slim jamb. */
+export const interiorLeafM = (span: number) =>
+  Math.max(
+    0.3,
+    span / 2 - (span > 1 + 1e-6 ? INTERIOR_JAMB_M : SINGLE_DOOR_JAMB_M),
+  );
 const LEAF_T = 0.07;
 /** Interior doors open when a character is this close to the door centre (plan distance). */
 export const DOOR_APPROACH_M = AUTO_DOOR_APPROACH_M;
@@ -275,7 +285,7 @@ function leafWidth(spec: PrefabDoorSpec, height: number) {
     ? height === AIRLOCK_FLIGHT_HEIGHT_M
       ? 0.79
       : AIRLOCK_LEAF_M
-    : Math.max(0.3, (spec.span - 2 * INTERIOR_JAMB_M) / 2);
+    : interiorLeafM(spec.span);
 }
 /** Mirrored pressure doors on modern hulls. Relief runs through both
  * faces so the inner and outer seals move together in the same five batches. */
@@ -454,7 +464,7 @@ function leafParts(
         t: LEAF_T + 0.03,
       },
     ];
-  const w = Math.max(0.3, (spec.span - 2 * INTERIOR_JAMB_M) / 2);
+  const w = interiorLeafM(spec.span);
   const body: ShipKitSlot =
     spec.kind === "blast"
       ? "metal"

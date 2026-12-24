@@ -769,21 +769,31 @@ export function stationShaftBlocked(
       return true;
   return false;
 }
+export const DOOR_BUTTON_REACH_M = 2.2;
+export const LIFT_CALL_REACH_M = 2.5;
+/** Metres from somebody on a deck to the doors of a lift there. */
+export function stationLiftGapM(shaft: StationShaft, place: StationPlace) {
+  const door =
+    place.wing === shaft.link.wing && shaft.link.kind !== "hoist"
+      ? shaft.doors.get(place.deck)
+      : undefined;
+  return door
+    ? distance(place.x, place.y, {
+        id: "",
+        a: door.a,
+        b: door.b,
+        halfWidthM: 0,
+      })
+    : Infinity;
+}
 /** May somebody at this place press the call button of this deck? */
 export function stationLiftInReach(
   shaft: StationShaft,
   place: StationPlace,
-  reachM = 2.5,
+  reachM = LIFT_CALL_REACH_M,
 ): "cabin" | "landing" | undefined {
   if (shaft.link.kind === "hoist" || place.wing !== shaft.link.wing) return;
   if (place.link === shaft.link.id) return "cabin";
-  const door = shaft.doors.get(place.deck);
-  if (!door || within(place.x, place.y, shaft.link.rect)) return;
-  const near = distance(place.x, place.y, {
-    id: "",
-    a: door.a,
-    b: door.b,
-    halfWidthM: 0,
-  });
-  return near <= reachM ? "landing" : undefined;
+  if (within(place.x, place.y, shaft.link.rect)) return;
+  return stationLiftGapM(shaft, place) <= reachM ? "landing" : undefined;
 }

@@ -3,7 +3,6 @@
  * on Keystone, or in or outside a ship (`?ship=<prefab>`), with the tooltip of
  * the canvas kit. The list comes from the shared rule. No server, no sign-in.
  *   window.__tips.show({ ... }) draws one picture and returns where things are.
- * The rules for a seat are the proposal of #864; the server does not have them.
  */
 import type { SceneState } from "@sidereal/render";
 import type { Scene } from "@babylonjs/core/scene";
@@ -73,7 +72,7 @@ async function main() {
     await import("../../packages/canvas-ui/src/scene-surface");
   const { drawActionTip } =
     await import("../../packages/canvas-ui/src/kit/overlays/action-tip");
-  const { ACTION_RULES, objectActions, withStandUp } =
+  const { objectActions, withStandUp } =
     await import("@sidereal/sim/object-actions");
   const { stationSeatPresentation, prefabSeatPresentation } =
     await import("@sidereal/render/crew/seat-presentation");
@@ -92,22 +91,6 @@ async function main() {
     await import("@sidereal/content/ship-prefab-catalog");
   const { Vector3, Matrix } = await import("@babylonjs/core/Maths/math.vector");
   const { Viewport } = await import("@babylonjs/core/Maths/math.viewport");
-
-  const RULES = {
-    ...ACTION_RULES,
-    seated: new Set<ActionVerb>([
-      "stand",
-      "switch",
-      "button",
-      "door",
-      "lift",
-      "screen",
-      "rack",
-    ]),
-    lying: new Set<ActionVerb>(["stand", "switch", "button", "door"]),
-    helm: new Set<ActionVerb>(["leave-helm", "switch", "button", "screen"]),
-    armM: 1.3,
-  };
 
   const canvas = document.getElementById("view") as HTMLCanvasElement;
   canvas.width = innerWidth;
@@ -245,7 +228,6 @@ async function main() {
         rows = objectActions(
           tip.brief ? offers : withStandUp(offers, actor),
           actor,
-          RULES,
         ),
         anchor = onScreen(box, floor),
         rect = drawActionTip(ui!, `tip${i}`, {

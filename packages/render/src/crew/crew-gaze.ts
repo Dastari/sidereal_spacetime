@@ -41,6 +41,8 @@ export type GazeInput = {
   aim?: Vector3;
   /** 1 with a stock at the cheek, 0 with a weapon held out in front. */
   stock: number;
+  /** On top of all of this, radians left, down and to the side: somebody who talks. */
+  nod?: Readonly<{ yaw: number; pitch: number; roll: number }>;
 };
 
 /** Turns neck and head toward a point, into a turn, or idly around. Presentation only. */
@@ -201,7 +203,14 @@ export function createCrewGaze(
       ease(pitch, clamp(goalPitch, -BACK, DOWN), halfLife, dt);
       ease(upright, input.level ? 1 : 0, 0.06, dt);
       ease(sighting, input.level && input.aiming ? 1 : 0, 0.06, dt);
-      const turned = Math.abs(yaw.x) + Math.abs(pitch.x) > 1e-4;
+      const nod = input.nod;
+      const turned =
+        Math.abs(yaw.x) +
+          Math.abs(pitch.x) +
+          (nod
+            ? Math.abs(nod.yaw) + Math.abs(nod.pitch) + Math.abs(nod.roll)
+            : 0) >
+        1e-4;
       if (!turned && upright.x < 1e-3) return;
       for (const l of layers) {
         l.raw = l.joint.rotationQuaternion;
@@ -269,9 +278,9 @@ export function createCrewGaze(
       for (const l of layers) {
         if (!l.raw) continue;
         Quaternion.RotationYawPitchRollToRef(
-          yaw.x * l.share,
-          -pitch.x * l.share,
-          0,
+          (yaw.x + (nod?.yaw ?? 0)) * l.share,
+          -(pitch.x + (nod?.pitch ?? 0)) * l.share,
+          (nod?.roll ?? 0) * l.share,
           turn,
         );
         l.pose.multiplyInPlace(turn);

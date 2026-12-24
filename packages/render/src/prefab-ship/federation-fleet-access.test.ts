@@ -189,7 +189,7 @@ describe("fleet native exterior doors", () => {
     const rootA = new TransformNode("ship-a", scene);
     const rootB = new TransformNode("ship-b", scene);
     rootB.position.x = 100;
-    const doc = FEDERATION_FLEET.find((d) => d.name === "Wayfarer")!;
+    const doc = FEDERATION_FLEET.find((d) => d.name === "Heron")!;
     const catalog = defaultPrefabComponentCatalog();
     const handles = [];
     try {

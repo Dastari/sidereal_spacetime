@@ -34,7 +34,7 @@ const props = readWayfarerAuthoredStudy(
   json("ship-study/wayfarer-authored-r001/layout.json"),
   json("ship-study/wayfarer-authored-r001/descriptor.json"),
 );
-for (const id of ["fed.s.wren-fleet", "fed.m.wayfarer-fleet"])
+for (const id of ["fed.s.petrel-fleet", "fed.m.heron-fleet"])
   for (const bodyType of ["male", "female"] as const)
     test(`${id} ${bodyType} scaled seated body rests on actual pinned chair cushion and base supports`, async () => {
       const engine = new NullEngine();

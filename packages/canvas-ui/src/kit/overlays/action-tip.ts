@@ -28,8 +28,10 @@ export interface ActionTipRow {
 }
 export interface ActionTipProps {
   /** The object on the screen. */
-  readonly anchor: Rect;
+  readonly anchor?: Rect;
   readonly name: string;
+  /** Who or what that is, under the name: "Cook, Food terrace". */
+  readonly note?: string;
   readonly rows: readonly ActionTipRow[];
   /** Only the first possible action, for an object nobody asked for. */
   readonly brief?: boolean;
@@ -39,6 +41,10 @@ export interface ActionTipProps {
   readonly avoid?: readonly Rect[];
   /** The part of the screen that is free for it. */
   readonly bounds?: Rect;
+  /** Where it stands instead when the object itself is not in the picture: the
+   * own seat behind the camera, the helm in the outside view. It ends at the
+   * lower right corner of this. */
+  readonly dock?: Rect;
   /** It takes no clicks: they belong to the weapon. */
   readonly passive?: boolean;
   readonly choose: (id: string) => void;
@@ -145,6 +151,7 @@ export function placeActionTip(
 const PAD = 10,
   KEY = 20,
   HEAD = 26,
+  NOTE = 17,
   SMALL = 13;
 /** Rows that show: one for a glance, all when the player asked. */
 const shown = ({ rows, brief }: Pick<ActionTipProps, "rows" | "brief">) => {
@@ -158,7 +165,7 @@ const shown = ({ rows, brief }: Pick<ActionTipProps, "rows" | "brief">) => {
 
 export function actionTipSize(
   ui: CanvasUI,
-  props: Pick<ActionTipProps, "name" | "rows" | "brief">,
+  props: Pick<ActionTipProps, "name" | "note" | "rows" | "brief">,
 ) {
   const rows = shown(props),
     row = rowHeight(ui, 28),
@@ -169,6 +176,7 @@ export function actionTipSize(
     more = props.brief ? props.rows.length - rows.length : 0;
   const w = Math.max(
     props.brief ? 0 : textWidth(ui, props.name, SMALL),
+    props.brief || !props.note ? 0 : textWidth(ui, props.note, SMALL),
     ...rows.map(
       ({ label, allowed, why }) =>
         keys +
@@ -183,7 +191,9 @@ export function actionTipSize(
       ),
       ui.width - 16,
     ),
-    h: rows.length * row + (props.brief ? 6 : HEAD + 8),
+    h:
+      rows.length * row +
+      (props.brief ? 6 : HEAD + (props.note ? NOTE : 0) + 8),
     row,
     keys,
     more,
@@ -204,16 +214,24 @@ export function drawActionTip(
   if (!rows.length) return undefined;
   const { w, h, row, keys, more } = actionTipSize(ui, props),
     state = local<{ side?: PopupSide }>(ui, id, () => ({})),
-    placed = placeActionTip(
-      props.anchor,
-      { w, h },
-      props.bounds ?? viewportOf(ui),
-      props.avoid,
-      state.side,
-    );
-  if (!placed) return undefined;
-  state.side = placed.side;
-  const { rect } = placed,
+    placed =
+      props.anchor &&
+      placeActionTip(
+        props.anchor,
+        { w, h },
+        props.bounds ?? viewportOf(ui),
+        props.avoid,
+        state.side,
+      ),
+    { dock } = props;
+  if (!placed && !dock) return undefined;
+  state.side = placed?.side;
+  const rect = placed?.rect ?? {
+      x: dock!.x + dock!.w - w,
+      y: dock!.y + dock!.h - h,
+      w,
+      h,
+    },
     accent = props.accent ?? colors.primary;
   const paint = () => {
     popupPanel(ui, rect, { placed, tone: accent });
@@ -224,6 +242,14 @@ export function drawActionTip(
         color: accent,
         width: rect.w - PAD * 2,
       });
+      if (props.note) {
+        y += NOTE;
+        drawText(ui, props.note, rect.x + PAD, y + 5, {
+          size: SMALL,
+          color: colors.textSecondary,
+          width: rect.w - PAD * 2,
+        });
+      }
       rule(ui, rect.x + PAD, y + HEAD - 2, rect.w - PAD * 2);
       y += HEAD;
     }
