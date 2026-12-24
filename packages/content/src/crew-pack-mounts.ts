@@ -24,7 +24,7 @@ export const CREW_PACK_SIDES_IN_USE: readonly string[] = ["back.eva_jetpack"];
  */
 export const CREW_PACK_MOUNTS: Record<string, PackMount | null> = {
   "armor.back.t0": {
-    side: 7.9,
+    side: 7.8,
     top: 35.75,
     bottom: 21.75,
     front: 6,
@@ -32,7 +32,7 @@ export const CREW_PACK_MOUNTS: Record<string, PackMount | null> = {
     lid: 48,
   },
   "armor.back.t1": {
-    side: 10,
+    side: 9.5,
     top: 37.25,
     bottom: 21,
     front: 7,
@@ -40,7 +40,7 @@ export const CREW_PACK_MOUNTS: Record<string, PackMount | null> = {
     lid: 48,
   },
   "armor.back.t2": {
-    side: 9.9,
+    side: 9.4,
     top: 36.5,
     bottom: 20.75,
     front: 7,
@@ -48,7 +48,7 @@ export const CREW_PACK_MOUNTS: Record<string, PackMount | null> = {
     lid: 48,
   },
   "armor.back.t3": {
-    side: 9.4,
+    side: 9.5,
     top: 37.25,
     bottom: 20.75,
     front: 7,
@@ -56,7 +56,7 @@ export const CREW_PACK_MOUNTS: Record<string, PackMount | null> = {
     lid: 48,
   },
   "back.command": {
-    side: 9.9,
+    side: 9.4,
     top: 37,
     bottom: 20.75,
     front: 7,
@@ -64,7 +64,7 @@ export const CREW_PACK_MOUNTS: Record<string, PackMount | null> = {
     lid: 48,
   },
   "back.engineer": {
-    side: 10,
+    side: 9.5,
     top: 37.25,
     bottom: 20.5,
     front: 7,
@@ -73,7 +73,7 @@ export const CREW_PACK_MOUNTS: Record<string, PackMount | null> = {
   },
   "back.eva_jetpack": null,
   "back.mechanic": {
-    side: 10,
+    side: 9.5,
     top: 37.25,
     bottom: 20.25,
     front: 7,
@@ -81,7 +81,7 @@ export const CREW_PACK_MOUNTS: Record<string, PackMount | null> = {
     lid: 48,
   },
   "back.field": {
-    side: 9.9,
+    side: 9.5,
     top: 37.25,
     bottom: 21.75,
     front: 7,
@@ -89,7 +89,7 @@ export const CREW_PACK_MOUNTS: Record<string, PackMount | null> = {
     lid: 48,
   },
   "back.medic": {
-    side: 9.9,
+    side: 9.4,
     top: 36.25,
     bottom: 21,
     front: 7,
@@ -97,15 +97,15 @@ export const CREW_PACK_MOUNTS: Record<string, PackMount | null> = {
     lid: 48,
   },
   "back.pilot": {
-    side: 9.8,
+    side: 9.3,
     top: 36.5,
     bottom: 21.5,
-    front: 7,
+    front: 6,
     rear: 13,
     lid: 48,
   },
   "back.salvage": {
-    side: 9.9,
+    side: 9.5,
     top: 37.5,
     bottom: 20.5,
     front: 7,
@@ -113,7 +113,7 @@ export const CREW_PACK_MOUNTS: Record<string, PackMount | null> = {
     lid: 48,
   },
   "back.science": {
-    side: 10,
+    side: 9.5,
     top: 37.25,
     bottom: 20.75,
     front: 7,
@@ -121,15 +121,15 @@ export const CREW_PACK_MOUNTS: Record<string, PackMount | null> = {
     lid: 48,
   },
   "back.scout": {
-    side: 9.9,
+    side: 9.4,
     top: 37.25,
-    bottom: 17.25,
+    bottom: 22.25,
     front: 7,
     rear: 14,
     lid: 48,
   },
   "back.security": {
-    side: 10,
+    side: 9.5,
     top: 37.25,
     bottom: 21,
     front: 7,

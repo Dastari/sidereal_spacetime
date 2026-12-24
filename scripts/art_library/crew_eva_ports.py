@@ -40,14 +40,14 @@ def profile(origin, axis, loops, sides=8):
 
 
 # socket.back is at (0, -5, 32) of the rest pose, so a point (x, y, z) of the pack is
-# (x, z - 32, -y - 5) here, less the DROP of the pack. The clamps, tanks and main nozzles are in `jetpack` of crew_pack_shapes.py.
+# (x, z - 32, -y - 5) here, less the DROP and SLIM of the pack. The clamps, tanks and main nozzles are in `jetpack` of crew_pack_shapes.py.
 for side in [-1, 1]:
     # Reinforced collar on a short outrigger from the clamp outside each tank.
-    profile((side * 9.5, -3.4, 6.2), (side, 0, .93), [
+    profile((side * 9.0, -3.4, 6.2), (side, 0, .93), [
         (0, 1.6, 0), (2.6, 1.6, 1), (2.6, 1.3, 0), (6.2, 1.3, 2)
     ])
     # Small side jet at the foot of the tank.
-    aft = profile((side * 8.9, -10.3, 6.2), (side, 0, 0), [
+    aft = profile((side * 8.5, -10.3, 6.2), (side, 0, 0), [
         (0, 1.5, 0), (1.1, 1.5, 1), (1.1, 1.2, 2), (1.7, 1.35, 2),
         (1.7, .95, 1), (1.5, .85, 4),
     ])
@@ -59,7 +59,7 @@ for side in [-1, 1]:
     ])
     jets.extend([
         dict(bank="brake", side=side, origin=throat, axis=axis),
-        dict(bank="forward", side=side, origin=(side * 4.4, -15.3, 7.4),
+        dict(bank="forward", side=side, origin=(side * 4.2, -15.3, 7.4),
              axis=(side * .05, -1, .15)),
         dict(bank="fore-side", side=side, origin=(side * 16.25, -3.4, 10.6),
              axis=(side, 0, 0)),

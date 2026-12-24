@@ -19,6 +19,7 @@ GLOW = (E, EB)
 B = "chest"
 X = 9.85          # half width of a full pack
 DROP = 1.2        # the packs are drawn this much higher than they hang; only the frame is drawn in place
+SLIM = 0.955      # and this much wider: with a gun on the pack, a swinging arm needs the rest
 
 
 def rect(x0, x1, z0, z1, c=0.0, low=None):
@@ -125,9 +126,9 @@ class Pack(K):
         self.framed = len(self.b.verts)
 
     def hang(self):
-        """Lower everything but the frame to where the head is clear of it."""
+        """Lower everything but the frame to where the head is clear of it, and take it in for the arms."""
         for i in range(self.framed, len(self.b.verts)):
-            self.b.verts[i] = np.asarray(self.b.verts[i], float) - (0.0, 0.0, DROP * VOX)
+            self.b.verts[i] = np.asarray(self.b.verts[i], float) * (SLIM, 1.0, 1.0) - (0.0, 0.0, DROP * VOX)
 
     def handle(self, y=-12.6, z=38.0, w=2.7, mat=D):
         self.m(B, w - 0.8, w, y - 0.55, y + 0.55, z - 0.5, z + 1.5, mat)
@@ -145,9 +146,9 @@ _V = [(-1.0, 0.2), (0.0, -0.9), (0.0, -0.33), (-0.48, 0.2)]
 MARK = (_V, [(-u, w) for u, w in _V], [(0.0, 0.08), (0.42, 0.5), (0.0, 0.92), (-0.42, 0.5)])
 
 
-def mark(b, bone, cx, cz, y0, y1, size, slot):
+def mark(b, bone, cx, cz, y0, y1, size, slot, wide=1.0):
     for outline in MARK:
-        points = [(cx + size * u, cz + size * w) for u, w in outline]
+        points = [(cx + size * wide * u, cz + size * w) for u, w in outline]
         turn = sum(points[i][0] * points[(i + 1) % 4][1] - points[(i + 1) % 4][0] * points[i][1] for i in range(4))
         with b.ctx(bone=bone, shade=1.0):
             b.vprism(points if turn > 0 else points[::-1], y0, y1, slot, r=0.04, axis="y")
@@ -172,7 +173,7 @@ def field(k):
     k.left(-12.0, -8.0, 22.8, 27.4, 8.2, 1.7, S)                                       # flask in a side pocket
     k.drum((-8.5, -10.0, 25.0), (-8.5, -10.0, 32.0), 1.5, M)
     k.drum((-8.5, -10.0, 31.4), (-8.5, -10.0, 32.8), 1.0, A, r=0.2)
-    k.drum((-8.3, -10.6, 20.4), (8.3, -10.6, 20.4), 2.15, S)                           # bedroll
+    k.drum((-8.0, -10.6, 20.4), (8.0, -10.6, 20.4), 2.15, S)                           # bedroll
     for x in (-5.8, 4.5):
         k.drum((x, -10.6, 20.4), (x + 1.3, -10.6, 20.4), 2.45, A, r=0.12)
     k.handle()
@@ -207,7 +208,7 @@ def medic(k):
     k.box(-X, X, 21.7, 38.1, -10.9, -9.7, A, c=2.3, r=0.2)                             # gasket between the halves
     k.box(-7.7, 7.7, 23.2, 36.6, -13.5, -12.0, P, c=1.7)
     k.box(-4.7, 4.7, 26.2, 35.2, -13.9, -13.0, D, c=1.0)
-    mark(k.b, B, 0.0, 30.7, -14.35, -13.7, 3.0, E)
+    mark(k.b, B, 0.0, 30.7, -14.35, -13.7, 3.0, E, wide=1 / SLIM)                       # keeps its shape
     k.tile(-5.2, 5.2, 23.9, 25.1, -13.4, 0.35, A)
     k.tiles(7.0, 8.9, 28.8, 32.0, -12.5, 1.5, A)                                       # latches
     k.tiles(7.4, 8.5, 29.8, 31.0, -13.9, 0.3, M)
@@ -216,8 +217,8 @@ def medic(k):
     for y in (-11.2, -9.2):
         k.drum((-9.45, y, 25.6), (-9.45, y, 33.0), 0.72, EB, seg=6, r=0.15)
     k.right(-12.0, -8.4, 25.6, 34.2, 9.4, 0.4, S)
-    k.drum((-6.4, -13.9, 39.2), (6.4, -13.9, 39.2), 1.95, S)                           # blanket
-    k.m(B, 3.4, 4.7, -16.0, -11.8, 37.1, 41.3, A)
+    k.drum((-6.4, -13.3, 38.8), (6.4, -13.3, 38.8), 1.6, S)                           # blanket
+    k.m(B, 3.4, 4.7, -15.1, -11.9, 37.1, 40.6, A)
 
 
 def pilot(k):
@@ -335,7 +336,7 @@ def scout(k):
     k.left(-12.2, -8.0, 23.4, 29.6, 8.8, 1.1, S)                                       # pouch with glow sticks
     k.left(-11.8, -10.6, 28.8, 32.4, 8.8, 0.9, EB)
     k.left(-9.8, -8.6, 28.8, 31.8, 8.8, 0.9, EB)
-    k.drum((-8.4, -10.6, 20.5), (8.4, -10.6, 20.5), 2.05, A)                           # mat
+    k.drum((-8.0, -10.6, 20.5), (8.0, -10.6, 20.5), 2.05, A)                           # mat
     for x in (-6.2, 5.0):
         k.drum((x, -10.6, 20.5), (x + 1.2, -10.6, 20.5), 2.35, D, r=0.12)
     k.aerial(-7.6, -13.8, 35.6, 44.6, tip=EB, foot=D)
@@ -449,16 +450,14 @@ def expedition(k):
 
 
 def heavy(k):
-    """Power unit of the heavy armour: a reactor behind armour blocks, vents that glow, two exhausts below. Narrower than the
-    others: its wearer has the thickest arms, and a gun hangs between them."""
+    """Power unit of the heavy armour: a reactor behind armour blocks, vents that glow, two exhausts below."""
     k.frame(y=-8.4)
-    X = 9.3
     k.box(-X, X, 22.4, 38.1, -12.8, -7.8, P, c=1.8)
     for x in (-1, 1):                                                                 # armour corners
         k.box(*sorted((x * 5.0, x * (X + 0.1))), 32.6, 38.3, -14.4, -8.6, S, c=1.1)
         k.box(*sorted((x * 5.4, x * (X + 0.1))), 22.0, 27.4, -14.4, -8.2, S, c=1.1)
-        k.box(*sorted((x * 5.9, x * 8.6)), 33.8, 37.4, -14.9, -14.0, A, c=0.6, r=0.2)
-        k.box(*sorted((x * 6.1, x * 8.6)), 23.2, 26.2, -14.9, -14.0, A, c=0.6, r=0.2)
+        k.box(*sorted((x * 5.9, x * 9.0)), 33.8, 37.4, -14.9, -14.0, A, c=0.6, r=0.2)
+        k.box(*sorted((x * 6.1, x * 9.0)), 23.2, 26.2, -14.9, -14.0, A, c=0.6, r=0.2)
         k.drum((x * 4.3, -11.0, 19.4), (x * 4.3, -11.0, 22.8), 2.3, M, r=0.3)          # exhausts
         k.drum((x * 4.3, -11.0, 19.1), (x * 4.3, -11.0, 19.7), 1.6, E, r=0.1)
     k.plate(ngon(0, 30.2, 5.4), -14.2, -12.2, S, r=0.45)                               # reactor
@@ -466,7 +465,7 @@ def heavy(k):
     k.plate(ngon(0, 30.2, 3.2), -15.1, -14.4, E, r=0.2)
     k.plate(ngon(0, 30.2, 1.7), -15.7, -14.8, D, r=0.3)
     for z in (28.2, 29.7, 31.2):                                                      # vents
-        k.tiles(6.2, 8.8, z, z + 0.8, -12.7, 0.6, EB)
+        k.tiles(6.2, 9.2, z, z + 0.8, -12.7, 0.6, EB)
     k.tile(-3.0, 3.0, 36.2, 37.6, -12.7, 0.7, A)
     k.right(-13.2, -8.8, 28.0, 32.0, X - 0.1, 0.2, D)
     k.left(-13.2, -8.8, 28.0, 32.0, X - 0.1, 0.25, D)

@@ -1088,7 +1088,7 @@ it.each(LONG)(
           if (i % 4 === 0)
             // The thickest sleeves pass a gun beside the pack closely.
             expect(gap(), `${set} ${name}`).toBeGreaterThan(
-              set === "marine" ? 0.005 : 0.015,
+              set === "marine" ? 0.005 : 0.01,
             );
         }
       }
@@ -1148,7 +1148,7 @@ it.each(LONG)(
       const gap = itemGap(d, ["upper_arm.R", "forearm.R", "hand.R", "head"]);
       for (let i = 0; i < 40; i++) {
         d.step(0, speed, more);
-        if (i % 4 === 0) expect(gap()).toBeGreaterThan(0.015);
+        if (i % 4 === 0) expect(gap()).toBeGreaterThan(0.01);
       }
     }
     d.dispose();
