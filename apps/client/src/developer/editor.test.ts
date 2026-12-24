@@ -3,7 +3,7 @@ import type {
   DeveloperChange,
   DeveloperDone,
 } from "@sidereal/sim/developer-change";
-import { pinnedStationPlans } from "@sidereal/sim/station-structure";
+import { PINNED_STATION_PLANS } from "@sidereal/sim/station-structure";
 import { describe, expect, it, vi } from "vitest";
 import {
   carriedWords,
@@ -26,7 +26,9 @@ describe("where a carried thing goes", () => {
   it("draws every ship and every station, and nothing for an unknown one", () => {
     for (const { id } of PREFAB_SHIPS)
       expect(shipOutline(id).shapes.flat().length, id).toBeGreaterThan(3);
-    for (const { id: planId, revision } of pinnedStationPlans())
+    for (const {
+      plan: { id: planId, revision },
+    } of PINNED_STATION_PLANS)
       expect(
         stationOutline(`${planId}@${revision}`).shapes.length,
         planId,
