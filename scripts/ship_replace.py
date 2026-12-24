@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Targeted, pinned replacement of one game-owned prefab ship; never a global wipe.
 
+The ship is the one its owner uses, or with --ship-id a parked one (`ships` lists them). The
+dry run lists everything stored aboard, all of which is lost; apply refuses if that changed.
+
 resolve/plan read only; dry-run records only its operator ledger; apply requires
 that clean dry-run, a private backup, repeated database name and explicit storage
 loss. See the wiki's Wayfarer Study Kit Integration live integration contract.
@@ -21,7 +24,7 @@ def plan(args):
                 f'SELECT id, ship_id, connected FROM character WHERE id = {quote(args.character_id)}')
     if len(actor) != 1 or not actor[0]['ship_id']:
         raise RuntimeError('Character must own an existing ship')
-    ship_id = actor[0]['ship_id']
+    ship_id = getattr(args, 'ship_id', None) or actor[0]['ship_id']
     instance = sql(args.server, args.database,
                    'SELECT blueprint_sha_256, revision FROM construction_instance '
                    f'WHERE id = {quote(ship_id)}')
@@ -33,6 +36,18 @@ def plan(args):
             'expectedInstanceRevision': int(instance[0]['revision']),
             'targetPrefabId': pin['prefabId'], 'expectedTargetCatalogRevision': pin['catalogRevision'],
             'expectedTargetBlueprintSha256': pin['blueprintSha256'], 'discardShipStorage': True}
+
+
+def ships(args):
+    """The ships of one character, the one in use and the parked ones."""
+    actor = sql(args.server, args.database,
+                f'SELECT id, ship_id FROM character WHERE id = {quote(args.character_id)}')
+    owned = sql(args.server, args.database, 'SELECT ship_id, character_id FROM game_ship_access')
+    instances = {r['id']: r for r in sql(args.server, args.database,
+                 'SELECT id, name, blueprint_id, revision FROM construction_instance')}
+    return {'ships': [{'shipId': r['ship_id'], 'inUse': r['ship_id'] == actor[0]['ship_id'],
+                       **{k: instances[r['ship_id']][k] for k in ('name', 'blueprint_id', 'revision')}}
+                      for r in owned if r['character_id'] == args.character_id]}
 
 
 def invoke(args, request, dry_run):
@@ -49,6 +64,11 @@ def dry_run(args):
     if not args.discard_ship_storage:
         raise RuntimeError('--discard-ship-storage is required, including for dry-run')
     return invoke(args, plan(args), True)
+
+
+def owns(tables, character_id, ship_id):
+    return any(r['ship_id'] == ship_id and r['character_id'] == character_id
+               for r in tables['game_ship_access'])
 
 
 def apply(args):
@@ -73,7 +93,7 @@ def apply(args):
     character = next((r for r in backup['tables']['character'] if r['id'] == request['characterId']), None)
     if (not expected or expected['blueprint_sha_256'] != request['expectedSourceBlueprintSha256']
             or int(expected['revision']) != request['expectedInstanceRevision']
-            or not character or character['ship_id'] != request['shipId']):
+            or not character or not owns(backup['tables'], request['characterId'], request['shipId'])):
         raise RuntimeError('Backup does not contain the pinned source character/ship/revision')
     return invoke(args, request, False)
 
@@ -101,7 +121,8 @@ def verify(args):
         issues.append('Target instance pin/revision differs')
     original_actor = next(r for r in before['character'] if r['id'] == aid)
     actor = next((r for r in after['character'] if r['id'] == aid), None)
-    if not actor or actor['owner'] != original_actor['owner'] or actor['name'] != original_actor['name'] or actor['ship_id'] != sid:
+    if not actor or actor['owner'] != original_actor['owner'] or actor['name'] != original_actor['name'] \
+            or actor['ship_id'] != original_actor['ship_id'] or not owns(after, aid, sid):
         issues.append('Character identity/ownership changed')
     # Personal roots are retained byte-for-byte; all other accounts are protected independently.
     personal_containers = {r['container_id'] for r in before['inventory_container_scope'] if r['root_kind'] == 'character'}
@@ -161,10 +182,12 @@ def verify(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='command', required=True)
-    for command in ('resolve', 'plan', 'export', 'dry-run', 'apply', 'verify', 'ledger'):
+    for command in ('ships', 'resolve', 'plan', 'export', 'dry-run', 'apply', 'verify', 'ledger'):
         p = sub.add_parser(command); p.add_argument('--server', required=True); p.add_argument('--database', required=True)
         if command in ('resolve', 'plan', 'dry-run'):
             p.add_argument('--character-id', required=True); p.add_argument('--target-prefab-id', required=True)
+            p.add_argument('--ship-id', help='a parked ship of this character; default is the ship in use')
+        if command == 'ships': p.add_argument('--character-id', required=True)
         if command in ('dry-run', 'apply', 'verify', 'ledger'): p.add_argument('--operation-id', required=True)
         if command in ('dry-run', 'apply'): p.add_argument('--discard-ship-storage', action='store_true')
         if command == 'apply':
@@ -172,7 +195,7 @@ def main():
         if command in ('apply', 'verify'): p.add_argument('--backup', required=True)
         if command == 'export': p.add_argument('--out-dir')
     args = parser.parse_args()
-    result = (plan(args) if args.command in ('plan','resolve') else export(args) if args.command == 'export'
+    result = (ships(args) if args.command == 'ships' else plan(args) if args.command in ('plan','resolve') else export(args) if args.command == 'export'
               else dry_run(args) if args.command == 'dry-run' else apply(args) if args.command == 'apply'
               else verify(args) if args.command == 'verify' else ledger(args.server,args.database,args.operation_id))
     if args.command != 'export': print(json.dumps(result, indent=2))

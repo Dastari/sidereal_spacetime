@@ -39,8 +39,8 @@
     },
     "unique.helix.chest": {
       "slot": "chest",
-      "label": "Helix twin-strand vest",
-      "family": "Helix Research",
+      "label": "Astrarium twin-strand vest",
+      "family": "Astrarium Research",
       "set": "unique.helix",
       "quality": "epic",
       "weight": "light",

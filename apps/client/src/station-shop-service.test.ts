@@ -348,6 +348,22 @@ it("says where a part too heavy to carry went", async () => {
       ),
   ).toBe(true);
 });
+it("lists the parts of the Ship Hall in a small shop, but not for sale (#917)", () => {
+  const { connection } = world("engines");
+  const goods: { definition: { id: string }; soldAt?: string }[] =
+    windows.read().goods;
+  expect(
+    goods.filter((g) => g.soldAt).map((g) => [g.definition.id, g.soldAt]),
+  ).toContainEqual(["part.ion-drive.md", "Ship Hall, deck 2"]);
+  expect(
+    goods.find((g) => g.definition.id === "part.ion-drive.sm")!.soldAt,
+  ).toBeUndefined();
+  const things = shopThings(connection, NOW);
+  expect(
+    things.ware(stationShop("ship-hall")!, "part.reactor.md")!.label,
+  ).toMatch(/^Buy .+ \(3 × 3 tiles, 2\.7 × 2\.2 m\), 22,?000/);
+  expect(things.ware(stationShop("power")!, "part.reactor.md")).toBeUndefined();
+});
 it("lists what waits at this station and loads it into the ship docked here", async () => {
   const goods = [
     {

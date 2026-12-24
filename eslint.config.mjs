@@ -84,4 +84,20 @@ export default [
     plugins: { sidereal: siderealPlugin },
     rules: { "sidereal/no-relative-cross-package": "error" },
   },
+  {
+    // #944: the game shows every name in capitals, whatever the data says.
+    files: ["packages/canvas-ui/src/**/*.ts"],
+    ignores: ["**/*.test.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            'CallExpression[callee.name=/^(drawText|clampLines|drawTruncatedText)$/]:matches([arguments.1.property.name=/^(n|\\w*N)ame$/], [arguments.3.property.name=/^(n|\\w*N)ame$/]):not(:has(Property[key.name="name"]))',
+          message:
+            "Draw a name with `name: true`, or pass it through nameText().",
+        },
+      ],
+    },
+  },
 ];

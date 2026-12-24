@@ -29,6 +29,7 @@ import {
   KEYSTONE_FURNISH,
   type StationFurnish,
   STATION_FURNISH_NOT_OVER,
+  STATION_FURNISH_RUNS,
 } from "@sidereal/content/station-furnish";
 import type {
   DeckColliderSegment,
@@ -103,6 +104,8 @@ export interface StationBlocker {
   heightM: number;
   /** Not to be climbed over, whatever its size. */
   notOver?: true;
+  /** It carries goods along (`DeckObstacle.runs`). */
+  runs?: true;
 }
 export interface CompiledStationRoom extends StationRoom {
   /** Outline in the station frame, counter-clockwise. */
@@ -645,21 +648,22 @@ export function compileStation(
     const room = plan.rooms.find((spec) => spec.id === id);
     if (!room) continue;
     const wing = wings.get(room.wing)!,
-      kept = (furnish!.rooms[id] ?? []).filter(
-        ([piece]) => piece in STATION_FURNISH_NOT_OVER,
-      );
+      rows = furnish!.rooms[id] ?? [],
+      kept = rows.filter(([piece]) => piece in STATION_FURNISH_NOT_OVER),
+      belts = rows.filter(([piece]) => STATION_FURNISH_RUNS.has(piece));
     boxes.forEach(([x, y, w, d, heightM, turnDeg = 0], i) => {
       const c = Math.cos((turnDeg * Math.PI) / 180),
-        s = Math.sin((turnDeg * Math.PI) / 180);
+        s = Math.sin((turnDeg * Math.PI) / 180),
+        here = (row: (typeof rows)[number]) =>
+          Math.hypot(row[1] - x, row[2] - y) < 0.05;
       decks.get(room.deck)!.blockers.push({
         id: `${id}:furnish:${i}`,
         deck: room.deck,
         room: id,
         kind: "furnish",
         heightM,
-        ...(kept.some((row) => Math.hypot(row[1] - x, row[2] - y) < 0.05) && {
-          notOver: true,
-        }),
+        ...(kept.some(here) && { notOver: true }),
+        ...(belts.some(here) && { runs: true }),
         polygon: corners([-w / 2, -d / 2, w / 2, d / 2]).map(([u, v]) =>
           wingToStation(wing, [x + c * u - s * v, y + s * u + c * v]),
         ),

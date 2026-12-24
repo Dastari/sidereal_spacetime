@@ -21,11 +21,13 @@ import {
   shopCurrency,
   type ShopOffer,
   shopOffers,
+  showroomOffers,
   wareKey,
   type StationShop,
   stationShop,
 } from "@sidereal/content/station-shops";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
+import { shipPartSize } from "@sidereal/content/ship-part-items";
 import type { DbConnection } from "@sidereal/net";
 import {
   type CrewAppearance,
@@ -150,8 +152,10 @@ export function shopThings(
       const { shut, offers, left, earned } = read(shop),
         ware = offers.filter((o) => o.definitionId === definitionId),
         offer = ware.find((o) => left(o) > 0 && earned >= (o.opensAt ?? 0));
-      const name = inventoryDefinition(definitionId)?.name;
-      if (!ware.length || !name) return undefined;
+      const model = inventoryDefinition(definitionId)?.name,
+        size = shipPartSize(definitionId);
+      if (!ware.length || !model) return undefined;
+      const name = size ? `${model} (${size.tiles}, ${size.metres})` : model;
       return {
         panel: shopPanel(shop.id, definitionId),
         label: offer
@@ -198,6 +202,8 @@ const reason = (e: unknown) => {
 
 interface ShopHost {
   close(): void;
+  /** Set while a talk with whoever serves here waits behind the goods. */
+  talk?(): (() => void) | undefined;
   invalidate(): void;
   /** The server took the order: something was bought here. */
   bought?(shopId: string): void;
@@ -207,6 +213,7 @@ interface ShopHost {
 function frontOf(
   connection: DbConnection,
   shop: StationShop,
+  host?: Pick<ShopHost, "talk">,
 ): Omit<ShopFront, "pending" | "notice"> & {
   row?: { stationId: string; open: boolean; testCredits: boolean };
 } {
@@ -230,6 +237,7 @@ function frontOf(
         : undefined) ??
       (row ? shutText(connection, row, shop) : "Too far from the counter"),
     connected: connection.isActive && !!actor?.connected,
+    talk: host?.talk?.(),
   };
 }
 /** One order at a time, and what came of the last one. */
@@ -280,7 +288,7 @@ function openFreight(
   const waiting = (stationId?: string) =>
     [...db.ownStationFreight.iter()].filter((g) => g.stationId === stationId);
   const read = (): FreightView => {
-    const { row, ...front } = frontOf(connection, shop);
+    const { row, ...front } = frontOf(connection, shop, host);
     const shipId = dockedAt(row?.stationId);
     return {
       ...front,
@@ -323,6 +331,15 @@ function openFreight(
   };
 }
 
+/** The models on show in the room of a full shop. Smaller places have never shown
+ * all they sell, so nothing is said there. */
+function shownIn(
+  station: NonNullable<ReturnType<typeof hostedStation>>,
+  shop: StationShop,
+) {
+  const layout = shop.kind === "full" ? shopLayout(station, shop) : undefined;
+  return layout && new Set(layout.displays.map((d) => d.definitionId));
+}
 /** One open shop. What it sells and asks is content; the server sends only the
  * shelves that are not full, and checks the price again when it sells. */
 export function openStationShopService(
@@ -340,10 +357,14 @@ export function openStationShopService(
   const shop = stationShop(shopId);
   if (!shop) return undefined;
   if (shop.service === "freight") return openFreight(connection, shop, host);
-  const offers = shopOffers(shop).flatMap((offer) => {
-    const definition = inventoryDefinition(offer.definitionId);
-    return definition ? [{ offer, definition }] : [];
-  });
+  const named = (list: readonly ShopOffer[]) =>
+    list.flatMap((offer) => {
+      const definition = inventoryDefinition(offer.definitionId);
+      return definition ? [{ offer, definition }] : [];
+    });
+  const offers = named(shopOffers(shop));
+  const hall = showroomOffers(shop);
+  const elsewhere = named(hall?.offers ?? []);
   const cosmetics = {
     presets: [],
     select: () => {},
@@ -357,24 +378,43 @@ export function openStationShopService(
 
   function read(): ShopView {
     const { db } = connection;
-    const { row, ...front } = frontOf(connection, shop!);
+    const { row, ...front } = frontOf(connection, shop!, host);
     const left = shelvesOf(connection, shopId, (host.now ?? Date.now)());
     const progress = [...db.ownProgress.iter()][0];
+    const hosted = [...db.visibleStations.iter()].find(
+        (s) => s.stationId === row?.stationId,
+      ),
+      station = hosted && hostedStation(hosted),
+      shown = station && shownIn(station, shop!),
+      hallAt = station && hall && shopLayout(station, hall.shop);
     const { items } = host.inventory();
     const carried = new Map(items.map((i) => [i.id, i]));
     return {
       ...front,
       ...orders.state(),
-      goods: offers.map(({ offer, definition }) => ({
-        definition,
-        quality: offer.quality,
-        section: offer.section,
-        price: offer.price,
-        left: left(offer),
-        level: offer.level,
-        opensAt: offer.opensAt,
-        freight: offer.freight,
-      })),
+      goods: [
+        ...offers.map(({ offer, definition }) => ({
+          definition,
+          quality: offer.quality,
+          section: offer.section,
+          price: offer.price,
+          left: left(offer),
+          level: offer.level,
+          opensAt: offer.opensAt,
+          freight: offer.freight,
+          unshown: shown && !shown.has(definition.id),
+        })),
+        // What is too big for this shop: to be seen, and where to go for it.
+        ...elsewhere.map(({ offer, definition }) => ({
+          definition,
+          quality: offer.quality,
+          section: offer.section,
+          price: offer.price,
+          left: offer.full,
+          freight: offer.freight,
+          soldAt: `${hall!.shop.name}${hallAt ? `, deck ${hallAt.deck}` : ""}`,
+        })),
+      ],
       faction: shop!.faction && {
         name: CHIT_FACTIONS[shop!.faction].name,
         earned: purse(connection, shopCurrency(shop!))?.earned ?? 0,

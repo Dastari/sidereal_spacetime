@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
@@ -9,6 +9,7 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import { CREW_STUDY, crewStudyUrl } from "@sidereal/content/crew-study";
 import { createVoxelCrewVisual } from "./voxel-crew";
 import {
   instantiateSharedCrewBody,
@@ -16,15 +17,28 @@ import {
 } from "./crew-asset-cache";
 import { createRemoteCrew, type RemoteCrewState } from "./remote-crew";
 
-// The shared cache is keyed by URL; a data URL stands in for the served GLB.
-const bodyUrl =
-  "data:model/gltf-binary;base64," +
-  readFileSync(
-    new URL(
-      "../../../../assets/runtime/crew/voxel/r005/crew-body.glb",
-      import.meta.url,
+const bodyUrl = crewStudyUrl(CREW_STUDY.body.file);
+const asset = (url: string) =>
+  new Uint8Array(
+    readFileSync(
+      new URL(
+        url.replace("/assets/", "../../../../assets/runtime/"),
+        import.meta.url,
+      ),
     ),
-  ).toString("base64");
+  );
+const loadContainer = SceneLoader.LoadAssetContainerAsync.bind(SceneLoader);
+beforeEach(() => {
+  vi.spyOn(SceneLoader, "LoadAssetContainerAsync").mockImplementation(
+    (root, file, ...args) =>
+      loadContainer(
+        root,
+        typeof file === "string" ? asset(file) : file,
+        ...args,
+      ),
+  );
+  vi.stubGlobal("fetch", async (url: string) => new Response(asset(url)));
+});
 
 const scenes: { engine: NullEngine; scene: Scene }[] = [];
 const scene = () => {
@@ -40,6 +54,7 @@ afterEach(() => {
     engine.dispose();
   }
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 const geometryOf = (meshes: readonly { name: string }[], name: string) =>
@@ -158,21 +173,6 @@ describe("remote crew", () => {
   it("changes remote attachments on the next frame without replaying a draw or put-away", async () => {
     const s = scene();
     s.activeCamera = new FreeCamera("review", new Vector3(0, 1, -5), s);
-    const asset = (url: string) =>
-      new Uint8Array(
-        readFileSync(
-          new URL(
-            url.replace("/assets/", "../../../../assets/runtime/"),
-            import.meta.url,
-          ),
-        ),
-      );
-    const load = SceneLoader.LoadAssetContainerAsync.bind(SceneLoader);
-    vi.spyOn(SceneLoader, "LoadAssetContainerAsync").mockImplementation(
-      (root, file, ...args) =>
-        load(root, typeof file === "string" ? asset(file) : file, ...args),
-    );
-    vi.stubGlobal("fetch", async (url: string) => new Response(asset(url)));
     const remote = createRemoteCrew(s, new TransformNode("ship", s));
     const sync = (aimActive: boolean, secondaryHandOccupied = false) =>
       remote.sync(
@@ -201,13 +201,10 @@ describe("remote crew", () => {
       }
     } finally {
       remote.dispose();
-      vi.unstubAllGlobals();
     }
   });
 
   it("draws, poses, clips the beam at and removes other bodies", async () => {
-    // Head kit and armour fetch from the served asset tree; not reachable in this test.
-    vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const s = scene();
     const ship = new TransformNode("ship", s);
     let t = 0;
@@ -298,7 +295,6 @@ describe("remote crew", () => {
   });
 
   it("draws the nearest bodies in full and every other body as a marker (no cap)", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const s = scene();
     const remote = createRemoteCrew(s, new TransformNode("ship", s), {
       assetUrl: bodyUrl,
@@ -343,7 +339,6 @@ describe("remote crew", () => {
   });
 
   it("represents 100 bodies on one deck: every one drawn at some tier", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const s = scene();
     const remote = createRemoteCrew(s, new TransformNode("ship", s), {
       assetUrl: bodyUrl,

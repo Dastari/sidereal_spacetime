@@ -72,7 +72,7 @@ export function createContrabandWindow(
       const button = 116,
         x = row.x + ROW - 10,
         w = row.w - ROW - button - 10;
-      drawText(ui, d.name, x, row.y + 14, { size: 17, width: w });
+      drawText(ui, d.name, x, row.y + 14, { name: true, size: 17, width: w });
       drawText(ui, creditText(offer.price), x, row.y + 37, {
         size: 16,
         color: palette.gold,

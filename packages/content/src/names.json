@@ -1,0 +1,842 @@
+{
+  "names": [
+    {
+      "name": "Almonde Syndicate",
+      "meaning": "A village drowned in 1421",
+      "source": "https://en.wikipedia.org/wiki/List_of_settlements_lost_to_floods_in_the_Netherlands",
+      "seed": "names-1:Umbra Syndicate"
+    },
+    {
+      "name": "Astrarium Research",
+      "meaning": "Timepiece and astronomical prediction device",
+      "source": "https://en.wikipedia.org/wiki/Astrarium",
+      "seed": "names-1:Helix Research"
+    },
+    {
+      "name": "Bayamo",
+      "meaning": "Wind: violent wind on Cuba's southern coast",
+      "source": "https://en.wikipedia.org/wiki/List_of_local_winds",
+      "seed": "names-2:Thunderhead"
+    },
+    {
+      "name": "Bevor",
+      "meaning": "Plate armour for the neck and chin",
+      "source": "https://en.wikipedia.org/wiki/Bevor",
+      "seed": "names-2:Bulwark"
+    },
+    {
+      "name": "Bise",
+      "meaning": "Wind: cold, northern wind in France and northeastern wind in Switzerland",
+      "source": "https://en.wikipedia.org/wiki/List_of_local_winds",
+      "seed": "names-2:Pelagic"
+    },
+    {
+      "name": "Bosona",
+      "meaning": "Star HD 206610, named by Bosnia and Herzegovina in 2019; the old name of Bosnia",
+      "source": "https://en.wikipedia.org/wiki/List_of_proper_names_of_stars",
+      "seed": "names-2:Helion"
+    },
+    {
+      "name": "Brenton",
+      "meaning": "US lightship station Brenton Reef, manned from 1856",
+      "source": "https://en.wikipedia.org/wiki/List_of_lightships_of_the_United_States",
+      "seed": "names-2:Orbit"
+    },
+    {
+      "name": "Cers",
+      "meaning": "Wind: strong, very dry northeasterly wind in the bas-Languedoc region in southern France",
+      "source": "https://en.wikipedia.org/wiki/List_of_local_winds",
+      "seed": "names-2:Dunes"
+    },
+    {
+      "name": "Cierzo",
+      "meaning": "Wind: cool north/northwesterly wind on Ebro Valley in Spain",
+      "source": "https://en.wikipedia.org/wiki/List_of_local_winds",
+      "seed": "names-2:Viridian"
+    },
+    {
+      "name": "Coupure",
+      "meaning": "Part of a fortress: a ditch and wall cut behind a breach",
+      "source": "https://en.wikipedia.org/wiki/Coupure",
+      "seed": "names-2:Vantage"
+    },
+    {
+      "name": "Cromarty",
+      "meaning": "Sea area in the British weather forecast for ships",
+      "source": "https://en.wikipedia.org/wiki/Shipping_Forecast",
+      "seed": "names-5:Sky"
+    },
+    {
+      "name": "Dufflin Logistics",
+      "meaning": "Old sweet apple from Devonshire",
+      "source": "https://en.wikipedia.org/wiki/List_of_apple_cultivars",
+      "seed": "names-1:Verdant Logistics"
+    },
+    {
+      "name": "Dulcian",
+      "meaning": "Organ stop: a reed stop that sounds like a bassoon",
+      "source": "https://en.wikipedia.org/wiki/List_of_pipe_organ_stops",
+      "seed": "names-1:Shard"
+    },
+    {
+      "name": "Fastnet",
+      "meaning": "Sea area, named after a rock south of Ireland",
+      "source": "https://en.wikipedia.org/wiki/Shipping_Forecast",
+      "seed": "names-5:Sky"
+    },
+    {
+      "name": "Gousset",
+      "meaning": "Part of armour: mail that covers a gap between plates",
+      "source": "https://en.wikipedia.org/wiki/Gousset",
+      "seed": "names-2:Bulkhead"
+    },
+    {
+      "name": "Hamal Synod",
+      "meaning": "Star α Arietis; Arabic for the head of the ram",
+      "source": "https://en.wikipedia.org/wiki/List_of_proper_names_of_stars",
+      "seed": "names-1:Aurelian Synod"
+    },
+    {
+      "name": "High Pad",
+      "meaning": "Thieves' slang of 1811: a highwayman",
+      "source": "https://www.gutenberg.org/ebooks/5402",
+      "seed": "names-1:Marauder"
+    },
+    {
+      "name": "Karakaze",
+      "meaning": "Wind: strong cold mountain wind from Gunma Prefecture in Japan",
+      "source": "https://en.wikipedia.org/wiki/List_of_local_winds",
+      "seed": "names-2:Frost"
+    },
+    {
+      "name": "Kossol Naval",
+      "meaning": "Roadstead (ships wait here at anchor): Kossol Roads, off Palau, Micronesia",
+      "source": "https://en.wikipedia.org/wiki/Roadstead",
+      "seed": "names-1:Aegis Naval"
+    },
+    {
+      "name": "Lapwing",
+      "meaning": "Royal Navy sloop of the 1940s, HMS Lapwing",
+      "source": "https://en.wikipedia.org/wiki/Black_Swan-class_sloop",
+      "seed": "names-1:Kestrel"
+    },
+    {
+      "name": "Leste",
+      "meaning": "Wind: hot, dry, easterly wind of the Madeira and Canary Islands",
+      "source": "https://en.wikipedia.org/wiki/List_of_local_winds",
+      "seed": "names-2:Cinder"
+    },
+    {
+      "name": "Lodos",
+      "meaning": "Wind: southwesterly gales in Turkey and the Marmara Sea",
+      "source": "https://en.wikipedia.org/wiki/List_of_local_winds",
+      "seed": "names-2:Prism"
+    },
+    {
+      "name": "Minots",
+      "meaning": "US lightship station Minots Ledge, manned from 1851",
+      "source": "https://en.wikipedia.org/wiki/List_of_lightships_of_the_United_States",
+      "seed": "names-1:Bastion"
+    },
+    {
+      "name": "Nore",
+      "meaning": "Sandbank at the mouth of the Thames Estuary; had a lightship",
+      "source": "https://en.wikipedia.org/wiki/Nore",
+      "seed": "names-1:Sentinel"
+    },
+    {
+      "name": "Ostro",
+      "meaning": "Wind: southerly wind in the Mediterranean",
+      "source": "https://en.wikipedia.org/wiki/List_of_local_winds",
+      "seed": "names-2:Basalt"
+    },
+    {
+      "name": "Pampero",
+      "meaning": "Wind: cold burst over Argentina and Uruguay",
+      "source": "https://en.wikipedia.org/wiki/List_of_local_winds",
+      "seed": "names-2:Azure"
+    },
+    {
+      "name": "Redan",
+      "meaning": "Part of a fortress: a V-shaped work that points at the enemy",
+      "source": "https://en.wikipedia.org/wiki/Redan",
+      "seed": "names-2:Bastion"
+    },
+    {
+      "name": "Rinsey",
+      "meaning": "Hamlet in Cornwall, England",
+      "source": "https://en.wikipedia.org/wiki/Rinsey",
+      "seed": "names-1:Mule"
+    },
+    {
+      "name": "Rockall",
+      "meaning": "Sea area, named after a lonely rock in the cold Atlantic",
+      "source": "https://en.wikipedia.org/wiki/Shipping_Forecast",
+      "seed": "names-5:Sky"
+    },
+    {
+      "name": "Rondel",
+      "meaning": "Circular metal plate used on late-medieval armour",
+      "source": "https://en.wikipedia.org/wiki/Rondel_(armour)",
+      "seed": "names-2:Longwatch"
+    },
+    {
+      "name": "Sand Key",
+      "meaning": "US lightship station Sand Key, manned from 1846",
+      "source": "https://en.wikipedia.org/wiki/List_of_lightships_of_the_United_States",
+      "seed": "names-1:Orion Crest"
+    },
+    {
+      "name": "Sarma",
+      "meaning": "Wind: cold strong wind at the western shore of Lake Baikal",
+      "source": "https://en.wikipedia.org/wiki/List_of_local_winds",
+      "seed": "names-2:Amethyst"
+    },
+    {
+      "name": "Scroby Salvage",
+      "meaning": "English coastal sand bank (Scroby Sands)",
+      "source": "https://en.wikipedia.org/wiki/Scroby_Sands",
+      "seed": "names-1:Corsair Salvage"
+    },
+    {
+      "name": "Snaffler",
+      "meaning": "Thieves' slang of 1811: a highwayman",
+      "source": "https://www.gutenberg.org/ebooks/5402",
+      "seed": "names-1:Jackal"
+    },
+    {
+      "name": "Steelant",
+      "meaning": "Village in Zeeland lost to a flood",
+      "source": "https://en.wikipedia.org/wiki/List_of_settlements_lost_to_floods_in_the_Netherlands",
+      "seed": "names-2:Eclipse"
+    },
+    {
+      "name": "Teal",
+      "meaning": "US Navy minesweeper from 1918, USS Teal",
+      "source": "https://en.wikipedia.org/wiki/Lapwing-class_minesweeper",
+      "seed": "names-1:Wren"
+    },
+    {
+      "name": "Telum",
+      "meaning": "Star γ Sagittae; Latin: From a historical name for Sagitta, meaning \"dart\" in Latin",
+      "source": "https://en.wikipedia.org/wiki/List_of_proper_names_of_stars",
+      "seed": "names-1:Lumen"
+    },
+    {
+      "name": "Tipstaff",
+      "meaning": "Court officer who carries a staff",
+      "source": "https://en.wikipedia.org/wiki/Tipstaff",
+      "seed": "names-3:Lantern"
+    },
+    {
+      "name": "Tumbe",
+      "meaning": "Old trading place on Pemba, Tanzania. For the next station",
+      "source": "https://en.wikipedia.org/wiki/Tumbe",
+      "seed": "names-1:Helion Waypoint"
+    },
+    {
+      "name": "Vitreous Nonet",
+      "meaning": "Chamber music group of nine",
+      "source": "https://en.wikipedia.org/wiki/Nonet_(music)",
+      "seed": "names-3:Vitreous Choir"
+    },
+    {
+      "name": "Windarra Industrial",
+      "meaning": "Former nickel mine in Western Australia",
+      "source": "https://en.wikipedia.org/wiki/Windarra_Nickel_Mine",
+      "seed": "names-1:Frontier Industrial"
+    }
+  ],
+  "shelf": {
+    "Orion Crest small ship": [
+      {
+        "name": "Curlew",
+        "meaning": "Shore bird. US Navy minesweeper from 1918",
+        "source": "https://en.wikipedia.org/wiki/Lapwing-class_minesweeper",
+        "seed": "names-5:Orion Crest small ship"
+      },
+      {
+        "name": "Vireo",
+        "meaning": "Small songbird. US Navy minesweeper from 1918",
+        "source": "https://en.wikipedia.org/wiki/Lapwing-class_minesweeper",
+        "seed": "names-5:Orion Crest small ship"
+      },
+      {
+        "name": "Redwing",
+        "meaning": "Small thrush. US Navy minesweeper from 1918",
+        "source": "https://en.wikipedia.org/wiki/Lapwing-class_minesweeper",
+        "seed": "names-5:Orion Crest small ship"
+      }
+    ],
+    "Orion Crest large ship": [
+      {
+        "name": "Barnegat",
+        "meaning": "US lightship station, manned from 1927",
+        "source": "https://en.wikipedia.org/wiki/List_of_lightships_of_the_United_States",
+        "seed": "names-5:Orion Crest large ship"
+      },
+      {
+        "name": "Okracoke",
+        "meaning": "US lightship station, manned from 1852",
+        "source": "https://en.wikipedia.org/wiki/List_of_lightships_of_the_United_States",
+        "seed": "names-5:Orion Crest large ship"
+      },
+      {
+        "name": "Varne",
+        "meaning": "Sand bank off Dover; had a lightship",
+        "source": "https://en.wikipedia.org/wiki/Varne_Bank",
+        "seed": "names-5:Orion Crest large ship"
+      }
+    ],
+    "Riftjack ship": [
+      {
+        "name": "Cloy",
+        "meaning": "To steal",
+        "source": "https://www.gutenberg.org/ebooks/5402",
+        "seed": "names-5:Riftjack ship"
+      },
+      {
+        "name": "Galloper",
+        "meaning": "A blood horse, the highwayman's way out",
+        "source": "https://www.gutenberg.org/ebooks/5402",
+        "seed": "names-5:Riftjack ship"
+      },
+      {
+        "name": "Rum Cove",
+        "meaning": "A clever rogue",
+        "source": "https://www.gutenberg.org/ebooks/5402",
+        "seed": "names-5:Riftjack ship"
+      }
+    ],
+    "Hamal ship": [
+      {
+        "name": "Ligong",
+        "meaning": "Star in Pegasus. Chinese: a palace away from home",
+        "source": "https://en.wikipedia.org/wiki/List_of_proper_names_of_stars",
+        "seed": "names-5:Hamal ship"
+      },
+      {
+        "name": "Elnath",
+        "meaning": "Star in the Bull. Arabic: the butting",
+        "source": "https://en.wikipedia.org/wiki/List_of_proper_names_of_stars",
+        "seed": "names-5:Hamal ship"
+      },
+      {
+        "name": "Gigir",
+        "meaning": "Star in the Bull. Sumerian: the chariot",
+        "source": "https://en.wikipedia.org/wiki/List_of_proper_names_of_stars",
+        "seed": "names-5:Hamal ship"
+      }
+    ],
+    "Windarra ship": [
+      {
+        "name": "Telfer",
+        "meaning": "Gold mine in Western Australia",
+        "source": "https://en.wikipedia.org/wiki/Telfer_mine",
+        "seed": "names-5:Windarra ship"
+      },
+      {
+        "name": "Geevor",
+        "meaning": "Old tin mine in Cornwall",
+        "source": "https://en.wikipedia.org/wiki/Geevor_Tin_Mine",
+        "seed": "names-5:Windarra ship"
+      },
+      {
+        "name": "Iwami",
+        "meaning": "Old silver mine in Japan, a World Heritage Site",
+        "source": "https://en.wikipedia.org/wiki/Iwami_Ginzan_Silver_Mine",
+        "seed": "names-5:Windarra ship"
+      }
+    ],
+    "Vitreous ship": [
+      {
+        "name": "Quint",
+        "meaning": "Organ stop that sounds a fifth higher",
+        "source": "https://en.wikipedia.org/wiki/List_of_pipe_organ_stops",
+        "seed": "names-5:Vitreous ship"
+      },
+      {
+        "name": "Gemshorn",
+        "meaning": "Organ stop, first a flute made of a goat's horn",
+        "source": "https://en.wikipedia.org/wiki/List_of_pipe_organ_stops",
+        "seed": "names-5:Vitreous ship"
+      },
+      {
+        "name": "Fugara",
+        "meaning": "Organ stop with a sharp, stringy tone",
+        "source": "https://en.wikipedia.org/wiki/List_of_pipe_organ_stops",
+        "seed": "names-5:Vitreous ship"
+      }
+    ],
+    "Common Watch ship": [
+      {
+        "name": "Provost",
+        "meaning": "Military police",
+        "source": "https://en.wikipedia.org/wiki/Provost_(military_police)",
+        "seed": "names-5:Common Watch ship"
+      },
+      {
+        "name": "Fifer",
+        "meaning": "Soldier who gave the signals with a fife",
+        "source": "https://en.wikipedia.org/wiki/List_of_obsolete_occupations",
+        "seed": "names-5:Common Watch ship"
+      }
+    ],
+    "Station": [
+      {
+        "name": "Shamiani",
+        "meaning": "Old trading town on Pemba, Tanzania",
+        "source": "https://en.wikipedia.org/wiki/Shamiani",
+        "seed": "names-5:Station"
+      },
+      {
+        "name": "Nelcynda",
+        "meaning": "Ancient port in Kerala, India",
+        "source": "https://en.wikipedia.org/wiki/Nelcynda",
+        "seed": "names-5:Station"
+      },
+      {
+        "name": "Chwaka",
+        "meaning": "Old trading town on Pemba, Tanzania",
+        "source": "https://en.wikipedia.org/wiki/Chwaka,_Pemba",
+        "seed": "names-5:Station"
+      }
+    ],
+    "Star": [
+      {
+        "name": "Acubens",
+        "meaning": "Star in the Crab. Arabic: the claws",
+        "source": "https://en.wikipedia.org/wiki/List_of_proper_names_of_stars",
+        "seed": "names-5:Star"
+      },
+      {
+        "name": "Nunki",
+        "meaning": "Star in the Archer. Name from Sumer",
+        "source": "https://en.wikipedia.org/wiki/List_of_proper_names_of_stars",
+        "seed": "names-5:Star"
+      },
+      {
+        "name": "Darlugal",
+        "meaning": "Star in the Hare. Sumerian: the rooster",
+        "source": "https://en.wikipedia.org/wiki/List_of_proper_names_of_stars",
+        "seed": "names-5:Star"
+      }
+    ],
+    "Planet": [
+      {
+        "name": "Alisio",
+        "meaning": "Trade wind of the Caribbean",
+        "source": "https://en.wikipedia.org/wiki/List_of_local_winds",
+        "seed": "names-5:Planet"
+      },
+      {
+        "name": "Gregale",
+        "meaning": "North-east wind from Greece",
+        "source": "https://en.wikipedia.org/wiki/List_of_local_winds",
+        "seed": "names-5:Planet"
+      },
+      {
+        "name": "Halny",
+        "meaning": "Warm storm wind of the Carpathians",
+        "source": "https://en.wikipedia.org/wiki/List_of_local_winds",
+        "seed": "names-5:Planet"
+      },
+      {
+        "name": "Gilavar",
+        "meaning": "South wind on the Caspian Sea",
+        "source": "https://en.wikipedia.org/wiki/List_of_local_winds",
+        "seed": "names-5:Planet"
+      }
+    ],
+    "Gun": [
+      {
+        "name": "Berm",
+        "meaning": "Raised bank in front of a wall",
+        "source": "https://en.wikipedia.org/wiki/Berm",
+        "seed": "names-5:Gun"
+      },
+      {
+        "name": "Outwork",
+        "meaning": "Small fort outside the main wall",
+        "source": "https://en.wikipedia.org/wiki/Outwork",
+        "seed": "names-5:Gun"
+      },
+      {
+        "name": "Lunette",
+        "meaning": "Half-moon outwork",
+        "source": "https://en.wikipedia.org/wiki/Lunette_(fortification)",
+        "seed": "names-5:Gun"
+      }
+    ],
+    "Armour set": [
+      {
+        "name": "Couter",
+        "meaning": "Armour for the elbow",
+        "source": "https://en.wikipedia.org/wiki/Couter",
+        "seed": "names-5:Armour set"
+      },
+      {
+        "name": "Hauberk",
+        "meaning": "Long shirt of mail",
+        "source": "https://en.wikipedia.org/wiki/Hauberk",
+        "seed": "names-5:Armour set"
+      },
+      {
+        "name": "Bascinet",
+        "meaning": "Open helmet of the 14th century",
+        "source": "https://en.wikipedia.org/wiki/Bascinet",
+        "seed": "names-5:Armour set"
+      }
+    ]
+  },
+  "before": [
+    "Abutment",
+    "Albatross",
+    "Anvil",
+    "Ash Belt",
+    "Bailiff",
+    "Barbican",
+    "Beacon",
+    "Bulkhead",
+    "Buttress",
+    "Cairn",
+    "Canopy",
+    "Carapace",
+    "Casemate",
+    "Cask",
+    "Cathedral",
+    "Common Watch",
+    "Cordon",
+    "Crescent",
+    "Culvert",
+    "Cutlass",
+    "Deep space",
+    "Dockhand",
+    "Drifter",
+    "Drover",
+    "Drumfire",
+    "Embrasure",
+    "Escarp",
+    "Fieldhand",
+    "Foundry",
+    "Gala",
+    "Gantry",
+    "Garrison",
+    "Glacis",
+    "Halyard",
+    "Hasp",
+    "Hatch",
+    "Hatchway",
+    "Headland",
+    "Heron",
+    "Homeport",
+    "Keel",
+    "Keystone",
+    "Kite",
+    "Lattice",
+    "Layover",
+    "Long Watch",
+    "Machinist",
+    "Mainstay",
+    "Mandrel",
+    "Maw",
+    "Merlon",
+    "Orion Crest",
+    "Outrider",
+    "Overmatch",
+    "Palisade",
+    "Parapet",
+    "Petrel",
+    "Picket",
+    "Plumbline",
+    "Portcullis",
+    "Postern",
+    "Proctor",
+    "Redoubt",
+    "Regent",
+    "Revet",
+    "Riftjack",
+    "Sally",
+    "Sapper",
+    "Scour",
+    "Scrapjack",
+    "Shearline",
+    "Shoreleave",
+    "Skiff",
+    "Skyhand",
+    "Sluice",
+    "Spiral",
+    "Stillwater",
+    "Stockade",
+    "Strider",
+    "Sunspire",
+    "Tandem",
+    "Tenon",
+    "Traverse",
+    "Treeline",
+    "Turnstile",
+    "Undercity",
+    "Vedette",
+    "Wayfarer",
+    "Wicket"
+  ],
+  "plain": [
+    "black",
+    "cargo",
+    "comet",
+    "dart",
+    "drill",
+    "dust",
+    "frontier",
+    "hand",
+    "helix",
+    "ion",
+    "iron",
+    "light",
+    "logistics",
+    "ore",
+    "plate",
+    "research",
+    "rig",
+    "security",
+    "shard",
+    "shell",
+    "solar",
+    "sun",
+    "syndicate",
+    "watch"
+  ],
+  "warning": {
+    "black": 32,
+    "meridian": 32,
+    "deepcore": 26,
+    "helix": 25,
+    "sentinel": 24,
+    "silent": 24,
+    "vanguard": 23,
+    "comet": 22,
+    "iron": 22,
+    "void": 22,
+    "freight": 20,
+    "umbra": 20,
+    "choir": 19,
+    "constabulary": 19,
+    "dynamics": 19,
+    "harvest": 19,
+    "obsidian": 19,
+    "orbit": 19,
+    "parallax": 19,
+    "bastion": 18,
+    "directorate": 18,
+    "exchange": 18,
+    "titan": 18,
+    "veil": 18,
+    "wren": 18,
+    "eclipse": 17,
+    "extraction": 17,
+    "halcyon": 17,
+    "prime": 17,
+    "raiders": 17,
+    "terran": 17,
+    "bureau": 16,
+    "sparrow": 16,
+    "thalassa": 16,
+    "atlas": 15,
+    "finch": 15,
+    "labs": 15,
+    "plate": 15,
+    "solar": 15,
+    "solenne": 15,
+    "syndicate": 15,
+    "airlock": 14,
+    "armada": 14,
+    "crossroads": 14,
+    "goliath": 14,
+    "ironclad": 14,
+    "last": 14,
+    "nova": 14,
+    "red": 14,
+    "research": 14,
+    "rusty": 14,
+    "warden": 14,
+    "arms": 13,
+    "concord": 13,
+    "office": 13,
+    "bulwark": 12,
+    "cartel": 12,
+    "commonwealth": 12,
+    "hollow": 12,
+    "quiet": 12,
+    "watch": 12,
+    "whisper": 12,
+    "aegis": 11,
+    "corsairs": 11,
+    "dockside": 11,
+    "fang": 11,
+    "hand": 11,
+    "kestrel": 11,
+    "ledger": 11,
+    "logistics": 11,
+    "mara": 11,
+    "pelagia": 11,
+    "prospector": 11,
+    "silas": 11,
+    "sovereign": 11,
+    "starfall": 11,
+    "swift": 11,
+    "cutthroat": 10,
+    "dart": 10,
+    "dreadnought": 10,
+    "ironvein": 10,
+    "jackals": 10,
+    "marauder": 10,
+    "miasma": 10,
+    "nightveil": 10,
+    "orbital": 10,
+    "ore": 10,
+    "section": 10,
+    "aetherite": 9,
+    "dawn": 9,
+    "keepers": 9,
+    "leaky": 9,
+    "longhaul": 9,
+    "minerals": 9,
+    "mule": 9,
+    "nine": 9,
+    "sol": 9,
+    "sun": 9,
+    "umbral": 9,
+    "aurelia": 8,
+    "crimson": 8,
+    "ember": 8,
+    "farsight": 8,
+    "nightglass": 8,
+    "nightshade": 8,
+    "null": 8,
+    "packmule": 8,
+    "priya": 8,
+    "pyrrhos": 8,
+    "quicksilver": 8,
+    "shell": 8,
+    "vesper": 8,
+    "vigil": 8,
+    "wraith": 8,
+    "argument": 7,
+    "aurelian": 7,
+    "celestine": 7,
+    "credits": 7,
+    "dominion": 7,
+    "drifting": 7,
+    "dust": 7,
+    "greenwake": 7,
+    "haul": 7,
+    "helion": 7,
+    "horizon": 7,
+    "ironstorm": 7,
+    "jackal": 7,
+    "juno": 7,
+    "lantern": 7,
+    "light": 7,
+    "lithari": 7,
+    "loaded": 7,
+    "lumen": 7,
+    "phantom": 7,
+    "pipit": 7,
+    "reach": 7,
+    "reaver": 7,
+    "rig": 7,
+    "rockbiter": 7,
+    "scrip": 7,
+    "shadow": 7,
+    "tempestus": 7,
+    "vael": 7,
+    "verdant": 7,
+    "voss": 7,
+    "wardens": 7,
+    "warhammer": 7,
+    "widow": 7,
+    "accord": 6,
+    "anselm": 6,
+    "calder": 6,
+    "chamber": 6,
+    "consolidated": 6,
+    "corsair": 6,
+    "frontier": 6,
+    "greenhold": 6,
+    "hullbreaker": 6,
+    "juggernaut": 6,
+    "lines": 6,
+    "longwake": 6,
+    "lumens": 6,
+    "marks": 6,
+    "nebula": 6,
+    "okonkwo": 6,
+    "quanta": 6,
+    "quill": 6,
+    "reavers": 6,
+    "republic": 6,
+    "ringwatch": 6,
+    "rust": 6,
+    "shard": 6,
+    "sidearm": 6,
+    "starling": 6,
+    "swallow": 6,
+    "tempest": 6,
+    "tessa": 6,
+    "thunderhead": 6,
+    "vale": 6,
+    "vance": 6,
+    "voidglass": 6,
+    "wake": 6,
+    "weave": 6,
+    "anchor": 5,
+    "arsenal": 5,
+    "ashen": 5,
+    "axiom": 5,
+    "blackwake": 5,
+    "blightmere": 5,
+    "boreas": 5,
+    "caravan": 5,
+    "cargo": 5,
+    "cindermaw": 5,
+    "communion": 5,
+    "core": 5,
+    "digger": 5,
+    "drake": 5,
+    "drift": 5,
+    "drill": 5,
+    "earth": 5,
+    "elara": 5,
+    "excalibur": 5,
+    "first": 5,
+    "freighter": 5,
+    "ghostweave": 5,
+    "grace": 5,
+    "haulage": 5,
+    "hawk": 5,
+    "haze": 5,
+    "home": 5,
+    "idris": 5,
+    "ilse": 5,
+    "ion": 5,
+    "kessler": 5,
+    "lance": 5,
+    "longshot": 5,
+    "quartz": 5,
+    "redline": 5,
+    "redshift": 5,
+    "rimehold": 5,
+    "security": 5,
+    "shadowveil": 5,
+    "solars": 5,
+    "stellar": 5,
+    "tamsin": 5,
+    "tobias": 5,
+    "unlit": 5,
+    "vantage": 5,
+    "velvet": 5,
+    "viper": 5,
+    "vulkaris": 5,
+    "zero": 5
+  }
+}

@@ -108,6 +108,7 @@ export function drawGearRow(
   const line = (text: string, y: number, w: number, color: string) =>
     drawText(ui, text, x, y, { size: 14, color, width: w });
   drawText(ui, d.name, x, r.y + 9, {
+    name: true,
     size: 17,
     color: palette.text,
     width: stacked ? r.x + r.w - x - 10 : room,

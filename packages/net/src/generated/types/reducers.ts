@@ -6,6 +6,7 @@
 import { type Infer as __Infer } from "spacetimedb";
 
 // Import all reducer arg schemas
+import AbandonQuestReducer from "../abandon_quest_reducer";
 import AcceptDockedBoardingRequestReducer from "../accept_docked_boarding_request_reducer";
 import AcceptIdentityLinkReducer from "../accept_identity_link_reducer";
 import AcceptShipDockReducer from "../accept_ship_dock_reducer";
@@ -35,6 +36,7 @@ import CancelStationBerthReducer from "../cancel_station_berth_reducer";
 import CaptureConstructionBlueprintReducer from "../capture_construction_blueprint_reducer";
 import ChangeFactoryOrderReducer from "../change_factory_order_reducer";
 import ChangeShipFlightFittingReducer from "../change_ship_flight_fitting_reducer";
+import ChooseDialogueReducer from "../choose_dialogue_reducer";
 import ClaimCharacterArmoryReducer from "../claim_character_armory_reducer";
 import ClaimInputControlReducer from "../claim_input_control_reducer";
 import ClaimStarterKitReducer from "../claim_starter_kit_reducer";
@@ -55,6 +57,7 @@ import DropStationJobReducer from "../drop_station_job_reducer";
 import EditShipFurnishingReducer from "../edit_ship_furnishing_reducer";
 import EditShipServiceFeedthroughReducer from "../edit_ship_service_feedthrough_reducer";
 import EditShipServiceRouteReducer from "../edit_ship_service_route_reducer";
+import EndTalkReducer from "../end_talk_reducer";
 import EngageTractorBeamReducer from "../engage_tractor_beam_reducer";
 import EnqueueInventoryConveyorParcelReducer from "../enqueue_inventory_conveyor_parcel_reducer";
 import EnqueueStationConveyorParcelReducer from "../enqueue_station_conveyor_parcel_reducer";
@@ -214,6 +217,7 @@ import SocketShipComponentReducer from "../socket_ship_component_reducer";
 import SpawnConstructionBlueprintReducer from "../spawn_construction_blueprint_reducer";
 import SpawnDronesReducer from "../spawn_drones_reducer";
 import SplitInventoryStackReducer from "../split_inventory_stack_reducer";
+import StartTalkReducer from "../start_talk_reducer";
 import StepStationConveyorTickReducer from "../step_station_conveyor_tick_reducer";
 import StoreAllInventoryItemsReducer from "../store_all_inventory_items_reducer";
 import SwitchConstructionReviewReducer from "../switch_construction_review_reducer";
@@ -236,6 +240,7 @@ import UseStationAirlockReducer from "../use_station_airlock_reducer";
 import VaultReducer from "../vault_reducer";
 import WithdrawStationCargoReducer from "../withdraw_station_cargo_reducer";
 
+export type AbandonQuestParams = __Infer<typeof AbandonQuestReducer>;
 export type AcceptDockedBoardingRequestParams = __Infer<typeof AcceptDockedBoardingRequestReducer>;
 export type AcceptIdentityLinkParams = __Infer<typeof AcceptIdentityLinkReducer>;
 export type AcceptShipDockParams = __Infer<typeof AcceptShipDockReducer>;
@@ -265,6 +270,7 @@ export type CancelStationBerthParams = __Infer<typeof CancelStationBerthReducer>
 export type CaptureConstructionBlueprintParams = __Infer<typeof CaptureConstructionBlueprintReducer>;
 export type ChangeFactoryOrderParams = __Infer<typeof ChangeFactoryOrderReducer>;
 export type ChangeShipFlightFittingParams = __Infer<typeof ChangeShipFlightFittingReducer>;
+export type ChooseDialogueParams = __Infer<typeof ChooseDialogueReducer>;
 export type ClaimCharacterArmoryParams = __Infer<typeof ClaimCharacterArmoryReducer>;
 export type ClaimInputControlParams = __Infer<typeof ClaimInputControlReducer>;
 export type ClaimStarterKitParams = __Infer<typeof ClaimStarterKitReducer>;
@@ -285,6 +291,7 @@ export type DropStationJobParams = __Infer<typeof DropStationJobReducer>;
 export type EditShipFurnishingParams = __Infer<typeof EditShipFurnishingReducer>;
 export type EditShipServiceFeedthroughParams = __Infer<typeof EditShipServiceFeedthroughReducer>;
 export type EditShipServiceRouteParams = __Infer<typeof EditShipServiceRouteReducer>;
+export type EndTalkParams = __Infer<typeof EndTalkReducer>;
 export type EngageTractorBeamParams = __Infer<typeof EngageTractorBeamReducer>;
 export type EnqueueInventoryConveyorParcelParams = __Infer<typeof EnqueueInventoryConveyorParcelReducer>;
 export type EnqueueStationConveyorParcelParams = __Infer<typeof EnqueueStationConveyorParcelReducer>;
@@ -444,6 +451,7 @@ export type SocketShipComponentParams = __Infer<typeof SocketShipComponentReduce
 export type SpawnConstructionBlueprintParams = __Infer<typeof SpawnConstructionBlueprintReducer>;
 export type SpawnDronesParams = __Infer<typeof SpawnDronesReducer>;
 export type SplitInventoryStackParams = __Infer<typeof SplitInventoryStackReducer>;
+export type StartTalkParams = __Infer<typeof StartTalkReducer>;
 export type StepStationConveyorTickParams = __Infer<typeof StepStationConveyorTickReducer>;
 export type StoreAllInventoryItemsParams = __Infer<typeof StoreAllInventoryItemsReducer>;
 export type SwitchConstructionReviewParams = __Infer<typeof SwitchConstructionReviewReducer>;

@@ -6,6 +6,7 @@ import file from "./npc-remarks.v1.json";
 import {
   NPC_MANNERS,
   NPC_TRADES,
+  npcProfile,
   type NpcManner,
   type NpcTrade,
   servesShop,
@@ -31,6 +32,8 @@ export interface NpcRemark {
   trades?: readonly NpcTrade[];
   /** Only in a shop with a room of its own: nobody comes "in" at a kiosk. */
   room?: true;
+  /** Ids of the people it belongs to, for what is only true at their place. */
+  npcs?: readonly string[];
   /** Reserved for the conditions of #879. Until they exist such a line stays unsaid. */
   when?: unknown;
 }
@@ -69,6 +72,8 @@ export function readNpcRemarks(data: unknown): readonly NpcRemark[] {
       );
     only(row.id, row.manners, NPC_MANNERS);
     only(row.id, row.trades, NPC_TRADES);
+    if (row.npcs?.some((id) => !npcProfile(id)))
+      throw new Error(`npc remark ${row.id}: ${row.npcs} is nobody we know`);
   }
   return rows as NpcRemark[];
 }
@@ -103,7 +108,10 @@ export function npcRemark(
       r.when === undefined &&
       (!r.room || !!npc.indoors) &&
       (!r.manners || r.manners.includes(npc.manner)) &&
-      (r.trades ? r.trades.includes(npc.trade) : servesShop(npc.trade)),
+      (r.trades
+        ? r.trades.includes(npc.trade)
+        : !!r.npcs || servesShop(npc.trade)) &&
+      (!r.npcs || r.npcs.includes(npc.id)),
   );
   const fresh = fits.filter((r) => !heard.includes(r.id)),
     from = fresh.length ? fresh : fits;

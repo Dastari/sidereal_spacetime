@@ -123,6 +123,22 @@ it("leaves lines with conditions to the ones who know them", () => {
   ).toBeUndefined();
 });
 
+it("keeps to its people what is only true at their place (#917)", () => {
+  const line = {
+    id: "a",
+    on: "browse",
+    text: "In the Ship Hall.",
+    npcs: ["keystone.power"],
+  } as const;
+  const says = (id: string) =>
+    npcRemark(npcProfile(id)!, "browse", 0, [], [line]);
+  expect(says("keystone.power")).toBe(line);
+  expect(says("keystone.ship-hall")).toBeUndefined();
+  expect(() =>
+    readNpcRemarks({ remarks: [{ ...line, npcs: ["keystone.nobody"] }] }),
+  ).toThrow(/nobody we know/);
+});
+
 it("refuses a line that nobody could say, by name", () => {
   const read = (row: object) => () => readNpcRemarks({ remarks: [row] });
   expect(read({ id: "a", on: "greet", text: "Hi." })).not.toThrow();

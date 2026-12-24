@@ -16,3 +16,4 @@ export const drawFactionEmblem = (
   c: CanvasRenderingContext2D,
   mark: FactionMark,
 ) => drawEmblemMask(c, 100, 100, mark.slice("faction-".length) as EmblemId);
+export { drawEmblemMask } from "../prefab-ship/decal-art";

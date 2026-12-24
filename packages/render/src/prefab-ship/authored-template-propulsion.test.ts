@@ -27,6 +27,7 @@ import {
   TEMPLATE_MAIN_ENGINE_PIECE,
   TEMPLATE_RCS_PIECE,
 } from "./authored-template-propulsion";
+import { every } from "@sidereal/content/test-every";
 
 const catalog = prefabComponentCatalogAt(4),
   defs = new Map(buildShipComponentCatalog(4).components.map((c) => [c.id, c]));
@@ -90,8 +91,8 @@ function bounding(points: readonly (readonly number[])[]) {
 }
 
 describe("authored template propulsion", () => {
-  for (const doc of EDITABLE_PREFAB_SHIPS)
-    it(`${doc.id} uses native engines/RCS with unchanged envelopes, hardpoints and actuators`, () => {
+  it("every ship uses native engines/RCS with unchanged envelopes, hardpoints and actuators", () =>
+    every(EDITABLE_PREFAB_SHIPS, (doc) => {
       const dressed = dressShip(doc, { catalog }),
         before = JSON.stringify({
           dressed,
@@ -133,10 +134,10 @@ describe("authored template propulsion", () => {
         expect(row.view).toBe(c.view);
         expect(row.role).toBe("equipment");
       }
-    });
+    }));
 
-  for (const turns of [0, 1, 2, 3])
-    it(`keeps the main nozzle exit at the original aft extreme, yaw ${turns}`, () => {
+  it("keeps the main nozzle exit at the original aft extreme at every yaw", () =>
+    every([0, 1, 2, 3], (turns) => {
       const c = structuredClone(
         dressShip(EDITABLE_PREFAB_SHIPS[0], { catalog }).components.find((c) =>
           c.component.startsWith("thrust-block."),
@@ -171,7 +172,7 @@ describe("authored template propulsion", () => {
           9,
         ),
       );
-    });
+    }));
 
   it("fits legacy catalogue revisions without silently using the current envelope", () => {
     for (const revision of [1, 2, 3, 4] as const) {

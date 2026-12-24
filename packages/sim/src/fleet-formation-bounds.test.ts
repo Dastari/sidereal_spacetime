@@ -18,6 +18,7 @@ import { compilePrefabShipSystems } from "./prefab-ship-systems";
 import { prefabEvaModel, evaSolidAt } from "./eva";
 import templateSource from "../../../assets/runtime/ship-study/template-authored-r001/manifest.json";
 import { readAuthoredTemplateKit } from "@sidereal/content/authored-template-kit";
+import { every } from "@sidereal/content/test-every";
 const catalog = defaultPrefabComponentCatalog();
 const contains = (
   bounds: ReturnType<typeof prefabFormationBounds>["author"],
@@ -118,52 +119,55 @@ describe("qualified actual-source formation geometry", () => {
       }
     }
   });
-  for (const doc of [
-    ...FEDERATION_FLEET,
-    prefabById("fed.s.wren")!,
-    prefabById("fed.m.wayfarer")!,
-  ])
-    it(`${doc.id} encloses fitted objects and its full native outer door travel`, () => {
-      const b = prefabFormationBounds(doc, catalog);
-      expect(b.structuralSourceSha256).toMatch(/^[a-f0-9]{64}$/);
-      expect(
-        [b.lengthM, b.beamM, b.heightM, b.radiusM].every(
-          (n) => Number.isFinite(n) && n > 0,
-        ),
-      ).toBe(true);
-      for (const object of prefabShipObjects(doc, catalog)) {
-        contains(b.author, object.min);
-        contains(b.author, object.max);
-      }
-      for (const port of FEDERATION_FLEET_ACCESS[doc.id] ?? []) {
-        const v = WAYFARER_ACCESS_DOORS.variants.find(
-          (v) => v.id === (port.id === "cargo" ? "cargo.4m" : "personnel"),
-        )!;
-        const sweep = (
-          v as typeof v & { sweepBounds: { min: number[]; max: number[] } }
-        ).sweepBounds;
-        for (const x of [sweep.min[0], sweep.max[0]])
-          for (const y of [sweep.min[1], sweep.max[1]]) {
-            const p = fleetAccessAuthorPoint(port, x, y);
-            for (const z of [sweep.min[2], sweep.max[2]])
-              contains(b.author, [...p, z + 0.1875]);
-          }
-      }
-      const [ox, oy] = prefabOrigin(doc);
-      expect(b.ship.min).toEqual([
-        -(b.author.max[1] - oy),
-        b.author.min[0] - ox,
-        b.author.min[2],
-      ]);
-      expect(b.ship.max).toEqual([
-        -(b.author.min[1] - oy),
-        b.author.max[0] - ox,
-        b.author.max[2],
-      ]);
-      const rotated = formationBoundsAtHeading(b, Math.PI / 2);
-      expect(rotated.min[0]).toBeCloseTo(-b.ship.max[1]);
-      expect(rotated.max[1]).toBeCloseTo(b.ship.max[0]);
-    });
+  it("every fleet ship encloses fitted objects and its full native outer door travel", () =>
+    every(
+      [
+        ...FEDERATION_FLEET,
+        prefabById("fed.s.wren")!,
+        prefabById("fed.m.wayfarer")!,
+      ],
+      (doc) => {
+        const b = prefabFormationBounds(doc, catalog);
+        expect(b.structuralSourceSha256).toMatch(/^[a-f0-9]{64}$/);
+        expect(
+          [b.lengthM, b.beamM, b.heightM, b.radiusM].every(
+            (n) => Number.isFinite(n) && n > 0,
+          ),
+        ).toBe(true);
+        for (const object of prefabShipObjects(doc, catalog)) {
+          contains(b.author, object.min);
+          contains(b.author, object.max);
+        }
+        for (const port of FEDERATION_FLEET_ACCESS[doc.id] ?? []) {
+          const v = WAYFARER_ACCESS_DOORS.variants.find(
+            (v) => v.id === (port.id === "cargo" ? "cargo.4m" : "personnel"),
+          )!;
+          const sweep = (
+            v as typeof v & { sweepBounds: { min: number[]; max: number[] } }
+          ).sweepBounds;
+          for (const x of [sweep.min[0], sweep.max[0]])
+            for (const y of [sweep.min[1], sweep.max[1]]) {
+              const p = fleetAccessAuthorPoint(port, x, y);
+              for (const z of [sweep.min[2], sweep.max[2]])
+                contains(b.author, [...p, z + 0.1875]);
+            }
+        }
+        const [ox, oy] = prefabOrigin(doc);
+        expect(b.ship.min).toEqual([
+          -(b.author.max[1] - oy),
+          b.author.min[0] - ox,
+          b.author.min[2],
+        ]);
+        expect(b.ship.max).toEqual([
+          -(b.author.min[1] - oy),
+          b.author.max[0] - ox,
+          b.author.max[2],
+        ]);
+        const rotated = formationBoundsAtHeading(b, Math.PI / 2);
+        expect(rotated.min[0]).toBeCloseTo(-b.ship.max[1]);
+        expect(rotated.max[1]).toBeCloseTo(b.ship.max[0]);
+      },
+    ));
   it("leaves positive clearance between every pair placed from their qualified edges", () => {
     const bounds = FEDERATION_FLEET.map((doc) =>
       prefabFormationBounds(doc, catalog),

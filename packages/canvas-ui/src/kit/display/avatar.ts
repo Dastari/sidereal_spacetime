@@ -200,6 +200,7 @@ export function drawEntity(
   const two = !!props.detail && r.h >= 34;
   const top = r.y + (r.h - (two ? 34 : 16)) / 2;
   drawText(ui, props.name, x, top, {
+    name: true,
     size: 16,
     color: props.disabled ? uiTheme.colors.textMuted : palette.text,
     width: room,

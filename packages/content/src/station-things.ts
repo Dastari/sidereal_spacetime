@@ -481,6 +481,11 @@ const PIECES = read({
     "Shop",
     "Goods on both sides, and low enough to see over.",
   ],
+  "shelf.wide": [
+    "Wide shelf",
+    "Shop",
+    "Broad places for crates and covers of ships.",
+  ],
   "shelf.office": [
     "Office shelf",
     "Office",
@@ -503,6 +508,36 @@ const PIECES = read({
     "Large part stand",
     "Display",
     "Shows a big ship part. Walk around it.",
+  ],
+  "stand.show.1": [
+    "Low part stand",
+    "Display",
+    "One ship part at its real size.",
+  ],
+  "stand.show.2": [
+    "Low part stand",
+    "Display",
+    "Two ship parts at their real size.",
+  ],
+  "stand.show.4": [
+    "Low part stand",
+    "Display",
+    "Four ship parts at their real size.",
+  ],
+  "stand.show.big": [
+    "Showroom plate",
+    "Display",
+    "A big ship part at its real size. Walk around it.",
+  ],
+  "stand.show.long": [
+    "Showroom plate",
+    "Display",
+    "A drive or a ship gun at its real size. Walk around it.",
+  ],
+  "stand.show.pair": [
+    "Low part stand",
+    "Display",
+    "Two broad ship parts at their real size.",
   ],
   "stand.plinth": ["Plinth", "Display", "A lit plinth for one special piece."],
   "stool.bar": ["Bar stool", "Seat", "High enough to lean on the bar."],

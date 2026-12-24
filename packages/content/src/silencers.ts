@@ -46,7 +46,7 @@ export const SILENCERS: readonly Silencer[] = [
     size: "l",
     id: "silencer-long",
     name: "Long silencer",
-    about: "Fits the Traverse, the Vantage and the Palisade.",
+    about: "Fits the Traverse, the Coupure and the Palisade.",
     width: 2,
     height: 1,
     massKg: 0.6,

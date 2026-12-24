@@ -11,6 +11,7 @@ import {
   type ActuatorDefinition,
 } from "./flight-definition";
 import { actuatorWrench } from "./ifcs";
+import { every } from "@sidereal/content/test-every";
 const engine: ActuatorDefinition = {
   id: "engine",
   revision: 1,
@@ -294,150 +295,162 @@ describe("compileFlightDefinition", () => {
     for (const v of variants)
       expect(ready(compileFlightDefinition(v)).inputHash).not.toBe(r.inputHash);
   });
-  it.each([
-    [
-      "missing definition",
-      (i: FlightDefinitionInput) => {
-        i.parts = [
-          ...i.parts,
-          { ...i.parts[0], id: "unknown", definitionId: "missing" },
-        ];
+  it("rejects every broken definition with visible reasons and no fallback", () =>
+    every(
+      [
+        [
+          "missing definition",
+          (i: FlightDefinitionInput) => {
+            i.parts = [
+              ...i.parts,
+              { ...i.parts[0], id: "unknown", definitionId: "missing" },
+            ];
+          },
+        ],
+        [
+          "unknown revision",
+          (i: FlightDefinitionInput) => {
+            i.parts = i.parts.map((p) => ({ ...p, revision: 2 }));
+          },
+        ],
+        [
+          "nonfinite placement",
+          (i: FlightDefinitionInput) => {
+            i.parts = i.parts.map((p) => ({ ...p, position: [NaN, 0, 0] }));
+          },
+        ],
+        [
+          "duplicate part",
+          (i: FlightDefinitionInput) => {
+            i.parts = [...i.parts, i.parts[0]];
+          },
+        ],
+        [
+          "duplicate fitting",
+          (i: FlightDefinitionInput) => {
+            i.fittings = [...i.fittings, i.fittings[0]];
+          },
+        ],
+        [
+          "orphan fitting",
+          (i: FlightDefinitionInput) => {
+            i.fittings = i.fittings.map((f) => ({
+              ...f,
+              placedObjectId: "missing",
+            }));
+          },
+        ],
+        [
+          "wrong fitting revision",
+          (i: FlightDefinitionInput) => {
+            i.fittings = i.fittings.map((f) => ({
+              ...f,
+              definitionRevision: 2,
+            }));
+          },
+        ],
+        [
+          "wrong fitting family",
+          (i: FlightDefinitionInput) => {
+            i.fittings = i.fittings.map((f) => ({
+              ...f,
+              definitionId: "other",
+            }));
+          },
+        ],
+        [
+          "out of range availability",
+          (i: FlightDefinitionInput) => {
+            i.fittings = i.fittings.map((f) => ({ ...f, availability: 1.1 }));
+          },
+        ],
+        [
+          "duplicate cargo",
+          (i: FlightDefinitionInput) => {
+            i.cargo = [
+              { containerId: "x", massKg: 1, position: [0, 0] },
+              { containerId: "x", massKg: 1, position: [0, 0] },
+            ];
+          },
+        ],
+        [
+          "cargo identity aliases physical part",
+          (i: FlightDefinitionInput) => {
+            i.cargo = [
+              { containerId: "structure", massKg: 1, position: [0, 0] },
+            ];
+          },
+        ],
+        [
+          "crew identity aliases cargo",
+          (i: FlightDefinitionInput) => {
+            i.cargo = [{ containerId: "same", massKg: 1, position: [0, 0] }];
+            i.crew = [{ characterId: "same", massKg: 1, position: [0, 0] }];
+          },
+        ],
+        [
+          "null cargo",
+          (i: FlightDefinitionInput) => {
+            i.cargo = [null as any];
+          },
+        ],
+        [
+          "duplicate crew",
+          (i: FlightDefinitionInput) => {
+            i.crew = [
+              { characterId: "x", massKg: 1, position: [0, 0] },
+              { characterId: "x", massKg: 1, position: [0, 0] },
+            ];
+          },
+        ],
+        [
+          "invalid installed thrust",
+          (i: FlightDefinitionInput) => {
+            i.parts[1].thrustScale = -2;
+          },
+        ],
+        [
+          "thrust on an inert part",
+          (i: FlightDefinitionInput) => {
+            i.parts[0].thrustScale = 1;
+          },
+        ],
+        [
+          "invalid supply",
+          (i: FlightDefinitionInput) => {
+            i.supply = { "fit-port": NaN };
+          },
+        ],
+        [
+          "unknown supply engine",
+          (i: FlightDefinitionInput) => {
+            i.supply = { other: 1 };
+          },
+        ],
+        [
+          "degenerate inertia",
+          (i: FlightDefinitionInput) => {
+            i.parts = i.parts.slice(0, 1);
+            i.fittings = [];
+            i.catalog = {
+              ...i.catalog,
+              definitions: [{ ...i.catalog.definitions[0], inertiaKgM2: 0 }],
+            };
+          },
+        ],
+      ],
+      (name, edit) => {
+        const input = fixture();
+        edit(input);
+        const r = compileFlightDefinition(input);
+        expect(r.status, name).toBe("rejected");
+        if (r.status === "rejected") {
+          expect(r.reason.length).toBeGreaterThan(0);
+          expect(r.reasons.length).toBeGreaterThan(0);
+          expect("actuators" in r).toBe(false);
+        }
       },
-    ],
-    [
-      "unknown revision",
-      (i: FlightDefinitionInput) => {
-        i.parts = i.parts.map((p) => ({ ...p, revision: 2 }));
-      },
-    ],
-    [
-      "nonfinite placement",
-      (i: FlightDefinitionInput) => {
-        i.parts = i.parts.map((p) => ({ ...p, position: [NaN, 0, 0] }));
-      },
-    ],
-    [
-      "duplicate part",
-      (i: FlightDefinitionInput) => {
-        i.parts = [...i.parts, i.parts[0]];
-      },
-    ],
-    [
-      "duplicate fitting",
-      (i: FlightDefinitionInput) => {
-        i.fittings = [...i.fittings, i.fittings[0]];
-      },
-    ],
-    [
-      "orphan fitting",
-      (i: FlightDefinitionInput) => {
-        i.fittings = i.fittings.map((f) => ({
-          ...f,
-          placedObjectId: "missing",
-        }));
-      },
-    ],
-    [
-      "wrong fitting revision",
-      (i: FlightDefinitionInput) => {
-        i.fittings = i.fittings.map((f) => ({ ...f, definitionRevision: 2 }));
-      },
-    ],
-    [
-      "wrong fitting family",
-      (i: FlightDefinitionInput) => {
-        i.fittings = i.fittings.map((f) => ({ ...f, definitionId: "other" }));
-      },
-    ],
-    [
-      "out of range availability",
-      (i: FlightDefinitionInput) => {
-        i.fittings = i.fittings.map((f) => ({ ...f, availability: 1.1 }));
-      },
-    ],
-    [
-      "duplicate cargo",
-      (i: FlightDefinitionInput) => {
-        i.cargo = [
-          { containerId: "x", massKg: 1, position: [0, 0] },
-          { containerId: "x", massKg: 1, position: [0, 0] },
-        ];
-      },
-    ],
-    [
-      "cargo identity aliases physical part",
-      (i: FlightDefinitionInput) => {
-        i.cargo = [{ containerId: "structure", massKg: 1, position: [0, 0] }];
-      },
-    ],
-    [
-      "crew identity aliases cargo",
-      (i: FlightDefinitionInput) => {
-        i.cargo = [{ containerId: "same", massKg: 1, position: [0, 0] }];
-        i.crew = [{ characterId: "same", massKg: 1, position: [0, 0] }];
-      },
-    ],
-    [
-      "null cargo",
-      (i: FlightDefinitionInput) => {
-        i.cargo = [null as any];
-      },
-    ],
-    [
-      "duplicate crew",
-      (i: FlightDefinitionInput) => {
-        i.crew = [
-          { characterId: "x", massKg: 1, position: [0, 0] },
-          { characterId: "x", massKg: 1, position: [0, 0] },
-        ];
-      },
-    ],
-    [
-      "invalid installed thrust",
-      (i: FlightDefinitionInput) => {
-        i.parts[1].thrustScale = -2;
-      },
-    ],
-    [
-      "thrust on an inert part",
-      (i: FlightDefinitionInput) => {
-        i.parts[0].thrustScale = 1;
-      },
-    ],
-    [
-      "invalid supply",
-      (i: FlightDefinitionInput) => {
-        i.supply = { "fit-port": NaN };
-      },
-    ],
-    [
-      "unknown supply engine",
-      (i: FlightDefinitionInput) => {
-        i.supply = { other: 1 };
-      },
-    ],
-    [
-      "degenerate inertia",
-      (i: FlightDefinitionInput) => {
-        i.parts = i.parts.slice(0, 1);
-        i.fittings = [];
-        i.catalog = {
-          ...i.catalog,
-          definitions: [{ ...i.catalog.definitions[0], inertiaKgM2: 0 }],
-        };
-      },
-    ],
-  ])("rejects %s with visible reasons and no fallback", (name, edit) => {
-    const input = fixture();
-    edit(input);
-    const r = compileFlightDefinition(input);
-    expect(r.status, name).toBe("rejected");
-    if (r.status === "rejected") {
-      expect(r.reason.length).toBeGreaterThan(0);
-      expect(r.reasons.length).toBeGreaterThan(0);
-      expect("actuators" in r).toBe(false);
-    }
-  });
+    ));
   it("validates work caps before compilation", () => {
     const input = fixture();
     input.parts = Array(4097).fill(input.parts[0]);

@@ -4,6 +4,7 @@ import {
   gameShipAccess,
   type GameShipAccessFacts,
 } from "./game-ship-access";
+import { every } from "@sidereal/content/test-every";
 const PREFAB_SHA = "a".repeat(64);
 const facts = (): GameShipAccessFacts => ({
   ship: { id: "ship", ownerId: "owner" },
@@ -42,20 +43,24 @@ test("owned accepted gameplay deck works without granting authoring or ownership
     refit: false,
   });
 });
-test.each([
-  "actor",
-  "binding",
-  "instance",
-  "deck",
-  "location",
-  "admission",
-  "ship",
-  "motion",
-] as const)("missing %s fails closed", (key) => {
-  const f = facts();
-  delete f[key];
-  expect(gameShipAccess(f).readInterior).toBe(false);
-});
+test("every missing fact fails closed", () =>
+  every(
+    [
+      "actor",
+      "binding",
+      "instance",
+      "deck",
+      "location",
+      "admission",
+      "ship",
+      "motion",
+    ] as const,
+    (key) => {
+      const f = facts();
+      delete f[key];
+      expect(gameShipAccess(f).readInterior).toBe(false);
+    },
+  ));
 test("foreign identity, stale deck/revision, disconnected admission and suspended ownership deny", () => {
   const changes: ((f: GameShipAccessFacts) => void)[] = [
     (f) => {
