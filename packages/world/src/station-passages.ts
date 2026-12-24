@@ -17,6 +17,7 @@ import {
   withBerthPassages,
 } from "@sidereal/sim/station-berth-floor";
 import { berthedShips, openHatches } from "./station-berths";
+import { deepShipsOf } from "./station-channels";
 import { settleOnWays, stationWaysNow } from "./station-ways";
 
 export function stationPassages(
@@ -32,6 +33,7 @@ export function stationPassages(
       station.plan,
       berthedShips(ctx.db, stationId),
       openHatches(ctx.db, stationId),
+      deepShipsOf(ctx, stationId, station.plan),
     ),
   );
   return withStationObstacles(ways, (deck) =>

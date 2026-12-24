@@ -14,6 +14,7 @@ sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 
 import cargo  # noqa: E402,F401
+import channel  # noqa: E402,F401
 from mathutils import Vector  # noqa: E402
 
 import docks  # noqa: E402,F401
