@@ -5,12 +5,17 @@ import {
   explanationLines,
   fillNames,
   holds,
+  openQuestState,
   parseText,
+  questIssues,
+  questMusicOf,
+  questStep,
   RULE_LIMITS,
   stepBehaviour,
   type Behaviour,
   type Condition,
   type Facts,
+  type StepQuest,
 } from "./index";
 
 const facts = (over: Partial<Facts> = {}): Facts => ({
@@ -92,6 +97,8 @@ describe("conditions", () => {
       true,
     ],
     [{ is: "at-war", faction: "riftjack" }, { atWar: () => true }, true],
+    [{ is: "tester" }, {}, false],
+    [{ is: "tester" }, { tester: () => true }, true],
     [{ is: "remembers", key: "told" }, {}, false],
     [
       { is: "remembers", key: "told", withinMinutes: 5 },
@@ -250,4 +257,91 @@ describe("what an author may publish", () => {
     "and no surprise breaks the check: %j",
     (v) => expect(behaviourIssues(v, knows).length).toBeGreaterThan(0),
   );
+});
+
+describe("quest steps, conditions and music", () => {
+  const questKnows = (kind: string, id: string) =>
+    [
+      "person:hub.giver",
+      "place:hub.atrium",
+      "item:pistol",
+      "currency:credits",
+    ].includes(`${kind}:${id}`);
+  const sample: StepQuest = {
+    name: "Sample",
+    summary: "Walk in safely.",
+    giver: "hub.giver",
+    level: 1,
+    music: "04-deep-space-v01",
+    steps: [
+      {
+        id: "go",
+        kind: "visit",
+        place: "hub.atrium",
+        when: { not: { is: "weapon-raised" } },
+        music: "27-story-v01",
+        text: "Walk to Atrium without a drawn weapon",
+      },
+      {
+        id: "hand-in",
+        kind: "bring",
+        item: "pistol",
+        count: 1,
+        when: { not: { is: "wanted" } },
+        text: "Bring the pistol while not wanted",
+      },
+    ],
+    reward: { credits: 25 },
+  };
+  test("step conditions gate step advancement and bring readiness", () => {
+    expect(questIssues(sample, questKnows)).toEqual([]);
+    expect(
+      questStep(
+        sample,
+        { step: 0, have: 0 },
+        { kind: "visit", place: "hub.atrium" },
+        facts({ weaponRaised: () => true }),
+      ),
+    ).toBeUndefined();
+    expect(
+      questStep(
+        sample,
+        { step: 0, have: 0 },
+        { kind: "visit", place: "hub.atrium" },
+        facts({ weaponRaised: () => false }),
+      ),
+    ).toEqual({ step: 1, have: 0 });
+    expect(
+      openQuestState(
+        sample,
+        { step: 1 },
+        () => 1,
+        facts({ wanted: () => true }),
+      ),
+    ).toBe("active");
+    expect(
+      openQuestState(
+        sample,
+        { step: 1 },
+        () => 1,
+        facts({ wanted: () => false }),
+      ),
+    ).toBe("ready");
+  });
+  test("step music overrides quest music and invalid track ids are refused", () => {
+    expect(questMusicOf(sample, 0)).toBe("27-story-v01");
+    expect(questMusicOf(sample, 1)).toBe("04-deep-space-v01");
+    expect(
+      questIssues({ ...sample, music: "Bad Track!" }, questKnows),
+    ).toMatchObject([{ path: "music" }]);
+    expect(
+      questIssues(
+        {
+          ...sample,
+          steps: [{ ...sample.steps[0]!, music: "../escape" }],
+        },
+        questKnows,
+      ),
+    ).toMatchObject([{ path: "steps.0.music" }]);
+  });
 });
