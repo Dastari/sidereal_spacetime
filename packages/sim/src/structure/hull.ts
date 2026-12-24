@@ -20,6 +20,7 @@ import {
 } from "./pen";
 import { bendAt, curveAt, mitreOf, SMOOTH, holds } from "./outline";
 import { hullDoor } from "./doors";
+import { belly } from "./belly";
 import { cutRim, CUT_RIM } from "./rim";
 
 const HEAVY: [number, number] = [0.9, 0.95];
@@ -31,7 +32,12 @@ interface Block {
 }
 /** Bays along a side of the hull, each two to three metres: never the same one
  * twice in a row, so that a long side has a rhythm and no pattern. */
-export function hullBlocks(texels: number, seed: string): Block[] {
+export function hullBlocks(
+  texels: number,
+  seed: string,
+  /** Which of the strong parts a long run starts with. */
+  first = 0,
+): Block[] {
   const kinds: [string, number][] = [
       ["panel", 42],
       ["louvre", 36],
@@ -40,6 +46,9 @@ export function hullBlocks(texels: number, seed: string): Block[] {
       ["lid", 30],
       ["pod", 32],
     ],
+    // A long free side gets fewer and larger parts, the strong ones first.
+    large = texels >= 64,
+    strong = ["lid", "louvre", "pod"],
     out: Block[] = [],
     used: Record<string, number> = {};
   let left = Math.round(texels),
@@ -49,8 +58,11 @@ export function hullBlocks(texels: number, seed: string): Block[] {
     const pick = kinds
       .map(([kind, w], k) => ({
         kind,
-        w: Math.min(w, left),
-        rank: (used[kind] ?? 0) * 2 + hash01(seed, i, k) * 1.6 + (k ? 0.1 : 0),
+        w: Math.min(large ? w + 10 : w, left),
+        rank:
+          (used[kind] ?? 0) * 2 +
+          hash01(seed, i, k) * 1.6 +
+          (large && i < 2 && kind === strong[(first + i) % 3] ? -4 : 0.1 * k),
       }))
       .filter(({ kind }) => kind !== last)
       .sort((a, b) => a.rank - b.rank)[0]!;
@@ -368,7 +380,8 @@ export function hullSides(
         0.1 +
         0.1 * (i === n - 1 && n % 3 === 1 ? 3 : i % 3) +
         0.05 * (Math.floor(i / 3) % 2) +
-        (curve ? 0.013 * (i % 7) : 0) +
+        0.017 * (Math.floor(i / 6) % 3) +
+        (curve ? 0.047 + 0.013 * (i % 7) : 0) +
         0.037 * input.volumes.indexOf(volume),
       belt: Range = [
         z0 + skirt + 1 + own,
@@ -471,6 +484,17 @@ export function hullSides(
         { soft: EDGE, skip: "<" },
       );
     }
+    if (input.belly && volume.rooms)
+      belly(pen, {
+        length,
+        ends,
+        top: z0,
+        deep: input.belly,
+        seed: `${input.id}:${volume.id}:${i}`,
+        curve,
+        own,
+        dark: (u) => darkAt(a[0] + (Math.cos(frame.turn) * u) / TEXELS),
+      });
     // The armour stays as thick as it is when the roof is open.
     if (open && tall && !glass)
       cutRim(pen, {
@@ -483,7 +507,8 @@ export function hullSides(
         closed,
       });
     const top: Range = glass ? [belt[0], sill - 1] : belt;
-    let from = 0;
+    let from = 0,
+      runs = 0;
     if (curve) curvedSide(pen, length, ends, curve, top, bays);
     const plates = (to: number) => {
       if (curve) return;
@@ -543,6 +568,7 @@ export function hullSides(
       const blocks = hullBlocks(
         to - from,
         `${input.id}:${volume.id}:${i}:${from}`,
+        to - from >= 64 ? runs++ : 0,
       );
       blocks.forEach((block, k) => {
         const range: Range = [u, u + block.w];

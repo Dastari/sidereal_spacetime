@@ -58,7 +58,10 @@ configureShipBatches(scene, params);
 configureStructuralDetail(scene, params);
 configureShipStructure(
   scene,
-  new URLSearchParams({ shipStructure: params.has("new") ? "new" : "old" }),
+  new URLSearchParams({
+    shipStructure: params.has("new") ? "new" : "old",
+    shipBelly: params.get("belly") ?? "",
+  }),
 );
 // `skin=off`: plain paint, without the detail maps; `small`: maps of half the size.
 configureShipSkin(scene, {

@@ -45,7 +45,7 @@ import { drawLayers, type StructureHole } from "./draw";
 import { structureDecals, structureMarks } from "./marks";
 import { ShipSkin, shipSkinOptions } from "./skin";
 import { PLAIN_AT } from "./skin-map";
-import { STRUCTURE_CUT } from "./switch";
+import { STRUCTURE_CUT, structureBelly } from "./switch";
 
 type Slot = StructureSlot;
 const FINISH: Record<Slot, SurfaceFamily> = {
@@ -94,7 +94,7 @@ const LAMP = 1.6,
 const BEAM =
     /^(deck\.|mount\.frame|roof\.(edge|clamp|bar)|hull\.(skirt|post|brow|bay|rail|ledge|clamp))/,
   /** What lies behind the armour. */
-  DEEP = /^hull\.(deep|core)/;
+  DEEP = /^hull\.(deep|core|keel|throat)/;
 /** Light of the lamps in a room, as the cool and the warm share of a vertex. */
 const REACH_M = 5,
   LAMP_SHARE = 0.35,
@@ -187,6 +187,7 @@ export function createShipStructure(
     ),
     built = buildStructure({
       ...input,
+      belly: structureBelly(scene),
       marks: structureMarks(options.decals ?? []),
     }),
     parts = new Map<Kind, Part>();

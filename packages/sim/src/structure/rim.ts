@@ -220,7 +220,7 @@ export function cutRim(
       strip(
         "hull.rim",
         "primary",
-        [9 + own, 7 - own, 0.72 + own],
+        [9 + own, 6.97 - own, 0.72 + own],
         [
           from ? from + 0.6 : curve.first ? 0.3 : 0,
           to < length ? to - 0.6 : length - (curve.last ? 0.3 : 0),

@@ -58,6 +58,8 @@ export interface StructureInput {
   /** Top of the floor and of the walls as they are drawn, texels. */
   floor: number;
   wall: number;
+  /** How far the hull hangs under its deck, texels. */
+  belly?: number;
   /** Everything above this is cut off: the view while walking. */
   cut?: number;
   volumes: StructureVolume[];

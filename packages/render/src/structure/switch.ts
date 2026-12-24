@@ -7,10 +7,15 @@ import { shipWearsStructure } from "@sidereal/content/ship-structure-paint";
 /** Walls are cut 1.81 m above the floor while walking, texels above the datum. */
 export const STRUCTURE_CUT = 32;
 
-const chosen = new WeakMap<Scene, boolean>();
+const chosen = new WeakMap<Scene, boolean>(),
+  bellies = new WeakMap<Scene, number>();
+/** A trial: how far the hull hangs under its deck, texels. */
+export const structureBelly = (scene: Scene) => bellies.get(scene);
 /** `?shipStructure=new` shows every ship that has layers in them, `old` shows none. */
 export function configureShipStructure(scene: Scene, params?: URLSearchParams) {
   const wish = params?.get("shipStructure");
+  const belly = Number(params?.get("shipBelly"));
+  if (belly) bellies.set(scene, belly);
   if (wish === "new" || wish === "old") chosen.set(scene, wish === "new");
 }
 /** The authored Wayfarer keeps its own model; every other ship can be built. */
