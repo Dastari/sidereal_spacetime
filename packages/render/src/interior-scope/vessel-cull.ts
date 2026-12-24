@@ -62,13 +62,15 @@ const whole = (triangles: number, group: readonly number[]): TriangleRooms => ({
 
 function partRanges(mesh: Mesh): PartRange[] {
   const placed = mesh.metadata?.authoredStudy?.placementRanges as
-    { role: string; indexStart: number; indexCount: number }[] | undefined;
+    | { role: string; indexStart: number; indexCount: number; inner?: true }[]
+    | undefined;
   if (placed?.length)
     return placed.map((r) => ({
       first: r.indexStart / 3,
       count: r.indexCount / 3,
       role: r.role,
       placed: true,
+      inner: r.inner,
     }));
   const roles = mesh.metadata?.roleRanges as
     { role: string; first: number; count: number }[] | undefined;

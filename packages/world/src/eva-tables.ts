@@ -41,7 +41,7 @@ export const evaBody = table(
     localX: t.f64(),
     localY: t.f64(),
     localHeading: t.f64(),
-    /** Stabiliser reference: captured ship ("" = holding the last reference) and its velocity. */
+    /** Stabiliser reference: captured ship, or a nearer station ("" = holding the last reference) and its velocity. */
     refShipId: t.string(),
     refVx: t.f64(),
     refVy: t.f64(),

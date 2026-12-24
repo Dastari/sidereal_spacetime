@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { STATION_ARM_HEAD_M } from "@sidereal/content/station-services";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import {
   STATION_SLOTS,
@@ -543,6 +544,26 @@ describe("station kit in core's frame", () => {
       "roof triangles",
     );
     expect(geometry.triangles).toBeLessThan(400_000);
+  });
+});
+
+describe("platforms off the hull", () => {
+  it("reach the hull with their arm, whatever its length", () => {
+    for (const draw of ["pylon", "gunPlatform"] as const)
+      for (const armM of [6.5, 11, 22.5]) {
+        const { y } = measure((sink) => pieces[draw]!(sink, { armM }));
+        // A little way into the wall, and not through it.
+        expect(y[1], `${draw} ${armM}`).toBeGreaterThan(armM + 0.1);
+        expect(y[1], `${draw} ${armM}`).toBeLessThan(armM + 0.5);
+      }
+  });
+  it("leave room for every gun on the deck and stay under the barrels", () => {
+    const { x, z } = measure((sink) =>
+      pieces.gunPlatform!(sink, { armM: 22.5 }),
+    );
+    expect(x[0]).toBeLessThan(-STATION_ARM_HEAD_M);
+    expect(x[1]).toBeGreaterThan(STATION_ARM_HEAD_M);
+    expect(z[1]).toBeLessThan(0.5);
   });
 });
 

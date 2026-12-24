@@ -52,6 +52,9 @@ export interface StructureInput {
   id: string;
   /** Always there, also while every ship has one deck. */
   deck: number;
+  /** It has a front, at its highest x: a ship. Its roof is dark at both ends.
+   * Without it nothing assumes a bow: the colours lie around the middle. */
+  front?: boolean;
   /** Top of the floor and of the walls as they are drawn, texels. */
   floor: number;
   wall: number;
@@ -88,7 +91,7 @@ export interface WallPlate {
   room: string;
   /** Middle of its face, metres. */
   at: Pt2;
-  /** It looks to starboard: with the bow to the right one sees its face. */
+  /** It looks to -y: the camera of the open deck sees its face. */
   away: boolean;
   w: number;
 }

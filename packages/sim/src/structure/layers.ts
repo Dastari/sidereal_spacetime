@@ -46,7 +46,7 @@ export interface StructureLayer {
   shade?: number;
   /** Whose paint and light: a room, or "outside". */
   zone: string;
-  /** A room wall that may turn see-through; hull never has one. */
+  /** The room wall or the door it belongs to: `door:` and its name. */
   run?: string;
   frame: StructureFrame;
   /** Direction of the prism. Corners are (along, across) for `up`,

@@ -7,6 +7,7 @@
     "./navigation-operator-activation.generated": "./src/navigation-operator-activation.generated.ts",
     ".": "./src/index.ts",
     "./silencers": "./src/silencers.ts",
+    "./ship-covers": "./src/ship-covers.ts",
     "./item-rolls": "./src/item-rolls.ts",
     "./item-effects": "./src/item-effects.ts",
     "./uniques": "./src/uniques.ts",

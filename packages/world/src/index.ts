@@ -226,6 +226,11 @@ import {
 import * as evaDocking from "./eva-docking";
 import * as runningDark from "./ship-running-dark";
 import {
+  fitShipCover as fitCover,
+  visibleShipCovers as shipCoversSeen,
+} from "./ship-covers";
+import { shipCover, visibleShipCoversProjection } from "./ship-covers-tables";
+import {
   ownRunningDarkProjection,
   shipRunningDark,
   visibleRunningDarkProjection,
@@ -915,6 +920,7 @@ const db = schema(
     shipPowerState,
     shipRunning,
     shipRunningDark,
+    shipCover,
     shipCharge,
     shipRunningOrder,
     pilotLayoutReceipt,
@@ -3010,6 +3016,22 @@ export const visibleShipsRunningDark = db.view(
   { name: "visible_ships_running_dark", public: true },
   t.array(visibleRunningDarkProjection),
   auth.gameView(runningDark.visibleShipsRunningDark),
+);
+/** Fit a carried cover to the own ship, or take it off (`content/ship-covers.ts`). */
+export const fitShipCover = db.reducer(
+  {
+    shipId: t.string(),
+    kind: t.string(),
+    on: t.bool(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(fitCover), true),
+);
+export const visibleShipCovers = db.view(
+  { name: "visible_ship_covers", public: true },
+  t.array(visibleShipCoversProjection),
+  auth.gameView(shipCoversSeen),
 );
 export const setShipDefense = db.reducer(
   { shipId: t.string(), enabled: t.bool() },

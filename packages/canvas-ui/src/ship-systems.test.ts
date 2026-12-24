@@ -9,6 +9,7 @@ afterEach(() => {
 function setup(width = 1024) {
   const actions = {
     power: vi.fn(),
+    cover: vi.fn(),
     inspect: vi.fn(),
     close: vi.fn(),
   };
@@ -93,6 +94,30 @@ test("engine power is a switch that waits for the server and names nothing it ca
   f.state.pending = "port";
   f.paint();
   expect(f.find("power-port").disabled).toBe(true);
+});
+
+test("the outside parts have a switch for each cover, and one that is not carried says where to get it", () => {
+  const f = setup();
+  expect(f.words()).not.toContain("COVERS");
+  const cover = { kind: "engines", label: "Engine hoods", enabled: true };
+  f.state.covers = [
+    { ...cover, on: false, owned: true },
+    { ...cover, kind: "dishes", label: "Dish hood", on: false, owned: false },
+  ];
+  f.paint();
+  expect(f.words()).toContain("COVERS");
+  expect(f.words()).toContain("None carried. Engine shops sell them.");
+  expect(f.find("cover-dishes").disabled).toBe(true);
+  f.click("cover-engines");
+  expect(f.actions.cover).toHaveBeenCalledExactlyOnceWith("engines", true);
+  f.state.pending = "cover:engines";
+  f.paint();
+  expect(f.find("cover-engines").disabled).toBe(true);
+  f.state.pending = "";
+  f.state.covers = [{ ...cover, on: true, owned: true }];
+  f.paint();
+  f.click("cover-engines");
+  expect(f.actions.cover).toHaveBeenLastCalledWith("engines", false);
 });
 
 test("before the readings arrive only the loading note or the error shows", () => {

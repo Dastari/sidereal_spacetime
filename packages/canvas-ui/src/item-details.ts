@@ -1,5 +1,6 @@
 import { gunLookText } from "@sidereal/content/gun-looks";
 import { silencerItem } from "@sidereal/content/silencers";
+import { shipCoverItem } from "@sidereal/content/ship-covers";
 import {
   ammoRefillSpec,
   WEAPON_CALIBRES,
@@ -265,6 +266,9 @@ export function itemDescription(d: InventoryDefinition) {
   const silencer = silencerItem(d.id);
   if (silencer)
     return `${silencer.about} Shots are quiet and show no flash. Put it on the gun to fit it.`;
+  const cover = shipCoverItem(d.id);
+  if (cover)
+    return `${cover.about} For the look only. Aboard your own ship, fit it in the ship systems window.`;
   if (shipPart(d.id))
     return `${d.role}. Too heavy to carry: it travels in the cargo containers of a ship.`;
   const rating = evaRating(d.id);

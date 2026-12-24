@@ -716,37 +716,67 @@ export interface EvaReferenceCandidate {
   pose: ShipPose;
   radiusM: number;
 }
-/** The ship whose hull captures the free stabiliser reference: nearest by distance beyond its
- * bounding radius, within `EVA.captureM`; ties break by id. */
+/** A station near the body: it is at rest, and `gapM` is the distance to its walls. */
+export interface EvaStation {
+  id: string;
+  gapM: number;
+}
+const shipGap = (ship: EvaReferenceCandidate, body: { x: number; y: number }) =>
+  Math.hypot(body.x - ship.pose.x, body.y - ship.pose.y) - ship.radiusM;
+/** Nearer than the ship, `gapM` away. At a ship's hull (3 m) the ship always counts: its hatch and
+ * the button there work for people in its frame. */
+const stationNearer = (
+  station: EvaStation | undefined,
+  gapM: number,
+): station is EvaStation => !!station && Math.max(station.gapM, 3) < gapM;
+/** Beside a station a slow body stays at rest with it, unless a ship is nearer (`gapM`): a ship
+ * that passes or casts off must not take along a person who waits at a hatch. */
+const heldByStation = (
+  station: EvaStation | undefined,
+  body: { vx: number; vy: number },
+  gapM: number,
+) =>
+  stationNearer(station, gapM) &&
+  station.gapM <= EVA.bubbleM &&
+  Math.hypot(body.vx, body.vy) <= EVA.captureRelSpeed;
+
+/** What the free stabiliser holds still against: the nearest ship by distance beyond its bounding
+ * radius, or a station that is nearer, within `EVA.captureM`; ties break by id. */
 export function evaReference(
   ships: readonly EvaReferenceCandidate[],
   at: readonly [number, number],
-): { shipId: string; velocity: P2 } | undefined {
+  station?: EvaStation,
+): { id: string; velocity: P2 } | undefined {
   let best: { gap: number; ship: EvaReferenceCandidate } | undefined;
   for (const ship of ships) {
-    const gap =
-      Math.hypot(at[0] - ship.pose.x, at[1] - ship.pose.y) - ship.radiusM;
+    const gap = shipGap(ship, { x: at[0], y: at[1] });
     if (gap > EVA.captureM) continue;
     if (!best || gap < best.gap || (gap === best.gap && ship.id < best.ship.id))
       best = { gap, ship };
   }
+  if (
+    stationNearer(station, best?.gap ?? Infinity) &&
+    station.gapM <= EVA.captureM
+  )
+    return { id: station.id, velocity: [0, 0] };
   return best
-    ? { shipId: best.ship.id, velocity: pointVelocity(best.ship.pose, at) }
+    ? { id: best.ship.id, velocity: pointVelocity(best.ship.pose, at) }
     : undefined;
 }
 
 /**
  * The ship whose frame captures a free body: within `EVA.bubbleM` beyond its bounding radius and
  * moving slower than `EVA.captureRelSpeed` relative to its point velocity; nearest, ties by id.
+ * None while a nearer station holds the body.
  */
 export function evaCaptureShip(
   ships: readonly EvaReferenceCandidate[],
   body: EvaFreeState,
+  station?: EvaStation,
 ): string | undefined {
   let best: { gap: number; id: string } | undefined;
   for (const ship of ships) {
-    const gap =
-      Math.hypot(body.x - ship.pose.x, body.y - ship.pose.y) - ship.radiusM;
+    const gap = shipGap(ship, body);
     if (gap > EVA.bubbleM) continue;
     const pv = pointVelocity(ship.pose, [body.x, body.y]);
     if (Math.hypot(body.vx - pv[0], body.vy - pv[1]) > EVA.captureRelSpeed)
@@ -754,7 +784,7 @@ export function evaCaptureShip(
     if (!best || gap < best.gap || (gap === best.gap && ship.id < best.id))
       best = { gap, id: ship.id };
   }
-  return best?.id;
+  return best && !heldByStation(station, body, best.gap) ? best.id : undefined;
 }
 
 /** Overlapping bubbles retain the current frame until another capturable hull is
@@ -768,10 +798,17 @@ export function evaRecaptureShip(
   if (!nearest || nearest === currentShipId) return;
   const current = ships.find((ship) => ship.id === currentShipId);
   const target = ships.find((ship) => ship.id === nearest)!;
-  const gap = (ship: EvaReferenceCandidate) =>
-    Math.hypot(body.x - ship.pose.x, body.y - ship.pose.y) - ship.radiusM;
-  return !current || gap(target) + 0.5 < gap(current) ? nearest : undefined;
+  return !current || shipGap(target, body) + 0.5 < shipGap(current, body)
+    ? nearest
+    : undefined;
 }
+
+/** A body in this ship's frame stays behind at a station that is at least half a metre nearer. */
+export const evaStaysAtStation = (
+  ship: EvaReferenceCandidate,
+  body: EvaFreeState,
+  station: EvaStation | undefined,
+) => heldByStation(station, body, shipGap(ship, body) - 0.5);
 
 /**
  * Why a ship-local body leaves the ship's frame this tick, if it does: beyond the release radius,

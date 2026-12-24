@@ -114,6 +114,7 @@ import type { AntialiasingSettings } from "./antialiasing-settings";
 import { configureShipGlass } from "./prefab-ship/ship-glass";
 import { configureShipBatches } from "./prefab-ship/ship-palette";
 import { configureStructuralDetail } from "./prefab-ship/structural-detail";
+import { configureShipStructure } from "./structure/switch";
 import { maintainSceneTransmission } from "./transmission-lifecycle";
 import {
   createGraphicsSettings,
@@ -513,6 +514,8 @@ export interface WorldOptions {
       >;
       /** `visible_ships_running_dark`: ships with their lamps out and their windows shut. */
       runningDark?: () => ReadonlySet<string>;
+      /** `visible_ship_covers`: ship -> `engines,dishes`, the player's own ship as well. */
+      covers?: () => ReadonlyMap<string, string>;
     };
   };
   construction?: ConstructionRenderInput & { visitId?: string };
@@ -694,6 +697,7 @@ async function buildWorld(
   configureShipGlass(scene, pageUrl?.searchParams);
   configureShipBatches(scene, pageUrl?.searchParams);
   configureStructuralDetail(scene, pageUrl?.searchParams);
+  configureShipStructure(scene, pageUrl?.searchParams);
   const pbrLights = createPbrLightBudget(scene, () =>
     drawMeshCandidates.receivers(),
   );
@@ -775,6 +779,11 @@ async function buildWorld(
             warmShipId: sharedShips.warmShipId,
             exteriorLogic: sharedShips.exteriorLogic,
             accessResolver: publishedAccessBytes,
+            covers: sharedShips.covers,
+            onCoversChanged: () => {
+              flightActiveSet.invalidate();
+              fastSnapshot?.invalidate();
+            },
             onLeave: () => leavingStation(),
             onError: (error) =>
               console.warn("remote ship exterior unavailable", error),
@@ -2511,6 +2520,14 @@ async function buildWorld(
       )
     )
       fastSnapshot?.invalidate();
+    const aboard = sharedShips?.localShipId();
+    if (
+      aboard &&
+      prefabView?.setCovers?.(sharedShips?.covers?.().get(aboard) ?? "")
+    ) {
+      flightActiveSet.invalidate();
+      fastSnapshot?.invalidate();
+    }
     deckLight.dim(prefabView?.darkRooms?.() ?? 0);
     // Per-actuator exhaust from the achieved allocation (own ship; FLIGHT-IFCS).
     prefabView?.updateExhaust(

@@ -13,6 +13,7 @@ import iconCatalog from "./item-icons.catalog.json";
 import { INVENTORY_DEFINITIONS } from "./inventory";
 import { itemModel, itemModelIcon } from "./item-models";
 import partIconCatalog from "./ship-part-icons.catalog.json";
+import { shipCoverItem } from "./ship-covers";
 import { shipPart } from "./ship-part-items";
 import { PROVISIONS } from "./provisions";
 import { SHIP_AMMO_DEFINITIONS } from "./ship-ammunition";
@@ -78,7 +79,8 @@ describe("one model per item", () => {
   it("bakes each picture from the model it stands for", () => {
     for (const { d, m } of modelled) {
       // Our own guns come with pictures of their own.
-      if (!m || gunItem(d.id) || shipPart(d.id)) continue;
+      if (!m || gunItem(d.id) || shipPart(d.id) || shipCoverItem(d.id))
+        continue;
       expect(m.icon, `${d.id} has no picture of its model`).toBeDefined();
       expect(sha(file(m.icon!)), d.id).toBe(icons[m.key].sha256);
       expect(
@@ -99,11 +101,24 @@ describe("one model per item", () => {
     const models = new Map(
       kit.pieces.map((p) => [p.id.replace(/^(drive|module)\./, ""), p.sha256]),
     );
+    const covers = (
+      JSON.parse(
+        readFileSync(
+          repo + "packages/render/src/prefab-ship/part-covers.json",
+          "utf8",
+        ),
+      ) as { pieces: { sha256: string }[] }
+    ).pieces.map((p) => p.sha256);
     const pins: Record<string, { sha256: string; model: string }> =
       partIconCatalog.parts;
     const parts = modelled.flatMap(({ d, m }) => {
-      const part = shipPart(d.id);
-      return part ? [{ d, m, id: part.id }] : [];
+      const part = shipPart(d.id),
+        cover = shipCoverItem(d.id);
+      return part
+        ? [{ d, m, id: part.id }]
+        : cover
+          ? [{ d, m, id: `cover.${cover.kind}` }]
+          : [];
     });
     expect(parts.map((p) => p.id).sort()).toEqual(Object.keys(pins).sort());
     for (const { d, m, id } of parts) {
@@ -111,7 +126,11 @@ describe("one model per item", () => {
       expect(
         pins[id].model,
         `${id}: run scripts/build_ship_part_icons.py`,
-      ).toBe(models.get(id));
+      ).toBe(
+        id.startsWith("cover.")
+          ? covers.find((sha256) => sha256 === pins[id].model)
+          : models.get(id),
+      );
       expect(itemModelIcon(d)).toBe(m.icon);
       // Lying about, it is still a crate.
       expect(m.key).toBe("item.cargo_box");
