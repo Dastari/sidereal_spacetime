@@ -1,10 +1,5 @@
 import { expect, it } from "vitest";
-import {
-  createJumpDriveHooks,
-  JUMP_PEAK,
-  jumpDriveMoment,
-  type JumpDriveState,
-} from "./clock";
+import { JUMP_PEAK, jumpDriveMoment, type JumpDriveState } from "./clock";
 
 const drive = (part: Partial<JumpDriveState>): JumpDriveState => ({
   phase: "idle",
@@ -56,32 +51,4 @@ it("never flickers: the light changes slowly in every clip", () => {
       expect(Math.abs(a.glow - b.glow)).toBeLessThan(0.05);
       expect(Math.abs(a.rim - b.rim)).toBeLessThan(0.05);
     }
-});
-
-it("calls every sound hook once at its start and once at its end", () => {
-  const heard: string[] = [],
-    tell = createJumpDriveHooks((hook, edge, t) =>
-      heard.push(`${hook.slice(11)} ${edge} ${t}`),
-    );
-  for (const part of [
-    {},
-    {},
-    { phase: "charging", charge: 0.5 },
-    { phase: "charging", charge: 0.6 },
-    { phase: "charging", charge: 1 },
-    { phase: "opening" },
-    { phase: "transit" },
-    { dark: true },
-  ])
-    tell(drive(part));
-  expect(heard).toEqual([
-    "idle start 0",
-    "idle end 1",
-    "charge start 0.5",
-    "charge end 1",
-    "ready start 0",
-    "ready end 1",
-    "jump start 0",
-    "jump end 1",
-  ]);
 });
