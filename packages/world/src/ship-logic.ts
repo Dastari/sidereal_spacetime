@@ -16,7 +16,7 @@ import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
 import {
-  readShipPrefab,
+  sharedShipPrefab,
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
@@ -100,7 +100,7 @@ export function shipPrefabBinding(
       }
     ).prefab;
     if (raw && typeof raw === "object" && typeof raw.catalog === "string") {
-      const doc = readShipPrefab(raw.document);
+      const doc = sharedShipPrefab(raw.document, raw.catalog);
       const catalog = prefabComponentCatalogFor(raw.catalog);
       // Spawn remaps walking openings to instance UUIDs but leaves the logic
       // graph and device ids in prefab space. Resolve the join once per revision

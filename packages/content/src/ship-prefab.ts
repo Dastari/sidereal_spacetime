@@ -957,6 +957,28 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
   return doc;
 }
 
+/** Parsed plans of ships in the world, by catalogue and text. Oldest use leaves first. */
+const SHARED_PREFABS = new Map<string, ShipPrefabDocumentV1>();
+const SHARED_PREFABS_KEPT = 64;
+
+/**
+ * The plan stored with a placed ship, parsed once for all ships that carry the same one. What is
+ * worked out from a plan is remembered by the plan object, so twenty ships of one kind then cost
+ * as much as one. The result is shared: read it, never change it.
+ */
+export function sharedShipPrefab(
+  value: unknown,
+  catalog: string,
+): ShipPrefabDocumentV1 {
+  const key = `${catalog}\n${JSON.stringify(value)}`;
+  const doc = SHARED_PREFABS.get(key) ?? readShipPrefab(value);
+  SHARED_PREFABS.delete(key);
+  SHARED_PREFABS.set(key, doc);
+  if (SHARED_PREFABS.size > SHARED_PREFABS_KEPT)
+    SHARED_PREFABS.delete(SHARED_PREFABS.keys().next().value!);
+  return doc;
+}
+
 export function parseShipPrefabJson(json: string): ShipPrefabDocumentV1 {
   if (json.length > SHIP_PREFAB_LIMITS.bytes)
     throw Error("Ship prefab exceeds the size limit");

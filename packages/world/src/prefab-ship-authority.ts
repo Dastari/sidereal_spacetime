@@ -74,20 +74,39 @@ export interface PrefabShipRequest {
 /** Walking support on prefab decks: native floor top (6/32 m above the deck datum). */
 const PREFAB_STANDING_HEIGHT = 0.1875;
 
+const templateOf = (
+  prefab: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+) => ({
+  prefab,
+  catalogRevision: catalog.revision,
+  blueprintRevisionId: `${TRUSTED_PREFAB_BLUEPRINT_PREFIX}${prefab.id}:r${prefab.revision}`,
+  snapshot: compileConstruction(
+    JSON.stringify(prefabConstructionDocument(prefab, catalog)),
+  ),
+});
+export type TrustedPrefabTemplate = Readonly<ReturnType<typeof templateOf>>;
+
+/**
+ * Templates this module already derived and checked. Prefabs and catalogues are constants of the
+ * module, so the same two objects always give the same template: a ship is checked once after a
+ * publish, not once per placed ship. Another catalogue replaces the entry.
+ */
+const TEMPLATES = new WeakMap<
+  ShipPrefabDocumentV1,
+  { catalog: PrefabComponentCatalog; template: TrustedPrefabTemplate }
+>();
+
 /** Canonical construction document and blueprint identity for a prefab document. */
 export function trustedPrefabTemplateFor(
   prefab: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
-) {
-  const snapshot = compileConstruction(
-    JSON.stringify(prefabConstructionDocument(prefab, catalog)),
-  );
-  return {
-    prefab,
-    catalogRevision: catalog.revision,
-    blueprintRevisionId: `${TRUSTED_PREFAB_BLUEPRINT_PREFIX}${prefab.id}:r${prefab.revision}`,
-    snapshot,
-  };
+): TrustedPrefabTemplate {
+  const known = TEMPLATES.get(prefab);
+  if (known?.catalog === catalog) return known.template;
+  const template = Object.freeze(templateOf(prefab, catalog));
+  TEMPLATES.set(prefab, { catalog, template });
+  return template;
 }
 
 /** Canonical construction document and blueprint identity for a developer prefab. */
@@ -96,8 +115,6 @@ export function trustedPrefabTemplate(prefabId: string) {
   if (!prefab) throw Error("Unknown prefab ship " + prefabId);
   return trustedPrefabTemplateFor(prefab, defaultPrefabComponentCatalog());
 }
-
-export type TrustedPrefabTemplate = ReturnType<typeof trustedPrefabTemplateFor>;
 
 /**
  * Trusted-caller options. `operator_upgrade_prefab_ship` reinstalls a ship in place: it reuses
