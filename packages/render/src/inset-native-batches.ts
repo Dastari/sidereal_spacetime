@@ -1,3 +1,5 @@
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -6,12 +8,48 @@ import type { Material } from "@babylonjs/core/Materials/material";
 import type { Scene } from "@babylonjs/core/scene";
 import { transformAuthoredVertices } from "./structural-batches";
 import { insetNativeMaterialKey } from "./inset-native-materials";
-const controls = new WeakMap<Mesh, (visibility: number) => void>();
-export function applyInsetBatchedVisibility(mesh: Mesh, visibility: number) {
+const controls = new WeakMap<AbstractMesh, (visibility: number) => void>();
+export function applyInsetBatchedVisibility(
+  mesh: AbstractMesh,
+  visibility: number,
+) {
   const control = controls.get(mesh);
   if (!control) return false;
   control(visibility);
   return true;
+}
+
+export interface InsetNativeBatchOptions {
+  /** Allow static room meshes that do not carry `metadata.partId`. */
+  allowUnidentified?: boolean;
+  /** Name prefix for generated batch meshes. */
+  namePrefix?: string;
+  /** Skip registering a per-frame `onBeforeRenderObservable`; caller drives `update()`. */
+  manualUpdate?: boolean;
+}
+
+function sourceGeometryOf(mesh: AbstractMesh): Mesh | undefined {
+  if (mesh instanceof InstancedMesh)
+    return mesh.hasThinInstances ? undefined : mesh.sourceMesh;
+  if (mesh instanceof Mesh)
+    return mesh.hasThinInstances || mesh.hasInstances ? undefined : mesh;
+  return undefined;
+}
+
+/** True when `mesh` and every ancestor up to and including `stop` are locally enabled. */
+function isEnabledWithin(mesh: AbstractMesh, stop: TransformNode): boolean {
+  for (
+    let node: {
+      isEnabled(checkAncestors?: boolean): boolean;
+      parent: unknown;
+    } | null = mesh;
+    node;
+    node = node.parent as typeof node
+  ) {
+    if (!node.isEnabled(false)) return false;
+    if (node === stop) return true;
+  }
+  return mesh.isEnabled();
 }
 /** Compatibility for historical thin-instance batches. New material batches use
  * metadata.trianglePlacements and the standard placementAtFace helper. */
@@ -41,40 +79,44 @@ const supported = new Set([
 export function createInsetNativeBatches(
   scene: Scene,
   parent: TransformNode,
-  sources: readonly Mesh[],
+  sources: readonly AbstractMesh[],
+  options: InsetNativeBatchOptions = {},
 ) {
   if (sources.length > 32768 || parent.getScene() !== scene)
     throw Error("Inset batch scene or work budget invalid");
-  const groups = new Map<string, Mesh[]>(),
+  const groups = new Map<string, { mesh: AbstractMesh; geom: Mesh }[]>(),
     materialKeys = new Map<Material, string>();
+  const prefix = options.namePrefix ?? "inset-material-batch";
   for (const mesh of sources) {
-    const material = mesh.material;
+    const geom = sourceGeometryOf(mesh);
+    const material = mesh.material ?? geom?.material ?? null;
     if (
+      !geom ||
       mesh.getScene() !== scene ||
       !mesh.parent ||
-      mesh.skeleton ||
-      mesh.morphTargetManager ||
-      !mesh.geometry ||
-      !mesh.getTotalIndices() ||
-      mesh.subMeshes.length !== 1 ||
+      geom.skeleton ||
+      geom.morphTargetManager ||
+      !geom.geometry ||
+      !geom.getTotalIndices() ||
+      geom.subMeshes.length !== 1 ||
       !material ||
       material.getClassName() === "MultiMaterial" ||
       mesh.visibility !== 1 ||
       !mesh.isVisible ||
       mesh.billboardMode ||
       mesh.scaling.x * mesh.scaling.y * mesh.scaling.z <= 0 ||
-      mesh.hasVertexAlpha ||
-      !mesh.metadata?.partId ||
+      geom.hasVertexAlpha ||
+      (!options.allowUnidentified && !mesh.metadata?.partId) ||
       mesh.metadata?.hullDecal ||
       mesh.metadata?.decal ||
       mesh.alphaIndex !== Number.MAX_VALUE ||
-      material.needAlphaBlendingForMesh(mesh) ||
-      material.needAlphaTestingForMesh(mesh) ||
+      material.needAlphaBlendingForMesh(geom) ||
+      material.needAlphaTestingForMesh(geom) ||
       material.zOffset !== 0 ||
       material.zOffsetUnits !== 0 ||
       material.disableDepthWrite ||
       material.stencil.enabled ||
-      mesh.getVerticesDataKinds().some((k) => !supported.has(k))
+      geom.getVerticesDataKinds().some((k) => !supported.has(k))
     )
       continue;
     let materialKey = materialKeys.get(material);
@@ -82,26 +124,34 @@ export function createInsetNativeBatches(
       materialKey = insetNativeMaterialKey(material);
       materialKeys.set(material, materialKey);
     }
+    const seePlayer =
+      mesh.metadata?.seePlayer ?? geom.metadata?.seePlayer ?? null;
     const key = JSON.stringify([
       materialKey,
-      mesh.metadata.role,
-      mesh.sideOrientation,
+      mesh.metadata?.role ?? geom.metadata?.role ?? null,
+      seePlayer,
+      geom.sideOrientation,
       mesh.renderingGroupId,
       mesh.layerMask,
       mesh.receiveShadows,
-      mesh.useVertexColors,
+      geom.useVertexColors,
       mesh.isPickable,
-      mesh.getVerticesDataKinds().sort(),
+      geom.getVerticesDataKinds().sort(),
     ]);
     const group = groups.get(key) ?? [];
-    group.push(mesh);
+    group.push({ mesh, geom });
     groups.set(key, group);
   }
   const meshes: Mesh[] = [],
-    accepted: Mesh[] = [];
+    accepted: AbstractMesh[] = [];
   const batches: {
     mesh: Mesh;
-    members: { mesh: Mesh; partId: string; start: number; count: number }[];
+    members: {
+      mesh: AbstractMesh;
+      partId: string;
+      start: number;
+      count: number;
+    }[];
     indices: Uint32Array;
     buffer: Uint32Array;
     last: string;
@@ -113,15 +163,15 @@ export function createInsetNativeBatches(
     const inverse = Matrix.Invert(parent.getWorldMatrix());
     for (const group of groups.values()) {
       if (group.length < 2) continue;
-      const vertices = group.reduce((n, m) => n + m.getTotalVertices(), 0);
+      const vertices = group.reduce((n, g) => n + g.geom.getTotalVertices(), 0);
       if (
         vertices > 1_000_000 ||
         vertexBudget + vertices > 4_000_000 ||
         (!scene.getEngine().getCaps().uintIndices && vertices > 65535)
       )
         continue;
-      const matrices = group.map((m) =>
-        m.computeWorldMatrix(true).multiply(inverse),
+      const matrices = group.map(({ mesh }) =>
+        mesh.computeWorldMatrix(true).multiply(inverse),
       );
       if (
         matrices.some(
@@ -129,16 +179,16 @@ export function createInsetNativeBatches(
         )
       )
         continue;
-      const data = group.map((m, i) => {
-        const d = VertexData.ExtractFromMesh(m, true, true);
+      const data = group.map(({ geom }, i) => {
+        const d = VertexData.ExtractFromMesh(geom, true, true);
         transformAuthoredVertices(d, matrices[i]);
         return d;
       });
       let start = 0;
-      const members = group.map((mesh, i) => {
+      const members = group.map(({ mesh }, i) => {
         const member = {
           mesh,
-          partId: String(mesh.metadata.partId),
+          partId: mesh.metadata?.partId ? String(mesh.metadata.partId) : "",
           start,
           count: data[i].indices!.length,
         };
@@ -147,28 +197,33 @@ export function createInsetNativeBatches(
       });
       const combined = data[0];
       combined.merge(data.slice(1), true, true);
-      const batch = new Mesh("inset-material-batch--" + group[0].name, scene);
+      const { mesh: source, geom: sourceGeom } = group[0];
+      const batch = new Mesh(`${prefix}--${source.name}`, scene);
       meshes.push(batch);
       combined.applyToMesh(batch);
       batch.parent = parent;
       const indices = Uint32Array.from(combined.indices!);
       batch.setIndices(indices, null, true);
-      const source = group[0];
-      batch.material = source.material;
-      batch.sideOrientation = source.sideOrientation;
+      batch.material = source.material ?? sourceGeom.material;
+      batch.sideOrientation = sourceGeom.sideOrientation;
       batch.renderingGroupId = source.renderingGroupId;
       batch.layerMask = source.layerMask;
       batch.receiveShadows = source.receiveShadows;
-      batch.useVertexColors = source.useVertexColors;
-      batch.hasVertexAlpha = source.hasVertexAlpha;
+      batch.useVertexColors = sourceGeom.useVertexColors;
+      batch.hasVertexAlpha = sourceGeom.hasVertexAlpha;
       batch.isPickable = source.isPickable;
       batch.isVisible = true;
+      const seePlayer =
+        source.metadata?.seePlayer ?? sourceGeom.metadata?.seePlayer;
       batch.metadata = {
-        role: source.metadata.role,
+        role: source.metadata?.role ?? sourceGeom.metadata?.role,
+        ...(seePlayer !== undefined ? { seePlayer } : {}),
         nativeBatch: true,
         physicalQualification: "unqualified",
         trianglePlacements: [],
-        nativeKeys: [...new Set(group.map((m) => m.metadata.nativeKey))],
+        nativeKeys: [
+          ...new Set(group.map(({ mesh }) => mesh.metadata?.nativeKey)),
+        ],
       };
       for (const { mesh } of members) {
         accepted.push(mesh);
@@ -197,33 +252,41 @@ export function createInsetNativeBatches(
         const active = batch.members.filter(
           (m) =>
             !m.mesh.isDisposed() &&
-            m.mesh.isEnabled() &&
+            isEnabledWithin(m.mesh, parent) &&
             m.mesh.visibility === 1,
         );
         const key = active.map((m) => m.mesh.uniqueId).join(",");
         if (key === batch.last) continue;
         batch.last = key;
         let offset = 0;
-        batch.mesh.metadata.trianglePlacements = active.map((m) => {
+        const placements: {
+          start: number;
+          count: number;
+          placementId: string;
+        }[] = [];
+        for (const m of active) {
           batch.buffer.set(
             batch.indices.subarray(m.start, m.start + m.count),
             offset,
           );
-          const range = {
-            start: offset / 3,
-            count: m.count / 3,
-            placementId: m.partId,
-          };
+          if (m.partId)
+            placements.push({
+              start: offset / 3,
+              count: m.count / 3,
+              placementId: m.partId,
+            });
           offset += m.count;
-          return range;
-        });
+        }
+        batch.mesh.metadata.trianglePlacements = placements;
         batch.mesh.setEnabled(offset > 0);
         if (offset)
           batch.mesh.updateIndices(batch.buffer.subarray(0, offset), 0, false);
       }
     };
     update();
-    const observer = scene.onBeforeRenderObservable.add(update);
+    const observer = options.manualUpdate
+      ? null
+      : scene.onBeforeRenderObservable.add(update);
     return {
       meshes,
       update,
@@ -235,7 +298,7 @@ export function createInsetNativeBatches(
       dispose() {
         if (disposed) return;
         disposed = true;
-        scene.onBeforeRenderObservable.remove(observer);
+        if (observer) scene.onBeforeRenderObservable.remove(observer);
         for (const mesh of accepted) {
           controls.delete(mesh);
           if (!mesh.isDisposed()) mesh.isVisible = true;
@@ -243,7 +306,7 @@ export function createInsetNativeBatches(
         for (const mesh of meshes) mesh.dispose(false, false);
       },
     };
-  } catch (error) {
+  } catch {
     for (const mesh of accepted) {
       controls.delete(mesh);
       if (!mesh.isDisposed()) mesh.isVisible = true;
