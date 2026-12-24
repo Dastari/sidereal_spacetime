@@ -182,7 +182,7 @@ describe("station inspect rest (#742)", () => {
           {
             id: "pylon-north",
             kind: "shield-pylon" as const,
-            at: [120, 140] as const,
+            at: [120, 140] as [number, number],
             rotationDeg: 0,
           },
         ],
@@ -207,8 +207,8 @@ describe("station inspect rest (#742)", () => {
         targets.some((t) => t.id.startsWith("station:pylon:keystone-1/")),
       ).toBe(true);
 
-      // Walking inside ("on-station"): exterior guns & pylons are not drawn and not selectable.
-      docks.update(state, { x: 0, y: 0 }, 1, false, "on-station");
+      // Walking inside ("docked"): exterior guns & pylons are not drawn and not selectable.
+      docks.update(state, { x: 0, y: 0 }, 1, false, "docked");
       expect(docks.outsideTargets()).toEqual([]);
 
       docks.dispose();
