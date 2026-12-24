@@ -10,6 +10,7 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import type { Material } from "@babylonjs/core/Materials/material";
 import type { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 const mergeRoles = new Set([
   "hull",
@@ -374,11 +375,63 @@ export function createShipGlowOccluders(
     visibility: number;
     parent: unknown;
     receives: boolean;
+    bankIndex: number;
   };
   const stateList: (SourceState | undefined)[] = [];
+  type BankState = { node: TransformNode; enabled: boolean };
+  const bankStates: BankState[] = [];
+  const bankIndexByNode = new Map<TransformNode, number>();
+  function registerBank(node: TransformNode): number {
+    let idx = bankIndexByNode.get(node);
+    if (idx === undefined) {
+      idx = bankStates.length;
+      bankStates.push({
+        node,
+        enabled: !node.isDisposed() && node.isEnabled(false),
+      });
+      bankIndexByNode.set(node, idx);
+    }
+    return idx;
+  }
+  type MatCheck = {
+    mat: Material;
+    bankIndex: number;
+    cull: boolean;
+    cullBack: boolean;
+    depth: number;
+    disableDepthWrite: boolean;
+    alpha: number;
+  };
+  const matChecks: MatCheck[] = [];
+  const matCheckMap = new Map<Material, MatCheck>();
+  function trackMaterial(mat: Material | null, bankIndex: number) {
+    if (!mat) return;
+    let entry = matCheckMap.get(mat);
+    if (!entry) {
+      entry = {
+        mat,
+        bankIndex,
+        cull: mat.backFaceCulling,
+        cullBack: mat.cullBackFaces,
+        depth: mat.depthFunction,
+        disableDepthWrite: mat.disableDepthWrite,
+        alpha: mat.alpha,
+      };
+      matCheckMap.set(mat, entry);
+      matChecks.push(entry);
+    } else {
+      if (entry.bankIndex !== bankIndex) entry.bankIndex = -1;
+      entry.cull = mat.backFaceCulling;
+      entry.cullBack = mat.cullBackFaces;
+      entry.depth = mat.depthFunction;
+      entry.disableDepthWrite = mat.disableDepthWrite;
+      entry.alpha = mat.alpha;
+    }
+  }
   type TransformState = {
     node: TransformNode;
     parent: unknown;
+    bankIndex: number;
     px: number;
     py: number;
     pz: number;
@@ -667,6 +720,7 @@ export function createShipGlowOccluders(
   function rememberTransforms() {
     transformList.length = 0;
     transformSet.clear();
+    const transformByNode = new Map<TransformNode, TransformState>();
     for (let i = 0; i < sources.length; i++) {
       const source = sources[i];
       if (
@@ -674,17 +728,24 @@ export function createShipGlowOccluders(
         !source.isDisposed() &&
         !source.metadata?.orbitalJoint
       ) {
+        const bank = viewBank(source);
+        const bankIndex = bank ? registerBank(bank) : -1;
         const stop = maskParent(source);
         for (
           let node: TransformNode | null = source;
           node && node !== stop;
           node = node.parent as TransformNode | null
         ) {
-          if (transformSet.has(node)) break;
+          const existing = transformByNode.get(node);
+          if (existing) {
+            if (existing.bankIndex !== bankIndex) existing.bankIndex = -1;
+            break;
+          }
           transformSet.add(node);
-          transformList.push({
+          const entry: TransformState = {
             node,
             parent: node.parent,
+            bankIndex,
             px: Number.NaN,
             py: Number.NaN,
             pz: Number.NaN,
@@ -699,16 +760,23 @@ export function createShipGlowOccluders(
             qz: Number.NaN,
             qw: Number.NaN,
             hasQ: false,
-          });
+          };
+          transformByNode.set(node, entry);
+          transformList.push(entry);
         }
       }
     }
   }
-  function moved() {
+  let steadyFrame = 0;
+  function moved(full = true) {
     let changed = false,
       reparented = false;
+    const stride = steadyFrame & 7;
     for (let i = 0; i < transformList.length; i++) {
+      if (!full && (i & 7) !== stride) continue;
       const s = transformList[i];
+      if (!full && s.bankIndex >= 0 && !bankStates[s.bankIndex].enabled)
+        continue;
       const node = s.node;
       if (node.isDisposed()) continue;
       const q = node.rotationQuaternion;
@@ -1014,15 +1082,23 @@ export function createShipGlowOccluders(
     lastParentOk = cached;
     return cached;
   }
-  function visibleForBakeFast(m: AbstractMesh): boolean {
+  function visibleForBakeFast(
+    m: AbstractMesh,
+    parent: TransformNode | null,
+    previous?: SourceState,
+  ): boolean {
     if (!m.isVisible && !hiddenByRoom.has(m)) return false;
-    if (m.isEnabled(false))
-      return parentOkForBake(m.parent as TransformNode | null);
-    return !!(
-      parked &&
-      detail?.sources.has(m) &&
-      parentOkForBake(m.parent as TransformNode | null)
-    );
+    if (m.isEnabled(false)) {
+      if (
+        previous &&
+        previous.bankIndex >= 0 &&
+        parent === previous.parent &&
+        bankStates[previous.bankIndex].node.parent === root
+      )
+        return true;
+      return parentOkForBake(parent);
+    }
+    return !!(parked && detail?.sources.has(m) && parentOkForBake(parent));
   }
   function update(full = true) {
     // The mask is consumed only by this layer. Keep dirty state until it
@@ -1035,54 +1111,138 @@ export function createShipGlowOccluders(
       parked = !!detail?.active;
       lastMask = -Infinity;
     }
+    steadyFrame = (steadyFrame + 1) & 0x7fffffff;
+    let bankToggled = false;
+    for (let i = 0; i < bankStates.length; i++) {
+      const b = bankStates[i];
+      const en = !b.node.isDisposed() && b.node.isEnabled(false);
+      if (en !== b.enabled) {
+        b.enabled = en;
+        bankToggled = true;
+      }
+    }
+    if (bankToggled) full = true;
+    // Check shared material state once per unique active material instead of
+    // once per mesh on steady frames (#766). Any material mutation forces full.
+    if (!full) {
+      let matChanged = false;
+      for (let i = 0; i < matChecks.length; i++) {
+        const mc = matChecks[i];
+        if (mc.bankIndex >= 0 && !bankStates[mc.bankIndex].enabled) continue;
+        const m = mc.mat;
+        const cull = m.backFaceCulling;
+        const cullBack = m.cullBackFaces;
+        const depth = m.depthFunction;
+        const ddw = m.disableDepthWrite;
+        const alpha = m.alpha;
+        if (
+          mc.cull !== cull ||
+          mc.cullBack !== cullBack ||
+          mc.depth !== depth ||
+          mc.disableDepthWrite !== ddw ||
+          mc.alpha !== alpha
+        ) {
+          mc.cull = cull;
+          mc.cullBack = cullBack;
+          mc.depth = depth;
+          mc.disableDepthWrite = ddw;
+          mc.alpha = alpha;
+          matChanged = true;
+        }
+      }
+      if (matChanged) full = true;
+    }
     if (parentEnabledCache.size > 0) parentEnabledCache.clear();
     lastParent = null;
     lastParentOk = true;
     turn = turn + 1 < sources.length ? turn + 1 : 0;
+    const auditStride = steadyFrame & 7;
     for (let at = 0; at < sources.length; at++) {
+      const previous = stateList[at];
+      // Parked authored-template banks are not rendered; bankStates catches the
+      // exact frame a bank switches back on and promotes that frame to `full`.
+      if (
+        !full &&
+        at !== turn &&
+        previous &&
+        previous.bankIndex >= 0 &&
+        !bankStates[previous.bankIndex].enabled
+      ) {
+        continue;
+      }
       const source = sources[at];
       const disposedMesh = source.isDisposed();
-      const enabled = !disposedMesh && visibleForBakeFast(source);
-      const previous = stateList[at];
+      const parent = disposedMesh
+        ? null
+        : (source.parent as TransformNode | null);
+      const enabled =
+        !disposedMesh && visibleForBakeFast(source, parent, previous);
       if (!full && at !== turn && previous && !enabled && !previous.enabled) {
+        continue;
+      }
+      // On steady frames, check visibility/enabled/disposed/parent every frame,
+      // and audit rarely-mutated static attributes (material/geometry/visibility/
+      // shadows/renderingGroup) on a 1/8 round-robin stride (#766).
+      if (
+        !full &&
+        at !== turn &&
+        previous &&
+        previous.enabled === enabled &&
+        previous.parent === parent &&
+        previous.bankIndex >= 0 &&
+        previous.eligible &&
+        (at & 7) !== auditStride
+      ) {
         continue;
       }
       const isMesh = previous ? previous.isMesh : source instanceof Mesh;
       const geometry = isMesh ? (source as Mesh).geometry : null;
-      const indices = disposedMesh
-        ? 0
-        : geometry
-          ? geometry.getTotalIndices()
-          : source.getTotalIndices();
       const mat = source.material;
-      // Steady-state fast path: skip expensive eligible() / rangesOf() scans when
-      // nothing on the mesh or material changed, still running a full check on `turn`
-      // each frame and on any explicit update() call (#766).
+      // Steady-state fast path: skip expensive eligible() / rangesOf() scans,
+      // redundant Material ES getters (checked once per unique material above),
+      // and getTotalIndices() on geometries already hooked by onGeometryUpdated.
       if (
         !full &&
         at !== turn &&
         previous &&
         previous.enabled === enabled &&
         previous.material === mat &&
-        previous.parent === source.parent &&
+        previous.parent === parent &&
         previous.geometry === geometry &&
-        previous.indices === indices &&
         previous.visibility === source.visibility &&
         previous.receives === source.receiveShadows &&
         previous.group === source.renderingGroupId &&
-        previous.cull === mat?.backFaceCulling &&
-        previous.cullBack === mat?.cullBackFaces &&
-        previous.depth === mat?.depthFunction &&
-        previous.disableDepthWrite === mat?.disableDepthWrite &&
-        previous.alpha === mat?.alpha
+        (!mat || matCheckMap.has(mat))
       ) {
-        continue;
+        if (
+          previous.eligible &&
+          geometry !== null &&
+          geometryCallbacks.has(geometry)
+        ) {
+          continue;
+        }
+        const indices = disposedMesh
+          ? 0
+          : geometry
+            ? geometry.getTotalIndices()
+            : source.getTotalIndices();
+        if (previous.indices === indices) {
+          continue;
+        }
       }
+      const indices = disposedMesh
+        ? 0
+        : geometry
+          ? geometry.getTotalIndices()
+          : source.getTotalIndices();
       const ranges = enabled
         ? rangesOf(source, previous?.placements, full || at === turn)
         : undefined;
       const canMerge = !!ranges && eligible(source, ranges);
       const placements = canMerge ? ranges : undefined;
+      const bank = viewBank(source);
+      const bankIndex = bank ? registerBank(bank) : -1;
+      trackMaterial(mat, bankIndex);
       if (
         !previous ||
         previous.eligible !== canMerge ||
@@ -1133,9 +1293,10 @@ export function createShipGlowOccluders(
         visibility: source.visibility,
         parent: source.parent,
         receives: source.receiveShadows,
+        bankIndex,
       };
     }
-    if (moved()) dirty = true;
+    if (moved(full)) dirty = true;
     if (dirty) {
       rebuild();
       lastMask = -Infinity;
@@ -1175,6 +1336,10 @@ export function createShipGlowOccluders(
       for (const source of sources) layer.addIncludedOnlyMesh(source as Mesh);
       stateList.length = next.length;
       stateList.fill(undefined);
+      bankStates.length = 0;
+      bankIndexByNode.clear();
+      matChecks.length = 0;
+      matCheckMap.clear();
       transformList.length = 0;
       transformSet.clear();
       dirty = true;

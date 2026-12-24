@@ -143,6 +143,8 @@ if __name__ == '__main__':
     previous = {row['id']: row for row in json.loads(INDEX.read_text())}
     for row in results:
         old = previous.get(row['id'], {})
+        if 'flightSystems' in old:
+            row['flightSystems'] = old['flightSystems']
         if 'tracker' in old and old['sourceHash'] == row['sourceHash']:
             row['tracker'] = old['tracker']
         if 'layers' in old and old['sourceHash'] == row['sourceHash']:
