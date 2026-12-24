@@ -794,6 +794,9 @@
   "/assets/crew/wardrobe/r001/icons/uniform-security.png?revision=r001": [
     11, 4, 85, 92
   ],
+  "/assets/ship-components/icons-r001/airlock.exterior.md.webp?v=02e1a918": [
+    74, 8, 178, 160
+  ],
   "/assets/ship-components/icons-r001/armor-plate.heavy.sm.webp?v=ea992a58": [
     40, 12, 216, 243
   ],
@@ -827,6 +830,12 @@
   "/assets/ship-components/icons-r001/capacitor.sm.webp?v=d9ff1c30": [
     6, 59, 122, 197
   ],
+  "/assets/ship-components/icons-r001/computer-core.sm.webp?v=9988070f": [
+    6, 42, 122, 214
+  ],
+  "/assets/ship-components/icons-r001/console.navigation.sm.webp?v=725ecd61": [
+    6, 29, 122, 227
+  ],
   "/assets/ship-components/icons-r001/coolant-pump.md.webp?v=aca92e81": [
     13, 12, 179, 244
   ],
@@ -844,6 +853,9 @@
   ],
   "/assets/ship-components/icons-r001/cover.thrusters.webp?v=8071b21b": [
     61, 8, 194, 162
+  ],
+  "/assets/ship-components/icons-r001/crew-bunk.sm.webp?v=c9c1fbc1": [
+    6, 60, 122, 196
   ],
   "/assets/ship-components/icons-r001/flak-cannon.md.webp?v=a08ab900": [
     10, 56, 200, 196
@@ -880,6 +892,9 @@
   ],
   "/assets/ship-components/icons-r001/laser-cannon.sm.webp?v=1379f444": [
     28, 12, 228, 244
+  ],
+  "/assets/ship-components/icons-r001/life-support.sm.webp?v=a57e7177": [
+    40, 12, 152, 244
   ],
   "/assets/ship-components/icons-r001/magazine.ballistic.md.webp?v=9e75c102": [
     10, 23, 200, 229
@@ -931,6 +946,9 @@
   ],
   "/assets/ship-components/icons-r001/resonance-drive.aurelian.sm.webp?v=70ebe723": [
     26, 10, 229, 194
+  ],
+  "/assets/ship-components/icons-r001/sensor-dish.sm.webp?v=6b42bdab": [
+    6, 51, 122, 205
   ],
   "/assets/ship-components/icons-r001/shield-emitter.md.webp?v=0d12f060": [
     6, 52, 122, 204
