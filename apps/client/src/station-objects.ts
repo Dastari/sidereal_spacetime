@@ -5,6 +5,7 @@ import { nameText } from "@sidereal/canvas-ui/kit";
  * server sends to everybody who stands there. What is inside a thing, who used
  * it and how a place is guarded is not known here.
  */
+import { cameraEyes } from "@sidereal/sim/station-cameras";
 import type { ObjectDetailsState } from "@sidereal/canvas-ui";
 import { machineName } from "@sidereal/canvas-ui/machines";
 import {
@@ -77,6 +78,7 @@ export interface StationObjectsInput {
   lifts: Iterable<StationLiftRow>;
   sections: Iterable<Omit<StationSectionState, "level"> & { level: string }>;
   lines: Iterable<FactoryLineRow>;
+  brokenCameras?: ReadonlySet<string>;
 }
 type Stat = ObjectDetailsState["stats"][number];
 
@@ -299,6 +301,18 @@ export function stationObjectDetails(
           ],
         },
       );
+    }
+    case "camera": {
+      const eye = cameraEyes(station).get(id);
+      if (!eye) return undefined;
+      return details(stationThingText("camera", "security"), [eye.x, eye.y], {
+        room: eye.room,
+        status: input.brokenCameras?.has(id)
+          ? "Out of order"
+          : power().room(eye.room).level === "emergency"
+            ? "No power"
+            : undefined,
+      });
     }
     case "drone": {
       const drone = [...input.drones].find((d) => d.id === id);

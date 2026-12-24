@@ -223,6 +223,15 @@ import {
   type TipOffer,
 } from "./object-tip";
 import { groundTips, shipTips, spaceTips } from "./ship-tips";
+import { stationThingText } from "@sidereal/content/station-things";
+import {
+  beamForScene,
+  beamOf,
+  letGo,
+  pilesInSpace,
+  pullIn,
+  salvageTips,
+} from "./salvage";
 import { stationTips } from "./station-tips";
 import type { BodyPose } from "@sidereal/sim/object-actions";
 import { shipSeatPose } from "@sidereal/sim/prefab-seats";
@@ -322,6 +331,7 @@ import {
 } from "@sidereal/canvas-ui";
 /** Shooter feedback labels for structure hits (components use their catalogue name). */
 const IMPACT_LABELS: Record<string, string> = {
+  camera: "Security camera",
   character: "Crewmate",
   wall: "Wall",
   glass: "Glass",
@@ -1816,6 +1826,9 @@ export default function App({
           lifts: c.db.visibleStationLifts.iter(),
           sections: c.db.visibleStationSections.iter(),
           lines: factoryLines ?? [],
+          brokenCameras: new Set(
+            [...c.db.visibleBrokenCameras.iter()].map((row) => row.cameraId),
+          ),
         })
       : undefined;
   const storageSelection = storageOf(selectedObject);
@@ -2671,23 +2684,33 @@ export default function App({
       return (
         evaView &&
         evaShipPose && {
-          near: spaceTips({
-            ship: evaShipPose,
-            button: evaAction,
-            hull: evaAction?.hull && {
-              ...evaAction.hull,
-              ...(evaAction.shipId === evaShipPose.id && { pose: evaShipPose }),
-            },
-            hatch: stationAirlock?.at && {
-              id: stationAirlock.hatchId,
-              stationId: stationAirlock.stationId,
-              name: "Airlock",
-              label: stationAirlock.label,
-              refusal: stationAirlock.refusal,
-              x: stationAirlock.at[0],
-              y: stationAirlock.at[1],
-            },
-          }),
+          near: [
+            ...spaceTips({
+              ship: evaShipPose,
+              button: evaAction,
+              hull: evaAction?.hull && {
+                ...evaAction.hull,
+                ...(evaAction.shipId === evaShipPose.id && {
+                  pose: evaShipPose,
+                }),
+              },
+              hatch: stationAirlock?.at && {
+                id: stationAirlock.hatchId,
+                stationId: stationAirlock.stationId,
+                name: "Airlock",
+                label: stationAirlock.label,
+                refusal: stationAirlock.refusal,
+                x: stationAirlock.at[0],
+                y: stationAirlock.at[1],
+              },
+            }),
+            ...salvageTips({
+              ship: evaShipPose,
+              body: evaBody,
+              piles: pilesInSpace(c.db),
+              held: beamOf(c.db)?.targetId,
+            }),
+          ],
           object: () => undefined,
           actor: { pose: "space", dead },
           at: { x: evaView.localX, y: evaView.localY },
@@ -3501,7 +3524,21 @@ export default function App({
   };
   /** What the tooltip shows, beside its object as the picture has it now. */
   const objectTip = () => {
-    const tip = readTip();
+    const tip = readTip(),
+      // A camera on the wall offers nothing: only its name, while the pointer
+      // is on it.
+      eye =
+        (!tip || tip.by === "near") && pointerAsks()
+          ? view.current?.cameraPointed()
+          : undefined;
+    if (eye)
+      return {
+        name: stationThingText("camera", "security")!.name,
+        rows: [],
+        brief: false,
+        named: true,
+        anchor: view.current?.objectOnScreen(eye).object,
+      };
     if (!tip) return undefined;
     const { object, rows, by } = tip,
       { uiState, evaPhase } = live.current,
@@ -3551,6 +3588,10 @@ export default function App({
       case "container":
         lookAtFactory(current);
         return void gui.current?.openContainer(command.id);
+      case "beam":
+        return void perform(() =>
+          command.pile ? pullIn(current, command.pile) : letGo(current),
+        );
       case "fixture":
         return openFixture(command.action);
       case "door":
@@ -4857,14 +4898,18 @@ export default function App({
           : undefined,
       evaTethers:
         ready && c && actor?.connected && evaShipPose
-          ? evaTethersForScene(
-              evaShipPose,
-              sharedAdmission?.systemId ?? evaBody?.systemId,
-              c.db.visibleEvaTetherLinks.iter(),
-              c.db.ownEvaTetherLinks.iter(),
-              c.db.visibleShipMotion.iter(),
-            )
+          ? [
+              ...evaTethersForScene(
+                evaShipPose,
+                sharedAdmission?.systemId ?? evaBody?.systemId,
+                c.db.visibleEvaTetherLinks.iter(),
+                c.db.ownEvaTetherLinks.iter(),
+                c.db.visibleShipMotion.iter(),
+              ),
+              ...(evaBody ? beamForScene(evaShipPose, c.db) : []),
+            ]
           : [],
+      salvagePiles: ready && c && actor?.connected ? pilesInSpace(c.db) : [],
       evaBodies:
         ready && c && actor?.connected && evaShipPose
           ? evaBodiesForScene(

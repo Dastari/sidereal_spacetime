@@ -446,6 +446,7 @@ import VisibleStationShopsRow from "./visible_station_shops_table";
 import VisibleStationsRow from "./visible_stations_table";
 import VisibleTractorBeamLinksRow from "./visible_tractor_beam_links_table";
 import VisibleTransitGatesRow from "./visible_transit_gates_table";
+import VisibleWatchingCamerasRow from "./visible_watching_cameras_table";
 
 /** Type-only namespace exports for generated type groups. */
 
@@ -1746,6 +1747,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleTransitGatesRow),
+  visibleWatchingCameras: __table({
+    name: 'visible_watching_cameras',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleWatchingCamerasRow),
 });
 
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */
