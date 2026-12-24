@@ -76,10 +76,7 @@ import * as crewPresentation from "./crew-presentation";
 import * as rosterEquipment from "./roster-equipment";
 import * as passengers from "./construction-passenger-authority";
 import { commitFlightCharacter } from "./construction-flight-dirty";
-import {
-  setConstructionEnginePower as setEnginePower,
-  setConstructionComputerPower as setComputerPower,
-} from "./construction-device-power";
+import { setConstructionEnginePower as setEnginePower } from "./construction-device-power";
 import "./prefab-ship-spawners";
 import {
   shipPolicy,
@@ -130,8 +127,6 @@ import {
   constructionCargoPlacement,
   constructionCargoOperation,
 } from "./construction-cargo-grid-tables";
-import { installCargoHandlingFixture as installCarrierFixture } from "./construction-cargo-fixture";
-import { moveCargoCarriers } from "./construction-cargo-carriers";
 import {
   ownCargoCarriers as readCargoCarriers,
   ownCargoGrids as readCargoGrids,
@@ -194,10 +189,7 @@ import {
   constructionPassengerVisit,
   constructionPassengerReceipt,
 } from "./construction-passenger-tables";
-import {
-  changeFlightFittingDisposition,
-  consumeFlightDamage,
-} from "./construction-flight-availability";
+import { consumeFlightDamage } from "./construction-flight-availability";
 import {
   enterConstructionPilotAuthority,
   canConsumeConstructionPilot,
@@ -470,7 +462,7 @@ import {
   shipPowerState,
 } from "./ship-power-tables";
 import { pilotLayoutReceipt } from "./pilot-layout-tables";
-import { PILOT_LAYOUT, constrainLabDeck } from "@sidereal/content/pilot-layout";
+import { constrainLabDeck } from "@sidereal/content/pilot-layout";
 import {
   interactionObject,
   couchSeat,
@@ -520,10 +512,7 @@ import {
   stationConveyorReceipt,
   stationConveyorBinding,
   stationConveyorParcelItem,
-  stationConveyorLaneProjection,
-  stationConveyorParcelProjection,
 } from "./station-conveyor-tables";
-import * as stationConveyor from "./station-conveyor";
 import {
   OPERATOR_IDENTITY_ENV_KEY,
   isShipOperator,
@@ -2014,7 +2003,6 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     );
     runningDark.stepRunningDark(ctx, shipDocked);
     shipPower.stepShipPower(ctx);
-    stationConveyor.stepStationConveyorLanesTick(ctx);
     // The canonical contact island advances once for all admitted ships/bodies,
     // never inside the legacy per-owner loop below.
     const physics = stepSharedWorld(ctx, undefined, {
@@ -2635,11 +2623,7 @@ export const visibleShipLogic = db.view(
   auth.gameView(shipLogic.visibleShipLogic),
 );
 
-/** EVA (milestone 1 reducers kept for compatibility; milestone 2 same-plane model): see eva.ts. */
-export const evaCycleAirlock = db.reducer(
-  { shipId: t.string(), airlockId: t.string() },
-  auth.gameAction(eva.cycleAirlock, true),
-);
+/** EVA: see eva.ts. */
 export const evaToggleMaglock = db.reducer((ctx) => {
   auth.requireGame(ctx);
   eva.toggleMaglock(ctx);
@@ -3062,10 +3046,6 @@ export const setShipDefense = db.reducer(
   { shipId: t.string(), enabled: t.bool() },
   auth.gameAction(alive(shipMountActivations.setShipDefense), true),
 );
-export const activateShipMount = db.reducer(
-  { shipId: t.string(), mountId: t.string(), operationId: t.string() },
-  auth.gameAction(alive(shipMountActivations.activateShipMount), true),
-);
 export const setShipFireMode = db.reducer(
   {
     shipId: t.string(),
@@ -3095,16 +3075,6 @@ export const launchShipMissile = db.reducer(
     localHeading: t.f64(),
   },
   auth.gameAction(alive(shipMountActivations.launchShipMissile), true),
-);
-export const fireLockedMissile = db.reducer(
-  {
-    shipId: t.string(),
-    mountId: t.string(),
-    targetShipId: t.string(),
-    variant: t.string(),
-    operationId: t.string(),
-  },
-  auth.gameAction(alive(shipMountActivations.fireLockedMissile), true),
 );
 export const fireShipMountAt = db.reducer(
   {
@@ -3823,49 +3793,6 @@ export const ownCargoGrids = db.view(
   t.array(cargoGridProjection),
   auth.gameView(readCargoGrids),
 );
-export const installCargoHandlingFixture = db.reducer(
-  {
-    instanceId: t.string(),
-    expectedInstanceRevision: t.u64(),
-    operationId: t.string(),
-  },
-  auth.gameAction((ctx, args) => {
-    combatDamage.requireAlive(ctx);
-    installCarrierFixture(ctx, args);
-  }, true),
-);
-export const moveCargoCarrier = db.reducer(
-  {
-    gridId: t.string(),
-    expectedGridRevision: t.u64(),
-    operationId: t.string(),
-    containerId: t.string(),
-    expectedPlacementRevision: t.u64(),
-    expectedInventoryRevision: t.u64(),
-    originX: t.i32(),
-    originY: t.i32(),
-    originZ: t.i32(),
-    quarterTurns: t.u8(),
-  },
-  auth.gameAction((ctx, args) => {
-    combatDamage.requireAlive(ctx);
-    moveCargoCarriers(ctx, {
-      gridId: args.gridId,
-      expectedGridRevision: args.expectedGridRevision,
-      operationId: args.operationId,
-      edits: [
-        {
-          kind: "move",
-          containerId: args.containerId,
-          expectedPlacementRevision: args.expectedPlacementRevision,
-          expectedInventoryRevision: args.expectedInventoryRevision,
-          origin: [args.originX, args.originY, args.originZ],
-          quarterTurns: args.quarterTurns,
-        },
-      ],
-    });
-  }, true),
-);
 
 /** Operator ship reducers resolve ship catalogues: load registry-composed ones first (X-3b). */
 const withComponentSnapshots =
@@ -4053,29 +3980,6 @@ export const setConstructionEnginePower = db.reducer(
   },
   alive(setEnginePower),
 );
-export const setConstructionComputerPower = db.reducer(
-  {
-    shipId: t.string(),
-    computerPlacedObjectId: t.string(),
-    connected: t.bool(),
-    expectedRevision: t.u64(),
-    operationId: t.string(),
-  },
-  alive(setComputerPower),
-);
-
-export const changeShipFlightFitting = db.reducer(
-  {
-    shipId: t.string(),
-    fittingId: t.string(),
-    action: t.string(),
-    expectedRevision: t.u64(),
-    expectedFittingRevision: t.u64(),
-    operationId: t.string(),
-  },
-  alive((ctx, args) => changeFlightFittingDisposition(ctx, args)),
-);
-
 export const ownAuthoredFlightPhysics = db.view(
   { name: "own_authored_flight_physics", public: true },
   t.array(authoredFlightPhysicsProjection),
@@ -4395,106 +4299,6 @@ export const lootSalvageItem = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(salvage.lootSalvageItem), true),
-);
-
-export const ownStationConveyorLanes = db.view(
-  { name: "own_station_conveyor_lanes", public: true },
-  t.array(stationConveyorLaneProjection),
-  auth.gameView(stationConveyor.ownStationConveyorLanes),
-);
-export const ownStationConveyorParcels = db.view(
-  { name: "own_station_conveyor_parcels", public: true },
-  t.array(stationConveyorParcelProjection),
-  auth.gameView(stationConveyor.ownStationConveyorParcels),
-);
-export const installStationConveyorLane = db.reducer(
-  {
-    operationId: t.string(),
-    instanceId: t.string(),
-    deckId: t.string(),
-    laneId: t.string(),
-    freightBays: t.u32(),
-    speedMps: t.f64(),
-    maxQueue: t.u32(),
-    autoUnload: t.bool(),
-    accessX: t.f64(),
-    accessY: t.f64(),
-    accessZ: t.f64(),
-  },
-  operatorOrGameAction(stationConveyor.installStationConveyorLane, true),
-);
-export const bindStationConveyorContainers = db.reducer(
-  {
-    operationId: t.string(),
-    laneKey: t.string(),
-    sourceContainerId: t.string(),
-    destinationContainerId: t.string(),
-    expectedRevision: t.u64(),
-  },
-  operatorOrGameAction(stationConveyor.bindStationConveyorContainers, true),
-);
-export const enqueueInventoryConveyorParcel = db.reducer(
-  {
-    operationId: t.string(),
-    laneKey: t.string(),
-    sourceContainerId: t.string(),
-    itemId: t.string(),
-    expectedRevision: t.u64(),
-    expectedContainerRevision: t.u64(),
-    expectedItemRevision: t.u64(),
-  },
-  auth.gameAction(alive(stationConveyor.enqueueInventoryConveyorParcel), true),
-);
-export const enqueueStationConveyorParcel = db.reducer(
-  {
-    operationId: t.string(),
-    laneKey: t.string(),
-    parcelId: t.string(),
-    definitionId: t.string(),
-    expectedRevision: t.u64(),
-  },
-  stationConveyor.enqueueStationConveyorParcel,
-);
-export const setStationConveyorControl = db.reducer(
-  {
-    operationId: t.string(),
-    laneKey: t.string(),
-    enabled: t.bool(),
-    powered: t.bool(),
-    obstructed: t.bool(),
-    hasObstruction: t.bool(),
-    obstructionM: t.f64(),
-    downstreamFull: t.bool(),
-    segmentsJson: t.string(),
-    expectedRevision: t.u64(),
-  },
-  operatorOrGameAction(stationConveyor.setStationConveyorControl, true),
-);
-export const stepStationConveyorTick = db.reducer(
-  {
-    operationId: t.string(),
-    laneKey: t.string(),
-    dtS: t.f64(),
-    expectedRevision: t.u64(),
-  },
-  stationConveyor.stepStationConveyorTick,
-);
-export const unloadStationConveyorParcel = db.reducer(
-  {
-    operationId: t.string(),
-    laneKey: t.string(),
-    expectedRevision: t.u64(),
-  },
-  auth.gameAction(alive(stationConveyor.unloadStationConveyorParcel), true),
-);
-export const removeStationConveyorParcel = db.reducer(
-  {
-    operationId: t.string(),
-    laneKey: t.string(),
-    parcelId: t.string(),
-    expectedRevision: t.u64(),
-  },
-  auth.gameAction(alive(stationConveyor.removeStationConveyorParcel), true),
 );
 
 // Plan stations (#490).
@@ -5031,102 +4835,6 @@ export const operatorGrantCurrency = db.reducer(
 export const setStationShopOpen = db.reducer(
   { stationId: t.string(), shopId: t.string(), open: t.bool() },
   stationShops.setStationShopOpen,
-);
-
-export const hostStationInstance = db.reducer(
-  {
-    operationId: t.string(),
-    stationId: t.string(),
-    constructionInstanceId: t.string(),
-    systemId: t.string(),
-    templateId: t.string(),
-    templateRevision: t.string(),
-    name: t.string(),
-    factionId: t.string(),
-    x: t.f64(),
-    y: t.f64(),
-    dockingRadiusM: t.f64(),
-    maxRootsPerQuery: t.u32(),
-    starterRespawn: t.bool(),
-  },
-  stationHosting.hostStationInstance,
-);
-export const admitStationVisitor = db.reducer(
-  {
-    operationId: t.string(),
-    stationId: t.string(),
-    admittedVia: t.string(),
-  },
-  auth.gameAction(alive(stationHosting.admitStationVisitor), true),
-);
-export const leaveStationVisitor = db.reducer(
-  {
-    operationId: t.string(),
-    expectedRevision: t.u64(),
-  },
-  auth.gameAction(alive(stationHosting.leaveStationVisitor), true),
-);
-export const configureStationRoomPolicy = db.reducer(
-  {
-    operationId: t.string(),
-    stationId: t.string(),
-    roomId: t.string(),
-    accessPolicy: t.string(),
-    lesseeCharacterId: t.string(),
-    expectedRevision: t.u64(),
-  },
-  stationHosting.configureStationRoomPolicy,
-);
-export const configureStationContainerPolicy = db.reducer(
-  {
-    operationId: t.string(),
-    stationId: t.string(),
-    containerId: t.string(),
-    roomId: t.string(),
-    transferPolicy: t.string(),
-    unitPriceCredits: t.u64(),
-    lesseeCharacterId: t.string(),
-    expectedRevision: t.u64(),
-  },
-  stationHosting.configureStationContainerPolicy,
-);
-export const grantStationCredits = db.reducer(
-  {
-    operationId: t.string(),
-    characterId: t.string(),
-    amountCredits: t.u64(),
-    expectedRevision: t.u64(),
-  },
-  stationHosting.grantStationCredits,
-);
-export const purchaseStationItem = db.reducer(
-  {
-    operationId: t.string(),
-    stationId: t.string(),
-    sourceContainerId: t.string(),
-    itemId: t.string(),
-    destinationContainerId: t.string(),
-    x: t.i32(),
-    y: t.i32(),
-    rotated: t.bool(),
-    expectedItemRevision: t.u64(),
-    expectedSourceRevision: t.u64(),
-    expectedDestinationRevision: t.u64(),
-    expectedCharacterRevision: t.u64(),
-    expectedPolicyRevision: t.u64(),
-    expectedWalletRevision: t.u64(),
-  },
-  auth.gameAction(alive(stationHosting.purchaseStationItem), true),
-);
-export const restockStationContainer = db.reducer(
-  {
-    operationId: t.string(),
-    stationId: t.string(),
-    containerId: t.string(),
-    definitionIdsJson: t.string(),
-    expectedContainerRevision: t.u64(),
-  },
-  stationHosting.restockStationContainer,
 );
 
 export const visibleTransitGates = db.view(

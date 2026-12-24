@@ -248,8 +248,7 @@ export function PrefabLibrary({
             <small>
               {G.blueprintSizeClasses[sizeClass].label}: up to{" "}
               {G.blueprintSizeClasses[sizeClass].maxCells.join(" x ")} m,{" "}
-              {G.blueprintSizeClasses[sizeClass].maxMount} mounts,{" "}
-              {G.blueprintSizeClasses[sizeClass].maxMounts} hardpoints.
+              {G.blueprintSizeClasses[sizeClass].maxMount} mounts.
             </small>
           </fieldset>
           <fieldset className="pf-field">

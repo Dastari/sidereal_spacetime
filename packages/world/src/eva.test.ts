@@ -52,14 +52,12 @@ import {
   prefabEvaModel,
   shipToWorld,
   worldToShip,
-  pointVelocity,
 } from "@sidereal/sim/eva";
 import { RESPAWN_MICROS } from "@sidereal/sim/combat-damage";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import { stationAirlocks } from "@sidereal/sim/station-airlock";
 import { berthFrame } from "@sidereal/sim/station-docking";
 import {
-  cycleAirlock,
   emergencyReturn,
   operatorRecoverStrandedEva,
   evaModelFor,
@@ -1376,17 +1374,6 @@ describe("ships without ship logic never strand anyone (live report 2026-09-29)"
       tryStepOut(ctx, ctx.db.character.id.find("cap"), { dx: 1, dy: 0 }),
     ).toBe(false);
   });
-
-  it("the compatibility reducer cannot teleport through an unactuated closed hatch", () => {
-    logicLess();
-    carriedOver(plusN(lock.hatch, lock.normal, 1.5));
-    const before = ctx.db.evaBody.characterId.find("cap");
-    expect(() =>
-      cycleAirlock(ctx, { shipId: "wren", airlockId: lock.id }),
-    ).toThrow("Open the door and move through it");
-    expect(ctx.db.evaBody.characterId.find("cap")).toEqual(before);
-    expect(ctx.db.constructionLocation.characterId.find("cap")).toBeUndefined();
-  });
 });
 
 describe("legacy rows and removed milestone-1 actions", () => {
@@ -1406,10 +1393,7 @@ describe("legacy rows and removed milestone-1 actions", () => {
       100,
     );
   });
-  it("the teleport cycle and the hull maglock are gone; stale cycle rows are cleared", () => {
-    expect(() =>
-      cycleAirlock(ctx, { shipId: "wren", airlockId: lock.id }),
-    ).toThrow("Open the door");
+  it("the hull maglock is gone; stale cycle rows are cleared", () => {
     goOutside();
     expect(() => toggleMaglock(ctx)).toThrow("inside a ship");
     ctx.db.evaAirlockCycle.insert({

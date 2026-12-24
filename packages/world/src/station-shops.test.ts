@@ -510,7 +510,6 @@ describe("station shops", () => {
     expect(visibleStationShops(f.ctx).map((s) => s.shopId)).toEqual([
       "noodle-bar",
       "freight",
-      "kiosk-7",
     ]);
     expect(() => f.buy("weapons", "rifle", 1, 720)).toThrow(/counter/);
     at("guns", [92, 88.5]);
