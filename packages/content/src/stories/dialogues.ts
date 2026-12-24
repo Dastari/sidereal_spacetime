@@ -40,6 +40,101 @@ interface News {
   key: string;
   text: string;
 }
+/** What somebody says around one quest of theirs. */
+interface QuestTalk {
+  quest: string;
+  /** They speak of it on their own, one time. */
+  news?: string;
+  /** How the player asks for it. */
+  ask: string;
+  offer: string;
+  accept: string;
+  /** Said to somebody who has it now. */
+  started: string;
+  /** Said to somebody who comes back with everything. */
+  back: string;
+  report: string;
+  thanks: string;
+}
+const asksFor = ({ quest, ask }: QuestTalk): Choice => ({
+  id: quest,
+  kind: "quest",
+  text: ask,
+  when: { is: "quest", quest, state: "free" },
+  go: `${quest}-offer`,
+});
+const reports = ({ quest, report }: QuestTalk): Choice => ({
+  id: `${quest}-back`,
+  kind: "quest",
+  text: report,
+  hint: "reward",
+  when: { is: "quest", quest, state: "ready" },
+  go: `${quest}-back`,
+});
+const questNodes = (
+  q: QuestTalk,
+  goods: Choice,
+  ask: readonly Choice[],
+): Record<string, DialogueNode> => ({
+  ...(q.news && {
+    [`${q.quest}-news`]: {
+      text: q.news,
+      do: [{ do: "remember", key: `${q.quest}-news` }],
+      choices: [goods, asksFor(q), ...ask, bye()],
+    },
+  }),
+  [`${q.quest}-offer`]: {
+    text: q.offer,
+    quest: q.quest,
+    choices: [
+      goods,
+      {
+        id: "accept",
+        kind: "quest",
+        text: q.accept,
+        do: [
+          { do: "start-quest", quest: q.quest },
+          // The next time they come back is news again.
+          { do: "forget", key: `${q.quest}-back` },
+        ],
+        go: `${q.quest}-started`,
+      },
+      { id: "later", kind: "say", text: "Not now.", go: "again" },
+    ],
+  },
+  [`${q.quest}-started`]: {
+    mood: "friendly",
+    text: q.started,
+    choices: [goods, bye("On my way.")],
+  },
+  [`${q.quest}-back`]: {
+    mood: "friendly",
+    text: q.back,
+    do: [{ do: "remember", key: `${q.quest}-back` }],
+    choices: [
+      goods,
+      {
+        id: "report",
+        kind: "quest",
+        text: q.report,
+        hint: "reward",
+        do: [{ do: "finish-quest", quest: q.quest }],
+        go: `${q.quest}-thanks`,
+      },
+      { id: "later", kind: "say", text: "In a moment.", go: "again" },
+    ],
+  },
+  [`${q.quest}-thanks`]: {
+    mood: "friendly",
+    text: q.thanks,
+    choices: [
+      goods,
+      { id: "more", kind: "say", text: "Anything else?", go: "again" },
+      bye("Any time."),
+    ],
+  },
+});
+
 /** Somebody behind a counter: who they are, what they know about the station, and their goods. */
 function keeper(p: {
   name: string;
@@ -49,11 +144,15 @@ function keeper(p: {
   work: string;
   tip: string;
   goods?: string;
+  quests?: readonly QuestTalk[];
   /** Their first words are worth hearing before the goods. */
   greets?: boolean;
   news?: readonly News[];
 }): Dialogue {
-  const news = p.news ?? [];
+  const news = p.news ?? [],
+    quests = p.quests ?? [],
+    wants = quests.flatMap((q) => [asksFor(q), reports(q)]),
+    goods = shop(p.goods);
   const ask: Choice[] = [
     { id: "work", kind: "ask", text: "How is business?", go: "work" },
     {
@@ -75,8 +174,32 @@ function keeper(p: {
         when: { all: [{ is: "wanted" }, unheard("told-wanted", 30)] },
         go: "wanted",
       },
+      ...quests.map(({ quest }) => ({
+        when: {
+          all: [
+            { is: "quest", quest, state: "ready" },
+            unheard(`${quest}-back`),
+          ],
+        } as const,
+        go: `${quest}-back`,
+      })),
       ...(p.greets ? [{ when: unheard("met"), go: "hello" }] : []),
       ...news.map(({ key }) => ({ when: unheard(key), go: key })),
+      ...quests.flatMap(({ quest, news }) =>
+        news
+          ? [
+              {
+                when: {
+                  all: [
+                    { is: "quest", quest, state: "free" },
+                    unheard(`${quest}-news`),
+                  ],
+                } as const,
+                go: `${quest}-news`,
+              },
+            ]
+          : [],
+      ),
       { when: heard("met"), go: "again", quiet: true },
       { go: "hello", quiet: true },
     ],
@@ -85,12 +208,12 @@ function keeper(p: {
         mood: "friendly",
         text: p.hello,
         do: [{ do: "remember", key: "met" }],
-        choices: [shop(p.goods), ...ask, bye()],
+        choices: [goods, ...wants, ...ask, bye()],
       },
       again: {
         text: p.again,
         do: [{ do: "remember", key: "met" }],
-        choices: [shop(p.goods), ...ask, bye()],
+        choices: [goods, ...wants, ...ask, bye()],
       },
       ...Object.fromEntries(
         news.map(({ key, text }): [string, DialogueNode] => [
@@ -101,31 +224,32 @@ function keeper(p: {
               { do: "remember", key },
               { do: "remember", key: "met" },
             ],
-            choices: [shop(p.goods), ...ask, bye("Good to know.")],
+            choices: [goods, ...ask, bye("Good to know.")],
           },
         ]),
       ),
+      ...Object.assign({}, ...quests.map((q) => questNodes(q, goods, ask))),
       work: {
         mood: "amused",
         text: p.work,
-        choices: [shop(p.goods), ask[1]!, bye("Good luck with that.")],
+        choices: [goods, ask[1]!, bye("Good luck with that.")],
       },
       tip: {
         mood: "friendly",
         text: p.tip,
-        choices: [shop(p.goods), ask[0]!, bye("Thanks. I will have a look.")],
+        choices: [goods, ask[0]!, bye("Thanks. I will have a look.")],
       },
       armed: {
         mood: "alarmed",
         text: "Whoa. Point that somewhere else, please. Then we can deal.",
         do: [{ do: "remember", key: "told-armed" }],
-        choices: [shop(p.goods), bye("Sorry.")],
+        choices: [goods, bye("Sorry.")],
       },
       wanted: {
         mood: "worried",
         text: "The {faction:security} is looking for you. Sort that out in {place:keystone.security} first. I want no trouble at my counter.",
         do: [{ do: "remember", key: "told-wanted" }],
-        choices: [shop(p.goods), bye("Fine.")],
+        choices: [goods, bye("Fine.")],
       },
     },
   };
@@ -142,28 +266,56 @@ function quartermaster(): Dialogue {
     work: "We always need somebody who flies round the station and looks awake. It pays in credits, and in Chits.",
     tip: "When I want peace, I go to {place:keystone.library}. When I want noise, {place:keystone.zenith}.",
     goods: "Show me the board and the stores.",
+    quests: [
+      {
+        quest: "patrol-federation",
+        ask: "Do you have a patrol for me?",
+        offer:
+          "Always. Four points around the station, and slow down at each of them. People sleep better when they see our lights.",
+        accept: "I will fly it.",
+        started:
+          "Good. The first point is on your map as soon as you undock. Come back here for your pay.",
+        back: "I saw your lights go round, {player}. All four points. That is what people need to see.",
+        report: "Patrol done.",
+        thanks:
+          "Here is your pay. The Chits are good at this counter, and nowhere else. That is the trick of them.",
+      },
+      {
+        quest: "locker-stock",
+        news: "Good that you come, {player}. The locker is two medkits short, and I do not like how it looks at me.",
+        ask: "Is there anything else to do?",
+        offer:
+          "There is a locker behind me without a single {item:medkit}. The last patrol emptied it. Two would do, and I do not ask where they come from.",
+        accept: "I will bring you two.",
+        started:
+          "You find some at {person:keystone.kiosk-2|the wharf supplies}, if you have none to spare. Hurry, before somebody trips.",
+        back: "Is that a medkit in your pack, or are you just glad to see me?",
+        report: "Two medkits. Here you are.",
+        thanks:
+          "Now the locker looks like a locker. Take this, and stay in one piece.",
+      },
+    ],
     greets: true,
   });
-  const again = base.nodes.again!,
-    [goods, ...rest] = again.choices;
+  const again = base.nodes.again!;
   return {
     ...base,
     nodes: {
       ...base.nodes,
       again: {
         ...again,
-        choices: [
-          goods!,
-          {
-            id: "locker",
-            kind: "ask",
-            text: "What about that good locker?",
-            when: { is: "standing", faction: "federation", atLeast: 100 },
-            locked: "Earn 100 Orion Crest Chits first",
-            go: "locker",
-          },
-          ...rest,
-        ],
+        choices: again.choices.map((choice) =>
+          choice.id === "work"
+            ? {
+                id: "locker",
+                kind: "ask",
+                text: "What about that good locker?",
+                when: { is: "standing", faction: "federation", atLeast: 100 },
+                locked: "Earn 100 Orion Crest Chits first",
+                go: "locker",
+              }
+            : choice,
+        ),
       },
       locker: {
         mood: "friendly",
@@ -183,6 +335,30 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     again: "{player}, back again. What do you need?",
     work: "Ships come, ships go, and everybody forgets something. I sell the something.",
     tip: "Start at {place:keystone.atrium}. Every way crosses there. And take the lift up to {place:keystone.view} when somebody fights in the arena. It costs nothing to watch.",
+  }),
+  "general-keystone": keeper({
+    name: "General goods on Keystone",
+    people: ["keystone.general"],
+    hello:
+      "We have not talked before, {player}. If you are looking for the way, so is everybody. If you are looking for a rope, we will be friends.",
+    again: "{player}. What do you need?",
+    work: "Bad. People buy a map in their head and nothing in a bag.",
+    tip: "The {place:keystone.atrium}. Go there. Everybody else does, and they leave me alone while they are at it.",
+    greets: true,
+    quests: [
+      {
+        quest: "find-your-feet",
+        ask: "Can you show me round?",
+        offer:
+          "No. I have a shop. But I pay you to do it yourself, if it means that I never have to draw that map again.",
+        accept: "All right, I will look round.",
+        started:
+          "Start at the {place:keystone.atrium}. Follow the signs on the walls. That is what they are for.",
+        back: "You found your way back. That is more than most of them do.",
+        report: "I have seen it all.",
+        thanks: "Here. The next one who asks me for the way, I send to you.",
+      },
+    ],
   }),
   "food-keystone": keeper({
     name: "Food and drinks on Keystone",

@@ -107,6 +107,8 @@ beforeEach(() => {
       by_station: "stationId",
     }),
     characterCurrency: table("id"),
+    characterQuest: table("id", { by_character: "characterId" }),
+    factionStance: table("key"),
   });
   for (const n of [1, 2]) {
     w.add(n, [0, 0]);
@@ -123,7 +125,7 @@ describe("the authored dialogues", () => {
     for (const { id } of npcsOf("keystone"))
       expect(dialogueOf(w.ctx, id), id).toBeDefined();
     expect(dialogueOf(w.ctx, NPC)!.id).toBe("quartermaster-keystone");
-    expect(dialogueOf(w.ctx, "keystone.general")!.id).toBe("counter-keystone");
+    expect(dialogueOf(w.ctx, "keystone.general")!.id).toBe("general-keystone");
   });
 });
 describe("goods and talk", () => {
@@ -178,14 +180,17 @@ describe("a talk", () => {
     start();
     const view = talk();
     expect(view.choices.map((c: any) => c.n)).toEqual([1, 2, 3, 4, 5]);
-    expect(view.choices[1].locked).toBe("Earn 100 Orion Crest Chits first");
+    const locked = view.choices.filter((c: any) => c.locked);
+    expect(locked.map((c: any) => c.locked)).toEqual([
+      "Earn 100 Orion Crest Chits first",
+    ]);
     const sent = JSON.stringify(view, (_, v) =>
       typeof v === "bigint" ? `${v}` : v,
     );
     for (const secret of ["locker", "atLeast", "ref", "again", "standing"])
       expect(sent).not.toContain(`"${secret}`);
     // A forged press on it does nothing.
-    chooseDialogue(w.as(1), { serial: view.serial, choice: 2 });
+    chooseDialogue(w.as(1), { serial: view.serial, choice: locked[0].n });
     expect(talk().text).toBe(view.text);
     expect(() =>
       chooseDialogue(w.as(1), { serial: talk().serial, choice: 9 }),

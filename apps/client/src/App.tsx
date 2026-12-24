@@ -234,6 +234,7 @@ import {
   stationWayTo,
 } from "./station-map-service";
 import { reactionWarning } from "./reactions";
+import { createQuests } from "./quests";
 import { talkOfPanel } from "./npc-talk";
 import { createTalk } from "./talk";
 import {
@@ -637,6 +638,19 @@ export default function App({
     }),
   );
   useEffect(() => () => talk.dispose(), [talk]);
+  const [quests] = useState(() =>
+    createQuests({
+      connection: () => connection.current,
+      spot: () => stationSpot.current,
+      guide(room) {
+        const spot = stationSpot.current;
+        if (spot) setStationWayLit(stationWayTo(spot, room));
+      },
+      failed: (reason) => setError(cargoFailure(reason)),
+      changed: () => gui.current?.invalidate(),
+    }),
+  );
+  const questLogOpen = useRef(false);
   useEffect(
     () => (shopOfPanel(servicePanel) ? () => talk.goodsClosed() : undefined),
     [talk, servicePanel],
@@ -855,6 +869,12 @@ export default function App({
           });
         case "wallet":
           return openWalletService(connection, closeServicePanel);
+        case "quests":
+          questLogOpen.current = true;
+          return {
+            display: quests.open(closeServicePanel),
+            dispose: () => (questLogOpen.current = false),
+          };
         case "station-map":
           return openStationMap({
             spot: () => stationSpot.current,
@@ -899,6 +919,7 @@ export default function App({
           "contraband",
           "law",
           "wallet",
+          "quests",
         ].includes(servicePanel) || !!shopOfPanel(servicePanel),
     };
     invalidate();
@@ -1980,6 +2001,7 @@ export default function App({
           ? [{ id: "cargo", label: "Cargo manager" }]
           : []),
         ...(ready ? shopsInReach(c) : []),
+        ...(ready ? [{ id: "quests", label: "Quests" }] : []),
         ...(ready && c && hasWallet(c)
           ? [{ id: "wallet", label: "Wallet" }]
           : []),
@@ -4067,6 +4089,7 @@ export default function App({
                   bodyCompass: (space) => view.current?.bodyCompass(space),
                   groundItems: () => view.current?.groundItemLabels() ?? [],
                   noticed: () => view.current?.noticed(),
+                  quests: () => quests.read(),
                   speech: () => view.current?.speech() ?? [],
                   faces: () => view.current?.faces() ?? [],
                   warning: () =>
@@ -5396,6 +5419,11 @@ export default function App({
         if (!e.repeat) toggleVesselView();
         return;
       }
+      if (e.code === "KeyJ" && !e.repeat && questLogOpen.current) {
+        e.preventDefault();
+        closeServicePanel();
+        return;
+      }
       if (
         (servicePanelOpen.current && (!movement || seated)) ||
         entryBlocked.current ||
@@ -5454,6 +5482,11 @@ export default function App({
         e.preventDefault();
         if (!stopField()) requestField(true);
         send();
+        return;
+      }
+      if (e.code === "KeyJ" && !e.repeat) {
+        e.preventDefault();
+        openServicePanel("quests");
         return;
       }
       if (e.code === "KeyX" && !e.repeat && live.current.cruiseRelation) {

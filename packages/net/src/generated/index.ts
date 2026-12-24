@@ -34,6 +34,7 @@ import {
 } from "spacetimedb";
 
 // Import all reducer arg schemas
+import AbandonQuestReducer from "./abandon_quest_reducer";
 import AcceptDockedBoardingRequestReducer from "./accept_docked_boarding_request_reducer";
 import AcceptIdentityLinkReducer from "./accept_identity_link_reducer";
 import AcceptShipDockReducer from "./accept_ship_dock_reducer";
@@ -348,6 +349,7 @@ import OwnNativeAirlocksRow from "./own_native_airlocks_table";
 import OwnPassengerGrantsRow from "./own_passenger_grants_table";
 import OwnPassengerVisitRow from "./own_passenger_visit_table";
 import OwnProgressRow from "./own_progress_table";
+import OwnQuestsRow from "./own_quests_table";
 import OwnReachableCargoContainersRow from "./own_reachable_cargo_containers_table";
 import OwnReachableCargoItemsRow from "./own_reachable_cargo_items_table";
 import OwnReachableCargoSlotPoliciesRow from "./own_reachable_cargo_slot_policies_table";
@@ -1005,6 +1007,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnProgressRow),
+  ownQuests: __table({
+    name: 'own_quests',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnQuestsRow),
   ownReachableCargoContainers: __table({
     name: 'own_reachable_cargo_containers',
     indexes: [
@@ -1751,6 +1760,7 @@ const tablesSchema = __schema({
 
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */
 const reducersSchema = __reducers(
+  __reducerSchema("abandon_quest", AbandonQuestReducer),
   __reducerSchema("accept_docked_boarding_request", AcceptDockedBoardingRequestReducer),
   __reducerSchema("accept_identity_link", AcceptIdentityLinkReducer),
   __reducerSchema("accept_ship_dock", AcceptShipDockReducer),

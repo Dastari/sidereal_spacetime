@@ -30,8 +30,9 @@ import { reachNow } from "../seat-reach";
 import { stationPlaceOf } from "../station-visit";
 import { watchCaseOf } from "../station-watch";
 import { runAction } from "./actions";
-import { dialogueOf, pinnedDialogue, writeTrace } from "./definitions";
+import { dialogueOf, pinned, runningQuest, writeTrace } from "./definitions";
 import { factsOf, type Context } from "./facts";
+import { questEvent, questOfferOf } from "./quests";
 
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 type TalkRow = NonNullable<
@@ -94,6 +95,7 @@ function shown(
     choiceIds: offered.map(({ choice }) => choice.id),
     // Only where one of these answers would open it too.
     shop: shop && offered.some((o) => !o.locked && opensShop(o.choice)),
+    offer: (node.quest && runningQuest(ctx, node.quest)?.ref) || "",
   };
 }
 
@@ -111,6 +113,8 @@ export function startTalk(ctx: Context, { npcId }: { npcId: string }) {
     throw new SenderError("Nobody talks to you now");
   const one = dialogueOf(ctx, npcId);
   if (!one) throw new SenderError(SILENT);
+  // First, so that a quest which only asked for this talk can be handed in within it.
+  questEvent(ctx, own.id, { kind: "talk", person: npcId });
   const who = { characterId: own.id, owner: own.owner, stationId, npcId },
     facts = talkFacts(ctx, who),
     opening = openingOf(one.rule, facts);
@@ -152,7 +156,7 @@ export function chooseDialogue(
     row = ctx.db.activeDialogue.characterId.find(own.id);
   // The second press of a quick double click, or an answer that came late: nothing to say about it.
   if (!row || row.serial !== serial) return;
-  const dialogue = pinnedDialogue(ctx, row.ref),
+  const dialogue = pinned(ctx, "dialogue", row.ref),
     node = dialogue?.nodes[row.node];
   if (!dialogue || !node || stopReason(ctx, row)) return endOf(ctx, own.id);
   const id = row.choiceIds[n - 1],
@@ -233,6 +237,7 @@ export function ownDialogue(ctx: ReadContext) {
           mood: row.mood,
           choices: row.choices,
           shop: row.shop,
+          offer: questOfferOf(ctx, row.offer),
         },
       ]
     : [];

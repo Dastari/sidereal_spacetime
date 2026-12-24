@@ -1,0 +1,167 @@
+/**
+ * Quests (#879): what a person asks for, step by step, and what it pays. The server counts the
+ * steps from things that really happened. A quest is offered, accepted and handed in within a talk.
+ */
+import type { EditorNote } from "./behaviour";
+import { explain, holds, type Answer, type Facts } from "./evaluate";
+import type { Condition } from "./vocabulary";
+
+export type QuestStep = {
+  readonly id: string;
+  readonly text: string;
+  /** Not named in the offer. The player reads it when they get there. */
+  readonly hidden?: boolean;
+  readonly editor?: EditorNote;
+} & (
+  | { readonly kind: "visit"; readonly place: string }
+  | { readonly kind: "talk"; readonly person: string }
+  | { readonly kind: "buy"; readonly item: string; readonly count: number }
+  /** The last step: they are handed over with the report. */
+  | { readonly kind: "bring"; readonly item: string; readonly count: number }
+);
+export const QUEST_STEPS = ["visit", "talk", "buy", "bring"] as const;
+
+export interface QuestReward {
+  readonly credits?: number;
+  readonly chits?: { readonly faction: string; readonly amount: number };
+  readonly experience?: number;
+  readonly items?: readonly { readonly item: string; readonly count: number }[];
+}
+interface QuestBase {
+  readonly name: string;
+  readonly about?: string;
+  readonly off?: boolean;
+  /** Text with links. */
+  readonly summary: string;
+  /** Gives it, and takes the report. */
+  readonly giver: string;
+  readonly level: number;
+}
+export interface StepQuest extends QuestBase {
+  /** Besides the level. */
+  readonly when?: Condition;
+  /** Again after this long. Without it, once for each character. */
+  readonly repeatMinutes?: number;
+  readonly steps: readonly QuestStep[];
+  readonly reward: QuestReward;
+}
+/** A job of a counter as a quest: its steps, its wait and its pay are the job's own. */
+export interface JobQuest extends QuestBase {
+  readonly job: string;
+}
+export type Quest = StepQuest | JobQuest;
+export const isJobQuest = (quest: Quest): quest is JobQuest => "job" in quest;
+
+/**
+ * `locked`: not for this player yet. `free`: can be taken. `active`: steps are left. `ready`: only
+ * the report is left. `waiting`: can be taken again later. `done`: never again.
+ */
+export const QUEST_STATES = [
+  "locked",
+  "free",
+  "active",
+  "ready",
+  "waiting",
+  "done",
+] as const;
+export type QuestState = (typeof QUEST_STATES)[number];
+
+/** What the server keeps of one quest of one player. */
+export interface QuestProgress {
+  readonly open: boolean;
+  readonly step: number;
+  /** Of the current step, where it counts something. */
+  readonly have: number;
+  readonly finished: number;
+  readonly finishedMs: number;
+}
+/** Steps that something in the world completes. Things to bring are looked at when it is handed in. */
+export const countedSteps = (quest: StepQuest) =>
+  quest.steps.filter(({ kind }) => kind !== "bring");
+export const broughtStep = (quest: StepQuest) =>
+  quest.steps.find((step) => step.kind === "bring");
+/** Of one that was taken. */
+export function openQuestState(
+  quest: StepQuest,
+  { step }: Pick<QuestProgress, "step">,
+  itemCount: Facts["itemCount"],
+): "active" | "ready" {
+  if (step < countedSteps(quest).length) return "active";
+  const brings = broughtStep(quest);
+  return !brings || itemCount(brings.item) >= brings.count ? "ready" : "active";
+}
+export function questState(
+  quest: StepQuest,
+  progress: QuestProgress | undefined,
+  facts: Facts,
+  nowMs: number,
+): QuestState {
+  if (progress?.open) return openQuestState(quest, progress, facts.itemCount);
+  if (progress?.finished) {
+    if (!quest.repeatMinutes) return "done";
+    if (nowMs < progress.finishedMs + quest.repeatMinutes * 60_000)
+      return "waiting";
+  }
+  return facts.level() >= quest.level && holds(quest.when, facts)
+    ? "free"
+    : "locked";
+}
+/** Something happened that a step may wait for. */
+export type QuestEvent =
+  | { readonly kind: "visit"; readonly place: string }
+  | { readonly kind: "talk"; readonly person: string }
+  | { readonly kind: "buy"; readonly item: string; readonly count: number };
+/** The progress after it, or undefined when the current step waits for something else. */
+export function questStep(
+  quest: StepQuest,
+  progress: Pick<QuestProgress, "step" | "have">,
+  event: QuestEvent,
+): { step: number; have: number } | undefined {
+  const step = countedSteps(quest)[progress.step];
+  if (step?.kind !== event.kind) return undefined;
+  if (step.kind === "buy") {
+    const bought = event as Extract<QuestEvent, { kind: "buy" }>;
+    if (step.item !== bought.item) return undefined;
+    const have = progress.have + bought.count;
+    return have < step.count
+      ? { step: progress.step, have }
+      : { step: progress.step + 1, have: 0 };
+  }
+  const reached =
+    step.kind === "visit"
+      ? event.kind === "visit" && event.place === step.place
+      : step.kind === "talk" &&
+        event.kind === "talk" &&
+        event.person === step.person;
+  return reached ? { step: progress.step + 1, have: 0 } : undefined;
+}
+
+/** Why it can be taken, or not. */
+export function explainQuest(
+  quest: StepQuest,
+  progress: QuestProgress | undefined,
+  facts: Facts,
+  nowMs: number,
+): Answer {
+  const state = questState(quest, progress, facts, nowMs),
+    level = facts.level();
+  return {
+    ok: state === "free" || state === "ready",
+    why: `${quest.name}: ${state}`,
+    parts: [
+      {
+        ok: level >= quest.level,
+        why: `Level is ${level}, needs ${quest.level}`,
+      },
+      explain(quest.when, facts),
+      ...(progress?.open
+        ? [
+            {
+              ok: state === "ready",
+              why: `Step ${progress.step + 1} of ${quest.steps.length}, counted ${progress.have}`,
+            },
+          ]
+        : []),
+    ],
+  };
+}

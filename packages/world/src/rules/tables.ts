@@ -109,6 +109,30 @@ export const ruleTrace = table(
     text: t.string(),
   },
 );
+const reward = t.object("QuestRewardRow", {
+  credits: t.u32(),
+  /** Faction and number, or "" and 0. */
+  chitsOf: t.string(),
+  chits: t.u32(),
+  experience: t.u32(),
+  items: t.array(
+    t.object("QuestItemRow", { item: t.string(), count: t.u32() }),
+  ),
+});
+const quest = {
+  questId: t.string(),
+  name: t.string(),
+  summary: t.string(),
+  giver: t.string(),
+  level: t.u32(),
+  reward,
+};
+export const questOffer = t.object("QuestOfferRow", {
+  ...quest,
+  steps: t.array(t.string()),
+  /** 0: once. */
+  repeatMinutes: t.u32(),
+});
 /** One talk of one player. It ends with the row. */
 export const activeDialogue = table(
   {
@@ -137,6 +161,8 @@ export const activeDialogue = table(
     choiceIds: t.array(t.string()),
     /** The goods of this person are in front now, and this node waits behind them. */
     shop: t.bool(),
+    /** The exact quest that is shown in this node, or "". */
+    offer: t.string().default(""),
   },
 );
 export const ownDialogueProjection = t.row("OwnDialogueRow", {
@@ -147,6 +173,79 @@ export const ownDialogueProjection = t.row("OwnDialogueRow", {
   mood: t.string(),
   choices: t.array(talkChoice),
   shop: t.bool(),
+  offer: t.option(questOffer),
+});
+/** A quest that a player has or had. Jobs of a counter are not here: `character_job` keeps them. */
+export const characterQuest = table(
+  {
+    name: "character_quest",
+    public: false,
+    indexes: [
+      {
+        accessor: "by_character",
+        algorithm: "btree",
+        columns: ["characterId"],
+      },
+      { accessor: "by_waits", algorithm: "btree", columns: ["waits"] },
+    ],
+  },
+  {
+    /** `<questId>|<characterId>` */
+    id: t.string().primaryKey(),
+    questId: t.string(),
+    characterId: t.string(),
+    /** The exact quest it began with. */
+    ref: t.string(),
+    open: t.bool(),
+    step: t.u32(),
+    /** Counted of the current step. */
+    have: t.u32(),
+    /** What the current step waits for: visit, talk, buy, report, or "" when it is not open. */
+    waits: t.string(),
+    startedMs: t.f64(),
+    /** How often it was paid, and when last. */
+    finished: t.u32(),
+    finishedMs: t.f64(),
+  },
+);
+/** One row for each gift of a talk, for good. The pay of a quest needs none: `character_quest` counts it. */
+export const ruleReceipt = table(
+  {
+    name: "rule_receipt",
+    public: false,
+    indexes: [
+      {
+        accessor: "by_character",
+        algorithm: "btree",
+        columns: ["characterId"],
+      },
+    ],
+  },
+  {
+    /** `<personId>|<characterId>|<name of the gift>` */
+    id: t.string().primaryKey(),
+    characterId: t.string(),
+    /** What was given, in words. */
+    text: t.string(),
+    atMicros: t.u64(),
+  },
+);
+const step = t.object("QuestStepRow", {
+  text: t.string(),
+  done: t.bool(),
+  have: t.u32(),
+  /** 0 when it counts nothing. */
+  of: t.u32(),
+});
+export const ownQuestProjection = t.row("OwnQuest", {
+  ...quest,
+  questId: t.string().primaryKey(),
+  /** active | ready */
+  state: t.string(),
+  /** Up to the one the player is at. */
+  steps: t.array(step),
+  /** `place:<id>` or `person:<id>` of the current step, or "". */
+  leadsTo: t.string(),
 });
 export const ownReactionProjection = t.row("OwnReaction", {
   id: t.string().primaryKey(),

@@ -37,7 +37,7 @@ import {
   INTERACTION_KIND,
   LOOT_TABLE_KIND,
 } from "./content-definition-x3";
-import { BEHAVIOUR_KIND, DIALOGUE_KIND } from "./rule-definitions";
+import { BEHAVIOUR_KIND, DIALOGUE_KIND, QUEST_KIND } from "./rule-definitions";
 
 /** Every Tier D kind from the roadmap. A kind exists when it has a registered validator. */
 export const DEFINITION_KINDS = [
@@ -519,14 +519,7 @@ export const DEFINITION_KIND_SPECS: Readonly<
     "ST-12",
     "Economy (S9)",
   ),
-  quest: planned(
-    "quest",
-    "Quests",
-    "Objectives, prerequisites, rewards.",
-    "S10-1",
-    "ST-8",
-    "Quests (S10)",
-  ),
+  quest: QUEST_KIND,
   dialogue: DIALOGUE_KIND,
   npc_profile: planned(
     "npc_profile",

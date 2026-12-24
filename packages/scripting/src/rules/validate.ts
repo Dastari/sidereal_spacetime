@@ -7,6 +7,7 @@ import {
   TALK_END,
   type Dialogue,
 } from "./dialogue";
+import { QUEST_STEPS, type Quest } from "./quest";
 import { parseText, type LinkKind } from "./text";
 import {
   ACTIONS,
@@ -24,7 +25,7 @@ export interface RuleIssue {
 }
 /** Does an id exist? The caller knows the catalogues; this package knows only the words. */
 export type KnowsId = (
-  kind: LinkKind | "currency" | "room",
+  kind: LinkKind | "currency" | "room" | "job",
   id: string,
 ) => boolean;
 
@@ -66,6 +67,8 @@ export class RuleCheck {
           const kind = part.kind === "money" ? "currency" : part.kind;
           if (!this.knows(kind, part.id))
             this.add(path, `Unknown ${kind} ${part.id}`);
+          else if (kind === "quest" && !part.label)
+            this.add(path, `Give the link to quest ${part.id} a name`);
         }
     } catch (e) {
       this.add(path, (e as Error).message);
@@ -307,7 +310,13 @@ export function dialogueIssues(v: unknown, knows: KnowsId): RuleIssue[] {
       check.add(path, "Not a node");
       continue;
     }
-    check.only(node, ["text", "mood", "do", "choices", "editor"], path);
+    check.only(
+      node,
+      ["text", "mood", "quest", "do", "choices", "editor"],
+      path,
+    );
+    if (node.quest !== undefined && !knows("quest", node.quest as string))
+      check.add(`${path}.quest`, "Unknown quest");
     check.line(node.text, `${path}.text`);
     check.oneOf(node.mood, MOODS, `${path}.mood`, true);
     check.actions(node.do, `${path}.do`, "request");
@@ -370,3 +379,106 @@ export const asDialogue = (v: unknown) => v as Dialogue;
 /** Only after `behaviourIssues` found nothing. */
 export const asBehaviour = (v: unknown) => v as Behaviour;
 export type { BehaviourRule };
+
+export function questIssues(v: unknown, knows: KnowsId): RuleIssue[] {
+  const check = new RuleCheck(knows);
+  if (!isRow(v)) return [{ path: "", message: "Not a quest" }];
+  const job = v.job !== undefined;
+  check.only(
+    v,
+    [
+      "name",
+      "about",
+      "off",
+      "summary",
+      "giver",
+      "level",
+      // A job has its own wait, steps and pay.
+      ...(job ? ["job"] : ["when", "repeatMinutes", "steps", "reward"]),
+    ],
+    "",
+  );
+  check.text(v.name, "name", 60);
+  if (v.about !== undefined) check.text(v.about, "about", 400);
+  if (v.off !== undefined && typeof v.off !== "boolean")
+    check.add("off", "Yes or no");
+  check.line(v.summary, "summary");
+  const known = (kind: Parameters<KnowsId>[0], id: unknown, at: string) => {
+    if (typeof id !== "string" || !knows(kind, id) || id.endsWith("*"))
+      check.add(at, `Unknown ${kind}`);
+  };
+  known("person", v.giver, "giver");
+  check.number(v.level, "level", 1, 100);
+  if (job) {
+    known("job", v.job, "job");
+    if (v.level !== 1) check.add("level", "A job is open to everybody: 1");
+    return check.issues;
+  }
+  check.condition(v.when, "when");
+  if (v.repeatMinutes !== undefined)
+    check.number(v.repeatMinutes, "repeatMinutes", 5, 43_200);
+  const ids = new Set<unknown>();
+  check.list(v.steps, "steps", 1, RULE_LIMITS.steps, (s, at, i, all) => {
+    if (!isRow(s)) return check.add(at, "Not a step");
+    const counts = s.kind === "buy" || s.kind === "bring",
+      target =
+        s.kind === "visit" ? "place" : s.kind === "talk" ? "person" : "item";
+    check.only(
+      s,
+      [
+        "id",
+        "kind",
+        "text",
+        "hidden",
+        "editor",
+        target,
+        ...(counts ? ["count"] : []),
+      ],
+      at,
+    );
+    if (check.name(s.id, `${at}.id`) && ids.has(s.id))
+      check.add(`${at}.id`, "Another step has this id");
+    ids.add(s.id);
+    check.oneOf(s.kind, QUEST_STEPS, `${at}.kind`);
+    check.text(s.text, `${at}.text`, RULE_LIMITS.choiceLength);
+    if (s.hidden !== undefined && typeof s.hidden !== "boolean")
+      check.add(`${at}.hidden`, "Yes or no");
+    check.editor(s.editor, `${at}.editor`);
+    known(target, s[target], `${at}.${target}`);
+    if (counts) check.number(s.count, `${at}.count`, 1, 99);
+    if (s.kind === "bring" && i !== all.length - 1)
+      check.add(`${at}.kind`, "Things are handed over last");
+  });
+  const { reward } = v;
+  if (!isRow(reward)) check.add("reward", "What it pays");
+  else {
+    check.only(reward, ["credits", "chits", "experience", "items"], "reward");
+    if (!Object.keys(reward).length) check.add("reward", "What it pays");
+    if (reward.credits !== undefined)
+      check.number(reward.credits, "reward.credits", 1, 100_000);
+    if (reward.experience !== undefined)
+      check.number(reward.experience, "reward.experience", 1, 5_000);
+    if (reward.chits !== undefined) {
+      const chits = isRow(reward.chits) ? reward.chits : {};
+      check.only(chits, ["faction", "amount"], "reward.chits");
+      known("currency", `chits:${chits.faction}`, "reward.chits.faction");
+      check.number(chits.amount, "reward.chits.amount", 1, 500);
+    }
+    if (reward.items !== undefined)
+      check.list(
+        reward.items,
+        "reward.items",
+        1,
+        RULE_LIMITS.rewardItems,
+        (one, at) => {
+          if (!isRow(one)) return check.add(at, "Not an item");
+          check.only(one, ["item", "count"], at);
+          known("item", one.item, `${at}.item`);
+          check.number(one.count, `${at}.count`, 1, 99);
+        },
+      );
+  }
+  return check.issues;
+}
+/** Call it only with something that has no issues. */
+export const asQuest = (v: object) => v as Quest;

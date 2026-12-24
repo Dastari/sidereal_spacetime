@@ -61,6 +61,8 @@ export interface DialogueChoice {
 export interface DialogueNode {
   readonly text: string;
   readonly mood?: Mood;
+  /** A quest that is shown here, with its steps and its reward. */
+  readonly quest?: string;
   /** Done each time the talk comes here. */
   readonly do?: readonly Action[];
   readonly choices: readonly DialogueChoice[];

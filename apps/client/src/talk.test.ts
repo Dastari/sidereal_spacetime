@@ -1,7 +1,8 @@
 import { npcPlaces } from "@sidereal/sim/npc-places";
 import { hostedStation } from "@sidereal/sim/station-structure";
 import { beforeEach, expect, it, vi } from "vitest";
-import { createTalk, talkParts, type TalkHost } from "./talk";
+import { createTalk, type TalkHost } from "./talk";
+import { talkParts } from "./talk-text";
 
 const NPC = "keystone.orion-quartermaster";
 const station = { stationId: "s", planId: "keystone", planRevision: 1 };

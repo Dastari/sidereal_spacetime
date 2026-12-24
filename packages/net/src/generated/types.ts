@@ -41,6 +41,7 @@ export const ActiveDialogue = __t.object("ActiveDialogue", {
   },
   choiceIds: __t.array(__t.string()),
   shop: __t.bool(),
+  offer: __t.string(),
 });
 export type ActiveDialogue = __Infer<typeof ActiveDialogue>;
 
@@ -406,6 +407,21 @@ export const CharacterProgress = __t.object("CharacterProgress", {
   gainMicros: __t.u64(),
 });
 export type CharacterProgress = __Infer<typeof CharacterProgress>;
+
+export const CharacterQuest = __t.object("CharacterQuest", {
+  id: __t.string(),
+  questId: __t.string(),
+  characterId: __t.string(),
+  ref: __t.string(),
+  open: __t.bool(),
+  step: __t.u32(),
+  have: __t.u32(),
+  waits: __t.string(),
+  startedMs: __t.f64(),
+  finished: __t.u32(),
+  finishedMs: __t.f64(),
+});
+export type CharacterQuest = __Infer<typeof CharacterQuest>;
 
 export const CharacterSelectionReceipt = __t.object("CharacterSelectionReceipt", {
   key: __t.string(),
@@ -2646,6 +2662,9 @@ export const OwnDialogueRow = __t.object("OwnDialogueRow", {
     return __t.array(TalkChoiceRow);
   },
   shop: __t.bool(),
+  get offer() {
+    return __t.option(QuestOfferRow);
+  },
 });
 export type OwnDialogueRow = __Infer<typeof OwnDialogueRow>;
 
@@ -2810,6 +2829,26 @@ export const OwnProgressRow = __t.object("OwnProgressRow", {
   gainAmount: __t.u32(),
 });
 export type OwnProgressRow = __Infer<typeof OwnProgressRow>;
+
+export const OwnQuest = __t.object("OwnQuest", {
+  questId: __t.string(),
+  name: __t.string(),
+  summary: __t.string(),
+  giver: __t.string(),
+  level: __t.u32(),
+  get reward() {
+    return QuestRewardRow;
+  },
+  state: __t.string(),
+  get steps() {
+    return __t.array(QuestStepRow);
+  },
+  leadsTo: __t.string(),
+});
+export type OwnQuest = __Infer<typeof OwnQuest>;
+
+export const OwnQuests = __t.object("OwnQuests", {});
+export type OwnQuests = __Infer<typeof OwnQuests>;
 
 export const OwnReachableCargoContainers = __t.object("OwnReachableCargoContainers", {});
 export type OwnReachableCargoContainers = __Infer<typeof OwnReachableCargoContainers>;
@@ -3208,6 +3247,45 @@ export type PublishedItemDefinition = __Infer<typeof PublishedItemDefinition>;
 export const PublishedItemDefinitions = __t.object("PublishedItemDefinitions", {});
 export type PublishedItemDefinitions = __Infer<typeof PublishedItemDefinitions>;
 
+export const QuestItemRow = __t.object("QuestItemRow", {
+  item: __t.string(),
+  count: __t.u32(),
+});
+export type QuestItemRow = __Infer<typeof QuestItemRow>;
+
+export const QuestOfferRow = __t.object("QuestOfferRow", {
+  questId: __t.string(),
+  name: __t.string(),
+  summary: __t.string(),
+  giver: __t.string(),
+  level: __t.u32(),
+  get reward() {
+    return QuestRewardRow;
+  },
+  steps: __t.array(__t.string()),
+  repeatMinutes: __t.u32(),
+});
+export type QuestOfferRow = __Infer<typeof QuestOfferRow>;
+
+export const QuestRewardRow = __t.object("QuestRewardRow", {
+  credits: __t.u32(),
+  chitsOf: __t.string(),
+  chits: __t.u32(),
+  experience: __t.u32(),
+  get items() {
+    return __t.array(QuestItemRow);
+  },
+});
+export type QuestRewardRow = __Infer<typeof QuestRewardRow>;
+
+export const QuestStepRow = __t.object("QuestStepRow", {
+  text: __t.string(),
+  done: __t.bool(),
+  have: __t.u32(),
+  of: __t.u32(),
+});
+export type QuestStepRow = __Infer<typeof QuestStepRow>;
+
 export const ReachableStationContainerPolicies = __t.object("ReachableStationContainerPolicies", {});
 export type ReachableStationContainerPolicies = __Infer<typeof ReachableStationContainerPolicies>;
 
@@ -3251,6 +3329,14 @@ export const RuleHealth = __t.object("RuleHealth", {
   atMicros: __t.u64(),
 });
 export type RuleHealth = __Infer<typeof RuleHealth>;
+
+export const RuleReceipt = __t.object("RuleReceipt", {
+  id: __t.string(),
+  characterId: __t.string(),
+  text: __t.string(),
+  atMicros: __t.u64(),
+});
+export type RuleReceipt = __Infer<typeof RuleReceipt>;
 
 export const RuleState = __t.object("RuleState", {
   id: __t.string(),

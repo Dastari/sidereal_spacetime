@@ -11,6 +11,7 @@ import {
 } from "spacetimedb";
 import {
   TalkChoiceRow,
+  QuestOfferRow,
 } from "./types";
 
 
@@ -24,4 +25,7 @@ export default __t.row({
     return __t.array(TalkChoiceRow);
   },
   shop: __t.bool(),
+  get offer() {
+    return __t.option(QuestOfferRow);
+  },
 });

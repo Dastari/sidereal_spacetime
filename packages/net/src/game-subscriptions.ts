@@ -103,6 +103,7 @@ export const GAME_VIEW_KEYS = [
   "ownStationNotices",
   "ownReactions",
   "ownDialogue",
+  "ownQuests",
   "visibleBrokenCameras",
   "visibleFactoryLines",
   "arenaBoard",
