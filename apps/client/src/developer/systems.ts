@@ -158,6 +158,11 @@ const middle = (values: readonly number[], otherwise: number) =>
     ? [...values].sort((a, b) => a - b)[values.length >> 1]!
     : otherwise;
 
+/** As the fields that the game has: rocks a little below the ships. */
+const FIELD_LIKE = {
+  ...{ width: 2400, length: 1700, height: -70, depth: 36 },
+  ...{ minRadius: 3, maxRadius: 13 },
+};
 /** Puts a new thing on a map, like the ones that are there. Gives its ID. */
 export function addThing(
   d: Doc,
@@ -165,22 +170,24 @@ export function addThing(
   at: Place,
   id: string,
   near?: Body,
+  /** From the middle of the picture to its edge. */
+  reachM = d.radius,
 ) {
-  if (kind === "fields" || kind === "zones") {
-    const c = systemCenter(d),
-      across = Math.max(1, d.radius * 0.05);
-    if (kind === "fields") {
-      const f = newAsteroidField(id, at.x, at.y);
-      Object.assign(f, {
-        ...{ width: across, length: across, height: c.height },
-      });
-      setCount(f, 200);
-      d.fields.push(f);
-    } else
-      (d.zones ??= []).push({
-        ...newMapZone(id, at.x, at.y),
-        ...{ width: across, length: across, height: c.height },
-      });
+  if (kind === "fields") {
+    const f = {
+      ...newAsteroidField(id, at.x, at.y),
+      ...FIELD_LIKE,
+    };
+    setCount(f, 250);
+    d.fields.push(f);
+    return nodeOf(kind, id);
+  }
+  if (kind === "zones") {
+    const across = Math.max(1, reachM * 0.4);
+    (d.zones ??= []).push({
+      ...newMapZone(id, at.x, at.y),
+      ...{ width: across, length: across, height: systemCenter(d).height },
+    });
     return nodeOf(kind, id);
   }
   const alike = d.bodies.filter(
@@ -663,8 +670,12 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
       id = `${kind === "fields" ? "field" : kind === "zones" ? "zone" : "body"}-${crypto.randomUUID().slice(0, 8)}`;
     let node: string | undefined;
     placing = undefined;
-    if (edit((map) => void (node = addThing(map, kind, at, id, near))))
+    const reach = view.middle()?.reachM;
+    if (edit((map) => void (node = addThing(map, kind, at, id, near, reach)))) {
       select(node);
+      // It is a dot on the map of a system.
+      if (kind === "fields") focus(node!);
+    }
     // Still in the hand, so the next click can be a better place.
     else placing = kind;
     ui.invalidate();
@@ -1041,9 +1052,11 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
           now && host.live
             ? {
                 ...{ label: "Go live…", run: () => void goLive() },
-                blocked: live
-                  ? undefined
-                  : "This star system is not in the world yet",
+                blocked: !live
+                  ? "This star system is not in the world yet"
+                  : n
+                    ? undefined
+                    : "",
               }
             : undefined,
         map: d && {

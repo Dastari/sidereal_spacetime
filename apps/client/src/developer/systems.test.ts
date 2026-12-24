@@ -14,6 +14,7 @@ import { createSystemsRoom, type DraftCalls } from "./systems";
 vi.mock("@sidereal/canvas-ui/developer", () => {
   const drawn = (key: string) => (ui: Record<string, unknown>) => ({
     ...{ open: vi.fn(), close: vi.fn(), fit: vi.fn(), focus: vi.fn() },
+    middle: () => undefined,
     draw: (...args: unknown[]) => {
       ui[key] = args.at(-1);
     },
@@ -240,9 +241,9 @@ it("keeps the number of asteroids when a field is stretched", async () => {
     b.ui.view
       .form!.groups.flatMap((g) => g.fields)
       .find((f) => f.id === "count");
-  expect(count()).toMatchObject({ value: 200 });
+  expect(count()).toMatchObject({ value: 250 });
   view.reshape!("width", { x: 3e6, y: 5e6 }, true);
   view = await b.settle();
-  expect(count()).toMatchObject({ value: 200 });
+  expect(count()).toMatchObject({ value: 250 });
   expect([...b.drafts.values()][0]!.document.fields[0]!.width).toBeCloseTo(6e6);
 });

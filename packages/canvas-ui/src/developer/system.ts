@@ -62,6 +62,7 @@ export interface DeveloperSystemProps {
   readonly live?: {
     readonly label: string;
     readonly run: () => void;
+    /** Why not now. Empty: there is nothing to do, and no need to say so. */
     readonly blocked?: string;
   };
   readonly map?: {
@@ -306,9 +307,14 @@ export function createDeveloperSystem(ui: CanvasUI, id: string) {
               ...(on && p.move ? { cursor: "move" as const } : {}),
             });
           }
+          // From far away they lie on each other; the first one is the one to move it with.
+          const taken: Place[] = [];
           for (const h of p.placing ? [] : (p.handles ?? [])) {
-            const at = project(h),
-              key = `${id}-handle-${h.id}`,
+            const at = project(h);
+            if (taken.some((t) => Math.hypot(t.x - at.x, t.y - at.y) < 14))
+              continue;
+            taken.push(at);
+            const key = `${id}-handle-${h.id}`,
               lit = h.chosen || ui.hover === key;
             c.fillStyle = lit ? palette.text : palette.gold;
             c.strokeStyle = "#04101e";
@@ -365,7 +371,7 @@ export function createDeveloperSystem(ui: CanvasUI, id: string) {
         p.live.run,
         {
           ...{ variant: "primary", icon: "upload" },
-          disabled: !!p.live.blocked,
+          disabled: p.live.blocked !== undefined,
         },
       );
       right -= 8;
