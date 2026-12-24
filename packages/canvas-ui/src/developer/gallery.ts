@@ -5,6 +5,14 @@ import { drawSpecimens, type KitPage } from "../kit/gallery-page";
 import { iconPainter } from "../kit/display/icon";
 import { DEVELOPER_BAR, drawDeveloperBar } from "./bar";
 import { createDeveloperInspector } from "./inspector";
+import {
+  createDeveloperHistory,
+  createDeveloperNameDialog,
+  createDeveloperReview,
+  drawDeveloperGhost,
+  drawDeveloperPlacing,
+} from "./change";
+import { drawButton } from "../kit/display/button";
 import { drawDeveloperMarkers } from "./markers";
 import { createDeveloperOutliner } from "./outliner";
 
@@ -44,6 +52,13 @@ const VALUES: readonly PropertyGroup[] = [
   },
 ];
 const nothing = () => {};
+const PLAN = {
+  lines: [
+    "Wren 12 goes away, with everything in it",
+    "Its berth is free again",
+  ],
+  warnings: ["3 things in its storage go away too", "Undo brings it back"],
+};
 
 const parts: KitPage = {
   id: "parts",
@@ -163,4 +178,124 @@ const parts: KitPage = {
       );
   },
 };
-export const pages: readonly KitPage[] = [parts];
+const changes: KitPage = {
+  id: "changes",
+  title: "Changing the world",
+  create(ui) {
+    const review = createDeveloperReview(ui, "sample-review"),
+      name = createDeveloperNameDialog(ui, "sample-name"),
+      history = createDeveloperHistory(ui, "sample-history");
+    let blocked = false,
+      called = "Wren 12",
+      heading = 0.4;
+    const events = [
+      "Wren 12 moves 120 m",
+      "A new ship, Heron 01, appears here",
+    ].map((text, i) => ({
+      ...{ id: String(i), text, detail: "Sample", time: `${i + 2} min` },
+      takeBack: nothing,
+    }));
+    const buttons = [
+      {
+        label: "Look at a change",
+        run: () => {
+          blocked = false;
+          review.open();
+        },
+      },
+      {
+        label: "One that cannot be done",
+        run: () => {
+          blocked = true;
+          review.open();
+        },
+      },
+      { label: "Give a name", run: name.open },
+      { label: "What was changed", run: history.open },
+    ];
+    return ({ area }) => {
+      const used = drawSpecimens(
+        ui,
+        area,
+        [
+          {
+            label: "Dialogs",
+            height: buttons.length * 44,
+            draw: (r) =>
+              buttons.forEach(({ label, run }, i) =>
+                drawButton(
+                  ui,
+                  `sample-open-${i}`,
+                  label,
+                  { x: r.x, y: r.y + i * 44, w: Math.min(260, r.w), h: 36 },
+                  run,
+                ),
+              ),
+          },
+          {
+            label: "Placing something",
+            height: 260,
+            wide: true,
+            draw: (r) => {
+              const at = { x: r.x + r.w / 2, y: r.y + 160 },
+                turned = (x: number, y: number) => ({
+                  x: at.x + x * Math.cos(heading) + y * Math.sin(heading),
+                  y: at.y - x * Math.sin(heading) + y * Math.cos(heading),
+                });
+              drawDeveloperGhost(ui, {
+                at,
+                front: turned(60, 0),
+                from: { x: r.x + 40, y: r.y + 220 },
+                label: "120 m",
+                outlines: [
+                  [
+                    ...[turned(60, 0), turned(20, 24), turned(-50, 24)],
+                    ...[turned(-50, -24), turned(20, -24)],
+                  ],
+                ],
+              });
+              drawDeveloperPlacing(ui, "sample-placing", r, {
+                title: "Moving Wren 12",
+                hint: "Click where it goes. Alt places it without the grid.",
+                turn: (steps) => {
+                  heading += (steps * Math.PI) / 12;
+                  ui.invalidate();
+                },
+                stop: nothing,
+              });
+            },
+          },
+        ],
+        360,
+      );
+      review.draw({
+        title: "Remove Wren 12?",
+        plan: blocked
+          ? { lines: [], warnings: [], blocked: "Somebody is aboard Wren 12" }
+          : PLAN,
+        acceptLabel: "Remove the ship",
+        accept: review.close,
+        again: () => {
+          blocked = false;
+          ui.invalidate();
+        },
+        closed: nothing,
+      });
+      name.draw({
+        title: "What is it called?",
+        value: called,
+        max: 40,
+        acceptLabel: "Save the name",
+        change: (next) => {
+          called = next;
+          ui.invalidate();
+        },
+        accept: nothing,
+        closed: nothing,
+      });
+      history.draw({ events, closed: nothing });
+      return used;
+    };
+  },
+};
+export const pages: readonly KitPage[] = [parts, changes];

@@ -27,6 +27,7 @@ import type {
   SpaceBodyState,
 } from "@sidereal/render";
 import { shipToWorld } from "@sidereal/sim/eva";
+import { prefabIdOfExterior } from "@sidereal/sim/ship-exterior";
 import {
   chooseAnchor,
   roomsInSight,
@@ -42,6 +43,7 @@ import type {
   SearchAnswer,
   VesselAnswer,
 } from "./answers";
+import { createDeveloperEditor, type DeveloperEditCalls } from "./editor";
 import { createDeveloperFeed } from "./feed";
 import { createDeveloperFlight, type FlightKey } from "./flight";
 import {
@@ -64,7 +66,7 @@ import {
 } from "./scene";
 
 /** The calls of the server, each answered with JSON. */
-export interface DeveloperCalls {
+export interface DeveloperCalls extends DeveloperEditCalls {
   enter(): Promise<unknown>;
   leave(): Promise<unknown>;
   look(args: {
@@ -87,6 +89,8 @@ export interface DeveloperCalls {
 export interface DeveloperHost {
   /** Undefined while the connection is down. */
   readonly calls: () => DeveloperCalls | undefined;
+  /** What the server said this account may do. It asks again at every call. */
+  readonly rights: () => readonly string[];
   readonly renderer: () =>
     | {
         setFreeCamera(next: FreeCamera | undefined): void;
@@ -205,6 +209,8 @@ export function openDeveloperMode(host: DeveloperHost) {
     commands: readonly PaletteCommand[] = [],
     searching = false,
     searches = 0;
+  /** Something is picked from a list instead of searched for. */
+  let picking = "";
 
   const close = (why?: string) => {
     if (closed) return;
@@ -537,6 +543,7 @@ export function openDeveloperMode(host: DeveloperHost) {
       shortcut: "V",
       run: toggleInside,
     },
+    ...(editor?.commands() ?? []),
     {
       id: "leave",
       label: "Back to the game",
@@ -547,6 +554,7 @@ export function openDeveloperMode(host: DeveloperHost) {
     },
   ];
   const find = (text: string) => {
+    if (picking) return;
     clearTimeout(searchTimer);
     const mine = ++searches;
     if (!text.trim()) {
@@ -595,6 +603,7 @@ export function openDeveloperMode(host: DeveloperHost) {
   };
   const openSearch = () => {
     flight.held.clear();
+    picking = "";
     find("");
     palette.open();
   };
@@ -610,6 +619,82 @@ export function openDeveloperMode(host: DeveloperHost) {
     host.changed("scene");
     ui.invalidate();
   }
+
+  // ---------------------------------------------------------------- change
+  /** The floor that is on the picture, for putting somebody on it. */
+  const openFloor = () => {
+    if (place.kind === "open" || !rooms() || !host.built()) return undefined;
+    const id = place.id,
+      station = look?.stations.find((s) => s.id === id),
+      base = station ?? look?.ships.find((s) => s.id === id),
+      decks = station && stationDecks(station);
+    if (!base) return undefined;
+    const at = deck ?? decks?.dock ?? 0;
+    return {
+      ...{ id, heading: base.heading, deck: at },
+      ...renderer.freeCameraView.origin(),
+      z: decks
+        ? decks.floorM(at)
+        : place.kind === "ship"
+          ? place.ship.floorM
+          : 0.2,
+    };
+  };
+  const editor = host.rights().includes("developer.edit")
+    ? createDeveloperEditor(ui, {
+        ask,
+        systemId: () => systemId,
+        vessel: (kind, id) => {
+          if (kind === "station") {
+            const s = look?.stations.find((v) => v.id === id);
+            return (
+              s && {
+                ...{ systemId, x: s.x, y: s.y, heading: s.heading },
+                ...{ name: s.name, stage: s.stage },
+                design: `${s.planId}@${s.planRevision}`,
+              }
+            );
+          }
+          const s = look?.ships.find((v) => v.id === id);
+          return (
+            s && {
+              ...{ systemId, x: s.x, y: s.y, heading: s.heading },
+              name: s.name || "the ship",
+              design: prefabIdOfExterior(s.asset) ?? "",
+            }
+          );
+        },
+        floor: openFloor,
+        person: (id) => whereIs("person", id),
+        middle: () => ({ x: flight.pose.x, y: flight.pose.y }),
+        project: (x, y) => project(x, y, openFloor()?.z ?? 0),
+        choose: (placeholder, items) => {
+          flight.held.clear();
+          picking = placeholder;
+          commands = items;
+          palette.open();
+          ui.invalidate();
+        },
+        changed: (done) => {
+          lookedAt = stillAt = inspectedAt = listedAt = -Infinity;
+          if (!done?.id) return;
+          hollow.delete(done.id);
+          // The rooms on the picture may be other rooms now.
+          if (place.kind !== "open" && place.id === done.id) {
+            anchor = undefined;
+            anchoredAt = -Infinity;
+          }
+          const id = done.id,
+            kind = done.kind as DeveloperKind;
+          void findIn(kind, "", id)
+            .then(([f]) => {
+              if (f) select({ kind, id, name: f.name, detail: f.detail });
+              else if (selected?.id === id) select(undefined);
+            })
+            .catch(() => {});
+        },
+      })
+    : undefined;
 
   // ---------------------------------------------------------------- picture
   const project = (x: number, y: number, z = 0, radius = 0) => {
@@ -745,6 +830,7 @@ export function openDeveloperMode(host: DeveloperHost) {
             },
           ]
         : []),
+      ...(editor?.tools(s) ?? []),
     ];
   };
   const draw = () => {
@@ -772,9 +858,10 @@ export function openDeveloperMode(host: DeveloperHost) {
           : [];
       }),
     );
+    editor?.drawWorld();
     const { x, y, halfExtent } = flight.pose,
       age = look ? (performance.now() - lookedAt) / 1000 : Infinity;
-    screen.draw({
+    const areas = screen.draw({
       bar: {
         workspaces: [
           { id: "world", label: "World", icon: iconPainter("globe") },
@@ -782,7 +869,8 @@ export function openDeveloperMode(host: DeveloperHost) {
         workspace: "world",
         openWorkspace: () => {},
         world: { label: "LIVE WORLD", tone: "danger" },
-        access: "You can look, not change",
+        access: editor ? "You can look and change" : "You can look, not change",
+        history: editor?.steps(),
         search: openSearch,
         leave: () => close(),
       },
@@ -796,6 +884,10 @@ export function openDeveloperMode(host: DeveloperHost) {
           if (selected) goTo(selected);
         },
         load,
+        add: editor && {
+          label: "Place something new",
+          run: editor.placeNew,
+        },
         status: look
           ? undefined
           : trouble
@@ -872,10 +964,12 @@ export function openDeveloperMode(host: DeveloperHost) {
         ],
       },
     });
+    editor?.drawTop(areas.world);
     palette.draw({
       commands,
-      loading: searching,
-      placeholder: "Find a ship, station, person, item, place or command",
+      loading: searching && !picking,
+      placeholder:
+        picking || "Find a ship, station, person, item, place or command",
       onQuery: find,
     });
   };
@@ -892,7 +986,12 @@ export function openDeveloperMode(host: DeveloperHost) {
       e.preventDefault();
       return close();
     }
-    if (typing || ui.blocked() || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (typing || ui.blocked()) return;
+    if (editor && !e.repeat && editor.key(e, selected)) {
+      e.preventDefault();
+      return flight.held.clear();
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     const key = KEYS[e.code];
     if (key) {
       e.preventDefault();
@@ -934,8 +1033,8 @@ export function openDeveloperMode(host: DeveloperHost) {
     | undefined;
   const pointers = new Map<number, { x: number; y: number }>();
   let pinch = 0;
-  const ground = (x: number, y: number) =>
-    renderer.freeCameraView.ground(x, y, flight.pose.z);
+  const ground = (x: number, y: number, z = flight.pose.z) =>
+    renderer.freeCameraView.ground(x, y, z);
   const spot = (e: { clientX: number; clientY: number }) => {
     const r = canvas.getBoundingClientRect();
     return {
@@ -973,6 +1072,13 @@ export function openDeveloperMode(host: DeveloperHost) {
       return;
     }
     if (!press || press.id !== e.pointerId) {
+      if (editor?.carrying()) {
+        const over = ui.pointerBlocked();
+        canvas.style.cursor = over ? "" : "crosshair";
+        if (!over)
+          editor.point(ground(e.clientX, e.clientY, openFloor()?.z), !e.altKey);
+        return;
+      }
       const at = spot(e);
       return hover(
         ui.pointerBlocked() ? undefined : pickSeen(seen, at.x, at.y),
@@ -999,6 +1105,11 @@ export function openDeveloperMode(host: DeveloperHost) {
       const { moved, button } = press;
       press = undefined;
       if (e.type === "pointerup" && !moved && button === 0) {
+        if (editor?.carrying()) {
+          editor.point(ground(e.clientX, e.clientY, openFloor()?.z), !e.altKey);
+          canvas.style.cursor = "";
+          return editor.put();
+        }
         const at = spot(e),
           hit = pickSeen(seen, at.x, at.y);
         select(
@@ -1062,7 +1173,10 @@ export function openDeveloperMode(host: DeveloperHost) {
     }
   };
   ui.draw = draw;
-  ui.escape = () => select(undefined);
+  ui.escape = () => {
+    canvas.style.cursor = "";
+    if (!editor?.stop()) select(undefined);
+  };
   ui.frameRevision = () => {
     const p = flight.pose;
     return `${p.x}:${p.y}:${p.z}:${p.halfExtent}:${p.alpha}:${p.beta}`;
@@ -1074,7 +1188,10 @@ export function openDeveloperMode(host: DeveloperHost) {
   return {
     close,
     /** The world list, the camera and the selection stay when the connection comes back. */
-    reconnected: () => void begin(),
+    reconnected: () => {
+      void begin();
+      void editor?.readHistory();
+    },
     store: feed.store as SharedWorldStore,
     rocks: (): readonly SpaceBodyState[] => feed.rocks(),
     /** Undefined: the game's own vessel stays as it is. */
