@@ -1,5 +1,6 @@
 import { evaDockingForScene } from "./eva-tether-scene";
 import { expect, it, vi } from "vitest";
+import { HOME_SYSTEM } from "@sidereal/content/star-systems";
 import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import type { DbConnection } from "@sidereal/net";
 import { computeDockedPoseB } from "@sidereal/sim/eva-docking";
@@ -25,7 +26,7 @@ function setup() {
   const ship = {
     shipId: "a",
     serverTick: 20n,
-    systemId: "sol",
+    systemId: HOME_SYSTEM,
     x: 345678.5,
     y: -333444.25,
     heading: 1.2,
@@ -36,14 +37,14 @@ function setup() {
   const partner = {
     serverTick: 20n,
     shipId: "b",
-    systemId: "sol",
+    systemId: HOME_SYSTEM,
     ...computeDockedPoseB(ship, entry, entry),
   };
   const [x, y] = shipToWorld(partner, entry.outside);
   const body = {
     characterId: "me",
     visitId: "visit",
-    systemId: "sol",
+    systemId: HOME_SYSTEM,
     serverTick: 20n,
     x,
     y,
@@ -53,7 +54,7 @@ function setup() {
   };
   const crew = {
     characterId: "bea",
-    systemId: "sol",
+    systemId: HOME_SYSTEM,
     name: "Bea",
     x: x + 1,
     y,
@@ -67,7 +68,7 @@ function setup() {
     mode: "tow",
     maxLengthM: 20,
     revision: 9n,
-    systemId: "sol",
+    systemId: HOME_SYSTEM,
   };
   const dock = {
     id: "coupling",
@@ -76,7 +77,7 @@ function setup() {
     shipBId: "a",
     entryBId: entry.id,
     state: "requested",
-    systemId: "sol",
+    systemId: HOME_SYSTEM,
     revision: 3n,
     sealPressurized: false,
   };
@@ -121,7 +122,7 @@ function setup() {
     ownConstructionInstances: [{ id: "a", revision: 6n }],
     ownCharacters: [{ id: "me", shipId: "a", connected: true }],
     ownWorldAdmission: [
-      { characterId: "me", shipId: "a", systemId: "sol", revision: 1n },
+      { characterId: "me", shipId: "a", systemId: HOME_SYSTEM, revision: 1n },
     ],
     ownCharacterVitals: [{ characterId: "me", state: "active" }],
     ownAuthoredFlights: [] as {
@@ -132,6 +133,7 @@ function setup() {
       seatState: string;
     }[],
     ownShips: [{ id: "a", name: "Alpha" }],
+    ownShipTow: [] as { shipId: string; endsMicros: bigint }[],
     visibleShipMotion: [ship, partner],
     visibleShipDescriptions: [
       { ...exterior, shipId: "a", displayName: "Alpha" },
@@ -147,6 +149,7 @@ function setup() {
     visibleShipDockingLinks: [] as (typeof dock)[],
   };
   const reducers = {
+    callShipTow: vi.fn(),
     requestDockedBoarding: vi.fn(),
     acceptDockedBoardingRequest: vi.fn(),
     cancelDockedBoardingRequest: vi.fn(),
@@ -166,7 +169,13 @@ function setup() {
     db: Object.fromEntries(
       Object.entries(data).map(([name, rows]) => [
         name,
-        { iter: () => rows.values() },
+        {
+          iter: () => rows.values(),
+          shipId: {
+            find: (id: string) =>
+              (rows as { shipId?: string }[]).find((r) => r.shipId === id),
+          },
+        },
       ]),
     ),
     reducers,
@@ -447,7 +456,7 @@ it("links a confirmed pair at the actual hatch planes, removing it with a lost e
   const project = () =>
     evaDockingForScene(
       frame,
-      "sol",
+      HOME_SYSTEM,
       [dock],
       [dock],
       data.visibleShipMotion,
@@ -691,4 +700,18 @@ it("accepts only a fresh private request using the current ship and flight revis
     issuedByYou: true,
   });
   expect(paint().get("Grant 10")).toBeUndefined();
+});
+
+it("offers the owner a tow home only in another star system (#248)", async () => {
+  const { data, ship, paint, reducers } = setup();
+  expect(paint().text).not.toContain("tow");
+  data.ownWorldAdmission[0].systemId = ship.systemId = "far";
+  await paint().get("Call a tow home")();
+  expect(reducers.callShipTow).toHaveBeenLastCalledWith({ call: true });
+  data.ownShipTow.push({ shipId: "a", endsMicros: 126_000_000n });
+  expect(paint().text).toContain("2:05");
+  await paint().get("Send the tow away")();
+  expect(reducers.callShipTow).toHaveBeenLastCalledWith({ call: false });
+  data.ownShips.length = 0;
+  expect(paint().buttons).toEqual([]);
 });

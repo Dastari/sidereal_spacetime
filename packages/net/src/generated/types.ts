@@ -2990,6 +2990,9 @@ export type OwnShipSystemsReport = __Infer<typeof OwnShipSystemsReport>;
 export const OwnShipTanks = __t.object("OwnShipTanks", {});
 export type OwnShipTanks = __Infer<typeof OwnShipTanks>;
 
+export const OwnShipTow = __t.object("OwnShipTow", {});
+export type OwnShipTow = __Infer<typeof OwnShipTow>;
+
 export const OwnShipVoxelDamage = __t.object("OwnShipVoxelDamage", {});
 export type OwnShipVoxelDamage = __Infer<typeof OwnShipVoxelDamage>;
 
@@ -4664,6 +4667,18 @@ export const ShipTanksShown = __t.object("ShipTanksShown", {
   tanksJson: __t.string(),
 });
 export type ShipTanksShown = __Infer<typeof ShipTanksShown>;
+
+export const ShipTow = __t.object("ShipTow", {
+  shipId: __t.string(),
+  endsMicros: __t.u64(),
+});
+export type ShipTow = __Infer<typeof ShipTow>;
+
+export const ShipTowReading = __t.object("ShipTowReading", {
+  shipId: __t.string(),
+  endsMicros: __t.u64(),
+});
+export type ShipTowReading = __Infer<typeof ShipTowReading>;
 
 export const ShipTransit = __t.object("ShipTransit", {
   shipId: __t.string(),

@@ -24,6 +24,7 @@ import BoardTetheredRescueReducer from "../board_tethered_rescue_reducer";
 import BuildFactoryLineReducer from "../build_factory_line_reducer";
 import BuyContrabandReducer from "../buy_contraband_reducer";
 import BuyShopItemReducer from "../buy_shop_item_reducer";
+import CallShipTowReducer from "../call_ship_tow_reducer";
 import CallStationDeliveryReducer from "../call_station_delivery_reducer";
 import CallStationLiftReducer from "../call_station_lift_reducer";
 import CancelConstructionTraversalReducer from "../cancel_construction_traversal_reducer";
@@ -242,6 +243,7 @@ export type BoardTetheredRescueParams = __Infer<typeof BoardTetheredRescueReduce
 export type BuildFactoryLineParams = __Infer<typeof BuildFactoryLineReducer>;
 export type BuyContrabandParams = __Infer<typeof BuyContrabandReducer>;
 export type BuyShopItemParams = __Infer<typeof BuyShopItemReducer>;
+export type CallShipTowParams = __Infer<typeof CallShipTowReducer>;
 export type CallStationDeliveryParams = __Infer<typeof CallStationDeliveryReducer>;
 export type CallStationLiftParams = __Infer<typeof CallStationLiftReducer>;
 export type CancelConstructionTraversalParams = __Infer<typeof CancelConstructionTraversalReducer>;

@@ -3,6 +3,7 @@ import {
   type ServiceRow,
 } from "@sidereal/canvas-ui/service-window";
 import type { DbConnection } from "@sidereal/net";
+import { HOME_SYSTEM } from "@sidereal/content/star-systems";
 import { conditionOf } from "@sidereal/sim/combat-damage";
 import { shipToWorld } from "@sidereal/sim/eva";
 import {
@@ -747,6 +748,54 @@ function dockingRows(c: DbConnection, state: Contacts): Row[] {
   return rows;
 }
 
+/** The way home that needs no helm, power or fuel: only the owner aboard has it, in another star system. */
+function towRows(c: DbConnection, state: Contacts): Row[] {
+  const { actor, admission, body, owned, ships } = state,
+    ship = ships.get(actor.shipId);
+  if (
+    body ||
+    !ship ||
+    !owned.has(actor.shipId) ||
+    admission.systemId === HOME_SYSTEM
+  )
+    return [];
+  const tow = c.db.ownShipTow.shipId.find(actor.shipId);
+  if (!tow)
+    return [
+      heading("Tow home", "home"),
+      note(
+        "A tow brings the ship and everybody aboard back to the home system. It is free and takes 3 minutes. A hit on the ship ends it.",
+      ),
+      {
+        kind: "action",
+        id: "tow:call",
+        text: "Call a tow home",
+        icon: "home",
+        send: () => c.reducers.callShipTow({ call: true }),
+      },
+    ];
+  const left = Math.max(
+    0,
+    Math.ceil(Number(tow.endsMicros - ship.serverTick * 50_000n) / 1e6),
+  );
+  return [
+    heading("Tow home", "home"),
+    note(
+      left
+        ? `The tow is here in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}. Stay aboard.`
+        : "The tow is here. It waits until everybody is aboard, the ship is undocked and a place at home is free.",
+      "normal",
+    ),
+    {
+      kind: "action",
+      id: "tow:stop",
+      text: "Send the tow away",
+      danger: true,
+      send: () => c.reducers.callShipTow({ call: false }),
+    },
+  ];
+}
+
 function readLinks(c: DbConnection) {
   const state = c.isActive && contacts(c.db);
   if (!state) return { rows: [] };
@@ -763,6 +812,7 @@ function readLinks(c: DbConnection) {
     docking = dockingRows(c, state);
   const rows = body ? [...tether, ...docking] : [...docking, ...tether];
   rows.push(...boardingRows(c, state), ...passengerRows(c, state));
+  rows.unshift(...towRows(c, state));
   if (otherTethers) rows.push(note(`Other tethers in view · ${otherTethers}`));
   return {
     rows,

@@ -25,7 +25,7 @@ BACKUP_DIR = ROOT / '.runtime/ship-wipe-backups'
 # Must mirror WIPED_SHIP_TABLES in packages/world/src/ship-wipe.ts
 # (checked by packages/world/src/ship-wipe-tooling.test.ts).
 WIPED_SHIP_TABLES = [
-    'ship', 'station', 'ship_world_motion', 'ship_motion', 'ship_place', 'ship_cell', 'space_contacts', 'construction_instance', 'ship_furnishing_state', 'construction_deck',
+    'ship', 'station', 'ship_world_motion', 'ship_motion', 'ship_place', 'ship_cell', 'ship_tow', 'space_contacts', 'construction_instance', 'ship_furnishing_state', 'construction_deck',
     'game_ship_access', 'construction_flight_binding', 'construction_flight_station',
     'construction_flight_fitting', 'construction_flight_compiled', 'construction_flight_dirty',
     'construction_flight_damage_event', 'ship_component_damage', 'ship_voxel_damage', 'ship_repair_bay', 'ship_power_device', 'ship_device_switch', 'ship_power_installation', 'ship_power_state', 'ship_power_level', 'ship_running', 'ship_running_dark', 'ship_cover', 'ship_charge', 'ship_running_order', 'ship_burner_shown', 'ship_fuel_shown', 'ship_tanks_shown', 'ship_jets_shown', 'ship_engines_shown', 'scanner_sight', 'ship_gravity_state', 'ship_systems_state', 'ship_systems_dirty',

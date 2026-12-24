@@ -52,6 +52,7 @@ import BoardTetheredRescueReducer from "./board_tethered_rescue_reducer";
 import BuildFactoryLineReducer from "./build_factory_line_reducer";
 import BuyContrabandReducer from "./buy_contraband_reducer";
 import BuyShopItemReducer from "./buy_shop_item_reducer";
+import CallShipTowReducer from "./call_ship_tow_reducer";
 import CallStationDeliveryReducer from "./call_station_delivery_reducer";
 import CallStationLiftReducer from "./call_station_lift_reducer";
 import CancelConstructionTraversalReducer from "./cancel_construction_traversal_reducer";
@@ -379,6 +380,7 @@ import OwnShipShieldsRow from "./own_ship_shields_table";
 import OwnShipSwitchesRow from "./own_ship_switches_table";
 import OwnShipSystemsReportRow from "./own_ship_systems_report_table";
 import OwnShipTanksRow from "./own_ship_tanks_table";
+import OwnShipTowRow from "./own_ship_tow_table";
 import OwnShipVoxelDamageRow from "./own_ship_voxel_damage_table";
 import OwnShipWeaponsRow from "./own_ship_weapons_table";
 import OwnShipZonesRow from "./own_ship_zones_table";
@@ -1237,6 +1239,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnShipTanksRow),
+  ownShipTow: __table({
+    name: 'own_ship_tow',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnShipTowRow),
   ownShipVoxelDamage: __table({
     name: 'own_ship_voxel_damage',
     indexes: [
@@ -1791,6 +1800,7 @@ const reducersSchema = __reducers(
   __reducerSchema("build_factory_line", BuildFactoryLineReducer),
   __reducerSchema("buy_contraband", BuyContrabandReducer),
   __reducerSchema("buy_shop_item", BuyShopItemReducer),
+  __reducerSchema("call_ship_tow", CallShipTowReducer),
   __reducerSchema("call_station_delivery", CallStationDeliveryReducer),
   __reducerSchema("call_station_lift", CallStationLiftReducer),
   __reducerSchema("cancel_construction_traversal", CancelConstructionTraversalReducer),
