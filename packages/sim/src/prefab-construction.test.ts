@@ -156,12 +156,7 @@ describe("prefab construction documents", () => {
 describe("prefab instances", () => {
   const uuid = (n: number) =>
     `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
-  for (const id of [
-    "fed.s.wren",
-    "rj.s.jackal",
-    "au.s.lumen",
-    "fed.m.meridian",
-  ])
+  for (const id of ["fed.s.wren", "rj.s.jackal", "au.s.lumen", "fed.m.crest"])
     it(`${id} spawns a walkable instance whose document still admits`, () => {
       const prefab = PREFAB_SHIPS.find((p) => p.id === id)!;
       const snapshot = compileConstruction(

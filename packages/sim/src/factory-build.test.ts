@@ -88,12 +88,10 @@ test("what fits into the cargo rooms of every ship", () => {
       "fed.l.albatross-fleet forward-hold",
     ],
     smelter: [
-      "fed.m.meridian cargo",
       "fed.l.bastion cargo",
       "rj.l.maw cargo",
       "rj.l.maw cargo-2",
       "au.l.cathedral cargo",
-      "fed.m.wayfarer-fleet cargo",
       "fed.l.kestrel-fleet cargo",
     ],
     nothing: [
@@ -104,7 +102,6 @@ test("what fits into the cargo rooms of every ship", () => {
       "ind.m.mule ore",
       "ind.m.mule bay",
       "fed.m.wayfarer cargo",
-      "fed.s.wren-fleet hold",
     ],
   });
 });

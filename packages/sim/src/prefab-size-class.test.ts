@@ -20,7 +20,7 @@ test("registered six fleet templates reject inflated classes even on first admis
   }
 });
 test("saved class survives metadata renames and cannot be discarded via non-prefab replacement", () => {
-  const original = { ...prefabById("fed.s.wren-fleet")!, id: "custom" };
+  const original = { ...prefabById("fed.s.petrel-fleet")!, id: "custom" };
   expect(() =>
     assertPrefabSizeClass(wrap({ ...original, id: "renamed" }), wrap(original)),
   ).not.toThrow();
