@@ -89,6 +89,8 @@ import {
   coronaFragment,
 } from "./shaders";
 import { createBakedSky } from "./baked-sky";
+import { createJumpSky } from "./hyperspace";
+import type { JumpMoment } from "./jump-look";
 /** The sky behind everything. */
 export const SKY_URLS = {
   nebula: "/assets/environment/veil-nebula-v1.webp",
@@ -239,6 +241,15 @@ export function createSpaceEnvironment(
     ? undefined
     : createBakedSky(scene, sky, nebula, violet);
   if (skyMat) skyMat.setTexture("orion", violet);
+  const jumpSky = workshop
+    ? undefined
+    : createJumpSky(scene, sky, starfield, {
+        cube: () => bakedSky?.cubeTexture,
+        nebula,
+        violet,
+      });
+  let jumpCovers = false;
+  const tints = { tint: new Vector3(), tint2: new Vector3(), gas: 0 };
   const fog = workshop ? undefined : createFogVolume(scene, root);
   let region: SpaceRegion | undefined,
     resolve = prepareSpaceBackground(undefined);
@@ -721,6 +732,10 @@ export function createSpaceEnvironment(
         ? root.position
         : reviewedSystem.bodyPosition(id);
     },
+    /** Nothing of ordinary space is in the picture; hide what is left behind (#248). */
+    get jumpCovers() {
+      return jumpCovers;
+    },
     get ready() {
       return Promise.all([nativeIceReady, nativeVolcanicReady]).then(
         () => undefined,
@@ -774,6 +789,8 @@ export function createSpaceEnvironment(
       deckDust?: boolean;
       aspect?: number;
       bodies: readonly SpaceBodyState[];
+      /** The own ship's jump: bends the sky and hides what is left behind. */
+      jump?: JumpMoment;
     }) {
       rotationPaused =
         options.reducedMotion ||
@@ -815,6 +832,9 @@ export function createSpaceEnvironment(
             t[i] += v.nebulaTint[i] * v.nebulaStrength * w.weight;
           if (v.id !== "deep-space") gas += w.weight;
         }
+        tints.tint.copyFromFloats(...tint);
+        tints.tint2.copyFromFloats(...tint2);
+        tints.gas = gas;
         bakedSky?.update({ key, tint, tint2, gasStrength: gas, seed: 17 });
       }
       if (!options.reducedMotion) age += Math.min(options.dt, 0.1);
@@ -822,6 +842,16 @@ export function createSpaceEnvironment(
       fog?.update(options.x, options.y, age);
       sky.position.copyFrom(camera);
       starfield.update(camera, backgroundMotion(options));
+      jumpCovers = !!jumpSky?.update(
+        options.jump,
+        {
+          camera,
+          heading: options.heading ?? 0,
+          reducedMotion: options.reducedMotion,
+        },
+        tints,
+      );
+      if (jumpCovers) options = { ...options, bodies: [] };
       visibleBodyIds.clear();
       for (let i = 0; i < options.bodies.length; i++)
         visibleBodyIds.add(options.bodies[i].id);
@@ -1010,9 +1040,10 @@ export function createSpaceEnvironment(
         (sum, w) => sum + spaceVista(w.id).dust * w.weight,
         0,
       );
-      dustField.mesh.setEnabled(dust > 0);
+      dustField.mesh.setEnabled(dust > 0 && !jumpCovers);
       dustField.mesh.visibility = dust;
-      if (dust > 0) dustField.update(camera, target, transitDust(options));
+      if (dust > 0 && !jumpCovers)
+        dustField.update(camera, target, transitDust(options));
     },
     dispose() {
       disposed = true;
@@ -1029,6 +1060,7 @@ export function createSpaceEnvironment(
       heroShadows.dispose();
       planetOccluders.dispose();
       planetGlow.dispose();
+      jumpSky?.dispose();
       starfield.dispose();
       fog?.dispose();
       bakedSky?.dispose();
