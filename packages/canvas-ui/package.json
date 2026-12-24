@@ -41,6 +41,7 @@
     "./station-lift": "./src/station-lift.ts",
     "./crew-figure": "./src/crew-figure.ts",
     "./item-details": "./src/item-details.ts",
+    "./tractor-beam-window": "./src/tractor-beam-window.ts",
     "./developer": "./src/developer/index.ts"
   },
   "dependencies": {

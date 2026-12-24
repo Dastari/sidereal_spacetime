@@ -234,6 +234,13 @@ import {
   pullIn,
   salvageTips,
 } from "./salvage";
+import {
+  engagePersonalTractor,
+  openTractorBeamService,
+  ownTractorLink,
+  releasePersonalTractor,
+  tractorBeamsForScene,
+} from "./tractor-beam-service";
 import { stationTips } from "./station-tips";
 import type { BodyPose } from "@sidereal/sim/object-actions";
 import { shipSeatPose } from "@sidereal/sim/prefab-seats";
@@ -864,6 +871,12 @@ export default function App({
           return openEvaLinksService(connection, closeServicePanel, invalidate);
         case "eva-suit":
           return openEvaSuitService(connection, closeServicePanel, invalidate);
+        case "tractor-beam":
+          return openTractorBeamService(
+            connection,
+            closeServicePanel,
+            invalidate,
+          );
         case "ship-systems":
           return openShipSystemsService(connection, options);
         case "drones":
@@ -933,6 +946,7 @@ export default function App({
           "atmosphere",
           "inventory-operations",
           "cargo",
+          "tractor-beam",
           "build-line",
           "drones",
           "machine",
@@ -2084,6 +2098,7 @@ export default function App({
         ...(actor?.shipId
           ? [{ id: "eva-links", label: "Docking & rescue" }]
           : []),
+        ...(actor ? [{ id: "tractor-beam", label: "Tractor beam" }] : []),
         ...(evaSuitRow ? [{ id: "eva-suit", label: "EVA suit" }] : []),
         ...(testShips !== undefined
           ? [{ id: "test-ships", label: `Shipyard test ships (${testShips})` }]
@@ -2832,6 +2847,10 @@ export default function App({
             !isRackContainer(row.id),
         ),
         cargo: [...c.db.ownShipCargoContainers.iter()],
+        tractorHeldId:
+          ownTractorLink(c.db)?.targetKind === "cargo_crate"
+            ? ownTractorLink(c.db)?.targetId
+            : undefined,
         ground,
         machines: deckHere
           ? machineTips({ deckId: deckHere, ...at }, factoryLines ?? [])
@@ -3599,6 +3618,19 @@ export default function App({
         return void perform(() =>
           command.pile ? pullIn(current, command.pile) : letGo(current),
         );
+      case "tractor":
+        return void perform(async () => {
+          if (command.release) {
+            await releasePersonalTractor(current);
+          } else {
+            await engagePersonalTractor(
+              current,
+              command.targetKind,
+              command.targetId,
+            );
+            openServicePanel("tractor-beam");
+          }
+        });
       case "fixture":
         return openFixture(command.action);
       case "door":
@@ -4924,16 +4956,21 @@ export default function App({
             )
           : undefined,
       evaTethers:
-        ready && c && actor?.connected && evaShipPose
+        ready && c && actor?.connected
           ? [
-              ...evaTethersForScene(
-                evaShipPose,
-                sharedAdmission?.systemId ?? evaBody?.systemId,
-                c.db.visibleEvaTetherLinks.iter(),
-                c.db.ownEvaTetherLinks.iter(),
-                c.db.visibleShipMotion.iter(),
-              ),
-              ...(evaBody ? beamForScene(evaShipPose, c.db) : []),
+              ...(evaShipPose
+                ? evaTethersForScene(
+                    evaShipPose,
+                    sharedAdmission?.systemId ?? evaBody?.systemId,
+                    c.db.visibleEvaTetherLinks.iter(),
+                    c.db.ownEvaTetherLinks.iter(),
+                    c.db.visibleShipMotion.iter(),
+                  )
+                : []),
+              ...(evaBody && evaShipPose
+                ? beamForScene(evaShipPose, c.db)
+                : []),
+              ...tractorBeamsForScene(evaShipPose, c.db, Boolean(evaBody)),
             ]
           : [],
       salvagePiles: ready && c && actor?.connected ? pilesInSpace(c.db) : [],

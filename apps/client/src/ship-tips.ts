@@ -32,6 +32,7 @@ import {
   type PrefabShipBinding,
 } from "./container-selection";
 import type { EvaAction } from "./eva";
+import { TRACTOR_BEAM_LIMITS } from "@sidereal/sim/tractor-beam";
 import {
   boxAt,
   boxGapM,
@@ -153,6 +154,8 @@ export interface ShipTipsInput {
     reachable: boolean;
   }>;
   machines: readonly TipObject[];
+  /** Currently held tractor beam target id (if holding a cargo crate). */
+  tractorHeldId?: string;
   /** The details of any object: name and the commands that need them. */
   details: (id: string) => ObjectDetailsState | undefined;
 }
@@ -303,21 +306,35 @@ export function shipTips(input: ShipTipsInput): {
           ? `cargo:${row.id}`
           : row.placedObjectId),
       stowed = input.cargo.find((c) => c.id === row.id);
-    add(
-      id,
-      row.name,
-      boxOf(id) ?? (stowed ? cargoBox(stowed) : boxAt(at.x, at.y)),
-      [
-        {
-          id: "open-storage",
-          verb: "crate",
-          label: actionText("Open", row.name),
-          distanceM: 0,
-          reachM: REACH_M,
-          run: { kind: "container", id: row.id },
-        },
-      ],
-    );
+    const box = boxOf(id) ?? (stowed ? cargoBox(stowed) : boxAt(at.x, at.y));
+    const held = stowed && input.tractorHeldId === stowed.id;
+    add(id, row.name, box, [
+      {
+        id: "open-storage",
+        verb: "crate",
+        label: actionText("Open", row.name),
+        distanceM: 0,
+        reachM: REACH_M,
+        run: { kind: "container", id: row.id },
+      },
+      ...(stowed
+        ? [
+            {
+              id: "tractor-crate",
+              verb: "salvage" as const,
+              label: held ? "Let go" : "Tractor beam",
+              distanceM: boxGapM(box, at.x, at.y),
+              reachM: TRACTOR_BEAM_LIMITS.maxRangeM,
+              run: {
+                kind: "tractor" as const,
+                targetKind: "cargo_crate" as const,
+                targetId: stowed.id,
+                release: held,
+              },
+            },
+          ]
+        : []),
+    ]);
   }
   for (const thing of [...input.machines, ...groundTips(input.ground, at)])
     found.set(thing.id, thing);
@@ -332,11 +349,28 @@ export function shipTips(input: ShipTipsInput): {
           details = input.details(id);
         if (base || !stowed || !details) return base;
         const box = cargoBox(stowed);
+        const gap = boxGapM(box, at.x, at.y);
+        const held = input.tractorHeldId === stowed.id;
         return {
           id,
           name: details.name,
           box,
-          offers: cargoOffers(details, boxGapM(box, at.x, at.y)),
+          offers: [
+            ...cargoOffers(details, gap),
+            {
+              id: "tractor-crate",
+              verb: "salvage" as const,
+              label: held ? "Let go" : "Tractor beam",
+              distanceM: gap,
+              reachM: TRACTOR_BEAM_LIMITS.maxRangeM,
+              run: {
+                kind: "tractor" as const,
+                targetKind: "cargo_crate" as const,
+                targetId: stowed.id,
+                release: held,
+              },
+            },
+          ],
         };
       }
       if (!id.startsWith(PREFAB_OBJECT_PREFIX)) return base;
