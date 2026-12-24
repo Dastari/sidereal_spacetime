@@ -5,6 +5,7 @@ import {
   limitFragments,
   MAX_VISIBLE_FRAGMENTS,
 } from "./asteroid-fracture";
+import { every } from "@sidereal/content/test-every";
 
 const shapes: AsteroidShape[] = [
   "boulder",
@@ -28,9 +29,8 @@ test("all shape families yield distinct contiguous silhouettes at both review si
   }
 });
 
-test.each(shapes)(
-  "preserves mass, cells, XY momentum and angular momentum during %s breakup",
-  (shape) => {
+test("preserves mass, cells, XY momentum and angular momentum during every breakup", () =>
+  every(shapes, (shape) => {
     const recipe = {
       shape,
       seed: 941,
@@ -72,8 +72,7 @@ test.each(shapes)(
       expect(vy).toBeCloseTo(0, 8);
       expect(angular).toBeCloseTo(0, 8);
     }
-  },
-);
+  }));
 
 test("the unequal contact pair separates at the neck and the smaller lobe recoils faster", () => {
   const pair = buildAsteroid({

@@ -38,6 +38,59 @@ function spacetimedbSharedRangePlugin(): Plugin {
 }
 
 /**
+ * Makes module tests faster. The test database of SpacetimeDB 2.19.0 builds an object for every
+ * table and index of the module again for each transaction, and one for every column for each view.
+ * That took a quarter of the time of a world test, and a transaction uses only a few of the 300
+ * tables. Here a table is built when it is first used, and the query builder once. Nothing else
+ * changes: both are made from the schema alone. A newer SDK that this no longer fits is only slower.
+ */
+function spacetimedbLazyTablesPlugin(): Plugin {
+  const dbView = /function makeDbView\(schema, backend\) \{[\s\S]*?\n\}\n/;
+  const lazyDbView = `function makeDbView(schema, backend) {
+  const db = {};
+  for (const table of Object.values(schema.schemaType.tables)) {
+    let view;
+    Object.defineProperty(db, table.accessorName, {
+      enumerable: true,
+      get: () => (view ??= makeTableView(schema.typespace, table.tableDef, backend, "", table.isOutbox)),
+    });
+  }
+  return freeze3(db);
+}
+`;
+  const builderCall = "from: makeQueryBuilder(this.#schema.schemaType)";
+  const builders = `const queryBuilders = new WeakMap();
+function queryBuilderOf(schema) {
+  let known = queryBuilders.get(schema);
+  if (!known) queryBuilders.set(schema, (known = makeQueryBuilder(schema)));
+  return known;
+}
+`;
+  return {
+    name: "spacetimedb-lazy-tables",
+    enforce: "post",
+    transform(code, id) {
+      const cleanId = id.split("?", 1)[0];
+      if (
+        !cleanId.endsWith("/spacetimedb/dist/server/test-utils/index.mjs") ||
+        !dbView.test(code)
+      ) {
+        return null;
+      }
+      return {
+        code: code
+          .replace(dbView, () => builders + lazyDbView)
+          .replaceAll(
+            builderCall,
+            "from: queryBuilderOf(this.#schema.schemaType)",
+          ),
+        map: null,
+      };
+    },
+  };
+}
+
+/**
  * Work around SpacetimeDB 2.19.0's `spacetimedbModuleTestPlugin` stubbing the
  * `spacetime:sys@2.2` `env_get` host syscall as unsupported in Vitest module
  * unit tests. On a real SpacetimeDB 2.19 host, `env_get(key)` returns `null`
@@ -81,6 +134,7 @@ export default defineConfig({
   plugins: [
     spacetimedbModuleTestPlugin(),
     spacetimedbSharedRangePlugin(),
+    spacetimedbLazyTablesPlugin(),
     spacetimedbTestEnvShimPlugin(),
   ],
   test: {

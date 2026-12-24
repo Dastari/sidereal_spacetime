@@ -28,56 +28,70 @@ import {
 } from "./prefab-construction";
 import { prefabConstructionSpawnPreference } from "./prefab-deck-objects";
 import { walkPlan } from "./ship-plan-walk";
+import { every } from "@sidereal/content/test-every";
 
 const catalog = defaultPrefabComponentCatalog();
 type Leg = [string, [number, number], [number, number]];
 
-describe.each(SHIP_PLANS.map((ship) => [ship.id, ship] as const))(
-  "the plan %s",
-  (_, ship) => {
-    it("passes the ship rules and survives storage", () => {
-      expect(validateShipPrefab(ship, catalog)).toEqual([]);
-      expect(parseShipPrefabJson(JSON.stringify(ship))).toEqual(ship);
-    });
+describe("every ship plan", () => {
+  it("passes the ship rules and survives storage", () =>
+    every(
+      SHIP_PLANS.map((ship) => [ship.id, ship] as const),
+      (_, ship) => {
+        expect(validateShipPrefab(ship, catalog)).toEqual([]);
+        expect(parseShipPrefabJson(JSON.stringify(ship))).toEqual(ship);
+      },
+    ));
 
-    it("is only there to look at", () => {
-      expect(prefabById(ship.id)).toBe(ship);
-      expect(PREFAB_SHIPS).not.toContain(ship);
-      expect(STARTER_CANDIDATES).not.toContain(ship.id);
-    });
+  it("is only there to look at", () =>
+    every(
+      SHIP_PLANS.map((ship) => [ship.id, ship] as const),
+      (_, ship) => {
+        expect(prefabById(ship.id)).toBe(ship);
+        expect(PREFAB_SHIPS).not.toContain(ship);
+        expect(STARTER_CANDIDATES).not.toContain(ship.id);
+      },
+    ));
 
-    it("wakes people beside a bunk, on free floor", () => {
-      expect(prefabWakePoint(ship, catalog)).not.toBeNull();
-      const frame = prefabWalkFrame(ship, catalog);
-      // The bunk first, the pilot's place second.
-      const places = prefabConstructionSpawnPreference(
-        prefabConstructionDocument(ship, catalog),
-      );
-      expect(places).toHaveLength(2);
-      expect(
-        canOccupyDeck(
-          frame,
-          {
-            shipId: frame.shipId,
-            deckId: frame.deckId,
-            position: places[0],
-          },
-          0.3,
-        ),
-      ).toBe(true);
-    });
+  it("wakes people beside a bunk, on free floor", () =>
+    every(
+      SHIP_PLANS.map((ship) => [ship.id, ship] as const),
+      (_, ship) => {
+        expect(prefabWakePoint(ship, catalog)).not.toBeNull();
+        const frame = prefabWalkFrame(ship, catalog);
+        // The bunk first, the pilot's place second.
+        const places = prefabConstructionSpawnPreference(
+          prefabConstructionDocument(ship, catalog),
+        );
+        expect(places).toHaveLength(2);
+        expect(
+          canOccupyDeck(
+            frame,
+            {
+              shipId: frame.shipId,
+              deckId: frame.deckId,
+              position: places[0],
+            },
+            0.3,
+          ),
+        ).toBe(true);
+      },
+    ));
 
-    it("has power, cooling and thrust to spare", () => {
-      const s = prefabStats(ship, catalog);
-      expect(s.powerBalanceW).toBeGreaterThan(0);
-      expect(s.heatBalanceW).toBeLessThan(0);
-      // The Cathedral is the slowest of the fleet, today as well.
-      expect(s.accelerationMs2).toBeGreaterThan(
-        ship.id === "au.l.cathedral-plan" ? 1.8 : 2.3,
-      );
-    });
-  },
-);
+  it("has power, cooling and thrust to spare", () =>
+    every(
+      SHIP_PLANS.map((ship) => [ship.id, ship] as const),
+      (_, ship) => {
+        const s = prefabStats(ship, catalog);
+        expect(s.powerBalanceW).toBeGreaterThan(0);
+        expect(s.heatBalanceW).toBeLessThan(0);
+        // The Cathedral is the slowest of the fleet, today as well.
+        expect(s.accelerationMs2).toBeGreaterThan(
+          ship.id === "au.l.cathedral-plan" ? 1.8 : 2.3,
+        );
+      },
+    ));
+});
 
 // One leg for every door, so each is walked through.
 const LEGS: [ShipPrefabDocumentV1, Leg[]][] = [
@@ -245,14 +259,15 @@ const LEGS: [ShipPrefabDocumentV1, Leg[]][] = [
     ],
   ],
 ];
-describe.each(LEGS.map(([ship, legs]) => [ship.id, ship, legs] as const))(
-  "aboard %s",
-  (_, ship, legs) => {
-    it.each(legs)("you can walk from the %s", (_, from, to) => {
+it("lets you walk through every door of every ship", () =>
+  every(
+    LEGS.flatMap(([ship, legs]) =>
+      legs.map(([name, from, to]) => [ship.id, name, ship, from, to] as const),
+    ),
+    (_id, _name, ship, from, to) => {
       expect(walkPlan(ship, from, to)).toBeGreaterThan(0);
-    });
-  },
-);
+    },
+  ));
 
 describe("the place where people wake", () => {
   it("is beside the bunk of the Wren, and the pilot's place is the second choice", () => {
