@@ -528,7 +528,7 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   ),
   planPin(
     "rj.s.shuttle-plan",
-    "1fdc53506bcaee6c4d39f8ea4330a135d7c80f2eb837bbde4b126917e041f976",
+    "2e9eff36068a1188e455597c6197e9553587605581adfc01c7a3da4a3d290c75",
     "dfdce8efd0cb44e7ed5781ddd7962525df14e5ebce224e394a190b2f8fc5f607",
     "Cloy (Riftjack shuttle, size S, plan r1)",
     "lock/shipyard.equipment.wall-locker",
@@ -549,7 +549,7 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   ),
   planPin(
     "cry.s.shuttle-plan",
-    "0911da56a07939aec42d6167ee051daf0bafa0620314ba5b86dd69db743528d8",
+    "706db7714057389a7c42ffade27de38449707ff78c5805ebbad1630f75547408",
     "75cd17010c79536daf64558ee40da849c2f03caf73299fb0f92ddc4917611b1f",
     "Quint (Vitreous Choir shuttle, size S, plan r1)",
     "lock/shipyard.equipment.wall-locker",
