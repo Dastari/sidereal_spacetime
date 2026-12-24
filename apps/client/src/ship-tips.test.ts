@@ -84,8 +84,8 @@ describe("a bed", () => {
     const { near } = tips({ interactions: [edges[0]!, bed, edges[1]!] });
     expect(near.map(({ id }) => id)).toEqual([BUNK]);
     expect(says(tipOf({ interactions: [edges[0]!, bed, edges[1]!] }))).toEqual([
-      ["Lie down in crew bunk", "E"],
-      ["Sit on crew bunk", "X"],
+      ["Lie down in CREW BUNK", "E"],
+      ["Sit on CREW BUNK", "X"],
     ]);
   });
   it("keeps its other half free while somebody sits on one", () => {
@@ -97,8 +97,8 @@ describe("a bed", () => {
       ],
     })!;
     expect(says(tip)).toEqual([
-      ["Lie down in crew bunk", "Taken"],
-      ["Sit on crew bunk", "E"],
+      ["Lie down in CREW BUNK", "Taken"],
+      ["Sit on CREW BUNK", "E"],
     ]);
     expect(tip.commands.get("sit")).toEqual({
       kind: "place",
@@ -201,6 +201,18 @@ describe("other things aboard", () => {
       kind: "object",
       action: "furnishing-move",
     });
+  });
+  it("writes the name of a thing in capitals behind the verb", () => {
+    const crate = { id: "c", name: "Line crate", placedObjectId: "factory:c" };
+    expect(says(tipOf({ containers: [crate] }))).toEqual([
+      ["Open LINE CRATE", "E"],
+    ]);
+    const cell = { id: "g", definitionId: "power-cell", quantity: 3 };
+    const floor = { localX: at.x, localY: at.y, elevationM: 0 };
+    expect(
+      groundTips([{ ...cell, ...floor, reachable: true }], at)[0]!.offers[0]!
+        .label,
+    ).toBe("Pick up POWER CELL");
   });
   it("picks up what lies on the floor", () => {
     const [item] = groundTips(

@@ -49,6 +49,11 @@ export const nameText = (name: string) =>
     // A line never breaks between "MK" and its number.
     .replace(/\bMK (?=\d)/g, "MK\u00a0");
 
+/** What one does with a named thing or person: "Open LINE CRATE", "Talk with
+ * AISHA". Every prompt that puts a name behind a verb goes through here. */
+export const actionText = (verb: string, name: string) =>
+  `${verb} ${nameText(name)}`;
+
 export interface TextOptions {
   /** A name as title, label, list entry or tag: capitals, and a little smaller
    * rather than cut. */
