@@ -238,3 +238,53 @@ it("stands the right way round from the first picture on", async () => {
     engine.dispose();
   }
 }, 30_000);
+
+it("steps back from the counter without turning round", async () => {
+  const { engine, scene, keepers } = fitting();
+  const turn = setInterval(() => scene.render(), 5);
+  try {
+    const body = (await keepers.wake("weapons", "bright", () => true))!;
+    clearInterval(turn);
+    vi.spyOn(engine, "getDeltaTime").mockReturnValue(1000 / 30);
+    let was: Vector3 | undefined,
+      fastest = 0;
+    for (let i = 0; i < 300; i++) {
+      // At the counter, back to the post with the tablet, and up to it again.
+      const s = (i / 30) % 5,
+        ahead = s < 2 ? 0.47 : Math.max(0, 0.47 - (s - 2) * 0.5);
+      body.step(
+        1 / 30,
+        {
+          ahead: s > 4 ? (s - 4) * 0.47 : ahead,
+          right: 0,
+          yaw: 0,
+          eyes: 0,
+          job: s < 2 ? "lean" : "tablet",
+          jobS: s,
+          mood: "neutral",
+          look: { ahead: 4, right: 0.5 },
+        },
+        { counter: { topM: 0.9, gapM: 0.7 } },
+      );
+      scene.render();
+      const now = Vector3.TransformNormal(
+        new Vector3(0, 0, -1),
+        body.crew.joints.get("head")!.computeWorldMatrix(true),
+      ).normalize();
+      // The first pictures set it down.
+      if (was && i > 3)
+        fastest = Math.max(
+          fastest,
+          Math.acos(Math.min(1, Vector3.Dot(was, now))) * 30,
+        );
+      was = now;
+    }
+    // Radians a second; it was 23 while the hips led the way.
+    expect(fastest).toBeLessThan(6);
+  } finally {
+    clearInterval(turn);
+    keepers.dispose();
+    scene.dispose();
+    engine.dispose();
+  }
+}, 30_000);

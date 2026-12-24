@@ -528,6 +528,7 @@ export async function createVoxelCrewVisual(
       !base?.endsWith(".aim");
     input.upperHips = input.upper ? undefined : shownHips();
     input.aiming = !!m.combat;
+    input.steady = !!m.attentive;
     input.moving = m.moving;
     input.speed =
       (m.sprinting ? SPRINT_SPEED_MPS : WALK_SPEED_MPS) *

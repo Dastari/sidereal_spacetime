@@ -17,7 +17,8 @@ export type VoxelCrewMotion = {
   aimPoint?: import("@babylonjs/core/Maths/math.vector").Vector3;
   /** Something to look at while not aiming, in render space. The head follows within its limits. */
   lookPoint?: import("@babylonjs/core/Maths/math.vector").Vector3;
-  /** Keeps the head on `lookPoint` during a gesture too. */
+  /** Keeps the head on `lookPoint` during a gesture too, and steps back or
+   * aside without turning round. */
   attentive?: boolean;
   /** A small extra turn of the head: left, down and to the side, radians. */
   nod?: Readonly<{ yaw: number; pitch: number; roll: number }>;
