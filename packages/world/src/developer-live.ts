@@ -34,6 +34,12 @@ import {
   type VesselKind,
 } from "@sidereal/sim/developer-change";
 import {
+  DEVELOPER_STATION_WORKSPACE,
+  formatStationRevision,
+  parseStationPlanBlueprint,
+  stationComparison,
+} from "@sidereal/sim/station-draft";
+import {
   PINNED_STATION_PLANS,
   stationDistanceM,
   wingToStation,
@@ -704,14 +710,49 @@ function moveStation(w: Work, id: string, to: SpacePlace): Effect {
   w.basis.push(id, String(host.revision));
   return { did: "moved", kind: "station", id, from };
 }
-const stationDesigns = () =>
-  PINNED_STATION_PLANS.map(({ plan }) => ({
-    id: `${plan.id}@${plan.revision}`,
-    name: `${plan.name} r${plan.revision}`,
-    plan,
-  }));
-const stationDesign = (design: string) =>
-  stationDesigns().find(({ id }) => id === design)?.plan ??
+const stationDesigns = (db: Db) => {
+  const published = [
+    ...(db.constructionBlueprint?.by_workspace.filter(
+      DEVELOPER_STATION_WORKSPACE,
+    ) ?? []),
+  ]
+    .sort((a, b) =>
+      a.draftId === b.draftId
+        ? a.sourceRevision < b.sourceRevision
+          ? 1
+          : -1
+        : a.draftId.localeCompare(b.draftId),
+    )
+    .flatMap((bp) => {
+      try {
+        const plan = parseStationPlanBlueprint(bp.canonical);
+        const rev = Number(bp.sourceRevision);
+        const label = formatStationRevision(rev);
+        return [
+          {
+            id: `${bp.draftId}@${rev}`,
+            name: `${plan.name} (${label})`,
+            detail: `${label} · ${plan.rooms.length} rooms · ${plan.doors.length} doors`,
+            plan: { ...plan, revision: rev },
+          },
+        ];
+      } catch {
+        return [];
+      }
+    });
+  const shipped = PINNED_STATION_PLANS.map(({ plan }) => {
+    const label = formatStationRevision(plan.revision);
+    return {
+      id: `${plan.id}@${plan.revision}`,
+      name: `${plan.name} (${label})`,
+      detail: `${label} · ${plan.rooms.length} rooms · ${plan.doors.length} doors`,
+      plan,
+    };
+  });
+  return [...published, ...shipped];
+};
+const stationDesign = (db: Db, design: string) =>
+  stationDesigns(db).find(({ id }) => id === design)?.plan ??
   fail("The game does not have this station design");
 function makeStation(
   w: Work,
@@ -763,10 +804,27 @@ function editStation(
   if (after.planId !== planId || after.planRevision !== planRevision) {
     requireEmptyStation(w, host);
     requireRoomForStation(w, after);
-    const plan = stationDesign(`${after.planId}@${after.planRevision}`);
-    w.lines.push(
-      `${after.name} changes from ${planId} r${planRevision} to ${plan.name} r${plan.revision}`,
+    const plan = stationDesign(
+      w.ctx.db,
+      `${after.planId}@${after.planRevision}`,
     );
+    const beforePlan = stationStructureFor(w.ctx.db, host)?.plan;
+    w.lines.push(
+      `${after.name} switches from ${formatStationRevision(planRevision)} to ${plan.name} (${formatStationRevision(plan.revision)})`,
+    );
+    if (beforePlan && beforePlan.id === plan.id) {
+      const diff = stationComparison(beforePlan, plan);
+      for (const line of diff.lines.slice(0, 10)) w.lines.push(line);
+      if (diff.lines.length > 10) {
+        w.lines.push(`…and ${diff.lines.length - 10} more changes`);
+      }
+    }
+    if (host.stage === "public") {
+      w.warnings.push(
+        "Everybody sees this station and will use the new layout on their next visit",
+      );
+    }
+    w.basis.push(after.planId, String(after.planRevision));
   }
   if (!w.lines.length) fail(`${name} is like that already`);
   writeStation(w.ctx, withoutStamp(after));
@@ -1100,6 +1158,7 @@ function perform(w: Work, change: DeveloperChange): Effect {
       if (change.kind === "ship")
         return makeShip(w, change.design, change.name, change.to);
       const { id: planId, revision: planRevision } = stationDesign(
+        w.ctx.db,
         change.design,
       );
       const like = [...w.ctx.db.stationPlanHost.iter()].find(
@@ -1117,7 +1176,7 @@ function perform(w: Work, change: DeveloperChange): Effect {
     case "design": {
       if (change.kind === "ship")
         return changeShipDesign(w, change.id, change.design);
-      const plan = stationDesign(change.design);
+      const plan = stationDesign(w.ctx.db, change.design);
       return editStation(w, change.id, {
         planId: plan.id,
         planRevision: plan.revision,
@@ -1298,9 +1357,10 @@ export function developerDesigns(ctx: Context): string {
       name: p.name.slice(0, VESSEL_NAME_MOST),
       detail: `${p.role} · size ${p.sizeClass}${sharesName(p.id, p.name) ? ` · ${p.id}` : ""}`,
     })),
-    station: stationDesigns().map(({ id, name, plan }) => ({
-      ...{ id, name },
-      detail: `${plan.rooms.length} rooms`,
+    station: stationDesigns(ctx.db).map(({ id, name, detail }) => ({
+      id,
+      name,
+      detail,
     })),
   });
 }

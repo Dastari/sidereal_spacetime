@@ -758,7 +758,19 @@ export const PINNED_STATION_PLANS: readonly StationPlanDocument[] = [
   { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH },
   ...Object.values(GATE_LOOKS).map(({ plan }) => ({ plan })),
 ];
+const registeredPlans = new Map<string, StationPlanDocument>();
+
+/** Registers a runtime-published station plan document for client-side `hostedStation` lookups. */
+export function registerStationPlanDocument(doc: StationPlanDocument): void {
+  const key = `${doc.plan.id}@${doc.plan.revision}`;
+  registeredPlans.set(key, doc);
+  for (const cached of [...byStation.keys()]) {
+    if (cached.endsWith(`|${key}`)) byStation.delete(cached);
+  }
+}
+
 export const pinnedStationPlan = (planId: string, revision: number) =>
+  registeredPlans.get(`${planId}@${revision}`) ??
   PINNED_STATION_PLANS.find(
     ({ plan }) => plan.id === planId && plan.revision === revision,
   );

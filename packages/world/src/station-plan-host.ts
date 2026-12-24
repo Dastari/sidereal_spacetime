@@ -138,6 +138,11 @@ export function writeStation(
   if (moved && [...db.stationVisit.by_station.filter(args.stationId)].length)
     fail("Someone is on the station");
   if (
+    moved &&
+    [...(db.stationBerthClaim?.by_station.filter(args.stationId) ?? [])].length
+  )
+    fail("A ship is docked at the station or on its way to a berth");
+  if (
     old &&
     (old.planId !== args.planId || old.planRevision !== args.planRevision) &&
     [...(db.factoryLine?.by_instance.filter(args.stationId) ?? [])].length

@@ -396,7 +396,10 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
     run: (kind: VesselKind, design: Design) => void,
   ) => {
     try {
-      designs ??= await host.ask((c) => c.designs());
+      const fresh = await host.ask<
+        Readonly<Record<VesselKind, readonly Design[]>>
+      >((c) => c.designs());
+      if (fresh) designs = fresh;
       const known = designs;
       if (!known) return;
       host.choose(
@@ -442,18 +445,23 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
       moveTool,
       {
         id: "design",
-        label: "Change the design",
+        label:
+          kind === "station" ? "Apply station revision" : "Change the design",
         icon: iconPainter("wrench"),
         priority: 3,
         action: () =>
           void pickDesign(
-            `Another design for ${at.name}`,
+            kind === "station"
+              ? `Station revision for ${at.name}`
+              : `Another design for ${at.name}`,
             [kind],
             (_, d) =>
               void begin(
                 { do: "design", kind, id, design: d.id },
-                `Change ${at.name} to ${d.name}?`,
-                "Change the design",
+                kind === "station"
+                  ? `Apply ${d.name} to ${at.name}?`
+                  : `Change ${at.name} to ${d.name}?`,
+                kind === "station" ? "Apply revision" : "Change the design",
                 true,
               ),
           ),
