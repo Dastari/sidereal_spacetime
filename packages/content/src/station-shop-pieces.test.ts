@@ -150,6 +150,11 @@ describe("goods on the furniture of a station", () => {
     const row = displays.filter((d) => d.piece === "power-s/stand.show.4-1");
     expect(row).toHaveLength(4);
     expect(row.every((d) => d.reachM === 2)).toBe(true);
+    // Seen from the south end: no part stands behind a higher one.
+    const heights = [...row]
+      .sort((a, b) => a.at[1] - b.at[1])
+      .map((d) => drawnSizeM(shipPart(d.definitionId)!.id)![1]);
+    expect(heights).toEqual([...heights].sort((a, b) => a - b));
   });
 });
 

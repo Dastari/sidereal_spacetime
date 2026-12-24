@@ -275,13 +275,13 @@ def hall():
     for x in (11.0, 19.0, 27.0, 35.0):
         r.goods(r.put("stand.show.long", x, 27.4), ["part:thruster"])
         r.goods(r.put("stand.show.long", x, 16.6, 180), ["part:turret"])
-    r.goods(r.put("stand.show.long", 12.0, 33.2), ["part:laser"])
+    r.goods(r.put("stand.show.long", 15.0, 33.0), ["part:laser"])
     # On both sides of the hanging sign, so that it hides no part from the camera.
     for x in (11.8, 17.0, 32.2, 37.6):
         r.goods(r.put("stand.show.big", x, 10.4), ["part:reactor"])
-    # Cabin and bridge, beside the counter: bunk and console, then the outside door (#1001).
-    r.goods(r.put("stand.show.2", 8.0, 37.2), [None] * 2)
-    r.goods(r.put("stand.show.1", 13.6, 37.2), [None])
+    # Cabin and bridge, left of the gun, which would hide them: bunk and console, then the outside door (#1001).
+    r.goods(r.put("stand.show.2", 5.2, 37.2), [None] * 2)
+    r.goods(r.put("stand.show.1", 10.4, 37.2), [None])
     r.tree(18.0, 22.0)
     r.tree(28.0, 22.0)
     for x, y, t in ((23, 21.2, 0), (23, 22.8, 180)):
