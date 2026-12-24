@@ -3,8 +3,7 @@ import { shipBatchesEnabled } from "./prefab-ship/ship-palette";
 import { playback } from "./orbital-motion";
 import { sessionTemplate } from "./orbital-session";
 import { shipSystems } from "./prefab-ship/orbital-systems";
-import { driveColour } from "./prefab-ship/ion-colour";
-import { usesShipStructure } from "./structure/switch";
+import { engineLight, usesShipStructure } from "./structure/switch";
 import { isWayfarerHullAccessProfile } from "@sidereal/content/hull-access-profile";
 import { readFurnishingOverrides } from "@sidereal/content/wayfarer-furnishings";
 import { isWayfarerAccessProfile } from "@sidereal/content/wayfarer-access-profile";
@@ -177,8 +176,7 @@ export async function loadPrefabShipPresentation(
     controls.thrustByMount = thrustByMount;
     const local =
       !visualVariant && sessionTemplate(scene.getEngine().getRenderingCanvas());
-    if (!visualVariant && !local && usesShipStructure(scene, doc))
-      controls.plume = driveColour(doc.theme);
+    if (!visualVariant && !local) controls.plume = engineLight(scene, doc);
     const view = await createPrefabShipView(scene, doc, {
       playback: controls,
       localTemplate: local ? { ...local, playback: controls } : undefined,

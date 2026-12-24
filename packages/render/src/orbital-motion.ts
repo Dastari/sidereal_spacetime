@@ -138,7 +138,11 @@ export function machineryMotion(
         drive,
         phase: 0,
         strength: m.emissiveIntensity,
-        albedo: m.albedoColor.clone(),
+        // Off, a lamp shows its own colour: the model's blue, or the light of this ship.
+        albedo: (drive && m.name.startsWith("emit_a") && controls.plume
+          ? controls.plume
+          : m.albedoColor
+        ).clone(),
         colour: m.emissiveColor.clone(),
       });
     if (m.name === "rotor") {

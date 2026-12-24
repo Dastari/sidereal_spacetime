@@ -11,8 +11,7 @@ export function advanceIonHeat(heat: number, redline: boolean, dt: number) {
   return redline ? Math.min(1, heat + step) : Math.max(0, heat - step);
 }
 
-/** The light of the engines of a faction, strong enough for a flame. Ships in the
- * look built from layers burn in it; the others burn blue. */
+/** The light of the engines of a faction, strong enough for a flame. */
 export const driveColour = (theme: ShipThemeId) => {
   const [r, g, b] = SHIP_THEMES[theme].plume;
   return new Color3(r * r, g * g, b * b);

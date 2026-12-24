@@ -214,6 +214,7 @@ import { STATION_THING_PREFIX, stationObjectDetails } from "./station-objects";
 import {
   boxAt,
   ownSeatObject,
+  pointerOffers,
   readObjectTip,
   type ObjectTip,
   type TipInput,
@@ -261,6 +262,7 @@ import { inventoryView, inventoryAppearance } from "./inventory";
 import { createCombatInput } from "./combat-input";
 import { createOperationId } from "./operation-id";
 import { readReducedFlash, writeReducedFlash } from "./reduced-flash";
+import { readStationChatter, writeStationChatter } from "./station-chatter";
 import {
   activeAppearance,
   activeCharacter,
@@ -475,6 +477,7 @@ export default function App({
   );
   const [flashChoice, setFlashChoice] = useState(readReducedFlash);
   const reducedFlash = flashChoice ?? reducedMotion;
+  const [chatter, setChatter] = useState(readStationChatter);
   const [loadedSceneKey, setLoadedSceneKey] = useState<string>();
   const [worldReady, setWorldReady] = useState(false);
   /** The station whose rooms are built and on the picture. */
@@ -2534,6 +2537,7 @@ export default function App({
     vistaId,
     reducedMotion,
     reducedFlash,
+    chatter,
     destinations: bodyDestinations(navigationBodies),
   };
 
@@ -3332,16 +3336,17 @@ export default function App({
     facing?: number;
     tip?: ObjectTip;
   }>({});
+  /** With a weapon up the pointer aims, and from the outside view it only looks. */
+  const pointerAsks = () => {
+    const { uiState } = live.current;
+    return uiState.seated ? !!uiState.interior : !uiState.combat?.enabled;
+  };
   const readTip = () => {
-    const { tipsHere, selectedObject, uiState } = live.current,
+    const { tipsHere, selectedObject } = live.current,
       last = lastTip.current,
-      flying = uiState.seated && !uiState.interior,
       facing = view.current?.playerFacing() ?? 0,
-      // With a weapon up the pointer aims, and from the outside view it only looks.
       pointer =
-        flying || (uiState.combat?.enabled && !uiState.seated)
-          ? undefined
-          : canvas.current?.dataset.prefabObject || undefined;
+        (pointerAsks() && canvas.current?.dataset.prefabObject) || undefined;
     if (
       last.of === tipsHere &&
       last.pointer === pointer &&
@@ -3361,6 +3366,36 @@ export default function App({
     lastTip.current = { of: tipsHere, pointer, facing, tip };
     return tip;
   };
+  /** The tooltip would show an action of this thing if the pointer were on it:
+   * only then does the picture outline it. */
+  const asked = useRef<{
+    of?: unknown;
+    selected?: string;
+    answers: Map<string, boolean>;
+    here?: ReturnType<typeof tipsHere>;
+  }>({ answers: new Map() });
+  const offersAction = (id: string) => {
+    const { tipsHere, selectedObject } = live.current;
+    if (!pointerAsks()) return false;
+    if (
+      asked.current.of !== tipsHere ||
+      asked.current.selected !== selectedObject
+    )
+      asked.current = {
+        of: tipsHere,
+        selected: selectedObject,
+        answers: new Map(),
+        here: tipsHere(),
+      };
+    const { here, answers } = asked.current;
+    let answer = answers.get(id);
+    if (answer === undefined)
+      answers.set(
+        id,
+        (answer = !!here && pointerOffers(here, id, selectedObject)),
+      );
+    return answer;
+  };
   /** What the tooltip shows, beside its object as the picture has it now. */
   const objectTip = () => {
     const tip = readTip();
@@ -3372,6 +3407,7 @@ export default function App({
       hidden = object.own && !uiState.interior;
     return {
       name: object.name,
+      note: object.note,
       accent: object.accent,
       rows,
       brief: by === "near",
@@ -3935,6 +3971,10 @@ export default function App({
                     setFlashChoice(reduced);
                     writeReducedFlash(reduced);
                   },
+                  chatter: (on) => {
+                    setChatter(on);
+                    writeStationChatter(on);
+                  },
                   camera: () => view.current?.resetCamera(),
                   diagnostics: (enabled) =>
                     view.current?.getDiagnostics(enabled),
@@ -4000,6 +4040,8 @@ export default function App({
                   bodyCompass: (space) => view.current?.bodyCompass(space),
                   groundItems: () => view.current?.groundItemLabels() ?? [],
                   noticed: () => view.current?.noticed(),
+                  speech: () => view.current?.speech() ?? [],
+                  faces: () => view.current?.faces() ?? [],
                   warning: () =>
                     connection.current
                       ? reactionWarning(connection.current.db)
@@ -4229,6 +4271,7 @@ export default function App({
               loadingRef.current ||
               (live.current.combatEnabled && !live.current.uiState.seated) ||
               !!servicePanelOpen.current,
+            offersAction,
             onObjectSelected: (id, menu) => {
               if (lifecycle.disposed) return;
               if (id?.startsWith("space:")) {
@@ -4857,6 +4900,19 @@ export default function App({
           : undefined,
       reducedMotion,
       reducedFlash,
+      stationTalk: {
+        // Both are read in every frame: they change between two updates.
+        // While a guard warns the player nobody makes small talk.
+        get quiet() {
+          return (
+            !chatter ||
+            !!(connection.current && reactionWarning(connection.current.db))
+          );
+        },
+        get busy() {
+          return !!serviceDisplay.current;
+        },
+      },
       bodies: !staticConstruction ? navigationBodies : [],
     };
     view.current?.update(sceneState.current);
@@ -4908,6 +4964,7 @@ export default function App({
     vistaId,
     reducedMotion,
     reducedFlash,
+    chatter,
     status,
     error,
     modelStatus,

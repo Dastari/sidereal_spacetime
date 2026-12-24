@@ -1,5 +1,6 @@
 /** Review of ship structure (#509): a ship of today, or with `new` the same ship built
  * from layers, both through the game's own presentation. */
+import { hullPaint } from "@sidereal/content/ship-hull-paint";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
@@ -15,16 +16,37 @@ import {
   prefabOrigin,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
+import { compilePrefabFlight } from "@sidereal/sim/prefab-handling";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { cabinLighting } from "../../packages/render/src/cabin-lighting";
 import { RPG_BETA } from "../../packages/render/src/camera";
 import { configureShipGlass } from "../../packages/render/src/prefab-ship/ship-glass";
-import { configureShipBatches } from "../../packages/render/src/prefab-ship/ship-palette";
+import {
+  configureShipBatches,
+  tintShipPaint,
+} from "../../packages/render/src/prefab-ship/ship-palette";
 import { configureStructuralDetail } from "../../packages/render/src/prefab-ship/structural-detail";
 import { publishedShipAccessBytes } from "../../packages/render/src/prefab-ship/wayfarer-access-assets";
 import { loadPrefabShipPresentation } from "../../packages/render/src/prefab-ship-presentation";
 import { createRemoteShipExteriors } from "../../packages/render/src/prefab-ship/remote-exteriors";
 import { configureShipSkin } from "../../packages/render/src/structure/skin";
+import {
+  componentPaint,
+  componentWears,
+} from "@sidereal/content/ship-component-paint";
+import { SHIP_THEMES } from "@sidereal/content/ship-themes";
+import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { fleetBytes } from "../../packages/render/src/prefab-ship/fleet-components";
+import kitPins from "../../packages/render/src/prefab-ship/orbital-kit.json";
+import {
+  coatingUV,
+  orbitalSurface,
+} from "../../packages/render/src/prefab-ship/orbital-surface";
+import { partLooks } from "../../packages/render/src/prefab-ship/part-looks";
+import {
+  authoredThemeSlot,
+  loadAuthoredStudy,
+} from "../../packages/render/src/prefab-ship/wayfarer-authored-study";
 import { configureShipStructure } from "../../packages/render/src/structure/switch";
 
 const params = new URLSearchParams(location.search),
@@ -68,6 +90,8 @@ configureShipStructure(
   new URLSearchParams({
     shipStructure: params.has("new") ? "new" : "old",
     shipCockpit: params.get("cockpit") ?? "",
+    shipParts: params.get("parts") ?? "",
+    engineLight: params.get("light") ?? "",
   }),
 );
 // `skin=off`: plain paint, without the detail maps; `small`: maps of half the size.
@@ -211,7 +235,117 @@ async function otherShip() {
   };
 }
 
+/** `alone=module.radiator.lg,drive.ion-drive.md`: these parts beside each other, without a
+ * ship. With `parts=old` in the shape and paint of the kit. */
+async function alone(ids: string[]) {
+  const pins = new Map(kitPins.pieces.map((pin) => [pin.id, pin])),
+    was = new Map(
+      await Promise.all(
+        ids.map(async (id) => {
+          const pin = pins.get(id)!;
+          const bytes = await fleetBytes(pin.sha256, pin.bytes);
+          return [id, { ...pin, bytes }] as const;
+        }),
+      ),
+    ),
+    looks = await partLooks(was),
+    finish = orbitalSurface(
+      scene,
+      await fleetBytes(kitPins.surfaceSha256, 512 * 512 * 12),
+    ),
+    seen = params.get("parts") === "old" ? was : new Map([...was, ...looks]),
+    gap = Number(params.get("gap") ?? 4),
+    root = new TransformNode("parts", scene);
+  const loaded = await loadAuthoredStudy(
+    scene,
+    [...seen].map(([id, { sha256, triangles }]) => ({
+      id,
+      file: id,
+      frame: "piece-local" as const,
+      boundsMin: [-9, -9, -9] as [number, number, number],
+      boundsMax: [9, 9, 9] as [number, number, number],
+      triangles,
+      sha256,
+      materials: [],
+    })),
+    ids.map((piece, i) => ({
+      piece,
+      object: `propulsion:${piece}`,
+      region: piece,
+      role: "equipment",
+      view: "both" as const,
+      matrix: [
+        [1, 0, 0, i * gap],
+        [0, 1, 0, 0],
+        [0, 0, 1, 0],
+        [0, 0, 0, 1],
+      ],
+    })),
+    {},
+    [0, 0],
+    async ({ id }) => seen.get(id)!.bytes,
+    {
+      parent: root,
+      themed: true,
+      reuseSources: true,
+      paintKit: seen,
+      named: (piece, name) => componentWears(piece, name),
+      transformGeometry: (row, geometry, transform, material) => ({
+        transform,
+        geometry: geometry.uvs
+          ? {
+              ...geometry,
+              uvs: coatingUV(
+                row.piece,
+                material,
+                geometry.uvs,
+                geometry.positions,
+                row.matrix,
+                geometry.normals,
+              ),
+            }
+          : geometry,
+      }),
+    },
+  );
+  const burn = Number(params.get("burn"));
+  for (const mesh of loaded.meshes) {
+    const material = mesh.material as PBRMaterial,
+      lamp = authoredThemeSlot(material.name, {});
+    finish(mesh, material, "flight");
+    const slots = SHIP_THEMES[theme].slots,
+      old = params.get("parts") === "old";
+    tintShipPaint(mesh, (name, piece) => {
+      const own = !old && componentPaint(theme, piece!, name);
+      const slot = authoredThemeSlot(name, {});
+      return (
+        own || (slot ? slots[slot].colour : hullPaint(SHIP_THEMES[theme], name))
+      );
+    });
+    if (lamp === "emit_a" || lamp === "emit_b")
+      material.emissiveColor = Color3.FromArray(
+        SHIP_THEMES[theme].slots[lamp].colour,
+      );
+    if (mesh.metadata.driveSource) material.emissiveIntensity = 3 * burn;
+  }
+  return async ({ x, y, orbit = 0, zoom = 7, height = 0, beta }: Shot) => {
+    aim([x, height, -y], orbit, zoom, beta);
+    await scene.whenReadyAsync();
+    scene.render();
+    scene.render();
+    return counts();
+  };
+}
+
 void (async () => {
+  const parts = params.get("alone")?.split(",");
+  if (parts) {
+    Object.assign(window, {
+      __kit: { look: await alone(parts), scene, engine },
+      __kitReady: true,
+    });
+    return;
+  }
   if (far) {
     Object.assign(window, {
       __kit: { look: await otherShip(), scene, engine },
@@ -267,6 +401,29 @@ void (async () => {
       1000,
       true,
     );
+  // `covers=engines,radiators,thrusters,dishes`: the covers over these parts.
+  const covers = params.get("covers");
+  if (covers) {
+    shown.setCovers?.(covers);
+    const from = Date.now();
+    while (
+      !scene.transformNodes.some(
+        (n) => /^ship-covers:/.test(n.name) && n.isEnabled(),
+      )
+    ) {
+      if (Date.now() - from > 60_000) throw Error("The covers did not load");
+      await new Promise((done) => setTimeout(done, 100));
+    }
+  }
+  // `burn`: the engines run, 0 to 1.
+  const burn = Number(params.get("burn")),
+    actuators = burn
+      ? compilePrefabFlight(doc, catalog).actuators.map((a) => ({
+          ...a,
+          throttle: burn,
+        }))
+      : [];
+  let now = 0;
   const look = async ({
     x,
     y,
@@ -278,6 +435,9 @@ void (async () => {
     engine.stopRenderLoop();
     aim([oy - y, height, -(x - ox)], orbit, zoom, beta);
     await scene.whenReadyAsync();
+    // Only the last two pictures are drawn: a software picture is slow.
+    for (let i = 0; burn && i < 30; i++)
+      shown.updateExhaust(actuators, (now += 50));
     scene.render();
     scene.render();
     return counts();

@@ -528,6 +528,7 @@ export async function createVoxelCrewVisual(
       !base?.endsWith(".aim");
     input.upperHips = input.upper ? undefined : shownHips();
     input.aiming = !!m.combat;
+    input.steady = !!m.attentive;
     input.moving = m.moving;
     input.speed =
       (m.sprinting ? SPRINT_SPEED_MPS : WALK_SPEED_MPS) *
@@ -704,7 +705,12 @@ export async function createVoxelCrewVisual(
     if (gaze)
       gaze.update({
         dt: frameS,
-        free: onDeck && !m.reducedMotion && !m.combat && !oneShot,
+        free:
+          onDeck &&
+          !m.reducedMotion &&
+          !m.combat &&
+          (!oneShot || !!(m.attentive && m.lookPoint)),
+        nod: m.nod,
         idle: !m.moving && !stride?.travelling,
         ahead: stride?.ahead ?? 0,
         point: m.lookPoint,

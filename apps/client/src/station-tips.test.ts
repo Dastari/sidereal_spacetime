@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { KEYSTONE_SERVICES } from "@sidereal/content/station-services";
+import { npcsOf, shopNpc } from "@sidereal/content/npcs";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { STATION_SHOPS, stationShop } from "@sidereal/content/station-shops";
 import {
@@ -13,7 +14,7 @@ import {
   stationStructure,
   wingToStation,
 } from "@sidereal/sim/station-structure";
-import { readObjectTip } from "./object-tip";
+import { pointerOffers, readObjectTip } from "./object-tip";
 import { stationTips, type StationTipsInput } from "./station-tips";
 
 const row = { stationId: "s", planId: "keystone", planRevision: 1 },
@@ -180,23 +181,38 @@ describe("what else a station offers", () => {
         return { deck: layout.deck, x: p[0], y: p[1] };
       };
     const shops = {
-      counter: () => ({ panel: "shop:weapons", label: "Shop at Weapons" }),
+      counter: () => ({
+        panel: "shop:weapons",
+        label: "Shop at Weapons",
+      }),
       ware: (_: unknown, definitionId: string) => ({
         panel: `shop:weapons:${definitionId}`,
         label: `Buy ${definitionId}`,
       }),
     };
-    expect(near(place(layout.desks[0]!.at), { shops })).toContain(
-      "Shop at Weapons",
-    );
+    const desk = place(layout.desks[0]!.at);
+    expect(near(desk, { shops })).toContain("Talk with Aisha");
     // A counter is a row of parts: each of them is the counter.
     const part = stationPieceRows(station.furnish, "guns").find(
         ({ row }) => /^(till|hero|bar)\.mid/.test(row[0]) && !row[3],
       )!,
       id = stationThingId("piece", part.id);
-    expect(tipsAt(place(layout.desks[0]!.at), { shops }).object(id)).toEqual(
-      expect.objectContaining({ id, name: shop.name }),
+    expect(tipsAt(desk, { shops }).object(id)).toEqual(
+      expect.objectContaining({
+        id,
+        name: "Aisha Masuda",
+        note: `Armourer, ${shop.name}`,
+      }),
     );
+    // The only thing one does with her, close by and when asked for.
+    for (const selected of [undefined, id]) {
+      const tip = tipAt(desk, { shops }, { selected })!;
+      expect(says(tip)).toEqual([["Talk with Aisha", "E"]]);
+      expect(tip.commands.get("talk")).toEqual({
+        kind: "panel",
+        panel: "shop:weapons",
+      });
+    }
     const stand = layout.displays.find((d) =>
         d.piece.includes("/stand.plinth-"),
       )!,
@@ -208,7 +224,62 @@ describe("what else a station offers", () => {
     const staff = tipsAt(at, { shops }).object(
       stationThingId("staff", "weapons"),
     );
-    expect(staff?.offers.map(({ id }) => id)).toEqual(["shop"]);
+    expect(staff?.offers.map(({ id }) => id)).toEqual(["talk"]);
+  });
+  it("whoever serves sells nothing by the piece in their tooltip (#915)", () => {
+    const shops = {
+      counter: (shop: { id: string; name: string }) => ({
+        panel: shop.id,
+        label: `Shop at ${shop.name}`,
+      }),
+      ware: (_: unknown, id: string) => ({ panel: id, label: `Buy ${id}` }),
+    };
+    let kiosks = 0;
+    for (const shop of STATION_SHOPS) {
+      const layout = shop.closed ? undefined : shopLayout(station, shop);
+      if (!layout) continue;
+      const wing = station.plan.wings.find((w) => w.id === layout.wing)!,
+        [x, y] = wingToStation(wing, [...layout.desks[0]!.at]),
+        at = { deck: layout.deck, x, y },
+        first = shopNpc(shop)!.name.split(" ")[0];
+      const things = [stationThingId("staff", shop.id)];
+      if ("fixture" in shop.place) {
+        kiosks++;
+        things.push(stationThingId("fixture", shop.place.fixture));
+      }
+      for (const selected of things) {
+        expect(says(tipAt(at, { shops }, { selected })), selected).toEqual([
+          [`Talk with ${first}`, "E"],
+        ]);
+        // From afar it is one line, and says once that it is too far.
+        expect(
+          says(tipAt({ ...at, x: x + 30 }, { shops }, { selected })),
+          selected,
+        ).toEqual([[`Talk with ${first}`, "Too far away"]]);
+      }
+    }
+    expect(kiosks).toBeGreaterThan(5);
+  });
+  it("who serves gives their counter its name, and nothing else (#915)", () => {
+    const names = new Set(npcsOf("keystone").map(({ name }) => name)),
+      titles = new Set<string>();
+    for (const shop of STATION_SHOPS) {
+      const layout = shop.closed ? undefined : shopLayout(station, shop);
+      if (!layout) continue;
+      const wing = station.plan.wings.find((w) => w.id === layout.wing)!,
+        [x, y] = wingToStation(wing, [...layout.desks[0]!.at]),
+        { object } = tipsAt({ deck: layout.deck, x, y }),
+        tip = object(stationThingId("staff", shop.id))!;
+      expect(names, shop.id).toContain(tip.name);
+      expect(tip.note, shop.id).toContain(shop.name);
+      titles.add(tip.name);
+      for (const { piece } of layout.displays) {
+        const shelf = object(stationThingId("piece", piece));
+        if (shelf && shelf.id !== tip.id)
+          expect(names, piece).not.toContain(shelf.name);
+      }
+    }
+    expect(titles.size).toBeGreaterThan(20);
   });
   it("every shop at its counter", () => {
     const shops = {
@@ -225,7 +296,7 @@ describe("what else a station offers", () => {
       for (const desk of layout.desks) {
         const [x, y] = wingToStation(wing, [...desk.at]);
         expect(near({ deck: layout.deck, x, y }, { shops }), desk.id).toContain(
-          `At ${shop.name}`,
+          `Talk with ${shopNpc(shop)!.name.split(" ")[0]}`,
         );
       }
     }
@@ -260,6 +331,99 @@ describe("what else a station offers", () => {
     const { object } = tipsAt({ deck: 2, x: 134, y: 130 });
     for (const id of ["", "prefab:door:a", "station:piece:nowhere/thing-1"])
       expect(object(id)).toBeUndefined();
+  });
+});
+
+describe("what the pointer outlines (#916)", () => {
+  const shops = {
+    counter: () => ({ panel: "shop", label: "Trade" }),
+    ware: () => undefined,
+  };
+  /** From beside the thing, or as far away as asked. */
+  const outlined = (
+    id: string,
+    awayM = 0.5,
+    more: Partial<StationTipsInput> = {},
+  ) => {
+    // Its deck and place are known by its own answer.
+    const offering = [...station.decks.keys()]
+      .flatMap((deck) => {
+        const { object } = tipsAt({ deck, x: 0, y: 0 }, { shops, ...more });
+        return object(id) ? [{ deck, box: object(id)!.box }] : [];
+      })
+      .flatMap(({ deck, box }) =>
+        [
+          [box[3] + awayM, (box[1] + box[4]) / 2],
+          [box[0] - awayM, (box[1] + box[4]) / 2],
+          [(box[0] + box[3]) / 2, box[4] + awayM],
+          [(box[0] + box[3]) / 2, box[1] - awayM],
+        ].map(([x, y]) => ({ deck, x: x!, y: y! })),
+      );
+    return offering.some((at) =>
+      pointerOffers(
+        { ...tipsAt(at, { shops, ...more }), actor: { pose: "standing" }, at },
+        id,
+      ),
+    );
+  };
+  const pieces = [...station.rooms.keys()].flatMap((room) =>
+      stationPieceRows(station.furnish, room),
+    ),
+    fixture = (kind: string) =>
+      stationThingId(
+        "fixture",
+        KEYSTONE_PLAN.fixtures.find((f) => f.kind === kind)!.id,
+      );
+  const button = (verb: "door" | "lift") => ({
+      id: verb,
+      verb,
+      label: verb,
+      distanceM: 0.5,
+      reachM: 2.2,
+      run: { kind: "door" as const, id: "d" },
+    }),
+    ways = {
+      near: [],
+      call: () => button("lift"),
+      door: () => button("door"),
+    },
+    { openings, links } = station.decks.get(2)!,
+    door = stationThingId("door", openings[0]!.id),
+    lift = stationThingId("link", links[0]!.id);
+
+  it("has a line round what one can use", () => {
+    expect(outlined(pieceId(chairs[0]!))).toBe(true);
+    expect(outlined(fixture("map-kiosk"))).toBe(true);
+    expect(outlined(fixture("power-console"))).toBe(true);
+    expect(outlined(door, 0.5, { ways })).toBe(true);
+    expect(outlined(lift, 0.5, { ways })).toBe(true);
+    expect(outlined(stationThingId("staff", "weapons"))).toBe(true);
+  });
+  it("has none round it from too far away for a tooltip", () => {
+    expect(outlined(pieceId(chairs[0]!), 4.5)).toBe(false);
+    expect(outlined(fixture("map-kiosk"), 4.5)).toBe(false);
+    expect(outlined(door, 4.5, { ways })).toBe(false);
+  });
+  it("has none round what one can only look at", () => {
+    // A door that opens by itself, a flight of stairs.
+    expect(outlined(door)).toBe(false);
+    expect(outlined(lift)).toBe(false);
+    for (const what of [/plant|planter|tree/, /lamp|light/, /barrel|bin\./]) {
+      const seen = pieces.filter(({ row }) => what.test(row[0])).slice(0, 5);
+      expect(seen.length, `${what}`).toBeGreaterThan(0);
+      for (const { id } of seen)
+        expect(outlined(stationThingId("piece", id)), id).toBe(false);
+    }
+    // Drones, cameras and people passing by have no tooltip at all.
+    for (const id of ["drone:1", "station:person:1", "station:staff:none"])
+      expect(outlined(id)).toBe(false);
+  });
+  it("covers a small part of what stands on a station", () => {
+    const all = pieces.map(({ id }) => stationThingId("piece", id)),
+      { object } = tipsAt({ deck: 2, x: 0, y: 0 }, { shops }),
+      use = all.filter((id) => object(id)?.offers.length);
+    expect(use.length).toBeGreaterThan(50);
+    expect(use.length / all.length).toBeLessThan(0.5);
   });
 });
 

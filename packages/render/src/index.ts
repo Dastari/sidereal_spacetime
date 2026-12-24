@@ -211,6 +211,7 @@ import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Camera } from "@babylonjs/core/Cameras/camera";
 import { spacePick } from "./space-pick";
+import { createSight } from "./in-sight";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
@@ -338,6 +339,8 @@ export type SceneState = {
   stations?: readonly StationPose[];
   /** Shop shelves there that are not full. */
   shopStock?: readonly ShopStock[];
+  /** Station staff: no words at all, or not while a window is open. */
+  stationTalk?: { quiet?: boolean; busy?: boolean };
   /** Places in the racks where something else hangs than the station keeps. */
   rackSlots?: readonly import("./station-armoury/goods").RackSlotLook[];
   /** The way a map kiosk lit on the station floor, for this player only. */
@@ -544,6 +547,9 @@ export interface WorldOptions {
   undrawnMeshWorkEnabled?: () => boolean;
   blocksCameraInput?: () => boolean;
   blocksObjectSelection?: () => boolean;
+  /** The tooltip would show an action of this object if the cursor were on it.
+   * Only then does the cursor outline it. */
+  offersAction?: (id: string) => boolean;
   /** Skip hidden world frames only after first usable-frame readiness completes.
    * Does not pause subscriptions, authoritative simulation, or another preview engine. */
   isPresentationSuspended?: () => boolean;
@@ -1170,6 +1176,11 @@ async function buildWorld(
   let scopedView: PrefabShipViewHandle | undefined;
   const roomShown = (x: number, y: number, door: boolean) =>
     interiorScope?.shows(x, y, door ? 0.6 : 0) ?? true;
+  /** What a cursor over objects asks the HUD, on a ship and on a station. */
+  const objectAsks = {
+    offers: (id: string) => options.offersAction?.(id) ?? false,
+    onLost: () => options.onObjectSelected?.(undefined),
+  };
   let prefabPicker: PrefabObjectPicker | undefined = prefabBinding
     ? createPrefabObjectPicker(
         scene,
@@ -1178,6 +1189,7 @@ async function buildWorld(
         prefabBinding,
         () => state.interior,
         roomShown,
+        objectAsks,
       )
     : undefined;
   const outlinePreview: PrefabObjectPicker["outlinePreview"] = (parts, valid) =>
@@ -1237,6 +1249,7 @@ async function buildWorld(
     );
   const impactFlash = createImpactFlash(scene, shipRoot);
   let lastImpactSequence: bigint | undefined;
+  const spaceSight = createSight(scene);
   function pickExterior(event: PointerEvent, maxDistance?: number) {
     const own = prefabPicker?.pick(event, maxDistance);
     if (
@@ -1258,6 +1271,8 @@ async function buildWorld(
       ray.origin,
       ray.direction,
       (2 * Math.tan(camera.fov / 2)) / rect.height,
+      // The own hull, a station or a planet may stand in front.
+      spaceSight(ray.origin, ray.direction.normalize()).at,
     );
     for (const m of state.missiles ?? []) {
       const p = mountEffects.missilePosition(m.id);
@@ -1314,6 +1329,18 @@ async function buildWorld(
     () => state.crewAppearance,
   );
   const screenBounds = createScreenBounds(scene, shipRoot);
+  /** A point of the world on the canvas, in CSS pixels. */
+  const pointOnScreen = (at: Vector3) => {
+    const p = Vector3.Project(
+      at,
+      Matrix.IdentityReadOnly,
+      scene.getTransformMatrix(),
+      camera.viewport.toGlobal(canvas.clientWidth, canvas.clientHeight),
+    );
+    return p.z < 0 || p.z > 1 || !Number.isFinite(p.x + p.y)
+      ? undefined
+      : { x: p.x, y: p.y };
+  };
   const repairDrones = createRepairDroneView(scene, shipRoot);
   const arenaDrones = createArenaDrones(scene, shipRoot, () => stationVessel, {
     onMesh: (mesh) => {
@@ -1340,6 +1367,7 @@ async function buildWorld(
     crew: () => remoteCrew,
     machines: factoryScene.machines,
     blocked: selectionBlocked,
+    ...objectAsks,
     onChange: () => fastSnapshot?.invalidate(),
   });
   const graphics = createGraphicsSettings(scene);
@@ -2993,6 +3021,7 @@ async function buildWorld(
         prefabBinding,
         () => state.interior,
         roomShown,
+        objectAsks,
       );
       prefabPicker.select(state.selectedObject);
       prefabBeamClip = createPrefabBeamClip(shipRoot, prefabBinding);
@@ -3323,6 +3352,7 @@ async function buildWorld(
           prefabBinding,
           () => state.interior,
           roomShown,
+          objectAsks,
         );
         prefabBeamClip = createPrefabBeamClip(shipRoot, prefabBinding);
         furnishingPreview = createFurnishingPreview(
@@ -3861,6 +3891,32 @@ async function buildWorld(
       };
     },
     groundItemLabels: () => groundItems.labels(),
+    /** Holds somebody on the station in a conversation; without `how` they go
+     * back to their work. */
+    holdPerson(...hold: Parameters<StationVessel["holdPerson"]>) {
+      stationVessel?.holdPerson(...hold);
+    },
+    /** What people on the station say now: where above their heads on the
+     * canvas, in CSS pixels. */
+    speech() {
+      const said = vesselPresented ? stationVessel?.speech() : undefined;
+      if (!said?.length || focusedBodyId) return [];
+      return said.flatMap(({ at, ...words }) => {
+        const p = pointOnScreen(at);
+        return p ? [{ ...words, ...p }] : [];
+      });
+    },
+    /** Heads of who may speak to the player, on the canvas in CSS pixels:
+     * above the middle, and how high. */
+    faces() {
+      const all = vesselPresented ? stationVessel?.faces() : undefined;
+      if (!all?.length || focusedBodyId) return [];
+      return all.flatMap(({ top, chin }) => {
+        const p = pointOnScreen(top),
+          low = p && pointOnScreen(chin);
+        return low ? [{ ...p, h: Math.max(0, low.y - p.y) }] : [];
+      });
+    },
     /** Where the player looks, for what is meant when nothing is pointed at:
      * 0 is +Y, clockwise, radians. */
     playerFacing: () => -avatar.rotation.y,
