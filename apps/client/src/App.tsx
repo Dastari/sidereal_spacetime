@@ -6,6 +6,7 @@ import {
 } from "./space-selection";
 import { flushSync } from "react-dom";
 import { createSceneHold, RESUME_MS } from "./scene-hold";
+import { useDeveloperMode } from "./developer/hook";
 import { observeCrateDrag } from "./furnishing-drag";
 import { useNetworkDiagnostics } from "./network-diagnostics";
 import { flightReading } from "./flight-diagnostics";
@@ -234,6 +235,9 @@ import {
   stationWayTo,
 } from "./station-map-service";
 import { reactionWarning } from "./reactions";
+import { createQuests } from "./quests";
+import { talkOfPanel } from "./npc-talk";
+import { createTalk } from "./talk";
 import {
   openDroneService,
   type FixtureAction,
@@ -279,7 +283,7 @@ import {
   type EquipmentCatalog,
 } from "./objects";
 import type { CrewAppearance } from "@sidereal/render/crew/appearance";
-import type { SceneState } from "@sidereal/render";
+import type { SceneState, SpaceBodyState } from "@sidereal/render";
 import { boardingAhead, type ShipInside } from "./station-boarding";
 import {
   combatActionsFromView,
@@ -419,9 +423,11 @@ export default function App({
   const stationSpot = useRef<StationSpot | undefined>(undefined),
     fixture = useRef<FixtureAction | undefined>(undefined);
   const servicePanelOpen = useRef("");
+  const developerOpen = useRef(false),
+    developerBuilt = useRef<() => string | undefined>(() => undefined);
   servicePanelOpen.current = furnishingEdit
     ? "furnishing-editor"
-    : servicePanel;
+    : servicePanel || (developerOpen.current ? "developer" : "");
   const serviceDisplay = useRef<CanvasServiceView | undefined>(undefined);
   type InventoryRequest = Parameters<typeof openInventoryOperations>[3];
   const supplyRequest = useRef<InventoryRequest>(undefined);
@@ -436,12 +442,14 @@ export default function App({
     cargoDrag.current = undefined;
     setServicePanel("");
   }, []);
+  const openDeveloper = useRef<() => unknown>(() => {});
   const closeFurnishingPlacement = useCallback(() => {
     setFurnishingEdit(undefined);
     setPlacementState(undefined);
   }, []);
   const openServicePanel = useCallback(
     (name: string, supplyId?: InventoryRequest) => {
+      if (name === "developer") return void openDeveloper.current();
       if (name === "training") {
         window.open(
           location.pathname + "?training=station&from=game",
@@ -450,6 +458,8 @@ export default function App({
         );
         return;
       }
+      const person = talkOfPanel(name);
+      if (person) return talk.start(person);
       supplyRequest.current = supplyId;
       cargoDrag.current = undefined;
       furnishingCancel.current?.();
@@ -617,6 +627,39 @@ export default function App({
     ReturnType<(typeof import("@sidereal/render"))["createWorld"]>
   > | null>(null);
   const gui = useRef<ReturnType<typeof createGameUI> | null>(null);
+  const [talk] = useState(() =>
+    createTalk({
+      connection: () => connection.current,
+      spot: () => stationSpot.current,
+      guide(room) {
+        const spot = stationSpot.current;
+        if (spot) setStationWayLit(stationWayTo(spot, room));
+      },
+      openShop: (panel) => openServicePanel(panel),
+      closeShop: () => closeServicePanel(),
+      failed: (reason) => setError(cargoFailure(reason)),
+      still: () => sceneState.current.reducedMotion ?? false,
+      changed: () => gui.current?.invalidate(),
+    }),
+  );
+  useEffect(() => () => talk.dispose(), [talk]);
+  const [quests] = useState(() =>
+    createQuests({
+      connection: () => connection.current,
+      spot: () => stationSpot.current,
+      guide(room) {
+        const spot = stationSpot.current;
+        if (spot) setStationWayLit(stationWayTo(spot, room));
+      },
+      failed: (reason) => setError(cargoFailure(reason)),
+      changed: () => gui.current?.invalidate(),
+    }),
+  );
+  const questLogOpen = useRef(false);
+  useEffect(
+    () => (shopOfPanel(servicePanel) ? () => talk.goodsClosed() : undefined),
+    [talk, servicePanel],
+  );
   const sceneState = useRef<SceneState>({
     vx: 0,
     vy: 0,
@@ -733,6 +776,7 @@ export default function App({
         return openStationShopService(connection, shop.shopId, {
           definitionId: shop.definitionId,
           close: closeServicePanel,
+          talk: () => talk.behind(shop.shopId),
           invalidate,
           inventory: () => inventoryView(connection, live.current.ready),
           look: () => shopLook.current.look,
@@ -830,6 +874,12 @@ export default function App({
           });
         case "wallet":
           return openWalletService(connection, closeServicePanel);
+        case "quests":
+          questLogOpen.current = true;
+          return {
+            display: quests.open(closeServicePanel),
+            dispose: () => (questLogOpen.current = false),
+          };
         case "station-map":
           return openStationMap({
             spot: () => stationSpot.current,
@@ -874,6 +924,7 @@ export default function App({
           "contraband",
           "law",
           "wallet",
+          "quests",
         ].includes(servicePanel) || !!shopOfPanel(servicePanel),
     };
     invalidate();
@@ -923,6 +974,9 @@ export default function App({
             .filter(Boolean)
         : [],
     [shipZones?.activeJson, activeSpaceRegion, sharedAdmission?.systemId],
+  );
+  const developerField = useRef<() => readonly SpaceBodyState[] | undefined>(
+    () => undefined,
   );
   const readFieldBodies = () => {
     const conn = connection.current;
@@ -1143,6 +1197,36 @@ export default function App({
         : undefined,
     authoredFlightEffects: true,
   };
+  const developer = useDeveloperMode({
+    connection,
+    current: c,
+    ready: status === "ready",
+    entered: enteredWorld,
+    canvas,
+    renderer: view,
+    hud: gui,
+    scene: sceneState,
+    character: () => {
+      const { actor } = live.current,
+        at = c && [...c.db.ownWorldAdmission.iter()][0];
+      return actor && at
+        ? { id: actor.id, floorId: actor.shipId, systemId: at.systemId }
+        : undefined;
+    },
+    builtKey: installedSceneKey,
+    showStore: (store) =>
+      sharedPresentation.select(
+        store ??
+          (sharedEnabled && c ? getSharedWorldBinding(c)?.store : undefined),
+      ),
+    refresh: () => refresh((v) => v + 1),
+    notice: setError,
+  });
+  developerOpen.current = developer.active;
+  openDeveloper.current = developer.open;
+  developerField.current = developer.rocks;
+  developerBuilt.current = developer.builtVesselId;
+  const developerVessel = developer.vessel();
   // The last picture stands still until the connection and its place are back.
   const [holdScene] = useState(() =>
     createSceneHold<{ interior: boolean; vessel: typeof vesselNow }>(),
@@ -1152,7 +1236,22 @@ export default function App({
     scene: { interior: acceptedInterior, vessel: vesselInput },
     held: paused,
   } = holdScene(
-    { key: keyNow, scene: { interior: interiorNow, vessel: vesselNow } },
+    developerVessel
+      ? {
+          key: developerVessel.key,
+          scene: {
+            interior: interiorNow,
+            vessel: {
+              ...vesselNow,
+              evaReturnShipId: ownedVesselId,
+              construction: undefined,
+              constructionEgress: undefined,
+              station: undefined,
+              ...developerVessel.input,
+            } as typeof vesselNow,
+          },
+        }
+      : { key: keyNow, scene: { interior: interiorNow, vessel: vesselNow } },
     {
       started: worldStarted,
       ready: status === "ready",
@@ -1324,7 +1423,7 @@ export default function App({
       constructionTraversal: null,
       constructionSupportElevation: undefined,
     };
-    view.current?.update(sceneState.current);
+    view.current?.update(developer.scene(sceneState.current));
     setSelectedObject(undefined);
   }, [acceptedInterior, sceneKey]);
   const station = (
@@ -1955,6 +2054,7 @@ export default function App({
           ? [{ id: "cargo", label: "Cargo manager" }]
           : []),
         ...(ready ? shopsInReach(c) : []),
+        ...(ready ? [{ id: "quests", label: "Quests" }] : []),
         ...(ready && c && hasWallet(c)
           ? [{ id: "wallet", label: "Wallet" }]
           : []),
@@ -1968,6 +2068,7 @@ export default function App({
         ...(testShips !== undefined
           ? [{ id: "test-ships", label: `Shipyard test ships (${testShips})` }]
           : []),
+        ...developer.menu,
       ];
   const routeScope =
     ship && sharedAdmission && actor
@@ -3342,6 +3443,8 @@ export default function App({
     return uiState.seated ? !!uiState.interior : !uiState.combat?.enabled;
   };
   const readTip = () => {
+    // The window of a talk has the keys, and stands where the tooltip would.
+    if (talk.read()) return undefined;
     const { tipsHere, selectedObject } = live.current,
       last = lastTip.current,
       facing = view.current?.playerFacing() ?? 0,
@@ -3537,7 +3640,7 @@ export default function App({
                       sharedPresentation.store,
                       nowMs,
                     );
-                    const field = readFieldBodies();
+                    const field = developerField.current() ?? readFieldBodies();
                     return field.length > 0 ? [...shared, ...field] : shared;
                   },
                   docks: () =>
@@ -3550,7 +3653,10 @@ export default function App({
                   // Other players' ships: exterior only, from the accepted visible_ship_* views.
                   ships: {
                     store: sharedPresentation.store,
-                    localShipId: () => localShipId.current,
+                    localShipId: () =>
+                      developerOpen.current
+                        ? developerBuilt.current()
+                        : localShipId.current,
                     warmShipId: () => live.current.ship?.id,
                     exhaust: () => {
                       const conn = connection.current;
@@ -4040,12 +4146,14 @@ export default function App({
                   bodyCompass: (space) => view.current?.bodyCompass(space),
                   groundItems: () => view.current?.groundItemLabels() ?? [],
                   noticed: () => view.current?.noticed(),
+                  quests: () => quests.read(),
                   speech: () => view.current?.speech() ?? [],
                   faces: () => view.current?.faces() ?? [],
                   warning: () =>
                     connection.current
                       ? reactionWarning(connection.current.db)
                       : undefined,
+                  talk,
                   inventory: {
                     openOperation: (section, id) =>
                       openServicePanel("inventory-operations", { section, id }),
@@ -4910,12 +5018,12 @@ export default function App({
           );
         },
         get busy() {
-          return !!serviceDisplay.current;
+          return !!serviceDisplay.current || !!talk.read();
         },
       },
       bodies: !staticConstruction ? navigationBodies : [],
     };
-    view.current?.update(sceneState.current);
+    view.current?.update(developer.scene(sceneState.current));
     worldSound(sceneState.current, {
       weaponDefinitionId: combat?.weaponDefinitionId,
       cabin:
@@ -5368,6 +5476,11 @@ export default function App({
         if (!e.repeat) toggleVesselView();
         return;
       }
+      if (e.code === "KeyJ" && !e.repeat && questLogOpen.current) {
+        e.preventDefault();
+        closeServicePanel();
+        return;
+      }
       if (
         (servicePanelOpen.current && (!movement || seated)) ||
         entryBlocked.current ||
@@ -5426,6 +5539,11 @@ export default function App({
         e.preventDefault();
         if (!stopField()) requestField(true);
         send();
+        return;
+      }
+      if (e.code === "KeyJ" && !e.repeat) {
+        e.preventDefault();
+        openServicePanel("quests");
         return;
       }
       if (e.code === "KeyX" && !e.repeat && live.current.cruiseRelation) {

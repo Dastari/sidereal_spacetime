@@ -17,7 +17,8 @@ class ReplacementToolTests(unittest.TestCase):
                     expectedTargetBlueprintSha256='target',discardShipStorage=True)
     def backup(self):
         return {'server':'http://127.0.0.1:3391','tables':{'construction_instance':[dict(id='ship',blueprint_sha_256='source',revision=5)],
-                          'character':[dict(id='actor',ship_id='ship')]}}
+                          'character':[dict(id='actor',ship_id='ship')],
+                          'game_ship_access':[dict(ship_id='ship',character_id='actor')]}}
     def test_apply_uses_pinned_dry_run_not_newly_resolved_state(self):
         with patch.object(tool,'ledger',return_value={'kind':'replace-prefab-dry-run','request':self.request()}), patch.object(tool,'load_backup',return_value=self.backup()), patch.object(tool,'invoke',return_value={'ok':True}) as invoke:
             self.assertEqual(tool.apply(self.args()),{'ok':True})
@@ -35,6 +36,23 @@ class ReplacementToolTests(unittest.TestCase):
         with patch.object(tool,'ledger',return_value={'kind':'replace-prefab-dry-run','request':self.request()}), patch.object(tool,'load_backup',return_value=backup), patch.object(tool,'invoke') as invoke:
             with self.assertRaisesRegex(RuntimeError,'pinned source'):tool.apply(self.args())
             invoke.assert_not_called()
+    def test_a_parked_ship_needs_its_owner_in_the_backup_not_the_owner_aboard(self):
+        for owner,ok in [('actor',True),('other',False)]:
+            backup=self.backup();backup['tables']['character'][0]['ship_id']='elsewhere'
+            backup['tables']['game_ship_access'][0]['character_id']=owner
+            with patch.object(tool,'ledger',return_value={'kind':'replace-prefab-dry-run','request':self.request()}), patch.object(tool,'load_backup',return_value=backup), patch.object(tool,'invoke') as invoke:
+                if ok: tool.apply(self.args());invoke.assert_called_once()
+                else:
+                    with self.assertRaisesRegex(RuntimeError,'pinned source'):tool.apply(self.args())
+                    invoke.assert_not_called()
+    def test_plan_takes_the_named_parked_ship(self):
+        args=SimpleNamespace(server='s',database='d',character_id='actor',target_prefab_id='x',ship_id='parked')
+        def sql(_s,_d,query):
+            if 'FROM character' in query: return [dict(id='actor',ship_id='ship',connected=True)]
+            self.assertIn("'parked'",query); return [dict(blueprint_sha_256='b',revision=1)]
+        pin=dict(prefabId='x',catalogRevision='c',blueprintSha256='t')
+        with patch.object(tool,'sql',side_effect=sql),patch.object(tool,'target_pin',return_value=(pin,None)):
+            self.assertEqual(tool.plan(args)['shipId'],'parked')
     def test_foreign_operation_kind_and_unapproved_loss_are_refused(self):
         for prior in [{'kind':'upgrade-prefab-dry-run','request':self.request()}, {'kind':'replace-prefab-dry-run','request':{**self.request(),'discardShipStorage':False}}]:
             with patch.object(tool,'ledger',return_value=prior),patch.object(tool,'invoke') as invoke:

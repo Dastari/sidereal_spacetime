@@ -1,0 +1,150 @@
+{
+  "schema": "sidereal.cabin-furniture/1",
+  "unit": "1/16 metre: width along the wall, depth, height",
+  "designs": [
+    { "id": "cabin.shower", "name": "Shower", "texels": [13, 13, 32] },
+    { "id": "cabin.toilet", "name": "Toilet", "texels": [10, 11, 16] },
+    { "id": "cabin.basin", "name": "Wash basin", "texels": [14, 8, 29] },
+    { "id": "cabin.stove", "name": "Galley stove", "texels": [16, 10, 20] },
+    { "id": "cabin.sink", "name": "Galley sink", "texels": [16, 10, 20] },
+    { "id": "cabin.galley", "name": "Small galley", "texels": [16, 10, 20] },
+    { "id": "cabin.worktop", "name": "Galley worktop", "texels": [8, 10, 20] },
+    { "id": "cabin.counter", "name": "Breakfast bar", "texels": [24, 10, 19] },
+    { "id": "cabin.cold-store", "name": "Cold store", "texels": [8, 10, 29] },
+    { "id": "cabin.table", "name": "Table for two", "texels": [16, 16, 10] },
+    { "id": "cabin.table.wall", "name": "Small table", "texels": [11, 11, 13] },
+    {
+      "id": "cabin.mess.2",
+      "name": "Mess table for four",
+      "texels": [32, 31, 14],
+      "sit": [
+        [0.5, 0.76, 180],
+        [-0.5, 0.76, 180],
+        [0.5, -0.76, 0],
+        [-0.5, -0.76, 0]
+      ]
+    },
+    {
+      "id": "cabin.mess.3",
+      "name": "Mess table for six",
+      "texels": [48, 31, 14],
+      "sit": [
+        [1.0, 0.76, 180],
+        [0.0, 0.76, 180],
+        [-1.0, 0.76, 180],
+        [1.0, -0.76, 0],
+        [0.0, -0.76, 0],
+        [-1.0, -0.76, 0]
+      ]
+    },
+    { "id": "cabin.low-table.1", "name": "Low table", "texels": [16, 16, 8] },
+    {
+      "id": "cabin.low-table.2",
+      "name": "Large low table",
+      "texels": [32, 32, 8]
+    },
+    {
+      "id": "cabin.chair",
+      "name": "Chair",
+      "texels": [8, 8, 11],
+      "sit": [[0.0, 0.02, 0]]
+    },
+    {
+      "id": "cabin.chair.desk",
+      "name": "Desk chair",
+      "texels": [12, 12, 14],
+      "sit": [[0.0, 0.0, 0]]
+    },
+    {
+      "id": "cabin.stool",
+      "name": "Bar stool",
+      "texels": [8, 8, 9],
+      "sit": [[0.0, 0.0, 180]]
+    },
+    {
+      "id": "cabin.cushion",
+      "name": "Floor cushion",
+      "texels": [8, 8, 5],
+      "sit": [[0.0, 0.0, 0]]
+    },
+    {
+      "id": "cabin.bench.1",
+      "name": "Short bench",
+      "texels": [16, 8, 6],
+      "sit": [[0.0, 0.0, 0]]
+    },
+    {
+      "id": "cabin.bench.2",
+      "name": "Bench",
+      "texels": [32, 8, 6],
+      "sit": [
+        [0.5, 0.0, 0],
+        [-0.5, 0.0, 0]
+      ]
+    },
+    {
+      "id": "cabin.sofa.2",
+      "name": "Straight sofa",
+      "texels": [32, 13, 13],
+      "sit": [
+        [0.4, 0.12, 0],
+        [-0.4, 0.12, 0]
+      ]
+    },
+    { "id": "cabin.desk", "name": "Writing desk", "texels": [24, 10, 16] },
+    {
+      "id": "cabin.bed",
+      "name": "Captain's bed",
+      "texels": [15, 30, 16],
+      "lie": [[0.0, 0.0, 0]]
+    },
+    {
+      "id": "cabin.locker.suit",
+      "name": "Suit locker",
+      "texels": [16, 8, 32],
+      "storage": true
+    },
+    {
+      "id": "cabin.locker.gun",
+      "name": "Gun locker",
+      "texels": [16, 8, 32],
+      "storage": true
+    },
+    { "id": "cabin.safe", "name": "Safe", "texels": [10, 10, 18] },
+    { "id": "cabin.finds", "name": "Shelf of finds", "texels": [24, 8, 20] },
+    { "id": "cabin.telescope", "name": "Telescope", "texels": [10, 10, 20] },
+    { "id": "cabin.table.map", "name": "Map table", "texels": [16, 16, 19] },
+    {
+      "id": "cabin.table.operating",
+      "name": "Operating table",
+      "texels": [15, 29, 19],
+      "lie": [[0.0, 0.0, 0]]
+    },
+    { "id": "cabin.scanner", "name": "Wall scanner", "texels": [40, 8, 26] },
+    {
+      "id": "cabin.stretcher",
+      "name": "Stretcher",
+      "texels": [15, 30, 16],
+      "lie": [[0.0, 0.0, 0]]
+    },
+    {
+      "id": "cabin.cell.bed",
+      "name": "Cell bunk",
+      "texels": [16, 32, 12],
+      "lie": [[0.0, 0.08, 0]]
+    },
+    {
+      "id": "cabin.cell.toilet",
+      "name": "Cell toilet with basin",
+      "texels": [10, 12, 17]
+    },
+    {
+      "id": "cabin.desk.custody",
+      "name": "Custody desk",
+      "texels": [32, 32, 10],
+      "sit": [[-0.35, -0.35, 0]]
+    },
+    { "id": "cabin.tree", "name": "Tree in a planter", "texels": [24, 24, 35] },
+    { "id": "cabin.crystal", "name": "Singing crystal", "texels": [24, 24, 34] }
+  ]
+}

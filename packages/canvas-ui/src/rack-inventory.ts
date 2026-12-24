@@ -4,7 +4,7 @@ import { drawGlassMedia } from "./glass-media";
 import { drawListRow } from "./kit/data/list-row";
 import { drawButton } from "./kit/display/button";
 import { drawEmptyState } from "./kit/display/card";
-import { drawSeparator, drawText } from "./kit/display/text";
+import { drawSeparator, drawText, nameText } from "./kit/display/text";
 import { drawPager } from "./kit/overlays/toolbar";
 import type { Rect } from "./layout";
 import { requestImage } from "./service-window";
@@ -116,6 +116,7 @@ export function createRackInventory(
             rect.x + rect.w / 2,
             rect.y + (rect.h - 13) / 2 + 5,
             {
+              name: true,
               size: 13,
               align: "center",
               width: rect.w - 12,
@@ -128,7 +129,7 @@ export function createRackInventory(
       const selectedItem = items.find((i) => i.id === occupied);
       drawText(
         ui,
-        selectedItem?.name ??
+        (selectedItem && nameText(selectedItem.name)) ??
           (occupied === null
             ? `Slot ${current + 1} is empty`
             : "Item unavailable"),
@@ -191,7 +192,7 @@ export function createRackInventory(
           "rack-stock-" + item.id,
           { x, y: y + i * (rowH + 4), w, h: rowH },
           {
-            title: item.name,
+            title: nameText(item.name),
             card: true,
             icon: item.icon
               ? (target, box) =>

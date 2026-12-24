@@ -1,7 +1,7 @@
 import type { Rect } from "../../layout";
 import type { CanvasUI } from "../../toolkit";
 import { drawInputHint, hintWidth } from "../display/input-hint";
-import { drawText, textWidth } from "../display/text";
+import { drawText, textWidth, nameText } from "../display/text";
 import {
   alpha,
   clamp,
@@ -175,7 +175,7 @@ export function actionTipSize(
     ),
     more = props.brief ? props.rows.length - rows.length : 0;
   const w = Math.max(
-    props.brief ? 0 : textWidth(ui, props.name, SMALL),
+    props.brief ? 0 : textWidth(ui, nameText(props.name), SMALL),
     props.brief || !props.note ? 0 : textWidth(ui, props.note, SMALL),
     ...rows.map(
       ({ label, allowed, why }) =>
@@ -238,6 +238,7 @@ export function drawActionTip(
     let y = rect.y + 3;
     if (!props.brief) {
       drawText(ui, props.name, rect.x + PAD, y + 5, {
+        name: true,
         size: SMALL,
         color: accent,
         width: rect.w - PAD * 2,

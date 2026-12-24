@@ -3,6 +3,8 @@
  * can be done. Validators, the evaluator and the editor all read this list, so a word is described
  * once. Every word runs through code the server owns; nothing here is a program.
  */
+import type { QuestState } from "./quest";
+
 export type Json =
   null | boolean | number | string | Json[] | { [key: string]: Json };
 
@@ -15,7 +17,8 @@ export type ValueType =
   | "rooms"
   | "item"
   | "faction"
-  | "currency";
+  | "currency"
+  | "quest";
 export interface ValueSpec {
   readonly key: string;
   readonly type: ValueType;
@@ -120,6 +123,18 @@ export const CONDITIONS = [
       }),
     ],
   },
+  {
+    id: "quest",
+    label: "Has got this far with a quest",
+    about:
+      "locked: not for this player yet. free: can be taken. active: steps are left. ready: can be handed in. waiting: can be taken again later. done: never again.",
+    values: [
+      value("quest", "quest", "Quest"),
+      value("state", "choice", "State", {
+        options: ["locked", "free", "active", "ready", "waiting", "done"],
+      }),
+    ],
+  },
 ] as const satisfies readonly TermSpec[];
 
 /** Where an action may stand. A reaction runs inside the world step, where one failure must not undo
@@ -172,6 +187,79 @@ export const ACTIONS = [
     uses: ["reaction"],
     values: [],
   },
+  {
+    id: "open-shop",
+    label: "Open the shop",
+    about:
+      "The goods of this person open, and the talk waits behind them. Only in an answer that ends it.",
+    uses: ["request"],
+    values: [],
+  },
+  {
+    id: "start-quest",
+    label: "Start a quest",
+    about: "The player gets it, if it is free for them.",
+    uses: ["request"],
+    values: [value("quest", "quest", "Quest")],
+  },
+  {
+    id: "finish-quest",
+    label: "Finish a quest",
+    about:
+      "Takes what was asked for and pays, once. Refused while something is missing or there is no room for the reward.",
+    uses: ["request"],
+    values: [value("quest", "quest", "Quest")],
+  },
+  {
+    id: "take-money",
+    label: "Take money",
+    about: "Refused when the player has less.",
+    uses: ["request"],
+    values: [
+      value("currency", "currency", "Currency"),
+      value("amount", "number", "Amount", { min: 1, max: MILLION }),
+    ],
+  },
+  {
+    id: "take-item",
+    label: "Take items",
+    about: "From the pockets and the pack. Refused when the player has fewer.",
+    uses: ["request"],
+    values: [
+      value("item", "item", "Item"),
+      value("count", "number", "How many", {
+        required: false,
+        min: 1,
+        max: 99,
+      }),
+    ],
+  },
+  {
+    id: "give-money",
+    label: "Give money",
+    about: "One time for each player, whatever the talk does.",
+    uses: ["request"],
+    values: [
+      value("once", "key", "Name of this gift"),
+      value("currency", "currency", "Currency"),
+      value("amount", "number", "Amount", { min: 1, max: 100_000 }),
+    ],
+  },
+  {
+    id: "give-item",
+    label: "Give items",
+    about: "One time for each player. Refused when there is no room.",
+    uses: ["request"],
+    values: [
+      value("once", "key", "Name of this gift"),
+      value("item", "item", "Item"),
+      value("count", "number", "How many", {
+        required: false,
+        min: 1,
+        max: 99,
+      }),
+    ],
+  },
 ] as const satisfies readonly ActionSpec[];
 
 /** What the server tells a reaction about one person. */
@@ -223,6 +311,11 @@ export type Condition =
     }
   | { readonly is: "at-war"; readonly faction: string }
   | {
+      readonly is: "quest";
+      readonly quest: string;
+      readonly state: QuestState;
+    }
+  | {
       readonly is: "remembers";
       readonly key: string;
       readonly atLeast?: number;
@@ -238,7 +331,28 @@ export type Action =
     }
   | { readonly do: "remember"; readonly key: string; readonly add?: number }
   | { readonly do: "forget"; readonly key: string }
-  | { readonly do: "watch-warn" };
+  | { readonly do: "watch-warn" }
+  | { readonly do: "open-shop" }
+  | { readonly do: "start-quest"; readonly quest: string }
+  | { readonly do: "finish-quest"; readonly quest: string }
+  | {
+      readonly do: "take-money";
+      readonly currency: string;
+      readonly amount: number;
+    }
+  | { readonly do: "take-item"; readonly item: string; readonly count?: number }
+  | {
+      readonly do: "give-money";
+      readonly once: string;
+      readonly currency: string;
+      readonly amount: number;
+    }
+  | {
+      readonly do: "give-item";
+      readonly once: string;
+      readonly item: string;
+      readonly count?: number;
+    };
 
 /** A definition over one of these is refused when it is published. */
 export const RULE_LIMITS = {
@@ -255,8 +369,19 @@ export const RULE_LIMITS = {
   behaviours: 8,
   /** Transitions in one look at a station. The rest come with the next look. */
   firesPerStep: 64,
+  /** Of one dialogue. */
+  people: 40,
+  entries: 16,
+  nodes: 64,
+  choices: 8,
+  choiceLength: 120,
   /** Notes one person keeps about one player. */
   notes: 16,
+  /** Of one quest. */
+  steps: 12,
+  rewardItems: 6,
+  /** Quests a player can have at once, and jobs among them. */
+  quests: 10,
   /** Failures in a row before a definition stops. */
   failures: 3,
 } as const;

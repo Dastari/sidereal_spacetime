@@ -251,5 +251,5 @@ it("identifies the current passenger ship in the confirmation", () => {
   actor.shipId = bridge.shipId = "visiting";
   bridge.id = "visiting:bridge";
   press("room-visiting:bridge");
-  expect(paint().messages).toMatch(/BRIDGE.*Traveller.*Current ship.*visiting/);
+  expect(paint().messages).toMatch(/BRIDGE.*TRAVELLER.*Current ship.*visiting/);
 });

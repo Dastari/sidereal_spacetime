@@ -1,0 +1,244 @@
+/**
+ * Talks with the people of a station (#879). The server picks the opening, shows one node and the
+ * answers this player may see, and does what an answer does. The client only sends a number. Each
+ * player has a talk of their own, so several can talk with the same person.
+ */
+import type { InferSchema, ViewCtx } from "spacetimedb/server";
+import { SenderError } from "spacetimedb/server";
+import type world from "../index";
+import { npcProfile } from "@sidereal/content/npcs";
+import {
+  explainNode,
+  explainOpening,
+  explanationLines,
+  fillNames,
+  offeredChoices,
+  openingOf,
+  opensShop,
+  TALK_END,
+  type Action,
+  type Dialogue,
+} from "@sidereal/scripting/rules";
+import {
+  canGoOnTalking,
+  canStartTalk,
+  npcPlaces,
+} from "@sidereal/sim/npc-places";
+import { activeCharacterFor } from "../active-character";
+import { isDead } from "../combat-damage";
+import { reachNow } from "../seat-reach";
+import { stationPlaceOf } from "../station-visit";
+import { watchCaseOf } from "../station-watch";
+import { runAction } from "./actions";
+import { dialogueOf, pinned, runningQuest, writeTrace } from "./definitions";
+import { factsOf, type Context } from "./facts";
+import { questEvent, questOfferOf } from "./quests";
+
+type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
+type TalkRow = NonNullable<
+  ReturnType<Context["db"]["activeDialogue"]["characterId"]["find"]>
+>;
+const SILENT = "They have nothing to say to you";
+
+function ownBody(ctx: Context) {
+  const own = activeCharacterFor(ctx.db, ctx.sender);
+  if (!own) throw new SenderError("No active character");
+  return own;
+}
+const act = (
+  ctx: Context,
+  row: Pick<TalkRow, "characterId" | "stationId" | "npcId">,
+  actions: readonly Action[] = [],
+) => {
+  for (const action of actions)
+    runAction(ctx, action, row.characterId, row.stationId, row.npcId);
+};
+const talkFacts = (
+  ctx: Context,
+  row: Pick<TalkRow, "characterId" | "stationId" | "npcId">,
+) => factsOf(ctx, row.characterId, row.stationId, row.npcId);
+
+/** The row for a node as this player sees it now. */
+function shown(
+  ctx: Context,
+  row: Pick<
+    TalkRow,
+    | "characterId"
+    | "owner"
+    | "stationId"
+    | "npcId"
+    | "ref"
+    | "node"
+    | "startedMicros"
+  > & { serial?: bigint },
+  dialogue: Dialogue,
+  shop = false,
+): TalkRow {
+  const node = dialogue.nodes[row.node]!,
+    offered = offeredChoices(node, talkFacts(ctx, row));
+  return {
+    ...row,
+    serial: (row.serial ?? 0n) + 1n,
+    text: fillNames(node.text, {
+      player: ctx.db.character.id.find(row.characterId)!.name,
+      speaker: npcProfile(row.npcId)!.name,
+    }),
+    mood: node.mood ?? "neutral",
+    choices: offered.map(({ choice, locked }, i) => ({
+      n: i + 1,
+      kind: choice.kind,
+      text: choice.text,
+      locked: locked ?? "",
+      hint: choice.hint ?? "",
+      hintText: choice.hintText ?? "",
+    })),
+    choiceIds: offered.map(({ choice }) => choice.id),
+    // Only where one of these answers would open it too.
+    shop: shop && offered.some((o) => !o.locked && opensShop(o.choice)),
+    offer: (node.quest && runningQuest(ctx, node.quest)?.ref) || "",
+  };
+}
+
+export function startTalk(ctx: Context, { npcId }: { npcId: string }) {
+  const own = ownBody(ctx),
+    place = stationPlaceOf(ctx, own.id),
+    npc = place && npcPlaces(place.station).get(npcId);
+  if (!npc || !canStartTalk(npc, place))
+    throw new SenderError("Stand closer to talk");
+  const { stationId } = place;
+  // As for everything at a counter: from a seat, but not lying down.
+  if (reachNow(ctx, own.id, "screen", 1) === undefined)
+    throw new SenderError("Stand up first");
+  if (isDead(ctx, own.id) || watchCaseOf(ctx, own.id, stationId)?.attacked)
+    throw new SenderError("Nobody talks to you now");
+  const one = dialogueOf(ctx, npcId);
+  if (!one) throw new SenderError(SILENT);
+  // First, so that a quest which only asked for this talk can be handed in within it.
+  questEvent(ctx, own.id, { kind: "talk", person: npcId });
+  const who = { characterId: own.id, owner: own.owner, stationId, npcId },
+    facts = talkFacts(ctx, who),
+    opening = openingOf(one.rule, facts);
+  if (!opening) throw new SenderError(SILENT);
+  const node = opening.go,
+    why = explanationLines(explainOpening(one.rule, facts)).join("\n");
+  act(ctx, who, one.rule.nodes[node]!.do);
+  const old = ctx.db.activeDialogue.characterId.find(own.id),
+    row = shown(
+      ctx,
+      {
+        ...who,
+        ref: one.ref,
+        node,
+        startedMicros: ctx.timestamp.microsSinceUnixEpoch,
+        serial: old?.serial,
+      },
+      one.rule,
+      opening.quiet,
+    );
+  if (old) ctx.db.activeDialogue.characterId.update(row);
+  else ctx.db.activeDialogue.insert(row);
+  writeTrace(ctx, {
+    kind: "fired",
+    ref: one.ref,
+    characterId: own.id,
+    stationId,
+    state: npcId,
+    next: node,
+    text: why,
+  });
+}
+
+export function chooseDialogue(
+  ctx: Context,
+  { serial, choice: n }: { serial: bigint; choice: number },
+) {
+  const own = ownBody(ctx),
+    row = ctx.db.activeDialogue.characterId.find(own.id);
+  // The second press of a quick double click, or an answer that came late: nothing to say about it.
+  if (!row || row.serial !== serial) return;
+  const dialogue = pinned(ctx, "dialogue", row.ref),
+    node = dialogue?.nodes[row.node];
+  if (!dialogue || !node || stopReason(ctx, row)) return endOf(ctx, own.id);
+  const id = row.choiceIds[n - 1],
+    offered = offeredChoices(node, talkFacts(ctx, row)).find(
+      ({ choice }) => choice.id === id,
+    );
+  if (!id) throw new SenderError("There is no such answer");
+  if (!offered || offered.locked !== undefined) {
+    // What it asked for has changed since it was shown, or it never was possible.
+    writeTrace(ctx, {
+      kind: "asked",
+      ref: row.ref,
+      characterId: own.id,
+      stationId: row.stationId,
+      state: row.node,
+      next: "",
+      text: explanationLines(
+        explainNode(dialogue, row.node, talkFacts(ctx, row)),
+      ).join("\n"),
+    });
+    ctx.db.activeDialogue.characterId.update(shown(ctx, row, dialogue));
+    return;
+  }
+  const { choice } = offered;
+  act(ctx, row, choice.do);
+  if (opensShop(choice))
+    return void ctx.db.activeDialogue.characterId.update(
+      shown(ctx, row, dialogue, true),
+    );
+  if (choice.go === TALK_END) return endOf(ctx, own.id);
+  act(ctx, row, dialogue.nodes[choice.go]!.do);
+  ctx.db.activeDialogue.characterId.update(
+    shown(ctx, { ...row, node: choice.go }, dialogue),
+  );
+}
+const endOf = (ctx: Context, characterId: string) =>
+  void ctx.db.activeDialogue.characterId.delete(characterId);
+export const endTalk = (ctx: Context) => endOf(ctx, ownBody(ctx).id);
+
+/** Why this talk cannot go on. */
+function stopReason(ctx: Context, row: TalkRow) {
+  const body = ctx.db.character.id.find(row.characterId),
+    place = body?.connected ? stationPlaceOf(ctx, row.characterId) : undefined;
+  if (place?.stationId !== row.stationId || isDead(ctx, row.characterId))
+    return "gone";
+  const npc = npcPlaces(place.station).get(row.npcId);
+  if (!npc || !canGoOnTalking(npc, place)) return "too far";
+  const hurt =
+    ctx.db.characterVitals.characterId.find(row.characterId)
+      ?.lastDamageMicros ?? 0n;
+  return hurt > row.startedMicros ? "hurt" : undefined;
+}
+/** Once per world step for a station with people on it. */
+export function stepTalks(ctx: Context, stationId: string) {
+  // Older test databases have no such table.
+  if (!ctx.db.activeDialogue) return;
+  for (const row of [...ctx.db.activeDialogue.by_station.filter(stationId)])
+    if (stopReason(ctx, row)) endOf(ctx, row.characterId);
+}
+export const leaveTalk = (ctx: Context, characterId: string) =>
+  void ctx.db.activeDialogue?.characterId.delete(characterId);
+export function leaveTalks(ctx: Context, owner: TalkRow["owner"]) {
+  for (const row of [...(ctx.db.activeDialogue?.by_owner.filter(owner) ?? [])])
+    endOf(ctx, row.characterId);
+}
+
+/** The node the caller is in. Names of nodes and answers, and what they do, stay on the server. */
+export function ownDialogue(ctx: ReadContext) {
+  const own = activeCharacterFor(ctx.db, ctx.sender),
+    row = own && ctx.db.activeDialogue.characterId.find(own.id);
+  return row
+    ? [
+        {
+          npcId: row.npcId,
+          startedMicros: row.startedMicros,
+          serial: row.serial,
+          text: row.text,
+          mood: row.mood,
+          choices: row.choices,
+          shop: row.shop,
+          offer: questOfferOf(ctx, row.offer),
+        },
+      ]
+    : [];
+}

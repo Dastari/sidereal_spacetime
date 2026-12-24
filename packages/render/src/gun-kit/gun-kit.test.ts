@@ -24,6 +24,7 @@ import {
   type GunState,
 } from ".";
 import { firedMuzzles } from "../ship-activation";
+import { every } from "@sidereal/content/test-every";
 
 const folder = new URL(
   "../../../../assets/runtime/gun-kit/r002/",
@@ -143,108 +144,112 @@ describe.each([
   [0, "near"],
   [1, "far"],
 ] as const)("version %i, %s", (lod, _name) => {
-  it.each(guns)("%s keeps to the size of its mount", async (id) => {
-    const parts = await loadGunKitPiece(scene, id, !!lod, bytes),
-      { points, faces } = shape(id, parts),
-      { tiles, tip, height, gun } = standard(id);
-    expect([...parts.keys()]).toEqual(
-      id.startsWith("point")
-        ? ["yaw", "barrel", "spin"]
-        : id.startsWith("missile")
-          ? ["yaw"]
-          : ["yaw", "barrel"],
-    );
-    expect(faces.length).toBe(gunKitPiece(id)!.triangles[lod]);
-    expect(faces.length).toBeLessThanOrEqual(gun[lod]);
-    const most = (of: (p: number[]) => number, from = points) =>
-      Math.max(...from.map(of));
-    expect(most(([x]) => Math.abs(x!))).toBeLessThanOrEqual(tiles / 2 + 0.01);
-    expect(most(([, y]) => y!)).toBeLessThanOrEqual(height);
-    expect(Math.min(...points.map(([, y]) => y!))).toBeCloseTo(0, 3);
-    expect(most(([, , z]) => -z!)).toBeLessThanOrEqual(tip);
-    // Low parts stay over the tiles: turning on a ring one size larger, and still on a fixed plate.
-    const low = (roof: number) => points.filter(([, y]) => y! < 1 - roof);
-    expect(
-      most(([x, , z]) => Math.hypot(x!, z!), low(0.375)),
-    ).toBeLessThanOrEqual((tiles + 1) / 2);
-    expect(most(([, , z]) => Math.abs(z!), low(0.25))).toBeLessThanOrEqual(
-      tiles / 2 + 0.01,
-    );
-    // The body may sweep over 0.6 of the ring's width, the barrels farther.
-    const body = shape(id, new Map([["yaw", parts.get("yaw")!]])).points;
-    expect(most(([x, , z]) => Math.hypot(x!, z!), body)).toBeLessThanOrEqual(
-      (tiles + 1) * 0.6,
-    );
-    // Shots start at the end of the barrels.
-    for (const [x, y, z] of gunMuzzles(id)) {
-      // A pod has tubes and no barrels.
-      if (parts.has("barrel")) {
-        expect(z).toBeCloseTo(-most((p) => -p[2]!), 1);
-        expect(y).toBeCloseTo(gunKitPiece(id)!.pivot![1], 3);
+  it("every gun keeps to the size of its mount", () =>
+    every(guns, async (id) => {
+      const parts = await loadGunKitPiece(scene, id, !!lod, bytes),
+        { points, faces } = shape(id, parts),
+        { tiles, tip, height, gun } = standard(id);
+      expect([...parts.keys()]).toEqual(
+        id.startsWith("point")
+          ? ["yaw", "barrel", "spin"]
+          : id.startsWith("missile")
+            ? ["yaw"]
+            : ["yaw", "barrel"],
+      );
+      expect(faces.length).toBe(gunKitPiece(id)!.triangles[lod]);
+      expect(faces.length).toBeLessThanOrEqual(gun[lod]);
+      const most = (of: (p: number[]) => number, from = points) =>
+        Math.max(...from.map(of));
+      expect(most(([x]) => Math.abs(x!))).toBeLessThanOrEqual(tiles / 2 + 0.01);
+      expect(most(([, y]) => y!)).toBeLessThanOrEqual(height);
+      expect(Math.min(...points.map(([, y]) => y!))).toBeCloseTo(0, 3);
+      expect(most(([, , z]) => -z!)).toBeLessThanOrEqual(tip);
+      // Low parts stay over the tiles: turning on a ring one size larger, and still on a fixed plate.
+      const low = (roof: number) => points.filter(([, y]) => y! < 1 - roof);
+      expect(
+        most(([x, , z]) => Math.hypot(x!, z!), low(0.375)),
+      ).toBeLessThanOrEqual((tiles + 1) / 2);
+      expect(most(([, , z]) => Math.abs(z!), low(0.25))).toBeLessThanOrEqual(
+        tiles / 2 + 0.01,
+      );
+      // The body may sweep over 0.6 of the ring's width, the barrels farther.
+      const body = shape(id, new Map([["yaw", parts.get("yaw")!]])).points;
+      expect(most(([x, , z]) => Math.hypot(x!, z!), body)).toBeLessThanOrEqual(
+        (tiles + 1) * 0.6,
+      );
+      // Shots start at the end of the barrels.
+      for (const [x, y, z] of gunMuzzles(id)) {
+        // A pod has tubes and no barrels.
+        if (parts.has("barrel")) {
+          expect(z).toBeCloseTo(-most((p) => -p[2]!), 1);
+          expect(y).toBeCloseTo(gunKitPiece(id)!.pivot![1], 3);
+        }
+        expect(Math.abs(x)).toBeLessThan(tiles / 2);
       }
-      expect(Math.abs(x)).toBeLessThan(tiles / 2);
-    }
-  });
+    }));
 
-  it.each(sides)("%s keeps to the space its component names", async (id) => {
-    const parts = await loadGunKitPiece(scene, id, !!lod, bytes),
-      { points, faces } = shape(id, parts),
-      { gun, mount } = standard(id),
-      [[left, out, low], [right, , high]] = components.components.find(
-        (c) => c.id === id,
-      )!.mount.envelopeM as [number[], number[]];
-    expect([...parts.keys()].sort()).toEqual(
-      id.startsWith("torpedo")
-        ? ["doorD", "doorU", "frame", "load"]
-        : ["barrel", "frame", "yaw"],
-    );
-    expect(faces.length).toBe(gunKitPiece(id)!.triangles[lod]);
-    expect(faces.length).toBeLessThanOrEqual(gun[lod] + mount[lod]);
-    for (const [x, y, z] of points) {
-      expect(x).toBeGreaterThanOrEqual(left! - 0.01);
-      expect(x).toBeLessThanOrEqual(right! + 0.01);
-      expect(y).toBeGreaterThanOrEqual(low! - 0.01);
-      expect(y).toBeLessThanOrEqual(high! + 0.01);
-      // The hull is behind it.
-      expect(z).toBeLessThanOrEqual(0.001);
-      expect(z).toBeGreaterThanOrEqual(out! - 0.01);
-    }
-    const tip = Math.min(...points.map(([, , z]) => z!));
-    for (const [x, y, z] of gunMuzzles(id)) {
-      expect(z).toBeCloseTo(tip, 1);
-      expect(y).toBe(0);
-      expect(Math.abs(x)).toBeLessThan(right!);
-    }
-  });
+  it("every side gun keeps to the space its component names", () =>
+    every(sides, async (id) => {
+      const parts = await loadGunKitPiece(scene, id, !!lod, bytes),
+        { points, faces } = shape(id, parts),
+        { gun, mount } = standard(id),
+        [[left, out, low], [right, , high]] = components.components.find(
+          (c) => c.id === id,
+        )!.mount.envelopeM as [number[], number[]];
+      expect([...parts.keys()].sort()).toEqual(
+        id.startsWith("torpedo")
+          ? ["doorD", "doorU", "frame", "load"]
+          : ["barrel", "frame", "yaw"],
+      );
+      expect(faces.length).toBe(gunKitPiece(id)!.triangles[lod]);
+      expect(faces.length).toBeLessThanOrEqual(gun[lod] + mount[lod]);
+      for (const [x, y, z] of points) {
+        expect(x).toBeGreaterThanOrEqual(left! - 0.01);
+        expect(x).toBeLessThanOrEqual(right! + 0.01);
+        expect(y).toBeGreaterThanOrEqual(low! - 0.01);
+        expect(y).toBeLessThanOrEqual(high! + 0.01);
+        // The hull is behind it.
+        expect(z).toBeLessThanOrEqual(0.001);
+        expect(z).toBeGreaterThanOrEqual(out! - 0.01);
+      }
+      const tip = Math.min(...points.map(([, , z]) => z!));
+      for (const [x, y, z] of gunMuzzles(id)) {
+        expect(z).toBeCloseTo(tip, 1);
+        expect(y).toBe(0);
+        expect(Math.abs(x)).toBeLessThan(right!);
+      }
+    }));
 
-  it.each(mounts)("%s fills its tiles", async (id) => {
-    const { points, faces } = shape(
+  it("every mount fills its tiles", () =>
+    every(mounts, async (id) => {
+      const { points, faces } = shape(
+          id,
+          await loadGunKitPiece(scene, id, !!lod, bytes),
+        ),
+        { tiles, mount } = standard(id),
+        top = id.includes("turret") ? 0.375 : 0.25;
+      expect(faces.length).toBeLessThanOrEqual(mount[lod]);
+      for (const axis of [0, 2]) {
+        const reach = Math.max(...points.map((p) => Math.abs(p[axis]!)));
+        expect(reach).toBeLessThanOrEqual(tiles / 2);
+        expect(reach).toBeGreaterThan(tiles / 2 - 0.06);
+      }
+      expect(Math.max(...points.map(([, y]) => y!))).toBeCloseTo(top, 3);
+      expect(gunKitPiece(id)!.sockets["socket.gun"]).toEqual([0, top, 0]);
+    }));
+
+  it("every part is closed from every side", () =>
+    every(gunKitIds(), async (id) => {
+      const { points, faces } = shape(
         id,
         await loadGunKitPiece(scene, id, !!lod, bytes),
-      ),
-      { tiles, mount } = standard(id),
-      top = id.includes("turret") ? 0.375 : 0.25;
-    expect(faces.length).toBeLessThanOrEqual(mount[lod]);
-    for (const axis of [0, 2]) {
-      const reach = Math.max(...points.map((p) => Math.abs(p[axis]!)));
-      expect(reach).toBeLessThanOrEqual(tiles / 2);
-      expect(reach).toBeGreaterThan(tiles / 2 - 0.06);
-    }
-    expect(Math.max(...points.map(([, y]) => y!))).toBeCloseTo(top, 3);
-    expect(gunKitPiece(id)!.sockets["socket.gun"]).toEqual([0, top, 0]);
-  });
-
-  it.each(gunKitIds())("%s is closed from every side", async (id) => {
-    const { points, faces } = shape(
-      id,
-      await loadGunKitPiece(scene, id, !!lod, bytes),
-    );
-    // A look may slip exactly through an edge; an open side shows in dozens. The
-    // hoops of a launcher are blocks laid end to end, with more such edges.
-    expect(openSights(points, faces)).toBeLessThanOrEqual(
-      id.startsWith("torpedo") ? 5 : 2,
-    );
-  });
+      );
+      // A look may slip exactly through an edge; an open side shows in dozens. The
+      // hoops of a launcher are blocks laid end to end, with more such edges.
+      expect(openSights(points, faces)).toBeLessThanOrEqual(
+        id.startsWith("torpedo") ? 5 : 2,
+      );
+    }));
 });
 
 /** Of many looks at a shape from outside, how many meet the back of a face first. */

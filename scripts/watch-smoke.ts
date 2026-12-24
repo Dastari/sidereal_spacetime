@@ -10,6 +10,8 @@ import { cameraEyes } from "@sidereal/sim/station-cameras";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { arm, subscribeArena } from "./drone-smoke";
 import { placeKeystone, putAboard, stationPlayer } from "./station-smoke";
+import { talkSmoke } from "./talk-smoke";
+import { questSmoke } from "./quest-smoke";
 import { tables } from "../packages/net/src/generated";
 
 type Client = Parameters<typeof stationPlayer>[0];
@@ -157,6 +159,10 @@ async function cameraSmoke(
     const eye = cameraEyes(stationStructure("keystone", 1)!).get(
       "cam-arrivals-3",
     )!;
+    // First, because nobody talks to somebody whom the Watch is after.
+    const talk = await talkSmoke(p, wait, put, eye.deck);
+    const quest = await questSmoke(operator, p, wait, put);
+    await putAboard(operator, p, wait, stationId);
     // In front of the lens, so that its swing comes past.
     const spot = [
       eye.x + Math.sin(eye.yaw) * 6,
@@ -211,6 +217,8 @@ async function cameraSmoke(
       noticedBy: seen!.watcherKind,
       asked: asked.text,
       broken: broken(),
+      talk,
+      quest,
     };
   } finally {
     p.c.disconnect();

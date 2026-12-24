@@ -7,6 +7,7 @@ import { SenderError } from "spacetimedb/server";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
 import { WATCH_SHIPS } from "@sidereal/content/prefabs";
+import { shipName } from "@sidereal/content/display-names";
 import { motionInWorld, stationToWorld } from "@sidereal/sim/station-docking";
 import { installPrefabShip } from "./prefab-ship-authority";
 import {
@@ -51,8 +52,8 @@ export function parkWatchShip(
     kind = "park-watch-ship",
     request = archiveJson(args);
   if (priorOperation(db, ctx.sender, args.operationId, kind, request)) return;
-  if (!WATCH_SHIPS.some(({ id }) => id === args.prefabId))
-    throw new SenderError("Not a ship of the Common Watch");
+  const design = WATCH_SHIPS.find(({ id }) => id === args.prefabId);
+  if (!design) throw new SenderError("Not a ship of the Common Watch");
   const host = db.stationPlanHost.stationId.find(args.stationId),
     plan = host && stationStructureFor(db, host)?.plan;
   if (!host || !plan) throw new SenderError("No such station");
@@ -64,6 +65,7 @@ export function parkWatchShip(
     undefined,
     {
       prefabId: args.prefabId,
+      name: shipName(design),
       pose: {
         kind: "at",
         systemId: host.systemId,

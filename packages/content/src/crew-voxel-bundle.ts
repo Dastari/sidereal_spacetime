@@ -151,7 +151,7 @@ export const VOXEL_CREW_ANKLE_HEIGHT_M = 3 / 32;
 
 /**
  * Authored in-place locomotion speeds (m/s): the planted foot's backward speed in the body frame,
- * measured from the r005 clips (voxel-crew-stride.test.ts keeps these within 5 %). Playback rate =
+ * measured from the r005 clips. Playback rate =
  * gameplay speed / nominal, so a planted foot stays put on the deck.
  */
 export const VOXEL_CREW_NOMINAL_SPEED: Partial<

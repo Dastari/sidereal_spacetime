@@ -110,7 +110,7 @@ export const MILITARY_GUNS: readonly GunItem[] = [
   ),
   gun(
     "vantage-ballistic",
-    "Vantage bolt rifle",
+    "Coupure bolt rifle",
     "Long range",
     "long-rifle",
     "rifle",
@@ -137,7 +137,7 @@ export const MILITARY_GUNS: readonly GunItem[] = [
   ),
   gun(
     "bastion-ballistic",
-    "Bastion machine gun",
+    "Redan machine gun",
     "Suppression",
     "heavy-gun",
     "heavy-gun",

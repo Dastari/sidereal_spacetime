@@ -35,6 +35,7 @@ import type {
   AdmittedNavigationContext,
   NavigationOperatorRegistration,
 } from "@sidereal/sim/navigation-operator-context";
+import { every } from "@sidereal/content/test-every";
 
 function definitions() {
   const seed = inventoryDefinition("pistol");
@@ -255,28 +256,35 @@ test.each(["fed.s.wren", "fed.m.crest"])(
   },
 );
 
-test.each([
-  "foreign-mapping",
-  "stale-seat",
-  "wrong-occupant",
-  "recovery",
-  "nonfinite-station",
-  "new-visit",
-])("positive trusted adapter refuses incoherent %s", (mode) => {
-  const f = spawnedFixture("fed.s.wren");
-  if (mode === "foreign-mapping") f.mapping.consolePlacedObjectId = "foreign";
-  if (mode === "stale-seat") f.seat.instanceRevision = 2n;
-  if (mode === "wrong-occupant") f.station.occupantId = "other";
-  if (mode === "recovery") f.seat.recoveryRequested = true;
-  if (mode === "nonfinite-station") f.station.localX = NaN;
-  if (mode === "new-visit")
-    f.visible.bodies[0].location.instanceId = "foreign-instance";
-  expect(
-    navigationOperatorSnapshotsFor({ db: f.db } as never, f.visible as never, [
-      f.registration,
-    ])(f.visible.bodies[0] as never),
-  ).toBeUndefined();
-});
+test("positive trusted adapter refuses every incoherent fact", () =>
+  every(
+    [
+      "foreign-mapping",
+      "stale-seat",
+      "wrong-occupant",
+      "recovery",
+      "nonfinite-station",
+      "new-visit",
+    ],
+    (mode) => {
+      const f = spawnedFixture("fed.s.wren");
+      if (mode === "foreign-mapping")
+        f.mapping.consolePlacedObjectId = "foreign";
+      if (mode === "stale-seat") f.seat.instanceRevision = 2n;
+      if (mode === "wrong-occupant") f.station.occupantId = "other";
+      if (mode === "recovery") f.seat.recoveryRequested = true;
+      if (mode === "nonfinite-station") f.station.localX = NaN;
+      if (mode === "new-visit")
+        f.visible.bodies[0].location.instanceId = "foreign-instance";
+      expect(
+        navigationOperatorSnapshotsFor(
+          { db: f.db } as never,
+          f.visible as never,
+          [f.registration],
+        )(f.visible.bodies[0] as never),
+      ).toBeUndefined();
+    },
+  ));
 
 test("post-trust visual/helper failure yields unavailable without losing accepted recovery context or leaking exceptions", () => {
   const f = spawnedFixture("fed.s.wren");
@@ -315,29 +323,30 @@ test("public slots resolve actual instance pin, never seed/current revision, and
     operatorVisualKey({ ...visuals![0], definitionRevision: "1" }),
   );
 });
-test.each(["wrong-slot", "duplicate", "missing", "no-model", "throws"])(
-  "malformed equipped snapshot fails closed: %s",
-  (caseName) => {
-    const defs = definitions();
-    const items =
-      caseName === "duplicate"
-        ? [equipped, { ...equipped, id: "other" }]
-        : [equipped];
-    if (caseName === "wrong-slot")
-      items[0] = { ...equipped, equipmentSlot: "private-unknown" };
-    if (caseName === "missing") defs.find = () => undefined;
-    if (caseName === "no-model")
-      defs.find = () => ({
-        ...inventoryDefinition("pistol"),
-        crewItemId: undefined,
-      });
-    if (caseName === "throws")
-      defs.find = () => {
-        throw Error("invalid pinned definition");
-      };
-    expect(pinnedOperatorVisuals(items, defs)).toBeNull();
-  },
-);
+test("every malformed equipped snapshot fails closed", () =>
+  every(
+    ["wrong-slot", "duplicate", "missing", "no-model", "throws"],
+    (caseName) => {
+      const defs = definitions();
+      const items =
+        caseName === "duplicate"
+          ? [equipped, { ...equipped, id: "other" }]
+          : [equipped];
+      if (caseName === "wrong-slot")
+        items[0] = { ...equipped, equipmentSlot: "private-unknown" };
+      if (caseName === "missing") defs.find = () => undefined;
+      if (caseName === "no-model")
+        defs.find = () => ({
+          ...inventoryDefinition("pistol"),
+          crewItemId: undefined,
+        });
+      if (caseName === "throws")
+        defs.find = () => {
+          throw Error("invalid pinned definition");
+        };
+      expect(pinnedOperatorVisuals(items, defs)).toBeNull();
+    },
+  ));
 
 test("admitted serializer distinguishes unavailable pinned visuals without losing the accepted tuple", () => {
   const registration: NavigationOperatorRegistration = {

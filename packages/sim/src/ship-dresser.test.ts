@@ -27,6 +27,7 @@ import {
   rasterOutline,
   tileFrame,
 } from "./ship-dresser";
+import { every } from "@sidereal/content/test-every";
 
 const catalog = defaultPrefabComponentCatalog();
 const manifest = JSON.parse(
@@ -79,8 +80,8 @@ describe("ship dresser", () => {
     expect(emblem.corners[0]!.slice(0, 2)).toEqual([1.3, 7.3]);
   });
 
-  for (const prefab of PREFAB_SHIPS)
-    it(`${prefab.id} dresses into exported kit pieces in both views`, () => {
+  it("every ship dresses into exported kit pieces in both views", () =>
+    every(PREFAB_SHIPS, (prefab) => {
       const ship = dressShip(prefab, { catalog });
       const missing = [...new Set(ship.kit.map((k) => k.piece))].filter(
         (id) => !manifest.pieces[id],
@@ -101,7 +102,7 @@ describe("ship dresser", () => {
       expect(dressFingerprint(dressShip(prefab, { catalog }))).toBe(
         dressFingerprint(ship),
       );
-    });
+    }));
 
   it("retains the round-1 Wren sloped canopy to its multi-metre nose without upright corner posts", () => {
     const old = structuredClone(
@@ -220,8 +221,8 @@ describe("ship dresser", () => {
     expect(axis).toHaveLength(4);
   });
 
-  for (const prefab of PREFAB_SHIPS)
-    it(`${prefab.id}: one placement per piece and pose, one post per corner, one object per footprint`, () => {
+  it("every ship has one placement per piece and pose, one post per corner, one object per footprint", () =>
+    every(PREFAB_SHIPS, (prefab) => {
       const dressed = dressShip(prefab, { catalog });
       // No kit piece is placed twice at the same pose in overlapping views.
       const seen = new Map<string, string>();
@@ -257,5 +258,5 @@ describe("ship dresser", () => {
             `${o.designId} overlaps a module`,
           ).toBe(false);
       }
-    });
+    }));
 });

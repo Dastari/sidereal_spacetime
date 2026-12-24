@@ -5,11 +5,17 @@ import { transportFor } from "@sidereal/content/factory";
 import { canOccupyDeck, canReachOnDeck } from "./construction-collision";
 import {
   LINE_DESIGNS,
+  lineBeamObjects,
   lineBoxes,
   lineLoadKw,
   lineObstacles,
+  withLines,
 } from "./factory-line-designs";
 import { compileNetwork } from "./conveyor-network";
+import type { ConveyorPiece } from "./conveyor-layout";
+import { findVault } from "./cover";
+import { castPrefabBeam } from "./prefab-beam";
+import { emptyLayout } from "./factory-floor-demo";
 import { stationDeckFrame } from "./station-walk";
 import {
   CLOSED_PASSAGES,
@@ -93,4 +99,123 @@ test("the floor of a line is covered once, by few boxes", () => {
   // Two crates of four cells, belts, and a smelter of 4 by 3 metres.
   expect(area).toBe(4 + 4 + 12 + layout.pieces.length);
   expect(boxes.length).toBeLessThan(10);
+});
+test("a plain belt on the deck is gone over from both sides, everything else is not", () => {
+  const piece = (
+    kind: ConveyorPiece["kind"],
+    x: number,
+    level = 0,
+  ): ConveyorPiece => ({
+    id: `${kind}${x}/${level}`,
+    kind,
+    x,
+    y: 5,
+    level,
+    turns: 0,
+  });
+  const layout = {
+    ...emptyLayout(24, 12),
+    // A crate up to x 3, then a belt along +x.
+    stores: [{ id: "crate", x: 2, y: 5, turns: 0 as const }],
+    pieces: [
+      ...[3, 4, 5, 6, 7, 8].map((x) => piece("straight", x)),
+      piece("splitter", 9),
+      piece("straight", 10),
+      piece("ramp-up", 11),
+      piece("straight", 13, 1),
+      piece("straight", 14, 1),
+      // Above the belt below it.
+      piece("straight", 7, 1),
+    ],
+  };
+  const frame = withLines(
+    {
+      shipId: "s",
+      deckId: "d",
+      fingerprint: "",
+      elevationM: 0,
+      floors: [
+        [
+          [0, 0],
+          [24, 0],
+          [24, 12],
+          [0, 12],
+        ],
+      ],
+      obstacles: [],
+      segments: [],
+    },
+    lineObstacles("line", layout, [0, 0]),
+  );
+  const over = (x: number, side: 1 | -1) =>
+    findVault(
+      frame,
+      { x: x + 0.5, y: 5.5 - side * 0.9 },
+      side > 0 ? 0 : Math.PI,
+      false,
+    );
+  const open = (side: 1 | -1) =>
+    [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].filter((x) => over(x, side));
+  // Closed: the crate, its hood, under the raised belt, the splitter, the ramp and what follows.
+  expect(open(1)).toEqual([4, 5, 6, 8, 10]);
+  expect(open(-1)).toEqual([4, 5, 6, 8, 10]);
+  expect(over(5, 1)).toMatchObject({ heightM: 0.65, quick: false });
+});
+test("each part of a line stops a shot between its real heights and nowhere else", () => {
+  const piece = (
+    kind: ConveyorPiece["kind"],
+    x: number,
+    level = 0,
+  ): ConveyorPiece => ({ id: `${kind}${x}`, kind, x, y: 5, level, turns: 0 });
+  const objects = lineBeamObjects(
+    "line",
+    {
+      ...emptyLayout(24, 12),
+      stores: [{ id: "crate", x: 2, y: 5, turns: 0 as const }],
+      machines: [
+        { id: "m", facility: "smelter", size: "sm", x: 18.5, y: 5.5, turns: 0 },
+      ],
+      pieces: [
+        ...[3, 4, 5].map((x) => piece("straight", x)),
+        piece("ramp-up", 6),
+        piece("straight", 8, 1),
+        piece("straight", 9, 1),
+      ],
+    },
+    [100, 0],
+  );
+  const model = { prefabId: "", segments: [], hull: [], bow: [], objects };
+  /** Heights of level shots, in steps of 10 cm, that end in the line at x. */
+  const stops = (x: number) =>
+    Array.from({ length: 25 }, (_, i) => (i + 1) / 10).filter(
+      (heightM) =>
+        castPrefabBeam(
+          { ...model, bounds: [0, 0, 0, 0] },
+          [100 + x, 0],
+          0,
+          12,
+          heightM,
+        ).kind === "object",
+    );
+  const ends = (x: number) => [stops(x)[0], stops(x).at(-1)];
+  expect({
+    crate: ends(1.5),
+    hood: ends(3.5),
+    belt: ends(4.5),
+    ramp: [ends(6.5), ends(7.5)],
+    raised: ends(8.5),
+    machine: ends(18.5),
+    beside: stops(12.5),
+  }).toEqual({
+    crate: [0.1, 1.5],
+    hood: [0.1, 1.1],
+    belt: [0.1, 0.6],
+    ramp: [
+      [0.1, 1],
+      [0.1, 1.5],
+    ],
+    raised: [1.3, 1.5],
+    machine: [0.1, 1.7],
+    beside: [],
+  });
 });

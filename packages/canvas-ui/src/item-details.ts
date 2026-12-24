@@ -14,7 +14,7 @@ import {
   type SubstanceFigures,
 } from "@sidereal/content/contraband";
 import { provision } from "@sidereal/content/provisions";
-import { shipPart } from "@sidereal/content/ship-part-items";
+import { shipPart, shipPartSize } from "@sidereal/content/ship-part-items";
 import {
   ARSENAL_PARTS,
   type ArsenalWeight,
@@ -49,8 +49,9 @@ import {
   drawSeparator,
   drawText,
   textWidth,
+  nameText,
 } from "./kit/display/text";
-import { placePopup, popupPanel } from "./kit/overlays/place";
+import { placePopup, popupPanel, type PopupSide } from "./kit/overlays/place";
 import { ITEM_RARITY_PALETTES, itemRarity } from "./item-frame";
 import type { Rect } from "./layout";
 import { drawRarity } from "./slot-grid";
@@ -139,7 +140,7 @@ function weaponStats(
   ];
   if (calibre && calibre.supplyKind !== "charge")
     stats.push(
-      ["Supply", calibre.shortLabel],
+      ["Supply", nameText(calibre.shortLabel)],
       [
         "Armour bypass",
         Math.round(calibre.characterArmorPenetration * 100) + "%",
@@ -370,6 +371,13 @@ export function itemDetails(
                     ["Payload", d.storage.maxMassKg + " kg"],
                   ]
                 : []));
+  const size = shipPartSize(d.id);
+  if (size)
+    values.push(
+      ["Covers", size.tiles],
+      ["Real size", size.metres],
+      ["Real height", size.high],
+    );
   if (!weapon) {
     if (d.equipSlot) values.push(["Equipment slot", d.equipSlot]);
     values.push(["Footprint", d.width + " × " + d.height]);
@@ -449,7 +457,7 @@ export function itemCard(
   const look = gunLookText(roll ?? {});
   const name = clampLines(
     ui,
-    look.mark ? `${d.name}, ${look.mark}` : d.name,
+    nameText(look.mark ? `${d.name}, ${look.mark}` : d.name),
     inner - 78,
     2,
     20,
@@ -466,9 +474,13 @@ export function itemCard(
       ? [{ label: "Equipment slot", value: d.equipSlot }]
       : []),
     { label: quantity > 1 ? "Stack mass" : "Mass", value: mass },
-    { label: "Size", value: `${d.width} × ${d.height}` },
+    // The real size of a ship part stands above; this is its place in a crate.
+    {
+      label: shipPartSize(d.id) ? "In a crate" : "Size",
+      value: `${d.width} × ${d.height}`,
+    },
     ...(quantity > 1 ? [{ label: "Quantity", value: String(quantity) }] : []),
-    ...(own?.maker ? [{ label: "Made by", value: own.maker }] : []),
+    ...(own?.maker ? [{ label: "Made by", value: nameText(own.maker) }] : []),
     ...(look.colours ? [{ label: "Colours", value: look.colours }] : []),
     ...(roll?.silenced ? [{ label: "Muzzle", value: "Silencer" }] : []),
   ].map((f) =>
@@ -629,6 +641,7 @@ export function drawItemTooltip(
   d: InventoryDefinition,
   anchor: Rect,
   options: ItemCardOptions,
+  side: PopupSide = "right",
 ) {
   const room = ui.height - 16;
   let w = Math.min(ITEM_CARD_WIDTH, ui.width - 16),
@@ -642,7 +655,7 @@ export function drawItemTooltip(
     anchor,
     { w, h: card.height },
     { x: 0, y: 0, w: ui.width, h: ui.height },
-    { side: "right", align: "start", gap: 10 },
+    { side, align: "start", gap: 10 },
   );
   popupPanel(ui, placed.rect);
   card.draw(placed.rect);

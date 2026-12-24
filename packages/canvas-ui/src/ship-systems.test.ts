@@ -74,14 +74,14 @@ test("an inspected mount follows its identity across updates and clears on a shi
 test("on a phone the details take the place of the list and Back returns to it", () => {
   const f = setup(390);
   f.click("systems-tab-Mounts");
-  expect(f.words()).toContain("Engine 3");
+  expect(f.words()).toContain("ENGINE 3");
   expect(f.words()).not.toContain("detail 0");
   f.click("Engine 3");
   expect(f.words()).toContain("detail 3");
-  expect(f.words()).not.toContain("Engine 4");
+  expect(f.words()).not.toContain("ENGINE 4");
   expect(f.view.close!()).toBe(true);
   f.paint();
-  expect(f.words()).toContain("Engine 4");
+  expect(f.words()).toContain("ENGINE 4");
   expect(f.view.close!()).toBe(false);
 });
 

@@ -1,4 +1,5 @@
 /** Answers conditions, and says why (#879). Pure: the server hands in what is true. */
+import type { QuestState } from "./quest";
 import type { Condition } from "./vocabulary";
 
 /** What is known about one player at this moment. Each is asked only when a condition needs it. */
@@ -12,6 +13,7 @@ export interface Facts {
   /** Chits earned from a faction in all. */
   earned(factionId: string): number;
   atWar(factionId: string): boolean;
+  quest(id: string): QuestState;
   /** A note of the person this is about. */
   note(key: string): { value: number; ageMs: number } | undefined;
 }
@@ -46,6 +48,8 @@ export function holds(condition: Condition | undefined, facts: Facts): boolean {
       return facts.earned(condition.faction) >= condition.atLeast;
     case "at-war":
       return facts.atWar(condition.faction);
+    case "quest":
+      return facts.quest(condition.quest) === condition.state;
     case "remembers": {
       const note = facts.note(condition.key);
       return (
@@ -101,6 +105,8 @@ function wordsFor(c: Leaf, facts: Facts): string {
       return `Earned ${facts.earned(c.faction)} with ${c.faction}, needs ${c.atLeast}`;
     case "at-war":
       return `${facts.atWar(c.faction) ? "At war" : "At peace"} with ${c.faction}`;
+    case "quest":
+      return `Quest ${c.quest} is ${facts.quest(c.quest)}, needs ${c.state}`;
     case "remembers": {
       const note = facts.note(c.key),
         needs = `needs ${c.atLeast ?? 1}${c.withinMinutes ? ` within ${c.withinMinutes} min` : ""}`;

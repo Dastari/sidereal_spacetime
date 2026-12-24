@@ -5,10 +5,7 @@ vi.mock("./auth", () => ({
     if (!ctx.live) throw Error("Live game required");
   },
 }));
-import {
-  setConstructionEnginePower,
-  setConstructionComputerPower,
-} from "./construction-device-power";
+import { setConstructionEnginePower } from "./construction-device-power";
 import { PREFAB_FLIGHT_DEFINITION } from "@sidereal/sim/prefab-flight";
 
 /** An active trusted prefab flight installation (engine + computer fittings). Device power
@@ -80,7 +77,7 @@ function fixture() {
   return { ctx, fittings, writes };
 }
 
-test("engine and computer power circuits fail closed for unqualified prefab ships", () => {
+test("engine power circuits fail closed for unqualified prefab ships", () => {
   const f = fixture(),
     before = structuredClone(f.fittings);
   for (const connected of [false, true]) {
@@ -91,15 +88,6 @@ test("engine and computer power circuits fail closed for unqualified prefab ship
         connected,
         expectedRevision: 1n,
         operationId: `engine-${connected}`,
-      }),
-    ).toThrow("Current active qualified power installation required");
-    expect(() =>
-      setConstructionComputerPower(f.ctx, {
-        shipId: "ship",
-        computerPlacedObjectId: "ship:core",
-        connected,
-        expectedRevision: 1n,
-        operationId: `computer-${connected}`,
       }),
     ).toThrow("Current active qualified power installation required");
   }

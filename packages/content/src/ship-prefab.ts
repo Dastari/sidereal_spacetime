@@ -9,6 +9,7 @@ import {
   placeScuFootprint,
   type ScuFootprintMask,
 } from "./scu-footprints";
+import { CABIN_DESIGNS, cabinPiece } from "./cabin-furniture";
 import { interiorArtQuarterTurns } from "./ship-furniture";
 import { fleetAccessDoorClearance } from "./fleet-access-physical";
 import {
@@ -121,8 +122,10 @@ export const SHIP_PREFAB_LIMITS = {
   tiles: 4096,
   rooms: 96,
   edges: 512,
-  mounts: 64,
-  mountTiles: 32,
+  /** Nothing in the game limits what stands on a hull but room, power and heat (owner decision of
+   * 2026-12-24). These two only bound the work of the server. */
+  mounts: 256,
+  mountTiles: 128,
   skylights: 16,
   fixtures: 64,
   coordinate: 128,
@@ -335,6 +338,7 @@ export const PREFAB_FIXTURE_DESIGNS = [
   "shipyard.equipment.bridge-bank",
   "shipyard.equipment.command-console",
   "pale-studless.kitchen.standard",
+  ...CABIN_DESIGNS,
 ] as const;
 export type PrefabFixtureDesign = (typeof PREFAB_FIXTURE_DESIGNS)[number];
 
@@ -351,6 +355,8 @@ export interface PrefabFixture {
 export function fixtureDesignTexels(
   design: PrefabFixtureDesign,
 ): [number, number, number] {
+  const cabin = cabinPiece(design);
+  if (cabin) return [...cabin.texels];
   // Explicit fleet fixtures reserve the native study furniture's full plan envelope.
   // Auto-derived room sockets retain their original grammar dimensions/live pins.
   if (design === "shipyard.equipment.lounge-sofa") return [40, 26, 14];
@@ -957,6 +963,28 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
   return doc;
 }
 
+/** Parsed plans of ships in the world, by catalogue and text. Oldest use leaves first. */
+const SHARED_PREFABS = new Map<string, ShipPrefabDocumentV1>();
+const SHARED_PREFABS_KEPT = 64;
+
+/**
+ * The plan stored with a placed ship, parsed once for all ships that carry the same one. What is
+ * worked out from a plan is remembered by the plan object, so twenty ships of one kind then cost
+ * as much as one. The result is shared: read it, never change it.
+ */
+export function sharedShipPrefab(
+  value: unknown,
+  catalog: string,
+): ShipPrefabDocumentV1 {
+  const key = `${catalog}\n${JSON.stringify(value)}`;
+  const doc = SHARED_PREFABS.get(key) ?? readShipPrefab(value);
+  SHARED_PREFABS.delete(key);
+  SHARED_PREFABS.set(key, doc);
+  if (SHARED_PREFABS.size > SHARED_PREFABS_KEPT)
+    SHARED_PREFABS.delete(SHARED_PREFABS.keys().next().value!);
+  return doc;
+}
+
 export function parseShipPrefabJson(json: string): ShipPrefabDocumentV1 {
   if (json.length > SHIP_PREFAB_LIMITS.bytes)
     throw Error("Ship prefab exceeds the size limit");
@@ -1007,7 +1035,58 @@ function tileBounds(volume: PrefabVolume): VolumeGeometry["bounds"] {
   return [minX, minY, maxX, maxY];
 }
 
+/**
+ * What one run over an unchanging document has already derived. Mount, button and fixture rules
+ * each ask for the same outlines, cells and interior; on a ship with a long outline that was most
+ * of the check. The memory lives only while `whileUnchanged` runs, because editors change their
+ * documents between calls. Everything it hands out is shared: read it, never write to it.
+ */
+interface DerivedOnce {
+  doc: ShipPrefabDocumentV1;
+  volumes: Map<PrefabVolume, VolumeGeometry>;
+  decks: Map<number, VolumeGeometry | null>;
+  interiors: Map<
+    PrefabComponentCatalog | undefined,
+    Map<number, DerivedInterior>
+  >;
+  cells: Map<Outline, [number, number][]>;
+  roomCells: Map<Outline, Map<PrefabRoom, [number, number][]>>;
+}
+let derivedOnce: DerivedOnce | null = null;
+
+/** Run synchronous `work` that only reads `doc`, deriving each part of it at most once. */
+function whileUnchanged<T>(doc: ShipPrefabDocumentV1, work: () => T): T {
+  if (derivedOnce?.doc === doc) return work();
+  const outer = derivedOnce;
+  derivedOnce = {
+    doc,
+    volumes: new Map(),
+    decks: new Map(),
+    interiors: new Map(),
+    cells: new Map(),
+    roomCells: new Map(),
+  };
+  try {
+    return work();
+  } finally {
+    derivedOnce = outer;
+  }
+}
+
+function once<K, V>(known: Map<K, V> | undefined, key: K, derive: () => V): V {
+  if (!known) return derive();
+  if (!known.has(key)) known.set(key, derive());
+  return known.get(key)!;
+}
+
+const outlineFullCells = (outline: Outline) =>
+  once(derivedOnce?.cells, outline, () => fullCells(outline));
+
 export function volumeGeometry(volume: PrefabVolume): VolumeGeometry {
+  return once(derivedOnce?.volumes, volume, () => deriveVolume(volume));
+}
+
+function deriveVolume(volume: PrefabVolume): VolumeGeometry {
   const u = unionTiles(volume.tiles);
   const outline = u.outers.length
     ? { outer: u.outers[0], holes: u.holes }
@@ -1682,6 +1761,12 @@ export function roomCells(
   room: PrefabRoom,
   outline: Outline,
 ): [number, number][] {
+  const known =
+    derivedOnce && once(derivedOnce.roomCells, outline, () => new Map());
+  return once(known ?? undefined, room, () => findRoomCells(room, outline));
+}
+
+function findRoomCells(room: PrefabRoom, outline: Outline): [number, number][] {
   const out: [number, number][] = [];
   const [x0, y0, x1, y1] = room.rect;
   for (let x = x0; x < x1; x++)
@@ -1703,6 +1788,17 @@ export function deckVolume(
   doc: ShipPrefabDocumentV1,
   deck = 0,
 ): VolumeGeometry | null {
+  return once(
+    derivedOnce?.doc === doc ? derivedOnce.decks : undefined,
+    deck,
+    () => findDeckVolume(doc, deck),
+  );
+}
+
+function findDeckVolume(
+  doc: ShipPrefabDocumentV1,
+  deck: number,
+): VolumeGeometry | null {
   const g = doc.volumes
     .filter(
       (v) =>
@@ -1717,6 +1813,18 @@ export function deckVolume(
 export function deriveInterior(
   doc: ShipPrefabDocumentV1,
   deck = 0,
+  catalog?: PrefabComponentCatalog,
+): DerivedInterior {
+  const known =
+    derivedOnce?.doc === doc
+      ? once(derivedOnce.interiors, catalog, () => new Map())
+      : undefined;
+  return once(known, deck, () => workOutInterior(doc, deck, catalog));
+}
+
+function workOutInterior(
+  doc: ShipPrefabDocumentV1,
+  deck: number,
   catalog?: PrefabComponentCatalog,
 ): DerivedInterior {
   if (isWayfarerGameplay(doc)) {
@@ -1747,7 +1855,7 @@ export function deriveInterior(
   const outline = vg.outline;
   const rooms = doc.rooms.filter((r) => r.deck === deck);
   const cellRoom = new Map<string, PrefabRoom>();
-  const full = new Set(fullCells(outline).map(([x, y]) => `${x},${y}`));
+  const full = new Set(outlineFullCells(outline).map(([x, y]) => `${x},${y}`));
   const floors: DerivedFloor[] = [];
   for (const room of rooms)
     for (const [x, y] of roomCells(room, outline)) {
@@ -2500,7 +2608,7 @@ export function validateMount(
         for (const [x, y] of roomCells(room, deck.outline))
           if (!cellRoom.has(`${x},${y}`)) cellRoom.set(`${x},${y}`, room.id);
       const full = new Set(
-        fullCells(deck.outline).map(([x, y]) => `${x},${y}`),
+        outlineFullCells(deck.outline).map(([x, y]) => `${x},${y}`),
       );
       const rooms = new Set<string>();
       let outside = false;
@@ -2682,6 +2790,14 @@ export function validateShipPrefab(
   catalog: PrefabComponentCatalog,
   options?: ValidateShipPrefabOptions,
 ): PrefabIssue[] {
+  return whileUnchanged(doc, () => checkShipPrefab(doc, catalog, options));
+}
+
+function checkShipPrefab(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  options?: ValidateShipPrefabOptions,
+): PrefabIssue[] {
   if (isWayfarerGameplay(doc)) {
     if (doc.rooms.some((r) => r.dressingSeed !== undefined)) {
       return [
@@ -2826,7 +2942,7 @@ export function validateShipPrefab(
     if (dv?.outline) {
       deckCellSets.set(
         d.index,
-        new Set(fullCells(dv.outline).map(([x, y]) => `${x},${y}`)),
+        new Set(outlineFullCells(dv.outline).map(([x, y]) => `${x},${y}`)),
       );
     }
     if (d.index > 0) {
@@ -2858,22 +2974,6 @@ export function validateShipPrefab(
       `Structure is ${bx1 - bx0} x ${by1 - by0} m; size ${doc.sizeClass} allows ${size.maxCells[0]} x ${size.maxCells[1]} m`,
       docRef,
     );
-  // A roof mount tile is one hardpoint however many linked items it carries. Edge openings
-  // (airlocks, cargo doors, docking ports) are hull doors, not hardpoint mounts (Roof Mounts rule,
-  // 2026-09-29), so they do not count against the size-class budget.
-  const hardpoints =
-    doc.mounts.filter(
-      (m) =>
-        m.attach !== "interior" && m.attach !== "edge" && m.tile === undefined,
-    ).length + (doc.mountTiles?.length ?? 0);
-  if (hardpoints > size.maxMounts)
-    push(
-      "error",
-      "size.mounts",
-      `Size ${doc.sizeClass} allows ${size.maxMounts} hardpoint mounts (has ${hardpoints})`,
-      docRef,
-    );
-
   // Rooms (validated per deck).
   const claimedByDeck = new Map<number, Map<string, string>>();
   for (const room of doc.rooms) {
@@ -3779,14 +3879,58 @@ function bastionPropulsion(
     lateralRcsMultiplier: 6,
     scale(componentId: string, reverse = false) {
       if (componentId === "ion-drive.xl") return reverse ? astern : ahead;
-      if (componentId === "rcs.sm") return rcs;
+      if (componentId === "rcs.sm" || componentId === "rcs.md") return rcs;
       return 1;
     },
   };
 }
 const BASTION_R4 = bastionPropulsion("bastion-propulsion-v2", 1.5, 8, 6);
 const BASTION_R5 = bastionPropulsion("bastion-propulsion-v3", 1.6, 9, 7);
+/** The plan that replaces it is 23 t heavier, with medium jets instead of small ones. */
+const BASTION_PLAN = bastionPropulsion("bastion-plan-propulsion-v1", 1.5, 5, 3);
+/** These plans have to fly like the lighter or stronger ships they replace. */
+function smallPlanPropulsion(
+  revision: string,
+  drive: string,
+  ahead: number,
+  astern: number,
+  rcs: number,
+) {
+  return {
+    revision,
+    lateralRcsMultiplier: 1,
+    scale(componentId: string, reverse = false) {
+      if (componentId === drive) return reverse ? astern : ahead;
+      return componentId === "rcs.md" ? rcs : 1;
+    },
+  };
+}
+const SMALL_PLANS = new Map([
+  [
+    "au.s.lumen-plan",
+    smallPlanPropulsion(
+      "lumen-plan-propulsion-v1",
+      "resonance-drive.aurelian.md",
+      1.3,
+      2,
+      1.3,
+    ),
+  ],
+  [
+    "fed.s.petrel-plan",
+    smallPlanPropulsion(
+      "petrel-plan-propulsion-v1",
+      "thrust-block.md",
+      1.15,
+      1.65,
+      1.3,
+    ),
+  ],
+]);
 export function installedPropulsion(doc: ShipPrefabDocumentV1) {
+  const small = SMALL_PLANS.get(doc.id);
+  if (small) return small;
+  if (doc.id === "fed.l.bastion-plan") return BASTION_PLAN;
   if (doc.id !== "fed.l.bastion") return;
   if (doc.revision === 4) return BASTION_R4;
   if (doc.revision === 5 || doc.revision === 6) return BASTION_R5;

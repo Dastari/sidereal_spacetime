@@ -8,6 +8,7 @@ import {
   WAYFARER_GAMEPLAY_OBJECTS,
   WAYFARER_BED_OBJECTS,
 } from "@sidereal/content/wayfarer-authored-gameplay";
+import { cabinPiece } from "@sidereal/content/cabin-furniture";
 import {
   deriveInterior,
   readShipPrefab,
@@ -19,6 +20,7 @@ import {
   prefabShipObjects,
   prefabComponentDefinition,
 } from "./prefab-deck-objects";
+import { prefabCabinSeats } from "./cabin-seats";
 import { prefabToShipMetres } from "./prefab-construction";
 import {
   canOccupyDeck,
@@ -46,7 +48,13 @@ export interface PrefabSeatDefinition {
   lie?: { x: number; y: number; facing: number; edge: number };
   /** A sofa is sat on: from the place to its front edge and to its backrest. So is the edge of a
    * bed, bent forward where there is a bunk above. */
-  sofa?: { front: number; back: number; under?: boolean };
+  sofa?: {
+    front: number;
+    back: number;
+    under?: boolean;
+    /** Where the feet go on a high stool. */
+    rest?: { height: number; ahead: number };
+  };
   /** Placements that need a cushion of this one: never taken together. */
   shares?: readonly string[];
 }
@@ -391,6 +399,7 @@ export function prefabSeats(
     })),
     ...prefabBedEdgeSeats(beds),
     ...prefabSofaSeats(doc, catalog, furnishings),
+    ...prefabCabinSeats(doc, catalog, prefabBedEdgeSeats),
   ];
 }
 /** The edge of a bed is a place of its own beside it, `<bed>:edge-1`. */
@@ -398,7 +407,8 @@ export const bedOf = (placementId: string) =>
   placementId.replace(/:edge-\d+$/, "");
 /** The pose of a place in a ship: beds are lain in, their edges and all else sat on. */
 export const shipSeatPose = (row: { placementId: string; assetId: string }) =>
-  /bunk|bed/i.test(row.assetId) && bedOf(row.placementId) === row.placementId
+  (/bunk|bed/i.test(row.assetId) || cabinPiece(row.assetId)?.lie) &&
+  bedOf(row.placementId) === row.placementId
     ? "lie"
     : "sit";
 /** Only the exact own bed collider is exempt for seat transitions. Other geometry stays solid. */

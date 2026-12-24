@@ -99,7 +99,7 @@ export function createHitSurface(
       face(d.a, d.b, d.halfM, () => "door");
     for (const o of model.objects) {
       if (z < o.z[0] - 0.03 || z > o.z[1] + 0.03) continue;
-      const material = () => objectMaterial(designOf(o.id));
+      const material = () => objectMaterial(o.design ?? designOf(o.id));
       o.polygon.forEach((p, i) =>
         face(p, o.polygon[(i + 1) % o.polygon.length], 0, material),
       );
@@ -112,7 +112,7 @@ export function createHitSurface(
         insidePolygon(o.polygon, end[0], end[1])
       )
         return {
-          material: objectMaterial(designOf(o.id)),
+          material: objectMaterial(o.design ?? designOf(o.id)),
           normal: Vector3.Up(),
         };
     // A sloped nose leans over the shot: take the slope from its height profile.

@@ -12,7 +12,12 @@ import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 import type { StationPoint } from "@sidereal/content/station-plan";
-import { castPrefabBeam } from "@sidereal/sim/prefab-beam";
+import {
+  FLOOR_TOP_M,
+  castPrefabBeam,
+  withStanding,
+  type BeamObject,
+} from "@sidereal/sim/prefab-beam";
 import {
   CLOSED_PASSAGES,
   hostedStation,
@@ -41,7 +46,11 @@ import { loadProgress } from "../load-progress";
 import { setMeshRole } from "../mesh-roles";
 import { staysSolid } from "../see-player";
 import { createStationGeometry } from "./geometry";
-import { castStationCursor, stationCursorBodies } from "./cursor";
+import {
+  castStationCursor,
+  standingCursorBodies,
+  stationCursorBodies,
+} from "./cursor";
 import { createStationThings, type StationThingLook } from "./things";
 import { stationWallIsLow } from "./layout";
 import type { StationKitPaint } from "../station-kit/paints";
@@ -65,10 +74,14 @@ const COVERED = 0x10000000;
 /** Time in a frame for rooms out of view: this share of a frame, but at least
  * and at most so many milliseconds. */
 const TEND = { share: 0.2, from: 3, to: 40 };
+/** The same for the rooms of an overview, which come into view as they are built. */
+const OVERVIEW_SLICE_MS = 12;
 /** A room that is far away stays this much longer, seconds. */
 const LINGER_S = 10;
 /** The rooms ahead are looked up again after a walk this long, metres. */
 const LOOK_AGAIN_M = 2;
+/** From this far behind everything, all walls that face the camera are in the way. */
+const FAR_BEHIND_M = 10_000;
 /** Somebody else this near a door may open it, metres. */
 const OTHERS_M = 8;
 
@@ -98,6 +111,9 @@ export interface StationViewFrame {
   sliceMs?: number;
   /** The rooms to show, when somebody else knows better: on a stair, in a lift. */
   rooms?: ReadonlySet<string>;
+  /** Nobody stands here: `rooms` appear one after the other, and every wall that
+   * faces the camera is cut low. */
+  overview?: boolean;
   /** Rooms come and go at once: a picture of another place fades on top. */
   sudden?: boolean;
 }
@@ -127,6 +143,8 @@ export function createStationView(
     paintSets?: readonly StationKitPaint[];
     /** Live doors and links; until the ways lane brings them, people open doors. */
     passages?: (people: readonly StationPerson[]) => StationPassages;
+    /** Production lines on a deck, which stop shots; the same list while nothing changes. */
+    standing?: (deck: number) => readonly BeamObject[] | undefined;
     /** Ships at the berths: open hatches, collars, hulls in the bays. The same object while nothing changes. */
     berths?: () => BerthPassages | undefined;
     /** How far a door is open, 0..1, when something else drives it. */
@@ -297,11 +315,17 @@ export function createStationView(
     key: "",
     model: undefined,
   };
+  /** What stops a shot on a deck: the building and what people have set up in it. */
+  const beamModel = (deckNumber: number, passages: StationPassages) => {
+    const model = stationBeamModel(station, deckNumber, passages);
+    return model && withStanding(model, () => options.standing?.(deckNumber));
+  };
   /** What the cursor can point at, and where the player and the camera were. */
   let pointed:
     | {
         key: string;
         rooms: ReadonlySet<string>;
+        things?: readonly BeamObject[];
         bodies: ReturnType<typeof stationCursorBodies>;
       }
     | undefined;
@@ -309,11 +333,20 @@ export function createStationView(
   const things = createStationThings(station, options.allPieces ?? pieces);
   const pointedAt = (deckNumber: number) => {
     const key = `${deckNumber}:${doorKey()}`;
-    if (pointed?.key !== key || pointed.rooms !== visible)
+    const things = options.standing?.(deckNumber);
+    if (
+      pointed?.key !== key ||
+      pointed.rooms !== visible ||
+      pointed.things !== things
+    )
       pointed = {
         key,
         rooms: visible,
-        bodies: stationCursorBodies(station, deckNumber, passages, visible),
+        things,
+        bodies: [
+          ...stationCursorBodies(station, deckNumber, passages, visible),
+          ...standingCursorBodies(things, FLOOR_TOP_M),
+        ],
       };
     return pointed;
   };
@@ -339,7 +372,7 @@ export function createStationView(
   const surfaceOf = (deckNumber: number) => {
     if (surfaces.has(deckNumber)) return surfaces.get(deckNumber);
     const deck = station.decks.get(deckNumber),
-      model = stationBeamModel(station, deckNumber, CLOSED_PASSAGES);
+      model = beamModel(deckNumber, CLOSED_PASSAGES);
     const kinds = new Map(deck?.blockers.map(({ id, kind }) => [id, kind])),
       glass = new Set(deck?.walls.filter((w) => w.glass).map(({ id }) => id)),
       openings = new Map(deck?.openings.map(({ id, kind }) => [id, kind]));
@@ -516,7 +549,7 @@ export function createStationView(
       if (elevation === undefined) return undefined;
       const key = `${deckNumber}:${doorKey()}`;
       if (beams.key !== key)
-        beams = { key, model: stationBeamModel(station, deckNumber, passages) };
+        beams = { key, model: beamModel(deckNumber, passages) };
       if (!beams.model) return undefined;
       shipRoot.computeWorldMatrix(true).invertToRef(inverse);
       Vector3.TransformCoordinatesToRef(origin, inverse, from);
@@ -620,7 +653,15 @@ export function createStationView(
         else if (given !== undefined) see.delete(id);
       }
       const first = frame.dt === Infinity,
-        until = performance.now() + (frame.sliceMs ?? Infinity);
+        until =
+          performance.now() +
+          (first ? (frame.sliceMs ?? Infinity) : OVERVIEW_SLICE_MS),
+        cutFrom: StationPoint = frame.overview
+          ? [
+              frame.player[0] - frame.toCamera[0] * FAR_BEHIND_M,
+              frame.player[1] - frame.toCamera[1] * FAR_BEHIND_M,
+            ]
+          : frame.player;
       const eyes = doorstepOf(frame);
       inView = frame.rooms?.size
         ? frame.rooms
@@ -628,25 +669,28 @@ export function createStationView(
       let next = inView;
       const own = station.roomAt(frame.deck, ...eyes)?.id;
       settled = true;
-      if (first) {
+      if (first || frame.overview) {
+        let left = false;
         // The room of the player first, the others as time allows.
         const missing = [...inView]
           .filter((id) => !tried.has(id))
           .sort((a, b) => Number(b === own) - Number(a === own));
         for (const [i, id] of missing.entries()) {
           if (i && performance.now() > until) {
-            settled = false;
+            left = true;
             break;
           }
           room(id);
-          loadProgress.advance(
-            "place",
-            [...inView].filter((id) => tried.has(id)).length /
-              (inView.size + 1),
-            station.rooms.get(id)?.name,
-          );
+          if (first)
+            loadProgress.advance(
+              "place",
+              [...inView].filter((id) => tried.has(id)).length /
+                (inView.size + 1),
+              station.rooms.get(id)?.name,
+            );
         }
-        if (!settled) next = new Set([...inView].filter((id) => tried.has(id)));
+        if (first && left) settled = false;
+        if (left) next = new Set([...inView].filter((id) => tried.has(id)));
       }
       const fading =
         !!next.size &&
@@ -681,7 +725,7 @@ export function createStationView(
           most--;
         }
         view?.sides.forEach(({ side, full, low }, i) => {
-          const isLow = stationWallIsLow(side, frame.player, frame.toCamera);
+          const isLow = stationWallIsLow(side, cutFrom, frame.toCamera);
           if (state[i] === isLow) return;
           state[i] = isLow;
           changed = true;
@@ -702,7 +746,7 @@ export function createStationView(
                 at: opening.a,
                 normal: normalOf(opening),
               },
-              frame.player,
+              cutFrom,
               frame.toCamera,
             ),
           drawn = `${isSeen && door.open < 0.98}:${isLow}:${door.open.toFixed(3)}`;
