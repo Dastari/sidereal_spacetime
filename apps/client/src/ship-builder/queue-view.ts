@@ -175,8 +175,9 @@ export function queueConfirmView(
       label: `${itemName(id)} (${where})`,
       price:
         short > 0
-          ? `${have} / ${needed} (short ${short})`
-          : `${have} / ${needed}`,
+          ? `need ${needed}, have ${have} (short ${short})`
+          : `need ${needed}, have ${have}`,
+      ...(short > 0 ? { tone: "danger" as const } : {}),
     };
   });
   if (!lines.length && commands.length) {
@@ -270,13 +271,13 @@ export function queuePanelView(
       ? {
           tone: "warning",
           title: "Build paused",
-          detail: `${plainPauseReason(queue.status, queue.statusReason)} Cancel anytime — you get everything back.`,
+          detail: `${plainPauseReason(queue.status, queue.statusReason)} Cancel anytime. You get everything back.`,
         }
       : {
           tone: "primary",
           title: "Drones at work",
           detail:
-            "Pieces appear as they finish. Cancel anytime — you get everything back that is not built yet.",
+            "Pieces appear as they finish. Cancel anytime. You get everything back that is not built yet.",
         },
   };
 }

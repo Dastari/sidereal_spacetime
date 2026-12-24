@@ -98,10 +98,15 @@ export function createDesignerReview(ui: CanvasUI) {
             { changes: p.changes },
           );
           let y = split ? r.y + 6 : r.y + listH + 14;
-          for (const { label, price } of p.prices) {
+          for (const { label, price, tone } of p.prices) {
             const w = textWidth(ui, price, 16) + 12;
-            drawText(ui, label, x, y, { size: 16, width: side - w });
-            drawText(ui, price, x + side, y, { size: 16, align: "right" });
+            const color = tone === "danger" ? palette.red : undefined;
+            drawText(ui, label, x, y, { size: 16, width: side - w, color });
+            drawText(ui, price, x + side, y, {
+              size: 16,
+              align: "right",
+              color,
+            });
             y += 28;
           }
           drawSeparator(ui, { x, y: y + 2, w: side, h: 1 });

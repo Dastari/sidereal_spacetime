@@ -59,6 +59,9 @@ export interface ShipBenchHost {
   readonly place: () => string;
   /** Where parts come from, with prices. Left out: every part there is, without any. */
   readonly shop?: () => ShipShop;
+  /** When defined, shelf shows material instead of credits (buildMode === "queue", #986). */
+  readonly queueShelf?: () =>
+    { readonly ownPart: (partItemId: string) => number } | undefined;
   /** The ground the design has to stay on. Left out: no border is drawn. */
   readonly border?: (ship: ShipPrefabDocumentV1) => VesselPlan;
   /** What is to be paid, with the button for it. Left out: no money is shown. */
@@ -237,17 +240,18 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
     if (!shelf || shelf.ship !== design.ship || now - shelf.at > SHELVES_MS)
       shelf = {
         ...{ ship: design.ship, at: now },
-        groups: shelfGroups(design, host.shop?.()),
+        groups: shelfGroups(design, host.shop?.(), host.queueShelf?.()),
       };
     return shelf.groups;
   };
   /** Parts that can be had now, for a swap. */
   const offered = () => {
     const shop = host.shop?.();
+    const inQueue = !!host.queueShelf?.();
     return design.catalog
       .list()
       .filter(({ id }) => {
-        if (!shop) return true;
+        if (!shop || inQueue) return true;
         const offer = shop.part(id);
         return !!offer && offer.left + (offer.own ?? 0) > 0;
       })
@@ -277,7 +281,9 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
       redo: locked() ? undefined : step(design.redoLabel, design.redo),
       leave,
       shelf: {
-        groups: design.swapping ? swapGroups(design, host.shop?.()) : groups(),
+        groups: design.swapping
+          ? swapGroups(design, host.shop?.(), host.queueShelf?.())
+          : groups(),
         picked: locked()
           ? undefined
           : (design.fitting?.what ??

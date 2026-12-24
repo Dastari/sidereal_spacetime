@@ -17,6 +17,7 @@ import {
   queueRepairBays,
   type ShipBuildQueueRow,
 } from "./queue-view";
+import { orderView, shelfGroups } from "./view";
 
 const catalog = prefabComponentCatalogFor("ship-components-v1@1");
 
@@ -75,13 +76,32 @@ describe("Ship Hall build queue UI states (#986)", () => {
     expect(confirm.reviewPatch.balanceLabel).toBe("Drones");
     expect(confirm.dronesText).toBe("4 small (station)");
     expect(confirm.missingReason).toMatch(/Missing material:/);
-    // Shows where the partial stock comes from and how many are short.
+    // Shows where the partial stock comes from and how many are short, in words and red.
     const matLine = confirm.lines.find((l) =>
       l.label.includes("station, hold"),
     );
     expect(matLine).toBeDefined();
-    expect(matLine!.price).toContain(`5 / ${firstQty}`);
-    expect(matLine!.price).toContain(`short ${firstQty - 5}`);
+    expect(matLine!.price).toBe(
+      `need ${firstQty}, have 5 (short ${firstQty - 5})`,
+    );
+    expect(matLine!.tone).toBe("danger");
+
+    // In queue mode the parts list shows material, never credits, and COMES OUT names returned material.
+    const groups = shelfGroups(design, undefined, { ownPart: () => 0 });
+    const allPrices = groups.flatMap((g) => g.parts.map((p) => p.price));
+    expect(allPrices.every((p) => !/\bcr\b/.test(p))).toBe(true);
+    const changes = orderView(design, () => ({
+      credits: 0,
+      own: {},
+      bought: [],
+      back: {},
+      missing: [],
+    })).changes;
+    const removedLocker = changes.find(
+      (c) => c.group === "Comes out" && /locker/i.test(c.label),
+    );
+    expect(removedLocker?.after).toMatch(/\d+\s+[a-z]/);
+    expect(removedLocker?.after).not.toBe("Its material");
   });
 
   it("running: shows now, next, time left, drones at work, Cancel, and active repair-drone flights", () => {
@@ -101,7 +121,10 @@ describe("Ship Hall build queue UI states (#986)", () => {
     expect(view.order.total).toBe("38 s");
     expect(view.order.label).toBe("Cancel build");
     expect(view.order.danger).toBe(true);
-    expect(view.notice.detail).toMatch(/you get everything back/i);
+    expect(view.notice.detail).toContain(
+      "Cancel anytime. You get everything back that is not built yet.",
+    );
+    expect(view.notice.detail).not.toContain("—");
 
     const bays = queueRepairBays([q], 12_500);
     expect(bays).toHaveLength(1);

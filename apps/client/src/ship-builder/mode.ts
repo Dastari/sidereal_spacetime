@@ -349,6 +349,17 @@ export function openShipBuilder(
       builtChanged: () => host.changed("scene"),
       ...{ title: "Ship builder", place: () => "AT THE SHIP HALL" },
       shop: () => prices,
+      queueShelf: () =>
+        isQueueMode()
+          ? {
+              ownPart: (itemId) => {
+                const s = ship.materialSources?.[itemId];
+                return s
+                  ? s.station + s.hold + s.crates + s.inventory
+                  : host.own(itemId);
+              },
+            }
+          : undefined,
       border: vesselPlan,
       notice: () => {
         const q = activeQueue();

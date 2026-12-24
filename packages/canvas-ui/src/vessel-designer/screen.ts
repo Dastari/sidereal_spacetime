@@ -30,6 +30,8 @@ export interface DesignerStep {
 export interface DesignerPriceLine {
   readonly label: string;
   readonly price: string;
+  /** Optional tone (e.g. "danger" for missing materials in queue mode). */
+  readonly tone?: "danger";
 }
 export interface ShipDesignerProps {
   /** What this window is: "Ship builder". */
@@ -177,10 +179,11 @@ export function createShipDesigner(ui: CanvasUI) {
         size: 15,
         color: palette.muted,
       });
-    for (const { label, price } of lines) {
+    for (const { label, price, tone } of lines) {
       const w = price ? textWidth(ui, price, 15) + 12 : 0;
-      drawText(ui, label, r.x, y, { size: 15, width: r.w - w });
-      drawText(ui, price, r.x + r.w, y, { size: 15, align: "right" });
+      const color = tone === "danger" ? palette.red : undefined;
+      drawText(ui, label, r.x, y, { size: 15, width: r.w - w, color });
+      drawText(ui, price, r.x + r.w, y, { size: 15, align: "right", color });
       y += LINE;
     }
     y = foot - 14 - 38;
