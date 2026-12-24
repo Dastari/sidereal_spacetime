@@ -3476,17 +3476,24 @@ export const developerInspect = db.procedure(
 export const developerPlan = db.procedure(
   { changeJson: t.string() },
   t.string(),
-  (ctx, args) => developerLive.developerPlan(ctx, args, db.schemaType.tables),
+  (ctx, args) =>
+    developer.answerDeveloper(() =>
+      developerLive.developerPlan(ctx, args, db.schemaType.tables),
+    ),
 );
 export const developerChange = db.reducer(
   { operationId: t.string(), changeJson: t.string(), basis: t.string() },
   (ctx, args) => developerLive.developerChange(ctx, args, db.schemaType.tables),
 );
 export const developerHistory = db.procedure(t.string(), (ctx) =>
-  ctx.withTx((tx) => developerLive.developerHistory(tx)),
+  developer.answerDeveloper(() =>
+    ctx.withTx((tx) => developerLive.developerHistory(tx)),
+  ),
 );
 export const developerDesigns = db.procedure(t.string(), (ctx) =>
-  ctx.withTx((tx) => developerLive.developerDesigns(tx)),
+  developer.answerDeveloper(() =>
+    ctx.withTx((tx) => developerLive.developerDesigns(tx)),
+  ),
 );
 
 export const ownConstructionInstances = db.view(
