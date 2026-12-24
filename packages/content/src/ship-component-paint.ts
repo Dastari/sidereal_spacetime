@@ -35,6 +35,17 @@ interface Family {
 
 // Orange pipes and all lights are strong already: no entry, they stay.
 const FAMILIES: readonly Family[] = [
+  // The great fins of these are their primary: pale, so that they stand out from the hull.
+  {
+    of: /^drive\.resonance/,
+    surfaces: {
+      primary: ["body"],
+      secondary: ["bold"],
+      trim: ["bold"],
+      accent: ["accent"],
+      blue: ["glow"],
+    },
+  },
   // Plain body, coloured panels and barrels.
   {
     of: /^drive\.(?!rcs)/,
