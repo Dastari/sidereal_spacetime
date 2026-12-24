@@ -143,6 +143,8 @@ export interface StoriesHost {
   ) => void;
   /** Optional live rule traces from `adminRuleTraces` view when subscribed. */
   readonly traces?: () => readonly LiveRuleTrace[];
+  /** Optional local-only game playback ("Try in game") for a draft scene. */
+  readonly tryScene?: (scene: Scene, onDone: () => void) => void;
   /** Optional audio provider; defaults to `gameAudioMusicPlayer()`. */
   readonly music?: DeveloperMusicPlayer;
   readonly still?: () => boolean;
@@ -575,13 +577,20 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
   const problems = (w = work): RuleIssue[] =>
     w ? validateStory(w.kind, w.value) : [];
 
-  const saveNow = async () => {
+  const saveNow = async (force = false) => {
     clearTimeout(saveTimer);
     const w = work;
-    if (!w || saving || !unsaved() || !may(w.kind, "definition.write")) return;
+    const row = w ? rowOf(w.kind, w.id) : undefined;
+    const unstoredExample = !!row?.draft && !row.draftSha256;
+    if (
+      !w ||
+      saving ||
+      (!unsaved() && !(force && unstoredExample)) ||
+      !may(w.kind, "definition.write")
+    )
+      return;
     const checked = validateDefinition(w.kind, w.id, w.value);
     if (!checked.ok) return;
-    const row = rowOf(w.kind, w.id);
     const back = !!row?.draft && checked.canonical === row.published;
     saving = true;
     ui.invalidate();
@@ -694,7 +703,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
       ],
       accept: `Publish revision ${row.latest + 1}`,
       run: async () => {
-        await saveNow();
+        await saveNow(true);
         const now = rowOf(w.kind, w.id);
         if (!now?.draftSha256) throw Error(notSaved || "There is no draft");
         await host.ask(async (c) => {
@@ -3926,6 +3935,24 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
             ui.invalidate();
           },
         },
+        ...(host.tryScene
+          ? [
+              {
+                id: "scene-try-game",
+                label: "Try in game",
+                icon: iconPainter("play"),
+                text: true,
+                ...(problems().length > 0 && {
+                  disabledReason:
+                    "Fix the scene issues before trying it in the game",
+                }),
+                action: () => {
+                  stopScenePlayback();
+                  host.tryScene?.(sc, () => ui.invalidate());
+                },
+              },
+            ]
+          : []),
         ...(detail?.past.length
           ? [
               {

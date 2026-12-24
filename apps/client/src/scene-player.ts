@@ -15,6 +15,7 @@ import { FACTION_EMBLEMS } from "@sidereal/content/faction-emblems";
 import { npcProfile } from "@sidereal/content/npcs";
 import type { DbConnection } from "@sidereal/net";
 import {
+  resolveSceneForPlayer,
   sceneStateAt,
   type Scene,
   type ScenePlaybackState,
@@ -153,9 +154,13 @@ export function createScenePlayer(host: ScenePlayerHost) {
   return {
     /** Starts a local-only trial playback (used by "Try it in the game"). */
     playLocal(scene: Scene, onDone?: () => void) {
+      const resolved = resolveSceneForPlayer(scene, {
+        player: host.playerName(),
+        speakerName: (id) => npcProfile(id)?.name ?? id,
+      });
       active = {
         playId: `local:${now()}`,
-        scene,
+        scene: resolved,
         startedLocalMs: now(),
         local: true,
         onLocalDone: onDone,
@@ -181,6 +186,7 @@ export function createScenePlayer(host: ScenePlayerHost) {
             y: playerActor.y,
             deck: playerActor.deck,
             facing: playerActor.facing,
+            moving: playerActor.moving,
           },
         }),
       };
