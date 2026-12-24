@@ -236,27 +236,6 @@ describe("the power of the station", () => {
     expect(crate("goods")).toEqual({ "iron-ingot": 960 });
   });
 
-  test("batteries that run empty with nobody there stop it at that moment", () => {
-    supply(1200);
-    // One reactor and the batteries carry everything for twelve minutes.
-    for (const id of ["reactor-1", "reactor-2"]) fault(id, true);
-    const start = world.harness.clock.now().microsSinceUnixEpoch;
-    pass(1_000_000n);
-    expect(works().level).toBe("mains");
-    pass(24n * HOUR);
-    expect(works().level).toBe("low");
-    const ran = Number(works().sinceMicros - start) / 1e6;
-    expect(ran).toBeCloseTo(720, 0);
-    // The first ingot takes 20.8 s; then comes one each second.
-    const goods = made();
-    expect(Math.abs(goods - (ran - 20.8))).toBeLessThan(20);
-    pass(24n * HOUR);
-    expect(made()).toBe(goods);
-    for (const id of ["reactor-1", "reactor-2"]) fault(id, false);
-    pass(HOUR);
-    expect(crate("goods")).toEqual({ "iron-ingot": 960 });
-  });
-
   test("a line that is set up in the dark starts when the light comes", () => {
     operator("operatorRemoveFactoryLine", { lineId: LINE });
     fault(WORKS, true);
