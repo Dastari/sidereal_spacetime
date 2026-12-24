@@ -3982,7 +3982,7 @@ const BASTION_R5 = bastionPropulsion("bastion-propulsion-v3", 1.6, 9, 7);
 /** The plan that replaces it is 23 t heavier, with medium jets instead of small ones. */
 const BASTION_PLAN = bastionPropulsion("bastion-plan-propulsion-v1", 1.5, 5, 3);
 /** These plans have to fly like the lighter or stronger ships they replace. */
-function smallPlanPropulsion(
+function planPropulsion(
   revision: string,
   drive: string,
   ahead: number,
@@ -3998,10 +3998,12 @@ function smallPlanPropulsion(
     },
   };
 }
-const SMALL_PLANS = new Map([
+const thrusters = (revision: string, rcs: number) =>
+  planPropulsion(revision, "", 1, 1, rcs);
+const INSTALLED = new Map([
   [
     "au.s.lumen-plan",
-    smallPlanPropulsion(
+    planPropulsion(
       "lumen-plan-propulsion-v1",
       "resonance-drive.aurelian.md",
       1.3,
@@ -4011,7 +4013,7 @@ const SMALL_PLANS = new Map([
   ],
   [
     "fed.s.petrel-plan",
-    smallPlanPropulsion(
+    planPropulsion(
       "petrel-plan-propulsion-v1",
       "thrust-block.md",
       1.15,
@@ -4019,20 +4021,17 @@ const SMALL_PLANS = new Map([
       1.3,
     ),
   ],
-  // Stronger thrusters only: 5 t more than the first Wren, and it stops like that one.
-  [
-    "fed.s.wren-plan",
-    smallPlanPropulsion(
-      "wren-plan-propulsion-v1",
-      "thrust-block.md",
-      1,
-      1,
-      1.4,
-    ),
-  ],
+  // Stronger small thrusters only, so that these heavier ships stop and turn like today's.
+  ["fed.s.wren-plan", thrusters("wren-plan-propulsion-v1", 1.4)],
+  ["cw.s.patrol-plan", thrusters("patrol-plan-propulsion-v1", 1.4)],
+  ["fed.m.wayfarer-plan", thrusters("wayfarer-plan-propulsion-v1", 1.4)],
+  ["fed.m.crest-plan", thrusters("crest-plan-propulsion-v1", 1.35)],
+  ["cw.m.cutter-plan", thrusters("cutter-plan-propulsion-v1", 1.35)],
+  ["fed.m.heron-plan", thrusters("heron-plan-propulsion-v1", 1.25)],
+  ["cry.m.shard-plan", thrusters("shard-plan-propulsion-v1", 2.5)],
   [
     "fed.s.shuttle-plan",
-    smallPlanPropulsion(
+    planPropulsion(
       "shuttle-plan-propulsion-v1",
       "thrust-block.sm",
       1,
@@ -4042,8 +4041,8 @@ const SMALL_PLANS = new Map([
   ],
 ]);
 export function installedPropulsion(doc: ShipPrefabDocumentV1) {
-  const small = SMALL_PLANS.get(doc.id);
-  if (small) return small;
+  const installed = INSTALLED.get(doc.id);
+  if (installed) return installed;
   if (doc.id === "fed.l.bastion-plan") return BASTION_PLAN;
   if (doc.id !== "fed.l.bastion") return;
   if (doc.revision === 4) return BASTION_R4;
