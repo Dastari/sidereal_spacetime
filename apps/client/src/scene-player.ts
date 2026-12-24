@@ -43,6 +43,7 @@ interface ActivePlayback {
   readonly scene: Scene;
   readonly startedLocalMs: number;
   readonly local: boolean;
+  readonly showTitle?: boolean;
   readonly onLocalDone?: () => void;
 }
 
@@ -153,7 +154,11 @@ export function createScenePlayer(host: ScenePlayerHost) {
 
   return {
     /** Starts a local-only trial playback (used by "Try it in the game"). */
-    playLocal(scene: Scene, onDone?: () => void) {
+    playLocal(
+      scene: Scene,
+      onDone?: () => void,
+      options?: { readonly showTitle?: boolean },
+    ) {
       const resolved = resolveSceneForPlayer(scene, {
         player: host.playerName(),
         speakerName: (id) => npcProfile(id)?.name ?? id,
@@ -163,6 +168,7 @@ export function createScenePlayer(host: ScenePlayerHost) {
         scene: resolved,
         startedLocalMs: now(),
         local: true,
+        showTitle: options?.showTitle,
         onLocalDone: onDone,
       };
       step();
@@ -191,12 +197,12 @@ export function createScenePlayer(host: ScenePlayerHost) {
         }),
       };
     },
-    /** Canvas UI overlay state (fade curtain, title, progress, always-skippable). */
+    /** Canvas UI overlay state (fade curtain, progress, always-skippable; title only in developer mode). */
     overlay(): SceneOverlayView | undefined {
       const st = step();
       if (!st || !active) return undefined;
       return {
-        title: active.scene.name,
+        ...(active.showTitle && { title: active.scene.name }),
         fadeAlpha: st.fadeAlpha,
         progress: st.progress,
         reducedMotion: host.reducedMotion(),

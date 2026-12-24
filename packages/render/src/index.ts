@@ -4303,7 +4303,7 @@ async function buildWorld(
       });
     },
     /** Projects a station-local coordinate (x, y, deck) into CSS screen pixels for scene speech bubbles. */
-    projectStationPoint(x: number, y: number, deck = 0, heightM = 1.95) {
+    projectStationPoint(x: number, y: number, deck = 0, heightM = 1.66) {
       if (!vesselPresented || !stationVessel || focusedBodyId) return undefined;
       const deckY =
         stationVessel.station.station.decks.get(deck)?.elevationM ??

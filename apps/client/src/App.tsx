@@ -1382,7 +1382,8 @@ export default function App({
     },
     builtKey: installedSceneKey,
     showStore: showToolStore,
-    tryScene: (scene, onDone) => scenePlayer.playLocal(scene, onDone),
+    tryScene: (scene, onDone) =>
+      scenePlayer.playLocal(scene, onDone, { showTitle: true }),
     refresh: () => refresh((v) => v + 1),
     notice: setError,
   });

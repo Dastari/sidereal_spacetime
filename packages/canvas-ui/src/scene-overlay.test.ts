@@ -10,12 +10,13 @@ describe("createSceneOverlay", () => {
     kit = undefined;
   });
 
-  test("skips on Escape key or desktop Skip button", () => {
+  test("skips on Escape key or desktop Skip button and hides internal title for players", () => {
     kit = kitFixture(1440, 900);
     const { ui } = kit;
+    const words: string[] = [];
+    ui.ctx.fillText = (text) => void words.push(text);
     const skip = vi.fn();
     const overlay = createSceneOverlay(() => ({
-      title: "Atrium welcome",
       fadeAlpha: 0.4,
       progress: 0.25,
       skip,
@@ -28,8 +29,25 @@ describe("createSceneOverlay", () => {
     ui.paint();
     const btn = ui.hits.find((h) => h.id === "scene-skip");
     expect(btn).toBeDefined();
+    expect(words.filter(Boolean)).toEqual(["Skip (Esc)"]);
     btn!.action?.();
     expect(skip).toHaveBeenCalledTimes(2);
+  });
+
+  test("shows the scene title when passed in developer mode", () => {
+    kit = kitFixture(1440, 900);
+    const { ui } = kit;
+    const words: string[] = [];
+    ui.ctx.fillText = (text) => void words.push(text);
+    const overlay = createSceneOverlay(() => ({
+      title: "Atrium welcome",
+      fadeAlpha: 0,
+      progress: 0.25,
+      skip: () => {},
+    }));
+    ui.draw = () => overlay.draw(ui, 1000);
+    ui.paint();
+    expect(words.some((w) => w.includes("ATRIUM WELCOME"))).toBe(true);
   });
 
   test("requires holding the touch skip button for SCENE_SKIP_HOLD_MS before skipping", () => {
