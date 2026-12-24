@@ -10,7 +10,8 @@ const keeper = (manner: NpcManner, trade: NpcTrade = "goods", id = "k") =>
 type Mind = ReturnType<typeof keeper>;
 interface Told {
   busy?: boolean;
-  bought?: boolean;
+  bought?: string;
+  chat?: { ahead: number; right: number; speaks: boolean };
 }
 /** Runs a mind; `where` is the player's place at a time, seconds. */
 function live(
@@ -27,7 +28,6 @@ function live(
     mind.step(DT, {
       people: at ? [{ id: "self", ...at }] : [],
       busy: false,
-      bought: false,
       ...told(t),
     });
     const wish = mind.wish();
@@ -61,7 +61,7 @@ it("never jumps: body and hands move no faster than people do", () => {
   for (const npc of npcsOf("keystone").slice(0, 8)) {
     const mind = createMind({
       ...npc,
-      counterM: npc.at.shopId.startsWith("kiosk") ? undefined : 0.7,
+      counterM: npc.at.shopId!.startsWith("kiosk") ? undefined : 0.7,
     });
     let before: Act | undefined;
     live(
@@ -168,7 +168,10 @@ it("greets once, thanks after the window is closed, and says goodbye", () => {
       6,
       () => ({ ahead: 1.8, right: 0 }),
       undefined,
-      (t) => ({ busy: true, bought: Math.abs(t - 3) < DT / 2 }),
+      (t) => ({
+        busy: true,
+        bought: Math.abs(t - 3) < DT / 2 ? "self" : undefined,
+      }),
     );
     expect(quiet).toEqual([]);
     thanked += live(mind, 3, () => ({ ahead: 1.8, right: 0 })).filter(
@@ -186,6 +189,34 @@ it("greets once, thanks after the window is closed, and says goodbye", () => {
     expect(often / all).toBeGreaterThan(0.7);
     expect(often / all).toBeLessThanOrEqual(1);
   }
+});
+
+it("thanks only the one who bought", () => {
+  let thanked = 0;
+  for (let i = 0; i < 40; i++) {
+    const mind = keeper("cheerful", "guns", `t${i}`);
+    const step = (bought?: string) => {
+      mind.step(DT, {
+        people: [
+          { id: "self", ahead: 1.8, right: 0.6 },
+          { id: "mate", ahead: 1.7, right: -0.6 },
+        ],
+        busy: false,
+        bought,
+      });
+      return mind.wish();
+    };
+    for (let n = 0; n < 150; n++) step();
+    // Somebody who is not here, as far as they can see.
+    const nobodyHere = [
+      step("far"),
+      ...Array.from({ length: 60 }, () => step()),
+    ];
+    expect(nobodyHere).not.toContain("buy");
+    const after = [step("self"), ...Array.from({ length: 60 }, () => step())];
+    if (after.includes("buy")) thanked++;
+  }
+  expect(thanked).toBeGreaterThan(28);
 });
 
 it("mostly keeps quiet", () => {
@@ -207,7 +238,6 @@ it("serves who stands at the counter, not who walks by", () => {
       { id: "mate", ahead: 1.7, right: 0 },
     ],
     busy: false,
-    bought: false,
   });
   for (let i = 0; i < 90; i++) mind.step(DT, both(Math.sin(i / 10) * 3));
   expect(mind.target).toBe("mate");
@@ -220,11 +250,61 @@ it("stays with somebody who talks to it for real", () => {
     mind.step(DT, {
       people: [{ id: "self", ahead: 1.8, right: 0 }],
       busy: false,
-      bought: false,
       held: { mood: "worried" },
     });
     expect(mind.wish()).toBeUndefined();
     expect(mind.act.mood).toBe("worried");
     if (i > 60) expect(mind.act.look?.ahead).toBe(1.8);
+  }
+});
+
+it("looks at the mate in a chat, turns to them, and greets later who came", () => {
+  const guard = () =>
+      createMind({ id: "g", manner: "cheerful", trade: "watch" }),
+    beside = { ahead: 0.4, right: 2 },
+    mind = guard(),
+    looks: number[] = [];
+  const said = live(
+    mind,
+    20,
+    () => ({ ahead: 2, right: 0 }),
+    (act, t) => {
+      if (t > 3 && act.look?.up === undefined) looks.push(act.look!.right);
+    },
+    (t) => ({
+      chat:
+        t < 20 ? { ...beside, speaks: Math.floor(t / 3) % 2 === 0 } : undefined,
+    }),
+  );
+  expect(said).not.toContain("greet");
+  expect(new Set(looks)).toEqual(new Set([2]));
+  // To their right is a negative turn.
+  expect(mind.act.yaw).toBeLessThan(-0.6);
+  live(mind, 6, () => ({ ahead: 2, right: 0 }));
+  expect(Math.abs(mind.act.yaw)).toBeLessThan(0.6);
+});
+
+it("keeps who sits on the chair", () => {
+  for (const manner of NPC_MANNERS) {
+    const mind = createMind({
+        id: manner,
+        manner,
+        trade: "visitor",
+        seated: true,
+      }),
+      jobs = new Set<Job>();
+    live(
+      mind,
+      90,
+      (t) => ({ ahead: 1.5, right: Math.sin(t / 5) * 2 }),
+      (act) => {
+        jobs.add(act.job);
+        expect([act.ahead, act.right, act.yaw]).toEqual([0, 0, 0]);
+        expect(act.gesture).toBeUndefined();
+      },
+    );
+    expect([...jobs].every((job) => job === "rest" || job === "tablet")).toBe(
+      true,
+    );
   }
 });

@@ -172,6 +172,27 @@
     "top.mug",
     "top.tablet"
   ],
+  "power": [
+    "board.main",
+    "frame.battery",
+    "hoist.9",
+    "plinth.xl",
+    "plinth.xxl",
+    "rack.end.e",
+    "rack.end.w",
+    "rack.pipe.6",
+    "rack.post",
+    "riser.cool.xl",
+    "riser.cool.xxl",
+    "riser.fuel.xl",
+    "riser.fuel.xxl",
+    "riser.power.xl",
+    "riser.power.xxl",
+    "riser.pump",
+    "riser.tank",
+    "tray.cable.2",
+    "walkway.5"
+  ],
   "public": ["bin.sort", "kiosk.info"],
   "seating": [
     "bench.2",

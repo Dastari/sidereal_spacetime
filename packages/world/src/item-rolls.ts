@@ -145,6 +145,7 @@ export function createRoll(ctx: Context, request: RollRequest) {
     rolledMicros: ctx.timestamp.microsSinceUnixEpoch,
     ...rollGunLook(seed, definitionId, source),
     silencerId: "",
+    silencerSource: "",
   });
 }
 /** The item is gone for good, with its roll and its owner. Its receipt stays. */

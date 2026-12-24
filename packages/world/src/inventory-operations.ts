@@ -29,6 +29,7 @@ import {
   stationSight,
 } from "./station-visit";
 import { commitPin } from "./item-definitions";
+import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import { missingItemLevel } from "./item-gear";
 import {
   bindPickedUp,
@@ -795,7 +796,15 @@ export function splitStack(
       );
       ctx.db.inventoryItem.id.update(updatedSource);
       ctx.db.inventoryItem.insert(child);
-      commitPin(ctx, a.defs, childId);
+      const sourceOrigin = ctx.db.inventoryItemPin?.itemId.find(
+        source.id,
+      )?.source;
+      commitPin(
+        ctx,
+        a.defs,
+        childId,
+        sourceOrigin === CRAFTED_ITEM_SOURCE ? CRAFTED_ITEM_SOURCE : undefined,
+      );
       keepTestMark(ctx, source.id, childId);
       const cause = {
         causationId: a.causationId ?? `split:${a.actor.id}`,
@@ -903,6 +912,17 @@ export function mergeStacks(
         actorId: a.actor.id,
       };
       ctx.db.inventoryItem.id.update(updatedTarget);
+      if (
+        ctx.db.inventoryItemPin?.itemId.find(source.id)?.source ===
+        CRAFTED_ITEM_SOURCE
+      ) {
+        const targetPin = ctx.db.inventoryItemPin.itemId.find(target.id);
+        if (targetPin && targetPin.source !== CRAFTED_ITEM_SOURCE)
+          ctx.db.inventoryItemPin.itemId.update({
+            ...targetPin,
+            source: CRAFTED_ITEM_SOURCE,
+          });
+      }
       recordLifecycleEvent(
         ctx,
         {

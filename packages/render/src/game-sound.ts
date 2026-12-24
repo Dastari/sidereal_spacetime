@@ -70,6 +70,10 @@ const critical = new Set<SoundCue>([
   "shield",
   "explosion",
   "airlock",
+  // These keep time with the light of a gate, so they never run faster or slower.
+  "gate-charge",
+  "jump-enter",
+  "jump-exit",
 ]);
 const intervals: Partial<Record<SoundCue, number>> = {
   creak: 3,
@@ -158,6 +162,7 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
   beds.update({ scene, thrust: 0, speed: 0, cruise: false, powered: false });
 
   const held = new Map<AudioBufferSourceNode, () => void>();
+  const volumes = new WeakMap<AudioBufferSourceNode, GainNode>();
   const loading = new Set<SoundCue>();
   /** `rate` fits a clip to a longer or shorter movement of the same kind. */
   function play(
@@ -242,6 +247,7 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
       .connect(ui ? buses.ui : filter);
     playing.set(voice, cue);
     held.set(voice, take.release);
+    volumes.set(voice, volume);
     voice.onended = () => {
       take.release();
       held.delete(voice);
@@ -254,6 +260,14 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
     const when =
       now + (Number.isFinite(delay) ? Math.min(0.09, Math.max(0, delay)) : 0);
     voice.start(when, take.offset, take.duration);
+  }
+  /** Fades a long clip out whose cause is gone. */
+  function stop(cue: SoundCue) {
+    for (const [voice, other] of playing)
+      if (other === cue) {
+        volumes.get(voice)?.gain.setTargetAtTime(0, ctx.currentTime, 0.12);
+        voice.stop(ctx.currentTime + 0.7);
+      }
   }
 
   return {
@@ -312,6 +326,7 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
       ship.update(state);
     },
     play,
+    stop,
     dispose() {
       if (disposed) return;
       disposed = true;

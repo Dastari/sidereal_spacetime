@@ -12,6 +12,7 @@ import { constructionCollision } from "./construction-doors";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { transaction } from "./inventory";
 import { commitPin } from "./item-definitions";
+import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import { recordLifecycleEvent } from "./lifecycle";
 import {
   archiveJson,
@@ -577,7 +578,12 @@ export function transferRepairStock(
           newItem = { ...staged, ...placed };
         }
         db.inventoryItem.insert(newItem);
-        commitPin(ctx, a.defs, newItemId);
+        commitPin(
+          ctx,
+          a.defs,
+          newItemId,
+          args.definitionId in REPAIR_RECIPES ? CRAFTED_ITEM_SOURCE : undefined,
+        );
         recordLifecycleEvent(
           ctx,
           {

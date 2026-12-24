@@ -33,6 +33,7 @@ import {
   handTake,
 } from "@sidereal/sim/factory-orders";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
+import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import { payFromCrates, storeInCrates } from "./building-metal";
 import { canAccessShipCargo } from "./cargo-containers";
 import { prefabBindingOf } from "./combat-damage";
@@ -192,7 +193,7 @@ export function buildFactoryLine(
       });
     }
     const line = db.factoryLine.id.find(lineId)!;
-    const goods = relayLine(ctx, line, layout);
+    const { goods, crafted } = relayLine(ctx, line, layout);
     const stores = [...db.factoryStore.by_line.filter(lineId)];
     for (const { storeId, containerId } of stores) {
       if (removed.includes(storeId)) {
@@ -237,15 +238,17 @@ export function buildFactoryLine(
       ...added.map(({ kind }) => minus(BUILD_PRICES[kind])),
     ]);
     // The pack first, then the crates in this room, both ways.
+    const sourceOf = (id: string) =>
+      crafted.has(id) ? CRAFTED_ITEM_SOURCE : undefined;
     const due = payFromCrates(ctx, a, room, deckId, change);
     const taken = packTakes(ctx, a, due);
     const rest = addBills([due, minus(taken)]);
-    const homeless = storeInCrates(ctx, a, room, deckId, rest);
+    const homeless = storeInCrates(ctx, a, room, deckId, rest, sourceOf);
     if (Object.keys(homeless).length)
       fail(
         `Your pack has no room for ${goodsText(a, homeless)}, and no crate here has either`,
       );
-    changePack(ctx, a, taken, "factory-building");
+    changePack(ctx, a, taken, "factory-building", sourceOf);
     if (
       !layout.pieces.length &&
       !layout.machines.length &&
@@ -306,7 +309,13 @@ export function unloadFactoryMachine(
       const taken = packTakes(ctx, a, goods);
       if (!Object.keys(taken).length)
         fail("Your pack has no room: it is full or too heavy");
-      changePack(ctx, a, taken, "factory-unloading");
+      changePack(
+        ctx,
+        a,
+        taken,
+        "factory-unloading",
+        slot === "out" ? CRAFTED_ITEM_SOURCE : undefined,
+      );
       handTake(now, machineId, slot, taken);
     });
     if (!floor) fail("This line cannot go on");

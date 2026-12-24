@@ -63,7 +63,14 @@ export function fitShipCover(
         );
       if (!args.on) {
         if (!row) fail("The ship has no such cover");
-        returnToBags(ctx, a, row.itemId, cover.id, cover.name.toLowerCase());
+        returnToBags(
+          ctx,
+          a,
+          row.itemId,
+          cover.id,
+          cover.name.toLowerCase(),
+          row.source,
+        );
         ctx.db.shipCover.key.delete(key);
         note(row.itemId, "off");
         return;
@@ -82,13 +89,14 @@ export function fitShipCover(
             a.carriedContainer(i.containerId) &&
             !isTestCopy(ctx, i.id),
         ) ?? fail(`Carry the ${cover.name.toLowerCase()} first`);
-      detachCarried(ctx, a.actor.id, item.id);
+      const source = detachCarried(ctx, a.actor.id, item.id);
       ctx.db.shipCover.insert({
         key,
         shipId: args.shipId,
         kind: cover.kind,
         itemId: item.id,
         fittedMicros: ctx.timestamp.microsSinceUnixEpoch,
+        source,
       });
       note(item.id, "on");
     },

@@ -35,6 +35,13 @@ describe("what stops a ship from being built", () => {
     ]);
   });
 
+  it("is a missing computer core", () => {
+    const problems = changed((ship) => {
+      ship.mounts = ship.mounts.filter((m) => m.id !== "core");
+    });
+    expect(problems.map((p) => p.code)).toEqual(["flight.no-computer"]);
+  });
+
   it("is too little power", () => {
     const problems = changed((ship) => {
       ship.mounts = ship.mounts.filter((m) => m.id !== "reactor");

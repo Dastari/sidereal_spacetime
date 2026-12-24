@@ -52,6 +52,7 @@ import BoardTetheredRescueReducer from "./board_tethered_rescue_reducer";
 import BuildFactoryLineReducer from "./build_factory_line_reducer";
 import BuyContrabandReducer from "./buy_contraband_reducer";
 import BuyShopItemReducer from "./buy_shop_item_reducer";
+import CallShipTowReducer from "./call_ship_tow_reducer";
 import CallStationDeliveryReducer from "./call_station_delivery_reducer";
 import CallStationLiftReducer from "./call_station_lift_reducer";
 import CancelConstructionTraversalReducer from "./cancel_construction_traversal_reducer";
@@ -61,6 +62,7 @@ import CancelShipTransitReducer from "./cancel_ship_transit_reducer";
 import CancelStationBerthReducer from "./cancel_station_berth_reducer";
 import CaptureConstructionBlueprintReducer from "./capture_construction_blueprint_reducer";
 import ChangeFactoryOrderReducer from "./change_factory_order_reducer";
+import ChangeShipReducer from "./change_ship_reducer";
 import ChooseDialogueReducer from "./choose_dialogue_reducer";
 import ClaimCharacterArmoryReducer from "./claim_character_armory_reducer";
 import ClaimInputControlReducer from "./claim_input_control_reducer";
@@ -69,6 +71,7 @@ import ClaimStationJobReducer from "./claim_station_job_reducer";
 import ClaimTestAllowanceReducer from "./claim_test_allowance_reducer";
 import ClearDronesReducer from "./clear_drones_reducer";
 import CloseStationGateReducer from "./close_station_gate_reducer";
+import CollectSalvageReducer from "./collect_salvage_reducer";
 import CommitShipServiceGraphReducer from "./commit_ship_service_graph_reducer";
 import CreateCrewCharacterReducer from "./create_crew_character_reducer";
 import CycleShipVentReducer from "./cycle_ship_vent_reducer";
@@ -135,6 +138,7 @@ import OperatorInstallFactionFleetReducer from "./operator_install_faction_fleet
 import OperatorInstallSentinelReducer from "./operator_install_sentinel_reducer";
 import OperatorIssuePrefabShipReducer from "./operator_issue_prefab_ship_reducer";
 import OperatorIssueRolledItemReducer from "./operator_issue_rolled_item_reducer";
+import OperatorOpenStarSystemReducer from "./operator_open_star_system_reducer";
 import OperatorParkWatchShipReducer from "./operator_park_watch_ship_reducer";
 import OperatorPlaceCharacterReducer from "./operator_place_character_reducer";
 import OperatorPlaceFactoryLineReducer from "./operator_place_factory_line_reducer";
@@ -265,6 +269,7 @@ import * as DeveloperPlanProcedure from "./developer_plan_procedure";
 import * as DeveloperRightsProcedure from "./developer_rights_procedure";
 import * as DeveloperSearchProcedure from "./developer_search_procedure";
 import * as DeveloperVesselProcedure from "./developer_vessel_procedure";
+import * as ShipsAtCounterProcedure from "./ships_at_counter_procedure";
 
 // Import all table schema definitions
 import AdminAuthoredRulesRow from "./admin_authored_rules_table";
@@ -437,6 +442,7 @@ import VisibleShipMountActivationsRow from "./visible_ship_mount_activations_tab
 import VisibleShipMountTracesRow from "./visible_ship_mount_traces_table";
 import VisibleShipRailChargesRow from "./visible_ship_rail_charges_table";
 import VisibleShipSystemEffectsRow from "./visible_ship_system_effects_table";
+import VisibleShipTowsRow from "./visible_ship_tows_table";
 import VisibleShipsRunningDarkRow from "./visible_ships_running_dark_table";
 import VisibleShopShelvesRow from "./visible_shop_shelves_table";
 import VisibleStationBerthsRow from "./visible_station_berths_table";
@@ -1649,6 +1655,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleShipSystemEffectsRow),
+  visibleShipTows: __table({
+    name: 'visible_ship_tows',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleShipTowsRow),
   visibleShipsRunningDark: __table({
     name: 'visible_ships_running_dark',
     indexes: [
@@ -1790,6 +1803,7 @@ const reducersSchema = __reducers(
   __reducerSchema("build_factory_line", BuildFactoryLineReducer),
   __reducerSchema("buy_contraband", BuyContrabandReducer),
   __reducerSchema("buy_shop_item", BuyShopItemReducer),
+  __reducerSchema("call_ship_tow", CallShipTowReducer),
   __reducerSchema("call_station_delivery", CallStationDeliveryReducer),
   __reducerSchema("call_station_lift", CallStationLiftReducer),
   __reducerSchema("cancel_construction_traversal", CancelConstructionTraversalReducer),
@@ -1799,6 +1813,7 @@ const reducersSchema = __reducers(
   __reducerSchema("cancel_station_berth", CancelStationBerthReducer),
   __reducerSchema("capture_construction_blueprint", CaptureConstructionBlueprintReducer),
   __reducerSchema("change_factory_order", ChangeFactoryOrderReducer),
+  __reducerSchema("change_ship", ChangeShipReducer),
   __reducerSchema("choose_dialogue", ChooseDialogueReducer),
   __reducerSchema("claim_character_armory", ClaimCharacterArmoryReducer),
   __reducerSchema("claim_input_control", ClaimInputControlReducer),
@@ -1807,6 +1822,7 @@ const reducersSchema = __reducers(
   __reducerSchema("claim_test_allowance", ClaimTestAllowanceReducer),
   __reducerSchema("clear_drones", ClearDronesReducer),
   __reducerSchema("close_station_gate", CloseStationGateReducer),
+  __reducerSchema("collect_salvage", CollectSalvageReducer),
   __reducerSchema("commit_ship_service_graph", CommitShipServiceGraphReducer),
   __reducerSchema("create_crew_character", CreateCrewCharacterReducer),
   __reducerSchema("cycle_ship_vent", CycleShipVentReducer),
@@ -1873,6 +1889,7 @@ const reducersSchema = __reducers(
   __reducerSchema("operator_install_sentinel", OperatorInstallSentinelReducer),
   __reducerSchema("operator_issue_prefab_ship", OperatorIssuePrefabShipReducer),
   __reducerSchema("operator_issue_rolled_item", OperatorIssueRolledItemReducer),
+  __reducerSchema("operator_open_star_system", OperatorOpenStarSystemReducer),
   __reducerSchema("operator_park_watch_ship", OperatorParkWatchShipReducer),
   __reducerSchema("operator_place_character", OperatorPlaceCharacterReducer),
   __reducerSchema("operator_place_factory_line", OperatorPlaceFactoryLineReducer),
@@ -2005,6 +2022,7 @@ const proceduresSchema = __procedures(
   __procedureSchema("developer_rights", DeveloperRightsProcedure.params, DeveloperRightsProcedure.returnType),
   __procedureSchema("developer_search", DeveloperSearchProcedure.params, DeveloperSearchProcedure.returnType),
   __procedureSchema("developer_vessel", DeveloperVesselProcedure.params, DeveloperVesselProcedure.returnType),
+  __procedureSchema("ships_at_counter", ShipsAtCounterProcedure.params, ShipsAtCounterProcedure.returnType),
 );
 
 /** The remote SpacetimeDB module schema, both runtime and type information. */

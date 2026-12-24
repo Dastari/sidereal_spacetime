@@ -132,7 +132,9 @@ export function createQuests(host: QuestHost) {
       name: row.name,
       level: row.level,
       giver: npc?.name ?? "",
-      place: (npc && stationShop(npc.at.shopId, npc.at.planId)?.name) ?? "",
+      place:
+        (npc?.at.shopId && stationShop(npc.at.shopId, npc.at.planId)?.name) ||
+        "",
       ...(emblem && {
         faction: {
           name: publicFactionName(npc!.faction as "federation"),

@@ -21,6 +21,7 @@ import {
 } from "./definitions";
 import { drawDeveloperMarkers } from "./markers";
 import { createDeveloperOutliner } from "./outliner";
+import { createDeveloperSystem } from "./system";
 
 const SHIPS = ["Wren 12", "Heron 01", "Pack Mule 07"];
 const NODES: readonly TreeItem[] = [
@@ -403,4 +404,139 @@ const changes: KitPage = {
     };
   },
 };
-export const pages: readonly KitPage[] = [parts, changes, definitions];
+const WORLDS = [
+  ["sun", "Bosona", "star", "yellow-main-sequence-r013", 0, 0, 72, ""],
+  ["a", "Leste", "planet", "volcanic-r023", 3.9e6, -3.6e6, 26, "sun"],
+  ["b", "Cers", "planet", "ocean-r007", -9e6, 5e6, 30, "sun"],
+  ["c", "Cers I", "planet", "ice-moon-1-r002", -8.7e6, 5.1e6, 7, "b"],
+  ["d", "Bise", "planet", "ice-r026", 6e6, 13e6, 38, "sun"],
+] as const;
+const system: KitPage = {
+  id: "system",
+  title: "Star system",
+  create(ui) {
+    const view = createDeveloperSystem(ui, "sample-system"),
+      places = new Map<string, { x: number; y: number }>(
+        WORLDS.map(([id, , , , x, y]) => [id, { x, y }]),
+      );
+    let selected: string | undefined = "b",
+      placing = false;
+    const again =
+      <A extends unknown[]>(run: (...a: A) => void) =>
+      (...a: A) => {
+        run(...a);
+        ui.invalidate();
+      };
+    const select = again((id: string | undefined) => void (selected = id));
+    const nodes: readonly TreeItem[] = [
+      {
+        id: "bodies",
+        label: "Star and planets",
+        icon: iconPainter("planet"),
+        children: WORLDS.map(([id, label]) => ({ id, label })),
+      },
+      {
+        id: "fields",
+        label: "Asteroid fields",
+        icon: iconPainter("asteroid"),
+        children: [{ id: "belt", label: "Cers ice rocks" }],
+      },
+    ];
+    return ({ area }) => {
+      const h = Math.max(620, area.h),
+        world = WORLDS.find(([id]) => id === selected);
+      view.draw(
+        { ...area, h },
+        {
+          outliner: {
+            ...{
+              title: "Bosona",
+              icon: "galaxy" as const,
+              nodes,
+              total: 6,
+              selected,
+            },
+            ...{ select, goTo: (id) => view.focus(places.get(id)!, 1e6) },
+          },
+          title: "Bosona, second try",
+          detail: "Draft · 3 steps",
+          tools: [
+            {
+              ...{
+                id: "planet",
+                label: "New planet",
+                icon: iconPainter("planet"),
+              },
+              action: again(() => void (placing = true)),
+            },
+            {
+              ...{ id: "field", label: "New asteroid field" },
+              icon: iconPainter("asteroid"),
+              action: nothing,
+            },
+          ],
+          live: { label: "Go live", run: nothing },
+          map: {
+            edge: { x: 0, y: 0, radius: 2e7 },
+            bodies: WORLDS.map(
+              ([id, name, kind, appearance, , , radius, parentId]) => ({
+                ...{ id, name, kind, appearance, radius, parentId },
+                ...places.get(id)!,
+              }),
+            ),
+            areas: [
+              {
+                ...{ id: "belt", name: "Cers ice rocks", color: "#d4a660" },
+                outline: [
+                  { x: -1.3e7, y: 1e6 },
+                  { x: -7e6, y: -1e6 },
+                  { x: -8e6, y: -6e6 },
+                  { x: -1.4e7, y: -4e6 },
+                ],
+              },
+            ],
+            things: [],
+          },
+          selected,
+          select,
+          move: again((id, to) => void places.set(id, to)),
+          placing: placing
+            ? {
+                label: "Click where the new planet goes",
+                put: again(() => void (placing = false)),
+              }
+            : undefined,
+          form: world && {
+            ...{ title: world[1], detail: "Planet", icon: "planet" as const },
+            close: () => select(undefined),
+            tools: [
+              {
+                ...{
+                  id: "remove",
+                  label: "Remove",
+                  icon: iconPainter("trash"),
+                },
+                ...{ danger: true, action: nothing },
+              },
+            ],
+            groups: [
+              {
+                id: "place",
+                title: "Place",
+                fields: [
+                  {
+                    ...{ id: "x", label: "X", kind: "number", unit: "m" },
+                    value: Math.round(places.get(world[0])!.x),
+                    onChange: nothing,
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      );
+      return h;
+    };
+  },
+};
+export const pages: readonly KitPage[] = [parts, changes, definitions, system];

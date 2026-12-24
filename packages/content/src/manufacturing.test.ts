@@ -3,14 +3,10 @@ import { shipPart } from "./ship-part-items";
 import { FACTORY_PROFILES, transportFor } from "./factory";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
-import { FACTORY_GOODS_IDS } from "./factory-goods";
 import { isFactionSignature } from "./faction-signatures";
 import { factionUnique } from "./faction-uniques";
 import { INVENTORY_DEFINITIONS } from "./inventory";
 import { uniqueQuality } from "./item-rolls";
-import { CONSTRUCTION_GRAMMAR } from "./construction-grammar";
-import { prefabStats, volumeGeometry } from "./ship-prefab";
-import { defaultPrefabComponentCatalog } from "./ship-prefab-catalog";
 import { buildShipComponentCatalog } from "./ship-components-source";
 import { FED_SENTINEL, PREFAB_SHIPS } from "./prefabs/index";
 import {
@@ -41,13 +37,10 @@ describe("industrial catalogue", () => {
       ["ship", [...PREFAB_SHIPS, FED_SENTINEL]],
     ] as const)
       for (const item of items) {
-        // Ore is dug and metal is smelted: a product, not a made-up part.
-        const goods = FACTORY_GOODS_IDS.includes(item.id);
-        const product = catalog.get(goods ? item.id : prefix + ":" + item.id)!;
-        if (goods) {
-          expect("massKg" in item && item.massKg).toBe(product.massKg);
-          continue;
-        }
+        // Material and repair parts are products themselves.
+        const product =
+          catalog.get(prefix + ":" + item.id) ?? catalog.get(item.id)!;
+        if (product.source) continue;
         expect(product.recipe).toBeDefined();
         if ("massKg" in item) expect(product.massKg).toBe(item.massKg);
       }
@@ -126,7 +119,8 @@ describe("industrial catalogue", () => {
 
 it("batches cartridges, sizes heavy ordnance to the plant and separates tools from guns", () => {
   expect(catalog.get("item:scanner")!.recipe!.inputs).toEqual({
-    "sensor-head": 1,
+    optics: 1,
+    "logic-board": 1,
     "battery-cell": 1,
   });
   expect(catalog.get("item:ship-ammo-torpedo-hvy")!.recipe!.facility).toBe(
@@ -148,7 +142,7 @@ it("assigns distinct stock and plant models and exposes compatible glTF ports", 
   const assets = [...catalog.values()].filter((p) =>
     p.model.includes("industry/r002/"),
   );
-  expect(assets.length).toBe(162);
+  expect(assets.length).toBe(164);
   expect(new Set(assets.map((p) => p.model)).size).toBe(assets.length);
   for (const facility of Object.keys(
     FACILITIES,
@@ -194,33 +188,23 @@ it("has no recipe for what is only found or given", () => {
   expect(catalog.has("item:wardrobe-legend-longwatch-chest")).toBe(false);
 });
 
-it("weighs a ship's hull as the flight rules do", () => {
-  const components = defaultPrefabComponentCatalog();
-  const { massPerM2 } = CONSTRUCTION_GRAMMAR.heightClasses.deck;
-  const kg = (id: string) => catalog.get(id)!.massKg;
-  expect(kg("hull-tile") + kg("roof-tile")).toBe(massPerM2 * 1000);
-  for (const hull of [...PREFAB_SHIPS, FED_SENTINEL]) {
-    const { inputs } = catalog.get("ship:" + hull.id)!.recipe!;
-    const shellKg = hull.volumes.reduce(
-      (sum, v) =>
-        sum +
-        volumeGeometry(v).area *
-          CONSTRUCTION_GRAMMAR.heightClasses[v.height].massPerM2 *
-          1000,
-      0,
-    );
-    const listKg =
-      inputs["hull-tile"]! * kg("hull-tile") +
-      inputs["roof-tile"]! * kg("roof-tile");
-    // Whole tiles only, so at most one tile more.
-    expect(listKg, hull.id).toBeGreaterThanOrEqual(shellKg - 1e-6);
-    expect(listKg - shellKg, hull.id).toBeLessThan(massPerM2 * 1000);
-    // Inner walls are built in place; without them most ships stay a little below the flight weight.
-    const flight = prefabStats(hull, components).structureMassKg;
-    const share = (listKg + inputs["deck-tile"]! * kg("deck-tile")) / flight;
-    expect(share, hull.id).toBeGreaterThan(0.8);
-    expect(share, hull.id).toBeLessThan(1.1);
+it("makes nothing from goods that are set aside, and no weight from nowhere", () => {
+  const wrong: string[] = [];
+  for (const { id, setAside, massKg, recipe } of catalog.values()) {
+    if (!recipe) continue;
+    const { inputs, output, waste = {} } = recipe;
+    const left = Object.values(waste).reduce((a, b) => a + b, massKg * output);
+    let kg = 0;
+    for (const [part, n] of Object.entries(inputs)) {
+      kg += catalog.get(part)!.massKg * n;
+      if (!setAside && catalog.get(part)!.setAside)
+        wrong.push(`${id} needs ${part}`);
+    }
+    if (left > kg + 1e-6) wrong.push(`${id}: ${kg} kg in, ${left} kg out`);
   }
+  expect(wrong).toEqual([]);
+  // Old records keep their names.
+  expect(catalog.get("duralumin")).toMatchObject({ setAside: true });
 });
 
 it("charges one lane more for a machine of the next size", () => {

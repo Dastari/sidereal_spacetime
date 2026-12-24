@@ -17,6 +17,8 @@ export const SALVAGE_LIMITS = {
   corpseTtlMicros: 1_800_000_000n,
   /** Ship wreck salvage container lifetime (microseconds). */
   shipWreckTtlMicros: 3_600_000_000n,
+  /** Scrap that was shot off a ship (#981). */
+  scrapTtlMicros: 1_800_000_000n,
   /** Maximum reach distance to loot salvage aboard a ship deck (metres). */
   maxReachAboardM: 3.5,
   /** Maximum reach distance to loot salvage while in EVA (metres). */
@@ -35,7 +37,7 @@ export const SALVAGE_LIMITS = {
   maxEntryQuantity: 999,
 } as const;
 
-export const SALVAGE_KINDS = ["corpse", "ship_wreck"] as const;
+export const SALVAGE_KINDS = ["corpse", "ship_wreck", "scrap"] as const;
 
 export type SalvageKind = (typeof SALVAGE_KINDS)[number];
 

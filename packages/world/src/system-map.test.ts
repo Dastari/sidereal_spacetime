@@ -71,7 +71,10 @@ function fixture() {
     }),
     constructionGrant: table("id", { by_principal: "principal" }),
     constructionReceipt: table("id", { by_principal: "principal" }),
-    worldAdmission: table("characterId", { by_owner: "owner" }),
+    worldAdmission: table("characterId", {
+      by_owner: "owner",
+      by_system: "systemId",
+    }),
     character: table("id"),
   };
   for (const capability of ["draft.read", "draft.write"])
@@ -121,6 +124,18 @@ test("apply creates a persistent system/population; exact retry does not duplica
   expect(() =>
     applySystemMap(f.ctx, { ...f.args, operationId: "foreign" }),
   ).toThrow("grant");
+});
+test("is refused while somebody else is in the system, because nothing is shown first", () => {
+  const f = fixture(),
+    other = {
+      ...{ id: "other", name: "Other", connected: true },
+      owner: Identity.fromString("2".repeat(64)),
+    };
+  f.ctx.db.character.insert(other);
+  f.ctx.db.worldAdmission.insert({ characterId: "other", systemId: f.doc.id });
+  expect(() => applySystemMap(f.ctx, f.args)).toThrow("developer mode");
+  f.ctx.db.character.id.update({ ...other, connected: false });
+  applySystemMap(f.ctx, f.args);
 });
 test("stale revisions, changed source and revoked/expired access fail before writes", () => {
   const f = fixture();
