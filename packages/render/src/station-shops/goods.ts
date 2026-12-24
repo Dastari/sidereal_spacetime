@@ -37,6 +37,7 @@ import { groundItemMeshUrl } from "../ground-items";
 import { fleetBytes, fleetModel } from "../prefab-ship/fleet-components";
 import { stationFurnitureIsNear } from "../station/furniture";
 import { bake, dress, type Finishes, type GoodsBox, type Model } from "./bake";
+import { soldOutSign } from "./sold-out";
 import { createShopKeepers } from "./keeper";
 import { foldedColors, standIn, wornPart } from "./stand-ins";
 
@@ -215,6 +216,7 @@ export function createShopGoods(scene: Scene) {
   finishes.lit.roughness = 0.55;
   finishes.glow.unlit = true;
   const keepers = createShopKeepers(scene, finishes);
+  let empty: Model | undefined;
   let disposed = false;
   const plain = () => {
     if (!grey) {
@@ -340,6 +342,13 @@ export function createShopGoods(scene: Scene) {
             .multiply(Matrix.Translation(x, 0, z))
             .decompose(copy.scaling, copy.rotationQuaternion, copy.position);
         }
+      // An empty stand says why it is empty.
+      if (!spots.length && display.floor)
+        for (const mesh of (empty ??= soldOutSign(scene, finishes)).parts) {
+          const sign = mesh.createInstance(`shop-empty:${display.id}`);
+          sign.parent = node;
+          dress(sign);
+        }
       node.setEnabled(near.has(display.id));
       drawn.set(display.id, { count: spots.length, node });
     }
@@ -373,8 +382,13 @@ export function createShopGoods(scene: Scene) {
           if (is) near.add(display.id);
           else near.delete(display.id);
           const now = drawn.get(display.id);
+          // An empty place has nothing in it, or its sign; only a figure hides.
           if (now)
-            now.node.setEnabled(is && left.get(display.definitionId) !== 0);
+            now.node.setEnabled(
+              is &&
+                (display.hold !== "worn" ||
+                  left.get(display.definitionId) !== 0),
+            );
           else if (is) come.push({ display, distance });
         }
         if (!come.length) return;
@@ -423,6 +437,7 @@ export function createShopGoods(scene: Scene) {
       for (const loading of models.values())
         void loading.then((m) => m?.parts.forEach((part) => part.dispose()));
       models.clear();
+      empty?.parts.forEach((part) => part.dispose());
       keepers.dispose();
       grey?.dispose();
       finishes.lit.dispose();
