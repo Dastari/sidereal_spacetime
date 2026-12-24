@@ -216,7 +216,7 @@ it("dulls a gun, steps and the hit on a wall behind the shut door of the hold", 
   expect(shot("shot")).toMatchObject({ muffle: 0, distance: 4 });
   // The door is heard at the door.
   expect(play).toHaveBeenLastCalledWith(
-    ...["door-open", 1 / (1 + 2 / 8), expect.any(Number), 0, 1],
+    ...["door-open", 0.75 * (1 / (1 + 2 / 8)), expect.any(Number), 0, 1],
     { muffle: 0 },
   );
   // Outside the hull a gun is silent, but its hit rings through.
