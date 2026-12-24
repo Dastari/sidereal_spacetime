@@ -34,6 +34,7 @@ import {
   type ShipContents,
 } from "@sidereal/sim/ship-build-contents";
 import type { ShipQuote } from "@sidereal/sim/ship-build-quote";
+import { pieceMaterialBill } from "@sidereal/sim/ship-build-queue";
 import { shipOrder, type ShipOrder } from "@sidereal/sim/ship-order";
 import type { VesselPlan } from "@sidereal/sim/vessel-plan";
 import { vesselPieces, type VesselPiece } from "@sidereal/sim/vessel-edit";
@@ -77,11 +78,65 @@ const tiles = ([w, d]: readonly [number, number]) =>
   `${w} × ${d} ${w * d === 1 ? "tile" : "tiles"}`;
 const metres = (texels: number) => (texels / 16).toFixed(1);
 
-/** Everything one can take, with its price and why it cannot be had. */
+const SHORT_MATERIAL: Readonly<Record<string, string>> = {
+  "iron-ingot": "iron",
+  "copper-ingot": "copper",
+  "nickel-ingot": "nickel",
+  "glass-pane": "glass",
+  "polymer-resin": "polymer",
+  "alloy-sheet": "alloy",
+  "metal-frame": "frame",
+};
+
+/** Compact material cost label for the parts shelf in queue mode (no credits). */
+export function materialCostLabel(
+  bill: Readonly<Record<string, number>>,
+): string {
+  const entries = Object.entries(bill)
+    .filter(([, q]) => q > 0)
+    .sort(([, a], [, b]) => b - a);
+  if (!entries.length) return "";
+  if (entries.length <= 2) {
+    return entries
+      .map(([id, q]) => `${q} ${SHORT_MATERIAL[id] ?? id}`)
+      .join(", ");
+  }
+  const total = entries.reduce((sum, [, q]) => sum + q, 0);
+  return `${total} kg material`;
+}
+
+/** Plain-words summary of materials returned when a piece is removed (100% back). */
+export function returnedMaterialText(
+  bill: Readonly<Record<string, number>>,
+): string {
+  const entries = Object.entries(bill)
+    .filter(([, q]) => q > 0)
+    .sort(([, a], [, b]) => b - a);
+  if (!entries.length) return "No material";
+  return entries
+    .map(([id, qty]) => {
+      let base: string;
+      try {
+        base = inventoryDefinition(id).name.toLowerCase();
+      } catch {
+        base = id;
+      }
+      const plural =
+        qty === 1 || base.endsWith("s") || base.endsWith("resin")
+          ? base
+          : `${base}s`;
+      return `${qty.toLocaleString("en-US")} ${plural}`;
+    })
+    .join(", ");
+}
+
+/** Everything one can take, with its price (or material in queue mode) and why it cannot be had. */
 export function shelfGroups(
   design: ShipDesign,
   /** Left out: every part there is, without a price. */
   shop?: ShipShop,
+  /** When set, shows material instead of credits (buildMode === "queue", #986). */
+  queueMode?: { readonly ownPart: (partItemId: string) => number },
 ): DesignerPartGroup[] {
   const { part: offers, furniture: furniturePrice } = shop ?? FREE,
     price = (n: number) => (shop ? credits(n) : "");
@@ -94,13 +149,30 @@ export function shelfGroups(
     room: (part: PrefabComponentSpec) => string,
   ) =>
     design.catalog.list().flatMap((part): DesignerPart[] => {
-      const offer =
-        part.attach.includes("interior") === inside
-          ? offers(part.id)
-          : undefined;
+      if (part.attach.includes("interior") !== inside) return [];
+      const taken = used.get(part.id) ?? 0;
+      if (queueMode) {
+        const own = queueMode.ownPart(shipPartItemId(part.id));
+        const off = room(part);
+        return [
+          {
+            id: part.id,
+            name: part.label,
+            size: tiles(part.cells),
+            price:
+              own > taken
+                ? "Yours"
+                : materialCostLabel(
+                    pieceMaterialBill("part", part.id, design.catalog),
+                  ),
+            picture: shipPartIcon(part.id),
+            ...(off ? { off } : {}),
+          },
+        ];
+      }
+      const offer = offers(part.id);
       if (!offer) return [];
-      const taken = used.get(part.id) ?? 0,
-        own = offer.own ?? 0,
+      const own = offer.own ?? 0,
         left = own + offer.left - taken;
       const off =
         room(part) ||
@@ -133,19 +205,30 @@ export function shelfGroups(
       id: "furniture",
       label: "Furniture",
       icon: "seat",
-      parts: CABIN_FURNITURE.filter((piece) => !shop || furniture(piece)).map(
-        ({ id, name, texels }) => {
-          const cost = furniturePrice(id);
+      parts: CABIN_FURNITURE.filter(
+        (piece) => (!shop && !queueMode) || furniture(piece),
+      ).map(({ id, name, texels }) => {
+        if (queueMode) {
           return {
             id,
             name,
             size: `${metres(texels[0])} × ${metres(texels[1])} m`,
-            price: cost === undefined ? "" : price(cost),
+            price: materialCostLabel(
+              pieceMaterialBill("furniture", id, design.catalog),
+            ),
             picture: cabinIcon(id),
-            ...(cost === undefined ? { off: "No material for it here" } : {}),
           };
-        },
-      ),
+        }
+        const cost = furniturePrice(id);
+        return {
+          id,
+          name,
+          size: `${metres(texels[0])} × ${metres(texels[1])} m`,
+          price: cost === undefined ? "" : price(cost),
+          picture: cabinIcon(id),
+          ...(cost === undefined ? { off: "No material for it here" } : {}),
+        };
+      }),
     },
     {
       id: "outside",
@@ -167,6 +250,7 @@ export function shelfGroups(
 export const swapGroups = (
   design: ShipDesign,
   shop?: ShipShop,
+  queueMode?: { readonly ownPart: (partItemId: string) => number },
 ): DesignerPartGroup[] => [
   {
     id: "swap",
@@ -176,7 +260,13 @@ export const swapGroups = (
       id,
       name: design.name(id),
       size: tiles(design.catalog.get(id)!.cells),
-      price: shop ? credits(shop.part(id)?.price ?? 0) : "",
+      price: queueMode
+        ? queueMode.ownPart(shipPartItemId(id)) > 0
+          ? "Yours"
+          : materialCostLabel(pieceMaterialBill("part", id, design.catalog))
+        : shop
+          ? credits(shop.part(id)?.price ?? 0)
+          : "",
       picture: shipPartIcon(id),
     })),
   },
@@ -338,7 +428,11 @@ export function orderView(
       group: "Comes out",
       label: nameText(p.name),
       before: place(p),
-      after: isPart(p) ? "Freight exchange" : "Its material",
+      after: isPart(p)
+        ? "Freight exchange (100%)"
+        : returnedMaterialText(
+            pieceMaterialBill("furniture", p.what, design.catalog),
+          ),
     })),
     ...Object.entries(rounds).map(([id, quantity]) => ({
       ...{ id, group: "Comes out", label: roundsText(id, quantity) },

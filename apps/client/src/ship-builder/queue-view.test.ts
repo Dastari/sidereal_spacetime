@@ -1,0 +1,196 @@
+/**
+ * Focused client tests for the five Ship Hall build-queue UI states (#986):
+ * 1. not enough material (confirm step blocked, sources & shortage shown)
+ * 2. running (now, next, time left, drones at work + repair-drone flights)
+ * 3. paused (plain-words pause reason, Cancel with "you get everything back", drones stopped)
+ * 4. done (queue completes -> ship panel returns to editable order view, no active drone flights)
+ * 5. cancelled (clicking Cancel invokes cancel action and reports full refund)
+ */
+import { describe, expect, it, vi } from "vitest";
+import { partMaterials } from "@sidereal/content/ship-materials";
+import { WREN_PLAN } from "@sidereal/content/prefabs";
+import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
+import { createShipDesign } from "./design";
+import {
+  queueConfirmView,
+  queuePanelView,
+  queueRepairBays,
+  type ShipBuildQueueRow,
+} from "./queue-view";
+import { orderView, shelfGroups } from "./view";
+
+const catalog = prefabComponentCatalogFor("ship-components-v1@1");
+
+function designWithSecondBunk() {
+  const design = createShipDesign(WREN_PLAN, catalog);
+  expect(design.takeOut("locker-a")).toEqual([]);
+  expect(design.takeOut("locker-b")).toEqual([]);
+  design.lift("table");
+  design.point([6.3, 1.45]);
+  expect(design.place()).toEqual([]);
+  design.pick("crew-bunk.sm");
+  design.turnHeld(3);
+  design.point([7, 3]);
+  expect(design.place()).toEqual([]);
+  return design;
+}
+
+const baseQueue = (
+  over: Partial<ShipBuildQueueRow> = {},
+): ShipBuildQueueRow => ({
+  shipId: "ship-wren-1",
+  stationId: "keystone",
+  droneTier: "small",
+  droneCount: 4,
+  currentStep: 1,
+  totalSteps: 4,
+  currentLabel: "Crew bunk SM",
+  nextLabel: "Move Table for two",
+  remainingSeconds: 18,
+  currentTargetJson: JSON.stringify([1.2, -0.5, 1.85]),
+  stepStartedMicros: 1_000_000_000n,
+  stepFinishesMicros: 1_030_000_000n,
+  workSecondsUsed: 12,
+  status: "active",
+  statusReason: "",
+  revision: 2n,
+  ...over,
+});
+
+describe("Ship Hall build queue UI states (#986)", () => {
+  it("not enough material: shows required/at-hand sources, time, Start building, and blocks with missing item", () => {
+    const design = designWithSecondBunk();
+    const bunkMats = partMaterials("crew-bunk.sm", 145);
+    const [firstMat, firstQty] = Object.entries(bunkMats)[0]!;
+    const confirm = queueConfirmView(design, {
+      materialSources: {
+        [firstMat]: { station: 2, hold: 3, crates: 0, inventory: 0 },
+      },
+      droneCount: 4,
+      droneSource: "station",
+    });
+
+    expect(confirm.reviewPatch.acceptLabel).toBe("Start building");
+    expect(confirm.reviewPatch.totalLabel).toBe("Build time");
+    expect(confirm.totalTimeText).toMatch(/\d+\s*(s|min)/);
+    expect(confirm.reviewPatch.balanceLabel).toBe("Drones");
+    expect(confirm.dronesText).toBe("4 small (station)");
+    expect(confirm.missingReason).toMatch(/Missing material:/);
+    // Shows where the partial stock comes from and how many are short, in words and red.
+    const matLine = confirm.lines.find((l) =>
+      l.label.includes("station, hold"),
+    );
+    expect(matLine).toBeDefined();
+    expect(matLine!.price).toBe(
+      `need ${firstQty}, have 5 (short ${firstQty - 5})`,
+    );
+    expect(matLine!.tone).toBe("danger");
+
+    // In queue mode the parts list shows material, never credits, and COMES OUT names returned material.
+    const groups = shelfGroups(design, undefined, { ownPart: () => 0 });
+    const allPrices = groups.flatMap((g) => g.parts.map((p) => p.price));
+    expect(allPrices.every((p) => !/\bcr\b/.test(p))).toBe(true);
+    const changes = orderView(design, () => ({
+      credits: 0,
+      own: {},
+      bought: [],
+      back: {},
+      missing: [],
+    })).changes;
+    const removedLocker = changes.find(
+      (c) => c.group === "Comes out" && /locker/i.test(c.label),
+    );
+    expect(removedLocker?.after).toMatch(/\d+\s+[a-z]/);
+    expect(removedLocker?.after).not.toBe("Its material");
+  });
+
+  it("running: shows now, next, time left, drones at work, Cancel, and active repair-drone flights", () => {
+    const q = baseQueue();
+    const cancel = vi.fn();
+    const view = queuePanelView(q, 1_010_000_000n, { cancel });
+
+    expect(view.order.heading).toBe("Building");
+    expect(view.order.prices).toEqual([
+      { label: "Now", price: "Crew bunk SM" },
+      { label: "Next", price: "Move Table for two" },
+      { label: "Pieces", price: "2 of 4" },
+      { label: "Drones", price: "4 small (station)" },
+    ]);
+    expect(view.order.totalLabel).toBe("Time left");
+    // 20 s left on current step + 18 s remaining = 38 s
+    expect(view.order.total).toBe("38 s");
+    expect(view.order.label).toBe("Cancel build");
+    expect(view.order.danger).toBe(true);
+    expect(view.notice.detail).toContain(
+      "Cancel anytime. You get everything back that is not built yet.",
+    );
+    expect(view.notice.detail).not.toContain("—");
+
+    const bays = queueRepairBays([q], 12_500);
+    expect(bays).toHaveLength(1);
+    expect(bays[0]!.shipId).toBe("ship-wren-1");
+    const flights = JSON.parse(bays[0]!.dronesJson) as {
+      slot: number;
+      phase: string;
+      position: [number, number, number];
+      workMs: number;
+    }[];
+    expect(flights).toHaveLength(4);
+    expect(flights.every((f) => f.phase === "welding" && f.workMs > 0)).toBe(
+      true,
+    );
+  });
+
+  it("paused: shows plain-words pause reason, Cancel with refund note, and stops active drone flights", () => {
+    const q = baseQueue({
+      stationId: "",
+      droneCount: 2,
+      status: "paused_no_power",
+      statusReason: "Drone bay has no power",
+    });
+    const view = queuePanelView(q, 1_010_000_000n, { cancel: vi.fn() });
+
+    expect(view.order.heading).toBe("Build paused");
+    expect(view.order.total).toBe("Paused");
+    expect(view.notice.tone).toBe("warning");
+    expect(view.notice.title).toBe("Build paused");
+    expect(view.notice.detail).toContain("Drone bay has no power");
+    expect(view.notice.detail).toMatch(/you get everything back/i);
+    // Drones stop welding when the queue is paused.
+    expect(queueRepairBays([q], 12_500)).toEqual([]);
+  });
+
+  it("done: when queue finishes and clears, no active build drones remain and confirm shows ready when stocked", () => {
+    expect(queueRepairBays([], 15_000)).toEqual([]);
+    const design = designWithSecondBunk();
+    const bunkMats = partMaterials("crew-bunk.sm", 145);
+    const stocked = Object.fromEntries(
+      Object.entries(bunkMats).map(([id, qty]) => [
+        id,
+        { station: qty, hold: 0, crates: 0, inventory: 0 },
+      ]),
+    );
+    const confirm = queueConfirmView(design, {
+      materialSources: stocked,
+      droneCount: 4,
+      droneSource: "station",
+    });
+    expect(confirm.missingReason).toBeUndefined();
+    expect(confirm.reviewPatch.acceptLabel).toBe("Start building");
+  });
+
+  it("cancelled: invoking Cancel build calls the cancel action and disables while request is in flight", () => {
+    const q = baseQueue();
+    const cancel = vi.fn();
+    const active = queuePanelView(q, 1_010_000_000n, { cancel });
+    active.order.review?.();
+    expect(cancel).toHaveBeenCalledTimes(1);
+
+    const cancelling = queuePanelView(q, 1_010_000_000n, {
+      cancel,
+      pending: true,
+    });
+    expect(cancelling.order.label).toBe("Cancelling...");
+    expect(cancelling.order.review).toBeUndefined();
+  });
+});
