@@ -22,6 +22,7 @@ const facts = (over: Partial<Facts> = {}): Facts => ({
   earned: () => 0,
   atWar: () => false,
   note: () => undefined,
+  quest: () => "locked",
   ...over,
 });
 const known = ["person:hub.cook", "person:hub.*", "faction:crest"];

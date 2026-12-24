@@ -77,7 +77,12 @@ export function talkLayout(
       ),
       rows = p.choices * (row + GAP) - GAP,
       // One height for nearly every talk, so nothing jumps from line to line.
-      h = Math.max(262, rows + 58),
+      h = Math.max(
+        262,
+        rows + 58,
+        // An offer shows what it pays without scrolling, where there is room.
+        p.offer ? Math.min(380, screen.h * 0.5) : 0,
+      ),
       x = Math.max(beside, Math.min((screen.w - w) / 2, screen.w - EDGE - w)),
       panel = { x, y: screen.h - EDGE + 6 - h, w, h },
       faceW = 186,
@@ -439,13 +444,17 @@ export function createTalkWindow(
     if (view.offer) {
       body ??= createScrollArea(ui, "talk-offer", { label: "The quest" });
       body.draw(r, (v) => {
+        // First what they say about it, then what it is.
+        const words = layoutLinkText(ui, view.parts, v.w - 12, 17),
+          h = view.parts.length ? linkTextHeight(words) + 12 : 0;
+        if (h) drawLinkText(ui, "talk", words, v.x + 4, v.y, shown());
         drawQuestOffer(
           ui,
           "talk-offer",
-          { x: v.x, y: v.y, w: v.w, h: 0 },
+          { x: v.x, y: v.y + h, w: v.w, h: 0 },
           view.offer!,
         );
-        return { h: questOfferHeight(ui, view.offer!, v.w) };
+        return { h: h + questOfferHeight(ui, view.offer!, v.w) };
       });
       return;
     }

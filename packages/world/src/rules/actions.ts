@@ -1,7 +1,16 @@
 /** What rules do (#879). Each word calls the code that owns the matter, with its own checks. */
 import { RULE_LIMITS, type Action } from "@sidereal/scripting/rules";
 import { warnByWatch } from "../station-watch";
-import { noteKey, nowMs, type Context } from "./facts";
+import { factsOf, noteKey, nowMs, type Context } from "./facts";
+import {
+  finishQuest,
+  giveItems,
+  giveMoney,
+  giveOnce,
+  startQuest,
+  takeItems,
+  takeMoney,
+} from "./quests";
 
 /** Everything a rule can do to the world, in the transaction it stands in. */
 export function runAction(
@@ -44,6 +53,57 @@ export function runAction(
       return void personNote.id.delete(
         noteKey(personId, characterId, action.key),
       );
+    case "start-quest":
+      return void startQuest(
+        ctx,
+        characterId,
+        stationId,
+        action.quest,
+        factsOf(ctx, characterId, stationId, personId),
+      );
+    case "finish-quest":
+      return void finishQuest(
+        ctx,
+        characterId,
+        stationId,
+        action.quest,
+        factsOf(ctx, characterId, stationId, personId),
+      );
+    case "take-money":
+      return takeMoney(
+        ctx,
+        characterId,
+        action.currency,
+        action.amount,
+        personId,
+      );
+    case "take-item":
+      return takeItems(ctx, characterId, action.item, action.count ?? 1);
+    case "give-money": {
+      const id = noteKey(personId, characterId, action.once);
+      return giveOnce(
+        ctx,
+        id,
+        characterId,
+        `${action.amount} ${action.currency}`,
+        () =>
+          giveMoney(ctx, characterId, action.currency, action.amount, {
+            reason: "gift",
+            operationId: `gift:${action.once}`,
+            ref: personId,
+          }),
+      );
+    }
+    case "give-item": {
+      const { item, count = 1 } = action;
+      return giveOnce(
+        ctx,
+        noteKey(personId, characterId, action.once),
+        characterId,
+        `${count} ${item}`,
+        () => giveItems(ctx, characterId, [{ item, count }]),
+      );
+    }
     case "watch-warn":
       return warnByWatch(ctx, characterId, stationId);
   }

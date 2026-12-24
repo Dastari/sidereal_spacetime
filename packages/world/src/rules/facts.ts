@@ -14,6 +14,7 @@ import { carriedItems, caseAt } from "../law-case";
 import { conductOf } from "../station-sight";
 import { stationPlaceOf } from "../station-visit";
 import { moneyOf } from "../wallet";
+import { questStateOf } from "./quests";
 
 export type Context = ReducerCtx<InferSchema<typeof world>>;
 export const nowMs = (ctx: Context) =>
@@ -28,7 +29,7 @@ export function factsOf(
   /** Whose memory `remembers` asks. */
   personId: string,
 ): Facts {
-  return {
+  const facts: Facts = {
     weaponRaised: () => !!conductOf(ctx, { id: characterId }, false).armed,
     room: () => stationPlaceOf(ctx, characterId)?.room,
     wanted: () => !!caseAt(ctx.db, characterId, stationId),
@@ -58,6 +59,7 @@ export function factsOf(
           )
         : 0,
     atWar: (faction) => !factionDeals(ctx, characterId, faction),
+    quest: (id) => questStateOf(ctx, characterId, stationId, id, facts),
     note: (key) => {
       const row = ctx.db.personNote.id.find(
         noteKey(personId, characterId, key),
@@ -67,4 +69,5 @@ export function factsOf(
         : undefined;
     },
   };
+  return facts;
 }

@@ -53,6 +53,7 @@ describe("kind registry", () => {
       "weapon",
       "component",
       "interaction",
+      "quest",
       "dialogue",
       "behaviour",
     ]);

@@ -9,6 +9,7 @@ import type world from "../index";
 import { LAW } from "@sidereal/content/contraband";
 import { WEAPON_ROOMS } from "@sidereal/content/station-watch";
 import { DIALOGUES } from "@sidereal/content/stories/dialogues";
+import { QUESTS } from "@sidereal/content/stories/quests";
 import { REACTIONS } from "@sidereal/content/stories/reactions";
 import {
   explainBehaviour,
@@ -243,6 +244,7 @@ export const adminRuleTraces = (ctx: ReadContext) =>
 const authored = [
   ...Object.entries(REACTIONS).map(([id, rule]) => ["behaviour", id, rule]),
   ...Object.entries(DIALOGUES).map(([id, rule]) => ["dialogue", id, rule]),
+  ...Object.entries(QUESTS).map(([id, rule]) => ["quest", id, rule]),
 ] as const;
 export const adminAuthoredRules = (ctx: ReadContext) =>
   readable(ctx, authored, ([kind]) => `${kind}`).map(([kind, id, rule]) => ({

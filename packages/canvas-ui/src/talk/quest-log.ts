@@ -40,6 +40,8 @@ export interface QuestView {
   readonly reward: QuestReward;
   readonly ready: boolean;
   readonly tracked: boolean;
+  /** There is a way to its next place from here. */
+  readonly way: boolean;
 }
 export interface QuestLogView {
   readonly quests: readonly QuestView[];
@@ -177,11 +179,17 @@ export function createQuestLog(
         least: 17,
       });
       y += 31;
-      drawText(ui, `Level ${q.level} · ${q.giver}, ${q.place}`, v.x, y, {
-        size: 15,
-        color: q.faction?.color ?? palette.blue,
-        width: w,
-      });
+      drawText(
+        ui,
+        [`Level ${q.level} · ${q.giver}`, q.place].filter(Boolean).join(", "),
+        v.x,
+        y,
+        {
+          size: 15,
+          color: q.faction?.color ?? palette.blue,
+          width: w,
+        },
+      );
       y += 28;
       const text = layoutLinkText(ui, q.parts, w, 16);
       links = text.links;
@@ -237,12 +245,16 @@ export function createQuestLog(
     );
     button(
       "show",
-      r.w < 420 ? "Map" : "Show on map",
+      r.w < 420 ? "Way" : "Show the way",
       1,
       () => actions.show(q.id),
       {
         icon: "map-pin",
         variant: "secondary",
+        ...(!q.way && {
+          disabled: true,
+          reason: blocked ? "Offline" : "No way on foot from here",
+        }),
       },
     );
     button(
@@ -355,10 +367,21 @@ export function drawQuestTracker(
   r: Rect,
   quests: readonly QuestView[],
 ) {
+  const LINE = 18;
   let y = r.y;
   for (const q of quests.filter((q) => q.tracked).slice(0, 3)) {
-    const open = q.steps.filter((s) => !s.done).slice(0, 2),
-      h = 34 + Math.max(1, open.length) * 22;
+    const step = q.ready ? undefined : q.steps.find((s) => !s.done),
+      count = step?.of ? `${step.have ?? 0} / ${step.of}` : "",
+      side = count ? textWidth(ui, count, 14) + 10 : 0,
+      { lines } = clampLines(
+        ui,
+        step?.text ?? stateOf(q).text,
+        r.w - 28 - side,
+        2,
+        14,
+        "label",
+      ),
+      h = 40 + lines.length * LINE;
     drawPlate(
       ui,
       { x: r.x, y, w: r.w, h },
@@ -370,25 +393,17 @@ export function drawQuestTracker(
       width: r.w - 26,
       least: 13,
     });
-    if (q.ready)
-      drawText(ui, stateOf(q).text, r.x + 14, y + 31, {
+    lines.forEach((line, i) =>
+      drawText(ui, line, r.x + 14, y + 31 + i * LINE, {
         size: 14,
-        color: palette.green,
-        width: r.w - 26,
-      });
-    else
-      open.forEach((s, i) => {
-        const count = s.of ? `${s.have ?? 0} / ${s.of}` : "";
-        drawText(ui, s.text, r.x + 14, y + 31 + i * 22, {
-          size: 14,
-          width: r.w - 34 - (count ? textWidth(ui, count, 14) + 8 : 0),
-        });
-        if (count)
-          drawText(ui, count, r.x + r.w - 12, y + 31 + i * 22, {
-            size: 14,
-            align: "right",
-            color: palette.gold,
-          });
+        color: q.ready ? palette.green : palette.text,
+      }),
+    );
+    if (count)
+      drawText(ui, count, r.x + r.w - 12, y + 31, {
+        size: 14,
+        align: "right",
+        color: palette.gold,
       });
     y += h + 8;
   }

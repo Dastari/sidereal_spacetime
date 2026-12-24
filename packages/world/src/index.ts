@@ -583,6 +583,7 @@ import * as droneTables from "./drones-tables";
 import * as stationSight from "./station-sight";
 import * as stationSightTables from "./station-sight-tables";
 import * as dialogues from "./rules/dialogues";
+import * as quests from "./rules/quests";
 import * as reactions from "./rules/reactions";
 import * as ruleTables from "./rules/tables";
 import * as armoury from "./armoury";
@@ -1036,6 +1037,8 @@ const db = schema(
     stationCameraFault: stationSightTables.stationCameraFault,
     ruleState: ruleTables.ruleState,
     personNote: ruleTables.personNote,
+    characterQuest: ruleTables.characterQuest,
+    ruleReceipt: ruleTables.ruleReceipt,
     activeDialogue: ruleTables.activeDialogue,
     ruleHealth: ruleTables.ruleHealth,
     ruleTrace: ruleTables.ruleTrace,
@@ -2220,8 +2223,10 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       }
       walkFor(ctx, actor.id, held, pay.walk);
     }
-    if (!asleep && lifecycle.authorityTick(ctx) % 20n === 0n)
+    if (!asleep && lifecycle.authorityTick(ctx) % 20n === 0n) {
       stationJobs.stepStationJobs(ctx);
+      quests.stepQuestVisits(ctx);
+    }
     tractorBeam.stepTractorBeams(ctx);
     salvage.expireSalvageContainers(ctx);
     // A position that an operator changed with SQL shows within a second.
@@ -4808,6 +4813,15 @@ export const chooseDialogue = db.reducer(
   auth.gameAction(alive(dialogues.chooseDialogue), true),
 );
 export const endTalk = db.reducer({}, auth.gameAction(dialogues.endTalk, true));
+export const ownQuests = db.view(
+  { name: "own_quests", public: true },
+  t.array(ruleTables.ownQuestProjection),
+  auth.gameView(quests.ownQuests),
+);
+export const abandonQuest = db.reducer(
+  { questId: t.string() },
+  auth.gameAction(quests.abandonQuest, true),
+);
 export const visibleBrokenCameras = db.view(
   { name: "visible_broken_cameras", public: true },
   t.array(stationSightTables.brokenCameraProjection),

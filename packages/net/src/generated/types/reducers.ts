@@ -6,6 +6,7 @@
 import { type Infer as __Infer } from "spacetimedb";
 
 // Import all reducer arg schemas
+import AbandonQuestReducer from "../abandon_quest_reducer";
 import AcceptDockedBoardingRequestReducer from "../accept_docked_boarding_request_reducer";
 import AcceptIdentityLinkReducer from "../accept_identity_link_reducer";
 import AcceptShipDockReducer from "../accept_ship_dock_reducer";
@@ -239,6 +240,7 @@ import UseStationAirlockReducer from "../use_station_airlock_reducer";
 import VaultReducer from "../vault_reducer";
 import WithdrawStationCargoReducer from "../withdraw_station_cargo_reducer";
 
+export type AbandonQuestParams = __Infer<typeof AbandonQuestReducer>;
 export type AcceptDockedBoardingRequestParams = __Infer<typeof AcceptDockedBoardingRequestReducer>;
 export type AcceptIdentityLinkParams = __Infer<typeof AcceptIdentityLinkReducer>;
 export type AcceptShipDockParams = __Infer<typeof AcceptShipDockReducer>;

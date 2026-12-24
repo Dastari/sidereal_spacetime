@@ -129,7 +129,9 @@ export const talks: Record<string, TalkView> = {
     ...base,
     key: "b",
     mood: "friendly",
-    parts: [],
+    parts: [
+      "Good, somebody with two free hands. The clinic has asked three times, and I have nobody to send.",
+    ],
     offer: {
       name: "Medicine for the wharf",
       summary:
@@ -193,6 +195,7 @@ const quests: QuestView[] = [
     reward,
     ready: false,
     tracked: true,
+    way: true,
   },
   {
     id: "patrol",
@@ -206,6 +209,7 @@ const quests: QuestView[] = [
     reward: { money: [{ currency: "credits", amount: 600 }], items: [] },
     ready: true,
     tracked: true,
+    way: true,
   },
   {
     id: "spice",
@@ -218,6 +222,7 @@ const quests: QuestView[] = [
     reward: { money: [{ currency: "credits", amount: 180 }], items: [] },
     ready: false,
     tracked: false,
+    way: true,
   },
 ];
 const log: QuestLogView = {

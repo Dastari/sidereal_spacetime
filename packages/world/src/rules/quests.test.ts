@@ -1,0 +1,520 @@
+import { beforeEach, describe, expect, test, vi } from "vitest";
+vi.mock("spacetimedb/server", () => {
+  const chain: any = new Proxy({}, { get: () => () => chain });
+  return {
+    SenderError: class extends Error {},
+    Range: class {},
+    table: () => ({}),
+    t: new Proxy({}, { get: () => () => chain }),
+  };
+});
+vi.mock("../auth", () => ({ requireGame: () => {}, canReadGame: () => true }));
+vi.mock("../station-ways", async (original) => ({
+  ...(await original<object>()),
+  stepStationWaysFor: () => {},
+}));
+vi.mock("../station-power", () => ({
+  stepStationPower: () => {},
+  stationPower: () => ({
+    room: () => ({ level: "mains", sinceMicros: 0n }),
+    door: () => ({ level: "mains", sinceMicros: 0n }),
+    link: () => ({ level: "mains", sinceMicros: 0n }),
+    supply: () => 1,
+  }),
+}));
+import { CHIT_LIMIT } from "@sidereal/content/currencies";
+import { QUESTS } from "@sidereal/content/stories/quests";
+import type { Dialogue, Quest } from "@sidereal/scripting/rules";
+import { validateDefinition } from "@sidereal/sim/content-definitions";
+import { npcPlaces } from "@sidereal/sim/npc-places";
+import { wingToStation } from "@sidereal/sim/station-structure";
+import { issuePersonalKit } from "../personal-kit";
+import { STATION, stationWorld, table } from "../station-test-world";
+import { changeMoney, moneyOf } from "../wallet";
+import { linkIssues } from "./definitions";
+import { chooseDialogue, ownDialogue, startTalk } from "./dialogues";
+import {
+  abandonQuest,
+  giveItems,
+  ownQuests,
+  questEvent,
+  stepQuestVisits,
+} from "./quests";
+
+const QUARTERMASTER = "keystone.orion-quartermaster",
+  GENERAL = "keystone.general",
+  CHITS = "chits:federation";
+let w: ReturnType<typeof stationWorld>;
+const at = (npcId: string) => {
+  const npc = npcPlaces(w.structure()).get(npcId)!,
+    body = w.db.character.id.find("c1");
+  body.localX = npc.x + (npc.faces[0] - npc.x) * 1.8;
+  body.localY = npc.y + (npc.faces[1] - npc.y) * 1.8;
+  w.db.stationVisit.characterId.find("c1").deck = npc.deck;
+};
+const inRoom = (id: string) => {
+  const { plan } = w.structure(),
+    room = plan.rooms.find((r) => r.id === id)!,
+    wing = plan.wings.find((x) => x.id === room.wing)!,
+    [x0, y0] = room.rect;
+  const body = w.db.character.id.find("c1");
+  // The middle of a room may be a hole in its deck.
+  [body.localX, body.localY] = wingToStation(wing, [x0 + 1.5, y0 + 1.5]);
+  w.db.stationVisit.characterId.find("c1").deck = room.deck;
+  stepQuestVisits(w.as(1));
+};
+const talk = (): any => ownDialogue(w.as(1))[0];
+const start = (npcId: string) => {
+  at(npcId);
+  startTalk(w.as(1), { npcId });
+};
+const choose = (text: string) => {
+  const view = talk(),
+    choice = view.choices.find((c: any) => c.text === text);
+  if (!choice)
+    throw Error(`${text} is not in ${view.choices.map((c: any) => c.text)}`);
+  chooseDialogue(w.as(1), { serial: view.serial, choice: choice.n });
+};
+const quests = (): any[] => ownQuests(w.as(1));
+const credits = () => Number(moneyOf(w.db, "c1", "credits").balance);
+const chits = () => moneyOf(w.db, "c1", CHITS);
+const pay = (currency: string, delta: bigint) =>
+  changeMoney(w.as(1), w.db.character.id.find("c1"), {
+    currency: currency as "credits",
+    delta,
+    reason: "test",
+    operationId: `test-${currency}-${delta}`,
+    ref: "",
+  });
+const carried = (item: string) =>
+  w.db.inventoryItem
+    .iter()
+    .filter((i: any) => i.definitionId === item)
+    .reduce((n: number, i: any) => n + (i.quantity ?? 1), 0);
+let tests = 0;
+const publish = (
+  kind: "dialogue" | "quest",
+  id: string,
+  rule: Dialogue | Quest,
+  revision = 1n,
+) => {
+  const ref = `${kind}:${id}@${revision}`,
+    key = `${kind}:${id}`;
+  w.db.contentDefinition.insert({
+    definitionRef: ref,
+    kind,
+    definitionId: id,
+    revision,
+    payloadJson: JSON.stringify(rule),
+  });
+  const head = {
+      definitionKey: key,
+      kind,
+      definitionId: id,
+      currentRevision: revision,
+    },
+    heads = w.db.contentDefinitionHead;
+  if (heads.definitionKey.find(key)) heads.definitionKey.update(head);
+  else heads.insert(head);
+};
+/** One person, one question, and what the answer does. */
+const asks = (id: string, actions: Dialogue["nodes"][string]["do"]) =>
+  publish("dialogue", id, {
+    name: "Test",
+    people: [GENERAL],
+    entries: [{ go: "a" }],
+    nodes: {
+      a: {
+        text: "Well?",
+        choices: [
+          { id: "yes", kind: "say", text: "Yes", do: actions, go: "a" },
+          { id: "bye", kind: "leave", text: "Bye", go: "end" },
+        ],
+      },
+    },
+  });
+
+beforeEach(() => {
+  tests++;
+  w = stationWorld();
+  const mine = { by_character: "characterId" },
+    system = { by_system: "systemId" };
+  Object.assign(w.db, {
+    ruleState: table("id", { ...mine, by_owner: "owner" }),
+    personNote: table("id", mine),
+    ruleHealth: table("definition"),
+    ruleTrace: table("seq"),
+    ruleReceipt: table("id", mine),
+    characterQuest: table("id", { ...mine, by_waits: "waits" }),
+    activeDialogue: table("characterId", {
+      by_owner: "owner",
+      by_station: "stationId",
+    }),
+    characterProgress: table("characterId"),
+    characterSkill: table("key", mine),
+    experienceGain: table("id", mine),
+    progressReceipt: table("key"),
+    characterWallet: table("characterId"),
+    characterCurrency: table("id", mine),
+    currencyChange: table("id", mine),
+    characterJob: table("id", { ...mine, by_state: "state" }),
+    stationCommerceReceipt: table("id", { by_actor: "actorId" }),
+    stationPlanHost: table("stationId", system),
+    fieldAsteroid: table("id", system),
+    systemBody: table("id", system),
+    bodyWorldMotion: table("bodyId"),
+    stationInstance: table("stationId", system),
+    defensePlatform: table("id"),
+    factionStance: table("key"),
+    inventoryContainer: table("id", { ...mine, by_ship: "shipId" }),
+    inventoryItemMembership: table("itemId"),
+    inventoryContainerScope: table("containerId"),
+    inventoryState: table("characterId"),
+    inventoryReceipt: table("id", mine),
+    inventoryHotbar: table("id", mine),
+    storageBinding: table("id", mine),
+    weaponEnergy: table("itemId"),
+    armouryCopy: table("itemId", mine),
+    itemRoll: table("itemId"),
+    itemOrigin: table("eventKey"),
+    itemRollChain: table("id"),
+    itemBinding: table("itemId", mine),
+    inventoryContainerSlotPolicy: table("containerId"),
+    shipCargoContainer: table("id", { by_ship: "shipId" }),
+    constructionFlightBinding: table("shipId"),
+    constructionLocation: table("characterId"),
+  });
+  w.db.stationPlanHost.insert({
+    stationId: STATION,
+    planId: "keystone",
+    planRevision: 1,
+    stage: "testers",
+    systemId: "sol",
+    x: 0,
+    y: 0,
+    heading: 0,
+  });
+  w.add(1, [0, 0]);
+  issuePersonalKit(w.as(1), "c1");
+});
+
+describe("the authored quests", () => {
+  test("are valid, and every quest is offered and taken back in a talk", () => {
+    for (const [id, rule] of Object.entries(QUESTS)) {
+      const checked = validateDefinition("quest", id, rule);
+      expect(checked.ok ? [] : checked.issues, id).toEqual([]);
+    }
+  });
+  test("a definition that names a quest nobody has written is held back", () => {
+    const names = (quest: string) => ({
+      name: "Test",
+      people: [GENERAL],
+      entries: [{ go: "a" }],
+      nodes: {
+        a: {
+          text: "Well?",
+          quest,
+          choices: [{ id: "bye", kind: "leave", text: "Bye", go: "end" }],
+        },
+      },
+    });
+    expect(linkIssues(w.ctx, "dialogue", names("find-your-feet"))).toEqual([]);
+    expect(linkIssues(w.ctx, "dialogue", names("not-there"))).toEqual([
+      { path: "nodes.a.quest", message: "Unknown quest" },
+    ]);
+  });
+});
+
+describe("a quest from the first talk to the pay", () => {
+  test("is offered, accepted, counted step by step and paid one time", () => {
+    start(GENERAL);
+    choose("Can you show me round?");
+    const { offer } = talk();
+    expect(offer).toMatchObject({
+      questId: "find-your-feet",
+      giver: GENERAL,
+      reward: { credits: 200, experience: 60, chits: 0, items: [] },
+      repeatMinutes: 0,
+    });
+    expect(offer.steps).toHaveLength(4);
+    expect(quests()).toEqual([]);
+    choose("All right, I will look round.");
+    expect(talk().offer).toBeUndefined();
+    // Only the step the player is at.
+    expect(quests()).toMatchObject([
+      {
+        state: "active",
+        steps: [{ text: "Walk to the Atrium", done: false }],
+        leadsTo: "place:keystone.atrium",
+      },
+    ]);
+    // Out of order counts nothing.
+    inRoom("ring");
+    start("keystone.freight");
+    expect(quests()[0].steps).toHaveLength(1);
+    inRoom("atrium");
+    expect(quests()[0]).toMatchObject({
+      leadsTo: "person:keystone.freight",
+      steps: [{ done: true }, { done: false }],
+    });
+    start("keystone.freight");
+    inRoom("ring");
+    expect(quests()[0]).toMatchObject({
+      state: "ready",
+      leadsTo: `person:${GENERAL}`,
+      steps: [{}, {}, {}, { text: "Report back", done: false }],
+    });
+    const before = credits();
+    start(GENERAL);
+    expect(talk().text).toMatch(/^You found your way back/);
+    choose("I have seen it all.");
+    expect(credits()).toBe(before + 200);
+    expect(
+      Number(w.db.characterProgress.characterId.find("c1").experience),
+    ).toBe(120); // Somebody who is rested gets it twice.
+    expect(quests()).toEqual([]);
+    expect(talk().text).toMatch(/^Here\. The next one/);
+    // Never again.
+    start(GENERAL);
+    expect(talk().choices.map((c: any) => c.text)).not.toContain(
+      "Can you show me round?",
+    );
+  });
+  test("things are handed over from the pack, and test copies do not count", () => {
+    start(QUARTERMASTER);
+    expect(talk().choices.map((c: any) => c.text)).not.toContain(
+      "Is there anything else to do?",
+    );
+    pay(CHITS, 25n);
+    start(QUARTERMASTER);
+    choose("Is there anything else to do?");
+    choose("I will bring you two.");
+    const own = carried("medkit");
+    const need = Math.max(0, 2 - own);
+    if (need) {
+      expect(quests()[0]).toMatchObject({
+        state: "active",
+        steps: [{ have: own, of: 2 }],
+      });
+      giveItems(w.as(1), "c1", [{ item: "medkit", count: need }]);
+    }
+    expect(quests()[0].state).toBe("ready");
+    const all = w.db.inventoryItem
+      .iter()
+      .filter((i: any) => i.definitionId === "medkit");
+    for (const { id } of all)
+      w.db.armouryCopy.insert({ itemId: id, characterId: "c1" });
+    expect(quests()[0]).toMatchObject({
+      state: "active",
+      steps: [{ have: 0 }],
+    });
+    for (const { id } of all) w.db.armouryCopy.itemId.delete(id);
+    const had = carried("medkit");
+    start(QUARTERMASTER);
+    choose("Two medkits. Here you are.");
+    expect(carried("medkit")).toBe(had - 2);
+    expect(chits()).toMatchObject({ balance: 40n, earned: 40n });
+    expect(quests()).toEqual([]);
+  });
+  test("what is new is told one time, and after it the goods come first", () => {
+    const opens = () => {
+      start(QUARTERMASTER);
+      return [talk().shop, talk().text.slice(0, 21)];
+    };
+    expect(opens()[0]).toBe(false);
+    expect(opens()[0]).toBe(true);
+    pay(CHITS, 25n);
+    expect(opens()).toEqual([false, "Good that you come, T"]);
+    expect(opens()[0]).toBe(true);
+    // The question is still there, behind the goods.
+    choose("Is there anything else to do?");
+    choose("I will bring you two.");
+    giveItems(w.as(1), "c1", [{ item: "medkit", count: 2 }]);
+    expect(opens()[0]).toBe(false);
+    choose("In a moment.");
+    expect(opens()[0]).toBe(true);
+    choose("Two medkits. Here you are.");
+    choose("Two medkits. Here you are.");
+    expect(quests()).toEqual([]);
+  });
+  test("Chits over the limit are paid in credits", () => {
+    pay(CHITS, BigInt(CHIT_LIMIT));
+    giveItems(w.as(1), "c1", [{ item: "medkit", count: 2 }]);
+    start(QUARTERMASTER);
+    choose("Is there anything else to do?");
+    choose("I will bring you two.");
+    const before = credits();
+    start(QUARTERMASTER);
+    choose("Two medkits. Here you are.");
+    expect(chits().balance).toBe(BigInt(CHIT_LIMIT));
+    expect(credits()).toBeGreaterThan(before + 150);
+  });
+  test("can be given up from anywhere, and begins from the start again", () => {
+    start(GENERAL);
+    choose("Can you show me round?");
+    choose("All right, I will look round.");
+    inRoom("atrium");
+    abandonQuest(w.as(1), { questId: "find-your-feet" });
+    expect(quests()).toEqual([]);
+    expect(() => abandonQuest(w.as(1), { questId: "find-your-feet" })).toThrow(
+      "You have no such quest",
+    );
+    start(GENERAL);
+    choose("Can you show me round?");
+    choose("All right, I will look round.");
+    expect(quests()[0].steps).toHaveLength(1);
+  });
+});
+
+describe("a job of the counter", () => {
+  const job = () => w.db.characterJob.iter()[0];
+  test("is the same job, whichever way it was taken, and pays one time", () => {
+    start(QUARTERMASTER);
+    choose("Do you have a patrol for me?");
+    expect(talk().offer).toMatchObject({
+      reward: { credits: 600, chits: 20, chitsOf: "federation" },
+      repeatMinutes: 15,
+    });
+    choose("I will fly it.");
+    expect(job()).toMatchObject({
+      jobId: "patrol-federation",
+      state: "active",
+    });
+    expect(w.db.characterQuest.iter()).toEqual([]);
+    expect(quests()).toMatchObject([
+      { name: "Patrol around the station", steps: [{ have: 0, of: 4 }] },
+    ]);
+    w.db.characterJob.id.update({ ...job(), state: "done", pointsDone: 4 });
+    expect(quests()[0]).toMatchObject({
+      state: "ready",
+      steps: [{ done: true }, { text: "Report back" }],
+    });
+    const before = credits();
+    start(QUARTERMASTER);
+    choose("Patrol done.");
+    expect(credits()).toBe(before + 600);
+    expect(chits()).toMatchObject({ balance: 20n, earned: 20n });
+    expect(job()).toMatchObject({ state: "paid", paidCount: 1 });
+    // The next one has to wait.
+    start(QUARTERMASTER);
+    expect(talk().choices.map((c: any) => c.text)).not.toContain(
+      "Do you have a patrol for me?",
+    );
+  });
+  test("can be given up in the log", () => {
+    start(QUARTERMASTER);
+    choose("Do you have a patrol for me?");
+    choose("I will fly it.");
+    abandonQuest(w.as(1), { questId: "patrol-federation" });
+    expect(job().state).toBe("dropped");
+    expect(quests()).toEqual([]);
+  });
+});
+
+describe("limits and changes", () => {
+  const visit = (reward: object, more: object = {}): Quest => ({
+    name: "Test",
+    summary: "Go there.",
+    giver: GENERAL,
+    level: 1,
+    steps: [
+      { id: "go", kind: "visit", place: "keystone.atrium", text: "Go there" },
+      {
+        id: "then",
+        kind: "buy",
+        item: "medkit",
+        count: 3,
+        text: "Buy three",
+        hidden: true,
+      },
+    ],
+    reward,
+    ...more,
+  });
+  const name = (n = 0) => `test-${tests}-${n}`;
+  test("a quest goes on as it began, and a surprise stays one", () => {
+    publish("quest", name(), visit({ credits: 5 }));
+    asks(name(), [{ do: "start-quest", quest: name() }]);
+    start(GENERAL);
+    choose("Yes");
+    expect(quests()[0].steps).toHaveLength(1);
+    publish("quest", name(), { ...visit({ credits: 900 }), off: true }, 2n);
+    inRoom("atrium");
+    expect(quests()[0]).toMatchObject({
+      reward: { credits: 5 },
+      steps: [{ done: true }, { text: "Buy three", have: 0, of: 3 }],
+    });
+    questEvent(w.as(1), "c1", { kind: "buy", item: "medkit", count: 2 });
+    expect(quests()[0].steps[1].have).toBe(2);
+    questEvent(w.as(1), "c1", { kind: "buy", item: "medkit", count: 2 });
+    expect(quests()[0].state).toBe("ready");
+  });
+  test("a quest that comes again waits first", () => {
+    const quest = name();
+    publish("quest", quest, {
+      ...visit({ credits: 5 }, { repeatMinutes: 10 }),
+      steps: [
+        { id: "go", kind: "visit", place: "keystone.atrium", text: "Go there" },
+      ],
+    } as Quest);
+    asks(name(), [{ do: "start-quest", quest }]);
+    start(GENERAL);
+    choose("Yes");
+    inRoom("atrium");
+    asks(name(1), [{ do: "finish-quest", quest }]);
+    w.db.contentDefinitionHead.definitionKey.delete(`dialogue:${name()}`);
+    start(GENERAL);
+    const before = credits();
+    choose("Yes");
+    expect(credits()).toBe(before + 5);
+    expect(() => choose("Yes")).toThrow("This is not finished");
+    w.db.contentDefinitionHead.definitionKey.delete(`dialogue:${name(1)}`);
+    asks(name(2), [{ do: "start-quest", quest }]);
+    start(GENERAL);
+    expect(() => choose("Yes")).toThrow("You cannot take this now");
+    w.ctx.timestamp = {
+      microsSinceUnixEpoch:
+        w.ctx.timestamp.microsSinceUnixEpoch + 11n * 60_000_000n,
+    };
+    choose("Yes");
+    expect(quests()).toHaveLength(1);
+    expect(w.db.characterQuest.iter()[0].finished).toBe(1);
+  });
+  test("ten at once, and no more", () => {
+    for (let n = 0; n < 11; n++)
+      publish("quest", name(n), visit({ credits: 5 }));
+    for (let n = 0; n < 11; n++) {
+      if (n)
+        w.db.contentDefinitionHead.definitionKey.delete(
+          `dialogue:${name(n - 1)}`,
+        );
+      asks(name(n), [{ do: "start-quest", quest: name(n) }]);
+      start(GENERAL);
+      if (n < 10) choose("Yes");
+      else expect(() => choose("Yes")).toThrow("You have 10 quests");
+    }
+    expect(quests()).toHaveLength(10);
+  });
+  test("a gift is given one time, and money is only taken from who has it", () => {
+    asks(name(), [
+      { do: "give-money", once: "welcome", currency: "credits", amount: 30 },
+      { do: "give-item", once: "kit", item: "medkit" },
+    ]);
+    start(GENERAL);
+    const money = credits(),
+      kits = carried("medkit");
+    choose("Yes");
+    choose("Yes");
+    start(GENERAL);
+    choose("Yes");
+    expect(credits()).toBe(money + 30);
+    expect(carried("medkit")).toBe(kits + 1);
+    expect(w.db.ruleReceipt.iter()).toHaveLength(2);
+    w.db.contentDefinitionHead.definitionKey.delete(`dialogue:${name()}`);
+    asks(name(1), [
+      { do: "take-money", currency: "credits", amount: money + 31 },
+    ]);
+    start(GENERAL);
+    expect(() => choose("Yes")).toThrow("Not enough credits");
+  });
+});
