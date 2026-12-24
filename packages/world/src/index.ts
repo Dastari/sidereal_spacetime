@@ -360,6 +360,9 @@ import {
 } from "./ship-service-routes-tables";
 import * as shipServiceRoutes from "./ship-service-routes";
 import * as contentDefinitions from "./content-definitions";
+import * as developer from "./developer";
+import * as developerRead from "./developer-read";
+import { developerSession } from "./developer-tables";
 import {
   inventoryItemPin,
   combatActionPin,
@@ -1080,6 +1083,7 @@ const db = schema(
     characterPastPay,
     progressReceipt,
     crewStance,
+    developerSession,
   },
   {
     env: {
@@ -3379,6 +3383,72 @@ export const operatorSetDefinitionGrant = db.reducer(
     revoked: t.bool(),
   },
   contentDefinitions.operatorSetDefinitionGrant,
+);
+// Developer mode inside the game (#876). Each call checks the right of the account itself.
+export const operatorSetDeveloperGrant = db.reducer(
+  {
+    operationId: t.string(),
+    principal: t.string(),
+    capability: t.string(),
+    expiresMicros: t.u64(),
+    revoked: t.bool(),
+  },
+  developer.operatorSetDeveloperGrant,
+);
+export const enterDeveloper = db.reducer(developer.enterDeveloper);
+export const leaveDeveloper = db.reducer(developer.leaveDeveloper);
+export const developerRights = db.procedure(t.array(t.string()), (ctx) => {
+  try {
+    return ctx.withTx((tx) => developer.developerRights(tx));
+  } catch {
+    return [];
+  }
+});
+export const developerSearch = db.procedure(
+  {
+    text: t.string(),
+    kinds: t.string(),
+    within: t.string(),
+    limit: t.u32(),
+  },
+  t.string(),
+  (ctx, args) =>
+    developer.answerDeveloper(() =>
+      ctx.withTx((tx) => developerRead.developerSearch(tx, args)),
+    ),
+);
+export const developerLook = db.procedure(
+  {
+    systemId: t.string(),
+    x: t.f64(),
+    y: t.f64(),
+    radiusM: t.f64(),
+    vesselId: t.string(),
+    still: t.bool(),
+  },
+  t.string(),
+  (ctx, args) =>
+    developer.answerDeveloper(() =>
+      ctx.withTx((tx) => developerRead.developerLook(tx, args)),
+    ),
+);
+export const developerVessel = db.procedure(
+  { id: t.string() },
+  t.string(),
+  (ctx, args) =>
+    developer.answerDeveloper(() =>
+      ctx.withTx((tx) => developerRead.developerVessel(tx, args)),
+    ),
+);
+export const developerInspect = db.procedure(
+  { kind: t.string(), id: t.string(), table: t.string() },
+  t.string(),
+  (ctx, args) =>
+    developer.answerDeveloper(() =>
+      ctx.withTx((tx) =>
+        developerRead.developerInspect(tx, args, db.schemaType.tables),
+      ),
+    ),
 );
 
 export const ownConstructionInstances = db.view(
