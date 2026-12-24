@@ -1032,7 +1032,7 @@ export function noseSide(
     );
 }
 /** What one sees through the glass from outside: a deck, a lit bulkhead, and desks
- * with screens or a place to sit. In the rooms stands the real equipment. */
+ * with screens or a place to sit. The real equipment is drawn only with the deck open. */
 export function noseInside(
   out: BuiltStructure,
   input: StructureInput,
@@ -1146,7 +1146,6 @@ export function noseInside(
     seat([w * 0.36, w * 0.64], [20, 28], [floor + 1, floor + 6], "secondary");
     return;
   }
-  if (input.seated) return;
   if (small) return pilotSeat(wall, w, floor, (d1 - d0) * 16);
   for (const i of panes) {
     const [a, b] = side(i),
