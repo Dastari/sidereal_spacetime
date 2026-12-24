@@ -21,6 +21,10 @@ import {
   parseLootTableJson,
   rollLootTable,
 } from "@sidereal/sim/salvage";
+import {
+  parseContainerSlotPolicy,
+  planSlotPolicyStock,
+} from "@sidereal/sim/inventory-slot-policy";
 import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
 import { conditionOf } from "@sidereal/sim/combat-damage";
 import { SCOPED_INVENTORY_LIMITS } from "@sidereal/sim/scoped-inventory";
@@ -720,13 +724,28 @@ export function lootSalvageItem(ctx: Context, args: LootSalvageItemArgs) {
     const loc = ctx.db.constructionLocation?.characterId.find(actor.id);
     if (loc && salvage.deckId && loc.deckId !== salvage.deckId)
       fail("Move onto the salvage deck to loot it");
-    if (ctx.db.constructionInstance?.id.find(salvage.shipId)) {
+    const instance = ctx.db.constructionInstance?.id.find(salvage.shipId);
+    if (instance) {
       const deckId = loc?.deckId ?? salvage.deckId;
       if (
         !ownedGameShipAccess(ctx, salvage.shipId, deckId, now).readInterior &&
-        !acceptedPassengerAccess(ctx, actor.id).readInterior
+        !acceptedPassengerAccess(ctx, actor.id).readInterior &&
+        !acceptedStationVisitorAccess(ctx, actor.id, now).readInterior
       )
         fail("Ship interior access required to loot this salvage");
+      const deck =
+        deckId && ctx.db.constructionDeck?.id
+          ? ctx.db.constructionDeck.id.find(deckId)
+          : undefined;
+      if (
+        deck &&
+        deck.instanceId === instance.id &&
+        !resolveInteriorVisibility(ctx, actor, instance, deck).isPointVisible(
+          salvage.x,
+          salvage.y,
+        )
+      )
+        fail("Move where you can see the salvage to loot it");
     }
     if (
       !isSalvageReachable(
@@ -833,18 +852,38 @@ export function lootSalvageItem(ctx: Context, args: LootSalvageItemArgs) {
     }
   }
 
-  const occupied = destItems.map((existingItem) => {
-    const d = itemDims(defs, existingItem);
-    return { x: existingItem.x, y: existingItem.y, w: d.width, h: d.height };
-  });
-  const placement = findGridSlot(
-    dest.width,
-    dest.height,
-    occupied,
-    itemW,
-    itemH,
+  let placement: { x: number; y: number; rotated: boolean } | undefined;
+  const policyRow = ctx.db.inventoryContainerSlotPolicy?.containerId.find(
+    dest.id,
   );
-  if (!placement) fail("No room in target container");
+  if (policyRow) {
+    const policy = parseContainerSlotPolicy(policyRow.policyJson, dest);
+    if (!policy)
+      fail("slot-policy-invalid: Target container slot policy is invalid");
+    if ((item.quantity ?? 1) > policy.maxQuantityPerSlot)
+      fail(
+        `slot-capacity: Item stack (${item.quantity ?? 1}) exceeds slot limit (${policy.maxQuantityPerSlot})`,
+      );
+    if (!def) fail("slot-incompatible: Unknown item definition");
+    const planned = planSlotPolicyStock(
+      { width: dest.width, height: dest.height },
+      policy,
+      destItems,
+      [def],
+      (existingItem) => defs?.find(existingItem),
+    );
+    if (!planned.ok) fail(`${planned.code}: ${planned.message}`);
+    const slot = planned.placements[0];
+    if (!slot) fail("No room in target container");
+    placement = { x: slot.x, y: slot.y, rotated: slot.rotated };
+  } else {
+    const occupied = destItems.map((existingItem) => {
+      const d = itemDims(defs, existingItem);
+      return { x: existingItem.x, y: existingItem.y, w: d.width, h: d.height };
+    });
+    placement = findGridSlot(dest.width, dest.height, occupied, itemW, itemH);
+    if (!placement) fail("No room in target container");
+  }
 
   // Atomic commit preserving exact item UUID.
   const moved: ItemRow = {

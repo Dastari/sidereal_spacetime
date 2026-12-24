@@ -54,10 +54,20 @@ export function cargoFailure(error: unknown) {
       return "Move closer to the container and keep it in view.";
     case "inventory-invalid":
       return message.replace(/^.*?inventory-invalid: /, "");
-    default:
+    default: {
+      const clean = message.replace(/^(?:Uncaught )?\w*Error: /, "");
       if (/^UnknownCallResultError\b/.test(message))
         return "The connection was lost. Check whether it worked before trying again.";
-      return message.replace(/^(?:Uncaught )?\w*Error: /, "");
+      if (/Salvage container revision conflict/i.test(clean))
+        return "Salvage changed. Check what is left before trying again.";
+      if (/Salvage container has expired/i.test(clean))
+        return "This salvage has run out.";
+      if (/Salvage container not found/i.test(clean))
+        return "This salvage is no longer there.";
+      if (/Item not found in salvage container/i.test(clean))
+        return "That item was already taken.";
+      return clean;
+    }
   }
 }
 
@@ -325,9 +335,14 @@ async function takeSalvage(
   const until = Date.now() + 5000;
   while (Date.now() < until) {
     const state = readCargo(c);
+    const moved = state.inventory.items.find(({ id }) => id === plan.itemId);
+    if (moved && moved.containerId === plan.destinationContainerId) return;
     if (
-      !state.items.some(({ id }) => id === plan.itemId) &&
-      state.inventory.items.some(({ id }) => id === plan.itemId)
+      !state.inventory.items.some(
+        ({ id, containerId }) =>
+          id === plan.itemId && state.salvage?.has(containerId),
+      ) &&
+      !state.containers.some(({ id }) => id === plan.destinationContainerId)
     )
       return;
     if (!c.isActive) break;

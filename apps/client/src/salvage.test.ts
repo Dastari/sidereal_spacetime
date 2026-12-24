@@ -2,7 +2,14 @@ import { expect, test } from "vitest";
 import type { DbConnection } from "@sidereal/net";
 import { readObjectTip } from "./object-tip";
 import { moveCargoBatch, moveScopedCargo } from "./scoped-cargo";
-import { pullIn, salvageTips } from "./salvage";
+import {
+  deckSalvageTips,
+  openPiles,
+  pileContainer,
+  pullIn,
+  salvageOnDeck,
+  salvageTips,
+} from "./salvage";
 
 const ship = { x: 1000, y: 0, vx: 0, vy: 0, heading: 0, omega: 0 };
 const body = { characterId: "me", x: 1000, y: 0 };
@@ -120,4 +127,164 @@ test("the beam brings a pile to where it can be opened", async () => {
     "updateTractorTarget",
   ]);
   expect(calls[1]![1]).toMatchObject({ holdX: 1002.5, expectedRevision: 1n });
+});
+
+test("bodies on foot open within reach and show a move-closer refusal farther away", () => {
+  const corpse = {
+    id: "corpse-1",
+    kind: "corpse",
+    containerId: "corpse-hold",
+    sourceName: "Pilot's Corpse",
+    shipId: "ship-1",
+    deckId: "deck-1",
+    x: 2,
+    y: 0,
+    revision: 1n,
+  };
+  const nearTip = readObjectTip({
+    near: deckSalvageTips({ at: { x: 0, y: 0 }, piles: [corpse] }),
+    object: () => undefined,
+    actor: { pose: "standing" },
+    at: { x: 0, y: 0 },
+    facing: Math.PI / 2,
+  });
+  expect(nearTip?.rows[0]).toMatchObject({
+    label: "Open",
+    allowed: true,
+    key: "E",
+  });
+
+  const far = { ...corpse, x: 4 };
+  const farTip = readObjectTip({
+    near: [],
+    object: (id) =>
+      deckSalvageTips({ at: { x: 0, y: 0 }, piles: [far] }).find(
+        (o) => o.id === id,
+      ),
+    actor: { pose: "standing" },
+    at: { x: 0, y: 0 },
+    facing: Math.PI / 2,
+    selected: "salvage:corpse-1",
+  });
+  expect(farTip?.rows[0]).toMatchObject({
+    label: "Open",
+    allowed: false,
+    why: expect.any(String),
+  });
+
+  const container = pileContainer(corpse);
+  expect(container.takeOnly).toBe(true);
+  expect(container.salvageKind).toBe("corpse");
+  expect(container.maxMassKg).toBe(500);
+});
+
+test("on foot, looting a corpse into a reachable ship crate confirms cleanly", async () => {
+  const calls: [string, Record<string, unknown>][] = [];
+  const corpse = {
+    id: "corpse-1",
+    kind: "corpse",
+    containerId: "corpse-hold",
+    sourceName: "Pilot's Corpse",
+    shipId: "ship-1",
+    deckId: "deck-1",
+    x: 1,
+    y: 0,
+    revision: 1n,
+  };
+  const loot = [
+    {
+      id: "loot-1",
+      containerId: "corpse-hold",
+      definitionId: "medkit",
+      x: 0,
+      y: 0,
+      rotated: false,
+      quantity: 1,
+    },
+  ];
+  const crateItems: typeof loot = [];
+  const tables: Record<string, unknown[]> = {
+    ownEvaBody: [],
+    ownCharacters: [
+      {
+        id: "me",
+        connected: true,
+        shipId: "ship-1",
+        localX: 0,
+        localY: 0,
+      },
+    ],
+    ownConstructionLocation: [{ characterId: "me", deckId: "deck-1" }],
+    visibleSalvageContainers: [corpse],
+    visibleSalvageItems: loot,
+    ownInventoryItems: [],
+    ownInventoryState: [
+      { revision: 1n, pocketsId: "pockets", carryLimitKg: 32 },
+    ],
+    ownInventoryContainers: [
+      {
+        id: "pockets",
+        name: "Pockets",
+        parentItemId: "",
+        kind: "grid",
+        width: 4,
+        height: 2,
+        maxMassKg: 10,
+        carried: true,
+      },
+    ],
+    ownReachableCargoContainers: [
+      {
+        id: "crate-1",
+        name: "Deck Crate",
+        parentItemId: "",
+        kind: "grid",
+        width: 6,
+        height: 6,
+        maxMassKg: 200,
+        capacityLitres: 0,
+        amountLitres: 0,
+        liquidType: "",
+        placedObjectId: "placed-crate-1",
+        revision: 1n,
+      },
+    ],
+    ownReachableCargoItems: crateItems,
+    ownReachableCargoSlotPolicies: [],
+    ownShipCargoContainers: [],
+    ownCarriedInventoryRevisions: [
+      { id: "pockets", kind: "container", revision: 1n },
+    ],
+  };
+  const db = new Proxy(
+    {},
+    {
+      get: (_, key: string) => ({
+        iter: () => (tables[key] ?? [])[Symbol.iterator](),
+      }),
+    },
+  );
+  const reducers = new Proxy(
+    {},
+    {
+      get: (_, name: string) => async (args: Record<string, unknown>) => {
+        calls.push([name, args]);
+        if (name !== "lootSalvageItem") return;
+        corpse.revision++;
+        const [item] = loot.splice(0, 1);
+        crateItems.push({ ...item!, containerId: "crate-1" });
+      },
+    },
+  );
+  const c = { db, reducers, isActive: true } as unknown as DbConnection;
+  expect(salvageOnDeck(c.db, "ship-1", "deck-1")).toHaveLength(1);
+  expect(openPiles(c.db)).toHaveLength(1);
+  await moveScopedCargo(c, "loot-1", "crate-1");
+  expect(calls).toHaveLength(1);
+  expect(calls[0]![0]).toBe("lootSalvageItem");
+  expect(calls[0]![1]).toMatchObject({
+    salvageId: "corpse-1",
+    itemId: "loot-1",
+    targetContainerId: "crate-1",
+  });
 });

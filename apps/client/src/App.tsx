@@ -229,9 +229,11 @@ import { stationThingText } from "@sidereal/content/station-things";
 import {
   beamForScene,
   beamOf,
+  deckSalvageTips,
   letGo,
   pilesInSpace,
   pullIn,
+  salvageOnDeck,
   salvageTips,
 } from "./salvage";
 import { stationTips } from "./station-tips";
@@ -2687,42 +2689,42 @@ export default function App({
     if (!c || !ready || !actor?.connected || assignment.notice)
       return undefined;
     const dead = ownVitals?.state === "dead";
-    if (evaBody)
-      return (
-        evaView &&
-        evaShipPose && {
-          near: [
-            ...spaceTips({
-              ship: evaShipPose,
-              button: evaAction,
-              hull: evaAction?.hull && {
-                ...evaAction.hull,
-                ...(evaAction.shipId === evaShipPose.id && {
-                  pose: evaShipPose,
-                }),
-              },
-              hatch: stationAirlock?.at && {
-                id: stationAirlock.hatchId,
-                stationId: stationAirlock.stationId,
-                name: "Airlock",
-                label: stationAirlock.label,
-                refusal: stationAirlock.refusal,
-                x: stationAirlock.at[0],
-                y: stationAirlock.at[1],
-              },
-            }),
-            ...salvageTips({
-              ship: evaShipPose,
-              body: evaBody,
-              piles: pilesInSpace(c.db),
-              held: beamOf(c.db)?.targetId,
-            }),
-          ],
-          object: () => undefined,
-          actor: { pose: "space", dead },
-          at: { x: evaView.localX, y: evaView.localY },
-        }
-      );
+    if (evaBody) {
+      if (!evaView || !evaShipPose) return undefined;
+      const salvage = salvageTips({
+        ship: evaShipPose,
+        body: evaBody,
+        piles: pilesInSpace(c.db),
+        held: beamOf(c.db)?.targetId,
+      });
+      return {
+        near: [
+          ...spaceTips({
+            ship: evaShipPose,
+            button: evaAction,
+            hull: evaAction?.hull && {
+              ...evaAction.hull,
+              ...(evaAction.shipId === evaShipPose.id && {
+                pose: evaShipPose,
+              }),
+            },
+            hatch: stationAirlock?.at && {
+              id: stationAirlock.hatchId,
+              stationId: stationAirlock.stationId,
+              name: "Airlock",
+              label: stationAirlock.label,
+              refusal: stationAirlock.refusal,
+              x: stationAirlock.at[0],
+              y: stationAirlock.at[1],
+            },
+          }),
+          ...salvage,
+        ],
+        object: (id) => salvage.find((item) => item.id === id),
+        actor: { pose: "space", dead },
+        at: { x: evaView.localX, y: evaView.localY },
+      };
+    }
     const at = { x: actor.localX, y: actor.localY },
       sits = !!couch || !!constructionSeat,
       ground = [...c.db.visibleGroundItems.iter()].filter(
@@ -2737,6 +2739,10 @@ export default function App({
           ? "crouched"
           : "standing";
     let near: TipObject[], object: (id: string) => TipObject | undefined;
+    const deckSalvage = deckSalvageTips({
+      at,
+      piles: salvageOnDeck(c.db, actor.shipId, deckHere),
+    });
     if (spot && stationNow) {
       if (
         sits &&
@@ -2793,8 +2799,12 @@ export default function App({
           : []),
         ...tips.near,
         ...floor,
+        ...deckSalvage,
       ];
-      object = (id) => tips.object(id) ?? floor.find((item) => item.id === id);
+      object = (id) =>
+        tips.object(id) ??
+        floor.find((item) => item.id === id) ??
+        deckSalvage.find((item) => item.id === id);
     } else {
       if (couch && shipSeatPose(couch) === "lie") pose = "lying";
       const tips = shipTips({
@@ -2838,7 +2848,9 @@ export default function App({
           : [],
         details: detailsOf,
       });
-      ({ near, object } = tips);
+      near = [...tips.near, ...deckSalvage];
+      object = (id) =>
+        tips.object(id) ?? deckSalvage.find((item) => item.id === id);
     }
     // The seat itself may be out of sight or from an older ship.
     if (sits && !near.some(({ own }) => own))
@@ -4936,7 +4948,20 @@ export default function App({
               ...(evaBody ? beamForScene(evaShipPose, c.db) : []),
             ]
           : [],
-      salvagePiles: ready && c && actor?.connected ? pilesInSpace(c.db) : [],
+      salvagePiles:
+        ready && c && actor?.connected
+          ? [
+              ...pilesInSpace(c.db),
+              ...(!evaBody && actor.shipId
+                ? salvageOnDeck(c.db, actor.shipId, deckHere).map((p) => ({
+                    id: p.id,
+                    x: p.x,
+                    y: p.y,
+                    local: true,
+                  }))
+                : []),
+            ]
+          : [],
       evaBodies:
         ready && c && actor?.connected && evaShipPose
           ? evaBodiesForScene(

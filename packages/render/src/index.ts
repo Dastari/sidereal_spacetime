@@ -1335,16 +1335,37 @@ async function buildWorld(
   const impactFlash = createImpactFlash(scene, shipRoot);
   let lastImpactSequence: bigint | undefined;
   const spaceSight = createSight(scene);
+  function pickSalvage(event: PointerEvent) {
+    const items = salvagePiles.worldPositions();
+    if (!items.length) return undefined;
+    const rect = canvas.getBoundingClientRect();
+    const ray = scene.createPickingRay(
+      event.clientX - rect.left,
+      event.clientY - rect.top,
+      Matrix.Identity(),
+      camera,
+    );
+    const pick = spacePick(
+      ray.origin,
+      ray.direction,
+      (2 * Math.tan(camera.fov / 2)) / rect.height,
+      Infinity,
+    );
+    for (const item of items)
+      pick.offer("salvage:" + item.id, item.x, item.y, item.z, item.radius);
+    return pick.id;
+  }
   function pickExterior(event: PointerEvent, maxDistance?: number) {
     const own = prefabPicker?.pick(event, maxDistance);
+    if (own) return own;
+    if (state.eva && !focusedBodyId) return pickSalvage(event);
     if (
-      own ||
       state.interior ||
       state.eva ||
       focusedBodyId ||
       (event.button === 0 && state.pilotMounts?.length)
     )
-      return own;
+      return state.interior ? pickSalvage(event) : undefined;
     const rect = canvas.getBoundingClientRect();
     const ray = scene.createPickingRay(
       event.clientX - rect.left,
@@ -1395,10 +1416,11 @@ async function buildWorld(
   /** What has no meshes of its own to click on, on a ship or on a station. */
   const pickInside = () =>
     stationVessel
-      ? (event: PointerEvent) => stationInspector.pick(event)
+      ? (event: PointerEvent) =>
+          stationInspector.pick(event) ?? pickSalvage(event)
       : prefabPicker
         ? pickExterior
-        : undefined;
+        : (event: PointerEvent) => pickSalvage(event);
   let objects = createObjectPresentation(
     canvas,
     scene,
@@ -2953,7 +2975,10 @@ async function buildWorld(
       dt,
       frameStarted,
     );
-    salvagePiles.update(state.salvagePiles ?? [], displayed, dt);
+    salvagePiles.update(state.salvagePiles ?? [], displayed, dt, {
+      matrix: shipRoot.computeWorldMatrix(true),
+      floorY: avatar.position.y,
+    });
     if (
       mountEffects.update(
         state.mountEvents ?? [],

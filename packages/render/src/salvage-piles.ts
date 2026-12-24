@@ -12,15 +12,18 @@ import {
   slotOfMaterialName,
 } from "./prefab-ship/materials";
 
-/** What a lost ship leaves in space, in the world. */
+/** What a lost ship or fallen body leaves behind in the world. */
 export interface SalvagePileSceneState {
   id: string;
   x: number;
   y: number;
+  /** True when lying on a ship or station deck (ship-local metres); false/omitted in space. */
+  local?: boolean;
 }
 const MODEL = "/assets/ship-objects/salvage-r001/salvage-pile.glb";
 /** At the height of a body in a suit. */
 const HEIGHT_M = 0.9;
+const DECK_SCALE = 0.55;
 const MAX_PILES = 16;
 
 /** Every pile lies differently, and the same for everybody. */
@@ -33,7 +36,14 @@ function turnOf(id: string) {
 
 /** Six draws for all of them together, and nothing is loaded before there is one. */
 export function createSalvagePiles(scene: Scene, changed: () => void) {
-  const shown = new Map<string, { x: number; y: number; turn: number }>(),
+  const shown = new Map<
+      string,
+      { x: number; y: number; turn: number; local: boolean }
+    >(),
+    placed = new Map<
+      string,
+      { id: string; x: number; y: number; z: number; radius: number }
+    >(),
     buffer = new Float32Array(MAX_PILES * 16);
   let asset: AssetContainer | undefined,
     parts: { mesh: Mesh; world: Matrix; back: Matrix }[] = [],
@@ -65,7 +75,9 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
       piles: readonly SalvagePileSceneState[],
       origin: { x: number; y: number },
       dt: number,
+      deck?: { matrix: Matrix; floorY: number },
     ) {
+      placed.clear();
       if (!piles.length && !shown.size && !count) return;
       if (piles.length && !loading)
         void load().catch((error) =>
@@ -76,20 +88,42 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
         if (!near.some((pile) => pile.id === id)) shown.delete(id);
       // The server moves a pile in the beam a few times a second.
       const follow = 1 - Math.exp(-dt * 6);
-      for (const { id, x, y } of near) {
+      for (const { id, x, y, local = false } of near) {
         const at = shown.get(id);
-        if (!at) shown.set(id, { x, y, turn: turnOf(id) });
+        if (!at || at.local !== local)
+          shown.set(id, { x, y, turn: turnOf(id), local });
         else {
           at.x += (x - at.x) * follow;
           at.y += (y - at.y) * follow;
         }
       }
+      const places: Matrix[] = [];
+      for (const [id, { x, y, turn, local }] of shown) {
+        if (local && deck) {
+          const mat = Matrix.Scaling(DECK_SCALE, DECK_SCALE, DECK_SCALE)
+            .multiply(Matrix.RotationY(turn))
+            .multiply(Matrix.Translation(x, deck.floorY + 0.04, -y))
+            .multiply(deck.matrix);
+          places.push(mat);
+          placed.set(id, {
+            id,
+            x: mat.m[12]!,
+            y: mat.m[13]! + 0.35,
+            z: mat.m[14]!,
+            radius: 0.65,
+          });
+        } else if (!local) {
+          const wx = x - origin.x,
+            wz = origin.y - y;
+          places.push(
+            Matrix.RotationY(turn).multiply(
+              Matrix.Translation(wx, HEIGHT_M, wz),
+            ),
+          );
+          placed.set(id, { id, x: wx, y: HEIGHT_M, z: wz, radius: 1.15 });
+        }
+      }
       if (!parts.length) return;
-      const places = [...shown.values()].map(({ x, y, turn }) =>
-        Matrix.RotationY(turn).multiply(
-          Matrix.Translation(x - origin.x, HEIGHT_M, origin.y - y),
-        ),
-      );
       for (const { mesh, world, back } of parts) {
         // An instance comes before the mesh's own transform, a place after it.
         places.forEach((place, i) =>
@@ -117,6 +151,9 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
         count = places.length;
         changed();
       }
+    },
+    worldPositions() {
+      return [...placed.values()];
     },
     dispose() {
       disposed = true;
