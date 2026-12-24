@@ -501,7 +501,7 @@ export function createShipJumpDrive(scene: Scene, parent: TransformNode) {
       // The server tells the charge a few times a second.
       const step = state.charge - charge;
       charge =
-        state.phase === "charging" && step > 0 && step < 0.3
+        state.phase === "charging" && state.charge < 1 && step > 0 && step < 0.3
           ? charge + step * (1 - Math.exp(-6 * dt))
           : state.charge;
       // Whoever comes later finds it broken; whoever is there sees it break, once.
