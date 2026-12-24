@@ -155,7 +155,10 @@ function cargoOf(
       })),
       ...delivered,
     ],
-    serverSeconds: serverSeconds(rows.map(({ markMicros }) => markMicros)),
+    // Delivered crates bring their own time; without other crates there is no clock to read.
+    serverSeconds: rows.length
+      ? serverSeconds(rows.map(({ markMicros }) => markMicros))
+      : 0,
   };
 }
 
@@ -230,7 +233,7 @@ export function stationDockingScene(
         (row) => row.key + row.state + row.revision,
       ),
       ...hatches.map((row) => row.berthId + row.phase + row.revision),
-      ...deliveries.ships.map(({ berthId }) => berthId),
+      ...deliveries.ships.map(({ berthId, phase }) => berthId + phase),
     ].join("|"),
     stationId: host.stationId,
     plan,

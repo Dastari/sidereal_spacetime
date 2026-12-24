@@ -50,6 +50,8 @@ export const DELIVERY_SHIP = {
   wayInSeconds: 50,
   wayOutSeconds: 45,
   staySeconds: 240,
+  /** The berth takes hold of it this long before, and lets go this long after (s). */
+  clampSeconds: 6,
   /** The crates stand on the freight deck this long after the arrival. */
   cratesSeconds: 30 * 60,
   crate: "cargo-crate-medium",
@@ -142,7 +144,8 @@ export function deliveryCrates(
   plan: StationPlan,
   route: DeliveryRoute,
   berth: Pick<BerthFit, "berthId" | "pose" | "entryId"> | undefined,
-  massKg: number,
+  /** Mass of the goods for each shop: every shop gets crates of its own. */
+  loadsKg: readonly number[],
   /** Crates that stand on the landing zone, or are on their way to it. */
   there: readonly FloorCrate[],
 ): DeliveryCrates | undefined {
@@ -150,7 +153,7 @@ export function deliveryCrates(
     spec = cargoContainerSpec(sizeClass)!,
     atBay = berth && cargoBayAt(plan, berth.berthId),
     bay = atBay ?? plan.cargoBays?.[0];
-  if (!bay || massKg <= 0) return;
+  if (!bay || !loadsKg.some((kg) => kg > 0)) return;
   const entry =
     atBay &&
     hullOf(route)?.model.entries.find(({ id }) => id === berth!.entryId);
@@ -167,7 +170,7 @@ export function deliveryCrates(
     towards = door ?? ([(x0 + x1) / 2, y1] as const);
   const count = Math.min(
     DELIVERY_SHIP.mostCrates,
-    Math.ceil(massKg / spec.maxMassKg),
+    loadsKg.reduce((sum, kg) => sum + Math.ceil(kg / spec.maxMassKg), 0),
   );
   const crates = [...there],
     slots: DeliveryCrates["slots"] = [];
@@ -249,6 +252,14 @@ export function deliveryCratesAt(
     if (t < start) return [];
     return [t < start + seconds ? { slot, beam: t - start } : { slot }];
   });
+}
+
+/** How the berth holds it `t` seconds after its arrival, in the words of a player's berth. The last
+ * metres count, so that it is seen from the deck as it slides in and out. */
+export function deliveryShipPhase(t: number) {
+  const { clampSeconds, staySeconds } = DELIVERY_SHIP;
+  if (t < -clampSeconds || t > staySeconds + clampSeconds) return;
+  return t < 0 ? "clamping" : t <= staySeconds ? "docked" : "releasing";
 }
 
 /**

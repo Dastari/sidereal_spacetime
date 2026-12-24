@@ -70,16 +70,18 @@ function send(
     berthTraffic(db, stationId),
     (fit) => !obstructed(ctx, host, fit, "", deliveryShipRadiusM(route)),
   );
-  const massKg = parseCargo(delivery.goods).reduce(
-    (sum, [, definitionId, , count]) =>
-      sum + count * (inventoryDefinition(definitionId)?.massKg ?? 0),
-    0,
-  );
+  const loads = new Map<string, number>();
+  for (const [shopId, definitionId, , count] of parseCargo(delivery.goods))
+    loads.set(
+      shopId,
+      (loads.get(shopId) ?? 0) +
+        count * (inventoryDefinition(definitionId)?.massKg ?? 0),
+    );
   const crates = deliveryCrates(
     plan,
     route,
     berth,
-    massKg,
+    [...loads.values()],
     floorCrates(ctx, stationId, plan, stationDockDeck(plan)),
   );
   db.stationDeliveryShip.insert({

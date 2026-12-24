@@ -19,6 +19,7 @@ import {
   type DeliveryCrates,
   deliveryCratesAt,
   deliveryShipEngines,
+  deliveryShipPhase,
   deliveryShipPose,
 } from "@sidereal/sim/station-delivery-ship";
 import { motionInWorld } from "@sidereal/sim/station-docking";
@@ -199,8 +200,8 @@ export function deliveriesAtDock(db: Db, stationId: string) {
     if (row.stationId !== stationId) continue;
     const t = now - Number(row.arrivesMicros) / 1e6,
       { berthId, collarM, shiftM } = row;
-    if (berthId && deliveryShipPose(at.plan, berthId, row, t)?.thrust === 0)
-      ships.push({ berthId, phase: "docked", collarM, shiftM });
+    const phase = berthId && deliveryShipPhase(t);
+    if (phase) ships.push({ berthId, phase, collarM, shiftM });
     const load = cratesOf(row);
     if (!load) continue;
     deliveryCratesAt(at.plan, load, t).forEach(({ slot, beam }, i) =>

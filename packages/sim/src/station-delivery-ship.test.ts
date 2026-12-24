@@ -117,7 +117,7 @@ describe("the ship of a delivery", () => {
       { sizeClass: "cargo-crate-large", x: 36, y: 140, quarterTurns: 0 },
     ];
     const berth = deliveryBerth(plan, "parts", { taken: none, closed: none });
-    const crates = deliveryCrates(plan, "parts", berth, 9_600, there)!;
+    const crates = deliveryCrates(plan, "parts", berth, [9_600], there)!;
     expect(crates.slots).toHaveLength(8);
     const boxes = [...there, ...deliveryFloor(crates)].map(
       ({ x, y, sizeClass }) =>
@@ -144,7 +144,7 @@ describe("the ship of a delivery", () => {
       [],
     );
     // No berth free: the goods stand there all the same.
-    const without = deliveryCrates(plan, "supply", undefined, 1_300, [])!;
+    const without = deliveryCrates(plan, "supply", undefined, [30, 0, 5], [])!;
     expect(deliveryCratesAt(plan, without, 60)).toHaveLength(2);
   });
 });
