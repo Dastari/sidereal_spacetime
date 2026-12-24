@@ -51,6 +51,8 @@ PUBLISHED_RUNTIME = (
     # Guns and mounts of ships and stations (#761), and their machines (#858).
     "gun-kit/r002",
     "machine-kit/r001",
+    # Jump drives of large ships, quantum fuel tanks and the canister (#248).
+    "jump-drive/r001",
     "station/drones-r001",
     "station/kit-r001",
     "station/furnish-r005",

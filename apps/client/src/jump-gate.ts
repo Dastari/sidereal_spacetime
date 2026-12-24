@@ -12,6 +12,7 @@ import {
   JUMP_ENTRY_S,
   type JumpMoment,
 } from "@sidereal/render/environment/jump-look";
+import type { JumpDriveState } from "@sidereal/render/jump-drive";
 import type { JumpGateState } from "@sidereal/render/jump-gate";
 import { CREDITS } from "@sidereal/content/currencies";
 import { gateLook, type GateLook } from "@sidereal/content/jump-gates";
@@ -143,6 +144,24 @@ function driveJumpOf(
   };
 }
 
+/** What the drive in the ship itself shows: its charge, its light and the level of its tank. */
+export function driveStateOf(
+  drive: Drive,
+  now: number,
+): JumpDriveState | undefined {
+  if (!drive.installed || !drive.own) return;
+  const share = (a: number, b: number) =>
+    b > 0 ? Math.min(1, Math.max(0, a / b)) : 0;
+  return {
+    phase: drive.phase,
+    part: share(secondsIn(drive, now), lengthOf(drive)),
+    charge: share(drive.energyChargedMj, drive.energyRequiredMj),
+    fuel: share(drive.fuelL, drive.tankCapacityL),
+    tank: drive.tankSize === "medium" ? "medium" : "large",
+    damaged: drive.reasonCode === "drive_damaged",
+  };
+}
+
 function ownJumpDrive(db: Db) {
   const actor = activeCharacter(db);
   if (!actor?.connected) return;
@@ -219,9 +238,13 @@ function clientNearExclusion(
 }
 
 /** For the scene, every frame. */
-export function jumpGateScene(
-  db: Db,
-): { gates: readonly JumpGateState[]; jump?: JumpMoment } | undefined {
+export function jumpGateScene(db: Db):
+  | {
+      gates: readonly JumpGateState[];
+      jump?: JumpMoment;
+      drive?: JumpDriveState;
+    }
+  | undefined {
   const rows = [...(db.visibleTransitGates?.iter() ?? [])].filter(
     ({ look }) => look,
   );
@@ -263,12 +286,11 @@ export function jumpGateScene(
       shipId: gate.activeShipId,
     };
   });
-  if (!jump && aboard) {
-    const own = drives.find((d) => d.shipId === aboard);
-    if (own) jump = driveJumpOf(db, own, now);
-  }
-  if (!gates.length && !jump) return;
-  return { gates, jump };
+  const own = aboard && drives.find((d) => d.shipId === aboard);
+  if (own) jump ??= driveJumpOf(db, own, now);
+  const drive = own ? driveStateOf(own, now) : undefined;
+  if (!gates.length && !jump && !drive) return;
+  return { gates, jump, drive };
 }
 
 /** The gate the pilot's ship uses now, or the nearest one. */

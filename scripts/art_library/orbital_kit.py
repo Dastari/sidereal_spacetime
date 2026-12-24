@@ -525,8 +525,10 @@ def export(part, folder):
             for i, cells in enumerate(mount["cells"]):
                 radius = cells / 2 - 0.125
                 lo[i], hi[i] = max(-radius, lo[i]), min(radius, hi[i])
-            hi[2] = min(hi[2], 37 / 16)
-        source = dict(boundsMin=lo, boundsMax=hi, triangles=6001)
+            # The extra large jump drive stands under a raised roof.
+            if spec["id"] != "warp-drive.xl":
+                hi[2] = min(hi[2], 37 / 16)
+        source = dict(boundsMin=lo, boundsMax=hi, triangles=16000 if spec["kind"] == "warp-drive" else 6001)
     if part.name.startswith("thermal."):
         x = 0.375 if part.name.endswith(".sm") else 0.875
         source = dict(boundsMin=[-x, -0.375, 0], boundsMax=[x, 0.375, 1.5], triangles=6001)

@@ -26784,6 +26784,33 @@
           "bytes": 4684
         }
       ]
+    },
+    {
+      "path": "assets/ci/jump-drive-r001-lfs.tar.xz",
+      "bytes": 150572,
+      "sha256": "54a095ca29077e1e6cf04a54e59ea3ff8f54aa7fdb875a8198e07a3dcb72650f",
+      "objects": [
+        {
+          "sha256": "3b025da05d2f7403da408905fd8928351620395560167586d14f022061f8d04b",
+          "bytes": 176820
+        },
+        {
+          "sha256": "3f6547c88add47b44c1d4564f96420cd742eaace07c86999d6094c5f108b47e3",
+          "bytes": 59728
+        },
+        {
+          "sha256": "4b390f630d2057b0fd2d5a5b3fe01709cac24f5109b80cb9d16379d64cc6f353",
+          "bytes": 2241432
+        },
+        {
+          "sha256": "b15a48f22b0bd3d04d9b17849bc0f04e73e3d1a203e1a4edfef26dbb7d35a6b1",
+          "bytes": 93600
+        },
+        {
+          "sha256": "fb7b9ea2f4fc20813edccd57ea46d1710803fd6b957a88e0d9b4ef57a1054747",
+          "bytes": 1449540
+        }
+      ]
     }
   ]
 }

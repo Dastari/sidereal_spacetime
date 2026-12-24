@@ -36159,6 +36159,88 @@
     ]
   },
   {
+    "id": "jump-drive/r001/jump-drive.lg",
+    "name": "Jump drive lg",
+    "group": "Ship systems",
+    "category": "Jump drives",
+    "path": "/assets/jump-drive/r001/jump-drive.lg.glb",
+    "triangles": 12476,
+    "materials": [
+      "accent",
+      "blue",
+      "dark",
+      "hazard",
+      "metal",
+      "orange",
+      "primary",
+      "quantum",
+      "secondary",
+      "spark",
+      "stream",
+      "trim"
+    ]
+  },
+  {
+    "id": "jump-drive/r001/jump-drive.xl",
+    "name": "Jump drive xl",
+    "group": "Ship systems",
+    "category": "Jump drives",
+    "path": "/assets/jump-drive/r001/jump-drive.xl.glb",
+    "triangles": 17356,
+    "materials": [
+      "accent",
+      "blue",
+      "dark",
+      "hazard",
+      "metal",
+      "orange",
+      "primary",
+      "quantum",
+      "secondary",
+      "spark",
+      "stream",
+      "trim"
+    ]
+  },
+  {
+    "id": "jump-drive/r001/quantum-tank.large",
+    "name": "Quantum tank large",
+    "group": "Ship systems",
+    "category": "Quantum fuel tanks",
+    "path": "/assets/jump-drive/r001/quantum-tank.large.glb",
+    "triangles": 3168,
+    "materials": [
+      "accent",
+      "dark",
+      "hazard",
+      "metal",
+      "primary",
+      "quantum",
+      "secondary",
+      "stream",
+      "trim"
+    ]
+  },
+  {
+    "id": "jump-drive/r001/quantum-tank.medium",
+    "name": "Quantum tank medium",
+    "group": "Ship systems",
+    "category": "Quantum fuel tanks",
+    "path": "/assets/jump-drive/r001/quantum-tank.medium.glb",
+    "triangles": 1512,
+    "materials": [
+      "accent",
+      "dark",
+      "hazard",
+      "metal",
+      "primary",
+      "quantum",
+      "secondary",
+      "stream",
+      "trim"
+    ]
+  },
+  {
     "id": "planets/ice-r015/form-0",
     "name": "Form 0",
     "group": "Environment",

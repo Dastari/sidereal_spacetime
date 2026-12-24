@@ -109,11 +109,13 @@ def port(part, slot, x, y, r=0.1):
     drum(part, slot, (x, y, 0.15), 0.05, r * 1.5, 2, 8)
 
 
+# The large one ends below the 2.31 m of every machine: the chamber lies in the bed. The extra large one is
+# 2.9 m high and needs a raised roof over its bay; no ship of that size exists yet.
 # Half width and length, height of the axis, outside of the yokes, chamber, half length of the chamber, rings,
 # capacitors on each side and petals on each end bell.
 DRIVES = {
-    "lg": dict(w=1.375, d=1.875, z=1.52, r=0.98, core=0.835, half=1.2, rings=3, banks=3),
-    "xl": dict(w=1.875, d=2.375, z=1.83, r=1.27, core=1.115, half=1.66, rings=5, banks=5),
+    "lg": dict(w=1.375, d=1.875, z=1.255, r=0.98, core=0.835, half=1.2, rings=3, banks=3),
+    "xl": dict(w=1.875, d=2.375, z=1.54, r=1.27, core=1.115, half=1.66, rings=5, banks=5),
 }
 
 
@@ -188,7 +190,7 @@ def drive(size):
             on_side(base, "metal", e, z, r - 0.02, y, 0.36, 0.1, 0.09)
     # Capacitors stand along both sides. Their light columns fill with the charge.
     n, run = s["banks"], 2 * (half + 0.15)
-    depth = w - 0.74 * r - 0.03
+    depth = w - 0.8 * r - 0.03
     for e in (-1, 1):
         x = e * (w - 0.04 - depth / 2)
         for i in range(n):
@@ -530,4 +532,5 @@ def main():
     save(out, "quantum-canister", canister(), {})
 
 
-main()
+if __name__ == "__main__":
+    main()

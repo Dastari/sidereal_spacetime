@@ -1,7 +1,7 @@
 {
   "surfaceSha256": "32d9869bb179010ac11c33e4e0cbd2813ce07ab87d30abd70d564394a6d6f9bb",
-  "bytes": 12092197,
-  "sha256": "14f467d55b1b7bd5f29449dfb589ac385cba5aefe6fb68dd7a7c2241baf43a4b",
+  "bytes": 12283085,
+  "sha256": "b90df9aad923405c731a255b2fb9e9fccfb296d2241db82cafc249a1a59f2a2b",
   "pieces": [
     {
       "id": "hull.straight.a",
@@ -1313,15 +1313,15 @@
     },
     {
       "id": "drive.warp-drive.lg",
-      "sha256": "9557099a56e1aa9c617bfab1b647a14026e12d10d18f6f3d576755fba93bcfea",
-      "triangles": 4784,
-      "bytes": 315840
+      "sha256": "15221d9e44439452afa32a86549e2672e4e2bf70346cf5e6a0320ddb8d2966a4",
+      "triangles": 11084,
+      "bytes": 723368
     },
     {
       "id": "drive.warp-drive.xl",
-      "sha256": "96aeed3792024d69dd1de4cee5c65e2e57394809b498a24c76efe42e0f639bb8",
-      "triangles": 4712,
-      "bytes": 313872
+      "sha256": "ea8bdb8fecb019610ec906f16455c91cdcf2ada064710e6c32af289b4ffaaca7",
+      "triangles": 15388,
+      "bytes": 998032
     },
     {
       "id": "module.battery.sm",

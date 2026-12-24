@@ -31,7 +31,7 @@ it.skipIf(pack.toString("ascii", 0, 7) === "version")(
       expect(piece, id).toBeDefined();
       hashes.add(piece.sha256);
       expect(piece.triangles, id).toBeLessThanOrEqual(
-        kind === "reactor" ? 16000 : 6000,
+        ["reactor", "warp-drive"].includes(kind) ? 16000 : 6000,
       );
       const buf = Buffer.from(piece.bytes);
       const gltf = JSON.parse(
@@ -49,7 +49,8 @@ it.skipIf(pack.toString("ascii", 0, 7) === "version")(
         high = [max(0), -min(2), max(1)];
       const [a, b] = mount.envelopeM.map((v) => v.slice());
       if (mount.frame === "interior" && kind !== "hatch") {
-        b[2] = Math.min(b[2], 37 / 16);
+        // The extra large jump drive stands under a raised roof.
+        if (id !== "warp-drive.xl") b[2] = Math.min(b[2], 37 / 16);
         mount.cells.forEach((c, i) => {
           a[i] = Math.max(a[i], -c / 2 + 0.125);
           b[i] = Math.min(b[i], c / 2 - 0.125);
