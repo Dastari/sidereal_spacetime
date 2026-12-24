@@ -53,7 +53,7 @@ describe("station shops", () => {
     const places = STATION_SHOPS.map((s) =>
       "room" in s.place ? s.place.room : s.place.fixture,
     );
-    expect(new Set(places).size).toBe(26);
+    expect(new Set(places).size).toBe(24);
     expect(places).toEqual(expect.arrayContaining(kiosks.map((k) => k.id)));
     for (const shop of STATION_SHOPS)
       expect(shopLayout(KEYSTONE, shop), shop.id).toBeDefined();

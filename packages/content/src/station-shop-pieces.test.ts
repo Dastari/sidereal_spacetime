@@ -128,6 +128,21 @@ describe("goods on the furniture of a station", () => {
     const hall = shopLayout(KEYSTONE, stationShop("ship-hall")!)!;
     expect(hall.displays).toHaveLength(13);
     expect(hall.displays.every((d) => d.floor)).toBe(true);
+    // The camera looks north: a hanging sign just south of a part would hide it.
+    const signs = KEYSTONE_PLAN.fixtures.filter(
+      (f) =>
+        f.kind === "sign-hanging" && f.room === "hall" && f.rotationDeg === 0,
+    );
+    expect(signs.length).toBeGreaterThan(0);
+    for (const { definitionId, at, box } of hall.displays)
+      for (const sign of signs) {
+        const behind = at[1] - sign.at[1],
+          aside = Math.abs(at[0] - sign.at[0]) - box[0] / 2;
+        expect(
+          behind < 0 || behind > 8 || aside > 4.4,
+          `${definitionId} behind ${sign.id}`,
+        ).toBe(true);
+      }
   });
   it("lets a customer reach a part from in front of it, not its neighbours", () => {
     const { displays } = shopLayout(KEYSTONE, stationShop("power")!)!;
