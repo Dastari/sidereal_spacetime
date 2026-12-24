@@ -13,7 +13,7 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
-import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Quaternion } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import {
@@ -36,6 +36,7 @@ import { studyMaterials } from "../crew/crew-study-materials";
 import { groundItemMeshUrl } from "../ground-items";
 import { fleetModel } from "../prefab-ship/fleet-components";
 import { shownPart } from "../prefab-ship/part-looks";
+import { createInsetNativeBatches } from "../inset-native-batches";
 import { stationFurnitureIsNear } from "../station/furniture";
 import { bake, dress, type Finishes, type GoodsBox, type Model } from "./bake";
 import { soldOutSign } from "./sold-out";
@@ -306,6 +307,7 @@ export function createShopGoods(scene: Scene) {
       figure.scaling.setAll(FIGURE_SCALE);
       drawn.set(display.id, { count: 1, node: figure });
       figure.setEnabled(stands());
+      scheduleRebatch();
     }
     async function place(display: ShopDisplay) {
       const d = inventoryDefinition(display.definitionId);
@@ -360,6 +362,7 @@ export function createShopGoods(scene: Scene) {
         }
       node.setEnabled(near.has(display.id));
       drawn.set(display.id, { count: spots.length, node });
+      scheduleRebatch();
     }
     let keeper: TransformNode | undefined;
     async function staff(piece: ShopPiece, shop: StationShop) {
@@ -371,6 +374,33 @@ export function createShopGoods(scene: Scene) {
       keeper = person;
     }
     let work: Promise<unknown> = Promise.resolve();
+    let batch: ReturnType<typeof createInsetNativeBatches> | undefined;
+    let rebatchTimer: ReturnType<typeof setTimeout> | undefined;
+    function rebatch() {
+      if (rebatchTimer !== undefined) {
+        clearTimeout(rebatchTimer);
+        rebatchTimer = undefined;
+      }
+      if (gone || root.isDisposed()) return;
+      batch?.dispose();
+      batch = undefined;
+      const sources: AbstractMesh[] = [];
+      for (const { piece, node } of groups.values()) {
+        if (piece.kind === "keeper" || node.isDisposed()) continue;
+        for (const mesh of node.getChildMeshes(false))
+          if (!mesh.isDisposed()) sources.push(mesh);
+      }
+      if (sources.length < 2) return;
+      batch = createInsetNativeBatches(scene, root, sources, {
+        allowUnidentified: true,
+        namePrefix: `shop-batch:${layout.rooms[0]}`,
+        manualUpdate: true,
+      });
+    }
+    function scheduleRebatch() {
+      if (gone || rebatchTimer !== undefined) return;
+      rebatchTimer = setTimeout(rebatch, 120);
+    }
     const staffed = Promise.all(
       layout.pieces.flatMap((p) =>
         options.keeper && p.kind === "keeper" ? staff(p, options.keeper) : [],
@@ -387,6 +417,7 @@ export function createShopGoods(scene: Scene) {
        * close by, only the nearest through a doorway or window. */
       look([x, y]: StationPoint, own: boolean) {
         const come: { display: ShopDisplay; distance: number }[] = [];
+        let toggled = false;
         for (const display of layout.displays) {
           const distance = Math.hypot(display.at[0] - x, display.at[1] - y),
             was = near.has(display.id),
@@ -400,20 +431,22 @@ export function createShopGoods(scene: Scene) {
           else near.delete(display.id);
           const now = drawn.get(display.id);
           // An empty place has nothing in it, or its sign; only a figure hides.
-          if (now)
+          if (now) {
             now.node.setEnabled(
               is &&
                 (display.hold !== "worn" ||
                   left.get(display.definitionId) !== 0),
             );
-          else if (is) come.push({ display, distance });
+            toggled = true;
+          } else if (is) come.push({ display, distance });
         }
+        if (toggled) batch?.update();
         if (!come.length) return;
         come.sort((a, b) => a.distance - b.distance);
         work = Promise.all([
           work,
           ...come.map(({ display }) => place(display)),
-        ]);
+        ]).then(rebatch);
       },
       /** Units left by definition; whatever is not named is a full shelf. */
       stock(units: ReadonlyMap<string, number>) {
@@ -423,11 +456,12 @@ export function createShopGoods(scene: Scene) {
         left.clear();
         for (const [id, n] of units) left.set(id, n);
         if (changed.length)
-          work = work.then(() => Promise.all(changed.map(place)));
+          work = work.then(() => Promise.all(changed.map(place))).then(rebatch);
       },
       /** A wall was cut or rose again; `normal` points into the shop, in the
        * wing's frame. What stands along it follows. */
       setWallLow(normal: readonly [number, number], low: boolean) {
+        let toggled = false;
         for (const { piece, node } of groups.values()) {
           // Furniture of the plan stays when its wall is cut; so do its goods.
           if (
@@ -438,11 +472,21 @@ export function createShopGoods(scene: Scene) {
           const turn = (piece.rotationDeg * Math.PI) / 180;
           const facing =
             normal[0] * Math.sin(turn) - normal[1] * Math.cos(turn);
-          if (facing > 0.99) node.setEnabled(!low);
+          if (facing > 0.99) {
+            node.setEnabled(!low);
+            toggled = true;
+          }
         }
+        if (toggled) batch?.update();
       },
       dispose() {
         gone = true;
+        if (rebatchTimer !== undefined) {
+          clearTimeout(rebatchTimer);
+          rebatchTimer = undefined;
+        }
+        batch?.dispose();
+        batch = undefined;
         root.dispose();
       },
     };

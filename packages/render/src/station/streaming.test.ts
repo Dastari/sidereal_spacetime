@@ -344,7 +344,8 @@ it("gets the rooms at a berth ready out of view, a little in each frame", () => 
   });
   while (!ahead.step(at, camera, 0.1) && steps < 800) steps++;
   expect(steps).toBeLessThan(800);
-  expect(asked.size).toBeGreaterThan(20);
+  // Per-room batching merges static solid parts, so far fewer meshes need warm-up.
+  expect(asked.size).toBeGreaterThanOrEqual(view.rooms.visible.size * 2);
   expect(looks.length).toBeGreaterThan(1);
   expect(looks.every((dt) => dt === Infinity)).toBe(true);
   expect([...view.rooms.visible]).toContain("wharf");
