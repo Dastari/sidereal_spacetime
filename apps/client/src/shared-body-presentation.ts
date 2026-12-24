@@ -30,6 +30,7 @@ export function sharedBodyPresentation(
   const out: {
     id: string;
     key: string;
+    name?: string;
     kind: string;
     appearance: string;
     radius: number;
@@ -48,11 +49,13 @@ export function sharedBodyPresentation(
       ? store.sampleBody(description.bodyId, nowMs)
       : motionById?.get(description.bodyId);
     if (!motion || motion.systemId !== admission.systemId) continue;
+    const liveName = description.name?.trim();
     out.push({
       id: description.bodyId,
       key:
         names.get(description.bodyId) ??
         `${description.kind}-${description.bodyId.slice(0, 8)}`,
+      ...(liveName ? { name: liveName } : {}),
       kind: description.kind,
       ...scenicBody({ id: description.bodyId, ...description }),
       radius: description.radius,
@@ -68,10 +71,27 @@ export function sharedBodyPresentation(
   }
   return out;
 }
+/** Live server name when set (#1066), falling back to the authored table or key. */
+export function bodyDisplayName(body: {
+  id: string;
+  key: string;
+  name?: string;
+}) {
+  const live = body.name?.trim();
+  if (live) return live;
+  return (
+    displayNames.get(body.id) ??
+    body.key
+      .split("-")
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(" ")
+  );
+}
 export function bodyDestinations(
   bodies: readonly {
     id: string;
     key: string;
+    name?: string;
     kind: string;
     appearance?: string;
     x: number;
@@ -79,18 +99,16 @@ export function bodyDestinations(
   }[],
 ) {
   return bodies
-    .filter((body) => body.kind === "planet" || body.kind === "star")
-    .map(({ id, key, kind, appearance, x, y }) => ({
-      ...(appearance ? { appearance } : {}),
-      id,
-      kind,
-      x,
-      y,
-      name:
-        displayNames.get(id) ??
-        key
-          .split("-")
-          .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-          .join(" "),
+    .filter(
+      (body) =>
+        body.kind === "planet" || body.kind === "star" || body.kind === "moon",
+    )
+    .map((body) => ({
+      ...(body.appearance ? { appearance: body.appearance } : {}),
+      id: body.id,
+      kind: body.kind,
+      x: body.x,
+      y: body.y,
+      name: bodyDisplayName(body),
     }));
 }

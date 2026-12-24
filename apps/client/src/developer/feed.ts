@@ -81,6 +81,7 @@ export function createDeveloperFeed(
             );
             store.upsert("bodyDescription", {
               bodyId: b.id,
+              name: b.name,
               ...{ kind, appearance, seed, radius, height },
             });
           }

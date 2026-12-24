@@ -196,6 +196,7 @@ function descriptor(
     height: body.height,
     massKg: body.massKg,
     charted: body.kind !== "asteroid",
+    name: "",
   };
 }
 /** Trusted pinned seed only. No account, caller coordinates, random or latest-art lookup.
@@ -231,7 +232,8 @@ export function ensureCanonicalSystem(db: SharedWorldDatabase): SystemRow {
     if (existing) {
       if (
         !prior ||
-        snapshot(prior) !== snapshot(descriptor(body)) ||
+        snapshot({ ...prior, name: prior.name ?? "" }) !==
+          snapshot(descriptor(body)) ||
         !motion ||
         motion.systemId !== expected.id
       )

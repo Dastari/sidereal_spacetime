@@ -80,7 +80,7 @@ function liveBodies(ctx: Rows, systemId: string): MapBody[] {
         appearance: b.appearance,
         seed: b.seed,
         id: b.id,
-        name: mapBodyName(b.id, b.authoredKey),
+        name: b.name || mapBodyName(b.id, b.authoredKey),
         kind: b.kind,
         radius: b.radius,
         x: m.x,
@@ -361,6 +361,7 @@ export function putSystemMap(
       db.worldDrift.id.delete(b.id);
       db.systemBody.id.update({
         ...row,
+        name: b.name,
         height: b.height,
         radius: b.radius,
         appearance: b.appearance ?? row.appearance,
@@ -376,6 +377,7 @@ export function putSystemMap(
       ...{ id: b.id, systemId: doc.id, kind: b.kind },
       charted: kept?.body.charted ?? true,
       authoredKey: kept?.body.authoredKey ?? b.name,
+      name: b.name,
       ...{ appearance: b.appearance, seed: b.seed ?? 1 },
       ...{ radius: b.radius, height: b.height },
       massKg: kept?.body.massKg ?? 0,
