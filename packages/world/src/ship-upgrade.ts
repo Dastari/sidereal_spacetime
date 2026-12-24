@@ -31,10 +31,20 @@ import {
 import type world from "./index";
 import { LINE_ABOARD } from "./factory-floor-space";
 import {
+  prefabOrigin,
   readShipPrefab,
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
+import {
+  cargoContainerCollision,
+  effectiveDeckClearHeightM,
+  projectCargoFootprintToShipLocal,
+  validateCargoDeckPlacement,
+  validateCargoGridPlacement,
+  verticallyDisjointCargoObstacleIds,
+  type DeckCargoGridBounds,
+} from "@sidereal/sim/cargo-containers";
 
 import { BASTION_REPAIR_FIT, prefabById } from "@sidereal/content/prefabs";
 import { isWayfarerGameplay } from "@sidereal/content/wayfarer-authored-gameplay";
@@ -106,12 +116,16 @@ import {
   REGISTERED_PREFAB_PINS,
   type PinnedPrefabShip,
 } from "./prefab-ship-pins";
-import { constructionCollision } from "./construction-doors";
+import {
+  constructionCollision,
+  constructionProtectedOpenings,
+} from "./construction-doors";
+import { resolveShipLocalCargoPlacement } from "./cargo-containers";
 import { qualifyCargoAccessPoint } from "./scoped-inventory";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { WIPED_SHIP_TABLES } from "./ship-wipe";
 import { shipBuildId } from "./ship-feature-qualification";
-import { settleShip } from "./ship-running";
+import { dropCompactShown, settleShip } from "./ship-running";
 import { settleShipMotion, shipMotionOf } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -200,7 +214,6 @@ export const UPGRADE_REFUSED_SHIP_TABLES = [
   ["constructionCargoAssembly", "instanceId"],
   ["constructionCargoGrid", "instanceId"],
   ["constructionCargoPlacement", "instanceId"],
-  ["shipCargoContainer", "shipId"],
   ["shipBuildQueue", "shipId"],
   ["factoryLoad", "shipId"],
   ["constructionAtmosphere", "id"],
@@ -226,9 +239,10 @@ export const UPGRADE_KEPT_SHIP_TABLES = [
   "factoryBuild",
 ] as const satisfies readonly (keyof Db)[];
 
-/** Cold instance customization is retained only after target geometry qualification. */
+/** Cold instance customization and placed cargo are retained only after target geometry qualification. */
 export const UPGRADE_QUALIFIED_SHIP_TABLES = [
   "shipFurnishingState",
+  "shipCargoContainer",
 ] as const satisfies readonly (keyof Db)[];
 
 /**
@@ -762,8 +776,26 @@ export function planPrefabUpgrade(ctx: Context, args: UpgradePrefabShipArgs) {
     deckId: deck.id,
   };
   const z = deck.elevation + PREFAB_STANDING_OFFSET_M;
+  const targetOriginM = prefabOrigin(targetPrefab);
+  const targetClearHeightM = effectiveDeckClearHeightM(deck.ceiling, true);
+  const targetBounds = targetCargoGridBounds(targetPrefab, deck.elevation);
+  const targetProtectedOpenings = constructionProtectedOpenings(
+    { id: S, documentJson: template.snapshot.canonical },
+    PREFAB_DECK_ID,
+  );
+  const allPlacedCargo = [...ctx.db.shipCargoContainer.by_ship.filter(S)].sort(
+    (a, b) => a.baseZM - b.baseZM || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+  );
+  const placedCargoOnDeck = allPlacedCargo.filter((c) => c.deckId === deck.id);
+  const effectiveFrame = placedCargoOnDeck.length
+    ? cargoContainerCollision(frame, placedCargoOnDeck, targetOriginM)
+    : frame;
   const standable = (p: Point) =>
-    canOccupyDeck(frame, { shipId: S, deckId: deck.id, position: p }, 0.3);
+    canOccupyDeck(
+      effectiveFrame,
+      { shipId: S, deckId: deck.id, position: p },
+      0.3,
+    );
   const spawns = prefabConstructionSpawnPreference({
     prefab: { document: targetPrefab, catalog: target.catalogRevision },
   });
@@ -787,6 +819,168 @@ export function planPrefabUpgrade(ctx: Context, args: UpgradePrefabShipArgs) {
     ).map((s) => [s.key, s]),
   );
 
+  // Qualify placed cargo containers (crates, stacks, lockers, tanks) bottom-up on target geometry (#432).
+  const placedCargo: {
+    containerId: string;
+    sizeClass: string;
+    label: string;
+    x: number;
+    y: number;
+    baseZM: number;
+    quarterTurns: number;
+    supportingIds: string[];
+    fromCentreM: Point;
+    toCentreM: Point;
+    fromAccessM: [number, number, number];
+    toAccessM: [number, number, number];
+    hasSlotPolicy: boolean;
+    nestedContainerIds: string[];
+    itemIds: string[];
+  }[] = [];
+  if (allPlacedCargo.length) {
+    const validatedCargo: typeof placedCargoOnDeck = [];
+    for (const cargo of allPlacedCargo) {
+      if (cargo.deckId !== deck.id) {
+        refuse(
+          `placed cargo ${cargo.label} (${cargo.id}) is on unknown deck ${cargo.deckId}`,
+        );
+        continue;
+      }
+      const container = ctx.db.inventoryContainer.id.find(cargo.id);
+      const scope = ctx.db.inventoryContainerScope.containerId.find(cargo.id);
+      const expectedPlacedId = `cargo:${cargo.id}`;
+      if (
+        !container ||
+        container.shipId !== S ||
+        !scope ||
+        scope.rootKind !== "instance" ||
+        scope.instanceId !== S ||
+        scope.deckId !== deck.id ||
+        scope.placedObjectId !== expectedPlacedId ||
+        scope.rootContainerId !== cargo.id ||
+        scope.lifecycle !== "active"
+      ) {
+        refuse(
+          `placed cargo ${cargo.label} (${cargo.id}) inventory container or scope is incomplete`,
+        );
+        continue;
+      }
+      const slotPolicy = ctx.db.inventoryContainerSlotPolicy?.containerId.find(
+        cargo.id,
+      );
+      if (slotPolicy && slotPolicy.instanceId !== S) {
+        refuse(
+          `placed cargo ${cargo.label} (${cargo.id}) slot policy belongs to another ship`,
+        );
+        continue;
+      }
+      const gridCheck = validateCargoGridPlacement({
+        containerId: cargo.id,
+        deckId: deck.id,
+        sizeClass: cargo.sizeClass,
+        x: cargo.x,
+        y: cargo.y,
+        quarterTurns: cargo.quarterTurns,
+        bounds: targetBounds,
+        existing: validatedCargo,
+        deckClearHeightM: targetClearHeightM,
+      });
+      if (!gridCheck.ok) {
+        refuse(
+          `placed cargo ${cargo.label} (${cargo.id}): ${gridCheck.message}`,
+        );
+        continue;
+      }
+      if (Math.abs(gridCheck.baseZM - cargo.baseZM) > 1e-6) {
+        refuse(
+          `placed cargo ${cargo.label} (${cargo.id}): support stack is not preserved on target layout`,
+        );
+        continue;
+      }
+      const projected = projectCargoFootprintToShipLocal({
+        x: cargo.x,
+        y: cargo.y,
+        width: gridCheck.footprint.width,
+        height: gridCheck.footprint.height,
+        quarterTurns: cargo.quarterTurns,
+        prefabOriginM: targetOriginM,
+      });
+      const ignoreObstacleIds = verticallyDisjointCargoObstacleIds({
+        containerId: cargo.id,
+        deckId: deck.id,
+        baseZM: cargo.baseZM,
+        heightM: gridCheck.spec.heightM,
+        existing: placedCargoOnDeck,
+      });
+      const deckCheck = validateCargoDeckPlacement({
+        containerId: cargo.id,
+        ignoreObstacleIds,
+        cellPolygonM: projected.cellPolygonM,
+        polygonM: projected.polygonM,
+        approachesM: projected.approachesM,
+        frame: effectiveFrame,
+        supportHeightM: z,
+        crewPositionsM: [spawn],
+        protectedSegments: targetProtectedOpenings,
+      });
+      if (!deckCheck.ok) {
+        refuse(
+          `placed cargo ${cargo.label} (${cargo.id}): ${deckCheck.message}`,
+        );
+        continue;
+      }
+      validatedCargo.push(cargo);
+      const nested = rowsWhere(
+        ctx.db,
+        "inventoryContainerScope",
+        (r) => r.rootContainerId === cargo.id,
+      );
+      const nestedIds = nested
+        .map((r) => r.containerId as string)
+        .filter((id) => id !== cargo.id)
+        .sort();
+      const itemIds = [
+        ...ctx.db.inventoryItemMembership.by_root.filter(cargo.id),
+      ]
+        .map((m) => m.itemId)
+        .sort();
+      placedCargo.push({
+        containerId: cargo.id,
+        sizeClass: cargo.sizeClass,
+        label: cargo.label,
+        x: cargo.x,
+        y: cargo.y,
+        baseZM: cargo.baseZM,
+        quarterTurns: cargo.quarterTurns,
+        supportingIds: [...gridCheck.supportingIds].sort(),
+        fromCentreM: [container.localX, container.localY],
+        toCentreM: [projected.centreM[0], projected.centreM[1]],
+        fromAccessM: [scope.accessX, scope.accessY, scope.accessZ],
+        toAccessM: [
+          deckCheck.accessPointM[0],
+          deckCheck.accessPointM[1],
+          deckCheck.accessPointM[2],
+        ],
+        hasSlotPolicy: Boolean(slotPolicy),
+        nestedContainerIds: nestedIds,
+        itemIds,
+      });
+    }
+    const targetPilot = prefabFlightModel(targetPrefab, targetCatalog).station;
+    if (targetPilot) {
+      const pilotPose = prefabPilotPose(targetPilot);
+      if (
+        !canApproachPilot(
+          effectiveFrame,
+          pilotPose.position[0],
+          pilotPose.position[1],
+          pilotPose,
+        )
+      )
+        refuse("placed cargo obstructs the target pilot seat/approach sweep");
+    }
+  }
+
   let furnishingApproaches: Map<string, Point> | undefined;
   if (furnishingRow && !refusals.length) {
     try {
@@ -794,7 +988,7 @@ export function planPrefabUpgrade(ctx: Context, args: UpgradePrefabShipArgs) {
         targetPrefab,
         targetCatalog,
         furnishings.overrides,
-        frame,
+        effectiveFrame,
         spawn,
       );
     } catch (error) {
@@ -868,6 +1062,10 @@ export function planPrefabUpgrade(ctx: Context, args: UpgradePrefabShipArgs) {
     });
   }
   const nestedOfBound = new Set(sockets.flatMap((s) => s.nestedContainerIds));
+  const placedCargoRoots = new Set(placedCargo.map((c) => c.containerId));
+  const nestedOfPlacedCargo = new Set(
+    placedCargo.flatMap((c) => c.nestedContainerIds),
+  );
   const groundDrops: {
     containerId: string;
     itemIds: string[];
@@ -879,7 +1077,13 @@ export function planPrefabUpgrade(ctx: Context, args: UpgradePrefabShipArgs) {
     (c) => c.shipId === S,
   );
   for (const c of shipContainers) {
-    if (boundRoots.has(c.id) || nestedOfBound.has(c.id)) continue;
+    if (
+      boundRoots.has(c.id) ||
+      nestedOfBound.has(c.id) ||
+      placedCargoRoots.has(c.id) ||
+      nestedOfPlacedCargo.has(c.id)
+    )
+      continue;
     const scope = ctx.db.inventoryContainerScope.containerId.find(c.id);
     if (scope?.rootKind === "instance") {
       refuse(`container ${c.id} is bound to an unknown ship object`);
@@ -979,6 +1183,7 @@ export function planPrefabUpgrade(ctx: Context, args: UpgradePrefabShipArgs) {
         preservedUnchanged: !furnishings.changed,
       },
       sockets,
+      placedCargo,
       groundDrops,
       inventoryBefore: shipInventory(ctx, S),
       rebuiltRows: rebuilt,
@@ -1046,6 +1251,7 @@ export function upgradePrefabShip(ctx: Context, args: UpgradePrefabShipArgs) {
       "target",
       "spawnM",
       "sockets",
+      "placedCargo",
       "groundDrops",
       "inventoryBefore",
     ] as const)
@@ -1072,6 +1278,7 @@ export function upgradePrefabShip(ctx: Context, args: UpgradePrefabShipArgs) {
 
   // The kept tanks and batteries get their contents back before the small rows go.
   settleShip(ctx.db, S);
+  dropCompactShown(ctx.db, S);
   settleShipMotion(ctx.db, S);
   // 1. Archive and delete the rebuilt ship rows (containers, items and bindings stay).
   for (const [table, column] of UPGRADE_REBUILT_SHIP_TABLES)
@@ -1237,6 +1444,104 @@ export function upgradePrefabShip(ctx: Context, args: UpgradePrefabShipArgs) {
       });
     }
   }
+  const placedCargoOnDeckAfter = plan.summary.placedCargo.length
+    ? [...ctx.db.shipCargoContainer.by_ship.filter(S)].filter(
+        (c) => c.deckId === deck.id,
+      )
+    : [];
+  for (const pc of plan.summary.placedCargo) {
+    const cargoRow = ctx.db.shipCargoContainer.id.find(pc.containerId);
+    if (
+      !cargoRow ||
+      cargoRow.shipId !== S ||
+      cargoRow.deckId !== deck.id ||
+      cargoRow.sizeClass !== pc.sizeClass ||
+      cargoRow.x !== pc.x ||
+      cargoRow.y !== pc.y ||
+      cargoRow.baseZM !== pc.baseZM ||
+      cargoRow.quarterTurns !== pc.quarterTurns
+    )
+      fail(`placed cargo ${pc.containerId} changed during upgrade`);
+    const gridSpec = validateCargoGridPlacement({
+      containerId: cargoRow.id,
+      deckId: deck.id,
+      sizeClass: cargoRow.sizeClass,
+      x: cargoRow.x,
+      y: cargoRow.y,
+      quarterTurns: cargoRow.quarterTurns,
+      bounds: targetCargoGridBounds(plan.targetPrefab, deck.elevation),
+      existing: placedCargoOnDeckAfter.filter(
+        (c) => c.id !== cargoRow.id && c.baseZM <= cargoRow.baseZM,
+      ),
+      deckClearHeightM: effectiveDeckClearHeightM(deck.ceiling, true),
+    });
+    if (!gridSpec.ok || Math.abs(gridSpec.baseZM - cargoRow.baseZM) > 1e-6)
+      fail(
+        `placed cargo ${pc.containerId} support stack failed after reinstall`,
+      );
+    const resolved = resolveShipLocalCargoPlacement(ctx, {
+      containerId: cargoRow.id,
+      shipId: S,
+      deckId: deck.id,
+      x: cargoRow.x,
+      y: cargoRow.y,
+      width: gridSpec.footprint.width,
+      height: gridSpec.footprint.height,
+      baseZM: cargoRow.baseZM,
+      heightM: gridSpec.spec.heightM,
+      quarterTurns: cargoRow.quarterTurns,
+      existingOnDeck: placedCargoOnDeckAfter,
+    });
+    if (resolved.instanceRevision !== revision)
+      fail(`placed cargo ${pc.containerId} resolved against stale revision`);
+    const container = ctx.db.inventoryContainer.id.find(pc.containerId);
+    if (!container || container.shipId !== S)
+      fail(`placed cargo container ${pc.containerId} missing`);
+    if (
+      container.localX !== resolved.centreM[0] ||
+      container.localY !== resolved.centreM[1]
+    ) {
+      archiveRow(
+        ctx.db,
+        op,
+        sequence,
+        "inventoryContainer",
+        "updated",
+        container,
+      );
+      ctx.db.inventoryContainer.id.update({
+        ...container,
+        localX: resolved.centreM[0],
+        localY: resolved.centreM[1],
+      });
+    }
+    const expectedPlacedId = `cargo:${pc.containerId}`;
+    for (const id of [pc.containerId, ...pc.nestedContainerIds]) {
+      const scope = ctx.db.inventoryContainerScope.containerId.find(id);
+      if (!scope || scope.rootContainerId !== pc.containerId)
+        fail(`placed cargo container scope ${id} changed`);
+      archiveRow(
+        ctx.db,
+        op,
+        sequence,
+        "inventoryContainerScope",
+        "updated",
+        scope,
+      );
+      ctx.db.inventoryContainerScope.containerId.update({
+        ...scope,
+        instanceId: S,
+        deckId: deck.id,
+        placedObjectId: expectedPlacedId,
+        instanceRevision: revision,
+        accessX: resolved.accessPointM[0],
+        accessY: resolved.accessPointM[1],
+        accessZ: resolved.accessPointM[2],
+        lifecycle: "active",
+        revision: scope.revision + 1n,
+      });
+    }
+  }
   for (const g of plan.summary.groundDrops) {
     if (!g.moved) continue;
     const container = ctx.db.inventoryContainer.id.find(g.containerId)!;
@@ -1300,7 +1605,38 @@ export function upgradePrefabShip(ctx: Context, args: UpgradePrefabShipArgs) {
   });
 }
 
-/** Ship containers and their items: identities, nesting and grid positions (not local poses). */
+/** Derive target deck integer cell bounds for cargo validation (matches `deckCargoGridBounds`). */
+function targetCargoGridBounds(
+  prefab: ShipPrefabDocumentV1,
+  deckElevation: number,
+): DeckCargoGridBounds {
+  const deckIndex = Math.max(0, Math.round(deckElevation / 3));
+  const rooms = prefab.rooms.filter((r) => r.deck === deckIndex);
+  const pool = rooms.length > 0 ? rooms : prefab.rooms;
+  if (!pool.length) return { minX: 0, minY: 0, maxX: 16, maxY: 16 };
+  let minX = Infinity,
+    minY = Infinity,
+    maxX = -Infinity,
+    maxY = -Infinity;
+  for (const room of pool) {
+    minX = Math.min(minX, Math.floor(room.rect[0]));
+    minY = Math.min(minY, Math.floor(room.rect[1]));
+    maxX = Math.max(maxX, Math.ceil(room.rect[2]));
+    maxY = Math.max(maxY, Math.ceil(room.rect[3]));
+  }
+  if (
+    !Number.isFinite(minX) ||
+    !Number.isFinite(minY) ||
+    !Number.isFinite(maxX) ||
+    !Number.isFinite(maxY) ||
+    minX >= maxX ||
+    minY >= maxY
+  )
+    return { minX: 0, minY: 0, maxX: 16, maxY: 16 };
+  return { minX, minY, maxX, maxY };
+}
+
+/** Ship containers, placed cargo, policies and items: identities, nesting, fluids and grid positions. */
 function shipInventory(ctx: Context, shipId: string) {
   const containers = [...ctx.db.inventoryContainer.iter()]
     .filter((c) => c.shipId === shipId)
@@ -1308,9 +1644,14 @@ function shipInventory(ctx: Context, shipId: string) {
       id: c.id,
       characterId: c.characterId,
       parentItemId: c.parentItemId,
+      kind: c.kind,
       name: c.name,
       width: c.width,
       height: c.height,
+      maxMassKg: c.maxMassKg,
+      capacityLitres: c.capacityLitres,
+      amountLitres: c.amountLitres,
+      liquidType: c.liquidType,
     }))
     .sort((a, b) => (a.id < b.id ? -1 : 1));
   const ids = new Set(containers.map((c) => c.id));
@@ -1327,7 +1668,31 @@ function shipInventory(ctx: Context, shipId: string) {
       equipmentSlot: i.equipmentSlot,
     }))
     .sort((a, b) => (a.id < b.id ? -1 : 1));
-  return { containers, items };
+  const placedCargo = [...ctx.db.shipCargoContainer.by_ship.filter(shipId)]
+    .map((c) => ({
+      id: c.id,
+      deckId: c.deckId,
+      sizeClass: c.sizeClass,
+      x: c.x,
+      y: c.y,
+      baseZM: c.baseZM,
+      quarterTurns: c.quarterTurns,
+      label: c.label,
+      revision: c.revision,
+    }))
+    .sort((a, b) => (a.id < b.id ? -1 : 1));
+  const slotPolicies = [
+    ...(ctx.db.inventoryContainerSlotPolicy?.by_instance.filter(shipId) ?? []),
+  ]
+    .map((p) => ({
+      containerId: p.containerId,
+      instanceId: p.instanceId,
+      fixtureKind: p.fixtureKind,
+      policyJson: p.policyJson,
+      revision: p.revision,
+    }))
+    .sort((a, b) => (a.containerId < b.containerId ? -1 : 1));
+  return { containers, items, placedCargo, slotPolicies };
 }
 
 /** Registered target of an upgrade, for tooling. */

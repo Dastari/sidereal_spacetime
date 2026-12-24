@@ -1,12 +1,25 @@
 import {
+  G,
+  placedTilePolygon,
+  placedTileSize,
+  type ShapeTileId,
+  type ShapeTilePlacement,
+} from "@sidereal/content/construction-grammar";
+import {
   isSideGun,
   mountTileRequired,
 } from "@sidereal/content/ship-mount-tiles";
+import {
+  roomStampSize,
+  shipRoomStamp,
+  turnQuarterSteps,
+} from "@sidereal/content/ship-room-stamps";
 import {
   deriveInterior,
   fixtureDesignTexels,
   type PrefabComponentCatalog,
   type PrefabFixtureDesign,
+  type PrefabRoom,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { cabinPiece } from "@sidereal/content/cabin-furniture";
@@ -18,11 +31,20 @@ import {
   editVessel,
   engineSockets,
   hasEngineSocket,
+  hasHullAddSpot,
+  hasRoomStampSpot,
   hasSideGunSlot,
   hullAddCandidates,
   hullRemoveCandidates,
+  hullRemoveCandidateTiles,
+  hullTileAtCell,
+  hullTileOrientations,
   hullTileReason,
   PLAYER_PROFILE,
+  roomFreeHullCells,
+  roomMoveCheck,
+  roomRemoveReason,
+  roomStampCheck,
   sideGunArcClearance,
   sideGunSlots,
   snapEngine,
@@ -31,6 +53,8 @@ import {
   vesselPieceName,
   vesselPieces,
   type EngineSocket,
+  type HullTileSpec,
+  type RoomDoorChoice,
   type SideGunArcClearance,
   type SideGunSlot,
   type Turn,
@@ -42,8 +66,30 @@ import {
 
 export const HULL_ADD_TOOL = "__hull-add__";
 export const HULL_REMOVE_TOOL = "__hull-remove__";
+export const HULL_SHAPE_PREFIX = "__hull-shape__:";
+export const hullShapeToolId = (shape: ShapeTileId) =>
+  shape === "square" ? HULL_ADD_TOOL : `${HULL_SHAPE_PREFIX}${shape}`;
+export const hullShapeFromTool = (what: string): ShapeTileId | undefined => {
+  if (what === HULL_ADD_TOOL) return "square";
+  if (what.startsWith(HULL_SHAPE_PREFIX)) {
+    const id = what.slice(HULL_SHAPE_PREFIX.length) as ShapeTileId;
+    return id in G.shapeTiles ? id : undefined;
+  }
+  return undefined;
+};
+export const isHullAddTool = (what: string) =>
+  hullShapeFromTool(what) !== undefined;
 export const isHullTool = (what: string) =>
-  what === HULL_ADD_TOOL || what === HULL_REMOVE_TOOL;
+  what === HULL_REMOVE_TOOL || isHullAddTool(what);
+
+export const ROOM_STAMP_PREFIX = "__room__:";
+export const roomStampToolId = (stampId: string) =>
+  `${ROOM_STAMP_PREFIX}${stampId}`;
+export const roomStampIdFromTool = (what: string): string | undefined =>
+  what.startsWith(ROOM_STAMP_PREFIX)
+    ? what.slice(ROOM_STAMP_PREFIX.length)
+    : undefined;
+export const isRoomTool = (what: string) => what.startsWith(ROOM_STAMP_PREFIX);
 
 const TURNS: readonly Turn[] = ["fore", "port", "aft", "starboard"];
 interface Step {
@@ -61,12 +107,25 @@ export interface DesignKeeper {
   readonly undoLabel: () => string | undefined;
   readonly redoLabel: () => string | undefined;
 }
+export interface DesignPreview {
+  readonly why?: string;
+  readonly code?: string;
+  readonly firingArc?: SideGunArcClearance;
+  readonly door?: RoomDoorChoice;
+  readonly polygon?: readonly (readonly [number, number])[];
+  readonly pieces: VesselPiece[];
+}
+
 export interface HeldPiece {
   readonly id: string;
   readonly what: string;
   readonly turn: Turn;
+  /** Orientation index into `hullTileOrientations(shape)` while holding a slope/arc hull tile (#940). */
+  readonly hullOrient?: number;
   /** It stood in the ship before. */
   readonly from?: VesselPiece;
+  /** Existing room being moved (#940). */
+  readonly roomFrom?: PrefabRoom;
 }
 
 /** The design somebody works on (#985). It lives in this window only: the ship changes when the
@@ -84,12 +143,15 @@ export function createShipDesign(
     done: Step[] = [],
     undone: Step[] = [],
     selected: string | undefined,
+    selectedRoomId: string | undefined,
     held: HeldPiece | undefined,
     swapping: { id: string; fits: readonly string[] } | undefined,
     fitting: { what: string; places: readonly string[] } | undefined,
     sideSlots: readonly SideGunSlot[] = [],
     engineSlots: readonly EngineSocket[] = [],
     hullCells: readonly [number, number][] = [],
+    hullRemoveTiles: readonly ShapeTilePlacement[] = [],
+    roomCells: readonly [number, number][] = [],
     near: readonly [number, number] | undefined,
     serial = 0;
   let baseProblemsCache: ReadonlySet<string> | undefined;
@@ -105,12 +167,7 @@ export function createShipDesign(
     | {
         key: string;
         ship: ShipPrefabDocumentV1;
-        value: {
-          why?: string;
-          code?: string;
-          firingArc?: SideGunArcClearance;
-          pieces: VesselPiece[];
-        };
+        value: DesignPreview;
       }
     | undefined;
   const sideGunSpec = (what: string) => {
@@ -134,17 +191,35 @@ export function createShipDesign(
       ? part
       : undefined;
   };
-  const name = (what: string) =>
-    what === HULL_ADD_TOOL
-      ? "Add hull tile"
-      : what === HULL_REMOVE_TOOL
-        ? "Remove hull tile"
-        : vesselPieceName(what, catalog);
-  // Walls and floors do not change in the first version.
-  const floors = deriveInterior(original, 0, catalog).floors.map(
-    ({ cell: [x, y], extentM: [w, h] = [1, 1] }) =>
-      [x, y, x + w, y + h] as const,
-  );
+  const name = (what: string) => {
+    if (what === HULL_ADD_TOOL) return "Add hull tile";
+    if (what === HULL_REMOVE_TOOL) return "Remove hull tile";
+    const shape = hullShapeFromTool(what);
+    if (shape) return G.shapeTiles[shape].label;
+    const stampId = roomStampIdFromTool(what);
+    if (stampId) return shipRoomStamp(stampId)?.name ?? stampId;
+    return vesselPieceName(what, catalog);
+  };
+  const heldHullSpec = (h: HeldPiece | undefined): HullTileSpec | undefined => {
+    if (!h) return undefined;
+    const shape = hullShapeFromTool(h.what);
+    if (!shape) return undefined;
+    const orients = hullTileOrientations(shape);
+    const o = orients[(h.hullOrient ?? 0) % orients.length] ?? orients[0]!;
+    return { shape, rot: o.rot, reflected: o.reflected };
+  };
+  let floorsDoc: ShipPrefabDocumentV1 | undefined;
+  let floorsCache: readonly (readonly [number, number, number, number])[] = [];
+  const floorsOf = () => {
+    if (floorsDoc !== ship) {
+      floorsDoc = ship;
+      floorsCache = deriveInterior(ship, 0, catalog).floors.map(
+        ({ cell: [x, y], extentM: [w, h] = [1, 1] }) =>
+          [x, y, x + w, y + h] as const,
+      );
+    }
+    return floorsCache;
+  };
   const run = (commands: VesselCommand[]) => {
     const edit = editVessel(ship, commands, {
       catalog,
@@ -169,6 +244,8 @@ export function createShipDesign(
     ];
     pieces = vesselPieces(ship, catalog);
     if (!pieces.some(({ id }) => id === selected)) selected = undefined;
+    if (!ship.rooms.some((r) => (r.deck ?? 0) === 0 && r.id === selectedRoomId))
+      selectedRoomId = undefined;
     return edit;
   };
   /** Empty when it worked; otherwise what is in the way. */
@@ -184,7 +261,10 @@ export function createShipDesign(
     const base = what.replace(/[^a-z0-9]+/g, "-");
     let id: string;
     do id = `new-${base}-${++serial}`;
-    while (pieces.some((p) => p.id === id));
+    while (
+      pieces.some((p) => p.id === id) ||
+      ship.rooms.some((r) => r.id === id)
+    );
     return id;
   };
   /** Outside, a part only takes the place of another one of its size (#985). */
@@ -218,6 +298,8 @@ export function createShipDesign(
     sideSlots = [];
     engineSlots = [];
     hullCells = [];
+    hullRemoveTiles = [];
+    roomCells = [];
   };
   const refreshExteriorGuides = () => {
     sideSlots =
@@ -236,12 +318,20 @@ export function createShipDesign(
             ignoreId: held.from?.id,
           })
         : [];
-    hullCells =
-      held?.what === HULL_ADD_TOOL
-        ? hullAddCandidates(ship, catalog, profile)
-        : held?.what === HULL_REMOVE_TOOL
-          ? hullRemoveCandidates(ship, catalog, profile)
-          : [];
+    const hullSpec = heldHullSpec(held);
+    hullCells = hullSpec
+      ? hullAddCandidates(ship, catalog, profile, hullSpec)
+      : held?.what === HULL_REMOVE_TOOL
+        ? hullRemoveCandidates(ship, catalog, profile)
+        : [];
+    hullRemoveTiles =
+      held?.what === HULL_REMOVE_TOOL
+        ? hullRemoveCandidateTiles(ship, catalog, profile)
+        : [];
+    roomCells =
+      held && (held.roomFrom || isRoomTool(held.what))
+        ? roomFreeHullCells(ship, catalog, held.roomFrom?.id)
+        : [];
   };
   const replace = (old: VesselPiece, what: string) => {
     const swap = replacing(old.id, what);
@@ -253,10 +343,44 @@ export function createShipDesign(
   /** The held piece where the pointer is now, on the lines of the grid. */
   const wanted = () => {
     if (!held || !near) return undefined;
-    const { id, what, turn, from } = held;
+    const { id, what, turn, from, roomFrom } = held;
     if (isHullTool(what)) {
+      const hullSpec = heldHullSpec(held);
+      if (hullSpec) {
+        const [tw, th] = placedTileSize({
+          shape: hullSpec.shape,
+          rot: hullSpec.rot,
+        });
+        const cell: [number, number] =
+          tw === 1 && th === 1
+            ? [Math.floor(near[0]), Math.floor(near[1])]
+            : [Math.round(near[0] - tw / 2), Math.round(near[1] - th / 2)];
+        return { id, what, turn: "fore" as Turn, at: cell };
+      }
       const cell: [number, number] = [Math.floor(near[0]), Math.floor(near[1])];
       return { id, what, turn: "fore" as Turn, at: cell };
+    }
+    if (roomFrom || isRoomTool(what)) {
+      let rw = 2;
+      let rh = 2;
+      if (roomFrom) {
+        const q =
+          (turnQuarterSteps(turn) -
+            turnQuarterSteps(roomFrom.stampTurn ?? "fore") +
+            4) %
+          4;
+        const ow = roomFrom.rect[2] - roomFrom.rect[0];
+        const oh = roomFrom.rect[3] - roomFrom.rect[1];
+        [rw, rh] = q % 2 === 1 ? [oh, ow] : [ow, oh];
+      } else {
+        const stamp = shipRoomStamp(roomStampIdFromTool(what)!);
+        if (stamp) [rw, rh] = roomStampSize(stamp, turn);
+      }
+      const at: [number, number] = [
+        Math.round(near[0] - rw / 2),
+        Math.round(near[1] - rh / 2),
+      ];
+      return { id, what, turn, at };
     }
     if (sideGunSpec(what)) {
       const snapped = snapSideGun(ship, what, near, { catalog });
@@ -282,7 +406,9 @@ export function createShipDesign(
     original,
     catalog,
     /** The squares one can walk on. */
-    floors,
+    get floors() {
+      return floorsOf();
+    },
     get ship() {
       return ship;
     },
@@ -298,6 +424,11 @@ export function createShipDesign(
     },
     get selected() {
       return pieces.find(({ id }) => id === selected);
+    },
+    get selectedRoom() {
+      return ship.rooms.find(
+        (r) => (r.deck ?? 0) === 0 && r.id === selectedRoomId,
+      );
     },
     get held() {
       return held;
@@ -337,18 +468,28 @@ export function createShipDesign(
       }
       const cached = hasPlaceCache.get(what);
       if (cached !== undefined) return cached;
+      const stampId = roomStampIdFromTool(what);
+      const hullShape = hullShapeFromTool(what);
       const result =
-        what === HULL_ADD_TOOL
-          ? hullAddCandidates(ship, catalog, profile).length > 0
+        hullShape !== undefined
+          ? hasHullAddSpot(ship, hullShape, catalog, profile)
           : what === HULL_REMOVE_TOOL
             ? hullRemoveCandidates(ship, catalog, profile).length > 0
-            : sideGunSpec(what)
-              ? hasSideGunSlot(ship, what, { catalog, profile })
-              : engineSpec(what)
-                ? hasEngineSocket(ship, what, { catalog, profile })
-                : openRoofSpec(what)
-                  ? true
-                  : pieces.some((p) => sameSocket(what, p.what));
+            : stampId
+              ? !!shipRoomStamp(stampId) &&
+                hasRoomStampSpot(
+                  ship,
+                  shipRoomStamp(stampId)!,
+                  catalog,
+                  profile,
+                )
+              : sideGunSpec(what)
+                ? hasSideGunSlot(ship, what, { catalog, profile })
+                : engineSpec(what)
+                  ? hasEngineSocket(ship, what, { catalog, profile })
+                  : openRoofSpec(what)
+                    ? true
+                    : pieces.some((p) => sameSocket(what, p.what));
       hasPlaceCache.set(what, result);
       return result;
     },
@@ -360,9 +501,17 @@ export function createShipDesign(
     get engineSlots() {
       return engineSlots;
     },
-    /** Valid 1 × 1 m hull cells while holding the add/remove hull tile tool (#940). */
+    /** Valid hull tile anchor cells while holding an add/remove hull tile tool (#940). */
     get hullCells() {
       return hullCells;
+    },
+    /** Removable exterior hull tiles (squares, slopes, arcs) while holding the remove hull tool (#940). */
+    get hullRemoveTiles() {
+      return hullRemoveTiles;
+    },
+    /** Free full deck-0 hull cells while holding or moving a room (#940). */
+    get roomCells() {
+      return roomCells;
     },
     /** Firing arc clearance of a placed side gun, cached per design revision (#1055). */
     arcFor(piece: VesselPiece | undefined) {
@@ -396,6 +545,46 @@ export function createShipDesign(
     select(id: string | undefined) {
       letGo();
       selected = id;
+      selectedRoomId = undefined;
+    },
+    selectRoom(id: string | undefined) {
+      letGo();
+      selected = undefined;
+      selectedRoomId = id;
+    },
+    roomRemoveBlocked(roomId: string) {
+      return roomRemoveReason(ship, roomId, catalog)?.text;
+    },
+    liftRoom(roomId: string) {
+      const room = ship.rooms.find(
+        (r) => (r.deck ?? 0) === 0 && r.id === roomId,
+      );
+      if (!room) return;
+      letGo();
+      selected = undefined;
+      selectedRoomId = roomId;
+      held = {
+        id: room.id,
+        what: roomStampToolId(room.stamp ?? room.type),
+        turn: room.stampTurn ?? "fore",
+        roomFrom: room,
+      };
+      near = [
+        (room.rect[0] + room.rect[2]) / 2,
+        (room.rect[1] + room.rect[3]) / 2,
+      ];
+      refreshExteriorGuides();
+    },
+    takeOutRoom(roomId: string) {
+      const room = ship.rooms.find(
+        (r) => (r.deck ?? 0) === 0 && r.id === roomId,
+      );
+      if (!room) return [];
+      const said = change(`Take out ${nameText(room.label)}`, [
+        { do: "room-remove", id: roomId },
+      ]);
+      if (!said.length) selectedRoomId = undefined;
+      return said;
     },
     /** Something new from the shelf. */
     pick(what: string) {
@@ -403,8 +592,13 @@ export function createShipDesign(
         part = catalog.get(what);
       letGo();
       selected = undefined;
+      selectedRoomId = undefined;
       if (isHullTool(what)) {
-        held = { id: what, what, turn: "fore" };
+        held = { id: what, what, turn: "fore", hullOrient: 0 };
+        refreshExteriorGuides();
+      } else if (isRoomTool(what)) {
+        const stampId = roomStampIdFromTool(what)!;
+        held = { id: freshId(stampId), what, turn: "fore" };
         refreshExteriorGuides();
       } else if (
         !part ||
@@ -453,41 +647,139 @@ export function createShipDesign(
       near = at;
     },
     turnHeld(steps = 1) {
-      if (held)
-        held = {
-          ...held,
-          turn: TURNS[(TURNS.indexOf(held.turn) + steps + 4) % 4]!,
-        };
+      if (!held) return;
+      const shape = hullShapeFromTool(held.what);
+      if (shape) {
+        const orients = hullTileOrientations(shape);
+        if (orients.length > 1) {
+          held = {
+            ...held,
+            hullOrient:
+              ((held.hullOrient ?? 0) + steps + orients.length) %
+              orients.length,
+          };
+          refreshExteriorGuides();
+        }
+        return;
+      }
+      held = {
+        ...held,
+        turn: TURNS[(TURNS.indexOf(held.turn) + steps + 4) % 4]!,
+      };
     },
     /** Nothing in the hand any more; what is chosen stays chosen. */
     drop: letGo,
     /** Everything the hand carries, and why it does not fit here (memoized per snapped position). */
-    preview() {
+    preview(): DesignPreview | undefined {
       const at = wanted();
       if (!at) return undefined;
-      const key = `${at.id}|${at.what}|${at.turn}|${at.at[0]},${at.at[1]}`;
+      const key = `${at.id}|${at.what}|${at.turn}|${held?.hullOrient ?? 0}|${at.at[0]},${at.at[1]}`;
       if (previewCache?.ship === ship && previewCache.key === key)
         return previewCache.value;
+      if (held?.roomFrom || isRoomTool(at.what)) {
+        const check = held?.roomFrom
+          ? roomMoveCheck(ship, held.id, at.at, at.turn, catalog, profile)
+          : (() => {
+              const stamp = shipRoomStamp(roomStampIdFromTool(at.what)!);
+              return stamp
+                ? roomStampCheck(ship, stamp, at.at, at.turn, catalog, profile)
+                : {
+                    ok: false as const,
+                    rect: [at.at[0], at.at[1], at.at[0] + 1, at.at[1] + 1] as [
+                      number,
+                      number,
+                      number,
+                      number,
+                    ],
+                    problem: { code: "room.unknown", text: "Unknown room" },
+                  };
+            })();
+        const value: DesignPreview = {
+          ...(check.ok
+            ? { door: check.door }
+            : { why: check.problem.text, code: check.problem.code }),
+          pieces: [
+            {
+              id: at.id,
+              kind: "side" as const,
+              what: at.what,
+              name: held?.roomFrom ? held.roomFrom.label : name(at.what),
+              at: at.at,
+              turn: at.turn,
+              rect: check.rect,
+            },
+          ],
+        };
+        previewCache = { key, ship, value };
+        return value;
+      }
       if (isHullTool(at.what)) {
         const cell: [number, number] = [at.at[0], at.at[1]];
-        const problem = hullTileReason(
-          ship,
-          at.what === HULL_ADD_TOOL ? "add" : "remove",
-          cell,
-          catalog,
-          profile,
-        );
-        const value = {
+        const hullSpec = heldHullSpec(held);
+        if (hullSpec) {
+          const problem = hullTileReason(
+            ship,
+            "add",
+            cell,
+            catalog,
+            profile,
+            hullSpec,
+          );
+          const [tw, th] = placedTileSize({
+            shape: hullSpec.shape,
+            rot: hullSpec.rot,
+          });
+          const polygon =
+            hullSpec.shape !== "square"
+              ? placedTilePolygon({
+                  x: cell[0],
+                  y: cell[1],
+                  shape: hullSpec.shape,
+                  rot: hullSpec.rot,
+                  reflected: hullSpec.reflected,
+                })
+              : undefined;
+          const value: DesignPreview = {
+            ...{ why: problem?.text, code: problem?.code },
+            ...(polygon ? { polygon } : {}),
+            pieces: [
+              {
+                id: at.what,
+                kind: "side" as const,
+                what: at.what,
+                name: name(at.what),
+                at: cell,
+                rect: [cell[0], cell[1], cell[0] + tw, cell[1] + th] as [
+                  number,
+                  number,
+                  number,
+                  number,
+                ],
+              },
+            ],
+          };
+          previewCache = { key, ship, value };
+          return value;
+        }
+        const existing = hullTileAtCell(ship, cell, catalog);
+        const problem = hullTileReason(ship, "remove", cell, catalog, profile);
+        const [rx, ry] = existing ? [existing.x, existing.y] : cell;
+        const [rw, rh] = existing ? placedTileSize(existing) : [1, 1];
+        const polygon =
+          existing && existing.shape !== "square"
+            ? placedTilePolygon(existing)
+            : undefined;
+        const value: DesignPreview = {
           ...{ why: problem?.text, code: problem?.code },
-          firingArc: undefined as SideGunArcClearance | undefined,
+          ...(polygon ? { polygon } : {}),
           pieces: [
             {
               id: at.what,
               kind: "side" as const,
               what: at.what,
               name: name(at.what),
-              at: cell,
-              rect: [cell[0], cell[1], cell[0] + 1, cell[1] + 1] as [
+              at: [rx, ry],
+              rect: [rx, ry, rx + rw, ry + rh] as [
                 number,
                 number,
                 number,
@@ -511,7 +803,7 @@ export function createShipDesign(
             normal: at.turn,
           }
         : undefined;
-      const value = {
+      const value: DesignPreview = {
         ...{ why: problem?.text, code: problem?.code },
         ...(previewMount
           ? { firingArc: sideGunArcClearance(ship, previewMount, catalog) }
@@ -552,14 +844,55 @@ export function createShipDesign(
     place() {
       const at = wanted();
       if (!at || !held) return [];
+      if (held.roomFrom) {
+        const said = change(`Move ${nameText(held.roomFrom.label)}`, [
+          { do: "room-move", id: held.id, at: at.at, turn: at.turn },
+        ]);
+        if (said.length) return said;
+        selectedRoomId = held.id;
+        letGo();
+        return [];
+      }
+      if (isRoomTool(at.what)) {
+        const stampId = roomStampIdFromTool(at.what)!;
+        const said = change(`Add ${nameText(name(at.what))}`, [
+          {
+            do: "room-stamp",
+            id: at.id,
+            stamp: stampId,
+            at: at.at,
+            turn: at.turn,
+          },
+        ]);
+        if (said.length) return said;
+        held = { ...held, id: freshId(stampId) };
+        refreshExteriorGuides();
+        return [];
+      }
       if (isHullTool(at.what)) {
         const cell: [number, number] = [at.at[0], at.at[1]];
-        const cmd: VesselCommand =
-          at.what === HULL_ADD_TOOL
-            ? { do: "hull-add", cell }
-            : { do: "hull-remove", cell };
+        const hullSpec = heldHullSpec(held);
+        const cmd: VesselCommand = hullSpec
+          ? {
+              do: "hull-add",
+              cell,
+              ...(hullSpec.shape !== "square" ||
+              hullSpec.rot !== 0 ||
+              hullSpec.reflected
+                ? {
+                    shape: hullSpec.shape,
+                    rot: hullSpec.rot,
+                    reflected: hullSpec.reflected,
+                  }
+                : {}),
+            }
+          : { do: "hull-remove", cell };
         const said = change(
-          at.what === HULL_ADD_TOOL ? "Add hull tile" : "Remove hull tile",
+          hullSpec
+            ? hullSpec.shape === "square"
+              ? "Add hull tile"
+              : `Add ${G.shapeTiles[hullSpec.shape].label}`
+            : "Remove hull tile",
           [cmd],
         );
         if (!said.length) refreshExteriorGuides();
@@ -598,8 +931,17 @@ export function createShipDesign(
       problems = wrong;
       pieces = vesselPieces(ship, catalog);
       if (!pieces.some(({ id }) => id === selected)) selected = undefined;
+      if (
+        !ship.rooms.some((r) => (r.deck ?? 0) === 0 && r.id === selectedRoomId)
+      )
+        selectedRoomId = undefined;
       const gone = (id?: string) => id && !pieces.some((p) => p.id === id);
-      if (gone(held?.from?.id) || gone(swapping?.id)) letGo();
+      if (
+        gone(held?.from?.id) ||
+        gone(swapping?.id) ||
+        (held?.roomFrom && !ship.rooms.some((r) => r.id === held?.roomFrom?.id))
+      )
+        letGo();
     },
     undo() {
       if (keeper) return keeper.undo();
@@ -662,7 +1004,7 @@ export function hasFloorFor(
 
 /** Metres from the deck to the top of a piece, for the box around it. */
 export function pieceHeight(what: string, catalog: PrefabComponentCatalog) {
-  if (isHullTool(what)) return 2.31;
+  if (isHullTool(what) || isRoomTool(what)) return 2.31;
   const part = catalog.get(what);
   return (
     (part?.heightTexels ??

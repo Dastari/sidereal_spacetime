@@ -27,6 +27,10 @@ export interface StationFurnitureItem {
 export interface StationFurniture {
   /** Cards for the lamps of what is shown now, station frame. */
   glows(): readonly Float32Array[];
+  /** All created furniture meshes (both far and materialized near squares). */
+  meshes(): readonly Mesh[];
+  /** Increments whenever a new near square mesh is materialized. */
+  generation(): number;
   /**
    * Shows the right version of every square. Near meshes are made at most
    * `most` at a time; until then the far one stays. True when the picture
@@ -124,9 +128,16 @@ export function* createStationFurniture<T>(
       });
       yield pause;
     }
+    let gen = 0;
     return {
       glows: () =>
         squares.map(({ far, near, isNear }) => (isNear ? near! : far).glow),
+      meshes: () =>
+        squares.flatMap(({ far, near }) => [
+          ...far.meshes,
+          ...(near?.meshes ?? []),
+        ]),
+      generation: () => gen,
       update([x, y], own, most) {
         let changed = false;
         for (const square of squares) {
@@ -140,6 +151,7 @@ export function* createStationFurniture<T>(
           if (near && !square.near) {
             if (most-- <= 0) continue;
             square.near = build(lay(square.drawn, false), square.name);
+            gen++;
           }
           square.isNear = near;
           for (const mesh of square.near!.meshes) mesh.setEnabled(near);

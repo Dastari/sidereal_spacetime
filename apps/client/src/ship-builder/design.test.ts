@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { WREN_PLAN } from "@sidereal/content/prefabs";
+import { prefabById, WREN_PLAN } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { DEVELOPER_PROFILE } from "@sidereal/sim/vessel-edit";
 import {
@@ -7,6 +7,8 @@ import {
   hasFloorFor,
   HULL_ADD_TOOL,
   HULL_REMOVE_TOOL,
+  hullShapeToolId,
+  roomStampToolId,
 } from "./design";
 import { looseShow } from "./bench";
 import { pieceUnder, planFrame } from "./plan-frame";
@@ -273,4 +275,196 @@ test("adds and removes exterior hull tiles with material cost / 100% back and li
 
   design.pick("thrust-block.sm");
   expect(design.engineSlots.length).toBeGreaterThan(0);
+});
+
+test("stamps, rotates, moves, and removes rooms from the Rooms shelf with dynamic floors and 100% back (#940)", () => {
+  const catalog = defaultPrefabComponentCatalog();
+  const heron = prefabById("fed.m.heron-plan")!;
+  const design = createShipDesign(heron, catalog);
+  const beforeFloors = design.floors.length;
+
+  const initialGroups = shelfGroups(design, counter());
+  const roomsGroup = initialGroups.find((g) => g.id === "rooms");
+  expect(roomsGroup).toBeDefined();
+  expect(roomsGroup!.parts.length).toBeGreaterThanOrEqual(10);
+  const cabinTool = roomStampToolId("room.cabin.s");
+  expect(roomsGroup!.parts.find((p) => p.id === cabinTool)?.off).toMatch(
+    /Add free hull tiles/i,
+  );
+
+  const queueRooms = shelfGroups(design, undefined, { ownPart: () => 0 }).find(
+    (g) => g.id === "rooms",
+  );
+  expect(queueRooms?.parts.find((p) => p.id === cabinTool)?.price).toMatch(
+    /alloy|frame|material/i,
+  );
+
+  // Clear starboard bow RCS and expand a 4 × 4 free hull bay on Heron's starboard side ([18..22, -9..-5]).
+  expect(design.takeOut("rcs-c")).toEqual([]);
+  design.pick(HULL_ADD_TOOL);
+  for (let y = -6; y >= -9; y--) {
+    for (let x = 18; x < 22; x++) {
+      design.point([x + 0.5, y + 0.5]);
+      expect(design.place()).toEqual([]);
+    }
+  }
+  expect(design.hasPlace(cabinTool)).toBe(true);
+
+  design.pick(cabinTool);
+  expect(design.roomCells.length).toBeGreaterThanOrEqual(16);
+  design.turnHeld(2); // "aft" so open side meets mess along y=-5
+  design.point([20.5, -6.5]);
+  const prev = design.preview();
+  expect(prev?.why).toBeUndefined();
+  expect(prev?.door?.neighborId).toBe("mess");
+  expect(design.place()).toEqual([]);
+  const stamped = design.ship.rooms.find(
+    (r) => !design.original.rooms.some((o) => o.id === r.id),
+  )!;
+  expect(stamped).toBeDefined();
+  expect(design.floors.length).toBe(beforeFloors + 9);
+
+  const ord = orderView(design, counter().quote);
+  expect(ord.total).toBeGreaterThan(0);
+  expect(ord.changes.some((c) => c.id === `room-add-${stamped.id}`)).toBe(true);
+
+  design.selectRoom(stamped.id);
+  const pv = pieceView(
+    design,
+    () => [],
+    () => {},
+  );
+  expect(pv?.actions.map((a) => a.id)).toEqual(
+    expect.arrayContaining(["move", "out"]),
+  );
+
+  design.liftRoom(stamped.id);
+  design.turnHeld(1); // "starboard" so open side meets wc along x=18
+  design.point([19.5, -6.5]);
+  expect(design.preview()?.why).toBeUndefined();
+  expect(design.place()).toEqual([]);
+  expect(design.ship.rooms.find((r) => r.id === stamped.id)?.rect).toEqual([
+    18, -8, 21, -5,
+  ]);
+
+  expect(design.takeOutRoom(stamped.id)).toEqual([]);
+  expect(design.ship.rooms.find((r) => r.id === stamped.id)).toBeUndefined();
+  expect(design.floors.length).toBe(beforeFloors);
+});
+
+test("meets Ship Builder Rooms speed budget on Heron and Albatross (#940)", () => {
+  const catalog = defaultPrefabComponentCatalog();
+  const project = (x: number, y: number, z: number) => ({
+    x: x * 20,
+    y: y * 20 - z * 5,
+  });
+  for (const prefabId of ["fed.m.heron-fleet", "fed.l.albatross-fleet"]) {
+    const doc = prefabById(prefabId)!;
+    const design = createShipDesign(doc, catalog);
+    shelfGroups(design, counter());
+    design.pick(roomStampToolId("room.cabin.s"));
+    design.point([10, 0]);
+    design.preview();
+
+    let maxMoveMs = 0;
+    for (let i = 0; i < 12; i++) {
+      const t0 = performance.now();
+      design.point([6 + i * 0.7, -4 + (i % 4) * 1.3]);
+      design.preview();
+      worldView(design, project);
+      const dt = performance.now() - t0;
+      if (dt > maxMoveMs) maxMoveMs = dt;
+    }
+    expect(
+      maxMoveMs,
+      `${prefabId} pointer move while holding room stamp`,
+    ).toBeLessThan(15);
+  }
+});
+
+test("places, rotates with R, previews polygon, and removes slope and arc hull tiles (#940)", () => {
+  const catalog = defaultPrefabComponentCatalog();
+  const mule = prefabById("ind.m.mule-plan")!;
+  const design = createShipDesign(mule, catalog);
+
+  const outside = shelfGroups(design, counter()).find(
+    (g) => g.id === "outside",
+  );
+  expect(outside).toBeDefined();
+  const slope2Tool = hullShapeToolId("slope2");
+  const arc2Tool = hullShapeToolId("arc2");
+  expect(outside!.parts.some((p) => p.id === slope2Tool)).toBe(true);
+  expect(outside!.parts.some((p) => p.id === arc2Tool)).toBe(true);
+  // Concave arcs are not offered until #1021 is fixed.
+  expect(outside!.parts.some((p) => p.id === hullShapeToolId("arc2c"))).toBe(
+    false,
+  );
+
+  // Pick Slope 1:2, rotate with R until a valid anchor exists along Heron's side, inspect polygon preview, place.
+  design.pick(slope2Tool);
+  const pv = pieceView(
+    design,
+    () => [],
+    () => {},
+  );
+  expect(pv?.actions.some((a) => a.id === "turn" && a.hint === "R")).toBe(true);
+
+  let foundCell: [number, number] | undefined;
+  for (let i = 0; i < 8; i++) {
+    if (design.hullCells.length > 0) {
+      foundCell = design.hullCells[0];
+      break;
+    }
+    design.turnHeld();
+  }
+  expect(foundCell).toBeDefined();
+  // Point at center of the 2x1 or 1x2 slope so snapped anchor lands on foundCell.
+  design.point([foundCell![0] + 0.5, foundCell![1] + 0.5]);
+  // Re-align pointer if the 2-cell dimension centered off by 1.
+  let prev = design.preview();
+  if (prev?.why) {
+    design.point([foundCell![0] + 1, foundCell![1] + 0.5]);
+    prev = design.preview();
+  }
+  if (prev?.why) {
+    design.point([foundCell![0] + 0.5, foundCell![1] + 1]);
+    prev = design.preview();
+  }
+  expect(prev?.why).toBeUndefined();
+  expect(prev?.polygon).toHaveLength(3);
+  const wv = worldView(design, (x, y, z) => ({ x: x * 20, y: y * 20 - z * 5 }));
+  expect(wv.held?.boxes[0]?.polygon).toHaveLength(3);
+  expect(design.place()).toEqual([]);
+
+  const ord = orderView(design, counter().quote);
+  expect(ord.changes.some((c) => c.label === "SLOPE 1:2 HULL TILE")).toBe(true);
+
+  // Remove the slope with HULL_REMOVE_TOOL and verify polygonal remove preview + 100% back.
+  design.pick(HULL_REMOVE_TOOL);
+  expect(design.hullRemoveTiles.some((t) => t.shape === "slope2")).toBe(true);
+  design.point([foundCell![0] + 0.5, foundCell![1] + 0.5]);
+  const remPrev = design.preview();
+  expect(remPrev?.why).toBeUndefined();
+  expect(remPrev?.polygon).toHaveLength(3);
+  expect(design.place()).toEqual([]);
+  expect(design.ship.volumes[0]!.tiles.length).toBe(
+    design.original.volumes[0]!.tiles.length,
+  );
+
+  // Also test Arc r2 placement on Heron and verify curved polygon preview (> 4 vertices).
+  design.pick(arc2Tool);
+  let arcCell: [number, number] | undefined;
+  for (let i = 0; i < 4; i++) {
+    if (design.hullCells.length > 0) {
+      arcCell = design.hullCells[0];
+      break;
+    }
+    design.turnHeld();
+  }
+  expect(arcCell).toBeDefined();
+  design.point([arcCell![0] + 1, arcCell![1] + 1]);
+  const arcPrev = design.preview();
+  expect(arcPrev?.why).toBeUndefined();
+  expect(arcPrev?.polygon?.length ?? 0).toBeGreaterThan(4);
+  expect(design.place()).toEqual([]);
 });

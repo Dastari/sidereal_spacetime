@@ -1,6 +1,8 @@
 /** Draws a running factory floor (#469). It reads the simulation state and never
  * writes it. Each load is drawn between the place it left and the place it holds,
  * along the lane of the piece, so motion is exact at any speed and any pause. */
+import type { Ray } from "@babylonjs/core/Culling/ray";
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import {
@@ -39,6 +41,11 @@ import {
 } from "./assets";
 import type { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { MachineView } from "./machines";
+import {
+  inspectModelFromVertexData,
+  rayHitsTransformedBox,
+  type StationInspectModel,
+} from "../station/inspect-model";
 
 /** Light per state. Amber waits, red needs a person, dark has no power. */
 export const STATE_LIGHT: Record<
@@ -159,6 +166,59 @@ export function createFloorView(
   const pointer = new Map<string, number>();
   const gateOpen = new Map<string, number>();
   let lastSeconds = 0;
+  let lastLoads: {
+    slot: number;
+    product: string;
+    x: number;
+    y: number;
+    z: number;
+    yaw: number;
+    pitch: number;
+    scale: number;
+  }[] = [];
+
+  function spotMatrix(
+    x: number,
+    y: number,
+    z: number,
+    yaw = 0,
+    pitch = 0,
+    scale = 1,
+  ) {
+    const c = Math.cos(yaw),
+      s = Math.sin(yaw),
+      cp = Math.cos(pitch),
+      sp = Math.sin(pitch);
+    return Matrix.FromValues(
+      c * cp * scale,
+      sp * scale,
+      -s * cp * scale,
+      0,
+      -c * sp * scale,
+      cp * scale,
+      s * sp * scale,
+      0,
+      s * scale,
+      0,
+      c * scale,
+      0,
+      x,
+      z,
+      -y,
+      1,
+    );
+  }
+  const CRATE_MIN = new Vector3(-0.24, -0.02, -0.24),
+    CRATE_MAX = new Vector3(0.24, 0.38, 0.24);
+  const pieceBox = (p: ConveyorPiece) => {
+    const cells = pieceShape(p.kind).cells,
+      rise = p.kind.startsWith("lift") ? (p.rise ?? 1) * LEVEL_M : 0,
+      ramp = p.kind.startsWith("ramp") ? LEVEL_M : 0;
+    return {
+      min: new Vector3(-0.48, -0.24, -0.48),
+      max: new Vector3(cells - 0.52, 0.3 + Math.max(rise, ramp), 0.48),
+    };
+  };
 
   const world = (p: ConveyorPiece, s: ReturnType<typeof lanePose>): Spot => {
     const a = (p.turns * Math.PI) / 2,
@@ -451,9 +511,20 @@ export function createFloorView(
       batch("post", "metal")?.add(x, y, z);
     }
 
+    lastLoads = [];
     state.belts.loads.forEach((load, slot) => {
       if (!load) return;
       const s = spotOf(slot, state.belts.from[slot], t);
+      lastLoads.push({
+        slot,
+        product: load.product,
+        x: s.x,
+        y: s.y,
+        z: s.z,
+        yaw: s.yaw,
+        pitch: s.pitch,
+        scale: s.grow,
+      });
       loadBatch(load.product).add(s.x, s.y, s.z, s.yaw, s.pitch, s.grow);
       // Platforms carry loads up the shaft of a lift.
       const { piece } = places[slot];
@@ -583,6 +654,117 @@ export function createFloorView(
           0,
         ),
       };
+    },
+    /** Pick the nearest belt piece or carried crate on this floor (#742). */
+    pick(
+      ray: Ray,
+      rootWorld: Matrix,
+      maxAt: number,
+    ):
+      | { sort: "belt" | "crate"; index: number; product?: string; at: number }
+      | undefined {
+      if (!floor) return undefined;
+      let best:
+        | {
+            sort: "belt" | "crate";
+            index: number;
+            product?: string;
+            at: number;
+          }
+        | undefined;
+      let limit = maxAt;
+      for (const load of lastLoads) {
+        const world = spotMatrix(
+          load.x,
+          load.y,
+          load.z,
+          load.yaw,
+          load.pitch,
+          load.scale,
+        ).multiply(rootWorld);
+        const at = rayHitsTransformedBox(
+          ray,
+          world,
+          CRATE_MIN,
+          CRATE_MAX,
+          limit,
+        );
+        if (at !== undefined) {
+          limit = at;
+          best = { sort: "crate", index: load.slot, product: load.product, at };
+        }
+      }
+      floor.state.layout.pieces.forEach((piece, i) => {
+        const { min, max } = pieceBox(piece);
+        const world = spotMatrix(
+          piece.x + 0.5,
+          piece.y + 0.5,
+          BELT_Z_M + piece.level * LEVEL_M,
+          (piece.turns * Math.PI) / 2,
+        ).multiply(rootWorld);
+        const at = rayHitsTransformedBox(ray, world, min, max, limit);
+        if (at !== undefined) {
+          limit = at;
+          best = { sort: "belt", index: i, at };
+        }
+      });
+      return best;
+    },
+    /** Outline & portrait geometry for one belt piece or carried crate. */
+    inspectModel(
+      sort: "belt" | "crate",
+      index: number,
+      product: string | undefined,
+      rootWorld: Matrix,
+      into: Matrix,
+    ): StationInspectModel | undefined {
+      if (!floor) return undefined;
+      if (sort === "crate") {
+        const live =
+          lastLoads.find(
+            (l) => l.slot === index && (!product || l.product === product),
+          ) ?? lastLoads.find((l) => l.product === product);
+        if (!live) return undefined;
+        const data = stock.get(live.product) ?? crateShape();
+        const mat = spotMatrix(
+          live.x,
+          live.y,
+          live.z,
+          live.yaw,
+          live.pitch,
+          live.scale,
+        )
+          .multiply(rootWorld)
+          .multiply(into);
+        return inspectModelFromVertexData([
+          { data, matrix: mat, tint: [0.68, 0.72, 0.76] },
+        ]);
+      }
+      const piece = floor.state.layout.pieces[index];
+      const look = looks[index];
+      if (!piece || !look) return undefined;
+      const parts = shapes.get(look);
+      if (!parts?.length) return undefined;
+      const mat = spotMatrix(
+        piece.x + 0.5,
+        piece.y + 0.5,
+        BELT_Z_M + piece.level * LEVEL_M,
+        (piece.turns * Math.PI) / 2,
+      )
+        .multiply(rootWorld)
+        .multiply(into);
+      return inspectModelFromVertexData(
+        parts.map((part) => ({
+          data: part.data,
+          matrix: mat,
+          tint:
+            part.kind === "belt"
+              ? [0.16, 0.18, 0.2]
+              : part.kind === "metal"
+                ? [0.55, 0.58, 0.62]
+                : [0.32, 0.36, 0.4],
+        })),
+      );
     },
     dispose() {
       for (const b of [...batches.values(), ...loads.values()])

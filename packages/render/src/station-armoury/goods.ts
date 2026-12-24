@@ -5,6 +5,7 @@
  * their colours in the points (scripts/art_library/station_armoury/bake.ts), so
  * a part of the room is one mesh and a second one for what glows.
  */
+import type { Ray } from "@babylonjs/core/Culling/ray";
 import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
 import "@babylonjs/loaders/glTF/2.0";
 import { Material } from "@babylonjs/core/Materials/material";
@@ -39,6 +40,12 @@ import { dress, type GoodsBox } from "../station-shops/bake";
 import { loadGood } from "../station-shops/goods";
 import { createShopKeepers } from "../station-shops/keeper";
 import type { StationView } from "../station/station-view";
+import {
+  inspectModelFromMeshes,
+  inspectModelFromVertexData,
+  rayHitsTransformedBox,
+  type StationInspectModel,
+} from "../station/inspect-model";
 import { FITTINGS, PLATE_AT } from "./fittings";
 
 export const ARMOURY_GOODS_URL = "/assets/station/armoury-r001/goods.glb";
@@ -253,9 +260,8 @@ export function armouryGoods(
 
 // ------------------------------------------------------------------ drawing
 
-/** Things nearer than this to each other share a mesh, so the part of the room
- * that is out of the picture is not drawn. */
-const TILE_M = [16, 11] as const;
+/** All static armoury goods in the room share one mesh per material (lit + glow). */
+const ROOM_TILE_KEY = "room";
 
 const KINDS = ["lit", "glow"] as const;
 type Finishes = Record<Kind, PBRMaterial>;
@@ -299,11 +305,11 @@ export function drawArmouryGoods(
   finishes: Finishes,
 ) {
   const tiles = new Map<string, Record<Kind, Piece[]>>();
-  for (const { id, at, matrix, good } of [
+  for (const { id, matrix, good } of [
     ...armouryGoods(station, models),
     ...armouryFittings(station),
   ]) {
-    const key = at.map((v, i) => Math.floor(v / TILE_M[i]!)).join();
+    const key = ROOM_TILE_KEY;
     let tile = tiles.get(key);
     if (!tile) tiles.set(key, (tile = { lit: [], glow: [] }));
     for (const kind of KINDS) {
@@ -534,6 +540,10 @@ function drawRackChanges(
           );
       for (const [id, of] of looks) dressStand(racks.get(id)!, of);
     },
+    modelFor: (definitionId: string) =>
+      models.get(lookOf.get(definitionId) ?? "") ?? others.get(definitionId),
+    standNode: (rackId: string) => stands.get(rackId)?.node,
+    undressed: () => undressed as ReadonlySet<PlacedGood>,
     /** Waits also for what the waiting brought up. */
     async ready() {
       for (let last; last !== work;) await (last = work);
@@ -556,12 +566,110 @@ export function attachStationArmoury(
   let gone = false,
     loading: Promise<void> = Promise.resolve(),
     models: ReturnType<typeof load> | undefined,
+    loadedModels: GoodModels | undefined,
+    standingList: StandingGood[] = [],
     room: TransformNode | undefined,
     full: ReturnType<typeof drawArmouryGoods> | undefined,
     changes: ReturnType<typeof drawRackChanges> | undefined,
     rows: readonly RackSlotLook[] = [],
     figures: ReturnType<typeof createShopKeepers> | undefined,
     finishes: Finishes | undefined;
+  const racks = stationRacks(view.station);
+  const standHelper = standing(view.station);
+  const modelBoundsCache = new WeakMap<
+    Partial<Record<Kind, VertexData>>,
+    { min: Vector3; max: Vector3 }
+  >();
+  const boxOfModel = (m: Partial<Record<Kind, VertexData>>) => {
+    let cached = modelBoundsCache.get(m);
+    if (!cached) {
+      const { min, size } = bounds(m);
+      cached = { min, max: min.add(size) };
+      modelBoundsCache.set(m, cached);
+    }
+    return cached;
+  };
+  /** Live visible armoury display items (excluding emptied rack slots). */
+  function liveItems(): {
+    id: string;
+    model?: Partial<Record<Kind, VertexData>>;
+    matrix?: Matrix;
+    node?: TransformNode;
+  }[] {
+    if (
+      gone ||
+      !loadedModels ||
+      !room ||
+      room.isDisposed() ||
+      !room.isEnabled() ||
+      !view.rooms.visible.has(ARMOURY_ROOM)
+    )
+      return [];
+    const byGood = new Map(
+      standingList.filter((s) => s.good).map((s) => [s.good!, s]),
+    );
+    const override = new Map(
+      rows.map((r) => [`${r.rackId}|${r.slotId}`, r.definitionId]),
+    );
+    const undressed = changes?.undressed();
+    const out: {
+      id: string;
+      model?: Partial<Record<Kind, VertexData>>;
+      matrix?: Matrix;
+      node?: TransformNode;
+    }[] = [];
+    for (const rack of racks.values()) {
+      const first = rack.slots[0];
+      if (!first) continue;
+      if (first.good.place.hold === "worn") {
+        const node = changes?.standNode(rack.id);
+        if (node && !node.isDisposed() && node.isEnabled()) {
+          out.push({ id: `armoury:${rack.id}|${first.spec.slotId}`, node });
+          continue;
+        }
+        if (undressed?.has(first.good)) continue;
+        const base = byGood.get(first.good),
+          model = base && loadedModels.get(base.id);
+        if (base && model)
+          out.push({
+            id: `armoury:${rack.id}|${first.spec.slotId}`,
+            model,
+            matrix: base.matrix,
+          });
+        continue;
+      }
+      for (const slot of rack.slots) {
+        const key = `${rack.id}|${slot.spec.slotId}`;
+        if (override.has(key)) {
+          const defId = override.get(key)!;
+          if (!defId) continue;
+          const model = changes?.modelFor(defId),
+            own = model && seatInPlace(model, slot.good);
+          if (!model || !own || !standHelper.stand) continue;
+          const { at, heightM, rotationDeg } = slot.good.place;
+          standHelper.stand(defId, own, at, heightM, rotationDeg);
+          const { matrix } = standHelper.out.pop()!;
+          out.push({ id: `armoury:${key}`, model, matrix });
+        } else {
+          const base = byGood.get(slot.good),
+            model = base && loadedModels.get(base.id);
+          if (base && model)
+            out.push({ id: `armoury:${key}`, model, matrix: base.matrix });
+        }
+      }
+    }
+    for (const entry of standingList) {
+      if (!entry.id.startsWith("drone:")) continue;
+      const model = loadedModels.get(entry.id);
+      if (model)
+        out.push({
+          id: `armoury:${entry.id}`,
+          model,
+          matrix: entry.matrix,
+        });
+    }
+    return out;
+  }
   const finish = () => {
     if (finishes) return finishes;
     const lit = new PBRMaterial("armoury-goods", scene),
@@ -587,6 +695,8 @@ export function attachStationArmoury(
     loading = (models ??= load()).then(
       (models) => {
         if (gone || node !== room || node.isDisposed()) return;
+        loadedModels = models;
+        standingList = armouryGoods(view.station, models);
         const own = finish();
         full = drawArmouryGoods(scene, node, view.station, models, own);
         changes = drawRackChanges(
@@ -613,6 +723,64 @@ export function attachStationArmoury(
     racks(next: readonly RackSlotLook[]) {
       rows = next;
       changes?.show(next);
+    },
+    /** Closest visible armoury good along `ray` (`armoury:<rackId>|<slotId>` or `armoury:drone:<type>`). */
+    pickGood(ray: Ray, maxAt: number): { id: string; at: number } | undefined {
+      const items = liveItems();
+      if (!items.length || !room) return undefined;
+      const roomWorld = room.computeWorldMatrix(true);
+      let best: { id: string; at: number } | undefined;
+      let limit = maxAt;
+      for (const item of items) {
+        if (item.node) {
+          for (const mesh of item.node.getChildMeshes(false)) {
+            if (mesh.isDisposed() || !mesh.getTotalVertices()) continue;
+            const bb = mesh.getBoundingInfo().boundingBox;
+            const at = rayHitsTransformedBox(
+              ray,
+              mesh.computeWorldMatrix(true),
+              bb.minimum,
+              bb.maximum,
+              limit,
+            );
+            if (at !== undefined) {
+              limit = at;
+              best = { id: item.id, at };
+            }
+          }
+        } else if (item.model && item.matrix) {
+          const { min, max } = boxOfModel(item.model);
+          const at = rayHitsTransformedBox(
+            ray,
+            item.matrix.multiply(roomWorld),
+            min,
+            max,
+            limit,
+          );
+          if (at !== undefined) {
+            limit = at;
+            best = { id: item.id, at };
+          }
+        }
+      }
+      return best;
+    },
+    /** Outline & portrait geometry of one visible armoury good. */
+    goodModel(id: string, into: Matrix): StationInspectModel | undefined {
+      if (!id.startsWith("armoury:") || !room) return undefined;
+      const item = liveItems().find((x) => x.id === id);
+      if (!item) return undefined;
+      if (item.node)
+        return inspectModelFromMeshes(item.node.getChildMeshes(false), into);
+      if (!item.model || !item.matrix) return undefined;
+      const mat = item.matrix
+        .multiply(room.computeWorldMatrix(true))
+        .multiply(into);
+      return inspectModelFromVertexData(
+        KINDS.flatMap((k) =>
+          item.model![k] ? [{ data: item.model![k]!, matrix: mat }] : [],
+        ),
+      );
     },
     dispose() {
       gone = true;

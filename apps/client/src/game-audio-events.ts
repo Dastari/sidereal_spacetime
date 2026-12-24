@@ -88,6 +88,8 @@ function battery(id: string): SoundCue {
 }
 type Feedback = {
   station?: boolean;
+  systemId?: string;
+  chargingDrive?: boolean;
   field?: boolean;
   helmetSealed?: boolean;
   lowAir?: boolean;
@@ -100,6 +102,7 @@ type Feedback = {
   cruise: boolean;
   weaponDefinitionId?: string;
   locked?: boolean;
+  incoming?: boolean;
   health?: number;
   contacts?: number;
   error?: string;
@@ -510,6 +513,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
           prev.selfCharacterId === s.selfCharacterId
             ? mix?.jump
             : undefined,
+        musicSystemId: meta.systemId,
         musicZone: meta.station
           ? "station"
           : meta.field
@@ -528,12 +532,13 @@ export function createWorldSound(audio: Audio = gameAudio) {
         drives: engines?.drives,
         jets: eva ? thrust : engines?.jets,
         exterior: !s.interior && !eva,
-        alarms:
-          s.shipSystems?.pressureWarnings?.length && !eva
-            ? ["oxygen"]
-            : s.shipSystems?.power?.brownout
-              ? ["warning"]
-              : [],
+        alarms: [
+          ...(meta.incoming && !eva ? (["incoming"] as const) : []),
+          ...(s.shipSystems?.pressureWarnings?.length && !eva
+            ? (["oxygen"] as const)
+            : []),
+          ...(s.shipSystems?.power?.brownout ? (["warning"] as const) : []),
+        ],
         speed: Math.hypot(s.vx ?? 0, s.vy ?? 0),
         powered: meta.powered ?? true,
         cruise: meta.cruise,
@@ -1024,9 +1029,10 @@ export function createWorldSound(audio: Audio = gameAudio) {
         phase === "travel" || phase === "build-up"
           ? phase
           : ship &&
-              scene?.gates.some(
-                (g) => g.shipId === ship && g.phase === "charging",
-              )
+              (last?.chargingDrive ||
+                scene?.gates.some(
+                  (g) => g.shipId === ship && g.phase === "charging",
+                ))
             ? "build-up"
             : undefined;
       if (gates.moment(scene, atGates(previous)) || jump !== mix.jump)

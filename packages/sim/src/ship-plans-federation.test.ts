@@ -12,6 +12,7 @@ import {
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { every } from "@sidereal/content/test-every";
 import { prefabHandling } from "./prefab-handling";
 import { blockedDoors, walkPlan } from "./ship-plan-walk";
 
@@ -103,30 +104,43 @@ const TOURS: [ShipPrefabDocumentV1, Place[]][] = [
     ],
   ],
 ];
-describe.each(TOURS.map(([ship, tour]) => [ship.id, ship, tour] as const))(
-  "aboard %s",
-  (_, ship, tour) => {
-    const wake = prefabWakePoint(ship, catalog)!;
-    it("you wake beside a bunk", () => {
+it("wakes people beside a bunk on every federation ship", () =>
+  every(
+    TOURS.map(([ship]) => [ship.id, ship] as const),
+    (_id, ship) => {
       expect(ship.wakeBeside).toMatch(/^bunk/);
-      expect(wake).toBeTruthy();
-    });
-    it("every inner door lets you through", () => {
+      expect(prefabWakePoint(ship, catalog)).toBeTruthy();
+    },
+  ));
+
+it("lets people through every inner door on every federation ship", () =>
+  every(
+    TOURS.map(([ship]) => [ship.id, ship] as const),
+    (_id, ship) => {
       expect(blockedDoors(ship)).toEqual([]);
-    });
-    const legs = tour
-      .slice(1)
-      .map(
-        ([name, at], i) => [tour[i][0], name, tour[i][1] ?? wake, at!] as const,
-      );
-    it.each(legs)(
-      "you can walk from the %s to the %s",
-      (_from, _to, from, to) => {
-        expect(walkPlan(ship, from, to)).toBeGreaterThan(0);
-      },
-    );
-  },
-);
+    },
+  ));
+
+it("leads from place to place on every federation ship", () =>
+  every(
+    TOURS.flatMap(([ship, tour]) => {
+      const wake = prefabWakePoint(ship, catalog)!;
+      return tour
+        .slice(1)
+        .map(
+          ([name, at], i) =>
+            [
+              `${ship.id}: ${tour[i][0]} -> ${name}`,
+              ship,
+              tour[i][1] ?? wake,
+              at!,
+            ] as const,
+        );
+    }),
+    (_label, ship, from, to) => {
+      expect(walkPlan(ship, from, to)).toBeGreaterThan(0);
+    },
+  ));
 
 it("the Bastion speeds up, stops and turns like the ship it replaces", () => {
   const today = prefabById("fed.l.bastion")!;

@@ -1,3 +1,5 @@
+import type { Ray } from "@babylonjs/core/Culling/ray";
+import type { Matrix } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
@@ -15,6 +17,7 @@ import {
 import { NOTICE_ROOM_M } from "../station-people/mind";
 import { attachStationPosts } from "../station-people/posts";
 import { createShopGoods } from "./goods";
+import type { StationInspectModel } from "../station/inspect-model";
 
 /** What is left of a good. */
 export interface ShopStock {
@@ -233,6 +236,31 @@ export function attachStationShops(scene: Scene, view: StationView) {
       for (const [id, made] of shown) made.stock(leftIn(id));
     },
     ready: () => Promise.all([...shown.values()].map((s) => s.ready())),
+    /** Closest visible shop display good along `ray` (`shop:<shopId>|<displayId>`). */
+    pickGood(ray: Ray, maxAt: number): { id: string; at: number } | undefined {
+      let best: { id: string; at: number } | undefined;
+      let limit = maxAt;
+      for (const { shop, room } of shops) {
+        if (!view.rooms.visible.has(room)) continue;
+        const hit = shown.get(shop.id)?.pick(ray, limit);
+        if (hit) {
+          limit = hit.at;
+          best = { id: `shop:${shop.id}|${hit.displayId}`, at: hit.at };
+        }
+      }
+      return best;
+    },
+    /** Outline & portrait geometry of a visible shop display good. */
+    goodModel(id: string, into: Matrix): StationInspectModel | undefined {
+      if (!id.startsWith("shop:")) return undefined;
+      const cut = id.indexOf("|", 5);
+      if (cut < 0) return undefined;
+      const shopId = id.slice(5, cut),
+        displayId = id.slice(cut + 1);
+      const entry = shops.find((s) => s.shop.id === shopId);
+      if (!entry || !view.rooms.visible.has(entry.room)) return undefined;
+      return shown.get(shopId)?.displayModel(displayId, into);
+    },
     dispose() {
       for (const off of stop) off();
       posts.dispose();

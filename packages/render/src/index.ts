@@ -769,8 +769,10 @@ async function buildWorld(
   configureShipBatches(scene, pageUrl?.searchParams);
   configureStructuralDetail(scene, pageUrl?.searchParams);
   configureShipStructure(scene, pageUrl?.searchParams);
-  const pbrLights = createPbrLightBudget(scene, () =>
-    drawMeshCandidates.receivers(),
+  const pbrLights = createPbrLightBudget(
+    scene,
+    () => drawMeshCandidates.receivers(),
+    true,
   );
   // Review aid: `?slowmo=0.25` plays crew clips and effects at that fraction
   // of real time (presentation only; the server clock is unaffected).
@@ -1382,10 +1384,30 @@ async function buildWorld(
       pick.offer("salvage:" + item.id, item.x, item.y, item.z, item.radius);
     return pick.id;
   }
+  function pickStationOutside(event: PointerEvent) {
+    const targets = docks.outsideTargets();
+    if (!targets.length) return undefined;
+    const rect = canvas.getBoundingClientRect();
+    const ray = scene.createPickingRay(
+      event.clientX - rect.left,
+      event.clientY - rect.top,
+      Matrix.Identity(),
+      camera,
+    );
+    const pick = spacePick(
+      ray.origin,
+      ray.direction,
+      (2 * Math.tan(camera.fov / 2)) / rect.height,
+      spaceSight(ray.origin, ray.direction.normalize()).at + 4,
+    );
+    for (const t of targets) pick.offer(t.id, t.x, t.y, t.z, t.radius);
+    return pick.id;
+  }
   function pickExterior(event: PointerEvent, maxDistance?: number) {
     const own = prefabPicker?.pick(event, maxDistance);
     if (own) return own;
-    if (state.eva && !focusedBodyId) return pickSalvage(event);
+    if (state.eva && !focusedBodyId)
+      return pickSalvage(event) ?? pickStationOutside(event);
     if (
       state.interior ||
       state.eva ||
@@ -1431,6 +1453,8 @@ async function buildWorld(
           b.radius,
         );
     }
+    for (const t of docks.outsideTargets())
+      pick.offer(t.id, t.x, t.y, t.z, t.radius);
     for (const body of visibleBodies(performance.now())) {
       const p = environment.bodyPosition(body.id);
       if (p) pick.offer("space:body:" + body.id, p.x, p.y, p.z, body.radius);
@@ -1503,6 +1527,11 @@ async function buildWorld(
     drones: arenaDrones,
     crew: () => remoteCrew,
     machines: factoryScene.machines,
+    groundItems: () => groundItems.items(),
+    beltOrCrate: {
+      pick: factoryScene.pickBeltOrCrate,
+      model: factoryScene.beltOrCrateModel,
+    },
     blocked: selectionBlocked,
     aiming: () =>
       !!state.combat?.active && !(options.blocksCameraInput?.() ?? false),
@@ -2032,6 +2061,7 @@ async function buildWorld(
     scene,
     options.undrawnMeshWorkEnabled,
     () => drawMeshCandidates.materialUses(),
+    () => drawMeshCandidates.materialUseScan(),
   );
   const flightActiveSet = createFlightActiveSet(scene);
   const fastSnapshot = engine.isWebGPU ? createFastSnapshot(scene) : undefined;
@@ -2458,7 +2488,25 @@ async function buildWorld(
       state.constructionDeckId,
       preparedCabin,
     );
-    groundItems.update(carried(state.groundItems ?? []), cabinVisible);
+    const groundRoomVisible = stationVessel
+      ? (row: GroundItem) => {
+          const deck = state.constructionDeckId
+            ? readStationDeckId(state.constructionDeckId)?.deck
+            : undefined;
+          if (deck === undefined) return false;
+          const room = stationVessel!.station.station.roomAt(
+            deck,
+            row.localX,
+            row.localY,
+          )?.id;
+          return !!room && stationVessel!.station.rooms.visible.has(room);
+        }
+      : undefined;
+    groundItems.update(
+      carried(state.groundItems ?? []),
+      cabinVisible,
+      groundRoomVisible,
+    );
     // The own body outside the ship is drawn in the (top-down) space view too.
     if (eva || evaCamera)
       avatar.setEnabled(debugFeatures.snapshot().characters);
@@ -2852,7 +2900,24 @@ async function buildWorld(
       insideStation = seenFromInside();
       surround.update(insideStation, vesselRoot, camera, Infinity);
       cabinVisible = preparedCabin;
-      groundItems.update(carried(state.groundItems ?? []), cabinVisible);
+      groundItems.update(
+        carried(state.groundItems ?? []),
+        cabinVisible,
+        stationVessel
+          ? (row: GroundItem) => {
+              const deck = state.constructionDeckId
+                ? readStationDeckId(state.constructionDeckId)?.deck
+                : undefined;
+              if (deck === undefined) return false;
+              const room = stationVessel!.station.station.roomAt(
+                deck,
+                row.localX,
+                row.localY,
+              )?.id;
+              return !!room && stationVessel!.station.rooms.visible.has(room);
+            }
+          : undefined,
+      );
       remoteCrew?.frame(cabinVisible && debugFeatures.snapshot().characters, {
         reducedMotion: state.reducedMotion,
         heightOf: stationVessel?.heightOf,

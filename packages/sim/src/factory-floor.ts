@@ -364,6 +364,64 @@ export function machineRepairPatchKits(
   return state.broken?.includes(machineId) ? 1 : 0;
 }
 
+export interface DamagedFloorMachine {
+  machineId: string;
+  hp: number;
+  maxHp: number;
+  hpRatio: number;
+  kits: number;
+  /** Layout-local centre X (m). */
+  x: number;
+  /** Layout-local centre Y (m). */
+  y: number;
+}
+
+/**
+ * List damaged machines in a floor layout + persisted/live state with their
+ * layout-local centre and exact patch-kit repair cost (matching `machineRepairPatchKits`) (#422).
+ */
+export function damagedMachinesInFloorState(
+  layout: Pick<FactoryLayout, "machines">,
+  state: Pick<FloorState, "plants" | "broken" | "health">,
+): DamagedFloorMachine[] {
+  const ids = new Set<string>();
+  for (const id of state.broken ?? []) ids.add(id);
+  for (const [id, hp] of Object.entries(state.health ?? {})) {
+    const plant = state.plants[id];
+    if (!plant) continue;
+    const maxHp = MACHINE_MAX_HP[plant.size] ?? MACHINE_MAX_HP.sm;
+    if (hp < maxHp) ids.add(id);
+  }
+  if (!ids.size) return [];
+  const out: DamagedFloorMachine[] = [];
+  for (const spot of layout.machines) {
+    if (!ids.has(spot.id)) continue;
+    const plant = state.plants[spot.id];
+    if (!plant) continue;
+    const maxHp = MACHINE_MAX_HP[plant.size] ?? MACHINE_MAX_HP.sm;
+    const hp = Math.max(0, Math.min(maxHp, state.health?.[spot.id] ?? maxHp));
+    const missing = Math.max(0, maxHp - hp);
+    const kits =
+      missing > 0
+        ? Math.ceil(missing / MACHINE_REPAIR_HP_PER_KIT)
+        : state.broken?.includes(spot.id)
+          ? 1
+          : 0;
+    if (kits <= 0) continue;
+    out.push({
+      machineId: spot.id,
+      hp,
+      maxHp,
+      hpRatio: maxHp > 0 ? hp / maxHp : 0,
+      kits,
+      x: spot.x + 0.5,
+      y: spot.y + 0.5,
+    });
+  }
+  out.sort((a, b) => a.machineId.localeCompare(b.machineId));
+  return out;
+}
+
 /** Earliest scheduled station auto-repair time across the floor, in microseconds. */
 export function nextScheduledRepairMicros(floor: Floor): bigint | undefined {
   const entries = floor.state.repairAtMs;

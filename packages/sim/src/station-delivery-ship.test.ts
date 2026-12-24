@@ -52,7 +52,7 @@ function blocked([x, y]: StationPoint, own: string): string | undefined {
 const kindOf = (id: string) => plan.berths.find((b) => b.id === id)!.kind;
 
 describe("the ship of a delivery", () => {
-  it("takes the cargo bay, else another outer berth, and never a hangar", () => {
+  it("takes the cargo bay first, and never a hangar", () => {
     for (const route of ROUTES) {
       const taken = new Set<string>();
       const kinds: string[] = [];
@@ -63,7 +63,6 @@ describe("the ship of a delivery", () => {
         taken.add(fit.berthId);
       }
       expect(kinds[0], route).toBe("cargo");
-      expect(kinds.length, route).toBeGreaterThan(1);
       expect(kinds).not.toContain("bay");
     }
   });

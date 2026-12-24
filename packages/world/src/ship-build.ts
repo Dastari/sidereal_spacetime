@@ -205,7 +205,6 @@ export function shipInBerth(
   for (const [table, column] of [
     ...UPGRADE_REFUSED_SHIP_TABLES.filter(
       ([table]) =>
-        table !== "shipCargoContainer" &&
         // Tied to the ship as it was: whoever may come aboard is asked again.
         table !== "constructionPassengerGrant" &&
         table !== "shipInventoryGrant" &&
@@ -257,20 +256,38 @@ export function readOrder(
     );
   }
   const names = new Map<string, string>();
+  const roomPrefixes: [string, string][] = [];
   const fresh = (id: string) => {
     if (names.has(id)) fail("This order cannot be read");
     const name = `b${revision}-${names.size + 1}`;
     names.set(id, name);
     return name;
   };
-  const known = (id: string) => names.get(id) ?? id;
+  const known = (id: string) => {
+    const exact = names.get(id);
+    if (exact) return exact;
+    for (const [oldRoom, newRoom] of roomPrefixes) {
+      if (id.startsWith(`${oldRoom}-`))
+        return `${newRoom}${id.slice(oldRoom.length)}`;
+    }
+    return id;
+  };
   return commands.map((c): VesselCommand => {
     switch (c.do) {
       case "place":
         return { ...c, id: fresh(c.id) };
       case "replace":
         return { ...c, id: known(c.id), newId: fresh(c.newId) };
+      case "room-stamp": {
+        const id = fresh(c.id);
+        roomPrefixes.push([c.id, id]);
+        return { ...c, id };
+      }
+      case "room-move":
+      case "room-remove":
+        return { ...c, id: known(c.id) };
       case "restore":
+      case "room-restore":
         return fail("This order cannot be read");
       case "hull-add":
       case "hull-remove":
@@ -803,7 +820,8 @@ export function changeShip(ctx: Context, args: ChangeShipArgs) {
     !order.comesOut.length &&
     !order.moves.length &&
     !Object.keys(order.needs).length &&
-    !Object.keys(order.left).length
+    !Object.keys(order.left).length &&
+    JSON.stringify(design.rooms) === JSON.stringify(after.rooms)
   )
     fail("Nothing would change");
   const storage = matchStorage(ctx, berthed, after);

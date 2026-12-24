@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { randomUUID } from "node:crypto";
 import { readDeveloperAnswer } from "@sidereal/sim/developer-rights";
 import type { DraftList } from "@sidereal/sim/developer-draft";
+import type { StationDraftDetail } from "@sidereal/sim/station-draft";
 import type { VesselDraftDetail } from "@sidereal/sim/vessel-draft";
+import { stationStructureFor } from "./station-plans";
 import * as worldModule from "./index";
 import {
   createWorldTestContext,
@@ -284,6 +286,158 @@ describe("a draft", () => {
 
     // Ordinary player without developer.design is refused.
     expect(() => change(secondId, { do: "publish" }, { who: helper })).toThrow(
+      "Developer access required",
+    );
+  });
+});
+
+describe("station drafts", () => {
+  test("edits Keystone, protects live-referenced IDs, publishes immutable rev 2 without touching live stations, and resolves via stationStructureFor", () => {
+    const stationList = (who = admin) =>
+      readDeveloperAnswer<DraftList>(
+        worldModule.developerDraftList(asked(who), { kind: "station" }),
+      );
+    const stationRead = (id: string, who = admin) =>
+      readDeveloperAnswer<StationDraftDetail>(
+        worldModule.developerDraft(asked(who), { id }),
+      );
+
+    expect(stationList().designs.some((d) => d.id === "keystone")).toBe(true);
+    const liveStationsBefore = [...db().stationPlanHost.iter()];
+
+    const draftId = randomUUID();
+    change(draftId, {
+      do: "open",
+      kind: "station",
+      name: "Keystone Draft",
+      design: "keystone",
+    });
+
+    // Unchanged draft cannot be published
+    expect(() => change(draftId, { do: "publish" })).toThrow(
+      "No changes since authored revision 1",
+    );
+
+    // Removing protected room, door, or service fixture is refused
+    expect(() =>
+      change(draftId, {
+        do: "edit",
+        commands: [{ do: "remove-room", id: "wharf" }],
+      }),
+    ).toThrow("cannot be removed");
+    const firstDoorId = stationRead(draftId).document.doors[0]!.id;
+    expect(() =>
+      change(draftId, {
+        do: "edit",
+        commands: [{ do: "remove-door", id: firstDoorId }],
+      }),
+    ).toThrow("cannot be removed");
+
+    // Safe edit: update room detail + add a non-service sign fixture
+    const wharf = stationRead(draftId).document.rooms.find(
+      (r) => r.id === "wharf",
+    )!;
+    change(draftId, {
+      do: "edit",
+      commands: [
+        {
+          do: "set-room",
+          id: "wharf",
+          patch: { name: "The Main Wharf", glassMode: "open" },
+        },
+        {
+          do: "add-fixture",
+          fixture: {
+            id: "sign-wharf-welcome",
+            wing: wharf.wing,
+            deck: wharf.deck,
+            room: wharf.id,
+            kind: "sign",
+            at: [
+              Math.floor((wharf.rect[0] + wharf.rect[2]) / 2),
+              Math.floor((wharf.rect[1] + wharf.rect[3]) / 2),
+            ],
+            rotationDeg: 0,
+            text: "WELCOME TO KEYSTONE",
+          },
+        },
+      ],
+    });
+    expect(
+      stationRead(draftId).document.rooms.find((r) => r.id === "wharf")?.name,
+    ).toBe("The Main Wharf");
+
+    // Undo and redo work cleanly
+    change(draftId, { do: "undo" });
+    expect(
+      stationRead(draftId).document.rooms.find((r) => r.id === "wharf")?.name,
+    ).toBe("The Wharf");
+    change(draftId, { do: "redo" });
+    expect(
+      stationRead(draftId).document.rooms.find((r) => r.id === "wharf")?.name,
+    ).toBe("The Main Wharf");
+
+    // Publish rev 2 with CAS + operationId idempotency
+    const revBefore = db().developerDraft.id.find(draftId)!.revision;
+    const pubOp = change(draftId, { do: "publish" }, { revision: revBefore });
+    change(
+      draftId,
+      { do: "publish" },
+      { revision: revBefore, operationId: pubOp },
+    );
+
+    const blueprints = [...db().constructionBlueprint.iter()].filter(
+      (b: { workspaceId: string }) => b.workspaceId === "developer:station",
+    );
+    expect(blueprints).toHaveLength(1);
+    // Developer-published station revisions start at 1_000_001 so future shipped
+    // authored revisions (1..999_999) can never collide with them.
+    expect(blueprints[0]).toMatchObject({
+      workspaceId: "developer:station",
+      draftId: "keystone",
+      sourceRevision: 1_000_001n,
+    });
+    // Live stations untouched!
+    expect([...db().stationPlanHost.iter()]).toEqual(liveStationsBefore);
+
+    // stationStructureFor resolves published rev 1_000_001 cleanly while shipped
+    // authored rev 1 stays pinned to the game's authored plan (never shadowed).
+    const compiledPub = stationStructureFor(db(), {
+      stationId: "keystone-preview",
+      planId: "keystone",
+      planRevision: 1_000_001,
+    });
+    expect(compiledPub?.plan.rooms.find((r) => r.id === "wharf")?.name).toBe(
+      "The Main Wharf",
+    );
+    const compiledAuthored = stationStructureFor(db(), {
+      stationId: "keystone-authored",
+      planId: "keystone",
+      planRevision: 1,
+    });
+    expect(
+      compiledAuthored?.plan.rooms.find((r) => r.id === "wharf")?.name,
+    ).toBe("The Wharf");
+
+    // Published revision appears in designs() and can be opened as a new draft
+    const pubEntry = stationList().designs.find((d) => d.published);
+    expect(pubEntry).toMatchObject({
+      published: true,
+      revision: 1_000_001,
+      designId: "keystone",
+    });
+    const draft2 = randomUUID();
+    change(draft2, {
+      do: "open",
+      kind: "station",
+      name: "Keystone From Rev 2",
+      design: pubEntry!.id,
+    });
+    expect(stationRead(draft2).from).toBe(pubEntry!.id);
+
+    // Non-developer is refused
+    expect(() => stationList(helper)).toThrow("Developer access required");
+    expect(() => change(draft2, { do: "publish" }, { who: helper })).toThrow(
       "Developer access required",
     );
   });

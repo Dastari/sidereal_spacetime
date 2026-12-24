@@ -31,6 +31,7 @@ import {
   type Watch,
 } from "./world-drift";
 import {
+  SYSTEM_SPACE_LIMITS,
   stepSystemSpace,
   type SystemFlightControl,
   type SystemActuatorConsumption,
@@ -44,6 +45,8 @@ import {
   type MotionSegment,
 } from "@sidereal/sim/collision";
 import {
+  SHARED_SYSTEM_MAX_SHIPS,
+  SHARED_SYSTEM_MAX_TOTAL_SHIPS,
   SHARED_SYSTEM_SEED,
   SOLAR_SYSTEM_BODY_LIMIT,
 } from "@sidereal/content/shared-system";
@@ -122,6 +125,7 @@ export interface SharedPhysicsContext extends Omit<InputControlContext, "db"> {
           update(row: Output): unknown;
         };
         insert(row: Output): unknown;
+        count?(): bigint;
       };
     };
 }
@@ -285,6 +289,120 @@ function computeFlightKey(
   ]);
   return { flightKey: flightKeyDigest(contentKey), contentKey };
 }
+/** Module-local monotonic step sequence per ship for exact round-robin fairness when >60 ships
+ * or >1024 actuators are active in one star system (#361). Falls back to `ship.serverTick`. */
+const LAST_PHYSICS_STEP_SEQ = new Map<string, bigint>();
+let nextPhysicsStepSeq = 1n;
+/** Deferred step count for active moving ships skipped by the 60-ship / 1024-actuator budget (#361).
+ * Used to coast-catch-up in clear open space on the next stepped tick so client interpolation
+ * stays at constant speed with zero hiccup. Never exceeds 4 steps; never catches up near obstacles. */
+const DEFERRED_COAST_STEPS = new Map<string, number>();
+const MAX_DEFERRED_COAST_STEPS = 4;
+const DEFERRED_COAST_CLEARANCE_M = 60;
+const MAX_PHYSICS_CURSOR_ENTRIES = 1024;
+/** Clearance buffer (metres) when waking resting ships near active movers (added to radii + 1-tick travel). */
+const WAKE_PROXIMITY_MARGIN_M = 24;
+/** Tight contact-chain margin (metres) when a woken resting ship checks touching neighbors (< 50 m berth gap). */
+const CONTACT_CHAIN_MARGIN_M = 4;
+const CLUSTER_PROXIMITY_MARGIN_M = 150;
+const DEFAULT_SHIP_BOUND_M = 60;
+const STEP_SECONDS = 0.05;
+
+/** Last verified `actuator_output` actuator-id list per ship, gated by `actuatorOutput.count()`
+ * so steady-state flight skips re-reading ~18 `actuator_output` rows per active ship (#361). */
+const KNOWN_OUTPUT_IDS = new Map<string, readonly string[]>();
+let lastVerifiedOutputCount: bigint | undefined;
+const MAX_KNOWN_OUTPUT_ENTRIES = 512;
+
+export function clearPhysicsStepCursor() {
+  LAST_PHYSICS_STEP_SEQ.clear();
+  DEFERRED_COAST_STEPS.clear();
+  KNOWN_OUTPUT_IDS.clear();
+  lastVerifiedOutputCount = undefined;
+  nextPhysicsStepSeq = 1n;
+}
+
+function hullBoundM(hull: {
+  radius: number;
+  halfLength: number;
+  longitudinalOffset?: number;
+}) {
+  return hull.radius + hull.halfLength + Math.abs(hull.longitudinalOffset ?? 0);
+}
+
+/** Group active ships into connected proximity clusters and pack whole clusters fairly
+ * (oldest-stepped first) within `maxShips`. If the highest-priority cluster alone exceeds
+ * `maxShips`, slice it fairly by `(lastStepped, shipId)` so physics never freezes (#361). */
+function selectFairActiveSlice<
+  T extends {
+    ship: ShipMotionRow;
+    x: number;
+    y: number;
+    speed: number;
+    lastStepped: bigint;
+  },
+>(candidates: readonly T[], maxShips: number): T[] {
+  const byFairness = (a: T, b: T) =>
+    a.lastStepped < b.lastStepped
+      ? -1
+      : a.lastStepped > b.lastStepped
+        ? 1
+        : a.ship.shipId < b.ship.shipId
+          ? -1
+          : a.ship.shipId > b.ship.shipId
+            ? 1
+            : 0;
+  if (candidates.length <= maxShips) return [...candidates].sort(byFairness);
+
+  const n = candidates.length;
+  const parent = Array.from({ length: n }, (_, i) => i);
+  const find = (x: number): number => {
+    while (parent[x] !== x) {
+      parent[x] = parent[parent[x]!]!;
+      x = parent[x]!;
+    }
+    return x;
+  };
+  const unite = (a: number, b: number) => {
+    const ra = find(a);
+    const rb = find(b);
+    if (ra !== rb) parent[ra] = rb;
+  };
+  for (let i = 0; i < n; i++) {
+    const a = candidates[i]!;
+    for (let j = i + 1; j < n; j++) {
+      const b = candidates[j]!;
+      const reach =
+        CLUSTER_PROXIMITY_MARGIN_M + (a.speed + b.speed) * STEP_SECONDS;
+      const dx = a.x - b.x;
+      const dy = a.y - b.y;
+      if (dx * dx + dy * dy <= reach * reach) unite(i, j);
+    }
+  }
+  const groups = new Map<number, T[]>();
+  for (let i = 0; i < n; i++) {
+    const root = find(i);
+    const list = groups.get(root);
+    if (list) list.push(candidates[i]!);
+    else groups.set(root, [candidates[i]!]);
+  }
+  const clusters = [...groups.values()].map((members) =>
+    members.sort(byFairness),
+  );
+  clusters.sort((a, b) => byFairness(a[0]!, b[0]!));
+
+  const selected: T[] = [];
+  for (const cluster of clusters) {
+    if (selected.length + cluster.length <= maxShips) {
+      selected.push(...cluster);
+    } else if (selected.length === 0) {
+      selected.push(...cluster.slice(0, maxShips));
+      break;
+    }
+  }
+  return selected.sort(byFairness);
+}
+
 /** One invocation per fixed world tick/system, never once per observer or ship.
  * All ship inertia, hull offsets and control inputs come from compiled authority.
  * Persisted motion retains the authored origin while contacts advance the COM.
@@ -311,7 +429,11 @@ export function stepSharedWorld(
     definitionForShip(
       shipId: string,
     ): ReturnType<typeof resolveShipFlightDefinition>;
-    canPilot(characterId: string): boolean;
+    canPilot(
+      characterId: string,
+      shipId?: string,
+      definition?: ReturnType<typeof resolveShipFlightDefinition>,
+    ): boolean;
     recordConsumption(
       sampleTick: bigint,
       usage: readonly SystemActuatorConsumption[],
@@ -366,17 +488,16 @@ export function stepSharedWorld(
         lastTick === sampleTick ? "sample-already-applied" : "sample-regressed",
     };
   }
-  const storedShips = limited(shipMotionsIn(ctx.db, systemId), 60);
-  if (!storedShips)
+  const allStoredShips = limited(
+    shipMotionsIn(ctx.db, systemId),
+    SHARED_SYSTEM_MAX_TOTAL_SHIPS,
+  );
+  if (!allStoredShips)
     return {
       ...report,
       status: "exhausted",
       reason: "island-admission-budget",
     };
-  hooks.compileDirty(
-    systemId,
-    storedShips.map((s) => s.shipId),
-  );
   const descriptions = limited(
     ctx.db.systemBody.by_system.filter(systemId),
     SOLAR_SYSTEM_BODY_LIMIT,
@@ -392,12 +513,16 @@ export function stepSharedWorld(
     openDrift(clock.drift, clock.steps, clock.maxBehind, () =>
       clock.watch((id) => shipRows.get(id)),
     );
-  /** Present rows. A waiting row is brought up to date here, before anything reads it. */
-  const ships = [...storedShips];
-  const rejectIsland = (reason: string): SharedPhysicsReport => {
-    // No command was integrated. Clear retained telemetry for the entire island
+  const allSystemBodyIds = new Set<string>(allStoredShips.map((s) => s.shipId));
+  const rejectIsland = (
+    reason: string,
+    targetShips: readonly ShipMotionRow[] = allStoredShips,
+  ): SharedPhysicsReport => {
+    KNOWN_OUTPUT_IDS.clear();
+    lastVerifiedOutputCount = undefined;
+    // No command was integrated. Clear retained telemetry for the affected ships
     // so a rejected initial definition cannot leave another ship's old burn lit.
-    for (const ship of ships) {
+    for (const ship of targetShips) {
       const outputs = limited(
         ctx.db.actuatorOutput.by_ship.filter(ship.shipId),
         256,
@@ -412,39 +537,101 @@ export function stepSharedWorld(
     }
     return { ...report, status: "exhausted", reason };
   };
-  const flights = new Map<string, TransitFlight>();
-  const updates: TransitRow[] = [];
-  const overdriven = new Map<string, Overdriven>();
-  /** Engines held back on the ships that run dark. */
-  const heldBack = new Map<string, ReadonlySet<string>>();
 
-  const bodies: RigidBody[] = [],
-    controls: SystemFlightControl[] = [],
-    shipRows = new Map<string, ShipMotionRow>(),
-    rockRows = new Map<string, BodyMotionRow>(),
-    masses = new Map<string, MassProperties>(),
-    stored = new Map<string, { row: Motion; tick: bigint; behind: number }>();
-  const flightRest = new Set<string>();
-  const flightSafetyRecheck = new Map<string, string>();
-  const canSettleFlight = new Map<
+  // Validate system bodies first so asteroid count bounds active ship capacity cleanly.
+  const stars: { x: number; y: number; radius: number }[] = [];
+  const rockBodies: RigidBody[] = [];
+  const rockRows = new Map<string, BodyMotionRow>();
+  const stored = new Map<
     string,
-    {
-      definition: ReturnType<typeof resolveShipFlightDefinition>;
-      outline: ReturnType<typeof contactOutline> | undefined;
-    }
+    { row: Motion; tick: bigint; behind: number }
   >();
-  for (const [index, storedShip] of storedShips.entries()) {
-    let ship = storedShip;
+  const movingRocks: { x: number; y: number; speed: number; radius: number }[] =
+    [];
+  for (const body of descriptions) {
+    if (body.systemId !== systemId) return rejectIsland("invalid-system-body");
+    if (body.kind === "star" && system.seedRevision >= 2n) {
+      const star = ctx.db.bodyWorldMotion.bodyId.find(body.id);
+      if (
+        !star ||
+        star.systemId !== systemId ||
+        !Number.isFinite(star.x + star.y + body.radius) ||
+        body.radius <= 0
+      )
+        return rejectIsland("invalid-system-body");
+      stars.push({ x: star.x, y: star.y, radius: body.radius });
+    }
+    if (body.kind !== "asteroid") continue;
+    let motion = ctx.db.bodyWorldMotion.bodyId.find(body.id);
+    if (!motion || motion.systemId !== systemId)
+      return rejectIsland("missing-body-motion");
+    const behind = drift?.behind(body.id, motion.serverTick) ?? 0;
+    stored.set(body.id, { row: motion, tick: motion.serverTick, behind });
+    if (behind)
+      motion = { ...motion, ...motionFields(coast({ ...motion }, behind)) };
+    allSystemBodyIds.add(body.id);
+    rockRows.set(body.id, motion);
+    rockBodies.push({
+      ...motion,
+      id: body.id,
+      massKg: body.massKg,
+      inertia: 0.5 * body.massKg * body.radius ** 2,
+      radius: body.radius,
+      halfLength: 0,
+    });
+    const speed = Math.hypot(motion.vx, motion.vy);
+    if (speed > 0 || motion.omega !== 0 || behind > 0)
+      movingRocks.push({
+        x: motion.x,
+        y: motion.y,
+        speed,
+        radius: body.radius,
+      });
+  }
+
+  // Classify resting vs active ships (#361): resting ships (`ship_rest.flight`) that are
+  // stationary, unmanned, outside proximity of any mover and not due for safety re-check
+  // sit out `stepSystemSpace` completely and do not count against the 60-ship active budget.
+  type Candidate = {
+    ship: ShipMotionRow;
+    rest: ReturnType<typeof shipRestOf>;
+    flightDirty: boolean;
+    safetyDue: boolean;
+    cached: ReturnType<typeof cachedFlightDefinition>;
+    behind: number;
+    x: number;
+    y: number;
+    speed: number;
+    radius: number;
+    canMove: boolean;
+    lastStepped: bigint;
+    station: ReturnType<
+      SharedPhysicsContext["db"]["station"]["shipId"]["find"]
+    >;
+    transit: ReturnType<TransitHooks["read"]> | undefined;
+    inField: boolean;
+    berth: StationBerth | undefined;
+    untouchable: boolean;
+  };
+  const restingCandidates: Candidate[] = [];
+  const activeCandidates: Candidate[] = [];
+  const flightDirtyTable = (
+    ctx.db as {
+      constructionFlightDirty?: {
+        shipId: { find(id: string): unknown };
+        count?(): bigint;
+      };
+    }
+  ).constructionFlightDirty;
+  const hasFlightDirty =
+    Boolean(flightDirtyTable) &&
+    (!flightDirtyTable!.count || flightDirtyTable!.count() > 0n);
+  for (const ship of allStoredShips) {
     if (ship.systemId !== systemId || !ctx.db.ship.id.find(ship.shipId))
       return rejectIsland("invalid-system-ship");
     const rest = shipRestOf(ctx.db, ship.shipId);
-    const flightDirty = Boolean(
-      (
-        ctx.db as {
-          constructionFlightDirty?: { shipId: { find(id: string): unknown } };
-        }
-      ).constructionFlightDirty?.shipId.find(ship.shipId),
-    );
+    const flightDirty =
+      hasFlightDirty && Boolean(flightDirtyTable!.shipId.find(ship.shipId));
     const safetyDue = Boolean(
       rest?.flight &&
       !flightDirty &&
@@ -454,6 +641,135 @@ export function stepSharedWorld(
       rest?.flight && !flightDirty && !safetyDue
         ? cachedFlightDefinition(ship.shipId, rest.flightKey)
         : undefined;
+    const behind = drift?.behind(ship.shipId, ship.serverTick) ?? 0;
+    const station = ctx.db.station.shipId.find(ship.shipId);
+    const transit = hooks.transit?.read(ship.shipId);
+    const inField = transit?.reason === "";
+    const berth = hooks.stationKeeping?.(ship.shipId);
+    const untouchable = Boolean(hooks.untouchable?.(ship.shipId));
+    const speed = Math.hypot(ship.vx, ship.vy);
+    const stationary = speed === 0 && ship.omega === 0 && behind === 0;
+    const radius =
+      cached?.definition.status === "ready"
+        ? hullBoundM(cached.definition.hull)
+        : DEFAULT_SHIP_BOUND_M;
+    const x = behind ? ship.x + ship.vx * behind * STEP_SECONDS : ship.x;
+    const y = behind ? ship.y + ship.vy * behind * STEP_SECONDS : ship.y;
+    const canMove =
+      !stationary || Boolean(station?.occupantId) || inField || Boolean(berth);
+    const candidate: Candidate = {
+      ship,
+      rest,
+      flightDirty,
+      safetyDue,
+      cached,
+      behind,
+      x,
+      y,
+      speed,
+      radius,
+      canMove,
+      lastStepped: LAST_PHYSICS_STEP_SEQ.get(ship.shipId) ?? 0n,
+      station,
+      transit,
+      inField,
+      berth,
+      untouchable,
+    };
+    if (cached && !canMove && !untouchable) restingCandidates.push(candidate);
+    else activeCandidates.push(candidate);
+  }
+
+  // Wake any resting ship within conservative swept contact range of an actual mover
+  // (moving/piloted ship or moving asteroid) so collisions stay 100% deterministic without
+  // stationary safety-recheck ships domino-waking an entire parked berth grid (#361).
+  if (restingCandidates.length) {
+    const movers: {
+      x: number;
+      y: number;
+      speed: number;
+      radius: number;
+      margin: number;
+    }[] = [
+      ...activeCandidates
+        .filter((c) => c.canMove)
+        .map((c) => ({
+          x: c.x,
+          y: c.y,
+          speed: c.speed,
+          radius: c.radius,
+          margin: WAKE_PROXIMITY_MARGIN_M,
+        })),
+      ...movingRocks.map((r) => ({ ...r, margin: WAKE_PROXIMITY_MARGIN_M })),
+    ];
+    for (
+      let mIdx = 0;
+      mIdx < movers.length && restingCandidates.length;
+      mIdx++
+    ) {
+      const m = movers[mIdx]!;
+      const reach = m.radius + m.speed * STEP_SECONDS + m.margin;
+      for (let rIdx = restingCandidates.length - 1; rIdx >= 0; rIdx--) {
+        const r = restingCandidates[rIdx]!;
+        const limit = reach + r.radius;
+        const dx = r.x - m.x;
+        const dy = r.y - m.y;
+        if (dx * dx + dy * dy <= limit * limit) {
+          restingCandidates.splice(rIdx, 1);
+          activeCandidates.push(r);
+          movers.push({
+            x: r.x,
+            y: r.y,
+            speed: 0,
+            radius: r.radius,
+            margin: CONTACT_CHAIN_MARGIN_M,
+          });
+        }
+      }
+    }
+  }
+
+  const maxActiveShips = Math.max(
+    1,
+    Math.min(
+      SHARED_SYSTEM_MAX_SHIPS,
+      SYSTEM_SPACE_LIMITS.bodies - rockBodies.length,
+    ),
+  );
+  const selectedCandidates = selectFairActiveSlice(
+    activeCandidates,
+    maxActiveShips,
+  );
+  hooks.compileDirty(
+    systemId,
+    selectedCandidates.map((c) => c.ship.shipId),
+  );
+
+  const flights = new Map<string, TransitFlight>();
+  const updates: TransitRow[] = [];
+  const overdriven = new Map<string, Overdriven>();
+  /** Engines held back on the ships that run dark. */
+  const heldBack = new Map<string, ReadonlySet<string>>();
+
+  const bodies: RigidBody[] = [],
+    controls: SystemFlightControl[] = [],
+    shipRows = new Map<string, ShipMotionRow>(),
+    masses = new Map<string, MassProperties>(),
+    ships: ShipMotionRow[] = [],
+    deferredCaughtUp = new Set<string>();
+  const flightRest = new Set<string>();
+  const flightSafetyRecheck = new Map<string, string>();
+  const canSettleFlight = new Map<
+    string,
+    {
+      definition: ReturnType<typeof resolveShipFlightDefinition>;
+      outline: ReturnType<typeof contactOutline> | undefined;
+    }
+  >();
+  let totalActuators = 0;
+  for (const candidate of selectedCandidates) {
+    let ship = candidate.ship;
+    const { rest, flightDirty, safetyDue, cached, behind } = candidate;
     if (safetyDue && rest) flightSafetyRecheck.set(ship.shipId, rest.flightKey);
     const definition = cached
       ? cached.definition
@@ -461,19 +777,66 @@ export function stepSharedWorld(
     if (definition.status === "invalid") {
       if (flightSafetyRecheck.has(ship.shipId))
         warnUnwokenDrift(ship.shipId, "flight");
-      return rejectIsland(definition.reason);
+      return rejectIsland(
+        definition.reason,
+        selectedCandidates.map((c) => c.ship),
+      );
     }
+    const actuatorNeed =
+      definition.status === "ready" ? definition.actuators.length : 0;
+    // Enforce the 1024-actuator contact-island budget fairly without freezing the system (#361):
+    // remaining ships stay unstepped for this tick and move to the front of the next tick's queue.
+    if (
+      ships.length > 0 &&
+      totalActuators + actuatorNeed > SYSTEM_SPACE_LIMITS.totalActuators
+    )
+      break;
+    totalActuators += actuatorNeed;
     const mass = definition.mass;
-    const behind = drift?.behind(ship.shipId, ship.serverTick) ?? 0;
     let motion = toCenterOfMassMotion(ship, mass);
     stored.set(ship.shipId, { row: ship, tick: ship.serverTick, behind });
-    if (behind) {
-      motion = coast(motion, behind);
-      ship = ships[index] = {
+    const deferredMissed = DEFERRED_COAST_STEPS.get(ship.shipId) ?? 0;
+    if (deferredMissed > 0) DEFERRED_COAST_STEPS.delete(ship.shipId);
+    let coastSteps = behind;
+    if (
+      behind === 0 &&
+      deferredMissed > 0 &&
+      (candidate.speed > 0 || ship.omega !== 0)
+    ) {
+      // Only coast-catch-up across missed fair-slice ticks when the swept path is clear of
+      // all other ships and asteroids so a deferred ship can never tunnel through a contact.
+      const sweep =
+        candidate.speed * deferredMissed * STEP_SECONDS +
+        candidate.radius +
+        DEFERRED_COAST_CLEARANCE_M;
+      const clearOfShips = allStoredShips.every((other) => {
+        if (other.shipId === ship.shipId) return true;
+        const limit = sweep + DEFAULT_SHIP_BOUND_M;
+        const dx = other.x - ship.x;
+        const dy = other.y - ship.y;
+        return dx * dx + dy * dy > limit * limit;
+      });
+      const clearOfRocks =
+        clearOfShips &&
+        rockBodies.every((rock) => {
+          const limit = sweep + rock.radius;
+          const dx = rock.x - ship.x;
+          const dy = rock.y - ship.y;
+          return dx * dx + dy * dy > limit * limit;
+        });
+      if (clearOfRocks) {
+        coastSteps = deferredMissed;
+        deferredCaughtUp.add(ship.shipId);
+      }
+    }
+    if (coastSteps > 0) {
+      motion = coast(motion, coastSteps);
+      ship = {
         ...ship,
         ...motionFields(toAuthoredFrameMotion(motion, mass)),
       };
     }
+    ships.push(ship);
     shipRows.set(ship.shipId, ship);
     masses.set(ship.shipId, mass);
     const outline = cached
@@ -483,7 +846,7 @@ export function stepSharedWorld(
           return model ? contactOutline(model) : undefined;
         })();
     if (cached) flightRest.add(ship.shipId);
-    const berth = hooks.stationKeeping?.(ship.shipId);
+    const { berth, untouchable, station, transit, inField } = candidate;
     bodies.push({
       ...motion,
       ...definition.hull,
@@ -492,7 +855,7 @@ export function stepSharedWorld(
       massKg: mass.massKg,
       inertia: mass.inertiaKgM2,
       ...(berth ? { contactMassFactor: STATION_KEEPING.massFactor } : {}),
-      ...(hooks.untouchable?.(ship.shipId) && { solidFor: NOBODY }),
+      ...(untouchable && { solidFor: NOBODY }),
     });
     if (berth) {
       // Unmanned platforms accept no helm, transit or overdrive. Their keeper is
@@ -523,7 +886,6 @@ export function stepSharedWorld(
       }
       continue;
     }
-    const station = ctx.db.station.shipId.find(ship.shipId);
     const actor = station?.occupantId
       ? ctx.db.character.id.find(station.occupantId)
       : undefined;
@@ -534,8 +896,6 @@ export function stepSharedWorld(
     const age = input
       ? ctx.timestamp.microsSinceUnixEpoch - input.updatedMicros
       : -1n;
-    const transit = hooks.transit?.read(ship.shipId);
-    const inField = transit?.reason === "";
     // Holding the seat and lease is separate from a drive reading being ready.
     const helm = !!(
       station?.operational &&
@@ -556,7 +916,7 @@ export function stepSharedWorld(
       definition.status === "ready" &&
       definition.computer.installed &&
       definition.computer.powered &&
-      hooks.canPilot(actor.id)
+      hooks.canPilot(actor.id, ship.shipId, definition)
     );
     if (definition.status === "ready") {
       const dark = !inField && !!hooks.runningDark?.(ship.shipId);
@@ -666,38 +1026,7 @@ export function stepSharedWorld(
       }
     }
   }
-  const stars: { x: number; y: number; radius: number }[] = [];
-  for (const body of descriptions) {
-    if (body.systemId !== systemId) return rejectIsland("invalid-system-body");
-    if (body.kind === "star" && system.seedRevision >= 2n) {
-      const star = ctx.db.bodyWorldMotion.bodyId.find(body.id);
-      if (
-        !star ||
-        star.systemId !== systemId ||
-        !Number.isFinite(star.x + star.y + body.radius) ||
-        body.radius <= 0
-      )
-        return rejectIsland("invalid-system-body");
-      stars.push({ x: star.x, y: star.y, radius: body.radius });
-    }
-    if (body.kind !== "asteroid") continue;
-    let motion = ctx.db.bodyWorldMotion.bodyId.find(body.id);
-    if (!motion || motion.systemId !== systemId)
-      return rejectIsland("missing-body-motion");
-    const behind = drift?.behind(body.id, motion.serverTick) ?? 0;
-    stored.set(body.id, { row: motion, tick: motion.serverTick, behind });
-    if (behind)
-      motion = { ...motion, ...motionFields(coast({ ...motion }, behind)) };
-    rockRows.set(body.id, motion);
-    bodies.push({
-      ...motion,
-      id: body.id,
-      massKg: body.massKg,
-      inertia: 0.5 * body.massKg * body.radius ** 2,
-      radius: body.radius,
-      halfLength: 0,
-    });
-  }
+  bodies.push(...rockBodies);
   // A crowded system flies on without its stations rather than standing still.
   const fixed =
     hooks.fixedBodies?.(systemId, [
@@ -717,7 +1046,7 @@ export function stepSharedWorld(
   if (bodies.length + fixed.length <= 64) bodies.push(...fixed);
   report.bodyCount = bodies.length;
   // Do not truncate/partition an over-budget shared island or move a subset of it.
-  if (bodies.length > 64) return rejectIsland("body-budget");
+  if (bodies.length > 64) return rejectIsland("body-budget", ships);
   const result = stepSystemSpace(
     flights.size ? bodies.filter((b) => !flights.has(b.id)) : bodies,
     flights.size ? controls.filter((c) => !flights.has(c.bodyId)) : controls,
@@ -762,6 +1091,12 @@ export function stepSharedWorld(
     throw error;
   }
   for (const row of updates) hooks.transit!.write(row);
+  const updatedTransit = updates.length
+    ? new Map(updates.map((row) => [row.shipId, row]))
+    : undefined;
+  const candidateByShip = new Map(
+    selectedCandidates.map((c) => [c.ship.shipId, c]),
+  );
   if (hooks.afterburner) {
     const heatShips =
       flightRest.size > 0
@@ -795,6 +1130,7 @@ export function stepSharedWorld(
       drift &&
       report.advanced &&
       !flights.has(body.id) &&
+      !deferredCaughtUp.has(body.id) &&
       coasted(before.get(body.id)!, body) &&
       drift.mayWait(body.id, old.row, motion, old.behind + 1)
     ) {
@@ -818,10 +1154,32 @@ export function stepSharedWorld(
       });
     report.changedMotions++;
   }
+  if (report.advanced) {
+    if (LAST_PHYSICS_STEP_SEQ.size >= MAX_PHYSICS_CURSOR_ENTRIES)
+      LAST_PHYSICS_STEP_SEQ.clear();
+    if (DEFERRED_COAST_STEPS.size >= MAX_PHYSICS_CURSOR_ENTRIES)
+      DEFERRED_COAST_STEPS.clear();
+    const steppedIds = new Set<string>();
+    for (const ship of ships) {
+      steppedIds.add(ship.shipId);
+      LAST_PHYSICS_STEP_SEQ.set(ship.shipId, nextPhysicsStepSeq++);
+    }
+    for (const candidate of activeCandidates) {
+      if (steppedIds.has(candidate.ship.shipId)) continue;
+      if (candidate.speed > 0 || candidate.ship.omega !== 0) {
+        const prev = DEFERRED_COAST_STEPS.get(candidate.ship.shipId) ?? 0;
+        DEFERRED_COAST_STEPS.set(
+          candidate.ship.shipId,
+          Math.min(MAX_DEFERRED_COAST_STEPS, prev + 1),
+        );
+      }
+    }
+  }
   if (drift)
     for (const id of drift.ids())
-      // What waits in another star system is stepped there.
-      if (!stored.has(id) && !elsewhere(ctx.db, id, systemId)) drift.settle(id);
+      // What waits in another star system is stepped there; resting/deferred ships stay in this system.
+      if (!allSystemBodyIds.has(id) && !elsewhere(ctx.db, id, systemId))
+        drift.settle(id);
   const commandByShip = new Map(
     result.commands.map((command) => [command.bodyId, command]),
   );
@@ -839,9 +1197,25 @@ export function stepSharedWorld(
     ]),
   );
   // Which engines a ship has. What they do is in `ship_running` and the shown rows.
+  const outputCount = ctx.db.actuatorOutput.count?.();
+  if (outputCount === undefined || outputCount !== lastVerifiedOutputCount)
+    KNOWN_OUTPUT_IDS.clear();
+  const verifiedOutputs = new Set<string>();
   const listed = new Set<string>();
   for (const ship of ships) {
     if (skipOutputShips.has(ship.shipId)) continue;
+    const cmd = commandByShip.get(ship.shipId);
+    if (outputCount !== undefined && cmd) {
+      const known = KNOWN_OUTPUT_IDS.get(ship.shipId);
+      if (
+        known &&
+        known.length === cmd.actuators.length &&
+        cmd.actuators.every((a, i) => known[i] === a.id)
+      ) {
+        verifiedOutputs.add(ship.shipId);
+        continue;
+      }
+    }
     const current = outputs.get(ship.shipId);
     const oldOutputs = limited(
       ctx.db.actuatorOutput.by_ship.filter(ship.shipId),
@@ -858,27 +1232,42 @@ export function stepSharedWorld(
       ctx.db.actuatorOutput.id.delete(old.id);
       report.changedOutputs++;
     }
-    if (!current) dropJets(ctx.db, ship.shipId);
+    if (!current) {
+      dropJets(ctx.db, ship.shipId);
+      KNOWN_OUTPUT_IDS.delete(ship.shipId);
+    }
   }
   for (const command of result.commands) {
     if (skipOutputShips.has(command.bodyId)) continue;
-    for (const actuator of command.actuators) {
-      const id = `${command.bodyId}:${actuator.id}`,
-        motion = shipRows.get(command.bodyId)!;
-      if (listed.has(id)) continue;
-      // Engine-status views promise the complete installed actuator set. Backfill
-      // each missing row once, then preserve steady idle silence.
-      // This also repairs ships admitted before automatic shared entry existed.
-      ctx.db.actuatorOutput.insert({
-        id,
-        shipId: command.bodyId,
-        actuatorId: actuator.id,
-        throttle: 0,
-        tick: sampleTick > motion.serverTick ? sampleTick : motion.serverTick,
-      });
-      report.changedOutputs++;
+    if (!verifiedOutputs.has(command.bodyId)) {
+      for (const actuator of command.actuators) {
+        const id = `${command.bodyId}:${actuator.id}`,
+          motion = shipRows.get(command.bodyId)!;
+        if (listed.has(id)) continue;
+        // Engine-status views promise the complete installed actuator set. Backfill
+        // each missing row once, then preserve steady idle silence.
+        // This also repairs ships admitted before automatic shared entry existed.
+        ctx.db.actuatorOutput.insert({
+          id,
+          shipId: command.bodyId,
+          actuatorId: actuator.id,
+          throttle: 0,
+          tick: sampleTick > motion.serverTick ? sampleTick : motion.serverTick,
+        });
+        report.changedOutputs++;
+      }
+      if (outputCount !== undefined) {
+        if (KNOWN_OUTPUT_IDS.size >= MAX_KNOWN_OUTPUT_ENTRIES)
+          KNOWN_OUTPUT_IDS.clear();
+        KNOWN_OUTPUT_IDS.set(
+          command.bodyId,
+          command.actuators.map((a) => a.id),
+        );
+      }
     }
-    const transitNow = hooks.transit?.read(command.bodyId);
+    const transitNow =
+      updatedTransit?.get(command.bodyId) ??
+      candidateByShip.get(command.bodyId)?.transit;
     const flight = flights.get(command.bodyId);
     const inCruise =
       Boolean(transitNow && transitNow.reason === "") &&
@@ -920,6 +1309,8 @@ export function stepSharedWorld(
       wakeShipFlight(ctx.db, command.bodyId);
     }
   }
+  if (outputCount !== undefined)
+    lastVerifiedOutputCount = ctx.db.actuatorOutput.count!();
   // The step clock already says this sample ran. Without one, write one small clock
   // per active sample. Admission motion stamps are not proof that physics has run.
   if (

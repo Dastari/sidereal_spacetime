@@ -17,8 +17,11 @@ import {
   musicOptions,
   questGraph,
   speakerCandidates,
+  storyAuditTraces,
+  storyBoardGraph,
   storyCatalogues,
   storyDifferences,
+  storySetIssues,
   validateStory,
 } from "./story-model";
 
@@ -229,5 +232,92 @@ describe("live diff and try-out", () => {
     expect(sim.state).toBe("told");
     sim.signal("weapon-lowered");
     expect(sim.state).toBe("watched");
+  });
+});
+
+describe("quest board and audit helpers", () => {
+  test("lays out all shipped stories with offer/finish and talk-step edges and clean checks", () => {
+    const stories = {
+      dialogues: new Map(Object.entries(DIALOGUES)),
+      quests: new Map(Object.entries(QUESTS)),
+      behaviours: new Map(Object.entries(REACTIONS)),
+    };
+    const issues = storySetIssues(stories);
+    expect(issues).toEqual([]);
+
+    const all = storyBoardGraph(stories, issues, "all");
+    expect(all.nodes.length).toBe(
+      stories.dialogues.size + stories.quests.size + stories.behaviours.size,
+    );
+    expect(
+      all.edges.some(
+        (e) =>
+          e.from === "dialogue:general-keystone" &&
+          e.to === "quest:find-your-feet" &&
+          e.label === "Give & finish",
+      ),
+    ).toBe(true);
+    expect(
+      all.edges.some(
+        (e) =>
+          e.from === "quest:find-your-feet" &&
+          e.to === "dialogue:freight-keystone" &&
+          e.label === "Talk step",
+      ),
+    ).toBe(true);
+
+    const linked = storyBoardGraph(stories, issues, "linked");
+    expect(linked.nodes.length).toBeLessThan(all.nodes.length);
+    expect(linked.nodes.some((n) => n.id === "dialogue:freight-keystone")).toBe(
+      true,
+    );
+    expect(linked.nodes.some((n) => n.id === "dialogue:food-keystone")).toBe(
+      false,
+    );
+
+    const rows = storyAuditTraces(stories, issues, () => {});
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.badge).toBe("All clean");
+  });
+
+  test("marks dead-end dialogue nodes and unoffered quests on graphs", () => {
+    const broken = {
+      ...DIALOGUES["general-keystone"]!,
+      nodes: {
+        ...DIALOGUES["general-keystone"]!.nodes,
+        trap: {
+          text: "Stuck forever.",
+          choices: [
+            { id: "stay", kind: "say" as const, text: "Stay", go: "trap" },
+          ],
+        },
+      },
+      entries: [
+        { when: { is: "remembers" as const, key: "stuck" }, go: "trap" },
+        ...DIALOGUES["general-keystone"]!.entries,
+      ],
+    };
+    const stories = {
+      dialogues: new Map([["general-keystone", broken]]),
+      quests: new Map([["patrol-federation", QUESTS["patrol-federation"]!]]),
+      behaviours: new Map(),
+    };
+    const issues = storySetIssues(stories);
+    const dlgGraph = dialogueGraph(
+      broken,
+      [],
+      { kind: "story" },
+      undefined,
+      issues.filter((i) => i.kind === "dialogue"),
+    );
+    const trapNode = dlgGraph.nodes.find((n) => n.id === "node:trap");
+    expect(trapNode?.invalid).toBe(true);
+    expect(trapNode?.badge?.label).toBe("Dead end");
+
+    const board = storyBoardGraph(stories, issues, "all");
+    const patrolCard = board.nodes.find(
+      (n) => n.id === "quest:patrol-federation",
+    );
+    expect(patrolCard?.badge?.label).toBe("Not offered");
   });
 });

@@ -14,9 +14,15 @@ import {
 import {
   editVessel,
   hullAddCandidates,
+  hullTileOrientations,
   PLAYER_PROFILE,
   type VesselCommand,
 } from "@sidereal/sim/vessel-edit";
+import {
+  prefabToShipMetres,
+  prefabWalkFrame,
+} from "@sidereal/sim/prefab-construction";
+import { walkFrom } from "@sidereal/sim/ship-build-check";
 import { shipOrder } from "@sidereal/sim/ship-order";
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
@@ -959,4 +965,182 @@ it("builds an exterior hull tile via the drone build queue and applies it to the
   expect(shipPrefabBinding(db(), S)!.doc.volumes[0]!.tiles.length).toBe(
     beforeTiles + 1,
   );
+}, 120_000);
+
+it("drone build queue builds a stamped room with auto-door, pressurized air, and walkability (#940, #986)", () => {
+  const binding = shipPrefabBinding(db(), S)!;
+  const bayCells: [number, number][] = [
+    [5, -5],
+    [6, -5],
+    [5, -6],
+    [6, -6],
+  ];
+  const cmds = [
+    ...bayCells.map((cell) => ({ do: "hull-add" as const, cell })),
+    {
+      do: "room-stamp" as const,
+      id: "queued-corridor",
+      stamp: "room.corridor.2x2",
+      at: [5, -6] as [number, number],
+      turn: "fore" as const,
+    },
+  ];
+  const preview = editVessel(binding.doc, cmds, {
+    catalog: binding.catalog,
+    profile: PLAYER_PROFILE,
+  });
+  expect(preview.ok).toBe(true);
+  if (!preview.ok) return;
+  const ord = shipOrder(binding.doc, preview.document, binding.catalog);
+  operator((ctx) => {
+    const actor = ctx.db.character.id.find(me)!;
+    for (const [defId, qty] of Object.entries(ord.needs)) {
+      keepFreight(ctx, actor, STATION, defId, "common", qty, Infinity);
+    }
+  });
+
+  const beforeRooms = binding.doc.rooms.length;
+  const expectedInstanceRevision = instance().revision;
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.startShipBuildQueue(ctx, {
+      shipId: S,
+      expectedInstanceRevision,
+      commandsJson: JSON.stringify(cmds),
+      operationId: `room-queue-${++ops}`,
+    }),
+  );
+
+  // Step through every drone build step until the queue finishes.
+  for (let guard = 0; guard < 20; guard++) {
+    const q = db().shipBuildQueue.shipId.find(S);
+    if (!q) break;
+    advanceTo(q.stepFinishesMicros + 1n);
+    const wake = db().shipBuildWake.shipId.find(S)!;
+    operator((ctx) => worldModule.wakeShipBuildQueue(ctx, { wake }));
+  }
+
+  expect(db().shipBuildQueue.shipId.find(S)).toBeNull();
+  const afterBind = shipPrefabBinding(db(), S)!;
+  expect(afterBind.doc.rooms.length).toBe(beforeRooms + 1);
+  const builtRoom = afterBind.doc.rooms.find(
+    (r) => !binding.doc.rooms.some((o) => o.id === r.id),
+  )!;
+  expect(builtRoom.rect).toEqual([5, -6, 7, -4]);
+
+  // Walk from spawn into the drone-built room and verify pressurized air.
+  const frame = prefabWalkFrame(afterBind.doc, afterBind.catalog);
+  const reached = walkFrom(frame, [instance().spawnX, instance().spawnY]);
+  const centerShip = prefabToShipMetres(afterBind.doc)([6.0, -5.0]);
+  expect(
+    reached.some(
+      ([rx, ry]) => Math.hypot(rx - centerShip[0], ry - centerShip[1]) < 0.35,
+    ),
+  ).toBe(true);
+  const atmos = [...db().prefabCompartmentAtmosphere.by_ship.filter(S)];
+  expect(atmos.every((a: any) => a.pressureKpa > 90 && !a.vented)).toBe(true);
+}, 120_000);
+
+it("drone build queue builds a slope and arc hull tile piece by piece with airtightness and walkability (#940, #986)", () => {
+  const binding = shipPrefabBinding(db(), S)!;
+  let slopeCmd: VesselCommand | undefined;
+  for (const orient of hullTileOrientations("slope2")) {
+    const spots = hullAddCandidates(
+      binding.doc,
+      binding.catalog,
+      PLAYER_PROFILE,
+      { shape: "slope2", ...orient },
+    );
+    if (spots.length) {
+      slopeCmd = {
+        do: "hull-add",
+        cell: spots[0]!,
+        shape: "slope2",
+        rot: orient.rot,
+        reflected: orient.reflected,
+      };
+      break;
+    }
+  }
+  expect(slopeCmd).toBeDefined();
+  const afterSlope = editVessel(binding.doc, [slopeCmd!], {
+    catalog: binding.catalog,
+    profile: PLAYER_PROFILE,
+  });
+  expect(afterSlope.ok).toBe(true);
+  if (!afterSlope.ok) return;
+
+  let arcCmd: VesselCommand | undefined;
+  for (const orient of hullTileOrientations("arc1")) {
+    const spots = hullAddCandidates(
+      afterSlope.document,
+      binding.catalog,
+      PLAYER_PROFILE,
+      { shape: "arc1", ...orient },
+    );
+    if (spots.length) {
+      arcCmd = {
+        do: "hull-add",
+        cell: spots[0]!,
+        shape: "arc1",
+        rot: orient.rot,
+        reflected: orient.reflected,
+      };
+      break;
+    }
+  }
+  expect(arcCmd).toBeDefined();
+  const cmds: VesselCommand[] = [slopeCmd!, arcCmd!];
+  const preview = editVessel(binding.doc, cmds, {
+    catalog: binding.catalog,
+    profile: PLAYER_PROFILE,
+  });
+  expect(preview.ok).toBe(true);
+  if (!preview.ok) return;
+
+  const ord = shipOrder(binding.doc, preview.document, binding.catalog);
+  operator((ctx) => {
+    const actor = ctx.db.character.id.find(me)!;
+    for (const [defId, qty] of Object.entries(ord.needs)) {
+      keepFreight(ctx, actor, STATION, defId, "common", qty, Infinity);
+    }
+  });
+
+  const expectedInstanceRevision = instance().revision;
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.startShipBuildQueue(ctx, {
+      shipId: S,
+      expectedInstanceRevision,
+      commandsJson: JSON.stringify(cmds),
+      operationId: `slope-arc-queue-${++ops}`,
+    }),
+  );
+
+  const qStart = db().shipBuildQueue.shipId.find(S)!;
+  const steps = JSON.parse(qStart.stepsJson) as { label: string }[];
+  expect(steps).toHaveLength(2);
+  expect(steps[0]?.label).toBe("Slope 1:2 hull tile");
+  expect(steps[1]?.label).toBe("Arc r1 hull tile");
+
+  for (let guard = 0; guard < 10; guard++) {
+    const q = db().shipBuildQueue.shipId.find(S);
+    if (!q) break;
+    advanceTo(q.stepFinishesMicros + 1n);
+    const wake = db().shipBuildWake.shipId.find(S)!;
+    operator((ctx) => worldModule.wakeShipBuildQueue(ctx, { wake }));
+  }
+
+  expect(db().shipBuildQueue.shipId.find(S)).toBeNull();
+  const afterBind = shipPrefabBinding(db(), S)!;
+  const hullTiles =
+    afterBind.doc.volumes.find((v) => v.kind === "hull" && v.deck === 0)
+      ?.tiles ?? [];
+  expect(hullTiles.some((t) => t.shape === "slope2")).toBe(true);
+  expect(hullTiles.some((t) => t.shape === "arc1")).toBe(true);
+
+  const frame = prefabWalkFrame(afterBind.doc, afterBind.catalog);
+  expect(
+    walkFrom(frame, [instance().spawnX, instance().spawnY]).length,
+  ).toBeGreaterThan(10);
+  const atmos = [...db().prefabCompartmentAtmosphere.by_ship.filter(S)];
+  expect(atmos.every((a: any) => a.pressureKpa > 90 && !a.vented)).toBe(true);
 }, 120_000);

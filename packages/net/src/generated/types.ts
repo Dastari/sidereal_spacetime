@@ -2122,6 +2122,12 @@ export const IdentityLink = __t.object("IdentityLink", {
 });
 export type IdentityLink = __Infer<typeof IdentityLink>;
 
+export const IncomingMissileStatus = __t.object("IncomingMissileStatus", {
+  shipId: __t.string(),
+  count: __t.u32(),
+});
+export type IncomingMissileStatus = __Infer<typeof IncomingMissileStatus>;
+
 export const Input = __t.object("Input", {
   characterId: __t.string(),
   sequence: __t.u64(),
@@ -2793,6 +2799,9 @@ export type OwnHullPlansProjection = __Infer<typeof OwnHullPlansProjection>;
 
 export const OwnIdentityLinks = __t.object("OwnIdentityLinks", {});
 export type OwnIdentityLinks = __Infer<typeof OwnIdentityLinks>;
+
+export const OwnIncomingMissiles = __t.object("OwnIncomingMissiles", {});
+export type OwnIncomingMissiles = __Infer<typeof OwnIncomingMissiles>;
 
 export const OwnInteractions = __t.object("OwnInteractions", {});
 export type OwnInteractions = __Infer<typeof OwnInteractions>;
@@ -3885,6 +3894,13 @@ export const ShipBuildWake = __t.object("ShipBuildWake", {
 });
 export type ShipBuildWake = __Infer<typeof ShipBuildWake>;
 
+export const ShipBurnerMeter = __t.object("ShipBurnerMeter", {
+  id: __t.u32(),
+  flags: __t.u8(),
+  heatPct: __t.u8(),
+});
+export type ShipBurnerMeter = __Infer<typeof ShipBurnerMeter>;
+
 export const ShipBurnerShown = __t.object("ShipBurnerShown", {
   shipId: __t.string(),
   requested: __t.bool(),
@@ -4118,6 +4134,13 @@ export const ShipExterior = __t.object("ShipExterior", {
   appearanceRevision: __t.u64(),
 });
 export type ShipExterior = __Infer<typeof ShipExterior>;
+
+export const ShipFuelMeter = __t.object("ShipFuelMeter", {
+  id: __t.u32(),
+  remainingTenths: __t.u32(),
+  capacityL: __t.f64(),
+});
+export type ShipFuelMeter = __Infer<typeof ShipFuelMeter>;
 
 export const ShipFuelShown = __t.object("ShipFuelShown", {
   shipId: __t.string(),
@@ -4507,6 +4530,13 @@ export const ShipPlace = __t.object("ShipPlace", {
   systemId: __t.string(),
 });
 export type ShipPlace = __Infer<typeof ShipPlace>;
+
+export const ShipPlumes = __t.object("ShipPlumes", {
+  id: __t.u32(),
+  percent: __t.byteArray(),
+  redline: __t.bool(),
+});
+export type ShipPlumes = __Infer<typeof ShipPlumes>;
 
 export const ShipPolicy = __t.object("ShipPolicy", {
   id: __t.string(),

@@ -220,7 +220,12 @@ import { interiorScopeFor } from "./interior-scope";
 import { prefabSeatPresentation } from "./seated-presentation";
 import { stancesOf } from "./crew-stance";
 import { seatOnStation, ownSeat } from "./station-seat";
-import { STATION_THING_PREFIX, stationObjectDetails } from "./station-objects";
+import {
+  STATION_THING_PREFIX,
+  groundItemDetails,
+  stationObjectDetails,
+  stationOutsideDetails,
+} from "./station-objects";
 import {
   boxAt,
   ownSeatObject,
@@ -1898,30 +1903,57 @@ export default function App({
       ownsCurrentShip,
     );
   const stationDetails =
-    selectedObject?.startsWith(STATION_THING_PREFIX) &&
-    c &&
-    actor &&
-    stationSpot.current &&
-    stationHere
-      ? stationObjectDetails(selectedObject, {
-          spot: { ...stationSpot.current, station: stationHere },
-          drones: c.db.visibleDrones.iter(),
-          people: [...c.db.currentInteriorCrew.iter()].flatMap((row) => {
-            const look = c.db.visibleCrewPresentation.characterId.find(
-              row.characterId,
-            );
-            return row.shipId === actor.shipId && row.characterId !== actor.id
-              ? [{ ...row, id: row.characterId, seated: !!look?.seated }]
-              : [];
-          }),
-          doors: c.db.visibleStationDoors.iter(),
-          lifts: c.db.visibleStationLifts.iter(),
-          sections: c.db.visibleStationSections.iter(),
-          lines: factoryLines ?? [],
-          brokenCameras: new Set(
-            [...c.db.visibleBrokenCameras.iter()].map((row) => row.cameraId),
-          ),
-        })
+    selectedObject?.startsWith(STATION_THING_PREFIX) && c && actor
+      ? stationSpot.current && stationHere
+        ? stationObjectDetails(selectedObject, {
+            spot: { ...stationSpot.current, station: stationHere },
+            drones: c.db.visibleDrones.iter(),
+            people: [...c.db.currentInteriorCrew.iter()].flatMap((row) => {
+              const look = c.db.visibleCrewPresentation.characterId.find(
+                row.characterId,
+              );
+              return row.shipId === actor.shipId && row.characterId !== actor.id
+                ? [{ ...row, id: row.characterId, seated: !!look?.seated }]
+                : [];
+            }),
+            doors: c.db.visibleStationDoors.iter(),
+            lifts: c.db.visibleStationLifts.iter(),
+            sections: c.db.visibleStationSections.iter(),
+            lines: factoryLines ?? [],
+            brokenCameras: new Set(
+              [...c.db.visibleBrokenCameras.iter()].map((row) => row.cameraId),
+            ),
+            rackSlots: c.db.visibleRackSlots.iter(),
+          })
+        : (() => {
+            const pose = c.db.visibleShipMotion.shipId.find(actor.shipId);
+            const from = evaBody
+              ? { x: evaBody.x, y: evaBody.y }
+              : pose
+                ? { x: pose.x, y: pose.y }
+                : undefined;
+            if (!from) return undefined;
+            return stationOutsideDetails(selectedObject, {
+              stations: [...c.db.visibleStations.iter()].flatMap((row) => {
+                const m = c.db.visibleShipMotion.shipId.find(row.stationId);
+                return m
+                  ? [
+                      {
+                        stationId: row.stationId,
+                        name: row.name,
+                        factionId: row.factionId,
+                        planId: row.planId,
+                        planRevision: row.planRevision,
+                        x: m.x,
+                        y: m.y,
+                        heading: m.heading,
+                      },
+                    ]
+                  : [];
+              }),
+              from,
+            });
+          })()
       : undefined;
   const storageSelection = storageOf(selectedObject);
   const propellantSource =
@@ -2605,6 +2637,10 @@ export default function App({
                     undefined,
                 }
               : undefined,
+          incomingMissiles:
+            c && ready && actor
+              ? (c.db.ownIncomingMissiles.shipId.find(actor.shipId)?.count ?? 0)
+              : 0,
           integrity: shipComponentIntegrity(
             actor.shipId,
             !!gameShipAccess,
@@ -2641,38 +2677,70 @@ export default function App({
     objectMenuAt,
     objectDetails: contactKey
       ? inspectedContact
-      : selectedObject?.startsWith("ground:") ||
-          selectedObject?.startsWith("cargo:")
-        ? {
-            placementId: selectedObject,
-            name: selectedObject.startsWith("ground:")
-              ? "Ground item"
-              : (propellantSource?.name ?? "Cargo"),
-            category: propellantSource ? "Suit service" : "Storage",
-            stats: propellantSource?.stats ?? [],
-            // What it offers stands in the tooltip beside it.
-            actions: [],
-          }
-        : selectedObject?.startsWith(STATION_THING_PREFIX)
-          ? stationDetails
-          : selectedObject?.startsWith(PREFAB_OBJECT_PREFIX)
-            ? prefabDetails && {
-                ...prefabDetails,
-                actions: [],
-                placement:
-                  furnishingEdit?.mode === "move" ? placementState : undefined,
-              }
-            : objectDetails(
+      : selectedObject?.startsWith("ground:")
+        ? (() => {
+            const gid = selectedObject.slice("ground:".length);
+            const row = c
+              ? [...c.db.visibleGroundItems.iter()].find((g) => g.id === gid)
+              : undefined;
+            if (row && actor)
+              return groundItemDetails(
                 selectedObject,
-                equipmentCatalog,
-                interactions,
-                actor,
-                ready ? displayedOutputs : [],
-                inventory.containers,
-                c && constructionScene.active
-                  ? [...c.db.ownAuthoredFlightFittings.iter()]
-                  : [],
-              ),
+                {
+                  id: row.id,
+                  definitionId: row.definitionId,
+                  quantity: row.quantity,
+                  localX: row.localX,
+                  localY: row.localY,
+                },
+                { x: actor.localX, y: actor.localY },
+                stationSpot.current && stationHere
+                  ? {
+                      spot: stationSpot.current,
+                      name: stationHere.name,
+                      factionId: stationHere.factionId,
+                    }
+                  : undefined,
+              );
+            return {
+              placementId: selectedObject,
+              name: "LOOSE ITEM",
+              category: "Item",
+              stats: [],
+              actions: [],
+            };
+          })()
+        : selectedObject?.startsWith("cargo:")
+          ? {
+              placementId: selectedObject,
+              name: propellantSource?.name ?? "Cargo",
+              category: propellantSource ? "Suit service" : "Storage",
+              stats: propellantSource?.stats ?? [],
+              // What it offers stands in the tooltip beside it.
+              actions: [],
+            }
+          : selectedObject?.startsWith(STATION_THING_PREFIX)
+            ? stationDetails
+            : selectedObject?.startsWith(PREFAB_OBJECT_PREFIX)
+              ? prefabDetails && {
+                  ...prefabDetails,
+                  actions: [],
+                  placement:
+                    furnishingEdit?.mode === "move"
+                      ? placementState
+                      : undefined,
+                }
+              : objectDetails(
+                  selectedObject,
+                  equipmentCatalog,
+                  interactions,
+                  actor,
+                  ready ? displayedOutputs : [],
+                  inventory.containers,
+                  c && constructionScene.active
+                    ? [...c.db.ownAuthoredFlightFittings.iter()]
+                    : [],
+                ),
     vaultPrompt:
       vaultHere && !assignment.notice && !seated && !constructionSeat,
     stationLift: onStationWays ? stationWays?.lift : undefined,
@@ -5393,13 +5461,17 @@ export default function App({
       combat && combat.shotCost > 0
         ? Math.floor(combat.energy / combat.shotCost)
         : undefined;
+    const jumpDrive = ship && c?.db.visibleShipJumpDrives?.shipId.find(ship.id);
     worldSound(sceneState.current, {
+      systemId: sharedAdmission?.systemId,
+      chargingDrive: jumpDrive?.own && jumpDrive.phase === "charging",
       station: !!stationHere,
       field:
         !!sharedAdmission &&
         !stationHere &&
         !deliverInterior &&
-        readFieldBodies().length > 0,
+        (readFieldBodies().length > 0 ||
+          salvagePiles.some((pile) => !!pile.debris)),
       helmetSealed: evaSuitRow?.helmetSealed,
       lowAir:
         reserve && reserve.max > 0
@@ -5436,6 +5508,10 @@ export default function App({
           : undefined,
       cruise: !!transit || cruise.active || autopilot.stage === "Cruising",
       locked: lock?.ready,
+      incoming:
+        ready && c && actor && !evaBody && !stationHere
+          ? (c.db.ownIncomingMissiles.shipId.find(actor.shipId)?.count ?? 0) > 0
+          : false,
       contacts: sharedEntry.state.contactCount,
       health: ownVitals?.health,
       error,

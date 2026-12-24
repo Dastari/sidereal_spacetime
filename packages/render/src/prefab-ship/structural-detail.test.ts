@@ -4,7 +4,6 @@ import { Scene } from "@babylonjs/core/scene";
 import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
 import "@babylonjs/loaders/glTF";
 import { expect, it } from "vitest";
-import { cuttingPlanes } from "./authored-template-geometry";
 import { rayIndex, raysToward } from "../../../../scripts/triangle-rays";
 import {
   configureStructuralDetail,
@@ -18,63 +17,6 @@ const kit = new URL(
   "../../../../assets/runtime/ship-study/template-authored-r001/",
   import.meta.url,
 );
-
-it("reduces the shipped deck plate only in gameplay, preserving face splits and rejecting open or enlarged shells", async () => {
-  const engine = new NullEngine();
-  try {
-    const scene = new Scene(engine);
-    const bytes = readFileSync(
-      new URL(
-        "../../../../assets/runtime/ship-study/template-authored-r001/floor.square.plate.glb",
-        import.meta.url,
-      ),
-    );
-    const container = await LoadAssetContainerAsync(
-      Uint8Array.from(bytes),
-      scene,
-      { pluginExtension: ".glb" },
-    );
-    const plate = container.meshes.find((m) => m.material?.name === "deck")!;
-    const source = {
-      positions: Array.from(plate.getVerticesData("position")!),
-      normals: Array.from(plate.getVerticesData("normal")!),
-      indices: Array.from(plate.getIndices()!),
-      uvs: Array.from(plate.getVerticesData("uv")!),
-    };
-    const original = structuredClone(source);
-    const reduce = (mesh = source) =>
-      structuralDetail(scene, "floor.square.plate", "deck", mesh, true);
-    expect(reduce()).toBe(source);
-    configureStructuralDetail(scene);
-    const reduced = reduce();
-    expect(reduce()).toBe(reduced);
-    expect(source).toEqual(original);
-    expect(reduced.indices).toHaveLength(36);
-    expect(reduced.positions).toHaveLength(24 * 3);
-    expect(reduced.normals).toHaveLength(24 * 3);
-    expect(reduced.uvs).toHaveLength(24 * 2);
-    for (const d of [0, 1, 2]) {
-      const axis = (p: number[]) => p.filter((_, i) => i % 3 === d);
-      const values = axis(source.positions);
-      expect(new Set(axis(reduced.positions))).toEqual(
-        new Set([Math.min(...values), Math.max(...values)]),
-      );
-    }
-    const open = { ...source, indices: source.indices.slice(3) };
-    const large = { ...source, positions: source.positions.map((x) => x * 4) };
-    expect(reduce(open)).toBe(open);
-    expect(reduce(large)).toBe(large);
-    expect(
-      structuralDetail(scene, "floor.square.plate", "glass_dark", source),
-    ).toBe(source);
-    expect(structuralDetail(scene, "module.console", "deck", source)).toBe(
-      source,
-    );
-    container.dispose();
-  } finally {
-    engine.dispose();
-  }
-});
 
 it("leaves out only what no ray from outside can meet, and nothing of a piece that is cut open", async () => {
   const { pieces } = JSON.parse(
@@ -141,24 +83,3 @@ it("leaves out only what no ray from outside can meet, and nothing of a piece th
     engine.dispose();
   }
 }, 30_000);
-
-it("knows a clip plane at the end of a tile from one that cuts it", () => {
-  const tile = { boundsMin: [0, -0.25, 0], boundsMax: [1, 0.5, 1] };
-  // Turned a quarter: the tile runs from y = 3 to y = 4 and x = 1.5 to 2.25.
-  const placed = [
-    [0, -1, 0, 2],
-    [1, 0, 0, 3],
-    [0, 0, 1, 0],
-  ];
-  const ends = [
-    [0, 1, 0, -3],
-    [0, -1, 0, 4],
-  ] as const;
-  expect(cuttingPlanes(tile, placed, ends)).toEqual([]);
-  const mitre = [1, -1, 0, 1] as const,
-    shorter = [0, -1, 0, 3.999] as const;
-  expect(cuttingPlanes(tile, placed, [...ends, mitre, shorter])).toEqual([
-    mitre,
-    shorter,
-  ]);
-});

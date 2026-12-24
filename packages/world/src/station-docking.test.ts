@@ -508,10 +508,14 @@ describe("station berths", () => {
   });
 
   // #745: the hatch of a ship that stands in the hangar at every quarter turn, at a slant.
-  describe.each([0, 90, 180, 270])("a ship turned by %i degrees", (degrees) => {
-    const heading = (degrees * Math.PI) / 180;
+  describe("a ship turned by quarter turns", () => {
     /** In and out again with every command 200 ms late. Returns how often the floor changed each way. */
-    const visit = (slant: number, across: number, tells: boolean) => {
+    const visit = (
+      heading: number,
+      slant: number,
+      across: number,
+      tells: boolean,
+    ) => {
       const f = fixture(),
         who = dock(f, 1, "H2"),
         claim = f.claim(who);
@@ -574,23 +578,29 @@ describe("station berths", () => {
       [-0.3, 0, 0.3].map((across) => [(slant * Math.PI) / 180, across]),
     );
 
-    it("takes nobody back who goes through the hatch", () => {
-      for (const [slant, across] of cases)
-        expect(visit(slant!, across!, true), `${slant} ${across}`).toEqual([
-          1, 1,
-        ]);
+    it("takes nobody back who goes through the hatch at any quarter turn", () => {
+      for (const degrees of [0, 90, 180, 270]) {
+        const heading = (degrees * Math.PI) / 180;
+        for (const [slant, across] of cases)
+          expect(
+            visit(heading, slant!, across!, true),
+            `${degrees}deg ${slant} ${across}`,
+          ).toEqual([1, 1]);
+      }
     });
-    if (degrees)
-      it("needs to know the floor for that", () => {
+    it("needs to know the floor on rotated headings", () => {
+      for (const degrees of [90, 180, 270]) {
+        const heading = (degrees * Math.PI) / 180;
         const moves = cases.map(([slant, across]) => {
           try {
-            return Math.max(...visit(slant!, across!, false));
+            return Math.max(...visit(heading, slant!, across!, false));
           } catch {
             return 9;
           }
         });
-        expect(Math.max(...moves)).toBeGreaterThan(1);
-      });
+        expect(Math.max(...moves), `${degrees}deg`).toBeGreaterThan(1);
+      }
+    });
   });
 
   it.each([
@@ -984,63 +994,63 @@ describe("a hatch without a ship is an airlock (#772)", () => {
     };
   }
 
-  it.each(stationHatches(plan).map(({ id }) => id))(
-    "lets somebody in a suit walk into the chamber at %s, float out and come back, without a jump",
-    (id) => {
+  it("lets somebody in a suit walk into every station airlock chamber, float out and come back, without a jump", () => {
+    for (const { id } of stationHatches(plan)) {
       const v = visitor(id);
       v.wear();
       v.stand(-2);
       v.f.run(0.1);
-      expect(v.phase()).toBe("open");
+      expect(v.phase(), id).toBe("open");
       v.walk(1, 3);
       // As far as the shut outer door, on their own feet.
-      expect(v.place().out).toBeGreaterThan(v.endM - 0.7);
-      expect(v.place().out).toBeLessThan(v.endM);
+      expect(v.place().out, id).toBeGreaterThan(v.endM - 0.7);
+      expect(v.place().out, id).toBeLessThan(v.endM);
       v.use();
-      expect(v.phase()).toBe("venting");
+      expect(v.phase(), id).toBe("venting");
       // Both doors are shut now.
-      expect([
-        ...stationPassages(v.f.context(OPERATOR), STATION).doors,
-      ]).toEqual([]);
+      expect(
+        [...stationPassages(v.f.context(OPERATOR), STATION).doors],
+        id,
+      ).toEqual([]);
       const step = v.longestStep(2.9);
-      expect(step).toBe(0);
-      expect(v.ashore()).toBe(true);
-      expect(v.longestStep(4)).toBeLessThan(0.12);
-      expect(v.ashore()).toBe(false);
-      expect(v.actor().shipId).toBe(v.who.shipId);
-      expect(v.body()).toMatchObject({
+      expect(step, id).toBe(0);
+      expect(v.ashore(), id).toBe(true);
+      expect(v.longestStep(4), id).toBeLessThan(0.12);
+      expect(v.ashore(), id).toBe(false);
+      expect(v.actor().shipId, id).toBe(v.who.shipId);
+      expect(v.body(), id).toMatchObject({
         phase: "free",
         exitShipId: v.who.shipId,
       });
       // Out through the middle of the door, just outside, looking out.
       const { side, out } = v.place();
-      expect(Math.abs(side)).toBeLessThan(0.3);
-      expect(out).toBeGreaterThan(v.endM + 0.7);
-      expect(out).toBeLessThan(v.endM + 3.4);
+      expect(Math.abs(side), id).toBeLessThan(0.3);
+      expect(out, id).toBeGreaterThan(v.endM + 0.7);
+      expect(out, id).toBeLessThan(v.endM + 3.4);
       const { out: normal } = berthFrame(plan, v.hatch);
-      expect(v.body().heading).toBeCloseTo(
+      expect(v.body().heading, id).toBeCloseTo(
         headingOf(rotate(normal, HOST.heading)),
         6,
       );
       v.f.run(6);
-      expect(v.phase()).toBeUndefined();
+      expect(v.phase(), id).toBeUndefined();
 
       v.use();
-      expect(v.longestStep(9)).toBeLessThan(0.3);
-      expect(v.body()).toBeUndefined();
-      expect(v.ashore()).toBe(true);
-      expect(v.f.db.stationVisit.characterId.find(v.who.id)).toMatchObject({
+      expect(v.longestStep(9), id).toBeLessThan(0.3);
+      expect(v.body(), id).toBeUndefined();
+      expect(v.ashore(), id).toBe(true);
+      expect(v.f.db.stationVisit.characterId.find(v.who.id), id).toMatchObject({
         returnShipId: v.who.shipId,
         deck: 2,
       });
-      expect(v.phase()).toBe("open");
+      expect(v.phase(), id).toBe("open");
       v.walk(-1, 3);
-      expect(v.place().out).toBeLessThan(-1);
+      expect(v.place().out, id).toBeLessThan(-1);
       v.stand(-10);
       v.f.run(3);
-      expect(v.phase()).toBeUndefined();
-    },
-  );
+      expect(v.phase(), id).toBeUndefined();
+    }
+  });
 
   // Metres along the wall: beside the hull the ship holds them, at the next berth the station does.
   it.each([

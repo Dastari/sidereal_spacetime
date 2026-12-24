@@ -11,22 +11,39 @@ import {
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { shipMaterials } from "@sidereal/content/ship-materials";
+import {
+  SHIP_ROOM_STAMPS,
+  shipRoomStamp,
+} from "@sidereal/content/ship-room-stamps";
 import {
   DEVELOPER_PROFILE,
+  PLAYER_HULL_SHAPES,
   PLAYER_PROFILE,
   canPlace,
   carriedPieces,
   editVessel,
   engineSockets,
+  hasHullAddSpot,
+  hasRoomStampSpot,
   hullAddCandidates,
   hullRemoveCandidates,
+  hullTileOrientations,
+  hullTileReason,
+  roomMoveCheck,
+  roomRemoveReason,
+  roomStampCheck,
   sideGunArcClearance,
   sideGunSlots,
   snapPiece,
   vesselPieces,
+  type Turn,
   type VesselCommand,
   type VesselProfile,
 } from "./vessel-edit";
+import { buildStructure } from "./structure/build";
+import { structureOfShip } from "./structure/from-ship";
+import { layerErrors } from "./structure/layers";
 import { engineExhaustBlocked, shipBuildProblems } from "./ship-build-check";
 import { buildQueueSteps, BUILD_DRONE_SPECS } from "./ship-build-queue";
 import { orderCommands, shipOrder } from "./ship-order";
@@ -85,21 +102,21 @@ const STEPS: Record<string, VesselCommand[]> = {
 };
 
 describe("one step", () => {
-  it.each(Object.entries(STEPS))(
-    "%s: is done, and undo brings all back",
-    (_, step) => {
+  it("every step is done and undo brings all back", () => {
+    for (const [name, step] of Object.entries(STEPS)) {
       const before = JSON.stringify(WREN_PLAN);
       const now = done(WREN_PLAN, step);
-      expect(JSON.stringify(WREN_PLAN)).toBe(before);
-      expect(now.document).not.toEqual(WREN_PLAN);
-      expect(readShipPrefab(JSON.parse(JSON.stringify(now.document)))).toEqual(
-        now.document,
-      );
+      expect(JSON.stringify(WREN_PLAN), name).toBe(before);
+      expect(now.document, name).not.toEqual(WREN_PLAN);
+      expect(
+        readShipPrefab(JSON.parse(JSON.stringify(now.document))),
+        name,
+      ).toEqual(now.document);
       const back = done(now.document, JSON.parse(JSON.stringify(now.undo)));
-      expect(back.document).toEqual(WREN_PLAN);
-      expect(done(WREN_PLAN, back.undo).document).toEqual(now.document);
-    },
-  );
+      expect(back.document, name).toEqual(WREN_PLAN);
+      expect(done(WREN_PLAN, back.undo).document, name).toEqual(now.document);
+    }
+  });
 
   it("is refused as a whole", () => {
     expect(
@@ -369,9 +386,8 @@ describe("where a hand puts it", () => {
 
 /** The quick test of a drag and the full check give the same answer, on every plan. */
 describe("the quick test", () => {
-  it.each(SHIP_PLANS.map((s) => [s.id, s] as const))(
-    "agrees on %s",
-    (_, plan) => {
+  it("agrees with the full check on every ship plan", () => {
+    for (const plan of SHIP_PLANS) {
       const pieces = vesselPieces(plan, catalog).filter(
         (p) => p.kind === "part" || p.kind === "furniture",
       );
@@ -383,8 +399,8 @@ describe("the quick test", () => {
       const clean = new Set(
         validateShipPrefabDraft(plan, catalog).map((i) => i.message),
       );
-      expect(clean.size).toBe(0);
-      for (const p of pieces) expect(quick(p)).toEqual([]);
+      expect(clean.size, plan.id).toBe(0);
+      for (const p of pieces) expect(quick(p), plan.id).toEqual([]);
       // Some pieces, each to some places spread over the ship, the same in every run.
       let seed = plan.id.length;
       const next = (n: number) =>
@@ -411,16 +427,16 @@ describe("the quick test", () => {
         const full = validateShipPrefabDraft(moved, catalog).filter(
           (x) => x.severity === "error" && x.code !== "rooms.station",
         );
-        expect([p.id, at, said.length > 0]).toEqual([
+        expect([p.id, at, said.length > 0], plan.id).toEqual([
           p.id,
           at,
           full.length > 0,
         ]);
         if (full.length) bad++;
       }
-      expect(bad).toBeGreaterThan(0);
-    },
-  );
+      expect(bad, plan.id).toBeGreaterThan(0);
+    }
+  });
 });
 
 describe("the border of the hull plan", () => {
@@ -753,5 +769,437 @@ describe("changing the outside: hull tiles, sockets, plain-words rules, and dron
       expect(doorWall.problems[0]!.text).toMatch(
         /stands on this hull wall|room/i,
       );
+  });
+
+  it("stamps every predefined room in all four orientations with auto-doors, walkability, undo, and 100% return (#940)", () => {
+    const heron = prefabById("fed.m.heron-plan")!;
+    // Remove starboard bow RCS on y=-5, then expand a clean 4 × 4 hull bay at [18..22, -9..-5]
+    // (touching `mess` at [21, -5] and `wc` at [17, -6], with zero canopies).
+    const bayCells: [number, number][] = [];
+    for (let y = -6; y >= -9; y--)
+      for (let x = 18; x < 22; x++) bayCells.push([x, y]);
+    const expanded = edit(
+      heron,
+      [
+        { do: "remove", id: "rcs-c" },
+        ...bayCells.map((cell) => ({ do: "hull-add" as const, cell })),
+      ],
+      PLAYER_PROFILE,
+    );
+    expect(expanded.ok).toBe(true);
+    if (!expanded.ok) return;
+
+    const turns: readonly Turn[] = ["fore", "port", "aft", "starboard"];
+    for (const stamp of SHIP_ROOM_STAMPS) {
+      expect(
+        hasRoomStampSpot(expanded.document, stamp, catalog, PLAYER_PROFILE),
+      ).toBe(true);
+      // Every stamp must stamp cleanly onto Heron's expanded bay, connect by auto-door, pass walkability, and undo cleanly.
+      let stampedOnce = false;
+      for (const turn of turns) {
+        const rw =
+          turn === "port" || turn === "starboard"
+            ? stamp.size[1]
+            : stamp.size[0];
+        const rh =
+          turn === "port" || turn === "starboard"
+            ? stamp.size[0]
+            : stamp.size[1];
+        const spots: [number, number][] = [
+          [18, -5 - rh],
+          [22 - rw, -5 - rh],
+        ];
+        const at = spots.find(
+          (pos) =>
+            roomStampCheck(
+              expanded.document,
+              stamp,
+              pos,
+              turn,
+              catalog,
+              PLAYER_PROFILE,
+            ).ok,
+        );
+        if (!at) continue;
+        stampedOnce = true;
+        const stamped = edit(
+          expanded.document,
+          [
+            {
+              do: "room-stamp",
+              id: `test-${stamp.id.replace(/\./g, "-")}-${turn}`,
+              stamp: stamp.id,
+              at,
+              turn,
+            },
+          ],
+          PLAYER_PROFILE,
+        );
+        expect(
+          stamped.ok,
+          `${stamp.id} (${turn}) editVessel failed: ${!stamped.ok ? stamped.problems.map((p) => p.text).join("; ") : ""}`,
+        ).toBe(true);
+        if (!stamped.ok) continue;
+
+        const roomProblems = shipBuildProblems(
+          stamped.document,
+          catalog,
+        ).filter((p) => p.code === "room.no-way" || p.code === "bunk.no-way");
+        expect(roomProblems, `${stamp.id} (${turn}) walkability`).toEqual([]);
+
+        const undone = edit(stamped.document, stamped.undo, PLAYER_PROFILE);
+        expect(undone.ok).toBe(true);
+        if (undone.ok) {
+          expect(undone.document.rooms).toEqual(expanded.document.rooms);
+          expect(undone.document.edges).toEqual(expanded.document.edges);
+          expect(undone.document.fixtures).toEqual(expanded.document.fixtures);
+          expect(undone.document.mounts).toEqual(expanded.document.mounts);
+        }
+      }
+      expect(stampedOnce, `${stamp.id} should fit in Heron bay`).toBe(true);
+    }
+
+    // Also verify every stamp's rotated layout in all 4 orientations lands strictly on the 0.05 m fixture grid.
+    for (const stamp of SHIP_ROOM_STAMPS) {
+      for (const turn of turns) {
+        const res = roomStampCheck(
+          expanded.document,
+          stamp,
+          [18, -9],
+          turn,
+          catalog,
+          PLAYER_PROFILE,
+        );
+        expect(res.rect[2] - res.rect[0]).toBeGreaterThanOrEqual(2);
+        expect(res.rect[3] - res.rect[1]).toBeGreaterThanOrEqual(2);
+      }
+    }
+
+    const cabinStamp = shipRoomStamp("room.cabin.s")!;
+    const stamped = edit(
+      expanded.document,
+      [
+        {
+          do: "room-stamp",
+          id: "new-cabin-1",
+          stamp: cabinStamp.id,
+          at: [19, -8],
+          turn: "aft",
+        },
+      ],
+      PLAYER_PROFILE,
+    );
+    expect(stamped.ok).toBe(true);
+    if (!stamped.ok) return;
+
+    const addOrd = shipOrder(expanded.document, stamped.document, catalog);
+    expect(addOrd.needs["alloy-sheet"]).toBeGreaterThan(0);
+    expect(addOrd.needs["metal-frame"]).toBeGreaterThan(0);
+    expect(addOrd.needs.wire).toBeGreaterThanOrEqual(1);
+
+    expect(
+      roomMoveCheck(
+        stamped.document,
+        "new-cabin-1",
+        [18, -8],
+        "starboard",
+        catalog,
+        PLAYER_PROFILE,
+      ).ok,
+    ).toBe(true);
+    const moved = edit(
+      stamped.document,
+      [{ do: "room-move", id: "new-cabin-1", at: [18, -8], turn: "starboard" }],
+      PLAYER_PROFILE,
+    );
+    expect(moved.ok).toBe(true);
+    if (!moved.ok) return;
+    expect(
+      moved.document.rooms.find((r) => r.id === "new-cabin-1")?.rect,
+    ).toEqual([18, -8, 21, -5]);
+
+    const moveUndone = edit(moved.document, moved.undo, PLAYER_PROFILE);
+    expect(moveUndone.ok).toBe(true);
+    if (moveUndone.ok) {
+      expect(moveUndone.document.rooms).toEqual(stamped.document.rooms);
+      expect(moveUndone.document.edges).toEqual(stamped.document.edges);
+    }
+
+    const removed = edit(
+      stamped.document,
+      [{ do: "room-remove", id: "new-cabin-1" }],
+      PLAYER_PROFILE,
+    );
+    expect(removed.ok).toBe(true);
+    if (!removed.ok) return;
+    expect(shipMaterials(removed.document, catalog).built).toEqual(
+      shipMaterials(expanded.document, catalog).built,
+    );
+    const remOrd = shipOrder(stamped.document, removed.document, catalog);
+    expect(remOrd.left).toEqual(addOrd.needs);
+    expect(remOrd.needs).toEqual({});
+
+    const cmds = orderCommands(heron, stamped.document, catalog);
+    expect(cmds.some((c) => c.do === "hull-add")).toBe(true);
+    expect(cmds.some((c) => c.do === "room-stamp")).toBe(true);
+    const replayed = edit(heron, cmds, PLAYER_PROFILE);
+    expect(replayed.ok).toBe(true);
+    if (replayed.ok) {
+      expect(replayed.document.rooms.map((r) => r.id)).toEqual(
+        stamped.document.rooms.map((r) => r.id),
+      );
+      expect(shipMaterials(replayed.document, catalog)).toEqual(
+        shipMaterials(stamped.document, catalog),
+      );
+    }
+
+    expect(roomRemoveReason(heron, "bridge", catalog)?.code).toBe(
+      "room.control",
+    );
+    expect(roomRemoveReason(heron, "lock", catalog)?.code).toBe("room.fixed");
+    expect(roomRemoveReason(heron, "neck", catalog)?.code).toBe(
+      "room.disconnects",
+    );
+    const outside = roomStampCheck(
+      heron,
+      cabinStamp,
+      [18, -8],
+      "aft",
+      catalog,
+      PLAYER_PROFILE,
+    );
+    expect(outside.ok).toBe(false);
+    if (!outside.ok) expect(outside.problem.code).toBe("room.outside");
+    const overlap = roomStampCheck(
+      heron,
+      cabinStamp,
+      [18, 1],
+      "fore",
+      catalog,
+      PLAYER_PROFILE,
+    );
+    expect(overlap.ok).toBe(false);
+    if (!overlap.ok) expect(overlap.problem.code).toBe("room.overlap");
+  });
+
+  it("adds, rotates, removes, and replays slope and convex arc hull tiles with 100% return and zero structure errors (#940)", () => {
+    const heron = prefabById("fed.m.heron-plan")!;
+    expect(hullTileOrientations("square")).toHaveLength(1);
+    expect(hullTileOrientations("slope1")).toHaveLength(4);
+    expect(hullTileOrientations("slope2")).toHaveLength(8);
+    expect(hullTileOrientations("slope3")).toHaveLength(8);
+    expect(hullTileOrientations("slope4")).toHaveLength(8);
+    expect(hullTileOrientations("arc1")).toHaveLength(4);
+    expect(hullTileOrientations("arc2")).toHaveLength(4);
+    expect(hullTileOrientations("arc3")).toHaveLength(4);
+    expect(hullTileOrientations("arc4")).toHaveLength(4);
+
+    // Concave arcs are refused under PLAYER_PROFILE until #1021 is fixed.
+    for (const concave of ["arc2c", "arc3c", "arc4c"] as const) {
+      const res = edit(
+        heron,
+        [{ do: "hull-add", cell: [18, -7], shape: concave, rot: 0 }],
+        PLAYER_PROFILE,
+      );
+      expect(res.ok).toBe(false);
+      if (!res.ok) expect(res.problems[0]?.code).toBe("hull.concave");
+    }
+
+    // Wrong rotation beside a straight wall suggests pressing R.
+    const validSlopeSpot = hullAddCandidates(heron, catalog, PLAYER_PROFILE, {
+      shape: "slope2",
+      rot: 0,
+      reflected: false,
+    })[0]!;
+    expect(validSlopeSpot).toBeDefined();
+    const wrongTurn = hullTileReason(
+      heron,
+      "add",
+      validSlopeSpot,
+      catalog,
+      PLAYER_PROFILE,
+      { shape: "slope2", rot: 2, reflected: false },
+    );
+    expect(wrongTurn?.code).toBe("hull.turn");
+    expect(wrongTurn?.text).toMatch(/Turn this hull tile \(R\)/i);
+
+    // Every player slope and convex arc shape finds a valid placement on a broad hull side (Mule),
+    // builds cleanly with zero structure layerErrors (inside and outside), and returns 100% of material on removal.
+    const muleForShapes = prefabById("ind.m.mule-plan")!;
+    const baseMaterials = shipMaterials(muleForShapes, catalog).built;
+    for (const shape of PLAYER_HULL_SHAPES) {
+      if (shape === "square") continue;
+      expect(
+        hasHullAddSpot(muleForShapes, shape, catalog, PLAYER_PROFILE),
+        `${shape} has spot on Mule`,
+      ).toBe(true);
+      let placedDoc = muleForShapes;
+      let placedCmd: VesselCommand | undefined;
+      for (const orient of hullTileOrientations(shape)) {
+        const spots = hullAddCandidates(
+          muleForShapes,
+          catalog,
+          PLAYER_PROFILE,
+          {
+            shape,
+            ...orient,
+          },
+        );
+        if (!spots.length) continue;
+        const cell = spots[0]!;
+        const cmd: VesselCommand = {
+          do: "hull-add",
+          cell,
+          shape,
+          rot: orient.rot,
+          reflected: orient.reflected,
+        };
+        const res = edit(muleForShapes, [cmd], PLAYER_PROFILE);
+        expect(res.ok, `${shape} at ${cell}`).toBe(true);
+        if (res.ok) {
+          placedDoc = res.document;
+          placedCmd = cmd;
+          break;
+        }
+      }
+      expect(placedCmd, `${shape} placed`).toBeDefined();
+      expect(
+        layerErrors(
+          buildStructure(structureOfShip(placedDoc, catalog, 0, undefined))
+            .layers,
+        ),
+        `${shape} outside structure`,
+      ).toEqual([]);
+      expect(
+        layerErrors(
+          buildStructure(structureOfShip(placedDoc, catalog, 0, 32)).layers,
+        ),
+        `${shape} inside structure`,
+      ).toEqual([]);
+
+      const cell = (placedCmd as { cell: [number, number] }).cell;
+      const removed = edit(
+        placedDoc,
+        [{ do: "hull-remove", cell }],
+        PLAYER_PROFILE,
+      );
+      expect(removed.ok, `${shape} remove`).toBe(true);
+      if (!removed.ok) continue;
+      expect(shipMaterials(removed.document, catalog).built).toEqual(
+        baseMaterials,
+      );
+      const redone = edit(removed.document, removed.undo, PLAYER_PROFILE);
+      expect(redone.ok, `${shape} undo remove`).toBe(true);
+      if (redone.ok) {
+        expect(shipMaterials(redone.document, catalog).built).toEqual(
+          shipMaterials(placedDoc, catalog).built,
+        );
+      }
+    }
+
+    // Chained square + slope2 addition, then replacing square with slope1, replays cleanly via orderCommands.
+    const chain = edit(
+      WREN_PLAN,
+      [
+        { do: "hull-add", cell: [5, 4] },
+        { do: "hull-add", cell: [6, 4] },
+        {
+          do: "hull-add",
+          cell: [5, 5],
+          shape: "slope2",
+          rot: 0,
+          reflected: false,
+        },
+      ],
+      PLAYER_PROFILE,
+    );
+    expect(chain.ok).toBe(true);
+    if (!chain.ok) return;
+    const cmds = orderCommands(WREN_PLAN, chain.document, catalog);
+    expect(cmds.filter((c) => c.do === "hull-add")).toHaveLength(3);
+    const replayed = edit(WREN_PLAN, cmds, PLAYER_PROFILE);
+    expect(replayed.ok).toBe(true);
+    if (replayed.ok) {
+      expect(shipMaterials(replayed.document, catalog).built).toEqual(
+        shipMaterials(chain.document, catalog).built,
+      );
+    }
+
+    const swapped = edit(
+      chain.document,
+      [
+        { do: "hull-remove", cell: [5, 5] },
+        { do: "hull-remove", cell: [6, 4] },
+        {
+          do: "hull-add",
+          cell: [6, 4],
+          shape: "slope1",
+          rot: 0,
+          reflected: false,
+        },
+      ],
+      PLAYER_PROFILE,
+    );
+    expect(swapped.ok).toBe(true);
+    if (!swapped.ok) return;
+    const swapCmds = orderCommands(chain.document, swapped.document, catalog);
+    const swapReplay = edit(chain.document, swapCmds, PLAYER_PROFILE);
+    expect(swapReplay.ok).toBe(true);
+    if (swapReplay.ok) {
+      expect(shipMaterials(swapReplay.document, catalog).built).toEqual(
+        shipMaterials(swapped.document, catalog).built,
+      );
+    }
+
+    // Loose wedge / 1 m neck guards (#940): refuse dangling a slope3 off a 1 m short leg
+    // or placing any slope/arc onto a 1 m-wide protruding hull finger.
+    const mule = prefabById("ind.m.mule-plan")!;
+    const dangling = edit(
+      mule,
+      [
+        {
+          do: "hull-add",
+          cell: [3, 8],
+          shape: "slope3",
+          rot: 0,
+          reflected: false,
+        },
+      ],
+      PLAYER_PROFILE,
+    );
+    expect(dangling.ok).toBe(false);
+    if (!dangling.ok) {
+      expect(dangling.problems[0]?.code).toBe("hull.neck");
+      expect(dangling.problems[0]?.text).toMatch(/2 m|add hull tiles/i);
+    }
+
+    const withFinger = edit(
+      WREN_PLAN,
+      [{ do: "hull-add", cell: [6, 4] }],
+      PLAYER_PROFILE,
+    );
+    expect(withFinger.ok).toBe(true);
+    if (withFinger.ok) {
+      const onFinger = edit(
+        withFinger.document,
+        [
+          {
+            do: "hull-add",
+            cell: [6, 5],
+            shape: "slope1",
+            rot: 0,
+            reflected: false,
+          },
+        ],
+        PLAYER_PROFILE,
+      );
+      expect(onFinger.ok).toBe(false);
+      if (!onFinger.ok) {
+        expect(onFinger.problems[0]?.code).toBe("hull.neck");
+        expect(onFinger.problems[0]?.text).toMatch(
+          /1 m wide|add hull tiles beside it first/i,
+        );
+      }
+    }
   });
 });

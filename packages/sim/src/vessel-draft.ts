@@ -1,4 +1,6 @@
 /** What is special about drafts of vessels (`developer-draft.ts`): the words for a step. */
+import { G } from "@sidereal/content/construction-grammar";
+import { shipRoomStamp } from "@sidereal/content/ship-room-stamps";
 import type {
   PrefabComponentCatalog,
   ShipPrefabDocumentV1,
@@ -43,8 +45,22 @@ export function vesselStepWords(
       if (c.do === "restore") return `${VERBS.restore} ${named(c.piece.what)}`;
       if (c.do === "replace")
         return `${VERBS.replace} ${old} with ${named(c.what)}`;
-      if (c.do === "hull-add") return "Added hull tile";
+      if (c.do === "hull-add")
+        return c.shape && c.shape !== "square"
+          ? `Added ${G.shapeTiles[c.shape].label} hull tile`
+          : "Added hull tile";
       if (c.do === "hull-remove") return "Removed hull tile";
+      if (c.do === "room-stamp")
+        return `Added ${shipRoomStamp(c.stamp)?.name ?? "room"}`;
+      if (c.do === "room-move") {
+        const rm = before.rooms.find((r) => r.id === c.id);
+        return `Moved ${rm?.label ?? "room"}`;
+      }
+      if (c.do === "room-remove") {
+        const rm = before.rooms.find((r) => r.id === c.id);
+        return `Took out ${rm?.label ?? "room"}`;
+      }
+      if (c.do === "room-restore") return `Put back ${c.room.label}`;
       return `${VERBS[c.do]} ${old}`;
     });
   return words.length > 1

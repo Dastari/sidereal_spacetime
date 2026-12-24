@@ -34,8 +34,10 @@ export const SHARED_SYSTEM_SEED = {
 };
 export const SHARED_SYSTEM_SEED_SHA256 =
   "822d8146bfc803f2b47cd6a07e01ea362955096fe4e0a89325a1171754b38d4c";
-/** Four dynamic rocks leave sixty ship slots in the initial 64-body contact island. */
+/** Four dynamic rocks leave sixty active ship slots per tick in the 64-body contact island. */
 export const SHARED_SYSTEM_MAX_SHIPS = 60;
+/** Hard upper bound on total admitted ships (resting + active) in one star system (#361). */
+export const SHARED_SYSTEM_MAX_TOTAL_SHIPS = 256;
 
 /** Public stock exterior payload pinned from the installed approved stock assets.
  * This identifies presentation only, never an account-private assembly or collision. */

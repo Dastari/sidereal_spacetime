@@ -103,11 +103,28 @@ const designOf = (ship: CounterShip) => {
   );
 };
 
-const hullSignature = (doc: ShipPrefabDocumentV1) =>
-  (doc.volumes.find((v) => v.kind === "hull" && v.deck === 0)?.tiles ?? [])
+const structureSignature = (doc: ShipPrefabDocumentV1) => {
+  const hull = (
+    doc.volumes.find((v) => v.kind === "hull" && v.deck === 0)?.tiles ?? []
+  )
     .map((t) => `${t.shape}:${t.x},${t.y},${t.rot},${t.reflected ? 1 : 0}`)
     .sort()
     .join(";");
+  const rooms = doc.rooms
+    .filter((r) => (r.deck ?? 0) === 0)
+    .map(
+      (r) =>
+        `${r.id}:${r.type}:${r.rect.join(",")}:${r.finish?.use ?? ""}:${r.finish?.tone ?? ""}`,
+    )
+    .sort()
+    .join(";");
+  const edges = doc.edges
+    .filter((e) => (e.deck ?? 0) === 0)
+    .map((e) => `${e.id}:${e.type}:${e.a.join(",")}-${e.b.join(",")}`)
+    .sort()
+    .join(";");
+  return `${hull}|${rooms}|${edges}`;
+};
 
 export function openShipBuilder(
   host: ShipBuilderHost,
@@ -120,7 +137,7 @@ export function openShipBuilder(
     answer = first,
     ship = firstShip,
     design = designOf(ship),
-    previewHullSig = hullSignature(design.original),
+    previewHullSig = structureSignature(design.original),
     previewDoc = design.original,
     previewDocJson = ship.documentJson,
     answeredAt = performance.now(),
@@ -128,10 +145,10 @@ export function openShipBuilder(
     reading = false,
     cancelledByUser = false;
   const syncPreviewHull = (nextDoc: ShipPrefabDocumentV1) => {
-    const nextSig = hullSignature(nextDoc);
+    const nextSig = structureSignature(nextDoc);
     if (nextSig === previewHullSig) return;
     previewHullSig = nextSig;
-    if (nextSig === hullSignature(design.original)) {
+    if (nextSig === structureSignature(design.original)) {
       previewDoc = design.original;
       previewDocJson = ship.documentJson;
     } else {
@@ -173,7 +190,7 @@ export function openShipBuilder(
         reviewLock.close();
         ship = now;
         design = designOf(ship);
-        previewHullSig = hullSignature(design.original);
+        previewHullSig = structureSignature(design.original);
         previewDoc = design.original;
         previewDocJson = ship.documentJson;
         bench.show(onBench());
@@ -244,7 +261,7 @@ export function openShipBuilder(
       reviewLock.close();
       // Reset the local draft to the live ship so unbuilt pieces appear only when finished.
       design = designOf(ship);
-      previewHullSig = hullSignature(design.original);
+      previewHullSig = structureSignature(design.original);
       previewDoc = design.original;
       previewDocJson = ship.documentJson;
       bench.show(onBench());

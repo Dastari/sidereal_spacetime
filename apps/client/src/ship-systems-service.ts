@@ -27,9 +27,11 @@ import {
   enrichMountDirectoryEntries,
   hullDamageDirectoryEntries,
   runInstallMountFrame,
+  runRepairShipServiceRoute,
   runRepairShipVoxel,
   runSocketShipComponent,
   runUnsocketShipComponent,
+  severedRouteDirectoryEntries,
 } from "./ship-repair-fit";
 import { buildShipFuelState, runRefuelShipFromCanister } from "./ship-refuel";
 /** SDK state/commands only. All service and inspection chrome is drawn by CanvasUI. */
@@ -127,7 +129,10 @@ export function openShipSystemsService(
       "";
     const hullEntries =
       ready && shipId
-        ? hullDamageDirectoryEntries(db, shipId, source?.doc)
+        ? [
+            ...hullDamageDirectoryEntries(db, shipId, source?.doc),
+            ...severedRouteDirectoryEntries(db, shipId),
+          ]
         : [];
     const mountEntries =
       baseDirectory && shipId
@@ -450,6 +455,13 @@ export function openShipSystemsService(
       void runRepairOrFit("repair:" + spotId, () =>
         runRepairShipVoxel(connection, spotId, amount),
       ),
+    repairRoute: (routeId) => {
+      const shipId = context().instance?.id ?? context().actor?.shipId;
+      if (!shipId) return;
+      void runRepairOrFit("route:" + routeId, () =>
+        runRepairShipServiceRoute(connection, shipId, routeId),
+      );
+    },
     installFrame: (mountId, deckId, frameKind) => {
       const shipId = context().instance?.id;
       if (!shipId) return;

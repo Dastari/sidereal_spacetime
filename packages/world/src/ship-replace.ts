@@ -35,6 +35,7 @@ import {
   trustedPrefabTemplateFor,
 } from "./prefab-ship-authority";
 import {
+  FED_BASTION_REPAIR_PIN,
   PREFAB_UPGRADE_SOURCES,
   REGISTERED_PREFAB_PINS,
 } from "./prefab-ship-pins";
@@ -57,6 +58,7 @@ import {
   registerComponentCatalogSnapshot,
 } from "@sidereal/sim/component-catalogs";
 import { shipMotionOf } from "./ship-motion";
+import { dropCompactShown, settleShip } from "./ship-running";
 import {
   fleetFootprintsSeparated,
   nearbyShipFootprints,
@@ -93,6 +95,12 @@ function rows(db: Db, table: keyof Db): Row[] {
   }
   return out;
 }
+/** Every version of a design that a ship in the world may have, also those of a refit. */
+export const REPLACEABLE_PINS = [
+  ...PREFAB_UPGRADE_SOURCES,
+  ...REGISTERED_PREFAB_PINS,
+  FED_BASTION_REPAIR_PIN,
+];
 const DESIGN_NAMES: ReadonlySet<string> = new Set(
   [FED_SENTINEL, ...PREFAB_SHIPS, ...SHIP_PLANS, ...WATCH_SHIPS].flatMap(
     (design) => [design.name, shipName(design)],
@@ -208,7 +216,7 @@ export function planPrefabReplacement(
   const sourcePrefab = readShipPrefab(document.prefab.document),
     sourceCatalog = prefabComponentCatalogFor(document.prefab.catalog);
   if (
-    ![...PREFAB_UPGRADE_SOURCES, ...REGISTERED_PREFAB_PINS].some(
+    !REPLACEABLE_PINS.some(
       (p) =>
         p.prefabId === sourcePrefab.id &&
         (p.blueprintSha256 === instance.blueprintSha256 ||
@@ -493,16 +501,32 @@ export function applyPrefabReplacement(
   if (currentComponentCatalog(ctx).revision !== p.target.catalogRevision)
     fail("current catalog changed");
   // Protect every nonselected row byte-for-byte within this transaction (no intervening world tick).
-  // A row of `ship_motion` carries a number, not the ship id: the wide row says whose it is.
+  // A row of `ship_motion` or the compact `ship_run` / shown-meter tables carries a numeric id,
+  // not the ship id: `ship_world_motion.motionId` and `ship_running_order.runId` say whose it is.
   const otherRows = (table: keyof Db) => {
     const all = rows(ctx.db, table);
-    if (table !== "shipMotion") return all;
-    const named = new Set(
-      rows(ctx.db, "shipWorldMotion")
-        .filter((r) => r.shipId !== p.ship.id)
-        .map((r) => r.motionId),
-    );
-    return all.filter((r) => named.has(r.id));
+    if (table === "shipMotion") {
+      const named = new Set(
+        rows(ctx.db, "shipWorldMotion")
+          .filter((r) => r.shipId !== p.ship.id)
+          .map((r) => r.motionId),
+      );
+      return all.filter((r) => named.has(r.id));
+    }
+    if (
+      table === "shipRun" ||
+      table === "shipPlumes" ||
+      table === "shipFuelMeter" ||
+      table === "shipBurnerMeter"
+    ) {
+      const named = new Set(
+        rows(ctx.db, "shipRunningOrder")
+          .filter((r) => r.shipId !== p.ship.id && (r.runId as number) > 0)
+          .map((r) => r.runId),
+      );
+      return all.filter((r) => named.has(r.id));
+    }
+    return all;
   };
   const protectedRows = new Map<keyof Db, string>();
   for (const [table, selected] of [...p.shipRows, ...p.inventoryRows]) {
@@ -534,6 +558,8 @@ export function applyPrefabReplacement(
       PRESERVED_MAP_TABLES.map((t) => [t, rowFingerprint(rows(ctx.db, t))]),
     ),
     seq = { next: 0 };
+  settleShip(ctx.db, p.ship.id);
+  dropCompactShown(ctx.db, p.ship.id);
   for (const [table, selected] of [...p.inventoryRows, ...p.shipRows])
     for (const row of selected) {
       archiveRow(ctx.db, operationId, seq, String(table), "deleted", row);

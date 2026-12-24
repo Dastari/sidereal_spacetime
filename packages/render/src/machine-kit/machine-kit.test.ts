@@ -39,43 +39,50 @@ describe("machines of ships and stations", () => {
     expect(new Set(known).size).toBe(known.length);
   });
 
-  it.each(machineKitIds())("%s is the component of that name", (id) => {
-    const { file: listed, triangles, size, ports } = machineKitPiece(id)!,
-      bytes = readFileSync(file(id)),
-      { mount, ports: wanted } = component(id);
-    expect(bytes.length).toBe(listed.bytes);
-    expect(createHash("sha256").update(bytes).digest("hex")).toBe(
-      listed.sha256,
-    );
-    const [piece, ...more] = readRuntimeKit(machineKitUrl(id));
-    expect(more).toEqual([]);
-    expect(piece!.id).toBe(id);
-
-    const [low, high] = mount.envelopeM as readonly (readonly number[])[] as [
-      readonly number[],
-      readonly number[],
-    ];
-    expect(size).toEqual(low.map((v, k) => +(high[k]! - v).toFixed(3)));
-    piece!.lods.forEach((layers, lod) => {
-      const parts = Object.values(layers).flat();
-      expect(parts.reduce((n, { indices }) => n + indices.length / 3, 0)).toBe(
-        triangles[lod],
+  it("every machine kit piece matches its component manifest, bounds, and ports", () => {
+    for (const id of machineKitIds()) {
+      const { file: listed, triangles, size, ports } = machineKitPiece(id)!,
+        bytes = readFileSync(file(id)),
+        { mount, ports: wanted } = component(id);
+      expect(bytes.length, id).toBe(listed.bytes);
+      expect(createHash("sha256").update(bytes).digest("hex"), id).toBe(
+        listed.sha256,
       );
-      for (const { positions } of parts)
-        positions.forEach((v, i) => {
-          expect(v).toBeGreaterThanOrEqual(low[i % 3]! - 0.005);
-          expect(v).toBeLessThanOrEqual(high[i % 3]! + 0.005);
-        });
-    });
+      const [piece, ...more] = readRuntimeKit(machineKitUrl(id));
+      expect(more, id).toEqual([]);
+      expect(piece!.id, id).toBe(id);
 
-    // Lines under the floor must meet the machine: same place, same order.
-    expect(ports.map(({ at }) => at)).toEqual(
-      wanted.map(({ position }) => position.slice(0, 2)),
-    );
-    expect(ports.map(({ kind }) => kind)).toEqual(
-      wanted.map(({ channel }) =>
-        channel === "ventilation" ? "air" : channel,
-      ),
-    );
+      const [low, high] = mount.envelopeM as readonly (readonly number[])[] as [
+        readonly number[],
+        readonly number[],
+      ];
+      expect(size, id).toEqual(low.map((v, k) => +(high[k]! - v).toFixed(3)));
+      piece!.lods.forEach((layers, lod) => {
+        const parts = Object.values(layers).flat();
+        expect(
+          parts.reduce((n, { indices }) => n + indices.length / 3, 0),
+          `${id} lod ${lod}`,
+        ).toBe(triangles[lod]);
+        for (const { positions } of parts)
+          positions.forEach((v, i) => {
+            expect(v, id).toBeGreaterThanOrEqual(low[i % 3]! - 0.005);
+            expect(v, id).toBeLessThanOrEqual(high[i % 3]! + 0.005);
+          });
+      });
+
+      // Lines under the floor must meet the machine: same place, same order.
+      expect(
+        ports.map(({ at }) => at),
+        id,
+      ).toEqual(wanted.map(({ position }) => position.slice(0, 2)));
+      expect(
+        ports.map(({ kind }) => kind),
+        id,
+      ).toEqual(
+        wanted.map(({ channel }) =>
+          channel === "ventilation" ? "air" : channel,
+        ),
+      );
+    }
   });
 });

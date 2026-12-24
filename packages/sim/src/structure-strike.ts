@@ -19,6 +19,8 @@ export interface Fracture {
   layer: Layer;
   hp: number;
   revision: number;
+  /** Optional explicit patch-kit cost for non-voxel repair targets (mounts, ship machines). */
+  kits?: number;
 }
 export interface Fragment {
   id: string;

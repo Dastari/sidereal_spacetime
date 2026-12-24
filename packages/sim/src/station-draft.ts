@@ -1,0 +1,1182 @@
+/**
+ * Station drafts in developer mode (#876): pure editing commands, live-ID protection,
+ * validation against `stationPlanErrors`, reversible undo steps, and semantic diffs.
+ * Safe edits: room details/glass, non-service fixtures, and passable rooms/doors.
+ * IDs referenced by live rows, shops, posts, or station services can never be renamed
+ * or removed.
+ */
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
+import {
+  stationPlanErrors,
+  type StationAccess,
+  type StationDoor,
+  type StationDoorKind,
+  type StationFixture,
+  type StationOuterEdge,
+  type StationPlan,
+  type StationPoint,
+  type StationRect,
+  type StationRoom,
+} from "@sidereal/content/station-plan";
+import { STATION_POSTS } from "@sidereal/content/station-posts";
+import {
+  KEYSTONE_SERVICES,
+  stationServiceFixtures,
+} from "@sidereal/content/station-services";
+import { STATION_SHOPS } from "@sidereal/content/station-shops";
+import type { DraftChange, DraftDetail, DraftProblem } from "./developer-draft";
+import { stableStringify } from "./layout-geometry";
+
+export const DEVELOPER_STATION_WORKSPACE = "developer:station";
+export const STATION_BLUEPRINT_SCHEMA = "sidereal.station-plan-blueprint.v1";
+/**
+ * Revision namespace boundary separating shipped authored station plans
+ * (`1 .. 999_999`) from developer-published revisions (`1_000_001+`, still well
+ * inside `u32`). This makes a collision impossible when the game later ships a
+ * higher authored revision number.
+ */
+export const DEVELOPER_STATION_REVISION_BASE = 1_000_000;
+
+export const isDeveloperStationRevision = (revision: number): boolean =>
+  revision >= DEVELOPER_STATION_REVISION_BASE;
+
+export function formatStationRevision(revision: number): string {
+  if (revision >= DEVELOPER_STATION_REVISION_BASE) {
+    return `Dev rev ${revision - DEVELOPER_STATION_REVISION_BASE}`;
+  }
+  return `Shipped rev ${revision}`;
+}
+
+export function stationFixtureKindLabel(kind: string): string {
+  if (kind === "power-console") return "Power console";
+  if (kind.startsWith("equipment:")) {
+    const rest = kind.slice("equipment:".length).replace(/[-_]+/g, " ").trim();
+    return rest ? rest[0]!.toUpperCase() + rest.slice(1) : "Station equipment";
+  }
+  const clean = kind.replace(/[-_]+/g, " ").trim();
+  return clean ? clean[0]!.toUpperCase() + clean.slice(1) : "Prop";
+}
+
+export function stationDoorName(plan: StationPlan, door: StationDoor): string {
+  const a = plan.rooms.find((r) => r.id === door.a)?.name ?? door.a;
+  const b = plan.rooms.find((r) => r.id === door.b)?.name ?? door.b;
+  return `${a} ↔ ${b}`;
+}
+
+/** Turns low-level `stationPlanErrors` messages into plain words using room names. */
+export function plainStationPlanError(plan: StationPlan, raw: string): string {
+  const rooms = new Map(plan.rooms.map((r) => [r.id, r]));
+  const doors = new Map(plan.doors.map((d) => [d.id, d]));
+  const fixtures = new Map(plan.fixtures.map((f) => [f.id, f]));
+  const links = new Map(plan.links.map((l) => [l.id, l]));
+  const roomText = (id: string) => {
+    const r = rooms.get(id);
+    return r ? `Room "${r.name}"` : `Room "${id}"`;
+  };
+  const doorText = (id: string) => {
+    const d = doors.get(id);
+    return d ? `Door between ${stationDoorName(plan, d)}` : `Door "${id}"`;
+  };
+  const fixText = (id: string) => {
+    const f = fixtures.get(id);
+    if (!f) return `Prop "${id}"`;
+    const kind = stationFixtureKindLabel(f.kind);
+    return f.text ? `${kind} "${f.text}"` : kind;
+  };
+  const linkText = (id: string) => {
+    const l = links.get(id);
+    return l ? (l.kind === "stair" ? "Stairs" : "Lift") : `Link "${id}"`;
+  };
+
+  let m = /^(\S+) overlaps (\S+)$/.exec(raw);
+  if (m) return `${roomText(m[1]!)} overlaps ${roomText(m[2]!)}`;
+
+  m = /^(\S+) is off the 1 m grid$/.exec(raw);
+  if (m) return `${roomText(m[1]!)} must stay on the 1 m grid`;
+
+  m = /^(\S+) has a glass roof under another room$/.exec(raw);
+  if (m)
+    return `${roomText(m[1]!)} cannot have a glass roof under an upper room`;
+
+  m = /^(\S+) has glass on side ([nesw]) without space there$/.exec(raw);
+  if (m) {
+    const side =
+      { n: "north", e: "east", s: "south", w: "west" }[m[2]!] ?? m[2]!;
+    return `${roomText(m[1]!)} has glass on its ${side} wall where another room sits`;
+  }
+
+  m = /^(\S+) is not on the wall its rooms share$/.exec(raw);
+  if (m)
+    return `${doorText(m[1]!)} no longer sits on the wall between its two rooms`;
+
+  m = /^(\S+) joins rooms that are not on its deck$/.exec(raw);
+  if (m) return `${doorText(m[1]!)} must join two rooms on the same deck`;
+
+  m = /^(\S+) is outside (\S+)$/.exec(raw);
+  if (m) return `${fixText(m[1]!)} would fall outside ${roomText(m[2]!)}`;
+
+  m = /^(\S+) opens onto no floor at deck (\d+)$/.exec(raw);
+  if (m)
+    return `${linkText(m[1]!)} would open onto empty space on deck ${m[2]!}`;
+
+  m = /^(\S+) has no way on or off at deck (\d+)$/.exec(raw);
+  if (m)
+    return `${linkText(m[1]!)} needs room to step on and off on deck ${m[2]!}`;
+
+  m = /^(\S+) is in a missing room$/.exec(raw);
+  if (m) return `${fixText(m[1]!)} has no room under it`;
+
+  return raw;
+}
+
+export function parseStationPlanBlueprint(canonical: string): StationPlan {
+  const parsed = JSON.parse(canonical) as {
+    schema?: unknown;
+    plan?: unknown;
+  } | null;
+  if (!parsed || parsed.schema !== STATION_BLUEPRINT_SCHEMA || !parsed.plan) {
+    throw new Error("This published blueprint does not contain a station plan");
+  }
+  return parseStationPlanJson(JSON.stringify(parsed.plan));
+}
+
+export type StationRoomPatch = Partial<
+  Pick<
+    StationRoom,
+    | "name"
+    | "code"
+    | "district"
+    | "access"
+    | "factionId"
+    | "glassMode"
+    | "outer"
+    | "roof"
+    | "rect"
+  >
+>;
+export type StationDoorPatch = Partial<
+  Pick<StationDoor, "kind" | "width" | "glazed" | "at" | "axis">
+>;
+export type StationFixturePatch = Partial<
+  Pick<
+    StationFixture,
+    "at" | "rotationDeg" | "text" | "icon" | "color" | "room" | "deck" | "wing"
+  >
+>;
+
+export type StationCommand =
+  | {
+      readonly do: "set-room";
+      readonly id: string;
+      readonly patch: StationRoomPatch;
+    }
+  | { readonly do: "add-room"; readonly room: StationRoom }
+  | { readonly do: "remove-room"; readonly id: string }
+  | {
+      readonly do: "set-door";
+      readonly id: string;
+      readonly patch: StationDoorPatch;
+    }
+  | { readonly do: "add-door"; readonly door: StationDoor }
+  | { readonly do: "remove-door"; readonly id: string }
+  | { readonly do: "add-fixture"; readonly fixture: StationFixture }
+  | {
+      readonly do: "set-fixture";
+      readonly id: string;
+      readonly patch: StationFixturePatch;
+    }
+  | { readonly do: "remove-fixture"; readonly id: string };
+
+export type StationDraftChange = DraftChange<StationPlan, StationCommand>;
+export type StationDraftDetail = DraftDetail<StationPlan>;
+
+const ID_RE = /^[a-z0-9][a-z0-9._:-]{0,79}$/i;
+const DOOR_KINDS: readonly StationDoorKind[] = [
+  "arch",
+  "window",
+  "counter",
+  "glass",
+  "sliding",
+  "staff",
+  "cargo",
+  "blast",
+  "airlock",
+];
+const ACCESS_VALUES: readonly StationAccess[] = ["public", "staff"];
+
+export const isServiceFixture = (
+  fixture: Pick<StationFixture, "kind">,
+): boolean =>
+  fixture.kind === "power-console" || fixture.kind.startsWith("equipment:");
+
+/** IDs that live database rows, services, shops, or station posts depend on. */
+export interface ProtectedStationIds {
+  readonly rooms: ReadonlySet<string>;
+  readonly doors: ReadonlySet<string>;
+  readonly fixtures: ReadonlySet<string>;
+}
+
+export function stationProtectedIds(
+  plan: StationPlan,
+  baseline?: StationPlan,
+): ProtectedStationIds {
+  const ref = baseline ?? plan;
+  const rooms = new Set<string>();
+  const doors = new Set<string>();
+  const fixtures = new Set<string>();
+
+  const existingRooms = new Set(ref.rooms.map((r) => r.id));
+  const existingFixtures = new Set(ref.fixtures.map((f) => f.id));
+  const addRoom = (id: string | undefined) => {
+    if (id && existingRooms.has(id)) rooms.add(id);
+  };
+  const addFixture = (id: string | undefined) => {
+    if (id && existingFixtures.has(id)) fixtures.add(id);
+  };
+
+  for (const b of ref.berths) addRoom(b.room);
+  for (const l of ref.links) {
+    for (const s of l.stops) addRoom(s.room);
+  }
+  for (const j of ref.joints) {
+    addRoom(j.a.room);
+    addRoom(j.b.room);
+  }
+  for (const cb of ref.cargoBays ?? []) {
+    addRoom(cb.store.room);
+  }
+  for (const d of ref.doors) doors.add(d.id);
+  for (const f of ref.fixtures) {
+    if (isServiceFixture(f)) {
+      addFixture(f.id);
+      addRoom(f.room);
+    }
+  }
+  for (const shop of STATION_SHOPS) {
+    if ("room" in shop.place) addRoom(shop.place.room);
+    if ("fixture" in shop.place) addFixture(shop.place.fixture);
+  }
+  for (const post of STATION_POSTS) {
+    if (post.planId !== ref.id) continue;
+    if ("seat" in post.place) addRoom(post.place.seat.split("/")[0]);
+  }
+  if (ref.id === KEYSTONE_SERVICES.planId) {
+    for (const sec of KEYSTONE_SERVICES.sections) {
+      for (const r of sec.rooms) addRoom(r);
+    }
+    for (const n of KEYSTONE_SERVICES.nodes) addRoom(n.room);
+    for (const eq of KEYSTONE_SERVICES.equipment) addRoom(eq.room);
+    for (const c of KEYSTONE_SERVICES.consoles) addRoom(c.room);
+    for (const r of Object.keys(KEYSTONE_SERVICES.roomLoadKw)) addRoom(r);
+    for (const sf of stationServiceFixtures(KEYSTONE_SERVICES)) {
+      addFixture(sf.id);
+      addRoom(sf.room);
+    }
+  }
+  return { rooms, doors, fixtures };
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === "object" && !Array.isArray(v);
+const isPoint = (v: unknown): v is StationPoint =>
+  Array.isArray(v) &&
+  v.length === 2 &&
+  typeof v[0] === "number" &&
+  Number.isFinite(v[0]) &&
+  typeof v[1] === "number" &&
+  Number.isFinite(v[1]);
+const isRect = (v: unknown): v is StationRect =>
+  Array.isArray(v) &&
+  v.length === 4 &&
+  v.every((n) => typeof n === "number" && Number.isFinite(n)) &&
+  v[2] > v[0] &&
+  v[3] > v[1];
+
+export function parseStationPlanJson(json: string): StationPlan {
+  const parsed: unknown = JSON.parse(json);
+  if (!isRecord(parsed) || parsed.schema !== "sidereal.station-plan.v1")
+    throw new Error("Expected a sidereal.station-plan.v1 station plan");
+  if (typeof parsed.id !== "string" || !ID_RE.test(parsed.id))
+    throw new Error("Station plan id is missing or invalid");
+  if (typeof parsed.name !== "string" || !parsed.name.trim())
+    throw new Error("Station plan name is missing");
+  for (const key of [
+    "districts",
+    "wings",
+    "joints",
+    "rooms",
+    "doors",
+    "links",
+    "berths",
+    "lanes",
+    "routes",
+    "fixtures",
+  ] as const) {
+    if (!Array.isArray(parsed[key]))
+      throw new Error(`Station plan is missing ${key}`);
+  }
+  return parsed as unknown as StationPlan;
+}
+
+export function canonicalStationPlanJson(plan: StationPlan): string {
+  return stableStringify(plan);
+}
+
+/** Revision-independent SHA-256 of a station plan's geometry and metadata. */
+export function stationPlanHash(plan: StationPlan): string {
+  const normalized: StationPlan = { ...plan, revision: 0 };
+  return bytesToHex(
+    sha256(new TextEncoder().encode(stableStringify(normalized))),
+  );
+}
+
+/** Validates a station plan against `stationPlanErrors` and protected live-row IDs. */
+export function validateStationDraft(
+  plan: StationPlan,
+  baseline?: StationPlan,
+): DraftProblem[] {
+  const out: DraftProblem[] = stationPlanErrors(plan).map((raw, idx) => ({
+    code: `station-plan-${idx}`,
+    text: plainStationPlanError(plan, raw),
+    severity: "error",
+  }));
+  if (baseline) {
+    const prot = stationProtectedIds(plan, baseline);
+    const roomIds = new Set(plan.rooms.map((r) => r.id));
+    const doorIds = new Set(plan.doors.map((d) => d.id));
+    const fixtureIds = new Set(plan.fixtures.map((f) => f.id));
+    for (const id of prot.rooms) {
+      if (!roomIds.has(id)) {
+        out.push({
+          code: "protected-room-missing",
+          text: `Protected room "${id}" is referenced by live rows or services and cannot be removed or renamed`,
+          piece: id,
+          severity: "error",
+        });
+      }
+    }
+    for (const id of prot.doors) {
+      if (!doorIds.has(id)) {
+        out.push({
+          code: "protected-door-missing",
+          text: `Protected door "${id}" is referenced by live door state and cannot be removed or renamed`,
+          piece: id,
+          severity: "error",
+        });
+      }
+    }
+    for (const id of prot.fixtures) {
+      if (!fixtureIds.has(id)) {
+        out.push({
+          code: "protected-fixture-missing",
+          text: `Service fixture "${id}" is owned by station services and cannot be removed or renamed`,
+          piece: id,
+          severity: "error",
+        });
+      }
+    }
+  }
+  return out;
+}
+
+function readOuterEdges(raw: unknown): StationOuterEdge[] | undefined {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw)) throw new Error("outer must be a list");
+  return raw.map((edge) => {
+    if (
+      !isRecord(edge) ||
+      !["n", "e", "s", "w"].includes(String(edge.side)) ||
+      edge.skin !== "glass"
+    )
+      throw new Error("Invalid outer glass edge");
+    const out: StationOuterEdge = {
+      side: edge.side as StationOuterEdge["side"],
+      skin: "glass",
+    };
+    if (edge.from !== undefined) {
+      if (typeof edge.from !== "number" || !Number.isFinite(edge.from))
+        throw new Error("Invalid outer edge start");
+      out.from = edge.from;
+    }
+    if (edge.to !== undefined) {
+      if (typeof edge.to !== "number" || !Number.isFinite(edge.to))
+        throw new Error("Invalid outer edge end");
+      out.to = edge.to;
+    }
+    return out;
+  });
+}
+
+export function readStationCommands(raw: unknown): StationCommand[] {
+  if (!Array.isArray(raw) || raw.length === 0)
+    throw new Error("Expected at least one station command");
+  if (raw.length > 64) throw new Error("Too many station commands in one step");
+  return raw.map((item): StationCommand => {
+    if (!isRecord(item) || typeof item.do !== "string")
+      throw new Error("Invalid station command");
+    switch (item.do) {
+      case "set-room": {
+        if (typeof item.id !== "string" || !ID_RE.test(item.id))
+          throw new Error("Invalid room id");
+        if (!isRecord(item.patch)) throw new Error("Invalid room patch");
+        const p = item.patch;
+        const patch: StationRoomPatch = {};
+        if ("name" in p) {
+          if (typeof p.name !== "string" || !p.name.trim())
+            throw new Error("Room name cannot be empty");
+          patch.name = p.name.trim().slice(0, 64);
+        }
+        if ("code" in p) {
+          if (typeof p.code !== "string" || !p.code.trim())
+            throw new Error("Room code cannot be empty");
+          patch.code = p.code.trim().slice(0, 24);
+        }
+        if ("district" in p) {
+          if (typeof p.district !== "string" || !p.district.trim())
+            throw new Error("Invalid district");
+          patch.district = p.district.trim();
+        }
+        if ("access" in p) {
+          if (!ACCESS_VALUES.includes(p.access as StationAccess))
+            throw new Error("Room access must be public or staff");
+          patch.access = p.access as StationAccess;
+        }
+        if ("factionId" in p) {
+          if (p.factionId !== undefined && typeof p.factionId !== "string")
+            throw new Error("Invalid factionId");
+          patch.factionId = p.factionId || undefined;
+        }
+        if ("glassMode" in p) {
+          if (
+            p.glassMode !== undefined &&
+            p.glassMode !== "glow" &&
+            p.glassMode !== "open"
+          )
+            throw new Error("glassMode must be glow or open");
+          patch.glassMode = p.glassMode;
+        }
+        if ("roof" in p) {
+          if (p.roof !== undefined && p.roof !== "glass")
+            throw new Error("roof must be glass or unset");
+          patch.roof = p.roof;
+        }
+        if ("outer" in p) patch.outer = readOuterEdges(p.outer);
+        if ("rect" in p) {
+          if (!isRect(p.rect) || p.rect.some((n) => !Number.isInteger(n)))
+            throw new Error("Room rect must be whole metres");
+          patch.rect = [p.rect[0], p.rect[1], p.rect[2], p.rect[3]];
+        }
+        return { do: "set-room", id: item.id, patch };
+      }
+      case "add-room": {
+        const r = item.room;
+        if (
+          !isRecord(r) ||
+          typeof r.id !== "string" ||
+          !ID_RE.test(r.id) ||
+          typeof r.wing !== "string" ||
+          typeof r.deck !== "number" ||
+          !Number.isInteger(r.deck) ||
+          !isRect(r.rect) ||
+          typeof r.district !== "string" ||
+          typeof r.name !== "string" ||
+          !r.name.trim() ||
+          typeof r.code !== "string" ||
+          !r.code.trim() ||
+          !ACCESS_VALUES.includes(r.access as StationAccess)
+        )
+          throw new Error("Invalid new room");
+        return {
+          do: "add-room",
+          room: {
+            id: r.id,
+            wing: r.wing,
+            deck: r.deck,
+            rect: [r.rect[0], r.rect[1], r.rect[2], r.rect[3]],
+            kind: r.kind === "bay" || r.kind === "void" ? r.kind : "room",
+            district: r.district,
+            name: r.name.trim().slice(0, 64),
+            code: r.code.trim().slice(0, 24),
+            access: r.access as StationAccess,
+            storeys:
+              typeof r.storeys === "number" && r.storeys >= 1 ? r.storeys : 1,
+            ...(typeof r.factionId === "string" && r.factionId
+              ? { factionId: r.factionId }
+              : {}),
+            ...(r.roof === "glass" ? { roof: "glass" as const } : {}),
+            ...(r.glassMode === "open" || r.glassMode === "glow"
+              ? { glassMode: r.glassMode }
+              : {}),
+            ...(r.outer !== undefined
+              ? { outer: readOuterEdges(r.outer) }
+              : {}),
+          },
+        };
+      }
+      case "remove-room":
+        if (typeof item.id !== "string" || !ID_RE.test(item.id))
+          throw new Error("Invalid room id");
+        return { do: "remove-room", id: item.id };
+      case "set-door": {
+        if (typeof item.id !== "string" || !ID_RE.test(item.id))
+          throw new Error("Invalid door id");
+        if (!isRecord(item.patch)) throw new Error("Invalid door patch");
+        const p = item.patch;
+        const patch: StationDoorPatch = {};
+        if ("kind" in p) {
+          if (!DOOR_KINDS.includes(p.kind as StationDoorKind))
+            throw new Error("Invalid door kind");
+          patch.kind = p.kind as StationDoorKind;
+        }
+        if ("width" in p) {
+          if (typeof p.width !== "number" || p.width < 1 || p.width > 12)
+            throw new Error("Door width must be between 1 and 12 m");
+          patch.width = p.width;
+        }
+        if ("glazed" in p) patch.glazed = !!p.glazed;
+        if ("at" in p) {
+          if (!isPoint(p.at)) throw new Error("Invalid door position");
+          patch.at = [p.at[0], p.at[1]];
+        }
+        if ("axis" in p) {
+          if (p.axis !== "x" && p.axis !== "y")
+            throw new Error("Door axis must be x or y");
+          patch.axis = p.axis;
+        }
+        return { do: "set-door", id: item.id, patch };
+      }
+      case "add-door": {
+        const d = item.door;
+        if (
+          !isRecord(d) ||
+          typeof d.id !== "string" ||
+          !ID_RE.test(d.id) ||
+          typeof d.wing !== "string" ||
+          typeof d.deck !== "number" ||
+          !Number.isInteger(d.deck) ||
+          typeof d.a !== "string" ||
+          typeof d.b !== "string" ||
+          (d.axis !== "x" && d.axis !== "y") ||
+          !isPoint(d.at) ||
+          typeof d.width !== "number" ||
+          d.width < 1 ||
+          !DOOR_KINDS.includes(d.kind as StationDoorKind)
+        )
+          throw new Error("Invalid new door");
+        return {
+          do: "add-door",
+          door: {
+            id: d.id,
+            wing: d.wing,
+            deck: d.deck,
+            a: d.a,
+            b: d.b,
+            axis: d.axis,
+            at: [d.at[0], d.at[1]],
+            width: d.width,
+            kind: d.kind as StationDoorKind,
+            ...(d.glazed ? { glazed: true } : {}),
+            ...(typeof d.chamber === "number" && d.chamber > 0
+              ? { chamber: d.chamber }
+              : {}),
+          },
+        };
+      }
+      case "remove-door":
+        if (typeof item.id !== "string" || !ID_RE.test(item.id))
+          throw new Error("Invalid door id");
+        return { do: "remove-door", id: item.id };
+      case "add-fixture": {
+        const f = item.fixture;
+        if (
+          !isRecord(f) ||
+          typeof f.id !== "string" ||
+          !ID_RE.test(f.id) ||
+          typeof f.wing !== "string" ||
+          typeof f.deck !== "number" ||
+          !Number.isInteger(f.deck) ||
+          typeof f.room !== "string" ||
+          typeof f.kind !== "string" ||
+          !f.kind.trim() ||
+          !isPoint(f.at) ||
+          typeof f.rotationDeg !== "number" ||
+          !Number.isFinite(f.rotationDeg)
+        )
+          throw new Error("Invalid new fixture");
+        return {
+          do: "add-fixture",
+          fixture: {
+            id: f.id,
+            wing: f.wing,
+            deck: f.deck,
+            room: f.room,
+            kind: f.kind.trim(),
+            at: [f.at[0], f.at[1]],
+            rotationDeg: f.rotationDeg,
+            ...(typeof f.text === "string" && f.text
+              ? { text: f.text.slice(0, 64) }
+              : {}),
+            ...(typeof f.icon === "string" && f.icon ? { icon: f.icon } : {}),
+            ...(typeof f.color === "string" && f.color
+              ? { color: f.color }
+              : {}),
+          },
+        };
+      }
+      case "set-fixture": {
+        if (typeof item.id !== "string" || !ID_RE.test(item.id))
+          throw new Error("Invalid fixture id");
+        if (!isRecord(item.patch)) throw new Error("Invalid fixture patch");
+        const p = item.patch;
+        const patch: StationFixturePatch = {};
+        if ("at" in p) {
+          if (!isPoint(p.at)) throw new Error("Invalid fixture position");
+          patch.at = [p.at[0], p.at[1]];
+        }
+        if ("rotationDeg" in p) {
+          if (
+            typeof p.rotationDeg !== "number" ||
+            !Number.isFinite(p.rotationDeg)
+          )
+            throw new Error("Invalid fixture rotation");
+          patch.rotationDeg = p.rotationDeg;
+        }
+        if ("text" in p) {
+          patch.text =
+            typeof p.text === "string" && p.text.trim()
+              ? p.text.trim().slice(0, 64)
+              : undefined;
+        }
+        if ("icon" in p)
+          patch.icon =
+            typeof p.icon === "string" && p.icon.trim()
+              ? p.icon.trim()
+              : undefined;
+        if ("color" in p)
+          patch.color =
+            typeof p.color === "string" && p.color.trim()
+              ? p.color.trim()
+              : undefined;
+        if ("room" in p && typeof p.room === "string") patch.room = p.room;
+        if ("wing" in p && typeof p.wing === "string") patch.wing = p.wing;
+        if (
+          "deck" in p &&
+          typeof p.deck === "number" &&
+          Number.isInteger(p.deck)
+        )
+          patch.deck = p.deck;
+        return { do: "set-fixture", id: item.id, patch };
+      }
+      case "remove-fixture":
+        if (typeof item.id !== "string" || !ID_RE.test(item.id))
+          throw new Error("Invalid fixture id");
+        return { do: "remove-fixture", id: item.id };
+      default:
+        throw new Error(`Unknown station command "${item.do}"`);
+    }
+  });
+}
+
+function applyRoomPatch(
+  room: StationRoom,
+  patch: StationRoomPatch,
+): StationRoom {
+  const next: StationRoom = { ...room };
+  if ("name" in patch && patch.name !== undefined) next.name = patch.name;
+  if ("code" in patch && patch.code !== undefined) next.code = patch.code;
+  if ("district" in patch && patch.district !== undefined)
+    next.district = patch.district;
+  if ("access" in patch && patch.access !== undefined)
+    next.access = patch.access;
+  if ("rect" in patch && patch.rect !== undefined) next.rect = [...patch.rect];
+  if ("factionId" in patch) {
+    if (patch.factionId) next.factionId = patch.factionId;
+    else delete next.factionId;
+  }
+  if ("glassMode" in patch) {
+    if (patch.glassMode) next.glassMode = patch.glassMode;
+    else delete next.glassMode;
+  }
+  if ("roof" in patch) {
+    if (patch.roof) next.roof = patch.roof;
+    else delete next.roof;
+  }
+  if ("outer" in patch) {
+    if (patch.outer && patch.outer.length > 0)
+      next.outer = patch.outer.map((e) => ({ ...e }));
+    else delete next.outer;
+  }
+  return next;
+}
+
+function reverseRoomPatch(
+  room: StationRoom,
+  patch: StationRoomPatch,
+): StationRoomPatch {
+  const rev: StationRoomPatch = {};
+  for (const k of Object.keys(patch) as (keyof StationRoomPatch)[]) {
+    if (k === "rect") rev.rect = [...room.rect];
+    else if (k === "outer")
+      rev.outer = room.outer ? room.outer.map((e) => ({ ...e })) : undefined;
+    else (rev as Record<string, unknown>)[k] = room[k];
+  }
+  return rev;
+}
+
+function applyDoorPatch(
+  door: StationDoor,
+  patch: StationDoorPatch,
+): StationDoor {
+  const next: StationDoor = { ...door };
+  if ("kind" in patch && patch.kind !== undefined) next.kind = patch.kind;
+  if ("width" in patch && patch.width !== undefined) next.width = patch.width;
+  if ("axis" in patch && patch.axis !== undefined) next.axis = patch.axis;
+  if ("at" in patch && patch.at !== undefined) next.at = [...patch.at];
+  if ("glazed" in patch) {
+    if (patch.glazed) next.glazed = true;
+    else delete next.glazed;
+  }
+  return next;
+}
+
+function reverseDoorPatch(
+  door: StationDoor,
+  patch: StationDoorPatch,
+): StationDoorPatch {
+  const rev: StationDoorPatch = {};
+  for (const k of Object.keys(patch) as (keyof StationDoorPatch)[]) {
+    if (k === "at") rev.at = [...door.at];
+    else (rev as Record<string, unknown>)[k] = door[k];
+  }
+  return rev;
+}
+
+function applyFixturePatch(
+  fixture: StationFixture,
+  patch: StationFixturePatch,
+): StationFixture {
+  const next: StationFixture = { ...fixture };
+  if ("at" in patch && patch.at !== undefined) next.at = [...patch.at];
+  if ("rotationDeg" in patch && patch.rotationDeg !== undefined)
+    next.rotationDeg = patch.rotationDeg;
+  if ("room" in patch && patch.room !== undefined) next.room = patch.room;
+  if ("wing" in patch && patch.wing !== undefined) next.wing = patch.wing;
+  if ("deck" in patch && patch.deck !== undefined) next.deck = patch.deck;
+  for (const k of ["text", "icon", "color"] as const) {
+    if (k in patch) {
+      if (patch[k]) next[k] = patch[k];
+      else delete next[k];
+    }
+  }
+  return next;
+}
+
+function reverseFixturePatch(
+  fixture: StationFixture,
+  patch: StationFixturePatch,
+): StationFixturePatch {
+  const rev: StationFixturePatch = {};
+  for (const k of Object.keys(patch) as (keyof StationFixturePatch)[]) {
+    if (k === "at") rev.at = [...fixture.at];
+    else (rev as Record<string, unknown>)[k] = fixture[k];
+  }
+  return rev;
+}
+
+export type StationEditResult =
+  | {
+      readonly ok: true;
+      readonly document: StationPlan;
+      readonly undo: StationCommand[];
+      readonly problems: DraftProblem[];
+    }
+  | {
+      readonly ok: false;
+      readonly problems: DraftProblem[];
+    };
+
+/** Apply station commands immutably, guarding protected live IDs and validating with `stationPlanErrors`. */
+export function editStation(
+  before: StationPlan,
+  commands: readonly StationCommand[],
+  options: { readonly baseline?: StationPlan } = {},
+): StationEditResult {
+  const prot = stationProtectedIds(before, options.baseline ?? before);
+  let rooms = [...before.rooms];
+  let doors = [...before.doors];
+  let fixtures = [...before.fixtures];
+  const undo: StationCommand[] = [];
+
+  const reject = (text: string, piece?: string): StationEditResult => ({
+    ok: false,
+    problems: [
+      { code: "station-edit-refused", text, piece, severity: "error" },
+    ],
+  });
+
+  for (const cmd of commands) {
+    switch (cmd.do) {
+      case "set-room": {
+        const idx = rooms.findIndex((r) => r.id === cmd.id);
+        if (idx === -1)
+          return reject(`Room "${cmd.id}" does not exist`, cmd.id);
+        const old = rooms[idx]!;
+        if (cmd.patch.rect) {
+          const [x0, y0, x1, y1] = cmd.patch.rect;
+          if (
+            !Number.isInteger(x0) ||
+            !Number.isInteger(y0) ||
+            !Number.isInteger(x1) ||
+            !Number.isInteger(y1)
+          ) {
+            return reject(
+              `Room "${old.name}" edges must stay on the 1 m grid`,
+              cmd.id,
+            );
+          }
+          if (x1 - x0 < 2 || y1 - y0 < 2) {
+            return reject(
+              `Room "${old.name}" must be at least 2 × 2 m`,
+              cmd.id,
+            );
+          }
+          const wing = before.wings.find((w) => w.id === old.wing);
+          if (
+            wing &&
+            (x0 < wing.bounds[0] ||
+              y0 < wing.bounds[1] ||
+              x1 > wing.bounds[2] ||
+              y1 > wing.bounds[3])
+          ) {
+            return reject(
+              `Room "${old.name}" cannot extend outside wing bounds`,
+              cmd.id,
+            );
+          }
+        }
+        if (
+          cmd.patch.district &&
+          !before.districts.some((d) => d.id === cmd.patch.district)
+        )
+          return reject(`Unknown district "${cmd.patch.district}"`, cmd.id);
+        undo.unshift({
+          do: "set-room",
+          id: cmd.id,
+          patch: reverseRoomPatch(old, cmd.patch),
+        });
+        rooms[idx] = applyRoomPatch(old, cmd.patch);
+        break;
+      }
+      case "add-room": {
+        if (rooms.some((r) => r.id === cmd.room.id))
+          return reject(`Room "${cmd.room.id}" already exists`, cmd.room.id);
+        if (!before.wings.some((w) => w.id === cmd.room.wing))
+          return reject(`Unknown wing "${cmd.room.wing}"`, cmd.room.id);
+        if (!before.districts.some((d) => d.id === cmd.room.district))
+          return reject(`Unknown district "${cmd.room.district}"`, cmd.room.id);
+        rooms.push({ ...cmd.room, rect: [...cmd.room.rect] });
+        undo.unshift({ do: "remove-room", id: cmd.room.id });
+        break;
+      }
+      case "remove-room": {
+        const idx = rooms.findIndex((r) => r.id === cmd.id);
+        if (idx === -1)
+          return reject(`Room "${cmd.id}" does not exist`, cmd.id);
+        if (prot.rooms.has(cmd.id))
+          return reject(
+            `Room "${cmd.id}" is referenced by live rows, shops, posts, or services and cannot be removed`,
+            cmd.id,
+          );
+        const removed = rooms[idx]!;
+        rooms = rooms.filter((r) => r.id !== cmd.id);
+        undo.unshift({ do: "add-room", room: removed });
+        break;
+      }
+      case "set-door": {
+        const idx = doors.findIndex((d) => d.id === cmd.id);
+        if (idx === -1)
+          return reject(`Door "${cmd.id}" does not exist`, cmd.id);
+        const old = doors[idx]!;
+        undo.unshift({
+          do: "set-door",
+          id: cmd.id,
+          patch: reverseDoorPatch(old, cmd.patch),
+        });
+        doors[idx] = applyDoorPatch(old, cmd.patch);
+        break;
+      }
+      case "add-door": {
+        if (doors.some((d) => d.id === cmd.door.id))
+          return reject(`Door "${cmd.door.id}" already exists`, cmd.door.id);
+        doors.push({ ...cmd.door, at: [...cmd.door.at] });
+        undo.unshift({ do: "remove-door", id: cmd.door.id });
+        break;
+      }
+      case "remove-door": {
+        const idx = doors.findIndex((d) => d.id === cmd.id);
+        if (idx === -1)
+          return reject(`Door "${cmd.id}" does not exist`, cmd.id);
+        if (prot.doors.has(cmd.id))
+          return reject(
+            `Door "${cmd.id}" is referenced by live door state and cannot be removed`,
+            cmd.id,
+          );
+        const removed = doors[idx]!;
+        doors = doors.filter((d) => d.id !== cmd.id);
+        undo.unshift({ do: "add-door", door: removed });
+        break;
+      }
+      case "add-fixture": {
+        if (isServiceFixture(cmd.fixture))
+          return reject(
+            `Service fixture "${cmd.fixture.id}" must be edited through station services`,
+            cmd.fixture.id,
+          );
+        if (fixtures.some((f) => f.id === cmd.fixture.id))
+          return reject(
+            `Fixture "${cmd.fixture.id}" already exists`,
+            cmd.fixture.id,
+          );
+        fixtures.push({ ...cmd.fixture, at: [...cmd.fixture.at] });
+        undo.unshift({ do: "remove-fixture", id: cmd.fixture.id });
+        break;
+      }
+      case "set-fixture": {
+        const idx = fixtures.findIndex((f) => f.id === cmd.id);
+        if (idx === -1)
+          return reject(`Fixture "${cmd.id}" does not exist`, cmd.id);
+        const old = fixtures[idx]!;
+        if (prot.fixtures.has(old.id) || isServiceFixture(old))
+          return reject(
+            `Service fixture "${old.id}" is owned by station services and cannot be edited here`,
+            old.id,
+          );
+        undo.unshift({
+          do: "set-fixture",
+          id: cmd.id,
+          patch: reverseFixturePatch(old, cmd.patch),
+        });
+        fixtures[idx] = applyFixturePatch(old, cmd.patch);
+        break;
+      }
+      case "remove-fixture": {
+        const idx = fixtures.findIndex((f) => f.id === cmd.id);
+        if (idx === -1)
+          return reject(`Fixture "${cmd.id}" does not exist`, cmd.id);
+        const old = fixtures[idx]!;
+        if (prot.fixtures.has(old.id) || isServiceFixture(old))
+          return reject(
+            `Service fixture "${old.id}" is owned by station services and cannot be removed`,
+            old.id,
+          );
+        fixtures = fixtures.filter((f) => f.id !== cmd.id);
+        undo.unshift({ do: "add-fixture", fixture: old });
+        break;
+      }
+    }
+  }
+
+  const next: StationPlan = { ...before, rooms, doors, fixtures };
+  const problems = validateStationDraft(next, options.baseline ?? before);
+  if (problems.length) return { ok: false, problems };
+  return { ok: true, document: next, undo, problems: [] };
+}
+
+export function stationStepWords(
+  before: StationPlan,
+  commands: readonly StationCommand[],
+): string {
+  const words = commands.map((c) => {
+    switch (c.do) {
+      case "set-room": {
+        const r = before.rooms.find((x) => x.id === c.id);
+        return `Updated room ${r?.name ?? c.id}`;
+      }
+      case "add-room":
+        return `Added room ${c.room.name}`;
+      case "remove-room": {
+        const r = before.rooms.find((x) => x.id === c.id);
+        return `Removed room ${r?.name ?? c.id}`;
+      }
+      case "set-door":
+        return `Updated door ${c.id}`;
+      case "add-door":
+        return `Added door ${c.door.id}`;
+      case "remove-door":
+        return `Removed door ${c.id}`;
+      case "add-fixture":
+        return `Added fixture ${c.fixture.text || c.fixture.id}`;
+      case "set-fixture": {
+        const f = before.fixtures.find((x) => x.id === c.id);
+        return `Updated fixture ${f?.text || c.id}`;
+      }
+      case "remove-fixture": {
+        const f = before.fixtures.find((x) => x.id === c.id);
+        return `Removed fixture ${f?.text || c.id}`;
+      }
+    }
+  });
+  return words.length > 1
+    ? `${words[0]} and ${words.length - 1} more`
+    : (words[0] ?? "");
+}
+
+export interface StationDiffEntry {
+  readonly id: string;
+  readonly group: string;
+  readonly label: string;
+  readonly before?: string;
+  readonly after?: string;
+}
+
+export interface StationComparison {
+  readonly changes: StationDiffEntry[];
+  readonly lines: string[];
+  readonly totalDiffs: number;
+}
+
+export function stationComparison(
+  before: StationPlan | undefined,
+  after: StationPlan,
+): StationComparison {
+  if (!before) {
+    return {
+      changes: [
+        {
+          id: "new-station",
+          group: "Station",
+          label: "New station plan",
+          after: `${after.name} (${after.rooms.length} rooms)`,
+        },
+      ],
+      lines: [`Publishes ${after.name} as a new station plan revision`],
+      totalDiffs: 1,
+    };
+  }
+  const changes: StationDiffEntry[] = [];
+  const lines: string[] = [];
+
+  const oldRooms = new Map(before.rooms.map((r) => [r.id, r]));
+  const newRooms = new Map(after.rooms.map((r) => [r.id, r]));
+  for (const r of after.rooms) {
+    const prev = oldRooms.get(r.id);
+    if (!prev) {
+      changes.push({
+        id: `room-add:${r.id}`,
+        group: "Rooms",
+        label: `Added room ${r.name}`,
+        after: `${r.code} · deck ${r.deck}`,
+      });
+      lines.push(`Adds room ${r.name} (${r.id}) on deck ${r.deck}`);
+    } else if (stableStringify(prev) !== stableStringify(r)) {
+      const details: string[] = [];
+      if (prev.name !== r.name) details.push(`name ${prev.name} → ${r.name}`);
+      if (prev.code !== r.code) details.push(`code ${prev.code} → ${r.code}`);
+      if (prev.access !== r.access)
+        details.push(`access ${prev.access} → ${r.access}`);
+      if (prev.roof !== r.roof)
+        details.push(`roof ${prev.roof ?? "solid"} → ${r.roof ?? "solid"}`);
+      if (prev.glassMode !== r.glassMode)
+        details.push(
+          `glass ${prev.glassMode ?? "glow"} → ${r.glassMode ?? "glow"}`,
+        );
+      if (stableStringify(prev.outer ?? []) !== stableStringify(r.outer ?? []))
+        details.push("outer glass updated");
+      if (stableStringify(prev.rect) !== stableStringify(r.rect))
+        details.push("bounds updated");
+      const summary = details.join(", ") || "updated";
+      changes.push({
+        id: `room-mod:${r.id}`,
+        group: "Rooms",
+        label: `Room ${r.name}`,
+        before: prev.name,
+        after: summary,
+      });
+      lines.push(`Updates room ${r.name}: ${summary}`);
+    }
+  }
+  for (const r of before.rooms) {
+    if (!newRooms.has(r.id)) {
+      changes.push({
+        id: `room-rem:${r.id}`,
+        group: "Rooms",
+        label: `Removed room ${r.name}`,
+        before: `${r.code} · deck ${r.deck}`,
+      });
+      lines.push(`Removes room ${r.name} (${r.id})`);
+    }
+  }
+
+  const oldDoors = new Map(before.doors.map((d) => [d.id, d]));
+  const newDoors = new Map(after.doors.map((d) => [d.id, d]));
+  for (const d of after.doors) {
+    const prev = oldDoors.get(d.id);
+    if (!prev) {
+      changes.push({
+        id: `door-add:${d.id}`,
+        group: "Doors",
+        label: `Added door ${d.id}`,
+        after: `${d.kind} (${d.width} m)`,
+      });
+      lines.push(`Adds ${d.kind} door ${d.id} between ${d.a} and ${d.b}`);
+    } else if (stableStringify(prev) !== stableStringify(d)) {
+      changes.push({
+        id: `door-mod:${d.id}`,
+        group: "Doors",
+        label: `Door ${d.id}`,
+        before: `${prev.kind} (${prev.width} m)`,
+        after: `${d.kind} (${d.width} m)`,
+      });
+      lines.push(`Updates door ${d.id} (${prev.kind} → ${d.kind})`);
+    }
+  }
+  for (const d of before.doors) {
+    if (!newDoors.has(d.id)) {
+      changes.push({
+        id: `door-rem:${d.id}`,
+        group: "Doors",
+        label: `Removed door ${d.id}`,
+        before: `${d.kind} (${d.width} m)`,
+      });
+      lines.push(`Removes door ${d.id}`);
+    }
+  }
+
+  const oldFix = new Map(before.fixtures.map((f) => [f.id, f]));
+  const newFix = new Map(after.fixtures.map((f) => [f.id, f]));
+  for (const f of after.fixtures) {
+    const prev = oldFix.get(f.id);
+    if (!prev) {
+      changes.push({
+        id: `fix-add:${f.id}`,
+        group: "Fixtures",
+        label: `Added ${f.text || f.id}`,
+        after: `${f.kind} in ${f.room}`,
+      });
+      lines.push(`Adds fixture ${f.text || f.id} in ${f.room}`);
+    } else if (stableStringify(prev) !== stableStringify(f)) {
+      changes.push({
+        id: `fix-mod:${f.id}`,
+        group: "Fixtures",
+        label: `Fixture ${f.text || f.id}`,
+        before: `(${prev.at[0].toFixed(1)}, ${prev.at[1].toFixed(1)})`,
+        after: `(${f.at[0].toFixed(1)}, ${f.at[1].toFixed(1)})${f.text !== prev.text ? ` · "${f.text ?? ""}"` : ""}`,
+      });
+      lines.push(`Updates fixture ${f.text || f.id}`);
+    }
+  }
+  for (const f of before.fixtures) {
+    if (!newFix.has(f.id)) {
+      changes.push({
+        id: `fix-rem:${f.id}`,
+        group: "Fixtures",
+        label: `Removed ${f.text || f.id}`,
+        before: `${f.kind} in ${f.room}`,
+      });
+      lines.push(`Removes fixture ${f.text || f.id}`);
+    }
+  }
+
+  return { changes, lines, totalDiffs: changes.length };
+}
