@@ -2320,6 +2320,9 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       physics.changedMotions += changedMotions;
       physics.impacts += impacts;
     }
+    shipFigures.noteTransientStepTick(
+      ctx.timestamp.microsSinceUnixEpoch / STEP_MICROS,
+    );
     const { window, sample } = sampleSchedule(
       previous,
       ctx.timestamp.microsSinceUnixEpoch,

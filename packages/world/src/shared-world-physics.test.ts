@@ -338,15 +338,15 @@ describe("authoritative once-per-system adapter", () => {
         exhaustY: -Math.cos(a.rotation),
       })),
     };
-    // Place 98 resting ships far away (100 ships total in system), leaving ship1 & ship2 active.
+    // Place 98 resting ships on a real 50 m berth grid (100 ships total in system), leaving ship1 & ship2 active.
     for (let i = 0; i < 98; i++) {
       const id = `rest-${i}`;
       f.db.ship.insert({ id, owner });
       f.db.shipWorldMotion.insert({
         ...model,
         shipId: id,
-        x: 50_000 + (i % 10) * 500,
-        y: 50_000 + Math.floor(i / 10) * 500,
+        x: 50_000 + (i % 10) * 50,
+        y: 50_000 + Math.floor(i / 10) * 50,
         vx: 0,
         vy: 0,
         omega: 0,
@@ -373,7 +373,8 @@ describe("authoritative once-per-system adapter", () => {
     expect(r1.bodyCount).toBeLessThanOrEqual(8);
     expect(f.db.shipWorldMotion.shipId.find("ship1").x).toBeCloseTo(-4999, 6);
 
-    // Move ship1 right next to rest-0 heading into it: proximity wake pulls rest-0 in for deterministic impact!
+    // Move ship1 right next to rest-0 heading into it: proximity wake pulls rest-0 in for
+    // deterministic impact WITHOUT domino-waking the other 97 berthed ships across 50 m aisles!
     const target = f.db.shipWorldMotion.shipId.find("rest-0");
     f.db.shipWorldMotion.shipId.update({
       ...f.db.shipWorldMotion.shipId.find("ship1"),
@@ -388,6 +389,7 @@ describe("authoritative once-per-system adapter", () => {
     });
     expect(r2.status).toBe("stepped");
     expect(r2.impacts).toBeGreaterThan(0);
+    expect(r2.bodyCount).toBeLessThanOrEqual(16);
     expect(f.db.shipWorldMotion.shipId.find("rest-0").vx).toBeGreaterThan(0);
   });
   it("steps >60 actively moving ships fairly in bounded slices without freezing (#361)", () => {
@@ -401,14 +403,14 @@ describe("authoritative once-per-system adapter", () => {
       ...model,
       shipId: "ship1",
       x: 0,
-      y: 0,
+      y: 5000,
       vx: 10,
       vy: 0,
     });
     f.db.shipWorldMotion.shipId.update({
       ...f.db.shipWorldMotion.shipId.find("ship2"),
       x: 1000,
-      y: 0,
+      y: 5000,
       vx: 10,
       vy: 0,
     });
@@ -420,7 +422,7 @@ describe("authoritative once-per-system adapter", () => {
         ...model,
         shipId: id,
         x: (i + 2) * 1000,
-        y: 0,
+        y: 5000,
         vx: 10,
         vy: 0,
       });
@@ -452,10 +454,13 @@ describe("authoritative once-per-system adapter", () => {
     // 60/68 per tick over 10 ticks -> every ship advances 8 or 9 times (spread <= 1, zero starvation).
     expect(minSteps).toBeGreaterThanOrEqual(8);
     expect(maxSteps - minSteps).toBeLessThanOrEqual(1);
-    for (const id of allIds)
-      expect(f.db.shipWorldMotion.shipId.find(id).x).toBeGreaterThan(
-        startX.get(id)! + 3.5,
-      );
+    // Deferred ships coast-catch-up in clear space so every ship covers the exact full
+    // distance for the 10-tick window (10 * 0.5 m = 5.0 m) when stepped, with zero speed dip.
+    for (const id of allIds) {
+      const m = f.db.shipWorldMotion.shipId.find(id);
+      const elapsedTicks = Number(m.serverTick - 1n);
+      expect(m.x - startX.get(id)!).toBeCloseTo(elapsedTicks * 0.5, 6);
+    }
   });
   it("uses one active-system clock write and skips repeated samples without confusing a new admission stamp", () => {
     const f = setup();

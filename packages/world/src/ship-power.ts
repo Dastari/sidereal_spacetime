@@ -68,6 +68,7 @@ import { shownFuel, shownTanks, syncFuel } from "./shown-figures";
 import {
   burnTickOf,
   devicesOf,
+  ensureDurableBurnsOnIsolateMiss,
   saveCharge,
   saveFigures,
   settleCharge,
@@ -653,6 +654,8 @@ export function stepShipPower(ctx: Context) {
     const { instance, binding, motion } = pinned;
     const shipId = instance.id;
     LAST_POWER_SOLVE_SEQ.set(shipId, nextPowerSolveSeq++);
+    if (tick > last.tick)
+      ensureDurableBurnsOnIsolateMiss(ctx.db, shipId, last.tick);
     let marker = ctx.db.shipPowerInstallation.shipId.find(shipId);
     if (!marker) {
       const legacy =

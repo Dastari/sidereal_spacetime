@@ -292,17 +292,24 @@ function computeFlightKey(
  * or >1024 actuators are active in one star system (#361). Falls back to `ship.serverTick`. */
 const LAST_PHYSICS_STEP_SEQ = new Map<string, bigint>();
 let nextPhysicsStepSeq = 1n;
+/** Deferred step count for active moving ships skipped by the 60-ship / 1024-actuator budget (#361).
+ * Used to coast-catch-up in clear open space on the next stepped tick so client interpolation
+ * stays at constant speed with zero hiccup. Never exceeds 4 steps; never catches up near obstacles. */
+const DEFERRED_COAST_STEPS = new Map<string, number>();
+const MAX_DEFERRED_COAST_STEPS = 4;
+const DEFERRED_COAST_CLEARANCE_M = 60;
 const MAX_PHYSICS_CURSOR_ENTRIES = 1024;
-/** Generous clearance buffer (metres) when waking resting ships near active movers. */
-const WAKE_PROXIMITY_MARGIN_M = 120;
-/** Tight contact-chain margin (metres) when a woken resting ship checks touching neighbors. */
-const CONTACT_CHAIN_MARGIN_M = 16;
+/** Clearance buffer (metres) when waking resting ships near active movers (added to radii + 1-tick travel). */
+const WAKE_PROXIMITY_MARGIN_M = 24;
+/** Tight contact-chain margin (metres) when a woken resting ship checks touching neighbors (< 50 m berth gap). */
+const CONTACT_CHAIN_MARGIN_M = 4;
 const CLUSTER_PROXIMITY_MARGIN_M = 150;
 const DEFAULT_SHIP_BOUND_M = 60;
 const STEP_SECONDS = 0.05;
 
 export function clearPhysicsStepCursor() {
   LAST_PHYSICS_STEP_SEQ.clear();
+  DEFERRED_COAST_STEPS.clear();
   nextPhysicsStepSeq = 1n;
 }
 
@@ -714,7 +721,8 @@ export function stepSharedWorld(
     controls: SystemFlightControl[] = [],
     shipRows = new Map<string, ShipMotionRow>(),
     masses = new Map<string, MassProperties>(),
-    ships: ShipMotionRow[] = [];
+    ships: ShipMotionRow[] = [],
+    deferredCaughtUp = new Set<string>();
   const flightRest = new Set<string>();
   const flightSafetyRecheck = new Map<string, string>();
   const canSettleFlight = new Map<
@@ -753,8 +761,42 @@ export function stepSharedWorld(
     const mass = definition.mass;
     let motion = toCenterOfMassMotion(ship, mass);
     stored.set(ship.shipId, { row: ship, tick: ship.serverTick, behind });
-    if (behind) {
-      motion = coast(motion, behind);
+    const deferredMissed = DEFERRED_COAST_STEPS.get(ship.shipId) ?? 0;
+    if (deferredMissed > 0) DEFERRED_COAST_STEPS.delete(ship.shipId);
+    let coastSteps = behind;
+    if (
+      behind === 0 &&
+      deferredMissed > 0 &&
+      (candidate.speed > 0 || ship.omega !== 0)
+    ) {
+      // Only coast-catch-up across missed fair-slice ticks when the swept path is clear of
+      // all other ships and asteroids so a deferred ship can never tunnel through a contact.
+      const sweep =
+        candidate.speed * deferredMissed * STEP_SECONDS +
+        candidate.radius +
+        DEFERRED_COAST_CLEARANCE_M;
+      const clearOfShips = allStoredShips.every((other) => {
+        if (other.shipId === ship.shipId) return true;
+        const limit = sweep + DEFAULT_SHIP_BOUND_M;
+        const dx = other.x - ship.x;
+        const dy = other.y - ship.y;
+        return dx * dx + dy * dy > limit * limit;
+      });
+      const clearOfRocks =
+        clearOfShips &&
+        rockBodies.every((rock) => {
+          const limit = sweep + rock.radius;
+          const dx = rock.x - ship.x;
+          const dy = rock.y - ship.y;
+          return dx * dx + dy * dy > limit * limit;
+        });
+      if (clearOfRocks) {
+        coastSteps = deferredMissed;
+        deferredCaughtUp.add(ship.shipId);
+      }
+    }
+    if (coastSteps > 0) {
+      motion = coast(motion, coastSteps);
       ship = {
         ...ship,
         ...motionFields(toAuthoredFrameMotion(motion, mass)),
@@ -1051,6 +1093,7 @@ export function stepSharedWorld(
       drift &&
       report.advanced &&
       !flights.has(body.id) &&
+      !deferredCaughtUp.has(body.id) &&
       coasted(before.get(body.id)!, body) &&
       drift.mayWait(body.id, old.row, motion, old.behind + 1)
     ) {
@@ -1077,8 +1120,23 @@ export function stepSharedWorld(
   if (report.advanced) {
     if (LAST_PHYSICS_STEP_SEQ.size >= MAX_PHYSICS_CURSOR_ENTRIES)
       LAST_PHYSICS_STEP_SEQ.clear();
-    for (const ship of ships)
+    if (DEFERRED_COAST_STEPS.size >= MAX_PHYSICS_CURSOR_ENTRIES)
+      DEFERRED_COAST_STEPS.clear();
+    const steppedIds = new Set<string>();
+    for (const ship of ships) {
+      steppedIds.add(ship.shipId);
       LAST_PHYSICS_STEP_SEQ.set(ship.shipId, nextPhysicsStepSeq++);
+    }
+    for (const candidate of activeCandidates) {
+      if (steppedIds.has(candidate.ship.shipId)) continue;
+      if (candidate.speed > 0 || candidate.ship.omega !== 0) {
+        const prev = DEFERRED_COAST_STEPS.get(candidate.ship.shipId) ?? 0;
+        DEFERRED_COAST_STEPS.set(
+          candidate.ship.shipId,
+          Math.min(MAX_DEFERRED_COAST_STEPS, prev + 1),
+        );
+      }
+    }
   }
   if (drift)
     for (const id of drift.ids())

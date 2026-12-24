@@ -6,6 +6,7 @@ import {
   SIDE,
   burnsOf,
   clearTransientBurns,
+  durableBurnTickOf,
   saveBurns,
   saveTransientBurns,
 } from "./ship-running";
@@ -105,7 +106,9 @@ export function recordFlightConsumption(
   }
   // Validate the whole bounded sample before any writes, even in test adapters.
   for (const { shipId, burns } of pending) {
-    if (options?.transient) {
+    // If an isolate handoff stamped a durable burnTick for this ship, stay on durable
+    // `saveBurns` so no ship can ever fly for free across isolates (#558).
+    if (options?.transient && durableBurnTickOf(ctx.db, shipId) === 0n) {
       saveTransientBurns(shipId, sampleTick, burns);
     } else {
       clearTransientBurns(shipId);
