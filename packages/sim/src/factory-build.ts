@@ -64,6 +64,8 @@ export const BUILD_KINDS = [
   "smelter",
   "press",
   "refinery",
+  "polymer",
+  "fabricator",
 ] as const;
 export type BuildKind = (typeof BUILD_KINDS)[number];
 /** What a piece costs. The line remembers what was paid, so a price can change
@@ -77,10 +79,16 @@ export const BUILD_PRICES: Readonly<Record<BuildKind, Bill>> = {
   smelter: machineBuildPrice("smelter", "sm"),
   press: machineBuildPrice("advanced_alloy_forge", "sm"),
   refinery: machineBuildPrice("chemical_refinery", "sm"),
+  polymer: machineBuildPrice("polymer_plant", "sm"),
+  fabricator: machineBuildPrice("fabricator_sm", "sm"),
 };
-type MachineKind = "smelter" | "press" | "refinery";
+type MachineKind = "smelter" | "press" | "refinery" | "polymer" | "fabricator";
 const isMachineKind = (kind: unknown): kind is MachineKind =>
-  kind === "smelter" || kind === "press" || kind === "refinery";
+  kind === "smelter" ||
+  kind === "press" ||
+  kind === "refinery" ||
+  kind === "polymer" ||
+  kind === "fabricator";
 /** Single pieces of a line that join the belts around them. */
 type JointKind = "ramp" | "splitter" | "merger";
 const isJoint = (kind: unknown): kind is JointKind =>
@@ -113,6 +121,16 @@ export const BUILD_MACHINES: Readonly<
     facility: "chemical_refinery",
     size: "sm",
     target: "hull-paint",
+  },
+  polymer: {
+    facility: "polymer_plant",
+    size: "sm",
+    target: "polymer-resin",
+  },
+  fabricator: {
+    facility: "fabricator_sm",
+    size: "sm",
+    target: "wire",
   },
 };
 /** For all lines of one ship together. */
