@@ -9,6 +9,7 @@ import type {
   PrefabLogicDevice,
   PrefabLogicLink,
 } from "../ship-logic";
+import { AIRLOCK_INNER_STATE_PORTS } from "../ship-logic";
 import {
   G,
   insidePolygon,
@@ -339,17 +340,20 @@ export function wire(from: string, to: string): PrefabLogicLink {
  */
 export function airlockLogic(
   ctl: string,
-  inner: string,
+  inner: string | readonly string[],
   outer: string,
   buttons: readonly [
     PrefabLogicDevice,
     "cycle" | "open_inner" | "open_outer",
   ][],
 ): PrefabLogicLink[] {
+  const inners = typeof inner === "string" ? [inner] : inner;
   return [
-    wire(`${ctl}.inner`, `${inner}.command`),
+    ...inners.map((door) => wire(`${ctl}.inner`, `${door}.command`)),
     wire(`${ctl}.outer`, `${outer}.command`),
-    wire(`${inner}.state`, `${ctl}.inner_state`),
+    ...inners.map((door, i) =>
+      wire(`${door}.state`, `${ctl}.${AIRLOCK_INNER_STATE_PORTS[i]}`),
+    ),
     wire(`${outer}.state`, `${ctl}.outer_state`),
     ...buttons.flatMap(([b, input]) => [
       wire(`${b.id}.pressed`, `${ctl}.${input}`),
@@ -362,8 +366,8 @@ const MAX_LINK_ID = 60;
 
 /** One lock: a controller, its two doors, and a button inside, on the hull and on the inner side. */
 export interface LockControls {
-  /** The door edge inwards and the opening in the hull. */
-  inner: string;
+  /** The door edges inwards (a hold has several) and the opening in the hull. */
+  inner: string | readonly string[];
   outer: string;
   /** Side of the ship the opening is in. */
   normal: LogicFacing;
@@ -385,11 +389,15 @@ export function lockControls(
 ): { devices: PrefabLogicDevice[]; links: PrefabLogicLink[] } {
   const inside = button(`${id}-inside`, lock.hullButton, OPPOSITE[lock.normal]),
     outside = button(`${id}-outside`, lock.hullButton, lock.normal),
-    hall = button(`${id}-hall`, lock.hallButton, lock.hallNormal);
+    hall = button(`${id}-hall`, lock.hallButton, lock.hallNormal),
+    inner = (typeof lock.inner === "string" ? [lock.inner] : lock.inner).map(
+      (door, i) =>
+        doorActuator(`${id}-inner-actuator${i ? `-${i + 1}` : ""}`, door),
+    );
   return {
     devices: [
       airlockController(`${id}-controller`, 3),
-      doorActuator(`${id}-inner-actuator`, lock.inner),
+      ...inner,
       doorActuator(`${id}-outer-actuator`, lock.outer),
       inside,
       outside,
@@ -397,7 +405,7 @@ export function lockControls(
     ],
     links: airlockLogic(
       `${id}-controller`,
-      `${id}-inner-actuator`,
+      inner.map((d) => d.id),
       `${id}-outer-actuator`,
       [
         [inside, "cycle"],
