@@ -1,8 +1,9 @@
 /** Installs a hosted station where the renderer expects the deck of a ship. */
+import type { Ray } from "@babylonjs/core/Culling/ray";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 import {
   factoryCover,
@@ -196,6 +197,17 @@ export function createStationVessel(
     /** Who stands behind the counters, for a look at them. */
     staff: shops.staff,
     staffBody: shops.person,
+    /** Visible shop and armoury goods for click-to-inspect (#742). */
+    pickGood(ray: Ray, maxAt: number) {
+      const shopHit = shops.pickGood(ray, maxAt),
+        armouryHit = armoury.pickGood(ray, shopHit?.at ?? maxAt);
+      return armouryHit ?? shopHit;
+    },
+    goodModel(id: string, into: Matrix) {
+      return id.startsWith("armoury:")
+        ? armoury.goodModel(id, into)
+        : shops.goodModel(id, into);
+    },
     /** What people behind the counters say now. */
     speech: shops.speech,
     faces: shops.faces,
