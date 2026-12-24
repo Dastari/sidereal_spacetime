@@ -640,6 +640,15 @@ export interface MoldedLightRig {
   include(meshes: readonly AbstractMesh[]): void;
   /** The rim belongs to the molded finish; the fill stays (it replaced the pre-finish fill). */
   setRimEnabled(enabled: boolean): void;
+  /**
+   * Colour both lights for a while, as the walls of hyperspace do; amount 0 puts them back.
+   * True when they changed: in a few steps only, because frozen hull materials must then be bound again.
+   */
+  tint(light?: {
+    readonly body: Vector3;
+    readonly stream: Vector3;
+    readonly amount: number;
+  }): boolean;
   dispose(): void;
 }
 const rigs = new WeakMap<Scene, MoldedLightRig>();
@@ -669,6 +678,8 @@ export function moldedLightRig(scene: Scene): MoldedLightRig {
   protectPbrLight(fill, 2);
   protectPbrLight(rim, 3);
   rim.setEnabled(finishEnabled);
+  const own = { fill: fill.diffuse.clone(), rim: rim.diffuse.clone() };
+  let tinted = 0;
   const lit = new Set<AbstractMesh>();
   fill.includedOnlyMeshes = [];
   rim.includedOnlyMeshes = [];
@@ -726,6 +737,30 @@ export function moldedLightRig(scene: Scene): MoldedLightRig {
     },
     setRimEnabled(enabled) {
       rim.setEnabled(enabled);
+    },
+    tint(light) {
+      const amount = Math.round((light?.amount ?? 0) * 6) / 6;
+      if (amount === tinted) return false;
+      tinted = amount;
+      const { x, y, z } = light?.body ?? Vector3.Zero(),
+        peak = Math.max(x, y, z, 0.01),
+        { x: r, y: g, z: b } = light?.stream ?? Vector3.Zero();
+      Color3.LerpToRef(
+        own.fill,
+        new Color3(x / peak, y / peak, z / peak),
+        amount * 0.75,
+        fill.diffuse,
+      );
+      Color3.LerpToRef(
+        own.rim,
+        new Color3(r, g, b),
+        amount * 0.85,
+        rim.diffuse,
+      );
+      rim.specular.copyFrom(rim.diffuse);
+      fill.intensity = MOLDED_LIGHTING.fill.intensity * (1 + amount);
+      rim.intensity = MOLDED_LIGHTING.rim.intensity * (1 + amount * 0.5);
+      return true;
     },
     dispose() {
       scene.onBeforeRenderObservable.remove(follow);

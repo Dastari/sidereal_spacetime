@@ -6,8 +6,6 @@
  * rides in a small bubble that light bends round. Numbers only; `hyperspace.ts` draws them.
  */
 export type JumpPhase = "build-up" | "travel" | "exit";
-/** `cut`: walls like cut crystal. `river`: soft flowing light. */
-export type JumpStyle = "cut" | "river";
 /** Goes with the light of the gate. */
 export type JumpColour = "blue" | "red";
 
@@ -16,7 +14,6 @@ export interface JumpMoment {
   /** Seconds since the phase began, and how long it lasts. */
   readonly elapsed: number;
   readonly length: number;
-  readonly style?: JumpStyle;
   readonly colour?: JumpColour;
   /** Half of the ship, metres: along the bow and across. */
   readonly ship: { readonly length: number; readonly width: number };
@@ -40,6 +37,8 @@ export interface JumpLook {
   travelled: number;
   /** Cross-fade instead of a swelling ball, for less motion. */
   veil: number;
+  /** How much the walls light the ship, 0 to 1. */
+  light: number;
   /** Nothing of ordinary space is left in the picture. */
   covered: boolean;
 }
@@ -86,6 +85,7 @@ export function jumpLook(
     bubble: 0,
     travelled: elapsed * (calm ? JUMP_CALM_FLOW : JUMP_FLOW),
     veil: 0,
+    light: 0,
     covered: false,
   };
   if (phase === "build-up") {
@@ -107,9 +107,11 @@ export function jumpLook(
       look.radius = full * (1 - look.veil);
       look.bend = 0.35 * (1 - look.veil);
       look.covered = look.veil === 1;
+      look.light = look.veil;
     } else {
       look.veil = 1 - smooth(p);
       look.covered = p < 0.5;
+      look.light = look.veil;
       look.bubble *= look.veil;
     }
     return look;
@@ -122,6 +124,7 @@ export function jumpLook(
     look.bend = 1 - entry;
     look.bubble = 1;
     look.covered = entry === 1;
+    look.light = smooth(entry);
     return look;
   }
   const arrival = clamp(elapsed / Math.min(JUMP_ARRIVAL_S, length));
@@ -132,5 +135,6 @@ export function jumpLook(
   // What waits outside comes with the edge of the ball, not before.
   look.covered = arrival < 0.85;
   look.bubble = 1 - smooth((p - 0.3) / 0.7);
+  look.light = 1 - smooth(arrival);
   return look;
 }

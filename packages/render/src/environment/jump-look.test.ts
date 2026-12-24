@@ -17,7 +17,7 @@ it.each([false, true])(
     const first = at("build-up", 0, calm),
       last = at("exit", lengths.exit, calm);
     expect([first.radius, first.bend, first.bubble]).toEqual([0, 0, 0]);
-    expect(last.bubble).toBe(0);
+    expect([last.bubble, first.light, last.light]).toEqual([0, 0, 0]);
     expect(calm ? last.veil === 0 : last.radius >= reach).toBe(true);
     expect(at("travel", 0, calm).covered).toBe(false);
     expect(at("travel", lengths.travel, calm).covered).toBe(true);

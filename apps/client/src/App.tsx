@@ -3698,10 +3698,13 @@ export default function App({
                           live.current.uiState.interior,
                         )
                       : undefined,
-                  gates: () =>
-                    connection.current
+                  gates: () => {
+                    const gates = connection.current
                       ? jumpGateScene(connection.current.db)
-                      : undefined,
+                      : undefined;
+                    worldSound.gateMoment(gates);
+                    return gates;
+                  },
                   // Other players' ships: exterior only, from the accepted visible_ship_* views.
                   ships: {
                     store: deliveryShips.store,
