@@ -150,6 +150,13 @@ export async function developerSmoke(
       ...{ admin, player, systemId },
       grantEdit: () => grant(false, "edit"),
       ships: () => sql(["ship_id", "system_id", "x", "y"], "ship_world_motion"),
+      design: (shipId) =>
+        String(
+          sql(
+            ["blueprint_sha256"],
+            `construction_instance WHERE id = '${shipId}'`,
+          )[0]!.blueprint_sha256,
+        ),
     });
     const definitions = await developerDefinitionsSmoke({
       ...{ admin, player },
