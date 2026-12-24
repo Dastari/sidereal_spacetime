@@ -51,6 +51,8 @@ export interface DefinitionFormProps {
       readonly label: string;
     }[];
     readonly change: (value: string) => void;
+    /** What it would like to have in this width. It gets half of the panel at most. */
+    readonly height?: (width: number) => number;
     readonly draw: (r: Rect) => void;
   };
   readonly groups: readonly PropertyGroup[];
@@ -151,7 +153,9 @@ export function createDeveloperDefinitions(ui: CanvasUI, id: string) {
     let y = body.y;
     const looks = body.h > 420 ? p.looks : undefined;
     if (looks) {
-      const h = Math.round(Math.min(280, Math.max(184, body.h * 0.3)));
+      const usual = Math.min(280, Math.max(184, body.h * 0.3)),
+        wished = Math.min(looks.height?.(body.w) ?? 0, body.h * 0.5),
+        h = Math.round(Math.max(usual, wished));
       looks.draw({ x: body.x, y, w: body.w, h });
       y += h + 8;
       if (looks.options.length > 1) {

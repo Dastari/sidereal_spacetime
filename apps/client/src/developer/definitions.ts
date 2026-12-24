@@ -629,6 +629,26 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
     c.fillText(text, r.x + r.w / 2, r.y + r.h / 2);
     c.restore();
   };
+  const cardOf = (d: InventoryDefinition, width: number) => {
+    const w = Math.min(width - 20, 660);
+    return {
+      w,
+      ...itemCard(
+        ui,
+        d,
+        w,
+        {
+          icon: (_, item, box) => void paintModel(box, item),
+          weapon:
+            work?.kind === "weapon"
+              ? (work.value as unknown as WeaponDefinition)
+              : undefined,
+        },
+        Infinity,
+        true,
+      ),
+    };
+  };
   const looks = () => {
     const d = asItem();
     if (!d) return undefined;
@@ -647,6 +667,10 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
         look = next;
         ui.invalidate();
       },
+      height:
+        value === "card"
+          ? (width: number) => cardOf(d, width).height + 12
+          : undefined,
       draw: (r: Rect) => {
         const c = ui.ctx;
         c.save();
@@ -671,25 +695,15 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
             undefined,
           );
         else {
-          const w = Math.min(r.w - 20, 660),
-            card = itemCard(
-              ui,
-              d,
-              w,
-              {
-                icon: (_, item, box) => void paintModel(box, item),
-                weapon:
-                  work?.kind === "weapon"
-                    ? (work.value as unknown as WeaponDefinition)
-                    : undefined,
-              },
-              Infinity,
-              true,
-            );
-          card.draw({
-            ...{ x: r.x + (r.w - w) / 2, w, h: card.height },
-            y: r.y + Math.max(6, (r.h - card.height) / 2),
-          });
+          const card = cardOf(d, r.w),
+            // On a small screen it is drawn smaller, so all of it can be read.
+            scale = Math.min(1, (r.h - 12) / card.height);
+          c.translate(
+            r.x + (r.w - card.w * scale) / 2,
+            r.y + Math.max(6, (r.h - card.height * scale) / 2),
+          );
+          c.scale(scale, scale);
+          card.draw({ x: 0, y: 0, w: card.w, h: card.height });
         }
         c.restore();
       },
