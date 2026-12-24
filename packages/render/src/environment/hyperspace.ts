@@ -32,21 +32,27 @@ uniform vec3 deep;uniform vec3 body;uniform vec3 stream;uniform vec3 spark;
 vec3 cut(vec3 n,float cells){return normalize(floor(n*cells)+.5);}
 float line(float d,float w){return exp(-d*d/(w*w));}
 
-/** Walls like cut crystal: eight long flat sides, split in slanting faces, with runs of light. */
-vec3 crystal(vec2 at,float side,float reach,vec3 smear,out float glow){
- float u=at.x,v=at.y,half_=reach*.4142;
- // Faces: long slanting panes, each with its own share of the colours.
- vec2 pane=vec2(u/(reach*1.5)+side*.37,(v+half_)/(half_*2.)*3.);
- vec2 cell=floor(pane),f=fract(pane);
- float upper=step(f.x+(f.y-.5)*.5,.5);
- float h=hash31(vec3(cell,side*3.+upper+7.));
- float h2=hash31(vec3(cell.yx,side+upper*5.+31.));
- vec3 c=mix(deep,body,h*h*.9+.05);
- c+=smear*(.6+1.6*h2);
- c=mix(c,stream*.5,step(.86,h2)*.6);
- // Edges of the panes catch light.
- float e=min(abs(f.x+(f.y-.5)*.5-.5)*reach*1.5,min(f.y,1.-f.y)*half_*.667);
- glow=line(e,reach*.0045)*(.15+.85*h);
+/** How far a bar stands out of the wall, 0 to 1 in four steps. x: along, y: which lane. */
+float stand(float u,float lane,float side,float reach){
+ float h=hash31(vec3(lane,side,5.));
+ float l=reach*(.45+1.2*h);
+ return floor(hash31(vec3(floor(u/l+h*17.),lane,side+41.))*4.)/3.;
+}
+/** Walls of long square bars of light, in steps, as everything in our world is built. */
+vec3 bars(vec2 at,float side,float reach,vec3 smear,out float glow){
+ float half_=reach*.4142,wide=half_*.25,w=(at.y+half_)/wide;
+ float lane=floor(w),f=w-lane,u=at.x;
+ float h=stand(u,lane,side,reach),low=stand(u,lane-1.,side,reach),high=stand(u,lane+1.,side,reach);
+ float hl=hash31(vec3(lane,side,5.)),l=reach*(.45+1.2*hl),run=fract(u/l+hl*17.);
+ vec3 c=mix(deep,body,smoothstep(0.,.7,h));
+ c=mix(c,body*.55+stream*.42,smoothstep(.7,1.,h));
+ // Each bar brightens towards its front end, so the wall shows which way we fly.
+ c*=.35+1.05*run*run;
+ c+=smear*(.5+h);
+ // Shade under a higher neighbour, light on an edge that stands free.
+ c*=1.-.75*max(0.,low-h)*(1.-smoothstep(0.,.5,f))-.75*max(0.,high-h)*(1.-smoothstep(0.,.5,1.-f));
+ glow=(step(low+.1,h)*line(f,.045)+step(high+.1,h)*line(1.-f,.045))*(.2+.8*run)*h;
+ glow+=line((1.-run)*l/reach,.012)*h*.9;
  return c;
 }
 /** Runs of light along the walls, in square steps. x: along, y: across. */
@@ -79,8 +85,8 @@ vec3 otherSpace(vec3 o,vec3 d,vec3 smear){
   vec2 hit=o2+d2*t;float v=dot(hit,vec2(-normal.y,normal.x));
   float u=start+ahead*t+run,far=exp(-t/(reach*7.));
   float glow;
-  color=crystal(vec2(u,v),side,reach,smear,glow);
-  color+=mix(stream,body*2.,.35)*glow*1.1;
+  color=bars(vec2(u,v),side,reach,smear,glow);
+  color+=mix(stream,body*2.,.3)*glow*1.2;
   // Fine and broad runs of light, the fine ones faster: that reads as depth.
   color+=stream*runs(vec2(u+run*.7,v),side,reach*.052,reach*1.6,2.,.26)*1.15;
   color+=mix(vec3(1.),stream,.35)*runs(vec2(u+run*1.6,v+3.),side,reach*.017,reach*1.1,11.,.16)*1.3;
@@ -121,48 +127,44 @@ void main(){
   if(t>0.){
    vec3 near=(e+g*t)/bubble.y;float rho=length(near);
    vec3 away=o+d*t;away-=d*dot(away,d);away/=max(length(away),1e-4);
-   float turn=0.;
+   // It pushes the light aside like a bow wave: bright in front, open behind.
+   float front=smoothstep(-.35,.95,dot(near,bow)/max(rho,1e-3));
    if(rho<1.){
     vec3 face=normalize(near-normalize(g)*sqrt(1.-rho*rho));
-    vec3 q=look.x>.5?cut(face,3.):face;
-    vec3 tilt=q-d*dot(q,d);
-    d=normalize(d-tilt*.5*bubble.z);
-    shade=mix(1.,.42+.4*rho*rho,bubble.z);
-    if(look.x>.5){
-     vec3 r=abs(fract(face*3.)-.5);
-     edge+=smoothstep(.465,.5,max(r.x,max(r.y,r.z)))*.22*rho*rho;
-    }
+    d=normalize(d-(face-d*dot(face,d))*.1*bubble.z);
+    shade=mix(1.,.42+.45*rho*rho*rho,bubble.z);
    }else{
-    turn=.36*bubble.z/(rho*rho);
-    d=normalize(d-away*turn);
-    shade=mix(1.,smoothstep(.6,2.1,rho)*.35+.65,bubble.z);
+    d=normalize(d-away*.3*bubble.z/(rho*rho));
+    shade=mix(1.,smoothstep(.8,1.7,rho)*.1+.9,bubble.z);
    }
-   edge+=(line(rho-1.,.018)+line(rho-1.,.09)*.35)*bubble.w;
+   edge+=(line(rho-1.,.014)*.8+line(max(rho-1.,0.),.16)*(rho<1.?.1:.35))*front*front*bubble.w;
   }
  }
  // 2. The mouth: a ball that holds the other kind of space.
  vec3 c=mouth.xyz-o;float R=mouth.w,far=length(c);
  bool within=far<R;bool hit=within;float ring=0.;
+ // From close by the edge is everywhere and the view into the ball is straight, as it is inside.
+ float apart=R>0.?smoothstep(0.,1.2,far/R-1.):0.;
  if(R>0.&&!within){
   float t=dot(c,d);vec3 off=d*t-c;float l=length(off),rho=l/R;
   if(t>0.&&rho<1.){
    hit=true;
    vec3 face=(off-d*sqrt(R*R-l*l))/R;
-   vec3 q=look.x>.5?mix(face,cut(face,4.),.75):face;
-   o+=d*(t-sqrt(R*R-l*l));
-   d=normalize(d-(q-d*dot(q,d))*.75);
-   ring=pow(rho,7.)*.8;
-   if(look.x>.5){vec3 r=abs(fract(face*4.)-.5);ring+=smoothstep(.45,.5,max(r.x,max(r.y,r.z)))*.35*rho;}
+   vec3 q=look.x>.5?mix(face,cut(face,4.),.3):face;
+   d=normalize(d-(q-d*dot(q,d))*.75*apart);
+   ring=pow(rho,9.)*(look.y>.5?.06:.3);
+   if(look.x>.5){vec3 r=abs(fract(face*4.)-.5);ring+=smoothstep(.46,.5,max(r.x,max(r.y,r.z)))*(look.y>.5?.05:.12)*rho;}
   }else if(t>0.){
    d=normalize(d-off/l*look.z*1.15*R/(far*rho));
   }
-  if(t>0.)ring+=(line(rho-1.,.022)*1.2+line(max(rho-1.,0.),.22)*.45)*min(1.,look.z*1.6+.25);
+  if(t>0.)ring+=(line(rho-1.,.006+.012*apart)+line(rho-1.,rho<1.?.05:.2)*.3)*min(1.,look.z*1.6+.25);
+  ring*=apart;
  }
  bool other=hit!=(look.y>.5);
  if(R<=0.)other=look.y>.5;
  // 3. The sky pictures: as they are, or smeared along the way we travel.
  vec3 lane=normalize(d-bow*dot(d,bow)*.94);
- float drift=(dot(o,bow)+flow.x)*.0011+hash31(floor(lane*9.))*.35;
+ float drift=(dot(o,bow)+flow.x)*.0011+look.x*hash31(floor(lane*9.))*.35;
  vec3 smeared=normalize(lane+vec3(sin(drift),-.55,cos(drift))*.55);
  vec3 p=other?smeared:d;
  #ifdef JUMP_SKY_CUBE
@@ -174,7 +176,7 @@ void main(){
  vec3 ordinary=vec3(.005,.008,.028)+sky;
  vec3 color=other?otherSpace(o,d,sky):ordinary;
  if(flow.w>0.)color=mix(ordinary,otherSpace(o,d,sky),flow.w);
- color=color*shade+mix(stream,vec3(1.),.35)*edge+mix(stream,vec3(1.),.45)*ring;
+ color=color*shade+mix(stream,vec3(1.),.35)*edge+mix(stream,body*2.2,.35)*ring+vec3(.4)*ring*ring*ring;
  gl_FragColor=vec4(color,1.);
 }
 `;
@@ -281,8 +283,8 @@ export function createJumpSky(
         reach = away * 2.2 + moment.ship.length * 2;
       const now = jumpLook(moment, reach, frame.reducedMotion);
       mouth.set(bow.x * now.ahead, 0, bow.z * now.ahead, now.radius);
-      const length = moment.ship.length * 1.32,
-        width = moment.ship.width * 1.55;
+      const length = moment.ship.length * 1.25,
+        width = moment.ship.width * 1.3;
       bubble.set(length, width, now.bubble, now.bubble * 0.75);
       flow.set(
         now.travelled,
@@ -318,16 +320,18 @@ export function createJumpSky(
         now.radius,
       );
       const far = Math.hypot(starMouth.x, starMouth.y, starMouth.z);
+      // On the way out the stars already show in the ball of ordinary space.
+      const walled = now.covered && moment.phase === "travel";
       lens.set(
         far > now.radius
           ? Math.sqrt(now.bend * 1.15) * (now.radius / Math.max(1, far))
           : 0,
         Math.sqrt(now.bubble * 0.36 * (width / Math.max(1, away))) * 0.5,
-        now.covered ? 0 : 1 - now.veil,
+        walled ? 0 : 1 - now.veil,
         look.y,
       );
       starfield.jump({ mouth: starMouth, lens, cameraFromShip: eye });
-      starfield.mesh.setEnabled(!now.covered);
+      starfield.mesh.setEnabled(!walled);
       return now.covered;
     },
     dispose() {

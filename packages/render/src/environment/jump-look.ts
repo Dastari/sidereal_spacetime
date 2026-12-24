@@ -53,6 +53,16 @@ export const JUMP_OPENING_S = 3.5;
 export const JUMP_FLOW = 260;
 export const JUMP_CALM_FLOW = 14;
 
+/** Half the height of the picture, metres, while the mouth opens ahead of the ship. */
+export const JUMP_VIEW = { deck: 16, flight: 28 };
+/** The camera draws back while there is something to see ahead: the mouth, then the way out. */
+export function jumpDrawsBack({ phase, elapsed, length }: JumpMoment) {
+  if (phase === "build-up") return elapsed >= length - JUMP_OPENING_S;
+  return phase === "travel"
+    ? elapsed < JUMP_ENTRY_S * 0.6
+    : elapsed < length * 0.5;
+}
+
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 const smooth = (v: number) => {
   const t = clamp(v);
@@ -99,6 +109,7 @@ export function jumpLook(
       look.covered = look.veil === 1;
     } else {
       look.veil = 1 - smooth(p);
+      look.covered = p < 0.5;
       look.bubble *= look.veil;
     }
     return look;
@@ -118,6 +129,8 @@ export function jumpLook(
   look.ahead = ahead * 1.6 * (1 - smooth(arrival));
   look.radius = full * 0.05 * Math.pow(reach / (full * 0.05), smooth(arrival));
   look.bend = 1 - arrival;
+  // What waits outside comes with the edge of the ball, not before.
+  look.covered = arrival < 0.85;
   look.bubble = 1 - smooth((p - 0.3) / 0.7);
   return look;
 }

@@ -1040,10 +1040,10 @@ export function createSpaceEnvironment(
         (sum, w) => sum + spaceVista(w.id).dust * w.weight,
         0,
       );
-      dustField.mesh.setEnabled(dust > 0 && !jumpCovers);
+      const dusty = dust > 0 && !jumpCovers && options.jump?.phase !== "travel";
+      dustField.mesh.setEnabled(dusty);
       dustField.mesh.visibility = dust;
-      if (dust > 0 && !jumpCovers)
-        dustField.update(camera, target, transitDust(options));
+      if (dusty) dustField.update(camera, target, transitDust(options));
     },
     dispose() {
       disposed = true;
