@@ -125,6 +125,10 @@ class Pack(K):
             self.plate(rect(3.8, 5.6, 35.0, 36.1), x * 4.6, x * 6.6, buckle, axis="x", r=0.15)
         self.framed = len(self.b.verts)
 
+    def close(self, w, z0, z1, y, mat, c=1.0):
+        """Block between the shell and the back: it fills the gap, and is narrow where the arms swing past."""
+        self.box(-w, w, z0, z1, y, BK - 0.6, mat, c=c)
+
     def hang(self):
         """Lower everything but the frame to where the head is clear of it, and take it in for the arms."""
         for i in range(self.framed, len(self.b.verts)):
@@ -224,7 +228,8 @@ def medic(k):
 def pilot(k):
     """Folded parachute: four flaps meet under a pin, a pull handle beside them, an oxygen bottle on the left."""
     k.frame(y=-7.6)
-    k.box(-9.3, 9.3, 22.4, 38.0, -10.9, -7.2, P, c=1.5)
+    k.close(7.3, 23.4, 37.2, -8.6, P)
+    k.box(-9.3, 9.3, 22.4, 38.0, -10.9, -8.3, P, c=1.5)
     k.plate([(-8.7, 24.6), (-8.7, 36.0), (-1.0, 30.3)], -11.5, -10.4, P + "@0.9", r=0.35)
     k.plate([(8.7, 24.6), (8.7, 36.0), (1.0, 30.3)], -11.5, -10.4, P + "@0.9", r=0.35)
     k.plate([(-7.6, 23.0), (7.6, 23.0), (0.9, 30.6), (-0.9, 30.6)], -12.0, -10.4, S, r=0.35)
@@ -235,20 +240,21 @@ def pilot(k):
     k.tile(5.7, 8.3, 25.6, 26.6, -11.3, 0.9, A)                                        # pull handle
     k.tile(5.7, 8.3, 29.0, 30.0, -11.3, 0.9, A)
     k.tile(5.4, 6.5, 25.6, 30.0, -11.3, 1.2, A)
-    k.right(-10.4, -7.7, 24.6, 35.6, 9.2, 0.55, S)
+    k.right(-10.4, -8.8, 24.6, 35.6, 9.2, 0.55, S)
     k.drum((-8.0, -12.4, 25.0), (-8.0, -12.4, 36.2), 1.75, M, r=0.5)                    # oxygen
     k.drum((-8.0, -12.4, 35.8), (-8.0, -12.4, 38.0), 0.95, A, r=0.2)
     for z in (27.0, 32.8):
         k.c(B, -10.0, -6.0, -13.9, -10.4, z, z + 1.1, D)
-    k.left(-10.2, -8.0, 24.0, 30.0, 9.2, 0.6, D)                                       # gauge
-    k.left(-9.7, -8.5, 27.2, 29.2, 9.7, 0.3, E)
+    k.left(-10.4, -8.6, 24.0, 30.0, 9.2, 0.6, D)                                       # gauge
+    k.left(-10.1, -8.9, 27.2, 29.2, 9.7, 0.3, E)
 
 
 def command(k):
     """Dispatch case: dark leather, gold edges, a sealed white flap and a short aerial."""
     k.frame()
-    k.box(-9.4, 9.4, 22.6, 37.6, -11.8, -7.6, P, c=1.2)
-    k.box(-X, X, 22.2, 38.0, -10.3, -9.2, A, c=1.4, r=0.2)
+    k.close(7.3, 23.4, 36.8, -8.6, P)
+    k.box(-9.4, 9.4, 22.6, 37.6, -11.8, -8.3, P, c=1.2)
+    k.box(-X, X, 22.2, 38.0, -10.5, -9.6, A, c=1.4, r=0.2)
     k.box(-7.9, 7.9, 23.8, 36.4, -12.5, -11.2, P + "@0.9", c=0.9)
     k.plate([(-8.2, 37.3), (8.2, 37.3), (8.2, 32.4), (2.2, 28.4), (-2.2, 28.4), (-8.2, 32.4)], -13.1, -11.2, S, r=0.35)
     k.plate([(-6.9, 36.3), (6.9, 36.3), (6.9, 33.0), (1.8, 29.6), (-1.8, 29.6), (-6.9, 33.0)], -13.4, -12.8, P, r=0.2)
@@ -257,8 +263,8 @@ def command(k):
     k.tiles(5.0, 6.4, 23.4, 29.4, -12.3, 0.55, A)
     k.tile(-3.2, 3.2, 24.6, 26.4, -12.4, 0.45, S)
     k.tiles(8.0, X, 22.1, 24.4, -11.7, 0.6, A)                                         # corners
-    k.right(-9.0, -7.9, 24.4, 35.8, 9.3, 0.35, S)
-    k.right(-11.6, -10.5, 24.4, 35.8, 9.3, 0.35, S)
+    k.right(-9.4, -8.6, 24.4, 35.8, 9.3, 0.35, S)
+    k.right(-11.6, -10.7, 24.4, 35.8, 9.3, 0.35, S)
     k.aerial(-7.7, -13.5, 35.4, 44.4, tip=E)
     k.handle(w=3.4, mat=A)
 
@@ -395,6 +401,7 @@ def mechanic(k):
 def civilian(k):
     """Day pack: small and round, one big pocket, gold zips."""
     k.frame(w=5.6, z0=22.4, z1=35.8, y=-7.2)
+    k.close(6.7, 24.0, 37.0, -7.4, P, c=1.8)
     k.box(-7.7, 7.7, 23.2, 38.0, -11.6, -7.0, P, c=2.4, low=1.2)
     k.box(-7.9, 7.9, 30.6, 31.5, -11.9, -7.4, A, r=0.15)                               # zip
     k.tile(6.0, 7.0, 28.6, 31.2, -11.7, 0.6, A)

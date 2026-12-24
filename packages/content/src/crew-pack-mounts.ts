@@ -59,7 +59,7 @@ export const CREW_PACK_MOUNTS: Record<string, PackMount | null> = {
     side: 9.4,
     top: 37,
     bottom: 20.75,
-    front: 7,
+    front: 8,
     rear: 13,
     lid: 48,
   },
