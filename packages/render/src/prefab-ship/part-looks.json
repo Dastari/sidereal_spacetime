@@ -3,45 +3,45 @@
   "pieces": [
     {
       "part": "drive.thrust-block.lg",
-      "sha256": "79d5b8ee28a2f47204d2facd8d15e1b39e66c84ebf7c0293f54876eebfb8aa2a",
+      "sha256": "70d9237104e45498bb31de25d3dc94f94203395fe9da04d9f032aeac51e80e8f",
       "triangles": 2428,
-      "bytes": 170172
+      "bytes": 170372
     },
     {
       "part": "drive.thrust-block.md",
-      "sha256": "0c0d5ef7182a734b07b45be44c111659e3a6f1221aa5b3df820a6014be4f2574",
+      "sha256": "940689d78622128717b6b7f3ba03b1612f4bbd4935f3a3cbfe1f16a1a5e24b84",
       "triangles": 1964,
-      "bytes": 140236
+      "bytes": 140432
     },
     {
       "part": "drive.thrust-block.sm",
-      "sha256": "1e6bb3790ff013fa41a76a9c1ed8ced2ef045a0fc3286f777c9ee35fdb7042df",
+      "sha256": "41077ff427dc3a13d8abcce0765a5095eb5661abadbecadebbea6046cb468790",
       "triangles": 1500,
-      "bytes": 110316
+      "bytes": 110512
     },
     {
       "part": "drive.thrust-block.xl",
-      "sha256": "cd649999121c38dbe05b2479b603f40cf5916ebfdd2b6dc9d0226355ee3c22c5",
+      "sha256": "fecb180fcc684f0325bde8ae91255a61366c9d398260971ac7bd168c011c8b95",
       "triangles": 3292,
-      "bytes": 226048
+      "bytes": 226248
     },
     {
       "part": "module.radiator.lg",
-      "sha256": "5b177a7921432b9b9dfca8b71d7d8be820482f4eedf0be15009c35c902a7f042",
+      "sha256": "d4e86b454a718d496af113cc295655f33e39dfed53162c0918e56fe1db8de78a",
       "triangles": 2534,
-      "bytes": 176232
+      "bytes": 176428
     },
     {
       "part": "module.radiator.md",
-      "sha256": "3328ebac318507d8521d3af8b16099a620b8c2a42ef9904af18bc9c90ae83ea6",
+      "sha256": "c9f03108073a4678a5fb8dae4603d84e4dd0645e781e517a445d30dc31ea16f6",
       "triangles": 1554,
-      "bytes": 111660
+      "bytes": 111856
     },
     {
       "part": "module.radiator.sm",
-      "sha256": "3863aa328adc1b62ae919203a1064aa136e0b768995af73b9f381c1cc661567d",
+      "sha256": "55694b2b413e3c5f0f641a1eb89e9539d392240049c52f1baefe44bd078ce2ad",
       "triangles": 1034,
-      "bytes": 77828
+      "bytes": 78028
     }
   ]
 }

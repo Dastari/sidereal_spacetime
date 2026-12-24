@@ -267,7 +267,7 @@ async function alone(ids: string[]) {
       themed: true,
       reuseSources: true,
       paintKit: seen,
-      named: componentWears,
+      named: (piece, name) => componentWears(piece, name),
       transformGeometry: (row, geometry, transform, material) => ({
         transform,
         geometry: geometry.uvs

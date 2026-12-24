@@ -513,7 +513,9 @@ export async function buildAuthoredTemplateView(
             gunLamps: !options.exteriorOnly,
             themed: true,
             paintKit: !review && shipBatchesEnabled(scene) ? local : undefined,
-            named: dressedParts ? componentWears : undefined,
+            named: dressedParts
+              ? (piece, name) => componentWears(piece, name, lit)
+              : undefined,
             reuseSources: true,
             parent,
             transformGeometry: (row, geometry, transform, materialName) => {

@@ -70,9 +70,11 @@ const ruleOf = (piece: string, surface: string) => {
     );
   return rules.get(key);
 };
-/** Does this surface wear a colour from the table above? */
-export const componentWears = (piece: string, surface: string) =>
-  !!ruleOf(piece, surface);
+/** Does this surface wear a colour from the table above? `lit`: the rings of the engines too. */
+export const componentWears = (piece: string, surface: string, lit = false) => {
+  const role = ruleOf(piece, surface);
+  return !!role && (lit || role !== "glow");
+};
 
 /** Ships whose engines burn in the light of their faction: rings, lamps and flames. A ship
  * is named here only after the owner has said yes to it; the others keep the usual blue. */

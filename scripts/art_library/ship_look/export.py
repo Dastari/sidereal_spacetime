@@ -21,8 +21,6 @@ from shapes import KEPT  # noqa: E402
 from today import pinned, solids  # noqa: E402
 
 REVISION = "look-r001"
-# Bare plates: `ship-component-paint.ts` gives them the same grey on every ship.
-SLOTS = dict(plate="trim")
 OUT = ROOT / "assets/runtime/ship-components" / REVISION
 LIST = ROOT / "packages/render/src/prefab-ship/part-looks.json"
 LAMPS = [("emit_a@high", None, 5), ("emit_b@low", [1, 0.3, 0.025], 1), ("emit_w@mid", [1, 0.86, 0.66], 4)]
@@ -55,7 +53,11 @@ def main():
         for k in range(3):
             low, high = min(v[1][k] for v in old), max(v[2][k] for v in old)
             assert low - 0.001 < min(v[k] for v in part.verts) and max(v[k] for v in part.verts) < high + 0.001, (name, k)
-        block, count = model(name, rows(part), LAMPS, SLOTS, {m["name"]: m for m in doc["materials"]})
+        given = {m["name"]: m for m in doc["materials"]}
+        # Bare plates: `ship-component-paint.ts` gives them the same grey on every ship. With the finish of
+        # the dark surfaces beside them they are drawn together with those.
+        given["plate"] = dict(given["dark"], name="plate", extras=dict(given["dark"]["extras"], authored_source_name="plate", sourceSlotName="plate"))
+        block, count = model(name, rows(part), LAMPS, {}, given)
         assert count <= pin["triangles"], (name, count, pin["triangles"])
         digest = hashlib.sha256(block).hexdigest()
         pieces.append(dict(part=name, sha256=digest, triangles=count, bytes=len(block)))
