@@ -202,6 +202,7 @@ export async function loadPrefabShipPresentation(
       doc.id === "fed.m.wayfarer" ? shipRoot : view.root,
       doc.theme,
       {
+        plume: controls.plume,
         onGlowMesh(mesh) {
           includeGlowMesh(mesh);
         },
