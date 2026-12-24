@@ -9,6 +9,7 @@ import type {
 import { stableStringify } from "@sidereal/sim/layout-geometry";
 import { createDefinitionsRoom, type DefinitionCalls } from "./definitions";
 import {
+  gameItemSources,
   sourceGroup,
   sourceWarning,
   sourceWords,
@@ -356,5 +357,31 @@ describe("the room for definitions", () => {
       "No source",
       "Sold by",
     ]);
+  });
+  it("reads real economy sources from #1077 and warns on a new item with no source", async () => {
+    const sources = gameItemSources();
+    const b = bench({ sources });
+    await start(b);
+    expect(b.draw().columns.map(({ id }) => id)).toContain("source");
+    expect(b.draw().lines[0]!.values.source).not.toBe("None");
+    expect(b.field("No source")).toBeUndefined();
+    expect(b.field("Made in")?.value ?? b.field("Found")?.value).toBeTruthy();
+    // Copy to a brand-new ID that has no recipe, mining, loot, or shop entry.
+    (
+      b.draw().form!.tools.find((t) => "id" in t && t.id === "copy") as any
+    ).action();
+    b.draw();
+    b.ui.naming.change("Unsourced Prototype");
+    b.draw();
+    b.ui.naming.accept();
+    await settle();
+    expect(
+      b.draw().lines.find((l) => l.id === "unsourced-prototype")?.values.source,
+    ).toBe("None");
+    expect(b.field("No source")?.value).toMatch(/Nothing makes it/);
+    b.draw().form!.publish!.run();
+    b.draw();
+    expect(b.ui.review.plan.warnings.join()).toMatch(/Give it a source/);
+    expect(b.ui.review.plan.blocked).toBeUndefined();
   });
 });

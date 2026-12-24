@@ -47,6 +47,7 @@ import type {
   VesselAnswer,
 } from "./answers";
 import { createDefinitionsRoom, type DefinitionCalls } from "./definitions";
+import { gameItemSources } from "./sources";
 import { createDeveloperEditor, type DeveloperEditCalls } from "./editor";
 import { createDeveloperFeed } from "./feed";
 import { createDeveloperFlight, type FlightKey } from "./flight";
@@ -749,6 +750,7 @@ export function openDeveloperMode(host: DeveloperHost) {
       ((change, title, accept) =>
         void editor.begin(change, title, accept, true)),
     choose: pickOne,
+    sources: gameItemSources(),
     storage: localStorage,
   });
   const maps = createSystemsRoom(ui, {
