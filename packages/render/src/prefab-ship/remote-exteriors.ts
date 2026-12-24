@@ -64,7 +64,7 @@ import { createRemoteDarkness } from "./remote-dark";
 import { createShipCovers, type ShipCovers } from "./ship-covers";
 import { advanceDark } from "./running-dark";
 import { createPrefabShipView } from "./ship-view";
-import { usesShipStructure } from "../structure/switch";
+import { engineLight, usesShipStructure } from "../structure/switch";
 import {
   createFederationFleetAccessDoors,
   isFederationFleet,
@@ -184,6 +184,8 @@ export interface RemoteExteriorPrototype {
   readonly sources: readonly Mesh[];
   /** Hull theme (exhaust colour) and nozzle geometry keyed by flight source id (exhaust.ts). */
   readonly theme: ShipPrefabDocumentV1["theme"];
+  /** Light of its engines, when it is not the usual blue. */
+  readonly plume?: Color3;
   readonly mapExhaust?: (jets: ExhaustJet[]) => ExhaustJet[];
   readonly nozzles: readonly Omit<ExhaustJet, "throttle">[];
   readonly metrics: {
@@ -367,6 +369,7 @@ export async function loadRemoteExteriorPrototype(
       return bank.sources.length ? [...sources, ...bank.sources] : sources;
     },
     theme: resolved.doc.theme,
+    plume: engineLight(scene, resolved.doc),
     nozzles,
     mapExhaust: view.mapExhaust,
     metrics: {
@@ -1310,6 +1313,7 @@ export function createRemoteShipExteriors(
             scene,
             entry.root,
             entry.prototype.theme,
+            { plume: entry.prototype.plume },
           );
           const active = jetsFromLayout(
             entry.prototype.nozzles,
