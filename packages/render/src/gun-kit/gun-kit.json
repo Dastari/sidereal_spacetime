@@ -425,6 +425,108 @@
       },
       "pivot": [0.0, 1.66, -0.1]
     },
+    "torpedo-launcher.md": {
+      "files": [
+        {
+          "file": "torpedo-launcher.md.glb",
+          "bytes": 59996,
+          "sha256": "021bc1ffe55de7c0ffc79c208c6cdb095d235c842fccf5783780cf1c1e813366"
+        },
+        {
+          "file": "torpedo-launcher.md.lod1.glb",
+          "bytes": 36224,
+          "sha256": "ae1e718302e85e44602b3e1c9d7c5f7caeced42abf6d643c882fc76707a3cace"
+        }
+      ],
+      "triangles": [2016, 684],
+      "sockets": {
+        "socket.muzzle": [0.0, 0.0, -4.06667]
+      },
+      "side": true
+    },
+    "torpedo-launcher.lg": {
+      "files": [
+        {
+          "file": "torpedo-launcher.lg.glb",
+          "bytes": 84360,
+          "sha256": "956bb7c8781915879dd9873f5ea772d6f17fe1e943e6f329cd28653e79062d7e"
+        },
+        {
+          "file": "torpedo-launcher.lg.lod1.glb",
+          "bytes": 50964,
+          "sha256": "3c0653c1b4141a4743af23b5459081f1fb3ea99654e2bd366b4d9bb9d6c5288f"
+        }
+      ],
+      "triangles": [2770, 1026],
+      "sockets": {
+        "socket.muzzle": [-0.66, 0.0, -6.1],
+        "socket.muzzle_2": [0.66, 0.0, -6.1]
+      },
+      "side": true
+    },
+    "side-cannon.sm": {
+      "files": [
+        {
+          "file": "side-cannon.sm.glb",
+          "bytes": 47348,
+          "sha256": "056ff1be13265b77a82e32c226c53772441e8cf06256e6b5b21ff15dc0f808da"
+        },
+        {
+          "file": "side-cannon.sm.lod1.glb",
+          "bytes": 25492,
+          "sha256": "2b9418c1a7abb07d1065592ed90c691d7947b998ed3f17f433c708cd9aba0342"
+        }
+      ],
+      "triangles": [1240, 468],
+      "sockets": {
+        "socket.muzzle": [0.0, 0.0, -2.11667]
+      },
+      "side": true,
+      "axis": [0.0, 0.0, -0.45]
+    },
+    "side-cannon.md": {
+      "files": [
+        {
+          "file": "side-cannon.md.glb",
+          "bytes": 67756,
+          "sha256": "092984f6a62fbb81057f7b8f42f2d47a603e9f3e667e46ce0559967a6b98bf8c"
+        },
+        {
+          "file": "side-cannon.md.lod1.glb",
+          "bytes": 28528,
+          "sha256": "1b3d66464566cba7cd97f2161f8a49387d0b046bbe8dd207c934c073feb3e10c"
+        }
+      ],
+      "triangles": [2196, 548],
+      "sockets": {
+        "socket.muzzle": [-0.28, 0.0, -4.23333],
+        "socket.muzzle_2": [0.28, 0.0, -4.23333]
+      },
+      "side": true,
+      "axis": [0.0, 0.0, -0.9]
+    },
+    "side-cannon.lg": {
+      "files": [
+        {
+          "file": "side-cannon.lg.glb",
+          "bytes": 81644,
+          "sha256": "53cdf8156acbc8123c60a3f07b884074e8f19b5570332fd0a868e8b07cea303d"
+        },
+        {
+          "file": "side-cannon.lg.lod1.glb",
+          "bytes": 30104,
+          "sha256": "06aa14f92462beec6ee74d06d09cc017f0a154c54af25687c300cb6ff53b8a41"
+        }
+      ],
+      "triangles": [2612, 596],
+      "sockets": {
+        "socket.muzzle": [-0.62, 0.0, -6.35],
+        "socket.muzzle_2": [0.0, 0.0, -6.35],
+        "socket.muzzle_3": [0.62, 0.0, -6.35]
+      },
+      "side": true,
+      "axis": [0.0, 0.0, -1.35]
+    },
     "mount.fixed.sm": {
       "files": [
         {

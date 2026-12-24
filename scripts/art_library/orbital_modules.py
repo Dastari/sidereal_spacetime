@@ -207,12 +207,6 @@ def module(Block, spec):
                     0.024,
                     0,
                 )
-    elif kind in ("missile-pod", "torpedo-launcher"):
-        from orbital_launchers import launcher
-
-        return launcher(Block, spec)
     else:
-        from orbital_batteries import battery
-
-        return battery(Block, spec)
+        raise ValueError("No Orbital source for " + spec["id"])
     return p

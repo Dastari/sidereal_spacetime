@@ -14,6 +14,7 @@ import { classifyVerifiedClaims } from "../../sim/src/auth-policy";
 import * as combat from "./combat";
 import * as interactions from "./interactions";
 import { activeCharacterFor } from "./active-character";
+import { endDeveloper } from "./developer-safety";
 import { syncComponentSnapshots } from "./component-catalog-sync";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -193,6 +194,7 @@ export function clearOwner(
   owner: Identity,
   reason: "disconnect" | "auth-loss" = "auth-loss",
 ) {
+  endDeveloper(ctx, owner);
   for (const actor of ctx.db.character.by_owner.filter(owner)) {
     if (ctx.db.constructionPilotSeat.characterId.find(actor.id))
       recoverConstructionPilotAuthority(ctx, actor.id, reason);

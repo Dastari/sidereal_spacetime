@@ -93,7 +93,23 @@ export function placeStation(
     kind = "place-station",
     request = archiveJson(args);
   if (priorOperation(db, ctx.sender, args.operationId, kind, request)) return;
-  const { operationId, ...place } = args;
+  const { operationId, ...place } = args,
+    { old, row } = writeStation(ctx, place);
+  db.shipOperatorOperation.insert({
+    operationId,
+    principal: ctx.sender,
+    kind,
+    request,
+    summaryJson: archiveJson({ before: old ?? null, after: row }),
+    createdMicros: ctx.timestamp.microsSinceUnixEpoch,
+  });
+}
+/** The one check and write of a station's place, plan and stage. The caller has the right to it. */
+export function writeStation(
+  ctx: Context,
+  args: Omit<Host, "revision" | "updatedMicros">,
+) {
+  const { db } = ctx;
   if (!/^[a-z0-9][a-z0-9-]{2,62}$/.test(args.stationId))
     fail("Station ID must be 3-63 lower-case letters, digits or '-'");
   if (!stationStructureFor(ctx.db, args)) fail("Unknown station plan revision");
@@ -127,20 +143,13 @@ export function placeStation(
   )
     fail("Take its production lines away first");
   const row = {
-    ...place,
+    ...args,
     revision: (old?.revision ?? 0n) + 1n,
     updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
   };
   if (old) db.stationPlanHost.stationId.update(row);
   else db.stationPlanHost.insert(row);
-  db.shipOperatorOperation.insert({
-    operationId,
-    principal: ctx.sender,
-    kind,
-    request,
-    summaryJson: archiveJson({ before: old ?? null, after: row }),
-    createdMicros: ctx.timestamp.microsSinceUnixEpoch,
-  });
+  return { old, row };
 }
 /** Let the account of one character see stations that are not public yet. */
 export function setStationTester(
