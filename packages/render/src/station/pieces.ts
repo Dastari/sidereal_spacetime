@@ -746,6 +746,8 @@ export type StationPieceSet = typeof plain & {
   /** A shield pylon on a platform of its own: its deck at the origin, the hull
    * that far away at +Y. */
   pylon?: (sink: StationSink, spec: { armM: number }) => void;
+  /** The same platform, larger and bare: guns stand on it. */
+  gunPlatform?: (sink: StationSink, spec: { armM: number }) => void;
   /** Installed on the roof, its middle at the origin. */
   roofItem?: (
     sink: StationSink,

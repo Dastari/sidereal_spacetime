@@ -42,6 +42,14 @@ export function buildStructure(input: StructureInput): BuiltStructure {
   }
   return out;
 }
+/** Only the leaves of its doors, closed: they move, so they are drawn alone. */
+export function structureLeaves(input: StructureInput) {
+  const out = empty(),
+    closed = { ...input, doorsOpen: 0 };
+  for (const volume of input.volumes) hullSides(out, closed, volume);
+  if (input.cut !== undefined) walls(out, closed);
+  return out.layers.filter(({ role }) => role === "leaf");
+}
 const empty = (): BuiltStructure => ({
   layers: [],
   lamps: [],

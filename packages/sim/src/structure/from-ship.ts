@@ -124,6 +124,7 @@ export function structureOfShip(
   return {
     id: doc.id,
     deck,
+    front: true,
     floor: FLOOR,
     wall: cut ?? CONSTRUCTION_GRAMMAR.deck.wallTopTexels,
     ...(cut !== undefined && { cut }),

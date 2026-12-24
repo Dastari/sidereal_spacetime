@@ -14,6 +14,7 @@ import {
   stationAirlocks,
   stationChamber,
 } from "../packages/sim/src/station-airlock";
+import { rotate } from "../packages/sim/src/eva";
 import { EVA_SUIT } from "../packages/sim/src/eva-suit";
 import {
   berthFrame,
@@ -181,15 +182,22 @@ export async function stationAirlockSmoke(
     assert.throws(() => put(lock.room), "nobody is taken out of space");
     /** Float to a place this far out from the middle of the hatch. The suit keeps
      * the speed one asks for: slow enough that late news never carries it past, and
-     * the way is looked up afresh each time, so a drift to the side is put right. */
+     * the way is looked up afresh each time, so a drift to the side is put right.
+     * Like in the game, a person near a ship steers in the directions of that ship. */
     const floatTo = async (outM: number, done: () => boolean, what: string) => {
       const goal = [0, 1].map((k) => lock.at[k]! + frame.out[k]! * outM);
       for (const end = Date.now() + 120_000; !done();) {
         assert(Date.now() < end, `${what}: at ${at()}`);
         const [dx, dy] = [goal[0]! - at()[0], goal[1]! - at()[1]],
           far = Math.max(1e-3, Math.hypot(dx, dy)),
-          share = Math.min(MAX_FLOAT_MS, far * 0.8) / EVA_SUIT.holdSpeed / far;
-        await p.push(dx * share, dy * share);
+          share = Math.min(MAX_FLOAT_MS, far * 0.8) / EVA_SUIT.holdSpeed / far,
+          { phase, heading, localHeading } = body()!;
+        await p.push(
+          ...rotate(
+            [dx * share, dy * share],
+            phase === "local" ? localHeading - heading : 0,
+          ),
+        );
         await sleep(60);
       }
       await p.push(0, 0);
