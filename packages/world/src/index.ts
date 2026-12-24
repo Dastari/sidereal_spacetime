@@ -563,6 +563,8 @@ import * as lawAnswer from "./law-answer";
 import * as substances from "./substances";
 import { ownStationFreight as ownStationFreightRows } from "./station-freight";
 import * as stationJobs from "./station-jobs";
+import * as shipBuilding from "./ship-build";
+import { shipBuild } from "./ship-build-tables";
 import * as wallet from "./wallet";
 import * as walletTables from "./wallet-tables";
 import {
@@ -1109,6 +1111,7 @@ const db = schema(
     stationDeliveryShip,
     stationStockChange,
     stationFreight,
+    shipBuild,
     substanceState: contrabandTables.substanceState,
     scanPass: contrabandTables.scanPass,
     lawRecord: contrabandTables.lawRecord,
@@ -4927,6 +4930,21 @@ export const ownStationFreight = db.view(
 export const loadStationFreight = db.reducer(
   { freightId: t.string(), shipId: t.string(), operationId: t.string() },
   auth.gameAction(alive(stationShops.loadStationFreight), true),
+);
+/** Additive (#985): your own ships in the berths, with their design, for the ship builder. */
+export const shipsAtCounter = db.procedure(t.string(), (ctx) =>
+  ctx.withTx((tx) => shipBuilding.shipsAtCounter(tx)),
+);
+/** Additive (#985): change the inside of your own ship at the counter of the Ship Hall. */
+export const changeShip = db.reducer(
+  {
+    shipId: t.string(),
+    expectedInstanceRevision: t.u64(),
+    commandsJson: t.string(),
+    expectedCredits: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(shipBuilding.changeShip), true),
 );
 export const buyShopItem = db.reducer(
   {

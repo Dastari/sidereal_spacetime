@@ -85,6 +85,12 @@ export function shipBuildProblems(
   const stop = (code: string, message: string, ref: PrefabIssueRef) =>
     problems.push({ severity: "error", code, message, ref });
 
+  if (!ship.mounts.some((m) => m.component.startsWith("computer-core.")))
+    stop(
+      "flight.no-computer",
+      "Nobody can fly the ship without a computer core",
+      { kind: "document" },
+    );
   const interior = deriveInterior(ship, 0, catalog);
   const rooms = ship.rooms.filter((r) => (r.deck ?? 0) === 0);
   // A room of its own, or a hold that is wired as one.
@@ -155,4 +161,16 @@ export function shipBuildProblems(
     );
   }
   return problems;
+}
+
+/** Why a changed ship cannot be built. What was wrong with it before is no reason. */
+export function newBuildProblem(
+  before: ShipPrefabDocumentV1,
+  after: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+): string | undefined {
+  const wrong = shipBuildProblems(after, catalog);
+  if (!wrong.length) return undefined;
+  const old = new Set(shipBuildProblems(before, catalog).map((p) => p.message));
+  return wrong.find((p) => !old.has(p.message))?.message;
 }

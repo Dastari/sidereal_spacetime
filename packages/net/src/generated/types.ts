@@ -3750,6 +3750,20 @@ export const ShipBarrelStatus = __t.object("ShipBarrelStatus", {
 });
 export type ShipBarrelStatus = __Infer<typeof ShipBarrelStatus>;
 
+export const ShipBuild = __t.object("ShipBuild", {
+  id: __t.string(),
+  shipId: __t.string(),
+  blueprintSha256: __t.string(),
+  stationId: __t.string(),
+  characterId: __t.string(),
+  operationId: __t.string(),
+  commands: __t.string(),
+  goods: __t.string(),
+  credits: __t.u64(),
+  createdMicros: __t.i64(),
+});
+export type ShipBuild = __Infer<typeof ShipBuild>;
+
 export const ShipBurnerShown = __t.object("ShipBurnerShown", {
   shipId: __t.string(),
   requested: __t.bool(),

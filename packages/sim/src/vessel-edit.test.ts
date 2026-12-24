@@ -17,6 +17,7 @@ import {
   type VesselCommand,
   type VesselProfile,
 } from "./vessel-edit";
+import { outsidePlan, vesselPlan } from "./vessel-plan";
 
 const catalog = defaultPrefabComponentCatalog();
 const edit = (
@@ -263,6 +264,24 @@ describe("replace", () => {
   });
 });
 
+it("a player puts outside only what is alike", () => {
+  const swap = (id: string, what: string) =>
+    editVessel(WREN_PLAN, [{ do: "replace", id, newId: "other", what }], {
+      catalog,
+      profile: PLAYER_PROFILE,
+    });
+  expect(swap("turret", "laser-cannon.sm").ok).toBe(true);
+  for (const [id, what] of [
+    ["main-s", "radiator.md"],
+    ["turret", "sensor-dish.sm"],
+    ["turret", "autocannon.md"],
+  ] as const)
+    expect(swap(id, what)).toMatchObject({
+      ok: false,
+      problems: [{ text: "Only a part of the same kind and size goes here" }],
+    });
+});
+
 describe("what is not allowed", () => {
   it("is refused with a reason and never thrown", () => {
     const say = (command: unknown, profile?: VesselProfile) =>
@@ -389,4 +408,51 @@ describe("the quick test", () => {
       expect(bad).toBeGreaterThan(0);
     },
   );
+});
+
+describe("the border of the hull plan", () => {
+  const { length, width, rect } = vesselPlan(WREN_PLAN);
+  const at = (x: number, y: number, what = "crew-bunk.sm") =>
+    canPlace(
+      WREN_PLAN,
+      { id: "new", what, at: [x, y], turn: "fore" },
+      { catalog, profile: PLAYER_PROFILE },
+    )[0];
+  it("is the size the rules allow, in whole tiles round the hull", () => {
+    expect([length, width]).toEqual([18, 12]);
+    expect(rect).toEqual(rect.map(Math.round));
+    for (const plan of SHIP_PLANS)
+      for (const { rect: r, kind } of vesselPieces(plan, catalog))
+        if (kind !== "side" && kind !== "door")
+          expect(outsidePlan(vesselPlan(plan), r)).toBe(false);
+  });
+  it("is said first of a piece that crosses it, and only then", () => {
+    const [x0, y0, x1, y1] = rect;
+    for (const what of ["crew-bunk.sm", "cabin.table"]) {
+      for (const [x, y] of [
+        [x1 - 0.5, y0 + 1],
+        [x0 - 1, y0 + 1],
+        [x0 + 1, y1],
+      ] as const)
+        expect(at(x, y, what)).toMatchObject({
+          code: "plan.outside",
+          text: "Outside your plan of 18 × 12 m",
+        });
+      expect(at(x0, y0, what)?.code).not.toBe("plan.outside");
+    }
+    expect(
+      refused(
+        WREN_PLAN,
+        [{ do: "place", id: "new", what: "crew-bunk.sm", at: [x1, y0] }],
+        PLAYER_PROFILE,
+      )[0],
+    ).toMatch(/Outside your plan/);
+    // A developer has no border.
+    const [free] = canPlace(
+      WREN_PLAN,
+      { id: "new", what: "crew-bunk.sm", at: [x1, y0] },
+      { catalog, profile: DEVELOPER_PROFILE },
+    );
+    expect(free!.code).not.toBe("plan.outside");
+  });
 });

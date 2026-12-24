@@ -218,6 +218,8 @@ interface ShopHost {
   close(): void;
   /** Set while a talk with whoever serves here waits behind the goods. */
   talk?(): (() => void) | undefined;
+  /** What this counter does besides selling. */
+  service?(shopId: string): ShopFront["service"];
   invalidate(): void;
   /** The server took the order: something was bought here. */
   bought?(shopId: string): void;
@@ -227,7 +229,7 @@ interface ShopHost {
 function frontOf(
   connection: DbConnection,
   shop: StationShop,
-  host?: Pick<ShopHost, "talk">,
+  host?: Pick<ShopHost, "talk" | "service">,
 ): Omit<ShopFront, "pending" | "notice"> & {
   row?: { stationId: string; open: boolean; testCredits: boolean };
 } {
@@ -252,6 +254,7 @@ function frontOf(
       (row ? shutText(connection, row, shop) : "Too far from the counter"),
     connected: connection.isActive && !!actor?.connected,
     talk: host?.talk?.(),
+    service: host?.service?.(shop.id),
   };
 }
 /** One order at a time, and what came of the last one. */

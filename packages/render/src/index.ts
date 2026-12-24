@@ -38,6 +38,11 @@ export { fetchStationFiles } from "./entry-files";
 import { loadProgress } from "./load-progress";
 import { publishedShipAccessBytes as publishedAccessBytes } from "./prefab-ship/wayfarer-access-assets";
 import { createFurnishingPreview } from "./furnishing-preview";
+import {
+  createLoosePieces,
+  type LoosePieces,
+  type LooseShow,
+} from "./prefab-ship/loose-pieces";
 import type { FurnishingOverride } from "@sidereal/content/wayfarer-furnishings";
 import { cabinLighting, type ParkedCabinLighting } from "./cabin-lighting";
 import { getAuthoredAssetLightSources } from "./authored-asset-lighting";
@@ -324,6 +329,7 @@ import {
   type FreeCamera,
 } from "./free-camera";
 export type { FreeCamera, FreeCameraPose, FreeCameraView } from "./free-camera";
+export type { LooseShow } from "./prefab-ship/loose-pieces";
 import type { StationMoment, StationWaysState } from "./station-ways-link";
 export type { StationMoment, StationWaysState } from "./station-ways-link";
 import {
@@ -1298,6 +1304,8 @@ async function buildWorld(
         outlinePreview,
       )
     : undefined;
+  /** What the ship builder shows beside the ship as it is (#985). */
+  let loosePieces: LoosePieces | undefined;
   let acceptedFurnishings =
     prefabBinding && options.construction
       ? createAcceptedFurnishings(
@@ -3336,6 +3344,8 @@ async function buildWorld(
     }
   }
   const clearVessel = () => {
+    loosePieces?.dispose();
+    loosePieces = undefined;
     interiorScope?.dispose();
     interiorScope = undefined;
     scopedView = undefined;
@@ -4386,6 +4396,17 @@ async function buildWorld(
         up();
       }
       freeCamera = next;
+    },
+    /** A design that differs from the ship: its new pieces are shown, the ones it lost are not.
+     * Undefined shows the ship as it is. */
+    showLoosePieces(next: LooseShow | undefined) {
+      if (next && prefabBinding)
+        loosePieces ??= createLoosePieces(scene, shipRoot, () => {
+          fastSnapshot?.invalidate();
+          flightActiveSet.invalidate();
+          antialiasing.resetHistory();
+        });
+      loosePieces?.show(next);
     },
     freeCameraView: createFreeCameraView(scene, camera, canvas, displayed),
     focusBody(id?: string) {

@@ -18,6 +18,10 @@ import {
   type ShipPrefabDocumentV1,
 } from "./ship-prefab";
 
+/** One more whenever a number or a material below changes. What a player has built is recorded with
+ * the revision it was paid by. */
+export const SHIP_MATERIALS_REVISION = 1;
+
 /** The few materials that ships are built from, with the credits for one unit: what a shop asks,
  * at least 1.25 times the ore and energy in it (`goods-prices.ts`). */
 export const SHIP_MATERIAL_PRICE = {

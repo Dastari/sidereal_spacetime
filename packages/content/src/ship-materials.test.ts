@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 import { MATERIAL_MARKUP, shipPartPrice } from "./goods-prices";
 import { inventoryDefinition } from "./inventory";
@@ -11,6 +12,8 @@ import {
   materialCredits,
   partMaterials,
   SHIP_MATERIAL_PRICE,
+  SHIP_MATERIALS_REVISION,
+  STRUCTURE_MATERIALS,
   shipMaterials,
 } from "./ship-materials";
 import { defaultPrefabComponentCatalog } from "./ship-prefab-catalog";
@@ -23,6 +26,22 @@ it("knows only materials that are goods, so that they can be given back", () => 
     expect(item?.massKg, id).toBe(1);
     expect(itemModel(item!)?.icon, id).toBeTruthy();
   }
+});
+it("gets a new revision when what a piece is made of changes", () => {
+  const { mount, hullEdge, ...sized } = STRUCTURE_MATERIALS;
+  const table = [
+    SHIP_MATERIAL_PRICE,
+    buildShipComponentCatalog()
+      .components.map((p) => p.id.split(".")[0]!)
+      .filter((kind, i, all) => all.indexOf(kind) === i)
+      .sort()
+      .map((kind) => [kind, partMaterials(kind, 1000)]),
+    Object.entries(sized).map(([id, bill]) => [id, bill(100)]),
+    [hullEdge(100, 3), mount("fixed", 1000), mount("turret", 1000)],
+  ];
+  const sum = createHash("sha256").update(JSON.stringify(table)).digest("hex");
+  // Changed on purpose? Count the revision up, and write its number and sum here.
+  expect([SHIP_MATERIALS_REVISION, sum.slice(0, 16)]).toEqual([1, "cabf4f3205be8cb6"]);
 });
 it("asks more for a material than it takes to make it", () => {
   const goods = manufacturingCatalog();
