@@ -10,11 +10,9 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
-export default {
-  shipId: __t.string(),
-  fittingId: __t.string(),
-  action: __t.string(),
-  expectedRevision: __t.u64(),
-  expectedFittingRevision: __t.u64(),
-  operationId: __t.string(),
+export const params = {
+  kind: __t.string(),
+  id: __t.string(),
+  table: __t.string(),
 };
+export const returnType = __t.string()

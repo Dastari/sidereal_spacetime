@@ -1,0 +1,302 @@
+/** Developer mode on a small made-up world. Nothing here reaches the game. */
+import type { PropertyGroup } from "../kit/data/property-grid";
+import type { TreeItem } from "../kit/data/tree";
+import { drawSpecimens, type KitPage } from "../kit/gallery-page";
+import { iconPainter } from "../kit/display/icon";
+import { DEVELOPER_BAR, drawDeveloperBar } from "./bar";
+import { createDeveloperInspector } from "./inspector";
+import {
+  createDeveloperHistory,
+  createDeveloperNameDialog,
+  createDeveloperReview,
+  drawDeveloperGhost,
+  drawDeveloperPlacing,
+} from "./change";
+import { drawButton } from "../kit/display/button";
+import { drawDeveloperMarkers } from "./markers";
+import { createDeveloperOutliner } from "./outliner";
+
+const SHIPS = ["Wren 12", "Heron 01", "Pack Mule 07"];
+const NODES: readonly TreeItem[] = [
+  {
+    id: "stations",
+    label: "Stations",
+    icon: iconPainter("station"),
+    badge: { label: "1" },
+    children: [{ id: "keystone", label: "Keystone", detail: "Station" }],
+  },
+  {
+    id: "ships",
+    label: "Ships",
+    icon: iconPainter("freighter"),
+    badge: { label: String(SHIPS.length) },
+    children: SHIPS.map((label) => ({ id: label, label, detail: "Ship" })),
+  },
+];
+const VALUES: readonly PropertyGroup[] = [
+  {
+    id: "place",
+    title: "Place",
+    fields: [
+      { id: "x", label: "X", kind: "fact", value: "412 300 m" },
+      { id: "y", label: "Y", kind: "fact", value: "-88 140 m" },
+      { id: "heading", label: "Heading", kind: "fact", value: "12.4°" },
+    ],
+  },
+  {
+    id: "power",
+    title: "Power",
+    fields: [
+      { id: "load", label: "Load", kind: "level", value: 0.64, text: "6.4 MW" },
+    ],
+  },
+];
+const nothing = () => {};
+const PLAN = {
+  lines: [
+    "Wren 12 goes away, with everything in it. Undo brings it back",
+    "Its berth is free again",
+  ],
+  warnings: ["3 things in its storage go away too"],
+};
+
+const parts: KitPage = {
+  id: "parts",
+  title: "Developer mode",
+  create(ui) {
+    let selected: string | undefined = "Wren 12",
+      did = "Move Wren 12";
+    const outliner = createDeveloperOutliner(ui, "sample-world", {
+      expanded: ["stations", "ships"],
+    });
+    const inspector = createDeveloperInspector(ui, "sample-inspector");
+    const select = (id?: string) => {
+      selected = id;
+      ui.invalidate();
+    };
+    return ({ area }) =>
+      drawSpecimens(
+        ui,
+        area,
+        [
+          {
+            label: "Bar",
+            height: DEVELOPER_BAR,
+            wide: true,
+            draw: (r) =>
+              drawDeveloperBar(ui, r, {
+                workspaces: [
+                  { id: "world", label: "World", icon: iconPainter("globe") },
+                ],
+                workspace: "world",
+                openWorkspace: nothing,
+                world: { label: "SAMPLE WORLD", tone: "warning" },
+                access: "You can look and change",
+                search: nothing,
+                history: {
+                  undo: did
+                    ? {
+                        label: did,
+                        run: () => {
+                          did = "";
+                          ui.invalidate();
+                        },
+                      }
+                    : undefined,
+                },
+                leave: nothing,
+              }),
+          },
+          {
+            label: "World list",
+            height: 380,
+            draw: (r) =>
+              outliner.draw(r, {
+                nodes: NODES,
+                total: 1 + SHIPS.length,
+                selected,
+                select,
+                goTo: select,
+              }),
+          },
+          {
+            label: "Inspector",
+            height: 380,
+            draw: (r) => {
+              if (!selected) return;
+              inspector.draw(r, {
+                subject: {
+                  id: selected,
+                  name: selected,
+                  kind: selected === "keystone" ? "Station" : "Ship",
+                  icon: selected === "keystone" ? "station" : "freighter",
+                },
+                tools: [
+                  {
+                    id: "go",
+                    label: "Go to",
+                    icon: iconPainter("target-lock"),
+                    text: true,
+                    action: nothing,
+                  },
+                ],
+                pages: [
+                  { id: "main", label: "Main", groups: VALUES },
+                  {
+                    id: "log",
+                    label: "Records",
+                    status: { kind: "loading", label: "Reading the values" },
+                  },
+                ],
+                close: () => select(undefined),
+              });
+            },
+          },
+          {
+            label: "Names over the world",
+            height: 200,
+            draw: (r) =>
+              drawDeveloperMarkers(
+                ui,
+                SHIPS.map((label, i) => ({
+                  id: label,
+                  label,
+                  x: r.x + r.w * (0.2 + i * 0.3),
+                  y: r.y + 100 + (i % 2) * 40,
+                  size: 22,
+                  state:
+                    label === selected
+                      ? ("selected" as const)
+                      : i === 2
+                        ? ("hovered" as const)
+                        : undefined,
+                })),
+              ),
+          },
+        ],
+        360,
+      );
+  },
+};
+const changes: KitPage = {
+  id: "changes",
+  title: "Changing the world",
+  create(ui) {
+    const review = createDeveloperReview(ui, "sample-review"),
+      name = createDeveloperNameDialog(ui, "sample-name"),
+      history = createDeveloperHistory(ui, "sample-history");
+    let blocked = false,
+      called = "Wren 12",
+      heading = 0.4;
+    const events = [
+      "Wren 12 moves 120 m",
+      "A new ship, Heron 01, appears here",
+    ].map((text, i) => ({
+      ...{ id: String(i), text, detail: "Sample", time: `${i + 2} min` },
+      takeBack: nothing,
+    }));
+    const buttons = [
+      {
+        label: "Look at a change",
+        run: () => {
+          blocked = false;
+          review.open();
+        },
+      },
+      {
+        label: "One that cannot be done",
+        run: () => {
+          blocked = true;
+          review.open();
+        },
+      },
+      { label: "Give a name", run: name.open },
+      { label: "What was changed", run: history.open },
+    ];
+    return ({ area }) => {
+      const used = drawSpecimens(
+        ui,
+        area,
+        [
+          {
+            label: "Dialogs",
+            height: buttons.length * 44,
+            draw: (r) =>
+              buttons.forEach(({ label, run }, i) =>
+                drawButton(
+                  ui,
+                  `sample-open-${i}`,
+                  label,
+                  { x: r.x, y: r.y + i * 44, w: Math.min(260, r.w), h: 36 },
+                  run,
+                ),
+              ),
+          },
+          {
+            label: "Placing something",
+            height: 260,
+            wide: true,
+            draw: (r) => {
+              const at = { x: r.x + r.w / 2, y: r.y + 160 },
+                turned = (x: number, y: number) => ({
+                  x: at.x + x * Math.cos(heading) + y * Math.sin(heading),
+                  y: at.y - x * Math.sin(heading) + y * Math.cos(heading),
+                });
+              drawDeveloperGhost(ui, {
+                at,
+                front: turned(60, 0),
+                from: { x: r.x + 40, y: r.y + 220 },
+                label: "120 m",
+                outlines: [
+                  [
+                    ...[turned(60, 0), turned(20, 24), turned(-50, 24)],
+                    ...[turned(-50, -24), turned(20, -24)],
+                  ],
+                ],
+              });
+              drawDeveloperPlacing(ui, "sample-placing", r, {
+                title: "Moving Wren 12",
+                hint: "Click where it goes. Alt places it without the grid.",
+                turn: (steps) => {
+                  heading += (steps * Math.PI) / 12;
+                  ui.invalidate();
+                },
+                stop: nothing,
+              });
+            },
+          },
+        ],
+        360,
+      );
+      review.draw({
+        title: "Remove Wren 12?",
+        plan: blocked
+          ? { lines: [], warnings: [], blocked: "Somebody is aboard Wren 12" }
+          : PLAN,
+        acceptLabel: "Remove the ship",
+        removes: true,
+        accept: review.close,
+        again: () => {
+          blocked = false;
+          ui.invalidate();
+        },
+        closed: nothing,
+      });
+      name.draw({
+        title: "What is it called?",
+        value: called,
+        max: 40,
+        acceptLabel: "Save the name",
+        change: (next) => {
+          called = next;
+          ui.invalidate();
+        },
+        accept: nothing,
+        closed: nothing,
+      });
+      history.draw({ events, closed: nothing });
+      return used;
+    };
+  },
+};
+export const pages: readonly KitPage[] = [parts, changes];

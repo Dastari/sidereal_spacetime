@@ -274,6 +274,7 @@ import {
   type PlayerView,
 } from "./camera-motion";
 import { createSpaceEnvironment, type SpaceBodyState } from "./environment";
+export type { SpaceBodyState };
 import {
   createStationExteriors,
   type StationPersonSeen,
@@ -310,6 +311,13 @@ import {
 import { createShipLightBars } from "./prefab-ship/light-bars";
 import { createFirstFrameGate } from "./first-frame-gate";
 import { droneActions } from "./station-drones/actions";
+import {
+  aimFreeCamera,
+  createFreeCameraView,
+  freeCameraOnDeck,
+  type FreeCamera,
+} from "./free-camera";
+export type { FreeCamera, FreeCameraPose, FreeCameraView } from "./free-camera";
 import type { StationMoment, StationWaysState } from "./station-ways-link";
 export type { StationMoment, StationWaysState } from "./station-ways-link";
 import { stationKitOrNone, stationPiecesFromKit } from "./station-kit/game-kit";
@@ -458,6 +466,8 @@ export type SceneState = {
   dead?: boolean;
   vistaId?: string;
   spaceRegion?: SpaceRegion;
+  /** A free camera (#876): whole decks of a station within this reach, closed doors or not. */
+  overview?: { readonly reachM: number };
   reducedMotion?: boolean;
   /** The player's own choice; without one, weapon effects follow `reducedMotion`. */
   reducedFlash?: boolean;
@@ -1776,6 +1786,9 @@ async function buildWorld(
   let deckCentre = { x: 0, y: 0 };
   let originShipId: string | undefined;
   let focusedBodyId: string | undefined;
+  /** Set while nobody is followed. The own body is not drawn then. */
+  let freeCamera: FreeCamera | undefined;
+  let bodyHidden = false;
   const observation = createObservationCamera();
   let resizePending = true;
   engine.setHardwareScalingLevel(
@@ -1969,6 +1982,7 @@ async function buildWorld(
   const isElsewhere = (next: SceneState) => {
     if (
       !stationVessel ||
+      !!next.overview ||
       !next.interior ||
       !next.constructionDeckId ||
       next.mountShipId !== state.mountShipId ||
@@ -2101,6 +2115,13 @@ async function buildWorld(
         angleDelta(displayed.heading, state.heading) * motion;
       displayed.x += (state.x - displayed.x) * motion;
       displayed.y += (state.y - displayed.y) * motion;
+    }
+    const freePose = freeCamera?.(dt);
+    if (freePose && state.interior) {
+      // Rooms open where the camera looks, as they do round a body.
+      const [localX, localY] = freeCameraOnDeck(displayed, freePose);
+      Object.assign(displayed, { localX, localY });
+      state = { ...state, localX, localY };
     }
     const beforeX = displayed.localX,
       beforeY = displayed.localY;
@@ -2324,6 +2345,8 @@ async function buildWorld(
       avatar.setEnabled(debugFeatures.snapshot().characters);
     else if (evaShown && !cabinVisible) avatar.setEnabled(false);
     evaShown = !!eva;
+    if (freePose || bodyHidden) avatar.setEnabled(!freePose && cabinVisible);
+    bodyHidden = !!freePose;
     ownEva?.update(eva, dt, {
       reducedMotion: state.reducedMotion,
       dead: state.dead,
@@ -2386,7 +2409,7 @@ async function buildWorld(
     // Native r002 deck datum; this offset is presentation, not simulation height.
     marker.position.copyFrom(avatar.position);
     marker.position.y += 0.02;
-    marker.setEnabled(cabinVisible && blend > 0.2);
+    marker.setEnabled(cabinVisible && blend > 0.2 && !freePose);
     for (const mesh of roof) {
       applyCutawayVisibility(mesh, focusedBodyId ? 1 : 1 - blend);
     }
@@ -2477,6 +2500,7 @@ async function buildWorld(
       camera.beta = observed.beta;
       camera.radius = observed.radius;
     }
+    if (freePose) aimFreeCamera(camera, displayed, freePose);
     options.onFrameCamera?.(camera);
     // Drawn only: undone right after the render, so picking and the aim sent never see it.
     feelSettings.reducedMotion = state.reducedMotion ?? false;
@@ -2485,7 +2509,9 @@ async function buildWorld(
       !options.onFrameCamera && !!combatFx?.cameraKick(dt, viewKick);
     if (kicked) camera.target.addInPlace(viewKick);
     camera.minZ = Math.max(0.1, camera.radius * 0.02);
-    camera.maxZ = Math.max(1600, camera.radius + 1600);
+    camera.maxZ = freePose
+      ? Math.max(20_000, camera.radius * 6)
+      : Math.max(1600, camera.radius + 1600);
     if (options.onFrameCamera) camera.getViewMatrix(true);
     updateConstructionView?.(camera.position, state.interior);
     if (
@@ -2624,7 +2650,10 @@ async function buildWorld(
     // What hides the body opens up around it, once the camera stands still.
     if (
       seePlayer.update(
-        vesselPresented && (state.interior || eva) && !focusedBodyId
+        vesselPresented &&
+          (state.interior || eva) &&
+          !focusedBodyId &&
+          !freePose
           ? avatar.getAbsolutePosition()
           : undefined,
         camera.globalPosition,
@@ -2718,9 +2747,15 @@ async function buildWorld(
     );
     throughLock &&= lastPicture.active;
     if (!vesselPresented) vesselRoot.setEnabled(false);
-    else if (stationVessel && shownStation !== stationVessel) {
-      shownStation = stationVessel;
-      options.onStationShown?.(stationVessel.station.input.id);
+    else if (stationVessel) {
+      if (shownStation !== stationVessel) {
+        shownStation = stationVessel;
+        options.onStationShown?.(stationVessel.station.input.id);
+      }
+      // Seen from space it has its roofs on.
+      const roofed = !!state.overview && !state.interior;
+      if (vesselRoot.isEnabled(false) === roofed)
+        vesselRoot.setEnabled(!roofed);
     }
     const dronesChanged = arenaDrones.update(
       vesselPresented ? state.drones : undefined,
@@ -2749,7 +2784,10 @@ async function buildWorld(
       stationExteriors.update(
         state.stations ?? [],
         displayed,
-        vesselPresented || lastPicture.active ? options.station?.id : undefined,
+        (vesselPresented || lastPicture.active) &&
+          !(state.overview && !state.interior)
+          ? options.station?.id
+          : undefined,
         camera,
         engine.getRenderHeight(),
         viewerPoint(),
@@ -4157,6 +4195,17 @@ async function buildWorld(
       return screenToDeck(horizontal, vertical, camera.alpha, heading);
     },
     customizeCrew,
+    /** Look at the world without a body until `undefined` is given. */
+    setFreeCamera(next: FreeCamera | undefined) {
+      if (!next !== !freeCamera) {
+        antialiasing.resetHistory();
+        playerCamera.reset();
+        focusedBodyId = undefined;
+        up();
+      }
+      freeCamera = next;
+    },
+    freeCameraView: createFreeCameraView(scene, camera, canvas, displayed),
     focusBody(id?: string) {
       const next =
         id && visibleBodies(performance.now()).some((body) => body.id === id)

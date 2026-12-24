@@ -11,9 +11,7 @@ import {
 } from "spacetimedb";
 
 export default {
-  shipId: __t.string(),
-  computerPlacedObjectId: __t.string(),
-  connected: __t.bool(),
-  expectedRevision: __t.u64(),
   operationId: __t.string(),
+  changeJson: __t.string(),
+  basis: __t.string(),
 };

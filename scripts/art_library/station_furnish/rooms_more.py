@@ -18,6 +18,10 @@ def wharf():
     for x in (15.0, 62.3, 76.2, 106.0, 118.0):
         r.put("bench.2", x, 1.0, 180)
         r.hedge(x + 2.2, 0.9)
+    # Seats by the kiosks (#923).
+    r.put("bench.2", 142.2, 6.4, 90)
+    r.green(142.2, 8.2, "plant.fern")
+    r.wall("n", 148.6, ["bench.2", "bench.2"])
     r.put("trolley", 63.2, 4.3, 15)
     r.put("crate.m", 63.0, 4.25, 15, "cargo:amber", 0.315)
     r.person("crew.a", 70.4, 4.6, 40)
@@ -213,8 +217,8 @@ def powershop():
     r.goods(r.east("stand.show.2", 10.3, 1.5), [None] * 2)
     run = r.along(["till.end.l", "till.mid.2", "till.end.r"], 4.0, 13.1)
     r.on(run[1], "top.1", "top.monitor", 180)
-    for s in r.wall("n", 1.0, ["shelf"] * 4):
-        r.store(s, *BOX)
+    for k, s in enumerate(r.wall("n", 1.0, ["shelf"] * 4)):
+        r.wares(s, k)
     r.wall("e", 12.85, ["cabinet.power"] * 2)
     r.put("crate.m", 2.0, 15.2, 90, "cargo:amber")
     r.green(0.8, 1.0)
@@ -272,8 +276,9 @@ def hall():
         r.goods(r.put("stand.show.long", x, 27.4), ["part:thruster"])
         r.goods(r.put("stand.show.long", x, 16.6, 180), ["part:turret"])
     r.goods(r.put("stand.show.long", 12.0, 33.2), ["part:laser"])
-    for x in (12.2, 18.4, 31.0, 37.5):
-        r.goods(r.put("stand.show.big", x, 9.6), ["part:reactor"])
+    # On both sides of the hanging sign, so that it hides no part from the camera.
+    for x in (11.8, 17.0, 32.2, 37.6):
+        r.goods(r.put("stand.show.big", x, 10.4), ["part:reactor"])
     r.tree(18.0, 22.0)
     r.tree(28.0, 22.0)
     for x, y, t in ((23, 21.2, 0), (23, 22.8, 180)):
@@ -284,10 +289,11 @@ def hall():
     r.put("chair.desk", 20.5, 38.2, 0)
     r.wall("n", 10.0, ["slats.2", "chart.orbit", "slats.2", "chart.orbit", "slats.2", "chart.orbit", "slats.2"])
     r.wall("w", 26.8, ["vend.drink", "vend.snack"])
-    for s in r.wall("w", 30.0, ["shelf"] * 6):
-        r.store(s, *BOX)
-    for s in r.wall("e", 4.0, ["shelf"] * 6):
-        r.store(s, *BOX)
+    # A place to sit by the brew kiosk (#923).
+    for x in (30.6, 39.4):
+        r.cafe(x, 34.6)
+    for k, s in enumerate(r.wall("w", 30.0, ["shelf"] * 6) + r.wall("e", 4.0, ["shelf"] * 6)):
+        r.wares(s, k)
     r.wall("e", 20.0, ["bench.work.3", 0.4, "rack.paint", "rack.paint", 0.4, "bench.2", "bench.2"])
     r.hedge(7.0, 1.0)
     r.hedge(37.0, 1.0)
@@ -337,7 +343,7 @@ def lobby():
     r.wall("s", 10.0, ["slats.2", "chart.orbit", "slats.2", 0.6, "locker.row.2", "locker.row.2"])
     run = r.along(["hero.end.l", "hero.mid.2", "hero.end.r"], 19.8, 2.2)
     r.on(run[1], "top.1", "top.monitor", 180)
-    r.wall("n", 55.9, ["cooler.1", 0.3, "rack.luggage.2"])
+    r.wall("n", 55.9, ["cooler.1"])
     r.wall("s", 59.4, ["bench.2", "bench.2", 0.4, "locker.row.2"])
     r.green(1.1, 7.0)
     r.green(66.8, 7.0, "plant.fern")

@@ -643,6 +643,7 @@ export const STATION_SHOPS: readonly StationShop[] = [
     sells: quartermaster(ORION_CREST),
     markup: 1,
   },
+  // Where one may stand: `kioskFaults` in station-kiosk-rule.ts. 7 and 8 are gone (#923).
   kiosk(1, "Wharf brew", "BREW", "cup", "amber", "warm", BREW),
   kiosk(2, "Wharf supplies", "GO KIT", "medkit", "green", "bright", TRAVEL),
   kiosk(3, "East wharf snacks", "BITE", "bowl", "magenta", "warm", SNACK),
@@ -657,8 +658,6 @@ export const STATION_SHOPS: readonly StationShop[] = [
   ),
   kiosk(5, "Atrium brew", "BREW", "cup", "amber", "warm", BREW),
   kiosk(6, "Atrium snacks", "BITE", "bowl", "magenta", "warm", SNACK),
-  kiosk(7, "Promenade supplies", "GO KIT", "medkit", "green", "bright", TRAVEL),
-  kiosk(8, "Ship Row brew", "BREW", "cup", "amber", "warm", BREW),
   kiosk(9, "Range supplies", "RELOAD", "ammo", "amber", "dark", RANGE),
   kiosk(10, "Ship Hall brew", "BREW", "cup", "amber", "warm", BREW),
   kiosk(11, "Mess snacks", "BITE", "bowl", "magenta", "warm", SNACK),

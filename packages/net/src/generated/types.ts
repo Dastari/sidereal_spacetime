@@ -1559,6 +1559,17 @@ export const DefensePlatformBerth = __t.object("DefensePlatformBerth", {
 });
 export type DefensePlatformBerth = __Infer<typeof DefensePlatformBerth>;
 
+export const DeveloperSession = __t.object("DeveloperSession", {
+  characterId: __t.string(),
+  owner: __t.identity(),
+  enteredMicros: __t.u64(),
+  floorId: __t.string(),
+  localX: __t.f64(),
+  localY: __t.f64(),
+  hitMicros: __t.u64(),
+});
+export type DeveloperSession = __Infer<typeof DeveloperSession>;
+
 export const DockedBoardingRequestStatus = __t.object("DockedBoardingRequestStatus", {
   id: __t.string(),
   linkId: __t.string(),

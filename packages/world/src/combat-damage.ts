@@ -15,6 +15,7 @@
  * Structure hits (walls, hull, glass, hatches) are recorded on the impact row only: prefab ships
  * have no pressure/breach model, and per-tile hull hp is deferred.
  */
+import { weaponPassesOver } from "./developer-safety";
 import { stationDeckOf } from "./station-visit";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import { SenderError, t } from "spacetimedb/server";
@@ -178,6 +179,13 @@ export function damageCharacter(
   options?: DamageCharacterOptions,
 ): AppliedDamage {
   const now = ctx.timestamp.microsSinceUnixEpoch;
+  if (
+    damage > 0 &&
+    cause &&
+    !options?.bypassArmor &&
+    weaponPassesOver(ctx, characterId)
+  )
+    return NO_DAMAGE;
   const row = ctx.db.characterVitals.characterId.find(characterId);
   const exposed = evaExposureFor(ctx, characterId) !== "none";
   const baseVitals = row

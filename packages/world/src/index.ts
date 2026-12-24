@@ -76,10 +76,7 @@ import * as crewPresentation from "./crew-presentation";
 import * as rosterEquipment from "./roster-equipment";
 import * as passengers from "./construction-passenger-authority";
 import { commitFlightCharacter } from "./construction-flight-dirty";
-import {
-  setConstructionEnginePower as setEnginePower,
-  setConstructionComputerPower as setComputerPower,
-} from "./construction-device-power";
+import { setConstructionEnginePower as setEnginePower } from "./construction-device-power";
 import "./prefab-ship-spawners";
 import {
   shipPolicy,
@@ -192,10 +189,7 @@ import {
   constructionPassengerVisit,
   constructionPassengerReceipt,
 } from "./construction-passenger-tables";
-import {
-  changeFlightFittingDisposition,
-  consumeFlightDamage,
-} from "./construction-flight-availability";
+import { consumeFlightDamage } from "./construction-flight-availability";
 import {
   enterConstructionPilotAuthority,
   canConsumeConstructionPilot,
@@ -366,6 +360,10 @@ import {
 } from "./ship-service-routes-tables";
 import * as shipServiceRoutes from "./ship-service-routes";
 import * as contentDefinitions from "./content-definitions";
+import * as developer from "./developer";
+import * as developerLive from "./developer-live";
+import * as developerRead from "./developer-read";
+import { developerSession } from "./developer-tables";
 import {
   inventoryItemPin,
   combatActionPin,
@@ -1086,6 +1084,7 @@ const db = schema(
     characterPastPay,
     progressReceipt,
     crewStance,
+    developerSession,
   },
   {
     env: {
@@ -3386,6 +3385,94 @@ export const operatorSetDefinitionGrant = db.reducer(
   },
   contentDefinitions.operatorSetDefinitionGrant,
 );
+// Developer mode inside the game (#876). Each call checks the right of the account itself.
+export const operatorSetDeveloperGrant = db.reducer(
+  {
+    operationId: t.string(),
+    principal: t.string(),
+    capability: t.string(),
+    expiresMicros: t.u64(),
+    revoked: t.bool(),
+  },
+  developer.operatorSetDeveloperGrant,
+);
+export const enterDeveloper = db.reducer(developer.enterDeveloper);
+export const leaveDeveloper = db.reducer(developer.leaveDeveloper);
+export const developerRights = db.procedure(t.array(t.string()), (ctx) => {
+  try {
+    return ctx.withTx((tx) => developer.developerRights(tx));
+  } catch {
+    return [];
+  }
+});
+export const developerSearch = db.procedure(
+  {
+    text: t.string(),
+    kinds: t.string(),
+    within: t.string(),
+    limit: t.u32(),
+  },
+  t.string(),
+  (ctx, args) =>
+    developer.answerDeveloper(() =>
+      ctx.withTx((tx) => developerRead.developerSearch(tx, args)),
+    ),
+);
+export const developerLook = db.procedure(
+  {
+    systemId: t.string(),
+    x: t.f64(),
+    y: t.f64(),
+    radiusM: t.f64(),
+    vesselId: t.string(),
+    still: t.bool(),
+  },
+  t.string(),
+  (ctx, args) =>
+    developer.answerDeveloper(() =>
+      ctx.withTx((tx) => developerRead.developerLook(tx, args)),
+    ),
+);
+export const developerVessel = db.procedure(
+  { id: t.string() },
+  t.string(),
+  (ctx, args) =>
+    developer.answerDeveloper(() =>
+      ctx.withTx((tx) => developerRead.developerVessel(tx, args)),
+    ),
+);
+export const developerInspect = db.procedure(
+  { kind: t.string(), id: t.string(), table: t.string() },
+  t.string(),
+  (ctx, args) =>
+    developer.answerDeveloper(() =>
+      ctx.withTx((tx) =>
+        developerRead.developerInspect(tx, args, db.schemaType.tables),
+      ),
+    ),
+);
+export const developerPlan = db.procedure(
+  { changeJson: t.string() },
+  t.string(),
+  (ctx, args) =>
+    developer.answerDeveloper(() =>
+      developerLive.developerPlan(ctx, args, db.schemaType.tables),
+    ),
+);
+export const developerChange = db.reducer(
+  { operationId: t.string(), changeJson: t.string(), basis: t.string() },
+  (ctx, args) => developerLive.developerChange(ctx, args, db.schemaType.tables),
+);
+export const developerHistory = db.procedure(t.string(), (ctx) =>
+  developer.answerDeveloper(() =>
+    ctx.withTx((tx) => developerLive.developerHistory(tx)),
+  ),
+);
+export const developerDesigns = db.procedure(t.string(), (ctx) =>
+  developer.answerDeveloper(() =>
+    ctx.withTx((tx) => developerLive.developerDesigns(tx)),
+  ),
+);
 
 export const ownConstructionInstances = db.view(
   { name: "own_construction_instances", public: true },
@@ -3986,29 +4073,6 @@ export const setConstructionEnginePower = db.reducer(
   },
   alive(setEnginePower),
 );
-export const setConstructionComputerPower = db.reducer(
-  {
-    shipId: t.string(),
-    computerPlacedObjectId: t.string(),
-    connected: t.bool(),
-    expectedRevision: t.u64(),
-    operationId: t.string(),
-  },
-  alive(setComputerPower),
-);
-
-export const changeShipFlightFitting = db.reducer(
-  {
-    shipId: t.string(),
-    fittingId: t.string(),
-    action: t.string(),
-    expectedRevision: t.u64(),
-    expectedFittingRevision: t.u64(),
-    operationId: t.string(),
-  },
-  alive((ctx, args) => changeFlightFittingDisposition(ctx, args)),
-);
-
 export const ownAuthoredFlightPhysics = db.view(
   { name: "own_authored_flight_physics", public: true },
   t.array(authoredFlightPhysicsProjection),
