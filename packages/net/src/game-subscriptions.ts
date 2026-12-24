@@ -105,6 +105,7 @@ export const GAME_VIEW_KEYS = [
   "visibleGroundItems",
   "visibleSalvageContainers",
   "visibleSalvageItems",
+  "visibleShipSalvageDrones",
   "ownTractorBeamLinks",
   "visibleTractorBeamLinks",
   "visibleDrones",

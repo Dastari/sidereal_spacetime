@@ -52,6 +52,7 @@ const PRIMARY: Record<string, string> = {
   shipFurnishingState: "shipId",
   shipBuildQueue: "shipId",
   shipBuildWake: "scheduledId",
+  shipExterior: "shipId",
   shipPowerInstallation: "shipId",
   shipPowerState: "shipId",
   shipSystemsDirty: "shipId",

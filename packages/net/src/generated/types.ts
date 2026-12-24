@@ -4052,6 +4052,13 @@ export const ShipEnginesShown = __t.object("ShipEnginesShown", {
 });
 export type ShipEnginesShown = __Infer<typeof ShipEnginesShown>;
 
+export const ShipExterior = __t.object("ShipExterior", {
+  shipId: __t.string(),
+  publishedExteriorAssetId: __t.string(),
+  appearanceRevision: __t.u64(),
+});
+export type ShipExterior = __Infer<typeof ShipExterior>;
+
 export const ShipFuelShown = __t.object("ShipFuelShown", {
   shipId: __t.string(),
   remainingL: __t.f64(),
@@ -4586,6 +4593,25 @@ export const ShipSalvageBeam = __t.object("ShipSalvageBeam", {
 });
 export type ShipSalvageBeam = __Infer<typeof ShipSalvageBeam>;
 
+export const ShipSalvageDrone = __t.object("ShipSalvageDrone", {
+  salvageId: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  slot: __t.u32(),
+  characterId: __t.string(),
+  systemId: __t.string(),
+  fromX: __t.f64(),
+  fromY: __t.f64(),
+  targetX: __t.f64(),
+  targetY: __t.f64(),
+  startMicros: __t.u64(),
+  arriveMicros: __t.u64(),
+  departMicros: __t.u64(),
+  returnMicros: __t.u64(),
+  loadItems: __t.u32(),
+});
+export type ShipSalvageDrone = __Infer<typeof ShipSalvageDrone>;
+
 export const ShipServiceFeedthrough = __t.object("ShipServiceFeedthrough", {
   key: __t.string(),
   shipId: __t.string(),
@@ -4880,6 +4906,7 @@ export const ShipWeaponStatus = __t.object("ShipWeaponStatus", {
   energyPerShotJ: __t.f64(),
   roundsPerShot: __t.u32(),
   damagePerShot: __t.f64(),
+  maxFeedRounds: __t.i32(),
 });
 export type ShipWeaponStatus = __Infer<typeof ShipWeaponStatus>;
 
@@ -6418,6 +6445,26 @@ export type VisibleShipMountTraces = __Infer<typeof VisibleShipMountTraces>;
 
 export const VisibleShipRailCharges = __t.object("VisibleShipRailCharges", {});
 export type VisibleShipRailCharges = __Infer<typeof VisibleShipRailCharges>;
+
+export const VisibleShipSalvageDroneStatus = __t.object("VisibleShipSalvageDroneStatus", {
+  salvageId: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  slot: __t.u32(),
+  systemId: __t.string(),
+  fromX: __t.f64(),
+  fromY: __t.f64(),
+  targetX: __t.f64(),
+  targetY: __t.f64(),
+  startMicros: __t.u64(),
+  arriveMicros: __t.u64(),
+  departMicros: __t.u64(),
+  returnMicros: __t.u64(),
+});
+export type VisibleShipSalvageDroneStatus = __Infer<typeof VisibleShipSalvageDroneStatus>;
+
+export const VisibleShipSalvageDrones = __t.object("VisibleShipSalvageDrones", {});
+export type VisibleShipSalvageDrones = __Infer<typeof VisibleShipSalvageDrones>;
 
 export const VisibleShipSystemEffects = __t.object("VisibleShipSystemEffects", {});
 export type VisibleShipSystemEffects = __Infer<typeof VisibleShipSystemEffects>;

@@ -112,6 +112,16 @@ export interface ExteriorReadDatabase {
       ): { blueprintId: string; workspaceId?: string } | null | undefined;
     };
   };
+  shipExterior?: {
+    shipId: {
+      find(
+        id: string,
+      ):
+        | { publishedExteriorAssetId: string; appearanceRevision: bigint }
+        | null
+        | undefined;
+    };
+  };
 }
 /** `trusted-prefab:<prefabId>:r<revision>` (prefab-ship-authority.ts `blueprintRevisionId`). */
 const TRUSTED_PREFAB_BLUEPRINT = new RegExp(
@@ -149,14 +159,20 @@ export function publishedShipExterior(
   const match = instance
     ? TRUSTED_PREFAB_BLUEPRINT.exec(instance.blueprintId)
     : null;
-  return match
+  if (!match)
+    return {
+      publishedExteriorAssetId: UNPUBLISHED_EXTERIOR_ID,
+      appearanceRevision: 0n,
+    };
+  const custom = db.shipExterior?.shipId.find(shipId);
+  return custom
     ? {
-        publishedExteriorAssetId: prefabExteriorAssetId(match[1]),
-        appearanceRevision: BigInt(match[2]),
+        publishedExteriorAssetId: custom.publishedExteriorAssetId,
+        appearanceRevision: custom.appearanceRevision,
       }
     : {
-        publishedExteriorAssetId: UNPUBLISHED_EXTERIOR_ID,
-        appearanceRevision: 0n,
+        publishedExteriorAssetId: prefabExteriorAssetId(match[1]),
+        appearanceRevision: BigInt(match[2]),
       };
 }
 /**

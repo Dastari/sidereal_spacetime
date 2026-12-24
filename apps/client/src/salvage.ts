@@ -7,10 +7,16 @@ import type { InventoryState } from "@sidereal/canvas-ui";
 import type { DbConnection } from "@sidereal/net";
 import type {
   EvaTetherSceneState,
+  SalvageDroneSceneState,
   SalvagePileSceneState,
 } from "@sidereal/render";
 import { type ShipPose, shipToWorld, worldToShip } from "@sidereal/sim/eva";
 import { SALVAGE_LIMITS } from "@sidereal/sim/salvage";
+import {
+  SALVAGE_DRONE_ENEMY_RADIUS_M,
+  salvageDroneBays,
+  type SalvageDroneBay,
+} from "@sidereal/sim/salvage-drone";
 import {
   salvageProjectors,
   type SalvageProjector,
@@ -22,6 +28,11 @@ import { createOperationId } from "./operation-id";
 type Point = { x: number; y: number };
 type Pile = Point & { id: string; containerId: string; sourceName: string };
 type ShipPile = Pile & { pulledBy: string };
+type SalvageDroneClaim = {
+  salvageId: string;
+  shipId: string;
+  mountId: string;
+};
 /** Where the beam brings a pile to: near enough to take things out. */
 const HOLD_M = 2.5;
 /** Later than any pull takes, so that a pile which is stuck does not drain the suit. */
@@ -103,50 +114,114 @@ export function salvageTips(input: {
   });
 }
 
-/** What the pilot can bring in with a projector of the ship. Only for the pointer:
+/** What the pilot can bring in with a projector or drone bay of the ship. Only for the pointer:
  * the key belongs to the helm until something is meant. */
 export function shipSalvageTips(input: {
   ship: ShipPose & { id: string };
   projectors: readonly SalvageProjector[];
+  droneBays?: readonly SalvageDroneBay[];
+  drones?: readonly SalvageDroneClaim[];
   piles: readonly ShipPile[];
   /** There is a crate aboard. */
   hold: boolean;
+  /** Hostile ship within threat radius of the ship. */
+  enemyNear?: boolean;
 }): TipObject[] {
-  const { ship, projectors, piles, hold } = input;
-  if (!projectors.length) return [];
+  const {
+    ship,
+    projectors,
+    droneBays = [],
+    drones = [],
+    piles,
+    hold,
+    enemyNear = false,
+  } = input;
+  if (!projectors.length && !droneBays.length) return [];
+  const droneByPile = new Map(drones.map((d) => [d.salvageId, d]));
+  const usedByMount = new Map<string, number>();
+  for (const d of drones) {
+    if (d.shipId !== ship.id) continue;
+    usedByMount.set(d.mountId, (usedByMount.get(d.mountId) ?? 0) + 1);
+  }
   return piles.map((pile): TipObject => {
-    const from = projectors.map((p) => ({
-        distanceM: between(pile, xy(shipToWorld(ship, p.at))),
-        reachM: p.rangeM,
-      })),
-      { distanceM, reachM } =
-        from.find((p) => p.distanceM <= p.reachM) ?? from[0]!;
+    const offers: TipObject["offers"][number][] = [];
+    const claimedByDrone = droneByPile.get(pile.id);
+    if (projectors.length) {
+      const from = projectors.map((p) => ({
+          distanceM: between(pile, xy(shipToWorld(ship, p.at))),
+          reachM: p.rangeM,
+        })),
+        { distanceM, reachM } =
+          from.find((p) => p.distanceM <= p.reachM) ?? from[0]!;
+      offers.push({
+        id: "collect",
+        verb: "salvage",
+        label: "Bring it aboard",
+        distanceM,
+        reachM,
+        run: { kind: "collect", pile: pile.id },
+        ...(pile.pulledBy
+          ? {
+              refusal:
+                pile.pulledBy === ship.id
+                  ? "On its way"
+                  : "Another beam has it",
+            }
+          : claimedByDrone
+            ? {
+                refusal:
+                  claimedByDrone.shipId === ship.id
+                    ? "Drone on its way"
+                    : "Another collector has it",
+              }
+            : hold
+              ? {}
+              : { refusal: "This ship has no cargo crate" }),
+      });
+    }
+    if (droneBays.length) {
+      const from = droneBays.map((b) => ({
+          bay: b,
+          distanceM: between(pile, xy(shipToWorld(ship, b.at))),
+          reachM: b.rangeM,
+          free: (usedByMount.get(b.mountId) ?? 0) < b.slots,
+        })),
+        best =
+          from.find((p) => p.distanceM <= p.reachM && p.free) ??
+          from.find((p) => p.distanceM <= p.reachM) ??
+          from[0]!;
+      const refusal = claimedByDrone
+        ? claimedByDrone.shipId === ship.id
+          ? "Drone on its way"
+          : "Another collector has it"
+        : pile.pulledBy
+          ? pile.pulledBy === ship.id
+            ? "On its way"
+            : "Another collector has it"
+          : !hold
+            ? "This ship has no cargo crate"
+            : enemyNear
+              ? "Enemy near"
+              : !best.free
+                ? "All drones are busy"
+                : undefined;
+      offers.push({
+        id: "drone-collect",
+        verb: "salvage",
+        label: "Send salvage drone",
+        distanceM: best.distanceM,
+        reachM: best.reachM,
+        run: { kind: "drone-collect", pile: pile.id },
+        ...(refusal ? { refusal } : {}),
+      });
+    }
     return {
       id: `salvage:${pile.id}`,
       name: pile.sourceName,
       box: boxAt(...worldToShip(ship, [pile.x, pile.y]), 1.2, 0, 1.8),
       quiet: true,
       farOff: true,
-      offers: [
-        {
-          id: "collect",
-          verb: "salvage",
-          label: "Bring it aboard",
-          distanceM,
-          reachM,
-          run: { kind: "collect", pile: pile.id },
-          ...(pile.pulledBy
-            ? {
-                refusal:
-                  pile.pulledBy === ship.id
-                    ? "On its way"
-                    : "Another beam has it",
-              }
-            : hold
-              ? {}
-              : { refusal: "This ship has no cargo crate" }),
-        },
-      ],
+      offers,
     };
   });
 }
@@ -182,7 +257,49 @@ export function pilesForScene(
     };
   });
 }
-export { salvageProjectors };
+export { salvageProjectors, salvageDroneBays, SALVAGE_DRONE_ENEMY_RADIUS_M };
+
+/** Active salvage drones visible in space, paired with their home bay's live world position. */
+export function salvageDronesForScene(
+  db: DbConnection["db"],
+  own: (ShipPose & { id: string }) | undefined,
+  ownBays: readonly SalvageDroneBay[],
+): SalvageDroneSceneState[] {
+  const rows = db.visibleShipSalvageDrones
+    ? [...db.visibleShipSalvageDrones.iter()]
+    : [];
+  if (!rows.length) return [];
+  const motions = [...db.visibleShipMotion.iter()];
+  return rows.map((row) => {
+    const ship =
+      row.shipId === own?.id
+        ? own
+        : motions.find((m) => m.shipId === row.shipId);
+    const localBay =
+      row.shipId === own?.id
+        ? ownBays.find((b) => b.mountId === row.mountId)?.at
+        : undefined;
+    const [bayX, bayY] = ship
+      ? shipToWorld(ship, localBay ?? [0, 0])
+      : [row.fromX, row.fromY];
+    return {
+      salvageId: row.salvageId,
+      shipId: row.shipId,
+      mountId: row.mountId,
+      slot: row.slot,
+      fromX: row.fromX,
+      fromY: row.fromY,
+      targetX: row.targetX,
+      targetY: row.targetY,
+      bayX,
+      bayY,
+      startMicros: row.startMicros,
+      arriveMicros: row.arriveMicros,
+      departMicros: row.departMicros,
+      returnMicros: row.returnMicros,
+    };
+  });
+}
 /** The beams of ships, as lines that are being reeled in. */
 export const shipSalvageBeams = (
   piles: readonly SalvagePileSceneState[],

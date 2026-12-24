@@ -63,6 +63,8 @@ export interface ShipBenchHost {
   readonly border?: (ship: ShipPrefabDocumentV1) => VesselPlan;
   /** What is to be paid, with the button for it. Left out: no money is shown. */
   readonly order?: () => NonNullable<ShipDesignerProps["order"]>;
+  /** Optional notice in the ship panel (e.g. a newer design version, #1065). */
+  readonly notice?: () => ShipDesignerProps["notice"];
   /** Asked before leaving; undefined when nothing would be lost. */
   readonly leaving?: () => { title: string; message: string } | undefined;
   /** Nothing can be done now: an answer is on its way. */
@@ -285,6 +287,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
       piece: piece(),
       numbers: numberGroups(before, statsOf(design)),
       problems: design.problems.map(({ text }) => text),
+      notice: host.notice?.(),
       order: host.order?.(),
       camera: {
         nearer: () => camera.zoom(0.75),

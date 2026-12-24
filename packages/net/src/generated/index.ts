@@ -73,6 +73,7 @@ import ClaimTestAllowanceReducer from "./claim_test_allowance_reducer";
 import ClearDronesReducer from "./clear_drones_reducer";
 import CloseStationGateReducer from "./close_station_gate_reducer";
 import CollectSalvageReducer from "./collect_salvage_reducer";
+import CollectSalvageByDroneReducer from "./collect_salvage_by_drone_reducer";
 import CommitShipServiceGraphReducer from "./commit_ship_service_graph_reducer";
 import CreateCrewCharacterReducer from "./create_crew_character_reducer";
 import CycleShipVentReducer from "./cycle_ship_vent_reducer";
@@ -252,6 +253,7 @@ import UnequipInventoryItemReducer from "./unequip_inventory_item_reducer";
 import UnloadFactoryMachineReducer from "./unload_factory_machine_reducer";
 import UnsocketShipComponentReducer from "./unsocket_ship_component_reducer";
 import UpdateTractorTargetReducer from "./update_tractor_target_reducer";
+import UpgradeChangedShipReducer from "./upgrade_changed_ship_reducer";
 import UseInventoryItemReducer from "./use_inventory_item_reducer";
 import UseStationReducer from "./use_station_reducer";
 import UseStationAirlockReducer from "./use_station_airlock_reducer";
@@ -445,6 +447,7 @@ import VisibleShipMotionRow from "./visible_ship_motion_table";
 import VisibleShipMountActivationsRow from "./visible_ship_mount_activations_table";
 import VisibleShipMountTracesRow from "./visible_ship_mount_traces_table";
 import VisibleShipRailChargesRow from "./visible_ship_rail_charges_table";
+import VisibleShipSalvageDronesRow from "./visible_ship_salvage_drones_table";
 import VisibleShipSystemEffectsRow from "./visible_ship_system_effects_table";
 import VisibleShipTowsRow from "./visible_ship_tows_table";
 import VisibleShipsRunningDarkRow from "./visible_ships_running_dark_table";
@@ -1659,6 +1662,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleShipRailChargesRow),
+  visibleShipSalvageDrones: __table({
+    name: 'visible_ship_salvage_drones',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleShipSalvageDronesRow),
   visibleShipSystemEffects: __table({
     name: 'visible_ship_system_effects',
     indexes: [
@@ -1835,6 +1845,7 @@ const reducersSchema = __reducers(
   __reducerSchema("clear_drones", ClearDronesReducer),
   __reducerSchema("close_station_gate", CloseStationGateReducer),
   __reducerSchema("collect_salvage", CollectSalvageReducer),
+  __reducerSchema("collect_salvage_by_drone", CollectSalvageByDroneReducer),
   __reducerSchema("commit_ship_service_graph", CommitShipServiceGraphReducer),
   __reducerSchema("create_crew_character", CreateCrewCharacterReducer),
   __reducerSchema("cycle_ship_vent", CycleShipVentReducer),
@@ -2014,6 +2025,7 @@ const reducersSchema = __reducers(
   __reducerSchema("unload_factory_machine", UnloadFactoryMachineReducer),
   __reducerSchema("unsocket_ship_component", UnsocketShipComponentReducer),
   __reducerSchema("update_tractor_target", UpdateTractorTargetReducer),
+  __reducerSchema("upgrade_changed_ship", UpgradeChangedShipReducer),
   __reducerSchema("use_inventory_item", UseInventoryItemReducer),
   __reducerSchema("use_station", UseStationReducer),
   __reducerSchema("use_station_airlock", UseStationAirlockReducer),

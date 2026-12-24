@@ -41,7 +41,11 @@ import {
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
-import { prefabIdOfExterior } from "@sidereal/sim/ship-exterior";
+import {
+  applyExteriorSwaps,
+  exteriorSwapsOf,
+  prefabIdOfExterior,
+} from "@sidereal/sim/ship-exterior";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { renderRootMeshes, waitForRenderRoot } from "../mesh-readiness";
 import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
@@ -140,19 +144,21 @@ export function resolvePublishedExterior(
 ): ResolvedExterior | undefined {
   const prefabId = prefabIdOfExterior(assetId);
   const bundled = prefabId ? prefabById(prefabId, revision) : undefined;
-  const doc =
+  const baseDoc =
     prefabId === WAYFARER_ACCESS_SOURCE.id &&
     BigInt(WAYFARER_ACCESS_SOURCE.revision) === revision
       ? WAYFARER_ACCESS_SOURCE
       : bundled;
-  if (!doc) return undefined;
-  if (isFederationFleet(doc) && BigInt(doc.revision) !== revision)
+  if (!baseDoc) return undefined;
+  if (isFederationFleet(baseDoc) && BigInt(baseDoc.revision) !== revision)
     return undefined;
+  const swaps = exteriorSwapsOf(assetId);
+  const doc = swaps ? applyExteriorSwaps(baseDoc, swaps) : baseDoc;
   return {
-    key: `${assetId}@r${doc.revision}`,
+    key: `${assetId}@r${baseDoc.revision}`,
     doc,
     catalog: defaultPrefabComponentCatalog(),
-    exact: BigInt(doc.revision) === revision,
+    exact: BigInt(baseDoc.revision) === revision,
   };
 }
 

@@ -572,6 +572,7 @@ import {
   shipBuildPolicy,
   shipBuildQueue,
   shipBuildWake,
+  shipExterior,
 } from "./ship-build-tables";
 import * as wallet from "./wallet";
 import * as walletTables from "./wallet-tables";
@@ -644,6 +645,8 @@ import {
   scrapPending,
   shipPieceShed,
   shipSalvageBeam,
+  shipSalvageDrone,
+  visibleShipSalvageDroneProjection,
 } from "./salvage-tables";
 import * as salvage from "./salvage";
 import { dropScrap } from "./scrap";
@@ -651,6 +654,11 @@ import {
   collectSalvage as collect,
   stepShipSalvageBeams,
 } from "./ship-salvage-beam";
+import {
+  collectSalvageByDrone as collectByDrone,
+  stepShipSalvageDrones,
+  visibleShipSalvageDrones as visibleSalvageDrones,
+} from "./ship-salvage-drone";
 import { ScheduleAt, Timestamp, type Infer } from "spacetimedb";
 import {
   schema,
@@ -996,6 +1004,7 @@ const db = schema(
     shipPieceShed,
     scrapPending,
     shipSalvageBeam,
+    shipSalvageDrone,
     stationConveyorLane,
     stationConveyorReceipt,
     stationConveyorBinding,
@@ -1126,6 +1135,7 @@ const db = schema(
     shipBuildPolicy,
     shipBuildQueue,
     shipBuildWake,
+    shipExterior,
     substanceState: contrabandTables.substanceState,
     scanPass: contrabandTables.scanPass,
     lawRecord: contrabandTables.lawRecord,
@@ -1879,8 +1889,10 @@ function walkFor(
   command: WalkCommand,
   micros: bigint,
   poweredAt = ctx.timestamp,
+  stationSweeps?: Map<string, Map<string, readonly [number, number]>>,
 ) {
   const before = ctx.db.character.id.find(characterId);
+  const beforeVisit = ctx.db.stationVisit.characterId.find(characterId);
   const paid = crewStanceRules.walkInStance(
     ctx.db,
     characterId,
@@ -1893,8 +1905,35 @@ function walkFor(
   if (
     after &&
     (after.localX !== before?.localX || after.localY !== before.localY)
-  )
+  ) {
     syncSight(ctx.db, after);
+    const afterVisit = ctx.db.stationVisit.characterId.find(characterId);
+    if (
+      before &&
+      beforeVisit &&
+      afterVisit &&
+      afterVisit.stationId === beforeVisit.stationId &&
+      afterVisit.deck === beforeVisit.deck &&
+      after.shipId === afterVisit.stationId
+    ) {
+      const from: readonly [number, number] = [before.localX, before.localY];
+      if (stationSweeps) {
+        let map = stationSweeps.get(afterVisit.stationId);
+        if (!map) {
+          map = new Map();
+          stationSweeps.set(afterVisit.stationId, map);
+        }
+        map.set(characterId, from);
+      } else {
+        stationWays.stepStationWaysFor(
+          ctx,
+          afterVisit.stationId,
+          undefined,
+          new Map([[characterId, from]]),
+        );
+      }
+    }
+  }
 }
 function walkSteps(
   ctx: WorldContext,
@@ -2246,6 +2285,10 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stationDefence.stepStationDefence(ctx);
     stepStationGuns(ctx);
     const connected: { id: string }[] = [];
+    const stationSweeps = new Map<
+      string,
+      Map<string, readonly [number, number]>
+    >();
     for (const actor of ctx.db.character.iter()) {
       // Every write already did this; it also covers a row an operator changed with SQL.
       if (actor.connected) {
@@ -2288,8 +2331,10 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         if (actor.sprinting) saveCharacter(ctx, { ...actor, sprinting: false });
         continue;
       }
-      walkFor(ctx, actor.id, held, pay.walk);
+      walkFor(ctx, actor.id, held, pay.walk, ctx.timestamp, stationSweeps);
     }
+    for (const [stationId, sweptFrom] of stationSweeps)
+      stationWays.stepStationWaysFor(ctx, stationId, undefined, sweptFrom);
     if (!asleep && lifecycle.authorityTick(ctx) % 20n === 0n) {
       stationJobs.stepStationJobs(ctx);
       quests.stepQuestVisits(ctx);
@@ -2297,6 +2342,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     tractorBeam.stepTractorBeams(ctx);
     dropScrap(ctx);
     stepShipSalvageBeams(ctx);
+    stepShipSalvageDrones(ctx);
     salvage.expireSalvageContainers(ctx);
     // A position that an operator changed with SQL shows within a second.
     const second = (micros = 0n) => micros / 1_000_000n;
@@ -4518,6 +4564,15 @@ export const collectSalvage = db.reducer(
   { shipId: t.string(), salvageId: t.string() },
   auth.gameAction(alive(collect), true),
 );
+export const visibleShipSalvageDrones = db.view(
+  { name: "visible_ship_salvage_drones", public: true },
+  t.array(visibleShipSalvageDroneProjection),
+  auth.gameView(visibleSalvageDrones),
+);
+export const collectSalvageByDrone = db.reducer(
+  { shipId: t.string(), salvageId: t.string() },
+  auth.gameAction(alive(collectByDrone), true),
+);
 
 // Plan stations (#490).
 export const visibleStations = db.view(
@@ -4973,6 +5028,14 @@ export const changeShip = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(shipBuilding.changeShip), true),
+);
+export const upgradeChangedShip = db.reducer(
+  {
+    shipId: t.string(),
+    expectedInstanceRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(shipBuilding.upgradeChangedShip), true),
 );
 /** Additive (#986): operator switch between instant-for-credits and drone build queue. */
 export const operatorSetShipBuildMode = db.reducer(

@@ -29,7 +29,8 @@ const forgotten = (lastStep: bigint, received: bigint) =>
   lastStep - received > WALK_ARREARS_MICROS;
 
 /** What the scheduled step pays the stored command. A command that is no longer `fresh`
- * moves nothing: its time is only owed, until the client shows that the key was still held. */
+ * moves nothing. Unpaid time is saved only when the server itself ran late while the
+ * command was still fresh, never for silence from the client (#477). */
 export function stepWalk(
   lastStep: bigint | undefined,
   received: bigint,
@@ -42,7 +43,10 @@ export function stepWalk(
   if (forgotten(lastStep, received)) return { walk: 0n, owed: 0n };
   const interval = max(0n, now - unpaidFrom(lastStep, received));
   const walk = fresh ? min(interval, WALK_CATCH_UP_MICROS) : 0n;
-  return { walk, owed: min(owed + interval, WALK_ARREARS_MICROS) - walk };
+  const serverLate = now - lastStep > WALK_STEP_MICROS;
+  const wasFresh = lastStep - received < WALK_FRESH_MICROS;
+  const unpaid = fresh || (serverLate && wasFresh) ? interval : 0n;
+  return { walk, owed: min(owed + unpaid, WALK_ARREARS_MICROS) - walk };
 }
 
 /** What the outgoing command walks when its replacement arrives. The replacement, or a

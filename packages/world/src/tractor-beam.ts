@@ -799,6 +799,12 @@ export function engageTractorBeam(ctx: Context, args: EngageTractorBeamArgs) {
     if (held.active && held.characterId !== actor.id)
       fail("Target is already held by another tractor beam");
   }
+  if (
+    args.targetKind === "salvage_container" &&
+    (ctx.db.shipSalvageBeam?.salvageId.find(args.targetId) ||
+      ctx.db.shipSalvageDrone?.salvageId.find(args.targetId))
+  )
+    fail("Target is already being collected");
 
   if (!hasSuitPower(actorSuitRow(ctx, actor.id)))
     fail("Insufficient power to engage tractor beam");

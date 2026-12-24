@@ -29,6 +29,17 @@ export const shipBuild = table(
   },
 );
 
+/** Exterior-only appearance of a player-modified ship (#1064). Private base table; read by
+ * `publishedShipExterior` so views stay O(1) and never parse `documentJson` or leak interiors. */
+export const shipExterior = table(
+  { name: "ship_exterior", public: false },
+  {
+    shipId: t.string().primaryKey(),
+    publishedExteriorAssetId: t.string(),
+    appearanceRevision: t.u64(),
+  },
+);
+
 /** Server switch (#986): "instant" (first version, instant for credits) or "queue" (drones over time). */
 export const shipBuildPolicy = table(
   { name: "ship_build_policy", public: false },

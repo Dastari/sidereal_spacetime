@@ -411,13 +411,15 @@ export const shipSeatPose = (row: { placementId: string; assetId: string }) =>
   bedOf(row.placementId) === row.placementId
     ? "lie"
     : "sit";
-/** Only the exact own bed collider is exempt for seat transitions. Other geometry stays solid. */
+/** Only the exact own bed/sofa collider parts are exempt for seat transitions. Other geometry stays solid. */
 export function prefabBedTransitionFrame(
   frame: DeckCollisionFrame,
   obstacleId: string,
 ): DeckCollisionFrame {
-  const own = frame.obstacles.filter((o) => o.id === obstacleId);
-  if (own.length !== 1) throw Error("Exact current bed collider required");
+  const matches = (id: string) =>
+    id === obstacleId || id.startsWith(`${obstacleId}:`);
+  const own = frame.obstacles.filter((o) => matches(o.id));
+  if (own.length === 0) throw Error("Exact current bed collider required");
   const segments = new Set(
     own.flatMap((o) =>
       o.vertices.map((_, i) => `obstacle:${JSON.stringify([o.id, i])}`),
@@ -425,7 +427,7 @@ export function prefabBedTransitionFrame(
   );
   return {
     ...frame,
-    obstacles: frame.obstacles.filter((o) => o.id !== obstacleId),
+    obstacles: frame.obstacles.filter((o) => !matches(o.id)),
     segments: frame.segments.filter((s) => !segments.has(s.id)),
   };
 }

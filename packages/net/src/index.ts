@@ -186,6 +186,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownShipInventoryGrants: "inventory",
     visibleSalvageContainers: "inventory",
     visibleSalvageItems: "inventory",
+    visibleShipSalvageDrones: "inventory",
     ownTractorBeamLinks: "eva",
     visibleTractorBeamLinks: "eva",
     publishedItemDefinitions: "inventory",

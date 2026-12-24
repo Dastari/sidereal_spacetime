@@ -100,6 +100,55 @@ export const shipSalvageBeam = table(
   },
 );
 
+/** Private: a ship salvage drone dispatched to collect a space pile (#1034).
+ * One row per job, no per-step writes while flying. */
+export const shipSalvageDrone = table(
+  {
+    name: "ship_salvage_drone",
+    public: false,
+    indexes: [
+      { accessor: "by_ship", algorithm: "btree", columns: ["shipId"] },
+      { accessor: "by_system", algorithm: "btree", columns: ["systemId"] },
+    ],
+  },
+  {
+    salvageId: t.string().primaryKey(),
+    shipId: t.string(),
+    mountId: t.string(),
+    slot: t.u32(),
+    characterId: t.string(),
+    systemId: t.string(),
+    fromX: t.f64(),
+    fromY: t.f64(),
+    targetX: t.f64(),
+    targetY: t.f64(),
+    startMicros: t.u64(),
+    arriveMicros: t.u64(),
+    departMicros: t.u64(),
+    returnMicros: t.u64(),
+    loadItems: t.u32(),
+  },
+);
+
+export const visibleShipSalvageDroneProjection = t.row(
+  "VisibleShipSalvageDroneStatus",
+  {
+    salvageId: t.string().primaryKey(),
+    shipId: t.string(),
+    mountId: t.string(),
+    slot: t.u32(),
+    systemId: t.string(),
+    fromX: t.f64(),
+    fromY: t.f64(),
+    targetX: t.f64(),
+    targetY: t.f64(),
+    startMicros: t.u64(),
+    arriveMicros: t.u64(),
+    departMicros: t.u64(),
+    returnMicros: t.u64(),
+  },
+);
+
 export const salvageReceipt = table(
   {
     name: "salvage_receipt",
