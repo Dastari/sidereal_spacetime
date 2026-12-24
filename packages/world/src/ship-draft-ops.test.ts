@@ -22,6 +22,9 @@ vi.mock("spacetimedb/server", () => ({
         unique() {
           return this;
         },
+        default() {
+          return this;
+        },
       }),
     },
   ),

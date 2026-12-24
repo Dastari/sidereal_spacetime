@@ -65,6 +65,7 @@ const FIELD: Record<string, string> = {
   by_grantee: "granteeOwner",
   by_ship: "shipId",
   by_character: "characterId",
+  by_container: "containerId",
   by_actor: "actorId",
 };
 
@@ -961,6 +962,20 @@ describe("room-to-room air flow (#892)", () => {
     expect(room("bridge").pressureKpa).toBe(COMPARTMENT_PRESSURE.nominalKpa);
 
     // Repair all breached hull voxels: rooms become sealed and life support restores them.
+    const bag = "kit-bag";
+    db.inventoryContainer.insert({
+      ...{
+        id: bag,
+        characterId: "char-owner",
+        parentItemId: "",
+        carried: true,
+      },
+      ...{ kind: "grid", width: 8, height: 8, revision: 0n },
+    });
+    db.inventoryItem.insert({
+      ...{ id: "kits", characterId: "char-owner", containerId: bag },
+      ...{ definitionId: "patch-kit", quantity: 99, equipmentSlot: "" },
+    });
     db.character.id.update({
       ...db.character.id.find("char-owner"),
       localX: breachX,
