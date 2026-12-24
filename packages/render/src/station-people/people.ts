@@ -87,6 +87,8 @@ export function createStationPeople() {
     body?: LivingBody;
     waking: boolean;
     unseen: number;
+    /** From the player, metres. */
+    m: number;
     speech?: { text: string; shown: number; left: number };
     silent: number;
     /** A word they could not say yet. */
@@ -146,6 +148,7 @@ export function createStationPeople() {
         }),
         waking: false,
         unseen: 0,
+        m: Infinity,
         silent: 0,
         heard: [],
       };
@@ -195,6 +198,7 @@ export function createStationPeople() {
             spot.deck === frame.deck
               ? Math.hypot(player.at[0] - spot.at[0], player.at[1] - spot.at[1])
               : Infinity;
+        one.m = m;
         one.unseen = frame.visible.has(spot.room) ? 0 : one.unseen + frame.dt;
         if (
           m < (one.body || one.waking ? SLEEP_M : WAKE_M) &&
@@ -292,6 +296,14 @@ export function createStationPeople() {
       });
       return changed;
     },
+    /** Heads of who may speak to the player now: what lies on the screen beside
+     * them leaves the face and the words free. */
+    faces: () =>
+      [...all.values()].flatMap(({ body, m, unseen }) =>
+        body && !unseen && m < HEAR_M
+          ? [{ top: body.crown(new Vector3()), chin: body.chin(new Vector3()) }]
+          : [],
+      ),
     speech: (): Speech[] =>
       [...all.values()].flatMap(({ spot, speech, body }) => {
         const still = spot.still();

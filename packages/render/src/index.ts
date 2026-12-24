@@ -1316,6 +1316,18 @@ async function buildWorld(
     () => state.crewAppearance,
   );
   const screenBounds = createScreenBounds(scene, shipRoot);
+  /** A point of the world on the canvas, in CSS pixels. */
+  const pointOnScreen = (at: Vector3) => {
+    const p = Vector3.Project(
+      at,
+      Matrix.IdentityReadOnly,
+      scene.getTransformMatrix(),
+      camera.viewport.toGlobal(canvas.clientWidth, canvas.clientHeight),
+    );
+    return p.z < 0 || p.z > 1 || !Number.isFinite(p.x + p.y)
+      ? undefined
+      : { x: p.x, y: p.y };
+  };
   const repairDrones = createRepairDroneView(scene, shipRoot);
   const arenaDrones = createArenaDrones(scene, shipRoot, () => stationVessel, {
     onMesh: (mesh) => {
@@ -3873,20 +3885,20 @@ async function buildWorld(
     speech() {
       const said = vesselPresented ? stationVessel?.speech() : undefined;
       if (!said?.length || focusedBodyId) return [];
-      const viewport = camera.viewport.toGlobal(
-        canvas.clientWidth,
-        canvas.clientHeight,
-      );
       return said.flatMap(({ at, ...words }) => {
-        const p = Vector3.Project(
-          at,
-          Matrix.IdentityReadOnly,
-          scene.getTransformMatrix(),
-          viewport,
-        );
-        return p.z < 0 || p.z > 1 || !Number.isFinite(p.x + p.y)
-          ? []
-          : [{ ...words, x: p.x, y: p.y }];
+        const p = pointOnScreen(at);
+        return p ? [{ ...words, ...p }] : [];
+      });
+    },
+    /** Heads of who may speak to the player, on the canvas in CSS pixels:
+     * above the middle, and how high. */
+    faces() {
+      const all = vesselPresented ? stationVessel?.faces() : undefined;
+      if (!all?.length || focusedBodyId) return [];
+      return all.flatMap(({ top, chin }) => {
+        const p = pointOnScreen(top),
+          low = p && pointOnScreen(chin);
+        return low ? [{ ...p, h: Math.max(0, low.y - p.y) }] : [];
       });
     },
     /** Where the player looks, for what is meant when nothing is pointed at:

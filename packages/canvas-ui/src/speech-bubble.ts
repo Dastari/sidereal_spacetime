@@ -33,6 +33,24 @@ const meet = (a: Rect, b: Rect) =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const step = (n: number) => Math.round(n / STEP) * STEP;
 
+/** A head on the canvas: above its middle, and how high it is. */
+export interface FaceOnScreen {
+  x: number;
+  y: number;
+  h: number;
+}
+/** What a tooltip leaves free beside somebody who may speak: the face, and a
+ * remark above it. */
+export const speechRoom = ({ x, y, h }: FaceOnScreen): Rect[] => [
+  { x: x - h / 2, y, w: h, h },
+  {
+    x: x - WIDEST / 2,
+    y: y - TAIL - LINE * 3 - PAD_Y * 2,
+    w: WIDEST,
+    h: TAIL + LINE * 3 + PAD_Y * 2,
+  },
+];
+
 /** The words that are out so far. */
 export function wordsOut(text: string, shown: number) {
   if (shown >= text.length) return text;

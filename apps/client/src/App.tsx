@@ -4008,6 +4008,7 @@ export default function App({
                   groundItems: () => view.current?.groundItemLabels() ?? [],
                   noticed: () => view.current?.noticed(),
                   speech: () => view.current?.speech() ?? [],
+                  faces: () => view.current?.faces() ?? [],
                   warning: () =>
                     connection.current
                       ? reactionWarning(connection.current.db)

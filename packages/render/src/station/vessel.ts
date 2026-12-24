@@ -164,6 +164,7 @@ export function createStationVessel(
     staffBody: shops.person,
     /** What people behind the counters say now. */
     speech: shops.speech,
+    faces: shops.faces,
     holdPerson: shops.hold,
     meshes: [] as AbstractMesh[],
     placements: [] as InstalledPlacement[],

@@ -993,6 +993,33 @@ test("the tooltip stands beside its object, with the default action alone until 
   expect(rows()).toEqual([]);
 });
 
+test("the tooltip keeps off the face and the words of who stands behind the counter", () => {
+  const counter = { x: 430, y: 300, w: 100, h: 40 },
+    face = { x: 480, y: 262, h: 24 };
+  const { ui, draw, actions } = hud(
+    {},
+    {
+      objectTip: () => bunk({ anchor: counter }),
+      // Nothing is free but the place above the counter, over the face.
+      faces: vi.fn(() => [face]),
+    },
+  );
+  actions.speech.mockReturnValue([
+    { id: "a", text: "Hello there.", shown: 99, x: face.x, y: face.y },
+  ]);
+  const words = vi.spyOn(ui, "text");
+  draw();
+  const { rect } = ui.hits.find((h) => h.id === "object-tip-lie")!;
+  const [, x, y] = words.mock.calls.find(([t]) => t === "Hello there.")!;
+  for (const [px, py] of [
+    [face.x, face.y + face.h / 2],
+    [x, y],
+  ])
+    expect(
+      px! > rect.x && px! < rect.x + rect.w && py! > rect.y && py! < rect.y + rect.h,
+    ).toBe(false);
+});
+
 test("what is asked for but not in the picture has no tooltip, the own seat keeps its place below", () => {
   let tip = bunk({ brief: false });
   const { ui, draw } = hud({}, { objectTip: () => tip });

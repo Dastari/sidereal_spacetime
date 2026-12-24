@@ -154,6 +154,8 @@ export function livingBody(
       to
         .copyFrom(crew.joints.get("head")!.getAbsolutePosition())
         .addInPlaceFromFloats(0, 0.62, 0),
+    chin: (to: Vector3) =>
+      to.copyFrom(crew.joints.get("head")!.getAbsolutePosition()),
     step(dt: number, act: Readonly<Act>, post: Post) {
       const { root } = crew;
       root.position.set(-act.right, 0, act.ahead);

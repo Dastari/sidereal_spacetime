@@ -51,6 +51,8 @@ export type { NoticeMeterState } from "./notice-meter";
 import {
   drawSpeechBubble,
   speechRevision,
+  speechRoom,
+  type FaceOnScreen,
   type SpeechBubble,
 } from "./speech-bubble";
 export type { SpeechBubble } from "./speech-bubble";
@@ -440,6 +442,8 @@ export type GameUIActions = FireActions &
     noticed?: () => NoticeMeterState | undefined;
     /** What people near by say now, above their heads. */
     speech?: () => readonly SpeechBubble[];
+    /** Heads of who may speak: the tooltip beside an object keeps off them. */
+    faces?: () => readonly FaceOnScreen[];
     /** Their short remarks, on or off. */
     chatter?: (on: boolean) => void;
     /** What somebody shouts at the player, with the time they give; read each frame. */
@@ -1804,6 +1808,7 @@ export function createGameUI(
         );
       }
       const tip = tipNow();
+      const details = objectDetails?.bounds();
       let tipAt: Rect | undefined;
       let vault = interaction;
       if (tip) {
@@ -1814,14 +1819,16 @@ export function createGameUI(
                   row.allowed ? { ...row, label: "Exit" } : row,
                 )
               : tip.rows,
-          size = actionTipSize(ui, { ...tip, rows }),
-          details = objectDetails?.bounds();
+          size = actionTipSize(ui, { ...tip, rows });
         const at = drawActionTip(ui, "object-tip", {
           ...tip,
           rows,
           anchor: tip.anchor && onUi(tip.anchor),
           avoid: [
             ...(tip.avoid ?? []).map(onUi),
+            ...(actions.faces?.() ?? []).flatMap(({ x, y, h }) =>
+              speechRoom({ x: x / ui.scale, y: y / ui.scale, h: h / ui.scale }),
+            ),
             status,
             bar,
             ...(showCombat ? [weapon] : []),
@@ -1873,6 +1880,7 @@ export function createGameUI(
           avoid: [
             ...(tipAt ? [tipAt] : []),
             ...(vaulting ? [vault] : []),
+            ...(details ? [details] : []),
           ],
         });
     }

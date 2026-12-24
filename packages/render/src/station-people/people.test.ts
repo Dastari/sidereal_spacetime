@@ -51,6 +51,7 @@ function street(many: number, manner: NpcProfile["manner"] = "cheerful") {
               },
             },
             crown: (to: Vector3) => to.set(i * 4, 1.7, 0),
+            chin: (to: Vector3) => to.set(i * 4, 1.2, 0),
             step: vi.fn(),
             dispose: () => awake.delete(npc.id),
           } as unknown as LivingBody;

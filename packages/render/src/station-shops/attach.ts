@@ -186,6 +186,7 @@ export function attachStationShops(scene: Scene, view: StationView) {
       return changed;
     },
     speech: people.speech,
+    faces: people.faces,
     hold: people.hold,
     /** After the view's own `update`: where the player stands now. */
     look(deck: number, player: StationPoint) {
