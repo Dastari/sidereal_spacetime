@@ -99,6 +99,7 @@ export const GAME_VIEW_KEYS = [
   "ownAfterburner",
   "ownShipPower",
   "ownShipCargoContainers",
+  "ownShipInventoryGrants",
   "ownShipAtmosphere",
   "visibleGroundItems",
   "visibleSalvageContainers",
