@@ -1,6 +1,6 @@
 import type { InferSchema, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
-import { SHARED_SYSTEM_SEED } from "@sidereal/content/shared-system";
+import { SERVICE_DEPOTS } from "@sidereal/content/star-systems";
 import { shipMotionOf } from "./ship-motion";
 type Reader = Pick<ViewCtx<InferSchema<typeof world>>, "db">;
 export function serviceStation(db: Reader["db"], shipId: string) {
@@ -23,14 +23,10 @@ export function serviceStation(db: Reader["db"], shipId: string) {
   }
   if (best)
     return { shipId, stationId: best.stationId, stationName: best.stationName };
-  // Public orbital service beacon at the shared berths. It has no walkable interior.
+  const depot = SERVICE_DEPOTS[motion.systemId];
   if (
-    motion.systemId === SHARED_SYSTEM_SEED.systemId &&
-    Math.hypot(motion.x, motion.y) <= 150
+    depot &&
+    Math.hypot(motion.x - depot.x, motion.y - depot.y) <= depot.radiusM
   )
-    return {
-      shipId,
-      stationId: "service:shared-berths",
-      stationName: "Berth depot",
-    };
+    return { shipId, stationId: depot.id, stationName: depot.name };
 }

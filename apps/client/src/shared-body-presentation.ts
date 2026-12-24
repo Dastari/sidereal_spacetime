@@ -1,14 +1,12 @@
 import type { SharedWorldStore } from "@sidereal/net";
 import {
   SHARED_SYSTEM_SEED,
-  SOLAR_SYSTEM,
   scenicBody,
 } from "@sidereal/content/shared-system";
-const displayNames = new Map(
-  SOLAR_SYSTEM.bodies.map((body) => [body.id, body.name]),
-);
+import { NAMED_BODIES } from "@sidereal/content/star-systems";
+const displayNames = new Map(NAMED_BODIES.map((body) => [body.id, body.name]));
 const names = new Map<string, string>(
-  SHARED_SYSTEM_SEED.bodies.map((body) => [body.id, body.key]),
+  [...SHARED_SYSTEM_SEED.bodies, ...NAMED_BODIES].map((b) => [b.id, b.key]),
 );
 /** The seed supplies display keys only. Scenic skins and depth are display-only. Motion comes from the
  * authorized projection and accepted/interpolated motion, never seed positions. */
