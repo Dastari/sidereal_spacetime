@@ -1633,4 +1633,14 @@ it("tows a stranded ship home with its crew, and waits while somebody is outside
   expect(db.input.characterId.find("char-pilot").throttle).toBe(0);
   expect(db.shipTow.rows).toEqual([]);
   expect(() => call()).toThrow("another star system");
+
+  // A stale tow row for a deleted ship must clear itself without throwing inside the world step.
+  db.shipTow.insert({ shipId: "ship-deleted", endsMicros: 0n });
+  db.shipWorldMotion.insert({
+    ...db.shipWorldMotion.shipId.find("ship-1"),
+    shipId: "ship-deleted",
+    systemId: "sys-alpha",
+  });
+  stepShipTows(f.ctxFor(f.operatorId));
+  expect(db.shipTow.shipId.find("ship-deleted")).toBeUndefined();
 });

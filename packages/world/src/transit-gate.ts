@@ -687,6 +687,7 @@ export function relocateShip(
   at: { x: number; y: number; heading: number },
   speedMps: number,
 ): string[] {
+  ctx.db.shipTow?.shipId.delete(shipId);
   const motion = shipMotionOf(ctx.db, shipId);
   if (motion) {
     const { x: destX, y: destY, heading: destHeading } = at;
