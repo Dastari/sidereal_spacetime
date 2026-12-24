@@ -24,9 +24,16 @@ function slots(theme: Pick<ShipTheme, "id">): Record<string, RGB> {
     dark: DARK,
   };
   switch (theme.id) {
-    // Yellow is for cushions and marks, not for whole kitchens.
+    // Doors, chairs and beds in the yellow of the hull: its second colour is black or grey, and rooms
+    // full of it look washed out. The bodies stay grey, so a kitchen is not one yellow block.
     case "industrial":
-      return { ...common, accent: rooms.accent };
+      return {
+        ...common,
+        secondary: times(hull.primary, 0.75),
+        accent: rooms.accent,
+      };
+    case "riftjack":
+      return { ...common, secondary: times(hull.trim, 0.62) };
     // Walls and furniture would both be navy.
     case "security":
       return {
