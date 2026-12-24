@@ -9,6 +9,7 @@ import {
   type StationDockingState,
 } from "./station-docking";
 import { createRepairDroneView } from "./repair-drone-view";
+import { createShipJumpDrive, type JumpDriveState } from "./jump-drive";
 import {
   fireEnvelopes,
   lockRefusal,
@@ -561,6 +562,8 @@ export interface WorldOptions {
           gates: readonly JumpGateState[];
           jump?: import("./environment/jump-look").JumpMoment;
           driveTank?: "medium" | "large";
+          /** What that drive does now. */
+          drive?: JumpDriveState;
         }
       | undefined;
     /** Other players' ships from the accepted `visible_ship_*` views (exterior only). */
@@ -1504,6 +1507,7 @@ async function buildWorld(
       : { x: p.x, y: p.y };
   };
   const repairDrones = createRepairDroneView(scene, shipRoot);
+  const jumpDrive = createShipJumpDrive(scene, shipRoot);
   const arenaDrones = createArenaDrones(scene, shipRoot, () => stationVessel, {
     onMesh: (mesh) => {
       if (mesh.metadata?.signalLamps) glowLamps(mesh);
@@ -3018,6 +3022,21 @@ async function buildWorld(
       flightActiveSet.invalidate();
     }
     inTheLight = shipsInTheLight(gatesNow?.gates ?? []);
+    if (
+      jumpDrive.update(
+        gatesNow?.drive,
+        state.interior && vesselPresented ? prefabBinding : undefined,
+        frameStarted / 1000,
+        dt,
+        !!state.reducedMotion,
+        // Players on weak machines turn the smoothing off; they keep the ball and lose the bending.
+        antialiasing.snapshot().effective.mode !== "off",
+        eva ? undefined : avatar.getAbsolutePosition(),
+      )
+    ) {
+      fastSnapshot?.invalidate();
+      flightActiveSet.invalidate();
+    }
     remoteShips?.update(
       {
         x: displayed.x,
@@ -4581,6 +4600,7 @@ async function buildWorld(
       updateConstructionView = undefined;
       scene.onAfterAnimationsObservable.remove(combatObserver);
       repairDrones.dispose();
+      jumpDrive.dispose();
       arenaDrones.dispose();
       factoryScene.dispose();
       groundItems.dispose();
