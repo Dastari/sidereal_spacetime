@@ -194,6 +194,8 @@ export const KESTREL_PLAN: ShipPrefabDocumentV1 = prefab({
       outer: "lock-outer",
       normal: "starboard",
       hullButton: [16.5, -6],
+      // On the front wall: the suit lockers stand beside the hull wall.
+      lockButton: [20, -4.5, "aft"],
       hallButton: [16.5, -1],
       hallNormal: "port",
     },

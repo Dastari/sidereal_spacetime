@@ -357,6 +357,24 @@ it("nobody who presses a lock button stands in a door", () => {
   );
 });
 
+it("nothing stands in front of a lock button", () =>
+  every(
+    PLANS.map((ship) => [ship.id, ship] as const),
+    (_, ship) => {
+      const frame = prefabWalkFrame(ship, catalog);
+      const blocked = shipLogicModel(ship, catalog)!.panels.filter(
+        ({ side, front }) =>
+          side === "interior" &&
+          !canOccupyDeck(
+            frame,
+            { shipId: frame.shipId, deckId: frame.deckId, position: front },
+            0.3,
+          ),
+      );
+      expect(blocked.map(({ deviceId }) => deviceId)).toEqual([]);
+    },
+  ));
+
 it("the shuttle has a lock button within reach in each of its three rooms", () => {
   const model = shipLogicModel(SHUTTLE_PLAN, catalog)!;
   const at = prefabToShipMetres(SHUTTLE_PLAN);
