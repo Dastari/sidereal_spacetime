@@ -52,6 +52,7 @@ import BoardTetheredRescueReducer from "./board_tethered_rescue_reducer";
 import BuildFactoryLineReducer from "./build_factory_line_reducer";
 import BuyContrabandReducer from "./buy_contraband_reducer";
 import BuyShopItemReducer from "./buy_shop_item_reducer";
+import CallStationDeliveryReducer from "./call_station_delivery_reducer";
 import CallStationLiftReducer from "./call_station_lift_reducer";
 import CancelConstructionTraversalReducer from "./cancel_construction_traversal_reducer";
 import CancelDockedBoardingRequestReducer from "./cancel_docked_boarding_request_reducer";
@@ -1751,6 +1752,7 @@ const reducersSchema = __reducers(
   __reducerSchema("build_factory_line", BuildFactoryLineReducer),
   __reducerSchema("buy_contraband", BuyContrabandReducer),
   __reducerSchema("buy_shop_item", BuyShopItemReducer),
+  __reducerSchema("call_station_delivery", CallStationDeliveryReducer),
   __reducerSchema("call_station_lift", CallStationLiftReducer),
   __reducerSchema("cancel_construction_traversal", CancelConstructionTraversalReducer),
   __reducerSchema("cancel_docked_boarding_request", CancelDockedBoardingRequestReducer),

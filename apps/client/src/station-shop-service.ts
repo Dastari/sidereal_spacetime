@@ -34,7 +34,8 @@ import {
   resolveCrewAppearance,
 } from "@sidereal/render/crew/appearance";
 import { levelProgress } from "@sidereal/sim/progression";
-import { shelfNow, shopTakesBack } from "@sidereal/sim/station-shops";
+import { shelfNow } from "@sidereal/sim/station-economy";
+import { shopTakesBack } from "@sidereal/sim/station-shops";
 import {
   stationPowerAnswers,
   type StationSectionState,
@@ -62,16 +63,16 @@ export function shopsInReach(connection: DbConnection | null) {
   });
 }
 
-/** What is left of each offer now. No row of the server: a full shelf. */
-function shelvesOf(connection: DbConnection, shopId: string, now: number) {
+/** What is left of each offer now. Until the server's rows are here: a full shelf. */
+function shelvesOf(connection: DbConnection, shop: StationShop, now: number) {
   const rows = new Map(
     [...connection.db.visibleShopShelves.iter()]
-      .filter((r) => r.shopId === shopId)
+      .filter((r) => r.shopId === shop.id)
       .map((r) => [wareKey(r), r]),
   );
   const micros = BigInt(Math.floor(now * 1000));
   return (offer: ShopOffer) =>
-    shelfNow(rows.get(wareKey(offer)), offer, micros).quantity;
+    shelfNow(rows.get(wareKey(offer)), { shop, offer }, micros).quantity;
 }
 
 /** Why the server serves nobody at this shop now. */
@@ -135,7 +136,7 @@ export function shopThings(
       of = {
         shut: row && shutText(connection, row, shop),
         offers: shopOffers(shop),
-        left: shelvesOf(connection, shop.id, now),
+        left: shelvesOf(connection, shop, now),
         earned: purse(connection, shopCurrency(shop))?.earned ?? 0,
       };
       known.set(shop.id, of);
@@ -173,27 +174,28 @@ export function shopThings(
   };
 }
 
-/** What is left on the shelves that are not full, for the goods on show: every
- * quality of a model together. */
-export const shopStock = (connection: DbConnection, now = Date.now()) =>
-  [...connection.db.visibleShopShelves.iter()].flatMap(
-    ({ shopId, definitionId }) => {
-      const shop = stationShop(shopId);
-      const offers = shop
-        ? shopOffers(shop).filter((o) => o.definitionId === definitionId)
-        : [];
-      const left = shelvesOf(connection, shopId, now);
-      return offers.length
-        ? [
-            {
-              shopId,
-              definitionId,
-              left: offers.reduce((sum, o) => sum + left(o), 0),
-            },
-          ]
-        : [];
-    },
+/** What is left on the shelves, for the goods on show: every quality of a model together. */
+export function shopStock(connection: DbConnection, now = Date.now()) {
+  const shops = new Set(
+    [...connection.db.visibleShopShelves.iter()].map((r) => r.shopId),
   );
+  return [...shops].flatMap((shopId) => {
+    const shop = stationShop(shopId);
+    if (!shop) return [];
+    const left = shelvesOf(connection, shop, now);
+    const models = new Map<string, number>();
+    for (const offer of shopOffers(shop))
+      models.set(
+        offer.definitionId,
+        (models.get(offer.definitionId) ?? 0) + left(offer),
+      );
+    return [...models].map(([definitionId, units]) => ({
+      shopId,
+      definitionId,
+      left: units,
+    }));
+  });
+}
 
 const reason = (e: unknown) => {
   const text = (e instanceof Error ? e.message : String(e)).trim();
@@ -377,7 +379,7 @@ export function openStationShopService(
   function read(): ShopView {
     const { db } = connection;
     const { row, ...front } = frontOf(connection, shop!, host);
-    const left = shelvesOf(connection, shopId, (host.now ?? Date.now)());
+    const left = shelvesOf(connection, shop!, (host.now ?? Date.now)());
     const progress = [...db.ownProgress.iter()][0];
     const hosted = [...db.visibleStations.iter()].find(
         (s) => s.stationId === row?.stationId,

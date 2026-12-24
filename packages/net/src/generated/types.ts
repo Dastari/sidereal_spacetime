@@ -5129,6 +5129,16 @@ export const StationCrate = __t.object("StationCrate", {
 });
 export type StationCrate = __Infer<typeof StationCrate>;
 
+export const StationDelivery = __t.object("StationDelivery", {
+  id: __t.string(),
+  stationId: __t.string(),
+  route: __t.string(),
+  arrivesMicros: __t.i64(),
+  loaded: __t.bool(),
+  goods: __t.string(),
+});
+export type StationDelivery = __Infer<typeof StationDelivery>;
+
 export const StationDoorInView = __t.object("StationDoorInView", {
   id: __t.string(),
   stationId: __t.string(),
@@ -5192,6 +5202,14 @@ export const StationDrone = __t.object("StationDrone", {
   hitSequence: __t.u32(),
 });
 export type StationDrone = __Infer<typeof StationDrone>;
+
+export const StationEconomy = __t.object("StationEconomy", {
+  stationId: __t.string(),
+  purse: __t.u64(),
+  purseMicros: __t.i64(),
+  movements: __t.u64(),
+});
+export type StationEconomy = __Infer<typeof StationEconomy>;
 
 export const StationFreight = __t.object("StationFreight", {
   id: __t.string(),
@@ -5524,6 +5542,19 @@ export const StationShopStock = __t.object("StationShopStock", {
   sinceMicros: __t.i64(),
 });
 export type StationShopStock = __Infer<typeof StationShopStock>;
+
+export const StationStockChange = __t.object("StationStockChange", {
+  id: __t.string(),
+  stationId: __t.string(),
+  kind: __t.string(),
+  actorId: __t.string(),
+  ref: __t.string(),
+  goods: __t.string(),
+  purseDelta: __t.i64(),
+  purse: __t.u64(),
+  createdMicros: __t.i64(),
+});
+export type StationStockChange = __Infer<typeof StationStockChange>;
 
 export const StationTester = __t.object("StationTester", {
   owner: __t.identity(),

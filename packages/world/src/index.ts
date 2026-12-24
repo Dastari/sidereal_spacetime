@@ -535,6 +535,12 @@ import {
 } from "./station-hosting-tables";
 import * as stationHosting from "./station-hosting";
 import * as stationShops from "./station-shops";
+import { stepStationEconomy } from "./station-economy";
+import {
+  stationDelivery,
+  stationEconomy,
+  stationStockChange,
+} from "./station-economy-tables";
 import * as contraband from "./contraband";
 import * as contrabandTables from "./contraband-tables";
 import * as contrabandTrade from "./contraband-trade";
@@ -1066,6 +1072,9 @@ const db = schema(
     medkitWait,
     stationShopStock,
     stationShopState,
+    stationEconomy,
+    stationDelivery,
+    stationStockChange,
     stationFreight,
     substanceState: contrabandTables.substanceState,
     scanPass: contrabandTables.scanPass,
@@ -2007,6 +2016,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     );
     runningDark.stepRunningDark(ctx, shipDocked);
     shipPower.stepShipPower(ctx);
+    stepStationEconomy(ctx, previous?.last);
     // The canonical contact island advances once for all admitted ships/bodies,
     // never inside the legacy per-owner loop below.
     const physics = stepSharedWorld(ctx, undefined, {
@@ -4922,6 +4932,10 @@ export const operatorGrantCurrency = db.reducer(
 export const setStationShopOpen = db.reducer(
   { stationId: t.string(), shopId: t.string(), open: t.bool() },
   stationShops.setStationShopOpen,
+);
+export const callStationDelivery = db.reducer(
+  { stationId: t.string(), route: t.string() },
+  stationShops.callStationDelivery,
 );
 
 export const visibleTransitGates = db.view(

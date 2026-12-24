@@ -277,8 +277,14 @@ const FULL_STOCK: Readonly<Record<ShopGoods, number>> = {
   shield: 2,
   plate: 8,
 };
-/** New goods arrive in batches: a quarter of a full shelf every ten minutes. */
-export const SHOP_RESTOCK_MS = 600_000;
+/** Rounds go by the hundred, a missile or a torpedo is one heavy piece. */
+const FULL_STOCK_OF: Readonly<Record<string, number>> = {
+  "ship-ammo-pd-20mm": 400,
+  "ship-ammo-ac-30mm": 400,
+  "ship-ammo-flak-40mm": 200,
+  "ship-ammo-missile-std": 16,
+  "ship-ammo-torpedo-hvy": 2,
+};
 export const SHOP_BUY_LIMIT = 20;
 /** Share of the base price a shop pays for used goods. */
 export const SHOP_SELL_SHARE = 0.4;
@@ -294,9 +300,8 @@ export interface ShopOffer {
   price: number;
   /** Chits earned in all before this is for sale. */
   opensAt?: number;
-  /** Units on a full shelf, and in one delivery. */
+  /** Units on a full shelf. */
   full: number;
-  batch: number;
   level?: number;
   /** Too heavy to carry: it waits at the Freight exchange after buying. */
   freight?: true;
@@ -725,7 +730,8 @@ export function buildShopOffers(
         })
         .map((quality) => {
           const full = Math.ceil(
-            FULL_STOCK[goods] / (quality === "common" ? 1 : 2),
+            (FULL_STOCK_OF[d.id] ?? FULL_STOCK[goods]) /
+              (quality === "common" ? 1 : 2),
           );
           return {
             definitionId: d.id,
@@ -739,7 +745,6 @@ export function buildShopOffers(
               ),
             ...(rule.opensAt ? { opensAt: rule.opensAt } : {}),
             full,
-            batch: Math.ceil(full / 4),
             ...(level === undefined ? {} : { level }),
             ...(d.massKg > SHOP_CARRY_MAX_KG ? { freight: true as const } : {}),
           };

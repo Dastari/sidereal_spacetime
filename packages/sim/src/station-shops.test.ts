@@ -3,7 +3,6 @@ import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import { ITEM_QUALITIES, type ItemQuality } from "@sidereal/content/item-rolls";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import {
-  SHOP_RESTOCK_MS,
   shopOffers,
   STATION_SHOPS,
   stationShop,
@@ -14,7 +13,6 @@ import {
   canReachShop,
   quotePurchase,
   resalePrice,
-  shelfNow,
   shopTakesBack,
 } from "./station-shops";
 
@@ -31,7 +29,6 @@ const KEYSTONE = { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH };
 
 const shop = stationShop("weapons")!;
 const def = (id: string) => INVENTORY_DEFINITIONS.find((d) => d.id === id)!;
-const period = BigInt(SHOP_RESTOCK_MS) * 1000n;
 const quote = (over: Partial<Parameters<typeof quotePurchase>[0]> = {}) =>
   quotePurchase({
     shop,
@@ -46,20 +43,6 @@ const quote = (over: Partial<Parameters<typeof quotePurchase>[0]> = {}) =>
   });
 
 describe("shop rules", () => {
-  it("refills in batches, never past a full shelf, and keeps part of a period", () => {
-    const offer = { full: 10, batch: 3 };
-    expect(shelfNow(undefined, offer, 5n).quantity).toBe(10);
-    const row = { quantity: 2, sinceMicros: 0n };
-    expect(shelfNow(row, offer, period - 1n)).toEqual(row);
-    expect(shelfNow(row, offer, period * 2n + 7n)).toEqual({
-      quantity: 8,
-      sinceMicros: period * 2n,
-    });
-    expect(shelfNow(row, offer, period * 99n).quantity).toBe(10);
-    expect(shelfNow({ quantity: 2, sinceMicros: 9n }, offer, 0n).quantity).toBe(
-      2,
-    );
-  });
   it("prices on the server's list and refuses everything else", () => {
     expect(quote()).toMatchObject({ ok: true, total: 720n });
     const reason = (over: Parameters<typeof quote>[0]) => {

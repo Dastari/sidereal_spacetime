@@ -20,12 +20,12 @@ import {
 } from "@sidereal/content/inventory";
 import {
   FREIGHT_SHOP_ID,
-  shelfMovedFrom,
   shopCurrency,
   type ShopOffer,
   shopOffers,
   STATION_SHOPS,
   type StationShop,
+  wareKey,
 } from "@sidereal/content/station-shops";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
 import {
@@ -37,13 +37,13 @@ import {
   canReachShop,
   quotePurchase,
   resalePrice,
-  shelfNow,
   SHOP_ITEM_SOURCE,
   SHOP_REFUSAL_TEXT,
   shopRefusalText,
   shopTakesBack,
   TEST_ALLOWANCE_CREDITS,
 } from "@sidereal/sim/station-shops";
+import { shelfNow, takesMore } from "@sidereal/sim/station-economy";
 import { CREDITS } from "@sidereal/content/currencies";
 import { activeCharacterFor } from "./active-character";
 import { factionDeals } from "./faction-relations";
@@ -61,6 +61,14 @@ import { isShipOperator } from "./ship-operator";
 import { deliverFreight, loadFreight } from "./station-freight";
 import { requireNoCase } from "./law-case";
 import { spendItemUnit } from "./medkit-use";
+import {
+  callDelivery,
+  moveStock,
+  setUpShelves,
+  shelfRow,
+  shopKeyOf,
+  shopPurse,
+} from "./station-economy";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import { reachNow } from "./seat-reach";
 import { stationPower } from "./station-power";
@@ -80,12 +88,6 @@ type Mutation = { expectedRevision: bigint; operationId: string };
 function fail(message: string): never {
   throw new SenderError(message);
 }
-const shopKeyOf = (stationId: string, shopId: string) =>
-  JSON.stringify([stationId, shopId]);
-/** What a shop sells: a model in one quality. */
-type Ware = { definitionId: string; quality: string };
-const stockIdOf = (stationId: string, shopId: string, ware: Ware) =>
-  JSON.stringify([stationId, shopId, ware.definitionId, ware.quality]);
 
 function reachableShops(
   place: ShopPlace,
@@ -138,52 +140,10 @@ export function requireOpen(ctx: Context, place: ShopPlace, shop: StationShop) {
   if (shut) fail(SHOP_REFUSAL_TEXT[shut]);
 }
 
-/** The row of a shelf: the shop's own or, for goods that came from another shop
- * and were not touched since, the one of that shop. */
-function shelfRow(
-  ctx: ReadContext,
-  stationId: string,
-  shopId: string,
-  ware: Ware,
-) {
-  const own = ctx.db.stationShopStock.id.find(
-      stockIdOf(stationId, shopId, ware),
-    ),
-    before = shelfMovedFrom(shopId, ware.definitionId);
-  if (own || !before) return own ?? undefined;
-  return (
-    ctx.db.stationShopStock.id.find(stockIdOf(stationId, before, ware)) ??
-    undefined
-  );
-}
-function putShelf(
-  ctx: Context,
-  stationId: string,
-  shopId: string,
-  { definitionId, quality }: Ware,
-  shelf: { quantity: number; sinceMicros: bigint },
-  full: number,
-) {
-  const id = stockIdOf(stationId, shopId, { definitionId, quality });
-  const old = ctx.db.stationShopStock.id.find(id);
-  const before = shelfMovedFrom(shopId, definitionId);
-  if (before)
-    ctx.db.stationShopStock.id.delete(
-      stockIdOf(stationId, before, { definitionId, quality }),
-    );
-  if (shelf.quantity >= full) {
-    if (old) ctx.db.stationShopStock.id.delete(id);
-    return;
-  }
-  const row = {
-    id,
-    shopKey: shopKeyOf(stationId, shopId),
-    definitionId,
-    quality,
-    ...shelf,
-  };
-  if (old) ctx.db.stationShopStock.id.update(row);
-  else ctx.db.stationShopStock.insert(row);
+/** The world step sets the shelves up; this is for an order that comes before it. */
+function requireShelves(ctx: Context, { stationId, plan }: ShopPlace) {
+  if (!ctx.db.stationEconomy.stationId.find(stationId))
+    setUpShelves(ctx, stationId, plan.id);
 }
 
 /** Put bought units into the bag, then the pockets: first onto matching stacks,
@@ -431,6 +391,7 @@ export function buyShopItem(
     requireOpen(ctx, place, shop);
     if (shop.faction && !factionDeals(ctx, a.actor.id, shop.faction))
       fail(SHOP_REFUSAL_TEXT["at-war"]);
+    requireShelves(ctx, place);
     const now = ctx.timestamp.microsSinceUnixEpoch;
     const currency = shopCurrency(shop);
     const { balance, earned } = moneyOf(ctx.db, a.actor.id, currency);
@@ -474,14 +435,21 @@ export function buyShopItem(
       operationId,
       ref: itemId,
     });
-    putShelf(
-      ctx,
-      place.stationId,
-      shop.id,
-      quote.offer,
-      quote.shelf,
-      quote.offer.full,
-    );
+    moveStock(ctx, place.stationId, {
+      kind: "player-buy",
+      actorId: a.actor.id,
+      ref: receipt.id,
+      moves: [
+        {
+          shop,
+          offer: quote.offer,
+          ware: quote.offer,
+          change: -args.quantity,
+        },
+      ],
+      // Chits go to the faction, not into the purse of the shops.
+      spent: shop.faction ? 0n : quote.total,
+    });
     writeStationReceipt(ctx, {
       id: receipt.id,
       actorId: a.actor.id,
@@ -554,6 +522,18 @@ export function sellShopItem(
       fail(SHOP_REFUSAL_TEXT["price-changed"]);
 
     const quality = rollOf(ctx.db, item)?.quality ?? "common";
+    const offer = shopOffers(shop).find(
+      (o) => o.definitionId === d.id && o.quality === quality,
+    );
+    requireShelves(ctx, place);
+    const now = ctx.timestamp.microsSinceUnixEpoch;
+    if (offer) {
+      const row = shelfRow(ctx, place.stationId, shop.id, offer);
+      if (!takesMore(shelfNow(row, { shop, offer }, now).quantity, offer.full))
+        fail(SHOP_REFUSAL_TEXT.enough);
+    }
+    if (shopPurse(ctx, place.stationId, now) < resale.credits)
+      fail(SHOP_REFUSAL_TEXT["no-purse"]);
     for (const own of a.data.containers.filter(
       (c) => c.parentItemId === item.id,
     ))
@@ -566,21 +546,15 @@ export function sellShopItem(
     );
     markShipFlightDirty(ctx, a.actor.shipId);
 
-    const offer = shopOffers(shop).find(
-      (o) => o.definitionId === d.id && o.quality === quality,
-    );
-    const row = offer && shelfRow(ctx, place.stationId, shop.id, offer);
-    if (offer && row) {
-      const shelf = shelfNow(row, offer, ctx.timestamp.microsSinceUnixEpoch);
-      putShelf(
-        ctx,
-        place.stationId,
-        shop.id,
-        offer,
-        { ...shelf, quantity: Math.min(offer.full, shelf.quantity + 1) },
-        offer.full,
-      );
-    }
+    moveStock(ctx, place.stationId, {
+      kind: "player-sell",
+      actorId: a.actor.id,
+      ref: receipt.id,
+      moves: [
+        { shop, offer, ware: { definitionId: d.id, quality }, change: 1 },
+      ],
+      paid: resale.credits,
+    });
     const paid = changeMoney(ctx, a.actor, {
       currency: CREDITS,
       delta: resale.credits,
@@ -694,6 +668,15 @@ export function setStationShopOpen(
   else ctx.db.stationShopState.insert(row);
 }
 
+/** For a test: let the next ship come at once. */
+export function callStationDelivery(
+  ctx: Context,
+  args: { stationId: string; route: string },
+) {
+  if (!isStaff(ctx)) fail("Only station staff can do that");
+  callDelivery(ctx, args.stationId, args.route);
+}
+
 // A display is in reach on its own too, so its shop and shelf are sent then.
 function shopsInView(ctx: ReadContext) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
@@ -721,21 +704,12 @@ export function visibleStationShops(ctx: ReadContext) {
     testCredits: hasTestCredits(ctx, seen!.place),
   }));
 }
-/** The shelves of a shop that are not full. A row for goods it no longer sells
- * says nothing. */
+/** The shelves of a shop. A row for goods it no longer sells says nothing. */
 function shelvesOf(ctx: ReadContext, stationId: string, shop: StationShop) {
-  const offers = shopOffers(shop),
-    moved = offers.filter((o) => shelfMovedFrom(shop.id, o.definitionId));
+  const sold = new Set(shopOffers(shop).map(wareKey));
   return [
-    ...[
-      ...ctx.db.stationShopStock.by_shop.filter(shopKeyOf(stationId, shop.id)),
-    ].filter(
-      (row) =>
-        !shelfMovedFrom(shop.id, row.definitionId) &&
-        offers.some((o) => o.definitionId === row.definitionId),
-    ),
-    ...moved.flatMap((o) => shelfRow(ctx, stationId, shop.id, o) ?? []),
-  ];
+    ...ctx.db.stationShopStock.by_shop.filter(shopKeyOf(stationId, shop.id)),
+  ].filter((row) => sold.has(wareKey(row)));
 }
 export function visibleShopShelves(ctx: ReadContext) {
   const seen = shopsInView(ctx);
