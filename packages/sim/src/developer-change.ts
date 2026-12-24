@@ -97,6 +97,8 @@ const name = (v: unknown) => {
   if (/[\u0000-\u001f\u007f<>]/.test(given)) refuse("Invalid name");
   return given;
 };
+/** Throws the reason when it is no name for a ship, a station or a draft. */
+export const readVesselName = name;
 const number = (v: unknown, most: number) =>
   typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= most
     ? v
