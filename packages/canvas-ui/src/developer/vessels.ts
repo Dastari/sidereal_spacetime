@@ -30,6 +30,10 @@ import {
   type DeveloperOutlinerProps,
 } from "./outliner";
 import { drawDeveloperPanel } from "./panel";
+import {
+  createDeveloperStationPlanView,
+  type StationPlanViewProps,
+} from "./station-plan-view";
 
 export interface VesselCheckLine {
   readonly id: string;
@@ -80,6 +84,8 @@ export interface VesselStageProps {
   readonly checks: readonly VesselCheckLine[];
   /** Clear reminder of design-vs-live-ship separation. */
   readonly note: string;
+  /** Interactive station floor plan drawn in the center stage (reuses `deckScene` + `createMapView`). */
+  readonly stationMap?: StationPlanViewProps;
   /** Primary call to action inside the stage (e.g. "Open on 3D bench" or "Open as draft"). */
   readonly launch?: {
     readonly label: string;
@@ -97,9 +103,33 @@ export interface DeveloperVesselsProps {
 
 const GAP = 12;
 
-export function vesselsLayout(r: Rect) {
+export function vesselsLayout(r: Rect, hasMap = false) {
   const narrow = r.w < 980;
   if (narrow) {
+    if (hasMap) {
+      const listW = Math.min(230, Math.max(180, Math.round(r.w * 0.26)));
+      const rightX = r.x + listW + GAP;
+      const rightW = Math.max(220, r.w - listW - GAP);
+      const checksH = Math.min(82, Math.max(68, Math.round(r.h * 0.12)));
+      const inspH = Math.min(220, Math.max(176, Math.round(r.h * 0.34)));
+      const stageH = Math.max(210, r.h - checksH - inspH - GAP * 2);
+      return {
+        list: { x: r.x, y: r.y, w: listW, h: r.h },
+        stage: { x: rightX, y: r.y, w: rightW, h: stageH },
+        checks: {
+          x: rightX,
+          y: r.y + stageH + GAP,
+          w: rightW,
+          h: checksH,
+        },
+        inspector: {
+          x: rightX,
+          y: r.y + stageH + GAP + checksH + GAP,
+          w: rightW,
+          h: Math.max(120, r.h - stageH - checksH - GAP * 2),
+        },
+      };
+    }
     const listW = Math.min(280, Math.max(210, Math.round(r.w * 0.32)));
     const rightX = r.x + listW + GAP;
     const rightW = Math.max(220, r.w - listW - GAP);
@@ -131,7 +161,9 @@ export function vesselsLayout(r: Rect) {
   const inspectorW = Math.min(380, Math.max(310, Math.round(r.w * 0.28)));
   const centerX = r.x + listW + GAP;
   const centerW = Math.max(260, r.w - listW - inspectorW - GAP * 2);
-  const checksH = Math.min(280, Math.max(185, Math.round(r.h * 0.38)));
+  const checksH = hasMap
+    ? Math.min(172, Math.max(124, Math.round(r.h * 0.19)))
+    : Math.min(280, Math.max(185, Math.round(r.h * 0.38)));
   return {
     list: { x: r.x, y: r.y, w: listW, h: r.h },
     stage: {
@@ -179,12 +211,13 @@ export function createDeveloperVessels(ui: CanvasUI, id: string) {
     }),
     checksScroll = createScrollArea(ui, id + "-checks-scroll", {
       label: "Design checks",
-    });
+    }),
+    stationPlan = createDeveloperStationPlanView(ui, id + "-station-plan");
 
   return {
     outliner,
     draw(r: Rect, p: DeveloperVesselsProps) {
-      const at = vesselsLayout(r);
+      const at = vesselsLayout(r, !!p.stage.stationMap);
       ui.panels.push(at.list, at.stage, at.checks, at.inspector);
       outliner.draw(at.list, p.outliner);
 
@@ -194,11 +227,12 @@ export function createDeveloperVessels(ui: CanvasUI, id: string) {
         detail: p.stage.detail,
         icon: "ship",
       });
+      const compactStage = !!p.stage.stationMap && stageBody.h < 300;
       if (p.stage.empty) {
         drawStatusMessage(ui, id + "-stage-empty", stageBody, p.stage.empty);
       } else {
         let y = stageBody.y;
-        if (p.stage.badge) {
+        if (p.stage.badge && !compactStage) {
           drawBadge(ui, stageBody.x, y, p.stage.badge.label, {
             tone: p.stage.badge.tone,
           });
@@ -212,87 +246,104 @@ export function createDeveloperVessels(ui: CanvasUI, id: string) {
             p.stage.tools,
             { frame: false },
           );
-          y += 42;
+          y += 40;
         }
 
-        // Launch card (3D bench or open draft)
-        if (p.stage.launch) {
-          const cardH = 66;
-          const card: Rect = { x: stageBody.x, y, w: stageBody.w, h: cardH };
-          drawPlate(ui, card, { opacity: 0.92 });
-          const btnW = Math.min(200, Math.max(132, Math.round(card.w * 0.34)));
-          const btnRect: Rect = {
-            x: card.x + card.w - btnW - 12,
-            y: card.y + 15,
-            w: btnW,
-            h: 36,
-          };
-          drawButton(
-            ui,
-            id + "-launch",
-            p.stage.launch.label,
-            btnRect,
-            p.stage.launch.run,
-            {
-              variant: "primary",
-              icon: "ship",
-              disabled: p.stage.launch.disabled,
-            },
+        if (p.stage.stationMap) {
+          const noteReserve = p.stage.note && !compactStage ? 36 : 0;
+          const mapH = Math.max(
+            120,
+            stageBody.y + stageBody.h - noteReserve - y,
           );
-          const infoW = Math.max(80, btnRect.x - card.x - 28);
-          const lines = clampLines(ui, p.stage.launch.detail, infoW, 2, 13);
-          let ly = card.y + (lines.lines.length > 1 ? 14 : 24);
-          for (const line of lines.lines) {
-            drawText(ui, line, card.x + 14, ly, {
-              size: 13,
-              color: palette.text,
-              width: infoW,
-            });
-            ly += 18;
-          }
-          y += cardH + 12;
-        }
-
-        // Stat cards grid (2 or 3 columns depending on available width)
-        if (p.stage.stats.length) {
-          const cols = stageBody.w >= 480 ? 3 : 2;
-          const cardGap = 8;
-          const cardW = Math.floor((stageBody.w - cardGap * (cols - 1)) / cols);
-          const cardH = 56;
-          for (let i = 0; i < p.stage.stats.length; i++) {
-            const stat = p.stage.stats[i]!;
-            const col = i % cols;
-            const row = Math.floor(i / cols);
-            const sx = stageBody.x + col * (cardW + cardGap);
-            const sy = y + row * (cardH + cardGap);
-            if (sy + cardH > stageBody.y + stageBody.h - 38) break;
-            drawPlate(
-              ui,
-              { x: sx, y: sy, w: cardW, h: cardH },
-              { opacity: 0.72 },
+          stationPlan.draw(
+            { x: stageBody.x, y, w: stageBody.w, h: mapH },
+            p.stage.stationMap,
+          );
+        } else {
+          // Launch card (3D bench or open draft)
+          if (p.stage.launch) {
+            const cardH = 66;
+            const card: Rect = { x: stageBody.x, y, w: stageBody.w, h: cardH };
+            drawPlate(ui, card, { opacity: 0.92 });
+            const btnW = Math.min(
+              200,
+              Math.max(132, Math.round(card.w * 0.34)),
             );
-            drawText(ui, stat.label.toUpperCase(), sx + 10, sy + 8, {
-              size: 11,
-              color: palette.muted,
-              width: cardW - 20,
-            });
-            drawText(ui, stat.value, sx + 10, sy + 26, {
-              size: 15,
-              color: toneColor(stat.tone),
-              width: cardW - 20,
-            });
-            if (stat.delta) {
-              const dw = textWidth(ui, stat.delta, 12);
-              drawText(ui, stat.delta, sx + cardW - 10 - dw, sy + 28, {
-                size: 12,
-                color: toneColor(stat.tone),
+            const btnRect: Rect = {
+              x: card.x + card.w - btnW - 12,
+              y: card.y + 15,
+              w: btnW,
+              h: 36,
+            };
+            drawButton(
+              ui,
+              id + "-launch",
+              p.stage.launch.label,
+              btnRect,
+              p.stage.launch.run,
+              {
+                variant: "primary",
+                icon: "ship",
+                disabled: p.stage.launch.disabled,
+              },
+            );
+            const infoW = Math.max(80, btnRect.x - card.x - 28);
+            const lines = clampLines(ui, p.stage.launch.detail, infoW, 2, 13);
+            let ly = card.y + (lines.lines.length > 1 ? 14 : 24);
+            for (const line of lines.lines) {
+              drawText(ui, line, card.x + 14, ly, {
+                size: 13,
+                color: palette.text,
+                width: infoW,
               });
+              ly += 18;
+            }
+            y += cardH + 12;
+          }
+
+          // Stat cards grid (2 or 3 columns depending on available width)
+          if (p.stage.stats.length) {
+            const cols = stageBody.w >= 480 ? 3 : 2;
+            const cardGap = 8;
+            const cardW = Math.floor(
+              (stageBody.w - cardGap * (cols - 1)) / cols,
+            );
+            const cardH = 56;
+            for (let i = 0; i < p.stage.stats.length; i++) {
+              const stat = p.stage.stats[i]!;
+              const col = i % cols;
+              const row = Math.floor(i / cols);
+              const sx = stageBody.x + col * (cardW + cardGap);
+              const sy = y + row * (cardH + cardGap);
+              if (sy + cardH > stageBody.y + stageBody.h - 38) break;
+              drawPlate(
+                ui,
+                { x: sx, y: sy, w: cardW, h: cardH },
+                { opacity: 0.72 },
+              );
+              drawText(ui, stat.label.toUpperCase(), sx + 10, sy + 8, {
+                size: 11,
+                color: palette.muted,
+                width: cardW - 20,
+              });
+              drawText(ui, stat.value, sx + 10, sy + 26, {
+                size: 15,
+                color: toneColor(stat.tone),
+                width: cardW - 20,
+              });
+              if (stat.delta) {
+                const dw = textWidth(ui, stat.delta, 12);
+                drawText(ui, stat.delta, sx + cardW - 10 - dw, sy + 28, {
+                  size: 12,
+                  color: toneColor(stat.tone),
+                });
+              }
             }
           }
         }
 
         // Separation reminder pinned cleanly at bottom of stage body
-        if (p.stage.note) {
+        if (p.stage.note && !compactStage) {
           const noteH = 30;
           const noteRect: Rect = {
             x: stageBody.x,
@@ -343,7 +394,10 @@ export function createDeveloperVessels(ui: CanvasUI, id: string) {
         drawStatusMessage(ui, id + "-checks-clear", checksBody, {
           kind: "empty",
           title: "All checks pass",
-          detail: "Ready to publish a new design revision.",
+          detail:
+            checksBody.h >= 54
+              ? "Ready to publish a new design revision."
+              : undefined,
         });
       } else {
         const ordered = [...errors, ...warnings];
@@ -402,30 +456,35 @@ export function createDeveloperVessels(ui: CanvasUI, id: string) {
       }
 
       const footerH =
-        insp.primary || insp.secondary ? (insp.blocker ? 64 : 42) : 0;
-      const contentH = Math.max(80, inspBody.h - footerH);
-      const propsH = Math.min(250, Math.max(120, Math.round(contentH * 0.48)));
-      const diffTitleH = 26;
-      const diffY = inspBody.y + propsH + 8;
-      const diffH = Math.max(60, contentH - propsH - diffTitleH - 12);
+        insp.primary || insp.secondary ? (insp.blocker ? 60 : 40) : 0;
+      const contentH = Math.max(60, inspBody.h - footerH);
+      const showDiff = contentH >= 175;
+      const propsH = showDiff
+        ? Math.min(268, Math.max(100, Math.round(contentH * 0.5)))
+        : contentH;
+      const diffTitleH = 24;
+      const diffY = inspBody.y + propsH + 6;
+      const diffH = Math.max(40, contentH - propsH - diffTitleH - 8);
 
       grid.draw(
         { x: inspBody.x, y: inspBody.y, w: inspBody.w, h: propsH },
         { groups: insp.groups },
       );
 
-      drawSectionHeading(
-        ui,
-        { x: inspBody.x, y: diffY, w: inspBody.w, h: diffTitleH },
-        "Compared with published",
-      );
-      changes.draw(
-        { x: inspBody.x, y: diffY + diffTitleH, w: inspBody.w, h: diffH },
-        {
-          changes: insp.changes,
-          status: insp.changesStatus,
-        },
-      );
+      if (showDiff) {
+        drawSectionHeading(
+          ui,
+          { x: inspBody.x, y: diffY, w: inspBody.w, h: diffTitleH },
+          "Compared with published",
+        );
+        changes.draw(
+          { x: inspBody.x, y: diffY + diffTitleH, w: inspBody.w, h: diffH },
+          {
+            changes: insp.changes,
+            status: insp.changesStatus,
+          },
+        );
+      }
 
       if (footerH > 0) {
         let fy = inspBody.y + inspBody.h - footerH + 6;

@@ -1,7 +1,10 @@
 import { describe, expect, test } from "vitest";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import {
+  DEVELOPER_STATION_REVISION_BASE,
   editStation,
+  formatStationRevision,
+  isDeveloperStationRevision,
   isServiceFixture,
   stationComparison,
   stationProtectedIds,
@@ -95,7 +98,7 @@ describe("station-draft rules", () => {
     ]);
     expect(r4.ok).toBe(false);
 
-    // Fixture outside room bounds is rejected by stationPlanErrors
+    // Fixture outside room bounds is rejected in plain words using room name
     const r5 = editStation(KEYSTONE_PLAN, [
       {
         do: "add-fixture",
@@ -111,6 +114,33 @@ describe("station-draft rules", () => {
       },
     ]);
     expect(r5.ok).toBe(false);
+    if (!r5.ok) {
+      expect(r5.problems[0]?.text).toContain('Room "The Wharf"');
+    }
+
+    // Resizing a room below 2x2 m or into an adjacent room is refused in plain words
+    const h1 = KEYSTONE_PLAN.rooms.find((r) => r.id === "h1")!;
+    const tiny = editStation(KEYSTONE_PLAN, [
+      {
+        do: "set-room",
+        id: h1.id,
+        patch: { rect: [h1.rect[0], h1.rect[1], h1.rect[0] + 1, h1.rect[3]] },
+      },
+    ]);
+    expect(tiny.ok).toBe(false);
+    if (!tiny.ok) {
+      expect(tiny.problems[0]?.text).toContain("at least 2 × 2 m");
+    }
+
+    // Developer revision namespace stays disjoint from shipped authored revisions
+    expect(isDeveloperStationRevision(1)).toBe(false);
+    expect(isDeveloperStationRevision(DEVELOPER_STATION_REVISION_BASE)).toBe(
+      true,
+    );
+    expect(formatStationRevision(1)).toBe("Shipped rev 1");
+    expect(formatStationRevision(DEVELOPER_STATION_REVISION_BASE + 1)).toBe(
+      "Dev rev 1",
+    );
   });
 
   test("allows adding a passable room and door on the 1 m grid and refuses unreachable rooms", () => {

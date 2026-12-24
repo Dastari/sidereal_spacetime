@@ -390,29 +390,40 @@ describe("station drafts", () => {
       (b: { workspaceId: string }) => b.workspaceId === "developer:station",
     );
     expect(blueprints).toHaveLength(1);
+    // Developer-published station revisions start at 1_000_001 so future shipped
+    // authored revisions (1..999_999) can never collide with them.
     expect(blueprints[0]).toMatchObject({
       workspaceId: "developer:station",
       draftId: "keystone",
-      sourceRevision: 2n,
+      sourceRevision: 1_000_001n,
     });
     // Live stations untouched!
     expect([...db().stationPlanHost.iter()]).toEqual(liveStationsBefore);
 
-    // stationStructureFor resolves published rev 2 cleanly
-    const compiledRev2 = stationStructureFor(db(), {
+    // stationStructureFor resolves published rev 1_000_001 cleanly while shipped
+    // authored rev 1 stays pinned to the game's authored plan (never shadowed).
+    const compiledPub = stationStructureFor(db(), {
       stationId: "keystone-preview",
       planId: "keystone",
-      planRevision: 2,
+      planRevision: 1_000_001,
     });
-    expect(compiledRev2?.plan.rooms.find((r) => r.id === "wharf")?.name).toBe(
+    expect(compiledPub?.plan.rooms.find((r) => r.id === "wharf")?.name).toBe(
       "The Main Wharf",
     );
+    const compiledAuthored = stationStructureFor(db(), {
+      stationId: "keystone-authored",
+      planId: "keystone",
+      planRevision: 1,
+    });
+    expect(
+      compiledAuthored?.plan.rooms.find((r) => r.id === "wharf")?.name,
+    ).toBe("The Wharf");
 
     // Published revision appears in designs() and can be opened as a new draft
     const pubEntry = stationList().designs.find((d) => d.published);
     expect(pubEntry).toMatchObject({
       published: true,
-      revision: 2,
+      revision: 1_000_001,
       designId: "keystone",
     });
     const draft2 = randomUUID();

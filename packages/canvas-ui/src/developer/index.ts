@@ -10,4 +10,5 @@ export * from "./stories";
 export * from "./system";
 export * from "./people";
 export * from "./music";
+export * from "./station-plan-view";
 export * from "./vessels";

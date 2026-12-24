@@ -12,8 +12,10 @@ import {
 import { stableStringify } from "@sidereal/sim/layout-geometry";
 import {
   canonicalStationPlanJson,
+  DEVELOPER_STATION_REVISION_BASE,
   DEVELOPER_STATION_WORKSPACE,
   editStation,
+  formatStationRevision,
   parseStationPlanBlueprint,
   parseStationPlanJson,
   readStationCommands,
@@ -103,14 +105,16 @@ export const STATION_DRAFTS: DraftBook<StationPlan> = {
       .flatMap((bp) => {
         try {
           const plan = stationPlanFromBlueprint(bp.canonical);
+          const revNum = Number(bp.sourceRevision);
+          const revLabel = formatStationRevision(revNum);
           return [
             {
               id: `${STATION_BLUEPRINT_PREFIX}${bp.id}`,
-              name: `${plan.name} (rev ${bp.sourceRevision})`,
-              detail: `Published rev ${bp.sourceRevision} · ${plan.rooms.length} rooms · ${plan.wings.length} wing${plan.wings.length === 1 ? "" : "s"}`,
+              name: `${plan.name} (${revLabel})`,
+              detail: `${revLabel} · ${plan.rooms.length} rooms · ${plan.wings.length} wing${plan.wings.length === 1 ? "" : "s"}`,
               plan: false,
               published: true,
-              revision: Number(bp.sourceRevision),
+              revision: revNum,
               designId: bp.draftId,
             },
           ];
@@ -169,9 +173,14 @@ export const STATION_DRAFTS: DraftBook<StationPlan> = {
         `No changes since authored revision ${baseline.revision}; edit the draft first`,
       );
 
-    const baseRev = BigInt(Math.max(0, baseline?.revision ?? 0));
-    const latestRev = latest ? latest.sourceRevision : baseRev;
-    const nextRevision = (latestRev > baseRev ? latestRev : baseRev) + 1n;
+    if (baseline && baseline.revision >= DEVELOPER_STATION_REVISION_BASE) {
+      fail(
+        `Shipped station revision ${baseline.revision} overlaps the developer revision range`,
+      );
+    }
+    const devFloor = BigInt(DEVELOPER_STATION_REVISION_BASE);
+    const latestRev = latest ? latest.sourceRevision : devFloor;
+    const nextRevision = (latestRev > devFloor ? latestRev : devFloor) + 1n;
 
     const publishedPlan: StationPlan = {
       ...document,
