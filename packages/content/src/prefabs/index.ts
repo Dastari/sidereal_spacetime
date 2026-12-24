@@ -14,6 +14,10 @@ import { FED_SENTINEL } from "./sentinel";
 export { FED_SENTINEL };
 import { WATCH_SHIPS } from "./common-watch";
 import { WAYFARER_PLAN } from "./wayfarer-plan";
+import { PETREL_PLAN } from "./petrel-plan";
+import { CREST_PLAN } from "./crest-plan";
+import { KESTREL_PLAN } from "./kestrel-plan";
+import { BASTION_PLAN } from "./bastion-plan";
 import { WREN_PLAN } from "./wren-plan";
 import { LUMEN_PLAN } from "./lumen-plan";
 import { MARAUDER_PLAN } from "./marauder-plan";
@@ -23,6 +27,10 @@ import { JACKAL_PLAN } from "./jackal-plan";
 import { MAW_PLAN } from "./maw-plan";
 export {
   ALBATROSS_PLAN,
+  PETREL_PLAN,
+  CREST_PLAN,
+  KESTREL_PLAN,
+  BASTION_PLAN,
   HERON_PLAN,
   JACKAL_PLAN,
   LUMEN_PLAN,
@@ -67,6 +75,10 @@ export const PREFAB_SHIPS: readonly ShipPrefabDocumentV1[] = [
  */
 export const SHIP_PLANS: readonly ShipPrefabDocumentV1[] = [
   WAYFARER_PLAN,
+  PETREL_PLAN,
+  CREST_PLAN,
+  KESTREL_PLAN,
+  BASTION_PLAN,
   WREN_PLAN,
   LUMEN_PLAN,
   MARAUDER_PLAN,
