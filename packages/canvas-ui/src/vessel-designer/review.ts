@@ -20,6 +20,10 @@ export interface DesignerReviewProps {
   readonly note?: { readonly title: string; readonly detail: string };
   /** What nobody gets back. */
   readonly lost?: { readonly title: string; readonly detail: string };
+  /** Shown when the price moved while this page was open. */
+  readonly changed?: { readonly title: string; readonly detail: string };
+  /** Overrides "Pay and rebuild", e.g. to confirm a new price first. */
+  readonly acceptLabel?: string;
   /** Why the yard cannot start now. */
   readonly blocked?: string;
   readonly pending?: boolean;
@@ -49,6 +53,8 @@ export function createDesignerReview(ui: CanvasUI) {
             detail: p.blocked,
           },
         ]);
+      if (p.changed && !p.blocked)
+        messages.push(["changed", { tone: "warning", ...p.changed }]);
       if (p.lost) messages.push(["lost", { tone: "warning", ...p.lost }]);
       if (p.note && !p.blocked)
         messages.push(["note", { tone: "primary", ...p.note }]);
@@ -64,7 +70,7 @@ export function createDesignerReview(ui: CanvasUI) {
           { id: "cancel", label: "Back to the ship", action: () => {} },
           {
             id: "pay",
-            label: "Pay and rebuild",
+            label: p.acceptLabel ?? "Pay and rebuild",
             variant: "primary",
             disabled: !!p.blocked,
             pending: p.pending,

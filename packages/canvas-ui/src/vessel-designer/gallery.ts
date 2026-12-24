@@ -20,12 +20,13 @@ const builder: KitPage = {
     const review = createDesignerReview(ui);
     const shelf = createDesignerShelf(ui);
     let picked = "bunk";
-    let blocked = false,
+    let reviewMode: "ready" | "blocked" | "changed" = "ready",
       fits = true;
     const button = (r: Parameters<typeof drawButton>[3]) =>
       [
-        { label: "Check before paying", run: () => (blocked = false) },
-        { label: "The yard cannot start", run: () => (blocked = true) },
+        { label: "Check before paying", run: () => (reviewMode = "ready") },
+        { label: "Price changed", run: () => (reviewMode = "changed") },
+        { label: "The yard cannot start", run: () => (reviewMode = "blocked") },
       ].forEach(({ label, run }, i) =>
         drawButton(
           ui,
@@ -145,7 +146,7 @@ const builder: KitPage = {
                 ],
               }),
           },
-          { label: "Before paying", height: 88, draw: button },
+          { label: "Before paying", height: 132, draw: button },
         ],
         360,
       );
@@ -177,7 +178,18 @@ const builder: KitPage = {
           detail:
             "120 L of fuel. The tanks and batteries of the new design cannot hold more.",
         },
-        ...(blocked ? { blocked: "Somebody is aboard the ship." } : {}),
+        ...(reviewMode === "blocked"
+          ? { blocked: "Somebody is aboard the ship." }
+          : reviewMode === "changed"
+            ? {
+                changed: {
+                  title: "The price has changed",
+                  detail:
+                    "It was 600 cr when this page opened, and is now 750 cr. Click again to pay the new price.",
+                },
+                acceptLabel: "Accept new price",
+              }
+            : {}),
         accept: review.close,
         closed: nothing,
       });

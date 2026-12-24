@@ -1,6 +1,11 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { kitFixture } from "../kit/test-fixture";
-import { createShipDesigner, designerLayout, type ShipDesignerProps } from ".";
+import {
+  createDesignerReview,
+  createShipDesigner,
+  designerLayout,
+  type ShipDesignerProps,
+} from ".";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -128,4 +133,32 @@ test("the buttons for the camera do not lie under another control", () => {
     for (const run of Object.values(camera)) expect(run).toHaveBeenCalledOnce();
     ui.dispose();
   }
+});
+
+test("review dialog supports a price-changed notice and custom primary label", () => {
+  const f = kitFixture(1366, 800),
+    review = createDesignerReview(f.ui),
+    accept = vi.fn();
+  f.ui.draw = () =>
+    review.draw({
+      changes: [],
+      prices: [{ label: "CREW BUNK SM", price: "1,288 cr" }],
+      total: "1,288 cr",
+      purse: "60,000 cr",
+      changed: {
+        title: "The price has changed",
+        detail: "It was 1,030 cr when this page opened, and is now 1,288 cr.",
+      },
+      acceptLabel: "Accept new price",
+      accept,
+      closed: () => {},
+    });
+  review.open();
+  f.ui.paint();
+  const pay = f.ui.hits.find((h) => h.id === "designer-check-pay");
+  expect(pay?.label).toBe("Accept new price");
+  expect(pay?.disabled).toBeFalsy();
+  pay?.action?.();
+  expect(accept).toHaveBeenCalledOnce();
+  f.ui.dispose();
 });

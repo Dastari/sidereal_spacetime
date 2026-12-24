@@ -19,7 +19,7 @@ import { vesselPlan } from "@sidereal/sim/vessel-plan";
 import { developerScene, vesselInputOf } from "../developer/scene";
 import { openShipBench, type BenchShip, type ShipBenchHost } from "./bench";
 import { createShipDesign } from "./design";
-import { counterPrices } from "./prices";
+import { counterPrices, createReviewLock } from "./prices";
 import { credits, orderView } from "./view";
 
 export interface ShipBuilderCalls {
@@ -116,6 +116,8 @@ export function openShipBuilder(
       const now = next.ships.find(({ shipId }) => shipId === ship.shipId);
       if (now && now.revision !== ship.revision) {
         // Built. Or somebody else changed it, and then this design has no ship.
+        review.close();
+        reviewLock.close();
         ship = now;
         design = designOf(ship);
         bench.show(onBench());
@@ -147,6 +149,7 @@ export function openShipBuilder(
         operationId: host.newOperation(),
       });
       review.close();
+      reviewLock.close();
       bench.toasts.push({
         ...{ tone: "success", title: `${nameText(ship.name)} is rebuilt` },
         detail: "What came out waits at the Freight exchange.",
@@ -155,6 +158,7 @@ export function openShipBuilder(
       await readAgain();
     } catch (error) {
       review.close();
+      reviewLock.close();
       bench.toasts.push({
         ...{ id: "why", tone: "danger", title: "Nothing was changed" },
         detail: reason(error),
@@ -167,6 +171,7 @@ export function openShipBuilder(
   };
 
   let wrong: string | undefined;
+  const reviewLock = createReviewLock();
   // Read once for each picture: the panel first, then the page before paying.
   let order = orderView(design, prices.quote, ship.contents);
   const bench = openShipBench(
@@ -191,6 +196,8 @@ export function openShipBuilder(
                   design.ship,
                   design.catalog,
                 );
+                order = orderView(design, prices.quote, ship.contents);
+                reviewLock.open(order.total);
                 review.open();
                 bench.refresh();
               }
@@ -217,6 +224,7 @@ export function openShipBuilder(
   const review = createDesignerReview(bench.ui);
   function drawReview() {
     const purse = host.purse();
+    const lock = reviewLock.view(order.total);
     review.draw({
       changes: order.changes,
       prices: order.prices,
@@ -228,6 +236,8 @@ export function openShipBuilder(
           "A machine waits for you at the Freight exchange, and so does its ammunition. Furniture comes back as its material, all of it.",
       },
       lost: order.lost,
+      changed: lock.changed,
+      acceptLabel: lock.acceptLabel,
       blocked: !host.calls()
         ? "The connection is down"
         : (wrong ??
@@ -236,8 +246,19 @@ export function openShipBuilder(
             ? "You do not have enough credits"
             : undefined)),
       pending,
-      accept: () => void pay(order.total),
-      closed: () => bench.ui.invalidate(),
+      accept: () => {
+        order = orderView(design, prices.quote, ship.contents);
+        const confirmed = reviewLock.click(order.total);
+        if (confirmed === undefined) {
+          bench.ui.invalidate();
+          return;
+        }
+        void pay(confirmed);
+      },
+      closed: () => {
+        reviewLock.close();
+        bench.ui.invalidate();
+      },
     });
   }
   const timer = setInterval(() => {

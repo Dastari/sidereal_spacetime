@@ -780,6 +780,7 @@ export function shipsAtCounter(ctx: Context): string {
     actor = connectedActor(ctx),
     { place } = servedAt(ctx, actor, SHIP_BUILD_SHOP_ID),
     { stationId } = place;
+  requireShelves(ctx, place);
   const ships = [...db.stationBerthClaim.by_station.filter(stationId)]
     .map(({ shipId }) => shipId)
     .filter((id) => db.ship.id.find(id)?.owner.isEqual(actor.owner))

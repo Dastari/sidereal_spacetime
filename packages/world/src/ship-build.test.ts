@@ -170,6 +170,14 @@ it("tells the window which ship it can change", () => {
   expect(got.ships).toMatchObject([
     { shipId: S, revision: `${instance().revision}`, problem: "" },
   ]);
+  // Opening shelves are initialised on the first counter call so the first quote matches the server.
+  expect(got.shelves.length).toBeGreaterThan(0);
+  expect(got.shelves).toContainEqual(
+    expect.objectContaining({
+      shopId: SHIP_BUILD_SHOP_ID,
+      definitionId: "part.crew-bunk.sm",
+    }),
+  );
 }, 120_000);
 
 it("refuses, and then nothing has changed at all", () => {
@@ -225,6 +233,27 @@ it("refuses, and then nothing has changed at all", () => {
       ...{ integrity: 0, revision: 1n, updatedMicros: 0n },
     }),
   );
+  // Not enough credits or empty shelf refuses cleanly with nothing half done.
+  const bunkArgs = request([...ROOM, BUNK]);
+  expect(() =>
+    world.harness.withReducerTx(session.auth, (ctx) => {
+      const wallet = ctx.db.characterWallet.characterId.find(me)!;
+      ctx.db.characterWallet.characterId.update({ ...wallet, credits: 5n });
+      expect(() => worldModule.changeShip(ctx, bunkArgs)).toThrow(/credits/i);
+      throw rollback;
+    }),
+  ).toThrow(rollback);
+  expect(() =>
+    world.harness.withReducerTx(session.auth, (ctx) => {
+      for (const row of [...ctx.db.stationShopStock.iter()])
+        if (row.definitionId === "part.crew-bunk.sm")
+          ctx.db.stationShopStock.id.update({ ...row, quantity: 0 });
+      expect(() => worldModule.changeShip(ctx, bunkArgs)).toThrow(
+        /shops do not have enough/i,
+      );
+      throw rollback;
+    }),
+  ).toThrow(rollback);
   expect(state()).toBe(before);
 }, 120_000);
 
@@ -324,6 +353,30 @@ it("sells a part once, and builds it in again for nothing", () => {
   change([BUNK]);
   expect(waiting("part.crew-bunk.sm")).toBe(0);
   expect(credits()).toBe(money - paid);
+  // Own material from Freight exchange is used first when adding furniture.
+  const chair = WREN_PLAN.fixtures!.find((f) => f.id === "chair-a")!;
+  change([{ do: "remove", id: chair.id }]);
+  const freightBefore = [...db().stationFreight.by_character.filter(me)].reduce(
+    (sum: number, row: any) => sum + row.quantity,
+    0,
+  );
+  expect(freightBefore).toBeGreaterThan(0);
+  const creditsBeforeChair = credits();
+  change([
+    {
+      do: "place",
+      id: "chair-back",
+      what: chair.design,
+      at: chair.at,
+      turn: chair.facing,
+    },
+  ]);
+  const freightAfter = [...db().stationFreight.by_character.filter(me)].reduce(
+    (sum: number, row: any) => sum + row.quantity,
+    0,
+  );
+  expect(freightAfter).toBeLessThan(freightBefore);
+  expect(credits()).toBe(creditsBeforeChair);
 }, 120_000);
 
 it("gives every round back, and a magazine put in again is not full", () => {

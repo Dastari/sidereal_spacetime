@@ -5,7 +5,7 @@ import { DEVELOPER_PROFILE } from "@sidereal/sim/vessel-edit";
 import { createShipDesign, hasFloorFor } from "./design";
 import { looseShow } from "./bench";
 import { pieceUnder, planFrame } from "./plan-frame";
-import { counterPrices } from "./prices";
+import { counterPrices, createReviewLock } from "./prices";
 import { orderView, shelfGroups } from "./view";
 
 /** A counter with full shelves. */
@@ -171,4 +171,23 @@ test("before the order it says what is lost, and that every round comes back", (
   expect(now().lost).toBeUndefined();
   expect(design.takeOut("fuel")).toEqual([]);
   expect(now().lost?.detail).toMatch(/900 L of fuel/);
+});
+
+test("review price lock warns and requires a fresh click when the price moves", () => {
+  const lock = createReviewLock();
+  lock.open(1030);
+  expect(lock.view(1030)).toEqual({});
+  // Price moves while the page is open.
+  const moved = lock.view(1288);
+  expect(moved.acceptLabel).toBe("Accept new price");
+  expect(moved.changed?.detail).toContain("1,030 cr");
+  expect(moved.changed?.detail).toContain("1,288 cr");
+  // First click acknowledges the new price instead of paying silently.
+  expect(lock.click(1288)).toBeUndefined();
+  expect(lock.view(1288)).toEqual({});
+  // Second click pays the acknowledged price.
+  expect(lock.click(1288)).toBe(1288);
+  // Closing clears the lock.
+  lock.close();
+  expect(lock.locked).toBeUndefined();
 });
