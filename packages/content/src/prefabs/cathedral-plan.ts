@@ -12,6 +12,7 @@ import {
   edge,
   face,
   fixture,
+  commandPost,
   furnished,
   lockLogic,
   module,
@@ -206,6 +207,7 @@ export const CATHEDRAL_PLAN: ShipPrefabDocumentV1 = prefab({
     armed("pd-s", "turret", "MD", [21, -8], "fore", "point-defense.sm"),
   ],
   fixtures: [
+    ...commandPost([40, -0.5]),
     fixture("bench-1", bench, [8.5, -7.8], "port"),
     fixture("bench-2", bench, [10, -7.8], "port"),
     fixture("cabinet-1", locker, [8.2, -3.7], "fore"),

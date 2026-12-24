@@ -1059,6 +1059,134 @@ def _(p):
     p.use(0, -0.9, 0, "use")
 
 
+# ---- the command post of a bridge: a half ring round the pilot's chair -----------------------------------------
+# A front piece and one side piece for both sides. Together 3 x 2.25 m; the chair stands in a free 1 x 1 m.
+# Outline of the desk from the inner edge (0) to the outside (1), and height.
+POST = [(0.92, 0.0), (0.92, 0.10), (1.0, 0.16), (1.0, 0.98), (0.93, 1.20), (0.84, 1.24), (0.78, 1.22), (0.60, 0.80), (0.56, 0.79), (0.53, 0.755), (0.03, 0.655), (0.0, 0.62), (0.03, 0.575), (0.34, 0.52), (0.34, 0.0)]
+POST_PAINT = ["dark", "metal", "primary", "primary", "primary", "secondary", "dark", "dark", "primary", "dark", "primary", "secondary", "dark", "dark"]
+
+
+def post(p, joints, screens, closed=()):
+    """Sweeps the desk along `joints`, pairs of an inner and an outer point. `screens`: what each part shows."""
+    at = lambda j, u, z: Vector((joints[j][0][0] + (joints[j][1][0] - joints[j][0][0]) * u, joints[j][0][1] + (joints[j][1][1] - joints[j][0][1]) * u, z))
+
+    def quad(slot, k, a, b, c, d, out, shade=1.0, lift=0.0):
+        """Between two points of the outline: a, b along the part from 0 to 1, c, d (u, z) from low to high."""
+        f = lambda t, uz: at(k, *uz).lerp(at(k + 1, *uz), t)
+        pts = [f(a, c), f(b, c), f(b, d), f(a, d)]
+        n = (pts[1] - pts[0]).cross(pts[2] - pts[0]).normalized()
+        mid = sum((at(j, u, 0) for j in (k, k + 1) for u in (0, 1)), Vector()) / 4
+        want = {"up": Vector((0, 0, 1)), "down": Vector((0, 0, -1))}.get(out) or Vector((pts[0].x - mid.x, pts[0].y - mid.y, 0))
+        if n.dot(want) < 0:
+            pts, n = pts[::-1], -n
+        p.face(slot, [q + n * lift for q in pts], shade=shade)
+
+    mix = lambda a, b, t: (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+    for k in range(len(joints) - 1):
+        for i, slot in enumerate(POST_PAINT):
+            a, b = POST[i], POST[i + 1]
+            quad(slot, k, 0, 1, a, b, "up" if 4 <= i <= 9 else "down" if i == 12 else "side", BLUE if slot == "secondary" else 1.0)
+        back0, back1 = POST[2], POST[3]
+        quad("secondary", k, 0.0, 1.0, mix(back0, back1, 0.10), mix(back0, back1, 0.52), "side", BLUE, 0.004)
+        quad("accent", k, 0.0, 1.0, mix(back0, back1, 0.56), mix(back0, back1, 0.63), "side", 1.1, 0.004)
+        quad("emit_a", k, 0.0, 1.0, mix(back0, back1, 0.86), mix(back0, back1, 0.89), "side", 0.9, 0.004)
+        quad("emit_a", k, 0.0, 1.0, mix(POST[0], POST[1], 0.35), mix(POST[0], POST[1], 0.65), "side", 0.5, 0.003)
+        # A soft light under the edge, and air slots before the knees.
+        quad("emit_a", k, 0.0, 1.0, mix(POST[12], POST[13], 0.30), mix(POST[12], POST[13], 0.42), "down", 0.5, 0.003)
+        with p.fine():
+            for i in range(3):
+                quad("metal", k, 0.2, 0.8, mix(POST[14], POST[13], 0.62 + i * 0.09), mix(POST[14], POST[13], 0.66 + i * 0.09), "side", 0.7, 0.003)
+        # The screen, and what it shows.
+        lo, hi = POST[7], POST[6]
+        s = lambda slot, a, b, c, d, shade, lift: quad(slot, k, a, b, mix(lo, hi, c), mix(lo, hi, d), "up", shade, lift)
+        kind = screens[k]
+        s("emit_a", 0.06, 0.94, 0.07, 0.93, 0.13, 0.004)
+        s("emit_a", 0.10, 0.90, 0.84, 0.88, 0.8, 0.006)
+        if kind == "chart":  # the way ahead: rings, a line and the ship
+            for r in (0.40, 0.27, 0.14):
+                ringed(p, at, k, lo, hi, mix, r, 0.45)
+            s("emit_b", 0.485, 0.515, 0.42, 0.50, 1.0, 0.008)
+            for a, c in ((0.24, 0.62), (0.70, 0.30), (0.62, 0.70)):
+                s("emit_a", a, a + 0.035, c, c + 0.05, 1.0, 0.007)
+        elif kind == "bars":
+            for i, h in enumerate((0.42, 0.60, 0.34, 0.52, 0.25, 0.46)):
+                s("emit_b" if i == 1 else "emit_a", 0.15 + i * 0.122, 0.23 + i * 0.122, 0.16, 0.16 + h, 0.9, 0.006)
+        elif kind == "list":
+            for i, w in enumerate((0.55, 0.38, 0.62, 0.30, 0.48)):
+                s("emit_a", 0.14, 0.20, 0.68 - i * 0.12, 0.74 - i * 0.12, 1.0, 0.006)
+                s("emit_b" if i == 3 else "emit_a", 0.25, 0.25 + w, 0.68 - i * 0.12, 0.74 - i * 0.12, 0.5, 0.006)
+        elif kind == "wave":
+            y = (0.40, 0.55, 0.32, 0.66, 0.36, 0.50, 0.44, 0.60, 0.40)
+            for i in range(8):
+                lo_, hi_ = sorted((y[i], y[i + 1]))
+                s("emit_a", 0.14 + i * 0.09, 0.14 + i * 0.09 + 0.05, lo_, hi_ + 0.03, 0.9, 0.006)
+            s("emit_a", 0.12, 0.88, 0.17, 0.19, 0.4, 0.006)
+        # Keys and dials on the slope.
+        lo, hi = POST[10], POST[9]
+        t = lambda slot, a, b, c, d, shade, lift: quad(slot, k, a, b, mix(lo, hi, c), mix(lo, hi, d), "up", shade, lift)
+        t("metal", 0.05, 0.95, 0.10, 0.90, 0.5, 0.003)
+        wide = (joints[k][0][0] - joints[k + 1][0][0]) ** 2 + (joints[k][0][1] - joints[k + 1][0][1]) ** 2 > 0.12
+        n = 9 if wide else 4
+        for row, (c, d) in enumerate(((0.20, 0.36), (0.44, 0.60))):
+            for i in range(n):
+                a = 0.12 + i * 0.76 / n
+                lit = (i * 5 + row * 3 + k * 2) % 7
+                slot, shade = {0: ("emit_a", 0.9), 3: ("emit_b", 1.0)}.get(lit, ("primary", 0.8))
+                with p.fine():
+                    t(slot, a, a + 0.52 / n, c, d, shade, 0.012)
+        t("emit_a", 0.12, 0.88, 0.70, 0.80, 0.45, 0.005)
+    for j, side in closed:
+        # The free end: a plate that follows the outline.
+        pts = [at(j, u, z) for u, z in POST]
+        away = (at(j, 0.5, 0) - at(j - 1 if j else 1, 0.5, 0)).normalized()
+        c = Vector((0, 0, 0))
+        area = sum((pts[i].cross(pts[(i + 1) % len(pts)]) for i in range(len(pts))), c)
+        if area.dot(away) < 0:
+            pts = pts[::-1]
+        p.face("primary", pts)
+        for slot, a, b, c_, d, lift, shade in (("secondary", 0.44, 0.92, 0.16, 0.60, 0.004, BLUE), ("emit_a", 0.62, 0.66, 0.66, 0.74, 0.004, 1.0)):
+            q = [at(j, a, c_), at(j, b, c_), at(j, b, d), at(j, a, d)]
+            if (q[1] - q[0]).cross(q[2] - q[0]).dot(away) < 0:
+                q = q[::-1]
+            p.face(slot, [v + away * lift for v in q], shade=shade)
+
+
+def ringed(p, at, k, lo, hi, mix, r, shade):
+    """A ring on a screen, flat on its glass."""
+    a, b = at(k, *lo).lerp(at(k + 1, *lo), 0.5), at(k, *hi).lerp(at(k + 1, *hi), 0.5)
+    mid, up = (a + b) / 2, (b - a).normalized()
+    across = (at(k + 1, *lo) - at(k, *lo)).normalized()
+    n = across.cross(up)
+    if n.z < 0:
+        n, across = -n, -across
+    m = 12 if p.lod else 24
+    size = (b - a).length
+    q = lambda i, s: mid + (across * cos(tau * i / m) + up * sin(tau * i / m)) * s * size + n * 0.007
+    for i in range(m):
+        p.face("emit_a", [q(i, r), q(i + 1, r), q(i + 1, r - 0.025), q(i, r - 0.025)], shade=shade)
+
+
+def bend(steps, x=0.5, y0=0.0):
+    """Joints of the round corner to the right, from the front to the side."""
+    return [((x + 0.5 * sin(a), y0 + 0.5 * cos(a)), (x + 1.0 * sin(a), y0 + 1.0 * cos(a))) for a in (pi / 2 * i / steps for i in range(steps + 1))]
+
+
+@fitting("cabin.command.front", (3.0, 1.0, 1.25), "Command post, front: a round desk with five screens before the pilot; two side pieces close the half ring", "cabin")
+def _(p):
+    right = bend(3, 0.5, -0.5)
+    left = [((-i[0], i[1]), (-o[0], o[1])) for i, o in right[::-1]]
+    joints = left + right
+    post(p, joints, ["list", "bars", "wave", "chart", "bars", "wave", "list"], ((0, 0), (7, 0)))
+    p.light(0, 0.0, 1.0, "emit_a", 6, 0.35)
+
+
+@fitting("cabin.command.side", (1.25, 0.5, 1.25), "Command post, side: a straight desk with two screens; the same piece stands left and right", "cabin")
+def _(p):
+    x = (-0.625, 0.0, 0.625)
+    post(p, [((v, -0.25), (v, 0.25)) for v in x], ["wave", "chart"], ((0, 0), (2, 0)))
+    p.light(0, -0.1, 1.0, "emit_a", 4, 0.25)
+
+
 # ---- care: small sick bays -------------------------------------------------------------------------------------
 @fitting("cabin.table.operating", (0.9375, 1.8125, 1.15), "Operating table: teal pad, tray with tools, an arm with a white lamp", "cabin", "medical")
 def _(p):

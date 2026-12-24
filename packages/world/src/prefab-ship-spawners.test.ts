@@ -37,7 +37,9 @@ import {
   FED_SENTINEL_PIN,
   FED_SHUTTLE_PIN,
   FED_WAYFARER_PIN,
+  FED_WAYFARER_PLAN_PIN,
   RJ_MARAUDER_PIN,
+  RJ_MARAUDER_PLAN_PIN,
   FED_BASTION_PIN,
   FED_WREN_R2_PIN,
   FED_WREN_R3_PIN,
@@ -163,7 +165,14 @@ test("Sentinel can black-start, feed and cool all four guns from real modules", 
   }
 });
 
-test.each([RJ_MARAUDER_PIN, FED_BASTION_PIN, AU_LUMEN_PIN, FED_SHUTTLE_PIN])(
+test.each([
+  RJ_MARAUDER_PIN,
+  FED_BASTION_PIN,
+  AU_LUMEN_PIN,
+  FED_SHUTTLE_PIN,
+  FED_WAYFARER_PLAN_PIN,
+  RJ_MARAUDER_PLAN_PIN,
+])(
   "operator-issued $prefabId has a pinned flight definition and blueprint",
   HEAVY,
   (pin) => {
@@ -241,6 +250,8 @@ test(
       "fed.l.bastion",
       "au.s.lumen-plan",
       "fed.s.shuttle-plan",
+      "fed.m.wayfarer-plan",
+      "rj.m.marauder-plan",
     ]);
     const nonLegacy = prefabShipSpawners().filter((s) => !s.legacy);
     expect(nonLegacy.map((s) => s.prefabId)).toEqual([
@@ -252,6 +263,8 @@ test(
       "fed.l.bastion",
       "au.s.lumen-plan",
       "fed.s.shuttle-plan",
+      "fed.m.wayfarer-plan",
+      "rj.m.marauder-plan",
     ]);
     expect(prefabShipSpawner("fed.s.wren")).toMatchObject({
       catalogRevision: FED_WREN_PIN.catalogRevision,

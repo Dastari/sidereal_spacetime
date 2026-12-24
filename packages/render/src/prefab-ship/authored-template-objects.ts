@@ -1,7 +1,7 @@
 import { DECK_CRATE_WIDTH } from "@sidereal/sim/prefab-deck-objects";
 import { CABIN_DESIGNS } from "@sidereal/content/cabin-furniture";
 import { G, TEXEL } from "@sidereal/content/construction-grammar";
-import { PILOT_CHAIR } from "@sidereal/content/ship-prefab";
+import { COMMAND_POST, PILOT_CHAIR } from "@sidereal/content/ship-prefab";
 import { interiorArtQuarterTurns } from "@sidereal/content/ship-furniture";
 import type { AuthoredStudyPiece } from "@sidereal/content/wayfarer-authored-study";
 import type { DressedShip } from "@sidereal/sim/ship-dresser";
@@ -161,8 +161,11 @@ export function authoredTemplateComponents(
   pieces: ReadonlyMap<string, AuthoredStudyPiece>,
   fitToDeck = false,
 ): TemplateObjectInstance[] {
-  const placedChair = hasPlacedPilotChair(dressed);
+  const placedChair = hasPlacedPilotChair(dressed),
+    // Its curved desk is the helm console.
+    post = dressed.objects.some((o) => o.designId === COMMAND_POST);
   return dressed.components.flatMap((c) => {
+    if (post && c.component === "console.navigation.sm") return [];
     const id =
       c.placement.mount.attach === "interior"
         ? authoredInteriorComponentPiece(c.component, placedChair)
