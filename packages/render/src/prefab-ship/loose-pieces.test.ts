@@ -1,3 +1,8 @@
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Scene } from "@babylonjs/core/scene";
 import { expect, it } from "vitest";
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -9,7 +14,7 @@ import {
   authoredTemplateObjects,
 } from "./authored-template-objects";
 import { prefabToShipLocal, transformPoint } from "./frames";
-import { looseMatrix, looseModel } from "./loose-pieces";
+import { createHiddenPieces, looseMatrix, looseModel } from "./loose-pieces";
 
 it("shows a loose piece exactly where the ship shows it once it is built in", () => {
   const catalog = defaultPrefabComponentCatalog(),
@@ -59,4 +64,33 @@ it("shows a loose piece exactly where the ship shows it once it is built in", ()
     compared++;
   }
   expect(compared).toBeGreaterThan(4);
+});
+
+it("leaves a built piece out, and puts it back as it was", () => {
+  const scene = new Scene(new NullEngine()),
+    ship = new TransformNode("ship", scene),
+    mesh = new Mesh("batch", scene);
+  mesh.parent = ship;
+  const data = new VertexData();
+  data.positions = Array.from({ length: 27 }, (_, i) => i);
+  data.indices = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+  data.applyToMesh(mesh, true);
+  mesh.metadata = {
+    authoredStudy: {
+      placementRanges: [
+        "furnishing:table",
+        "mount:table-2",
+        "furnishing:chair",
+      ].map((object, i) => ({ object, indexStart: i * 3, indexCount: 3 })),
+    },
+  };
+  const hide = createHiddenPieces(ship),
+    now = () => [...mesh.getIndices()!];
+  hide(["table-2"]);
+  expect(now()).toEqual([0, 1, 2, 3, 3, 3, 6, 7, 8]);
+  hide(["table"]);
+  expect(now()).toEqual([0, 0, 0, 3, 4, 5, 6, 7, 8]);
+  hide([]);
+  expect(now()).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  scene.dispose();
 });

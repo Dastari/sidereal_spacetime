@@ -10,7 +10,11 @@ import { wingToStation } from "@sidereal/sim/station-structure";
 import type { VesselCommand } from "@sidereal/sim/vessel-edit";
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
-import { SHIP_BUILD_SHOP_ID } from "./ship-build";
+import {
+  SHIP_BUILD_SHOP_ID,
+  type ShipsAtCounter,
+} from "@sidereal/sim/ship-build-quote";
+import { shipsAtCounter } from "./ship-build";
 import { shipFeatureQualified } from "./ship-feature-qualification";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
@@ -155,6 +159,16 @@ const ROOM: VesselCommand[] = [
   { do: "move", id: "table", at: [5.9, 1] },
 ];
 
+const answer = (): ShipsAtCounter =>
+  JSON.parse(world.harness.withReducerTx(session.auth, shipsAtCounter));
+it("tells the window which ship it can change", () => {
+  const got = answer();
+  expect(got).toMatchObject({ stationId: STATION, planId: "keystone" });
+  expect(got.ships).toMatchObject([
+    { shipId: S, revision: `${instance().revision}`, problem: "" },
+  ]);
+}, 120_000);
+
 it("refuses, and then nothing has changed at all", () => {
   const before = state();
   const refused = (
@@ -282,6 +296,15 @@ it("sells a part once, and builds it in again for nothing", () => {
   const paid = money - credits();
   expect(paid).toBeGreaterThan(0n);
   expect(paid).toBeLessThan(2_000n);
+  // The window hears what is left on the shelf.
+  const { shelves } = answer();
+  expect(shelves).toContainEqual(
+    expect.objectContaining({
+      ...{ shopId: SHIP_BUILD_SHOP_ID, definitionId: "part.crew-bunk.sm" },
+    }),
+  );
+  // Metal is sold in another shop of the station.
+  expect(new Set(shelves.map((r) => r.shopId)).size).toBeGreaterThan(1);
   const mine = shipPrefabBinding(db(), S)!.doc.mounts.find(
     (m) => m.component === "crew-bunk.sm" && m.id !== "bunk",
   )!;

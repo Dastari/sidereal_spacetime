@@ -15,6 +15,8 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import { CREDITS } from "@sidereal/content/currencies";
+import { SHIP_MATERIAL_PRICE } from "@sidereal/content/ship-materials";
+import { shipPart } from "@sidereal/content/ship-part-items";
 import {
   prefabOrigin,
   readShipPrefab,
@@ -38,7 +40,12 @@ import {
 } from "@sidereal/sim/prefab-construction";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { shipBuildProblems } from "@sidereal/sim/ship-build-check";
-import { quoteShipOrder } from "@sidereal/sim/ship-build-quote";
+import {
+  quoteShipOrder,
+  SHIP_BUILD_SHOP_ID,
+  type ShipsAtCounter,
+} from "@sidereal/sim/ship-build-quote";
+import { parseCargo, planShelves } from "@sidereal/sim/station-economy";
 import { mountSlotKey } from "@sidereal/sim/ship-mounts";
 import { shipOrder, type ShipOrder } from "@sidereal/sim/ship-order";
 import {
@@ -70,7 +77,7 @@ import {
   UPGRADE_REFUSED_SHIP_TABLES,
 } from "./ship-upgrade";
 import { berthClaimOf } from "./station-berths";
-import { moveStock, shelfRow } from "./station-economy";
+import { deliveriesOf, moveStock, shelfRow } from "./station-economy";
 import { freightRow, keepFreight, takeFreight } from "./station-freight";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import { requireOpen, requireShelves, servedAt } from "./station-shops";
@@ -82,8 +89,6 @@ type Actor = ReturnType<typeof connectedActor>;
 type Row = Record<string, unknown>;
 type Point = readonly [number, number];
 
-/** The counter where a ship is changed. */
-export const SHIP_BUILD_SHOP_ID = "ship-hall";
 const COMMON = "common";
 const COMMANDS_TEXT_MOST = 20_000;
 /** Walking support of prefab decks above the deck datum (prefab-ship-authority.ts). */
@@ -723,7 +728,8 @@ export function shipsAtCounter(ctx: Context): string {
     .filter((id) => db.ship.id.find(id)?.owner.isEqual(actor.owner))
     .sort()
     .map((shipId) => {
-      const instance = db.constructionInstance.id.find(shipId)!;
+      const instance = db.constructionInstance.id.find(shipId)!,
+        motion = shipMotionOf(db, shipId)!;
       let problem = "";
       try {
         shipInBerth(ctx, actor, stationId, shipId);
@@ -737,21 +743,47 @@ export function shipsAtCounter(ctx: Context): string {
         revision: instance.revision.toString(),
         documentJson: instance.documentJson,
         deckId: instance.spawnDeckId,
-        /** Why it cannot be changed now, in words for the player. */
+        floorM:
+          (db.constructionDeck.id.find(instance.spawnDeckId)?.elevation ?? 0) +
+          STANDING_M,
+        ...{ x: motion.x, y: motion.y, heading: motion.heading },
         problem,
       };
     });
-  return JSON.stringify({ stationId, planId: place.plan.id, ships });
+  const planId = place.plan.id;
+  /** Not only the shelves of this counter: metal is sold elsewhere on the station. */
+  const shelves = planShelves(planId).flatMap(({ shop, offer }) => {
+    if (offer.quality !== COMMON || shop.faction || !forShips(offer)) return [];
+    const row = shelfRow(ctx, stationId, shop.id, offer);
+    return row
+      ? [
+          {
+            shopId: shop.id,
+            definitionId: offer.definitionId,
+            quantity: row.quantity,
+            sinceMicros: row.sinceMicros.toString(),
+          },
+        ]
+      : [];
+  });
+  const coming = deliveriesOf(ctx, stationId).flatMap((d) =>
+    d.loaded
+      ? parseCargo(d.goods).flatMap(([, definitionId, quality]) =>
+          quality === COMMON && forShips({ definitionId })
+            ? [{ definitionId, arrivesMicros: d.arrivesMicros.toString() }]
+            : [],
+        )
+      : [],
+  );
+  const answer: ShipsAtCounter = {
+    stationId,
+    planId,
+    nowMicros: ctx.timestamp.microsSinceUnixEpoch.toString(),
+    ships,
+    shelves,
+    coming,
+  };
+  return JSON.stringify(answer);
 }
-export type ShipsAtCounter = {
-  stationId: string;
-  planId: string;
-  ships: {
-    shipId: string;
-    name: string;
-    revision: string;
-    documentJson: string;
-    deckId: string;
-    problem: string;
-  }[];
-};
+const forShips = ({ definitionId }: { definitionId: string }) =>
+  definitionId in SHIP_MATERIAL_PRICE || !!shipPart(definitionId);

@@ -51,6 +51,43 @@ export interface LooseShow {
   readonly ship: ShipPrefabDocumentV1;
   readonly catalog: PrefabComponentCatalog;
   readonly pieces: readonly LoosePiece[];
+  /** Pieces of the built ship that the design has moved or taken out: their IDs. */
+  readonly hidden?: readonly string[];
+}
+type Range = { object: string; indexStart: number; indexCount: number };
+/** The names a built piece has in the batches of the ship. */
+const BUILT_AS = /^(?:furnishing|mount|core|propulsion):/;
+/** Leaves the triangles of these pieces out of the ship until they are shown again. */
+export function createHiddenPieces(parent: TransformNode) {
+  const full = new Map<Mesh, Uint32Array>();
+  let now = "";
+  return (ids: readonly string[]) => {
+    const key = [...ids].sort().join();
+    if (key === now) return false;
+    now = key;
+    const gone = new Set(ids);
+    for (const mesh of parent.getChildMeshes(false)) {
+      if (!(mesh instanceof Mesh)) continue;
+      const ranges = (mesh.metadata?.authoredStudy?.placementRanges ??
+        []) as readonly Range[];
+      const out = ranges.filter(
+        ({ object }) =>
+          BUILT_AS.test(object) && gone.has(object.replace(BUILT_AS, "")),
+      );
+      if (!out.length && !full.has(mesh)) continue;
+      const all = full.get(mesh) ?? Uint32Array.from(mesh.getIndices() ?? []);
+      if (!all.length) continue;
+      full.set(mesh, all);
+      const next = Uint32Array.from(all);
+      for (const { indexStart, indexCount } of out)
+        // Triangles without a surface: the places of the others stay what they were.
+        next.fill(all[indexStart]!, indexStart, indexStart + indexCount);
+      mesh.setIndices(next, null, true);
+      if (!out.length) full.delete(mesh);
+    }
+    for (const mesh of full.keys()) if (mesh.isDisposed()) full.delete(mesh);
+    return true;
+  };
 }
 /** Low and high corner of a model as it lies in its file: metres, Y up. */
 type Bounds = readonly [number, number, number, number, number, number];
@@ -170,6 +207,7 @@ export function createLoosePieces(
   const models = new Map<string, Promise<Model | undefined>>(),
     ready = new Map<string, Model>(),
     drawn = new Map<string, { key: string; meshes: Mesh[] }>();
+  const hide = createHiddenPieces(parent);
   let show: LooseShow | undefined,
     disposed = false;
   const finishes = Object.fromEntries(
@@ -223,6 +261,7 @@ export function createLoosePieces(
   };
   function draw() {
     if (disposed) return;
+    hide(show?.hidden ?? []);
     const wanted = new Set<string>();
     for (const { piece, tint } of show?.pieces ?? []) {
       const { ship, catalog } = show!;
@@ -277,6 +316,7 @@ export function createLoosePieces(
     },
     dispose() {
       disposed = true;
+      hide([]);
       for (const id of [...drawn.keys()]) remove(id);
       for (const { parts } of ready.values())
         for (const part of parts) part.dispose();

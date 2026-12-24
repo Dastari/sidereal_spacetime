@@ -328,6 +328,7 @@ import {
   type FreeCamera,
 } from "./free-camera";
 export type { FreeCamera, FreeCameraPose, FreeCameraView } from "./free-camera";
+export type { LooseShow } from "./prefab-ship/loose-pieces";
 import type { StationMoment, StationWaysState } from "./station-ways-link";
 export type { StationMoment, StationWaysState } from "./station-ways-link";
 import {
@@ -4316,7 +4317,8 @@ async function buildWorld(
       }
       freeCamera = next;
     },
-    /** Pieces of a design that the ship does not have; undefined takes them away. */
+    /** A design that differs from the ship: its new pieces are shown, the ones it lost are not.
+     * Undefined shows the ship as it is. */
     showLoosePieces(next: LooseShow | undefined) {
       if (next && prefabBinding)
         loosePieces ??= createLoosePieces(scene, shipRoot, () => {

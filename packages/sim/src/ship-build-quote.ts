@@ -20,6 +20,9 @@ import {
   type ShelfRow,
 } from "./station-economy";
 
+/** The counter where a ship is changed. */
+export const SHIP_BUILD_SHOP_ID = "ship-hall";
+
 export interface ShipQuoteLine {
   definitionId: string;
   quantity: number;
@@ -147,4 +150,32 @@ export function quoteShipOrder(
   }
   quote.credits += Math.ceil(material - 1e-6);
   return quote;
+}
+
+/** The answer as the window reads it; whole numbers that may be long are text. */
+export interface ShipsAtCounter {
+  stationId: string;
+  planId: string;
+  nowMicros: string;
+  ships: {
+    shipId: string;
+    name: string;
+    revision: string;
+    documentJson: string;
+    deckId: string;
+    floorM: number;
+    x: number;
+    y: number;
+    heading: number;
+    /** Why it cannot be changed now, in words for the player. */
+    problem: string;
+  }[];
+  shelves: {
+    shopId: string;
+    definitionId: string;
+    quantity: number;
+    sinceMicros: string;
+  }[];
+  /** Goods on ships that are on their way. */
+  coming: { definitionId: string; arrivesMicros: string }[];
 }

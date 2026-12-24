@@ -23,8 +23,9 @@ import {
   type PrefabStats,
 } from "@sidereal/content/ship-prefab";
 import { interiorArtQuarterTurns } from "@sidereal/content/ship-furniture";
-import { materialCredits } from "@sidereal/content/ship-materials";
-import { shipOrder } from "@sidereal/sim/ship-order";
+import { shipPartItemId } from "@sidereal/content/ship-part-items";
+import type { ShipQuote } from "@sidereal/sim/ship-build-quote";
+import { shipOrder, type ShipOrder } from "@sidereal/sim/ship-order";
 import type { VesselPiece } from "@sidereal/sim/vessel-edit";
 import { hasFloorFor, pieceHeight, type ShipDesign } from "./design";
 
@@ -33,6 +34,8 @@ export interface PartOffer {
   /** What the next one costs now. */
   readonly price: number;
   readonly left: number;
+  /** That many of them wait for this player already, and cost nothing. */
+  readonly own?: number;
   /** When a ship brings more: "in 2 h 10 min". */
   readonly again?: string;
 }
@@ -59,7 +62,8 @@ const metres = (texels: number) => (texels / 16).toFixed(1);
 export function shelfGroups(
   design: ShipDesign,
   offers: PartOffers,
-  furniturePrice: (id: string) => number,
+  /** Undefined when the shops do not have the material for it. */
+  furniturePrice: (id: string) => number | undefined,
 ): DesignerPartGroup[] {
   const used = new Map<string, number>();
   for (const { what } of shipOrder(design.original, design.ship, design.catalog)
@@ -75,7 +79,9 @@ export function shelfGroups(
           ? offers(part.id)
           : undefined;
       if (!offer) return [];
-      const left = offer.left - (used.get(part.id) ?? 0);
+      const taken = used.get(part.id) ?? 0,
+        own = offer.own ?? 0,
+        left = own + offer.left - taken;
       const off =
         room(part) ||
         (left > 0
@@ -88,7 +94,7 @@ export function shelfGroups(
           id: part.id,
           name: part.label,
           size: tiles(part.cells),
-          price: credits(offer.price),
+          price: own > taken ? "Yours" : credits(offer.price),
           picture: shipPartIcon(part.id),
           ...(off ? { off } : {}),
         },
@@ -107,13 +113,17 @@ export function shelfGroups(
       id: "furniture",
       label: "Furniture",
       icon: "seat",
-      parts: CABIN_FURNITURE.filter(furniture).map(({ id, name, texels }) => ({
-        id,
-        name,
-        size: `${metres(texels[0])} × ${metres(texels[1])} m`,
-        price: credits(furniturePrice(id)),
-        picture: cabinIcon(id),
-      })),
+      parts: CABIN_FURNITURE.filter(furniture).map(({ id, name, texels }) => {
+        const price = furniturePrice(id);
+        return {
+          id,
+          name,
+          size: `${metres(texels[0])} × ${metres(texels[1])} m`,
+          price: price === undefined ? "" : credits(price),
+          picture: cabinIcon(id),
+          ...(price === undefined ? { off: "No material for it here" } : {}),
+        };
+      }),
     },
     {
       id: "outside",
@@ -252,25 +262,29 @@ const movedBy = (a: VesselPiece, b: VesselPiece) => {
   return far < 0.05 ? "Turned" : `${far.toFixed(1)} m further`;
 };
 
-export function orderView(design: ShipDesign, offers: PartOffers) {
-  const order = shipOrder(design.original, design.ship, design.catalog);
+export function orderView(
+  design: ShipDesign,
+  price: (order: ShipOrder) => ShipQuote,
+) {
+  const order = shipOrder(design.original, design.ship, design.catalog),
+    quote = price(order);
   const isPart = (p: VesselPiece) => !!design.catalog.get(p.what);
   const prices: DesignerPriceLine[] = [];
-  let total = 0;
-  for (const { what, name, count } of counted(order.goesIn.filter(isPart))) {
-    const cost = (offers(what)?.price ?? 0) * count;
-    total += cost;
-    prices.push({ label: name, price: credits(cost) });
-  }
-  // Rounded once, not for every chair.
-  const material = Math.ceil(materialCredits(order.needs));
-  if (material) {
-    total += material;
+  let parts = 0;
+  for (const { what, name } of counted(order.goesIn.filter(isPart))) {
+    const id = shipPartItemId(what),
+      cost = quote.bought
+        .filter((b) => b.definitionId === id)
+        .reduce((sum, b) => sum + b.credits, 0);
+    parts += cost;
     prices.push({
-      label: "Material for furniture and walls",
-      price: credits(material),
+      label: quote.own[id] && !cost ? `${name}, already yours` : name,
+      price: credits(cost),
     });
   }
+  const material = quote.credits - parts;
+  if (material > 0)
+    prices.push({ label: "Material for furniture", price: credits(material) });
   for (const { name } of counted(order.comesOut))
     prices.push({ label: `${name}, taken out`, price: credits(0) });
   if (!prices.length)
@@ -289,7 +303,7 @@ export function orderView(design: ShipDesign, offers: PartOffers) {
       group: "Comes out",
       label: nameText(p.name),
       before: place(p),
-      after: isPart(p) ? "Your storage" : "Its material",
+      after: isPart(p) ? "Freight exchange" : "Its material",
     })),
     ...order.moves.map(({ from, to }) => ({
       id: to.id,
@@ -306,7 +320,15 @@ export function orderView(design: ShipDesign, offers: PartOffers) {
       after: "As it is",
     },
   ];
-  return { order, prices, total, changes };
+  const [short] = quote.missing;
+  return {
+    order,
+    prices,
+    total: quote.credits,
+    changes,
+    /** Why the yard cannot start. */
+    missing: short && `The shops do not have enough: ${nameText(short.name)}`,
+  };
 }
 
 const TOWARD = {

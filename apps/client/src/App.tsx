@@ -7,6 +7,7 @@ import {
 import { flushSync } from "react-dom";
 import { createSceneHold, RESUME_MS } from "./scene-hold";
 import { useDeveloperMode } from "./developer/hook";
+import { useShipBuilder } from "./ship-builder/hook";
 import { observeCrateDrag } from "./furnishing-drag";
 import { useNetworkDiagnostics } from "./network-diagnostics";
 import { flightReading } from "./flight-diagnostics";
@@ -22,6 +23,7 @@ import {
 } from "./fire-control";
 import { chartHull, publishedChartHull } from "@sidereal/render/chart-hull";
 import { sentinelApproach } from "./faction-navigation";
+import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
 import type { MissileVariant } from "@sidereal/sim/ship-defense";
 import { weaponsCold } from "@sidereal/sim/running-dark";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
@@ -189,6 +191,7 @@ import {
   type CharacterRow,
   type StationRow,
   type SpaceBodyRow,
+  type SharedWorldStore,
 } from "@sidereal/net";
 
 const UI_REACTIVE_DOMAINS: readonly RevisionDomain[] = [
@@ -455,6 +458,7 @@ export default function App({
     setServicePanel("");
   }, []);
   const openDeveloper = useRef<() => unknown>(() => {});
+  const openBuilder = useRef<() => unknown>(() => {});
   const closeFurnishingPlacement = useCallback(() => {
     setFurnishingEdit(undefined);
     setPlacementState(undefined);
@@ -792,6 +796,14 @@ export default function App({
           definitionId: shop.definitionId,
           close: closeServicePanel,
           talk: () => talk.behind(shop.shopId),
+          service: (shopId) =>
+            shopId === SHIP_BUILD_SHOP_ID
+              ? {
+                  label: "Change your ship",
+                  short: "Your ship",
+                  run: () => void openBuilder.current(),
+                }
+              : undefined,
           invalidate,
           inventory: () => inventoryView(connection, live.current.ready),
           look: () => shopLook.current.look,
@@ -1214,6 +1226,12 @@ export default function App({
         : undefined,
     authoredFlightEffects: true,
   };
+  /** Other ships on the picture while a tool is open: its own, or the game's again. */
+  const showToolStore = (store: SharedWorldStore | undefined) =>
+    sharedPresentation.select(
+      store ??
+        (sharedEnabled && c ? getSharedWorldBinding(c)?.store : undefined),
+    );
   const developer = useDeveloperMode({
     connection,
     current: c,
@@ -1231,19 +1249,30 @@ export default function App({
         : undefined;
     },
     builtKey: installedSceneKey,
-    showStore: (store) =>
-      sharedPresentation.select(
-        store ??
-          (sharedEnabled && c ? getSharedWorldBinding(c)?.store : undefined),
-      ),
+    showStore: showToolStore,
     refresh: () => refresh((v) => v + 1),
     notice: setError,
   });
-  developerOpen.current = developer.active;
+  const builder = useShipBuilder({
+    connection,
+    current: c,
+    canvas,
+    renderer: view,
+    hud: gui,
+    scene: sceneState,
+    builtKey: installedSceneKey,
+    showStore: showToolStore,
+    refresh: () => refresh((v) => v + 1),
+    notice: setError,
+    opened: closeServicePanel,
+  });
+  openBuilder.current = builder.open;
+  developerOpen.current = developer.active || builder.active;
   openDeveloper.current = developer.open;
   developerField.current = developer.rocks;
-  developerBuilt.current = developer.builtVesselId;
-  const developerVessel = developer.vessel();
+  developerBuilt.current = () =>
+    developer.builtVesselId() ?? builder.builtVesselId();
+  const developerVessel = developer.vessel() ?? builder.vessel();
   // The last picture stands still until the connection and its place are back.
   const [holdScene] = useState(() =>
     createSceneHold<{ interior: boolean; vessel: typeof vesselNow }>(),
@@ -1440,7 +1469,7 @@ export default function App({
       constructionTraversal: null,
       constructionSupportElevation: undefined,
     };
-    view.current?.update(developer.scene(sceneState.current));
+    view.current?.update(builder.scene(developer.scene(sceneState.current)));
     setSelectedObject(undefined);
   }, [acceptedInterior, sceneKey]);
   const station = (
@@ -5095,7 +5124,7 @@ export default function App({
       },
       bodies: !staticConstruction ? navigationBodies : [],
     };
-    view.current?.update(developer.scene(sceneState.current));
+    view.current?.update(builder.scene(developer.scene(sceneState.current)));
     worldSound(sceneState.current, {
       weaponDefinitionId: combat?.weaponDefinitionId,
       cabin:
