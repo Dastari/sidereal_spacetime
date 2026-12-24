@@ -135,33 +135,51 @@ function contactsOf(
 ): Contacts | undefined {
   try {
     const cell = spatialCell(observer),
-      { x, y } = observer;
-    const inReach = (row: ShipMotionRow | BodyMotionRow) =>
-      row.systemId === observer.systemId &&
-      Math.abs(Number(row.cellX) - cell.cellX) <= 1 &&
-      Math.abs(Number(row.cellY) - cell.cellY) <= 1 &&
-      withinSpaceDiscovery(observer, row);
+      { x, y, systemId } = observer,
+      cx = cell.cellX,
+      cy = cell.cellY;
     const sight =
       observer.host && sightFromStation(db, observer.host, observer.id);
-    // The observer's own ship always belongs to it.
-    const found = ships.filter(
-      (s) =>
-        s.shipId === observer.id || (inReach(s) && (!sight || sight.ship(s))),
-    );
+    const shipIds: string[] = [];
+    const nearIds: string[] = [];
+    for (let i = 0; i < ships.length; i++) {
+      const s = ships[i]!;
+      if (s.shipId === observer.id) {
+        shipIds.push(s.shipId);
+        if (Math.hypot(s.x - x, s.y - y) <= HATCH_RANGE_M)
+          nearIds.push(s.shipId);
+        continue;
+      }
+      if (
+        s.systemId === systemId &&
+        Math.abs(Number(s.cellX) - cx) <= 1 &&
+        Math.abs(Number(s.cellY) - cy) <= 1 &&
+        withinSpaceDiscovery(observer, s) &&
+        (!sight || sight.ship(s))
+      ) {
+        shipIds.push(s.shipId);
+        if (Math.hypot(s.x - x, s.y - y) <= HATCH_RANGE_M)
+          nearIds.push(s.shipId);
+      }
+    }
+    const bodyIds: string[] = [];
+    for (let i = 0; i < bodies.length; i++) {
+      const b = bodies[i]!;
+      if (
+        b.systemId === systemId &&
+        Math.abs(Number(b.cellX) - cx) <= 1 &&
+        Math.abs(Number(b.cellY) - cy) <= 1 &&
+        withinSpaceDiscovery(observer, b) &&
+        (!sight || sight.thing(b, b.radius))
+      )
+        bodyIds.push(b.bodyId);
+    }
     return {
       observerId: observer.id,
-      systemId: observer.systemId,
-      shipsJson: sorted(found.map((s) => s.shipId)),
-      nearJson: sorted(
-        found
-          .filter((s) => Math.hypot(s.x - x, s.y - y) <= HATCH_RANGE_M)
-          .map((s) => s.shipId),
-      ),
-      bodiesJson: sorted(
-        bodies
-          .filter((b) => inReach(b) && (!sight || sight.thing(b, b.radius)))
-          .map((b) => b.bodyId),
-      ),
+      systemId,
+      shipsJson: sorted(shipIds),
+      nearJson: sorted(nearIds),
+      bodiesJson: sorted(bodyIds),
     };
   } catch {
     return undefined;
@@ -172,15 +190,16 @@ function contactsOf(
  * game. `moved` says that physics changed a position, that somebody on a station sees more or less, or
  * that it is time to look at everything again, which covers rows an operator changed with SQL.
  * Otherwise only missing rows are filled in: after an upgrade, a login, or a write that dropped the
- * contacts. Returns whether it looked.
+ * contacts. Returns whether it looked plus the motion map it already read (for `syncScannerSight`).
  */
-export function syncShipPlaces(
+export function syncShipPlacesWithMotions(
   db: StepDb,
   connected: readonly { id: string }[],
   moved: boolean,
-) {
+): { changed: boolean; motionsById?: ReadonlyMap<string, ShipMotionRow> } {
   const { shipPlace, shipCell, systemPlace, spaceContacts } = db;
-  if (!shipPlace || !shipCell || !systemPlace || !spaceContacts) return false;
+  if (!shipPlace || !shipCell || !systemPlace || !spaceContacts)
+    return { changed: false };
   if (systemPlace.count() !== db.worldSystem.count()) {
     for (const { id } of [...systemPlace.iter()])
       if (!db.worldSystem.id.find(id)) systemPlace.id.delete(id);
@@ -207,7 +226,7 @@ export function syncShipPlaces(
     old.size === lookouts.size + visitors.size &&
     [...lookouts, ...visitors.keys()].every((id) => old.has(id))
   )
-    return false;
+    return { changed: false };
 
   const rows = [...allShipMotions(db)],
     byId = new Map(rows.map((row) => [row.shipId, row])),
@@ -239,7 +258,14 @@ export function syncShipPlaces(
       spaceContacts.observerId.update(next);
   }
   for (const id of old.keys()) spaceContacts.observerId.delete(id);
-  return true;
+  return { changed: true, motionsById: byId };
+}
+export function syncShipPlaces(
+  db: StepDb,
+  connected: readonly { id: string }[],
+  moved: boolean,
+) {
+  return syncShipPlacesWithMotions(db, connected, moved).changed;
 }
 const keyed = <T extends { shipId: string }>(row: T) =>
   [row.shipId, row] as const;
