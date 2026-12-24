@@ -156,6 +156,21 @@ export const ArmouryTestItem = __t.object("ArmouryTestItem", {
 });
 export type ArmouryTestItem = __Infer<typeof ArmouryTestItem>;
 
+export const AsteroidRockState = __t.object("AsteroidRockState", {
+  rockId: __t.string(),
+  systemId: __t.string(),
+  fieldId: __t.string(),
+  cellX: __t.i64(),
+  cellY: __t.i64(),
+  veinsJson: __t.string(),
+  depleted: __t.bool(),
+  depletedUntilMicros: __t.u64(),
+  respawnCount: __t.u32(),
+  findClaimed: __t.bool(),
+  updatedMicros: __t.u64(),
+});
+export type AsteroidRockState = __Infer<typeof AsteroidRockState>;
+
 export const AuthSession = __t.object("AuthSession", {
   connectionId: __t.string(),
   owner: __t.identity(),
@@ -2553,6 +2568,22 @@ export type NearbyFieldAsteroid = __Infer<typeof NearbyFieldAsteroid>;
 export const NearbyFieldAsteroids = __t.object("NearbyFieldAsteroids", {});
 export type NearbyFieldAsteroids = __Infer<typeof NearbyFieldAsteroids>;
 
+export const NearbyFieldRockVeinStatus = __t.object("NearbyFieldRockVeinStatus", {
+  rockId: __t.string(),
+  systemId: __t.string(),
+  primaryMaterialId: __t.string(),
+  veinAppearance: __t.string(),
+  remainingUnits: __t.u32(),
+  totalUnits: __t.u32(),
+  hasFind: __t.bool(),
+  findKind: __t.string(),
+  findClaimed: __t.bool(),
+});
+export type NearbyFieldRockVeinStatus = __Infer<typeof NearbyFieldRockVeinStatus>;
+
+export const NearbyFieldRockVeins = __t.object("NearbyFieldRockVeins", {});
+export type NearbyFieldRockVeins = __Infer<typeof NearbyFieldRockVeins>;
+
 export const ObjectLifecycle = __t.object("ObjectLifecycle", {
   objectId: __t.string(),
   objectKind: __t.string(),
@@ -3034,6 +3065,9 @@ export type OwnShipInventoryGrants = __Infer<typeof OwnShipInventoryGrants>;
 
 export const OwnShipManifest = __t.object("OwnShipManifest", {});
 export type OwnShipManifest = __Infer<typeof OwnShipManifest>;
+
+export const OwnShipMiningNotice = __t.object("OwnShipMiningNotice", {});
+export type OwnShipMiningNotice = __Infer<typeof OwnShipMiningNotice>;
 
 export const OwnShipMountSlots = __t.object("OwnShipMountSlots", {});
 export type OwnShipMountSlots = __Infer<typeof OwnShipMountSlots>;
@@ -4321,6 +4355,42 @@ export const ShipManifestItem = __t.object("ShipManifestItem", {
   rootRevision: __t.u64(),
 });
 export type ShipManifestItem = __Infer<typeof ShipManifestItem>;
+
+export const ShipMiningBeam = __t.object("ShipMiningBeam", {
+  mountKey: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  characterId: __t.string(),
+  systemId: __t.string(),
+  rockId: __t.string(),
+  fieldId: __t.string(),
+  cellX: __t.i64(),
+  cellY: __t.i64(),
+  veinIndex: __t.u32(),
+  materialId: __t.string(),
+  rockX: __t.f64(),
+  rockY: __t.f64(),
+  rockRadius: __t.f64(),
+  startMicros: __t.u64(),
+  nextChunkMicros: __t.u64(),
+  chunksCut: __t.u32(),
+});
+export type ShipMiningBeam = __Infer<typeof ShipMiningBeam>;
+
+export const ShipMiningNotice = __t.object("ShipMiningNotice", {
+  shipId: __t.string(),
+  message: __t.string(),
+  updatedMicros: __t.u64(),
+  expiresMicros: __t.u64(),
+});
+export type ShipMiningNotice = __Infer<typeof ShipMiningNotice>;
+
+export const ShipMiningNoticeStatus = __t.object("ShipMiningNoticeStatus", {
+  shipId: __t.string(),
+  message: __t.string(),
+  expiresMicros: __t.u64(),
+});
+export type ShipMiningNoticeStatus = __Infer<typeof ShipMiningNoticeStatus>;
 
 export const ShipMissileFlight = __t.object("ShipMissileFlight", {
   id: __t.string(),
@@ -6529,6 +6599,22 @@ export const VisibleMedkitUseRow = __t.object("VisibleMedkitUseRow", {
   finishMicros: __t.u64(),
 });
 export type VisibleMedkitUseRow = __Infer<typeof VisibleMedkitUseRow>;
+
+export const VisibleMiningBeamStatus = __t.object("VisibleMiningBeamStatus", {
+  mountKey: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  rockId: __t.string(),
+  materialId: __t.string(),
+  rockX: __t.f64(),
+  rockY: __t.f64(),
+  startMicros: __t.u64(),
+  nextChunkMicros: __t.u64(),
+});
+export type VisibleMiningBeamStatus = __Infer<typeof VisibleMiningBeamStatus>;
+
+export const VisibleMiningBeams = __t.object("VisibleMiningBeams", {});
+export type VisibleMiningBeams = __Infer<typeof VisibleMiningBeams>;
 
 export const VisibleMissiles = __t.object("VisibleMissiles", {});
 export type VisibleMissiles = __Infer<typeof VisibleMissiles>;
