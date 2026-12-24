@@ -3347,7 +3347,7 @@ export default function App({
     const tip = readTip();
     if (!tip) return undefined;
     const { object, rows, by } = tip,
-      { uiState } = live.current,
+      { uiState, evaPhase } = live.current,
       seen = view.current?.objectOnScreen(object),
       // From outside, the seat is somewhere behind the hull.
       hidden = object.own && !uiState.interior;
@@ -3357,7 +3357,8 @@ export default function App({
       rows,
       brief: by === "near",
       anchor: hidden ? undefined : seen?.object,
-      avoid: seen?.player && uiState.interior ? [seen.player] : [],
+      avoid:
+        seen?.player && (uiState.interior || evaPhase) ? [seen.player] : [],
     };
   };
   const runTip = (id: string) => {

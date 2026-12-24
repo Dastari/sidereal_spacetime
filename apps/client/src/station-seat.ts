@@ -17,9 +17,10 @@ import {
 } from "@sidereal/sim/station-structure";
 import type { StationSpot } from "./station-arena";
 
-/** The words for a place on a piece of furniture. */
+/** The words for a place on a piece of furniture, without its size class. */
 export const seatLabel = (pose: "sit" | "lie", name: string) =>
-  `${pose === "sit" ? "Sit" : "Lie down"} ${pose === "lie" && /bunk|pod/i.test(name) ? "in" : "on"} ${name.toLowerCase()}`;
+  `${pose === "sit" ? "Sit" : "Lie down"} ${pose === "lie" && /bunk|pod/i.test(name) ? "in" : "on"} ${name.replace(/ (XS|SM|MD|LG|XL)$/, "").toLowerCase()}`;
+
 /**
  * The seat the character is in, where they are now. On a station there is no visit
  * to a ship's deck, so the row is compared with the station's deck: without it the

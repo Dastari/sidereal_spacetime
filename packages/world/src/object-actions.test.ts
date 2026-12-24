@@ -320,6 +320,56 @@ describe("on a ship", () => {
     });
     agree(compare({ verb: "helm", go: () => move(at), request: take }, poses));
   });
+  test("something on the floor", { timeout: 60_000 }, () => {
+    const command = () => ({
+      operationId: op(),
+      expectedRevision: db().inventoryState.characterId.find(me).revision,
+    });
+    operator((ctx) =>
+      worldModule.operatorIssueRolledItem(ctx, {
+        operationId: op(),
+        dryRun: false,
+        characterId: me,
+        definitionId: "carbine",
+        itemLevel: 1,
+        quality: "common",
+      }),
+    );
+    const { itemId } = [...db().itemRoll.iter()].at(-1)!;
+    // Where one stands at a wall button there is floor.
+    const floor = shipPrefabBinding(db(), shipId)!
+      .logic!.panels.filter((p) => p.side === "interior")
+      .map((p) => p.front);
+    const { at } = find(floor, () => {
+      const drop = { itemId, ...command() };
+      return ask((ctx) => worldModule.dropInventoryItem(ctx, drop)) ===
+        undefined
+        ? true
+        : undefined;
+    });
+    const drop = { itemId, ...command() };
+    world.harness.withReducerTx(session.auth, (ctx) =>
+      worldModule.dropInventoryItem(ctx, drop),
+    );
+    const { containerId } = db().inventoryItem.id.find(itemId),
+      { expectedRevision } = command(),
+      // Read before the request opens its transaction.
+      expectedContainerRevision =
+        db().inventoryContainerScope.containerId.find(containerId)?.revision ??
+        1n;
+    const take = (ctx: Ctx) =>
+      worldModule.pickupGroundItem(ctx, {
+        itemId,
+        containerId,
+        expectedContainerRevision,
+        destinationContainerId: "",
+        expectedRevision,
+        operationId: op(),
+      });
+    agree(
+      compare({ verb: "pick-up", go: () => move(at), request: take }, poses),
+    );
+  });
   test("a cargo crate", () => {
     const reach = (ctx: Ctx) => {
       const rows = (worldModule.ownReachableCargoContainers as any)(ctx);

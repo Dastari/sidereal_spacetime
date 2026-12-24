@@ -3842,10 +3842,12 @@ async function buildWorld(
             max: [box[3], floor + box[5], -box[1]],
           },
         ),
-        player: screenBounds({
-          min: [x - 0.3, y, z - 0.3],
-          max: [x + 0.3, y + 1.8, z + 0.3],
-        }),
+        // In space the body lies flat, whichever way it is turned.
+        player: screenBounds(
+          state.eva
+            ? { min: [x - 0.7, y, z - 0.7], max: [x + 0.7, y + 1, z + 0.7] }
+            : { min: [x - 0.3, y, z - 0.3], max: [x + 0.3, y + 1.8, z + 0.3] },
+        ),
       };
     },
     /** Whose attention is on the player on a station, now. */

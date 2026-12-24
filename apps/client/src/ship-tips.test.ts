@@ -35,7 +35,7 @@ const seat = (placementId: string, more: Partial<InteractionRow> = {}) =>
     kind: "seat",
     placementId,
     assetId: "shipyard.equipment.crew-bunk",
-    name: "Crew bunk",
+    name: "Crew bunk SM",
     enabled: true,
     occupied: false,
     seatedByYou: false,
