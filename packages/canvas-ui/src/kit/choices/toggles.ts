@@ -350,6 +350,8 @@ export function drawRadioGroup<T extends string>(
 export interface SwitchProps extends RowState {
   readonly on: boolean;
   readonly change: (on: boolean) => void;
+  /** A word beside the bead while it is off, where off is the state to notice. */
+  readonly offText?: string;
 }
 /** On or off, applied at once. The bead carries a tick or a bar as well as its position. */
 export function drawSwitch(ui: CanvasUI, id: string, r: Rect, p: SwitchProps) {
@@ -367,7 +369,16 @@ export function drawSwitch(ui: CanvasUI, id: string, r: Rect, p: SwitchProps) {
       pending: p.pending,
     },
   );
-  rowText(ui, { ...row, x: row.x + 8, w: row.w - 66 }, p);
+  const word = p.on ? "" : (p.offText ?? "");
+  const room = word ? textWidth(ui, word) + 10 : 0;
+  if (word)
+    line(
+      ui,
+      word,
+      { ...row, x: row.x + row.w - 50 - room, w: room },
+      { color: off ? colors.textMuted : colors.warning },
+    );
+  rowText(ui, { ...row, x: row.x + 8, w: row.w - 66 - room }, p);
   control(ui, id, row, {
     disabled: off,
     action: () => p.change(!p.on),

@@ -232,6 +232,7 @@ const togglesPage = page("toggles", "Checks and switches", (ui) => {
         });
         row("lamps", {
           label: "Hull lamps",
+          offText: "Off",
           on: s.lamps,
           change: set("lamps"),
         });
