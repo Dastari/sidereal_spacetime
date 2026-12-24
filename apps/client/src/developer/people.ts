@@ -64,7 +64,12 @@ import {
   wingToStation,
   type CompiledStation,
 } from "@sidereal/sim/station-structure";
-import type { DraftCalls, SystemFiles } from "./systems";
+import {
+  browserFiles,
+  wasClosed,
+  type DraftCalls,
+  type SystemFiles,
+} from "./systems";
 
 type Ui = Parameters<typeof createDeveloperPeople>[0];
 type Rect = { x: number; y: number; w: number; h: number };
@@ -85,7 +90,6 @@ export interface PeopleHost {
 }
 
 const KEPT = "sidereal.developer.people.v1";
-const FILE_MOST = 300_000;
 const PLANS: readonly StationPlan[] = [KEYSTONE_PLAN];
 const compiledCache = new Map<string, CompiledStation>();
 function stationOf(planId: string): CompiledStation | undefined {
@@ -103,33 +107,6 @@ const words = (error: unknown) =>
     /^(SenderError|Error): /,
     "",
   );
-const browserFiles: SystemFiles = {
-  save(name, text) {
-    const url = URL.createObjectURL(
-        new Blob([text], { type: "application/json" }),
-      ),
-      a = document.createElement("a");
-    a.href = url;
-    a.download = name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  },
-  pick: () =>
-    new Promise((found) => {
-      const input = document.createElement("input");
-      input.type = "file";
-      input.accept = ".json,application/json";
-      input.addEventListener("cancel", () => found(undefined));
-      input.addEventListener("change", () => {
-        const [file] = input.files ?? [];
-        if (!file) found(undefined);
-        else if (file.size > FILE_MOST) found("");
-        else void file.text().then(found, () => found(""));
-      });
-      input.click();
-    }),
-};
-
 const CLOTHES_LABELS: Readonly<Record<string, string>> = {
   "wardrobe-study-clothing-civilian": "Civilian",
   "wardrobe-study-clothing-civilian_f": "Civilian (fitted)",
@@ -256,7 +233,7 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
     naming = createDeveloperNameDialog(ui, "developer-people-name"),
     toasts = createToasts(ui, "developer-people-toast"),
     figure = createCrewFigure(ui, "developer-people-figure"),
-    files = host.files ?? browserFiles;
+    files = host.files ?? browserFiles("Station people");
   let list: DraftList | undefined,
     open: DraftDetail<Doc> | undefined,
     live: DraftDetail<Doc> | undefined,
@@ -447,7 +424,13 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
     );
   };
   const readFile = async () => {
-    const text = await files.pick();
+    let text: string | undefined;
+    try {
+      text = await files.pick();
+    } catch (error) {
+      if (!wasClosed(error)) say("The file was not opened", error);
+      return;
+    }
     if (text === undefined || closed) return;
     try {
       const document = JSON.parse(text) as Doc;
@@ -1270,9 +1253,12 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
           icon: iconPainter("download"),
           action: () => {
             if (!open) return;
-            files.save(
-              `${open.document.planId}-posts.json`,
-              `${JSON.stringify(open.document, null, 2)}\n`,
+            const { planId } = open.document,
+              text = `${JSON.stringify(open.document, null, 2)}\n`;
+            void (async () => files.save(`${planId}-posts.json`, text))().catch(
+              (error) => {
+                if (!wasClosed(error)) say("The file was not saved", error);
+              },
             );
           },
         },

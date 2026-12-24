@@ -122,18 +122,18 @@ type FilePickers = {
   }>;
   showOpenFilePicker?(options: object): Promise<{ getFile(): Promise<File> }[]>;
 };
-const JSON_FILES = [
-  { description: "Star system", accept: { "application/json": [".json"] } },
+const jsonFiles = (description: string) => [
+  { description, accept: { "application/json": [".json"] } },
 ];
 const NO_PICKER = "This browser cannot open files. Use Chrome or Edge for this";
 /** The window of the operating system for files; everything else of the tool is on the canvas. */
-const browserFiles: SystemFiles = {
+export const browserFiles = (description: string): SystemFiles => ({
   async save(name, text) {
     const w = window as unknown as FilePickers;
     if (!w.showSaveFilePicker) throw Error(NO_PICKER);
     const file = await w.showSaveFilePicker({
         suggestedName: name,
-        types: JSON_FILES,
+        types: jsonFiles(description),
       }),
       out = await file.createWritable();
     await out.write(text);
@@ -142,14 +142,16 @@ const browserFiles: SystemFiles = {
   async pick() {
     const w = window as unknown as FilePickers;
     if (!w.showOpenFilePicker) throw Error(NO_PICKER);
-    const [picked] = await w.showOpenFilePicker({ types: JSON_FILES });
+    const [picked] = await w.showOpenFilePicker({
+      types: jsonFiles(description),
+    });
     if (!picked) return undefined;
     const file = await picked.getFile();
     return file.size > FILE_MOST ? "" : file.text();
   },
-};
+});
 /** Closing the window of the operating system is no fault. */
-const wasClosed = (error: unknown) =>
+export const wasClosed = (error: unknown) =>
   error instanceof DOMException && error.name === "AbortError";
 /** How a map is kept in the project's files: equal maps are equal text. */
 export const mapFile = (d: Doc) => ({
@@ -254,7 +256,7 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
   const view = createDeveloperSystem(ui, "developer-system"),
     naming = createDeveloperNameDialog(ui, "developer-system-name"),
     toasts = createToasts(ui, "developer-system-toast"),
-    files = host.files ?? browserFiles;
+    files = host.files ?? browserFiles("Star system");
   let list: DraftList | undefined,
     open: DraftDetail<Doc> | undefined,
     /** The live map of the same system; undefined when it is not in the world. */
