@@ -129,8 +129,8 @@ export const CRESCENT_PLAN: ShipPrefabDocumentV1 = prefab({
     module("life", "life-support.md", [2, 4], "starboard"),
     module("shieldgen", "shield-generator.md", [4, 3], "starboard"),
     module("bunk-a", "crew-bunk.sm", [17, 4], "starboard"),
-    module("bunk-b", "crew-bunk.sm", [18, 2], "aft"),
-    module("bunk-c", "crew-bunk.sm", [19, 4], "starboard"),
+    module("bunk-b", "crew-bunk.sm", [17, 2], "starboard"),
+    module("bunk-c", "crew-bunk.sm", [20, 4], "starboard"),
     module("garden-1", "hydroponics.sm", [10, -5], "port"),
     module("garden-2", "hydroponics.sm", [7, -6], "starboard"),
     module("ammo", "magazine.ballistic.sm", [17, -5], "port"),
@@ -161,6 +161,7 @@ export const CRESCENT_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("table-1", table, [19.2, -2.75], "fore"),
     fixture("locker-1", locker, [16.2, 4.3], "starboard"),
     fixture("desk-1", bench, [19.2, 2.3], "fore"),
+    fixture("chair", "shipyard.equipment.pilot-seat", [23, -0.5], "fore"),
   ],
   wakeBeside: "bunk-b",
   logic: lockLogic({

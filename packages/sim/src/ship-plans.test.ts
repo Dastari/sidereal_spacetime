@@ -16,6 +16,7 @@ import {
 } from "@sidereal/content/prefabs";
 import {
   parseShipPrefabJson,
+  prefabPilotChair,
   prefabStats,
   prefabWakePoint,
   validateShipPrefab,
@@ -30,6 +31,7 @@ import {
 } from "./prefab-construction";
 import { prefabConstructionSpawnPreference } from "./prefab-deck-objects";
 import { reachablePanel, shipLogicModel } from "./ship-logic-model";
+import { shipBuildProblems } from "./ship-build-check";
 import { walkPlan } from "./ship-plan-walk";
 import { every } from "@sidereal/content/test-every";
 
@@ -85,6 +87,21 @@ describe("every ship plan", () => {
           ),
         ).toBe(true);
       },
+    ));
+
+  it("can be built: every room, bunk, lock and machine works", () =>
+    every(
+      PLANS.map((ship) => [ship.id, ship] as const),
+      (_, ship) => expect(shipBuildProblems(ship, catalog)).toEqual([]),
+    ));
+
+  // The Lumen gets its chair when its pin changes the next time.
+  it("is flown from a chair before the console", () =>
+    every(
+      PLANS.filter((ship) => ship !== LUMEN_PLAN).map(
+        (ship) => [ship.id, ship] as const,
+      ),
+      (_, ship) => expect(prefabPilotChair(ship, catalog)).toBeTruthy(),
     ));
 
   it("has power, cooling and thrust to spare", () =>

@@ -101,7 +101,7 @@ export const PETREL_PLAN: ShipPrefabDocumentV1 = prefab({
     module("life", "life-support.md", [0, 3], "starboard"),
     module("battery", "battery.md", [2, 2], "starboard"),
     module("bunk-a", "crew-bunk.sm", [6, 5], "starboard"),
-    module("bunk-b", "crew-bunk.sm", [6, 4], "starboard"),
+    module("bunk-b", "crew-bunk.sm", [6, 3], "starboard"),
     module("helm", "console.navigation.sm", [15.5, -0.5]),
     module("sensors", "console.sensor.sm", [14.5, -3.5]),
     module("core", "computer-core.md", [12, -6], "port"),
@@ -117,6 +117,7 @@ export const PETREL_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("kitchen-1", kitchen, [10.25, 5.05], "starboard"),
     fixture("kitchen-2", kitchen, [11, 5.05], "starboard"),
     fixture("round-table-1", table, [14.05, 2.8], "port"),
+    fixture("chair", "shipyard.equipment.pilot-seat", [14.5, -0.5], "fore"),
   ],
   wakeBeside: "bunk-b",
   logic: lockLogic({

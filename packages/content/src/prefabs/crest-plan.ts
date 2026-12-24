@@ -168,6 +168,7 @@ export const CREST_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("kitchen-4", kitchen, [14.2, 4.05], "starboard"),
     fixture("kitchen-5", kitchen, [14.95, 4.05], "starboard"),
     fixture("desk-1", bench, [17.2, 3.2], "fore"),
+    fixture("chair", "shipyard.equipment.pilot-seat", [23, -0.5], "fore"),
   ],
   wakeBeside: "bunk-a",
   logic: lockLogic({

@@ -253,6 +253,7 @@ export const MAW_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("locker-e", locker, [25.3, 6.4], "aft"),
     fixture("desk", table, [26.2, 7.3], "fore"),
     fixture("chest", locker, [29.5, 6.2], "port"),
+    fixture("chair", "shipyard.equipment.pilot-seat", [35, 5], "fore"),
   ],
   wakeBeside: "bunk-1",
   logic: lockLogic({
