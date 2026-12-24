@@ -58,8 +58,12 @@ describe("paint of engines and radiators", () => {
       expect(componentPaint("riftjack", piece, "blue")).toBeUndefined();
       const [r, g, b] = ring("aurelian")!;
       expect(Math.min(r, b)).toBeGreaterThan(4 * g);
-      const orange = ring("riftjack")!;
-      expect(orange[0]).toBeGreaterThan(4 * orange[1]);
+      // Between the red of an overheated engine and the gold of the industrial ships.
+      const share = (c: readonly number[]) => c[1]! / c[0]!;
+      expect(share(ring("riftjack")!)).toBeGreaterThan(0.2);
+      expect(share(ring("riftjack")!)).toBeLessThan(
+        0.6 * share(ring("industrial")!),
+      );
     }
   });
 
@@ -74,10 +78,21 @@ describe("paint of engines and radiators", () => {
     const { hull, slate } = shipStructurePaint("riftjack"),
       raider = (piece: string, surface: string) =>
         componentPaint("riftjack", piece, surface);
-    // Black machines with yellow; a dish would look like a hole in black.
-    expect(raider("module.shield-emitter.md", "primary")).toEqual(slate);
-    expect(raider("module.shield-emitter.md", "secondary")).toEqual(hull.trim);
+    // Never less yellow than on the kit: its yellow and its dull grey are yellow, with black
+    // between.
+    for (const piece of [
+      "module.docking-clamp.md",
+      "module.scanner-mast.md",
+      "module.salvage-arm.md",
+      "module.shield-emitter.md",
+    ]) {
+      expect(raider(piece, "primary"), piece).toEqual(hull.trim);
+      expect(raider(piece, "trim"), piece).toEqual(hull.trim);
+      expect(raider(piece, "secondary"), piece).toEqual(slate);
+    }
+    // A dish would look like a hole in black.
     expect(raider("module.sensor-dish.md", "primary")).toEqual(hull.trim);
+    expect(raider("module.sensor-dish.md", "trim")).toEqual(hull.trim);
     // Flat parts have no yellow foot, so their frame is yellow.
     for (const piece of ["module.docking-port.md", "module.solar-array.md"])
       expect(raider(piece, "trim"), piece).toEqual(hull.trim);

@@ -393,7 +393,7 @@ void (async () => {
       await new Promise((done) => setTimeout(done, 100));
     }
   }
-  // `burn`: the engines run, 0 to 1.
+  // `burn`: the engines run, 0 to 1. `hot`: they are overheated.
   const burn = Number(params.get("burn")),
     actuators = burn
       ? compilePrefabFlight(doc, catalog).actuators.map((a) => ({
@@ -415,7 +415,7 @@ void (async () => {
     await scene.whenReadyAsync();
     // Only the last two pictures are drawn: a software picture is slow.
     for (let i = 0; burn && i < 30; i++)
-      shown.updateExhaust(actuators, (now += 50));
+      shown.updateExhaust(actuators, (now += 50), params.has("hot"));
     scene.render();
     scene.render();
     return counts();

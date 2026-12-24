@@ -18,8 +18,8 @@ type Role =
   | "body"
   /** The strongest colour beside them: cobalt, or the yellow of the raiders. */
   | "bold"
-  /** Great pale shapes such as a dish: like `body`, but in the strong colour where the hull is
-   * a dull grey. Black there would look like a hole. */
+  /** Great pale shapes such as a dish or a mast: like `body`, but in the strong colour where
+   * the hull is a dull grey. Black there would look like a hole. */
   | "show"
   /** Feet and rims beside them: strong, or black where the plates beside them are strong. */
   | "edge"
@@ -85,7 +85,7 @@ const FAMILIES: readonly Family[] = [
     surfaces: {
       primary: "show",
       secondary: "slate",
-      trim: "edge",
+      trim: "bold",
       accent: "accent",
     },
   },
@@ -99,12 +99,13 @@ const FAMILIES: readonly Family[] = [
       accent: "accent",
     },
   },
+  // Raiders: yellow wherever today is yellow or dull grey, with black between.
   {
     of: /^module\.(shield-emitter|radar-array|scanner-mast|relay-beacon|tractor-projector|salvage-arm|docking-clamp)/,
     surfaces: {
-      primary: "body",
-      secondary: "bold",
-      trim: "edge",
+      primary: "show",
+      secondary: "edge",
+      trim: "bold",
       accent: "accent",
     },
   },
