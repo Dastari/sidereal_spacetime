@@ -380,7 +380,6 @@ import OwnShipShieldsRow from "./own_ship_shields_table";
 import OwnShipSwitchesRow from "./own_ship_switches_table";
 import OwnShipSystemsReportRow from "./own_ship_systems_report_table";
 import OwnShipTanksRow from "./own_ship_tanks_table";
-import OwnShipTowRow from "./own_ship_tow_table";
 import OwnShipVoxelDamageRow from "./own_ship_voxel_damage_table";
 import OwnShipWeaponsRow from "./own_ship_weapons_table";
 import OwnShipZonesRow from "./own_ship_zones_table";
@@ -440,6 +439,7 @@ import VisibleShipMountActivationsRow from "./visible_ship_mount_activations_tab
 import VisibleShipMountTracesRow from "./visible_ship_mount_traces_table";
 import VisibleShipRailChargesRow from "./visible_ship_rail_charges_table";
 import VisibleShipSystemEffectsRow from "./visible_ship_system_effects_table";
+import VisibleShipTowsRow from "./visible_ship_tows_table";
 import VisibleShipsRunningDarkRow from "./visible_ships_running_dark_table";
 import VisibleShopShelvesRow from "./visible_shop_shelves_table";
 import VisibleStationBerthsRow from "./visible_station_berths_table";
@@ -1239,13 +1239,6 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnShipTanksRow),
-  ownShipTow: __table({
-    name: 'own_ship_tow',
-    indexes: [
-    ],
-    constraints: [
-    ],
-  }, OwnShipTowRow),
   ownShipVoxelDamage: __table({
     name: 'own_ship_voxel_damage',
     indexes: [
@@ -1659,6 +1652,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleShipSystemEffectsRow),
+  visibleShipTows: __table({
+    name: 'visible_ship_tows',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleShipTowsRow),
   visibleShipsRunningDark: __table({
     name: 'visible_ships_running_dark',
     indexes: [

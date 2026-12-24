@@ -1511,6 +1511,16 @@ it("tows a stranded ship home with its crew, and waits while somebody is outside
       by_system: "systemId",
     });
   db.evaBody = mockTable("characterId", { by_anchor: "anchorShipId" });
+  for (const name of ["Fitting", "Compiled", "Dirty"])
+    db[`constructionFlight${name}`] = mockTable("shipId", {
+      by_ship: "shipId",
+    });
+  for (const name of ["shipComponentDamage", "shipPowerDevice"])
+    db[name] = mockTable("id", { by_ship: "shipId" });
+  db.shipDeviceSwitch = mockTable("deviceId", { by_ship: "shipId" });
+  db.shipPowerState = mockTable("shipId");
+  db.shipPowerClock = mockTable("id");
+  registerDefaultJumpGate(f);
   const call = (owner = f.pilotOwner, on = true) =>
     callShipTow(f.ctxFor(owner), { call: on });
   const after = (micros: bigint) => {
@@ -1519,8 +1529,15 @@ it("tows a stranded ship home with its crew, and waits while somebody is outside
     return db.shipWorldMotion.shipId.find("ship-1").systemId;
   };
   expect(() => call(f.passengerOwner)).toThrow("Only the owner");
-  // Nobody sits at the helm: a ship that cannot fly is the case it is made for.
-  db.station.id.update({ ...db.station.id.find("helm-1"), occupantId: "" });
+  // This ship has no flight data, so it cannot fly. An engine that was only switched off is no reason.
+  db.shipPowerDevice.insert({ id: "e", shipId: "ship-1", mountId: "mount:e" });
+  db.shipDeviceSwitch.insert({
+    deviceId: "e",
+    shipId: "ship-1",
+    enabled: false,
+  });
+  expect(() => call()).toThrow("switched off");
+  db.shipDeviceSwitch.deviceId.delete("e");
   call();
   expect(() => call()).toThrow("on its way");
   call(f.pilotOwner, false);

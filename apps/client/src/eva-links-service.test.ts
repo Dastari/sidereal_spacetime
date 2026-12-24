@@ -133,7 +133,7 @@ function setup() {
       seatState: string;
     }[],
     ownShips: [{ id: "a", name: "Alpha" }],
-    ownShipTow: [] as { shipId: string; endsMicros: bigint }[],
+    visibleShipTows: [] as { shipId: string; endsMicros: bigint }[],
     visibleShipMotion: [ship, partner],
     visibleShipDescriptions: [
       { ...exterior, shipId: "a", displayName: "Alpha" },
@@ -708,7 +708,7 @@ it("offers the owner a tow home only in another star system (#248)", async () =>
   data.ownWorldAdmission[0].systemId = ship.systemId = "far";
   await paint().get("Call a tow home")();
   expect(reducers.callShipTow).toHaveBeenLastCalledWith({ call: true });
-  data.ownShipTow.push({ shipId: "a", endsMicros: 126_000_000n });
+  data.visibleShipTows.push({ shipId: "a", endsMicros: 126_000_000n });
   expect(paint().text).toContain("2:05");
   await paint().get("Send the tow away")();
   expect(reducers.callShipTow).toHaveBeenLastCalledWith({ call: false });

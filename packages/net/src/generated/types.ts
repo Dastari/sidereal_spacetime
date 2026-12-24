@@ -2990,9 +2990,6 @@ export type OwnShipSystemsReport = __Infer<typeof OwnShipSystemsReport>;
 export const OwnShipTanks = __t.object("OwnShipTanks", {});
 export type OwnShipTanks = __Infer<typeof OwnShipTanks>;
 
-export const OwnShipTow = __t.object("OwnShipTow", {});
-export type OwnShipTow = __Infer<typeof OwnShipTow>;
-
 export const OwnShipVoxelDamage = __t.object("OwnShipVoxelDamage", {});
 export type OwnShipVoxelDamage = __Infer<typeof OwnShipVoxelDamage>;
 
@@ -6308,6 +6305,9 @@ export type VisibleShipRailCharges = __Infer<typeof VisibleShipRailCharges>;
 
 export const VisibleShipSystemEffects = __t.object("VisibleShipSystemEffects", {});
 export type VisibleShipSystemEffects = __Infer<typeof VisibleShipSystemEffects>;
+
+export const VisibleShipTows = __t.object("VisibleShipTows", {});
+export type VisibleShipTows = __Infer<typeof VisibleShipTows>;
 
 export const VisibleShipsRunningDark = __t.object("VisibleShipsRunningDark", {});
 export type VisibleShipsRunningDark = __Infer<typeof VisibleShipsRunningDark>;

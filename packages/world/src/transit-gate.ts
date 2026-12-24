@@ -238,6 +238,24 @@ function gateKnownTo(
   );
 }
 
+/** A gate that works leads from this system to another one, and this player may use it. */
+export const gateLeadsOut = (
+  db: Pick<
+    ReadContext["db"],
+    "transitGateStructure" | "stationPlanHost" | "stationTester"
+  >,
+  systemId: string,
+  owner: Context["sender"],
+) =>
+  [...db.transitGateStructure.by_system.filter(systemId)].some(
+    (row) =>
+      row.destinationSystemId !== systemId &&
+      row.powered &&
+      !row.faultCode &&
+      row.lifecycle === "active" &&
+      gateKnownTo(db, row, lookOf(row), owner),
+  );
+
 /** Why the ship cannot go now, apart from its place before the gate. */
 export function shipHeldBack(
   ctx: Context,

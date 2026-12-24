@@ -675,6 +675,7 @@ export function resolve(
   };
   if (prior) events.key.update(row);
   else events.insert(row);
+  ctx.db.shipTow?.shipId.delete(shipId);
   const visible = {
     ...event,
     localHeading: heading,

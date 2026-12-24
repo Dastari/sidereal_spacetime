@@ -617,7 +617,7 @@ import {
   transitGateReceipt,
   visibleTransitGateProjection,
 } from "./transit-gate-tables";
-import { ownShipTowProjection, shipTow } from "./ship-tow-tables";
+import { shipTow, visibleShipTowProjection } from "./ship-tow-tables";
 import * as shipTows from "./ship-tow";
 import { isShipInTheLight } from "./gate-hold";
 import * as transitGate from "./transit-gate";
@@ -5079,10 +5079,10 @@ export const callShipTow = db.reducer(
   { call: t.bool() },
   auth.gameAction(alive(shipTows.callShipTow), true),
 );
-export const ownShipTow = db.view(
-  { name: "own_ship_tow", public: true },
-  t.array(ownShipTowProjection),
-  auth.gameView(shipTows.ownShipTows),
+export const visibleShipTows = db.view(
+  { name: "visible_ship_tows", public: true },
+  t.array(visibleShipTowProjection),
+  auth.gameView(shipTows.visibleShipTows),
 );
 export const setTransitGateService = db.reducer(
   {

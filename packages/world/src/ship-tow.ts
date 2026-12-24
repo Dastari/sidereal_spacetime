@@ -1,7 +1,8 @@
 /**
  * The way home that always works (#248): a ship in another star system is towed to the berths of the first
- * one, with everybody and everything aboard. It needs no helm, power or fuel, because it is meant for ships
- * that have none left. It takes long, and a hit ends it, so it is neither an escape nor a short cut.
+ * one, with everybody and everything aboard. Only for ships that cannot leave by themselves
+ * (`sim/ship-tow`), asked again when it comes. A hit or a shot of the ship ends it, so it never comes
+ * sooner than `TOW_MICROS` after a fight, and everybody who sees the ship knows that it waits.
  */
 import {
   SenderError,
@@ -10,6 +11,11 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import { HOME_SYSTEM } from "@sidereal/content/star-systems";
+import {
+  towRefusal,
+  towUndecided,
+  type TowFacts,
+} from "@sidereal/sim/ship-tow";
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
 import { shipPrefabBinding } from "./ship-logic";
@@ -17,18 +23,77 @@ import { zeroShipPilotInputs } from "./eva-docking";
 import { isShipLockedInTransit } from "./gate-hold";
 import { recordLifecycleEvent } from "./lifecycle";
 import { shipMotionOf } from "./ship-motion";
+import { isShipDestroyed } from "./combat-damage";
+import { resolveShipFlightDefinition } from "./construction-flight-resolver";
+import { currentShipPower } from "./ship-power";
+import { visibleShipIds } from "./shared-world-views";
 import { freeBerth } from "./shared-world";
 import {
+  gateLeadsOut,
   isShipActivelyDocked,
   relocateShip,
   shipHeldBack,
 } from "./transit-gate";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
-type ReadContext = ViewCtx<InferSchema<typeof world>>;
+type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 export const TOW_MICROS = 180_000_000n;
 /** Tried again after this time while the ship cannot go or no berth is free. */
 const AGAIN_MICROS = 10_000_000n;
+
+function factsOf(ctx: Context, shipId: string, systemId: string): TowFacts {
+  const { db } = ctx,
+    owner = db.ship.id.find(shipId)!.owner,
+    flight = resolveShipFlightDefinition(
+      {
+        binding: (id) => db.constructionFlightBinding.shipId.find(id),
+        constructionInstanceExists: (id) =>
+          !!db.constructionInstance.id.find(id),
+        currentInstanceRevision: (id) =>
+          db.constructionInstance.id.find(id)?.revision,
+        fittings: (id) => db.constructionFlightFitting.by_ship.filter(id),
+        compiled: (id) => db.constructionFlightCompiled.shipId.find(id),
+        dirty: (id) => !!db.constructionFlightDirty.shipId.find(id),
+      },
+      shipId,
+    ),
+    damage = new Map(
+      [...db.shipComponentDamage.by_ship.filter(shipId)].map((row) => [
+        row.objectId,
+        row,
+      ]),
+    ),
+    devices = new Map(
+      [...db.shipPowerDevice.by_ship.filter(shipId)].map((row) => [
+        row.id,
+        row,
+      ]),
+    ),
+    works = (mountId: string) => (damage.get(mountId)?.hp ?? 1) > 0;
+  return {
+    gate: gateLeadsOut(db, systemId, owner),
+    destroyed: isShipDestroyed(ctx, shipId),
+    pending: !!db.constructionFlightDirty.shipId.find(shipId),
+    flies:
+      flight.status === "ready" &&
+      flight.computer.powered &&
+      flight.envelope.forward > 0 &&
+      flight.envelope.angularPositive > 0 &&
+      flight.envelope.angularNegative > 0,
+    switchedOff: [...db.shipDeviceSwitch.by_ship.filter(shipId)].some(
+      ({ enabled, deviceId }) => {
+        const device = devices.get(deviceId);
+        return !enabled && !!device && works(device.mountId);
+      },
+    ),
+    overloaded:
+      !!currentShipPower(ctx, shipId)?.brownout &&
+      ![...damage.values()].some(
+        ({ componentId, hp, maxHp }) =>
+          hp < maxHp && /^(reactor|battery|capacitor)\./.test(componentId),
+      ),
+  };
+}
 
 function heldBack(ctx: Context, shipId: string): string | undefined {
   const systemId = shipMotionOf(ctx.db, shipId)?.systemId;
@@ -55,7 +120,9 @@ export function callShipTow(ctx: Context, { call }: { call: boolean }) {
   }
   if (ctx.db.shipTow.shipId.find(ship.id))
     throw new SenderError("The tow is on its way");
-  const wrong = heldBack(ctx, ship.id);
+  const wrong =
+    heldBack(ctx, ship.id) ??
+    towRefusal(factsOf(ctx, ship.id, shipMotionOf(ctx.db, ship.id)!.systemId));
   if (wrong) throw new SenderError(wrong);
   ctx.db.shipTow.insert({
     shipId: ship.id,
@@ -73,13 +140,21 @@ export function stepShipTows(ctx: Context) {
       ctx.db.shipTow.shipId.delete(shipId);
       continue;
     }
-    const berth = heldBack(ctx, shipId)
-      ? undefined
-      : freeBerth(
-          ctx.db,
-          HOME_SYSTEM,
-          shipPrefabBinding(ctx.db, shipId)?.eva.radiusM,
-        );
+    // Repaired or refuelled in the meantime: it can go by itself.
+    const facts = factsOf(ctx, shipId, from),
+      undecided = towUndecided(facts);
+    if (!undecided && towRefusal(facts)) {
+      ctx.db.shipTow.shipId.delete(shipId);
+      continue;
+    }
+    const berth =
+      undecided || heldBack(ctx, shipId)
+        ? undefined
+        : freeBerth(
+            ctx.db,
+            HOME_SYSTEM,
+            shipPrefabBinding(ctx.db, shipId)?.eva.radiusM,
+          );
     if (!berth) {
       ctx.db.shipTow.shipId.update({ ...row, endsMicros: now + AGAIN_MICROS });
       continue;
@@ -102,8 +177,10 @@ export function stepShipTows(ctx: Context) {
   }
 }
 
-export function ownShipTows(ctx: ReadContext) {
-  const actor = activeCharacterFor(ctx.db, ctx.sender),
-    row = actor && ctx.db.shipTow.shipId.find(actor.shipId);
-  return row ? [row] : [];
+/** For everybody who sees the ship, and for its own crew. */
+export function visibleShipTows(ctx: ReadContext) {
+  if (!ctx.db.shipTow.count()) return [];
+  return visibleShipIds(ctx).flatMap(
+    (shipId) => ctx.db.shipTow.shipId.find(shipId) ?? [],
+  );
 }

@@ -748,7 +748,7 @@ function dockingRows(c: DbConnection, state: Contacts): Row[] {
   return rows;
 }
 
-/** The way home that needs no helm, power or fuel: only the owner aboard has it, in another star system. */
+/** The way home for a ship that cannot fly: only the owner aboard has it, in another star system. */
 function towRows(c: DbConnection, state: Contacts): Row[] {
   const { actor, admission, body, owned, ships } = state,
     ship = ships.get(actor.shipId);
@@ -759,12 +759,12 @@ function towRows(c: DbConnection, state: Contacts): Row[] {
     admission.systemId === HOME_SYSTEM
   )
     return [];
-  const tow = c.db.ownShipTow.shipId.find(actor.shipId);
+  const tow = c.db.visibleShipTows.shipId.find(actor.shipId);
   if (!tow)
     return [
       heading("Tow home", "home"),
       note(
-        "A tow brings the ship and everybody aboard back to the home system. It is free and takes 3 minutes. A hit on the ship ends it.",
+        "For a ship that cannot fly any more. A tow brings it home with everybody aboard. It is free and takes 3 minutes. Others can see that you wait, and it leaves if the ship is hit or fires.",
       ),
       {
         kind: "action",
