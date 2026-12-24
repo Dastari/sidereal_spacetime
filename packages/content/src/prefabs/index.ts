@@ -16,7 +16,17 @@ import { WATCH_SHIPS } from "./common-watch";
 import { WAYFARER_PLAN } from "./wayfarer-plan";
 import { WREN_PLAN } from "./wren-plan";
 import { LUMEN_PLAN } from "./lumen-plan";
-export { LUMEN_PLAN, WAYFARER_PLAN, WREN_PLAN };
+import { MARAUDER_PLAN } from "./marauder-plan";
+import { JACKAL_PLAN } from "./jackal-plan";
+import { MAW_PLAN } from "./maw-plan";
+export {
+  JACKAL_PLAN,
+  LUMEN_PLAN,
+  MARAUDER_PLAN,
+  MAW_PLAN,
+  WAYFARER_PLAN,
+  WREN_PLAN,
+};
 export {
   CW_CUTTER,
   CW_PATROL,
@@ -56,6 +66,9 @@ export const SHIP_PLANS: readonly ShipPrefabDocumentV1[] = [
   WAYFARER_PLAN,
   WREN_PLAN,
   LUMEN_PLAN,
+  MARAUDER_PLAN,
+  JACKAL_PLAN,
+  MAW_PLAN,
 ];
 
 /** Templates expressible and editable with the ordinary Shipyard grammar tools. */
