@@ -332,8 +332,7 @@
         12
       ],
       "maxMount": "MD",
-      "maxDecks": 1,
-      "maxMounts": 12
+      "maxDecks": 1
     },
     "M": {
       "label": "Medium",
@@ -342,8 +341,7 @@
         18
       ],
       "maxMount": "LG",
-      "maxDecks": 1,
-      "maxMounts": 24
+      "maxDecks": 1
     },
     "L": {
       "label": "Large",
@@ -352,8 +350,7 @@
         24
       ],
       "maxMount": "XL",
-      "maxDecks": 1,
-      "maxMounts": 40
+      "maxDecks": 1
     },
     "XL": {
       "label": "Capital / station",
@@ -362,8 +359,7 @@
         40
       ],
       "maxMount": "XL",
-      "maxDecks": 1,
-      "maxMounts": 64
+      "maxDecks": 1
     }
   },
   "edgeTypes": {
