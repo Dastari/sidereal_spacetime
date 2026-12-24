@@ -98,6 +98,8 @@ export const componentWears = (piece: string, surface: string) =>
   !!spoken(surface) || !!ruleOf(piece, surface);
 
 const chroma = (c: RGB) => Math.max(...c) - Math.min(...c);
+/** 0 grey, 1 pure: a pale grey-blue loses against a deep blue. */
+const purity = (c: RGB) => chroma(c) / Math.max(...c, 1e-6);
 const slotOf = (
   role: Role,
   { primary, secondary, trim }: ShipStructurePaint["hull"],
@@ -106,7 +108,7 @@ const slotOf = (
     return chroma(primary) < 0.1 && Math.max(...primary) < 0.4
       ? "slate"
       : "primary";
-  const best = chroma(trim) > chroma(secondary) ? "trim" : "secondary";
+  const best = purity(trim) > purity(secondary) ? "trim" : "secondary";
   // A dark hull without a strong second colour shows its signal colour.
   return Math.max(chroma(trim), chroma(secondary)) < 0.1 &&
     Math.max(...primary) < 0.2

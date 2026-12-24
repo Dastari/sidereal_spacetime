@@ -550,7 +550,7 @@ export async function buildAuthoredTemplateView(
               if (
                 geometry.uvs &&
                 local.has(row.piece) &&
-                !looks?.has(row.piece)
+                !skinned(row.piece, materialName)
               ) {
                 geometry = {
                   ...geometry,

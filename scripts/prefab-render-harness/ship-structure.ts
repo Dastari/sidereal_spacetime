@@ -297,7 +297,7 @@ async function alone(ids: string[]) {
       transformGeometry: (row, geometry, transform, material) => ({
         transform,
         geometry:
-          geometry.uvs && looks.get(row.piece) !== seen.get(row.piece)
+          geometry.uvs && !material.startsWith("hull_")
             ? {
                 ...geometry,
                 uvs: coatingUV(

@@ -24,6 +24,10 @@ describe("paint of outside parts beside a hull built from layers", () => {
       componentPaint(theme, "drive.rcs.sm", "hull_bold");
     expect(bold("federation")).toEqual(federation.hull.secondary);
     expect(bold("riftjack")).toEqual(raiders.hull.trim);
+    // The deep teal, not the grey-blue rims beside it.
+    expect(bold("crystalline")).toEqual(
+      shipStructurePaint("crystalline").hull.secondary,
+    );
     // A dull grey hull gives black machines with yellow, not grey ones.
     const body = (theme: ShipThemeId) =>
       componentPaint(theme, "drive.ion-drive.md", "secondary");
