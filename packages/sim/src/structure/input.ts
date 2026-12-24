@@ -1,6 +1,7 @@
 /** Plain rooms, edges and doors: what the structure rules are fed with. A station
  * plan can feed them as well as a ship.
  */
+import { type CockpitKind, type House, type Nose } from "./cockpit";
 import { type Pt2, type StructureLamp, type StructureLayer } from "./layers";
 
 export interface StructureRoom {
@@ -34,6 +35,8 @@ export interface StructureVolume {
   rooms: boolean;
   /** Sides of the outline that are glass from the sill up, by first corner. */
   glass: number[];
+  /** Its bow is a cockpit: slanted glass on some of its sides. */
+  nose?: Nose;
 }
 /** Something that is mounted on the hull or on the roof. */
 export interface StructureMount {
@@ -60,6 +63,10 @@ export interface StructureInput {
   wall: number;
   /** How far the hull hangs under its deck, texels. */
   belly?: number;
+  /** Glass on its bow or on its roof, see `cockpit.ts`. */
+  cockpit?: CockpitKind;
+  /** Worked out from `cockpit`: what stands on the roof. */
+  house?: House;
   /** Everything above this is cut off: the view while walking. */
   cut?: number;
   volumes: StructureVolume[];

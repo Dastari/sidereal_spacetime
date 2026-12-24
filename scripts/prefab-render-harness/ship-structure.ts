@@ -61,6 +61,7 @@ configureShipStructure(
   new URLSearchParams({
     shipStructure: params.has("new") ? "new" : "old",
     shipBelly: params.get("belly") ?? "",
+    shipCockpit: params.get("cockpit") ?? "",
   }),
 );
 // `skin=off`: plain paint, without the detail maps; `small`: maps of half the size.

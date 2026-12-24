@@ -22,6 +22,7 @@ import { bendAt, curveAt, mitreOf, SMOOTH, holds } from "./outline";
 import { hullDoor } from "./doors";
 import { belly } from "./belly";
 import { cutRim, CUT_RIM } from "./rim";
+import { noseSide } from "./cockpit";
 
 const HEAVY: [number, number] = [0.9, 0.95];
 /** Thickness of the plate that carries the name, texels. */
@@ -315,7 +316,9 @@ export function hullSides(
   input: StructureInput,
   volume: StructureVolume,
 ) {
-  const { outline } = volume,
+  const { outline, nose } = volume,
+    /** Sides below slanted glass. */
+    leans = new Set([...(nose?.panes ?? []), ...(nose?.cheeks ?? [])]),
     // Wings keep their height: only what stands over a room is cut away.
     cut = volume.rooms ? (input.cut ?? Infinity) : Infinity,
     [z0, full] = volume.z,
@@ -398,7 +401,10 @@ export function hullSides(
         high: tall ? full - 7 - own : belt[1],
         cut: belt[1],
       },
-      sill = Math.min(input.floor + 11, belt[1]);
+      sill =
+        nose && leans.has(i)
+          ? nose.profile[0]![1]
+          : Math.min(input.floor + 11, belt[1]);
     const mounts = input.mounts
       .filter((m) => m.on === "side")
       .map((m) => {
@@ -520,6 +526,17 @@ export function hullSides(
     const top: Range = glass ? [belt[0], sill - 1] : belt;
     let from = 0,
       runs = 0;
+    if (nose && leans.has(i)) {
+      noseSide(pen, { ...volume, nose }, i, {
+        length,
+        chin: [input.belly ? z0 + 6 : z0 + 1, sill - 2],
+        ends,
+        own,
+        cut,
+        dark: darkAt((a[0] + b[0]) / 2),
+      });
+      return;
+    }
     if (curve) curvedSide(pen, length, ends, curve, top, bays);
     const plates = (to: number) => {
       if (curve) return;

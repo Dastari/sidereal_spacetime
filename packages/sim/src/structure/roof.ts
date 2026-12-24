@@ -43,7 +43,7 @@ export function roof(
   volume: StructureVolume,
 ) {
   const pen = new Pen(out, "outside", { x: 0, y: 0, turn: 0 }),
-    { outline } = volume,
+    outline = volume.nose?.roof ?? volume.outline,
     top = volume.z[1],
     xs = outline.map((p) => p[0]),
     ys = outline.map((p) => p[1]),
@@ -149,11 +149,15 @@ export function roof(
     covered = outline.map((a, i) => {
       const b = outline[(i + 1) % n]!,
         [mx, my] = toPlan(frameOf(a, b), (lengthOf(a, b) * TEXELS) / 2, -2);
-      return input.volumes.some(
-        (v) =>
-          v !== volume &&
-          holds(v.outline, mx, my) &&
-          Math.min(v.z[1], v.rooms ? (input.cut ?? Infinity) : Infinity) >= top,
+      return (
+        volume.nose?.steps.includes(i) ||
+        input.volumes.some(
+          (v) =>
+            v !== volume &&
+            holds(v.outline, mx, my) &&
+            Math.min(v.z[1], v.rooms ? (input.cut ?? Infinity) : Infinity) >=
+              top,
+        )
       );
     });
   outline.forEach((a, i) => {

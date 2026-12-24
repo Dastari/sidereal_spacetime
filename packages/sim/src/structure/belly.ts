@@ -74,7 +74,8 @@ export function belly(
         [u < 0.01 ? ends[0] : 0, v > length - 0.01 ? ends[1] : 0],
         { skin: "rail", hide: [0], ...look },
       ),
-    /** From the inside at the bottom, round over the top. */
+    /** From the inside at the bottom, round over the top. Above the deck it stays
+     * outside of the hull line. */
     flank = (
       out: number,
       up: number,
@@ -87,7 +88,9 @@ export function belly(
         slot,
         [
           [14, foot + own],
-          [14, up],
+          [14, top - 5.2 - own],
+          [0.05, top - 5.2 - own],
+          [0.05, up],
           [2.4 - out, up],
           [-out, up - 2.4],
           [-out, knee],

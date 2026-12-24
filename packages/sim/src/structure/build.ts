@@ -14,12 +14,14 @@ import { wallEquipment } from "./wall-equipment";
 import { hullSides } from "./hull";
 import { floors } from "./floors";
 import { roof } from "./roof";
+import { house, noseInside, withCockpit } from "./cockpit";
 export type * from "./input";
 export { fillTiles } from "./outline";
 export { hullBlocks, NAME } from "./hull";
 export { wallLengths } from "./walls";
 
-export function buildStructure(input: StructureInput): BuiltStructure {
+export function buildStructure(plain: StructureInput): BuiltStructure {
+  const input = withCockpit(plain);
   const inside = input.cut !== undefined;
   let equipment = new Map<string, WallKind>();
   if (inside) {
@@ -34,7 +36,11 @@ export function buildStructure(input: StructureInput): BuiltStructure {
   for (const volume of input.volumes) {
     hullSides(out, input, volume);
     if (inside && volume.rooms) lining(out, input, volume);
-    else roof(out, input, volume);
+    else {
+      roof(out, input, volume);
+      if (volume.nose) noseInside(out, input, { ...volume, nose: volume.nose });
+      if (volume.rooms) house(out, input, volume.z[1]);
+    }
   }
   if (inside) {
     floors(out, input);
@@ -43,8 +49,9 @@ export function buildStructure(input: StructureInput): BuiltStructure {
   return out;
 }
 /** Only the leaves of its doors, closed: they move, so they are drawn alone. */
-export function structureLeaves(input: StructureInput) {
+export function structureLeaves(plain: StructureInput) {
   const out = empty(),
+    input = withCockpit(plain),
     closed = { ...input, doorsOpen: 0 };
   for (const volume of input.volumes) hullSides(out, closed, volume);
   if (input.cut !== undefined) walls(out, closed);

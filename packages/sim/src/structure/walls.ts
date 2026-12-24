@@ -661,7 +661,7 @@ function curvedWall(
 function glassLining(
   out: BuiltStructure,
   input: StructureInput,
-  { outline }: StructureVolume,
+  { outline, nose }: StructureVolume,
   i: number,
 ) {
   const a = outline[i]!,
@@ -682,7 +682,9 @@ function glassLining(
     from = meet(outline[(i + n - 1) % n]!, a, b),
     to = length - meet(a, b, outline[(i + 2) % n]!);
   const pen = new Pen(out, room.id, { ...frame, ...pointAt(frame, 0, 2) }),
-    { floor } = input;
+    { floor } = input,
+    // Up to the sill.
+    rise = nose ? nose.profile[0]![1] - floor : 11;
   const curve = curveAt(outline, i),
     ends: Range = curve ? mitreOf(outline, i) : [0, 0],
     along: Range = curve ? [2 * ends[0], length + 2 * ends[1]] : [from, to];
@@ -690,7 +692,7 @@ function glassLining(
     "wall.core",
     "core",
     "dark",
-    rectangle([0, 1], [floor, floor + 9]),
+    rectangle([0, 1], [floor, floor + rise - 2]),
     along,
     ends,
     { hide: [0, 2, 3] },
@@ -722,9 +724,9 @@ function glassLining(
       [0, floor + 3],
       [1.3, floor + 3],
       [2, floor + 3.6],
-      [2, floor + 9.4],
-      [1.3, floor + 10],
-      [0, floor + 10],
+      [2, floor + rise - 1.6],
+      [1.3, floor + rise - 1],
+      [0, floor + rise - 1],
     ],
     along,
     ends,

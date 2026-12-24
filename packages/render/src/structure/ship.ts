@@ -45,7 +45,7 @@ import { drawLayers, type StructureHole } from "./draw";
 import { structureDecals, structureMarks } from "./marks";
 import { ShipSkin, shipSkinOptions } from "./skin";
 import { PLAIN_AT } from "./skin-map";
-import { STRUCTURE_CUT, structureBelly } from "./switch";
+import { STRUCTURE_CUT, structureBelly, structureCockpit } from "./switch";
 
 type Slot = StructureSlot;
 const FINISH: Record<Slot, SurfaceFamily> = {
@@ -92,9 +92,9 @@ const LAMP = 1.6,
   HALO = 4;
 /** The dark frame of the ship, that the armour is bolted to. */
 const BEAM =
-    /^(deck\.|mount\.frame|roof\.(edge|clamp|bar)|hull\.(skirt|post|brow|bay|rail|ledge|clamp))/,
+    /^(deck\.|nose\.(sill|rib|deck)|mount\.frame|roof\.(edge|clamp|bar)|hull\.(skirt|post|brow|bay|rail|ledge|clamp))/,
   /** What lies behind the armour. */
-  DEEP = /^hull\.(deep|core|keel|throat)/;
+  DEEP = /^(hull\.(deep|core|keel|throat))/;
 /** Light of the lamps in a room, as the cool and the warm share of a vertex. */
 const REACH_M = 5,
   LAMP_SHARE = 0.35,
@@ -188,6 +188,7 @@ export function createShipStructure(
     built = buildStructure({
       ...input,
       belly: structureBelly(scene),
+      cockpit: structureCockpit(scene),
       marks: structureMarks(options.decals ?? []),
     }),
     parts = new Map<Kind, Part>();
@@ -389,6 +390,22 @@ export function createShipStructure(
         glass!.albedoColor.copyFromFloats(
           ...(inside ? pane.colour : hull.glass),
         );
+        if (!inside && structureCockpit(scene)) {
+          // One sees the lamps and the desks behind it; higher up more of the sky.
+          const rgba = new Float32Array(part.shades.length * 4);
+          part.shades.forEach((shade, v) => {
+            const high = part.positions[v * 3 + 1]! / 1.6 - 0.7,
+              up = Math.min(1, Math.max(0, high)),
+              light = shade > 1 ? 4 : 0.4 + 1.2 * up;
+            rgba.set(
+              [light, light, light, shade > 1 ? 0.2 : 0.34 + 0.3 * up],
+              v * 4,
+            );
+          });
+          mesh.setVerticesData("color", rgba);
+          mesh.hasVertexAlpha = true;
+          glass!.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
+        }
         if (inside) {
           glass!.emissiveColor.copyFromFloats(...pane.shine);
           glass!.alpha = pane.alpha;
