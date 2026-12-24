@@ -159,6 +159,9 @@ export function jaws(
         [low + (k % 2 ? 2 : 0), high - (k % 2 ? 2 : 0)],
         { soft: HEAVY, shade: 2.2, skin: "plain" },
       );
+      // The light hangs on the heavy armour. With the deck open the armour of the
+      // hull is cut away, and the light with it.
+      if (!horn && input.cut !== undefined) continue;
       pen.box(
         "horn.line",
         "light",

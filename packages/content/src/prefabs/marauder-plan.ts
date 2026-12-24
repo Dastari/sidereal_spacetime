@@ -19,6 +19,7 @@ import {
   room,
   top,
   volume,
+  commandPost,
   furnished,
 } from "./builders";
 
@@ -168,6 +169,7 @@ export const MARAUDER_PLAN: ShipPrefabDocumentV1 = prefab({
     armed("sensor", "fixed", "SM", [20, 1], "fore", "sensor-dish.sm"),
   ],
   fixtures: [
+    ...commandPost([24, 0]),
     fixture("table-a", table, [12.9, 1.6], "port"),
     fixture("table-b", table, [14.4, 1.6], "port"),
     fixture("arms-a", locker, [12.2, -2.8], "port"),

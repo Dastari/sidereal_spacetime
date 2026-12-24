@@ -8,6 +8,7 @@
  * a manual reload intent that refills it to capacity after `reloadMs` (cell/magazine swap); firing
  * is refused while it reloads.
  */
+import { PUBLISHED_WEAPONS } from "./published-definitions";
 import { GUN_ITEMS } from "./gun-items";
 
 export type WeaponFireMode =
@@ -184,6 +185,7 @@ export const LAB_WEAPONS: Readonly<Record<string, WeaponDefinition>> = {
   ...Object.fromEntries(
     GUN_ITEMS.map((g) => [g.id, { ...BASE_WEAPONS[g.rules] }]),
   ),
+  ...PUBLISHED_WEAPONS,
 };
 
 export function weaponMode(definition: WeaponDefinition): WeaponFireMode {

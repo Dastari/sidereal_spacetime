@@ -4,12 +4,14 @@
  */
 export const DEVELOPER_WORKSPACE = "developer";
 /**
- * One right for each kind of harm. Designs have their own rights already: `definition.*` on
- * `definitions:<kind>` for catalogues, `blueprint.publish` for ships.
+ * One right for each kind of harm. `developer.design` makes drafts of vessels, which change nothing
+ * in the world. Other designs have their own rights already: `definition.*` on `definitions:<kind>`
+ * for catalogues, `blueprint.publish` for ships.
  */
 export const DEVELOPER_CAPABILITIES = [
   "developer.inspect",
   "developer.edit",
+  "developer.design",
 ] as const;
 export type DeveloperCapability = (typeof DEVELOPER_CAPABILITIES)[number];
 export const isDeveloperCapability = (v: unknown): v is DeveloperCapability =>
@@ -20,7 +22,7 @@ export interface HeldDeveloperGrant {
   readonly revoked: boolean;
   readonly expiresMicros: bigint;
 }
-/** Changing the world needs the right to look at it as well. */
+/** The other rights need the right to look at the world as well. */
 export function heldDeveloperRights(
   grants: Iterable<HeldDeveloperGrant>,
   nowMicros: bigint,

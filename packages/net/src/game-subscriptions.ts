@@ -41,6 +41,7 @@ export const GAME_VIEW_KEYS = [
   "visibleTransitGates",
   "ownStationBerth",
   "visibleStationCargo",
+  "visibleDeliveryShips",
   "ownStationCargo",
   "ownEvaTetherLinks",
   "visibleEvaTetherLinks",

@@ -27,9 +27,9 @@
     },
     {
       "part": "ion-drive.salvaged.sm",
-      "sha256": "86016d7d55e58b6a8e9d700f160f673e4751cdd103e326a3773fe13c894b68e4",
-      "triangles": 988,
-      "bytes": 46708
+      "sha256": "8655b66a313bcde9c60a569e1b76befe929dc95b0b81013d3db7de2f0efd8356",
+      "triangles": 1032,
+      "bytes": 48132
     },
     {
       "part": "ion-drive.salvaged.xl",
@@ -39,9 +39,9 @@
     },
     {
       "part": "ion-drive.sm",
-      "sha256": "295cf88caf1842a3f68c106a63f028e7cd0709f614a7dce2e43a71daa81d9629",
-      "triangles": 988,
-      "bytes": 45872
+      "sha256": "09eb4b2f77dcb5fe1760239d4e32c3fef45769b62e3ffcf031bb96a75bac13a5",
+      "triangles": 1032,
+      "bytes": 48308
     },
     {
       "part": "ion-drive.xl",
@@ -93,9 +93,9 @@
     },
     {
       "part": "resonance-drive.aurelian.sm",
-      "sha256": "bccb914d16555a2a3bd1328f1c6c397f127d9f3d3f86c707a8f6a58699f2a6bc",
-      "triangles": 988,
-      "bytes": 45320
+      "sha256": "c861b3887d30d3cee6811b59d7c45985f5c1f176bc0089fe52065b8afec107be",
+      "triangles": 1208,
+      "bytes": 55536
     },
     {
       "part": "sensor-dish.lg",
@@ -129,9 +129,9 @@
     },
     {
       "part": "thrust-block.sm",
-      "sha256": "8477e6d14b6c7b4159ebd718103df92afaa9a1345f17691c60f91e7a40e6e185",
+      "sha256": "fc85d7ae21780e6a12a95aff2fe84f4a3f8d0e4db51ef8457ead2a7bf4bb4546",
       "triangles": 988,
-      "bytes": 45808
+      "bytes": 45996
     },
     {
       "part": "thrust-block.xl",

@@ -56,6 +56,7 @@ SHIP = {
     "cabin.cushion": "Floor cushion", "cabin.bench.1": "Short bench", "cabin.bench.2": "Bench", "cabin.sofa.2": "Straight sofa",
     "cabin.desk": "Writing desk", "cabin.bed": "Captain's bed", "cabin.locker.suit": "Suit locker", "cabin.locker.gun": "Gun locker",
     "cabin.safe": "Safe", "cabin.finds": "Shelf of finds", "cabin.telescope": "Telescope", "cabin.table.map": "Map table",
+    "cabin.command.front": "Command post", "cabin.command.side": "Command post, side",
     "cabin.table.operating": "Operating table", "cabin.scanner": "Wall scanner", "cabin.stretcher": "Stretcher",
     "cabin.cell.bed": ("Cell bunk", "bunk.cell"), "cabin.cell.toilet": ("Cell toilet with basin", "toilet.steel"),
     "cabin.desk.custody": ("Custody desk", "desk.staff.l"), "cabin.tree": "Tree in a planter", "cabin.crystal": "Singing crystal",

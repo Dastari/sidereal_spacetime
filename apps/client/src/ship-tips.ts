@@ -5,6 +5,7 @@
  * them, and it checks every request again. Everything is in the frame of the
  * ship the picture is drawn from.
  */
+import { actionText } from "@sidereal/canvas-ui/kit";
 import type { ObjectDetailsState } from "@sidereal/canvas-ui";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import {
@@ -310,7 +311,7 @@ export function shipTips(input: ShipTipsInput): {
         {
           id: "open-storage",
           verb: "crate",
-          label: `Open ${row.name.toLowerCase()}`,
+          label: actionText("Open", row.name),
           distanceM: 0,
           reachM: REACH_M,
           run: { kind: "container", id: row.id },
@@ -446,7 +447,7 @@ export const groundTips = (
         {
           id: "pickup",
           verb: "pick-up",
-          label: `Pick up ${name.toLowerCase()}`,
+          label: actionText("Pick up", name),
           ...granted(
             row.reachable,
             Math.hypot(row.localX - at.x, row.localY - at.y),

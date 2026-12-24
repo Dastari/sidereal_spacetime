@@ -13,6 +13,12 @@ import {
   drawDeveloperPlacing,
 } from "./change";
 import { drawButton } from "../kit/display/button";
+import { drawPlate } from "../kit/display/hud";
+import {
+  createDeveloperDefinitions,
+  type DefinitionLine,
+  type DeveloperDefinitionsProps,
+} from "./definitions";
 import { drawDeveloperMarkers } from "./markers";
 import { createDeveloperOutliner } from "./outliner";
 
@@ -178,6 +184,104 @@ const parts: KitPage = {
       );
   },
 };
+const definitions: KitPage = {
+  id: "definitions",
+  title: "Definitions",
+  create(ui) {
+    const view = createDeveloperDefinitions(ui, "sample-definitions");
+    let selected: string | undefined = "1",
+      look = "card",
+      damage = 58;
+    const lines = ["Compact pistol", "Survey rifle", "Shotgun"].map(
+      (name, i): DefinitionLine => ({
+        ...{ id: String(i), name },
+        state:
+          i === 1
+            ? { label: "Draft", tone: "warning" }
+            : { label: "Published", tone: "success" },
+        values: { damage: 15 + i * 20, range: 60 },
+      }),
+    );
+    return ({ area }) => {
+      const h = Math.max(640, area.h);
+      view.draw({ ...area, h }, {
+        tabs: [
+          { id: "weapon", label: "Weapons", count: 3 },
+          { id: "item", label: "Items", count: 212 },
+        ],
+        tab: "weapon",
+        openTab: nothing,
+        title: "Weapons",
+        icon: "rifle",
+        detail: "1 draft",
+        columns: [
+          { id: "damage", title: "Damage", number: true },
+          { id: "range", title: "Range", unit: "m", number: true },
+        ],
+        lines,
+        selected,
+        select: (next) => {
+          selected = next;
+          ui.invalidate();
+        },
+        add: { label: "Make a new one", run: nothing },
+        form: selected && {
+          title: lines[Number(selected)]!.name,
+          detail: "Draft from revision 1",
+          icon: "rifle",
+          close: () => {
+            selected = undefined;
+            ui.invalidate();
+          },
+          tools: [],
+          looks: {
+            value: look,
+            options: [
+              { value: "model", label: "Model" },
+              { value: "card", label: "Card" },
+            ],
+            change: (next) => {
+              look = next;
+              ui.invalidate();
+            },
+            draw: (r) => drawPlate(ui, r),
+          },
+          groups: [
+            {
+              id: "values",
+              title: "Values",
+              fields: [
+                {
+                  ...{ id: "damage", label: "Damage", kind: "number" },
+                  value: damage,
+                  onChange: (next) => {
+                    damage = next;
+                    ui.invalidate();
+                  },
+                  onReset: () => {
+                    damage = 55;
+                    ui.invalidate();
+                  },
+                },
+              ],
+            },
+          ],
+          problems: damage > 100 ? ["Damage: at most 100"] : [],
+          changes: [
+            {
+              ...{ id: "damage", label: "Damage" },
+              ...{ before: "55", after: String(damage) },
+              delta: String(damage - 55),
+            },
+          ],
+          discard: nothing,
+          publish: { label: "Publish revision 2", run: nothing },
+        },
+      } as DeveloperDefinitionsProps);
+      return h;
+    };
+  },
+};
 const changes: KitPage = {
   id: "changes",
   title: "Changing the world",
@@ -299,4 +403,4 @@ const changes: KitPage = {
     };
   },
 };
-export const pages: readonly KitPage[] = [parts, changes];
+export const pages: readonly KitPage[] = [parts, changes, definitions];

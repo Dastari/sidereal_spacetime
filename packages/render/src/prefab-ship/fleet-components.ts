@@ -12,7 +12,7 @@ export function fleetMaterialChannel(name?: string) {
   if (channel && /^(core|ion|scr_blue|emit_c|emit_g|trace)$/.test(channel))
     return "emit_a";
   if (channel && /^(alarm|emit_w)$/.test(channel)) return "emit_b";
-  if (channel === "rotor") return "metal";
+  if (channel === "rotor" || channel === "plate") return "metal";
   if (channel?.startsWith("gun_"))
     return channel === "gun_plate" ? "primary" : "accent";
   if (channel?.startsWith("cab_")) {

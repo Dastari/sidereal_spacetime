@@ -130,9 +130,28 @@ interface GltfFile {
   }[];
 }
 
+/** Works a value out when it is first read, and keeps it. */
+function lazy<T extends object, K extends keyof T>(
+  target: T,
+  key: K,
+  make: () => T[K],
+) {
+  Object.defineProperty(target, key, {
+    configurable: true,
+    enumerable: true,
+    get() {
+      const value = make();
+      Object.defineProperty(target, key, { value, enumerable: true });
+      return value;
+    },
+  });
+}
+
 /** Rows a file can name; row 0 is the paint of the placement. */
 const PAINT_ROWS = 32;
 
+/** Only the list of pieces is read at once. The triangles of a piece are unpacked
+ * when it is first drawn, so a file that comes in during play costs no time. */
 export function readStationKitFile(file: ArrayBuffer): StationKitPiece[] {
   const view = new DataView(file);
   if (file.byteLength < 28 || view.getUint32(0, true) !== 0x46546c67)
@@ -178,8 +197,9 @@ export function readStationKitFile(file: ArrayBuffer): StationKitPiece[] {
         id,
         (piece = { id, cells: [0, 0, 0], collision: [], lods: [], moving: {} }),
       );
-    const { attributes, indices } = gltf.meshes[node.mesh]!.primitives[0]!,
-      parts = split(
+    const parts = () => {
+      const { attributes, indices } = gltf.meshes[node.mesh]!.primitives[0]!;
+      return split(
         numbers(attributes.POSITION!),
         numbers(attributes.NORMAL!),
         numbers(attributes.TEXCOORD_0!),
@@ -188,16 +208,17 @@ export function readStationKitFile(file: ArrayBuffer): StationKitPiece[] {
         pinned,
         shadeScale,
       );
+    };
     if (moving) {
-      if (lod === "0")
-        piece.moving[moving] = {
-          pivot: node.extras?.pivot ?? [0, 0, 0],
-          parts,
-        };
+      if (lod === "0") {
+        const part = { pivot: node.extras?.pivot ?? [0, 0, 0], parts: [] };
+        lazy(part as { parts: Part[] }, "parts", parts);
+        piece.moving[moving] = part as (typeof piece.moving)[string];
+      }
       continue;
     }
     if (node.extras) Object.assign(piece, node.extras);
-    (piece.lods[Number(lod)] ??= {})[layer] = parts;
+    lazy((piece.lods[Number(lod)] ??= {}), layer, parts);
   }
   return [...pieces.values()];
 }
@@ -264,7 +285,10 @@ export function createStationKit(
   pieces: Iterable<StationKitPiece>,
   /** Row of the paint table for a fixed paint. */
   paintRow: (paint: string) => number | undefined = () => undefined,
-): StationKit {
+): StationKit & {
+  /** More pieces, from a file that came in later. */
+  add(pieces: Iterable<StationKitPiece>): void;
+} {
   const byId = new Map([...pieces].map((piece) => [piece.id, piece]));
   const glows = new Map<string, StationKitGlow[]>();
   /** Lit panes show a room, not a lamp, so they have no soft edge. */
@@ -277,6 +301,9 @@ export function createStationKit(
     return found;
   };
   return {
+    add(more) {
+      for (const piece of more) byId.set(piece.id, piece);
+    },
     has: (id) => byId.has(id),
     piece: (id) => byId.get(id),
     ids: () => [...byId.keys()],

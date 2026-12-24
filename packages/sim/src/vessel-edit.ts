@@ -7,6 +7,7 @@ import { ROOM_PROPS } from "@sidereal/content/ship-furniture";
 import { mountTileRequired } from "@sidereal/content/ship-mount-tiles";
 import {
   FIXTURE_WALL_GAP_M,
+  COMMAND_POST,
   PILOT_CHAIR,
   PREFAB_FIXTURE_DESIGNS,
   WAKE_ZONE_ID,
@@ -14,6 +15,7 @@ import {
   deriveInterior,
   fixtureIssues,
   fixtureSize,
+  isHelmOf,
   keepDerived,
   mountClearanceRects,
   mountOccupiedRects,
@@ -352,7 +354,7 @@ function issuesOf(
         modules: [...taken.modules.filter((m) => !ids.has(m.id)), ...bodies],
       },
       [...fixtures, ...newFixtures.filter((x) => x.id !== f.id)],
-      chair?.id,
+      chair,
     ).map((i) =>
       say(all, i, f.id, vesselPieceName(f.design, catalog), catalog),
     ),
@@ -378,8 +380,12 @@ function issuesOf(
     const body = bodies.filter((b) => b.id === m.id);
     const add = (code: string, text: string) =>
       said.push({ code, text, piece: m.id });
+    const inPost = (f: PrefabFixture) =>
+      f.design === COMMAND_POST &&
+      chair?.helm === m.id &&
+      isHelmOf(fixtureRect(f), body[0].rect);
     for (const f of fixtures)
-      if (hits(body, fixtureRect(f)))
+      if (hits(body, fixtureRect(f)) && !inPost(f))
         add(
           "fixture.module",
           `${name} stands in ${vesselPieceName(f.design, catalog)}`,

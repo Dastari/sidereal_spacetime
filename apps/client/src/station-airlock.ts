@@ -1,4 +1,5 @@
 /** What a station's hatches offer (#490, #772, #864). The server checks all of it again. */
+import { actionText } from "@sidereal/canvas-ui/kit";
 import type { DbConnection } from "@sidereal/net";
 import {
   STATION_AIRLOCK,
@@ -92,7 +93,7 @@ export function stationAirlockAction(input: {
     return {
       stationId: row.stationId,
       hatchId: hatch.id,
-      label: `Go into ${row.name}`,
+      label: actionText("Go into", row.name),
       at: stationToWorld(row, berthFrame(hostedStation(row)!.plan, hatch).at),
       refusal:
         use !== "free"

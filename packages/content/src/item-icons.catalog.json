@@ -201,6 +201,11 @@
       "model": "ca43e3231be5e4d8d564366c8a74ff5461ce19b516ad6c973017196b3486ebbd",
       "cells": [1, 1]
     },
+    "item.part_glass": {
+      "sha256": "256aec1ebeb2dff850cb2f6aaf27ee07c4b2f0f2b65ef8702792ec1185d840d3",
+      "model": "8bdd60a02ae4465d8363ec833fca0f2921554948da63f48d7bba8b5537f1ee4b",
+      "cells": [1, 1]
+    },
     "item.part_iron_ingot": {
       "sha256": "041668783a4191fd371b3eb60fe3179227de3d1d5c585b8669dc29774714e534",
       "model": "e56ce4a952fe5d2765ef2a6e5dae5acd9e5e32cd500a6dc3e27b0bf8317d7889",
@@ -229,6 +234,11 @@
     "item.part_patch_kit": {
       "sha256": "2a876de67a7ca514acca04394576653fb87a91828042773c260477bf2044eb55",
       "model": "9e51da0ac7b19e716ba379529f94e9421e065abc8d8cbd2a7c4aaa97cde79185",
+      "cells": [1, 1]
+    },
+    "item.part_polymer_resin": {
+      "sha256": "94283ab260167a3a7a43b5eb3cbe4df2fcb72c3da715a53b38ceec602f888a07",
+      "model": "1cb1944bc17302730aea189fc0c6a4fba70516c528305062e89aacbd430636cb",
       "cells": [1, 1]
     },
     "item.part_pressure_seal": {

@@ -83,6 +83,7 @@ import {
 import { evaSuitCheck, isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
 import { useSharedWorldEntry } from "./use-shared-world-entry";
 import { remoteExhaustByShip } from "./remote-exhaust";
+import { createDeliveryShips } from "./delivery-ships";
 import {
   buildConstructionDoors,
   createModulePreloader,
@@ -524,6 +525,9 @@ export default function App({
   const [modelStatus, setModelStatus] = useState("Loading vessel"),
     [pending, setPending] = useState(false);
   const connection = useRef<DbConnection | null>(null);
+  const [deliveryShips] = useState(() =>
+    createDeliveryShips(sharedStore, () => connection.current),
+  );
   const connectionEpoch = useRef(0);
   const combatInputRef = useRef<ReturnType<typeof createCombatInput> | null>(
     null,
@@ -1037,21 +1041,6 @@ export default function App({
       ? boardingAhead(c.db, lastInside.current)
       : undefined;
   const aboardStation = !!stationHere || !!boarding?.files;
-  useEffect(() => {
-    if (!aboardStation) return;
-    let release: (() => void) | undefined,
-      left = false;
-    void renderModulePreloader.load().then(
-      ({ fetchStationFiles }) => {
-        if (!left) release = fetchStationFiles();
-      },
-      () => undefined,
-    );
-    return () => {
-      left = true;
-      release?.();
-    };
-  }, [aboardStation]);
   const spotHere: StationSpot | undefined = stationVisit &&
     stationHere &&
     actor && {
@@ -1060,6 +1049,23 @@ export default function App({
       x: actor.localX,
       y: actor.localY,
     };
+  const spotNow = useRef(spotHere);
+  spotNow.current = spotHere;
+  useEffect(() => {
+    if (!aboardStation) return;
+    let release: (() => void) | undefined,
+      left = false;
+    void renderModulePreloader.load().then(
+      ({ fetchStationFiles }) => {
+        if (!left) release = fetchStationFiles(spotNow.current);
+      },
+      () => undefined,
+    );
+    return () => {
+      left = true;
+      release?.();
+    };
+  }, [aboardStation]);
   const stationRoom = stationRoomHere(spotHere);
   // The lit way goes out where it leads to, and with the station.
   useEffect(() => {
@@ -3698,7 +3704,7 @@ export default function App({
                       : undefined,
                   // Other players' ships: exterior only, from the accepted visible_ship_* views.
                   ships: {
-                    store: sharedPresentation.store,
+                    store: deliveryShips.store,
                     localShipId: () =>
                       developerOpen.current
                         ? developerBuilt.current()
@@ -3706,9 +3712,11 @@ export default function App({
                     warmShipId: () => live.current.ship?.id,
                     exhaust: () => {
                       const conn = connection.current;
-                      return remoteExhaustCache.get(
-                        conn,
-                        getDomainRevisions(conn).exhaust,
+                      return deliveryShips.exhaust(
+                        remoteExhaustCache.get(
+                          conn,
+                          getDomainRevisions(conn).exhaust,
+                        ),
                       );
                     },
                     runningDark: () => {

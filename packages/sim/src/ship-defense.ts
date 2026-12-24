@@ -27,14 +27,14 @@ import { barrelHeight, clearsOwnHull } from "./own-hull";
 import type { PrefabShipObject } from "./prefab-deck-objects";
 import { SPACE_DISCOVERY_RADIUS_METERS } from "./spatial-cells";
 /** The pinned Marauder's dorsal ring used a fixed LG frame before the
- * visual turret was animated. Preserve its slot and prefab hash. */
+ * visual turret was animated. Preserve its slot and prefab hash. The new Marauder keeps the gun. */
 export function fireControlArc(
   prefabId: string,
   mountId: string,
   arc: MountArc,
   component = "autocannon.lg",
 ): MountArc {
-  return prefabId === "rj.m.marauder" &&
+  return /^rj\.m\.marauder(-plan)?$/.test(prefabId) &&
     mountId === "guns" &&
     component === "autocannon.lg"
     ? { ...arc, kind: "turret", arcDeg: 360, traverseDegPerS: 540 }

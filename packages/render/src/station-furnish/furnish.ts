@@ -86,9 +86,11 @@ const RAD = Math.PI / 180;
 
 /** Cups, papers and such: nobody misses them in the next room. */
 const SMALL_M = 0.4;
-export function stationFurnishSmall(kit: StationKit): ReadonlySet<string> {
-  const small = new Set<string>();
-  for (const id of kit.ids()) {
+export function stationFurnishSmall(kit: StationKit): (id: string) => boolean {
+  const known = new Map<string, boolean>();
+  return (id) => {
+    let small = known.get(id);
+    if (small !== undefined) return small;
     const low = [Infinity, Infinity, Infinity],
       high = [-Infinity, -Infinity, -Infinity];
     for (const { positions } of Object.values(
@@ -98,9 +100,9 @@ export function stationFurnishSmall(kit: StationKit): ReadonlySet<string> {
         low[i % 3] = Math.min(low[i % 3]!, v);
         high[i % 3] = Math.max(high[i % 3]!, v);
       });
-    if (high.every((v, i) => v - low[i]! < SMALL_M)) small.add(id);
-  }
-  return small;
+    known.set(id, (small = high.every((v, i) => v - low[i]! < SMALL_M)));
+    return small;
+  };
 }
 /** One loose piece, for `createStationPieces({ dress })`. */
 export function stationFurnishDress(
@@ -108,7 +110,9 @@ export function stationFurnishDress(
 ): NonNullable<StationPieceSet["dress"]> {
   const small = stationFurnishSmall(kit);
   return (solid, clear, { row: [piece, x, y, z, turn, paint], far, free }) => {
-    if (far && small.has(piece)) return;
+    // A file that could not be had.
+    if (!kit.has(piece)) return;
+    if (far && small(piece)) return;
     const at = [x, y, z, turn * RAD] as const,
       lod = far ? 1 : 0;
     kit.stamp(painted((free ? unlit : lit)(solid), paint), piece, ...at, {

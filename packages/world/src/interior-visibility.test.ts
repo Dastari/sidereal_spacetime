@@ -1317,6 +1317,18 @@ describe("server-authoritative interior visibility scoping (#291)", () => {
         quantity: 1,
         equipmentSlot: "",
       });
+      // An empty container is not shown.
+      db.inventoryItem.insert({
+        id: `st-loot-${label}`,
+        characterId: "",
+        containerId: `st-scont-${label}`,
+        definitionId: "ration-pack",
+        x: 0,
+        y: 0,
+        rotated: false,
+        quantity: 1,
+        equipmentSlot: "",
+      });
       db.salvageContainer.insert({
         id: `st-salvage-${label}`,
         kind: "corpse",

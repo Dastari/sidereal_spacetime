@@ -126,6 +126,8 @@ export const PETREL_PLAN: ShipPrefabDocumentV1 = prefab({
       outer: "lock-outer",
       normal: "starboard",
       hullButton: [9.5, -6],
+      // On the front wall: the suit locker stands beside the hull wall.
+      lockButton: [12, -4.5, "aft"],
       hallButton: [9.5, -1],
       hallNormal: "port",
     },

@@ -4,7 +4,10 @@
  */
 import type { DbConnection } from "@sidereal/net";
 import type { DockingPanelState } from "@sidereal/canvas-ui/docking-panel";
-import type { StationDockingState } from "@sidereal/render/station-docking";
+import type {
+  StationCargoRow,
+  StationDockingState,
+} from "@sidereal/render/station-docking";
 import { hostedStation } from "@sidereal/sim/station-structure";
 import type { StationPlan } from "@sidereal/content/station-plan";
 import { shipWearsStructure } from "@sidereal/content/ship-structure-paint";
@@ -44,6 +47,7 @@ import {
 import { activeCharacter } from "./character-roster";
 import { prefabIdOfExterior } from "@sidereal/sim/ship-exterior";
 import { logicDoorStates, publishedExteriorModels } from "./eva";
+import { deliveriesAtDock } from "./delivery-ships";
 import { createOperationId } from "./operation-id";
 
 /** The panel shows within this distance of a station (m). */
@@ -142,17 +146,27 @@ export function cratesInBeams(db: Db): ReadonlySet<string> {
     if (row.place === "beam") ids.add(row.containerId);
   return ids;
 }
-function cargoOf(db: Db, stationId: string) {
+function cargoOf(
+  db: Db,
+  stationId: string,
+  delivered: readonly StationCargoRow[],
+) {
   const rows = [...db.visibleStationCargo.iter()].filter(
     (row) => row.stationId === stationId,
   );
-  if (!rows.length) return;
+  if (!rows.length && !delivered.length) return;
   return {
-    rows: rows.map((row) => ({
-      ...row,
-      markSeconds: Number(row.markMicros) / 1e6,
-    })),
-    serverSeconds: serverSeconds(rows.map(({ markMicros }) => markMicros)),
+    rows: [
+      ...rows.map((row) => ({
+        ...row,
+        markSeconds: Number(row.markMicros) / 1e6,
+      })),
+      ...delivered,
+    ],
+    // Delivered crates bring their own time; without other crates there is no clock to read.
+    serverSeconds: rows.length
+      ? serverSeconds(rows.map(({ markMicros }) => markMicros))
+      : 0,
   };
 }
 
@@ -212,6 +226,7 @@ export function stationDockingScene(
       row.state !== "closed" &&
       row.state !== "assigned",
   );
+  const deliveries = deliveriesAtDock(db, host.stationId);
   const status = traffic(db, host.stationId, shipId);
   const within = inside || !!visit,
     hatches = hatchesOf(db, host.stationId),
@@ -226,6 +241,7 @@ export function stationDockingScene(
         (row) => row.key + row.state + row.revision,
       ),
       ...hatches.map((row) => row.berthId + row.phase + row.revision),
+      ...deliveries.ships.map(({ berthId, phase }) => berthId + phase),
     ].join("|"),
     stationId: host.stationId,
     plan,
@@ -237,14 +253,17 @@ export function stationDockingScene(
     pose: { x: host.x, y: host.y, heading: host.heading },
     traffic: status,
     viewer: claim ? { phase: claim.phase, berthId: claim.berthId } : undefined,
-    ships: ships.map(({ berthId, state, collarM, shiftM }) => ({
-      berthId,
-      phase: state,
-      collarM,
-      shiftM,
-    })),
+    ships: [
+      ...ships.map(({ berthId, state, collarM, shiftM }) => ({
+        berthId,
+        phase: state,
+        collarM,
+        shiftM,
+      })),
+      ...deliveries.ships,
+    ],
     hatches: hatches.map(({ berthId, phase }) => ({ berthId, phase })),
-    cargo: cargoOf(db, host.stationId),
+    cargo: cargoOf(db, host.stationId, deliveries.cargo),
     deep,
     inside: within,
     berths: visit ? berthsForWalker(db, host, plan, deep) : undefined,

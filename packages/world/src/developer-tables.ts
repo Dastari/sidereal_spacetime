@@ -20,3 +20,47 @@ export const developerSession = table(
     hitMicros: t.u64(),
   },
 );
+
+/** Private: designs of vessels that somebody works on in developer mode (#876). Never removed by the
+ * server; "drop" only takes one out of the list. */
+export const vesselDraft = table(
+  { name: "vessel_draft", public: false },
+  {
+    id: t.string().primaryKey(),
+    name: t.string(),
+    /** The design it began with, or "". */
+    source: t.string(),
+    revision: t.u64(),
+    documentJson: t.string(),
+    /** The change that made this revision, so an answer that got lost can be asked again. */
+    operationId: t.string(),
+    createdBy: t.identity(),
+    createdMicros: t.u64(),
+    updatedBy: t.identity(),
+    updatedMicros: t.u64(),
+    droppedMicros: t.u64(),
+  },
+);
+/** Private: who changed what in a draft, with the commands that take it back. */
+export const vesselDraftStep = table(
+  {
+    name: "vessel_draft_step",
+    public: false,
+    indexes: [
+      { accessor: "by_draft", algorithm: "btree", columns: ["draftId"] },
+    ],
+  },
+  {
+    /** `<draft>:<n>`. */
+    id: t.string().primaryKey(),
+    draftId: t.string(),
+    n: t.u32(),
+    operationId: t.string(),
+    principal: t.identity(),
+    micros: t.u64(),
+    words: t.string(),
+    commandsJson: t.string(),
+    undoJson: t.string(),
+    undone: t.bool(),
+  },
+);

@@ -90,8 +90,13 @@ export function worldNodes(
       label: v.name ? nameText(v.name) : v.id,
       icon: icon(kind),
     });
+  // Things with the same name keep their order, whatever order the server answers in.
+  const inOrder = (a = "", b = "") =>
+    a.localeCompare(b, "en", { numeric: true });
   const byName = (a: TreeItem, b: TreeItem) =>
-    a.label.localeCompare(b.label, "en", { numeric: true });
+    inOrder(a.label, b.label) ||
+    inOrder(a.detail, b.detail) ||
+    inOrder(a.id, b.id);
   const group = (
     kind: DeveloperKind,
     children: readonly TreeItem[],

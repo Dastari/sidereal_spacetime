@@ -10,6 +10,7 @@ import {
   purseAfterSale,
   purseNow,
   reserveOf,
+  residentsBuy,
   shelfNow,
   type Shelf,
 } from "./station-economy";
@@ -95,6 +96,21 @@ describe("shop economy", () => {
         expect(count).toBeLessThanOrEqual(shelf.offer.full);
       }
     }
+  });
+  it("lets the people of the station buy ordinary goods only, the same in the same round", () => {
+    const stock = shelves.map((s) => ({ ...s, quantity: s.offer.full }));
+    const round = residentsBuy(stock, "round 1");
+    expect(round).toEqual(residentsBuy(stock, "round 1"));
+    expect(round).not.toEqual(residentsBuy(stock, "round 2"));
+    expect(round).toHaveLength(12);
+    expect(new Set(round.map(({ shelf }) => shelf.offer)).size).toBe(12);
+    for (const { shelf, count } of round)
+      expect([shelf.kind, count]).toEqual(["ordinary", 1]);
+    const none = stock.map((s) => ({
+      ...s,
+      quantity: s.kind === "ordinary" ? 0 : s.offer.full,
+    }));
+    expect(residentsBuy(none, "round 1")).toEqual([]);
   });
   it("keeps its timetable, also after a long break", () => {
     expect(nextVisit("supply", 5n * HOUR)).toBe(6n * HOUR);

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import {
   BELT_UNDER_M,
   BELT_Z_M,
@@ -312,6 +312,32 @@ describe("dragging", () => {
     expect(problems).toEqual([]);
     expect(pieces).toHaveLength(11);
     expect(kinds(pieces).filter((k) => k.startsWith("corner"))).toHaveLength(1);
+  });
+  test("soon sees that a closed-in goal has no way to it", () => {
+    // Belts on every level around the goal, in a big room.
+    const wall = [0, 1, 2, 3].flatMap((level) =>
+      [18, 19, 20, 21, 22].flatMap((n) => [
+        piece("straight", n, 18, 0, level),
+        piece("straight", n, 22, 0, level),
+        ...(n > 18 && n < 22
+          ? [
+              piece("straight", 18, n, 1, level),
+              piece("straight", 22, n, 1, level),
+            ]
+          : []),
+      ]),
+    );
+    const looked = vi.spyOn(FloorIndex.prototype, "check");
+    const closed = run(floor({ pieces: wall }), [2, 2], [20, 20]);
+    expect(closed.problems[0]?.code).toBe("route");
+    // Walking the whole floor looks at more than 40,000 places.
+    expect(looked.mock.calls.length).toBeLessThan(10_000);
+    looked.mockRestore();
+    // A long way round, past the point where it looks back, is still found.
+    const gap = wall.filter((p) => p.x !== 22 || p.y !== 20);
+    const found = run(floor({ pieces: gap }), [2, 2], [20, 20]);
+    expect(found.problems).toEqual([]);
+    expect(found.pieces.some((p) => p.x === 22 && p.y === 20)).toBe(true);
   });
   test("bridges over a belt in the way and comes down again", () => {
     const wall = Array.from({ length: 24 }, (_, y) =>
