@@ -4,6 +4,7 @@ import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Light } from "@babylonjs/core/Lights/light";
 import { ShadowLight } from "@babylonjs/core/Lights/shadowLight";
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { SubMesh } from "@babylonjs/core/Meshes/subMesh";
 import { PBRBaseMaterial } from "@babylonjs/core/Materials/PBR/pbrBaseMaterial";
 import { Material } from "@babylonjs/core/Materials/material";
@@ -549,6 +550,7 @@ export function registerLocalPbrLight(light: Light, id: string) {
 export function createPbrLightBudget(
   scene: Scene,
   receivers: () => readonly AbstractMesh[] = () => scene.meshes,
+  receiversAreDrawable = false,
 ) {
   if (activeControllers.has(scene))
     throw new Error("Scene already owns a PBR light budget");
@@ -710,11 +712,23 @@ export function createPbrLightBudget(
   // glTF's completion loop raises all scene materials before returning assets.
   // Guard public assignments synchronously, before readiness can compile them.
   // Scene's own added notification is deferred, and AssetContainer blocks it.
-  const createdMaterial = Material.OnEventObservable.add(
-    guard,
-    MaterialPluginEvent.Created,
+  let sceneMaterialsDirty = true;
+  let lastSceneMaterialsLen = -1;
+  let hasUnguardedMaterials = false;
+  const markSceneMaterialsDirty = () => {
+    sceneMaterialsDirty = true;
+  };
+  const createdMaterial = Material.OnEventObservable.add((material) => {
+    guard(material);
+    sceneMaterialsDirty = true;
+  }, MaterialPluginEvent.Created);
+  const newMaterial = scene.onNewMaterialAddedObservable.add((material) => {
+    guard(material);
+    sceneMaterialsDirty = true;
+  });
+  const removedMaterial = scene.onMaterialRemovedObservable.add(
+    markSceneMaterialsDirty,
   );
-  const newMaterial = scene.onNewMaterialAddedObservable.add(guard);
   const existing = new Set([...scene.materials, ...r.materials]);
   for (const mesh of scene.meshes) {
     if (mesh.material) existing.add(mesh.material);
@@ -790,18 +804,86 @@ export function createPbrLightBudget(
         pendingCaps.clear();
         let changed = clamped.size > 0;
         const uses = receivers();
+        const preFiltered = receiversAreDrawable && uses !== scene.meshes;
         materials.clear();
         const sceneMaterials = scene.materials;
-        for (let i = 0; i < sceneMaterials.length; i++)
-          inspectMaterial(sceneMaterials[i], materials);
-        for (let i = 0; i < uses.length; i++)
-          inspectMaterial(uses[i].material, materials);
+        const needsFullMaterialScan =
+          sceneMaterialsDirty ||
+          hasUnguardedMaterials ||
+          sceneMaterials.length !== lastSceneMaterialsLen;
+        if (needsFullMaterialScan) {
+          for (let i = 0; i < sceneMaterials.length; i++)
+            inspectMaterial(sceneMaterials[i], materials);
+          sceneMaterialsDirty = false;
+          lastSceneMaterialsLen = sceneMaterials.length;
+          hasUnguardedMaterials = false;
+        }
+        // InstancedMesh.lightSources delegates to its prototype, as does shader
+        // preparation. Visit that owner once even when the prototype is detached.
+        owners.clear();
+        if (preFiltered) {
+          for (let i = 0; i < uses.length; i++) {
+            const mesh = uses[i];
+            const ownerMesh =
+              mesh.constructor === Mesh
+                ? mesh
+                : mesh instanceof InstancedMesh
+                  ? mesh.sourceMesh
+                  : mesh;
+            owners.add(ownerMesh);
+          }
+        } else {
+          if (parentEnabled.size > 0) parentEnabled.clear();
+          let lastParent: unknown = null;
+          let lastParentEnabled = true;
+          for (let i = 0; i < uses.length; i++) {
+            const mesh = uses[i];
+            if (!mesh.isVisible || mesh.isDisposed() || !mesh.isEnabled(false))
+              continue;
+            const p = mesh.parent;
+            if (p) {
+              let pEn: boolean;
+              if (p === lastParent) {
+                pEn = lastParentEnabled;
+              } else {
+                let cached = parentEnabled.get(p);
+                if (cached === undefined) {
+                  cached = p.isEnabled();
+                  parentEnabled.set(p, cached);
+                }
+                lastParent = p;
+                lastParentEnabled = cached;
+                pEn = cached;
+              }
+              if (!pEn) continue;
+            }
+            owners.add(
+              mesh.constructor === Mesh
+                ? mesh
+                : mesh instanceof InstancedMesh
+                  ? mesh.sourceMesh
+                  : mesh,
+            );
+          }
+        }
+        // Inspect owner materials only on full material scans or for newly seen
+        // / swapped materials not yet recorded in meshSteady (#766).
+        for (const ownerMesh of owners) {
+          const steady = s.meshSteady.get(ownerMesh);
+          if (needsFullMaterialScan || !steady) {
+            inspectMaterial(ownerMesh.material, materials);
+          } else {
+            const mat = ownerMesh.material;
+            if (mat !== steady.material) inspectMaterial(mat, materials);
+          }
+        }
         for (const material of materials)
           if (isBudgetMaterial(material)) {
             guard(material);
             const before = material.maxSimultaneousLights;
             setPbrLightBudget(material);
             if (guards.has(material)) clampedOnce.add(material);
+            else hasUnguardedMaterials = true;
             if (before !== material.maxSimultaneousLights)
               clamped.add(material);
             changed ||= before !== material.maxSimultaneousLights;
@@ -905,35 +987,6 @@ export function createPbrLightBudget(
           }
         }
         if (posChanged) s.lightPosVer++;
-        // InstancedMesh.lightSources delegates to its prototype, as does shader
-        // preparation. Visit that owner once even when the prototype is detached.
-        owners.clear();
-        if (parentEnabled.size > 0) parentEnabled.clear();
-        let lastParent: unknown = null;
-        let lastParentEnabled = true;
-        for (let i = 0; i < uses.length; i++) {
-          const mesh = uses[i];
-          if (!mesh.isVisible || mesh.isDisposed() || !mesh.isEnabled(false))
-            continue;
-          const p = mesh.parent;
-          if (p) {
-            let pEn: boolean;
-            if (p === lastParent) {
-              pEn = lastParentEnabled;
-            } else {
-              let cached = parentEnabled.get(p);
-              if (cached === undefined) {
-                cached = p.isEnabled();
-                parentEnabled.set(p, cached);
-              }
-              lastParent = p;
-              lastParentEnabled = cached;
-              pEn = cached;
-            }
-            if (!pEn) continue;
-          }
-          owners.add(mesh instanceof InstancedMesh ? mesh.sourceMesh : mesh);
-        }
         for (const mesh of layouts.keys())
           if (!owners.has(mesh)) releaseLayout(mesh);
         const incBefore = s.includedVersion,
@@ -1355,6 +1408,7 @@ export function createPbrLightBudget(
       scratch.localIndex.version = -1;
       for (const mesh of [...layouts.keys()]) releaseLayout(mesh);
       scene.onNewMaterialAddedObservable.remove(newMaterial);
+      scene.onMaterialRemovedObservable.remove(removedMaterial);
       Material.OnEventObservable.remove(createdMaterial);
       for (const restore of [...guards.values()]) restore();
       // Lights own their registration lifetime. Replacing a policy must not
