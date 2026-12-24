@@ -38,7 +38,7 @@ import {
 } from "./lifecycle-test-tables";
 import { issuePersonalKit } from "./personal-kit";
 import { beforeStationWalk, onStationLeave } from "./station-hooks";
-import { stationSeatObject } from "./station-seats";
+import { stationSeatObject } from "./seat-reach";
 import { buyShopItem } from "./station-shops";
 import { stationPlaceOf } from "./station-visit";
 import { figuresNow, ownSubstanceState, stepSubstances } from "./substances";

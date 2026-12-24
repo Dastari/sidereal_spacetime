@@ -4,7 +4,8 @@ import { LAB_FLIGHT_ACTUATORS } from "@sidereal/content/flight";
 import type { InteractionRow } from "@sidereal/net";
 import type { PartAsset, PartPlacement } from "@sidereal/content/assembly";
 import type { ObjectDetailsState } from "@sidereal/canvas-ui";
-import { seatLabel, shipSeatPose } from "./station-seat";
+import { shipSeatPose } from "@sidereal/sim/prefab-seats";
+import { seatLabel } from "./station-seat";
 
 export type EquipmentCatalog = {
   entries: { asset: PartAsset; placements: PartPlacement[] }[];
@@ -14,7 +15,6 @@ export function objectDetails(
   catalog: EquipmentCatalog | undefined,
   rows: readonly InteractionRow[],
   actor?: { localX: number; localY: number },
-  helm?: { seated: boolean; near: boolean; occupied: boolean },
   outputs: readonly { actuatorId: string; throttle: number }[] = [],
   containers: InventoryState["containers"] = [],
   fittings: readonly { placedObjectId: string; sourceDeviceId: string }[] = [],
@@ -109,9 +109,7 @@ export function objectDetails(
           actor.localY - placement.position[1],
         )
       : undefined,
-    reachable:
-      row?.reachable ??
-      (knownStorage ? !!storage : isHelm ? helm?.near : undefined),
+    reachable: row?.reachable ?? (knownStorage ? !!storage : undefined),
     status: row
       ? row.seatedByYou
         ? "You are seated here"
@@ -121,33 +119,8 @@ export function objectDetails(
         : isHelm
           ? "Control station · Sit down, then Tab shows the outside view"
           : "Inspection only",
-    actions: row
-      ? [
-          {
-            id: interactionAction(row),
-            label: interactionLabel(row),
-            enabled: row.reachable && (!row.occupied || row.seatedByYou),
-          },
-        ]
-      : knownStorage
-        ? storage?.kind === "liquid"
-          ? []
-          : [
-              {
-                id: "open-storage",
-                label: "Open storage",
-                enabled: storage?.kind === "grid",
-              },
-            ]
-        : isHelm && helm
-          ? [
-              {
-                id: "use-station",
-                label: helm.seated ? "Leave control seat" : "Use control seat",
-                enabled: helm.near && (!helm.occupied || helm.seated),
-              },
-            ]
-          : [],
+    // What it offers stands in the tooltip beside it.
+    actions: [],
   };
 }
 export function interactionAction(row: InteractionRow) {

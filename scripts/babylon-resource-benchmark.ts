@@ -166,7 +166,7 @@ async function fleetResources(
   count: number,
   deferred: boolean,
   label: string,
-  prefab = "fed.s.wren-fleet",
+  prefab = "fed.s.petrel-fleet",
 ) {
   const engine = new NullEngine(),
     scene = new Scene(engine),
@@ -279,9 +279,7 @@ try {
   if (process.argv.includes("--radii")) {
     const metadata = [];
     for (const id of [
-      "fed.s.wren-fleet",
       "fed.s.petrel-fleet",
-      "fed.m.wayfarer-fleet",
       "fed.m.heron-fleet",
       "fed.l.kestrel-fleet",
       "fed.l.albatross-fleet",

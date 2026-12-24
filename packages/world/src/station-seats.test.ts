@@ -20,7 +20,7 @@ import { stationStructure } from "@sidereal/sim/station-structure";
 import { interact, leaveCouch } from "./interactions";
 import { ownConstructionSeat } from "./construction-interactions";
 import { onStationLeave } from "./station-hooks";
-import { stationSeatObject } from "./station-seats";
+import { stationSeatObject } from "./seat-reach";
 
 vi.mock("./armoury", () => ({ eraseTestItems: () => {} }));
 vi.mock("./drones", () => ({

@@ -1,4 +1,4 @@
-/** The map kiosks of a plan station (#490): which one is in reach, the map it
+/** The map kiosks of a plan station (#490): the map one
  * shows and the way it lights on the floor. Only this player's client knows
  * the way; the server is never told. */
 import type { StationSpot } from "./station-arena";
@@ -11,14 +11,10 @@ import {
   type StationWays,
   type WayPlace,
 } from "@sidereal/content/station-wayfinding";
-import {
-  hostedStation,
-  stationFixtureSize,
-  stationToWing,
-} from "@sidereal/sim/station-structure";
+import { hostedStation, stationToWing } from "@sidereal/sim/station-structure";
 
 /** Metres from the edge of a kiosk where its map can be opened. */
-const KIOSK_REACH_M = 1.6;
+export const KIOSK_REACH_M = 1.6;
 
 const known = new WeakMap<StationPlan, StationWays>();
 function waysOf(plan: StationPlan) {
@@ -39,21 +35,6 @@ function placeOf({ station: row, deck, x, y }: StationSpot) {
 /** The room a character stands in. */
 export const stationRoomHere = (spot: StationSpot | undefined) =>
   spot && placeOf(spot)?.here.room;
-
-/** The map kiosk the character can use from here. */
-export function mapKioskNear(spot: StationSpot) {
-  const place = placeOf(spot);
-  if (!place) return undefined;
-  const { at, room } = place.here;
-  return place.plan.fixtures.find((fixture) => {
-    if (fixture.kind !== "map-kiosk" || fixture.room !== room) return false;
-    const [w, d] = stationFixtureSize(fixture);
-    return (
-      Math.hypot(fixture.at[0] - at[0], fixture.at[1] - at[1]) <=
-      Math.max(w, d) / 2 + KIOSK_REACH_M
-    );
-  });
-}
 
 /** The way from a spot to a room, for the lit line on the floor. */
 export function stationWayTo(

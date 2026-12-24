@@ -90,12 +90,11 @@ def _hydro(part, hood):
         _slab(part, "primary", 0.026, -0.016, 0.928, w - 0.052, 0.39, 0.056, 0.061)
 
 
-def _quilt(part, z, bunk):
+def _quilt(part, z):
     """Closed cross sections. Sew the markings into the cover so they follow its drape."""
-    cloth = "fabric_blue" if bunk else "x_lounge_can_red"
-    binding = "x_quarters_blue_fold" if bunk else "fabric_white"
-    # X, height at the crown, colour of the band ending here. The medical
-    # cross sits on a level centre, clear of the two compressed channels.
+    cloth = "fabric_blue"
+    binding = "x_quarters_blue_fold"
+    # X, height at the crown, colour of the band ending here.
     sections = [
         (0.379, 0.490, binding),
         (0.408, 0.528, binding),
@@ -107,12 +106,11 @@ def _quilt(part, z, bunk):
         (0.811, 0.482, cloth),
         (0.846, 0.506, cloth),
     ]
-    if bunk:
-        sections.extend(
-            [(1.067, 0.511, cloth), (1.10, 0.488, cloth), (1.13, 0.51, cloth)]
-        )
     sections.extend(
         [
+            (1.067, 0.511, cloth),
+            (1.10, 0.488, cloth),
+            (1.13, 0.51, cloth),
             (1.372, 0.506, cloth),
             (1.409, 0.482, cloth),
             (1.445, 0.507, cloth),
@@ -149,16 +147,17 @@ def _quilt(part, z, bunk):
             for i in range(len(ring)):
                 part.faces.append([previous[i - 1], previous[i], ring[i], ring[i - 1]])
                 part.slots.append(
-                    binding if bunk and slot == cloth and i in (4, 6) else slot
+                    binding if slot == cloth and i in (4, 6) else slot
                 )
         previous = ring
     part.faces.append(ring)
     part.slots.append(cloth)
 
 
-def _bed(part, bunk):
+def _bed(part):
+    """The bunk with two beds. The sick bay bed is ship_medical_bed.py."""
     w = 2.0
-    for level in range(2 if bunk else 1):
+    for level in range(2):
         z = level * 1.012
         _slab(part, "secondary", 0.005, 0, z + 0.074, w - 0.01, 1, 0.189, 0.045, 0)
         _slab(part, "primary", 0.019, 0.015, z + 0.19, 1.962, 0.97, 0.119, 0.057, 0.02)
@@ -174,7 +173,7 @@ def _bed(part, bunk):
             0.061,
             0.033,
         )
-        _quilt(part, z, bunk)
+        _quilt(part, z)
         # A piped pillow with a pinched hem and raised centre.
         _slab(
             part,
@@ -233,51 +232,19 @@ def _bed(part, bunk):
             part.panel("emit_b@low", x + 0.046, z + 0.218, 0.043, 0.161, 1.03, 1.042, 0)
         _slab(part, "secondary", 1.845, 0.181, z + 0.523, 0.081, 0.62, 0.019, 0.012)
         _slab(part, "emit_a@low", 1.868, 0.233, z + 0.54, 0.038, 0.417, 0.009)
-        if bunk:
-            _slab(part, "trim", 0.662, 0.971, z + 0.345, 0.698, 0.068, 0.098, 0.013)
-        else:
-            cross = [
-                (-1, -3),
-                (1, -3),
-                (1, -1),
-                (3, -1),
-                (3, 1),
-                (1, 1),
-                (1, 3),
-                (-1, 3),
-                (-1, 1),
-                (-3, 1),
-                (-3, -1),
-                (-1, -1),
-            ]
-            _prism(
-                part,
-                "fabric_white",
-                [(1.146 + 0.065 * x, 0.5 + 0.065 * y) for x, y in cross],
-                z + 0.501,
-                z + 0.512,
-            )
+        _slab(part, "trim", 0.662, 0.971, z + 0.345, 0.698, 0.068, 0.098, 0.013)
     for x in (0, 1.895):
         for y in (0.017, 0.871):
-            _slab(part, "trim", x, y, 0, 0.105, 0.113, 1.583 if bunk else 0.293)
-    if not bunk:
-        # Rail-mounted bio reader. Trace bars share the existing low-output glass.
-        part.panel("secondary", 1.454, 0.094, 0.375, 0.317, 0.945, 1.055, 0.045)
-        part.panel("dark", 1.482, 0.121, 0.313, 0.248, 1.049, 1.071, 0.014)
-        for n, height in enumerate((0.05, 0.127, 0.073, 0.101, 0.053)):
-            part.panel(
-                "emit_a@low", 1.518 + n * 0.051, 0.177, 0.026, height, 1.07, 1.079, 0
-            )
-    if bunk:
-        _slab(part, "primary", -0.005, 0.02, 0.04, 0.081, 0.96, 1.53, 0.024)
-        for x in (1.41, 1.87):
-            _slab(part, "metal", x, 0.987, 0.061, 0.056, 0.053, 1.359)
-        for z in (0.315, 0.588, 0.861, 1.134):
-            _slab(part, "trim", 1.415, 0.995, z, 0.506, 0.066, 0.044)
-            _slab(part, "metal", 1.493, 1.018, z + 0.027, 0.341, 0.045, 0.027)
-        # Headboard task light faces down into the lower berth.
-        _slab(part, "secondary", 0.061, 0.012, 0.953, 0.659, 0.125, 0.142, 0.016)
-        part.panel("emit_b@low", 0.19, 0.971, 0.47, 0.036, 0.135, 0.148, 0)
+            _slab(part, "trim", x, y, 0, 0.105, 0.113, 1.583)
+    _slab(part, "primary", -0.005, 0.02, 0.04, 0.081, 0.96, 1.53, 0.024)
+    for x in (1.41, 1.87):
+        _slab(part, "metal", x, 0.987, 0.061, 0.056, 0.053, 1.359)
+    for z in (0.315, 0.588, 0.861, 1.134):
+        _slab(part, "trim", 1.415, 0.995, z, 0.506, 0.066, 0.044)
+        _slab(part, "metal", 1.493, 1.018, z + 0.027, 0.341, 0.045, 0.027)
+    # Headboard task light faces down into the lower berth.
+    _slab(part, "secondary", 0.061, 0.012, 0.953, 0.659, 0.125, 0.142, 0.016)
+    part.panel("emit_b@low", 0.19, 0.971, 0.47, 0.036, 0.135, 0.148, 0)
 
 
 def _sofa(part):
@@ -993,8 +960,7 @@ def furniture(Block):
     sources = {row["id"]: row for row in json.loads(path.read_text())["pieces"]}
     parts = []
     for key, build, args in [
-        ("quarters.bed_single", _bed, (False,)),
-        ("quarters.bunk_bed", _bed, (True,)),
+        ("quarters.bunk_bed", _bed, ()),
         ("quarters.side_table_plant", _table, ("bedside",)),
         ("quarters.desk_set", _table, ("desk",)),
         (
