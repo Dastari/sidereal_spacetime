@@ -1,26 +1,8 @@
 /** Exact provisional fleet pins. Regenerate with scripts/pin-faction-fleet.ts --write; qualification remains separate. */
 import type { PinnedPrefabShip } from "./prefab-ship-pins";
 export const FEDERATION_FLEET_PIN_SET =
-  "3ea8a0097c913ef87a6c797f6dedba6aeaaf1003fcb6064feea5e80aade70f81";
+  "7c2df4b885ac0bde3e09d142116fa24546bd764cf4b963ac0bc2410c5180dccc";
 export const FEDERATION_FLEET_PINS: readonly PinnedPrefabShip[] = [
-  {
-    prefabId: "fed.s.wren-fleet",
-    catalogRevision: "ship-components-v1@4",
-    blueprintSha256:
-      "cd0250b7ad01ee0d0dec3bc79ae7dd91cd574782951a39a44dc89d6a94c2b77f",
-    flightDefinitionSha256:
-      "52be0c0899dea62d86ed34fde5dd8c608c73e6cf4a470a16d46370e81a051f03",
-    description:
-      "Wren (provisional Federation Light courier, size S, fleet r1)",
-    issueStock: [
-      {
-        socketKey: "lock/shipyard.equipment.wall-locker",
-        containerName: "EVA suit locker",
-        kit: "eva-suit",
-      },
-    ],
-    issueEmptyStorage: true,
-  },
   {
     prefabId: "fed.s.petrel-fleet",
     catalogRevision: "ship-components-v1@4",
@@ -30,24 +12,6 @@ export const FEDERATION_FLEET_PINS: readonly PinnedPrefabShip[] = [
       "4f11706461ca241a59edf4f777f2c7ea39dd2223dc5a5c966acc595b01bffe29",
     description:
       "Petrel (provisional Federation Survey cutter, size S, fleet r1)",
-    issueStock: [
-      {
-        socketKey: "lock/shipyard.equipment.wall-locker",
-        containerName: "EVA suit locker",
-        kit: "eva-suit",
-      },
-    ],
-    issueEmptyStorage: true,
-  },
-  {
-    prefabId: "fed.m.wayfarer-fleet",
-    catalogRevision: "ship-components-v1@4",
-    blueprintSha256:
-      "afbd8010752693b3bff770d8ea856cefb864b5e7624c6397984ddadb645ff086",
-    flightDefinitionSha256:
-      "d5743df17b2616671f4e5fe069ddf8884969f718133d99af983f57655f91e72a",
-    description:
-      "Wayfarer (provisional Federation Expedition ship, size M, fleet r1)",
     issueStock: [
       {
         socketKey: "lock/shipyard.equipment.wall-locker",

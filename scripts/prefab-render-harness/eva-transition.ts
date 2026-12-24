@@ -76,7 +76,6 @@ let uiState: GameUIState = {
   actorName: "Illustrative character",
   shipName: "Wayfarer fixture",
   seated: false,
-  nearStation: false,
   interior: true,
   receipts: 0,
   pending: false,
@@ -115,7 +114,6 @@ const world = await createWorld(
         uiState,
         {
           view: nothing,
-          station: nothing,
           enter: nothing,
           rename: nothing,
           vista: nothing,

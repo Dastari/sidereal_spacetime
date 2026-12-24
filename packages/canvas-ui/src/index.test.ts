@@ -105,7 +105,6 @@ function makeState(overrides: Partial<GameUIState> = {}): GameUIState {
     actorName: "Captain",
     shipName: "Wren",
     seated: false,
-    nearStation: true,
     interior: true,
     speed: 12.5,
     heading: 90,
@@ -129,8 +128,12 @@ function makeState(overrides: Partial<GameUIState> = {}): GameUIState {
 function makeActions(overrides: Partial<GameUIActions> = {}): GameUIActions {
   return {
     view: vi.fn(),
-    station: vi.fn(),
-    interact: vi.fn(),
+    objectTip: () => ({
+      name: "Helm",
+      brief: true,
+      rows: [{ id: "helm", label: "Take the helm", key: "E", allowed: true }],
+    }),
+    objectAction: vi.fn(),
     enter: vi.fn(),
     rename: vi.fn(),
     vista: vi.fn(),
@@ -385,11 +388,11 @@ describe("createGameUI unchanged-state invalidation skip & callback freshness", 
       0,
     );
 
-    // Click the "E Control seat" button (bottom-right of 1280x720 canvas: x=1080..1264, y=657..696).
+    // Click the tooltip of the helm (bottom-right of 1280x720 canvas: x=1080..1264, y=657..696).
     f.emitPointer("pointerdown", 1150, 675);
     f.emitPointer("pointerup", 1150, 675);
-    expect(actionsV1.interact).not.toHaveBeenCalled();
-    expect(actionsV2.interact).toHaveBeenCalledTimes(1);
+    expect(actionsV1.objectAction).not.toHaveBeenCalled();
+    expect(actionsV2.objectAction).toHaveBeenCalledTimes(1);
 
     // Let pointerup repaint settle, then swap to actionsV3 with identical visible state -> skipped!
     f.renderFrame(40);
@@ -399,12 +402,12 @@ describe("createGameUI unchanged-state invalidation skip & callback freshness", 
     expect(f.game.paintMetrics().repaints).toBe(repaintsBeforeV3);
     expect(f.game.paintMetrics().skippedUnchanged).toBe(2);
 
-    // Click the "station" button again -> must invoke actionsV3, never V1 or V2!
+    // Click the tooltip again -> must invoke actionsV3, never V1 or V2!
     f.emitPointer("pointerdown", 1150, 675);
     f.emitPointer("pointerup", 1150, 675);
-    expect(actionsV1.interact).not.toHaveBeenCalled();
-    expect(actionsV2.interact).toHaveBeenCalledTimes(1);
-    expect(actionsV3.interact).toHaveBeenCalledTimes(1);
+    expect(actionsV1.objectAction).not.toHaveBeenCalled();
+    expect(actionsV2.objectAction).toHaveBeenCalledTimes(1);
+    expect(actionsV3.objectAction).toHaveBeenCalledTimes(1);
 
     // Click the error-notice dismiss button (notice rect x=18, y=155, w=500, h=98; button at x=478..506, y=167..193).
     f.renderFrame(40);
@@ -591,7 +594,7 @@ describe("createGameUI unchanged-state invalidation skip & callback freshness", 
       textureUploads: 1,
     });
 
-    // Hovering over the "station" button repaints immediately on the next frame.
+    // Hovering over the tooltip repaints immediately on the next frame.
     f.emitPointer("pointermove", 1150, 675);
     f.renderFrame(40);
     expect(f.game.paintMetrics().repaints).toBe(2);
@@ -600,8 +603,8 @@ describe("createGameUI unchanged-state invalidation skip & callback freshness", 
     // Clicking invokes actionsV2 (never actionsV1) and repaints immediately.
     f.emitPointer("pointerdown", 1150, 675);
     f.emitPointer("pointerup", 1150, 675);
-    expect(actionsV1.interact).not.toHaveBeenCalled();
-    expect(actionsV2.interact).toHaveBeenCalledTimes(1);
+    expect(actionsV1.objectAction).not.toHaveBeenCalled();
+    expect(actionsV2.objectAction).toHaveBeenCalledTimes(1);
     f.renderFrame(40);
     expect(f.game.paintMetrics().repaints).toBe(3);
 

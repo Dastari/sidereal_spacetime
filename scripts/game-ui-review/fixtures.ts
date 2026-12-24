@@ -3,6 +3,7 @@
 import type {
   GameUIActions,
   GameUIState,
+  ObjectTipState,
 } from "../../packages/canvas-ui/src/index";
 import { GRAPHICS_DEFAULTS } from "../../packages/render/src/graphics-settings-data";
 import type { FireOverlay } from "../../packages/canvas-ui/src/fire-control";
@@ -79,9 +80,7 @@ const foot: GameUIState = {
   actorName: "Rhea Calder",
   shipName: "Wayfarer",
   seated: false,
-  nearStation: false,
   interior: true,
-  interactionPrompt: "Open cargo locker",
   speed: 0,
   heading: 42,
   mass: 186400,
@@ -227,11 +226,28 @@ const ship: NonNullable<GameUIState["shipHud"]> = {
     active: { count: 4 },
   },
 };
+/** What stands beside an object in each picture. */
+const tipOf = (state: GameUIState): ObjectTipState | undefined => {
+  const only = (name: string, label: string) => ({
+    name,
+    brief: true,
+    rows: [{ id: "use", label, key: "E", allowed: true }],
+  });
+  if (state.seated) return only("Helm", "Leave the helm");
+  const anchor = {
+    x: innerWidth * 0.55,
+    y: innerHeight * 0.42,
+    w: 60,
+    h: 60,
+  };
+  if (state.eva) return { ...only("Hull button", "Open outer door"), anchor };
+  if (state.airlock) return { ...only("Wall button", "Stop"), anchor };
+  return { ...only("Cargo locker", "Open cargo locker"), anchor };
+};
 const helm: GameUIState = {
   ...foot,
   interior: false,
   seated: true,
-  interactionPrompt: undefined,
   speed: 142.6,
   heading: 318,
   shipHud: ship,
@@ -299,7 +315,6 @@ export const states: Record<string, GameUIState> = {
   airlock: {
     ...foot,
     zones: ["Airlock", "Port corridor"],
-    interactionPrompt: "Cycle airlock",
     airlock: {
       phase: "Venting",
       pressureKpa: 48.3,
@@ -316,7 +331,6 @@ export const states: Record<string, GameUIState> = {
   eva: {
     ...foot,
     interior: false,
-    interactionPrompt: "Enter airlock",
     vitals: { ...foot.vitals!, health: 104 },
     eva: {
       label: "EVA · Drifting 2.4 m/s",
@@ -373,7 +387,7 @@ export const states: Record<string, GameUIState> = {
       sentinel: { factionId: "federation", distanceM: 1530, x: 60, y: -1330 },
     },
   },
-  offer: { ...foot, nearStation: true, sharedEntry: offer },
+  offer: { ...foot, sharedEntry: offer },
   "offer-helm": { ...helm, sharedEntry: offer },
   "one-faction": {
     ...helm,
@@ -515,8 +529,8 @@ export function fixtureActions(
       log(name, value);
   return {
     view: call("view"),
-    station: call("station"),
-    interact: call("interact"),
+    objectTip: () => tipOf(read()),
+    objectAction: call("object-action"),
     enter: call("enter"),
     rename: call("rename"),
     vista: (vistaId) => set({ vistaId }),

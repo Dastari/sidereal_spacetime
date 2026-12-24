@@ -76,9 +76,7 @@ function makeScene() {
 }
 
 test.each([
-  "fed.s.wren-fleet",
   "fed.s.petrel-fleet",
-  "fed.m.wayfarer-fleet",
   "fed.m.heron-fleet",
   "fed.l.kestrel-fleet",
   "fed.l.albatross-fleet",

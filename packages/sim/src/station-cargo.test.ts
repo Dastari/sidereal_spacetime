@@ -55,7 +55,6 @@ describe("the way of a crate", () => {
   it("leads from every working hold through the ship's door to any landing slot, and rests there", () => {
     for (const ship of [
       "fed.m.wayfarer",
-      "fed.m.wayfarer-fleet",
       "fed.m.heron-fleet",
       "fed.l.kestrel-fleet",
       "fed.l.albatross-fleet",
