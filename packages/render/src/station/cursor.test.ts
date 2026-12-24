@@ -110,8 +110,8 @@ describe("the cursor on a station", () => {
   const lane = () => stand(121.8, 1.3);
 
   it("puts the aim on the range target it covers, not on the floor behind", () => {
-    const { at, shot, aim } = lane();
-    for (const height of [0.4, 1, 1.4, 1.75]) {
+    const { at, shot, aim, view } = lane();
+    for (const height of [0.4, 1, 1.4, 1.75, 1.95]) {
       const cursor = at(127.9, 1.3, height),
         hit = shot(cursor);
       expect(cursor.surface).toBe(true);
@@ -123,6 +123,35 @@ describe("the cursor on a station", () => {
       });
       expect(hit.height).toBeCloseTo(height, 2);
     }
+    // #724: top edge of the 2 m target and the 0.9 m firing counter match drawn height.
+    const model = stationBeamModel(view.station, 2, CLOSED_PASSAGES)!;
+    const castAt = (dist: number, targetHeight: number) =>
+      castPrefabBeam(
+        model,
+        [121.8, 1.3],
+        Math.PI / 2,
+        20,
+        1.3,
+        (targetHeight - 1.3) / dist,
+      );
+    expect(castAt(127.9 - 121.8, 1.95)).toMatchObject({
+      kind: "object",
+      targetId: "range:furnish:7",
+    });
+    expect(castAt(127.9 - 121.8, 2.05).targetId).not.toBe("range:furnish:7");
+    expect(castAt(122.8 - 121.8, 0.85)).toMatchObject({
+      kind: "object",
+      targetId: "range:furnish:5",
+    });
+    expect(
+      castPrefabBeam(model, [121.8, 1.3], Math.PI / 2, 20, 0.85),
+    ).toMatchObject({
+      kind: "object",
+      targetId: "range:furnish:5",
+    });
+    expect(
+      castPrefabBeam(model, [121.8, 1.3], Math.PI / 2, 20, 0.95).targetId,
+    ).not.toBe("range:furnish:5");
     // Without the station's surfaces the cursor falls through to the floor.
     aim.setSurface(undefined);
     expect(at(127.9, 1.3, 1)).toMatchObject({ surface: false });

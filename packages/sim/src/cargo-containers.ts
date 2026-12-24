@@ -18,7 +18,7 @@ import {
   type DeckObstacle,
 } from "./construction-collision";
 import { inside, positiveOverlap } from "./layout-geometry";
-import { FLOOR_TOP_M, type BeamObject } from "./prefab-beam";
+import { beamHeightBand, type BeamObject } from "./prefab-beam";
 import { footprintFloorCoverage } from "./ship-furnishings";
 
 export type {
@@ -1405,10 +1405,7 @@ export const cargoBeamObjects = (
           id: `ship-cargo:${row.id}`,
           design: "cargo",
           polygon: at.vertices,
-          z: [
-            at.lowM && FLOOR_TOP_M + at.lowM,
-            FLOOR_TOP_M + at.topM,
-          ] satisfies [number, number],
+          z: beamHeightBand(at.topM, at.lowM),
         }
       : [];
   });

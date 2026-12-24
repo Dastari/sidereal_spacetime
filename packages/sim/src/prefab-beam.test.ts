@@ -5,6 +5,7 @@ import { prefabOrigin } from "@sidereal/content/ship-prefab";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
   BEAM_HEIGHT_M,
+  FLOOR_TOP_M,
   SHELL_INSET_M,
   castBeamWithShips,
   castPrefabBeam,
@@ -241,4 +242,49 @@ it("stops an inclined ray on top of a low crate or on the earlier vertical face"
   expect(top.distanceM).toBeGreaterThan(1);
   expect(top.distanceM).toBeLessThan(3);
   expect(castPrefabBeam(low, [0, 0], 0, 4, 1.3, -0.9).distanceM).toBe(1);
+});
+
+it("aligns ship deck objects and crates to their exact drawn height above the floor (#724)", () => {
+  const hold = toShip([3.75, 1.8]);
+  // Hold crate (socket:hold:0) stands 0.522 m above the floor: 0.502 m hits, 0.542 m passes over.
+  const crateHeight = 0.522;
+  const hitBelow = castPrefabBeam(
+    model,
+    hold,
+    STARBOARD,
+    60,
+    crateHeight - 0.02,
+  );
+  const hitAbove = castPrefabBeam(
+    model,
+    hold,
+    STARBOARD,
+    60,
+    crateHeight + 0.02,
+  );
+  expect(hitBelow).toMatchObject({ kind: "object", targetId: "socket:hold:0" });
+  expect(hitAbove.targetId).not.toBe("socket:hold:0");
+  // Placed cargo crate via cargoBeamObjects uses the same FLOOR_TOP_M band.
+  const placed = cargoBeamObjects(
+    [
+      {
+        id: "c1",
+        sizeClass: "cargo-crate-small",
+        x: 7,
+        y: 3,
+        quarterTurns: 0,
+      },
+    ],
+    prefabOrigin(wren),
+  );
+  const placedTopAboveFloor = placed[0]!.z[1] - FLOOR_TOP_M;
+  const placedModel = { ...model, segments: [], bow: [], objects: placed };
+  const from = toShip([5.5, 3.5]);
+  expect(
+    castPrefabBeam(placedModel, from, FORE, 10, placedTopAboveFloor - 0.02),
+  ).toMatchObject({ kind: "object", targetId: "ship-cargo:c1" });
+  expect(
+    castPrefabBeam(placedModel, from, FORE, 10, placedTopAboveFloor + 0.02)
+      .kind,
+  ).toBe("none");
 });

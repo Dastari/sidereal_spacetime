@@ -42,6 +42,15 @@ const TEXEL = 1 / 16;
 /** Heights in a beam model count from the bottom of the deck, this far below its floor. */
 export const FLOOR_TOP_M = G.deck.floorTopTexels * TEXEL;
 
+/**
+ * Convert floor-relative object heights (`[lowM, topM]` above the walkable floor) into the
+ * deck-bottom `z` band used by `castPrefabBeam` and `createHitSurface`. Floor-standing objects
+ * (`lowM <= 0`) extend to `0` so low grazing rays cannot slip beneath them.
+ */
+export function beamHeightBand(topM: number, lowM = 0): [number, number] {
+  return [lowM > 0 ? FLOOR_TOP_M + lowM : 0, FLOOR_TOP_M + topM];
+}
+
 export type BeamHitKind =
   "wall" | "glass" | "hull" | "hatch" | "object" | "ship" | "none";
 
