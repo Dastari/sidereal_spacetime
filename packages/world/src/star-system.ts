@@ -132,12 +132,21 @@ function removeSystem({ db }: Context, id: string) {
         row.originSystemId === id ||
         row.destinationSystemId === id),
   );
+  const activeDrive = [...(db.shipJumpDrive?.iter() ?? [])].some(
+    (row) =>
+      (row.phase === "charging" ||
+        row.phase === "opening" ||
+        row.phase === "transit" ||
+        row.phase === "exit") &&
+      (row.originSystemId === id || row.targetSystemId === id),
+  );
   const inUse =
     [...shipMotionsIn(db, id)].length > 0 ||
     [...db.stationPlanHost.by_system.filter(id)].length > 0 ||
     [...db.worldAdmission.by_system.filter(id)].length > 0 ||
     [...db.evaBody.iter()].some((row) => row.systemId === id) ||
     activeGateState ||
+    activeDrive ||
     [...db.transitGateStructure.iter()].some(
       (row) =>
         row.lifecycle === "active" &&

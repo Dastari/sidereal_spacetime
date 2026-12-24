@@ -504,6 +504,35 @@ export function damageComponent(
   );
   if (applied > 0) {
     ctx.db.shipTow?.shipId.delete(shipId);
+    if (
+      definition.kind === "reactor" ||
+      definition.kind === "warp-drive" ||
+      mount.component.startsWith("reactor.") ||
+      mount.component.startsWith("warp-drive.")
+    ) {
+      const drive = ctx.db.shipJumpDrive?.shipId?.find(shipId);
+      if (drive && (drive.phase === "charging" || drive.phase === "opening")) {
+        const now = ctx.timestamp.microsSinceUnixEpoch;
+        ctx.db.shipJumpDrive.shipId.update({
+          ...drive,
+          phase: "standby",
+          phaseStartedAtMicros: now,
+          phaseDurationMicros: 0n,
+          lastSteppedMicros: now,
+          activePilotCharacterId: "",
+          energyChargedMJ: 0,
+          energyRequiredMJ: 0,
+          powerAvailableKw: 0,
+          fuelPlannedL: 0,
+          reasonCode:
+            definition.kind === "warp-drive" ||
+            mount.component.startsWith("warp-drive.")
+              ? "drive_hit"
+              : "reactor_hit",
+          revision: drive.revision + 1n,
+        });
+      }
+    }
     const next = {
       id,
       shipId,

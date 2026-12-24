@@ -4204,15 +4204,26 @@ export default function App({
                         if (point) autopilot.toggle(nav.scope, cruiseRelation);
                         refresh((v) => v + 1);
                       },
+                      () => {
+                        const nav = live.current.uiState.tactical;
+                        return nav && autopilot.waypoint?.scope === nav.scope
+                          ? autopilot.waypoint
+                          : undefined;
+                      },
                     ),
                     read: () => {
                       if (!connection.current) return;
                       const { db } = connection.current,
-                        { seated } = live.current.uiState,
-                        { request } = dockingCommands;
+                        { seated, tactical } = live.current.uiState,
+                        { request } = dockingCommands,
+                        waypoint =
+                          tactical &&
+                          autopilot.waypoint?.scope === tactical.scope
+                            ? autopilot.waypoint
+                            : undefined;
                       return (
                         dockingPanel(db, seated, request) ??
-                        gatePanel(db, seated, request)
+                        gatePanel(db, seated, request, waypoint)
                       );
                     },
                   },

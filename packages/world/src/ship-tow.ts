@@ -107,6 +107,9 @@ function heldBack(ctx: Context, shipId: string): string | undefined {
     )
   )
     return "A jump gate has the ship already";
+  const drive = ctx.db.shipJumpDrive?.shipId?.find(shipId);
+  if (drive && (drive.phase === "charging" || drive.phase === "opening"))
+    return "The ship's jump drive is running";
   if (isShipActivelyDocked(ctx.db, shipId)) return "Undock first";
   return shipHeldBack(ctx, shipId, {
     systemId,
