@@ -184,6 +184,7 @@ async function main() {
         zoom = 1,
         deck = 2,
         people = 1,
+        posts = [],
         sharedMs,
         ...next
       }: Moment & {
@@ -191,6 +192,8 @@ async function main() {
         deck?: number;
         /** So many must be awake. */
         people?: number;
+        /** And these, of station-posts.ts, must be in their places. */
+        posts?: string[];
         /** The shared clock when it is calm, for talks that begin by it. */
         sharedMs?: number;
       },
@@ -206,10 +209,13 @@ async function main() {
       // Until the people near by are awake, however slow it loads.
       const awake = () =>
         scene!.meshes.filter(({ name }) => name === "station-person:lit")
-          .length >= people;
+          .length >= people &&
+        posts.every((id) =>
+          scene!.getTransformNodeByName(`station-post:${id}`),
+        );
       for (
         const from = wall();
-        wall() - from < wallMs || (!awake() && wall() - from < 60_000);
+        wall() - from < wallMs || (!awake() && wall() - from < 150_000);
       ) {
         tick(0);
         await breath();
