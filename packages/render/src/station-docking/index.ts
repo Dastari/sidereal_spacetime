@@ -105,7 +105,7 @@ export interface StationDockingState {
 }
 
 /** What there is to see of the docks: all from space; from the rooms of the
- * station only collars and the fields in its mouths; or nothing. */
+ * station only collars and the field in the mouth of a hangar that is drawn; or nothing. */
 export type DockSight = "all" | "docked" | "none";
 
 /** A hangar opens its roof to the pilot who has it, from here on (m). */
@@ -150,7 +150,7 @@ type Light = {
   | { kind: "gate" | "ring"; laneId: string }
   | { kind: "berth"; berthId: string }
   | { kind: "hatch"; berthId: string; inside: boolean; eva: boolean }
-  | { kind: "steady"; mouth?: true }
+  | { kind: "steady"; mouth?: string }
 );
 
 /** Every light of a plan as quads, with what each belongs to. */
@@ -269,7 +269,7 @@ export function stationLights(plan: StationPlan) {
     if (berth.kind !== "bay") continue;
     const f = berthFrame(plan, berth),
       half = berthHalfM(plan, berth);
-    const steady = { kind: "steady", mouth: true } as const;
+    const steady = { kind: "steady", mouth: berth.room } as const;
     add(
       {
         shape: GlowShape.Curtain,
@@ -698,8 +698,12 @@ function createStation(
           (light.kind === "berth" && light.signal !== "idle")
             ? 1
             : lampLevel(light.signal, light.run, seconds, reduced);
+        // The hangars beside the one where somebody stands are not drawn: no field hangs there.
         const seen =
-          sight === "all" || (light.kind === "steady" && !!light.mouth);
+          sight === "all" ||
+          (light.kind === "steady" &&
+            !!light.mouth &&
+            !!state.floorSeen?.(light.mouth));
         glow.set(light.quad, color, seen ? level * light.gain : 0);
       }
       glow.flush();
