@@ -1,5 +1,6 @@
 import { DECK_CRATE_WIDTH } from "@sidereal/sim/prefab-deck-objects";
 import { G, TEXEL } from "@sidereal/content/construction-grammar";
+import { PILOT_CHAIR } from "@sidereal/content/ship-prefab";
 import { interiorArtQuarterTurns } from "@sidereal/content/ship-furniture";
 import type { AuthoredStudyPiece } from "@sidereal/content/wayfarer-authored-study";
 import type { DressedShip } from "@sidereal/sim/ship-dresser";
@@ -134,11 +135,17 @@ export function authoredTemplateObjects(
   });
 }
 
+/** The ship has a chair of its own in front of the helm console. */
+export const hasPlacedPilotChair = (dressed: Pick<DressedShip, "objects">) =>
+  dressed.objects.some((o) => o.fixture && o.designId === PILOT_CHAIR);
+
+/** `placedChair`: the helm console is then drawn as itself, and not as the chair in its place. */
 export function authoredInteriorComponentPiece(
   component: string,
+  placedChair = false,
 ): string | null {
   if (component === "console.navigation.sm")
-    return "prop.props_bridge.pilot_chair";
+    return placedChair ? null : "prop.props_bridge.pilot_chair";
   if (component.startsWith("console."))
     return "prop.props_workrooms.utility_console";
   if (component === "crew-bunk.sm") return "prop.props_quarters.bunk_bed";
@@ -151,10 +158,11 @@ export function authoredTemplateComponents(
   pieces: ReadonlyMap<string, AuthoredStudyPiece>,
   fitToDeck = false,
 ): TemplateObjectInstance[] {
+  const placedChair = hasPlacedPilotChair(dressed);
   return dressed.components.flatMap((c) => {
     const id =
       c.placement.mount.attach === "interior"
-        ? authoredInteriorComponentPiece(c.component)
+        ? authoredInteriorComponentPiece(c.component, placedChair)
         : null;
     if (!id) return [];
     const piece = pieces.get(id);

@@ -736,6 +736,7 @@ export const FIXTURE_DESIGN_LABELS: Record<PrefabFixtureDesign, string> = {
   "shipyard.equipment.bridge-bank": "Instrument bank",
   "shipyard.equipment.command-console": "Command console",
   "pale-studless.kitchen.standard": "Kitchen unit",
+  "shipyard.equipment.pilot-seat": "Pilot chair",
 };
 
 /** Storage tool: the footprint centred on the cursor, min corner on the 0.05 m grid. */

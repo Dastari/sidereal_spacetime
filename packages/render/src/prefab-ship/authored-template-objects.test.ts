@@ -92,6 +92,10 @@ describe("template furnishing socket fit", () => {
     expect(authoredInteriorComponentPiece("console.navigation.sm")).toBe(
       "prop.props_bridge.pilot_chair",
     );
+    // With a chair of its own in front of it the console is drawn as itself.
+    expect(
+      authoredInteriorComponentPiece("console.navigation.sm", true),
+    ).toBeNull();
   });
   it.each([0, 1, 2, 3])(
     "fits every turned asymmetric object inside its unchanged socket (%i)",
