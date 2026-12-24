@@ -12,8 +12,8 @@ import type {
   StationRect,
 } from "@sidereal/content/station-plan";
 import {
+  beamHeightBand,
   castPrefabBeam,
-  FLOOR_TOP_M,
   type PrefabBeamModel,
 } from "./prefab-beam";
 
@@ -123,7 +123,7 @@ export function droneFloor(
         [r[2], r[3]],
         [r[0], r[3]],
       ],
-      z: [0, FLOOR_TOP_M + heightM],
+      z: beamHeightBand(heightM),
     })),
     hull: [],
     bow: [],

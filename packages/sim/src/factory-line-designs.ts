@@ -27,7 +27,7 @@ import {
   type FactoryLayout,
 } from "./conveyor-layout";
 import { emptyLayout, fixtures, lay } from "./factory-floor-demo";
-import { FLOOR_TOP_M, type BeamObject } from "./prefab-beam";
+import { beamHeightBand, type BeamObject } from "./prefab-beam";
 
 export type LineCrate = {
   /** The store of the layout that this crate stands in. */
@@ -336,7 +336,7 @@ export function lineBeamObjects(
           [x + x1, y + y1],
           [x + x0, y + y1],
         ],
-        z: [lowM && FLOOR_TOP_M + lowM, FLOOR_TOP_M + topM],
+        z: beamHeightBand(topM, lowM),
       });
   };
   const floor = new FloorIndex(layout);
