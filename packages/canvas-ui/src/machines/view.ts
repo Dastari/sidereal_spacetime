@@ -206,10 +206,10 @@ export interface MachineActions {
 export const FACILITY_NAMES: Readonly<Record<Facility, string>> = {
   extractor: "Extractor",
   smelter: "Smelter",
-  chemical_refinery: "Chemical refinery",
+  chemical_refinery: "Refinery",
   polymer_plant: "Polymer plant",
   composite_fabricator: "Composite fabricator",
-  advanced_alloy_forge: "Advanced alloy forge",
+  advanced_alloy_forge: "Press",
   biotech_vat: "Biotech vat",
   capital_forge: "Capital forge",
   drydock: "Drydock",

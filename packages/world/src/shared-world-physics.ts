@@ -654,10 +654,17 @@ export function stepSharedWorld(
       });
       report.changedOutputs++;
     }
+    const transitNow = hooks.transit?.read(command.bodyId);
+    const flight = flights.get(command.bodyId);
+    const inCruise =
+      Boolean(transitNow && transitNow.reason === "") &&
+      Boolean(flight && !flight.hold);
+    const inOverload = overdriven.get(command.bodyId)?.mode === "burn";
     report.changedOutputs += saveJets(
       ctx.db,
       command.bodyId,
       command.actuators,
+      inCruise || inOverload,
     );
   }
   // The step clock already says this sample ran. Without one, write one small clock

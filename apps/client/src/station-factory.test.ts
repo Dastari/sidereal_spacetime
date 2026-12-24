@@ -73,6 +73,20 @@ it("offers every machine of the deck, measured from its edge", () => {
   const far = smelter(9.5, -3)!.offers[0]!;
   expect(far.distanceM).toBeGreaterThan(far.reachM);
   expect(smelter(9.5, 1.5, 2)).toBeUndefined();
+
+  // Damaged medium smelter offers repair with exact patch kit count (1 per started 120 HP).
+  const damagedRow = lineRow(["smelter"]);
+  const damagedState = JSON.parse(damagedRow.stateJson);
+  damagedState.health = { smelter: 0 };
+  damagedRow.stateJson = JSON.stringify(damagedState);
+  const brokenTip = machineTips(
+    { deckId: stationDeckId("s", 1), x: 126 + 9.5, y: 57 + 1.5 },
+    [damagedRow],
+  ).find(({ id }) => id.endsWith("#smelter"))!;
+  expect(brokenTip.offers[0]).toMatchObject({
+    id: "repair",
+    label: "Repair MEDIUM SMELTER (2 kits)",
+  });
 });
 
 it("draws the window, and closes it when the line is out of view", () => {

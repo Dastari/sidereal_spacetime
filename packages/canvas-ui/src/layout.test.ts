@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { destinationBearing, flex, gameplayIntent, grid } from "./layout";
+import {
+  compassDegrees,
+  destinationBearing,
+  flex,
+  gameplayIntent,
+  grid,
+} from "./layout";
 describe("canvas layout and authority input boundary", () => {
   it("distributes flexible tracks inside available space including gaps", () => {
     const tracks = flex({ x: 10, y: 20, w: 330, h: 40 }, [1, 2, 1], 10);
@@ -66,7 +72,17 @@ it("Shift requests sprint only for moving, unseated, unblocked crew", () => {
   ).toBe(false);
 });
 
-it("destination bearings follow authoritative heading axes, shortest turns and large world origins", () => {
+it("compassDegrees converts simulation CCW angles to clockwise compass degrees", () => {
+  expect(compassDegrees(0)).toBe(0);
+  expect(compassDegrees(90)).toBe(270);
+  expect(compassDegrees(180)).toBe(180);
+  expect(compassDegrees(270)).toBe(90);
+  expect(compassDegrees(77)).toBe(283);
+  expect(compassDegrees(337)).toBe(23);
+  expect(compassDegrees(-90)).toBe(90);
+});
+
+it("destination bearings show clockwise compass degrees, keep simulation turns and handle large world origins", () => {
   expect(destinationBearing(0, 0, 0, 0, 100)).toEqual({
     distance: 100,
     bearing: 0,
@@ -74,18 +90,18 @@ it("destination bearings follow authoritative heading axes, shortest turns and l
   });
   expect(destinationBearing(0, 0, 0, -100, 0)).toEqual({
     distance: 100,
-    bearing: 90,
+    bearing: 270,
     turn: 90,
   });
   expect(destinationBearing(0, 0, 0, 100, 0)).toEqual({
     distance: 100,
-    bearing: 270,
+    bearing: 90,
     turn: -90,
   });
   expect(destinationBearing(1e12, -1e12, 350, 1e12, -1e12 + 100).turn).toBe(10);
   expect(destinationBearing(7, 9, 42, 7, 9)).toEqual({
     distance: 0,
-    bearing: 42,
+    bearing: 318,
     turn: 0,
   });
 });

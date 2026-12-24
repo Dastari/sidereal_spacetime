@@ -159,6 +159,7 @@ import ReleaseStationCargoReducer from "../release_station_cargo_reducer";
 import ReleaseTractorBeamReducer from "../release_tractor_beam_reducer";
 import ReloadWeaponReducer from "../reload_weapon_reducer";
 import RenameShipReducer from "../rename_ship_reducer";
+import RepairFactoryMachineReducer from "../repair_factory_machine_reducer";
 import RepairShipServiceRouteReducer from "../repair_ship_service_route_reducer";
 import RepairShipVoxelReducer from "../repair_ship_voxel_reducer";
 import RequestDockedBoardingReducer from "../request_docked_boarding_reducer";
@@ -385,6 +386,7 @@ export type ReleaseStationCargoParams = __Infer<typeof ReleaseStationCargoReduce
 export type ReleaseTractorBeamParams = __Infer<typeof ReleaseTractorBeamReducer>;
 export type ReloadWeaponParams = __Infer<typeof ReloadWeaponReducer>;
 export type RenameShipParams = __Infer<typeof RenameShipReducer>;
+export type RepairFactoryMachineParams = __Infer<typeof RepairFactoryMachineReducer>;
 export type RepairShipServiceRouteParams = __Infer<typeof RepairShipServiceRouteReducer>;
 export type RepairShipVoxelParams = __Infer<typeof RepairShipVoxelReducer>;
 export type RequestDockedBoardingParams = __Infer<typeof RequestDockedBoardingReducer>;

@@ -227,7 +227,7 @@ function pourOver(
   fuelL: number,
 ) {
   const capacityJ = new Map(devices.map((d) => [d.id, d.capacityJ]));
-  for (const row of [...ctx.db.shipPowerDevice.by_ship.filter(shipId)]) {
+  for (const row of devicesOf(ctx.db, shipId)) {
     const more = Math.min(
       energyJ,
       (capacityJ.get(row.mountId) ?? 0) - row.energyJ,

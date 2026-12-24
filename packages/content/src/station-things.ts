@@ -439,12 +439,12 @@ const PIECES = read({
     "Four tall crew lockers with a name on each door.",
   ],
   "machine.advanced_alloy_forge": [
-    "Alloy forge",
+    "Press",
     "Machine",
     "Melts metals together into plates that are stronger than each alone.",
   ],
   "machine.chemical_refinery": [
-    "Chemical refinery",
+    "Refinery",
     "Machine",
     "Turns raw stock into fuel, coolant and plastics.",
   ],
@@ -454,7 +454,7 @@ const PIECES = read({
     "Lays fibre and resin into light, strong panels.",
   ],
   "machine.fabricator_sm": [
-    "Fabricator",
+    "Parts fabricator",
     "Machine",
     "Builds small parts from a plan and the right materials.",
   ],

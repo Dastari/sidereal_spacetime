@@ -271,17 +271,9 @@ test("small press stages multi-ingredient recipes one batch at a time and small 
   expect(
     orderLimit(floor, "press", "metal-frame", isInventoryItem),
   ).toBeUndefined();
-  // Refinery accepts polymer-resin by hand; only missing slag blocks hull-paint today.
-  expect(orderLimit(floor, "refinery", "hull-paint", isInventoryItem)).toBe(
-    "Nothing brings slag to this machine",
-  );
+  // Refinery accepts both polymer-resin and iron-ore by hand for hull-paint.
   expect(
-    orderLimit(
-      floor,
-      "refinery",
-      "hull-paint",
-      (id) => isInventoryItem(id) || id === "slag",
-    ),
+    orderLimit(floor, "refinery", "hull-paint", isInventoryItem),
   ).toBeUndefined();
 
   // Sequential hand loading on the press caps each ingredient to one batch.
@@ -295,4 +287,15 @@ test("small press stages multi-ingredient recipes one batch at a time and small 
   handLoad(floor, "press", "nickel-ingot", 2);
   advanceFloor(floor, 200);
   expect(floor.state.plants.press!.output).toEqual({ "metal-frame": 10 });
+
+  // Sequential hand loading on the refinery turns 5 polymer-resin + 5 iron-ore into 9 hull-paint.
+  changeOrder(floor, "refinery", "stop");
+  startOrder(floor, "refinery", "hull-paint", 1, isInventoryItem);
+  expect(handRoom(floor, "refinery", "polymer-resin")).toEqual({ room: 5 });
+  handLoad(floor, "refinery", "polymer-resin", 5);
+  advanceFloor(floor, 20);
+  expect(handRoom(floor, "refinery", "iron-ore")).toEqual({ room: 5 });
+  handLoad(floor, "refinery", "iron-ore", 5);
+  advanceFloor(floor, 300);
+  expect(floor.state.plants.refinery!.output).toEqual({ "hull-paint": 9 });
 });

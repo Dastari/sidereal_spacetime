@@ -588,6 +588,7 @@ export const CombatAim = __t.object("CombatAim", {
   active: __t.bool(),
   angle: __t.f64(),
   updatedMicros: __t.u64(),
+  updatedStep: __t.u32(),
 });
 export type CombatAim = __Infer<typeof CombatAim>;
 
@@ -3675,6 +3676,7 @@ export const SharedThrusterExhaustProjection = __t.object("SharedThrusterExhaust
   shipId: __t.string(),
   sourceId: __t.string(),
   throttle: __t.f64(),
+  redline: __t.bool(),
 });
 export type SharedThrusterExhaustProjection = __Infer<typeof SharedThrusterExhaustProjection>;
 
@@ -4138,6 +4140,7 @@ export const ShipJetsShown = __t.object("ShipJetsShown", {
   shipId: __t.string(),
   jetsJson: __t.string(),
   steps: __t.byteArray(),
+  redline: __t.bool(),
 });
 export type ShipJetsShown = __Infer<typeof ShipJetsShown>;
 
@@ -4570,6 +4573,18 @@ export const ShipReserve = __t.object("ShipReserve", {
 });
 export type ShipReserve = __Infer<typeof ShipReserve>;
 
+export const ShipRun = __t.object("ShipRun", {
+  id: __t.u32(),
+  burnTick: __t.u64(),
+  energyJ: __t.f64(),
+  generationW: __t.f32(),
+  demandW: __t.f32(),
+  heat: __t.f32(),
+  fuelL: __t.array(__t.f64()),
+  burns: __t.array(__t.f32()),
+});
+export type ShipRun = __Infer<typeof ShipRun>;
+
 export const ShipRunning = __t.object("ShipRunning", {
   shipId: __t.string(),
   burnTick: __t.u64(),
@@ -4601,6 +4616,7 @@ export const ShipRunningOrder = __t.object("ShipRunningOrder", {
   drives: __t.array(__t.string()),
   engines: __t.array(__t.string()),
   sources: __t.array(__t.string()),
+  runId: __t.u32(),
 });
 export type ShipRunningOrder = __Infer<typeof ShipRunningOrder>;
 
@@ -5012,6 +5028,7 @@ export const SimulationWindow = __t.object("SimulationWindow", {
   steps: __t.u32(),
   impacts: __t.u32(),
   physicsSteps: __t.u32(),
+  completedSteps: __t.u32(),
 });
 export type SimulationWindow = __Infer<typeof SimulationWindow>;
 
@@ -6709,6 +6726,7 @@ export const WorldStep = __t.object("WorldStep", {
   steps: __t.u8(),
   impacts: __t.u32(),
   physicsSteps: __t.u32(),
+  completedSteps: __t.u32(),
 });
 export type WorldStep = __Infer<typeof WorldStep>;
 
