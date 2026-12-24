@@ -64,7 +64,17 @@ it("names for each room exactly the files it is drawn from", () => {
   );
   for (const id of station.rooms.keys()) {
     stamped = new Set();
-    createStationRoom(scene, parent, station, id, pieces, materials);
+    const room = createStationRoom(
+      scene,
+      parent,
+      station,
+      id,
+      pieces,
+      materials,
+    );
+    // Small goods are drawn only for somebody who stands near them.
+    for (const at of station.rooms.get(id)!.polygon)
+      room?.furniture.update(at, true, Infinity);
     expect([...stationFurnishFiles(station, id)].sort(), id).toEqual(
       [...stamped].sort(),
     );

@@ -63,16 +63,13 @@ export function stationFurnishFiles(
   let files = rooms.get(roomId);
   if (files) return files;
   const used = new Set(station.furnish?.rooms[roomId]?.map(([piece]) => piece));
-  for (const { id, kind, group, material, ...fixture } of station.plan.fixtures)
-    if (fixture.room === roomId)
-      for (const piece of piecesOfFixture({
-        id,
-        kind,
-        group,
-        material,
-        size: stationFixtureSize({ kind, ...fixture }) ?? [1, 1, 1],
-      }))
-        used.add(piece);
+  for (const fixture of station.plan.fixtures) {
+    if (fixture.room !== roomId) continue;
+    const { id, kind, group, material } = fixture,
+      size = stationFixtureSize(fixture) ?? [1, 1, 1];
+    for (const piece of piecesOfFixture({ id, kind, size, group, material }))
+      used.add(piece);
+  }
   files = [...new Set([...used].flatMap((piece) => FILE_OF.get(piece) ?? []))];
   rooms.set(roomId, files);
   return files;
