@@ -1,9 +1,12 @@
 import { expect, test } from "vitest";
 import type { DbConnection } from "@sidereal/net";
 import {
+  crateTractorOffers,
   engagePersonalTractor,
-  readTractorBeamView,
+  pullPersonalTractorCloser,
   releasePersonalTractor,
+  rotatePersonalTractor,
+  snapPersonalTractorToGrid,
   tractorBeamsForScene,
 } from "./tractor-beam-service";
 
@@ -18,12 +21,11 @@ function makeDb(tables: Record<string, unknown[]>) {
   ) as DbConnection["db"];
 }
 
-test("readTractorBeamView surfaces range, stacking, and held-by-other refusals", () => {
+test("crateTractorOffers shows range and held-by-other refusals in tooltip offers, and pull/rotate/snap/let-go when held", () => {
   const db = makeDb({
     ownCharacters: [
       { id: "me", connected: true, shipId: "ship-1", localX: 0, localY: 0 },
     ],
-    ownConstructionLocation: [{ characterId: "me", deckId: "deck-1" }],
     ownShipCargoContainers: [
       {
         id: "crate-near",
@@ -61,21 +63,24 @@ test("readTractorBeamView surfaces range, stacking, and held-by-other refusals",
     ],
   });
 
-  const view = readTractorBeamView(db, {
-    error: "",
-    notice: "",
-    pending: false,
-    connected: true,
+  const heldOther = crateTractorOffers({
+    db,
+    crateId: "crate-near",
+    shipId: "ship-1",
+    distanceM: 2,
   });
-  expect(view.targets).toHaveLength(2);
-  expect(view.targets[0]).toMatchObject({
-    id: "crate-near",
-    heldByOther: true,
+  expect(heldOther[0]).toMatchObject({
+    label: "Tractor beam",
+    refusal: "Held by another beam",
   });
-  expect(view.targets[1]).toMatchObject({
-    id: "crate-far",
-    refusal: expect.stringMatching(/Out of range/i),
+
+  const tooFar = crateTractorOffers({
+    db,
+    crateId: "crate-far",
+    shipId: "ship-1",
+    distanceM: 15,
   });
+  expect(tooFar[0]?.refusal).toMatch(/Out of range/i);
 
   const beams = tractorBeamsForScene(undefined, db, false);
   expect(beams).toHaveLength(1);
@@ -85,33 +90,88 @@ test("readTractorBeamView surfaces range, stacking, and held-by-other refusals",
   });
 });
 
-test("engagePersonalTractor and releasePersonalTractor pass expected revision and operationId", async () => {
+test("personal tractor actions call engage, pull, rotate, snap, and release with expected revisions", async () => {
   const calls: [string, Record<string, unknown>][] = [];
-  const links: Record<string, unknown>[] = [];
-  const db = makeDb({ ownTractorBeamLinks: links });
+  const links: {
+    active: boolean;
+    revision: bigint;
+    targetKind: string;
+    targetId: string;
+    holdX: number;
+    holdY: number;
+    holdZ: number;
+    holdRotation: number;
+  }[] = [];
+  const db = makeDb({
+    ownCharacters: [
+      { id: "me", connected: true, shipId: "ship-1", localX: 0, localY: 0 },
+    ],
+    ownShipCargoContainers: [
+      {
+        id: "crate-1",
+        shipId: "ship-1",
+        deckId: "deck-1",
+        sizeClass: "1scu",
+        x: 4,
+        y: 0,
+        baseZM: 0,
+        quarterTurns: 0,
+        revision: 3n,
+      },
+    ],
+    ownTractorBeamLinks: links,
+  });
   const reducers = new Proxy(
     {},
     {
       get: (_, name: string) => async (args: Record<string, unknown>) => {
         calls.push([name, args]);
         if (name === "engageTractorBeam")
-          links.push({ active: true, revision: 1n, ...args });
-        if (name === "releaseTractorBeam") links.length = 0;
+          links.push({
+            active: true,
+            revision: 1n,
+            targetKind: String(args.targetKind),
+            targetId: String(args.targetId),
+            holdX: 4,
+            holdY: 0,
+            holdZ: 0,
+            holdRotation: 0,
+          });
+        else if (name === "updateTractorTarget" && links[0]) {
+          links[0].revision += 1n;
+          links[0].holdX = Number(args.holdX);
+          links[0].holdY = Number(args.holdY);
+          links[0].holdRotation = Number(args.holdRotation);
+        } else if (
+          name === "releaseTractorBeam" ||
+          name === "snapTractorCargoToGrid"
+        )
+          links.length = 0;
       },
     },
   );
   const c = { db, reducers, isActive: true } as unknown as DbConnection;
 
   await engagePersonalTractor(c, "cargo_crate", "crate-1");
+  await pullPersonalTractorCloser(c);
+  await rotatePersonalTractor(c);
+  await snapPersonalTractorToGrid(c);
+  await engagePersonalTractor(c, "cargo_crate", "crate-1");
   await releasePersonalTractor(c);
+
   expect(calls.map(([name]) => name)).toEqual([
+    "engageTractorBeam",
+    "updateTractorTarget",
+    "updateTractorTarget",
+    "snapTractorCargoToGrid",
     "engageTractorBeam",
     "releaseTractorBeam",
   ]);
-  expect(calls[0]![1]).toMatchObject({
-    targetKind: "cargo_crate",
-    targetId: "crate-1",
-    expectedRevision: 0n,
+  expect(calls[3]![1]).toMatchObject({
+    containerId: "crate-1",
+    gridX: 2,
+    gridY: 0,
+    quarterTurns: 1,
+    expectedRevision: 3n,
   });
-  expect(calls[1]![1]).toMatchObject({ expectedRevision: 1n });
 });

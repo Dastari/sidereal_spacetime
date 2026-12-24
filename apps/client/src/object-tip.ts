@@ -37,12 +37,12 @@ export type TipCommand =
   | { kind: "shuttle" }
   /** Pull a pile in space, or let go of it. */
   | { kind: "beam"; pile: string }
-  /** Engage or release the personal tractor beam on a crate, salvage or ground item. */
+  /** Personal tractor beam actions (no window: tooltip actions and refusal lines only). */
   | {
       kind: "tractor";
+      action: "engage" | "pull" | "rotate" | "snap" | "release";
       targetKind: TractorTargetKind;
       targetId: string;
-      release?: boolean;
     };
 export interface TipOffer extends OfferedAction {
   run: TipCommand;

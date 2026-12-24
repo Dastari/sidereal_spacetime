@@ -235,10 +235,12 @@ import {
   salvageTips,
 } from "./salvage";
 import {
+  crateTractorOffers,
   engagePersonalTractor,
-  openTractorBeamService,
-  ownTractorLink,
+  pullPersonalTractorCloser,
   releasePersonalTractor,
+  rotatePersonalTractor,
+  snapPersonalTractorToGrid,
   tractorBeamsForScene,
 } from "./tractor-beam-service";
 import { stationTips } from "./station-tips";
@@ -871,12 +873,6 @@ export default function App({
           return openEvaLinksService(connection, closeServicePanel, invalidate);
         case "eva-suit":
           return openEvaSuitService(connection, closeServicePanel, invalidate);
-        case "tractor-beam":
-          return openTractorBeamService(
-            connection,
-            closeServicePanel,
-            invalidate,
-          );
         case "ship-systems":
           return openShipSystemsService(connection, options);
         case "drones":
@@ -946,7 +942,6 @@ export default function App({
           "atmosphere",
           "inventory-operations",
           "cargo",
-          "tractor-beam",
           "build-line",
           "drones",
           "machine",
@@ -2098,7 +2093,6 @@ export default function App({
         ...(actor?.shipId
           ? [{ id: "eva-links", label: "Docking & rescue" }]
           : []),
-        ...(actor ? [{ id: "tractor-beam", label: "Tractor beam" }] : []),
         ...(evaSuitRow ? [{ id: "eva-suit", label: "EVA suit" }] : []),
         ...(testShips !== undefined
           ? [{ id: "test-ships", label: `Shipyard test ships (${testShips})` }]
@@ -2847,10 +2841,13 @@ export default function App({
             !isRackContainer(row.id),
         ),
         cargo: [...c.db.ownShipCargoContainers.iter()],
-        tractorHeldId:
-          ownTractorLink(c.db)?.targetKind === "cargo_crate"
-            ? ownTractorLink(c.db)?.targetId
-            : undefined,
+        tractorOffers: (crateId, distanceM) =>
+          crateTractorOffers({
+            db: c.db,
+            crateId,
+            shipId: actor.shipId,
+            distanceM,
+          }),
         ground,
         machines: deckHere
           ? machineTips({ deckId: deckHere, ...at }, factoryLines ?? [])
@@ -3620,16 +3617,19 @@ export default function App({
         );
       case "tractor":
         return void perform(async () => {
-          if (command.release) {
-            await releasePersonalTractor(current);
-          } else {
+          if (command.action === "engage")
             await engagePersonalTractor(
               current,
               command.targetKind,
               command.targetId,
             );
-            openServicePanel("tractor-beam");
-          }
+          else if (command.action === "pull")
+            await pullPersonalTractorCloser(current);
+          else if (command.action === "rotate")
+            await rotatePersonalTractor(current);
+          else if (command.action === "snap")
+            await snapPersonalTractorToGrid(current);
+          else await releasePersonalTractor(current);
         });
       case "fixture":
         return openFixture(command.action);
