@@ -112,6 +112,10 @@ it("fires over or past the tall equipment on the roofs, never through it", () =>
     "solar-2",
     "radiator-1",
     "radiator-2",
+    "radiator-3",
+    "radiator-4",
+    "radiator-5",
+    "radiator-6",
     "radar-1",
     "beacon-1",
   ]);

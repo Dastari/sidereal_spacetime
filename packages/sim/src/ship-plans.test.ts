@@ -108,9 +108,10 @@ describe("every ship plan", () => {
         const s = prefabStats(ship, catalog);
         expect(s.powerBalanceW).toBeGreaterThan(0);
         expect(s.heatBalanceW).toBeLessThan(0);
-        // The Cathedral is the slowest of the fleet, today as well.
+        // The Cathedral is the slowest of the fleet: it carries the reactor of
+        // its large gun.
         expect(s.accelerationMs2).toBeGreaterThan(
-          ship.id === "au.l.cathedral-plan" ? 1.8 : 2.3,
+          ship.id === "au.l.cathedral-plan" ? 1.7 : 2.3,
         );
       },
     ));
@@ -259,10 +260,10 @@ const LEGS: [ShipPrefabDocumentV1, Leg[]][] = [
   [
     MAW_PLAN,
     [
-      ["engineer's place to the reactors", [1.5, 0.5], [5, -4]],
+      ["engineer's place to the reactor", [1.5, 0.5], [5, -3]],
       ["engineer's place to the fuel", [1.5, 0.5], [4.4, 5]],
       ["engineer's place to the way", [1.5, 0.5], [9, 0]],
-      ["reactors to the armory", [5, -4], [9, -3]],
+      ["reactor to the armory", [5, -3], [9, -3]],
       ["armory to the magazine", [9, -3], [9, -5.6]],
       ["armory to the way", [9, -3], [10, 0]],
       ["armory to the muster", [9, -3], [15, -3]],

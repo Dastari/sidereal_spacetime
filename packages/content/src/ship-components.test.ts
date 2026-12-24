@@ -38,8 +38,8 @@ describe("ship component catalog v1", () => {
     expect(sizes("ion-drive", "salvaged")).toBe("SM,MD,LG,XL");
     expect(sizes("resonance-drive", "aurelian")).toBe("SM,MD,LG");
     expect(sizes("rcs")).toBe("SM,MD");
+    expect(sizes("reactor")).toBe("SM,MD,LG,XL");
     for (const k of [
-      "reactor",
       "battery",
       "capacitor",
       "fuel-tank",
@@ -282,6 +282,7 @@ describe("XXL roof parts (catalogue revision 5)", () => {
       next.components.filter(({ sizeClass }) => sizeClass !== "XXL"),
     ).toEqual(buildShipComponentCatalog(4).components);
     expect(xxl.map(({ id, mount }) => [id, mount.cells])).toEqual([
+      ["reactor.xxl", [8, 8]],
       ["solar-array.xxl", [16, 16]],
       ["radiator.xxl", [16, 16]],
       ["radar-array.xxl", [16, 16]],

@@ -2592,6 +2592,118 @@
       "notes": "Generation is rated output. Waste heat ~20% of delivered power at full load; fuel scales with load. The art-library reactor review lists 1 MW / 200 kW heat, which is not an approved stat."
     },
     {
+      "id": "reactor.xl",
+      "revision": 1,
+      "status": "proposed",
+      "name": "Fusion reactor XL",
+      "family": "power",
+      "kind": "reactor",
+      "variant": "standard",
+      "faction": "common",
+      "sizeClass": "XL",
+      "mount": {
+        "frame": "interior",
+        "sockets": ["interior"],
+        "cells": [5,5],
+        "envelopeM": [[-2.4,-2.4,0],[2.4,2.4,2.3]],
+        "clearance": null,
+        "rearOnly": false
+      },
+      "massKg": 9500,
+      "integrity": {"hp":3000,"armor":12,"destroyedEffect":"explosion","explosionDamage":4500},
+      "crew": {"operators":0,"station":"engineer","automation":"computer","berths":0},
+      "power": {
+        "idleKw": 25,
+        "activeKw": 25,
+        "peakKw": 25,
+        "generationKw": 4800,
+        "storageKwh": 0,
+        "maxDischargeKw": 0,
+        "maxChargeKw": 0
+      },
+      "heat": {"idleKw":160,"activeKw":960,"peakKw":1150,"rejectionKw":0,"storageMj":0},
+      "fluids": {
+        "coolantDemandLps": 38.4,
+        "coolantSupplyLps": 0,
+        "fuelIdleLps": 0.013,
+        "fuelActiveLps": 0.064,
+        "fuelCapacityL": 0,
+        "airSupplyM3s": 0,
+        "crewSupported": 0,
+        "reserveCrewHours": 0
+      },
+      "data": {"demandKbps":120,"supplyKbps":0,"controlSlots":0,"controlSlotsUsed":1},
+      "ports": [
+        {
+          "id": "power-in",
+          "channel": "power",
+          "direction": "in",
+          "capacity": 25,
+          "medium": "electric-dc",
+          "connectorFamily": "pwr-std",
+          "position": [-1.28,-2.15,0],
+          "normal": [0,0,-1]
+        },
+        {
+          "id": "power-out",
+          "channel": "power",
+          "direction": "out",
+          "capacity": 4800,
+          "medium": "electric-dc",
+          "connectorFamily": "pwr-std",
+          "position": [-0.64,-2.15,0],
+          "normal": [0,0,-1]
+        },
+        {
+          "id": "data-in",
+          "channel": "data",
+          "direction": "in",
+          "capacity": 120,
+          "medium": "optical",
+          "connectorFamily": "dat-std",
+          "position": [0,-2.15,0],
+          "normal": [0,0,-1]
+        },
+        {
+          "id": "coolant-in",
+          "channel": "coolant",
+          "direction": "in",
+          "capacity": 38.4,
+          "medium": "glycol-water",
+          "connectorFamily": "cool-std",
+          "position": [0.64,-2.15,0],
+          "normal": [0,0,-1]
+        },
+        {
+          "id": "fuel-in",
+          "channel": "fuel",
+          "direction": "in",
+          "capacity": 0.1,
+          "medium": "fuel",
+          "connectorFamily": "fuel-std",
+          "position": [1.28,-2.15,0],
+          "normal": [0,0,-1]
+        }
+      ],
+      "propulsion": null,
+      "weapon": null,
+      "magazine": null,
+      "shield": null,
+      "armor": null,
+      "sensor": null,
+      "tool": null,
+      "access": null,
+      "control": null,
+      "gravity": null,
+      "economy": {"costCredits":140000,"buildTimeS":2700,"techTier":3},
+      "art": {
+        "kitKey": "x.reactor.XL",
+        "glb": "assets/art-library/ship-components/r004/glb/reactor.xl.glb",
+        "artLibraryDesignId": null
+      },
+      "notes": "Generation is rated output. Waste heat ~20% of delivered power at full load; fuel scales with load. The art-library reactor review lists 1 MW / 200 kW heat, which is not an approved stat."
+    },
+    {
       "id": "battery.sm",
       "revision": 1,
       "status": "proposed",
