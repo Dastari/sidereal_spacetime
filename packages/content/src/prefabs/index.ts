@@ -17,9 +17,13 @@ import { WAYFARER_PLAN } from "./wayfarer-plan";
 import { WREN_PLAN } from "./wren-plan";
 import { LUMEN_PLAN } from "./lumen-plan";
 import { MARAUDER_PLAN } from "./marauder-plan";
+import { HERON_PLAN } from "./heron-plan";
+import { ALBATROSS_PLAN } from "./albatross-plan";
 import { JACKAL_PLAN } from "./jackal-plan";
 import { MAW_PLAN } from "./maw-plan";
 export {
+  ALBATROSS_PLAN,
+  HERON_PLAN,
   JACKAL_PLAN,
   LUMEN_PLAN,
   MARAUDER_PLAN,
@@ -67,8 +71,10 @@ export const SHIP_PLANS: readonly ShipPrefabDocumentV1[] = [
   WREN_PLAN,
   LUMEN_PLAN,
   MARAUDER_PLAN,
-  JACKAL_PLAN,
+  HERON_PLAN,
+  ALBATROSS_PLAN,
   MAW_PLAN,
+  JACKAL_PLAN,
 ];
 
 /** Templates expressible and editable with the ordinary Shipyard grammar tools. */

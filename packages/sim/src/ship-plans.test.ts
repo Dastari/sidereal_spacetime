@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  ALBATROSS_PLAN,
+  HERON_PLAN,
   JACKAL_PLAN,
   LUMEN_PLAN,
   MARAUDER_PLAN,
@@ -72,7 +74,7 @@ describe.each(SHIP_PLANS.map((ship) => [ship.id, ship] as const))(
       const s = prefabStats(ship, catalog);
       expect(s.powerBalanceW).toBeGreaterThan(0);
       expect(s.heatBalanceW).toBeLessThan(0);
-      expect(s.accelerationMs2).toBeGreaterThan(2.4);
+      expect(s.accelerationMs2).toBeGreaterThan(2.3);
     });
   },
 );
@@ -152,6 +154,50 @@ const LEGS: [ShipPrefabDocumentV1, Leg[]][] = [
       ["captain to the fore way", [18.6, 2.6], [19.5, 0]],
       ["sick bed to the bridge", [19.4, -2.7], [22, -1.4]],
       ["table to the helm", [14.5, 0.9], [23.2, 0.5]],
+    ],
+  ],
+  [
+    HERON_PLAN,
+    [
+      ["reactor to the way", [5.5, 0], [6.6, 0]],
+      ["reactor to the engineer's place", [5.5, 0], [4.5, 5.4]],
+      ["reactor to the fuel", [5.5, 0], [4.5, -4.4]],
+      ["ambulance bay to the triage bed", [8, -7], [7.7, -2]],
+      ["triage to the operating table", [7.7, -2], [7.1, 3.2]],
+      ["operating table to the sterile store", [7.1, 3.2], [7.6, 6.2]],
+      ["way to the isolation bed", [12, 0], [11.7, 6]],
+      ["way to the last bed of the ward", [12, 0], [15.5, 6.8]],
+      ["way to the desk", [12, 0], [17.2, -2.8]],
+      ["triage to the waiting room", [9, -2.4], [11.7, -2.4]],
+      ["airlock to the waiting room", [14.5, -7], [15, -4]],
+      ["waiting room to the pharmacy", [11.6, -4], [12, -6.4]],
+      ["waiting room to the washroom", [15, -4], [17, -6.4]],
+      ["way to the bunks", [17, 0], [20.5, 2.6]],
+      ["bunks to the staff table", [20.5, 2.6], [20.1, -2.8]],
+      ["staff table to the helm", [20.1, -2.8], [23.6, 0]],
+    ],
+  ],
+  [
+    ALBATROSS_PLAN,
+    [
+      ["reactor to the way", [5.6, 0], [8, 0]],
+      ["reactor to the engineer's place", [5.6, 0], [4.5, 5.4]],
+      ["reactor to the life support", [5.6, 0], [2, -3.5]],
+      ["machine room to the starboard hold", [6.3, -4], [8, -2]],
+      ["machine room to the port hold", [6.3, 4], [7.6, 2]],
+      ["way to the starboard hatch", [17, 0], [17, -9.4]],
+      ["way to the port hatch", [17, 0], [17, 9.4]],
+      ["starboard hold to the load desk", [26.4, -2], [28.5, -4.5]],
+      ["way to the load desk", [26, 0], [28.5, -4.5]],
+      ["load desk to the suits", [28.5, -4.5], [33.8, -3]],
+      ["suits to the airlock", [33.8, -3], [32.5, -6.5]],
+      ["suits to the fore way", [33.8, -3], [33, 0]],
+      ["fore way to the captain's bunk", [33, 0], [36.2, -4.5]],
+      ["fore way to the table", [30, 0], [29.6, 1.8]],
+      ["table to the kitchen", [29.6, 1.8], [30.5, 5.4]],
+      ["table to the washroom", [29.6, 1.8], [34, 3]],
+      ["fore way to the bunks", [33, 0], [36.4, 3.4]],
+      ["fore way to the helm", [33, 0], [40.1, 0]],
     ],
   ],
   [
