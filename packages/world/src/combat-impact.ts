@@ -10,7 +10,6 @@ import { furnishingState } from "./ship-furnishings-tables";
  */
 import type { ReducerCtx, InferSchema } from "spacetimedb/server";
 import type world from "./index";
-import { gunShieldDamageKind } from "@sidereal/content/gun-items";
 import { readShipPrefab } from "@sidereal/content/ship-prefab";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import {
@@ -30,7 +29,10 @@ import {
 } from "./construction-doors";
 import { cargoBeamObjects } from "@sidereal/sim/cargo-containers";
 import { factoryCover } from "./factory-floor-space";
-import { castCharacterBeam } from "@sidereal/sim/combat-damage";
+import {
+  castCharacterBeam,
+  handheldShieldDamageKind,
+} from "@sidereal/sim/combat-damage";
 import {
   characterTargets,
   damageComponent,
@@ -285,7 +287,7 @@ export function applyEvaHullHit(
     shipId,
     local,
     damage,
-    gunShieldDamageKind(weaponDefinitionId),
+    handheldShieldDamageKind(weaponDefinitionId),
     objectId,
     rotate([dx, dy], -motion.heading),
   );

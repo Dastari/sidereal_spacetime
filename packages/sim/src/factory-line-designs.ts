@@ -294,16 +294,41 @@ function machineBox(m: FactoryLayout["machines"][number]): Box {
 }
 /** What of a line stops a shot, each part between its real heights above the floor. Apart from
  * the obstacles, so that walking stays as cheap as it is. */
+export const FACTORY_MACHINE_BEAM_MARKER = ":machine:";
+
+export const factoryMachineBeamId = (lineId: string, machineId: string) =>
+  `factory:${lineId}${FACTORY_MACHINE_BEAM_MARKER}${machineId}`;
+
+export function parseFactoryMachineBeamId(
+  targetId: string,
+): { lineId: string; machineId: string } | undefined {
+  if (!targetId.startsWith("factory:")) return undefined;
+  const rest = targetId.slice("factory:".length);
+  const sep = rest.lastIndexOf(FACTORY_MACHINE_BEAM_MARKER);
+  if (sep <= 0 || sep >= rest.length - FACTORY_MACHINE_BEAM_MARKER.length)
+    return undefined;
+  return {
+    lineId: rest.slice(0, sep),
+    machineId: rest.slice(sep + FACTORY_MACHINE_BEAM_MARKER.length),
+  };
+}
+
 export function lineBeamObjects(
   lineId: string,
   layout: FactoryLayout,
   [x, y]: StationPoint,
 ): BeamObject[] {
   const out: BeamObject[] = [];
-  const add = (design: string, lowM: number, topM: number, boxes: Box[]) => {
+  const add = (
+    design: string,
+    lowM: number,
+    topM: number,
+    boxes: Box[],
+    id?: string,
+  ) => {
     for (const { x0, y0, x1, y1 } of boxes)
       out.push({
-        id: `factory:${lineId}:beam-${out.length}`,
+        id: id ?? `factory:${lineId}:beam-${out.length}`,
         design,
         polygon: [
           [x + x0, y + y0],
@@ -345,7 +370,13 @@ export function lineBeamObjects(
   add("crate", 0, STORE.heightM, boxesOf(layout.stores.flatMap(storeCells)));
   add("machine", 0, TANK.heightM, boxesOf(tankCells(layout)));
   for (const m of layout.machines)
-    add("machine", 0, MACHINE_HEIGHT_M[m.facility], [machineBox(m)]);
+    add(
+      "machine",
+      0,
+      MACHINE_HEIGHT_M[m.facility],
+      [machineBox(m)],
+      factoryMachineBeamId(lineId, m.id),
+    );
   return out;
 }
 function tankCells(layout: FactoryLayout) {

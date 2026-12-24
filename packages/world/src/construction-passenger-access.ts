@@ -7,6 +7,7 @@ import type {
 import { passengerAdmission } from "@sidereal/sim/passenger-admission";
 import type { PassengerAdmissionFacts } from "@sidereal/sim/passenger-admission";
 import { shipMotionOf } from "./ship-motion";
+import { hasGameReadAccess } from "./game-read-access";
 type Find<T> = { find(id: string): T | undefined | null };
 type Owned<T> = Omit<T, "ownerId"> & { owner: Identity };
 type Fact<K extends keyof PassengerAdmissionFacts> = NonNullable<
@@ -48,19 +49,19 @@ export function acceptedPassengerAccess(
     });
   const a = ctx.db.character.id.find(characterId),
     v = ctx.db.constructionPassengerVisit.characterId.find(characterId);
-  if (
-    !a ||
-    !v ||
-    !a.owner.isEqual(ctx.sender) ||
-    ctx.db.retiredIdentity.source.find(ctx.sender)
-  )
-    return denied();
-  let liveGame = false,
-    sessions = 0;
-  for (const s of ctx.db.authSession.by_owner.filter(ctx.sender)) {
-    if (++sessions > 64) return denied();
-    if (s.game && (nowMicros === undefined || s.expiresMicros > nowMicros))
-      liveGame = true;
+  if (!a || !v || !a.owner.isEqual(ctx.sender)) return denied();
+  let liveGame = false;
+  if (nowMicros === undefined) {
+    liveGame = hasGameReadAccess(
+      ctx.db as unknown as Parameters<typeof hasGameReadAccess>[0],
+      ctx.sender,
+    );
+  } else if (!ctx.db.retiredIdentity.source.find(ctx.sender)) {
+    let sessions = 0;
+    for (const s of ctx.db.authSession.by_owner.filter(ctx.sender)) {
+      if (++sessions > 64) return denied();
+      if (s.game && s.expiresMicros > nowMicros) liveGame = true;
+    }
   }
   const g = ctx.db.constructionPassengerGrant.id.find(v.grantId),
     i = ctx.db.constructionInstance.id.find(v.shipId),

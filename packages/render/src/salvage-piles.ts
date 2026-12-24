@@ -14,7 +14,7 @@ import { setMeshRole } from "./mesh-roles";
 import { roleSlotMaterial, slotOfMaterialName } from "./prefab-ship/materials";
 import { composeDebris } from "./salvage-debris";
 
-/** What destroyed things leave in space, in the world. */
+/** What a lost ship or fallen body leaves behind in the world. */
 export interface SalvagePileSceneState {
   id: string;
   x: number;
@@ -25,12 +25,15 @@ export interface SalvagePileSceneState {
   debris: string;
   /** On its way to a ship: where to, and how long this takes in all. */
   pull?: { x: number; y: number; seconds: number };
+  /** True when lying on a ship or station deck (ship-local metres); false/omitted in space. */
+  local?: boolean;
 }
 /** With the id of a pile: where the ship's beam that has it comes from. */
 const BEAM = "ship-beam:";
 const MODEL = "/assets/ship-objects/salvage-r002/debris.glb";
 /** At the height of a body in a suit. */
 const HEIGHT_M = 0.9;
+const DECK_SCALE = 0.55;
 const MAX_PILES = 16;
 
 const themeOf = (id: string): ShipThemeId =>
@@ -48,6 +51,7 @@ interface Shown {
   y: number;
   theme: ShipThemeId;
   debris: string;
+  local: boolean;
   /** Not where the server has it yet. */
   moving: boolean;
   /** Seconds in the beam of a ship, and where that comes from. */
@@ -67,7 +71,13 @@ interface Heap {
 export function createSalvagePiles(scene: Scene, changed: () => void) {
   const shown = new Map<string, Shown>(),
     heaps = new Map<string, Heap>(),
-    at = { x: 0, y: 0 };
+    placed = new Map<
+      string,
+      { id: string; x: number; y: number; z: number; radius: number }
+    >(),
+    at = { x: 0, y: 0 },
+    deckPos = new Vector3(),
+    deckRot = new Quaternion();
   let asset: AssetContainer | undefined,
     pieces: Map<string, Shape[]> | undefined,
     disposed = false;
@@ -101,16 +111,19 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
   function build(piles: readonly Shown[], x: number, y: number): Mesh[] {
     const slots = new Map<ShipKitSlot, Shape>();
     for (const pile of piles) {
-      const place = Matrix.Translation(pile.x - x, 0, y - pile.y);
+      const k = pile.local ? DECK_SCALE : 1;
+      const place = pile.local
+        ? Matrix.Identity()
+        : Matrix.Translation(pile.x - x, 0, y - pile.y);
       for (const { piece, at, turn, scale } of composeDebris(
         readDebris(pile.debris),
         pile.id,
         (id) => pieces!.get(id)!.reduce((n, s) => n + s.indices.length / 3, 0),
       )) {
         const world = Matrix.Compose(
-          new Vector3(scale, scale, scale),
+          new Vector3(scale * k, scale * k, scale * k),
           Quaternion.FromEulerAngles(...turn),
-          new Vector3(...at),
+          new Vector3(at[0] * k, at[1] * k, at[2] * k),
         ).multiply(place);
         for (const { slot, positions, normals, indices } of pieces!.get(
           piece,
@@ -142,10 +155,15 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
     });
   }
   const drop = (heap: Heap) => heap.meshes.forEach((mesh) => mesh.dispose());
-  function draw() {
+  function draw(deck?: { matrix: Matrix; floorY: number }) {
     const wanted = new Map<string, Shown[]>();
     for (const pile of shown.values()) {
-      const id = pile.moving ? `pile:${pile.id}` : `livery:${pile.theme}`;
+      if (pile.local && !deck) continue;
+      const id = pile.local
+        ? `deck:${pile.id}`
+        : pile.moving
+          ? `pile:${pile.id}`
+          : `livery:${pile.theme}`;
       wanted.set(id, [...(wanted.get(id) ?? []), pile]);
     }
     let other = false;
@@ -158,7 +176,12 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
     for (const [id, piles] of wanted) {
       const key = piles
           .map((p) =>
-            [p.id, p.debris, ...(p.moving ? [] : [p.x, p.y])].join("|"),
+            [
+              p.id,
+              p.debris,
+              p.local ? "d" : "s",
+              ...(p.moving || p.local ? [] : [p.x, p.y]),
+            ].join("|"),
           )
           .join(";"),
         first = piles[0]!;
@@ -170,9 +193,26 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
         heaps.set(id, heap);
         other = true;
       }
-      const { x, y } = first.moving ? first : heap;
-      for (const mesh of heap.meshes)
-        mesh.position.set(x - at.x, HEIGHT_M, at.y - y);
+      if (first.local && deck) {
+        const mat = Matrix.Translation(
+          first.x,
+          deck.floorY + 0.18,
+          -first.y,
+        ).multiply(deck.matrix);
+        mat.decompose(undefined, deckRot, deckPos);
+        for (const mesh of heap.meshes) {
+          mesh.position.copyFrom(deckPos);
+          mesh.rotationQuaternion = (
+            mesh.rotationQuaternion ?? new Quaternion()
+          ).copyFrom(deckRot);
+        }
+      } else {
+        const { x, y } = first.moving ? first : heap;
+        for (const mesh of heap.meshes) {
+          mesh.rotationQuaternion = null;
+          mesh.position.set(x - at.x, HEIGHT_M, at.y - y);
+        }
+      }
     }
     if (other) changed();
   }
@@ -190,6 +230,12 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
         out.set(pile.from.x - at.x, 1.4, at.y - pile.from.y);
         return true;
       }
+      if (pile.local) {
+        const hit = placed.get(pile.id);
+        if (!hit) return false;
+        out.set(hit.x, hit.y, hit.z);
+        return true;
+      }
       out.set(pile.x - at.x, HEIGHT_M, at.y - pile.y);
       return true;
     },
@@ -197,7 +243,9 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
       piles: readonly SalvagePileSceneState[],
       origin: { x: number; y: number },
       dt: number,
+      deck?: { matrix: Matrix; floorY: number },
     ) {
+      placed.clear();
       if (!piles.length && !shown.size && !heaps.size) return;
       at.x = origin.x;
       at.y = origin.y;
@@ -207,8 +255,8 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
           console.warn("salvage unavailable", error),
         );
       }
-      const far = (p: { x: number; y: number }) =>
-          Math.hypot(p.x - origin.x, p.y - origin.y),
+      const far = (p: SalvagePileSceneState) =>
+          p.local ? 0 : Math.hypot(p.x - origin.x, p.y - origin.y),
         near =
           piles.length > MAX_PILES
             ? [...piles].sort((a, b) => far(a) - far(b)).slice(0, MAX_PILES)
@@ -217,11 +265,19 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
         if (!near.some((pile) => pile.id === id)) shown.delete(id);
       // The server moves a pile in the beam a few times a second.
       const follow = 1 - Math.exp(-dt * 6);
-      for (const { id, x: restX, y: restY, theme, debris, pull } of near) {
+      for (const {
+        id,
+        x: restX,
+        y: restY,
+        theme,
+        debris,
+        pull,
+        local = false,
+      } of near) {
         let x = restX,
           y = restY;
         let pile = shown.get(id);
-        if (!pile)
+        if (!pile || pile.local !== local)
           shown.set(
             id,
             (pile = {
@@ -230,25 +286,54 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
               y,
               theme: "federation",
               debris,
+              local,
               moving: false,
               pulled: 0,
             }),
           );
         pile.theme = themeOf(theme);
         pile.debris = debris;
-        pile.from = pull;
-        pile.pulled = pull ? pile.pulled + dt : 0;
-        if (pull) {
+        pile.from = local ? undefined : pull;
+        pile.pulled = !local && pull ? pile.pulled + dt : 0;
+        if (!local && pull) {
           // Slowly at first. The server says when it is in.
           const way = Math.min(1, pile.pulled / pull.seconds) ** 1.5;
           x += (pull.x - x) * way;
           y += (pull.y - y) * way;
         }
-        pile.moving = !!pull || Math.hypot(x - pile.x, y - pile.y) > 0.01;
+        pile.moving =
+          (!local && !!pull) || Math.hypot(x - pile.x, y - pile.y) > 0.01;
         pile.x = pile.moving ? pile.x + (x - pile.x) * follow : x;
         pile.y = pile.moving ? pile.y + (y - pile.y) * follow : y;
+        if (pile.local && deck) {
+          Vector3.TransformCoordinatesFromFloatsToRef(
+            pile.x,
+            deck.floorY + 0.35,
+            -pile.y,
+            deck.matrix,
+            deckPos,
+          );
+          placed.set(id, {
+            id,
+            x: deckPos.x,
+            y: deckPos.y,
+            z: deckPos.z,
+            radius: 0.65,
+          });
+        } else if (!pile.local) {
+          placed.set(id, {
+            id,
+            x: pile.x - at.x,
+            y: HEIGHT_M,
+            z: at.y - pile.y,
+            radius: 1.15,
+          });
+        }
       }
-      if (pieces) draw();
+      if (pieces) draw(deck);
+    },
+    worldPositions() {
+      return [...placed.values()];
     },
     dispose() {
       disposed = true;

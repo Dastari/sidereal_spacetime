@@ -611,41 +611,74 @@ test("incoming physical EVA hits respect ship rotation, system and privacy, deck
     15,
   );
   expect(db.shieldSector.key.find("wren|0").chargeHp).toBe(15);
+});
 
-  // Legendary laser and plasma guns hit shields as laser (1.5x, 0% bypass) and plasma (1.25x, 0% bypass) (#576).
-  db.shieldSector.key.update({
-    ...db.shieldSector.key.find("wren|0"),
-    chargeHp: 100,
-  });
-  const laserHit = applyEvaHullHit(
-    ctx,
-    shooter,
-    { ...surface, point: [44, 10], distanceM: 4 },
-    20,
-    { causationId: "eva:laser:1", actorId: "pilot" },
-    "legend-la8-halyard",
-  );
-  expect(laserHit).toBeUndefined();
-  expect(db.shieldSector.key.find("wren|0").chargeHp).toBeCloseTo(70, 6);
-  expect(db.shieldImpact.key.find("wren|0")).toMatchObject({
-    kind: "laser",
-    absorbed: 20,
-  });
+test("legendary and unique energy guns hit ship shields as laser or plasma with 0% hull bypass (#576)", () => {
+  const chargeSector = (damage: number, weaponDefinitionId: string) => {
+    const { db, ctx } = fixture();
+    db.shieldSector = table("key", { by_ship: "shipId" });
+    db.shieldImpact = table("key", { by_ship: "shipId" });
+    db.shipWorldMotion.shipId.update({
+      shipId: "wren",
+      systemId: "sol",
+      x: 50,
+      y: 10,
+      heading: Math.PI / 2,
+      vx: 0,
+      vy: 0,
+      omega: 0,
+    });
+    tickShipShields(ctx, "wren", 800, 40, 5, true);
+    for (let i = 0; i < 400; i++) {
+      ctx.timestamp.microsSinceUnixEpoch += 50_000n;
+      tickShipShields(ctx, "wren", 800, 40, 5, true);
+    }
+    const surface = {
+      kind: "ship" as const,
+      targetId: "wren",
+      point: [44, 10] as [number, number],
+      distanceM: 4,
+    };
+    const res = applyEvaHullHit(
+      ctx,
+      { systemId: "sol", x: 40, y: 10 },
+      surface,
+      damage,
+      { causationId: `eva:${weaponDefinitionId}`, actorId: "pilot" },
+      weaponDefinitionId,
+    );
+    return {
+      res,
+      chargeHp: db.shieldSector.key.find("wren|0").chargeHp,
+      impact: db.shieldImpact.key.find("wren|0"),
+    };
+  };
 
-  const plasmaHit = applyEvaHullHit(
-    ctx,
-    shooter,
-    { ...surface, point: [44, 10], distanceM: 4 },
-    20,
-    { causationId: "eva:plasma:1", actorId: "pilot" },
-    "legend-pa21-mainstay",
-  );
-  expect(plasmaHit).toBeUndefined();
-  expect(db.shieldSector.key.find("wren|0").chargeHp).toBeCloseTo(45, 6);
-  expect(db.shieldImpact.key.find("wren|0")).toMatchObject({
-    kind: "plasma",
-    absorbed: 20,
-  });
+  // Laser legendary gun: 0% bypass, 1.5x shield drain (40 dmg -> 60 drained, 0 physical leak).
+  const laser = chargeSector(40, "legend-la8-halyard");
+  expect(laser.impact).toMatchObject({ kind: "laser", absorbed: 40 });
+  expect(laser.chargeHp).toBe(40);
+  expect(laser.res).toBeUndefined();
+
+  // Plasma legendary gun: 0% bypass, 1.25x shield drain (40 dmg -> 50 drained, 0 physical leak).
+  const plasma = chargeSector(40, "legend-pa21-mainstay");
+  expect(plasma.impact).toMatchObject({ kind: "plasma", absorbed: 40 });
+  expect(plasma.chargeHp).toBe(50);
+  expect(plasma.res).toBeUndefined();
+
+  // Base beam-rifle & stun-gun keep energy and distortion.
+  const beam = chargeSector(40, "beam-rifle");
+  expect(beam.impact).toMatchObject({ kind: "energy", absorbed: 40 });
+  expect(beam.chargeHp).toBe(40);
+
+  const stun = chargeSector(20, "stun-gun");
+  expect(stun.impact).toMatchObject({ kind: "distortion", absorbed: 20 });
+  expect(stun.chargeHp).toBe(60);
+
+  // Ballistic legendary gun stays physical (15% bypass -> 85% shield drain).
+  const ballistic = chargeSector(40, "legend-hr12-bailiff");
+  expect(ballistic.impact).toMatchObject({ kind: "physical", absorbed: 34 });
+  expect(ballistic.chargeHp).toBe(66);
 });
 
 test("own-ship components take catalogue hp minus armour and report catalogue damage states", () => {

@@ -39,3 +39,86 @@ export const shipExterior = table(
     appearanceRevision: t.u64(),
   },
 );
+
+/** Server switch (#986): "instant" (first version, instant for credits) or "queue" (drones over time). */
+export const shipBuildPolicy = table(
+  { name: "ship_build_policy", public: false },
+  {
+    id: t.string().primaryKey(),
+    mode: t.string(),
+    revision: t.u64(),
+    operationId: t.string(),
+    updatedMicros: t.u64(),
+  },
+);
+
+/** Active piece-by-piece drone build queue on a ship (#986). Private base table; exposed only
+ * through the actor-scoped `own_ship_build_queue` filtered view. */
+export const shipBuildQueue = table(
+  {
+    name: "ship_build_queue",
+    public: false,
+    indexes: [
+      {
+        accessor: "by_character",
+        algorithm: "btree",
+        columns: ["characterId"],
+      },
+    ],
+  },
+  {
+    shipId: t.string().primaryKey(),
+    characterId: t.string(),
+    /** Station id when docked (station lends 4 small drones), or "" when using ship's own bay. */
+    stationId: t.string(),
+    operationId: t.string(),
+    droneTier: t.string(),
+    droneCount: t.u32(),
+    targetDocumentJson: t.string(),
+    /** JSON of `BuildQueueStep[]`. */
+    stepsJson: t.string(),
+    currentStep: t.u32(),
+    stepStartedMicros: t.i64(),
+    stepFinishesMicros: t.i64(),
+    workSecondsUsed: t.f64(),
+    /** JSON Record<definitionId, quantity> still set aside for unbuilt steps (refunded on cancel). */
+    reservedJson: t.string(),
+    /** JSON Record<definitionId, quantity> already spent by finished steps. */
+    spentJson: t.string(),
+    /** "active" | "paused_no_power". */
+    status: t.string(),
+    statusReason: t.string(),
+    materialsRevision: t.u32(),
+    createdMicros: t.i64(),
+    revision: t.u64(),
+  },
+);
+
+/** Scheduled timer waking `wakeShipBuildQueue` when the next piece finishes (#986). */
+export const shipBuildWake = table(
+  { name: "ship_build_wake", public: false },
+  {
+    scheduledId: t.u64().primaryKey().autoInc(),
+    scheduledAt: t.scheduleAt(),
+    shipId: t.string().unique(),
+  },
+);
+
+export const ownShipBuildQueueProjection = t.row(
+  "OwnShipBuildQueueProjection",
+  {
+    shipId: t.string().primaryKey(),
+    stationId: t.string(),
+    droneTier: t.string(),
+    droneCount: t.u32(),
+    currentStep: t.u32(),
+    totalSteps: t.u32(),
+    currentLabel: t.string(),
+    stepStartedMicros: t.i64(),
+    stepFinishesMicros: t.i64(),
+    workSecondsUsed: t.f64(),
+    status: t.string(),
+    statusReason: t.string(),
+    revision: t.u64(),
+  },
+);

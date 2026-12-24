@@ -579,6 +579,7 @@ export const CombatAim = __t.object("CombatAim", {
   active: __t.bool(),
   angle: __t.f64(),
   updatedMicros: __t.u64(),
+  updatedStep: __t.u32(),
 });
 export type CombatAim = __Infer<typeof CombatAim>;
 
@@ -2329,6 +2330,7 @@ export const ItemRoll = __t.object("ItemRoll", {
   mark: __t.u8(),
   skin: __t.string(),
   silencerId: __t.string(),
+  silencerSource: __t.string(),
 });
 export type ItemRoll = __Infer<typeof ItemRoll>;
 
@@ -2926,6 +2928,26 @@ export type OwnScannerPlot = __Infer<typeof OwnScannerPlot>;
 
 export const OwnShipAtmosphere = __t.object("OwnShipAtmosphere", {});
 export type OwnShipAtmosphere = __Infer<typeof OwnShipAtmosphere>;
+
+export const OwnShipBuildQueue = __t.object("OwnShipBuildQueue", {});
+export type OwnShipBuildQueue = __Infer<typeof OwnShipBuildQueue>;
+
+export const OwnShipBuildQueueProjection = __t.object("OwnShipBuildQueueProjection", {
+  shipId: __t.string(),
+  stationId: __t.string(),
+  droneTier: __t.string(),
+  droneCount: __t.u32(),
+  currentStep: __t.u32(),
+  totalSteps: __t.u32(),
+  currentLabel: __t.string(),
+  stepStartedMicros: __t.i64(),
+  stepFinishesMicros: __t.i64(),
+  workSecondsUsed: __t.f64(),
+  status: __t.string(),
+  statusReason: __t.string(),
+  revision: __t.u64(),
+});
+export type OwnShipBuildQueueProjection = __Infer<typeof OwnShipBuildQueueProjection>;
 
 export const OwnShipCargoContainers = __t.object("OwnShipCargoContainers", {});
 export type OwnShipCargoContainers = __Infer<typeof OwnShipCargoContainers>;
@@ -3589,6 +3611,7 @@ export const SharedBodyDescriptionProjection = __t.object("SharedBodyDescription
   seed: __t.u32(),
   radius: __t.f64(),
   height: __t.f64(),
+  name: __t.string(),
 });
 export type SharedBodyDescriptionProjection = __Infer<typeof SharedBodyDescriptionProjection>;
 
@@ -3766,6 +3789,45 @@ export const ShipBuild = __t.object("ShipBuild", {
 });
 export type ShipBuild = __Infer<typeof ShipBuild>;
 
+export const ShipBuildPolicy = __t.object("ShipBuildPolicy", {
+  id: __t.string(),
+  mode: __t.string(),
+  revision: __t.u64(),
+  operationId: __t.string(),
+  updatedMicros: __t.u64(),
+});
+export type ShipBuildPolicy = __Infer<typeof ShipBuildPolicy>;
+
+export const ShipBuildQueue = __t.object("ShipBuildQueue", {
+  shipId: __t.string(),
+  characterId: __t.string(),
+  stationId: __t.string(),
+  operationId: __t.string(),
+  droneTier: __t.string(),
+  droneCount: __t.u32(),
+  targetDocumentJson: __t.string(),
+  stepsJson: __t.string(),
+  currentStep: __t.u32(),
+  stepStartedMicros: __t.i64(),
+  stepFinishesMicros: __t.i64(),
+  workSecondsUsed: __t.f64(),
+  reservedJson: __t.string(),
+  spentJson: __t.string(),
+  status: __t.string(),
+  statusReason: __t.string(),
+  materialsRevision: __t.u32(),
+  createdMicros: __t.i64(),
+  revision: __t.u64(),
+});
+export type ShipBuildQueue = __Infer<typeof ShipBuildQueue>;
+
+export const ShipBuildWake = __t.object("ShipBuildWake", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+  shipId: __t.string(),
+});
+export type ShipBuildWake = __Infer<typeof ShipBuildWake>;
+
 export const ShipBurnerShown = __t.object("ShipBurnerShown", {
   shipId: __t.string(),
   requested: __t.bool(),
@@ -3867,6 +3929,7 @@ export const ShipCover = __t.object("ShipCover", {
   kind: __t.string(),
   itemId: __t.string(),
   fittedMicros: __t.u64(),
+  source: __t.string(),
 });
 export type ShipCover = __Infer<typeof ShipCover>;
 
@@ -3991,6 +4054,13 @@ export const ShipEnginesShown = __t.object("ShipEnginesShown", {
   percent: __t.byteArray(),
 });
 export type ShipEnginesShown = __Infer<typeof ShipEnginesShown>;
+
+export const ShipExterior = __t.object("ShipExterior", {
+  shipId: __t.string(),
+  publishedExteriorAssetId: __t.string(),
+  appearanceRevision: __t.u64(),
+});
+export type ShipExterior = __Infer<typeof ShipExterior>;
 
 export const ShipFuelShown = __t.object("ShipFuelShown", {
   shipId: __t.string(),
@@ -4924,6 +4994,7 @@ export const SimulationWindow = __t.object("SimulationWindow", {
   steps: __t.u32(),
   impacts: __t.u32(),
   physicsSteps: __t.u32(),
+  completedSteps: __t.u32(),
 });
 export type SimulationWindow = __Infer<typeof SimulationWindow>;
 
@@ -6614,6 +6685,7 @@ export const WorldStep = __t.object("WorldStep", {
   steps: __t.u8(),
   impacts: __t.u32(),
   physicsSteps: __t.u32(),
+  completedSteps: __t.u32(),
 });
 export type WorldStep = __Infer<typeof WorldStep>;
 

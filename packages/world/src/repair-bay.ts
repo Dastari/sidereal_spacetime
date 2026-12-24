@@ -7,6 +7,8 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
+import { touchShipAtmosphere } from "./airlock-field";
+import { invalidateShipVoxelBreaches } from "./compartment-pressure";
 import { prefabBindingOf } from "./combat-damage";
 import { constructionCollision } from "./construction-doors";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
@@ -52,11 +54,14 @@ import type { PowerDevice } from "@sidereal/sim/ship-power";
 import { emptyStructure } from "@sidereal/sim/structure-strike";
 import { metresToVoxel } from "@sidereal/sim/ship-voxel-damage";
 import {
+  REPAIR_PATCH_KIT_ITEM_ID,
   installRepairBay,
   loadDrone,
+  repairPatchKitsForIntegrity,
   stepRepairBay,
   type RepairBay,
 } from "@sidereal/sim/repair-drones";
+import { noteHullRepair } from "./scrap";
 import {
   queueRepairBatch,
   runBatch,
@@ -621,6 +626,54 @@ export function transferRepairStock(
   );
 }
 
+/** Count available patch kits stocked across all repair bays installed on `shipId`. */
+export function countRepairBayPatchKits(
+  db: Pick<Context["db"], "shipRepairBay">,
+  shipId: string,
+): number {
+  if (!db.shipRepairBay?.by_ship) return 0;
+  let total = 0;
+  for (const row of db.shipRepairBay.by_ship.filter(shipId)) {
+    const state = unpack(row);
+    total += Math.max(0, state.stock[REPAIR_PATCH_KIT_ITEM_ID] ?? 0);
+  }
+  return total;
+}
+
+/**
+ * Consume up to `needed` patch kits from repair bay stock aboard `shipId`,
+ * updating `stateJson`, `loads`, and `revision`. Returns how many kits were taken.
+ */
+export function consumeRepairBayPatchKits(
+  ctx: Pick<Context, "db">,
+  shipId: string,
+  needed: number,
+): number {
+  if (!ctx.db.shipRepairBay?.by_ship || needed <= 0) return 0;
+  const rows = [...ctx.db.shipRepairBay.by_ship.filter(shipId)].sort((a, b) =>
+    a.deviceId.localeCompare(b.deviceId),
+  );
+  let taken = 0;
+  for (const row of rows) {
+    if (taken >= needed) break;
+    const state = unpack(row);
+    const have = Math.max(0, state.stock[REPAIR_PATCH_KIT_ITEM_ID] ?? 0);
+    if (have <= 0) continue;
+    const take = Math.min(have, needed - taken);
+    const left = have - take;
+    if (left > 0) state.stock[REPAIR_PATCH_KIT_ITEM_ID] = left;
+    else delete state.stock[REPAIR_PATCH_KIT_ITEM_ID];
+    if (state.loads) trimLoads(state.loads, REPAIR_PATCH_KIT_ITEM_ID, left);
+    ctx.db.shipRepairBay.deviceId.update({
+      ...row,
+      revision: row.revision + 1n,
+      stateJson: JSON.stringify(state),
+    });
+    taken += take;
+  }
+  return taken;
+}
+
 export const repairBayProjection = t.row("RepairBayStatus", {
   deviceId: t.string().primaryKey(),
   shipId: t.string(),
@@ -761,7 +814,17 @@ function targets(
       hp: r.integrity,
       revision: 1,
     };
-    finish.set(key, () => ctx.db.shipVoxelDamage.id.delete(r.id));
+    finish.set(key, () => {
+      ctx.db.shipVoxelDamage.id.delete(r.id);
+      noteHullRepair(
+        ctx,
+        shipId,
+        r,
+        repairPatchKitsForIntegrity(Math.max(0.01, 1 - r.integrity)),
+      );
+      invalidateShipVoxelBreaches(shipId);
+      touchShipAtmosphere(ctx, shipId);
+    });
   }
   for (const r of scan
     ? components.by_ship.filter(shipId)

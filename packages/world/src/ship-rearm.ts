@@ -1,5 +1,7 @@
 import { SHIELD_SECTORS } from "@sidereal/sim/combat-damage";
 import { markShipFlightDirty } from "./construction-flight-dirty";
+import { touchShipAtmosphere } from "./airlock-field";
+import { invalidateShipVoxelBreaches } from "./compartment-pressure";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { activeCharacterListFor } from "./active-character";
 import {
@@ -394,6 +396,10 @@ export function restoreHull(ctx: Context, shipId: string, rig: Layout) {
   const voxels = [...db.shipVoxelDamage.by_ship.filter(shipId)];
   for (const row of damage) db.shipComponentDamage.id.delete(row.id);
   for (const row of voxels) db.shipVoxelDamage.id.delete(row.id);
+  if (voxels.length) {
+    invalidateShipVoxelBreaches(shipId);
+    touchShipAtmosphere(ctx, shipId);
+  }
   for (const row of [...db.shipDisruption.by_ship.filter(shipId)])
     db.shipDisruption.key.delete(row.key);
 

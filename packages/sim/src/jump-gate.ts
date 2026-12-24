@@ -2,7 +2,8 @@
  * How a jump gate takes a ship and lets it go (#248). Pure; the server moves the ship by it, and the
  * client says with the same words what is still missing. The sequence itself is `transit-gate.ts`.
  */
-import type { GateLook } from "@sidereal/content/jump-gates";
+import type { GateFares, GateLook } from "@sidereal/content/jump-gates";
+import { HOME_SYSTEM } from "@sidereal/content/star-systems";
 import type { TransitPhaseDurationsMicros } from "./transit-gate";
 
 export interface GatePose {
@@ -119,6 +120,21 @@ export function gateAdvice(
     return "Turn the bow to the gate";
   if (Math.hypot(ship.vx, ship.vy) > look.speedMs) return "Slow down";
   return undefined;
+}
+
+/** What the pilot pays. Nobody is kept in another star system for lack of money: there the gate takes
+ * what the pilot has. `short`: the credits that are missing, and the gate does not open. */
+export function gateFare(
+  fares: GateFares,
+  sizeClass: keyof GateFares,
+  fromSystemId: string,
+  balance: number,
+) {
+  const fare = fares[sizeClass],
+    short = Math.max(0, fare - balance);
+  return fromSystemId === HOME_SYSTEM || !short
+    ? { fare, short }
+    : { fare: balance, short: 0 };
 }
 
 /** Is this ship where another one is going to come out? */

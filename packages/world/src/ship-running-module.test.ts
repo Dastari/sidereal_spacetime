@@ -161,6 +161,22 @@ function flight(pin: PinnedPrefabShip, settled: boolean, seed: number) {
       trace[moment++] = now();
     }
   };
+  /** What a hit leaves behind (scrap and its crate) gets random ids, other ones in each telling. */
+  const UUID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g;
+  const known = new Set<string>();
+  const everyId = (see: (id: string) => void) => {
+    for (const table of Object.values(db) as any[])
+      if (table?.iter)
+        for (const row of table.iter())
+          for (const id of JSON.stringify(plain(row)).match(UUID) ?? [])
+            see(id);
+  };
+  const sameIds = (value: unknown) =>
+    JSON.parse(
+      JSON.stringify(plain(value)).replace(UUID, (id) =>
+        !known.size || known.has(id) ? id : "new",
+      ),
+    );
   /** The whole database and every view of both players. */
   const look = (what: string) => {
     const rows: Record<string, unknown> = {};
@@ -175,7 +191,7 @@ function flight(pin: PinnedPrefabShip, settled: boolean, seed: number) {
         list = [S, watcher.shipId].flatMap((id) => figures.devicesOf(db, id));
       if (name === "shipAfterburner")
         list = list.map((row) => figures.burnerOf(db, row.shipId));
-      if (list.length) rows[name] = list.map(plain).sort(byText);
+      if (list.length) rows[name] = list.map(sameIds).sort(byText);
     }
     const views: Record<string, unknown> = {};
     for (const [who, session] of [
@@ -188,7 +204,8 @@ function flight(pin: PinnedPrefabShip, settled: boolean, seed: number) {
           w.harness.viewContext(session.auth),
         )
           .split("\n")
-          .map((row) => (/^[[{]/.test(row) ? plain(JSON.parse(row)) : row));
+          .map((row) => (/^[[{]/.test(row) ? sameIds(JSON.parse(row)) : row))
+          .sort(byText);
     told[what] = { rows, views };
   };
   let sequence = 0n;
@@ -295,6 +312,7 @@ function flight(pin: PinnedPrefabShip, settled: boolean, seed: number) {
   const engine = shipPrefabBinding(db, S)!.doc.mounts.filter(
     (m: { component: string }) => /^(thrust|ion|rcs)/.test(m.component),
   );
+  everyId((id) => known.add(id));
   operator("a hit", (ctx) => {
     damageComponent(ctx, S, `mount:${engine[0]!.id}`, 90, true);
     damageComponent(ctx, S, `mount:${engine.at(-1)!.id}`, 9_000, true);

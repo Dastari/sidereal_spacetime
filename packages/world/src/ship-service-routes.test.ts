@@ -126,6 +126,9 @@ function fixture() {
       { by_principal: "principal" },
       "operationId",
     ),
+    inventoryContainer: mockTable({ by_character: "characterId" }),
+    inventoryItem: mockTable({ by_container: "containerId" }),
+    inventoryState: mockTable({}, "characterId"),
     shipMountSlot: mockTable(
       { by_ship: "shipId", by_item: "socketedItemId" },
       "key",
@@ -979,7 +982,35 @@ test("voxel breach severs routes & blocks free damage clearing; intact bypass ro
     }),
   ).toThrow(/Repair breached hull structure/);
 
-  // Repair the breached voxel cell first.
+  // Repair the breached voxel cell first (seed a carried patch kit for Alice).
+  db.inventoryContainer.insert({
+    id: "alice-pack",
+    characterId: "char-alice",
+    parentItemId: "",
+    kind: "grid",
+    name: "Pack",
+    width: 4,
+    height: 4,
+    maxMassKg: 40,
+    capacityLitres: 0,
+    amountLitres: 0,
+    liquidType: "",
+    shipId: "",
+    localX: 0,
+    localY: 0,
+    carried: true,
+  });
+  db.inventoryItem.insert({
+    id: "alice-patch-kit",
+    characterId: "char-alice",
+    definitionId: "patch-kit",
+    containerId: "alice-pack",
+    equipmentSlot: "",
+    x: 0,
+    y: 0,
+    rotated: false,
+    quantity: 2,
+  });
   const breachedVoxel = db.shipVoxelDamage.rows[0];
   repairShipVoxel(ctxAs(alice), {
     shipId: "ship-a",

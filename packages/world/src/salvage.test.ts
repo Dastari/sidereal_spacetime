@@ -33,6 +33,7 @@ vi.mock("./auth", () => ({
 import { SenderError } from "spacetimedb/server";
 import { hullSurfaceAt } from "@sidereal/sim/eva";
 import { SALVAGE_LIMITS } from "@sidereal/sim/salvage";
+import { buildHandheldDisplayPolicy } from "@sidereal/sim/inventory-slot-policy";
 import {
   collectPile,
   expireSalvageContainers,
@@ -86,6 +87,7 @@ const PRIMARY: Record<string, string> = {
   shipSystemsDirty: "shipId",
   inventoryState: "characterId",
   inventoryContainerScope: "containerId",
+  inventoryContainerSlotPolicy: "containerId",
   inventoryItemMembership: "itemId",
   inventoryItemPin: "itemId",
   itemRoll: "itemId",
@@ -1013,5 +1015,188 @@ describe("salvage world authority", () => {
     expect(db.salvageExpiryCursor.id.find(0)?.skipCount).toBe(0n);
     for (const id of expiredIds)
       expect(db.salvageContainer.id.find(id)).toBeUndefined();
+  });
+
+  it("enforces destination slot policy when looting into a typed-slot container", () => {
+    const { db, ctxFor } = makeFixture();
+    const corpse = spawnCorpseSalvage(ctxFor(OWNER), "char-other", {
+      systemId: "sys-1",
+      shipId: "ship-1",
+      deckId: "deck-1",
+      x: 1,
+      y: 0,
+    })!;
+    db.inventoryItem.insert({
+      id: "corpse-medkit",
+      characterId: "",
+      definitionId: "medkit",
+      containerId: corpse.containerId,
+      equipmentSlot: "",
+      x: 0,
+      y: 0,
+      rotated: false,
+      quantity: 1,
+    });
+    db.inventoryItem.insert({
+      id: "corpse-rifle",
+      characterId: "",
+      definitionId: "rifle",
+      containerId: corpse.containerId,
+      equipmentSlot: "",
+      x: 2,
+      y: 0,
+      rotated: false,
+      quantity: 1,
+    });
+
+    const rackPreset = buildHandheldDisplayPolicy("display-case", ["rifle"]);
+    db.inventoryContainer.insert({
+      id: "ship-rack",
+      characterId: "",
+      parentItemId: "",
+      kind: "grid",
+      name: "Weapon Rack",
+      width: rackPreset.width,
+      height: rackPreset.height,
+      maxMassKg: rackPreset.maxMassKg,
+      capacityLitres: 0,
+      amountLitres: 0,
+      liquidType: "",
+      shipId: "ship-1",
+      localX: 1,
+      localY: 0,
+      carried: false,
+    });
+    db.inventoryContainerSlotPolicy.insert({
+      containerId: "ship-rack",
+      fixtureKind: rackPreset.policy.fixtureKind,
+      policyJson: JSON.stringify(rackPreset.policy),
+      revision: 1n,
+    });
+
+    // Incompatible medkit must be rejected by the rack's slot policy.
+    expect(() =>
+      lootSalvageItem(ctxFor(OWNER), {
+        salvageId: corpse.id,
+        itemId: "corpse-medkit",
+        targetContainerId: "ship-rack",
+        expectedRevision: 1n,
+        operationId: "op-rack-bad",
+      }),
+    ).toThrow(/slot-incompatible/);
+
+    // Compatible rifle succeeds and lands in slot-0 (0, 0).
+    lootSalvageItem(ctxFor(OWNER), {
+      salvageId: corpse.id,
+      itemId: "corpse-rifle",
+      targetContainerId: "ship-rack",
+      expectedRevision: 1n,
+      operationId: "op-rack-ok",
+    });
+    expect(db.inventoryItem.id.find("corpse-rifle")).toMatchObject({
+      containerId: "ship-rack",
+      x: 0,
+      y: 0,
+    });
+  });
+
+  it("respects typed-slot crates in holdHasRoom and collectPile (ship beam / drone path)", () => {
+    const { db, ctxFor } = makeFixture();
+    const ctx = ctxFor(OWNER);
+    const wreck = spawnShipWreckSalvage(ctx, "ship-wreck-slot", "sys-1", 20, 0);
+    db.inventoryItem.insert({
+      id: "pile-medkit",
+      characterId: "",
+      definitionId: "medkit",
+      containerId: wreck.containerId,
+      equipmentSlot: "",
+      x: 0,
+      y: 0,
+      rotated: false,
+      quantity: 1,
+    });
+
+    const rackPreset = buildHandheldDisplayPolicy("display-case", ["rifle"]);
+    db.shipCargoContainer.insert({
+      id: "typed-crate",
+      shipId: "ship-1",
+      deckId: "deck-1",
+      sizeClass: "cargo-crate-small",
+      x: 1,
+      y: 0,
+      quarterTurns: 0,
+      label: "Rifle Crate",
+      revision: 1n,
+      updatedMicros: 1_000_000n,
+    });
+    db.inventoryContainer.insert({
+      id: "typed-crate",
+      characterId: "",
+      parentItemId: "",
+      kind: "grid",
+      name: "Rifle Crate",
+      width: rackPreset.width,
+      height: rackPreset.height,
+      maxMassKg: rackPreset.maxMassKg,
+      capacityLitres: 0,
+      amountLitres: 0,
+      liquidType: "",
+      shipId: "ship-1",
+      localX: 1,
+      localY: 0,
+      carried: false,
+    });
+    db.inventoryContainerSlotPolicy.insert({
+      containerId: "typed-crate",
+      fixtureKind: rackPreset.policy.fixtureKind,
+      policyJson: JSON.stringify(rackPreset.policy),
+      revision: 1n,
+    });
+
+    // Only an incompatible medkit is in the pile: holdHasRoom must be false and collectPile must move nothing.
+    expect(holdHasRoom(ctx, wreck, "ship-1")).toBe(false);
+    expect(
+      collectPile(
+        ctx,
+        wreck.id,
+        "ship-1",
+        { causationId: "beam:1", actorId: "char-owner" },
+        10,
+      ),
+    ).toEqual({ moved: 0, done: true });
+    expect(db.inventoryItem.id.find("pile-medkit")?.containerId).toBe(
+      wreck.containerId,
+    );
+
+    // Adding a compatible rifle makes holdHasRoom true; collectPile moves only the rifle into the policy slot.
+    db.inventoryItem.insert({
+      id: "pile-rifle",
+      characterId: "",
+      definitionId: "rifle",
+      containerId: wreck.containerId,
+      equipmentSlot: "",
+      x: 2,
+      y: 0,
+      rotated: false,
+      quantity: 1,
+    });
+    expect(holdHasRoom(ctx, wreck, "ship-1")).toBe(true);
+    expect(
+      collectPile(
+        ctx,
+        wreck.id,
+        "ship-1",
+        { causationId: "beam:2", actorId: "char-owner" },
+        10,
+      ),
+    ).toEqual({ moved: 1, done: true });
+    expect(db.inventoryItem.id.find("pile-rifle")).toMatchObject({
+      containerId: "typed-crate",
+      x: 0,
+      y: 0,
+    });
+    expect(db.inventoryItem.id.find("pile-medkit")?.containerId).toBe(
+      wreck.containerId,
+    );
   });
 });

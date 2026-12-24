@@ -65,6 +65,7 @@ export const GAME_VIEW_KEYS = [
   "ownShipTanks",
   "ownRearmStation",
   "ownShipMountSlots",
+  "ownShipVoxelDamage",
   "visibleCombatActions",
   "ownConstructionDoors",
   "ownConstructionNativePressure",

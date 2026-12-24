@@ -17,4 +17,5 @@ export default __t.row({
   seed: __t.u32(),
   radius: __t.f64(),
   height: __t.f64(),
+  name: __t.string(),
 });

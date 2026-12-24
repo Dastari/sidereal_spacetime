@@ -8,11 +8,13 @@
  */
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
-import type { Bill } from "@sidereal/content/manufacturing";
+import { REPAIR_RECIPES, type Bill } from "@sidereal/content/industry-core";
 import {
+  SHIP_MATERIAL_PRICE,
   STRUCTURE_MATERIALS,
   addBill,
   partMaterials,
+  type ShipMaterial,
 } from "@sidereal/content/ship-materials";
 import {
   addDebris,
@@ -29,9 +31,14 @@ import {
   type P2,
 } from "@sidereal/sim/eva";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
-import { VOXEL_LATTICE_PER_METRE } from "@sidereal/sim/ship-voxel-damage";
+import { REPAIR_PATCH_KIT_ITEM_ID } from "@sidereal/sim/repair-drones";
+import {
+  VOXEL_LATTICE_PER_METRE,
+  voxelToMetresCenter,
+  type VoxelCoord,
+} from "@sidereal/sim/ship-voxel-damage";
 import { layScrap } from "./salvage";
-import type { shipPrefabBinding } from "./ship-logic";
+import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -73,6 +80,63 @@ export function forgetShed(
   piece: string,
 ) {
   db.shipPieceShed.key.delete(keyOf(shipId, piece));
+}
+
+/** True when `kits` patch kits hold strictly more material (units and value) than `scrap`. */
+export function kitsCoverScrap(kits: number, scrap: Readonly<Bill>): boolean {
+  if (!Number.isFinite(kits) || kits <= 0) return false;
+  const recipe = REPAIR_RECIPES[REPAIR_PATCH_KIT_ITEM_ID];
+  const kitUnits =
+    Object.values(recipe.inputs).reduce((sum, n) => sum + n, 0) / recipe.output;
+  const kitValue =
+    Object.entries(recipe.inputs).reduce(
+      (sum, [id, n]) =>
+        sum + n * (SHIP_MATERIAL_PRICE[id as ShipMaterial] ?? 0),
+      0,
+    ) / recipe.output;
+  const scrapUnits = Object.values(scrap).reduce((sum, n) => sum + n, 0);
+  const scrapValue = Object.entries(scrap).reduce(
+    (sum, [id, n]) => sum + n * (SHIP_MATERIAL_PRICE[id as ShipMaterial] ?? 0),
+    0,
+  );
+  return kits * kitUnits > scrapUnits && kits * kitValue > scrapValue;
+}
+
+/**
+ * Record patch kits spent repairing a hull voxel. When that metre of hull edge has no
+ * remaining damaged voxels and the kits spent on it hold more material than its shed scrap
+ * (`pieceShed`), call `forgetShed` so it may shed again; otherwise leave the shed record.
+ */
+export function noteHullRepair(
+  ctx: Pick<Context, "db">,
+  shipId: string,
+  coord: VoxelCoord,
+  kitsSpent: number,
+): boolean {
+  if (!ctx.db.shipPieceShed || kitsSpent <= 0) return false;
+  const binding = shipPrefabBinding(ctx.db, shipId);
+  if (!binding) return false;
+  const [cx, cy] = voxelToMetresCenter(coord);
+  const piece = hullPiece(binding.doc, [cx, cy]);
+  const key = keyOf(shipId, piece);
+  const row = ctx.db.shipPieceShed.key.find(key);
+  if (!row) return false;
+  const totalKits = (row.kitsSpent ?? 0) + kitsSpent;
+  const stillDamaged = ctx.db.shipVoxelDamage?.by_ship
+    ? [...ctx.db.shipVoxelDamage.by_ship.filter(shipId)].some((r) => {
+        const [rx, ry] = voxelToMetresCenter(r);
+        return hullPiece(binding.doc, [rx, ry]) === piece;
+      })
+    : false;
+  if (
+    !stillDamaged &&
+    kitsCoverScrap(totalKits, pieceShed(ctx.db, shipId, piece))
+  ) {
+    forgetShed(ctx.db, shipId, piece);
+    return true;
+  }
+  ctx.db.shipPieceShed.key.update({ ...row, kitsSpent: totalKits });
+  return false;
 }
 
 /** From a place in the ship straight out of its hull, and a little further. */
@@ -150,7 +214,14 @@ export function shedHull(
       STRUCTURE_MATERIALS.hullEdge(1, heightM),
       cells / VOXEL_LATTICE_PER_METRE,
     ),
-    next = { key, shipId, piece, cells, billJson: JSON.stringify(now) };
+    next = {
+      key,
+      shipId,
+      piece,
+      cells,
+      billJson: JSON.stringify(now),
+      kitsSpent: row?.kitsSpent ?? 0,
+    };
   if (row) ctx.db.shipPieceShed.key.update(next);
   else ctx.db.shipPieceShed.insert(next);
   const add = addBill({ ...now }, before, -1);
@@ -193,6 +264,7 @@ export function shedPart(
     piece,
     cells: 0,
     billJson: JSON.stringify(add),
+    kitsSpent: 0,
   });
   if (!Object.keys(add).length) return;
   shed(

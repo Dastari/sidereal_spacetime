@@ -1,3 +1,4 @@
+import { saveCharacter } from "./character-place";
 import { beforeAll, describe, expect, test } from "vitest";
 import * as worldModule from "./index";
 import {
@@ -19,8 +20,13 @@ const rowsOf = (
   name: "ownReachableCargoContainers" | "ownReachableCargoItems",
   ctx: Ctx,
 ) => (worldModule[name] as unknown as (ctx: Ctx) => Rows)(ctx);
-const text = (value: unknown) =>
-  JSON.stringify(value, (_k, v) => (typeof v === "bigint" ? `${v}n` : v));
+const text = (rows: readonly unknown[]) =>
+  rows
+    .map((row) =>
+      JSON.stringify(row, (_k, v) => (typeof v === "bigint" ? `${v}n` : v)),
+    )
+    .sort()
+    .join();
 
 /** What the player's views show, and whether the full check of every root says the same. */
 function look({ harness }: WorldTestContext, player: Player) {
@@ -43,14 +49,15 @@ function look({ harness }: WorldTestContext, player: Player) {
       text(items) === text(full.flatMap((f) => f.items)),
   };
 }
+/** Moves the player the way the game does, which also remembers what is in reach (#758). */
 const put = (world: WorldTestContext, player: Player, x: number, y: number) =>
-  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
-    ctx.db.character.id.update({
+  world.harness.withReducerTx(world.operatorAuth, (ctx) =>
+    saveCharacter(ctx, {
       ...ctx.db.character.id.find(player.id)!,
       localX: x,
       localY: y,
-    });
-  });
+    }),
+  );
 
 describe("storage within reach on a ship with many crates", () => {
   const everywhere: ({ x: number; y: number } & ReturnType<typeof look>)[] = [],
