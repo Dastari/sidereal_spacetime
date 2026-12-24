@@ -731,7 +731,6 @@ export interface StationPlanDocument {
 export const PINNED_STATION_PLANS: readonly StationPlanDocument[] = [
   { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH },
 ];
-export const pinnedStationPlans = () => PINNED.map(({ plan }) => plan);
 export const pinnedStationPlan = (planId: string, revision: number) =>
   PINNED_STATION_PLANS.find(
     ({ plan }) => plan.id === planId && plan.revision === revision,

@@ -34,7 +34,7 @@ import {
   type VesselKind,
 } from "@sidereal/sim/developer-change";
 import {
-  pinnedStationPlans,
+  PINNED_STATION_PLANS,
   stationDistanceM,
   wingToStation,
   type CompiledStation,
@@ -676,7 +676,7 @@ function moveStation(w: Work, id: string, to: SpacePlace): Effect {
   return { did: "moved", kind: "station", id, from };
 }
 const stationDesigns = () =>
-  pinnedStationPlans().map((plan) => ({
+  PINNED_STATION_PLANS.map(({ plan }) => ({
     id: `${plan.id}@${plan.revision}`,
     name: `${plan.name} r${plan.revision}`,
     plan,
