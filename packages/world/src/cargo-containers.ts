@@ -51,6 +51,7 @@ import { qualifyCargoAccessPoint } from "./scoped-inventory";
 import { shipPrefabBinding } from "./ship-logic";
 import { resolveInteriorVisibility } from "./interior-visibility";
 import { itemDefinitions } from "./item-definitions";
+import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import { bindPickedUp, requireBoundMove } from "./item-binding";
 import {
   CRATE_IN_BEAM,
@@ -1362,12 +1363,16 @@ export function transferBetweenContainers(
     const newItemId = ctx.newUuidV4().toString();
     if (ctx.db.inventoryItemPin) {
       const sourcePin = defs.pin(sourceItem);
+      const sourceOrigin = ctx.db.inventoryItemPin.itemId.find(
+        sourceItem.id,
+      )?.source;
       ctx.db.inventoryItemPin.insert({
         itemId: newItemId,
         definitionId: sourceItem.definitionId,
         itemRevision: sourcePin.itemRevision,
         weaponRevision: sourcePin.weaponRevision,
-        source: "split",
+        source:
+          sourceOrigin === CRAFTED_ITEM_SOURCE ? CRAFTED_ITEM_SOURCE : "split",
         pinnedMicros: now,
       });
     }
@@ -1394,6 +1399,17 @@ export function transferBetweenContainers(
     // Full stack merged into destination stack (preserving destination UUID).
     const target = ctx.db.inventoryItem.id.find(plan.mergeTargetItemId!);
     if (!target) fail("Merge target unavailable");
+    if (
+      ctx.db.inventoryItemPin?.itemId.find(sourceItem.id)?.source ===
+      CRAFTED_ITEM_SOURCE
+    ) {
+      const targetPin = ctx.db.inventoryItemPin.itemId.find(target.id);
+      if (targetPin && targetPin.source !== CRAFTED_ITEM_SOURCE)
+        ctx.db.inventoryItemPin.itemId.update({
+          ...targetPin,
+          source: CRAFTED_ITEM_SOURCE,
+        });
+    }
     ctx.db.inventoryItem.id.update({
       ...target,
       quantity: plan.destinationQuantity,
@@ -1414,6 +1430,17 @@ export function transferBetweenContainers(
     // Partial stack merged into destination stack (preserving both UUIDs).
     const target = ctx.db.inventoryItem.id.find(plan.mergeTargetItemId!);
     if (!target) fail("Merge target unavailable");
+    if (
+      ctx.db.inventoryItemPin?.itemId.find(sourceItem.id)?.source ===
+      CRAFTED_ITEM_SOURCE
+    ) {
+      const targetPin = ctx.db.inventoryItemPin.itemId.find(target.id);
+      if (targetPin && targetPin.source !== CRAFTED_ITEM_SOURCE)
+        ctx.db.inventoryItemPin.itemId.update({
+          ...targetPin,
+          source: CRAFTED_ITEM_SOURCE,
+        });
+    }
     ctx.db.inventoryItem.id.update({
       ...sourceItem,
       quantity: plan.remainingSourceQuantity,
