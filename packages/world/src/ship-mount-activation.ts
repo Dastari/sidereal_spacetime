@@ -32,7 +32,7 @@ import {
   mountTileAccepts,
 } from "@sidereal/content/ship-mount-tiles";
 import {
-  SHARED_SYSTEM_MAX_SHIPS,
+  SHARED_SYSTEM_MAX_TOTAL_SHIPS,
   SOLAR_SYSTEM_BODY_LIMIT,
 } from "@sidereal/content/shared-system";
 import { SPACE_DISCOVERY_RADIUS_METERS } from "@sidereal/sim/spatial-cells";
@@ -1150,7 +1150,7 @@ export function stepPlatformDefense(
   const targets: { target: typeof source; distance: number }[] = [];
   let count = 0;
   for (const row of shipMotionsIn(db, source.systemId)) {
-    if (++count > SHARED_SYSTEM_MAX_SHIPS) return;
+    if (++count > SHARED_SYSTEM_MAX_TOTAL_SHIPS) return;
     if (row.shipId === shipId || row.systemId !== source.systemId) continue;
     nearby.push(row);
     const distance = Math.hypot(row.x - source.x, row.y - source.y);
@@ -1897,7 +1897,7 @@ export function ownScannerPlot(ctx: ReadContext) {
   const echoes = [];
   let count = 0;
   for (const row of shipMotionsIn(ctx.db, source.systemId)) {
-    if (++count > SHARED_SYSTEM_MAX_SHIPS) return [];
+    if (++count > SHARED_SYSTEM_MAX_TOTAL_SHIPS) return [];
     if (
       Math.hypot(row.x - source.x, row.y - source.y) <=
       SPACE_DISCOVERY_RADIUS_METERS

@@ -257,7 +257,11 @@ import {
   WALK_FRESH_MICROS,
   WALK_STEP_MICROS,
 } from "@sidereal/sim/walking-catch-up";
-import { stepSharedWorld } from "./shared-world-physics";
+import {
+  clearPhysicsStepCursor,
+  stepSharedWorld,
+} from "./shared-world-physics";
+import { SHARED_SYSTEM_MAX_TOTAL_SHIPS } from "@sidereal/content/shared-system";
 import * as stairs from "./construction-stairs-authority";
 import {
   createConstructionStairWorldHooks,
@@ -1358,6 +1362,8 @@ export const ownEditReceipts = db.view(
       : [...ctx.db.editReceipt.by_owner.filter(ctx.sender)],
 );
 export const init = db.init((ctx) => {
+  clearPhysicsStepCursor();
+  shipPower.clearPowerSolveCursor();
   validateShipOperatorConfig(ctx);
   ctx.db.movementTimer.insert({
     scheduledId: 0n,
@@ -2228,7 +2234,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
           ctx.db.defensePlatformBerth.shipId.find(shipId) ?? undefined,
         compileDirty: (systemId, shipIds) => {
           if (shipIds) {
-            if (shipIds.length > 60)
+            if (shipIds.length > SHARED_SYSTEM_MAX_TOTAL_SHIPS)
               throw Error("Flight migration admission budget");
             for (const shipId of shipIds) {
               if (shipRestOf(ctx.db, shipId)?.flight) continue;
@@ -2247,7 +2253,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
           } else {
             let count = 0;
             for (const ship of shipMotionsIn(ctx.db, systemId)) {
-              if (++count > 60)
+              if (++count > SHARED_SYSTEM_MAX_TOTAL_SHIPS)
                 throw Error("Flight migration admission budget");
               if (shipRestOf(ctx.db, ship.shipId)?.flight) continue;
               queueWayfarerFixedMainCorrection(

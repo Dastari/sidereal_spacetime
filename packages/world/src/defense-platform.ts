@@ -7,7 +7,7 @@ import {
 } from "spacetimedb/server";
 import {
   SHARED_SYSTEM_SEED,
-  SHARED_SYSTEM_MAX_SHIPS,
+  SHARED_SYSTEM_MAX_TOTAL_SHIPS,
 } from "@sidereal/content/shared-system";
 import { prefabById } from "@sidereal/content/prefabs";
 import { GUN_PLATFORM_NAME } from "@sidereal/content/display-names";
@@ -43,7 +43,7 @@ function requireClearBerth(
   for (const m of shipMotionsIn(db, systemId)) {
     if (m.shipId === ownId) continue;
     if (
-      ++ships >= SHARED_SYSTEM_MAX_SHIPS ||
+      ++ships >= SHARED_SYSTEM_MAX_TOTAL_SHIPS ||
       Math.hypot(x - m.x, y - m.y) < 120
     )
       throw new SenderError("No safe platform berth");
