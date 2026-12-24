@@ -28,7 +28,13 @@ import { buttonWidth, drawButton, drawIconButton } from "./kit/display/button";
 import { drawCallout, drawEmptyState } from "./kit/display/card";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { controlHeight, row } from "./kit/display/layout";
-import { alpha, drawText, textWidth, nameText } from "./kit/display/text";
+import {
+  alpha,
+  drawText,
+  nameLines,
+  nameText,
+  textWidth,
+} from "./kit/display/text";
 import { scrollView } from "./kit/overlays/parts";
 import { popupPanel } from "./kit/overlays/place";
 import { drawTabs } from "./kit/overlays/tabs";
@@ -1546,7 +1552,10 @@ export function createInventoryUI(
         rarity: itemRarity(d.id, item.id),
       });
     // An icon tile has the room to name its item; a footprint in the grid does not.
-    const art = named ? { ...box, h: box.h - 20 } : box;
+    const label = named ? nameLines(ui, d.name, box.w - 10, 2, 13) : undefined;
+    const art = label
+      ? { ...box, h: box.h - 6 - label.lines.length * 14 }
+      : box;
     if (hung) {
       ui.ctx.translate(0, hung.y * 2 + hung.h);
       ui.ctx.scale(1, -1);
@@ -1560,14 +1569,13 @@ export function createInventoryUI(
         w: art.w - 10,
         h: art.h - 10,
       });
-    if (named)
-      drawText(ui, d.name, box.x + box.w / 2, box.y + box.h - 20, {
-        name: true,
-        size: 13,
+    label?.lines.forEach((line, i) =>
+      drawText(ui, line, box.x + box.w / 2, art.y + art.h + i * 14, {
+        size: label.size,
         color: dim ? palette.muted : palette.text,
         align: "center",
-        width: box.w - 10,
-      });
+      }),
+    );
     drawStackBadge(ui, art, item.quantity);
     ui.ctx.restore();
     if (!dim && ui.keyboard && ui.focus === id && !selected)

@@ -140,7 +140,7 @@ function weaponStats(
   ];
   if (calibre && calibre.supplyKind !== "charge")
     stats.push(
-      ["Supply", calibre.shortLabel],
+      ["Supply", nameText(calibre.shortLabel)],
       [
         "Armour bypass",
         Math.round(calibre.characterArmorPenetration * 100) + "%",
