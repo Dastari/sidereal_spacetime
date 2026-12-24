@@ -11,7 +11,7 @@ import type { StationFixture, StationPlan, StationPoint } from "./station-plan";
 export type StationServiceChannel =
   "power" | "data" | "coolant" | "fuel" | "ventilation";
 /** Trunk sizes of the service network catalogue. */
-export type StationTrunk = "SM" | "MD" | "LG" | "XL";
+export type StationTrunk = "SM" | "MD" | "LG";
 
 /** Rooms fed by one switchboard. Its breaker cuts them off from the ring. */
 export interface StationSection {
@@ -140,13 +140,13 @@ export function withStationArms(
         board: arm.board,
         arm: arm.id,
       });
-      // A large mount draws more than a medium trunk carries.
+      // A large laser draws more than the smallest trunk carries.
       routes.push({
         id: `power:${arm.board}:${mount.id}`,
         channel: "power",
         from: arm.board,
         to: mount.id,
-        trunk: "LG",
+        trunk: "MD",
       });
     }
   }
