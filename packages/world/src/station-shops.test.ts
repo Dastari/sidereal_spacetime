@@ -382,6 +382,45 @@ describe("station shops", () => {
     f.sell("weapons", gun.id, 1n);
     expect(f.items("postern-ballistic")).toHaveLength(0);
   });
+  it("caps crafted resale at 0.75 of material even after fitting a silencer or rolling a gun", () => {
+    f.buy("weapons", "silencer-short", 1, 90);
+    const [silencer] = f.items("silencer-short");
+    f.buy("weapons", "postern-ballistic", 1, priceOf("postern-ballistic"));
+    const [gun] = f.items("postern-ballistic");
+    const silencerPin = f.db.inventoryItemPin.itemId.find(silencer.id);
+    f.db.inventoryItemPin.itemId.update({ ...silencerPin, source: "crafted" });
+    const craftedWorth = ownResaleOffers(f.ctx).find(
+      (o) => o.itemId === silencer.id,
+    )!.credits;
+    expect(craftedWorth).toBeLessThan(20n);
+    // Fitting and removing the silencer cannot launder "crafted" back to full resale.
+    fitSilencer(f.ctx, {
+      gunId: gun.id,
+      silencerId: silencer.id,
+      expectedRevision: f.revision(),
+      operationId: "fit-crafted",
+    });
+    fitSilencer(f.ctx, {
+      gunId: gun.id,
+      silencerId: "",
+      expectedRevision: f.revision(),
+      operationId: "unfit-crafted",
+    });
+    expect(
+      ownResaleOffers(f.ctx).find((o) => o.itemId === silencer.id)!.credits,
+    ).toBe(craftedWorth);
+    // A rolled gun marked "crafted" on itemRoll is capped even if pin source is not "crafted".
+    const fullGunWorth = ownResaleOffers(f.ctx).find(
+      (o) => o.itemId === gun.id,
+    )!.credits;
+    const gunRoll = f.db.itemRoll.itemId.find(gun.id);
+    f.db.itemRoll.itemId.update({ ...gunRoll, source: "crafted" });
+    const craftedGunWorth = ownResaleOffers(f.ctx).find(
+      (o) => o.itemId === gun.id,
+    )!.credits;
+    expect(craftedGunWorth).toBeLessThan(fullGunWorth);
+    expect(craftedGunWorth).toBeLessThan(30n);
+  });
   it("buys back what it sold for less, puts it on the shelf, and never issued goods", () => {
     f.buy("weapons", "rifle", 1, 720);
     const rifle = f.items("rifle")[0];

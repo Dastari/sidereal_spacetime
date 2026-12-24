@@ -628,8 +628,19 @@ import {
 import * as compartmentPressure from "./compartment-pressure";
 import { tractorBeamLink, tractorBeamReceipt } from "./tractor-beam-tables";
 import * as tractorBeam from "./tractor-beam";
-import { salvageContainer, salvageReceipt } from "./salvage-tables";
+import {
+  salvageContainer,
+  salvageReceipt,
+  scrapPending,
+  shipPieceShed,
+  shipSalvageBeam,
+} from "./salvage-tables";
 import * as salvage from "./salvage";
+import { dropScrap } from "./scrap";
+import {
+  collectSalvage as collect,
+  stepShipSalvageBeams,
+} from "./ship-salvage-beam";
 import { ScheduleAt, Timestamp, type Infer } from "spacetimedb";
 import {
   schema,
@@ -972,6 +983,9 @@ const db = schema(
     salvageReceipt,
     salvageExpirySchedule,
     salvageExpiryCursor,
+    shipPieceShed,
+    scrapPending,
+    shipSalvageBeam,
     stationConveyorLane,
     stationConveyorReceipt,
     stationConveyorBinding,
@@ -2257,6 +2271,8 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       quests.stepQuestVisits(ctx);
     }
     tractorBeam.stepTractorBeams(ctx);
+    dropScrap(ctx);
+    stepShipSalvageBeams(ctx);
     salvage.expireSalvageContainers(ctx);
     // A position that an operator changed with SQL shows within a second.
     const second = (micros = 0n) => micros / 1_000_000n;
@@ -4470,6 +4486,10 @@ export const lootSalvageItem = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(salvage.lootSalvageItem), true),
+);
+export const collectSalvage = db.reducer(
+  { shipId: t.string(), salvageId: t.string() },
+  auth.gameAction(alive(collect), true),
 );
 
 // Plan stations (#490).

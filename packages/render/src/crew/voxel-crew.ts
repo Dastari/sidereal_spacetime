@@ -419,6 +419,7 @@ export async function createVoxelCrewVisual(
     : undefined;
   let slungRoom: SlungPose["room"] | undefined;
   let gripGuide: HandGuide | undefined, freeHandGuide: HandGuide | undefined;
+  let jobGuide: ((side: "R" | "L") => ReturnType<HandGuide>) | undefined;
   const using =
     study && !options.mannequin ? createCrewUse(root, visual) : undefined;
   const armChain = (side: "L" | "R") => ({
@@ -820,6 +821,9 @@ export async function createVoxelCrewVisual(
       leadHand("R", () => using.guide("R", busy) ?? onLap("R"));
       leadHand("L", () => using.guide("L", busy) ?? onLap("L"));
     }
+    if (jobGuide)
+      for (const side of ["R", "L"] as const)
+        leadHand(side, () => jobGuide!(side));
     heldMotion?.finish(frameS);
   });
   /**
@@ -1560,6 +1564,10 @@ export async function createVoxelCrewVisual(
     /** Keeps the right hand on a weapon that is being put away. */
     setGripGuide(guide: HandGuide | undefined) {
       gripGuide = guide;
+    },
+    /** Hands at some work of their own, also of a body that sits. */
+    setJobGuide(guide: typeof jobGuide) {
+      jobGuide = guide;
     },
     /** Takes the left hand to something it handles beside the weapon. */
     setFreeHandGuide(guide: HandGuide | undefined) {

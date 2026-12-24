@@ -231,12 +231,26 @@ import { groundTips, shipTips, spaceTips } from "./ship-tips";
 import { stationThingText } from "@sidereal/content/station-things";
 import {
   beamForScene,
+  pilesForScene,
+  salvageProjectors,
+  shipSalvageBeams,
+  shipSalvageTips,
   beamOf,
   letGo,
   pilesInSpace,
   pullIn,
   salvageTips,
 } from "./salvage";
+import { TRACTOR_BEAM_LIMITS } from "@sidereal/sim/tractor-beam";
+import {
+  crateTractorOffers,
+  engagePersonalTractor,
+  pullPersonalTractorCloser,
+  releasePersonalTractor,
+  rotatePersonalTractor,
+  snapPersonalTractorToGrid,
+  tractorBeamsForScene,
+} from "./tractor-beam-service";
 import { stationTips } from "./station-tips";
 import type { BodyPose } from "@sidereal/sim/object-actions";
 import { shipSeatPose } from "@sidereal/sim/prefab-seats";
@@ -433,6 +447,8 @@ export default function App({
   /** The canvas service panel opened from the system menu ("" when none). */
   const [servicePanel, setServicePanel] = useState("");
   /** What the player wears, for trying clothes on in a shop. */
+  /** For the thanks of whoever sold it (#877). */
+  const shopPurchase = useRef({ shopId: "", count: 0 });
   const shopLook = useRef({ look: {} as CrewAppearance, reducedMotion: false });
   /** On a hosted station: where the character stands, and what it opened. */
   const stationSpot = useRef<StationSpot | undefined>(undefined),
@@ -796,6 +812,10 @@ export default function App({
       if (shop)
         return openStationShopService(connection, shop.shopId, {
           definitionId: shop.definitionId,
+          bought: (shopId) => {
+            const { count } = shopPurchase.current;
+            shopPurchase.current = { shopId, count: count + 1 };
+          },
           close: closeServicePanel,
           talk: () => talk.behind(shop.shopId),
           service: (shopId) =>
@@ -1775,6 +1795,10 @@ export default function App({
       ),
     [constructionInstance?.documentJson, constructionInstance?.furnishingsJson],
   );
+  const salvageBeams = useMemo(
+    () => (prefabShip ? salvageProjectors(prefabShip.doc) : []),
+    [prefabShip],
+  );
   const ownsCurrentShip =
     !!c &&
     !!actor &&
@@ -2102,6 +2126,9 @@ export default function App({
         (ownsCurrentShip ||
           [...c.db.ownShipCargoContainers.iter()].some(
             (row) => row.shipId === actor?.shipId,
+          ) ||
+          [...c.db.ownShipInventoryGrants.iter()].some(
+            (row) => !row.revoked && row.shipId === actor?.shipId,
           ))
           ? [{ id: "cargo", label: "Cargo manager" }]
           : []),
@@ -2864,6 +2891,13 @@ export default function App({
             !isRackContainer(row.id),
         ),
         cargo: [...c.db.ownShipCargoContainers.iter()],
+        tractorOffers: (crateId, distanceM) =>
+          crateTractorOffers({
+            db: c.db,
+            crateId,
+            shipId: actor.shipId,
+            distanceM,
+          }),
         ground,
         machines: deckHere
           ? machineTips({ deckId: deckHere, ...at }, factoryLines ?? [])
@@ -2871,6 +2905,18 @@ export default function App({
         details: detailsOf,
       });
       ({ near, object } = tips);
+      if (seated && evaShipPose)
+        near = [
+          ...near,
+          ...shipSalvageTips({
+            ship: evaShipPose,
+            projectors: salvageBeams,
+            piles: pilesInSpace(c.db),
+            hold: [...c.db.ownShipCargoContainers.iter()].some(
+              (row) => row.shipId === evaShipPose.id,
+            ),
+          }),
+        ];
     }
     // The seat itself may be out of sight or from an older ship.
     if (sits && !near.some(({ own }) => own))
@@ -3511,7 +3557,9 @@ export default function App({
       last = lastTip.current,
       facing = view.current?.playerFacing() ?? 0,
       pointer =
-        (pointerAsks() && canvas.current?.dataset.prefabObject) || undefined;
+        (pointerAsks() && canvas.current?.dataset.prefabObject) ||
+        (live.current.uiState.seated && view.current?.salvageAtPointer()) ||
+        undefined;
     if (
       last.of === tipsHere &&
       last.pointer === pointer &&
@@ -3631,6 +3679,29 @@ export default function App({
         return void perform(() =>
           command.pile ? pullIn(current, command.pile) : letGo(current),
         );
+      case "collect":
+        return void perform(() =>
+          current.reducers.collectSalvage({
+            shipId: live.current.ship!.id,
+            salvageId: command.pile,
+          }),
+        );
+      case "tractor":
+        return void perform(async () => {
+          if (command.action === "engage")
+            await engagePersonalTractor(
+              current,
+              command.targetKind,
+              command.targetId,
+            );
+          else if (command.action === "pull")
+            await pullPersonalTractorCloser(current);
+          else if (command.action === "rotate")
+            await rotatePersonalTractor(current);
+          else if (command.action === "snap")
+            await snapPersonalTractorToGrid(current);
+          else await releasePersonalTractor(current);
+        });
       case "fixture":
         return openFixture(command.action);
       case "door":
@@ -4218,6 +4289,7 @@ export default function App({
                   },
                   markerBasis: () => view.current?.markerBasis(),
                   hatchGuidance: () => view.current?.hatchGuidance() ?? [],
+                  salvageGuidance: () => view.current?.salvageGuidance() ?? [],
                   docking: {
                     ...dockingCommands,
                     useGate: createGateCommand(
@@ -4669,6 +4741,10 @@ export default function App({
   ]);
   useLayoutEffect(() => {
     if (paused) return;
+    const salvagePiles =
+      ready && c && actor?.connected
+        ? pilesForScene(c.db, evaShipPose, salvageBeams)
+        : [];
     const deliverInterior =
       acceptedInterior && installedSceneKey.current === sceneKey;
     // Bodies in view that are using a medkit, own included.
@@ -4797,6 +4873,7 @@ export default function App({
             : undefined)),
       stations: stationRows.map((row) => ({ ...row, id: row.stationId })),
       shopStock: c && stationVisit ? shopStock(c) : undefined,
+      shopPurchase: shopPurchase.current,
       rackSlots:
         c && stationVisit ? [...c.db.visibleRackSlots.iter()] : undefined,
       stationGuide: stationWayLit,
@@ -4956,19 +5033,28 @@ export default function App({
             )
           : undefined,
       evaTethers:
-        ready && c && actor?.connected && evaShipPose
+        ready && c && actor?.connected
           ? [
-              ...evaTethersForScene(
-                evaShipPose,
-                sharedAdmission?.systemId ?? evaBody?.systemId,
-                c.db.visibleEvaTetherLinks.iter(),
-                c.db.ownEvaTetherLinks.iter(),
-                c.db.visibleShipMotion.iter(),
-              ),
-              ...(evaBody ? beamForScene(evaShipPose, c.db) : []),
+              ...(evaShipPose
+                ? evaTethersForScene(
+                    evaShipPose,
+                    sharedAdmission?.systemId ?? evaBody?.systemId,
+                    c.db.visibleEvaTetherLinks.iter(),
+                    c.db.ownEvaTetherLinks.iter(),
+                    c.db.visibleShipMotion.iter(),
+                  )
+                : []),
+              ...(evaBody ? beamForScene(c.db) : []),
+              ...tractorBeamsForScene(evaShipPose, c.db, Boolean(evaBody)),
+              ...shipSalvageBeams(salvagePiles),
             ]
           : [],
-      salvagePiles: ready && c && actor?.connected ? pilesInSpace(c.db) : [],
+      salvagePiles,
+      salvageReachM: evaBody
+        ? TRACTOR_BEAM_LIMITS.maxRangeM
+        : seated
+          ? Math.max(0, ...salvageBeams.map(({ rangeM }) => rangeM))
+          : 0,
       evaBodies:
         ready && c && actor?.connected && evaShipPose
           ? evaBodiesForScene(

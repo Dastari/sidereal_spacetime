@@ -24,8 +24,8 @@ Math.random = () => {
   return ((dice ^ (dice >>> 13)) >>> 0) / 0x100000000;
 };
 /** The clock that everybody on a station shares goes with it. */
-const SHARED = Date.UTC(2026, 11, 24, 9);
-Date.now = () => SHARED + clock;
+let shared = Date.UTC(2026, 11, 24, 9);
+Date.now = () => shared + clock;
 window.requestAnimationFrame = (run) => waiting.push(run);
 function tick(ms: number) {
   clock += ms;
@@ -41,6 +41,8 @@ interface Moment {
   reducedMotion?: boolean;
   /** Units left on the shelves, as the server tells them. */
   stock?: { shopId: string; definitionId: string; left: number }[];
+  /** What the player bought last, once the server has said yes. */
+  purchase?: SceneState["shopPurchase"];
   mates?: SceneState["crewmates"];
 }
 /** A camera of the film, on the deck: where it looks, and from where. */
@@ -155,6 +157,7 @@ async function main() {
       constructionSupportElevation: station.decks.get(now.deck)!.elevationM,
       reducedMotion: now.reducedMotion,
       shopStock: now.stock,
+      shopPurchase: now.purchase ?? { shopId: "", count: 0 },
       stationTalk: { busy: now.busy, quiet: now.quiet },
       crewmates: now.mates,
     });
@@ -180,8 +183,20 @@ async function main() {
       {
         zoom = 1,
         deck = 2,
+        people = 1,
+        posts = [],
+        sharedMs,
         ...next
-      }: Moment & { zoom?: number; deck?: number },
+      }: Moment & {
+        zoom?: number;
+        deck?: number;
+        /** So many must be awake. */
+        people?: number;
+        /** And these, of station-posts.ts, must be in their places. */
+        posts?: string[];
+        /** The shared clock when it is calm, for talks that begin by it. */
+        sharedMs?: number;
+      },
       wallMs = 8000,
       calm = 60,
     ) {
@@ -191,16 +206,22 @@ async function main() {
       push();
       tick(0);
       zoomTo(zoom);
-      // Until the first of the people near by is awake, however slow it loads.
-      const awake = () => scene!.getMeshByName("station-person:lit");
+      // Until the people near by are awake, however slow it loads.
+      const awake = () =>
+        scene!.meshes.filter(({ name }) => name === "station-person:lit")
+          .length >= people &&
+        posts.every((id) =>
+          scene!.getTransformNodeByName(`station-post:${id}`),
+        );
       for (
         const from = wall();
-        wall() - from < wallMs || (!awake() && wall() - from < 60_000);
+        wall() - from < wallMs || (!awake() && wall() - from < 150_000);
       ) {
         tick(0);
         await breath();
       }
       dice = 1;
+      if (sharedMs !== undefined) shared = sharedMs - clock - calm * 33;
       for (let i = 0; i < calm; i++) tick(33);
     },
     shot: (next?: Shot) => (shot = next),

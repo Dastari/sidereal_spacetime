@@ -8,7 +8,7 @@ export const FACILITIES = {
   chemical_refinery: [48, 12],
   polymer_plant: [30, 10],
   composite_fabricator: [55, 16],
-  advanced_alloy_forge: [130, 24],
+  advanced_alloy_forge: [130, 6],
   biotech_vat: [35, 32],
   capital_forge: [350, 45],
   drydock: [850, 90],
@@ -27,6 +27,8 @@ export type Product = {
   tier: number;
   model: string;
   source?: string;
+  /** No recipe of today needs it. Only old records and the test factory still name it. */
+  setAside?: true;
   recipe?: {
     id: string;
     facility: Facility;
@@ -34,6 +36,8 @@ export type Product = {
     energyKj: number;
     output: number;
     inputs: Bill;
+    /** Left over beside the output, and lost in a machine with one outlet. */
+    waste?: Bill;
   };
 };
 

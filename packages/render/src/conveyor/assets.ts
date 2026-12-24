@@ -21,7 +21,7 @@ import { applySurfaceFinish } from "../molded-plastic";
 export type AssetUrl = (path: string) => string;
 const PIECES = "conveyor/r002/pieces.glb";
 const STOCK = "conveyor/r002/stock-";
-export const STOCK_FILES = 2;
+export const STOCK_FILES = 3;
 
 /** Faction paint per authored slot. Neutral slots keep their own colour. */
 const PAINT: Record<string, keyof Dye> = {

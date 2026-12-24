@@ -298,7 +298,7 @@ export function createStationThings(
           sort: "fixture",
           floorM: floorOf(station.rooms.get(roomId)!.deck),
           rooms: [roomId],
-          at: [at[0], at[1], 0],
+          at: [at[0], at[1], fixture.raisedM ?? 0],
           turn: angle(wing.angleDeg + fixture.rotationDeg),
           row,
           ...(kind === "tree" && { seatsFromM: TREE_RING * size[0] }),

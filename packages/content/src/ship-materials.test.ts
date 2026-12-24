@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
+import { SHIP_GOODS } from "./factory-goods";
 import { MATERIAL_MARKUP, shipPartPrice } from "./goods-prices";
 import { inventoryDefinition } from "./inventory";
 import { itemModel } from "./item-models";
@@ -41,7 +42,18 @@ it("gets a new revision when what a piece is made of changes", () => {
   ];
   const sum = createHash("sha256").update(JSON.stringify(table)).digest("hex");
   // Changed on purpose? Count the revision up, and write its number and sum here.
-  expect([SHIP_MATERIALS_REVISION, sum.slice(0, 16)]).toEqual([1, "cabf4f3205be8cb6"]);
+  expect([SHIP_MATERIALS_REVISION, sum.slice(0, 16)]).toEqual([
+    2,
+    "70595f1a7e527f63",
+  ]);
+});
+it("builds hull, walls and floors only of goods that have a shelf", () => {
+  const used = new Set(
+    SHIP_PLANS.flatMap((ship) =>
+      Object.keys(shipMaterials(ship, catalog).built),
+    ),
+  );
+  expect([...used].sort()).toEqual([...SHIP_GOODS].sort());
 });
 it("asks more for a material than it takes to make it", () => {
   const goods = manufacturingCatalog();

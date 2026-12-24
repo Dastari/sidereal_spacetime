@@ -2213,6 +2213,109 @@
         "visor": "visor"
       },
       "fixedGlow": true
+    },
+    "item.part_metal_frame": {
+      "files": {
+        "lod0": {
+          "file": "field/part_metal_frame.glb",
+          "sha256": "2bd67cbb83360120ab832d33e6d4045c4923a90f451e954c7b547197be0214eb",
+          "bytes": 157168,
+          "tris": 1648
+        },
+        "lod1": {
+          "file": "field/part_metal_frame.lod1.glb",
+          "sha256": "b945619389be54403eca5228eca383646df1ed804e856525212fd8abac10a62d",
+          "bytes": 22964,
+          "tris": 198
+        }
+      },
+      "palette": {
+        "dark": "#1a1d26",
+        "suit_secondary": "#3b4a63",
+        "metal": "#8fa3bd",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#f0932c",
+        "accent": "#1a1d26"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.part_wire": {
+      "files": {
+        "lod0": {
+          "file": "field/part_wire.glb",
+          "sha256": "733f90a8ae8ea25257c326aca1c7c4b647d693b9ee02eec1f1443037855b8167",
+          "bytes": 224368,
+          "tris": 2104
+        },
+        "lod1": {
+          "file": "field/part_wire.lod1.glb",
+          "sha256": "ac4ae2e4c50ce114dc3e7cb51fcc92b0c31e89696e4069fd94e9433068664b34",
+          "bytes": 21296,
+          "tris": 180
+        }
+      },
+      "palette": {
+        "dark": "#1a1d26",
+        "suit_secondary": "#27324a",
+        "metal": "#8fa3bd",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#e8783a",
+        "accent": "#1a1d26"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.part_hull_paint": {
+      "files": {
+        "lod0": {
+          "file": "field/part_hull_paint.glb",
+          "sha256": "ca01844a86e49b897da48b875c19cee838fc92702d1ffaaed651bcdc5cc37523",
+          "bytes": 145244,
+          "tris": 1686
+        },
+        "lod1": {
+          "file": "field/part_hull_paint.lod1.glb",
+          "sha256": "160bacb34e6248cb11dee7e73a537368f69bf87f4f37a046d2af853107a06a06",
+          "bytes": 30604,
+          "tris": 270
+        }
+      },
+      "palette": {
+        "dark": "#1a1d26",
+        "suit_secondary": "#4a5a75",
+        "metal": "#e4ebf5",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#1f5fd0",
+        "accent": "#1fc4f0"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor",
+        "metal": "plastic"
+      },
+      "fixedGlow": true
     }
   }
 }
