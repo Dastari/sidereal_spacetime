@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { prefabById } from "@sidereal/content/prefabs";
+import { prefabOrigin } from "@sidereal/content/ship-prefab";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabSeatPresentation } from "./seat-presentation";
 
@@ -20,5 +21,21 @@ describe("prefabSeatPresentation", () => {
       expect(prefabSeatPresentation(ship, 0, 0)).toEqual(first);
     }
     expect(performance.now() - start).toBeLessThan(50);
+  });
+
+  it("sits the pilot on the chair in front of the console", () => {
+    const withChair = prefabById("fed.s.wren-plan")!;
+    const plan: typeof withChair = {
+      ...withChair,
+      fixtures: withChair.fixtures!.filter((f) => f.id !== "chair"),
+    };
+    const catalog = defaultPrefabComponentCatalog();
+    const [x, y] = plan.mounts.find((m) => m.id === "helm")!.at;
+    const [ox, oy] = prefabOrigin(plan);
+    const at = (doc: typeof plan, px: number) =>
+      prefabSeatPresentation({ doc, catalog }, -(y + 0.5 - oy), px - ox);
+    expect(at(plan, x + 0.5)).toBeDefined();
+    expect(at(withChair, x + 0.5)).toBeUndefined();
+    expect(at(withChair, x - 0.5)).toMatchObject({ facing: 0, lean: 0 });
   });
 });

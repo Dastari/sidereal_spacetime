@@ -9,6 +9,7 @@ import {
 import type { InventoryState } from "@sidereal/canvas-ui";
 import { inventoryView } from "./inventory";
 import { createOperationId } from "./operation-id";
+import { openPiles } from "./salvage";
 
 type Move = {
   itemId: string;
@@ -26,6 +27,8 @@ export interface CargoRead {
   containers: (Revision & { parentItemId: string })[];
   items: Revision[];
   carried: (Revision & { kind: string })[];
+  /** Piles in space, by the container they hold their things in. */
+  salvage?: ReadonlyMap<string, string>;
 }
 /** Only translate known scoped inventory rejections. Never retry a stale
  * move automatically or discard how many transfers already succeeded. */
@@ -59,11 +62,28 @@ export function cargoFailure(error: unknown) {
 }
 
 export function readCargo(c: DbConnection): CargoRead {
+  const inventory = inventoryView(c, true),
+    piles = openPiles(c.db),
+    salvage = new Map(piles.map((pile) => [pile.containerId, pile.id]));
   return {
-    inventory: inventoryView(c, true),
+    inventory,
+    salvage,
     pocketsId: [...c.db.ownInventoryState.iter()][0]?.pocketsId ?? "",
-    containers: [...c.db.ownReachableCargoContainers.iter()],
-    items: [...c.db.ownReachableCargoItems.iter()],
+    containers: [
+      ...c.db.ownReachableCargoContainers.iter(),
+      ...piles.map(({ containerId, revision }) => ({
+        id: containerId,
+        parentItemId: "",
+        revision,
+      })),
+    ],
+    items: [
+      ...c.db.ownReachableCargoItems.iter(),
+      // A pile counts its changes as a whole.
+      ...inventory.items
+        .filter((item) => salvage.has(item.containerId))
+        .map(({ id }) => ({ id, revision: 0n })),
+    ],
     carried: [...c.db.ownCarriedInventoryRevisions.iter()],
   };
 }
@@ -76,6 +96,8 @@ export function planCargoEquip(s: CargoRead, itemId: string) {
   const source = s.containers.find((c) => c.id === projected?.containerId);
   if (!source || !projected || projected.equipmentSlot || !s.pocketsId)
     throw Error("Storage changed. Reopen the locker to equip this item.");
+  if (s.salvage?.has(source.id))
+    throw Error("Take it out first, then put it on.");
   return {
     itemId,
     expectedItemRevision: item.revision,
@@ -247,7 +269,11 @@ export async function moveScopedCargo(
     throw Error(
       "Item left the selected container. Reopen storage and try again.",
     );
+  if (before.salvage?.has(destinationId))
+    throw Error("Things can only be taken out of here.");
   const plan = planCargoMove(before, itemId, destinationId, exact);
+  const pileId = before.salvage?.get(plan.sourceContainerId);
+  if (pileId) return takeSalvage(c, pileId, plan);
   const stowing = before.containers.some(
     (row) => row.id === plan.destinationContainerId,
   );
@@ -281,6 +307,33 @@ export async function moveScopedCargo(
   throw Error(
     "Transfer accepted; waiting for refreshed inventory. Reopen storage before continuing.",
   );
+}
+/** The server looks for the place in the pack. Its own step for each thing: the
+ * next one needs the revision that this one leaves behind. */
+async function takeSalvage(
+  c: DbConnection,
+  salvageId: string,
+  plan: ReturnType<typeof planCargoMove>,
+) {
+  await c.reducers.lootSalvageItem({
+    salvageId,
+    itemId: plan.itemId,
+    targetContainerId: plan.destinationContainerId,
+    expectedRevision: plan.expectedSourceRevision,
+    operationId: createOperationId(),
+  });
+  const until = Date.now() + 5000;
+  while (Date.now() < until) {
+    const state = readCargo(c);
+    if (
+      !state.items.some(({ id }) => id === plan.itemId) &&
+      state.inventory.items.some(({ id }) => id === plan.itemId)
+    )
+      return;
+    if (!c.isActive) break;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  throw Error("Taken. The inventory has not caught up yet.");
 }
 /** Move everything that fits and leave the rest, as the server does for other
  * storage. A refusal or a change by someone else still ends the batch. */

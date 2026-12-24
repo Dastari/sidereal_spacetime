@@ -22,6 +22,7 @@ import {
   CLOSED_PASSAGES,
   hostedStation,
   readStationDeckId,
+  type CompiledStation,
   type StationOpening,
   type StationPassages,
 } from "@sidereal/sim/station-structure";
@@ -74,10 +75,14 @@ const COVERED = 0x10000000;
 /** Time in a frame for rooms out of view: this share of a frame, but at least
  * and at most so many milliseconds. */
 const TEND = { share: 0.2, from: 3, to: 40 };
+/** The same for the rooms of an overview, which come into view as they are built. */
+const OVERVIEW_SLICE_MS = 12;
 /** A room that is far away stays this much longer, seconds. */
 const LINGER_S = 10;
 /** The rooms ahead are looked up again after a walk this long, metres. */
 const LOOK_AGAIN_M = 2;
+/** From this far behind everything, all walls that face the camera are in the way. */
+const FAR_BEHIND_M = 10_000;
 /** Somebody else this near a door may open it, metres. */
 const OTHERS_M = 8;
 
@@ -107,6 +112,9 @@ export interface StationViewFrame {
   sliceMs?: number;
   /** The rooms to show, when somebody else knows better: on a stair, in a lift. */
   rooms?: ReadonlySet<string>;
+  /** Nobody stands here: `rooms` appear one after the other, and every wall that
+   * faces the camera is cut low. */
+  overview?: boolean;
   /** Rooms come and go at once: a picture of another place fades on top. */
   sudden?: boolean;
 }
@@ -136,6 +144,9 @@ export function createStationView(
     paintSets?: readonly StationKitPaint[];
     /** Live doors and links; until the ways lane brings them, people open doors. */
     passages?: (people: readonly StationPerson[]) => StationPassages;
+    /** False while parts of a room are still on their way; asks for them. The
+     * room is built and shown when they are there. */
+    ready?: (station: CompiledStation, roomId: string) => boolean;
     /** Production lines on a deck, which stop shots; the same list while nothing changes. */
     standing?: (deck: number) => readonly BeamObject[] | undefined;
     /** Ships at the berths: open hatches, collars, hulls in the bays. The same object while nothing changes. */
@@ -280,6 +291,8 @@ export function createStationView(
     startedNode?.dispose();
     started = startedNode = undefined;
   }
+  const canBuild = (id: string) =>
+    tried.has(id) || (options.ready?.(station, id) ?? true);
   function room(id: string) {
     if (!tried.has(id)) buildUntil(id, Infinity);
     return rooms.get(id);
@@ -494,7 +507,7 @@ export function createStationView(
           ...[...ahead]
             .filter(([, walk]) => walk < STATION_AHEAD_M)
             .map(([id]) => id),
-        ].find((id) => !tried.has(id));
+        ].find((id) => !tried.has(id) && canBuild(id));
       if (next === undefined) break;
       wanted.set(next, clock);
       if (!buildUntil(next, until)) return;
@@ -507,7 +520,8 @@ export function createStationView(
   return {
     input,
     station,
-    /** False while the first look at the station is still being built. */
+    /** False while the first look at the station is still being built, or a room in
+     * view waits for its parts. */
     settled: () => settled,
     rooms: facade,
     /** What is open now, as of the last frame. */
@@ -646,33 +660,47 @@ export function createStationView(
         else if (given !== undefined) see.delete(id);
       }
       const first = frame.dt === Infinity,
-        until = performance.now() + (frame.sliceMs ?? Infinity);
+        until =
+          performance.now() +
+          (first ? (frame.sliceMs ?? Infinity) : OVERVIEW_SLICE_MS),
+        cutFrom: StationPoint = frame.overview
+          ? [
+              frame.player[0] - frame.toCamera[0] * FAR_BEHIND_M,
+              frame.player[1] - frame.toCamera[1] * FAR_BEHIND_M,
+            ]
+          : frame.player;
       const eyes = doorstepOf(frame);
       inView = frame.rooms?.size
         ? frame.rooms
         : shownStationRooms(station, frame.deck, ...eyes, see, inView);
       let next = inView;
       const own = station.roomAt(frame.deck, ...eyes)?.id;
-      settled = true;
-      if (first) {
+      // All are asked, so that everything they need comes in together.
+      const late = new Set([...inView].filter((id) => !canBuild(id)));
+      settled = !late.size;
+      if (late.size) next = new Set([...inView].filter((id) => !late.has(id)));
+      if (first || frame.overview) {
+        let left = !!late.size;
         // The room of the player first, the others as time allows.
         const missing = [...inView]
-          .filter((id) => !tried.has(id))
+          .filter((id) => !tried.has(id) && !late.has(id))
           .sort((a, b) => Number(b === own) - Number(a === own));
         for (const [i, id] of missing.entries()) {
           if (i && performance.now() > until) {
-            settled = false;
+            left = true;
             break;
           }
           room(id);
-          loadProgress.advance(
-            "place",
-            [...inView].filter((id) => tried.has(id)).length /
-              (inView.size + 1),
-            station.rooms.get(id)?.name,
-          );
+          if (first)
+            loadProgress.advance(
+              "place",
+              [...inView].filter((id) => tried.has(id)).length /
+                (inView.size + 1),
+              station.rooms.get(id)?.name,
+            );
         }
-        if (!settled) next = new Set([...inView].filter((id) => tried.has(id)));
+        if (first && left) settled = false;
+        if (left) next = new Set([...inView].filter((id) => tried.has(id)));
       }
       const fading =
         !!next.size &&
@@ -707,7 +735,7 @@ export function createStationView(
           most--;
         }
         view?.sides.forEach(({ side, full, low }, i) => {
-          const isLow = stationWallIsLow(side, frame.player, frame.toCamera);
+          const isLow = stationWallIsLow(side, cutFrom, frame.toCamera);
           if (state[i] === isLow) return;
           state[i] = isLow;
           changed = true;
@@ -728,7 +756,7 @@ export function createStationView(
                 at: opening.a,
                 normal: normalOf(opening),
               },
-              frame.player,
+              cutFrom,
               frame.toCamera,
             ),
           drawn = `${isSeen && door.open < 0.98}:${isLow}:${door.open.toFixed(3)}`;

@@ -1,10 +1,6 @@
 /** Isolated ship planning scene. Never changes the live flight scene or ship state. */
-import {
-  fleetMaterialChannel,
-  fleetModel,
-  fleetBytes,
-  fleetUrl,
-} from "./prefab-ship/fleet-components";
+import { fleetMaterialChannel } from "./prefab-ship/fleet-components";
+import { shownPart } from "./prefab-ship/part-looks";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
@@ -421,14 +417,7 @@ function buildView(
         4,
         async (defId): Promise<PrefetchedComponent> => {
           try {
-            const current = fleetModel(defId);
-            if (!current) throw Error("Missing fleet model: " + defId);
-            return {
-              ok: true,
-              url: fleetUrl(current.sha256),
-              data: await fleetBytes(current.sha256, current.bytes),
-              sha256: current.sha256,
-            };
+            return { ok: true, ...(await shownPart(defId)) };
           } catch (error) {
             return { ok: false, error };
           }

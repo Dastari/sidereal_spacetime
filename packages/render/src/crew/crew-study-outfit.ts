@@ -47,13 +47,7 @@ import {
 } from "@sidereal/content/crew-wardrobe";
 
 /** These packs rise behind the head, where a hanging tail has no way out. */
-const HIGH_PACKS = new Set([
-  "armor.back.t3",
-  "back.eva_jetpack",
-  "back.engineer",
-  "back.salvage",
-  "back.security",
-]);
+const HIGH_PACKS = new Set(["back.eva_jetpack"]);
 const highPack = (id: string) =>
   HIGH_PACKS.has(id) || !!ARSENAL_PARTS[id]?.highPack;
 // The sculpted styles have no trimmed cut. Their voxel twin supplies it.

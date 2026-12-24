@@ -11,6 +11,7 @@ import {
   edge,
   face,
   fixture,
+  commandPost,
   furnished,
   lockLogic,
   module,
@@ -158,6 +159,7 @@ export const KESTREL_PLAN: ShipPrefabDocumentV1 = prefab({
     armed("pd", "turret", "MD", [18, -1], "fore", "point-defense.sm"),
   ],
   fixtures: [
+    ...commandPost([33.5, -0.5]),
     fixture("crate-1", crate, [6.25, -5.7], "fore"),
     fixture("crate-2", crate, [6.3, -4.7], "fore"),
     fixture("crate-3", crate, [10.8, -2.6], "port"),
@@ -180,9 +182,10 @@ export const KESTREL_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("kitchen-5", kitchen, [17.1, 5.05], "starboard"),
     fixture("cabinet-3", locker, [19.3, 3.75], "aft"),
     fixture("cabinet-4", locker, [19.3, 4.5], "aft"),
-    fixture("bed-1", bed, [20.4, 4], "port"),
+    fixture("bed-1", bed, [20.4, 4], "starboard"),
     fixture("desk-1", bench, [25.2, 1.2], "port"),
     fixture("maps-1", table, [28.15, -0.5], "port"),
+    fixture("chair", "shipyard.equipment.pilot-seat", [32.5, -0.5], "fore"),
   ],
   wakeBeside: "bunk-a",
   logic: lockLogic({
@@ -191,6 +194,8 @@ export const KESTREL_PLAN: ShipPrefabDocumentV1 = prefab({
       outer: "lock-outer",
       normal: "starboard",
       hullButton: [16.5, -6],
+      // On the front wall: the suit lockers stand beside the hull wall.
+      lockButton: [20, -4.5, "aft"],
       hallButton: [16.5, -1],
       hallNormal: "port",
     },

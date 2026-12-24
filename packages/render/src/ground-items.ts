@@ -30,7 +30,7 @@ export function groundItemMeshUrl(d: InventoryDefinition): string {
   if (url) return url;
   return "/assets/equipment/" + d.assetId + ".glb";
 }
-async function loadGroundItem(
+export async function loadGroundItem(
   scene: Scene,
   d: InventoryDefinition,
   own?: CrewAppearance,

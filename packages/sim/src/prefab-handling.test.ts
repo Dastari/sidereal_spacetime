@@ -60,7 +60,7 @@ describe("prefab handling envelope (catalog revision 4, proposed)", () => {
     });
 
   it("Wren, the starter, meets the envelope with margin", () => {
-    const h = handling.get("fed.s.wren")!;
+    const h = handling.get("fed.s.wren-plan")!;
     expect(h.envelope.forward).toBeGreaterThanOrEqual(6);
     expect(h.envelope.reverse).toBeGreaterThanOrEqual(4);
     expect(h.zeroToCruiseS).toBeLessThanOrEqual(4.5);
@@ -112,6 +112,22 @@ it("Bastion hauls its full dry mass and has counter-thrust on both yaw axes", ()
 it.each([
   ["au.s.lumen-plan", "au.s.lumen"],
   ["fed.s.petrel-plan", "fed.s.petrel-fleet"],
+  ["fed.s.wren-plan", "fed.s.wren"],
+  ["cw.s.patrol-plan", "cw.s.patrol"],
+  ["rj.s.jackal-plan", "rj.s.jackal"],
+  ["fed.m.wayfarer-plan", "fed.m.wayfarer"],
+  ["rj.m.marauder-plan", "rj.m.marauder"],
+  ["fed.m.crest-plan", "fed.m.crest"],
+  ["cw.m.cutter-plan", "cw.m.cutter"],
+  ["fed.m.heron-plan", "fed.m.heron-fleet"],
+  ["au.m.crescent-plan", "au.m.crescent"],
+  ["ind.m.mule-plan", "ind.m.mule"],
+  ["cry.m.shard-plan", "cry.m.shard"],
+  ["fed.l.kestrel-plan", "fed.l.kestrel-fleet"],
+  ["fed.l.albatross-plan", "fed.l.albatross-fleet"],
+  ["fed.l.bastion-plan", "fed.l.bastion"],
+  ["rj.l.maw-plan", "rj.l.maw"],
+  ["au.l.cathedral-plan", "au.l.cathedral"],
 ])("%s speeds up, stops and turns like %s", (planId, todayId) => {
   const [plan, today] = [planId, todayId].map((id) => {
     const ship = prefabById(id)!;

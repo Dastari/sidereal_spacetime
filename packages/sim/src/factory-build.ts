@@ -5,7 +5,13 @@ import {
   machineBuildPrice,
   OWNER_BUILD_PRICES,
 } from "@sidereal/content/build-prices";
-import { HEADINGS, STORE, type Heading } from "@sidereal/content/conveyor";
+import {
+  HEADINGS,
+  STORE,
+  WALK_CLEAR_M,
+  type Heading,
+  type PieceKind,
+} from "@sidereal/content/conveyor";
 import type { Bill, Facility } from "@sidereal/content/industry-core";
 import { machineLayout, type MachineSize } from "@sidereal/content/factory";
 import {
@@ -27,8 +33,12 @@ import {
   machinePorts,
   pieceCells,
   planRun,
+  snapPiece,
+  snapRamp,
   storeCells,
   storePorts,
+  undersideM,
+  type ConveyorPiece,
   type FactoryLayout,
   type FloorPort,
   type MachineSpot,
@@ -45,46 +55,100 @@ import { SCOPED_INVENTORY_LIMITS } from "./scoped-inventory";
 
 // ------------------------------------------------------------ pieces and prices
 
-export const BUILD_KINDS = ["belt", "crate", "smelter"] as const;
+export const BUILD_KINDS = [
+  "belt",
+  "ramp",
+  "splitter",
+  "merger",
+  "crate",
+  "smelter",
+] as const;
 export type BuildKind = (typeof BUILD_KINDS)[number];
 /** What a piece costs. The line remembers what was paid, so a price can change
  * without anybody losing or winning by it. */
 export const BUILD_PRICES: Readonly<Record<BuildKind, Bill>> = {
   belt: OWNER_BUILD_PRICES.belt,
+  ramp: OWNER_BUILD_PRICES.ramp,
+  splitter: OWNER_BUILD_PRICES.junction,
+  merger: OWNER_BUILD_PRICES.junction,
   crate: OWNER_BUILD_PRICES.crate,
   smelter: machineBuildPrice("smelter", "sm"),
 };
-type MachineKind = Exclude<BuildKind, "belt" | "crate">;
+type MachineKind = "smelter";
+/** Single pieces of a line that join the belts around them. */
+type JointKind = "ramp" | "splitter" | "merger";
+const isJoint = (kind: unknown): kind is JointKind =>
+  kind === "ramp" || kind === "splitter" || kind === "merger";
+/** What a piece on the floor counts as. Players build no sorters and buffers. */
+const PIECE_AS: Readonly<Record<PieceKind, BuildKind>> = {
+  straight: "belt",
+  "corner-left": "belt",
+  "corner-right": "belt",
+  buffer: "belt",
+  "ramp-up": "ramp",
+  "ramp-down": "ramp",
+  "lift-up": "ramp",
+  "lift-down": "ramp",
+  splitter: "splitter",
+  sorter: "splitter",
+  merger: "merger",
+};
 /** `target`: what it is set to make until somebody gives it an order. */
 export const BUILD_MACHINES: Readonly<
   Record<MachineKind, { facility: Facility; size: MachineSize; target: string }>
 > = { smelter: { facility: "smelter", size: "sm", target: "iron-ingot" } };
 /** For all lines of one ship together. */
 export const BUILD_LIMITS = { machines: 4, belts: 60 } as const;
+/** Belts stand on the deck and on this many levels in all under its ceiling. */
+export const BUILD_LEVELS = 3;
+const DECK_CEILING_M = 2.8125;
 /** Changes in one request. */
 export const MAX_BUILD_EDITS = 64;
 
+/** A cell, and its level when that is not the deck. */
+export type BeltEnd = readonly [x: number, y: number, level?: number];
 /** One thing a person does in the build view, in cells and metres of the line. */
 export type BuildEdit =
-  | { do: "belt"; from: StationPoint; to: StationPoint }
+  /** Straight belts and corners. Ramps, bridges, splitters and mergers come where
+   * the way needs them. */
+  | { do: "belt"; from: BeltEnd; to: BeltEnd }
+  /** It joins the belts around it, and takes the place of a plain belt. */
+  | { do: JointKind; x: number; y: number; level: number; turns: Heading }
   | { do: "crate" | MachineKind; x: number; y: number; turns: Heading }
-  /** Whatever stands on this cell, the highest first. */
-  | { do: "take"; x: number; y: number };
+  /** What stands on this cell: the belt of this level, or else the highest. */
+  | { do: "take"; x: number; y: number; level?: number };
 
 const whole = (n: unknown, step = 1): n is number =>
   typeof n === "number" && Number.isInteger(n / step) && Math.abs(n) <= 256;
-const point = (p: unknown): p is StationPoint =>
-  Array.isArray(p) && p.length === 2 && p.every((n) => whole(n));
+const onLevel = (n: unknown): n is number =>
+  whole(n) && n >= 0 && n < BUILD_LEVELS;
+const end = (p: unknown): p is BeltEnd =>
+  Array.isArray(p) &&
+  (p.length === 2 || (p.length === 3 && onLevel(p[2]))) &&
+  p.every((n) => whole(n));
 /** Read a request. Throws on anything the build view cannot send. */
 export function readBuildEdits(json: string): BuildEdit[] {
   const edits: unknown = json.length <= 8192 ? JSON.parse(json) : undefined;
   if (!Array.isArray(edits) || !edits.length || edits.length > MAX_BUILD_EDITS)
     throw Error("Choose between 1 and " + MAX_BUILD_EDITS + " pieces");
   return edits.map((edit): BuildEdit => {
-    const { do: what, from, to, x, y, turns } = edit ?? {};
-    if (what === "belt" && point(from) && point(to))
-      return { do: what, from, to };
-    if (what === "take" && whole(x) && whole(y)) return { do: what, x, y };
+    const { do: what, from, to, x, y, level, turns } = edit ?? {};
+    if (what === "belt" && end(from) && end(to)) return { do: what, from, to };
+    if (
+      what === "take" &&
+      whole(x) &&
+      whole(y) &&
+      (level === undefined || onLevel(level))
+    )
+      return { do: what, x, y, level };
+    if (
+      isJoint(what) &&
+      whole(x) &&
+      whole(y) &&
+      onLevel(level) &&
+      [0, 1, 2, 3].includes(turns)
+    )
+      return { do: what, x, y, level, turns };
     if (
       (what === "crate" || Object.hasOwn(BUILD_MACHINES, what)) &&
       whole(x, 0.5) &&
@@ -182,7 +246,14 @@ export function roomLayout(
     x1: Math.floor(room.x1 - at[0] + 1e-6),
     y1: Math.floor(room.y1 - at[1] + 1e-6),
   };
-  return { at, layout: { ...(line?.layout ?? emptyLayout(0, 0)), bounds } };
+  return {
+    at,
+    layout: {
+      ...(line?.layout ?? emptyLayout(0, 0)),
+      bounds,
+      ceilingM: DECK_CEILING_M,
+    },
+  };
 }
 
 // ---------------------------------------------------------------- one building
@@ -198,8 +269,13 @@ const ACCESS_M = 0.7;
 export type BuildSite = ReturnType<typeof createBuildSite>;
 export type BuildDraft = {
   layout: FactoryLayout;
+  /** New pieces, and those that became something else in their place. */
   added: { id: string; kind: BuildKind }[];
   removed: string[];
+  /** Pieces that stay but look or turn another way. */
+  changed: string[];
+  /** Whose price comes back: what is removed, and what became something else. */
+  back: string[];
   /** For everything that is new. */
   cost: Bill;
   /** Where a person stands to open each crate, in metres of the ship. */
@@ -212,7 +288,9 @@ const kindOf = (layout: FactoryLayout, id: string): BuildKind =>
     ? "crate"
     : layout.machines.some((m) => m.id === id)
       ? "smelter"
-      : "belt";
+      : PIECE_AS[layout.pieces.find((p) => p.id === id)?.kind ?? "straight"];
+/** People walk under it. */
+const isHigh = (level: number) => undersideM(level) >= WALK_CLEAR_M;
 const idsOf = ({ pieces, machines, stores }: FactoryLayout) =>
   [...pieces, ...machines, ...stores].map(({ id }) => id);
 export const addBills = (bills: Iterable<Bill>): Bill => {
@@ -283,32 +361,72 @@ export function createBuildSite(input: {
     x1: x1 + at[0],
     y1: y1 + at[1],
   });
-  /** Why nothing may stand on this floor. */
-  function floorProblem(box: Box): string | undefined {
+  const byDoor = (box: Box) => room.doors.some((door) => overlap(door, box));
+  /** Why people need this floor. A high belt may pass above it. */
+  function walkProblem(box: Box): string | undefined {
     if (people.some(([x, y]) => gapTo(box, x, y) < BODY_M))
       return "Someone stands there.";
-    if (room.doors.some((door) => overlap(door, box)))
-      return "Keep the floor in front of the door free.";
-    return clear(box) ? undefined : "Something stands there already.";
+    return byDoor(box)
+      ? "Keep the floor in front of the door free."
+      : undefined;
   }
+  /** Why nothing may stand on this floor. */
+  const floorProblem = (box: Box) =>
+    walkProblem(box) ??
+    (clear(box) ? undefined : "Something stands there already.");
   const { bounds } = start;
+  const cellKey = ({ x, y }: { x: number; y: number }) => x + "," + y;
+  const cells = start.pieces.flatMap(pieceCells);
+  /** Floor under this line, which counts as free for what stands there now. */
   const own = new Set(
+    [...start.stores.flatMap(storeCells), ...cells].map(cellKey),
+  );
+  const ownLow = new Set(
     [
       ...start.stores.flatMap(storeCells),
-      ...start.pieces.flatMap(pieceCells),
-    ].map(({ x, y }) => x + "," + y),
+      ...cells.filter(({ level }) => !isHigh(level)),
+    ].map(cellKey),
   );
   const taken: { x: number; y: number }[] = [];
-  const why = new Map<string, string>();
+  /** In front of doors: kept with the line, so no support ever stands there. */
+  const doorways: { x: number; y: number }[] = [];
+  const crowd: { x: number; y: number }[] = [];
+  /** Cells that are not free, and why: for belts near the deck, and for all. */
+  const why = new Map<string, { low: string; high?: string }>();
   for (let x = bounds.x0; x < bounds.x1; x++)
     for (let y = bounds.y0; y < bounds.y1; y++) {
-      const reason = own.has(x + "," + y)
-        ? undefined
-        : floorProblem(toShip({ x0: x, y0: y, x1: x + 1, y1: y + 1 }));
-      if (!reason) continue;
-      taken.push({ x, y });
-      why.set(x + "," + y, reason);
+      const cell = { x, y };
+      const id = cellKey(cell);
+      if (ownLow.has(id)) continue;
+      const box = toShip({ x0: x, y0: y, x1: x + 1, y1: y + 1 });
+      const high = clear(box) ? undefined : "Something stands there already.";
+      const low = walkProblem(box) ?? high;
+      if (!low) continue;
+      why.set(id, { low, high });
+      if (byDoor(box)) doorways.push(cell);
+      if (own.has(id)) continue;
+      if (high) taken.push(cell);
+      else if (!byDoor(box)) crowd.push(cell);
     }
+  /** Why a piece cannot stand on these cells. */
+  function cellProblem(
+    all: readonly { x: number; y: number; level: number }[],
+  ) {
+    for (const cell of all) {
+      if (
+        cell.x < bounds.x0 ||
+        cell.y < bounds.y0 ||
+        cell.x >= bounds.x1 ||
+        cell.y >= bounds.y1
+      )
+        return "That is outside this room.";
+      const reason = why.get(cellKey(cell))?.[
+        isHigh(cell.level) ? "high" : "low"
+      ];
+      if (reason) return reason;
+    }
+    return undefined;
+  }
 
   // ------------------------------------------------------------ ways on foot
   const columns = Math.max(0, Math.round((room.x1 - room.x0) / GRID_M) + 1);
@@ -354,7 +472,11 @@ export function createBuildSite(input: {
   /** The result of some changes, one after another. It stops at the first that
    * cannot be. */
   function draft(edits: readonly BuildEdit[]): BuildDraft {
-    let layout: FactoryLayout = { ...start, taken };
+    let layout: FactoryLayout = {
+      ...start,
+      taken,
+      walkways: [...doorways, ...crowd],
+    };
     // Above every number in use, so that nothing old is taken for something new.
     let next =
       1 +
@@ -373,17 +495,29 @@ export function createBuildSite(input: {
       layout = result;
     }
     const { taken: _, ...rest } = layout;
-    layout = rest;
+    layout = { ...rest, walkways: doorways };
     const old = new Set(idsOf(start));
     const now = new Set(idsOf(layout));
     const added = [...now]
-      .filter((id) => !old.has(id))
-      .map((id) => ({ id, kind: kindOf(layout, id) }));
+      .map((id) => ({ id, kind: kindOf(layout, id) }))
+      .filter(({ id, kind }) => !old.has(id) || kindOf(start, id) !== kind);
+    const removed = [...old].filter((id) => !now.has(id));
+    const before = new Map(start.pieces.map((p) => [p.id, p]));
     const access = new Map<string, StationPoint>();
     const out: BuildDraft = {
       layout,
       added,
-      removed: [...old].filter((id) => !now.has(id)),
+      removed,
+      changed: layout.pieces
+        .filter((p) => {
+          const was = before.get(p.id);
+          return was && (was.kind !== p.kind || was.turns !== p.turns);
+        })
+        .map(({ id }) => id),
+      back: [
+        ...removed,
+        ...added.flatMap(({ id }) => (old.has(id) ? [id] : [])),
+      ],
       cost: addBills(added.map(({ kind }) => BUILD_PRICES[kind])),
       access,
     };
@@ -396,11 +530,14 @@ export function createBuildSite(input: {
     if (wrong) return wrong.message;
     const machines = layout.machines.length + (elsewhere?.machines ?? 0);
     const belts = layout.pieces.length + (elsewhere?.belts ?? 0);
-    const more = (kind: BuildKind) =>
-      added.some((piece) => piece.kind === kind);
-    if (more("smelter") && machines > BUILD_LIMITS.machines)
+    const fixed = ({ kind }: { kind: BuildKind }) =>
+      kind === "smelter" || kind === "crate";
+    if (
+      added.some(({ kind }) => kind === "smelter") &&
+      machines > BUILD_LIMITS.machines
+    )
       return `A ship may have ${BUILD_LIMITS.machines} machines.`;
-    if (more("belt") && belts > BUILD_LIMITS.belts)
+    if (!added.every(fixed) && belts > BUILD_LIMITS.belts)
       return `A ship may have ${BUILD_LIMITS.belts} belts.`;
     const spots = walk(lineBoxes(layout).map(toShip));
     if (room.doors.some((d) => mustReach.includes(d) && !reaches(spots, d)))
@@ -442,7 +579,7 @@ export function createBuildSite(input: {
     newId: () => string,
   ): FactoryLayout | string {
     if (edit.do === "take") {
-      const id = pieceAt(layout, edit.x, edit.y);
+      const id = pieceAt(layout, edit.x, edit.y, edit.level);
       if (!id) return "Nothing of this line stands here.";
       const others = ({ id: other }: { id: string }) => other !== id;
       return {
@@ -454,28 +591,45 @@ export function createBuildSite(input: {
       };
     }
     if (edit.do === "belt") {
-      const [from, to] = [edit.from, edit.to].map(([x, y]) => ({
+      const [from, to] = [edit.from, edit.to].map(([x, y, level = 0]) => ({
         x,
         y,
-        level: 0,
+        level,
       }));
-      for (const { x, y } of [from!, to!]) {
-        if (x < bounds.x0 || y < bounds.y0 || x >= bounds.x1 || y >= bounds.y1)
-          return "That is outside this room.";
-        const reason = why.get(x + "," + y);
-        if (reason) return reason;
-      }
-      const run = planRun(layout, from!, to!, newId, { flat: true });
+      const reason = cellProblem([from!, to!]);
+      if (reason) return reason;
+      // On one level it stays there while any way is free.
+      let run =
+        from!.level === to!.level
+          ? planRun(layout, from!, to!, newId, { flat: true })
+          : undefined;
+      if (!run || run.problems.length) run = planRun(layout, from!, to!, newId);
       return run.problems.length
         ? run.problems[0]!.message
-        : applyRun(layout, run.pieces);
+        : lay(layout, run.pieces);
+    }
+    if ("level" in edit) {
+      const { x, y, level, turns } = edit;
+      const index = new FloorIndex(layout);
+      const old = index.piece(x, y, level);
+      // Only a plain belt can become another piece in its place.
+      const plain =
+        edit.do !== "ramp" && old && PIECE_AS[old.kind] === "belt" && old.id;
+      const id = plain || newId();
+      const { piece, problems } =
+        edit.do === "ramp"
+          ? snapRamp(index, { x, y, level }, id, turns)
+          : snapPiece(index, edit.do, { x, y, level }, id, turns);
+      const reason = cellProblem([{ x, y, level }]);
+      return reason ?? problems[0]?.message ?? lay(layout, [piece]);
     }
     const spot = { id: newId(), x: edit.x, y: edit.y, turns: edit.turns };
     const fixture =
       edit.do === "crate"
         ? { store: spot }
         : { machine: { ...spot, ...machineOf(edit.do) } };
-    const [wrong] = checkFixture(layout, fixture);
+    // People and doors are looked at below, by the real size of the thing.
+    const [wrong] = checkFixture({ ...layout, walkways: [] }, fixture);
     if (wrong)
       return wrong.code === "bounds"
         ? "That is outside this room."
@@ -491,6 +645,15 @@ export function createBuildSite(input: {
     return fixture.machine
       ? { ...layout, machines: [...layout.machines, fixture.machine] }
       : { ...layout, stores: [...layout.stores, fixture.store!] };
+  }
+  /** Pieces in their places, or why one of them cannot stand there. */
+  function lay(
+    layout: FactoryLayout,
+    pieces: readonly ConveyorPiece[],
+  ): FactoryLayout | string {
+    const known = new Set(layout.pieces.map(({ id }) => id));
+    const fresh = pieces.filter(({ id }) => !known.has(id));
+    return cellProblem(fresh.flatMap(pieceCells)) ?? applyRun(layout, pieces);
   }
   return { room, at, layout: start, taken, draft };
 }
@@ -515,14 +678,22 @@ const machineBox = (m: MachineSpot) => {
 const storeBox = (s: StoreSpot) =>
   boxOf(s.x, s.y, STORE.widthM, STORE.depthM, s.turns);
 
-/** The piece of a line on this cell, the highest first. */
-export function pieceAt(layout: FactoryLayout, x: number, y: number) {
+/** The piece of a line on this cell: the belt of this level, or else the highest. */
+export function pieceAt(
+  layout: FactoryLayout,
+  x: number,
+  y: number,
+  level?: number,
+) {
   const here = (cells: { x: number; y: number }[]) =>
     cells.some((c) => c.x === x && c.y === y);
   const belts = layout.pieces.filter((p) => here(pieceCells(p)));
   belts.sort((a, b) => b.level - a.level);
+  const exact = belts.find((p) =>
+    pieceCells(p).some((c) => c.x === x && c.y === y && c.level === level),
+  );
   return (
-    belts[0]?.id ??
+    (exact ?? belts[0])?.id ??
     layout.machines.find((m) => here(machineCells(m)))?.id ??
     layout.stores.find((s) => here(storeCells(s)))?.id
   );
@@ -530,7 +701,7 @@ export function pieceAt(layout: FactoryLayout, x: number, y: number) {
 /** The place on the grid of a new crate or machine whose middle is nearest to a
  * point, in metres of the line. */
 export function snapFixture(
-  kind: Exclude<BuildKind, "belt">,
+  kind: "crate" | MachineKind,
   turns: Heading,
   [x, y]: StationPoint,
 ): StationPoint {

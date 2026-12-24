@@ -168,6 +168,39 @@ const GOODS: Record<string, Goods> = {
       accent: "#6fae72",
     },
   },
+  glass: {
+    satin: true,
+    scale: 1.35,
+    pieces: [{ at: [0, 0, 0], turn: 4 }],
+    near: 0.6,
+    far: 0.25,
+    slots: {
+      "Annealed glass": "metal",
+      "Polished green edge": "accent",
+      "Cork separator": "dark",
+    },
+    colours: { dark: "#6b4526", metal: "#79c6d8", accent: "#1c7f8a" },
+  },
+  "polymer-resin": {
+    scale: 0.72,
+    pieces: [{ at: [0, 0, 0], turn: 0 }],
+    near: 0.7,
+    far: 0.25,
+    slots: {
+      Brass: "primary",
+      Ceramic: "secondary",
+      Titanium: "metal",
+      Graphite: "dark",
+      Ivory: "accent",
+    },
+    colours: {
+      dark: "#1a1d26",
+      secondary: "#27324a",
+      metal: "#7f93ad",
+      primary: "#f0a02c",
+      accent: "#dfe9f5",
+    },
+  },
 };
 
 /** Corners of the triangles of each slot, nine numbers per triangle. */
@@ -200,19 +233,28 @@ function source(id: string, { scale, pieces, slots }: Goods): Soup {
   for (const { at, turn, without } of pieces) {
     const c = Math.cos((turn * Math.PI) / 180),
       s = Math.sin((turn * Math.PI) / 180);
-    for (const p of gltf.meshes[0].primitives) {
-      const name: string = gltf.materials[p.material].name,
-        slot = slots[name];
-      if (!slot) throw Error(`${id}: no slot for ${name}`);
-      if (without?.includes(name)) continue;
-      const points = read(p.attributes.POSITION, 3),
-        soup = out.get(slot) ?? [];
-      out.set(slot, soup);
-      for (const i of read(p.indices, 1)) {
-        const [x, y, z] = points
-          .slice(i * 3, i * 3 + 3)
-          .map((v) => v * scale) as [number, number, number];
-        soup.push(x * c + z * s + at[0], y + at[1], z * c - x * s + at[2]);
+    for (const {
+      mesh,
+      translation: [tx, ty, tz] = [0, 0, 0],
+      rotation,
+      scale: size,
+    } of gltf.nodes) {
+      if (mesh === undefined) continue;
+      if (rotation || size) throw Error(`${id}: a turned or scaled node`);
+      for (const p of gltf.meshes[mesh].primitives) {
+        const name: string = gltf.materials[p.material].name,
+          slot = slots[name];
+        if (!slot) throw Error(`${id}: no slot for ${name}`);
+        if (without?.includes(name)) continue;
+        const points = read(p.attributes.POSITION, 3),
+          soup = out.get(slot) ?? [];
+        out.set(slot, soup);
+        for (const i of read(p.indices, 1)) {
+          const x = (points[i * 3]! + tx) * scale,
+            y = (points[i * 3 + 1]! + ty) * scale,
+            z = (points[i * 3 + 2]! + tz) * scale;
+          soup.push(x * c + z * s + at[0], y + at[1], z * c - x * s + at[2]);
+        }
       }
     }
   }

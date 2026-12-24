@@ -740,6 +740,7 @@ export const FIXTURE_DESIGN_LABELS: Record<PrefabFixtureDesign, string> = {
   "shipyard.equipment.bridge-bank": "Instrument bank",
   "shipyard.equipment.command-console": "Command console",
   "pale-studless.kitchen.standard": "Kitchen unit",
+  "shipyard.equipment.pilot-seat": "Pilot chair",
   ...(Object.fromEntries(
     CABIN_FURNITURE.map(({ id, name }) => [id, name]),
   ) as Record<CabinDesign, string>),

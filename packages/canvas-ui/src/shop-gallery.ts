@@ -16,6 +16,7 @@ import type { InventoryState } from "./inventory";
 import type { KitPage, KitPageFrame } from "./kit/gallery-page";
 import { drawSurface } from "./kit/display/card";
 import { inset } from "./kit/display/layout";
+import { nameText } from "./kit/display/text";
 import { createFreightWindow, type FreightView } from "./shop-freight";
 import { createKioskWindow } from "./shop-kiosk";
 import type { ShopJob } from "./shop-jobs";
@@ -74,6 +75,12 @@ export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
       left: stock.get(wareKey(o)) ?? o.full,
     })),
     resale: resale.slice(sold),
+    trade: {
+      ship: { name: "Supply ship", when: "in 2 h 10 min", brings: 9 },
+      short: shop.faction ? [] : ["Escarp service rifle", "Field pack"],
+      wanted: ["Rifles", "Close range"],
+      purse: 5_300,
+    },
     currency: shopCurrency(shop),
     balance,
     faction: shop.faction && {
@@ -109,7 +116,7 @@ export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
       stock.set(ware, stock.get(ware)! - quantity);
       balance -= price * quantity;
       notice = {
-        text: `Bought ${quantity > 1 ? quantity + " × " : ""}${inventoryDefinition(id).name}`,
+        text: `Bought ${quantity > 1 ? quantity + " × " : ""}${nameText(inventoryDefinition(id).name)}`,
         tone: "success",
       };
       ui.invalidate();

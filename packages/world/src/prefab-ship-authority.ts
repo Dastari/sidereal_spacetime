@@ -128,6 +128,8 @@ export interface PrefabInstallOptions {
   instanceRevision?: bigint;
   /** Fleet installation preserves the occupied ship, input lease and admission. */
   boardActor?: boolean;
+  /** Developer mode may put a ship of any design somewhere that belongs to nobody (#876). */
+  unowned?: boolean;
   /** Trusted upgrade only: matching source devices retain their fitting/station UUIDs. */
   flightIdentityBySource?: ReadonlyMap<string, string>;
 }
@@ -157,7 +159,10 @@ export function installPrefabShip(
   if (
     !actor &&
     (options.boardActor !== false ||
-      ![FED_SENTINEL, ...WATCH_SHIPS].some(({ id }) => id === request.prefabId))
+      (!options.unowned &&
+        ![FED_SENTINEL, ...WATCH_SHIPS].some(
+          ({ id }) => id === request.prefabId,
+        )))
   )
     throw Error("Invalid uncrewed platform");
   const owner = actor?.owner ?? ctx.databaseIdentity;
@@ -450,7 +455,7 @@ export function prefabSpawnerFor(prefabId: string) {
 
 /** The small ships offered to the owner as starters. */
 export const STARTER_PREFAB_IDS = [
-  "fed.s.wren",
+  "fed.s.wren-plan",
   "rj.s.jackal",
   "au.s.lumen",
 ] as const;

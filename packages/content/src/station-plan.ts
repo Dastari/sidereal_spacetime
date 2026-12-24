@@ -526,7 +526,8 @@ export function stationPlanErrors(plan: StationPlan): string[] {
     seen.add(id);
     queue.push(...(next.get(id) ?? []));
   }
-  for (const { id } of solid)
+  // Without any berth nobody goes in: only its outside is there, like a jump gate's.
+  for (const { id } of plan.berths.length ? solid : [])
     if (!seen.has(id)) errors.push(`${id} cannot be reached from a berth`);
   return errors;
 }

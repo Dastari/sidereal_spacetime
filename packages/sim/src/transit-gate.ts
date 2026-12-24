@@ -215,6 +215,8 @@ export interface TransitStructureSpec {
   readonly maxApproachSpeedMps?: number;
   /** Minimum sustained grid power required to initiate/hold charging (MW). */
   readonly minOperatingPowerMW?: number;
+  /** What it looks like and where ships wait (`@sidereal/content/jump-gates`). */
+  readonly look?: string;
 }
 
 export const DEFAULT_JUMP_GATE_SPEC: TransitStructureSpec = Object.freeze({

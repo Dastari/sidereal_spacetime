@@ -1,3 +1,4 @@
+import { nameText } from "@sidereal/canvas-ui/kit";
 import type { EffectStatus } from "@sidereal/canvas-ui/effect-status";
 import {
   type ContrabandView,
@@ -105,7 +106,7 @@ export function openContrabandService(connection: DbConnection, host: Host) {
     trade(definitionId, price) {
       const sells = first(db.ownContrabandOffers.iter())?.sells,
         { items, revision } = host.inventory(),
-        name = inventoryDefinition(definitionId)?.name ?? "it",
+        name = nameText(inventoryDefinition(definitionId)?.name ?? "it"),
         order = {
           expectedPrice: BigInt(price),
           expectedRevision: BigInt(revision),

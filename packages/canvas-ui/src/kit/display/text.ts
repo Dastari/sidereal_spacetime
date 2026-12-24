@@ -39,8 +39,8 @@ export function chamfer(ui: CanvasUI, r: Rect, cut: number, offset = 0.5) {
 }
 
 /** A name as the game shows it, whatever the data says (#944): in capitals.
- * Units after a number stay as they are: "5.7 mm RIFLE". Descriptions and
- * sentences keep the name as the data has it. */
+ * Units after a number stay as they are: "5.7 mm RIFLE". Short messages
+ * about a thing use it too; descriptions keep the name as the data has it. */
 export const nameText = (name: string) =>
   name
     .split(/(\d\s?(?:mm|cm|m|km|g|kg|kN|kW|kWh|MJ|l)\b)/)
@@ -48,6 +48,11 @@ export const nameText = (name: string) =>
     .join("")
     // A line never breaks between "MK" and its number.
     .replace(/\bMK (?=\d)/g, "MK\u00a0");
+
+/** What one does with a named thing or person: "Open LINE CRATE", "Talk with
+ * AISHA". Every prompt that puts a name behind a verb goes through here. */
+export const actionText = (verb: string, name: string) =>
+  `${verb} ${nameText(name)}`;
 
 export interface TextOptions {
   /** A name as title, label, list entry or tag: capitals, and a little smaller

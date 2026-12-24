@@ -19,6 +19,7 @@ import {
   room,
   top,
   volume,
+  commandPost,
   furnished,
 } from "./builders";
 
@@ -154,7 +155,7 @@ export const MARAUDER_PLAN: ShipPrefabDocumentV1 = prefab({
     module("ammo", "magazine.missile.md", [12, -4], "starboard"),
     module("bunk-a", "crew-bunk.sm", [5, 4], "starboard"),
     module("bunk-b", "crew-bunk.sm", [7, 4], "starboard"),
-    module("bunk-c", "crew-bunk.sm", [9, 3], "aft"),
+    module("bunk-c", "crew-bunk.sm", [9, 2], "aft"),
     module("bunk-d", "crew-bunk.sm", [19, 4], "starboard"),
     module("helm", "console.navigation.sm", [24, 0]),
     module("fire", "console.fire-control.sm", [23.5, -2.5]),
@@ -168,6 +169,7 @@ export const MARAUDER_PLAN: ShipPrefabDocumentV1 = prefab({
     armed("sensor", "fixed", "SM", [20, 1], "fore", "sensor-dish.sm"),
   ],
   fixtures: [
+    ...commandPost([24, 0]),
     fixture("table-a", table, [12.9, 1.6], "port"),
     fixture("table-b", table, [14.4, 1.6], "port"),
     fixture("arms-a", locker, [12.2, -2.8], "port"),
@@ -187,6 +189,7 @@ export const MARAUDER_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("chest", locker, [20.3, 1.2], "aft"),
     fixture("sickbed", bed, [18.4, -2.2], "starboard"),
     fixture("medicine", locker, [17.9, -4.9], "port"),
+    fixture("chair", "shipyard.equipment.pilot-seat", [23, 0], "fore"),
   ],
   wakeBeside: "bunk-a",
   logic: lockLogic({
@@ -195,6 +198,7 @@ export const MARAUDER_PLAN: ShipPrefabDocumentV1 = prefab({
       outer: "personnel-outer",
       normal: "starboard",
       hullButton: [16.5, -6],
+      lockButton: [17, -5.5, "aft"],
       hallButton: [16.5, -3],
       hallNormal: "port",
     },

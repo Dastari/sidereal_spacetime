@@ -118,6 +118,7 @@ export const LUMEN_PLAN: ShipPrefabDocumentV1 = prefab({
     // One cupboard: people wake where a second would stand.
     fixture("kitchen", kitchen, [8.05, 1], "aft"),
     fixture("locker", locker, [6.2, 3.3], "starboard"),
+    fixture("chair", "shipyard.equipment.pilot-seat", [12, -0.5], "fore"),
   ],
   wakeBeside: "bunk",
   logic: lockLogic({
@@ -126,6 +127,7 @@ export const LUMEN_PLAN: ShipPrefabDocumentV1 = prefab({
       outer: "lock-outer",
       normal: "starboard",
       hullButton: [6.5, -4],
+      lockButton: [6, -3.5, "fore"],
       hallButton: [6.5, -1],
       hallNormal: "port",
     },

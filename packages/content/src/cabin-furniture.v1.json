@@ -115,6 +115,16 @@
     { "id": "cabin.telescope", "name": "Telescope", "texels": [10, 10, 20] },
     { "id": "cabin.table.map", "name": "Map table", "texels": [16, 16, 19] },
     {
+      "id": "cabin.command.front",
+      "name": "Command post",
+      "texels": [48, 16, 20]
+    },
+    {
+      "id": "cabin.command.side",
+      "name": "Command post, side",
+      "texels": [20, 8, 20]
+    },
+    {
       "id": "cabin.table.operating",
       "name": "Operating table",
       "texels": [15, 29, 19],

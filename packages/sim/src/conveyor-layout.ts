@@ -748,6 +748,39 @@ export function snapPiece(
   );
 }
 
+/** A ramp that begins on this cell and level, or a lift where a ramp has no room.
+ * Of those that fit, the one that joins most belts; then up before down, and the
+ * hand direction first. */
+export function snapRamp(
+  index: FloorIndex,
+  cell: Cell,
+  id: string,
+  turns: Heading = 0,
+): Snap {
+  let best: Snap | undefined;
+  for (const kind of ["ramp-up", "ramp-down", "lift-up", "lift-down"] as const)
+    for (let by = 0; by < 4; by++) {
+      const lift = kind.startsWith("lift");
+      const piece: ConveyorPiece = {
+        id,
+        kind,
+        x: cell.x,
+        y: cell.y,
+        level: cell.level - (kind.endsWith("down") ? 1 : 0),
+        turns: turn(turns, by),
+        ...(lift && { rise: 1 }),
+      };
+      const problems = index.check(piece);
+      const joins = piecePorts(piece).flatMap((p) => index.mate(p) ?? []);
+      const better =
+        !best ||
+        (!problems.length &&
+          (best.problems.length > 0 || joins.length > best.joins.length));
+      if (better) best = { piece, problems, joins };
+    }
+  return best!;
+}
+
 /** One end of a dragged run: a free cell, a belt, a machine or a bin. */
 export type RunEnd = { x: number; y: number; level: number };
 export type RunPlan = {
@@ -791,6 +824,26 @@ const MOVES = [
 /** Straight belts and corners come first. */
 const FLAT_MOVES = 3;
 const SEARCH_LIMIT = 20000;
+/** Most routes are found within this many steps. After it, look once from the
+ * goal whether there is a way at all. */
+const LOOK_BACK_AFTER = 800;
+/** Where each piece leads: the step from its entry to the cell after it. */
+const LEADS = MOVES.map(([kind, , drop]) =>
+  ([0, 1, 2, 3] as Heading[]).map((turns) => {
+    const rise = kind.startsWith("lift") && { rise: 1 as const };
+    const out = piecePorts({
+      ...{ id: "#", kind, x: 0, y: 0, level: drop, turns },
+      ...rise,
+    })[1]!;
+    const [dx, dy] = HEADINGS[out.heading];
+    return {
+      x: (out.fx - 1 + dx) / 2,
+      y: (out.fy - 1 + dy) / 2,
+      level: out.level,
+      heading: out.heading,
+    };
+  }),
+);
 
 /** Binary heap. Equal routes always tie the same way. */
 class Queue {
@@ -980,8 +1033,10 @@ export function planRun(
 
   const { bounds } = layout;
   const wide = bounds.x1 - bounds.x0;
-  /** A number for each cell and level, or -1 outside the floor. */
+  /** A number for each cell and level, or -1 outside the floor and for the
+   * port of a crate that stands half a cell off the grid. */
   const code = (x: number, y: number, level: number) =>
+    !Number.isInteger(x + y) ||
     x < bounds.x0 ||
     y < bounds.y0 ||
     x >= bounds.x1 ||
@@ -1029,7 +1084,50 @@ export function planRun(
     memo.set(k, laid);
     return laid;
   };
+  /** Walk back from the goal. The cells and headings that may lead to it, or
+   * nothing when none of them is a start. Leaves out that a run may not cross
+   * itself or hang too far, so it never rules out a real route. */
+  const lookBack = (wanted: Heading[] | undefined) => {
+    const first = starts.map(
+      ({ cell, heading }) => code(cell.x, cell.y, cell.level) * 4 + heading,
+    );
+    const seen = new Set<number>();
+    const open: Pick<Step, "x" | "y" | "level" | "heading">[] = [];
+    const ends = goals.size
+      ? targets.flatMap((cell) =>
+          ([0, 1, 2, 3] as Heading[])
+            .filter((h) => goals.has(goalKey(cell, h)))
+            .map((heading) => ({ cell, heading })),
+        )
+      : (wanted ?? ([0, 1, 2, 3] as Heading[])).map((heading) => ({
+          cell: to,
+          heading,
+        }));
+    for (const { cell, heading } of ends) {
+      const [dx, dy] = HEADINGS[heading];
+      open.push({ x: cell.x + dx, y: cell.y + dy, level: cell.level, heading });
+    }
+    for (let s = open.pop(); s; s = open.pop())
+      for (let move = 0; move < moves; move++)
+        for (const turns of [0, 1, 2, 3] as Heading[]) {
+          const lead = LEADS[move]![turns]!;
+          if (lead.heading !== s.heading) continue;
+          const x = s.x - lead.x,
+            y = s.y - lead.y,
+            level = s.level - lead.level,
+            at = code(x, y, level),
+            state = at * 4 + turns;
+          if (at < 0 || seen.has(state)) continue;
+          const laid = lay(move, x, y, level, turns);
+          if (!laid) continue;
+          // Behind a wall only the first piece may stand.
+          if (!laid.walled) open.push({ x, y, level, heading: turns });
+          if (!laid.walled || first.includes(state)) seen.add(state);
+        }
+    return first.some((state) => seen.has(state)) ? seen : undefined;
+  };
   const search = (wanted: Heading[] | undefined): Step | undefined => {
+    let leads: Set<number> | undefined;
     const best = new Map<number, number>();
     const queue = new Queue();
     let order = 0;
@@ -1080,7 +1178,10 @@ export function planRun(
         )
           return s;
       }
-      if (code(s.x, s.y, s.level) < 0) continue;
+      const here = code(s.x, s.y, s.level);
+      if (here < 0) continue;
+      if (n >= LOOK_BACK_AFTER && !leads && !(leads = lookBack(wanted))) return;
+      if (leads && !leads.has(here * 4 + s.heading)) continue;
       for (let move = 0; move < moves; move++) {
         const laid = lay(move, s.x, s.y, s.level, s.heading);
         // No belt may run through a wall between two of its own pieces.

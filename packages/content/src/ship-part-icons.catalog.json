@@ -1,5 +1,9 @@
 {
   "parts": {
+    "airlock.exterior.md": {
+      "sha256": "02e1a918e401664083f5621db3cceb73fd9d0c00975f83783315203abdc3e9b3",
+      "model": "a049b179b6c69f3d20e15fa6a0cfa46eebd79f0ad58da47db93d8ab558c94d58"
+    },
     "armor-plate.heavy.sm": {
       "sha256": "ea992a58b18edd9909ae00e8ac22c45df6e071f4e62a4ae5a2e1a7087e7b5cf7",
       "model": "ae0e2ade1199a2f8518175699d96c799281706997bbd9c0d1e02ea48c4a0e154"
@@ -44,6 +48,14 @@
       "sha256": "d9ff1c309a8cf0ec3030a28447386ab7d2a1c46b50ef80d61ec1fb458163c9a6",
       "model": "bb9f63cb8297dd217348490a384840429b903c267a473f593d2aa3f2c6b6598e"
     },
+    "computer-core.sm": {
+      "sha256": "9988070f41edc23e7815c72ae8de5b4def5c6f5cb802fa2c9a1b45f9853e2b60",
+      "model": "8c600adfb0391c816e517a4e6761fd3e42a78a101587a9f7f221bc8c02fc3d1c"
+    },
+    "console.navigation.sm": {
+      "sha256": "725ecd6151caf6ca7a671dc0f6b5a74a7e0c04576567da8783227715cfe422ac",
+      "model": "e0eed6000165b3f812a3e1efc8b3e653147e7c3ef83d2581380f97afc42d664e"
+    },
     "coolant-pump.md": {
       "sha256": "aca92e81114dd0c055f17deea9230c18b17491668ec8378efe8e6185b05d18d4",
       "model": "be5eb633c8955dd43c0a21305e8301cc891d97e45c4c37bc3e5a1739bfd9e692"
@@ -67,6 +79,10 @@
     "cover.thrusters": {
       "sha256": "8071b21b23823f022d5b883dadbf89a50cf1d94b5d6650ed39c48fd979766355",
       "model": "fca1ea752c1b8de2e95ccbc107b1128d37d454af6047b1ee12e45c3143e3d532"
+    },
+    "crew-bunk.sm": {
+      "sha256": "c9c1fbc166674d7234f5914025c15a79b49df2d27ce09718a7bfffc8eac65cdd",
+      "model": "a4af40bdf518675bdc12cf48289bd1a10a810573107599fe3ae6a6655f2caf12"
     },
     "flak-cannon.md": {
       "sha256": "a08ab9009de529533465fb6964e45fd5e9eef63e5179398cafaa9685b847517d",
@@ -101,12 +117,12 @@
       "model": "579831275f7ebc6f53b8971a5004c39d1f5c53451703110c251193c9f0dc90ee"
     },
     "ion-drive.salvaged.sm": {
-      "sha256": "c71c09e08591d1eaf212783ec81b68056c39d8e7389151025b6964d31f8897bd",
-      "model": "50c3993df8c7a8e9e0fbac4c5ca0d4d44d1122268d467984327567fb5405995e"
+      "sha256": "49b0e93e41456291aaab61547600d46da9c954fda94ab2a21129b2a230218ed5",
+      "model": "d4b444c69e1814b48c98815aba1892c95104aa5f13821cd38f6cef8f355fe8b3"
     },
     "ion-drive.sm": {
-      "sha256": "92dc83f9f6435a51cf96be863122fe13d24e2af84ade50ab4c10bfedd5e34a92",
-      "model": "1461d144ee26afcf56c4f355c3661387ee34484c9afa4f4f16cee10ff216cc48"
+      "sha256": "d79f944cb3f2cbe5d75473537867719e35a31681b2dca6368abed87c202a52d1",
+      "model": "467730390edacd972801a9c53f7cc88771935ea00c4f078369171be7326022fa"
     },
     "laser-cannon.md": {
       "sha256": "5faf1e399df3db59d054429ec572bc19e7e956be659907a44eb3878d910755ef",
@@ -115,6 +131,10 @@
     "laser-cannon.sm": {
       "sha256": "1379f44428f0571c85da66ab8622ab1ab62661271ce503afc935efbb856f31c4",
       "model": "fbec58c580fea3c1599ee5d190489174b00157fb54e3164109e0a300d67d7d9f"
+    },
+    "life-support.sm": {
+      "sha256": "a57e71777680aa949245b50ead020a47265cdc0a3f525fd8d9226e87c0b236a9",
+      "model": "9b4767dcea02ce0ff1e6f31e03d697d056d807ca85f614a9616af263deab647a"
     },
     "magazine.ballistic.md": {
       "sha256": "9e75c102985813fdb71ec19cd5f803140750d0aa40961819a22443d6550a7604",
@@ -149,12 +169,12 @@
       "model": "2813371de2ba82125fec05447b5b829484e2e147076d786a487d676fdf53e1a1"
     },
     "radiator.md": {
-      "sha256": "db20272daec6367415c29a1de074f94731c8f62cb3c723c145b888db7e5c4ec4",
-      "model": "496d2023c7cddd639b859a0210b15b3097f23e3bcf5ddd3cf4caab14d0a5f461"
+      "sha256": "e1395ce47e5452fa8877b3702be4b6f7ff487c9e947e058afedf2bd092f5e119",
+      "model": "c9f03108073a4678a5fb8dae4603d84e4dd0645e781e517a445d30dc31ea16f6"
     },
     "radiator.sm": {
-      "sha256": "1506d939a9c9647028dacd4ecdccc16c38e6543ec6a26ba264bbac045d388320",
-      "model": "388dc5c2a798d94ad2fa2cec3c865e2867235b80db485019c59a1b23baff7fe3"
+      "sha256": "185f15a8a231ab4590e74d4775367048cabc79bd538e88583fa2fdddc12594c6",
+      "model": "55694b2b413e3c5f0f641a1eb89e9539d392240049c52f1baefe44bd078ce2ad"
     },
     "railgun.md": {
       "sha256": "331cab3455ef89d429fc7bbf9ebb346c13bd22b03929df19456fd3fc0174d8f0",
@@ -181,8 +201,12 @@
       "model": "369e8dc6dff406f7803bfa1739a86a7141ea5af93bf5d67649515b9fdbc6ad02"
     },
     "resonance-drive.aurelian.sm": {
-      "sha256": "70ebe723e0a4d3869fef8f730ba0255622ce602ad4297dce74a4f72e3385217d",
-      "model": "2ee0c285f24210a464ad3ac51d082e8ab92a118bdf9fad2350e543eedf524d98"
+      "sha256": "1fc1199a4ed2e90ac3e5eb4009efd606bb71296fcb29330f85da7d877461f78e",
+      "model": "545f3a8efd30ff19d13e8ce64989005e95accc93955a87e38ad79ba26452294e"
+    },
+    "sensor-dish.sm": {
+      "sha256": "6b42bdab0effcbd64baff60ee28c4b96f0e76bf35a2c94d7c09af21753dbe29a",
+      "model": "899d103d8d32e66e7ee4ab86cff017abf346b3b5da688115d61669d58493c08f"
     },
     "shield-emitter.md": {
       "sha256": "0d12f0602c057cf9024f60a8c2a5865b56cacd811497d5752fadfbba56f37c7a",
@@ -209,12 +233,12 @@
       "model": "51f1ee7cc15a3720f5b54253717118f6d2c7c5d5d276f6039a5c705686d68e59"
     },
     "thrust-block.md": {
-      "sha256": "f2a002b8ddea94ba0d8cc3eaa9984eb4a0b8e62ca65d167fa6885dad07ead650",
-      "model": "1187f2b57360c1fa39ae661bb09f4018545a7e718935600f52c6dc6c774bf40e"
+      "sha256": "332d95bcdc382e8432ae8528038f6174e5dc022927c5aff187972050787750c1",
+      "model": "940689d78622128717b6b7f3ba03b1612f4bbd4935f3a3cbfe1f16a1a5e24b84"
     },
     "thrust-block.sm": {
-      "sha256": "f59d7f74cbafbfd37b21ce1cfd472af13235fc3f5b1f24cbd0165f22ca2312bd",
-      "model": "fbcbc4f1a537b4035bc6db9b2e0f7e472735d97ef4179b0864b0fa4d26f8c53c"
+      "sha256": "3b7bd847cbbed7f6f7a583d155159fae483f9ad74c005fb86c04ccc30e6af0e7",
+      "model": "707323172decac63229f8f7ef3f0b56071e65c4102c029879cbed63f4fd791cf"
     }
   }
 }

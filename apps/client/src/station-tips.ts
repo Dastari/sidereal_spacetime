@@ -4,6 +4,7 @@
  * what everybody there can see. Distances are measured as the server measures
  * them, and it checks every request again.
  */
+import { actionText } from "@sidereal/canvas-ui/kit";
 import { FACTION_EMBLEMS } from "@sidereal/content/faction-emblems";
 import {
   DESK_REACH_M,
@@ -388,7 +389,7 @@ export function stationTips(
     }
     return offers;
   }
-  function fixtureOffers({ fixture, deck }: Thing): TipOffer[] {
+  function fixtureOffers({ fixture, deck, name }: Thing): TipOffer[] {
     if (!fixture) return [];
     const wing = station.plan.wings.find((w) => w.id === fixture.wing)!,
       here = stationToWing(wing, [spot.x, spot.y]),
@@ -417,7 +418,7 @@ export function stationTips(
           {
             id: "power",
             verb: "screen",
-            label: "Open the power console",
+            label: actionText("Open", name),
             distanceM: middle,
             reachM: POWER_CONSOLE_REACH_M,
             blocked: elsewhere,

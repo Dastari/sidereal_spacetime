@@ -163,6 +163,15 @@ def load_backup(path, database):
 
 
 def policy(args):
+    if args.dry_run:
+        require_operation_id(args.operation_id)
+        rows = table(args.server, args.database, 'ship_policy')
+        now = rows[0]['starter_prefab_id'] if rows else ''
+        print(json.dumps({'dryRun': True, 'starterNow': now, 'starterWanted': args.starter_prefab_id,
+                          'changes': now != args.starter_prefab_id,
+                          'wayBack': f'the same command with a new --operation-id and --starter-prefab-id "{now}"'},
+                         indent=1))
+        return
     call(args.server, args.database, 'operator_set_starter_prefab', require_operation_id(args.operation_id),
          args.starter_prefab_id, args.catalog_revision, args.allow_legacy)
     print(json.dumps({'policy': table(args.server, args.database, 'ship_policy'),
@@ -247,6 +256,7 @@ def main():
     p.add_argument('--starter-prefab-id', required=True, help='registered prefab id, or "" for none (default policy)')
     p.add_argument('--catalog-revision', default='', help='expected catalog revision of that prefab')
     p.add_argument('--allow-legacy', action='store_true', help='isolated legacy regression only; never on live')
+    p.add_argument('--dry-run', action='store_true', help='show the starter ship now and the change; write nothing')
     p.set_defaults(func=policy)
     p = common(sub.add_parser('dry-run', help='record wipe counts without changing state'))
     p.add_argument('--operation-id', required=True)

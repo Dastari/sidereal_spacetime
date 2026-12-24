@@ -12,6 +12,7 @@ import {
   edge,
   face,
   fixture,
+  commandPost,
   furnished,
   lockLogic,
   module,
@@ -182,7 +183,7 @@ export const CATHEDRAL_PLAN: ShipPrefabDocumentV1 = prefab({
     module("ammo", "magazine.ballistic.sm", [10, 3], "aft"),
     module("bunk-1", "crew-bunk.sm", [13, 7], "starboard"),
     module("bunk-2", "crew-bunk.sm", [16, 7], "starboard"),
-    module("bunk-3", "crew-bunk.sm", [13, 5], "fore"),
+    module("bunk-3", "crew-bunk.sm", [13, 4], "fore"),
     module("bunk-4", "crew-bunk.sm", [35, 5], "starboard"),
     ...[10, 13].map((x, i) =>
       module(`green-a${i}`, "hydroponics.sm", [x, -1], "port"),
@@ -206,6 +207,7 @@ export const CATHEDRAL_PLAN: ShipPrefabDocumentV1 = prefab({
     armed("pd-s", "turret", "MD", [21, -8], "fore", "point-defense.sm"),
   ],
   fixtures: [
+    ...commandPost([40, -0.5]),
     fixture("bench-1", bench, [8.5, -7.8], "port"),
     fixture("bench-2", bench, [10, -7.8], "port"),
     fixture("cabinet-1", locker, [8.2, -3.7], "fore"),
@@ -224,7 +226,7 @@ export const CATHEDRAL_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("suits-2", locker, [30.5, -7.8], "port"),
     fixture("desk-1", bench, [26.2, -2.9], "starboard"),
     fixture("sickbed-1", bed, [35.75, -5.75], "aft"),
-    fixture("sickbed-2", bed, [33.6, -5.8], "port"),
+    fixture("sickbed-2", bed, [33, -5.8], "port"),
     fixture("cabinet-6", locker, [35.35, -2.7], "starboard"),
     fixture("cabinet-7", locker, [35.55, -3.2], "starboard"),
     fixture("locker-1", locker, [17.3, 2.4], "aft"),
@@ -241,6 +243,7 @@ export const CATHEDRAL_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("table-1", table, [27.5, 4.4], "port"),
     fixture("table-2", table, [29, 4.4], "port"),
     fixture("desk-2", bench, [33, 5.15], "starboard"),
+    fixture("chair", "shipyard.equipment.pilot-seat", [39, -0.5], "fore"),
   ],
   wakeBeside: "bunk-2",
   logic: lockLogic({

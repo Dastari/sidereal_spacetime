@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  authoredTemplateComponents,
   authoredTemplateObjectPiece,
   authoredTemplateObjects,
   fittedObjectMatrix,
@@ -93,6 +94,26 @@ describe("template furnishing socket fit", () => {
     expect(authoredInteriorComponentPiece("console.navigation.sm")).toBe(
       "prop.props_bridge.pilot_chair",
     );
+    // With a chair of its own in front of it the console is a desk, not a second chair.
+    expect(authoredInteriorComponentPiece("console.navigation.sm", true)).toBe(
+      "prop.props_workrooms.utility_console",
+    );
+    // In a command post it is the middle of the curved desk and has no model of its own.
+    const dressed = dressShip(prefabById("fed.m.wayfarer-plan")!, {
+        catalog: defaultPrefabComponentCatalog(),
+      }),
+      drawn = authoredTemplateComponents(
+        dressed,
+        new Map(
+          [
+            "prop.props_workrooms.utility_console",
+            "prop.props_quarters.bunk_bed",
+            "prop.props_workrooms.grow_hood",
+          ].map((id) => [id, { id, ...piece } as never]),
+        ),
+      ).map(({ object }) => object);
+    expect(drawn).toContain("mount:sensors");
+    expect(drawn).not.toContain("mount:helm");
   });
   it("fits every turned asymmetric object inside its unchanged socket", () =>
     every([0, 1, 2, 3], (turns) => {

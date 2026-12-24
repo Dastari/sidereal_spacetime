@@ -416,6 +416,8 @@ export interface ObjectTipState {
   rows: readonly ActionTipRow[];
   /** Nobody asked for it: only what the key does. */
   brief: boolean;
+  /** It offers nothing: only its name. */
+  named?: boolean;
   accent?: string;
   /** Nothing while the object is out of the picture. */
   anchor?: Rect;
@@ -2572,6 +2574,11 @@ export function createGameUI(
   };
   return {
     invalidate: () => ui.invalidate(),
+    /** The game goes on while another tool has the screen. */
+    setVisible(visible: boolean) {
+      if (ui.layer) ui.layer.isEnabled = visible;
+      ui.invalidate();
+    },
     paintMetrics(): CanvasUIPaintMetrics {
       const metrics = ui.paintMetrics?.();
       return metrics

@@ -674,10 +674,6 @@ export function resolve(
 }
 type MountCommand = { shipId: string; mountId: string; operationId: string };
 
-export function activateShipMount(ctx: Context, command: MountCommand) {
-  manualFire(ctx, command);
-}
-
 export function fireShipMountAt(
   ctx: Context,
   command: MountCommand & { localHeading: number },
@@ -692,13 +688,6 @@ export function fireShipMountAt(
 }
 
 type MissileChoice = { targetShipId: string; variant: string };
-export function fireLockedMissile(
-  ctx: Context,
-  command: MountCommand & MissileChoice,
-) {
-  manualFire(ctx, command, undefined, command);
-}
-
 export function launchShipMissile(
   ctx: Context,
   command: MountCommand &
@@ -725,7 +714,7 @@ export function launchShipMissile(
 function manualFire(
   ctx: Context,
   { shipId, mountId, operationId }: MountCommand,
-  localHeading?: number,
+  localHeading: number,
   missile?: MissileChoice,
   payload?: Payload,
 ) {
@@ -777,26 +766,20 @@ function manualFire(
     solution = missileSolution(ctx, rig, actor.id, missile, mountId);
     if (!solution) throw new SenderError("Missile target unavailable");
   }
-  const heading =
-    solution?.bearing ??
-    localHeading ??
-    (state.pilotId && turret(rig)?.mount === mountId
-      ? state.heading
-      : arc.boresightRad);
   const error = resolve(
     ctx,
     rig,
     state,
     arc,
     () => solution?.field ?? contactsFor(ctx, rig, actor.id),
-    heading,
+    solution?.bearing ?? localHeading,
     request,
     solution?.targetShipId,
     solution?.variant,
     payload,
   );
   if (error && error !== RAIL_STARTED) throw new SenderError(error);
-  if (localHeading !== undefined || solution) disarm(state);
+  disarm(state);
   save(ctx, state);
 }
 

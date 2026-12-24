@@ -10,6 +10,7 @@ import {
   edge,
   face,
   fixture,
+  commandPost,
   furnished,
   lockLogic,
   module,
@@ -200,6 +201,7 @@ export const BASTION_PLAN: ShipPrefabDocumentV1 = prefab({
     armed("beacon", "fixed", "SM", [26, 0], "fore", "relay-beacon.sm"),
   ],
   fixtures: [
+    ...commandPost([37, -0.5]),
     fixture("crate-1", crate, [8.25, -9.7], "fore"),
     fixture("crate-2", crate, [8.3, -8.7], "fore"),
     fixture("crate-3", crate, [8.3, -7.7], "fore"),
@@ -240,6 +242,7 @@ export const BASTION_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("sofa-2", sofa, [23.15, 6.45], "aft"),
     fixture("desk-1", bench, [25.2, 6.5], "fore"),
     fixture("maps-1", table, [31.6, -0.75], "fore"),
+    fixture("chair", "shipyard.equipment.pilot-seat", [36, -0.5], "fore"),
   ],
   wakeBeside: "bunk-1",
   logic: lockLogic({

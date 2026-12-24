@@ -2,6 +2,7 @@
  * The Proving Ground in the client (#490): what its consoles and racks offer,
  * and the window of the drone console. The server checks every request again.
  */
+import { actionText } from "@sidereal/canvas-ui/kit";
 import { ARMOURY_ENTRIES } from "@sidereal/content/gear-sets";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { createDroneConsole } from "@sidereal/canvas-ui/drone-console";
@@ -64,7 +65,7 @@ export function fixtureOffer(
   return {
     id: rack ? "rack" : "open",
     verb: rack ? "rack" : "screen",
-    label: `Open ${name.toLowerCase()}`,
+    label: actionText("Open", name),
     distanceM:
       f.deck === here.deck
         ? Math.hypot(side.x - here.x, side.y - here.y)
@@ -88,9 +89,10 @@ export function watchNotice(drones: Iterable<{ notice: string }>) {
 
 type WatchRows = Pick<
   DbConnection["db"],
-  "ownStationNotices" | "visibleBrokenCameras"
+  "ownStationNotices" | "visibleBrokenCameras" | "visibleWatchingCameras"
 >;
-/** Who has noticed this character, and the cameras that do not work. How the
+/** Who has noticed this character, the cameras that do not work and
+ * those that look after somebody. How the
  * body behaves is this client's own knowledge, for the picture on the floor. */
 export const stationWatchView = (
   db: WatchRows,
@@ -98,6 +100,7 @@ export const stationWatchView = (
 ): StationWatchState => ({
   notices: [...db.ownStationNotices.iter()],
   broken: [...db.visibleBrokenCameras.iter()].map(({ cameraId }) => cameraId),
+  watching: [...db.visibleWatchingCameras.iter()],
   conduct: {
     running: body.sprinting,
     armed: body.armed,

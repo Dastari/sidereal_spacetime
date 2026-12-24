@@ -19,7 +19,9 @@ import {
   spatialCell,
   withinSpaceDiscovery,
 } from "@sidereal/sim/spatial-cells";
+import { FED_SENTINEL } from "@sidereal/content/prefabs";
 import { isWatchShip } from "./faction-relations";
+import { GAME_OWNED_TEMPLATE_NAMESPACE } from "./game-ship-access-authority";
 import { HATCH_RANGE_M, placedCellOf, rememberedContacts } from "./ship-place";
 import { TRUSTED_PREFAB_BLUEPRINT_PREFIX } from "@sidereal/sim/game-ship-access";
 import {
@@ -105,7 +107,9 @@ export interface ExteriorReadDatabase {
   };
   constructionInstance: {
     id: {
-      find(id: string): { blueprintId: string } | null | undefined;
+      find(
+        id: string,
+      ): { blueprintId: string; workspaceId?: string } | null | undefined;
     };
   };
 }
@@ -115,6 +119,14 @@ const TRUSTED_PREFAB_BLUEPRINT = new RegExp(
     TRUSTED_PREFAB_BLUEPRINT_PREFIX.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") +
     "([a-z0-9][a-z0-9.-]{2,63}):r([0-9]{1,9})$",
 );
+/** The gun platform of the Federation is drawn from its own row. */
+const isUnownedGameShip = (
+  stored: { blueprintId: string; workspaceId?: string } | null | undefined,
+) =>
+  stored?.workspaceId === GAME_OWNED_TEMPLATE_NAMESPACE &&
+  !stored.blueprintId.startsWith(
+    `${TRUSTED_PREFAB_BLUEPRINT_PREFIX}${FED_SENTINEL.id}:`,
+  );
 /**
  * The public exterior of a perceived ship (wiki `Architecture/Visibility and Interest
  * Management`, hard rule 6). A game-owned ship built from a trusted developer prefab is named by
@@ -127,11 +139,12 @@ export function publishedShipExterior(
   db: ExteriorReadDatabase,
   shipId: string,
 ): { publishedExteriorAssetId: string; appearanceRevision: bigint } {
-  const access = db.gameShipAccess.shipId.find(shipId);
-  // A ship of the Watch has nobody aboard and so no access row.
+  const access = db.gameShipAccess.shipId.find(shipId),
+    stored = db.constructionInstance.id.find(access?.instanceId ?? shipId);
+  // A ship of nobody has no access row: the Watch's, or one from developer mode (#876).
   const instance =
-    access || isWatchShip({ db }, shipId)
-      ? db.constructionInstance.id.find(access?.instanceId ?? shipId)
+    access || isWatchShip({ db }, shipId) || isUnownedGameShip(stored)
+      ? stored
       : undefined;
   const match = instance
     ? TRUSTED_PREFAB_BLUEPRINT.exec(instance.blueprintId)

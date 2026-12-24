@@ -1,3 +1,4 @@
+import { actionText } from "@sidereal/canvas-ui/kit";
 import {
   componentGrade,
   SIGNATURE_GRADES,
@@ -26,6 +27,7 @@ import {
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
+import { shipEngines } from "./engine-names";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import {
   prefabComponentDefinition,
@@ -99,7 +101,11 @@ export interface PrefabLiveState {
   doorReadings?: ReadonlyMap<string, string>;
   travel?: readonly { id: string; open: number }[];
   /** own_authored_flight_power_fittings rows of the actor's ship. */
-  powerFittings?: readonly { sourceDeviceId: string; powered: boolean }[];
+  powerFittings?: readonly {
+    kind: string;
+    sourceDeviceId: string;
+    powered: boolean;
+  }[];
   /** Actuator throttles of the actor's ship by placed object id (`<shipId>:mount-<id>`). */
   throttles?: readonly { actuatorId: string; throttle: number }[];
   shipId?: string;
@@ -343,8 +349,16 @@ export function prefabObjectDetails(
     catalog.revision,
   );
   const spec = catalog.get(object.componentId ?? "");
-  const name =
+  const model =
     def?.name ?? spec?.label ?? title(object.componentId ?? "Component");
+  // The owner reads the same name here as in the ship systems window.
+  const engine =
+    owner && object.kind === "component"
+      ? shipEngines(live.powerFittings ?? [], doc).find(
+          (e) => e.mountId === object.sourceId,
+        )
+      : undefined;
+  const name = engine?.label ?? model;
   const sizeClass = def?.sizeClass ?? spec?.sizeClass ?? "—";
   const category = title(def?.family ?? spec?.category ?? "component");
   const where =
@@ -393,6 +407,7 @@ export function prefabObjectDetails(
       t.actuatorId === sourceDeviceId,
   );
   const stats: { label: string; value: string; meter?: number }[] = [
+    ...(engine ? [{ label: "Model", value: model }] : []),
     { label: "Size class", value: sizeClass },
     { label: "Location", value: where },
     { label: "Mass", value: mass(def.massKg) },
@@ -516,11 +531,15 @@ export function prefabObjectDetails(
     value:
       damage?.state === "destroyed"
         ? "Destroyed"
-        : power
-          ? power.powered
-            ? "Powered"
-            : "Unpowered"
-          : "Installed",
+        : engine
+          ? engine.on
+            ? "Switched on"
+            : "Switched off"
+          : power
+            ? power.powered
+              ? "Powered"
+              : "Unpowered"
+            : "Installed",
   });
   if (throttle)
     stats.push({
@@ -554,7 +573,7 @@ export function prefabObjectDetails(
             },
             {
               id: "repair-stock",
-              label: "Open repair fabricator",
+              label: actionText("Open", "Repair fabricator"),
               enabled: bay.canTransfer,
             },
           ]

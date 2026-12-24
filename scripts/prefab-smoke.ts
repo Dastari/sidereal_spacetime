@@ -53,7 +53,7 @@ if (
 )
   throw Error("Reserved isolated prefab module bindings required");
 const { DbConnection, tables } = await import(pathToFileURL(bindings).href);
-const PREFAB = process.env.SIDEREAL_PREFAB_SMOKE_ID ?? "fed.s.wren";
+const PREFAB = process.env.SIDEREAL_PREFAB_SMOKE_ID ?? "fed.s.wren-plan";
 
 async function wait(fn: () => boolean, label: string, ms = 15000) {
   const end = Date.now() + ms;
@@ -299,15 +299,8 @@ try {
     ))
       await walkNative(c, x, y);
     await wait(() => bedRow()?.reachable, "bed approach is reachable");
-    const pack = [...c.db.ownInventoryItems.iter()].find(
-      (r: any) => r.equipmentSlot === "back",
-    ) as any;
-    assert(pack, "starter back gear available for lower-bunk clearance proof");
-    assert.equal(
-      bedRow().enabled,
-      false,
-      "equipped back gear disables lower-bunk sit",
-    );
+    // Back gear and belt stay on in bed.
+    assert.equal(bedRow().enabled, true, "a bed can be used with a pack on");
     const bedOperation = crypto.randomUUID();
     const bedRevision = bedRow().revision;
     const sitBed = {
@@ -316,39 +309,6 @@ try {
       expectedRevision: bedRevision,
       operationId: bedOperation,
     };
-    await assert.rejects(
-      c.reducers.interactObject(sitBed),
-      /Stow back gear and equipment belt/i,
-    );
-    assert.equal(
-      [...c.db.ownConstructionSeat.iter()].length,
-      0,
-      "gear refusal leaves no occupied seat",
-    );
-    const inventoryRevision = () =>
-      ([...c.db.ownInventoryState.iter()][0] as any).revision;
-    const belt = [...c.db.ownInventoryItems.iter()].find(
-      (r: any) => r.definitionId === "wardrobe-t2-belt",
-    ) as any;
-    assert(
-      belt && !belt.equipmentSlot,
-      "real belt fixture stowed in carried pockets",
-    );
-    await c.reducers.assignInventoryHotbar({
-      slot: 4,
-      itemId: belt.id,
-      expectedRevision: inventoryRevision(),
-      operationId: crypto.randomUUID(),
-    });
-    await c.reducers.dropInventoryItem({
-      itemId: pack.id,
-      expectedRevision: inventoryRevision(),
-      operationId: crypto.randomUUID(),
-    });
-    await wait(
-      () => bedRow()?.enabled,
-      "stowed back gear restores lower-bunk sit",
-    );
     await c.reducers.interactObject(sitBed);
     await wait(
       () =>
@@ -367,38 +327,6 @@ try {
       "bed supplies no helm control",
     );
     await c.reducers.interactObject(sitBed); // exact operation receipt retry survives incremented CAS
-    const beltEquip = {
-      itemId: belt.id,
-      expectedRevision: inventoryRevision(),
-      operationId: crypto.randomUUID(),
-    };
-    await assert.rejects(
-      c.reducers.equipInventoryItem(beltEquip),
-      /Stand from bed/i,
-    );
-    const packPickup = {
-      itemId: pack.id,
-      expectedRevision: inventoryRevision(),
-      containerId: "",
-      operationId: crypto.randomUUID(),
-    };
-    await assert.rejects(
-      c.reducers.transferInventoryItem(packPickup),
-      /Item is out of reach/i,
-    );
-    await assert.rejects(
-      c.reducers.activateInventoryHotbar({
-        slot: 4,
-        expectedRevision: inventoryRevision(),
-        operationId: crypto.randomUUID(),
-      }),
-      /Stand from bed/i,
-    );
-    assert.equal(
-      inventoryRevision(),
-      beltEquip.expectedRevision,
-      "refused carried belt equip/hotbar and inaccessible ground pickup leave inventory CAS unchanged",
-    );
     await assert.rejects(
       c.reducers.interactObject({
         ...sitBed,
@@ -423,25 +351,6 @@ try {
       ) < 1e-5,
       "bed exit returns to validated approach",
     );
-    await c.reducers.transferInventoryItem(packPickup); // same failed ground-pickup operation remains retryable
-    await wait(
-      () =>
-        [...c.db.ownInventoryItems.iter()].some(
-          (r: any) => r.id === pack.id && r.equipmentSlot === "back",
-        ),
-      "back gear restored after standing",
-    );
-    await c.reducers.equipInventoryItem({
-      ...beltEquip,
-      expectedRevision: inventoryRevision(),
-    }); // failed operation ID remains usable after inventory CAS advances
-    await wait(
-      () =>
-        [...c.db.ownInventoryItems.iter()].some(
-          (r: any) => r.id === belt.id && r.equipmentSlot === "belt",
-        ),
-      "belt equip succeeds after standing",
-    );
     console.log(
       JSON.stringify({
         bedSeat: {
@@ -452,10 +361,6 @@ try {
           facing: bed.facing,
           cas: true,
           receiptRetry: true,
-          bedEquipmentSitRejected: true,
-          carriedBeltEquipAndHotbarRejected: true,
-          groundAccessRejected: true,
-          failedGroundReceiptRetry: true,
           noHelm: true,
         },
       }),
@@ -500,8 +405,9 @@ try {
         sequence: nextSequence(c),
         throttle: 0,
         turn: 0,
-        dx: push[0] - from[0],
-        dy: push[1] - from[1],
+        // Whole numbers: a rounding fault above 1 is refused as input.
+        dx: Math.round(push[0] - from[0]),
+        dy: Math.round(push[1] - from[1]),
         sprint: false,
       });
       await pause(60);

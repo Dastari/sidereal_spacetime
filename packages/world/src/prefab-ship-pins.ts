@@ -283,6 +283,116 @@ export const FED_BASTION_PIN: PinnedPrefabShip = {
   description: "Minots (Orion Crest shielded frigate, size L)",
 };
 
+/**
+ * The new Lumen, only issued by an operator (#509, #886). A change of the plan needs a new
+ * `revision` there and a new pin here; this one then moves to `PREFAB_UPGRADE_SOURCES`, with the old
+ * plan in `fixtures/`, so that ships already issued keep theirs until an explicit upgrade.
+ */
+export const AU_LUMEN_PIN: PinnedPrefabShip = {
+  prefabId: "au.s.lumen-plan",
+  catalogRevision: "ship-components-v1@4",
+  blueprintSha256:
+    "b7e18d15a5ffa6ef74c1e1dadece27180d26ad7af4c5bd83290cd2cc9a39ef8f",
+  flightDefinitionSha256:
+    "d5daa8e0fe1fa22188000d793ded9b3277a670c8100e7aa1514432bae96927f3",
+  description: "Lumen (Aurelian scout, size S, plan r1)",
+  // The locker beside the airlock. The one in the cabin stays empty.
+  issueStock: [
+    {
+      socketKey: "entry/shipyard.equipment.wall-locker",
+      containerName: "EVA suit locker",
+      kit: "eva-suit",
+    },
+  ],
+  issueEmptyStorage: true,
+};
+
+/**
+ * The shuttle (#948), only issued by an operator: no price, no shop, no starter. A change of the
+ * plan needs a new `revision` there and a new pin here; this one then moves to
+ * `PREFAB_UPGRADE_SOURCES`, with the old plan in `fixtures/`.
+ */
+export const FED_SHUTTLE_PIN: PinnedPrefabShip = {
+  prefabId: "fed.s.shuttle-plan",
+  catalogRevision: "ship-components-v1@4",
+  blueprintSha256:
+    "ae4aac62a98d33d2426007c837e4135828e7aaa196c8e919dee6589983ca6afe",
+  flightDefinitionSha256:
+    "ed9c3c970011564b56502304702afe299da56c95036853e81b0018ea8b83ace3",
+  description: "Curlew (Federation shuttle, size S, plan r1)",
+  issueStock: [
+    {
+      socketKey: "lock/shipyard.equipment.wall-locker",
+      containerName: "EVA suit locker",
+      kit: "eva-suit",
+    },
+  ],
+};
+
+/**
+ * The Wren every new captain starts in since 2026-12-24 (#886). A change of the plan needs a new
+ * `revision` there and a new pin here; this one then moves to `PREFAB_UPGRADE_SOURCES`, with the old
+ * plan in `fixtures/`.
+ */
+export const FED_WREN_PLAN_PIN: PinnedPrefabShip = {
+  prefabId: "fed.s.wren-plan",
+  catalogRevision: "ship-components-v1@4",
+  blueprintSha256:
+    "0ed65e9b408f4dc52de08a6aacdb44042c60a6822e0c8be720123e56f2364c5b",
+  flightDefinitionSha256:
+    "07a8501620af7d25122e85af5bc5a15f6664c9db7c9f9054b30a9d57ca1e0246",
+  description: "Teal (Orion Crest courier, size S, plan r1)",
+  issueStock: [
+    {
+      socketKey: "lock/cabin.locker.suit",
+      containerName: "EVA suit locker",
+      kit: "eva-suit",
+    },
+  ],
+  // The two lockers in the cabin.
+  issueEmptyStorage: true,
+};
+
+/** The new Wayfarer (#886), only issued by an operator. A change of the plan: see `AU_LUMEN_PIN`. */
+export const FED_WAYFARER_PLAN_PIN: PinnedPrefabShip = {
+  prefabId: "fed.m.wayfarer-plan",
+  catalogRevision: "ship-components-v1@4",
+  blueprintSha256:
+    "4096f74c5e57fad04ac54261c01f03ad24acae94593c4f454bb5fac98939bedd",
+  flightDefinitionSha256:
+    "c08ec42b310bff85d5e9b8fc86042c43298d08426e885864c771be004e55be7e",
+  description: "Wayfarer (Orion Crest explorer, size M, plan r1)",
+  // The first locker of the suit bay. All others stay empty.
+  issueStock: [
+    {
+      socketKey: "suit/cabin.locker.suit",
+      containerName: "EVA suit locker",
+      kit: "eva-suit",
+    },
+  ],
+  issueEmptyStorage: true,
+};
+
+/** The new Marauder (#886), only issued by an operator. A change of the plan: see `AU_LUMEN_PIN`. */
+export const RJ_MARAUDER_PLAN_PIN: PinnedPrefabShip = {
+  prefabId: "rj.m.marauder-plan",
+  catalogRevision: "ship-components-v1@4",
+  blueprintSha256:
+    "942d790d9361c331f6581f57cf856161ff4a4e524c7af8bb754f5cb9480ef8c4",
+  flightDefinitionSha256:
+    "754de5cb90907b6a90420b690bf19f0804224be757467d45b5609b3f82e9ea3a",
+  description: "High Pad (Riftjack missile ship, size M, plan r1)",
+  // The locker in the hall, right behind the boarding lock. All others stay empty.
+  issueStock: [
+    {
+      socketKey: "hall/shipyard.equipment.wall-locker#2",
+      containerName: "EVA suit locker",
+      kit: "eva-suit",
+    },
+  ],
+  issueEmptyStorage: true,
+};
+
 /** Explicit range refit only. Regular Bastion issue and upgrades still target r5. */
 export const FED_BASTION_REPAIR_PIN: PinnedPrefabShip = {
   ...FED_BASTION_PIN,
@@ -315,11 +425,18 @@ export const FED_SENTINEL_PIN: PinnedPrefabShip = {
 };
 
 export const REGISTERED_PREFAB_PINS: readonly PinnedPrefabShip[] = [
+  FED_WREN_PLAN_PIN,
+  // Retired: no new captain gets it. It stays here until no ship of it flies, so that those can
+  // still be upgraded and replaced.
   FED_WREN_PIN,
   FED_WAYFARER_PIN,
   ...FEDERATION_FLEET_PINS,
   RJ_MARAUDER_PIN,
   FED_BASTION_PIN,
+  AU_LUMEN_PIN,
+  FED_SHUTTLE_PIN,
+  FED_WAYFARER_PLAN_PIN,
+  RJ_MARAUDER_PLAN_PIN,
 ];
 
 /**

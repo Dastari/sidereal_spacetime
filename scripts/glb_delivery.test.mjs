@@ -78,13 +78,17 @@ test("actual HTTP representation, cache, precondition, range and path behavior",
         assert.equal(packed.headers["content-encoding"], undefined);
         assert.equal(packed.headers["cache-control"], IMMUTABLE);
         assert.deepEqual(packed.bytes, payload);
-        const pack =
-          "assets/crew/eva-pack-r001/parts/armor/back.eva_jetpack-all.glb.pack";
-        await mkdir(join(folder, pack, ".."), { recursive: true });
-        await writeFile(join(folder, pack), payload);
-        const jetpack = await get({}, "/" + pack);
-        assert.equal(jetpack.headers["cache-control"], IMMUTABLE);
-        assert.deepEqual(jetpack.bytes, payload);
+        // The rebuilt packs, and the jetpack an older client still asks for.
+        for (const pack of [
+          "assets/crew/packs-r001/parts/armor/back.eva_jetpack_pack-all.glb.pack",
+          "assets/crew/eva-pack-r001/parts/armor/back.eva_jetpack-all.glb.pack",
+        ]) {
+          await mkdir(join(folder, pack, ".."), { recursive: true });
+          await writeFile(join(folder, pack), payload);
+          const served = await get({}, "/" + pack);
+          assert.equal(served.headers["cache-control"], IMMUTABLE);
+          assert.deepEqual(served.bytes, payload);
+        }
         for (const path of [
           "/assets/private.pack",
           "/assets/hair.crop-all-full.glb.pack",

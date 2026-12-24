@@ -27,6 +27,7 @@ import {
   ccw,
 } from "../construction-grammar";
 import {
+  COMMAND_POST,
   SHIP_PREFAB_SCHEMA,
   type PrefabEdge,
   type PrefabFixture,
@@ -246,6 +247,15 @@ export const fixture = (
   at: [number, number],
   facing: FaceNormal,
 ): PrefabFixture => ({ id, design, at, facing });
+/**
+ * The command post of a bridge: a half ring of screens round the pilot chair, open to the stern.
+ * `at` is the place of the helm console, which is the middle of the curved desk.
+ */
+export const commandPost = ([x, y]: [number, number]): PrefabFixture[] => [
+  fixture("post-front", COMMAND_POST, [x, y - 1], "aft"),
+  fixture("post-s", "cabin.command.side", [x - 1.25, y - 1], "port"),
+  fixture("post-p", "cabin.command.side", [x - 1.25, y + 1.5], "starboard"),
+];
 
 /** A roof mount tile with its linked items (1, 2 or 4 identical weapons or sensors). */
 export interface ArmedTile {
@@ -389,6 +399,11 @@ export interface LockControls {
   /** On the inner wall, pressed from the rest of the ship. */
   hallButton: [number, number];
   hallNormal: LogicFacing;
+  /** Its own button on an inner wall: where the hull wall is full, or where whoever presses would
+   * stand in a door. */
+  lockButton?: [number, number, LogicFacing];
+  /** On the inner wall of a second room behind the lock. */
+  secondHallButton?: [number, number, LogicFacing];
 }
 const OPPOSITE: Record<LogicFacing, LogicFacing> = {
   port: "starboard",
@@ -400,9 +415,19 @@ export function lockControls(
   id: string,
   lock: LockControls,
 ): { devices: PrefabLogicDevice[]; links: PrefabLogicLink[] } {
-  const inside = button(`${id}-inside`, lock.hullButton, OPPOSITE[lock.normal]),
+  const [ix, iy, facing] = lock.lockButton ?? [
+    ...lock.hullButton,
+    OPPOSITE[lock.normal],
+  ];
+  const second = lock.secondHallButton;
+  const inside = button(`${id}-inside`, [ix, iy], facing),
     outside = button(`${id}-outside`, lock.hullButton, lock.normal),
-    hall = button(`${id}-hall`, lock.hallButton, lock.hallNormal),
+    halls = [
+      button(`${id}-hall`, lock.hallButton, lock.hallNormal),
+      ...(second
+        ? [button(`${id}-hall-2`, [second[0], second[1]], second[2])]
+        : []),
+    ],
     inner = (typeof lock.inner === "string" ? [lock.inner] : lock.inner).map(
       (door, i) =>
         doorActuator(`${id}-inner-actuator${i ? `-${i + 1}` : ""}`, door),
@@ -414,7 +439,7 @@ export function lockControls(
       doorActuator(`${id}-outer-actuator`, lock.outer),
       inside,
       outside,
-      hall,
+      ...halls,
     ],
     links: airlockLogic(
       `${id}-controller`,
@@ -423,7 +448,10 @@ export function lockControls(
       [
         [inside, "cycle"],
         [outside, "cycle"],
-        [hall, "open_inner"],
+        ...halls.map((hall): [PrefabLogicDevice, "open_inner"] => [
+          hall,
+          "open_inner",
+        ]),
       ],
     ).map((link) => ({ ...link, id: link.id.slice(0, MAX_LINK_ID) })),
   };

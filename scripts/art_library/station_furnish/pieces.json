@@ -5318,7 +5318,7 @@
     {
       "id": "stand.show.1",
       "group": "showroom",
-      "note": "Low stand for one ship part three tiles long",
+      "note": "Low stand for one ship part three tiles long, or a door",
       "size": [3.5, 1.5, 0.25],
       "cells": [4, 2],
       "bounds": [
@@ -5333,7 +5333,7 @@
         {
           "name": "goods.1",
           "at": [0.0, 0.03, 0.25],
-          "box": [3.1, 2.2, 1.15],
+          "box": [3.1, 2.4, 1.15],
           "turnDeg": 0,
           "hold": "flat"
         }
@@ -5502,6 +5502,94 @@
       "paint": "faction",
       "lod0": { "triangles": 802, "vertices": 640, "draws": 1 },
       "lod1": { "triangles": 210, "vertices": 402, "draws": 1 }
+    },
+    {
+      "id": "fill.coils",
+      "group": "showroom",
+      "note": "Copper windings, cable reels and a hose for one shelf board",
+      "size": [1.8, 0.42, 0.34],
+      "cells": [2, 1],
+      "bounds": [
+        [-0.874, -0.15, -0.002],
+        [0.87, 0.132, 0.32]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "trim", "metal", "dark", "emit_a"],
+      "pinned": ["cargo:white", "pack:a", "pack:b"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 1988, "vertices": 1714, "draws": 1 },
+      "lod1": { "triangles": 1000, "vertices": 890, "draws": 1 }
+    },
+    {
+      "id": "fill.tubes",
+      "group": "showroom",
+      "note": "Pipes, seals, glass tubes and a valve for one shelf board",
+      "size": [1.8, 0.42, 0.34],
+      "cells": [2, 1],
+      "bounds": [
+        [-0.87, -0.15, -0.0],
+        [0.874, 0.15, 0.346]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "trim", "metal", "dark", "emit_a"],
+      "pinned": ["cargo:red", "pack:a", "pack:b"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 2136, "vertices": 1983, "draws": 1 },
+      "lod1": { "triangles": 1074, "vertices": 1039, "draws": 1 }
+    },
+    {
+      "id": "fill.pumps",
+      "group": "showroom",
+      "note": "Pump heads, filters, a motor and a meter for one shelf board",
+      "size": [1.8, 0.42, 0.34],
+      "cells": [2, 1],
+      "bounds": [
+        [-0.87, -0.19, 0.0],
+        [0.87, 0.13, 0.285]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "trim", "metal", "dark", "emit_a"],
+      "pinned": [
+        "cargo:amber",
+        "cargo:blue",
+        "cargo:red",
+        "cargo:white",
+        "pack:a",
+        "paper",
+        "safety",
+        "screen"
+      ],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 1662, "vertices": 1523, "draws": 1 },
+      "lod1": { "triangles": 598, "vertices": 638, "draws": 1 }
+    },
+    {
+      "id": "fill.fuses",
+      "group": "showroom",
+      "note": "Fuses, power cells and tool cases for one shelf board",
+      "size": [1.8, 0.42, 0.34],
+      "cells": [2, 1],
+      "bounds": [
+        [-0.872, -0.13, 0.0],
+        [0.87, 0.13, 0.322]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent", "metal", "dark", "emit_a"],
+      "pinned": [
+        "cargo:amber",
+        "cargo:red",
+        "cargo:white",
+        "pack:a",
+        "safety",
+        "signal"
+      ],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 1306, "vertices": 1100, "draws": 1 },
+      "lod1": { "triangles": 274, "vertices": 371, "draws": 1 }
     }
   ]
 }

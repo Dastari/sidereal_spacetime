@@ -23,7 +23,7 @@ vi.mock("./construction-pilot-authority", () => ({
   canConsumeConstructionPilot: () => mockConstructionPilotAllowed,
 }));
 
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { prefabEvaModel } from "@sidereal/sim/eva";
@@ -109,7 +109,7 @@ function mockTable(
 }
 
 function makeFixture() {
-  const wren = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+  const wren = prefabById("fed.s.wren")!;
   const catalog = defaultPrefabComponentCatalog();
   const wrenDocJson = JSON.stringify(prefabConstructionDocument(wren, catalog));
   const wrenEva = prefabEvaModel(wren, catalog);
@@ -808,7 +808,8 @@ describe("modular jump gates & linear accelerators server authority (#248)", () 
     stepTransitGatesTick(f.ctxFor(f.operatorId));
     st = f.db.transitGateState.gateId.find("gate-alpha-beta");
     expect(st.phase).toBe("exit");
-    expect(isShipLockedInTransit(f.db, "ship-1")).toBe(false);
+    // The gate still has it, until the end of the way out.
+    expect(isShipLockedInTransit(f.db, "ship-1")).toBe(true);
 
     // Verify shipWorldMotion authoritatively relocated to sys-beta with gentle exit velocity.
     const arrivedMotion = f.db.shipWorldMotion.shipId.find("ship-1");
@@ -1272,5 +1273,178 @@ describe("modular jump gates & linear accelerators server authority (#248)", () 
     expect(firstBatch).toBe(MAX_TRANSIT_GATES_PER_TICK);
     const secondBatch = stepTransitGatesTick(f.ctxFor(f.operatorId));
     expect(secondBatch).toBe(6);
+  });
+});
+
+describe("a gate with a picture (#248)", () => {
+  const SPEC = {
+    ...DEFAULT_JUMP_GATE_SPEC,
+    apertureRadiusM: 32,
+    entryZoneRadiusM: 110,
+    maxApproachSpeedMps: 20,
+    factionPaletteId: "security",
+    look: "halves",
+  };
+  function pair() {
+    const f = makeFixture();
+    f.db.stationPlanHost = mockTable("stationId", { by_system: "systemId" });
+    f.db.stationTester = mockTable("owner");
+    f.db.stationVisit = mockTable("characterId", { by_station: "stationId" });
+    f.db.evaBody = mockTable("characterId", { by_anchor: "anchorShipId" });
+    const near = { x: 1000, y: 2062, heading: 0 },
+      far = { x: 90_000, y: 500, heading: Math.PI / 2 };
+    for (const [gateId, at, to, destinationGateId] of [
+      ["gate-near", near, far, "gate-far"],
+      ["gate-far", far, near, "gate-near"],
+    ] as const)
+      registerTransitGate(f.ctxFor(f.operatorId), {
+        operationId: `place-${gateId}`,
+        gateId,
+        systemId: "sys-alpha",
+        name: "Test Gate",
+        ...at,
+        specJson: JSON.stringify(SPEC),
+        destinationSystemId: "sys-alpha",
+        destinationGateId,
+        destinationX: to.x,
+        destinationY: to.y,
+        destinationHeading: to.heading,
+        powerAvailableMW: 50,
+        powered: true,
+        expectedRevision: 0n,
+      });
+    f.db.stationTester.insert({ owner: f.pilotOwner, addedMicros: 0n });
+    let n = 0;
+    const move = (shipId: string, at: Row) =>
+      f.db.shipWorldMotion.shipId.update({
+        ...f.db.shipWorldMotion.shipId.find(shipId),
+        ...at,
+      });
+    return {
+      ...f,
+      near,
+      far,
+      move,
+      ask: () =>
+        requestShipTransit(f.ctxFor(f.pilotOwner), {
+          operationId: `ask-${++n}`,
+          gateId: "gate-near",
+          shipId: "ship-1",
+        }),
+      /** Steps of the world until the phase is over. */
+      until(phase: string, each?: (row: Row) => void) {
+        for (let i = 0; i < 400; i++) {
+          f.advanceMicros(50_000n);
+          stepTransitGatesTick(f.ctxFor(f.operatorId));
+          each?.(f.db.shipWorldMotion.shipId.find("ship-1"));
+          if (f.db.transitGateState.gateId.find("gate-near").phase === phase)
+            return;
+        }
+        throw Error(`never ${phase}`);
+      },
+    };
+  }
+
+  it("stands as two halves that only testers know, and so does the gate", () => {
+    const f = pair();
+    expect(
+      f.db.stationPlanHost.rows.map((r: Row) => [r.stationId, r.stage]),
+    ).toEqual(
+      ["near-1", "near-2", "far-1", "far-2"].map((id) => [
+        `gate-${id}`,
+        "testers",
+      ]),
+    );
+    expect(visibleTransitGates(f.ctxFor(f.pilotOwner))).toMatchObject([
+      { gateId: "gate-far", look: "halves" },
+      { gateId: "gate-near" },
+    ]);
+    expect(visibleTransitGates(f.ctxFor(f.observerOwner))).toEqual([]);
+    f.db.stationTester.owner.delete(f.db.stationTester.rows[0].owner);
+    expect(() => f.ask()).toThrow(/not found/);
+  });
+
+  it("says what is missing before it opens", () => {
+    const f = pair(),
+      crew = { characterId: "char-passenger", anchorShipId: "" };
+    f.move("ship-1", { heading: 1 });
+    expect(() => f.ask()).toThrow("Turn the bow to the gate");
+    // On the side where ships come out.
+    f.move("ship-1", { heading: 0, y: 2120 });
+    expect(() => f.ask()).toThrow("in front of the gate");
+    f.move("ship-1", { y: 2000 });
+    f.db.evaBody.insert(crew);
+    expect(() => f.ask()).toThrow("outside");
+    f.db.evaBody.characterId.delete(crew.characterId);
+    // Another ship lies where this one would come out.
+    f.move("ship-2", { x: 90_000 - 40, y: 505 });
+    expect(() => f.ask()).toThrow("way out is not free");
+    f.move("ship-2", { x: 90_000 - 400 });
+    f.ask();
+    // Whoever steps out while it charges stops it.
+    f.until("charging");
+    f.db.evaBody.insert(crew);
+    f.until("cancelled");
+    expect(f.db.shipWorldMotion.shipId.find("ship-1").y).toBe(2000);
+  });
+
+  it("pulls the ship in, holds it in the light and throws it out of the other gate", () => {
+    const f = pair();
+    f.ask();
+    expect(() =>
+      requestShipTransit(f.ctxFor(f.pilotOwner), {
+        operationId: "second",
+        gateId: "gate-near",
+        shipId: "ship-1",
+      }),
+    ).toThrow();
+    f.until("transit");
+    const y: number[] = [];
+    let held = 0;
+    f.until("exit", (row) => {
+      if (row.x > 50_000) return;
+      y.push(row.y);
+      if (row.y === f.near.y) held++;
+    });
+    expect(y).toEqual([...y].sort((a, b) => a - b));
+    // About five of the six seconds in the other space.
+    expect(held / 20).toBeCloseTo(5.2, 0);
+    f.until("cooldown");
+    const out = f.db.shipWorldMotion.shipId.find("ship-1");
+    // Beyond the other gate, in its direction, slow enough to take over.
+    expect(out.x).toBeCloseTo(f.far.x - 74, 0);
+    expect(out.y).toBeCloseTo(f.far.y, 3);
+    expect(Math.hypot(out.vx, out.vy)).toBeLessThan(15);
+    expect(isShipLockedInTransit(f.db, "ship-1")).toBe(false);
+  });
+
+  it("keeps the ship in the light while somebody is in the way out, but not for ever", () => {
+    const f = pair(),
+      gate = () => f.db.transitGateState.gateId.find("gate-near"),
+      seconds = () => Number(gate().phaseDurationMicros) / 1e6;
+    f.ask();
+    f.until("transit");
+    expect(seconds()).toBe(6);
+    f.move("ship-2", { x: 90_000 - 40, y: 505 });
+    for (let i = 0; i < 160; i++) {
+      f.advanceMicros(50_000n);
+      stepTransitGatesTick(f.ctxFor(f.operatorId));
+    }
+    expect(gate().phase).toBe("transit");
+    // The way is free again: it comes out within the time already given.
+    f.move("ship-2", { x: 90_000 - 400 });
+    const given = seconds();
+    f.until("exit");
+    expect(seconds()).toBe(1.5);
+    expect(given).toBeLessThanOrEqual(10);
+    f.until("standby");
+
+    f.move("ship-1", { x: 1000, y: 2000, heading: 0 });
+    f.ask();
+    f.until("transit");
+    f.move("ship-2", { x: 90_000 - 40, y: 505 });
+    let steps = 0;
+    f.until("exit", () => steps++);
+    expect(steps / 20).toBeCloseTo(16, 0);
   });
 });

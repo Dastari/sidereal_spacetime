@@ -1,10 +1,15 @@
 import { readFileSync } from "node:fs";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
-import { cameraEyes, cameraWatcher } from "@sidereal/sim/station-cameras";
+import {
+  cameraEyes,
+  cameraHead,
+  cameraWatcher,
+} from "@sidereal/sim/station-cameras";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { stationBeamModel } from "@sidereal/sim/station-walk";
 import { SIGHT, type Watcher } from "@sidereal/sim/watch-sight";
@@ -159,7 +164,9 @@ test("cameras turn, go dark without power, hang when broken, and cost few draws"
       root,
       { station, materials: createStationMaterials(scene, station.plan) },
       kit,
+      ({ kind }) => faults.push(kind),
     );
+  const faults: string[] = [];
   const frame = (more: Partial<WatchFrame> = {}): WatchFrame => ({
     deck: street.deck,
     floorM: 0,
@@ -201,6 +208,23 @@ test("cameras turn, go dark without power, hang when broken, and cost few draws"
   cameras.update(frame({ watch: broken }));
   cameras.update(frame({ watch: broken }));
   expect(areas()).toBe(0);
+  // It broke once, with sparks, and its wires go on; the laser passes it then.
+  expect(faults[0]).toBe("break");
+  const front = new Vector3(street.x, 1.3, -street.y),
+    up = new Vector3(0, 1, 0);
+  expect(cameras.cursor(front, up)).toMatchObject({
+    id: street.id,
+    broken: true,
+  });
+  expect(cameras.beamClip(front, up, 9)).toBeUndefined();
+  cameras.update(frame());
+  expect(cameras.beamClip(front, up, 9)).toBeCloseTo(1.2);
+  expect(cameras.beamClip(front, up, 1)).toBeUndefined();
+  // One that comes into view in pieces has nothing left to break.
+  faults.length = 0;
+  cameras.update(frame({ rooms: new Set() }));
+  cameras.update(frame({ watch: broken }));
+  expect(faults).toEqual([]);
   // A drone on its round shows where it looks as well.
   const drone = {
     id: "d",
@@ -231,5 +255,55 @@ test("cameras turn, go dark without power, hang when broken, and cost few draws"
   expect(cameras.noticed()).toBeUndefined();
   cameras.dispose();
   expect(areas()).toBe(0);
+  engine.dispose();
+});
+
+test("a camera that follows somebody turns at a believable speed, not in a jump", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    cameras = attachStationCameras(scene, new TransformNode("root", scene), {
+      station,
+      materials: createStationMaterials(scene, station.plan),
+    });
+  const c = street,
+    away = cameraWatcher(c, 1_000).yaw > c.wallYaw ? -1.2 : 1.2,
+    at = {
+      x: c.x + Math.sin(c.wallYaw + away) * 6,
+      y: c.y + Math.cos(c.wallYaw + away) * 6,
+    };
+  const yaws: number[] = [];
+  for (let i = 0; i < 40; i++) {
+    cameras.update({
+      deck: c.deck,
+      floorM: 0,
+      at,
+      rooms: new Set([c.room]),
+      drones: [],
+      passages: () => ({ doors: new Set<string>() }),
+      person: () => at,
+      watch: watch({
+        watching: i
+          ? [
+              {
+                cameraId: c.id,
+                characterId: "me",
+                fromYaw: cameraHead(c, 1_000),
+                goalYaw: away,
+                atMs: 1_000,
+                seen: true,
+              },
+            ]
+          : [],
+      }),
+      nowMs: 1_000 + i * 100,
+      dt: 0.1,
+      far: false,
+    });
+    yaws.push(cameras.yawOf(c.id)!);
+  }
+  const steps = yaws.slice(1).map((yaw, i) => Math.abs(yaw - yaws[i]!));
+  expect(Math.max(...steps)).toBeLessThan(SIGHT.camera.turnRate * 0.17);
+  expect(yaws.at(-1)! - c.wallYaw).toBeCloseTo(away);
+  cameras.dispose();
   engine.dispose();
 });

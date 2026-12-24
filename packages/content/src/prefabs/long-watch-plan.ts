@@ -173,6 +173,7 @@ export const LONG_WATCH_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("cabinet-5", locker, [14.65, -4.8], "port"),
     fixture("arms-1", locker, [17.2, 3.25], "fore"),
     fixture("arms-2", locker, [17.2, 4], "fore"),
+    fixture("chair", "shipyard.equipment.pilot-seat", [23, -0.5], "fore"),
   ],
   wakeBeside: "bunk-a",
   logic: lockLogic({

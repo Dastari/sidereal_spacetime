@@ -59,7 +59,7 @@ it("offers every machine of the deck, measured from its edge", () => {
   expect(near.name).toBe("Medium smelter");
   expect(near.offers).toMatchObject([
     {
-      label: "Open medium smelter",
+      label: "Open MEDIUM SMELTER",
       run: {
         kind: "fixture",
         action: { id: "s/keystone-iron#smelter", service: "machine" },

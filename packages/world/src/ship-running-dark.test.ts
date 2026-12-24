@@ -99,9 +99,10 @@ function world(pin: PinnedPrefabShip = FED_BASTION_PIN) {
     );
   const fire = () =>
     call(session.auth, (ctx) =>
-      worldModule.activateShipMount(ctx, {
+      worldModule.fireShipMountAt(ctx, {
         shipId: S,
         mountId: gun,
+        localHeading: 0,
         operationId: `dark-shot-${++operations}`,
       }),
     );

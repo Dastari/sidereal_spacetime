@@ -1073,13 +1073,14 @@ describe("tractor-beam world authority", () => {
       operationId: "op-eva-pull",
     });
 
-    // Step 250 ms: wreck moves toward x = 102, revision bumps, suit power drains by 4 * 0.25 = 1 J.
+    // Step 250 ms: wreck moves toward x = 102, suit power drains by 4 * 0.25 = 1 J.
     setNow(2_250_000n);
     stepTractorBeams(ctx);
     const wreckAfter = db.salvageContainer.id.find("wreck-eva-1");
     expect(wreckAfter.x).toBeLessThan(106);
     expect(wreckAfter.x).toBeGreaterThan(102);
-    expect(wreckAfter.revision).toBe(2n);
+    // Its contents are the same, so it can still be looted.
+    expect(wreckAfter.revision).toBe(1n);
     expect(db.inventoryContainer.id.find("wreck-c1").localX).toBeCloseTo(
       wreckAfter.x,
       6,

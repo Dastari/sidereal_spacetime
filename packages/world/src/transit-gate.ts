@@ -68,6 +68,8 @@ import { isDead, requireAlive } from "./combat-damage";
 import { clearAim } from "./combat";
 import { canConsumeConstructionPilot } from "./construction-pilot-authority";
 import { shipsActivelyDocked } from "./eva-docking";
+import { isShipLockedInTransit } from "./gate-hold";
+export { isShipLockedInTransit };
 import { shipPrefabBinding } from "./ship-logic";
 import { isShipClamped } from "./station-berths";
 import { recordLifecycleEvent } from "./lifecycle";
@@ -75,7 +77,19 @@ import type {
   transitGateState,
   transitGateStructure,
 } from "./transit-gate-tables";
-import { shipMotionOf } from "./ship-motion";
+import { shipMotionOf, shipMotionsIn } from "./ship-motion";
+import { gateLook, type GateLook } from "@sidereal/content/jump-gates";
+import {
+  GATE_DURATIONS,
+  gateAdvice,
+  gateParts,
+  gateFlightMicros,
+  gatePull,
+  gateThrow,
+  inGateExit,
+} from "@sidereal/sim/jump-gate";
+import { stationKnownTo, writeStation } from "./station-plan-host";
+import { updateShipWorldPose } from "./eva-docking";
 export { visibleTransitGateProjection } from "./transit-gate-tables";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -200,7 +214,104 @@ function parseTransitStructureSpec(specJson: string): TransitStructureSpec {
   if (!check.ok) {
     fail(`${check.code}: ${check.message}`);
   }
+  if (spec.look !== undefined && !gateLook(spec.look))
+    fail("Unknown look of a gate");
   return spec;
+}
+const lookOf = (structure: StructureRow) =>
+  gateLook(parseTransitStructureSpec(structure.specJson).look);
+
+/** Whoever may know its solid parts may know the gate: their stage decides (#490). */
+function gateKnownTo(
+  db: Pick<ReadContext["db"], "stationPlanHost" | "stationTester">,
+  structure: StructureRow,
+  look: GateLook | undefined,
+  owner: Context["sender"],
+): boolean {
+  return (
+    !look ||
+    gateParts(structure.gateId, look, structure).every(({ stationId }) => {
+      const host = db.stationPlanHost.stationId.find(stationId);
+      return !!host && stationKnownTo(db, host, owner);
+    })
+  );
+}
+
+/** Why the ship cannot go now, apart from its place before the gate. */
+function shipHeldBack(ctx: Context, shipId: string): string | undefined {
+  const { db } = ctx;
+  if (db.shipTransit?.shipId.find(shipId)?.reason === "")
+    return "Leave supercruise first";
+  for (const actor of db.character.by_ship.filter(shipId))
+    if (db.evaBody?.characterId.find(actor.id))
+      return "Somebody of your crew is outside. Wait until they are back aboard";
+  for (const _ of db.evaBody?.by_anchor.filter(shipId) ?? [])
+    return "Somebody stands on your hull. Wait until they are gone";
+  return undefined;
+}
+
+/** The other gate is busy, or something is in the way of who comes out of it. */
+function exitBlocked(
+  ctx: Context,
+  structure: StructureRow,
+  shipId: string,
+): boolean {
+  const { db } = ctx,
+    out = db.transitGateStructure.gateId.find(structure.destinationGateId),
+    look = out && lookOf(out);
+  if (!out || !look) return false;
+  for (const state of db.transitGateState.iter())
+    if (
+      state.gateId !== structure.gateId &&
+      isActiveSequencePhase(state.phase) &&
+      (state.gateId === out.gateId || state.destinationGateId === out.gateId)
+    )
+      return true;
+  for (const other of shipMotionsIn(db, out.systemId))
+    if (
+      other.shipId !== shipId &&
+      inGateExit(
+        out,
+        look,
+        other,
+        shipPrefabBinding(db, other.shipId)?.eva.radiusM ??
+          DEFAULT_FALLBACK_SHIP_RADIUS_M,
+      )
+    )
+      return true;
+  for (const body of db.evaBody?.iter() ?? [])
+    if (body.systemId === out.systemId && inGateExit(out, look, body, 1))
+      return true;
+  return false;
+}
+
+/** The gate has the ship: into the light, and out of the other one. */
+function moveShipThroughGate(
+  ctx: Context,
+  structure: StructureRow,
+  look: GateLook,
+  state: { phase: string; phaseStartedAtMicros: bigint },
+  shipId: string,
+): void {
+  const motion = shipMotionOf(ctx.db, shipId);
+  if (!motion) return;
+  const t =
+    Number(ctx.timestamp.microsSinceUnixEpoch - state.phaseStartedAtMicros) /
+    1e6;
+  updateShipWorldPose(ctx, motion, {
+    ...(state.phase === "transit"
+      ? gatePull(structure, motion, t)
+      : gateThrow(
+          {
+            x: structure.destinationX,
+            y: structure.destinationY,
+            heading: structure.destinationHeading,
+          },
+          look,
+          t,
+        )),
+    omega: 0,
+  });
 }
 
 export function deriveTransitEnergyRequiredMJ(
@@ -298,18 +409,6 @@ function safeRecordLifecycle(
     return;
   }
   recordLifecycleEvent(ctx, ref, kind, cause, payload);
-}
-
-/** True when `shipId` is actively locked in a post-commit `"transit"` phase. */
-export function isShipLockedInTransit(
-  db: Pick<ReadContext["db"], "transitGateState">,
-  shipId: string,
-): boolean {
-  if (!db.transitGateState || !shipId) return false;
-  for (const row of db.transitGateState.by_active_ship.filter(shipId)) {
-    if (row.phase === "transit") return true;
-  }
-  return false;
 }
 
 /** True when `shipId` has an active `"docked"` collar link or is held at a station berth. */
@@ -859,6 +958,20 @@ export function registerTransitGate(
 
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const existing = ctx.db.transitGateStructure.gateId.find(args.gateId);
+  // Its solid parts stand where the gate is. New ones are for testers until somebody shows them.
+  const look = gateLook(spec.look);
+  const placeParts = () => {
+    for (const part of look ? gateParts(args.gateId, look, args) : [])
+      writeStation(ctx, {
+        ...part,
+        systemId: args.systemId,
+        name: trimmedName,
+        factionId: spec.factionPaletteId,
+        stage:
+          ctx.db.stationPlanHost.stationId.find(part.stationId)?.stage ??
+          "testers",
+      });
+  };
   const effectivePowerMW = args.powered ? args.powerAvailableMW : 0;
 
   if (!existing) {
@@ -891,6 +1004,7 @@ export function registerTransitGate(
       updatedMicros: now,
     };
     ctx.db.transitGateStructure.insert(structureRow);
+    placeParts();
 
     const initialSim = createTransitGateState(
       {
@@ -943,6 +1057,7 @@ export function registerTransitGate(
   }
 
   const nextStructureRevision = existing.revision + 1n;
+  placeParts();
   ctx.db.transitGateStructure.gateId.update({
     ...existing,
     systemId: args.systemId,
@@ -1309,6 +1424,18 @@ export function requestShipTransit(
   if (isShipActivelyDocked(ctx.db, args.shipId)) {
     fail("Undock ship before initiating transit");
   }
+  const look = lookOf(structure);
+  if (look) {
+    if (!gateKnownTo(ctx.db, structure, look, ctx.sender))
+      fail(`Transit gate not found: ${args.gateId}`);
+    const wrong =
+      shipHeldBack(ctx, args.shipId) ??
+      gateAdvice(structure, look, motion) ??
+      (exitBlocked(ctx, structure, args.shipId)
+        ? "The way out is not free. Wait a moment"
+        : undefined);
+    if (wrong) fail(wrong);
+  }
 
   // Prevent starting a second sequence for a ship already bound to any active gate.
   for (const active of ctx.db.transitGateState.by_active_ship.filter(
@@ -1344,7 +1471,13 @@ export function requestShipTransit(
   const simState = toSimState(stateRow);
   const result = requestTransitSequence(
     simState,
-    { spec, route, ship: shipDesc, power },
+    {
+      spec,
+      route,
+      ship: shipDesc,
+      power,
+      ...(look && { durations: GATE_DURATIONS }),
+    },
     now,
   );
 
@@ -1541,7 +1674,8 @@ export function stepTransitGatesTick(ctx: Context): number {
     if (steppedCount >= MAX_TRANSIT_GATES_PER_TICK) break;
     steppedCount++;
 
-    const spec = parseTransitStructureSpec(structure.specJson);
+    const spec = parseTransitStructureSpec(structure.specJson),
+      look = gateLook(spec.look);
     const maxEntryDistanceM =
       spec.entryZoneRadiusM ??
       Math.max(spec.apertureRadiusM * 4, spec.corridorLengthM);
@@ -1564,6 +1698,8 @@ export function stepTransitGatesTick(ctx: Context): number {
         );
         shipPresent = dist <= maxEntryDistanceM + EPSILON;
         shipAligned = headingErr <= maxHeadingErrorRad + EPSILON;
+        if (look && shipHeldBack(ctx, stateRow.activeShipId))
+          shipPresent = false;
       }
     }
 
@@ -1571,11 +1707,18 @@ export function stepTransitGatesTick(ctx: Context): number {
       powerOnline: structure.powered,
       powerAvailableMW: structure.powered ? structure.powerAvailableMW : 0,
       routeOpen: structure.lifecycle === "active",
-      destinationReady: isDestinationReady(
-        ctx.db,
-        structure.destinationSystemId,
-        structure.destinationGateId,
-      ),
+      destinationReady:
+        isDestinationReady(
+          ctx.db,
+          structure.destinationSystemId,
+          structure.destinationGateId,
+        ) &&
+        !(
+          look &&
+          isPreCommitPhase(stateRow.phase) &&
+          exitBlocked(ctx, structure, stateRow.activeShipId)
+        ),
+      ...(look && { durations: GATE_DURATIONS }),
       ...(shipPresent !== undefined ? { shipPresent } : {}),
       ...(shipAligned !== undefined ? { shipAligned } : {}),
       faultCode: structure.faultCode
@@ -1583,14 +1726,38 @@ export function stepTransitGatesTick(ctx: Context): number {
         : null,
     };
 
-    const simState = toSimState(stateRow);
+    const simState = toSimState(
+      look && stateRow.phase === "transit"
+        ? {
+            ...stateRow,
+            phaseDurationMicros: gateFlightMicros(
+              now - stateRow.phaseStartedAtMicros,
+              stateRow.phaseDurationMicros,
+              () => !exitBlocked(ctx, structure, stateRow.activeShipId),
+            ),
+          }
+        : stateRow,
+    );
     const step = stepTransitGate(simState, env, now);
     const priorPilotId = stateRow.activePilotCharacterId;
 
     applyTransitEvents(ctx, structure, step.events, priorPilotId);
 
     // Keep ship velocity & helm inputs locked throughout the post-commit transit phase.
-    if (step.state.phase === "transit" && step.state.activeShipId) {
+    if (
+      look &&
+      step.state.activeShipId &&
+      (step.state.phase === "transit" || step.state.phase === "exit")
+    ) {
+      clearPilotAndShipInputs(ctx, priorPilotId, step.state.activeShipId);
+      moveShipThroughGate(
+        ctx,
+        structure,
+        look,
+        step.state,
+        step.state.activeShipId,
+      );
+    } else if (step.state.phase === "transit" && step.state.activeShipId) {
       lockShipVelocityDuringTransit(ctx, step.state.activeShipId, priorPilotId);
     }
 
@@ -1654,6 +1821,8 @@ export function visibleTransitGates(ctx: ReadContext) {
     } catch {
       continue;
     }
+    if (!gateKnownTo(ctx.db, structure, gateLook(spec.look), ctx.sender))
+      continue;
     out.push({
       gateId: structure.gateId,
       systemId: structure.systemId,
@@ -1680,6 +1849,7 @@ export function visibleTransitGates(ctx: ReadContext) {
       powerAvailableMW: state.powerAvailableMW,
       reasonCode: state.reasonCode,
       revision: state.revision,
+      look: spec.look ?? "",
     });
     if (out.length >= MAX_VISIBLE_TRANSIT_GATES) break;
   }

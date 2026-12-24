@@ -35,6 +35,11 @@ import {
   CREW_SIDE_MOUNT,
 } from "@sidereal/content/crew-pack-mounts";
 import { CREW_STUDY } from "@sidereal/content/crew-study";
+import {
+  createEvaBodyPresentation,
+  type EvaCrewHandle,
+} from "../../packages/render/src/eva/eva-body";
+import type { VoxelCrewEva } from "../../packages/render/src/crew/voxel-crew-clips";
 import { prefabById, PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
@@ -79,6 +84,10 @@ declare global {
       settled(): boolean;
       footTrace(seconds: number): Promise<unknown>;
       visual(): unknown;
+      /** Stands at another place of the deck. */
+      place(x: number, y: number): void;
+      /** What the cursor of the game finds at a point of the page. */
+      objectAt(clientX: number, clientY: number): string | undefined;
       freeze(): void;
       advance(ms: number): void;
       thaw(): void;
@@ -121,6 +130,8 @@ function appearanceFor(
       bodyType: (q.get("body") === "female" ? "female" : "male") as
         "male" | "female",
       hairStyle: (q.get("hair") ?? undefined) as never,
+      // The colours a player chose: look={"suit":"#f1f1f6","insignia":"#c81e3c"}
+      ...JSON.parse(q.get("look") ?? "{}"),
       equippedComponents: characterEquipmentFromInventory(items),
       weapon: held?.pose ?? "none",
       backpack: items.some((i) => i.equipmentSlot === "back"),
@@ -391,6 +402,7 @@ async function main() {
       for (const m of hidden) m.isVisible = false;
     });
   }
+  let stopJets: (() => void) | undefined;
   const crew = () =>
     world.getCrewVisual() as
       | (NonNullable<ReturnType<typeof world.getCrewVisual>> & {
@@ -453,6 +465,11 @@ async function main() {
   window.__crew = {
     state,
     visual: crew,
+    place(x, y) {
+      Object.assign(state, { localX: x, localY: y });
+      world.update({ ...state });
+    },
+    objectAt: (clientX, clientY) => world.shipObjectAt({ clientX, clientY }),
     freeze() {
       if (frozen) return;
       frozen = [...engine._activeRenderLoops];
@@ -594,7 +611,23 @@ async function main() {
     },
     expression: (id) => crew()?.face.setExpression(id),
     play: (action) => crew()?.play(action),
-    motion: (o) => crew()?.setMotionOverride(o),
+    motion(o) {
+      crew()?.setMotionOverride(o);
+      const flying = o?.eva as VoxelCrewEva | undefined;
+      const body = crew() as unknown as EvaCrewHandle | undefined;
+      if (!flying || !body) return stopJets?.();
+      // The game drives these from accepted flight; a posed review shows the same pods and flames.
+      stopJets?.();
+      const jets = createEvaBodyPresentation(scene!, body);
+      const frame = scene!.onBeforeRenderObservable.add(() =>
+        jets.update(flying, 1 / 60, { reducedMotion: true }),
+      );
+      stopJets = () => {
+        scene!.onBeforeRenderObservable.remove(frame);
+        jets.dispose();
+        stopJets = undefined;
+      };
+    },
     walk(speed, sprint = false) {
       walkSpeed = speed;
       state.sprinting = sprint;

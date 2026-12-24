@@ -8,22 +8,33 @@ import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import { GUN_ITEMS } from "@sidereal/content/gun-items";
 import { silencerFor } from "@sidereal/content/silencers";
-import type { PrefabBeamModel } from "@sidereal/sim/prefab-beam";
+import type { BeamObject, PrefabBeamModel } from "@sidereal/sim/prefab-beam";
 import {
   beamAround,
   CAMERA_HEALTH,
   CAMERA_RANGE_M,
   CAMERA_REPAIR_MS,
   cameraEyes,
+  cameraHead,
   cameraInRay,
+  cameraReaches,
+  cameraSwings,
+  cameraTowards,
   cameraWatcher,
+  type CameraEye,
+  type CameraWatch,
 } from "@sidereal/sim/station-cameras";
-import type { CompiledStation } from "@sidereal/sim/station-structure";
+import {
+  stationDeckId,
+  type CompiledStation,
+} from "@sidereal/sim/station-structure";
+import { factoryCover } from "./factory-floor-space";
 import { stationBeamModel } from "@sidereal/sim/station-walk";
 import {
   bestSighting,
   clearLine,
   conspicuous,
+  inView,
   look,
   SIGHT,
   STANDING_M,
@@ -39,6 +50,7 @@ import {
 import { aimIsFresh } from "@sidereal/sim/combat";
 import { activeCharacterFor } from "./active-character";
 import { bodyInStance } from "./crew-stance";
+import { visibleBodiesToDraw } from "./construction-passenger-views";
 import { hasSilencer } from "./gun-looks";
 import { stationPassages } from "./station-passages";
 import { stationPower } from "./station-power";
@@ -248,8 +260,12 @@ export function forgetNotices(ctx: Context, characterId: string) {
 /** Walls near a camera. A door that moved makes a new model, so one set for each
  * state of the doors is kept, and only for the latest few. */
 const near = new WeakMap<PrefabBeamModel, Map<string, PrefabBeamModel>>();
-const decks = new Map<string, { key: string; beam: PrefabBeamModel }>();
-/** The beam model of a deck as its doors are now, kept while they stay so. */
+const decks = new Map<
+  string,
+  { key: string; lines: BeamObject[]; beam: PrefabBeamModel }
+>();
+/** The beam model of a deck as its doors and production lines are now, kept
+ * while they stay so. */
 export function deckBeam(
   ctx: Context,
   stationId: string,
@@ -259,11 +275,18 @@ export function deckBeam(
   const passages = stationPassages(ctx, stationId),
     key = `${station.plan.revision}:${[...passages.doors].sort().join()}`,
     id = `${stationId}/${deck}`,
+    lines = factoryCover(ctx, stationId, stationDeckId(stationId, deck)),
     old = decks.get(id);
-  if (old?.key === key) return old.beam;
-  const beam = stationBeamModel(station, deck, passages);
-  if (!beam) return undefined;
-  decks.set(id, { key, beam });
+  if (
+    old?.key === key &&
+    old.lines.length === lines.length &&
+    old.lines.every((part, i) => part === lines[i])
+  )
+    return old.beam;
+  const built = stationBeamModel(station, deck, passages);
+  if (!built) return undefined;
+  const beam = { ...built, objects: [...built.objects, ...lines] };
+  decks.set(id, { key, lines, beam });
   return beam;
 }
 export function eyeLine(beam: PrefabBeamModel) {
@@ -286,7 +309,7 @@ export function eyeLine(beam: PrefabBeamModel) {
     );
   };
 }
-const faultKey = (stationId: string, cameraId: string) =>
+const cameraKey = (stationId: string, cameraId: string) =>
   `${stationId}/${cameraId}`;
 /** The cameras of a deck that work now, near one of these places. */
 export function workingCameras(
@@ -297,43 +320,247 @@ export function workingCameras(
   places: readonly { x: number; y: number }[],
   now: number,
 ): Watcher[] {
-  const power = stationPower(ctx, stationId);
+  const works = worksNow(ctx, stationId, now);
   return [...cameraEyes(station).values()]
     .filter(
       (c) =>
         c.deck === deck &&
         places.some((p) => Math.hypot(p.x - c.x, p.y - c.y) < CAMERA_RANGE_M) &&
-        power.room(c.room).level !== "emergency" &&
-        (ctx.db.stationCameraFault?.id.find(faultKey(stationId, c.id))
-          ?.brokenUntilMs ?? 0) <= now,
+        works(c),
     )
-    .map((c) => cameraWatcher(c, now));
+    .map((c) => {
+      const watch = ctx.db.stationCameraWatch?.id.find(
+        cameraKey(stationId, c.id),
+      );
+      return cameraWatcher(
+        c,
+        now,
+        watch ?? undefined,
+        watch?.seen ? personHere(ctx, stationId, watch.characterId) : undefined,
+      );
+    });
 }
-/** A shot ended here: does a camera hang there? Returns the camera it hit. */
+/** Has light and is whole. */
+function worksNow(ctx: Context, stationId: string, now: number) {
+  const power = stationPower(ctx, stationId);
+  return (c: CameraEye) =>
+    power.room(c.room).level !== "emergency" &&
+    hangs(ctx, stationId, c.id, now);
+}
+const hangs = (
+  ctx: Context,
+  stationId: string,
+  cameraId: string,
+  now: number,
+) =>
+  (ctx.db.stationCameraFault?.id.find(cameraKey(stationId, cameraId))
+    ?.brokenUntilMs ?? 0) <= now;
+function personHere(ctx: Context, stationId: string, characterId: string) {
+  const body = ctx.db.character.id.find(characterId);
+  return body?.shipId === stationId
+    ? { x: body.localX, y: body.localY }
+    : undefined;
+}
+
+/** Somebody a camera may turn after. */
+export interface Followed {
+  characterId: string;
+  deck: number;
+  body: SeenBody;
+  /** False: only a camera that has them already keeps them. */
+  caught: boolean;
+}
+/** A bang that cameras turn to, and which of them it reaches. */
+export interface Bang {
+  deck: number;
+  x: number;
+  y: number;
+  atMs: number;
+  reaches: (at: { deck: number; x: number; y: number }) => boolean;
+}
+/** Shots that go on turn a camera that already looks there no sooner than this. */
+const BANG_AGAIN_MS = SIGHT.camera.holdMs * 0.75;
+/**
+ * Cameras leave their swing for whoever security has noticed and who is in their
+ * own view, stay with them, and look at the place where they lost them for a
+ * moment (#949). One that follows nobody looks for a moment to where it banged
+ * (#951). Costs no write while a camera turns.
+ */
+export function followWithCameras(
+  ctx: Context,
+  stationId: string,
+  station: CompiledStation,
+  people: readonly Followed[],
+  sightOn: (deck: number) =>
+    | {
+        watchers: readonly Watcher[];
+        line: (watcher: Watcher, body: SeenBody) => boolean;
+      }
+    | undefined,
+  now: number,
+  bangs: readonly Bang[] = [],
+) {
+  const { stationCameraWatch } = ctx.db;
+  if (!stationCameraWatch) return;
+  const rows = new Map(
+      [...stationCameraWatch.by_station.filter(stationId)].map((row) => [
+        row.cameraId,
+        row,
+      ]),
+    ),
+    caught = people.filter((p) => p.caught);
+  if (!rows.size && !caught.length && !bangs.length) return;
+  const eyes = cameraEyes(station),
+    works = worksNow(ctx, stationId, now),
+    write = (c: CameraEye, watch: CameraWatch, characterId: string) => {
+      const row = {
+        id: cameraKey(stationId, c.id),
+        stationId,
+        cameraId: c.id,
+        deck: c.deck,
+        characterId,
+        ...watch,
+        fromYaw: mm(watch.fromYaw),
+        goalYaw: mm(watch.goalYaw),
+      };
+      if (rows.has(c.id)) stationCameraWatch.id.update(row);
+      else stationCameraWatch.insert(row);
+    };
+  // Only cameras of a deck with something to look at, or with a row.
+  const decks = new Set([...caught, ...bangs].map(({ deck }) => deck));
+  for (const c of eyes.values()) {
+    const row = rows.get(c.id);
+    if (!row && !decks.has(c.deck)) continue;
+    if (row && !works(c)) {
+      stationCameraWatch.id.delete(row.id);
+      continue;
+    }
+    const here = sightOn(c.deck),
+      eye = here?.watchers.find(({ id }) => id === c.id),
+      sees = (p: Followed) =>
+        !!eye &&
+        p.deck === c.deck &&
+        inView(eye, p.body) > 0 &&
+        here!.line(eye, p.body);
+    const old = row?.seen
+        ? people.find((p) => p.characterId === row.characterId && sees(p))
+        : undefined,
+      who =
+        old ??
+        (eye
+          ? caught
+              .map((p) => ({
+                p,
+                away: Math.hypot(p.body.x - c.x, p.body.y - c.y),
+              }))
+              .sort((a, b) => a.away - b.away)
+              .find(({ p }) => sees(p))?.p
+          : undefined);
+    if (who) {
+      if (row?.seen && row.characterId === who.characterId) continue;
+      write(
+        c,
+        {
+          fromYaw: cameraHead(
+            c,
+            now,
+            row,
+            row?.seen ? personHere(ctx, stationId, row.characterId) : undefined,
+          ),
+          goalYaw: cameraTowards(c, who.body),
+          atMs: now,
+          seen: true,
+        },
+        who.characterId,
+      );
+    } else if (row?.seen) {
+      const at = personHere(ctx, stationId, row.characterId);
+      write(
+        c,
+        {
+          fromYaw: cameraHead(c, now, row, at),
+          goalYaw: at ? cameraTowards(c, at) : row.goalYaw,
+          atMs: now,
+          seen: false,
+        },
+        row.characterId,
+      );
+    } else {
+      const bang = bangs.find(
+        (b) =>
+          b.deck === c.deck &&
+          (!row || (b.atMs > row.atMs && now - row.atMs > BANG_AGAIN_MS)) &&
+          now - b.atMs < BANG_AGAIN_MS &&
+          cameraReaches(c, b) &&
+          works(c) &&
+          b.reaches(c),
+      );
+      if (bang)
+        write(
+          c,
+          {
+            fromYaw: cameraHead(c, now, row),
+            goalYaw: cameraTowards(c, bang),
+            atMs: now,
+            seen: false,
+          },
+          "",
+        );
+      else if (row && cameraSwings(c, now, row))
+        stationCameraWatch.id.delete(row.id);
+    }
+  }
+}
+
+/** The first whole camera a shot over a station deck meets. */
+export function cameraInShot(
+  ctx: Context,
+  actor: { id: string; shipId: string; localX: number; localY: number },
+  angle: number,
+  maxDistanceM: number,
+  slope: number,
+) {
+  // They hang high: a level shot costs no look.
+  if (!ctx.db.stationCameraFault || slope <= 0) return undefined;
+  const place = stationPlaceOf(ctx, actor.id);
+  if (!place || place.stationId !== actor.shipId) return undefined;
+  const now = nowMs(ctx),
+    hit = cameraInRay(
+      place.station,
+      place.deck,
+      [actor.localX, actor.localY],
+      angle,
+      maxDistanceM,
+      slope,
+      (id) => hangs(ctx, place.stationId, id, now),
+    );
+  return (
+    hit && {
+      cameraId: hit.camera.id,
+      distanceM: hit.distanceM,
+      point: [
+        actor.localX + Math.sin(angle) * hit.distanceM,
+        actor.localY + Math.cos(angle) * hit.distanceM,
+      ] as [number, number],
+    }
+  );
+}
+/** Damage to a camera that a shot met. */
 export function hitCamera(
   ctx: Context,
-  actor: { id: string; localX: number; localY: number },
-  angle: number,
-  distanceM: number,
+  characterId: string,
+  cameraId: string,
   damage: number,
   /** Asked while the camera still hangs. */
   witness: () => unknown,
 ) {
-  const place = ctx.db.stationCameraFault && stationPlaceOf(ctx, actor.id);
+  const place = ctx.db.stationCameraFault && stationPlaceOf(ctx, characterId);
   if (!place || !(damage > 0)) return undefined;
-  const hit = cameraInRay(
-    place.station,
-    place.deck,
-    [actor.localX, actor.localY],
-    angle,
-    distanceM,
-  );
-  if (!hit) return undefined;
   const { stationCameraFault } = ctx.db,
-    id = faultKey(place.stationId, hit.id),
+    id = cameraKey(place.stationId, cameraId),
     old = stationCameraFault.id.find(id),
     now = nowMs(ctx);
-  // Already hanging in pieces.
+  // Another pellet of the same shot broke it.
   if (old && old.brokenUntilMs > now) return undefined;
   const seen = !!witness();
   const health =
@@ -341,7 +568,7 @@ export function hitCamera(
   const row = {
     id,
     stationId: place.stationId,
-    cameraId: hit.id,
+    cameraId,
     health: Math.max(0, health),
     brokenUntilMs: health > 0 ? 0 : now + CAMERA_REPAIR_MS,
   };
@@ -349,7 +576,7 @@ export function hitCamera(
   else stationCameraFault.insert(row);
   return {
     stationId: place.stationId,
-    cameraId: hit.id,
+    health: row.health,
     broken: health <= 0,
     seen,
   };
@@ -403,6 +630,33 @@ export function visibleBrokenCameras(ctx: ReadContext) {
   return [...ctx.db.stationCameraFault.by_station.filter(visit.stationId)]
     .filter(({ brokenUntilMs }) => brokenUntilMs > 0)
     .map(({ cameraId }) => ({ cameraId }));
+}
+/** Cameras of the reader's deck that left their swing, and whom they follow if
+ * the reader sees that person anyway. */
+export function visibleWatchingCameras(
+  ctx: ViewCtx<InferSchema<typeof world>>,
+) {
+  const visit = visitOf(ctx);
+  if (!visit) return [];
+  const rows = [
+    ...ctx.db.stationCameraWatch.by_station.filter(visit.stationId),
+  ].filter(({ deck }) => deck === visit.deck);
+  let others: ReadonlySet<string> | undefined;
+  const known = (id: string) =>
+    id === visit.characterId ||
+    (others ??= new Set(
+      visibleBodiesToDraw(ctx)?.bodies.map(({ body }) => body.id),
+    )).has(id);
+  return rows.map(
+    ({ cameraId, characterId, fromYaw, goalYaw, atMs, seen }) => ({
+      cameraId,
+      characterId: known(characterId) ? characterId : "",
+      fromYaw,
+      goalYaw,
+      atMs,
+      seen,
+    }),
+  );
 }
 /** Watchers of a kind for drones that are awake. */
 export const droneWatcher = (

@@ -1,6 +1,6 @@
 /**
  * Looking at things on a station (#727): the outline of what is selected, and the
- * picture for the details window. Furniture, drones, machines and people share
+ * picture for the details window. Furniture, drones, cameras, machines and people share
  * one pick, and only what the picture shows at that point is found (#916). The
  * cursor itself outlines only what has an action in its tooltip. Nothing is drawn
  * for it while nothing is outlined.
@@ -26,6 +26,7 @@ import {
   hiddenProxy,
   proxyPortrait,
 } from "../prefab-ship-interaction";
+import type { CameraPart } from "../station-cameras/models";
 import type { DronePart } from "../station-drones/view";
 import { still } from "../station-shops/bake";
 import type { StationRayPoint } from "./cursor";
@@ -54,6 +55,8 @@ interface Sources {
   machines(): { id: string; meshes: readonly Mesh[] }[];
   /** A window is under the cursor, or the weapon is up. */
   blocked(): boolean;
+  /** The weapon is up and no window is in the way: the cursor aims. */
+  aiming?(): boolean;
   /** The tooltip would show an action of this thing if the cursor were on it. */
   offers(id: string): boolean;
   /** What was selected is out of sight. */
@@ -71,9 +74,9 @@ const HOLD_MS = 140;
 const LOST_MS = 700;
 /** Only what is this near the player has something to offer to the cursor. */
 const HOVER_M = POINTER_M + 0.6;
-/** People and drones are met by a plain shape: what is drawn may lie this much
- * before the middle of it. */
-const BODY_SLACK_M = { person: 0.4, drone: 0.9 };
+/** People, drones and cameras are met by a plain shape: what is drawn may lie
+ * this much before the middle of it. The arm of a camera reaches over its head. */
+const BODY_SLACK_M = { person: 0.4, drone: 0.9, camera: 0.7 };
 /** Spent in a frame on the first look at what stands in new rooms. */
 const FIRST_LOOK_MS = 3;
 
@@ -182,6 +185,10 @@ export function createStationInspector(
     selected: Outlined | undefined,
     hoverId: string | undefined,
     selectedId: string | undefined,
+    /** The camera under the cursor. It has no action, so it is outlined only
+     * while the player aims (#949). */
+    camera: { id: string; broken: boolean } | undefined,
+    aimedId: string | undefined,
     pointer: { x: number; y: number } | undefined,
     moved = false,
     asked = -Infinity,
@@ -205,16 +212,10 @@ export function createStationInspector(
       ? way
       : undefined;
   }
-  /** What the picture shows at a point. `hovering`: only what has an action in
-   * its tooltip, and the rest is not even looked at. */
-  function pickAt(
-    clientX: number,
-    clientY: number,
-    hovering = false,
-  ): string | undefined {
-    const vessel = sources.vessel(),
-      camera = scene.activeCamera;
-    if (!vessel || !camera) return undefined;
+  /** The line under a point of the page. */
+  function rayAt(clientX: number, clientY: number) {
+    const camera = scene.activeCamera;
+    if (!camera) return undefined;
     const rect = canvas.getBoundingClientRect(),
       engine = scene.getEngine(),
       scaling = engine.getHardwareScalingLevel();
@@ -230,6 +231,27 @@ export function createStationInspector(
       camera,
     );
     ray.direction.normalize();
+    return ray;
+  }
+  /** A camera on the wall that the picture shows at a point. */
+  function cameraAt(clientX: number, clientY: number) {
+    const cameras = sources.vessel()?.cameras,
+      line = cameras && rayAt(clientX, clientY),
+      hit = line && cameras.cursor(line.origin, line.direction);
+    return hit &&
+      hit.at < sight(line!.origin, line!.direction).at + BODY_SLACK_M.camera
+      ? hit
+      : undefined;
+  }
+  /** What the picture shows at a point. `hovering`: only what has an action in
+   * its tooltip, and the rest is not even looked at. */
+  function pickAt(
+    clientX: number,
+    clientY: number,
+    hovering = false,
+  ): string | undefined {
+    const vessel = sources.vessel();
+    if (!vessel || !rayAt(clientX, clientY)) return undefined;
     const { origin, direction } = ray,
       look = vessel.thingAt(shipRoot, sources.deckId(), origin, direction);
     if (!look) return undefined;
@@ -285,6 +307,9 @@ export function createStationInspector(
     const drone = sources.drones.cursor(origin, direction);
     if (drone)
       offer(stationThingId("drone", drone.id), drone.at, BODY_SLACK_M.drone);
+    const eye = vessel.cameras.cursor(origin, direction);
+    if (eye)
+      offer(stationThingId("camera", eye.id), eye.at, BODY_SLACK_M.camera);
     for (const person of sources.crew()?.standing() ?? [])
       offer(
         stationThingId("person", person.id),
@@ -318,6 +343,8 @@ export function createStationInspector(
     switch (read.sort) {
       case "drone":
         return sources.drones.parts(read.id);
+      case "camera":
+        return vessel.cameras.parts(read.id);
       case "person":
         return sources.crew()?.body(read.id)?.crew;
       case "staff":
@@ -418,22 +445,31 @@ export function createStationInspector(
         sources.machines().find((m) => m.id === read.id)!.meshes,
         () => within(shipRoot),
       );
-    if (read.sort === "drone") {
-      const mesh = followingProxy(
-        scene,
-        shipRoot,
-        (from as readonly DronePart[]).map((part) => ({
-          ...part,
-          vertices: Array.from(part.mesh.getIndices() ?? []),
-        })),
-        "station-drone-outlined",
-      );
+    if (read.sort === "drone" || read.sort === "camera") {
+      const parts = from as readonly (DronePart & Partial<CameraPart>)[],
+        // Of a camera the outline marks its head, which is what a shot hits.
+        heads = parts.filter(({ arm }) => !arm),
+        proxy = (of: typeof parts) =>
+          followingProxy(
+            scene,
+            shipRoot,
+            of.map((part) => ({
+              ...part,
+              vertices: Array.from(part.mesh.getIndices() ?? []),
+            })),
+            `station-${read.sort}-outlined`,
+          ),
+        mesh = proxy(heads);
+      let whole = heads.length === parts.length ? mesh : undefined;
       return {
         id,
         from,
         meshes: [mesh],
-        portrait: () => proxyPortrait(mesh),
-        dispose: () => mesh.dispose(),
+        portrait: () => proxyPortrait((whole ??= proxy(parts))),
+        dispose() {
+          mesh.dispose();
+          whole?.dispose();
+        },
       };
     }
     const { thing, elevationM } = vessel.station.thing(id)!,
@@ -486,7 +522,8 @@ export function createStationInspector(
     const before = [selected, hovered];
     selected = renew(selected, selectedId);
     // One outline is enough for a thing that is both.
-    hovered = renew(hovered, hoverId === selectedId ? undefined : hoverId);
+    const meant = hoverId ?? aimedId;
+    hovered = renew(hovered, meant === selectedId ? undefined : meant);
     if (before[0] === selected && before[1] === hovered) return;
     outline.select([selected?.meshes ?? [], hovered?.meshes ?? []]);
     sources.onChange();
@@ -505,6 +542,7 @@ export function createStationInspector(
   };
   const leave = () => {
     pointer = undefined;
+    camera = aimedId = undefined;
     hover(undefined);
   };
   canvas.addEventListener("pointermove", move);
@@ -537,6 +575,7 @@ export function createStationInspector(
     update(now: number) {
       const vessel = sources.vessel();
       if (!vessel) {
+        camera = aimedId = undefined;
         if (hoverId || hovered || selected) {
           hover(undefined);
           selectedId = undefined;
@@ -561,8 +600,15 @@ export function createStationInspector(
           (hoverId && !sources.offers(hoverId))
         )
           hover(id);
+        const aims = !!sources.aiming?.();
+        camera =
+          id || (blocked && !aims) ? undefined : cameraAt(pointer.x, pointer.y);
+        aimedId =
+          aims && camera && !camera.broken
+            ? stationThingId("camera", camera.id)
+            : undefined;
       }
-      if (hoverId || selectedId || hovered || selected) {
+      if (hoverId || aimedId || selectedId || hovered || selected) {
         drawn();
         outline.update();
       }
@@ -575,13 +621,15 @@ export function createStationInspector(
         sources.onLost();
       }
     },
+    /** The camera on the wall under the cursor, for its name. */
+    camera: () => camera?.id,
     /** For tests and review pages. */
-    state: () => ({ hover: hoverId, selected: selected?.id }),
+    state: () => ({ hover: hoverId, aimed: aimedId, selected: selected?.id }),
     dispose() {
       canvas.removeEventListener("pointermove", move);
       canvas.removeEventListener("pointerleave", leave);
       canvas.removeEventListener("pointercancel", leave);
-      hoverId = selectedId = undefined;
+      hoverId = aimedId = selectedId = undefined;
       drawn();
       outline.dispose();
     },

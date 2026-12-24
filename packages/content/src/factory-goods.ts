@@ -5,7 +5,13 @@ import type { InventoryDefinition } from "./inventory";
 /** One batch of ore, and what still fits into the field pack of a new player,
  * which holds 24 kg. */
 const STACK = 10;
-const goods = (id: string, name: string, role: string): InventoryDefinition =>
+const goods = (
+  id: string,
+  name: string,
+  role: string,
+  /** The first goods have a picture of their own; later ones show their model. */
+  drawn = true,
+): InventoryDefinition =>
   Object.freeze({
     id,
     name,
@@ -14,7 +20,7 @@ const goods = (id: string, name: string, role: string): InventoryDefinition =>
     massKg: 1,
     assetId: id,
     // Rendered by scripts/art_library/industry/part_icons.py.
-    iconUrl: `/assets/equipment/parts-r001/icons/${id}.png`,
+    ...(drawn && { iconUrl: `/assets/equipment/parts-r001/icons/${id}.png` }),
     role,
     maxStack: STACK,
   });
@@ -26,6 +32,9 @@ export const FACTORY_GOODS_DEFINITIONS: readonly InventoryDefinition[] =
     goods("copper-cathode", "Copper cathode", "Pure copper for wiring"),
     goods("nickel-ore", "Nickel ore", "Smelted into nickel ingots"),
     goods("nickel-ingot", "Nickel ingot", "Metal for tough alloys"),
+    // The other two materials of ships (`ship-materials.ts`, #985).
+    goods("glass", "Glass panes", "For windows and lenses", false),
+    goods("polymer-resin", "Polymer resin", "For paint and plastics", false),
   ]);
 export const FACTORY_GOODS_IDS: readonly string[] = Object.freeze(
   FACTORY_GOODS_DEFINITIONS.map(({ id }) => id),

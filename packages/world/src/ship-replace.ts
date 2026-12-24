@@ -41,7 +41,14 @@ import {
 import { WIPED_SHIP_TABLES } from "./ship-wipe";
 import { GAME_OWNED_TEMPLATE_NAMESPACE } from "./game-ship-access-authority";
 import { TRUSTED_PREFAB_BLUEPRINT_PREFIX } from "@sidereal/sim/game-ship-access";
-import { prefabById } from "@sidereal/content/prefabs";
+import {
+  FED_SENTINEL,
+  PREFAB_SHIPS,
+  prefabById,
+  SHIP_PLANS,
+  WATCH_SHIPS,
+} from "@sidereal/content/prefabs";
+import { shipName } from "@sidereal/content/display-names";
 import { prefabCargoSockets } from "@sidereal/sim/prefab-cargo-sockets";
 import { issueEmptySocketStorage } from "./ship-cargo-operator";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -85,6 +92,24 @@ function rows(db: Db, table: keyof Db): Row[] {
     out.push(row);
   }
   return out;
+}
+const DESIGN_NAMES: ReadonlySet<string> = new Set(
+  [FED_SENTINEL, ...PREFAB_SHIPS, ...SHIP_PLANS, ...WATCH_SHIPS].flatMap(
+    (design) => [design.name, shipName(design)],
+  ),
+);
+/** The name of a ship that becomes another design: a name its owner gave stays, the name of the
+ * old design gives way to that of the new one. */
+export function replacedShipName(
+  db: Pick<Db, "editReceipt">,
+  ship: { id: string; name: string },
+  prefabId: string,
+) {
+  const design = prefabById(prefabId);
+  if (!design || !DESIGN_NAMES.has(ship.name)) return ship.name;
+  for (const receipt of db.editReceipt.iter())
+    if (receipt.shipId === ship.id) return ship.name;
+  return shipName(design);
 }
 const rowFingerprint = (values: readonly unknown[]) =>
   JSON.stringify(values.map(archiveJson).sort());
@@ -154,6 +179,8 @@ function requireCurrentDryRun(
 export function planPrefabReplacement(
   ctx: Context,
   args: ReplacePrefabShipArgs,
+  /** Developer mode: the player asks for it themself, and stands aside (#876). */
+  mayBeHere = false,
 ) {
   const S = args.shipId,
     actor = ctx.db.character.id.find(args.characterId),
@@ -221,7 +248,7 @@ export function planPrefabReplacement(
     fail("ship already has this target blueprint");
   if (!args.discardShipStorage)
     fail("explicit discardShipStorage authorization required");
-  if (actor.connected && !parked)
+  if (actor.connected && !parked && !mayBeHere)
     fail("target character must disconnect before replacement");
   if ([...(ctx.db.factoryLine?.by_instance.filter(S) ?? [])].length)
     fail(LINE_ABOARD);
@@ -453,6 +480,15 @@ export function replacePrefabShip(ctx: Context, args: ReplacePrefabShipArgs) {
     return;
   }
   requireCurrentDryRun(ctx, request, p.summary);
+  applyPrefabReplacement(ctx, args.operationId, p);
+  record();
+}
+/** Does what was planned, in the same transaction. The caller keeps the receipt. */
+export function applyPrefabReplacement(
+  ctx: Context,
+  operationId: string,
+  p: ReturnType<typeof planPrefabReplacement>,
+) {
   // Persist a composed catalog only on apply, never on a planning or dry-run path.
   if (currentComponentCatalog(ctx).revision !== p.target.catalogRevision)
     fail("current catalog changed");
@@ -489,17 +525,17 @@ export function replacePrefabShip(ctx: Context, args: ReplacePrefabShipArgs) {
     seq = { next: 0 };
   for (const [table, selected] of [...p.inventoryRows, ...p.shipRows])
     for (const row of selected) {
-      archiveRow(ctx.db, args.operationId, seq, String(table), "deleted", row);
+      archiveRow(ctx.db, operationId, seq, String(table), "deleted", row);
       (ctx.db[table] as unknown as { delete(row: Row): boolean }).delete(row);
     }
   if (!p.parked)
-    archiveRow(ctx.db, args.operationId, seq, "character", "updated", p.actor);
+    archiveRow(ctx.db, operationId, seq, "character", "updated", p.actor);
   const result = installPrefabShip(
     ctx,
     p.actor,
     {
       prefabId: p.target.prefabId,
-      name: p.ship.name,
+      name: replacedShipName(ctx.db, p.ship, p.target.prefabId),
       pose: {
         kind: "at",
         systemId: p.motion.systemId,
@@ -603,11 +639,10 @@ export function replacePrefabShip(ctx: Context, args: ReplacePrefabShipArgs) {
   }
   const inv = ctx.db.inventoryState.characterId.find(p.actor.id);
   if (inv && p.items.size) {
-    archiveRow(ctx.db, args.operationId, seq, "inventoryState", "updated", inv);
+    archiveRow(ctx.db, operationId, seq, "inventoryState", "updated", inv);
     ctx.db.inventoryState.characterId.update({
       ...inv,
       revision: inv.revision + 1n,
     });
   }
-  record();
 }

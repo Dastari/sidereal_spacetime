@@ -53,7 +53,7 @@ describe("station shops", () => {
     const places = STATION_SHOPS.map((s) =>
       "room" in s.place ? s.place.room : s.place.fixture,
     );
-    expect(new Set(places).size).toBe(26);
+    expect(new Set(places).size).toBe(24);
     expect(places).toEqual(expect.arrayContaining(kiosks.map((k) => k.id)));
     for (const shop of STATION_SHOPS)
       expect(shopLayout(KEYSTONE, shop), shop.id).toBeDefined();
@@ -428,7 +428,8 @@ describe("ship parts in the shops (#917)", () => {
     expect(sellers("part.reactor.sm")).toEqual(["power"]);
     expect(sellers("part.reactor.md")).toEqual(["ship-hall"]);
     expect(sellers("part.ion-drive.md")).toEqual(["ship-hall"]);
-    expect(shopOffers(stationShop("ship-hall")!)).toHaveLength(13);
+    // Thirteen big ones, and the three of its cabin and bridge section.
+    expect(shopOffers(stationShop("ship-hall")!)).toHaveLength(16);
   });
   it("tells the customer of a small shop what the Ship Hall has of its kind", () => {
     const { shop, offers } = showroomOffers(stationShop("engines")!)!;
@@ -445,6 +446,7 @@ describe("ship parts in the shops (#917)", () => {
     );
     expect(named.sort()).toEqual(
       shopOffers(shop)
+        .filter((o) => o.goods !== "ship-fitting")
         .map((o) => o.definitionId)
         .sort(),
     );
@@ -471,7 +473,7 @@ describe("ship parts in the shops (#917)", () => {
       high: "2.0 m",
     });
     expect(shipPartSize("part.battery.sm")!.tiles).toBe("1 × 1 tile");
-    expect(shipPartSize("part.ion-drive.sm")!.tiles).toBe("3 × 1 tiles");
+    expect(shipPartSize("part.ion-drive.sm")!.tiles).toBe("2 × 1 tiles");
     expect(shipPartSize("rifle")).toBeUndefined();
   });
 });

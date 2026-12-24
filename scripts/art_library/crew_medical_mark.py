@@ -24,6 +24,7 @@ import crew_visors as visors  # noqa: E402  (puts the study's src on the path)
 from crew_flightline import CATALOG as STUDY, Garment  # noqa: E402
 from refit_crew_joints import Glb, ROOT, edit_meshes, sha  # noqa: E402
 
+from crew_pack_shapes import mark  # noqa: E402
 from cr import armor, headwear, mats, outfits, rig, scene  # noqa: E402
 from cr.armor import BK  # noqa: E402
 from cr.helmets import Kit  # noqa: E402
@@ -31,20 +32,6 @@ from cr.helmets import Kit  # noqa: E402
 P, S, A, D, E, EB = "suit_primary", "suit_secondary", "accent", "dark", "emit", "emit_b"
 MINT, TEAL = "#2ff0a4", "#1c7f72"
 GLOW = 1.4
-
-# ---------------------------------------------------------------- the mark
-# Outlines in units of its half width, (across, up). Keep a quarter of its width clear all round; never turn or stretch it.
-_V = [(-1.0, 0.2), (0.0, -0.9), (0.0, -0.33), (-0.48, 0.2)]
-MARK = (_V, [(-u, w) for u, w in _V], [(0.0, 0.08), (0.42, 0.5), (0.0, 0.92), (-0.42, 0.5)])
-
-
-def mark(b, bone, cx, cz, y0, y1, size, slot):
-    for outline in MARK:
-        points = [(cx + size * u, cz + size * w) for u, w in outline]
-        turn = sum(points[i][0] * points[(i + 1) % 4][1] - points[(i + 1) % 4][0] * points[i][1] for i in range(4))
-        with b.ctx(bone=bone, shade=1.0):
-            b.vprism(points if turn > 0 else points[::-1], y0, y1, slot, r=0.04, axis="y")
-
 
 # ---------------------------------------------------------------- the pieces
 def badge(k, bone, cx, cz, y, arm, _w, _d, _slot):

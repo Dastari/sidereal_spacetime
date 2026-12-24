@@ -325,4 +325,6 @@ ship.BEDS.update({
 })
 ship.SPACE.update({k: "corridor" for k in EVENTS})
 ship.SPACE.update({k: "hold" for k in EVENTS if k.startswith(("cargo", "blast", "goods", "dock", "collar", "reactor", "station-dark", "station-light"))})
+import jump  # noqa: E402,F401  adds its own sounds to the same tables
+
 clip, BEDS, EVENTS = ship.clip, ship.BEDS, ship.EVENTS

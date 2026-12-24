@@ -1,0 +1,71 @@
+import { expect, it } from "vitest";
+import { MATERIAL_MARKUP, shipPartPrice } from "./goods-prices";
+import { inventoryDefinition } from "./inventory";
+import { itemModel } from "./item-models";
+import { manufacturingCatalog } from "./manufacturing";
+import { module } from "./prefabs/builders";
+import { SHIP_PLANS, WREN_PLAN } from "./prefabs";
+import { buildShipComponentCatalog } from "./ship-components-source";
+import {
+  addBill,
+  materialCredits,
+  partMaterials,
+  SHIP_MATERIAL_PRICE,
+  shipMaterials,
+} from "./ship-materials";
+import { defaultPrefabComponentCatalog } from "./ship-prefab-catalog";
+
+const catalog = defaultPrefabComponentCatalog();
+
+it("knows only materials that are goods, so that they can be given back", () => {
+  for (const id of Object.keys(SHIP_MATERIAL_PRICE)) {
+    const item = inventoryDefinition(id);
+    expect(item?.massKg, id).toBe(1);
+    expect(itemModel(item!)?.icon, id).toBeTruthy();
+  }
+});
+it("asks more for a material than it takes to make it", () => {
+  const goods = manufacturingCatalog();
+  for (const [id, price] of Object.entries(SHIP_MATERIAL_PRICE))
+    expect(price, id).toBeGreaterThanOrEqual(
+      goods.get(id)!.costCredits * MATERIAL_MARKUP,
+    );
+});
+
+it("makes every part of as much material as it weighs, worth no more than its price", () => {
+  for (const part of buildShipComponentCatalog().components) {
+    const bill = partMaterials(part.id, part.massKg);
+    expect(
+      Object.values(bill).reduce((a, b) => a + b),
+      part.id,
+    ).toBe(part.massKg);
+    // Otherwise buying it and taking it apart would earn.
+    expect(shipPartPrice(part), part.id).toBeGreaterThanOrEqual(
+      materialCredits(bill),
+    );
+  }
+});
+
+it("takes for a change exactly what the change adds, and never for looks", () => {
+  const { built, parts } = shipMaterials(WREN_PLAN, catalog);
+  expect(
+    shipMaterials({ ...WREN_PLAN, theme: "aurelian" }, catalog).built,
+  ).toEqual(built);
+  const bunk = module("bunk-b", "crew-bunk.sm", [6, 3], "starboard");
+  const more = shipMaterials(
+    { ...WREN_PLAN, mounts: [...WREN_PLAN.mounts, bunk] },
+    catalog,
+  );
+  expect(more.built).toEqual(built);
+  expect(addBill(more.parts, parts, -1)).toEqual(
+    partMaterials("crew-bunk.sm", catalog.get("crew-bunk.sm")!.massKg),
+  );
+});
+
+it("knows the material of every ship plan", () => {
+  for (const ship of SHIP_PLANS) {
+    const { built, parts } = shipMaterials(ship, catalog);
+    expect(materialCredits(built), ship.id).toBeGreaterThan(0);
+    expect(materialCredits(parts), ship.id).toBeGreaterThan(0);
+  }
+});

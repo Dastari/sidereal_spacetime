@@ -10,6 +10,8 @@ import {
 } from "@sidereal/content/station-cameras";
 import type { PrefabBeamModel } from "./prefab-beam";
 import { wingToStation, type CompiledStation } from "./station-structure";
+import { MUZZLE_HEIGHT_M } from "./body";
+import { bearing } from "./station-arena";
 import { cameraYaw, SIGHT, type Watcher } from "./watch-sight";
 
 export interface CameraEye extends StationCamera {
@@ -60,12 +62,81 @@ export function cameraEyes(
   }
   return list;
 }
-export const cameraWatcher = (c: CameraEye, now: number): Watcher => ({
+/** A camera that left its swing to look after somebody (#949). It is written only
+ * when that begins or ends: where the head points in between follows from the
+ * clock and from where the person is. Angles are measured from its wall. */
+export interface CameraWatch {
+  /** Where the head pointed at `atMs`. */
+  fromYaw: number;
+  /** Where they were last seen. */
+  goalYaw: number;
+  atMs: number;
+  /** It has them in view. Otherwise it looks at that place for a while. */
+  seen: boolean;
+}
+const turned = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+/** As far as the head of this camera turns to each side of its wall. */
+export const cameraTurnLimit = (c: CameraEye) =>
+  Math.max(
+    SIGHT.camera.turnLimit,
+    Math.abs(turned(c.yaw - c.wallYaw)) + c.swing,
+  );
+/** Towards a place, as far as the head turns. */
+export function cameraTowards(
+  c: CameraEye,
+  at: { x: number; y: number },
+): number {
+  const limit = cameraTurnLimit(c),
+    to = turned(bearing(at.x - c.x, at.y - c.y) - c.wallYaw);
+  return Math.max(-limit, Math.min(limit, to));
+}
+/** Whether the head turns so far that it looks at a place. */
+export const cameraReaches = (c: CameraEye, at: { x: number; y: number }) =>
+  Math.abs(turned(bearing(at.x - c.x, at.y - c.y) - c.wallYaw)) <=
+  cameraTurnLimit(c);
+const turnOn = (from: number, to: number, ms: number) => {
+  const most = (SIGHT.camera.turnRate * Math.max(0, ms)) / 1000;
+  return Math.abs(to - from) <= most ? to : from + Math.sign(to - from) * most;
+};
+/** Where the head points, from its wall. `at`: the person, while in view. */
+function watchingYaw(
+  c: CameraEye,
+  now: number,
+  watch: CameraWatch | undefined,
+  at?: { x: number; y: number },
+): { yaw: number; swings: boolean } {
+  const swing = turned(cameraYaw(c, now) - c.wallYaw);
+  if (!watch) return { yaw: swing, swings: true };
+  const ms = now - watch.atMs,
+    goal = watch.seen && at ? cameraTowards(c, at) : watch.goalYaw,
+    { holdMs } = SIGHT.camera;
+  if (watch.seen || ms <= holdMs)
+    return { yaw: turnOn(watch.fromYaw, goal, ms), swings: false };
+  const yaw = turnOn(turnOn(watch.fromYaw, goal, holdMs), swing, ms - holdMs);
+  return { yaw, swings: yaw === swing };
+}
+/** From its wall, as rows keep it. */
+export const cameraHead = (
+  c: CameraEye,
+  now: number,
+  watch?: CameraWatch,
+  at?: { x: number; y: number },
+) => watchingYaw(c, now, watch, at).yaw;
+/** It is back in its swing: the row can go. */
+export const cameraSwings = (c: CameraEye, now: number, watch: CameraWatch) =>
+  watchingYaw(c, now, watch).swings;
+
+export const cameraWatcher = (
+  c: CameraEye,
+  now: number,
+  watch?: CameraWatch,
+  at?: { x: number; y: number },
+): Watcher => ({
   id: c.id,
   kind: "camera",
   x: c.x,
   y: c.y,
-  yaw: cameraYaw(c, now),
+  yaw: watch ? c.wallYaw + cameraHead(c, now, watch, at) : cameraYaw(c, now),
 });
 
 /** The part of a deck's beam model inside a circle: a line of sight there costs
@@ -96,35 +167,41 @@ export function beamAround(
   };
 }
 
-/** Hits this near its middle break a camera; it hangs on the wall that would
- * otherwise have stopped the shot. */
-const CAMERA_HIT_M = 0.4;
+/** A shot this near the middle of its head hits it. */
+export const CAMERA_HIT_M = 0.4;
 /** All values of a camera stand in `SIGHT.camera`. */
 export const CAMERA_HEALTH = SIGHT.camera.health;
 export const CAMERA_REPAIR_MS = SIGHT.camera.repairMs;
-/** The camera a shot ends at, which came this far along its line. */
+/** The first camera a shot meets, and how far along the floor that is. It hangs
+ * above everybody's head, so the shot has to go up to it. */
 export function cameraInRay(
   station: CompiledStation,
   deck: number,
   from: readonly [number, number],
   angle: number,
-  distanceM: number,
-): CameraEye | undefined {
+  maxDistanceM: number,
+  /** Metres up for each metre along the floor. */
+  slope: number,
+  hangs: (cameraId: string) => boolean = () => true,
+): { camera: CameraEye; distanceM: number } | undefined {
   const dx = Math.sin(angle),
-    dy = Math.cos(angle);
+    dy = Math.cos(angle),
+    long = 1 + slope * slope,
+    up = CAMERA_LENS_M - MUZZLE_HEIGHT_M;
+  let first: { camera: CameraEye; distanceM: number } | undefined;
   for (const c of cameraEyes(station).values()) {
     if (c.deck !== deck) continue;
     const rx = c.x - from[0],
       ry = c.y - from[1],
-      along = rx * dx + ry * dy;
-    if (
-      Math.abs(rx * dy - ry * dx) <= CAMERA_HIT_M &&
-      along > 0 &&
-      Math.abs(along - distanceM) <= CAMERA_ARM_M + 0.4
-    )
-      return c;
+      way = (rx * dx + ry * dy + up * slope) / long,
+      past = rx * rx + ry * ry + up * up - way * way * long,
+      inside = CAMERA_HIT_M ** 2 - past;
+    if (way <= 0 || inside < 0) continue;
+    const distanceM = Math.max(0, way - Math.sqrt(inside / long));
+    if (distanceM < (first?.distanceM ?? maxDistanceM) && hangs(c.id))
+      first = { camera: c, distanceM };
   }
-  return undefined;
+  return first;
 }
 export const CAMERA_RANGE_M = SIGHT.camera.rangeM * 1.25;
 export { CAMERA_LENS_M };

@@ -1,4 +1,4 @@
-"""Orbital shutter housings. Moving materials carry a local-axis slide tag."""
+"""Shutter housings of the two Aurora studies. The launchers of the ships come from gun_kit. Moving materials carry a local-axis slide tag."""
 
 from math import cos, pi
 
@@ -6,7 +6,7 @@ from orbital_drives import drum
 from orbital_ordnance import ENVELOPES as COLLECTIBLES
 
 
-# Oversize Aurora studies are atlas-only. Production sockets use their own envelopes.
+# Oversize Aurora studies are atlas-only.
 ENVELOPES = {
     "battery.missile-pod.aurora.xl": ((-2, -2, 0), (2, 2, 5.52)),
     "battery.torpedo-launcher.aurora.xl": ((-2, -8.6, -1.8), (2, 0, 1.8)),
@@ -16,35 +16,22 @@ ENVELOPES = {
 # Pair the independent display pieces for export checks only. Aurora reuses
 # Nova across both wings. Nothing attaches the collectibles to these meshes.
 _DISPLAY = {
-    "module.missile-pod.sm": "munition.missile.wisp.sm",
-    "module.missile-pod.md": "munition.missile.comet.md",
-    "module.missile-pod.lg": "munition.missile.nova.lg",
     "battery.missile-pod.aurora.xl": "munition.missile.nova.lg",
-    "module.torpedo-launcher.md": "munition.torpedo.pearl.md",
-    "module.torpedo-launcher.lg": "munition.torpedo.manta.lg",
     "battery.torpedo-launcher.aurora.xl": "munition.torpedo.eclipse.xl",
 }
 
 
-def launcher(Block, spec):
-    return _housing(
-        Block("module." + spec["id"]),
-        spec["mount"]["envelopeM"],
-        spec["sizeClass"],
-    )
-
-
 def extra_launchers(Block):
-    return [_housing(Block(name), bounds, "XL") for name, bounds in ENVELOPES.items()]
+    return [_housing(Block(name), bounds) for name, bounds in ENVELOPES.items()]
 
 
-def _housing(part, bounds, size):
+def _housing(part, bounds):
     lo, hi = bounds
     top = lo[2] == 0
     w, h = hi[0], hi[2]
     # Top plinths face +Y. The wall frame extends outwards from Y=0 towards -Y.
     depth = hi[1] if top else lo[1]
-    paint = "orange" if size == "XL" else "accent"
+    paint = "orange"
 
     def face(slot, x, z, width, height, start, stop, cut=0.055):
         part.panel(
@@ -147,26 +134,17 @@ def _housing(part, bounds, size):
         ):
             drum(part, slot, (0, 0, z * h), thickness * h, r * w)
 
-        # Single narrow tower, pair of joined pods, stepped triptych, split wings.
-        # A bank is (centre X, panel width, roof height, forward datum).
-        banks = {
-            "SM": [(0, 1.31, 0.98, 0.827)],
-            "MD": [(-0.465, 0.895, 0.889, 0.902), (0.465, 0.895, 0.889, 0.902)],
-            "LG": [(-0.688, 0.531, 0.797, 0.684), (0, 0.788, 0.979, 0.913),
-                   (0.688, 0.531, 0.797, 0.684)],
-            "XL": [(-0.551, 0.842, 0.945, 0.85), (0.551, 0.842, 0.945, 0.85)],
-        }[size]
+        # Split wings. A bank is (centre X, panel width, roof height, forward datum).
+        banks = [(-0.551, 0.842, 0.945, 0.85), (0.551, 0.842, 0.945, 0.85)]
         cap("trim", 0, 0, 1.614, 1.23, 0.335, 0.46, 0.13)
-        if size in ("SM", "XL"):
-            for s in (-1, 1):
-                x = s * (0.755 if size == "SM" else 0.201)
-                face("secondary", x, 0.553, 0.231, 0.36, -0.695, 0.542, 0.092)
-                face(paint, x, 0.554, 0.19, 0.206, 0.531, 0.599)
-                face("emit_a", x, 0.569, 0.091, 0.103, 0.598, 0.606, 0.02)
-        if size == "XL":
-            face("metal", 0, 0.62, 0.245, 0.62, -0.88, 0.526)
-            face("blue", 0, 0.744, 0.176, 0.45, -0.568, 0.588)
-            face("emit_a", 0, 0.795, 0.07, 0.277, 0.581, 0.61)
+        for s in (-1, 1):
+            x = s * 0.201
+            face("secondary", x, 0.553, 0.231, 0.36, -0.695, 0.542, 0.092)
+            face(paint, x, 0.554, 0.19, 0.206, 0.531, 0.599)
+            face("emit_a", x, 0.569, 0.091, 0.103, 0.598, 0.606, 0.02)
+        face("metal", 0, 0.62, 0.245, 0.62, -0.88, 0.526)
+        face("blue", 0, 0.744, 0.176, 0.45, -0.568, 0.588)
+        face("emit_a", 0, 0.795, 0.07, 0.277, 0.581, 0.61)
         for x, a, roof, front in banks:
             face("secondary", x, (roof + 0.312) / 2, a, roof - 0.312, -0.793, front - 0.12, 0.135)
             cap("primary", x, -0.414, a * 1.031, 0.805, 0.353, roof + 0.01, 0.112)
@@ -178,13 +156,10 @@ def _housing(part, bounds, size):
             for i in range(3):
                 face("metal", x, 0.539 + 0.074*i, a * 0.55, 0.037, -0.883, -0.904, 0)
             face("emit_b", x, 0.723, a * 0.4, 0.015, -0.883, -0.892, 0)
-            shutters(x, 0.644 if size == "SM" else 0.567, a * 0.971,
-                     {"SM": 0.55, "MD": 0.473, "LG": 0.398, "XL": 0.456}[size],
-                     size != "SM", front)
-            if roof > 0.91 and size != "SM":
-                face("trim", x, 0.846, a * 0.888, 0.123, front - 0.144, front - 0.017)
-                face("emit_a", x, 0.846, a * 0.52, 0.041, front - 0.02, front, 0.013)
-        flank = {"SM": 0.871, "MD": 0.926, "LG": 0.967, "XL": 0.99}[size]
+            shutters(x, 0.567, a * 0.971, 0.456, True, front)
+            face("trim", x, 0.846, a * 0.888, 0.123, front - 0.144, front - 0.017)
+            face("emit_a", x, 0.846, a * 0.52, 0.041, front - 0.02, front, 0.013)
+        flank = 0.99
         cheeks("trim", 0.201, 0.571, 0.65, 0.252, flank - 0.055, flank, 0.076)
         cheeks("metal", 0.19, 0.574, 0.509, 0.198, flank - 0.004, flank + 0.004)
         for i in range(3):
@@ -200,15 +175,9 @@ def _housing(part, bounds, size):
         # differently from above even with the shutters fully closed.
         face("trim", 0, 0, 1.971, 1.93, 0, 0.097, 0.236)
         face("metal", 0, 0, 1.891, 1.817, 0.096, 0.161, 0.175)
-        face("dark", 0, 0, 1.559, 1.06 if size == "XL" else 1.499, 0.159, 0.748, 0.177)
-        if size == "MD":
-            banks = [(0, 1.656, 1.525, 0.968)]
-        elif size == "LG":
-            banks = [(s * 0.478, 0.916, 1.655, 0.968) for s in (-1, 1)]
-            cap(paint, 0, -0.358, 0.394, 0.526, 0.599, 0.964)
-        else:
-            banks = [(-0.671, 0.596, 1.202, 0.827), (0, 0.701, 1.872, 0.974),
-                     (0.671, 0.596, 1.202, 0.827)]
+        face("dark", 0, 0, 1.559, 1.06, 0.159, 0.748, 0.177)
+        banks = [(-0.671, 0.596, 1.202, 0.827), (0, 0.701, 1.872, 0.974),
+                 (0.671, 0.596, 1.202, 0.827)]
         for x, a, b, front in banks:
             face("secondary", x, 0, a * 0.923, b * 0.929, 0.142, front - 0.023, 0.149)
             for slot, start, stop, span in (
@@ -220,7 +189,7 @@ def _housing(part, bounds, size):
             for i in range(3):
                 cap("metal", x, -0.511 - 0.047 * i, a * 0.508, 0.018, b * 0.517, b * 0.529, 0)
             cap("emit_a", x, -0.444, a * 0.67, 0.018, b * 0.451, b * 0.497, 0)
-            shutters(x, 0, a, 1.125 if size == "XL" else b, size != "MD", front)
+            shutters(x, 0, a, 1.125, True, front)
         for s in (-1, 1):
             face("trim", s * 0.879, 0, 0.206, 0.834, 0.099, 0.664)
         cheeks(paint, 0.247, 0, 0.152, 0.692, 0.944, 0.99, 0.069)

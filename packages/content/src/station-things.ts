@@ -238,9 +238,29 @@ const PIECES = read({
   "fill.bottles": ["Bottles", "Goods", "Bottles, glasses and jars."],
   "fill.boxes": ["Boxes", "Goods", "Grey store boxes and small cases."],
   "fill.clothes": ["Folded clothes", "Goods", "Work clothes in all sizes."],
+  "fill.coils": [
+    "Coils and cable",
+    "Goods",
+    "Copper windings, cable reels and a hose.",
+  ],
   "fill.drink": ["Drinks", "Goods", "Bottles and cans."],
   "fill.food": ["Food", "Goods", "Packets, cans and jars."],
+  "fill.fuses": [
+    "Fuses and tool cases",
+    "Goods",
+    "Fuses, power cells and tools in their cases.",
+  ],
   "fill.mixed": ["Groceries", "Goods", "A little of everything."],
+  "fill.pumps": [
+    "Pumps and motors",
+    "Goods",
+    "Pump heads, filters, a small motor and a meter.",
+  ],
+  "fill.tubes": [
+    "Pipes and tubes",
+    "Goods",
+    "Pipes, seals, glass tubes and a valve.",
+  ],
   "frame.target": [
     "Target",
     "Shooting range",
@@ -881,12 +901,20 @@ const PEOPLE = read({
   player: ["Traveller", "Person", "Somebody on their own way through space."],
 });
 
+const CAMERAS = read({
+  security: [
+    "Security camera",
+    "Security",
+    "Shows the Watch what happens in this room. It turns after trouble.",
+  ],
+});
 const TEXTS = {
   piece: PIECES,
   fixture: FIXTURES,
   door: DOORS,
   link: LINKS,
   drone: DRONES,
+  camera: CAMERAS,
   person: PEOPLE,
 } as const;
 export type StationThingFamily = keyof typeof TEXTS;

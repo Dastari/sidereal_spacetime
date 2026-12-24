@@ -156,6 +156,9 @@ export function armourBay(
   const small = (u: Range, z: Range, out: number, key: string) => {
     if (u[1] - u[0] < 14 || z[1] > cut) return;
     const at = u[0] + 2.5 + hash01(seed, key) * (u[1] - u[0] - 13),
+      // Beside a hull the covers of a hangar leave 15.5 texels: on the proudest
+      // plates these small things sit a little into the plate.
+      sunk = Math.max(0, out + own * 0.3 + 1.7 - 15.3),
       thing = (
         slot: StructureSlot,
         along: Range,
@@ -168,7 +171,7 @@ export function armourBay(
           slot,
           "across",
           along,
-          [-out - own * 0.3 - front, -out - own * 0.3 - back],
+          [-out - own * 0.3 - front + sunk, -out - own * 0.3 - back + sunk],
           up,
           { skip: ">" },
         );
@@ -324,7 +327,7 @@ export function armourBay(
       if (cut > high) {
         const w = v - u - 12,
           z = (low + 12 + high - 7) / 2,
-          at = toPlan(pen.frame, u + 1 + w / 2, -11.5 - own * 0.3);
+          at = toPlan(pen.frame, u + 1 + w / 2, pen.before(-11.5 - own * 0.3));
         for (const [what, up, h, wide] of [
           ["emblem", 4.5, 17, 17],
           ["number", -8, 7, w * 0.84],
@@ -355,7 +358,7 @@ export function armourBay(
         const [z0, z1] = [low + 7, high - 10];
         pen.out.names.push({
           what: "slogan",
-          at: toPlan(pen.frame, m, -11.5 - own * 0.3),
+          at: toPlan(pen.frame, m, pen.before(-11.5 - own * 0.3)),
           turn: pen.frame.turn,
           z: (z0 + z1) / 2 / TEXELS,
           w: (v - u - 7) / TEXELS,
@@ -459,7 +462,7 @@ export function armourChin(
   pen: Pen,
   [a, b]: Range,
   { z: [low, high], own }: Omit<Bay, "cut" | "seed">,
-  named: boolean,
+  written?: "name" | "number",
 ) {
   const board = (
     slot: StructureSlot,
@@ -479,16 +482,16 @@ export function armourChin(
       { skip: ">", soft: HEAVY, box: [u[0], v[0], u[1], v[1]], ...look },
     );
   if (b - a < 16) return;
-  if (named) {
+  if (written) {
     board("primary", [a, b], [low + 1, high], 13, { cut: 3, skin: "plain" });
     for (const u of [a - 2, b - 3])
       board("secondary", [u, u + 5], [low - 1, high + 1], 14.2, {
         skin: "plain",
       });
     pen.out.names.push({
-      what: "name",
+      what: written,
       light: true,
-      at: toPlan(pen.frame, (a + b) / 2, -13 - own * 0.3),
+      at: toPlan(pen.frame, (a + b) / 2, pen.before(-13 - own * 0.3)),
       turn: pen.frame.turn,
       z: (low + 1 + high) / 2 / TEXELS,
       w: (b - a - 11) / TEXELS,

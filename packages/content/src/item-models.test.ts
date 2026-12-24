@@ -98,8 +98,18 @@ describe("one model per item", () => {
         "utf8",
       ),
     ) as { pieces: { id: string; sha256: string }[] };
+    const looks = JSON.parse(
+      readFileSync(
+        repo + "packages/render/src/prefab-ship/part-looks.json",
+        "utf8",
+      ),
+    ) as { pieces: { part: string; sha256: string }[] };
     const models = new Map(
-      kit.pieces.map((p) => [p.id.replace(/^(drive|module)\./, ""), p.sha256]),
+      // A new shape of a part comes before the one of the kit.
+      [
+        ...kit.pieces,
+        ...looks.pieces.map(({ part, sha256 }) => ({ id: part, sha256 })),
+      ].map((p) => [p.id.replace(/^(drive|module)\./, ""), p.sha256]),
     );
     const covers = (
       JSON.parse(

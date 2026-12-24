@@ -121,8 +121,10 @@ test("with a weapon raised the clicks go through it", () => {
   expect(f.ui.hits.filter((h) => h.id.startsWith("tip-"))).toEqual([]);
   expect(f.ui.hasOverlay()).toBe(false);
 });
-test("an object that offers nothing has no tooltip", () => {
+test("an object that offers nothing has no tooltip, or only its name", () => {
   expect(tip({ rows: [] }).covered()).toBeUndefined();
+  const { covered } = tip({ rows: [], named: true });
+  expect(covered()!.h).toBeLessThan(tip().covered()!.h);
 });
 test("without its object in the picture it stands where it is told to", () => {
   const dock = { x: 700, y: 580, w: 220, h: 40 };

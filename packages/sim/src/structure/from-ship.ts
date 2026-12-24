@@ -11,6 +11,7 @@ import {
 } from "@sidereal/content/ship-prefab";
 import { CONSTRUCTION_GRAMMAR } from "@sidereal/content/construction-grammar";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
+import { shownMarkings } from "@sidereal/content/display-names";
 import { TEXELS, type Pt2 } from "./layers";
 import { blunt } from "./outline";
 import type { StructureInput, StructureMount } from "./build";
@@ -48,11 +49,15 @@ function tilesOf(
 
 /** The hull of every ship hangs this far under its deck, texels (owner, 2026-12-24). */
 export const HULL_DEPTH = 22;
+/** A hull of three or four metres would be higher than wide with that. */
+const SMALL_BEAM = 4,
+  SMALL_DEPTH = 13;
 /** Ships whose cockpit is settled. */
 const COCKPITS: Record<string, StructureInput["cockpit"]> = {
   "fed.m.wayfarer-plan": "canopy",
   "fed.s.wren": "canopy",
   "fed.s.wren-plan": "canopy",
+  "fed.s.shuttle-plan": "canopy",
   "fed.m.heron-plan": "canopy",
   "fed.l.albatross-plan": "canopy",
   "rj.s.jackal-plan": "canopy",
@@ -60,6 +65,16 @@ const COCKPITS: Record<string, StructureInput["cockpit"]> = {
   "rj.l.maw-plan": "canopy",
   "au.s.lumen": "upright",
   "au.s.lumen-plan": "upright",
+  "au.m.crescent-plan": "upright",
+  "au.l.cathedral-plan": "upright",
+  "fed.s.petrel-plan": "dome",
+  "fed.m.crest-plan": "canopy",
+  "fed.l.kestrel-plan": "canopy",
+  "fed.l.bastion-plan": "strip",
+  "ind.m.mule-plan": "canopy",
+  "cry.m.shard-plan": "canopy",
+  "cw.s.patrol-plan": "canopy",
+  "cw.m.cutter-plan": "strip",
 };
 /** `cut`: the height the walls are cut at while walking, texels; without it
  * the ship is seen from outside, with its roof. */
@@ -140,6 +155,12 @@ export function structureOfShip(
         door: true,
       });
   const main = interior.volume,
+    ys = geoms
+      .find(({ volume }) => volume.id === main)!
+      .outline!.outer.map((p) => p[1]),
+    small = Math.max(...ys) - Math.min(...ys) <= SMALL_BEAM,
+    // The boards are made for the name that players read, not for the one in the plan.
+    letters = shownMarkings(doc).name.length,
     // A wall or door of the authored Wayfarer can stand outside of every room.
     inside = ({ rooms }: { rooms: [string | null, string | null] }) =>
       rooms.some((room) => room !== null);
@@ -147,8 +168,9 @@ export function structureOfShip(
     id: doc.id,
     deck,
     front: true,
-    belly: HULL_DEPTH,
-    ...(doc.markings.name && { name: doc.markings.name.length }),
+    belly: small ? SMALL_DEPTH : HULL_DEPTH,
+    ...(small && { small }),
+    ...(letters && { name: letters }),
     ...(COCKPITS[doc.id] && { cockpit: COCKPITS[doc.id] }),
     ...(doc.theme === "aurelian" && { crystals: true }),
     ...(doc.theme === "riftjack" && { patched: true }),

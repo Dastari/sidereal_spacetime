@@ -115,6 +115,7 @@ export const JACKAL_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("kitchen", kitchen, [6.05, -0.8], "port"),
     fixture("locker", locker, [5.3, 2.9], "aft"),
     fixture("suits", locker, [3.2, -1.7], "starboard"),
+    fixture("chair", "shipyard.equipment.pilot-seat", [10, 0.5], "fore"),
   ],
   wakeBeside: "bunk",
   logic: lockLogic({
@@ -123,6 +124,8 @@ export const JACKAL_PLAN: ShipPrefabDocumentV1 = prefab({
       outer: "lock-outer",
       normal: "starboard",
       hullButton: [2.5, -5],
+      // The hull wall beside the hatch belongs to the engine room, behind the battery.
+      lockButton: [3, -4.5, "fore"],
       hallButton: [3.5, -1],
       hallNormal: "port",
     },

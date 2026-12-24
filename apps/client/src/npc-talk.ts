@@ -1,3 +1,4 @@
+import { actionText } from "@sidereal/canvas-ui/kit";
 import type { NpcProfile } from "@sidereal/content/npcs";
 import type { ShopThing } from "./station-shop-service";
 
@@ -14,6 +15,6 @@ export const talkOfPanel = (panel: string) =>
 export const talkWith = (npc: NpcProfile, counter: ShopThing): ShopThing => ({
   ...counter,
   panel: TALK + npc.id,
-  label: `Talk with ${npc.name.split(" ")[0]}`,
+  label: actionText("Talk with", npc.name.split(" ")[0]!),
   refusal: undefined,
 });
