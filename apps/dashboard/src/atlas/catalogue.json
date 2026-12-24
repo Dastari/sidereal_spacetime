@@ -23776,23 +23776,6 @@
     "materials": ["Enamel"]
   },
   {
-    "id": "crew/eva-pack-r001/parts/armor/back.eva_jetpack@all",
-    "name": "Back eva jetpack all",
-    "group": "Crew",
-    "category": "Armor",
-    "path": "/assets/crew/eva-pack-r001/parts/armor/back.eva_jetpack@all.glb",
-    "triangles": 2696,
-    "materials": [
-      "crew.accent",
-      "crew.dark",
-      "crew.emit",
-      "crew.emit_b",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
     "id": "crew/faction-uniques-r001/items/unique_aegis_bulkhead",
     "name": "Kossol Naval Bulkhead",
     "group": "Equipment",
@@ -29480,6 +29463,251 @@
       "slot:secondary@orion"
     ],
     "icon": "/assets/crew/military-guns-r002/icons/wicket-ballistic.png"
+  },
+  {
+    "id": "crew/packs-r001/parts/armor/armor.back.t0_pack@all",
+    "name": "Armor back t0 pack all",
+    "group": "Crew",
+    "category": "Armor",
+    "path": "/assets/crew/packs-r001/parts/armor/armor.back.t0_pack@all.glb",
+    "triangles": 838,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit",
+      "crew.emit_b",
+      "crew.suit_primary",
+      "crew.suit_secondary"
+    ]
+  },
+  {
+    "id": "crew/packs-r001/parts/armor/armor.back.t1_pack@all",
+    "name": "Armor back t1 pack all",
+    "group": "Crew",
+    "category": "Armor",
+    "path": "/assets/crew/packs-r001/parts/armor/armor.back.t1_pack@all.glb",
+    "triangles": 1082,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit_b",
+      "crew.metal",
+      "crew.suit_primary",
+      "crew.suit_secondary"
+    ]
+  },
+  {
+    "id": "crew/packs-r001/parts/armor/armor.back.t2_pack@all",
+    "name": "Armor back t2 pack all",
+    "group": "Crew",
+    "category": "Armor",
+    "path": "/assets/crew/packs-r001/parts/armor/armor.back.t2_pack@all.glb",
+    "triangles": 1416,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit_b",
+      "crew.metal",
+      "crew.suit_primary",
+      "crew.suit_secondary"
+    ]
+  },
+  {
+    "id": "crew/packs-r001/parts/armor/armor.back.t3_pack@all",
+    "name": "Armor back t3 pack all",
+    "group": "Crew",
+    "category": "Armor",
+    "path": "/assets/crew/packs-r001/parts/armor/armor.back.t3_pack@all.glb",
+    "triangles": 1662,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit",
+      "crew.emit_b",
+      "crew.metal",
+      "crew.suit_primary",
+      "crew.suit_secondary"
+    ]
+  },
+  {
+    "id": "crew/packs-r001/parts/armor/back.command_pack@all",
+    "name": "Back command pack all",
+    "group": "Crew",
+    "category": "Armor",
+    "path": "/assets/crew/packs-r001/parts/armor/back.command_pack@all.glb",
+    "triangles": 1136,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit",
+      "crew.metal",
+      "crew.suit_primary",
+      "crew.suit_secondary"
+    ]
+  },
+  {
+    "id": "crew/packs-r001/parts/armor/back.engineer_pack@all",
+    "name": "Back engineer pack all",
+    "group": "Crew",
+    "category": "Armor",
+    "path": "/assets/crew/packs-r001/parts/armor/back.engineer_pack@all.glb",
+    "triangles": 1238,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit",
+      "crew.emit_b",
+      "crew.metal",
+      "crew.suit_primary",
+      "crew.suit_secondary"
+    ]
+  },
+  {
+    "id": "crew/packs-r001/parts/armor/back.eva_jetpack_pack@all",
+    "name": "Back eva jetpack pack all",
+    "group": "Crew",
+    "category": "Armor",
+    "path": "/assets/crew/packs-r001/parts/armor/back.eva_jetpack_pack@all.glb",
+    "triangles": 2332,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit",
+      "crew.emit_b",
+      "crew.metal",
+      "crew.suit_primary",
+      "crew.suit_secondary"
+    ]
+  },
+  {
+    "id": "crew/packs-r001/parts/armor/back.field_pack@all",
+    "name": "Back field pack all",
+    "group": "Crew",
+    "category": "Armor",
+    "path": "/assets/crew/packs-r001/parts/armor/back.field_pack@all.glb",
+    "triangles": 1246,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit",
+      "crew.metal",
+      "crew.suit_primary",
+      "crew.suit_secondary"
+    ]
+  },
+  {
+    "id": "crew/packs-r001/parts/armor/back.mechanic_pack@all",
+    "name": "Back mechanic pack all",
+    "group": "Crew",
+    "category": "Armor",
+    "path": "/assets/crew/packs-r001/parts/armor/back.mechanic_pack@all.glb",
+    "triangles": 1268,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit",
+      "crew.metal",
+      "crew.suit_primary",
+      "crew.suit_secondary"
+    ]
+  },
+  {
+    "id": "crew/packs-r001/parts/armor/back.medic_pack@all",
+    "name": "Back medic pack all",
+    "group": "Crew",
+    "category": "Armor",
+    "path": "/assets/crew/packs-r001/parts/armor/back.medic_pack@all.glb",
+    "triangles": 1034,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit",
+      "crew.emit_b",
+      "crew.metal",
+      "crew.suit_primary",
+      "crew.suit_secondary"
+    ]
+  },
+  {
+    "id": "crew/packs-r001/parts/armor/back.pilot_pack@all",
+    "name": "Back pilot pack all",
+    "group": "Crew",
+    "category": "Armor",
+    "path": "/assets/crew/packs-r001/parts/armor/back.pilot_pack@all.glb",
+    "triangles": 1026,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit",
+      "crew.metal",
+      "crew.suit_primary",
+      "crew.suit_secondary"
+    ]
+  },
+  {
+    "id": "crew/packs-r001/parts/armor/back.salvage_pack@all",
+    "name": "Back salvage pack all",
+    "group": "Crew",
+    "category": "Armor",
+    "path": "/assets/crew/packs-r001/parts/armor/back.salvage_pack@all.glb",
+    "triangles": 1826,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit",
+      "crew.metal",
+      "crew.suit_primary",
+      "crew.suit_secondary"
+    ]
+  },
+  {
+    "id": "crew/packs-r001/parts/armor/back.science_pack@all",
+    "name": "Back science pack all",
+    "group": "Crew",
+    "category": "Armor",
+    "path": "/assets/crew/packs-r001/parts/armor/back.science_pack@all.glb",
+    "triangles": 1058,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit",
+      "crew.emit_b",
+      "crew.metal",
+      "crew.suit_primary",
+      "crew.suit_secondary"
+    ]
+  },
+  {
+    "id": "crew/packs-r001/parts/armor/back.scout_pack@all",
+    "name": "Back scout pack all",
+    "group": "Crew",
+    "category": "Armor",
+    "path": "/assets/crew/packs-r001/parts/armor/back.scout_pack@all.glb",
+    "triangles": 1232,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit_b",
+      "crew.suit_primary",
+      "crew.suit_secondary"
+    ]
+  },
+  {
+    "id": "crew/packs-r001/parts/armor/back.security_pack@all",
+    "name": "Back security pack all",
+    "group": "Crew",
+    "category": "Armor",
+    "path": "/assets/crew/packs-r001/parts/armor/back.security_pack@all.glb",
+    "triangles": 1434,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit",
+      "crew.emit_b",
+      "crew.metal",
+      "crew.suit_primary",
+      "crew.suit_secondary"
+    ]
   },
   {
     "id": "crew/refit-r002/crew-body",
@@ -42649,6 +42877,15 @@
       "measured": [0.75, 0.5, 2.0],
       "fits": true
     }
+  },
+  {
+    "id": "ship-objects/salvage-r001/salvage-pile",
+    "name": "Salvage pile",
+    "group": "Interiors",
+    "category": "Furniture",
+    "path": "/assets/ship-objects/salvage-r001/salvage-pile.glb",
+    "triangles": 930,
+    "materials": ["accent", "dark", "metal", "primary", "secondary", "trim"]
   },
   {
     "id": "beam.normal",

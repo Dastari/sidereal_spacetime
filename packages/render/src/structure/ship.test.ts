@@ -61,7 +61,22 @@ const kinds = (meshes: readonly Mesh[]) =>
 describe("the switch for structure built from layers", () => {
   it("is on only for the ships the owner has said yes to", () => {
     const scene = makeScene(),
-      yes = ["au.s.lumen", "au.s.lumen-plan", "fed.s.wren-plan"];
+      yes = [
+        "au.s.lumen",
+        "au.s.lumen-plan",
+        "fed.s.wren-plan",
+        "fed.m.wayfarer-plan",
+        "fed.s.petrel-plan",
+        "fed.m.crest-plan",
+        "fed.l.kestrel-plan",
+        "fed.l.bastion-plan",
+        "ind.m.mule-plan",
+        "cry.m.shard-plan",
+        "au.m.crescent-plan",
+        "au.l.cathedral-plan",
+        "cw.s.patrol-plan",
+        "cw.m.cutter-plan",
+      ];
     for (const doc of [...PREFAB_SHIPS, ...SHIP_PLANS]) {
       expect(shipWearsStructure(doc.id), doc.id).toBe(yes.includes(doc.id));
       expect(usesShipStructure(scene, doc), doc.id).toBe(yes.includes(doc.id));

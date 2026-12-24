@@ -76,7 +76,7 @@ export const PETREL_PLAN: ShipPrefabDocumentV1 = prefab({
     door("d-lock", [10, -1], [12, -1], "door.airlock"),
     door("d-lock-obs", [12, -3], [12, -2], "door.airlock"),
     door("d-cells", [6, 1], [7, 1]),
-    door("d-cells-wash", [8, 3], [8, 4]),
+    door("d-cells-wash", [8, 4], [8, 5]),
     door("d-wash", [8, 1], [9, 1]),
     door("d-wash-galley", [10, 3], [10, 4]),
     door("d-galley", [10, 1], [11, 1]),

@@ -79,7 +79,7 @@ test("actual HTTP representation, cache, precondition, range and path behavior",
         assert.equal(packed.headers["cache-control"], IMMUTABLE);
         assert.deepEqual(packed.bytes, payload);
         const pack =
-          "assets/crew/eva-pack-r001/parts/armor/back.eva_jetpack-all.glb.pack";
+          "assets/crew/packs-r001/parts/armor/back.eva_jetpack_pack-all.glb.pack";
         await mkdir(join(folder, pack, ".."), { recursive: true });
         await writeFile(join(folder, pack), payload);
         const jetpack = await get({}, "/" + pack);
