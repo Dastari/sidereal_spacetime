@@ -26,7 +26,7 @@ export function namesInGame(): GameName[] {
   const of = (kind: GameName["kind"], names: readonly string[]) =>
     [...new Set(names)].map((name) => ({ kind, name }));
   const factions = Object.entries(UNIQUE_FACTIONS)
-    // A faction that players do not know by name is checked by hand, not in public.
+    // This one has no name to show.
     .filter(([id]) => id !== "covert")
     .map(([, { name }]) => name);
   return [
