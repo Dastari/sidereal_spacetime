@@ -28,13 +28,19 @@ import { createScrollArea } from "./kit/data/scroll-area";
 import { drawButton } from "./kit/display/button";
 import { drawEmptyState, drawSurface } from "./kit/display/card";
 import { controlHeight } from "./kit/display/layout";
-import { clampLines, drawSeparator, drawText } from "./kit/display/text";
+import {
+  drawSeparator,
+  drawText,
+  nameLines,
+  nameText,
+} from "./kit/display/text";
 import { drawTabs } from "./kit/overlays/tabs";
 import type { Rect } from "./layout";
 import {
   affordable,
   buyBlock,
   creditText,
+  drawPartScale,
   drawShopFront,
   drawShopNotice,
   drawShopSteps,
@@ -48,6 +54,7 @@ import {
   tileNavigation,
 } from "./shop-parts";
 import { drawShopJobs } from "./shop-jobs";
+import { drawShopTrade, stockNotes } from "./shop-trade";
 import { drawMoney } from "./money";
 import { type CanvasUI, palette } from "./toolkit";
 import { createWindowManager } from "./window-manager";
@@ -66,7 +73,15 @@ const lowerIsBetter = new Set([
 ]);
 
 /** Named after a size, but a bigger one is not a better one. */
-const notASum = new Set(["Footprint", "Size", "Supply"]);
+const notASum = new Set([
+  "Footprint",
+  "Size",
+  "In a crate",
+  "Covers",
+  "Real size",
+  "Real height",
+  "Supply",
+]);
 
 /** What a real item adds to its model. */
 interface Figures {
@@ -225,17 +240,16 @@ export function createShopWindow(
               w: b.w - 20,
               h: 62,
             });
-            const lines = clampLines(
+            const { lines, size } = nameLines(
               ui,
               tile.definition.name,
               b.w - 14,
               2,
               14,
-              "label",
-            ).lines;
+            );
             lines.forEach((line, n) =>
               drawText(ui, line, b.x + b.w / 2, b.y + 74 + n * 16, {
-                size: 14,
+                size,
                 align: "center",
                 color: palette.text,
               }),
@@ -288,7 +302,11 @@ export function createShopWindow(
         y: 0,
         rotated: false,
       };
-      drawText(ui, d.name, area.x, area.y, { size: 18, width: area.w });
+      drawText(ui, d.name, area.x, area.y, {
+        name: true,
+        size: 18,
+        width: area.w,
+      });
       figure.draw(
         { ...area, y: area.y + 26, h: area.h - 26 },
         [...view.items.filter((i) => i.equipmentSlot !== d.equipSlot), tried],
@@ -345,8 +363,21 @@ export function createShopWindow(
             `So far you have earned ${view.faction!.earned.toLocaleString("en-AU")}.`,
           );
         }
+        for (const note of stockNotes(good, view.trade))
+          line(
+            note.text,
+            note.tone === "dear"
+              ? palette.gold
+              : note.tone === "cheap"
+                ? palette.green
+                : palette.muted,
+          );
         if (view.faction) line("It binds to you when you buy it.");
-        if (good.freight) {
+        if (good.soldAt) line(`On show in the ${good.soldAt}.`, palette.gold);
+        y += drawPartScale(ui, { ...page, y: page.y + y, h: 0 }, d.id);
+        if (good.unshown && !good.soldAt)
+          line("In the store room: it has no place in the shop.");
+        if (good.freight && !good.soldAt) {
           line("Too heavy to carry.", palette.gold);
           line("It goes into your docked ship if a crate has room.");
           line("Otherwise it waits at the Freight exchange.");
@@ -354,10 +385,10 @@ export function createShopWindow(
         if (mine)
           line(
             rows.length
-              ? `Compared with your ${mine.name}`
+              ? `Compared with your ${nameText(mine.name)}`
               : mine.id === d.id
                 ? "You already have one of these"
-                : `Same values as your ${mine.name}`,
+                : `Same values as your ${nameText(mine.name)}`,
           );
         for (const row of rows) {
           drawText(ui, row.label, page.x + 2, page.y + y, {
@@ -462,15 +493,15 @@ export function createShopWindow(
     drawButton(
       ui,
       "shop-sell",
-      `Sell for ${creditText(item.credits)}`,
+      item.refusal ?? `Sell for ${creditText(item.credits)}`,
       { x: r.x, y: r.y + r.h - h, w: r.w, h },
       () => actions.sell(item.itemId, item.credits),
       {
         variant: "primary",
         icon: "credits",
         pending: view.pending,
-        disabled: !view.connected || !!view.closed,
-        reason: view.closed,
+        disabled: !view.connected || !!view.closed || !!item.refusal,
+        reason: view.closed ?? item.refusal,
       },
     );
   }
@@ -534,6 +565,14 @@ export function createShopWindow(
         { x: r.x, y, w: r.w },
       );
     }
+    // On a narrow screen the details take all the room there is.
+    if (view.trade && mode !== "jobs" && (wide || !opened))
+      y +=
+        drawShopTrade(ui, { x: r.x, y, w: r.w }, view.trade, mode, {
+          low,
+          call: view.allowance ? actions.callShip : undefined,
+          callBlocked: view.pending || !view.connected,
+        }) + 8;
     const body = { x: r.x, y, w: r.w, h: r.y + r.h - y };
     const panel = wide ? PANEL_W : r.w;
     const left = wide ? { ...body, w: body.w - panel - 17 } : body;
@@ -682,21 +721,29 @@ export function createShopWindow(
           const { id } = g.definition;
           const left = versions(id).reduce((sum, v) => sum + v.left, 0);
           const shut = locked(view, g);
+          // The plainest one that is there: its price stands on the tile.
+          const there =
+            versions(id).find((v) => v.left > 0 && !locked(view, v)) ?? g;
           return {
             id: `shop-good-${id}`,
             definition: g.definition,
-            amount: g.price,
+            amount: there.price,
             currency: view.currency ?? CREDITS,
-            note: shut
-              ? `At ${g.opensAt!.toLocaleString("en-AU")}`
-              : left === 0
-                ? "Sold out"
-                : left <= 5
-                  ? `${left} left`
-                  : "",
-            dim: left === 0 || shut,
+            note: g.soldAt
+              ? g.soldAt.split(",")[0]!
+              : shut
+                ? `At ${g.opensAt!.toLocaleString("en-AU")}`
+                : left === 0
+                  ? "Sold out"
+                  : left <= 5
+                    ? `${left} left`
+                    : "",
+            dim: left === 0 || shut || !!g.soldAt,
             selected: wide && id === current?.definition.id,
-            run: () => pick(g),
+            run: () => {
+              if (!version(id)?.left) quality = there.quality;
+              pick(g);
+            },
           };
         }),
       );

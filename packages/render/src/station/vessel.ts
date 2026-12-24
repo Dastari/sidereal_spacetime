@@ -5,12 +5,16 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 import {
+  factoryCover,
   factoryStanding,
   type FactoryLineRow,
 } from "@sidereal/sim/factory-line-client";
 import type { BerthNow } from "@sidereal/content/station-berth-board";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
-import { readStationDeckId } from "@sidereal/sim/station-structure";
+import {
+  readStationDeckId,
+  stationDeckId,
+} from "@sidereal/sim/station-structure";
 import type { HitSurfaceQuery, WallQuery } from "../hit-surface";
 import { doorsNearPeople } from "@sidereal/sim/station-walk";
 import {
@@ -19,6 +23,7 @@ import {
 } from "../station-armoury/goods";
 import {
   attachStationCameras,
+  type CameraFault,
   type StationWatchState,
 } from "../station-cameras";
 import type { DronePose } from "../station-drones/motion";
@@ -46,6 +51,8 @@ import {
   type StationPerson,
   type StationViewFrame,
 } from "./station-view";
+import { createStationOverview } from "./overview";
+import type { StationPoint } from "@sidereal/content/station-plan";
 import type { StationInside } from "./surround";
 import { createStationPieces } from "./pieces";
 
@@ -58,13 +65,18 @@ interface StationSceneState {
   stationAudio?: (moment: StationMoment) => void;
   localX?: number;
   localY?: number;
-  crewmates?: readonly { localX: number; localY: number }[];
+  selfCharacterId?: string;
+  crewmates?: readonly { id: string; localX: number; localY: number }[];
+  /** Station staff: no words at all, or not while a window is open. */
+  stationTalk?: { quiet?: boolean; busy?: boolean };
   shopStock?: readonly ShopStock[];
   rackSlots?: readonly RackSlotLook[];
   stationGuide?: StationGuide;
   /** Ships at the berths, for the boards. */
   stationBerths?: readonly BerthNow[];
   reducedMotion?: boolean;
+  /** Nobody stands here: every room of the deck this near is shown (#876). */
+  overview?: { readonly reachM: number };
   /** Who watches the player, and the cameras that do not work. */
   watch?: StationWatchState;
 }
@@ -81,12 +93,16 @@ export function createStationVessel(
   options: Parameters<typeof createStationView>[3] & {
     /** The station kit, in place of plain boxes. */
     kit?: StationKit;
+    /** A camera breaks, or its wires spark. */
+    onCameraFault?: (fault: CameraFault) => void;
     /** The computer's clock, for review pages that step time themselves. */
     localMs?: () => number;
   } = {},
 ) {
   let live = false;
   const standing = factoryStanding();
+  const cover = factoryCover();
+  let covered: ReturnType<typeof cover>;
   const given = {
     ...(options.kit &&
       stationKitPieces(options.kit, {
@@ -99,6 +115,7 @@ export function createStationVessel(
     pieces: stationPiecesWithoutWays(given, options.kit),
     allPieces: createStationPieces(given),
     foreignLeaves: STATION_WAY_KINDS,
+    standing: (deck) => covered?.get(stationDeckId(input.id, deck)),
     passages: (at) =>
       live
         ? ways.passages()
@@ -115,10 +132,21 @@ export function createStationVessel(
     options.kit &&
       stationWaysKit(scene, view.station, options.kit, view.materials),
   );
+  const overview = createStationOverview(view.station);
   const lights = createStationPowerLights(view.station.plan, view.materials);
   const shops = attachStationShops(scene, view);
   const armoury = attachStationArmoury(scene, view);
-  const cameras = attachStationCameras(scene, parent, view);
+  let faults: CameraFault[] = [];
+  const cameras = attachStationCameras(
+    scene,
+    parent,
+    view,
+    undefined,
+    (fault) => {
+      faults.push(fault);
+      options.onCameraFault?.(fault);
+    },
+  );
   let signs: AttachedStationSigns | undefined,
     guide: StationGuide | undefined,
     signsLeft = !globalThis.document?.fonts,
@@ -142,7 +170,9 @@ export function createStationVessel(
     displayed: Displayed,
     deck: number,
   ): StationPerson[] => [
-    { deck, x: displayed.localX, y: displayed.localY },
+    ...(state.overview
+      ? []
+      : [{ deck, x: displayed.localX, y: displayed.localY }]),
     ...(state.crewmates ?? []).map((mate) => ({
       deck,
       x: mate.localX,
@@ -156,9 +186,15 @@ export function createStationVessel(
   };
   return {
     station: view,
+    /** Its security cameras, for the cursor, the laser and a look at one. */
+    cameras,
     /** Who stands behind the counters, for a look at them. */
     staff: shops.staff,
-    staffMeshes: shops.person,
+    staffBody: shops.person,
+    /** What people behind the counters say now. */
+    speech: shops.speech,
+    faces: shops.faces,
+    holdPerson: shops.hold,
     meshes: [] as AbstractMesh[],
     placements: [] as InstalledPlacement[],
     walkingElevation: 0,
@@ -169,6 +205,7 @@ export function createStationVessel(
     /** Start of a frame: the live doors and lifts, and where the body stands. */
     begin(state: StationSceneState, displayed: Displayed, dt: number) {
       live = !!state.stationWays && deckOf(state) !== undefined;
+      covered = cover(state.factoryLines);
       if (!live) return;
       const at = { x: displayed.localX, y: displayed.localY };
       ways.begin(
@@ -177,7 +214,8 @@ export function createStationVessel(
         { x: state.localX ?? at.x, y: state.localY ?? at.y },
         dt,
       );
-      state.stationAudio?.(ways.moment(at));
+      state.stationAudio?.({ ...ways.moment(at), faults });
+      faults = [];
     },
     /** What the prediction must not mistake for a relocation: the deck changes
      * in the middle of a stair. */
@@ -185,7 +223,7 @@ export function createStationVessel(
       live ? state.stationWays!.visit : undefined,
     /** What the player sees from inside; undefined when they are not in it. */
     inside: (state: StationSceneState): StationInside | undefined =>
-      deckOf(state) === undefined
+      deckOf(state) === undefined || state.overview
         ? undefined
         : {
             station: view.station,
@@ -297,7 +335,10 @@ export function createStationVessel(
         people: people(state, displayed, deck),
         dt,
         sliceMs,
-        rooms: look?.rooms,
+        rooms: state.overview
+          ? overview(deck, [at.x, at.y], state.overview.reachM)
+          : look?.rooms,
+        overview: !!state.overview,
         sudden,
       };
       let changed = view.update(frame);
@@ -309,6 +350,25 @@ export function createStationVessel(
       if (lit) view.setDark((dark = lights.dark()));
       changed = lit || changed;
       shops.look(frame.deck, [at.x, at.y]);
+      changed =
+        shops.live({
+          deck: frame.deck,
+          people: [
+            { id: "self", at: [at.x, at.y] },
+            ...(state.crewmates ?? []).map(({ id, localX, localY }) => ({
+              id,
+              at: [localX, localY] as StationPoint,
+            })),
+          ],
+          // In developer mode the first of them is the camera: nobody greets it.
+          onlyCamera: !!state.overview,
+          // The first look has no length.
+          dt: Number.isFinite(dt) ? Math.min(dt, 0.1) : 0,
+          sharedMs: Date.now(),
+          quiet: state.stationTalk?.quiet,
+          busy: state.stationTalk?.busy,
+          reducedMotion: state.reducedMotion,
+        }) || changed;
       if (live) {
         const drawn = ways.draw(at, toCamera, view.rooms.visible);
         changed = view.addGlow(ways.glows()) || drawn || changed;
@@ -350,6 +410,10 @@ export function createStationVessel(
         drones,
         sections: state.stationWays?.sections,
         watch: state.watch,
+        lines:
+          deck === undefined
+            ? undefined
+            : covered?.get(stationDeckId(input.id, deck)),
         passages: () =>
           live
             ? ways.passages()
@@ -359,6 +423,13 @@ export function createStationVessel(
                   people(state, displayed, deck!),
                 ),
               },
+        person(id) {
+          if (id === state.selfCharacterId)
+            return { x: displayed.localX, y: displayed.localY };
+          const mate = state.crewmates?.find((c) => c.id === id);
+          return mate && { x: mate.localX, y: mate.localY };
+        },
+        reducedMotion: state.reducedMotion,
         nowMs: live ? ways.nowMs() : (options.localMs ?? Date.now)(),
         dt,
         far,

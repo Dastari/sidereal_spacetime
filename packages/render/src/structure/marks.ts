@@ -1,23 +1,79 @@
 /** Name, number and emblem of a ship on structure built from layers (issue #509). */
 import type { DecalPlacement } from "@sidereal/sim/ship-dresser";
+import type { BuiltStructure } from "@sidereal/sim/structure/build";
 
-/** Decals that lie flat go on the plates of the roof; the others get a plate of
- * their own on the side of the hull. */
-export const flatDecal = ({ normal }: Pick<DecalPlacement, "normal">) =>
-  normal[2] > 0.9;
-/** The plates of the new roof are a texel higher than the old ones. */
-export const FLAT_DECAL_LIFT_M = 1 / 16;
-export function structureMarks(decals: readonly DecalPlacement[]) {
-  return decals
-    .filter((d) => !flatDecal(d))
-    .map(({ corners }) => {
-      const xs = corners.map((c) => c[0]),
-        ys = corners.map((c) => c[1]),
-        [x0, x1] = [Math.min(...xs), Math.max(...xs)],
-        [y0, y1] = [Math.min(...ys), Math.max(...ys)];
-      return {
-        at: [(x0 + x1) / 2, (y0 + y1) / 2] as [number, number],
-        metres: Math.max(x1 - x0, y1 - y0),
-      };
+/** The name of a ship stands on the boards made for it, its number and its emblem on
+ * the quiet field of the roof, the bow upwards. */
+export function structureDecals({
+  signs,
+  names,
+}: Pick<BuiltStructure, "signs" | "names">): DecalPlacement[] {
+  const out: DecalPlacement[] = [];
+  for (const {
+    what,
+    at: [x, y],
+    z,
+    turn,
+    w,
+    h,
+    light,
+    flat,
+    always,
+  } of names) {
+    // Seen from outside a side runs from left to right, counter-clockwise.
+    const [c, s] = [Math.cos(turn), Math.sin(turn)];
+    out.push({
+      kind: what,
+      view: flat && !always ? "flight" : "both",
+      ...(light && { light }),
+      normal: flat ? [0, 0, 1] : [s, -c, 0],
+      corners: (
+        [
+          [-1, -1],
+          [1, -1],
+          [1, 1],
+          [-1, 1],
+        ] as const
+      ).map(([u, v]) => [
+        x + (c * u * w) / 2 + (flat ? (-s * v * h) / 2 : s * 0.004),
+        y + (s * u * w) / 2 + (flat ? (c * v * h) / 2 : -c * 0.004),
+        z + (flat ? 0.004 : (v * h) / 2),
+      ]) as DecalPlacement["corners"],
     });
+  }
+  for (const {
+    at: [x, y],
+    z,
+    w,
+    d,
+  } of signs) {
+    const size = Math.min(2.6, d * 0.5, w * 0.58),
+      flat = (
+        kind: DecalPlacement["kind"],
+        up: number,
+        wide: number,
+        high: number,
+      ): DecalPlacement => ({
+        kind,
+        view: "flight",
+        normal: [0, 0, 1],
+        corners: (
+          [
+            [-1, -1],
+            [1, -1],
+            [1, 1],
+            [-1, 1],
+          ] as const
+        ).map(([u, v]) => [
+          x + up + (v * high) / 2,
+          y - (u * wide) / 2,
+          z + 0.004,
+        ]) as DecalPlacement["corners"],
+      });
+    out.push(
+      flat("emblem", size * 0.22, size, size),
+      flat("number", -size * 0.52, size * 0.9, size * 0.27),
+    );
+  }
+  return out;
 }

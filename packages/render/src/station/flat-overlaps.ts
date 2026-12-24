@@ -80,7 +80,23 @@ function trianglesOf(
 ) {
   const out: Triangle[] = [];
   faces.forEach(({ positions, normals, indices, paint, light }, face) => {
+    // Most triangles lie outside the box, so they are left out before anything is built.
+    const outside = (a: number, b: number, c: number) => {
+      if (!within) return false;
+      for (let k = 0; k < 3; k++) {
+        const u = positions[a * 3 + k]!,
+          v = positions[b * 3 + k]!,
+          w = positions[c * 3 + k]!;
+        if (
+          (u < within[k]! && v < within[k]! && w < within[k]!) ||
+          (u > within[k + 3]! && v > within[k + 3]! && w > within[k + 3]!)
+        )
+          return true;
+      }
+      return false;
+    };
     for (let i = 0; i < indices.length; i += 3) {
+      if (outside(indices[i]!, indices[i + 1]!, indices[i + 2]!)) continue;
       const own = [indices[i]!, indices[i + 1]!, indices[i + 2]!],
         corners = own.map((c) => [
           positions[c * 3]!,
@@ -89,13 +105,6 @@ function trianglesOf(
         ]) as unknown as [Vec, Vec, Vec],
         least = mix(corners, Math.min),
         most = mix(corners, Math.max);
-      if (
-        within &&
-        [0, 1, 2].some(
-          (k) => most[k]! < within[k]! || least[k]! > within[k + 3]!,
-        )
-      )
-        continue;
       const raw = cross(
           sub(corners[1], corners[0]),
           sub(corners[2], corners[0]),
@@ -103,7 +112,7 @@ function trianglesOf(
         long = Math.hypot(...raw);
       if (long < 1e-8) continue;
       // The winding differs between files and frames; the normals do not lie.
-      const outside = own.reduce(
+      const facing = own.reduce(
           (sum, c) =>
             sum +
             raw[0] * normals[c * 3]! +
@@ -111,12 +120,12 @@ function trianglesOf(
             raw[2] * normals[c * 3 + 2]!,
           0,
         ),
-        normal = raw.map((v) => (Math.sign(outside) * v) / long) as [
+        normal = raw.map((v) => (Math.sign(facing) * v) / long) as [
           number,
           number,
           number,
         ];
-      if (!outside) continue;
+      if (!facing) continue;
       out.push({
         id: out.length,
         face,
@@ -188,27 +197,32 @@ const middleOf = (shape: readonly Vec[]) =>
 
 /** Tells whether the way from a point to a far camera is free. */
 function viewAlong(way: Vec, triangles: readonly Triangle[]) {
-  // Two axes across the view; triangles are sorted by where they show in it.
+  // Two axes across the view; triangles are sorted by where they show in it. That is only done
+  // when somebody looks: most things share no plane with anything.
   const u = cross(way, Math.abs(way[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0]),
     v = cross(way, u),
     cell = (point: Vec, axis: Vec) => Math.floor(dot(point, axis) / CELL_M),
-    shown = new Map<string, Triangle[]>();
-  for (const triangle of triangles) {
-    const [us, vs] = [u, v].map((axis) =>
-      triangle.corners.map((corner) => cell(corner, axis)),
-    ) as [number[], number[]];
-    for (let i = Math.min(...us); i <= Math.max(...us); i++)
-      for (let j = Math.min(...vs); j <= Math.max(...vs); j++) {
-        const key = `${i},${j}`,
-          list = shown.get(key);
-        if (list) list.push(triangle);
-        else shown.set(key, [triangle]);
+    sorted = () => {
+      const shown = new Map<string, Triangle[]>();
+      for (const triangle of triangles) {
+        const [us, vs] = [u, v].map((axis) =>
+          triangle.corners.map((corner) => cell(corner, axis)),
+        ) as [number[], number[]];
+        for (let i = Math.min(...us); i <= Math.max(...us); i++)
+          for (let j = Math.min(...vs); j <= Math.max(...vs); j++) {
+            const key = `${i},${j}`,
+              list = shown.get(key);
+            if (list) list.push(triangle);
+            else shown.set(key, [triangle]);
+          }
       }
-  }
+      return shown;
+    };
+  let shown: Map<string, Triangle[]> | undefined;
   return {
     way,
     open: (from: Vec) =>
-      !shown
+      !(shown ??= sorted())
         .get(`${cell(from, u)},${cell(from, v)}`)
         ?.some((other) => meets(from, way, other)),
   };

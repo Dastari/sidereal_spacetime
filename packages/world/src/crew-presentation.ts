@@ -69,44 +69,50 @@ export function visibleCrewPresentation(ctx: Context) {
   const visible = visibleBodiesToDraw(ctx);
   if (!visible) return [];
   const defs = itemDefinitions(ctx);
-  const out = [];
-  for (const { body, location } of visible.bodies) {
-    if (body.id === visible.actor.id) continue;
-    const vitals = ctx.db.characterVitals.characterId.find(body.id),
-      dead = vitals?.state === "dead" || vitals?.state === "downed";
-    const seated =
-      !!ctx.db.couchSeat.characterId.find(body.id) ||
-      !!ctx.db.constructionPilotSeat.characterId.find(body.id) ||
-      ctx.db.station.shipId.find(body.shipId)?.occupantId === body.id;
-    const aim = ctx.db.combatAim.characterId.find(body.id),
-      aimActive = !!aim?.active && !dead && !seated;
-    const shot = ctx.db.combatImpact.characterId.find(body.id),
-      // An impact recorded aboard another ship is not in this deck's frame.
-      sameShip = !!shot && shot.shipId === body.shipId;
-
-    out.push({
-      characterId: body.id,
-      shipId: body.shipId,
+  return visible.bodies
+    .filter(({ body }) => body.id !== visible.actor.id)
+    .map(({ body, location }) => ({
       deckId: location.deckId,
-      appearanceJson: visibleAppearance(ctx, body.id),
-      equipmentJson: JSON.stringify(
-        visibleEquipment(
-          ctx.db.inventoryItem.by_character.filter(body.id),
-          defs.find,
-          ctx.db,
-        ),
+      ...bodyPresentation(ctx, body, defs),
+    }));
+}
+/** How a body looks and stands now. Whoever asks has checked that it may be seen. */
+export function bodyPresentation(
+  ctx: Pick<Context, "db">,
+  body: { id: string; shipId: string },
+  defs: ReturnType<typeof itemDefinitions>,
+) {
+  const vitals = ctx.db.characterVitals.characterId.find(body.id),
+    dead = vitals?.state === "dead" || vitals?.state === "downed";
+  const seated =
+    !!ctx.db.couchSeat.characterId.find(body.id) ||
+    !!ctx.db.constructionPilotSeat.characterId.find(body.id) ||
+    ctx.db.station.shipId.find(body.shipId)?.occupantId === body.id;
+  const aim = ctx.db.combatAim.characterId.find(body.id),
+    aimActive = !!aim?.active && !dead && !seated;
+  const shot = ctx.db.combatImpact.characterId.find(body.id),
+    // An impact recorded aboard another ship is not in this deck's frame.
+    sameShip = !!shot && shot.shipId === body.shipId;
+  return {
+    characterId: body.id,
+    shipId: body.shipId,
+    appearanceJson: visibleAppearance(ctx, body.id),
+    equipmentJson: JSON.stringify(
+      visibleEquipment(
+        ctx.db.inventoryItem.by_character.filter(body.id),
+        defs.find,
+        ctx.db,
       ),
-      dead,
-      seated,
-      aimActive,
-      aimAngle: aimActive ? aim!.angle : 0,
-      shotSequence: sameShip ? shot!.shotSequence : 0n,
-      shotX: sameShip ? shot!.x : 0,
-      shotY: sameShip ? shot!.y : 0,
-      shotStruck: sameShip && shot!.kind !== "none",
-    });
-  }
-  return out;
+    ),
+    dead,
+    seated,
+    aimActive,
+    aimAngle: aimActive ? aim!.angle : 0,
+    shotSequence: sameShip ? shot!.shotSequence : 0n,
+    shotX: sameShip ? shot!.x : 0,
+    shotY: sameShip ? shot!.y : 0,
+    shotStruck: sameShip && shot!.kind !== "none",
+  };
 }
 
 // Add only the visible visor pose to the validated cosmetic document. Never

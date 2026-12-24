@@ -37,6 +37,7 @@ import { groundItemMeshUrl } from "../ground-items";
 import { fleetBytes, fleetModel } from "../prefab-ship/fleet-components";
 import { stationFurnitureIsNear } from "../station/furniture";
 import { bake, dress, type Finishes, type GoodsBox, type Model } from "./bake";
+import { soldOutSign } from "./sold-out";
 import { createShopKeepers } from "./keeper";
 import { foldedColors, standIn, wornPart } from "./stand-ins";
 
@@ -215,6 +216,7 @@ export function createShopGoods(scene: Scene) {
   finishes.lit.roughness = 0.55;
   finishes.glow.unlit = true;
   const keepers = createShopKeepers(scene, finishes);
+  let empty: Model | undefined;
   let disposed = false;
   const plain = () => {
     if (!grey) {
@@ -340,15 +342,28 @@ export function createShopGoods(scene: Scene) {
             .multiply(Matrix.Translation(x, 0, z))
             .decompose(copy.scaling, copy.rotationQuaternion, copy.position);
         }
+      // An empty stand says why it is empty.
+      if (!spots.length && display.floor)
+        for (const mesh of (empty ??= soldOutSign(scene, finishes)).parts) {
+          const sign = mesh.createInstance(`shop-empty:${display.id}`);
+          sign.parent = node;
+          // Large enough to read on a stand for a reactor.
+          sign.scaling.setAll(
+            Math.min(2.4, Math.max(1, display.box[0] * 0.75)),
+          );
+          dress(sign);
+        }
       node.setEnabled(near.has(display.id));
       drawn.set(display.id, { count: spots.length, node });
     }
+    let keeper: TransformNode | undefined;
     async function staff(piece: ShopPiece, shop: StationShop) {
       const person = await keepers.stand(shop.id, shop.fitout);
       if (!person) return;
       if (gone) return person.dispose();
       person.parent = groups.get(piece.id)!.node;
       seatNode(person, piece.at, piece.rotationDeg);
+      keeper = person;
     }
     let work: Promise<unknown> = Promise.resolve();
     const staffed = Promise.all(
@@ -358,6 +373,8 @@ export function createShopGoods(scene: Scene) {
     );
     return {
       root,
+      /** Who stands behind the counter, once dressed. */
+      keeper: () => (keeper?.isDisposed() ? undefined : keeper),
       /** Resolves when everything asked for so far stands in its place. */
       ready: () => Promise.all([work, staffed]).then(() => {}),
       /** Where the player stands, in the wing's frame, and whether that is in
@@ -368,13 +385,22 @@ export function createShopGoods(scene: Scene) {
         for (const display of layout.displays) {
           const distance = Math.hypot(display.at[0] - x, display.at[1] - y),
             was = near.has(display.id),
-            is = stationFurnitureIsNear(distance, own, was);
+            // An empty stand means sold out, so what stands on a floor shows
+            // from anywhere in its own hall.
+            is =
+              (own && !!display.floor) ||
+              stationFurnitureIsNear(distance, own, was);
           if (is === was) continue;
           if (is) near.add(display.id);
           else near.delete(display.id);
           const now = drawn.get(display.id);
+          // An empty place has nothing in it, or its sign; only a figure hides.
           if (now)
-            now.node.setEnabled(is && left.get(display.definitionId) !== 0);
+            now.node.setEnabled(
+              is &&
+                (display.hold !== "worn" ||
+                  left.get(display.definitionId) !== 0),
+            );
           else if (is) come.push({ display, distance });
         }
         if (!come.length) return;
@@ -418,11 +444,14 @@ export function createShopGoods(scene: Scene) {
   }
   return {
     show,
+    /** A moving body for somebody behind a counter. */
+    wake: keepers.wake,
     dispose() {
       disposed = true;
       for (const loading of models.values())
         void loading.then((m) => m?.parts.forEach((part) => part.dispose()));
       models.clear();
+      empty?.parts.forEach((part) => part.dispose());
       keepers.dispose();
       grey?.dispose();
       finishes.lit.dispose();

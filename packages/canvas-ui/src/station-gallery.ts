@@ -1,4 +1,5 @@
 /** Gallery samples of the station screens. Nothing is sent. */
+import { inventoryDefinition } from "@sidereal/content/inventory";
 import { MAX_DRONES } from "@sidereal/sim/drones";
 import { drawBuildLine, type BuildLineState } from "./build-line";
 import { createDockingPanel, type DockingPanelState } from "./docking-panel";
@@ -10,13 +11,65 @@ import {
 } from "./drone-console";
 import { drawSpecimens, type KitPage } from "./kit/gallery-page";
 import { drawNoticeMeter } from "./notice-meter";
-import { drawWarning, WARNING_H } from "./talk";
+import {
+  drawQuestOffer,
+  drawQuestTracker,
+  type QuestView,
+  drawTalkChoice,
+  drawWarning,
+  WARNING_H,
+  type TalkChoice,
+} from "./talk";
+import { drawSpeechBubble } from "./speech-bubble";
 import {
   drawStationLiftPanel,
   drawStationStaffButton,
   drawStationWayNotice,
 } from "./station-lift";
 
+const REWARD = {
+  money: [{ currency: "credits", amount: 150 }],
+  experience: 40,
+  items: [{ definition: inventoryDefinition("medkit"), count: 2 }],
+} as const;
+const quest = {
+  level: 1,
+  giver: "Ahmed Marrero",
+  place: "Orion Crest supplies",
+  parts: [],
+  reward: REWARD,
+  tracked: true,
+  way: true,
+};
+const QUESTS: readonly QuestView[] = [
+  {
+    ...quest,
+    id: "patrol",
+    name: "Patrol around the station",
+    ready: false,
+    steps: [{ text: "Fly to four points", done: false, have: 2, of: 4 }],
+  },
+  {
+    ...quest,
+    id: "feet",
+    name: "Find your feet",
+    ready: true,
+    steps: [{ text: "Report back", done: false }],
+  },
+];
+const ANSWERS: readonly TalkChoice[] = (
+  [
+    ["say", "Good to see you."],
+    ["ask", "What should I see on this station?"],
+    ["quest", "Do you have any work?", { hint: "reward" }],
+    ["shop", "Show me what you have."],
+    ["pay", "Take this for your trouble.", { hint: "price", hintText: "250" }],
+    ["give", "Here are your medkits.", { hint: "experience" }],
+    ["threat", "Hand it over.", { hint: "fight" }],
+    ["ask", "What about that good locker?", { locked: "Earn 100 Chits first" }],
+    ["leave", "I have to go.", { hint: "ends" }],
+  ] as const
+).map(([kind, text, more], i) => ({ n: i + 1, kind, text, ...more }));
 const SCORES: DroneConsoleState["scores"] = [
   ["Sample one", true, 300, 66, 45, 3, 33.4, 31.3],
   ["Sample two", false, 184, 58, 26, 1, 21.8, 22.6],
@@ -116,14 +169,30 @@ const buildLine: KitPage = {
   title: "Build a line",
   create: (ui) => {
     let selected = "belt",
+      level = 1,
       planned = true;
     const state = (): BuildLineState => ({
       tools: [
         { id: "belt", name: "Belt", text: "1 iron ingot each", icon: "move" },
+        {
+          id: "ramp",
+          name: "Ramp or lift",
+          short: "Ramp",
+          text: "2 iron ingots",
+          icon: "arrow-up-down",
+        },
+        {
+          id: "splitter",
+          name: "Splitter",
+          text: "4 iron ingots",
+          icon: "split",
+        },
+        { id: "merger", name: "Merger", text: "4 iron ingots", icon: "merge" },
         { id: "crate", name: "Crate", text: "8 iron ingots", icon: "crate" },
         {
           id: "smelter",
           name: "Small smelter",
+          short: "Smelter",
           text: "16 iron ingots, 4 copper cathodes",
           icon: "smelter",
         },
@@ -149,6 +218,15 @@ const buildLine: KitPage = {
       plan: String(planned),
       canBuild: planned,
       pending: false,
+      level: {
+        name: `Level ${level} of 3`,
+        short: `Level ${level}`,
+        text: "On the deck",
+        next: () => {
+          level = (level % 3) + 1;
+          ui.invalidate();
+        },
+      },
       turn: () => {},
       clear: () => {
         planned = false;
@@ -157,7 +235,7 @@ const buildLine: KitPage = {
       build: () => {},
     });
     return ({ area: r }) => {
-      const h = r.w >= 900 ? 640 : 700;
+      const h = r.w >= 900 ? 740 : 700;
       drawBuildLine(ui, state, () => {}, { ...r, h });
       return h;
     };
@@ -252,6 +330,45 @@ const lift: KitPage = {
           },
         },
         {
+          label: "Answers in a talk",
+          height: ANSWERS.length * 46,
+          draw: (r) =>
+            ANSWERS.forEach((answer, i) =>
+              drawTalkChoice(
+                ui,
+                `gallery-answer-${i}`,
+                { ...r, w: Math.min(470, r.w), y: r.y + i * 46, h: 40 },
+                answer,
+                i,
+                { selected: !i, blocked: false, press() {} },
+              ),
+            ),
+        },
+        {
+          label: "Followed quests",
+          height: 196,
+          draw: (r) =>
+            void drawQuestTracker(ui, { ...r, w: Math.min(260, r.w) }, QUESTS),
+        },
+        {
+          label: "A quest offer",
+          height: 320,
+          draw: (r) =>
+            drawQuestOffer(
+              ui,
+              "gallery-offer",
+              { ...r, w: Math.min(520, r.w) },
+              {
+                name: "A locker without medkits",
+                summary: "The last patrol emptied it. Two would do.",
+                level: 1,
+                repeat: "One time",
+                steps: ["Bring two medkits to the quartermaster"],
+                reward: REWARD,
+              },
+            ),
+        },
+        {
           label: "Somebody notices the player",
           height: 190,
           draw: (r) => {
@@ -267,6 +384,34 @@ const lift: KitPage = {
                 ui,
                 { x: r.x, y: r.y + i * 46, w: Math.min(236, r.w), h: 40 },
                 state,
+              );
+          },
+        },
+        {
+          label: "Somebody says something",
+          height: 230,
+          draw: (r) => {
+            const area = { ...r, h: 230 };
+            for (const [i, [text, shown]] of (
+              [
+                ["Hello. Everything works. Mostly.", 99],
+                [
+                  "If you touch it, you hold it. If you drop it, it's yours.",
+                  99,
+                ],
+                ["They don't get cheaper if you stare.", 16],
+              ] as const
+            ).entries())
+              drawSpeechBubble(
+                ui,
+                {
+                  id: `gallery-${i}`,
+                  text,
+                  shown,
+                  x: r.x + 130 + (i % 2) * Math.max(0, r.w - 260),
+                  y: r.y + 110 + Math.floor(i / 2) * 100,
+                },
+                { bounds: area },
               );
           },
         },

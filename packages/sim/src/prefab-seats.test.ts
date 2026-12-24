@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabWalkFrame } from "./prefab-construction";
 import {
@@ -11,7 +11,7 @@ import {
 } from "./prefab-seats";
 
 test("prefab bed seats derive actual geometry and exempt only the selected bed", () => {
-  const doc = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+  const doc = prefabById("fed.s.wren")!;
   const catalog = defaultPrefabComponentCatalog();
   const beds = prefabBedSeats(doc, catalog);
   expect(beds.length).toBeGreaterThan(0);

@@ -160,7 +160,7 @@ export const HERON_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("suits-b", locker, [6.2, -7.4], "fore"),
     fixture("triage-bed", bed, [6.2, -3.1], "fore"),
     fixture("triage-store", locker, [9.6, -1.7], "starboard"),
-    fixture("operating", bed, [7.6, 2.1], "fore"),
+    fixture("operating", bed, [7.4, 2.1], "fore"),
     fixture("instruments-a", locker, [9.3, 1.9], "aft"),
     fixture("instruments-b", locker, [9.3, 2.65], "aft"),
     fixture("instruments-c", locker, [9.3, 3.4], "aft"),
@@ -175,7 +175,7 @@ export const HERON_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("ward-d", bed, [15.9, 2.4], "port"),
     fixture("ward-e", bed, [15.9, 4.2], "port"),
     fixture("ward-f", bed, [15.9, 6], "port"),
-    fixture("ward-sofa", sofa, [14.2, 7.15], "port"),
+    fixture("ward-sofa", "cabin.sofa.2", [14.5, 7.95], "port"),
     fixture("desk", bench, [15.2, -2.4], "port"),
     fixture("waiting", sofa, [12.2, -3.4], "port"),
     fixture("pharmacy-a", locker, [11.2, -7.8], "port"),
@@ -186,7 +186,9 @@ export const HERON_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("kitchen-b", kitchen, [18.95, -4.8], "port"),
     fixture("kitchen-c", kitchen, [19.7, -4.8], "port"),
     fixture("table", table, [20.6, -3.7], "fore"),
+    fixture("chair", "shipyard.equipment.pilot-seat", [23.5, -0.5], "fore"),
   ],
+  wakeBeside: "bunk-a",
   logic: lockLogic({
     personnel: {
       inner: "personnel-inner",

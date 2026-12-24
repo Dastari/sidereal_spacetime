@@ -6,10 +6,12 @@
 import assert from "node:assert/strict";
 import { DRONES } from "@sidereal/sim/drones";
 import { bearing } from "@sidereal/sim/station-arena";
-import { cameraEyes } from "@sidereal/sim/station-cameras";
+import { CAMERA_LENS_M, cameraEyes } from "@sidereal/sim/station-cameras";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { arm, subscribeArena } from "./drone-smoke";
 import { placeKeystone, putAboard, stationPlayer } from "./station-smoke";
+import { talkSmoke } from "./talk-smoke";
+import { questSmoke } from "./quest-smoke";
 import { tables } from "../packages/net/src/generated";
 
 type Client = Parameters<typeof stationPlayer>[0];
@@ -147,6 +149,8 @@ async function cameraSmoke(
       .subscribe([
         tables.ownStationNotices,
         tables.visibleBrokenCameras,
+        tables.visibleWatchingCameras,
+        tables.ownCombatImpact,
         tables.ownReactions,
       ]);
     await wait(() => ready, "notices read");
@@ -157,6 +161,10 @@ async function cameraSmoke(
     const eye = cameraEyes(stationStructure("keystone", 1)!).get(
       "cam-arrivals-3",
     )!;
+    // First, because nobody talks to somebody whom the Watch is after.
+    const talk = await talkSmoke(p, wait, put, eye.deck);
+    const quest = await questSmoke(operator, p, wait, put);
+    await putAboard(operator, p, wait, stationId);
     // In front of the lens, so that its swing comes past.
     const spot = [
       eye.x + Math.sin(eye.yaw) * 6,
@@ -174,6 +182,13 @@ async function cameraSmoke(
       await p.c.reducers.setCombatAim({ active: true, angle: angle() });
       await sleep(150);
     }
+    // It left its swing and follows (#949).
+    const following = () =>
+      [...p.c.db.visibleWatchingCameras.iter()].find(
+        ({ cameraId }) => cameraId === eye.id,
+      );
+    await wait(() => !!following()?.seen, "the camera follows");
+    assert.equal(following()!.characterId, p.actor().id);
     const [seen] = notices();
     assert.equal(seen!.group, "security");
     assert.equal(seen!.reason, "armed");
@@ -190,8 +205,12 @@ async function cameraSmoke(
     await p.c.reducers.setCombatAim({ active: false, angle: 0 });
     await wait(() => line()?.tone === "calm", "the guard is content");
     assert.equal(line()!.untilMs, 0);
+    await wait(() => !following()?.seen, "the camera lost its reason");
+    // A level shot passes below it. One that goes up to the lens breaks it.
+    let shots = 0;
     while (!broken().length) {
-      assert(Date.now() < end + 20_000, "the camera breaks");
+      assert(Date.now() < end + 30_000, "the camera breaks");
+      const up = shots > 1;
       const weapon = [...p.c.db.ownCombat.iter()][0]!;
       await p.c.reducers
         .fireWeaponAt({
@@ -200,17 +219,26 @@ async function cameraSmoke(
           operationId: crypto.randomUUID(),
           aimAngle: angle(),
           aimDistance: 6,
-          aimHeight: 1.3,
+          aimHeight: up ? CAMERA_LENS_M : 1.3,
         })
-        .catch(() => {});
+        .then(
+          () => shots++,
+          () => {},
+        );
       await sleep(120);
+      if (!up) assert.deepEqual(broken(), []);
     }
     assert.deepEqual(broken(), [eye.id]);
+    const impact = [...p.c.db.ownCombatImpact.iter()][0];
+    assert.equal(impact?.kind, "camera");
+    assert.equal(impact?.targetState, "destroyed");
     await p.c.reducers.setCombatAim({ active: false, angle: 0 });
     return {
       noticedBy: seen!.watcherKind,
       asked: asked.text,
       broken: broken(),
+      talk,
+      quest,
     };
   } finally {
     p.c.disconnect();

@@ -50,6 +50,7 @@ import {
   compileConstruction,
 } from "@sidereal/sim/construction-transactions";
 import { compileDeckCollision } from "@sidereal/sim/construction-collision";
+import { isPrefabConstruction } from "@sidereal/sim/prefab-construction";
 import {
   loadEquipmentPrototypes,
   equipmentPlacement,
@@ -126,6 +127,34 @@ export async function loadConstructionInstance(
       sources: NATIVE_PRESSURE_ROOM_SOURCES,
     });
   }
+  const deck = document.layout.decks.find((d) => d.id === input.deckId)!;
+  const vertices = document.layout.tiles
+    .filter((t) => t.deckId === input.deckId)
+    .flatMap((t) => t.vertices);
+  const minX = Math.min(...vertices.map((p) => p[0])) / 32,
+    maxX = Math.max(...vertices.map((p) => p[0])) / 32;
+  const minY = Math.min(...vertices.map((p) => p[1])) / 32,
+    maxY = Math.max(...vertices.map((p) => p[1])) / 32;
+  const frame = {
+    cameraFrame: {
+      centerX: (minX + maxX) / 2,
+      centerY: (minY + maxY) / 2,
+      halfExtent: Math.max(maxX - minX, maxY - minY) / 2,
+    },
+    walkingElevation:
+      deck.elevation / 32 + PINNED_FLOOR_KIT.datums.floorTop / 32,
+  };
+  // loadPrefabShipPresentation draws these ships whole. A floor of the old kit
+  // would be downloaded and built first, and hidden for good straight after.
+  if (isPrefabConstruction(document))
+    return {
+      ...frame,
+      placements: [],
+      meshes: [],
+      setDoors() {},
+      setView() {},
+      dispose() {},
+    };
   const response = await fetch("/assets/assembly/floor-manifest.json");
   if (!response.ok) throw Error("Native floor catalog unavailable");
   const catalog = (await response.json()) as {
@@ -234,14 +263,6 @@ export async function loadConstructionInstance(
       release.push(() => lighting.dispose());
       return { node: mesh, meshes: [mesh], lighting };
     });
-    const deck = document.layout.decks.find((d) => d.id === input.deckId)!;
-    const vertices = document.layout.tiles
-      .filter((t) => t.deckId === input.deckId)
-      .flatMap((t) => t.vertices);
-    const minX = Math.min(...vertices.map((p) => p[0])) / 32,
-      maxX = Math.max(...vertices.map((p) => p[0])) / 32;
-    const minY = Math.min(...vertices.map((p) => p[1])) / 32,
-      maxY = Math.max(...vertices.map((p) => p[1])) / 32;
     const compiled = compileLayout(document.layout);
     const perimeter = compiled.walls.filter(
       (w) => w.deckId === input.deckId && w.source === "perimeter",
@@ -412,11 +433,7 @@ export async function loadConstructionInstance(
       line.isPickable = false;
     }
     return {
-      cameraFrame: {
-        centerX: (minX + maxX) / 2,
-        centerY: (minY + maxY) / 2,
-        halfExtent: Math.max(maxX - minX, maxY - minY) / 2,
-      },
+      ...frame,
       placements: [
         ...placements,
         ...slabPlacements,
@@ -440,8 +457,6 @@ export async function loadConstructionInstance(
         roofs?.setVisible(!interior);
       },
       dispose,
-      walkingElevation:
-        deck.elevation / 32 + PINNED_FLOOR_KIT.datums.floorTop / 32,
     };
   } catch (error) {
     dispose();

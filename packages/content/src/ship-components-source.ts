@@ -711,7 +711,7 @@ const resonanceSpec = (rev: number): KindSpec => {
   const RES_THRUST = smallDrive(rev, [13, 28, 58], [22, 28, 58], [26, 28, 58]);
   return {
     kind: "resonance-drive",
-    name: "Aurelian resonance drive",
+    name: "Hamal resonance drive",
     family: "propulsion",
     variant: "aurelian",
     faction: "aurelian",

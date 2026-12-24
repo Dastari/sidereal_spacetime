@@ -38,7 +38,12 @@ export function applyOverdrive(
   hooks: AfterburnerHooks,
 ): { control: SystemFlightControl; overdriven: Overdriven } {
   const row = hooks.read(control.bodyId);
-  const mains = new Set(control.actuators.filter(isMainDrive).map((a) => a.id));
+  // A main drive without power or switched off neither burns nor heats up.
+  const mains = new Set(
+    control.actuators
+      .filter((a) => a.availability > 0 && isMainDrive(a))
+      .map((a) => a.id),
+  );
   let mode: OverdriveMode = "";
   if (control.enabled) {
     if (

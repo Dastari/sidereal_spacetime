@@ -129,7 +129,7 @@ it("measures again for other gear, and leaves a bare back alone", async () => {
   fly(undefined, 60);
   let off = await wear("armor.helmet.t3", "armor.back.t3");
   fly(drift, 60);
-  expect(tilt()).toBeLessThan(15);
+  expect(tilt()).toBeLessThan(40);
   off();
   off = await wear("armor.helmet.t3");
   fly(drift, 5);

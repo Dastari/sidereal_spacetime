@@ -4,12 +4,14 @@ import {
   deriveInterior,
   placeMount,
   placeMountTile,
+  roomFinish,
   volumeGeometry,
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { CONSTRUCTION_GRAMMAR } from "@sidereal/content/construction-grammar";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
+import { shownMarkings } from "@sidereal/content/display-names";
 import { TEXELS, type Pt2 } from "./layers";
 import { blunt } from "./outline";
 import type { StructureInput, StructureMount } from "./build";
@@ -21,7 +23,8 @@ const WORKS = new Set([
   "hangar",
   "utility",
 ]);
-const FLOOR = 3;
+const FLOOR = 3,
+  PILOT_CHAIR = ".pilot-seat";
 
 /** Floor tiles on the 1 m grid. The authored Wayfarer stands half a tile beside it:
  * its tiles come from its rooms. */
@@ -45,6 +48,35 @@ function tilesOf(
   );
 }
 
+/** The hull of every ship hangs this far under its deck, texels (owner, 2026-12-24). */
+export const HULL_DEPTH = 22;
+/** A hull of three or four metres would be higher than wide with that. */
+const SMALL_BEAM = 4,
+  SMALL_DEPTH = 13;
+/** Ships whose cockpit is settled. */
+const COCKPITS: Record<string, StructureInput["cockpit"]> = {
+  "fed.m.wayfarer-plan": "canopy",
+  "fed.s.wren": "canopy",
+  "fed.s.wren-plan": "canopy",
+  "fed.s.shuttle-plan": "canopy",
+  "fed.m.heron-plan": "canopy",
+  "fed.l.albatross-plan": "canopy",
+  "rj.s.jackal-plan": "canopy",
+  "rj.m.marauder-plan": "canopy",
+  "rj.l.maw-plan": "canopy",
+  "au.s.lumen": "upright",
+  "au.s.lumen-plan": "upright",
+  "au.m.crescent-plan": "upright",
+  "au.l.cathedral-plan": "upright",
+  "fed.s.petrel-plan": "dome",
+  "fed.m.crest-plan": "canopy",
+  "fed.l.kestrel-plan": "canopy",
+  "fed.l.bastion-plan": "strip",
+  "ind.m.mule-plan": "canopy",
+  "cry.m.shard-plan": "canopy",
+  "cw.s.patrol-plan": "canopy",
+  "cw.m.cutter-plan": "strip",
+};
 /** `cut`: the height the walls are cut at while walking, texels; without it
  * the ship is seen from outside, with its roof. */
 export function structureOfShip(
@@ -57,11 +89,17 @@ export function structureOfShip(
     interior = deriveInterior(doc, deck, catalog),
     rooms = doc.rooms
       .filter((r) => r.deck === deck)
-      .map(({ id, type, rect }) => ({
-        id,
-        works: WORKS.has(type),
-        rect: [...rect] as [number, number, number, number],
-      })),
+      .map((room) => {
+        const { id, type, rect } = room,
+          { use = type, ...finish } = roomFinish(room);
+        return {
+          id,
+          use,
+          finish,
+          works: WORKS.has(type),
+          rect: [...rect] as [number, number, number, number],
+        };
+      }),
     roomAt = (x: number, y: number) =>
       rooms.find(({ rect: [a, b, c, d] }) => x > a && x < c && y > b && y < d)
         ?.id ?? null,
@@ -118,6 +156,12 @@ export function structureOfShip(
         door: true,
       });
   const main = interior.volume,
+    ys = geoms
+      .find(({ volume }) => volume.id === main)!
+      .outline!.outer.map((p) => p[1]),
+    small = Math.max(...ys) - Math.min(...ys) <= SMALL_BEAM,
+    // The boards are made for the name that players read, not for the one in the plan.
+    letters = shownMarkings(doc).name.length,
     // A wall or door of the authored Wayfarer can stand outside of every room.
     inside = ({ rooms }: { rooms: [string | null, string | null] }) =>
       rooms.some((room) => room !== null);
@@ -125,6 +169,15 @@ export function structureOfShip(
     id: doc.id,
     deck,
     front: true,
+    belly: small ? SMALL_DEPTH : HULL_DEPTH,
+    ...(small && { small }),
+    ...(letters && { name: letters }),
+    ...(COCKPITS[doc.id] && { cockpit: COCKPITS[doc.id] }),
+    ...(doc.fixtures?.some(({ design }) => design.endsWith(PILOT_CHAIR)) && {
+      seated: true,
+    }),
+    ...(doc.theme === "aurelian" && { crystals: true }),
+    ...(doc.theme === "riftjack" && { patched: true }),
     floor: FLOOR,
     wall: cut ?? CONSTRUCTION_GRAMMAR.deck.wallTopTexels,
     ...(cut !== undefined && { cut }),

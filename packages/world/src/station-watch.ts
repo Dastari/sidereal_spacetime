@@ -6,9 +6,6 @@
  */
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
-import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
-import { shopLayout } from "@sidereal/content/station-shop-layout";
-import { STATION_SHOPS } from "@sidereal/content/station-shops";
 import {
   WATCH_BEATS,
   WEAPON_ROOMS,
@@ -32,10 +29,10 @@ import {
   type WatchCase,
   type WatchStage,
 } from "@sidereal/sim/station-watch";
+import { npcPlaces } from "@sidereal/sim/npc-places";
 import { bearing } from "@sidereal/sim/station-arena";
 import {
   stationToWing,
-  wingToStation,
   type CompiledStation,
 } from "@sidereal/sim/station-structure";
 import {
@@ -43,6 +40,7 @@ import {
   knowsWhere,
   MEMORY,
   noticeLevel,
+  noticeStage,
   type Watcher,
 } from "@sidereal/sim/watch-sight";
 import { isDead } from "./combat-damage";
@@ -61,6 +59,7 @@ import {
   deckBeam,
   droneWatcher,
   eyeLine,
+  followWithCameras,
   groupLooks,
   hitCamera,
   isDark,
@@ -190,41 +189,19 @@ const keepers = new WeakMap<
 function keepersOf(station: CompiledStation) {
   let list = keepers.get(station);
   if (!list) {
-    const { plan } = station;
-    list = STATION_SHOPS.filter(({ planId }) => planId === plan.id).flatMap(
-      (shop) => {
-        const layout = shopLayout(
-            {
-              plan,
-              furnish: plan.id === "keystone" ? KEYSTONE_FURNISH : undefined,
-            },
-            shop,
-          ),
-          one = layout?.pieces.find(({ kind }) => kind === "keeper"),
-          wing = plan.wings.find(({ id }) => id === layout?.wing);
-        if (!layout || !one || !wing) return [];
-        const turn = (one.rotationDeg * Math.PI) / 180,
-          ahead = (m: number) =>
-            wingToStation(wing, [
-              one.at[0] + Math.sin(turn) * m,
-              one.at[1] - Math.cos(turn) * m,
-            ]),
-          // They look over their counter. The eye is in front of their own body,
-          // which is solid.
-          [x, y] = ahead(0.5),
-          [fx, fy] = ahead(1);
-        return [
-          {
-            id: one.id,
-            kind: "keeper" as const,
-            deck: layout.deck,
-            x,
-            y,
-            yaw: bearing(fx - x, fy - y),
-          },
-        ];
-      },
-    );
+    list = [...npcPlaces(station).values()].map((npc) => {
+      const [fx, fy] = npc.faces;
+      return {
+        id: npc.pieceId,
+        kind: "keeper",
+        deck: npc.deck,
+        // They look over their counter. The eye is in front of their own body,
+        // which is solid.
+        x: (npc.x + fx) / 2,
+        y: (npc.y + fy) / 2,
+        yaw: bearing(fx - npc.x, fy - npc.y),
+      };
+    });
     keepers.set(station, list);
   }
   return list;
@@ -290,21 +267,20 @@ function noticedHarm(
     ? stationPlaceOf(ctx, attackerId)
     : undefined;
 }
-/** A shot that ended in a wall: perhaps it broke a camera. */
+/** A shot met a camera. Returns what is left of it. */
 export function shotAtCamera(
   ctx: Context,
-  actor: { id: string; localX: number; localY: number },
-  angle: number,
-  distanceM: number,
+  characterId: string,
+  cameraId: string,
   damage: number,
   quiet: boolean,
 ) {
-  if (!ctx.db.watchPerson || !ctx.db.stationCameraFault) return false;
+  if (!ctx.db.watchPerson) return undefined;
   // Asked first: the camera itself may have seen it.
-  const seen = () => noticedHarm(ctx, actor.id, undefined, quiet);
-  const hit = hitCamera(ctx, actor, angle, distanceM, damage, seen);
-  if (hit?.seen) charge(ctx, actor.id, hit.stationId, "drone");
-  return !!hit;
+  const seen = () => noticedHarm(ctx, characterId, undefined, quiet);
+  const hit = hitCamera(ctx, characterId, cameraId, damage, seen);
+  if (hit?.seen) charge(ctx, characterId, hit.stationId, "drone");
+  return hit;
 }
 function charge(
   ctx: Context,
@@ -445,7 +421,8 @@ function securityLooks(
   const group = securityOf(stationId);
   if (
     !people.length &&
-    ![...ctx.db.stationNotice.by_group.filter(group.id)].length
+    ![...ctx.db.stationNotice.by_group.filter(group.id)].length &&
+    ![...(ctx.db.stationCameraWatch?.by_station.filter(stationId) ?? [])].length
   )
     return;
   const decks = new Map(
@@ -479,6 +456,31 @@ function securityLooks(
       const body = ctx.db.character.id.find(id);
       return !body?.connected || isDead(ctx, id);
     },
+  );
+  const stages = new Map(
+    [...ctx.db.stationNotice.by_group.filter(group.id)].map((n) => [
+      n.characterId,
+      noticeStage(n, group.memory, now),
+    ]),
+  );
+  followWithCameras(
+    ctx,
+    stationId,
+    station,
+    people.map(({ body, deck, reason, seen }) => {
+      const stage = stages.get(body.id);
+      return {
+        characterId: body.id,
+        deck,
+        body: seen,
+        // Whoever only sneaks can still slip away until security is sure.
+        caught:
+          stage === "alerted" ||
+          (stage === "suspicious" && reason !== "sneaking"),
+      };
+    }),
+    (deck) => decks.get(deck),
+    now,
   );
 }
 function stepFloor(

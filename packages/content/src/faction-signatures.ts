@@ -34,8 +34,8 @@ const RECOLOURED = {
     },
   },
   industrial: {
-    family: "Frontier Industrial",
-    label: "Frontier hopper pack",
+    family: "Windarra Industrial",
+    label: "Windarra hopper pack",
     model: "armor.back.foundry.rare",
     palette: {
       suit_primary: "#dba526",
@@ -47,8 +47,8 @@ const RECOLOURED = {
     },
   },
   aegis: {
-    family: "Aegis Naval",
-    label: "Aegis crested helm",
+    family: "Kossol Naval",
+    label: "Kossol crested helm",
     model: "armor.helmet.keel.rare",
     palette: {
       suit_primary: "#3f66a8",
@@ -60,14 +60,14 @@ const RECOLOURED = {
     },
   },
   corsair: {
-    family: "Corsair Salvage",
-    label: "Corsair blade pads",
+    family: "Scroby Salvage",
+    label: "Scroby blade pads",
     model: "armor.shoulders.cutlass.rare",
     palette: { suit_primary: "#f49c46", accent: "#8d5340" },
   },
   verdant: {
-    family: "Verdant Logistics",
-    label: "Verdant seed-pod pack",
+    family: "Dufflin Logistics",
+    label: "Dufflin seed-pod pack",
     model: "armor.back.canopy.rare",
     palette: {
       suit_primary: "#8cc07a",
@@ -77,8 +77,8 @@ const RECOLOURED = {
     },
   },
   umbra: {
-    family: "Umbra Syndicate",
-    label: "Umbra crescent pads",
+    family: "Almonde Syndicate",
+    label: "Almonde crescent pads",
     model: "armor.shoulders.eclipse.rare",
     palette: {
       suit_primary: "#8a62c0",
@@ -88,8 +88,8 @@ const RECOLOURED = {
     },
   },
   aurelian: {
-    family: "Aurelian Synod",
-    label: "Aurelian sunburst helm",
+    family: "Hamal Synod",
+    label: "Hamal sunburst helm",
     model: "armor.helmet.sunspire.rare",
     palette: {
       suit_primary: "#c7bdd6",
@@ -100,7 +100,7 @@ const RECOLOURED = {
     },
   },
   crystalline: {
-    family: "Vitreous Choir",
+    family: "Vitreous Nonet",
     label: "Vitreous crystal pack",
     model: "armor.back.lattice.rare",
     palette: {

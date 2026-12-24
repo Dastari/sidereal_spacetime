@@ -19,6 +19,7 @@
     "./training-retry": "./src/training-retry.ts",
     "./service-window": "./src/service-window.ts",
     "./shop-parts": "./src/shop-parts.ts",
+    "./shop-trade": "./src/shop-trade.ts",
     "./shop-window": "./src/shop-window.ts",
     "./shop-kiosk": "./src/shop-kiosk.ts",
     "./shop-freight": "./src/shop-freight.ts",
@@ -34,9 +35,11 @@
     "./station-map": "./src/station-map.ts",
     "./inventory": "./src/inventory.ts",
     "./machines": "./src/machines/index.ts",
+    "./talk": "./src/talk/index.ts",
     "./build-line": "./src/build-line.ts",
     "./drone-console": "./src/drone-console.ts",
-    "./station-lift": "./src/station-lift.ts"
+    "./station-lift": "./src/station-lift.ts",
+    "./developer": "./src/developer/index.ts"
   },
   "dependencies": {
     "@babylonjs/core": "9.40.0",

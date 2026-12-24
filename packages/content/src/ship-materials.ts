@@ -1,0 +1,218 @@
+/** What every piece of a ship is made of (#940, owner decisions of 2026-12-24): each piece costs
+ * material, the builder gives all of it back, and a price in credits follows from the material.
+ * One unit is one kilogram, as everywhere in the factory. The table is on the wiki page
+ * "Art/Art Bible/Production Costs".
+ *
+ * - What is built in place (hull, walls, doors, glass, furniture) costs by its size, on the scale
+ *   of `build-prices.ts`.
+ * - A part (engine, gun, reactor) costs its weight. Its kind says which materials.
+ *
+ * Looks and factions never change a cost. */
+import { buildPrice } from "./build-prices";
+import type { Bill } from "./industry-core";
+import { mountTileSpec } from "./ship-mount-tiles";
+import {
+  deriveInterior,
+  volumeGeometry,
+  type PrefabComponentCatalog,
+  type ShipPrefabDocumentV1,
+} from "./ship-prefab";
+
+/** The few materials that ships are built from, with the credits for one unit: what a shop asks,
+ * at least 1.25 times the ore and energy in it (`goods-prices.ts`). */
+export const SHIP_MATERIAL_PRICE = {
+  "iron-ingot": 4,
+  "copper-cathode": 4,
+  "nickel-ingot": 4,
+  "polymer-resin": 7,
+  glass: 8,
+} as const;
+export type ShipMaterial = keyof typeof SHIP_MATERIAL_PRICE;
+type Mix = Partial<Record<ShipMaterial, number>>;
+
+const METAL: Mix = { "iron-ingot": 1 };
+/** Tenths of the weight, by what the part does. */
+const MIX = {
+  drive: { "iron-ingot": 5, "nickel-ingot": 3, "copper-cathode": 2 },
+  power: { "iron-ingot": 4, "copper-cathode": 5, "nickel-ingot": 1 },
+  cooling: { "copper-cathode": 5, "nickel-ingot": 3, "iron-ingot": 2 },
+  tank: { "iron-ingot": 6, "nickel-ingot": 2, "polymer-resin": 2 },
+  gun: { "iron-ingot": 7, "nickel-ingot": 2, "copper-cathode": 1 },
+  lens: { "iron-ingot": 4, "copper-cathode": 3, glass: 3 },
+  hatch: { "iron-ingot": 8, "copper-cathode": 1, "polymer-resin": 1 },
+  plate: { "iron-ingot": 6, "nickel-ingot": 4 },
+  soft: { "iron-ingot": 5, "polymer-resin": 5 },
+} as const satisfies Record<string, Mix>;
+const KINDS: Record<keyof typeof MIX, string> = {
+  drive: "ion-drive thrust-block resonance-drive rcs vtol-thruster warp-drive",
+  power:
+    "reactor battery capacitor aux-generator shield-generator shield-emitter gravity-unit tractor-projector",
+  cooling: "radiator coolant-pump heat-sink",
+  tank: "fuel-tank oxygen-tank life-support air-filter hydroponics",
+  gun: "autocannon flak-cannon side-cannon point-defense railgun plasma-turret missile-pod torpedo-launcher magazine salvage-arm docking-clamp drone-bay",
+  lens: "laser-cannon mining-laser solar-array sensor-dish radar-array scanner-mast relay-beacon computer-core console",
+  hatch: "airlock hatch cargo-door docking-port",
+  plate: "armor-plate",
+  soft: "crew-bunk",
+};
+const mixOf = new Map(
+  (Object.keys(KINDS) as (keyof typeof MIX)[]).flatMap((mix) =>
+    KINDS[mix].split(" ").map((kind) => [kind, MIX[mix] as Mix] as const),
+  ),
+);
+
+/** Whole units that add up to `units`; what is left over goes to the first material. */
+function split(units: number, mix: Mix): Bill {
+  const shares = Object.entries(mix);
+  const whole = shares.reduce((sum, [, share]) => sum + share, 0);
+  const bill: Bill = {};
+  let left = units;
+  for (const [id, share] of shares.slice(1)) {
+    const n = Math.floor((units * share) / whole);
+    if (n) bill[id] = n;
+    left -= n;
+  }
+  return { [shares[0][0]]: left, ...bill };
+}
+
+/** A part from the catalogue, `reactor.md`: its weight, in the materials of its kind. */
+export function partMaterials(componentId: string, massKg: number): Bill {
+  const mix = mixOf.get(componentId.split(".")[0]);
+  if (!mix) throw Error(`No material for ${componentId}`);
+  return split(Math.max(1, Math.round(massKg)), mix);
+}
+
+const WALL_M = 0.25,
+  WALL_HEIGHT_M = 2.31,
+  SLAB_M = 0.19,
+  /** The outer wall with the armour on it is a whole tile thick. */
+  HULL_M = 1,
+  /** Square metres of outer skin that one unit of paint covers. */
+  PAINT_M2 = 8;
+const structure = (volumeM3: number) =>
+  buildPrice("structure", volumeM3)["iron-ingot"];
+
+/** What is built in place. Lengths and areas in metres; one tile is 1. */
+export const STRUCTURE_MATERIALS = {
+  hullEdge: (lengthM: number, heightM: number): Bill => ({
+    "iron-ingot": structure(lengthM * heightM * HULL_M),
+  }),
+  roof: (areaM2: number): Bill => ({
+    "iron-ingot": structure(areaM2 * SLAB_M),
+  }),
+  floor: (areaM2: number): Bill => ({
+    "iron-ingot": structure(areaM2 * SLAB_M),
+  }),
+  wall: (lengthM: number): Bill => ({
+    "iron-ingot": structure(lengthM * WALL_HEIGHT_M * WALL_M),
+  }),
+  /** As a wall, half of it glass. */
+  window: (lengthM: number): Bill =>
+    split(structure(lengthM * WALL_HEIGHT_M * WALL_M), {
+      glass: 1,
+      "iron-ingot": 1,
+    }),
+  /** As a wall, with copper for the drive. */
+  door: (lengthM: number): Bill => ({
+    "iron-ingot": structure(lengthM * WALL_HEIGHT_M * WALL_M),
+    "copper-cathode": 1,
+  }),
+  /** Glass in the roof or in front of the bridge, on top of the hull around it. */
+  glass: (areaM2: number): Bill => ({
+    glass: structure(areaM2 * SLAB_M),
+  }),
+  furniture: (volumeM3: number): Bill => buildPrice("machine", volumeM3),
+  mount: (kind: "fixed" | "turret", massKg: number): Bill =>
+    split(massKg, kind === "turret" ? MIX.gun : METAL),
+  paint: (areaM2: number): Bill => ({
+    "polymer-resin": Math.ceil(areaM2 / PAINT_M2),
+  }),
+} as const;
+
+export function addBill(to: Bill, add: Readonly<Bill>, times = 1): Bill {
+  for (const [id, n] of Object.entries(add)) {
+    const sum = (to[id] ?? 0) + n * times;
+    if (sum) to[id] = sum;
+    else delete to[id];
+  }
+  return to;
+}
+
+/** All material in a ship. What a change costs is the bill after it minus the bill before, so what
+ * is taken away comes back whole, and going round in circles never earns anything. */
+export function shipMaterials(
+  ship: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+) {
+  const built: Bill = {},
+    parts: Bill = {};
+  let skinM2 = 0;
+  const rate = STRUCTURE_MATERIALS;
+  const length = (e: { a: readonly number[]; b: readonly number[] }) =>
+    Math.hypot(e.a[0] - e.b[0], e.a[1] - e.b[1]);
+  for (const { outline, area, z } of ship.volumes.map(volumeGeometry)) {
+    if (!outline) continue;
+    const heightM = (z[1] - z[0]) / 16;
+    const around = [outline.outer, ...outline.holes].reduce(
+      (sum, loop) =>
+        sum +
+        loop.reduce(
+          (m, a, i) => m + length({ a, b: loop[(i + 1) % loop.length] }),
+          0,
+        ),
+      0,
+    );
+    addBill(built, rate.hullEdge(around, heightM));
+    addBill(built, rate.roof(area));
+    skinM2 += area + around * heightM;
+  }
+  for (const { index } of ship.decks) {
+    const inside = deriveInterior(ship, index, catalog);
+    const floor = inside.floors.reduce(
+      (sum, { extentM }) => sum + (extentM ? extentM[0] * extentM[1] : 1),
+      0,
+    );
+    if (floor) addBill(built, rate.floor(floor));
+    for (const e of inside.partitions)
+      addBill(
+        built,
+        e.type === "window" || e.type === "wall.glazed"
+          ? rate.window(length(e))
+          : rate.wall(length(e)),
+      );
+    for (const d of inside.doors)
+      if (!d.exterior) addBill(built, rate.door(length(d)));
+    for (const s of inside.sockets)
+      // Crates are goods, not a part of the ship.
+      if (!s.designId.startsWith("cargo."))
+        addBill(
+          built,
+          rate.furniture((s.size[0] * s.size[1] * s.heightTexels) / 16),
+        );
+  }
+  for (const e of ship.edges)
+    if (e.type.startsWith("canopy"))
+      addBill(built, rate.glass(length(e) * WALL_HEIGHT_M));
+  for (const s of ship.skylights)
+    addBill(built, rate.glass(s.size[0] * s.size[1]));
+  for (const t of ship.mountTiles ?? [])
+    addBill(
+      built,
+      rate.mount(t.kind, mountTileSpec(t.kind, t.size)?.massKg ?? 0),
+    );
+  for (const m of ship.mounts) {
+    const part = catalog.get(m.component);
+    if (!part) throw Error(`Unknown part ${m.component}`);
+    addBill(parts, partMaterials(part.id, part.massKg));
+  }
+  addBill(built, rate.paint(skinM2));
+  return { built, parts };
+}
+
+/** Credits for the material alone. */
+export const materialCredits = (bill: Readonly<Bill>) =>
+  Object.entries(bill).reduce((sum, [id, n]) => {
+    const price = SHIP_MATERIAL_PRICE[id as ShipMaterial];
+    if (price === undefined) throw Error(`${id} is no ship material`);
+    return sum + price * n;
+  }, 0);

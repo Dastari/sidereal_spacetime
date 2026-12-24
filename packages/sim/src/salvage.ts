@@ -23,6 +23,10 @@ export const SALVAGE_LIMITS = {
   maxReachEvaM: 6,
   /** Hard cap on distinct item instances inside one salvage container. */
   maxItemsPerSalvage: 64,
+  /** Room inside: columns and rows, and kilograms. */
+  gridWidth: 8,
+  gridHeight: 8,
+  maxMassKg: 2000,
   /** Maximum rolls allowed per loot table evaluation (matches LOOT_TABLE_KIND). */
   maxLootRolls: 16,
   /** Maximum entries allowed in a loot table (matches LOOT_TABLE_KIND). */

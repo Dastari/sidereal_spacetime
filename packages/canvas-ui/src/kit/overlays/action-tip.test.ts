@@ -121,8 +121,10 @@ test("with a weapon raised the clicks go through it", () => {
   expect(f.ui.hits.filter((h) => h.id.startsWith("tip-"))).toEqual([]);
   expect(f.ui.hasOverlay()).toBe(false);
 });
-test("an object that offers nothing has no tooltip", () => {
+test("an object that offers nothing has no tooltip, or only its name", () => {
   expect(tip({ rows: [] }).covered()).toBeUndefined();
+  const { covered } = tip({ rows: [], named: true });
+  expect(covered()!.h).toBeLessThan(tip().covered()!.h);
 });
 test("without its object in the picture it stands where it is told to", () => {
   const dock = { x: 700, y: 580, w: 220, h: 40 };
@@ -133,4 +135,20 @@ test("without its object in the picture it stands where it is told to", () => {
   }
   // Beside its object it does not need the other place.
   expect(tip({ dock, brief: true }).covered()!.x).toBeLessThan(600);
+});
+test("who one deals with stands under the name, only when asked", () => {
+  const note = "Cook, Food terrace",
+    said = (props: Partial<ActionTipProps>) => {
+      const f = tip({ name: "Delfina Nyman", ...props });
+      return {
+        h: f.covered()!.h,
+        words: f.text.mock.calls.map(([words]) => words),
+      };
+    };
+  const asked = said({ note });
+  expect(asked.words).toContain(note);
+  expect(asked.h).toBeGreaterThan(said({}).h);
+  const close = said({ note, brief: true });
+  expect(close.words).not.toContain(note);
+  expect(close.h).toBe(said({ brief: true }).h);
 });

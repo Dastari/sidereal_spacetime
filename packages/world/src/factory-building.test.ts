@@ -3,9 +3,11 @@ import { beforeEach, expect, test, vi } from "vitest";
 import type { Bill } from "@sidereal/content/industry-core";
 import { prefabById } from "@sidereal/content/prefabs";
 import { buildRooms, type BuildEdit } from "@sidereal/sim/factory-build";
+import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
 import { shipToPlanMetres } from "@sidereal/sim/prefab-deck-objects";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import * as worldModule from "./index";
+import { resolveShotImpact } from "./combat-impact";
 import { LINE_ABOARD } from "./factory-floor-space";
 import { access, transaction } from "./inventory";
 import {
@@ -360,6 +362,27 @@ test("a crate with goods in it stays, and an old picture of the line is refused"
   expect(carried(owner)).toEqual({ "iron-ingot": 2 });
 });
 
+test("a belt becomes a splitter: only the difference is paid, and all comes back", () => {
+  strip(owner);
+  give(owner, { "iron-ingot": 12 });
+  build([{ do: "belt", from: [1, 2], to: [1, 6] }]);
+  expect(carried(owner)).toEqual({ "iron-ingot": 7 });
+  // A splitter for a belt, and two belts to its side.
+  build([{ do: "belt", from: [1, 4], to: [3, 4] }]);
+  expect(carried(owner)).toEqual({ "iron-ingot": 2 });
+  expect(layout().pieces.map((p: { kind: string }) => p.kind)).toContain(
+    "splitter",
+  );
+  const all: BuildEdit[] = [
+    ...[2, 3, 4, 5, 6].map((y) => ({ do: "take" as const, x: 1, y, level: 0 })),
+    { do: "take", x: 2, y: 4 },
+    { do: "take", x: 3, y: 4 },
+  ];
+  build(all);
+  expect(carried(owner)).toEqual({ "iron-ingot": 12 });
+  expect(lineRow()).toBeUndefined();
+});
+
 test("crates in the room pay for what the pack does not hold", () => {
   strip(owner);
   const [door] = buildRooms(
@@ -454,6 +477,47 @@ test("what the pack cannot hold when a piece goes away lies in a crate of the ro
     ),
   );
   expect(lineRow()).toBeUndefined();
+});
+
+test("a shot aboard ends at a machine and at a crate, and goes on when they are gone", () => {
+  const shot = (at: number[], height: number) => {
+    const { shipId, id, localX, localY } = db().character.id.find(owner.id)!;
+    const dx = at[0]! - localX,
+      dy = at[1]! - localY,
+      d = Math.hypot(dx, dy);
+    return world.harness.withReducerTx(world.operatorAuth, (ctx) =>
+      resolveShotImpact(
+        ctx as any,
+        { id, shipId, localX, localY },
+        Math.atan2(dx, dy),
+        d,
+        (height - 1.3) / d,
+      ),
+    );
+  };
+  strip(owner);
+  give(owner, { "iron-ingot": 16, "copper-cathode": 4 });
+  build([SMELTER]);
+  const line = lineRow()!,
+    smelter = [line.x + SMELTER.x, line.y + SMELTER.y];
+  put(owner, smelter[0]!, smelter[1]! - 2.5);
+  expect(shot(smelter, 1.3)).toMatchObject({
+    kind: "object",
+    targetId: expect.stringMatching(/^factory:/),
+  });
+  build([{ do: "take", x: 1, y: 5 }]);
+  expect(shot(smelter, 1.3).kind).toBe("none");
+
+  // A crate of 1 m: over it at chest height, and into it from above.
+  const id = deckCrate([9, 1]),
+    crate = db().shipCargoContainer.id.find(id)!,
+    at = prefabToShipMetres(prefabById("fed.l.bastion")!)([
+      crate.x + 0.5,
+      crate.y + 0.5,
+    ]);
+  put(owner, at[0], at[1] - 1.5);
+  expect(shot(at, 1.3).kind).toBe("none");
+  expect(shot(at, 0.7)).toMatchObject({ targetId: "ship-cargo:" + id });
 });
 
 test("only in the room, on free floor, and never by a stranger", () => {

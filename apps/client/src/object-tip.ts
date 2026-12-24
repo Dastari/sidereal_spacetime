@@ -33,7 +33,9 @@ export type TipCommand =
   | { kind: "door"; id: string }
   | { kind: "lift"; id: string; deck: number }
   | { kind: "airlock"; stationId: string }
-  | { kind: "shuttle" };
+  | { kind: "shuttle" }
+  /** Pull a pile in space, or let go of it. */
+  | { kind: "beam"; pile: string };
 export interface TipOffer extends OfferedAction {
   run: TipCommand;
 }
@@ -50,6 +52,8 @@ export interface TipObject {
   /** As the picture knows it, so that a click and the pointer find it. */
   id: string;
   name: string;
+  /** Under the name: who that is, "Cook, Food terrace". */
+  note?: string;
   /** Used where the picture has no such object, or to mean a part of it. */
   box: TipBox;
   /** The box is a part of the object, for example one of four lockers. */
@@ -170,6 +174,21 @@ export function readObjectTip(input: TipInput): ObjectTip | undefined {
       }),
     ),
   };
+}
+
+/** Whether the tooltip would show something this object offers, with the pointer
+ * on it. What offers nothing, or is too far away for a tooltip, is not outlined. */
+export function pointerOffers(
+  here: Pick<TipInput, "near" | "object" | "actor" | "at">,
+  id: string,
+  selected?: string,
+): boolean {
+  const tip = readObjectTip({ ...here, facing: 0, pointer: id, selected });
+  return (
+    tip?.by === "pointer" &&
+    tip.object.id === id &&
+    tip.rows.some((row) => tip.object.offers.some((o) => o.id === row.id))
+  );
 }
 
 /** The own seat or the helm, for whoever sits there. */

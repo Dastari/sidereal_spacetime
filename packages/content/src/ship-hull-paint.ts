@@ -8,6 +8,7 @@
  */
 import type { ShipKitSlot } from "./ship-kit";
 import type { ShipTheme } from "./ship-themes";
+import { cabinPaint } from "./cabin-paint";
 import { gunPaint } from "./ship-gun-paint";
 
 type RGB = [number, number, number];
@@ -58,6 +59,8 @@ export function hullPaint(
   // Every faction paints its guns, so that they stand out from the hull.
   const gun = gunPaint(theme, surface);
   if (gun) return [...gun];
+  const cabin = cabinPaint(theme, surface);
+  if (cabin) return cabin;
   if (theme.modelPaint) return;
   const rule = PAINT.get(surface);
   if (!rule) return;

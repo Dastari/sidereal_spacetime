@@ -1,10 +1,10 @@
 /**
- * Looking at things on a station (#727): the outline of what the cursor is on
- * and of what is selected, and the picture for the details window. Furniture,
- * drones, machines and people share one pick, behind the same walls. Nothing is
- * drawn for it while nothing is outlined.
+ * Looking at things on a station (#727): the outline of what is selected, and the
+ * picture for the details window. Furniture, drones, cameras, machines and people share
+ * one pick, and only what the picture shows at that point is found (#916). The
+ * cursor itself outlines only what has an action in its tooltip. Nothing is drawn
+ * for it while nothing is outlined.
  */
-import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -13,23 +13,25 @@ import type { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 import { Ray } from "@babylonjs/core/Culling/ray";
+import { POINTER_M } from "@sidereal/sim/object-actions";
 import {
   readStationThingId,
   stationThingId,
 } from "@sidereal/content/station-things";
-import { createIndexedPicker } from "../combat-pick";
 import { createComponentPreview } from "../component-preview";
-import { createObjectOutline } from "../object-outline";
+import { createSight } from "../in-sight";
+import { createSeenOutline } from "../seen-outline";
 import {
   followingProxy,
   hiddenProxy,
   proxyPortrait,
 } from "../prefab-ship-interaction";
+import type { CameraPart } from "../station-cameras/models";
 import type { DronePart } from "../station-drones/view";
 import { still } from "../station-shops/bake";
 import type { StationRayPoint } from "./cursor";
 import type { ObjectBounds } from "../object-on-screen";
-import type { StationThingShape } from "./things";
+import { outlinedIndices, type StationThingShape } from "./things";
 import type { StationVessel } from "./vessel";
 
 type Portrait = Pick<ReturnType<typeof createComponentPreview>, "read">;
@@ -53,6 +55,12 @@ interface Sources {
   machines(): { id: string; meshes: readonly Mesh[] }[];
   /** A window is under the cursor, or the weapon is up. */
   blocked(): boolean;
+  /** The weapon is up and no window is in the way: the cursor aims. */
+  aiming?(): boolean;
+  /** The tooltip would show an action of this thing if the cursor were on it. */
+  offers(id: string): boolean;
+  /** What was selected is out of sight. */
+  onLost(): void;
   /** Another outline is drawn, or none. */
   onChange(): void;
 }
@@ -60,6 +68,15 @@ interface Sources {
 const BODY = { radiusM: 0.32, heightM: 1.8 };
 /** The world moves under a cursor at rest, so it is asked again this often. */
 const AGAIN_MS = 150;
+/** Between two lockers there is a gap: the hover stays this long after a thing. */
+const HOLD_MS = 140;
+/** Something selected may be hidden this long, while somebody passes by. */
+const LOST_MS = 700;
+/** Only what is this near the player has something to offer to the cursor. */
+const HOVER_M = POINTER_M + 0.6;
+/** People, drones and cameras are met by a plain shape: what is drawn may lie
+ * this much before the middle of it. The arm of a camera reaches over its head. */
+const BODY_SLACK_M = { person: 0.4, drone: 0.9, camera: 0.7 };
 /** Spent in a frame on the first look at what stands in new rooms. */
 const FIRST_LOOK_MS = 3;
 
@@ -160,17 +177,25 @@ export function createStationInspector(
   shipRoot: TransformNode,
   sources: Sources,
 ) {
-  const outline = createObjectOutline(scene),
-    nearest = createIndexedPicker(scene),
+  const outline = createSeenOutline(scene),
+    sight = createSight(scene),
     ray = Ray.Zero(),
     identity = Matrix.Identity();
   let hovered: Outlined | undefined,
     selected: Outlined | undefined,
     hoverId: string | undefined,
     selectedId: string | undefined,
+    /** The camera under the cursor. It has no action, so it is outlined only
+     * while the player aims (#949). */
+    camera: { id: string; broken: boolean } | undefined,
+    aimedId: string | undefined,
     pointer: { x: number; y: number } | undefined,
     moved = false,
-    asked = -Infinity;
+    asked = -Infinity,
+    /** When the cursor was last on what is hovered, and when the selected thing
+     * was last to be seen. */
+    met = 0,
+    seenAt: number | undefined;
 
   function bodyAt(
     [x, y, z]: StationRayPoint,
@@ -187,10 +212,10 @@ export function createStationInspector(
       ? way
       : undefined;
   }
-  function pickAt(clientX: number, clientY: number): string | undefined {
-    const vessel = sources.vessel(),
-      camera = scene.activeCamera;
-    if (!vessel || !camera) return undefined;
+  /** The line under a point of the page. */
+  function rayAt(clientX: number, clientY: number) {
+    const camera = scene.activeCamera;
+    if (!camera) return undefined;
     const rect = canvas.getBoundingClientRect(),
       engine = scene.getEngine(),
       scaling = engine.getHardwareScalingLevel();
@@ -206,51 +231,108 @@ export function createStationInspector(
       camera,
     );
     ray.direction.normalize();
+    return ray;
+  }
+  /** A camera on the wall that the picture shows at a point. */
+  function cameraAt(clientX: number, clientY: number) {
+    const cameras = sources.vessel()?.cameras,
+      line = cameras && rayAt(clientX, clientY),
+      hit = line && cameras.cursor(line.origin, line.direction);
+    return hit &&
+      hit.at < sight(line!.origin, line!.direction).at + BODY_SLACK_M.camera
+      ? hit
+      : undefined;
+  }
+  /** What the picture shows at a point. `hovering`: only what has an action in
+   * its tooltip, and the rest is not even looked at. */
+  function pickAt(
+    clientX: number,
+    clientY: number,
+    hovering = false,
+  ): string | undefined {
+    const vessel = sources.vessel();
+    if (!vessel || !rayAt(clientX, clientY)) return undefined;
     const { origin, direction } = ray,
-      seen = vessel.thingAt(shipRoot, sources.deckId(), origin, direction);
-    if (!seen) return undefined;
-    let id = seen.hit?.thing.id,
-      best = Math.min(seen.hit?.at ?? Infinity, seen.limit);
-    const offer = (candidate: string, at: number | undefined) => {
-      if (at !== undefined && at < best) [id, best] = [candidate, at];
+      look = vessel.thingAt(shipRoot, sources.deckId(), origin, direction);
+    if (!look) return undefined;
+    const { station } = vessel,
+      { decks } = station.station,
+      // Rooms in view of the decks below too: one looks down into them.
+      staff = vessel.staff.flatMap((person) => {
+        const id = stationThingId("staff", person.id);
+        // Nobody is met before their body is there.
+        const floor = decks.get(person.deck);
+        if (!floor || !station.rooms.visible.has(person.room) || !sourceOf(id))
+          return [];
+        const z = floor.elevationM - look.elevationM,
+          at = bodyAt(look.from, look.along, { ...person, z });
+        return at === undefined ? [] : [{ id, at }];
+      }),
+      machines = sources.machines(),
+      machineUnder = () =>
+        machines.flatMap(({ id, meshes }) =>
+          meshes.some(
+            (mesh) =>
+              mesh.isEnabled() &&
+              ray.intersectsSphere(mesh.getBoundingInfo().boundingSphere),
+          )
+            ? [stationThingId("machine", id)]
+            : [],
+        );
+    if (
+      hovering &&
+      !staff.some(({ id }) => sources.offers(id)) &&
+      !look.passes(HOVER_M, sources.offers) &&
+      !machineUnder().some(sources.offers)
+    )
+      return undefined;
+    const surface = sight(origin, direction),
+      hit = look.pick(surface.at);
+    let id = hit?.thing.id,
+      best = hit?.at ?? Infinity;
+    const offer = (
+      candidate: string,
+      at: number | undefined,
+      slackM: number,
+    ) => {
+      if (at !== undefined && at < best && at < surface.at + slackM)
+        [id, best] = [candidate, at];
     };
+    const machine =
+      surface.mesh &&
+      machines.find(({ meshes }) =>
+        (meshes as readonly unknown[]).includes(surface.mesh),
+      );
+    if (machine) offer(stationThingId("machine", machine.id), surface.at, 0.01);
     const drone = sources.drones.cursor(origin, direction);
-    if (drone) offer(stationThingId("drone", drone.id), drone.at);
-    const { rooms } = vessel.station;
+    if (drone)
+      offer(stationThingId("drone", drone.id), drone.at, BODY_SLACK_M.drone);
+    const eye = vessel.cameras.cursor(origin, direction);
+    if (eye)
+      offer(stationThingId("camera", eye.id), eye.at, BODY_SLACK_M.camera);
     for (const person of sources.crew()?.standing() ?? [])
       offer(
         stationThingId("person", person.id),
-        bodyAt(seen.from, seen.along, {
-          ...person,
-          z: person.z - seen.elevationM,
-        }),
+        sources.crew()?.body(person.id) &&
+          bodyAt(look.from, look.along, {
+            ...person,
+            z: person.z - look.elevationM,
+          }),
+        BODY_SLACK_M.person,
       );
-    for (const person of vessel.staff)
-      if (person.deck === seen.deck && rooms.visible.has(person.room))
-        offer(
-          stationThingId("staff", person.id),
-          bodyAt(seen.from, seen.along, { ...person, z: 0 }),
-        );
-    const machines = sources
-      .machines()
-      .filter(({ meshes }) =>
-        meshes.some(
-          (mesh) =>
-            mesh.isEnabled() &&
-            ray.intersectsSphere(mesh.getBoundingInfo().boundingSphere),
-        ),
-      );
-    if (machines.length) {
-      const all = new Set<AbstractMesh>(machines.flatMap((m) => m.meshes)),
-        hit = nearest(ray, (mesh) => all.has(mesh) && mesh.isEnabled(), best);
-      const machine =
-        hit.pickedMesh &&
-        machines.find(({ meshes }) =>
-          (meshes as readonly AbstractMesh[]).includes(hit.pickedMesh!),
-        );
-      if (machine) offer(stationThingId("machine", machine.id), hit.distance);
-    }
-    return id;
+    for (const { id, at } of staff) offer(id, at, BODY_SLACK_M.person);
+    const meant = servedAt(id);
+    return hovering && meant && !sources.offers(meant) ? undefined : meant;
+  }
+
+  /** Person, counter and kiosk are one thing: who serves is meant, not the
+   * whole kiosk with its roof (#915). */
+  function servedAt(id: string | undefined) {
+    const vessel = sources.vessel(),
+      person = id && vessel?.staff.find(({ kiosk }) => kiosk === id);
+    if (!person) return id;
+    const staff = stationThingId("staff", person.id);
+    return sourceOf(staff) ? staff : id;
   }
 
   /** What a station thing is made of now; the same object while it stays. */
@@ -261,13 +343,15 @@ export function createStationInspector(
     switch (read.sort) {
       case "drone":
         return sources.drones.parts(read.id);
+      case "camera":
+        return vessel.cameras.parts(read.id);
       case "person":
         return sources.crew()?.body(read.id)?.crew;
       case "staff":
         return vessel.staff.some(
           (p) => p.id === read.id && vessel.station.rooms.visible.has(p.room),
         )
-          ? vessel.staffMeshes(read.id)?.[0]
+          ? vessel.staffBody(read.id)?.meshes[0]
           : undefined;
       case "machine":
         return sources.machines().find((m) => m.id === read.id)?.meshes[0];
@@ -345,13 +429,15 @@ export function createStationInspector(
           .filter((mesh): mesh is Mesh => mesh instanceof Mesh),
         () => within((from as { root: TransformNode }).root),
       );
-    if (read.sort === "staff")
-      // Behind a counter they look the other way from their own frame.
-      return live(id, from, vessel.staffMeshes(read.id)!, () =>
-        within((from as Mesh).parent as TransformNode).multiply(
-          Matrix.RotationY(Math.PI),
-        ),
+    if (read.sort === "staff") {
+      const { meshes, front, turned } = vessel.staffBody(read.id)!;
+      // The still ones look the other way from their own frame.
+      return live(id, from, meshes, () =>
+        turned
+          ? within(front).multiply(Matrix.RotationY(Math.PI))
+          : within(front),
       );
+    }
     if (read.sort === "machine")
       return live(
         id,
@@ -359,22 +445,31 @@ export function createStationInspector(
         sources.machines().find((m) => m.id === read.id)!.meshes,
         () => within(shipRoot),
       );
-    if (read.sort === "drone") {
-      const mesh = followingProxy(
-        scene,
-        shipRoot,
-        (from as readonly DronePart[]).map((part) => ({
-          ...part,
-          vertices: Array.from(part.mesh.getIndices() ?? []),
-        })),
-        "station-drone-outlined",
-      );
+    if (read.sort === "drone" || read.sort === "camera") {
+      const parts = from as readonly (DronePart & Partial<CameraPart>)[],
+        // Of a camera the outline marks its head, which is what a shot hits.
+        heads = parts.filter(({ arm }) => !arm),
+        proxy = (of: typeof parts) =>
+          followingProxy(
+            scene,
+            shipRoot,
+            of.map((part) => ({
+              ...part,
+              vertices: Array.from(part.mesh.getIndices() ?? []),
+            })),
+            `station-${read.sort}-outlined`,
+          ),
+        mesh = proxy(heads);
+      let whole = heads.length === parts.length ? mesh : undefined;
       return {
         id,
         from,
         meshes: [mesh],
-        portrait: () => proxyPortrait(mesh),
-        dispose: () => mesh.dispose(),
+        portrait: () => proxyPortrait((whole ??= proxy(parts))),
+        dispose() {
+          mesh.dispose();
+          whole?.dispose();
+        },
       };
     }
     const { thing, elevationM } = vessel.station.thing(id)!,
@@ -385,7 +480,7 @@ export function createStationInspector(
     const mesh = new Mesh("station-thing-outlined", scene),
       data = new VertexData();
     data.positions = shape.positions;
-    data.indices = shape.indices;
+    data.indices = outlinedIndices(thing, shape);
     data.applyToMesh(mesh);
     hiddenProxy(mesh, shipRoot);
     mesh.position.set(thing.at[0], elevationM + thing.at[2], -thing.at[1]);
@@ -427,9 +522,10 @@ export function createStationInspector(
     const before = [selected, hovered];
     selected = renew(selected, selectedId);
     // One outline is enough for a thing that is both.
-    hovered = renew(hovered, hoverId === selectedId ? undefined : hoverId);
+    const meant = hoverId ?? aimedId;
+    hovered = renew(hovered, meant === selectedId ? undefined : meant);
     if (before[0] === selected && before[1] === hovered) return;
-    outline.select([...(selected?.meshes ?? []), ...(hovered?.meshes ?? [])]);
+    outline.select([selected?.meshes ?? [], hovered?.meshes ?? []]);
     sources.onChange();
   };
   const hover = (id: string | undefined) => {
@@ -446,6 +542,7 @@ export function createStationInspector(
   };
   const leave = () => {
     pointer = undefined;
+    camera = aimedId = undefined;
     hover(undefined);
   };
   canvas.addEventListener("pointermove", move);
@@ -455,7 +552,9 @@ export function createStationInspector(
     pick: (event: { clientX: number; clientY: number }) =>
       pickAt(event.clientX, event.clientY),
     select(id: string | undefined) {
-      selectedId = readStationThingId(id) && id;
+      const next = readStationThingId(id) && id;
+      if (next !== selectedId) seenAt = undefined;
+      selectedId = next;
     },
     /** The box of a thing that can be seen now. People and machines move or
      * are many meshes: the caller knows where they are. */
@@ -476,6 +575,7 @@ export function createStationInspector(
     update(now: number) {
       const vessel = sources.vessel();
       if (!vessel) {
+        camera = aimedId = undefined;
         if (hoverId || hovered || selected) {
           hover(undefined);
           selectedId = undefined;
@@ -490,17 +590,46 @@ export function createStationInspector(
       ) {
         moved = false;
         asked = now;
-        hover(sources.blocked() ? undefined : pickAt(pointer.x, pointer.y));
+        const blocked = sources.blocked(),
+          id = blocked ? undefined : pickAt(pointer.x, pointer.y, true);
+        if (id) met = now;
+        if (
+          id ||
+          blocked ||
+          now - met > HOLD_MS ||
+          (hoverId && !sources.offers(hoverId))
+        )
+          hover(id);
+        const aims = !!sources.aiming?.();
+        camera =
+          id || (blocked && !aims) ? undefined : cameraAt(pointer.x, pointer.y);
+        aimedId =
+          aims && camera && !camera.broken
+            ? stationThingId("camera", camera.id)
+            : undefined;
       }
-      if (hoverId || selectedId || hovered || selected) drawn();
+      if (hoverId || aimedId || selectedId || hovered || selected) {
+        drawn();
+        outline.update();
+      }
+      if (!selectedId) return;
+      if (selected && !outline.hidden(selected.meshes)) seenAt = now;
+      else if (now - (seenAt ??= now) > LOST_MS) {
+        // Its room is closed, or something stands in front of all of it.
+        selectedId = seenAt = undefined;
+        drawn();
+        sources.onLost();
+      }
     },
+    /** The camera on the wall under the cursor, for its name. */
+    camera: () => camera?.id,
     /** For tests and review pages. */
-    state: () => ({ hover: hoverId, selected: selected?.id }),
+    state: () => ({ hover: hoverId, aimed: aimedId, selected: selected?.id }),
     dispose() {
       canvas.removeEventListener("pointermove", move);
       canvas.removeEventListener("pointerleave", leave);
       canvas.removeEventListener("pointercancel", leave);
-      hoverId = selectedId = undefined;
+      hoverId = aimedId = selectedId = undefined;
       drawn();
       outline.dispose();
     },

@@ -1,0 +1,96 @@
+/** What a shop's window says about its stock, from the server's rows (#998). */
+import type { ShopTrade } from "@sidereal/canvas-ui/shop-trade";
+import { inventoryDefinition } from "@sidereal/content/inventory";
+import {
+  DELIVERY_ROUTES,
+  type DeliveryRoute,
+  stockKind,
+} from "@sidereal/content/shop-economy";
+import {
+  type ShopOffer,
+  shopModels,
+  shopOffers,
+  type StationShop,
+  wareKey,
+} from "@sidereal/content/station-shops";
+import type { DbConnection } from "@sidereal/net";
+import { parseCargo, purseNow } from "@sidereal/sim/station-economy";
+
+/** "in 2 h 10 min". */
+export function inTime(ms: number): string {
+  const minutes = Math.ceil(ms / 60_000),
+    hours = Math.floor(minutes / 60),
+    rest = minutes % 60;
+  return minutes <= 0
+    ? "now"
+    : `in ${[hours && `${hours} h`, rest && `${rest} min`].filter(Boolean).join(" ")}`;
+}
+const routeOf = (shop: StationShop, offer: ShopOffer): DeliveryRoute => {
+  const kind = stockKind(shop, offer);
+  return kind === "scarce" || kind === "issue" ? "parts" : "supply";
+};
+
+export interface TradeNow {
+  view: ShopTrade;
+  /** The ship that is meant, for a tester who calls it. */
+  route?: DeliveryRoute;
+  stationId?: string;
+  /** Units of one good on that ship. */
+  coming(offer: ShopOffer): number;
+}
+export function tradeOf(
+  { db }: DbConnection,
+  shop: StationShop,
+  left: (offer: ShopOffer) => number,
+  now: number,
+): TradeNow {
+  const offers = shopOffers(shop);
+  const routes = new Set(offers.map((o) => routeOf(shop, o)));
+  const next = [...db.visibleStationDeliveries.iter()]
+    .filter((d) => routes.has(d.route as DeliveryRoute))
+    .sort((a, b) => Number(a.arrivesMicros - b.arrivesMicros))[0];
+  const cargo = new Map(
+    next?.loaded
+      ? parseCargo(next.goods)
+          .filter(([shopId]) => shopId === shop.id)
+          .map(([, definitionId, quality, count]) => [
+            wareKey({ definitionId, quality }),
+            count,
+          ])
+      : [],
+  );
+  const purse = [...db.visibleStationPurse.iter()][0];
+  const sections = [...new Set(offers.map((o) => o.section))].map((name) => {
+    const of = offers.filter((o) => o.section === name);
+    return {
+      name,
+      filled:
+        of.reduce((sum, o) => sum + Math.min(1, left(o) / o.full), 0) /
+        of.length,
+    };
+  });
+  return {
+    view: {
+      ship: next && {
+        name: DELIVERY_ROUTES[next.route as DeliveryRoute].name,
+        when: inTime(Number(next.arrivesMicros) / 1000 - now),
+        brings: next.loaded ? cargo.size : undefined,
+      },
+      short: shopModels(shop)
+        .filter(({ definitionId }) =>
+          offers.every((o) => o.definitionId !== definitionId || !left(o)),
+        )
+        .flatMap((o) => inventoryDefinition(o.definitionId)?.name ?? []),
+      wanted: sections
+        .filter((s) => s.filled < 0.6)
+        .sort((a, b) => a.filled - b.filled)
+        .map((s) => s.name),
+      purse:
+        purse &&
+        Number(purseNow(purse, BigInt(Math.floor(now * 1000))).credits),
+    },
+    route: next?.route as DeliveryRoute | undefined,
+    stationId: next?.stationId,
+    coming: (offer) => cargo.get(wareKey(offer)) ?? 0,
+  };
+}

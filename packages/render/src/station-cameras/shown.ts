@@ -4,7 +4,7 @@
  * who begins to notice them, so the floor stays calm for everybody else.
  */
 import type { PrefabBeamModel } from "@sidereal/sim/prefab-beam";
-import { beamAround } from "@sidereal/sim/station-cameras";
+import { beamAround, type CameraWatch } from "@sidereal/sim/station-cameras";
 import {
   conspicuous,
   CROUCHED_M,
@@ -34,11 +34,19 @@ export interface OwnNotice {
   watcherId: string;
   watcherKind: string;
 }
+/** A row of `visible_watching_cameras`. */
+export interface CameraFollows extends CameraWatch {
+  cameraId: string;
+  /** "" when this player does not see whom it follows. */
+  characterId: string;
+}
 /** What the client hands over with the scene. */
 export interface StationWatchState {
   notices: readonly OwnNotice[];
   /** Cameras that do not work. */
   broken: readonly string[];
+  /** Cameras that look after somebody instead of swinging. */
+  watching?: readonly CameraFollows[];
   /** How the player behaves, as far as the client knows. */
   conduct: Conduct;
 }

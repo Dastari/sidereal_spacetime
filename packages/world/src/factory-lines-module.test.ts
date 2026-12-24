@@ -1,5 +1,6 @@
 /** Production lines against the real module and its data store (#565). */
 import { beforeEach, describe, expect, test } from "vitest";
+import { resolveShotImpact } from "./combat-impact";
 import * as worldModule from "./index";
 import { STEP_BUDGET } from "@sidereal/sim/factory-line";
 import { stationBreakerId } from "@sidereal/sim/station-power";
@@ -330,6 +331,22 @@ describe("people at the line", () => {
     // Nothing is lost or made up over the whole story.
     pass(HOUR);
     expect((crate("goods")["iron-ingot"] ?? 0) + carried.quantity!).toBe(512);
+  });
+  test("its smelter stops a shot", () => {
+    // The smelter's middle is at 135.5, 61.5.
+    const { characterId } = visitor("Cy", true, 135.5, 58.5);
+    const hit = world.harness.withReducerTx(world.operatorAuth, (ctx) =>
+      resolveShotImpact(
+        ctx as any,
+        ctx.db.character.id.find(characterId)!,
+        0,
+        6,
+      ),
+    );
+    expect(hit).toMatchObject({
+      kind: "object",
+      targetId: expect.stringContaining(`factory:${LINE}`),
+    });
   });
   test("a visitor who is not on the deck is told nothing", () => {
     const { session, characterId } = visitor("Bo", true, 144, 63.5);

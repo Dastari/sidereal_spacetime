@@ -5,6 +5,7 @@ import { crewWardrobeItem } from "./crew-wardrobe";
 import { inventoryDefinition } from "./inventory";
 import { provision } from "./provisions";
 import { shipPart } from "./ship-part-items";
+import { drawnSizeM } from "./ship-part-sizes";
 import {
   KIOSK_SLOTS,
   placedShopPieces,
@@ -36,6 +37,8 @@ export {
 export interface ShopDisplay extends Omit<ShopPlace, "kind"> {
   id: string;
   definitionId: string;
+  /** On a stand on the floor: when it is sold out, a sign takes its place. */
+  floor?: true;
   /** What else the figure wears that shows this good: the rest of its set. */
   outfit?: readonly string[];
 }
@@ -61,6 +64,8 @@ export interface ShopLayout {
   displays: ShopDisplay[];
 }
 export const DESK_REACH_M = 2.2;
+/** Between two of them at one counter, so that there is no gap in its front. */
+const DESK_STEP_M = 2;
 
 /** Floor inside the door that stays free for the painted room code. */
 const FRONT_CLEAR_M = 4;
@@ -94,7 +99,7 @@ function showsIn(
   definitionId: string,
 ): "wall-case" | "island" | "plinth" | "shelf" {
   const d = inventoryDefinition(definitionId);
-  if (shipPart(definitionId)) return d.massKg >= 150 ? "plinth" : "shelf";
+  if (shipPart(definitionId)) return "plinth";
   if (d?.category === "weapon")
     return Math.max(d.width, d.height) >= 4 ? "wall-case" : "island";
   if (d?.equipSlot && d.equipSlot !== "hand") return "shelf";
@@ -105,9 +110,8 @@ const PLACES: Readonly<
 > = {
   "wall-case": ["wall-case", "rack", "shelf", "island"],
   island: ["island", "gondola", "shelf", "kiosk"],
-  // What finds no floor plate stands on a shelf as a small model.
-  plinth: ["plinth", "shelf"],
-  shelf: ["shelf", "gondola", "island", "plinth", "kiosk"],
+  plinth: ["plinth", "stand", "shelf"],
+  shelf: ["shelf", "gondola", "island", "kiosk"],
 };
 /** The other pieces of the same set: `t1-legs` and `t1-boots` with `t1-chest`. */
 function restOfSet(definitionId: string, offers: readonly ShopOffer[]) {
@@ -133,17 +137,15 @@ function restOfSet(definitionId: string, offers: readonly ShopOffer[]) {
     return [id];
   });
 }
-/** Whether a part keeps its real size here, and how much space is left over. */
-function plinthFit(definitionId: string, [w, h, d]: ShopPlace["box"]) {
-  const part = shipPart(definitionId);
-  if (!part) return 0;
-  const [low, high] = part.mount.envelopeM;
-  const scale = Math.min(
-    w / (high[0] - low[0]),
-    h / (high[2] - low[2]),
-    d / (high[1] - low[1]),
-  );
-  return scale < 1 ? scale : 1 + 1 / scale;
+/** A ship part is never shrunk (#917): it stands only where it has room at its
+ * real size, and the tightest place is the best one. Infinity: it does not fit. */
+function partRoom(definitionId: string, [along, up, out]: ShopPlace["box"]) {
+  const part = shipPart(definitionId),
+    size = part && drawnSizeM(part.id);
+  if (!size) return part ? Infinity : 0;
+  return size[0] <= along && size[1] <= up && size[2] <= out
+    ? along * out - size[0] * size[2]
+    : Infinity;
 }
 
 /** Give every good a place, then repeat goods until the furniture looks full. */
@@ -158,22 +160,19 @@ function shelve(
     kinds: readonly ShopPieceKind[],
   ) => {
     for (const kind of kinds) {
-      let i = free.findIndex((f) => f.kind === kind);
+      let i = -1,
+        room = Infinity;
+      free.forEach((f, j) => {
+        const left = f.kind === kind ? partRoom(definitionId, f.box) : Infinity;
+        if (left < room) [i, room] = [j, left];
+      });
       if (i < 0) continue;
-      if (kind === "plinth")
-        free.forEach((f, j) => {
-          if (
-            f.kind === kind &&
-            plinthFit(definitionId, f.box) >
-              plinthFit(definitionId, free[i]!.box) + 1e-6
-          )
-            i = j;
-        });
       const { kind: _, ...place } = free.splice(i, 1)[0]!;
       out.push({
         id: `${place.piece}/${place.slot}`,
         ...place,
         definitionId,
+        ...(kind === "plinth" ? { floor: true as const } : {}),
         ...(place.hold === "worn"
           ? { outfit: restOfSet(definitionId, offers) }
           : {}),
@@ -199,6 +198,12 @@ function shelve(
     })
     .sort((a, b) => a.n - b.n)
     .map(({ o }) => o);
+  // Ship parts first, the hardest to place before the others.
+  const choice = (o: ShopOffer) =>
+    places.filter((p) => partRoom(o.definitionId, p.box) < Infinity).length;
+  const parts = inTurn.filter((o) => shipPart(o.definitionId));
+  for (const o of [...parts].sort((a, b) => choice(a) - choice(b)))
+    put(o, wanted(o));
   // In the window: the first good of the first sections, besides its shelf.
   for (const o of inTurn.slice(0, new Set(offers.map((o) => o.section)).size))
     put(o, ["stand"]);
@@ -225,10 +230,28 @@ function shelve(
     for (const o of offers)
       if (out.length < MOST_DISPLAYS && put(o, again(o))) more = true;
   }
-  return out;
+  return lowInFront(out);
+}
+/** A stand along a side wall is seen from its end, for the camera looks north:
+ * the lowest part stands at that end, so that it hides none behind it. */
+function lowInFront(displays: readonly ShopDisplay[]) {
+  const row = (d: ShopDisplay) =>
+      displays.filter(
+        (o) => o.piece === d.piece && o.floor && o.at[0] === d.at[0],
+      ),
+    height = (id: string) => drawnSizeM(shipPart(id)?.id ?? "")?.[1] ?? 0;
+  return displays.map((d) => {
+    const places = d.floor ? row(d) : [];
+    if (places.length < 2) return d;
+    const goods = places.map((o) => o.definitionId);
+    goods.sort((a, b) => height(a) - height(b));
+    places.sort((a, b) => a.at[1] - b.at[1]);
+    return { ...d, definitionId: goods[places.indexOf(d)]! };
+  });
 }
 
-/** Desks along a counter and the place of the person behind it, clear of the
+/** The place of the person behind a counter, and desks along its front: the
+ * first one opposite them, the others to both ends (#915). All clear of the
  * stools and chairs that stand there. */
 function served(
   counter: ShopPiece,
@@ -240,9 +263,21 @@ function served(
     return [tidy(counter.at[0] + x), tidy(counter.at[1] + y)];
   };
   const [width, depth] = counter.size;
-  const many = Math.max(1, Math.floor(width / 4));
-  const desks = Array.from({ length: many }, (_, i): ServiceDesk => {
-    const u = ((i + 0.5) / many - 0.5) * width;
+  const behind = depth / 2 + 0.7,
+    places = Array.from(
+      { length: Math.ceil(width) * 2 },
+      (_, i) => (i % 2 ? -1 : 1) * Math.ceil(i / 2) * 0.5,
+    ),
+    middle = places.find((u) => stands(spot(u, behind))) ?? 0;
+  const along = [middle];
+  for (const side of [-1, 1]) {
+    // The last one is half a step from the end.
+    const length = width / 2 - side * middle,
+      many = Math.max(0, Math.ceil(length / DESK_STEP_M - 0.5));
+    for (let i = 1; i <= many; i++)
+      along.push(middle + (side * i * length) / (many + 0.5));
+  }
+  const desks = along.map((u, i): ServiceDesk => {
     let out = depth / 2 + 0.6;
     while (out < 2.2 && !stands(spot(u, -out))) out += 0.1;
     return {
@@ -253,13 +288,10 @@ function served(
       at: spot(u, -out),
     };
   });
-  const staff = Array.from({ length: Math.ceil(width) * 2 }, (_, i) =>
-    spot((i % 2 ? -1 : 1) * Math.ceil(i / 2) * 0.5, depth / 2 + 0.7),
-  );
   const keeper: ShopPiece = {
     id: `${counter.id.split("/")[0]}/keeper`,
     kind: "keeper",
-    at: staff.find(stands) ?? staff[0]!,
+    at: spot(middle, behind),
     rotationDeg: counter.rotationDeg,
     size: [0.6, 0.6, 1.8],
   };

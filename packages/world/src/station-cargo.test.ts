@@ -21,6 +21,8 @@ vi.mock("./station-power", async (original) => ({
   stationPowered: (_c: unknown, _s: string, use: { kind: string }) =>
     !power.off.has(use.kind),
 }));
+// Quests reach the counters and from there this module, before the power above is in place.
+vi.mock("./rules/quests", () => ({}));
 // Who is admitted to space has its own tests.
 vi.mock("./shared-world-views", () => ({
   spaceObserver: (ctx: any) => ({

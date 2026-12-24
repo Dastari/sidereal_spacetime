@@ -6,6 +6,7 @@ import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-cat
 import { dressShip } from "@sidereal/sim/ship-dresser";
 import { manifest, readOrbitalKit } from "./orbital-kit";
 import { gunKitPiece, SHIP_GUN_FOOT_M } from "../gun-kit/pieces";
+import { hasPlacedPilotChair } from "./authored-template-objects";
 import { authoredTemplatePropulsion } from "./authored-template-propulsion";
 
 const pack = readFileSync(
@@ -54,8 +55,9 @@ it.skipIf(pack.toString("ascii", 0, 7) === "version")(
           b[i] = Math.min(b[i], c / 2 - 0.125);
         });
       }
-      if (gunKitPiece(id)) {
-        // Guns follow the mount standard: whole tiles at the roof, barrels and body may stand over it.
+      const gun = gunKitPiece(id);
+      if (gun && !gun.side) {
+        // Roof guns follow the mount standard: whole tiles at the roof, barrels and body may stand over it.
         const [size] = mount.cells;
         a[1] = -(size + 1) * 0.6;
         b[1] = 2 * size;
@@ -102,7 +104,14 @@ it("uses rigid placements across the fleet and never bakes closed leaves over do
     for (const c of dressed.components) {
       if (c.placement.mount.attach === "edge")
         expect(plan.replacedMounts.has(c.mount)).toBe(false);
-      else expect(plan.replacedMounts.has(c.mount), c.component).toBe(true);
+      // With a pilot chair of its own, a ship's helm is a desk and not the kit's chair.
+      else
+        expect(plan.replacedMounts.has(c.mount), c.component).toBe(
+          !(
+            c.component === "console.navigation.sm" &&
+            hasPlacedPilotChair(dressed)
+          ),
+        );
     }
   }
 });

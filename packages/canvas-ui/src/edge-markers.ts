@@ -1,7 +1,7 @@
 import { uiTheme } from "@sidereal/ui/theme";
 import type { CanvasUI } from "./toolkit";
 import { drawValueTag } from "./kit/display/hud";
-import { textWidth } from "./kit/display/text";
+import { textWidth, nameText } from "./kit/display/text";
 import type { Rect } from "./layout";
 
 export type BearingMarker = {
@@ -211,8 +211,9 @@ export function drawMarker(
   c.restore();
   drawValueTag(ui, rangeLabel(p.distance), x, y + 6, color);
   if (p.label) {
-    const w = Math.min(HALF * 2 - 4, textWidth(ui, p.label, 13));
-    ui.text(p.label, x - w / 2, y + 6 + NAME, 13, color, w + 1);
+    const label = nameText(p.label),
+      w = Math.min(HALF * 2 - 4, textWidth(ui, label, 13));
+    ui.text(label, x - w / 2, y + 6 + NAME, 13, color, w + 1);
   }
   drawMarkerLines(ui, p, x, y + 6 + (p.label ? NAME * 2 : NAME));
 }

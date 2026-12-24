@@ -74,6 +74,8 @@ export interface SystemMenuProps {
     readonly motion: (reduced: boolean) => void;
     readonly reducedFlash: boolean;
     readonly flash: (reduced: boolean) => void;
+    readonly chatter?: boolean;
+    readonly setChatter?: (on: boolean) => void;
     readonly vistas: readonly { id: string; name: string }[];
     readonly vista: string;
     readonly setVista: (id: string) => void;
@@ -257,6 +259,18 @@ export function createSystemMenu(ui: CanvasUI) {
     );
     y += 22;
     y += heading({ ...r, y }, "World");
+    if (d.setChatter)
+      y += drawSwitch(
+        ui,
+        "chatter",
+        { x: r.x - 8, y, w: r.w + 16, h: 44 },
+        {
+          label: "Station chatter",
+          description: "Short remarks from the people on stations.",
+          on: d.chatter ?? true,
+          change: d.setChatter,
+        },
+      );
     y += drawSettingRow(
       ui,
       "vista",

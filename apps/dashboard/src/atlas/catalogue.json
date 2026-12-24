@@ -304,7 +304,7 @@
   },
   {
     "id": "resonance-drive.aurelian.sm",
-    "name": "Aurelian resonance drive SM",
+    "name": "Hamal resonance drive SM",
     "group": "Ship systems",
     "category": "Propulsion",
     "path": "/assets/ship-components/r004/resonance-drive.aurelian.sm.glb",
@@ -329,7 +329,7 @@
   },
   {
     "id": "resonance-drive.aurelian.md",
-    "name": "Aurelian resonance drive MD",
+    "name": "Hamal resonance drive MD",
     "group": "Ship systems",
     "category": "Propulsion",
     "path": "/assets/ship-components/r004/resonance-drive.aurelian.md.glb",
@@ -354,7 +354,7 @@
   },
   {
     "id": "resonance-drive.aurelian.lg",
-    "name": "Aurelian resonance drive LG",
+    "name": "Hamal resonance drive LG",
     "group": "Ship systems",
     "category": "Propulsion",
     "path": "/assets/ship-components/r004/resonance-drive.aurelian.lg.glb",
@@ -23776,25 +23776,8 @@
     "materials": ["Enamel"]
   },
   {
-    "id": "crew/eva-pack-r001/parts/armor/back.eva_jetpack@all",
-    "name": "Back eva jetpack all",
-    "group": "Crew",
-    "category": "Armor",
-    "path": "/assets/crew/eva-pack-r001/parts/armor/back.eva_jetpack@all.glb",
-    "triangles": 2696,
-    "materials": [
-      "crew.accent",
-      "crew.dark",
-      "crew.emit",
-      "crew.emit_b",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
     "id": "crew/faction-uniques-r001/items/unique_aegis_bulkhead",
-    "name": "Aegis Naval Bulkhead",
+    "name": "Kossol Naval Bulkhead",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_aegis_bulkhead.glb",
@@ -23809,7 +23792,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_aegis_casemate",
-    "name": "Aegis Naval Casemate",
+    "name": "Kossol Naval Casemate",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_aegis_casemate.glb",
@@ -23824,7 +23807,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_aegis_drover",
-    "name": "Aegis Naval Drover",
+    "name": "Kossol Naval Drover",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_aegis_drover.glb",
@@ -23839,7 +23822,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_aegis_outrider",
-    "name": "Aegis Naval Outrider",
+    "name": "Kossol Naval Outrider",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_aegis_outrider.glb",
@@ -23854,7 +23837,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_aegis_palisade",
-    "name": "Aegis Naval Palisade",
+    "name": "Kossol Naval Palisade",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_aegis_palisade.glb",
@@ -23869,7 +23852,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_aegis_stockade",
-    "name": "Aegis Naval Stockade",
+    "name": "Kossol Naval Stockade",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_aegis_stockade.glb",
@@ -23884,7 +23867,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_aegis_tenon",
-    "name": "Aegis Naval Tenon",
+    "name": "Kossol Naval Tenon",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_aegis_tenon.glb",
@@ -23899,7 +23882,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_aegis_wicket",
-    "name": "Aegis Naval Wicket",
+    "name": "Kossol Naval Wicket",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_aegis_wicket.glb",
@@ -23914,7 +23897,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_aurelian_escarp",
-    "name": "Aurelian Synod Escarp",
+    "name": "Hamal Synod Escarp",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_aurelian_escarp.glb",
@@ -23929,7 +23912,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_aurelian_gantry",
-    "name": "Aurelian Synod Gantry",
+    "name": "Hamal Synod Gantry",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_aurelian_gantry.glb",
@@ -23944,7 +23927,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_aurelian_glacis",
-    "name": "Aurelian Synod Glacis",
+    "name": "Hamal Synod Glacis",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_aurelian_glacis.glb",
@@ -23959,7 +23942,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_aurelian_parapet",
-    "name": "Aurelian Synod Parapet",
+    "name": "Hamal Synod Parapet",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_aurelian_parapet.glb",
@@ -23973,7 +23956,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_aurelian_sally",
-    "name": "Aurelian Synod Sally",
+    "name": "Hamal Synod Sally",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_aurelian_sally.glb",
@@ -23988,7 +23971,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_aurelian_sluice",
-    "name": "Aurelian Synod Sluice",
+    "name": "Hamal Synod Sluice",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_aurelian_sluice.glb",
@@ -24003,7 +23986,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_aurelian_tenon",
-    "name": "Aurelian Synod Tenon",
+    "name": "Hamal Synod Tenon",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_aurelian_tenon.glb",
@@ -24018,7 +24001,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_aurelian_wicket",
-    "name": "Aurelian Synod Wicket",
+    "name": "Hamal Synod Wicket",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_aurelian_wicket.glb",
@@ -24033,7 +24016,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_corsair_abutment",
-    "name": "Corsair Salvage Abutment",
+    "name": "Scroby Salvage Abutment",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_corsair_abutment.glb",
@@ -24048,7 +24031,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_corsair_barbican",
-    "name": "Corsair Salvage Barbican",
+    "name": "Scroby Salvage Barbican",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_corsair_barbican.glb",
@@ -24062,7 +24045,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_corsair_casemate",
-    "name": "Corsair Salvage Casemate",
+    "name": "Scroby Salvage Casemate",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_corsair_casemate.glb",
@@ -24076,7 +24059,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_corsair_culvert",
-    "name": "Corsair Salvage Culvert",
+    "name": "Scroby Salvage Culvert",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_corsair_culvert.glb",
@@ -24090,7 +24073,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_corsair_embrasure",
-    "name": "Corsair Salvage Embrasure",
+    "name": "Scroby Salvage Embrasure",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_corsair_embrasure.glb",
@@ -24104,7 +24087,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_corsair_hasp",
-    "name": "Corsair Salvage Hasp",
+    "name": "Scroby Salvage Hasp",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_corsair_hasp.glb",
@@ -24119,7 +24102,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_corsair_mandrel",
-    "name": "Corsair Salvage Mandrel",
+    "name": "Scroby Salvage Mandrel",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_corsair_mandrel.glb",
@@ -24134,7 +24117,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_corsair_turnstile",
-    "name": "Corsair Salvage Turnstile",
+    "name": "Scroby Salvage Turnstile",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_corsair_turnstile.glb",
@@ -24148,7 +24131,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_covert_bastion",
-    "name": "Bastion",
+    "name": "Redan",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_covert_bastion.glb",
@@ -24262,7 +24245,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_crystalline_barbican",
-    "name": "Vitreous Choir Barbican",
+    "name": "Vitreous Nonet Barbican",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_crystalline_barbican.glb",
@@ -24278,7 +24261,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_crystalline_cairn",
-    "name": "Vitreous Choir Cairn",
+    "name": "Vitreous Nonet Cairn",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_crystalline_cairn.glb",
@@ -24294,7 +24277,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_crystalline_casemate",
-    "name": "Vitreous Choir Casemate",
+    "name": "Vitreous Nonet Casemate",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_crystalline_casemate.glb",
@@ -24310,7 +24293,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_crystalline_drover",
-    "name": "Vitreous Choir Drover",
+    "name": "Vitreous Nonet Drover",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_crystalline_drover.glb",
@@ -24326,7 +24309,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_crystalline_mandrel",
-    "name": "Vitreous Choir Mandrel",
+    "name": "Vitreous Nonet Mandrel",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_crystalline_mandrel.glb",
@@ -24342,7 +24325,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_crystalline_revet",
-    "name": "Vitreous Choir Revet",
+    "name": "Vitreous Nonet Revet",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_crystalline_revet.glb",
@@ -24358,7 +24341,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_crystalline_sally",
-    "name": "Vitreous Choir Sally",
+    "name": "Vitreous Nonet Sally",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_crystalline_sally.glb",
@@ -24374,7 +24357,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_crystalline_wicket",
-    "name": "Vitreous Choir Wicket",
+    "name": "Vitreous Nonet Wicket",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_crystalline_wicket.glb",
@@ -24390,7 +24373,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_federation_drover",
-    "name": "Federation Drover",
+    "name": "Orion Crest Drover",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_federation_drover.glb",
@@ -24405,7 +24388,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_federation_escarp",
-    "name": "Federation Escarp",
+    "name": "Orion Crest Escarp",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_federation_escarp.glb",
@@ -24420,7 +24403,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_federation_portcullis",
-    "name": "Federation Portcullis",
+    "name": "Orion Crest Portcullis",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_federation_portcullis.glb",
@@ -24434,7 +24417,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_federation_postern",
-    "name": "Federation Postern",
+    "name": "Orion Crest Postern",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_federation_postern.glb",
@@ -24449,7 +24432,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_federation_redoubt",
-    "name": "Federation Redoubt",
+    "name": "Orion Crest Redoubt",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_federation_redoubt.glb",
@@ -24463,7 +24446,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_federation_sally",
-    "name": "Federation Sally",
+    "name": "Orion Crest Sally",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_federation_sally.glb",
@@ -24478,7 +24461,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_federation_tenon",
-    "name": "Federation Tenon",
+    "name": "Orion Crest Tenon",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_federation_tenon.glb",
@@ -24492,7 +24475,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_federation_vantage",
-    "name": "Federation Vantage",
+    "name": "Orion Crest Coupure",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_federation_vantage.glb",
@@ -24507,7 +24490,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_helix_bastion",
-    "name": "Helix Research Bastion",
+    "name": "Astrarium Research Redan",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_helix_bastion.glb",
@@ -24522,7 +24505,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_helix_bulkhead",
-    "name": "Helix Research Bulkhead",
+    "name": "Astrarium Research Bulkhead",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_helix_bulkhead.glb",
@@ -24537,7 +24520,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_helix_gantry",
-    "name": "Helix Research Gantry",
+    "name": "Astrarium Research Gantry",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_helix_gantry.glb",
@@ -24552,7 +24535,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_helix_sally",
-    "name": "Helix Research Sally",
+    "name": "Astrarium Research Sally",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_helix_sally.glb",
@@ -24567,7 +24550,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_helix_tenon",
-    "name": "Helix Research Tenon",
+    "name": "Astrarium Research Tenon",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_helix_tenon.glb",
@@ -24582,7 +24565,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_helix_traverse",
-    "name": "Helix Research Traverse",
+    "name": "Astrarium Research Traverse",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_helix_traverse.glb",
@@ -24597,7 +24580,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_helix_vantage",
-    "name": "Helix Research Vantage",
+    "name": "Astrarium Research Coupure",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_helix_vantage.glb",
@@ -24612,7 +24595,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_helix_wicket",
-    "name": "Helix Research Wicket",
+    "name": "Astrarium Research Wicket",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_helix_wicket.glb",
@@ -24627,7 +24610,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_industrial_buttress",
-    "name": "Frontier Industrial Buttress",
+    "name": "Windarra Industrial Buttress",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_industrial_buttress.glb",
@@ -24642,7 +24625,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_industrial_cairn",
-    "name": "Frontier Industrial Cairn",
+    "name": "Windarra Industrial Cairn",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_industrial_cairn.glb",
@@ -24657,7 +24640,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_industrial_culvert",
-    "name": "Frontier Industrial Culvert",
+    "name": "Windarra Industrial Culvert",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_industrial_culvert.glb",
@@ -24672,7 +24655,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_industrial_gantry",
-    "name": "Frontier Industrial Gantry",
+    "name": "Windarra Industrial Gantry",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_industrial_gantry.glb",
@@ -24687,7 +24670,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_industrial_glacis",
-    "name": "Frontier Industrial Glacis",
+    "name": "Windarra Industrial Glacis",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_industrial_glacis.glb",
@@ -24702,7 +24685,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_industrial_hasp",
-    "name": "Frontier Industrial Hasp",
+    "name": "Windarra Industrial Hasp",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_industrial_hasp.glb",
@@ -24717,7 +24700,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_industrial_revet",
-    "name": "Frontier Industrial Revet",
+    "name": "Windarra Industrial Revet",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_industrial_revet.glb",
@@ -24732,7 +24715,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_industrial_tenon",
-    "name": "Frontier Industrial Tenon",
+    "name": "Windarra Industrial Tenon",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_industrial_tenon.glb",
@@ -24989,7 +24972,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_umbra_hasp",
-    "name": "Umbra Syndicate Hasp",
+    "name": "Almonde Syndicate Hasp",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_umbra_hasp.glb",
@@ -25004,7 +24987,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_umbra_merlon",
-    "name": "Umbra Syndicate Merlon",
+    "name": "Almonde Syndicate Merlon",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_umbra_merlon.glb",
@@ -25019,7 +25002,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_umbra_outrider",
-    "name": "Umbra Syndicate Outrider",
+    "name": "Almonde Syndicate Outrider",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_umbra_outrider.glb",
@@ -25034,7 +25017,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_umbra_portcullis",
-    "name": "Umbra Syndicate Portcullis",
+    "name": "Almonde Syndicate Portcullis",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_umbra_portcullis.glb",
@@ -25049,7 +25032,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_umbra_redoubt",
-    "name": "Umbra Syndicate Redoubt",
+    "name": "Almonde Syndicate Redoubt",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_umbra_redoubt.glb",
@@ -25064,7 +25047,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_umbra_tenon",
-    "name": "Umbra Syndicate Tenon",
+    "name": "Almonde Syndicate Tenon",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_umbra_tenon.glb",
@@ -25079,7 +25062,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_umbra_traverse",
-    "name": "Umbra Syndicate Traverse",
+    "name": "Almonde Syndicate Traverse",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_umbra_traverse.glb",
@@ -25094,7 +25077,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_umbra_turnstile",
-    "name": "Umbra Syndicate Turnstile",
+    "name": "Almonde Syndicate Turnstile",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_umbra_turnstile.glb",
@@ -25109,7 +25092,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_verdant_bastion",
-    "name": "Verdant Logistics Bastion",
+    "name": "Dufflin Logistics Redan",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_verdant_bastion.glb",
@@ -25124,7 +25107,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_verdant_buttress",
-    "name": "Verdant Logistics Buttress",
+    "name": "Dufflin Logistics Buttress",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_verdant_buttress.glb",
@@ -25139,7 +25122,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_verdant_drover",
-    "name": "Verdant Logistics Drover",
+    "name": "Dufflin Logistics Drover",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_verdant_drover.glb",
@@ -25154,7 +25137,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_verdant_mandrel",
-    "name": "Verdant Logistics Mandrel",
+    "name": "Dufflin Logistics Mandrel",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_verdant_mandrel.glb",
@@ -25169,7 +25152,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_verdant_outrider",
-    "name": "Verdant Logistics Outrider",
+    "name": "Dufflin Logistics Outrider",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_verdant_outrider.glb",
@@ -25184,7 +25167,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_verdant_parapet",
-    "name": "Verdant Logistics Parapet",
+    "name": "Dufflin Logistics Parapet",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_verdant_parapet.glb",
@@ -25199,7 +25182,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_verdant_postern",
-    "name": "Verdant Logistics Postern",
+    "name": "Dufflin Logistics Postern",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_verdant_postern.glb",
@@ -25214,7 +25197,7 @@
   },
   {
     "id": "crew/faction-uniques-r001/items/unique_verdant_stockade",
-    "name": "Verdant Logistics Stockade",
+    "name": "Dufflin Logistics Stockade",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/faction-uniques-r001/items/unique_verdant_stockade.glb",
@@ -26429,7 +26412,7 @@
   },
   {
     "id": "crew/gun-looks-r001/items/bastion_ballistic.mk1",
-    "name": "Bastion ballistic · Mk 1",
+    "name": "Redan ballistic · Mk 1",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/gun-looks-r001/items/bastion_ballistic.mk1.glb",
@@ -26448,7 +26431,7 @@
   },
   {
     "id": "crew/gun-looks-r001/items/bastion_ballistic.mk2",
-    "name": "Bastion ballistic · Mk 2",
+    "name": "Redan ballistic · Mk 2",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/gun-looks-r001/items/bastion_ballistic.mk2.glb",
@@ -26467,7 +26450,7 @@
   },
   {
     "id": "crew/gun-looks-r001/items/bastion_ballistic.mk4",
-    "name": "Bastion ballistic · Mk 4",
+    "name": "Redan ballistic · Mk 4",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/gun-looks-r001/items/bastion_ballistic.mk4.glb",
@@ -27950,7 +27933,7 @@
   },
   {
     "id": "crew/gun-looks-r001/items/vantage_ballistic.mk1",
-    "name": "Vantage ballistic · Mk 1",
+    "name": "Coupure ballistic · Mk 1",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/gun-looks-r001/items/vantage_ballistic.mk1.glb",
@@ -27969,7 +27952,7 @@
   },
   {
     "id": "crew/gun-looks-r001/items/vantage_ballistic.mk2",
-    "name": "Vantage ballistic · Mk 2",
+    "name": "Coupure ballistic · Mk 2",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/gun-looks-r001/items/vantage_ballistic.mk2.glb",
@@ -27988,7 +27971,7 @@
   },
   {
     "id": "crew/gun-looks-r001/items/vantage_ballistic.mk4",
-    "name": "Vantage ballistic · Mk 4",
+    "name": "Coupure ballistic · Mk 4",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/gun-looks-r001/items/vantage_ballistic.mk4.glb",
@@ -28900,7 +28883,7 @@
   },
   {
     "id": "crew/military-guns-r001/items/bastion_ballistic",
-    "name": "Bastion ballistic",
+    "name": "Redan ballistic",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/military-guns-r001/items/bastion_ballistic.glb",
@@ -29069,7 +29052,7 @@
   },
   {
     "id": "crew/military-guns-r001/items/vantage_ballistic",
-    "name": "Vantage ballistic",
+    "name": "Coupure ballistic",
     "group": "Equipment",
     "category": "Firearms",
     "path": "/assets/crew/military-guns-r001/items/vantage_ballistic.glb",
@@ -29480,6 +29463,251 @@
       "slot:secondary@orion"
     ],
     "icon": "/assets/crew/military-guns-r002/icons/wicket-ballistic.png"
+  },
+  {
+    "id": "crew/packs-r001/parts/armor/armor.back.t0_pack@all",
+    "name": "Armor back t0 pack all",
+    "group": "Crew",
+    "category": "Armor",
+    "path": "/assets/crew/packs-r001/parts/armor/armor.back.t0_pack@all.glb",
+    "triangles": 838,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit",
+      "crew.emit_b",
+      "crew.suit_primary",
+      "crew.suit_secondary"
+    ]
+  },
+  {
+    "id": "crew/packs-r001/parts/armor/armor.back.t1_pack@all",
+    "name": "Armor back t1 pack all",
+    "group": "Crew",
+    "category": "Armor",
+    "path": "/assets/crew/packs-r001/parts/armor/armor.back.t1_pack@all.glb",
+    "triangles": 1082,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit_b",
+      "crew.metal",
+      "crew.suit_primary",
+      "crew.suit_secondary"
+    ]
+  },
+  {
+    "id": "crew/packs-r001/parts/armor/armor.back.t2_pack@all",
+    "name": "Armor back t2 pack all",
+    "group": "Crew",
+    "category": "Armor",
+    "path": "/assets/crew/packs-r001/parts/armor/armor.back.t2_pack@all.glb",
+    "triangles": 1416,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit_b",
+      "crew.metal",
+      "crew.suit_primary",
+      "crew.suit_secondary"
+    ]
+  },
+  {
+    "id": "crew/packs-r001/parts/armor/armor.back.t3_pack@all",
+    "name": "Armor back t3 pack all",
+    "group": "Crew",
+    "category": "Armor",
+    "path": "/assets/crew/packs-r001/parts/armor/armor.back.t3_pack@all.glb",
+    "triangles": 1662,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit",
+      "crew.emit_b",
+      "crew.metal",
+      "crew.suit_primary",
+      "crew.suit_secondary"
+    ]
+  },
+  {
+    "id": "crew/packs-r001/parts/armor/back.command_pack@all",
+    "name": "Back command pack all",
+    "group": "Crew",
+    "category": "Armor",
+    "path": "/assets/crew/packs-r001/parts/armor/back.command_pack@all.glb",
+    "triangles": 1136,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit",
+      "crew.metal",
+      "crew.suit_primary",
+      "crew.suit_secondary"
+    ]
+  },
+  {
+    "id": "crew/packs-r001/parts/armor/back.engineer_pack@all",
+    "name": "Back engineer pack all",
+    "group": "Crew",
+    "category": "Armor",
+    "path": "/assets/crew/packs-r001/parts/armor/back.engineer_pack@all.glb",
+    "triangles": 1238,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit",
+      "crew.emit_b",
+      "crew.metal",
+      "crew.suit_primary",
+      "crew.suit_secondary"
+    ]
+  },
+  {
+    "id": "crew/packs-r001/parts/armor/back.eva_jetpack_pack@all",
+    "name": "Back eva jetpack pack all",
+    "group": "Crew",
+    "category": "Armor",
+    "path": "/assets/crew/packs-r001/parts/armor/back.eva_jetpack_pack@all.glb",
+    "triangles": 2332,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit",
+      "crew.emit_b",
+      "crew.metal",
+      "crew.suit_primary",
+      "crew.suit_secondary"
+    ]
+  },
+  {
+    "id": "crew/packs-r001/parts/armor/back.field_pack@all",
+    "name": "Back field pack all",
+    "group": "Crew",
+    "category": "Armor",
+    "path": "/assets/crew/packs-r001/parts/armor/back.field_pack@all.glb",
+    "triangles": 1246,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit",
+      "crew.metal",
+      "crew.suit_primary",
+      "crew.suit_secondary"
+    ]
+  },
+  {
+    "id": "crew/packs-r001/parts/armor/back.mechanic_pack@all",
+    "name": "Back mechanic pack all",
+    "group": "Crew",
+    "category": "Armor",
+    "path": "/assets/crew/packs-r001/parts/armor/back.mechanic_pack@all.glb",
+    "triangles": 1268,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit",
+      "crew.metal",
+      "crew.suit_primary",
+      "crew.suit_secondary"
+    ]
+  },
+  {
+    "id": "crew/packs-r001/parts/armor/back.medic_pack@all",
+    "name": "Back medic pack all",
+    "group": "Crew",
+    "category": "Armor",
+    "path": "/assets/crew/packs-r001/parts/armor/back.medic_pack@all.glb",
+    "triangles": 1034,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit",
+      "crew.emit_b",
+      "crew.metal",
+      "crew.suit_primary",
+      "crew.suit_secondary"
+    ]
+  },
+  {
+    "id": "crew/packs-r001/parts/armor/back.pilot_pack@all",
+    "name": "Back pilot pack all",
+    "group": "Crew",
+    "category": "Armor",
+    "path": "/assets/crew/packs-r001/parts/armor/back.pilot_pack@all.glb",
+    "triangles": 1026,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit",
+      "crew.metal",
+      "crew.suit_primary",
+      "crew.suit_secondary"
+    ]
+  },
+  {
+    "id": "crew/packs-r001/parts/armor/back.salvage_pack@all",
+    "name": "Back salvage pack all",
+    "group": "Crew",
+    "category": "Armor",
+    "path": "/assets/crew/packs-r001/parts/armor/back.salvage_pack@all.glb",
+    "triangles": 1826,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit",
+      "crew.metal",
+      "crew.suit_primary",
+      "crew.suit_secondary"
+    ]
+  },
+  {
+    "id": "crew/packs-r001/parts/armor/back.science_pack@all",
+    "name": "Back science pack all",
+    "group": "Crew",
+    "category": "Armor",
+    "path": "/assets/crew/packs-r001/parts/armor/back.science_pack@all.glb",
+    "triangles": 1058,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit",
+      "crew.emit_b",
+      "crew.metal",
+      "crew.suit_primary",
+      "crew.suit_secondary"
+    ]
+  },
+  {
+    "id": "crew/packs-r001/parts/armor/back.scout_pack@all",
+    "name": "Back scout pack all",
+    "group": "Crew",
+    "category": "Armor",
+    "path": "/assets/crew/packs-r001/parts/armor/back.scout_pack@all.glb",
+    "triangles": 1232,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit_b",
+      "crew.suit_primary",
+      "crew.suit_secondary"
+    ]
+  },
+  {
+    "id": "crew/packs-r001/parts/armor/back.security_pack@all",
+    "name": "Back security pack all",
+    "group": "Crew",
+    "category": "Armor",
+    "path": "/assets/crew/packs-r001/parts/armor/back.security_pack@all.glb",
+    "triangles": 1434,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit",
+      "crew.emit_b",
+      "crew.metal",
+      "crew.suit_primary",
+      "crew.suit_secondary"
+    ]
   },
   {
     "id": "crew/refit-r002/crew-body",
@@ -34831,7 +35059,7 @@
   },
   {
     "id": "factory/industry/r004/advanced_alloy_forge/federation-md",
-    "name": "Advanced alloy forge · Medium · Federation",
+    "name": "Advanced alloy forge · Medium · Orion Crest",
     "group": "Interiors",
     "category": "Factory machines",
     "path": "/assets/factory/industry/r004/advanced_alloy_forge/federation-md.glb",
@@ -34857,7 +35085,7 @@
   },
   {
     "id": "factory/industry/r004/chemical_refinery/federation-md",
-    "name": "Chemical refinery · Medium · Federation",
+    "name": "Chemical refinery · Medium · Orion Crest",
     "group": "Interiors",
     "category": "Factory machines",
     "path": "/assets/factory/industry/r004/chemical_refinery/federation-md.glb",
@@ -34882,7 +35110,7 @@
   },
   {
     "id": "factory/industry/r004/composite_fabricator/federation-md",
-    "name": "Composite fabricator · Medium · Federation",
+    "name": "Composite fabricator · Medium · Orion Crest",
     "group": "Interiors",
     "category": "Factory machines",
     "path": "/assets/factory/industry/r004/composite_fabricator/federation-md.glb",
@@ -34907,7 +35135,7 @@
   },
   {
     "id": "factory/industry/r004/fabricator_sm/federation-md",
-    "name": "Small fabricator · Medium · Federation",
+    "name": "Small fabricator · Medium · Orion Crest",
     "group": "Interiors",
     "category": "Factory machines",
     "path": "/assets/factory/industry/r004/fabricator_sm/federation-md.glb",
@@ -34932,7 +35160,7 @@
   },
   {
     "id": "factory/industry/r004/recycler/federation-md",
-    "name": "Recycler · Medium · Federation",
+    "name": "Recycler · Medium · Orion Crest",
     "group": "Interiors",
     "category": "Factory machines",
     "path": "/assets/factory/industry/r004/recycler/federation-md.glb",
@@ -34956,7 +35184,7 @@
   },
   {
     "id": "factory/industry/r004/smelter/federation-md",
-    "name": "Smelter · Medium · Federation",
+    "name": "Smelter · Medium · Orion Crest",
     "group": "Interiors",
     "category": "Factory machines",
     "path": "/assets/factory/industry/r004/smelter/federation-md.glb",
@@ -34982,7 +35210,7 @@
   },
   {
     "id": "factory/industry/r005/smelter/federation-sm",
-    "name": "Smelter · Small · Federation",
+    "name": "Smelter · Small · Orion Crest",
     "group": "Interiors",
     "category": "Factory machines",
     "path": "/assets/factory/industry/r005/smelter/federation-sm.glb",
@@ -35256,6 +35484,51 @@
     "category": "Mounted guns",
     "path": "/assets/gun-kit/r002/railgun.md.glb",
     "triangles": 1664,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r002/side-cannon.lg",
+    "name": "Side cannon lg",
+    "group": "Equipment",
+    "category": "Mounted guns",
+    "path": "/assets/gun-kit/r002/side-cannon.lg.glb",
+    "triangles": 2612,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r002/side-cannon.md",
+    "name": "Side cannon md",
+    "group": "Equipment",
+    "category": "Mounted guns",
+    "path": "/assets/gun-kit/r002/side-cannon.md.glb",
+    "triangles": 2196,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r002/side-cannon.sm",
+    "name": "Side cannon sm",
+    "group": "Equipment",
+    "category": "Mounted guns",
+    "path": "/assets/gun-kit/r002/side-cannon.sm.glb",
+    "triangles": 1240,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r002/torpedo-launcher.lg",
+    "name": "Torpedo launcher lg",
+    "group": "Equipment",
+    "category": "Mounted guns",
+    "path": "/assets/gun-kit/r002/torpedo-launcher.lg.glb",
+    "triangles": 2770,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r002/torpedo-launcher.md",
+    "name": "Torpedo launcher md",
+    "group": "Equipment",
+    "category": "Mounted guns",
+    "path": "/assets/gun-kit/r002/torpedo-launcher.md.glb",
+    "triangles": 2016,
     "materials": []
   },
   {
@@ -42604,6 +42877,15 @@
       "measured": [0.75, 0.5, 2.0],
       "fits": true
     }
+  },
+  {
+    "id": "ship-objects/salvage-r001/salvage-pile",
+    "name": "Salvage pile",
+    "group": "Interiors",
+    "category": "Furniture",
+    "path": "/assets/ship-objects/salvage-r001/salvage-pile.glb",
+    "triangles": 930,
+    "materials": ["accent", "dark", "metal", "primary", "secondary", "trim"]
   },
   {
     "id": "beam.normal",

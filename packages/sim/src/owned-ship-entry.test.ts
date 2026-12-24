@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { gameShipAccess, type GameShipAccessFacts } from "./game-ship-access";
 import { ownedShipEntryAccess } from "./owned-ship-entry";
+import { every } from "@sidereal/content/test-every";
 
 function facts(): GameShipAccessFacts {
   return {
@@ -49,39 +50,43 @@ test("owned target can admit an EVA approach without admitting its private inter
   expect(gameShipAccess(f).readInterior).toBe(true);
 });
 
-test.each([
-  (f: GameShipAccessFacts) => {
-    f.liveGame = false;
-  },
-  (f: GameShipAccessFacts) => {
-    f.ship!.ownerId = "foreign";
-  },
-  (f: GameShipAccessFacts) => {
-    f.binding!.characterId = "foreign";
-  },
-  (f: GameShipAccessFacts) => {
-    f.binding!.lifecycle = "suspended";
-  },
-  (f: GameShipAccessFacts) => {
-    f.instance!.revision++;
-  },
-  (f: GameShipAccessFacts) => {
-    f.instance!.blueprintSha256 = "changed";
-  },
-  (f: GameShipAccessFacts) => {
-    f.instance!.blueprintId = "player-authored";
-  },
-  (f: GameShipAccessFacts) => {
-    f.motion!.systemId = "remote";
-  },
-  (f: GameShipAccessFacts) => {
-    f.admission!.shipId = "other";
-  },
-  (f: GameShipAccessFacts) => {
-    f.deck!.instanceId = "other";
-  },
-])("owned EVA target gate rejects changed authority facts", (change) => {
-  const f = facts();
-  change(f);
-  expect(ownedShipEntryAccess(f)).toBe(false);
-});
+test("owned EVA target gate rejects every changed authority fact", () =>
+  every(
+    [
+      (f: GameShipAccessFacts) => {
+        f.liveGame = false;
+      },
+      (f: GameShipAccessFacts) => {
+        f.ship!.ownerId = "foreign";
+      },
+      (f: GameShipAccessFacts) => {
+        f.binding!.characterId = "foreign";
+      },
+      (f: GameShipAccessFacts) => {
+        f.binding!.lifecycle = "suspended";
+      },
+      (f: GameShipAccessFacts) => {
+        f.instance!.revision++;
+      },
+      (f: GameShipAccessFacts) => {
+        f.instance!.blueprintSha256 = "changed";
+      },
+      (f: GameShipAccessFacts) => {
+        f.instance!.blueprintId = "player-authored";
+      },
+      (f: GameShipAccessFacts) => {
+        f.motion!.systemId = "remote";
+      },
+      (f: GameShipAccessFacts) => {
+        f.admission!.shipId = "other";
+      },
+      (f: GameShipAccessFacts) => {
+        f.deck!.instanceId = "other";
+      },
+    ],
+    (change) => {
+      const f = facts();
+      change(f);
+      expect(ownedShipEntryAccess(f)).toBe(false);
+    },
+  ));

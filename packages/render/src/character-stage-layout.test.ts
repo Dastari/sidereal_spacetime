@@ -13,6 +13,7 @@ import {
   STAGE_SUBJECTS,
   type StageRect,
 } from "./character-stage-layout";
+import { every } from "@sidereal/content/test-every";
 
 const SIZES = [
   [3440, 1440],
@@ -45,9 +46,8 @@ describe("hangar camera", () => {
     expect(far.x).toBeCloseTo(HANGAR_PLATE.vanishX, 1);
     expect(far.y).toBeCloseTo(HANGAR_PLATE.horizonY, 1);
   });
-  it.each(SIZES)(
-    "puts 3D points on the same pixels as the interface at %i x %i",
-    (w, h) => {
+  it("puts 3D points on the same pixels as the interface at every size", () =>
+    every(SIZES, (w, h) => {
       const region = { x: 0, y: 0, w, h };
       const view = fitPlate(region, region, STAGE_SUBJECTS.crew);
       const m = plateProjection(view, w, h);
@@ -61,27 +61,27 @@ describe("hangar camera", () => {
         expect(((at.x + 1) / 2) * w).toBeCloseTo(screen.x, 4);
         expect(((1 - at.y) / 2) * h).toBeCloseTo(screen.y, 4);
       }
-    },
-  );
-  it.each(SIZES)("covers the whole region at %i x %i", (w, h) => {
-    const region = { x: 0, y: 0, w, h };
-    for (const free of [
-      region,
-      { x: 0, y: 0, w: w / 3, h: h / 2 },
-      { x: w / 2, y: h / 2, w: w / 2, h: h / 2 },
-    ])
-      for (const subject of Object.values(STAGE_SUBJECTS)) {
-        const v = fitPlate(region, free, subject);
-        expect(v.x).toBeGreaterThanOrEqual(-1e-9);
-        expect(v.y).toBeGreaterThanOrEqual(-1e-9);
-        expect(v.x + w / v.scale).toBeLessThanOrEqual(
-          HANGAR_PLATE.width + 1e-6,
-        );
-        expect(v.y + h / v.scale).toBeLessThanOrEqual(
-          HANGAR_PLATE.height + 1e-6,
-        );
-      }
-  });
+    }));
+  it("covers the whole region at every size", () =>
+    every(SIZES, (w, h) => {
+      const region = { x: 0, y: 0, w, h };
+      for (const free of [
+        region,
+        { x: 0, y: 0, w: w / 3, h: h / 2 },
+        { x: w / 2, y: h / 2, w: w / 2, h: h / 2 },
+      ])
+        for (const subject of Object.values(STAGE_SUBJECTS)) {
+          const v = fitPlate(region, free, subject);
+          expect(v.x).toBeGreaterThanOrEqual(-1e-9);
+          expect(v.y).toBeGreaterThanOrEqual(-1e-9);
+          expect(v.x + w / v.scale).toBeLessThanOrEqual(
+            HANGAR_PLATE.width + 1e-6,
+          );
+          expect(v.y + h / v.scale).toBeLessThanOrEqual(
+            HANGAR_PLATE.height + 1e-6,
+          );
+        }
+    }));
   it("centres the subject in the free area when the painting allows it", () => {
     const free: StageRect = { x: 400, y: 90, w: 860, h: 700 };
     const subject = STAGE_SUBJECTS.one;

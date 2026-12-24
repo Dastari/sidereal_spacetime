@@ -18,6 +18,12 @@ const SHIP_PART_PRICE: Readonly<Record<string, number>> = {
   "magazine.missile.md": 3510,
   "heat-sink.sm": 870,
   "heat-sink.md": 2290,
+  "crew-bunk.sm": 1030,
+  // Below the metal that taking them apart gives back (`ship-materials.ts`).
+  "ion-drive.salvaged.lg": 9000,
+  "ion-drive.salvaged.xl": 18900,
+  "oxygen-tank.sm": 560,
+  "oxygen-tank.md": 1620,
 };
 export const shipPartPrice = (part: {
   id: string;

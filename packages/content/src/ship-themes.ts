@@ -141,7 +141,7 @@ function theme(
 export const SHIP_THEMES: Record<ShipThemeId, ShipTheme> = {
   federation: theme(
     "federation",
-    "Federation (Orion Crest)",
+    "Orion Crest",
     {
       // Reference palette (VERIFY rubric, measured from 3d-rpg-after): charcoal navy
       // #343652/#16182a, crimson #95233c, cyan #3fb8ff, amber #ffb14c. The measured lavender
@@ -199,7 +199,7 @@ export const SHIP_THEMES: Record<ShipThemeId, ShipTheme> = {
   ),
   aurelian: theme(
     "aurelian",
-    "Aurelian Synod (alien)",
+    "Hamal Synod (alien)",
     {
       primary: [0.58, 0.52, 0.68],
       secondary: [0.05, 0.025, 0.1],
@@ -225,7 +225,7 @@ export const SHIP_THEMES: Record<ShipThemeId, ShipTheme> = {
   ),
   industrial: theme(
     "industrial",
-    "Frontier Industrial (mining)",
+    "Windarra Industrial (mining)",
     {
       primary: [0.55, 0.36, 0.05],
       secondary: [0.07, 0.07, 0.075],
@@ -251,7 +251,7 @@ export const SHIP_THEMES: Record<ShipThemeId, ShipTheme> = {
   ),
   crystalline: theme(
     "crystalline",
-    "Vitreous Choir (crystalline alien)",
+    "Vitreous Nonet (crystalline alien)",
     {
       primary: [0.72, 0.82, 0.86],
       secondary: [0.02, 0.09, 0.12],

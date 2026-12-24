@@ -5,26 +5,10 @@ import {
   roomFinish,
   type PrefabRoom,
 } from "./ship-prefab";
-import { ALBATROSS_PLAN } from "./prefabs/albatross-plan";
+import { SHIP_PLANS, WREN_PLAN } from "./prefabs";
 import { furnished } from "./prefabs/builders";
-import { HERON_PLAN } from "./prefabs/heron-plan";
-import { JACKAL_PLAN } from "./prefabs/jackal-plan";
-import { LUMEN_PLAN } from "./prefabs/lumen-plan";
-import { MARAUDER_PLAN } from "./prefabs/marauder-plan";
-import { MAW_PLAN } from "./prefabs/maw-plan";
-import { WAYFARER_PLAN } from "./prefabs/wayfarer-plan";
-import { WREN_PLAN } from "./prefabs/wren-plan";
+import { every } from "./test-every";
 
-const PLANS = [
-  WREN_PLAN,
-  WAYFARER_PLAN,
-  LUMEN_PLAN,
-  MARAUDER_PLAN,
-  HERON_PLAN,
-  ALBATROSS_PLAN,
-  MAW_PLAN,
-  JACKAL_PLAN,
-];
 const withFinish = (finish: unknown) =>
   JSON.stringify({
     ...WREN_PLAN,
@@ -68,30 +52,31 @@ test("a finish for a room that is not there is a mistake in the plan", () => {
   expect(() => furnished([], { wash: { use: "washroom" } })).toThrow("wash");
 });
 
-test.each(PLANS.map((p) => [p.id, p] as const))(
-  "%s: washrooms are washrooms, and living rooms side by side differ",
-  (_, plan) => {
-    for (const r of plan.rooms)
-      expect(roomFinish(r).use === "washroom").toBe(r.label === "WASHROOM");
-    // Two rooms of one type that lie side by side are told apart by their finish.
-    const touch = (a: PrefabRoom, b: PrefabRoom) =>
-      a.rect[0] <= b.rect[2] &&
-      b.rect[0] <= a.rect[2] &&
-      a.rect[1] <= b.rect[3] &&
-      b.rect[1] <= a.rect[3];
-    const living = plan.rooms.filter((r) =>
-      ["quarters", "lounge"].includes(r.type),
-    );
-    const same = living.flatMap((a, i) =>
-      living
-        .slice(i + 1)
-        .filter(
-          (b) =>
-            touch(a, b) &&
-            JSON.stringify(roomFinish(a)) === JSON.stringify(roomFinish(b)),
-        )
-        .map((b) => `${a.id}+${b.id}`),
-    );
-    expect(same).toEqual([]);
-  },
-);
+test("in every ship washrooms are washrooms, and living rooms side by side differ", () =>
+  every(
+    SHIP_PLANS.map((p) => [p.id, p] as const),
+    (_, plan) => {
+      for (const r of plan.rooms)
+        expect(roomFinish(r).use === "washroom").toBe(r.label === "WASHROOM");
+      // Two rooms of one type that lie side by side are told apart by their finish.
+      const touch = (a: PrefabRoom, b: PrefabRoom) =>
+        a.rect[0] <= b.rect[2] &&
+        b.rect[0] <= a.rect[2] &&
+        a.rect[1] <= b.rect[3] &&
+        b.rect[1] <= a.rect[3];
+      const living = plan.rooms.filter((r) =>
+        ["quarters", "lounge"].includes(r.type),
+      );
+      const same = living.flatMap((a, i) =>
+        living
+          .slice(i + 1)
+          .filter(
+            (b) =>
+              touch(a, b) &&
+              JSON.stringify(roomFinish(a)) === JSON.stringify(roomFinish(b)),
+          )
+          .map((b) => `${a.id}+${b.id}`),
+      );
+      expect(same).toEqual([]);
+    },
+  ));

@@ -134,7 +134,7 @@ ${code}
         // Sample pigment before the metallic workflow removes specular energy.
         CUSTOM_FRAGMENT_BEFORE_LIGHTS: guard(`
           surfaceAlbedo *= abs(${f}vCabinLight.a);
-          ${wgsl ? "let" : "vec3"} cabinDiffuse = ${f}vCabinLight.rgb * surfaceAlbedo;`),
+          ${wgsl ? "var cabinDiffuse: vec3f" : "vec3 cabinDiffuse"} = ${f}vCabinLight.rgb * surfaceAlbedo;`),
         CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: guard(
           `if (${f}vCabinLight.a < -0.99) {
             finalEmissive = ${wgsl ? "vec3f" : "vec3"}(1.0,0.012,0.003) *

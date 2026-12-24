@@ -8,6 +8,7 @@ import { CreateGround } from "@babylonjs/core/Meshes/Builders/groundBuilder";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import type { FactoryLayout } from "@sidereal/sim/conveyor-layout";
+import { surfaceM } from "@sidereal/sim/conveyor-layout";
 import { createFloor } from "@sidereal/sim/factory-floor";
 import { machineModelPath } from "@sidereal/content/factory";
 import type { loadPieceShapes, loadStock } from "../conveyor/assets";
@@ -19,6 +20,8 @@ export type LinePlan = {
   /** Corner of the layouts, in metres of the ship. */
   x: number;
   y: number;
+  /** The belts that are drawn now lie on this level; its grid shows. */
+  level?: number;
   /** New pieces. */
   add: FactoryLayout;
   /** Pieces that go, or that cannot be here. */
@@ -171,7 +174,9 @@ export function createLinePlan(
   root.parent = parent;
   let plan: LinePlan | undefined;
   let ghosts: ReturnType<typeof createGhost>[] = [];
-  let floor: { size: string; dispose: () => void } | undefined;
+  let floor:
+    | { size: string; lift: (level: number) => void; dispose: () => void }
+    | undefined;
   /** Counts what changed, for whoever keeps a picture of the scene. */
   let changes = 0;
   let loading = false;
@@ -193,9 +198,12 @@ export function createLinePlan(
     mesh.isPickable = false;
     mesh.metadata = { role: "effect" };
     mesh.parent = root;
-    mesh.position.set((x0 + x1) / 2, 0.024, -(y0 + y1) / 2);
+    mesh.position.set((x0 + x1) / 2, 0, -(y0 + y1) / 2);
     floor = {
       size,
+      lift: (level) => {
+        mesh.position.y = level ? surfaceM(level) : 0.024;
+      },
       dispose() {
         mesh.dispose();
         ink.dispose();
@@ -206,6 +214,7 @@ export function createLinePlan(
     changes++;
     if (!plan) return;
     ground(plan.add.bounds);
+    floor!.lift(plan.level ?? 0);
     if (ghosts.length) {
       ghosts[0]!.show(plan.add);
       ghosts[1]!.show(plan.not);

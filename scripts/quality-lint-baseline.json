@@ -60,7 +60,6 @@
   "packages/render/src/environment/native-volcanic-runtime.ts:sidereal/no-relative-cross-package:Use a declared package export instead of '../../../content/src/environment'.": 1,
   "packages/render/src/environment/planet-contact-lighting.test.ts:sidereal/no-relative-cross-package:Use a declared package export instead of '../../../content/src/environment'.": 1,
   "packages/render/src/environment/planet-mesh.ts:sidereal/no-relative-cross-package:Use a declared package export instead of '../../../content/src/environment'.": 1,
-  "packages/render/src/environment/planet-preview.ts:sidereal/no-relative-cross-package:Use a declared package export instead of '../../../content/src/environment'.": 1,
   "packages/render/src/environment/planet-smoke.ts:sidereal/no-relative-cross-package:Use a declared package export instead of '../../../content/src/environment'.": 1,
   "packages/render/src/environment/planet-sparkles.test.ts:sidereal/no-relative-cross-package:Use a declared package export instead of '../../../content/src/environment'.": 1,
   "packages/render/src/environment/planet-terrain.test.ts:sidereal/no-relative-cross-package:Use a declared package export instead of '../../../content/src/environment'.": 1,

@@ -1,21 +1,20 @@
-/** Roofs: an edge, large plates and streets between them. */
+/** Roofs: thick armour along the sides, a sunk deck in the middle, a broken rim.
+ * Only what makes an outline or a real step is a layer here; seams, bolts, hatches
+ * and louvres are in the detail maps (`skin`). */
 import { hash01 } from "@sidereal/content/construction-grammar";
-import {
-  TEXELS,
-  toPlan,
-  type Pt2,
-  type StructureRole,
-  type StructureSlot,
-} from "./layers";
+import { TEXELS, toPlan, type Pt2, type StructureSlot } from "./layers";
 import {
   type StructureMount,
   type StructureVolume,
   type StructureInput,
+  type StructureBoard,
   type BuiltStructure,
   type Range,
 } from "./input";
-import { type Look, Pen, octagon, EDGE, lengthOf, frameOf, FACE } from "./pen";
+import { Pen, depthOf, octagon, EDGE, lengthOf, frameOf, pointAt } from "./pen";
 import {
+  areaOf,
+  curveAt,
   fillTiles,
   divideAt,
   insetOutline,
@@ -23,39 +22,38 @@ import {
   holds,
   partsIn,
 } from "./outline";
-import { onRidge, type Ridge, ridgeOf, roofRidge } from "./roof-ridge";
+import { deckOf, sunkDeck } from "./roof-deck";
+import { cargoRoof } from "./roof-cargo";
+import { isHorn } from "./jaws";
+import { RIM, browOf, rimOf } from "./rim";
+import { glazingOf } from "./cockpit";
 
-/** The edge of a roof: a round shoulder from the side of the hull up to the
- * plates, `r` texels high over the roof. */
-const shoulder = (top: number, tall: boolean, out = 0): Pt2[] =>
-  tall
-    ? [
-        [-2 - out, top - 2],
-        [5 + out, top],
-        [5 + out, top + 1.1],
-        [4.1, top + 2 + out],
-        [2.2, top + 2 + out],
-        [0.2, top + 1.5 + out],
-        [-1.3 - out, top + 0.3 + out],
-        [-2 - out, top - 1.2],
-      ]
-    : [
-        [-2 - out, top - 2],
-        [3 + out, top],
-        [3 + out, top + 0.5],
-        [2.4, top + 1 + out],
-        [1, top + 1 + out],
-        [-1 - out, top + 0.2 + out],
-        [-2 - out, top - 1],
-      ];
-/** Roof: an edge, large plates and streets between them. */
+/** Heights over the roof, texels. */
+const PLATE = 5,
+  HIGH = 8,
+  /** Edges of thick plates: a wide chamfer that catches the light. */
+  HEAVY: [number, number] = [0.9, 0.95];
+
+/** Greys of the plates of a mended ship. */
+const GREYS = [0.55, 0.75, 1, 1.05, 1.35, 1.7];
+
+type Rect = [x: number, y: number, w: number, d: number];
+export interface RoofShape {
+  pen: Pen;
+  top: number;
+  /** Its plates come from many ships. */
+  mended?: boolean;
+  /** The parts of a rectangle of tiles that lie inside the rim. */
+  shapeOf(rect: Rect, inset?: number, cut?: number): Pt2[][];
+}
+
 export function roof(
   out: BuiltStructure,
   input: StructureInput,
   volume: StructureVolume,
 ) {
   const pen = new Pen(out, "outside", { x: 0, y: 0, turn: 0 }),
-    { outline } = volume,
+    outline = volume.nose?.roof ?? volume.outline,
     top = volume.z[1],
     xs = outline.map((p) => p[0]),
     ys = outline.map((p) => p[1]),
@@ -76,43 +74,40 @@ export function roof(
       );
       return volume === under.sort((a, b) => b.z[1] - a.z[1])[0];
     }),
-    tiles: string[] = [],
     middle = (y0 + y1) / 2,
-    /** Texels between the plates and the edge of the roof. */
-    edge = tall ? (input.checks ? 15 : 7) : 4,
-    loops = new Map([0, edge].map((by) => [by, insetOutline(outline, by)]));
-  const shapeOf = (
-    x: number,
-    y: number,
-    w: number,
-    d: number,
-    cut: number,
-    by: number,
-    inset = 0,
-  ) =>
-    partsIn(
-      octagon(
-        [x * 16 + inset, (x + w) * 16 - inset],
-        [y * 16 + inset, (y + d) * 16 - inset],
-        cut,
-      ),
-      loops.get(by)!,
-    );
-  for (let x = x0; x < x1; x++)
-    for (let y = y0; y < y1; y++) {
-      if (shapeOf(x, y, 1, 1, 0, 0).length) tiles.push(`${x},${y}`);
-    }
-  // Free of everything that stands on the roof.
-  const taken = (x: number, y: number) =>
-    seats.some(
-      ({ at: [a, b], cells: [w, d] }) =>
-        x + 1 > a + 0.01 &&
-        x < a + w - 0.01 &&
-        y + 1 > b + 0.01 &&
-        y < b + d - 0.01,
-    );
-  const ridge =
-    tall && input.front ? ridgeOf(tiles, taken, [x0, x1], middle) : undefined;
+    rim = tall ? RIM : 6,
+    loops = new Map(
+      [0, input.checks && tall ? 17 : rim].map((by, i) => [
+        i,
+        insetOutline(outline, by),
+      ]),
+    ),
+    shape: RoofShape = {
+      pen,
+      top,
+      mended: input.patched,
+      shapeOf: ([x, y, w, d], inset = 0.5, cut = 0) =>
+        partsIn(
+          octagon(
+            [x * 16 + inset, (x + w) * 16 - inset],
+            [y * 16 + inset, (y + d) * 16 - inset],
+            cut,
+          ),
+          loops.get(1)!,
+        ),
+    },
+    tiles: string[] = [];
+  // Behind slanted glass the edge of the roof lies between two tile lines.
+  for (let x = x0; x < Math.max(...xs) - 0.01; x++)
+    for (let y = y0; y < y1; y++)
+      if (
+        partsIn(
+          octagon([x * 16, x * 16 + 16], [y * 16, y * 16 + 16], 0),
+          loops.get(0)!,
+        ).length
+      )
+        tiles.push(`${x},${y}`);
+  // The dark ground: it shows in the gaps between the plates.
   for (const { x, y, w, d } of fillTiles(
     tiles,
     [
@@ -124,186 +119,673 @@ export function roof(
     ],
     "base",
   ))
-    for (const shape of shapeOf(x, y, w, d, 0, 0))
-      pen.prism(
-        "roof.base",
-        "roof",
-        ridge ? "metal" : "secondary",
-        "up",
-        shape,
-        [top - 2, top],
-        // Coloured fields want a grey street between them.
-        { skip: "<|", shade: ridge ? 0.32 : 1.5 },
-      );
-  const spine = tall && (y1 - y0) % 2 === 1 ? Math.floor(middle) : undefined,
-    free = tiles.filter((k) => {
-      const [x, y] = k.split(",").map(Number) as [number, number];
-      return !taken(x, y) && !(ridge && onRidge(ridge, x, y + 0.5 - middle));
-    }),
-    half = free.filter(
-      (k) =>
-        Number(k.split(",")[1]) + 0.5 < middle &&
-        Number(k.split(",")[1]) !== spine,
+    for (const part of partsIn(
+      octagon([x * 16, (x + w) * 16], [y * 16, (y + d) * 16], 0),
+      loops.get(0)!,
+    ))
+      pen.prism("deck.base", "roof", "dark", "up", part, [top - 2, top], {
+        skip: "<|",
+      });
+  // Free of everything that stands on the roof.
+  const taken = (x: number, y: number) =>
+      seats.some(
+        ({ at: [a, b], cells: [w, d] }) =>
+          x + 1 > a + 0.01 &&
+          x < a + w - 0.01 &&
+          y + 1 > b + 0.01 &&
+          y < b + d - 0.01,
+      ),
+    free = new Set(
+      tiles.filter((k) => {
+        const [x, y] = k.split(",").map(Number) as [number, number];
+        return !taken(x, y);
+      }),
     ),
-    mirrored = half.every((k) => {
-      const [x, y] = k.split(",").map(Number) as [number, number];
-      return free.includes(`${x},${y0 + y1 - 1 - y}`);
-    }),
-    wide = x1 - x0 >= 20,
-    sizes = wide
-      ? ([
-          [6, 4],
-          [4, 4],
-          [4, 3],
-          [3, 4],
-          [4, 2],
-          [3, 2],
-          [2, 2],
-          [2, 1],
-          [1, 2],
-        ] as const)
-      : tall
-        ? ([
-            [3, 2],
-            [4, 1],
-            [2, 2],
-            [3, 1],
-            [2, 1],
-            [1, 2],
-          ] as const)
-        : ([
-            [5, 2],
-            [4, 2],
-            [3, 2],
-            [2, 2],
-            [2, 1],
-            [1, 2],
-          ] as const);
-  const share =
-    tall && input.front
-      ? darkEnds(free, spine, ridge, [x0, x1], middle)
-      : undefined;
-  const middleX = (x0 + x1) / 2,
-    /** How far out a tile lies: 0 in the middle, 1 at the edge. */
-    out01 = (x: number, y: number) =>
-      Math.max(
-        Math.abs(x + 0.5 - middleX) / (x1 - x0),
-        Math.abs(y + 0.5 - middle) / (y1 - y0),
-      ) * 2;
-  const laid =
-      mirrored && tall
-        ? half
-        : free.filter((k) => Number(k.split(",")[1]) !== spine),
-    /** Paint of a tile. A ship wears its colours in whole fields: a large warship
-     * has wings and bow in the second colour and one broad band across in the
-     * first; a small ship has a dark stern and bow, and a red plate on each side
-     * of the back. Wings are dark, so that the number on them reads. Without a
-     * front there is a dark ring, with a red plate in the middle of each side. */
-    paintOf = (x: number, y: number): StructureSlot => {
-      if (!tall) return "secondary";
-      if (!share) {
-        if (out01(x, y) < RING) return "primary";
-        return Math.min(
-          Math.abs(x + 0.5 - middleX),
-          Math.abs(y + 0.5 - middle),
-        ) < 1
-          ? "accent"
-          : "secondary";
-      }
-      if (!ridge) {
-        const at = (x + 0.5 - x0) / (x1 - x0);
-        if (at < share.stern || at > share.bow) return "secondary";
-        if (at <= SMALL_BAND) return "primary";
-        // On a broad back the plates stand on both sides of a dark middle.
-        return y1 - y0 >= 10 && Math.abs(y + 0.5 - middle) < 2
-          ? "secondary"
-          : "accent";
-      }
-      const at = (x - x0) / (x1 - x0),
-        out = Math.abs(y + 0.5 - middle) - ridge.body;
-      if (at >= BAND[0] && at < BAND[1] && out < 0) return "accent";
-      return out > 0 || at < share.stern || at >= share.bow
-        ? "secondary"
-        : "primary";
-    },
-    areas = (["primary", "secondary", "accent"] as const).flatMap((slot) =>
-      fillTiles(
-        laid.filter((k) => {
-          const [x, y] = k.split(",").map(Number) as [number, number];
-          return paintOf(x, y) === slot;
-        }),
-        sizes,
-        `${input.id}:${volume.id}`,
-      ).map((area) => ({ ...area, slot })),
-    );
-  const order: string[] = [];
-  areas.forEach(({ x, y, w, d, slot }, i) => {
-    const options =
-      slot === "accent"
-        ? ridge
-          ? ["plate"]
-          : ["lid"]
-        : !tall && !pod
-          ? ["plate"]
-          : w * d >= 4
-            ? ["plate", "slash", "hatch", "split"]
-            : w * d >= 2
-              ? ridge
-                ? ["plate", "louvre"]
-                : ["plate", "louvre", "hatch"]
-              : ["low"];
-    let kind =
-      options[Math.floor(hash01(input.id, volume.id, i) * options.length)]!;
-    if (kind === order.at(-1) && options.length > 1)
-      kind = options[(options.indexOf(kind) + 1) % options.length]!;
-    // A small roof has one red hatch. Slashes stay rare on every roof.
-    if (!ridge && tall && (!wide || share) && slot === "primary" && w * d >= 4)
-      kind = order.includes("hatch") ? "plate" : "hatch";
-    if (kind === "slash" && order.includes("slash")) kind = "plate";
-    if (kind === "hatch" && !order.includes("hatch")) kind = "red hatch";
-    order.push(kind.replace("red ", ""));
-    for (const from of mirrored && tall ? [y, y0 + y1 - d - y] : [y])
-      for (const area of divideAt(outline, [x, from, w, d]))
-        roofPlate(pen, kind, area, top, edge, shapeOf, slot);
+    deck = tall
+      ? deckOf(
+          // Beside slanted glass only tiles that the edge of the roof leaves whole.
+          volume.nose
+            ? new Set([...free].filter((k) => isWhole(k, loops.get(1)!)))
+            : free,
+          [x0, y0, x1, y1],
+          input.front ?? false,
+        )
+      : new Set<string>();
+  sunkDeck(shape, deck, middle, input);
+  const armoured = new Set([...free].filter((k) => !deck.has(k)));
+  if (tall && input.front)
+    for (const k of cargoRoof(pen, input, {
+      // The rim of the roof needs its own tile.
+      free: new Set([...armoured].filter((k) => isWhole(k, loops.get(1)!))),
+      top,
+      middle,
+      seats,
+      signs: out.signs,
+    }))
+      armoured.delete(k);
+  armour(shape, input, volume, {
+    free: armoured,
+    box: [x0, y0, x1, y1],
+    outline,
+    seed: `${input.id}:${volume.id}`,
+    tall,
+    pod,
+    deck,
   });
-  if (ridge) roofRidge(pen, ridge, middle, top, input.id);
-  if (spine !== undefined) {
-    const row = free.filter((k) => Number(k.split(",")[1]) === spine);
-    for (const { x, y, w } of fillTiles(
-      row,
-      [
-        [4, 1],
-        [3, 1],
-        [2, 1],
-      ],
-      `${input.id}:spine`,
-    )) {
-      const [shape] = shapeOf(x, y, w, 1, 2, edge, 1);
-      if (!shape) continue;
-      pen.prism(
-        "roof.spine",
-        "plate",
-        "secondary",
-        "up",
-        shape,
-        [top, top + 1],
-        { skip: "<", soft: FACE },
+  seatFrames(pen, seats, top);
+  if (tall && input.checks) checks(out, outline, seats, top, input.checks);
+  const n = outline.length,
+    /** A higher part of the ship stands right behind this side. */
+    covered = outline.map((a, i) => {
+      const b = outline[(i + 1) % n]!,
+        [mx, my] = toPlan(frameOf(a, b), (lengthOf(a, b) * TEXELS) / 2, -2);
+      return (
+        volume.nose?.steps.includes(i) ||
+        input.volumes.some(
+          (v) =>
+            v !== volume &&
+            holds(v.outline, mx, my) &&
+            Math.min(v.z[1], v.rooms ? (input.cut ?? Infinity) : Infinity) >=
+              top,
+        )
       );
-      if (w >= 2) {
-        pen.box(
-          "roof.line",
-          "light",
-          "emit_a",
-          "up",
-          [x * 16 + 6, (x + w) * 16 - 6],
-          [y * 16 + 7, y * 16 + 9],
-          [top + 1, top + 1.3],
-          { skip: "<" },
+    });
+  outline.forEach((a, i) => {
+    if (covered[i]) return;
+    if (volume.nose?.brows.includes(i)) {
+      const b = outline[(i + 1) % n]!;
+      browOf(new Pen(out, "outside", frameOf(a, b)), {
+        length: lengthOf(a, b) * TEXELS,
+        own: 0.1 * (i % 3),
+        ends: mitreOf(outline, i).map((by, k) =>
+          volume.nose!.steps.includes((i + (k ? 1 : n - 1)) % n) ? 0 : by,
+        ) as Range,
+        top,
+        curve: curveAt(outline, i),
+      });
+      return;
+    }
+    const b = outline[(i + 1) % n]!,
+      // It ends a hair before a part that is higher.
+      [start, stop] = [covered[(i + n - 1) % n], covered[(i + 1) % n]].map(
+        (by) => (by ? 0.4 : 0),
+      ) as Range,
+      frame = frameOf(a, b);
+    rimOf(
+      new Pen(
+        out,
+        "outside",
+        { ...frame, ...pointAt(frame, start, 0) },
+        undefined,
+        depthOf(input),
+      ),
+      {
+        small: input.small,
+        length: lengthOf(a, b) * TEXELS - start - stop,
+        own: 0.1 * (i % 3) + 0.03 * input.volumes.indexOf(volume),
+        // Beside a covered side the rim ends square, before the other part.
+        ends: mitreOf(outline, i).map((by, k) =>
+          covered[(i + (k ? 1 : n - 1)) % n] ? 0 : by,
+        ) as Range,
+        top,
+        tall,
+        seed: `${input.id}:${volume.id}:rim:${i}`,
+        curve: curveAt(outline, i),
+        flat: !!glazingOf(volume.nose, i)?.upright,
+      },
+    );
+  });
+}
+
+/** The whole tile lies inside of these outlines. */
+function isWhole(tile: string, loops: Pt2[][]) {
+  const [x, y] = tile.split(",").map((v) => Number(v) * 16) as [number, number];
+  return (
+    partsIn(octagon([x, x + 16], [y, y + 16], 0), loops).reduce(
+      (sum, part) => sum + Math.abs(areaOf(part)),
+      0,
+    ) > 255
+  );
+}
+/** Lengths of a row of plates: long ones first, never a splinter. */
+export function rowOf(length: number, seed: string): number[] {
+  const out: number[] = [];
+  let left = length,
+    i = 0;
+  while (left > 0) {
+    const wish = left <= 4 ? [left] : [4, 3, 3, 2, 4],
+      pick = wish[Math.floor(hash01(seed, i++) * wish.length)]!,
+      w = left - pick === 1 ? (pick > 2 ? pick - 1 : pick + 1) : pick;
+    out.push(w);
+    left -= w;
+  }
+  return out;
+}
+/** Rows of plates beside the deck, widths in tiles from the deck outwards. */
+const BANDS: Record<number, number[]> = {
+  1: [1],
+  2: [2],
+  3: [3],
+  4: [2, 2],
+  5: [3, 2],
+  6: [3, 3],
+  7: [3, 2, 2],
+  8: [3, 3, 2],
+};
+interface Armour {
+  free: ReadonlySet<string>;
+  box: [number, number, number, number];
+  outline: readonly Pt2[];
+  seed: string;
+  tall: boolean;
+  pod: boolean;
+  deck: ReadonlySet<string>;
+}
+type Kind = "plate" | "vent" | "block" | "well" | "plain";
+interface Plate {
+  rect: Rect;
+  kind: Kind;
+  slot: StructureSlot;
+  high: number;
+}
+/** Thick plates in rows. Both sides of a ship are the same. */
+function armour(
+  shape: RoofShape,
+  input: StructureInput,
+  volume: StructureVolume,
+  a: Armour,
+) {
+  const { free, box, seed, tall, pod } = a,
+    [x0, y0, x1, y1] = box,
+    middle = (y0 + y1) / 2,
+    rects = new Map<string, Rect[]>();
+  if (tall && input.front) {
+    // Rows run from stern to bow. The lower half is laid, the other mirrors it.
+    const reach = Math.max(
+        0,
+        ...[...a.deck].map((k) =>
+          Math.abs(Number(k.split(",")[1]) + 0.5 - middle),
+        ),
+      ),
+      inner = a.deck.size ? reach + 0.5 : 0,
+      // An odd ship without a deck keeps one row in its middle for the end.
+      left = a.deck.size
+        ? Math.round((y1 - y0) / 2 - inner)
+        : Math.floor((y1 - y0) / 2),
+      bands =
+        BANDS[left] ??
+        Array.from({ length: Math.ceil(left / 3) }, (_, i) =>
+          Math.min(3, left - i * 3),
         );
-        pen.lamp(x * 16 + w * 8, y * 16 + 8, top + 6, 5, "emit_a");
+    let low = middle - inner;
+    // Where a part stands on one side only, its twin on the other side is laid alone.
+    const twin = (k: string) => {
+        const [x, y] = k.split(",").map(Number) as [number, number];
+        return `${x},${y0 + y1 - 1 - y}`;
+      },
+      even = new Set([...free].filter((k) => free.has(twin(k)))),
+      odd = [...free].filter(
+        (k) =>
+          !even.has(k) &&
+          Math.abs(Number(k.split(",")[1]) + 0.5 - middle) > inner,
+      );
+    if (odd.length) rects.set("odd", fill(odd, seed));
+    // Where no deck reaches, the rows meet in the middle.
+    if (!a.deck.size && (y1 - y0) % 2) low = Math.floor(low);
+    bands.forEach((d, band) => {
+      const y = low - d;
+      rects.set(
+        `${band}`,
+        rowRects(even, [x0, y, x1 - x0, d], `${seed}:${band}`),
+      );
+      low = y;
+    });
+    if (a.deck.size) {
+      // What the deck leaves free at both ends.
+      const rest = [...free].filter(
+        (k) => Math.abs(Number(k.split(",")[1]) + 0.5 - middle) < inner,
+      );
+      rects.set("end", fill(rest, seed));
+    } else if ((y1 - y0) % 2) {
+      const row = Math.floor(middle);
+      rects.set(
+        "end",
+        fill(
+          [...free].filter((k) => Number(k.split(",")[1]) === row),
+          seed,
+        ),
+      );
+    }
+  } else rects.set("ring", fill(free, seed));
+  const plates: Plate[] = [];
+  for (const [band, list] of rects) {
+    const both = /^\d/.test(band);
+    list.forEach((rect, i) => {
+      const at = (rect[0] + rect[2] / 2 - x0) / (x1 - x0),
+        plate = paintOf(input, a, band, rect, at, i);
+      plates.push({ rect, ...plate });
+      if (both)
+        plates.push({
+          rect: [rect[0], y0 + y1 - rect[1] - rect[3], rect[2], rect[3]],
+          ...plate,
+        });
+    });
+  }
+  if (tall) accents(plates, input, box);
+  if (tall && input.front && input.name)
+    nameOn(shape, plates, input.name, middle);
+  if (tall && input.front && !shape.pen.out.signs.length)
+    sunOn(shape, plates, input);
+  if (!tall && !pod && input.front && !input.crystals && !isHorn(input, volume))
+    wingOn(shape, plates, input);
+  for (const plate of plates)
+    for (const rect of divideAt(a.outline, plate.rect))
+      lay(shape, { ...plate, rect }, tall || pod, middle);
+}
+/** The name on the roof: on the largest pair of plates near the bow. One reads it
+ * from the side of the ship that it is nearer to. */
+function nameOn(
+  { pen, top, shapeOf }: RoofShape,
+  plates: Plate[],
+  letters: number,
+  middle: number,
+) {
+  const twin = ({ rect: [x, y, w, d] }: Plate) =>
+      plates.find(
+        ({ rect: r }) =>
+          r[0] === x &&
+          r[2] === w &&
+          Math.abs(r[1] + r[3] + y - 2 * middle) < 0.01,
+      ),
+    // As large as the plate allows, and never over an edge cut at a slant.
+    written = ({ rect: [, , w, d] }: Plate): [w: number, h: number] => {
+      const size = Math.min(w - 0.5, letters * 0.7);
+      return [size, Math.min(d * 0.6, (size / letters) * 1.9)];
+    },
+    whole = (plate: Plate) => {
+      const [x, y, w, d] = plate.rect,
+        [a, b] = written(plate),
+        parts = shapeOf([x + (w - a) / 2, y + (d - b) / 2, a, b], 0);
+      return (
+        shapeOf(plate.rect).length === 1 &&
+        parts.reduce((sum, part) => sum + Math.abs(areaOf(part)), 0) >
+          a * b * 256 * 0.999
+      );
+    },
+    best = plates
+      .filter(
+        (p) =>
+          p.rect[1] + p.rect[3] / 2 < middle &&
+          p.kind !== "block" &&
+          p.kind !== "well" &&
+          p.rect[2] >= 3 &&
+          p.rect[3] >= 2 &&
+          whole(p) &&
+          twin(p),
+      )
+      .sort(
+        (p, q) =>
+          Math.min(q.rect[2], 4) * 1.5 +
+          q.rect[0] / 6 -
+          Math.min(p.rect[2], 4) * 1.5 -
+          p.rect[0] / 6,
+      )[0];
+  if (!best) return;
+  for (const plate of [best, twin(best)!]) {
+    Object.assign(plate, { kind: "plain", slot: "primary", high: HIGH });
+    const [x, y, w, d] = plate.rect,
+      [size, high] = written(plate);
+    pen.out.names.push({
+      what: "name",
+      light: true,
+      flat: true,
+      at: [x + w / 2, y + d / 2],
+      turn: y + d / 2 < middle ? 0 : Math.PI,
+      z: (top + HIGH) / TEXELS,
+      w: size,
+      h: high,
+    });
+  }
+}
+/** A ship without room for the great sign wears its emblem on its bright plates. */
+function sunOn(
+  { pen, top, shapeOf }: RoofShape,
+  plates: Plate[],
+  { crystals }: StructureInput,
+) {
+  for (const plate of plates) {
+    const [x, y, w, d] = plate.rect;
+    if (plate.slot !== "accent" || Math.min(w, d) < 2) continue;
+    if (shapeOf(plate.rect).length !== 1) continue;
+    Object.assign(plate, { kind: "plain", high: HIGH });
+    pen.out.names.push({
+      what: "emblem",
+      // Dark on gold, white on red.
+      ...(crystals && { light: true }),
+      flat: true,
+      at: [x + w / 2, y + d / 2],
+      turn: -Math.PI / 2,
+      z: (top + HIGH) / TEXELS,
+      w: Math.min(w, d) * 0.68,
+      h: Math.min(w, d) * 0.68,
+    });
+  }
+}
+/** A wing carries the emblem on one side of the ship and its number on the
+ * other, to be read from that side. */
+function wingOn(
+  { pen, top, shapeOf }: RoofShape,
+  plates: Plate[],
+  input: StructureInput,
+) {
+  const ys = input.volumes
+      .filter(({ rooms }) => rooms)
+      .flatMap(({ outline }) => outline.map((p) => p[1])),
+    middle = (Math.min(...ys) + Math.max(...ys)) / 2,
+    fits = plates.flatMap((plate) => {
+      const [x, y, w, d] = plate.rect,
+        // One tile is too narrow for the emblem.
+        what: StructureBoard["what"] =
+          d < 2 || y + d / 2 > middle ? "number" : "emblem",
+        whole = what === "emblem" ? Math.min(w, d) : Math.min(w, d * 2);
+      for (const k of [0.8, 0.7, 0.6, 0.5]) {
+        const wide = whole * k,
+          size: [number, number] =
+            what === "emblem" ? [wide, wide] : [wide, wide * 0.32];
+        if (wide < 0.9) break;
+        const parts = shapeOf(
+            [x + (w - size[0]) / 2, y + (d - size[1]) / 2, ...size],
+            0,
+          ),
+          area = parts.reduce((sum, part) => sum + Math.abs(areaOf(part)), 0);
+        if (area > size[0] * size[1] * 256 * 0.999)
+          return [{ plate, what, size }];
+      }
+      return [];
+    }),
+    best = fits.sort((p, q) => q.size[0] - p.size[0])[0];
+  if (!best) return;
+  const {
+    plate,
+    what,
+    size: [w, h],
+  } = best;
+  plate.kind = "plain";
+  const [x, y, along, across] = plate.rect;
+  pen.out.names.push({
+    what,
+    flat: true,
+    always: true,
+    at: [x + along / 2, y + across / 2],
+    turn: y + across / 2 < middle ? 0 : Math.PI,
+    z: (top + plate.high) / TEXELS,
+    w,
+    h,
+  });
+}
+const fill = (tiles: Iterable<string>, seed: string) =>
+  fillTiles(
+    tiles,
+    [
+      [4, 2],
+      [3, 2],
+      [2, 3],
+      [2, 2],
+      [2, 1],
+      [1, 2],
+    ],
+    seed,
+  ).map(({ x, y, w, d }): Rect => [x, y, w, d]);
+/** One row of plates, whole as far as nothing stands in it. */
+function rowRects(free: ReadonlySet<string>, [x, y, w, d]: Rect, seed: string) {
+  const out: Rect[] = [],
+    open = (i: number) => {
+      let mask = "";
+      for (let j = 0; j < d; j++) mask += free.has(`${x + i},${y + j}`) ? 1 : 0;
+      return mask;
+    };
+  for (let i = 0; i < w;) {
+    const mask = open(i);
+    let n = 1;
+    // A corner that the outline cuts off belongs to the plate beside it.
+    while (i + n < w && open(i + n) === mask) n++;
+    for (const { 0: run, index } of mask.matchAll(/1+/g)) {
+      let at = x + i;
+      for (const l of rowOf(n, `${seed}:${i}`)) {
+        out.push([at, y + index, l, run.length]);
+        at += l;
       }
     }
+    i += n;
   }
+  return out;
+}
+function paintOf(
+  input: StructureInput,
+  { box: [x0, y0, x1, y1], tall, seed }: Armour,
+  band: string,
+  [x, y, w, d]: Rect,
+  at: number,
+  i: number,
+): Omit<Plate, "rect"> {
+  const dice = hash01(seed, band, i),
+    vent = w * d >= 4 && dice < 0.3,
+    high = dice > 0.62 ? HIGH : PLATE;
+  if (!tall)
+    return { kind: vent ? "vent" : "plate", slot: "secondary", high: 4 };
+  if (!input.front) {
+    // The colours of a station lie around its middle.
+    const out = Math.max(
+      Math.abs(x + w / 2 - (x0 + x1) / 2) / (x1 - x0),
+      Math.abs(y + d / 2 - (y0 + y1) / 2) / (y1 - y0),
+    );
+    return {
+      kind: vent ? "vent" : "plate",
+      slot: out > 0.36 ? "secondary" : "primary",
+      high,
+    };
+  }
+  // Light armour nearly everywhere: the dark colour is the ground, the deck, and
+  // now and then one plate at an end.
+  const dark = (band === "end" || at < 0.2) && dice > 0.3 && dice < 0.55;
+  return {
+    kind: vent ? "vent" : "plate",
+    slot: dark ? "secondary" : "primary",
+    high: dark ? PLATE - 1 : high,
+  };
+}
+/** A few red blocks, each beside an open well: the only bright spots. */
+function accents(
+  plates: Plate[],
+  { front }: StructureInput,
+  [x0, y0, x1, y1]: [number, number, number, number],
+) {
+  const long = x1 - x0,
+    middle = (y0 + y1) / 2,
+    places = front ? (long >= 16 ? [0.42, 0.74] : [0.5]) : [0.5],
+    lower = plates.filter(
+      ({ rect: [, y, w, d] }) => y + d / 2 < middle && w >= 2 && d >= 2,
+    );
+  places.forEach((wish, i) => {
+    const far = ({ rect: [x, y, w] }: Plate) =>
+        Math.abs((x + w / 2 - x0) / long - wish) * long +
+        // One beside the deck, one at the edge.
+        (i % 2 ? y - y0 : middle - y) * 0.4 +
+        (w === 2 ? 0 : 0.8),
+      best = [...lower]
+        .filter(({ kind }) => kind !== "block")
+        .sort((p, q) => far(p) - far(q))[0];
+    if (!best) return;
+    const [x, y, w, d] = best.rect;
+    for (const plate of plates)
+      if (
+        plate.rect[0] === x &&
+        (plate.rect[1] === y || plate.rect[1] === y0 + y1 - y - d) &&
+        plate.rect[2] === w
+      ) {
+        Object.assign(plate, {
+          kind: "block",
+          slot: "accent",
+          high: HIGH + 1,
+          rect: [x, plate.rect[1], w > 2 ? 2 : w, d] as Rect,
+        });
+        if (w > 2)
+          plates.push({
+            kind: "well",
+            slot: "primary",
+            high: PLATE,
+            rect: [x + 2, plate.rect[1], w - 2, d],
+          });
+      }
+  });
+}
+function lay(
+  { pen, top, shapeOf, mended }: RoofShape,
+  { rect, kind, slot, high }: Plate,
+  strong: boolean,
+  middle: number,
+) {
+  const [x, y, w, d] = rect,
+    box = [x * 16, y * 16, (x + w) * 16, (y + d) * 16] as const,
+    shapes = shapeOf(rect);
+  if (!shapes.length) return;
+  if (kind === "well") {
+    well(pen, rect, shapes, top);
+    return;
+  }
+  // Every plate has its own tone: they came from different yards.
+  const shade =
+      (1 +
+        (hash01("tone", x, y, w) - 0.5) * (slot === "primary" ? 0.24 : 0.3)) *
+      // Now and then one that is older.
+      (kind === "plate" && hash01("old", x, y) < 0.22 ? 0.74 : 1) *
+      // On a mended ship hardly two of them have the same grey.
+      (mended && slot === "primary"
+        ? GREYS[Math.floor(hash01("grey", x, y) * GREYS.length)]!
+        : 1),
+    /** Sheets are welded on it: nothing stands there. */
+    welded =
+      !!mended &&
+      kind === "plate" &&
+      slot === "primary" &&
+      w * d >= 3 &&
+      hash01("weld", x, y) < 0.62,
+    small = shapes.length > 1 || shapes[0]!.length > 6;
+  for (const points of shapes)
+    pen.prism("roof.plate", "plate", slot, "up", points, [top, top + high], {
+      skip: "<",
+      soft: small && !strong ? [0.6, 0.8] : HEAVY,
+      skin: welded ? "patched" : kind,
+      // Numbers are read from the side of the ship they are nearer to.
+      turned: y + d / 2 > middle,
+      box,
+      shade,
+    });
+  if (
+    kind === "plate" &&
+    !welded &&
+    slot === "primary" &&
+    !small &&
+    w >= 2 &&
+    d >= 2 &&
+    hash01("box", x, Math.abs(y + d / 2 - middle)) < 0.5
+  ) {
+    // A locker for tools, with its lamp, away from the middle of the plate.
+    const low = Math.min(...shapes[0]!.map((p) => p[1])) + 4,
+      far = Math.max(...shapes[0]!.map((p) => p[1])) - 4,
+      // Both halves of a ship are the same, seen from its deck.
+      v: Range = y + d / 2 < middle ? [low, low + 7] : [far - 7, far],
+      u: Range = [(x + w) * 16 - 19, (x + w) * 16 - 5];
+    if (far - low > 20 && Math.max(...shapes[0]!.map((p) => p[0])) > u[1] + 3) {
+      pen.box(
+        "roof.bar",
+        "service",
+        "secondary",
+        "up",
+        u,
+        v,
+        [top + high, top + high + 4],
+        {
+          skip: "<",
+          soft: [0.6, 0.7],
+        },
+      );
+      pen.box(
+        "roof.line",
+        "light",
+        "emit_b",
+        "up",
+        [u[0] + 3, u[1] - 3],
+        [(v[0] + v[1]) / 2 - 0.8, (v[0] + v[1]) / 2 + 0.8],
+        [top + high + 4, top + high + 4.3],
+        { skip: "<" },
+      );
+    }
+  }
+  // A second layer of armour on some of the largest plates.
+  if (
+    kind === "plate" &&
+    !welded &&
+    !small &&
+    w >= 3 &&
+    d >= 2 &&
+    hash01("lid", x, Math.abs(y + d / 2 - middle)) < 0.5
+  ) {
+    const u: Range = [x * 16 + 7, (x + w) * 16 - (w > 3 ? 22 : 7)],
+      v: Range = [y * 16 + 7, (y + d) * 16 - 7],
+      us = shapes[0]!.map((p) => p[0]),
+      vs = shapes[0]!.map((p) => p[1]);
+    if (
+      shapes[0]!.length === 4 &&
+      Math.min(...us) < u[0] - 5 &&
+      Math.max(...us) > u[1] + 5 &&
+      Math.min(...vs) < v[0] - 5 &&
+      Math.max(...vs) > v[1] + 5
+    )
+      pen.box(
+        "roof.plate",
+        "plate",
+        slot,
+        "up",
+        u,
+        v,
+        [top + high, top + high + 3],
+        {
+          skip: "<",
+          soft: HEAVY,
+          cut: 3,
+          skin: "plate",
+          shade: shade * 1.02,
+        },
+      );
+  }
+}
+/** An open well with a grating at its bottom and a lamp on its wall. */
+function well(pen: Pen, [x, y, w, d]: Rect, shapes: Pt2[][], top: number) {
+  for (const points of shapes)
+    pen.prism("deck.grate", "service", "metal", "up", points, [top, top + 1], {
+      skip: "<|",
+      skin: "grate",
+      sunk: 6,
+      box: [x * 16, y * 16, (x + w) * 16, (y + d) * 16],
+    });
+  const v = (y + d / 2) * 16,
+    u: Range = [x * 16 + 2, x * 16 + 5];
+  if (d >= 2)
+    pen.box(
+      "roof.line",
+      "light",
+      "emit_a",
+      "up",
+      u,
+      [v - 9, v + 9],
+      [top + 1, top + 2],
+      { skip: "<" },
+    );
+}
+
+/** A strong frame round everything that is bolted to the roof. */
+function seatFrames(pen: Pen, seats: readonly StructureMount[], top: number) {
   for (const {
     at: [x, y],
     cells: [w, d],
@@ -324,100 +806,12 @@ export function roof(
         "up",
         [a, b],
         [c, e],
-        [top, top + 2.2],
+        [top, top + 3],
         { skip: "<", soft: EDGE },
       );
   }
-  if (tall && input.checks) checks(out, outline, seats, top, input.checks);
-  // The edge that runs round the roof.
-  const n = outline.length;
-  outline.forEach((a, i) => {
-    const b = outline[(i + 1) % n]!,
-      length = lengthOf(a, b) * TEXELS,
-      [mx, my] = toPlan(frameOf(a, b), length / 2, -2);
-    if (
-      input.volumes.some(
-        (v) =>
-          v !== volume &&
-          holds(v.outline, mx, my) &&
-          Math.min(v.z[1], v.rooms ? (input.cut ?? Infinity) : Infinity) >= top,
-      )
-    )
-      return;
-    const side = new Pen(out, "outside", frameOf(a, b)),
-      ends = mitreOf(outline, i),
-      parts = Math.round(length / 80);
-    side.strip(
-      "roof.edge",
-      "frame",
-      tall || pod ? "primary" : "secondary",
-      shoulder(top, tall),
-      [0, length],
-      ends,
-      { shade: tall || pod ? 1 : 1.5 },
-    );
-    // A dark clamp now and then on a long edge.
-    for (let k = 1; tall && k < parts; k++) {
-      const u = Math.round((length * k) / parts);
-      side.strip(
-        "roof.clamp",
-        "frame",
-        "secondary",
-        shoulder(top, tall, 0.4),
-        [u - 2, u + 2],
-        [0, 0],
-        { skip: "", shade: 1.5 },
-      );
-    }
-    // A few lines of light in the street behind the edge.
-    if (tall && length > 80)
-      for (let u = 36; u < length - 30; u += 80) {
-        side.box(
-          "roof.line",
-          "light",
-          "emit_a",
-          "up",
-          [u, u + 24],
-          [edge - 0.4, edge + 0.4],
-          [top, top + 0.3],
-          { skip: "<" },
-        );
-        side.lamp(u + 12, edge + 1, top + 4, 3, "emit_a");
-      }
-  });
 }
-/** How far the dark fields at stern and bow reach, as parts of the length: far
- * enough that the ship wears its second colour as much as it always has. */
-function darkEnds(
-  free: readonly string[],
-  spine: number | undefined,
-  ridge: Ridge | undefined,
-  [x0, x1]: Range,
-  middle: number,
-) {
-  const at = free.map((k) => {
-    const [x, y] = k.split(",").map(Number) as [number, number];
-    return {
-      at: (x + (ridge ? 0 : 0.5) - x0) / (x1 - x0),
-      dark: y === spine || (ridge && Math.abs(y + 0.5 - middle) > ridge.body),
-    };
-  });
-  // The light middle of a broad hull is a large part of its roof: the dark ends
-  // reach further there.
-  const broad = !!ridge && ridge.body >= 8,
-    most = ridge && !broad ? 0.3 : 0.4,
-    share = broad ? BROAD_DARK : DARK;
-  let [stern, bow]: Range = ridge ? [0, BOW] : [STERN, SMALL_BOW];
-  while (
-    stern < most &&
-    at.filter((t) => t.dark || t.at < stern || t.at >= bow).length <
-      share * at.length
-  ) {
-    stern += 0.03;
-    if (ridge) bow = Math.max(broad ? 0.58 : 0.66, bow - 0.02);
-  }
-  return { stern, bow };
-}
+
 /** A band of checks along the long sides of the roof, two rows. */
 function checks(
   out: BuiltStructure,
@@ -465,7 +859,8 @@ function checks(
           "up",
           [at(k), at(end + 1)],
           [5, 5 + 2 * size],
-          [top, top + 2],
+          // The beam of the rim ends on it.
+          [top, top + 1.9],
           { skip: "<" },
         );
         for (let j = k; j <= end; j++) {
@@ -477,7 +872,7 @@ function checks(
             "up",
             [at(j), at(j + 1)],
             [row, row + size],
-            [top + 2, top + 2.06],
+            [top + 1.9, top + 2.06],
             { skip: "<|" },
           );
         }
@@ -485,225 +880,4 @@ function checks(
       k = end;
     }
   });
-}
-/** Where a large warship wears its colours, as parts of its length. */
-const BAND = [0.36, 0.45] as const,
-  BOW = 0.78,
-  /** Part of a roof in the second colour, the wings not counted. */
-  DARK = 0.45,
-  BROAD_DARK = 0.58,
-  STERN = 0.25,
-  SMALL_BAND = 0.58,
-  SMALL_BOW = 0.75,
-  /** A roof without a front: where its dark ring begins. */
-  RING = 0.7;
-function roofPlate(
-  pen: Pen,
-  kind: string,
-  [x, y, w, d]: [number, number, number, number],
-  top: number,
-  /** Texels between the plates and the edge of the roof. */
-  edge: number,
-  shapeOf: (
-    x: number,
-    y: number,
-    w: number,
-    d: number,
-    cut: number,
-    by: number,
-    inset?: number,
-  ) => Pt2[][],
-  slot: StructureSlot = "primary",
-) {
-  const [rest, ...more] = shapeOf(x, y, w, d, 0, edge, 1);
-  if (!rest) return;
-  const us = rest.map((p) => p[0]),
-    vs = rest.map((p) => p[1]),
-    [u0, u1] = [Math.min(...us), Math.max(...us)],
-    [v0, v1] = [Math.min(...vs), Math.max(...vs)],
-    // Beside a straight edge of the roof a plate is smaller, but still whole.
-    whole =
-      !more.length &&
-      rest.length === 4 &&
-      rest.every(
-        ([u, v]) =>
-          (Math.abs(u - u0) < 0.01 || Math.abs(u - u1) < 0.01) &&
-          (Math.abs(v - v0) < 0.01 || Math.abs(v - v1) < 0.01),
-      ),
-    shapes = whole
-      ? [octagon([u0, u1], [v0, v1], 3)]
-      : shapeOf(x, y, w, d, 3, edge, 1),
-    m: Pt2 = [(u0 + u1) / 2, (v0 + v1) / 2],
-    lay = (
-      ...[part, role, paint, up, look]: [
-        string,
-        StructureRole,
-        StructureSlot,
-        Range,
-        Look,
-      ]
-    ) => {
-      for (const shape of shapes)
-        pen.prism(part, role, paint, "up", shape, up, look);
-    };
-  if (kind === "low") {
-    // A small lid with slats; a street needs no more.
-    lay("roof.low", "plate", "metal", [top, top + 1], {
-      skip: "<",
-      soft: FACE,
-      shade: 1.1,
-    });
-    if (whole)
-      for (let u = m[0] - 3.5; u < m[0] + 3; u += 2.5)
-        pen.box(
-          "roof.low.slot",
-          "paint",
-          "dark",
-          "up",
-          [u, u + 1.2],
-          [m[1] - 3.5, m[1] + 3.5],
-          [top + 1, top + 1.05],
-          { skip: "<|" },
-        );
-    return;
-  }
-  if (kind === "louvre" && whole) {
-    lay("roof.frame", "frame", "secondary", [top, top + 1], {
-      skip: "<",
-      soft: FACE,
-    });
-    const [a, b, c, e] = [u0 + 3, u1 - 3, v0 + 3, v1 - 3];
-    for (let u = a; u + 2 <= b; u += 3)
-      pen.box(
-        "roof.slat",
-        "service",
-        "metal",
-        "up",
-        [u, u + 2],
-        [c, e],
-        [top + 1, top + 2],
-        { skip: "<", soft: [0.4, 0.8], shade: 1.3 },
-      );
-    return;
-  }
-  // Four corners and a panel need room; a small one is a plain bright plate.
-  const slim = Math.min(u1 - u0, v1 - v0);
-  if (kind === "lid" && whole && slim >= 13) {
-    // One bright raised plate, held by dark corners, with a small lit panel.
-    lay("roof.plate", "plate", "secondary", [top, top + 1], {
-      skip: "<",
-      soft: FACE,
-    });
-    pen.box(
-      "roof.lid",
-      "plate",
-      slot,
-      "up",
-      [u0 + 2, u1 - 2],
-      [v0 + 2, v1 - 2],
-      [top + 1, top + 3],
-      { skip: "<", soft: FACE, cut: 2 },
-    );
-    for (const u of slim < 24 ? [] : [u0 + 1, u1 - 4])
-      for (const v of [v0 + 1, v1 - 4])
-        pen.box(
-          "roof.lid.clamp",
-          "frame",
-          "secondary",
-          "up",
-          [u, u + 3],
-          [v, v + 3],
-          [top + 1, top + 4],
-          { skip: "<", soft: EDGE, shade: 1.5 },
-        );
-    if (w * d < 2) return;
-    pen.box(
-      "roof.lid.panel",
-      "paint",
-      "dark",
-      "up",
-      [u1 - 11, u1 - 5],
-      [m[1] - 2.5, m[1] + 2.5],
-      [top + 3, top + 3.1],
-      { skip: "<|" },
-    );
-    pen.box(
-      "roof.lid.light",
-      "paint",
-      "emit_a",
-      "up",
-      [u1 - 10, u1 - 6],
-      [m[1] - 1.5, m[1] + 1.5],
-      [top + 3.1, top + 3.2],
-      { skip: "<|" },
-    );
-    return;
-  }
-  if (kind === "split" && w > 2 && whole) {
-    roofPlate(pen, "plate", [x, y, w - 1, d], top, edge, shapeOf, slot);
-    roofPlate(pen, "low", [x + w - 1, y, 1, d], top, edge, shapeOf);
-    return;
-  }
-  lay("roof.plate", "plate", slot, [top, top + 1], {
-    skip: "<",
-    soft: FACE,
-  });
-  if (whole) {
-    const u: Range = [u0, u1],
-      v: Range = [v0, v1];
-    pen.screws("up", u, v, top + 1, 1, 4);
-    // A seam in a long plate.
-    if (w >= 3 && kind !== "slash")
-      pen.box(
-        "roof.seam",
-        "paint",
-        "dark",
-        "up",
-        [m[0] - 0.25, m[0] + 0.25],
-        [v[0] + 1, v[1] - 1],
-        [top + 1, top + 1.05],
-        { skip: "<|", shade: 1.5 },
-      );
-  }
-  if (kind === "slash" && whole)
-    for (let i = 0; i < 3; i++) {
-      const u = m[0] - 14 + i * 7,
-        h = Math.min(8, (v1 - v0) / 2 - 3);
-      pen.prism(
-        "roof.slash",
-        "paint",
-        "accent",
-        "up",
-        [
-          [u, m[1] - h],
-          [u + 4, m[1] - h],
-          [u + 4 + h, m[1] + h],
-          [u + h, m[1] + h],
-        ],
-        [top + 1, top + 1.06],
-        { skip: "<|" },
-      );
-    }
-  if (kind.endsWith("hatch") && whole) {
-    pen.box(
-      "roof.hatch",
-      "service",
-      kind === "red hatch" ? "accent" : "metal",
-      "up",
-      [m[0] - 5, m[0] + 5],
-      [m[1] - 4, m[1] + 4],
-      [top + 1, top + 2],
-      { skip: "<", soft: FACE, cut: 2 },
-    );
-    pen.box(
-      "roof.hatch.bar",
-      "paint",
-      "dark",
-      "up",
-      [m[0] - 3, m[0] + 3],
-      [m[1] - 0.7, m[1] + 0.7],
-      [top + 2, top + 2.1],
-      { skip: "<" },
-    );
-  }
 }

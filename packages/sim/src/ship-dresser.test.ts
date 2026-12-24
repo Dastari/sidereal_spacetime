@@ -11,6 +11,7 @@ import {
   FED_SENTINEL,
   FEDERATION_FLEET,
   PREFAB_SHIPS,
+  prefabById,
 } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { shipKitPiecesFile } from "@sidereal/content/ship-kit";
@@ -27,6 +28,7 @@ import {
   rasterOutline,
   tileFrame,
 } from "./ship-dresser";
+import { every } from "@sidereal/content/test-every";
 
 const catalog = defaultPrefabComponentCatalog();
 const manifest = JSON.parse(
@@ -72,15 +74,15 @@ describe("ship dresser", () => {
   });
 
   it("a mark that is clear stays in the middle of its plate", () => {
-    const wren = PREFAB_SHIPS.find((s) => s.id === "fed.s.wren")!;
+    const wren = prefabById("fed.s.wren")!;
     const emblem = dressShip(wren, { catalog }).decals.find(
       (d) => d.kind === "emblem",
     )!;
     expect(emblem.corners[0]!.slice(0, 2)).toEqual([1.3, 7.3]);
   });
 
-  for (const prefab of PREFAB_SHIPS)
-    it(`${prefab.id} dresses into exported kit pieces in both views`, () => {
+  it("every ship dresses into exported kit pieces in both views", () =>
+    every(PREFAB_SHIPS, (prefab) => {
       const ship = dressShip(prefab, { catalog });
       const missing = [...new Set(ship.kit.map((k) => k.piece))].filter(
         (id) => !manifest.pieces[id],
@@ -101,12 +103,10 @@ describe("ship dresser", () => {
       expect(dressFingerprint(dressShip(prefab, { catalog }))).toBe(
         dressFingerprint(ship),
       );
-    });
+    }));
 
   it("retains the round-1 Wren sloped canopy to its multi-metre nose without upright corner posts", () => {
-    const old = structuredClone(
-      PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!,
-    );
+    const old = structuredClone(prefabById("fed.s.wren")!);
     old.volumes[0].tiles = old.volumes[0].tiles.map(({ bow, ...t }) => t);
     old.edges.push(edge("canopy-bow", [10, 0], [10, 7], "canopy"));
     const ship = dressShip(old, { catalog });
@@ -220,8 +220,8 @@ describe("ship dresser", () => {
     expect(axis).toHaveLength(4);
   });
 
-  for (const prefab of PREFAB_SHIPS)
-    it(`${prefab.id}: one placement per piece and pose, one post per corner, one object per footprint`, () => {
+  it("every ship has one placement per piece and pose, one post per corner, one object per footprint", () =>
+    every(PREFAB_SHIPS, (prefab) => {
       const dressed = dressShip(prefab, { catalog });
       // No kit piece is placed twice at the same pose in overlapping views.
       const seen = new Map<string, string>();
@@ -257,5 +257,5 @@ describe("ship dresser", () => {
             `${o.designId} overlaps a module`,
           ).toBe(false);
       }
-    });
+    }));
 });

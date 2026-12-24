@@ -7,12 +7,12 @@ import { createWrenProfileHud } from "@sidereal/canvas-ui/training";
 
 /** A repeatable on-deck sample of the world renderer. No account or network session. */
 export function startPractice(parent: HTMLElement) {
-  document.title = "Wren performance test · Sidereal";
+  document.title = "Teal performance test · Sidereal";
   const canvas = document.createElement("canvas");
   canvas.style.cssText =
     "position:fixed;inset:0;width:100%;height:100%;display:block";
   parent.appendChild(canvas);
-  const hud = mountCanvasOverlay("Wren performance test");
+  const hud = mountCanvasOverlay("Teal performance test");
   const load = new AbortController();
   let world: Awaited<ReturnType<typeof createWorld>> | undefined;
   const ui = createWrenProfileHud(
@@ -23,7 +23,7 @@ export function startPractice(parent: HTMLElement) {
   );
   async function start() {
     const doc = prefabConstructionDocument(
-      prefabById("fed.s.wren")!,
+      prefabById("fed.s.wren-plan")!,
       defaultPrefabComponentCatalog(),
     );
     const view = await createWorld(canvas, () => {}, {

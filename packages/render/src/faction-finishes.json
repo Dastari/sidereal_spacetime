@@ -1,7 +1,7 @@
 [
   {
     "id": "federation",
-    "name": "Federation · Orion Crest",
+    "name": "Orion Crest",
     "hull": "Ivory outer plates over deep navy frames. Break long runs with a single crimson access cassette. Keep the canopy surround dark.",
     "interior": "Use pale walls and blue bed rolls. Reserve warm pools of light for the lounge and blue light for the bridge.",
     "kit": "Navy cloth under white shoulder plates. Repeat the crimson cassette on a scanner cover or pack clasp.",
@@ -17,7 +17,7 @@
   },
   {
     "id": "industrial",
-    "name": "Frontier Industrial",
+    "name": "Windarra Industrial",
     "hull": "Wrap charcoal frames with mining yellow service pods. Keep load-bearing rails exposed steel and place wear around removable covers.",
     "interior": "Mark machine footprints with caution bands. Use neutral worktops and dark walkways to separate crew paths from service bays.",
     "kit": "Match hard hats and packs to the pod finish. Charcoal sleeves and contrasting clasps keep the hands clear.",
@@ -25,7 +25,7 @@
   },
   {
     "id": "aegis",
-    "name": "Aegis Naval",
+    "name": "Kossol Naval",
     "colours": [
       "#455f89",
       "#152338",
@@ -41,7 +41,7 @@
   },
   {
     "id": "helix",
-    "name": "Helix Research",
+    "name": "Astrarium Research",
     "colours": [
       "#d3e3e1",
       "#22434c",
@@ -57,7 +57,7 @@
   },
   {
     "id": "corsair",
-    "name": "Corsair Salvage",
+    "name": "Scroby Salvage",
     "colours": [
       "#8d5340",
       "#282427",
@@ -73,7 +73,7 @@
   },
   {
     "id": "verdant",
-    "name": "Verdant Logistics",
+    "name": "Dufflin Logistics",
     "colours": [
       "#597962",
       "#233c35",
@@ -89,7 +89,7 @@
   },
   {
     "id": "umbra",
-    "name": "Umbra Syndicate",
+    "name": "Almonde Syndicate",
     "colours": [
       "#39364e",
       "#181929",
@@ -105,7 +105,7 @@
   },
   {
     "id": "aurelian",
-    "name": "Aurelian Synod",
+    "name": "Hamal Synod",
     "hull": "Use pearl lavender plates with symmetrical aubergine recesses and fine gold inlays. Keep broad surfaces clean.",
     "interior": "Repeat the gold inlay at door thresholds and console corners. Give screens space against quiet walls.",
     "kit": "Pearl shells over violet cloth. Restrict yellow metal to clasps and scanner trim.",
@@ -113,7 +113,7 @@
   },
   {
     "id": "crystalline",
-    "name": "Vitreous Choir",
+    "name": "Vitreous Nonet",
     "hull": "Pair glacial porcelain with deep petrol seams. Thin turquoise accents should suggest crystal boundaries on the existing plates.",
     "interior": "Keep blue-green catches on white cabinetry and separate glass edges from the workstation face.",
     "kit": "Use ice-coloured plates with dark flexible joints. Tint the case rim and preserve the status lens.",

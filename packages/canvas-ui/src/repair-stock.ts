@@ -363,7 +363,11 @@ export function drawRepairStock(
       by = under ? y + line : y + (h - bh) / 2;
     const space = Math.max(1, under ? w - 60 : left - x - 70);
     const short = !calm && count < needed;
-    drawText(ui, name, x + 60, y + (line - 38) / 2, { size: 16, width: space });
+    drawText(ui, name, x + 60, y + (line - 38) / 2, {
+      name: true,
+      size: 16,
+      width: space,
+    });
     drawText(
       ui,
       needed

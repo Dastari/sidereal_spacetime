@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createSoundscape, type SoundState } from "./game-sound";
 import { beltMix, shipUrl } from "./ship-sound";
 import { takes } from "./ship-sound-catalogue";
+import { every } from "@sidereal/content/test-every";
 const files = vi.hoisted(() => ({
   cold: new Set<string>(),
   preload: vi.fn(async (_url: string) => {}),
@@ -509,9 +510,8 @@ it("thins a whole belt beat to two distinct near details and ignores repeats", (
   ]);
 });
 
-it.each(Object.keys(FACTORY_PROFILES))(
-  "plays %s at four sizes and handles every phase without replaying snapshots",
-  (name) => {
+it("plays every machine at four sizes and handles every phase without replaying snapshots", () =>
+  every(Object.keys(FACTORY_PROFILES), (name) => {
     const facility = name as keyof typeof FACTORY_PROFILES;
     for (const size of MACHINE_SIZES) {
       const { sound, ctx, voices, starts } = graph();
@@ -551,5 +551,4 @@ it.each(Object.keys(FACTORY_PROFILES))(
       expect(voices()).toHaveLength(6);
       sound.dispose();
     }
-  },
-);
+  }));
