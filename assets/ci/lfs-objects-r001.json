@@ -26236,6 +26236,29 @@
           "bytes": 35216
         }
       ]
+    },
+    {
+      "path": "assets/ci/ship-structure-r001-lfs.tar.xz",
+      "bytes": 3504204,
+      "sha256": "dc57f6d66a84ddba8ac0d7a8711693f4cf33108c201752757c989772d1eb69fe",
+      "objects": [
+        {
+          "sha256": "181fa3554ba182a93590d16d2d8e18cb51f85f810a606852b4324227138a2d67",
+          "bytes": 798845
+        },
+        {
+          "sha256": "ba3e1bc6643d8964671b5a1f495c3f593afde6b97433dc1ed170bbe49fa06995",
+          "bytes": 2043880
+        },
+        {
+          "sha256": "c04c7a1e364f1c5a337c6a40907f3d73b3ce001da3a109b7a8afea94712a7898",
+          "bytes": 205434
+        },
+        {
+          "sha256": "c2ac1cee98a4ee8dae924e7f20b46eb3547e62d185fab7eb020db74d31ebfb70",
+          "bytes": 480751
+        }
+      ]
     }
   ]
 }
