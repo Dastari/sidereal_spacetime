@@ -636,6 +636,7 @@ import * as stationSightTables from "./station-sight-tables";
 import * as dialogues from "./rules/dialogues";
 import * as quests from "./rules/quests";
 import * as reactions from "./rules/reactions";
+import * as scenes from "./rules/scenes";
 import * as ruleTables from "./rules/tables";
 import * as armoury from "./armoury";
 import * as armouryTables from "./armoury-tables";
@@ -1135,6 +1136,7 @@ const db = schema(
     characterQuest: ruleTables.characterQuest,
     ruleReceipt: ruleTables.ruleReceipt,
     activeDialogue: ruleTables.activeDialogue,
+    activeScene: ruleTables.activeScene,
     ruleHealth: ruleTables.ruleHealth,
     ruleTrace: ruleTables.ruleTrace,
     armouryCopy: armouryTables.armouryCopy,
@@ -1431,6 +1433,7 @@ export const disconnect = db.clientDisconnected((ctx) => {
     auth.clearOwner(ctx, ctx.sender, "disconnect");
     reactions.leaveOwner(ctx, ctx.sender);
     dialogues.leaveTalks(ctx, ctx.sender);
+    scenes.leaveScenes(ctx, ctx.sender);
   }
 });
 export const claimInputControl = db.reducer((ctx) => {
@@ -5188,6 +5191,16 @@ export const chooseDialogue = db.reducer(
   auth.gameAction(alive(dialogues.chooseDialogue), true),
 );
 export const endTalk = db.reducer({}, auth.gameAction(dialogues.endTalk, true));
+// Scripted station scenes (#876): delivered only while playing for this player, never as a list.
+export const ownScene = db.view(
+  { name: "own_scene", public: true },
+  t.array(ruleTables.ownSceneProjection),
+  auth.gameView(scenes.ownScene),
+);
+export const endScene = db.reducer(
+  { playId: t.string(), skipped: t.bool() },
+  auth.gameAction(scenes.endScene, true),
+);
 export const ownQuests = db.view(
   { name: "own_quests", public: true },
   t.array(ruleTables.ownQuestProjection),

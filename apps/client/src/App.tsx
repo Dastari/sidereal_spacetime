@@ -284,6 +284,7 @@ import {
 } from "./station-map-service";
 import { reactionWarning } from "./reactions";
 import { createQuests } from "./quests";
+import { createScenePlayer } from "./scene-player";
 import { talkOfPanel } from "./npc-talk";
 import { createTalk } from "./talk";
 import {
@@ -713,6 +714,11 @@ export default function App({
     }),
   );
   useEffect(() => () => talk.dispose(), [talk]);
+  const questMusicRef = useRef<string | undefined>(undefined);
+  const sceneMusicRef = useRef<string | undefined>(undefined);
+  const syncStoryMusic = () => {
+    gameAudio.setQuestMusic(sceneMusicRef.current ?? questMusicRef.current);
+  };
   const [quests] = useState(() =>
     createQuests({
       connection: () => connection.current,
@@ -721,11 +727,47 @@ export default function App({
         const spot = stationSpot.current;
         if (spot) setStationWayLit(stationWayTo(spot, room));
       },
-      setMusic: gameAudio.setQuestMusic,
+      setMusic(track) {
+        questMusicRef.current = track;
+        syncStoryMusic();
+      },
       failed: (reason) => setError(cargoFailure(reason)),
       changed: () => gui.current?.invalidate(),
     }),
   );
+  const [scenePlayer] = useState(() =>
+    createScenePlayer({
+      connection: () => connection.current,
+      spot: () => stationSpot.current,
+      guide(room) {
+        const spot = stationSpot.current;
+        if (spot) setStationWayLit(stationWayTo(spot, room));
+      },
+      playerName: () => {
+        const cNow = connection.current;
+        return (cNow && activeCharacter(cNow.db)?.name) || "Visitor";
+      },
+      playerOrigin: () => {
+        const st = sceneState.current;
+        const spot = stationSpot.current;
+        if (!spot) return undefined;
+        return {
+          x: st.localX,
+          y: st.localY,
+          deck: spot.deck,
+          facing: view.current?.playerFacing() ?? 0,
+        };
+      },
+      reducedMotion: () => sceneState.current.reducedMotion ?? false,
+      setMusic(track) {
+        sceneMusicRef.current = track;
+        syncStoryMusic();
+      },
+      failed: (reason) => setError(cargoFailure(reason)),
+      changed: () => gui.current?.invalidate(),
+    }),
+  );
+  useEffect(() => () => scenePlayer.dispose(), [scenePlayer]);
   const questLogOpen = useRef(false);
   useEffect(
     () => (shopOfPanel(servicePanel) ? () => talk.goodsClosed() : undefined),
@@ -4553,13 +4595,32 @@ export default function App({
                   groundItems: () => view.current?.groundItemLabels() ?? [],
                   noticed: () => view.current?.noticed(),
                   quests: () => quests.read(),
-                  speech: () => view.current?.speech() ?? [],
+                  speech: () => [
+                    ...(view.current?.speech() ?? []),
+                    ...scenePlayer.speechBubbles((x, y, deck) =>
+                      view.current?.projectStationPoint(x, y, deck),
+                    ),
+                  ],
                   faces: () => view.current?.faces() ?? [],
                   warning: () =>
                     connection.current
                       ? reactionWarning(connection.current.db)
                       : undefined,
-                  talk,
+                  scene: () => scenePlayer.overlay(),
+                  talk: {
+                    read: () => scenePlayer.talkView() ?? talk.read(),
+                    choose: (n) => {
+                      if (!scenePlayer.active()) talk.choose(n);
+                    },
+                    leave: () => {
+                      if (scenePlayer.active()) scenePlayer.skip();
+                      else talk.leave();
+                    },
+                    portrait: (...args) =>
+                      scenePlayer.talkView()
+                        ? scenePlayer.portrait(...args)
+                        : talk.portrait(...args),
+                  },
                   inventory: {
                     openOperation: (section, id) =>
                       openServicePanel("inventory-operations", { section, id }),
@@ -5009,6 +5070,11 @@ export default function App({
       medkitUses.map((use) => [use.characterId, use.definitionId]),
     );
     sceneState.current = {
+      scriptedScene: () => {
+        const r = scenePlayer.renderState();
+        if (r) gui.current?.invalidate();
+        return r;
+      },
       weaponAudio: worldSound.weaponEvent,
       stationAudio: worldSound.stationMoment,
       factoryAudio: worldSound.factoryMoment,

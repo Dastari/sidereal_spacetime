@@ -503,6 +503,25 @@ export type SceneState = {
   spaceRegion?: SpaceRegion;
   /** A free camera (#876): whole decks of a station within this reach, closed doors or not. */
   overview?: { readonly reachM: number };
+  /** Active scripted station scene (#876): local-only camera and player puppet pose; keeps interior visibility rules. */
+  scriptedScene?: () =>
+    | {
+        readonly camera: {
+          readonly x: number;
+          readonly y: number;
+          readonly deck: number;
+          readonly distance: number;
+          readonly pitch: number;
+          readonly yaw: number;
+        };
+        readonly playerActor?: {
+          readonly x: number;
+          readonly y: number;
+          readonly deck: number;
+          readonly facing: number;
+        };
+      }
+    | undefined;
   reducedMotion?: boolean;
   /** The player's own choice; without one, weapon effects follow `reducedMotion`. */
   reducedFlash?: boolean;
@@ -2573,6 +2592,16 @@ async function buildWorld(
       const [x, y, z] = traversalFrame.acceptedPositionM;
       avatar.position.set(x, z, -y);
     }
+    const activeScripted = stationVessel ? state.scriptedScene?.() : undefined;
+    if (activeScripted?.playerActor && stationVessel) {
+      // Visual-only local puppet pose; authoritative character and room visibility stay untouched.
+      const pa = activeScripted.playerActor;
+      const deckY =
+        stationVessel.station.station.decks.get(pa.deck)?.elevationM ??
+        walkingElevation;
+      avatar.position.set(pa.x, deckY, -pa.y);
+      avatar.rotation.y = -pa.facing;
+    }
     // Native r002 deck datum; this offset is presentation, not simulation height.
     marker.position.copyFrom(avatar.position);
     marker.position.y += 0.02;
@@ -2654,6 +2683,16 @@ async function buildWorld(
       -(framing.target.x * s + framing.target.y * c),
     );
     camera.radius = framing.halfExtent / Math.tan(camera.fov / 2);
+    if (activeScripted && stationVessel && !freePose) {
+      const sc = activeScripted.camera;
+      const scY =
+        stationVessel.station.station.decks.get(sc.deck)?.elevationM ??
+        walkingElevation;
+      camera.target.set(sc.x * c - sc.y * s, scY + 1.1, -(sc.x * s + sc.y * c));
+      camera.radius = sc.distance;
+      camera.beta = sc.pitch;
+      camera.alpha = -Math.PI / 2 - displayed.heading - sc.yaw;
+    }
     const bodies = visibleBodies(frameStarted);
     const focus = bodies.find((body) => body.id === focusedBodyId);
     if (focusedBodyId && !focus) {
@@ -4252,6 +4291,18 @@ async function buildWorld(
         const p = pointOnScreen(at);
         return p ? [{ ...words, ...p }] : [];
       });
+    },
+    /** Projects a station-local coordinate (x, y, deck) into CSS screen pixels for scene speech bubbles. */
+    projectStationPoint(x: number, y: number, deck = 0, heightM = 1.95) {
+      if (!vesselPresented || !stationVessel || focusedBodyId) return undefined;
+      const deckY =
+        stationVessel.station.station.decks.get(deck)?.elevationM ??
+        walkingElevation;
+      const c = Math.cos(displayed.heading),
+        s = Math.sin(displayed.heading);
+      return pointOnScreen(
+        new Vector3(x * c - y * s, deckY + heightM, -(x * s + y * c)),
+      );
     },
     /** Heads of who may speak to the player, on the canvas in CSS pixels:
      * above the middle, and how high. */

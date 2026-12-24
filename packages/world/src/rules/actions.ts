@@ -11,6 +11,7 @@ import {
   takeItems,
   takeMoney,
 } from "./quests";
+import { startScene } from "./scenes";
 
 /** Everything a rule can do to the world, in the transaction it stands in. */
 export function runAction(
@@ -106,5 +107,13 @@ export function runAction(
     }
     case "watch-warn":
       return warnByWatch(ctx, characterId, stationId);
+    case "play-scene":
+      return void startScene(
+        ctx,
+        characterId,
+        stationId,
+        personId,
+        action.scene,
+      );
   }
 }
