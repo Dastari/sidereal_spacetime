@@ -1,0 +1,400 @@
+import { describe, expect, it } from "vitest";
+import { SHIP_PLANS, SHUTTLE_PLAN, WREN_PLAN } from "@sidereal/content/prefabs";
+import {
+  readShipPrefab,
+  validateShipPrefabDraft,
+  type ShipPrefabDocumentV1,
+} from "@sidereal/content/ship-prefab";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import {
+  DEVELOPER_PROFILE,
+  PLAYER_PROFILE,
+  canPlace,
+  carriedPieces,
+  editVessel,
+  snapPiece,
+  vesselPieces,
+  type VesselCommand,
+  type VesselProfile,
+} from "./vessel-edit";
+
+const catalog = defaultPrefabComponentCatalog();
+const edit = (
+  doc: ShipPrefabDocumentV1,
+  commands: VesselCommand[],
+  profile: VesselProfile = DEVELOPER_PROFILE,
+) => editVessel(doc, commands, { catalog, profile });
+const done = (...args: Parameters<typeof edit>) => {
+  const result = edit(...args);
+  if (!result.ok) throw Error(JSON.stringify(result.problems));
+  return result;
+};
+const refused = (...args: Parameters<typeof edit>) => {
+  const result = edit(...args);
+  expect(result.ok).toBe(false);
+  return result.problems.map((p) => p.text);
+};
+const piece = (doc: ShipPrefabDocumentV1, id: string) =>
+  vesselPieces(doc, catalog).find((p) => p.id === id);
+
+/** Every kind of step on the Wren, each allowed. */
+const STEPS: Record<string, VesselCommand[]> = {
+  place: [
+    {
+      do: "place",
+      id: "new-chair",
+      what: "cabin.chair",
+      at: [5.4, 0.4],
+      turn: "port",
+    },
+  ],
+  move: [{ do: "move", id: "chair-a", at: [5.4, 0.4] }],
+  turn: [{ do: "turn", id: "chair-a", turn: "aft" }],
+  remove: [{ do: "remove", id: "table" }],
+  "remove two and place one": [
+    { do: "remove", id: "chair-a" },
+    { do: "remove", id: "table" },
+    {
+      do: "place",
+      id: "new-table",
+      what: "cabin.table",
+      at: [6, 1.3],
+      turn: "aft",
+    },
+  ],
+  "swap two chairs": [
+    { do: "move", id: "chair-a", at: [7.1, 1.55] },
+    { do: "move", id: "chair-b", at: [5.4, 1.55] },
+  ],
+  "remove the helm": [{ do: "remove", id: "helm" }],
+  "remove a gun": [{ do: "remove", id: "turret" }],
+};
+
+describe("one step", () => {
+  it.each(Object.entries(STEPS))(
+    "%s: is done, and undo brings all back",
+    (_, step) => {
+      const before = JSON.stringify(WREN_PLAN);
+      const now = done(WREN_PLAN, step);
+      expect(JSON.stringify(WREN_PLAN)).toBe(before);
+      expect(now.document).not.toEqual(WREN_PLAN);
+      expect(readShipPrefab(JSON.parse(JSON.stringify(now.document)))).toEqual(
+        now.document,
+      );
+      const back = done(now.document, JSON.parse(JSON.stringify(now.undo)));
+      expect(back.document).toEqual(WREN_PLAN);
+      expect(done(WREN_PLAN, back.undo).document).toEqual(now.document);
+    },
+  );
+
+  it("is refused as a whole", () => {
+    expect(
+      refused(WREN_PLAN, [
+        { do: "remove", id: "chair-a" },
+        { do: "move", id: "chair-b", at: [6.4, 1.55] },
+      ]),
+    ).toEqual(["Chair stands in Table for two"]);
+  });
+
+  it("says it once when two pieces of a kind are in the way", () => {
+    // Both lockers of the cabin stand side by side.
+    const bunk = {
+      id: "b",
+      what: "crew-bunk.sm",
+      at: [6, 3] as [number, number],
+      turn: "starboard" as const,
+    };
+    const said = ["Crew bunk SM stands in Wall locker"];
+    expect(refused(WREN_PLAN, [{ do: "place", ...bunk }])).toEqual(said);
+    expect(canPlace(WREN_PLAN, bunk, { catalog }).map((p) => p.text)).toEqual(
+      said,
+    );
+  });
+
+  it("tells what the design lacks after it", () => {
+    const { problems } = done(WREN_PLAN, [{ do: "remove", id: "helm" }]);
+    expect(problems.map((p) => p.code)).toContain("rooms.station");
+  });
+
+  it("does not have to repair an old fault elsewhere", () => {
+    const old = structuredClone(WREN_PLAN);
+    old.fixtures!.find((f) => f.id === "chair-b")!.at = [6.4, 1.55];
+    expect(done(old, STEPS.turn).problems.map((p) => p.code)).toContain(
+      "fixture.overlap",
+    );
+  });
+});
+
+describe("a machine", () => {
+  it("never stands in a door, which the rules of a ship do not ask", () => {
+    const at: [number, number] = [4, -1];
+    const said = canPlace(
+      WREN_PLAN,
+      { id: "x", what: "battery.sm", at, turn: "fore" },
+      { catalog },
+    );
+    expect(said.map((p) => p.code)).toContain("part.approach");
+  });
+});
+
+describe("the helm and its chair", () => {
+  const near = (doc: ShipPrefabDocumentV1) => {
+    const helm = vesselPieces(doc, catalog).find((p) => p.id === "helm")!;
+    const chair = vesselPieces(doc, catalog).find((p) => p.id === "chair")!;
+    return [chair.at[0] - helm.at[0], chair.at[1] - helm.at[1], chair.turn];
+  };
+  // Half a metre between the lines, as on the Wren.
+  const chair = "shipyard.equipment.pilot-seat";
+  const at = snapPiece(WREN_PLAN, chair, [11, 2], "fore", {
+    catalog,
+    grid: PLAYER_PROFILE.grid,
+  });
+  const ship = done(WREN_PLAN, [
+    { do: "place", id: "chair", what: chair, at, turn: "fore" },
+  ]).document;
+
+  it.each<[string, VesselCommand, unknown]>([
+    [
+      "the helm moves",
+      { do: "move", id: "helm", at: [12, -1.5] },
+      [-1, 0, "fore"],
+    ],
+    [
+      "the chair moves",
+      { do: "move", id: "chair", at: [11, -1.5] },
+      [-1, 0, "fore"],
+    ],
+  ])("go together when %s", (_, command, there) => {
+    expect(near(ship)).toEqual(there);
+    const now = done(ship, [command], PLAYER_PROFILE);
+    expect(near(now.document)).toEqual(there);
+    expect(piece(now.document, "helm")!.at).toEqual([12, -1.5]);
+    expect(now.changed.sort()).toEqual(["chair", "helm"]);
+    expect(done(now.document, now.undo, PLAYER_PROFILE).document).toEqual(ship);
+  });
+
+  it("say once what is in the way of both", () => {
+    expect(refused(ship, [{ do: "move", id: "helm", at: [12, 0.5] }])).toEqual([
+      "Short bench stands where people use Navigation console SM",
+    ]);
+  });
+
+  it("turn about the helm, whichever is turned", () => {
+    for (const id of ["helm", "chair"]) {
+      const { document, undo } = done(ship, [{ do: "turn", id, turn: "port" }]);
+      expect(near(document)).toEqual([0, -1, "port"]);
+      expect(done(document, undo).document).toEqual(ship);
+    }
+  });
+
+  it("are tried and drawn together", () => {
+    const helm = {
+      ...piece(SHUTTLE_PLAN, "helm")!,
+      at: [6, 1] as [number, number],
+    };
+    expect(
+      carriedPieces(SHUTTLE_PLAN, helm, { catalog }).map((p) => [p.id, p.at]),
+    ).toEqual([
+      ["helm", [6, 1]],
+      ["chair", [5, 1]],
+    ]);
+    // Out of the ship at the bow: the console no longer stands, whatever the chair does.
+    expect(
+      canPlace(SHUTTLE_PLAN, { ...helm, at: [8, 1] }, { catalog }),
+    ).not.toEqual([]);
+  });
+
+  it("the chair goes when the helm goes, and stays gone alone", () => {
+    const now = done(SHUTTLE_PLAN, [{ do: "remove", id: "helm" }]);
+    expect(piece(now.document, "chair")).toBeUndefined();
+    expect(done(now.document, now.undo).document).toEqual(SHUTTLE_PLAN);
+    const alone = done(SHUTTLE_PLAN, [{ do: "remove", id: "chair" }]);
+    expect(piece(alone.document, "helm")).toBeDefined();
+    expect(
+      snapPiece(
+        alone.document,
+        "shipyard.equipment.pilot-seat",
+        [3, 3],
+        "fore",
+        {
+          catalog,
+          grid: PLAYER_PROFILE.grid,
+        },
+      ),
+    ).toEqual(piece(SHUTTLE_PLAN, "chair")!.at);
+  });
+
+  it("a chair stands nowhere else", () => {
+    expect(
+      refused(WREN_PLAN, [
+        {
+          do: "place",
+          id: "seat",
+          what: "shipyard.equipment.pilot-seat",
+          at: [5, -2],
+          turn: "fore",
+        },
+      ]),
+    ).toEqual([
+      "Pilot chair has to stand right in front of the helm and look the same way",
+    ]);
+  });
+});
+
+describe("a bunk people wake beside", () => {
+  it("goes only when there is another", () => {
+    expect(refused(WREN_PLAN, [{ do: "remove", id: "bunk" }])).toEqual([
+      "People wake beside this bunk. Place another bunk first",
+    ]);
+    const plan = SHIP_PLANS.find((s) => s.id === "fed.s.petrel-plan")!;
+    const now = done(plan, [{ do: "remove", id: plan.wakeBeside! }]);
+    expect(now.document.wakeBeside).not.toBe(plan.wakeBeside);
+    expect(piece(now.document, now.document.wakeBeside!)).toBeDefined();
+    expect(done(now.document, now.undo).document).toEqual(plan);
+  });
+});
+
+describe("replace", () => {
+  it("keeps the place, and the wires of a door go to the new one", () => {
+    const now = done(WREN_PLAN, [
+      {
+        do: "replace",
+        id: "personnel-outer",
+        newId: "new-lock",
+        what: "airlock.exterior.md",
+      },
+    ]);
+    expect(now.document.logic!.devices.some((d) => d.door === "new-lock")).toBe(
+      true,
+    );
+    expect(done(now.document, now.undo).document).toEqual(WREN_PLAN);
+  });
+});
+
+describe("what is not allowed", () => {
+  it("is refused with a reason and never thrown", () => {
+    const say = (command: unknown, profile?: VesselProfile) =>
+      refused(WREN_PLAN, [command as VesselCommand], profile)[0];
+    expect(say(null)).toBe("There is no such command");
+    expect(say({ do: "remove", id: "nobody" })).toBe("This piece is not there");
+    expect(say({ do: "remove", id: "personnel-outer" })).toMatch(/hull/);
+    expect(say({ do: "remove", id: "personnel-outer" }, PLAYER_PROFILE)).toBe(
+      "This piece cannot be changed here",
+    );
+    expect(
+      say({ do: "place", id: "a", what: "cabin.chair", at: [4.21, 0.2] }),
+    ).toBe("This place is between the lines");
+    expect(
+      say({ do: "place", id: "a", what: "cabin.chair", at: [NaN, 0] }),
+    ).toMatch(/not valid/);
+    expect(
+      say({ do: "place", id: "helm", what: "cabin.chair", at: [4.2, 0.2] }),
+    ).toBe("helm exists already");
+    expect(
+      say({
+        do: "restore",
+        piece: {
+          id: "a",
+          what: "cabin.chair",
+          at: [5.4, 0.4],
+          order: 0,
+          ammo: 9,
+        },
+      }),
+    ).toBe('A command has no "ammo"');
+    expect(
+      say(
+        { do: "place", id: "a", what: "cabin.chair", at: [4.2, 0.2] },
+        { ...PLAYER_PROFILE, allowed: ["cabin.table"] },
+      ),
+    ).toBe("Chair is not available");
+    expect(edit(WREN_PLAN, []).ok).toBe(false);
+    expect(
+      edit(WREN_PLAN, Array(65).fill({ do: "turn", id: "table", turn: "aft" }))
+        .ok,
+    ).toBe(false);
+  });
+});
+
+describe("where a hand puts it", () => {
+  const snap = (
+    what: string,
+    near: [number, number],
+    from?: [number, number],
+  ) =>
+    snapPiece(WREN_PLAN, what, near, "fore", {
+      catalog,
+      grid: PLAYER_PROFILE.grid,
+      from,
+    });
+  it("keeps a piece between the lines when it moves in whole steps", () => {
+    const helm = piece(WREN_PLAN, "helm")!;
+    expect(helm.at[1] % 1).not.toBe(0);
+    const [x0, y0, x1, y1] = helm.rect;
+    expect(
+      snap(helm.what, [(x0 + x1) / 2 - 0.9, (y0 + y1) / 2 + 0.1], helm.at),
+    ).toEqual([helm.at[0] - 1, helm.at[1]]);
+  });
+  it("puts furniture against the wall, and never into it", () => {
+    const { rect } = WREN_PLAN.rooms.find((r) => r.id === "cabin")!;
+    const [x, y] = snap("cabin.chair", [rect[0] + 0.3, rect[1] + 0.3]);
+    expect(x - rect[0]).toBeCloseTo(0.2);
+    expect(y - rect[1]).toBeCloseTo(0.2);
+  });
+});
+
+/** The quick test of a drag and the full check give the same answer, on every plan. */
+describe("the quick test", () => {
+  it.each(SHIP_PLANS.map((s) => [s.id, s] as const))(
+    "agrees on %s",
+    (_, plan) => {
+      const pieces = vesselPieces(plan, catalog).filter(
+        (p) => p.kind === "part" || p.kind === "furniture",
+      );
+      // The full check never asks whether a machine blocks a door or a button.
+      const quick = (p: Parameters<typeof canPlace>[1]) =>
+        canPlace(plan, p, { catalog }).filter(
+          (q) => !q.code.startsWith("part."),
+        );
+      const clean = new Set(
+        validateShipPrefabDraft(plan, catalog).map((i) => i.message),
+      );
+      expect(clean.size).toBe(0);
+      for (const p of pieces) expect(quick(p)).toEqual([]);
+      // Some pieces, each to some places spread over the ship, the same in every run.
+      let seed = plan.id.length;
+      const next = (n: number) =>
+        (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+      let bad = 0;
+      for (let i = 0; i < 6; i++) {
+        const p = pieces[next(pieces.length)];
+        const to = pieces[next(pieces.length)];
+        const at: [number, number] =
+          p.kind === "part"
+            ? [Math.round(to.at[0]) + next(3) - 1, Math.round(to.at[1])]
+            : [...to.at];
+        const said = quick({ ...p, at });
+        const all = carriedPieces(plan, { ...p, at }, { catalog });
+        const now = (id: string) => all.find((x) => x.id === id);
+        const moved = {
+          ...plan,
+          mounts: plan.mounts.map((m) => ({ ...m, at: now(m.id)?.at ?? m.at })),
+          fixtures: plan.fixtures?.map((f) => ({
+            ...f,
+            at: now(f.id)?.at ?? f.at,
+          })),
+        };
+        const full = validateShipPrefabDraft(moved, catalog).filter(
+          (x) => x.severity === "error" && x.code !== "rooms.station",
+        );
+        expect([p.id, at, said.length > 0]).toEqual([
+          p.id,
+          at,
+          full.length > 0,
+        ]);
+        if (full.length) bad++;
+      }
+      expect(bad).toBeGreaterThan(0);
+    },
+  );
+});
