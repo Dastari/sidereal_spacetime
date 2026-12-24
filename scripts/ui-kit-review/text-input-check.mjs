@@ -5,10 +5,16 @@
  *
  * Needs a running review server (see vite.config.ts). */
 import { rmSync } from "node:fs";
-import { cdp, launchChrome, sleep } from "../prefab-render-harness/cdp.mjs";
+import {
+  assertServerCheckout,
+  cdp,
+  launchChrome,
+  sleep,
+} from "../prefab-render-harness/cdp.mjs";
 
 const port = /--port=(\d+)/.exec(process.argv.join(" "))?.[1] ?? "5480";
 const base = `http://127.0.0.1:${port}/scripts/ui-kit-review/index.html`;
+await assertServerCheckout(base, "ui-kit-review");
 const { chrome, endpoint, profile } = await launchChrome(1200, 800);
 let failures = 0;
 try {
