@@ -1,4 +1,9 @@
 import {
+  JUMP_VIEW,
+  jumpDrawsBack,
+  type JumpMoment,
+} from "./environment/jump-look";
+import {
   createStationDockingView,
   openHangar,
   type StationDockingState,
@@ -475,6 +480,8 @@ export type SceneState = {
   /** The player's own choice; without one, weapon effects follow `reducedMotion`. */
   reducedFlash?: boolean;
   bodies?: readonly SpaceBodyState[];
+  /** The jump the ship is making. Drawn only; the server says when each part begins. */
+  jump?: JumpMoment;
   crewAppearance?: CrewAppearance;
   /** Other characters on this deck (server views only; never inventory or health). */
   crewmates?: readonly RemoteCrewState[];
@@ -2476,7 +2483,14 @@ async function buildWorld(
             ? deckCameraActorWeight(zoom, initialDeckZoom, !!reviewDeck, aspect)
             : 0,
       lift: deckView ? 0.8 : 0,
-      halfExtent: deckView ? zoom : evaCamera ? evaZoom : flightZoom,
+      halfExtent: evaCamera
+        ? evaZoom
+        : Math.max(
+            deckView ? zoom : flightZoom,
+            state.jump && !state.reducedMotion && jumpDrawsBack(state.jump)
+              ? JUMP_VIEW[deckView ? "deck" : "flight"]
+              : 0,
+          ),
       alpha: evaCamera
         ? evaCameraAlpha(evaTurn)
         : cameraAlpha(displayed.heading, deckView, orbit),
@@ -2707,6 +2721,7 @@ async function buildWorld(
       planetsEnabled: debugFeatures.snapshot().planets,
       reducedMotion: state.reducedMotion ?? false,
       bodies: insideStation ? bodiesFromStation(bodies) : bodies,
+      jump: focusedBodyId ? undefined : state.jump,
     });
     debugFeatures.afterFrame();
     localGlow.sync();
@@ -3503,6 +3518,10 @@ async function buildWorld(
   });
   return {
     updateFurnishings,
+    /** Nothing but the own ship is left in the picture of a jump; the rest may be hidden. */
+    get jumpCovers() {
+      return environment.jumpCovers;
+    },
     setVessel(input: VesselInput) {
       const source = options.construction;
       const owner = input.ownedVesselId;
