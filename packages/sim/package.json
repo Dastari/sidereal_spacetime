@@ -36,6 +36,7 @@
     "./vault": "./src/vault.ts",
     "./afterburner": "./src/afterburner.ts",
     "./running-dark": "./src/running-dark.ts",
+    "./ship-tow": "./src/ship-tow.ts",
     "./station-keeping": "./src/station-keeping.ts",
     "./walking-catch-up": "./src/walking-catch-up.ts",
     "./navigation-operator-context": "./src/navigation-operator-context.ts",

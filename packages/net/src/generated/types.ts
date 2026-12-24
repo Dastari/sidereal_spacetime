@@ -4713,6 +4713,18 @@ export const ShipTanksShown = __t.object("ShipTanksShown", {
 });
 export type ShipTanksShown = __Infer<typeof ShipTanksShown>;
 
+export const ShipTow = __t.object("ShipTow", {
+  shipId: __t.string(),
+  endsMicros: __t.u64(),
+});
+export type ShipTow = __Infer<typeof ShipTow>;
+
+export const ShipTowReading = __t.object("ShipTowReading", {
+  shipId: __t.string(),
+  endsMicros: __t.u64(),
+});
+export type ShipTowReading = __Infer<typeof ShipTowReading>;
+
 export const ShipTransit = __t.object("ShipTransit", {
   shipId: __t.string(),
   systemId: __t.string(),
@@ -6346,6 +6358,9 @@ export type VisibleShipRailCharges = __Infer<typeof VisibleShipRailCharges>;
 
 export const VisibleShipSystemEffects = __t.object("VisibleShipSystemEffects", {});
 export type VisibleShipSystemEffects = __Infer<typeof VisibleShipSystemEffects>;
+
+export const VisibleShipTows = __t.object("VisibleShipTows", {});
+export type VisibleShipTows = __Infer<typeof VisibleShipTows>;
 
 export const VisibleShipsRunningDark = __t.object("VisibleShipsRunningDark", {});
 export type VisibleShipsRunningDark = __Infer<typeof VisibleShipsRunningDark>;

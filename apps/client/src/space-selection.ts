@@ -138,7 +138,9 @@ export function spaceDetails(
       contact?.platform ||
         desc?.publishedExteriorAssetId === "prefab:fed.s.sentinel"
         ? "Defense station"
-        : "Ship",
+        : db.visibleShipTows.shipId.find(id)
+          ? "Ship · Waits for a tow home"
+          : "Ship",
       intel,
       contact,
     );

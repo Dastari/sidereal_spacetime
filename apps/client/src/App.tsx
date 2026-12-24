@@ -4070,7 +4070,11 @@ export default function App({
                           x: pose.x,
                           y: pose.y,
                           heading: pose.heading,
-                          name: info?.displayName || "Unknown ship",
+                          name:
+                            (info?.displayName || "Unknown ship") +
+                            (db.visibleShipTows.shipId.find(row.shipId)
+                              ? " · Waits for a tow"
+                              : ""),
                           hull: info
                             ? publishedChartHull(
                                 info.publishedExteriorAssetId,

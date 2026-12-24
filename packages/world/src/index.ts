@@ -619,6 +619,8 @@ import {
   transitGateReceipt,
   visibleTransitGateProjection,
 } from "./transit-gate-tables";
+import { shipTow, visibleShipTowProjection } from "./ship-tow-tables";
+import * as shipTows from "./ship-tow";
 import { isShipInTheLight } from "./gate-hold";
 import * as transitGate from "./transit-gate";
 import {
@@ -1103,6 +1105,7 @@ const db = schema(
     transitGateStructure,
     transitGateState,
     transitGateReceipt,
+    shipTow,
     medkitUse,
     medkitWait,
     stationShopStock,
@@ -2208,6 +2211,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stationDocking.stepStationBerths(ctx);
     stationCargo.stepStationCargo(ctx);
     transitGate.stepTransitGatesTick(ctx);
+    shipTows.stepShipTows(ctx);
     shipLogic.stepShipLogic(ctx);
     shipMountActivations.stepShipDefense(ctx);
     stepDefensePlatforms(ctx, previous?.last);
@@ -5107,6 +5111,16 @@ export const registerTransitGate = db.reducer(
 export const operatorOpenStarSystem = db.reducer(
   { operationId: t.string(), key: t.string(), open: t.bool() },
   starSystem.openStarSystem,
+);
+/** The way home from another star system for a ship that cannot fly any more. */
+export const callShipTow = db.reducer(
+  { call: t.bool() },
+  auth.gameAction(alive(shipTows.callShipTow), true),
+);
+export const visibleShipTows = db.view(
+  { name: "visible_ship_tows", public: true },
+  t.array(visibleShipTowProjection),
+  auth.gameView(shipTows.visibleShipTows),
 );
 export const setTransitGateService = db.reducer(
   {
