@@ -57,6 +57,16 @@ describe("station power", () => {
     expect(solve.nextS).toBeUndefined();
   });
 
+  it("has enough for a fight that lasts a whole day", () => {
+    const { solve, state } = run({ ...fresh, mode: "combat" }, 24 * 3600);
+    expect(dark(state)).toEqual([]);
+    expect(solve.demandW).toBeGreaterThan(
+      solveStationPower(net, fresh).demandW,
+    );
+    expect(solve.availableW).toBeGreaterThan(solve.demandW);
+    expect(Object.entries(solve.supply).filter(([, v]) => v < 1)).toEqual([]);
+  });
+
   it("uses the stats of the ship catalogue", () => {
     const catalog = shipComponentCatalogFor(KEYSTONE_SERVICES.catalog);
     const reactor = catalog.components.find(({ id }) => id === "reactor.xl")!;
