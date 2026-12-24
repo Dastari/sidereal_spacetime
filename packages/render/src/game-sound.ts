@@ -155,7 +155,7 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
   const last = new Map<string, number>();
   const playing = new Map<AudioBufferSourceNode, SoundCue>();
   let scene: SoundState["scene"] = "menu";
-  beds.update({ scene, thrust: 0, speed: 0, cruise: false, powered: false });
+  beds.update({ scene });
 
   const held = new Map<AudioBufferSourceNode, () => void>();
   const loading = new Set<SoundCue>();
@@ -254,6 +254,7 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
     const when =
       now + (Number.isFinite(delay) ? Math.min(0.09, Math.max(0, delay)) : 0);
     voice.start(when, take.offset, take.duration);
+    if (critical.has(cue)) beds.duck(when - now + take.duration);
   }
 
   return {
@@ -268,7 +269,10 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
     warmWeapon: weapons.warm,
     cancelWeapon: weapons.cancel,
     /** Dip weapon fire under speech. Alarms and interface cues do this by themselves. */
-    duckWeapons: weapons.duck,
+    duckWeapons(level: number, seconds: number) {
+      weapons.duck(level, seconds);
+      beds.duck(seconds);
+    },
     weaponStats: weapons.stats,
     update(state: SoundState) {
       if (disposed) return;
