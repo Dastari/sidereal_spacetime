@@ -3,7 +3,7 @@ import { layoutBodies } from "./tactical-map-bodies";
 
 const body = {
   id: "body",
-  name: "Pelagic",
+  name: "Bise",
   kind: "planet",
   x: 120,
   y: 100,

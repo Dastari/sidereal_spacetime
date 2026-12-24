@@ -60,7 +60,7 @@ function sample(missile?: FireControl["missile"], frame = overlay) {
 it("a nearest contact stays a lock prompt, never a confirmed lock", () => {
   const { labels } = sample({ variant: "seeker", ready: true });
   expect(labels).toContain("L · Lock");
-  expect(labels).toContain("Nearest · 110 m");
+  expect(labels).toContain("NEAREST · 110 m");
   expect(labels).not.toContain("Locked");
 });
 it("only an acknowledged tracked contact gets hard brackets", () => {
@@ -68,7 +68,7 @@ it("only an acknowledged tracked contact gets hard brackets", () => {
   const locked = sample({ variant: "breaker", target: "b", ready: true });
   expect(pending.labels).toContain("Acquiring");
   expect(locked.labels).toContain("Locked");
-  expect(locked.labels).toContain("Tracked · 90 m");
+  expect(locked.labels).toContain("TRACKED · 90 m");
   expect(locked.ctx.stroke.mock.calls.length).toBeGreaterThan(
     pending.ctx.stroke.mock.calls.length,
   );

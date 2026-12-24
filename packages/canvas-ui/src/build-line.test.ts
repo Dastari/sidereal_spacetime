@@ -6,6 +6,7 @@ import {
 } from "./build-line";
 import { serviceTestUi } from "./kit/test-ui";
 import type { Rect } from "./layout";
+import { every } from "@sidereal/content/test-every";
 
 function open(
   size: { width: number; height: number },
@@ -62,35 +63,39 @@ function open(
   };
 }
 
-test.each([
-  [1440, 900],
-  [1280, 720],
-  [900, 420],
-  [844, 390],
-  [390, 780],
-  [320, 480],
-])("every control lies on the screen and apart at %i × %i", (w, h) => {
-  const { panel, bar, list, buttons, text } = buildLineLayout(
-    { x: 0, y: 0, w, h },
-    4,
-  );
-  const all = [...list, ...buttons];
-  for (const r of [bar, text, ...all, ...(panel ? [panel] : [])]) {
-    expect(r.x).toBeGreaterThanOrEqual(0);
-    expect(r.y).toBeGreaterThanOrEqual(0);
-    expect(r.x + r.w).toBeLessThanOrEqual(w);
-    expect(r.y + r.h).toBeLessThanOrEqual(h);
-  }
-  const apart = (a: Rect, b: Rect) =>
-    a.x + a.w <= b.x ||
-    b.x + b.w <= a.x ||
-    a.y + a.h <= b.y ||
-    b.y + b.h <= a.y;
-  all.push(text);
-  for (const [i, a] of all.entries())
-    for (const b of all.slice(i + 1)) expect(apart(a, b)).toBe(true);
-  if (panel) expect(apart(panel, bar)).toBe(true);
-});
+test("every control lies on the screen and apart at every size", () =>
+  every(
+    [
+      [1440, 900],
+      [1280, 720],
+      [900, 420],
+      [844, 390],
+      [390, 780],
+      [320, 480],
+    ],
+    (w, h) => {
+      const { panel, bar, list, buttons, text } = buildLineLayout(
+        { x: 0, y: 0, w, h },
+        4,
+      );
+      const all = [...list, ...buttons];
+      for (const r of [bar, text, ...all, ...(panel ? [panel] : [])]) {
+        expect(r.x).toBeGreaterThanOrEqual(0);
+        expect(r.y).toBeGreaterThanOrEqual(0);
+        expect(r.x + r.w).toBeLessThanOrEqual(w);
+        expect(r.y + r.h).toBeLessThanOrEqual(h);
+      }
+      const apart = (a: Rect, b: Rect) =>
+        a.x + a.w <= b.x ||
+        b.x + b.w <= a.x ||
+        a.y + a.h <= b.y ||
+        b.y + b.h <= a.y;
+      all.push(text);
+      for (const [i, a] of all.entries())
+        for (const b of all.slice(i + 1)) expect(apart(a, b)).toBe(true);
+      if (panel) expect(apart(panel, bar)).toBe(true);
+    },
+  ));
 
 test("the room takes the pointer and the keys for turning and walking", () => {
   const { ui, view } = open({ width: 1280, height: 720 });

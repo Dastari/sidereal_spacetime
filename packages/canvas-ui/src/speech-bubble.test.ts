@@ -99,6 +99,6 @@ it("says above the words who speaks", () => {
     return { h: area!.h, words: text.mock.calls.map(([words]) => words) };
   };
   const named = drawn("Oliver Shevchuk");
-  expect(named.words[0]).toBe("Oliver Shevchuk");
+  expect(named.words[0]).toBe("OLIVER SHEVCHUK");
   expect(named.h).toBeGreaterThan(drawn().h);
 });

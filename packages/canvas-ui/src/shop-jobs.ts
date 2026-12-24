@@ -57,7 +57,7 @@ export function drawShopJobs(
     drawSurface(ui, card, { kind: "raised", active: open });
     const x = card.x + 16,
       w = card.w - 32;
-    drawText(ui, job.name, x, card.y + 14, { size: 19, width: w });
+    drawText(ui, job.name, x, card.y + 14, { name: true, size: 19, width: w });
     const text = clampLines(ui, job.text, w, 2, 15).lines;
     text.forEach((line, n) =>
       drawText(ui, line, x, card.y + 42 + n * 19, {

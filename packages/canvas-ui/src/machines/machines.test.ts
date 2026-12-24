@@ -269,7 +269,5 @@ test("one belt can bring several goods", () => {
 test("names keep their capitals inside a sentence", () => {
   expect(inSentence("Iron Ore")).toBe("iron ore");
   expect(inSentence("Battery bank LG")).toBe("battery bank LG");
-  expect(inSentence("Aurelian resonance drive")).toBe(
-    "Aurelian resonance drive",
-  );
+  expect(inSentence("Hamal resonance drive")).toBe("Hamal resonance drive");
 });

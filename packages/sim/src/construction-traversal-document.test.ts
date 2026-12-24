@@ -18,6 +18,7 @@ import {
   canOccupyDeck,
   sweepDeckCircle,
 } from "./construction-collision";
+import { every } from "@sidereal/content/test-every";
 
 test("exact native two-deck document keeps actual upper floor and lower roof apertures open", () => {
   const d = createNativeTraversalRoomDocument(),
@@ -46,42 +47,48 @@ test("exact native two-deck document keeps actual upper floor and lower roof ape
   ]);
 });
 
-test.each([
-  "pin",
-  "floor",
-  "roof",
-  "upper-roof",
-  "hole",
-  "datum",
-  "native-part",
-  "aperture",
-  "alias",
-  "mixed-kit",
-  "fitting",
-  "route",
-  "unknown-binding",
-] as const)("changed %s cannot borrow the native traversal proof", (kind) => {
-  const d = createNativeTraversalRoomDocument(),
-    r = d.traversalRoom!;
-  if (kind === "pin") r.pin.sha256 = "0".repeat(64);
-  if (kind === "floor") d.floors[0].origin[0]++;
-  if (kind === "roof") d.layout.decks[0].roof = false;
-  if (kind === "upper-roof") d.layout.decks[1].roof = true;
-  if (kind === "hole") d.layout.decks[1].holes = [];
-  if (kind === "datum") d.layout.decks[1].elevation++;
-  if (kind === "native-part") r.parts[0].sourcePartId = r.parts[1].sourcePartId;
-  if (kind === "aperture") r.apertures.pop();
-  if (kind === "alias") r.parts[0].id = d.layout.tiles[0].id;
-  if (kind === "mixed-kit") d.pressureRoom = { ...r.pin };
-  if (kind === "fitting")
-    d.layout.fittings.push({ id: "unqualified" } as never);
-  if (kind === "route") d.layout.routes.push({ id: "unqualified" } as never);
-  if (kind === "unknown-binding")
-    Object.assign(r.parts[0], { positionM: [0, 0, 0] });
-  expect(() => validateNativeTraversalRoomDocument(d)).toThrow();
-  expect(() => compileConstruction(JSON.stringify(d))).toThrow();
-  expect(() => planNativeRoofs(d, r.lowerDeckId)).toThrow();
-});
+test("no changed fact can borrow the native traversal proof", () =>
+  every(
+    [
+      "pin",
+      "floor",
+      "roof",
+      "upper-roof",
+      "hole",
+      "datum",
+      "native-part",
+      "aperture",
+      "alias",
+      "mixed-kit",
+      "fitting",
+      "route",
+      "unknown-binding",
+    ] as const,
+    (kind) => {
+      const d = createNativeTraversalRoomDocument(),
+        r = d.traversalRoom!;
+      if (kind === "pin") r.pin.sha256 = "0".repeat(64);
+      if (kind === "floor") d.floors[0].origin[0]++;
+      if (kind === "roof") d.layout.decks[0].roof = false;
+      if (kind === "upper-roof") d.layout.decks[1].roof = true;
+      if (kind === "hole") d.layout.decks[1].holes = [];
+      if (kind === "datum") d.layout.decks[1].elevation++;
+      if (kind === "native-part")
+        r.parts[0].sourcePartId = r.parts[1].sourcePartId;
+      if (kind === "aperture") r.apertures.pop();
+      if (kind === "alias") r.parts[0].id = d.layout.tiles[0].id;
+      if (kind === "mixed-kit") d.pressureRoom = { ...r.pin };
+      if (kind === "fitting")
+        d.layout.fittings.push({ id: "unqualified" } as never);
+      if (kind === "route")
+        d.layout.routes.push({ id: "unqualified" } as never);
+      if (kind === "unknown-binding")
+        Object.assign(r.parts[0], { positionM: [0, 0, 0] });
+      expect(() => validateNativeTraversalRoomDocument(d)).toThrow();
+      expect(() => compileConstruction(JSON.stringify(d))).toThrow();
+      expect(() => planNativeRoofs(d, r.lowerDeckId)).toThrow();
+    },
+  ));
 
 test("native binding order canonicalizes without changing the accepted installation", () => {
   const a = createNativeTraversalRoomDocument(),

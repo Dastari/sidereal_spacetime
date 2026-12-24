@@ -33,11 +33,15 @@ import {
 import { clearConstructionCollisionCache } from "./construction-doors";
 import { planPrefabReplacement, replacePrefabShip } from "./ship-replace";
 import { installFactionFleet } from "./faction-fleet";
-import { FEDERATION_FLEET_PIN_SET } from "./faction-fleet-pins";
+import {
+  FEDERATION_FLEET_PINS,
+  FEDERATION_FLEET_PIN_SET,
+} from "./faction-fleet-pins";
 import "./prefab-ship-spawners";
 const HEAVY = { timeout: 120_000 };
 type Row = Record<string, any>;
 const PRIMARY: Record<string, string> = {
+  stationBerthClaim: "shipId",
   shipFurnishingState: "shipId",
   shipPowerInstallation: "shipId",
   shipPowerState: "shipId",
@@ -686,5 +690,240 @@ test(
     change(FED_WAYFARER_PIN, "source-cycle-wayfarer-2");
     expect(f.db.shipFurnishingState.shipId.find(shipId)).toBeUndefined();
     expect(f.db.constructionInstance.id.find(shipId).revision).toBe(4n);
+  },
+);
+
+/** A character with its own ship and the four fleet ships parked round it. */
+function parkedFleet() {
+  const { f, args, characterId, shipId: ownShipId } = sourceShip();
+  installFactionFleet(f.ctx, {
+    operationId: "fleet-for-replace-1",
+    characterId,
+    expectedShipId: ownShipId,
+    expectedInstanceRevision: 1n,
+    expectedFleetPinSet: FEDERATION_FLEET_PIN_SET,
+  });
+  // The owner is in the game, on the other ship.
+  f.db.character.id.update({
+    ...f.db.character.id.find(characterId),
+    connected: true,
+  });
+  // What that ship sees round it, remembered from the last world step.
+  f.db.spaceContacts.insert({
+    observerId: ownShipId,
+    systemId: f.db.shipWorldMotion.shipId.find(ownShipId).systemId,
+    ...{ shipsJson: "[]", nearJson: "[]", bodiesJson: "[]" },
+  });
+  const pin = FEDERATION_FLEET_PINS.find(
+    (p) => p.prefabId === "fed.m.heron-fleet",
+  )!;
+  const shipId: string = f.db.constructionInstance.rows.find((r: Row) =>
+    r.blueprintId.includes(pin.prefabId),
+  ).id;
+  return {
+    f,
+    characterId,
+    ownShipId,
+    shipId,
+    args: {
+      ...args,
+      operationId: "replace-parked-0001",
+      shipId,
+      expectedSourceBlueprintSha256: pin.blueprintSha256,
+    },
+  };
+}
+const dryRun = (args: ReturnType<typeof parkedFleet>["args"], id = "a") => ({
+  ...args,
+  operationId: "replace-parked-dry-" + id,
+  dryRun: true,
+});
+
+test(
+  "a parked fleet ship is replaced where it stands, and its owner and the other ships are untouched",
+  HEAVY,
+  () => {
+    const { f, args, shipId, characterId } = parkedFleet();
+    expect(() => replacePrefabShip(f.ctx, args)).toThrow("dry run first");
+    replacePrefabShip(f.ctx, dryRun(args));
+    const told = JSON.parse(
+      f.db.shipOperatorOperation.operationId.find("replace-parked-dry-a")
+        .summaryJson,
+    );
+    expect(told.parked).toBe(true);
+    const suits = told.stored.find(
+      ({ name }: Row) => name === "EVA suit locker",
+    );
+    expect(Object.keys(suits.goods).length).toBeGreaterThan(0);
+
+    const elsewhere = () =>
+      f.json([
+        ...[
+          "character",
+          "constructionLocation",
+          "worldAdmission",
+          "input",
+          "constructionPilotSeat",
+        ].map((name) => [...f.db[name].iter()]),
+        f.db.ship.rows.filter((r: Row) => r.id !== shipId),
+        f.db.constructionInstance.rows.filter((r: Row) => r.id !== shipId),
+        f.db.inventoryItem.rows.filter(
+          (r: Row) => r.characterId === characterId,
+        ),
+      ]);
+    const before = elsewhere(),
+      pose = f.db.shipWorldMotion.shipId.find(shipId),
+      ships = f.db.ship.rows.length;
+    replacePrefabShip(f.ctx, args);
+    expect(elsewhere()).toBe(before);
+    expect(f.db.ship.rows).toHaveLength(ships);
+    expect(f.db.constructionInstance.id.find(shipId)).toMatchObject({
+      revision: 2n,
+      blueprintSha256: FED_WREN_PIN.blueprintSha256,
+    });
+    const { systemId, x, y, heading } = pose;
+    expect(f.db.shipWorldMotion.shipId.find(shipId)).toMatchObject({
+      ...{ systemId, x, y, heading },
+    });
+    expect(f.db.gameShipAccess.shipId.find(shipId)).toMatchObject({
+      characterId,
+      lifecycle: "active",
+    });
+    // The same command again does nothing.
+    const done = f.snapshot();
+    replacePrefabShip(f.ctx, args);
+    expect(f.snapshot()).toBe(done);
+  },
+);
+
+test(
+  "a parked ship is not replaced with people aboard, on its hull, or while a station holds it",
+  HEAVY,
+  () => {
+    const { f, args, shipId, characterId } = parkedFleet();
+    replacePrefabShip(f.ctx, dryRun(args));
+    const refused = (reason: string, set: () => void, undo: () => void) => {
+      set();
+      const before = f.snapshot();
+      expect(() => replacePrefabShip(f.ctx, args)).toThrow(reason);
+      expect(f.snapshot()).toBe(before);
+      undo();
+    };
+    const row = (table: string, value: Row, reason: string) =>
+      refused(
+        reason,
+        () => f.db[table].insert(value),
+        () => f.db[table].delete(value),
+      );
+    row(
+      "character",
+      { ...f.db.character.id.find(characterId), id: "guest", shipId },
+      "aboard",
+    );
+    // Its own owner counts too while walking through it as a visitor.
+    const home = f.db.constructionLocation.characterId.find(characterId);
+    refused(
+      "aboard",
+      () =>
+        f.db.constructionLocation.characterId.update({
+          ...home,
+          instanceId: shipId,
+        }),
+      () => f.db.constructionLocation.characterId.update(home),
+    );
+    row("evaBody", { id: "eva", anchorShipId: shipId }, "on the hull");
+    row("evaTetherLink", { id: "rope", targetId: shipId }, "tied to it");
+    row(
+      "constructionPilotSeat",
+      { characterId: "guest", instanceId: shipId },
+      "pilot seat",
+    );
+    row(
+      "stationBerthClaim",
+      { id: shipId, shipId, phase: "docked" },
+      "station berth",
+    );
+    refused(
+      "ownership",
+      () =>
+        f.db.gameShipAccess.shipId.update({
+          ...f.db.gameShipAccess.shipId.find(shipId),
+          characterId: "somebody-else",
+        }),
+      () =>
+        f.db.gameShipAccess.shipId.update({
+          ...f.db.gameShipAccess.shipId.find(shipId),
+          characterId,
+        }),
+    );
+    replacePrefabShip(f.ctx, args);
+    expect(f.db.constructionInstance.id.find(shipId).revision).toBe(2n);
+  },
+);
+
+test(
+  "goods that came aboard after the dry run stop the replacement until it is run again",
+  HEAVY,
+  () => {
+    const { f, args, shipId } = parkedFleet();
+    replacePrefabShip(f.ctx, dryRun(args));
+    const container = f.db.inventoryContainer.rows.find(
+      (r: Row) => r.shipId === shipId,
+    );
+    const { rootContainerId } = f.db.inventoryContainerScope.containerId.find(
+      container.id,
+    );
+    f.db.inventoryItem.insert({
+      id: "late-ore",
+      characterId: "",
+      definitionId: "iron-ore",
+      containerId: container.id,
+      quantity: 40,
+    });
+    f.db.inventoryItemMembership.insert({
+      itemId: "late-ore",
+      containerId: container.id,
+      rootContainerId,
+    });
+    expect(() => replacePrefabShip(f.ctx, args)).toThrow("changed since");
+    f.ctx.timestamp = { microsSinceUnixEpoch: 124000000n };
+    replacePrefabShip(f.ctx, dryRun(args, "b"));
+    const again = JSON.parse(
+      f.db.shipOperatorOperation.operationId.find("replace-parked-dry-b")
+        .summaryJson,
+    );
+    expect(f.json(again.stored)).toContain('"iron-ore":40');
+    replacePrefabShip(f.ctx, args);
+    expect(f.db.inventoryItem.id.find("late-ore")).toBeUndefined();
+    expect(f.json(f.db.shipWipeArchive.rows)).toContain("late-ore");
+  },
+);
+
+test(
+  "a larger ship does not take a place that would reach into its neighbour",
+  HEAVY,
+  () => {
+    const { f, args, shipId, ownShipId } = parkedFleet();
+    const large = FEDERATION_FLEET_PINS.find(
+      (p) => p.prefabId === "fed.l.albatross-fleet",
+    )!;
+    const at = f.db.shipWorldMotion.shipId.find(shipId);
+    const own = f.db.shipWorldMotion.shipId.find(ownShipId);
+    // Beside the Heron with a little room to spare, but not enough for an Albatross.
+    f.db.shipWorldMotion.shipId.update({
+      ...own,
+      x: at.x + 26 * Math.cos(at.heading),
+      y: at.y + 26 * Math.sin(at.heading),
+      heading: at.heading,
+    });
+    const target = {
+      ...args,
+      targetPrefabId: large.prefabId,
+      expectedTargetCatalogRevision: large.catalogRevision,
+      expectedTargetBlueprintSha256: large.blueprintSha256,
+    };
+    expect(() => replacePrefabShip(f.ctx, dryRun(target))).toThrow("too near");
+    f.db.shipWorldMotion.shipId.update(own);
+    replacePrefabShip(f.ctx, dryRun(target));
   },
 );

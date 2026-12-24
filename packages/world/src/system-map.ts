@@ -92,7 +92,7 @@ function projection(ctx: ReadContext, id: string) {
     bodies = liveBodies(ctx, id);
   const doc: SystemMapDocument = stored
     ? JSON.parse(stored.documentJson)
-    : { ...newSystemMap(id, bodies), name: "Helion system" };
+    : { ...newSystemMap(id, bodies), name: "Bosona system" };
   doc.bodies = bodies.map((b) => ({
     ...b,
     name: doc.bodies.find((old) => old.id === b.id)?.name ?? b.name,

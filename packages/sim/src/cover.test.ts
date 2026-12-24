@@ -16,6 +16,7 @@ import { COVER_HEIGHT_M, findVault, VAULTABLE, vaultableDepthM } from "./cover";
 import { prefabDeckObstacles } from "./prefab-deck-objects";
 import { compileStation } from "./station-structure";
 import { stationDeckFrame } from "./station-walk";
+import { vaultSwings } from "./vault";
 
 const box = (
   id: string,
@@ -280,7 +281,12 @@ describe("things made as cover", () => {
       "camera.stand: 0.15 too high",
       "cooler.1: 0.20 too high",
       "island: 0.05 too high, 0.10 too deep",
-      "stand.part.4: 2.00 too deep",
+      "stand.show.1: 0.25 is too low",
+      "stand.show.2: 0.25 is too low",
+      "stand.show.4: 0.25 is too low",
+      "stand.show.big: 0.25 is too low, 1.50 too deep",
+      "stand.show.long: 0.25 is too low, 0.50 too deep",
+      "stand.show.pair: 0.25 is too low, 0.50 too deep",
       "table.council: 0.40 too deep",
     ]);
     expect(
@@ -309,6 +315,25 @@ describe("things made as cover", () => {
     for (const part of ["lounge-sofa", "medical-bed", "command-console"])
       expect(new Set(answers(part)), part).toEqual(new Set([""]));
     expect(answers("equipment.crew-bunk")).toEqual(["0.05 too high"]);
+  });
+  it("lets one swing over a roller belt from both sides, but not over its crates", () => {
+    const station = compileStation(KEYSTONE_PLAN, KEYSTONE_FURNISH),
+      frame = stationDeckFrame(station, "s", 1, { doors: new Set() })!,
+      // Belt Street: the belt lies along y 79, a crate stands on it at x 93.
+      over = (x: number, side: 1 | -1) =>
+        findVault(
+          frame,
+          { x, y: 79 - side * 0.9 },
+          side > 0 ? 0 : Math.PI,
+          false,
+        );
+    for (const side of [1, -1] as const) {
+      const way = over(95, side)!;
+      expect((way.toY - 79) * side).toBeGreaterThan(0.8);
+      // A hand on the near rail: nobody steps on a running belt.
+      expect(vaultSwings(way)).toBe(true);
+      expect(over(93, side)).toBeUndefined();
+    }
   });
   it("keeps bodies off the few pieces that have a reason", () => {
     const station = compileStation(KEYSTONE_PLAN, KEYSTONE_FURNISH);

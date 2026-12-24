@@ -8,8 +8,12 @@ import {
   lineBoxes,
   lineLoadKw,
   lineObstacles,
+  withLines,
 } from "./factory-line-designs";
 import { compileNetwork } from "./conveyor-network";
+import type { ConveyorPiece } from "./conveyor-layout";
+import { findVault } from "./cover";
+import { emptyLayout } from "./factory-floor-demo";
 import { stationDeckFrame } from "./station-walk";
 import {
   CLOSED_PASSAGES,
@@ -93,4 +97,65 @@ test("the floor of a line is covered once, by few boxes", () => {
   // Two crates of four cells, belts, and a smelter of 4 by 3 metres.
   expect(area).toBe(4 + 4 + 12 + layout.pieces.length);
   expect(boxes.length).toBeLessThan(10);
+});
+test("a plain belt on the deck is gone over from both sides, everything else is not", () => {
+  const piece = (
+    kind: ConveyorPiece["kind"],
+    x: number,
+    level = 0,
+  ): ConveyorPiece => ({
+    id: `${kind}${x}/${level}`,
+    kind,
+    x,
+    y: 5,
+    level,
+    turns: 0,
+  });
+  const layout = {
+    ...emptyLayout(24, 12),
+    // A crate up to x 3, then a belt along +x.
+    stores: [{ id: "crate", x: 2, y: 5, turns: 0 as const }],
+    pieces: [
+      ...[3, 4, 5, 6, 7, 8].map((x) => piece("straight", x)),
+      piece("splitter", 9),
+      piece("straight", 10),
+      piece("ramp-up", 11),
+      piece("straight", 13, 1),
+      piece("straight", 14, 1),
+      // Above the belt below it.
+      piece("straight", 7, 1),
+    ],
+  };
+  const frame = withLines(
+    {
+      shipId: "s",
+      deckId: "d",
+      fingerprint: "",
+      elevationM: 0,
+      floors: [
+        [
+          [0, 0],
+          [24, 0],
+          [24, 12],
+          [0, 12],
+        ],
+      ],
+      obstacles: [],
+      segments: [],
+    },
+    lineObstacles("line", layout, [0, 0]),
+  );
+  const over = (x: number, side: 1 | -1) =>
+    findVault(
+      frame,
+      { x: x + 0.5, y: 5.5 - side * 0.9 },
+      side > 0 ? 0 : Math.PI,
+      false,
+    );
+  const open = (side: 1 | -1) =>
+    [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].filter((x) => over(x, side));
+  // Closed: the crate, its hood, under the raised belt, the splitter, the ramp and what follows.
+  expect(open(1)).toEqual([4, 5, 6, 8, 10]);
+  expect(open(-1)).toEqual([4, 5, 6, 8, 10]);
+  expect(over(5, 1)).toMatchObject({ heightM: 0.65, quick: false });
 });

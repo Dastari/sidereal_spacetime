@@ -87,12 +87,24 @@ function obstacles(
   return out;
 }
 
+type Worker = { id: string; owner: Context["sender"] };
 export function takeStationJob(
   ctx: Context,
   args: { jobId: string; operationId: string },
 ) {
   const { job, actor, place } = atCounter(ctx, args.jobId);
-  const operationId = `job-take:${args.operationId}`;
+  takeJobFor(ctx, actor, job.id, place.stationId, args.operationId);
+}
+/** For somebody whose place and right to it the caller has checked: a counter, or a talk. */
+export function takeJobFor(
+  ctx: Context,
+  actor: Worker,
+  jobId: string,
+  stationId: string,
+  request: string,
+) {
+  const job = stationJob(jobId) ?? fail("Unknown job");
+  const operationId = `job-take:${request}`;
   const receipt = checkStationReceipt(ctx, actor.id, operationId, job.id);
   if (receipt.replay) return;
   const rows = [...ctx.db.characterJob.by_character.filter(actor.id)];
@@ -105,7 +117,7 @@ export function takeStationJob(
     fail(
       `The next patrol is ready in ${Math.ceil(Number(ready - now) / 60_000_000)} min`,
     );
-  const host = ctx.db.stationPlanHost.stationId.find(place.stationId);
+  const host = ctx.db.stationPlanHost.stationId.find(stationId);
   const plan = host && stationStructureFor(ctx.db, host)?.plan;
   if (!host || !plan) return fail("There is no patrol here");
   const route = patrolRoute(
@@ -160,12 +172,23 @@ export function claimStationJob(
   args: { jobId: string; operationId: string },
 ) {
   const { job, actor, place } = atCounter(ctx, args.jobId);
-  const operationId = `job-pay:${args.operationId}`;
+  payJobTo(ctx, actor, job.id, place.stationId, args.operationId);
+}
+/** As `takeJobFor`: the caller has checked where they are. */
+export function payJobTo(
+  ctx: Context,
+  actor: Worker,
+  jobId: string,
+  stationId: string,
+  request: string,
+) {
+  const job = stationJob(jobId) ?? fail("Unknown job");
+  const operationId = `job-pay:${request}`;
   const receipt = checkStationReceipt(ctx, actor.id, operationId, job.id);
   if (receipt.replay) return;
   const row = ctx.db.characterJob.id.find(keyOf(actor.id, job.id));
   if (row?.state !== "done") return fail("This job is not finished");
-  if (row.stationId !== place.stationId)
+  if (row.stationId !== stationId)
     fail("The station that gave you this job pays for it");
   // First the job, then the money: together or not at all.
   ctx.db.characterJob.id.update({
@@ -192,7 +215,7 @@ export function claimStationJob(
   writeStationReceipt(ctx, {
     id: receipt.id,
     actorId: actor.id,
-    stationId: place.stationId,
+    stationId,
     operationId,
     kind: "job-pay",
     request: job.id,

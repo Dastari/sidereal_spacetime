@@ -18,7 +18,7 @@ describe("station-hosting pure validation and policy rules", () => {
       systemId: "helion",
       templateId: "helion-waypoint",
       templateRevision: "r1",
-      name: "Helion Waypoint",
+      name: "Tumbe",
       factionId: "helion-traffic-authority",
       positionM: [12000, -4500],
       dockingRadiusM: 250,
