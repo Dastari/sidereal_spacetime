@@ -11,6 +11,7 @@ vi.mock("spacetimedb/server", () => {
 });
 import {
   applySystemMap,
+  putSystemMap,
   ownMaps,
   ownMapShips,
   nearbyFieldAsteroids,
@@ -360,6 +361,7 @@ test("Genesis changes the same live native instance atomically and preserves mot
   applySystemMap(f.ctx, args);
   expect(f.db.systemBody.id.find("planet")).toEqual({
     ...f.body,
+    name: "Edited ocean",
     radius: 30,
     appearance: "ocean-r007",
     seed: 912,
@@ -433,4 +435,24 @@ test("admits the original Orion backdrop without a map row only in the seeded sy
     y: 0,
   });
   expect(admittedSystemScapes(ctx)).toEqual([]);
+});
+
+test("renaming or adding a planet or moon writes its live name to systemBody (#1066)", () => {
+  const f = genesisFixture();
+  f.doc.bodies[0].name = "Mireille";
+  f.doc.bodies.push({
+    id: "new-moon-1066",
+    name: "Mireille I",
+    kind: "moon",
+    appearance: "ice-moon-1-r002",
+    seed: 7,
+    radius: 8,
+    height: -60,
+    x: 2400,
+    y: 2100,
+    parentId: "planet",
+  });
+  putSystemMap(f.ctx, f.doc, "edit-1066");
+  expect(f.db.systemBody.id.find("planet")?.name).toBe("Mireille");
+  expect(f.db.systemBody.id.find("new-moon-1066")?.name).toBe("Mireille I");
 });

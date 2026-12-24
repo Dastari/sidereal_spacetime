@@ -76,6 +76,7 @@ export const systemBody = table(
     height: t.f64(),
     massKg: t.f64(),
     charted: t.bool(),
+    name: t.string().default(""),
   },
 );
 export const bodyWorldMotion = table(

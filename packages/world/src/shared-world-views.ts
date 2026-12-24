@@ -204,6 +204,7 @@ export const visibleBodyDescriptionProjection = t.row(
     seed: t.u32(),
     radius: t.f64(),
     height: t.f64(),
+    name: t.string(),
   },
 );
 export const ownWorldAdmissionProjection = t.row("SharedAdmissionProjection", {
@@ -578,6 +579,7 @@ export function visibleBodyDescriptions(ctx: SharedViewContext) {
     seed: body.seed,
     radius: body.radius,
     height: body.height,
+    name: body.name || "",
   }));
 }
 export function ownWorldAdmission(ctx: SharedViewContext) {

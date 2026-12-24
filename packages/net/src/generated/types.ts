@@ -3589,6 +3589,7 @@ export const SharedBodyDescriptionProjection = __t.object("SharedBodyDescription
   seed: __t.u32(),
   radius: __t.f64(),
   height: __t.f64(),
+  name: __t.string(),
 });
 export type SharedBodyDescriptionProjection = __Infer<typeof SharedBodyDescriptionProjection>;
 
