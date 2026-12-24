@@ -5168,6 +5168,11 @@ export const cancelShipBuildQueue = db.reducer(
   { shipId: t.string(), operationId: t.string() },
   auth.gameAction(alive(shipBuildQueueOps.cancelShipBuildQueue), true),
 );
+/** Additive (#986): immediately check and resume a paused build queue (e.g. after bringing material). */
+export const resumeShipBuildQueue = db.reducer(
+  { shipId: t.string() },
+  auth.gameAction(alive(shipBuildQueueOps.resumeShipBuildQueue), true),
+);
 /** Additive (#986): scheduled wake that commits one finished piece per timer firing. */
 export const wakeShipBuildQueue = db.reducer(
   { onSchedule: shipBuildWake },

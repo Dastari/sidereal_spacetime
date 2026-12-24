@@ -3,6 +3,7 @@ import { WREN_PLAN } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
   BUILD_DRONE_SPECS,
+  buildDroneSceneState,
   buildDroneSpecFor,
   buildOrderMaterials,
   buildQueueSteps,
@@ -128,5 +129,46 @@ describe("ship build queue timing and rules (#986)", () => {
         consumed[k] = (consumed[k] ?? 0) + v;
     }
     expect(consumed).toEqual(full.required);
+  });
+
+  it("animates real cargo -> section -> cargo trips with carried piece, weld arc, stages, and waiting state", () => {
+    const start = 1_000_000_000n;
+    const finish = start + 30_000_000n;
+    const base = {
+      droneCount: 2,
+      droneTier: "station",
+      droneLevel: 1,
+      status: "active",
+      currentTarget: [6, 0, 2.5] as const,
+      supplyOrigin: [-4, 0, 2.5] as const,
+      stepUnits: 4,
+      stepKind: "install" as const,
+      stepStartedMicros: start,
+      stepFinishesMicros: finish,
+      workSecondsUsed: 0,
+    };
+
+    // Outbound trip carries piece from cargo/station toward target section.
+    const outbound = buildDroneSceneState(base, 1_500, start + 2_500_000n);
+    expect(
+      outbound.flights.some((f) => f.phase === "outbound" && f.carryingPiece),
+    ).toBe(true);
+    expect(outbound.stage?.stage).toBe(1);
+
+    // Mid-build shows welding arc and advancing construction stage.
+    const mid = buildDroneSceneState(base, 12_000, start + 15_000_000n);
+    expect(mid.stage!.progress).toBeGreaterThan(0.2);
+    expect(mid.stage!.progress).toBeLessThan(1);
+
+    // Waiting for missing material parks drones visibly with paused stage cage.
+    const waiting = buildDroneSceneState(
+      { ...base, status: "paused_missing_material" },
+      5_000,
+    );
+    expect(waiting.flights).toHaveLength(2);
+    expect(
+      waiting.flights.every((f) => f.phase === "waiting" && !f.carryingPiece),
+    ).toBe(true);
+    expect(waiting.stage).toMatchObject({ stage: 0, paused: true });
   });
 });

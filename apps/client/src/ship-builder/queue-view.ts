@@ -16,12 +16,17 @@ import {
 } from "@sidereal/content/drone-rules";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import {
+  describeItemWhere,
+  missingMaterialGuidance,
+} from "@sidereal/content/item-sources";
+import {
   STATION_BUILD_DRONES,
-  buildDroneFlights,
+  buildDroneSceneState,
   buildDroneSpecFor,
   buildOrderMaterials,
   buildQueueSteps,
   formatBuildDuration,
+  parseBuildTarget,
 } from "@sidereal/sim/ship-build-queue";
 import type { MaterialSourceBreakdown } from "@sidereal/sim/ship-build-quote";
 import { orderCommands, shipOrder } from "@sidereal/sim/ship-order";
@@ -98,6 +103,14 @@ export function plainPauseReason(status: string, reason: string): string {
     const cap = clean[0]!.toUpperCase() + clean.slice(1);
     return /[.!?]$/.test(cap) ? cap : `${cap}.`;
   }
+  if (status === "paused_missing_material")
+    return "Waiting for missing material. Bring it to cargo or station storage to continue.";
+  if (status === "paused_undocked")
+    return "Ship left the berth. Dock again or power an onboard drone bay to continue.";
+  if (status === "paused_combat")
+    return "Combat nearby. Drones wait until it is safe, then resume automatically.";
+  if (status === "paused_occupied")
+    return "Leave the helm or step off the ship so drones can continue.";
   if (status === "paused_no_power")
     return "The ship's drone bay has no power. Restore power to continue.";
   if (status === "paused_no_room")
@@ -188,7 +201,7 @@ export function queueConfirmView(
     const src = sourcesOf(id);
     const have = totalOf(src);
     const short = Math.max(0, needed - have);
-    const where = describeSources(src);
+    const where = short > 0 ? describeItemWhere(id) : describeSources(src);
     return {
       label: `${itemName(id)} (${where})`,
       price:
@@ -203,9 +216,7 @@ export function queueConfirmView(
   }
 
   const missingReason = missing.length
-    ? `Missing material: ${itemName(missing[0]!.definitionId)} (${missing[0]!.quantity} more needed)${
-        missing.length > 1 ? ` and ${missing.length - 1} more` : ""
-      }`
+    ? missingMaterialGuidance(missing)
     : undefined;
 
   return {
@@ -214,19 +225,22 @@ export function queueConfirmView(
     dronesText,
     missingReason,
     reviewPatch: {
-      title: "Start building your ship?",
-      subtitle:
-        "Nothing has changed yet. All material is set aside when the drones start.",
+      title: missing.length
+        ? "Queue build and wait for material?"
+        : "Start building your ship?",
+      subtitle: missing.length
+        ? `${missingReason} Drones will wait and start as soon as the material is in cargo or station storage.`
+        : "Nothing has changed yet. All material is set aside when the drones start.",
       prices: lines,
       totalLabel: "Build time",
       total: totalTimeText,
       balanceLabel: "Drones",
       purse: dronesText,
-      acceptLabel: "Start building",
+      acceptLabel: missing.length ? "Queue and wait" : "Start building",
       note: {
         title: "You get everything back if you cancel",
         detail:
-          "All material is set aside in one step. Removed parts wait for you at the Freight exchange.",
+          "Material on hand is set aside now. Cancel anytime to get back 100% of unbuilt material; removed parts wait at the Freight exchange.",
       },
     },
   };
@@ -300,44 +314,60 @@ export function queuePanelView(
   };
 }
 
-/** Converts active build queues into `repairBays` entries consumed by `createRepairDroneView`. */
+/** Converts active or waiting build queues into `repairBays` entries consumed by `createRepairDroneView`. */
 export function queueRepairBays(
   queues: readonly Pick<
     ShipBuildQueueRow,
-    "shipId" | "droneCount" | "status" | "currentTargetJson"
+    | "shipId"
+    | "droneCount"
+    | "droneTier"
+    | "status"
+    | "currentTargetJson"
+    | "stepStartedMicros"
+    | "stepFinishesMicros"
+    | "workSecondsUsed"
   >[],
   nowMs: number,
-): { shipId: string; deviceId: string; dronesJson: string }[] {
-  const out: { shipId: string; deviceId: string; dronesJson: string }[] = [];
+  nowMicros?: bigint,
+): {
+  shipId: string;
+  deviceId: string;
+  dronesJson: string;
+  buildStageJson?: string;
+}[] {
+  const out: {
+    shipId: string;
+    deviceId: string;
+    dronesJson: string;
+    buildStageJson?: string;
+  }[] = [];
   for (const q of queues) {
-    if (q.status !== "active" || !q.currentTargetJson) continue;
-    let target: [number, number, number] | undefined;
-    try {
-      const parsed = JSON.parse(q.currentTargetJson) as unknown;
-      if (
-        Array.isArray(parsed) &&
-        parsed.length === 3 &&
-        parsed.every((n) => typeof n === "number" && Number.isFinite(n))
-      ) {
-        target = parsed as [number, number, number];
-      }
-    } catch {
-      continue;
-    }
-    if (!target) continue;
-    const flights = buildDroneFlights(
+    const parsed = parseBuildTarget(q.currentTargetJson);
+    if (!parsed) continue;
+    const { flights, stage } = buildDroneSceneState(
       {
         droneCount: q.droneCount,
+        droneTier: q.droneTier,
+        droneLevel: parsed.droneLevel,
         status: q.status,
-        currentTarget: target,
+        currentTarget: parsed.target,
+        supplyOrigin: parsed.origin,
+        targetSize: parsed.size,
+        stepUnits: parsed.units,
+        stepKind: parsed.kind,
+        stepStartedMicros: q.stepStartedMicros,
+        stepFinishesMicros: q.stepFinishesMicros,
+        workSecondsUsed: q.workSecondsUsed,
       },
       nowMs,
+      nowMicros,
     );
-    if (!flights.length) continue;
+    if (!flights.length && !stage) continue;
     out.push({
       shipId: q.shipId,
       deviceId: `build-queue:${q.shipId}`,
       dronesJson: JSON.stringify(flights),
+      ...(stage ? { buildStageJson: JSON.stringify(stage) } : {}),
     });
   }
   return out;

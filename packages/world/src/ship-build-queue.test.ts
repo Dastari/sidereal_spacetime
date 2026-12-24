@@ -229,18 +229,26 @@ it("defaults to queue mode for players, gates instant refit to developers/tester
 it("requires all materials up front, reserves across all 4 sources, and refunds unbuilt on cancel", () => {
   const [matA, qtyA] = Object.entries(BUNK_MATS)[0]!;
   const [matB, qtyB] = Object.entries(BUNK_MATS)[1]!;
-  // Missing material refuses with zero writes.
+  // Missing material starts cleanly in paused_missing_material with plain-words source guidance,
+  // and cancelling while waiting leaves zero leftover state.
   const missingArgs = {
     shipId: S,
     expectedInstanceRevision: instance().revision,
     commandsJson: JSON.stringify(BUNK_ORDER),
     operationId: `missing-${++ops}`,
   };
-  expect(() =>
-    world.harness.withReducerTx(session.auth, (ctx) =>
-      worldModule.startShipBuildQueue(ctx, missingArgs),
-    ),
-  ).toThrow(/Missing material/);
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.startShipBuildQueue(ctx, missingArgs),
+  );
+  const waitingRow = db().shipBuildQueue.shipId.find(S)!;
+  expect(waitingRow.status).toBe("paused_missing_material");
+  expect(waitingRow.statusReason).toMatch(/Waiting for \d+ .+ — .+/);
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.cancelShipBuildQueue(ctx, {
+      shipId: S,
+      operationId: `cancel-waiting-${++ops}`,
+    }),
+  );
   expect(db().shipBuildQueue.shipId.find(S)).toBeNull();
 
   // Spread required materials across all 4 sources:
@@ -534,7 +542,7 @@ it("finishes piece by piece while offline/restarted and requires a powered drone
     status: "paused_no_power",
     currentStep: 0,
   });
-  // Restore power -> wake completes the stool cleanly!
+  // Restore power -> first wake resumes from preserved remaining time, next wake commits the stool!
   operator((ctx) => {
     const existing = ctx.db.shipPowerLevel.shipId.find(S)!;
     ctx.db.shipPowerLevel.shipId.update({
@@ -548,6 +556,10 @@ it("finishes piece by piece while offline/restarted and requires a powered drone
   );
   const wakeResumed = db().shipBuildWake.shipId.find(S)!;
   operator((ctx) => worldModule.wakeShipBuildQueue(ctx, { wake: wakeResumed }));
+  expect(db().shipBuildQueue.shipId.find(S)?.status).toBe("active");
+  advanceTo(db().shipBuildQueue.shipId.find(S)!.stepFinishesMicros + 1n);
+  const wakeFinish = db().shipBuildWake.shipId.find(S)!;
+  operator((ctx) => worldModule.wakeShipBuildQueue(ctx, { wake: wakeFinish }));
   expect(db().shipBuildQueue.shipId.find(S)).toBeNull();
   expect(
     shipPrefabBinding(db(), S)!.doc.fixtures?.some(
@@ -1069,4 +1081,184 @@ it("drone build queue builds a stamped room with auto-door, pressurized air, and
   ).toBe(true);
   const atmos = [...db().prefabCompartmentAtmosphere.by_ship.filter(S)];
   expect(atmos.every((a: any) => a.pressureKpa > 90 && !a.vented)).toBe(true);
+}, 120_000);
+
+it("waits for missing material, pauses on undock/combat without losing progress, and applies #981 scrap rule to damaged pieces", () => {
+  const binding = shipPrefabBinding(db(), S)!;
+  // Pick a clear hull-add cell to test waiting-for-material + combat/undock pause & resume.
+  const freeCell = hullAddCandidates(binding.doc, binding.catalog)[0]!;
+  const stoolCmd: VesselCommand[] = [{ do: "hull-add", cell: freeCell }];
+  // Clear station freight so material for the stool is missing at start.
+  operator((ctx) => {
+    for (const row of [...ctx.db.stationFreight.by_character.filter(me)]) {
+      ctx.db.stationFreight.id.delete(row.id);
+    }
+    for (const c of [...ctx.db.inventoryContainer.by_character.filter(me)]) {
+      for (const item of [...ctx.db.inventoryItem.by_container.filter(c.id)]) {
+        if (!item.equipmentSlot) {
+          ctx.db.inventoryItem.id.delete(item.id);
+          ctx.db.inventoryItemMembership.itemId.delete(item.id);
+        }
+      }
+    }
+    for (const b of [
+      ...ctx.db.instanceInventoryBinding.by_instance.filter(S),
+    ]) {
+      for (const item of [
+        ...ctx.db.inventoryItem.by_container.filter(b.containerId),
+      ]) {
+        ctx.db.inventoryItem.id.delete(item.id);
+        ctx.db.inventoryItemMembership.itemId.delete(item.id);
+      }
+    }
+    for (const crate of [...ctx.db.shipCargoContainer.by_ship.filter(S)]) {
+      for (const item of [
+        ...ctx.db.inventoryItem.by_container.filter(crate.id),
+      ]) {
+        ctx.db.inventoryItem.id.delete(item.id);
+        ctx.db.inventoryItemMembership.itemId.delete(item.id);
+      }
+    }
+  });
+
+  const startRev = instance().revision;
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.startShipBuildQueue(ctx, {
+      shipId: S,
+      expectedInstanceRevision: startRev,
+      commandsJson: JSON.stringify(stoolCmd),
+      operationId: `wait-resume-${++ops}`,
+    }),
+  );
+  const qWait = db().shipBuildQueue.shipId.find(S)!;
+  expect(qWait.status).toBe("paused_missing_material");
+  expect(qWait.statusReason).toMatch(/Waiting for \d+ .+ — .+/);
+
+  // Deliver the missing material to station freight and call resumeShipBuildQueue.
+  operator((ctx) => {
+    const actor = ctx.db.character.id.find(me)!;
+    keepFreight(ctx, actor, STATION, "alloy-sheet", "common", 30, Infinity);
+    keepFreight(ctx, actor, STATION, "metal-frame", "common", 20, Infinity);
+    keepFreight(ctx, actor, STATION, "pressure-seal", "common", 10, Infinity);
+    keepFreight(ctx, actor, STATION, "hull-paint", "common", 10, Infinity);
+  });
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.resumeShipBuildQueue(ctx, { shipId: S }),
+  );
+  const qActive = db().shipBuildQueue.shipId.find(S)!;
+  expect(qActive.status).toBe("active");
+
+  // Combat interrupts cleanly -> paused_combat preserving remaining step time.
+  const attackNow = qActive.stepStartedMicros + 500_000n;
+  advanceTo(attackNow);
+  operator((ctx) => {
+    ctx.db.shipDefense.insert({
+      shipId: S,
+      attacker: "raider-1",
+      untilMicros: attackNow + 30_000_000n,
+      connection: "",
+      dueMicros: attackNow,
+      heading: 0,
+      lastDamage: 5,
+      pilotId: "",
+      shotsLeft: 0,
+      status: "",
+      updatedMicros: attackNow,
+    });
+  });
+  const wakeCombat = db().shipBuildWake.shipId.find(S)!;
+  operator((ctx) => worldModule.wakeShipBuildQueue(ctx, { wake: wakeCombat }));
+  expect(db().shipBuildQueue.shipId.find(S)?.status).toBe("paused_combat");
+
+  // Clear combat, then simulate ship leaving berth without a powered bay -> paused_undocked.
+  operator((ctx) => {
+    ctx.db.shipDefense.shipId.delete(S);
+    const claim = ctx.db.stationBerthClaim.shipId.find(S)!;
+    ctx.db.stationBerthClaim.shipId.update({ ...claim, phase: "releasing" });
+    for (const bay of [...ctx.db.shipRepairBay.by_ship.filter(S)]) {
+      ctx.db.shipRepairBay.deviceId.update({ ...bay, enabled: false });
+    }
+  });
+  const wakeUndock = db().shipBuildWake.shipId.find(S)!;
+  operator((ctx) => worldModule.wakeShipBuildQueue(ctx, { wake: wakeUndock }));
+  expect(db().shipBuildQueue.shipId.find(S)?.status).toBe("paused_undocked");
+
+  // Re-dock -> resume -> completes cleanly with nothing lost!
+  operator((ctx) => {
+    const claim = ctx.db.stationBerthClaim.shipId.find(S)!;
+    ctx.db.stationBerthClaim.shipId.update({ ...claim, phase: "docked" });
+  });
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.resumeShipBuildQueue(ctx, { shipId: S }),
+  );
+  const qResumed = db().shipBuildQueue.shipId.find(S)!;
+  expect(qResumed.status).toBe("active");
+  advanceTo(qResumed.stepFinishesMicros + 1n);
+  const wakeDone = db().shipBuildWake.shipId.find(S)!;
+  operator((ctx) => worldModule.wakeShipBuildQueue(ctx, { wake: wakeDone }));
+  expect(db().shipBuildQueue.shipId.find(S)).toBeNull();
+
+  // #981 scrap rule: removing a 50%-damaged removable component returns intact material minus shed scrap,
+  // NEVER a pristine finished part item.
+  const latestBind = shipPrefabBinding(db(), S)!;
+  const removable = latestBind.doc.mounts.find(
+    (m) =>
+      m.component === "crew-bunk.sm" &&
+      latestBind.doc.mounts.filter((x) => x.component === "crew-bunk.sm")
+        .length > 1,
+  );
+  expect(removable).toBeDefined();
+  const mountId = removable!.id;
+  const partItemId = `part.${removable!.component}`;
+  const fullMats = partMaterials(
+    removable!.component,
+    latestBind.catalog.get(removable!.component)!.massKg,
+  );
+  const beforeIron = freightQty("iron-ingot");
+  const beforePart = freightQty(partItemId);
+  operator((ctx) => {
+    ctx.db.shipComponentDamage.insert({
+      id: `${S}|mount:${mountId}`,
+      shipId: S,
+      objectId: `mount:${mountId}`,
+      componentId: removable!.component,
+      catalog: latestBind.catalog.revision,
+      hp: 50,
+      maxHp: 100,
+      state: "damaged",
+      performance: 0.5,
+      updatedMicros: 1n,
+      revision: 1n,
+    });
+    ctx.db.shipPieceShed.insert({
+      key: `${S}|mount:${mountId}`,
+      shipId: S,
+      piece: `mount:${mountId}`,
+      cells: 0,
+      billJson: JSON.stringify({ "iron-ingot": 5 }),
+      kitsSpent: 0,
+    });
+  });
+
+  const dmgRev = instance().revision;
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.startShipBuildQueue(ctx, {
+      shipId: S,
+      expectedInstanceRevision: dmgRev,
+      commandsJson: JSON.stringify([{ do: "remove", id: mountId }]),
+      operationId: `dmg-remove-${++ops}`,
+    }),
+  );
+  const qDmg = db().shipBuildQueue.shipId.find(S)!;
+  advanceTo(qDmg.stepFinishesMicros + 1n);
+  const wakeDmg = db().shipBuildWake.shipId.find(S)!;
+  operator((ctx) => worldModule.wakeShipBuildQueue(ctx, { wake: wakeDmg }));
+  expect(db().shipBuildQueue.shipId.find(S)).toBeNull();
+  // No pristine finished part returned; intact iron returned is floor(full * 0.5) - 5 shed!
+  expect(freightQty(partItemId)).toBe(beforePart);
+  expect(freightQty("iron-ingot") - beforeIron).toBe(
+    Math.max(0, Math.floor((fullMats["iron-ingot"] ?? 0) * 0.5) - 5),
+  );
+  expect(db().shipComponentDamage.id.find(`${S}|mount:${mountId}`)).toBeNull();
+  expect(db().shipPieceShed.key.find(`${S}|mount:${mountId}`)).toBeNull();
 }, 120_000);

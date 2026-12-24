@@ -161,7 +161,10 @@ export function shipInBerth(
   actor: Actor,
   stationId: string,
   shipId: string,
-  { requireStation = true }: { requireStation?: boolean } = {},
+  {
+    requireStation = true,
+    allowDamage = false,
+  }: { requireStation?: boolean; allowDamage?: boolean } = {},
 ) {
   const { db } = ctx,
     ship = db.ship.id.find(shipId),
@@ -197,10 +200,11 @@ export function shipInBerth(
     fail(`Somebody is aboard ${ship.name}`);
   if (!requireStation && db.station.shipId.find(shipId)?.occupantId)
     fail(`Leave the helm of ${ship.name} first`);
-  // The parts of a damaged ship would come back whole.
+  // Instant credit refit requires an undamaged ship; drone build queue handles damaged pieces via #981 scrap rule.
   if (
-    [...db.shipComponentDamage.by_ship.filter(shipId)].length ||
-    [...db.shipVoxelDamage.by_ship.filter(shipId)].length
+    !allowDamage &&
+    ([...db.shipComponentDamage.by_ship.filter(shipId)].length ||
+      [...db.shipVoxelDamage.by_ship.filter(shipId)].length)
   )
     fail(`Repair ${ship.name} first`);
   if ([...db.factoryLine.by_instance.filter(shipId)].length)

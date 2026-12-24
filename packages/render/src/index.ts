@@ -456,6 +456,7 @@ export type SceneState = {
     shipId: string;
     deviceId: string;
     dronesJson: string;
+    buildStageJson?: string;
   }[];
   engineRedline?: boolean;
   flightActuators?: readonly FlightEffectActuator[];
