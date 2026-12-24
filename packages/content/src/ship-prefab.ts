@@ -355,6 +355,16 @@ export interface PrefabFixture {
 /** The chair in front of a helm console. It never blocks the way. */
 export const PILOT_CHAIR = "shipyard.equipment.pilot-seat";
 
+/** The front of a command post. The helm console is the middle of its curved desk, so both stand on
+ * the same tile. */
+export const COMMAND_POST = "cabin.command.front";
+/** Whether the console at `console` is the middle of the command post at `post`. */
+export const isHelmOf = (post: Rect4, console: Rect4) =>
+  post[0] <= console[0] &&
+  post[1] < console[1] &&
+  post[2] >= console[2] &&
+  post[3] > console[3];
+
 /** Explicit fixture envelope: [width along its wall, depth, height] in texels. */
 export function fixtureDesignTexels(
   design: PrefabFixtureDesign,
@@ -3518,7 +3528,7 @@ export function storageExclusions(
 export function prefabPilotChair(
   doc: ShipPrefabDocumentV1,
   catalog?: PrefabComponentCatalog,
-): { id: string; at: Pt } | null {
+): { id: string; at: Pt; helm: string } | null {
   const chairs = (doc.fixtures ?? []).filter((f) => f.design === PILOT_CHAIR);
   if (!chairs.length || !catalog) return null;
   for (const m of doc.mounts) {
@@ -3537,7 +3547,11 @@ export function prefabPilotChair(
     );
     // The first console is the helm, as in `deriveInterior`.
     return chair
-      ? { id: chair.id, at: [chair.at[0] + 0.5, chair.at[1] + 0.5] }
+      ? {
+          id: chair.id,
+          at: [chair.at[0] + 0.5, chair.at[1] + 0.5],
+          helm: m.id,
+        }
       : null;
   }
   return null;
@@ -3561,7 +3575,7 @@ export function validatePrefabFixtures(
   if (!fixtures.length) return [];
   const interior = deriveInterior(doc, 0, catalog);
   const taken = storageExclusions(doc, interior, 0, catalog);
-  const chair = prefabPilotChair(doc, catalog)?.id;
+  const chair = prefabPilotChair(doc, catalog);
   return fixtures.flatMap((f, i) =>
     fixtureIssues(doc, f, interior, taken, fixtures.slice(0, i), chair),
   );
@@ -3577,7 +3591,7 @@ export function fixtureIssues(
   interior: Pick<DerivedInterior, "floors">,
   { zones, modules, buttons }: ReturnType<typeof storageExclusions>,
   others: readonly PrefabFixture[],
-  chair?: string,
+  chair?: ReturnType<typeof prefabPilotChair>,
 ): ReturnType<typeof validatePrefabFixtures> {
   const out: ReturnType<typeof validatePrefabFixtures> = [];
   const push = (code: string, message: string) =>
@@ -3612,7 +3626,7 @@ export function fixtureIssues(
   }
   const g = FIXTURE_WALL_GAP_M - 1e-9;
   const walkable = f.design === PILOT_CHAIR;
-  if (walkable && f.id !== chair)
+  if (walkable && f.id !== chair?.id)
     push(
       "fixture.chair",
       `${f.id} must stand on the tile in front of the helm console and look the same way`,
@@ -3637,8 +3651,15 @@ export function fixtureIssues(
   for (const b of walkable ? [] : buttons)
     if (planRectsOverlap(b.rect, r))
       push("fixture.button", `${f.id} blocks wall button ${b.id}`);
+  const helm =
+    f.design === COMMAND_POST && modules.find((m) => m.id === chair?.helm);
+  if (f.design === COMMAND_POST && !(helm && isHelmOf(r, helm.rect)))
+    push(
+      "fixture.post",
+      `${f.id} must stand round the helm console, with a pilot chair before it`,
+    );
   for (const m of modules)
-    if (planRectsOverlap(m.rect, r))
+    if (m !== helm && planRectsOverlap(m.rect, r))
       push("fixture.module", `${f.id} overlaps module ${m.id}`);
   for (const other of others)
     if (planRectsOverlap(rectOf(other), r))
@@ -3960,7 +3981,7 @@ const BASTION_R5 = bastionPropulsion("bastion-propulsion-v3", 1.6, 9, 7);
 /** The plan that replaces it is 23 t heavier, with medium jets instead of small ones. */
 const BASTION_PLAN = bastionPropulsion("bastion-plan-propulsion-v1", 1.5, 5, 3);
 /** These plans have to fly like the lighter or stronger ships they replace. */
-function smallPlanPropulsion(
+function planPropulsion(
   revision: string,
   drive: string,
   ahead: number,
@@ -3976,10 +3997,12 @@ function smallPlanPropulsion(
     },
   };
 }
-const SMALL_PLANS = new Map([
+const thrusters = (revision: string, rcs: number) =>
+  planPropulsion(revision, "", 1, 1, rcs);
+const INSTALLED = new Map([
   [
     "au.s.lumen-plan",
-    smallPlanPropulsion(
+    planPropulsion(
       "lumen-plan-propulsion-v1",
       "resonance-drive.aurelian.md",
       1.3,
@@ -3989,7 +4012,7 @@ const SMALL_PLANS = new Map([
   ],
   [
     "fed.s.petrel-plan",
-    smallPlanPropulsion(
+    planPropulsion(
       "petrel-plan-propulsion-v1",
       "thrust-block.md",
       1.15,
@@ -3997,20 +4020,17 @@ const SMALL_PLANS = new Map([
       1.3,
     ),
   ],
-  // Stronger thrusters only: 5 t more than the first Wren, and it stops like that one.
-  [
-    "fed.s.wren-plan",
-    smallPlanPropulsion(
-      "wren-plan-propulsion-v1",
-      "thrust-block.md",
-      1,
-      1,
-      1.4,
-    ),
-  ],
+  // Stronger small thrusters only, so that these heavier ships stop and turn like today's.
+  ["fed.s.wren-plan", thrusters("wren-plan-propulsion-v1", 1.4)],
+  ["cw.s.patrol-plan", thrusters("patrol-plan-propulsion-v1", 1.4)],
+  ["fed.m.wayfarer-plan", thrusters("wayfarer-plan-propulsion-v1", 1.4)],
+  ["fed.m.crest-plan", thrusters("crest-plan-propulsion-v1", 1.35)],
+  ["cw.m.cutter-plan", thrusters("cutter-plan-propulsion-v1", 1.35)],
+  ["fed.m.heron-plan", thrusters("heron-plan-propulsion-v1", 1.25)],
+  ["cry.m.shard-plan", thrusters("shard-plan-propulsion-v1", 2.5)],
   [
     "fed.s.shuttle-plan",
-    smallPlanPropulsion(
+    planPropulsion(
       "shuttle-plan-propulsion-v1",
       "thrust-block.sm",
       1,
@@ -4020,8 +4040,8 @@ const SMALL_PLANS = new Map([
   ],
 ]);
 export function installedPropulsion(doc: ShipPrefabDocumentV1) {
-  const small = SMALL_PLANS.get(doc.id);
-  if (small) return small;
+  const installed = INSTALLED.get(doc.id);
+  if (installed) return installed;
   if (doc.id === "fed.l.bastion-plan") return BASTION_PLAN;
   if (doc.id !== "fed.l.bastion") return;
   if (doc.revision === 4) return BASTION_R4;

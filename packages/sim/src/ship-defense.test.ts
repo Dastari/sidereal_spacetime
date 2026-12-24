@@ -102,6 +102,9 @@ test("instant point defence, responsive flak, and unrestricted heavy dorsal gun 
   expect(fireControlArc("rj.m.marauder", "guns", gun, "missile-pod.md")).toBe(
     gun,
   );
+  expect(
+    fireControlArc("rj.m.marauder-plan", "guns", gun, gun.component).arcDeg,
+  ).toBe(360);
   const launcher = arcs.find((a) => a.mount === "missiles")!;
   expect(fireControlArc("rj.m.marauder", "missiles", launcher)).toMatchObject({
     kind: "fixed",

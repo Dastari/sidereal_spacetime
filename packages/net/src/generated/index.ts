@@ -75,6 +75,7 @@ import CycleShipVentReducer from "./cycle_ship_vent_reducer";
 import DestroyInventoryItemReducer from "./destroy_inventory_item_reducer";
 import DetachEvaTetherReducer from "./detach_eva_tether_reducer";
 import DeveloperChangeReducer from "./developer_change_reducer";
+import DeveloperDraftChangeReducer from "./developer_draft_change_reducer";
 import DiscardDefinitionDraftReducer from "./discard_definition_draft_reducer";
 import DropInventoryItemReducer from "./drop_inventory_item_reducer";
 import DropStationJobReducer from "./drop_station_job_reducer";
@@ -251,7 +252,12 @@ import VaultReducer from "./vault_reducer";
 import WithdrawStationCargoReducer from "./withdraw_station_cargo_reducer";
 
 // Import all procedure arg schemas
+import * as DeveloperDefinitionProcedure from "./developer_definition_procedure";
+import * as DeveloperDefinitionKindsProcedure from "./developer_definition_kinds_procedure";
+import * as DeveloperDefinitionsProcedure from "./developer_definitions_procedure";
 import * as DeveloperDesignsProcedure from "./developer_designs_procedure";
+import * as DeveloperDraftProcedure from "./developer_draft_procedure";
+import * as DeveloperDraftListProcedure from "./developer_draft_list_procedure";
 import * as DeveloperHistoryProcedure from "./developer_history_procedure";
 import * as DeveloperInspectProcedure from "./developer_inspect_procedure";
 import * as DeveloperLookProcedure from "./developer_look_procedure";
@@ -1807,6 +1813,7 @@ const reducersSchema = __reducers(
   __reducerSchema("destroy_inventory_item", DestroyInventoryItemReducer),
   __reducerSchema("detach_eva_tether", DetachEvaTetherReducer),
   __reducerSchema("developer_change", DeveloperChangeReducer),
+  __reducerSchema("developer_draft_change", DeveloperDraftChangeReducer),
   __reducerSchema("discard_definition_draft", DiscardDefinitionDraftReducer),
   __reducerSchema("drop_inventory_item", DropInventoryItemReducer),
   __reducerSchema("drop_station_job", DropStationJobReducer),
@@ -1985,7 +1992,12 @@ const reducersSchema = __reducers(
 
 /** The schema information for all procedures in this module. This is defined the same way as the procedures would have been defined in the server. */
 const proceduresSchema = __procedures(
+  __procedureSchema("developer_definition", DeveloperDefinitionProcedure.params, DeveloperDefinitionProcedure.returnType),
+  __procedureSchema("developer_definition_kinds", DeveloperDefinitionKindsProcedure.params, DeveloperDefinitionKindsProcedure.returnType),
+  __procedureSchema("developer_definitions", DeveloperDefinitionsProcedure.params, DeveloperDefinitionsProcedure.returnType),
   __procedureSchema("developer_designs", DeveloperDesignsProcedure.params, DeveloperDesignsProcedure.returnType),
+  __procedureSchema("developer_draft", DeveloperDraftProcedure.params, DeveloperDraftProcedure.returnType),
+  __procedureSchema("developer_draft_list", DeveloperDraftListProcedure.params, DeveloperDraftListProcedure.returnType),
   __procedureSchema("developer_history", DeveloperHistoryProcedure.params, DeveloperHistoryProcedure.returnType),
   __procedureSchema("developer_inspect", DeveloperInspectProcedure.params, DeveloperInspectProcedure.returnType),
   __procedureSchema("developer_look", DeveloperLookProcedure.params, DeveloperLookProcedure.returnType),

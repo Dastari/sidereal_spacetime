@@ -9,7 +9,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import { CREW_STUDY } from "@sidereal/content/crew-study";
 import { crewWardrobeItem } from "@sidereal/content/crew-wardrobe";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
-import { stationFurnishKit } from "../station-furnish/game-furnish";
+import { stationFurnishPiece } from "../station-furnish/game-furnish";
 
 const wardrobe = (d: InventoryDefinition) =>
   d.wardrobeId ? crewWardrobeItem(d.wardrobeId) : undefined;
@@ -66,8 +66,8 @@ export async function standIn(
 ): Promise<Mesh[]> {
   const name = `shop-stand-in:${d.id}`;
   const [body, second] = foldedColors(d) ?? PLAIN;
-  const kit = await stationFurnishKit().catch(() => undefined);
-  const parts = kit?.piece("good.fold")?.lods[0]?.solid ?? [];
+  const fold = await stationFurnishPiece("good.fold");
+  const parts = fold?.lods[0]?.solid ?? [];
   const coloured = parts.filter(
     (p) => !p.paint && p.slot !== "metal" && p.slot !== "dark",
   );

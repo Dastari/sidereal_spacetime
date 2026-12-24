@@ -15,6 +15,7 @@ import {
   type ReducerCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { resolveItemDefinition } from "@sidereal/sim/pinned-definitions";
 import { prefabById, WATCH_SHIPS } from "@sidereal/content/prefabs";
 import {
   isBackdrop,
@@ -60,6 +61,7 @@ import {
   takeRows,
   type SchemaTables,
 } from "./developer-rows";
+import { takeLeftCharactersAlong } from "./developer-safety";
 import {
   shipsDockedTo,
   updateShipWorldPose,
@@ -74,6 +76,8 @@ import { REGISTERED_PREFAB_PINS } from "./prefab-ship-pins";
 import { prefabShipSpawners } from "./ship-assign";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf, shipMotionsIn, type ShipMotionRow } from "./ship-motion";
+import { planPins, writePins } from "./item-definition-resync";
+import { registryReader } from "./item-definitions";
 import { archiveJson, archiveRow, requireOperationId } from "./ship-operator";
 import {
   applyPrefabReplacement,
@@ -120,7 +124,14 @@ type Effect =
       id: string;
       before: Pick<Host, "name" | "stage" | "planId" | "planRevision">;
     }
-  | { did: "named"; id: string; before: string };
+  | { did: "named"; id: string; before: string }
+  | {
+      did: "revised";
+      kind: "item" | "weapon";
+      id: string;
+      /** The things that changed: the revision they had, the one they got, and which they are. */
+      moved: [from: number, to: number, items: string[]][];
+    };
 interface Work {
   readonly ctx: Context;
   readonly schema: SchemaTables;
@@ -854,6 +865,75 @@ function standPerson(w: Work, id: string, to: FloorPlace): Effect {
   return { did: "stood", id, from };
 }
 
+// ------------------------------------------------------------------ things that exist
+
+const definitionName = (db: Db, id: string) => {
+  const reader = registryReader(db),
+    revision = reader.currentRevision?.("item", id) || 1n;
+  return resolveItemDefinition(reader, id, revision)?.name ?? id;
+};
+/** Gives existing things another published revision. */
+function revise(
+  w: Work,
+  kind: "item" | "weapon",
+  id: string,
+  /** What one becomes. With `from`, only while it still has that revision. */
+  wanted: (itemId: string) => { from?: number; to: number } | undefined,
+  back = false,
+): Effect {
+  const { ctx } = w,
+    { db } = ctx,
+    name = definitionName(db, id),
+    key = kind === "item" ? "itemRevision" : "weaponRevision";
+  const selected = [...db.inventoryItem.iter()].filter(
+    (item) => item.definitionId === id && wanted(item.id),
+  );
+  const { changes, blocked } = planPins(ctx, selected, (pin, itemId) => {
+    const { from, to } = wanted(itemId)!;
+    // Something without weapon values stays without them.
+    return (kind === "weapon" && pin.weaponRevision === 0n) ||
+      (from !== undefined && pin[key] !== BigInt(from))
+      ? pin
+      : { ...pin, [key]: BigInt(to) };
+  });
+  const moved = new Map<string, [number, number, string[]]>();
+  for (const { item, from, to } of changes) {
+    const way = `${from[key]}>${to[key]}`;
+    if (!moved.has(way))
+      moved.set(way, [Number(from[key]), Number(to[key]), []]);
+    moved.get(way)![2].push(item.id);
+  }
+  const targets = [...new Set([...moved.values()].map(([, to]) => to))].sort(
+    (a, b) => a - b,
+  );
+  for (const revision of targets) {
+    const row = db.contentDefinition.definitionRef.find(
+      `${kind}:${id}@${revision}`,
+    );
+    // Revision 1 may still be only in the game itself.
+    if (row ? !back && row.status !== "published" : revision !== 1)
+      fail(`Revision ${revision} of ${name} is not published`);
+  }
+  if (blocked.length)
+    fail(
+      `${counted(new Set(blocked.map((b) => b.itemId)).size, "thing")} would no longer fit where it is: ${blocked[0]!.reason}`,
+    );
+  if (!changes.length)
+    fail(
+      back
+        ? "Nothing of it is left to change back"
+        : `Every ${name} has that revision already`,
+    );
+  writePins(ctx, changes, "developer:" + w.operationId);
+  w.lines.push(
+    `${name}: ${counted(changes.length, "thing")} in the world ${changes.length === 1 ? "follows" : "follow"} revision ${targets.join(" or ")} from now on`,
+  );
+  w.warnings.push("Players who have one notice it at once");
+  // Not the things themselves: they come and go every minute.
+  w.basis.push(kind, id, [...moved.keys()].sort());
+  return { did: "revised", kind, id, moved: [...moved.values()] };
+}
+
 // ------------------------------------------------------------------ one change
 
 interface Receipt {
@@ -912,6 +992,14 @@ function undo(w: Work, operationId: string): Effect {
       return editStation(w, effect.id, effect.before);
     case "named":
       return rename(w, "ship", effect.id, effect.before);
+    case "revised": {
+      const had = new Map(
+        effect.moved.flatMap(([to, from, items]) =>
+          items.map((item) => [item, { from, to }] as const),
+        ),
+      );
+      return revise(w, effect.kind, effect.id, (item) => had.get(item), true);
+    }
   }
 }
 function copy(w: Work, change: DeveloperChange & { do: "copy" }): Effect {
@@ -974,6 +1062,8 @@ function perform(w: Work, change: DeveloperChange): Effect {
       return change.kind === "ship"
         ? removeShip(w, change.id)
         : removeStation(w, change.id);
+    case "revise":
+      return revise(w, change.kind, change.id, () => ({ to: change.revision }));
     case "undo":
       return undo(w, change.operationId);
   }
@@ -1056,7 +1146,8 @@ export function developerChange(
       return;
     fail("This operation ID belongs to another change");
   }
-  const w = workOf(ctx, schema, args.operationId, false);
+  const w = workOf(ctx, schema, args.operationId, false),
+    settle = takeLeftCharactersAlong(ctx);
   let effect: Effect;
   try {
     effect = perform(w, change);
@@ -1065,6 +1156,7 @@ export function developerChange(
   }
   if (basisOf(change, w) !== args.basis)
     fail("Something has changed since you looked. Look at it again");
+  settle();
   const receipt: Receipt = {
     ...{ lines: w.lines, effect },
     undoes: change.do === "undo" ? change.operationId : undefined,

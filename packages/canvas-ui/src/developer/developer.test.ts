@@ -2,16 +2,19 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { TreeItem } from "../kit/data/tree";
 import { kitFixture } from "../kit/test-fixture";
 import {
+  createDeveloperDefinitions,
   createDeveloperHistory,
   createDeveloperNameDialog,
   createDeveloperReview,
   createDeveloperScreen,
+  definitionsLayout,
   developerLayout,
   drawDeveloperGhost,
   drawDeveloperMarkers,
   drawDeveloperPlacing,
   filterTree,
   freeLabels,
+  type DeveloperDefinitionsProps,
   type DeveloperScreenProps,
 } from ".";
 
@@ -244,4 +247,87 @@ test("placing something can be turned and stopped, and its strip is no world", (
     f.pointer("pointermove", width / 2, 75);
     expect(f.ui.pointerBlocked()).toBe(true);
   }
+});
+
+function definitionsRoom(width = 1400, over: object = {}) {
+  const f = kitFixture(width, 800),
+    screen = createDeveloperScreen(f.ui),
+    view = createDeveloperDefinitions(f.ui, "defs");
+  const calls = {
+    ...{ select: vi.fn(), publish: vi.fn(), discard: vi.fn() },
+    ...{ change: vi.fn(), openTab: vi.fn(), add: vi.fn(), close: vi.fn() },
+  };
+  const props = {
+    tabs: [
+      { id: "weapon", label: "Weapons" },
+      { id: "item", label: "Items" },
+    ],
+    ...{ tab: "weapon", openTab: calls.openTab, select: calls.select },
+    ...{ title: "Weapons", icon: "rifle", detail: "" },
+    columns: [{ id: "damage", title: "Damage", number: true }],
+    lines: ["Pistol", "Rifle"].map((name) => ({
+      ...{ id: name, name, values: { damage: 5 } },
+      state: { label: "Published", tone: "success" },
+    })),
+    selected: "Rifle",
+    add: { label: "Make a new one", run: calls.add },
+    form: {
+      ...{ title: "Rifle", detail: "", icon: "rifle", tools: [] },
+      close: calls.close,
+      groups: [
+        {
+          ...{ id: "values", title: "Values" },
+          fields: [
+            {
+              ...{ id: "damage", label: "Damage", kind: "number", value: 5 },
+              onChange: calls.change,
+            },
+          ],
+        },
+      ],
+      problems: [],
+      changes: [{ id: "d", label: "Damage", before: "4", after: "5" }],
+      discard: calls.discard,
+      publish: { label: "Publish revision 2", run: calls.publish },
+      ...over,
+    },
+  } as unknown as DeveloperDefinitionsProps;
+  f.ui.draw = () =>
+    void screen.draw({
+      bar: {
+        workspaces: [{ id: "world", label: "World" }],
+        ...{ workspace: "world", openWorkspace: () => {}, access: "" },
+        world: { label: "DRAFT", tone: "warning" },
+        ...{ search: () => {}, leave: () => {} },
+      },
+      status: { left: [], right: [] },
+      room: (r) => view.draw(r, props),
+    });
+  f.paint();
+  return { ...f, calls };
+}
+test("a definition is published, thrown away and closed from its form", () => {
+  const f = definitionsRoom();
+  f.click("defs-publish");
+  f.click("defs-discard");
+  f.click("defs-form-close");
+  f.click("defs-add");
+  for (const call of ["publish", "discard", "close", "add"] as const)
+    expect(f.calls[call], call).toHaveBeenCalledOnce();
+});
+test("what cannot be published yet has a button that does nothing", () => {
+  const f = definitionsRoom(1400, {
+    publish: { label: "Publish", run: () => {}, blocked: "Not yet" },
+  });
+  expect(f.has("defs-publish") && f.calls.publish.mock.calls.length).toBe(0);
+});
+test("the room covers the world, and a small screen shows one part at a time", () => {
+  const { ui, pointer } = definitionsRoom();
+  pointer("pointermove", 700, 400);
+  expect(ui.pointerBlocked()).toBe(true);
+  const r = { x: 0, y: 0, w: 390, h: 700 };
+  expect(definitionsLayout(r, true).table).toBeUndefined();
+  expect(definitionsLayout(r, false).form).toBeUndefined();
+  const wide = definitionsLayout({ ...r, w: 1200 }, true);
+  expect(wide.table!.x + wide.table!.w).toBeLessThan(wide.form!.x);
 });

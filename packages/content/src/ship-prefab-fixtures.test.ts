@@ -184,7 +184,7 @@ describe("prefab storage fixtures (hand-placed storage sockets)", () => {
         } as const,
       ],
     });
-    const codes = (doc: typeof plan) =>
+    const codes = (doc: Parameters<typeof validateShipPrefab>[0]) =>
       validateShipPrefab(doc, catalog).map((i) => i.code);
     const seat = (doc: typeof plan) => deriveInterior(doc, 0, catalog).station;
     expect(codes(chair(-1))).toEqual(codes(plan));
@@ -199,5 +199,14 @@ describe("prefab storage fixtures (hand-placed storage sockets)", () => {
     alone.mounts = alone.mounts.filter((m) => m !== helm);
     expect(codes(alone)).toContain("fixture.chair");
     expect(seat(alone)).toBeNull();
+    // The curved desk of a command post is the console, so it needs the chair too.
+    const post = prefabById("fed.m.wayfarer-plan")!;
+    expect(codes(post)).toEqual([]);
+    expect(
+      codes({
+        ...post,
+        fixtures: post.fixtures!.filter((f) => f.design !== PILOT_CHAIR),
+      }),
+    ).toContain("fixture.post");
   });
 });

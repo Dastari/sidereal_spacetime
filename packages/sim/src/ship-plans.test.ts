@@ -95,10 +95,15 @@ describe("every ship plan", () => {
       (_, ship) => expect(shipBuildProblems(ship, catalog)).toEqual([]),
     ));
 
-  it("is flown from a chair before the console", () =>
+  it("is flown from a chair before the console, which one can walk to", () =>
     every(
       PLANS.map((ship) => [ship.id, ship] as const),
-      (_, ship) => expect(prefabPilotChair(ship, catalog)).toBeTruthy(),
+      (_, ship) => {
+        const chair = prefabPilotChair(ship, catalog)!;
+        expect(chair).toBeTruthy();
+        const bed = prefabWakePoint(ship, catalog);
+        if (bed) expect(walkPlan(ship, bed, chair.at)).toBeGreaterThan(0);
+      },
     ));
 
   it("has power, cooling and thrust to spare", () =>
@@ -287,7 +292,7 @@ const LEGS: [ShipPrefabDocumentV1, Leg[]][] = [
       ["port way to the mates", [22, 5], [24.2, 7.2]],
       ["port way to the captain", [22, 5], [28.8, 7.2]],
       ["captain to the command seat", [28.8, 7.2], [32.5, 7.5]],
-      ["lookout to the helm", [30, 4.4], [35.1, 5.5]],
+      ["lookout to the helm", [30, 4.4], [34.5, 6]],
     ],
   ],
 ];
@@ -352,6 +357,24 @@ it("nobody who presses a lock button stands in a door", () => {
     },
   );
 });
+
+it("nothing stands in front of a lock button", () =>
+  every(
+    PLANS.map((ship) => [ship.id, ship] as const),
+    (_, ship) => {
+      const frame = prefabWalkFrame(ship, catalog);
+      const blocked = shipLogicModel(ship, catalog)!.panels.filter(
+        ({ side, front }) =>
+          side === "interior" &&
+          !canOccupyDeck(
+            frame,
+            { shipId: frame.shipId, deckId: frame.deckId, position: front },
+            0.3,
+          ),
+      );
+      expect(blocked.map(({ deviceId }) => deviceId)).toEqual([]);
+    },
+  ));
 
 it("the shuttle has a lock button within reach in each of its three rooms", () => {
   const model = shipLogicModel(SHUTTLE_PLAN, catalog)!;

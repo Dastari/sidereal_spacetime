@@ -6,6 +6,7 @@ import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type { Identity } from "spacetimedb";
 import type world from "./index";
 import {
+  DEVELOPER_STAND_M,
   DEVELOPER_WORKSPACE,
   developerSafety,
   heldDeveloperRights,
@@ -29,6 +30,37 @@ export function endDeveloper(ctx: Pick<Context, "db">, owner: Identity) {
     ...(ctx.db.developerSession?.by_owner.filter(owner) ?? []),
   ])
     ctx.db.developerSession.characterId.delete(row.characterId);
+}
+
+/**
+ * A change of the world may take a character along whose player is in developer mode. That is not
+ * walking away: whoever stood where they were left before it is left at the new spot. Nothing else
+ * of the rule changes, so a fight stays a fight.
+ */
+export function takeLeftCharactersAlong(ctx: Pick<Context, "db">) {
+  const standing = [...ctx.db.developerSession.iter()].filter((session) => {
+    const actor = ctx.db.character.id.find(session.characterId);
+    return (
+      actor?.shipId === session.floorId &&
+      Math.hypot(
+        actor.localX - session.localX,
+        actor.localY - session.localY,
+      ) <= DEVELOPER_STAND_M
+    );
+  });
+  return () => {
+    for (const { characterId } of standing) {
+      const session = ctx.db.developerSession.characterId.find(characterId),
+        actor = ctx.db.character.id.find(characterId);
+      if (session && actor)
+        ctx.db.developerSession.characterId.update({
+          ...session,
+          floorId: actor.shipId,
+          localX: actor.localX,
+          localY: actor.localY,
+        });
+    }
+  };
 }
 
 /** The last shot of the character, or of the ship they are on. */

@@ -43,7 +43,7 @@ const documentJson = JSON.stringify(
 );
 test.each([
   ["au.s.lumen", true],
-  ["rj.l.maw", false],
+  ["fed.s.wren", false],
 ])("%s burns in the light of its faction: %s", async (id, lit) => {
   const engine = new NullEngine(),
     scene = new Scene(engine);

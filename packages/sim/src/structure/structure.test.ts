@@ -601,3 +601,11 @@ describe("a ship in a hangar", () => {
     else expect(ALL.filter(shipWearsStructure)).toEqual([]);
   });
 });
+
+it("hangs no light in the air before the teeth when the deck is open", () => {
+  const count = (part: string, cut?: number) =>
+    ship("rj.l.maw-plan", cut).built.layers.filter((l) => l.part === part)
+      .length;
+  expect(count("horn.tooth", CUT)).toBe(count("horn.tooth"));
+  expect(count("horn.line", CUT)).toBeLessThan(count("horn.line"));
+});
