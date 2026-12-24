@@ -58,11 +58,13 @@ import { shipBuildId } from "./ship-feature-qualification";
 import { shipPrefabBinding } from "./ship-logic";
 import { isShipOperator } from "./ship-operator";
 import { freightIsCrafted, freightRow, takeFreight } from "./station-freight";
-import { requireOpen, servedAt } from "./station-shops";
-import { stationPlaceOf } from "./station-visit";
+import { requireOpen, servedAt, stationOfShopInView } from "./station-shops";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
-type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
+type ReadContext = Pick<
+  ViewCtx<InferSchema<typeof world>>,
+  "db" | "sender" | "env"
+>;
 type Db = Context["db"];
 type Actor = ReturnType<typeof connectedActor>;
 type HullPlansViewRow = Infer<typeof ownHullPlansProjection>;
@@ -663,6 +665,23 @@ function trialStockAtStation(
   };
 }
 
+type Binding = NonNullable<ReturnType<typeof shipPrefabBinding>>;
+const sizeProblems = new WeakMap<object, Map<HullPlanId, string>>();
+/** Why this ship does not fit a size, or "". Checked once for each design, which is a slow check. */
+function sizeProblem({ doc, catalog }: Binding, sizeClass: HullPlanId) {
+  let known = sizeProblems.get(doc);
+  if (!known) sizeProblems.set(doc, (known = new Map()));
+  let problem = known.get(sizeClass);
+  if (problem === undefined) {
+    problem =
+      validateShipPrefab({ ...doc, sizeClass }, catalog).find(
+        (i) => i.severity === "error",
+      )?.message ?? "";
+    known.set(sizeClass, problem);
+  }
+  return problem;
+}
+
 function berthedShipsAtStation(
   ctx: ReadContext,
   actor: Pick<Actor, "id" | "owner">,
@@ -684,7 +703,6 @@ function berthedShipsAtStation(
     const binding = shipPrefabBinding(db, claim.shipId);
     if (!ship || !inst || !binding) continue;
     const current = binding.doc.sizeClass as HullPlanId;
-    const catalog = binding.catalog;
     const queueRunning = !!db.shipBuildQueue?.shipId.find(claim.shipId);
     const options: BerthedShipPlanOption[] = [];
     for (const owned of status.owned) {
@@ -720,18 +738,15 @@ function berthedShipsAtStation(
         });
         continue;
       }
-      const errors = validateShipPrefab(
-        { ...binding.doc, sizeClass: owned.id },
-        catalog,
-      ).filter((i) => i.severity === "error");
+      const problem = sizeProblem(binding, owned.id);
       options.push({
         plan: owned.id,
         label: spec.label,
         maxLengthM: spec.maxLengthM,
         maxWidthM: spec.maxWidthM,
         maxMount: spec.maxMount,
-        ok: errors.length === 0,
-        reason: errors[0]?.message,
+        ok: !problem,
+        reason: problem || undefined,
       });
     }
     out.push({
@@ -753,12 +768,13 @@ export function ownHullPlans(ctx: ReadContext): HullPlansViewRow[] {
   if (!actor) return [];
   const row = planRowOf(ctx.db, actor.id);
   const base = hullPlanStatusFor(ctx, actor.id);
-  const place = stationPlaceOf(ctx, actor.id);
-  const status: HullPlanStatus = place
+  // This view runs again with every step of the character, so the stock is only counted in the Ship Hall.
+  const stationId = stationOfShopInView(ctx, SHIP_BUILD_SHOP_ID);
+  const status: HullPlanStatus = stationId
     ? {
         ...base,
-        trialStock: trialStockAtStation(ctx, actor, place.stationId, base),
-        berthedShips: berthedShipsAtStation(ctx, actor, place.stationId, base),
+        trialStock: trialStockAtStation(ctx, actor, stationId, base),
+        berthedShips: berthedShipsAtStation(ctx, actor, stationId, base),
       }
     : base;
   return [

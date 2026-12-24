@@ -716,6 +716,13 @@ function shopsInView(ctx: ReadContext) {
     }),
   };
 }
+/** The station whose shop the caller stands in, so a view about that shop costs nothing elsewhere. */
+export const stationOfShopInView = (ctx: ReadContext, shopId: string) => {
+  const seen = shopsInView(ctx);
+  return seen?.shops.some(({ id }) => id === shopId)
+    ? seen.place.stationId
+    : undefined;
+};
 export function visibleStationShops(ctx: ReadContext) {
   const seen = shopsInView(ctx);
   return (seen?.shops ?? []).map((shop) => ({
