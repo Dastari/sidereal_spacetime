@@ -15,7 +15,7 @@ import type { LegendFeel, WeaponDamage, WeaponFamily } from "./weapon-feel";
  */
 export const UNIQUE_FACTIONS = {
   federation: {
-    name: "Federation",
+    name: "Orion Crest",
     flashAccent: "#2a78ff",
     guns: {
       postern: "laser",
@@ -43,7 +43,7 @@ export const UNIQUE_FACTIONS = {
     },
   },
   industrial: {
-    name: "Frontier Industrial",
+    name: "Windarra Industrial",
     flashAccent: "#5dff8f",
     guns: {
       hasp: "ballistic",
@@ -57,7 +57,7 @@ export const UNIQUE_FACTIONS = {
     },
   },
   aegis: {
-    name: "Aegis Naval",
+    name: "Kossol Naval",
     flashAccent: "#a9d8ff",
     guns: {
       wicket: "laser",
@@ -71,7 +71,7 @@ export const UNIQUE_FACTIONS = {
     },
   },
   helix: {
-    name: "Helix Research",
+    name: "Astrarium Research",
     flashAccent: "#22ffd0",
     guns: {
       wicket: "plasma",
@@ -85,7 +85,7 @@ export const UNIQUE_FACTIONS = {
     },
   },
   corsair: {
-    name: "Corsair Salvage",
+    name: "Scroby Salvage",
     flashAccent: "#ff9a2a",
     guns: {
       hasp: "plasma",
@@ -99,7 +99,7 @@ export const UNIQUE_FACTIONS = {
     },
   },
   verdant: {
-    name: "Verdant Logistics",
+    name: "Dufflin Logistics",
     flashAccent: "#a8ff30",
     guns: {
       postern: "plasma",
@@ -113,7 +113,7 @@ export const UNIQUE_FACTIONS = {
     },
   },
   umbra: {
-    name: "Umbra Syndicate",
+    name: "Almonde Syndicate",
     flashAccent: "#ff2496",
     guns: {
       hasp: "laser",
@@ -156,7 +156,7 @@ export const UNIQUE_FACTIONS = {
     },
   },
   aurelian: {
-    name: "Aurelian Synod",
+    name: "Hamal Synod",
     flashAccent: "#ffc93c",
     guns: {
       wicket: "laser",
@@ -170,7 +170,7 @@ export const UNIQUE_FACTIONS = {
     },
   },
   crystalline: {
-    name: "Vitreous Choir",
+    name: "Vitreous Nonet",
     flashAccent: "#1fffd8",
     guns: {
       wicket: "laser",

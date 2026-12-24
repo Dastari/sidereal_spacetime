@@ -2,6 +2,7 @@
  * The Skills window and the experience message (#471). The server owns every number here: this file
  * only words the accepted rows, using the same rules (`@sidereal/sim/progression`) the server runs.
  */
+import { GUN_PLATFORM_NAME } from "@sidereal/content/display-names";
 import {
   EXPERIENCE,
   SKILLS,
@@ -309,7 +310,7 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
         y += height + gap;
       }
       y += prose(
-        `Experience comes from new map areas (${EXPERIENCE.mapArea}), first visits to stations (${EXPERIENCE.station}), the Sentinel (${EXPERIENCE.sentinel}), enemy ships (${EXPERIENCE.ship.S} to ${EXPERIENCE.ship.XL}) and finished repair bay batches (${EXPERIENCE.batch}, the first of each kind ${EXPERIENCE.firstBatch}).`,
+        `Experience comes from new map areas (${EXPERIENCE.mapArea}), first visits to stations (${EXPERIENCE.station}), the ${GUN_PLATFORM_NAME} (${EXPERIENCE.sentinel}), enemy ships (${EXPERIENCE.ship.S} to ${EXPERIENCE.ship.XL}) and finished repair bay batches (${EXPERIENCE.batch}, the first of each kind ${EXPERIENCE.firstBatch}).`,
         { x, y: y + 2, w, h: 0 },
         14,
         palette.muted,

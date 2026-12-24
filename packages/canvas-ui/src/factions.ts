@@ -1,3 +1,4 @@
+import { GUN_PLATFORM_NAME } from "@sidereal/content/display-names";
 import { drawBalance } from "./kit/charts/meters";
 import { drawSlider, sliderHeight } from "./kit/choices/sliders";
 import { drawListRow } from "./kit/data/list-row";
@@ -136,7 +137,7 @@ export function createDiplomacy(
     const hot = base.hostile ?? hostile(base);
     let y =
       r.y +
-      drawSectionHeading(ui, { ...r, h: 20 }, "Sentinel", {
+      drawSectionHeading(ui, { ...r, h: 20 }, GUN_PLATFORM_NAME, {
         trailing: distance(sentinel.distanceM),
       }) +
       10;

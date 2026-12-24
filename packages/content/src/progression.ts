@@ -37,7 +37,7 @@ export const SKILLS: readonly SkillDefinition[] = Object.freeze([
   {
     id: "gunnery",
     name: "Gunnery",
-    trainedBy: "Destroying ships and the Sentinel",
+    trainedBy: "Destroying ships and the Nore",
     perRank: "Ship guns you fire make 1% less heat",
   },
   { id: "engineering", name: "Engineering" },

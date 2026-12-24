@@ -196,7 +196,7 @@ describe("item card", () => {
       return text.mock.calls.map(([line]) => String(line)).join("|");
     };
     expect(lines({ mark: 2, skin: "aurelian" })).toMatch(
-      /Mk 2.*Colours\|Aurelian Synod/,
+      /Mk 2.*Colours\|Hamal Synod/,
     );
     expect(lines({ mark: 0, skin: "" })).not.toMatch(/Mk|Colours/);
   });

@@ -1,3 +1,4 @@
+import { GUN_PLATFORM_NAME } from "@sidereal/content/display-names";
 import { chartWells, orbits, drawOrbits, gridStroke } from "./chart-gravity";
 import {
   chartPortraits,
@@ -248,7 +249,7 @@ export function drawStationBeacon(
   if (p.x < r.x || p.x > r.x + r.w || p.y < r.y || p.y > r.y + r.h) return;
   // Keep the callout clear of the helm and approach fix even when all three
   // project to one pixel on a regional chart.
-  const w = Math.min(182, r.w - 8),
+  const w = Math.min(212, r.w - 8),
     h = 48;
   const x = clamp(
     p.x + (p.x + w + 24 <= r.x + r.w ? 18 : -w - 18),
@@ -302,7 +303,7 @@ export function drawStationBeacon(
   });
   write(
     ui,
-    "Sentinel  ·  " + units(station.distanceM),
+    GUN_PLATFORM_NAME + "  ·  " + units(station.distanceM),
     x + 31,
     y + 6,
     14,
@@ -396,7 +397,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     if (station && faction)
       targets.push({
         id: "station",
-        name: "Sentinel",
+        name: GUN_PLATFORM_NAME,
         point: station,
         pixel: project(station),
         radius: 19,

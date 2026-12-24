@@ -57,7 +57,7 @@ const tactical = {
 };
 const fed = {
   id: "fed",
-  name: "Federation",
+  name: "Orion Crest",
   yourWar: false,
   theirWar: false,
   yours: 0,
@@ -123,14 +123,14 @@ it("tracks the broadcast station and the saved bilateral verdict through Show al
   const { show, click, circles } = open({}, {
     factions: { rows: [fed], sentinel },
   } as Partial<GameUIState>);
-  expect(show()).not.toContain("Sentinel  ·  6 km");
+  expect(show()).not.toContain("Nore  ·  6 km");
   click("chart-fit");
   expect(show()).toEqual(
-    expect.arrayContaining(["Sentinel  ·  6 km", "Federation  ·  At peace"]),
+    expect.arrayContaining(["Nore  ·  6 km", "Orion Crest  ·  At peace"]),
   );
   const verdict = (update: Partial<typeof fed> & { hostile?: boolean }) =>
     show({ factions: { rows: [{ ...fed, ...update }], sentinel } });
-  expect(verdict({ hostile: true })).toContain("Federation  ·  Hostile");
+  expect(verdict({ hostile: true })).toContain("Orion Crest  ·  Hostile");
   // The reach of a hostile station, 400 m at the fitted scale.
   expect(
     circles.some(
@@ -138,10 +138,10 @@ it("tracks the broadcast station and the saved bilateral verdict through Show al
     ),
   ).toBe(true);
   for (const war of [{ theirWar: true }, { yourWar: true }])
-    expect(verdict(war)).toContain("Federation  ·  AT WAR");
-  expect(verdict({ theirs: -75 })).toContain("Federation  ·  Hostile");
-  expect(verdict({ theirs: -74 })).toContain("Federation  ·  At peace");
-  expect(show({ factions: undefined })).not.toContain("Sentinel  ·  6 km");
+    expect(verdict(war)).toContain("Orion Crest  ·  AT WAR");
+  expect(verdict({ theirs: -75 })).toContain("Orion Crest  ·  Hostile");
+  expect(verdict({ theirs: -74 })).toContain("Orion Crest  ·  At peace");
+  expect(show({ factions: undefined })).not.toContain("Nore  ·  6 km");
 });
 
 it("sets waypoints from the menu of a place, a contact, an echo or the station", () => {
@@ -150,7 +150,7 @@ it("sets waypoints from the menu of a place, a contact, an echo or the station",
   const contact = {
     shipId: "other",
     heading: 0,
-    name: "Marauder",
+    name: "High Pad",
     x: -320,
     y: 240,
     faction: "Independent",
@@ -183,7 +183,7 @@ it("sets waypoints from the menu of a place, a contact, an echo or the station",
     { waypoint, sentinelWaypoint, chartContacts, chart: () => survey },
     {
       destinations: [
-        { id: "planet", name: "Dunes", x: 1e6, y: 0, kind: "planet" },
+        { id: "planet", name: "Cers", x: 1e6, y: 0, kind: "planet" },
       ],
       factions: {
         rows: [fed],
@@ -208,7 +208,7 @@ it("sets waypoints from the menu of a place, a contact, an echo or the station",
   menu(420, 260);
   expect(has("chart-menu-waypoint")).toBe(true);
   chartContacts.mockReturnValue([]);
-  expect(show()).not.toContain("Marauder");
+  expect(show()).not.toContain("High Pad");
   show();
   expect(has("chart-menu-waypoint")).toBe(false);
   click("chart-scan");
@@ -221,7 +221,7 @@ it("sets waypoints from the menu of a place, a contact, an echo or the station",
   expect(show()).not.toContain("EM · ~4.5 km");
   click("chart-fit");
   show();
-  expect(words).toContain("Dunes");
+  expect(words).toContain("Cers");
 });
 it("offers the autopilot and clears the waypoint from the panel of the way", () => {
   const waypoint = vi.fn(),

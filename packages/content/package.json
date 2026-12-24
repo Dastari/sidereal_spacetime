@@ -22,6 +22,7 @@
     "./stories/reactions": "./src/stories/reactions.ts",
     "./station-services": "./src/station-services.ts",
     "./currencies": "./src/currencies.ts",
+    "./display-names": "./src/display-names.ts",
     "./station-jobs": "./src/station-jobs.ts",
     "./station-shops": "./src/station-shops.ts",
     "./station-shop-pieces": "./src/station-shop-pieces.ts",
