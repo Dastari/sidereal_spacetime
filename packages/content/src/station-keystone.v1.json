@@ -3257,7 +3257,7 @@
       "deck": 2,
       "room": "wharf",
       "kind": "kiosk-shop",
-      "at": [180, 133.8],
+      "at": [193, 134],
       "rotationDeg": 0
     },
     {
@@ -3302,7 +3302,7 @@
       "deck": 2,
       "room": "lobby",
       "kind": "kiosk-shop",
-      "at": [143.4, 58.2],
+      "at": [164.4, 58.4],
       "rotationDeg": 0
     },
     {

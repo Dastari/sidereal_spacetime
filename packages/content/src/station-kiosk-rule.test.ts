@@ -25,12 +25,14 @@ it("has a kiosk for every kiosk body on the plan", () => {
       .sort(),
   );
 });
-/** The rule finds what the owner saw: these are the places of before. */
+/** The rule finds what the owner saw: these are the places of before, and
+ * one in front of the board of the berths. */
 it.each<[string, string, [number, number], ...RegExp[]]>([
   ["kiosk-2", "promw", [97, 80], /shop door/, /guide line|same/],
   ["kiosk-1", "row", [168.5, 79.2], /shop door/, /door row--paint/],
   ["kiosk-2", "wharf", [151, 134], /straight way/, /sells the same/],
   ["kiosk-9", "lobby", [140, 57], /straight way/, /guide line|straight/],
+  ["kiosk-2", "wharf", [180, 133.8], /hides the board berth-board-3/],
 ])("refuses %s in %s at %s", (id, room, at, ...why) => {
   const shop = stationShop(id)!,
     fixture = "fixture" in shop.place ? shop.place.fixture : "";

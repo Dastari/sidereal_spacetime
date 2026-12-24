@@ -17,6 +17,8 @@ const SEAT_WITHIN_M = 8.5,
   LINE_M = 0.5,
   /** Who sells the same is at least this far, as one walks past. */
   SAME_GOODS_M = 16,
+  /** The camera looks north: this far in front of a board, the roof hides it. */
+  BOARD_M = 5,
   HALF_M = 1.5;
 const SEAT = /^(bench\.\d|seat\.|chair\.cafe|booth\.seat|stool)/;
 const MACHINE = /^vend\./;
@@ -92,6 +94,17 @@ export function kioskFaults(
       );
     });
     if (crosses) out.push(`it stands on the guide line ${line.id}`);
+  }
+  for (const board of plan.fixtures) {
+    if (board.room !== room.id || !board.size) continue;
+    if (!/board|map/.test(board.kind)) continue;
+    const ahead = board.at[1] - at[1];
+    if (
+      ahead > -HALF_M &&
+      ahead < BOARD_M &&
+      Math.abs(board.at[0] - at[0]) < board.size[0] / 2 + HALF_M
+    )
+      out.push(`it hides the board ${board.id}`);
   }
   const goods = new Set(shopOffers(kiosk).map((o) => o.definitionId));
   // The machines sell snacks and drinks.

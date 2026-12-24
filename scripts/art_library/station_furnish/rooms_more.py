@@ -340,11 +340,11 @@ def refit():
 def lobby():
     r = Room("lobby", window=(8, 0, 36, 8))
     r.wall("n", 8.0, ["bench.2", "bench.2", 0.3, "vend.drink", "vend.snack", 0.3, "bench.2", "bench.2", 0.3, "bin.sort"])
-    r.wall("n", 41.4, ["bench.2", "bench.2", 0.4] + ["locker.row.2"] * 4 + [0.4, "vend.drink"])
+    r.wall("n", 41.4, ["locker.row.2"] * 4 + [0.4, "bench.2", "bench.2", 0.4, "vend.drink"])
     r.wall("s", 10.0, ["slats.2", "chart.orbit", "slats.2", 0.6, "locker.row.2", "locker.row.2"])
     run = r.along(["hero.end.l", "hero.mid.2", "hero.end.r"], 19.8, 2.2)
     r.on(run[1], "top.1", "top.monitor", 180)
-    r.wall("n", 55.9, ["cooler.1", 0.3, "rack.luggage.2"])
+    r.wall("n", 55.9, ["cooler.1"])
     r.wall("s", 59.4, ["bench.2", "bench.2", 0.4, "locker.row.2"])
     r.green(1.1, 7.0)
     r.green(66.8, 7.0, "plant.fern")
