@@ -959,6 +959,7 @@ export function createGameUI(
     if (menu) menu = false;
     else if (inventory?.isOpen()) inventory.close();
     else if (objectDetails?.isOpen()) objectDetails.close();
+    else if (navVisible) navVisible = false;
     else if (state.inventory?.medkit?.use && actions.cancelMedkit)
       return actions.cancelMedkit();
     else menu = !menu;

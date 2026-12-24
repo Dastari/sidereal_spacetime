@@ -11,7 +11,10 @@ import {
   createSharedWorldJoinSession,
   sharedJoinJournalKey,
 } from "./shared-world-join-action";
-import { sharedWorldJoinDecision } from "./shared-world-review";
+import {
+  isInConstructionReview,
+  sharedWorldJoinDecision,
+} from "./shared-world-review";
 const noSubscribe = () => () => {};
 const notReady = () => false;
 const noShips: readonly { shipId: string }[] = [];
@@ -41,13 +44,15 @@ export function useSharedWorldEntry(
   );
   const readContext = () => {
     const c = current.current;
+    const characters = c ? [...c.db.ownCharacters.iter()] : [];
+    const locations = c ? [...c.db.ownConstructionLocation.iter()] : [];
     return {
       identity: c?.identity?.toHexString() ?? "",
       database: import.meta.env.VITE_DATABASE,
       active: !!c?.isActive,
       admissionReady: !!getSharedWorldBinding(c)?.readiness.getSnapshot(),
-      inConstructionReview: !!c && c.db.ownConstructionLocation.count() > 0n,
-      characters: c ? [...c.db.ownCharacters.iter()] : [],
+      inConstructionReview: isInConstructionReview(characters, locations),
+      characters,
       ships: c ? [...c.db.ownShips.iter()] : [],
       admissions: c ? [...c.db.ownWorldAdmission.iter()] : [],
     };
