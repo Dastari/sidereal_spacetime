@@ -4,7 +4,7 @@ import bpy, sys, math, random, mathutils
 out = sys.argv[sys.argv.index("--") + 1]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 R = random.Random(981)
-SLOTS = ["trim", "secondary", "dark", "metal", "accent"]
+SLOTS = ["primary", "trim", "secondary", "dark", "metal", "accent"]
 mats = {n: bpy.data.materials.new(n) for n in SLOTS}
 verts, faces, slots = [], [], []
 CELL = 0.125
@@ -56,16 +56,16 @@ def vent(m):
 def beam(length, pos, rot):
     m = place(pos, rot); l = length / 2
     box(m, (-l, -.07, .05), (l, .07, .08), "metal"); box(m, (-l + .06, -.07, -.08), (l - .1, .07, -.05), "metal"); box(m, (-l + .03, -.02, -.05), (l - .05, .02, .05), "dark", ("z0", "z1"))
-plate(9, 7, (-.35, .10, .55), (34, 16, 25), "trim", extra=ribs)
+plate(9, 7, (-.35, .10, .55), (34, 16, 25), "primary", extra=ribs)
 plate(7, 6, (.60, -.42, .85), (-62, 28, 110), "secondary", extra=stripe)
-plate(6, 6, (.55, .52, .40), (72, -22, 60), "secondary", extra=vent)
+plate(6, 6, (.55, .52, .40), (72, -22, 60), "primary", extra=vent)
 plate(8, 6, (-.60, -.68, .30), (24, -34, 10), "secondary", extra=ribs)
-plate(5, 5, (.10, .70, 1.05), (-58, 14, -30), "trim")
+plate(5, 5, (.10, .70, 1.05), (-58, 14, -30), "primary")
 plate(4, 4, (1.10, .10, .60), (-25, 48, 15), "trim", (0, 1))
 plate(3, 3, (-1.15, -.15, .85), (76, 10, 70), "secondary", (0,))
 beam(1.05, (-.80, .55, .95), (10, 38, -35))
 beam(.7, (.15, -.85, .95), (30, -28, 65))
-for at, s, slot in (((.4, .05, 1.35), .1, "metal"), ((-.2, -.3, 1.25), .08, "trim"), ((.95, .75, .9), .07, "secondary"), ((-.95, -.95, .8), .07, "metal")):
+for at, s, slot in (((.4, .05, 1.35), .1, "metal"), ((-.2, -.3, 1.25), .08, "primary"), ((.95, .75, .9), .07, "secondary"), ((-.95, -.95, .8), .07, "metal")):
     box(place(at, (R.uniform(0, 90), R.uniform(0, 90), 0)), (-s, -s * .7, -s * .5), (s, s * .7, s * .5), slot)
 me = bpy.data.meshes.new("salvage-pile"); me.from_pydata(verts, [], faces)
 for n in SLOTS: me.materials.append(mats[n])

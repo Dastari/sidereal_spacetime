@@ -31,7 +31,7 @@ function turnOf(id: string) {
   return ((hash % 360) * Math.PI) / 180;
 }
 
-/** Five draws for all of them together, and nothing is loaded before there is one. */
+/** Six draws for all of them together, and nothing is loaded before there is one. */
 export function createSalvagePiles(scene: Scene, changed: () => void) {
   const shown = new Map<string, { x: number; y: number; turn: number }>(),
     buffer = new Float32Array(MAX_PILES * 16);
