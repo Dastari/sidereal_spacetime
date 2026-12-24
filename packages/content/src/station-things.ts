@@ -1003,6 +1003,105 @@ const CAMERAS = read({
     "Shows the Watch what happens in this room. It turns after trouble.",
   ],
 });
+
+/** By kind of piece on a production line. */
+const BELTS = read({
+  straight: [
+    "Conveyor belt",
+    "Production line",
+    "Carries crates along the line from one machine to the next.",
+  ],
+  "corner-left": [
+    "Corner belt",
+    "Production line",
+    "Turns a belt run through a right angle.",
+  ],
+  "corner-right": [
+    "Corner belt",
+    "Production line",
+    "Turns a belt run through a right angle.",
+  ],
+  "ramp-up": [
+    "Belt ramp",
+    "Production line",
+    "Carries crates up to a higher belt level.",
+  ],
+  "ramp-down": [
+    "Belt ramp",
+    "Production line",
+    "Brings crates down from an upper belt level.",
+  ],
+  "lift-up": [
+    "Belt lift",
+    "Production line",
+    "Lifts crates straight up between belt levels.",
+  ],
+  "lift-down": [
+    "Belt lift",
+    "Production line",
+    "Lowers crates straight down between belt levels.",
+  ],
+  splitter: [
+    "Belt splitter",
+    "Production line",
+    "Shares crates evenly across outgoing belts.",
+  ],
+  merger: [
+    "Belt merger",
+    "Production line",
+    "Joins incoming belts into one line.",
+  ],
+  sorter: [
+    "Belt sorter",
+    "Production line",
+    "Sends one kind of product down the side branch.",
+  ],
+  buffer: [
+    "Belt buffer",
+    "Production line",
+    "Holds crates on the line until the next machine has room.",
+  ],
+});
+
+/** Goods riding on a belt. */
+const CRATES = read({
+  load: ["Line crate", "Freight", "A crate moving along the production line."],
+});
+
+/** Items on shelves, in racks, or lying on the floor. */
+const GOODS = read({
+  shop: ["Shop good", "Shop", "On show here. Talk to the shopkeeper to buy."],
+  armoury: [
+    "Armoury item",
+    "Armoury",
+    "Equipment kept on display in the armoury.",
+  ],
+  ground: ["Loose item", "Item", "Lying loose on the deck."],
+});
+
+/** Overhead concourse signs derived from the station plan. */
+const SIGNS = read({
+  overhead: [
+    "Overhead sign",
+    "Information",
+    "Hangs above the concourse and points the way.",
+  ],
+});
+
+/** Defence hardware mounted on the outside of a station. */
+const OUTSIDE = read({
+  turret: [
+    "Station turret",
+    "Defence",
+    "Heavy turret mounted on the outer hull. Tracks and fires on threats in range.",
+  ],
+  "shield-pylon": [
+    "Shield pylon",
+    "Defence",
+    "Projects and anchors the station's outer shield envelope.",
+  ],
+});
+
 const TEXTS = {
   piece: PIECES,
   fixture: FIXTURES,
@@ -1011,6 +1110,11 @@ const TEXTS = {
   drone: DRONES,
   camera: CAMERAS,
   person: PEOPLE,
+  belt: BELTS,
+  crate: CRATES,
+  good: GOODS,
+  sign: SIGNS,
+  outside: OUTSIDE,
 } as const;
 export type StationThingFamily = keyof typeof TEXTS;
 
@@ -1038,8 +1142,15 @@ export const stationThingTexts = (): readonly StationThingText[] =>
   Object.values(TEXTS).flatMap((texts) => [...texts.values()]);
 
 /** What can be selected on a station. A machine is one of a production line. */
-export type StationThingSort = StationThingFamily | "machine" | "staff";
-const SORTS: readonly string[] = [...Object.keys(TEXTS), "machine", "staff"];
+export type StationThingSort =
+  StationThingFamily | "machine" | "staff" | "gun" | "pylon";
+const SORTS: readonly string[] = [
+  ...Object.keys(TEXTS),
+  "machine",
+  "staff",
+  "gun",
+  "pylon",
+];
 /** Selection ids of a station, beside `prefab:` and the others. */
 export const STATION_THING_PREFIX = "station:";
 export const stationThingId = (sort: StationThingSort, id: string) =>

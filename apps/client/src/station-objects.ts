@@ -12,7 +12,11 @@ import {
   publicFactionName,
   FACTION_EMBLEMS,
 } from "@sidereal/content/faction-emblems";
+import { inventoryDefinition } from "@sidereal/content/inventory";
+import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 import { NPC_MANNER_TEXT, shopNpc } from "@sidereal/content/npcs";
+import { shipPartSize } from "@sidereal/content/ship-part-items";
+import { stationServicesOf } from "@sidereal/content/station-services";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
 import {
   STATION_SHOPS,
@@ -26,9 +30,18 @@ import {
   stationThingText,
   type StationThingText,
 } from "@sidereal/content/station-things";
+import {
+  stationDoorSigns,
+  stationSigns,
+} from "@sidereal/content/station-wayfinding";
 import type { FactoryLayout } from "@sidereal/sim/conveyor-layout";
 import { DRONES, type DroneType } from "@sidereal/sim/drones";
 import type { FactoryLineRow } from "@sidereal/sim/factory-line-client";
+import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
+import { ARMOURY_ROOM } from "@sidereal/sim/station-armoury";
+import { stationBatteries } from "@sidereal/sim/station-guns";
+import { stationRacks } from "@sidereal/sim/station-racks";
+import { stationNeons } from "@sidereal/sim/station-sign-shadow";
 import {
   stationPowerAnswers,
   type StationSectionState,
@@ -79,8 +92,21 @@ export interface StationObjectsInput {
   sections: Iterable<Omit<StationSectionState, "level"> & { level: string }>;
   lines: Iterable<FactoryLineRow>;
   brokenCameras?: ReadonlySet<string>;
+  rackSlots?: Iterable<{
+    rackId: string;
+    slotId: string;
+    definitionId: string;
+  }>;
 }
 type Stat = ObjectDetailsState["stats"][number];
+
+const safeInventoryDefinition = (id: string) => {
+  try {
+    return inventoryDefinition(id);
+  } catch {
+    return undefined;
+  }
+};
 
 const factionName = (id: string | undefined) =>
   id &&
@@ -219,10 +245,34 @@ export function stationObjectDetails(
           }),
         ),
         shop = shopOf(station, id);
+      if (kind === "neon") {
+        const match = stationNeons(plan, stationDoorSigns(plan)).find(
+          (entry) => entry.fixture.id === id,
+        );
+        const label = fixture.text ?? match?.door.name;
+        const shownRoom = match?.door.from ?? room;
+        return details(
+          text,
+          match?.door.at ?? wingToStation(wingOf(wing), at),
+          {
+            name: label ? nameText(label) : undefined,
+            room: shownRoom,
+            stats: [
+              ...(label ? [{ label: "Reads", value: nameText(label) }] : []),
+              ...on(text, room),
+            ],
+          },
+        );
+      }
       return details(text, wingToStation(wingOf(wing), at), {
         name: shop?.name,
         room,
-        stats: on(text, room),
+        stats: [
+          ...(kind === "route-map"
+            ? [{ label: "Deck", value: String(fixture.deck) }]
+            : []),
+          ...on(text, room),
+        ],
       });
     }
     case "door": {
@@ -441,5 +491,294 @@ export function stationObjectDetails(
         },
       );
     }
+    case "belt": {
+      const cut = id.lastIndexOf("#");
+      if (cut < 0) return undefined;
+      const line = [...input.lines].find((row) => row.id === id.slice(0, cut)),
+        index = Number(id.slice(cut + 1));
+      if (!line || !Number.isInteger(index) || index < 0) return undefined;
+      const piece = (JSON.parse(line.layoutJson) as FactoryLayout).pieces[
+        index
+      ];
+      if (!piece) return undefined;
+      const at = [line.x + piece.x + 0.5, line.y + piece.y + 0.5] as const,
+        room = station.roomAt(spot.deck, ...at)?.id,
+        text =
+          stationThingText("belt", piece.kind) ??
+          stationThingText("belt", "straight"),
+        catalog = manufacturingCatalog(),
+        filterNames = (piece.filter ?? []).map((item) =>
+          nameText(
+            catalog.get(item)?.name ??
+              safeInventoryDefinition(item)?.name ??
+              item,
+          ),
+        );
+      return details(text, at, {
+        room,
+        stats: [
+          ...(piece.level > 0
+            ? [{ label: "Level", value: String(piece.level + 1) }]
+            : []),
+          ...(filterNames.length
+            ? [{ label: "Sorts", value: filterNames.join(", ") }]
+            : []),
+          ...(room ? on(text, room) : []),
+        ],
+      });
+    }
+    case "crate": {
+      const cut = id.lastIndexOf("#");
+      if (cut < 0) return undefined;
+      const line = [...input.lines].find((row) => row.id === id.slice(0, cut)),
+        rest = id.slice(cut + 1),
+        sep = rest.indexOf(":"),
+        product = sep >= 0 ? rest.slice(sep + 1) : "";
+      if (!line) return undefined;
+      const layout = JSON.parse(line.layoutJson) as FactoryLayout,
+        at = [
+          line.x + (layout.bounds.x0 + layout.bounds.x1) / 2,
+          line.y + (layout.bounds.y0 + layout.bounds.y1) / 2,
+        ] as const,
+        room = station.roomAt(spot.deck, ...at)?.id,
+        productName =
+          (product &&
+            (manufacturingCatalog().get(product)?.name ??
+              safeInventoryDefinition(product)?.name)) ||
+          undefined,
+        text = stationThingText("crate", "load");
+      return details(text, at, {
+        name: productName ? nameText(productName) : undefined,
+        room,
+        stats: productName
+          ? [{ label: "Carrying", value: nameText(productName) }]
+          : [],
+      });
+    }
+    case "sign": {
+      let found: ReturnType<typeof stationSigns>[number] | undefined;
+      for (const s of stationSigns(plan)) {
+        if (s.id === id) {
+          found = s;
+          break;
+        }
+        if (s.second?.id === id) {
+          found = s.second;
+          break;
+        }
+      }
+      if (!found) return undefined;
+      const text = stationThingText("sign", "overhead");
+      const names = [
+        ...new Set(
+          found.across.flatMap((facing) =>
+            found!.faces[facing].rows.map((r) => nameText(r.name)),
+          ),
+        ),
+      ];
+      return details(text, found.at, {
+        room: found.room,
+        stats: [
+          ...(names.length
+            ? [{ label: "Shows", value: names.slice(0, 6).join(", ") }]
+            : []),
+          ...on(text, found.room),
+        ],
+      });
+    }
+    case "good": {
+      if (id.startsWith("shop:")) {
+        const cut = id.indexOf("|", 5);
+        if (cut < 0) return undefined;
+        const shopId = id.slice(5, cut),
+          displayId = id.slice(cut + 1),
+          shop = STATION_SHOPS.find(
+            (s) => s.id === shopId && s.planId === plan.id,
+          ),
+          layout = shop && shopLayout(station, shop),
+          display = layout?.displays.find((d) => d.id === displayId),
+          def = display && safeInventoryDefinition(display.definitionId);
+        if (!shop || !layout || !display || !def) return undefined;
+        const text = stationThingText("good", "shop"),
+          size = shipPartSize(def.id),
+          at = wingToStation(wingOf(layout.wing), display.at);
+        return details(text, at, {
+          name: nameText(def.name),
+          room: layout.rooms[0],
+          stats: [
+            { label: "Shop", value: nameText(shop.name) },
+            ...(def.role ? [{ label: "Role", value: def.role }] : []),
+            ...(size
+              ? [{ label: "Size", value: `${size.tiles} (${size.metres})` }]
+              : [{ label: "Mass", value: `${def.massKg} kg` }]),
+          ],
+        });
+      }
+      if (id.startsWith("armoury:drone:")) {
+        const type = id.slice("armoury:drone:".length) as DroneType;
+        if (!Object.hasOwn(DRONES, type)) return undefined;
+        const text = stationThingText("drone", type),
+          room = station.rooms.get(ARMOURY_ROOM);
+        return details(
+          text && { ...text, sort: "Armoury" },
+          room ? [spot.x, spot.y] : undefined,
+          {
+            name: nameText(DRONES[type].name),
+            room: ARMOURY_ROOM,
+            stats: [{ label: "Display", value: "Armoury plinth" }],
+          },
+        );
+      }
+      if (id.startsWith("armoury:")) {
+        const cut = id.indexOf("|", 8);
+        if (cut < 0) return undefined;
+        const rackId = id.slice(8, cut),
+          slotId = id.slice(cut + 1),
+          rack = stationRacks(station).get(rackId),
+          slot = rack?.slots.find((s) => s.spec.slotId === slotId);
+        if (!rack || !slot) return undefined;
+        const override = [...(input.rackSlots ?? [])].find(
+          (r) => r.rackId === rackId && r.slotId === slotId,
+        );
+        const defId = override
+          ? override.definitionId
+          : slot.stock?.definitionId;
+        const def = defId ? safeInventoryDefinition(defId) : undefined;
+        if (!def) return undefined;
+        const text = stationThingText("good", "armoury"),
+          armouryRoom = station.rooms.get(ARMOURY_ROOM),
+          at = armouryRoom
+            ? wingToStation(wingOf(armouryRoom.wing), slot.good.place.at)
+            : undefined;
+        return details(text, at, {
+          name: nameText(def.name),
+          room: ARMOURY_ROOM,
+          stats: [
+            ...(def.role ? [{ label: "Role", value: def.role }] : []),
+            { label: "Mass", value: `${def.massKg} kg` },
+          ],
+        });
+      }
+      return undefined;
+    }
+    default:
+      return undefined;
   }
+}
+
+/** Public details for a loose item lying on a station deck or ship floor (#742). */
+export function groundItemDetails(
+  selected: string,
+  item: {
+    id: string;
+    definitionId: string;
+    quantity?: number;
+    localX: number;
+    localY: number;
+  },
+  from: { x: number; y: number },
+  station?: { spot: StationSpot; name: string; factionId: string },
+): ObjectDetailsState {
+  const def = safeInventoryDefinition(item.definitionId);
+  const text = stationThingText("good", "ground");
+  const compiled = station ? hostedStation(station.spot.station) : undefined;
+  const room = compiled?.roomAt(station!.spot.deck, item.localX, item.localY);
+  const stats: Stat[] = [];
+  if (room?.name) stats.push({ label: "Where", value: nameText(room.name) });
+  if (def?.role) stats.push({ label: "Role", value: def.role });
+  if ((item.quantity ?? 1) > 1)
+    stats.push({ label: "Quantity", value: String(item.quantity) });
+  if (def) {
+    stats.push({ label: "Size", value: `${def.width} × ${def.height}` });
+    stats.push({ label: "Mass", value: `${def.massKg} kg` });
+  }
+  return {
+    placementId: selected,
+    name: def ? nameText(def.name) : "LOOSE ITEM",
+    category: def?.category
+      ? def.category[0]!.toUpperCase() + def.category.slice(1)
+      : (text?.sort ?? "Item"),
+    about: text?.about,
+    stats,
+    distance: Math.hypot(item.localX - from.x, item.localY - from.y),
+    actions: [],
+  };
+}
+
+/** Public details for guns and shield pylons on the outside of a station (#742). */
+export function stationOutsideDetails(
+  selected: string | undefined,
+  input: {
+    stations: Iterable<{
+      stationId: string;
+      name: string;
+      factionId: string;
+      planId: string;
+      planRevision: number;
+      x: number;
+      y: number;
+      heading: number;
+    }>;
+    from: { x: number; y: number };
+  },
+): ObjectDetailsState | undefined {
+  const read = readStationThingId(selected);
+  if (!selected || !read || (read.sort !== "gun" && read.sort !== "pylon"))
+    return undefined;
+  const cut = read.id.indexOf("/");
+  if (cut < 0) return undefined;
+  const stationId = read.id.slice(0, cut),
+    targetId = read.id.slice(cut + 1);
+  const row = [...input.stations].find((s) => s.stationId === stationId);
+  if (!row) return undefined;
+  const compiled = hostedStation(row);
+  if (!compiled) return undefined;
+  const { plan } = compiled;
+  const owner = factionName(row.factionId) ?? row.name;
+  const c = Math.cos(row.heading),
+    s = Math.sin(row.heading);
+  const worldXY = (lx: number, ly: number) =>
+    [row.x + lx * c - ly * s, row.y + lx * s + ly * c] as const;
+
+  if (read.sort === "gun") {
+    const services = stationServicesOf(plan.id, plan.revision);
+    const guns = services
+      ? stationBatteries(plan, services).flatMap((b) => b.guns)
+      : [];
+    const gun = guns.find((g) => g.mount === targetId);
+    if (!gun) return undefined;
+    const def = prefabComponentDefinition(gun.component);
+    const text = stationThingText("outside", "turret")!;
+    const [wx, wy] = worldXY(gun.at[0], gun.at[1]);
+    return {
+      placementId: selected,
+      name: nameText(def?.name ?? text.name),
+      category: text.sort,
+      about: text.about,
+      stats: [
+        { label: "Station", value: nameText(row.name) },
+        { label: "Belongs to", value: nameText(owner) },
+      ],
+      distance: Math.hypot(wx - input.from.x, wy - input.from.y),
+      actions: [],
+    };
+  }
+  const pylon = plan.outside?.find(
+    (item) => item.kind === "shield-pylon" && item.id === targetId,
+  );
+  if (!pylon) return undefined;
+  const text = stationThingText("outside", "shield-pylon")!;
+  const [wx, wy] = worldXY(pylon.at[0], pylon.at[1]);
+  return {
+    placementId: selected,
+    name: nameText(text.name),
+    category: text.sort,
+    about: text.about,
+    stats: [
+      { label: "Station", value: nameText(row.name) },
+      { label: "Belongs to", value: nameText(owner) },
+    ],
+    distance: Math.hypot(wx - input.from.x, wy - input.from.y),
+    actions: [],
+  };
 }

@@ -1,6 +1,7 @@
 import { AMMO_ITEM_IDS } from "@sidereal/content/weapon-ammunition";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import type { Scene } from "@babylonjs/core/scene";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
@@ -95,7 +96,11 @@ export function createGroundItems(
       entry.root.dispose();
     }
   };
-  function update(rows: readonly GroundItem[], shown: boolean) {
+  function update(
+    rows: readonly GroundItem[],
+    shown: boolean,
+    isVisible?: (row: GroundItem) => boolean,
+  ) {
     visible = shown;
     if (loaded) {
       loaded = false;
@@ -195,9 +200,10 @@ export function createGroundItems(
         entry.z = z;
         entry.root.position.set(x, y, z);
       }
-      if (entry.enabled !== shown) {
-        entry.enabled = shown;
-        entry.root.setEnabled(shown);
+      const itemShown = shown && (isVisible ? isVisible(row) : true);
+      if (entry.enabled !== itemShown) {
+        entry.enabled = itemShown;
+        entry.root.setEnabled(itemShown);
       }
     }
     if (matchedExisting < previousSize) {
@@ -210,6 +216,21 @@ export function createGroundItems(
     update,
     meshes: () =>
       [...entries.values()].flatMap(({ root }) => root.getChildMeshes()),
+    /** Enabled ground items with their meshes, for station inspect outlines & portraits (#742). */
+    items: () =>
+      [...entries.values()].flatMap(({ row, root, enabled }) =>
+        enabled && !root.isDisposed()
+          ? [
+              {
+                id: row.id,
+                root,
+                meshes: root
+                  .getChildMeshes(false)
+                  .filter((m): m is Mesh => m instanceof Mesh),
+              },
+            ]
+          : [],
+      ),
     labels(): GroundItemLabel[] {
       const camera = scene.activeCamera,
         canvas = scene.getEngine().getRenderingCanvas();
@@ -220,7 +241,8 @@ export function createGroundItems(
       );
       const transform = scene.getTransformMatrix();
       const out: GroundItemLabel[] = [];
-      for (const { row, root } of entries.values()) {
+      for (const { row, root, enabled } of entries.values()) {
+        if (!enabled) continue;
         root.computeWorldMatrix(true);
         Vector3.TransformCoordinatesToRef(
           LABEL_OFFSET,

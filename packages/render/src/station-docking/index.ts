@@ -9,6 +9,7 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 import {
   berthOpensToSpace,
@@ -52,6 +53,7 @@ import { stationToWing } from "@sidereal/sim/station-structure";
 import { setMeshRole } from "../mesh-roles";
 import type { StationMounts } from "../ship-activation";
 import type { StationField } from "../ship-shield-wave";
+import { stationThingId } from "@sidereal/content/station-things";
 import { stationGunOrigins } from "../station-gun-origins";
 import { stationShieldFields } from "../station-shield-field";
 import type { StationKit } from "../station-kit/kit-file";
@@ -797,7 +799,8 @@ export function createStationDockingView(
   let kit: StationKit | undefined,
     station: ReturnType<typeof createStation> | undefined,
     stationId = "",
-    clock = 0;
+    clock = 0,
+    lastSight: DockSight = "all";
   return {
     /** `origin` is the world point at the scene's origin. True when draws were added or removed. */
     update(
@@ -825,6 +828,7 @@ export function createStationDockingView(
       if (!near) return changed;
       stationId = state.stationId;
       clock = seconds;
+      lastSight = sight;
       if (!station) {
         station = createStation(scene, state);
         if (!kit)
@@ -861,6 +865,56 @@ export function createStationDockingView(
         mounts: stationGunOrigins(plan),
         activeMounts: (active, headings) => guns.aim(active, headings, clock),
       };
+    },
+    /** Outside guns and shield pylons for space/EVA inspect picking (#742).
+     * Returns nothing while walking inside a station (where exterior mounts are not drawn). */
+    outsideTargets(): {
+      id: string;
+      x: number;
+      y: number;
+      z: number;
+      radius: number;
+    }[] {
+      if (!station || lastSight !== "all" || !stationId) return [];
+      const world = station.root.computeWorldMatrix(true);
+      const out: {
+        id: string;
+        x: number;
+        y: number;
+        z: number;
+        radius: number;
+      }[] = [];
+      const pt = new Vector3();
+      for (const [mountId, origin] of stationGunOrigins(station.plan)) {
+        Vector3.TransformCoordinatesToRef(
+          new Vector3(origin.x, origin.y, origin.z),
+          world,
+          pt,
+        );
+        out.push({
+          id: stationThingId("gun", `${stationId}/${mountId}`),
+          x: pt.x,
+          y: pt.y,
+          z: pt.z,
+          radius: 2.5,
+        });
+      }
+      for (const item of station.plan.outside ?? []) {
+        if (item.kind !== "shield-pylon") continue;
+        Vector3.TransformCoordinatesToRef(
+          new Vector3(item.at[0], 3.5, -item.at[1]),
+          world,
+          pt,
+        );
+        out.push({
+          id: stationThingId("pylon", `${stationId}/${item.id}`),
+          x: pt.x,
+          y: pt.y,
+          z: pt.z,
+          radius: 3.5,
+        });
+      }
+      return out;
     },
     dispose() {
       station?.dispose();

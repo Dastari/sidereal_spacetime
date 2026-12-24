@@ -5,6 +5,8 @@
  * Every definition is loaded once and baked to one or two meshes; its copies are
  * instances, so a full rack costs the draws of one item.
  */
+import type { Ray } from "@babylonjs/core/Culling/ray";
+import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import "@babylonjs/core/Meshes/instancedMesh";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
@@ -37,6 +39,11 @@ import { groundItemMeshUrl } from "../ground-items";
 import { fleetModel } from "../prefab-ship/fleet-components";
 import { shownPart } from "../prefab-ship/part-looks";
 import { createInsetNativeBatches } from "../inset-native-batches";
+import {
+  inspectModelFromMeshes,
+  rayHitsTransformedBox,
+  type StationInspectModel,
+} from "../station/inspect-model";
 import { stationFurnitureIsNear } from "../station/furniture";
 import { bake, dress, type Finishes, type GoodsBox, type Model } from "./bake";
 import { soldOutSign } from "./sold-out";
@@ -488,6 +495,57 @@ export function createShopGoods(scene: Scene) {
         batch?.dispose();
         batch = undefined;
         root.dispose();
+      },
+      /** Closest visible display good on `ray`, working even when batched (#742). */
+      pick(
+        ray: Ray,
+        maxAt: number,
+      ): { displayId: string; at: number } | undefined {
+        if (gone || root.isDisposed() || !root.isEnabled()) return undefined;
+        let best: { displayId: string; at: number } | undefined;
+        let limit = maxAt;
+        for (const [displayId, { count, node }] of drawn) {
+          if (count <= 0 || node.isDisposed() || !node.isEnabled()) continue;
+          for (const mesh of node.getChildMeshes(false)) {
+            if (mesh.isDisposed() || !mesh.isEnabled()) continue;
+            const geom =
+              mesh instanceof InstancedMesh
+                ? mesh.sourceMesh
+                : mesh instanceof Mesh
+                  ? mesh
+                  : undefined;
+            if (!geom || geom.isDisposed() || !geom.getTotalVertices())
+              continue;
+            const bb = geom.getBoundingInfo().boundingBox;
+            const at = rayHitsTransformedBox(
+              ray,
+              mesh.computeWorldMatrix(true),
+              bb.minimum,
+              bb.maximum,
+              limit,
+            );
+            if (at !== undefined) {
+              limit = at;
+              best = { displayId, at };
+            }
+          }
+        }
+        return best;
+      },
+      /** Transformed geometry of one visible display good for outline & portrait. */
+      displayModel(
+        displayId: string,
+        into: Matrix,
+      ): StationInspectModel | undefined {
+        const entry = drawn.get(displayId);
+        if (
+          !entry ||
+          entry.count <= 0 ||
+          entry.node.isDisposed() ||
+          !entry.node.isEnabled()
+        )
+          return undefined;
+        return inspectModelFromMeshes(entry.node.getChildMeshes(false), into);
       },
     };
   }
