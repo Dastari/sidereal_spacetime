@@ -130,26 +130,37 @@ export function drawDesignerWorld(
   /** Drawn before all else, because the ship then wipes away what stands behind it. */
   const ground = ({ rect, label, crossed, solid, solidM }: DesignerPlan) => {
     const [x0, y0, x1, y1] = rect,
-      color = crossed ? toneColor("danger") : palette.gold,
-      line = (...ends: [number, number][]) =>
-        path(
-          ends.map(([x, y]) => p.project(x, y, 0)),
-          false,
-        ) && c.stroke();
+      color = crossed ? toneColor("danger") : palette.gold;
+    // Tile by tile: a line of which one end is off the picture still shows.
+    const lines = (all: readonly (readonly [number, number, 0 | 1])[]) => {
+      c.beginPath();
+      for (const [x, y, along] of all) {
+        const from = p.project(x, y, 0),
+          to = p.project(x + 1 - along, y + along, 0);
+        if (!from || !to) continue;
+        c.moveTo(from.x, from.y);
+        c.lineTo(to.x, to.y);
+      }
+      c.stroke();
+    };
+    const inner: [number, number, 0 | 1][] = [],
+      edge: [number, number, 0 | 1][] = [];
+    for (let x = x0; x <= x1; x++)
+      for (let y = y0; y < y1; y++)
+        (x === x0 || x === x1 ? edge : inner).push([x, y, 1]);
+    for (let y = y0; y <= y1; y++)
+      for (let x = x0; x < x1; x++)
+        (y === y0 || y === y1 ? edge : inner).push([x, y, 0]);
+    c.lineCap = "round";
     c.lineWidth = 1;
-    c.strokeStyle = alpha(crossed ? color : palette.text, 0.13);
-    for (let x = x0 + 1; x < x1; x++) line([x, y0], [x, y1]);
-    for (let y = y0 + 1; y < y1; y++) line([x0, y], [x1, y]);
-    const edge = ring(rect, 0);
-    if (path(edge)) {
-      c.lineJoin = "round";
-      c.lineWidth = 7;
-      c.strokeStyle = alpha(color, 0.22);
-      c.stroke();
-      c.lineWidth = 2.5;
-      c.strokeStyle = color;
-      c.stroke();
-    }
+    c.strokeStyle = alpha(crossed ? color : palette.text, 0.16);
+    lines(inner);
+    c.lineWidth = 8;
+    c.strokeStyle = alpha(color, 0.2);
+    lines(edge);
+    c.lineWidth = 3;
+    c.strokeStyle = color;
+    lines(edge);
     c.save();
     c.globalCompositeOperation = "destination-out";
     c.fillStyle = "#000";
@@ -179,12 +190,8 @@ export function drawDesignerWorld(
     }
     c.fill();
     c.restore();
-    // On the side of the border that is nearest to the viewer.
-    const near = edge
-      .map((q, i) => {
-        const n = edge[(i + 1) % 4];
-        return q && n && { x: (q.x + n.x) / 2, y: (q.y + n.y) / 2 };
-      })
+    // At the corner that is nearest to the viewer, where nothing sticks out over it.
+    const near = ring(rect, 0)
       .filter((q) => !!q)
       .sort((a, b) => b.y - a.y)[0];
     if (!near) return;
@@ -194,7 +201,7 @@ export function drawDesignerWorld(
         area.x + 8,
         Math.min(area.x + area.w - w - 8, near.x - w / 2),
       ),
-      y = Math.max(area.y + 8, Math.min(area.y + area.h - 36, near.y + 12));
+      y = Math.max(area.y + 8, Math.min(area.y + area.h - 36, near.y + 14));
     c.fillStyle = alpha(uiTheme.surface.panelBottom, 0.9);
     c.strokeStyle = color;
     c.lineWidth = 1.5;

@@ -78,3 +78,19 @@ test("the wheel goes from one room to the whole border and no farther", () => {
   camera.next(0.1);
   expect(Math.hypot(camera.pose.x - 100, camera.pose.y - 50)).toBeLessThan(20);
 });
+
+test("a window without a size yet does not send the camera away", () => {
+  let clear = { x: 342, y: 70, w: -400, h: 0 };
+  const camera = createBuilderCamera(
+    {
+      ...{ hull: box(12, 14), plan: box(12, 18) },
+      ...{ floorM: 0, topM: 2.5, heading: 0.7 },
+    },
+    () => ({ width: W, height: H, clear }),
+    () => false,
+  );
+  expect(camera.next(0.1)).toMatchObject({ x: 100, y: 50 });
+  clear = CLEAR;
+  camera.next(0.001);
+  expect(box(12, 14).every((p) => inside(seen(camera, p)))).toBe(true);
+});

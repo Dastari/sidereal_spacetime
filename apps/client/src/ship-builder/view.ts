@@ -31,7 +31,7 @@ import { shipPartItemId } from "@sidereal/content/ship-part-items";
 import type { ShipQuote } from "@sidereal/sim/ship-build-quote";
 import { shipOrder, type ShipOrder } from "@sidereal/sim/ship-order";
 import type { VesselPlan } from "@sidereal/sim/vessel-plan";
-import type { VesselPiece } from "@sidereal/sim/vessel-edit";
+import { vesselPieces, type VesselPiece } from "@sidereal/sim/vessel-edit";
 import { hasFloorFor, pieceHeight, type ShipDesign } from "./design";
 
 export const credits = (n: number) => `${n.toLocaleString("en-US")} cr`;
@@ -382,7 +382,7 @@ const borders = new WeakMap<
   Omit<DesignerPlan, "crossed">
 >();
 /** The border with the tiles the hull stands on. */
-function borderOf({ original }: ShipDesign, border: VesselPlan) {
+function borderOf({ original, catalog }: ShipDesign, border: VesselPlan) {
   const { size, length, width, rect } = border;
   let plan = borders.get(original);
   if (plan?.rect.join() !== rect.join()) {
@@ -392,6 +392,9 @@ function borderOf({ original }: ShipDesign, border: VesselPlan) {
       for (let y = rect[1]; y < rect[3]; y++)
         if (hulls.some((o) => o && insideOutline(o, x + 0.5, y + 0.5)))
           solid.push([x, y, x + 1, y + 1]);
+    // Engines and thrusters stick out, and stand on the line.
+    for (const p of vesselPieces(original, catalog))
+      if (p.kind === "side") solid.push(p.rect);
     plan = {
       ...{ rect, solid, solidM: 2.2 },
       label: `PLAN ${size}: ${length} × ${width} m`,

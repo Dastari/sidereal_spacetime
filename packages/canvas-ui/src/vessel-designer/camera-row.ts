@@ -22,7 +22,7 @@ export function drawDesignerCamera(
       ["right", "rotate-ccw", "Turn the ship right", "E", p.turnRight],
       ["farther", "zoom-out", "Farther", "Wheel", p.farther],
       ["nearer", "zoom-in", "Nearer", "Wheel", p.nearer],
-      ["whole", "maximise", "The whole ship", "F", p.whole],
+      ["whole", "ship", "The whole ship", "F", p.whole],
     ] as const,
     w = row.length * (size + 4) + 8,
     r = { x: area.x + area.w - w, y: area.y, w, h: size + 12 };

@@ -81,10 +81,26 @@ export function createBuilderCamera(
     farthest = (alpha: number, beta: number) =>
       Math.max(NEAREST_M * 2, fit(stage.plan, alpha, beta).halfExtent * 1.25);
   const [alpha, beta] = [square + 0.45, 0.62];
+  const middleOf = (i: 0 | 1) =>
+    stage.hull.reduce((sum, p) => sum + p[i], 0) / stage.hull.length;
   const flight = createDeveloperFlight(
-    { ...whole(alpha, beta), z: stage.floorM, alpha, beta },
+    {
+      ...{ x: middleOf(0), y: middleOf(1), z: stage.floorM },
+      ...{ alpha, beta, halfExtent: 10 },
+    },
     still,
   );
+  /** The window has no size yet when it opens: the first view waits for it. */
+  let placed = false;
+  const settle = () => {
+    const { w, h } = picture().clear;
+    if (placed || w < 50 || h < 50) return;
+    placed = true;
+    const at = whole(alpha, beta);
+    flight.goTo(at);
+    Object.assign(flight.pose, at);
+  };
+  settle();
   /** From the point the camera looks at to the ground in the middle of the clear part. */
   const aside = (
     pose: FreeCameraPose,
@@ -168,6 +184,7 @@ export function createBuilderCamera(
       flight.goTo(whole(alpha, beta));
     },
     next(seconds: number) {
+      settle();
       const moving = flight.held.size > 0,
         pose = flight.step(seconds);
       if (moving) keep();
