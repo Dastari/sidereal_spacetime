@@ -4154,6 +4154,7 @@ export default function App({
                   },
                   markerBasis: () => view.current?.markerBasis(),
                   hatchGuidance: () => view.current?.hatchGuidance() ?? [],
+                  salvageGuidance: () => view.current?.salvageGuidance() ?? [],
                   docking: {
                     ...dockingCommands,
                     read: () =>
@@ -4887,7 +4888,7 @@ export default function App({
                 c.db.ownEvaTetherLinks.iter(),
                 c.db.visibleShipMotion.iter(),
               ),
-              ...(evaBody ? beamForScene(evaShipPose, c.db) : []),
+              ...(evaBody ? beamForScene(c.db) : []),
             ]
           : [],
       salvagePiles: ready && c && actor?.connected ? pilesInSpace(c.db) : [],

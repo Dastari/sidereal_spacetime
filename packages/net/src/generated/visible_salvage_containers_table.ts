@@ -22,4 +22,5 @@ export default __t.row({
   containerId: __t.string().name("container_id"),
   expiresMicros: __t.u64().name("expires_micros"),
   revision: __t.u64(),
+  theme: __t.string(),
 });

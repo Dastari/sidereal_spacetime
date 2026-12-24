@@ -611,8 +611,14 @@ import {
 import * as compartmentPressure from "./compartment-pressure";
 import { tractorBeamLink, tractorBeamReceipt } from "./tractor-beam-tables";
 import * as tractorBeam from "./tractor-beam";
-import { salvageContainer, salvageReceipt } from "./salvage-tables";
+import {
+  salvageContainer,
+  salvageReceipt,
+  scrapPending,
+  shipPieceShed,
+} from "./salvage-tables";
 import * as salvage from "./salvage";
+import { dropScrap } from "./scrap";
 import { ScheduleAt, Timestamp, type Infer } from "spacetimedb";
 import {
   schema,
@@ -955,6 +961,8 @@ const db = schema(
     salvageReceipt,
     salvageExpirySchedule,
     salvageExpiryCursor,
+    shipPieceShed,
+    scrapPending,
     stationConveyorLane,
     stationConveyorReceipt,
     stationConveyorBinding,
@@ -2232,6 +2240,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       quests.stepQuestVisits(ctx);
     }
     tractorBeam.stepTractorBeams(ctx);
+    dropScrap(ctx);
     salvage.expireSalvageContainers(ctx);
     // A position that an operator changed with SQL shows within a second.
     const second = (micros = 0n) => micros / 1_000_000n;

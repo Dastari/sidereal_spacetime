@@ -36,6 +36,45 @@ export const salvageContainer = table(
     containerId: t.string(),
     expiresMicros: t.u64(),
     revision: t.u64(),
+    /** Colours of the ship it came from. */
+    theme: t.string().default(""),
+  },
+);
+
+/** Private: what each piece of a ship has lost as scrap (#981). A piece sheds only
+ * once until its repair is paid in material, or somebody could shoot and mend for
+ * ever. No row: the piece is whole. `pieceShed` and `forgetShed` in scrap.ts. */
+export const shipPieceShed = table(
+  {
+    name: "ship_piece_shed",
+    public: false,
+    indexes: [{ accessor: "by_ship", algorithm: "btree", columns: ["shipId"] }],
+  },
+  {
+    /** `<shipId>|<piece>` */
+    key: t.string().primaryKey(),
+    shipId: t.string(),
+    /** `mount:<id>`, or `hull:<x>,<y>` for a metre of the hull's edge. */
+    piece: t.string(),
+    /** Destroyed cells of that metre, up to the 16 that lie side by side. */
+    cells: t.u32(),
+    /** Goods and units. */
+    billJson: t.string(),
+  },
+);
+
+/** Private: scrap of the last moment that becomes a pile in the next (#981). */
+export const scrapPending = table(
+  { name: "scrap_pending", public: false },
+  {
+    shipId: t.string().primaryKey(),
+    dueMicros: t.u64(),
+    systemId: t.string(),
+    x: t.f64(),
+    y: t.f64(),
+    sourceName: t.string(),
+    theme: t.string(),
+    billJson: t.string(),
   },
 );
 
@@ -73,6 +112,7 @@ export const visibleSalvageContainerProjection = t.row(
     containerId: t.string(),
     expiresMicros: t.u64(),
     revision: t.u64(),
+    theme: t.string(),
   },
 );
 

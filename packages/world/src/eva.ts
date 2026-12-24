@@ -2109,6 +2109,30 @@ export function clearEvaIntent(ctx: Context, characterId: string) {
 
 // ------------------------------------------------------------------ combat
 
+/** A hull lies between two places in space; an open door in it lets through. */
+export function hullBetween(
+  ctx: Pick<Context, "db">,
+  systemId: string,
+  from: Readonly<{ x: number; y: number }>,
+  to: Readonly<{ x: number; y: number }>,
+): boolean {
+  const dx = to.x - from.x,
+    dy = to.y - from.y;
+  return nearbyShips(ctx.db, systemId, from.x, from.y).some(
+    ({ motion, model }) => {
+      const binding = shipPrefabBinding(ctx.db, motion.shipId);
+      return !!castEvaHullBeam(
+        model,
+        poseOf(motion),
+        [from.x, from.y],
+        Math.atan2(dx, dy),
+        Math.hypot(dx, dy),
+        binding ? openExteriorDoors(ctx.db, binding) : undefined,
+      );
+    },
+  );
+}
+
 /**
  * Beam of an EVA shooter in the world frame: stops at the first ship hull (respecting physically
  * open exterior doorways), asteroid/celestial circle, or other EVA body (connected, alive).

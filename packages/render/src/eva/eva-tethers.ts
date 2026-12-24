@@ -175,10 +175,9 @@ export function createEvaTethers(
           !mount(id, start)
         )
           continue;
-        if (link.targetKind === "eva_body") {
+        if (link.targetKind === "eva_body" || link.targetKind === "salvage") {
           if (!mount(link.targetId, end)) continue;
         } else if (anchor) {
-          // On a hull, or in what the beam of a suit holds.
           // The authority is planar. Seat the fitting at harness height above the datum.
           Vector3.TransformCoordinatesFromFloatsToRef(
             anchor.localX,

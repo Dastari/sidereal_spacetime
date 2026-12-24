@@ -100,14 +100,10 @@ export const beamOf = (db: DbConnection["db"]) =>
     (link) => link.active && link.targetKind === "salvage_container",
   );
 /** The beam as the picture draws it: a line that is being reeled in. */
-export function beamForScene(
-  ship: ShipPose,
-  db: DbConnection["db"],
-): EvaTetherSceneState[] {
+export function beamForScene(db: DbConnection["db"]): EvaTetherSceneState[] {
   const link = beamOf(db),
     pile = link && pilesInSpace(db).find(({ id }) => id === link.targetId);
   if (!link || !pile) return [];
-  const [localX, localY] = worldToShip(ship, [pile.x, pile.y]);
   return [
     {
       sourceCharacterId: link.characterId,
@@ -115,7 +111,6 @@ export function beamForScene(
       targetId: pile.id,
       mode: "reel_in",
       maxLengthM: TRACTOR_BEAM_LIMITS.maxRangeM,
-      anchor: { localX, localY },
     },
   ];
 }

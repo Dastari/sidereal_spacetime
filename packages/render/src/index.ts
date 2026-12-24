@@ -308,6 +308,7 @@ import {
   type FactoryLineRow,
   type LiveLine,
 } from "@sidereal/sim/factory-line-client";
+import { TRACTOR_BEAM_LIMITS } from "@sidereal/sim/tractor-beam";
 import { createShipLightBars } from "./prefab-ship/light-bars";
 import { createFirstFrameGate } from "./first-frame-gate";
 import { droneActions } from "./station-drones/actions";
@@ -3044,8 +3045,21 @@ async function buildWorld(
   const evaTethers = createEvaTethers(scene, shipRoot, (id, out) =>
     id === state.selfCharacterId
       ? !!state.eva && evaTetherMount(crew?.socketNodes["socket.belt"], out)
-      : !!evaCrew?.tetherMount(id, out),
+      : !!evaCrew?.tetherMount(id, out) || salvagePiles.place(id, out),
   );
+  const pileAt = new Vector3(),
+    toShipRoot = new Matrix();
+  /** A pile as it is drawn, in the frame of the ship. */
+  const pileBounds = (id: string) => {
+    if (!salvagePiles.place(id, pileAt)) return undefined;
+    shipRoot.getWorldMatrix().invertToRef(toShipRoot);
+    const { x, y, z } = Vector3.TransformCoordinates(pileAt, toShipRoot);
+    return {
+      min: [-1.2, -0.7, -1.2],
+      max: [1.2, 0.7, 1.2],
+      at: [x, y, z],
+    } as const;
+  };
   const combatObserver = scene.onAfterAnimationsObservable.add(() => {
     evaTethers.update(state.evaTethers);
     combatAim.update(
@@ -3929,6 +3943,31 @@ async function buildWorld(
         return [{ x: p.x, y: p.y, dx, dy, status, distance }];
       });
     },
+    /** What the beam of the suit reaches, on the screen or beyond its edge. */
+    salvageGuidance() {
+      if (!state.eva || focusedBodyId || state.dead || state.awaitingInterior)
+        return [];
+      const viewport = camera.viewport.toGlobal(
+        canvas.clientWidth,
+        canvas.clientHeight,
+      );
+      const body = avatar.getAbsolutePosition(),
+        found = [];
+      for (const id of salvagePiles.ids()) {
+        if (!salvagePiles.place(id, pileAt)) continue;
+        const distance = Math.hypot(pileAt.x - body.x, pileAt.z - body.z);
+        if (distance > TRACTOR_BEAM_LIMITS.maxRangeM) continue;
+        const { x, y } = Vector3.Project(
+          pileAt,
+          Matrix.IdentityReadOnly,
+          scene.getTransformMatrix(),
+          viewport,
+        );
+        if (Number.isFinite(x + y))
+          found.push({ x, y, dx: 0, dy: 0, status: "", distance });
+      }
+      return found;
+    },
     /** The own body on the screen, in HUD pixels, and where a metre along +X and +Y of the deck
      * (or of space) leads. */
     bodyCompass(space: boolean) {
@@ -4004,9 +4043,11 @@ async function buildWorld(
         { box } = object;
       const own = object.part
         ? undefined
-        : stationVessel
-          ? stationInspector.bounds(object.id)
-          : prefabPicker?.bounds(object.id);
+        : object.id.startsWith("salvage:")
+          ? pileBounds(object.id.slice("salvage:".length))
+          : stationVessel
+            ? stationInspector.bounds(object.id)
+            : prefabPicker?.bounds(object.id);
       return {
         object: screenBounds(
           own ?? {

@@ -21,6 +21,7 @@ import {
   parseLootTableJson,
   rollLootTable,
 } from "@sidereal/sim/salvage";
+import type { Bill } from "@sidereal/content/manufacturing";
 import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
 import { conditionOf } from "@sidereal/sim/combat-damage";
 import { SCOPED_INVENTORY_LIMITS } from "@sidereal/sim/scoped-inventory";
@@ -45,6 +46,7 @@ import { recordItemMove } from "./lifecycle";
 import { createRoll, forgetRoll } from "./item-rolls";
 import { bindPickedUp, holdsBoundItem, requireBoundMove } from "./item-binding";
 import { spaceObserver } from "./shared-world-views";
+import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
 export {
   visibleSalvageContainerProjection,
@@ -305,6 +307,7 @@ function projectSalvage(row: SalvageRow) {
     containerId: row.containerId,
     expiresMicros: row.expiresMicros,
     revision: row.revision,
+    theme: row.theme,
   };
 }
 
@@ -433,10 +436,223 @@ export function spawnCorpseSalvage(
     containerId,
     expiresMicros,
     revision: 1n,
+    theme: "",
   };
   ctx.db.salvageContainer.insert(row);
   registerSalvageExpiry(ctx, row.id, row.expiresMicros);
   return row;
+}
+
+/** Colours of a ship, for what is left of it. */
+export function shipTheme(ctx: Pick<Context, "db">, shipId: string): string {
+  return ctx.db.constructionInstance
+    ? (shipPrefabBinding(ctx.db, shipId)?.doc.theme ?? "")
+    : "";
+}
+
+/** A pile in space with nothing in it yet. */
+function newPile(
+  ctx: Context,
+  of: {
+    kind: "ship_wreck" | "scrap";
+    sourceId: string;
+    sourceName: string;
+    systemId: string;
+    x: number;
+    y: number;
+    ttlMicros: bigint;
+    theme: string;
+  },
+): SalvageRow {
+  const { ttlMicros, ...rest } = of;
+  const { cellX, cellY } = spatialCell(of);
+  const containerId = ctx.newUuidV4().toString();
+  ctx.db.inventoryContainer.insert({
+    id: containerId,
+    characterId: "",
+    parentItemId: "",
+    kind: "grid",
+    name: of.sourceName,
+    width: SALVAGE_GRID_WIDTH,
+    height: SALVAGE_GRID_HEIGHT,
+    maxMassKg: WRECK_MAX_MASS_KG,
+    capacityLitres: 0,
+    amountLitres: 0,
+    liquidType: "",
+    shipId: "",
+    localX: of.x,
+    localY: of.y,
+    carried: false,
+  });
+  const row: SalvageRow = {
+    ...rest,
+    id: ctx.newUuidV4().toString(),
+    shipId: "",
+    deckId: "",
+    cellX: BigInt(cellX),
+    cellY: BigInt(cellY),
+    containerId,
+    expiresMicros: ctx.timestamp.microsSinceUnixEpoch + ttlMicros,
+    revision: 1n,
+  };
+  ctx.db.salvageContainer.insert(row);
+  registerSalvageExpiry(ctx, row.id, row.expiresMicros);
+  return row;
+}
+
+/** New goods in a pile. */
+function insertGoods(
+  ctx: Context,
+  defs: ReturnType<typeof itemDefinitions> | undefined,
+  containerId: string,
+  goods: { itemId: string; quantity: number },
+  slot: { x: number; y: number; rotated: boolean },
+) {
+  const itemId = ctx.newUuidV4().toString();
+  const definitionId = goods.itemId;
+  if (ctx.db.inventoryItemPin && defs?.find({ id: "", definitionId })) {
+    const pin = defs.pin({ id: itemId, definitionId });
+    ctx.db.inventoryItemPin.insert({
+      itemId,
+      definitionId,
+      itemRevision: pin.itemRevision,
+      weaponRevision: pin.weaponRevision,
+      source: "salvage",
+      pinnedMicros: ctx.timestamp.microsSinceUnixEpoch,
+    });
+  }
+  ctx.db.inventoryItem.insert({
+    id: itemId,
+    characterId: "",
+    definitionId,
+    containerId,
+    equipmentSlot: "",
+    x: slot.x,
+    y: slot.y,
+    rotated: slot.rotated,
+    quantity: goods.quantity,
+  });
+  if (ctx.db.inventoryItemMembership)
+    ctx.db.inventoryItemMembership.insert({
+      itemId,
+      revision: 1n,
+      containerId,
+      rootContainerId: containerId,
+      rootCharacterId: "",
+    });
+  return itemId;
+}
+
+/** Scrap joins a pile this near instead of making another. */
+const SAME_PLACE_M = 6;
+
+/**
+ * Lays scrap in space (#981): on the pile that is already there, of a wreck too, or on a new one.
+ * Writes at most `maxRows` items and returns what is still to come. What does not fit in a full
+ * pile is lost, and so is a material that cannot be carried as an item yet.
+ */
+export function layScrap(
+  ctx: Context,
+  from: {
+    sourceId: string;
+    sourceName: string;
+    systemId: string;
+    x: number;
+    y: number;
+    theme: string;
+  },
+  bill: Readonly<Bill>,
+  maxRows: number,
+): { rest: Bill; rows: number } {
+  const defs = itemDefinitions(ctx);
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const goods = Object.entries(bill).flatMap(([definitionId, units]) => {
+    const def = defs.find({ id: "", definitionId });
+    return def && units > 0 ? [{ definitionId, units, def }] : [];
+  });
+  if (!goods.length) return { rest: {}, rows: 0 };
+
+  let pile: SalvageRow | undefined;
+  let nearest = SAME_PLACE_M;
+  for (const row of ctx.db.salvageContainer.by_system.filter(from.systemId)) {
+    const apart = Math.hypot(row.x - from.x, row.y - from.y);
+    if (row.shipId || row.kind === "corpse" || row.expiresMicros <= now)
+      continue;
+    if (apart <= nearest) [pile, nearest] = [row, apart];
+  }
+  const ttlMicros = SALVAGE_LIMITS.scrapTtlMicros;
+  if (pile) {
+    const expiresMicros =
+      pile.expiresMicros > now + ttlMicros
+        ? pile.expiresMicros
+        : now + ttlMicros;
+    pile = { ...pile, expiresMicros, revision: pile.revision + 1n };
+    ctx.db.salvageContainer.id.update(pile);
+    registerSalvageExpiry(ctx, pile.id, expiresMicros);
+  } else
+    pile = newPile(ctx, {
+      kind: "scrap",
+      sourceId: from.sourceId,
+      sourceName: from.sourceName,
+      systemId: from.systemId,
+      x: from.x,
+      y: from.y,
+      ttlMicros,
+      theme: from.theme,
+    });
+
+  const inside = itemsInContainer(ctx, pile.containerId);
+  const occupied = inside.map((item) => {
+    const { width: w, height: h } = itemDims(defs, item);
+    return { x: item.x, y: item.y, w, h };
+  });
+  const rest: Bill = {};
+  let rows = 0;
+  for (const { definitionId, units, def } of goods) {
+    const stack = def.maxStack ?? 1;
+    let left = units;
+    for (const item of inside) {
+      if (item.definitionId !== definitionId || item.characterId) continue;
+      const add = Math.min(left, stack - item.quantity);
+      if (add <= 0) continue;
+      ctx.db.inventoryItem.id.update({
+        ...item,
+        quantity: item.quantity + add,
+      });
+      left -= add;
+    }
+    while (left > 0 && occupied.length < SALVAGE_LIMITS.maxItemsPerSalvage) {
+      if (rows >= maxRows) {
+        rest[definitionId] = left;
+        break;
+      }
+      const slot = findGridSlot(
+        SALVAGE_GRID_WIDTH,
+        SALVAGE_GRID_HEIGHT,
+        occupied,
+        def.width,
+        def.height,
+      );
+      if (!slot) break;
+      const quantity = Math.min(left, stack);
+      insertGoods(
+        ctx,
+        defs,
+        pile.containerId,
+        { itemId: definitionId, quantity },
+        slot,
+      );
+      occupied.push({
+        x: slot.x,
+        y: slot.y,
+        w: slot.rotated ? def.height : def.width,
+        h: slot.rotated ? def.width : def.height,
+      });
+      left -= quantity;
+      rows++;
+    }
+  }
+  return { rest, rows };
 }
 
 /**
@@ -457,9 +673,8 @@ export function spawnShipWreckSalvage(
   lootLevel = 1,
 ): SalvageRow {
   if (!systemId) fail("Ship wreck requires a valid system ID");
-  let cell: { cellX: number; cellY: number };
   try {
-    cell = spatialCell({ x, y });
+    spatialCell({ x, y });
   } catch {
     fail("Ship wreck coordinates must be finite and within system bounds");
   }
@@ -485,47 +700,18 @@ export function spawnShipWreckSalvage(
     }
   }
 
-  const salvageId = ctx.newUuidV4().toString();
-  const containerId = ctx.newUuidV4().toString();
   const ship = shipId ? ctx.db.ship?.id.find(shipId) : undefined;
-  const sourceName = ship?.name ? `${ship.name} Wreck` : "Ship Wreck";
-
-  ctx.db.inventoryContainer.insert({
-    id: containerId,
-    characterId: "",
-    parentItemId: "",
-    kind: "grid",
-    name: sourceName,
-    width: SALVAGE_GRID_WIDTH,
-    height: SALVAGE_GRID_HEIGHT,
-    maxMassKg: WRECK_MAX_MASS_KG,
-    capacityLitres: 0,
-    amountLitres: 0,
-    liquidType: "",
-    shipId: "",
-    localX: x,
-    localY: y,
-    carried: false,
-  });
-
-  const row: SalvageRow = {
-    id: salvageId,
+  const row = newPile(ctx, {
     kind: "ship_wreck",
     sourceId: shipId,
-    sourceName,
+    sourceName: ship?.name ? `${ship.name} Wreck` : "Ship Wreck",
     systemId,
-    shipId: "",
-    deckId: "",
     x,
     y,
-    cellX: BigInt(cell.cellX),
-    cellY: BigInt(cell.cellY),
-    containerId,
-    expiresMicros: now + SALVAGE_LIMITS.shipWreckTtlMicros,
-    revision: 1n,
-  };
-  ctx.db.salvageContainer.insert(row);
-  registerSalvageExpiry(ctx, row.id, row.expiresMicros);
+    ttlMicros: SALVAGE_LIMITS.shipWreckTtlMicros,
+    theme: shipId ? shipTheme(ctx, shipId) : "",
+  });
+  const { id: salvageId, containerId } = row;
 
   const defs = ctx.db.contentDefinition ? itemDefinitions(ctx) : undefined;
   const occupied: { x: number; y: number; w: number; h: number }[] = [];
@@ -625,29 +811,7 @@ export function spawnShipWreckSalvage(
         h,
       );
       if (!slot) break;
-      const itemId = ctx.newUuidV4().toString();
-      if (ctx.db.inventoryItemPin && defs && def) {
-        const pin = defs.pin({ id: itemId, definitionId: drop.itemId });
-        ctx.db.inventoryItemPin.insert({
-          itemId,
-          definitionId: drop.itemId,
-          itemRevision: pin.itemRevision,
-          weaponRevision: pin.weaponRevision,
-          source: "salvage",
-          pinnedMicros: now,
-        });
-      }
-      ctx.db.inventoryItem.insert({
-        id: itemId,
-        characterId: "",
-        definitionId: drop.itemId,
-        containerId,
-        equipmentSlot: "",
-        x: slot.x,
-        y: slot.y,
-        rotated: slot.rotated,
-        quantity: drop.quantity,
-      });
+      const itemId = insertGoods(ctx, defs, containerId, drop, slot);
       createRoll(ctx, {
         itemId,
         definitionId: drop.itemId,
@@ -656,15 +820,6 @@ export function spawnShipWreckSalvage(
         event: `wreck:${salvageId}:${placedItems}`,
         characterId: cause?.actorId,
       });
-      if (ctx.db.inventoryItemMembership) {
-        ctx.db.inventoryItemMembership.insert({
-          itemId,
-          revision: 1n,
-          containerId,
-          rootContainerId: containerId,
-          rootCharacterId: "",
-        });
-      }
       occupied.push({
         x: slot.x,
         y: slot.y,
