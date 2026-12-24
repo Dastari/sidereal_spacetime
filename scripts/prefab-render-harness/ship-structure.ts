@@ -1,5 +1,6 @@
 /** Review of ship structure (#509): a ship of today, or with `new` the same ship built
  * from layers, both through the game's own presentation. */
+import { hullPaint } from "@sidereal/content/ship-hull-paint";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
@@ -237,7 +238,7 @@ async function otherShip() {
 }
 
 /** `alone=module.radiator.lg,drive.ion-drive.md`: these parts beside each other, without a
- * ship. With `parts=old` in the shape of the kit. */
+ * ship. With `parts=old` in the shape and paint of the kit. */
 async function alone(ids: string[]) {
   const pins = new Map(kitPins.pieces.map((pin) => [pin.id, pin])),
     was = new Map(
@@ -319,7 +320,15 @@ async function alone(ids: string[]) {
       lamp = authoredThemeSlot(material.name, {});
     if (material.name.startsWith("hull_")) skinPart(mesh, material);
     else finish(mesh, material, "flight");
-    tintShipPaint(mesh, (name, piece) => componentPaint(theme, piece!, name));
+    const slots = SHIP_THEMES[theme].slots,
+      old = params.get("parts") === "old";
+    tintShipPaint(mesh, (name, piece) => {
+      const own = !old && componentPaint(theme, piece!, name);
+      const slot = authoredThemeSlot(name, {});
+      return (
+        own || (slot ? slots[slot].colour : hullPaint(SHIP_THEMES[theme], name))
+      );
+    });
     if (lamp === "emit_a" || lamp === "emit_b")
       material.emissiveColor = Color3.FromArray(
         SHIP_THEMES[theme].slots[lamp].colour,
