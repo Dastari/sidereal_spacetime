@@ -1388,6 +1388,56 @@ describe("a gate with a picture (#248)", () => {
     expect(f.db.shipWorldMotion.shipId.find("ship-1").y).toBe(2000);
   });
 
+  it("shows its other half in another system, but not which ship is on its way", () => {
+    const f = pair();
+    for (const [table, row] of [
+      [f.db.transitGateStructure, { gateId: "gate-far", systemId: "sys-beta" }],
+      [
+        f.db.transitGateStructure,
+        { gateId: "gate-near", destinationSystemId: "sys-beta" },
+      ],
+      [f.db.transitGateState, { gateId: "gate-far", systemId: "sys-beta" }],
+    ] as const)
+      table.gateId.update({ ...table.gateId.find(row.gateId), ...row });
+    for (const host of f.db.stationPlanHost.rows) host.stage = "public";
+    const seen = (owner: Identity) =>
+      visibleTransitGates(f.ctxFor(owner)).map((g) => [
+        g.gateId,
+        g.phase,
+        g.activeShipId,
+      ]);
+    f.ask();
+    expect(seen(f.pilotOwner)).toEqual([
+      ["gate-far", "standby", ""],
+      ["gate-near", "alignment", "ship-1"],
+    ]);
+    expect(seen(f.remoteOwner)).toEqual([
+      ["gate-far", "standby", ""],
+      ["gate-near", "alignment", ""],
+    ]);
+  });
+
+  it("does not leave the system while its crew is on a station or the other one is full", () => {
+    const f = pair(),
+      gate = f.db.transitGateStructure.gateId.find("gate-near");
+    f.db.transitGateStructure.gateId.update({
+      ...gate,
+      destinationSystemId: "sys-beta",
+      destinationGateId: "beacon",
+    });
+    f.db.stationVisit.insert({ characterId: "char-passenger" });
+    expect(() => f.ask()).toThrow("on a station");
+    f.db.stationVisit.characterId.delete("char-passenger");
+    for (let i = 0; i < 59; i++)
+      f.db.shipWorldMotion.insert({
+        shipId: `full-${i}`,
+        systemId: "sys-beta",
+      });
+    expect(() => f.ask()).toThrow("no room for another ship");
+    f.db.shipWorldMotion.shipId.delete("full-0");
+    f.ask();
+  });
+
   it("pulls the ship in, holds it in the light and throws it out of the other gate", () => {
     const f = pair();
     f.ask();

@@ -12,7 +12,12 @@ import { LAB_HULL } from "@sidereal/content/space";
 import { constructionHash } from "@sidereal/sim/construction-transactions";
 import { spatialCell, validateSpacePoint } from "@sidereal/sim/spatial-cells";
 import type * as tables from "./shared-world-tables";
-import { shipMotionOf, shipMotionsIn, type ShipMotionRow } from "./ship-motion";
+import {
+  shipMotionOf,
+  shipMotionsIn,
+  shipPlacesIn,
+  type ShipMotionRow,
+} from "./ship-motion";
 export type SystemRow = Infer<typeof tables.worldSystem.rowType>;
 export type { ShipMotionRow } from "./ship-motion";
 export type BodyMotionRow = Infer<typeof tables.bodyWorldMotion.rowType>;
@@ -35,8 +40,9 @@ interface ByCell<R> {
 }
 export interface SharedWorldDatabase {
   worldSystem: Table<SystemRow, "id">;
-  shipWorldMotion: Table<ShipMotionRow, "shipId"> &
-    BySystem<ShipMotionRow> &
+  shipWorldMotion: Table<ShipMotionRow, "shipId"> & {
+    iter(): Iterable<ShipMotionRow>;
+  } & BySystem<ShipMotionRow> &
     ByCell<ShipMotionRow>;
   systemBody: Table<SystemBodyRow, "id"> & BySystem<SystemBodyRow>;
   bodyWorldMotion: Table<BodyMotionRow, "bodyId"> &
@@ -292,7 +298,7 @@ export function reserveBerth(
     SHARED_SYSTEM_MAX_SHIPS,
     "Shared ship",
   );
-  if (ships.length >= SHARED_SYSTEM_MAX_SHIPS)
+  if (shipPlacesIn(db, systemId) >= SHARED_SYSTEM_MAX_SHIPS)
     throw new SenderError("Shared contact island is full");
   const rockMotions = bounded(
     db.bodyWorldMotion.by_system.filter(systemId),

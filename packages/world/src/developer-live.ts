@@ -75,7 +75,12 @@ import {
 import { REGISTERED_PREFAB_PINS } from "./prefab-ship-pins";
 import { prefabShipSpawners } from "./ship-assign";
 import { shipPrefabBinding } from "./ship-logic";
-import { shipMotionOf, shipMotionsIn, type ShipMotionRow } from "./ship-motion";
+import {
+  shipMotionOf,
+  shipMotionsIn,
+  shipPlacesIn,
+  type ShipMotionRow,
+} from "./ship-motion";
 import { planPins, writePins } from "./item-definition-resync";
 import { registryReader } from "./item-definitions";
 import { archiveJson, archiveRow, requireOperationId } from "./ship-operator";
@@ -412,8 +417,7 @@ function makeShip(
 ): Effect {
   const { ctx } = w,
     prefab = shipDesign(design);
-  let ships = 1;
-  for (const _ of shipMotionsIn(ctx.db, to.systemId)) ships++;
+  const ships = shipPlacesIn(ctx.db, to.systemId) + 1;
   if (ships > SHARED_SYSTEM_MAX_SHIPS)
     fail(
       `This star system has its ${SHARED_SYSTEM_MAX_SHIPS} ships already. Remove one first`,

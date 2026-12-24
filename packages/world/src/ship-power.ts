@@ -10,10 +10,7 @@ import { laserPulseJ } from "@sidereal/sim/ship-defense";
 import { straightCruise } from "@sidereal/sim/ifcs";
 import { consumeInputControl } from "./input-control";
 /** S4-2: installed state owns joules; S4-1 compiles only topology and pinned rules. */
-import {
-  SHARED_SYSTEM_MAX_SHIPS,
-  SHARED_SYSTEM_SEED,
-} from "@sidereal/content/shared-system";
+import { SHARED_SYSTEM_MAX_SHIPS } from "@sidereal/content/shared-system";
 import { prefabPowerFactor as legacyPrefabPowerFactor } from "@sidereal/sim/combat-damage";
 import { recordLifecycleEvent } from "./lifecycle";
 import { t } from "spacetimedb/server";
@@ -67,7 +64,8 @@ import {
   settleCharge,
   withFigures,
 } from "./ship-running";
-import { shipMotionsIn } from "./ship-motion";
+import { shipMotionsIn, type ShipMotionRow } from "./ship-motion";
+import { systemsWithShips } from "./star-system";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -471,12 +469,19 @@ export function stepShipPower(ctx: Context) {
     solvedMicros: 0n,
   };
   const last = fleetSolve(ctx.db) ?? { tick: 0n, micros: 0n };
-  const admitted = [];
-  for (const motion of shipMotionsIn(ctx.db, SHARED_SYSTEM_SEED.systemId)) {
-    admitted.push(motion);
-    if (admitted.length > SHARED_SYSTEM_MAX_SHIPS) break;
+  const admitted: ShipMotionRow[] = [];
+  let valid = true;
+  // Every star system has a limit of its own.
+  for (const systemId of systemsWithShips(ctx.db)) {
+    let count = 0;
+    for (const motion of shipMotionsIn(ctx.db, systemId)) {
+      if (++count > SHARED_SYSTEM_MAX_SHIPS) {
+        valid = false;
+        break;
+      }
+      admitted.push(motion);
+    }
   }
-  const valid = admitted.length <= SHARED_SYSTEM_MAX_SHIPS;
   // Nothing solves during an overflow, so the stamp must not advance. It also never
   // goes back: rows solved ahead of a rewound clock stay in the future and are refused.
   // A repeated tick keeps its first solve time, so the repeat cannot extend its 100 ms life.

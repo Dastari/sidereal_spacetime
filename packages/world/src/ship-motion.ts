@@ -13,6 +13,7 @@
  * `addShipMotion` (ship-place.ts), which also look after the remembered places.
  */
 import type { Infer } from "spacetimedb/server";
+import { HOME_SYSTEM } from "@sidereal/content/star-systems";
 import type * as tables from "./shared-world-tables";
 
 type WideRow = Infer<typeof tables.shipWorldMotion.rowType>;
@@ -80,6 +81,22 @@ export const shipMotionsAt = <R extends object>(
 export const allShipMotions = <R extends object>(db: {
   shipWorldMotion: { iter(): Iterable<R> };
 }) => exactRows(db, db.shipWorldMotion.iter());
+/** Ships that take one of the places of a star system. One that is away in another system keeps its
+ * place in the first one, so that it can always come home (#248). */
+export function shipPlacesIn(
+  db: Parameters<typeof shipMotionsIn>[0] & {
+    shipWorldMotion: { iter(): Iterable<object> };
+  },
+  systemId: string,
+) {
+  const rows =
+    systemId === HOME_SYSTEM
+      ? db.shipWorldMotion.iter()
+      : db.shipWorldMotion.by_system.filter(systemId);
+  let count = 0;
+  for (const _ of rows) count++;
+  return count;
+}
 
 /** A free number, after the rows that no ship names any more are gone. */
 function freeNumber(db: MotionDb) {

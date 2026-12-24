@@ -117,6 +117,7 @@ import {
   stepEvaTethers,
 } from "./eva-tether";
 import { shipMotionOf, shipMotionsAt, type ShipMotionRow } from "./ship-motion";
+import { followShip, harbourOf } from "./star-system";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -1429,10 +1430,9 @@ export function boardRescuedEvaActor(
  */
 function safeHarborFallbackPoint(
   db: Db,
-  systemId: string,
+  { systemId, ...start }: ReturnType<typeof harbourOf>,
 ): readonly [number, number] {
-  let x = 0;
-  let y = 0;
+  let { x, y } = start;
   const bodies: { x: number; y: number; radiusM: number }[] = [];
   if (db.systemBody?.by_system) {
     let count = 0;
@@ -1473,6 +1473,7 @@ export function evaReturnAboard(
   const actor = ctx.db.character.id.find(characterId);
   const body = ctx.db.evaBody.characterId.find(characterId);
   if (!actor || !body) return false;
+  if (actor.shipId) followShip(ctx, characterId, actor.shipId);
   const access = actor.shipId
     ? ownedDeckAccess(ctx, actor, actor.shipId)
     : undefined;
@@ -1511,11 +1512,13 @@ export function evaReturnAboard(
   }
 
   if (!allowSafeHarbor) return false;
-  // Station safe-harbor fallback: own ship is missing, destroyed, in another system, or full.
-  const [hx, hy] = safeHarborFallbackPoint(ctx.db, body.systemId);
+  // Safe harbour: the own ship is missing or full. Nobody is left in a system without their ship.
+  const harbour = harbourOf(ctx.db, actor.shipId),
+    [hx, hy] = safeHarborFallbackPoint(ctx.db, harbour);
   clearOutgoingEvaTethers(ctx, actor.id);
   writeBody(ctx, {
     ...body,
+    systemId: harbour.systemId,
     phase: "free",
     x: hx,
     y: hy,
@@ -2174,7 +2177,8 @@ export function resolveEvaShot(
         if (++scanned > 512) break;
         if (
           rock.systemId === body.systemId &&
-          rock.radius > 0 &&
+          // A rock below the plane of the ships stops no shot in it.
+          rock.radius > Math.abs(rock.height ?? 0) &&
           !inStation(rock)
         )
           circles.push({
