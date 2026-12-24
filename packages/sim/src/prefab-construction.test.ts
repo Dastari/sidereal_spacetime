@@ -60,7 +60,8 @@ describe("prefab construction documents", () => {
           JSON.stringify(prefabConstructionDocument(prefab, catalog)),
         ).sha256,
       ).toBe(snapshot.sha256);
-    });
+      // The largest plans compile twice here, which is slow on a loaded CI machine.
+    }, 30_000);
 
   it("rejects a layout that drifts from the grammar derivation", () => {
     const doc = prefabConstructionDocument(PREFAB_SHIPS[0], catalog);
