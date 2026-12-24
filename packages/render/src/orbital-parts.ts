@@ -17,6 +17,10 @@ export const salvoPeriod = 0.82;
 /** Without power the barrels of a gun sink by this angle in this time. */
 const SINK_RAD = (8 * Math.PI) / 180,
   SINK_S = 0.9;
+/** A torpedo leaves when the doors stand open and the next one comes out of the
+ * loader when they are shut. Shares of `launchPeriod`. */
+const LEAVES = 0.28,
+  RELOADS = [0.9, 1] as const;
 export function actionActive(controls: Playback) {
   return (
     controls.supply !== 0 &&
@@ -39,7 +43,16 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
   const pitch = axis(Vector3.Right()),
     yaw = axis(Vector3.Up()),
     roll = axis(Vector3.Forward());
+  const gun = gunKitPiece(
+    meshes[0].metadata?.orbitalPiece?.replace(/^module\./, "") ?? "",
+  );
+  // A side gun turns on an axis in front of its mount. A launcher does not turn.
+  const turns = gun && (!gun.side || gun.axis);
   const origin = frame.getTranslation();
+  if (gun?.axis) {
+    const [x, y, z] = gun.axis;
+    origin.addInPlace(Vector3.TransformNormal(new Vector3(-x, y, -z), frame));
+  }
   // The scanner yoke and bearing share the original mounting origin.
   const pivot =
     tag === "scan" ||
@@ -49,11 +62,18 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
     tag === "pitch" ||
     tag === "flight"
       ? origin
-      : centre;
-  const sideMount = meshes[0].metadata?.orbitalPiece?.includes("side-cannon");
-  const gun = gunKitPiece(
-    meshes[0].metadata?.orbitalPiece?.replace(/^module\./, "") ?? "",
-  );
+      : tag === "load"
+        ? // The end at the loader.
+          centre.subtract(
+            roll.scale(
+              (Math.abs(roll.x) * span.x +
+                Math.abs(roll.y) * span.y +
+                Math.abs(roll.z) * span.z) /
+                2,
+            ),
+          )
+        : centre;
+  const loaded = tag === "load";
   // The axis on which the barrels tilt, from the foot of the gun.
   const tilt =
     gun?.pivot && tag !== "yaw"
@@ -167,10 +187,19 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
         const kick =
           stroke ??
           (active ? Math.min(1, t * 18) * Math.max(0, 1 - t * 2.65) : 0);
-        roll.scaleToRef((sideMount ? -1 : 1) * kick * travel, offset);
+        roll.scaleToRef((gun?.side ? -1 : 1) * kick * travel, offset);
       }
     }
-    if (gun) {
+    if (loaded) {
+      const t = (cycle / launchPeriod) % 1,
+        [from, to] = RELOADS,
+        size =
+          !active || t < LEAVES
+            ? 1
+            : Math.max(0.001, Math.min(1, (t - from) / (to - from)));
+      for (const mesh of meshes) mesh.scaling.setAll(size);
+    }
+    if (turns) {
       // A gun without power stays as it stands and lets its barrels sink.
       if (!off) held = heading ?? (active ? 0 : Math.sin(time * 0.92) * 0.22);
       Quaternion.RotationAxisToRef(yaw, held, bearing);
@@ -186,7 +215,7 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
       translated.applyRotationQuaternionToRef(bearing, offset);
       offset.subtractInPlace(arm);
     } else if (
-      !sideMount &&
+      !gun &&
       (recoil || tag === "yaw") &&
       !off &&
       (!active || heading !== undefined)

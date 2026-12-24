@@ -161,6 +161,12 @@ const settle = (slots: Record<ShipKitSlot, RGB>) =>
       ];
     }),
   ) as Record<ShipKitSlot, RGB>;
+/** A theme without strong colours of its own wears those of its table. */
+const plain = (base: Record<ShipKitSlot, RGB>): Strong => ({
+  floor: base.secondary,
+  hull: {},
+  pane: { colour: base.glass, shine: [0, 0, 0], alpha: 0.42 },
+});
 /** What the structure of a ship with this theme looks like. */
 export function shipStructurePaint(theme: ShipThemeId): ShipStructurePaint {
   const base = Object.fromEntries(
@@ -169,7 +175,13 @@ export function shipStructurePaint(theme: ShipThemeId): ShipStructurePaint {
         colour,
       ]),
     ) as Record<ShipKitSlot, RGB>,
-    { hull, rooms, floor, pane, parts = {} } = STRONG[theme];
+    {
+      hull,
+      rooms,
+      floor,
+      pane,
+      parts = {},
+    } = (STRONG as Partial<typeof STRONG>)[theme] ?? plain(base);
   return {
     hull: settle({ ...base, ...hull }),
     rooms: settle({ ...base, glass: hull.glass ?? base.glass, ...rooms }),

@@ -35259,6 +35259,51 @@
     "materials": []
   },
   {
+    "id": "gun-kit/r002/side-cannon.lg",
+    "name": "Side cannon lg",
+    "group": "Equipment",
+    "category": "Mounted guns",
+    "path": "/assets/gun-kit/r002/side-cannon.lg.glb",
+    "triangles": 2612,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r002/side-cannon.md",
+    "name": "Side cannon md",
+    "group": "Equipment",
+    "category": "Mounted guns",
+    "path": "/assets/gun-kit/r002/side-cannon.md.glb",
+    "triangles": 2196,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r002/side-cannon.sm",
+    "name": "Side cannon sm",
+    "group": "Equipment",
+    "category": "Mounted guns",
+    "path": "/assets/gun-kit/r002/side-cannon.sm.glb",
+    "triangles": 1240,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r002/torpedo-launcher.lg",
+    "name": "Torpedo launcher lg",
+    "group": "Equipment",
+    "category": "Mounted guns",
+    "path": "/assets/gun-kit/r002/torpedo-launcher.lg.glb",
+    "triangles": 2770,
+    "materials": []
+  },
+  {
+    "id": "gun-kit/r002/torpedo-launcher.md",
+    "name": "Torpedo launcher md",
+    "group": "Equipment",
+    "category": "Mounted guns",
+    "path": "/assets/gun-kit/r002/torpedo-launcher.md.glb",
+    "triangles": 2016,
+    "materials": []
+  },
+  {
     "id": "hull-access/r001/cargo.2m.frame",
     "name": "Cargo 2m frame",
     "group": "Structure",

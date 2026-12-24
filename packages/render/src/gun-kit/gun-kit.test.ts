@@ -47,7 +47,9 @@ const STANDARD = {
 } as const;
 const standard = (id: string) =>
   STANDARD[id.split(".").at(-1) as keyof typeof STANDARD];
-const guns = gunKitIds().filter((id) => !id.startsWith("mount.")),
+const all = gunKitIds().filter((id) => !id.startsWith("mount.")),
+  sides = all.filter((id) => gunKitPiece(id)!.side),
+  guns = all.filter((id) => !sides.includes(id)),
   mounts = gunKitIds().filter((id) => id.startsWith("mount."));
 
 /** Corners and triangles of a piece as it stands at rest, each triangle turned
@@ -56,10 +58,13 @@ function shape(id: string, parts: ReadonlyMap<string, Mesh>) {
   const points: number[][] = [],
     faces: number[][] = [];
   for (const [node, mesh] of parts) {
-    const [px, py, pz] =
-        node === "yaw" || node === "frame"
-          ? [0, 0, 0]
-          : gunKitPiece(id)!.pivot!,
+    const { side, axis, pivot } = gunKitPiece(id)!,
+      [px, py, pz] =
+        side && (node === "yaw" || node === "barrel")
+          ? axis!
+          : side || node === "yaw" || node === "frame"
+            ? [0, 0, 0]
+            : pivot!,
       from = points.length,
       at = mesh.getVerticesData(VertexBuffer.PositionKind)!,
       index = mesh.getIndices()!,
@@ -86,7 +91,7 @@ it("ships every file unchanged and nothing else", async () => {
 });
 
 it("has every gun of the catalogue and every mount", () => {
-  const kinds = new Set(guns.map((id) => id.split(".")[0]));
+  const kinds = new Set(all.map((id) => id.split(".")[0]));
   expect([...kinds].sort()).toEqual([
     "autocannon",
     "flak-cannon",
@@ -96,8 +101,10 @@ it("has every gun of the catalogue and every mount", () => {
     "plasma-turret",
     "point-defense",
     "railgun",
+    "side-cannon",
+    "torpedo-launcher",
   ]);
-  expect([...guns].sort()).toEqual(
+  expect([...all].sort()).toEqual(
     components.components
       .map(({ id }) => id)
       .filter((id) => kinds.has(id.split(".")[0]!))
@@ -109,6 +116,19 @@ it("has every gun of the catalogue and every mount", () => {
     ["autocannon.lg", "point-defense.md", "flak-cannon.sm"].map(turretFor),
   ).toEqual(["mount.turret.xl", "mount.turret.lg", "mount.turret.md"]);
   expect(turretFor("railgun.xl")).toBeUndefined();
+  // Side guns stand on the hull and never on a ring.
+  expect(sides).toHaveLength(5);
+  for (const id of sides) expect(turretFor(id)).toBeUndefined();
+  // The count of barrels or torpedoes tells the size.
+  expect(sides.map((id) => [id, gunMuzzles(id).length])).toEqual(
+    expect.arrayContaining([
+      ["torpedo-launcher.md", 1],
+      ["torpedo-launcher.lg", 2],
+      ["side-cannon.sm", 1],
+      ["side-cannon.md", 2],
+      ["side-cannon.lg", 3],
+    ]),
+  );
   for (const id of guns)
     expect(gunMuzzles(id).length, id).toBe(
       id === "autocannon.md" || id === "flak-cannon.md"
@@ -166,6 +186,37 @@ describe.each([
     }
   });
 
+  it.each(sides)("%s keeps to the space its component names", async (id) => {
+    const parts = await loadGunKitPiece(scene, id, !!lod, bytes),
+      { points, faces } = shape(id, parts),
+      { gun, mount } = standard(id),
+      [[left, out, low], [right, , high]] = components.components.find(
+        (c) => c.id === id,
+      )!.mount.envelopeM as [number[], number[]];
+    expect([...parts.keys()].sort()).toEqual(
+      id.startsWith("torpedo")
+        ? ["doorD", "doorU", "frame", "load"]
+        : ["barrel", "frame", "yaw"],
+    );
+    expect(faces.length).toBe(gunKitPiece(id)!.triangles[lod]);
+    expect(faces.length).toBeLessThanOrEqual(gun[lod] + mount[lod]);
+    for (const [x, y, z] of points) {
+      expect(x).toBeGreaterThanOrEqual(left! - 0.01);
+      expect(x).toBeLessThanOrEqual(right! + 0.01);
+      expect(y).toBeGreaterThanOrEqual(low! - 0.01);
+      expect(y).toBeLessThanOrEqual(high! + 0.01);
+      // The hull is behind it.
+      expect(z).toBeLessThanOrEqual(0.001);
+      expect(z).toBeGreaterThanOrEqual(out! - 0.01);
+    }
+    const tip = Math.min(...points.map(([, , z]) => z!));
+    for (const [x, y, z] of gunMuzzles(id)) {
+      expect(z).toBeCloseTo(tip, 1);
+      expect(y).toBe(0);
+      expect(Math.abs(x)).toBeLessThan(right!);
+    }
+  });
+
   it.each(mounts)("%s fills its tiles", async (id) => {
     const { points, faces } = shape(
         id,
@@ -188,8 +239,11 @@ describe.each([
       id,
       await loadGunKitPiece(scene, id, !!lod, bytes),
     );
-    // A look may slip exactly through an edge; an open side shows in dozens.
-    expect(openSights(points, faces)).toBeLessThanOrEqual(2);
+    // A look may slip exactly through an edge; an open side shows in dozens. The
+    // hoops of a launcher are blocks laid end to end, with more such edges.
+    expect(openSights(points, faces)).toBeLessThanOrEqual(
+      id.startsWith("torpedo") ? 5 : 2,
+    );
   });
 });
 
@@ -248,7 +302,7 @@ function openSights(points: number[][], faces: number[][], looks = 900) {
 }
 
 it("has a muzzle for every barrel the server names", () => {
-  for (const id of guns) {
+  for (const id of all) {
     const component = prefabComponentDefinition(id)!;
     if (id.startsWith("mining")) continue; // a tool, not a weapon
     for (const mode of ["rotating", "salvo"])
