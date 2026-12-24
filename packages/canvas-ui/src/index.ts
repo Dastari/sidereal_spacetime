@@ -48,6 +48,7 @@ import {
   type NoticeMeterState,
 } from "./notice-meter";
 export type { NoticeMeterState } from "./notice-meter";
+export type { WarningView } from "./talk";
 import {
   drawSpeechBubble,
   speechRevision,
@@ -56,7 +57,6 @@ import {
   type SpeechBubble,
 } from "./speech-bubble";
 export type { SpeechBubble } from "./speech-bubble";
-export type { WarningView } from "./talk";
 import { createContextNotice, type ContextNotice } from "./context-notice";
 export type { ContextNotice } from "./context-notice";
 import {
@@ -149,7 +149,13 @@ import {
 } from "./toolkit";
 import { sceneSurface } from "./scene-surface";
 import {
+  createTalkWindow,
+  drawQuestTracker,
   drawWarning,
+  type QuestView,
+  type TalkActions,
+  type TalkView,
+  type TalkWindowOptions,
   WARNING_H,
   warningRect,
   warningRevision,
@@ -442,14 +448,18 @@ export type GameUIActions = FireActions &
     };
     /** Whose attention is on the player on a station, read each frame. */
     noticed?: () => NoticeMeterState | undefined;
+    /** What somebody shouts at the player, with the time they give; read each frame. */
+    warning?: () => WarningView | undefined;
     /** What people near by say now, above their heads. */
     speech?: () => readonly SpeechBubble[];
     /** Heads of who may speak: the tooltip beside an object keeps off them. */
     faces?: () => readonly FaceOnScreen[];
     /** Their short remarks, on or off. */
     chatter?: (on: boolean) => void;
-    /** What somebody shouts at the player, with the time they give; read each frame. */
-    warning?: () => WarningView | undefined;
+    /** The talk with a person (#879): it takes the place of the action bar. */
+    talk?: TalkActions & TalkWindowOptions & { read(): TalkView | undefined };
+    /** The quests, of which the followed ones show at the edge. */
+    quests?: () => readonly QuestView[];
     audio?: (patch: Partial<AudioMix>) => void;
     sound?: (cue: "open" | "close" | "click" | "scan") => void;
     graphics?: (patch: Partial<GraphicsSettings>) => void;
@@ -847,6 +857,10 @@ export function createGameUI(
       );
       return true;
     }
+    if (talking() && talkWindow.key(code)) {
+      ui.invalidate();
+      return true;
+    }
     if (code === "KeyZ" && state.hasActor && !menu) {
       showGroundLabels = !showGroundLabels;
       ui.invalidate();
@@ -928,6 +942,10 @@ export function createGameUI(
     if (skills.open) return skills.close();
     if (tactical.open) return tactical.close();
     if (actions.readService?.()?.close?.()) return change();
+    if (talking()) {
+      currentActions.talk?.leave();
+      return change();
+    }
     if (kitGallery.isOpen()) {
       kitGallery.close();
       menu = true;
@@ -1070,9 +1088,11 @@ export function createGameUI(
     if (factions.open || skills.open) return "";
     if (tactical.open) return tactical.revision();
     const { framed, edge } = bearings();
+    const talk = talking();
     const cue =
       dockingRevision(dockingState()) +
       warningRevision(warned()) +
+      (talk ? `talk:${talk.key}${talk.pending}${talk.connected}` : "") +
       noticeMeterRevision(noticedState()) +
       speechRevision(speechNow()) +
       ";" +
@@ -1110,10 +1130,30 @@ export function createGameUI(
       cue + (helmAim ?? "") + overlayRevision(overlay, ui.width, ui.height)
     );
   };
+  const talking = () =>
+    state.hasActor && !menu && !inventory?.isOpen()
+      ? actions.talk?.read()
+      : undefined;
   const warned = () =>
     state.hasActor && state.connected && !menu
       ? actions.warning?.()
       : undefined;
+  const talkWindow = createTalkWindow(
+    talking,
+    {
+      choose: (n) => currentActions.talk?.choose(n),
+      leave: () => currentActions.talk?.leave(),
+    },
+    {
+      portrait: (...args) =>
+        currentActions.talk?.portrait(...args) ?? { status: "empty" },
+      life: () => state.vitals && state.vitals.health / state.vitals.maxHealth,
+      status: () => {
+        const r = playerStatusRect(ui.width, ui.height, false);
+        return ui.width >= 1260 ? r : undefined;
+      },
+    },
+  );
   const docking = createDockingPanel();
   const noticedState = () =>
     state.hasActor && state.connected && !menu && !inventory?.isOpen()
@@ -1649,9 +1689,14 @@ export function createGameUI(
     // A medkit in use takes the weapon panel's place: the hands are busy.
     const medkit = showStatus && !!medkitPanel(state.inventory?.medkit);
     const showCombat =
-      medkit || (showStatus && !!state.combat?.enabled && !shipContext);
+      medkit ||
+      (showStatus && !talking() && !!state.combat?.enabled && !shipContext);
+    const talk = talking();
     const vaulting =
-      showStatus && state.vitals?.state !== "dead" && !!state.vaultPrompt;
+      showStatus &&
+      !talk &&
+      state.vitals?.state !== "dead" &&
+      !!state.vaultPrompt;
     const status = playerStatusRect(w, h, shipContext);
     const { interaction, weapon, airlock } = contextHudRects(
       w,
@@ -1790,6 +1835,20 @@ export function createGameUI(
             h: 58,
           },
           stationNotice,
+        );
+      }
+      const quests = currentActions.quests?.() ?? [];
+      if (
+        quests.some((q) => q.tracked) &&
+        w >= 900 &&
+        h >= 600 &&
+        !navVisible
+      ) {
+        const width = 260;
+        drawQuestTracker(
+          ui,
+          { x: w - 16 - width, y: underButtons + 14, w: width, h: 0 },
+          quests,
         );
       }
       const noticed = noticedState();
@@ -2409,7 +2468,12 @@ export function createGameUI(
         // The heat runs on without a new row from the server.
         const { next } = darkReading(state.shipHud.dark) ?? {};
         if (next) darkTimer = setTimeout(() => ui.invalidate(), next);
-      } else if (inventory && state.inventory && state.vitals?.state !== "dead")
+      } else if (
+        inventory &&
+        state.inventory &&
+        state.vitals?.state !== "dead" &&
+        !talk
+      )
         inventory.hotbar(
           state.inventory,
           actionBarRect(w, h),
@@ -2455,6 +2519,7 @@ export function createGameUI(
         context ? undefined : state.objectDetails,
         state.pending,
       );
+    talkWindow.draw(ui);
     diagnostics.draw();
     if (context && state.objectMenuAt && actions.objectDetails)
       drawObjectActions(ui, context, state.objectMenuAt, state.pending, {

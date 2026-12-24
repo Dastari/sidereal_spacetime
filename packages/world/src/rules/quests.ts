@@ -1,0 +1,534 @@
+/**
+ * Quests of the players (#879). The server counts the steps from things that really happened, takes
+ * what was asked for and pays once. A job of a counter is shown as a quest, but `character_job` stays
+ * the only thing that knows about it, so both ways to take it and to be paid are one and the same.
+ */
+import type { InferSchema, ViewCtx } from "spacetimedb/server";
+import { SenderError } from "spacetimedb/server";
+import type world from "../index";
+import {
+  chitsOf,
+  CREDITS,
+  currencyInfo,
+  type ChitFaction,
+} from "@sidereal/content/currencies";
+import { stationJob } from "@sidereal/content/station-jobs";
+import {
+  broughtStep,
+  countedSteps,
+  isJobQuest,
+  openQuestState,
+  questState,
+  questStep,
+  RULE_LIMITS,
+  type Facts,
+  type Quest,
+  type QuestEvent,
+  type QuestState,
+  type StepQuest,
+} from "@sidereal/scripting/rules";
+import {
+  jobOpen,
+  jobReadyMicros,
+  splitChits,
+} from "@sidereal/sim/station-jobs";
+import { activeCharacterFor } from "../active-character";
+import { isTestCopy } from "../armoury";
+import { factionDeals } from "../faction-relations";
+import { transaction } from "../inventory";
+import { carriedItems, requireNoCase } from "../law-case";
+import { spendItemUnit } from "../medkit-use";
+import { payExperience } from "../progression";
+import { dropStationJob, payJobTo, takeJobFor } from "../station-jobs";
+import { deliver } from "../station-shops";
+import { stationPlaceOf } from "../station-visit";
+import { changeMoney, moneyOf } from "../wallet";
+import { pinned, questOfJob, runningQuest } from "./definitions";
+import { nowMs, type Context } from "./facts";
+
+type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
+type Db = Pick<ReadContext, "db">;
+type QuestRow = NonNullable<
+  ReturnType<Context["db"]["characterQuest"]["id"]["find"]>
+>;
+type JobRow = NonNullable<
+  ReturnType<Context["db"]["characterJob"]["id"]["find"]>
+>;
+type Card = NonNullable<ReturnType<typeof questCard>>;
+const fail = (message: string): never => {
+  throw new SenderError(message);
+};
+const keyOf = (questId: string, characterId: string) =>
+  `${questId}|${characterId}`;
+/** A name for one piece of work, where no request of the player brings one. */
+const newWork = (ctx: Context) => `quest:${ctx.newUuidV4()}`;
+
+function actorOf(ctx: Context, characterId: string) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  return actor?.id === characterId ? actor : fail("No active character");
+}
+/** What could be handed over. A test copy of the armoury is worth nothing to anybody. */
+const spare = (ctx: Db, characterId: string, item: string) =>
+  carriedItems(ctx.db, characterId, (d) => d === item).filter(
+    ({ id, equipmentSlot }) => !equipmentSlot && !isTestCopy(ctx, id),
+  );
+const countSpare = (ctx: Db, characterId: string, item: string) =>
+  spare(ctx, characterId, item).reduce((n, i) => n + (i.quantity ?? 1), 0);
+const jobRows = (ctx: Db, characterId: string): JobRow[] => [
+  ...(ctx.db.characterJob?.by_character.filter(characterId) ?? []),
+];
+const openRows = (ctx: Db, characterId: string): QuestRow[] =>
+  [...(ctx.db.characterQuest?.by_character.filter(characterId) ?? [])].filter(
+    (row) => row.open,
+  );
+/** The exact quest of a row. A quest that cannot be read any more is not there. */
+function questOf(ctx: Db, ref: string): Quest | undefined {
+  try {
+    return pinned(ctx, "quest", ref);
+  } catch {
+    return undefined;
+  }
+}
+const stepsOf = (ctx: Db, row: QuestRow): StepQuest | undefined => {
+  const quest = questOf(ctx, row.ref);
+  return quest && !isJobQuest(quest) ? quest : undefined;
+};
+
+function jobState(
+  ctx: Context,
+  characterId: string,
+  stationId: string,
+  jobId: string,
+): QuestState {
+  const rows = jobRows(ctx, characterId),
+    job = stationJob(jobId),
+    row = rows.find((r) => r.jobId === jobId);
+  if (!job) return "locked";
+  if (row?.state === "active") return "active";
+  // The station that gave the job pays for it.
+  if (row?.state === "done")
+    return row.stationId === stationId ? "ready" : "active";
+  if (
+    rows.some((r) => jobOpen(r.state)) ||
+    !factionDeals(ctx, characterId, job.faction)
+  )
+    return "locked";
+  return row &&
+    ctx.timestamp.microsSinceUnixEpoch < jobReadyMicros(job, row.takenMicros)
+    ? "waiting"
+    : "free";
+}
+/** How far a player is with a quest. */
+export function questStateOf(
+  ctx: Context,
+  characterId: string,
+  stationId: string,
+  questId: string,
+  facts: Facts,
+): QuestState {
+  const row =
+      ctx.db.characterQuest.id.find(keyOf(questId, characterId)) ?? undefined,
+    // One that is open goes on as it began, also when the quest was changed or switched off.
+    begun = row?.open ? stepsOf(ctx, row) : undefined,
+    quest = begun ?? runningQuest(ctx, questId)?.rule;
+  if (!quest) return "locked";
+  return isJobQuest(quest)
+    ? jobState(ctx, characterId, stationId, quest.job)
+    : questState(
+        quest,
+        begun || !row?.open ? row : undefined,
+        {
+          ...facts,
+          itemCount: (item) => countSpare(ctx, characterId, item),
+        },
+        nowMs(ctx),
+      );
+}
+
+const waitsFor = (quest: StepQuest, step: number) =>
+  countedSteps(quest)[step]?.kind ?? "report";
+
+export function startQuest(
+  ctx: Context,
+  characterId: string,
+  stationId: string,
+  questId: string,
+  facts: Facts,
+) {
+  const actor = actorOf(ctx, characterId),
+    one = runningQuest(ctx, questId) ?? fail("There is no such quest now"),
+    state = questStateOf(ctx, characterId, stationId, questId, facts);
+  if (state !== "free") fail("You cannot take this now");
+  requireNoCase(ctx.db, characterId, stationId);
+  const open =
+    openRows(ctx, characterId).length +
+    jobRows(ctx, characterId).filter((r) => jobOpen(r.state)).length;
+  if (open >= RULE_LIMITS.quests)
+    fail(`You have ${open} quests. Finish one, or give one up first`);
+  const { rule } = one;
+  if (isJobQuest(rule))
+    return takeJobFor(ctx, actor, rule.job, stationId, newWork(ctx));
+  const id = keyOf(questId, characterId),
+    old = ctx.db.characterQuest.id.find(id),
+    row: QuestRow = {
+      id,
+      questId,
+      characterId,
+      ref: one.ref,
+      open: true,
+      step: 0,
+      have: 0,
+      waits: waitsFor(rule, 0),
+      startedMs: nowMs(ctx),
+      finished: old?.finished ?? 0,
+      finishedMs: old?.finishedMs ?? 0,
+    };
+  if (old) ctx.db.characterQuest.id.update(row);
+  else ctx.db.characterQuest.insert(row);
+}
+
+/** Something happened that a step may wait for. */
+export function questEvent(
+  ctx: Context,
+  characterId: string,
+  event: QuestEvent,
+) {
+  for (const row of openRows(ctx, characterId)) {
+    if (row.waits !== event.kind) continue;
+    const quest = stepsOf(ctx, row),
+      next = quest && questStep(quest, row, event);
+    if (next)
+      ctx.db.characterQuest.id.update({
+        ...row,
+        ...next,
+        waits: waitsFor(quest, next.step),
+      });
+  }
+}
+/** Once a second: the rooms that somebody was asked to go to. */
+export function stepQuestVisits(ctx: Context) {
+  const seen = new Set<string>();
+  for (const { characterId } of [
+    ...(ctx.db.characterQuest?.by_waits.filter("visit") ?? []),
+  ]) {
+    if (seen.has(characterId)) continue;
+    seen.add(characterId);
+    if (!ctx.db.character.id.find(characterId)?.connected) continue;
+    const place = stationPlaceOf(ctx, characterId);
+    if (place?.room)
+      questEvent(ctx, characterId, {
+        kind: "visit",
+        place: `${place.station.plan.id}.${place.room}`,
+      });
+  }
+}
+
+const revisionOf = (ctx: Context, characterId: string) =>
+  ctx.db.inventoryState.characterId.find(characterId)?.revision ??
+  fail("Claim starter equipment first");
+export function takeItems(
+  ctx: Context,
+  characterId: string,
+  item: string,
+  count: number,
+) {
+  actorOf(ctx, characterId);
+  if (countSpare(ctx, characterId, item) < count)
+    fail("You do not have enough of that with you");
+  transaction(
+    ctx,
+    {
+      expectedRevision: revisionOf(ctx, characterId),
+      operationId: newWork(ctx),
+    },
+    "quest-take",
+    [item, count],
+    (a) => {
+      for (let left = count; left > 0; left--)
+        spendItemUnit(
+          ctx,
+          // Read again: the last unit may have ended a stack.
+          spare(ctx, characterId, item)[0] ?? fail("You do not have that"),
+          { causationId: a.causationId!, actorId: characterId },
+          "handed-over",
+        );
+    },
+  );
+}
+export function giveItems(
+  ctx: Context,
+  characterId: string,
+  items: readonly { item: string; count: number }[],
+) {
+  actorOf(ctx, characterId);
+  const work = newWork(ctx);
+  for (const [n, { item, count }] of items.entries())
+    transaction(
+      ctx,
+      {
+        expectedRevision: revisionOf(ctx, characterId),
+        operationId: `${work}-${n}`,
+      },
+      "quest-give",
+      [item, count],
+      (a) =>
+        void deliver(
+          ctx,
+          a,
+          { definitionId: item, quality: "common", level: 1 },
+          count,
+          `${work}-${n}`,
+        ),
+    );
+}
+/** Chits over the limit of the wallet are paid in credits, as for a job. */
+export function giveMoney(
+  ctx: Context,
+  characterId: string,
+  currencyId: string,
+  amount: number,
+  why: { reason: string; operationId: string; ref: string },
+) {
+  const actor = actorOf(ctx, characterId),
+    currency = currencyInfo(currencyId)?.id ?? fail("Unknown currency"),
+    due = BigInt(amount);
+  if (currency === CREDITS)
+    return void changeMoney(ctx, actor, { ...why, currency, delta: due });
+  const { chits, credits } = splitChits(
+    due,
+    moneyOf(ctx.db, characterId, currency).balance,
+  );
+  if (credits)
+    changeMoney(ctx, actor, { ...why, currency: CREDITS, delta: credits });
+  changeMoney(ctx, actor, { ...why, currency, delta: chits, earned: due });
+}
+export function takeMoney(
+  ctx: Context,
+  characterId: string,
+  currencyId: string,
+  amount: number,
+  ref: string,
+) {
+  changeMoney(ctx, actorOf(ctx, characterId), {
+    currency: currencyInfo(currencyId)?.id ?? fail("Unknown currency"),
+    delta: -BigInt(amount),
+    reason: "talk",
+    operationId: newWork(ctx),
+    ref,
+  });
+}
+/** Runs `give` for the first request only. The row stays for good. */
+export function giveOnce(
+  ctx: Context,
+  id: string,
+  characterId: string,
+  text: string,
+  give: () => void,
+) {
+  if (ctx.db.ruleReceipt.id.find(id)) return;
+  ctx.db.ruleReceipt.insert({
+    id,
+    characterId,
+    text,
+    atMicros: ctx.timestamp.microsSinceUnixEpoch,
+  });
+  give();
+}
+
+/** Hand it in. Everything or nothing: a refusal takes back the whole request. */
+export function finishQuest(
+  ctx: Context,
+  characterId: string,
+  stationId: string,
+  questId: string,
+  facts: Facts,
+) {
+  const actor = actorOf(ctx, characterId);
+  if (questStateOf(ctx, characterId, stationId, questId, facts) !== "ready")
+    fail("This is not finished");
+  requireNoCase(ctx.db, characterId, stationId);
+  const row = ctx.db.characterQuest.id.find(keyOf(questId, characterId)),
+    quest = row?.open ? stepsOf(ctx, row) : undefined;
+  if (!row || !quest) {
+    const job = runningQuest(ctx, questId)?.rule;
+    return job && isJobQuest(job)
+      ? payJobTo(ctx, actor, job.job, stationId, newWork(ctx))
+      : fail("This is not finished");
+  }
+  const run = row.finished + 1;
+  // First the quest, then the pay: together or not at all.
+  ctx.db.characterQuest.id.update({
+    ...row,
+    open: false,
+    waits: "",
+    finished: run,
+    finishedMs: nowMs(ctx),
+  });
+  const brings = broughtStep(quest),
+    { credits, chits, experience, items } = quest.reward,
+    why = {
+      reason: "quest",
+      operationId: `quest:${questId}:${run}`,
+      ref: questId,
+    };
+  if (brings) takeItems(ctx, characterId, brings.item, brings.count);
+  if (items) giveItems(ctx, characterId, items);
+  if (credits) giveMoney(ctx, characterId, CREDITS, credits, why);
+  if (chits)
+    giveMoney(
+      ctx,
+      characterId,
+      chitsOf(chits.faction as ChitFaction),
+      chits.amount,
+      why,
+    );
+  if (experience)
+    payExperience(ctx, characterId, {
+      name: quest.name,
+      skill: "exploration",
+      amount: experience,
+      key: `quest:${questId}`,
+      // Work that comes again counts towards the hourly limit; the rest pays one time.
+      ...(quest.repeatMinutes ? { everyMs: 1 } : {}),
+    });
+}
+/** From anywhere. What was done for it is lost, and it can be taken again. */
+export function abandonQuest(ctx: Context, { questId }: { questId: string }) {
+  const own =
+      activeCharacterFor(ctx.db, ctx.sender) ?? fail("No active character"),
+    row = ctx.db.characterQuest.id.find(keyOf(questId, own.id));
+  if (row?.open)
+    return void ctx.db.characterQuest.id.update({
+      ...row,
+      open: false,
+      waits: "",
+    });
+  const quest = runningQuest(ctx, questId)?.rule;
+  if (quest && isJobQuest(quest))
+    return dropStationJob(ctx, { jobId: quest.job });
+  fail("You have no such quest");
+}
+
+// ----------------------------------------------------------------------- views
+
+/** What it is and what it pays, in the words of the player. */
+function questCard(questId: string, quest: Quest) {
+  const job = isJobQuest(quest) ? stationJob(quest.job) : undefined;
+  if (isJobQuest(quest) && !job) return undefined;
+  const pay = isJobQuest(quest)
+    ? {
+        credits: job!.pay.credits,
+        chits: { faction: job!.faction as string, amount: job!.pay.chits },
+      }
+    : quest.reward;
+  return {
+    questId,
+    name: quest.name,
+    summary: quest.summary,
+    giver: quest.giver,
+    level: quest.level,
+    reward: {
+      credits: pay.credits ?? 0,
+      chitsOf: pay.chits?.faction ?? "",
+      chits: pay.chits?.amount ?? 0,
+      experience: ("experience" in pay && pay.experience) || 0,
+      items: [...(("items" in pay && pay.items) || [])],
+    },
+  };
+}
+const REPORT = "Report back";
+/** The card of an offer. A step that is a surprise is not in it. */
+export function questOfferOf(ctx: Db, ref: string) {
+  const quest = ref ? questOf(ctx, ref) : undefined,
+    card =
+      quest &&
+      questCard(ref.slice("quest:".length, ref.lastIndexOf("@")), quest);
+  if (!quest || !card) return undefined;
+  const job = isJobQuest(quest) ? stationJob(quest.job)! : undefined;
+  return {
+    ...card,
+    steps: isJobQuest(quest)
+      ? [job!.text]
+      : [
+          ...quest.steps.filter((s) => !s.hidden).map((s) => s.text),
+          ...(broughtStep(quest) ? [] : [REPORT]),
+        ],
+    repeatMinutes: isJobQuest(quest)
+      ? Math.ceil(job!.waitMs / 60_000)
+      : (quest.repeatMinutes ?? 0),
+  };
+}
+const leadsTo = (quest: StepQuest, step: number) => {
+  const now = quest.steps[step];
+  return now?.kind === "visit"
+    ? `place:${now.place}`
+    : now?.kind === "talk"
+      ? `person:${now.person}`
+      : now?.kind === "buy"
+        ? ""
+        : `person:${quest.giver}`;
+};
+function stepRow(ctx: Db, row: QuestRow) {
+  const quest = stepsOf(ctx, row),
+    card: Card | undefined = quest && questCard(row.questId, quest);
+  if (!quest || !card) return [];
+  const has = (item: string) => countSpare(ctx, row.characterId, item),
+    state = openQuestState(quest, row, has);
+  const steps = quest.steps.slice(0, row.step + 1).map((step, i) => {
+    const of = "count" in step ? step.count : 0,
+      done = i < row.step;
+    return {
+      text: step.text,
+      done,
+      of,
+      have: done
+        ? of
+        : step.kind === "bring"
+          ? Math.min(of, has(step.item))
+          : row.have,
+    };
+  });
+  return [
+    {
+      ...card,
+      state,
+      steps:
+        steps.length <= row.step
+          ? [...steps, { text: REPORT, done: false, have: 0, of: 0 }]
+          : steps,
+      leadsTo: leadsTo(quest, row.step),
+    },
+  ];
+}
+/** Everything the caller has taken, with the steps up to the one they are at. */
+export function ownQuests(ctx: ReadContext) {
+  const own = activeCharacterFor(ctx.db, ctx.sender);
+  if (!own) return [];
+  const jobs = jobRows(ctx, own.id).filter((r) => jobOpen(r.state));
+  return [
+    ...openRows(ctx, own.id).flatMap((row) => stepRow(ctx, row)),
+    ...jobs.flatMap((row) => {
+      const one = questOfJob(ctx, row.jobId),
+        card = one && questCard(one.id, one.rule),
+        job = stationJob(row.jobId),
+        of = row.route.length / 2 - 1,
+        done = row.state === "done";
+      return card && job
+        ? [
+            {
+              ...card,
+              state: done ? "ready" : "active",
+              steps: [
+                { text: job.text, done, have: row.pointsDone, of },
+                ...(done
+                  ? [{ text: REPORT, done: false, have: 0, of: 0 }]
+                  : []),
+              ],
+              // On the way, the marker of the patrol itself leads.
+              leadsTo: done ? `person:${card.giver}` : "",
+            },
+          ]
+        : [];
+    }),
+  ];
+}

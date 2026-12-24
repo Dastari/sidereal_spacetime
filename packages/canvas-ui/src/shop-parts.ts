@@ -60,6 +60,8 @@ export interface ShopFront {
     readonly text: string;
     readonly tone: "success" | "danger";
   };
+  /** Back to the person who serves here, while the talk with them waits. */
+  readonly talk?: () => void;
 }
 export interface ShopView extends ShopFront {
   readonly goods: readonly ShopGood[];
@@ -208,6 +210,24 @@ export function drawShopFront(
     { size: 20, align: "right", color: palette.text, text: purse },
   );
   let end = right - purseW - 12;
+  if (view.talk) {
+    const h = ui.pointerType === "touch" ? 44 : 30,
+      label = r.w < 520 ? "Talk" : "Back to the talk",
+      w = textWidth(ui, label, labelSize(h)) + 28;
+    end -= w;
+    drawButton(
+      ui,
+      id + "-talk",
+      label,
+      { x: end, y: cy - h / 2, w, h },
+      view.talk,
+      {
+        variant: "secondary",
+        disabled: view.pending || !view.connected,
+      },
+    );
+    end -= 12;
+  }
   const size = r.w < 520 ? 20 : 26;
   const mark = size + 2;
   const signX = r.x + 24 + mark;
