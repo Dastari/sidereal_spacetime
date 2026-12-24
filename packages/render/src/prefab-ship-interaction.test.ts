@@ -1,5 +1,9 @@
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
-import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
+import { cargoBeamObjects } from "@sidereal/sim/cargo-containers";
+import {
+  prefabShipObjects,
+  shipToPlanMetres,
+} from "@sidereal/sim/prefab-deck-objects";
 import { prefabOrigin } from "@sidereal/content/ship-prefab";
 import { prefabDoorSpecs } from "./prefab-ship/doors";
 import { afterEach, describe, expect, it } from "vitest";
@@ -11,7 +15,13 @@ import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
-import { castPrefabBeam, prefabBeamModel } from "@sidereal/sim/prefab-beam";
+import {
+  FLOOR_TOP_M,
+  type BeamObject,
+  castPrefabBeam,
+  prefabBeamModel,
+  withStanding,
+} from "@sidereal/sim/prefab-beam";
 import {
   PREFAB_OBJECT_PREFIX,
   createImpactFlash,
@@ -123,6 +133,50 @@ describe("prefab ship interaction presentation", () => {
     expect(expected.kind).toBe("object");
     expect(expected.targetId).toBe("mount:reactor");
     expect(clip(origin, direction, 60)).toBeCloseTo(expected.distanceM, 5);
+    // A crate that comes aboard stops it too, where the server ends the shot.
+    let cargo: Parameters<typeof cargoBeamObjects>[0] = [];
+    const laden = createPrefabBeamClip(ship, binding, () => ({ cargo }));
+    expect(laden(origin, direction, 60)).toBeCloseTo(expected.distanceM, 5);
+    const { doc } = binding,
+      [px, py] = shipToPlanMetres(doc)([-0.3, -4.5]);
+    cargo = [
+      {
+        id: "c",
+        sizeClass: "cargo-crate-tall",
+        x: px - 0.5,
+        y: py - 0.5,
+        quarterTurns: 0,
+      },
+    ];
+    const crate = castPrefabBeam(
+      withStanding(prefabBeamModel(doc, binding.catalog), () =>
+        cargoBeamObjects(cargo, prefabOrigin(doc)),
+      ),
+      [0.5, -4.5],
+      -Math.PI / 2,
+      60,
+    );
+    expect(crate.targetId).toBe("ship-cargo:c");
+    expect(laden(origin, direction, 60)).toBeCloseTo(crate.distanceM, 5);
+    // The cursor finds the top of a machine of a production line.
+    const machine: BeamObject = {
+      id: "factory:l:0",
+      polygon: [
+        [0, -5],
+        [1, -5],
+        [1, -4],
+        [0, -4],
+      ],
+      z: [0, FLOOR_TOP_M + 1.8],
+    };
+    const { cursor } = createPrefabBeamClip(ship, binding, () => lined);
+    const lined = { lines: [machine] };
+    const above = Vector3.TransformCoordinates(
+      new Vector3(0.5, 0.1875 + 10, 4.5),
+      world,
+    );
+    const straightDown = Vector3.TransformNormal(Vector3.Down(), world);
+    expect(cursor(above, straightDown)).toBeCloseTo(8.2, 5);
     // Pitched down towards the open engine-room door, the floor stops it first.
     const down = Vector3.TransformNormal(
       new Vector3(0, -1, -1).normalize(),

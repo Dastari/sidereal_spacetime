@@ -5,12 +5,16 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 import {
+  factoryCover,
   factoryStanding,
   type FactoryLineRow,
 } from "@sidereal/sim/factory-line-client";
 import type { BerthNow } from "@sidereal/content/station-berth-board";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
-import { readStationDeckId } from "@sidereal/sim/station-structure";
+import {
+  readStationDeckId,
+  stationDeckId,
+} from "@sidereal/sim/station-structure";
 import type { HitSurfaceQuery, WallQuery } from "../hit-surface";
 import { doorsNearPeople } from "@sidereal/sim/station-walk";
 import {
@@ -95,6 +99,8 @@ export function createStationVessel(
 ) {
   let live = false;
   const standing = factoryStanding();
+  const cover = factoryCover();
+  let covered: ReturnType<typeof cover>;
   const given = {
     ...(options.kit &&
       stationKitPieces(options.kit, {
@@ -107,6 +113,7 @@ export function createStationVessel(
     pieces: stationPiecesWithoutWays(given, options.kit),
     allPieces: createStationPieces(given),
     foreignLeaves: STATION_WAY_KINDS,
+    standing: (deck) => covered?.get(stationDeckId(input.id, deck)),
     passages: (at) =>
       live
         ? ways.passages()
@@ -181,6 +188,7 @@ export function createStationVessel(
     /** Start of a frame: the live doors and lifts, and where the body stands. */
     begin(state: StationSceneState, displayed: Displayed, dt: number) {
       live = !!state.stationWays && deckOf(state) !== undefined;
+      covered = cover(state.factoryLines);
       if (!live) return;
       const at = { x: displayed.localX, y: displayed.localY };
       ways.begin(
