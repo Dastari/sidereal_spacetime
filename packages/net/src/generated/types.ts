@@ -4838,6 +4838,7 @@ export const ShipWeaponStatus = __t.object("ShipWeaponStatus", {
   energyPerShotJ: __t.f64(),
   roundsPerShot: __t.u32(),
   damagePerShot: __t.f64(),
+  maxFeedRounds: __t.i32(),
 });
 export type ShipWeaponStatus = __Infer<typeof ShipWeaponStatus>;
 

@@ -30,7 +30,7 @@ import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { isRackContainer, rackContainerId } from "@sidereal/sim/station-racks";
 import { hostedStation, stationDeckId } from "@sidereal/sim/station-structure";
 import { helmLayout, helmTrigger } from "./helm-mounts";
-import { enterOnFreshPower } from "./pilot-power";
+import { enterOnFreshPower, isStalePower } from "./pilot-power";
 import {
   flightInput,
   createAutopilot,
@@ -2247,7 +2247,12 @@ export default function App({
           ? row.heatJ + row.heatPerShotJ > row.heatCapacityJ
             ? "Cooling"
             : row.powered
-              ? "Online"
+              ? !row.unlimited &&
+                row.roundsPerShot > 1 &&
+                row.ammoLeft > 0 &&
+                row.maxFeedRounds < row.roundsPerShot
+                ? "Reload needed"
+                : "Online"
               : row.energyPerShotJ
                 ? "Awaiting charge"
                 : "Unpowered"
@@ -5657,7 +5662,11 @@ export default function App({
                 operationId: createOperationId(),
               }),
         (err) => {
-          if (connection.current === conn && live.current.ship?.id === ship.id)
+          if (
+            !isStalePower(err) &&
+            connection.current === conn &&
+            live.current.ship?.id === ship.id
+          )
             setError(String(err));
         },
         (mountId) =>
