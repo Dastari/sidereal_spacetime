@@ -124,3 +124,13 @@ test("with a weapon raised the clicks go through it", () => {
 test("an object that offers nothing has no tooltip", () => {
   expect(tip({ rows: [] }).covered()).toBeUndefined();
 });
+test("without its object in the picture it stands where it is told to", () => {
+  const dock = { x: 700, y: 580, w: 220, h: 40 };
+  for (const anchor of [undefined, box(-200, 300)]) {
+    const at = tip({ anchor, dock, brief: true }).covered()!;
+    expect([at.x + at.w, at.y + at.h]).toEqual([920, 620]);
+    expect(tip({ anchor, brief: true }).covered()).toBeUndefined();
+  }
+  // Beside its object it does not need the other place.
+  expect(tip({ dock, brief: true }).covered()!.x).toBeLessThan(600);
+});

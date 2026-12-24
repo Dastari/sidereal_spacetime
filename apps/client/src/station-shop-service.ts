@@ -32,20 +32,12 @@ import {
   resolveCrewAppearance,
 } from "@sidereal/render/crew/appearance";
 import { levelProgress } from "@sidereal/sim/progression";
-import {
-  shelfNow,
-  shopOfferAt,
-  shopTakesBack,
-} from "@sidereal/sim/station-shops";
+import { shelfNow, shopTakesBack } from "@sidereal/sim/station-shops";
 import {
   stationPowerAnswers,
   type StationSectionState,
 } from "@sidereal/sim/station-sections";
-import {
-  type CompiledStation,
-  hostedStation,
-  stationToWing,
-} from "@sidereal/sim/station-structure";
+import { hostedStation } from "@sidereal/sim/station-structure";
 import { activeCharacter } from "./character-roster";
 import { createOperationId } from "./operation-id";
 import { jobsOf } from "./station-jobs";
@@ -107,58 +99,77 @@ function shutText(
   return power && power.level !== "mains" ? "No power" : "Closed";
 }
 
-/** What pressing "use" does where the player stands in a shop: buy the item in
- * front of them, or talk to the counter. The server checks the reach again. */
-export function shopPrompt(
+/** What a counter or a shelf of a shop offers (#864). */
+export interface ShopThing {
+  panel: string;
+  label: string;
+  refusal?: string;
+}
+export interface ShopThings {
+  counter(shop: StationShop): ShopThing;
+  /** One item on show: the plainest quality of it that is not sold out. */
+  ware(shop: StationShop, definitionId: string): ShopThing | undefined;
+}
+/** Read when asked, and each shop only once: made anew for every picture. */
+export function shopThings(
   connection: DbConnection,
-  station: CompiledStation,
-  place: { deck: number; x: number; y: number },
   now = Date.now(),
-): { panel: string; label: string } | undefined {
-  const { db } = connection;
-  const { plan } = station;
-  const room = station.roomAt(place.deck, place.x, place.y);
-  if (!room) return undefined;
-  for (const row of db.visibleStationShops.iter()) {
-    const shop = stationShop(row.shopId, row.planId);
-    if (!shop || shop.closed) continue;
-    const layout = shopLayout(station, shop);
-    const wing = plan.wings.find((w) => w.id === layout?.wing);
-    if (!layout || !wing || layout.deck !== place.deck) continue;
-    const left = shelvesOf(connection, shop.id, now);
-    const earned = purse(connection, shopCurrency(shop))?.earned ?? 0;
-    /** What the display holds: the plainest quality that is not sold out. */
-    const onShow = (definitionId?: string) =>
-      shopOffers(shop).find(
-        (o) =>
-          o.definitionId === definitionId &&
-          left(o) > 0 &&
-          earned >= (o.opensAt ?? 0),
+): ShopThings {
+  const known = new Map<
+    string,
+    {
+      shut?: string;
+      offers: readonly ShopOffer[];
+      left: (offer: ShopOffer) => number;
+      earned: number;
+    }
+  >();
+  const read = (shop: StationShop) => {
+    let of = known.get(shop.id);
+    if (!of) {
+      const row = [...connection.db.visibleStationShops.iter()].find(
+        ({ shopId }) => shopId === shop.id,
       );
-    const found = shopOfferAt(
-      layout,
-      { room: room.id, at: stationToWing(wing, [place.x, place.y]) },
-      (id) => (onShow(id) ? 1 : 0),
-    );
-    if (!found) continue;
-    const shut = shutText(connection, row, shop);
-    if (shut)
-      return { panel: shopPanel(shop.id), label: `${shop.name}: ${shut}` };
-    const offer = onShow(found.definitionId);
-    return offer
-      ? {
-          panel: shopPanel(shop.id, offer.definitionId),
-          label: `Buy ${inventoryDefinition(offer.definitionId)!.name}, ${moneyText(shopCurrency(shop), offer.price)}`,
-        }
-      : {
-          panel: shopPanel(shop.id),
-          label:
-            shop.service === "freight"
-              ? "Collect freight"
-              : `Shop at ${shop.faction ? CHIT_FACTIONS[shop.faction].name : shop.name}`,
-        };
-  }
-  return undefined;
+      of = {
+        shut: row && shutText(connection, row, shop),
+        offers: shopOffers(shop),
+        left: shelvesOf(connection, shop.id, now),
+        earned: purse(connection, shopCurrency(shop))?.earned ?? 0,
+      };
+      known.set(shop.id, of);
+    }
+    return of;
+  };
+  return {
+    counter: (shop) => ({
+      panel: shopPanel(shop.id),
+      label:
+        shop.service === "freight"
+          ? "Collect freight"
+          : `Shop at ${shop.faction ? CHIT_FACTIONS[shop.faction].name : shop.name}`,
+      refusal: read(shop).shut,
+    }),
+    ware(shop, definitionId) {
+      const { shut, offers, left, earned } = read(shop),
+        ware = offers.filter((o) => o.definitionId === definitionId),
+        offer = ware.find((o) => left(o) > 0 && earned >= (o.opensAt ?? 0));
+      const name = inventoryDefinition(definitionId)?.name;
+      if (!ware.length || !name) return undefined;
+      return {
+        panel: shopPanel(shop.id, definitionId),
+        label: offer
+          ? `Buy ${name}, ${moneyText(shopCurrency(shop), offer.price)}`
+          : `Buy ${name}`,
+        refusal:
+          shut ??
+          (offer
+            ? undefined
+            : ware.some((o) => left(o) > 0)
+              ? "Not sold to you yet"
+              : "Sold out"),
+      };
+    },
+  };
 }
 
 /** What is left on the shelves that are not full, for the goods on show: every

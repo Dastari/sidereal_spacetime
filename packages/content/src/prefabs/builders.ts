@@ -181,6 +181,19 @@ export const room = (
   type: RoomTypeId,
   rect: [number, number, number, number],
 ): PrefabRoom => ({ id, label, type, deck: 0, rect });
+/** Rooms whose furniture the plan places itself, with what sets each of them apart. */
+export function furnished(
+  rooms: readonly PrefabRoom[],
+  finishes: Record<string, NonNullable<PrefabRoom["finish"]>>,
+): PrefabRoom[] {
+  for (const id of Object.keys(finishes))
+    if (!rooms.some((r) => r.id === id)) throw new Error(`No room ${id}`);
+  return rooms.map((r) => ({
+    ...r,
+    placedOnly: true as const,
+    ...(finishes[r.id] && { finish: finishes[r.id] }),
+  }));
+}
 export const door = (
   id: string,
   a: [number, number],

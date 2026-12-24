@@ -26,8 +26,8 @@ function setup() {
   engines.push(engine);
   const scene = new Scene(engine);
   const resolved = resolvePublishedExterior(
-    "prefab:fed.s.wren-fleet",
-    BigInt(prefabById("fed.s.wren-fleet")!.revision),
+    "prefab:fed.s.petrel-fleet",
+    BigInt(prefabById("fed.s.petrel-fleet")!.revision),
   )!;
   // This pin's actual bundled revision may advance; resolve then require exact.
   resolved.exact = true;

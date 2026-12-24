@@ -29,7 +29,7 @@ const contains = (
   }
 };
 describe("qualified actual-source formation geometry", () => {
-  it("all four full-width cargo paths clear outboard nominal hulls and pinned native structure", () => {
+  it("all full-width cargo paths clear outboard nominal hulls and pinned native structure", () => {
     const pieces = new Map(
       readAuthoredTemplateKit(templateSource).pieces.map((p) => [p.id, p]),
     );
@@ -96,18 +96,17 @@ describe("qualified actual-source formation geometry", () => {
       }
     }
   });
-  it("strictly contains all six recorded native Float32 flight envelopes", () => {
+  it("strictly contains the recorded native Float32 flight envelopes", () => {
     // Actual Babylon r004 flightiso metrics, source bundle 7f4849803b1238d4...;
     // receipt SHA256 1282407f060261a710b03eba2cc03e3446d898afe93196e686eecea87263b2a8.
     // Ship XY/Z-up from Babylon X/up/-Y; no tolerance in these containment assertions.
     const measured = [
-      [-5.5, -9.375, 5.5, 7.511000156402588, 4.375],
       [-7, -12.5, 7, 9.520999908447266, 3.5625],
-      [-9, -19, 9, 15.020999908447266, 4.375],
       [-10, -16.5, 10, 13.520999908447266, 4.375],
       [-11, -22.5, 11, 18.520999908447266, 5.375],
       [-13, -25.5, 13, 21.520999908447266, 5.125],
     ];
+    expect(FEDERATION_FLEET).toHaveLength(measured.length);
     for (let i = 0; i < FEDERATION_FLEET.length; i++) {
       const b = prefabFormationBounds(FEDERATION_FLEET[i], catalog).ship;
       const [x0, y0, x1, y1, z1] = measured[i];
@@ -175,16 +174,18 @@ describe("qualified actual-source formation geometry", () => {
       center = Number.isFinite(priorMax)
         ? priorMax + 2 - b.ship.min[0]
         : -b.ship.min[0];
-      expect(center + b.ship.min[0] - priorMax).toBeGreaterThanOrEqual(2);
+      expect(center + b.ship.min[0] - priorMax).toBeGreaterThanOrEqual(
+        2 - 1e-9,
+      );
       priorMax = center + b.ship.max[0];
     }
   });
   it("Petrel's concave waist uses finite native bevel posts, while roofs form larger panels", () => {
-    const doc = FEDERATION_FLEET[1],
+    const doc = prefabById("fed.s.petrel-fleet")!,
       plan = compileAuthoredTemplatePlan(doc, { catalog });
     for (const row of plan.instances.filter((r) => r.piece === "post.normal"))
       expect(Math.hypot(row.matrix[0][1], row.matrix[1][1])).toBeLessThan(5);
-    for (const ship of [FEDERATION_FLEET[1], FEDERATION_FLEET[5]]) {
+    for (const ship of [doc, prefabById("fed.l.albatross-fleet")!]) {
       const rows = compileAuthoredTemplatePlan(ship, {
         catalog,
       }).instances.filter(
@@ -197,7 +198,7 @@ describe("qualified actual-source formation geometry", () => {
       ).toBe(true);
     }
   });
-  it("all six real fitted power, thermal, fuel, data and ammunition budgets close", () => {
+  it("all real fitted power, thermal, fuel, data and ammunition budgets close", () => {
     for (const doc of FEDERATION_FLEET)
       expect(
         compilePrefabShipSystems(doc, "ship-components-v1@4").report.issues,

@@ -267,7 +267,7 @@ describe("clamps", () => {
 });
 
 describe("collar", () => {
-  const fit = fitted("N2", profile("fed.m.meridian"));
+  const fit = fitted("N2", profile("fed.m.crest"));
   const f = berthFrame(plan, berthOf("N2"));
   it("opens only when it is all the way out", () => {
     expect(collarExtension("clamping", 9)).toBe(0);
@@ -336,7 +336,6 @@ describe("the large cargo bay", () => {
   it("takes every ship with a cargo door alongside, clear of the station and the people lane", () => {
     for (const id of [
       "fed.m.wayfarer",
-      "fed.m.wayfarer-fleet",
       "fed.m.heron-fleet",
       "fed.l.kestrel-fleet",
       "fed.l.albatross-fleet",
@@ -386,7 +385,6 @@ it("keeps gun 1 from firing over the cargo lane, the held ship and the people la
   // Every ship that the bay can hold, at each corner of its hull.
   for (const id of [
     "fed.m.wayfarer",
-    "fed.m.wayfarer-fleet",
     "fed.m.heron-fleet",
     "fed.l.kestrel-fleet",
     "fed.l.albatross-fleet",

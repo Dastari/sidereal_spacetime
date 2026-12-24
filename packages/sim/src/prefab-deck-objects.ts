@@ -46,6 +46,7 @@ import {
   placeMount,
   planRectsOverlap,
   prefabOrigin,
+  prefabWakePoint,
   readShipPrefab,
   volumeGeometry,
   type DerivedDoor,
@@ -761,7 +762,10 @@ export function prefabConstructionObstacles(
   );
 }
 
-/** Preferred spawn of a prefab construction document: the pilot approach (ship-local metres, deck 0). */
+/**
+ * Preferred spawns of a prefab construction document, best first: beside the bunk the ship names
+ * (`wakeBeside`), then the pilot approach (ship-local metres, deck 0).
+ */
 export function prefabConstructionSpawnPreference(
   document: {
     prefab?: unknown;
@@ -778,19 +782,17 @@ export function prefabConstructionSpawnPreference(
       : 0;
   if (deckOrder !== 0) return [];
   const doc = readShipPrefab(binding.document);
-  const station = deriveInterior(
-    doc,
-    0,
-    prefabComponentCatalogFor(String(binding.catalog)),
-  ).station;
-  if (!station) return [];
+  const catalog = prefabComponentCatalogFor(String(binding.catalog));
+  const wake = prefabWakePoint(doc, catalog);
+  const station = deriveInterior(doc, 0, catalog).station;
   const [ox, oy] = prefabOrigin(doc);
-  return [
-    [
-      -(station.at[1] - oy) + 0,
-      station.at[0] - PILOT_APPROACH_OFFSET_M - ox + 0,
-    ],
+  const places: Pt[] = [
+    ...(wake ? [wake] : []),
+    ...(station
+      ? [[station.at[0] - PILOT_APPROACH_OFFSET_M, station.at[1]] as Pt]
+      : []),
   ];
+  return places.map(([x, y]) => [-(y - oy) + 0, x - ox + 0]);
 }
 
 /** Ship-local game metres -> plan metres (inverse of `prefabToShipMetres`). */

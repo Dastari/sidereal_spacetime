@@ -1,0 +1,483 @@
+/**
+ * What the things on a ship and outside of one offer to a character (#864):
+ * seats and beds, the helm, wall buttons, crates, lights, equipment and things
+ * on the floor. Reach and access come from the server's own rows where it sends
+ * them, and it checks every request again. Everything is in the frame of the
+ * ship the picture is drawn from.
+ */
+import type { ObjectDetailsState } from "@sidereal/canvas-ui";
+import { inventoryDefinition } from "@sidereal/content/inventory";
+import { prefabOrigin } from "@sidereal/content/ship-prefab";
+import type { InteractionRow } from "@sidereal/net";
+import { shipToWorld, worldToShip, type ShipPose } from "@sidereal/sim/eva";
+import {
+  cargoContainerSpec,
+  cargoFootprintForRotation,
+} from "@sidereal/sim/cargo-containers";
+import type { ActionVerb } from "@sidereal/sim/object-actions";
+import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
+import { shipSeatPose } from "@sidereal/sim/prefab-seats";
+import {
+  LOGIC_PANEL_HEIGHT_M,
+  LOGIC_PANEL_REACH_M,
+  type ShipLogicModel,
+} from "@sidereal/sim/ship-logic-model";
+import {
+  prefabStorageSocketKey,
+  type PrefabShipBinding,
+} from "./container-selection";
+import type { EvaAction } from "./eva";
+import {
+  boxAt,
+  boxGapM,
+  ownSeatObject,
+  type TipBox,
+  type TipObject,
+  type TipOffer,
+} from "./object-tip";
+import { interactionAction, interactionLabel } from "./objects";
+import { PREFAB_OBJECT_PREFIX } from "./prefab-objects";
+import { REFILL_SUIT_PROPELLANT } from "./suit-propellant";
+
+export const HELM_OBJECT = PREFAB_OBJECT_PREFIX + "mount:helm";
+/** Everything on a deck that has no reach of its own (m). */
+const REACH_M = 1.8;
+/** Furniture is moved from a step further away (m). */
+const ARRANGE_REACH_M = 3;
+
+/** The server says whether it can be done. Without its yes, the distance tells
+ * whether it is too far away or whether something stands between. */
+const granted = (ok: boolean, distanceM: number, reachM = REACH_M) =>
+  ok ? { distanceM: 0, reachM } : { distanceM, reachM, blocked: true };
+
+const boxes = new WeakMap<PrefabShipBinding, Map<string, TipBox>>();
+/** The boxes of the placed things of a ship, by the id the picture knows. */
+export function shipObjectBoxes(ship: PrefabShipBinding) {
+  let of = boxes.get(ship);
+  if (!of) {
+    const [ox, oy] = prefabOrigin(ship.doc);
+    of = new Map(
+      prefabShipObjects(ship.doc, ship.catalog, ship.furnishings).map((o) => [
+        PREFAB_OBJECT_PREFIX + o.id,
+        [
+          -(o.max[1] - oy),
+          o.min[0] - ox,
+          o.min[2],
+          -(o.min[1] - oy),
+          o.max[0] - ox,
+          o.max[2],
+        ],
+      ]),
+    );
+    boxes.set(ship, of);
+  }
+  return of;
+}
+const crates = new WeakMap<PrefabShipBinding, Map<string, string>>();
+/** The thing that holds a container, by the end of the container's place. */
+function crateObjects(ship: PrefabShipBinding) {
+  let of = crates.get(ship);
+  if (!of) {
+    of = new Map();
+    for (const id of shipObjectBoxes(ship).keys()) {
+      const key = prefabStorageSocketKey(id, ship);
+      if (key) of.set(key, id);
+    }
+    crates.set(ship, of);
+  }
+  return of;
+}
+
+export interface ShipTipsInput {
+  at: { x: number; y: number };
+  ship?: PrefabShipBinding;
+  /** `<instance>:<deck>:`, how the places of this deck begin. */
+  place?: string;
+  interactions: readonly InteractionRow[];
+  /** The control seat. */
+  helm?: { x: number; y: number; taken: boolean };
+  /** The character has the helm, or sits or lies somewhere on this ship. */
+  sits?: "helm" | "seated";
+  /** The wall button in reach. */
+  button?: NonNullable<EvaAction>;
+  logic?: ShipLogicModel | null;
+  /** Rows of a door in the picture, from `doorPanelCommands`. */
+  doorButtons?: (
+    doorId: string,
+  ) => readonly { id: string; label: string; enabled: boolean }[];
+  shipId?: string;
+  /** Crates in reach, as the server disclosed them. */
+  containers: readonly { id: string; name: string; placedObjectId: string }[];
+  /** Everything stowed, with its place on the deck. */
+  cargo: readonly {
+    id: string;
+    sizeClass: string;
+    /** The corner of its footprint. */
+    x: number;
+    y: number;
+    baseZm: number;
+    quarterTurns: number;
+  }[];
+  ground: Iterable<{
+    id: string;
+    definitionId: string;
+    quantity: number;
+    localX: number;
+    localY: number;
+    elevationM: number;
+    reachable: boolean;
+  }>;
+  machines: readonly TipObject[];
+  /** The details of any object: name and the commands that need them. */
+  details: (id: string) => ObjectDetailsState | undefined;
+}
+
+/** The commands of the details of an object, as offers beside it. */
+function detailOffers({ actions, distance = 0 }: ObjectDetailsState) {
+  return actions.flatMap(({ id, label, enabled }): TipOffer[] => {
+    const offer = (
+      verb: ActionVerb,
+      rest: Partial<TipOffer> = {},
+      reachM = REACH_M,
+    ): TipOffer[] => [
+      {
+        id,
+        verb,
+        label,
+        ...granted(enabled, distance, reachM),
+        run: { kind: "object", action: id },
+        ...rest,
+      },
+    ];
+    if (id === "open-storage") return offer("crate");
+    if (id.startsWith("furnishing-"))
+      return offer("crate", { clickOnly: true }, ARRANGE_REACH_M);
+    if (id === "repair-stock") return offer("crate");
+    // Sent over the ship's network, from anywhere aboard.
+    if (id.startsWith("repair-bay:"))
+      return offer("switch", { distanceM: 0, clickOnly: true });
+    if (id.startsWith("switch:")) return offer("switch");
+    return [];
+  });
+}
+
+export function shipTips(input: ShipTipsInput): {
+  near: TipObject[];
+  object(id: string): TipObject | undefined;
+} {
+  const { at, ship, interactions, helm, sits } = input,
+    away = (x: number, y: number) => Math.hypot(x - at.x, y - at.y),
+    boxOf = (id: string) => ship && shipObjectBoxes(ship).get(id),
+    found = new Map<string, TipObject>();
+  const add = (id: string, name: string, box: TipBox, offers: TipOffer[]) => {
+    const known = found.get(id);
+    if (known)
+      found.set(id, { ...known, offers: [...known.offers, ...offers] });
+    else found.set(id, { id, name, box, offers });
+  };
+
+  // The places of one bed or sofa are one object with a way to use it each.
+  const seats = new Map<string, InteractionRow[]>();
+  for (const row of interactions) {
+    const id = row.placementId.replace(/:(?:edge-)?\d+$/, "");
+    const known = id !== row.placementId && boxOf(row.placementId);
+    const key = known ? row.placementId : boxOf(id) ? id : row.placementId;
+    if (row.kind === "seat") seats.set(key, [...(seats.get(key) ?? []), row]);
+    else
+      add(key, row.name, boxOf(key) ?? boxAt(row.localX, row.localY), [
+        {
+          id: `light:${row.id}`,
+          verb: "switch",
+          label: interactionLabel(row),
+          ...granted(row.reachable, away(row.localX, row.localY)),
+          run: {
+            kind: "place",
+            objectId: row.id,
+            action: interactionAction(row),
+            revision: row.revision,
+          },
+        },
+      ]);
+  }
+  for (const [id, rows] of seats) {
+    const own = rows.find((row) => row.seatedByYou),
+      box = boxOf(id) ?? boxAt(rows[0]!.localX, rows[0]!.localY);
+    if (own) {
+      found.set(id, { ...ownSeatObject("seated", at, id, own.name), box });
+      continue;
+    }
+    const offers = (["lie", "sit"] as const).flatMap((pose): TipOffer[] => {
+      const places = rows
+        .filter((row) => row.enabled && shipSeatPose(row) === pose)
+        .sort((a, b) => away(a.localX, a.localY) - away(b.localX, b.localY));
+      const free = places.filter((row) => !row.occupied),
+        row = free.find((r) => r.reachable) ?? free[0] ?? places[0];
+      return row
+        ? [
+            {
+              id: pose,
+              verb: pose,
+              label: interactionLabel(row),
+              ...granted(
+                row.reachable || !free.length,
+                away(row.localX, row.localY),
+              ),
+              ...(!free.length && {
+                distanceM: away(row.localX, row.localY),
+                refusal: "Taken",
+              }),
+              run: {
+                kind: "place",
+                objectId: row.id,
+                action: "sit",
+                revision: row.revision,
+              },
+            },
+          ]
+        : [];
+    });
+    add(id, rows[0]!.name, box, offers);
+  }
+  if (sits === "helm")
+    found.set(HELM_OBJECT, {
+      ...ownSeatObject("helm", at, HELM_OBJECT),
+      ...(boxOf(HELM_OBJECT) && { box: boxOf(HELM_OBJECT)! }),
+    });
+  else if (helm)
+    add(HELM_OBJECT, "Helm", boxOf(HELM_OBJECT) ?? boxAt(helm.x, helm.y), [
+      {
+        id: "helm",
+        verb: "helm",
+        label: "Take the helm",
+        distanceM: away(helm.x, helm.y),
+        reachM: REACH_M,
+        refusal: helm.taken ? "Taken" : undefined,
+        run: { kind: "helm" },
+      },
+    ]);
+
+  const { button, logic } = input;
+  const panel =
+    button?.shipId === input.shipId &&
+    logic?.panels.find(({ deviceId }) => deviceId === button!.deviceId);
+  if (button && panel)
+    add(`panel:${button.deviceId}`, "Wall button", panelBox(panel.surface), [
+      buttonOffer(button),
+    ]);
+
+  for (const row of input.containers) {
+    const key =
+        input.place && row.placedObjectId.startsWith(input.place)
+          ? row.placedObjectId.slice(input.place.length)
+          : undefined,
+      id =
+        (key && ship && crateObjects(ship).get(key)) ||
+        (input.cargo.some((c) => c.id === row.id)
+          ? `cargo:${row.id}`
+          : row.placedObjectId),
+      stowed = input.cargo.find((c) => c.id === row.id);
+    add(
+      id,
+      row.name,
+      boxOf(id) ?? (stowed ? cargoBox(stowed) : boxAt(at.x, at.y)),
+      [
+        {
+          id: "open-storage",
+          verb: "crate",
+          label: `Open ${row.name.toLowerCase()}`,
+          distanceM: 0,
+          reachM: REACH_M,
+          run: { kind: "container", id: row.id },
+        },
+      ],
+    );
+  }
+  for (const thing of [...input.machines, ...groundTips(input.ground, at)])
+    found.set(thing.id, thing);
+
+  return {
+    near: [...found.values()],
+    object(id) {
+      const base = found.get(id);
+      if (base?.own) return base;
+      if (id.startsWith("cargo:")) {
+        const stowed = input.cargo.find((c) => `cargo:${c.id}` === id),
+          details = input.details(id);
+        if (base || !stowed || !details) return base;
+        const box = cargoBox(stowed);
+        return {
+          id,
+          name: details.name,
+          box,
+          offers: cargoOffers(details, boxGapM(box, at.x, at.y)),
+        };
+      }
+      if (!id.startsWith(PREFAB_OBJECT_PREFIX)) return base;
+      const details = input.details(id),
+        box = boxOf(id) ?? base?.box;
+      if (!details || !box) return base;
+      const known = new Set(base?.offers.map((offer) => offer.id)),
+        offers = [
+          ...(base?.offers ?? []),
+          ...detailOffers(details).filter((offer) => !known.has(offer.id)),
+        ];
+      const door = PREFAB_OBJECT_PREFIX + "door:";
+      if (id.startsWith(door) && input.shipId)
+        for (const row of input.doorButtons?.(id.slice(door.length)) ?? []) {
+          const deviceId = row.id.slice("panel:".length),
+            front = logic?.panels.find((p) => p.deviceId === deviceId)?.front;
+          offers.push({
+            id: row.id,
+            verb: "button",
+            label: row.label,
+            ...granted(
+              row.enabled,
+              front ? away(...front) : Infinity,
+              LOGIC_PANEL_REACH_M,
+            ),
+            run: { kind: "button", shipId: input.shipId, deviceId },
+          });
+        }
+      return { id, name: details.name, box, offers };
+    },
+  };
+}
+
+function cargoBox(row: ShipTipsInput["cargo"][number]): TipBox {
+  const spec = cargoContainerSpec(row.sizeClass),
+    face = spec && cargoFootprintForRotation(spec, row.quarterTurns);
+  return [
+    row.x,
+    row.y,
+    row.baseZm,
+    row.x + (face?.width ?? 0.5),
+    row.y + (face?.height ?? 0.5),
+    row.baseZm + (spec?.heightM ?? 0.5),
+  ];
+}
+/** A tank that fills the suit, or a crate that is out of reach. */
+function cargoOffers(
+  { actions }: ObjectDetailsState,
+  distanceM: number,
+): TipOffer[] {
+  const refill = actions.find(({ id }) => id === REFILL_SUIT_PROPELLANT);
+  if (!refill)
+    return [
+      {
+        id: "open-storage",
+        verb: "crate",
+        label: "Open storage",
+        ...granted(false, distanceM),
+        run: { kind: "object", action: "open-storage" },
+      },
+    ];
+  // A label that says why not is the reason: "Suit propellant full".
+  const reason = /full$/.test(refill.label)
+    ? "The suit is full"
+    : /empty$/.test(refill.label)
+      ? "The tank is empty"
+      : undefined;
+  return [
+    {
+      id: refill.id,
+      verb: "crate",
+      label: "Refill suit propellant",
+      ...granted(refill.enabled || !!reason, distanceM),
+      refusal: reason,
+      run: { kind: "object", action: refill.id },
+    },
+  ];
+}
+
+const panelBox = ([x, y]: readonly [number, number]): TipBox =>
+  boxAt(x, y, 0.15, LOGIC_PANEL_HEIGHT_M - 0.2, LOGIC_PANEL_HEIGHT_M + 0.2);
+/** Only the button that can be pressed is known by name, so it is in reach. */
+const buttonOffer = (
+  { step, label, shipId, deviceId }: NonNullable<EvaAction>,
+  outside = false,
+): TipOffer => ({
+  id: "button",
+  verb: "button",
+  label: step ?? label,
+  distanceM: 0,
+  reachM: LOGIC_PANEL_REACH_M,
+  ...(outside && { outside }),
+  run: { kind: "button", shipId, deviceId },
+});
+
+/** Things on the floor, of a ship or a station. */
+export const groundTips = (
+  rows: ShipTipsInput["ground"],
+  at: { x: number; y: number },
+): TipObject[] =>
+  [...rows].map((row) => {
+    const name = inventoryDefinition(row.definitionId)?.name ?? "Item";
+    return {
+      id: `ground:${row.id}`,
+      name: row.quantity > 1 ? `${name} ×${row.quantity}` : name,
+      box: boxAt(row.localX, row.localY, 0.2, 0, 0.25),
+      offers: [
+        {
+          id: "pickup",
+          verb: "pick-up",
+          label: `Pick up ${name.toLowerCase()}`,
+          ...granted(
+            row.reachable,
+            Math.hypot(row.localX - at.x, row.localY - at.y),
+          ),
+          run: { kind: "object", action: "pickup" },
+        },
+      ],
+    };
+  });
+
+/** In space: a button on a hull, and the way into a station. `ship` is the one
+ * the picture is drawn from; the others are where they float now. */
+export function spaceTips(input: {
+  ship: ShipPose;
+  button?: NonNullable<EvaAction>;
+  /** The ship with the button, and its panels. */
+  hull?: { pose: ShipPose; logic: ShipLogicModel };
+  hatch?: {
+    id: string;
+    stationId: string;
+    name: string;
+    label: string;
+    refusal?: string;
+    /** In the world. */
+    x: number;
+    y: number;
+  };
+}): TipObject[] {
+  const { ship, button, hull, hatch } = input,
+    out: TipObject[] = [];
+  const panel =
+    button &&
+    hull?.logic.panels.find(({ deviceId }) => deviceId === button.deviceId);
+  if (button && panel)
+    out.push({
+      id: `panel:${button.deviceId}`,
+      name: "Hull button",
+      box: panelBox(worldToShip(ship, shipToWorld(hull!.pose, panel.surface))),
+      offers: [buttonOffer(button, true)],
+    });
+  if (hatch)
+    out.push({
+      id: `hatch:${hatch.id}`,
+      name: hatch.name,
+      box: boxAt(...worldToShip(ship, [hatch.x, hatch.y]), 0.6, 0, 2.2),
+      speaks: true,
+      offers: [
+        {
+          id: "airlock",
+          verb: "board",
+          label: hatch.label,
+          distanceM: 0,
+          reachM: 1,
+          refusal: hatch.refusal,
+          run: { kind: "airlock", stationId: hatch.stationId },
+        },
+      ],
+    });
+  return out;
+}

@@ -17,8 +17,8 @@ async function connect(host: string, database: string, wait: Wait) {
   await wait(() => ready, "developer connection");
   return c;
 }
-/** The slowest a refusal may be; a server that lost its module instance needs far longer. */
-const REFUSAL_MS = 100;
+const median = (took: number[]) =>
+  took.sort((a, b) => a - b)[took.length >> 1]!;
 const everyCall = (c: DbConnection, id: string, systemId: string) => ({
   search: () =>
     c.procedures.developerSearch({
@@ -56,27 +56,34 @@ export async function developerSmoke(
     const [ship] = sql(["ship_id", "system_id"], "ship_world_motion"),
       id = String(ship!.ship_id),
       systemId = String(ship!.system_id);
+    let slowest = 0;
     const refused = async (c: DbConnection, who: string) => {
       assert.deepEqual(await c.procedures.developerRights({}), [], who);
-      for (const [name, call] of Object.entries(everyCall(c, id, systemId))) {
-        if (name === "enter") {
-          await assert.rejects(Promise.resolve(call()), DENIED, who);
-          continue;
-        }
-        // A read never throws: that would cost the server its module instance.
-        const took: number[] = [];
+      const { enter, ...reads } = everyCall(c, id, systemId);
+      // A read never throws: that would cost the server its module instance, which takes hundreds
+      // of milliseconds. A refused reducer call beside each one says how busy the machine is.
+      for (const [name, read] of Object.entries(reads)) {
+        const took: number[] = [],
+          beside: number[] = [];
         for (let i = 0; i < 9; i++) {
-          const start = performance.now(),
-            text = await call();
+          let start = performance.now();
+          await assert.rejects(Promise.resolve(enter()), DENIED, who);
+          beside.push(performance.now() - start);
+          start = performance.now();
+          const text = await read();
           took.push(performance.now() - start);
           assert.throws(
-            () => readDeveloperAnswer(text as string),
+            () => readDeveloperAnswer(text),
             DENIED,
             `${who}: ${name}`,
           );
         }
-        const usual = took.sort((a, b) => a - b)[4]!;
-        assert(usual < REFUSAL_MS, `${name} refused in ${usual.toFixed(0)} ms`);
+        const [ms, usual] = [median(took), median(beside)];
+        assert(
+          ms < 100 + 10 * usual,
+          `${who}: ${name} refused in ${ms.toFixed(0)} ms, a reducer in ${usual.toFixed(0)} ms`,
+        );
+        slowest = Math.max(slowest, Math.round(ms));
       }
     };
     await refused(player, "ordinary account");
@@ -141,7 +148,13 @@ export async function developerSmoke(
     await refused(player, "ordinary account, while somebody else may");
     grant(true);
     await refused(admin, "account after the right was taken away");
-    return { refused: true, granted: true, revoked: true, cost };
+    return {
+      refused: true,
+      slowestRefusalMs: slowest,
+      granted: true,
+      revoked: true,
+      cost,
+    };
   } finally {
     admin.disconnect();
     player.disconnect();

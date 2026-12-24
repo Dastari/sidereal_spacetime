@@ -32,6 +32,7 @@ import { activeCharacterFor } from "./active-character";
 import { itemDefinitions } from "./item-definitions";
 import { characterLevel } from "./item-gear";
 import { createRoll, forgetRoll } from "./item-rolls";
+import { bodyPose, reachNow } from "./seat-reach";
 import { insertShipStock } from "./ship-cargo-operator";
 import {
   stationPeople,
@@ -66,14 +67,17 @@ export function rackInReach(
   const crate = armouryOf(place.station).get(
     rackIdOf(place.stationId, containerId) ?? "",
   );
+  if (!crate) return false;
+  const { characterId } = place.visit,
+    side = fixtureSide(crate, place.x, place.y);
+  if (bodyPose(ctx, characterId) === "standing")
+    return stationReach(ctx, place, side, FIXTURE_REACH_M);
+  // From a seat an arm goes over a table, but not through the wall of the room.
   return (
-    !!crate &&
-    stationReach(
-      ctx,
-      place,
-      fixtureSide(crate, place.x, place.y),
-      FIXTURE_REACH_M,
-    )
+    side.deck === place.deck &&
+    crate.room === place.room &&
+    Math.hypot(side.x - place.x, side.y - place.y) <=
+      (reachNow(ctx, characterId, "rack", FIXTURE_REACH_M) ?? -1)
   );
 }
 
