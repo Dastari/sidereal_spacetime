@@ -1,7 +1,10 @@
 /** The list of the gun kit: files, muzzles, pivots and lamp states, without anything that draws. */
 import list from "./gun-kit.json";
 
-export type GunKitNode = "frame" | "yaw" | "pitch" | "barrel" | "spin";
+/** The nodes of the mount standard. */
+export type GunNode = "frame" | "yaw" | "pitch" | "barrel" | "spin";
+/** With what a torpedo launcher has instead: its load and the doors of its mouths. */
+export type GunKitNode = GunNode | "load" | "doorU" | "doorD";
 type Point = readonly [number, number, number];
 export interface GunKitPiece {
   /** Near and far version. */
@@ -11,6 +14,10 @@ export interface GunKitPiece {
   sockets: Readonly<Record<string, Point>>;
   /** Where the barrels tilt. */
   pivot?: Point;
+  /** It stands on the side of a hull and brings its own mount, `frame`. */
+  side?: true;
+  /** Where a side gun turns: its origin is the middle of the mount on the hull. */
+  axis?: Point;
 }
 const pieces = new Map(
   Object.entries(list.pieces as unknown as Record<string, GunKitPiece>),
@@ -21,10 +28,11 @@ export const gunKitUrl = (file: string) =>
   `/assets/gun-kit/${list.revision}/${file}`;
 
 const SIZES = ["sm", "md", "lg", "xl"];
-/** A ring carries a gun one size smaller. */
+/** A ring carries a gun one size smaller. Side guns stand on no ring. */
 export function turretFor(component: string): string | undefined {
   const size = SIZES.indexOf(component.split(".").at(-1)!),
     mount = `mount.turret.${SIZES[size + 1]}`;
+  if (pieces.get(component)?.side) return undefined;
   return size >= 0 && pieces.has(mount) ? mount : undefined;
 }
 /** Muzzles in the gun's own frame, in the order of the barrels. */
