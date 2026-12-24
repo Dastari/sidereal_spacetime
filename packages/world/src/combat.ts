@@ -1,6 +1,7 @@
 import { isTestCopy, noteReload } from "./armoury";
 import { stationDeckOf } from "./station-visit";
 import { outOfNotice } from "@sidereal/sim/first-shot";
+import { CAMERA_HEALTH } from "@sidereal/sim/station-cameras";
 import {
   arenaAround,
   countShot,
@@ -424,8 +425,22 @@ function resolveRays(
       quiet = melee || firesQuietly(ctx, actor.id, weaponDefinitionId);
     if (hit.kind === "character" && result?.damage)
       attackedPerson(ctx, actor.id, hit.targetId, quiet);
-    if (!evaBody && !melee && (hit.kind === "wall" || hit.kind === "none"))
-      shotAtCamera(ctx, actor, a, hit.distanceM, definition.damage, quiet);
+    if (hit.kind === "camera") {
+      const left = shotAtCamera(
+        ctx,
+        actor.id,
+        hit.targetId,
+        definition.damage,
+        quiet,
+      );
+      if (left)
+        applied = merge(applied, {
+          damage: definition.damage,
+          targetState: left.broken ? "destroyed" : "damaged",
+          targetHp: left.health,
+          targetMaxHp: CAMERA_HEALTH,
+        });
+    }
     if (hit.kind === "drone")
       applied = merge(applied, {
         ...NO_DAMAGE,

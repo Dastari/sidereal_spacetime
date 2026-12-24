@@ -223,6 +223,7 @@ import {
   type TipOffer,
 } from "./object-tip";
 import { groundTips, shipTips, spaceTips } from "./ship-tips";
+import { stationThingText } from "@sidereal/content/station-things";
 import { stationTips } from "./station-tips";
 import type { BodyPose } from "@sidereal/sim/object-actions";
 import { shipSeatPose } from "@sidereal/sim/prefab-seats";
@@ -322,6 +323,7 @@ import {
 } from "@sidereal/canvas-ui";
 /** Shooter feedback labels for structure hits (components use their catalogue name). */
 const IMPACT_LABELS: Record<string, string> = {
+  camera: "Security camera",
   character: "Crewmate",
   wall: "Wall",
   glass: "Glass",
@@ -1816,6 +1818,9 @@ export default function App({
           lifts: c.db.visibleStationLifts.iter(),
           sections: c.db.visibleStationSections.iter(),
           lines: factoryLines ?? [],
+          brokenCameras: new Set(
+            [...c.db.visibleBrokenCameras.iter()].map((row) => row.cameraId),
+          ),
         })
       : undefined;
   const storageSelection = storageOf(selectedObject);
@@ -3501,7 +3506,21 @@ export default function App({
   };
   /** What the tooltip shows, beside its object as the picture has it now. */
   const objectTip = () => {
-    const tip = readTip();
+    const tip = readTip(),
+      // A camera on the wall offers nothing: only its name, while the pointer
+      // is on it.
+      eye =
+        (!tip || tip.by === "near") && pointerAsks()
+          ? view.current?.cameraPointed()
+          : undefined;
+    if (eye)
+      return {
+        name: stationThingText("camera", "security")!.name,
+        rows: [],
+        brief: false,
+        named: true,
+        anchor: view.current?.objectOnScreen(eye).object,
+      };
     if (!tip) return undefined;
     const { object, rows, by } = tip,
       { uiState, evaPhase } = live.current,

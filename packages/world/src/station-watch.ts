@@ -40,6 +40,7 @@ import {
   knowsWhere,
   MEMORY,
   noticeLevel,
+  noticeStage,
   type Watcher,
 } from "@sidereal/sim/watch-sight";
 import { isDead } from "./combat-damage";
@@ -58,6 +59,7 @@ import {
   deckBeam,
   droneWatcher,
   eyeLine,
+  followWithCameras,
   groupLooks,
   hitCamera,
   isDark,
@@ -265,21 +267,20 @@ function noticedHarm(
     ? stationPlaceOf(ctx, attackerId)
     : undefined;
 }
-/** A shot that ended in a wall: perhaps it broke a camera. */
+/** A shot met a camera. Returns what is left of it. */
 export function shotAtCamera(
   ctx: Context,
-  actor: { id: string; localX: number; localY: number },
-  angle: number,
-  distanceM: number,
+  characterId: string,
+  cameraId: string,
   damage: number,
   quiet: boolean,
 ) {
-  if (!ctx.db.watchPerson || !ctx.db.stationCameraFault) return false;
+  if (!ctx.db.watchPerson) return undefined;
   // Asked first: the camera itself may have seen it.
-  const seen = () => noticedHarm(ctx, actor.id, undefined, quiet);
-  const hit = hitCamera(ctx, actor, angle, distanceM, damage, seen);
-  if (hit?.seen) charge(ctx, actor.id, hit.stationId, "drone");
-  return !!hit;
+  const seen = () => noticedHarm(ctx, characterId, undefined, quiet);
+  const hit = hitCamera(ctx, characterId, cameraId, damage, seen);
+  if (hit?.seen) charge(ctx, characterId, hit.stationId, "drone");
+  return hit;
 }
 function charge(
   ctx: Context,
@@ -420,7 +421,8 @@ function securityLooks(
   const group = securityOf(stationId);
   if (
     !people.length &&
-    ![...ctx.db.stationNotice.by_group.filter(group.id)].length
+    ![...ctx.db.stationNotice.by_group.filter(group.id)].length &&
+    ![...(ctx.db.stationCameraWatch?.by_station.filter(stationId) ?? [])].length
   )
     return;
   const decks = new Map(
@@ -454,6 +456,31 @@ function securityLooks(
       const body = ctx.db.character.id.find(id);
       return !body?.connected || isDead(ctx, id);
     },
+  );
+  const stages = new Map(
+    [...ctx.db.stationNotice.by_group.filter(group.id)].map((n) => [
+      n.characterId,
+      noticeStage(n, group.memory, now),
+    ]),
+  );
+  followWithCameras(
+    ctx,
+    stationId,
+    station,
+    people.map(({ body, deck, reason, seen }) => {
+      const stage = stages.get(body.id);
+      return {
+        characterId: body.id,
+        deck,
+        body: seen,
+        // Whoever only sneaks can still slip away until security is sure.
+        caught:
+          stage === "alerted" ||
+          (stage === "suspicious" && reason !== "sneaking"),
+      };
+    }),
+    (deck) => decks.get(deck),
+    now,
   );
 }
 function stepFloor(

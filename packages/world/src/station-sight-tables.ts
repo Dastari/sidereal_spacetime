@@ -63,6 +63,34 @@ export const stationCameraFault = table(
     brokenUntilMs: t.f64(),
   },
 );
+/**
+ * A camera that looks after somebody instead of swinging (#949). Written when
+ * that begins and ends, not while it turns: both sides reckon the angle
+ * (`@sidereal/sim/station-cameras`). Private: whom it follows is told only to
+ * those who see that person, through `visible_watching_cameras`.
+ */
+export const stationCameraWatch = table(
+  {
+    name: "station_camera_watch",
+    public: false,
+    indexes: [
+      { accessor: "by_station", algorithm: "btree", columns: ["stationId"] },
+    ],
+  },
+  {
+    /** `<stationId>/<cameraId>` */
+    id: t.string().primaryKey(),
+    stationId: t.string(),
+    cameraId: t.string(),
+    deck: t.i32(),
+    characterId: t.string(),
+    /** Angles from its wall, radians. */
+    fromYaw: t.f64(),
+    goalYaw: t.f64(),
+    atMs: t.f64(),
+    seen: t.bool(),
+  },
+);
 export const stationNoticeProjection = t.row("OwnStationNotice", {
   id: t.string().primaryKey(),
   /** arena | security */
@@ -76,6 +104,15 @@ export const stationNoticeProjection = t.row("OwnStationNotice", {
   watcherId: t.string(),
   watcherKind: t.string(),
   reason: t.string(),
+});
+export const watchingCameraProjection = t.row("WatchingStationCamera", {
+  cameraId: t.string().primaryKey(),
+  /** Whom it follows, or "" when the reader does not see them. */
+  characterId: t.string(),
+  fromYaw: t.f64(),
+  goalYaw: t.f64(),
+  atMs: t.f64(),
+  seen: t.bool(),
 });
 export const brokenCameraProjection = t.row("BrokenStationCamera", {
   cameraId: t.string().primaryKey(),

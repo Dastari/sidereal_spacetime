@@ -4976,6 +4976,19 @@ export const StationCameraFault = __t.object("StationCameraFault", {
 });
 export type StationCameraFault = __Infer<typeof StationCameraFault>;
 
+export const StationCameraWatch = __t.object("StationCameraWatch", {
+  id: __t.string(),
+  stationId: __t.string(),
+  cameraId: __t.string(),
+  deck: __t.i32(),
+  characterId: __t.string(),
+  fromYaw: __t.f64(),
+  goalYaw: __t.f64(),
+  atMs: __t.f64(),
+  seen: __t.bool(),
+});
+export type StationCameraWatch = __Infer<typeof StationCameraWatch>;
+
 export const StationCargoRelease = __t.object("StationCargoRelease", {
   containerId: __t.string(),
   stationId: __t.string(),
@@ -6256,6 +6269,9 @@ export type VisibleTractorBeamLinks = __Infer<typeof VisibleTractorBeamLinks>;
 export const VisibleTransitGates = __t.object("VisibleTransitGates", {});
 export type VisibleTransitGates = __Infer<typeof VisibleTransitGates>;
 
+export const VisibleWatchingCameras = __t.object("VisibleWatchingCameras", {});
+export type VisibleWatchingCameras = __Infer<typeof VisibleWatchingCameras>;
+
 export const WatchPerson = __t.object("WatchPerson", {
   characterId: __t.string(),
   owner: __t.identity(),
@@ -6268,6 +6284,16 @@ export const WatchPerson = __t.object("WatchPerson", {
   hurtMs: __t.f64(),
 });
 export type WatchPerson = __Infer<typeof WatchPerson>;
+
+export const WatchingStationCamera = __t.object("WatchingStationCamera", {
+  cameraId: __t.string(),
+  characterId: __t.string(),
+  fromYaw: __t.f64(),
+  goalYaw: __t.f64(),
+  atMs: __t.f64(),
+  seen: __t.bool(),
+});
+export type WatchingStationCamera = __Infer<typeof WatchingStationCamera>;
 
 export const WayfarerLiquidReceipt = __t.object("WayfarerLiquidReceipt", {
   id: __t.string(),

@@ -23,6 +23,7 @@ import {
 } from "../station-armoury/goods";
 import {
   attachStationCameras,
+  type CameraFault,
   type StationWatchState,
 } from "../station-cameras";
 import type { DronePose } from "../station-drones/motion";
@@ -64,6 +65,7 @@ interface StationSceneState {
   stationAudio?: (moment: StationMoment) => void;
   localX?: number;
   localY?: number;
+  selfCharacterId?: string;
   crewmates?: readonly { id: string; localX: number; localY: number }[];
   /** Station staff: no words at all, or not while a window is open. */
   stationTalk?: { quiet?: boolean; busy?: boolean };
@@ -91,6 +93,8 @@ export function createStationVessel(
   options: Parameters<typeof createStationView>[3] & {
     /** The station kit, in place of plain boxes. */
     kit?: StationKit;
+    /** A camera breaks, or its wires spark. */
+    onCameraFault?: (fault: CameraFault) => void;
     /** The computer's clock, for review pages that step time themselves. */
     localMs?: () => number;
   } = {},
@@ -132,7 +136,17 @@ export function createStationVessel(
   const lights = createStationPowerLights(view.station.plan, view.materials);
   const shops = attachStationShops(scene, view);
   const armoury = attachStationArmoury(scene, view);
-  const cameras = attachStationCameras(scene, parent, view);
+  let faults: CameraFault[] = [];
+  const cameras = attachStationCameras(
+    scene,
+    parent,
+    view,
+    undefined,
+    (fault) => {
+      faults.push(fault);
+      options.onCameraFault?.(fault);
+    },
+  );
   let signs: AttachedStationSigns | undefined,
     guide: StationGuide | undefined,
     signsLeft = !globalThis.document?.fonts,
@@ -172,6 +186,8 @@ export function createStationVessel(
   };
   return {
     station: view,
+    /** Its security cameras, for the cursor, the laser and a look at one. */
+    cameras,
     /** Who stands behind the counters, for a look at them. */
     staff: shops.staff,
     staffBody: shops.person,
@@ -198,7 +214,8 @@ export function createStationVessel(
         { x: state.localX ?? at.x, y: state.localY ?? at.y },
         dt,
       );
-      state.stationAudio?.(ways.moment(at));
+      state.stationAudio?.({ ...ways.moment(at), faults });
+      faults = [];
     },
     /** What the prediction must not mistake for a relocation: the deck changes
      * in the middle of a stair. */
@@ -402,6 +419,13 @@ export function createStationVessel(
                   people(state, displayed, deck!),
                 ),
               },
+        person(id) {
+          if (id === state.selfCharacterId)
+            return { x: displayed.localX, y: displayed.localY };
+          const mate = state.crewmates?.find((c) => c.id === id);
+          return mate && { x: mate.localX, y: mate.localY };
+        },
+        reducedMotion: state.reducedMotion,
         nowMs: live ? ways.nowMs() : (options.localMs ?? Date.now)(),
         dt,
         far,

@@ -80,6 +80,12 @@ const DRONE_BEDS: Record<
   brute: { kind: "drone-heavy", rate: 1, level: 1 },
 };
 const DRONE_CUES: SoundCue[] = ["drone-wake", "drone-alert", "drone-down"];
+/** A camera that is shot to pieces, and its wires that touch now and then. */
+const CAMERA_FAULTS = {
+  break: { cue: "drone-down", level: 0.75, rate: 1.35 },
+  spark: { cue: "fault", level: 0.22, rate: 1.25 },
+} satisfies Record<string, { cue: SoundCue; level: number; rate: number }>;
+const CAMERA_CUES = Object.values(CAMERA_FAULTS).map(({ cue }) => cue);
 
 export const falloff = (metres: number) => 1 / (1 + metres / 8);
 const since = (now: bigint, then: bigint) => Number(now - then) / 1e6;
@@ -383,6 +389,16 @@ export function createStationSounds(
       }
       moveDoors(m, all);
       moveLifts(m, all);
+      for (const { kind, x, y } of m.faults ?? []) {
+        const { level, pan, muffle } = arrives(
+            paths!.from(x, y, m.deck, {
+              room: m.station.roomAt(m.deck, x, y)?.id,
+            }),
+          ),
+          fault = CAMERA_FAULTS[kind];
+        if (level)
+          play(fault.cue, level * fault.level, pan, 0, fault.rate, { muffle });
+      }
       if (cabins.length !== running) return true;
       if (time > movesUntil || time < easedAt + EASE_S) return false;
       easedAt = time;
@@ -398,7 +414,9 @@ export function createStationSounds(
       return {
         loops,
         soon:
-          s.arenaBoard || s.drones?.length ? [...ways, ...DRONE_CUES] : ways,
+          s.arenaBoard || s.drones?.length
+            ? [...ways, ...DRONE_CUES, ...CAMERA_CUES]
+            : [...ways, ...CAMERA_CUES],
       };
     },
   };
