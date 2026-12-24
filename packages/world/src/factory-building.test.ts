@@ -968,3 +968,301 @@ test("a player can place a polymer plant, parts fabricator, smelter and refinery
     "crafted",
   );
 });
+
+test("every one of the six ship materials can be made from raw goods to the end on placed machines with carried items", () => {
+  strip(owner);
+  const stockCrate = (
+    at: [number, number],
+    iron: number,
+    copper: number,
+    tag: string,
+  ) => {
+    const crate = deckCrate(at);
+    world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+      for (const [id, n] of [
+        ["iron-ingot", iron],
+        ["copper-cathode", copper],
+      ] as const) {
+        const def = inventoryDefinition(id)!;
+        for (let left = n, slot = 0; left > 0; slot++) {
+          const q = Math.min(left, def.maxStack ?? 10);
+          left -= q;
+          const itemId = `${tag}-${id}-${slot}`;
+          ctx.db.inventoryItem.insert({
+            id: itemId,
+            characterId: "",
+            definitionId: id,
+            containerId: crate,
+            equipmentSlot: "",
+            x: slot % 10,
+            y: Math.floor(slot / 10) + (id === "copper-cathode" ? 2 : 0),
+            rotated: false,
+            quantity: q,
+          });
+          ctx.db.inventoryItemMembership.insert({
+            itemId,
+            revision: 1n,
+            containerId: crate,
+            rootContainerId: crate,
+            rootCharacterId: "",
+          });
+        }
+      }
+    });
+  };
+
+  // A ship may hold 4 machines at once.
+  // cargo-s gets Smelter, Refinery, and Parts fabricator (3 machines);
+  // cargo-p starts with Press (4th machine) for Phase A, then swaps to Polymer plant for Phase B.
+  stockCrate([9, 1], 75, 20, "all6-s");
+  const smelterAt = snapFixture("smelter", 1, [1.5, 4.5]);
+  const refineryAt = snapFixture("refinery", 1, [1.5, 10.5]);
+  const fabAt = snapFixture("fabricator", 1, [1.5, 1]);
+  build([
+    { do: "smelter", x: smelterAt[0], y: smelterAt[1], turns: 1 },
+    { do: "refinery", x: refineryAt[0], y: refineryAt[1], turns: 1 },
+    { do: "fabricator", x: fabAt[0], y: fabAt[1], turns: 1 },
+  ]);
+
+  const portRoom = buildRooms(
+    prefabById("fed.l.bastion")!,
+    prefabComponentCatalogFor("ship-components-v1@4"),
+  ).find(({ id }) => id === "cargo-p")!;
+  const toPortDoor = () =>
+    put(
+      owner,
+      (portRoom.doors[0]!.x0 + portRoom.doors[0]!.x1) / 2,
+      (portRoom.doors[0]!.y0 + portRoom.doors[0]!.y1) / 2,
+    );
+  toPortDoor();
+  stockCrate([-9, 1], 40, 10, "all6-p");
+  const pressAt = snapFixture("press", 1, [1.5, 4.5]);
+  as(owner, "buildFactoryLine", {
+    ...operation(owner),
+    roomId: "cargo-p",
+    seenJson: "",
+    editsJson: JSON.stringify([
+      { do: "press", x: pressAt[0], y: pressAt[1], turns: 1 },
+    ]),
+  });
+
+  const sLine = `${shipId}/built:cargo-s`;
+  const pLine = `${shipId}/built:cargo-p`;
+  const machineAt = (
+    lineId: string,
+    facility: string,
+    spot: readonly [number, number],
+  ) => {
+    const row = db().factoryLine.id.find(lineId)!;
+    const id = Object.entries(
+      JSON.parse(db().factoryRun.lineId.find(lineId)!.stateJson).plants,
+    ).find(([, p]: any) => p.facility === facility)![0];
+    return { lineId, id, x: row.x + 3.4, y: row.y + spot[1] };
+  };
+  const smelter = machineAt(sLine, "smelter", smelterAt);
+  const refinery = machineAt(sLine, "chemical_refinery", refineryAt);
+  const fabricator = machineAt(sLine, "fabricator_sm", fabAt);
+  const press = machineAt(pLine, "advanced_alloy_forge", pressAt);
+
+  const held = (definitionId: string) =>
+    [...db().inventoryItem.by_character.filter(owner.id)]
+      .filter((i) => i.definitionId === definitionId)
+      .reduce((n, i) => n + (i.quantity ?? 1), 0);
+  const expectCrafted = (definitionId: string, minUnits: number) => {
+    expect(held(definitionId), definitionId).toBeGreaterThanOrEqual(minUnits);
+    const items = [...db().inventoryItem.by_character.filter(owner.id)].filter(
+      (i) => i.definitionId === definitionId,
+    );
+    expect(items.length).toBeGreaterThan(0);
+    for (const item of items) {
+      expect(db().inventoryItemPin.itemId.find(item.id)?.source).toBe(
+        "crafted",
+      );
+    }
+  };
+  const step = (
+    machine: { lineId: string; id: string; x: number; y: number },
+    productId: string,
+    batches: number,
+    inputs: readonly [string, number][],
+    waitSeconds: number,
+  ) => {
+    put(owner, machine.x, machine.y);
+    as(owner, "orderFactoryMachine", {
+      lineId: machine.lineId,
+      machineId: machine.id,
+      productId,
+      batches,
+    });
+    for (const [inputId, units] of inputs) {
+      as(owner, "loadFactoryMachine", {
+        lineId: machine.lineId,
+        machineId: machine.id,
+        productId: inputId,
+        units,
+        ...operation(owner),
+      });
+      pass(1_000_000n);
+    }
+    pass(BigInt(waitSeconds) * 1_000_000n);
+    as(owner, "unloadFactoryMachine", {
+      lineId: machine.lineId,
+      machineId: machine.id,
+      slot: "out",
+      ...operation(owner),
+    });
+  };
+
+  // 1) Alloy sheet: raw iron-ore -> iron-ingot (smelter) -> alloy-sheet (press).
+  strip(owner);
+  give(owner, { "iron-ore": 20 });
+  step(smelter, "iron-ingot", 2, [["iron-ore", 20]], 20);
+  expect(held("iron-ingot")).toBe(16);
+  step(press, "alloy-sheet", 1, [["iron-ingot", 10]], 10);
+  expectCrafted("alloy-sheet", 10);
+
+  // 2) Metal frame: raw iron-ore + nickel-ore -> iron-ingot + nickel-ingot (smelter) -> metal-frame (press).
+  strip(owner);
+  give(owner, { "iron-ore": 10, "nickel-ore": 10 });
+  step(smelter, "iron-ingot", 1, [["iron-ore", 10]], 12);
+  step(smelter, "nickel-ingot", 1, [["nickel-ore", 10]], 16);
+  expect(held("iron-ingot")).toBe(8);
+  expect(held("nickel-ingot")).toBe(7);
+  step(
+    press,
+    "metal-frame",
+    1,
+    [
+      ["iron-ingot", 8],
+      ["nickel-ingot", 2],
+    ],
+    12,
+  );
+  expectCrafted("metal-frame", 10);
+
+  // 6) Glass panes: raw silica -> glass (smelter).
+  strip(owner);
+  give(owner, { silica: 10 });
+  step(smelter, "glass", 1, [["silica", 10]], 13);
+  expectCrafted("glass", 9);
+
+  // Phase B: swap Press in cargo-p for Polymer plant (full refund pays for it)
+  // to make Pressure seal, Wiring, and Hull paint from raw goods.
+  strip(owner);
+  toPortDoor();
+  const polymerAt = snapFixture("polymer", 1, [1.5, 4.5]);
+  as(owner, "buildFactoryLine", {
+    ...operation(owner),
+    roomId: "cargo-p",
+    seenJson: db().factoryLine.id.find(pLine)!.layoutJson,
+    editsJson: JSON.stringify([
+      { do: "take", x: Math.floor(pressAt[0]), y: Math.floor(pressAt[1]) },
+      { do: "polymer", x: polymerAt[0], y: polymerAt[1], turns: 1 },
+    ]),
+  });
+  const polymer = machineAt(pLine, "polymer_plant", polymerAt);
+
+  /** Produce polymer resin from raw carbonaceous rock through refinery -> polymer plant. */
+  const makePolymerResinFromRock = () => {
+    give(owner, { "carbonaceous-rock": 10 });
+    step(refinery, "plastics-feedstock", 1, [["carbonaceous-rock", 10]], 16);
+    give(owner, { "carbonaceous-rock": 10 });
+    step(refinery, "plastics-feedstock", 1, [["carbonaceous-rock", 10]], 16);
+    expect(held("plastics-feedstock")).toBe(16);
+    step(polymer, "polymer-resin", 1, [["plastics-feedstock", 10]], 14);
+    expect(held("polymer-resin")).toBe(9);
+  };
+
+  // 3) Pressure seal: raw carbonaceous-rock -> plastics-feedstock + carbon-powder -> polymer-resin -> reinforced-polymer -> pressure-seal.
+  strip(owner);
+  makePolymerResinFromRock();
+  // Load 5 polymer-resin into the polymer plant first so 10 kg of carbonaceous-rock fits in the 24 kg pack.
+  put(owner, polymer.x, polymer.y);
+  as(owner, "orderFactoryMachine", {
+    lineId: polymer.lineId,
+    machineId: polymer.id,
+    productId: "reinforced-polymer",
+    batches: 1,
+  });
+  as(owner, "loadFactoryMachine", {
+    lineId: polymer.lineId,
+    machineId: polymer.id,
+    productId: "polymer-resin",
+    units: 5,
+    ...operation(owner),
+  });
+  give(owner, { "carbonaceous-rock": 10 });
+  step(smelter, "carbon-powder", 1, [["carbonaceous-rock", 10]], 12);
+  expect(held("carbon-powder")).toBe(9);
+  put(owner, polymer.x, polymer.y);
+  as(owner, "loadFactoryMachine", {
+    lineId: polymer.lineId,
+    machineId: polymer.id,
+    productId: "carbon-powder",
+    units: 5,
+    ...operation(owner),
+  });
+  pass(14_000_000n);
+  as(owner, "unloadFactoryMachine", {
+    lineId: polymer.lineId,
+    machineId: polymer.id,
+    slot: "out",
+    ...operation(owner),
+  });
+  expect(held("reinforced-polymer")).toBe(9);
+  step(fabricator, "pressure-seal", 1, [["reinforced-polymer", 1]], 10);
+  expectCrafted("pressure-seal", 1);
+
+  // 4) Wiring: raw copper-ore + carbonaceous-rock -> copper-cathode + polymer-resin -> wire.
+  strip(owner);
+  makePolymerResinFromRock();
+  put(owner, fabricator.x, fabricator.y);
+  as(owner, "orderFactoryMachine", {
+    lineId: fabricator.lineId,
+    machineId: fabricator.id,
+    productId: "wire",
+    batches: 1,
+  });
+  as(owner, "loadFactoryMachine", {
+    lineId: fabricator.lineId,
+    machineId: fabricator.id,
+    productId: "polymer-resin",
+    units: 1,
+    ...operation(owner),
+  });
+  give(owner, { "copper-ore": 10 });
+  step(smelter, "copper-cathode", 1, [["copper-ore", 10]], 14);
+  expect(held("copper-cathode")).toBe(8);
+  put(owner, fabricator.x, fabricator.y);
+  as(owner, "loadFactoryMachine", {
+    lineId: fabricator.lineId,
+    machineId: fabricator.id,
+    productId: "copper-cathode",
+    units: 1,
+    ...operation(owner),
+  });
+  pass(10_000_000n);
+  as(owner, "unloadFactoryMachine", {
+    lineId: fabricator.lineId,
+    machineId: fabricator.id,
+    slot: "out",
+    ...operation(owner),
+  });
+  expectCrafted("wire", 2);
+
+  // 5) Hull paint: raw carbonaceous-rock + iron-ore -> polymer-resin + iron-ore -> hull-paint.
+  strip(owner);
+  makePolymerResinFromRock();
+  give(owner, { "iron-ore": 5 });
+  step(
+    refinery,
+    "hull-paint",
+    1,
+    [
+      ["polymer-resin", 5],
+      ["iron-ore", 5],
+    ],
+    16,
+  );
+  expectCrafted("hull-paint", 9);
+});

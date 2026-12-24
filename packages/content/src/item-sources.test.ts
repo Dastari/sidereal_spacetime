@@ -43,3 +43,34 @@ it("answers in the words of the chain", () => {
   expect(reactor[0]!.kind).toBe("made");
   expect(itemSources({ id: "part.reactor.sm" })).toEqual(reactor);
 });
+it("records raw goods as mined without inventing shops and never sells crystals", () => {
+  expect(itemSources({ id: "silica" })).toEqual([
+    { kind: "mined", from: "rocky asteroid" },
+  ]);
+  expect(itemSources({ id: "carbonaceous-rock" })).toEqual([
+    { kind: "mined", from: "carbonaceous asteroid" },
+  ]);
+  expect(itemSources({ id: "water-ice" })).toEqual([
+    { kind: "mined", from: "comet core" },
+  ]);
+  expect(itemSources({ id: "phase-quartz" })).toEqual([
+    { kind: "mined", from: "comet core" },
+  ]);
+  for (const id of [
+    "plastics-feedstock",
+    "carbon-powder",
+    "reinforced-polymer",
+    "phase-quartz-lattice",
+    "pressure-vessel",
+  ]) {
+    const sources = itemSources({ id });
+    expect(
+      sources.some((s) => s.kind === "made"),
+      id,
+    ).toBe(true);
+    expect(
+      sources.some((s) => s.kind === "shop"),
+      id,
+    ).toBe(false);
+  }
+});
