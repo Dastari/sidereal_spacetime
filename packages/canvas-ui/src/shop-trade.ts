@@ -1,6 +1,6 @@
 /** What a shop says about its stock (#998): the next ship, what is short, what it can pay. */
 import { drawButton, labelSize } from "./kit/display/button";
-import { clampLines, drawText, textWidth } from "./kit/display/text";
+import { clampLines, drawText, nameText, textWidth } from "./kit/display/text";
 import type { Rect } from "./layout";
 import type { ShopGood, ShopView } from "./shop-parts";
 import { type CanvasUI, palette } from "./toolkit";
@@ -44,7 +44,7 @@ export function tradeLines(trade: ShopTrade, mode: "buy" | "sell"): string[] {
         : ", with nothing for this shop";
   return [
     ...(ship ? [`${ship.name} ${ship.when}${cargo}`] : []),
-    ...(short.length ? [`Sold out: ${some(short)}`] : []),
+    ...(short.length ? [`Sold out: ${some(short.map(nameText))}`] : []),
   ];
 }
 

@@ -57,7 +57,7 @@ it("says what is short and when the next ship comes, and a tester may call it", 
     return drawn.join(" | ");
   };
   expect(said()).toMatch(
-    /Supply ship in 2 h 10 min, with 9 of the goods here.*Sold out: Escarp/,
+    /Supply ship in 2 h 10 min, with 9 of the goods here.*Sold out: ESCARP/,
   );
   f.click("shop-call-ship");
   expect(callShip).toHaveBeenCalledTimes(1);
@@ -67,6 +67,23 @@ it("says what is short and when the next ship comes, and a tester may call it", 
   f.click("Buy");
   f.paint();
   expect(() => f.click("shop-call-ship")).toThrow();
+});
+
+it("offers the better one with its own price when the common one is sold out", () => {
+  const f = open("weapons");
+  f.state.goods = f
+    .view()
+    .goods.map((g) =>
+      g.definition.id === "rifle"
+        ? { ...g, left: g.quality === "common" ? 0 : 1 }
+        : g,
+    );
+  f.paint();
+  f.click("Rifles");
+  expect(f.find("shop-good-rifle").label).toMatch(/1,080 cr/);
+  f.click("shop-good-rifle");
+  f.click("shop-buy");
+  expect(f.actions.buy).toHaveBeenCalledWith("rifle", 1, 1080, "uncommon");
 });
 
 describe("quartermaster", () => {

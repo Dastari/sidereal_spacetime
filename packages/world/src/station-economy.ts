@@ -25,6 +25,7 @@ import {
 } from "@sidereal/content/station-shops";
 import {
   type Cargo,
+  goodsKey,
   loadDelivery,
   loadedAt,
   nextVisit,
@@ -136,6 +137,7 @@ function record(
     purse: after,
     purseMicros: purse.sinceMicros,
     movements,
+    goodsKey: old?.goodsKey ?? "",
   };
   if (old) ctx.db.stationEconomy.stationId.update(row);
   else ctx.db.stationEconomy.insert(row);
@@ -226,6 +228,12 @@ export function setUpShelves(ctx: Context, stationId: string, planId: string) {
       { kind: first ? "opening" : "new-goods", ref: planId },
       lines,
     );
+  const row = ctx.db.stationEconomy.stationId.find(stationId);
+  if (row)
+    ctx.db.stationEconomy.stationId.update({
+      ...row,
+      goodsKey: goodsKey(planId),
+    });
 }
 
 type Delivery = NonNullable<
@@ -301,15 +309,17 @@ function* tradingStations(ctx: Context) {
   const planId = ctx.env?.[SHOP_TEST_PLAN_ENV_KEY];
   if (planId && trades(planId)) yield { stationId: `test:${planId}`, planId };
 }
-/** Whether this copy of the program has looked at the shelves yet: a new release may have new goods. */
+/** A new copy of the program looks at once, not at the next minute: it may have new goods. */
 let looked = false;
 /** The shops' own time. With nobody online it goes on just the same. */
 export function stepStationEconomy(ctx: Context, previous: bigint | undefined) {
   const now = micros(ctx);
   if (looked && !periodStarts(previous, now, MINUTE)) return;
-  const started = !looked;
   for (const { stationId, planId } of tradingStations(ctx)) {
-    if (started || !ctx.db.stationEconomy.stationId.find(stationId))
+    if (
+      ctx.db.stationEconomy.stationId.find(stationId)?.goodsKey !==
+      goodsKey(planId)
+    )
       setUpShelves(ctx, stationId, planId);
     for (const route of ROUTES) visit(ctx, stationId, planId, route);
   }
@@ -344,12 +354,24 @@ function visit(
 }
 
 /** For a test: the next ship of a route comes within two minutes. */
-export function callDelivery(ctx: Context, stationId: string, route: string) {
+export function callDelivery(
+  ctx: Context,
+  stationId: string,
+  route: string,
+  actorId: string,
+) {
   const row = ctx.db.stationDelivery.id.find(
     deliveryId(stationId, route as DeliveryRoute),
   );
   if (!row) throw new SenderError("No such ship");
   const soon = micros(ctx) + 2n * MINUTE;
-  if (row.arrivesMicros > soon)
-    ctx.db.stationDelivery.id.update({ ...row, arrivesMicros: soon });
+  if (row.arrivesMicros <= soon) return;
+  const called = { ...row, arrivesMicros: soon };
+  ctx.db.stationDelivery.id.update(called);
+  record(
+    ctx,
+    stationId,
+    { kind: "ship-called", actorId, ref: visitOf(called) },
+    [],
+  );
 }

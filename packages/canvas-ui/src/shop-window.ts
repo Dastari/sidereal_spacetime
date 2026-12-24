@@ -28,7 +28,12 @@ import { createScrollArea } from "./kit/data/scroll-area";
 import { drawButton } from "./kit/display/button";
 import { drawEmptyState, drawSurface } from "./kit/display/card";
 import { controlHeight } from "./kit/display/layout";
-import { drawSeparator, drawText, nameLines } from "./kit/display/text";
+import {
+  drawSeparator,
+  drawText,
+  nameLines,
+  nameText,
+} from "./kit/display/text";
 import { drawTabs } from "./kit/overlays/tabs";
 import type { Rect } from "./layout";
 import {
@@ -380,10 +385,10 @@ export function createShopWindow(
         if (mine)
           line(
             rows.length
-              ? `Compared with your ${mine.name}`
+              ? `Compared with your ${nameText(mine.name)}`
               : mine.id === d.id
                 ? "You already have one of these"
-                : `Same values as your ${mine.name}`,
+                : `Same values as your ${nameText(mine.name)}`,
           );
         for (const row of rows) {
           drawText(ui, row.label, page.x + 2, page.y + y, {
@@ -716,10 +721,13 @@ export function createShopWindow(
           const { id } = g.definition;
           const left = versions(id).reduce((sum, v) => sum + v.left, 0);
           const shut = locked(view, g);
+          // The plainest one that is there: its price stands on the tile.
+          const there =
+            versions(id).find((v) => v.left > 0 && !locked(view, v)) ?? g;
           return {
             id: `shop-good-${id}`,
             definition: g.definition,
-            amount: g.price,
+            amount: there.price,
             currency: view.currency ?? CREDITS,
             note: g.soldAt
               ? g.soldAt.split(",")[0]!
@@ -732,7 +740,10 @@ export function createShopWindow(
                     : "",
             dim: left === 0 || shut || !!g.soldAt,
             selected: wide && id === current?.definition.id,
-            run: () => pick(g),
+            run: () => {
+              if (!version(id)?.left) quality = there.quality;
+              pick(g);
+            },
           };
         }),
       );
