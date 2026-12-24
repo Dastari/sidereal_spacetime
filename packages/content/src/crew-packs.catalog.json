@@ -4,7 +4,7 @@
   "status": "provisional, not owner-approved",
   "studyRevision": "study-v2-r003",
   "studyCommit": "b50fc654f45417d169ecb7431d60171bed7a0e05",
-  "sourceBlendSha256": "cdafdd81be5d7132035ff32940660455d322fdaf176c82b5076eff660a4b93a8",
+  "sourceBlendSha256": "8de08c368a6a2ef4b18fc0ca4e8d618359f626b47088e42dbf83f155a0c4a088",
   "parts": {
     "back.field": {
       "slot": "back",
@@ -28,7 +28,7 @@
       "files": {
         "all": {
           "file": "parts/armor/back.field_pack@all.glb",
-          "sha256": "03464353aa88e06f5269f96777d45f9daba04ea914ba6857a61b71f5d7501f45",
+          "sha256": "64d1eecfb07cf7f4fc9942e21bea8aecf866c3652f2701ece8af651dc54e2f9a",
           "bytes": 128784,
           "tris": 1246
         }
@@ -430,9 +430,9 @@
   },
   "packs": {
     "parts/armor/back.field_pack@all.glb": {
-      "source": "03464353aa88e06f5269f96777d45f9daba04ea914ba6857a61b71f5d7501f45",
-      "sha256": "2715c6b27af59a0892743abd9479a1e37ad7a81f5fcb9393cbccb25df8f98649",
-      "bytes": 19162
+      "source": "64d1eecfb07cf7f4fc9942e21bea8aecf866c3652f2701ece8af651dc54e2f9a",
+      "sha256": "cce8ded18025bf9c12ab3eeed3ef90c57a5a9ee0bc9e7091c5bf6472ddec653c",
+      "bytes": 19178
     },
     "parts/armor/back.engineer_pack@all.glb": {
       "source": "ade30aefa71dc8de480f591af43d16aa9e26df73a08406a8dfb6b09140abbbde",

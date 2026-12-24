@@ -81,7 +81,7 @@ export const CREW_PACK_MOUNTS: Record<string, PackMount | null> = {
     lid: 48,
   },
   "back.field": {
-    side: 9.5,
+    side: 9.7,
     top: 37.25,
     bottom: 21.75,
     front: 7,
@@ -154,7 +154,7 @@ export const CREW_PACK_MOUNTS: Record<string, PackMount | null> = {
   },
   "armor.back.cordon.superior": {
     side: 9.9,
-    top: 34.75,
+    top: 38,
     bottom: 22.75,
     front: 6,
     rear: 15,

@@ -35,6 +35,11 @@ import {
   CREW_SIDE_MOUNT,
 } from "@sidereal/content/crew-pack-mounts";
 import { CREW_STUDY } from "@sidereal/content/crew-study";
+import {
+  createEvaBodyPresentation,
+  type EvaCrewHandle,
+} from "../../packages/render/src/eva/eva-body";
+import type { VoxelCrewEva } from "../../packages/render/src/crew/voxel-crew-clips";
 import { prefabById, PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
@@ -393,6 +398,7 @@ async function main() {
       for (const m of hidden) m.isVisible = false;
     });
   }
+  let stopJets: (() => void) | undefined;
   const crew = () =>
     world.getCrewVisual() as
       | (NonNullable<ReturnType<typeof world.getCrewVisual>> & {
@@ -596,7 +602,23 @@ async function main() {
     },
     expression: (id) => crew()?.face.setExpression(id),
     play: (action) => crew()?.play(action),
-    motion: (o) => crew()?.setMotionOverride(o),
+    motion(o) {
+      crew()?.setMotionOverride(o);
+      const flying = o?.eva as VoxelCrewEva | undefined;
+      const body = crew() as unknown as EvaCrewHandle | undefined;
+      if (!flying || !body) return stopJets?.();
+      // The game drives these from accepted flight; a posed review shows the same pods and flames.
+      stopJets?.();
+      const jets = createEvaBodyPresentation(scene!, body);
+      const frame = scene!.onBeforeRenderObservable.add(() =>
+        jets.update(flying, 1 / 60, { reducedMotion: true }),
+      );
+      stopJets = () => {
+        scene!.onBeforeRenderObservable.remove(frame);
+        jets.dispose();
+        stopJets = undefined;
+      };
+    },
     walk(speed, sprint = false) {
       walkSpeed = speed;
       state.sprinting = sprint;
