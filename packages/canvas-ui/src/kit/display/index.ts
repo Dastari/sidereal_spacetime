@@ -32,6 +32,8 @@ export {
   drawSectionHeading,
   drawSeparator,
   drawText,
+  nameLines,
+  nameText,
   drawTextTip,
   drawTruncatedText,
   fitText,

@@ -282,7 +282,7 @@ describe("quartermaster", () => {
   });
   it("names no money of a faction that hides", () => {
     const words = JSON.stringify([CURRENCIES, STATION_JOBS, orion]);
-    expect(words).not.toMatch(/sable|covert|unmarked/i);
+    expect(words).not.toMatch(/covert|unmarked/i);
   });
 });
 

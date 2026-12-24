@@ -215,6 +215,7 @@ export function createDockingPanel() {
         color: accent,
       });
       drawText(ui, state.station, x + 28, y, {
+        name: true,
         size: 17,
         width: inner - 36 - used,
       });

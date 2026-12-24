@@ -1,6 +1,6 @@
 import { drawButton } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
-import { drawText } from "./kit/display/text";
+import { drawText, nameText } from "./kit/display/text";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
 
@@ -73,7 +73,7 @@ export function drawStationLiftPanel(
       called = state.called.includes(deck) || (moving && deck === state.to);
     ui.button(
       `station-lift-${state.liftId}-${deck}`,
-      `${deck}  ${name}`,
+      `${deck}  ${nameText(name)}`,
       {
         x: r.x + 10,
         y: r.y + HEAD + i * (ROW + GAP),

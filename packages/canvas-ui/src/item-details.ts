@@ -49,6 +49,7 @@ import {
   drawSeparator,
   drawText,
   textWidth,
+  nameText,
 } from "./kit/display/text";
 import { placePopup, popupPanel, type PopupSide } from "./kit/overlays/place";
 import { ITEM_RARITY_PALETTES, itemRarity } from "./item-frame";
@@ -139,7 +140,7 @@ function weaponStats(
   ];
   if (calibre && calibre.supplyKind !== "charge")
     stats.push(
-      ["Supply", calibre.shortLabel],
+      ["Supply", nameText(calibre.shortLabel)],
       [
         "Armour bypass",
         Math.round(calibre.characterArmorPenetration * 100) + "%",
@@ -456,7 +457,7 @@ export function itemCard(
   const look = gunLookText(roll ?? {});
   const name = clampLines(
     ui,
-    look.mark ? `${d.name}, ${look.mark}` : d.name,
+    nameText(look.mark ? `${d.name}, ${look.mark}` : d.name),
     inner - 78,
     2,
     20,
@@ -479,7 +480,7 @@ export function itemCard(
       value: `${d.width} × ${d.height}`,
     },
     ...(quantity > 1 ? [{ label: "Quantity", value: String(quantity) }] : []),
-    ...(own?.maker ? [{ label: "Made by", value: own.maker }] : []),
+    ...(own?.maker ? [{ label: "Made by", value: nameText(own.maker) }] : []),
     ...(look.colours ? [{ label: "Colours", value: look.colours }] : []),
     ...(roll?.silenced ? [{ label: "Muzzle", value: "Silencer" }] : []),
   ].map((f) =>

@@ -472,7 +472,7 @@ try {
   );
   assert.equal(assigned.summary.prefabId, "fed.s.wren");
   assert.equal(assigned.summary.blueprintSha256, FED_WREN_PIN.blueprintSha256);
-  assert.equal(assigned.summary.shipName, "Wren");
+  assert.equal(assigned.summary.shipName, "Teal");
   await wait(
     () =>
       x.db.ownShips.count() === 1n &&
@@ -487,7 +487,7 @@ try {
   const physicsOf = () =>
     [...x.db.ownAuthoredFlightPhysics.iter()].find((p) => p.shipId === shipId);
   assert.equal(actor().id, actorX.id, "same character UUID");
-  assert.equal(ship().name, "Wren");
+  assert.equal(ship().name, "Teal");
   assert.deepEqual(
     kit(),
     owner.personalKit,

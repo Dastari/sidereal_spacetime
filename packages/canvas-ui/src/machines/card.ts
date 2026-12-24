@@ -58,7 +58,11 @@ export function drawMachineCard(
   drawMachineArt(ui, box, v, art);
 
   const left = box.x + box.w + 10;
-  drawText(ui, v.name, left, r.y + 12, { size: 16, width: right - left });
+  drawText(ui, v.name, left, r.y + 12, {
+    name: true,
+    size: 16,
+    width: right - left,
+  });
   drawItemArt(ui, { x: left, y: r.y + 36, w: 20, h: 20 }, v.output.item, art);
   drawText(ui, `Makes ${inSentence(v.output.item.name)}`, left + 25, r.y + 38, {
     size: 14,

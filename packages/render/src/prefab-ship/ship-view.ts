@@ -1,3 +1,4 @@
+import { shownMarkings } from "@sidereal/content/display-names";
 import { sessionTemplate } from "../orbital-session";
 export { createPbrLightBudget } from "../pbr-light-budget";
 import type { FurnishingOverrides } from "@sidereal/content/wayfarer-furnishings";
@@ -692,9 +693,11 @@ async function createPrefabShipViewImpl(
       out.decals = buildDecals(
         scene,
         frame,
-        out.authored?.decals
-          ? { ...dressed, decals: out.authored.decals }
-          : dressed,
+        {
+          ...dressed,
+          ...(out.authored?.decals && { decals: out.authored.decals }),
+          markings: shownMarkings(dressed),
+        },
         theme,
         !!out.authored,
         out.authored?.layered,
