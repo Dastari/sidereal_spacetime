@@ -106,8 +106,11 @@ export const SHUTTLE_PLAN: ShipPrefabDocumentV1 = prefab({
     outer: "personnel-outer",
     normal: "starboard",
     hullButton: [2.5, 0],
-    hallButton: [5, 0.5],
-    hallNormal: "fore",
+    // Where one can see them: not behind the fuel tank or the life support.
+    lockButton: [3, 0.5, "fore"],
+    hallButton: [6.5, 0],
+    hallNormal: "port",
+    secondHallButton: [3, 2.5, "aft"],
   }),
   markings: { name: "CURLEW", number: "OC-31", emblem: "planet" },
 });

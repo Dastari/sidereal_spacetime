@@ -292,7 +292,7 @@ export const FED_SHUTTLE_PIN: PinnedPrefabShip = {
   prefabId: "fed.s.shuttle-plan",
   catalogRevision: "ship-components-v1@4",
   blueprintSha256:
-    "ab4e62883466606c98f5410886ce6b7810c5fb35dc98bc3d59f7493547d65b15",
+    "13fde6a63c4335b32123dc7fd5f7e049385684bfb61cd71aa3d8cd2787fab68d",
   flightDefinitionSha256:
     "ed9c3c970011564b56502304702afe299da56c95036853e81b0018ea8b83ace3",
   description: "Curlew (Federation shuttle, size S, plan r1)",

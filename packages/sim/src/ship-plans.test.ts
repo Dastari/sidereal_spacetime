@@ -25,9 +25,11 @@ import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-cat
 import { canOccupyDeck } from "./construction-collision";
 import {
   prefabConstructionDocument,
+  prefabToShipMetres,
   prefabWalkFrame,
 } from "./prefab-construction";
 import { prefabConstructionSpawnPreference } from "./prefab-deck-objects";
+import { reachablePanel, shipLogicModel } from "./ship-logic-model";
 import { walkPlan } from "./ship-plan-walk";
 
 const catalog = defaultPrefabComponentCatalog();
@@ -299,4 +301,21 @@ describe("the place where people wake", () => {
       "fixture.approach",
     );
   });
+});
+
+it("the shuttle has a lock button within reach in each of its three rooms", () => {
+  const model = shipLogicModel(SHUTTLE_PLAN, catalog)!;
+  const at = prefabToShipMetres(SHUTTLE_PLAN);
+  const pressed = (
+    [
+      [2.5, 1.5],
+      [4, 1.4],
+      [6.5, 1.5],
+    ] as const
+  ).map((p) => reachablePanel(model, at(p), "interior")?.deviceId);
+  expect(pressed).toEqual([
+    "personnel-hall-2",
+    "personnel-inside",
+    "personnel-hall",
+  ]);
 });
