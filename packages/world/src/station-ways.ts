@@ -41,6 +41,8 @@ import {
 } from "@sidereal/sim/station-visibility";
 import {
   liftOf,
+  DOOR_BUTTON_REACH_M,
+  LIFT_CALL_REACH_M,
   stationLiftInReach,
   stationPlaceRooms,
   type StationLive,
@@ -62,6 +64,7 @@ import {
 import { stepStationWays } from "@sidereal/sim/station-ways-step";
 import { stationDoorDrive } from "@sidereal/sim/station-sections";
 import { activeCharacterFor } from "./active-character";
+import { reachNow } from "./seat-reach";
 import { stationPassages } from "./station-passages";
 import { stationPower } from "./station-power";
 import {
@@ -474,9 +477,11 @@ export function callLift(
   ctx: Context,
   { liftId, deck }: { liftId: string; deck: number },
 ) {
-  const { place, at, ways } = standing(ctx);
+  const { actor, place, at, ways } = standing(ctx);
   const shaft = ways.shafts.get(liftId),
-    reach = shaft && stationLiftInReach(shaft, at);
+    reachM = reachNow(ctx, actor.id, "lift", LIFT_CALL_REACH_M),
+    reach =
+      shaft && reachM !== undefined && stationLiftInReach(shaft, at, reachM);
   if (!shaft || !reach) throw new SenderError("Go to the lift first");
   if (reach === "landing" && deck !== place.deck)
     throw new SenderError("Choose a deck in the lift");
@@ -519,10 +524,14 @@ export function sendGoods(
   if (next !== state) saveLift(ctx, stationId, liftId, next);
   return true;
 }
-const DOOR_BUTTON_REACH_M = 2.2;
 /** The door and how far the person stands from it, whatever side they are on. */
-function doorInReach(ctx: Context, doorId: string, reachM: number) {
+function doorInReach(
+  ctx: Context,
+  doorId: string,
+  reachOf: (actorId: string) => number | undefined,
+) {
   const here = standing(ctx),
+    reachM = reachOf(here.actor.id) ?? -1,
     way = here.ways.doorways.get(doorId);
   const { at } = here;
   if (way && way.door.wing === at.wing && way.door.deck === at.deck) {
@@ -540,10 +549,8 @@ function doorInReach(ctx: Context, doorId: string, reachM: number) {
 }
 /** The button beside a blast door, or the crank of any door without power. */
 export function pressDoor(ctx: Context, { doorId }: { doorId: string }) {
-  const { actor, place, at, way } = doorInReach(
-    ctx,
-    doorId,
-    DOOR_BUTTON_REACH_M,
+  const { actor, place, at, way } = doorInReach(ctx, doorId, (actorId) =>
+    reachNow(ctx, actorId, "door", DOOR_BUTTON_REACH_M),
   );
   const drive = stationDoorDrive(
     stationPower(ctx, place.stationId).door(doorId),
@@ -571,7 +578,7 @@ export function lockDoor(
   ctx: Context,
   { doorId, locked }: { doorId: string; locked: boolean },
 ) {
-  const { actor, place, way } = doorInReach(ctx, doorId, 4);
+  const { actor, place, way } = doorInReach(ctx, doorId, () => 4);
   if (!isStaff(ctx, actor.owner)) throw new SenderError("Staff only");
   const live = stationLive(ctx, place.stationId);
   for (const id of way.pair ? [doorId, way.pair] : [doorId]) {

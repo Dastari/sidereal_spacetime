@@ -1,5 +1,5 @@
 /** Doors, lifts and gates of the plan station the character is on (#490): what
- * E does here, the panel in a lift and what a shut door says. The server checks
+ * they offer (#864), the panel in a lift and what a shut door says. The server checks
  * every request again. */
 import type {
   StationLiftPanelState,
@@ -13,7 +13,7 @@ import {
   type StationPowerLevel,
   type StationSectionState,
 } from "@sidereal/sim/station-sections";
-import { hostedStation, wingToStation } from "@sidereal/sim/station-structure";
+import { hostedStation } from "@sidereal/sim/station-structure";
 import {
   stationLiveOfRows,
   type StationDoorRow,
@@ -21,7 +21,10 @@ import {
   type StationLiftRow,
 } from "@sidereal/sim/station-ways-client";
 import {
+  DOOR_BUTTON_REACH_M,
+  LIFT_CALL_REACH_M,
   liftOf,
+  stationLiftGapM,
   stationLiftInReach,
   type StationDoorway,
 } from "@sidereal/sim/station-ways";
@@ -30,6 +33,7 @@ import {
   stationWaysOf,
   wingPlace,
 } from "@sidereal/sim/station-ways-passages";
+import type { TipOffer } from "./object-tip";
 
 export interface StationWaysInput {
   characterId: string;
@@ -46,24 +50,22 @@ export interface StationWaysInput {
   /** Milliseconds, about the server's time. */
   clock?: () => number;
 }
-export type StationWayAction =
-  | { kind: "lift"; id: string; deck: number; label: string }
-  | { kind: "door"; id: string; label: string }
-  | { kind: "power-console"; id: string; label: string };
 export interface StationWaysView {
   scene: StationWaysState;
-  action?: StationWayAction;
+  /** Doors and lifts close enough to concern the person, by their id on the plan. */
+  near: readonly { sort: "door" | "link"; id: string }[];
+  /** The button or crank of a door, from any distance. Nothing for a door that
+   * opens by itself. */
+  door(id: string): TipOffer | undefined;
+  /** The call button of a lift. In its cabin there is the panel instead. */
+  call(id: string): TipOffer | undefined;
   lift?: StationLiftPanelState;
   notice?: StationWayNotice;
   /** The lock or barrier that staff can work from here. */
   staff?: StationStaffControl;
 }
-/** Metres from a door or gate where it concerns the person. */
-const DOOR_M = 2.2;
 /** Staff stand closer to work a lock, so it is not offered in passing by. */
 const LOCK_M = 1.6;
-/** The server's reach to a switch panel, less a step. */
-const CONSOLE_M = 2.4;
 
 export function stationWaysView(
   input: StationWaysInput,
@@ -80,12 +82,16 @@ export function stationWaysView(
         level: s.level as StationPowerLevel,
       })),
     },
+    near: { sort: "door" | "link"; id: string }[] = [],
     view: StationWaysView = {
       scene: {
         visit: `${input.characterId}/${row.stationId}/${visit.visitId}`,
         deck: visit.deck,
         ...rows,
       },
+      near,
+      door: () => undefined,
+      call: () => undefined,
     };
   const live = stationLiveOfRows(rows),
     ways = stationWaysOf(station),
@@ -114,22 +120,34 @@ export function stationWaysView(
         ...(dead ? { dead } : {}),
         called: shaft.spec.decks.filter((deck) => state.calls & (1 << deck)),
       };
-    else if (dead) view.notice = { kind: "no-power", way: "lift" };
-    // With the doors open in front of us there is nothing to ask for.
-    else if (
-      state.phase === "moving" ||
-      state.to !== place.deck ||
-      state.phase === "closing" ||
-      state.phase === "idle"
-    )
-      view.action = {
-        kind: "lift",
-        id,
-        deck: place.deck,
-        label: state.calls & (1 << place.deck) ? "Lift is coming" : "Call lift",
-      };
+    else {
+      near.push({ sort: "link", id });
+      if (dead) view.notice = { kind: "no-power", way: "lift" };
+    }
     break;
   }
+  view.call = (id) => {
+    const shaft = ways.shafts.get(id);
+    if (!shaft || shaft.link.kind === "hoist" || place.link === id)
+      return undefined;
+    const state = liftOf(shaft, live);
+    // With the doors open in front of us there is nothing to ask for.
+    if (state.to === place.deck && /^open/.test(state.phase)) return undefined;
+    return {
+      id: "lift",
+      verb: "lift",
+      label: "Call lift",
+      distanceM: stationLiftGapM(shaft, place),
+      reachM: LIFT_CALL_REACH_M,
+      refusal:
+        power.link(id).level !== "mains"
+          ? "No power"
+          : state.calls & (1 << place.deck)
+            ? "On its way"
+            : undefined,
+      run: { kind: "lift", id, deck: place.deck },
+    };
+  };
 
   const off = ({ axis, a, b }: Pick<StationDoorway, "axis" | "a" | "b">) => {
     const along = axis === 0 ? place.x : place.y,
@@ -139,7 +157,7 @@ export function stationWaysView(
       across - a[axis === 0 ? 1 : 0],
     );
   };
-  let nearest = DOOR_M;
+  let nearest = DOOR_BUTTON_REACH_M;
   for (const [id, way] of ways.doorways) {
     if (way.door.wing !== place.wing || way.door.deck !== place.deck) continue;
     const metres = off(way);
@@ -157,29 +175,58 @@ export function stationWaysView(
         : undefined;
     if (input.staff && metres <= LOCK_M)
       view.staff = { kind: "door", id, shut: !!state?.locked };
-    if (way.timing.mode === "none" || view.action?.kind === "lift") continue;
-    view.action = crank
-      ? { kind: "door", id, label: state?.open ? "Crank shut" : "Crank open" }
-      : way.timing.mode === "button" && !state?.open
-        ? { kind: "door", id, label: "Open door" }
-        : undefined;
+    if (way.timing.mode !== "none") near.push({ sort: "door", id });
   }
-  for (const { id, kind, wing, deck, at: spot } of station.plan.fixtures) {
-    if (kind !== "power-console" || deck !== place.deck) continue;
-    const [x, y] = wingToStation(
-      station.plan.wings.find((w) => w.id === wing)!,
-      spot,
-    );
-    if (Math.hypot(x - at.x, y - at.y) <= CONSOLE_M)
-      view.action = { kind: "power-console", id, label: "Power console" };
-  }
+  const doorOffer = (id: string): TipOffer | undefined => {
+    const way = ways.doorways.get(id);
+    if (!way || way.timing.mode === "none") return undefined;
+    const state = live.door(id),
+      crank = stationDoorDrive(power.door(id), now) === "crank",
+      [x0, y0, x1, y1] = ways.rooms.get(way.inner)!.rect,
+      leaving =
+        place.x >= x0 && place.x <= x1 && place.y >= y0 && place.y <= y1,
+      refusal =
+        leaving || input.staff
+          ? undefined
+          : state?.locked
+            ? "Locked"
+            : way.staffOnly
+              ? "Staff only"
+              : undefined;
+    const label = crank
+      ? state?.open
+        ? "Crank shut"
+        : "Crank open"
+      : // One that opens by itself only has words when it does not.
+        way.timing.mode === "button"
+        ? !state?.open && "Open door"
+        : state?.refused && refusal && "Open door";
+    if (!label) return undefined;
+    return {
+      id: "door",
+      verb: "door",
+      label,
+      distanceM:
+        way.door.wing === place.wing && way.door.deck === place.deck
+          ? off(way)
+          : Infinity,
+      reachM: DOOR_BUTTON_REACH_M,
+      refusal,
+      run: { kind: "door", id },
+    };
+  };
+  view.door = (id) => {
+    // An airlock is one door to look at, and has a leaf on either side.
+    const [a, b] = [doorOffer(id), doorOffer(`${id}~b`)];
+    return a && b ? (b.distanceM < a.distanceM ? b : a) : (a ?? b);
+  };
   for (const [id, gate] of ways.gates) {
     if (gate.wing !== place.wing || gate.deck !== place.deck) continue;
     const state = live.gate(id),
       metres = off(gate);
     if (input.staff && metres <= LOCK_M)
       view.staff = { kind: "gate", id, shut: !!state?.closed };
-    if (!state || metres > DOOR_M) continue;
+    if (!state || metres > DOOR_BUTTON_REACH_M) continue;
     if (state.closed) view.notice = { kind: "gate-closed" };
     else if (state.shows === "refused")
       view.notice = { kind: "gate", reasons: [] };

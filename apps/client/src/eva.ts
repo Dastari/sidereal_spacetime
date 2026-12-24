@@ -162,7 +162,7 @@ export function exteriorButtonAction(input: {
         r.deviceId === action.deviceId &&
         r.kind === "button",
     )
-    ? action
+    ? { ...action, hull: { pose: motion, logic: model.logic } }
     : undefined;
 }
 
@@ -356,6 +356,8 @@ export type EvaAction =
         outerId?: string;
         controllerLight: boolean;
       };
+      /** From space: the ship it is on, where that floats now. */
+      hull?: { pose: ShipPose; logic: ShipLogicModel };
     }
   | undefined;
 

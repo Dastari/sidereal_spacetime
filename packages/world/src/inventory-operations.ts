@@ -510,7 +510,10 @@ export function pickupGroundItem(
         const cargoAccess = resolveCargoAccess(reader);
         if ("ok" in cargoAccess)
           throw new SenderError(cargoAccess.error.message);
-        if (ctx.db.constructionPilotSeat?.characterId.find(a.actor.id))
+        if (
+          ctx.db.constructionPilotSeat?.characterId.find(a.actor.id) ||
+          ctx.db.couchSeat?.characterId.find(a.actor.id)
+        )
           throw new SenderError("Stand up before picking up ground items");
         if (
           container.shipId !== cargoAccess.instanceId ||

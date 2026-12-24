@@ -532,6 +532,8 @@ export function createObjectDetailsUI(
   }
   return {
     isOpen: () => stack.windows.length > 0,
+    /** Where it is, while it is open. */
+    bounds: () => stack.windows[0]?.rect,
     close,
     /** The wheel over this window never reaches the world behind it. */
     scroll(delta: number, x?: number, y?: number) {

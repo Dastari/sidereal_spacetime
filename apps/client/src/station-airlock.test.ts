@@ -31,13 +31,16 @@ const now = (
   since: () => 5_000_000n,
   own: own && `k/${own}`,
 });
-const ask = (input: object) =>
-  stationAirlockAction({
+/** What it says: the way through, or why not. */
+const ask = (input: object) => {
+  const offer = stationAirlockAction({
     stations: [station],
     suited: true,
     hatches: now(),
     ...input,
-  })?.label;
+  });
+  return offer && (offer.refusal ?? offer.label);
+};
 const inside = (x: number, y: number, deck = 2) => ({
   here: { station, deck, x, y },
 });
@@ -53,51 +56,56 @@ it("says at every hatch without a ship that it leads into space", () => {
     [134, 136],
     [218, 122],
   ] as const) {
-    expect(ask(inside(x, y))).toBe("Airlock into space: walk in");
-    expect(ask({ ...inside(x, y), suited: false })).toBe(
-      "Leads into space: put on a space suit, or dock your ship here",
-    );
+    expect(ask(inside(x, y))).toBe("Walk in first");
+    expect(ask({ ...inside(x, y), suited: false })).toBe("Put on a space suit");
   }
   expect(ask(inside(59, 26))).toBeUndefined();
   expect(ask(inside(59, 21, 1))).toBeUndefined();
   // In the chamber it goes on.
-  expect(ask(inside(134, 140))).toBe("Shut the airlock and go out into space");
+  expect(ask(inside(134, 140))).toBe("Go out into space");
   const busy = (phase: string) => now({}, { N2: phase });
-  expect(ask({ ...inside(134, 140), hatches: busy("venting") })).toContain(
-    "air goes out",
+  expect(ask({ ...inside(134, 140), hatches: busy("venting") })).toBe(
+    "The air goes out",
   );
-  expect(ask({ ...inside(134, 140), hatches: busy("filling") })).toContain(
-    "air comes back",
+  expect(ask({ ...inside(134, 140), hatches: busy("filling") })).toBe(
+    "The air comes back",
   );
-  expect(ask({ ...inside(134, 136), hatches: busy("space") })).toContain(
-    "in use",
+  expect(ask({ ...inside(134, 136), hatches: busy("space") })).toBe(
+    "In use, wait",
   );
 });
 
 it("leaves a hatch with a ship to the ship", () => {
   const ship = now({ N2: "ship" });
-  expect(ask({ ...inside(134, 136), hatches: ship })).toContain(
-    "Another ship is docked here",
-  );
+  expect(ask({ ...inside(134, 136), hatches: ship })).toBe("A ship is docked");
   expect(
     ask({ ...inside(134, 136), hatches: now({ N2: "ship" }, {}, "N2") }),
   ).toBeUndefined();
   expect(ask({ ...outside(134, 144), hatches: ship })).toBeUndefined();
-  expect(
-    ask({ ...inside(134, 136), hatches: now({ N2: "closed" }) }),
-  ).toContain("closed this hatch");
+  expect(ask({ ...inside(134, 136), hatches: now({ N2: "closed" }) })).toBe(
+    "Closed",
+  );
 });
 
 it("offers the way in to somebody who floats at the hatch", () => {
   expect(ask(outside(59, 15))).toBe("Go into Keystone");
+  // Its place is known too, for the words beside it.
+  const { at } = stationAirlockAction({
+    stations: [station],
+    suited: true,
+    hatches: now(),
+    ...outside(59, 15),
+  })!;
+  const [wx, wy] = stationToWorld(station, [59, 15]);
+  expect(Math.hypot(at![0] - wx, at![1] - wy)).toBeLessThan(6);
   expect(ask(outside(72, 143))).toBe("Go into Keystone");
   expect(ask(outside(134, 145))).toBe("Go into Keystone");
-  expect(ask(outside(59, 15, 5))).toContain("Slow down");
+  expect(ask(outside(59, 15, 5))).toBe("Slow down first");
   expect(ask(outside(59, 8))).toBeUndefined();
   expect(ask(outside(70, 17))).toBeUndefined();
   expect(
     ask({ ...outside(59, 15), hatches: now({}, { "EVA-S": "filling" }) }),
-  ).toContain("Wait at the door");
+  ).toBe("In use, wait");
   const elsewhere = outside(59, 15);
   elsewhere.body.systemId = "other";
   expect(ask(elsewhere)).toBeUndefined();

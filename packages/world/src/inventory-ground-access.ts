@@ -37,7 +37,10 @@ export function createGroundAccess(ctx: Context, actor: Actor, nowMicros = 0n) {
       const reader = readCargo(ctx, nowMicros),
         scope = resolveCargoAccess(reader);
       if ("ok" in scope) throw new Error(scope.error.message);
-      if (ctx.db.constructionPilotSeat.characterId.find(actor.id))
+      if (
+        ctx.db.constructionPilotSeat.characterId.find(actor.id) ||
+        ctx.db.couchSeat?.characterId.find(actor.id)
+      )
         throw new Error("Stand up before using ground items");
       const geometry = reader.geometry(scope.instanceId, scope.deckId);
       if (!geometry?.supportHeightAt)

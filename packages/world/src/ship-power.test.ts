@@ -1299,10 +1299,25 @@ test("switches check current owner, UUID, seating, health, range and partitions"
     ownShipSwitches(f.ctx).find((s) => s.mountId === "reactor")?.reachable,
   ).toBe(false);
   expect(() => f.toggle("reactor", false)).toThrow();
-  f.stand(0, -4.6);
+  // On foot it goes from a step away, from a seat only at an arm's length (#864).
+  const reachable = () =>
+    ownShipSwitches(f.ctx).find((s) => s.mountId === "reactor")?.reachable;
+  const at = Array.from({ length: 40 }, (_, i) => -4.6 - i * 0.05),
+    seated = (y: number) => {
+      f.stand(0, y);
+      const onFoot = reachable();
+      f.db.constructionPilotSeat.insert({ characterId: "pilot" });
+      const fromSeat = reachable();
+      f.db.constructionPilotSeat.characterId.delete("pilot");
+      return [onFoot, fromSeat];
+    };
+  expect(seated(at[0]!)).toEqual([true, true]);
+  const far = at.find((y) => seated(y)[0] && !seated(y)[1])!;
+  f.stand(0, far);
   f.db.constructionPilotSeat.insert({ characterId: "pilot" });
   expect(() => f.toggle("reactor", false)).toThrow();
   f.db.constructionPilotSeat.characterId.delete("pilot");
+  f.stand(0, -4.6);
   f.db.characterVitals.insert({
     characterId: "pilot",
     state: "dead",
