@@ -16,6 +16,12 @@ export interface DesignerBox {
   readonly rect: readonly [number, number, number, number];
   /** Metres above the deck. */
   readonly z: readonly [number, number];
+  /** The floor before it, where one stands to use it. */
+  readonly front?: {
+    readonly rect: readonly [number, number, number, number];
+    /** From there to the piece, along the plan. */
+    readonly toward: readonly [number, number];
+  };
 }
 export interface DesignerWorldProps {
   readonly project: PlanProjection;
@@ -29,6 +35,10 @@ export interface DesignerWorldProps {
     readonly label: string;
     readonly why?: string;
   };
+  /** Pieces that the one in the hand can replace. */
+  readonly places?: readonly DesignerBox[];
+  /** The ship shows the real thing in the hand, so its box stays empty. */
+  readonly modelled?: boolean;
   /** Where the held piece came from. */
   readonly from?: DesignerBox;
 }
@@ -77,6 +87,33 @@ export function drawDesignerWorld(
         c.stroke();
       }
   };
+  /** Two steps towards the piece, on the floor. */
+  const front = (
+    { rect, toward: [dx, dy] }: NonNullable<DesignerBox["front"]>,
+    color: string,
+  ) => {
+    if (path(ring(rect, 0.03))) {
+      c.setLineDash([5, 4]);
+      c.lineWidth = 1.5;
+      c.strokeStyle = alpha(color, 0.9);
+      c.fillStyle = alpha(color, 0.16);
+      c.fill();
+      c.stroke();
+      c.setLineDash([]);
+    }
+    const [x, y] = [(rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2];
+    c.lineWidth = 3;
+    c.strokeStyle = color;
+    for (const step of [-0.12, 0.08]) {
+      const at = (along: number, across: number) =>
+        p.project(
+          x + dx * (step + along) - dy * across,
+          y + dy * (step + along) + dx * across,
+          0.03,
+        );
+      if (path([at(0, -0.16), at(0.13, 0), at(0, 0.16)], false)) c.stroke();
+    }
+  };
   c.save();
   c.beginPath();
   c.rect(area.x, area.y, area.w, area.h);
@@ -93,10 +130,14 @@ export function drawDesignerWorld(
   }
   if (p.hovered) box(p.hovered, palette.text, 0.06);
   if (p.selected) box(p.selected, palette.blue, 0.2);
+  for (const place of p.places ?? []) box(place, palette.green, 0.2);
   const held = p.held;
   if (held?.boxes.length) {
     const color = toneColor(held.why ? "danger" : "success");
-    for (const b of held.boxes) box(b, color, 0.28);
+    for (const b of held.boxes) {
+      if (b.front) front(b.front, color);
+      box(b, color, p.modelled ? 0.05 : 0.28);
+    }
     const corners = held.boxes
       .flatMap((b) => ring(b.rect, b.z[0]))
       .filter((q) => !!q);

@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { WREN_PLAN } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { createShipDesign } from "./design";
-import { orderView } from "./view";
+import { orderView, shelfGroups } from "./view";
 
 const open = () => createShipDesign(WREN_PLAN, defaultPrefabComponentCatalog());
 
@@ -23,7 +23,7 @@ test("a second bunk goes in where the lockers stood, and undo brings all back", 
   design.point([7, 3]);
   expect(design.preview()?.why).toBeUndefined();
   expect(design.place()).toEqual([]);
-  expect(orderView(design, () => 600).total).toBe(600);
+  expect(orderView(design, () => ({ price: 600, left: 5 })).total).toBe(600);
   while (design.undoLabel) design.undo();
   expect(design.ship).toEqual(WREN_PLAN);
   while (design.redoLabel) design.redo();
@@ -44,4 +44,35 @@ test("a swap offers only what fits in that place", () => {
   design.startSwap(gun.id, ["pd-turret.sm", "reactor.sm", "autocannon.sm"]);
   expect(design.swapping).not.toContain("reactor.sm");
   expect(design.swapping).not.toContain("autocannon.sm");
+});
+test("the list has outside parts too, and says why a part cannot be had", () => {
+  const design = open(),
+    groups = shelfGroups(
+      design,
+      (id) => ({
+        price: 100,
+        left: id === "battery.sm" ? 0 : 5,
+        again: "in 2 h",
+      }),
+      () => 10,
+    ),
+    part = (id: string) =>
+      groups.flatMap((g) => g.parts).find((p) => p.id === id)!;
+  expect(part("battery.sm").off).toBe("Sold out, more in 2 h");
+  expect(part("crew-bunk.sm")).toMatchObject({ size: "2 × 1 tiles" });
+  expect(part("crew-bunk.sm").off).toBeUndefined();
+  // The TEAL has no room for a large reactor and no place for a large drive.
+  expect(part("reactor.lg").off).toMatch(/^Needs /);
+  expect(part("thrust-block.xl").off).toBe("No place for it on this ship");
+  for (const p of groups.flatMap((g) => g.parts))
+    expect(p.picture ?? p.id, p.id).toBeTruthy();
+});
+test("an outside part replaces one of its kind and size", () => {
+  const design = open(),
+    gun = design.pieces.find((p) => p.what === "autocannon.sm")!;
+  design.pick("laser-cannon.sm");
+  expect(design.fitting?.places.map(({ id }) => id)).toContain(gun.id);
+  expect(design.fitInto(gun.id)).toEqual([]);
+  expect(design.pieces.some((p) => p.what === "autocannon.sm")).toBe(false);
+  expect(design.fitting).toBeUndefined();
 });

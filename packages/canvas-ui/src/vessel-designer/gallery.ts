@@ -5,6 +5,7 @@ import { drawButton } from "../kit/display/button";
 import { drawDesignerPiece } from "./piece";
 import { drawDesignerWorld, type PlanProjection } from "./overlay";
 import { createDesignerReview } from "./review";
+import { createDesignerShelf } from "./shelf";
 
 const nothing = () => {};
 const SQUARES = Array.from({ length: 24 }, (_, i) => {
@@ -16,6 +17,8 @@ const builder: KitPage = {
   title: "Ship builder",
   create(ui) {
     const review = createDesignerReview(ui);
+    const shelf = createDesignerShelf(ui);
+    let picked = "bunk";
     let blocked = false,
       fits = true;
     const button = (r: Parameters<typeof drawButton>[3]) =>
@@ -54,7 +57,13 @@ const builder: KitPage = {
                 selected: { rect: [0, 2, 1, 4], z: [0, 1.4] },
                 from: { rect: [1, 0, 3, 1], z: [0, 1] },
                 held: {
-                  boxes: [{ rect: [4, 2, 6, 3], z: [0, 1.2] }],
+                  boxes: [
+                    {
+                      rect: [4, 2, 6, 3],
+                      z: [0, 1.2],
+                      front: { rect: [4, 1.4, 6, 2], toward: [0, 1] },
+                    },
+                  ],
                   label: "CREW BUNK SM fits here",
                   ...(fits ? {} : { why: "Crew bunk SM blocks a door" }),
                 },
@@ -78,6 +87,54 @@ const builder: KitPage = {
                 ],
               });
             },
+          },
+          {
+            label: "The parts",
+            height: 330,
+            draw: (r) =>
+              shelf.draw(r, {
+                picked,
+                pick: (id) => {
+                  picked = id;
+                  ui.invalidate();
+                },
+                groups: [
+                  {
+                    id: "machines",
+                    label: "Machines",
+                    icon: "reactor",
+                    parts: [
+                      {
+                        id: "bunk",
+                        name: "Crew bunk SM",
+                        size: "2 × 1 tiles",
+                        price: "1,030 cr",
+                      },
+                      {
+                        id: "core",
+                        name: "Computer core SM",
+                        size: "1 × 1 tile",
+                        price: "4,500 cr",
+                        off: "Sold out, more in 2 h 10 min",
+                      },
+                    ],
+                  },
+                  {
+                    id: "outside",
+                    label: "Outside",
+                    icon: "thruster",
+                    note: "For now an outside part can only take the place of one of the same kind and size.",
+                    parts: [
+                      {
+                        id: "drive",
+                        name: "Ion drive SM",
+                        size: "1 × 1 tile",
+                        price: "2,400 cr",
+                      },
+                    ],
+                  },
+                ],
+              }),
           },
           { label: "Before paying", height: 88, draw: button },
         ],

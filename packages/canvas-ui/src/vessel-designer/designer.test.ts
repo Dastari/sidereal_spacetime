@@ -21,7 +21,16 @@ function open(width: number, over: Partial<ShipDesignerProps> = {}) {
           id: "machines",
           label: "Machines",
           icon: "reactor",
-          parts: [{ id: "bunk", name: "Crew bunk", price: "600 cr" }],
+          note: "Only machines that fit on the floor are here.",
+          parts: [
+            {
+              id: "bunk",
+              name: "Crew bunk",
+              size: "2 × 1 tiles",
+              price: "600 cr",
+            },
+            { id: "core", name: "Core", price: "9 cr", off: "Sold out" },
+          ],
         },
       ],
       pick: calls.pick,
@@ -63,6 +72,15 @@ test("undo, the chosen piece and the check work on every width", () => {
     }
     ui.dispose();
   }
+});
+test("a part that cannot be had says why and cannot be taken", () => {
+  const { ui, calls } = open(1920);
+  const row = (id: string) =>
+    ui.hits.find((h) => h.id === `designer-parts:${id}`)!;
+  expect(row("core").disabled).toBe(true);
+  row("bunk").action?.();
+  expect(calls.pick).toHaveBeenCalledWith("bunk");
+  ui.dispose();
 });
 test("nobody can pay for a design with a problem", () => {
   const { ui } = open(1920, { problems: ["The ship has no bunk."] });

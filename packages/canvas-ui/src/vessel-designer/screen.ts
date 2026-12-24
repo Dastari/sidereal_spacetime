@@ -1,7 +1,7 @@
 import { buttonWidth, drawButton, drawIconButton } from "../kit/display/button";
 import { calloutHeight, drawCallout } from "../kit/display/card";
 import { drawPlate } from "../kit/display/hud";
-import { drawIcon, iconPainter, type KitIcon } from "../kit/display/icon";
+import { drawIcon } from "../kit/display/icon";
 import {
   drawSectionHeading,
   drawSeparator,
@@ -13,32 +13,18 @@ import {
   createPropertyGrid,
   type PropertyGroup,
 } from "../kit/data/property-grid";
-import { createTree } from "../kit/data/tree";
 import { drawSegmented } from "../kit/choices/toggles";
-import { drawSearchBox } from "../kit/forms/text-fields";
 import { drawDeveloperPanel } from "../developer/panel";
 import type { Rect } from "../layout";
 import { CanvasUI, palette } from "../toolkit";
 import { designerLayout, type DesignerSide } from "./layout";
 import { drawDesignerPiece, type DesignerPieceProps } from "./piece";
 import { drawDesignerWorld, type DesignerWorldProps } from "./overlay";
+import { createDesignerShelf, type DesignerShelfProps } from "./shelf";
 
 export interface DesignerStep {
   readonly label: string;
   readonly run: () => void;
-}
-/** One kind of thing that can be placed. */
-export interface DesignerPart {
-  readonly id: string;
-  readonly name: string;
-  /** What it costs, or that it lies in the storage. */
-  readonly price: string;
-}
-export interface DesignerPartGroup {
-  readonly id: string;
-  readonly label: string;
-  readonly icon: KitIcon;
-  readonly parts: readonly DesignerPart[];
 }
 export interface DesignerPriceLine {
   readonly label: string;
@@ -50,11 +36,7 @@ export interface ShipDesignerProps {
   readonly undo?: DesignerStep;
   readonly redo?: DesignerStep;
   readonly leave: () => void;
-  readonly shelf: {
-    readonly groups: readonly DesignerPartGroup[];
-    readonly picked?: string;
-    readonly pick: (id: string) => void;
-  };
+  readonly shelf: DesignerShelfProps;
   /** The piece in the ship that is chosen, or the one in the hand. */
   readonly piece?: DesignerPieceProps;
   readonly numbers: readonly PropertyGroup[];
@@ -73,80 +55,11 @@ export const createShipDesignerCanvas = (canvas: HTMLCanvasElement) =>
 
 /** Shelf, ship and price around the ship, which stays in the open middle. */
 export function createShipDesigner(ui: CanvasUI) {
-  const tree = createTree(ui, "designer-parts", { label: "Parts" });
+  const shelf = createDesignerShelf(ui);
   const grid = createPropertyGrid(ui, "designer-numbers", {
     label: "Numbers of the ship",
   });
-  let query = "",
-    side: DesignerSide = "parts",
-    expanded: ReadonlySet<string> | undefined,
-    list: { groups: unknown; query: string; nodes: ShelfNodes } | undefined;
-
-  type ShelfNodes = ReturnType<typeof shelfNodes>;
-  const shelfNodes = (groups: readonly DesignerPartGroup[], find: string) => {
-    const wanted = find.trim().toLowerCase();
-    return groups.flatMap((g) => {
-      const parts = g.parts.filter((part) =>
-        part.name.toLowerCase().includes(wanted),
-      );
-      return parts.length
-        ? [
-            {
-              id: `group:${g.id}`,
-              label: g.label,
-              icon: iconPainter(g.icon),
-              children: parts.map((part) => ({
-                id: part.id,
-                label: nameText(part.name),
-                detail: part.price,
-              })),
-            },
-          ]
-        : [];
-    });
-  };
-  const shelf = (r: Rect, p: ShipDesignerProps["shelf"]) => {
-    if (list?.groups !== p.groups || list.query !== query)
-      list = { groups: p.groups, query, nodes: shelfNodes(p.groups, query) };
-    const nodes = list.nodes,
-      box = 40;
-    drawSearchBox(
-      ui,
-      "designer-find",
-      { x: r.x, y: r.y, w: r.w },
-      {
-        value: query,
-        placeholder: "Find a part",
-        change: (next) => {
-          query = next;
-          ui.invalidate();
-        },
-      },
-    );
-    tree.draw(
-      { x: r.x - 6, y: r.y + box + 14, w: r.w + 12, h: r.h - box - 14 },
-      {
-        nodes,
-        // A search opens everything it finds.
-        expanded: query
-          ? new Set(nodes.map(({ id }) => id))
-          : (expanded ??= new Set(nodes.map(({ id }) => id))),
-        onExpanded: (next) => {
-          expanded = next;
-          ui.invalidate();
-        },
-        mode: "single",
-        selected: new Set(p.picked ? [p.picked] : []),
-        onSelect: (next) => {
-          const id = [...next][0];
-          if (id && !id.startsWith("group:")) p.pick(id);
-        },
-        status: nodes.length
-          ? undefined
-          : { kind: "empty", title: "No part has this name" },
-      },
-    );
-  };
+  let side: DesignerSide = "parts";
 
   const LINE = 25;
   const ship = (r: Rect, p: ShipDesignerProps) => {
@@ -320,10 +233,10 @@ export function createShipDesigner(ui: CanvasUI) {
           },
         );
         const inner = { ...r, y: r.y + 50, h: r.h - 50 };
-        if (side === "parts") shelf(inner, p.shelf);
+        if (side === "parts") shelf.draw(inner, p.shelf);
         else ship(inner, p);
       } else {
-        shelf(
+        shelf.draw(
           drawDeveloperPanel(ui, "designer-shelf", at.parts!, {
             title: "Parts",
             icon: "grid",

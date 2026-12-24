@@ -1,4 +1,6 @@
 import type {
+  DesignerBox,
+  DesignerPart,
   DesignerPartGroup,
   DesignerPriceLine,
   DesignerWorldProps,
@@ -14,15 +16,28 @@ import {
   CABIN_FURNITURE,
   type CabinPiece,
 } from "@sidereal/content/cabin-furniture";
-import { prefabStats, type PrefabStats } from "@sidereal/content/ship-prefab";
+import { cabinIcon, shipPartIcon } from "@sidereal/content/item-models";
+import {
+  prefabStats,
+  type PrefabComponentSpec,
+  type PrefabStats,
+} from "@sidereal/content/ship-prefab";
+import { interiorArtQuarterTurns } from "@sidereal/content/ship-furniture";
 import { materialCredits } from "@sidereal/content/ship-materials";
 import { shipOrder } from "@sidereal/sim/ship-order";
 import type { VesselPiece } from "@sidereal/sim/vessel-edit";
-import { pieceHeight, type ShipDesign } from "./design";
+import { hasFloorFor, pieceHeight, type ShipDesign } from "./design";
 
 export const credits = (n: number) => `${n.toLocaleString("en-US")} cr`;
-/** What a part costs in the shops of this station now; undefined when nobody sells it. */
-export type PartPrice = (componentId: string) => number | undefined;
+export interface PartOffer {
+  /** What the next one costs now. */
+  readonly price: number;
+  readonly left: number;
+  /** When a ship brings more: "in 2 h 10 min". */
+  readonly again?: string;
+}
+/** A part in the shops of this station; undefined when nobody sells it. */
+export type PartOffers = (componentId: string) => PartOffer | undefined;
 
 /** Pieces of prisons and hospitals are not for a small ship. */
 const NOT_ABOARD =
@@ -36,29 +51,78 @@ const said = (design: ShipDesign, text: string, ...more: string[]) =>
     .sort((a, b) => b.length - a.length)
     .reduce((line, name) => line.replaceAll(name, nameText(name)), text);
 
-/** Everything that goes into the ship, with its price. */
+const tiles = ([w, d]: readonly [number, number]) =>
+  `${w} × ${d} ${w * d === 1 ? "tile" : "tiles"}`;
+const metres = (texels: number) => (texels / 16).toFixed(1);
+
+/** Everything one can take, with its price and why it cannot be had. */
 export function shelfGroups(
   design: ShipDesign,
-  price: PartPrice,
+  offers: PartOffers,
   furniturePrice: (id: string) => number,
 ): DesignerPartGroup[] {
-  const machines = design.catalog.list().flatMap((part) => {
-    const cost = part.attach.includes("interior") ? price(part.id) : undefined;
-    return cost === undefined
-      ? []
-      : [{ id: part.id, name: part.label, price: credits(cost) }];
-  });
+  const used = new Map<string, number>();
+  for (const { what } of shipOrder(design.original, design.ship, design.catalog)
+    .goesIn)
+    used.set(what, (used.get(what) ?? 0) + 1);
+  const parts = (
+    inside: boolean,
+    room: (part: PrefabComponentSpec) => string,
+  ) =>
+    design.catalog.list().flatMap((part): DesignerPart[] => {
+      const offer =
+        part.attach.includes("interior") === inside
+          ? offers(part.id)
+          : undefined;
+      if (!offer) return [];
+      const left = offer.left - (used.get(part.id) ?? 0);
+      const off =
+        room(part) ||
+        (left > 0
+          ? ""
+          : offer.again
+            ? `Sold out, more ${offer.again}`
+            : "Sold out");
+      return [
+        {
+          id: part.id,
+          name: part.label,
+          size: tiles(part.cells),
+          price: credits(offer.price),
+          picture: shipPartIcon(part.id),
+          ...(off ? { off } : {}),
+        },
+      ];
+    });
   return [
-    { id: "machines", label: "Machines", icon: "reactor", parts: machines },
+    {
+      id: "machines",
+      label: "Machines",
+      icon: "reactor",
+      parts: parts(true, ({ cells }) =>
+        hasFloorFor(design, cells) ? "" : `Needs ${tiles(cells)} of floor`,
+      ),
+    },
     {
       id: "furniture",
       label: "Furniture",
       icon: "seat",
-      parts: CABIN_FURNITURE.filter(furniture).map(({ id, name }) => ({
+      parts: CABIN_FURNITURE.filter(furniture).map(({ id, name, texels }) => ({
         id,
         name,
+        size: `${metres(texels[0])} × ${metres(texels[1])} m`,
         price: credits(furniturePrice(id)),
+        picture: cabinIcon(id),
       })),
+    },
+    {
+      id: "outside",
+      label: "Outside",
+      icon: "thruster",
+      note: "For now an outside part can only take the place of one of the same kind and size.",
+      parts: parts(false, ({ id }) =>
+        design.hasPlace(id) ? "" : "No place for it on this ship",
+      ),
     },
   ];
 }
@@ -66,7 +130,7 @@ export function shelfGroups(
 /** Only what fits in the place of the chosen piece. */
 export const swapGroups = (
   design: ShipDesign,
-  price: PartPrice,
+  offers: PartOffers,
 ): DesignerPartGroup[] => [
   {
     id: "swap",
@@ -75,7 +139,9 @@ export const swapGroups = (
     parts: (design.swapping ?? []).map((id) => ({
       id,
       name: design.name(id),
-      price: credits(price(id) ?? 0),
+      size: tiles(design.catalog.get(id)!.cells),
+      price: credits(offers(id)?.price ?? 0),
+      picture: shipPartIcon(id),
     })),
   },
 ];
@@ -182,13 +248,13 @@ const movedBy = (a: VesselPiece, b: VesselPiece) => {
   return far < 0.05 ? "Turned" : `${far.toFixed(1)} m further`;
 };
 
-export function orderView(design: ShipDesign, price: PartPrice) {
+export function orderView(design: ShipDesign, offers: PartOffers) {
   const order = shipOrder(design.original, design.ship, design.catalog);
   const isPart = (p: VesselPiece) => !!design.catalog.get(p.what);
   const prices: DesignerPriceLine[] = [];
   let total = 0;
   for (const { what, name, count } of counted(order.goesIn.filter(isPart))) {
-    const cost = (price(what) ?? 0) * count;
+    const cost = (offers(what)?.price ?? 0) * count;
     total += cost;
     prices.push({ label: name, price: credits(cost) });
   }
@@ -239,20 +305,52 @@ export function orderView(design: ShipDesign, price: PartPrice) {
   return { order, prices, total, changes };
 }
 
+const TOWARD = {
+  fore: [1, 0],
+  port: [0, 1],
+  aft: [-1, 0],
+  starboard: [0, -1],
+} as const;
+const STAND_M = 0.6;
+/** The strip of floor before a piece, and the way one looks from there. */
+export function frontOf({
+  what,
+  turn,
+  rect,
+}: VesselPiece): DesignerBox["front"] {
+  const [x, y] = TOWARD[turn ?? "fore"],
+    // A desk is turned the way the person at it looks.
+    out = interiorArtQuarterTurns(what) ? -1 : 1,
+    [dx, dy] = [x * out, y * out];
+  return {
+    rect: [
+      dx > 0 ? rect[2] : dx < 0 ? rect[0] - STAND_M : rect[0],
+      dy > 0 ? rect[3] : dy < 0 ? rect[1] - STAND_M : rect[1],
+      dx > 0 ? rect[2] + STAND_M : dx < 0 ? rect[0] : rect[2],
+      dy > 0 ? rect[3] + STAND_M : dy < 0 ? rect[1] : rect[3],
+    ],
+    toward: [0 - dx, 0 - dy],
+  };
+}
+
 /** What the screen over the ship shows. */
 export function worldView(
   design: ShipDesign,
   project: PlanProjection,
   hovered?: VesselPiece,
+  /** The renderer shows the held piece itself. */
+  modelled = false,
 ): DesignerWorldProps {
   const box = (p: VesselPiece) => ({
     rect: p.rect,
     z: [0, pieceHeight(p.what, design.catalog)] as const,
   });
-  const { held, selected } = design,
+  const { held, selected, fitting } = design,
     preview = design.preview();
   return {
     project,
+    modelled,
+    ...(fitting ? { places: fitting.places.map(box) } : {}),
     ...(held ? { floors: design.floors } : {}),
     ...(hovered && hovered.id !== selected?.id && !held
       ? { hovered: box(hovered) }
@@ -262,7 +360,10 @@ export function worldView(
     ...(preview && held
       ? {
           held: {
-            boxes: preview.pieces.map(box),
+            boxes: preview.pieces.map((p) => ({
+              ...box(p),
+              front: frontOf(p),
+            })),
             label: `${nameText(design.name(held.what))} fits here`,
             ...(preview.why
               ? { why: said(design, preview.why, design.name(held.what)) }
@@ -283,7 +384,24 @@ export function pieceView(
     run();
     changed();
   };
-  const { held, selected } = design;
+  const { held, selected, fitting } = design;
+  if (fitting)
+    return {
+      name: design.name(fitting.what),
+      detail: fitting.places.length
+        ? "Click the part it should replace"
+        : "Nothing on this ship can make room for it",
+      held: true,
+      actions: [
+        {
+          id: "stop",
+          label: "Put away",
+          icon: "close",
+          hint: "Esc",
+          run: act(design.drop),
+        },
+      ],
+    };
   if (held)
     return {
       name: design.name(held.what),
@@ -321,7 +439,7 @@ export function pieceView(
           label: "Keep it",
           icon: "close",
           hint: "Esc",
-          run: act(design.stopSwap),
+          run: act(design.drop),
         },
       ],
     };
@@ -352,13 +470,18 @@ export function pieceView(
               run: act(() => design.startSwap(selected.id, offered)),
             },
           ]),
-      {
-        id: "out",
-        label: "Take out",
-        icon: "remove",
-        danger: true,
-        run: act(() => void design.takeOut(selected.id)),
-      },
+      // Nothing could go back to an empty place on the hull yet.
+      ...(inside
+        ? [
+            {
+              id: "out",
+              label: "Take out",
+              icon: "remove" as const,
+              danger: true,
+              run: act(() => void design.takeOut(selected.id)),
+            },
+          ]
+        : []),
     ],
   };
 }

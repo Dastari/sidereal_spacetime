@@ -41,6 +41,8 @@ PUBLISHED_RUNTIME = (
     "ship-structure/r002",
     "ship-objects/r001",
     "ship-objects/freight-r001",
+    # Pictures of ship furniture for the ship builder (#985).
+    "ship-objects/icons-r001",
     "ship-objects/airlock-r001/eva-propellant.glb",
     # What a lost ship leaves in space (#981).
     "ship-objects/salvage-r001/salvage-pile.glb",
