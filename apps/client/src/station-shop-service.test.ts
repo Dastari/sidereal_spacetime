@@ -139,7 +139,7 @@ it("lists only shops the server sent, and ignores ones it does not know", () => 
   expect(shopOfPanel("cargo")).toBeUndefined();
   expect(shopsInReach(null)).toEqual([]);
 });
-it("shows a full shelf where there is no row, and restocks by the clock", () => {
+it("shows what the server says is left, and nothing comes back by the clock", () => {
   const offer = shopOffers(stationShop("weapons")!)[0]!;
   const left = (minutesAgo: number) => {
     world("weapons", {
@@ -156,8 +156,7 @@ it("shows a full shelf where there is no row, and restocks by the clock", () => 
     return windows.read().goods[0].left;
   };
   expect(left(1)).toBe(0);
-  expect(left(11)).toBe(Math.min(offer.batch, offer.full));
-  expect(left(60 * 24)).toBe(offer.full);
+  expect(left(60 * 24)).toBe(0);
 });
 it("sends the price shown and the inventory revision, one order at a time", async () => {
   const w = world("weapons");
@@ -216,7 +215,7 @@ it("counts every quality of a model as what is left on its shelf", () => {
     shopStock(
       world("weapons", { visibleShopShelves: rows }).connection,
       NOW,
-    )[0];
+    ).find((r) => r.definitionId === "rifle");
   expect(stock(row("common"))).toMatchObject({ left: 2 });
   expect(stock(row("common"), row("uncommon"))).toMatchObject({ left: 0 });
 });

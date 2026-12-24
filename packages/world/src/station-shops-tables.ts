@@ -1,11 +1,10 @@
 /**
  * Live state of station shops (#490, #244). What a shop carries and asks is
- * content (`@sidereal/content/station-shops`); a row exists only where the live
- * state differs from it. All base tables are private.
+ * content (`@sidereal/content/station-shops`). All base tables are private.
  */
 import { table, t } from "spacetimedb/server";
 
-/** Goods that are not at a full shelf. */
+/** What is on each shelf of the shops (#997). */
 export const stationShopStock = table(
   {
     name: "station_shop_stock",
@@ -22,7 +21,7 @@ export const stationShopStock = table(
     definitionId: t.string(),
     quality: t.string(),
     quantity: t.u32(),
-    /** When the next delivery started counting. */
+    /** Basics: since when the station fills up its reserve. */
     sinceMicros: t.i64(),
   },
 );

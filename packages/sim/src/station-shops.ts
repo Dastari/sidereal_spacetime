@@ -3,7 +3,6 @@ import type { ItemRoll } from "./item-rolls";
 import {
   basePrice,
   SHOP_BUY_LIMIT,
-  SHOP_RESTOCK_MS,
   SHOP_SELL_SHARE,
   shopGoods,
   shopOffers,
@@ -26,33 +25,7 @@ import {
   WARDROBE_DEFINITION_PREFIX,
 } from "@sidereal/content/crew-wardrobe";
 import { STARTER_CLOTHING } from "@sidereal/content/crew-study-equipment";
-
-/** What the database remembers about one kind of goods. No row: a full shelf. */
-export interface ShelfRow {
-  quantity: number;
-  /** When the next delivery started counting, microseconds. */
-  sinceMicros: bigint;
-}
-const RESTOCK_MICROS = BigInt(SHOP_RESTOCK_MS) * 1000n;
-
-/** Goods on the shelf now, counting the deliveries that came since the row. */
-export function shelfNow(
-  row: ShelfRow | undefined,
-  offer: Pick<ShopOffer, "full" | "batch">,
-  nowMicros: bigint,
-): ShelfRow {
-  if (!row || row.quantity >= offer.full)
-    return { quantity: offer.full, sinceMicros: nowMicros };
-  const passed = nowMicros - row.sinceMicros;
-  const deliveries = passed > 0n ? passed / RESTOCK_MICROS : 0n;
-  const missing = BigInt(Math.ceil((offer.full - row.quantity) / offer.batch));
-  if (deliveries >= missing)
-    return { quantity: offer.full, sinceMicros: nowMicros };
-  return {
-    quantity: row.quantity + Number(deliveries) * offer.batch,
-    sinceMicros: row.sinceMicros + deliveries * RESTOCK_MICROS,
-  };
-}
+import { shelfNow, type ShelfRow } from "./station-economy";
 
 export type ShopRefusal =
   | "closed"
@@ -61,6 +34,8 @@ export type ShopRefusal =
   | "bad-quantity"
   | "price-changed"
   | "sold-out"
+  | "enough"
+  | "no-purse"
   | "locked"
   | "at-war"
   | "too-expensive";
@@ -71,6 +46,9 @@ export const SHOP_REFUSAL_TEXT: Readonly<Record<ShopRefusal, string>> = {
   "bad-quantity": `Buy between 1 and ${SHOP_BUY_LIMIT} at a time`,
   "price-changed": "The price has changed",
   "sold-out": "There are not that many left",
+  enough: "This shop has enough of these",
+  "no-purse":
+    "The shops here have no money left for that. More comes in over the day",
   locked: "Earn more Chits first: this shelf is not open to you yet",
   "at-war": "This faction does not deal with you while you are at war",
   "too-expensive": "Not enough credits",
@@ -107,7 +85,11 @@ export function quotePurchase(input: {
     return no("bad-quantity");
   if (BigInt(offer.price) !== input.expectedUnitPrice)
     return no("price-changed");
-  const shelf = shelfNow(input.shelf, offer, input.nowMicros);
+  const shelf = shelfNow(
+    input.shelf,
+    { shop: input.shop, offer },
+    input.nowMicros,
+  );
   if (shelf.quantity < quantity) return no("sold-out");
   const total = BigInt(offer.price) * BigInt(quantity);
   if (input.balance < total) return no("too-expensive");

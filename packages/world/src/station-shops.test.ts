@@ -14,6 +14,7 @@ import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { stationSections } from "@sidereal/sim/station-sections";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { shopOffers, stationShop } from "@sidereal/content/station-shops";
+import { planShelves } from "@sidereal/sim/station-economy";
 import { wingToStation } from "@sidereal/sim/station-structure";
 import { issuePersonalKit } from "./personal-kit";
 import {
@@ -32,6 +33,7 @@ import {
   visibleStationShops,
 } from "./station-shops";
 import { fitSilencer } from "./silencers";
+import { setUpShelves } from "./station-economy";
 import { changeMoney } from "./wallet";
 import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
 const KEYSTONE = { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH };
@@ -96,6 +98,9 @@ function fixture() {
     stationCommerceReceipt: table("id", { by_actor: "actorId" }),
     stationShopStock: table("id", { by_shop: "shopKey" }),
     stationShopState: table("shopKey"),
+    stationEconomy: table("stationId"),
+    stationDelivery: table("id"),
+    stationStockChange: table("id"),
     armouryCopy: table("itemId", mine),
     itemRoll: table("itemId"),
     itemOrigin: table("eventKey"),
@@ -124,6 +129,27 @@ function fixture() {
     newUuidV4: () => ({ toString: () => `id-${++n}` }),
   };
   issuePersonalKit(ctx, "me");
+  /** Every shelf full, so that no test depends on the luck of the first day. */
+  const fill = (stationId: string) => {
+    setUpShelves(ctx, stationId, "keystone");
+    const full = new Map(
+      planShelves("keystone").map(({ shop, offer: o }) => [
+        JSON.stringify([stationId, shop.id, o.definitionId, o.quality]),
+        o.full,
+      ]),
+    );
+    for (const row of db.stationShopStock.iter())
+      if (full.has(row.id))
+        db.stationShopStock.id.update({ ...row, quantity: full.get(row.id) });
+  };
+  fill("test:keystone");
+  const shelf = (shopId: string, definitionId: string, quality = "common") =>
+    visibleShopShelves(ctx).find(
+      (r) =>
+        r.shopId === shopId &&
+        r.definitionId === definitionId &&
+        r.quality === quality,
+    )?.quantity;
   let op = 0;
   const revision = () => db.inventoryState.characterId.find("me").revision;
   const buy = (
@@ -159,6 +185,8 @@ function fixture() {
     buy,
     sell,
     items,
+    fill,
+    shelf,
     revision,
     credits: () => db.characterWallet.characterId.find("me")?.credits ?? 0n,
     snapshot: () =>
@@ -184,6 +212,7 @@ function moor() {
     planId: "keystone",
     planRevision: 1,
   });
+  f.fill("s1");
 }
 /** Stand on the real station, in this room. */
 const at = (room: string, point: readonly number[]) => {
@@ -211,54 +240,12 @@ describe("station shops", () => {
     expect(f.credits()).toBe(24_280n);
     expect(f.db.inventoryItemPin.itemId.find(rifle.id).source).toBe("shop");
     expect(f.db.inventoryItemMembership.itemId.find(rifle.id)).toBeTruthy();
-    expect(visibleShopShelves(f.ctx)).toMatchObject([
-      {
-        shopId: "weapons",
-        definitionId: "rifle",
-        quality: "common",
-        quantity: 3,
-      },
-    ]);
+    expect(f.shelf("weapons", "rifle")).toBe(3);
     expect(f.db.stationCommerceReceipt.iter().at(-1)).toMatchObject({
       kind: "shop-buy",
       creditsDelta: -720n,
       targetId: rifle.id,
     });
-  });
-  it("keeps what was sold from a shelf that went to the Ship Hall (#917)", () => {
-    f.buy("engines", "part.rcs.sm", 1, 900);
-    const [sold] = f.db.stationShopStock.iter();
-    const [stationId] = JSON.parse(sold.id);
-    const put = (shopId: string, definitionId: string, quantity: number) => {
-      f.db.stationShopStock.rows.clear();
-      f.db.stationShopStock.insert({
-        ...sold,
-        id: JSON.stringify([stationId, shopId, definitionId, "common"]),
-        shopKey: JSON.stringify([stationId, shopId]),
-        definitionId,
-        quantity,
-      });
-    };
-    const EMITTER = "part.shield-emitter.md";
-    put("guns-and-shields", EMITTER, 1);
-    const seen = () =>
-      visibleShopShelves(f.ctx).map((r) => [
-        r.shopId,
-        r.definitionId,
-        r.quantity,
-      ]);
-    expect(seen()).toEqual([["ship-hall", EMITTER, 1]]);
-    expect(() => f.buy("ship-hall", EMITTER, 2, 4400)).toThrow(/that many/);
-    expect(() => f.buy("guns-and-shields", EMITTER, 1, 4400)).toThrow(
-      /not sell/,
-    );
-    f.buy("ship-hall", EMITTER, 1, 4400);
-    // One shelf, in its new shop.
-    expect(seen()).toEqual([["ship-hall", EMITTER, 0]]);
-    expect(f.db.stationShopStock.iter()).toHaveLength(1);
-    // The small shop's own shelf of a part that the hall always had is gone.
-    put("power", "part.reactor.md", 0);
-    expect(seen()).toEqual([]);
   });
   it("does nothing the second time the same operation arrives", () => {
     const same = { operationId: "once", expectedRevision: f.revision() };
@@ -309,7 +296,7 @@ describe("station shops", () => {
       const before = f.snapshot();
       try {
         f.buy("general", "mining-drill", 1, 370);
-        f.db.stationShopStock.rows.clear();
+        f.fill("test:keystone");
       } catch (error) {
         refused = (error as Error).message;
         expect(f.snapshot()).toBe(before);
@@ -399,7 +386,7 @@ describe("station shops", () => {
     expect(f.items("rifle")).toHaveLength(0);
     expect(f.db.inventoryItemPin.itemId.find(rifle.id)).toBeFalsy();
     expect(f.credits()).toBe(24_568n);
-    expect(visibleShopShelves(f.ctx)).toEqual([]);
+    expect(f.shelf("weapons", "rifle")).toBe(4);
     const issued = f.items("carbine")[0];
     expect(() => f.sell("weapons", issued.id, 1n)).toThrow(/do not buy/);
   });
@@ -427,10 +414,8 @@ describe("station shops", () => {
     ]);
     expect(rolls[0].seed).not.toBe(rolls[1].seed);
     // Each quality has its own shelf.
-    expect(visibleShopShelves(f.ctx)).toMatchObject([
-      { quality: "uncommon", quantity: 0 },
-      { quality: "common", quantity: 3 },
-    ]);
+    expect(f.shelf("weapons", "rifle", "uncommon")).toBe(0);
+    expect(f.shelf("weapons", "rifle")).toBe(3);
     // Ammunition cannot have a quality.
     f.buy("weapons", "ammo-mag-carbine", 1, 12);
     expect(f.db.itemRoll.iter()).toHaveLength(3);
@@ -445,7 +430,7 @@ describe("station shops", () => {
     expect(f.db.itemRoll.iter()).toEqual([]);
     // Its receipt stays, so the same sale cannot make it again.
     expect(f.db.itemOrigin.iter()).toHaveLength(1);
-    expect(visibleShopShelves(f.ctx)).toEqual([]);
+    expect(f.shelf("weapons", "rifle", "uncommon")).toBe(2);
 
     // One that was found: a better one is worth more, and fills no shelf.
     f.buy("weapons", "rifle", 1, 720);
@@ -456,9 +441,7 @@ describe("station shops", () => {
       itemLevel: 11,
     });
     f.sell("weapons", found.id, 1728n);
-    expect(visibleShopShelves(f.ctx)).toMatchObject([
-      { quality: "common", quantity: 3 },
-    ]);
+    expect(f.shelf("weapons", "rifle")).toBe(3);
   });
   it("never buys a bound item, and says why", () => {
     f.buy("weapons", "rifle", 1, 720);

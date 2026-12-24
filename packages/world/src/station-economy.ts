@@ -1,0 +1,349 @@
+/**
+ * Server side of the shop economy (#924, #997). `moveStock` is the one place that changes a shelf
+ * or the purse of the shops, and it leaves a record in the same transaction. Time only passes in
+ * `stepStationEconomy`, which looks once a minute; nothing here runs on every step.
+ */
+import {
+  SenderError,
+  type InferSchema,
+  type ReducerCtx,
+  type ViewCtx,
+} from "spacetimedb/server";
+import type world from "./index";
+import { inventoryDefinition } from "@sidereal/content/inventory";
+import {
+  DELIVERY_ROUTES,
+  type DeliveryRoute,
+  SHOP_STOCK,
+} from "@sidereal/content/shop-economy";
+import {
+  shelfMovedFrom,
+  type ShopOffer,
+  STATION_SHOPS,
+  type StationShop,
+  wareKey,
+} from "@sidereal/content/station-shops";
+import {
+  loadDelivery,
+  loadedAt,
+  nextVisit,
+  openingAmount,
+  openingPurse,
+  planShelves,
+  purseAfterSale,
+  purseNow,
+  shelfNow,
+  type Shelf,
+  type ShelfRow,
+} from "@sidereal/sim/station-economy";
+import { SHOP_TEST_PLAN_ENV_KEY } from "./station-shop-place";
+import { periodStarts } from "./world-clock";
+
+type Context = ReducerCtx<InferSchema<typeof world>>;
+type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db">;
+type Ware = { definitionId: string; quality: string };
+
+export const shopKeyOf = (stationId: string, shopId: string) =>
+  JSON.stringify([stationId, shopId]);
+const stockIdOf = (stationId: string, shopId: string, ware: Ware) =>
+  JSON.stringify([stationId, shopId, ware.definitionId, ware.quality]);
+const MINUTE = 60_000_000n;
+const micros = (ctx: Context) => ctx.timestamp.microsSinceUnixEpoch;
+const ROUTES = Object.keys(DELIVERY_ROUTES) as DeliveryRoute[];
+
+export const shelfRow = (
+  ctx: ReadContext,
+  stationId: string,
+  shopId: string,
+  ware: Ware,
+): ShelfRow | undefined =>
+  ctx.db.stationShopStock.id.find(stockIdOf(stationId, shopId, ware)) ??
+  undefined;
+
+function putShelf(
+  ctx: Context,
+  stationId: string,
+  shopId: string,
+  { definitionId, quality }: Ware,
+  { quantity, sinceMicros }: ShelfRow,
+) {
+  const id = stockIdOf(stationId, shopId, { definitionId, quality });
+  const row = {
+    id,
+    shopKey: shopKeyOf(stationId, shopId),
+    definitionId,
+    quality,
+    quantity,
+    sinceMicros,
+  };
+  if (ctx.db.stationShopStock.id.find(id))
+    ctx.db.stationShopStock.id.update(row);
+  else ctx.db.stationShopStock.insert(row);
+}
+
+/** What the shops of this station can pay now. */
+export function shopPurse(
+  ctx: ReadContext,
+  stationId: string,
+  nowMicros: bigint,
+): bigint {
+  const row = ctx.db.stationEconomy.stationId.find(stationId);
+  return row
+    ? purseNow({ credits: row.purse, sinceMicros: row.purseMicros }, nowMicros)
+        .credits
+    : 0n;
+}
+
+export interface StockMove {
+  shop: StationShop;
+  /** Undefined for goods this shop has no shelf for: they are only written down. */
+  offer?: ShopOffer;
+  ware: Ware;
+  /** Taken off the shelf is less than zero. */
+  change: number;
+}
+export interface StockEvent {
+  kind: string;
+  actorId?: string;
+  ref: string;
+  moves: readonly StockMove[];
+  /** Credits that a player paid to a shop, or got from it. */
+  spent?: bigint;
+  paid?: bigint;
+}
+type Line = (string | number | null)[];
+
+function record(
+  ctx: Context,
+  stationId: string,
+  event: Omit<StockEvent, "moves">,
+  goods: readonly Line[],
+) {
+  const now = micros(ctx);
+  const old = ctx.db.stationEconomy.stationId.find(stationId);
+  const purse = old
+    ? purseNow({ credits: old.purse, sinceMicros: old.purseMicros }, now)
+    : openingPurse(now);
+  const paid = event.paid ?? 0n;
+  if (paid > purse.credits)
+    throw new SenderError("The shops here have no money left for that");
+  const after = purseAfterSale(purse, event.spent ?? 0n) - paid;
+  const movements = (old?.movements ?? 0n) + 1n;
+  const row = {
+    stationId,
+    purse: after,
+    purseMicros: purse.sinceMicros,
+    movements,
+  };
+  if (old) ctx.db.stationEconomy.stationId.update(row);
+  else ctx.db.stationEconomy.insert(row);
+  ctx.db.stationStockChange.insert({
+    id: JSON.stringify([stationId, movements.toString()]),
+    stationId,
+    kind: event.kind,
+    actorId: event.actorId ?? "",
+    ref: event.ref,
+    goods: JSON.stringify(goods),
+    purseDelta: after - purse.credits,
+    purse: after,
+    createdMicros: now,
+  });
+}
+
+/** Put goods on shelves, take them off, and settle the purse. One event, one record. */
+export function moveStock(ctx: Context, stationId: string, event: StockEvent) {
+  const lines: Line[] = [];
+  for (const { shop, offer, ware, change } of event.moves) {
+    const name = [shop.id, ware.definitionId, ware.quality];
+    if (!offer) {
+      lines.push([...name, change, null]);
+      continue;
+    }
+    const before = shelfRow(ctx, stationId, shop.id, offer);
+    const shelf = shelfNow(before, { shop, offer }, micros(ctx));
+    const made = before ? shelf.quantity - before.quantity : 0;
+    if (made) lines.push([...name, made, shelf.quantity, "made"]);
+    const quantity = shelf.quantity + change;
+    if (quantity < 0) throw new SenderError("There are not that many left");
+    putShelf(ctx, stationId, shop.id, offer, { ...shelf, quantity });
+    lines.push([...name, change, quantity]);
+  }
+  record(ctx, stationId, event, lines);
+}
+
+/** The old rule, for the one time a station goes over to this one: a quarter of a full shelf came
+ * back every ten minutes. */
+function byOldRule(row: ShelfRow, full: number, now: bigint): number {
+  const passed = now - row.sinceMicros;
+  const times = passed > 0n ? Number(passed / (10n * MINUTE)) : 0;
+  return Math.min(
+    full * SHOP_STOCK.most,
+    Math.max(
+      row.quantity,
+      Math.min(full, row.quantity + times * Math.ceil(full / 4)),
+    ),
+  );
+}
+/** Give every shelf that has no row its goods: all of them on the first day of a station, later
+ * only those of new goods. A shelf that went to another shop keeps what it had (#917). */
+export function setUpShelves(ctx: Context, stationId: string, planId: string) {
+  const now = micros(ctx);
+  const first = !ctx.db.stationEconomy.stationId.find(stationId);
+  const lines: Line[] = [];
+  const put = ({ shop, offer }: Shelf, quantity: number) => {
+    putShelf(ctx, stationId, shop.id, offer, { quantity, sinceMicros: now });
+    lines.push([
+      shop.id,
+      offer.definitionId,
+      offer.quality,
+      quantity,
+      quantity,
+    ]);
+  };
+  for (const shelf of planShelves(planId)) {
+    const { shop, offer } = shelf;
+    const own = shelfRow(ctx, stationId, shop.id, offer);
+    if (own && !first) continue;
+    const from = shelfMovedFrom(shop.id, offer.definitionId);
+    const kept = own ?? (from && shelfRow(ctx, stationId, from, offer));
+    if (from)
+      ctx.db.stationShopStock.id.delete(stockIdOf(stationId, from, offer));
+    put(
+      shelf,
+      !kept
+        ? openingAmount(stationId, shelf)
+        : first
+          ? byOldRule(kept, offer.full, now)
+          : kept.quantity,
+    );
+  }
+  if (first || lines.length)
+    record(
+      ctx,
+      stationId,
+      { kind: first ? "opening" : "new-goods", ref: planId },
+      lines,
+    );
+}
+
+type Delivery = NonNullable<
+  ReturnType<Context["db"]["stationDelivery"]["id"]["find"]>
+>;
+const deliveryId = (stationId: string, route: DeliveryRoute) =>
+  JSON.stringify([stationId, route]);
+/** Names one visit of one ship. */
+const visitOf = ({ id, arrivesMicros }: Delivery) => `${id}@${arrivesMicros}`;
+type Cargo = [string, string, string, number][];
+
+function load(ctx: Context, delivery: Delivery, planId: string): Delivery {
+  const now = micros(ctx);
+  const lines = loadDelivery(
+    delivery.route as DeliveryRoute,
+    planShelves(planId).map((shelf) => ({
+      ...shelf,
+      quantity: shelfNow(
+        shelfRow(ctx, delivery.stationId, shelf.shop.id, shelf.offer),
+        shelf,
+        now,
+      ).quantity,
+    })),
+    visitOf(delivery),
+    (id) => inventoryDefinition(id)?.massKg ?? 0,
+  );
+  const goods: Cargo = lines.map(({ shelf: { shop, offer }, count }) => [
+    shop.id,
+    offer.definitionId,
+    offer.quality,
+    count,
+  ]);
+  return { ...delivery, loaded: true, goods: JSON.stringify(goods) };
+}
+function unload(ctx: Context, delivery: Delivery, planId: string) {
+  const { stationId } = delivery;
+  const shelves = new Map(
+    planShelves(planId).map((s) => [`${s.shop.id} ${wareKey(s.offer)}`, s]),
+  );
+  const moves = (JSON.parse(delivery.goods) as Cargo).flatMap(
+    ([shopId, definitionId, quality, count]): StockMove[] => {
+      const ware = { definitionId, quality };
+      const shelf = shelves.get(`${shopId} ${wareKey(ware)}`);
+      if (!shelf) return [];
+      const { shop, offer } = shelf;
+      const has = shelfNow(
+        shelfRow(ctx, stationId, shopId, ware),
+        shelf,
+        micros(ctx),
+      ).quantity;
+      // Players may have sold here since. What finds no room goes back with the ship.
+      const change = Math.min(count, offer.full - has);
+      return change > 0 ? [{ shop, offer, ware, change }] : [];
+    },
+  );
+  moveStock(ctx, stationId, {
+    kind: delivery.route,
+    ref: visitOf(delivery),
+    moves,
+  });
+}
+
+/** Stations with shops: the hosted ones, and the test place of a private database. */
+function* tradingStations(ctx: Context) {
+  const trades = (planId: string) =>
+    STATION_SHOPS.some((shop) => shop.planId === planId);
+  for (const { stationId, planId } of ctx.db.stationPlanHost.iter())
+    if (trades(planId)) yield { stationId, planId };
+  const planId = ctx.env?.[SHOP_TEST_PLAN_ENV_KEY];
+  if (planId && trades(planId)) yield { stationId: `test:${planId}`, planId };
+}
+/** Whether this copy of the program has looked at the shelves yet: a new release may have new goods. */
+let looked = false;
+/** The shops' own time. With nobody online it goes on just the same. */
+export function stepStationEconomy(ctx: Context, previous: bigint | undefined) {
+  const now = micros(ctx);
+  if (looked && !periodStarts(previous, now, MINUTE)) return;
+  const started = !looked;
+  for (const { stationId, planId } of tradingStations(ctx)) {
+    if (started || !ctx.db.stationEconomy.stationId.find(stationId))
+      setUpShelves(ctx, stationId, planId);
+    for (const route of ROUTES) visit(ctx, stationId, planId, route);
+  }
+  looked = true;
+}
+function visit(
+  ctx: Context,
+  stationId: string,
+  planId: string,
+  route: DeliveryRoute,
+) {
+  const now = micros(ctx);
+  const id = deliveryId(stationId, route);
+  const old = ctx.db.stationDelivery.id.find(id);
+  const next = (): Delivery => ({
+    id,
+    stationId,
+    route,
+    arrivesMicros: nextVisit(route, now),
+    loaded: false,
+    goods: "[]",
+  });
+  let row = old ?? next();
+  if (row.arrivesMicros <= now) {
+    unload(ctx, row.loaded ? row : load(ctx, row, planId), planId);
+    row = next();
+  }
+  if (!row.loaded && loadedAt(row.arrivesMicros) <= now)
+    row = load(ctx, row, planId);
+  if (!old) ctx.db.stationDelivery.insert(row);
+  else if (row !== old) ctx.db.stationDelivery.id.update(row);
+}
+
+/** For a test: the next ship of a route comes within two minutes. */
+export function callDelivery(ctx: Context, stationId: string, route: string) {
+  const row = ctx.db.stationDelivery.id.find(
+    deliveryId(stationId, route as DeliveryRoute),
+  );
+  if (!row) throw new SenderError("No such ship");
+  const soon = micros(ctx) + 2n * MINUTE;
+  if (row.arrivesMicros > soon)
+    ctx.db.stationDelivery.id.update({ ...row, arrivesMicros: soon });
+}

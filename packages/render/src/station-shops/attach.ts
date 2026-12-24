@@ -15,7 +15,7 @@ import {
 import { NOTICE_ROOM_M } from "../station-people/mind";
 import { createShopGoods } from "./goods";
 
-/** What is left of a good that is not at a full shelf. */
+/** What is left of a good. */
 export interface ShopStock {
   shopId: string;
   definitionId: string;
@@ -205,7 +205,7 @@ export function attachStationShops(scene: Scene, view: StationView) {
           shown.get(shop.id)?.look(stationToWing(wing, player), own === room);
       }
     },
-    /** Shelves that are not full, from the server's rows. */
+    /** What is on the shelves, from the server's rows. */
     stock(rows: readonly ShopStock[]) {
       if (rows === stock) return;
       // The first rows only tell how it is.
@@ -216,7 +216,7 @@ export function attachStationShops(scene: Scene, view: StationView) {
               r.shopId === row.shopId && r.definitionId === row.definitionId,
           );
           const npc = staff.find(({ id }) => id === row.shopId)?.npc;
-          if (npc && row.left < (before?.left ?? Infinity)) sold.add(npc);
+          if (npc && before && row.left < before.left) sold.add(npc);
         }
       known = true;
       stock = rows;
