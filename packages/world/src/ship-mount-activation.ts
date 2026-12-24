@@ -1,3 +1,4 @@
+import { gunPowerLack, mountedDraw } from "@sidereal/sim/mount-draw";
 import { isBackdrop } from "@sidereal/content/shared-system";
 import { activeCharacterFor, activeCharacterListFor } from "./active-character";
 import {
@@ -253,7 +254,21 @@ export function loadRig(ctx: Context, shipId: string) {
       a = availability![key];
     return supply[key] >= 1 && a?.power >= 1 && a.performance > 0 && a.fuel > 0;
   }
-  return { ...binding, ready };
+  /** Words for a large gun that has too little power. */
+  function lack(id: string) {
+    const drawn = mountedDraw(binding!.doc, id),
+      gun = drawn && binding!.installed(id);
+    if (!gun) return undefined;
+    return gunPowerLack(
+      gun.power.activeKw + drawn.activeKw,
+      power!.generationW / 1000,
+      Math.min(
+        supply["mount:" + id] ?? 0,
+        availability!["mount:" + id]?.power ?? 0,
+      ),
+    );
+  }
+  return { ...binding, ready, lack };
 }
 type Rig = NonNullable<ReturnType<typeof loadRig>>;
 /** What fires: a ship with its prefab, or a battery of a station, whose mounts
@@ -264,6 +279,7 @@ export type WeaponRig = Pick<
 > & {
   doc?: Rig["doc"];
   mounts: readonly { id: string }[];
+  lack?: Rig["lack"];
 };
 // Persist spent mass by magazine socket, shared by linked mounts. Toggling
 // automation, changing seats and reconnecting cannot refill a magazine.
@@ -440,8 +456,8 @@ export function resolve(
   if (payload && weapon.class !== "missile") return "Missile launcher required";
   if (weaponsAreCold(ctx.db, shipId, ctx.timestamp.microsSinceUnixEpoch))
     return "Weapons are cold";
-  if (!rig.ready(mountId) || mountDisabled(ctx, shipId, mountId))
-    return "Mount unavailable";
+  if (mountDisabled(ctx, shipId, mountId)) return "Mount unavailable";
+  if (!rig.ready(mountId)) return rig.lack?.(mountId) ?? "Mount unavailable";
   const key = mountSlotKey(shipId, mountId);
   const events = ctx.db.shipMountActivation;
   const prior = events.key.find(key);

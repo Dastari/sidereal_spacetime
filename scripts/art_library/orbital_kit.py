@@ -651,7 +651,7 @@ def main():
     parts += salvage(Block)
     from orbital_reactor import reactor
 
-    parts += [reactor(Block, s) for s in ("sm", "md", "lg")]
+    parts += [reactor(Block, s) for s in ("sm", "md", "lg", "xl")]
     from orbital_drives import drive
     from orbital_lift import lift
     from orbital_sensors import sensors

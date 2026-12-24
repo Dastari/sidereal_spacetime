@@ -622,6 +622,24 @@
     }
   },
   {
+    "id": "reactor.xl",
+    "name": "Fusion reactor XL",
+    "group": "Ship systems",
+    "category": "Power",
+    "path": null,
+    "triangles": 0,
+    "materials": [],
+    "status": "planned",
+    "grid": {
+      "width": 5,
+      "depth": 5,
+      "height": 2.3,
+      "mount": "interior",
+      "fits": false,
+      "reason": "No model to measure"
+    }
+  },
+  {
     "id": "battery.sm",
     "name": "Battery bank SM",
     "group": "Ship systems",
@@ -36429,7 +36447,7 @@
     "group": "Ship systems",
     "category": "Covers",
     "path": "/assets/ship-components/covers-r001/ion-drive.salvaged.sm.glb",
-    "triangles": 988,
+    "triangles": 1032,
     "materials": ["dark", "metal", "primary", "secondary", "trim"]
   },
   {
@@ -36447,7 +36465,7 @@
     "group": "Ship systems",
     "category": "Covers",
     "path": "/assets/ship-components/covers-r001/ion-drive.sm.glb",
-    "triangles": 988,
+    "triangles": 1032,
     "materials": ["dark", "metal", "primary", "secondary", "trim"]
   },
   {
@@ -36528,7 +36546,7 @@
     "group": "Ship systems",
     "category": "Covers",
     "path": "/assets/ship-components/covers-r001/resonance-drive.aurelian.sm.glb",
-    "triangles": 988,
+    "triangles": 1208,
     "materials": ["dark", "metal", "primary", "secondary", "trim"]
   },
   {

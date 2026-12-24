@@ -64,7 +64,7 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
   let darkness = 0,
     rim: DirectionalLight | undefined;
   const forward = new Vector3();
-  /** Only people get the rim, and only while the rooms are dark. */
+  /** Only people and gear on the floor get the rim, and only while the rooms are dark. */
   function rimPeople() {
     if (!rim) return;
     rim.includedOnlyMeshes = [

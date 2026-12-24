@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { DbConnection } from "../packages/net/src/generated";
 import { readDeveloperAnswer } from "../packages/sim/src/developer-rights";
 import { developerDefinitionsSmoke } from "./developer-definitions-smoke";
+import { developerDraftsSmoke } from "./developer-drafts-smoke";
 import { developerLiveSmoke } from "./developer-live-smoke";
 import type { ownerSql } from "./lifecycle-smoke";
 
@@ -111,11 +112,13 @@ export async function developerSmoke(
         .subscribe([`SELECT * FROM ${table}`]);
       await wait(() => rejected, `${table} is private`);
     }
-    const grant = (revoked: boolean, may = "inspect") =>
+    const grant = (revoked: boolean, may = "inspect", to = admin) =>
       operator(
         "operator_set_developer_grant",
-        JSON.stringify(`developer-grant-${may}-${revoked}-${stamp}`),
-        JSON.stringify(admin.identity!.toHexString()),
+        JSON.stringify(
+          `developer-${to === admin ? "" : "second-"}${may}-${revoked}-${stamp}`,
+        ),
+        JSON.stringify(to.identity!.toHexString()),
         JSON.stringify(`developer.${may}`),
         FOREVER,
         String(revoked),
@@ -171,6 +174,10 @@ export async function developerSmoke(
           String(revoked),
         ),
     });
+    const drafts = await developerDraftsSmoke({
+      ...{ admin, player },
+      grant: (c, may, revoked) => grant(revoked, may, c),
+    });
     await admin.reducers.leaveDeveloper({});
     await refused(player, "ordinary account, while somebody else may");
     grant(true);
@@ -183,6 +190,7 @@ export async function developerSmoke(
       cost,
       live,
       definitions,
+      drafts,
     };
   } finally {
     admin.disconnect();
