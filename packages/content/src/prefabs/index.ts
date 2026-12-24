@@ -32,6 +32,7 @@ import { MAW_PLAN } from "./maw-plan";
 import { LANTERN_PLAN } from "./lantern-plan";
 import { LONG_WATCH_PLAN } from "./long-watch-plan";
 import { SHUTTLE_PLAN } from "./shuttle-plan";
+import { FACTION_SHUTTLES } from "./faction-shuttles";
 export {
   ALBATROSS_PLAN,
   PETREL_PLAN,
@@ -52,6 +53,7 @@ export {
   LANTERN_PLAN,
   LONG_WATCH_PLAN,
   SHUTTLE_PLAN,
+  FACTION_SHUTTLES,
 };
 export {
   CW_CUTTER,
@@ -109,6 +111,7 @@ export const SHIP_PLANS: readonly ShipPrefabDocumentV1[] = [
   LANTERN_PLAN,
   LONG_WATCH_PLAN,
   SHUTTLE_PLAN,
+  ...FACTION_SHUTTLES,
 ];
 
 /** Templates expressible and editable with the ordinary Shipyard grammar tools. */
