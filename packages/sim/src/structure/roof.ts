@@ -7,6 +7,7 @@ import {
   type StructureMount,
   type StructureVolume,
   type StructureInput,
+  type StructureBoard,
   type BuiltStructure,
   type Range,
 } from "./input";
@@ -22,6 +23,8 @@ import {
   partsIn,
 } from "./outline";
 import { deckOf, sunkDeck } from "./roof-deck";
+import { cargoRoof } from "./roof-cargo";
+import { isHorn } from "./jaws";
 import { RIM, browOf, rimOf } from "./rim";
 import { glazingOf } from "./cockpit";
 
@@ -31,10 +34,15 @@ const PLATE = 5,
   /** Edges of thick plates: a wide chamfer that catches the light. */
   HEAVY: [number, number] = [0.9, 0.95];
 
+/** Greys of the plates of a mended ship. */
+const GREYS = [0.55, 0.75, 1, 1.05, 1.35, 1.7];
+
 type Rect = [x: number, y: number, w: number, d: number];
 export interface RoofShape {
   pen: Pen;
   top: number;
+  /** Its plates come from many ships. */
+  mended?: boolean;
   /** The parts of a rectangle of tiles that lie inside the rim. */
   shapeOf(rect: Rect, inset?: number, cut?: number): Pt2[][];
 }
@@ -77,6 +85,7 @@ export function roof(
     shape: RoofShape = {
       pen,
       top,
+      mended: input.patched,
       shapeOf: ([x, y, w, d], inset = 0.5, cut = 0) =>
         partsIn(
           octagon(
@@ -143,8 +152,19 @@ export function roof(
         )
       : new Set<string>();
   sunkDeck(shape, deck, middle, input);
-  armour(shape, input, {
-    free: new Set([...free].filter((k) => !deck.has(k))),
+  const armoured = new Set([...free].filter((k) => !deck.has(k)));
+  if (tall && input.front)
+    for (const k of cargoRoof(pen, input, {
+      // The rim of the roof needs its own tile.
+      free: new Set([...armoured].filter((k) => isWhole(k, loops.get(1)!))),
+      top,
+      middle,
+      seats,
+      signs: out.signs,
+    }))
+      armoured.delete(k);
+  armour(shape, input, volume, {
+    free: armoured,
     box: [x0, y0, x1, y1],
     outline,
     seed: `${input.id}:${volume.id}`,
@@ -259,7 +279,12 @@ interface Plate {
   high: number;
 }
 /** Thick plates in rows. Both sides of a ship are the same. */
-function armour(shape: RoofShape, input: StructureInput, a: Armour) {
+function armour(
+  shape: RoofShape,
+  input: StructureInput,
+  volume: StructureVolume,
+  a: Armour,
+) {
   const { free, box, seed, tall, pod } = a,
     [x0, y0, x1, y1] = box,
     middle = (y0 + y1) / 2,
@@ -341,6 +366,8 @@ function armour(shape: RoofShape, input: StructureInput, a: Armour) {
     nameOn(shape, plates, input.name, middle);
   if (tall && input.front && !shape.pen.out.signs.length)
     sunOn(shape, plates, input);
+  if (!tall && !pod && input.front && !input.crystals && !isHorn(input, volume))
+    wingOn(shape, plates, input);
   for (const plate of plates)
     for (const rect of divideAt(a.outline, plate.rect))
       lay(shape, { ...plate, rect }, tall || pod, middle);
@@ -433,6 +460,58 @@ function sunOn(
       h: Math.min(w, d) * 0.68,
     });
   }
+}
+/** A wing carries the emblem on one side of the ship and its number on the
+ * other, to be read from that side. */
+function wingOn(
+  { pen, top, shapeOf }: RoofShape,
+  plates: Plate[],
+  input: StructureInput,
+) {
+  const ys = input.volumes
+      .filter(({ rooms }) => rooms)
+      .flatMap(({ outline }) => outline.map((p) => p[1])),
+    middle = (Math.min(...ys) + Math.max(...ys)) / 2,
+    fits = plates.flatMap((plate) => {
+      const [x, y, w, d] = plate.rect,
+        // One tile is too narrow for the emblem.
+        what: StructureBoard["what"] =
+          d < 2 || y + d / 2 > middle ? "number" : "emblem",
+        whole = what === "emblem" ? Math.min(w, d) : Math.min(w, d * 2);
+      for (const k of [0.8, 0.7, 0.6, 0.5]) {
+        const wide = whole * k,
+          size: [number, number] =
+            what === "emblem" ? [wide, wide] : [wide, wide * 0.32];
+        if (wide < 0.9) break;
+        const parts = shapeOf(
+            [x + (w - size[0]) / 2, y + (d - size[1]) / 2, ...size],
+            0,
+          ),
+          area = parts.reduce((sum, part) => sum + Math.abs(areaOf(part)), 0);
+        if (area > size[0] * size[1] * 256 * 0.999)
+          return [{ plate, what, size }];
+      }
+      return [];
+    }),
+    best = fits.sort((p, q) => q.size[0] - p.size[0])[0];
+  if (!best) return;
+  const {
+    plate,
+    what,
+    size: [w, h],
+  } = best;
+  plate.kind = "plain";
+  const [x, y, along, across] = plate.rect;
+  pen.out.names.push({
+    what,
+    flat: true,
+    always: true,
+    at: [x + along / 2, y + across / 2],
+    turn: y + across / 2 < middle ? 0 : Math.PI,
+    z: (top + plate.high) / TEXELS,
+    w,
+    h,
+  });
 }
 const fill = (tiles: Iterable<string>, seed: string) =>
   fillTiles(
@@ -551,7 +630,7 @@ function accents(
   });
 }
 function lay(
-  { pen, top, shapeOf }: RoofShape,
+  { pen, top, shapeOf, mended }: RoofShape,
   { rect, kind, slot, high }: Plate,
   strong: boolean,
   middle: number,
@@ -569,13 +648,24 @@ function lay(
       (1 +
         (hash01("tone", x, y, w) - 0.5) * (slot === "primary" ? 0.24 : 0.3)) *
       // Now and then one that is older.
-      (kind === "plate" && hash01("old", x, y) < 0.22 ? 0.74 : 1),
+      (kind === "plate" && hash01("old", x, y) < 0.22 ? 0.74 : 1) *
+      // On a mended ship hardly two of them have the same grey.
+      (mended && slot === "primary"
+        ? GREYS[Math.floor(hash01("grey", x, y) * GREYS.length)]!
+        : 1),
+    /** Sheets are welded on it: nothing stands there. */
+    welded =
+      !!mended &&
+      kind === "plate" &&
+      slot === "primary" &&
+      w * d >= 3 &&
+      hash01("weld", x, y) < 0.62,
     small = shapes.length > 1 || shapes[0]!.length > 6;
   for (const points of shapes)
     pen.prism("roof.plate", "plate", slot, "up", points, [top, top + high], {
       skip: "<",
       soft: small && !strong ? [0.6, 0.8] : HEAVY,
-      skin: kind,
+      skin: welded ? "patched" : kind,
       // Numbers are read from the side of the ship they are nearer to.
       turned: y + d / 2 > middle,
       box,
@@ -583,6 +673,7 @@ function lay(
     });
   if (
     kind === "plate" &&
+    !welded &&
     slot === "primary" &&
     !small &&
     w >= 2 &&
@@ -624,6 +715,7 @@ function lay(
   // A second layer of armour on some of the largest plates.
   if (
     kind === "plate" &&
+    !welded &&
     !small &&
     w >= 3 &&
     d >= 2 &&

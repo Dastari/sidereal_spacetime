@@ -69,6 +69,12 @@ const params = new URLSearchParams(location.search),
     { preserveDrawingBuffer: true, stencil: true },
   ),
   scene = new Scene(engine);
+{
+  // Another name on the boards: `name=HIGH PAD`.
+  const name = params.get("name"),
+    doc = prefabById(shipId);
+  if (name && doc) (doc.markings as { name: string }).name = name;
+}
 scene.useRightHandedSystem = true;
 scene.clearColor = new Color4(0.012, 0.016, 0.024, 1);
 scene.environmentTexture = new HDRCubeTexture(

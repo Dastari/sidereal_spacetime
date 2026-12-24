@@ -11,7 +11,7 @@ import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
 import type { Scene } from "@babylonjs/core/scene";
 
-export const SKIN_ROOT = "/assets/ship-structure/r001/";
+export const SKIN_ROOT = "/assets/ship-structure/r002/";
 export interface SkinOptions {
   /** Without them the plates are plain paint. */
   off?: boolean;
@@ -32,7 +32,7 @@ function maps(scene: Scene) {
     const { small } = shipSkinOptions(scene);
     list = ["relief", "paint"].map((name) => {
       const map = new Texture(
-        `${SKIN_ROOT}${name}${small ? "-1024" : ""}.png`,
+        `${SKIN_ROOT}${name}${small ? "-1024" : ""}.webp`,
         scene,
         false,
         true,

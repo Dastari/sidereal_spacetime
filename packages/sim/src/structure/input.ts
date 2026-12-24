@@ -111,6 +111,8 @@ export interface StructureBoard {
   light?: boolean;
   /** It lies on the roof. */
   flat?: boolean;
+  /** It is seen as well while one walks inside, as on a wing. */
+  always?: boolean;
 }
 export interface BuiltStructure {
   layers: StructureLayer[];
