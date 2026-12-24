@@ -35,6 +35,7 @@ import {
   affordable,
   buyBlock,
   creditText,
+  drawPartScale,
   drawShopFront,
   drawShopNotice,
   drawShopSteps,
@@ -66,7 +67,15 @@ const lowerIsBetter = new Set([
 ]);
 
 /** Named after a size, but a bigger one is not a better one. */
-const notASum = new Set(["Footprint", "Size", "Supply"]);
+const notASum = new Set([
+  "Footprint",
+  "Size",
+  "In a crate",
+  "Covers",
+  "Real size",
+  "Real height",
+  "Supply",
+]);
 
 /** What a real item adds to its model. */
 interface Figures {
@@ -346,7 +355,11 @@ export function createShopWindow(
           );
         }
         if (view.faction) line("It binds to you when you buy it.");
-        if (good.freight) {
+        if (good.soldAt) line(`On show in the ${good.soldAt}.`, palette.gold);
+        y += drawPartScale(ui, { ...page, y: page.y + y, h: 0 }, d.id);
+        if (good.unshown && !good.soldAt)
+          line("In the store room: it has no place in the shop.");
+        if (good.freight && !good.soldAt) {
           line("Too heavy to carry.", palette.gold);
           line("It goes into your docked ship if a crate has room.");
           line("Otherwise it waits at the Freight exchange.");
@@ -687,14 +700,16 @@ export function createShopWindow(
             definition: g.definition,
             amount: g.price,
             currency: view.currency ?? CREDITS,
-            note: shut
-              ? `At ${g.opensAt!.toLocaleString("en-AU")}`
-              : left === 0
-                ? "Sold out"
-                : left <= 5
-                  ? `${left} left`
-                  : "",
-            dim: left === 0 || shut,
+            note: g.soldAt
+              ? g.soldAt.split(",")[0]!
+              : shut
+                ? `At ${g.opensAt!.toLocaleString("en-AU")}`
+                : left === 0
+                  ? "Sold out"
+                  : left <= 5
+                    ? `${left} left`
+                    : "",
+            dim: left === 0 || shut || !!g.soldAt,
             selected: wide && id === current?.definition.id,
             run: () => pick(g),
           };

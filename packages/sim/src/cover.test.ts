@@ -280,7 +280,12 @@ describe("things made as cover", () => {
       "camera.stand: 0.15 too high",
       "cooler.1: 0.20 too high",
       "island: 0.05 too high, 0.10 too deep",
-      "stand.part.4: 2.00 too deep",
+      "stand.show.1: 0.25 is too low",
+      "stand.show.2: 0.25 is too low",
+      "stand.show.4: 0.25 is too low",
+      "stand.show.big: 0.25 is too low, 1.50 too deep",
+      "stand.show.long: 0.25 is too low, 0.50 too deep",
+      "stand.show.pair: 0.25 is too low, 0.50 too deep",
       "table.council: 0.40 too deep",
     ]);
     expect(

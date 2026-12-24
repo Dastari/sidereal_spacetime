@@ -10,7 +10,11 @@ import {
   OPERATOR_ITEM_KITS,
 } from "./inventory";
 import { INVENTORY_PHYSICAL_DEFINITIONS } from "./inventory-physical-definitions";
-import { SHIP_PART_DEFINITIONS } from "./ship-part-items";
+import {
+  SHIP_PART_DEFINITIONS,
+  shipPart,
+  shipPartSize,
+} from "./ship-part-items";
 import { CARGO_CONTAINER_SPECS } from "./cargo-containers";
 import { ITEM_QUALITIES, uniqueQuality } from "./item-rolls";
 import { rollModel } from "./roll-models";
@@ -27,6 +31,8 @@ import {
   shopModels,
   shopOffers,
   STATION_SHOPS,
+  shelfMovedFrom,
+  showroomOffers,
   stationShop,
 } from "./station-shops";
 import {
@@ -351,7 +357,8 @@ describe("shop layout", () => {
       if (offers.length <= 60)
         for (const offer of offers)
           expect(
-            shown.has(offer.definitionId),
+            // Without a stand of its size a ship part is only on the list.
+            shown.has(offer.definitionId) || !!shipPart(offer.definitionId),
             `${shop.id} ${offer.definitionId}`,
           ).toBe(true);
       else
@@ -372,7 +379,8 @@ describe("shop layout", () => {
         (n, p) => n + (SHOP_PIECE_SLOTS[p.kind]?.slots.length ?? 0),
         0,
       );
-      if (shown.size > 1)
+      // Without furniture the shelves of a shop for ship parts stay empty.
+      if (offers.some((o) => !shipPart(o.definitionId)) && shown.size > 1)
         expect(layout.displays.length, shop.id).toBeGreaterThanOrEqual(
           Math.min(100, slots) - 2,
         );
@@ -405,5 +413,65 @@ describe("shop layout", () => {
         desks[0]!.at[1] - desks[1]!.at[1],
       ),
     ).toBeCloseTo(counter.size[0] / 2);
+  });
+});
+
+describe("ship parts in the shops (#917)", () => {
+  const planShops = STATION_SHOPS.filter((s) => s.planId === "keystone");
+  const sellers = (id: string) =>
+    planShops
+      .filter((s) => shopOffers(s).some((o) => o.definitionId === id))
+      .map((s) => s.id);
+  it("sells every part in exactly one shop, the big ones in the Ship Hall", () => {
+    for (const { id } of SHIP_PART_DEFINITIONS)
+      expect(sellers(id), id).toHaveLength(1);
+    expect(sellers("part.reactor.sm")).toEqual(["power"]);
+    expect(sellers("part.reactor.md")).toEqual(["ship-hall"]);
+    expect(sellers("part.ion-drive.md")).toEqual(["ship-hall"]);
+    expect(shopOffers(stationShop("ship-hall")!)).toHaveLength(13);
+  });
+  it("tells the customer of a small shop what the Ship Hall has of its kind", () => {
+    const { shop, offers } = showroomOffers(stationShop("engines")!)!;
+    expect(shop.id).toBe("ship-hall");
+    expect(offers.map((o) => o.definitionId)).toEqual([
+      "part.ion-drive.md",
+      "part.thrust-block.md",
+      "part.ion-drive.salvaged.md",
+      "part.resonance-drive.aurelian.md",
+    ]);
+    // Every big part is named in one small shop.
+    const named = planShops.flatMap((s) =>
+      (showroomOffers(s)?.offers ?? []).map((o) => o.definitionId),
+    );
+    expect(named.sort()).toEqual(
+      shopOffers(shop)
+        .map((o) => o.definitionId)
+        .sort(),
+    );
+    expect(showroomOffers(weapons)).toBeUndefined();
+    expect(showroomOffers(shop)).toBeUndefined();
+  });
+  it("moves a shelf only to the shop that sells its goods now", () => {
+    for (const { id } of SHIP_PART_DEFINITIONS)
+      for (const shop of planShops) {
+        const from = shelfMovedFrom(shop.id, id);
+        if (!from) continue;
+        expect(sellers(id)).toEqual([shop.id]);
+        expect(stationShop(from), from).toBeDefined();
+      }
+    expect(shelfMovedFrom("ship-hall", "part.shield-emitter.md")).toBe(
+      "guns-and-shields",
+    );
+    expect(shelfMovedFrom("ship-hall", "part.reactor.md")).toBeUndefined();
+  });
+  it("says how large a part is", () => {
+    expect(shipPartSize("part.reactor.md")).toEqual({
+      tiles: "3 × 3 tiles",
+      metres: "2.7 × 2.2 m",
+      high: "2.0 m",
+    });
+    expect(shipPartSize("part.battery.sm")!.tiles).toBe("1 × 1 tile");
+    expect(shipPartSize("part.ion-drive.sm")!.tiles).toBe("3 × 1 tiles");
+    expect(shipPartSize("rifle")).toBeUndefined();
   });
 });

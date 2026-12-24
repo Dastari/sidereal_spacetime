@@ -14,7 +14,7 @@ import {
   type SubstanceFigures,
 } from "@sidereal/content/contraband";
 import { provision } from "@sidereal/content/provisions";
-import { shipPart } from "@sidereal/content/ship-part-items";
+import { shipPart, shipPartSize } from "@sidereal/content/ship-part-items";
 import {
   ARSENAL_PARTS,
   type ArsenalWeight,
@@ -370,6 +370,13 @@ export function itemDetails(
                     ["Payload", d.storage.maxMassKg + " kg"],
                   ]
                 : []));
+  const size = shipPartSize(d.id);
+  if (size)
+    values.push(
+      ["Covers", size.tiles],
+      ["Real size", size.metres],
+      ["Real height", size.high],
+    );
   if (!weapon) {
     if (d.equipSlot) values.push(["Equipment slot", d.equipSlot]);
     values.push(["Footprint", d.width + " × " + d.height]);
@@ -466,7 +473,11 @@ export function itemCard(
       ? [{ label: "Equipment slot", value: d.equipSlot }]
       : []),
     { label: quantity > 1 ? "Stack mass" : "Mass", value: mass },
-    { label: "Size", value: `${d.width} × ${d.height}` },
+    // The real size of a ship part stands above; this is its place in a crate.
+    {
+      label: shipPartSize(d.id) ? "In a crate" : "Size",
+      value: `${d.width} × ${d.height}`,
+    },
     ...(quantity > 1 ? [{ label: "Quantity", value: String(quantity) }] : []),
     ...(own?.maker ? [{ label: "Made by", value: own.maker }] : []),
     ...(look.colours ? [{ label: "Colours", value: look.colours }] : []),

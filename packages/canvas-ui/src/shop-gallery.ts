@@ -8,6 +8,7 @@ import {
   SHOP_BUY_LIMIT,
   shopCurrency,
   shopOffers,
+  showroomOffers,
   stationShop,
   wareKey,
 } from "@sidereal/content/station-shops";
@@ -39,6 +40,7 @@ const worn = (
 /** A shop with local stock and money. Nothing here reaches the game. */
 export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
   const shop = stationShop(shopId)!;
+  const hall = showroomOffers(shop);
   const stock = new Map(shopOffers(shop).map((o) => [wareKey(o), o.full]));
   let balance = shop.faction ? 185 : 2_400;
   let state: ShopJob["state"] = "free";
@@ -54,14 +56,22 @@ export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
     sign: shop.neon.text,
     icon: shopIcon(shop.neon.icon),
     accent: shop.neon.color,
-    goods: shopOffers(shop).map((o) => ({
+    goods: [
+      ...shopOffers(shop).map((o) => ({ ...o, soldAt: undefined })),
+      ...(hall?.offers ?? []).map((o) => ({
+        ...o,
+        soldAt: `${hall!.shop.name}, deck 2`,
+      })),
+    ].map((o) => ({
       definition: INVENTORY_DEFINITIONS.find((d) => d.id === o.definitionId)!,
       section: o.section,
       quality: o.quality,
       level: o.level,
       price: o.price,
       opensAt: o.opensAt,
-      left: stock.get(wareKey(o))!,
+      freight: o.freight,
+      soldAt: o.soldAt,
+      left: stock.get(wareKey(o)) ?? o.full,
     })),
     resale: resale.slice(sold),
     currency: shopCurrency(shop),
