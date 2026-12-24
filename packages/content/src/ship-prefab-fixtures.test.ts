@@ -18,6 +18,40 @@ import {
 } from "./ship-prefab";
 
 const catalog = defaultPrefabComponentCatalog();
+/** Ships authored before half-tile fixture rule F2 (#743). Remove a ship when its rooms are rebuilt. */
+const OFF_GRID_BEFORE_F2: ReadonlySet<string> = new Set([
+  "au.l.cathedral-plan",
+  "au.m.crescent-plan",
+  "au.s.lumen-plan",
+  "au.s.shuttle-plan",
+  "cry.m.shard-plan",
+  "cry.s.shuttle-plan",
+  "cw.m.cutter-plan",
+  "cw.s.patrol",
+  "cw.s.patrol-plan",
+  "cw.s.shuttle-plan",
+  "fed.l.albatross-fleet",
+  "fed.l.albatross-plan",
+  "fed.l.bastion-plan",
+  "fed.l.kestrel-fleet",
+  "fed.l.kestrel-plan",
+  "fed.m.crest-plan",
+  "fed.m.heron-fleet",
+  "fed.m.heron-plan",
+  "fed.m.wayfarer-plan",
+  "fed.s.petrel-fleet",
+  "fed.s.petrel-plan",
+  "fed.s.shuttle-plan",
+  "fed.s.wren",
+  "fed.s.wren-plan",
+  "ind.m.mule-plan",
+  "ind.s.shuttle-plan",
+  "rj.l.maw-plan",
+  "rj.m.marauder-plan",
+  "rj.s.jackal-plan",
+  "rj.s.shuttle-plan",
+]);
+
 const locker = FED_WREN.fixtures![0];
 const withFixtures = (fixtures: unknown) =>
   JSON.parse(JSON.stringify({ ...FED_WREN, fixtures })) as unknown;
@@ -212,7 +246,7 @@ describe("prefab storage fixtures (hand-placed storage sockets)", () => {
     ).toContain("fixture.post");
   });
 
-  it("enforces half-tile and wall-face alignment (rule F2) on new ships and strict checks (#743)", () => {
+  it("holds new ships to half-tile and wall-face alignment (rule F2, #743)", () => {
     const hold = FED_WREN.rooms.find((r) => r.id === "hold")!;
     // FED_WREN's legacy locker at [6.95, 1.2] is off the 0.5 m grid along the wall.
     expect(fixtureGridIssue(hold, locker)).toMatch(/0\.5 m half-tile/);
@@ -221,15 +255,22 @@ describe("prefab storage fixtures (hand-placed storage sockets)", () => {
         (i) => i.code,
       ),
     ).toContain("fixture.grid");
-    // A new ship design (not in the legacy allowlist) fails validation if a fixture is off F2.
     const newShip = (fixtures: PrefabFixture[]): ShipPrefabDocumentV1 => ({
       ...FED_WREN,
-      id: "fed.s.new-grid-test",
       fixtures,
     });
+    // A ship that is flying stays valid; only its author is held to the grid.
     expect(
       validateShipPrefab(newShip([locker]), catalog).map((i) => i.code),
-    ).toContain("fixture.grid");
+    ).not.toContain("fixture.grid");
+    for (const ship of PREFAB_SHIPS)
+      if (!OFF_GRID_BEFORE_F2.has(ship.id))
+        expect(
+          validatePrefabFixtures(ship, catalog, { strictGrid: true }).filter(
+            (i) => i.code === "fixture.grid",
+          ),
+          ship.id,
+        ).toEqual([]);
     // Snapping along the wall to 0.5 m with back touching the room's wall face passes F2.
     const [w, h] = fixtureSize(locker);
     expect(w).toBe(0.75);
@@ -240,9 +281,9 @@ describe("prefab storage fixtures (hand-placed storage sockets)", () => {
     };
     expect(fixtureGridIssue(hold, onWallFace)).toBeNull();
     expect(
-      validatePrefabFixtures(newShip([onWallFace]), catalog).filter(
-        (i) => i.code === "fixture.grid",
-      ),
+      validatePrefabFixtures(newShip([onWallFace]), catalog, {
+        strictGrid: true,
+      }).filter((i) => i.code === "fixture.grid"),
     ).toEqual([]);
     // Free-standing on half-tile edges also passes F2.
     const onHalfTiles: PrefabFixture = {
