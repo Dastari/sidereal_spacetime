@@ -33,7 +33,9 @@ describe("stationObjectDetails / groundItemDetails / stationOutsideDetails (#742
     lines: [
       {
         id: "line-1",
-        shipId: "keystone-1",
+        instanceId: "keystone-1",
+        designId: "",
+        name: "",
         deckId: "station:keystone-1:2",
         x: 50,
         y: 50,
@@ -54,7 +56,10 @@ describe("stationObjectDetails / groundItemDetails / stationOutsideDetails (#742
           tanks: [],
         }),
         stateJson: "{}",
-        updatedAtMicros: 0n,
+        stockJson: "{}",
+        savedMicros: 0n,
+        cratesJson: "[]",
+        mayOrder: false,
       },
     ],
   };
