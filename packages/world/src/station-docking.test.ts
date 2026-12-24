@@ -80,6 +80,7 @@ import {
   setStationBerthClosed,
   stepStationBerths,
   tryBoardFromStation,
+  tryStepAshore,
   visibleStationBerths,
 } from "./station-docking";
 import { turnWalk } from "./walk-floor";
@@ -1474,8 +1475,8 @@ describe("the channel under a hangar (#903)", () => {
       look.deep = false;
     };
   });
-  /** A hangar with people on its whole floor and a ship that flies in from space. */
-  function hangar(berthId: string, kind = SMALL) {
+  /** Ships are found by the cell they are in now. */
+  function space() {
     const f = fixture(),
       motions = f.db.shipWorldMotion;
     motions.by_cell.filter = ([, x, y]: bigint[]) =>
@@ -1483,6 +1484,11 @@ describe("the channel under a hangar (#903)", () => {
         const { cellX, cellY } = spatialCell(row);
         return BigInt(cellX) === x && BigInt(cellY) === y;
       });
+    return f;
+  }
+  /** A hangar with people on its whole floor and a ship that flies in from space. */
+  function hangar(berthId: string, kind = SMALL) {
+    const f = space();
     const berth = plan.berths.find(({ id }) => id === berthId)!,
       [x0, y0, x1, y1] = plan.rooms.find(({ id }) => id === berth.room)!.rect,
       ctx = () => f.context(OPERATOR),
@@ -1707,6 +1713,46 @@ describe("the channel under a hangar (#903)", () => {
     },
     30000,
   );
+
+  it("lets nobody out of a door in the bow, over the channel", () => {
+    const f = space(),
+      { x, y, heading } = poseAt("H2", 5),
+      who = f.install(1, { x, y, heading }, SMALL);
+    f.ask(who, "H2");
+    f.run(20);
+    expect(f.claim(who)).toMatchObject({ phase: "docked", collarOut: true });
+    const { eva } = shipPrefabBinding(f.db, who.shipId)!,
+      entries = eva.entries as (typeof eva.entries)[number][],
+      side = entries[0]!,
+      nose = Math.max(
+        ...eva.hull.flatMap(({ outline }) => outline.outer.map((p) => p[1])),
+      ),
+      bow = {
+        ...side,
+        id: "bow",
+        hatch: [0, nose] as [number, number],
+        normal: [0, 1] as [number, number],
+      },
+      out = (entry: typeof bow) => {
+        const actor = f.db.character.id.find(who.id),
+          at = {
+            localX: entry.hatch[0] + entry.normal[0] * 0.6,
+            localY: entry.hatch[1] + entry.normal[1] * 0.6,
+          };
+        return tryStepAshore(
+          f.context(OPERATOR),
+          { ...actor, ...at },
+          entry as never,
+        );
+      };
+    entries.push(bow);
+    try {
+      expect(out(bow)).toBe("stay");
+    } finally {
+      entries.pop();
+    }
+    expect(out(side as never)).toBe("ashore");
+  });
 
   it("stays shut for a ship of the old depth", () => {
     look.deep = false;

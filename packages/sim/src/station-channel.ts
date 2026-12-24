@@ -539,6 +539,28 @@ export function channelStand(
     f.at[1] + f.along[1] * p - f.out[1] * q,
   ];
 }
+/** Bridges go to the hatches in the sides. A door in the bow or stern opens over the channel: nobody
+ * steps out there. */
+export function channelUnderDoor(
+  plan: StationPlan,
+  over: readonly ShipOverChannel[],
+  berthId: string,
+  entryId: string,
+): boolean {
+  const ship = over.find((s) => s.berthId === berthId),
+    state = ship && channelState(plan, ship),
+    entry = ship?.ship.model.entries.find(({ id }) => id === entryId);
+  if (!state || !entry || state.bridges.some((b) => b.entryId === entryId))
+    return false;
+  const { hatch, normal } = entry,
+    [u, v] = berthPoint(
+      berthFrame(plan, state.berth),
+      ship.ship.pose,
+    )([hatch[0] + normal[0] * 0.6, hatch[1] + normal[1] * 0.6]),
+    gap = state.gaps[Math.floor(v / C.rowM) + C.sillRows];
+  return !!gap && channelOpen(gap) && u > gap[0] && u < gap[1];
+}
+
 /** Half a station wall and a hair. */
 const WALL_M = 0.13;
 /** So deep in its door a walker is still on the station's side. */

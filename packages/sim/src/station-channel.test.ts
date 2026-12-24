@@ -1,5 +1,9 @@
 import { expect, it } from "vitest";
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import {
+  PREFAB_SHIPS,
+  SHIP_PLANS,
+  WATCH_SHIPS,
+} from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
 import {
@@ -13,6 +17,7 @@ import {
   channelMotion,
   channelOpen,
   channelStand,
+  channelUnderDoor,
   channelState,
   shipsOverChannel,
   stationChannel,
@@ -43,7 +48,7 @@ import {
 
 const bays = plan.berths.filter((berth) => stationChannel(plan, berth)),
   catalog = defaultPrefabComponentCatalog(),
-  ships = PREFAB_SHIPS.map((doc) => {
+  ships = [...PREFAB_SHIPS, ...SHIP_PLANS, ...WATCH_SHIPS].map((doc) => {
     const model = prefabEvaModel(doc, catalog);
     return {
       id: doc.id,
@@ -194,7 +199,17 @@ it("has a bridge to each hatch, and people walk from the room to every door", ()
       frame = frameOf(c, ship, true),
       { to } = place(c),
       back = state.channel.rows + 0.6;
-    expect(state.bridges.length, c.name).toBe(c.model.entries.length);
+    // A door in the bow has none, and nobody steps out of it over the channel.
+    const over = [{ berthId: c.berth.id, ship }],
+      sideways = c.model.entries.filter(({ normal }) => !normal[1]);
+    expect(sideways.length, c.name).toBeGreaterThan(0);
+    expect(state.bridges.map((b) => b.entryId).sort(), c.name).toEqual(
+      sideways.map(({ id }) => id).sort(),
+    );
+    for (const { id, normal } of c.model.entries)
+      expect(channelUnderDoor(plan, over, c.berth.id, id), c.name).toBe(
+        !!normal[1],
+      );
     for (const bridge of state.bridges) {
       const sign = bridge.side ? 1 : -1,
         edges = state.gaps.map((gap) => gap[bridge.side] * sign),

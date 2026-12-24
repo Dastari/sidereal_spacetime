@@ -41,6 +41,7 @@ import {
   berthBoarding,
   shipToStation,
 } from "@sidereal/sim/station-berth-floor";
+import { channelUnderDoor } from "@sidereal/sim/station-channel";
 import { ATTACKER_BERTH_TEXT } from "@sidereal/sim/station-defence";
 import { stationDockDeck } from "@sidereal/sim/station-structure";
 import { evaExitThrough } from "@sidereal/sim/eva";
@@ -71,6 +72,7 @@ import {
   priorOperation,
   requireShipOperator,
 } from "./ship-operator";
+import { deepShipsOf } from "./station-channels";
 import {
   berthClaimOf,
   berthTraffic,
@@ -776,6 +778,16 @@ export function tryStepAshore(
   const host = ctx.db.stationPlanHost.stationId.find(claim.stationId);
   const plan = host && planOf(ctx.db, host);
   if (!plan) return "stay";
+  if (
+    bay &&
+    channelUnderDoor(
+      plan,
+      deepShipsOf(ctx, claim.stationId, plan),
+      claim.berthId,
+      entry.id,
+    )
+  )
+    return "stay";
   const [x, y] = shipToStation(
     { x: claim.toX, y: claim.toY, heading: claim.toHeading },
     [actor.localX, actor.localY],

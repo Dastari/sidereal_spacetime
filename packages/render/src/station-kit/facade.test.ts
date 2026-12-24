@@ -7,7 +7,11 @@ import {
   compileStation,
   stationDockDeck,
 } from "@sidereal/sim/station-structure";
-import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
+import {
+  PREFAB_SHIPS,
+  SHIP_PLANS,
+  prefabById,
+} from "@sidereal/content/prefabs";
 import { prefabEvaModel, rotate } from "@sidereal/sim/eva";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import {
@@ -321,7 +325,7 @@ describe("the fronts of Keystone", () => {
       bounds = new Map(pieces.map(({ id, bounds }) => [id, bounds])),
       dock = station.decks.get(stationDockDeck(KEYSTONE_PLAN))!.elevationM,
       // From the keel of the deepest ship to the roof of the highest.
-      heights = PREFAB_SHIPS.flatMap((doc) =>
+      heights = [...PREFAB_SHIPS, ...SHIP_PLANS].flatMap((doc) =>
         buildStructure(
           structureOfShip(
             doc,
