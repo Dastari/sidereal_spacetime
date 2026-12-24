@@ -64,7 +64,8 @@ export const COMPRESSIBLE = new Set([
 // These are complete gzip payloads fetched by the wardrobe, never HTTP
 // encoding sidecars. No other .pack path is part of the public surface.
 const CREW_PACK =
-  /^\/assets\/crew\/(?:flightline|packs|visors|medical|arsenal-[a-z]+)-r\d+\/parts\/(?:armor|arsenal|groom|hair|headwear|outfits)\/[a-z0-9_]+(?:\.[a-z0-9_]+)+-(?:all|wide|narrow)(?:-(?:full|cap|fringe))?(?:-(?:seated|lying|lying_r|lying_l))?\.glb\.pack$/;
+  // eva-pack: the jetpack of clients before the packs of #738, for the change over and a way back.
+  /^\/assets\/crew\/(?:flightline|eva-pack|packs|visors|medical|arsenal-[a-z]+)-r\d+\/parts\/(?:armor|arsenal|groom|hair|headwear|outfits)\/[a-z0-9_]+(?:\.[a-z0-9_]+)+-(?:all|wide|narrow)(?:-(?:full|cap|fringe))?(?:-(?:seated|lying|lying_r|lying_l))?\.glb\.pack$/;
 const SIDECARS = new Set([".br", ".gz"]);
 const PUBLIC_ASSET_PREFIXES = [
   "/assets/",
@@ -79,7 +80,7 @@ const HASHED_BUNDLE =
   /^\/assets\/[^/]+-[A-Za-z0-9_-]{8}\.(?:js|mjs|css|wasm|map|woff2?|ttf)$/;
 /** Explicitly revisioned, hash-pinned runtime asset directories whose bytes never mutate in place. */
 const REVISIONED_ASSET =
-  /^(?:\/reviewed-planets\/[^/]+-r\d+\/|\/assets\/(?:ship-kit|ship-components|ship-objects|ship-logic|ship-access|wayfarer-access|hull-access|gun-kit|machine-kit)\/r\d+\/|\/assets\/(?:ship-study|construction)\/[^/]+-r\d+\/|\/assets\/crew\/(?:study-v\d+-r\d+|flightline-r\d+|refit-r\d+|packs-r\d+|visors-r\d+|medical-r\d+|anims-r\d+|arsenal-[a-z]+-r\d+|voxel\/r\d+|items\/r\d+)\/)/;
+  /^(?:\/reviewed-planets\/[^/]+-r\d+\/|\/assets\/(?:ship-kit|ship-components|ship-objects|ship-logic|ship-access|wayfarer-access|hull-access|gun-kit|machine-kit)\/r\d+\/|\/assets\/(?:ship-study|construction)\/[^/]+-r\d+\/|\/assets\/crew\/(?:study-v\d+-r\d+|flightline-r\d+|refit-r\d+|eva-pack-r\d+|packs-r\d+|visors-r\d+|medical-r\d+|anims-r\d+|arsenal-[a-z]+-r\d+|voxel\/r\d+|items\/r\d+)\/)/;
 export const isImmutableAssetPath = (pathname) =>
   HASHED_BUNDLE.test(pathname) || REVISIONED_ASSET.test(pathname);
 export const ASSET_HASH_DIGITS = 12;
