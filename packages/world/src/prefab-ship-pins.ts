@@ -283,6 +283,28 @@ export const FED_BASTION_PIN: PinnedPrefabShip = {
   description: "Bastion (Federation shielded frigate, size L)",
 };
 
+/**
+ * The shuttle (#948), only issued by an operator: no price, no shop, no starter. A change of the
+ * plan needs a new `revision` there and a new pin here; this one then moves to
+ * `PREFAB_UPGRADE_SOURCES`, with the old plan in `fixtures/`.
+ */
+export const FED_SHUTTLE_PIN: PinnedPrefabShip = {
+  prefabId: "fed.s.shuttle-plan",
+  catalogRevision: "ship-components-v1@4",
+  blueprintSha256:
+    "ab4e62883466606c98f5410886ce6b7810c5fb35dc98bc3d59f7493547d65b15",
+  flightDefinitionSha256:
+    "ed9c3c970011564b56502304702afe299da56c95036853e81b0018ea8b83ace3",
+  description: "Curlew (Federation shuttle, size S, plan r1)",
+  issueStock: [
+    {
+      socketKey: "lock/shipyard.equipment.wall-locker",
+      containerName: "EVA suit locker",
+      kit: "eva-suit",
+    },
+  ],
+};
+
 /** Explicit range refit only. Regular Bastion issue and upgrades still target r5. */
 export const FED_BASTION_REPAIR_PIN: PinnedPrefabShip = {
   ...FED_BASTION_PIN,
@@ -320,6 +342,7 @@ export const REGISTERED_PREFAB_PINS: readonly PinnedPrefabShip[] = [
   ...FEDERATION_FLEET_PINS,
   RJ_MARAUDER_PIN,
   FED_BASTION_PIN,
+  FED_SHUTTLE_PIN,
 ];
 
 /**

@@ -7,6 +7,7 @@ import {
   MARAUDER_PLAN,
   MAW_PLAN,
   PREFAB_SHIPS,
+  SHUTTLE_PLAN,
   SHIP_PLANS,
   STARTER_CANDIDATES,
   WAYFARER_PLAN,
@@ -46,26 +47,30 @@ describe.each(SHIP_PLANS.map((ship) => [ship.id, ship] as const))(
       expect(STARTER_CANDIDATES).not.toContain(ship.id);
     });
 
-    it("wakes people beside a bunk, on free floor", () => {
-      expect(prefabWakePoint(ship, catalog)).not.toBeNull();
-      const frame = prefabWalkFrame(ship, catalog);
-      // The bunk first, the pilot's place second.
-      const places = prefabConstructionSpawnPreference(
-        prefabConstructionDocument(ship, catalog),
-      );
-      expect(places).toHaveLength(2);
-      expect(
-        canOccupyDeck(
-          frame,
-          {
-            shipId: frame.shipId,
-            deckId: frame.deckId,
-            position: places[0],
-          },
-          0.3,
-        ),
-      ).toBe(true);
-    });
+    // The shuttle has no bed: one wakes at the pilot's place.
+    it.skipIf(ship === SHUTTLE_PLAN)(
+      "wakes people beside a bunk, on free floor",
+      () => {
+        expect(prefabWakePoint(ship, catalog)).not.toBeNull();
+        const frame = prefabWalkFrame(ship, catalog);
+        // The bunk first, the pilot's place second.
+        const places = prefabConstructionSpawnPreference(
+          prefabConstructionDocument(ship, catalog),
+        );
+        expect(places).toHaveLength(2);
+        expect(
+          canOccupyDeck(
+            frame,
+            {
+              shipId: frame.shipId,
+              deckId: frame.deckId,
+              position: places[0],
+            },
+            0.3,
+          ),
+        ).toBe(true);
+      },
+    );
 
     it("has power, cooling and thrust to spare", () => {
       const s = prefabStats(ship, catalog);
@@ -81,6 +86,14 @@ describe.each(SHIP_PLANS.map((ship) => [ship.id, ship] as const))(
 
 // One leg for every door, so each is walked through.
 const LEGS: [ShipPrefabDocumentV1, Leg[]][] = [
+  [
+    SHUTTLE_PLAN,
+    [
+      ["hatch to the suits", [4, 0.8], [4.5, 1.7]],
+      ["suits to the chair", [4.5, 1.7], [6.5, 1.5]],
+      ["chair to the reactor", [6.5, 1.5], [2.5, 1.5]],
+    ],
+  ],
   [
     WAYFARER_PLAN,
     [
