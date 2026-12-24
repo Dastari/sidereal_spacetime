@@ -32,7 +32,7 @@ import {
 import { prefabConstructionSpawnPreference } from "./prefab-deck-objects";
 import { inDoorway, reachablePanel, shipLogicModel } from "./ship-logic-model";
 import { shipBuildProblems } from "./ship-build-check";
-import { walkPlan } from "./ship-plan-walk";
+import { piecesOutOfReach, walkPlan } from "./ship-plan-walk";
 import { every } from "@sidereal/content/test-every";
 
 const catalog = defaultPrefabComponentCatalog();
@@ -357,6 +357,12 @@ it("nobody who presses a lock button stands in a door", () => {
     },
   );
 });
+
+it("one can stand before every console, machine, locker and kitchen", () =>
+  every(
+    PLANS.map((ship) => [ship.id, ship] as const),
+    (_, ship) => expect(piecesOutOfReach(ship)).toEqual([]),
+  ));
 
 it("nothing stands in front of a lock button", () =>
   every(

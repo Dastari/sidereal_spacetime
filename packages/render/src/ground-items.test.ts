@@ -193,7 +193,13 @@ describe("ground item meshes", () => {
     );
     const engine = new NullEngine(),
       scene = new Scene(engine);
-    const ground = createGroundItems(scene, new TransformNode("ship", scene));
+    const onLoaded = vi.fn();
+    const ground = createGroundItems(
+      scene,
+      new TransformNode("ship", scene),
+      undefined,
+      onLoaded,
+    );
     try {
       const rows = PROVISIONS.map(({ id }) => ({
         id,
@@ -212,6 +218,12 @@ describe("ground item meshes", () => {
       await vi.waitFor(() => {
         for (const { id } of rows) expect(drawn(id), id).not.toEqual([]);
       });
+      // All of them get the light of the people in the room, in one go.
+      ground.update(rows, true);
+      ground.update(rows, true);
+      expect(onLoaded).toHaveBeenCalledTimes(1);
+      for (const { id } of rows)
+        expect(ground.meshes()).toEqual(expect.arrayContaining(drawn(id)));
       for (const { id } of rows) {
         const { min, max } = root(id).getHierarchyBoundingVectors();
         // It stands on the floor and fits one square of the bag: 0.25 m, or a handle more.

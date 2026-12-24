@@ -155,6 +155,7 @@ import {
   dockingPanel,
   stationDockingScene,
 } from "./station-docking";
+import { createGateCommand, gatePanel, jumpGateScene } from "./jump-gate";
 import { createEvaSuitInput } from "./eva-suit-input";
 import { evaDockingForScene, evaTethersForScene } from "./eva-tether-scene";
 import { airlockReadout, pressureWarnings } from "./airlock-readout";
@@ -3697,6 +3698,10 @@ export default function App({
                           live.current.uiState.interior,
                         )
                       : undefined,
+                  gates: () =>
+                    connection.current
+                      ? jumpGateScene(connection.current.db)
+                      : undefined,
                   // Other players' ships: exterior only, from the accepted visible_ship_* views.
                   ships: {
                     store: deliveryShips.store,
@@ -4183,14 +4188,28 @@ export default function App({
                   hatchGuidance: () => view.current?.hatchGuidance() ?? [],
                   docking: {
                     ...dockingCommands,
-                    read: () =>
-                      connection.current
-                        ? dockingPanel(
-                            connection.current.db,
-                            live.current.uiState.seated,
-                            dockingCommands.request,
-                          )
-                        : undefined,
+                    useGate: createGateCommand(
+                      dockingCommands.send,
+                      (point) => {
+                        const { uiState, cruiseRelation } = live.current,
+                          nav = uiState.tactical;
+                        if (!nav?.canPilot || stopField()) return;
+                        cruise.cancel();
+                        autopilot.set(nav.scope, point);
+                        if (point) autopilot.toggle(nav.scope, cruiseRelation);
+                        refresh((v) => v + 1);
+                      },
+                    ),
+                    read: () => {
+                      if (!connection.current) return;
+                      const { db } = connection.current,
+                        { seated } = live.current.uiState,
+                        { request } = dockingCommands;
+                      return (
+                        dockingPanel(db, seated, request) ??
+                        gatePanel(db, seated, request)
+                      );
+                    },
                   },
                   bodyCompass: (space) => view.current?.bodyCompass(space),
                   groundItems: () => view.current?.groundItemLabels() ?? [],

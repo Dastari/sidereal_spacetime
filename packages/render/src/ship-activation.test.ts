@@ -557,3 +557,42 @@ it("sweeps a hit across the roof in flight and leaves the cabin clear on deck", 
   fx.update([], "w", () => binding, 1550, false, 6550, frame);
   expect(scene.meshes[0].isEnabled()).toBe(false);
 });
+
+it("flashes at every barrel of a side gun, turned about its own axis", () => {
+  const { show, strips, event, binding } = setup("side-cannon.lg");
+  binding.doc = {
+    ...binding.doc,
+    mounts: [
+      ...binding.doc.mounts,
+      {
+        id: "side",
+        component: "side-cannon.lg",
+        attach: "face",
+        at: [6, 0],
+        normal: "starboard",
+      },
+    ],
+  };
+  event.mountId = "side";
+  event.key = "w/side";
+  const flashes = (heading: number) => {
+    event.localHeading = heading;
+    event.sequence++;
+    show(Number(event.sequence) * 5000);
+    return strips(Shape.Flash).map(({ x, endX, z, y }) => ({
+      x: (x + endX) / 2,
+      y,
+      z,
+    }));
+  };
+  show(0);
+  const out = flashes(-Math.PI / 2);
+  expect(out).toHaveLength(3);
+  // Three barrels side by side, 6.35 m out from the hull.
+  expect(new Set(out.map(({ x }) => x.toFixed(2))).size).toBe(1);
+  expect(out[0].z - out[1].z).toBeCloseTo(out[1].z - out[2].z);
+  expect(Math.abs(out[0].z - out[2].z)).toBeCloseTo(1.24);
+  const turned = flashes(-Math.PI / 4);
+  expect(turned[1].x).toBeCloseTo(out[1].x - 5 * (1 - Math.SQRT1_2));
+  expect(turned[1].z).toBeCloseTo(out[1].z - 5 * Math.SQRT1_2);
+});

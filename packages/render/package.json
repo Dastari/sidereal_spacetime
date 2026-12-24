@@ -55,6 +55,8 @@
     "./prefab-ship/blueprint-svg": "./src/prefab-ship/blueprint-svg.ts",
     "./crew-displays": "./src/crew-displays.ts",
     "./station-docking": "./src/station-docking/index.ts",
+    "./jump-gate": "./src/jump-gate/index.ts",
+    "./environment/jump-look": "./src/environment/jump-look.ts",
     "./training-station": "./src/training-station/index.ts",
     "./crew-arena": "./src/crew-arena.ts",
     "./character-preview": "./src/character-preview.ts",

@@ -288,6 +288,11 @@ describe("ships", () => {
     expect(db().ship.id.find(id).name).toBe("Target");
     undo(swapped.operationId);
     expect(sha()).toBe(old);
+    // Two designs of one name are told apart.
+    expect(
+      plan({ do: "design", kind: "ship", id, design: "fed.s.wren-plan" })
+        .lines[0],
+    ).toMatch("from Wren (fed.s.wren) to Wren (fed.s.wren-plan)");
     // A number is never used for two layouts.
     expect(revision()).toBe(3n);
     expect(

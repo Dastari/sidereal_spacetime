@@ -47,6 +47,7 @@ export const SHIP_COMPONENT_CATALOG_ID = "ship-components-v1";
  *   (outward and both ways along the face) and each nozzle acts at its exit point; main-drive
  *   reversers act at the drive's nozzle exit. Stats are unchanged from revision 3; the flight
  *   compiler (`prefab-flight.ts`, `PREFAB_QUAD_RCS_CATALOG_REVISION`) reads the revision.
+ *   Side guns came back on 2026-12-24 (#940): they stand on the side of a hull, on whole tiles.
  * - 5 (2026-12-23, #806; one building system: size and power limit a part, not the word station):
  *   adds the XXL roof parts, everything else as in revision 4. Keystone reads it. Ships stay on 4
  *   until there is a hull class and a place in the shipyard for XXL parts.
@@ -1547,9 +1548,9 @@ const weaponKinds: WeaponKind[] = [
       W({
         class: "ballistic",
         damageType: "kinetic",
-        damagePerShot: [55, 110, 210][i],
-        projectilesPerShot: [1, 1, 2][i],
-        roundsPerShot: [1, 1, 2][i],
+        damagePerShot: [55, 110, 140][i],
+        projectilesPerShot: [1, 1, 3][i],
+        roundsPerShot: [1, 1, 3][i],
         shotsPerMinute: [80, 65, 50][i],
         rangeM: [1000, 1250, 1500][i],
         projectileSpeedMps: 1000,
@@ -1561,7 +1562,7 @@ const weaponKinds: WeaponKind[] = [
     cost: [2200, 5200, 12000],
     buildTimeS: [80, 160, 320],
     notes:
-      "Hull-face broadside sponson with a limited 90 degree arc; LG has twin barrels.",
+      "Hull-face broadside sponson with a limited 90 degree arc; LG fires one shot from each of its three barrels.",
   },
 ];
 
@@ -2694,15 +2695,18 @@ function applyGrammar(c: ShipComponentDefinition): ShipComponentDefinition {
 }
 /**
  * Revision 3 mount rules (owner, 2026-09-29): weapons and sensors mount on the roof only, through
- * roof mount tiles (fixed directional or turret; see `ship-mount-tiles.ts`). Face-only weapons have
- * no roof art yet, so they leave the buildable catalog (`future`) until they get it.
+ * roof mount tiles (fixed directional or turret; see `ship-mount-tiles.ts`). Side guns were `future`
+ * in revision 3. From revision 4 they are buildable (#940): they stand on the side of a hull and
+ * bring their own mount.
  */
 const FACE_ONLY_WEAPONS = new Set(["side-cannon", "torpedo-launcher"]);
 function applyRevisionRules(rev: number) {
   return (c: ShipComponentDefinition): ShipComponentDefinition => {
     if (rev < 3 || (c.family !== "weapon" && c.family !== "sensor")) return c;
     if (c.family === "weapon" && FACE_ONLY_WEAPONS.has(c.kind))
-      return { ...c, status: "future" };
+      return rev < 4
+        ? { ...c, status: "future" }
+        : { ...c, mount: { ...c.mount, sockets: ["face"] } };
     return {
       ...c,
       revision: Math.max(c.revision, 3),
