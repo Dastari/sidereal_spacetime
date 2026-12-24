@@ -233,6 +233,7 @@ export function createShipSystemsWindow(
       const row = {
         label: engine.label,
         on: engine.connected,
+        offText: "Off",
         pending: state.pending === engine.id,
         disabled: !state.ready || !!state.pending || !engine.enabled,
         change: (on: boolean) => actions.power(engine.id, on),

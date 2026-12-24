@@ -3,6 +3,7 @@ import {
   createFreightWindow,
   type FreightView,
 } from "@sidereal/canvas-ui/shop-freight";
+import { nameText } from "@sidereal/canvas-ui/kit";
 import { createKioskWindow } from "@sidereal/canvas-ui/shop-kiosk";
 import {
   shopIcon,
@@ -489,7 +490,8 @@ export function openStationShopService(
           )
         ? ". Collect it at the Freight exchange"
         : ". Loaded into your ship";
-  const nameOf = (d: InventoryDefinition | undefined) => d?.name ?? "item";
+  const nameOf = (d: InventoryDefinition | undefined) =>
+    nameText(d?.name ?? "item");
   const actions = {
     buy: (
       definitionId: string,

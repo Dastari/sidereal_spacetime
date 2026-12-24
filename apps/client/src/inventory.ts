@@ -2,6 +2,7 @@ import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import { crateNames } from "@sidereal/sim/cargo-containers";
 import { readSlotPolicy } from "./cargo-slot-policy";
 import type { DbConnection } from "@sidereal/net";
+import { openPiles, pileContainer } from "./salvage";
 import type { InventoryState } from "@sidereal/canvas-ui";
 import {
   CHARACTER_CARRY_LIMIT_KG,
@@ -41,6 +42,8 @@ export function inventoryView(
     connection && cargo.some((c) => !c.parentItemId && c.kind === "grid")
       ? crateNames(connection.db.ownShipCargoContainers.iter())
       : undefined;
+  const piles = ready && connection ? openPiles(connection.db) : [],
+    salvage = new Set(piles.map((pile) => pile.containerId));
   return {
     revision: status?.revision.toString() ?? "0",
     items:
@@ -51,6 +54,11 @@ export function inventoryView(
               ...item,
               equipmentSlot: "" as const,
             })),
+            ...(piles.length
+              ? [...connection.db.visibleSalvageItems.iter()]
+                  .filter((item) => salvage.has(item.containerId))
+                  .map((item) => ({ ...item, equipmentSlot: "" as const }))
+              : []),
           ] as InventoryState["items"])
         : [],
     containers:
@@ -67,6 +75,7 @@ export function inventoryView(
               scopedCargo: true,
               carried: false,
             })),
+            ...piles.map(pileContainer),
           ] as InventoryState["containers"])
         : [],
     hotbar:
