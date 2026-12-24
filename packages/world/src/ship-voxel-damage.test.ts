@@ -23,11 +23,11 @@ vi.mock("spacetimedb/server", () => ({
 }));
 
 import {
-  NO_PATCH_KIT_REFUSAL,
   applyShipVoxelDamage,
   ownShipVoxelDamage,
   repairShipVoxel,
 } from "./ship-voxel-damage";
+import { lifecycleEvents, lifecycleTestTables } from "./lifecycle-test-tables";
 import { hullPiece, pieceShed } from "./scrap";
 import WREN_R2 from "./fixtures/fed-s-wren-r2.prefab.json";
 import {
@@ -106,6 +106,7 @@ function fixture() {
     shipInventoryGrant: mockTable({ by_grantee: "granteeOwner" }),
     shipPieceShed: mockTable({ by_ship: "shipId" }, "key"),
     prefabShipPin: mockTable({}, "pin"),
+    ...lifecycleTestTables(),
   };
 
   // Seed ship-A owned by Alice, ship-B owned by Bob.
@@ -604,7 +605,7 @@ test("repairShipVoxel takes patch kits once on success, nothing on refusal, and 
       expectedRevision: 1n,
       operationId: "no-kits-1",
     }),
-  ).toThrow(NO_PATCH_KIT_REFUSAL);
+  ).toThrow(/Need 1 patch kit to repair \(have 0\)/);
   expect(f.db.shipVoxelDamage.id.find(damaged.id)?.revision).toBe(1n);
   expect(f.db.shipVoxelRepairReceipt.rows).toHaveLength(0);
 
@@ -757,7 +758,7 @@ test("repairShipVoxel takes patch kits once on success, nothing on refusal, and 
       expectedRevision: 3n,
       operationId: "charlie-no-grant",
     }),
-  ).toThrow(NO_PATCH_KIT_REFUSAL);
+  ).toThrow(/Need 1 patch kit to repair \(have 0\)/);
   expect(f.db.inventoryItem.id.find("crate-kit")?.quantity).toBe(2);
 
   // Grant Charlie ship cargo access -> Charlie can use the ship crate's patch kit.
@@ -782,6 +783,72 @@ test("repairShipVoxel takes patch kits once on success, nothing on refusal, and 
   });
   expect(f.db.inventoryItem.id.find("crate-kit")?.quantity).toBe(1);
   expect(f.db.shipCargoContainer.id.find("crate-1").revision).toBe(2n);
+  // Every consumption path (bag, repair bay, crate) recorded a lifecycle audit event.
+  const auditIds = new Set(lifecycleEvents(f.db).map((e) => e.objectId));
+  expect(auditIds.has("bag-kit")).toBe(true);
+  expect(auditIds.has("bay-1")).toBe(true);
+  expect(auditIds.has("crate-kit")).toBe(true);
+});
+
+test("consumePatchKits uses inventoryItem.by_container and never scans inventoryItem.iter() for an empty crate", () => {
+  const f = fixture();
+  applyShipVoxelDamage(f.ctxAlice, "ship-a", {
+    deckIndex: 0,
+    x: 1.0,
+    y: 0.0,
+    z: 0.5,
+    radiusM: 0.08,
+    damage: 0.5,
+    maxCells: 1,
+  });
+  const damaged = f.db.shipVoxelDamage.rows[0];
+  f.db.inventoryItem.id.delete("kits-alice");
+  f.db.shipCargoContainer.insert({
+    id: "empty-crate",
+    shipId: "ship-a",
+    deckId: "deck-a-0",
+    sizeClass: "cargo-crate-small",
+    x: 0,
+    y: 0,
+    quarterTurns: 0,
+    label: "Empty",
+    revision: 1n,
+    updatedMicros: 1n,
+  });
+  f.db.inventoryContainer.insert({
+    id: "empty-crate",
+    characterId: "",
+    parentItemId: "",
+    kind: "grid",
+    name: "Empty",
+    width: 4,
+    height: 4,
+    maxMassKg: 500,
+    capacityLitres: 0,
+    amountLitres: 0,
+    liquidType: "",
+    shipId: "ship-a",
+    localX: 0,
+    localY: 0,
+    carried: false,
+  });
+  const iterSpy = vi.fn(() => {
+    throw new Error("inventoryItem.iter() must not be called");
+  });
+  f.db.inventoryItem.iter = iterSpy;
+  expect(() =>
+    repairShipVoxel(f.ctxAlice, {
+      shipId: "ship-a",
+      deckIndex: damaged.deckIndex,
+      vx: damaged.vx,
+      vy: damaged.vy,
+      vz: damaged.vz,
+      amount: 0.2,
+      expectedRevision: 1n,
+      operationId: "empty-crate-no-scan",
+    }),
+  ).toThrow(/Need 1 patch kit to repair \(have 0\)/);
+  expect(iterSpy).not.toHaveBeenCalled();
 });
 
 test("repairShipVoxel calls forgetShed only when a hull edge metre is whole and kits spent exceed its scrap", () => {

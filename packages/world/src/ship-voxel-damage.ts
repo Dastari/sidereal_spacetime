@@ -16,17 +16,8 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import { activeCharacterFor, activeCharacterListFor } from "./active-character";
-import { canAccessShipCargo } from "./cargo-containers";
-import { crateInStationBeam } from "./cargo-in-beam";
 import { requireAlive } from "./combat-damage";
-import {
-  markCharacterFlightDirty,
-  markShipFlightDirty,
-} from "./construction-flight-dirty";
-import {
-  consumeRepairBayPatchKits,
-  countRepairBayPatchKits,
-} from "./repair-bay";
+import { consumePatchKits } from "./patch-kits";
 import { noteHullRepair } from "./scrap";
 import { severRoutesAtWorldCell } from "./ship-service-routes";
 import {
@@ -37,10 +28,7 @@ import { touchShipAtmosphere } from "./airlock-field";
 import { G } from "@sidereal/content/construction-grammar";
 import { stableStringify } from "@sidereal/sim/layout-geometry";
 import { worldToShip } from "@sidereal/sim/eva";
-import {
-  REPAIR_PATCH_KIT_ITEM_ID,
-  repairPatchKitsForIntegrity,
-} from "@sidereal/sim/repair-drones";
+import { repairPatchKitsForIntegrity } from "@sidereal/sim/repair-drones";
 import {
   VOXEL_LATTICE_PER_METRE,
   VOXEL_MAX_DAMAGED_CELLS_PER_SHIP,
@@ -65,189 +53,6 @@ const OP_ID_RE = /^[a-zA-Z0-9:_./-]{1,80}$/;
 const MAX_REPAIR_RECEIPTS_PER_PRINCIPAL = 4096;
 const DECK_PITCH_M = G.deck.pitchTexels / VOXEL_LATTICE_PER_METRE;
 const ACTOR_TORSO_Z_M = 0.9;
-const MAX_CONTAINER_NESTING = 6;
-export const NO_PATCH_KIT_REFUSAL = "No patch kit in your bag or aboard";
-
-type ContainerRow = NonNullable<
-  ReturnType<Context["db"]["inventoryContainer"]["id"]["find"]>
->;
-type ItemRow = NonNullable<
-  ReturnType<Context["db"]["inventoryItem"]["id"]["find"]>
->;
-
-function isCarriedPersonalContainer(
-  ctx: Pick<Context, "db">,
-  container: ContainerRow,
-): boolean {
-  let current: ContainerRow | undefined = container;
-  for (let depth = 0; depth < MAX_CONTAINER_NESTING && current; depth++) {
-    if (!current.parentItemId) return Boolean(current.carried);
-    const parentItem = ctx.db.inventoryItem?.id.find(current.parentItemId);
-    if (!parentItem) return false;
-    if (parentItem.equipmentSlot) return true;
-    if (!parentItem.containerId) return false;
-    current =
-      ctx.db.inventoryContainer?.id.find(parentItem.containerId) ?? undefined;
-  }
-  return false;
-}
-
-function patchKitStacksInContainers(
-  ctx: Pick<Context, "db">,
-  containerIds: readonly string[],
-): ItemRow[] {
-  if (!ctx.db.inventoryItem || !containerIds.length) return [];
-  const stacks: ItemRow[] = [];
-  for (const containerId of containerIds) {
-    const rows = ctx.db.inventoryItem.by_container
-      ? [...ctx.db.inventoryItem.by_container.filter(containerId)]
-      : [...ctx.db.inventoryItem.iter()].filter(
-          (i) => i.containerId === containerId,
-        );
-    rows.sort((a, b) => a.id.localeCompare(b.id));
-    for (const item of rows) {
-      if (
-        item.definitionId === REPAIR_PATCH_KIT_ITEM_ID &&
-        !item.equipmentSlot &&
-        (item.quantity ?? 1) > 0
-      ) {
-        stacks.push(item);
-      }
-    }
-  }
-  return stacks;
-}
-
-function consumeItemStack(ctx: Context, item: ItemRow, take: number) {
-  const qty = item.quantity ?? 1;
-  if (qty > take) {
-    ctx.db.inventoryItem.id.update({ ...item, quantity: qty - take });
-  } else {
-    ctx.db.inventoryItem.id.delete(item.id);
-    ctx.db.inventoryItemMembership?.itemId.delete(item.id);
-    ctx.db.inventoryItemPin?.itemId.delete(item.id);
-    ctx.db.itemRoll?.itemId.delete(item.id);
-  }
-}
-
-/**
- * Atomically consume `kitsNeeded` patch kits in precedence order:
- * 1) Player's carried bag,
- * 2) Ship's repair bay stock,
- * 3) Cargo crates aboard the ship that the player may use.
- * Checks total availability BEFORE mutating any table so a refusal takes nothing.
- */
-function consumePatchKitsForHandRepair(
-  ctx: Context,
-  actor: { id: string },
-  shipId: string,
-  ownsShip: boolean,
-  kitsNeeded: number,
-  now: bigint,
-) {
-  if (kitsNeeded <= 0) return;
-  const carriedContainerIds: string[] = [];
-  if (ctx.db.inventoryContainer) {
-    const personal = ctx.db.inventoryContainer.by_character
-      ? [...ctx.db.inventoryContainer.by_character.filter(actor.id)]
-      : [...ctx.db.inventoryContainer.iter()].filter(
-          (c) => c.characterId === actor.id,
-        );
-    personal.sort((a, b) => a.id.localeCompare(b.id));
-    for (const c of personal) {
-      if (c.kind === "grid" && isCarriedPersonalContainer(ctx, c)) {
-        carriedContainerIds.push(c.id);
-      }
-    }
-  }
-  const bagStacks = patchKitStacksInContainers(ctx, carriedContainerIds);
-  const bagHave = bagStacks.reduce((sum, i) => sum + (i.quantity ?? 1), 0);
-
-  const canUseShipStock =
-    ownsShip || canAccessShipCargo(ctx, shipId, actor, now);
-  const bayHave = canUseShipStock ? countRepairBayPatchKits(ctx.db, shipId) : 0;
-
-  const crateIds: string[] = [];
-  if (canUseShipStock && ctx.db.shipCargoContainer?.by_ship) {
-    const crates = [...ctx.db.shipCargoContainer.by_ship.filter(shipId)].sort(
-      (a, b) => a.id.localeCompare(b.id),
-    );
-    for (const crate of crates) {
-      if (ctx.db.stationCargo && crateInStationBeam(ctx.db, crate.id)) continue;
-      const container = ctx.db.inventoryContainer?.id.find(crate.id);
-      if (container && container.kind === "grid") crateIds.push(crate.id);
-    }
-  }
-  const crateStacks = patchKitStacksInContainers(ctx, crateIds);
-  const crateHave = crateStacks.reduce((sum, i) => sum + (i.quantity ?? 1), 0);
-
-  if (bagHave + bayHave + crateHave < kitsNeeded) {
-    throw new SenderError(NO_PATCH_KIT_REFUSAL);
-  }
-
-  let remaining = kitsNeeded;
-
-  // 1. Player's carried bag.
-  let tookFromBag = false;
-  for (const item of bagStacks) {
-    if (remaining <= 0) break;
-    const take = Math.min(item.quantity ?? 1, remaining);
-    consumeItemStack(ctx, item, take);
-    remaining -= take;
-    tookFromBag = true;
-  }
-  if (tookFromBag) {
-    if (ctx.db.inventoryState) {
-      const state = ctx.db.inventoryState.characterId.find(actor.id);
-      if (state) {
-        ctx.db.inventoryState.characterId.update({
-          ...state,
-          revision: state.revision + 1n,
-        });
-      }
-    }
-    if (ctx.db.constructionFlightBinding) {
-      markCharacterFlightDirty(ctx, actor.id);
-    }
-  }
-
-  // 2. Ship's repair bay stock.
-  if (remaining > 0 && canUseShipStock) {
-    remaining -= consumeRepairBayPatchKits(ctx, shipId, remaining);
-  }
-
-  // 3. Crates aboard the ship that the player may use.
-  const touchedCrates = new Set<string>();
-  for (const item of crateStacks) {
-    if (remaining <= 0) break;
-    const take = Math.min(item.quantity ?? 1, remaining);
-    consumeItemStack(ctx, item, take);
-    touchedCrates.add(item.containerId);
-    remaining -= take;
-  }
-  if (touchedCrates.size > 0) {
-    for (const crateId of touchedCrates) {
-      const crateRow = ctx.db.shipCargoContainer?.id.find(crateId);
-      if (crateRow) {
-        ctx.db.shipCargoContainer.id.update({
-          ...crateRow,
-          revision: crateRow.revision + 1n,
-          updatedMicros: now,
-        });
-      }
-      const scope = ctx.db.inventoryContainerScope?.containerId.find(crateId);
-      if (scope) {
-        ctx.db.inventoryContainerScope.containerId.update({
-          ...scope,
-          revision: scope.revision + 1n,
-        });
-      }
-    }
-    if (ctx.db.constructionFlightBinding) {
-      markShipFlightDirty(ctx, shipId);
-    }
-  }
-}
 
 export const voxelDamageProjection = t.row("ShipVoxelDamageStatus", {
   id: t.string().primaryKey(),
@@ -567,14 +372,14 @@ export function repairShipVoxel(
   const kitsNeeded = repairPatchKitsForIntegrity(
     repair.nextIntegrity - row.integrity,
   );
-  consumePatchKitsForHandRepair(
-    ctx,
+  consumePatchKits(ctx, {
     actor,
-    args.shipId,
-    ownsShip,
-    kitsNeeded,
-    now,
-  );
+    count: kitsNeeded,
+    reason: "hull-repair",
+    causationId: `hull-repair:${args.shipId}:${cellKey}@${now}`,
+    shipId: args.shipId,
+    allowShipStock: ownsShip,
+  });
 
   const nextRevision = row.revision + 1n;
   const wasBreached = isVoxelBreached(row.integrity);
