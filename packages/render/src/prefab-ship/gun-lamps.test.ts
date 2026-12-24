@@ -198,3 +198,26 @@ it("knows every gun whose barrels sweep over equipment beside it", () => {
   expect(plate.positions[1]).toBe(0);
   expect(plate.positions[4]).toBeCloseTo(SHIP_GUN_FOOT_M + 0.5);
 });
+
+it("keeps idle gun lamps freezable and unfreezes on demand when state changes", () => {
+  const armed = lamp("emit_w@gun~yaw", "mount:freeze");
+  const active = new Set<string>();
+  const controls: Playback = {
+    ...playback(),
+    activeMounts: active,
+  };
+  const step = gunLamps([armed.mesh], controls)!;
+  expect(armed.material.metadata?.mutableMaterial).toBeFalsy();
+  // Settle to idle, then freeze as static-material-freeze does.
+  for (let i = 0; i < 10; i++) step(0.1);
+  armed.material.freeze();
+  expect(armed.material.isFrozen).toBe(true);
+  // Steady idle frames leave the material frozen.
+  step(0.05);
+  expect(armed.material.isFrozen).toBe(true);
+  // Firing immediately unfreezes and updates emissiveIntensity.
+  active.add("mount:freeze");
+  step(0.05);
+  expect(armed.material.isFrozen).toBe(false);
+  expect(armed.material.emissiveIntensity).toBeGreaterThan(0);
+});
