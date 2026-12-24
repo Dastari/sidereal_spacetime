@@ -53,24 +53,33 @@ import {
   MOOD_OPTIONS,
   PLAYER_PRESETS,
   QUEST_STEP_KIND_OPTIONS,
+  SCENE_EASE_OPTIONS,
+  SCENE_FADE_OPTIONS,
+  SCENE_POSE_OPTIONS,
+  SCENE_WALK_OPTIONS,
   SIGNAL_OPTIONS,
   actionListGroups,
   autoLayoutBehaviour,
   autoLayoutDialogue,
   behaviourGraph,
+  buildSceneTimelineProps,
   conditionFields,
   createBehaviourTryout,
   createDialogueTryout,
   createQuestTryout,
   defaultQuestStep,
+  defaultSceneCue,
   dialogueGraph,
   musicOptions,
   parseSelectionId,
   questGraph,
   rewardSummary,
+  roomsOfStation,
+  sceneStateAt,
   selectionId,
   speakerCandidates,
   setQuestOptions,
+  setSceneOptions,
   storyAuditBadge,
   storyAuditTraces,
   storyBoardGraph,
@@ -93,6 +102,14 @@ import {
   type Quest,
   type QuestReward,
   type QuestStep,
+  type Scene,
+  type SceneActor,
+  type SceneCue,
+  type SceneCueKind,
+  type SceneEase,
+  type SceneFadeTarget,
+  type ScenePose,
+  type SceneWalkSpeed,
   type SignalId,
   type StepQuest,
   type StoryAuditIssue,
@@ -134,7 +151,12 @@ export interface StoriesHost {
 
 const KEPT = "sidereal.developer.stories.v1",
   SAVE_MS = 900,
-  STORY_KINDS: readonly StoryKind[] = ["dialogue", "quest", "behaviour"];
+  STORY_KINDS: readonly StoryKind[] = [
+    "dialogue",
+    "quest",
+    "behaviour",
+    "scene",
+  ];
 
 const words = (error: unknown) =>
   (error instanceof Error ? error.message : String(error)).replace(
@@ -181,10 +203,15 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
     savedAt = 0,
     notSaved = "";
 
-  // Try-out & music preview state
+  // Try-out, scene timeline preview & music preview state
   let preset: PlayerPreset = PLAYER_PRESETS[0]!,
     speakerId = "",
     previewTrack = "",
+    scenePlayheadMs = 0,
+    scenePlaying = false,
+    sceneReducedMotion = false,
+    scenePlayTimer: ReturnType<typeof setInterval> | undefined,
+    sceneLastTickMs = 0,
     dialogueTryout: ReturnType<typeof createDialogueTryout> | undefined,
     questTryout: ReturnType<typeof createQuestTryout> | undefined,
     behaviourTryout: ReturnType<typeof createBehaviourTryout> | undefined;
@@ -283,6 +310,15 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
             }),
           ),
         );
+      if (got && kind === "scene")
+        setSceneOptions(
+          new Map(
+            got.flatMap((r) => {
+              const scene = parseStory(r.draft) ?? parseStory(r.published);
+              return scene ? [[r.id, scene as Scene] as const] : [];
+            }),
+          ),
+        );
       trouble = "";
     } catch (error) {
       trouble = words(error);
@@ -328,7 +364,37 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
     ui.invalidate();
   };
 
+  const stopScenePlayback = () => {
+    scenePlaying = false;
+    if (scenePlayTimer !== undefined) {
+      clearInterval(scenePlayTimer);
+      scenePlayTimer = undefined;
+    }
+  };
+  const startScenePlayback = () => {
+    if (!work || work.kind !== "scene") return;
+    const sc = work.value as Scene;
+    if (scenePlayheadMs >= sc.durationMs) scenePlayheadMs = 0;
+    scenePlaying = true;
+    sceneLastTickMs = performance.now();
+    if (scenePlayTimer !== undefined) clearInterval(scenePlayTimer);
+    scenePlayTimer = setInterval(() => {
+      if (!scenePlaying || !work || work.kind !== "scene") {
+        stopScenePlayback();
+        return;
+      }
+      const now = performance.now();
+      const dt = Math.min(120, Math.max(0, now - sceneLastTickMs));
+      sceneLastTickMs = now;
+      const cur = work.value as Scene;
+      scenePlayheadMs = Math.min(cur.durationMs, scenePlayheadMs + dt);
+      if (scenePlayheadMs >= cur.durationMs) stopScenePlayback();
+      ui.invalidate();
+    }, 50);
+    ui.invalidate();
+  };
   const stopTryout = () => {
+    stopScenePlayback();
     dialogueTryout = undefined;
     questTryout = undefined;
     behaviourTryout = undefined;
@@ -367,6 +433,12 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
         ? { kind: "state", stateId: rx.start }
         : { kind: "story" };
       ruleIndex = 0;
+    } else if (work?.kind === "scene") {
+      scenePlayheadMs = 0;
+      const sc = work.value as Scene;
+      selection = sc.cues[0]
+        ? { kind: "cue", cueId: sc.cues[0]!.id }
+        : { kind: "story" };
     } else {
       selection = { kind: "story" };
     }
@@ -379,6 +451,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
     const dialogues = new Map<string, Dialogue>();
     const quests = new Map<string, Quest>();
     const behaviours = new Map<string, Behaviour>();
+    const scenes = new Map<string, Scene>();
     const local = kept();
     for (const kind of STORY_KINDS) {
       for (const r of rows.get(kind) ?? []) {
@@ -391,6 +464,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
         if (!val) continue;
         if (kind === "dialogue") dialogues.set(r.id, val as Dialogue);
         else if (kind === "quest") quests.set(r.id, val as Quest);
+        else if (kind === "scene") scenes.set(r.id, val as Scene);
         else behaviours.set(r.id, val as Behaviour);
       }
     }
@@ -398,9 +472,10 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
       if (work.kind === "dialogue")
         dialogues.set(work.id, work.value as Dialogue);
       else if (work.kind === "quest") quests.set(work.id, work.value as Quest);
+      else if (work.kind === "scene") scenes.set(work.id, work.value as Scene);
       else behaviours.set(work.id, work.value as Behaviour);
     }
-    return { dialogues, quests, behaviours };
+    return { dialogues, quests, behaviours, scenes };
   };
 
   const openStoryAt = (
@@ -434,6 +509,11 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
         if (!isJobQuest(q)) {
           const idx = q.steps.findIndex((s) => s.id === focus.nodeId);
           if (idx >= 0) selection = { kind: "step", index: idx };
+        }
+      } else if (kind === "scene") {
+        const sc = work.value as Scene;
+        if (sc.cues.some((c) => c.id === focus.nodeId)) {
+          selection = { kind: "cue", cueId: focus.nodeId };
         }
       }
     }
@@ -475,7 +555,9 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
             ? "chat"
             : ref.kind === "quest"
               ? "task-list"
-              : "siren",
+              : ref.kind === "scene"
+                ? "video"
+                : "siren",
         press: () =>
           openStoryAt(ref.kind, ref.id, {
             nodeId: ref.nodeId,
@@ -603,7 +685,9 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
           ? "New talks follow this revision; active talks finish cleanly on the revision they started with."
           : w.kind === "quest"
             ? "New quest accepts follow this revision; players already mid-quest finish the revision they started."
-            : "Stations follow this revision immediately on the next step.",
+            : w.kind === "scene"
+              ? "New play-scene triggers follow this revision; players watching a scene finish the revision they started."
+              : "Stations follow this revision immediately on the next step.",
       ],
       warnings: [
         "A published revision cannot be edited, only followed by another.",
@@ -769,7 +853,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
       return ui.invalidate();
     }
     host.choose(
-      "Make a new conversation, quest, or reaction",
+      "Make a new conversation, quest, reaction, or scene",
       writable.map((k) => ({
         id: `new-${k}`,
         label:
@@ -777,16 +861,26 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
             ? "New conversation"
             : k === "quest"
               ? "New quest"
-              : "New reaction",
+              : k === "scene"
+                ? "New scene"
+                : "New reaction",
         detail:
           k === "dialogue"
             ? "Lines, choices, conditions and actions"
             : k === "quest"
               ? "Ordered steps, conditions, music and reward"
-              : "States, signals, conditions and actions",
+              : k === "scene"
+                ? "Camera moves, fades, cast walking, speech and on-end effects"
+                : "States, signals, conditions and actions",
         group: "Stories",
         icon: iconPainter(
-          k === "dialogue" ? "chat" : k === "quest" ? "task-list" : "siren",
+          k === "dialogue"
+            ? "chat"
+            : k === "quest"
+              ? "task-list"
+              : k === "scene"
+                ? "video"
+                : "siren",
         ),
         run: () => {
           naming_ = { kind: k, value: "" };
@@ -2288,6 +2382,653 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
           ];
         }
       }
+    } else if (w.kind === "scene") {
+      const sc = w.value as Scene;
+      const cat = storyCatalogues();
+      const actorOptions = sc.cast.map((a) => ({
+        value: a.id,
+        label:
+          a.person === "player"
+            ? `Player (${a.id})`
+            : `${npcProfile(a.person)?.name ?? a.person} (${a.id})`,
+      }));
+      const personOptions = [
+        { value: "player", label: "Player (their own look)" },
+        ...cat.concretePeople,
+      ];
+      const tracks = musicOptions(music.listMusic());
+      if (selection.kind === "actor") {
+        const selectedActorId = selection.actorId;
+        const idx = sc.cast.findIndex((a) => a.id === selectedActorId);
+        const actor = idx >= 0 ? sc.cast[idx] : undefined;
+        if (actor) {
+          title = actor.id;
+          detailText = "Cast member";
+          icon = "user";
+          const updateActor = (patch: Partial<SceneActor>, label: string) => {
+            const nextCast = sc.cast.map((a, i) =>
+              i === idx ? { ...a, ...patch } : a,
+            );
+            edit?.({ ...sc, cast: nextCast }, label);
+          };
+          tools = [
+            {
+              id: "scene-meta",
+              label: "Scene settings",
+              icon: iconPainter("video"),
+              text: true,
+              action: () => {
+                selection = { kind: "story" };
+                ui.invalidate();
+              },
+            },
+            ...(writable && sc.cast.length > 1
+              ? [
+                  {
+                    id: "del-actor",
+                    label: "Remove actor",
+                    icon: iconPainter("trash"),
+                    text: true,
+                    action: () => {
+                      const nextCast = sc.cast.filter((_, i) => i !== idx);
+                      edit?.({ ...sc, cast: nextCast }, `Remove ${actor.id}`);
+                      selection = { kind: "story" };
+                    },
+                  } as ToolbarItem,
+                ]
+              : []),
+          ];
+          groups = [
+            {
+              id: `actor-${actor.id}`,
+              title: "Cast member",
+              fields: [
+                {
+                  id: `actor-${actor.id}-person`,
+                  label: "Person",
+                  kind: "choice",
+                  value: actor.person,
+                  options: personOptions,
+                  disabled: !writable,
+                  invalid: err(`cast.${idx}.person`),
+                  onChange: (person) =>
+                    updateActor({ person }, "Change cast person"),
+                },
+                {
+                  id: `actor-${actor.id}-x`,
+                  label: "X (m)",
+                  kind: "number",
+                  value: actor.x,
+                  min: -500,
+                  max: 500,
+                  step: 0.5,
+                  disabled: !writable,
+                  invalid: err(`cast.${idx}.x`),
+                  onChange: (x) => updateActor({ x }, "Move cast X"),
+                },
+                {
+                  id: `actor-${actor.id}-y`,
+                  label: "Y (m)",
+                  kind: "number",
+                  value: actor.y,
+                  min: -500,
+                  max: 500,
+                  step: 0.5,
+                  disabled: !writable,
+                  invalid: err(`cast.${idx}.y`),
+                  onChange: (y) => updateActor({ y }, "Move cast Y"),
+                },
+                {
+                  id: `actor-${actor.id}-deck`,
+                  label: "Deck",
+                  kind: "number",
+                  value: actor.deck ?? 0,
+                  min: 0,
+                  max: 8,
+                  step: 1,
+                  disabled: !writable,
+                  invalid: err(`cast.${idx}.deck`),
+                  onChange: (deck) =>
+                    updateActor({ deck: Math.round(deck) }, "Change deck"),
+                },
+                {
+                  id: `actor-${actor.id}-facing`,
+                  label: "Facing (rad)",
+                  kind: "number",
+                  value: Number(actor.facing.toFixed(2)),
+                  min: -6.3,
+                  max: 6.3,
+                  step: 0.15,
+                  disabled: !writable,
+                  invalid: err(`cast.${idx}.facing`),
+                  onChange: (facing) =>
+                    updateActor({ facing }, "Turn cast member"),
+                },
+                {
+                  id: `actor-${actor.id}-pose`,
+                  label: "Pose",
+                  kind: "choice",
+                  value: actor.pose ?? "stand",
+                  options: SCENE_POSE_OPTIONS,
+                  disabled: !writable,
+                  invalid: err(`cast.${idx}.pose`),
+                  onChange: (pose) =>
+                    updateActor({ pose: pose as ScenePose }, "Change pose"),
+                },
+              ],
+            },
+          ];
+        }
+      } else if (selection.kind === "cue") {
+        const selectedCueId = selection.cueId;
+        const idx = sc.cues.findIndex((c) => c.id === selectedCueId);
+        const cue = idx >= 0 ? sc.cues[idx] : undefined;
+        if (cue) {
+          title = cue.id;
+          detailText = `${cue.kind.charAt(0).toUpperCase() + cue.kind.slice(1)} cue`;
+          icon =
+            cue.kind === "camera"
+              ? "camera"
+              : cue.kind === "fade"
+                ? "eye"
+                : cue.kind === "move"
+                  ? "move"
+                  : cue.kind === "turn"
+                    ? "compass"
+                    : cue.kind === "say"
+                      ? "chat"
+                      : "music";
+          const updateCue = (nextCue: SceneCue, label: string) => {
+            const nextCues = sc.cues.map((c, i) => (i === idx ? nextCue : c));
+            edit?.({ ...sc, cues: nextCues }, label);
+          };
+          tools = [
+            {
+              id: "scene-meta",
+              label: "Scene settings",
+              icon: iconPainter("video"),
+              text: true,
+              action: () => {
+                selection = { kind: "story" };
+                ui.invalidate();
+              },
+            },
+            {
+              id: "jump-cue",
+              label: "Jump playhead",
+              icon: iconPainter("play"),
+              text: true,
+              action: () => {
+                scenePlayheadMs = cue.atMs;
+                ui.invalidate();
+              },
+            },
+            ...(writable && sc.cues.length > 1
+              ? [
+                  {
+                    id: "del-cue",
+                    label: "Delete cue",
+                    icon: iconPainter("trash"),
+                    text: true,
+                    action: () => {
+                      const nextCues = sc.cues.filter((_, i) => i !== idx);
+                      edit?.({ ...sc, cues: nextCues }, `Delete cue ${cue.id}`);
+                      selection = nextCues[0]
+                        ? { kind: "cue", cueId: nextCues[0]!.id }
+                        : { kind: "story" };
+                    },
+                  } as ToolbarItem,
+                ]
+              : []),
+          ];
+          const fields: PropertyField[] = [
+            {
+              id: `cue-${cue.id}-at`,
+              label: "Start (ms)",
+              kind: "number",
+              value: cue.atMs,
+              min: 0,
+              max: sc.durationMs,
+              step: 100,
+              disabled: !writable,
+              invalid: err(`cues.${idx}.atMs`),
+              onChange: (atMs) =>
+                updateCue({ ...cue, atMs: Math.round(atMs) }, "Move cue"),
+            },
+          ];
+          if (cue.kind === "camera") {
+            fields.push(
+              {
+                id: `cue-${cue.id}-dur`,
+                label: "Duration (ms)",
+                kind: "number",
+                value: cue.durationMs,
+                min: 0,
+                max: Math.max(0, sc.durationMs - cue.atMs),
+                step: 100,
+                disabled: !writable,
+                invalid: err(`cues.${idx}.durationMs`),
+                onChange: (durationMs) =>
+                  updateCue(
+                    { ...cue, durationMs: Math.round(durationMs) },
+                    "Change camera duration",
+                  ),
+              },
+              {
+                id: `cue-${cue.id}-x`,
+                label: "Target X (m)",
+                kind: "number",
+                value: cue.x,
+                min: -500,
+                max: 500,
+                step: 0.5,
+                disabled: !writable,
+                invalid: err(`cues.${idx}.x`),
+                onChange: (x) => updateCue({ ...cue, x }, "Change camera X"),
+              },
+              {
+                id: `cue-${cue.id}-y`,
+                label: "Target Y (m)",
+                kind: "number",
+                value: cue.y,
+                min: -500,
+                max: 500,
+                step: 0.5,
+                disabled: !writable,
+                invalid: err(`cues.${idx}.y`),
+                onChange: (y) => updateCue({ ...cue, y }, "Change camera Y"),
+              },
+              {
+                id: `cue-${cue.id}-dist`,
+                label: "Distance (m)",
+                kind: "number",
+                value: cue.distance ?? 10,
+                min: 3,
+                max: 24,
+                step: 0.5,
+                disabled: !writable,
+                invalid: err(`cues.${idx}.distance`),
+                onChange: (distance) =>
+                  updateCue({ ...cue, distance }, "Change camera distance"),
+              },
+              {
+                id: `cue-${cue.id}-pitch`,
+                label: "Pitch (rad)",
+                kind: "number",
+                value: Number((cue.pitch ?? 0.72).toFixed(2)),
+                min: 0.25,
+                max: 1.35,
+                step: 0.05,
+                disabled: !writable,
+                invalid: err(`cues.${idx}.pitch`),
+                onChange: (pitch) =>
+                  updateCue({ ...cue, pitch }, "Change camera pitch"),
+              },
+              {
+                id: `cue-${cue.id}-ease`,
+                label: "Motion",
+                kind: "choice",
+                value: cue.ease ?? "smooth",
+                options: SCENE_EASE_OPTIONS,
+                disabled: !writable,
+                invalid: err(`cues.${idx}.ease`),
+                onChange: (ease) =>
+                  updateCue(
+                    { ...cue, ease: ease as SceneEase },
+                    "Change camera motion",
+                  ),
+              },
+            );
+          } else if (cue.kind === "fade") {
+            fields.push(
+              {
+                id: `cue-${cue.id}-to`,
+                label: "Fade",
+                kind: "choice",
+                value: cue.to,
+                options: SCENE_FADE_OPTIONS,
+                disabled: !writable,
+                invalid: err(`cues.${idx}.to`),
+                onChange: (to) =>
+                  updateCue(
+                    { ...cue, to: to as SceneFadeTarget },
+                    "Change fade direction",
+                  ),
+              },
+              {
+                id: `cue-${cue.id}-dur`,
+                label: "Duration (ms)",
+                kind: "number",
+                value: cue.durationMs,
+                min: 350,
+                max: 5000,
+                step: 50,
+                disabled: !writable,
+                invalid: err(`cues.${idx}.durationMs`),
+                onChange: (durationMs) =>
+                  updateCue(
+                    { ...cue, durationMs: Math.round(durationMs) },
+                    "Change fade duration",
+                  ),
+              },
+            );
+          } else if (cue.kind === "move") {
+            fields.push(
+              {
+                id: `cue-${cue.id}-actor`,
+                label: "Actor",
+                kind: "choice",
+                value: cue.actor,
+                options: actorOptions,
+                disabled: !writable,
+                invalid: err(`cues.${idx}.actor`),
+                onChange: (actor) =>
+                  updateCue({ ...cue, actor }, "Change walking actor"),
+              },
+              {
+                id: `cue-${cue.id}-x`,
+                label: "To X (m)",
+                kind: "number",
+                value: cue.x,
+                min: -500,
+                max: 500,
+                step: 0.5,
+                disabled: !writable,
+                invalid: err(`cues.${idx}.x`),
+                onChange: (x) => updateCue({ ...cue, x }, "Change walk X"),
+              },
+              {
+                id: `cue-${cue.id}-y`,
+                label: "To Y (m)",
+                kind: "number",
+                value: cue.y,
+                min: -500,
+                max: 500,
+                step: 0.5,
+                disabled: !writable,
+                invalid: err(`cues.${idx}.y`),
+                onChange: (y) => updateCue({ ...cue, y }, "Change walk Y"),
+              },
+              {
+                id: `cue-${cue.id}-dur`,
+                label: "Duration (ms)",
+                kind: "number",
+                value: cue.durationMs,
+                min: 200,
+                max: 30_000,
+                step: 100,
+                disabled: !writable,
+                invalid: err(`cues.${idx}.durationMs`),
+                onChange: (durationMs) =>
+                  updateCue(
+                    { ...cue, durationMs: Math.round(durationMs) },
+                    "Change walk duration",
+                  ),
+              },
+              {
+                id: `cue-${cue.id}-speed`,
+                label: "Pace",
+                kind: "choice",
+                value: cue.speed ?? "walk",
+                options: SCENE_WALK_OPTIONS,
+                disabled: !writable,
+                invalid: err(`cues.${idx}.speed`),
+                onChange: (speed) =>
+                  updateCue(
+                    { ...cue, speed: speed as SceneWalkSpeed },
+                    "Change pace",
+                  ),
+              },
+            );
+          } else if (cue.kind === "turn") {
+            fields.push(
+              {
+                id: `cue-${cue.id}-actor`,
+                label: "Actor",
+                kind: "choice",
+                value: cue.actor,
+                options: actorOptions,
+                disabled: !writable,
+                invalid: err(`cues.${idx}.actor`),
+                onChange: (actor) =>
+                  updateCue({ ...cue, actor }, "Change turning actor"),
+              },
+              {
+                id: `cue-${cue.id}-look`,
+                label: "Look at",
+                kind: "choice",
+                value: cue.lookAt ?? "",
+                options: [
+                  { value: "", label: "Fixed angle (radians)" },
+                  ...actorOptions.filter((o) => o.value !== cue.actor),
+                ],
+                disabled: !writable,
+                invalid: err(`cues.${idx}.lookAt`),
+                onChange: (lookAt) => {
+                  if (lookAt) {
+                    const next = { ...cue, lookAt };
+                    delete (next as { facing?: number }).facing;
+                    updateCue(next, "Change look-at target");
+                  } else {
+                    const next = { ...cue, facing: cue.facing ?? 0 };
+                    delete (next as { lookAt?: string }).lookAt;
+                    updateCue(next, "Switch to fixed angle");
+                  }
+                },
+              },
+              ...(!cue.lookAt
+                ? [
+                    {
+                      id: `cue-${cue.id}-facing`,
+                      label: "Facing (rad)",
+                      kind: "number",
+                      value: Number((cue.facing ?? 0).toFixed(2)),
+                      min: -6.3,
+                      max: 6.3,
+                      step: 0.15,
+                      disabled: !writable,
+                      invalid: err(`cues.${idx}.facing`),
+                      onChange: (facing: number) =>
+                        updateCue({ ...cue, facing }, "Change facing"),
+                    } as PropertyField,
+                  ]
+                : []),
+            );
+          } else if (cue.kind === "say") {
+            fields.push(
+              {
+                id: `cue-${cue.id}-actor`,
+                label: "Speaker",
+                kind: "choice",
+                value: cue.actor,
+                options: actorOptions,
+                disabled: !writable,
+                invalid: err(`cues.${idx}.actor`),
+                onChange: (actor) =>
+                  updateCue({ ...cue, actor }, "Change speaker"),
+              },
+              {
+                id: `cue-${cue.id}-text`,
+                label: "Line",
+                kind: "text",
+                max: 600,
+                value: cue.text,
+                disabled: !writable,
+                invalid: err(`cues.${idx}.text`),
+                onChange: (text) =>
+                  updateCue({ ...cue, text }, "Edit speech line"),
+              },
+              {
+                id: `cue-${cue.id}-mood`,
+                label: "Mood",
+                kind: "choice",
+                value: cue.mood ?? "neutral",
+                options: MOOD_OPTIONS,
+                disabled: !writable,
+                invalid: err(`cues.${idx}.mood`),
+                onChange: (mood) =>
+                  updateCue({ ...cue, mood: mood as Mood }, "Change mood"),
+              },
+              {
+                id: `cue-${cue.id}-dur`,
+                label: "Duration (ms)",
+                kind: "number",
+                value: cue.durationMs,
+                min: 800,
+                max: 15_000,
+                step: 200,
+                disabled: !writable,
+                invalid: err(`cues.${idx}.durationMs`),
+                onChange: (durationMs) =>
+                  updateCue(
+                    { ...cue, durationMs: Math.round(durationMs) },
+                    "Change speech duration",
+                  ),
+              },
+              {
+                id: `cue-${cue.id}-bubble`,
+                label: "Speech bubble",
+                kind: "toggle",
+                value: !!cue.bubble,
+                disabled: !writable,
+                onChange: (bubble) => {
+                  const next = { ...cue };
+                  if (bubble) next.bubble = true;
+                  else delete (next as { bubble?: boolean }).bubble;
+                  updateCue(next, "Toggle speech bubble");
+                },
+              },
+            );
+          } else if (cue.kind === "music") {
+            fields.push({
+              id: `cue-${cue.id}-track`,
+              label: "Track",
+              kind: "choice",
+              value: cue.track,
+              options: tracks,
+              disabled: !writable,
+              invalid: err(`cues.${idx}.track`),
+              onChange: (track) =>
+                updateCue({ ...cue, track }, "Change music cue"),
+            });
+          }
+          groups = [{ id: `cue-${cue.id}`, title: detailText, fields }];
+        }
+      }
+      if (!groups.length) {
+        title = nameText(sc.name);
+        detailText = "Scene";
+        icon = "video";
+        tools = sc.music
+          ? [
+              {
+                id: "preview-scene-music",
+                label: previewTrack === sc.music ? "Stop music" : "Hear music",
+                icon: iconPainter(previewTrack === sc.music ? "stop" : "play"),
+                text: true,
+                action: () => togglePreviewMusic(sc.music!),
+              },
+            ]
+          : [];
+        groups = [
+          {
+            id: "scene-meta",
+            title: "Scene",
+            fields: [
+              {
+                id: "scene-name",
+                label: "Name",
+                kind: "text",
+                max: 80,
+                value: sc.name,
+                disabled: !writable,
+                invalid: err("name"),
+                onChange: (name) => edit?.({ ...sc, name }, "Rename scene"),
+              },
+              {
+                id: "scene-station",
+                label: "Station",
+                kind: "choice",
+                value: sc.station,
+                options: cat.stations,
+                disabled: !writable,
+                invalid: err("station"),
+                onChange: (station) => {
+                  const firstRoom =
+                    roomsOfStation(station)[0]?.value ?? sc.room;
+                  edit?.({ ...sc, station, room: firstRoom }, "Change station");
+                },
+              },
+              {
+                id: "scene-room",
+                label: "Room",
+                kind: "choice",
+                value: sc.room,
+                options: roomsOfStation(sc.station),
+                disabled: !writable,
+                invalid: err("room"),
+                onChange: (room) => edit?.({ ...sc, room }, "Change room"),
+              },
+              {
+                id: "scene-dur",
+                label: "Duration (ms)",
+                kind: "number",
+                value: sc.durationMs,
+                min: 1000,
+                max: 60_000,
+                step: 500,
+                disabled: !writable,
+                invalid: err("durationMs"),
+                onChange: (durationMs) =>
+                  edit?.(
+                    { ...sc, durationMs: Math.round(durationMs) },
+                    "Change scene duration",
+                  ),
+              },
+              {
+                id: "scene-music",
+                label: "Music",
+                kind: "choice",
+                value: sc.music ?? "",
+                options: tracks,
+                disabled: !writable,
+                invalid: err("music"),
+                onChange: (track) => {
+                  const next = { ...sc };
+                  if (track) next.music = track;
+                  else delete (next as { music?: string }).music;
+                  edit?.(next, "Change scene music");
+                },
+              },
+              {
+                id: "scene-off",
+                label: "Switched off",
+                kind: "toggle",
+                value: !!sc.off,
+                disabled: !writable,
+                onChange: (off) => {
+                  const next = { ...sc };
+                  if (off) next.off = true;
+                  else delete (next as { off?: boolean }).off;
+                  edit?.(next, off ? "Switch off" : "Switch on");
+                },
+              },
+            ],
+          },
+          actionListGroups({
+            prefix: "scene-on-end",
+            title: "When done or skipped (server)",
+            actions: sc.onEnd,
+            use: "request",
+            allowShop: false,
+            issues,
+            path: "onEnd",
+            onChange: edit
+              ? (onEnd, label) => edit({ ...sc, onEnd }, label)
+              : undefined,
+          }),
+        ];
+      }
     } else {
       // Behaviour (Reaction)
       const b = w.value as Behaviour;
@@ -2617,7 +3358,9 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
           ? stories.dialogues.get(selId)
           : selKind === "quest"
             ? stories.quests.get(selId)
-            : stories.behaviours.get(selId)
+            : selKind === "scene"
+              ? stories.scenes?.get(selId)
+              : stories.behaviours.get(selId)
         : undefined;
 
     if (selKind && selId && selStory) {
@@ -2679,6 +3422,22 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
               : `${q.steps.length} step${q.steps.length === 1 ? "" : "s"} · ${rewardSummary(q.reward)}`,
           },
         );
+      } else if (selKind === "scene") {
+        const sc = selStory as Scene;
+        facts.push(
+          {
+            id: "board-place",
+            label: "Place",
+            kind: "fact",
+            value: `${sc.station}.${sc.room}`,
+          },
+          {
+            id: "board-timeline",
+            label: "Timeline",
+            kind: "fact",
+            value: `${(sc.durationMs / 1000).toFixed(1)}s · ${sc.cast.length} cast · ${sc.cues.length} cues`,
+          },
+        );
       } else {
         const b = selStory as Behaviour;
         facts.push({
@@ -2690,13 +3449,15 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
       }
       return {
         title: nameText(selStory.name),
-        detail: `${selKind === "dialogue" ? "Conversation" : selKind === "quest" ? "Quest" : "Reaction"} · ${selId}`,
+        detail: `${selKind === "dialogue" ? "Conversation" : selKind === "quest" ? "Quest" : selKind === "scene" ? "Scene" : "Reaction"} · ${selId}`,
         icon:
           selKind === "dialogue"
             ? "chat"
             : selKind === "quest"
               ? "task-list"
-              : "siren",
+              : selKind === "scene"
+                ? "video"
+                : "siren",
         tools: [
           {
             id: "board-open",
@@ -2834,9 +3595,11 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
     const behaviours = (rows.get("behaviour") ?? []).map((r) =>
       mapRow("behaviour", r),
     );
+    const scenes = (rows.get("scene") ?? []).map((r) => mapRow("scene", r));
     const hasErrors = allIssues.some((i) => i.severity === "error");
     return {
-      total: dialogues.length + quests.length + behaviours.length,
+      total:
+        dialogues.length + quests.length + behaviours.length + scenes.length,
       nodes: [
         {
           id: "board",
@@ -2865,6 +3628,13 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
           icon: iconPainter("task-list"),
           badge: { label: String(quests.length) },
           children: quests,
+        },
+        {
+          id: "scenes",
+          label: "Scenes",
+          icon: iconPainter("video"),
+          badge: { label: String(scenes.length) },
+          children: scenes,
         },
         {
           id: "reactions",
@@ -3037,6 +3807,136 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
             view.resetView();
           },
         },
+      ];
+    }
+    if (w.kind === "scene") {
+      const sc = w.value as Scene;
+      const addActor = () => {
+        const used = new Set(sc.cast.map((a) => a.id));
+        let id = "actor-1";
+        for (let n = 1; used.has(id); n++) id = `actor-${n}`;
+        const hasPlayer = sc.cast.some((a) => a.person === "player");
+        const nextActor: SceneActor = {
+          id,
+          person: hasPlayer
+            ? (storyCatalogues().concretePeople[0]?.value ?? "keystone.general")
+            : "player",
+          x: sc.cast.length * 1.5,
+          y: 0,
+          deck: 0,
+          facing: 0,
+        };
+        change({ ...sc, cast: [...sc.cast, nextActor] }, `Add actor ${id}`);
+        selection = { kind: "actor", actorId: id };
+      };
+      const addCue = (kind: SceneCueKind) => {
+        const cue = defaultSceneCue(kind, sc, scenePlayheadMs);
+        change({ ...sc, cues: [...sc.cues, cue] }, `Add ${kind} cue`);
+        selection = { kind: "cue", cueId: cue.id };
+      };
+      return [
+        boardToggle,
+        ...(writable
+          ? [
+              {
+                id: "scene-add-actor",
+                label: "Cast",
+                icon: iconPainter("add"),
+                text: true,
+                action: addActor,
+              },
+              {
+                id: "scene-add-cue",
+                label: "Cue",
+                icon: iconPainter("add"),
+                text: true,
+                action: () =>
+                  host.choose("Add a timeline cue at the playhead", [
+                    {
+                      id: "cue-cam",
+                      label: "Camera move or cut",
+                      detail: "Calm pan or cut to a point on the deck",
+                      group: "Scene cues",
+                      icon: iconPainter("camera"),
+                      run: () => addCue("camera"),
+                    },
+                    {
+                      id: "cue-say",
+                      label: "Speech line",
+                      detail: "TalkWindow or floating speech bubble",
+                      group: "Scene cues",
+                      icon: iconPainter("chat"),
+                      run: () => addCue("say"),
+                    },
+                    {
+                      id: "cue-move",
+                      label: "Cast walk",
+                      detail: "Walk an actor (or player puppet) calmly",
+                      group: "Scene cues",
+                      icon: iconPainter("move"),
+                      run: () => addCue("move"),
+                    },
+                    {
+                      id: "cue-turn",
+                      label: "Turn or look at",
+                      detail: "Turn an actor toward another actor or angle",
+                      group: "Scene cues",
+                      icon: iconPainter("compass"),
+                      run: () => addCue("turn"),
+                    },
+                    {
+                      id: "cue-fade",
+                      label: "Fade",
+                      detail: "Smooth fade to black or clear (≥ 350 ms)",
+                      group: "Scene cues",
+                      icon: iconPainter("eye"),
+                      run: () => addCue("fade"),
+                    },
+                    {
+                      id: "cue-music",
+                      label: "Music change",
+                      detail: "Switch or stop the scene track",
+                      group: "Scene cues",
+                      icon: iconPainter("music"),
+                      run: () => addCue("music"),
+                    },
+                  ]),
+              },
+            ]
+          : []),
+        {
+          kind: "toggle",
+          id: "scene-play",
+          label: scenePlaying ? "Pause" : "Play",
+          icon: iconPainter(scenePlaying ? "pause" : "play"),
+          text: true,
+          active: scenePlaying,
+          change: (on) =>
+            on ? startScenePlayback() : (stopScenePlayback(), ui.invalidate()),
+        },
+        {
+          kind: "toggle",
+          id: "scene-still",
+          label: "Reduced motion",
+          icon: iconPainter("eye"),
+          text: true,
+          active: sceneReducedMotion,
+          change: (on) => {
+            sceneReducedMotion = on;
+            ui.invalidate();
+          },
+        },
+        ...(detail?.past.length
+          ? [
+              {
+                id: "revisions",
+                label: `Revisions: ${detail.past.length}`,
+                icon: iconPainter("history"),
+                text: true,
+                action: revisions,
+              },
+            ]
+          : []),
       ];
     }
     if (w.kind === "quest") {
@@ -3221,13 +4121,17 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
               ? "Conversations"
               : kind === "quest"
                 ? "Quests"
-                : "Reactions",
+                : kind === "scene"
+                  ? "Scenes"
+                  : "Reactions",
           icon: iconPainter(
             kind === "dialogue"
               ? "chat"
               : kind === "quest"
                 ? "task-list"
-                : "siren",
+                : kind === "scene"
+                  ? "video"
+                  : "siren",
           ),
           run: () => selectStory(kind, r.id),
         })),
@@ -3255,12 +4159,49 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
         ? allIssues.filter((i) => i.kind === work!.kind && i.id === work!.id)
         : [];
       const canWriteAny = STORY_KINDS.some((k) => may(k, "definition.write"));
+      const timeline =
+        !boardMode && work?.kind === "scene"
+          ? buildSceneTimelineProps({
+              id: work.id,
+              scene: work.value as Scene,
+              issues,
+              playheadMs: scenePlayheadMs,
+              playing: scenePlaying,
+              reducedMotion: sceneReducedMotion,
+              selection,
+              selectCue: (cueId) => {
+                selection = cueId ? { kind: "cue", cueId } : { kind: "story" };
+                ui.invalidate();
+              },
+              selectActor: (actorId) => {
+                selection = { kind: "actor", actorId };
+                ui.invalidate();
+              },
+              scrub: (timeMs) => {
+                stopScenePlayback();
+                scenePlayheadMs = timeMs;
+                ui.invalidate();
+              },
+              moveCue: may("scene", "definition.write")
+                ? (cueId, atMs, done) => {
+                    if (!work || work.kind !== "scene") return;
+                    const sc = work.value as Scene;
+                    const nextCues = sc.cues.map((c) =>
+                      c.id === cueId ? { ...c, atMs } : c,
+                    );
+                    const next: Scene = { ...sc, cues: nextCues };
+                    if (done) change(next, `Move cue ${cueId}`);
+                    else put(next);
+                  }
+                : undefined,
+            })
+          : undefined;
       const graph = boardMode
         ? {
             key: `board:${boardFilter}`,
             ...storyBoardGraph(stories, allIssues, boardFilter),
           }
-        : work
+        : work && work.kind !== "scene"
           ? work.kind === "dialogue"
             ? {
                 key: `dialogue:${work.id}`,
@@ -3336,6 +4277,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
         },
         tools: topTools(allIssues),
         graph,
+        timeline,
         status:
           !boardMode && !work
             ? {
@@ -3434,16 +4376,46 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
         tryout: boardMode ? undefined : tryoutBar(),
         traces: boardMode
           ? storyAuditTraces(stories, allIssues, jumpToIssue)
-          : mergedTraces(),
-        tracesTitle: boardMode ? "Story checks" : undefined,
-        tracesIcon: boardMode ? "shield" : undefined,
+          : work?.kind === "scene"
+            ? (() => {
+                const sc = work.value as Scene;
+                const st = sceneStateAt(sc, scenePlayheadMs, {
+                  reducedMotion: sceneReducedMotion,
+                });
+                return [
+                  {
+                    id: "sc-pos",
+                    time: `${(st.timeMs / 1000).toFixed(1)}s`,
+                    badge: st.speech ? "Speaking" : "Camera",
+                    tone: st.speech ? "warning" : "primary",
+                    text: st.speech
+                      ? `Line: “${st.speech.text}” (${st.speech.bubble ? "speech bubble" : "TalkWindow"})`
+                      : `Camera at (${st.camera.x.toFixed(1)}, ${st.camera.y.toFixed(1)}) · dist ${st.camera.distance.toFixed(1)}m · fade ${Math.round(st.fadeAlpha * 100)}%${st.music ? ` · music ${st.music}` : ""}`,
+                  },
+                ];
+              })()
+            : mergedTraces(),
+        tracesTitle: boardMode
+          ? "Story checks"
+          : work?.kind === "scene"
+            ? "Timeline readout"
+            : undefined,
+        tracesIcon: boardMode
+          ? "shield"
+          : work?.kind === "scene"
+            ? "video"
+            : undefined,
         tracesDetail: boardMode
           ? allIssues.length
             ? `${allIssues.length} finding${allIssues.length === 1 ? "" : "s"} · click to open`
             : "all checks passed"
-          : dialogueTryout || questTryout || behaviourTryout
-            ? `trying as ${preset.label}`
-            : "live & try-out",
+          : work?.kind === "scene"
+            ? sceneReducedMotion
+              ? "reduced motion preview"
+              : "live stage preview"
+            : dialogueTryout || questTryout || behaviourTryout
+              ? `trying as ${preset.label}`
+              : "live & try-out",
         form: boardMode
           ? buildBoardForm(stories, allIssues)
           : buildForm(issues),
@@ -3474,7 +4446,9 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
               ? "Which ID does this conversation get?"
               : n.kind === "quest"
                 ? "Which ID does this quest get?"
-                : "Which ID does this reaction get?",
+                : n.kind === "scene"
+                  ? "Which ID does this scene get?"
+                  : "Which ID does this reaction get?",
           value: n.value,
           max: 80,
           acceptLabel: "Make a draft",

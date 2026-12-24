@@ -7,10 +7,11 @@
 import type { Behaviour } from "./behaviour";
 import { dialogueFits, TALK_END, type Dialogue } from "./dialogue";
 import { isJobQuest, type Quest } from "./quest";
+import type { Scene } from "./scene";
 import { parseText } from "./text";
 import type { Action, Condition } from "./vocabulary";
 
-export type StoryAuditKind = "dialogue" | "quest" | "behaviour";
+export type StoryAuditKind = "dialogue" | "quest" | "behaviour" | "scene";
 export type StoryAuditSeverity = "error" | "warning";
 
 export type StoryAuditCode =
@@ -24,6 +25,7 @@ export type StoryAuditCode =
   | "quest-no-finish"
   | "quest-prereq-cycle"
   | "unknown-quest-ref"
+  | "unknown-scene-ref"
   | "duplicate-speaker";
 
 export interface StoryAuditIssue {
@@ -40,10 +42,17 @@ export interface StoryCollection {
   readonly dialogues: ReadonlyMap<string, Dialogue>;
   readonly quests: ReadonlyMap<string, Quest>;
   readonly behaviours: ReadonlyMap<string, Behaviour>;
+  readonly scenes?: ReadonlyMap<string, Scene>;
 }
 
 export type StoryLinkRole =
-  "offers" | "finishes" | "checks" | "shows" | "requires" | "talk-step";
+  | "offers"
+  | "finishes"
+  | "checks"
+  | "shows"
+  | "requires"
+  | "talk-step"
+  | "plays-scene";
 
 export interface StoryCrossLink {
   readonly fromKind: StoryAuditKind;
@@ -100,6 +109,16 @@ function collectActionQuests(
     if (a.do === "start-quest") out.push({ role: "offers", quest: a.quest });
     else if (a.do === "finish-quest")
       out.push({ role: "finishes", quest: a.quest });
+  }
+}
+
+function collectActionScenes(
+  actions: readonly Action[] | undefined,
+  out: string[],
+): void {
+  if (!actions) return;
+  for (const a of actions) {
+    if (a.do === "play-scene") out.push(a.scene);
   }
 }
 
@@ -411,6 +430,19 @@ export function storyCrossLinks(stories: StoryCollection): StoryCrossLink[] {
           reachable: isReachable,
         });
       }
+      const nodeScenes: string[] = [];
+      collectActionScenes(node.do, nodeScenes);
+      for (const scId of nodeScenes) {
+        add({
+          fromKind: "dialogue",
+          fromId: dialogueId,
+          toKind: "scene",
+          toId: scId,
+          role: "plays-scene",
+          nodeId,
+          reachable: isReachable,
+        });
+      }
       for (const choice of node.choices) {
         const condQuests: string[] = [];
         collectConditionQuests(choice.when, condQuests);
@@ -443,6 +475,20 @@ export function storyCrossLinks(stories: StoryCollection): StoryCrossLink[] {
             reachable: isReachable,
           });
         }
+        const choiceScenes: string[] = [];
+        collectActionScenes(choice.do, choiceScenes);
+        for (const scId of choiceScenes) {
+          add({
+            fromKind: "dialogue",
+            fromId: dialogueId,
+            toKind: "scene",
+            toId: scId,
+            role: "plays-scene",
+            nodeId,
+            choiceId: choice.id,
+            reachable: isReachable,
+          });
+        }
       }
     }
   }
@@ -465,6 +511,19 @@ export function storyCrossLinks(stories: StoryCollection): StoryCrossLink[] {
       collectConditionQuests(quest.when, reqs);
       for (const step of quest.steps) {
         collectConditionQuests(step.when, reqs);
+        const stepScenes: string[] = [];
+        collectActionScenes(step.do, stepScenes);
+        for (const scId of stepScenes) {
+          add({
+            fromKind: "quest",
+            fromId: questId,
+            toKind: "scene",
+            toId: scId,
+            role: "plays-scene",
+            nodeId: step.id,
+            reachable: true,
+          });
+        }
         if (step.kind === "talk") {
           for (const dId of bestDialoguesForPerson(
             stories.dialogues,
@@ -513,6 +572,50 @@ export function storyCrossLinks(stories: StoryCollection): StoryCrossLink[] {
             reachable: isReachable,
           });
         }
+        const ruleScenes: string[] = [];
+        collectActionScenes(rule.do, ruleScenes);
+        for (const scId of ruleScenes) {
+          add({
+            fromKind: "behaviour",
+            fromId: behaviourId,
+            toKind: "scene",
+            toId: scId,
+            role: "plays-scene",
+            nodeId: stateId,
+            reachable: isReachable,
+          });
+        }
+      }
+    }
+  }
+
+  for (const [sceneId, scene] of stories.scenes ?? []) {
+    const endQuests: { role: "offers" | "finishes"; quest: string }[] = [];
+    collectActionQuests(scene.onEnd, endQuests);
+    for (const act of endQuests) {
+      add({
+        fromKind: "scene",
+        fromId: sceneId,
+        toKind: "quest",
+        toId: act.quest,
+        role: act.role,
+        reachable: true,
+      });
+    }
+    for (const cue of scene.cues) {
+      if (cue.kind !== "say") continue;
+      const cueQuests: string[] = [];
+      collectTextQuests(cue.text, cueQuests);
+      for (const q of cueQuests) {
+        add({
+          fromKind: "scene",
+          fromId: sceneId,
+          toKind: "quest",
+          toId: q,
+          role: "shows",
+          nodeId: cue.id,
+          reachable: true,
+        });
       }
     }
   }
@@ -558,11 +661,11 @@ export function storySetIssues(stories: StoryCollection): StoryAuditIssue[] {
 
   const links = storyCrossLinks(stories);
 
-  // Unknown quest references.
+  // Unknown quest or scene references.
   const reportedUnknown = new Set<string>();
   for (const link of links) {
     if (link.toKind === "quest" && !stories.quests.has(link.toId)) {
-      const key = `${link.fromKind}:${link.fromId}:${link.toId}:${link.nodeId ?? ""}`;
+      const key = `${link.fromKind}:${link.fromId}:quest:${link.toId}:${link.nodeId ?? ""}`;
       if (reportedUnknown.has(key)) continue;
       reportedUnknown.add(key);
       issues.push({
@@ -579,6 +682,29 @@ export function storySetIssues(stories: StoryCollection): StoryAuditIssue[] {
           : "when",
         nodeId: link.nodeId,
         message: `References unknown quest “${link.toId}”`,
+      });
+    } else if (
+      link.toKind === "scene" &&
+      stories.scenes &&
+      !stories.scenes.has(link.toId)
+    ) {
+      const key = `${link.fromKind}:${link.fromId}:scene:${link.toId}:${link.nodeId ?? ""}`;
+      if (reportedUnknown.has(key)) continue;
+      reportedUnknown.add(key);
+      issues.push({
+        severity: "error",
+        code: "unknown-scene-ref",
+        kind: link.fromKind,
+        id: link.fromId,
+        path: link.nodeId
+          ? link.fromKind === "dialogue"
+            ? `nodes.${link.nodeId}`
+            : link.fromKind === "behaviour"
+              ? `states.${link.nodeId}`
+              : "steps"
+          : "steps",
+        nodeId: link.nodeId,
+        message: `References unknown scene “${link.toId}”`,
       });
     }
   }
@@ -695,10 +821,11 @@ export function storySetIssues(stories: StoryCollection): StoryAuditIssue[] {
 const ROLE_ORDER: Readonly<Record<StoryLinkRole, number>> = {
   offers: 0,
   finishes: 1,
-  requires: 2,
-  "talk-step": 3,
-  shows: 4,
-  checks: 5,
+  "plays-scene": 2,
+  requires: 3,
+  "talk-step": 4,
+  shows: 5,
+  checks: 6,
 };
 
 function storyName(
@@ -708,6 +835,7 @@ function storyName(
 ): string {
   if (kind === "dialogue") return stories.dialogues.get(id)?.name ?? id;
   if (kind === "quest") return stories.quests.get(id)?.name ?? id;
+  if (kind === "scene") return stories.scenes?.get(id)?.name ?? id;
   return stories.behaviours.get(id)?.name ?? id;
 }
 
@@ -741,7 +869,8 @@ export function storyUsedBy(
       if (
         (link.toKind === "dialogue" && !stories.dialogues.has(link.toId)) ||
         (link.toKind === "quest" && !stories.quests.has(link.toId)) ||
-        (link.toKind === "behaviour" && !stories.behaviours.has(link.toId))
+        (link.toKind === "behaviour" && !stories.behaviours.has(link.toId)) ||
+        (link.toKind === "scene" && !stories.scenes?.has(link.toId))
       )
         continue;
       add({

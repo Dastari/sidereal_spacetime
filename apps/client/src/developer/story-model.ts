@@ -7,6 +7,7 @@
 import type {
   StoryGraphEdge,
   StoryGraphNode,
+  StoryTimelineProps,
   StoryTraceRow,
 } from "@sidereal/canvas-ui/developer";
 import {
@@ -35,6 +36,10 @@ import {
   HINTS,
   MOODS,
   QUEST_STEPS,
+  SCENE_EASES,
+  SCENE_FADE_TARGETS,
+  SCENE_POSES,
+  SCENE_WALK_SPEEDS,
   SIGNALS,
   TALK_END,
   asQuest,
@@ -59,6 +64,8 @@ import {
   questMusicOf,
   questState,
   questStep,
+  sceneIssues,
+  sceneStateAt,
   stepBehaviour,
   storyCrossLinks,
   storySetIssues,
@@ -86,6 +93,14 @@ import {
   type QuestState,
   type QuestStep,
   type RuleIssue,
+  type Scene,
+  type SceneActor,
+  type SceneCue,
+  type SceneCueKind,
+  type SceneEase,
+  type SceneFadeTarget,
+  type ScenePose,
+  type SceneWalkSpeed,
   type SignalId,
   type StepQuest,
   type StoryAuditCode,
@@ -100,8 +115,8 @@ import { PINNED_STATION_PLANS } from "@sidereal/sim/station-structure";
 import { factionName, isFaction, talkParts } from "../talk-text";
 import type { MusicTrack } from "./music";
 
-export type StoryKind = "dialogue" | "quest" | "behaviour";
-export type StoryValue = Dialogue | Quest | Behaviour;
+export type StoryKind = "dialogue" | "quest" | "behaviour" | "scene";
+export type StoryValue = Dialogue | Quest | Behaviour | Scene;
 
 export interface Option {
   readonly value: string;
@@ -111,8 +126,9 @@ export interface Option {
 export interface StoryCatalogues {
   /** Includes `<plan>.*` wildcards for dialogues. */
   readonly people: readonly Option[];
-  /** Concrete NPCs only (no wildcards), for quest givers and `talk` steps. */
+  /** Concrete NPCs only (no wildcards), for quest givers, `talk` steps and scene cast. */
   readonly concretePeople: readonly Option[];
+  readonly stations: readonly Option[];
   readonly places: readonly Option[];
   readonly jobs: readonly Option[];
   readonly items: readonly Option[];
@@ -120,10 +136,12 @@ export interface StoryCatalogues {
   readonly factions: readonly Option[];
   readonly rooms: readonly Option[];
   readonly quests: readonly Option[];
+  readonly scenes: readonly Option[];
 }
 
 let cachedCatalogues: StoryCatalogues | undefined;
 let questOptions: readonly Option[] = [];
+let sceneOptions: readonly Option[] = [];
 /** The quests that the server gave the editor. The stories never go into the browser's own code. */
 export function setQuestOptions(quests: ReadonlyMap<string, Quest>) {
   questOptions = [...quests].map(([value, { name }]) => ({
@@ -131,15 +149,30 @@ export function setQuestOptions(quests: ReadonlyMap<string, Quest>) {
     label: `${name} (${value})`,
   }));
 }
+/** The scenes that the server gave the editor. */
+export function setSceneOptions(scenes: ReadonlyMap<string, Scene>) {
+  sceneOptions = [...scenes].map(([value, { name }]) => ({
+    value,
+    label: `${name} (${value})`,
+  }));
+}
+
+export function roomsOfStation(stationId: string): readonly Option[] {
+  const plan = PINNED_STATION_PLANS.find((p) => p.plan.id === stationId)?.plan;
+  if (!plan) return storyCatalogues().rooms;
+  return plan.rooms.map((r) => ({ value: r.id, label: `${r.name} (${r.id})` }));
+}
 
 /** Approved shelf only: real station NPCs, places, jobs, items, currencies, public factions, rooms, and quest IDs. */
 export function storyCatalogues(): StoryCatalogues {
   if (cachedCatalogues) return cachedCatalogues;
   const people: Option[] = [];
   const concretePeople: Option[] = [];
+  const stations: Option[] = [];
   const places: Option[] = [];
   const roomMap = new Map<string, string>();
   for (const { plan } of PINNED_STATION_PLANS) {
+    stations.push({ value: plan.id, label: `${plan.name} (${plan.id})` });
     people.push({
       value: `${plan.id}.*`,
       label: `Everybody on ${plan.name} (${plan.id}.*)`,
@@ -170,6 +203,7 @@ export function storyCatalogues(): StoryCatalogues {
   cachedCatalogues = {
     people,
     concretePeople,
+    stations,
     places,
     jobs: STATION_JOBS.map((j) => ({
       value: j.id,
@@ -184,6 +218,9 @@ export function storyCatalogues(): StoryCatalogues {
     rooms: [...roomMap.entries()].map(([value, label]) => ({ value, label })),
     get quests() {
       return questOptions;
+    },
+    get scenes() {
+      return sceneOptions;
     },
   };
   return cachedCatalogues;
@@ -235,6 +272,7 @@ export function speakerCandidates(dialogue: Dialogue): readonly Option[] {
 export function validateStory(kind: StoryKind, value: unknown): RuleIssue[] {
   if (kind === "dialogue") return dialogueIssues(value, knowsId);
   if (kind === "behaviour") return behaviourIssues(value, knowsId);
+  if (kind === "scene") return sceneIssues(value, knowsId);
   const structural = questIssues(value, knowsId);
   return structural.length
     ? structural
@@ -490,7 +528,9 @@ export type StorySelection =
       readonly kind: "rule";
       readonly stateId: string;
       readonly index: number;
-    };
+    }
+  | { readonly kind: "actor"; readonly actorId: string }
+  | { readonly kind: "cue"; readonly cueId: string };
 
 export function selectionId(sel: StorySelection): string | undefined {
   switch (sel.kind) {
@@ -510,6 +550,10 @@ export function selectionId(sel: StorySelection): string | undefined {
       return `state:${sel.stateId}`;
     case "rule":
       return `state:${sel.stateId}`;
+    case "actor":
+      return `actor:${sel.actorId}`;
+    case "cue":
+      return `cue:${sel.cueId}`;
   }
 }
 
@@ -1013,6 +1057,8 @@ function valueOptions(
       return cat.factions;
     case "quest":
       return cat.quests;
+    case "scene":
+      return cat.scenes;
     case "rooms":
       return cat.rooms;
     default:
@@ -1566,7 +1612,7 @@ export function storyDifferences(
           rewardSummary(a.reward),
         );
     }
-  } else {
+  } else if (kind === "behaviour") {
     const b = before as Behaviour,
       a = after as Behaviour;
     push("start", "First state", b.start, a.start);
@@ -1600,6 +1646,42 @@ export function storyDifferences(
           `${as.rules.length} rule${as.rules.length === 1 ? "" : "s"}`,
         );
       }
+    }
+  } else if (kind === "scene") {
+    const b = before as Scene,
+      a = after as Scene;
+    push("station", "Station", b.station, a.station);
+    push("room", "Room", b.room, a.room);
+    push(
+      "durationMs",
+      "Duration",
+      `${(b.durationMs / 1000).toFixed(1)}s`,
+      `${(a.durationMs / 1000).toFixed(1)}s`,
+    );
+    push("music", "Music", b.music || "None", a.music || "None");
+    if (JSON.stringify(b.cast) !== JSON.stringify(a.cast)) {
+      push(
+        "cast",
+        "Cast",
+        `${b.cast.length} actor${b.cast.length === 1 ? "" : "s"}`,
+        `${a.cast.length} actor${a.cast.length === 1 ? "" : "s"}`,
+      );
+    }
+    if (JSON.stringify(b.cues) !== JSON.stringify(a.cues)) {
+      push(
+        "cues",
+        "Timeline cues",
+        `${b.cues.length} cue${b.cues.length === 1 ? "" : "s"}`,
+        `${a.cues.length} cue${a.cues.length === 1 ? "" : "s"}`,
+      );
+    }
+    if (JSON.stringify(b.onEnd ?? []) !== JSON.stringify(a.onEnd ?? [])) {
+      push(
+        "onEnd",
+        "When done or skipped",
+        `${b.onEnd?.length ?? 0} action${(b.onEnd?.length ?? 0) === 1 ? "" : "s"}`,
+        `${a.onEnd?.length ?? 0} action${(a.onEnd?.length ?? 0) === 1 ? "" : "s"}`,
+      );
     }
   }
   return out;
@@ -2270,6 +2352,8 @@ export function storyAuditBadge(code: StoryAuditCode): {
       return { label: "Prereq cycle", tone: "danger" };
     case "unknown-quest-ref":
       return { label: "Missing quest", tone: "danger" };
+    case "unknown-scene-ref":
+      return { label: "Missing scene", tone: "danger" };
     case "duplicate-speaker":
       return { label: "Shared NPC", tone: "warning" };
   }
@@ -2289,6 +2373,8 @@ export function storyLinkRoleLabel(
         return "Required by";
       case "talk-step":
         return "Talk step in";
+      case "plays-scene":
+        return "Played by";
       case "shows":
         return "Shown in";
       case "checks":
@@ -2304,6 +2390,8 @@ export function storyLinkRoleLabel(
       return "Requires";
     case "talk-step":
       return "Talk step";
+    case "plays-scene":
+      return "Plays scene";
     case "shows":
       return "Shows";
     case "checks":
@@ -2324,6 +2412,8 @@ export function storyLinkRoleBadge(role: StoryLinkRole): {
       return { label: "Requires", tone: "warning" };
     case "talk-step":
       return { label: "Talk step", tone: "primary" };
+    case "plays-scene":
+      return { label: "Scene", tone: "primary" };
     case "shows":
       return { label: "Shows", tone: "neutral" };
     case "checks":
@@ -2479,6 +2569,16 @@ export function storyBoardGraph(
       issuesByKey.has(`behaviour:${id}`) ||
       links.some((l) => l.fromKind === "behaviour" && l.fromId === id),
   );
+  const sceneIds = [...(stories.scenes?.keys() ?? [])].filter(
+    (id) =>
+      filter === "all" ||
+      issuesByKey.has(`scene:${id}`) ||
+      links.some(
+        (l) =>
+          (l.fromKind === "scene" && l.fromId === id) ||
+          (l.toKind === "scene" && l.toId === id),
+      ),
+  );
 
   const nodes: StoryGraphNode[] = [];
   const cardW = 232,
@@ -2608,7 +2708,35 @@ export function storyBoardGraph(
 
   nextY = placeRow(talkDialogues, nextY, makeDialogueCard, 4);
   nextY = placeRow(otherDialogues, nextY, makeDialogueCard, 4);
-  placeRow(reactionIds, nextY, makeBehaviourCard, 4);
+  nextY = placeRow(reactionIds, nextY, makeBehaviourCard, 4);
+  placeRow(
+    sceneIds,
+    nextY,
+    (id, x, y): StoryGraphNode => {
+      const sc = stories.scenes!.get(id)!;
+      const key = `scene:${id}`;
+      const worst = worstOf(key);
+      return {
+        id: key,
+        kind: "note",
+        title: nameText(sc.name),
+        subtitle: `${sc.station}.${sc.room} · ${(sc.durationMs / 1000).toFixed(0)}s · ${sc.cues.length} cues`,
+        icon: "video",
+        badge: worst
+          ? storyAuditBadge(worst.code)
+          : sc.off
+            ? { label: "Off", tone: "neutral" }
+            : undefined,
+        tone: worst?.severity === "warning" ? "warning" : "primary",
+        invalid: worst?.severity === "error",
+        width: cardW,
+        height: cardH,
+        x,
+        y,
+      };
+    },
+    4,
+  );
 
   // Deduplicate cross-story edges per (from -> to) pair and merge roles cleanly.
   const present = new Set(nodes.map((n) => n.id));
@@ -2642,7 +2770,8 @@ export function storyBoardGraph(
     const hasOffer = g.roles.has("offers"),
       hasFinish = g.roles.has("finishes"),
       hasReq = g.roles.has("requires"),
-      hasTalk = g.roles.has("talk-step");
+      hasTalk = g.roles.has("talk-step"),
+      hasScene = g.roles.has("plays-scene");
     let label = "Checks";
     let tone: KitTone = "neutral";
     let dashed = true;
@@ -2657,6 +2786,10 @@ export function storyBoardGraph(
     } else if (hasFinish) {
       label = "Finishes";
       tone = "success";
+      dashed = false;
+    } else if (hasScene) {
+      label = "Plays scene";
+      tone = "primary";
       dashed = false;
     } else if (hasReq) {
       const cycle = issues.some(
@@ -2720,7 +2853,9 @@ export function storyAuditTraces(
         ? (stories.dialogues.get(issue.id)?.name ?? issue.id)
         : issue.kind === "quest"
           ? (stories.quests.get(issue.id)?.name ?? issue.id)
-          : (stories.behaviours.get(issue.id)?.name ?? issue.id);
+          : issue.kind === "scene"
+            ? (stories.scenes?.get(issue.id)?.name ?? issue.id)
+            : (stories.behaviours.get(issue.id)?.name ?? issue.id);
     return {
       id: `audit-${i}-${issue.kind}-${issue.id}-${issue.code}`,
       time: issue.severity === "error" ? "Error" : "Warn",
@@ -2732,9 +2867,201 @@ export function storyAuditTraces(
   });
 }
 
+export function sceneCueLabel(cue: SceneCue, scene: Scene): string {
+  const actorName = (id: string) => {
+    const a = scene.cast.find((x) => x.id === id);
+    if (!a) return id;
+    return a.person === "player"
+      ? "Player"
+      : (npcProfile(a.person)?.name ?? id);
+  };
+  switch (cue.kind) {
+    case "camera":
+      return `${cue.ease === "cut" ? "Cut" : "Pan"} (${cue.x.toFixed(0)}, ${cue.y.toFixed(0)})`;
+    case "fade":
+      return cue.to === "black" ? "Fade to black" : "Fade clear";
+    case "move":
+      return `${actorName(cue.actor)} → (${cue.x.toFixed(0)}, ${cue.y.toFixed(0)})`;
+    case "turn":
+      return cue.lookAt
+        ? `${actorName(cue.actor)} looks at ${actorName(cue.lookAt)}`
+        : `${actorName(cue.actor)} turns`;
+    case "say":
+      return `${actorName(cue.actor)}: ${cue.text.slice(0, 22)}${cue.text.length > 22 ? "…" : ""}`;
+    case "music":
+      return cue.track ? cue.track : "Stop music";
+  }
+}
+
+export function defaultSceneCue(
+  kind: SceneCueKind,
+  scene: Scene,
+  atMs: number,
+): SceneCue {
+  const used = new Set(scene.cues.map((c) => c.id));
+  let id = `${kind}-1`;
+  for (let n = 1; used.has(id); n++) id = `${kind}-${n}`;
+  const firstActor = scene.cast[0]?.id ?? "host";
+  const secondActor = scene.cast[1]?.id;
+  const maxAt = Math.max(0, scene.durationMs - 1000);
+  const clampedAt = Math.min(maxAt, Math.max(0, Math.round(atMs / 100) * 100));
+  switch (kind) {
+    case "camera":
+      return {
+        id,
+        atMs: clampedAt,
+        kind: "camera",
+        x: scene.cast[0]?.x ?? 0,
+        y: scene.cast[0]?.y ?? 0,
+        distance: 9,
+        pitch: 0.72,
+        durationMs: Math.min(2000, Math.max(0, scene.durationMs - clampedAt)),
+        ease: "smooth",
+      };
+    case "fade":
+      return {
+        id,
+        atMs: clampedAt,
+        kind: "fade",
+        to: "black",
+        durationMs: Math.min(800, Math.max(350, scene.durationMs - clampedAt)),
+      };
+    case "move": {
+      const a = scene.cast[0];
+      return {
+        id,
+        atMs: clampedAt,
+        kind: "move",
+        actor: firstActor,
+        x: (a?.x ?? 0) + 1.5,
+        y: a?.y ?? 0,
+        durationMs: Math.min(1800, Math.max(500, scene.durationMs - clampedAt)),
+        speed: "walk",
+      };
+    }
+    case "turn":
+      return {
+        id,
+        atMs: clampedAt,
+        kind: "turn",
+        actor: firstActor,
+        ...(secondActor ? { lookAt: secondActor } : { facing: 0 }),
+      };
+    case "say":
+      return {
+        id,
+        atMs: clampedAt,
+        kind: "say",
+        actor: firstActor,
+        text: "Good to see you here, {player}.",
+        mood: "friendly",
+        durationMs: Math.min(3500, Math.max(800, scene.durationMs - clampedAt)),
+      };
+    case "music":
+      return {
+        id,
+        atMs: clampedAt,
+        kind: "music",
+        track: scene.music ?? "",
+      };
+  }
+}
+
+export function buildSceneTimelineProps(p: {
+  readonly id: string;
+  readonly scene: Scene;
+  readonly issues: readonly RuleIssue[];
+  readonly playheadMs: number;
+  readonly playing: boolean;
+  readonly reducedMotion: boolean;
+  readonly selection: StorySelection;
+  readonly selectCue: (cueId: string | undefined) => void;
+  readonly selectActor: (actorId: string) => void;
+  readonly scrub: (timeMs: number) => void;
+  readonly moveCue?: (cueId: string, atMs: number, done: boolean) => void;
+}): StoryTimelineProps {
+  const { scene, issues, playheadMs, playing, reducedMotion, selection } = p;
+  const st = sceneStateAt(scene, playheadMs, { reducedMotion });
+  const badCues = new Set<number>();
+  for (const iss of issues) {
+    const m = /^cues\.(\d+)/.exec(iss.path);
+    if (m) badCues.add(Number(m[1]));
+  }
+  const actorLabel = (person: string) =>
+    person === "player" ? "Player" : (npcProfile(person)?.name ?? person);
+
+  return {
+    key: `scene:${p.id}`,
+    durationMs: scene.durationMs,
+    playheadMs: st.timeMs,
+    playing,
+    reducedMotion,
+    fadeAlpha: st.fadeAlpha,
+    camera: {
+      x: st.camera.x,
+      y: st.camera.y,
+      distance: st.camera.distance,
+      yaw: st.camera.yaw,
+    },
+    actors: [...st.actors.values()].map((a) => ({
+      id: a.id,
+      label: actorLabel(a.person),
+      isPlayer: a.person === "player",
+      x: a.x,
+      y: a.y,
+      facing: a.facing,
+      moving: a.moving,
+      speaking: a.speaking,
+      selected: selection.kind === "actor" && selection.actorId === a.id,
+    })),
+    ...(st.speech && {
+      speech: {
+        speaker: actorLabel(st.speech.person),
+        text: st.speech.text,
+        bubble: st.speech.bubble,
+      },
+    }),
+    cues: scene.cues.map((cue, idx) => ({
+      id: cue.id,
+      kind: cue.kind,
+      atMs: cue.atMs,
+      durationMs: "durationMs" in cue ? cue.durationMs : 0,
+      label: sceneCueLabel(cue, scene),
+      invalid: badCues.has(idx),
+    })),
+    selectedCueId: selection.kind === "cue" ? selection.cueId : undefined,
+    selectCue: p.selectCue,
+    selectActor: p.selectActor,
+    scrub: p.scrub,
+    moveCue: p.moveCue,
+  };
+}
+
+export const SCENE_POSE_OPTIONS: readonly Option[] = SCENE_POSES.map((v) => ({
+  value: v,
+  label: readable(v),
+}));
+export const SCENE_EASE_OPTIONS: readonly Option[] = SCENE_EASES.map((v) => ({
+  value: v,
+  label: readable(v),
+}));
+export const SCENE_FADE_OPTIONS: readonly Option[] = SCENE_FADE_TARGETS.map(
+  (v) => ({
+    value: v,
+    label: v === "black" ? "Fade to black" : "Fade to clear",
+  }),
+);
+export const SCENE_WALK_OPTIONS: readonly Option[] = SCENE_WALK_SPEEDS.map(
+  (v) => ({
+    value: v,
+    label: readable(v),
+  }),
+);
+
 export {
   behaviourGraphIssues,
   dialogueGraphIssues,
+  sceneStateAt,
   storyCrossLinks,
   storySetIssues,
   storyUsedBy,
@@ -2754,6 +3081,14 @@ export type {
   Quest,
   QuestReward,
   QuestStep,
+  Scene,
+  SceneActor,
+  SceneCue,
+  SceneCueKind,
+  SceneEase,
+  SceneFadeTarget,
+  ScenePose,
+  SceneWalkSpeed,
   SignalId,
   StepQuest,
   StoryAuditCode,
