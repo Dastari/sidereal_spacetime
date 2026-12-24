@@ -50,6 +50,8 @@ export interface CameraPart {
   instance: Matrix;
   /** Colour of each vertex, linear, four numbers. */
   paint: Float32Array;
+  /** The arm with its cable down the wall, which no shot counts on. */
+  arm: boolean;
 }
 type Part = "arm" | "head" | "lamp";
 const FULL = 32;
@@ -169,6 +171,7 @@ export function createCameraModels(
     )
       seen.parts = drawn.map(({ mesh }) => ({
         mesh,
+        arm: mesh.name === "station camera arm",
         instance: new Matrix(),
         paint: paintOf(mesh),
       }));

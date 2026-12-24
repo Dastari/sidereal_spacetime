@@ -26,6 +26,7 @@ import {
   hiddenProxy,
   proxyPortrait,
 } from "../prefab-ship-interaction";
+import type { CameraPart } from "../station-cameras/models";
 import type { DronePart } from "../station-drones/view";
 import { still } from "../station-shops/bake";
 import type { StationRayPoint } from "./cursor";
@@ -445,21 +446,30 @@ export function createStationInspector(
         () => within(shipRoot),
       );
     if (read.sort === "drone" || read.sort === "camera") {
-      const mesh = followingProxy(
-        scene,
-        shipRoot,
-        (from as readonly DronePart[]).map((part) => ({
-          ...part,
-          vertices: Array.from(part.mesh.getIndices() ?? []),
-        })),
-        `station-${read.sort}-outlined`,
-      );
+      const parts = from as readonly (DronePart & Partial<CameraPart>)[],
+        // Of a camera the outline marks its head, which is what a shot hits.
+        heads = parts.filter(({ arm }) => !arm),
+        proxy = (of: typeof parts) =>
+          followingProxy(
+            scene,
+            shipRoot,
+            of.map((part) => ({
+              ...part,
+              vertices: Array.from(part.mesh.getIndices() ?? []),
+            })),
+            `station-${read.sort}-outlined`,
+          ),
+        mesh = proxy(heads);
+      let whole = heads.length === parts.length ? mesh : undefined;
       return {
         id,
         from,
         meshes: [mesh],
-        portrait: () => proxyPortrait(mesh),
-        dispose: () => mesh.dispose(),
+        portrait: () => proxyPortrait((whole ??= proxy(parts))),
+        dispose() {
+          mesh.dispose();
+          whole?.dispose();
+        },
       };
     }
     const { thing, elevationM } = vessel.station.thing(id)!,
