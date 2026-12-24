@@ -119,7 +119,7 @@ const PANE_BANDS_M = [
   PANE_HALF_M = 0.09,
   LIFT_HEAD_M = { glass: 3.37, goods: 3.67 };
 /** The sign on a lift: how large, and how high its middle. In the glass between
- * the two bands, which one sees over the near side; a wall ends below that. */
+ * the two bands, over the heads of all who ride; a wall ends below that. */
 const MARK_M = { size: 0.92, pane: 4.235, wall: 3.4 } as const;
 /** Lines of light on a whole post, metres of a full storey. */
 const POST_LINE_M = { from: 1.13, to: 3.32, half: 0.02, out: 0.136 } as const;
@@ -676,8 +676,8 @@ function wayPieces(kit: StationKit) {
     if (deck === shaft.spec.decks[0])
       falling.box("metal", [x0, y0, -0.1], [x1, y1, 0], { skip: "dfblr" });
   }
-  /** The sign of a lift: on the inside of the side across from the camera, so high
-   * that it shows over the near side from everywhere. */
+  /** The sign of a lift: outside on the sides towards the camera, where nothing of
+   * the lift itself can hide it. */
   function liftMarks(
     sink: StationSink,
     shaft: StationShaft,
@@ -687,13 +687,13 @@ function wayPieces(kit: StationKit) {
     on: "pane" | "door" | "wall",
     top: boolean,
   ) {
-    if (!faces([-nx, -ny], camera)) return;
+    if (!faces([nx, ny], camera)) return;
     const at = (from + to) / 2,
       // Before the head of a door.
       out = { pane: 0.11, door: 0.215, wall: WALL_DEEP_M + 0.01 }[on],
       z = top || on === "wall" ? MARK_M.wall : MARK_M.pane;
     liftMark(
-      side(sink, [axis, line, at, at], [-nx, -ny]),
+      side(sink, [axis, line, at, at], [nx, ny]),
       MARK_M.size,
       z,
       out,
