@@ -47,10 +47,17 @@ import {
   FED_WREN_R9_PIN,
 } from "./prefab-ship-pins";
 import { readFileSync } from "node:fs";
-import { readShipPrefab } from "@sidereal/content/ship-prefab";
+import {
+  readShipPrefab,
+  sharedShipPrefab,
+} from "@sidereal/content/ship-prefab";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
-import { trustedPrefabTemplate } from "./prefab-ship-authority";
+import {
+  trustedPrefabTemplate,
+  trustedPrefabTemplateFor,
+} from "./prefab-ship-authority";
 import { FEDERATION_FLEET_PINS } from "./faction-fleet-pins";
+import { every } from "@sidereal/content/test-every";
 
 const HEAVY = { timeout: 60_000 };
 
@@ -99,13 +106,14 @@ test(
 );
 
 // Dropped on 2026-12-24 in favour of one Wren and one Wayfarer (#886).
-test.each(["fed.s.wren-fleet", "fed.m.wayfarer-fleet", "fed.m.meridian"])(
-  "nothing issues the dropped design %s any more",
-  (id) => {
-    expect(prefabById(id)).toBeUndefined();
-    expect(prefabShipSpawner(id)).toBeUndefined();
-  },
-);
+test("nothing issues a dropped design any more", () =>
+  every(
+    ["fed.s.wren-fleet", "fed.m.wayfarer-fleet", "fed.m.meridian"],
+    (id) => {
+      expect(prefabById(id)).toBeUndefined();
+      expect(prefabShipSpawner(id)).toBeUndefined();
+    },
+  ));
 
 test("Sentinel can black-start, feed and cool all four guns from real modules", () => {
   const pin = FED_SENTINEL_PIN;
@@ -173,48 +181,49 @@ test.each([RJ_MARAUDER_PIN, FED_BASTION_PIN])(
   },
 );
 
-test.each(FEDERATION_FLEET_PINS)(
-  "$prefabId exact blueprint/flight pins and occupied instance payload stay qualified",
+test(
+  "blueprint/flight pins and the occupied instance payload of every fleet ship stay qualified",
   HEAVY,
-  (pin) => {
-    const doc = prefabById(pin.prefabId)!;
-    const catalog = defaultPrefabComponentCatalog();
-    const template = trustedPrefabTemplate(pin.prefabId);
-    expect(template.snapshot.sha256).toBe(pin.blueprintSha256);
-    expect(
-      flightDefinitionCatalogHash(prefabFlightModel(doc, catalog).catalog),
-    ).toBe(pin.flightDefinitionSha256);
-    expect(pin.catalogRevision).toBe(catalog.revision);
-    let serial = 0;
-    const plan = planConstructionInstance(
-      template.snapshot,
-      {
-        blueprintRevisionId: template.blueprintRevisionId,
-        expectedBlueprintSha256: template.snapshot.sha256,
-        sourceDeckId: PREFAB_DECK_ID,
-        bodyRadiusM: 0.3,
-        bodyHeightM: 1.8,
-        perimeterHalfWidthM: 0,
-        partitionHalfWidthM: 0,
-        objectCollisionBindings: [],
-      },
-      () =>
-        `00000000-0000-4000-8000-${(++serial).toString(16).padStart(12, "0")}`,
-    );
-    expect(
-      new TextEncoder().encode(JSON.stringify(plan.document)).byteLength,
-    ).toBeLessThan(1_048_576);
-    expect(
-      new TextEncoder().encode(JSON.stringify(plan.mappings)).byteLength,
-    ).toBeLessThan(1_048_576);
-    expect(pin.issueStock).toEqual([
-      {
-        socketKey: "lock/shipyard.equipment.wall-locker",
-        containerName: "EVA suit locker",
-        kit: "eva-suit",
-      },
-    ]);
-  },
+  () =>
+    every(FEDERATION_FLEET_PINS, (pin) => {
+      const doc = prefabById(pin.prefabId)!;
+      const catalog = defaultPrefabComponentCatalog();
+      const template = trustedPrefabTemplate(pin.prefabId);
+      expect(template.snapshot.sha256).toBe(pin.blueprintSha256);
+      expect(
+        flightDefinitionCatalogHash(prefabFlightModel(doc, catalog).catalog),
+      ).toBe(pin.flightDefinitionSha256);
+      expect(pin.catalogRevision).toBe(catalog.revision);
+      let serial = 0;
+      const plan = planConstructionInstance(
+        template.snapshot,
+        {
+          blueprintRevisionId: template.blueprintRevisionId,
+          expectedBlueprintSha256: template.snapshot.sha256,
+          sourceDeckId: PREFAB_DECK_ID,
+          bodyRadiusM: 0.3,
+          bodyHeightM: 1.8,
+          perimeterHalfWidthM: 0,
+          partitionHalfWidthM: 0,
+          objectCollisionBindings: [],
+        },
+        () =>
+          `00000000-0000-4000-8000-${(++serial).toString(16).padStart(12, "0")}`,
+      );
+      expect(
+        new TextEncoder().encode(JSON.stringify(plan.document)).byteLength,
+      ).toBeLessThan(1_048_576);
+      expect(
+        new TextEncoder().encode(JSON.stringify(plan.mappings)).byteLength,
+      ).toBeLessThan(1_048_576);
+      expect(pin.issueStock).toEqual([
+        {
+          socketKey: "lock/shipyard.equipment.wall-locker",
+          containerName: "EVA suit locker",
+          kit: "eva-suit",
+        },
+      ]);
+    }),
 );
 
 test(
@@ -604,3 +613,44 @@ test(
     expect(FED_WAYFARER_PIN.issueEmptyStorage).toBe(true);
   },
 );
+
+test("a ship is checked once, and every later one of its kind is the same ship", () => {
+  const first = trustedPrefabTemplate("fed.s.wren");
+  expect(trustedPrefabTemplate("fed.s.wren")).toBe(first);
+  // Another catalogue may change what a part is, so it is checked afresh.
+  const catalog = {
+    ...defaultPrefabComponentCatalog(),
+    revision: "ship-components-v1@other",
+  };
+  expect(() => trustedPrefabTemplateFor(first.prefab, catalog)).toThrow();
+  const place = (bodyRadiusM = 0.3) => {
+    let n = 0;
+    return planConstructionInstance(
+      first.snapshot,
+      {
+        blueprintRevisionId: first.blueprintRevisionId,
+        expectedBlueprintSha256: first.snapshot.sha256,
+        sourceDeckId: PREFAB_DECK_ID,
+        bodyRadiusM,
+        bodyHeightM: 1.8,
+        perimeterHalfWidthM: 0,
+        partitionHalfWidthM: 0,
+        objectCollisionBindings: [],
+      },
+      () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`,
+    );
+  };
+  const a = place();
+  a.spawn.positionM[0] += 100;
+  const b = place();
+  expect(b.spawn.positionM[0]).toBeCloseTo(a.spawn.positionM[0] - 100);
+  expect(b).toEqual({ ...a, spawn: b.spawn });
+  // Two placed ships of one kind also share what is worked out from their stored plan.
+  const stored = () => structuredClone(first.prefab);
+  const shared = sharedShipPrefab(stored(), first.catalogRevision);
+  expect(shared).toEqual(first.prefab);
+  expect(sharedShipPrefab(stored(), first.catalogRevision)).toBe(shared);
+  expect(sharedShipPrefab(stored(), "another")).not.toBe(shared);
+  // The place to stand was found for one body, and is not lent to a wider one.
+  expect(() => place(3.9)).toThrow("No safe spawn");
+});

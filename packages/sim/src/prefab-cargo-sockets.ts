@@ -26,6 +26,7 @@ import {
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
+import { CABIN_FURNITURE } from "@sidereal/content/cabin-furniture";
 import type { FaceNormal } from "@sidereal/content/construction-grammar";
 import {
   isWayfarerAccessProfile,
@@ -36,6 +37,7 @@ import {
 export const PREFAB_STORAGE_DESIGNS: readonly string[] = [
   "cargo.standard.medium",
   "shipyard.equipment.wall-locker",
+  ...CABIN_FURNITURE.filter((piece) => piece.storage).map(({ id }) => id),
 ];
 
 export interface PrefabCargoSocket {

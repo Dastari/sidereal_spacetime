@@ -35,6 +35,7 @@ import {
   STUDY_CLOTHING,
   STUDY_RP_WEARABLES,
 } from "@sidereal/content/crew-study-equipment";
+import { every } from "@sidereal/content/test-every";
 
 const S = 1_000_000n;
 
@@ -524,26 +525,27 @@ describe("directional shields", () => {
       }
     }
   });
-  it.each([
-    ["ballistic", 25, 75],
-    ["kinetic", 25, 75],
-    ["physical", 15, 85],
-    ["energy", 0, 150],
-    ["thermal", 0, 150],
-    ["plasma", 0, 125],
-    ["explosive", 0, 80],
-    ["distortion", 0, 200],
-    ["emp", 0, 200],
-  ] as const)(
-    "%s separates shield loss from transmitted payload",
-    (kind, physical, drained) => {
-      expect(shieldResponse(100, kind, 500)).toMatchObject({
-        physical,
-        drained,
-        disruptionMicros: 0n,
-      });
-    },
-  );
+  it("every damage type separates shield loss from transmitted payload", () =>
+    every(
+      [
+        ["ballistic", 25, 75],
+        ["kinetic", 25, 75],
+        ["physical", 15, 85],
+        ["energy", 0, 150],
+        ["thermal", 0, 150],
+        ["plasma", 0, 125],
+        ["explosive", 0, 80],
+        ["distortion", 0, 200],
+        ["emp", 0, 200],
+      ] as const,
+      (kind, physical, drained) => {
+        expect(shieldResponse(100, kind, 500)).toMatchObject({
+          physical,
+          drained,
+          disruptionMicros: 0n,
+        });
+      },
+    ));
   it("spends only available charge and never converts interference into armour damage", () => {
     expect(shieldResponse(100, "energy", 30)).toMatchObject({
       physical: 80,

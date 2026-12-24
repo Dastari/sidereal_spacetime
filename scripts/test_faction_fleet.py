@@ -59,9 +59,9 @@ class FleetToolTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             args, record, backup = self.fixture(folder)
             Path(args.plan).write_text(json.dumps(record))
-            receipt = [{'kind': 'install-faction-fleet', 'summary_json': json.dumps({'installed': [{}] * 6})}]
+            receipt = [{'kind': 'install-faction-fleet', 'summary_json': json.dumps({'installed': [{}] * 4})}]
             with patch.object(tool, 'fleet_pin', return_value='a' * 64), patch.object(tool, 'load_backup', return_value=backup), patch.object(tool, 'sql', return_value=receipt), patch.object(tool, 'call') as call:
-                self.assertEqual(tool.apply(args)['additionalShips'], 6)
+                self.assertEqual(tool.apply(args)['additionalShips'], 4)
                 tool.apply(args)
                 self.assertEqual(call.call_args_list[0], call.call_args_list[1])
                 self.assertEqual(call.call_args.args[-1], 'a' * 64)
@@ -76,14 +76,14 @@ class FleetToolTests(unittest.TestCase):
                 with patch.object(tool, 'fleet_pin', return_value='a' * 64), patch.object(tool, 'load_backup') as backup, patch.object(tool, 'sql', side_effect=[
                     snapshot['tables']['character'],
                     [{'id': 'original', 'revision': revision}],
-                    [{'kind': 'install-faction-fleet', 'summary_json': json.dumps({'installed': [{}] * 6})}],
+                    [{'kind': 'install-faction-fleet', 'summary_json': json.dumps({'installed': [{}] * 4})}],
                 ]), patch.object(tool, 'call') as call:
                     if revision == 8:
                         with self.assertRaises(RuntimeError):
                             tool.apply(args)
                         call.assert_not_called()
                     else:
-                        self.assertEqual(tool.apply(args)['additionalShips'], 6)
+                        self.assertEqual(tool.apply(args)['additionalShips'], 4)
                         call.assert_called_once()
                     backup.assert_not_called()
 

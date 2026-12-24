@@ -1,6 +1,6 @@
 /** Production lines that an operator can set up (#565), each for one room of a
  * station plan or one kind of ship. */
-import { PIECE_POWER_KW } from "@sidereal/content/conveyor";
+import { MAX_LEVEL, PIECE_POWER_KW } from "@sidereal/content/conveyor";
 import { machineLayout } from "@sidereal/content/factory";
 import { FACILITIES } from "@sidereal/content/industry-core";
 import type { StationPoint } from "@sidereal/content/station-plan";
@@ -9,6 +9,7 @@ import type {
   DeckObstacle,
 } from "./construction-collision";
 import {
+  FloorIndex,
   machineCells,
   pieceCells,
   storeCells,
@@ -187,21 +188,35 @@ export function machineGapM(
 
 /** Head room of a person under a belt. */
 const HEAD_M = 1.9;
-type Box = { x0: number; y0: number; x1: number; y1: number };
-/** The floor a line takes up, as few boxes. People pass under a high belt. */
-export function lineBoxes(layout: FactoryLayout): Box[] {
+type Box = {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  /** Set for a belt that one can go over. */
+  topM?: number;
+};
+/** Rails of a belt on the deck, and the bar at its end. */
+const RAIL_TOP_M = 0.65;
+const STOP_TOP_M = 0.79;
+/** The top of a plain belt on the deck with nothing above it. Hoods at the ports of machines
+ * and crates, ramps, lifts and junctions stay closed. */
+function openBelt(floor: FloorIndex, p: FactoryLayout["pieces"][number]) {
+  if (p.level) return undefined;
+  for (let level = 1; level <= MAX_LEVEL; level++)
+    if (floor.piece(p.x, p.y, level)) return undefined;
+  const look = floor.look(p);
+  if (look === "end-stop") return STOP_TOP_M;
+  return look === "straight" || look.startsWith("corner")
+    ? RAIL_TOP_M
+    : undefined;
+}
+/** Whole cells as few boxes. */
+function boxesOf(cells: readonly { x: number; y: number }[]): Box[] {
   const rows = new Map<number, Set<number>>();
-  const add = ({ x, y }: { x: number; y: number }) => {
+  for (const { x, y } of cells) {
     if (!rows.has(y)) rows.set(y, new Set());
     rows.get(y)!.add(x);
-  };
-  for (const p of layout.pieces)
-    for (const c of pieceCells(p)) if (undersideM(c.level) < HEAD_M) add(c);
-  for (const s of layout.stores) storeCells(s).forEach(add);
-  for (const t of layout.tanks ?? []) {
-    const machine = layout.machines.find((m) => m.id === t.machine);
-    const port = machine && tankPort(machine, t.lane);
-    if (port) add(port);
   }
   const boxes: Box[] = [];
   for (const y of [...rows.keys()].sort((a, b) => a - b)) {
@@ -215,6 +230,31 @@ export function lineBoxes(layout: FactoryLayout): Box[] {
       else boxes.push({ x0, y0: y, x1, y1: y + 1 });
     }
   }
+  return boxes;
+}
+/** The floor a line takes up, as few boxes. People pass under a high belt. */
+export function lineBoxes(layout: FactoryLayout): Box[] {
+  const floor = new FloorIndex(layout);
+  const cells = new Map<number | undefined, { x: number; y: number }[]>();
+  const add = (cell: { x: number; y: number }, topM?: number) => {
+    const known = cells.get(topM);
+    if (known) known.push(cell);
+    else cells.set(topM, [cell]);
+  };
+  for (const p of layout.pieces) {
+    const topM = openBelt(floor, p);
+    for (const c of pieceCells(p))
+      if (undersideM(c.level) < HEAD_M) add(c, topM);
+  }
+  for (const s of layout.stores) storeCells(s).forEach((c) => add(c));
+  for (const t of layout.tanks ?? []) {
+    const machine = layout.machines.find((m) => m.id === t.machine);
+    const port = machine && tankPort(machine, t.lane);
+    if (port) add(port);
+  }
+  const boxes = [...cells].flatMap(([topM, own]) =>
+    boxesOf(own).map((b) => (topM === undefined ? b : { ...b, topM })),
+  );
   // A machine stands half a metre into its outer rows and leaves the rest free.
   for (const m of layout.machines) {
     const { widthM, depthM } = machineLayout(m.facility, m.size);
@@ -234,7 +274,7 @@ export const lineObstacles = (
   layout: FactoryLayout,
   [x, y]: StationPoint,
 ): DeckObstacle[] =>
-  lineBoxes(layout).map(({ x0, y0, x1, y1 }, i) => ({
+  lineBoxes(layout).map(({ x0, y0, x1, y1, topM }, i) => ({
     id: `factory:${lineId}:${i}`,
     definitionId: "factory",
     vertices: [
@@ -243,6 +283,7 @@ export const lineObstacles = (
       [x + x1, y + y1],
       [x + x0, y + y1],
     ],
+    ...(topM !== undefined && { topM, runs: true as const }),
   }));
 
 /** A walking frame with the lines on that deck as solid things. */

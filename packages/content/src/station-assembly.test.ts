@@ -10,6 +10,7 @@ import {
   type StationAssemblyModule,
   type StationAssemblyPort,
 } from "./station-assembly";
+import { every } from "./test-every";
 
 type Point = { x: number; y: number };
 const eps = 1e-7;
@@ -142,9 +143,8 @@ function inspect({ modules, bounds, scale }: StationAssembly) {
   return problems;
 }
 
-it.each(stationAssemblyFamilies)(
-  "builds reproducible, connected %s layouts with exact opposed sockets and disjoint floors",
-  (family) => {
+it("builds reproducible, connected layouts of every family with exact opposed sockets and disjoint floors", () =>
+  every(stationAssemblyFamilies, (family) => {
     const plans = new Set<string>();
     for (const seed of seeds) {
       const a = stationAssembly(family, seed);
@@ -162,8 +162,7 @@ it.each(stationAssemblyFamilies)(
       ).toEqual([]);
     }
     expect(plans.size).toBeGreaterThan(8);
-  },
-);
+  }));
 
 it("uses true arc tangents for opposing quarter, eighth and twelfth turns", () => {
   for (const [family, count, angle] of [
@@ -203,9 +202,8 @@ it("refuses unknown layouts and invalid seeds", () => {
   expect(() => stationAssembly("other" as "spine", 0)).toThrow(/family/);
 });
 
-it.each(stationAssemblyFamilies)(
-  "fits complete human-scale terminals and service aisles in %s",
-  (family) => {
+it("fits complete human-scale terminals and service aisles in every family", () =>
+  every(stationAssemblyFamilies, (family) => {
     for (const seed of [0, 713, 0xffffffff])
       for (const scale of [12, 16] as const) {
         const a = stationAssembly(family, seed, scale);
@@ -269,5 +267,4 @@ it.each(stationAssemblyFamilies)(
         expect(p.pieces.some((m) => m.part === "array")).toBe(false);
         expect(p.pieces.some((m) => m.layer === "gallery")).toBe(true);
       }
-  },
-);
+  }));

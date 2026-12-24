@@ -18,7 +18,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 
-import cargo, control, counters, displays, goods, green, habitat, living, machines, seating, security, works, showroom  # noqa: E402,E401,F401
+import cabin, cargo, control, counters, displays, goods, green, habitat, living, machines, seating, security, works, showroom  # noqa: E402,E401,F401
 import pack  # noqa: E402
 from forms import FITTINGS  # noqa: E402
 from mathutils.geometry import tessellate_polygon  # noqa: E402
@@ -68,6 +68,9 @@ def main():
     rows, lamps, meshes, groups, broken, loose = [], {}, set(), {}, [], []
     for name, make in FITTINGS.items():
         if only and not any(t in name for t in only):
+            continue
+        # Drawn for ships (../ship_furniture.py). No station has any of it yet: a kit of its own when one does.
+        if not only and make.group == "cabin":
             continue
         for lod in (0, 1):
             try:

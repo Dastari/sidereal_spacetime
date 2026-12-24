@@ -50,7 +50,7 @@ def plan(args):
         json.dump(record, stream)
         stream.flush()
         os.fsync(stream.fileno())
-    return {'status': 'PLANNED', 'additionalShips': 6, 'preservesCurrentShip': True}
+    return {'status': 'PLANNED', 'preservesCurrentShip': True}
 
 
 def apply(args):
@@ -89,9 +89,11 @@ def apply(args):
     if len(rows) != 1 or rows[0]['kind'] != 'install-faction-fleet':
         raise RuntimeError('RECEIPT')
     summary = json.loads(rows[0]['summary_json'])
-    if len(summary.get('installed', [])) != 6:
+    # The pin set names the exact ships and was checked above.
+    installed = len(summary.get('installed', []))
+    if not installed:
         raise RuntimeError('RECEIPT')
-    return {'status': 'APPLIED_OR_REPLAYED', 'additionalShips': 6, 'preservesCurrentShip': True}
+    return {'status': 'APPLIED_OR_REPLAYED', 'additionalShips': installed, 'preservesCurrentShip': True}
 
 
 def main():

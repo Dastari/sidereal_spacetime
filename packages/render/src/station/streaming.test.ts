@@ -189,10 +189,16 @@ function outside(options?: Parameters<typeof createStationExteriors>[1]) {
   };
 }
 
-it("leaves the outside of a station until the first picture is there", () => {
-  const { show, shell, engine } = outside();
+it("leaves the outside of a station until the first picture is there", async () => {
+  const pieces = vi.fn(() => Promise.resolve({}));
+  const { show, shell, engine } = outside({ pieces });
   expect(show("k", false)).toBe(false);
+  // Its files are not even asked for.
+  expect(pieces).not.toHaveBeenCalled();
   expect(shell()).toBeNull();
+  show("k");
+  expect(pieces).toHaveBeenCalledOnce();
+  await vi.waitFor(() => pieces.mock.results[0]!.value);
   // Then it is built a little in each frame while the player is inside.
   let frames = 0;
   while (!shell() && ++frames < 5000) show("k");
