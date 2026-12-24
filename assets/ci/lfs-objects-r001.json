@@ -26495,6 +26495,17 @@
           "bytes": 1352700
         }
       ]
+    },
+    {
+      "path": "assets/ci/salvage-r002-lfs.tar.xz",
+      "bytes": 17816,
+      "sha256": "415326de9be24cdd04bab6ff049614529965b95be316142e20817d0278643b7a",
+      "objects": [
+        {
+          "sha256": "a46b2be289507b0b963e432d95ae055ea027e0b2d609b078c749268359e548ae",
+          "bytes": 170532
+        }
+      ]
     }
   ]
 }
