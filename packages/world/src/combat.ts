@@ -1,6 +1,8 @@
 import { isTestCopy, noteReload } from "./armoury";
 import { stationDeckOf } from "./station-visit";
+import { outOfNotice } from "@sidereal/sim/first-shot";
 import {
+  arenaAround,
   countShot,
   dronesNear,
   hitDrone,
@@ -407,6 +409,15 @@ function resolveRays(
             definition.damage,
             cause,
             ballistics,
+            // A shot that hits had a clear way. The arena keeps its own rules.
+            {
+              angle: a + Math.PI,
+              space: !!evaBody,
+              hidden:
+                hit.kind === "character" &&
+                outOfNotice(hit.distanceM, true) &&
+                !arenaAround(ctx, hit.targetId),
+            },
           );
     if (result) applied = merge(applied, result);
     const melee = weaponMode(definition) === "melee",
@@ -862,6 +873,36 @@ export function reload(ctx: Context, args: WeaponArgs) {
   receipt(ctx, actor, id, request, now);
 }
 
+/** Whether somebody caught in a blast had no way to notice who threw it. */
+function throwerHidden(
+  ctx: Context,
+  thrower: Actor | null | undefined,
+  action: CombatActionRow,
+  body: { id: string; localX: number; localY: number },
+) {
+  if (arenaAround(ctx, body.id)) return false;
+  if (
+    !thrower ||
+    thrower.shipId !== action.shipId ||
+    ctx.db.evaBody.characterId.find(thrower.id) ||
+    (stationDeckOf(ctx, thrower.id) ??
+      ctx.db.constructionLocation.characterId.find(thrower.id)?.deckId ??
+      "") !== action.deckId
+  )
+    return true;
+  const dx = body.localX - thrower.localX,
+    dy = body.localY - thrower.localY,
+    d = Math.hypot(dx, dy);
+  if (outOfNotice(d, true)) return true;
+  const way = resolveShotImpact(ctx, thrower, Math.atan2(dx, dy), d);
+  return outOfNotice(
+    d,
+    // People and drones between them hide nobody.
+    ["none", "character", "drone"].includes(way.kind) ||
+      way.distanceM >= d - 0.35,
+  );
+}
+
 /** Resolve a thrown charge whose fuse has run out: every standing body on its deck within the blast
  * radius, not shielded by structure, takes falloff damage (friendly fire on, the thrower included). */
 function detonate(ctx: Context, action: CombatActionRow) {
@@ -934,7 +975,22 @@ function detonate(ctx: Context, action: CombatActionRow) {
         causationId: `blast:${action.characterId}:${action.shotSequence}`,
         actorId: action.characterId,
       },
-      { armorPenetration: blastBallistics?.characterArmorPenetration },
+      {
+        armorPenetration: blastBallistics?.characterArmorPenetration,
+        strike: {
+          angle:
+            d > 0.05
+              ? Math.atan2(
+                  action.landX - body.localX,
+                  action.landY - body.localY,
+                )
+              : undefined,
+          space: false,
+          hidden:
+            body.id !== action.characterId &&
+            throwerHidden(ctx, thrower, action, body),
+        },
+      },
     );
     if (wounded.damage) attackedPerson(ctx, action.characterId, body.id);
     total = merge(total, wounded);

@@ -404,6 +404,17 @@ export const CharacterSkill = __t.object("CharacterSkill", {
 });
 export type CharacterSkill = __Infer<typeof CharacterSkill>;
 
+export const CharacterStruck = __t.object("CharacterStruck", {
+  characterId: __t.string(),
+  hitMicros: __t.u64(),
+  sides: __t.u32(),
+  space: __t.bool(),
+  openedMicros: __t.u64(),
+  floorHealth: __t.f64(),
+  expiresMicros: __t.u64(),
+});
+export type CharacterStruck = __Infer<typeof CharacterStruck>;
+
 export const CharacterTalent = __t.object("CharacterTalent", {
   key: __t.string(),
   characterId: __t.string(),
@@ -2958,6 +2969,9 @@ export type OwnStationWarnings = __Infer<typeof OwnStationWarnings>;
 export const OwnStations = __t.object("OwnStations", {});
 export type OwnStations = __Infer<typeof OwnStations>;
 
+export const OwnStruck = __t.object("OwnStruck", {});
+export type OwnStruck = __Infer<typeof OwnStruck>;
+
 export const OwnSubstanceRow = __t.object("OwnSubstanceRow", {
   characterId: __t.string(),
   substanceId: __t.string(),
@@ -5414,6 +5428,14 @@ export const StorageBinding = __t.object("StorageBinding", {
   placementId: __t.string(),
 });
 export type StorageBinding = __Infer<typeof StorageBinding>;
+
+export const StruckSides = __t.object("StruckSides", {
+  characterId: __t.string(),
+  hitMicros: __t.u64(),
+  sides: __t.u32(),
+  space: __t.bool(),
+});
+export type StruckSides = __Infer<typeof StruckSides>;
 
 export const SubstanceState = __t.object("SubstanceState", {
   characterId: __t.string(),

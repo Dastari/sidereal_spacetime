@@ -8,6 +8,7 @@
     "./structure/from-ship": "./src/structure/from-ship.ts",
     "./structure/build": "./src/structure/build.ts",
     "./item-rolls": "./src/item-rolls.ts",
+    "./first-shot": "./src/first-shot.ts",
     "./gun-looks": "./src/gun-looks.ts",
     "./item-effects": "./src/item-effects.ts",
     "./station-jobs": "./src/station-jobs.ts",

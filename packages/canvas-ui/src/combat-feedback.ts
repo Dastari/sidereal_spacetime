@@ -1,15 +1,19 @@
 /**
  * Hit feedback from authoritative rows only: the damage number of the actor's latest accepted
  * shot (`own_combat_impact`), a red edge flash when the actor's own health drops and the death
- * screen with its respawn countdown (`own_character_vitals`). Nothing here predicts or decides
+ * screen with its respawn countdown (`own_character_vitals`), and the side a hit came from
+ * (`own_struck`). Nothing here predicts or decides
  * damage, death or respawn: the server respawns the character automatically.
  */
 import {
   compatibleAmmoItemIds,
   weaponSupplySummary,
 } from "@sidereal/content/weapon-ammunition";
+import { HIT_DIRECTION } from "@sidereal/content/first-shot";
+import { anglesOf } from "@sidereal/sim/first-shot";
 import { uiTheme } from "@sidereal/ui/theme";
 import type { InventoryState } from "./inventory";
+import { drawHitDirection } from "./kit/display/hit-direction";
 import { drawPlate } from "./kit/display/hud";
 import { drawIcon } from "./kit/display/icon";
 import { drawText } from "./kit/display/text";
@@ -39,6 +43,36 @@ export interface VitalsFeedback {
   lastHitDamage: number;
   /** Name of the ship the character respawns aboard, when known (presentation only). */
   respawnAboard?: string;
+}
+
+export interface StruckFeedback {
+  hitMicros: bigint;
+  /** One bit for each side (`sim/first-shot`). */
+  sides: number;
+  /** The sides are those of space, not of the deck. */
+  space: boolean;
+}
+/** The own body on the screen, and where one metre along each axis of its deck (or of space)
+ * leads. Read each frame, so a hit keeps its place when the camera turns. */
+export type BodyCompass = (space: boolean) =>
+  | {
+      x: number;
+      y: number;
+      alongX: readonly [number, number];
+      alongY: readonly [number, number];
+    }
+  | undefined;
+/** The angle on the screen of a direction on the deck, clockwise from +Y. */
+export function screenAngle(
+  compass: NonNullable<ReturnType<BodyCompass>>,
+  angle: number,
+) {
+  const x = Math.sin(angle),
+    y = Math.cos(angle);
+  return Math.atan2(
+    compass.alongX[1] * x + compass.alongY[1] * y,
+    compass.alongX[0] * x + compass.alongY[0] * y,
+  );
 }
 
 /** Death screen lines for the countdown (exported for tests). */
@@ -87,6 +121,12 @@ export function createCombatFeedback(
   let hurtAt = -Infinity;
   let hurt = 0;
   let primed = false;
+  let struckMicros = 0n;
+  /** By frame and direction: a side that is hit again starts anew. */
+  const struck = new Map<
+    string,
+    { angle: number; space: boolean; at: number }
+  >();
   return function draw(
     ui: CanvasUI,
     w: number,
@@ -96,12 +136,14 @@ export function createCombatFeedback(
       reducedMotion?: boolean;
       combat?: { lastHit?: CombatHitFeedback };
       vitals?: VitalsFeedback;
+      struck?: StruckFeedback;
     },
     redraw: () => void,
     /** Top of the player's own readings; the damage taken shows above it. */
     readings = h - 190,
     /** Top of the panels at the weapon; the damage dealt shows above it. */
     weapon = contextHudRects(w, h, true).weapon.y,
+    compass?: BodyCompass,
   ) {
     const now = clock();
     const hit = state.combat?.lastHit;
@@ -112,6 +154,7 @@ export function createCombatFeedback(
       primed = true;
       lastShot = hit?.shotSequence;
       lastHitSeq = vitals?.hitSequence;
+      struckMicros = state.struck?.hitMicros ?? 0n;
     }
     if (hit && hit.shotSequence !== lastShot) {
       if (hit.damage > 0 || hit.kind === "object" || hit.kind === "character") {
@@ -127,8 +170,34 @@ export function createCombatFeedback(
       }
       lastHitSeq = vitals.hitSequence;
     }
+    // The server forgets a hit soon after; the picture runs on without it.
+    if (state.struck && state.struck.hitMicros > struckMicros) {
+      struckMicros = state.struck.hitMicros;
+      const { sides, space } = state.struck;
+      for (const angle of anglesOf(sides))
+        struck.set(`${space}:${angle}`, { angle, space, at: now });
+    }
     const c = ui.ctx;
     let animating = false;
+    for (const [key, { angle, space, at }] of struck) {
+      const age = (now - at) / HIT_DIRECTION.shownMs;
+      if (age >= 1) {
+        struck.delete(key);
+        continue;
+      }
+      animating = true;
+      const body = compass?.(space);
+      if (body)
+        drawHitDirection(
+          ui,
+          { x: body.x / ui.scale, y: body.y / ui.scale },
+          {
+            angle: screenAngle(body, angle),
+            age,
+            reducedMotion: state.reducedMotion,
+          },
+        );
+    }
     // Being hit: red edge flash and the damage taken.
     const hurtK = (now - hurtAt) / FLASH_MS;
     if (hurtK < 1) {

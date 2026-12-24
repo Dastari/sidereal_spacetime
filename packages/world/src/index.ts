@@ -230,6 +230,8 @@ import {
   visibleShipCovers as shipCoversSeen,
 } from "./ship-covers";
 import { shipCover, visibleShipCoversProjection } from "./ship-covers-tables";
+import { characterStruck, ownStruckProjection } from "./first-shot-tables";
+import { ownStruckView, stepStruck } from "./first-shot";
 import {
   ownRunningDarkProjection,
   shipRunningDark,
@@ -881,6 +883,7 @@ const db = schema(
     combatImpact,
     combatAction,
     characterVitals,
+    characterStruck,
     shipComponentDamage,
     shipVoxelDamage,
     shipVoxelRepairReceipt,
@@ -1984,6 +1987,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stairs.stepConstructionStairs(ctx, createConstructionStairWorldHooks(ctx));
     combat.stepCombat(ctx);
     compartmentPressure.stepShipAtmospheres(ctx);
+    stepStruck(ctx);
     combatDamage.stepDamage(ctx);
     stepItemEffects(ctx);
     substances.stepSubstances(ctx);
@@ -2454,6 +2458,12 @@ export const ownCharacterVitals = db.view(
   { name: "own_character_vitals", public: true },
   t.array(combatDamage.vitalsProjection),
   auth.gameView(combatDamage.vitalsView),
+);
+/** Additive (#887): the sides that the last hits on the own body came from. */
+export const ownStruck = db.view(
+  { name: "own_struck", public: true },
+  t.array(ownStruckProjection),
+  auth.gameView(ownStruckView),
 );
 export const ownShipComponentDamage = db.view(
   { name: "own_ship_component_damage", public: true },
