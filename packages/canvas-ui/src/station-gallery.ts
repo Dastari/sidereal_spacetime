@@ -497,6 +497,20 @@ const DOCKING: readonly [
       cargo: { ...cargo, waiting: 4, flying: 2, wait: "Landing zone full" },
     },
   ],
+  [
+    "In front of a jump gate",
+    170,
+    {
+      station: "Jump gate",
+      rangeM: 64,
+      gate: {
+        title: "Ready",
+        tone: "ready",
+        text: "Leads to another gate.",
+        command: { id: "open", text: "Open the gate" },
+      },
+    },
+  ],
 ];
 const docking: KitPage = {
   id: "docking",
@@ -534,6 +548,7 @@ const docking: KitPage = {
                 leaveBerth: nothing,
                 moveCargo: nothing,
                 stopCargo: nothing,
+                useGate: nothing,
               },
               () => ui.invalidate(),
             ),

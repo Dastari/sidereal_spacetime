@@ -531,6 +531,8 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
   return {
     tools,
     placeNew,
+    /** Tries a change out and asks; for the other rooms. */
+    begin,
     steps,
     showHistory,
     readHistory,

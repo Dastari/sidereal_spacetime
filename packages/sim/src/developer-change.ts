@@ -67,6 +67,13 @@ export type DeveloperChange =
       readonly kind: VesselKind;
       readonly id: string;
     }
+  | {
+      /** Everything of this kind that exists follows this published revision from now on. */
+      readonly do: "revise";
+      readonly kind: "item" | "weapon";
+      readonly id: string;
+      readonly revision: number;
+    }
   | { readonly do: "undo"; readonly operationId: string };
 
 export const VESSEL_NAME_MOST = 40;
@@ -97,6 +104,8 @@ const name = (v: unknown) => {
   if (/[\u0000-\u001f\u007f<>]/.test(given)) refuse("Invalid name");
   return given;
 };
+/** Throws the reason when it is no name for a ship, a station or a draft. */
+export const readVesselName = name;
 const number = (v: unknown, most: number) =>
   typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= most
     ? v
@@ -169,6 +178,18 @@ const READ: Readonly<Record<string, (v: Fields) => DeveloperChange>> = {
       : refuse("Invalid stage"),
   }),
   remove: (v) => ({ do: "remove", kind: vessel(v.kind), id: id(v.id) }),
+  revise: (v) => {
+    const revision = number(v.revision, 1e6);
+    if (!Number.isInteger(revision) || revision < 1) refuse("Invalid revision");
+    return {
+      do: "revise",
+      kind:
+        v.kind === "item" || v.kind === "weapon"
+          ? v.kind
+          : refuse("Invalid kind"),
+      ...{ id: id(v.id), revision },
+    };
+  },
   undo: (v) => ({ do: "undo", operationId: id(v.operationId) }),
 };
 const CHANGE_MOST = 2000;

@@ -5890,6 +5890,7 @@ export const TransitGateStatus = __t.object("TransitGateStatus", {
   powerAvailableMw: __t.f64(),
   reasonCode: __t.string(),
   revision: __t.u64(),
+  look: __t.string(),
 });
 export type TransitGateStatus = __Infer<typeof TransitGateStatus>;
 
@@ -5924,6 +5925,35 @@ export const UniqueGrant = __t.object("UniqueGrant", {
   grantedMicros: __t.u64(),
 });
 export type UniqueGrant = __Infer<typeof UniqueGrant>;
+
+export const VesselDraft = __t.object("VesselDraft", {
+  id: __t.string(),
+  name: __t.string(),
+  source: __t.string(),
+  revision: __t.u64(),
+  documentJson: __t.string(),
+  operationId: __t.string(),
+  createdBy: __t.identity(),
+  createdMicros: __t.u64(),
+  updatedBy: __t.identity(),
+  updatedMicros: __t.u64(),
+  droppedMicros: __t.u64(),
+});
+export type VesselDraft = __Infer<typeof VesselDraft>;
+
+export const VesselDraftStep = __t.object("VesselDraftStep", {
+  id: __t.string(),
+  draftId: __t.string(),
+  n: __t.u32(),
+  operationId: __t.string(),
+  principal: __t.identity(),
+  micros: __t.u64(),
+  words: __t.string(),
+  commandsJson: __t.string(),
+  undoJson: __t.string(),
+  undone: __t.bool(),
+});
+export type VesselDraftStep = __Infer<typeof VesselDraftStep>;
 
 export const VisibleActiveEffect = __t.object("VisibleActiveEffect", {
   id: __t.string(),
