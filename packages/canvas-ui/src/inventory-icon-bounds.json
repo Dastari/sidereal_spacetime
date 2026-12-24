@@ -887,11 +887,11 @@
   "/assets/ship-components/icons-r001/ion-drive.salvaged.md.webp?v=1e72baf5": [
     11, 47, 213, 209
   ],
-  "/assets/ship-components/icons-r001/ion-drive.salvaged.sm.webp?v=c71c09e0": [
-    10, 56, 200, 196
+  "/assets/ship-components/icons-r001/ion-drive.salvaged.sm.webp?v=49b0e93e": [
+    10, 42, 200, 210
   ],
-  "/assets/ship-components/icons-r001/ion-drive.sm.webp?v=92dc83f9": [
-    37, 8, 215, 160
+  "/assets/ship-components/icons-r001/ion-drive.sm.webp?v=d79f944c": [
+    44, 8, 208, 160
   ],
   "/assets/ship-components/icons-r001/laser-cannon.md.webp?v=5faf1e39": [
     12, 22, 240, 194
@@ -926,10 +926,10 @@
   "/assets/ship-components/icons-r001/point-defense.sm.webp?v=865f01ab": [
     16, 12, 176, 244
   ],
-  "/assets/ship-components/icons-r001/radiator.md.webp?v=db20272d": [
+  "/assets/ship-components/icons-r001/radiator.md.webp?v=e1395ce4": [
     12, 46, 244, 210
   ],
-  "/assets/ship-components/icons-r001/radiator.sm.webp?v=1506d939": [
+  "/assets/ship-components/icons-r001/radiator.sm.webp?v=185f15a8": [
     6, 82, 122, 174
   ],
   "/assets/ship-components/icons-r001/railgun.md.webp?v=331cab34": [
@@ -950,8 +950,8 @@
   "/assets/ship-components/icons-r001/resonance-drive.aurelian.md.webp?v=c77061d3": [
     23, 11, 229, 206
   ],
-  "/assets/ship-components/icons-r001/resonance-drive.aurelian.sm.webp?v=70ebe723": [
-    26, 10, 229, 194
+  "/assets/ship-components/icons-r001/resonance-drive.aurelian.sm.webp?v=1fc1199a": [
+    28, 10, 227, 194
   ],
   "/assets/ship-components/icons-r001/sensor-dish.sm.webp?v=6b42bdab": [
     6, 51, 122, 205
@@ -974,10 +974,10 @@
   "/assets/ship-components/icons-r001/solar-array.sm.webp?v=9fa84533": [
     12, 45, 244, 211
   ],
-  "/assets/ship-components/icons-r001/thrust-block.md.webp?v=f2a002b8": [
-    21, 9, 235, 183
+  "/assets/ship-components/icons-r001/thrust-block.md.webp?v=332d95bc": [
+    22, 9, 234, 183
   ],
-  "/assets/ship-components/icons-r001/thrust-block.sm.webp?v=f59d7f74": [
-    16, 10, 239, 194
+  "/assets/ship-components/icons-r001/thrust-block.sm.webp?v=3b7bd847": [
+    27, 10, 228, 194
   ]
 }

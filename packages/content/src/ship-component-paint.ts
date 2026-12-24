@@ -44,7 +44,7 @@ const FAMILIES: readonly Family[] = [
       blue: "glow",
     },
   },
-  { of: /^drive\./, surfaces: { blue: "glow" } },
+  { of: /^drive\./, surfaces: { blue: "glow", plate: "metal" } },
   // Coloured boxes with plain teeth round the fans.
   {
     of: /^module\.radiator/,
