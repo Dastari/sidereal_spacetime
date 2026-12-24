@@ -192,4 +192,90 @@ describe("createDeveloperStories", () => {
     pubHit!.action?.();
     expect(publish).toHaveBeenCalled();
   });
+
+  test("draws clickable Used by links and clickable check rows", () => {
+    kit = kitFixture(1440, 860);
+    const { ui } = kit;
+    const stories = createDeveloperStories(ui, "board-stories");
+    const openLink = vi.fn();
+    const openTrace = vi.fn();
+
+    ui.draw = () => {
+      stories.draw(
+        { x: 0, y: 0, w: 1440, h: 860 },
+        {
+          outliner: {
+            title: "Stories",
+            icon: "chat",
+            nodes: [],
+            total: 0,
+            select: () => {},
+            goTo: () => {},
+          },
+          tools: [],
+          graph: {
+            key: "board",
+            nodes: [
+              {
+                id: "quest:demo",
+                kind: "opening",
+                title: "Demo quest",
+                subtitle: "Lv 1",
+                tone: "warning",
+                x: 0,
+                y: 0,
+              },
+            ],
+            edges: [],
+          },
+          selected: "quest:demo",
+          select: () => {},
+          tracesTitle: "Story checks",
+          tracesIcon: "shield",
+          traces: [
+            {
+              id: "chk-1",
+              time: "Warn",
+              badge: "Not offered",
+              tone: "warning",
+              text: "Demo quest has no reachable start-quest.",
+              press: openTrace,
+            },
+          ],
+          form: {
+            title: "Demo quest",
+            detail: "Quest",
+            icon: "task-list",
+            tools: [],
+            groups: [],
+            linksTitle: "Used by",
+            links: [
+              {
+                id: "ref-1",
+                label: "General goods on Keystone",
+                detail: "Node find-your-feet-offer",
+                badge: "Offers",
+                tone: "primary",
+                icon: "chat",
+                press: openLink,
+              },
+            ],
+            problems: [],
+            changes: [],
+          },
+        },
+      );
+    };
+
+    ui.paint();
+    const linkHit = ui.hits.find((h) => h.id === "board-stories-link-ref-1");
+    expect(linkHit).toBeDefined();
+    linkHit!.action?.();
+    expect(openLink).toHaveBeenCalledTimes(1);
+
+    const traceHit = ui.hits.find((h) => h.id === "board-stories-trace-chk-1");
+    expect(traceHit).toBeDefined();
+    traceHit!.action?.();
+    expect(openTrace).toHaveBeenCalledTimes(1);
+  });
 });

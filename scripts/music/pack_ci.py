@@ -8,7 +8,13 @@ root = Path(__file__).resolve().parents[2]
 public = root / 'apps/client/public/music'
 manifest = root / 'assets/ci/lfs-objects-r001.json'
 index = json.loads((root / 'packages/render/src/music-catalogue.json').read_text())
-files = {clip['file'] for row in index
+rotation = {'25-station-synth-a2-v01', '25-cabin-a3-v01'}
+additional = {row['score'] for row in index if row['id'] in rotation}
+additional.update(row['layers'] for row in index if 'layers' in row)
+extra_files = {clip['file'] for score in additional
+               for layer in json.loads((public / score).read_text())['recording']
+               for clip in layer['clips']}
+files = {clip['file'] for row in index if row['id'] not in rotation
          for layer in json.loads((public / row['score']).read_text())['recording']
          for clip in layer['clips']}
 groups = [[]]
@@ -27,8 +33,10 @@ samples = {zone['file'] for row in index if 'tracker' in row
 archives = [(f'music-r001-{i}', group) for i, group in enumerate(groups)]
 if samples - files:
     archives.append(('music-station-r001', [public / f for f in sorted(samples - files)]))
+if extra_files - files - samples:
+    archives.append(('music-rotation-r001', [public / f for f in sorted(extra_files - files - samples)]))
 doc = json.loads(manifest.read_text())
-supplements = [s for s in doc['supplements'] if not s['path'].startswith(('assets/ci/music-r001-', 'assets/ci/music-station-r001-'))]
+supplements = [s for s in doc['supplements'] if not s['path'].startswith(('assets/ci/music-r001-', 'assets/ci/music-station-r001-', 'assets/ci/music-rotation-r001-'))]
 for name, group in archives:
     dest = root / f'assets/ci/{name}-lfs.tar.xz'
     objects = []

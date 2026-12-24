@@ -287,6 +287,31 @@ test("registered receivers defer hidden mesh material work until its first visib
   uses.dispose();
 });
 
+test("pre-filtered receivers fast path skips duplicate visibility checks and falls back when disabled", () => {
+  const { scene, budget: original } = setup();
+  original.dispose();
+  const visible = CreateBox("visible-prefilter", {}, scene);
+  const hidden = CreateBox("hidden-prefilter", {}, scene);
+  const mat = new PBRMaterial("prefilter-mat", scene);
+  visible.material = hidden.material = mat;
+  hidden.setEnabled(false);
+  let filterEnabled = true;
+  const uses = createDrawMeshCandidates(scene, () => filterEnabled);
+  const budget = createPbrLightBudget(scene, () => uses.receivers(), true);
+  const visSpy = vi.spyOn(visible, "isVisible", "get");
+  budget.update(focus);
+  // Only drawMeshCandidates.receivers() checks visible.isVisible, not pbr-light-budget again.
+  expect(visSpy).toHaveBeenCalledTimes(1);
+  // Disabling drawMeshCandidates returns scene.meshes, triggering fallback visibility filtering.
+  filterEnabled = false;
+  visSpy.mockClear();
+  budget.update(focus);
+  expect(visSpy).toHaveBeenCalledTimes(1);
+  expect(hidden.lightSources).toEqual([]);
+  budget.dispose();
+  uses.dispose();
+});
+
 test("import completion cannot compile over-budget PBR before the first frame", () => {
   const { scene, material, budget } = setup();
   for (let i = 0; i < 13; i++) local(scene, `room-${i}`, i);

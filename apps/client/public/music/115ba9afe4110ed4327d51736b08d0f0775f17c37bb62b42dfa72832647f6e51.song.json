@@ -1,0 +1,60 @@
+{
+  "name": "25-station-synth-a2-v01",
+  "bpm": 80.0,
+  "stepsPerBeat": 96,
+  "beatsPerBar": 4,
+  "loopBars": 20,
+  "swing": 0,
+  "masterGainDb": 0,
+  "channels": [],
+  "patterns": {},
+  "sections": [
+    {
+      "name": "performance",
+      "entry": 0,
+      "exit": 20,
+      "repeat": true
+    }
+  ],
+  "recording": [
+    {
+      "name": "Performance",
+      "floor": 1,
+      "quantize": "beat",
+      "fadeBeats": 1,
+      "gain": 0.5426032,
+      "clips": [
+        {
+          "file": "c9b8c94c339d58ff58d9938d5e8f172579c27bb2b9f934cca345c8e36062a5ea.opus",
+          "step": 0,
+          "frames": 576000,
+          "offset": 0.0
+        },
+        {
+          "file": "175d29cba400361563e4481ba15fca95014f2f730d00596fd68a5f96591dfce5.opus",
+          "step": 1536,
+          "frames": 576000,
+          "offset": 0.12
+        },
+        {
+          "file": "8c07e1ce66789dcd2e09703f1323112a6d4cc359d69dcc96180ea89797154698.opus",
+          "step": 3072,
+          "frames": 576000,
+          "offset": 0.12
+        },
+        {
+          "file": "8d652ffb45b53ce57ea09c7ce8ab7bf69397b6cbdc4120b1fee4dbc27a613338.opus",
+          "step": 4608,
+          "frames": 576000,
+          "offset": 0.12
+        },
+        {
+          "file": "09685065e44d59b031c611fee949cd22559ec0d7330d23bd1231b5971bd35403.opus",
+          "step": 6144,
+          "frames": 576000,
+          "offset": 0.12
+        }
+      ]
+    }
+  ]
+}

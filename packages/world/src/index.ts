@@ -14,7 +14,7 @@ import {
 } from "./ship-place-tables";
 import { shipRest } from "./ship-rest-tables";
 import { shipRestOf, wakeShip, wakeShipAir } from "./ship-rest";
-import { syncShipPlaces } from "./ship-place";
+import { syncShipPlacesWithMotions } from "./ship-place";
 import { syncOutlooks } from "./station-outlook";
 import {
   changeMarkKey,
@@ -1927,14 +1927,14 @@ function holdsWalk(
   command: WalkCommand | null | undefined,
 ): command is WalkCommand {
   return (
+    !!command &&
+    (command.dx !== 0 || command.dy !== 0) &&
     inputControl.consumeInputControl(ctx, actor.id) &&
     ctx.db.station.shipId.find(actor.shipId)?.occupantId !== actor.id &&
     !ctx.db.couchSeat.characterId.find(actor.id) &&
     !combatDamage.isDead(ctx, actor.id) &&
     // EVA bodies move in eva.stepEva.
-    !eva.isInEva(ctx.db, actor.id) &&
-    !!command &&
-    (command.dx !== 0 || command.dy !== 0)
+    !eva.isInEva(ctx.db, actor.id)
   );
 }
 /** Walks server-derived time in steps of at most 50 ms. Every step repeats the exit,
@@ -2130,6 +2130,10 @@ function driftWatch(
   for (const claim of db.stationBerthClaim.iter()) ids.add(claim.shipId);
   return { ids, points, everything: db.shipMissileFlight.count() > 0n };
 }
+/** Disconnected characters whose `input.walkOwedMicros` is already confirmed 0n (#361). */
+const DISCONNECTED_WALK_CLEARED = new Set<string>();
+const MAX_DISCONNECTED_WALK_CLEARED = 2048;
+
 function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
   const restoreCaller = actAsServer(ctx, time);
   try {
@@ -2172,6 +2176,103 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stepDeliveryShips(ctx, previous?.last);
     // Each star system's contact island advances once for all admitted ships/bodies,
     // never inside the legacy per-owner loop below. The first one keeps the statistics.
+    // Per-step read caches avoid deserializing the same large constructionInstance (~30 kB)
+    // and constructionFlightCompiled (~19 kB) rows repeatedly across hooks (#361).
+    const instanceCache = new Map<
+      string,
+      ReturnType<typeof ctx.db.constructionInstance.id.find>
+    >();
+    const instanceOf = (shipId: string) => {
+      if (!instanceCache.has(shipId))
+        instanceCache.set(shipId, ctx.db.constructionInstance.id.find(shipId));
+      return instanceCache.get(shipId);
+    };
+    const bindingCache = new Map<
+      string,
+      ReturnType<typeof ctx.db.constructionFlightBinding.shipId.find>
+    >();
+    const bindingOf = (shipId: string) => {
+      if (!bindingCache.has(shipId))
+        bindingCache.set(
+          shipId,
+          ctx.db.constructionFlightBinding.shipId.find(shipId),
+        );
+      return bindingCache.get(shipId);
+    };
+    const compiledCache = new Map<
+      string,
+      ReturnType<typeof ctx.db.constructionFlightCompiled.shipId.find>
+    >();
+    const compiledOf = (shipId: string) => {
+      if (!compiledCache.has(shipId))
+        compiledCache.set(
+          shipId,
+          ctx.db.constructionFlightCompiled.shipId.find(shipId),
+        );
+      return compiledCache.get(shipId);
+    };
+    const fittingsCache = new Map<
+      string,
+      ReturnType<
+        typeof ctx.db.constructionFlightFitting.by_ship.filter
+      > extends Iterable<infer R>
+        ? R[]
+        : never
+    >();
+    const fittingsOf = (shipId: string) => {
+      let list = fittingsCache.get(shipId);
+      if (!list) {
+        list = [...ctx.db.constructionFlightFitting.by_ship.filter(shipId)];
+        fittingsCache.set(shipId, list);
+      }
+      return list;
+    };
+    const powerCache = new Map<
+      string,
+      ReturnType<typeof shipPower.currentShipPower>
+    >();
+    const powerOf = (shipId: string) => {
+      if (!powerCache.has(shipId))
+        powerCache.set(
+          shipId,
+          shipPower.currentShipPower(
+            ctx,
+            shipId,
+            instanceOf(shipId) ?? undefined,
+          ),
+        );
+      return powerCache.get(shipId);
+    };
+    const hasTransit = ctx.db.shipTransit.count() > 0n;
+    const hasRunningDark = ctx.db.shipRunningDark.count() > 0n;
+    const hasBerths = ctx.db.defensePlatformBerth.count() > 0n;
+    const hasClamps = ctx.db.stationBerthClaim.count() > 0n;
+    let inLightShips: Set<string> | undefined;
+    let lockedTransitShips: Set<string> | undefined;
+    if (
+      ctx.db.transitGateState.count() <= 32n &&
+      ctx.db.shipJumpDrive.count() <= 64n
+    ) {
+      inLightShips = new Set<string>();
+      lockedTransitShips = new Set<string>();
+      for (const gate of ctx.db.transitGateState.iter()) {
+        if (!gate.activeShipId) continue;
+        if (gate.phase === "transit") {
+          inLightShips.add(gate.activeShipId);
+          lockedTransitShips.add(gate.activeShipId);
+        } else if (gate.phase === "exit") {
+          lockedTransitShips.add(gate.activeShipId);
+        }
+      }
+      for (const drive of ctx.db.shipJumpDrive.iter()) {
+        if (drive.phase === "transit") {
+          inLightShips.add(drive.shipId);
+          lockedTransitShips.add(drive.shipId);
+        } else if (drive.phase === "exit") {
+          lockedTransitShips.add(drive.shipId);
+        }
+      }
+    }
     const stepSystem = (id: string) =>
       stepSharedWorld(ctx, id, {
         clock: {
@@ -2182,7 +2283,8 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
           watch: (at) => driftWatch(ctx.db, at),
         },
         transit: {
-          read: (id) => ctx.db.shipTransit.shipId.find(id),
+          read: (shipId) =>
+            hasTransit ? ctx.db.shipTransit.shipId.find(shipId) : undefined,
           write: (row) => {
             ctx.db.shipTransit.shipId.update({
               ...row,
@@ -2205,41 +2307,48 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
                 });
             }
           },
-          ready: (id) =>
-            !!shipPower.currentShipPower(ctx, id)?.corePowered &&
-            !shipDocked(ctx, id),
+          ready: (shipId) =>
+            !!powerOf(shipId)?.corePowered && !shipDocked(ctx, shipId),
           // Only a missing solve is transient. A powered-off core, a dock, death
           // or a vacated seat ends the run on the same tick.
-          holds: (id, characterId) => {
-            const power = shipPower.currentShipPower(ctx, id);
+          holds: (shipId, characterId) => {
+            const power = powerOf(shipId);
             const seat =
               ctx.db.constructionPilotSeat.characterId.find(characterId);
             return (
               (!power || power.corePowered) &&
-              !shipDocked(ctx, id) &&
+              !shipDocked(ctx, shipId) &&
               !combatDamage.isDead(ctx, characterId) &&
-              !transitGate.isShipLockedInTransit(ctx.db, id) &&
-              (!ctx.db.constructionFlightBinding.shipId.find(id) ||
-                (seat?.shipId === id && !seat.recoveryRequested))
+              !(lockedTransitShips
+                ? lockedTransitShips.has(shipId)
+                : transitGate.isShipLockedInTransit(ctx.db, shipId)) &&
+              (!bindingOf(shipId) ||
+                (seat?.shipId === shipId && !seat.recoveryRequested))
             );
           },
         },
         afterburner: {
-          read: (id) => shipFigures.burnerOf(ctx.db, id),
+          read: (shipId) => shipFigures.burnerOf(ctx.db, shipId),
           write: (row) => saveAfterburner(ctx.db, row),
-          supplied: (id) => {
-            const power = shipPower.currentShipPower(ctx, id);
+          supplied: (shipId) => {
+            const power = powerOf(shipId);
             return !!power?.corePowered && !power.brownout;
           },
         },
-        runningDark: (id) => runningDark.isRunningDark(ctx.db, id),
-        untouchable: (id) => isShipInTheLight(ctx.db, id),
+        runningDark: (shipId) =>
+          hasRunningDark && runningDark.isRunningDark(ctx.db, shipId),
+        untouchable: (shipId) =>
+          inLightShips
+            ? inLightShips.has(shipId)
+            : isShipInTheLight(ctx.db, shipId),
         fixedBodies: (systemId, ships) =>
           stationHull.stationBodies(ctx.db, systemId, ships),
         hullForShip: (shipId) =>
-          shipLogic.shipPrefabBinding(ctx.db, shipId)?.eva,
+          shipLogic.shipPrefabBindingOfInstance(instanceOf(shipId))?.eva,
         stationKeeping: (shipId) =>
-          ctx.db.defensePlatformBerth.shipId.find(shipId) ?? undefined,
+          hasBerths
+            ? (ctx.db.defensePlatformBerth.shipId.find(shipId) ?? undefined)
+            : undefined,
         compileDirty: (systemId, shipIds) => {
           if (shipIds) {
             if (shipIds.length > SHARED_SYSTEM_MAX_TOTAL_SHIPS)
@@ -2251,7 +2360,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
                 shipId,
                 ctx.timestamp.microsSinceUnixEpoch,
               );
-              if (!ctx.db.constructionFlightCompiled.shipId.find(shipId))
+              if (!compiledOf(shipId))
                 markFlightDirty(
                   ctx.db,
                   shipId,
@@ -2269,7 +2378,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
                 ship.shipId,
                 ctx.timestamp.microsSinceUnixEpoch,
               );
-              if (!ctx.db.constructionFlightCompiled.shipId.find(ship.shipId))
+              if (!compiledOf(ship.shipId))
                 markFlightDirty(
                   ctx.db,
                   ship.shipId,
@@ -2277,39 +2386,64 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
                 );
             }
           }
-          compileDirtyFlights(ctx.db, (shipId) =>
-            readConstructionFlightInput(ctx, shipId),
-          );
+          if (ctx.db.constructionFlightDirty.count() > 0n) {
+            compileDirtyFlights(ctx.db, (shipId) =>
+              readConstructionFlightInput(ctx, shipId),
+            );
+            compiledCache.clear();
+            bindingCache.clear();
+            fittingsCache.clear();
+          }
         },
         recordConsumption: (sampleTick, usage) =>
-          recordFlightConsumption(ctx, sampleTick, usage, { transient: true }),
-        definitionForShip: (shipId) =>
-          resolveShipFlightDefinition(
+          recordFlightConsumption(ctx, sampleTick, usage, {
+            transient: true,
+            compiledOf,
+            fittingsOf,
+          }),
+        definitionForShip: (shipId) => {
+          const hasDirty = ctx.db.constructionFlightDirty.count() > 0n;
+          return resolveShipFlightDefinition(
             {
-              binding: (id) => ctx.db.constructionFlightBinding.shipId.find(id),
-              constructionInstanceExists: (id) =>
-                !!ctx.db.constructionInstance.id.find(id),
-              currentInstanceRevision: (id) =>
-                ctx.db.constructionInstance.id.find(id)?.revision,
-              fittings: (id) =>
-                ctx.db.constructionFlightFitting.by_ship.filter(id),
-              compiled: (id) =>
-                ctx.db.constructionFlightCompiled.shipId.find(id),
-              dirty: (id) => !!ctx.db.constructionFlightDirty.shipId.find(id),
+              binding: (sid) => bindingOf(sid),
+              constructionInstanceExists: (sid) => !!instanceOf(sid),
+              currentInstanceRevision: (sid) => instanceOf(sid)?.revision,
+              fittings: (sid) => fittingsOf(sid),
+              compiled: (sid) => compiledOf(sid),
+              dirty: (sid) =>
+                hasDirty && !!ctx.db.constructionFlightDirty.shipId.find(sid),
             },
             shipId,
-          ),
+          );
+        },
         zones: (systemId, ships, trace, tick) =>
           stepZones(ctx, systemId, ships, trace, tick),
-        canPilot: (characterId) => {
+        canPilot: (characterId, shipId, definition) => {
           const actor = ctx.db.character.id.find(characterId);
           return (
             !!actor &&
             !combatDamage.isDead(ctx, characterId) &&
-            !transitGate.isShipLockedInTransit(ctx.db, actor.shipId) &&
-            !isShipClamped(ctx.db, actor.shipId) &&
-            (!ctx.db.constructionFlightBinding.shipId.find(actor.shipId) ||
-              canConsumeConstructionPilot(ctx, characterId))
+            !(lockedTransitShips
+              ? lockedTransitShips.has(actor.shipId)
+              : transitGate.isShipLockedInTransit(ctx.db, actor.shipId)) &&
+            (!hasClamps || !isShipClamped(ctx.db, actor.shipId)) &&
+            (!bindingOf(actor.shipId) ||
+              canConsumeConstructionPilot(
+                ctx,
+                characterId,
+                shipId === actor.shipId
+                  ? {
+                      shipId,
+                      instance: instanceOf(shipId),
+                      flight: definition,
+                      inputLeaseVerified: true,
+                      corePowered:
+                        !instanceOf(shipId) ||
+                        !combatDamage.prefabBindingOf(instanceOf(shipId)!) ||
+                        !!powerOf(shipId)?.corePowered,
+                    }
+                  : undefined,
+              ))
           );
         },
       });
@@ -2377,15 +2511,29 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       string,
       Map<string, readonly [number, number]>
     >();
+    const second = (micros = 0n) => micros / 1_000_000n;
+    const secondChanged =
+      second(previous?.last) !== second(ctx.timestamp.microsSinceUnixEpoch);
     for (const actor of ctx.db.character.iter()) {
-      // Every write already did this; it also covers a row an operator changed with SQL.
-      if (actor.connected) {
-        syncPlace(ctx.db, actor);
-        checkSight(ctx.db, actor);
-        connected.push(actor);
+      if (!actor.connected) {
+        if (!DISCONNECTED_WALK_CLEARED.has(actor.id)) {
+          const stored = ctx.db.input.characterId.find(actor.id);
+          if (stored && stored.walkOwedMicros !== 0n)
+            ctx.db.input.characterId.update({ ...stored, walkOwedMicros: 0n });
+          if (DISCONNECTED_WALK_CLEARED.size >= MAX_DISCONNECTED_WALK_CLEARED)
+            DISCONNECTED_WALK_CLEARED.clear();
+          DISCONNECTED_WALK_CLEARED.add(actor.id);
+        }
+        if (actor.sprinting) saveCharacter(ctx, { ...actor, sprinting: false });
+        continue;
       }
+      DISCONNECTED_WALK_CLEARED.delete(actor.id);
+      // Every write already updated character_place; once a second covers operator SQL edits.
+      if (secondChanged) syncPlace(ctx.db, actor);
+      checkSight(ctx.db, actor);
+      connected.push(actor);
       const command = ctx.db.input.characterId.find(actor.id);
-      const admitted = actor.connected && auth.canConsume(ctx, actor.owner);
+      const admitted = auth.canConsume(ctx, actor.owner);
       if (
         admitted &&
         !combatDamage.isDead(ctx, actor.id) &&
@@ -2408,13 +2556,15 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
             fresh,
           )
         : { walk: 0n, owed: 0n };
-      // Read again: the checks above clear the input of a lost control lease.
-      const stored = ctx.db.input.characterId.find(actor.id);
-      if (stored && stored.walkOwedMicros !== pay.owed)
-        ctx.db.input.characterId.update({
-          ...stored,
-          walkOwedMicros: pay.owed,
-        });
+      // Read again only when `holdsWalk` may have touched input or `walkOwedMicros` differs.
+      if (held || (command && command.walkOwedMicros !== pay.owed)) {
+        const stored = held ? ctx.db.input.characterId.find(actor.id) : command;
+        if (stored && stored.walkOwedMicros !== pay.owed)
+          ctx.db.input.characterId.update({
+            ...stored,
+            walkOwedMicros: pay.owed,
+          });
+      }
       if (!held || !fresh) {
         if (actor.sprinting) saveCharacter(ctx, { ...actor, sprinting: false });
         continue;
@@ -2433,17 +2583,15 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stepShipSalvageDrones(ctx);
     salvage.expireSalvageContainers(ctx);
     // A position that an operator changed with SQL shows within a second.
-    const second = (micros = 0n) => micros / 1_000_000n;
-    if (
-      syncShipPlaces(
-        ctx.db,
-        connected,
-        syncOutlooks(ctx.db, connected) ||
-          physics.changedMotions > 0 ||
-          second(previous?.last) !== second(ctx.timestamp.microsSinceUnixEpoch),
-      )
-    )
-      shipMountActivations.syncScannerSight(ctx);
+    const placesResult = syncShipPlacesWithMotions(
+      ctx.db,
+      connected,
+      syncOutlooks(ctx.db, connected) ||
+        physics.changedMotions > 0 ||
+        secondChanged,
+    );
+    if (placesResult.changed)
+      shipMountActivations.syncScannerSight(ctx, placesResult.motionsById);
   } finally {
     restoreCaller();
   }

@@ -4,13 +4,20 @@ import catalogue from "./music-catalogue.json";
 import { createFallback } from "./music-fallback";
 
 const title = "06-theme-finale-v02b";
-const station = "25-station-synth-v01";
+const stations = ["25-station-synth-v01", "25-station-synth-a2-v01"];
 const flight = "26-flight-synth-v01";
-const cabin = "21-station-quiet-v02";
+const cabins = ["21-station-quiet-v02", "25-cabin-a3-v01"];
 const combat = "19-riff-combat-v01";
 const quantum = "22-quantum-v02";
+const jumpFade = 6;
+const restSeconds = 90;
 const dark = ["24-dark-bass-v03b", "24-dark-pulse-v05"];
 const field = ["23-uneasy-v01", "23-detuned-violin-v01", "23-close-v01"];
+const systemFlights = new Map(
+  catalogue.flatMap((row) =>
+    (row.flightSystems ?? []).map((system) => [system, row.id] as const),
+  ),
+);
 const byId = new Map(catalogue.map((row) => [row.id, row]));
 export function listMusic() {
   return catalogue.map(
@@ -24,7 +31,7 @@ export function listMusic() {
     }),
   );
 }
-type State = Pick<SoundState, "scene" | "musicZone" | "jump">;
+type State = Pick<SoundState, "scene" | "musicZone" | "musicSystemId" | "jump">;
 type Transport = Pick<
   Player,
   | "load"
@@ -32,6 +39,8 @@ type Transport = Pick<
   | "duck"
   | "addLayer"
   | "setState"
+  | "nextBoundary"
+  | "tap"
   | "transitionTo"
   | "dispose"
 >;
@@ -39,6 +48,10 @@ type Active = {
   id: string;
   player: Transport;
   adaptive: boolean;
+  attached: number;
+  travelFrom?: number;
+  endsAt?: number;
+  loop?: NonNullable<SongSource["sections"]>[number];
   layer?: "loading" | "ready";
 };
 
@@ -65,8 +78,9 @@ async function musicBytes(file: string, cancel?: AbortSignal) {
   }
   return data;
 }
-async function readScore(id: string): Promise<SongSource> {
-  const file = byId.get(id)?.score;
+async function readScore(id: string, layers = false): Promise<SongSource> {
+  const row = byId.get(id);
+  const file = layers ? row?.layers : row?.score;
   if (!file || !/^[a-f0-9]{64}\.song\.json$/.test(file))
     throw Error("Unknown music");
   const data = await musicBytes(file);
@@ -121,7 +135,9 @@ export function createBeds(
     override: string | undefined;
   let enabled = true,
     closed = false;
-  let darkVisits = 0,
+  let stationVisits = 0,
+    cabinVisits = 0,
+    darkVisits = 0,
     fieldVisits = 0;
   let current: Active | undefined,
     pending: Transport | undefined,
@@ -129,14 +145,49 @@ export function createBeds(
   let requested: string | undefined,
     generation = 0;
   let fadeEnd = 0,
-    combatEnd = 0;
+    combatEnd = 0,
+    travelAt = 0,
+    restUntil = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   function tick() {
     clearTimeout(timer);
     const now = ctx.currentTime;
+    if (travelAt && now >= travelAt - 0.008 && current?.travelFrom) {
+      // play() releases the old sources in 24 ms. The travel loop has its
+      // own 24 ms attack. Keep the incoming six-second fade on short charges.
+      const at = Math.max(now, travelAt);
+      current.player.play({
+        at,
+        from: current.travelFrom,
+        repeat: true,
+        intensity: 0,
+      });
+      if (fadeEnd > at && retiring) {
+        const gain = current.player.tap(0).gain;
+        gain.setValueAtTime(
+          Math.cos((Math.min(1, (fadeEnd - at) / jumpFade) * Math.PI) / 2),
+          at,
+        );
+        gain.linearRampToValueAtTime(1, fadeEnd);
+      }
+      current.travelFrom = undefined;
+      travelAt = 0;
+    }
+    if (current?.endsAt && now >= current.endsAt) {
+      restUntil = current.endsAt + restSeconds;
+      current.player.dispose();
+      current = undefined;
+      requested = undefined;
+      choose();
+    }
+    if (restUntil && now >= restUntil) {
+      restUntil = 0;
+      choose();
+    }
     if (combatEnd && now >= combatEnd) {
       combatEnd = 0;
       if (current?.layer === "ready") current.player.setState("calm");
+      choose();
     }
     if (fadeEnd && now >= fadeEnd) {
       fadeEnd = 0;
@@ -147,9 +198,21 @@ export function createBeds(
       initial.disconnect();
       choose();
     }
-    const next = Math.min(fadeEnd || Infinity, combatEnd || Infinity);
+    const next = Math.min(
+      fadeEnd || Infinity,
+      combatEnd || Infinity,
+      current?.endsAt ?? Infinity,
+      restUntil || Infinity,
+      travelAt ? travelAt - 0.008 : Infinity,
+    );
     if (Number.isFinite(next))
-      timer = setTimeout(tick, Math.max(100, (next - now) * 1000));
+      timer = setTimeout(
+        tick,
+        Math.max(
+          travelAt && ctx.state === "running" ? 2 : 100,
+          (next - now) * 1000,
+        ),
+      );
   }
   async function engage(active: Active) {
     if (
@@ -162,20 +225,26 @@ export function createBeds(
     if (!active.layer) {
       active.layer = "loading";
       try {
-        const score = await read(combat);
-        if (current !== active || closed) return;
-        const layer = score.recording![0]!;
-        if (
-          !(await active.player.addLayer({
-            ...layer,
-            name: "Combat",
-            floor: 0,
-            fadeBeats: 2,
-          }))
-        ) {
-          active.layer = undefined;
-          return;
+        const score = await read(combat, true);
+        const layers = score.recording!;
+        // Keep both stems silent until the pair is complete. If a fetch fails,
+        // retry from the first missing layer on the next disclosed combat event.
+        if (layers.length !== 2) throw Error("Missing combat layers");
+        while (active.attached < layers.length) {
+          if (current !== active || closed) return;
+          if (!(await active.player.addLayer(layers[active.attached]!))) {
+            active.layer = undefined;
+            return;
+          }
+          active.attached++;
         }
+        // These release targets exist only once the two optional layers have
+        // joined the playing section. Use the timing of the approved demo.
+        if (active.loop?.transition)
+          active.loop.transition.release = {
+            Percussion: { delayBeats: 0, fadeBeats: 4 },
+            Guitar: { delayBeats: 2, fadeBeats: 6 },
+          };
         active.layer = "ready";
       } catch {
         active.layer = undefined;
@@ -201,22 +270,46 @@ export function createBeds(
         return;
       }
       pending = next;
-      const adaptive = [station, flight, cabin].includes(id);
-      if (adaptive)
-        Object.assign(score.recording![0]!, { ceiling: 0, fadeBeats: 2 });
+      const adaptive = [
+        ...stations,
+        flight,
+        ...cabins,
+        "21-station-v01",
+      ].includes(id);
+      const loop = score.sections?.find((part) => part.repeat);
+      if (adaptive) {
+        // Leave the underlying performance running during a fight. Its phrasing
+        // and the combat layers share the same 20 bars, including on return.
+        Object.assign(score.recording![0]!, { ceiling: 0.35, fadeBeats: 3 });
+        if (loop) loop.transition = { leadBeats: 2, holdSeconds: 3 };
+      }
       await next.load(score);
       if (token !== generation) return;
-      const from =
-        id === quantum && !override && state.jump === "travel" ? 16.8 : 0;
-      const options = { repeat: true, intensity: 0, from };
+      const travel =
+        id === quantum && !override && loop
+          ? (loop.entry * score.beatsPerBar * 60) / score.bpm
+          : undefined;
+      const charging = travel && state.jump === "build-up";
+      // Player snapshots the repeat bounds at play(). Hold the build-up
+      // for as many passes as needed, then restore the authored travel loop.
+      const original = charging && loop ? { ...loop } : undefined;
+      if (original && loop)
+        Object.assign(loop, { entry: 0, exit: original.entry });
+      const once = !override && field.includes(id);
+      const options = {
+        repeat: !once,
+        intensity: 0,
+        from: charging ? 0 : (travel ?? 0),
+      };
+      let start = ctx.currentTime + 0.05;
       if (current) {
-        const overlap = id === quantum || current.id === quantum ? 6 : 2;
-        fadeEnd =
-          current.player.transitionTo(next as Player, {
-            ...options,
-            overlap,
-            quantize: "beat",
-          }) + overlap;
+        const overlap = id === quantum || current.id === quantum ? jumpFade : 2;
+        start = current.player.transitionTo(next as Player, {
+          ...options,
+          overlap,
+          quantize: "beat",
+        });
+        fadeEnd = start + overlap;
         retiring = current.player;
       } else {
         next.play(options);
@@ -224,7 +317,16 @@ export function createBeds(
         initial.gain.setTargetAtTime(0, t, 0.12);
         fadeEnd = t + 1;
       }
-      current = { id, player: next, adaptive };
+      if (original && loop) Object.assign(loop, original);
+      current = {
+        id,
+        player: next,
+        adaptive,
+        attached: 0,
+        loop,
+        travelFrom: charging ? travel : undefined,
+        endsAt: once ? start + byId.get(id)!.seconds : undefined,
+      };
       pending = undefined;
       tick();
       void engage(current);
@@ -237,9 +339,21 @@ export function createBeds(
   }
   function choose() {
     if (closed) return;
+    const wild = field.includes(auto);
+    // A new scene, a jump or a fight can interrupt a quiet interval.
+    if (!wild || override || combatEnd) restUntil = 0;
+    const automatic = combatEnd && wild ? flight : restUntil ? undefined : auto;
     const id =
-      enabled && ctx.state === "running" ? (override ?? auto) : undefined;
+      enabled && ctx.state === "running" ? (override ?? automatic) : undefined;
+    if (state.jump !== "travel" || override || current?.id !== quantum)
+      travelAt = 0;
+    else if (current.travelFrom && !travelAt) {
+      travelAt = current.player.nextBoundary("beat");
+      tick();
+    }
     if (id === requested) return;
+    if (current?.endsAt && !override && state.musicZone === "station")
+      current.player.duck(8, 0);
     generation++;
     pending?.dispose();
     pending = undefined;
@@ -253,6 +367,8 @@ export function createBeds(
     update(next: State) {
       if (closed) return;
       if (next.musicZone !== state.musicZone) {
+        if (next.musicZone === "station") stationVisits++;
+        if (next.musicZone === "cabin") cabinVisits++;
         if (next.musicZone === "dark") darkVisits++;
         if (next.musicZone === "field") fieldVisits++;
       }
@@ -265,10 +381,18 @@ export function createBeds(
       else if (state.musicZone === "dark")
         auto = dark[(darkVisits - 1) % dark.length]!;
       else if (state.musicZone === "field")
-        auto = field[(fieldVisits - 1) % field.length]!;
-      else if (state.musicZone === "station") auto = station;
-      else if (state.musicZone === "cabin") auto = cabin;
-      else auto = flight;
+        auto = systemFlights.has(state.musicSystemId ?? "")
+          ? field[1 + ((fieldVisits - 1) % 2)]!
+          : field[(fieldVisits - 1) % field.length]!;
+      else if (state.musicZone === "station")
+        auto = stations[(stationVisits - 1) % stations.length]!;
+      else if (state.musicZone === "cabin")
+        auto = cabins[(cabinVisits - 1) % cabins.length]!;
+      else
+        auto =
+          state.scene === "helm"
+            ? (systemFlights.get(state.musicSystemId ?? "") ?? flight)
+            : flight;
       choose();
     },
     enable(value: boolean) {
@@ -297,6 +421,8 @@ export function createBeds(
       )
         return;
       combatEnd = ctx.currentTime + 8;
+      if (current?.endsAt) current.player.duck(8, 0);
+      choose();
       tick();
       if (current) void engage(current);
     },

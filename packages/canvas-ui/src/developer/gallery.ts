@@ -1293,6 +1293,27 @@ const storiesPage: KitPage = {
               },
             ],
             problems: [],
+            linksTitle: "Used by & links",
+            links: [
+              {
+                id: "q-patrol",
+                label: "Patrol around the station",
+                detail: "Offered & finished here",
+                badge: "Quest",
+                tone: "primary",
+                icon: "task-list",
+                press: nothing,
+              },
+              {
+                id: "q-locker",
+                label: "A locker without medkits",
+                detail: "Offered & finished here",
+                badge: "Quest",
+                tone: "primary",
+                icon: "task-list",
+                press: nothing,
+              },
+            ],
             changes: [
               {
                 id: "nodes.again.mood",

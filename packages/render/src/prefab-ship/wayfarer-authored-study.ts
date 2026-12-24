@@ -819,10 +819,14 @@ export async function loadAuthoredStudy(
               materials.set(compatibleKey, material);
               for (const texture of material.getActiveTextures())
                 clonedTextures.add(texture);
-              material.metadata = {
-                ...material.metadata,
-                mutableMaterial: true,
-              };
+              // Drive lamps pulse every frame; gun lamps are steady while idle
+              // and unfreeze on demand in gun-lamps.ts only when state changes.
+              if (drive) {
+                material.metadata = {
+                  ...material.metadata,
+                  mutableMaterial: true,
+                };
+              }
             }
             group = {
               geometry: {

@@ -8,6 +8,7 @@
  *   away from a station (or with a faster own bay) the ship uses its own powered drone bays.
  * - Progress is derived from timestamps so the server writes only once per finished piece.
  */
+import { G, placedTileSize } from "@sidereal/content/construction-grammar";
 import {
   DEFAULT_BUILD_HAUL_DISTANCE_M,
   STATION_LENDER_DRONES,
@@ -400,7 +401,9 @@ export function buildQueueSteps(
       if (first.do === "hull-add")
         return stepCommands.length > 1
           ? `${stepCommands.length} hull tiles`
-          : "Hull tile";
+          : first.shape && first.shape !== "square"
+            ? `${G.shapeTiles[first.shape].label} hull tile`
+            : "Hull tile";
       if (first.do === "hull-remove")
         return stepCommands.length > 1
           ? `Remove ${stepCommands.length} hull tiles`
@@ -470,10 +473,34 @@ export function buildQueueSteps(
     // Physical haul loads carried by drones for this step (plates/frames 1-for-1, parts by load).
     const units = stepHaulItems(materialBill, stepOrd, backBill, catalog);
 
-    const hullTarget: readonly [number, number] | undefined =
-      first.do === "hull-add" || first.do === "hull-remove"
-        ? [first.cell[0] + 0.5, first.cell[1] + 0.5]
-        : undefined;
+    const hullTarget: readonly [number, number] | undefined = (() => {
+      if (first.do === "hull-add") {
+        const [tw, th] = placedTileSize({
+          shape: first.shape ?? "square",
+          rot: first.rot ?? 0,
+        });
+        return [first.cell[0] + tw / 2, first.cell[1] + th / 2];
+      }
+      if (first.do === "hull-remove") {
+        const removedTile = currentDoc.volumes
+          .find((v) => v.kind === "hull" && v.deck === 0)
+          ?.tiles.find((t) => {
+            const [tw, th] = placedTileSize(t);
+            return (
+              first.cell[0] >= t.x &&
+              first.cell[0] < t.x + tw &&
+              first.cell[1] >= t.y &&
+              first.cell[1] < t.y + th
+            );
+          });
+        if (removedTile) {
+          const [tw, th] = placedTileSize(removedTile);
+          return [removedTile.x + tw / 2, removedTile.y + th / 2];
+        }
+        return [first.cell[0] + 0.5, first.cell[1] + 0.5];
+      }
+      return undefined;
+    })();
     const roomTarget: readonly [number, number] | undefined = (() => {
       if (first.do === "room-stamp" || first.do === "room-move") {
         const rm = nextDoc.rooms.find((r) => r.id === first.id);
