@@ -79,6 +79,10 @@ declare global {
       settled(): boolean;
       footTrace(seconds: number): Promise<unknown>;
       visual(): unknown;
+      /** Stands at another place of the deck. */
+      place(x: number, y: number): void;
+      /** What the cursor of the game finds at a point of the page. */
+      objectAt(clientX: number, clientY: number): string | undefined;
       freeze(): void;
       advance(ms: number): void;
       thaw(): void;
@@ -453,6 +457,11 @@ async function main() {
   window.__crew = {
     state,
     visual: crew,
+    place(x, y) {
+      Object.assign(state, { localX: x, localY: y });
+      world.update({ ...state });
+    },
+    objectAt: (clientX, clientY) => world.shipObjectAt({ clientX, clientY }),
     freeze() {
       if (frozen) return;
       frozen = [...engine._activeRenderLoops];
