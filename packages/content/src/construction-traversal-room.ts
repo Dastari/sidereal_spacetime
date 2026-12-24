@@ -33,11 +33,11 @@ export const NATIVE_TRAVERSAL_ROOM_SOURCES = {
     sha256: "f4fb453f44fe84f577107d72fad15459e6e59ec9ad2ed122bceadead5b855625",
   },
   floor: {
-    url: "/assets/construction/traversal-r000-a003/floor.glb",
+    url: "/assets/assembly/floor/r002/kit.glb",
     sha256: "138b483f6052f01e23883b8d8b48bb72cdbace44727c8e717b1e6351c3593585",
   },
   roof: {
-    url: "/assets/construction/traversal-r000-a003/roof.glb",
+    url: "/assets/construction/roof-r001/kit.glb",
     sha256: "fe5646a431fcaa21033ca235094188b450c33e55e15735b7834fc18623fb3711",
   },
 } as const;

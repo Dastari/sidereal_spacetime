@@ -69,10 +69,17 @@ PUBLISHED_RUNTIME = (
     "construction/boundary-r001",
     "construction/boundary-r004",
     "construction/floor-finishes",
-    "construction/pressure-room-r006",
+    # Only the unique GLBs of these three native review rooms publish to the
+    # client; their wall/floor/roof/door files are exact SHA-256 copies of
+    # boundary-r004, assembly/floor/r002, roof-r001 and boundary-r001 (24.9 MB,
+    # #759). Source files and pins stay intact; dashboard keeps full folders
+    # for its art atlas.
+    "construction/pressure-room-r006/contact.glb",
+    "construction/pressure-room-r006/gasket.glb",
+    "construction/pressure-room-r006/junction.glb",
     "construction/roof-r001",
-    "construction/stairs-r000-a003",
-    "construction/traversal-r000-a003",
+    "construction/stairs-r000-a003/stair-kit.glb",
+    "construction/traversal-r000-a003/ladder-kit.glb",
     "construction/doorway250-r004/frame.glb",
     "construction/doorway250-r004/gasket.glb",
     "construction/doorway250-r004/leaf.glb",
@@ -85,6 +92,13 @@ PUBLISHED_RUNTIME = (
 DASHBOARD_ONLY_MANIFESTS = (
     "packages/content/src/construction-complex-visuals.json",
     "packages/content/src/construction-inset-visuals.json",
+)
+# Full native review-room folders kept on dashboard only for atlas entries
+# whose duplicate wall/floor/roof/door GLBs are omitted from the client (#759).
+DASHBOARD_ONLY_RUNTIME = (
+    "construction/pressure-room-r006",
+    "construction/stairs-r000-a003",
+    "construction/traversal-r000-a003",
 )
 # Review renders that sit beside published assets but are never fetched.
 # Patterns match paths relative to `assets/runtime`.
@@ -147,8 +161,10 @@ def published_runtime_entries(
     if app not in PUBLIC_HELP:
         raise ValueError("Unknown app")
     if app == "dashboard":
-        return PUBLISHED_RUNTIME + _manifest_runtime_entries(
-            root, DASHBOARD_ONLY_MANIFESTS
+        return (
+            PUBLISHED_RUNTIME
+            + DASHBOARD_ONLY_RUNTIME
+            + _manifest_runtime_entries(root, DASHBOARD_ONLY_MANIFESTS)
         )
     return PUBLISHED_RUNTIME
 

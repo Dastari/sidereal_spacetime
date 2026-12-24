@@ -248,14 +248,17 @@ test("rejects corrupt complete source bytes and leaves no scene resource leak", 
 });
 
 test("construction loader uses installed runtime bytes through validated stair dispatch", async () => {
+  const { NATIVE_STAIR_ROOM_SOURCES } =
+    await import("@sidereal/content/construction-stairs-room");
+  const expectedUrls = new Set<string>(
+    Object.values(NATIVE_STAIR_ROOM_SOURCES).map((source) => source.url),
+  );
   const f = setup();
   try {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) => {
-        expect(url.startsWith("/assets/construction/stairs-r000-a003/")).toBe(
-          true,
-        );
+        expect(expectedUrls.has(url)).toBe(true);
         const bytes = readFileSync(
           "assets/runtime/" + url.slice("/assets/".length),
         );
