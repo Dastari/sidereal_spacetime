@@ -1,17 +1,8 @@
 import { crewWardrobeItem } from "./crew-wardrobe";
 
 /**
- * Voxel crew bundle (CHAR-BODY r005): 1/32 m voxel body, `crew_rig`, sockets and the baked
- * animation library. Accepted as a first revision (wiki: Decisions/2026-09-27 First Revision Art
- * Acceptance) together with the head kit, weapons and armour r006. Retained as the explicit legacy
- * fixture/catalogue; the default renderer now uses the provisional pinned crew-study v2
- * assembly (crew-study.ts). The r008 modular fallback was retired on 2026-09-29.
+ * Shared crew action, socket, bone-mask and outfit vocabulary used by the crew-study rig.
  */
-
-export const VOXEL_CREW_REVISION = "r005";
-export const VOXEL_CREW_FACE_ATLAS_URL = `/assets/crew/voxel/${VOXEL_CREW_REVISION}/face/face-atlas.json?revision=${VOXEL_CREW_REVISION}`;
-export const VOXEL_CREW_FACE_IMAGE_URL = `/assets/crew/voxel/${VOXEL_CREW_REVISION}/face/face-default.png?revision=${VOXEL_CREW_REVISION}`;
-export const VOXEL_CREW_ASSET_URL = `/assets/crew/voxel/${VOXEL_CREW_REVISION}/crew-body.glb?revision=${VOXEL_CREW_REVISION}`;
 
 export const VOXEL_CREW_VARIANTS = ["male", "female", "neutral"] as const;
 export type VoxelCrewVariant = (typeof VOXEL_CREW_VARIANTS)[number];
@@ -208,99 +199,6 @@ export function voxelCrewHiddenRegions(
   if (outfit.gear) hidden.push("hands");
   else hidden.push("gear");
   return hidden;
-}
-
-/** Face expression tracks per action (frame -> expression; "blink" cues a blink). Mirrors anims.py. */
-export const VOXEL_CREW_EXPRESSION_TRACKS: Partial<
-  Record<VoxelCrewAction, readonly (readonly [number, string])[]>
-> = {
-  idle: [
-    [0, "neutral"],
-    [30, "blink"],
-    [62, "blink"],
-  ],
-  emote_happy: [
-    [0, "neutral"],
-    [3, "happy"],
-    [33, "neutral"],
-  ],
-  emote_sad: [
-    [0, "neutral"],
-    [6, "sad"],
-    [40, "neutral"],
-  ],
-  emote_angry: [
-    [0, "neutral"],
-    [4, "angry"],
-    [34, "neutral"],
-  ],
-  emote_confused: [
-    [0, "neutral"],
-    [6, "confused"],
-    [30, "neutral"],
-  ],
-  hurt: [
-    [0, "hurt"],
-    [14, "neutral"],
-  ],
-  death: [
-    [0, "hurt"],
-    [14, "scared"],
-    [22, "knocked_out"],
-  ],
-  knocked_out: [[0, "knocked_out"]],
-  revive: [
-    [0, "knocked_out"],
-    [10, "sleepy"],
-    [26, "neutral"],
-  ],
-  cheer: [[0, "grin"]],
-  celebrate: [
-    [0, "determined"],
-    [7, "grin"],
-  ],
-  wave: [[0, "happy"]],
-  thumbs_up: [
-    [0, "neutral"],
-    [5, "wink"],
-    [20, "neutral"],
-  ],
-  point: [[0, "determined"]],
-  aim_rifle: [[0, "determined"]],
-  aim_pistol: [[0, "determined"]],
-  shoot_rifle: [[0, "determined"]],
-  shoot_pistol: [[0, "determined"]],
-  melee_swing: [
-    [0, "determined"],
-    [7, "angry"],
-    [20, "determined"],
-  ],
-  throw: [[0, "determined"]],
-  repair_loop: [[0, "determined"]],
-  jetpack_hover: [[0, "surprised"]],
-  sit_idle: [
-    [0, "neutral"],
-    [40, "blink"],
-  ],
-  carry_walk: [[0, "determined"]],
-  pick_up: [
-    [0, "neutral"],
-    [8, "determined"],
-    [26, "neutral"],
-  ],
-  climb_ladder: [[0, "determined"]],
-};
-
-/** Expression (ignoring blink cues) at `frame` of an action; undefined when the action has no track. */
-export function voxelCrewExpressionAt(
-  action: VoxelCrewAction,
-  frame: number,
-): string | undefined {
-  const track = VOXEL_CREW_EXPRESSION_TRACKS[action];
-  if (!track) return undefined;
-  let expression: string | undefined;
-  for (const [f, e] of track) if (e !== "blink" && f <= frame) expression = e;
-  return expression;
 }
 
 /** Socket node names exported in the GLB (children of the crew_rig joints). */

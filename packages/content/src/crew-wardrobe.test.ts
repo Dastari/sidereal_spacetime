@@ -1,6 +1,4 @@
 import { expect, test } from "vitest";
-import { validateHeadLoadout } from "./crew-heads";
-import { voxelHeadLoadoutFromAppearance } from "./crew-voxel-appearance";
 import {
   LEGACY_CREW_WARDROBE as CREW_WARDROBE,
   CREW_WARDROBE_KITS,
@@ -14,7 +12,6 @@ import {
   characterEquipmentFromInventory,
 } from "./inventory";
 import { INVENTORY_PHYSICAL_DEFINITIONS } from "./inventory-physical-definitions";
-import { CHARACTER_APPEARANCE_ENUMS } from "./appearance";
 import {
   VOXEL_CREW_DEFAULT_OUTFIT,
   voxelCrewHiddenRegions,
@@ -74,42 +71,7 @@ test("equipped wardrobe items reach the renderer as slot -> wardrobe id", () => 
   expect(crewWardrobeItem(equipped.uniform!)?.suit?.accent).toBe("#e0253e");
 });
 
-test("every persisted look maps to a valid head-kit loadout; helmets and visors follow items", () => {
-  for (const bodyType of CHARACTER_APPEARANCE_ENUMS.bodyType)
-    for (const hairStyle of CHARACTER_APPEARANCE_ENUMS.hairStyle)
-      for (const facialHair of CHARACTER_APPEARANCE_ENUMS.facialHair)
-        for (const faceDetail of CHARACTER_APPEARANCE_ENUMS.faceDetail) {
-          const l = voxelHeadLoadoutFromAppearance({
-            bodyType,
-            hairStyle,
-            facialHair,
-            faceDetail,
-            faceAge: "elder",
-            skin: "#a06a52",
-            hair: "#35251F",
-            eyes: "#3b82c4",
-          });
-          expect(validateHeadLoadout(l).errors).toEqual([]);
-          expect(l.head).toBe(bodyType);
-          expect(l.hairColor).toBe("#35251f");
-        }
-  const medic = voxelHeadLoadoutFromAppearance({
-    bodyType: "female",
-    equippedComponents: { helmet: "medic-helmet", visor: "medic-visor" },
-  });
-  expect(medic).toMatchObject({
-    helmet: "hazmat",
-    visor: "tinted",
-    head: "female",
-  });
-  const captain = voxelHeadLoadoutFromAppearance({
-    equippedComponents: { helmet: "captain-helmet", visor: "pilot-visor" },
-  });
-  expect(captain.accessories).toEqual(["officer_cap", "goggles_down"]);
-  expect(validateHeadLoadout(captain).ok).toBe(true);
-});
-
-test("an undressed character is the r005 base body: no jumpsuit, no crew gear", () => {
+test("an undressed character is the base body: no jumpsuit, no crew gear", () => {
   const hidden = voxelCrewHiddenRegions(VOXEL_CREW_DEFAULT_OUTFIT);
   expect(hidden).not.toContain("base");
   expect(hidden).not.toContain("hands");
