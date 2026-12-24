@@ -76,9 +76,10 @@ it("keeps the complete production actor baseline and conditional review view", (
     "ownLawCase",
     "ownSubstanceState",
     "visibleTractorBeamLinks",
+    "ownShipInventoryGrants",
   ])
     expect(GAME_VIEW_KEYS).toContain(key);
-  expect(GAME_VIEW_KEYS.length).toBe(149);
+  expect(GAME_VIEW_KEYS.length).toBe(150);
   expect(new Set(GAME_VIEW_KEYS).size).toBe(149);
   for (const key of gameViewKeys()) expect(tables[key]).toBeDefined();
   expect(gameViewKeys()).not.toContain("ownConstructionGrants");

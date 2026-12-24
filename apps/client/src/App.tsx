@@ -2094,6 +2094,9 @@ export default function App({
         (ownsCurrentShip ||
           [...c.db.ownShipCargoContainers.iter()].some(
             (row) => row.shipId === actor?.shipId,
+          ) ||
+          [...c.db.ownShipInventoryGrants.iter()].some(
+            (row) => !row.revoked && row.shipId === actor?.shipId,
           ))
           ? [{ id: "cargo", label: "Cargo manager" }]
           : []),
