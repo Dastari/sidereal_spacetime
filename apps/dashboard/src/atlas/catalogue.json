@@ -25294,6 +25294,23 @@
     "icon": "/assets/crew/field-items-r001/icons/part_pressure_vessel.png"
   },
   {
+    "id": "crew/field-items-r001/field/part_quantum_canister",
+    "name": "Part quantum canister",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_quantum_canister.glb",
+    "triangles": 632,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_quantum_canister.png"
+  },
+  {
     "id": "crew/field-items-r001/field/part_reinforced_polymer",
     "name": "Part reinforced polymer",
     "group": "Equipment",
