@@ -4,17 +4,8 @@
   "clips": {
     "ship/alarm-air": {
       "loop": false,
-      "sources": [
-        "445775",
-        "456977",
-        "457294",
-        "608371",
-        "732030",
-        "732138"
-      ],
-      "takes": [
-        "world/alarm-air-02"
-      ]
+      "sources": ["445775", "456977", "457294", "608371", "732030", "732138"],
+      "takes": ["world/alarm-air-02"]
     },
     "ship/alarm-detected": {
       "loop": false,
@@ -31,9 +22,7 @@
         "830198",
         "870770"
       ],
-      "takes": [
-        "world/alarm-detected-02"
-      ]
+      "takes": ["world/alarm-detected-02"]
     },
     "ship/alarm-magazine": {
       "loop": false,
@@ -50,9 +39,7 @@
         "732138",
         "879840"
       ],
-      "takes": [
-        "world/alarm-magazine-02"
-      ]
+      "takes": ["world/alarm-magazine-02"]
     },
     "ship/berth-push": {
       "loop": false,
@@ -73,9 +60,7 @@
         "839814",
         "870770"
       ],
-      "takes": [
-        "freight/berth-push-02"
-      ]
+      "takes": ["freight/berth-push-02"]
     },
     "ship/bridge": {
       "loop": true,
@@ -91,11 +76,7 @@
         "839814",
         "870761"
       ],
-      "takes": [
-        "rooms/bridge-01",
-        "rooms/bridge-02",
-        "rooms/bridge-03"
-      ]
+      "takes": ["rooms/bridge-01", "rooms/bridge-02", "rooms/bridge-03"]
     },
     "ship/buy": {
       "loop": false,
@@ -117,12 +98,7 @@
         "830198",
         "870770"
       ],
-      "takes": [
-        "ui/buy-01",
-        "ui/buy-02",
-        "ui/buy-03",
-        "ui/buy-04"
-      ]
+      "takes": ["ui/buy-01", "ui/buy-02", "ui/buy-03", "ui/buy-04"]
     },
     "ship/cannon": {
       "loop": false,
@@ -189,11 +165,7 @@
         "839814",
         "870761"
       ],
-      "takes": [
-        "rooms/passage-01",
-        "rooms/passage-02",
-        "rooms/passage-03"
-      ]
+      "takes": ["rooms/passage-01", "rooms/passage-02", "rooms/passage-03"]
     },
     "ship/crouch": {
       "loop": false,
@@ -413,9 +385,7 @@
         "732138",
         "870770"
       ],
-      "takes": [
-        "shields/field-low-02"
-      ]
+      "takes": ["shields/field-low-02"]
     },
     "ship/frame": {
       "loop": false,
@@ -543,9 +513,7 @@
         "732138",
         "870770"
       ],
-      "takes": [
-        "world/alarm-incoming-03"
-      ]
+      "takes": ["world/alarm-incoming-03"]
     },
     "ship/jam": {
       "loop": false,
@@ -572,11 +540,7 @@
         "830198",
         "870770"
       ],
-      "takes": [
-        "industry/jam-01",
-        "industry/jam-02",
-        "industry/jam-03"
-      ]
+      "takes": ["industry/jam-01", "industry/jam-02", "industry/jam-03"]
     },
     "ship/jump-enter": {
       "loop": false,
@@ -594,9 +558,7 @@
         "876699",
         "cm_cabinet"
       ],
-      "takes": [
-        "engines/jump-entry-02"
-      ]
+      "takes": ["engines/jump-entry-02"]
     },
     "ship/loader-seat": {
       "loop": false,
@@ -678,9 +640,7 @@
         "732132",
         "812063"
       ],
-      "takes": [
-        "world/alarm-pressure-01"
-      ]
+      "takes": ["world/alarm-pressure-01"]
     },
     "ship/power-down": {
       "loop": false,
@@ -782,12 +742,7 @@
         "830198",
         "870770"
       ],
-      "takes": [
-        "ui/sell-01",
-        "ui/sell-02",
-        "ui/sell-03",
-        "ui/sell-04"
-      ]
+      "takes": ["ui/sell-01", "ui/sell-02", "ui/sell-03", "ui/sell-04"]
     },
     "ship/shield": {
       "loop": false,
@@ -857,9 +812,7 @@
         "815100",
         "870770"
       ],
-      "takes": [
-        "shields/field-collapse-03"
-      ]
+      "takes": ["shields/field-collapse-03"]
     },
     "ship/shield-up": {
       "loop": false,
@@ -875,9 +828,7 @@
         "870770",
         "876699"
       ],
-      "takes": [
-        "shields/field-raise-02"
-      ]
+      "takes": ["shields/field-raise-02"]
     },
     "ship/ship-laser": {
       "loop": false,
@@ -935,12 +886,7 @@
         "811949",
         "870770"
       ],
-      "takes": [
-        "ui/snap-01",
-        "ui/snap-02",
-        "ui/snap-03",
-        "ui/snap-04"
-      ]
+      "takes": ["ui/snap-01", "ui/snap-02", "ui/snap-03", "ui/snap-04"]
     },
     "ship/soft-carpet": {
       "loop": false,
@@ -1235,9 +1181,7 @@
         "811949",
         "870770"
       ],
-      "takes": [
-        "world/alarm-power-02"
-      ]
+      "takes": ["world/alarm-power-02"]
     },
     "weapons/quiet.heavy": {
       "loop": false,
