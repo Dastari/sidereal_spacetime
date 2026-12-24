@@ -7,6 +7,7 @@ import {
   prefabMountArcs,
   prefabStats,
   readShipPrefab,
+  validateMount,
   validateShipPrefab,
   volumeGeometry,
   type ShipPrefabDocumentV1,
@@ -127,6 +128,41 @@ describe("mount rules in prefab documents", () => {
         "mount.side-engines-only",
       ]),
     );
+  });
+
+  it("side guns stand on whole tiles of a straight side and fire away from it", () => {
+    const ship = prefabById("fed.m.wayfarer-plan")!;
+    for (const [component, x, arcDeg] of [
+      ["side-cannon.sm", 0.5, 90],
+      ["side-cannon.md", 3, 90],
+      ["side-cannon.lg", 2.5, 90],
+      ["torpedo-launcher.md", 3, 60],
+      ["torpedo-launcher.lg", 2.5, 60],
+    ] as const) {
+      const put = (at: number) => {
+        const d = clone(ship);
+        d.mounts = d.mounts.filter((m) => m.attach !== "face");
+        d.mounts.push({
+          id: "side",
+          component,
+          attach: "face",
+          at: [at, -8],
+          normal: "starboard",
+        });
+        return d;
+      };
+      const d = put(x);
+      expect(codes(d), component).not.toContain("mount.side-engines-only");
+      expect(validateMount(d, d.mounts.at(-1)!, catalog), component).toEqual(
+        [],
+      );
+      const arc = prefabMountArcs(d, catalog).find((a) => a.mount === "side")!;
+      expect(arc).toMatchObject({ arcDeg, linked: 1 });
+      expect(arc.at[1]).toBeLessThan(-8);
+      expect(arcAllows(arc, -Math.PI / 2)).toBe(true);
+      expect(arcAllows(arc, 0)).toBe(false);
+      expect(codes(put(x + 0.5)), component).toContain("mount.face-grid");
+    }
   });
 
   it("enforces the turret size penalty and linked-item rules", () => {

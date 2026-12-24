@@ -162,8 +162,10 @@ function ownHullOf(
   doc: ShipPrefabDocumentV1,
   arc: PrefabMountArc,
 ): NonNullable<PrefabMountArc["own"]> {
-  const hull = prefabHull(doc),
-    kind = doc.mountTiles?.find(({ id }) => id === arc.tile)?.kind ?? "fixed";
+  const hull = prefabHull(doc);
+  if (arc.heightM !== undefined) return { hull, heightM: arc.heightM };
+  const kind =
+    doc.mountTiles?.find(({ id }) => id === arc.tile)?.kind ?? "fixed";
   return {
     hull,
     heightM:
