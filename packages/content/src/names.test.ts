@@ -1,0 +1,94 @@
+import { existsSync, readFileSync } from "node:fs";
+import { expect, test } from "vitest";
+import registry from "./names.json";
+import { itemNames, namesInGame } from "./names-in-game";
+
+/**
+ * Names come from sources, not from an AI's memory (#899). How to draw one: wiki `Design/Names`.
+ *
+ * `names.json`: `names` have a source; `before` were in the game on 2026-12-24 and were checked;
+ * `warning` are the words that AI models give again and again (sessions out of 60);
+ * `plain` are words of that list that the game uses as ordinary words.
+ */
+const HOW =
+  "Draw a name from a real source (wiki Design/Names) and add it to `names` in packages/content/src/names.json, " +
+  "or use a plain working name until the owner has chosen.";
+const game = namesInGame();
+const known = new Set([
+  ...registry.names.map((n) => n.name),
+  ...registry.before,
+]);
+const plain = new Set(registry.plain);
+const stock = (name: string) =>
+  name
+    .toLowerCase()
+    .split(/[^a-z]+/)
+    .filter(
+      (word) => Object.hasOwn(registry.warning, word) && !plain.has(word),
+    );
+
+/** What is wrong with these names, as sentences. */
+function problems(names: readonly { kind: string; name: string }[]) {
+  const first = new Map<string, string>();
+  return names.flatMap(({ kind, name }) => {
+    const other = first.get(name);
+    first.set(name, kind);
+    return [
+      ...(known.has(name) ? [] : [`The ${kind} "${name}" has no source.`]),
+      ...(other ? [`"${name}" is a ${other} and a ${kind}.`] : []),
+    ];
+  });
+}
+
+test("every ship, faction, station, planet, sky, gun and set has a sourced name of its own", () => {
+  expect(problems(game), HOW).toEqual([]);
+});
+
+test("a name without a source and a name used twice are found", () => {
+  expect(
+    problems([
+      { kind: "ship", name: "Teal" },
+      { kind: "ship", name: "Starfall" },
+      { kind: "gun", name: "Teal" },
+    ]),
+  ).toEqual([
+    'The ship "Starfall" has no source.',
+    '"Teal" is a ship and a gun.',
+  ]);
+  expect(stock("Umbra cannon, solar")).toEqual(["umbra"]);
+});
+
+test("new names say where they come from and are easy to read", () => {
+  const role =
+    /^(Industrial|Naval|Research|Salvage|Logistics|Syndicate|Synod|Vitreous)$/;
+  for (const { name, meaning, source, seed } of registry.names) {
+    expect(source, name).toMatch(/^https:\/\//);
+    expect(meaning, name).not.toBe("");
+    expect(seed, name).toMatch(/^names-\d+:/);
+    const words = name.split(" ").filter((word) => !role.test(word));
+    expect(words.join(" "), name).toMatch(/^[A-Za-z ]{3,10}$/);
+    expect(stock(words.join(" ")), name).toEqual([]);
+  }
+  expect(known.size).toBe(registry.names.length + registry.before.length);
+});
+
+test("no item brings back a stock name", () => {
+  expect(
+    [...new Set(itemNames())].filter((name) => stock(name).length),
+    `These words come back in every AI's list. ${HOW} An ordinary word goes to \`plain\`.`,
+  ).toEqual([]);
+});
+
+// The station people have their own file, with sources (wiki Design/Names/People).
+const people = new URL("./people-names.json", import.meta.url);
+test.runIf(existsSync(people))(
+  "no person has a stock name or shares one",
+  () => {
+    const { posts } = JSON.parse(readFileSync(people, "utf8")) as {
+      posts: Record<string, string>;
+    };
+    const names = Object.values(posts);
+    expect(new Set(names).size).toBe(names.length);
+    expect(names.filter((name) => stock(name).length)).toEqual([]);
+  },
+);
