@@ -14,6 +14,8 @@ export const shipCover = table(
     kind: t.string(),
     itemId: t.string(),
     fittedMicros: t.u64(),
+    /** Pin source of the fitted cover, kept so fitting never erases `"crafted"` (#1045). */
+    source: t.string().default(""),
   },
 );
 /** What others see of a ship: which kinds are covered, such as `engines,dishes`. */

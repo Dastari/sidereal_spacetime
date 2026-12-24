@@ -4,6 +4,7 @@
  * decided here, in one transaction with the item and the wallet. The inventory
  * receipt makes a repeated operation id a no-op.
  */
+import { materialWorth } from "@sidereal/content/item-sources";
 import {
   SenderError,
   type Infer,
@@ -36,6 +37,7 @@ import {
 import {
   canReachShop,
   quotePurchase,
+  CRAFTED_ITEM_SOURCE,
   resaleWorth,
   SHOP_ITEM_SOURCE,
   SHOP_REFUSAL_TEXT,
@@ -495,8 +497,20 @@ function resaleOf(
   if (hasSilencer(ctx.db, item))
     return { refusal: "Take the silencer off first" };
   const d = a.defs.find(item);
-  const source = ctx.db.inventoryItemPin.itemId.find(item.id)?.source;
-  const worth = d && resaleWorth(d, source, rollOf(ctx.db, item));
+  const pinSource = ctx.db.inventoryItemPin.itemId.find(item.id)?.source;
+  const rollSource = ctx.db.itemRoll?.itemId.find(item.id)?.source;
+  const source =
+    pinSource === CRAFTED_ITEM_SOURCE || rollSource === CRAFTED_ITEM_SOURCE
+      ? CRAFTED_ITEM_SOURCE
+      : pinSource;
+  const worth =
+    d &&
+    resaleWorth(
+      d,
+      source,
+      rollOf(ctx.db, item),
+      source === CRAFTED_ITEM_SOURCE ? materialWorth(d) : undefined,
+    );
   return worth === undefined ? { refusal: "Shops do not buy this" } : { worth };
 }
 export function sellShopItem(

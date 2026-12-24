@@ -141,6 +141,13 @@ test(
     expect(s.places(silencer)).toEqual(["bags"]);
     expect([...s.db.inventoryItem.iter()]).toHaveLength(count);
     expect(() => s.fit(gun, "")).toThrow(/no silencer/);
+
+    // Fitting and removing a crafted silencer preserves its "crafted" pin source.
+    const pin = s.db.inventoryItemPin.itemId.find(silencer)!;
+    s.db.inventoryItemPin.itemId.update({ ...pin, source: "crafted" });
+    s.fit(gun, silencer);
+    s.fit(gun, "");
+    expect(s.db.inventoryItemPin.itemId.find(silencer)?.source).toBe("crafted");
   },
 );
 
