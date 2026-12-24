@@ -14,6 +14,8 @@ import { palette, type CanvasUI } from "./toolkit";
 export interface BuildTool {
   readonly id: string;
   readonly name: string;
+  /** Its name where there is little room. */
+  readonly short?: string;
   /** Its price, or what it does. */
   readonly text: string;
   readonly icon: KitIcon;
@@ -38,31 +40,42 @@ export interface BuildLineState {
   readonly plan: string;
   readonly canBuild: boolean;
   readonly pending: boolean;
+  /** The level on which belts are laid, and the next one. */
+  readonly level: {
+    readonly name: string;
+    readonly short?: string;
+    readonly text: string;
+    readonly next: () => void;
+  };
   readonly turn: () => void;
   readonly clear: () => void;
   readonly build: () => void;
 }
 
-/** Keys that reach the room: turning, taking away and walking. */
+/** Keys that reach the room: turning, levels, taking away and walking. */
 const SCENE_KEYS = new Set(
-  "KeyR KeyX KeyW KeyA KeyS KeyD ArrowUp ArrowDown ArrowLeft ArrowRight".split(
+  "KeyR KeyF KeyX KeyW KeyA KeyS KeyD ArrowUp ArrowDown ArrowLeft ArrowRight".split(
     " ",
   ),
 );
 const HINTS: readonly (readonly [InputHint, string])[] = [
   [{ mouse: "left" }, "Place, or drag a belt"],
   ["R", "Turn"],
+  ["F", "Level"],
   ["X", "Take away"],
   ["Esc", "Leave"],
 ];
 
-/** Where the panels go. On a small screen the pieces lie above the plan. */
+/** Where the panels go. On a small screen the pieces lie above the plan. The last
+ * place of `list` is for the level. */
 export function buildLineLayout(view: Rect, tools: number) {
   const edge = view.w < 600 ? 8 : 16;
-  const wide = view.w >= 900 && view.h >= 120 + 58 * tools + 224;
+  const places = tools + 1;
+  const pitch = Math.min(58, Math.floor((view.h - 360) / places));
+  const wide = view.w >= 900 && pitch >= 44;
   const barW = Math.min(wide ? 700 : 720, view.w - 2 * edge);
   const stacked = barW < 560;
-  const barH = wide ? 106 : stacked ? 196 : 124;
+  const barH = wide ? 106 : stacked ? 242 : 124;
   const bar = {
     x: view.x + view.w - edge - barW,
     y: view.y + view.h - edge - barH,
@@ -76,13 +89,13 @@ export function buildLineLayout(view: Rect, tools: number) {
       x: view.x + view.w - edge - w,
       y: view.y + 30,
       w,
-      h: 58 + 22 + 58 * tools + 118,
+      h: 58 + 22 + pitch * places + 118,
     };
-    const list = Array.from({ length: tools }, (_, i) => ({
+    const list = Array.from({ length: places }, (_, i) => ({
       x: panel.x + 14,
-      y: panel.y + 80 + 58 * i,
+      y: panel.y + 80 + pitch * i,
       w: w - 28,
-      h: 52,
+      h: pitch - 6,
     }));
     const buttons = flex(
       { x: bar.x + bar.w - 348, y: bar.y + 14, w: 334, h: 42 },
@@ -98,7 +111,13 @@ export function buildLineLayout(view: Rect, tools: number) {
     return { wide, stacked, panel, bar, list, buttons, text };
   }
   const row = { x: bar.x + 10, y: bar.y + 10, w: bar.w - 20, h: 40 };
-  const list = flex(row, Array(tools).fill(1), 6);
+  const rows = stacked ? 2 : 1;
+  const across = Math.ceil(places / rows);
+  const list = Array.from({ length: rows }, (_, i) =>
+    flex({ ...row, y: row.y + 46 * i }, Array(across).fill(1), 6),
+  )
+    .flat()
+    .slice(0, places);
   const buttons = flex(
     stacked
       ? { x: row.x, y: bar.y + bar.h - 50, w: row.w, h: 40 }
@@ -113,7 +132,7 @@ export function buildLineLayout(view: Rect, tools: number) {
   );
   const text = {
     x: row.x,
-    y: bar.y + 60,
+    y: bar.y + (stacked ? 106 : 60),
     w: stacked ? row.w : row.w - 312,
     h: stacked ? 78 : 60,
   };
@@ -142,7 +161,7 @@ export function drawBuildLine(
       { x: panel.x + 16, y: panel.y + 57, w: panel.w - 32, h: 0 },
       "Pieces",
     );
-    let y = list.at(-1)!.y + 62;
+    let y = list.at(-1)!.y + list.at(-1)!.h + 10;
     for (const [text, most, color] of [
       [state.metal, 3, palette.text],
       [state.note, 3, palette.muted],
@@ -156,45 +175,65 @@ export function drawBuildLine(
     }
   }
   drawPlate(ui, bar, { opacity: 0.94 });
-  tools.forEach((tool, i) => {
+  const { level } = state;
+  const entries = [
+    ...tools.map((tool) => ({
+      ...tool,
+      button: "build-tool-" + tool.id,
+      selected: tool.id === state.selected,
+      press: (now: BuildLineState) => now.choose(tool.id),
+    })),
+    {
+      ...level,
+      icon: "layers" as const,
+      button: "build-level",
+      selected: false,
+      press: (now: BuildLineState) => now.level.next(),
+    },
+  ];
+  entries.forEach(({ button, name, short, text, icon, selected, press }, i) => {
     const r = list[i]!;
-    const selected = tool.id === state.selected;
-    const choose = () => {
+    const run = () => {
       const now = read();
-      if (!now.pending) now.choose(tool.id);
+      if (!now.pending) press(now);
     };
-    ui.button("build-tool-" + tool.id, tool.name, r, choose, {
+    ui.button(button, name, r, run, {
       variant: "secondary",
       selected,
       disabled: pending,
-      description: `${tool.name}. ${tool.text}`,
+      description: `${name}. ${text}`,
       content: ({ offset }) => {
         const y = r.y + offset;
         const color = selected ? palette.text : palette.muted;
         if (!wide) {
-          const icon = r.w >= 96;
-          if (icon)
+          const withIcon = r.w >= 96;
+          if (withIcon)
             drawIcon(
               ui,
               { x: r.x + 9, y: y + r.h / 2 - 9, w: 18, h: 18 },
-              tool.icon,
-              {
-                color,
-              },
+              icon,
+              { color },
             );
-          drawText(ui, tool.name, r.x + (icon ? 33 : 6), y + r.h / 2 - 8, {
-            name: true,
-            size: 14,
-            least: 10,
-            width: r.w - (icon ? 39 : 12),
-          });
+          drawText(
+            ui,
+            short ?? name,
+            r.x + (withIcon ? 33 : 6),
+            y + r.h / 2 - 8,
+            {
+              name: true,
+              size: 14,
+              least: 10,
+              width: r.w - (withIcon ? 39 : 12),
+            },
+          );
           return;
         }
-        drawIcon(ui, { x: r.x + 13, y: y + 13, w: 26, h: 26 }, tool.icon, {
+        const middle = y + r.h / 2;
+        drawIcon(ui, { x: r.x + 13, y: middle - 13, w: 26, h: 26 }, icon, {
           color,
         });
-        drawText(ui, tool.name, r.x + 54, y + 8, { name: true, size: 16 });
-        drawText(ui, tool.text, r.x + 54, y + 29, {
+        drawText(ui, name, r.x + 54, middle - 18, { name: true, size: 16 });
+        drawText(ui, text, r.x + 54, middle + 3, {
           size: 13,
           color: palette.muted,
           width: r.w - 64,

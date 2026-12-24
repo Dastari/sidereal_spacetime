@@ -362,6 +362,27 @@ test("a crate with goods in it stays, and an old picture of the line is refused"
   expect(carried(owner)).toEqual({ "iron-ingot": 2 });
 });
 
+test("a belt becomes a splitter: only the difference is paid, and all comes back", () => {
+  strip(owner);
+  give(owner, { "iron-ingot": 12 });
+  build([{ do: "belt", from: [1, 2], to: [1, 6] }]);
+  expect(carried(owner)).toEqual({ "iron-ingot": 7 });
+  // A splitter for a belt, and two belts to its side.
+  build([{ do: "belt", from: [1, 4], to: [3, 4] }]);
+  expect(carried(owner)).toEqual({ "iron-ingot": 2 });
+  expect(layout().pieces.map((p: { kind: string }) => p.kind)).toContain(
+    "splitter",
+  );
+  const all: BuildEdit[] = [
+    ...[2, 3, 4, 5, 6].map((y) => ({ do: "take" as const, x: 1, y, level: 0 })),
+    { do: "take", x: 2, y: 4 },
+    { do: "take", x: 3, y: 4 },
+  ];
+  build(all);
+  expect(carried(owner)).toEqual({ "iron-ingot": 12 });
+  expect(lineRow()).toBeUndefined();
+});
+
 test("crates in the room pay for what the pack does not hold", () => {
   strip(owner);
   const [door] = buildRooms(

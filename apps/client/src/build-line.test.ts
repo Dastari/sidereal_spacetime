@@ -223,6 +223,41 @@ it("plans a crate and a belt, and sends exactly that", async () => {
   expect(t.events.size).toBe(0);
 });
 
+it("lays a belt up to the level that is chosen on the way", () => {
+  const t = setup();
+  const key = (code: string) =>
+    t.events.get("keydown")!({
+      code,
+      stopImmediatePropagation() {},
+      preventDefault() {},
+    });
+  t.paint();
+  t.point("pointerdown", 1.5, 2.5);
+  t.point("pointermove", 1.5, 8.5);
+  key("KeyF");
+  key("KeyF");
+  t.paint();
+  const plan = t.planLine.mock.lastCall![0]!;
+  expect(plan.level).toBe(2);
+  expect(plan.add.pieces.filter(({ kind }) => kind === "ramp-up")).toHaveLength(
+    2,
+  );
+  t.point("pointerup", 1.5, 8.5);
+  // Around again to the deck.
+  key("KeyF");
+  t.paint().get("build-tool-splitter")!.run();
+  t.drag([2.5, 2.5]);
+  t.over(true);
+  t.point("pointermove", 2.5, 2.5);
+  expect(t.said()).toMatch(/2 ramps or lifts and a splitter/);
+  t.paint().get("build-commit")!.run();
+  const [sent] = t.buildFactoryLine.mock.calls[0] as [{ editsJson: string }];
+  expect(JSON.parse(sent.editsJson)).toEqual([
+    { do: "belt", from: [1, 2], to: [1, 8, 2] },
+    { do: "splitter", x: 2, y: 2, level: 0, turns: 1 },
+  ]);
+});
+
 it("counts the metal in the crates of this room, after what is carried", () => {
   const t = setup(5);
   const crate = (x: number, goodsJson: string) => ({
@@ -280,7 +315,7 @@ it("says why nothing can be built outside a cargo room", () => {
 it("sets prices against what comes back", () => {
   const draft = {
     cost: { "iron-ingot": 9 },
-    removed: ["p1", "gift"],
+    back: ["p1", "gift"],
   } as unknown as Parameters<typeof priceOf>[0];
   const paid = { p1: { "iron-ingot": 16, "copper-cathode": 4 } };
   expect(priceOf(draft, paid, [])).toEqual({
