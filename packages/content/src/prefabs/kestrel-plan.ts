@@ -11,6 +11,7 @@ import {
   edge,
   face,
   fixture,
+  commandPost,
   furnished,
   lockLogic,
   module,
@@ -158,6 +159,7 @@ export const KESTREL_PLAN: ShipPrefabDocumentV1 = prefab({
     armed("pd", "turret", "MD", [18, -1], "fore", "point-defense.sm"),
   ],
   fixtures: [
+    ...commandPost([33.5, -0.5]),
     fixture("crate-1", crate, [6.25, -5.7], "fore"),
     fixture("crate-2", crate, [6.3, -4.7], "fore"),
     fixture("crate-3", crate, [10.8, -2.6], "port"),
