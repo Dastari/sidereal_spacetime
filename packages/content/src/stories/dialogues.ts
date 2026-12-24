@@ -369,7 +369,6 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
       "keystone.kiosk-3",
       "keystone.kiosk-5",
       "keystone.kiosk-6",
-      "keystone.kiosk-8",
       "keystone.kiosk-10",
       "keystone.kiosk-11",
     ],
