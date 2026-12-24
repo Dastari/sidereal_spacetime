@@ -11,6 +11,7 @@ import {
   chamfer,
   clampLines,
   drawText,
+  nameText,
   textWidth,
 } from "../kit/display/text";
 import { createScrollArea } from "../kit/data/scroll-area";
@@ -384,6 +385,7 @@ export function createTalkWindow(
       c.restore();
     }
     drawText(ui, view.name, p.x + 12, p.y + 8, {
+      name: true,
       size,
       least: 14,
       width: p.w - 20 - mark,
@@ -426,7 +428,7 @@ export function createTalkWindow(
       past.draw(r, (v) => {
         let y = v.y;
         for (const { own, text } of view.history) {
-          drawText(ui, own ? "You" : view.name, v.x, y, {
+          drawText(ui, own ? "You" : nameText(view.name), v.x, y, {
             size: 13,
             color: own ? palette.gold : palette.blue,
           });

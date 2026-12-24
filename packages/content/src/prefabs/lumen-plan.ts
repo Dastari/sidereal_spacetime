@@ -22,8 +22,7 @@ import {
   furnished,
 } from "./builders";
 
-const locker = "shipyard.equipment.wall-locker",
-  kitchen = "pale-studless.kitchen.standard";
+const locker = "shipyard.equipment.wall-locker";
 
 export const LUMEN_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "au.s.lumen-plan",
@@ -113,11 +112,23 @@ export const LUMEN_PLAN: ShipPrefabDocumentV1 = prefab({
     armed("sensor", "turret", "MD", [6, 2], "fore", "sensor-dish.sm"),
   ],
   fixtures: [
-    fixture("suits", locker, [5.05, 1.3], "starboard"),
-    fixture("table", "pale-studless.table.standard", [6.2, 1], "aft"),
-    // One cupboard: people wake where a second would stand.
-    fixture("kitchen", kitchen, [8.05, 1], "aft"),
-    fixture("locker", locker, [6.2, 3.3], "starboard"),
+    fixture("locker-b", locker, [5.05, 1.3], "starboard"),
+    // The suits hang where one goes out.
+    fixture("suits", "cabin.locker.suit", [8.3, -2.8], "aft"),
+    fixture("shower", "cabin.shower", [4.2, 2.95], "starboard"),
+    fixture("toilet", "cabin.toilet", [5.15, 3.1], "starboard"),
+    fixture("basin", "cabin.basin", [5.3, 2.2], "aft"),
+    // One eats on the floor here. The place beside the bunk stays free: people wake there.
+    fixture("table", "cabin.low-table.1", [6.25, 1.95], "aft"),
+    fixture("cushion-a", "cabin.cushion", [6.2, 1.35], "port"),
+    fixture("cushion-b", "cabin.cushion", [6.8, 1.35], "port"),
+    fixture("galley", "cabin.galley", [8.15, 1], "aft"),
+    fixture("locker", locker, [9.2, 3.05], "fore"),
+    // To look at the stars from.
+    fixture("bench-p", "cabin.bench.2", [11.2, 1], "fore"),
+    fixture("bench-s", "cabin.bench.2", [11.2, -3], "fore"),
+    fixture("telescope", "cabin.telescope", [12.3, -2.9], "fore"),
+    fixture("chair", "shipyard.equipment.pilot-seat", [12, -0.5], "fore"),
   ],
   wakeBeside: "bunk",
   logic: lockLogic({
@@ -126,6 +137,7 @@ export const LUMEN_PLAN: ShipPrefabDocumentV1 = prefab({
       outer: "lock-outer",
       normal: "starboard",
       hullButton: [6.5, -4],
+      lockButton: [6, -3.5, "fore"],
       hallButton: [6.5, -1],
       hallNormal: "port",
     },

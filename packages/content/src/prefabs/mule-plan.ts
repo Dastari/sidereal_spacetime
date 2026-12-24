@@ -7,6 +7,7 @@ import type { Pt } from "../construction-grammar";
 import type { ShipPrefabDocumentV1 } from "../ship-prefab";
 import {
   armed,
+  commandPost,
   door,
   edge,
   face,
@@ -23,8 +24,6 @@ import {
 } from "./builders";
 
 const locker = "shipyard.equipment.wall-locker";
-const kitchen = "pale-studless.kitchen.standard";
-const table = "pale-studless.table.standard";
 const bench = "pale-studless.console.standard";
 const crate = "cargo.standard.medium";
 
@@ -130,9 +129,9 @@ export const MULE_PLAN: ShipPrefabDocumentV1 = prefab({
     top("rad-s", "radiator.lg", [0.5, -4]),
     top("rad-p", "radiator.lg", [0.5, 1]),
     top("rad-c", "radiator.md", [6, 3]),
-    module("reactor", "reactor.md", [1, -3], "port"),
+    module("reactor", "reactor.md", [1, -3], "starboard"),
     module("reactor-b", "reactor.md", [1, 0], "port"),
-    module("fuel", "fuel-tank.md", [0, -5], "port"),
+    module("fuel", "fuel-tank.md", [0, -5], "fore"),
     module("coolant", "coolant-pump.md", [2, -5], "port"),
     module("coolant-b", "coolant-pump.md", [3, -5], "port"),
     module("life", "life-support.md", [0, 4], "starboard"),
@@ -142,13 +141,14 @@ export const MULE_PLAN: ShipPrefabDocumentV1 = prefab({
     module("bunk-a", "crew-bunk.sm", [21, 4], "starboard"),
     module("bunk-b", "crew-bunk.sm", [21, 2], "starboard"),
     module("helm", "console.navigation.sm", [26, -0.5]),
-    module("core", "computer-core.md", [25, 2], "starboard"),
+    module("core", "computer-core.md", [24, 2], "starboard"),
   ],
   armed: [
     armed("pd", "turret", "MD", [14, -1], "fore", "point-defense.sm"),
     armed("sensor", "fixed", "SM", [20, 3], "fore", "sensor-dish.sm"),
   ],
   fixtures: [
+    ...commandPost([26, -0.5]),
     fixture("crate-1", crate, [5.3, -7.7], "fore"),
     fixture("crate-2", crate, [5.3, -6.7], "fore"),
     fixture("crate-3", crate, [5.3, -5.7], "fore"),
@@ -160,17 +160,32 @@ export const MULE_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("crate-9", crate, [11.8, 5.6], "aft"),
     fixture("crate-10", crate, [11.8, 6.6], "aft"),
     fixture("crate-11", crate, [10.9, 2.1], "port"),
-    fixture("bench-1", bench, [13.4, -4.8], "port"),
-    fixture("bench-2", bench, [14.9, -4.8], "port"),
+    fixture("bench-1", bench, [13.4, -4.8], "starboard"),
+    fixture("bench-2", bench, [14.9, -4.8], "starboard"),
     fixture("locker-1", locker, [15.35, -1.7], "starboard"),
     fixture("locker-2", locker, [16.05, -2.2], "starboard"),
-    fixture("suits-1", locker, [17.2, -2.85], "fore"),
-    fixture("suits-2", locker, [17.2, -2.1], "fore"),
-    fixture("cabinet-1", locker, [17.25, -4.8], "port"),
-    fixture("cabinet-2", locker, [18, -4.8], "port"),
-    fixture("table-1", table, [13.55, 3], "port"),
-    fixture("kitchen-1", kitchen, [16.05, 4.05], "starboard"),
-    fixture("kitchen-2", kitchen, [16.8, 4.05], "starboard"),
+    fixture("suits-1", "cabin.locker.suit", [17.2, -2.95], "fore"),
+    fixture("suits-2", "cabin.locker.suit", [17.25, -4.8], "port"),
+    fixture(
+      "locker-3",
+      "shipyard.equipment.wall-locker",
+      [17.2, -1.95],
+      "fore",
+    ),
+    fixture(
+      "locker-4",
+      "shipyard.equipment.wall-locker",
+      [18.25, -4.8],
+      "port",
+    ),
+    fixture("stove", "cabin.stove", [15, 4.15], "starboard"),
+    fixture("sink", "cabin.sink", [16, 4.15], "starboard"),
+    fixture("cold-store", "cabin.cold-store", [17, 4.15], "starboard"),
+    fixture("mess", "cabin.mess.2", [13.2, 2.05], "port"),
+    fixture("shower", "cabin.shower", [18.95, 1.75], "aft"),
+    fixture("toilet", "cabin.toilet", [19.15, 4.1], "starboard"),
+    fixture("basin", "cabin.basin", [18.2, 4.25], "starboard"),
+    fixture("chair", "shipyard.equipment.pilot-seat", [25, -0.5], "fore"),
   ],
   wakeBeside: "bunk-a",
   logic: lockLogic({
@@ -179,6 +194,7 @@ export const MULE_PLAN: ShipPrefabDocumentV1 = prefab({
       outer: "lock-outer",
       normal: "starboard",
       hullButton: [20.5, -5],
+      lockButton: [20, -4.5, "fore"],
       hallButton: [20.5, -1],
       hallNormal: "port",
     },

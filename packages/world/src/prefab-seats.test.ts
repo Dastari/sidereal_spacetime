@@ -38,7 +38,7 @@ vi.mock("./construction-flight-dirty", () => ({
 vi.mock("./construction-doors", () => ({
   constructionCollision: (ctx: any) => ctx.frame,
 }));
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
   prefabConstructionDocument,
@@ -87,7 +87,7 @@ function store(key = "id", indices: Record<string, string> = {}) {
   return table;
 }
 function fixture(prefabId = "fed.s.wren", medical = false) {
-  const doc = PREFAB_SHIPS.find((p) => p.id === prefabId)!;
+  const doc = prefabById(prefabId)!;
   const catalog = defaultPrefabComponentCatalog();
   const frame = {
     ...prefabWalkFrame(doc, catalog),
@@ -229,7 +229,7 @@ test("who asks to stand always gets up, whatever became of the bed", () => {
 });
 test("several people share a sofa, and each has a place of their own", () => {
   const f = fixture("fed.m.crest");
-  const doc = PREFAB_SHIPS.find((p) => p.id === "fed.m.crest")!;
+  const doc = prefabById("fed.m.crest")!;
   const places = prefabSofaSeats(doc, defaultPrefabComponentCatalog());
   expect(places).toHaveLength(3);
   places.forEach((place, i) => {

@@ -7,6 +7,7 @@ import type { Pt } from "../construction-grammar";
 import type { ShipPrefabDocumentV1 } from "../ship-prefab";
 import {
   armed,
+  commandPost,
   door,
   edge,
   face,
@@ -23,8 +24,6 @@ import {
 } from "./builders";
 
 const locker = "shipyard.equipment.wall-locker";
-const kitchen = "pale-studless.kitchen.standard";
-const table = "pale-studless.table.standard";
 const bed = "shipyard.equipment.medical-bed";
 const bench = "pale-studless.console.standard";
 const crate = "cargo.standard.medium";
@@ -153,21 +152,26 @@ export const CREST_PLAN: ShipPrefabDocumentV1 = prefab({
     armed("sensor", "fixed", "MD", [9, -4], "fore", "sensor-dish.md"),
   ],
   fixtures: [
+    ...commandPost([24, -0.5]),
     fixture("sickbed-1", bed, [5.2, -4.8], "port"),
-    fixture("cabinet-1", locker, [7.3, -3.9], "aft"),
-    fixture("bench-1", bench, [10.25, -4.8], "port"),
+    fixture("cabinet-1", locker, [7.3, -3.65], "aft"),
+    fixture("bench-1", bench, [10.25, -4.8], "starboard"),
     fixture("crate-1", crate, [14.8, -3.9], "aft"),
-    fixture("suits-1", locker, [16.8, -4.3], "fore"),
-    fixture("suits-2", locker, [16.2, -4], "fore"),
     fixture("locker-1", locker, [7.65, 1.2], "port"),
-    fixture("table-1", table, [12.1, 2.5], "port"),
-    fixture("table-2", table, [13.6, 2.5], "port"),
-    fixture("kitchen-1", kitchen, [11.95, 4.05], "starboard"),
-    fixture("kitchen-2", kitchen, [12.7, 4.05], "starboard"),
-    fixture("kitchen-3", kitchen, [13.45, 4.05], "starboard"),
-    fixture("kitchen-4", kitchen, [14.2, 4.05], "starboard"),
-    fixture("kitchen-5", kitchen, [14.95, 4.05], "starboard"),
-    fixture("desk-1", bench, [17.2, 3.2], "fore"),
+    fixture("suits-1", "cabin.locker.suit", [19.3, -4.75], "aft"),
+    fixture("suits-2", "cabin.locker.suit", [16.2, -4], "fore"),
+    fixture("shower", "cabin.shower", [9.2, 3.95], "starboard"),
+    fixture("toilet", "cabin.toilet", [10.1, 4.1], "starboard"),
+    fixture("basin", "cabin.basin", [9.2, 3.05], "fore"),
+    fixture("galley", "cabin.galley", [11.2, 4.15], "starboard"),
+    fixture("worktop", "cabin.worktop", [12.2, 4.15], "starboard"),
+    fixture("cold-store", "cabin.cold-store", [12.7, 4.15], "starboard"),
+    fixture("mess", "cabin.mess.3", [14.2, 1.75], "fore"),
+    fixture("desk", "cabin.desk", [17.2, 3.15], "fore"),
+    fixture("desk-chair", "cabin.chair.desk", [17.9, 3.2], "aft"),
+    fixture("safe", "cabin.safe", [19.15, 1.2], "port"),
+    fixture("arms", "cabin.locker.gun", [20.2, -2], "fore"),
+    fixture("chair", "shipyard.equipment.pilot-seat", [23, -0.5], "fore"),
   ],
   wakeBeside: "bunk-a",
   logic: lockLogic({
@@ -184,6 +188,7 @@ export const CREST_PLAN: ShipPrefabDocumentV1 = prefab({
       outer: "hold-outer",
       normal: "starboard",
       hullButton: [12.5, -5],
+      lockButton: [12, -4.5, "fore"],
       hallButton: [12.5, -1],
       hallNormal: "port",
     },

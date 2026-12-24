@@ -7,6 +7,7 @@ import { clampLines, drawText } from "./kit/display/text";
 import { palette, type CanvasUI } from "./toolkit";
 
 /** What the pilot sees about the station nearby and their own berth. Read only: the server decides. */
+export type GateCommand = "fly" | "open" | "stop";
 export interface DockingPanelState {
   station: string;
   /** hold, assigned, clamping, docked, releasing, departing, or empty without a berth. */
@@ -41,6 +42,14 @@ export interface DockingPanelState {
     /** Why the next one waits. */
     wait?: string;
   };
+  /** In front of a jump gate instead of a station. */
+  gate?: {
+    /** Empty: the distance is shown. */
+    title: string;
+    tone: "ready" | "wait" | "stop";
+    text: string;
+    command?: { id: GateCommand; text: string };
+  };
   pending: boolean;
   error?: string;
 }
@@ -53,6 +62,7 @@ export interface DockingPanelActions {
   moveCargo(load: boolean): void;
   /** Take back the crates that still wait or fly. */
   stopCargo(): void;
+  useGate(command: GateCommand): void;
 }
 
 const signal: Record<string, string> = {
@@ -62,6 +72,11 @@ const signal: Record<string, string> = {
   docked: palette.blue,
   releasing: palette.text,
   departing: palette.text,
+};
+const gateTones = {
+  ready: palette.green,
+  wait: palette.gold,
+  stop: palette.red,
 };
 const titles: Record<string, string> = {
   hold: "On hold",
@@ -97,6 +112,7 @@ export function dockingRevision(s: DockingPanelState | undefined) {
     s.approach?.text,
     s.approach && readings(s.approach).join(),
     s.cargo && Object.values(s.cargo).join(),
+    s.gate && [s.gate.title, s.gate.text, s.gate.command?.id].join(),
     s.pending,
     s.error,
   ].join("|");
@@ -120,7 +136,9 @@ export function createDockingPanel() {
         choosing = false;
       const button = controlHeight(ui),
         pad = 12;
-      const accent = signal[state.phase] ?? palette.blue;
+      const accent = state.gate
+        ? gateTones[state.gate.tone]
+        : (signal[state.phase] ?? palette.blue);
       const command = primary(state),
         cargo = state.cargo ? cargoButtons(state.cargo) : [],
         approach = state.approach && !/docked|releasing/.test(state.phase);
@@ -208,13 +226,16 @@ export function createDockingPanel() {
       const x = r.x + pad;
       let y = r.y + 10;
       drawIcon(ui, { x, y: y - 1, w: 20, h: 20 }, "dock", { color: accent });
-      const right = state.phase ? titles[state.phase]! : metres(state.rangeM);
+      const right =
+        state.gate?.title ||
+        (state.phase ? titles[state.phase]! : metres(state.rangeM));
       const used = drawText(ui, right, r.x + w - pad, y, {
         size: 15,
         align: "right",
         color: accent,
       });
       drawText(ui, state.station, x + 28, y, {
+        name: true,
         size: 17,
         width: inner - 36 - used,
       });
@@ -337,18 +358,23 @@ export function createDockingPanel() {
           command.id,
           command.text,
           { x, y, w: inner, h: button },
-          command.id === "dock-ask"
-            ? () => {
-                choosing = true;
-                changed();
-              }
-            : command.id === "dock-leave"
-              ? () => actions.leaveBerth()
-              : command.id === "dock-queue"
-                ? () => actions.requestBerth("")
-                : () => actions.cancelBerth(),
+          command.gate
+            ? () => actions.useGate(command.gate!)
+            : command.id === "dock-ask"
+              ? () => {
+                  choosing = true;
+                  changed();
+                }
+              : command.id === "dock-leave"
+                ? () => actions.leaveBerth()
+                : command.id === "dock-queue"
+                  ? () => actions.requestBerth("")
+                  : () => actions.cancelBerth(),
           {
-            variant: command.id === "dock-cancel" ? "secondary" : "primary",
+            variant:
+              command.id === "dock-cancel" || command.gate === "stop"
+                ? "secondary"
+                : "primary",
             icon: command.id === "dock-leave" ? "undock" : undefined,
             pending: state.pending,
           },
@@ -383,6 +409,7 @@ function cargoButtons({ aboard, waiting, flying, stored }: Cargo) {
 }
 const badge = (s: DockingPanelState) => (s.phase === "hold" ? "" : s.berthId);
 function note(s: DockingPanelState) {
+  if (s.gate) return s.gate.text;
   if (s.phase === "hold") return "All berths are taken. Wait at the hold ring.";
   if (s.phase) return "";
   if (s.refusal) return s.refusal;
@@ -394,7 +421,17 @@ function note(s: DockingPanelState) {
 }
 function primary(
   s: DockingPanelState,
-): { id: string; text: string } | undefined {
+): { id: string; text: string; gate?: GateCommand } | undefined {
+  if (s.gate) {
+    const { command } = s.gate;
+    return (
+      command && {
+        id: `gate-${command.id}`,
+        text: command.text,
+        gate: command.id,
+      }
+    );
+  }
   if (s.phase === "hold")
     return {
       id: "dock-cancel",

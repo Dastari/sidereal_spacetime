@@ -1,7 +1,7 @@
 {
   "surfaceSha256": "32d9869bb179010ac11c33e4e0cbd2813ce07ab87d30abd70d564394a6d6f9bb",
-  "bytes": 11929196,
-  "sha256": "2efe33938e1d5e39ea1a1069cfe10dc39ffdc83d1ae04e45fb689e47a74219a7",
+  "bytes": 12092197,
+  "sha256": "14f467d55b1b7bd5f29449dfb589ac385cba5aefe6fb68dd7a7c2241baf43a4b",
   "pieces": [
     {
       "id": "hull.straight.a",
@@ -1126,6 +1126,12 @@
       "bytes": 901048
     },
     {
+      "id": "reactor.xl",
+      "sha256": "f31ba3667005678c8fdd06b14986fe3c5892a34ce3988143a3e872dfb8f98b13",
+      "triangles": 15956,
+      "bytes": 1042112
+    },
+    {
       "id": "drive.ion-drive.sm",
       "sha256": "1461d144ee26afcf56c4f355c3661387ee34484c9afa4f4f16cee10ff216cc48",
       "triangles": 2396,
@@ -1517,15 +1523,15 @@
     },
     {
       "id": "module.torpedo-launcher.md",
-      "sha256": "aaf13df685fdd87854045903a2add726b23dc210fb247afe44f7a629467ec90d",
-      "triangles": 1772,
-      "bytes": 134428
+      "sha256": "6a63047f2ad885953849976b604ac93f66b751a2ed26d3971263bb1a0339297a",
+      "triangles": 2016,
+      "bytes": 69384
     },
     {
       "id": "module.torpedo-launcher.lg",
-      "sha256": "74167264121142231cc988f8bef923d3ebbbcb3b5c9ecc8810c06eee25389d70",
-      "triangles": 2808,
-      "bytes": 200496
+      "sha256": "814fa25d9fd4d2d57fd6a635b553d9d225583dea10d63e1fa5dfbd5b6cbefa04",
+      "triangles": 2770,
+      "bytes": 93524
     },
     {
       "id": "module.flak-cannon.sm",
@@ -1559,21 +1565,21 @@
     },
     {
       "id": "module.side-cannon.sm",
-      "sha256": "e46ae901d22ec4b84cd45b220693f387e1c8a7062d2d4923f3d12e4ea16dafec",
-      "triangles": 1200,
-      "bytes": 90748
+      "sha256": "aa0ce259302b0455e1fd50284d3e7dff119812484a7772667ffb0bda47f744a0",
+      "triangles": 1240,
+      "bytes": 56140
     },
     {
       "id": "module.side-cannon.md",
-      "sha256": "f85af2b27e62c23f0e0d0a46dd86262e24f9d5549f762ecd3e29319299b92b4d",
-      "triangles": 1448,
-      "bytes": 105200
+      "sha256": "cf14d0819797e3721ea837a9b9355b37158ad22b54ad014ac6600c3241938ad5",
+      "triangles": 2196,
+      "bytes": 77332
     },
     {
       "id": "module.side-cannon.lg",
-      "sha256": "2545cf97da48978c1e5b9126b387b4db3b3a742c772bb1428f7f2eaa17a072be",
-      "triangles": 1696,
-      "bytes": 119688
+      "sha256": "6dabd438205409304b9b37c08598aa46e127c8ff35c8a3f481b9694739d2eda0",
+      "triangles": 2612,
+      "bytes": 91040
     },
     {
       "id": "module.magazine.ballistic.sm",

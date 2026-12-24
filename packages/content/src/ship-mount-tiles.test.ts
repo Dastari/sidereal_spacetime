@@ -7,6 +7,7 @@ import {
   prefabMountArcs,
   prefabStats,
   readShipPrefab,
+  validateMount,
   validateShipPrefab,
   volumeGeometry,
   type ShipPrefabDocumentV1,
@@ -129,6 +130,41 @@ describe("mount rules in prefab documents", () => {
     );
   });
 
+  it("side guns stand on whole tiles of a straight side and fire away from it", () => {
+    const ship = prefabById("fed.m.wayfarer-plan")!;
+    for (const [component, x, arcDeg] of [
+      ["side-cannon.sm", 0.5, 90],
+      ["side-cannon.md", 3, 90],
+      ["side-cannon.lg", 2.5, 90],
+      ["torpedo-launcher.md", 3, 60],
+      ["torpedo-launcher.lg", 2.5, 60],
+    ] as const) {
+      const put = (at: number) => {
+        const d = clone(ship);
+        d.mounts = d.mounts.filter((m) => m.attach !== "face");
+        d.mounts.push({
+          id: "side",
+          component,
+          attach: "face",
+          at: [at, -8],
+          normal: "starboard",
+        });
+        return d;
+      };
+      const d = put(x);
+      expect(codes(d), component).not.toContain("mount.side-engines-only");
+      expect(validateMount(d, d.mounts.at(-1)!, catalog), component).toEqual(
+        [],
+      );
+      const arc = prefabMountArcs(d, catalog).find((a) => a.mount === "side")!;
+      expect(arc).toMatchObject({ arcDeg, linked: 1 });
+      expect(arc.at[1]).toBeLessThan(-8);
+      expect(arcAllows(arc, -Math.PI / 2)).toBe(true);
+      expect(arcAllows(arc, 0)).toBe(false);
+      expect(codes(put(x + 0.5)), component).toContain("mount.face-grid");
+    }
+  });
+
   it("enforces the turret size penalty and linked-item rules", () => {
     const d = clone(wren);
     const turret = d.mounts.find((m) => m.id === "turret")!;
@@ -149,7 +185,7 @@ describe("mount rules in prefab documents", () => {
     expect(codes(f)).toContain("tile.config");
   });
 
-  it("rejects tiles off the roof, overlapping, or too big for the hull class", () => {
+  it("rejects tiles off the roof or overlapping, but no size: power decides about that", () => {
     const d = clone(wren);
     d.mountTiles!.find((t) => t.id === "sensor")!.at = [3, 9];
     expect(codes(d)).toContain("tile.off-hull");
@@ -159,26 +195,19 @@ describe("mount rules in prefab documents", () => {
     expect(codes(o)).toContain("tile.overlap");
     const big = clone(wren);
     big.mountTiles!.find((t) => t.id === "turret")!.size = "LG";
-    expect(codes(big)).toContain("tile.size-class");
+    expect(codes(big)).not.toContain("tile.size-class");
   });
 
-  it("counts a tile as one hardpoint however many items it carries; hull doors are not hardpoints", () => {
-    const hardpoints =
-      wren.mounts.filter(
-        (m) => m.attach !== "interior" && m.attach !== "edge" && !m.tile,
-      ).length + wren.mountTiles!.length;
-    expect(hardpoints).toBe(12);
-    // One more face mount would exceed the size-S budget; an extra edge opening would not count.
-    const over = clone(wren);
-    over.mounts.push({
+  it("lets a small ship carry as much as its hull has room for", () => {
+    const more = clone(wren);
+    more.mounts.push({
       id: "rcs-extra",
       component: "rcs.sm",
       attach: "face",
-      at: [2.5, 7],
+      at: [5.5, 7],
       normal: "port",
     });
-    expect(codes(over)).toContain("size.mounts");
-    expect(wren.mounts.filter((m) => m.tile).length).toBe(4);
+    expect(codes(more)).toEqual(codes(wren));
   });
 
   it("legacy documents without mountTiles keep their pinned rules", () => {

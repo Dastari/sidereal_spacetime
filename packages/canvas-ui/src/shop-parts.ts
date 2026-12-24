@@ -6,6 +6,9 @@ import {
 } from "@sidereal/content/currencies";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import type { ItemQuality } from "@sidereal/content/item-rolls";
+import { shipPart } from "@sidereal/content/ship-part-items";
+import { drawnSizeM } from "@sidereal/content/ship-part-sizes";
+import { BODY_HEIGHT_M } from "@sidereal/sim/body";
 import { uiTheme } from "@sidereal/ui/theme";
 import type { CharacterCosmetics } from "./character-sheet";
 import type { InventoryState } from "./inventory";
@@ -16,6 +19,7 @@ import { clampLines, drawText, textWidth } from "./kit/display/text";
 import type { Rect } from "./layout";
 import { drawMoney } from "./money";
 import type { ShopJob, ShopJobActions } from "./shop-jobs";
+import type { ShopTrade } from "./shop-trade";
 import { type CanvasUI, type GridNavigation, palette, rgba } from "./toolkit";
 
 /** One good on the shelf: a model in one quality. */
@@ -25,6 +29,10 @@ export interface ShopGood {
   readonly section: string;
   /** For one, in the money of the shop. */
   readonly price: number;
+  /** What it costs with a full shelf. */
+  readonly usual?: number;
+  /** Units on the next ship. */
+  readonly coming?: number;
   /** Units left now, and the most one purchase may take. */
   readonly left: number;
   /** Item level, for goods that have one. */
@@ -33,11 +41,17 @@ export interface ShopGood {
   readonly opensAt?: number;
   /** Too heavy to carry; it is delivered. */
   readonly freight?: boolean;
+  /** For sale, but not on show in the room. */
+  readonly unshown?: boolean;
+  /** Not for sale here: the shop that has it, "Ship Hall, deck 2". */
+  readonly soldAt?: string;
 }
 export interface ShopResale {
   readonly itemId: string;
   readonly definition: InventoryDefinition;
   readonly credits: number;
+  /** Why the shop does not take it now. */
+  readonly refusal?: string;
 }
 export type ShopAccent = "cyan" | "amber" | "magenta" | "green" | "white";
 /** What every window at a counter knows. */
@@ -66,6 +80,7 @@ export interface ShopFront {
 export interface ShopView extends ShopFront {
   readonly goods: readonly ShopGood[];
   readonly resale: readonly ShopResale[];
+  readonly trade?: ShopTrade;
   readonly buyLimit: number;
   /** A faction's own counter: it takes no goods back, everything bought is bound, and more shelves
    * open with what the customer has earned from it in all. */
@@ -88,6 +103,8 @@ export interface ShopActions {
   ): void;
   sell(itemId: string, credits: number): void;
   allowance?(): void;
+  /** For a tester: let the next ship come. */
+  callShip?(): void;
   readonly jobs?: ShopJobActions;
   close(): void;
 }
@@ -138,6 +155,7 @@ export const accentColor = (accent: ShopAccent) =>
 export function buyBlock(view: ShopView, good: ShopGood, quantity = 1) {
   if (!view.connected) return "Offline";
   if (view.closed) return view.closed;
+  if (good.soldAt) return `Sold in the ${good.soldAt}`;
   if (locked(view, good)) return `Opens at ${count(good.opensAt!)}`;
   if (good.left < quantity)
     return good.left ? "Not that many left" : "Sold out";
@@ -152,7 +170,7 @@ export const affordable = (view: ShopView, good: ShopGood) =>
   Math.max(
     0,
     Math.min(
-      good.left,
+      good.soldAt ? 0 : good.left,
       view.buyLimit,
       Math.floor((view.balance ?? 0) / good.price),
     ),
@@ -297,6 +315,52 @@ export function drawShopNotice(
     drawText(ui, line, below.x, below.y + i * 19, { size, color }),
   );
   return lines.length * 19 + 3;
+}
+
+const PERSON_M = BODY_HEIGHT_M.standing;
+/** A ship part from its long side with a person beside it, both to one scale, so
+ * nobody takes a drive for a lamp (#917). Returns the height used. */
+export function drawPartScale(ui: CanvasUI, r: Rect, definitionId: string) {
+  const part = shipPart(definitionId),
+    size = part && drawnSizeM(part.id);
+  if (!size) return 0;
+  const [along, up] = size,
+    c = ui.ctx,
+    person = 0.5,
+    gap = 0.3;
+  // The same scale for nearly every part, so that two of them compare as well.
+  const scale = Math.min(34, (r.w - 70) / (along + gap + person)),
+    h = Math.max(up, PERSON_M) * scale,
+    floor = r.y + h + 6,
+    x = r.x + 4;
+  c.save();
+  c.fillStyle = rgba(palette.blue, 0.14);
+  c.strokeStyle = palette.blue;
+  c.lineWidth = 1.5;
+  c.fillRect(x, floor - up * scale, along * scale, up * scale);
+  c.strokeRect(x, floor - up * scale, along * scale, up * scale);
+  const px = x + (along + gap + person / 2) * scale,
+    k = PERSON_M * scale;
+  c.fillStyle = palette.text;
+  c.beginPath();
+  c.arc(px, floor - k * 0.88, k * 0.12, 0, Math.PI * 2);
+  c.fill();
+  c.fillRect(px - k * 0.14, floor - k * 0.74, k * 0.28, k * 0.36);
+  c.fillRect(px - k * 0.12, floor - k * 0.38, k * 0.1, k * 0.38);
+  c.fillRect(px + k * 0.02, floor - k * 0.38, k * 0.1, k * 0.38);
+  c.fillStyle = rgba(palette.muted, 0.6);
+  c.fillRect(r.x, floor, (along + gap + person) * scale + 8, 1);
+  c.restore();
+  drawText(ui, `${up.toFixed(1)} m`, px + k * 0.2 + 6, floor - up * scale - 2, {
+    size: 13,
+    color: palette.blue,
+  });
+  drawText(ui, `${along.toFixed(1)} m`, x + (along * scale) / 2, floor + 5, {
+    size: 13,
+    align: "center",
+    color: palette.blue,
+  });
+  return h + 34;
 }
 
 /** Arrow keys and a controller move between tiles laid out in rows. */

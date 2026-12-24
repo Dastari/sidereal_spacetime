@@ -1,0 +1,207 @@
+/** Drafts of vessels in developer mode (#876), against the real module. */
+import { beforeEach, describe, expect, test } from "vitest";
+import { randomUUID } from "node:crypto";
+import { readDeveloperAnswer } from "@sidereal/sim/developer-rights";
+import type {
+  VesselDraftDetail,
+  VesselDraftList,
+} from "@sidereal/sim/vessel-draft";
+import * as worldModule from "./index";
+import {
+  createWorldTestContext,
+  type TestSession,
+  type WorldTestContext,
+} from "./module-test-harness";
+
+const FOREVER = 18446744073709551615n;
+let world: WorldTestContext, admin: TestSession, helper: TestSession;
+let operations = 0;
+const db = () => world.harness.db as any;
+const operation = () => "draft-op-" + String(++operations).padStart(4, "0");
+const grant = (who: TestSession, capability: string, revoked = false) =>
+  world.harness.withReducerTx(world.operatorAuth, (ctx) =>
+    worldModule.operatorSetDeveloperGrant(ctx, {
+      operationId: operation(),
+      principal: who.identity.toHexString(),
+      ...{ capability, expiresMicros: FOREVER, revoked },
+    }),
+  );
+const asked = (who: TestSession) => world.harness.procedureContext(who.auth);
+const list = (who = admin) =>
+  readDeveloperAnswer<VesselDraftList>(
+    worldModule.developerDraftList(asked(who), {}),
+  );
+const read = (id: string, who = admin) =>
+  readDeveloperAnswer<VesselDraftDetail>(
+    worldModule.developerDraft(asked(who), { id }),
+  );
+const change = (
+  draftId: string,
+  what: unknown,
+  {
+    who = admin,
+    revision,
+    operationId = operation(),
+  }: {
+    who?: TestSession;
+    revision?: bigint;
+    operationId?: string;
+  } = {},
+) => {
+  world.advanceMicros(1000n);
+  // Read before the call: the test database answers one transaction at a time.
+  const expectedRevision =
+    revision ?? db().vesselDraft.id.find(draftId)?.revision ?? 0n;
+  world.harness.withReducerTx(who.auth, (ctx) =>
+    worldModule.developerDraftChange(ctx, {
+      ...{ draftId, operationId, changeJson: JSON.stringify(what) },
+      expectedRevision,
+    }),
+  );
+  return operationId;
+};
+const open = (name = "My Wren", design = "fed.s.wren-plan") => {
+  const id = randomUUID();
+  change(id, { do: "open", name, design });
+  return id;
+};
+const move = {
+  do: "edit",
+  commands: [{ do: "move", id: "chair-a", at: [5.4, 0.4] }],
+};
+const chair = (id: string) =>
+  read(id).document.fixtures!.find((f) => f.id === "chair-a")!.at;
+const steps = (id: string) =>
+  read(id).steps.map((s) => `${s.words}${s.undone ? " (undone)" : ""}`);
+
+beforeEach(() => {
+  world = createWorldTestContext();
+  world.configureStarterPrefab();
+  const join = (name: string) => {
+    const session = world.connectDevPlayer(name);
+    world.enterPlayer(session, name);
+    return session;
+  };
+  admin = join("Admin");
+  helper = join("Helper");
+  grant(admin, "developer.inspect");
+  grant(admin, "developer.design");
+}, 60_000);
+
+describe("rights", () => {
+  test("only the right to design opens, reads and changes drafts", () => {
+    const id = open();
+    const refused = () => {
+      expect(() => list(helper)).toThrow("Developer access required");
+      expect(() => read(id, helper)).toThrow("Developer access required");
+      expect(() => change(id, { do: "drop" }, { who: helper })).toThrow(
+        "Developer access required",
+      );
+    };
+    refused();
+    grant(helper, "developer.inspect");
+    grant(helper, "developer.edit");
+    refused();
+    grant(helper, "developer.design");
+    expect(list(helper).drafts).toHaveLength(1);
+    grant(helper, "developer.design", true);
+    refused();
+  });
+  test("every design in the list can be opened", () => {
+    for (const { id: design, name } of list().designs) open(name, design);
+    expect(list().drafts).toHaveLength(list().designs.length);
+  });
+  test("a draft touches nothing in the world", () => {
+    const world_ = () =>
+        ["constructionInstance", "shipWorldMotion", "inventoryItem"].map(
+          (n) => [...db()[n].iter()].length,
+        ),
+      before = world_(),
+      id = open();
+    change(id, move);
+    expect(world_()).toEqual(before);
+    expect(db().constructionDraft.count()).toBe(0n);
+  });
+});
+
+describe("a draft", () => {
+  test("goes back and forth through its steps, also for somebody who comes later", () => {
+    const id = open(),
+      start = chair(id);
+    expect(read(id)).toMatchObject({
+      ...{
+        name: "My Wren",
+        from: "fed.s.wren-plan",
+        revision: "1",
+        by: "Admin",
+      },
+      steps: [],
+    });
+    change(id, move);
+    change(id, { do: "edit", commands: [{ do: "remove", id: "table" }] });
+    expect(chair(id)).toEqual([5.4, 0.4]);
+    expect(steps(id)).toEqual(["Moved Chair", "Took out Table for two"]);
+    change(id, { do: "undo" });
+    change(id, { do: "undo" });
+    expect(chair(id)).toEqual(start);
+    expect(() => change(id, { do: "undo" })).toThrow("nothing to undo");
+    grant(helper, "developer.inspect");
+    grant(helper, "developer.design");
+    change(id, { do: "redo" }, { who: helper });
+    expect(chair(id)).toEqual([5.4, 0.4]);
+    expect(steps(id)).toEqual([
+      "Moved Chair",
+      "Took out Table for two (undone)",
+    ]);
+    // Something new ends the way forward.
+    change(id, {
+      do: "edit",
+      commands: [{ do: "turn", id: "chair-a", turn: "aft" }],
+    });
+    expect(steps(id)).toEqual(["Moved Chair", "Turned Chair"]);
+    expect(() => change(id, { do: "redo" })).toThrow("nothing to redo");
+  });
+  test("is changed once by the same call, and never on top of an old look", () => {
+    const id = open(),
+      operationId = change(id, move, { revision: 1n });
+    change(id, move, { revision: 1n, operationId });
+    expect(read(id)).toMatchObject({ revision: "2" });
+    expect(() => change(id, { do: "undo" }, { revision: 1n })).toThrow(
+      "Somebody else has changed this draft",
+    );
+    expect(() =>
+      change(id, { do: "open", name: "Again", design: "fed.s.wren-plan" }),
+    ).toThrow("exists already");
+  });
+  test("refuses what the rules of a ship refuse, and keeps the design", () => {
+    const id = open(),
+      before = read(id);
+    for (const commands of [
+      [{ do: "move", id: "chair-a", at: [500, 500] }],
+      [{ do: "move", id: "nobody", at: [1, 1] }],
+      [{ do: "explode" }],
+      [],
+    ])
+      expect(() => change(id, { do: "edit", commands })).toThrow();
+    expect(read(id)).toEqual(before);
+  });
+  test("can be exported, removed, brought back and read in again", () => {
+    const id = open();
+    change(id, move);
+    const { document } = read(id);
+    change(id, { do: "drop" });
+    expect(list().drafts).toMatchObject([{ id, dropped: true }]);
+    expect(() => change(id, { do: "undo" })).toThrow("Bring it back first");
+    change(id, { do: "bring" });
+    expect(read(id).document).toEqual(document);
+    const copy = randomUUID();
+    change(copy, { do: "open", name: "From a file", document });
+    expect(read(copy)).toMatchObject({ document, from: "" });
+    expect(() =>
+      change(randomUUID(), {
+        ...{ do: "open", name: "Broken" },
+        document: { ...document, volumes: [] },
+      }),
+    ).toThrow();
+  });
+});

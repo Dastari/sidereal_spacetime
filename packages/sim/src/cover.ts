@@ -38,6 +38,8 @@ const FACING = Math.cos((50 * Math.PI) / 180);
 const BODY_M = 0.3;
 /** Things this near behind each other are gone over as one. */
 const GAP_M = 0.3;
+/** The near rail of a running belt, where the hand goes. */
+const RAIL_M = 0.1;
 /** Room between the landing place and the middle of anybody there. */
 const PERSON_M = 0.6;
 /** Where the floor straight behind is taken, as by a chair, the way over bends a little: radians. */
@@ -234,7 +236,7 @@ function wayOver(
     .sort((a, b) => a.part[0] - b.part[0]);
   let far = near,
     heightM = 0;
-  const gone: { part: [number, number]; topM: number }[] = [];
+  const gone: { part: [number, number]; topM: number; runs?: true }[] = [];
   for (const { o, part } of way) {
     if (part[0] > far + GAP_M) break;
     // Too high, or a hole in the floor.
@@ -242,11 +244,14 @@ function wayOver(
       return undefined;
     far = Math.max(far, part[1]);
     heightM = Math.max(heightM, o.topM);
-    gone.push({ part, topM: o.topM });
+    gone.push({ part, topM: o.topM, runs: o.runs });
   }
   const high = gone.filter(({ topM }) => topM > heightM - 0.05),
     highNearM = Math.min(...high.map(({ part }) => part[0])),
-    highFarM = Math.max(...high.map(({ part }) => part[1]));
+    highFarM =
+      gone.every(({ runs }) => runs) && far - near <= VAULTABLE.deepestM
+        ? highNearM + RAIL_M
+        : Math.max(...high.map(({ part }) => part[1]));
   if (
     far - near > vaultableDepthM(heightM) / c + 1e-6 ||
     !vaultableHeight(heightM)

@@ -26,8 +26,9 @@ MAPS = 512 * 512 * 4 * 3
 # The longest side of a picture in pixels; a big part covers many squares of a bag.
 LONG_PX = 256
 TILT = 26
-# Degrees round the upright: what does the work shows. Guns point away from the mount, engines out of the hull.
-VIEW = {"weapon": 143, "other": -37}
+# Degrees round the upright: what does the work shows. Guns point away from the mount, engines out of the hull,
+# and a console shows its seat and its screens.
+VIEW = {"weapon": 143, "console": -82, "other": -37}
 # A cover item shows the shape for one common part (packages/content/src/ship-covers.ts).
 COVERS = {"engines": "ion-drive.md", "radiators": "radiator.md", "thrusters": "rcs.md", "dishes": "sensor-dish.sm"}
 GUNS = re.compile(r"^(point-defense|autocannon|laser-cannon|railgun|missile-pod|flak-cannon|plasma-turret|mining-laser)\.")
@@ -49,6 +50,13 @@ def models():
         if part in wanted:
             found[part] = {"cells": wanted[part], "model": piece["sha256"], "bytes": data[at:at + piece["bytes"]]}
         at += piece["bytes"]
+    # Parts with a new shape of their own (packages/render/src/prefab-ship/part-looks.ts).
+    looks = json.loads((ROOT / "packages/render/src/prefab-ship/part-looks.json").read_text())
+    for piece in looks["pieces"]:
+        part = re.sub(r"^(drive|module)\.", "", piece["part"])
+        if part in found:
+            model = (ROOT / f"assets/runtime/ship-components/{looks['revision']}/{piece['part']}.glb").read_bytes()
+            found[part] |= {"model": piece["sha256"], "bytes": model}
     for kind, part in COVERS.items():
         model = (ROOT / f"assets/runtime/ship-components/covers-r001/{part}.glb").read_bytes()
         found["cover." + kind] = {"cells": [3, 2], "model": hashlib.sha256(model).hexdigest(), "bytes": model}
@@ -65,7 +73,7 @@ def bake(job):
     with tempfile.NamedTemporaryFile(suffix=".glb", dir=OUT) as model:
         model.write(spec["bytes"])
         model.flush()
-        view = VIEW["weapon" if GUNS.match(part) else "other"]
+        view = VIEW["weapon" if GUNS.match(part) else "console" if part.startswith("console.") else "other"]
         # `picture` counts from the left side of a hand item.
         image = picture(part, Path(model.name), {}, spec["cells"], -108 - view, TILT, LONG_PX // max(spec["cells"]))
     file = OUT / f"{part}.webp"

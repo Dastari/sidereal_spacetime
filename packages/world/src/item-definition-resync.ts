@@ -96,7 +96,7 @@ export function resyncItemDefinitions(
   };
 
   // Select the instances.
-  let selected: { id: string; definitionId: string; characterId: string }[];
+  let selected: Selected[];
   let ids: unknown;
   try {
     ids = JSON.parse(args.itemIdsJson);
@@ -124,23 +124,77 @@ export function resyncItemDefinitions(
     });
   } else fail('itemIdsJson must be "*" or a non-empty JSON array of item IDs');
 
+  const { changes, blocked } = planPins(ctx, selected, () => target);
+  const summary = {
+    definitionId: args.definitionId,
+    target: {
+      item: itemRef(args.definitionId, target.itemRevision),
+      weapon: target.weaponRevision
+        ? weaponRef(args.definitionId, target.weaponRevision)
+        : "",
+    },
+    dryRun: args.dryRun,
+    selected: selected.length,
+    changed: changes.length,
+    unchanged: selected.length - changes.length,
+    blocked: blocked.slice(0, RESYNC_LIMITS.reported),
+    blockedCount: blocked.length,
+    items: changes.slice(0, RESYNC_LIMITS.reported).map(({ item, from }) => ({
+      itemId: item.id,
+      from: {
+        item: from.itemRevision.toString(),
+        weapon: from.weaponRevision.toString(),
+      },
+    })),
+  };
+  if (!args.dryRun) {
+    if (blocked.length)
+      fail(
+        `${blocked.length} instance(s) would become invalid (first: ${blocked[0].itemId}: ${blocked[0].reason}); run a dry run and resync the others by ID`,
+      );
+    writePins(ctx, changes, "resync:" + args.operationId);
+  }
+  ctx.db.shipOperatorOperation.insert({
+    operationId: args.operationId,
+    principal: ctx.sender,
+    kind,
+    request,
+    summaryJson: archiveJson(summary),
+    createdMicros: ctx.timestamp.microsSinceUnixEpoch,
+  });
+}
+
+interface Selected {
+  id: string;
+  definitionId: string;
+  characterId: string;
+}
+/** Which of these change their revision, and which cannot because they would no longer fit. */
+export function planPins(
+  ctx: Context,
+  selected: readonly Selected[],
+  target: (from: ItemPin, itemId: string) => ItemPin,
+) {
   const before = itemDefinitions(ctx),
     after = itemDefinitions(ctx);
   // A current weapon pin of 0 means the instance has no weapon rules: resync keeps it that way
   // unless the operator names a weapon revision, and never strips rules a weapon instance has.
   const changes = selected
-    .map((item) => ({ item, from: before.pin(item) }))
+    .map((item) => {
+      const from = before.pin(item);
+      return { item, from, to: target(from, item.id) };
+    })
     .filter(
-      ({ from }) =>
-        from.itemRevision !== target.itemRevision ||
-        from.weaponRevision !== target.weaponRevision,
+      ({ from, to }) =>
+        from.itemRevision !== to.itemRevision ||
+        from.weaponRevision !== to.weaponRevision,
     );
   if (changes.length > RESYNC_LIMITS.items)
     fail(`At most ${RESYNC_LIMITS.items} instances per resync`);
-  for (const { item, from } of changes) {
-    if (from.weaponRevision > 0n && target.weaponRevision === 0n)
+  for (const { item, from, to } of changes) {
+    if (from.weaponRevision > 0n && to.weaponRevision === 0n)
       fail(`Item ${item.id} is a weapon; name a weapon revision`);
-    after.override(item.id, item.definitionId, target);
+    after.override(item.id, item.definitionId, to);
   }
 
   // Validate every affected inventory under the new pins: placement, slots, nesting, payload
@@ -208,63 +262,33 @@ export function resyncItemDefinitions(
         });
     }
   }
-  const summary = {
-    definitionId: args.definitionId,
-    target: {
-      item: itemRef(args.definitionId, target.itemRevision),
-      weapon: target.weaponRevision
-        ? weaponRef(args.definitionId, target.weaponRevision)
-        : "",
-    },
-    dryRun: args.dryRun,
-    selected: selected.length,
-    changed: changes.length,
-    unchanged: selected.length - changes.length,
-    blocked: blocked.slice(0, RESYNC_LIMITS.reported),
-    blockedCount: blocked.length,
-    items: changes.slice(0, RESYNC_LIMITS.reported).map(({ item, from }) => ({
+  return { changes, blocked };
+}
+export function writePins(
+  ctx: Context,
+  changes: ReturnType<typeof planPins>["changes"],
+  source: string,
+) {
+  for (const { item, to } of changes) {
+    const row = {
       itemId: item.id,
-      from: {
-        item: from.itemRevision.toString(),
-        weapon: from.weaponRevision.toString(),
-      },
-    })),
-  };
-  if (!args.dryRun) {
-    if (blocked.length)
-      fail(
-        `${blocked.length} instance(s) would become invalid (first: ${blocked[0].itemId}: ${blocked[0].reason}); run a dry run and resync the others by ID`,
-      );
-    const now = ctx.timestamp.microsSinceUnixEpoch;
-    for (const { item } of changes) {
-      const row = {
-        itemId: item.id,
-        definitionId: item.definitionId,
-        itemRevision: target.itemRevision,
-        weaponRevision: target.weaponRevision,
-        source: "resync:" + args.operationId,
-        pinnedMicros: now,
-      };
-      if (ctx.db.inventoryItemPin.itemId.find(item.id))
-        ctx.db.inventoryItemPin.itemId.update(row);
-      else ctx.db.inventoryItemPin.insert(row);
-      // A smaller capacity clamps stored energy; nothing else about the instance changes.
-      const energy = ctx.db.weaponEnergy.itemId.find(item.id),
-        weapon = after.weapon(item);
-      if (energy && weapon && energy.energy > weapon.capacity)
-        ctx.db.weaponEnergy.itemId.update({
-          ...energy,
-          energy: weapon.capacity,
-          revision: energy.revision + 1n,
-        });
-    }
+      definitionId: item.definitionId,
+      itemRevision: to.itemRevision,
+      weaponRevision: to.weaponRevision,
+      source,
+      pinnedMicros: ctx.timestamp.microsSinceUnixEpoch,
+    };
+    if (ctx.db.inventoryItemPin.itemId.find(item.id))
+      ctx.db.inventoryItemPin.itemId.update(row);
+    else ctx.db.inventoryItemPin.insert(row);
+    // A smaller capacity clamps stored energy; nothing else about the instance changes.
+    const energy = ctx.db.weaponEnergy.itemId.find(item.id),
+      weapon = itemDefinitions(ctx).weapon(item);
+    if (energy && weapon && energy.energy > weapon.capacity)
+      ctx.db.weaponEnergy.itemId.update({
+        ...energy,
+        energy: weapon.capacity,
+        revision: energy.revision + 1n,
+      });
   }
-  ctx.db.shipOperatorOperation.insert({
-    operationId: args.operationId,
-    principal: ctx.sender,
-    kind,
-    request,
-    summaryJson: archiveJson(summary),
-    createdMicros: ctx.timestamp.microsSinceUnixEpoch,
-  });
 }

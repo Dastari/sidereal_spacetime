@@ -7,11 +7,11 @@ import {
   STARTER_CATALOG,
   STARTER_PILOT_POSE,
   STARTER_PREFAB,
+  STARTER_SUIT_LOCKER,
   walkStarterTo,
 } from "./native-starter-smoke";
 import { prefabCargoSockets } from "../packages/sim/src/prefab-cargo-sockets";
 import { CREW_WARDROBE_KITS } from "../packages/content/src/crew-wardrobe";
-import { WREN_SUIT_LOCKER_SOCKET } from "../packages/world/src/prefab-ship-pins";
 import { INVENTORY_PHYSICAL_DEFINITIONS } from "../packages/content/src/inventory-physical-definitions";
 import { backpackSmoke } from "./backpack-smoke";
 import assert from "node:assert/strict";
@@ -252,8 +252,8 @@ export async function inventorySmoke(
     await walkStarterTo(a, socket.approachesM[0]!);
     await wait(() => !!socketRoot(socket.key), socket.key + " reachable");
     roots.push(socketRoot(socket.key)!);
-    // Wren r8 starters are issued with the EVA suit in the suit locker (next to the smoke item).
-    if (socket.key === WREN_SUIT_LOCKER_SOCKET) {
+    // Starters are issued with the EVA suit in the suit locker (next to the smoke item).
+    if (socket.key === STARTER_SUIT_LOCKER) {
       const suit = () =>
         cargoItems()
           .filter(

@@ -57,6 +57,8 @@ export interface PrefabShipViewHandle {
   darkRooms?(): number;
   /** The covers fitted over its outside parts (`visible_ship_covers`). Says if the picture changed. */
   setCovers?(kinds: string): boolean;
+  /** The name its player gave it, on the hull; empty for the design's. Says if it changed. */
+  setName?(name: string): boolean;
   /** Animate door leaves (airlock outer door from the EVA cycle, interior doors on approach). */
   updateDoors(input: import("./prefab-ship/doors").DoorUpdate): void;
   /** Wall button lights and press flashes by button device id (ship logic). */
@@ -481,6 +483,7 @@ export async function loadPrefabShipPresentation(
       onError: (error) => console.warn("ship covers unavailable", error),
     });
     cleanups.push(() => covers.dispose());
+    let painted = "";
     const handle: PrefabShipViewHandle = {
       updateSystems(state, now, reduced) {
         const changed = systems(state, now, reduced, interior);
@@ -489,6 +492,11 @@ export async function loadPrefabShipPresentation(
         return changed;
       },
       setCovers: (kinds) => covers.set(kinds),
+      setName(name) {
+        if (name === painted) return false;
+        view.setName((painted = name));
+        return true;
+      },
       darkRooms: () => controls.darkRooms ?? 0,
       setFlightScale: detail?.update,
       setDormant(dormant) {

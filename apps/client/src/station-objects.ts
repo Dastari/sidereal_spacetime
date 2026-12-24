@@ -1,9 +1,11 @@
+import { nameText } from "@sidereal/canvas-ui/kit";
 /**
  * The details window for things on a station (#727). Everybody reads the same
  * public facts: the plan and the words of `station-things.ts`, and rows the
  * server sends to everybody who stands there. What is inside a thing, who used
  * it and how a place is guarded is not known here.
  */
+import { cameraEyes } from "@sidereal/sim/station-cameras";
 import type { ObjectDetailsState } from "@sidereal/canvas-ui";
 import { machineName } from "@sidereal/canvas-ui/machines";
 import {
@@ -76,6 +78,7 @@ export interface StationObjectsInput {
   lifts: Iterable<StationLiftRow>;
   sections: Iterable<Omit<StationSectionState, "level"> & { level: string }>;
   lines: Iterable<FactoryLineRow>;
+  brokenCameras?: ReadonlySet<string>;
 }
 type Stat = ObjectDetailsState["stats"][number];
 
@@ -162,8 +165,8 @@ export function stationObjectDetails(
       category: text.sort,
       about: text.about,
       stats: [
-        ...(room?.name ? [{ label: "Where", value: room.name }] : []),
-        ...(owner ? [{ label: "Belongs to", value: owner }] : []),
+        ...(room?.name ? [{ label: "Where", value: nameText(room.name) }] : []),
+        ...(owner ? [{ label: "Belongs to", value: nameText(owner) }] : []),
         ...(rest.stats ?? []),
       ],
       ...(at && {
@@ -198,7 +201,7 @@ export function stationObjectDetails(
       return details(text, wingToStation(wingOf(room.wing), [x, y]), {
         room: roomId,
         stats: [
-          ...(shop ? [{ label: "Shop", value: shop.name }] : []),
+          ...(shop ? [{ label: "Shop", value: nameText(shop.name) }] : []),
           ...on(text, roomId),
         ],
       });
@@ -299,6 +302,18 @@ export function stationObjectDetails(
         },
       );
     }
+    case "camera": {
+      const eye = cameraEyes(station).get(id);
+      if (!eye) return undefined;
+      return details(stationThingText("camera", "security"), [eye.x, eye.y], {
+        room: eye.room,
+        status: input.brokenCameras?.has(id)
+          ? "Out of order"
+          : power().room(eye.room).level === "emergency"
+            ? "No power"
+            : undefined,
+      });
+    }
     case "drone": {
       const drone = [...input.drones].find((d) => d.id === id);
       if (!drone) return undefined;
@@ -327,7 +342,7 @@ export function stationObjectDetails(
           owner: guards ? (factionName(drone.paint) ?? "Unknown") : undefined,
           stats: [
             ...(guards && type
-              ? [{ label: "Type", value: DRONES[type].name }]
+              ? [{ label: "Type", value: nameText(DRONES[type].name) }]
               : []),
             { label: "Level", value: String(drone.level) },
             {
@@ -391,7 +406,7 @@ export function stationObjectDetails(
           room: layout.rooms[0],
           stats: [
             { label: "Works as", value: npc.role },
-            { label: "Works at", value: shop.name },
+            { label: "Works at", value: nameText(shop.name) },
             {
               label: "Manner",
               value: npc.manner[0]!.toUpperCase() + npc.manner.slice(1),

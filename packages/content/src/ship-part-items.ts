@@ -1,6 +1,7 @@
 import type { InventoryDefinition } from "./inventory";
 import type { ShipComponentDefinition } from "./ship-components";
 import { buildShipComponentCatalog } from "./ship-components-source";
+import { drawnSizeM } from "./ship-part-sizes";
 
 /**
  * Ship components as goods (#490): one crated part, too heavy to carry, that
@@ -15,12 +16,23 @@ const FAMILIES = {
   ammunition: "Ship magazine",
   defense: "Ship defence",
 } as const;
-type PartFamily = keyof typeof FAMILIES;
-const isSold = (
-  c: ShipComponentDefinition,
-): c is ShipComponentDefinition & { family: PartFamily } =>
+/** Single parts of other families: what a player needs to change the inside of a
+ * small ship (#1001). */
+const FITTINGS: Readonly<Record<string, string>> = {
+  "life-support.sm": "Ship life support",
+  "computer-core.sm": "Ship computer",
+  "sensor-dish.sm": "Ship sensor",
+  "crew-bunk.sm": "Ship cabin",
+  "console.navigation.sm": "Ship bridge",
+  "airlock.exterior.md": "Ship door",
+};
+const roleOf = (c: ShipComponentDefinition): string | undefined =>
+  FITTINGS[c.id] ?? (FAMILIES as Partial<Record<string, string>>)[c.family];
+const isSold = (c: ShipComponentDefinition) =>
   c.status === "proposed" &&
-  c.family in FAMILIES &&
+  !!roleOf(c) &&
+  // Side guns are built with a ship. No shop has them yet.
+  !(c.family === "weapon" && c.mount.frame === "face") &&
   // Anything larger does not go into a cargo container.
   (c.sizeClass === "SM" || c.sizeClass === "MD");
 
@@ -37,6 +49,7 @@ export const shipPartItemId = (componentId: string) => `part.${componentId}`;
 const parts = buildShipComponentCatalog().components.filter(isSold);
 const byItem = new Map(parts.map((c) => [shipPartItemId(c.id), c]));
 export const shipPart = (definitionId: string) => byItem.get(definitionId);
+export const isShipFitting = (componentId: string) => componentId in FITTINGS;
 
 export const SHIP_PART_DEFINITIONS: readonly InventoryDefinition[] = parts.map(
   (c) => ({
@@ -45,6 +58,23 @@ export const SHIP_PART_DEFINITIONS: readonly InventoryDefinition[] = parts.map(
     massKg: c.massKg,
     ...crated(c.massKg),
     assetId: "supply-crate",
-    role: FAMILIES[c.family],
+    role: roleOf(c)!,
   }),
 );
+
+/** The size of a part in words (#917): the tiles it covers and its own size. Its
+ * mount says something else: a drive hangs on one tile of the hull and is three
+ * long. */
+export function shipPartSize(definitionId: string) {
+  const part = shipPart(definitionId),
+    size = part && drawnSizeM(part.id);
+  if (!size) return undefined;
+  const [along, up, across] = size,
+    cover = (n: number) => Math.ceil(n - 0.05),
+    [x, y] = [cover(along), cover(across)];
+  return {
+    tiles: `${x} × ${y} ${x * y === 1 ? "tile" : "tiles"}`,
+    metres: `${along.toFixed(1)} × ${across.toFixed(1)} m`,
+    high: `${up.toFixed(1)} m`,
+  };
+}

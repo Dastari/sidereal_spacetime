@@ -11,6 +11,8 @@ import {
 } from "@sidereal/sim/station-structure";
 import { canReachOnDeck } from "@sidereal/sim/construction-collision";
 import { stationBeamModel, stationDeckFrame } from "@sidereal/sim/station-walk";
+import { withStanding } from "@sidereal/sim/prefab-beam";
+import { factoryCover } from "./factory-floor-space";
 import { stationPassages } from "./station-passages";
 import { stationPersonRooms, stationRoomsInView } from "./station-ways";
 import { stationStructureFor } from "./station-plans";
@@ -206,7 +208,7 @@ export function stationCargo(
     },
   };
 }
-/** Walls, shut doors and tall cover for a shot fired on a station deck. */
+/** Walls, shut doors, tall cover and production lines for a shot fired on a station deck. */
 export function stationShotModel(
   ctx: StationReadContext,
   actor: Pick<Actor, "id" | "shipId">,
@@ -214,11 +216,17 @@ export function stationShotModel(
   const visit = ctx.db.stationVisit?.characterId?.find(actor.id);
   const station = visit && stationStructureOf(ctx, visit.stationId);
   if (!visit || !station || visit.stationId !== actor.shipId) return undefined;
-  return stationBeamModel(
+  const model = stationBeamModel(
     station,
     visit.deck,
     stationPassages(ctx, visit.stationId),
   );
+  const lines = factoryCover(
+    ctx,
+    visit.stationId,
+    stationDeckId(visit.stationId, visit.deck),
+  );
+  return model && withStanding(model, () => lines);
 }
 /** The deck collision around a place, with the doors as they are now. */
 export const stationFrame = (

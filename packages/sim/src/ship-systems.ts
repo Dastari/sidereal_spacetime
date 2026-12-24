@@ -16,6 +16,7 @@
  * responsible for permission, revision and live-state checks. Deterministic
  * and bounded; inputs are never mutated.
  */
+import { gunPowerLack, withMount } from "./mount-draw";
 import {
   SHIP_CHANNEL_TO_SERVICE_RATE,
   SHIP_SIZE_CELLS,
@@ -598,9 +599,14 @@ export function compileShipSystems(input: ShipSystemsInput): ShipSystemsReport {
     const base = defs.get(p.componentId);
     const performance = input.performance?.[p.id];
     const d =
-      base && performance !== undefined
-        ? degradeShipComponent(base, performance)
-        : base;
+      base &&
+      withMount(
+        performance !== undefined
+          ? degradeShipComponent(base, performance)
+          : base,
+        p.mountDraw,
+        performance,
+      );
     if (!d) {
       issue(
         "error",
@@ -850,6 +856,20 @@ export function compileShipSystems(input: ShipSystemsInput): ShipSystemsReport {
       [],
       "Components need power but nothing generates it",
     );
+  // The large guns say it themselves, before the ship says it in general.
+  for (const { p, d } of resolved) {
+    const lack =
+      p.mountDraw &&
+      hasPort(d, "power", "in") &&
+      input.performance?.[p.id] !== 0 &&
+      gunPowerLack(
+        d.power.activeKw,
+        generationKw,
+        powerModes.combat.supply[p.id] ?? 1,
+      );
+    if (lack)
+      issue("warning", "gun-without-power", [p.id], `${d.name}: ${lack}`);
+  }
   if (powerModes.cruise.brownout)
     issue(
       "error",

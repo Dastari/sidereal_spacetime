@@ -2,7 +2,13 @@ import { moneyText } from "@sidereal/content/currencies";
 import { drawInventoryIcon } from "../inventory";
 import { drawSurface } from "../kit/display/card";
 import { drawIcon } from "../kit/display/icon";
-import { alpha, clampLines, drawText, textWidth } from "../kit/display/text";
+import {
+  alpha,
+  clampLines,
+  drawText,
+  nameText,
+  textWidth,
+} from "../kit/display/text";
 import type { Rect } from "../layout";
 import { drawMoney } from "../money";
 import { type CanvasUI, palette } from "../toolkit";
@@ -32,7 +38,10 @@ export function drawReward(
     return at;
   };
   for (const { definition, count } of reward.items) {
-    const w = TILE + 12 + Math.min(150, textWidth(ui, definition.name, 14) + 8),
+    const w =
+        TILE +
+        12 +
+        Math.min(170, textWidth(ui, nameText(definition.name), 14) + 8),
       at = next(w, TILE);
     if (!paint) continue;
     drawSurface(ui, { ...at, w, h: TILE }, { kind: "inset", cut: 6 });
@@ -48,6 +57,7 @@ export function drawReward(
       at.x + TILE + 4,
       at.y + (count > 1 ? 7 : 16),
       {
+        name: true,
         size: 14,
         width: w - TILE - 10,
       },
@@ -107,6 +117,7 @@ export function drawQuestOffer(
   const level = `Level ${q.level}${q.repeat ? ` · ${q.repeat}` : ""}`,
     side = textWidth(ui, level, 14);
   drawText(ui, q.name, r.x + 4, y, {
+    name: true,
     size: TITLE,
     width: r.w - side - 22,
     least: 16,

@@ -23,8 +23,6 @@ import {
 } from "./builders";
 
 const locker = "shipyard.equipment.wall-locker";
-const kitchen = "pale-studless.kitchen.standard";
-const table = "pale-studless.table.standard";
 const bench = "pale-studless.console.standard";
 
 export const PETREL_PLAN: ShipPrefabDocumentV1 = prefab({
@@ -76,7 +74,7 @@ export const PETREL_PLAN: ShipPrefabDocumentV1 = prefab({
     door("d-lock", [10, -1], [12, -1], "door.airlock"),
     door("d-lock-obs", [12, -3], [12, -2], "door.airlock"),
     door("d-cells", [6, 1], [7, 1]),
-    door("d-cells-wash", [8, 3], [8, 4]),
+    door("d-cells-wash", [8, 4], [8, 5]),
     door("d-wash", [8, 1], [9, 1]),
     door("d-wash-galley", [10, 3], [10, 4]),
     door("d-galley", [10, 1], [11, 1]),
@@ -97,26 +95,35 @@ export const PETREL_PLAN: ShipPrefabDocumentV1 = prefab({
     top("rad-c", "radiator.md", [5, 1]),
     module("reactor", "reactor.md", [0, -1], "port"),
     module("fuel", "fuel-tank.md", [0, -4], "port"),
-    module("coolant", "coolant-pump.md", [2, -4], "port"),
+    module("coolant", "coolant-pump.md", [2, 3], "starboard"),
     module("life", "life-support.md", [0, 3], "starboard"),
-    module("battery", "battery.md", [2, 2], "starboard"),
+    module("battery", "battery.md", [2, -4], "port"),
     module("bunk-a", "crew-bunk.sm", [6, 5], "starboard"),
-    module("bunk-b", "crew-bunk.sm", [6, 4], "starboard"),
+    module("bunk-b", "crew-bunk.sm", [6, 3], "starboard"),
     module("helm", "console.navigation.sm", [15.5, -0.5]),
     module("sensors", "console.sensor.sm", [14.5, -3.5]),
     module("core", "computer-core.md", [12, -6], "port"),
   ],
   armed: [armed("dish", "fixed", "MD", [6, -5], "fore", "sensor-dish.md")],
   fixtures: [
-    fixture("bench-1", bench, [6.65, -5.8], "port"),
+    fixture("bench-1", bench, [6.65, -5.8], "starboard"),
     fixture("rack-1", locker, [4.25, -1.7], "starboard"),
     fixture("rack-2", locker, [5, -1.7], "starboard"),
-    fixture("suits-1", locker, [9.2, -5.05], "fore"),
     fixture("locker-1", locker, [4.2, 1.2], "port"),
     fixture("locker-2", locker, [4.95, 1.2], "port"),
-    fixture("kitchen-1", kitchen, [10.25, 5.05], "starboard"),
-    fixture("kitchen-2", kitchen, [11, 5.05], "starboard"),
-    fixture("round-table-1", table, [14.05, 2.8], "port"),
+    fixture("finds", "cabin.finds", [8.3, -5.75], "aft"),
+    fixture("suits", "cabin.locker.suit", [9.2, -5.2], "fore"),
+    fixture("shower", "cabin.shower", [8.95, 4.95], "starboard"),
+    fixture("toilet", "cabin.toilet", [8.25, 5.1], "starboard"),
+    fixture("basin", "cabin.basin", [9.3, 1.5], "aft"),
+    fixture("galley", "cabin.galley", [10.2, 5.15], "starboard"),
+    fixture("cold-store", "cabin.cold-store", [11.2, 5.15], "starboard"),
+    fixture("table", "cabin.table", [14, 3], "fore"),
+    fixture("chair-a", "cabin.chair", [13.4, 3.25], "fore"),
+    fixture("chair-b", "cabin.chair", [15.1, 3.25], "aft"),
+    fixture("bench", "cabin.bench.1", [12.2, 4.5], "fore"),
+    fixture("telescope", "cabin.telescope", [16.1, 3.6], "fore"),
+    fixture("chair", "shipyard.equipment.pilot-seat", [14.5, -0.5], "fore"),
   ],
   wakeBeside: "bunk-b",
   logic: lockLogic({
@@ -125,6 +132,8 @@ export const PETREL_PLAN: ShipPrefabDocumentV1 = prefab({
       outer: "lock-outer",
       normal: "starboard",
       hullButton: [9.5, -6],
+      // On the front wall: the suit locker stands beside the hull wall.
+      lockButton: [12, -4.5, "aft"],
       hallButton: [9.5, -1],
       hallNormal: "port",
     },

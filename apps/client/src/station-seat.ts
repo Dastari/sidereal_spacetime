@@ -2,6 +2,7 @@
  * Sitting on the furniture of a station (#490): the seat one can take from here
  * and how a sitter is drawn. The server checks every request again.
  */
+import { actionText } from "@sidereal/canvas-ui/kit";
 import {
   stationSeatPresentation,
   type SeatPresentation,
@@ -19,7 +20,14 @@ import type { StationSpot } from "./station-arena";
 
 /** The words for a place on a piece of furniture, without its size class. */
 export const seatLabel = (pose: "sit" | "lie", name: string) =>
-  `${pose === "sit" ? "Sit" : "Lie down"} ${pose === "lie" && /bunk|pod/i.test(name) ? "in" : "on"} ${name.replace(/ (XS|SM|MD|LG|XL)$/, "").toLowerCase()}`;
+  actionText(
+    pose === "sit"
+      ? "Sit on"
+      : /bunk|pod/i.test(name)
+        ? "Lie down in"
+        : "Lie down on",
+    name.replace(/ (XS|SM|MD|LG|XL)$/, ""),
+  );
 
 /**
  * The seat the character is in, where they are now. On a station there is no visit

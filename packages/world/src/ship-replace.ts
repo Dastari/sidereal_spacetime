@@ -1,4 +1,8 @@
-/** Explicit operator replacement of ONE owned prefab, with loss limited to its ship-held storage. */
+/**
+ * Explicit operator replacement of ONE owned prefab, with loss limited to its ship-held storage.
+ * The ship is either the one its owner uses, or a parked one such as the ships of
+ * `operator_install_faction_fleet` (#926). Then its owner may be anywhere else, and stays there.
+ */
 import {
   SenderError,
   type InferSchema,
@@ -37,7 +41,14 @@ import {
 import { WIPED_SHIP_TABLES } from "./ship-wipe";
 import { GAME_OWNED_TEMPLATE_NAMESPACE } from "./game-ship-access-authority";
 import { TRUSTED_PREFAB_BLUEPRINT_PREFIX } from "@sidereal/sim/game-ship-access";
-import { prefabById } from "@sidereal/content/prefabs";
+import {
+  FED_SENTINEL,
+  PREFAB_SHIPS,
+  prefabById,
+  SHIP_PLANS,
+  WATCH_SHIPS,
+} from "@sidereal/content/prefabs";
+import { shipName } from "@sidereal/content/display-names";
 import { prefabCargoSockets } from "@sidereal/sim/prefab-cargo-sockets";
 import { issueEmptySocketStorage } from "./ship-cargo-operator";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -46,6 +57,12 @@ import {
   registerComponentCatalogSnapshot,
 } from "@sidereal/sim/component-catalogs";
 import { shipMotionOf } from "./ship-motion";
+import {
+  fleetFootprintsSeparated,
+  nearbyShipFootprints,
+  shipHalfSize,
+} from "./faction-fleet";
+import { berthClaimOf } from "./station-berths";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Db = Context["db"];
@@ -76,6 +93,24 @@ function rows(db: Db, table: keyof Db): Row[] {
   }
   return out;
 }
+const DESIGN_NAMES: ReadonlySet<string> = new Set(
+  [FED_SENTINEL, ...PREFAB_SHIPS, ...SHIP_PLANS, ...WATCH_SHIPS].flatMap(
+    (design) => [design.name, shipName(design)],
+  ),
+);
+/** The name of a ship that becomes another design: a name its owner gave stays, the name of the
+ * old design gives way to that of the new one. */
+export function replacedShipName(
+  db: Pick<Db, "editReceipt">,
+  ship: { id: string; name: string },
+  prefabId: string,
+) {
+  const design = prefabById(prefabId);
+  if (!design || !DESIGN_NAMES.has(ship.name)) return ship.name;
+  for (const receipt of db.editReceipt.iter())
+    if (receipt.shipId === ship.id) return ship.name;
+  return shipName(design);
+}
 const rowFingerprint = (values: readonly unknown[]) =>
   JSON.stringify(values.map(archiveJson).sort());
 
@@ -98,10 +133,54 @@ const REF_FIELDS = [
   "bodyId",
 ] as const;
 
+/** Every container of the ship with the goods in it, for people to read. */
+function storedGoods(inventory: ReadonlyMap<keyof Db, Row[]>) {
+  return inventory
+    .get("inventoryContainer")!
+    .map((container) => {
+      const goods = new Map<string, number>();
+      for (const item of inventory.get("inventoryItem")!)
+        if (item.containerId === container.id) {
+          const kind = String(item.definitionId);
+          goods.set(kind, (goods.get(kind) ?? 0) + Number(item.quantity ?? 1));
+        }
+      return {
+        containerId: String(container.id),
+        name: String(container.name ?? ""),
+        goods: Object.fromEntries(
+          [...goods].sort(([a], [b]) => (a < b ? -1 : 1)),
+        ),
+      };
+    })
+    .sort((a, b) => (a.containerId < b.containerId ? -1 : 1));
+}
+
+/** The newest dry run of the same request told the operator what is lost. It must still be true. */
+function requireCurrentDryRun(
+  ctx: Context,
+  request: string,
+  { parked, stored }: { parked: boolean; stored: unknown },
+) {
+  const [told] = [...ctx.db.shipOperatorOperation.iter()]
+    .filter((o) => o.kind === "replace-prefab-dry-run" && o.request === request)
+    .sort((a, b) => (a.createdMicros > b.createdMicros ? -1 : 1));
+  if (!told) {
+    if (parked) fail("run the dry run first; it lists what is stored aboard");
+    return;
+  }
+  const { stored: before } = JSON.parse(told.summaryJson) as {
+    stored?: unknown;
+  };
+  if (JSON.stringify(before) !== archiveJson(stored))
+    fail("the goods aboard changed since the dry run; run it again");
+}
+
 /** Read-only planning. A dry-run writes only the private operation ledger. */
 export function planPrefabReplacement(
   ctx: Context,
   args: ReplacePrefabShipArgs,
+  /** Developer mode: the player asks for it themself, and stands aside (#876). */
+  mayBeHere = false,
 ) {
   const S = args.shipId,
     actor = ctx.db.character.id.find(args.characterId),
@@ -111,8 +190,8 @@ export function planPrefabReplacement(
     access = ctx.db.gameShipAccess.shipId.find(S);
   if (!actor || !ship || !instance || !motion || !access)
     fail("complete character, ship, instance, motion and access required");
+  const parked = actor.shipId !== S;
   if (
-    actor.shipId !== S ||
     access.characterId !== actor.id ||
     actor.owner.toHexString() !== ship.owner.toHexString() ||
     access.owner.toHexString() !== actor.owner.toHexString()
@@ -169,7 +248,7 @@ export function planPrefabReplacement(
     fail("ship already has this target blueprint");
   if (!args.discardShipStorage)
     fail("explicit discardShipStorage authorization required");
-  if (actor.connected)
+  if (actor.connected && !parked && !mayBeHere)
     fail("target character must disconnect before replacement");
   if ([...(ctx.db.factoryLine?.by_instance.filter(S) ?? [])].length)
     fail(LINE_ABOARD);
@@ -182,14 +261,23 @@ export function planPrefabReplacement(
   if (
     [...ctx.db.character.by_ship.filter(S)].some((a) => a.id !== actor.id) ||
     [...ctx.db.constructionLocation.by_instance.filter(S)].some(
-      (a) => a.characterId !== actor.id,
+      (a) => parked || a.characterId !== actor.id,
     )
   )
     fail("other characters are aboard or visiting");
+  if (
+    rows(ctx.db, "evaBody").some((r) => r.anchorShipId === S) ||
+    rows(ctx.db, "evaTetherLink").some((r) => r.targetId === S)
+  )
+    fail("somebody stands on the hull or is tied to it");
+  if (berthClaimOf(ctx.db, S))
+    fail("the ship is at a station berth; it must leave first");
   const station = ctx.db.station.shipId.find(S);
   if (
     station?.occupantId ||
-    ctx.db.constructionPilotSeat.characterId.find(actor.id)
+    rows(ctx.db, "constructionPilotSeat").some(
+      (r) => r.instanceId === S || (!parked && r.characterId === actor.id),
+    )
   )
     fail("pilot seat occupied");
   const objects = new Set(
@@ -216,7 +304,9 @@ export function planPrefabReplacement(
     if (
       rows(ctx.db, table).some(
         (r) =>
-          r.shipId === S || r.instanceId === S || r.characterId === actor.id,
+          r.shipId === S ||
+          r.instanceId === S ||
+          (!parked && r.characterId === actor.id),
       )
     )
       fail(`${table} has active source-ship state`);
@@ -297,13 +387,14 @@ export function planPrefabReplacement(
         (r) =>
           relatedIds.has(r.id) ||
           REF_FIELDS.some((k) => relatedIds.has(r[k])) ||
-          ([
-            "constructionLocation",
-            "worldAdmission",
-            "input",
-            "couchSeat",
-            "constructionPilotSeat",
-          ].includes(table) &&
+          (!parked &&
+            [
+              "constructionLocation",
+              "worldAdmission",
+              "input",
+              "couchSeat",
+              "constructionPilotSeat",
+            ].includes(table) &&
             r.characterId === actor.id),
       ),
     );
@@ -318,7 +409,19 @@ export function planPrefabReplacement(
       )
     )
       fail(`${String(table)} references another character`);
+  // The new ship may be larger. It must not reach into a ship that the old one cleared.
+  const nearby = nearbyShipFootprints(ctx, motion),
+    old = nearby.get(S),
+    larger = { ...motion, ...shipHalfSize(prefab, catalog) };
+  nearby.delete(S);
+  for (const other of nearby.values())
+    if (
+      (!old || fleetFootprintsSeparated(old, other)) &&
+      !fleetFootprintsSeparated(larger, other)
+    )
+      fail("another ship is too near for the new one");
   return {
+    parked,
     actor,
     ship,
     instance,
@@ -340,6 +443,9 @@ export function planPrefabReplacement(
       targetCatalogRevision: target.catalogRevision,
       targetBlueprintSha256: target.blueprintSha256,
       targetInstanceRevision: instance.revision + 1n,
+      parked,
+      /** What is lost: shown by the dry run, and checked again before the replacement. */
+      stored: storedGoods(inventoryRows),
       discardedContainers: containers.size,
       discardedItems: items.size,
       deletedRows: Object.fromEntries(
@@ -373,12 +479,24 @@ export function replacePrefabShip(ctx: Context, args: ReplacePrefabShipArgs) {
     record();
     return;
   }
+  requireCurrentDryRun(ctx, request, p.summary);
+  applyPrefabReplacement(ctx, args.operationId, p);
+  record();
+}
+/** Does what was planned, in the same transaction. The caller keeps the receipt. */
+export function applyPrefabReplacement(
+  ctx: Context,
+  operationId: string,
+  p: ReturnType<typeof planPrefabReplacement>,
+) {
   // Persist a composed catalog only on apply, never on a planning or dry-run path.
   if (currentComponentCatalog(ctx).revision !== p.target.catalogRevision)
     fail("current catalog changed");
   // Protect every nonselected row byte-for-byte within this transaction (no intervening world tick).
   const protectedRows = new Map<keyof Db, string>();
   for (const [table, selected] of [...p.shipRows, ...p.inventoryRows]) {
+    // Remembered answers, not facts: placing a ship drops them for every observer (ship-place.ts).
+    if (table === "spaceContacts" || table === "scannerSight") continue;
     const excluded = new Set(selected.map(archiveJson));
     protectedRows.set(
       table,
@@ -407,16 +525,17 @@ export function replacePrefabShip(ctx: Context, args: ReplacePrefabShipArgs) {
     seq = { next: 0 };
   for (const [table, selected] of [...p.inventoryRows, ...p.shipRows])
     for (const row of selected) {
-      archiveRow(ctx.db, args.operationId, seq, String(table), "deleted", row);
+      archiveRow(ctx.db, operationId, seq, String(table), "deleted", row);
       (ctx.db[table] as unknown as { delete(row: Row): boolean }).delete(row);
     }
-  archiveRow(ctx.db, args.operationId, seq, "character", "updated", p.actor);
+  if (!p.parked)
+    archiveRow(ctx.db, operationId, seq, "character", "updated", p.actor);
   const result = installPrefabShip(
     ctx,
     p.actor,
     {
       prefabId: p.target.prefabId,
-      name: p.ship.name,
+      name: replacedShipName(ctx.db, p.ship, p.target.prefabId),
       pose: {
         kind: "at",
         systemId: p.motion.systemId,
@@ -429,6 +548,7 @@ export function replacePrefabShip(ctx: Context, args: ReplacePrefabShipArgs) {
       template: p.template,
       reuseIds: [p.ship.id, p.deck.id],
       instanceRevision: p.instance.revision + 1n,
+      boardActor: !p.parked,
     },
   );
   const next = ctx.db.constructionInstance.id.find(result.shipId),
@@ -447,6 +567,7 @@ export function replacePrefabShip(ctx: Context, args: ReplacePrefabShipArgs) {
     !actor ||
     actor.owner.toHexString() !== p.actor.owner.toHexString() ||
     actor.name !== p.actor.name ||
+    (p.parked && archiveJson(actor) !== archiveJson(p.actor)) ||
     !ship ||
     ship.owner.toHexString() !== p.ship.owner.toHexString() ||
     !motion ||
@@ -477,13 +598,15 @@ export function replacePrefabShip(ctx: Context, args: ReplacePrefabShipArgs) {
         !related.has(r.id) &&
         !REF_FIELDS.some((k) => related.has(r[k])) &&
         !(
+          !p.parked &&
           [
             "constructionLocation",
             "worldAdmission",
             "input",
             "couchSeat",
             "constructionPilotSeat",
-          ].includes(String(table)) && r.characterId === p.actor.id
+          ].includes(String(table)) &&
+          r.characterId === p.actor.id
         ),
     );
     // Personal containers may carry the retained ship id; compare inventory separately below.
@@ -516,11 +639,10 @@ export function replacePrefabShip(ctx: Context, args: ReplacePrefabShipArgs) {
   }
   const inv = ctx.db.inventoryState.characterId.find(p.actor.id);
   if (inv && p.items.size) {
-    archiveRow(ctx.db, args.operationId, seq, "inventoryState", "updated", inv);
+    archiveRow(ctx.db, operationId, seq, "inventoryState", "updated", inv);
     ctx.db.inventoryState.characterId.update({
       ...inv,
       revision: inv.revision + 1n,
     });
   }
-  record();
 }

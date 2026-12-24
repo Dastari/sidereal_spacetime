@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { helmMountIds } from "./helm-mounts";
 
@@ -7,7 +7,7 @@ it("groups only the three Wren roof weapons at the helm", () => {
   expect(helmMountIds(undefined)).toEqual([]);
   expect(
     helmMountIds({
-      doc: PREFAB_SHIPS.find((d) => d.id === "fed.s.wren")!,
+      doc: prefabById("fed.s.wren")!,
       catalog: defaultPrefabComponentCatalog(),
       furnishings: {},
     }).sort(),
@@ -206,4 +206,39 @@ it("clears held fire, cadence and stale in-flight rejections on disconnect reset
   trigger.hold("mouse", true);
   trigger.offer("ship", 10, [gun], () => 0, fire, fail);
   expect(fire).toHaveBeenCalledTimes(2);
+});
+
+it("puts the side guns that are fitted into the banks", () => {
+  const ship = PREFAB_SHIPS.find((d) => d.id === "rj.m.marauder")!;
+  const fitted = helmLayout({
+    doc: {
+      ...ship,
+      mounts: [
+        ...ship.mounts,
+        {
+          id: "side",
+          component: "side-cannon.sm",
+          attach: "face",
+          at: [0.5, 0],
+          normal: "starboard",
+        },
+      ],
+    },
+    catalog: defaultPrefabComponentCatalog(),
+    furnishings: {},
+  })!;
+  const slot = (component: string) => [
+    {
+      mountId: "side",
+      frameKind: "hull.face.md",
+      socketedItemId: component && "item",
+      componentDefinitionId: component,
+    },
+  ];
+  const side = (component: string) =>
+    fitted(slot(component)).find((m) => m.mount === "side");
+  expect(side("side-cannon.md")).toMatchObject({ group: "guns", arcDeg: 90 });
+  expect(side("torpedo-launcher.md")).toMatchObject({ group: "missiles" });
+  expect(side("rcs.sm")).toBeUndefined();
+  expect(side("")).toBeUndefined();
 });

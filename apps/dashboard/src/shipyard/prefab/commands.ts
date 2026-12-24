@@ -1,4 +1,8 @@
 import { bowJoinErrors } from "@sidereal/content/bow-profiles";
+import {
+  CABIN_FURNITURE,
+  type CabinDesign,
+} from "@sidereal/content/cabin-furniture";
 /**
  * Pure document commands for the prefab editor. Each takes a document and returns a new
  * one (or the same object when nothing changed, which the history ignores). None of them
@@ -736,6 +740,10 @@ export const FIXTURE_DESIGN_LABELS: Record<PrefabFixtureDesign, string> = {
   "shipyard.equipment.bridge-bank": "Instrument bank",
   "shipyard.equipment.command-console": "Command console",
   "pale-studless.kitchen.standard": "Kitchen unit",
+  "shipyard.equipment.pilot-seat": "Pilot chair",
+  ...(Object.fromEntries(
+    CABIN_FURNITURE.map(({ id, name }) => [id, name]),
+  ) as Record<CabinDesign, string>),
 };
 
 /** Storage tool: the footprint centred on the cursor, min corner on the 0.05 m grid. */

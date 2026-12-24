@@ -20,6 +20,7 @@ import {
   room,
   top,
   volume,
+  commandPost,
   furnished,
 } from "./builders";
 
@@ -40,8 +41,7 @@ const OUTLINE: Pt[] = [...SIDE, ...SIDE.map(([x, y]): Pt => [x, -y]).reverse()];
 
 const bed = "crew-bunk.sm",
   locker = "shipyard.equipment.wall-locker",
-  sofa = "shipyard.equipment.lounge-sofa",
-  table = "pale-studless.table.standard";
+  sofa = "shipyard.equipment.lounge-sofa";
 
 export const WAYFARER_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "fed.m.wayfarer-plan",
@@ -55,43 +55,38 @@ export const WAYFARER_PLAN: ShipPrefabDocumentV1 = prefab({
   volumes: [
     volume("hull", "hull", "deck", polygonTiles(OUTLINE), { spine: true }),
   ],
-  rooms: [
-    ...furnished(
-      [
-        room("eng", "MACHINE ROOM", "engineering", [1, -6, 6, 6]),
-        room("way", "AFT WAY", "corridor", [6, -1, 15, 1]),
-        room("commons", "COMMONS", "corridor", [15, -1, 21, 1]),
-        room("fore", "FORE WAY", "corridor", [21, -1, 24, 1]),
-        room("bridge", "BRIDGE", "bridge", [24, -5, 29, 5]),
-        // Starboard, the working side.
-        {
-          ...room("hold", "HOLD", "cargo", [6, -6, 12, -1]),
-          // Crates stand here, clear of the hatch and of the three doors.
-          cargoGrid: [6.5, -5, 11.5, -3] as [number, number, number, number],
-        },
-        room("shop", "WORKSHOP", "workshop", [12, -5, 15, -1]),
-        room("lock", "AIRLOCK", "airlock", [15, -8, 18, -5]),
-        room("suit", "SUIT BAY", "corridor", [15, -5, 18, -1]),
-        room("galley", "GALLEY", "galley", [18, -5, 21, -1]),
-        room("sick", "SICKBAY", "medbay", [21, -4, 24, -1]),
-        // Port, the living side. The washroom keeps the machines away from the beds.
-        room("wash", "WASHROOM", "corridor", [6, 1, 8, 5]),
-        room("bunks", "CREW CABIN", "quarters", [8, 1, 12, 5]),
-        room("plants", "PLANT ROOM", "hydro", [12, 1, 15, 5]),
-        room("lounge", "LOUNGE", "lounge", [15, 1, 21, 8]),
-      ],
+  rooms: furnished(
+    [
+      room("eng", "MACHINE ROOM", "engineering", [1, -6, 6, 6]),
+      room("way", "AFT WAY", "corridor", [6, -1, 15, 1]),
+      room("commons", "COMMONS", "corridor", [15, -1, 21, 1]),
+      room("fore", "FORE WAY", "corridor", [21, -1, 24, 1]),
+      room("bridge", "BRIDGE", "bridge", [24, -5, 29, 5]),
+      // Starboard, the working side.
       {
-        wash: { use: "washroom" },
-        suit: { use: "suits" },
-        bunks: { tone: "secondary" },
+        ...room("hold", "HOLD", "cargo", [6, -6, 12, -1]),
+        // Crates stand here, clear of the hatch and of the three doors.
+        cargoGrid: [6.5, -5, 11.5, -3] as [number, number, number, number],
       },
-    ),
-    // The room type still gives the captain a bed and a desk.
+      room("shop", "WORKSHOP", "workshop", [12, -5, 15, -1]),
+      room("lock", "AIRLOCK", "airlock", [15, -8, 18, -5]),
+      room("suit", "SUIT BAY", "corridor", [15, -5, 18, -1]),
+      room("galley", "GALLEY", "galley", [18, -5, 21, -1]),
+      room("sick", "SICKBAY", "medbay", [21, -4, 24, -1]),
+      // Port, the living side. The washroom keeps the machines away from the beds.
+      room("wash", "WASHROOM", "corridor", [6, 1, 8, 5]),
+      room("bunks", "CREW CABIN", "quarters", [8, 1, 12, 5]),
+      room("plants", "PLANT ROOM", "hydro", [12, 1, 15, 5]),
+      room("lounge", "LOUNGE", "lounge", [15, 1, 21, 8]),
+      room("captain", "CAPTAIN", "quarters", [21, 1, 24, 4]),
+    ],
     {
-      ...room("captain", "CAPTAIN", "quarters", [21, 1, 24, 4]),
-      finish: { tone: "primary" },
+      wash: { use: "washroom" },
+      suit: { use: "suits" },
+      bunks: { tone: "secondary" },
+      captain: { tone: "primary" },
     },
-  ],
+  ),
   edges: [
     // Pressure doors make three sections of the way.
     // The reactor lies across the way: its turning core shows through the glass beside the door.
@@ -142,7 +137,7 @@ export const WAYFARER_PLAN: ShipPrefabDocumentV1 = prefab({
     top("shield-b", "shield-emitter.sm", [13, -5]),
     top("tractor", "tractor-projector.sm", [9, -5]),
     module("reactor", "reactor.lg", [1, -2], "port"),
-    module("fuel", "fuel-tank.lg", [1, -6]),
+    module("fuel", "fuel-tank.lg", [1, -6], "port"),
     module("shield", "shield-generator.md", [1, 4], "starboard"),
     module("battery", "battery.md", [3, 4], "starboard"),
     module("coolant", "coolant-pump.lg", [4, -6], "fore"),
@@ -174,28 +169,42 @@ export const WAYFARER_PLAN: ShipPrefabDocumentV1 = prefab({
       [12.2, -4.8],
       "starboard",
     ),
-    fixture("tools", locker, [14.3, -3.9], "aft"),
-    ...[-4.2, -3.4, -2.6].map((y, i) =>
-      fixture(`suits-${i}`, locker, [17.3, y], "aft"),
+    fixture("tools", locker, [12.2, -3.9], "fore"),
+    fixture("suits-a", "cabin.locker.suit", [15.2, -4.15], "fore"),
+    fixture("suits-b", "cabin.locker.suit", [17.3, -4], "aft"),
+    fixture("suit-bench", "cabin.bench.1", [17.3, -2.95], "aft"),
+    fixture("sink", "cabin.sink", [18.2, -4.8], "port"),
+    fixture("stove", "cabin.stove", [19.2, -4.8], "port"),
+    fixture("cold-store", "cabin.cold-store", [20.2, -4.8], "port"),
+    fixture("bar", "cabin.counter", [19.3, -2.75], "starboard"),
+    ...[19.4, 20.2].map((x, i) =>
+      fixture(`stool-${i}`, "cabin.stool", [x, -2.05], "port"),
     ),
-    ...[18.2, 18.95, 19.7].map((x, i) =>
-      fixture(
-        `kitchen-${i}`,
-        "pale-studless.kitchen.standard",
-        [x, -4.8],
-        "port",
-      ),
-    ),
-    fixture("counter", table, [19.3, -2.9], "port"),
+    fixture("mess", "cabin.mess.3", [16.3, 1.2], "port"),
     fixture("sofa-long", sofa, [15.2, 5.3], "fore"),
-    fixture("sofa-short", sofa, [16.9, 3.6], "port"),
-    fixture("table-a", table, [16.6, 1.6], "port"),
-    fixture("table-b", table, [18.1, 1.6], "port"),
+    fixture("sofa-short", "cabin.sofa.2", [17.1, 4.35], "port"),
+    fixture("low-table", "cabin.low-table.1", [17.6, 6.2], "port"),
+    fixture("cushion-a", "cabin.cushion", [18.7, 6.45], "aft"),
+    fixture("cushion-b", "cabin.cushion", [17.85, 7.25], "starboard"),
+    fixture("telescope", "cabin.telescope", [19.3, 6.3], "aft"),
+    fixture("finds", "cabin.finds", [20.3, 1.3], "aft"),
+    fixture("shower", "cabin.shower", [6.95, 3.95], "starboard"),
+    fixture("toilet", "cabin.toilet", [6.2, 4.1], "starboard"),
+    fixture("basin", "cabin.basin", [7.3, 2.5], "aft"),
     fixture("locker-a", locker, [8.2, 1.9], "fore"),
     fixture("locker-b", locker, [8.2, 2.7], "fore"),
-    fixture("desk", table, [9.8, 1.2], "port"),
+    fixture("desk", "cabin.desk", [9.8, 1.2], "port"),
+    fixture("desk-chair", "cabin.chair.desk", [10.15, 1.9], "starboard"),
+    fixture("captain-bed", "cabin.bed", [21.2, 2.85], "fore"),
+    fixture("safe", "cabin.safe", [24.2, 1.25], "fore"),
+    fixture("captain-desk", "cabin.desk", [22.3, 1.2], "port"),
+    fixture("captain-chair", "cabin.chair.desk", [23.05, 1.85], "starboard"),
     fixture("sickbed", "shipyard.equipment.medical-bed", [21.3, -3.8], "port"),
-    fixture("arms", locker, [24.2, 3.75], "fore"),
+    fixture("sick-basin", "cabin.basin", [23.3, -2.75], "aft"),
+    ...commandPost([27, -0.5]),
+    fixture("map-table", "cabin.table.map", [25.1, -4], "port"),
+    fixture("arms", "cabin.locker.gun", [24.2, 4.3], "starboard"),
+    fixture("chair", "shipyard.equipment.pilot-seat", [26, -0.5], "fore"),
   ],
   wakeBeside: "bunk-b",
   logic: lockLogic({

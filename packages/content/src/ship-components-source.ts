@@ -47,6 +47,7 @@ export const SHIP_COMPONENT_CATALOG_ID = "ship-components-v1";
  *   (outward and both ways along the face) and each nozzle acts at its exit point; main-drive
  *   reversers act at the drive's nozzle exit. Stats are unchanged from revision 3; the flight
  *   compiler (`prefab-flight.ts`, `PREFAB_QUAD_RCS_CATALOG_REVISION`) reads the revision.
+ *   Side guns came back on 2026-12-24 (#940): they stand on the side of a hull, on whole tiles.
  * - 5 (2026-12-23, #806; one building system: size and power limit a part, not the word station):
  *   adds the XXL roof parts, everything else as in revision 4. Keystone reads it. Ships stay on 4
  *   until there is a hull class and a place in the shipyard for XXL parts.
@@ -711,7 +712,7 @@ const resonanceSpec = (rev: number): KindSpec => {
   const RES_THRUST = smallDrive(rev, [13, 28, 58], [22, 28, 58], [26, 28, 58]);
   return {
     kind: "resonance-drive",
-    name: "Aurelian resonance drive",
+    name: "Hamal resonance drive",
     family: "propulsion",
     variant: "aurelian",
     faction: "aurelian",
@@ -887,34 +888,48 @@ const reactorSpec: KindSpec = {
   kind: "reactor",
   name: "Fusion reactor",
   family: "power",
-  sizes: SML,
+  // XL and XXL (owner, 2026-12-24) feed the large gun mounts. Their output is approved, the rest
+  // is a first proposal. They get longer and wider, not higher: a deck has 2.33 m.
+  sizes: ALL,
   sockets: ["interior"],
   cells: (i) =>
     [
       [2, 2],
       [3, 3],
       [4, 4],
+      [5, 5],
     ][i] as [number, number],
   envelope: (i) =>
-    interior([1.8, 2.8, 3.8][i], [1.8, 2.8, 3.8][i], [1.9, 2.6, 3.2][i]),
-  massKg: [600, 1500, 3800],
-  hp: [300, 650, 1100],
-  armor: [6, 8, 10],
+    interior(
+      [1.8, 2.8, 3.8, 4.8][i],
+      [1.8, 2.8, 3.8, 4.8][i],
+      [1.9, 2.6, 3.2, 2.3][i],
+    ),
+  massKg: [600, 1500, 3800, 9500],
+  hp: [300, 650, 1100, 3000],
+  armor: [6, 8, 10, 12],
   destroyedEffect: "explosion",
-  explosionDamage: [400, 900, 2000],
+  explosionDamage: [400, 900, 2000, 4500],
   crew: { automation: "computer", station: "engineer" },
   power: {
-    idle: [2, 5, 10],
-    active: [2, 5, 10],
-    peak: [2, 5, 10],
-    generation: [250, 700, 1800],
+    idle: [2, 5, 10, 25],
+    active: [2, 5, 10, 25],
+    peak: [2, 5, 10, 25],
+    generation: [250, 700, 1800, 4800],
   },
-  heat: { idle: [10, 25, 60], active: [50, 140, 360], peak: [60, 170, 430] },
-  fuel: { idle: [0.0008, 0.002, 0.005], active: [0.004, 0.01, 0.024] },
-  data: { demandKbps: [40, 60, 80], slotsUsed: [1, 1, 1] },
-  cost: [9000, 22000, 52000],
-  buildTimeS: [300, 600, 1200],
-  techTier: [1, 2, 3],
+  heat: {
+    idle: [10, 25, 60, 160],
+    active: [50, 140, 360, 960],
+    peak: [60, 170, 430, 1150],
+  },
+  fuel: {
+    idle: [0.0008, 0.002, 0.005, 0.013],
+    active: [0.004, 0.01, 0.024, 0.064],
+  },
+  data: { demandKbps: [40, 60, 80, 120], slotsUsed: [1, 1, 1, 1] },
+  cost: [9000, 22000, 52000, 140000],
+  buildTimeS: [300, 600, 1200, 2700],
+  techTier: [1, 2, 3, 3],
   kitKey: (_i, s) => `x.reactor.${s}`,
   artLibraryDesignId: (i) => (i === 1 ? "shipyard.equipment.reactor" : null),
   notes:
@@ -1533,9 +1548,9 @@ const weaponKinds: WeaponKind[] = [
       W({
         class: "ballistic",
         damageType: "kinetic",
-        damagePerShot: [55, 110, 210][i],
-        projectilesPerShot: [1, 1, 2][i],
-        roundsPerShot: [1, 1, 2][i],
+        damagePerShot: [55, 110, 140][i],
+        projectilesPerShot: [1, 1, 3][i],
+        roundsPerShot: [1, 1, 3][i],
         shotsPerMinute: [80, 65, 50][i],
         rangeM: [1000, 1250, 1500][i],
         projectileSpeedMps: 1000,
@@ -1547,7 +1562,7 @@ const weaponKinds: WeaponKind[] = [
     cost: [2200, 5200, 12000],
     buildTimeS: [80, 160, 320],
     notes:
-      "Hull-face broadside sponson with a limited 90 degree arc; LG has twin barrels.",
+      "Hull-face broadside sponson with a limited 90 degree arc; LG fires one shot from each of its three barrels.",
   },
 ];
 
@@ -1906,6 +1921,26 @@ const roofField = (
   ...values,
 });
 const XXL_SPECS: readonly KindSpec[] = [
+  // Three reactors XL: for stations and the largest hulls.
+  {
+    ...reactorSpec,
+    sizes: ["XXL"],
+    cells: () => [8, 8],
+    envelope: () => interior(7.8, 7.8, 2.3),
+    revision: () => 5,
+    massKg: [26000],
+    hp: [8000],
+    armor: [14],
+    explosionDamage: [10000],
+    power: { idle: [70], active: [70], peak: [70], generation: [14400] },
+    heat: { idle: [480], active: [2880], peak: [3450] },
+    fuel: { idle: [0.04], active: [0.19] },
+    data: { demandKbps: [240], slotsUsed: [1] },
+    cost: [420000],
+    buildTimeS: [7200],
+    techTier: [3],
+    artLibraryDesignId: undefined,
+  },
   // Two solar arrays MD.
   roofField(solarSpec, "Solar field", [16, 16, 2], {
     massKg: [320],
@@ -2660,15 +2695,18 @@ function applyGrammar(c: ShipComponentDefinition): ShipComponentDefinition {
 }
 /**
  * Revision 3 mount rules (owner, 2026-09-29): weapons and sensors mount on the roof only, through
- * roof mount tiles (fixed directional or turret; see `ship-mount-tiles.ts`). Face-only weapons have
- * no roof art yet, so they leave the buildable catalog (`future`) until they get it.
+ * roof mount tiles (fixed directional or turret; see `ship-mount-tiles.ts`). Side guns were `future`
+ * in revision 3. From revision 4 they are buildable (#940): they stand on the side of a hull and
+ * bring their own mount.
  */
 const FACE_ONLY_WEAPONS = new Set(["side-cannon", "torpedo-launcher"]);
 function applyRevisionRules(rev: number) {
   return (c: ShipComponentDefinition): ShipComponentDefinition => {
     if (rev < 3 || (c.family !== "weapon" && c.family !== "sensor")) return c;
     if (c.family === "weapon" && FACE_ONLY_WEAPONS.has(c.kind))
-      return { ...c, status: "future" };
+      return rev < 4
+        ? { ...c, status: "future" }
+        : { ...c, mount: { ...c.mount, sockets: ["face"] } };
     return {
       ...c,
       revision: Math.max(c.revision, 3),

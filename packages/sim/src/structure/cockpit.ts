@@ -59,6 +59,17 @@ const BOW: Record<"canopy" | "dome" | "strip" | "side", Shape> = {
     pane: 28,
   },
 };
+/** The canopy for one seat, on a bow of two to four metres: a short slope, small panes
+ * and a finer frame, with glass on the first metre of both sides. */
+const SMALL: Shape = {
+    profile: [
+      [0, 16],
+      [5, 30],
+      [16, 43],
+    ],
+    pane: 26,
+  },
+  SMALL_BOW = 4;
 /** A front of glass that stands upright, from the floor to the edge of the roof,
  * with one bar across: panes as wide as the plates of a curve. */
 const UPRIGHT: Shape = {
@@ -104,6 +115,8 @@ export interface Glazing {
   bay: boolean;
   /** It stands upright: the roof keeps its edge over it. */
   upright?: true;
+  /** For one seat. */
+  small?: true;
 }
 export interface Nose {
   runs: readonly Glazing[];
@@ -152,7 +165,10 @@ function takenOn(input: StructureInput, outline: readonly Pt2[], i: number) {
     const [dx, dy] = [at[0] - a[0], at[1] - a[1]],
       u = (dx * c + dy * s) * TEXELS,
       half = cells[0] * 8;
-    return Math.abs(dy * c - dx * s) < 0.1 && u > -half && u < length + half
+    // One that ends at the corner only touches the first side of a curve.
+    return Math.abs(dy * c - dx * s) < 0.1 &&
+      u > 0.5 - half &&
+      u < length + half - 0.5
       ? [[u - half, u + half]]
       : [];
   });
@@ -261,6 +277,29 @@ function noseOf(
   // From here on the run starts at the first corner of the list.
   outline = outline.map((_, i) => at(first + i));
   let count = last - first + 1;
+  const small =
+    kind === "canopy" && at(count)[1] - at(0)[1] <= SMALL_BOW + 0.01;
+  if (small) {
+    // The pilot looks out to both sides as well.
+    const part = (p: Pt2, q: Pt2): Pt2 | undefined => {
+      const t = 1 / lengthOf(p, q);
+      return t < 0.6
+        ? [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]
+        : undefined;
+    };
+    const tail = part(at(count), at(count + 1)),
+      head = part(at(0), at(-1)),
+      clear = (side: number, from: number, to: number) =>
+        takenOn(input, outline, side).every(
+          ([a, b]) => b <= from + 0.5 || a >= to - 0.5,
+        ),
+      behind = lengthOf(at(-1), at(0)) * TEXELS;
+    if (tail && clear(count, 0, 16)) outline.splice(++count, 0, tail);
+    if (head && clear(size() - 1, behind - 16, behind)) {
+      outline.unshift(head);
+      count++;
+    }
+  }
   if (kind === "side") {
     // One half of the bow, and three metres of the side behind it.
     const ys = volume.outline.map((p) => p[1]),
@@ -303,7 +342,10 @@ function noseOf(
       (from + count) % n,
     ]),
     glazed = runs.map((run) => {
-      const kindOf = BOW[run.from && kind === "dome" ? "canopy" : kind];
+      const kindOf =
+        small && !run.from
+          ? SMALL
+          : BOW[run.from && kind === "dome" ? "canopy" : kind];
       return {
         ...run,
         pane: kindOf.pane,
@@ -356,6 +398,7 @@ function noseOf(
       profile,
       pane,
       bay: from > 0,
+      ...(small && !from && { small }),
       panes: where(sides, ({ run, cheek }) => run === k && !cheek),
       cheeks: where(sides, ({ run, cheek }) => run === k && !!cheek),
     })),
@@ -498,6 +541,7 @@ interface Slope {
   pane: number;
   curve: ReturnType<typeof curveAt>;
   own: number;
+  small?: boolean;
   /** The rail stands here instead of a bar. */
   cut?: number;
   solid?: StructureSlot;
@@ -513,6 +557,7 @@ function slope(
     pane,
     curve,
     own,
+    small,
     cut = Infinity,
     solid,
   }: Slope,
@@ -573,7 +618,11 @@ function slope(
         skip: "",
         skin: "plain",
       }),
-    thick = Math.min(2.2, length * 0.06),
+    thick = small ? 1.1 : Math.min(2.2, length * 0.06),
+    /** How much wider the frame is behind the glass. */
+    more = small ? 0.7 : 1.6,
+    proud = small ? 2.2 : 2.8,
+    [bar, under] = small ? [1.4, 1.3] : [2, 1.8],
     smooth = (k: 0 | 1) => !!curve && !(k ? curve.last : curve.first);
   // Thick pillars where two sides meet, and where the glass ends.
   if (!smooth(0))
@@ -582,7 +631,7 @@ function slope(
       thick,
       ends[0],
       meets[0] === "end" ? "primary" : "secondary",
-      2.8,
+      proud,
     );
   if (!smooth(1))
     rib(
@@ -590,11 +639,11 @@ function slope(
       thick,
       ends[1],
       meets[1] === "end" ? "primary" : "secondary",
-      2.8,
+      proud,
     );
   const n = curve ? 1 : Math.max(1, Math.round(length / pane));
   // Light of the sky: one soft streak on a pane, brightest along its middle.
-  if (!curve && length > 26)
+  if (!curve && length > (small ? 14 : 26))
     for (let k = 0; k < n; k++) {
       const t = (k + 0.36) / n,
         m = length * t,
@@ -630,8 +679,8 @@ function slope(
     );
   }
   if (!curve) {
-    seal([0.2, thick * 2 + 1.6], ends[0]);
-    seal([length - thick * 2 - 1.6, length - 0.2], ends[1]);
+    seal([0.2, thick * 2 + more], ends[0]);
+    seal([length - thick * 2 - more, length - 0.2], ends[1]);
     for (let k = 1; k < n; k++) {
       const t = k / n;
       seal(
@@ -649,7 +698,11 @@ function slope(
         "nose.rib",
         "frame",
         "secondary",
-        octagon([a - 2, a + 1.8], [z - 1.8 + own * 0.3, z + 2], 1.2),
+        octagon(
+          [a - bar, a + under],
+          [z - under + own * 0.3, z + bar],
+          bar * 0.6,
+        ),
         [0, length],
         ends,
         { skin: "plain" },
@@ -889,13 +942,13 @@ export function noseSide(
     pen.prism(
       "nose.cheek",
       "plate",
-      dark ? "secondary" : "primary",
+      nose.small ? "accent" : dark ? "secondary" : "primary",
       "along",
       // A hair lower than the roof.
       [...below(profile, top - 0.4), [0, top - 0.4]],
       // Its end stands a hair before the end of the frame.
       k ? [length - 3, length + 0.2] : [-0.2, 3],
-      { skin: "plain" },
+      { skin: nose.small ? "panel" : "plain" },
     );
   });
   // The sill, with a line of light.
@@ -961,6 +1014,7 @@ export function noseSide(
       panes.includes(side) ? "pane" : "end",
     ) as Slope["meets"],
     pane: nose.pane,
+    small: nose.small,
     curve,
     own,
   });
@@ -981,12 +1035,12 @@ export function noseSide(
     );
 }
 /** What one sees through the glass from outside: a deck, a lit bulkhead, and desks
- * with screens or a place to sit. In the rooms stands the real equipment. */
+ * with screens or a place to sit. The real equipment is drawn only with the deck open. */
 export function noseInside(
   out: BuiltStructure,
   input: StructureInput,
   { outline, z }: StructureVolume,
-  { panes, cheeks, bay, upright }: Glazing,
+  { panes, cheeks, bay, upright, small }: Glazing,
 ) {
   const n = outline.length,
     side = (i: number) => [outline[i]!, outline[(i + 1) % n]!] as const,
@@ -1005,7 +1059,8 @@ export function noseInside(
     run = [...panes, ...cheeks].flatMap((i) => side(i).map(turned)),
     [d0, d1, w0, w1] = [
       // A bridge behind upright glass is one room, up to its door.
-      Math.min(...run.map((p) => p[0])) - (upright && !bay ? 0.1 : 1.5),
+      Math.min(...run.map((p) => p[0])) -
+        (upright && !bay ? 0.1 : small ? 1 : 1.5),
       Math.max(...run.map((p) => p[0])),
       Math.min(...run.map((p) => p[1])) - 0.5,
       Math.max(...run.map((p) => p[1])) + 0.5,
@@ -1094,6 +1149,7 @@ export function noseInside(
     seat([w * 0.36, w * 0.64], [20, 28], [floor + 1, floor + 6], "secondary");
     return;
   }
+  if (small) return pilotSeat(wall, w, floor, (d1 - d0) * 16);
   for (const i of panes) {
     const [a, b] = side(i),
       length = lengthOf(a, b) * TEXELS;
@@ -1221,6 +1277,57 @@ function chair(pen: Pen, m: number, across: number, floor: number) {
     [floor + 4, floor + 20],
     { skip: "<", soft: [0.8, 0.9], skin: "plain" },
   );
+}
+/** The place of one pilot, as wide as the bow: a seat with arms on a foot, and a desk
+ * with three screens under the glass. `wall` is the wall behind it. */
+function pilotSeat(wall: Pen, w: number, floor: number, deep: number) {
+  const m = w / 2,
+    at = deep - 24,
+    block = (
+      slot: StructureSlot,
+      u: Range,
+      across: Range,
+      v: Range,
+      look: Look = {},
+    ) =>
+      wall.box("nose.seat", "service", slot, "up", u, across, v, {
+        skip: "<",
+        soft: [0.8, 0.9],
+        skin: "plain",
+        ...look,
+      });
+  block("dark", [m - 3, m + 3], [at - 3, at + 3], [floor, floor + 4]);
+  block("accent", [m - 5.5, m + 5.5], [at - 5, at + 6], [floor + 4, floor + 8]);
+  block(
+    "primary",
+    [m - 5.5, m + 5.5],
+    [at - 9, at - 5],
+    [floor + 4, floor + 21],
+  );
+  block(
+    "accent",
+    [m - 3.5, m + 3.5],
+    [at - 5, at - 4],
+    [floor + 9, floor + 18],
+  );
+  for (const u of [m - 8, m + 5.5])
+    block("primary", [u, u + 2.5], [at - 5, at + 4], [floor + 8, floor + 11]);
+  block("secondary", [m - 9, m + 9], [at + 12, at + 19], [floor, floor + 11]);
+  for (const [slot, a, b] of [
+    ["emit_b", -7.5, -3.5],
+    ["emit_a", -2.5, 2.5],
+    ["emit_b", 3.5, 7.5],
+  ] as const)
+    wall.box(
+      "nose.line",
+      "light",
+      slot,
+      "up",
+      [m + a, m + b],
+      [at + 13, at + 17.5],
+      [floor + 11, floor + 11.4],
+      { skip: "<" },
+    );
 }
 /** The house on the roof of a bridge, or the bubble over a pilot. */
 export function house(

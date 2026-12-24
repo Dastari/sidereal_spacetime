@@ -40,6 +40,7 @@ import {
   knowsWhere,
   MEMORY,
   noticeLevel,
+  noticeStage,
   type Watcher,
 } from "@sidereal/sim/watch-sight";
 import { isDead } from "./combat-damage";
@@ -58,6 +59,7 @@ import {
   deckBeam,
   droneWatcher,
   eyeLine,
+  followWithCameras,
   groupLooks,
   hitCamera,
   isDark,
@@ -67,6 +69,7 @@ import {
   startleGroup,
   workingCameras,
 } from "./station-sight";
+import { bangsOn, forgetBangs, heardAt, hears } from "./station-hearing";
 import {
   stationPeople,
   stationPlaceOf,
@@ -250,36 +253,35 @@ export function securitySees(
     ...(counters ? keepersOf(station).filter((k) => k.deck === deck) : []),
   ].filter((w) => inView(w, seen) > 0 && line(w, seen));
 }
-/** Harm that somebody of the station saw or heard. */
+/** Harm that somebody of the station saw. Whoever was hurt can tell who did it,
+ * if the patrol hears that something happened; a camera cannot. */
 function noticedHarm(
   ctx: Context,
   attackerId: string,
-  victimId: string | undefined,
-  quiet: boolean,
+  victimId?: string,
+  quiet = false,
 ) {
-  const heard =
-    !quiet && (onBeat(ctx, attackerId) ?? (victimId && onBeat(ctx, victimId)));
-  if (heard) return heard;
+  const told =
+    !quiet && !!victimId && (onBeat(ctx, attackerId) ?? onBeat(ctx, victimId));
+  if (told) return told;
   return securitySees(ctx, attackerId, true).length ||
     (victimId && securitySees(ctx, victimId, true).length)
     ? stationPlaceOf(ctx, attackerId)
     : undefined;
 }
-/** A shot that ended in a wall: perhaps it broke a camera. */
+/** A shot met a camera. Returns what is left of it. */
 export function shotAtCamera(
   ctx: Context,
-  actor: { id: string; localX: number; localY: number },
-  angle: number,
-  distanceM: number,
+  characterId: string,
+  cameraId: string,
   damage: number,
-  quiet: boolean,
 ) {
-  if (!ctx.db.watchPerson || !ctx.db.stationCameraFault) return false;
+  if (!ctx.db.watchPerson) return undefined;
   // Asked first: the camera itself may have seen it.
-  const seen = () => noticedHarm(ctx, actor.id, undefined, quiet);
-  const hit = hitCamera(ctx, actor, angle, distanceM, damage, seen);
-  if (hit?.seen) charge(ctx, actor.id, hit.stationId, "drone");
-  return !!hit;
+  const seen = () => noticedHarm(ctx, characterId);
+  const hit = hitCamera(ctx, characterId, cameraId, damage, seen);
+  if (hit?.seen) charge(ctx, characterId, hit.stationId, "drone");
+  return hit;
 }
 function charge(
   ctx: Context,
@@ -417,10 +419,14 @@ function securityLooks(
     const at = { x: p.x, y: p.y };
     return [{ body, deck, at, reason, seen: bodyInSight(at, conduct) }];
   });
-  const group = securityOf(stationId);
+  const group = securityOf(stationId),
+    bangs = bangsOn(ctx, stationId);
+  forgetBangs(ctx, stationId);
   if (
     !people.length &&
-    ![...ctx.db.stationNotice.by_group.filter(group.id)].length
+    !bangs.length &&
+    ![...ctx.db.stationNotice.by_group.filter(group.id)].length &&
+    ![...(ctx.db.stationCameraWatch?.by_station.filter(stationId) ?? [])].length
   )
     return;
   const decks = new Map(
@@ -454,6 +460,33 @@ function securityLooks(
       const body = ctx.db.character.id.find(id);
       return !body?.connected || isDead(ctx, id);
     },
+  );
+  const stages = new Map(
+    [...ctx.db.stationNotice.by_group.filter(group.id)].map((n) => [
+      n.characterId,
+      noticeStage(n, group.memory, now),
+    ]),
+  );
+  const hear = hears(ctx, stationId);
+  followWithCameras(
+    ctx,
+    stationId,
+    station,
+    people.map(({ body, deck, reason, seen }) => {
+      const stage = stages.get(body.id);
+      return {
+        characterId: body.id,
+        deck,
+        body: seen,
+        // Whoever only sneaks can still slip away until security is sure.
+        caught:
+          stage === "alerted" ||
+          (stage === "suspicious" && reason !== "sneaking"),
+      };
+    }),
+    (deck) => decks.get(deck),
+    now,
+    bangs.map((bang) => ({ ...bang, reaches: (at) => hear(bang, at) })),
   );
 }
 function stepFloor(
@@ -557,11 +590,24 @@ function stepFloor(
     const [x, y] = stationToWing(wing, [place.x, place.y]);
     noticed.push({ id: n.characterId, x, y });
   }
+  // One of them flies to a shot in its rooms, or looks towards one outside.
+  let heard: { x: number; y: number } | undefined;
+  for (const { x, y, intent } of rows) {
+    const bang =
+      intent !== "dead" && heardAt(ctx, stationId, { deck: beat.deck, x, y });
+    if (!bang) continue;
+    const [bx, by] = stationToWing(wing, [bang.x, bang.y]),
+      room = station.roomAt(bang.deck, bang.x, bang.y)?.id;
+    if (bang.deck === beat.deck && room && beat.rooms.includes(room))
+      heard = { x: bx, y: by };
+    else noticed.push({ id: "", x: bx, y: by });
+    break;
+  }
   const step = stepPatrol(
     model,
     beat,
     rows.map((r) => stateOf(r, floor)),
-    { warned, answered, noticed, seek },
+    { warned, answered, noticed, seek, heard },
     now,
     // After a pause a drone still moves one ordinary step.
     Math.min(since, 2 * DRONE_STEP_MS),

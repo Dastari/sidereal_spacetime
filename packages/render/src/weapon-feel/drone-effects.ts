@@ -4,8 +4,9 @@ import type { HitMaterial } from "@sidereal/content/weapon-feel";
 import { Shape } from "./batch";
 import { Fade, type EffectKit } from "./player";
 
-/** What a drone loses: its shield plates, the shell over its body, or everything. */
-export type DroneLoss = "plates" | "shell" | "down";
+/** What a drone loses: its shield plates, the shell over its body, or everything.
+ * A camera on a wall breaks (`camera`), and later its loose wires spark (`wires`). */
+export type DroneLoss = "plates" | "shell" | "down" | "camera" | "wires";
 export interface DroneBreak {
   loss: DroneLoss;
   /** Middle of the drone now; undefined once it is gone. Effect frame: x, height, -y. */
@@ -35,11 +36,12 @@ export function createDroneEffects(kit: EffectKit) {
     away: Vector3,
     speed: number,
     deck: number,
-    color = FIRE,
+    /** Bigger ones, for what hangs far from the middle of the picture. */
+    big = 1,
   ) => {
     for (let i = some(n); i > 0; i--) {
       const v = speed * (0.35 + random());
-      add(Shape.Spark, color, {
+      add(Shape.Spark, FIRE, {
         hot: 1,
         x: p.x,
         y: p.y,
@@ -51,8 +53,8 @@ export function createDroneEffects(kit: EffectKit) {
         drag: 2,
         floor: deck + 0.02,
         streak: 0.026,
-        size: 0.011,
-        life: 0.16 + random() * 0.32,
+        size: 0.011 * big,
+        life: (0.16 + random() * 0.32) * big,
       });
     }
   };
@@ -62,11 +64,12 @@ export function createDroneEffects(kit: EffectKit) {
     size: number,
     rise: number,
     power: number,
+    color = SMOKE,
   ) => {
     for (let i = some(n); i > 0; i--)
       add(
         Shape.Smoke,
-        SMOKE,
+        color,
         {
           fade: Fade.Puff,
           hot: 0.4,
@@ -139,6 +142,16 @@ export function createDroneEffects(kit: EffectKit) {
     const p = at()?.clone();
     if (!p) return;
     const k = Math.sqrt(r / 0.45);
+    if (loss === "wires") {
+      short(p, r);
+      sparks(6, p, away, 2.2, deck, 2);
+      later(0.14, () => {
+        short(p, r);
+        sparks(12, p, away, 3, deck, 2);
+        smoke(1, p, 0.12, 0.7, 0.4, DUST);
+      });
+      return;
+    }
     const paint = Color3.FromHexString(color);
     /** Crumbs of both colours, and `parts` pieces big enough to be read from above. */
     const scrap = (n: number, parts: number, from: Vector3, speed: number) => {
@@ -157,6 +170,24 @@ export function createDroneEffects(kit: EffectKit) {
       throwOff(Math.ceil(parts / 2), PLATE, speed * 0.8, wide * k);
       throwOff(Math.floor(parts / 2), paint, speed * 0.8, 4 * k);
     };
+    if (loss === "camera") {
+      flash(p, 0.85, deck);
+      sparks(38, p, away, 6, deck, 2.2);
+      scrap(12, 5, p, 1.6);
+      smoke(4, p, 0.26, 0.8, 0.7);
+      smoke(5, p, 0.2, 1, 0.6, DUST);
+      // The head hangs by its wires: they spit, and it smokes a little longer.
+      for (const s of [0.18, 0.42, 0.95, 1.7])
+        later(s + random() * 0.08, () => {
+          short(p, r);
+          sparks(9, p, away, 2.8, deck, 2);
+        });
+      for (let i = 0; i < 9; i++)
+        later(0.3 + i * 0.28, () =>
+          smoke(1, p, 0.17, 0.9, 0.55 * (1 - i / 11), i % 2 ? SMOKE : DUST),
+        );
+      return;
+    }
     if (loss !== "down") {
       const front = p.add(away.scale(r * 0.8));
       const plates = loss === "plates";

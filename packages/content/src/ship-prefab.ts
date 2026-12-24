@@ -9,6 +9,7 @@ import {
   placeScuFootprint,
   type ScuFootprintMask,
 } from "./scu-footprints";
+import { CABIN_DESIGNS, cabinPiece } from "./cabin-furniture";
 import { interiorArtQuarterTurns } from "./ship-furniture";
 import { fleetAccessDoorClearance } from "./fleet-access-physical";
 import {
@@ -70,6 +71,7 @@ import {
 } from "./construction-grammar";
 import {
   FACING_RADIANS,
+  isSideGun,
   mountArc,
   mountTileAccepts,
   mountTileCapacity,
@@ -77,6 +79,8 @@ import {
   mountTileRequired,
   mountTileSlots,
   mountTileSpec,
+  sideGunAxisM,
+  sideGunLengthM,
   type MountArc,
 } from "./ship-mount-tiles";
 import {
@@ -121,8 +125,10 @@ export const SHIP_PREFAB_LIMITS = {
   tiles: 4096,
   rooms: 96,
   edges: 512,
-  mounts: 64,
-  mountTiles: 32,
+  /** Nothing in the game limits what stands on a hull but room, power and heat (owner decision of
+   * 2026-12-24). These two only bound the work of the server. */
+  mounts: 256,
+  mountTiles: 128,
   skylights: 16,
   fixtures: 64,
   coordinate: 128,
@@ -335,6 +341,8 @@ export const PREFAB_FIXTURE_DESIGNS = [
   "shipyard.equipment.bridge-bank",
   "shipyard.equipment.command-console",
   "pale-studless.kitchen.standard",
+  "shipyard.equipment.pilot-seat",
+  ...CABIN_DESIGNS,
 ] as const;
 export type PrefabFixtureDesign = (typeof PREFAB_FIXTURE_DESIGNS)[number];
 
@@ -347,16 +355,33 @@ export interface PrefabFixture {
   facing: FaceNormal;
 }
 
+/** The chair in front of a helm console. It never blocks the way. */
+export const PILOT_CHAIR = "shipyard.equipment.pilot-seat";
+
+/** The front of a command post. The helm console is the middle of its curved desk, so both stand on
+ * the same tile. */
+export const COMMAND_POST = "cabin.command.front";
+/** Whether the console at `console` is the middle of the command post at `post`. */
+export const isHelmOf = (post: Rect4, console: Rect4) =>
+  post[0] <= console[0] &&
+  post[1] < console[1] &&
+  post[2] >= console[2] &&
+  post[3] > console[3];
+
 /** Explicit fixture envelope: [width along its wall, depth, height] in texels. */
 export function fixtureDesignTexels(
   design: PrefabFixtureDesign,
 ): [number, number, number] {
+  const cabin = cabinPiece(design);
+  if (cabin) return [...cabin.texels];
   // Explicit fleet fixtures reserve the native study furniture's full plan envelope.
   // Auto-derived room sockets retain their original grammar dimensions/live pins.
   if (design === "shipyard.equipment.lounge-sofa") return [40, 26, 14];
   if (design === "shipyard.equipment.bridge-bank") return [32, 13, 22];
   // One cupboard of a kitchen line: stand several side by side.
   if (design === "pale-studless.kitchen.standard") return [12, 12, 16];
+  // The pilot chair has a tile of its own, which one walks onto to sit down.
+  if (design === PILOT_CHAIR) return [16, 16, 23];
   for (const spec of Object.values(G.roomTypes))
     for (const [id, w, d, h] of spec.sockets)
       if (id === design) return [w, d, h];
@@ -957,6 +982,28 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
   return doc;
 }
 
+/** Parsed plans of ships in the world, by catalogue and text. Oldest use leaves first. */
+const SHARED_PREFABS = new Map<string, ShipPrefabDocumentV1>();
+const SHARED_PREFABS_KEPT = 64;
+
+/**
+ * The plan stored with a placed ship, parsed once for all ships that carry the same one. What is
+ * worked out from a plan is remembered by the plan object, so twenty ships of one kind then cost
+ * as much as one. The result is shared: read it, never change it.
+ */
+export function sharedShipPrefab(
+  value: unknown,
+  catalog: string,
+): ShipPrefabDocumentV1 {
+  const key = `${catalog}\n${JSON.stringify(value)}`;
+  const doc = SHARED_PREFABS.get(key) ?? readShipPrefab(value);
+  SHARED_PREFABS.delete(key);
+  SHARED_PREFABS.set(key, doc);
+  if (SHARED_PREFABS.size > SHARED_PREFABS_KEPT)
+    SHARED_PREFABS.delete(SHARED_PREFABS.keys().next().value!);
+  return doc;
+}
+
 export function parseShipPrefabJson(json: string): ShipPrefabDocumentV1 {
   if (json.length > SHIP_PREFAB_LIMITS.bytes)
     throw Error("Ship prefab exceeds the size limit");
@@ -1028,9 +1075,17 @@ let derivedOnce: DerivedOnce | null = null;
 
 /** Run synchronous `work` that only reads `doc`, deriving each part of it at most once. */
 function whileUnchanged<T>(doc: ShipPrefabDocumentV1, work: () => T): T {
-  if (derivedOnce?.doc === doc) return work();
-  const outer = derivedOnce;
-  derivedOnce = {
+  return derivedOnce?.doc === doc ? work() : keepDerived(doc)(work);
+}
+
+/**
+ * The same memory for several runs over one document that nobody changes any more: an editor
+ * tries a piece at many places of the same design.
+ */
+export function keepDerived(
+  doc: ShipPrefabDocumentV1,
+): <T>(work: () => T) => T {
+  const kept: DerivedOnce = {
     doc,
     volumes: new Map(),
     decks: new Map(),
@@ -1038,11 +1093,15 @@ function whileUnchanged<T>(doc: ShipPrefabDocumentV1, work: () => T): T {
     cells: new Map(),
     roomCells: new Map(),
   };
-  try {
-    return work();
-  } finally {
-    derivedOnce = outer;
-  }
+  return (work) => {
+    const outer = derivedOnce;
+    derivedOnce = kept;
+    try {
+      return work();
+    } finally {
+      derivedOnce = outer;
+    }
+  };
 }
 
 function once<K, V>(known: Map<K, V> | undefined, key: K, derive: () => V): V {
@@ -1466,10 +1525,13 @@ function placeTileMount(
   };
 }
 
-/** Fire (or sensor) arc of every tile-mounted weapon and sensor. Recorded for ship-weapon fire. */
+/** Fire (or sensor) arc of every weapon and sensor outside. Recorded for ship-weapon fire. */
 export interface PrefabMountArc extends MountArc {
   mount: string;
-  tile: string;
+  /** The roof tile it stands on. A side gun has none. */
+  tile?: string;
+  /** Barrels of a side gun over the datum of the hull, metres. */
+  heightM?: number;
   component: string;
   category: string;
   /** Plan position of the item (m, prefab frame). */
@@ -1518,7 +1580,41 @@ export function prefabMountArcs(
       });
     }
   }
+  for (const m of doc.mounts) {
+    const arc = sideGunArc(doc, m, catalog.get(m.component), geoms);
+    if (arc) out.push(arc);
+  }
   return out;
+}
+
+/** The arc of a side gun, by what is fitted to the mount; undefined for anything else. */
+export function sideGunArc(
+  doc: ShipPrefabDocumentV1,
+  mount: PrefabMount,
+  spec: PrefabComponentSpec | undefined,
+  geoms: readonly VolumeGeometry[] = doc.volumes.map(volumeGeometry),
+): PrefabMountArc | undefined {
+  if (!doc.mountTiles || mount.attach !== "face" || !spec || !isSideGun(spec))
+    return;
+  const normal = mount.normal ?? "aft",
+    place = placeMount(mount, spec, geoms, doc),
+    out = sideGunAxisM(spec.sizeClass);
+  return {
+    kind: "fixed",
+    boresightRad: FACING_RADIANS[normal],
+    arcDeg: spec.arcDeg ?? 0,
+    traverseDegPerS: spec.trackingDegPerS ?? 0,
+    mount: mount.id,
+    component: spec.id,
+    category: spec.category,
+    at: [
+      place.anchor[0] + NORMAL_VECTOR[normal][0] * out,
+      place.anchor[1] + NORMAL_VECTOR[normal][1] * out,
+    ],
+    heightM: place.anchorZ / 16,
+    rangeM: spec.rangeM ?? 0,
+    linked: 1,
+  };
 }
 
 // ---------------------------------------------------------------- approach zones
@@ -2241,6 +2337,11 @@ function workOutInterior(
       }
     }
 
+  // With a chair in front of the console the pilot sits there, and not in the console.
+  const chair = deck === 0 ? prefabPilotChair(doc, catalog) : null;
+  if (chair && station)
+    station = { at: [chair.at[0], chair.at[1]], room: station.room };
+
   // One object per footprint: a room-type socket gives way to an interior module that occupies
   // it (the engineering reactor socket under a mounted reactor, the quarters bunk under a bunk
   // module, the command console under a helm). Every consumer (dresser, collision, stats) sees
@@ -2267,7 +2368,7 @@ function workOutInterior(
         size,
         heightTexels: fixtureDesignTexels(f.design)[2],
         facing: f.facing,
-        control: false,
+        control: f.design === PILOT_CHAIR,
         fixture: f.id,
       });
     }
@@ -2278,6 +2379,7 @@ function workOutInterior(
     s.at[1] + s.size[1],
   ]);
   const freeSockets = sockets.filter((s) => {
+    if (chair && s.control) return false;
     const r = [s.at[0], s.at[1], s.at[0] + s.size[0], s.at[1] + s.size[1]];
     return ![...moduleRects, ...fixtureRects].some(
       (q) => r[0] < q[2] && q[0] < r[2] && r[1] < q[3] && q[1] < r[3],
@@ -2426,6 +2528,7 @@ export function mountTileCapacityText(
   return `a size-${SIZE_NUMBER[size]} (${size}) ${kind} mount holds ${configs.join(" or ")}`;
 }
 
+const SIZE_FREE = new Set(["weapon", "sensor", "power", "thermal"]);
 /** Validate one roof mount tile and the items on it. */
 export function validateMountTile(
   doc: ShipPrefabDocumentV1,
@@ -2438,13 +2541,6 @@ export function validateMountTile(
   const push = (severity: "error" | "warning", code: string, message: string) =>
     issues.push({ severity, code, message, ref });
   const label = `${tile.size} ${tile.kind} mount`;
-  const size = G.blueprintSizeClasses[doc.sizeClass];
-  if (mountSizeRank(tile.size) > mountSizeRank(size.maxMount))
-    push(
-      "error",
-      "tile.size-class",
-      `A size-${doc.sizeClass} blueprint allows mounts up to ${size.maxMount}; this is ${tile.size}`,
-    );
   const tp = placeMountTile(tile, geoms);
   const roof = roofFootprintIssue(tp.rect, geoms);
   if (roof) push("error", `tile.${roof.code}`, `${label} ${roof.message}`);
@@ -2517,7 +2613,12 @@ export function validateMount(
     return issues;
   }
   const size = G.blueprintSizeClasses[doc.sizeClass];
-  if (mountSizeRank(spec.sizeClass) > mountSizeRank(size.maxMount))
+  // Guns, and what feeds and cools them, may be of any size: room, power, heat and mass decide
+  // (owner, 2026-12-24).
+  if (
+    !SIZE_FREE.has(spec.category) &&
+    mountSizeRank(spec.sizeClass) > mountSizeRank(size.maxMount)
+  )
     err(
       "mount.size-class",
       `${spec.label} is ${spec.sizeClass}; a size-${doc.sizeClass} blueprint allows up to ${size.maxMount}`,
@@ -2534,7 +2635,7 @@ export function validateMount(
     );
   }
   // 2026-09-29 mount rules (documents with `mountTiles`): weapons and sensors only on roof mount
-  // tiles; only propulsion on side/aft faces (edge openings are hull doors, not mounts).
+  // tiles; only propulsion and side guns on side/aft faces (edge openings are hull doors, not mounts).
   const strict = doc.mountTiles !== undefined;
   const onTile = mount.tile !== undefined;
   if (onTile) {
@@ -2563,11 +2664,17 @@ export function validateMount(
       "mount.tile-required",
       `${spec.label} must sit on a roof mount tile (fixed or turret)`,
     );
-  if (strict && mount.attach === "face" && spec.category !== "propulsion")
-    err(
-      "mount.side-engines-only",
-      `Only engines mount on side or aft faces; move ${spec.label} to the roof`,
-    );
+  if (strict && mount.attach === "face" && spec.category !== "propulsion") {
+    const along =
+      mount.normal === "port" || mount.normal === "starboard" ? 0 : 1;
+    if (!isSideGun(spec))
+      err(
+        "mount.side-engines-only",
+        `Only engines and side guns mount on side or aft faces; move ${spec.label} to the roof`,
+      );
+    else if (!Number.isInteger(mount.at[along] - spec.cells[0] / 2))
+      err("mount.face-grid", `${spec.label} must stand on whole tiles`);
+  }
   if (mount.attach === "interior") {
     if (!spec.attach.includes("interior"))
       err("mount.attach", `${spec.label} is not an interior module`);
@@ -2711,6 +2818,26 @@ export function validateMount(
             "mount.face-covered",
             `${spec.label} face is covered by volume ${o.volume.id}`,
           );
+      // Barrels are longer than their mount is deep.
+      const half = spec.cells[0] / 2 - 0.05;
+      const inHull = (out: number, across: number) =>
+        geoms.some(
+          (o) =>
+            o.outline &&
+            o.z[0] < place.z[1] &&
+            place.z[0] < o.z[1] &&
+            insideOutline(
+              o.outline,
+              mount.at[0] + nx * out - ny * across,
+              mount.at[1] + ny * out + nx * across,
+            ),
+        );
+      if (isSideGun(spec))
+        for (let out = sideGunLengthM(spec.sizeClass); out > 0.3; out -= 0.25)
+          if ([-half, 0, half].some((across) => inHull(out, across))) {
+            err("mount.barrels", `${spec.label} points into the hull`);
+            break;
+          }
     }
   }
   for (const o of others) {
@@ -2946,22 +3073,6 @@ function checkShipPrefab(
       `Structure is ${bx1 - bx0} x ${by1 - by0} m; size ${doc.sizeClass} allows ${size.maxCells[0]} x ${size.maxCells[1]} m`,
       docRef,
     );
-  // A roof mount tile is one hardpoint however many linked items it carries. Edge openings
-  // (airlocks, cargo doors, docking ports) are hull doors, not hardpoint mounts (Roof Mounts rule,
-  // 2026-09-29), so they do not count against the size-class budget.
-  const hardpoints =
-    doc.mounts.filter(
-      (m) =>
-        m.attach !== "interior" && m.attach !== "edge" && m.tile === undefined,
-    ).length + (doc.mountTiles?.length ?? 0);
-  if (hardpoints > size.maxMounts)
-    push(
-      "error",
-      "size.mounts",
-      `Size ${doc.sizeClass} allows ${size.maxMounts} hardpoint mounts (has ${hardpoints})`,
-      docRef,
-    );
-
   // Rooms (validated per deck).
   const claimedByDeck = new Map<number, Map<string, string>>();
   for (const room of doc.rooms) {
@@ -3409,7 +3520,7 @@ export function buttonApproachRect(
 /** Standing place beside a bunk: this far out from its open side, this much kept clear around it. */
 export const WAKE_OFFSET_M = 0.5;
 export const WAKE_HALF_M = 0.4;
-const WAKE_ZONE_ID = "wake-place";
+export const WAKE_ZONE_ID = "wake-place";
 
 /** Where people wake (prefab plan metres): on the open side of the bunk the ship names. */
 export function prefabWakePoint(
@@ -3427,7 +3538,7 @@ export function prefabWakePoint(
 }
 
 /** Fixtures and cargo grids must leave the same equipment and approaches clear. */
-function storageExclusions(
+export function storageExclusions(
   doc: ShipPrefabDocumentV1,
   interior: DerivedInterior,
   deck: number,
@@ -3477,6 +3588,42 @@ function storageExclusions(
 }
 
 /**
+ * The placed chair that belongs to the ship's helm console: on the tile right in front of it, with
+ * the same way of looking. A chair without a console controls nothing.
+ */
+export function prefabPilotChair(
+  doc: ShipPrefabDocumentV1,
+  catalog?: PrefabComponentCatalog,
+): { id: string; at: Pt; helm: string } | null {
+  const chairs = (doc.fixtures ?? []).filter((f) => f.design === PILOT_CHAIR);
+  if (!chairs.length || !catalog) return null;
+  for (const m of doc.mounts) {
+    const spec = catalog.get(m.component);
+    if (m.attach !== "interior" || spec?.station !== "pilot") continue;
+    const { anchor } = placeMount(m, spec, []);
+    const facing = m.normal ?? "fore";
+    const [nx, ny] = NORMAL_VECTOR[facing];
+    const chair = chairs.find(
+      (f) =>
+        f.facing === facing &&
+        Math.hypot(
+          f.at[0] + 0.5 + nx - anchor[0],
+          f.at[1] + 0.5 + ny - anchor[1],
+        ) < 1e-6,
+    );
+    // The first console is the helm, as in `deriveInterior`.
+    return chair
+      ? {
+          id: chair.id,
+          at: [chair.at[0] + 0.5, chair.at[1] + 0.5],
+          helm: m.id,
+        }
+      : null;
+  }
+  return null;
+}
+
+/**
  * Fixture issues: each hand-placed storage object stands on full floor inside one room, clear of
  * its walls, and never in a door or pilot approach, a wall button's standing zone, an interior
  * module or another fixture (so it can never seal a door, the airlock cycle or a button).
@@ -3492,74 +3639,97 @@ export function validatePrefabFixtures(
 }[] {
   const fixtures = doc.fixtures ?? [];
   if (!fixtures.length) return [];
-  const out: ReturnType<typeof validatePrefabFixtures> = [];
-  const push = (code: string, message: string, id: string) =>
-    out.push({ severity: "error", code, message, id });
   const interior = deriveInterior(doc, 0, catalog);
-  const { zones, modules, buttons } = storageExclusions(
-    doc,
-    interior,
-    0,
-    catalog,
+  const taken = storageExclusions(doc, interior, 0, catalog);
+  const chair = prefabPilotChair(doc, catalog);
+  return fixtures.flatMap((f, i) =>
+    fixtureIssues(doc, f, interior, taken, fixtures.slice(0, i), chair),
   );
-  const rects = new Map<string, Rect4>();
-  for (const f of fixtures) {
-    const socket = interior.sockets.find((s) => s.fixture === f.id);
-    const [w, h] = fixtureSize(f);
-    const r: Rect4 = [f.at[0], f.at[1], f.at[0] + w, f.at[1] + h];
-    rects.set(f.id, r);
-    const room = socket && doc.rooms.find((x) => x.id === socket.room);
-    const own = room
-      ? interior.floors.filter((c) => c.room === room.id && !c.partial)
-      : [];
-    const onFloor =
-      !!room &&
-      [...Array(Math.ceil(r[2] - 1e-9) - Math.floor(r[0]))].every((_, i) =>
-        [...Array(Math.ceil(r[3] - 1e-9) - Math.floor(r[1]))].every((_, j) =>
-          own.some(
-            (c) =>
-              c.cell[0] === Math.floor(r[0]) + i &&
-              c.cell[1] === Math.floor(r[1]) + j,
-          ),
+}
+
+/**
+ * The issues of one fixture beside what `taken` keeps clear and the fixtures in `others`; `chair`
+ * is the chair that belongs to the helm (`prefabPilotChair`).
+ */
+export function fixtureIssues(
+  doc: Pick<ShipPrefabDocumentV1, "rooms">,
+  f: PrefabFixture,
+  interior: Pick<DerivedInterior, "floors">,
+  { zones, modules, buttons }: ReturnType<typeof storageExclusions>,
+  others: readonly PrefabFixture[],
+  chair?: ReturnType<typeof prefabPilotChair>,
+): ReturnType<typeof validatePrefabFixtures> {
+  const out: ReturnType<typeof validatePrefabFixtures> = [];
+  const push = (code: string, message: string) =>
+    out.push({ severity: "error", code, message, id: f.id });
+  const rectOf = (x: PrefabFixture): Rect4 => {
+    const [w, h] = fixtureSize(x);
+    return [x.at[0], x.at[1], x.at[0] + w, x.at[1] + h];
+  };
+  const r = rectOf(f);
+  const [cx, cy] = [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2].map(Math.floor);
+  const under = interior.floors.find(
+    (c) => c.cell[0] === cx && c.cell[1] === cy,
+  )?.room;
+  const room = under && doc.rooms.find((x) => x.id === under);
+  const own = room
+    ? interior.floors.filter((c) => c.room === room.id && !c.partial)
+    : [];
+  const onFloor =
+    !!room &&
+    [...Array(Math.ceil(r[2] - 1e-9) - Math.floor(r[0]))].every((_, i) =>
+      [...Array(Math.ceil(r[3] - 1e-9) - Math.floor(r[1]))].every((_, j) =>
+        own.some(
+          (c) =>
+            c.cell[0] === Math.floor(r[0]) + i &&
+            c.cell[1] === Math.floor(r[1]) + j,
         ),
-      );
-    if (!room || !onFloor) {
-      push(
-        "fixture.room",
-        `${f.id} must stand on full floor inside one room`,
-        f.id,
-      );
-      continue;
-    }
-    const g = FIXTURE_WALL_GAP_M - 1e-9;
-    if (
-      r[0] < room.rect[0] + g ||
+      ),
+    );
+  if (!room || !onFloor) {
+    push("fixture.room", `${f.id} must stand on full floor inside one room`);
+    return out;
+  }
+  const g = FIXTURE_WALL_GAP_M - 1e-9;
+  const walkable = f.design === PILOT_CHAIR;
+  if (walkable && f.id !== chair?.id)
+    push(
+      "fixture.chair",
+      `${f.id} must stand on the tile in front of the helm console and look the same way`,
+    );
+  if (
+    !walkable &&
+    (r[0] < room.rect[0] + g ||
       r[1] < room.rect[1] + g ||
       r[2] > room.rect[2] - g ||
-      r[3] > room.rect[3] - g
-    )
+      r[3] > room.rect[3] - g)
+  )
+    push(
+      "fixture.wall",
+      `${f.id} must keep ${FIXTURE_WALL_GAP_M} m from the walls of ${room.id}`,
+    );
+  for (const z of walkable ? [] : zones)
+    if (planRectsOverlap(z.rect, r))
       push(
-        "fixture.wall",
-        `${f.id} must keep ${FIXTURE_WALL_GAP_M} m from the walls of ${room.id}`,
-        f.id,
+        "fixture.approach",
+        `${f.id} blocks the ${z.id === "pilot-approach" ? "pilot seat approach" : z.id === WAKE_ZONE_ID ? "place where people wake" : `door ${z.id} approach`}`,
       );
-    for (const z of zones)
-      if (planRectsOverlap(z.rect, r))
-        push(
-          "fixture.approach",
-          `${f.id} blocks the ${z.id === "pilot-approach" ? "pilot seat approach" : z.id === WAKE_ZONE_ID ? "place where people wake" : `door ${z.id} approach`}`,
-          f.id,
-        );
-    for (const b of buttons)
-      if (planRectsOverlap(b.rect, r))
-        push("fixture.button", `${f.id} blocks wall button ${b.id}`, f.id);
-    for (const m of modules)
-      if (planRectsOverlap(m.rect, r))
-        push("fixture.module", `${f.id} overlaps module ${m.id}`, f.id);
-    for (const [other, q] of rects)
-      if (other !== f.id && planRectsOverlap(q, r))
-        push("fixture.overlap", `${f.id} overlaps fixture ${other}`, f.id);
-  }
+  for (const b of walkable ? [] : buttons)
+    if (planRectsOverlap(b.rect, r))
+      push("fixture.button", `${f.id} blocks wall button ${b.id}`);
+  const helm =
+    f.design === COMMAND_POST && modules.find((m) => m.id === chair?.helm);
+  if (f.design === COMMAND_POST && !(helm && isHelmOf(r, helm.rect)))
+    push(
+      "fixture.post",
+      `${f.id} must stand round the helm console, with a pilot chair before it`,
+    );
+  for (const m of modules)
+    if (m !== helm && planRectsOverlap(m.rect, r))
+      push("fixture.module", `${f.id} overlaps module ${m.id}`);
+  for (const other of others)
+    if (planRectsOverlap(rectOf(other), r))
+      push("fixture.overlap", `${f.id} overlaps fixture ${other.id}`);
   return out;
 }
 
@@ -3876,7 +4046,69 @@ const BASTION_R4 = bastionPropulsion("bastion-propulsion-v2", 1.5, 8, 6);
 const BASTION_R5 = bastionPropulsion("bastion-propulsion-v3", 1.6, 9, 7);
 /** The plan that replaces it is 23 t heavier, with medium jets instead of small ones. */
 const BASTION_PLAN = bastionPropulsion("bastion-plan-propulsion-v1", 1.5, 5, 3);
+/** These plans have to fly like the lighter or stronger ships they replace. */
+function planPropulsion(
+  revision: string,
+  drive: string,
+  ahead: number,
+  astern: number,
+  rcs: number,
+) {
+  return {
+    revision,
+    lateralRcsMultiplier: 1,
+    scale(componentId: string, reverse = false) {
+      if (componentId === drive) return reverse ? astern : ahead;
+      return componentId.startsWith("rcs.") ? rcs : 1;
+    },
+  };
+}
+const thrusters = (revision: string, rcs: number) =>
+  planPropulsion(revision, "", 1, 1, rcs);
+const INSTALLED = new Map([
+  [
+    "au.s.lumen-plan",
+    planPropulsion(
+      "lumen-plan-propulsion-v1",
+      "resonance-drive.aurelian.md",
+      1.3,
+      2,
+      1.3,
+    ),
+  ],
+  [
+    "fed.s.petrel-plan",
+    planPropulsion(
+      "petrel-plan-propulsion-v1",
+      "thrust-block.md",
+      1.15,
+      1.65,
+      1.3,
+    ),
+  ],
+  // Stronger small thrusters only, so that these heavier ships stop and turn like today's.
+  ["fed.s.wren-plan", thrusters("wren-plan-propulsion-v1", 1.4)],
+  ["cw.s.patrol-plan", thrusters("patrol-plan-propulsion-v1", 1.4)],
+  ["fed.m.wayfarer-plan", thrusters("wayfarer-plan-propulsion-v1", 1.4)],
+  ["fed.m.crest-plan", thrusters("crest-plan-propulsion-v1", 1.35)],
+  ["cw.m.cutter-plan", thrusters("cutter-plan-propulsion-v1", 1.35)],
+  ["fed.m.heron-plan", thrusters("heron-plan-propulsion-v1", 1.25)],
+  ["cry.m.shard-plan", thrusters("shard-plan-propulsion-v1", 2.5)],
+  [
+    "fed.s.shuttle-plan",
+    // Two engines on so small a hull: together they give just what the flight computer uses.
+    planPropulsion(
+      "shuttle-plan-propulsion-v2",
+      "thrust-block.sm",
+      0.59,
+      1.1,
+      1.15,
+    ),
+  ],
+]);
 export function installedPropulsion(doc: ShipPrefabDocumentV1) {
+  const installed = INSTALLED.get(doc.id);
+  if (installed) return installed;
   if (doc.id === "fed.l.bastion-plan") return BASTION_PLAN;
   if (doc.id !== "fed.l.bastion") return;
   if (doc.revision === 4) return BASTION_R4;

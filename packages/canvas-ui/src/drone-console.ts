@@ -22,7 +22,7 @@ import { createDataTable, type TableColumn } from "./kit/data";
 import { touching } from "./kit/data/interaction";
 import { GUTTER } from "./kit/data/scroll-area";
 import { drawButton, drawToggleButton } from "./kit/display/button";
-import { drawText } from "./kit/display/text";
+import { drawText, nameText } from "./kit/display/text";
 import { drawTabs } from "./kit/overlays/tabs";
 import type { Rect } from "./layout";
 import type { CanvasServiceView } from "./ship-systems";
@@ -143,7 +143,7 @@ export const fallText = (f: DroneFallRow) =>
   `Level ${f.level} · ${f.weapon}${f.how === "shot" ? "" : `, ${f.how}`} · ${metres(f.distanceM)} · ${f.seconds.toFixed(1)} s`;
 
 const COLUMNS: readonly TableColumn<DroneScoreRow>[] = [
-  { id: "name", title: "Player", value: (s) => s.name, minWidth: 90 },
+  { id: "name", title: "Player", value: (s) => nameText(s.name), minWidth: 90 },
   {
     id: "dps",
     title: "Damage/s",
@@ -227,6 +227,7 @@ export function createDroneBoard(ui: CanvasUI, id: string) {
           width: 84,
         });
         drawText(ui, f.name, r.x + 88, y, {
+          name: true,
           size: 14,
           color: palette.muted,
           width: left - 92,

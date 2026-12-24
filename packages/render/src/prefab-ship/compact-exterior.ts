@@ -1,5 +1,6 @@
 import { remoteJointMotion, splitRemoteJoints } from "./remote-joints";
 import { formationLights } from "./formation-lights";
+import { createNameBoard, isNameMark, type NameBoard } from "./name-boards";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import {
   projectedPaint,
@@ -397,6 +398,18 @@ export function formationBank<T extends { mesh: Mesh }>(
     },
     instance(full: TransformNode, shipId: string, coarse?: TransformNode) {
       const motion = remoteJointMotion(full, shipId, instantiate);
+      let name: string | undefined, board: NameBoard | undefined;
+      const place = (parts: T[], parent: TransformNode) =>
+        instantiate(
+          name === undefined ? parts : parts.filter((p) => !isNameMark(p.mesh)),
+          parent,
+          shipId,
+        );
+      const dropBoard = () => {
+        board?.dispose();
+        board = undefined;
+      };
+      full.onDisposeObservable.addOnce(dropBoard);
       let shell: TransformNode | undefined;
       let shellVisible = false;
       const original = coarse?.getChildren().slice();
@@ -404,8 +417,27 @@ export function formationBank<T extends { mesh: Mesh }>(
       let compact = false;
       let detail: TransformNode | undefined, reduced: TransformNode | undefined;
       let simplified = false;
+      const releaseFull = () => {
+        if (shellVisible) motion.releaseDetail();
+        else motion.dispose();
+        close?.dispose();
+        distant?.dispose();
+        close = distant = detail = reduced = undefined;
+        simplified = false;
+        compact = false;
+        dropBoard();
+      };
       return {
         activeMounts: motion.activeMounts,
+        releaseFull,
+        /** The ship's own name, or undefined for the design's on the shared marks. */
+        setName(next: string | undefined) {
+          if (next === name) return;
+          // With or without the shared marks: the next frame places the parts again.
+          if ((next === undefined) !== (name === undefined)) releaseFull();
+          name = next;
+          if (next !== undefined) board?.write(next);
+        },
         updateMotion(
           dt: number,
           px: number,
@@ -449,17 +481,23 @@ export function formationBank<T extends { mesh: Mesh }>(
             const merged = compactParts(parts);
             if (cancel) {
               // Keep transparent surfaces, lamps and effects identical at both sizes.
-              instantiate(merged.slice(1), distant, shipId);
+              place(merged.slice(1), distant);
               detail = new TransformNode(full.name + ":paint", scene);
               detail.parent = distant;
               instantiate([merged[0]], detail, shipId);
-            } else instantiate(merged, distant, shipId);
+            } else place(merged, distant);
           }
           if (!next && !close) {
             close = new TransformNode(full.name + ":close", scene);
             close.parent = full;
-            instantiate(parts, close, shipId);
+            place(parts, close);
           }
+          if (name !== undefined)
+            board ??= createNameBoard(
+              full,
+              parts.map((p) => p.mesh).filter(isNameMark),
+              name,
+            );
           if (simplify && relief && distant && !reduced) {
             reduced = new TransformNode(full.name + ":relief", scene);
             reduced.parent = distant;
@@ -470,15 +508,6 @@ export function formationBank<T extends { mesh: Mesh }>(
           detail?.setEnabled(!simplify);
           distant?.setEnabled(next);
           close?.setEnabled(!next);
-        },
-        releaseFull() {
-          if (shellVisible) motion.releaseDetail();
-          else motion.dispose();
-          close?.dispose();
-          distant?.dispose();
-          close = distant = detail = reduced = undefined;
-          simplified = false;
-          compact = false;
         },
       };
     },

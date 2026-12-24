@@ -13,6 +13,7 @@ import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-cat
 import { readWayfarerAuthoredStudy } from "@sidereal/content/wayfarer-authored-study";
 import { dressShip } from "@sidereal/sim/ship-dresser";
 import { orbitalWalls } from "./orbital-walls";
+import { every } from "@sidereal/content/test-every";
 
 const load = (name: string) =>
   JSON.parse(
@@ -126,9 +127,8 @@ it("keeps transformed authored bounds off the floor and clear of doors, glass, f
   expect(seen.has("prop.props_bridge.cockpit_side_panel")).toBe(true);
 });
 
-it.each(ROOM_TYPE_IDS)(
-  "selects real study pieces for %s and limits density",
-  (type) => {
+it("selects real study pieces for every room type and limits density", () =>
+  every(ROOM_TYPE_IDS, (type) => {
     const d: ShipPrefabDocumentV1 = {
       ...doc,
       rooms: [{ ...doc.rooms[0], type, rect: [0, 0, 8, 4] }],
@@ -139,8 +139,7 @@ it.each(ROOM_TYPE_IDS)(
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.length).toBeLessThanOrEqual(6);
     for (const row of rows) expect(pieces.has(row.piece)).toBe(true);
-  },
-);
+  }));
 
 it("clips oversized room stamps to the true hull and keeps glazing and wall controls uncovered", () => {
   const d = blankShipPrefab("test.s.clipped", "Clipped");

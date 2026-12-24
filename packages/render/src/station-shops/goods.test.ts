@@ -141,11 +141,18 @@ describe("a shop's goods in the scene", () => {
         copies().some((m) => m.name.endsWith(`:${display.id}`)),
         display.id,
       ).toBe(true);
+    for (const { id } of layout.displays.filter((d) => d.floor))
+      expect(
+        copies().filter((m) => m.name.endsWith(`:${id}`)).length,
+        id,
+      ).toBeLessThanOrEqual(2); // one part: its paint and its lamps
     const asked = loads.mock.calls.map(([url]) => String(url));
     expect(asked).toContain(fleetUrl(fleetModel("reactor.sm")!.sha256));
     expect(new Set(asked).size).toBe(asked.length);
     const parts = asked.filter((url) => url.includes("/fleet/"));
-    expect(parts.length).toBeGreaterThan(10);
+    expect(parts).toHaveLength(
+      new Set(layout.displays.map((d) => d.definitionId)).size,
+    );
     for (const url of asked)
       if (!parts.includes(url))
         expect(
@@ -203,6 +210,38 @@ describe("a shop's goods in the scene", () => {
     shop.stock(new Map());
     await shop.ready();
     expect(copies().length).toBe(full);
+  });
+  it("puts a sign on a stand that sold out, and never a ghost of the part", async () => {
+    const layout = shopLayout(KEYSTONE, stationShop("power")!)!;
+    const shop = enter(layout, createShopGoods(scene).show(layout, wing));
+    await shop.ready();
+    const { id, definitionId } = layout.displays.find((d) => d.floor)!;
+    const on = (name: string) =>
+      copies().filter((m) => m.name === `${name}:${id}` && m.isEnabled());
+    expect(on("shop-good").length).toBeGreaterThan(0);
+    expect(on("shop-empty")).toEqual([]);
+    shop.stock(new Map([[definitionId, 0]]));
+    await shop.ready();
+    expect(on("shop-good")).toEqual([]);
+    expect(on("shop-empty")).toHaveLength(2);
+    shop.stock(new Map([[definitionId, 1]]));
+    await shop.ready();
+    expect(on("shop-good").length).toBeGreaterThan(0);
+    expect(on("shop-empty")).toEqual([]);
+  });
+  it("shows what stands on a floor from anywhere in its own hall (#917)", async () => {
+    const layout = shopLayout(KEYSTONE, stationShop("power")!)!;
+    const shop = createShopGoods(scene).show(layout, wing);
+    const { id, at } = layout.displays.find((d) => d.floor)!;
+    const shown = () =>
+      copies().some((m) => m.name === `shop-good:${id}` && m.isEnabled());
+    const far: [number, number] = [at[0], at[1] - 45];
+    shop.look(far, true);
+    await shop.ready();
+    expect(shown()).toBe(true);
+    // Not through a door, from the next room.
+    shop.look(far, false);
+    expect(shown()).toBe(false);
   });
   it("shows a neighbour's goods only close by and keeps them for later", async () => {
     const layout = shopLayout(KEYSTONE, stationShop("weapons")!)!;

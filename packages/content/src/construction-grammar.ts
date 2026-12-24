@@ -50,7 +50,6 @@ export interface BlueprintSizeClass {
   maxCells: [number, number];
   maxMount: MountSizeId;
   maxDecks: number;
-  maxMounts: number;
 }
 
 /** Roof mount tile kinds (owner 2026-09-29): fixed directional plinths and rotating turret rings. */
@@ -60,6 +59,8 @@ export interface MountTileSpec {
   massKg: number;
   /** Traverse drive draw (turrets) while tracking. */
   powerKw: number;
+  /** Draw at rest. With it the mount counts in the power of a ship (`mount-draw.ts` in sim). */
+  restKw?: number;
   heatKw: number;
   /** Fixed: full width of the boresight cone. Turret: traverse range. */
   arcDeg: number;

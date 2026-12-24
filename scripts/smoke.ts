@@ -46,6 +46,7 @@ import {
 } from "./lifecycle-smoke";
 import { operatorCall, operatorSql } from "./smoke-operator";
 import { contentDefinitionsSmoke } from "./content-definitions-smoke";
+import { developerSmoke } from "./developer-smoke";
 import { itemDefinitionsSmoke } from "./item-definitions-smoke";
 import { componentDefinitionsSmoke } from "./component-definitions-smoke";
 import {
@@ -965,6 +966,13 @@ if (restore) {
     };
     summary.lifecycle_log = assertLogInvariants(lifecycleSql);
     summary.content_definitions_x1 = await contentDefinitionsSmoke(
+      host,
+      database,
+      wait,
+      (reducer, ...args) => operatorCall(host, database, reducer, ...args),
+      lifecycleSql,
+    );
+    summary.developer_mode = await developerSmoke(
       host,
       database,
       wait,

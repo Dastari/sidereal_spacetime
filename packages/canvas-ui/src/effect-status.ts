@@ -7,7 +7,7 @@ import type { ItemEffect } from "@sidereal/content/item-effects";
 import type { SubstancePhase } from "@sidereal/sim/contraband";
 import { drawPlate } from "./kit/display/hud";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
-import { drawText, textWidth } from "./kit/display/text";
+import { drawText, textWidth, nameText } from "./kit/display/text";
 import { palette, type CanvasUI } from "./toolkit";
 
 export interface EffectStatus {
@@ -81,7 +81,7 @@ export function drawEffectStatus(
       { label, time, share } = effectLine(e, now),
       // The widest time, so that the plate does not change its width as it counts.
       wide = textWidth(ui, "00.0 s", 14),
-      w = 36 + textWidth(ui, label, 15) + 14 + wide + 12;
+      w = 36 + textWidth(ui, nameText(label), 15) + 14 + wide + 12;
     if (y - HEIGHT - GAP < top) {
       x += widest + GAP;
       y = bottom;
@@ -92,7 +92,7 @@ export function drawEffectStatus(
     widest = Math.max(widest, w);
     drawPlate(ui, { x, y, w, h: HEIGHT }, { accent: color, passive: true });
     drawIcon(ui, { x: x + 10, y: y + 6, w: 18, h: 18 }, icon, { color });
-    drawText(ui, label, x + 36, y + 6, { size: 15 });
+    drawText(ui, label, x + 36, y + 6, { name: true, size: 15 });
     drawText(ui, time, x + w - 12, y + 7, {
       size: 14,
       color: palette.muted,

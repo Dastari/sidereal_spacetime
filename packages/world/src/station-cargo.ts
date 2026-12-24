@@ -33,6 +33,7 @@ import {
   deckLineOfSight,
   type DeckCollisionFrame,
 } from "@sidereal/sim/construction-collision";
+import { deliveryFloor } from "@sidereal/sim/station-delivery-ship";
 import { shipToStation } from "@sidereal/sim/station-berth-floor";
 import {
   STATION_CARGO,
@@ -401,7 +402,7 @@ const note = (ctx: Context, crateId: string, action: string, job: Job) =>
   );
 
 /** Crates that stand on a floor of the station, and places kept for those on their way to it. */
-function floorCrates(
+export function floorCrates(
   ctx: Context,
   stationId: string,
   plan: StationPlan,
@@ -415,6 +416,11 @@ function floorCrates(
   if (deck === stationDockDeck(plan))
     for (const job of ctx.db.stationBeamJob.by_station.filter(stationId))
       if (!job.load) rows.push(slotOf(job));
+  if (deck === stationDockDeck(plan))
+    for (const { crates } of ctx.db.stationDeliveryShip?.by_station.filter(
+      stationId,
+    ) ?? [])
+      if (crates) rows.push(...deliveryFloor(JSON.parse(crates)));
   return rows;
 }
 

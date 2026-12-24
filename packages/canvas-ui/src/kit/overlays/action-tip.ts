@@ -1,7 +1,7 @@
 import type { Rect } from "../../layout";
 import type { CanvasUI } from "../../toolkit";
 import { drawInputHint, hintWidth } from "../display/input-hint";
-import { drawText, textWidth } from "../display/text";
+import { drawText, textWidth, nameText } from "../display/text";
 import {
   alpha,
   clamp,
@@ -35,6 +35,8 @@ export interface ActionTipProps {
   readonly rows: readonly ActionTipRow[];
   /** Only the first possible action, for an object nobody asked for. */
   readonly brief?: boolean;
+  /** It offers nothing, but its name is worth showing: a camera on the wall. */
+  readonly named?: boolean;
   /** The colour of whoever owns the object. */
   readonly accent?: string;
   /** What must stay in sight: the character, the crosshair, other panels. */
@@ -175,7 +177,7 @@ export function actionTipSize(
     ),
     more = props.brief ? props.rows.length - rows.length : 0;
   const w = Math.max(
-    props.brief ? 0 : textWidth(ui, props.name, SMALL),
+    props.brief ? 0 : textWidth(ui, nameText(props.name), SMALL),
     props.brief || !props.note ? 0 : textWidth(ui, props.note, SMALL),
     ...rows.map(
       ({ label, allowed, why }) =>
@@ -193,7 +195,9 @@ export function actionTipSize(
     ),
     h:
       rows.length * row +
-      (props.brief ? 6 : HEAD + (props.note ? NOTE : 0) + 8),
+      (props.brief
+        ? 6
+        : HEAD + (props.note ? NOTE : 0) + (rows.length ? 8 : 4)),
     row,
     keys,
     more,
@@ -203,7 +207,7 @@ export function actionTipSize(
 /**
  * The actions of an object, beside it. Everything it offers is there; what is
  * not possible now is grey and says why. Returns the area it covers, or nothing
- * when the object is out of the picture or offers nothing.
+ * when the object is out of the picture or offers nothing, unless it is `named`.
  */
 export function drawActionTip(
   ui: CanvasUI,
@@ -211,7 +215,7 @@ export function drawActionTip(
   props: ActionTipProps,
 ): Rect | undefined {
   const rows = shown(props);
-  if (!rows.length) return undefined;
+  if (!rows.length && !props.named) return undefined;
   const { w, h, row, keys, more } = actionTipSize(ui, props),
     state = local<{ side?: PopupSide }>(ui, id, () => ({})),
     placed =
@@ -238,6 +242,7 @@ export function drawActionTip(
     let y = rect.y + 3;
     if (!props.brief) {
       drawText(ui, props.name, rect.x + PAD, y + 5, {
+        name: true,
         size: SMALL,
         color: accent,
         width: rect.w - PAD * 2,
@@ -250,7 +255,7 @@ export function drawActionTip(
           width: rect.w - PAD * 2,
         });
       }
-      rule(ui, rect.x + PAD, y + HEAD - 2, rect.w - PAD * 2);
+      if (rows.length) rule(ui, rect.x + PAD, y + HEAD - 2, rect.w - PAD * 2);
       y += HEAD;
     }
     for (const { id: action, label, key, allowed, why } of rows) {

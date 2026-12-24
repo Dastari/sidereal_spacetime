@@ -82,6 +82,7 @@ function fixture() {
     definitionId: "definition",
   }));
   const actors = [a];
+  const switches: { deviceId: string; enabled: boolean }[] = [];
   const ctx: FlightViewContext = {
     sender: owner,
     db: {
@@ -105,6 +106,8 @@ function fixture() {
         by_owner: { filter: () => bindings },
       },
       constructionFlightFitting: { by_ship: { filter: () => rows } },
+      shipDeviceSwitch: { by_ship: { filter: () => switches } },
+      shipPowerDevice: { id: { find: (id) => ({ mountId: "mount:" + id }) } },
       constructionLocation: { characterId: { find: () => visit } },
       constructionFlightReview: { characterId: { find: () => review } },
       worldAdmission: { characterId: { find: () => admission } },
@@ -129,6 +132,7 @@ function fixture() {
     binding,
     bindings,
     rows,
+    switches,
     visit,
     admission,
     instance,
@@ -268,6 +272,19 @@ test("existing fitting view retains its original five-field wire schema while th
     ...rows[1],
     powered: false,
   });
+  // A switch covers every nozzle of its engine and nothing else.
+  f.rows[1].powered = true;
+  f.rows[2].sourceDeviceId = "mount-main#reverser";
+  f.rows[3].sourceDeviceId = "mount-main";
+  f.switches.push(
+    { deviceId: "main", enabled: false },
+    { deviceId: "other", enabled: true },
+  );
+  expect(
+    ownAuthoredFlightPowerFittings(f.ctx)
+      .filter((r) => !r.powered)
+      .map((r) => r.id),
+  ).toEqual(["device2", "device3"]);
   f.rows[0].sourceDeviceId = f.rows[1].sourceDeviceId;
   expect(ownAuthoredFlightFittings(f.ctx)).toEqual([]);
   expect(ownAuthoredFlightPowerFittings(f.ctx)).toEqual([]);

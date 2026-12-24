@@ -1,7 +1,7 @@
 import { drawReticle, reticleTone, type Reticle } from "./targeting";
 import { drawButton } from "./kit/display/button";
 import { drawPlate, drawValueTag } from "./kit/display/hud";
-import { drawText, textWidth } from "./kit/display/text";
+import { drawText, textWidth, nameText } from "./kit/display/text";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
 
@@ -271,8 +271,8 @@ export function drawEnvelope(
     const at = { x: x(hot) - 34, y: y(hot) - 34, w: 68, h: 68 };
     // A target frame already tells how far the ship is.
     const name = small.some((r) => meets(at, r))
-      ? hot.name
-      : hot.name + " · " + Math.round(hot.distance) + " m";
+      ? nameText(hot.name)
+      : nameText(hot.name) + " · " + Math.round(hot.distance) + " m";
     const half = textWidth(ui, name, 14) / 2 + 12;
     let top = y(hot) - 54,
       bottom = y(hot) + 36;

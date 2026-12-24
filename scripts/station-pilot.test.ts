@@ -1,3 +1,4 @@
+import { every } from "@sidereal/content/test-every";
 import { describe, expect, it } from "vitest";
 import {
   KEYSTONE_PLAN as plan,
@@ -91,23 +92,27 @@ function flyIn(
 }
 
 describe.each(["H2", "N2"])("the test pilot on the way to %s", (berthId) => {
-  it.each([0, 0.1, 0.3, 0.5, 1, 1.2, 1.5, 2, 3])(
-    "arrives with readings %f s late",
-    (late) => {
+  it("arrives with readings up to 3 s late", () =>
+    every([0, 0.1, 0.3, 0.5, 1, 1.2, 1.5, 2, 3], (late) => {
       expect(flyIn(berthId, () => late).seconds).toBeLessThan(75);
-    },
-  );
-  it.each([0.5, 1, 2])("arrives when a command takes %f s", (tripS) => {
-    expect(flyIn(berthId, () => 0.2, { tripS }).seconds).toBeLessThan(75);
-  });
-  it.each([
-    [10, 3],
-    [7, 3],
-    [4, 2],
-  ])("arrives when every %i s no reading comes for %i s", (every, stall) => {
-    const late = (now: number) => (now % every < stall ? now % every : 0);
-    expect(flyIn(berthId, late).seconds).toBeLessThan(75);
-  });
+    }));
+  it("arrives when a command takes up to 2 s", () =>
+    every([0.5, 1, 2], (tripS) => {
+      expect(flyIn(berthId, () => 0.2, { tripS }).seconds).toBeLessThan(75);
+    }));
+  it("arrives when now and then no reading comes for seconds", () =>
+    every(
+      [
+        [10, 3],
+        [7, 3],
+        [4, 2],
+      ],
+      (period, stall) => {
+        const late = (now: number) =>
+          now % period! < stall! ? now % period! : 0;
+        expect(flyIn(berthId, late).seconds).toBeLessThan(75);
+      },
+    ));
 });
 
 // Release 18, second try: the ship stood before H2 at x 40.7, y 83.2 and turned with -1.1 rad/s.

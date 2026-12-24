@@ -20,7 +20,9 @@ def seed_runtime(root: Path) -> None:
     """Every allowlisted entry must exist; a missing one is a broken build, not a skip."""
     for name in ("packages/content/src/ship-components.v1.json",
                  "packages/render/src/prefab-ship/orbital-kit.json",
-                 "assets/source/ship-kit/orbital-r001/orbital.kit.gz"):
+                 "assets/source/ship-kit/orbital-r001/orbital.kit.gz",
+                 "packages/render/src/prefab-ship/cabin-kit.json",
+                 "assets/source/ship-kit/cabin-r001/cabin.kit.gz"):
         target = root / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.symlink_to(ROOT / name)
@@ -218,6 +220,8 @@ class PrepareAppTests(unittest.TestCase):
             for pin in manifest["pieces"]:
                 if pin["id"] in fittings or pin["id"].startswith(("module.", "drive.", "reactor.", "prop.props_", "bow.")):
                     released.add(pin["sha256"])
+            cabin = json.loads((root / "packages/render/src/prefab-ship/cabin-kit.json").read_text())
+            released.update(pin["sha256"] for pin in cabin["pieces"])
             self.assertEqual({p.stem for p in (public / "ship-components/fleet").glob("*.bin")}, released)
             self.assertFalse(list(public.rglob("orbital.kit.gz")))
 

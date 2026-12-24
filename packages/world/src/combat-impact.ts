@@ -17,11 +17,18 @@ import {
   castPrefabBeam,
   castSegmentBeam,
   prefabBeamModel,
+  withStanding,
   type BeamHit,
+  type BeamObject,
   type BeamShipTarget,
   type PrefabBeamModel,
 } from "@sidereal/sim/prefab-beam";
-import { constructionCollision } from "./construction-doors";
+import {
+  constructionCollision,
+  instancePrefabOrigin,
+} from "./construction-doors";
+import { cargoBeamObjects } from "@sidereal/sim/cargo-containers";
+import { factoryCover } from "./factory-floor-space";
 import { castCharacterBeam } from "@sidereal/sim/combat-damage";
 import {
   characterTargets,
@@ -36,6 +43,7 @@ import { shipPrefabBinding, logicDoorOpen } from "./ship-logic";
 import { isShipLockedInTransit } from "./transit-gate";
 import { stationShotModel } from "./station-visit";
 import { droneInRay } from "./drones";
+import { cameraInShot } from "./station-sight";
 import type { LifecycleCause } from "./lifecycle";
 import { shipMotionOf } from "./ship-motion";
 
@@ -71,12 +79,32 @@ function beamModelFor(
   return model;
 }
 
+/** Cargo crates and production lines on the shooter's deck: they stop shots as furniture does. */
+function standingAboard(
+  ctx: Context,
+  instance: Instance,
+  characterId: string,
+): BeamObject[] {
+  const location = ctx.db.constructionLocation.characterId.find(characterId),
+    // A blast may outlast the stay of the person who threw the charge.
+    deckId = location?.instanceId === instance.id ? location.deckId : undefined;
+  return [
+    ...cargoBeamObjects(
+      [
+        ...(ctx.db.shipCargoContainer?.by_ship.filter(instance.id) ?? []),
+      ].filter((row) => deckId === undefined || row.deckId === deckId),
+      instancePrefabOrigin(instance),
+    ),
+    ...factoryCover(ctx, instance.id, deckId),
+  ];
+}
+
 /** Other ships further than this from the shooter's ship are never tested. */
 const OTHER_SHIP_REACH_M = 200;
 
-/** A beam hit, a body (`character`, `drone`), or a space obstacle (`asteroid`). */
+/** A beam hit, a body (`character`, `drone`), a camera on a station's wall, or a space obstacle (`asteroid`). */
 export type ShotHit = Omit<BeamHit, "kind"> & {
-  kind: BeamHit["kind"] | "character" | "drone" | "asteroid";
+  kind: BeamHit["kind"] | "character" | "drone" | "camera" | "asteroid";
 };
 
 /** The structure hit, unless a character body on the same ship and deck is reached first. */
@@ -109,6 +137,15 @@ export function resolveShotImpact(
       targetId: drone.droneId,
       distanceM: drone.distanceM,
       point: drone.point,
+    };
+  const camera =
+    !body && cameraInShot(ctx, actor, angle, structure.distanceM, slope);
+  if (camera)
+    return {
+      kind: "camera",
+      targetId: camera.cameraId,
+      distanceM: camera.distanceM,
+      point: camera.point,
     };
   return body
     ? {
@@ -153,9 +190,13 @@ function resolveStructureImpact(
           (d) => logicDoorOpen(ctx.db, binding, d.id) === false,
         )
       : undefined;
-    const model = closed?.length
-      ? { ...base, segments: base.segments.concat(closed) }
-      : base;
+    const standing = standingAboard(ctx, instance, actor.id);
+    const model = withStanding(
+      closed?.length
+        ? { ...base, segments: base.segments.concat(closed) }
+        : base,
+      () => standing,
+    );
     const own = ctx.db.ship.id.find(actor.shipId);
     if (!own)
       return castPrefabBeam(model, origin, angle, rangeM, undefined, slope);

@@ -71,13 +71,15 @@ interface Bay {
   seed: string;
   /** Every side of a hull has its own height, see `hullSides`. */
   own: number;
+  /** The ship is put together from parts of others. */
+  patched?: boolean;
 }
 /** One bay of the side. The hull line is across 0, space lies below it. */
 export function armourBay(
   pen: Pen,
   kind: ArmourKind,
   [a, b]: Range,
-  { z: [low, high], cut, seed, own }: Bay,
+  { z: [low, high], cut, seed, own, patched }: Bay,
 ) {
   const m = Math.round((a + b) / 2),
     shade = 1 + (hash01(seed, "tone") - 0.5) * 0.14,
@@ -156,6 +158,9 @@ export function armourBay(
   const small = (u: Range, z: Range, out: number, key: string) => {
     if (u[1] - u[0] < 14 || z[1] > cut) return;
     const at = u[0] + 2.5 + hash01(seed, key) * (u[1] - u[0] - 13),
+      // Beside a hull the covers of a hangar leave 15.5 texels: on the proudest
+      // plates these small things sit a little into the plate.
+      sunk = Math.max(0, out + own * 0.3 + 1.7 - 15.3),
       thing = (
         slot: StructureSlot,
         along: Range,
@@ -168,7 +173,7 @@ export function armourBay(
           slot,
           "across",
           along,
-          [-out - own * 0.3 - front, -out - own * 0.3 - back],
+          [-out - own * 0.3 - front + sunk, -out - own * 0.3 - back + sunk],
           up,
           { skip: ">" },
         );
@@ -186,6 +191,57 @@ export function armourBay(
   };
   switch (kind) {
     case "post":
+      if (patched && b - a >= 12) {
+        // No plate fitted: a dark hole with pipes, and what was at hand over it.
+        const vent = hash01(seed, "post") < 0.5,
+          [u, v] = [a + 1.4, b - 1.4];
+        block(
+          "hull.deep",
+          "secondary",
+          [u + 0.4, v - 0.4],
+          [low + 4, high - 2],
+          4,
+        );
+        block("hull.plate", "primary", [a + 1, b - 1], [low, low + 9], 11, {
+          skin: "panel",
+          cut: 2,
+        });
+        block(
+          "hull.plate",
+          "primary",
+          [a + 1.6, b - 1.6],
+          [high - 9, high],
+          9,
+          {
+            skin: "rail",
+          },
+        );
+        lamp("emit_a", [m - 3, m + 3], [high - 11, high - 9.6], 4);
+        if (vent) {
+          block("hull.post", "trim", [u, u + 2.6], [low + 7, high - 7], 11.6);
+          block("hull.post", "trim", [v - 2.6, v], [low + 7, high - 7], 11.6);
+          block(
+            "hull.pod",
+            "primary",
+            [u + 3.2, v - 3.2],
+            [low + 12, high - 13],
+            8.6,
+            { skin: "louvre", cut: 1 },
+          );
+        } else {
+          for (const [z, r, slot] of [
+            [low + 14, 2.3, "metal"],
+            [low + 20, 1.7, "accent"],
+            [low + 26, 2.3, "metal"],
+          ] as const)
+            pipe(z, r, [u, v], 6.5, slot);
+          block("hull.pod", "trim", [m - 3, m + 3], [low + 11, low + 29], 10, {
+            cut: 1,
+          });
+          lamp("emit_b", [m - 1, m + 1], [low + 15, low + 25], 10);
+        }
+        break;
+      }
       // A short side: one plate over the whole height, stepped once.
       block("hull.plate", "primary", [a + 1, b - 1], [low, 14], 11, {
         skin: "panel",
@@ -324,7 +380,7 @@ export function armourBay(
       if (cut > high) {
         const w = v - u - 12,
           z = (low + 12 + high - 7) / 2,
-          at = toPlan(pen.frame, u + 1 + w / 2, -11.5 - own * 0.3);
+          at = toPlan(pen.frame, u + 1 + w / 2, pen.before(-11.5 - own * 0.3));
         for (const [what, up, h, wide] of [
           ["emblem", 4.5, 17, 17],
           ["number", -8, 7, w * 0.84],
@@ -355,7 +411,7 @@ export function armourBay(
         const [z0, z1] = [low + 7, high - 10];
         pen.out.names.push({
           what: "slogan",
-          at: toPlan(pen.frame, m, -11.5 - own * 0.3),
+          at: toPlan(pen.frame, m, pen.before(-11.5 - own * 0.3)),
           turn: pen.frame.turn,
           z: (z0 + z1) / 2 / TEXELS,
           w: (v - u - 7) / TEXELS,
@@ -459,7 +515,7 @@ export function armourChin(
   pen: Pen,
   [a, b]: Range,
   { z: [low, high], own }: Omit<Bay, "cut" | "seed">,
-  named: boolean,
+  written?: "name" | "number",
 ) {
   const board = (
     slot: StructureSlot,
@@ -479,16 +535,16 @@ export function armourChin(
       { skip: ">", soft: HEAVY, box: [u[0], v[0], u[1], v[1]], ...look },
     );
   if (b - a < 16) return;
-  if (named) {
+  if (written) {
     board("primary", [a, b], [low + 1, high], 13, { cut: 3, skin: "plain" });
     for (const u of [a - 2, b - 3])
       board("secondary", [u, u + 5], [low - 1, high + 1], 14.2, {
         skin: "plain",
       });
     pen.out.names.push({
-      what: "name",
+      what: written,
       light: true,
-      at: toPlan(pen.frame, (a + b) / 2, -13 - own * 0.3),
+      at: toPlan(pen.frame, (a + b) / 2, pen.before(-13 - own * 0.3)),
       turn: pen.frame.turn,
       z: (low + 1 + high) / 2 / TEXELS,
       w: (b - a - 11) / TEXELS,

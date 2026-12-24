@@ -873,11 +873,11 @@ test("operator assigns the owner-picked Wren prefab: owned ship, active access, 
     expectedCharacters: 2,
   });
   const wren = prefabShipSpawner(OWNER_STARTER_PREFAB_ID)!;
-  expect(wren).toMatchObject({ prefabId: "fed.s.wren", legacy: false });
+  expect(wren).toMatchObject({ prefabId: "fed.s.wren-plan", legacy: false });
   assignPrefabShip(f.ctx, {
     operationId: "assign-wren-01",
     characterId: a.actor.id,
-    prefabId: "fed.s.wren",
+    prefabId: "fed.s.wren-plan",
     expectedCatalogRevision: wren.catalogRevision,
     spawnPoseJson: "",
     expectedCharacterShipId: "",
@@ -885,9 +885,9 @@ test("operator assigns the owner-picked Wren prefab: owned ship, active access, 
   });
   const actor = f.db.character.id.find(a.actor.id);
   const instance = f.db.constructionInstance.id.find(actor.shipId);
-  expect(instance.blueprintId).toMatch(/^trusted-prefab:fed\.s\.wren:/);
+  expect(instance.blueprintId).toMatch(/^trusted-prefab:fed\.s\.wren-plan:/);
   expect(instance.blueprintSha256).toBe(wren.blueprintSha256);
-  expect(f.db.ship.id.find(actor.shipId).name).toBe("Wren");
+  expect(f.db.ship.id.find(actor.shipId).name).toBe("Teal");
   expect(f.db.ship.id.find(actor.shipId).owner.toHexString()).toBe(OWNER_A);
   expect(f.db.gameShipAccess.shipId.find(actor.shipId)).toMatchObject({
     characterId: a.actor.id,

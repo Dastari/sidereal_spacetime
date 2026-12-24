@@ -3,6 +3,7 @@
  * accepted, never from a client number; each deed names a key so a repeat pays nothing. Rules and
  * numbers: sim `progression`, content `progression`.
  */
+import { GUN_PLATFORM_NAME } from "@sidereal/content/display-names";
 import {
   SenderError,
   t,
@@ -67,7 +68,7 @@ function writeProgress(ctx: Context, row: ProgressRow) {
 }
 
 export interface Deed {
-  /** Shown to the player, e.g. "Sentinel destroyed". */
+  /** Shown to the player, e.g. "Nore destroyed". */
   name: string;
   skill: SkillId;
   amount: number;
@@ -360,7 +361,7 @@ export function payShipDestroyed(
       member.id,
       sentinel
         ? {
-            name: "Sentinel destroyed",
+            name: `${GUN_PLATFORM_NAME} destroyed`,
             skill: "gunnery",
             amount: EXPERIENCE.sentinel,
             key: "sentinel:" + shipId,

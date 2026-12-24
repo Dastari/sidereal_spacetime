@@ -214,13 +214,14 @@ export function modelsToCheck(
         footprint: [size[0], size[1]],
         stands: true,
         ports: () =>
-          components.components
-            .find(({ id }) => id === piece.id)!
-            .ports.map(({ id, position }, i) => [
-              id,
-              ports[i] && [...ports[i].at, 0],
-              position as unknown as Point,
-            ]),
+          // The largest reactor is a station part, so it is no ship component.
+          (
+            components.components.find(({ id }) => id === piece.id)?.ports ?? []
+          ).map(({ id, position }, i) => [
+            id,
+            ports[i] && [...ports[i].at, 0],
+            position as unknown as Point,
+          ]),
       });
     }
   }
@@ -400,6 +401,17 @@ export function modelsToCheck(
       },
     });
   }
+  // The furniture of ship rooms looks to +Y as well.
+  for (const [id, bytes] of fleet ?? [])
+    if (id.startsWith("prop.cabin."))
+      add({
+        id,
+        kind: "furniture",
+        file: `fleet:${id}`,
+        stands: true,
+        triangles: () =>
+          readGlb(bytes).triangles.map((v, i) => (i % 3 === 2 ? v : -v)),
+      });
   for (const file of inFolder("ship-objects/r001"))
     add({ id: name(file), kind: "furniture", file, stands: true });
   for (const file of inFolder("ship-study/wayfarer-authored-r001/glb/props")) {

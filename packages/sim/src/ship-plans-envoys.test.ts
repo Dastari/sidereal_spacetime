@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import {
   CATHEDRAL_PLAN,
   CRESCENT_PLAN,
@@ -10,6 +10,7 @@ import {
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { every } from "@sidereal/content/test-every";
 import { blockedDoors, walkPlan } from "./ship-plan-walk";
 
 type Place = [string, [number, number] | null];
@@ -21,11 +22,11 @@ const TOURS: [ShipPrefabDocumentV1, Place[]][] = [
     CRESCENT_PLAN,
     [
       ["bunk", null],
-      ["envoy's desk", [20.4, 3.4]],
+      ["envoy's desk", [21, 3.5]],
       ["helm", [23.4, 0]],
       ["command seat", [23, 2]],
       ["galley", [20.6, -3.4]],
-      ["suits", [18.2, -1.6]],
+      ["suits", [17.8, -2.6]],
       ["airlock", [15.4, -3]],
       ["tree", [12.2, -5.8]],
       ["garden under the glass", [8.2, -6.6]],
@@ -33,8 +34,8 @@ const TOURS: [ShipPrefabDocumentV1, Place[]][] = [
       ["fuel", [1, -2.5]],
       ["reactor", [5.5, 0]],
       ["life support", [2.6, 3.4]],
-      ["round table", [10, 3]],
-      ["glass of the reception", [10, 7.4]],
+      ["round table", [10.25, 2.25]],
+      ["glass of the reception", [9, 7]],
       ["washroom", [15.2, 2.4]],
     ],
   ],
@@ -59,7 +60,7 @@ const TOURS: [ShipPrefabDocumentV1, Place[]][] = [
       ["command seat", [38.4, 3]],
       ["envoy", [34.4, 4]],
       ["refectory", [29, 3]],
-      ["choir", [22, 7.4]],
+      ["choir", [22, 6]],
       ["crossing", [22, 0]],
       ["garden hall", [15, 1.4]],
     ],
@@ -79,7 +80,7 @@ const TOURS: [ShipPrefabDocumentV1, Place[]][] = [
       ["engineer's place", [3.7, 3.4]],
       ["cargo bay", [9, 4]],
       ["kitchen", [16.8, 3.6]],
-      ["washroom", [19, 2.8]],
+      ["washroom", [18.5, 2.5]],
     ],
   ],
   [
@@ -101,27 +102,35 @@ const TOURS: [ShipPrefabDocumentV1, Place[]][] = [
     ],
   ],
 ];
-describe.each(TOURS.map(([ship, tour]) => [ship.id, ship, tour] as const))(
-  "aboard %s",
-  (_, ship, tour) => {
-    const wake = prefabWakePoint(ship, catalog)!;
-    it("you wake beside a bunk", () => {
-      expect(ship.wakeBeside).toMatch(/^bunk/);
-      expect(wake).toBeTruthy();
-    });
-    it("every inner door lets you through", () => {
-      expect(blockedDoors(ship)).toEqual([]);
-    });
-    const legs = tour
-      .slice(1)
-      .map(
-        ([name, at], i) => [tour[i][0], name, tour[i][1] ?? wake, at!] as const,
-      );
-    it.each(legs)(
-      "you can walk from the %s to the %s",
-      (_from, _to, from, to) => {
-        expect(walkPlan(ship, from, to)).toBeGreaterThan(0);
-      },
-    );
-  },
-);
+it("wakes people beside a bunk on every ship", () =>
+  every(TOURS, (ship) => {
+    expect(ship.wakeBeside, ship.id).toMatch(/^bunk/);
+    expect(prefabWakePoint(ship, catalog), ship.id).toBeTruthy();
+  }));
+
+it("lets people through every inner door", () =>
+  every(TOURS, (ship) => {
+    expect(blockedDoors(ship), ship.id).toEqual([]);
+  }));
+
+it("leads from place to place on every ship", () =>
+  every(
+    TOURS.flatMap(([ship, tour]) => {
+      const wake = prefabWakePoint(ship, catalog)!;
+      return tour
+        .slice(1)
+        .map(
+          ([name, at], i) =>
+            [
+              ship.id,
+              `${tour[i][0]} to ${name}`,
+              ship,
+              tour[i][1] ?? wake,
+              at!,
+            ] as const,
+        );
+    }),
+    (_id, _name, ship, from, to) => {
+      expect(walkPlan(ship, from, to)).toBeGreaterThan(0);
+    },
+  ));

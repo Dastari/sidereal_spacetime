@@ -30,7 +30,7 @@ export function groundItemMeshUrl(d: InventoryDefinition): string {
   if (url) return url;
   return "/assets/equipment/" + d.assetId + ".glb";
 }
-async function loadGroundItem(
+export async function loadGroundItem(
   scene: Scene,
   d: InventoryDefinition,
   own?: CrewAppearance,
@@ -63,6 +63,8 @@ export function createGroundItems(
   ship: TransformNode,
   /** The look of the player at this screen. */
   viewer?: () => CrewAppearance | undefined,
+  /** New models are in the scene and not drawn yet. Called once for all of them. */
+  onLoaded?: () => void,
 ) {
   const entries = new Map<
     string,
@@ -83,7 +85,8 @@ export function createGroundItems(
   let own: CrewAppearance | undefined,
     disposed = false,
     visible = false,
-    updateStamp = 0;
+    updateStamp = 0,
+    loaded = false;
   const remove = (id: string) => {
     const entry = entries.get(id);
     if (entry) {
@@ -94,6 +97,10 @@ export function createGroundItems(
   };
   function update(rows: readonly GroundItem[], shown: boolean) {
     visible = shown;
+    if (loaded) {
+      loaded = false;
+      onLoaded?.();
+    }
     const look = viewer?.();
     if (look !== own) {
       for (const [id, { row }] of entries) {
@@ -165,6 +172,7 @@ export function createGroundItems(
               -(bounds.min.z + bounds.max.z) / 2,
             );
             placement.parent = owned.root;
+            loaded = true;
             for (const mesh of placement.getChildMeshes())
               mesh.metadata = {
                 ...mesh.metadata,
@@ -200,6 +208,8 @@ export function createGroundItems(
   }
   return {
     update,
+    meshes: () =>
+      [...entries.values()].flatMap(({ root }) => root.getChildMeshes()),
     labels(): GroundItemLabel[] {
       const camera = scene.activeCamera,
         canvas = scene.getEngine().getRenderingCanvas();

@@ -190,7 +190,8 @@ export function createCommandPalette(
           key: [p.commands, query, recent],
           rows: paletteRows(p.commands, query, recent),
         };
-      const rows = cache.rows;
+      const rows = cache.rows,
+        drawn = query;
       const picks = rows.flatMap((r, i) => ("command" in r ? [i] : []));
       active = clamp(active, 0, Math.max(0, picks.length - 1));
       const phone = narrow(ui);
@@ -251,7 +252,10 @@ export function createCommandPalette(
             move(Math.min(picks.length - 1, active + page));
           else if (e.key === "PageUp") move(Math.max(0, active - page));
           else if (e.key === "Enter") {
-            const row = rows[picks[active]];
+            // Text typed since the last picture has not made its rows yet.
+            const row = (
+              drawn === query ? rows : paletteRows(p.commands, query, recent)
+            ).filter((r) => "command" in r)[active];
             if (row && "command" in row && !e.repeat) run(row.command);
           } else return false;
           return true;

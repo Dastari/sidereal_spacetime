@@ -34,9 +34,11 @@ import type {
 import { flightlinePaint, loadFlightlinePart } from "../crew/crew-flightline";
 import { studyMaterials } from "../crew/crew-study-materials";
 import { groundItemMeshUrl } from "../ground-items";
-import { fleetBytes, fleetModel } from "../prefab-ship/fleet-components";
+import { fleetModel } from "../prefab-ship/fleet-components";
+import { shownPart } from "../prefab-ship/part-looks";
 import { stationFurnitureIsNear } from "../station/furniture";
 import { bake, dress, type Finishes, type GoodsBox, type Model } from "./bake";
+import { soldOutSign } from "./sold-out";
 import { createShopKeepers } from "./keeper";
 import { foldedColors, standIn, wornPart } from "./stand-ins";
 
@@ -114,8 +116,8 @@ function modelOf(
   d: InventoryDefinition,
 ): string | Promise<Uint8Array> | undefined {
   const part = shipPart(d.id);
-  const kit = part && fleetModel(part.id);
-  if (kit) return fleetBytes(kit.sha256, kit.bytes);
+  if (part && fleetModel(part.id))
+    return shownPart(part.id).then(({ data }) => data);
   return foldedColors(d) ? undefined : groundItemMeshUrl(d);
 }
 
@@ -215,6 +217,7 @@ export function createShopGoods(scene: Scene) {
   finishes.lit.roughness = 0.55;
   finishes.glow.unlit = true;
   const keepers = createShopKeepers(scene, finishes);
+  let empty: Model | undefined;
   let disposed = false;
   const plain = () => {
     if (!grey) {
@@ -321,7 +324,11 @@ export function createShopGoods(scene: Scene) {
       const spots = goodsCopies(
         seat.size,
         display.box,
-        left.get(display.definitionId) ?? Infinity,
+        // A ship part has its stand to itself.
+        Math.min(
+          left.get(display.definitionId) ?? Infinity,
+          display.floor ? 1 : Infinity,
+        ),
         (d.maxStack ?? 1) > 1,
       );
       const now = drawn.get(display.id);
@@ -339,6 +346,17 @@ export function createShopGoods(scene: Scene) {
           seat.matrix
             .multiply(Matrix.Translation(x, 0, z))
             .decompose(copy.scaling, copy.rotationQuaternion, copy.position);
+        }
+      // An empty stand says why it is empty.
+      if (!spots.length && display.floor)
+        for (const mesh of (empty ??= soldOutSign(scene, finishes)).parts) {
+          const sign = mesh.createInstance(`shop-empty:${display.id}`);
+          sign.parent = node;
+          // Large enough to read on a stand for a reactor.
+          sign.scaling.setAll(
+            Math.min(2.4, Math.max(1, display.box[0] * 0.75)),
+          );
+          dress(sign);
         }
       node.setEnabled(near.has(display.id));
       drawn.set(display.id, { count: spots.length, node });
@@ -372,13 +390,22 @@ export function createShopGoods(scene: Scene) {
         for (const display of layout.displays) {
           const distance = Math.hypot(display.at[0] - x, display.at[1] - y),
             was = near.has(display.id),
-            is = stationFurnitureIsNear(distance, own, was);
+            // An empty stand means sold out, so what stands on a floor shows
+            // from anywhere in its own hall.
+            is =
+              (own && !!display.floor) ||
+              stationFurnitureIsNear(distance, own, was);
           if (is === was) continue;
           if (is) near.add(display.id);
           else near.delete(display.id);
           const now = drawn.get(display.id);
+          // An empty place has nothing in it, or its sign; only a figure hides.
           if (now)
-            now.node.setEnabled(is && left.get(display.definitionId) !== 0);
+            now.node.setEnabled(
+              is &&
+                (display.hold !== "worn" ||
+                  left.get(display.definitionId) !== 0),
+            );
           else if (is) come.push({ display, distance });
         }
         if (!come.length) return;
@@ -429,6 +456,7 @@ export function createShopGoods(scene: Scene) {
       for (const loading of models.values())
         void loading.then((m) => m?.parts.forEach((part) => part.dispose()));
       models.clear();
+      empty?.parts.forEach((part) => part.dispose());
       keepers.dispose();
       grey?.dispose();
       finishes.lit.dispose();

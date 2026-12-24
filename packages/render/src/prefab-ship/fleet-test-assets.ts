@@ -1,5 +1,6 @@
 import { gzipSync, gunzipSync } from "node:zlib";
 import { manifest as pins } from "./orbital-kit";
+import cabin from "./cabin-kit.json";
 import { fleetUrl } from "./fleet-components";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -21,8 +22,24 @@ export function fleetAsset(name: string) {
       fleet.set(fleetUrl(p.sha256), archive.subarray(offset, offset + p.bytes));
       offset += p.bytes;
     }
+    const cabinKit = gunzipSync(
+      readFileSync(join(runtime, "../source/ship-kit/cabin-r001/cabin.kit.gz")),
+    );
+    offset = 0;
+    for (const p of cabin.pieces) {
+      fleet.set(
+        fleetUrl(p.sha256),
+        cabinKit.subarray(offset, offset + p.bytes),
+      );
+      offset += p.bytes;
+    }
   }
   const raw = fleet.get(name);
+  // Parts with a new shape are files of their own.
+  if (!raw && name.startsWith("/assets/ship-components/look-r001/"))
+    return new Response(
+      Uint8Array.from(readFileSync(join(runtime, name.slice(8)))),
+    );
   if (!raw) throw Error(name);
   return new Response(Uint8Array.from(gzipSync(raw, { level: 1 })));
 }

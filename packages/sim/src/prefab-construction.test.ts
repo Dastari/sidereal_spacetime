@@ -3,7 +3,9 @@ import {
   PREFAB_SHIPS,
   SHIP_PLANS,
   WAYFARER_PLAN,
+  prefabById,
 } from "@sidereal/content/prefabs";
+import { every } from "@sidereal/content/test-every";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
   compileConstruction,
@@ -41,27 +43,31 @@ import {
 const catalog = defaultPrefabComponentCatalog();
 
 describe("prefab construction documents", () => {
-  for (const prefab of [...PREFAB_SHIPS, ...SHIP_PLANS])
-    it(`${prefab.id} publishes through the construction compiler`, () => {
-      const doc = prefabConstructionDocument(prefab, catalog);
-      const layout = compileLayout(doc.layout);
-      const errors = layout.diagnostics.filter((d) => d.severity === "error");
-      expect(
-        errors.map((d) => `${d.code}:${d.ids?.join?.(",") ?? ""}`),
-      ).toEqual([]);
-      if (!prefab.authoredGameplay)
-        expect(doc.layout.openings.length).toBeGreaterThan(0);
-      // Authored source openings are exact convex prop/partition gaps, not grammar edges.
-      const snapshot = compileConstruction(JSON.stringify(doc));
-      expect(snapshot.readiness.geometry).toBe(true);
-      // Deterministic derivation.
-      expect(
-        readConstructionDraft(
-          JSON.stringify(prefabConstructionDocument(prefab, catalog)),
-        ).sha256,
-      ).toBe(snapshot.sha256);
-      // The largest plans compile twice here, which is slow on a loaded CI machine.
-    }, 30_000);
+  // Every plan compiles twice here, which is slow on a loaded CI machine.
+  it(
+    "publishes every ship through the construction compiler",
+    () =>
+      every([...PREFAB_SHIPS, ...SHIP_PLANS], (prefab) => {
+        const doc = prefabConstructionDocument(prefab, catalog);
+        const layout = compileLayout(doc.layout);
+        const errors = layout.diagnostics.filter((d) => d.severity === "error");
+        expect(
+          errors.map((d) => `${d.code}:${d.ids?.join?.(",") ?? ""}`),
+        ).toEqual([]);
+        if (!prefab.authoredGameplay)
+          expect(doc.layout.openings.length).toBeGreaterThan(0);
+        // Authored source openings are exact convex prop/partition gaps, not grammar edges.
+        const snapshot = compileConstruction(JSON.stringify(doc));
+        expect(snapshot.readiness.geometry).toBe(true);
+        // Deterministic derivation.
+        expect(
+          readConstructionDraft(
+            JSON.stringify(prefabConstructionDocument(prefab, catalog)),
+          ).sha256,
+        ).toBe(snapshot.sha256);
+      }),
+    180_000,
+  );
 
   it("rejects a layout that drifts from the grammar derivation", () => {
     const doc = prefabConstructionDocument(PREFAB_SHIPS[0], catalog);
@@ -101,37 +107,44 @@ describe("prefab construction documents", () => {
     ).toBe(false);
   });
 
-  it.each([
-    "no-prefab",
-    "profile1",
-    "spoofed-source",
-    "arbitrary-floor",
-    "missing-fragment",
-    "outside-backing",
-    "moved-backing",
-    "arbitrary-clip",
-  ])("rejects native support clip forgery: %s", (kind) => {
-    const doc = prefabConstructionDocument(WAYFARER_ACCESS_SOURCE, catalog);
-    const clip = doc.floors.find((floor) => floor.nativeSupportClip)!;
-    const tile = doc.layout.tiles.find((tile) => tile.id === clip.id)!;
-    if (kind === "no-prefab") delete (doc as Partial<typeof doc>).prefab;
-    else if (kind === "profile1")
-      doc.prefab.document.authoredGameplay!.revision = 1;
-    else if (kind === "spoofed-source")
-      doc.prefab.document.description += " altered";
-    else if (kind === "arbitrary-floor")
-      doc.floors.find((floor) => !floor.nativeSupportClip)!.nativeSupportClip =
-        { ...clip.nativeSupportClip! };
-    else if (kind === "missing-fragment") delete clip.nativeSupportClip;
-    else if (kind === "outside-backing")
-      tile.vertices.forEach((p) => (p[0] += 64));
-    else if (kind === "moved-backing") clip.origin[0] += 16;
-    else Object.assign(clip.nativeSupportClip!, { width: 2 });
-    // Internal derivation mode is not a bypass for untrusted support metadata.
-    expect(() =>
-      readConstructionDraft(JSON.stringify(doc), { prefabDerivation: true }),
-    ).toThrow(/support clip|support fragment/i);
-  });
+  it("rejects every forgery of a native support clip", () =>
+    every(
+      [
+        "no-prefab",
+        "profile1",
+        "spoofed-source",
+        "arbitrary-floor",
+        "missing-fragment",
+        "outside-backing",
+        "moved-backing",
+        "arbitrary-clip",
+      ],
+      (kind) => {
+        const doc = prefabConstructionDocument(WAYFARER_ACCESS_SOURCE, catalog);
+        const clip = doc.floors.find((floor) => floor.nativeSupportClip)!;
+        const tile = doc.layout.tiles.find((tile) => tile.id === clip.id)!;
+        if (kind === "no-prefab") delete (doc as Partial<typeof doc>).prefab;
+        else if (kind === "profile1")
+          doc.prefab.document.authoredGameplay!.revision = 1;
+        else if (kind === "spoofed-source")
+          doc.prefab.document.description += " altered";
+        else if (kind === "arbitrary-floor")
+          doc.floors.find(
+            (floor) => !floor.nativeSupportClip,
+          )!.nativeSupportClip = { ...clip.nativeSupportClip! };
+        else if (kind === "missing-fragment") delete clip.nativeSupportClip;
+        else if (kind === "outside-backing")
+          tile.vertices.forEach((p) => (p[0] += 64));
+        else if (kind === "moved-backing") clip.origin[0] += 16;
+        else Object.assign(clip.nativeSupportClip!, { width: 2 });
+        // Internal derivation mode is not a bypass for untrusted support metadata.
+        expect(() =>
+          readConstructionDraft(JSON.stringify(doc), {
+            prefabDerivation: true,
+          }),
+        ).toThrow(/support clip|support fragment/i);
+      },
+    ));
 
   it("rejects an invalid prefab and an unknown catalog revision", () => {
     const doc = prefabConstructionDocument(PREFAB_SHIPS[0], catalog);
@@ -161,7 +174,12 @@ describe("prefab construction documents", () => {
 describe("prefab instances", () => {
   const uuid = (n: number) =>
     `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
-  for (const id of ["fed.s.wren", "rj.s.jackal", "au.s.lumen", "fed.m.crest"])
+  for (const id of [
+    "fed.s.wren-plan",
+    "rj.s.jackal",
+    "au.s.lumen",
+    "fed.m.crest",
+  ])
     it(`${id} spawns a walkable instance whose document still admits`, () => {
       const prefab = PREFAB_SHIPS.find((p) => p.id === id)!;
       const snapshot = compileConstruction(
@@ -237,9 +255,7 @@ describe("prefab instances", () => {
 });
 
 function makeTwoDeckShip(): ShipPrefabDocumentV1 {
-  const base = structuredClone(
-    PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!,
-  );
+  const base = structuredClone(prefabById("fed.s.wren")!);
   const deck0Hull = base.volumes.find(
     (v) => v.kind === "hull" && v.deck === 0,
   )!;
@@ -305,10 +321,7 @@ describe("multi-deck prefab ship validation and compilation (#188)", () => {
     );
     expect(draftErrors).toEqual([]);
 
-    const singleStats = prefabStats(
-      PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!,
-      catalog,
-    );
+    const singleStats = prefabStats(prefabById("fed.s.wren")!, catalog);
     const multiStats = prefabStats(multi, catalog);
     expect(multiStats.deckAreaM2).toBeGreaterThan(singleStats.deckAreaM2);
     expect(multiStats.structureMassKg).toBeGreaterThan(
@@ -356,9 +369,7 @@ describe("multi-deck prefab ship validation and compilation (#188)", () => {
     ).toContain("edge.deck");
 
     // Roof mount / mountTile / skylight clearance under upper deck is enforced.
-    const wren = structuredClone(
-      PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!,
-    );
+    const wren = structuredClone(prefabById("fed.s.wren")!);
     const roofBlocked = structuredClone(base);
     roofBlocked.mounts = wren.mounts;
     roofBlocked.mountTiles = wren.mountTiles;
@@ -432,7 +443,7 @@ describe("multi-deck prefab ship validation and compilation (#188)", () => {
 });
 
 it("lets one person through a single door", () => {
-  const wren = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+  const wren = prefabById("fed.s.wren")!;
   const doc: ShipPrefabDocumentV1 = {
     ...wren,
     edges: wren.edges.map((e) =>

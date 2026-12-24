@@ -160,13 +160,14 @@ test("the board puts the highest damage per second first", () => {
   });
   c.press("drone-pages-board");
   c.set({ scores: [score("Slow", 2), score("Fast", 30), score("Middle", 9)] });
-  const names = c.painted.filter((t) => ["Slow", "Fast", "Middle"].includes(t));
-  expect(names).toEqual(["Fast", "Middle", "Slow"]);
+  const names = c.painted.filter((t) => ["SLOW", "FAST", "MIDDLE"].includes(t));
+  expect(names).toEqual(["FAST", "MIDDLE", "SLOW"]);
 });
 
 test("the gallery pages draw, and are longer on a small screen", () => {
   vi.stubGlobal("Image", class {});
-  for (const page of pages) {
+  // The building window lies over the game and has a height of its own.
+  for (const page of pages.filter(({ id }) => id !== "build-line")) {
     const draw = page.create(serviceTestUi({}));
     const height = (w: number, h: number) => {
       const area = { x: 0, y: 0, w, h };

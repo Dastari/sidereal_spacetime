@@ -1,6 +1,6 @@
 import { test, expect, vi } from "vitest";
 import { serviceTestUi } from "@sidereal/canvas-ui/test-ui";
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
 import {
@@ -10,7 +10,7 @@ import {
 import { openShipSystemsService } from "./ship-systems-service";
 
 const catalogRevision = defaultPrefabComponentCatalog().revision;
-const doc = PREFAB_SHIPS.find((d) => d.id === "fed.s.wren")!;
+const doc = prefabById("fed.s.wren")!;
 const blank: ComponentReadings = {
   routes: [],
   exhaust: [],

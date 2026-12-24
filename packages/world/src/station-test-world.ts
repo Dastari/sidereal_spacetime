@@ -62,6 +62,8 @@ export function stationWorld() {
     arenaFighter: table("characterId", { by_owner: "owner" }),
     stationNotice: table("id", { by_group: "groupId", by_owner: "owner" }),
     stationCameraFault: table("id", { by_station: "stationId" }),
+    stationCameraWatch: table("id", { by_station: "stationId" }),
+    factoryLine: table("id", { by_instance: "instanceId" }),
     watchPerson: table("characterId", {
       by_owner: "owner",
       by_station: "stationId",
@@ -88,6 +90,7 @@ export function stationWorld() {
   let uuid = 0;
   const ctx: any = {
     db,
+    databaseIdentity: Identity.fromString("d".repeat(64)),
     timestamp: { microsSinceUnixEpoch: 1_000_000_000n },
     newUuidV4: () => ({
       toString: () =>

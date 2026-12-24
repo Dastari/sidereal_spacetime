@@ -49,7 +49,7 @@ export const FED_WREN_PIN: PinnedPrefabShip = {
     "e46c6f084df45ebb18dd9f734a0784a95392ee9833db6d4a0f96c65800126c71",
   flightDefinitionSha256:
     "8d0678f0d6dc34db2e13964028d4803dc7b753b577254c8be127ad9480c38d9b",
-  description: "Wren (Federation courier, size S, prefab r10)",
+  description: "Teal (Orion Crest courier, size S, prefab r10)",
   issueStock: [
     {
       socketKey: WREN_SUIT_LOCKER_SOCKET,
@@ -72,7 +72,7 @@ export const FED_WREN_R9_PIN: PinnedPrefabShip = {
     "d7edc7f62636b1d2a780bdd30eac67bff16cf8527db7d66c426a8cc42be0c3d2",
   flightDefinitionSha256:
     "b61f8dc0937e33254aea67f9f7db1debed2112c17eff4b5d5f24aa20b52761e8",
-  description: "Wren (Federation courier, size S, prefab r9)",
+  description: "Teal (Orion Crest courier, size S, prefab r9)",
   issueStock: [
     {
       socketKey: WREN_SUIT_LOCKER_SOCKET,
@@ -97,7 +97,7 @@ export const FED_WREN_R8_PIN: PinnedPrefabShip = {
     "52fcc23ea095e10bdd516dd4a9afeb6ae83635e38aa47266ffb7f944ba36f695",
   flightDefinitionSha256:
     "b996952862e4ee89fcd9f16df6280742bf69731c48e2152b9b5a5137ea1f00ff",
-  description: "Wren (Federation courier, size S, prefab r8)",
+  description: "Teal (Orion Crest courier, size S, prefab r8)",
   issueStock: [
     {
       socketKey: WREN_SUIT_LOCKER_SOCKET,
@@ -123,7 +123,7 @@ export const FED_WREN_R7_PIN: PinnedPrefabShip = {
   flightDefinitionSha256:
     "b996952862e4ee89fcd9f16df6280742bf69731c48e2152b9b5a5137ea1f00ff",
   description:
-    "Wren (Federation courier, size S, prefab r7; legacy live instances)",
+    "Teal (Orion Crest courier, size S, prefab r7; legacy live instances)",
 };
 
 /**
@@ -143,7 +143,7 @@ export const FED_WREN_R6_PIN: PinnedPrefabShip = {
   flightDefinitionSha256:
     "b996952862e4ee89fcd9f16df6280742bf69731c48e2152b9b5a5137ea1f00ff",
   description:
-    "Wren (Federation courier, size S, prefab r6; legacy live instances)",
+    "Teal (Orion Crest courier, size S, prefab r6; legacy live instances)",
 };
 
 /**
@@ -161,7 +161,7 @@ export const FED_WREN_R5_PIN: PinnedPrefabShip = {
   flightDefinitionSha256:
     "c6d252e906de0d8fad479e156a8ca512f0ac58500f4d7a0f3d888c13902a447d",
   description:
-    "Wren (Federation courier, size S, prefab r5; legacy live instances)",
+    "Teal (Orion Crest courier, size S, prefab r5; legacy live instances)",
 };
 
 /**
@@ -178,7 +178,7 @@ export const FED_WREN_R4_PIN: PinnedPrefabShip = {
   flightDefinitionSha256:
     "384559d4e2ac88ee6cc7fcff834b60a3f16bc043b178a80b4d78ca7aa5652100",
   description:
-    "Wren (Federation courier, size S, prefab r4; legacy live instances)",
+    "Teal (Orion Crest courier, size S, prefab r4; legacy live instances)",
 };
 
 /**
@@ -195,7 +195,7 @@ export const FED_WREN_R3_PIN: PinnedPrefabShip = {
   flightDefinitionSha256:
     "f3fa61c6256a8193fd8bb521bfb854eef15fa86e5f3ac0e6301d3f93e23459c5",
   description:
-    "Wren (Federation courier, size S, prefab r3; legacy live instances)",
+    "Teal (Orion Crest courier, size S, prefab r3; legacy live instances)",
 };
 
 /**
@@ -212,7 +212,7 @@ export const FED_WREN_R2_PIN: PinnedPrefabShip = {
   flightDefinitionSha256:
     "60d43ff225304c62c6a8ba0139220eb191452a6ff374ff918d73fe1c34196db4",
   description:
-    "Wren (Federation courier, size S, prefab r2; legacy live instances)",
+    "Teal (Orion Crest courier, size S, prefab r2; legacy live instances)",
 };
 
 /** Owner-selected authored Wayfarer r1, explicitly issued or used for targeted replacement. */
@@ -223,7 +223,7 @@ export const FED_WAYFARER_R1_PIN: PinnedPrefabShip = {
     "49e5898ceaafb12c5361250440515562f5e6202d0c7a6d4f4405f2419ade90fa",
   flightDefinitionSha256:
     "7d87c73d43ebf00afda0f9b4344ea0a7abd7eba1fc65883ceebab2d6d41073a0",
-  description: "Wayfarer (Federation explorer, authored prefab r1)",
+  description: "Wayfarer (Orion Crest explorer, authored prefab r1)",
   issueEmptyStorage: true,
 };
 
@@ -234,7 +234,7 @@ export const FED_WAYFARER_R2_PIN: PinnedPrefabShip = {
     "d3842793440a6738fee6c416c2e3f61a2c7591d397ece428cf1f66e06b504d54",
   flightDefinitionSha256:
     "0e0ac47fcf9447fbe9ad6415903dfb6b0344783556daa075f32c1338fa2ed1b7",
-  description: "Wayfarer (Federation explorer, authored access profile2)",
+  description: "Wayfarer (Orion Crest explorer, authored access profile2)",
 };
 
 /** Native hull tiles with traversable force fields; prior instances use the explicit upgrade. */
@@ -244,7 +244,7 @@ export const FED_WAYFARER_PIN: PinnedPrefabShip = {
     "f84138e71550216a08c949ad95359e0874b268db35317351986194bdb2d319cf",
   flightDefinitionSha256:
     "f33c6ceaadb5f0bccdb9acf015f6d9663d6505f61709af35de7d748e6667f6a0",
-  description: "Wayfarer (Federation explorer, hull-access profile3)",
+  description: "Wayfarer (Orion Crest explorer, hull-access profile3)",
 };
 
 /** Marauder revision 4: hold and cargo door without controls. */
@@ -255,7 +255,7 @@ export const RJ_MARAUDER_R4_PIN: PinnedPrefabShip = {
     "a886243d92058eaf27369153365cde59fed4362cb14f4a73976fb64958004bba",
   flightDefinitionSha256:
     "596f91b428958967c9e5e354f506b22138b7c7b30a0a430d771df4b55233eb1e",
-  description: "Marauder (Riftjack missile ship, size M, prefab r4)",
+  description: "High Pad (Riftjack missile ship, size M, prefab r4)",
 };
 
 /**
@@ -269,7 +269,7 @@ export const RJ_MARAUDER_PIN: PinnedPrefabShip = {
     "b83d886bc34ebb38a65475b9efbc2cf07d27a8d89c3d7665d8fcb3cb72935438",
   flightDefinitionSha256:
     "0aaee6dee1b538fc4df0b3960a55989c3b36d0f5fbcb1c628ae6a88838f50d5b",
-  description: "Marauder (Riftjack missile ship, size M, prefab r5)",
+  description: "High Pad (Riftjack missile ship, size M, prefab r5)",
 };
 
 /** Existing paired generator/emitter build, available for explicit operator issue. */
@@ -280,8 +280,245 @@ export const FED_BASTION_PIN: PinnedPrefabShip = {
     "b3e6c9babed3522d3bc8837e01f63104fc6210de37ef4a64750401c4f445aee9",
   flightDefinitionSha256:
     "349b1d4d24f9188f0f29c60cf37306cb4a2406aca77ad2e077ee8d071e10c057",
-  description: "Bastion (Federation shielded frigate, size L)",
+  description: "Minots (Orion Crest shielded frigate, size L)",
 };
+
+/**
+ * The new Lumen, only issued by an operator (#509, #886). A change of the plan needs a new
+ * `revision` there and a new pin here; this one then moves to `PREFAB_UPGRADE_SOURCES`, with the old
+ * plan in `fixtures/`, so that ships already issued keep theirs until an explicit upgrade.
+ */
+export const AU_LUMEN_PIN: PinnedPrefabShip = {
+  prefabId: "au.s.lumen-plan",
+  catalogRevision: "ship-components-v1@4",
+  blueprintSha256:
+    "72575ed96e0945c0c4195af93eca7bb69fd2d92db193844d4eae0a4169a4d36a",
+  flightDefinitionSha256:
+    "d5daa8e0fe1fa22188000d793ded9b3277a670c8100e7aa1514432bae96927f3",
+  description: "Lumen (Aurelian scout, size S, plan r1)",
+  // The suit locker in the airlock. All others stay empty.
+  issueStock: [
+    {
+      socketKey: "lock/cabin.locker.suit",
+      containerName: "EVA suit locker",
+      kit: "eva-suit",
+    },
+  ],
+  issueEmptyStorage: true,
+};
+
+/**
+ * The shuttle (#948), only issued by an operator: no price, no shop, no starter. A change of the
+ * plan needs a new `revision` there and a new pin here; this one then moves to
+ * `PREFAB_UPGRADE_SOURCES`, with the old plan in `fixtures/`.
+ */
+export const FED_SHUTTLE_PIN: PinnedPrefabShip = {
+  prefabId: "fed.s.shuttle-plan",
+  catalogRevision: "ship-components-v1@4",
+  blueprintSha256:
+    "2ad7d41116aa1483b62b0f8c9e11d2608876045fec811b1b29034a38a3e50ddb",
+  flightDefinitionSha256:
+    "ed9c3c970011564b56502304702afe299da56c95036853e81b0018ea8b83ace3",
+  description: "Curlew (Federation shuttle, size S, plan r1)",
+  issueStock: [
+    {
+      socketKey: "lock/shipyard.equipment.wall-locker",
+      containerName: "EVA suit locker",
+      kit: "eva-suit",
+    },
+  ],
+};
+
+/**
+ * The Wren every new captain starts in since 2026-12-24 (#886). A change of the plan needs a new
+ * `revision` there and a new pin here; this one then moves to `PREFAB_UPGRADE_SOURCES`, with the old
+ * plan in `fixtures/`.
+ */
+export const FED_WREN_PLAN_PIN: PinnedPrefabShip = {
+  prefabId: "fed.s.wren-plan",
+  catalogRevision: "ship-components-v1@4",
+  blueprintSha256:
+    "0ed65e9b408f4dc52de08a6aacdb44042c60a6822e0c8be720123e56f2364c5b",
+  flightDefinitionSha256:
+    "07a8501620af7d25122e85af5bc5a15f6664c9db7c9f9054b30a9d57ca1e0246",
+  description: "Teal (Orion Crest courier, size S, plan r1)",
+  issueStock: [
+    {
+      socketKey: "lock/cabin.locker.suit",
+      containerName: "EVA suit locker",
+      kit: "eva-suit",
+    },
+  ],
+  // The two lockers in the cabin.
+  issueEmptyStorage: true,
+};
+
+/** The new Wayfarer (#886), only issued by an operator. A change of the plan: see `AU_LUMEN_PIN`. */
+export const FED_WAYFARER_PLAN_PIN: PinnedPrefabShip = {
+  prefabId: "fed.m.wayfarer-plan",
+  catalogRevision: "ship-components-v1@4",
+  blueprintSha256:
+    "80393120c216a9e6eda312eb27d57c54acbaa23c168bc9ed82c9a0febff789ba",
+  flightDefinitionSha256:
+    "c08ec42b310bff85d5e9b8fc86042c43298d08426e885864c771be004e55be7e",
+  description: "Wayfarer (Orion Crest explorer, size M, plan r1)",
+  // The first locker of the suit bay. All others stay empty.
+  issueStock: [
+    {
+      socketKey: "suit/cabin.locker.suit",
+      containerName: "EVA suit locker",
+      kit: "eva-suit",
+    },
+  ],
+  issueEmptyStorage: true,
+};
+
+/** The new Marauder (#886), only issued by an operator. A change of the plan: see `AU_LUMEN_PIN`. */
+export const RJ_MARAUDER_PLAN_PIN: PinnedPrefabShip = {
+  prefabId: "rj.m.marauder-plan",
+  catalogRevision: "ship-components-v1@4",
+  blueprintSha256:
+    "7a6882a1b7596295b83849e9aa2905d96afc68801087f9e90e104c10e5dcca50",
+  flightDefinitionSha256:
+    "754de5cb90907b6a90420b690bf19f0804224be757467d45b5609b3f82e9ea3a",
+  description: "High Pad (Riftjack missile ship, size M, plan r1)",
+  // The locker in the boarding lock. All others stay empty.
+  issueStock: [
+    {
+      socketKey: "lock/shipyard.equipment.wall-locker",
+      containerName: "EVA suit locker",
+      kit: "eva-suit",
+    },
+  ],
+  issueEmptyStorage: true,
+};
+
+const planPin = (
+  prefabId: string,
+  blueprintSha256: string,
+  flightDefinitionSha256: string,
+  description: string,
+  /** The first locker by the airlock. */
+  suitLocker: string,
+): PinnedPrefabShip => ({
+  prefabId,
+  catalogRevision: "ship-components-v1@4",
+  blueprintSha256,
+  flightDefinitionSha256,
+  description,
+  issueStock: [
+    {
+      socketKey: suitLocker,
+      containerName: "EVA suit locker",
+      kit: "eva-suit",
+    },
+  ],
+  issueEmptyStorage: true,
+});
+/**
+ * The other ships with a new plan (#886), only issued by an operator. Each comes with one space suit
+ * and is empty otherwise. A change of a plan: see `AU_LUMEN_PIN`.
+ */
+export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
+  planPin(
+    "fed.s.petrel-plan",
+    "63420adf214d8cdcc8fe91fc83664b250e193a263d764a71ec359374732d3a47",
+    "c6e508a1291898598bc303d9d7eafd3557b4914192263b4d60efbcd020bf8c39",
+    "Petrel (Orion Crest survey cutter, size S, plan r1)",
+    "lock/cabin.locker.suit",
+  ),
+  planPin(
+    "rj.s.jackal-plan",
+    "1552980dc01f17e57c2f876d47c6a5b48c76f189b45b8b09bcae8c924cdcc2be",
+    "8bd4f4e88b4bb96f7f373f776bcacf30499bffa815a87fa3cc791a676529085b",
+    "Snaffler (Riftjack cutter, size S, plan r1)",
+    "hold/shipyard.equipment.wall-locker",
+  ),
+  planPin(
+    "cw.s.patrol-plan",
+    "6cb20dfd84a3be2d7834c64962e33e7f0019795d93ab037e49b0ab81c7f4042a",
+    "124aff527ff662a07d3310e893afc81786a72ee854557ac36d20a8f96be9b3f9",
+    "Tipstaff (Common Watch patrol, size S, plan r1)",
+    "lock/cabin.locker.suit",
+  ),
+  planPin(
+    "fed.m.crest-plan",
+    "49bbc727f32d35ee097a5f5362c123ba768bf7284cd7bc1a6b435f640bbe2ed8",
+    "880bff05e579b73809075dc97b6655de71982d7caf1ea9a33258c668d2ab4829",
+    "Sand Key (Orion Crest corvette, size M, plan r1)",
+    "lock/cabin.locker.suit",
+  ),
+  planPin(
+    "cw.m.cutter-plan",
+    "dba92b4ffde30a58ce649aa7fdad0a93e372f65c6cce09f32c73babd7bc3d273",
+    "48dae2b5b95be6303ce0c0aaa87872b01714a8c41970a88b805977faecdcb22e",
+    "Long Watch (Common Watch cutter, size M, plan r1)",
+    "lock/cabin.locker.suit",
+  ),
+  planPin(
+    "fed.m.heron-plan",
+    "ba422d173c582c6f8d310b0e138e41020a1b521386af7650dccef89d0097dc15",
+    "9b8fbf857046d2aea4a40f2a635afe173c196b17a1223efa2a9746f007f09691",
+    "Heron (Orion Crest medical tender, size M, plan r1)",
+    "bay/cabin.locker.suit",
+  ),
+  planPin(
+    "au.m.crescent-plan",
+    "0d431b7f8b6339f7b91d894f812ffcd960a58e621a129fa7fe1ac9d959d62210",
+    "4c8e600ef841aab64320df5ce046a028ae70f89058ce2ad3a12942ed0a0b2473",
+    "Crescent (Aurelian envoy, size M, plan r1)",
+    "suit/cabin.locker.suit",
+  ),
+  planPin(
+    "ind.m.mule-plan",
+    "4b9c0a698d787febd99367fe132a334d189ab6b25f0c62f3ead278f03381651e",
+    "3cea34ad839ddb133344fd17fb490dd3f910d4493105e0e0b0ec3855fc5346d8",
+    "Rinsey (Frontier Guilds mining hauler, size M, plan r1)",
+    "suit/cabin.locker.suit",
+  ),
+  planPin(
+    "cry.m.shard-plan",
+    "eea0f824d67fbf449e0e8f84b92ed2299639b21dd8f8972141fb952e05b3daf2",
+    "d4e74c6b2e0b3c5fe3827220c354bda84ffd1b7a0a6f71a96cd81694c60b3649",
+    "Dulcian (Vitreous Choir envoy, size M, plan r1)",
+    "lock/cabin.locker.suit",
+  ),
+  planPin(
+    "fed.l.kestrel-plan",
+    "8e47f125b4dea2f1ff1d572d54db0c511ab62b3508b1905677911d4c9e577305",
+    "3685e9a3926535a2bfeec2c2408d196bec839d4810f2dd08dd3ed734a76ba30f",
+    "Lapwing (Orion Crest patrol frigate, size L, plan r1)",
+    "lock/cabin.locker.suit",
+  ),
+  planPin(
+    "fed.l.albatross-plan",
+    "98af0bf269cc08cabf40540cbaf5f61c220dd4e3c4b787c4d1aea67885ea8544",
+    "135480ed36759ec3a650cc4070ba13c723df5d53165e7495d3e7b14dcef491bf",
+    "Albatross (Orion Crest freighter, size L, plan r1)",
+    "suit/cabin.locker.suit",
+  ),
+  planPin(
+    "fed.l.bastion-plan",
+    "28272102bd8446e37e69c2b8dec2a21b208ce100d27ec17252ed496eaa5ec774",
+    "5b3f256c32b905d9268d81f2f6bd320a7033a5d75ba2c004a24e979f47f2d90d",
+    "Minots (Orion Crest frigate, size L, plan r1)",
+    "lock/cabin.locker.suit",
+  ),
+  planPin(
+    "rj.l.maw-plan",
+    "0f116b3cbbc34dc663583e720d63db7cf4d81353f6aec8a9f3762a36fd7c2165",
+    "68246b569d860d54d8c1001cc42e6602795f29403687be65fd6818de499e83b1",
+    "Maw (Riftjack carrier raider, size L, plan r1)",
+    "muster/cabin.locker.suit",
+  ),
+  planPin(
+    "au.l.cathedral-plan",
+    "605e50c25e9cc04a9dfa861fedca5b68992e61670e38437d29f6406d7730b5bf",
+    "556592a0c761d8ccd8ed61fb4b9dda3c1e558364e7d69065ac1e6b3199645092",
+    "Cathedral (Aurelian capital envoy, size L, plan r1)",
+    "suit/cabin.locker.suit",
+  ),
+];
 
 /** Explicit range refit only. Regular Bastion issue and upgrades still target r5. */
 export const FED_BASTION_REPAIR_PIN: PinnedPrefabShip = {
@@ -290,7 +527,7 @@ export const FED_BASTION_REPAIR_PIN: PinnedPrefabShip = {
     "f4c5061ebee565a060df4686c47867c3c6821756a94617358948ab5d2008fbbb",
   flightDefinitionSha256:
     "7a19625394e8b323851a3f7f2c8af102c7c6a048e2cd48eacbf5d6c041b6e638",
-  description: "Bastion with a four-cradle roof repair bay (r6)",
+  description: "Minots with a four-cradle roof repair bay (r6)",
 };
 
 /** Original starboard pod and unconnected airlock. Upgrade explicitly in place. */
@@ -300,7 +537,7 @@ export const FED_BASTION_R4_PIN: PinnedPrefabShip = {
     "3b814dd21915a0b73f875720aed42a2af59415213e1f1e47e3f3fd629338e57f",
   blueprintSha256:
     "8c1f556643c6e5eac9422acf5e40a4a85d07a937b75d501d5cf82cecc7df38c1",
-  description: "Bastion (Federation shielded frigate, size L, prefab r4)",
+  description: "Minots (Orion Crest shielded frigate, size L, prefab r4)",
 };
 
 /** Dedicated range installation only. Never register as a player ship spawner. */
@@ -311,15 +548,23 @@ export const FED_SENTINEL_PIN: PinnedPrefabShip = {
     "4b87642ee787050521e56ae89c291d7ca18cf58a23a5f6475d45244e442b7361",
   flightDefinitionSha256:
     "0acec6cb61dbc099fc0b1a012f6946943d4e4819c00842028845e76b8a158bbe",
-  description: "Sentinel (Federation uncrewed gun platform, size S)",
+  description: "Nore (Orion Crest uncrewed gun platform, size S)",
 };
 
 export const REGISTERED_PREFAB_PINS: readonly PinnedPrefabShip[] = [
+  FED_WREN_PLAN_PIN,
+  // Retired: no new captain gets it. It stays here until no ship of it flies, so that those can
+  // still be upgraded and replaced.
   FED_WREN_PIN,
   FED_WAYFARER_PIN,
   ...FEDERATION_FLEET_PINS,
   RJ_MARAUDER_PIN,
   FED_BASTION_PIN,
+  AU_LUMEN_PIN,
+  FED_SHUTTLE_PIN,
+  FED_WAYFARER_PLAN_PIN,
+  RJ_MARAUDER_PLAN_PIN,
+  ...SHIP_PLAN_PINS,
 ];
 
 /**

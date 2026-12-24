@@ -29,16 +29,34 @@ export class Pen {
     readonly zone: string,
     readonly frame: StructureFrame,
     readonly run?: string,
+    /** Armour before the hull line stands out by this share, on a small hull. */
+    readonly depth = 1,
   ) {}
+  /** (across) a place before the hull line, as deep as this pen draws it. */
+  before(across: number) {
+    return across < 0 ? across * this.depth : across;
+  }
   prism(
     part: string,
     role: StructureRole,
     slot: StructureSlot,
     axis: StructureLayer["axis"],
-    points: readonly Pt2[],
-    [from, to]: Range,
+    shape: readonly Pt2[],
+    [start, end]: Range,
     look: Look = {},
   ) {
+    const plain = this.depth === 1,
+      points = plain
+        ? shape
+        : axis === "up"
+          ? shape.map(([u, v]): Pt2 => [u, this.before(v)])
+          : axis === "along"
+            ? shape.map(([v, z]): Pt2 => [this.before(v), z])
+            : shape,
+      [from, to] =
+        plain || axis !== "across"
+          ? [start, end]
+          : [this.before(start), this.before(end)];
     if (!(from < to)) return;
     // Cells are whole. A hair more or less is only drawn.
     const whole =
@@ -138,6 +156,8 @@ export class Pen {
     });
   }
 }
+/** How far the armour of a hull stands out, as a share of the usual. */
+export const depthOf = ({ small }: { small?: boolean }) => (small ? 0.68 : 1);
 /** A rectangle, with its corners cut off by `cut` or by a third of its size. */
 export const octagon = ([a, b]: Range, [c, d]: Range, most: number): Pt2[] => {
   const cut = Math.min(most, (b - a) / 3, (d - c) / 3);

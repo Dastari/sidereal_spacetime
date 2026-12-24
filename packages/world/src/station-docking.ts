@@ -51,6 +51,7 @@ import { isDead } from "./combat-damage";
 import { constructionPilotCanControl } from "./construction-pilot";
 import { constructionPilotRepository } from "./construction-pilot-authority";
 import { ownedDeckAccess } from "./eva";
+import { GATE_HOLD_TEXT, isShipLockedInTransit } from "./gate-hold";
 import {
   checkReceipt,
   shipsDockedTo,
@@ -299,6 +300,7 @@ export function requestStationBerth(
   const { actor, shipId, motion, binding } = pilotOf(ctx);
   const request = JSON.stringify({ kind: "station_berth_request", ...args });
   if (checkReceipt(ctx, actor.id, args.operationId, request)) return;
+  if (isShipLockedInTransit(ctx.db, shipId)) fail(GATE_HOLD_TEXT);
   const host = ctx.db.stationPlanHost.stationId.find(args.stationId);
   const plan = host && planOf(ctx.db, host);
   if (!host || !plan || !stationKnownTo(ctx.db, host, ctx.sender))
@@ -635,6 +637,7 @@ function stepClaim(
       if (
         (transit && transit.reason === "") ||
         shipsDockedTo(ctx.db, claim.shipId) ||
+        isShipLockedInTransit(ctx.db, claim.shipId) ||
         captureProblem(f, fit, ship)
       )
         return;
@@ -879,6 +882,24 @@ export function visibleStationBerths(ctx: ReadContext) {
         revision: claim.revision,
       });
     }
+    // The ship of a delivery: the berth is spoken for, and nobody can go aboard.
+    for (const row of ctx.db.stationDeliveryShip?.by_station.filter(
+      host.stationId,
+    ) ?? [])
+      if (row.berthId && !used.has(row.berthId)) {
+        used.add(row.berthId);
+        rows.push({
+          key: `${host.stationId}/${row.berthId}`,
+          stationId: host.stationId,
+          berthId: row.berthId,
+          state: "assigned",
+          shipId: "",
+          collarM: 0,
+          shiftM: 0,
+          phaseMicros: row.sentMicros,
+          revision: 1n,
+        });
+      }
     for (const row of ctx.db.stationBerthState.by_station.filter(
       host.stationId,
     ))

@@ -1,3 +1,4 @@
+import { gunPowerLack, mountedDraw } from "@sidereal/sim/mount-draw";
 import { isBackdrop } from "@sidereal/content/shared-system";
 import { activeCharacterFor, activeCharacterListFor } from "./active-character";
 import {
@@ -21,6 +22,8 @@ import {
 } from "spacetimedb/server";
 import {
   prefabMountArcs,
+  sideGunArc,
+  volumeGeometry,
   type PrefabMountArc,
 } from "@sidereal/content/ship-prefab";
 import {
@@ -192,7 +195,14 @@ function deriveArmament(
   const installed = (id: string) => fittings.get(id);
   // The tile supplies geometry. A replacement must fit that actual tile and
   // uses its own arc, slew rate and range, never the original weapon's.
-  const arcs = prefabMountArcs(doc, catalog).map((arc) => {
+  const geoms = doc.volumes.map(volumeGeometry);
+  const roof = prefabMountArcs(doc, catalog).filter((arc) => arc.tile);
+  // The gun that is fitted counts, not the part the design came with.
+  const sides = doc.mounts.flatMap((m) => {
+    const id = slots.has(m.id) ? installed(m.id)?.id : m.component;
+    return sideGunArc(doc, m, id ? catalog.get(id) : undefined, geoms) ?? [];
+  });
+  const arcs = roof.map((arc) => {
     const slot = slots.get(arc.mount);
     if (!slot)
       return {
@@ -223,7 +233,14 @@ function deriveArmament(
       rangeM: spec.rangeM ?? 0,
     };
   });
-  return { shipId, doc, mounts: doc.mounts, definitions, arcs, installed };
+  return {
+    shipId,
+    doc,
+    mounts: doc.mounts,
+    definitions,
+    arcs: [...arcs, ...sides],
+    installed,
+  };
 }
 
 export function loadRig(ctx: Context, shipId: string) {
@@ -237,7 +254,21 @@ export function loadRig(ctx: Context, shipId: string) {
       a = availability![key];
     return supply[key] >= 1 && a?.power >= 1 && a.performance > 0 && a.fuel > 0;
   }
-  return { ...binding, ready };
+  /** Words for a large gun that has too little power. */
+  function lack(id: string) {
+    const drawn = mountedDraw(binding!.doc, id),
+      gun = drawn && binding!.installed(id);
+    if (!gun) return undefined;
+    return gunPowerLack(
+      gun.power.activeKw + drawn.activeKw,
+      power!.generationW / 1000,
+      Math.min(
+        supply["mount:" + id] ?? 0,
+        availability!["mount:" + id]?.power ?? 0,
+      ),
+    );
+  }
+  return { ...binding, ready, lack };
 }
 type Rig = NonNullable<ReturnType<typeof loadRig>>;
 /** What fires: a ship with its prefab, or a battery of a station, whose mounts
@@ -248,6 +279,7 @@ export type WeaponRig = Pick<
 > & {
   doc?: Rig["doc"];
   mounts: readonly { id: string }[];
+  lack?: Rig["lack"];
 };
 // Persist spent mass by magazine socket, shared by linked mounts. Toggling
 // automation, changing seats and reconnecting cannot refill a magazine.
@@ -424,8 +456,8 @@ export function resolve(
   if (payload && weapon.class !== "missile") return "Missile launcher required";
   if (weaponsAreCold(ctx.db, shipId, ctx.timestamp.microsSinceUnixEpoch))
     return "Weapons are cold";
-  if (!rig.ready(mountId) || mountDisabled(ctx, shipId, mountId))
-    return "Mount unavailable";
+  if (mountDisabled(ctx, shipId, mountId)) return "Mount unavailable";
+  if (!rig.ready(mountId)) return rig.lack?.(mountId) ?? "Mount unavailable";
   const key = mountSlotKey(shipId, mountId);
   const events = ctx.db.shipMountActivation;
   const prior = events.key.find(key);
@@ -674,10 +706,6 @@ export function resolve(
 }
 type MountCommand = { shipId: string; mountId: string; operationId: string };
 
-export function activateShipMount(ctx: Context, command: MountCommand) {
-  manualFire(ctx, command);
-}
-
 export function fireShipMountAt(
   ctx: Context,
   command: MountCommand & { localHeading: number },
@@ -692,13 +720,6 @@ export function fireShipMountAt(
 }
 
 type MissileChoice = { targetShipId: string; variant: string };
-export function fireLockedMissile(
-  ctx: Context,
-  command: MountCommand & MissileChoice,
-) {
-  manualFire(ctx, command, undefined, command);
-}
-
 export function launchShipMissile(
   ctx: Context,
   command: MountCommand &
@@ -725,7 +746,7 @@ export function launchShipMissile(
 function manualFire(
   ctx: Context,
   { shipId, mountId, operationId }: MountCommand,
-  localHeading?: number,
+  localHeading: number,
   missile?: MissileChoice,
   payload?: Payload,
 ) {
@@ -754,7 +775,7 @@ function manualFire(
   const rig = loadRig(ctx, shipId);
   if (!rig) throw new SenderError("Mount unavailable");
   const arc = rig.arcs.find((a) => a.mount === mountId);
-  if (!arc) throw new SenderError("Unknown roof mount");
+  if (!arc) throw new SenderError("Unknown gun mount");
   const state = readState(ctx, shipId);
   let solution: ReturnType<typeof missileSolution>;
   if (missile) {
@@ -777,26 +798,20 @@ function manualFire(
     solution = missileSolution(ctx, rig, actor.id, missile, mountId);
     if (!solution) throw new SenderError("Missile target unavailable");
   }
-  const heading =
-    solution?.bearing ??
-    localHeading ??
-    (state.pilotId && turret(rig)?.mount === mountId
-      ? state.heading
-      : arc.boresightRad);
   const error = resolve(
     ctx,
     rig,
     state,
     arc,
     () => solution?.field ?? contactsFor(ctx, rig, actor.id),
-    heading,
+    solution?.bearing ?? localHeading,
     request,
     solution?.targetShipId,
     solution?.variant,
     payload,
   );
   if (error && error !== RAIL_STARTED) throw new SenderError(error);
-  if (localHeading !== undefined || solution) disarm(state);
+  disarm(state);
   save(ctx, state);
 }
 

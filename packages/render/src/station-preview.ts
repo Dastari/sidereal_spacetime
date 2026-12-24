@@ -379,7 +379,7 @@ function signs(scene: Scene, plan: StationLayout, upper: boolean) {
         ctx.fillStyle = "#94e9ff";
         text(g.name, 20, y, 111);
         ctx.fillStyle = "#ffffff";
-        text(["Helion", "Port Aster", "Kestrel", "Mirador"][i], 146, y);
+        text(["Bosona", "Tumbe", "Lapwing", "Mirador"][i], 146, y);
         ctx.fillStyle = status === "Boarding" ? "#73ffde" : "#ffbd7b";
         text(status, 334, y);
       });

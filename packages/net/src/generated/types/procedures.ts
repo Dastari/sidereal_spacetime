@@ -6,5 +6,44 @@
 import { type Infer as __Infer } from "spacetimedb";
 
 // Import all procedure arg schemas
+import * as DeveloperDefinitionProcedure from "../developer_definition_procedure";
+import * as DeveloperDefinitionKindsProcedure from "../developer_definition_kinds_procedure";
+import * as DeveloperDefinitionsProcedure from "../developer_definitions_procedure";
+import * as DeveloperDesignsProcedure from "../developer_designs_procedure";
+import * as DeveloperDraftProcedure from "../developer_draft_procedure";
+import * as DeveloperDraftListProcedure from "../developer_draft_list_procedure";
+import * as DeveloperHistoryProcedure from "../developer_history_procedure";
+import * as DeveloperInspectProcedure from "../developer_inspect_procedure";
+import * as DeveloperLookProcedure from "../developer_look_procedure";
+import * as DeveloperPlanProcedure from "../developer_plan_procedure";
+import * as DeveloperRightsProcedure from "../developer_rights_procedure";
+import * as DeveloperSearchProcedure from "../developer_search_procedure";
+import * as DeveloperVesselProcedure from "../developer_vessel_procedure";
 
+export type DeveloperDefinitionArgs = __Infer<typeof DeveloperDefinitionProcedure.params>;
+export type DeveloperDefinitionResult = __Infer<typeof DeveloperDefinitionProcedure.returnType>;
+export type DeveloperDefinitionKindsArgs = __Infer<typeof DeveloperDefinitionKindsProcedure.params>;
+export type DeveloperDefinitionKindsResult = __Infer<typeof DeveloperDefinitionKindsProcedure.returnType>;
+export type DeveloperDefinitionsArgs = __Infer<typeof DeveloperDefinitionsProcedure.params>;
+export type DeveloperDefinitionsResult = __Infer<typeof DeveloperDefinitionsProcedure.returnType>;
+export type DeveloperDesignsArgs = __Infer<typeof DeveloperDesignsProcedure.params>;
+export type DeveloperDesignsResult = __Infer<typeof DeveloperDesignsProcedure.returnType>;
+export type DeveloperDraftArgs = __Infer<typeof DeveloperDraftProcedure.params>;
+export type DeveloperDraftResult = __Infer<typeof DeveloperDraftProcedure.returnType>;
+export type DeveloperDraftListArgs = __Infer<typeof DeveloperDraftListProcedure.params>;
+export type DeveloperDraftListResult = __Infer<typeof DeveloperDraftListProcedure.returnType>;
+export type DeveloperHistoryArgs = __Infer<typeof DeveloperHistoryProcedure.params>;
+export type DeveloperHistoryResult = __Infer<typeof DeveloperHistoryProcedure.returnType>;
+export type DeveloperInspectArgs = __Infer<typeof DeveloperInspectProcedure.params>;
+export type DeveloperInspectResult = __Infer<typeof DeveloperInspectProcedure.returnType>;
+export type DeveloperLookArgs = __Infer<typeof DeveloperLookProcedure.params>;
+export type DeveloperLookResult = __Infer<typeof DeveloperLookProcedure.returnType>;
+export type DeveloperPlanArgs = __Infer<typeof DeveloperPlanProcedure.params>;
+export type DeveloperPlanResult = __Infer<typeof DeveloperPlanProcedure.returnType>;
+export type DeveloperRightsArgs = __Infer<typeof DeveloperRightsProcedure.params>;
+export type DeveloperRightsResult = __Infer<typeof DeveloperRightsProcedure.returnType>;
+export type DeveloperSearchArgs = __Infer<typeof DeveloperSearchProcedure.params>;
+export type DeveloperSearchResult = __Infer<typeof DeveloperSearchProcedure.returnType>;
+export type DeveloperVesselArgs = __Infer<typeof DeveloperVesselProcedure.params>;
+export type DeveloperVesselResult = __Infer<typeof DeveloperVesselProcedure.returnType>;
 

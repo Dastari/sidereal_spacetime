@@ -1,6 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
+import {
+  PREFAB_SHIPS,
+  prefabById,
+  SHIP_PLANS,
+} from "@sidereal/content/prefabs";
 import {
   shipStructurePaint,
   shipWearsStructure,
@@ -8,7 +12,7 @@ import {
 import type { ShipThemeId } from "@sidereal/content/ship-prefab";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
-import { deriveInterior } from "@sidereal/content/ship-prefab";
+import { deriveInterior, PILOT_CHAIR } from "@sidereal/content/ship-prefab";
 import {
   buildStructure,
   hullBlocks,
@@ -547,6 +551,18 @@ describe("boards on the sides", () => {
     ).toBe(true);
   });
 });
+it("keeps the lit desks behind the front glass of a ship with a pilot chair", () => {
+  // From outside nothing else stands there: the real chair and desks are drawn with the deck open.
+  for (const id of ["fed.s.wren-plan", "cry.m.shard-plan", "au.s.lumen-plan"]) {
+    const doc = prefabById(id)!;
+    expect(doc.fixtures!.map(({ design }) => design)).toContain(PILOT_CHAIR);
+    const parts = buildStructure(structureOfShip(doc, catalog, 0)).layers.map(
+      ({ part }) => part,
+    );
+    expect(parts, id).toContain("nose.desk");
+    expect(parts, id).toContain("nose.line");
+  }
+});
 describe("a ship in a hangar", () => {
   const { pieces } = JSON.parse(
       readFileSync(
@@ -584,4 +600,12 @@ describe("a ship in a hangar", () => {
     if (channel) expect(channel.bounds[0][2]).toBeLessThan(deepest);
     else expect(ALL.filter(shipWearsStructure)).toEqual([]);
   });
+});
+
+it("hangs no light in the air before the teeth when the deck is open", () => {
+  const count = (part: string, cut?: number) =>
+    ship("rj.l.maw-plan", cut).built.layers.filter((l) => l.part === part)
+      .length;
+  expect(count("horn.tooth", CUT)).toBe(count("horn.tooth"));
+  expect(count("horn.line", CUT)).toBeLessThan(count("horn.line"));
 });

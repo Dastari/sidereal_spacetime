@@ -21,10 +21,10 @@ import { createGameAudio } from "./game-audio";
 import { createWorldSound } from "./game-audio-events";
 import {
   createSoundPaths,
-  shipSoundPlan,
   stationSoundPlan,
   type SoundGap,
-} from "./sound-path";
+} from "@sidereal/sim/sound-path";
+import { shipSoundPlan } from "./ship-sound-plan";
 
 /** Three rooms of 10 m in a row along x: a door at x = 10, an arch at x = 20,
  * and a store in the corner behind both that only a wall separates from the first. */

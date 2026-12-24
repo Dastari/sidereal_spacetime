@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
@@ -193,7 +194,21 @@ const head = VIEWS.map((view) =>
   ),
 );
 
+/** Many pieces are one shape in other colours. Each pair of shapes is measured once. */
+const shapes = new WeakMap<Float32Array, string>();
+function shape(tri: Float32Array) {
+  let known = shapes.get(tri);
+  if (!known) {
+    known = createHash("sha1").update(tri).digest("base64");
+    shapes.set(tri, known);
+  }
+  return known;
+}
+const drawn = new Map<string, Float32Array[]>();
+const measured = new Map<string, number>();
+
 type Cloth = {
+  shape: string;
   radius: Float32Array;
   grow: number;
   views: { depth: Float32Array; shown: number[] }[];
@@ -226,9 +241,15 @@ function look(worn: Float32Array, cloth: Cloth, view: number) {
     return radius > 0 && out > 0 && out < 3;
   };
   let poking = 0;
+  let inView = 0;
   mark++;
   for (const start of shown) {
-    if (!front(start) || seen[start] === mark || !outside(start)) continue;
+    // The cloth itself lies in front of the head here.
+    if (worn[start] <= depth[start]) {
+      inView++;
+      continue;
+    }
+    if (seen[start] === mark || !outside(start)) continue;
     let size = 0;
     let ring = 0;
     let edge = 0;
@@ -256,11 +277,27 @@ function look(worn: Float32Array, cloth: Cloth, view: number) {
     if (ring / (ring + edge) <= 0.6) continue;
     poking += queue.subarray(0, size).filter(outside).length / SCALE ** 2;
   }
-  return { poking, inView: shown.filter((i) => !front(i)).length };
+  return { poking, inView };
 }
 
 /** The worst view of a pair in voxel squares. Buried cloth counts as endless. */
-function worst(worn: Float32Array[], cloth: Cloth) {
+function worst(tri: Float32Array, cloth: Cloth) {
+  const key = `${shape(tri)} ${cloth.shape} ${cloth.grow}`;
+  let found = measured.get(key);
+  if (found === undefined) {
+    let worn = drawn.get(shape(tri));
+    if (!worn) {
+      worn = VIEWS.map((view) => draw(tri, view));
+      // The pieces of one shape are near each other in the catalogue.
+      if (drawn.size > 40) drawn.clear();
+      drawn.set(shape(tri), worn);
+    }
+    found = measure(worn, cloth);
+    measured.set(key, found);
+  }
+  return found;
+}
+function measure(worn: Float32Array[], cloth: Cloth) {
   let inView = 0;
   let all = 0;
   let most = 0;
@@ -338,6 +375,13 @@ async function cloth(id: string, part: StudyPart, fit: string, width: number) {
   if (!found) {
     const tri = await triangles(part, fit);
     const grow = 1 + width / 100;
+    const same = [...cloths.values()].find(
+      (c) => c.shape === shape(tri) && c.grow === grow,
+    );
+    if (same) {
+      cloths.set(key, same);
+      return same;
+    }
     const views = VIEWS.map((view, k) => {
       const depth = draw(tri, view, grow);
       const shown: number[] = [];
@@ -346,7 +390,7 @@ async function cloth(id: string, part: StudyPart, fit: string, width: number) {
       });
       return { depth, shown };
     });
-    found = { radius: unroll(tri), grow, views };
+    found = { shape: shape(tri), radius: unroll(tri), grow, views };
     cloths.set(key, found);
   }
   return found;
@@ -365,9 +409,8 @@ it.each(["helmet", "uniform", "chest", "shoulders"])(
       const poking = new Map<string, number[]>();
       for (const fit of Object.keys(part.files)) {
         const tri = await triangles(part, fit);
-        const worn = VIEWS.map((view) => draw(tri, view));
         for (const [neck, neckPart] of necks) {
-          const drawn = neckwearWidth(neck, [id]);
+          const width = neckwearWidth(neck, [id]);
           if (WRITE) {
             const model = neckwearModel(neck);
             const most = poking.get(model) ?? NECKWEAR_WIDTHS.map(() => 0);
@@ -375,12 +418,12 @@ it.each(["helmet", "uniform", "chest", "shoulders"])(
               if (most[i] <= POKING)
                 most[i] = Math.max(
                   most[i],
-                  worst(worn, await cloth(neck, neckPart, fit, width)),
+                  worst(tri, await cloth(neck, neckPart, fit, width)),
                 );
             poking.set(model, most);
-          } else if (drawn === null) hidden++;
+          } else if (width === null) hidden++;
           else {
-            const most = worst(worn, await cloth(neck, neckPart, fit, drawn));
+            const most = worst(tri, await cloth(neck, neckPart, fit, width));
             if (most > POKING)
               faults.push(`${id} (${fit}) with ${neck}: ${most.toFixed(1)}`);
           }

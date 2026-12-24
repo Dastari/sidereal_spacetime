@@ -71,6 +71,44 @@ it("builds the first look room by room and ends with the same picture", () => {
   sliced.engine.dispose();
 });
 
+it("shows a room when its parts are there, and asks for all of them at once", () => {
+  const whole = setup(),
+    { engine, scene, root } = setup(),
+    asked = new Set<string>();
+  const all = createStationView(whole.scene, whole.root, KEYSTONE);
+  all.update({ ...atrium, dt: Infinity });
+  let late: string | undefined = "";
+  const view = createStationView(scene, root, KEYSTONE, {
+    ready: (_, id) => {
+      asked.add(id);
+      return late !== undefined && id !== late;
+    },
+  });
+  const look = () => view.update({ ...atrium, dt: Infinity, sliceMs: 1000 });
+  late = undefined;
+  look();
+  expect(view.settled()).toBe(false);
+  expect([...asked].sort()).toEqual([...all.rooms.visible].sort());
+  expect(view.rooms.visible.size).toBe(0);
+
+  // One room is missing: the others are there, and in play it comes in later.
+  late = [...all.rooms.visible].at(-1)!;
+  look();
+  expect(view.settled()).toBe(false);
+  view.update({ ...atrium, dt: 0.1 });
+  expect(view.settled()).toBe(false);
+  expect(view.rooms.visible.has(late)).toBe(false);
+  expect(view.rooms.node(late)).toBeUndefined();
+  expect(view.rooms.visible.size).toBe(all.rooms.visible.size - 1);
+  const missing = late;
+  late = "";
+  view.update({ ...atrium, dt: 0.1 });
+  expect(view.rooms.node(missing)?.isEnabled()).toBe(true);
+  expect(view.settled()).toBe(true);
+  whole.engine.dispose();
+  engine.dispose();
+});
+
 /** What the station has ready for somebody at this place. */
 function ahead(deck: number, at: [number, number]) {
   const steps = stationRoomsAhead(
@@ -189,10 +227,16 @@ function outside(options?: Parameters<typeof createStationExteriors>[1]) {
   };
 }
 
-it("leaves the outside of a station until the first picture is there", () => {
-  const { show, shell, engine } = outside();
+it("leaves the outside of a station until the first picture is there", async () => {
+  const pieces = vi.fn(() => Promise.resolve({}));
+  const { show, shell, engine } = outside({ pieces });
   expect(show("k", false)).toBe(false);
+  // Its files are not even asked for.
+  expect(pieces).not.toHaveBeenCalled();
   expect(shell()).toBeNull();
+  show("k");
+  expect(pieces).toHaveBeenCalledOnce();
+  await vi.waitFor(() => pieces.mock.results[0]!.value);
   // Then it is built a little in each frame while the player is inside.
   let frames = 0;
   while (!shell() && ++frames < 5000) show("k");

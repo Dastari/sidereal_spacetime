@@ -3,6 +3,7 @@ import {
   passengerAdmission,
   type PassengerAdmissionFacts,
 } from "./passenger-admission";
+import { every } from "@sidereal/content/test-every";
 function facts(): PassengerAdmissionFacts {
   return {
     principalId: "passenger",
@@ -79,23 +80,26 @@ test("explicit membership grants walking and interior visibility only", () => {
   });
 });
 describe("every current relation is required", () => {
-  for (const key of [
-    "actor",
-    "grant",
-    "visit",
-    "instance",
-    "ship",
-    "binding",
-    "location",
-    "admission",
-    "motion",
-    "deck",
-  ] as const)
-    test(`missing ${key}`, () => {
-      const f = facts();
-      delete f[key];
-      expect(passengerAdmission(f).readInterior).toBe(false);
-    });
+  test("every missing fact refuses admission", () =>
+    every(
+      [
+        "actor",
+        "grant",
+        "visit",
+        "instance",
+        "ship",
+        "binding",
+        "location",
+        "admission",
+        "motion",
+        "deck",
+      ] as const,
+      (key) => {
+        const f = facts();
+        delete f[key];
+        expect(passengerAdmission(f).readInterior).toBe(false);
+      },
+    ));
   test("any identity, revision, placement or membership mismatch denies access", () => {
     const original = facts();
     for (const key of [

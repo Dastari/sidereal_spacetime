@@ -3,50 +3,47 @@ import {
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
-import { LAB_FLIGHT_ACTUATORS } from "@sidereal/content/flight";
 
-const PUSH: Record<string, string> = {
-  fore: "forward",
-  aft: "back",
-  port: "to port",
-  starboard: "to starboard",
-};
 /** Which side of the ship's centre line a drive sits on, to a quarter metre. */
 const side = (offset: number, plus: string, minus: string, centre: string) =>
   offset > 0.25 ? plus : offset < -0.25 ? minus : centre;
 
-function mounted(sourceId: string, doc: ShipPrefabDocumentV1) {
-  const id = prefabSourceMountId(sourceId);
-  const mount = doc.mounts.find((m) => m.id === id);
-  if (!mount) return;
+function mounted(id: string, doc?: ShipPrefabDocumentV1) {
+  const mount = doc?.mounts.find((m) => m.id === id);
+  if (!doc || !mount) return "Engine";
   const [x, y] = prefabOrigin(doc);
   const beam = side(mount.at[1] - y, "Port", "Starboard", "Centre");
-  const nozzle = sourceId.split("#")[1];
-  if (!nozzle) return beam + " main drive";
-  if (nozzle === "reverser") return beam + " main drive, reverse";
+  if (!mount.component.startsWith("rcs")) return beam + " main drive";
   const end = side(mount.at[0] - x, "Bow", "Stern", "Middle");
-  return `${end} ${beam.toLowerCase()} thruster, ${PUSH[nozzle] ?? nozzle}`;
+  return `${end} ${beam.toLowerCase()} thruster`;
 }
-function lab(sourceId: string) {
-  const d = LAB_FLIGHT_ACTUATORS.find((d) => d.id === sourceId);
-  if (!d) return;
-  const beam = d.x < 0 ? "Port" : d.x > 0 ? "Starboard" : "Centre";
-  return `${beam} ${sourceId.startsWith("drives-main") ? "main drive" : sourceId.startsWith("drives-retro") ? "retro drive" : `${d.y < 0 ? "aft" : "forward"} maneuver drive`}`;
-}
-/** A name for each engine by where it sits on the ship and which way it pushes.
- * Engines that share both are numbered. */
-export function engineNames(
-  sourceIds: readonly string[],
+/** One entry for each engine and thruster on the ship, with all its nozzles, named by
+ * where it sits. Engines that share a name are numbered. */
+export function shipEngines(
+  fittings: readonly {
+    kind: string;
+    sourceDeviceId: string;
+    powered: boolean;
+  }[],
   doc?: ShipPrefabDocumentV1,
-): string[] {
-  const names = sourceIds.map(
-    (id) => (doc && mounted(id, doc)) ?? lab(id) ?? "Engine",
-  );
+) {
+  const on = new Map<string, boolean>();
+  for (const { kind, sourceDeviceId, powered } of fittings) {
+    const id = kind === "actuator" && prefabSourceMountId(sourceDeviceId);
+    if (id) on.set(id, (on.get(id) ?? true) && powered);
+  }
+  const ids = [...on.keys()].sort((a, b) => a.localeCompare(b));
+  const names = ids.map((id) => mounted(id, doc));
   const used = new Map<string, number>();
-  return names.map((name) => {
-    if (names.indexOf(name) === names.lastIndexOf(name)) return name;
+  return ids.map((mountId, i) => {
+    const name = names[i];
     const n = (used.get(name) ?? 0) + 1;
     used.set(name, n);
-    return `${name} ${n}`;
+    const shared = names.indexOf(name) !== names.lastIndexOf(name);
+    return {
+      mountId,
+      label: shared ? `${name} ${n}` : name,
+      on: on.get(mountId)!,
+    };
   });
 }

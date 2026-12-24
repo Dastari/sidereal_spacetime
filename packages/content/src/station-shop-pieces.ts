@@ -148,14 +148,31 @@ export const placesOn = (
       rotationDeg: piece.rotationDeg + s.turnDeg,
       box: s.box,
       hold: s.hold,
-      // A big stand is reached from its edge.
+      // A big stand is reached from its edge; one with several parts from
+      // beside the part.
       reachM: Math.max(
         DISPLAY_REACH_M,
-        Math.max(piece.size[0], piece.size[1]) / 2 + 1.2,
+        (slots.length > 1 && piece.kind === "plinth"
+          ? Math.max(s.box[0], piece.size[1])
+          : Math.max(piece.size[0], piece.size[1])) /
+          2 +
+          1.2,
       ),
     };
   });
 
+/** One row of parts, `at` metres to the left and right of the middle. */
+const partStand = (
+  [width, depth]: readonly [number, number],
+  box: ShopSlot["box"],
+  ...at: number[]
+): Placed => ({
+  kind: "plinth",
+  size: [width, depth, 0.25],
+  slots: [...at.map((x) => -x), ...at.filter((x) => x).reverse()].map((x) =>
+    slot(x || 0, 0.03, 0.25, box),
+  ),
+});
 /** Furniture that carries goods, by its name in the furniture list. Sockets are
  * the kit's `goods.<n>`; station-shop-pieces.test.ts compares the two. */
 export const PLACED_SHOP_PIECES: Readonly<Record<string, Placed>> = {
@@ -202,6 +219,21 @@ export const PLACED_SHOP_PIECES: Readonly<Record<string, Placed>> = {
     kind: "plinth",
     size: [4, 4, 0.6],
     slots: [slot(0, 0, 0.6, [3.4, 3, 3.4])],
+  },
+  // Low stands for ship parts at their real size (#917).
+  "stand.show.4": partStand([5, 1.5], [1.1, 2.2, 1.15], 1.725, 0.575),
+  "stand.show.2": partStand([5, 1.5], [2.25, 2.2, 1.15], 1.175),
+  "stand.show.1": partStand([3.5, 1.5], [3.1, 2.4, 1.15], 0),
+  "stand.show.pair": partStand([5, 2.5], [2.2, 2.3, 2.1], 1.175),
+  "stand.show.big": partStand([3.5, 3.5], [3.1, 2.9, 3], 0),
+  "stand.show.long": partStand([5.5, 2.5], [5.1, 2.9, 2.1], 0),
+  // The shelf with two wide places on a board, for crates and covers of ships.
+  "shelf.wide": {
+    kind: "shelf",
+    size: [2, 0.6, 2.4],
+    slots: [1.65, 1, 0.35].flatMap((height) =>
+      [-0.46, 0.46].map((x) => slot(x, 0, height, [0.88, 0.55, 0.48])),
+    ),
   },
   "bar.case.1": {
     kind: "food-case",

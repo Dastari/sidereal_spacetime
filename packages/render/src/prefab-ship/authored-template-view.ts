@@ -1,6 +1,5 @@
 import type { ShipStructureView } from "../structure/ship";
 import {
-  engineLight,
   replacedByStructure,
   usesPartLooks,
   usesPartsPaint,
@@ -69,7 +68,12 @@ import {
 } from "./authored-template-objects";
 import { authoredTemplatePropulsion } from "./authored-template-propulsion";
 import { machineryMotion, playback } from "../orbital-motion";
-import { fleetComponents, fleetFixtures, fleetRoof } from "./fleet-components";
+import {
+  cabinProps,
+  fleetComponents,
+  fleetFixtures,
+  fleetRoof,
+} from "./fleet-components";
 import { mountExhaust, orbitalExhaust } from "./orbital-exhaust";
 import { gunLamps } from "./gun-lamps";
 import { gunPlinth, raisePlate } from "../gun-kit/plinths";
@@ -119,7 +123,6 @@ export async function buildAuthoredTemplateView(
   // Engines and radiators wear the strong colours of the faction (#885).
   const dressedParts =
     !review && !options.standinComponents && usesPartsPaint(scene, doc);
-  const lit = dressedParts && !!engineLight(scene, doc);
   const decor = resolveOrbitalDecor(doc, review);
   const level = options.installations?.deckIndex ?? review?.level ?? 0;
   // Assign the same panel layout before fetching art for either the local
@@ -181,6 +184,7 @@ export async function buildAuthoredTemplateView(
       { ...p, triangles: review?.pieces.get(p.id)?.triangles ?? p.triangles },
     ]),
   );
+  for (const piece of cabinProps()) propMap.set(piece.id, piece);
   const infusion = review?.pieces.get("medical.infusion");
   if (infusion)
     propMap.set("medical.infusion", {
@@ -366,7 +370,14 @@ export async function buildAuthoredTemplateView(
     const replacement = equipment?.pieces.get(id);
     if (replacement) local.set(id, replacement.bytes);
   }
-  const replacements = review?.pieces ?? (await fleetFixtures(objectRows));
+  const replacements = review
+    ? new Map([
+        ...review.pieces,
+        ...(await fleetFixtures(
+          objectRows.filter(({ piece }) => piece.startsWith("prop.cabin.")),
+        )),
+      ])
+    : await fleetFixtures(objectRows);
   for (const piece of [...kit.pieces, ...propMap.values()]) {
     const replacement = replacements.get(piece.id);
     if (!replacement) continue;
@@ -514,7 +525,7 @@ export async function buildAuthoredTemplateView(
             themed: true,
             paintKit: !review && shipBatchesEnabled(scene) ? local : undefined,
             named: dressedParts
-              ? (piece, name) => componentWears(piece, name, lit)
+              ? (piece, name) => componentWears(doc.theme, piece, name)
               : undefined,
             reuseSources: true,
             parent,
@@ -941,9 +952,7 @@ export async function buildAuthoredTemplateView(
           if (
             tintShipPaint(mesh, (name, piece) => {
               const own =
-                dressedParts &&
-                piece &&
-                componentPaint(theme, piece, name, lit);
+                dressedParts && piece && componentPaint(theme, piece, name);
               if (own) return own;
               if (raiderPanel && name === "trim") return gunmetal;
               const slot = authoredThemeSlot(name, kit.palette);

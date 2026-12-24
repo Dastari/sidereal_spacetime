@@ -73,6 +73,8 @@ export interface StructureInput {
   wall: number;
   /** How far the hull hangs under its deck, texels. */
   belly?: number;
+  /** A hull of three or four metres: thinner armour, lower blocks on its edge. */
+  small?: boolean;
   /** Letters of its name: it stands on the lower hull beside the bow, or on its armour. */
   name?: number;
   /** Glass on its bow or on its roof, see `cockpit.ts`. */
@@ -111,6 +113,8 @@ export interface StructureBoard {
   light?: boolean;
   /** It lies on the roof. */
   flat?: boolean;
+  /** It is seen as well while one walks inside, as on a wing. */
+  always?: boolean;
 }
 export interface BuiltStructure {
   layers: StructureLayer[];

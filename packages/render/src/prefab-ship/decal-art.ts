@@ -7,21 +7,27 @@ import type { EmblemId } from "@sidereal/content/ship-prefab";
 
 type Ctx = CanvasRenderingContext2D;
 
-/** Draw a centred text mask filling the canvas with a small margin. */
+/** The most of the height and of the width that a word fills. */
+export const TEXT_FILL = { high: 0.78, wide: 0.92 };
+
+/** Draw a centred text mask filling the canvas with a small margin. A long name is
+ * drawn smaller, never cut. Returns how large the word came out. */
 export function drawTextMask(ctx: Ctx, w: number, h: number, text: string) {
   ctx.clearRect(0, 0, w, h);
   ctx.fillStyle = "#fff";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  let size = Math.floor(h * 0.78);
+  let size = Math.floor(h * TEXT_FILL.high);
   const font = (s: number) =>
     `800 ${s}px "Arial Black", "Helvetica Neue", Arial, sans-serif`;
   ctx.font = font(size);
-  const maxW = w * 0.92;
-  const measured = ctx.measureText(text).width;
-  if (measured > maxW) size = Math.max(8, Math.floor((size * maxW) / measured));
+  const maxW = w * TEXT_FILL.wide;
+  const shown = text.toUpperCase(),
+    measured = ctx.measureText(shown).width;
+  if (measured > maxW) size = Math.max(1, Math.floor((size * maxW) / measured));
   ctx.font = font(size);
-  ctx.fillText(text.toUpperCase(), w / 2, h / 2 + size * 0.04);
+  ctx.fillText(shown, w / 2, h / 2 + size * 0.04, maxW);
+  return { size, width: Math.min(measured, maxW) };
 }
 
 /** A few words under each other, all as large as the longest allows. */

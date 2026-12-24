@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  authoredTemplateComponents,
   authoredTemplateObjectPiece,
   authoredTemplateObjects,
   fittedObjectMatrix,
@@ -15,6 +16,7 @@ import {
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { dressShip } from "@sidereal/sim/ship-dresser";
+import { every } from "@sidereal/content/test-every";
 const piece = {
   boundsMin: [-0.3, -0.2, 0] as const,
   boundsMax: [0.4, 0.3, 0.7] as const,
@@ -92,10 +94,29 @@ describe("template furnishing socket fit", () => {
     expect(authoredInteriorComponentPiece("console.navigation.sm")).toBe(
       "prop.props_bridge.pilot_chair",
     );
+    // With a chair of its own in front of it the console is a desk, not a second chair.
+    expect(authoredInteriorComponentPiece("console.navigation.sm", true)).toBe(
+      "prop.props_workrooms.utility_console",
+    );
+    // In a command post it is the middle of the curved desk and has no model of its own.
+    const dressed = dressShip(prefabById("fed.m.wayfarer-plan")!, {
+        catalog: defaultPrefabComponentCatalog(),
+      }),
+      drawn = authoredTemplateComponents(
+        dressed,
+        new Map(
+          [
+            "prop.props_workrooms.utility_console",
+            "prop.props_quarters.bunk_bed",
+            "prop.props_workrooms.grow_hood",
+          ].map((id) => [id, { id, ...piece } as never]),
+        ),
+      ).map(({ object }) => object);
+    expect(drawn).toContain("mount:sensors");
+    expect(drawn).not.toContain("mount:helm");
   });
-  it.each([0, 1, 2, 3])(
-    "fits every turned asymmetric object inside its unchanged socket (%i)",
-    (turns) => {
+  it("fits every turned asymmetric object inside its unchanged socket", () =>
+    every([0, 1, 2, 3], (turns) => {
       const matrix = fittedObjectMatrix(
         piece,
         [5, 7],
@@ -115,11 +136,9 @@ describe("template furnishing socket fit", () => {
         expect(z).toBeGreaterThanOrEqual(0.1875);
         expect(z).toBeLessThanOrEqual(0.8375 + 1e-9);
       }
-    },
-  );
-  it.each([0, 1, 2, 3])(
-    "fits a cargo cell without changing stack height at turn %i",
-    (turn) => {
+    }));
+  it("fits a cargo cell without changing stack height at every turn", () =>
+    every([0, 1, 2, 3], (turn) => {
       const box = {
         boundsMin: [0, 0, 0],
         boundsMax: [0.516, 0.526, 0.522],
@@ -131,8 +150,7 @@ describe("template furnishing socket fit", () => {
         Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])),
       ).toBeCloseTo(0.49);
       expect(b[2] - a[2]).toBeCloseTo(0.522);
-    },
-  );
+    }));
   it("keeps the smaller native crate at source size in a larger reserved socket", () => {
     const m = fittedObjectMatrix(piece, [0, 0], [2, 2], 2, 0, 0.1875);
     const a = point(m, piece.boundsMin as unknown as number[]),

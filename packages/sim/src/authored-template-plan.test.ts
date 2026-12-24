@@ -42,6 +42,7 @@ import {
   type AuthoredTemplateMatrix,
 } from "./authored-template-plan";
 import { dressShip } from "./ship-dresser";
+import { every } from "@sidereal/content/test-every";
 
 const catalog = defaultPrefabComponentCatalog();
 const transform = (m: AuthoredTemplateMatrix, p: Pt): Pt => [
@@ -363,8 +364,8 @@ describe("authored template presentation", () => {
         expect(retainedAuthoredTemplateKitPlacement(plan, k)).toBe(true);
     }
   });
-  for (const prefab of EDITABLE_PREFAB_SHIPS)
-    it(`${prefab.id} preserves navigation, collision, stations, seats, inventory identities and hardware`, () => {
+  it("every ship preserves navigation, collision, stations, seats, inventory identities and hardware", () =>
+    every(EDITABLE_PREFAB_SHIPS, (prefab) => {
       const before = signature(prefab),
         plan = compileAuthoredTemplatePlan(prefab, { catalog });
       expect(signature(prefab)).toEqual(before);
@@ -398,37 +399,40 @@ describe("authored template presentation", () => {
             id === "exterior.airlock",
         ),
       ).toBe(true);
-    });
+    }));
 
-  for (const shape of SHAPE_TILE_IDS)
-    for (const rot of [0, 1, 2, 3] as const)
-      for (const reflected of [false, true])
-        it(`${shape} rotation ${rot} reflection ${reflected} uses exact grammar placement`, () => {
-          const tile = { x: 3, y: -4, shape, rot, reflected };
-          expect(
-            canonicalPoints(
-              shapeTileLocalPolygon(shape).map((p) =>
-                transform(authoredTemplateTileMatrix(tile), p),
-              ),
+  it("every shape uses exact grammar placement at every rotation and reflection", () =>
+    every(
+      SHAPE_TILE_IDS.flatMap((shape) =>
+        ([0, 1, 2, 3] as const).flatMap((rot) =>
+          [false, true].map((reflected) => [shape, rot, reflected] as const),
+        ),
+      ),
+      (shape, rot, reflected) => {
+        const tile = { x: 3, y: -4, shape, rot, reflected };
+        expect(
+          canonicalPoints(
+            shapeTileLocalPolygon(shape).map((p) =>
+              transform(authoredTemplateTileMatrix(tile), p),
             ),
-          ).toEqual(canonicalPoints(placedTilePolygon(tile)));
-          const plan = compileAuthoredTemplatePlan(simple([tile]), { catalog });
+          ),
+        ).toEqual(canonicalPoints(placedTilePolygon(tile)));
+        const plan = compileAuthoredTemplatePlan(simple([tile]), { catalog });
+        expect(
+          plan.instances.some((i) => i.piece === `floor.${shape}.plate`),
+        ).toBe(true);
+        expect(
+          plan.instances.some((i) => i.piece === `roof.${shape}.plate`),
+        ).toBe(true);
+        if (G.shapeTiles[shape].kind === "arc")
           expect(
-            plan.instances.some((i) => i.piece === `floor.${shape}.plate`),
-          ).toBe(true);
-          expect(
-            plan.instances.some((i) => i.piece === `roof.${shape}.plate`),
-          ).toBe(true);
-          if (G.shapeTiles[shape].kind === "arc")
-            expect(
-              plan.instances.filter((i) =>
-                i.piece.startsWith(`hull.${shape}.`),
-              ),
-            ).toHaveLength(1);
-          const vg = volumeGeometry(simple([tile]).volumes[0]);
-          const roof = plan.instances.filter((i) => i.role === "roof");
-          for (const i of roof) expect(i.matrix[2][3]).toBe(vg.z[1] / 16);
-        });
+            plan.instances.filter((i) => i.piece.startsWith(`hull.${shape}.`)),
+          ).toHaveLength(1);
+        const vg = volumeGeometry(simple([tile]).volumes[0]);
+        const roof = plan.instances.filter((i) => i.role === "roof");
+        for (const i of roof) expect(i.matrix[2][3]).toBe(vg.z[1] / 16);
+      },
+    ));
 
   it("keeps both complementary triangles in a cell rather than claiming the whole cell", () => {
     const tiles: ShapeTilePlacement[] = [

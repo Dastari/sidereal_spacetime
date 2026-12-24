@@ -90,12 +90,10 @@ describe("accepted shared body presentation", () => {
 });
 
 it("labels authored planets and moons while preserving accepted navigation coordinates", () => {
-  const moon = SOLAR_SYSTEM.bodies.find((body) => body.name === "Pelagic I")!;
+  const moon = SOLAR_SYSTEM.bodies.find((body) => body.name === "Bise I")!;
   expect(
     bodyDestinations([
       { id: moon.id, key: moon.key, kind: "planet", x: 123, y: 456 },
     ]),
-  ).toEqual([
-    { id: moon.id, kind: "planet", name: "Pelagic I", x: 123, y: 456 },
-  ]);
+  ).toEqual([{ id: moon.id, kind: "planet", name: "Bise I", x: 123, y: 456 }]);
 });

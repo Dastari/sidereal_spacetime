@@ -43,7 +43,7 @@ vi.mock("@sidereal/sim/construction-collision", () => ({
     ],
   }),
 }));
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { prefabById } from "@sidereal/content/prefabs";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
@@ -52,14 +52,12 @@ import {
   prefabEvaModel,
   shipToWorld,
   worldToShip,
-  pointVelocity,
 } from "@sidereal/sim/eva";
 import { RESPAWN_MICROS } from "@sidereal/sim/combat-damage";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import { stationAirlocks } from "@sidereal/sim/station-airlock";
 import { berthFrame } from "@sidereal/sim/station-docking";
 import {
-  cycleAirlock,
   emergencyReturn,
   operatorRecoverStrandedEva,
   evaModelFor,
@@ -107,7 +105,7 @@ import {
 import WREN_R6 from "./fixtures/fed-s-wren-r6.prefab.json";
 
 const catalog = defaultPrefabComponentCatalog();
-const wren = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+const wren = prefabById("fed.s.wren")!;
 const model = prefabEvaModel(wren, catalog);
 const lock = model.entries[0];
 const logic = shipLogicModel(wren, catalog)!;
@@ -920,6 +918,42 @@ describe("same-plane EVA: the doorway hand-off", () => {
     expect(ctx.db.constructionFlightDirty.shipId.find("wren")).toBeDefined();
   });
 
+  it("nobody leaves a ship that a jump gate has, and they can when it lets go", () => {
+    const out = goOutside();
+    ctx.db.evaBody.characterId.delete("cap");
+    ctx.db.constructionLocation.insert({
+      characterId: "cap",
+      instanceId: "wren",
+      deckId: out.deckId,
+      visitId: out.visitId,
+      revision: 1n,
+    });
+    const leave = () =>
+      tryStepOut(ctx, ctx.db.character.id.find("cap"), {
+        dx: lock.normal[0],
+        dy: lock.normal[1],
+      });
+    const gate = (phase: string) => ({
+      gateId: "gate",
+      activeShipId: "wren",
+      phase,
+    });
+    ctx.db.transitGateState = table("gateId", {
+      by_active_ship: "activeShipId",
+    });
+    ctx.db.transitGateState.insert(gate("transit"));
+    for (const phase of ["transit", "exit"]) {
+      ctx.db.transitGateState.gateId.update(gate(phase));
+      expect(leave()).toBe(false);
+      place("cap", panel("btn-lock-in").front);
+      expect(() => press("btn-lock-in")).toThrow("jump gate has the ship");
+      place("cap", plusN(lock.hatch, lock.normal, -0.3));
+      expect(ctx.db.evaBody.characterId.find("cap")).toBeUndefined();
+    }
+    ctx.db.transitGateState.gateId.update(gate("cooldown"));
+    expect(leave()).toBe(true);
+  });
+
   it("a shut hatch is a wall: no step-out, and pushing does nothing", () => {
     place("cap", plusN(lock.hatch, lock.normal, -0.3));
     const actor = ctx.db.character.id.find("cap");
@@ -1376,17 +1410,6 @@ describe("ships without ship logic never strand anyone (live report 2026-09-29)"
       tryStepOut(ctx, ctx.db.character.id.find("cap"), { dx: 1, dy: 0 }),
     ).toBe(false);
   });
-
-  it("the compatibility reducer cannot teleport through an unactuated closed hatch", () => {
-    logicLess();
-    carriedOver(plusN(lock.hatch, lock.normal, 1.5));
-    const before = ctx.db.evaBody.characterId.find("cap");
-    expect(() =>
-      cycleAirlock(ctx, { shipId: "wren", airlockId: lock.id }),
-    ).toThrow("Open the door and move through it");
-    expect(ctx.db.evaBody.characterId.find("cap")).toEqual(before);
-    expect(ctx.db.constructionLocation.characterId.find("cap")).toBeUndefined();
-  });
 });
 
 describe("legacy rows and removed milestone-1 actions", () => {
@@ -1406,10 +1429,7 @@ describe("legacy rows and removed milestone-1 actions", () => {
       100,
     );
   });
-  it("the teleport cycle and the hull maglock are gone; stale cycle rows are cleared", () => {
-    expect(() =>
-      cycleAirlock(ctx, { shipId: "wren", airlockId: lock.id }),
-    ).toThrow("Open the door");
+  it("the hull maglock is gone; stale cycle rows are cleared", () => {
     goOutside();
     expect(() => toggleMaglock(ctx)).toThrow("inside a ship");
     ctx.db.evaAirlockCycle.insert({

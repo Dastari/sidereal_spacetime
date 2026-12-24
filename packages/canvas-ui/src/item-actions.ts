@@ -221,6 +221,7 @@ export function drawItemActions(ui: CanvasUI, options: DrawItemActionsOptions) {
   popupPanel(ui, r);
   if (headerHeight > 0 && options.title) {
     drawText(ui, options.title, r.x + 14, r.y + 10, {
+      name: true,
       size: 16,
       width: r.w - 28,
     });

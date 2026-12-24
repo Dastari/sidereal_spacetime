@@ -19,9 +19,9 @@ import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { ARSENAL_PARTS } from "@sidereal/content/crew-arsenal";
 import {
-  CREW_EVA_PACK,
   CREW_MEDICAL,
   CREW_MEDICAL_CAP,
+  CREW_PACKS,
   CREW_STUDY,
   CREW_VISORS,
   crewStudyUrl,
@@ -49,26 +49,29 @@ it("pins the fitted exports to the source or join refit, preserving each rig and
   const manifest = JSON.parse(
     read(`/assets/crew/${FLIGHTLINE_REVISION}/manifest.json`).toString(),
   );
-  // The jetpack, the helmets with a moving visor and the medic pieces have revisions of their own.
+  // The packs, the helmets with a moving visor and the medic pieces have revisions of their own.
   Object.assign(
     manifest.files,
-    CREW_EVA_PACK.packs,
     CREW_VISORS.packs,
     CREW_MEDICAL.packs,
     CREW_MEDICAL_CAP.packs,
+    CREW_PACKS.packs,
   );
   // The medic pieces replace files of another name, and the wide cap the small one.
   for (const file of Object.keys(CREW_MEDICAL.packs))
     delete manifest.files[file.replace("_mark@", "@")];
   for (const file of Object.keys(CREW_MEDICAL_CAP.packs))
     delete manifest.files[file.replace("_field@", "_mark@")];
+  for (const file of Object.keys(CREW_PACKS.packs))
+    for (const old of ["@", "_mark@"])
+      delete manifest.files[file.replace("_pack@", old)];
   // `crew-arsenal.test.ts` pins the parts made after the study.
   const files = Object.entries(CREW_STUDY.parts)
     .flatMap(([id, part]) => (Object.hasOwn(ARSENAL_PARTS, id) ? [] : [part]))
     .flatMap((p) => Object.values(p.files))
     .map((f) => f.file)
     .filter((f) => flightlineUrl(f));
-  expect(files).toHaveLength(264);
+  expect(files).toHaveLength(265);
   expect(Object.keys(manifest.files).sort()).toEqual(files.sort());
   let previous = 0,
     current = 0,
@@ -139,7 +142,7 @@ it("pins the fitted exports to the source or join refit, preserving each rig and
   expect(current).toBeLessThan(previous * 0.65);
   expect(size).toBeLessThan(original * 0.32);
   // Three more than the study: the marks on the medic's field cap, pack and narrow suit are lit.
-  expect(current).toBeLessThanOrEqual(328);
+  expect(current).toBeLessThanOrEqual(332);
   expect(triangles).toBeLessThan(460_000);
   expect(decoded).toBeLessThan(28_500_000);
   expect(size).toBeLessThan(6_100_000);

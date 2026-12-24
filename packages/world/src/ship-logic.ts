@@ -16,7 +16,7 @@ import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
 import {
-  readShipPrefab,
+  sharedShipPrefab,
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
@@ -50,6 +50,7 @@ import {
 import { reachNow } from "./seat-reach";
 import { hatchShipIds } from "./shared-world-views";
 import { stationWalkerInDoor } from "./station-berths";
+import { GATE_HOLD_TEXT, isShipLockedInTransit } from "./gate-hold";
 import { shipMotionOf } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -100,7 +101,7 @@ export function shipPrefabBinding(
       }
     ).prefab;
     if (raw && typeof raw === "object" && typeof raw.catalog === "string") {
-      const doc = readShipPrefab(raw.document);
+      const doc = sharedShipPrefab(raw.document, raw.catalog);
       const catalog = prefabComponentCatalogFor(raw.catalog);
       // Spawn remaps walking openings to instance UUIDs but leaves the logic
       // graph and device ids in prefab space. Resolve the join once per revision
@@ -327,6 +328,8 @@ export function pressShipButton(
   if (!binding?.logic || !panel) throw new SenderError("No button there");
   if (!shipMotionOf(ctx.db, args.shipId))
     throw new SenderError("The ship is not in open space");
+  if (isShipLockedInTransit(ctx.db, args.shipId))
+    throw new SenderError(GATE_HOLD_TEXT);
   const body = ctx.db.evaBody.characterId.find(actor.id);
   const location = ctx.db.constructionLocation.characterId.find(actor.id);
   if (!body && location) {

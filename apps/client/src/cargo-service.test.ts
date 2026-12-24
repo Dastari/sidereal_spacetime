@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import type { DbConnection } from "@sidereal/net";
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { prefabById } from "@sidereal/content/prefabs";
 import { freightPaintKey } from "@sidereal/content/freight-paint";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
@@ -209,7 +209,7 @@ it("uses only the validated ship theme for all twelve freight images and never r
   paint();
   expect(urls.size).toBeGreaterThan(0);
   expect([...urls].some((url) => url.endsWith(".mask.png"))).toBe(false);
-  const wren = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+  const wren = prefabById("fed.s.wren")!;
   const documentJson = JSON.stringify(
     prefabConstructionDocument(wren, defaultPrefabComponentCatalog()),
   );
@@ -465,7 +465,7 @@ it("checks the complete item footprint, occupied cells and visible mass before d
 });
 
 it("suggests space beside a crew member instead of covering the actor or crossing Wren's hull", () => {
-  const wren = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+  const wren = prefabById("fed.s.wren")!;
   const plan = cargoLayout(
     JSON.stringify(
       prefabConstructionDocument(wren, defaultPrefabComponentCatalog()),
@@ -658,7 +658,7 @@ it("requires a successful preview on the same renderer and visit", () => {
 
 it("shares occupied floor feedback between room coordinates and the drag preview", () => {
   const { data, press, change, paint, dispose, view } = onDeck();
-  const doc = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+  const doc = prefabById("fed.s.wren")!;
   const [localX, localY] = prefabToShipMetres(doc)([8.5, 3.5]);
   Object.assign(data.ownCharacters[0], { localX, localY });
   Object.assign(data.ownConstructionInstances, [

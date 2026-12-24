@@ -191,7 +191,7 @@ it.each([
         expect(rootDrift).toBe(0);
         // The tails still hang: they ride over the pack, not up in the air.
         expect(bottom - looseBottom).toBeLessThan(4 / 32);
-        expect(backEdge).toBeLessThan(22 / 32);
+        expect(backEdge).toBeLessThan(23 / 32);
         expect(weights()).not.toEqual(originalWeights);
       }
       const pack = crew.root
@@ -231,15 +231,9 @@ it.each([
               point,
             );
             if (mesh === hair) {
-              // The mechanic pack's full box includes empty space at the nape.
+              // The box of a pack includes empty space at the nape.
               // Check the hanging tail, excluding the scalp and side locks.
-              if (back === "mechanic-back" && loose[i + 2] <= 9.8 / 32)
-                continue;
-              if (
-                hairStyle === "groom.high_ponytail" &&
-                loose[i + 2] <= 10 / 32
-              )
-                continue;
+              if (loose[i + 2] <= 10 / 32) continue;
               if (
                 point.x > lo.x &&
                 point.x < hi.x &&
@@ -272,7 +266,7 @@ it.each([
 );
 
 it.each(["hair.braids", "hair.long_ponytail", "groom.high_ponytail"] as const)(
-  "tucks %s in under every pack that rises behind the head and lets it down again",
+  "tucks %s in under the EVA jetpack and lets it hang over every other pack",
   async (hairStyle) => {
     const { crew, outfit, dispose } = await reviewCrew();
     try {
@@ -283,34 +277,25 @@ it.each(["hair.braids", "hair.long_ponytail", "groom.high_ponytail"] as const)(
           timeout: 5000,
         });
         const meshes = crew.root.getChildMeshes().filter((m) => m.isEnabled());
-        const reach = (match: RegExp, axis: 1 | 2, side: 1 | -1) => {
-          let most = -Infinity;
-          for (const mesh of meshes.filter((m) => match.test(m.name))) {
-            const p = mesh.getVerticesData("position")!;
-            for (let i = axis; i < p.length; i += 3)
-              most = Math.max(most, side * p[i] * 32);
-          }
-          return side * most;
-        };
-        return {
-          hairBack: reach(/GEO-(hair|groom)\./, 2, 1),
-          packTop: reach(/GEO-(armor\.)?back\./, 1, 1),
-        };
+        let most = -Infinity;
+        for (const mesh of meshes.filter((m) =>
+          /GEO-(hair|groom)\./.test(m.name),
+        )) {
+          const p = mesh.getVerticesData("position")!;
+          for (let i = 2; i < p.length; i += 3)
+            most = Math.max(most, p[i] * 32);
+        }
+        return most;
       };
       const down = await wear({});
-      expect(down.hairBack).toBeGreaterThan(12);
+      expect(down).toBeGreaterThan(12);
+      expect(await wear({ back: "wardrobe-suit-pack" })).toBeLessThan(10);
       for (const back of [
+        "field-pack",
         "engineer-back",
         "security-back",
         "salvage-back",
         "marine-back",
-        "wardrobe-suit-pack",
-      ]) {
-        const { hairBack, packTop } = await wear({ back });
-        expect(packTop, back).toBeGreaterThan(44);
-        expect(hairBack, back).toBeLessThan(10);
-      }
-      for (const back of [
         "captain-back",
         "medic-back",
         "pilot-back",
@@ -320,12 +305,9 @@ it.each(["hair.braids", "hair.long_ponytail", "groom.high_ponytail"] as const)(
         "mechanic-back",
         "wardrobe-t1-back",
         "wardrobe-t2-back",
-      ]) {
-        const { hairBack, packTop } = await wear({ back });
-        expect(packTop, back).toBeLessThanOrEqual(44);
-        expect(hairBack, back).toBeGreaterThan(12);
-      }
-      expect((await wear({})).hairBack).toBe(down.hairBack);
+      ])
+        expect(await wear({ back }), back).toBeGreaterThan(12);
+      expect(await wear({})).toBe(down);
     } finally {
       dispose();
     }

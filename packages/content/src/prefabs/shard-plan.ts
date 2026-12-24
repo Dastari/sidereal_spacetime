@@ -7,6 +7,7 @@ import type { Pt } from "../construction-grammar";
 import type { ShipPrefabDocumentV1 } from "../ship-prefab";
 import {
   armed,
+  commandPost,
   door,
   edge,
   face,
@@ -23,8 +24,6 @@ import {
 } from "./builders";
 
 const locker = "shipyard.equipment.wall-locker";
-const kitchen = "pale-studless.kitchen.standard";
-const table = "pale-studless.table.standard";
 const bed = "shipyard.equipment.medical-bed";
 
 const OUTLINE: Pt[] = [
@@ -125,8 +124,8 @@ export const SHARD_PLAN: ShipPrefabDocumentV1 = prefab({
     top("drill", "mining-laser.sm", [6, 7]),
     module("reactor", "reactor.lg", [0, -2], "port"),
     module("fuel", "fuel-tank.md", [2, -5], "port"),
-    module("coolant", "coolant-pump.md", [1, -3], "port"),
-    module("coolant-b", "coolant-pump.md", [2, -3], "port"),
+    module("coolant", "coolant-pump.md", [4, -5], "port"),
+    module("coolant-b", "coolant-pump.md", [2, -3], "fore"),
     module("life", "life-support.md", [3, 5], "starboard"),
     module("battery", "battery.md", [2, 3], "starboard"),
     module("capacitor", "capacitor.md", [1, 3], "starboard"),
@@ -142,18 +141,31 @@ export const SHARD_PLAN: ShipPrefabDocumentV1 = prefab({
     armed("beacon", "fixed", "SM", [4, -1], "fore", "relay-beacon.sm"),
   ],
   fixtures: [
+    ...commandPost([22, -0.5]),
     fixture("sickbed-1", bed, [8.2, -5.8], "port"),
     fixture("cabinet-1", locker, [11.3, -5.8], "aft"),
     fixture("cabinet-2", locker, [11.3, -5.05], "aft"),
-    fixture("suits-1", locker, [12.8, -5.3], "fore"),
-    fixture("suits-2", locker, [12.2, -5], "fore"),
     fixture("locker-1", locker, [5.2, 2.2], "port"),
     fixture("locker-2", locker, [5.95, 2.2], "port"),
-    fixture("kitchen-1", kitchen, [11.45, 5.05], "starboard"),
-    fixture("kitchen-2", kitchen, [12.2, 5.05], "starboard"),
-    fixture("kitchen-3", kitchen, [12.95, 5.05], "starboard"),
-    fixture("kitchen-4", kitchen, [13.7, 5.05], "starboard"),
-    fixture("table-1", table, [12.55, 3.35], "port"),
+    fixture("suits", "cabin.locker.suit", [12.2, -5], "fore"),
+    fixture("shower", "cabin.shower", [9.2, 4.95], "starboard"),
+    fixture("toilet", "cabin.toilet", [10.1, 5.1], "starboard"),
+    fixture("basin", "cabin.basin", [9.2, 4.05], "fore"),
+    fixture("sink", "cabin.sink", [11.3, 5.15], "starboard"),
+    fixture("stove", "cabin.stove", [12.3, 5.15], "starboard"),
+    fixture("worktop", "cabin.worktop", [13.3, 5.15], "starboard"),
+    fixture("cold-store", "cabin.cold-store", [13.8, 5.15], "starboard"),
+    fixture("table", "cabin.table", [12.6, 3], "fore"),
+    fixture("chair-a", "cabin.chair", [12, 3.25], "fore"),
+    fixture("chair-b", "cabin.chair", [13.7, 3.25], "aft"),
+    fixture("crystal", "cabin.crystal", [9.25, -0.75], "fore"),
+    fixture("bench-p", "cabin.bench.2", [8, 1.3], "starboard"),
+    fixture("bench-s", "cabin.bench.2", [7, -1.8], "port"),
+    fixture("low-table", "cabin.low-table.1", [17, 2], "fore"),
+    fixture("cushion-a", "cabin.cushion", [16.45, 2.25], "fore"),
+    fixture("cushion-b", "cabin.cushion", [18.05, 2.25], "aft"),
+    fixture("telescope", "cabin.telescope", [18.6, -2.6], "fore"),
+    fixture("chair", "shipyard.equipment.pilot-seat", [21, -0.5], "fore"),
   ],
   wakeBeside: "bunk-1",
   logic: lockLogic({
