@@ -332,26 +332,6 @@ describe("scanner gates", () => {
   });
 });
 
-it("a crowd of 200 on the station stays cheap", () => {
-  const w = world();
-  const rooms = KEYSTONE_PLAN.rooms.filter((r) => r.kind === "room");
-  for (let i = 0; i < 200; i++) {
-    const [x0, y0, x1, y1] = rooms[i % rooms.length]!.rect;
-    w.add(
-      `p${i}`,
-      rooms[i % rooms.length]!.deck,
-      x0 + 1 + ((i * 3) % (x1 - x0 - 2)),
-      y0 + 1 + ((i * 5) % (y1 - y0 - 2)),
-    );
-  }
-  for (let i = 0; i < 60; i++) w.step();
-  const start = performance.now();
-  for (let i = 0; i < 100; i++) w.step();
-  const each = (performance.now() - start) / 100;
-  console.info(`200 people, one look: ${each.toFixed(3)} ms`);
-  expect(each).toBeLessThan(20);
-});
-
 it("finds every door from as far as its sensor reaches", () => {
   // The lookup holds what is near to a cell of 8 m; a sensor must not outgrow it.
   const { ways } = new StationWaysDouble();

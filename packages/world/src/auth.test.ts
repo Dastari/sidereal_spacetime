@@ -1,19 +1,9 @@
 import { expect, test, vi } from "vitest";
 import { Identity } from "spacetimedb";
 vi.mock("./character-sight", () => ({ syncSight: () => {} }));
-vi.mock("spacetimedb/server", () => ({
-  SenderError: class extends Error {},
-  t: new Proxy(
-    {},
-    {
-      get: () => () => ({
-        primaryKey() {
-          return this;
-        },
-      }),
-    },
-  ),
-}));
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 vi.mock("./construction-pilot-authority", () => ({
   recoverConstructionPilotAuthority: vi.fn(),
 }));

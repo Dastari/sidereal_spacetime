@@ -1,14 +1,8 @@
 import { expect, test, vi } from "vitest";
 import { Identity } from "spacetimedb";
-vi.mock("spacetimedb/server", () => {
-  const chain: any = new Proxy({}, { get: () => () => chain });
-  return {
-    SenderError: class extends Error {},
-    Range: class {},
-    table: () => ({}),
-    t: new Proxy({}, { get: () => () => chain }),
-  };
-});
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 // Crew admission and space discovery have their own suites; here they are switches.
 const access = vi.hoisted(() => ({
   crew: new Set<string>(),

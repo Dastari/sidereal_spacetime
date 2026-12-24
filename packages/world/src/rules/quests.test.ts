@@ -1,13 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
-vi.mock("spacetimedb/server", () => {
-  const chain: any = new Proxy({}, { get: () => () => chain });
-  return {
-    SenderError: class extends Error {},
-    Range: class {},
-    table: () => ({}),
-    t: new Proxy({}, { get: () => () => chain }),
-  };
-});
+vi.mock("spacetimedb/server", async () =>
+  (await import("../spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 vi.mock("../auth", () => ({ requireGame: () => {}, canReadGame: () => true }));
 vi.mock("../station-ways", async (original) => ({
   ...(await original<object>()),
