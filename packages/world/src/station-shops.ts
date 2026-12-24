@@ -56,6 +56,7 @@ import { activeCharacterFor } from "./active-character";
 import { factionDeals } from "./faction-relations";
 import { bindBought } from "./item-binding";
 import { changeMoney, moneyOf } from "./wallet";
+import type { RollSource } from "@sidereal/content/item-rolls";
 import { isTestCopy } from "./armoury";
 import { access, transaction } from "./inventory";
 import { commitPin } from "./item-definitions";
@@ -168,7 +169,15 @@ export function deliver(
   quantity: number,
   sale: string,
   bound = false,
+  provenance?: {
+    itemSource?: string;
+    rollSource?: RollSource;
+    reason?: string;
+  },
 ) {
+  const itemSource = provenance?.itemSource ?? SHOP_ITEM_SOURCE;
+  const rollSource = provenance?.rollSource ?? "shop";
+  const reason = provenance?.reason ?? "bought";
   const preview = a.defs.preview(definitionId);
   const maxStack = preview.maxStack ?? 1;
   const cause = {
@@ -284,25 +293,25 @@ export function deliver(
     ctx.db.inventoryItem.id.update(row);
     recordLifecycleEvent(ctx, itemRef(row), "object.updated", cause, {
       quantity: row.quantity ?? 1,
-      bought: (row.quantity ?? 1) - before,
+      [reason]: (row.quantity ?? 1) - before,
     });
   }
   for (const container of inside) ctx.db.inventoryContainer.insert(container);
   created.forEach((row, n) => {
     ctx.db.inventoryItem.insert(row);
-    commitPin(ctx, a.defs, row.id, SHOP_ITEM_SOURCE);
+    commitPin(ctx, a.defs, row.id, itemSource);
     createRoll(ctx, {
       itemId: row.id,
       definitionId,
       level: level ?? 1,
-      source: "shop",
+      source: rollSource,
       event: `${sale}:${n}`,
       characterId: a.actor.id,
       quality,
     });
     if (bound) bindBought(ctx, a.actor.id, row.id);
     recordLifecycleEvent(ctx, itemRef(row), "object.created", cause, {
-      reason: "bought",
+      reason,
       quantity: row.quantity ?? 1,
     });
   });

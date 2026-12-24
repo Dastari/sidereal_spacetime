@@ -29,4 +29,5 @@ export default __t.row({
     return __t.array(QuestStepRow);
   },
   leadsTo: __t.string().name("leads_to"),
+  music: __t.string(),
 });

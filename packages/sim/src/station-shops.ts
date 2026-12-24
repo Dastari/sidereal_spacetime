@@ -113,6 +113,8 @@ const ISSUED = new Set<string>([
 export const SHOP_ITEM_SOURCE = "shop";
 /** On the pin of everything that a player's machine or bench makes (#1045). */
 export const CRAFTED_ITEM_SOURCE = "crafted";
+/** On the pin of items awarded by a quest or dialogue gift (#879). */
+export const QUEST_ITEM_SOURCE = "quest";
 /** A shop never pays more than this share of the material for it (owner, 2026-12-25), guns and ship
  * parts alike, or making and selling would beat everything else. What is found, won or bought keeps
  * its price. */
