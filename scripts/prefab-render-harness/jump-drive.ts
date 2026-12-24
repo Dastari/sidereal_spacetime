@@ -210,7 +210,10 @@ async function load(thing: Thing) {
   if (thing.node)
     // One machine out of a file with many, moved to the middle.
     for (const node of asset.getNodes())
-      if (node instanceof TransformNode && node.parent === root) {
+      if (
+        node instanceof TransformNode &&
+        asset.rootNodes.includes(node.parent as TransformNode)
+      ) {
         node.setEnabled(node.name === thing.node);
         node.position.set(0, node.position.y, 0);
       }

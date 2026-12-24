@@ -173,11 +173,11 @@ export async function loadJumpPart(
   puff.disableLighting = true;
   puff.emissiveColor = new Color3(0.72, 0.77, 0.84);
   puff.specularColor = Color3.Black();
-  puff.alpha = 0.55;
+  puff.alpha = 0.42;
   const soft = new FresnelParameters();
   soft.leftColor = Color3.Black();
   soft.rightColor = Color3.White();
-  soft.power = 1.6;
+  soft.power = 2.6;
   puff.opacityFresnelParameters = soft;
   // Drawn after the glass before it, so that no shine of the glass lifts its black.
   ball.alpha = 0.9999;
@@ -194,6 +194,9 @@ export async function loadJumpPart(
   thin.bias = 0.7;
   thin.power = 5;
   ball.emissiveFresnelParameters = thin;
+  // The ship's glow asks for one colour of a whole mesh: the edge would lift the black, the vapour would shine.
+  for (const material of [ball, puff])
+    Object.assign(material, { emissiveIntensity: 0 });
   const own: Record<string, Material> = {
     light: lamp,
     glass_dark: glass,
