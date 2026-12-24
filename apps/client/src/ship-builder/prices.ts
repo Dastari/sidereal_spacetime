@@ -13,7 +13,7 @@ import {
 import type { ShipOrder } from "@sidereal/sim/ship-order";
 import { askPrice, planShelves, shelfNow } from "@sidereal/sim/station-economy";
 import { inTime } from "../shop-trade";
-import type { PartOffer } from "./view";
+import { credits, type PartOffer } from "./view";
 
 export function counterPrices(
   answer: Pick<ShipsAtCounter, "planId" | "nowMicros" | "shelves" | "coming">,
@@ -83,3 +83,48 @@ export function counterPrices(
   };
 }
 export type CounterPrices = ReturnType<typeof counterPrices>;
+
+/**
+ * Keeps the total the player saw when the review page opened (#985).
+ * If a background refresh moves the price while the page is open, the player is told
+ * and the next click acknowledges the new price instead of paying silently.
+ */
+export function createReviewLock() {
+  let locked: number | undefined;
+  return {
+    open(total: number) {
+      locked = total;
+    },
+    close() {
+      locked = undefined;
+    },
+    get locked() {
+      return locked;
+    },
+    view(liveTotal: number): {
+      changed?: { title: string; detail: string };
+      acceptLabel?: string;
+    } {
+      if (locked === undefined || liveTotal === locked) return {};
+      return {
+        changed: {
+          title: "The price has changed",
+          detail: `It was ${credits(locked)} when this page opened, and is now ${credits(liveTotal)}. Click again to pay the new price.`,
+        },
+        acceptLabel: "Accept new price",
+      };
+    },
+    /** Returns the total to pay only when it still matches what the player saw; otherwise locks the new total and asks for another click. */
+    click(liveTotal: number): number | undefined {
+      if (locked === undefined) {
+        locked = liveTotal;
+        return liveTotal;
+      }
+      if (liveTotal !== locked) {
+        locked = liveTotal;
+        return undefined;
+      }
+      return locked;
+    },
+  };
+}

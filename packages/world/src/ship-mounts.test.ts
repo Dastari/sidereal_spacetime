@@ -606,3 +606,140 @@ test("persisted socketed mount slot contributes component stats to compilePrefab
     baseline.report.power.storageKwh,
   );
 });
+
+test("drive slots refuse side guns and hull.gun slots enforce whole-tile and barrel clearance (#1056)", () => {
+  const { db, alice, ctxAs } = fixture();
+  const ctx = ctxAs(alice);
+  const catalog = defaultPrefabComponentCatalog().revision;
+  const base = prefabById("rj.m.marauder-plan")!;
+  const doc = {
+    ...base,
+    mounts: [
+      ...base.mounts,
+      {
+        id: "side-ok",
+        component: "side-cannon.lg",
+        attach: "face" as const,
+        at: [11.5, -6] as [number, number],
+        normal: "starboard" as const,
+      },
+      {
+        id: "side-half",
+        component: "side-cannon.lg",
+        attach: "face" as const,
+        at: [12, -6] as [number, number],
+        normal: "starboard" as const,
+      },
+      {
+        id: "side-blocked",
+        component: "side-cannon.lg",
+        attach: "face" as const,
+        at: [2.5, -6] as [number, number],
+        normal: "starboard" as const,
+      },
+    ],
+  };
+  db.constructionInstance.insert({
+    id: "ship-a",
+    owner: alice,
+    blueprintId: "player:ship",
+    revision: 1n,
+    documentJson: JSON.stringify({ prefab: { document: doc, catalog } }),
+  });
+
+  db.inventoryItem.insert({
+    id: "item-side-gun",
+    characterId: "",
+    definitionId: "side-cannon.lg",
+    containerId: "cont-ship-crate",
+    equipmentSlot: "",
+    x: 4,
+    y: 0,
+    rotated: false,
+    quantity: 1,
+  });
+  db.inventoryItemMembership.insert({
+    itemId: "item-side-gun",
+    revision: 1n,
+    containerId: "cont-ship-crate",
+    rootContainerId: "cont-ship-crate",
+    rootCharacterId: "",
+  });
+
+  // 1. Drive slot (hull.face.lg) refuses a side gun with a clear reason.
+  installMountFrame(ctx, {
+    shipId: "ship-a",
+    mountId: "drive-slot",
+    deckId: "deck-a-0",
+    frameKind: "hull.face.lg",
+    expectedRevision: 0n,
+    operationId: "op-1056-drive-frame",
+  });
+  expect(() =>
+    socketShipComponent(ctx, {
+      shipId: "ship-a",
+      mountId: "drive-slot",
+      itemId: "item-side-gun",
+      expectedRevision: 1n,
+      operationId: "op-1056-drive-gun",
+    }),
+  ).toThrow(/This slot is for a drive/);
+
+  // 2. hull.gun.lg rejects half-tile placement (mount.face-grid).
+  installMountFrame(ctx, {
+    shipId: "ship-a",
+    mountId: "side-half",
+    deckId: "deck-a-0",
+    frameKind: "hull.gun.lg",
+    expectedRevision: 0n,
+    operationId: "op-1056-half-frame",
+  });
+  expect(() =>
+    socketShipComponent(ctx, {
+      shipId: "ship-a",
+      mountId: "side-half",
+      itemId: "item-side-gun",
+      expectedRevision: 1n,
+      operationId: "op-1056-half-gun",
+    }),
+  ).toThrow(/whole tiles/);
+
+  // 3. hull.gun.lg rejects barrels pointing into the hull (mount.barrels).
+  installMountFrame(ctx, {
+    shipId: "ship-a",
+    mountId: "side-blocked",
+    deckId: "deck-a-0",
+    frameKind: "hull.gun.lg",
+    expectedRevision: 0n,
+    operationId: "op-1056-blocked-frame",
+  });
+  expect(() =>
+    socketShipComponent(ctx, {
+      shipId: "ship-a",
+      mountId: "side-blocked",
+      itemId: "item-side-gun",
+      expectedRevision: 1n,
+      operationId: "op-1056-blocked-gun",
+    }),
+  ).toThrow(/points into the hull/);
+
+  // 4. hull.gun.lg accepts a valid whole-tile, clear side-gun placement.
+  installMountFrame(ctx, {
+    shipId: "ship-a",
+    mountId: "side-ok",
+    deckId: "deck-a-0",
+    frameKind: "hull.gun.lg",
+    expectedRevision: 0n,
+    operationId: "op-1056-ok-frame",
+  });
+  socketShipComponent(ctx, {
+    shipId: "ship-a",
+    mountId: "side-ok",
+    itemId: "item-side-gun",
+    expectedRevision: 1n,
+    operationId: "op-1056-ok-gun",
+  });
+  expect(
+    db.shipMountSlot.key.find("ship-a/side-ok").componentDefinitionId,
+  ).toBe("side-cannon.lg");
+});

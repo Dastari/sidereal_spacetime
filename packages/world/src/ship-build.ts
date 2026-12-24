@@ -20,6 +20,7 @@ import {
   SHIP_MATERIALS_REVISION,
 } from "@sidereal/content/ship-materials";
 import { shipPart } from "@sidereal/content/ship-part-items";
+import { prefabById } from "@sidereal/content/prefabs";
 import {
   prefabOrigin,
   readShipPrefab,
@@ -52,7 +53,15 @@ import {
   SHIP_BUILD_SHOP_ID,
   type ShipsAtCounter,
 } from "@sidereal/sim/ship-build-quote";
+import {
+  planDesignUpgrade,
+  summarizeDesignUpdate,
+} from "@sidereal/sim/ship-design-upgrade";
 import { parseCargo, planShelves } from "@sidereal/sim/station-economy";
+import {
+  prefabExteriorAssetId,
+  prefabExteriorAssetIdForDocument,
+} from "@sidereal/sim/ship-exterior";
 import { mountSlotKey } from "@sidereal/sim/ship-mounts";
 import { shipOrder, type ShipOrder } from "@sidereal/sim/ship-order";
 import {
@@ -565,6 +574,19 @@ function rebuild(
         returnX: next.spawnX,
         returnY: next.spawnY,
       });
+  // Record canonical exterior-only appearance when outside mounts differ from the base prefab (#1064).
+  const basePrefab = prefabById(after.id, BigInt(after.revision));
+  const baseAssetId = prefabExteriorAssetId(after.id);
+  const exteriorAssetId = basePrefab
+    ? prefabExteriorAssetIdForDocument(basePrefab, after)
+    : baseAssetId;
+  if (exteriorAssetId !== baseAssetId) {
+    db.shipExterior.insert({
+      shipId: S,
+      publishedExteriorAssetId: exteriorAssetId,
+      appearanceRevision: BigInt(after.revision),
+    });
+  }
   return { ...next, was: instance.revision };
 }
 
@@ -770,16 +792,144 @@ export function changeShip(ctx: Context, args: ChangeShipArgs) {
   });
 }
 
+/** All recorded Ship Hall command batches for a ship, in chronological order (#1065). */
+export function shipBuildHistory(db: Db, shipId: string): VesselCommand[][] {
+  return [...db.shipBuild.by_ship.filter(shipId)]
+    .sort((a, b) =>
+      a.createdMicros !== b.createdMicros
+        ? a.createdMicros < b.createdMicros
+          ? -1
+          : 1
+        : a.id < b.id
+          ? -1
+          : a.id > b.id
+            ? 1
+            : 0,
+    )
+    .flatMap((row) => {
+      try {
+        return [readVesselCommands(JSON.parse(row.commands))];
+      } catch {
+        return [];
+      }
+    });
+}
+
+/** Plan upgrading a ship to the newest bundled revision of its prefab design, if newer (#1065). */
+function designUpgradeFor(
+  db: Db,
+  shipId: string,
+  design: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  latestOverride?: ShipPrefabDocumentV1,
+) {
+  const latest = latestOverride ?? prefabById(design.id);
+  if (!latest || latest.revision <= design.revision) return undefined;
+  const base = prefabById(design.id, BigInt(design.revision));
+  const history = shipBuildHistory(db, shipId);
+  return planDesignUpgrade({
+    current: design,
+    latest,
+    catalog,
+    base,
+    history,
+  });
+}
+
+export interface UpgradeChangedShipArgs {
+  shipId: string;
+  expectedInstanceRevision: bigint;
+  operationId: string;
+}
+
+/**
+ * Applies a newer revision of this ship's prefab design, replaying the owner's Ship Hall changes
+ * onto it at 0 credits (#1065). Refuses cleanly before changing anything if any player edit
+ * conflicts with the newer design.
+ */
+export function upgradeChangedShip(
+  ctx: Context,
+  args: UpgradeChangedShipArgs,
+  latestOverride?: ShipPrefabDocumentV1,
+) {
+  const { db } = ctx,
+    actor = connectedActor(ctx),
+    { shipId } = args;
+  const request = JSON.stringify([
+    shipId,
+    args.expectedInstanceRevision.toString(),
+  ]);
+  const operationId = `ship-design-upgrade:${args.operationId}`;
+  const receipt = checkStationReceipt(ctx, actor.id, operationId, request);
+  if (receipt.replay) return;
+  const { place, shop } = servedAt(ctx, actor, SHIP_BUILD_SHOP_ID);
+  requireOpen(ctx, place, shop);
+  const { stationId } = place;
+
+  const berthed = shipInBerth(ctx, actor, stationId, shipId);
+  const { design, catalog, instance } = berthed;
+  if (instance.revision !== args.expectedInstanceRevision)
+    fail("Your ship has changed since. Open it again");
+  const plan = designUpgradeFor(db, shipId, design, catalog, latestOverride);
+  if (!plan) fail("Your ship is already on the latest version");
+  if (!plan.canApply) {
+    const first = plan.conflicts[0];
+    fail(
+      first
+        ? `Cannot apply the newer design: ${first.label} (${first.reason})`
+        : `Cannot apply the newer design: ${plan.buildProblem}`,
+    );
+  }
+  const revision = nextRevision(instance, request);
+  const after = plan.merged;
+  const order = shipOrder(design, after, catalog);
+  const storage = matchStorage(ctx, berthed, after);
+
+  moveStorage(ctx, berthed, storage);
+  const built = rebuild(ctx, actor, berthed, after, revision);
+  settleStorage(ctx, berthed, storage);
+  settleGuns(ctx, shipId, order, catalog);
+
+  db.shipBuild.insert({
+    id: shipBuildId(shipId, revision),
+    shipId,
+    blueprintSha256: built.blueprintSha256,
+    stationId,
+    characterId: actor.id,
+    operationId,
+    commands: JSON.stringify(plan.applied),
+    parts: JSON.stringify({ own: {}, bought: [], back: {} }),
+    materialsRevision: SHIP_MATERIALS_REVISION,
+    credits: 0n,
+    createdMicros: ctx.timestamp.microsSinceUnixEpoch,
+  });
+  writeStationReceipt(ctx, {
+    id: receipt.id,
+    actorId: actor.id,
+    stationId,
+    operationId,
+    kind: "ship-design-upgrade",
+    request,
+    targetId: shipId,
+    creditsDelta: 0n,
+    resultingRevision: revision,
+  });
+}
+
 /**
  * What the window needs to start: the ships of this player that lie here, with their design. Asked
  * once when the window opens and after every order; only at the counter.
  */
-export function shipsAtCounter(ctx: Context): string {
+export function shipsAtCounter(
+  ctx: Context,
+  latestOverride?: ShipPrefabDocumentV1,
+): string {
   requireGame(ctx);
   const { db } = ctx,
     actor = connectedActor(ctx),
     { place } = servedAt(ctx, actor, SHIP_BUILD_SHOP_ID),
     { stationId } = place;
+  requireShelves(ctx, place);
   const ships = [...db.stationBerthClaim.by_station.filter(stationId)]
     .map(({ shipId }) => shipId)
     .filter((id) => db.ship.id.find(id)?.owner.isEqual(actor.owner))
@@ -788,8 +938,17 @@ export function shipsAtCounter(ctx: Context): string {
       const instance = db.constructionInstance.id.find(shipId)!,
         motion = shipMotionOf(db, shipId)!;
       let problem = "";
+      let designUpdate: ReturnType<typeof summarizeDesignUpdate> | undefined;
       try {
-        shipInBerth(ctx, actor, stationId, shipId);
+        const berthed = shipInBerth(ctx, actor, stationId, shipId);
+        const plan = designUpgradeFor(
+          db,
+          shipId,
+          berthed.design,
+          berthed.catalog,
+          latestOverride,
+        );
+        if (plan) designUpdate = summarizeDesignUpdate(plan);
       } catch (error) {
         if (!(error instanceof SenderError)) throw error;
         problem = error.message;
@@ -805,6 +964,7 @@ export function shipsAtCounter(ctx: Context): string {
           STANDING_M,
         ...{ x: motion.x, y: motion.y, heading: motion.heading },
         contents: contentsOf(ctx, shipId),
+        ...(designUpdate ? { designUpdate } : {}),
         problem,
       };
     });

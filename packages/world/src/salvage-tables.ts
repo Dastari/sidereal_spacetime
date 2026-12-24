@@ -36,6 +36,116 @@ export const salvageContainer = table(
     containerId: t.string(),
     expiresMicros: t.u64(),
     revision: t.u64(),
+    /** Colours of the ship it came from. */
+    theme: t.string().default(""),
+    /** What was destroyed (`@sidereal/content/salvage-debris`). */
+    debris: t.string().default(""),
+  },
+);
+
+/** Private: what each piece of a ship has lost as scrap (#981). A piece sheds only
+ * once until its repair is paid in material, or somebody could shoot and mend for
+ * ever. No row: the piece is whole. `pieceShed` and `forgetShed` in scrap.ts. */
+export const shipPieceShed = table(
+  {
+    name: "ship_piece_shed",
+    public: false,
+    indexes: [{ accessor: "by_ship", algorithm: "btree", columns: ["shipId"] }],
+  },
+  {
+    /** `<shipId>|<piece>` */
+    key: t.string().primaryKey(),
+    shipId: t.string(),
+    /** `mount:<id>`, or `hull:<x>,<y>` for a metre of the hull's edge. */
+    piece: t.string(),
+    /** Destroyed cells of that metre, up to the 16 that lie side by side. */
+    cells: t.u32(),
+    /** Goods and units. */
+    billJson: t.string(),
+  },
+);
+
+/** Private: scrap of the last moment that becomes a pile in the next (#981). */
+export const scrapPending = table(
+  { name: "scrap_pending", public: false },
+  {
+    shipId: t.string().primaryKey(),
+    dueMicros: t.u64(),
+    systemId: t.string(),
+    x: t.f64(),
+    y: t.f64(),
+    sourceName: t.string(),
+    theme: t.string(),
+    billJson: t.string(),
+    debris: t.string(),
+  },
+);
+
+/** Private: a pile on its way into the hold of a ship, in the beam of a projector (#981).
+ * One pile for each projector, and one projector for each pile. */
+export const shipSalvageBeam = table(
+  {
+    name: "ship_salvage_beam",
+    public: false,
+    indexes: [{ accessor: "by_ship", algorithm: "btree", columns: ["shipId"] }],
+  },
+  {
+    salvageId: t.string().primaryKey(),
+    shipId: t.string(),
+    mountId: t.string(),
+    /** Who asked for it, for the record of what was moved. */
+    characterId: t.string(),
+    startMicros: t.u64(),
+    endMicros: t.u64(),
+  },
+);
+
+/** Private: a ship salvage drone dispatched to collect a space pile (#1034).
+ * One row per job, no per-step writes while flying. */
+export const shipSalvageDrone = table(
+  {
+    name: "ship_salvage_drone",
+    public: false,
+    indexes: [
+      { accessor: "by_ship", algorithm: "btree", columns: ["shipId"] },
+      { accessor: "by_system", algorithm: "btree", columns: ["systemId"] },
+    ],
+  },
+  {
+    salvageId: t.string().primaryKey(),
+    shipId: t.string(),
+    mountId: t.string(),
+    slot: t.u32(),
+    characterId: t.string(),
+    systemId: t.string(),
+    fromX: t.f64(),
+    fromY: t.f64(),
+    targetX: t.f64(),
+    targetY: t.f64(),
+    startMicros: t.u64(),
+    arriveMicros: t.u64(),
+    departMicros: t.u64(),
+    returnMicros: t.u64(),
+    loadItems: t.u32(),
+  },
+);
+
+export const visibleShipSalvageDroneProjection = t.row(
+  "VisibleShipSalvageDroneStatus",
+  {
+    salvageId: t.string().primaryKey(),
+    shipId: t.string(),
+    mountId: t.string(),
+    slot: t.u32(),
+    systemId: t.string(),
+    fromX: t.f64(),
+    fromY: t.f64(),
+    targetX: t.f64(),
+    targetY: t.f64(),
+    startMicros: t.u64(),
+    arriveMicros: t.u64(),
+    departMicros: t.u64(),
+    returnMicros: t.u64(),
   },
 );
 
@@ -73,6 +183,12 @@ export const visibleSalvageContainerProjection = t.row(
     containerId: t.string(),
     expiresMicros: t.u64(),
     revision: t.u64(),
+    theme: t.string(),
+    debris: t.string(),
+    /** The ship whose beam pulls it in, with the projector and the seconds this takes. */
+    pulledBy: t.string(),
+    pulledMount: t.string(),
+    pullSeconds: t.f64(),
   },
 );
 

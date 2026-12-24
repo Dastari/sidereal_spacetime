@@ -1,10 +1,10 @@
-import { SOLAR_SYSTEM } from "@sidereal/content/shared-system";
+import { NAMED_BODIES } from "@sidereal/content/star-systems";
 import type { Rect } from "./layout";
 import { alpha } from "./kit/display/text";
 import { palette } from "./toolkit";
 type Point = { x: number; y: number };
 type Well = Point & { radius: number; strength: number; star: boolean };
-const catalog = new Map(SOLAR_SYSTEM.bodies.map((b) => [b.id, b]));
+const catalog = new Map(NAMED_BODIES.map((b) => [b.id, b]));
 const smooth = (x: number) => x * x * (3 - 2 * x);
 
 /** The chart bends only its grid. World-space contacts, clicks and trajectories

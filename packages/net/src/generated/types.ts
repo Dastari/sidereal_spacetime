@@ -3414,6 +3414,8 @@ export const SalvageContainer = __t.object("SalvageContainer", {
   containerId: __t.string(),
   expiresMicros: __t.u64(),
   revision: __t.u64(),
+  theme: __t.string(),
+  debris: __t.string(),
 });
 export type SalvageContainer = __Infer<typeof SalvageContainer>;
 
@@ -3558,6 +3560,19 @@ export const ScopedInventoryReceipt = __t.object("ScopedInventoryReceipt", {
   resultingItemRevision: __t.u64(),
 });
 export type ScopedInventoryReceipt = __Infer<typeof ScopedInventoryReceipt>;
+
+export const ScrapPending = __t.object("ScrapPending", {
+  shipId: __t.string(),
+  dueMicros: __t.u64(),
+  systemId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  sourceName: __t.string(),
+  theme: __t.string(),
+  billJson: __t.string(),
+  debris: __t.string(),
+});
+export type ScrapPending = __Infer<typeof ScrapPending>;
 
 export const SharedAdmissionProjection = __t.object("SharedAdmissionProjection", {
   characterId: __t.string(),
@@ -3743,7 +3758,8 @@ export const ShipBuild = __t.object("ShipBuild", {
   characterId: __t.string(),
   operationId: __t.string(),
   commands: __t.string(),
-  goods: __t.string(),
+  parts: __t.string(),
+  materialsRevision: __t.u32(),
   credits: __t.u64(),
   createdMicros: __t.i64(),
 });
@@ -4282,6 +4298,15 @@ export const ShipOrdnanceImpact = __t.object("ShipOrdnanceImpact", {
 });
 export type ShipOrdnanceImpact = __Infer<typeof ShipOrdnanceImpact>;
 
+export const ShipPieceShed = __t.object("ShipPieceShed", {
+  key: __t.string(),
+  shipId: __t.string(),
+  piece: __t.string(),
+  cells: __t.u32(),
+  billJson: __t.string(),
+});
+export type ShipPieceShed = __Infer<typeof ShipPieceShed>;
+
 export const ShipPlace = __t.object("ShipPlace", {
   shipId: __t.string(),
   systemId: __t.string(),
@@ -4490,6 +4515,35 @@ export const ShipRunningOrder = __t.object("ShipRunningOrder", {
 });
 export type ShipRunningOrder = __Infer<typeof ShipRunningOrder>;
 
+export const ShipSalvageBeam = __t.object("ShipSalvageBeam", {
+  salvageId: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  characterId: __t.string(),
+  startMicros: __t.u64(),
+  endMicros: __t.u64(),
+});
+export type ShipSalvageBeam = __Infer<typeof ShipSalvageBeam>;
+
+export const ShipSalvageDrone = __t.object("ShipSalvageDrone", {
+  salvageId: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  slot: __t.u32(),
+  characterId: __t.string(),
+  systemId: __t.string(),
+  fromX: __t.f64(),
+  fromY: __t.f64(),
+  targetX: __t.f64(),
+  targetY: __t.f64(),
+  startMicros: __t.u64(),
+  arriveMicros: __t.u64(),
+  departMicros: __t.u64(),
+  returnMicros: __t.u64(),
+  loadItems: __t.u32(),
+});
+export type ShipSalvageDrone = __Infer<typeof ShipSalvageDrone>;
+
 export const ShipServiceFeedthrough = __t.object("ShipServiceFeedthrough", {
   key: __t.string(),
   shipId: __t.string(),
@@ -4679,6 +4733,18 @@ export const ShipTanksShown = __t.object("ShipTanksShown", {
 });
 export type ShipTanksShown = __Infer<typeof ShipTanksShown>;
 
+export const ShipTow = __t.object("ShipTow", {
+  shipId: __t.string(),
+  endsMicros: __t.u64(),
+});
+export type ShipTow = __Infer<typeof ShipTow>;
+
+export const ShipTowReading = __t.object("ShipTowReading", {
+  shipId: __t.string(),
+  endsMicros: __t.u64(),
+});
+export type ShipTowReading = __Infer<typeof ShipTowReading>;
+
 export const ShipTransit = __t.object("ShipTransit", {
   shipId: __t.string(),
   systemId: __t.string(),
@@ -4772,6 +4838,7 @@ export const ShipWeaponStatus = __t.object("ShipWeaponStatus", {
   energyPerShotJ: __t.f64(),
   roundsPerShot: __t.u32(),
   damagePerShot: __t.f64(),
+  maxFeedRounds: __t.i32(),
 });
 export type ShipWeaponStatus = __Infer<typeof ShipWeaponStatus>;
 
@@ -5938,6 +6005,7 @@ export const VesselDraft = __t.object("VesselDraft", {
   updatedBy: __t.identity(),
   updatedMicros: __t.u64(),
   droppedMicros: __t.u64(),
+  kind: __t.string(),
 });
 export type VesselDraft = __Infer<typeof VesselDraft>;
 
@@ -6239,6 +6307,11 @@ export const VisibleSalvageContainerStatus = __t.object("VisibleSalvageContainer
   containerId: __t.string(),
   expiresMicros: __t.u64(),
   revision: __t.u64(),
+  theme: __t.string(),
+  debris: __t.string(),
+  pulledBy: __t.string(),
+  pulledMount: __t.string(),
+  pullSeconds: __t.f64(),
 });
 export type VisibleSalvageContainerStatus = __Infer<typeof VisibleSalvageContainerStatus>;
 
@@ -6305,8 +6378,31 @@ export type VisibleShipMountTraces = __Infer<typeof VisibleShipMountTraces>;
 export const VisibleShipRailCharges = __t.object("VisibleShipRailCharges", {});
 export type VisibleShipRailCharges = __Infer<typeof VisibleShipRailCharges>;
 
+export const VisibleShipSalvageDroneStatus = __t.object("VisibleShipSalvageDroneStatus", {
+  salvageId: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  slot: __t.u32(),
+  systemId: __t.string(),
+  fromX: __t.f64(),
+  fromY: __t.f64(),
+  targetX: __t.f64(),
+  targetY: __t.f64(),
+  startMicros: __t.u64(),
+  arriveMicros: __t.u64(),
+  departMicros: __t.u64(),
+  returnMicros: __t.u64(),
+});
+export type VisibleShipSalvageDroneStatus = __Infer<typeof VisibleShipSalvageDroneStatus>;
+
+export const VisibleShipSalvageDrones = __t.object("VisibleShipSalvageDrones", {});
+export type VisibleShipSalvageDrones = __Infer<typeof VisibleShipSalvageDrones>;
+
 export const VisibleShipSystemEffects = __t.object("VisibleShipSystemEffects", {});
 export type VisibleShipSystemEffects = __Infer<typeof VisibleShipSystemEffects>;
+
+export const VisibleShipTows = __t.object("VisibleShipTows", {});
+export type VisibleShipTows = __Infer<typeof VisibleShipTows>;
 
 export const VisibleShipsRunningDark = __t.object("VisibleShipsRunningDark", {});
 export type VisibleShipsRunningDark = __Infer<typeof VisibleShipsRunningDark>;

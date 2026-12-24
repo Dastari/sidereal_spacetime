@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import type { DbConnection } from "@sidereal/net";
 import { readObjectTip } from "./object-tip";
 import { moveCargoBatch, moveScopedCargo } from "./scoped-cargo";
-import { pullIn, salvageTips } from "./salvage";
+import { pullIn, salvageTips, shipSalvageTips } from "./salvage";
 
 const ship = { x: 1000, y: 0, vx: 0, vy: 0, heading: 0, omega: 0 };
 const body = { characterId: "me", x: 1000, y: 0 };
@@ -120,4 +120,86 @@ test("the beam brings a pile to where it can be opened", async () => {
     "updateTractorTarget",
   ]);
   expect(calls[1]![1]).toMatchObject({ holdX: 1002.5, expectedRevision: 1n });
+});
+
+test("ship salvage tooltip offers drone collection alongside tractor beam with clear refusals", () => {
+  const shipWithId = { ...ship, id: "s1" };
+  const spacePile = { ...pile(1120), pulledBy: "" };
+  const projectors = [
+    { mountId: "tractor", at: [0, 0] as [number, number], rangeM: 180 },
+  ];
+  const droneBays = [
+    {
+      mountId: "bay",
+      at: [0, 0] as [number, number],
+      rangeM: 2000,
+      slots: 2,
+      loadItems: 8,
+    },
+  ];
+
+  const ok = readObjectTip({
+    near: shipSalvageTips({
+      ship: shipWithId,
+      projectors,
+      droneBays,
+      piles: [spacePile],
+      hold: true,
+    }),
+    object: () => undefined,
+    actor: { pose: "helm" },
+    at: { x: 0, y: 0 },
+    facing: 0,
+    pointer: "salvage:wreck",
+  });
+  expect(ok?.rows.map((r) => [r.id, r.label, r.allowed])).toEqual([
+    ["collect", "Bring it aboard", true],
+    ["drone-collect", "Send salvage drone", true],
+    ["leave-helm", "Leave the helm", true],
+  ]);
+
+  const hostile = readObjectTip({
+    near: shipSalvageTips({
+      ship: shipWithId,
+      projectors: [],
+      droneBays,
+      piles: [spacePile],
+      hold: true,
+      enemyNear: true,
+    }),
+    object: () => undefined,
+    actor: { pose: "helm" },
+    at: { x: 0, y: 0 },
+    facing: 0,
+    pointer: "salvage:wreck",
+  });
+  expect(hostile?.rows[0]).toMatchObject({
+    id: "drone-collect",
+    allowed: false,
+    why: "Enemy near",
+  });
+
+  const busy = readObjectTip({
+    near: shipSalvageTips({
+      ship: shipWithId,
+      projectors: [],
+      droneBays,
+      drones: [
+        { salvageId: "other-1", shipId: "s1", mountId: "bay" },
+        { salvageId: "other-2", shipId: "s1", mountId: "bay" },
+      ],
+      piles: [spacePile],
+      hold: true,
+    }),
+    object: () => undefined,
+    actor: { pose: "helm" },
+    at: { x: 0, y: 0 },
+    facing: 0,
+    pointer: "salvage:wreck",
+  });
+  expect(busy?.rows[0]).toMatchObject({
+    id: "drone-collect",
+    allowed: false,
+    why: "All drones are busy",
+  });
 });

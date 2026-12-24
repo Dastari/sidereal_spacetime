@@ -45,7 +45,7 @@ PUBLISHED_RUNTIME = (
     "ship-objects/icons-r001",
     "ship-objects/airlock-r001/eva-propellant.glb",
     # What a lost ship leaves in space (#981).
-    "ship-objects/salvage-r001/salvage-pile.glb",
+    "ship-objects/salvage-r002/debris.glb",
     "ship-logic/r001",
     "station/cameras-r001",
     # Guns and mounts of ships and stations (#761), and their machines (#858).

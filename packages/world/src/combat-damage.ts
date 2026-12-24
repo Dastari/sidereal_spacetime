@@ -50,6 +50,7 @@ import { wornFigures } from "./item-gear";
 import { figuresNow, noRecoveryUntil } from "./substances";
 import { recordLifecycleEvent, type LifecycleCause } from "./lifecycle";
 import { spawnShipWreckSalvage } from "./salvage";
+import { shedPart } from "./scrap";
 import { raiseShield, shieldDamage } from "./item-effects";
 import { takeStrike } from "./first-shot";
 import type { Strike } from "@sidereal/sim/first-shot";
@@ -543,11 +544,10 @@ export function damageComponent(
       // Tank and generator damage change actuator supply (prefab-flight-supply): recompile flight.
       markShipFlightDirty(ctx, shipId);
     }
-    if (
-      state.state === "destroyed" &&
-      row?.state !== "destroyed" &&
-      isShipDestroyed(ctx, shipId, binding)
-    ) {
+    const lost = state.state === "destroyed" && row?.state !== "destroyed";
+    const parts = lost && shipPrefabBinding(ctx.db, shipId);
+    if (parts) shedPart(ctx, shipId, parts, objectId, mount.component);
+    if (lost && isShipDestroyed(ctx, shipId, binding)) {
       // Paid once here: a repaired and destroyed ship meets the repeat limits.
       payShipDestroyed(ctx, shipId, cause.actorId, binding.doc.sizeClass);
       handleShipDestruction(ctx, shipId, cause);

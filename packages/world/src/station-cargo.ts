@@ -50,8 +50,10 @@ import {
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import { stationToWorld } from "@sidereal/sim/station-docking";
 import {
+  stationDeckElevation,
   stationDeckId,
   stationDockDeck,
+  wingToStation,
 } from "@sidereal/sim/station-structure";
 import { activeCharacterFor } from "./active-character";
 import {
@@ -78,6 +80,12 @@ import { stationPowered } from "./station-power";
 import { stationKnownTo } from "./station-plan-host";
 import { stationStructureFor } from "./station-plans";
 import { stationPeople, stationPlace, stationSight } from "./station-visit";
+import {
+  openGoodsLift,
+  sendGoods,
+  stationLiftStateOf,
+  stepStationWaysFor,
+} from "./station-ways";
 import {
   containerContentsMassKg,
   deckCollisionWithoutCrates,
@@ -568,10 +576,18 @@ export function shipMayLeaveCargoBay(ctx: Context, shipId: string): boolean {
 
 // ------------------------------------------------------------------ world step
 
-/** After the berths: crates in the air, then lifts and new crates twice a second. */
+/** After the berths: crates in the air, active cargo lifts, then lifts and new crates twice a second. */
 export function stepStationCargo(ctx: Context) {
   if (!ctx.db.stationBeamJob) return;
   for (const job of take(ctx.db.stationBeamJob.iter())) stepJob(ctx, job);
+  // Keep cargo lift cabins moving even when nobody stands on foot on the station (#588).
+  if (ctx.db.stationLiftState) {
+    const activeLifts = new Set<string>();
+    for (const row of ctx.db.stationLiftState.iter())
+      if (row.phase !== "idle" || row.calls !== 0)
+        activeLifts.add(row.stationId);
+    for (const stationId of activeLifts) stepStationWaysFor(ctx, stationId);
+  }
   if ((now(ctx) / 50_000n) % 10n) return;
   const releases = take(ctx.db.stationCargoRelease.iter());
   for (const place of ["lift", "landing"])
@@ -718,21 +734,49 @@ function land(ctx: Context, at: Bay, job: Job, crate: Crate) {
 
 // ------------------------------------------------------------------ lifts
 
-/** A lift of the bay that is free now. */
-function freeLift(ctx: Context, stationId: string, bay: StationCargoBay) {
+/** Decks a cargo bay's lift travels between for `down` (landing -> store) or up (store -> landing). */
+function liftDecks(at: Bay, down: boolean) {
+  const store = at.plan.rooms.find(({ id }) => id === at.bay.store.room)!,
+    dock = stationDockDeck(at.plan);
+  return {
+    fromDeck: down ? dock : store.deck,
+    toDeck: down ? store.deck : dock,
+  };
+}
+/** A lift of the bay that is free and powered now, preferring one already at `fromDeck`. */
+function freeLift(
+  ctx: Context,
+  stationId: string,
+  bay: StationCargoBay,
+  fromDeck: number,
+) {
   const busy = new Set<string>();
   for (const { place, liftId } of ctx.db.stationCrate.by_station.filter(
     stationId,
   ))
     if (place === "lift") busy.add(liftId);
-  return bay.lifts.find(
+  const candidates = bay.lifts.filter(
     (id) =>
       !busy.has(id) && stationPowered(ctx, stationId, { kind: "lift", id }),
   );
+  if (!candidates.length) return undefined;
+  const atFrom = candidates.find((id) => {
+    const state = stationLiftStateOf(ctx, stationId, id);
+    return state && state.phase !== "moving" && state.to === fromDeck;
+  });
+  if (atFrom) return atFrom;
+  const coming = candidates.find((id) => {
+    const state = stationLiftStateOf(ctx, stationId, id);
+    return (
+      state && (state.to === fromDeck || !!(state.calls & (1 << fromDeck)))
+    );
+  });
+  return coming ?? candidates[0];
 }
 /**
- * Put a crate on a lift, up or down. Its row goes to the new floor at once, which keeps the place there;
- * until the lift is through it can be neither seen nor used. Returns why not.
+ * Put a crate on a cargo lift, up or down (#588). If the cabin is not open at `fromDeck` yet, summon or
+ * open it first while keeping the crate in place; once the cabin doors are open at `fromDeck`, move the
+ * crate's single row to its destination slot on `toDeck` and dispatch the cabin with `sendGoods`.
  */
 function takeLift(
   ctx: Context,
@@ -743,29 +787,43 @@ function takeLift(
 ): CargoWait {
   const { bay, plan } = at,
     { stationId } = stored,
-    liftId = freeLift(ctx, stationId, bay);
+    { fromDeck, toDeck } = liftDecks(at, down),
+    liftId = freeLift(ctx, stationId, bay, fromDeck);
   if (!liftId) return "store";
-  const room = plan.rooms.find(({ id }) => id === bay.store.room)!,
-    deck = down ? room.deck : stationDockDeck(plan),
-    rect = down ? bay.store.rect : bay.landing;
+  const lift = ctx.db.stationLiftState
+    ? stationLiftStateOf(ctx, stationId, liftId)
+    : undefined;
+  if (lift) {
+    if (lift.phase === "moving" || lift.to !== fromDeck) {
+      sendGoods(ctx, stationId, liftId, fromDeck, toDeck);
+      return "store";
+    }
+    if (lift.phase !== "open") {
+      if (lift.phase === "idle" || lift.phase === "closing")
+        openGoodsLift(ctx, stationId, liftId, fromDeck);
+      return "store";
+    }
+  }
+  const rect = down ? bay.store.rect : bay.landing;
   const slot = freeFloorSpot(
     rect,
-    floorCrates(ctx, stationId, plan, deck),
+    floorCrates(ctx, stationId, plan, toDeck),
     crate.sizeClass,
     down ? STATION_CARGO.storeGapM : STATION_CARGO.landingGapM,
     [(rect[0] + rect[2]) / 2, rect[3]],
   );
   if (!slot) return "full";
-  placeAtStation(ctx, stationId, crate, deck, {
+  placeAtStation(ctx, stationId, crate, toDeck, {
     sizeClass: crate.sizeClass,
     ...slot,
   });
+  if (lift) sendGoods(ctx, stationId, liftId, fromDeck, toDeck);
   ctx.db.stationCrate.containerId.update({
     ...stored,
     place: "lift",
     liftId,
     down,
-    readyMicros: now(ctx) + STATION_CARGO.liftMicros,
+    readyMicros: lift ? now(ctx) : now(ctx) + STATION_CARGO.liftMicros,
     revision: stored.revision + 1n,
   });
   return "store";
@@ -778,17 +836,57 @@ function stepLift(ctx: Context, stored: Stored) {
     db.stationCrate.containerId.delete(stored.containerId);
     return;
   }
-  if (now(ctx) < stored.readyMicros) return;
   if (stored.place === "lift") {
-    db.stationCrate.containerId.update({
-      ...stored,
-      place: stored.down ? "store" : "landing",
-      liftId: "",
-      readyMicros: now(ctx) + STATION_CARGO.restMicros,
-      revision: stored.revision + 1n,
-    });
+    const at = bayOf(db, stored.stationId, stored.bayId);
+    const lift =
+      at && ctx.db.stationLiftState
+        ? stationLiftStateOf(ctx, stored.stationId, stored.liftId)
+        : undefined;
+    if (!lift || !at) {
+      if (now(ctx) < stored.readyMicros) return;
+      db.stationCrate.containerId.update({
+        ...stored,
+        place: stored.down ? "store" : "landing",
+        liftId: "",
+        readyMicros: now(ctx) + STATION_CARGO.restMicros,
+        revision: stored.revision + 1n,
+      });
+      return;
+    }
+    const { toDeck } = liftDecks(at, stored.down);
+    if (
+      lift.phase !== "moving" &&
+      lift.phase !== "opening" &&
+      lift.to === toDeck
+    ) {
+      db.stationCrate.containerId.update({
+        ...stored,
+        place: stored.down ? "store" : "landing",
+        liftId: "",
+        readyMicros: now(ctx) + STATION_CARGO.restMicros,
+        revision: stored.revision + 1n,
+      });
+      return;
+    }
+    // Re-request `toDeck` if power came back after an outage cleared lift calls, or if a passenger diverted it.
+    if (
+      stationPowered(ctx, stored.stationId, {
+        kind: "lift",
+        id: stored.liftId,
+      }) &&
+      lift.to !== toDeck &&
+      !(lift.calls & (1 << toDeck))
+    )
+      sendGoods(
+        ctx,
+        stored.stationId,
+        stored.liftId,
+        lift.phase === "moving" ? lift.to : lift.from,
+        toDeck,
+      );
     return;
   }
+  if (now(ctx) < stored.readyMicros) return;
   if (
     crateInStationBeam(db, crate.id) ||
     db.stationCargoRelease.containerId.find(crate.id)
@@ -998,58 +1096,113 @@ export function visibleStationCargo(ctx: ReadContext) {
     if (!stationKnownTo(ctx.db, host, ctx.sender)) continue;
     const plan = stationStructureFor(ctx.db, host)?.plan;
     for (const bay of plan?.cargoBays ?? []) {
-      const middle = {
-        deck: stationDockDeck(plan!),
-        x: (bay.landing[0] + bay.landing[2]) / 2,
-        y: (bay.landing[1] + bay.landing[3]) / 2,
+      const dockDeck = stationDockDeck(plan!),
+        middle = {
+          deck: dockDeck,
+          x: (bay.landing[0] + bay.landing[2]) / 2,
+          y: (bay.landing[1] + bay.landing[3]) / 2,
+        };
+      const seesLanding = sight
+        ? place.stationId === host.stationId && sight.sees(middle)
+        : (() => {
+            // By map cell, never by the exact position: that would run this view at every step of a flight.
+            const [x, y] = stationToWorld(host, [middle.x, middle.y]),
+              at = spatialCell({ x, y });
+            return !!cells?.some(
+              (c) => c.cellX === at.cellX && c.cellY === at.cellY,
+            );
+          })();
+      const liftCentre = (liftId: string) => {
+        const link = plan!.links.find(({ id }) => id === liftId);
+        if (!link) return undefined;
+        const mid: [number, number] = [
+          (link.rect[0] + link.rect[2]) / 2,
+          (link.rect[1] + link.rect[3]) / 2,
+        ];
+        const wing = plan!.wings.find(({ id }) => id === link.wing);
+        return {
+          link,
+          at: wing ? wingToStation(wing, mid) : mid,
+        };
       };
-      if (sight) {
-        if (place.stationId !== host.stationId || !sight.sees(middle)) continue;
-      } else {
-        // By map cell, never by the exact position: that would run this view at every step of a flight.
-        const [x, y] = stationToWorld(host, [middle.x, middle.y]),
-          at = spatialCell({ x, y });
-        if (!cells?.some((c) => c.cellX === at.cellX && c.cellY === at.cellY))
-          continue;
-      }
+      const seesLift = (liftId: string) => {
+        if (!sight) return seesLanding;
+        if (place.stationId !== host.stationId) return false;
+        if (place.visit.linkId === liftId) return true;
+        if (seesLanding) return true;
+        const found = liftCentre(liftId);
+        if (!found) return false;
+        const [cx, cy] = found.at;
+        return found.link.stops.some(({ deck }) =>
+          sight.sees({ deck, x: cx, y: cy }),
+        );
+      };
       const flying = new Set<string>();
-      for (const job of ctx.db.stationBeamJob.by_station.filter(
-        host.stationId,
-      )) {
-        if (job.bayId !== bay.id) continue;
-        flying.add(job.containerId);
-        rows.push({ ...job, place: "beam" });
-      }
+      if (seesLanding)
+        for (const job of ctx.db.stationBeamJob.by_station.filter(
+          host.stationId,
+        )) {
+          if (job.bayId !== bay.id) continue;
+          flying.add(job.containerId);
+          rows.push({ ...job, place: "beam" });
+        }
       for (const stored of ctx.db.stationCrate.by_station.filter(
         host.stationId,
       )) {
-        const crate =
-          stored.bayId === bay.id &&
-          stored.place === "landing" &&
-          !flying.has(stored.containerId) &&
-          ctx.db.shipCargoContainer.id.find(stored.containerId);
-        if (crate)
+        if (stored.bayId !== bay.id || flying.has(stored.containerId)) continue;
+        if (stored.place === "landing") {
+          if (!seesLanding) continue;
+          const crate = ctx.db.shipCargoContainer.id.find(stored.containerId);
+          if (crate)
+            rows.push({
+              containerId: crate.id,
+              stationId: host.stationId,
+              bayId: bay.id,
+              sizeClass: crate.sizeClass,
+              place: stored.place,
+              slotX: crate.x,
+              slotY: crate.y,
+              slotTurns: crate.quarterTurns,
+              emitterId: "",
+              holdX: 0,
+              holdY: 0,
+              holdZ: 0,
+              holdTurn: 0,
+              doorX: 0,
+              doorY: 0,
+              atSeconds: 0,
+              markMicros: 0n,
+              heading: 0,
+              revision: stored.revision,
+            });
+        } else if (stored.place === "lift" && seesLift(stored.liftId)) {
+          const crate = ctx.db.shipCargoContainer.id.find(stored.containerId),
+            found = liftCentre(stored.liftId);
+          if (!crate || !found) continue;
+          const [cx, cy] = found.at,
+            lift = stationLiftStateOf(ctx, host.stationId, stored.liftId);
           rows.push({
             containerId: crate.id,
             stationId: host.stationId,
             bayId: bay.id,
             sizeClass: crate.sizeClass,
-            place: stored.place,
+            place: "lift",
             slotX: crate.x,
             slotY: crate.y,
             slotTurns: crate.quarterTurns,
-            emitterId: "",
-            holdX: 0,
-            holdY: 0,
-            holdZ: 0,
+            emitterId: stored.liftId,
+            holdX: cx,
+            holdY: cy,
+            holdZ: stationDeckElevation(plan!, lift?.to ?? dockDeck),
             holdTurn: 0,
-            doorX: 0,
-            doorY: 0,
+            doorX: lift?.from ?? dockDeck,
+            doorY: lift?.to ?? dockDeck,
             atSeconds: 0,
-            markMicros: 0n,
-            heading: 0,
+            markMicros: lift?.since ?? 0n,
+            heading: lift?.phase === "moving" ? 1 : 0,
             revision: stored.revision,
           });
+        }
       }
     }
   }

@@ -31,7 +31,7 @@ export function asteroidMesh(data: RockGeometry, material: StandardMaterial) {
 }
 
 // Lazy, per-scene, shared by the entire field. Even on long flights only
-// eight silhouettes x four resolutions exist. Bodies keep independent poses.
+// eight silhouettes x four resolutions x two looks exist. Bodies keep independent poses.
 export function createAsteroidField(
   root: TransformNode,
   useInstances: boolean,
@@ -39,18 +39,19 @@ export function createAsteroidField(
   const scene = root.getScene();
   let material: StandardMaterial | undefined;
   const cache = new Map<
-    number,
+    string,
     (name: string, parent: TransformNode) => TransformNode
   >();
   return (
-    body: { id: string; seed: number; radius: number },
+    body: { id: string; seed: number; radius: number; appearance?: string },
     lod: 0 | 1 | 2,
   ) => {
-    // Public appearance only. Live views do not project ore or damage masks.
+    // Public appearance only, stone or ice. Live views do not project ore or damage masks.
+    const mineral = body.appearance === "ice" ? "ice" : "none";
     const seed = Math.imul(body.seed ^ (body.seed >>> 16), 0x9e3779b1) >>> 29;
     const resolution =
       lod === 2 ? 8 : lod === 1 ? 14 : body.radius < 8 ? 20 : 32;
-    const key = resolution * 8 + seed;
+    const key = `${mineral}-${resolution * 8 + seed}`;
     let create = cache.get(key);
     if (!create) {
       const source = new TransformNode("asteroid-source-" + key, scene);
@@ -59,6 +60,7 @@ export function createAsteroidField(
         buildAsteroid({
           seed,
           resolution,
+          mineral,
           shape: (
             [
               "cratered",

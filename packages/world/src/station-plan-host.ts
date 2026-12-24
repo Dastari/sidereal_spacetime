@@ -10,6 +10,7 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { followShip } from "./star-system";
 import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
 import {
   canOccupyDeck,
@@ -451,6 +452,7 @@ export function returnToShip(
     visit = db.stationVisit.characterId.find(characterId);
   if (!actor || !visit) return false;
   const shipId = to?.shipId ?? visit.returnShipId;
+  followShip(ctx, characterId, shipId);
   // While visiting, the admission still names the ship they came from.
   const access = ownedDeckAccess(
     ctx,

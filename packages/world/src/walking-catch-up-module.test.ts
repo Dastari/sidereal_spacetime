@@ -191,6 +191,66 @@ describe("production world module: walking while the world step is late (#435)",
     expect(f.at()).toEqual(released);
   });
 
+  test("a silent client cannot save up walking time to spend in one burst (#477)", () => {
+    const f = aboardBastion();
+    const x = -0.5,
+      y = -10;
+    f.place(x, y);
+    f.send({ dy: 1 });
+    // Healthy 20 Hz server ticks while the client sends nothing for 900 ms.
+    for (let i = 0; i < 18; i++) f.step(50);
+    const afterSilence = f.at()[1];
+    expect(f.db.input.characterId.find(f.characterId)!.walkOwedMicros).toBe(0n);
+    // A sudden burst of identical commands must not replay the silent interval.
+    for (let i = 0; i < 10; i++) f.send({ dy: 1 });
+    expect(f.at()[1]).toBeCloseTo(afterSilence, 6);
+    expect(f.db.input.characterId.find(f.characterId)!.walkOwedMicros).toBe(0n);
+  });
+
+  test("a fast sprint across a station scanner gate during a late world step still triggers the scan (#639)", () => {
+    const f = aboardBastion();
+    // Place Keystone in the starter system and put our character just before scanner-gate-2.
+    f.world.harness.withReducerTx(f.world.operatorAuth, (ctx) => {
+      const admission = ctx.db.worldAdmission.characterId.find(f.characterId)!;
+      worldModule.operatorPlaceStation(ctx, {
+        operationId: "op-station-639",
+        stationId: "keystone",
+        planId: "keystone",
+        planRevision: 1,
+        systemId: admission.systemId,
+        name: "Keystone",
+        factionId: "federation",
+        x: 0,
+        y: 0,
+        heading: 0,
+        stage: "public",
+      });
+      worldModule.operatorPlaceCharacter(ctx, {
+        operationId: "op-place-639",
+        characterId: f.characterId,
+        stationId: "keystone",
+        roomId: "atrium",
+      });
+      // Stand just outside scanner-gate-2's 1.2 m scan zone (centre y = 103.5, halfDeep = 0.6).
+      ctx.db.character.id.update({
+        ...ctx.db.character.id.find(f.characterId)!,
+        localX: 131.3,
+        localY: 104.2,
+      });
+    });
+    f.step(50);
+    expect(
+      f.db.stationGateState.id.find("keystone/scanner-gate-2"),
+    ).toBeFalsy();
+    // Sprint straight through the 1.2 m gate in a single 200 ms late step (1.344 m: 104.2 -> 102.856).
+    f.send({ dy: -1, sprint: true });
+    f.step(200);
+    expect(f.at()[1]).toBeLessThan(102.9);
+    expect(
+      f.db.stationGateState.id.find("keystone/scanner-gate-2"),
+    ).toMatchObject({ shows: "scan" });
+  });
+
   test("stale commands and old sequences do not walk on their own", () => {
     const f = aboardBastion();
     f.send({ dx: 1 });
