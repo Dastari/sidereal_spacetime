@@ -8,6 +8,7 @@
 import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import "@babylonjs/core/Meshes/instancedMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import "@babylonjs/core/Meshes/thinInstanceMesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import type { StationPlan } from "@sidereal/content/station-plan";
@@ -204,6 +205,11 @@ export interface BerthPart {
   readonly node: TransformNode;
   dispose(): void;
 }
+export interface BerthRow {
+  /** Places in the berth's frame, 16 numbers each. */
+  set(matrices: Float32Array): void;
+  dispose(): void;
+}
 export function createBerthKit(
   scene: Scene,
   parent: TransformNode,
@@ -294,6 +300,33 @@ export function createBerthKit(
           if (--from.uses) return;
           sources.delete(id);
           for (const mesh of from.meshes) mesh.dispose();
+        },
+      };
+    },
+    /** Many copies of one part that move by themselves, in one draw. */
+    row(
+      berth: TransformNode,
+      key: string,
+      detail: BerthDetail,
+      draw: Draw,
+    ): BerthRow {
+      const id = `row:${key}:${detail}`,
+        { meshes } = source(id, detail, draw);
+      for (const mesh of meshes) {
+        mesh.parent = berth;
+        mesh.isPickable = false;
+      }
+      return {
+        set(matrices) {
+          for (const mesh of meshes) {
+            mesh.isVisible = matrices.length > 0;
+            if (mesh.isVisible)
+              mesh.thinInstanceSetBuffer("matrix", matrices, 16, false);
+          }
+        },
+        dispose() {
+          sources.delete(id);
+          for (const mesh of meshes) mesh.dispose();
         },
       };
     },

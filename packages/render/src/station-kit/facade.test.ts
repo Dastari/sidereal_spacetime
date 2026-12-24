@@ -1,6 +1,17 @@
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
-import { compileStation } from "@sidereal/sim/station-structure";
-import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
+import { stationChannel } from "@sidereal/sim/station-channel";
+import { buildStructure } from "@sidereal/sim/structure/build";
+import { structureOfShip } from "@sidereal/sim/structure/from-ship";
+import { TEXELS, layerBounds } from "@sidereal/sim/structure/layers";
+import {
+  compileStation,
+  stationDockDeck,
+} from "@sidereal/sim/station-structure";
+import {
+  PREFAB_SHIPS,
+  SHIP_PLANS,
+  prefabById,
+} from "@sidereal/content/prefabs";
 import { prefabEvaModel, rotate } from "@sidereal/sim/eva";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import {
@@ -300,6 +311,70 @@ describe("the fronts of Keystone", () => {
     expect([...seen.keys()]).toEqual(
       expect.arrayContaining(["N1", "N2", "N3", "N4", "L1", "L2", "EVA"]),
     );
+  });
+  it("leaves the mouth of every bay open for the lower hull of a ship (#903)", () => {
+    const { pieces } = JSON.parse(
+        readFileSync(
+          new URL(
+            "../../../../scripts/art_library/station_kit/pieces.json",
+            import.meta.url,
+          ),
+          "utf8",
+        ),
+      ) as { pieces: { id: string; bounds: [number[], number[]] }[] },
+      bounds = new Map(pieces.map(({ id, bounds }) => [id, bounds])),
+      dock = station.decks.get(stationDockDeck(KEYSTONE_PLAN))!.elevationM,
+      // From the keel of the deepest ship to the roof of the highest.
+      heights = [...PREFAB_SHIPS, ...SHIP_PLANS].flatMap((doc) =>
+        buildStructure(
+          structureOfShip(
+            doc,
+            prefabComponentCatalogFor("ship-components-v1@4"),
+            0,
+          ),
+        ).layers.flatMap((layer) => {
+          if (layer.role === "void") return [];
+          const { low, high } = layerBounds(layer);
+          return [low[2]! / TEXELS, high[2]! / TEXELS];
+        }),
+      ),
+      keel = heights.reduce((a, b) => Math.min(a, b)),
+      roof = heights.reduce((a, b) => Math.max(a, b));
+    for (const berth of KEYSTONE_PLAN.berths) {
+      const channel = stationChannel(KEYSTONE_PLAN, berth);
+      if (!channel) continue;
+      const { at, along } = berthFrame(KEYSTONE_PLAN, berth),
+        under: string[] = [],
+        inWay: string[] = [];
+      for (const { at: from, turn, elevationM, facade } of fronts) {
+        const place = (u: number) => {
+            const x = at[0] + along[0] * u - from[0],
+              y = at[1] + along[1] * u - from[1];
+            return [
+              x * Math.cos(turn) + y * Math.sin(turn),
+              y * Math.cos(turn) - x * Math.sin(turn),
+            ] as const;
+          },
+          [p, q] = [place(channel.sides[0]), place(channel.sides[1])];
+        if (Math.abs(p[1]) > 0.5 || Math.abs(q[1]) > 0.5) continue;
+        const [lo, hi] = [Math.min(p[0], q[0]), Math.max(p[0], q[0])];
+        for (const { id, at: start, length, z } of facade.parts) {
+          if (start + length < lo + 0.05 || start > hi - 0.05) continue;
+          // The stand-in for the room goes with its roof, before a ship is there.
+          if (id.startsWith("facade.bay.")) continue;
+          const box = bounds.get(id)!,
+            base = elevationM + z - dock;
+          under.push(id);
+          if (base + box[1][2]! > keel && base + box[0][2]! < roof)
+            inWay.push(`${id} at ${start}`);
+        }
+      }
+      expect(inWay, berth.id).toEqual([]);
+      expect(
+        under.some((id) => id.startsWith("facade.channel.")),
+        berth.id,
+      ).toBe(true);
+    }
   });
   it("stands at least a metre clear of every ship at its berth", () => {
     const file = readFileSync(
