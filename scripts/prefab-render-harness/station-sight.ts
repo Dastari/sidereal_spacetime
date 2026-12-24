@@ -2,6 +2,8 @@
  * Review page for who watches on a station (#728): the game's own renderer on
  * Keystone with made-up drones and notices. No server and no sign-in.
  *   window.__sight.look({ at, deck, zoom, drones, crouched, notice, toward })
+ * `follow`, `armed`, `point` and `since` show a camera that turns after the
+ * player, is aimed at, and breaks (#949).
  */
 let clock = 1000,
   wall = 1_800_000_000_000;
@@ -27,6 +29,13 @@ interface Look {
   /** Turn this camera so that it looks at the player as well as it can. */
   toward?: string;
   broken?: string[];
+  /** This camera has followed the player for so many milliseconds. */
+  follow?: { by: string; ms: number };
+  /** The cursor is on this camera; with a weapon up when `armed`. */
+  point?: string;
+  armed?: boolean;
+  /** What is broken broke this many milliseconds ago, in view. */
+  since?: number;
 }
 
 async function main() {
@@ -45,7 +54,12 @@ async function main() {
   const { KEYSTONE_PLAN } = await import("@sidereal/content/station-plan");
   const { stationDeckId, stationStructure } =
     await import("@sidereal/sim/station-structure");
-  const { cameraEyes } = await import("@sidereal/sim/station-cameras");
+  const { drawActionTip } =
+    await import("../../packages/canvas-ui/src/kit/overlays/action-tip");
+  const { stationThingText } = await import("@sidereal/content/station-things");
+  const { Vector3, Matrix } = await import("@babylonjs/core/Maths/math.vector");
+  const { CAMERA_LENS_M, cameraEyes, cameraHead, cameraInRay } =
+    await import("@sidereal/sim/station-cameras");
   const { angleApart, cameraYaw } = await import("@sidereal/sim/watch-sight");
   type State = import("@sidereal/render").SceneState;
   const canvas = document.getElementById("view") as HTMLCanvasElement;
@@ -59,6 +73,9 @@ async function main() {
   let ui: InstanceType<typeof CanvasUI> | undefined,
     counts: InstanceType<typeof SceneInstrumentation> | undefined,
     zooming = false,
+    pointing = false,
+    armed = false,
+    stage: import("@babylonjs/core/scene").Scene | undefined,
     zoom = 1,
     failed = "";
   const world = await createWorld(canvas, () => {}, {
@@ -67,9 +84,11 @@ async function main() {
       planId: KEYSTONE_PLAN.id,
       planRevision: KEYSTONE_PLAN.revision,
     },
-    blocksCameraInput: () => !zooming,
+    blocksCameraInput: () => !zooming && !pointing,
+    blocksObjectSelection: () => pointing && armed,
     onLoadError: (m) => (failed = m),
     onScene: (scene) => {
+      stage = scene;
       ui = new CanvasUI(canvas, sceneSurface(scene));
       counts = new SceneInstrumentation(scene);
     },
@@ -78,6 +97,16 @@ async function main() {
   ui!.draw = () => {
     // A window with nothing in it keeps its last picture.
     drawText(ui!, "Test page", 12, ui!.height - 24, { size: 13 });
+    const eye = armed ? undefined : world.cameraPointed(),
+      anchor = eye && world.objectOnScreen(eye).object;
+    if (anchor)
+      drawActionTip(ui!, "tip", {
+        anchor,
+        name: stationThingText("camera", "security")!.name,
+        rows: [],
+        named: true,
+        choose: () => {},
+      });
     const noticed = world.noticed();
     if (noticed)
       drawNoticeMeter(
@@ -120,6 +149,10 @@ async function main() {
       constructionDeckId: stationDeckId(id, deck),
       constructionSupportElevation: station.decks.get(deck)!.elevationM,
       selfCharacterId: "me",
+      ...(l.armed && {
+        heldItem: "compact-carbine",
+        combat: { active: true, drawn: true, angle: 0, range: 60 },
+      }),
       crewAppearance: {
         bodyType: "male",
         weapon: "none",
@@ -152,7 +185,19 @@ async function main() {
       })),
       watch: {
         conduct: { crouched: l.crouched },
-        broken: l.broken ?? [],
+        broken: l.since === undefined ? (l.broken ?? []) : [],
+        watching: l.follow
+          ? [
+              {
+                cameraId: l.follow.by,
+                characterId: "me",
+                fromYaw: cameraHead(eyes.get(l.follow.by)!, wall),
+                goalYaw: 0,
+                atMs: wall - l.follow.ms,
+                seen: true,
+              },
+            ]
+          : [],
         notices: l.notice
           ? [
               {
@@ -171,14 +216,68 @@ async function main() {
       },
     } as unknown as State;
     world.update(state);
+    pointing = armed = false;
+    const spot = l.point && eyes.get(l.point),
+      point = () => {
+        if (!spot) return undefined;
+        pointing = true;
+        armed = !!l.armed;
+        const p = Vector3.Project(
+          new Vector3(
+            spot.x,
+            station.decks.get(deck)!.elevationM + CAMERA_LENS_M,
+            -spot.y,
+          ),
+          Matrix.IdentityReadOnly,
+          stage!.getTransformMatrix(),
+          stage!.activeCamera!.viewport.toGlobal(canvas.width, canvas.height),
+        );
+        // Nothing was drawn yet.
+        if (!Number.isFinite(p.x + p.y)) return undefined;
+        canvas.dispatchEvent(
+          new PointerEvent("pointermove", { clientX: p.x, clientY: p.y }),
+        );
+        world.setAimPointer(p.x, p.y);
+        return p;
+      };
     let shown = 0;
     for (const from = realNow(); shown < frames || realNow() - from < ms;) {
       ui!.invalidate();
+      point();
       tick(33);
       shown++;
       await realWait(5);
     }
-    return { draws: counts!.drawCallsCounter.current, zoom };
+    if (l.since !== undefined) {
+      world.update({
+        ...state,
+        watch: { ...state.watch!, broken: l.broken ?? [], watching: [] },
+      } as State);
+      for (let t = 0; t < l.since; t += 20) {
+        ui!.invalidate();
+        tick(20);
+        await realWait(2);
+      }
+    }
+    // What the server would make of a shot from here at what the cursor is on.
+    const aim = spot && world.deckAim(),
+      hit =
+        aim &&
+        cameraInRay(
+          station,
+          deck,
+          l.at,
+          aim.aimAngle,
+          aim.aimDistance,
+          (aim.aimHeight - 1.3) / aim.aimDistance,
+        );
+    return {
+      draws: counts!.drawCallsCounter.current,
+      zoom,
+      aim,
+      hits: hit?.camera.id,
+      named: world.cameraPointed()?.id,
+    };
   };
   clearInterval(pump);
   Object.assign(window, { __sight: { look }, __ready: true });

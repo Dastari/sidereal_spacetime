@@ -46,6 +46,7 @@ import {
   handleShipDestruction,
   isShipDestroyed,
 } from "./combat-damage";
+import { shipPrefabBinding } from "./ship-logic";
 import WREN_R2 from "./fixtures/fed-s-wren-r2.prefab.json";
 
 type Row = Record<string, any>;
@@ -718,7 +719,7 @@ describe("salvage world authority", () => {
     expect(isShipDestroyed(ctx, "ship-1")).toBe(false);
     expect([...db.salvageContainer.by_system.filter("sys-1")]).toHaveLength(0);
 
-    // Destroying the ship's reactor triggers ship destruction and spawns a wreck at (100, 200).
+    // Destroying the ship's reactor triggers ship destruction and leaves its cargo beside the hull, in reach of a suit.
     damageComponent(ctx, "ship-1", "mount:reactor", 1000, true);
     expect(isShipDestroyed(ctx, "ship-1")).toBe(true);
     const wrecks = [...db.salvageContainer.by_system.filter("sys-1")];
@@ -729,9 +730,17 @@ describe("salvage world authority", () => {
       sourceId: "ship-1",
       sourceName: "Wren Wreck",
       systemId: "sys-1",
-      x: 100,
-      y: 200,
     });
+    const fromHull = Math.min(
+      ...shipPrefabBinding(db as any, "ship-1")!.eva.hull.flatMap(
+        ({ outline }) =>
+          outline.outer.map(([x, y]) =>
+            Math.hypot(wreck.x - 100 - x, wreck.y - 200 - y),
+          ),
+      ),
+    );
+    expect(fromHull).toBeGreaterThan(1);
+    expect(fromHull).toBeLessThan(SALVAGE_LIMITS.maxReachEvaM);
     expect(db.salvageExpirySchedule.salvageId.find(wreck.id)).toMatchObject({
       salvageId: wreck.id,
       expiresMicros: wreck.expiresMicros,

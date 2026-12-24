@@ -256,11 +256,115 @@ test("why something cannot stand there", () => {
       { do: "crate", x: 3, y: 5, turns: 0 },
     ]).problem,
   ).toBe("Nobody could reach what stands behind it.");
-  // Flat belts never branch in this release.
-  expect(why(...LINE, { do: "belt", from: [1, 3], to: [3, 3] })).toBeDefined();
   expect(
     wing({ elsewhere: { machines: 4, belts: 0 } }).draft([LINE[1]!]).problem,
   ).toBe("A ship may have 4 machines.");
+});
+
+/** Kinds of the pieces of a plan, and what it costs. */
+function plan(edits: BuildEdit[], site = wing()) {
+  const { layout, problem, cost } = site.draft(edits);
+  return {
+    problem,
+    iron: cost["iron-ingot"],
+    pieces: layout.pieces.map(({ kind, x, y, level }) => [kind, x, y, level]),
+  };
+}
+test("a belt from the side of another, or to it, makes a splitter or a merger", () => {
+  const straight: BuildEdit = { do: "belt", from: [0, 2], to: [0, 6] };
+  // Five belts, one of them now a splitter, and two more to the side.
+  expect(
+    plan([straight, { do: "belt", from: [0, 4], to: [2, 4] }]),
+  ).toMatchObject({ problem: undefined, iron: 4 + 4 + 2 });
+  const joined = plan([straight, { do: "belt", from: [2, 4], to: [0, 4] }]);
+  expect(joined).toMatchObject({ problem: undefined, iron: 4 + 4 + 2 });
+  expect(joined.pieces).toContainEqual(["merger", 0, 4, 0]);
+  // The same by hand, in the place of the belt.
+  const byHand = plan([
+    straight,
+    { do: "splitter", x: 0, y: 4, level: 0, turns: 0 },
+  ]);
+  expect(byHand).toMatchObject({ problem: undefined, iron: 4 + 4 });
+  expect(byHand.pieces).toContainEqual(["splitter", 0, 4, 0]);
+});
+
+test("a standing belt that becomes a splitter gives its own price back", () => {
+  const { layout } = wing().draft([{ do: "belt", from: [0, 2], to: [0, 6] }]);
+  const site = wing({ line: { x: 6, y: -12, layout } });
+  const id = pieceAt(layout, 0, 4)!;
+  const { added, back, removed, changed, cost, problem } = site.draft([
+    { do: "splitter", x: 0, y: 4, level: 0, turns: 0 },
+  ]);
+  expect({ added, back, removed, changed, cost, problem }).toEqual({
+    added: [{ id, kind: "splitter" }],
+    back: [id],
+    changed: [id],
+    removed: [],
+    cost: { "iron-ingot": 4 },
+    problem: undefined,
+  });
+});
+
+test("belts climb to the third level and people walk below", () => {
+  // Across the wing in front of its door: on the deck it is refused, above not.
+  const site = wing({ people: [] });
+  const [door] = site.room.doors;
+  const y = Math.floor((door!.y0 + door!.y1) / 2 - site.at[1]);
+  const { x0, x1 } = site.layout.bounds;
+  const high: BuildEdit = { do: "belt", from: [x0, y, 2], to: [x1 - 1, y, 2] };
+  expect(
+    plan([{ do: "belt", from: [x0, y], to: [x1 - 1, y] }], site).problem,
+  ).toBeDefined();
+  expect(
+    plan([{ ...high, from: [x0, y, 1], to: [x1 - 1, y, 1] }], site).problem,
+  ).toBe("Keep the floor in front of the door free.");
+  const above = site.draft([high]);
+  expect(above.problem).toBeUndefined();
+  // Its supports keep off the way to the door, also when it is saved.
+  expect(above.layout.walkways).not.toEqual([]);
+  const again = wing({ line: { x: 6, y: -12, layout: above.layout } });
+  expect(again.draft([]).problem).toBeUndefined();
+
+  const climb = plan([{ do: "belt", from: [1, 2], to: [1, 8, 2] }]);
+  expect(climb.problem).toBeUndefined();
+  expect(climb.pieces.filter(([kind]) => kind === "ramp-up")).toHaveLength(2);
+  expect(climb.iron).toBe(climb.pieces.length + 2);
+  // One more level does not fit under the deck above.
+  expect(plan([{ do: "ramp", x: 1, y: 2, level: 2, turns: 1 }]).pieces).toEqual(
+    [["ramp-down", 1, 2, 1]],
+  );
+});
+
+test("a ramp by hand goes on from the belt before it, and a lift where it is short", () => {
+  const belt: BuildEdit = { do: "belt", from: [1, 2], to: [1, 4] };
+  const at = (y: number, level = 0): BuildEdit => ({
+    do: "ramp",
+    x: 1,
+    y,
+    level,
+    turns: 0,
+  });
+  const up = plan([belt, at(5), at(7, 1)]);
+  expect(up.problem).toBeUndefined();
+  expect(up.pieces.slice(3)).toEqual([
+    ["ramp-up", 1, 5, 0],
+    ["ramp-up", 1, 7, 1],
+  ]);
+  const short = plan([
+    { do: "crate", x: 1, y: 5, turns: 0 },
+    { do: "belt", from: [1, 0], to: [1, 2] },
+    at(3),
+  ]);
+  expect(short.problem).toBeUndefined();
+  expect(short.pieces.at(-1)).toEqual(["lift-up", 1, 3, 0]);
+  // The belt of the level that is shown goes first, else the highest.
+  const { layout } = wing().draft([
+    { do: "belt", from: [2, 2], to: [2, 5] },
+    { do: "belt", from: [2, 2, 2], to: [2, 5, 2] },
+  ]);
+  const level = (n?: number) =>
+    layout.pieces.find(({ id }) => id === pieceAt(layout, 2, 3, n))!.level;
+  expect([level(0), level(1), level(2), level()]).toEqual([0, 2, 2, 2]);
 });
 
 test("the line an operator set up can be changed in the same way", () => {
@@ -295,6 +399,9 @@ test("a request with anything else in it is refused", () => {
     "[]",
     "{}",
     '[{"do":"splitter","x":1,"y":1,"turns":0}]',
+    '[{"do":"sorter","x":1,"y":1,"level":0,"turns":0}]',
+    '[{"do":"ramp","x":1,"y":1,"level":3,"turns":0}]',
+    '[{"do":"belt","from":[1,1,-1],"to":[1,2]}]',
     '[{"do":"crate","x":1,"y":1,"turns":7}]',
     '[{"do":"crate","x":1.2,"y":1,"turns":0}]',
     '[{"do":"belt","from":[0,0.5],"to":[1,1]}]',

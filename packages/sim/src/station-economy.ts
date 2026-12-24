@@ -142,7 +142,9 @@ export function openingAmount(stationId: string, shelf: Shelf): number {
       what,
     );
   if (shelf.kind === "basic") return full;
-  if (shelf.kind === "scarce") return Math.round(chance("fill") * full);
+  // At least one of each, or a ship builder could be stuck on the first day.
+  if (shelf.kind === "scarce")
+    return Math.max(1, Math.round(chance("fill") * full));
   if (shelf.kind === "ordinary" && chance("empty") < SHOP_STOCK.emptyShare)
     return 0;
   const { leastShare } = SHOP_STOCK;

@@ -117,7 +117,7 @@ it("draws no guns, pylons and lamps for a player on the station", async () => {
   const outside = drawn(),
     lamps = lit();
   expect(outside).toContain("station-dock-solids");
-  // Beside a window: the collars, and the fields in the mouths of the hangars.
+  // Beside a window: the collars.
   expect(view.update(now, origin, 0, false, "docked")).toBe(true);
   expect(drawn()).toEqual(
     outside.filter(
@@ -125,8 +125,7 @@ it("draws no guns, pylons and lamps for a player on the station", async () => {
     ),
   );
   expect(drawn().some((name) => name.startsWith("collar-"))).toBe(true);
-  const bays = plan.berths.filter(({ kind }) => kind === "bay").length;
-  expect(lit()).toBe(bays * 2);
+  expect(lit()).toBe(0);
   // Nothing outside in view at all.
   expect(view.update(now, origin, 0, false, "none")).toBe(true);
   expect(drawn()).toEqual([]);
@@ -135,6 +134,15 @@ it("draws no guns, pylons and lamps for a player on the station", async () => {
   expect(view.update(now, origin, 0)).toBe(true);
   expect(drawn()).toEqual(outside);
   expect(lit()).toBe(lamps);
+});
+
+it("shows the field in the mouth of a hangar only when that hangar is drawn", async () => {
+  const hangar = plan.berths.find(({ id }) => id === "H2")!.room,
+    now = state({ inside: true, floorSeen: (room) => room === hangar }),
+    view = await dockingView(now);
+  view.update(now, origin, 0, false, "docked");
+  // The curtain and the line on its sill.
+  expect(view.levels().filter(({ level }) => level > 0)).toHaveLength(2);
 });
 
 it("runs green to a cargo bay, amber on hold, and stands still with reduced motion", () => {

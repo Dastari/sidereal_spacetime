@@ -1043,6 +1043,7 @@ const db = schema(
     watchPerson: droneTables.watchPerson,
     stationNotice: stationSightTables.stationNotice,
     stationCameraFault: stationSightTables.stationCameraFault,
+    stationCameraWatch: stationSightTables.stationCameraWatch,
     ruleState: ruleTables.ruleState,
     personNote: ruleTables.personNote,
     characterQuest: ruleTables.characterQuest,
@@ -4739,6 +4740,11 @@ export const visibleBrokenCameras = db.view(
   { name: "visible_broken_cameras", public: true },
   t.array(stationSightTables.brokenCameraProjection),
   auth.gameView(stationSight.visibleBrokenCameras),
+);
+export const visibleWatchingCameras = db.view(
+  { name: "visible_watching_cameras", public: true },
+  t.array(stationSightTables.watchingCameraProjection),
+  auth.gameView(stationSight.visibleWatchingCameras),
 );
 export const arenaBoard = db.view(
   { name: "arena_board", public: true },

@@ -166,6 +166,7 @@ test("a batch stops instead of following the second item into another locker", a
       ownReachableCargoItems: rows([first, second]),
       ownShipCargoContainers: rows([]),
       ownReachableCargoSlotPolicies: rows([]),
+      ownEvaBody: { iter: () => [].values() },
       ownReachableCargoContainers: rows([
         { ...box("cargo"), revision: 3n },
         { ...box("other"), revision: 6n },
@@ -221,6 +222,7 @@ test("taking everything skips what does not fit and says what stayed", async () 
         ownReachableCargoItems: list(() => inside("cargo")),
         ownShipCargoContainers: list(() => []),
         ownReachableCargoSlotPolicies: list(() => []),
+        ownEvaBody: { iter: () => [].values() },
         ownReachableCargoContainers: list(() => [
           { ...box("cargo"), revision: 3n },
         ]),
@@ -277,6 +279,7 @@ test("a confirmed stow stops waiting once the destination leaves the actor view"
       ownReachableCargoItems: rows([]),
       ownShipCargoContainers: rows([]),
       ownReachableCargoSlotPolicies: rows([]),
+      ownEvaBody: { iter: () => [].values() },
       ownReachableCargoContainers: rows(s.containers),
       ownCarriedInventoryRevisions: rows(s.carried),
     },
