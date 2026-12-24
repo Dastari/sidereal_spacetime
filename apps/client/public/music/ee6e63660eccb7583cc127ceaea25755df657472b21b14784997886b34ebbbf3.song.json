@@ -1,0 +1,90 @@
+{
+  "name": "22-station-charge-travel-arrival-v02",
+  "bpm": 101.33333333333333,
+  "stepsPerBeat": 96,
+  "beatsPerBar": 4,
+  "loopBars": 38,
+  "swing": 0,
+  "masterGainDb": 0,
+  "channels": [],
+  "patterns": {},
+  "sections": [
+    {
+      "name": "performance",
+      "entry": 0,
+      "exit": 38,
+      "repeat": true
+    }
+  ],
+  "recording": [
+    {
+      "name": "Performance",
+      "floor": 1,
+      "quantize": "beat",
+      "fadeBeats": 1,
+      "gain": 0.4757817,
+      "clips": [
+        {
+          "file": "073346de49fc423f73edfa7e26bbb6974c8a26594c22a1b6fa3aeb2afe523b39.opus",
+          "step": 0,
+          "frames": 454737,
+          "offset": 0.0
+        },
+        {
+          "file": "247526339b044f00f5f8319804af4ae44249730c1a991746c8978b750a05bec2.opus",
+          "step": 1536,
+          "frames": 454737,
+          "offset": 0.12
+        },
+        {
+          "file": "5e1e543ba9181947ea93395163286b67e249fc44bb3572575af4384dcc77430d.opus",
+          "step": 3072,
+          "frames": 454737,
+          "offset": 0.12
+        },
+        {
+          "file": "fd1e10f526fd0a417c61e7810e39ec0dafbb97aa19cdf48c24b7c4f562cce7ef.opus",
+          "step": 4608,
+          "frames": 454736,
+          "offset": 0.12
+        },
+        {
+          "file": "b1ebf9c24d046e3100d349241d8950c1f1cc27d4852cf0e462b67ec0bb3b60f9.opus",
+          "step": 6144,
+          "frames": 454737,
+          "offset": 0.12
+        },
+        {
+          "file": "f501ec2e92d4b8f0b2f6eafc2a21376bde53547219589fc0cd5a1b5cc9f34058.opus",
+          "step": 7680,
+          "frames": 454737,
+          "offset": 0.12
+        },
+        {
+          "file": "636102454d6f750f8132a9978faa753d8626288998c55a69dd83ef1292fd1058.opus",
+          "step": 9216,
+          "frames": 454737,
+          "offset": 0.12
+        },
+        {
+          "file": "adf224af77648ab23eaf4a86e47b3bf2601425e81660b8971c6b85b39ab47d35.opus",
+          "step": 10752,
+          "frames": 454737,
+          "offset": 0.12
+        },
+        {
+          "file": "3ffead616799eef1a14572338dd8b17c91a25047be65356d1902e4d7d8241e80.opus",
+          "step": 12288,
+          "frames": 454737,
+          "offset": 0.12
+        },
+        {
+          "file": "74733bd0874f4d2c0737af04ed8f663024007f2267ab15834bb1c715d656107a.opus",
+          "step": 13824,
+          "frames": 227368,
+          "offset": 0.12
+        }
+      ]
+    }
+  ]
+}

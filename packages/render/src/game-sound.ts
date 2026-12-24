@@ -1,3 +1,4 @@
+export { listMusic } from "./game-sound-bed";
 import { createBeds } from "./game-sound-bed";
 import { CLEAR, muffled } from "./muffle";
 import { cueBytes, type ShipCue as SoundCue } from "./ship-sound-catalogue";
@@ -33,6 +34,8 @@ export type SoundFrom = {
 };
 export type SoundState = ShipTelemetry & {
   scene: "menu" | "deck" | "helm" | "eva" | "training";
+  musicZone?: "station" | "cabin" | "field" | "dark";
+  jump?: "build-up" | "travel";
   /** Normalized achieved thrust and absolute speed in m/s. */
   thrust: number;
   speed: number;
@@ -185,7 +188,6 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
   const last = new Map<string, number>();
   const playing = new Map<AudioBufferSourceNode, SoundCue>();
   let scene: SoundState["scene"] = "menu";
-  beds.update({ scene, thrust: 0, speed: 0, cruise: false, powered: false });
 
   const held = new Map<AudioBufferSourceNode, () => void>();
   const volumes = new WeakMap<AudioBufferSourceNode, GainNode>();
@@ -263,6 +265,7 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
     const when =
       now + (Number.isFinite(delay) ? Math.min(0.09, Math.max(0, delay)) : 0);
     voice.start(when, take.offset, take.duration);
+    if (critical.has(cue)) beds.duck(when - now + take.duration);
   }
   /** Fades a long clip out whose cause is gone. */
   function stop(cue: SoundCue) {
@@ -275,6 +278,10 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
 
   return {
     mountAudio,
+    playMusic: beds.playMusic,
+    stopMusic: beds.stopMusic,
+    combatMusic: beds.combat,
+    enableMusic: beds.enable,
     clearRounds() {
       rounds.clear();
       weapons.clear();
@@ -285,7 +292,10 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
     warmWeapon: weapons.warm,
     cancelWeapon: weapons.cancel,
     /** Dip weapon fire under speech. Alarms and interface cues do this by themselves. */
-    duckWeapons: weapons.duck,
+    duckWeapons(level: number, seconds: number) {
+      weapons.duck(level, seconds);
+      beds.duck(seconds);
+    },
     weaponStats: weapons.stats,
     update(state: SoundState) {
       if (disposed) return;

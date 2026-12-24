@@ -1,0 +1,78 @@
+{
+  "name": "15-relay-synth-v01",
+  "bpm": 96.0,
+  "stepsPerBeat": 96,
+  "beatsPerBar": 4,
+  "loopBars": 32,
+  "swing": 0,
+  "masterGainDb": 0,
+  "channels": [],
+  "patterns": {},
+  "sections": [
+    {
+      "name": "performance",
+      "entry": 0,
+      "exit": 32,
+      "repeat": true
+    }
+  ],
+  "recording": [
+    {
+      "name": "Performance",
+      "floor": 1,
+      "quantize": "beat",
+      "fadeBeats": 1,
+      "gain": 0.3580574,
+      "clips": [
+        {
+          "file": "e4423043c6564250b75581f82cc68c3e28207293183c86a357c9ebcab6022488.opus",
+          "step": 0,
+          "frames": 480000,
+          "offset": 0.0
+        },
+        {
+          "file": "211961437f4dd97687d49648b28e1fc076c5ad2adf04898c9c1ed9773cb443de.opus",
+          "step": 1536,
+          "frames": 480000,
+          "offset": 0.12
+        },
+        {
+          "file": "bfb60541fc62ef9768fb801304fe89ea816162bd886602138da9b1bce66a0c20.opus",
+          "step": 3072,
+          "frames": 480000,
+          "offset": 0.12
+        },
+        {
+          "file": "b5d4e881c73c66bfd73ceb39776c37fd15903edef2521adf7e9a05bce117514a.opus",
+          "step": 4608,
+          "frames": 480000,
+          "offset": 0.12
+        },
+        {
+          "file": "abbd521cb55bd696b67866171f05b48c5a112891cc7b320449533e11fa88749c.opus",
+          "step": 6144,
+          "frames": 480000,
+          "offset": 0.12
+        },
+        {
+          "file": "cefb27d903c867c27e09555814db10419a609bd1219d3f6112473480e1c35702.opus",
+          "step": 7680,
+          "frames": 480000,
+          "offset": 0.12
+        },
+        {
+          "file": "932f31bc614891790be4fd43682499cc598f1e9236c63cee5303d95633681d0f.opus",
+          "step": 9216,
+          "frames": 480000,
+          "offset": 0.12
+        },
+        {
+          "file": "cef925991f2432a838e8b46ef1e8128b27a3a603465ad1dc9ae7261fcfef765c.opus",
+          "step": 10752,
+          "frames": 480000,
+          "offset": 0.12
+        }
+      ]
+    }
+  ]
+}

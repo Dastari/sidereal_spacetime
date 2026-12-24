@@ -5386,6 +5386,12 @@ export default function App({
         ? Math.floor(combat.energy / combat.shotCost)
         : undefined;
     worldSound(sceneState.current, {
+      station: !!stationHere,
+      field:
+        !!sharedAdmission &&
+        !stationHere &&
+        !deliverInterior &&
+        readFieldBodies().length > 0,
       helmetSealed: evaSuitRow?.helmetSealed,
       lowAir:
         reserve && reserve.max > 0
