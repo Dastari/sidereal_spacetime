@@ -108,6 +108,15 @@ type RegisteredSource = {
   eligible: boolean;
   settling: boolean;
   enabled: () => boolean;
+  entry: {
+    id: string;
+    position: { x: number; y: number; z: number };
+    range: number;
+    eligible: boolean;
+    requiresShadow: false;
+    shadowEligible: false;
+    apply: ManagedLocalLight["apply"];
+  };
 };
 const registries = new WeakMap<Scene, Map<string, RegisteredSource>>();
 const scratchWorldPosition = Vector3.Zero();
@@ -260,10 +269,27 @@ function clusterPointSockets(
   return clusters;
 }
 
+const sharedParentEnabled = new Map<unknown, boolean>();
+function isNodeParentEnabled(parent: AbstractMesh["parent"]): boolean {
+  if (!parent) return true;
+  let cached = sharedParentEnabled.get(parent);
+  if (cached === undefined) {
+    cached = parent.isEnabled();
+    sharedParentEnabled.set(parent, cached);
+  }
+  return cached;
+}
+
 function hasVisibleReceiver(meshes: readonly AbstractMesh[]): boolean {
   for (let i = 0; i < meshes.length; i++) {
     const m = meshes[i];
-    if (!m.isDisposed() && m.isEnabled() && m.isVisible) return true;
+    if (
+      m.isVisible &&
+      !m.isDisposed() &&
+      m.isEnabled(false) &&
+      isNodeParentEnabled(m.parent)
+    )
+      return true;
   }
   return false;
 }
@@ -295,14 +321,15 @@ export function getAuthoredAssetLightSources(
 ): ManagedLocalLight[] {
   const entries = registries.get(scene);
   if (!entries || !entries.size) return [];
+  if (sharedParentEnabled.size > 0) sharedParentEnabled.clear();
   const refresh = createOwnedTransformRefresh();
   const result: ManagedLocalLight[] = [];
-  for (const [id, source] of entries) {
+  for (const source of entries.values()) {
     const { light, parent } = source;
     const eligible =
       allowed &&
       source.enabled() &&
-      parent.isEnabled() &&
+      isNodeParentEnabled(parent) &&
       !light.isDisposed() &&
       !hiddenLights.has(light) &&
       hasVisibleReceiver(light.includedOnlyMeshes);
@@ -313,19 +340,13 @@ export function getAuthoredAssetLightSources(
       parent.getWorldMatrix(),
       scratchWorldPosition,
     );
-    result.push({
-      id,
-      position: {
-        x: scratchWorldPosition.x,
-        y: scratchWorldPosition.y,
-        z: scratchWorldPosition.z,
-      },
-      range: light.range,
-      eligible,
-      requiresShadow: false,
-      shadowEligible: false,
-      apply: source.apply,
-    });
+    const entry = source.entry;
+    entry.position.x = scratchWorldPosition.x;
+    entry.position.y = scratchWorldPosition.y;
+    entry.position.z = scratchWorldPosition.z;
+    entry.range = light.range;
+    entry.eligible = eligible;
+    result.push(entry);
   }
   return result;
 }
@@ -372,6 +393,32 @@ export function createAuthoredAssetLighting(
     light.includedOnlyMeshes = receivers;
     light.setEnabled(false);
     budgetedLights.add(light);
+    const apply: ManagedLocalLight["apply"] = ({ enabled: selected }) => {
+      if (light.isDisposed()) return;
+      selected = selected && source.eligible;
+      source.desired = selected;
+      if (!selected) {
+        if (source.settling) {
+          source.settling = false;
+          settlingCount--;
+        }
+        if (light.isEnabled(false)) light.setEnabled(false);
+        light.intensity = 0;
+      } else if (!light.isEnabled(false)) {
+        light.intensity = 0;
+        light.setEnabled(true);
+        if (!source.settling) {
+          source.settling = true;
+          settlingCount++;
+        }
+      } else if (
+        !source.settling &&
+        Math.abs(source.intensity - light.intensity) > SETTLE_EPSILON
+      ) {
+        source.settling = true;
+        settlingCount++;
+      }
+    };
     const source: RegisteredSource = {
       light,
       parent: lightParent,
@@ -380,31 +427,15 @@ export function createAuthoredAssetLighting(
       eligible: false,
       settling: false,
       enabled: () => enabled,
-      apply: ({ enabled: selected }) => {
-        if (light.isDisposed()) return;
-        selected = selected && source.eligible;
-        source.desired = selected;
-        if (!selected) {
-          if (source.settling) {
-            source.settling = false;
-            settlingCount--;
-          }
-          if (light.isEnabled(false)) light.setEnabled(false);
-          light.intensity = 0;
-        } else if (!light.isEnabled(false)) {
-          light.intensity = 0;
-          light.setEnabled(true);
-          if (!source.settling) {
-            source.settling = true;
-            settlingCount++;
-          }
-        } else if (
-          !source.settling &&
-          Math.abs(source.intensity - light.intensity) > SETTLE_EPSILON
-        ) {
-          source.settling = true;
-          settlingCount++;
-        }
+      apply,
+      entry: {
+        id,
+        position: { x: 0, y: 0, z: 0 },
+        range,
+        eligible: false,
+        requiresShadow: false,
+        shadowEligible: false,
+        apply,
       },
     };
     entries.set(id, source);

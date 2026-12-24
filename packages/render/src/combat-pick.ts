@@ -355,13 +355,43 @@ export function createDistanceTest() {
     ray.direction.copyFrom(direction);
     ray.length = maxDistance;
     // Babylon's own sphere test takes the centre in the space of the mesh.
-    const { centerWorld, radiusWorld } = mesh.getBoundingInfo().boundingSphere;
-    centerWorld.subtractToRef(origin, offset);
-    const ahead = Vector3.Dot(offset, direction),
+    const bounds = mesh.getBoundingInfo();
+    const { centerWorld, radiusWorld } = bounds.boundingSphere;
+    const ox = centerWorld.x - origin.x,
+      oy = centerWorld.y - origin.y,
+      oz = centerWorld.z - origin.z;
+    const ahead = ox * direction.x + oy * direction.y + oz * direction.z;
+    if (ahead - radiusWorld > maxDistance) return undefined;
+    const distSq = ox * ox + oy * oy + oz * oz,
       reach = radiusWorld * radiusWorld;
-    if (offset.lengthSquared() > reach)
-      if (ahead < 0 || offset.lengthSquared() - ahead * ahead > reach)
-        return undefined;
+    if (distSq > reach && (ahead < 0 || distSq - ahead * ahead > reach))
+      return undefined;
+    // World AABB slab test rejects narrow walls/beams before matrix inversion (#766).
+    const minW = bounds.boundingBox.minimumWorld,
+      maxW = bounds.boundingBox.maximumWorld;
+    let tmin = 0,
+      tmax = maxDistance;
+    for (let axis = 0; axis < 3; axis++) {
+      const o = axis === 0 ? origin.x : axis === 1 ? origin.y : origin.z;
+      const d =
+        axis === 0 ? direction.x : axis === 1 ? direction.y : direction.z;
+      const lo = axis === 0 ? minW.x : axis === 1 ? minW.y : minW.z;
+      const hi = axis === 0 ? maxW.x : axis === 1 ? maxW.y : maxW.z;
+      if (d === 0) {
+        if (o < lo || o > hi) return undefined;
+      } else {
+        let t1 = (lo - o) / d,
+          t2 = (hi - o) / d;
+        if (t1 > t2) {
+          const tmp = t1;
+          t1 = t2;
+          t2 = tmp;
+        }
+        if (t1 > tmin) tmin = t1;
+        if (t2 < tmax) tmax = t2;
+        if (tmin > tmax) return undefined;
+      }
+    }
     const world = mesh.computeWorldMatrix(false);
     let best = maxDistance;
     if (mesh.hasThinInstances)
