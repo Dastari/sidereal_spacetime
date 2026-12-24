@@ -111,33 +111,36 @@ test("a name is stronger than everybody there", () => {
   expect(dialogueFits(all, "moon.guard")).toBe(0);
 });
 describe("what an author may publish", () => {
-  test("a sound one", () => expect(dialogueIssues(cook, knows)).toEqual([]));
-  test("goods first, where there are goods", () =>
-    expect(issue("entries.1.quiet", true)).toBe(""));
-  test.each([
-    ["people", ["hub.nobody"]],
-    ["people", []],
-    ["entries", []],
-    ["entries.1.go", "nowhere"],
-    ["entries.0.quiet", true],
-    ["entries.1.quiet", "yes"],
-    ["nodes.hello.text", ""],
-    ["nodes.hello.text", "See {place:hub.moon}"],
-    ["nodes.hello.mood", "furious"],
-    ["nodes.hello.choices", []],
-    ["nodes.hello.choices.0.kind", "sing"],
-    ["nodes.hello.choices.0.go", "hello"],
-    ["nodes.hello.choices.1.go", "nowhere"],
-    ["nodes.hello.choices.1.id", "shop"],
-    ["nodes.hello.choices.1.text", "x".repeat(RULE_LIMITS.choiceLength + 1)],
-    ["nodes.hello.choices.3.hint", "bomb"],
-    ["nodes.hello.choices.3.do", [{ do: "watch-warn" }]],
-    ["nodes.hello.choices.3.do", [{ do: "delete-world" }]],
-    ["nodes.hello.do", [{ do: "open-shop" }]],
-    ["nodes.hello.colour", "red"],
-    ["nodes.end", { text: "x", choices: [bye] }],
-  ])("not %s = %j", (path, value) => expect(issue(path, value)).not.toBe(""));
-  test("one answer is always possible", () => {
+  test("a sound one", () => {
+    expect(dialogueIssues(cook, knows)).toEqual([]);
+    expect(issue("entries.1.quiet", true)).toBe("");
+  });
+  test("nothing with a mistake in it", () => {
+    for (const [path, value] of [
+      ["people", ["hub.nobody"]],
+      ["people", []],
+      ["entries", []],
+      ["entries.1.go", "nowhere"],
+      ["entries.0.quiet", true],
+      ["entries.1.quiet", "yes"],
+      ["nodes.hello.text", ""],
+      ["nodes.hello.text", "See {place:hub.moon}"],
+      ["nodes.hello.mood", "furious"],
+      ["nodes.hello.choices", []],
+      ["nodes.hello.choices.0.kind", "sing"],
+      ["nodes.hello.choices.0.go", "hello"],
+      ["nodes.hello.choices.1.go", "nowhere"],
+      ["nodes.hello.choices.1.id", "shop"],
+      ["nodes.hello.choices.1.text", "x".repeat(RULE_LIMITS.choiceLength + 1)],
+      ["nodes.hello.choices.3.hint", "bomb"],
+      ["nodes.hello.choices.3.do", [{ do: "watch-warn" }]],
+      ["nodes.hello.choices.3.do", [{ do: "delete-world" }]],
+      ["nodes.hello.do", [{ do: "open-shop" }]],
+      ["nodes.hello.colour", "red"],
+      ["nodes.end", { text: "x", choices: [bye] }],
+    ] as const)
+      expect(issue(path, value), `${path} = ${value}`).not.toBe("");
+    // One answer is always possible.
     expect(
       issue("nodes.armed.choices", [{ ...bye, when: { is: "wanted" } }]),
     ).toMatch(/nobody is stuck/);

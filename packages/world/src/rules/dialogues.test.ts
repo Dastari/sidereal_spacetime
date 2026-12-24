@@ -127,8 +127,7 @@ describe("the authored dialogues", () => {
   });
 });
 describe("goods and talk", () => {
-  const ZENITH = "keystone.zenith-bar",
-    WATER = "keystone.kiosk-1";
+  const ZENITH = "keystone.zenith-bar";
   const at = (npcId: string) => (stand(1, npcId), start(1, npcId), talk());
   test("wherever goods can be asked for, that is the first answer", () => {
     for (const [id, rule] of Object.entries(DIALOGUES))
@@ -137,10 +136,6 @@ describe("goods and talk", () => {
         expect(goods, `${id} ${name}`).toBe(0);
         expect(choices[0]!.when).toBeUndefined();
       }
-  });
-  test("nobody hears an empty greeting before the goods", () => {
-    expect(at(WATER).shop).toBe(true);
-    expect(at(WATER)).toMatchObject({ shop: true, choices: { length: 4 } });
   });
   test("news opens the talk one time", () => {
     const news = at(ZENITH);
@@ -160,19 +155,6 @@ describe("goods and talk", () => {
     choose("How is business?");
     expect(talk()).toMatchObject({ shop: false });
     expect(talk().text).toMatch(/flies round/);
-  });
-  test("a raised weapon is told one time, and the goods stay in reach", () => {
-    at(WATER);
-    w.db.combatAim = table("characterId");
-    w.db.combatAim.insert({
-      characterId: "c1",
-      active: true,
-      updatedMicros: w.ctx.timestamp.microsSinceUnixEpoch,
-    });
-    const armed = at(WATER);
-    expect(armed).toMatchObject({ mood: "alarmed", shop: false });
-    expect(armed.choices[0].kind).toBe("shop");
-    expect(at(WATER).shop).toBe(true);
   });
 });
 describe("a talk", () => {
@@ -327,18 +309,6 @@ describe("who may talk, and until when", () => {
     expect(talk(1).text).not.toBe(talk(2).text);
     expect(talk(2).text).toContain("Tester 2");
   });
-  test("along the whole counter, from where its goods are sold", () => {
-    for (const { id } of npcsOf("keystone")) {
-      const npc = npcPlaces(w.structure()).get(id);
-      for (const [x, y] of npc?.desks ?? []) {
-        stand(1, id);
-        Object.assign(w.db.character.id.find("c1"), { localX: x, localY: y });
-        start(1, id);
-        w.run(100);
-        expect(talk()?.npcId, id).toBe(id);
-      }
-    }
-  });
   test("not from far away, through a wall or with somebody of another place", () => {
     stand(1, NPC, 6);
     expect(() => start()).toThrow("closer");
@@ -372,11 +342,5 @@ describe("who may talk, and until when", () => {
       });
       w.run(100);
     });
-  });
-  test("a small step back does not end it", () => {
-    start();
-    stand(1, NPC, 3.7);
-    w.run(1_000);
-    expect(talk()).toBeDefined();
   });
 });

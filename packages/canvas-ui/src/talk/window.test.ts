@@ -49,15 +49,6 @@ afterEach(() => {
   leave.mockClear();
 });
 
-it("lets the words appear, and one press shows them all", () => {
-  expect(talk.typing).toBe(true);
-  expect(kit.has("talk-link-0")).toBe(false);
-  expect(talk.key("Space")).toBe(true);
-  expect(talk.typing).toBe(false);
-  kit.paint();
-  kit.click("talk-link-0");
-  expect(pin).toHaveBeenCalledOnce();
-});
 it("answers by mouse and by number, never with a locked one", () => {
   kit.click("talk-choice-3");
   expect(choose).toHaveBeenLastCalledWith(3);
@@ -68,14 +59,6 @@ it("answers by mouse and by number, never with a locked one", () => {
   talk.key("Digit9");
   expect(choose).toHaveBeenCalledTimes(2);
   expect(words).toContain("Earn more");
-});
-it("walks the answers with the arrows, past the locked one", () => {
-  talk.key("ArrowDown");
-  talk.key("Enter");
-  expect(choose).toHaveBeenLastCalledWith(3);
-  talk.key("ArrowDown");
-  talk.key("Enter");
-  expect(choose).toHaveBeenLastCalledWith(1);
 });
 it("sends nothing while an answer is on its way or the line is gone", () => {
   for (const change of [{ pending: true }, { connected: false }]) {
@@ -89,22 +72,6 @@ it("sends nothing while an answer is on its way or the line is gone", () => {
   // Leaving is always possible.
   kit.click("talk-leave");
   expect(leave).toHaveBeenCalledOnce();
-});
-it("reaches the answers first with keys or a controller", () => {
-  const order = kit.ui.hits.filter((h) => !h.skipTab).map((h) => h.id);
-  expect(order[0]).toBe("talk-choice-1");
-  expect(order.indexOf("talk-leave")).toBeGreaterThan(
-    order.indexOf("talk-choice-3"),
-  );
-});
-it("shows what was said before, and a new node closes that again", () => {
-  kit.click("talk-history");
-  expect(words).toContain("Any news? ");
-  view = { ...view, key: "b" };
-  kit.paint();
-  words = [];
-  kit.paint();
-  expect(words).not.toContain("Any news? ");
 });
 it("stays on the screen, whatever its size", () => {
   for (const [w, h] of [

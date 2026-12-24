@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 /** A player on deck 2 of Keystone, seen by the camera of the game. */
-function stand(x: number, y: number) {
+function stand(x: number, y: number, deck = 2) {
   const engine = new NullEngine({
     renderWidth: 1600,
     renderHeight: 900,
@@ -50,15 +50,17 @@ function stand(x: number, y: number) {
     scene,
   );
   camera.fov = 0.5;
+  camera.target.y += view.station.decks.get(deck)!.elevationM;
   camera.getViewMatrix(true);
-  scene.updateTransformMatrix(true);
   view.update({
-    deck: 2,
+    deck,
     player: [x, y],
     toCamera: [0, -1],
     people: [],
     dt: Infinity,
   });
+  // The cursor asks what was drawn.
+  scene.render();
   const heard = new Map<string, (event: object) => void>();
   const canvas = {
     dataset: {} as Record<string, string>,
@@ -74,7 +76,9 @@ function stand(x: number, y: number) {
   };
   const people: { id: string; x: number; y: number; z: number }[] = [];
   let blocked = false;
-  const onChange = vi.fn();
+  const onChange = vi.fn(),
+    onLost = vi.fn();
+  let offers = (_: string) => true;
   const body = new TransformNode("body", scene),
     box = CreateBox("coat", { size: 0.5 }, scene);
   box.parent = body;
@@ -90,7 +94,7 @@ function stand(x: number, y: number) {
       _deck: unknown,
       origin: Vector3,
       along: Vector3,
-    ) => view.thingAt(root, 2, origin, along),
+    ) => view.thingAt(root, deck, origin, along),
   } as unknown as StationVessel;
   const crew = { root: body };
   const inspector = createStationInspector(
@@ -107,6 +111,8 @@ function stand(x: number, y: number) {
       }),
       machines: () => [],
       blocked: () => blocked,
+      offers: (id) => offers(id),
+      onLost,
       onChange,
     },
   );
@@ -116,7 +122,7 @@ function stand(x: number, y: number) {
     scene.dispose();
     engine.dispose();
   });
-  const floorM = view.station.decks.get(2)!.elevationM;
+  const floorM = view.station.decks.get(deck)!.elevationM;
   const screen = (px: number, py: number, pz: number) => {
     const p = Vector3.Project(
       new Vector3(px, floorM + pz, -py),
@@ -135,6 +141,8 @@ function stand(x: number, y: number) {
     staff,
     served,
     onChange,
+    onLost,
+    offer: (rule: typeof offers) => (offers = rule),
     inspector,
     screen,
     floorM,
@@ -269,5 +277,74 @@ describe("looking at things on a station", () => {
     s.people.length = 0;
     s.wait(16);
     expect(s.outlined()).toBe(0);
+  });
+  it("outlines under the cursor only what has an action, and selects all", () => {
+    const s = atDoor(),
+      at = s.screen(s.x, s.y, 1.2);
+    s.offer(() => false);
+    s.point(at);
+    expect(s.inspector.state().hover).toBeUndefined();
+    expect(s.canvas.dataset.prefabObject ?? "").toBe("");
+    expect(s.outlined()).toBe(0);
+    // A click asks for the rest: what it is, who owns it.
+    expect(s.inspector.pick(at)).toBe(s.id);
+    s.inspector.select(s.id);
+    s.wait(16);
+    expect(s.outlined()).toBe(1);
+    s.inspector.select(undefined);
+    s.offer((id) => id === s.id);
+    s.wait(200);
+    expect(s.inspector.state().hover).toBe(s.id);
+    // Too far away now: the tooltip is gone, and so is the line.
+    s.offer(() => false);
+    s.wait(200);
+    expect(s.outlined()).toBe(0);
+  });
+  it("does not blink between two things in a row", () => {
+    const s = atDoor();
+    s.point(s.screen(s.x, s.y, 1.2));
+    expect(s.inspector.state().hover).toBe(s.id);
+    s.onChange.mockClear();
+    // The gap between them, for three frames.
+    for (let i = 0; i < 3; i++) s.point(s.screen(s.x, s.y - 2, 0));
+    expect(s.inspector.state().hover).toBe(s.id);
+    s.point(s.screen(s.x, s.y, 1.2));
+    expect(s.onChange).not.toHaveBeenCalled();
+    s.point(s.screen(s.x, s.y - 2, 0));
+    s.wait(300);
+    expect(s.inspector.state().hover).toBeUndefined();
+  });
+  it("lets go of a selected thing that is out of sight", () => {
+    const s = atDoor();
+    s.people.push({ id: "mira", x: s.x, y: s.y - 1, z: s.floorM });
+    s.inspector.select(stationThingId("person", "mira"));
+    s.wait(16);
+    expect(s.outlined()).toBe(1);
+    // Rows come and go for a moment: that alone ends nothing.
+    s.people.length = 0;
+    s.wait(300);
+    expect(s.outlined()).toBe(0);
+    expect(s.onLost).not.toHaveBeenCalled();
+    s.wait(600);
+    expect(s.onLost).toHaveBeenCalledOnce();
+    s.wait(600);
+    expect(s.onLost).toHaveBeenCalledOnce();
+  });
+  it("finds a thing on the deck below where it is drawn, not a storey higher", () => {
+    // The report of #916: the door to the Proving Ground on deck 2, outlined from
+    // the floor of deck 3 above it, seen through the hole of the Atrium.
+    const s = stand(134, 50, 3),
+      id = stationThingId("door", "atrium--lobby");
+    s.look();
+    const below = s.view.station.decks.get(2)!.elevationM - s.floorM;
+    expect(s.view.rooms.visible.has("atrium")).toBe(true);
+    for (let x = 129; x < 140; x++)
+      for (const z of [0, 0.5, 1])
+        expect(s.inspector.pick(s.screen(x, 60, z))).not.toBe(id);
+    // What stands under the hole is found from up here.
+    const tree = s.view.station.plan.fixtures.find((f) => f.id === "tree-127")!;
+    expect(
+      s.inspector.pick(s.screen(tree.at[0], tree.at[1], below + 0.3)),
+    ).toBe(stationThingId("fixture", tree.id));
   });
 });
