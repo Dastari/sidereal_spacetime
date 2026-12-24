@@ -47,7 +47,7 @@ test("nothing equipped draws the base body only: no jumpsuit, gear, armour or pa
 });
 
 test("the back pack is drawn only when a back item is equipped", () => {
-  const packed = drawnLayers(wear("field-pack"));
+  const packed = drawnLayers(wear("crew-engineer-back"));
   expect(packed.armour).toEqual(["back"]);
   expect(packed.body).toContain("base");
   expect(packed.body).not.toContain("gear");

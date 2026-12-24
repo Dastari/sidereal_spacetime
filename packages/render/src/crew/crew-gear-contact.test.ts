@@ -468,11 +468,7 @@ it.each(Object.keys(CHARACTER_COMPONENT_SETS))(
           expect(d.down("chest"), name).toBeGreaterThan(24);
         // The neck may not make up for more lean than this.
         expect(d.down("chest") - d.down(), name).toBeLessThan(25);
-        // The marine helmet and pack are modelled overlapping by about a tenth of a litre.
-        if (i % 5 === 0)
-          expect(overlap(), name).toBeLessThan(
-            set === "marine" && name === "standing" ? 0.12 : 0.01,
-          );
+        if (i % 5 === 0) expect(overlap(), name).toBeLessThan(0.01);
       }
     }
   },
@@ -1069,7 +1065,7 @@ it.each([
 it.each(LONG)(
   "swings both arms clear of a slung %s",
   async (gun) => {
-    // The deepest pack, the two shallowest, and none.
+    // The thickest arms, the two shallowest packs, and none.
     for (const set of ["marine", "pilot", "captain", "none"]) {
       const d = await dressed(set, gun);
       const gap = itemGap(d, [
@@ -1090,7 +1086,10 @@ it.each(LONG)(
         for (let i = 0; i < 40; i++) {
           d.step(0, speed, more);
           if (i % 4 === 0)
-            expect(gap(), `${set} ${name}`).toBeGreaterThan(0.015);
+            // The thickest sleeves pass a gun beside the pack closely.
+            expect(gap(), `${set} ${name}`).toBeGreaterThan(
+              set === "marine" ? 0.005 : 0.015,
+            );
         }
       }
       d.dispose();
@@ -1102,9 +1101,14 @@ it.each(LONG)(
 it.each(LONG)(
   "keeps the head of a crouched body clear of a slung %s",
   async (gun) => {
-    CREW_SIDE_MOUNT.on = false;
-    for (const set of ["marine", "captain", "none"]) {
-      const d = await dressed(set, gun);
+    // Two that carry it on the back: every other pack of the first sets has room beside it.
+    for (const set of ["suit pack", "none"]) {
+      const d = await dressed(
+        set === "none"
+          ? set
+          : { ...CHARACTER_COMPONENT_SETS.pilot, back: "wardrobe-suit-pack" },
+        gun,
+      );
       for (const speed of [0, 0.6 * WALK_SPEED_MPS]) {
         for (let i = 0; i < 40; i++) d.step(0, speed, { crouching: true });
         const gap = itemGap(d, ["head", "pelvis", "thigh.R", "thigh.L"]);

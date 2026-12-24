@@ -564,7 +564,7 @@ describe("immutable provisional crew study", () => {
       Object.keys(CREW_STUDY.parts).filter(
         (id) => !Object.hasOwn(ARSENAL_PARTS, id),
       ),
-    ).toHaveLength(125);
+    ).toHaveLength(126);
     expect(CREW_STUDY.parts["groom.fluffy_curls"]).toBeDefined();
     expect(CREW_STUDY.parts["groom.twin_puffs"]).toBeDefined();
     expect(CREW_STUDY.parts["groom.twin_tails"]).toBeDefined();

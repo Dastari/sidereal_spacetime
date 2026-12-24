@@ -315,7 +315,7 @@ def classify(path, crew):
             "armor-v1": "Armor modules",
             "heads": "Heads and accessories",
             "refit-r002": "Refit clothing",
-            "eva-pack-r001": "Armor",
+            "packs-r001": "Armor",
             "visors-r001": "Headwear",
             "medical-r001": "Medic clothing",
             "medical-r002": "Medic clothing",

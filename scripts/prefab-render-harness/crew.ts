@@ -121,6 +121,8 @@ function appearanceFor(
       bodyType: (q.get("body") === "female" ? "female" : "male") as
         "male" | "female",
       hairStyle: (q.get("hair") ?? undefined) as never,
+      // The colours a player chose: look={"suit":"#f1f1f6","insignia":"#c81e3c"}
+      ...JSON.parse(q.get("look") ?? "{}"),
       equippedComponents: characterEquipmentFromInventory(items),
       weapon: held?.pose ?? "none",
       backpack: items.some((i) => i.equipmentSlot === "back"),
