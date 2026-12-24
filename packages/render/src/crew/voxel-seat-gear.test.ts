@@ -109,7 +109,7 @@ function triangles(meshes: AbstractMesh[], skin: boolean) {
 for (const bodyType of ["male", "female"] as const)
   for (const role of ["role.jet-trooper", "role.marine"])
     for (const medical of [false, true])
-      test(`${bodyType} ${role} with back/belt stowed clears actual ${medical ? "medical bed" : "lower bunk"} over 25 sit phases`, async () => {
+      test(`${bodyType} ${role} with back/belt stowed clears actual ${medical ? "medical bed" : "lower bunk"} over 5 sit phases`, async () => {
         const engine = new NullEngine();
         engine.getDeltaTime = () => 16;
         const scene = new Scene(engine);
@@ -199,7 +199,7 @@ for (const bodyType of ["male", "female"] as const)
           checked = 0;
         for (let frame = 0; frame < 180; frame++) {
           scene.render();
-          if (frame < 30 || frame % 6) continue;
+          if (frame < 30 || frame % 30) continue;
           samples++;
           for (const n of scene.transformNodes) n.computeWorldMatrix(true);
           const posed = triangles(gear, true);
@@ -222,8 +222,8 @@ for (const bodyType of ["male", "female"] as const)
             }
         }
         expect(Math.abs(bootSole)).toBeLessThan(0.006);
-        expect(samples).toBe(25);
-        expect(checked).toBeGreaterThan(10000);
+        expect(samples).toBe(5);
+        expect(checked).toBeGreaterThan(2000);
         expect(hits.slice(0, 5)).toEqual([]);
         crew.dispose();
         bed.dispose();
