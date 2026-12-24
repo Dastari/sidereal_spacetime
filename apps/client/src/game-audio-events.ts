@@ -20,12 +20,8 @@ import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { gameAudio } from "./game-audio";
 import { createFactorySounds } from "./factory-sounds";
-import {
-  createSoundPaths,
-  shipSoundPlan,
-  type ShipCabin,
-  type SoundPaths,
-} from "./sound-path";
+import { createSoundPaths, type SoundPaths } from "@sidereal/sim/sound-path";
+import { shipSoundPlan, type ShipCabin } from "./ship-sound-plan";
 import { createStationSounds, falloff } from "./station-sounds";
 type Audio = Pick<
   typeof gameAudio,

@@ -163,6 +163,8 @@ export function stepPatrol(
     noticed?: readonly DroneTarget[];
     /** Where somebody wanted was last seen. */
     seek?: { x: number; y: number };
+    /** Where a shot was heard in its rooms. */
+    heard?: { x: number; y: number };
   },
   now: number,
   dtMs: number,
@@ -182,7 +184,7 @@ export function stepPatrol(
       dtMs,
     );
   const facing = new Map<string, number>();
-  const { noticed = [], seek } = people;
+  const { noticed = [], seek, heard } = people;
   // One drone looks at each of them, the other goes on with its round.
   const looks = new Map<string, DroneTarget>();
   for (const person of noticed) {
@@ -190,6 +192,13 @@ export function stepPatrol(
       one = nearest(person, free);
     if (one) looks.set(one.id, person);
   }
+  // One goes there. The other goes on with its round.
+  const goes =
+    heard &&
+    nearest(
+      heard,
+      before.filter((o) => o.intent !== "dead" && !looks.has(o.id)),
+    )?.id;
   const drones = before.map((old): DroneState => {
     if (old.intent === "dead" || old.intent === "wake") return old;
     const d: DroneState = {
@@ -225,10 +234,11 @@ export function stepPatrol(
       d.goalY = d.y;
       return d;
     }
-    if (seek) {
-      const near = Math.hypot(seek.x - d.x, seek.y - d.y) < 2.5;
-      d.goalX = near ? d.x : seek.x;
-      d.goalY = near ? d.y : seek.y;
+    const there = seek ?? (d.id === goes ? heard : undefined);
+    if (there) {
+      const near = Math.hypot(there.x - d.x, there.y - d.y) < 2.5;
+      d.goalX = near ? d.x : there.x;
+      d.goalY = near ? d.y : there.y;
       // There, it looks round on the spot.
       if (near) facing.set(d.id, d.yaw + 1);
       return d;

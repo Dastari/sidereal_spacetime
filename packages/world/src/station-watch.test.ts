@@ -13,6 +13,8 @@ import { damageCharacter } from "./combat-damage";
 import { droneInRay, dronesNear, hitDrone, visibleDrones } from "./drones";
 import { onStationLeave } from "./station-hooks";
 import { attackedPerson, shotAtCamera } from "./station-watch";
+import { shotCarriesM } from "@sidereal/content/weapon-noise";
+import { bangOf, heardAt } from "./station-hearing";
 import {
   cameraInShot,
   deckBeam,
@@ -247,7 +249,7 @@ describe("cameras (#728)", () => {
       away + 0.4,
       slope,
     );
-    return hit && shotAtCamera(w.ctx, "c1", hit.cameraId, damage, false);
+    return hit && shotAtCamera(w.ctx, "c1", hit.cameraId, damage);
   };
   const aim = () =>
     w.db.combatAim.insert({
@@ -375,6 +377,65 @@ test("a smelter hides who crouches behind it from a patrol and a camera, a plain
   }
   w.db.factoryLine.id.delete("line");
   expect(sees("patrol", ...smelter)).toBe(true);
+});
+describe("shots that are heard (#951)", () => {
+  const PISTOL = shotCarriesM("compact-pistol", false);
+  const put = (x: number, y: number, deck = 2) => {
+    w.db.character.id.update({
+      ...w.db.character.id.find("c1"),
+      localX: x,
+      localY: y,
+    });
+    w.db.stationVisit.characterId.update({
+      ...w.db.stationVisit.characterId.find("c1"),
+      deck,
+    });
+  };
+  const watching = () => visibleWatchingCameras(w.as(1)) as any[];
+  test("a patrol flies there and cameras look, and nobody knows who it was", () => {
+    // Beside the lens of the camera at the west end, out of its view.
+    put(109, 119.5);
+    w.run(1_000);
+    const from = seen().map(({ id, x, y }) => ({ id, x, y }));
+    bangOf(w.ctx, "c1", PISTOL);
+    w.run(1_500);
+    expect(watching().length).toBeGreaterThan(0);
+    for (const c of watching()) expect(c).toMatchObject({ characterId: "" });
+    expect(ownStationNotices(w.as(1))).toEqual([]);
+    expect(stage()).toBe("");
+    const away = (d: { x: number; y: number }) =>
+      Math.hypot(d.x - 109, d.y - 119.5);
+    w.run(3_000);
+    expect(Math.min(...seen().map(away))).toBeLessThan(
+      Math.min(...from.map(away)) - 2,
+    );
+    // Then it is over by itself.
+    w.run(14_000);
+    expect(watching()).toEqual([]);
+    expect(heardAt(w.ctx, STATION, { deck: 2, x: 111, y: 119 })).toBe(
+      undefined,
+    );
+  });
+  test("a silencer, a floor and the range hold it back", () => {
+    const near = { deck: 2, x: HALL[0] + 3, y: HALL[1] },
+      far = { deck: 2, x: HALL[0] + 15, y: HALL[1] };
+    bangOf(w.ctx, "c1", shotCarriesM("compact-pistol", true));
+    expect(heardAt(w.ctx, STATION, near)).toBeDefined();
+    expect(heardAt(w.ctx, STATION, far)).toBeUndefined();
+    w.run(1_050);
+    bangOf(w.ctx, "c1", PISTOL);
+    expect(heardAt(w.ctx, STATION, far)).toBeDefined();
+    expect(heardAt(w.ctx, STATION, { ...near, deck: 1 })).toBeUndefined();
+    w.run(9_000);
+    const range = w.structure().rooms.get("range")!,
+      [x, y] = [
+        (range.rect[0] + range.rect[2]) / 2,
+        (range.rect[1] + range.rect[3]) / 2,
+      ];
+    put(x, y, range.deck);
+    bangOf(w.ctx, "c1", PISTOL);
+    expect(heardAt(w.ctx, STATION, { deck: range.deck, x, y })).toBe(undefined);
+  });
 });
 test("whoever leaves the station is forgotten, and an empty hall costs nothing", () => {
   shoot();
