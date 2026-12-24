@@ -239,6 +239,15 @@ import {
   salvageTips,
 } from "./salvage";
 import { TRACTOR_BEAM_LIMITS } from "@sidereal/sim/tractor-beam";
+import {
+  crateTractorOffers,
+  engagePersonalTractor,
+  pullPersonalTractorCloser,
+  releasePersonalTractor,
+  rotatePersonalTractor,
+  snapPersonalTractorToGrid,
+  tractorBeamsForScene,
+} from "./tractor-beam-service";
 import { stationTips } from "./station-tips";
 import type { BodyPose } from "@sidereal/sim/object-actions";
 import { shipSeatPose } from "@sidereal/sim/prefab-seats";
@@ -2847,6 +2856,13 @@ export default function App({
             !isRackContainer(row.id),
         ),
         cargo: [...c.db.ownShipCargoContainers.iter()],
+        tractorOffers: (crateId, distanceM) =>
+          crateTractorOffers({
+            db: c.db,
+            crateId,
+            shipId: actor.shipId,
+            distanceM,
+          }),
         ground,
         machines: deckHere
           ? machineTips({ deckId: deckHere, ...at }, factoryLines ?? [])
@@ -3635,6 +3651,22 @@ export default function App({
             salvageId: command.pile,
           }),
         );
+      case "tractor":
+        return void perform(async () => {
+          if (command.action === "engage")
+            await engagePersonalTractor(
+              current,
+              command.targetKind,
+              command.targetId,
+            );
+          else if (command.action === "pull")
+            await pullPersonalTractorCloser(current);
+          else if (command.action === "rotate")
+            await rotatePersonalTractor(current);
+          else if (command.action === "snap")
+            await snapPersonalTractorToGrid(current);
+          else await releasePersonalTractor(current);
+        });
       case "fixture":
         return openFixture(command.action);
       case "door":
@@ -4966,16 +4998,19 @@ export default function App({
             )
           : undefined,
       evaTethers:
-        ready && c && actor?.connected && evaShipPose
+        ready && c && actor?.connected
           ? [
-              ...evaTethersForScene(
-                evaShipPose,
-                sharedAdmission?.systemId ?? evaBody?.systemId,
-                c.db.visibleEvaTetherLinks.iter(),
-                c.db.ownEvaTetherLinks.iter(),
-                c.db.visibleShipMotion.iter(),
-              ),
+              ...(evaShipPose
+                ? evaTethersForScene(
+                    evaShipPose,
+                    sharedAdmission?.systemId ?? evaBody?.systemId,
+                    c.db.visibleEvaTetherLinks.iter(),
+                    c.db.ownEvaTetherLinks.iter(),
+                    c.db.visibleShipMotion.iter(),
+                  )
+                : []),
               ...(evaBody ? beamForScene(c.db) : []),
+              ...tractorBeamsForScene(evaShipPose, c.db, Boolean(evaBody)),
               ...shipSalvageBeams(salvagePiles),
             ]
           : [],

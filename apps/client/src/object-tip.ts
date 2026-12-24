@@ -14,6 +14,7 @@ import {
   type TargetChoice,
   withStandUp,
 } from "@sidereal/sim/object-actions";
+import type { TractorTargetKind } from "@sidereal/sim/tractor-beam";
 import type { FixtureAction } from "./station-arena";
 
 /** What the client sends or opens for a row. */
@@ -37,7 +38,14 @@ export type TipCommand =
   /** Pull a pile in space, or let go of it. */
   | { kind: "beam"; pile: string }
   /** The projector of the flown ship brings it into the hold. */
-  | { kind: "collect"; pile: string };
+  | { kind: "collect"; pile: string }
+  /** Personal tractor beam actions (no window: tooltip actions and refusal lines only). */
+  | {
+      kind: "tractor";
+      action: "engage" | "pull" | "rotate" | "snap" | "release";
+      targetKind: TractorTargetKind;
+      targetId: string;
+    };
 export interface TipOffer extends OfferedAction {
   run: TipCommand;
 }
