@@ -164,7 +164,7 @@ test("before the order it says what is lost, and that every round comes back", (
   expect(design.takeOut("ammo")).toEqual([]);
   expect(now().changes).toContainEqual(
     expect.objectContaining({
-      label: "1,498 rounds of 30 mm autocannon",
+      label: "30 mm autocannon × 1,498",
       after: "Freight exchange",
     }),
   );

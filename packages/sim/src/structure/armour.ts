@@ -71,13 +71,15 @@ interface Bay {
   seed: string;
   /** Every side of a hull has its own height, see `hullSides`. */
   own: number;
+  /** The ship is put together from parts of others. */
+  patched?: boolean;
 }
 /** One bay of the side. The hull line is across 0, space lies below it. */
 export function armourBay(
   pen: Pen,
   kind: ArmourKind,
   [a, b]: Range,
-  { z: [low, high], cut, seed, own }: Bay,
+  { z: [low, high], cut, seed, own, patched }: Bay,
 ) {
   const m = Math.round((a + b) / 2),
     shade = 1 + (hash01(seed, "tone") - 0.5) * 0.14,
@@ -189,6 +191,57 @@ export function armourBay(
   };
   switch (kind) {
     case "post":
+      if (patched && b - a >= 12) {
+        // No plate fitted: a dark hole with pipes, and what was at hand over it.
+        const vent = hash01(seed, "post") < 0.5,
+          [u, v] = [a + 1.4, b - 1.4];
+        block(
+          "hull.deep",
+          "secondary",
+          [u + 0.4, v - 0.4],
+          [low + 4, high - 2],
+          4,
+        );
+        block("hull.plate", "primary", [a + 1, b - 1], [low, low + 9], 11, {
+          skin: "panel",
+          cut: 2,
+        });
+        block(
+          "hull.plate",
+          "primary",
+          [a + 1.6, b - 1.6],
+          [high - 9, high],
+          9,
+          {
+            skin: "rail",
+          },
+        );
+        lamp("emit_a", [m - 3, m + 3], [high - 11, high - 9.6], 4);
+        if (vent) {
+          block("hull.post", "trim", [u, u + 2.6], [low + 7, high - 7], 11.6);
+          block("hull.post", "trim", [v - 2.6, v], [low + 7, high - 7], 11.6);
+          block(
+            "hull.pod",
+            "primary",
+            [u + 3.2, v - 3.2],
+            [low + 12, high - 13],
+            8.6,
+            { skin: "louvre", cut: 1 },
+          );
+        } else {
+          for (const [z, r, slot] of [
+            [low + 14, 2.3, "metal"],
+            [low + 20, 1.7, "accent"],
+            [low + 26, 2.3, "metal"],
+          ] as const)
+            pipe(z, r, [u, v], 6.5, slot);
+          block("hull.pod", "trim", [m - 3, m + 3], [low + 11, low + 29], 10, {
+            cut: 1,
+          });
+          lamp("emit_b", [m - 1, m + 1], [low + 15, low + 25], 10);
+        }
+        break;
+      }
       // A short side: one plate over the whole height, stepped once.
       block("hull.plate", "primary", [a + 1, b - 1], [low, 14], 11, {
         skin: "panel",

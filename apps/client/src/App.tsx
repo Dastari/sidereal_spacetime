@@ -459,6 +459,8 @@ export default function App({
   }, []);
   const openDeveloper = useRef<() => unknown>(() => {});
   const openBuilder = useRef<() => unknown>(() => {});
+  /** A ship stands on the bench of the ship builder: nothing of the world around it is drawn. */
+  const onBench = useRef(false);
   const closeFurnishingPlacement = useCallback(() => {
     setFurnishingEdit(undefined);
     setPlacementState(undefined);
@@ -1268,6 +1270,7 @@ export default function App({
   });
   openBuilder.current = builder.open;
   developerOpen.current = developer.active || builder.active;
+  onBench.current = builder.active;
   openDeveloper.current = developer.open;
   developerField.current = developer.rocks;
   developerBuilt.current = () =>
@@ -3721,14 +3724,14 @@ export default function App({
                     return field.length > 0 ? [...shared, ...field] : shared;
                   },
                   docks: () =>
-                    connection.current
+                    connection.current && !onBench.current
                       ? stationDockingScene(
                           connection.current.db,
                           live.current.uiState.interior,
                         )
                       : undefined,
                   gates: () =>
-                    connection.current
+                    connection.current && !onBench.current
                       ? jumpGateScene(connection.current.db)
                       : undefined,
                   // Other players' ships: exterior only, from the accepted visible_ship_* views.
