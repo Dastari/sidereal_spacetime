@@ -27,6 +27,8 @@ import { shipToWorld, type EvaShipModel } from "@sidereal/sim/eva";
 import { EVA_SUIT_RESOURCES, evaExposureKind } from "@sidereal/sim/eva-suit";
 import { isBreathablePressure } from "@sidereal/sim/compartment-pressure";
 import { characterInteriorExposure, isAirUnsafe } from "./compartment-pressure";
+import { parseFactoryMachineBeamId } from "@sidereal/sim/factory-line-designs";
+import { damageFactoryMachineByShot } from "./factory-lines";
 import {
   availabilityLoss,
   catalogDamageStates,
@@ -587,6 +589,15 @@ export function applyShotDamage(
       strike,
     });
   if (hit.kind === "object") {
+    const machine = parseFactoryMachineBeamId(hit.targetId);
+    if (machine)
+      return damageFactoryMachineByShot(
+        ctx,
+        machine.lineId,
+        machine.machineId,
+        damage,
+        cause,
+      );
     const ship = ctx.db.ship.id.find(actor.shipId);
     return damageComponent(
       ctx,

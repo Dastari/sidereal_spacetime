@@ -2329,6 +2329,7 @@ export const ItemRoll = __t.object("ItemRoll", {
   mark: __t.u8(),
   skin: __t.string(),
   silencerId: __t.string(),
+  silencerSource: __t.string(),
 });
 export type ItemRoll = __Infer<typeof ItemRoll>;
 
@@ -3867,6 +3868,7 @@ export const ShipCover = __t.object("ShipCover", {
   kind: __t.string(),
   itemId: __t.string(),
   fittedMicros: __t.u64(),
+  source: __t.string(),
 });
 export type ShipCover = __Infer<typeof ShipCover>;
 

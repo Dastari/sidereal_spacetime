@@ -283,6 +283,14 @@ export function shotAtCamera(
   if (hit?.seen) charge(ctx, characterId, hit.stationId, "drone");
   return hit;
 }
+/** A shot hit station property (such as a station production machine, #700). */
+export function shotAtStationProperty(ctx: Context, characterId: string) {
+  if (!ctx.db.watchPerson || arenaAround(ctx, characterId)) return false;
+  const place = noticedHarm(ctx, characterId);
+  if (!place) return false;
+  charge(ctx, characterId, place.stationId, "drone");
+  return true;
+}
 function charge(
   ctx: Context,
   characterId: string,

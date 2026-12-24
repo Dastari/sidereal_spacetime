@@ -3721,6 +3721,13 @@ export default function App({
         return void perform(() =>
           command.pile ? pullIn(current, command.pile) : letGo(current),
         );
+      case "repair-machine":
+        return void perform(() =>
+          current.reducers.repairFactoryMachine({
+            lineId: command.lineId,
+            machineId: command.machineId,
+          }),
+        );
       case "collect":
         return void perform(() =>
           current.reducers.collectSalvage({

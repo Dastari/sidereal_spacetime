@@ -4853,6 +4853,13 @@ export const operatorDamageFactoryMachine = db.reducer(
   },
   factoryLines.setFactoryMachineDamaged,
 );
+export const repairFactoryMachine = db.reducer(
+  {
+    lineId: t.string(),
+    machineId: t.string(),
+  },
+  auth.gameAction(alive(factoryLines.repairFactoryMachine), true),
+);
 
 // The arena's combat drones (#490).
 export const visibleDrones = db.view(
