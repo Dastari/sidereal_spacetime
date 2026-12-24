@@ -286,9 +286,9 @@ const movedBy = (a: VesselPiece, b: VesselPiece) => {
 
 const number = (n: number, digits = 0) =>
   n.toLocaleString("en", { maximumFractionDigits: digits });
-/** "28 rounds of 30 mm autocannon" */
+/** "30 mm autocannon × 1,500" */
 const roundsText = (id: string, n: number) =>
-  `${number(n)} ${n === 1 ? "round" : "rounds"} of ${inventoryDefinition(id).name.replace(/ crate$/, "")}`;
+  `${inventoryDefinition(id).name.replace(/ crate$/, "")} × ${number(n)}`;
 
 export function orderView(
   design: ShipDesign,
