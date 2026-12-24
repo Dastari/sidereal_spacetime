@@ -89,6 +89,8 @@ const INVENTORY_TABLES = [
   "weaponEnergy",
   "inventoryItemPin",
 ] as const satisfies readonly (keyof Db)[];
+/** What players see around them: dropped with every new ship, written again by the next world step. */
+const REBUILT_TABLES: readonly (keyof Db)[] = ["spaceContacts", "scannerSight"];
 const REF_FIELDS = [
   "shipId",
   "instanceId",
@@ -472,6 +474,7 @@ export function replacePrefabShip(ctx: Context, args: ReplacePrefabShipArgs) {
   );
   for (const id of [...newObjectIds, ...newStationIds]) related.add(id);
   for (const [table, before] of protectedRows) {
+    if (REBUILT_TABLES.includes(table)) continue;
     const after = rows(ctx.db, table).filter(
       (r) =>
         !related.has(r.id) &&
