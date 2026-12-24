@@ -3779,14 +3779,17 @@ function bastionPropulsion(
     lateralRcsMultiplier: 6,
     scale(componentId: string, reverse = false) {
       if (componentId === "ion-drive.xl") return reverse ? astern : ahead;
-      if (componentId === "rcs.sm") return rcs;
+      if (componentId === "rcs.sm" || componentId === "rcs.md") return rcs;
       return 1;
     },
   };
 }
 const BASTION_R4 = bastionPropulsion("bastion-propulsion-v2", 1.5, 8, 6);
 const BASTION_R5 = bastionPropulsion("bastion-propulsion-v3", 1.6, 9, 7);
+/** The plan that replaces it is 23 t heavier, with medium jets instead of small ones. */
+const BASTION_PLAN = bastionPropulsion("bastion-plan-propulsion-v1", 1.5, 5, 3);
 export function installedPropulsion(doc: ShipPrefabDocumentV1) {
+  if (doc.id === "fed.l.bastion-plan") return BASTION_PLAN;
   if (doc.id !== "fed.l.bastion") return;
   if (doc.revision === 4) return BASTION_R4;
   if (doc.revision === 5 || doc.revision === 6) return BASTION_R5;
