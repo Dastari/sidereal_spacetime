@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { DbConnection, tables } from "../packages/net/src/generated";
 import { LAB_WEAPONS } from "../packages/content/src/weapons";
+import SHIP_COMPONENTS from "../packages/content/src/ship-components.v1.json";
 import { INVENTORY_DEFINITIONS } from "../packages/content/src/inventory";
 import { validateDefinition } from "../packages/sim/src/content-definitions";
 import type { ownerSql } from "./lifecycle-smoke";
@@ -273,7 +274,10 @@ export async function contentDefinitionsSmoke(
     // X-3 kinds: seeds import; drafts validate with the shared validator; publishing waits.
     seed("component", false, "apply");
     seed("interaction", false, "apply");
-    assert.equal(summary("component", "apply").created, 132);
+    assert.equal(
+      summary("component", "apply").created,
+      SHIP_COMPONENTS.components.length,
+    );
     assert.equal(summary("interaction", "apply").created, 2);
     grant(designer, "component", "definition.write");
     grant(designer, "component", "definition.publish");
