@@ -261,6 +261,7 @@
       "at": [162, 116],
       "quarterTurns": 0,
       "size": [4.8, 4.8, 2.3],
+      "raisedM": 0.8,
       "board": "main-a"
     },
     {
@@ -274,6 +275,7 @@
       "at": [174, 116],
       "quarterTurns": 0,
       "size": [7.8, 7.8, 2.3],
+      "raisedM": 0.8,
       "board": "main-a"
     },
     {
@@ -287,6 +289,7 @@
       "at": [186, 116],
       "quarterTurns": 0,
       "size": [4.8, 4.8, 2.3],
+      "raisedM": 0.8,
       "board": "main-b"
     },
     {

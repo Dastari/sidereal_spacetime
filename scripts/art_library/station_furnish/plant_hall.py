@@ -164,12 +164,12 @@ def plinth(p, half, y0, y1, steps, desk, columns, cabinets, wide):
     p.solid((-half, y0, half, y1, 1.8), (steps - 0.75, foot - 0.1, steps + 0.75, y0, 1.8))
 
 
-@fitting("plinth.xl", (6.0, 8.6, 3.4), "Raised base for a machine up to 4.8 m: two heat exchangers, a power cabinet, a desk, rails, closed steps", "power")
+@fitting("plinth.xl", (6.9, 9.3, 3.4), "Raised base for a machine up to 4.8 m: two heat exchangers, a power cabinet, a desk, rails, closed steps", "power")
 def _(p):
     plinth(p, 3.0, -3.0, 3.35, 1.75, -1.2, (-0.7, 2.0), (-2.0,), 1.1)
 
 
-@fitting("plinth.xxl", (9.3, 12.1, 3.4), "Raised base for a machine up to 7.8 m: four heat exchangers, two power cabinets, a desk, rails, closed steps", "power")
+@fitting("plinth.xxl", (10.2, 12.8, 3.4), "Raised base for a machine up to 7.8 m: four heat exchangers, two power cabinets, a desk, rails, closed steps", "power")
 def _(p):
     plinth(p, 4.65, -4.75, 4.65, 2.9, -2.6, (-3.4, -1.7, 1.7, 3.4), (-0.05,), 1.9)
 
@@ -264,8 +264,8 @@ def rack_end(p, s):
     p.solid()
 
 
-fitting("rack.end.w", (4.6, 5.4, 2.95), "West end of the pipe rack: pipes through the wall, power to the board", "power")(lambda p: rack_end(p, -1))
-fitting("rack.end.e", (4.6, 5.4, 2.95), "East end of the pipe rack: pipes through the wall, power to the board", "power")(lambda p: rack_end(p, 1))
+fitting("rack.end.w", (4.6, 8, 2.95), "West end of the pipe rack: pipes through the wall, power to the board", "power")(lambda p: rack_end(p, -1))
+fitting("rack.end.e", (4.6, 8, 2.95), "East end of the pipe rack: pipes through the wall, power to the board", "power")(lambda p: rack_end(p, 1))
 
 
 def riser(kind, start, run):

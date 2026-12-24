@@ -37,6 +37,8 @@ export interface StationEquipment {
   quarterTurns: 0 | 1 | 2 | 3;
   /** Width, depth and height, as in the catalogue. */
   size: [number, number, number];
+  /** Height of the base it stands on, metres. The furniture brings the base. */
+  raisedM?: number;
   /** Board that feeds it, or that it feeds. */
   board: string;
   /** Behind the breaker of this section instead of straight on the board. */
@@ -173,7 +175,17 @@ export const stationServiceFixtures = (
   ...services.equipment
     .filter(({ mount }) => mount === "floor")
     .map(
-      ({ id, wing, deck, room, at, quarterTurns, size, component }) =>
+      ({
+        id,
+        wing,
+        deck,
+        room,
+        at,
+        quarterTurns,
+        size,
+        raisedM,
+        component,
+      }) =>
         ({
           id,
           wing,
@@ -183,6 +195,7 @@ export const stationServiceFixtures = (
           at,
           rotationDeg: quarterTurns * 90,
           size,
+          ...(raisedM && { raisedM }),
         }) satisfies StationFixture,
     ),
   ...services.consoles,

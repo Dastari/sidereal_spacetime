@@ -1263,24 +1263,45 @@ def life():
 
 
 def plant():
-    """Power plant: cabinets, tanks and pipes at the walls. The three reactors, their fuel, pumps, batteries,
-    computers and the power console are the station's working machines and come from the services list."""
+    """Power plant: the bases of the three reactors with their exchangers, the pipe rack, boards and tanks. The
+    machines themselves (reactors, fuel, pumps, batteries, computers, console) come from the services list. The lines
+    end at the pumps, tanks and batteries of that list: move them together."""
     r = Room("plant", window=(0, 18, 24, 40))
-    r.wall("n", 1.0, ["cabinet.power"] * 6)
+    cx, cy, rack = 22.0, 28.0, 35.9
+    for x, size, cool, power, fuel, back in ((-12, "xl", (-0.7, 2.0), (-2.0,), -2.7, 3.35), (0, "xxl", (-3.4, -1.7, 1.7, 3.4), (-0.5, 0.4), -4.1, 4.65), (12, "xl", (-0.7, 2.0), (-2.0,), -2.7, 3.35)):
+        r.put(f"plinth.{size}", cx + x, cy)
+        for dx in cool:
+            r.put(f"riser.cool.{size}", cx + x + dx, cy + back - 0.55)
+        for dx in power:
+            r.put(f"riser.power.{size}", cx + x + dx, cy + back - 0.5)
+        r.put(f"riser.fuel.{size}", cx + x + fuel, cy + back - 0.3)
+    r.put("hoist.9", cx, cy, z=0.8)
+    for s in (-1, 1):
+        r.put("walkway.5", cx + s * 6.725, cy)
+        r.put("riser.tank", cx + s * 12, cy + 9)
+        r.put("board.main", cx + s * 17.5, 39.37)
+        r.put("rack.end." + ("w" if s < 0 else "e"), cx + s * 14, rack)
+        r.put("frame.battery", cx + s * 17, 22.0)
+        for i in range(8):
+            r.put("tray.cable.2", cx + s * 15.7, 24.3 + 2 * i)
+    for i in range(6):
+        r.put("rack.post", cx - 15 + 6 * i, rack)
+    for i in range(4):
+        r.put("rack.pipe.6", cx - 9 + 6 * i, rack)
+    for x in (-12.2, -10.3, -2.1, -0.2, 1.7, 11.8, 13.7):  # the pumps
+        r.put("riser.pump", cx + x - 0.35, cy + 5.9)
+        for y in (4.9,) if abs(x) < 5 else (3.85, 4.85):
+            r.put("pipe.straight", cx + x + 0.35, cy + y, 90, "cargo:blue")
     r.wall("n", 13.0, ["tank.2", 0.2, "tank.2", 0.2, "tank.2", 0.6] + ["cabinet.power"] * 6)
-    r.wall("n", 37.0, ["cabinet.power"] * 5)
     r.wall("e", 11.0, ["bench.work.3", 0.4, "locker.row.2"])
-    r.wall("e", 24.6, ["tank.4", 0.4, "tank.4", 0.6, "cabinet.power", "cabinet.power"])
+    r.wall("e", 24.6, ["tank.4", 0.4, "tank.4"])
     r.wall("w", 9.0, ["bench.work.3", 0.4, "locker.row.2"])  # and then the hoist
     r.wall("w", 24.6, ["tank.4", 0.4, "locker.row.2"])
-    for i in (0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11):
-        r.put("rail.guard.2", 10.0 + 2 * i, 23.6)
     r.consoles(11.0, 14.0, 3)
     r.consoles(27.0, 14.0, 3)
     r.wall("s", 2.0, ["crate.stack.a", 0.4, "barrel.4", 0.4, "drum.cable", 0.4, "cabinet.power", "cabinet.power"])
     r.wall("s", 28.0, ["crate.stack.b", 0.4, "barrel.4", 0.4, "bench.work.3", 0.4])
-    r.put("cart.tool", 17.4, 28.8, 250, "cargo:red")
-    r.person("crew.b", 16.4, 27.6, 200)
+    r.person("crew.b", 15.0, 20.6, 200)
     r.person("sit.a", 14.0, 15.1, 180)
     return r
 
