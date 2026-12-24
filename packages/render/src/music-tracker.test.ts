@@ -21,12 +21,12 @@ function recordingScore(): SongSource {
   return JSON.parse(asset(station.score).toString());
 }
 
-it("ships the station recording by default with a complete, matching optional bank", () => {
+it("plays the approved station bank with a complete, matching recording fallback", () => {
   expect(listMusic().find(({ id }) => id === station.id)).toMatchObject({
-    bytes: station.bytes,
-    format: station.format,
+    bytes: station.bytes + tracker.bytes,
+    format: "tracker",
   });
-  expect(catalogue.some((row) => row.tracker?.enabled)).toBe(false);
+  expect(tracker.enabled).toBe(true);
   const data = asset(tracker.file);
   const score = recordingScore();
   const { song, instruments, origin } = JSON.parse(data.toString());

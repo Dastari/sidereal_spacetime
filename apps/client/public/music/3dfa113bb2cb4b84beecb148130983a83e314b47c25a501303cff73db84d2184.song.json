@@ -1,0 +1,60 @@
+{
+  "name": "25-cabin-a3-v01",
+  "bpm": 80.0,
+  "stepsPerBeat": 96,
+  "beatsPerBar": 4,
+  "loopBars": 20,
+  "swing": 0,
+  "masterGainDb": 0,
+  "channels": [],
+  "patterns": {},
+  "sections": [
+    {
+      "name": "performance",
+      "entry": 0,
+      "exit": 20,
+      "repeat": true
+    }
+  ],
+  "recording": [
+    {
+      "name": "Performance",
+      "floor": 1,
+      "quantize": "beat",
+      "fadeBeats": 1,
+      "gain": 0.5376884,
+      "clips": [
+        {
+          "file": "ef1e6d31bb47346e3e3e0981a74b479037ea5d9ee4c2dbbbb82edf67d6d997b8.opus",
+          "step": 0,
+          "frames": 576000,
+          "offset": 0.0
+        },
+        {
+          "file": "08f7d47def662227f8080ecd8c663b81036f5306df324c0ba557c96e350b9632.opus",
+          "step": 1536,
+          "frames": 576000,
+          "offset": 0.12
+        },
+        {
+          "file": "d79fce1ac95c052d4cbc6d346c76b268bb54d63c07efb9b52f3bc0e8c439755b.opus",
+          "step": 3072,
+          "frames": 576000,
+          "offset": 0.12
+        },
+        {
+          "file": "1ee93313042811dbaa0e33479a200762b1f78797519d826fcfa650509c09562a.opus",
+          "step": 4608,
+          "frames": 576000,
+          "offset": 0.12
+        },
+        {
+          "file": "c1887e136a12cb46f1f4afc62e7f5ca4bb0ec3294ea666bba8fa04b15ec54da0.opus",
+          "step": 6144,
+          "frames": 576000,
+          "offset": 0.12
+        }
+      ]
+    }
+  ]
+}
