@@ -349,7 +349,7 @@
       "deck": 1,
       "room": "plant",
       "mount": "floor",
-      "at": [168, 124],
+      "at": [161.8, 121.7],
       "quarterTurns": 0,
       "size": [1.8, 0.9, 1.4],
       "board": "main-a"
@@ -362,7 +362,7 @@
       "deck": 1,
       "room": "plant",
       "mount": "floor",
-      "at": [180, 124],
+      "at": [175.7, 121.7],
       "quarterTurns": 0,
       "size": [1.8, 0.9, 1.4],
       "board": "main-b"
@@ -388,7 +388,7 @@
       "deck": 1,
       "room": "plant",
       "mount": "floor",
-      "at": [160, 107],
+      "at": [163.7, 121.7],
       "quarterTurns": 0,
       "size": [1.8, 0.9, 1.4],
       "board": "main-a"
@@ -401,7 +401,7 @@
       "deck": 1,
       "room": "plant",
       "mount": "floor",
-      "at": [166, 107],
+      "at": [171.9, 121.7],
       "quarterTurns": 0,
       "size": [1.8, 0.9, 1.4],
       "board": "main-a"
@@ -414,7 +414,7 @@
       "deck": 1,
       "room": "plant",
       "mount": "floor",
-      "at": [182, 107],
+      "at": [185.8, 121.7],
       "quarterTurns": 0,
       "size": [1.8, 0.9, 1.4],
       "board": "main-b"
@@ -427,7 +427,7 @@
       "deck": 1,
       "room": "plant",
       "mount": "floor",
-      "at": [188, 107],
+      "at": [187.7, 121.7],
       "quarterTurns": 0,
       "size": [1.8, 0.9, 1.4],
       "board": "main-b"
@@ -440,7 +440,7 @@
       "deck": 1,
       "room": "plant",
       "mount": "floor",
-      "at": [174, 124],
+      "at": [173.8, 121.7],
       "quarterTurns": 0,
       "size": [1.8, 0.9, 1.4],
       "board": "main-a"

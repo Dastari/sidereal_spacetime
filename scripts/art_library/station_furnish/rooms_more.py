@@ -1273,9 +1273,6 @@ def plant():
     r.wall("e", 24.6, ["tank.4", 0.4, "tank.4", 0.6, "cabinet.power", "cabinet.power"])
     r.wall("w", 9.0, ["bench.work.3", 0.4, "locker.row.2"])  # and then the hoist
     r.wall("w", 24.6, ["tank.4", 0.4, "locker.row.2"])
-    for i in range(16):
-        r.put("pipe." + ("valve" if i in (4, 11) else "straight"), 6.0 + i, 34.6, 0, "cargo:red")
-    r.put("pipe.pump", 23.5, 34.6, 0, "cargo:red")
     for i in (0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11):
         r.put("rail.guard.2", 10.0 + 2 * i, 23.6)
     r.consoles(11.0, 14.0, 3)
