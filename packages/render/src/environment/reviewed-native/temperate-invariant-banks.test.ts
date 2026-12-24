@@ -282,11 +282,18 @@ test("temperate-far builds a coarse self-contained LOD 2 planet far below the 20
   const fullTris = countTris(full);
   const farTris = countTris(far);
   expect(fullTris).toBeGreaterThan(200_000);
-  expect(farTris).toBeLessThan(40_000);
-  // Continents, ocean sphere and clouds are all retained while sub-pixel groves are omitted.
+  expect(farTris).toBeLessThan(45_000);
+  // Continents, ocean sphere, clouds, and coarse canopy octahedra (bright + dark)
+  // are all retained while sub-pixel tree trunks are omitted.
   expect(far.batches[0].indices.length).toBeGreaterThan(0);
-  expect(far.batches[7].indices.length).toBe(0);
-  expect(far.batches[8].indices.length).toBe(0);
+  expect(far.batches[7].indices.length).toBeGreaterThan(0);
+  expect(far.batches[7].indices.length).toBeLessThan(
+    full.batches[7].indices.length / 8,
+  );
+  expect(far.batches[8].indices.length).toBeGreaterThan(0);
+  expect(far.batches[8].indices.length).toBeLessThan(
+    full.batches[8].indices.length / 4,
+  );
   expect(far.batches[9].indices.length).toBe(0);
   expect(far.weather?.indices.length ?? 0).toBeGreaterThan(0);
   registry.dispose();

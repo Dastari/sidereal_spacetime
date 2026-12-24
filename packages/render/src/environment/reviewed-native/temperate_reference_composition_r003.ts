@@ -47,7 +47,7 @@ export function composeTemperateReference(
     // Retain the original 14 spin/height pairs in the geography stream.
     // Vegetation has its own seed so rejection never shifts a later island.
     for (let n = 0; n < 28; n++) random();
-    if (bankGroup === "lod" || bankGroup === "far") continue;
+    if (bankGroup === "lod") continue;
     const plants = groves(
       island,
       seeded(seed ^ Math.imul(i + 1, 0x6d2b79f5)),

@@ -56,11 +56,142 @@ const TEMPERATE_FAR_VARIANTS = new Set([
   "continent-b",
   "continent-c",
 ]);
+const TEMPERATE_FAR_GROVES = new Set(["tree-grove", "small-grove"]);
 const CLOUD_FAR_VARIANTS = new Set([
   "cloud-swept-bank",
   "cloud-towering-bank",
   "cloud-broken-wisp",
 ]);
+
+/** Replace each multi-puff tree in a temperate grove variant with one 12-triangle
+ * tapered canopy dome matching its exact footprint, peak height, spherical top
+ * shading, and bright/dark foliage materials (#827). */
+function simplifyGroveVariant(
+  variant: ModernNativePlanetKit["variants"][number],
+  brightMat: number,
+  darkMat: number,
+): ModernNativePlanetKit["variants"][number] {
+  const srcPos = variant.positions;
+  const srcIdx = variant.indices;
+  const srcMats = variant.triangleMaterials;
+  if (!srcMats || brightMat < 0 || darkMat < 0) return variant;
+  const boxes: [number, number, number, number, number, number][] = [];
+  let active = false;
+  let minX = Infinity,
+    minY = Infinity,
+    minZ = Infinity,
+    maxX = -Infinity,
+    maxY = -Infinity,
+    maxZ = -Infinity;
+  const flush = () => {
+    if (!active) return;
+    boxes.push([minX, minY, minZ, maxX, maxY, maxZ]);
+    active = false;
+    minX = minY = minZ = Infinity;
+    maxX = maxY = maxZ = -Infinity;
+  };
+  const triCount = srcIdx.length / 3;
+  for (let t = 0; t < triCount; t++) {
+    const m = srcMats[t];
+    if (m === brightMat || m === darkMat) {
+      active = true;
+      for (let k = 0; k < 3; k++) {
+        const p = srcIdx[t * 3 + k] * 3;
+        const x = srcPos[p],
+          y = srcPos[p + 1],
+          z = srcPos[p + 2];
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+        if (z < minZ) minZ = z;
+        if (z > maxZ) maxZ = z;
+      }
+    } else {
+      flush();
+    }
+  }
+  flush();
+  if (!boxes.length) return variant;
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const triangleMaterials: number[] = [];
+  type V = readonly [number, number, number];
+  const norm = (x: number, y: number, z: number): V => {
+    const len = Math.hypot(x, y, z) || 1;
+    return [x / len, y / len, z / len];
+  };
+  const pushQuad = (
+    p0: V,
+    p1: V,
+    p2: V,
+    p3: V,
+    n0: V,
+    n1: V,
+    n2: V,
+    n3: V,
+    mat: number,
+  ) => {
+    const base = positions.length / 3;
+    const pts = [p0, p1, p2, p3];
+    const nrm = [n0, n1, n2, n3];
+    for (let i = 0; i < 4; i++) {
+      positions.push(pts[i][0], pts[i][1], pts[i][2]);
+      normals.push(nrm[i][0], nrm[i][1], nrm[i][2]);
+      uvs.push(0, 0);
+    }
+    indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    triangleMaterials.push(mat, mat);
+  };
+  for (const [x0, y0, z0, x1, y1, z1] of boxes) {
+    const cx = (x0 + x1) * 0.5,
+      cy = (y0 + y1) * 0.5;
+    // Area-matched to the 5-puff elliptical footprint (4 * 0.90^2 = 3.24 ~= pi).
+    const rx = (x1 - x0) * 0.5 * 0.92,
+      ry = (y1 - y0) * 0.5 * 0.92;
+    const trx = rx * 0.72,
+      try_ = ry * 0.72;
+    const zb = z0 + (z1 - z0) * 0.22;
+    const zt = z1;
+    // Base ring (CCW from above: (-,-), (+,-), (+,+), (-,+))
+    const b0: V = [cx - rx, cy - ry, zb];
+    const b1: V = [cx + rx, cy - ry, zb];
+    const b2: V = [cx + rx, cy + ry, zb];
+    const b3: V = [cx - rx, cy + ry, zb];
+    // Top crown ring at full canopy peak height
+    const t0: V = [cx - trx, cy - try_, zt];
+    const t1: V = [cx + trx, cy - try_, zt];
+    const t2: V = [cx + trx, cy + try_, zt];
+    const t3: V = [cx - trx, cy + try_, zt];
+    // Smooth outward dome normals matching spherical canopy illumination.
+    const nt0 = norm(-0.28, -0.28, 1);
+    const nt1 = norm(0.28, -0.28, 1);
+    const nt2 = norm(0.28, 0.28, 1);
+    const nt3 = norm(-0.28, 0.28, 1);
+    const nb0 = norm(-0.65, -0.65, 0.55);
+    const nb1 = norm(0.65, -0.65, 0.55);
+    const nb2 = norm(0.65, 0.65, 0.55);
+    const nb3 = norm(-0.65, 0.65, 0.55);
+    const dn: V = [0, 0, -1];
+    // Top cap + 3 sunlit sides use canopy-bright; shaded -X side & underside use canopy-dark.
+    pushQuad(t0, t1, t2, t3, nt0, nt1, nt2, nt3, brightMat);
+    pushQuad(b0, b1, t1, t0, nb0, nb1, nt1, nt0, brightMat);
+    pushQuad(b1, b2, t2, t1, nb1, nb2, nt2, nt1, brightMat);
+    pushQuad(b2, b3, t3, t2, nb2, nb3, nt3, nt2, brightMat);
+    pushQuad(b3, b0, t0, t3, nb3, nb0, nt0, nt3, darkMat);
+    pushQuad(b0, b3, b2, b1, dn, dn, dn, dn, darkMat);
+  }
+  return {
+    ...variant,
+    positions,
+    normals,
+    uvs,
+    indices: Uint32Array.from(indices),
+    triangleMaterials: Uint32Array.from(triangleMaterials),
+  };
+}
 /** Build a coarse far-LOD copy of the named kit variants once per asset,
  * simplifying per material band with locked borders so seams stay sealed (#827). */
 async function simplifyKitForFar<
@@ -72,7 +203,16 @@ async function simplifyKitForFar<
   maxError: number,
 ): Promise<T> {
   const simplifier = await loadSimplifier();
+  const brightMat = kit.materials.findIndex((m) => m.name === "canopy-bright");
+  const darkMat = kit.materials.findIndex((m) => m.name === "canopy-dark");
   const variants = kit.variants.map((variant) => {
+    if (TEMPERATE_FAR_GROVES.has(variant.name)) {
+      return simplifyGroveVariant(
+        variant as ModernNativePlanetKit["variants"][number],
+        brightMat,
+        darkMat,
+      );
+    }
     if (!names.has(variant.name)) return variant;
     const positions =
       variant.positions instanceof Float32Array
