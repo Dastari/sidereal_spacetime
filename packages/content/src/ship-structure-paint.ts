@@ -14,6 +14,8 @@ export interface ShipStructurePaint {
   hull: Record<ShipKitSlot, RGB>;
   /** Walls, floors and doors of the rooms. */
   rooms: Record<ShipKitSlot, RGB>;
+  /** The sunk deck between the plates of a roof. */
+  slate: RGB;
   /** The coloured fields in the floor of large rooms and long halls. */
   floor: RGB;
   /** The window as seen from a room: its colour, and what it shines by itself. */
@@ -29,10 +31,11 @@ interface Strong {
   pane: ShipStructurePaint["pane"];
   parts?: ShipStructurePaint["parts"];
 }
-const STRONG: Record<ShipThemeId, Strong> = {
+const STRONG: Partial<Record<ShipThemeId, Strong>> = {
   federation: {
     floor: [0.02, 0.036, 0.17],
     hull: {
+      primary: [0.64, 0.62, 0.595],
       secondary: [0.03, 0.043, 0.17],
       accent: [0.42, 0.012, 0.04],
       glass: [0.006, 0.055, 0.42],
@@ -169,10 +172,29 @@ export function shipStructurePaint(theme: ShipThemeId): ShipStructurePaint {
         colour,
       ]),
     ) as Record<ShipKitSlot, RGB>,
-    { hull, rooms, floor, pane, parts = {} } = STRONG[theme];
+    {
+      hull,
+      rooms,
+      floor,
+      pane,
+      parts = {},
+    }: Strong = STRONG[theme] ?? {
+      // A theme without strong colours of its own wears those of its slots.
+      hull: {},
+      floor: base.secondary,
+      pane: {
+        colour: base.glass,
+        shine: base.glass.map((v) => v * 0.27) as RGB,
+        alpha: 0.42,
+      },
+    };
   return {
     hull: settle({ ...base, ...hull }),
     rooms: settle({ ...base, glass: hull.glass ?? base.glass, ...rooms }),
+    // The second colour, darker and greyer.
+    slate: (hull.secondary ?? base.secondary).map(
+      (v, i) => 0.16 * v + [0.02, 0.0215, 0.027][i]!,
+    ) as RGB,
     floor,
     pane,
     parts,

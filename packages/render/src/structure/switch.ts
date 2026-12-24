@@ -2,7 +2,9 @@
  * today's kit it replaces. Small, because every ship asks; the rules load later. */
 import type { Scene } from "@babylonjs/core/scene";
 import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
+import { themeWearsParts } from "@sidereal/content/ship-component-paint";
 import { shipWearsStructure } from "@sidereal/content/ship-structure-paint";
+import { driveColour } from "../prefab-ship/ion-colour";
 
 /** Walls are cut 1.81 m above the floor while walking, texels above the datum. */
 export const STRUCTURE_CUT = 32;
@@ -11,8 +13,29 @@ const chosen = new WeakMap<Scene, boolean>();
 /** `?shipStructure=new` shows every ship that has layers in them, `old` shows none. */
 export function configureShipStructure(scene: Scene, params?: URLSearchParams) {
   const wish = params?.get("shipStructure");
+  const parts = params?.get("shipParts");
+  if (parts === "old") plainParts.add(scene);
+  if (parts === "paint") plainShapes.add(scene);
   if (wish === "new" || wish === "old") chosen.set(scene, wish === "new");
 }
+const plainParts = new WeakSet<Scene>(),
+  plainShapes = new WeakSet<Scene>();
+/** For before and after: `?shipParts=old` shows engines and radiators as they were
+ * before issue #885. */
+export const usesPartsPaint = (
+  scene: Scene,
+  { theme }: Pick<ShipPrefabDocumentV1, "theme">,
+) => !plainParts.has(scene) && themeWearsParts(theme);
+/** `?shipParts=paint` keeps the shapes of the kit and changes only the paint. */
+export const usesPartLooks = (scene: Scene) => !plainShapes.has(scene);
+/** The light and the plumes of the engines of this ship. Undefined: the usual blue. */
+export const engineLight = (
+  scene: Scene,
+  doc: Pick<ShipPrefabDocumentV1, "theme">,
+) =>
+  usesPartsPaint(scene, doc) && doc.theme !== "federation"
+    ? driveColour(doc.theme)
+    : undefined;
 /** The authored Wayfarer keeps its own model; every other ship can be built. */
 export const shipHasStructure = ({ id }: Pick<ShipPrefabDocumentV1, "id">) =>
   id !== "fed.m.wayfarer";

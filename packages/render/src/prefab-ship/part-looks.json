@@ -1,0 +1,47 @@
+{
+  "revision": "look-r001",
+  "pieces": [
+    {
+      "part": "drive.thrust-block.lg",
+      "sha256": "79d5b8ee28a2f47204d2facd8d15e1b39e66c84ebf7c0293f54876eebfb8aa2a",
+      "triangles": 2428,
+      "bytes": 170172
+    },
+    {
+      "part": "drive.thrust-block.md",
+      "sha256": "0c0d5ef7182a734b07b45be44c111659e3a6f1221aa5b3df820a6014be4f2574",
+      "triangles": 1964,
+      "bytes": 140236
+    },
+    {
+      "part": "drive.thrust-block.sm",
+      "sha256": "1e6bb3790ff013fa41a76a9c1ed8ced2ef045a0fc3286f777c9ee35fdb7042df",
+      "triangles": 1500,
+      "bytes": 110316
+    },
+    {
+      "part": "drive.thrust-block.xl",
+      "sha256": "cd649999121c38dbe05b2479b603f40cf5916ebfdd2b6dc9d0226355ee3c22c5",
+      "triangles": 3292,
+      "bytes": 226048
+    },
+    {
+      "part": "module.radiator.lg",
+      "sha256": "5b177a7921432b9b9dfca8b71d7d8be820482f4eedf0be15009c35c902a7f042",
+      "triangles": 2534,
+      "bytes": 176232
+    },
+    {
+      "part": "module.radiator.md",
+      "sha256": "3328ebac318507d8521d3af8b16099a620b8c2a42ef9904af18bc9c90ae83ea6",
+      "triangles": 1554,
+      "bytes": 111660
+    },
+    {
+      "part": "module.radiator.sm",
+      "sha256": "3863aa328adc1b62ae919203a1064aa136e0b768995af73b9f381c1cc661567d",
+      "triangles": 1034,
+      "bytes": 77828
+    }
+  ]
+}
