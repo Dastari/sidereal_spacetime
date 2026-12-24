@@ -116,6 +116,12 @@ export const ownShipBuildQueueProjection = t.row(
     currentStep: t.u32(),
     totalSteps: t.u32(),
     currentLabel: t.string(),
+    /** Label of the step queued after `currentStep`, or "" on the last piece. */
+    nextLabel: t.string(),
+    /** Wall seconds of steps remaining AFTER `currentStep` finishes. */
+    remainingSeconds: t.u32(),
+    /** JSON `[x, y, z]` in ship-local metres for active build drone visuals, or "". */
+    currentTargetJson: t.string(),
     stepStartedMicros: t.i64(),
     stepFinishesMicros: t.i64(),
     workSecondsUsed: t.f64(),

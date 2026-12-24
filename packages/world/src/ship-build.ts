@@ -53,6 +53,7 @@ import {
   SHIP_BUILD_SHOP_ID,
   type ShipsAtCounter,
 } from "@sidereal/sim/ship-build-quote";
+import { STATION_BUILD_DRONES } from "@sidereal/sim/ship-build-queue";
 import {
   planDesignUpgrade,
   summarizeDesignUpdate,
@@ -98,6 +99,7 @@ import { berthClaimOf } from "./station-berths";
 import { deliveriesOf, moveStock, shelfRow } from "./station-economy";
 import { freightRow, keepFreight, takeFreight } from "./station-freight";
 import { assertShipSizeAllowed, hullPlanStatusFor } from "./hull-plans";
+import { availableMaterialSources } from "./ship-build-queue";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import { requireOpen, requireShelves, servedAt } from "./station-shops";
 import { changeMoney } from "./wallet";
@@ -983,6 +985,14 @@ export function shipsAtCounter(
         ...{ x: motion.x, y: motion.y, heading: motion.heading },
         contents: contentsOf(ctx, shipId),
         ...(designUpdate ? { designUpdate } : {}),
+        materialSources: availableMaterialSources(
+          ctx,
+          actor.id,
+          shipId,
+          stationId,
+        ),
+        droneCount: STATION_BUILD_DRONES.count,
+        droneSource: "station" as const,
         problem,
       };
     });
