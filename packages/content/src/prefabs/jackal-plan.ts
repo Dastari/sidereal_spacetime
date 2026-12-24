@@ -116,6 +116,7 @@ export const JACKAL_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("locker", locker, [5.3, 2.9], "aft"),
     fixture("suits", locker, [3.2, -1.7], "starboard"),
   ],
+  wakeBeside: "bunk",
   logic: lockLogic({
     hold: {
       inner: ["d-hold", "d-eng-hold", "d-hold-bridge"],
