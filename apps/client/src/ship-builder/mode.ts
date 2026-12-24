@@ -12,6 +12,7 @@ import {
 import { SharedWorldStore } from "@sidereal/net";
 import type { SceneState } from "@sidereal/render";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
+import { newBuildProblem } from "@sidereal/sim/ship-build-check";
 import type { ShipsAtCounter } from "@sidereal/sim/ship-build-quote";
 import { orderCommands } from "@sidereal/sim/ship-order";
 import { vesselPlan } from "@sidereal/sim/vessel-plan";
@@ -165,8 +166,9 @@ export function openShipBuilder(
     }
   };
 
+  let wrong: string | undefined;
   // Read once for each picture: the panel first, then the page before paying.
-  let order = orderView(design, prices.quote);
+  let order = orderView(design, prices.quote, ship.contents);
   const bench = openShipBench(
     {
       renderer: host.renderer()!,
@@ -176,13 +178,19 @@ export function openShipBuilder(
       shop: () => prices,
       border: vesselPlan,
       order: () => {
-        order = orderView(design, prices.quote);
+        order = orderView(design, prices.quote, ship.contents);
         return {
           ...{ prices: order.prices, total: credits(order.total) },
           label: "Check and pay",
           review: design.changed
             ? () => {
                 design.drop();
+                // Walks through the whole ship, so only once and not for every step.
+                wrong = newBuildProblem(
+                  design.original,
+                  design.ship,
+                  design.catalog,
+                );
                 review.open();
                 bench.refresh();
               }
@@ -219,9 +227,11 @@ export function openShipBuilder(
         detail:
           "A machine waits for you at the Freight exchange. Furniture comes back as its material, all of it.",
       },
+      lost: order.lost,
       blocked: !host.calls()
         ? "The connection is down"
-        : (order.missing ??
+        : (wrong ??
+          order.missing ??
           (purse !== undefined && purse < order.total
             ? "You do not have enough credits"
             : undefined)),

@@ -42,7 +42,11 @@ import {
   PREFAB_DECK_ID,
 } from "@sidereal/sim/prefab-construction";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
-import { shipBuildProblems } from "@sidereal/sim/ship-build-check";
+import { newBuildProblem } from "@sidereal/sim/ship-build-check";
+import {
+  shipLeftovers,
+  type ShipContents,
+} from "@sidereal/sim/ship-build-contents";
 import {
   quoteShipOrder,
   SHIP_BUILD_SHOP_ID,
@@ -70,11 +74,13 @@ import {
   installPrefabShip,
   trustedPrefabTemplateFor,
 } from "./prefab-ship-authority";
+import { GATE_HOLD_TEXT, isShipLockedInTransit } from "./gate-hold";
 import { qualifyCargoAccessPoint } from "./scoped-inventory";
 import { issueEmptySocketStorage } from "./ship-cargo-operator";
 import { shipBuildId } from "./ship-feature-qualification";
 import { settleShipMotion, shipMotionOf } from "./ship-motion";
-import { settleShip } from "./ship-running";
+import { roundsIn } from "./ship-rearm";
+import { devicesOf, settleShip, tanksOf } from "./ship-running";
 import {
   UPGRADE_REBUILT_SHIP_TABLES,
   UPGRADE_REFUSED_SHIP_TABLES,
@@ -144,6 +150,7 @@ function shipInBerth(
     return fail("This is not your ship");
   if (claim?.stationId !== stationId || claim.phase !== "docked")
     fail(`${ship.name} has to lie at a berth of this station`);
+  if (isShipLockedInTransit(db, shipId)) fail(GATE_HOLD_TEXT);
   const document = JSON.parse(instance.documentJson) as unknown;
   const decks = [...db.constructionDeck.by_instance.filter(shipId)];
   if (
@@ -248,14 +255,8 @@ function designAfter(
     profile: PLAYER_PROFILE,
   });
   if (!edit.ok) return fail(edit.problems[0]!.text);
-  const wrong = shipBuildProblems(edit.document, catalog);
-  if (wrong.length) {
-    const before = new Set(
-      shipBuildProblems(design, catalog).map((p) => p.message),
-    );
-    const worse = wrong.find((p) => !before.has(p.message));
-    if (worse) fail(worse.message);
-  }
+  const worse = newBuildProblem(design, edit.document, catalog);
+  if (worse) fail(worse);
   return edit.document;
 }
 
@@ -567,14 +568,47 @@ function rebuild(
   return { ...next, was: instance.revision };
 }
 
-/** New guns come without a shot in them, and nothing stays of the ones that are gone. */
+/** Ammunition, fuel and charge in the machines of a ship now. */
+function contentsOf({ db }: Context, shipId: string): ShipContents {
+  const contents: ShipContents = {},
+    add = (id: string, what: ShipContents[string]) =>
+      (contents[id] = { ...contents[id], ...what });
+  for (const { mountId, ...rounds } of roundsIn({ db }, shipId))
+    if (rounds.quantity) add(mountId, { rounds });
+  const tanks = new Map(tanksOf(db, shipId).map((t) => [t.id, t.remainingL]));
+  for (const { id, mountId, energyJ } of devicesOf(db, shipId)) {
+    const piece = mountId.slice("mount:".length),
+      fuelL = tanks.get(id);
+    if (energyJ) add(piece, { chargeKwh: energyJ / 3_600_000 });
+    if (fuelL) add(piece, { fuelL });
+  }
+  return contents;
+}
+
+/** New guns come without a shot in them, one that only got another place or name keeps its own, and
+ * nothing stays of the ones that are gone. */
 function settleGuns(
   { db }: Context,
   shipId: string,
-  { goesIn, comesOut }: ShipOrder,
+  { goesIn, comesOut, renamed }: ShipOrder,
   catalog: PrefabComponentCatalog,
 ) {
-  for (const { id } of comesOut) {
+  for (const { from, to } of renamed) {
+    const slot = mountSlotKey(shipId, from),
+      key = mountSlotKey(shipId, to),
+      reserve = db.shipReserve.key.find(slot);
+    if (reserve) db.shipReserve.insert({ ...reserve, key });
+    for (const row of [...db.shipAmmoSpent.by_slot.filter(slot)])
+      db.shipAmmoSpent.insert({
+        ...row,
+        key: JSON.stringify([key, row.ammoType]),
+        slot: key,
+      });
+  }
+  for (const id of [
+    ...comesOut.map((piece) => piece.id),
+    ...renamed.map(({ from }) => from),
+  ]) {
     const slot = mountSlotKey(shipId, id);
     db.shipReserve.key.delete(slot);
     db.shipWeaponCycle.key.delete(slot);
@@ -594,8 +628,11 @@ function settleGuns(
   }
 }
 
-const onlyParts = (goods: Readonly<Record<string, number>>) =>
-  Object.fromEntries(Object.entries(goods).filter(([id]) => shipPart(id)));
+/** Parts and ammunition, and never what a piece is made of. */
+const onlyGoods = (goods: Readonly<Record<string, number>>) =>
+  Object.fromEntries(
+    Object.entries(goods).filter(([id]) => !(id in SHIP_MATERIAL_PRICE)),
+  );
 
 export interface ChangeShipArgs {
   shipId: string;
@@ -645,6 +682,13 @@ export function changeShip(ctx: Context, args: ChangeShipArgs) {
       freightRow(ctx, actor.id, stationId, definitionId, COMMON)?.quantity ?? 0,
     nowMicros: ctx.timestamp.microsSinceUnixEpoch,
   });
+  const { boxes } = shipLeftovers(
+    order,
+    after,
+    catalog,
+    contentsOf(ctx, shipId),
+  );
+  const back = { ...quote.back, ...boxes };
   const [short] = quote.missing;
   if (short) fail(`The shops do not have enough: ${short.name}`);
   const credits = BigInt(quote.credits);
@@ -683,8 +727,16 @@ export function changeShip(ctx: Context, args: ChangeShipArgs) {
   const built = rebuild(ctx, actor, berthed, after, revision);
   settleStorage(ctx, berthed, storage);
   settleGuns(ctx, shipId, order, catalog);
-  for (const [definitionId, quantity] of Object.entries(quote.back))
-    keepFreight(ctx, actor, stationId, definitionId, COMMON, quantity);
+  for (const [definitionId, quantity] of Object.entries(back))
+    keepFreight(
+      ctx,
+      actor,
+      stationId,
+      definitionId,
+      COMMON,
+      quantity,
+      Infinity,
+    );
 
   db.shipBuild.insert({
     id: shipBuildId(shipId, revision),
@@ -695,11 +747,11 @@ export function changeShip(ctx: Context, args: ChangeShipArgs) {
     operationId,
     commands: JSON.stringify(commands),
     parts: JSON.stringify({
-      own: onlyParts(quote.own),
+      own: onlyGoods(quote.own),
       bought: quote.bought
-        .filter(({ definitionId }) => shipPart(definitionId))
+        .filter(({ definitionId }) => !(definitionId in SHIP_MATERIAL_PRICE))
         .map((b) => [b.shelf?.shop.id ?? "", b.definitionId, b.quantity]),
-      back: onlyParts(quote.back),
+      back: onlyGoods(back),
     }),
     materialsRevision: SHIP_MATERIALS_REVISION,
     credits,
@@ -752,6 +804,7 @@ export function shipsAtCounter(ctx: Context): string {
           (db.constructionDeck.id.find(instance.spawnDeckId)?.elevation ?? 0) +
           STANDING_M,
         ...{ x: motion.x, y: motion.y, heading: motion.heading },
+        contents: contentsOf(ctx, shipId),
         problem,
       };
     });

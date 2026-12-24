@@ -11,6 +11,7 @@ import {
   type ShipMaterial,
 } from "@sidereal/content/ship-materials";
 import { shipPart, shipPartItemId } from "@sidereal/content/ship-part-items";
+import type { ShipContents } from "./ship-build-contents";
 import type { ShipOrder } from "./ship-order";
 import {
   askPrice,
@@ -167,6 +168,7 @@ export interface ShipsAtCounter {
     x: number;
     y: number;
     heading: number;
+    contents: ShipContents;
     /** Why it cannot be changed now, in words for the player. */
     problem: string;
   }[];

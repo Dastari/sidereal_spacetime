@@ -232,6 +232,8 @@ export function keepFreight(
   definitionId: string,
   quality: string,
   left: number,
+  /** What is taken out of a ship always finds a place: it is no reason to refuse the work. */
+  most = FREIGHT_QUANTITY_MAX,
 ) {
   const mine = [...ctx.db.stationFreight.by_character.filter(actor.id)];
   const same = mine.find(
@@ -240,7 +242,7 @@ export function keepFreight(
       row.definitionId === definitionId &&
       row.quality === quality,
   );
-  if ((same?.quantity ?? 0) + left > FREIGHT_QUANTITY_MAX)
+  if ((same?.quantity ?? 0) + left > most)
     fail("Collect what waits at the Freight exchange first");
   if (same)
     ctx.db.stationFreight.id.update({

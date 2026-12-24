@@ -1,4 +1,8 @@
-import { calloutHeight, drawCallout } from "../kit/display/card";
+import {
+  calloutHeight,
+  drawCallout,
+  type CalloutProps,
+} from "../kit/display/card";
 import { iconPainter } from "../kit/display/icon";
 import { drawSeparator, drawText, textWidth } from "../kit/display/text";
 import { createChangeList, type ChangeItem } from "../kit/data/diff-view";
@@ -14,6 +18,8 @@ export interface DesignerReviewProps {
   readonly purse: string;
   /** What the owner should know, such as where the old parts go. */
   readonly note?: { readonly title: string; readonly detail: string };
+  /** What nobody gets back. */
+  readonly lost?: { readonly title: string; readonly detail: string };
   /** Why the yard cannot start now. */
   readonly blocked?: string;
   readonly pending?: boolean;
@@ -33,13 +39,19 @@ export function createDesignerReview(ui: CanvasUI) {
     open: dialog.open,
     close: dialog.close,
     draw(p: DesignerReviewProps) {
-      const message = p.blocked
-        ? ({
+      const messages: [string, CalloutProps][] = [];
+      if (p.blocked)
+        messages.push([
+          "blocked",
+          {
             tone: "danger",
             title: "The shipyard cannot start yet",
             detail: p.blocked,
-          } as const)
-        : p.note && ({ tone: "primary", ...p.note } as const);
+          },
+        ]);
+      if (p.lost) messages.push(["lost", { tone: "warning", ...p.lost }]);
+      if (p.note && !p.blocked)
+        messages.push(["note", { tone: "primary", ...p.note }]);
       dialog.draw({
         title: "Rebuild your ship?",
         subtitle: "Nothing has changed yet. This is what the shipyard will do.",
@@ -93,10 +105,10 @@ export function createDesignerReview(ui: CanvasUI) {
             color: palette.muted,
           });
           y += 36;
-          if (message) {
+          for (const [name, message] of messages) {
             const h = calloutHeight(ui, side, message);
-            drawCallout(ui, "designer-message", { x, y, w: side, h }, message);
-            y += h;
+            drawCallout(ui, "designer-" + name, { x, y, w: side, h }, message);
+            y += h + 12;
           }
           return split ? r.h : y - r.y;
         },

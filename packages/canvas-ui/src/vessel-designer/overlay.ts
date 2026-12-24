@@ -61,6 +61,8 @@ export function drawDesignerWorld(
   ui: CanvasUI,
   area: Rect,
   p: DesignerWorldProps,
+  /** The part that no panel covers. */
+  free: Rect = area,
 ) {
   const c = ui.ctx;
   const path = (points: readonly (Point | undefined)[], close = true) => {
@@ -191,17 +193,28 @@ export function drawDesignerWorld(
     c.fill();
     c.restore();
     // At the corner that is nearest to the viewer, where nothing sticks out over it.
+    // The bar of the piece in the hand stands at the foot of the picture.
+    const bottom = free.y + free.h - (p.held ? 90 : 0);
+    // While a piece crosses the border, its own reason says how big the plan is.
     const near = ring(rect, 0)
-      .filter((q) => !!q)
-      .sort((a, b) => b.y - a.y)[0];
-    if (!near) return;
+        .filter((q) => !!q)
+        .sort((a, b) => b.y - a.y),
+      seen =
+        near.find(
+          (q) =>
+            q.x > free.x &&
+            q.x < free.x + free.w &&
+            q.y > free.y &&
+            q.y < bottom - 44,
+        ) ?? near[0];
+    if (!seen || crossed) return;
     const size = 15,
       w = textWidth(ui, label, size) + 24,
       x = Math.max(
-        area.x + 8,
-        Math.min(area.x + area.w - w - 8, near.x - w / 2),
+        free.x + 8,
+        Math.min(free.x + free.w - w - 8, seen.x - w / 2),
       ),
-      y = Math.max(area.y + 8, Math.min(area.y + area.h - 36, near.y + 14));
+      y = Math.max(free.y + 8, Math.min(bottom - 36, seen.y + 14));
     c.fillStyle = alpha(uiTheme.surface.panelBottom, 0.9);
     c.strokeStyle = color;
     c.lineWidth = 1.5;

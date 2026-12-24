@@ -75,7 +75,7 @@ export function counterPrices(
       const [w, d, h] = fixtureDesignTexels(id as PrefabFixtureDesign),
         needs = STRUCTURE_MATERIALS.furniture((w * d * h) / 16 ** 3),
         { credits, missing } = quote({
-          ...{ goesIn: [], comesOut: [], moves: [], stays: 0 },
+          ...{ goesIn: [], comesOut: [], moves: [], stays: 0, renamed: [] },
           ...{ needs: { ...needs }, left: {} },
         });
       return missing.length ? undefined : credits;

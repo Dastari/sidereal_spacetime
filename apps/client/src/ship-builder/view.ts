@@ -25,9 +25,14 @@ import {
   type PrefabStats,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
+import { inventoryDefinition } from "@sidereal/content/inventory";
 import { insideOutline } from "@sidereal/content/construction-grammar";
 import { interiorArtQuarterTurns } from "@sidereal/content/ship-furniture";
 import { shipPartItemId } from "@sidereal/content/ship-part-items";
+import {
+  shipLeftovers,
+  type ShipContents,
+} from "@sidereal/sim/ship-build-contents";
 import type { ShipQuote } from "@sidereal/sim/ship-build-quote";
 import { shipOrder, type ShipOrder } from "@sidereal/sim/ship-order";
 import type { VesselPlan } from "@sidereal/sim/vessel-plan";
@@ -279,12 +284,25 @@ const movedBy = (a: VesselPiece, b: VesselPiece) => {
   return far < 0.05 ? "Turned" : `${far.toFixed(1)} m further`;
 };
 
+const number = (n: number, digits = 0) =>
+  n.toLocaleString("en", { maximumFractionDigits: digits });
+/** "28 rounds of 30 mm autocannon" */
+const roundsText = (id: string, n: number) =>
+  `${number(n)} ${n === 1 ? "round" : "rounds"} of ${inventoryDefinition(id).name.replace(/ crate$/, "")}`;
+
 export function orderView(
   design: ShipDesign,
   price: (order: ShipOrder) => ShipQuote,
+  contents: ShipContents = {},
 ) {
   const order = shipOrder(design.original, design.ship, design.catalog),
-    quote = price(order);
+    quote = price(order),
+    { boxes, lost } = shipLeftovers(
+      order,
+      design.ship,
+      design.catalog,
+      contents,
+    );
   const isPart = (p: VesselPiece) => !!design.catalog.get(p.what);
   const prices: DesignerPriceLine[] = [];
   let parts = 0;
@@ -322,6 +340,10 @@ export function orderView(
       before: place(p),
       after: isPart(p) ? "Freight exchange" : "Its material",
     })),
+    ...Object.entries(boxes).map(([id, quantity]) => ({
+      ...{ id, group: "Comes out", label: roundsText(id, quantity) },
+      ...{ before: "Magazine", after: "Freight exchange" },
+    })),
     ...order.moves.map(({ from, to }) => ({
       id: to.id,
       group: "Moves",
@@ -338,7 +360,30 @@ export function orderView(
     },
   ];
   const [short] = quote.missing;
+  const gone = [
+    ...Object.entries(lost.rounds).map(([id, n]) => roundsText(id, n)),
+    ...(lost.fuelL >= 1 ? [`${number(lost.fuelL)} L of fuel`] : []),
+    ...(lost.chargeKwh >= 0.1
+      ? [`${number(lost.chargeKwh, 1)} kWh of charge`]
+      : []),
+  ];
   return {
+    /** What nobody gets back, in words. */
+    lost: gone.length
+      ? {
+          title: "This is lost",
+          detail: `${gone.join(", ")}. ${[
+            Object.keys(lost.rounds).length
+              ? "Only full boxes of ammunition go to the Freight exchange."
+              : "",
+            lost.fuelL >= 1 || lost.chargeKwh >= 0.1
+              ? "The tanks and batteries of the new design cannot hold more."
+              : "",
+          ]
+            .filter(Boolean)
+            .join(" ")}`,
+        }
+      : undefined,
     order,
     prices,
     total: quote.credits,

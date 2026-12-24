@@ -227,6 +227,7 @@ export function createShipDesigner(ui: CanvasUI) {
           ui,
           { x: 0, y: 0, w: ui.width, h: ui.height },
           p.world,
+          at.world,
         );
       if (p.camera) drawDesignerCamera(ui, at.world, p.camera);
       if (p.piece) drawDesignerPiece(ui, at.world, p.piece);

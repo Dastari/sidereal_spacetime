@@ -172,6 +172,11 @@ const builder: KitPage = {
           title: "What comes out is still yours",
           detail: "It waits in your storage.",
         },
+        lost: {
+          title: "This is lost",
+          detail:
+            "26 rounds of 30 mm autocannon. Only full boxes of ammunition go to the Freight exchange.",
+        },
         ...(blocked ? { blocked: "Somebody is aboard the ship." } : {}),
         accept: review.close,
         closed: nothing,

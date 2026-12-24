@@ -19,6 +19,9 @@ export interface ShipOrder {
   /** The same thing at another place, never paid for again. */
   moves: { from: VesselPiece; to: VesselPiece }[];
   stays: number;
+  /** Pieces that got another ID on the way, such as one taken out and put in again. They are the
+   * same thing, with all that is in it. */
+  renamed: { from: string; to: string }[];
   /** Material of walls, floors, furniture and paint that is needed on top, and that is left over. */
   needs: Bill;
   left: Bill;
@@ -41,6 +44,7 @@ export function shipOrder(
     comesOut: [],
     moves: [],
     stays: 0,
+    renamed: [],
     needs: {},
     left: {},
   };
@@ -63,6 +67,7 @@ export function shipOrder(
       continue;
     }
     old.delete(from.id);
+    order.renamed.push({ from: from.id, to: to.id });
     if (samePlace(from, to)) order.stays++;
     else order.moves.push({ from, to });
   }

@@ -9,6 +9,7 @@ import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { stationShop } from "@sidereal/content/station-shops";
 import { shipBerths } from "@sidereal/sim/station-docking";
 import { wingToStation } from "@sidereal/sim/station-structure";
+import { mountSlotKey } from "@sidereal/sim/ship-mounts";
 import type { VesselCommand } from "@sidereal/sim/vessel-edit";
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
@@ -187,6 +188,7 @@ it("refuses, and then nothing has changed at all", () => {
   refused(/cannot be read/, LOCKERS, { commandsJson: "{" });
   // Without its reactor the ship has no power.
   refused(/power/i, [{ do: "remove", id: "reactor" }]);
+  refused(/computer core/, [{ do: "remove", id: "core" }]);
   refused(/not your ship/, LOCKERS, { shipId: "another" });
   const box = boxes()["cabin/shipyard.equipment.wall-locker"];
   const claim = db().stationBerthClaim.shipId.find(S);
@@ -322,6 +324,38 @@ it("sells a part once, and builds it in again for nothing", () => {
   change([BUNK]);
   expect(waiting("part.crew-bunk.sm")).toBe(0);
   expect(credits()).toBe(money - paid);
+}, 120_000);
+
+it("gives ammunition back in full boxes, and a magazine put in again is not full", () => {
+  const shell = "ship-ammo-ac-30mm",
+    was = WREN_PLAN.mounts.find((m) => m.id === "ammo")!,
+    loaded = (id: string) => answer().ships[0]!.contents[id]?.rounds;
+  expect(loaded("ammo")).toEqual({ definitionId: shell, quantity: 1500 });
+  // Two rounds have been fired.
+  operator((ctx) =>
+    ctx.db.shipReserve.insert({
+      key: mountSlotKey(S, "ammo"),
+      spentGrams: 800n,
+    }),
+  );
+  change([
+    { do: "remove", id: "ammo" },
+    {
+      ...{ do: "place", id: "again", what: was.component },
+      ...{ at: was.at, turn: was.normal },
+    },
+    { do: "remove", id: "sensor" },
+  ] as VesselCommand[]);
+  const { id } = shipPrefabBinding(db(), S)!.doc.mounts.find(
+    (m) => m.component === was.component,
+  )!;
+  expect(id).not.toBe("ammo");
+  expect(loaded(id)).toEqual({ definitionId: shell, quantity: 1498 });
+  change([{ do: "remove", id }]);
+  // 23 boxes of 64; the last 26 rounds are gone.
+  expect(waiting(shell)).toBe(1472);
+  expect(waiting("part." + was.component)).toBe(1);
+  expect([...db().shipReserve.iter()]).toEqual([]);
 }, 120_000);
 
 it("never makes fuel, charge or ammunition", () => {
