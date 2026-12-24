@@ -282,10 +282,9 @@ function stride(v: Vault): Moves {
 function leap(v: Vault): Moves {
   const runs = v.quick,
     thick = v.highFarM - v.highNearM,
-    // Behind a mere rail lies what a belt carries: higher over that.
-    h =
-      v.heightM +
-      (thick < 0.15 && v.farM - v.nearM > thick + 0.3 ? GOODS_M : 0),
+    // Behind a mere rail lies what a belt carries: low until the hand is on the rail, then higher.
+    rail = thick < 0.15 && v.farM - v.nearM > thick + 0.3,
+    h = v.heightM + (rail ? GOODS_M : 0),
     length = vaultLengthM(v),
     // Up before the chest reaches the obstacle, and not down until the back has left it.
     a = Math.max(0.12, (v.nearM - 0.3) / length),
@@ -301,7 +300,7 @@ function leap(v: Vault): Moves {
     hips: c([
       [0, 0.5],
       [a * 0.55, 0.45],
-      [a, h + 0.12],
+      [a, rail ? v.heightM + 0.06 : h + 0.12],
       [mid, h + 0.31],
       [b, h + 0.16],
       [b + (1 - b) * 0.7, 0.42],
@@ -324,6 +323,7 @@ function leap(v: Vault): Moves {
     roll: c([
       [0, 0],
       [a * 0.5, 0.05],
+      ...(rail ? ([[a, runs ? 0.75 : 0.6]] as [number, number][]) : []),
       [mid, 0.85],
       [b, 0.5],
       [1, 0],
@@ -403,14 +403,14 @@ function leap(v: Vault): Moves {
         up: c([
           [0, v.heightM + 0.2],
           [a, v.heightM + 0.14],
-          [a + (mid - a) * 0.5, v.heightM + PALM],
+          [a + (mid - a) * (rail ? 0.2 : 0.5), v.heightM + PALM],
           [1, v.heightM + PALM],
         ]),
         out: 0.2,
         on: c([
           [0, 0],
           [a * 0.6, 0.9],
-          [a + (mid - a) * 0.5, 1],
+          [a + (mid - a) * (rail ? 0.2 : 0.5), 1],
           [mid + (b - mid) * 0.35, 1],
           [b, 0],
           [1, 0],
