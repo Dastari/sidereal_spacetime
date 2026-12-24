@@ -2316,6 +2316,315 @@
         "metal": "plastic"
       },
       "fixedGlow": true
+    },
+    "item.part_silica": {
+      "files": {
+        "lod0": {
+          "file": "field/part_silica.glb",
+          "sha256": "c73217dc1f4c5ddf7d488060975406817733294bfa45d4774e4b10501400f755",
+          "bytes": 103908,
+          "tris": 1100
+        },
+        "lod1": {
+          "file": "field/part_silica.lod1.glb",
+          "sha256": "658bff920ba897fbfcfeff68d6b2e7d3217f449416c6db62aed4706cca5d0554",
+          "bytes": 44608,
+          "tris": 352
+        }
+      },
+      "palette": {
+        "dark": "#7a4f24",
+        "suit_secondary": "#c98d45",
+        "metal": "#e6bd7c",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#fff1d6",
+        "accent": "#ffffff"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.part_carbonaceous_rock": {
+      "files": {
+        "lod0": {
+          "file": "field/part_carbonaceous_rock.glb",
+          "sha256": "f6075807c30b35e8c454ee1ecafe5443e5bf03871112b617753c30059b2b5260",
+          "bytes": 87116,
+          "tris": 908
+        },
+        "lod1": {
+          "file": "field/part_carbonaceous_rock.lod1.glb",
+          "sha256": "c1a9294b010c5a1b3e40fd453bd6e50c7430a0c66b815e9f1ef3d5116bd0788d",
+          "bytes": 32064,
+          "tris": 290
+        }
+      },
+      "palette": {
+        "dark": "#14161c",
+        "suit_secondary": "#2c3240",
+        "metal": "#667189",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#4b5468",
+        "accent": "#a9b8d2"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.part_plastics_feedstock": {
+      "files": {
+        "lod0": {
+          "file": "field/part_plastics_feedstock.glb",
+          "sha256": "ec78e763aad7b3fe9f2d94505fba90da912a958aa0868fae2f4ebfc662eb378e",
+          "bytes": 120660,
+          "tris": 1318
+        },
+        "lod1": {
+          "file": "field/part_plastics_feedstock.lod1.glb",
+          "sha256": "531a9717487d02378ae3b4eb40fd4d3d955fbe72bb9704b75dbad97fb12fe337",
+          "bytes": 32296,
+          "tris": 330
+        }
+      },
+      "palette": {
+        "dark": "#1a1d26",
+        "suit_secondary": "#27324a",
+        "metal": "#7f93ad",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#58c62f",
+        "accent": "#dfe9f5"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.part_carbon_powder": {
+      "files": {
+        "lod0": {
+          "file": "field/part_carbon_powder.glb",
+          "sha256": "aa6135cb13461b1c59ff1cdabc12f1cbc00fe96828e49261a7941af2fd624235",
+          "bytes": 108036,
+          "tris": 1378
+        },
+        "lod1": {
+          "file": "field/part_carbon_powder.lod1.glb",
+          "sha256": "8298b55fcde05d00a49643da4490cf0ad7c3a65ad89de0c6cb0e32139bc28103",
+          "bytes": 65424,
+          "tris": 826
+        }
+      },
+      "palette": {
+        "dark": "#14161c",
+        "suit_secondary": "#2b2f3a",
+        "metal": "#e4ebf5",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#23262e",
+        "accent": "#ffc21f"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor",
+        "metal": "plastic"
+      },
+      "fixedGlow": true
+    },
+    "item.part_reinforced_polymer": {
+      "files": {
+        "lod0": {
+          "file": "field/part_reinforced_polymer.glb",
+          "sha256": "3184c959964c98e5cad5f804e93d6d0d916c4d82fee50f6557fd06b1962fbeb4",
+          "bytes": 71592,
+          "tris": 688
+        },
+        "lod1": {
+          "file": "field/part_reinforced_polymer.lod1.glb",
+          "sha256": "4f0f8dbdb5534cda1483784541fd7c02d26ae886e218887f9e052143a981a888",
+          "bytes": 18476,
+          "tris": 138
+        }
+      },
+      "palette": {
+        "dark": "#1a1d26",
+        "suit_secondary": "#27324a",
+        "metal": "#a9bdd8",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#2f7fe8",
+        "accent": "#ffb02e"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.part_water_ice": {
+      "files": {
+        "lod0": {
+          "file": "field/part_water_ice.glb",
+          "sha256": "357ceef037b111aa95f126af9d3e30c5f98af6faec126a087edfa811a7818b57",
+          "bytes": 97004,
+          "tris": 1026
+        },
+        "lod1": {
+          "file": "field/part_water_ice.lod1.glb",
+          "sha256": "aed12965d1bbc3302628cf73e6e8f2182954e8da018f4bdbb463f2aac0e9f60c",
+          "bytes": 42328,
+          "tris": 328
+        }
+      },
+      "palette": {
+        "dark": "#17507f",
+        "suit_secondary": "#2b86c4",
+        "metal": "#5cbcf0",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#9fe2ff",
+        "accent": "#eafaff"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.part_phase_quartz": {
+      "files": {
+        "lod0": {
+          "file": "field/part_phase_quartz.glb",
+          "sha256": "ad1c25522a24ae79c4bfaa17ae3b19915ac6fd7513f3bbebc55f219370126e58",
+          "bytes": 98124,
+          "tris": 1026
+        },
+        "lod1": {
+          "file": "field/part_phase_quartz.lod1.glb",
+          "sha256": "6e66ac197f893c2b403891484f2cfbe864005466636c51a2294280a13052dd58",
+          "bytes": 43292,
+          "tris": 328
+        }
+      },
+      "palette": {
+        "dark": "#2c1430",
+        "suit_secondary": "#5a2a60",
+        "metal": "#8c4a92",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#ff2f9a",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#e81f86",
+        "accent": "#ff86c4"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.part_phase_quartz_lattice": {
+      "files": {
+        "lod0": {
+          "file": "field/part_phase_quartz_lattice.glb",
+          "sha256": "ba1c4155436388779b53df28a71fd2d94b0139f99ded87337d5436ff87b3effc",
+          "bytes": 140004,
+          "tris": 1308
+        },
+        "lod1": {
+          "file": "field/part_phase_quartz_lattice.lod1.glb",
+          "sha256": "d924130d80e4bb5cfe1ab6ebb66ec9c4707d02ac1ef68152e6a3dfac0aa5ad95",
+          "bytes": 42848,
+          "tris": 392
+        }
+      },
+      "palette": {
+        "dark": "#1a1d26",
+        "suit_secondary": "#1a1d26",
+        "metal": "#c3d0e2",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#ff4fa8",
+        "accent": "#1a1d26"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor",
+        "metal": "plastic"
+      },
+      "fixedGlow": true
+    },
+    "item.part_pressure_vessel": {
+      "files": {
+        "lod0": {
+          "file": "field/part_pressure_vessel.glb",
+          "sha256": "eb9b8f5b5e8b90dcf33a1bc812086cddd219dee07622d127898fe9971980ee38",
+          "bytes": 126712,
+          "tris": 1464
+        },
+        "lod1": {
+          "file": "field/part_pressure_vessel.lod1.glb",
+          "sha256": "a2301f3898d0fc54db414a41da9d4c0f87ec9f42df2ecbe24f8fc6fcb85df968",
+          "bytes": 36840,
+          "tris": 322
+        }
+      },
+      "palette": {
+        "dark": "#1a1d26",
+        "suit_secondary": "#4a5a75",
+        "metal": "#7f9cc4",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#ee3038",
+        "accent": "#ffc21f"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor",
+        "metal": "plastic"
+      },
+      "fixedGlow": true
     }
   }
 }
