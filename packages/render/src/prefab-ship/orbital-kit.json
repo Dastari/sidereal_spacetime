@@ -1,7 +1,7 @@
 {
   "surfaceSha256": "32d9869bb179010ac11c33e4e0cbd2813ce07ab87d30abd70d564394a6d6f9bb",
-  "bytes": 11931646,
-  "sha256": "22b0cffdf68655f1897c48ec90ec86fe22f4ad4f952ceac806e33078fba128e0",
+  "bytes": 11929196,
+  "sha256": "2efe33938e1d5e39ea1a1069cfe10dc39ffdc83d1ae04e45fb689e47a74219a7",
   "pieces": [
     {
       "id": "hull.straight.a",
@@ -815,9 +815,9 @@
     },
     {
       "id": "prop.props_quarters.bed_single",
-      "sha256": "cc978f3fa9596eede9af5cf27e6e3852257629cd7f6718fc3cf27af88dd1db44",
-      "triangles": 1348,
-      "bytes": 99416
+      "sha256": "5fbd4e77b736cb0aa85ddc27d9d629c30568a7a10bcfd6cda9c0b6aee27ecb2b",
+      "triangles": 1992,
+      "bytes": 53636
     },
     {
       "id": "prop.props_quarters.bunk_bed",

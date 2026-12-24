@@ -1295,6 +1295,23 @@ const actionTips: KitPage = {
             draw: specimen("person", "Suit locker", locker, { person: true }),
           },
           {
+            label: "Out of the picture: at a fixed place",
+            height: 90,
+            draw: (r) => {
+              drawActionTip(ui, "gallery-tip-dock", {
+                name: "Seat",
+                rows: [
+                  { id: "up", label: "Stand up", key: "E", allowed: true },
+                ],
+                brief: true,
+                dock: { x: r.x, y: r.y, w: r.w, h: r.h - 12 },
+                choose: () => {
+                  last = "Seat: Stand up";
+                },
+              });
+            },
+          },
+          {
             label: "In the owner's colour",
             height: 110,
             draw: specimen("owner", "Suit locker", locker, {

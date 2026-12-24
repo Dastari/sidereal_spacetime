@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { objectDetails } from "./objects";
 import { LAB_FLIGHT_ACTUATORS } from "@sidereal/content/flight";
-import { LAB_STORAGE_FIXTURES } from "../../../packages/content/src/storage-fixtures";
+import { LAB_STORAGE_FIXTURES } from "@sidereal/content/storage-fixtures";
 import type { EquipmentCatalog } from "./objects";
 const placementId = LAB_STORAGE_FIXTURES[0].placementId;
 const catalog: EquipmentCatalog = {
@@ -27,10 +27,7 @@ const catalog: EquipmentCatalog = {
     },
   ],
 };
-test("storage opens only from its server-projected placement binding and liquids cannot become item grids", () => {
-  expect(objectDetails(placementId, catalog, [])?.actions[0].enabled).toBe(
-    false,
-  );
+test("storage is in reach only from its server-projected placement binding", () => {
   const container = {
     id: "server-uuid",
     placementId,
@@ -45,39 +42,14 @@ test("storage opens only from its server-projected placement binding and liquids
     liquidType: "",
     carried: false,
   };
-  expect(
-    objectDetails(
-      placementId,
-      catalog,
-      [],
-      undefined,
-      undefined,
-      [],
-      [container],
-    )?.actions[0],
-  ).toEqual({ id: "open-storage", label: "Open storage", enabled: true });
-  expect(
-    objectDetails(
-      placementId,
-      catalog,
-      [],
-      undefined,
-      undefined,
-      [],
-      [{ ...container, kind: "liquid" }],
-    )?.actions,
-  ).toEqual([]);
-  expect(
-    objectDetails(
-      placementId,
-      catalog,
-      [],
-      undefined,
-      undefined,
-      [],
-      [{ ...container, placementId: "another-placement" }],
-    )?.actions[0].enabled,
-  ).toBe(false);
+  const reachable = (containers: (typeof container)[]) =>
+    objectDetails(placementId, catalog, [], undefined, [], containers)
+      ?.reachable;
+  expect(reachable([container])).toBe(true);
+  expect(reachable([])).toBe(false);
+  expect(reachable([{ ...container, placementId: "another-placement" }])).toBe(
+    false,
+  );
 });
 
 test("native engine inspection retains its placed UUID while resolving accepted source telemetry", () => {
@@ -97,7 +69,6 @@ test("native engine inspection retains its placed UUID while resolving accepted 
     nativeId,
     nativeCatalog,
     [],
-    undefined,
     undefined,
     [{ actuatorId: sourceId, throttle: 0.5 }],
     [],

@@ -121,13 +121,13 @@ it("keeps collinear tiles full length and respects the moving door jamb", () => 
   expect(posts.size).toBe(0);
   expect(spans.get(a)).toEqual({ start: 0, end: 0.1875 });
 });
-it("cuts leaf recesses into Wren's end connectors as well as its walls", () => {
+it("cuts leaf recesses into the Petrel's end connectors as well as its walls", () => {
   const plan = compileAuthoredTemplatePlan(
-    prefabById("fed.s.wren-fleet")!,
+    prefabById("fed.s.petrel-fleet")!,
     options,
   );
   const joint = plan.instances.filter((r) =>
-    r.object.startsWith("deck0:joint:10,0"),
+    r.object.startsWith("deck0:joint:12,0"),
   );
   expect(joint.length).toBeGreaterThan(0);
   for (const r of joint) {

@@ -10,6 +10,7 @@ import {
 } from "./drone-console";
 import { drawSpecimens, type KitPage } from "./kit/gallery-page";
 import { drawNoticeMeter } from "./notice-meter";
+import { drawWarning, WARNING_H } from "./talk";
 import {
   drawStationLiftPanel,
   drawStationStaffButton,
@@ -198,13 +199,14 @@ const lift: KitPage = {
         },
         {
           label: "What a closed door says",
-          height: 404,
+          height: 470,
           draw: (r) => {
             for (const [i, notice] of (
               [
                 { kind: "staff-only" },
                 { kind: "no-power", way: "door" },
                 { kind: "gate", reasons: ["weapon-drawn"] },
+                { kind: "watch", stage: "wary" },
                 { kind: "watch", stage: "warned" },
                 { kind: "watch", stage: "answered" },
                 { kind: "case" },
@@ -214,6 +216,38 @@ const lift: KitPage = {
                 ui,
                 { ...r, y: r.y + i * 66, h: 58 },
                 notice,
+              );
+          },
+        },
+        {
+          label: "A guard says something",
+          height: 3 * (WARNING_H + 8),
+          draw: (r) => {
+            for (const [i, warning] of (
+              [
+                {
+                  who: "Common Watch",
+                  text: "No drawn weapons here. Put it away, please.",
+                  tone: "warning",
+                  leftMs: 5_400,
+                  ofMs: 8_000,
+                },
+                {
+                  who: "Common Watch",
+                  text: "You had your chance. We are watching you until it is away.",
+                  tone: "danger",
+                },
+                {
+                  who: "Common Watch",
+                  text: "Thank you. Move along.",
+                  tone: "calm",
+                },
+              ] as const
+            ).entries())
+              drawWarning(
+                ui,
+                { ...r, y: r.y + i * (WARNING_H + 8), h: WARNING_H },
+                warning,
               );
           },
         },

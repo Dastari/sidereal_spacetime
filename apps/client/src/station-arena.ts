@@ -1,6 +1,6 @@
 /**
- * The Proving Ground in the client (#490): what the character can use from
- * where it stands, and the window of the drone console. The server checks every request again.
+ * The Proving Ground in the client (#490): what its consoles and racks offer,
+ * and the window of the drone console. The server checks every request again.
  */
 import { ARMOURY_ENTRIES } from "@sidereal/content/gear-sets";
 import { inventoryDefinition } from "@sidereal/content/inventory";
@@ -17,10 +17,8 @@ import {
   type PlacedFixture,
 } from "@sidereal/sim/station-armoury";
 import { stationRacks } from "@sidereal/sim/station-racks";
-import {
-  hostedStation,
-  type CompiledStation,
-} from "@sidereal/sim/station-structure";
+import type { CompiledStation } from "@sidereal/sim/station-structure";
+import type { TipOffer } from "./object-tip";
 
 export interface StationSpot {
   station: { stationId: string; planId: string; planRevision: number };
@@ -33,9 +31,9 @@ export interface FixtureAction {
   service: "drones" | "armoury" | "machine";
   label: string;
 }
-const structureOf = ({ station }: StationSpot) => hostedStation(station);
 const fixtures = new WeakMap<CompiledStation, readonly PlacedFixture[]>();
-function usable(station: CompiledStation) {
+/** The consoles and boards of the range, and every rack, case and stand. */
+export function openableFixtures(station: CompiledStation) {
   let list = fixtures.get(station);
   if (!list) {
     list = [
@@ -51,42 +49,39 @@ function usable(station: CompiledStation) {
   return list;
 }
 
-/** Metres to the side of a fixture, or undefined from another deck or room. */
-function distance(station: CompiledStation, f: PlacedFixture, h: StationSpot) {
-  if (f.deck !== h.deck || station.roomAt(h.deck, h.x, h.y)?.id !== f.room)
-    return undefined;
-  const side = fixtureSide(f, h.x, h.y);
-  return Math.hypot(side.x - h.x, side.y - h.y);
-}
-
-/** The console, board or case next to the character, nearest first. */
-export function stationFixtureAction(
-  here: StationSpot | undefined,
-): FixtureAction | undefined {
-  const station = here && structureOf(here);
-  if (!here || !station) return undefined;
-  let best: PlacedFixture | undefined,
-    reach = FIXTURE_REACH_M;
-  for (const f of usable(station)) {
-    const away = distance(station, f, here);
-    if (away !== undefined && away <= reach) [best, reach] = [f, away];
-  }
-  if (!best) return undefined;
-  // What hangs in a rack changes, so it goes by its own name, as its window does.
-  const rack = stationRacks(station).get(best.id);
-  return {
-    id: best.id,
-    service: rack ? "armoury" : "drones",
-    label:
+/** A console, board or case as an offer, measured from its side (#864). */
+export function fixtureOffer(
+  station: CompiledStation,
+  f: PlacedFixture,
+  here: { deck: number; x: number; y: number },
+): TipOffer {
+  const side = fixtureSide(f, here.x, here.y),
+    // What hangs in a rack changes, so it goes by its own name, as its window does.
+    rack = stationRacks(station).get(f.id),
+    name =
       rack?.name ??
-      (best.kind === "damage-board" ? "Damage board" : "Drone console"),
+      (f.kind === "damage-board" ? "Damage board" : "Drone console");
+  return {
+    id: rack ? "rack" : "open",
+    verb: rack ? "rack" : "screen",
+    label: `Open ${name.toLowerCase()}`,
+    distanceM:
+      f.deck === here.deck
+        ? Math.hypot(side.x - here.x, side.y - here.y)
+        : Infinity,
+    reachM: FIXTURE_REACH_M,
+    blocked: station.roomAt(here.deck, here.x, here.y)?.id !== f.room,
+    run: {
+      kind: "fixture",
+      action: { id: f.id, service: rack ? "armoury" : "drones", label: name },
+    },
   };
 }
 
-/** What the Common Watch tells this person. Each drone it sees carries it. */
+/** What the Common Watch tells this person. Each drone they see carries it. */
 export function watchNotice(drones: Iterable<{ notice: string }>) {
   for (const { notice } of drones)
-    if (notice === "warned" || notice === "answered")
+    if (notice === "wary" || notice === "warned" || notice === "answered")
       return { kind: "watch", stage: notice } as const;
   return undefined;
 }

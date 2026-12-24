@@ -28,6 +28,7 @@ import {
 import type { DronePart } from "../station-drones/view";
 import { still } from "../station-shops/bake";
 import type { StationRayPoint } from "./cursor";
+import type { ObjectBounds } from "../object-on-screen";
 import type { StationThingShape } from "./things";
 import type { StationVessel } from "./vessel";
 
@@ -455,6 +456,19 @@ export function createStationInspector(
       pickAt(event.clientX, event.clientY),
     select(id: string | undefined) {
       selectedId = readStationThingId(id) && id;
+    },
+    /** The box of a thing that can be seen now. People and machines move or
+     * are many meshes: the caller knows where they are. */
+    bounds(id: string): ObjectBounds | undefined {
+      const seen = sources.vessel()?.station.thing(id);
+      if (!seen) return undefined;
+      const { thing, shape, elevationM } = seen;
+      return {
+        min: shape.min,
+        max: shape.max,
+        at: [thing.at[0], elevationM + thing.at[2], -thing.at[1]],
+        turn: thing.turn,
+      };
     },
     preview: (id: string, refresh: () => void) =>
       selected?.id === id ? selected.portrait?.()?.read(refresh) : undefined,

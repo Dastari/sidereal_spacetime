@@ -90,7 +90,6 @@ const state: GameUIState = {
   actorName: "Pilot",
   shipName: "Review ship",
   seated: true,
-  nearStation: true,
   interior: false,
   x: 0,
   y: 0,
@@ -105,7 +104,6 @@ const state: GameUIState = {
 const nothing = () => {};
 const actions: GameUIActions = {
   view: nothing,
-  station: nothing,
   enter: nothing,
   rename: nothing,
   vista: nothing,

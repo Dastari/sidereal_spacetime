@@ -98,11 +98,12 @@ it.skipIf(pack.toString("ascii", 0, 7) === "version")(
           id,
         ).toBe(true);
       }
-      // Guns of the shared kit wear plain paint, so none of their faces has a place on a texture.
-      const gun = !!gunKitPiece(id.replace("module.", ""));
+      // Guns of the shared kit and the medical bed wear plain paint, so none of their faces has a place on a texture.
+      const gun = !!gunKitPiece(id.replace("module.", "")),
+        plain = gun || id === "prop.props_quarters.bed_single";
       if (gun) expect(slots.some((n) => n.endsWith("~yaw"))).toBe(true);
       for (const p of json.meshes[0].primitives)
-        expect(p.attributes.TEXCOORD_0 === undefined, id).toBe(gun);
+        expect(p.attributes.TEXCOORD_0 === undefined, id).toBe(plain);
     }
     data[data.length - 1] ^= 1;
     await expect(readOrbitalKit([file()])).rejects.toThrow("mismatch");

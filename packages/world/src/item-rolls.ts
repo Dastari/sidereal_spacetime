@@ -34,7 +34,7 @@ import { rollEffects } from "@sidereal/sim/item-effects";
 import { hasSilencer } from "./gun-looks";
 import { bindPickedUp } from "./item-binding";
 import { itemDefinitions, commitPin } from "./item-definitions";
-import { deckCargoItemIds, visibleItemIds } from "./item-definition-views";
+import { visibleItemIds } from "./item-definition-views";
 import { recordLifecycleEvent } from "./lifecycle";
 import {
   legacyInventorySnapshot,
@@ -168,26 +168,24 @@ export const itemRollProjection = t.row("VisibleItemRoll", {
 /** Rolls of the items the viewer can see, or would see beside a crate on their deck: this view must
  * not run at every step. Never the seed, the event or the maker's id. */
 export function ownItemRolls(ctx: ReadContext) {
-  return [...visibleItemIds(ctx, () => deckCargoItemIds(ctx))].flatMap(
-    (itemId) => {
-      const r = ctx.db.itemRoll.itemId.find(itemId);
-      return r
-        ? [
-            {
-              itemId,
-              definitionId: r.definitionId,
-              quality: r.quality,
-              itemLevel: r.itemLevel,
-              statsJson: r.statsJson,
-              makerName: r.makerName,
-              mark: r.mark,
-              skin: r.skin,
-              silenced: hasSilencer(ctx.db, { id: itemId, ...r }),
-            },
-          ]
-        : [];
-    },
-  );
+  return [...visibleItemIds(ctx)].flatMap((itemId) => {
+    const r = ctx.db.itemRoll.itemId.find(itemId);
+    return r
+      ? [
+          {
+            itemId,
+            definitionId: r.definitionId,
+            quality: r.quality,
+            itemLevel: r.itemLevel,
+            statsJson: r.statsJson,
+            makerName: r.makerName,
+            mark: r.mark,
+            skin: r.skin,
+            silenced: hasSilencer(ctx.db, { id: itemId, ...r }),
+          },
+        ]
+      : [];
+  });
 }
 
 export const itemEffectProjection = t.row("VisibleItemEffect", {
@@ -196,12 +194,10 @@ export const itemEffectProjection = t.row("VisibleItemEffect", {
 });
 /** Effects of the same items that `own_item_rolls` shows. */
 export function ownItemEffects(ctx: ReadContext) {
-  return [...visibleItemIds(ctx, () => deckCargoItemIds(ctx))].flatMap(
-    (itemId) => {
-      const row = ctx.db.itemEffect.itemId.find(itemId);
-      return row ? [{ itemId, effectsJson: row.effectsJson }] : [];
-    },
-  );
+  return [...visibleItemIds(ctx)].flatMap((itemId) => {
+    const row = ctx.db.itemEffect.itemId.find(itemId);
+    return row ? [{ itemId, effectsJson: row.effectsJson }] : [];
+  });
 }
 
 /** Operator only: put one new rolled item in a character's bags. An empty quality is drawn. */

@@ -28,6 +28,7 @@ import {
   WATCH_RETURN_MS,
   watchCalms,
   watchHarm,
+  watchWarns,
   type WatchCase,
   type WatchStage,
 } from "@sidereal/sim/station-watch";
@@ -324,6 +325,36 @@ function charge(
     ),
   );
 }
+/** Whom the Watch holds an attack against here, and whoever was attacked a moment ago. */
+export function watchCaseOf(
+  ctx: Context,
+  characterId: string,
+  stationId: string,
+) {
+  const row = ctx.db.watchPerson.characterId.find(characterId);
+  if (row?.stationId !== stationId) return undefined;
+  return {
+    attacked: !!row.stage && row.harmMs > 0,
+    defends: !!row.hurtBy && nowMs(ctx) - row.hurtMs < WATCH_DEFENCE_MS,
+  };
+}
+/** Warn somebody who has hurt nobody (#879). The patrol turns to them and stays near. */
+export function warnByWatch(
+  ctx: Context,
+  characterId: string,
+  stationId: string,
+) {
+  const row = ctx.db.watchPerson.characterId.find(characterId);
+  savePerson(
+    ctx,
+    characterId,
+    stationId,
+    watchWarns(
+      row?.stationId === stationId ? caseOf(row) : NO_CASE,
+      nowMs(ctx),
+    ),
+  );
+}
 /** A drone of the Watch was hit. */
 export function attackedWatch(ctx: Context, characterId: string) {
   const place = stationPlaceOf(ctx, characterId);
@@ -395,7 +426,7 @@ function securityLooks(
       person = ctx.db.watchPerson.characterId.find(body.id),
       conduct = conductOf(ctx, body, !!room && isDark(ctx, stationId, room.id));
     const reason =
-      person?.stationId === stationId && person.stage
+      person?.stationId === stationId && person.stage && person.harmMs
         ? "wanted"
         : room && weapons.includes(room.id)
           ? ""
@@ -540,7 +571,12 @@ function stepFloor(
     });
   }
   for (const n of notices.values()) {
-    if (n.reason === "wanted" || !knows(n.characterId)) continue;
+    if (
+      n.reason === "wanted" ||
+      !knows(n.characterId) ||
+      warned.some(({ id }) => id === n.characterId)
+    )
+      continue;
     const place = onBeat(ctx, n.characterId);
     if (!place?.room || !beat.rooms.includes(place.room)) continue;
     const [x, y] = stationToWing(wing, [place.x, place.y]);
@@ -646,7 +682,8 @@ export function watchSees(ctx: ReadContext) {
       .split(",")
       .filter(Boolean)
       .map((id) => own.stationId + MARK + id),
-    notice: own.stage,
+    // Told to behave is not the warning before fire.
+    notice: own.stage && !own.harmMs ? "wary" : own.stage,
     alarm: [...ctx.db.watchPerson.by_station.filter(own.stationId)].some(
       (p) => p.stage,
     ),

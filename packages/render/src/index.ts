@@ -64,6 +64,7 @@ import type {
   resolveConstructionTraversalFrame,
 } from "./construction-traversal";
 import { createGroundItems, type GroundItem } from "./ground-items";
+import { createScreenBounds, type SceneBox } from "./object-on-screen";
 import { createShipCargo, type ShipCargoPlacement } from "./ship-cargo";
 export type { ShipCargoPlacement } from "./ship-cargo";
 import {
@@ -1312,6 +1313,7 @@ async function buildWorld(
     shipRoot,
     () => state.crewAppearance,
   );
+  const screenBounds = createScreenBounds(scene, shipRoot);
   const repairDrones = createRepairDroneView(scene, shipRoot);
   const arenaDrones = createArenaDrones(scene, shipRoot, () => stationVessel, {
     onMesh: (mesh) => {
@@ -3828,7 +3830,73 @@ async function buildWorld(
         return [{ x: p.x, y: p.y, dx, dy, status, distance }];
       });
     },
+    /** The own body on the screen, in HUD pixels, and where a metre along +X and +Y of the deck
+     * (or of space) leads. */
+    bodyCompass(space: boolean) {
+      const w = canvas.clientWidth,
+        h = canvas.clientHeight;
+      if (focusedBodyId || !(w > 0 && h > 0)) return;
+      const body = (
+        state.seated && !state.eva ? shipRoot : avatar
+      ).getAbsolutePosition();
+      const viewport = camera.viewport.toGlobal(w, h),
+        turn = Matrix.RotationY(space ? 0 : displayed.heading);
+      const project = (x: number, y: number) =>
+        Vector3.Project(
+          Vector3.TransformNormal(new Vector3(x, 0.9, -y), turn).add(body),
+          Matrix.Identity(),
+          scene.getTransformMatrix(),
+          viewport,
+        );
+      const at = project(0, 0),
+        x = project(1, 0),
+        y = project(0, 1);
+      if (at.z < 0 || at.z > 1 || !Number.isFinite(at.x + at.y + x.x + y.y))
+        return;
+      return {
+        x: at.x,
+        y: at.y,
+        alongX: [x.x - at.x, x.y - at.y] as const,
+        alongY: [y.x - at.x, y.y - at.y] as const,
+      };
+    },
     groundItemLabels: () => groundItems.labels(),
+    /** Where the player looks, for what is meant when nothing is pointed at:
+     * 0 is +Y, clockwise, radians. */
+    playerFacing: () => -avatar.rotation.y,
+    /** Where a thing and the player are on the canvas now, in CSS pixels. `box`
+     * stands on the floor under the player, for what the picture does not know
+     * by this id. Nothing for what is not in the picture. */
+    objectOnScreen(object: {
+      id: string;
+      box: SceneBox;
+      /** The box is a part of the thing with this id. */
+      part?: boolean;
+    }) {
+      if (state.dead || state.awaitingInterior || focusedBodyId) return {};
+      const floor = state.eva ? 0 : avatar.position.y,
+        { x, y, z } = avatar.position,
+        { box } = object;
+      const own = object.part
+        ? undefined
+        : stationVessel
+          ? stationInspector.bounds(object.id)
+          : prefabPicker?.bounds(object.id);
+      return {
+        object: screenBounds(
+          own ?? {
+            min: [box[0], floor + box[2], -box[4]],
+            max: [box[3], floor + box[5], -box[1]],
+          },
+        ),
+        // In space the body lies flat, whichever way it is turned.
+        player: screenBounds(
+          state.eva
+            ? { min: [x - 0.7, y, z - 0.7], max: [x + 0.7, y + 1, z + 0.7] }
+            : { min: [x - 0.3, y, z - 0.3], max: [x + 0.3, y + 1.8, z + 0.3] },
+        ),
+      };
+    },
     /** Whose attention is on the player on a station, now. */
     noticed: () =>
       vesselPresented && state.watch?.notices.length

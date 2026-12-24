@@ -3,9 +3,7 @@ import { shipAccessDoorVariant } from "./ship-access-doors";
 import { WAYFARER_ACCESS_DOORS } from "./wayfarer-access-profile";
 
 const IDS = new Set([
-  "fed.s.wren-fleet",
   "fed.s.petrel-fleet",
-  "fed.m.wayfarer-fleet",
   "fed.m.heron-fleet",
   "fed.l.kestrel-fleet",
   "fed.l.albatross-fleet",
