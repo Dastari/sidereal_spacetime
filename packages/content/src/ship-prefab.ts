@@ -4105,6 +4105,26 @@ const INSTALLED = new Map([
       1.15,
     ),
   ],
+  // The dome is heavier than the pointed hull of the Choir.
+  [
+    "au.s.shuttle-plan",
+    planPropulsion(
+      "ligong-propulsion-v1",
+      "resonance-drive.aurelian.sm",
+      1.08,
+      1.08,
+      1,
+    ),
+  ],
+  // Two engines each, just within what the flight computer uses.
+  [
+    "rj.s.shuttle-plan",
+    planPropulsion("cloy-propulsion-v1", "ion-drive.salvaged.sm", 0.8, 1, 1),
+  ],
+  [
+    "cw.s.shuttle-plan",
+    planPropulsion("provost-propulsion-v1", "thrust-block.sm", 0.83, 1.15, 1.1),
+  ],
 ]);
 export function installedPropulsion(doc: ShipPrefabDocumentV1) {
   const installed = INSTALLED.get(doc.id);
