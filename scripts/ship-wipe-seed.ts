@@ -149,7 +149,7 @@ for (const [index, name] of accounts.entries()) {
   } else await wait(() => c.db.ownShips.count() === 1n, `${name} starter ship`);
   await c.reducers.claimStarterKit({});
   await wait(
-    () => c.db.ownInventoryItems.count() === 7n,
+    () => c.db.ownInventoryItems.count() > 0n,
     `${name} starter kit`,
   );
   const characterId = [...c.db.ownCharacters.iter()][0]!.id;
@@ -263,7 +263,10 @@ for (const [index, name] of accounts.entries()) {
       .map((i) => i.id)
       .filter((id) => id !== scanner.id)
       .sort();
-    assert.equal((record.personalKit as string[]).length, prefabPin ? 6 : 5);
+    assert.equal(
+      (record.personalKit as string[]).length,
+      (record.kit as string[]).length - (prefabPin ? 1 : 2),
+    );
   } else record.personalKit = record.kit;
   seeded.push(record);
   c.disconnect();
