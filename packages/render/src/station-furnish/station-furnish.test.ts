@@ -248,7 +248,10 @@ describe("station furniture", () => {
     let consoles = 0;
     for (const { room, at, rotationDeg, ...spec } of KEYSTONE_PLAN.fixtures) {
       const own = (KEYSTONE_FURNISH.rooms[room] ?? []).filter(
-        ([, x, y]) => Math.hypot(x - at[0]!, y - at[1]!) < 0.1,
+        // Bases, frames and lines are made for the machine that stands there.
+        ([piece, x, y]) =>
+          !/^(plinth|hoist|frame\.battery|riser)\b/.test(piece) &&
+          Math.hypot(x - at[0]!, y - at[1]!) < 0.1,
       );
       // The big tree grows out of its ring of seats.
       if (!own.length || spec.kind === "tree") continue;
@@ -288,8 +291,15 @@ describe("station furniture", () => {
             undefined,
           );
       for (const { id, room, kind, polygon } of deck.blockers)
-        if (kind !== "furnish" && kind !== "void" && room)
-          for (const corner of polygon) expect(hit(corner), id).toBe(undefined);
+        if (kind !== "furnish" && kind !== "void" && room) {
+          // A machine stands on or in a base of its own, never half on it.
+          const base =
+            kind.startsWith("equipment:") &&
+            furniture.some((f) => polygon.every((p) => inside(p, f.polygon)));
+          if (!base)
+            for (const corner of polygon)
+              expect(hit(corner), id).toBe(undefined);
+        }
       for (const route of station.plan.routes)
         if (route.deck === deck.deck)
           route.points.slice(1).forEach((to, i) => {

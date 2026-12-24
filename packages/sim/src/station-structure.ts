@@ -631,7 +631,7 @@ export function compileStation(
       deck: fixture.deck,
       room: fixture.room,
       kind: fixture.kind,
-      heightM,
+      heightM: heightM + (fixture.raisedM ?? 0),
       polygon: (fixture.kind === "tree"
         ? circle(w / 2)
         : corners([-w / 2, -d / 2, w / 2, d / 2])
