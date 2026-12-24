@@ -8,6 +8,8 @@ import {
   roomToStand,
   type ShopSlot,
 } from "./station-shop-pieces";
+import { SHIP_PART_DEFINITIONS, shipPart } from "./ship-part-items";
+import { drawnSizeM } from "./ship-part-sizes";
 import { shopLayout } from "./station-shop-layout";
 import { shopOffers, STATION_SHOPS, stationShop } from "./station-shops";
 
@@ -80,7 +82,7 @@ describe("goods on the furniture of a station", () => {
       if (shop.kind === "kiosk") expect(layout.displays).toHaveLength(4);
     }
   });
-  it("dresses a figure in one set and shows big parts at their size", () => {
+  it("dresses a figure in one set", () => {
     const eva = shopLayout(KEYSTONE, stationShop("eva")!)!;
     const figure = eva.displays.find(
       (d) => d.definitionId === "wardrobe-study-eva-pilot-chest",
@@ -103,17 +105,49 @@ describe("goods on the furniture of a station", () => {
         "wardrobe-uniform-liner-common",
       ]),
     );
+  });
+  it("shows every ship part for sale at its real size (#917)", () => {
+    let parts = 0;
+    for (const shop of STATION_SHOPS) {
+      const { displays } = shopLayout(KEYSTONE, shop)!;
+      for (const { definitionId } of shopOffers(shop)) {
+        const part = shipPart(definitionId);
+        if (!part) continue;
+        parts++;
+        const mine = displays.filter((d) => d.definitionId === definitionId);
+        expect(mine.length, `${shop.id} ${definitionId}`).toBeGreaterThan(0);
+        for (const { box, heightM } of mine)
+          drawnSizeM(part.id)!.forEach((n, i) =>
+            expect(n, `${definitionId} at ${heightM}`).toBeLessThanOrEqual(
+              box[i]!,
+            ),
+          );
+      }
+    }
+    expect(parts).toBe(SHIP_PART_DEFINITIONS.length);
     const hall = shopLayout(KEYSTONE, stationShop("ship-hall")!)!;
-    const stands = hall.displays.filter((d) => d.piece.includes("stand.part"));
-    expect(stands).toHaveLength(10);
-    const sections = new Map(
-      shopOffers(stationShop("ship-hall")!).map((o) => [
-        o.definitionId,
-        o.section,
-      ]),
+    expect(hall.displays).toHaveLength(13);
+    expect(hall.displays.every((d) => d.floor)).toBe(true);
+    // The camera looks north: a hanging sign just south of a part would hide it.
+    const signs = KEYSTONE_PLAN.fixtures.filter(
+      (f) =>
+        f.kind === "sign-hanging" && f.room === "hall" && f.rotationDeg === 0,
     );
-    expect(new Set(stands.map((d) => sections.get(d.definitionId))).size).toBe(
-      4,
-    );
+    expect(signs.length).toBeGreaterThan(0);
+    for (const { definitionId, at, box } of hall.displays)
+      for (const sign of signs) {
+        const behind = at[1] - sign.at[1],
+          aside = Math.abs(at[0] - sign.at[0]) - box[0] / 2;
+        expect(
+          behind < 0 || behind > 8 || aside > 4.4,
+          `${definitionId} behind ${sign.id}`,
+        ).toBe(true);
+      }
+  });
+  it("lets a customer reach a part from in front of it, not its neighbours", () => {
+    const { displays } = shopLayout(KEYSTONE, stationShop("power")!)!;
+    const row = displays.filter((d) => d.piece === "power-s/stand.show.4-1");
+    expect(row).toHaveLength(4);
+    expect(row.every((d) => d.reachM === 2)).toBe(true);
   });
 });

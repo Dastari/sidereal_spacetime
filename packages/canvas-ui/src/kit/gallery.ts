@@ -11,6 +11,7 @@ import { pages as contraband } from "../contraband-gallery";
 import { pages as shops } from "../shop-gallery";
 import { pages as machines } from "../machines/gallery";
 import { pages as station } from "../station-gallery";
+import { pages as developer } from "../developer/gallery";
 
 export const kitSections: readonly KitSection[] = [
   { id: "display", title: "Buttons and display", pages: display },
@@ -23,6 +24,7 @@ export const kitSections: readonly KitSection[] = [
   { id: "contraband", title: "Contraband and the law", pages: contraband },
   { id: "machines", title: "Machines", pages: machines },
   { id: "station", title: "Station", pages: station },
+  { id: "developer", title: "Developer mode", pages: developer },
 ];
 
 const RAIL = 214;

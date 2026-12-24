@@ -1,3 +1,4 @@
+import { nameText } from "./kit/display/text";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import type { CrewAppearance } from "@sidereal/render/crew/appearance";
 import type { CharacterPreviewAppearance } from "@sidereal/render/character-preview";
@@ -996,6 +997,7 @@ export function createCanvasEntryUI(
     const active = character.id === state.activeId;
     const title = wide ? 30 : 21;
     drawText(ui, character.name, x, r.y + (wide ? 17 : 10), {
+      name: true,
       size: title,
       color: palette.text,
       width: w,
@@ -1037,7 +1039,7 @@ export function createCanvasEntryUI(
         const room = (paired && facts.length > 1 ? column : inner) - size - 18;
         ui.text(label, fx + size + 11, fy + 1, 14, palette.muted, room);
         ui.text(
-          value,
+          nameText(value),
           fx + size + 11,
           fy + 19,
           wide ? 17 : 15,
@@ -1108,7 +1110,7 @@ export function createCanvasEntryUI(
           );
         const tx = box.x + box.w + 14;
         ui.text(
-          entry.name,
+          nameText(entry.name),
           tx,
           y + side / 2 - 18,
           17,
@@ -1155,7 +1157,7 @@ export function createCanvasEntryUI(
           align: "center",
           width: tw - 6,
         });
-        const hint = `${slotName(entry.slot)}: ${entry.name}`;
+        const hint = `${slotName(entry.slot)}: ${nameText(entry.name)}`;
         if (ui.passiveHover(box) && ui.pointerType === "mouse")
           drawTextTip(ui, "equipment-tip", box, hint);
       });
@@ -1282,7 +1284,7 @@ export function createCanvasEntryUI(
       creating ? "New character" : (active?.name ?? "Character"),
       x,
       r.y + (wide ? 17 : 10),
-      { size: wide ? 28 : 19, color: palette.text, width: w },
+      { name: true, size: wide ? 28 : 19, color: palette.text, width: w },
     );
     let y = r.y + (wide ? 62 : 38);
     if (creating) y += drawName({ x, y, w, h: 100 }, state, false);

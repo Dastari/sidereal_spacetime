@@ -31,7 +31,7 @@ def material(name, lamps, paint):
     or the colour of one that is the same on every ship."""
     slot = name.split("~")[0]
     lamp = next((v for v in lamps if v[0] == slot), None)
-    base = "emit_a" if lamp else paint.get(slot, slot.split("@")[0])
+    base = "emit_a" if lamp else "primary" if slot == "glass_cab" else paint.get(slot, slot.split("@")[0])
     data = PALETTE[base] if isinstance(base, str) else dict(PALETTE["primary"], colour=base)
     # Paint lies matt on these parts: a sheen from above turns red pale and dark blue black.
     family_ = data["family"] if lamp or slot in ("metal", "dark") else "rubber"
@@ -43,6 +43,9 @@ def material(name, lamps, paint):
     else:
         metal, rough = FINISH[family_]
         out["pbrMetallicRoughness"] = dict(baseColorFactor=[*data["colour"], 1], metallicFactor=metal, roughnessFactor=rough)
+    if slot == "glass_cab":  # clear panes: the shower
+        out["extras"].update(sr_family="glass", family="glass")
+        out.update(alphaMode="BLEND", pbrMetallicRoughness=dict(baseColorFactor=[0.25, 0.6, 0.85, 0.2], metallicFactor=0, roughnessFactor=0.05))
     return out
 
 

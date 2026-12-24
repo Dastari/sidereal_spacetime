@@ -225,6 +225,41 @@ describe("station shops", () => {
       targetId: rifle.id,
     });
   });
+  it("keeps what was sold from a shelf that went to the Ship Hall (#917)", () => {
+    f.buy("engines", "part.rcs.sm", 1, 900);
+    const [sold] = f.db.stationShopStock.iter();
+    const [stationId] = JSON.parse(sold.id);
+    const put = (shopId: string, definitionId: string, quantity: number) => {
+      f.db.stationShopStock.rows.clear();
+      f.db.stationShopStock.insert({
+        ...sold,
+        id: JSON.stringify([stationId, shopId, definitionId, "common"]),
+        shopKey: JSON.stringify([stationId, shopId]),
+        definitionId,
+        quantity,
+      });
+    };
+    const EMITTER = "part.shield-emitter.md";
+    put("guns-and-shields", EMITTER, 1);
+    const seen = () =>
+      visibleShopShelves(f.ctx).map((r) => [
+        r.shopId,
+        r.definitionId,
+        r.quantity,
+      ]);
+    expect(seen()).toEqual([["ship-hall", EMITTER, 1]]);
+    expect(() => f.buy("ship-hall", EMITTER, 2, 4400)).toThrow(/that many/);
+    expect(() => f.buy("guns-and-shields", EMITTER, 1, 4400)).toThrow(
+      /not sell/,
+    );
+    f.buy("ship-hall", EMITTER, 1, 4400);
+    // One shelf, in its new shop.
+    expect(seen()).toEqual([["ship-hall", EMITTER, 0]]);
+    expect(f.db.stationShopStock.iter()).toHaveLength(1);
+    // The small shop's own shelf of a part that the hall always had is gone.
+    put("power", "part.reactor.md", 0);
+    expect(seen()).toEqual([]);
+  });
   it("does nothing the second time the same operation arrives", () => {
     const same = { operationId: "once", expectedRevision: f.revision() };
     f.buy("weapons", "rifle", 1, 720, same);
@@ -475,7 +510,6 @@ describe("station shops", () => {
     expect(visibleStationShops(f.ctx).map((s) => s.shopId)).toEqual([
       "noodle-bar",
       "freight",
-      "kiosk-7",
     ]);
     expect(() => f.buy("weapons", "rifle", 1, 720)).toThrow(/counter/);
     at("guns", [92, 88.5]);

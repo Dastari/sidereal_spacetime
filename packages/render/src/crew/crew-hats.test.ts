@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Matrix } from "@babylonjs/core/Maths/math.vector";
@@ -135,8 +136,13 @@ it("shows every hat on every hairstyle, and none narrower than the head", async 
     hair[mode] = {};
     for (const id of HAIR) hair[mode][id] = sides(await triangles(id, mode));
   }
+  // Many hats are one shape in other colours. Each shape is held against the hair once.
+  const done = new Set<string>();
   for (const [id, part] of HATS) {
     const tri = await triangles(id, "full");
+    const shape = createHash("sha1").update(tri).digest("base64");
+    if (done.has(`${shape} ${part.hair_mode}`)) continue;
+    done.add(`${shape} ${part.hair_mode}`);
     const hat = sides(tri);
     const shares = HAIR.map(
       (style) => [shown(hat, hair[part.hair_mode!][style]), style] as const,

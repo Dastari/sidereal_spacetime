@@ -12,10 +12,10 @@ import {
   stationAssemblyGeometry,
 } from "./station-assembly";
 import { factionFinishes } from "./faction-finishes";
+import { every } from "@sidereal/content/test-every";
 
-test.each(stationAssemblyFamilies)(
-  "exterior %s stays in the floor envelope and fits a fixed set of batches",
-  (family) => {
+test("every exterior stays in the floor envelope and fits a fixed set of batches", () =>
+  every(stationAssemblyFamilies, (family) => {
     const plan = stationAssembly(family, 713);
     const { bounds, batches } = stationAssemblyGeometry(plan);
     // A chamfer removes part of the bounding box on rotated wings.
@@ -71,8 +71,7 @@ test.each(stationAssemblyFamilies)(
       expect(inverted).toBe(0);
     }
     expect(triangles).toBeLessThan(60000);
-  },
-);
+  }));
 
 test("repainting and changing power leave geometry intact, with complete release on exit", () => {
   const engine = new NullEngine(),
@@ -114,9 +113,8 @@ test("repainting and changing power leave geometry intact, with complete release
   }
 });
 
-test.each(stationAssemblyFamilies)(
-  "fits %s districts and terminals into the same orbital envelope",
-  (family) => {
+test("fits the districts and terminals of every family into the same orbital envelope", () =>
+  every(stationAssemblyFamilies, (family) => {
     const assembly = stationAssembly(family, 713, 16);
     for (const geometry of [stationAssemblyGeometry, stationCutawayGeometry]) {
       const { bounds, batches } = geometry(assembly);
@@ -134,8 +132,7 @@ test.each(stationAssemblyFamilies)(
       }
       expect(triangles).toBeLessThan(150000);
     }
-  },
-);
+  }));
 
 test("dense freight districts keep cutaway signage in existing 16-bit batches", () => {
   const station = stationAssembly("spine", 2415085369, 16);

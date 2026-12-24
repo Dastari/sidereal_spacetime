@@ -1,6 +1,7 @@
 import { drawGlassMedia, type GlassMediaSource } from "../../glass-media";
 import { contains, type Rect } from "../../layout";
 import type { CanvasUI } from "../../toolkit";
+import { nameText } from "../display/text";
 import {
   clamp,
   colors,
@@ -276,7 +277,7 @@ export function drawSummaryCard(ui: CanvasUI, r: Rect, card: SummaryCard) {
   const x = r.x + (media ? media + 12 : 0),
     w = r.x + r.w - x;
   const badge = card.badge ? tag(ui, card.badge, r.x + r.w, y + 9, tone) : 0;
-  ui.text(card.title, x, y, 18, colors.text, w - badge - 8);
+  ui.text(nameText(card.title), x, y, 18, colors.text, w - badge - 8);
   if (card.subtitle) ui.text(card.subtitle, x, y + 22, 13, tone, w);
   y += Math.max(media, card.subtitle ? 40 : 24) + 8;
   if (card.text) y += prose(ui, card.text, r.x, y, r.w, 13) + 6;

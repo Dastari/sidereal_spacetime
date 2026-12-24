@@ -36,6 +36,7 @@ import {
   stationFurnishRow,
   stationFurnishSmall,
 } from "./furnish";
+import { every } from "@sidereal/content/test-every";
 
 const kit = stationFurnishTestKit();
 const draw = stationFurnishDress(kit);
@@ -106,14 +107,12 @@ describe("station furniture", () => {
           expect(far, `${id} ${i}`).toBeLessThan(reach(id, 0)[i]! + 0.2),
         );
   });
-  it.each(Object.keys(KEYSTONE_FURNISH.rooms))(
-    "keeps %s inside its share of the picture",
-    (room) => {
+  it("keeps every room inside its share of the picture", () =>
+    every(Object.keys(KEYSTONE_FURNISH.rooms), (room) => {
       expect(dress(room, 0)).toBeLessThan(230_000);
       // The warehouse is the largest: 432 crates in its racks.
       expect(dress(room, 1)).toBeLessThan(80_000);
-    },
-  );
+    }));
   it("leaves room for the walls in every view, all doors open", () => {
     const station = stationStructure("keystone", 1)!,
       { plan } = station,

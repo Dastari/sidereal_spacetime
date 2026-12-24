@@ -238,9 +238,29 @@ const PIECES = read({
   "fill.bottles": ["Bottles", "Goods", "Bottles, glasses and jars."],
   "fill.boxes": ["Boxes", "Goods", "Grey store boxes and small cases."],
   "fill.clothes": ["Folded clothes", "Goods", "Work clothes in all sizes."],
+  "fill.coils": [
+    "Coils and cable",
+    "Goods",
+    "Copper windings, cable reels and a hose.",
+  ],
   "fill.drink": ["Drinks", "Goods", "Bottles and cans."],
   "fill.food": ["Food", "Goods", "Packets, cans and jars."],
+  "fill.fuses": [
+    "Fuses and tool cases",
+    "Goods",
+    "Fuses, power cells and tools in their cases.",
+  ],
   "fill.mixed": ["Groceries", "Goods", "A little of everything."],
+  "fill.pumps": [
+    "Pumps and motors",
+    "Goods",
+    "Pump heads, filters, a small motor and a meter.",
+  ],
+  "fill.tubes": [
+    "Pipes and tubes",
+    "Goods",
+    "Pipes, seals, glass tubes and a valve.",
+  ],
   "frame.target": [
     "Target",
     "Shooting range",
@@ -481,6 +501,11 @@ const PIECES = read({
     "Shop",
     "Goods on both sides, and low enough to see over.",
   ],
+  "shelf.wide": [
+    "Wide shelf",
+    "Shop",
+    "Broad places for crates and covers of ships.",
+  ],
   "shelf.office": [
     "Office shelf",
     "Office",
@@ -503,6 +528,36 @@ const PIECES = read({
     "Large part stand",
     "Display",
     "Shows a big ship part. Walk around it.",
+  ],
+  "stand.show.1": [
+    "Low part stand",
+    "Display",
+    "One ship part at its real size.",
+  ],
+  "stand.show.2": [
+    "Low part stand",
+    "Display",
+    "Two ship parts at their real size.",
+  ],
+  "stand.show.4": [
+    "Low part stand",
+    "Display",
+    "Four ship parts at their real size.",
+  ],
+  "stand.show.big": [
+    "Showroom plate",
+    "Display",
+    "A big ship part at its real size. Walk around it.",
+  ],
+  "stand.show.long": [
+    "Showroom plate",
+    "Display",
+    "A drive or a ship gun at its real size. Walk around it.",
+  ],
+  "stand.show.pair": [
+    "Low part stand",
+    "Display",
+    "Two broad ship parts at their real size.",
   ],
   "stand.plinth": ["Plinth", "Display", "A lit plinth for one special piece."],
   "stool.bar": ["Bar stool", "Seat", "High enough to lean on the bar."],

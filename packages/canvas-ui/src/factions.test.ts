@@ -9,7 +9,7 @@ afterEach(() => {
 
 const neutral: FactionRow = {
   id: "fed",
-  name: "Federation",
+  name: "Orion Crest",
   theirs: 0,
   yours: 0,
   theirWar: false,
@@ -82,7 +82,7 @@ test("only the outbound stance can be drafted, and only Apply commits", () => {
   const messages = f.draw({ theirs: 36 });
   expect(f.stance()).toBe("−75");
   expect(messages).toContain("Apply to enter hostile standing");
-  expect(messages).toContain("Federation · Holding fire");
+  expect(messages).toContain("Orion Crest · Holding fire");
   f.click("stance-apply-fed");
   expect(f.actions.setStanding).not.toHaveBeenCalled();
   expect(f.find("dialog-accept").label).toBe("Apply −75");
@@ -119,7 +119,7 @@ test("war requires a separate confirmation and ceasefire never clears hostile st
   expect(f.actions.setWar).toHaveBeenLastCalledWith("fed", false);
   expect(f.actions.setStanding).not.toHaveBeenCalled();
   expect(f.draw({ theirWar: true })).toContain(
-    "Federation · Will fire in range",
+    "Orion Crest · Will fire in range",
   );
 });
 
@@ -128,7 +128,7 @@ test("live Sentinel range follows its own faction while viewing another", () => 
   f.click("faction-ally");
   const labels = f.draw({ theirWar: true });
   expect(labels).toContain("175 m");
-  expect(labels).toContain("Federation · Will fire in range");
+  expect(labels).toContain("Orion Crest · Will fire in range");
   f.click("sentinel-waypoint");
   expect(f.actions.sentinelWaypoint).toHaveBeenCalledOnce();
   f.draw({}, true);

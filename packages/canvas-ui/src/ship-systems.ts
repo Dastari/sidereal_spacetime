@@ -1,3 +1,4 @@
+import { nameText } from "./kit/display/text";
 import { createSystemsMapView, type SystemsMap } from "./systems-map";
 export type { MapPoint, MapLine, SystemsMap } from "./systems-map";
 import { choiceRowHeight, drawSwitch } from "./kit/choices/toggles";
@@ -319,7 +320,7 @@ export function createShipSystemsWindow(
       return used + 12;
     };
     let y = r.y;
-    for (const line of ui.wrap(entry.name, r.w, 20)) {
+    for (const line of ui.wrap(nameText(entry.name), r.w, 20)) {
       drawText(ui, line.trimEnd(), r.x, y, { size: 20 });
       y += 25;
     }
@@ -400,7 +401,7 @@ export function createShipSystemsWindow(
               "systems-entry-" + entry.id,
               box,
               {
-                title: entry.name,
+                title: nameText(entry.name),
                 detail: entry.status,
                 meta: kind === "Cargo" ? undefined : shortId(entry.id),
                 icon: (ui, at, color) =>
@@ -517,6 +518,7 @@ export function createShipSystemsWindow(
             const wide = v.w >= BESIDE;
             const buttons = wide ? 316 : 0;
             drawText(ui, state.name, v.x, v.y, {
+              name: true,
               size: 20,
               width: v.w - buttons,
             });

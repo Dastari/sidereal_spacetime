@@ -1559,6 +1559,17 @@ export const DefensePlatformBerth = __t.object("DefensePlatformBerth", {
 });
 export type DefensePlatformBerth = __Infer<typeof DefensePlatformBerth>;
 
+export const DeveloperSession = __t.object("DeveloperSession", {
+  characterId: __t.string(),
+  owner: __t.identity(),
+  enteredMicros: __t.u64(),
+  floorId: __t.string(),
+  localX: __t.f64(),
+  localY: __t.f64(),
+  hitMicros: __t.u64(),
+});
+export type DeveloperSession = __Infer<typeof DeveloperSession>;
+
 export const DockedBoardingRequestStatus = __t.object("DockedBoardingRequestStatus", {
   id: __t.string(),
   linkId: __t.string(),
@@ -3031,12 +3042,6 @@ export const OwnStationCargoStatus = __t.object("OwnStationCargoStatus", {
   revision: __t.u64(),
 });
 export type OwnStationCargoStatus = __Infer<typeof OwnStationCargoStatus>;
-
-export const OwnStationConveyorLanes = __t.object("OwnStationConveyorLanes", {});
-export type OwnStationConveyorLanes = __Infer<typeof OwnStationConveyorLanes>;
-
-export const OwnStationConveyorParcels = __t.object("OwnStationConveyorParcels", {});
-export type OwnStationConveyorParcels = __Infer<typeof OwnStationConveyorParcels>;
 
 export const OwnStationFreight = __t.object("OwnStationFreight", {});
 export type OwnStationFreight = __Infer<typeof OwnStationFreight>;
@@ -5087,36 +5092,6 @@ export const StationConveyorLane = __t.object("StationConveyorLane", {
 });
 export type StationConveyorLane = __Infer<typeof StationConveyorLane>;
 
-export const StationConveyorLaneStatus = __t.object("StationConveyorLaneStatus", {
-  id: __t.string(),
-  instanceId: __t.string(),
-  deckId: __t.string(),
-  laneId: __t.string(),
-  freightBays: __t.u32(),
-  segmentCount: __t.u32(),
-  lengthM: __t.f64(),
-  speedMps: __t.f64(),
-  autoUnload: __t.bool(),
-  enabled: __t.bool(),
-  powered: __t.bool(),
-  obstructed: __t.bool(),
-  hasObstruction: __t.bool(),
-  obstructionM: __t.f64(),
-  downstreamFull: __t.bool(),
-  status: __t.string(),
-  indicator: __t.string(),
-  beltPhaseM: __t.f64(),
-  segmentStatusesJson: __t.string(),
-  parcelCount: __t.u32(),
-  queueCount: __t.u32(),
-  revision: __t.u64(),
-  effectiveSpeedMps: __t.f64(),
-  lastTickMicros: __t.u64(),
-  sourceContainerId: __t.string(),
-  destinationContainerId: __t.string(),
-});
-export type StationConveyorLaneStatus = __Infer<typeof StationConveyorLaneStatus>;
-
 export const StationConveyorParcelItem = __t.object("StationConveyorParcelItem", {
   id: __t.string(),
   laneKey: __t.string(),
@@ -5129,23 +5104,6 @@ export const StationConveyorParcelItem = __t.object("StationConveyorParcelItem",
   enqueuedMicros: __t.u64(),
 });
 export type StationConveyorParcelItem = __Infer<typeof StationConveyorParcelItem>;
-
-export const StationConveyorParcelStatus = __t.object("StationConveyorParcelStatus", {
-  id: __t.string(),
-  laneKey: __t.string(),
-  laneId: __t.string(),
-  parcelId: __t.string(),
-  definitionId: __t.string(),
-  centerM: __t.f64(),
-  moving: __t.bool(),
-  queued: __t.bool(),
-  queueIndex: __t.i32(),
-  revision: __t.u64(),
-  itemId: __t.string(),
-  lastTickMicros: __t.u64(),
-  effectiveSpeedMps: __t.f64(),
-});
-export type StationConveyorParcelStatus = __Infer<typeof StationConveyorParcelStatus>;
 
 export const StationConveyorReceipt = __t.object("StationConveyorReceipt", {
   id: __t.string(),

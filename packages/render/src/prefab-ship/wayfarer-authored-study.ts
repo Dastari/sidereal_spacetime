@@ -698,8 +698,10 @@ export async function loadAuthoredStudy(
         const coated = !!options.paintKit?.has(piece.id);
         // A moving part has one mesh for all its solid colours and finishes.
         // Surfaces that get the panel texture, lamps and glass stay apart.
-        // So have the fixed parts of a gun, which have no texture coordinates.
-        const fixed = !joint && !data.uvs && piece.id.startsWith("module.");
+        // So have the fixed parts of a gun and of ship furniture, which have no
+        // texture coordinates.
+        const fixed =
+          !joint && !data.uvs && /^(module|prop\.cabin)\./.test(piece.id);
         const solid =
           (joint || fixed) &&
           paint &&

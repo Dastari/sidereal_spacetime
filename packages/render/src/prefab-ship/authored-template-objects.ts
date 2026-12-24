@@ -1,4 +1,5 @@
 import { DECK_CRATE_WIDTH } from "@sidereal/sim/prefab-deck-objects";
+import { CABIN_DESIGNS } from "@sidereal/content/cabin-furniture";
 import { G, TEXEL } from "@sidereal/content/construction-grammar";
 import { PILOT_CHAIR } from "@sidereal/content/ship-prefab";
 import { interiorArtQuarterTurns } from "@sidereal/content/ship-furniture";
@@ -23,6 +24,7 @@ export const TEMPLATE_OBJECT_PIECES: Readonly<Record<string, string>> = {
   "shipyard.equipment.medical-bed": "prop.props_quarters.bed_single",
   "shipyard.equipment.pilot-seat": "prop.props_bridge.pilot_chair",
   "shipyard.equipment.wall-locker": "prop.props_quarters.locker_lit",
+  ...Object.fromEntries(CABIN_DESIGNS.map((id) => [id, "prop." + id])),
 };
 const FACING = { fore: 0, port: 1, aft: 2, starboard: 3 } as const;
 

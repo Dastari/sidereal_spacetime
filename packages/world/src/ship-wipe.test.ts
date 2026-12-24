@@ -887,7 +887,7 @@ test("operator assigns the owner-picked Wren prefab: owned ship, active access, 
   const instance = f.db.constructionInstance.id.find(actor.shipId);
   expect(instance.blueprintId).toMatch(/^trusted-prefab:fed\.s\.wren:/);
   expect(instance.blueprintSha256).toBe(wren.blueprintSha256);
-  expect(f.db.ship.id.find(actor.shipId).name).toBe("Wren");
+  expect(f.db.ship.id.find(actor.shipId).name).toBe("Teal");
   expect(f.db.ship.id.find(actor.shipId).owner.toHexString()).toBe(OWNER_A);
   expect(f.db.gameShipAccess.shipId.find(actor.shipId)).toMatchObject({
     characterId: a.actor.id,

@@ -97,6 +97,20 @@ describe("keyed shared-world cache", () => {
     expect(store.remove("shipMotion", "a", old)).toBe(false);
     expect(store.sampleShip("a")?.x).toBe(40);
   });
+  it("shows another design of a ship, also with a lower revision, but no older one", () => {
+    const store = new SharedWorldStore(() => 1000),
+      looks = (publishedExteriorAssetId: string, appearanceRevision: bigint) =>
+        store.upsert("shipDescription", {
+          ...{ shipId: "a", displayName: "A" },
+          ...{ publishedExteriorAssetId, appearanceRevision },
+        });
+    expect(looks("wren", 10n)).toBe(true);
+    expect(looks("wren", 9n)).toBe(false);
+    expect(looks("petrel", 2n)).toBe(true);
+    expect(store.getSnapshot().shipDescription[0]).toMatchObject({
+      ...{ publishedExteriorAssetId: "petrel", appearanceRevision: 2n },
+    });
+  });
   it("bounds row counts, sample counts, invalid data and one selected admission", () => {
     const store = new SharedWorldStore(() => 1000, {
       ships: 1,

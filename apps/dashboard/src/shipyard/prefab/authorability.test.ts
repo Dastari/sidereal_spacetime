@@ -71,6 +71,7 @@ import {
 } from "./tool-actions";
 
 import { buildLibrary, writeDraft } from "./usePrefabDocument";
+import { every } from "@sidereal/content/test-every";
 
 type Doc = ShipPrefabDocumentV1;
 const catalog = defaultPrefabComponentCatalog();
@@ -442,19 +443,25 @@ describe("every editable grammar preset is authorable with the Shipyard tools", 
   it("covers every template, including the fleet designs", () => {
     expect(EDITABLE_PREFAB_SHIPS.length).toBe(15);
   });
-  // Each incremental editor operation revalidates the growing document. Large
-  // fleet templates need more than Vitest's 5 s default on shared CI runners.
-  for (const t of EDITABLE_PREFAB_SHIPS)
-    it(`rebuilds ${t.id} exactly`, () => {
-      const doc = rebuild(t);
-      expect(doc).toStrictEqual(t);
-      expect(canonicalShipPrefabJson(readShipPrefab(doc))).toBe(
-        canonicalShipPrefabJson(t),
-      );
-      expect(
-        validateShipPrefab(doc, catalog).filter((i) => i.severity === "error"),
-      ).toEqual([]);
-    }, 20_000);
+  // Each incremental editor operation revalidates the growing document, and this
+  // builds the whole fleet.
+  it(
+    "rebuilds every ship exactly",
+    () =>
+      every(EDITABLE_PREFAB_SHIPS, (t) => {
+        const doc = rebuild(t);
+        expect(doc).toStrictEqual(t);
+        expect(canonicalShipPrefabJson(readShipPrefab(doc))).toBe(
+          canonicalShipPrefabJson(t),
+        );
+        expect(
+          validateShipPrefab(doc, catalog).filter(
+            (i) => i.severity === "error",
+          ),
+        ).toEqual([]);
+      }),
+    60_000,
+  );
 });
 
 describe("every grammar construct is reachable from the tools", () => {

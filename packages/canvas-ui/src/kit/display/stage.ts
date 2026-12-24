@@ -61,6 +61,7 @@ export function drawNamePlate(ui: CanvasUI, r: Rect, props: NamePlateProps) {
   const top = r.y + (r.h - size - (detail ? sub + 3 : 0)) / 2;
   const middle = r.x + r.w / 2;
   drawText(ui, name, middle, top, {
+    name: true,
     size,
     align: "center",
     width: r.w - 12,

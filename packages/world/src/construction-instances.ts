@@ -835,9 +835,7 @@ export function leaveReview(
       ctx.db as Partial<Context["db"]>
     ).stationVisitorAdmission?.characterId?.find(actor.id)
   )
-    throw new SenderError(
-      "Active station visit must depart via leave_station_visitor",
-    );
+    throw new SenderError("End the visit to the station first");
   requireStandingConstructionActor(ctx, actor.id);
   requireNoConstructionStair(ctx, actor.id);
   const location = ctx.db.constructionLocation.characterId.find(actor.id);

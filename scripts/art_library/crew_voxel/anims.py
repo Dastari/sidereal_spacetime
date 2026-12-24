@@ -829,7 +829,7 @@ def lib():
     # so feet stay planted (no sliding) when the runtime scales playback by speed / nominalSpeed.
     # NOTE (CREW-2 2026-09-30): the step/period estimate over-reads walk/crouch/carry by ~20 % and
     # under-reads the flight-phase run. These metadata values are planted-foot speeds measured from the GLB
-    # (packages/render/src/crew/voxel-crew-stride.test.ts). Re-measure after any re-export.
+    # Re-measure after any re-export.
     fnact("walk", True, cycle(gait, 14, step=26, lift=4.5, bob=1.4, lean=6, arm_swing=32, elbow=20),
           {"nominalSpeed": 1.791})
     # run: long stride with a flight phase (each foot grounded 32% -> both airborne ~36%), strong

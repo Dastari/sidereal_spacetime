@@ -35,7 +35,7 @@ export const inSentence = (name: string) =>
   name
     .split(" ")
     .map((word) =>
-      /^[A-Z][a-z]+$/.test(word) && word !== "Aurelian"
+      /^[A-Z][a-z]+$/.test(word) && word !== "Hamal"
         ? word.toLowerCase()
         : word,
     )

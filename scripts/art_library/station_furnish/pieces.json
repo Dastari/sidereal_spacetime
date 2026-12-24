@@ -5222,6 +5222,374 @@
       "paint": "fit:warm",
       "lod0": { "triangles": 576, "vertices": 360, "draws": 1 },
       "lod1": { "triangles": 250, "vertices": 228, "draws": 1 }
+    },
+    {
+      "id": "stand.show.4",
+      "group": "showroom",
+      "note": "Low stand for four ship parts one tile wide",
+      "size": [5.0, 1.5, 0.25],
+      "cells": [5, 2],
+      "bounds": [
+        [-2.522, -0.772, 0.0],
+        [2.522, 0.772, 0.345]
+      ],
+      "lamps": 4,
+      "slots": ["primary", "secondary", "metal", "dark", "emit_a", "emit_b"],
+      "pinned": ["safety", "screen"],
+      "collision": [[-2.5, -0.75, 2.5, 0.75, 0.25]],
+      "sockets": [
+        {
+          "name": "goods.1",
+          "at": [-1.725, 0.03, 0.25],
+          "box": [1.1, 2.2, 1.15],
+          "turnDeg": 0,
+          "hold": "flat"
+        },
+        {
+          "name": "goods.2",
+          "at": [-0.575, 0.03, 0.25],
+          "box": [1.1, 2.2, 1.15],
+          "turnDeg": 0,
+          "hold": "flat"
+        },
+        {
+          "name": "goods.3",
+          "at": [0.575, 0.03, 0.25],
+          "box": [1.1, 2.2, 1.15],
+          "turnDeg": 0,
+          "hold": "flat"
+        },
+        {
+          "name": "goods.4",
+          "at": [1.725, 0.03, 0.25],
+          "box": [1.1, 2.2, 1.15],
+          "turnDeg": 0,
+          "hold": "flat"
+        }
+      ],
+      "use": [
+        { "kind": "customer", "at": [-1.725, -1.35], "faceDeg": 0 },
+        { "kind": "customer", "at": [-0.575, -1.35], "faceDeg": 0 },
+        { "kind": "customer", "at": [0.575, -1.35], "faceDeg": 0 },
+        { "kind": "customer", "at": [1.725, -1.35], "faceDeg": 0 }
+      ],
+      "paint": "faction",
+      "lod0": { "triangles": 1500, "vertices": 1140, "draws": 1 },
+      "lod1": { "triangles": 516, "vertices": 956, "draws": 1 }
+    },
+    {
+      "id": "stand.show.2",
+      "group": "showroom",
+      "note": "Low stand for two ship parts two tiles long",
+      "size": [5.0, 1.5, 0.25],
+      "cells": [5, 2],
+      "bounds": [
+        [-2.522, -0.772, 0.0],
+        [2.522, 0.772, 0.345]
+      ],
+      "lamps": 2,
+      "slots": ["primary", "secondary", "metal", "dark", "emit_a", "emit_b"],
+      "pinned": ["safety", "screen"],
+      "collision": [[-2.5, -0.75, 2.5, 0.75, 0.25]],
+      "sockets": [
+        {
+          "name": "goods.1",
+          "at": [-1.175, 0.03, 0.25],
+          "box": [2.25, 2.2, 1.15],
+          "turnDeg": 0,
+          "hold": "flat"
+        },
+        {
+          "name": "goods.2",
+          "at": [1.175, 0.03, 0.25],
+          "box": [2.25, 2.2, 1.15],
+          "turnDeg": 0,
+          "hold": "flat"
+        }
+      ],
+      "use": [
+        { "kind": "customer", "at": [-1.175, -1.35], "faceDeg": 0 },
+        { "kind": "customer", "at": [1.175, -1.35], "faceDeg": 0 }
+      ],
+      "paint": "faction",
+      "lod0": { "triangles": 1312, "vertices": 944, "draws": 1 },
+      "lod1": { "triangles": 408, "vertices": 760, "draws": 1 }
+    },
+    {
+      "id": "stand.show.1",
+      "group": "showroom",
+      "note": "Low stand for one ship part three tiles long",
+      "size": [3.5, 1.5, 0.25],
+      "cells": [4, 2],
+      "bounds": [
+        [-1.772, -0.772, 0.0],
+        [1.772, 0.772, 0.345]
+      ],
+      "lamps": 1,
+      "slots": ["primary", "secondary", "metal", "dark", "emit_a", "emit_b"],
+      "pinned": ["safety", "screen"],
+      "collision": [[-1.75, -0.75, 1.75, 0.75, 0.25]],
+      "sockets": [
+        {
+          "name": "goods.1",
+          "at": [0.0, 0.03, 0.25],
+          "box": [3.1, 2.2, 1.15],
+          "turnDeg": 0,
+          "hold": "flat"
+        }
+      ],
+      "use": [{ "kind": "customer", "at": [0.0, -1.35], "faceDeg": 0 }],
+      "paint": "faction",
+      "lod0": { "triangles": 1218, "vertices": 846, "draws": 1 },
+      "lod1": { "triangles": 354, "vertices": 662, "draws": 1 }
+    },
+    {
+      "id": "stand.show.pair",
+      "group": "showroom",
+      "note": "Low stand for two ship parts of two by two tiles",
+      "size": [5.0, 2.5, 0.25],
+      "cells": [5, 3],
+      "bounds": [
+        [-2.522, -1.272, 0.0],
+        [2.522, 1.272, 0.345]
+      ],
+      "lamps": 2,
+      "slots": ["primary", "secondary", "metal", "dark", "emit_a", "emit_b"],
+      "pinned": ["safety", "screen"],
+      "collision": [[-2.5, -1.25, 2.5, 1.25, 0.25]],
+      "sockets": [
+        {
+          "name": "goods.1",
+          "at": [-1.175, 0.03, 0.25],
+          "box": [2.2, 2.3, 2.1],
+          "turnDeg": 0,
+          "hold": "flat"
+        },
+        {
+          "name": "goods.2",
+          "at": [1.175, 0.03, 0.25],
+          "box": [2.2, 2.3, 2.1],
+          "turnDeg": 0,
+          "hold": "flat"
+        }
+      ],
+      "use": [
+        { "kind": "customer", "at": [-1.175, -1.85], "faceDeg": 0 },
+        { "kind": "customer", "at": [1.175, -1.85], "faceDeg": 0 }
+      ],
+      "paint": "faction",
+      "lod0": { "triangles": 1312, "vertices": 944, "draws": 1 },
+      "lod1": { "triangles": 448, "vertices": 840, "draws": 1 }
+    },
+    {
+      "id": "stand.show.big",
+      "group": "showroom",
+      "note": "Showroom floor plate for one part of up to three by three tiles",
+      "size": [3.5, 3.5, 0.25],
+      "cells": [4, 4],
+      "bounds": [
+        [-1.772, -1.772, 0.0],
+        [1.772, 1.772, 0.345]
+      ],
+      "lamps": 1,
+      "slots": ["primary", "secondary", "metal", "dark", "emit_a", "emit_b"],
+      "pinned": ["safety", "screen"],
+      "collision": [[-1.75, -1.75, 1.75, 1.75, 0.25]],
+      "sockets": [
+        {
+          "name": "goods.1",
+          "at": [0.0, 0.03, 0.25],
+          "box": [3.1, 2.9, 3.0],
+          "turnDeg": 0,
+          "hold": "flat"
+        }
+      ],
+      "use": [{ "kind": "customer", "at": [0.0, -2.35], "faceDeg": 0 }],
+      "paint": "faction",
+      "lod0": { "triangles": 1370, "vertices": 990, "draws": 1 },
+      "lod1": { "triangles": 466, "vertices": 886, "draws": 1 }
+    },
+    {
+      "id": "stand.show.long",
+      "group": "showroom",
+      "note": "Showroom floor plate for one drive or ship gun of up to five tiles",
+      "size": [5.5, 2.5, 0.25],
+      "cells": [6, 3],
+      "bounds": [
+        [-2.772, -1.272, 0.0],
+        [2.772, 1.272, 0.345]
+      ],
+      "lamps": 1,
+      "slots": ["primary", "secondary", "metal", "dark", "emit_a", "emit_b"],
+      "pinned": ["safety", "screen"],
+      "collision": [[-2.75, -1.25, 2.75, 1.25, 0.25]],
+      "sockets": [
+        {
+          "name": "goods.1",
+          "at": [0.0, 0.03, 0.25],
+          "box": [5.1, 2.9, 2.1],
+          "turnDeg": 0,
+          "hold": "flat"
+        }
+      ],
+      "use": [{ "kind": "customer", "at": [0.0, -1.85], "faceDeg": 0 }],
+      "paint": "faction",
+      "lod0": { "triangles": 1218, "vertices": 846, "draws": 1 },
+      "lod1": { "triangles": 394, "vertices": 742, "draws": 1 }
+    },
+    {
+      "id": "shelf.wide",
+      "group": "showroom",
+      "note": "The lit shop shelf with two wide places on a board, for crates and covers of ships",
+      "size": [2.0, 0.6, 2.4],
+      "cells": [2, 1],
+      "bounds": [
+        [-1.0, -0.3, 0.0],
+        [1.0, 0.301, 2.4]
+      ],
+      "lamps": 1,
+      "slots": ["primary", "secondary", "accent", "metal", "dark", "emit_a"],
+      "pinned": ["lamp", "paper"],
+      "collision": [[-1.0, -0.3, 1.0, 0.3, 2.4]],
+      "sockets": [
+        { "name": "sign.header", "at": [0.0, -0.2, 2.335], "size": [1.6, 0.1] },
+        { "name": "board.1", "at": [0.0, -0.02, 0.35], "size": [1.8, 0.42] },
+        { "name": "board.2", "at": [0.0, -0.02, 1.0], "size": [1.8, 0.42] },
+        { "name": "board.3", "at": [0.0, -0.02, 1.65], "size": [1.8, 0.42] },
+        {
+          "name": "goods.1",
+          "at": [-0.46, 0.0, 1.65],
+          "box": [0.88, 0.55, 0.48],
+          "turnDeg": 0,
+          "hold": "flat"
+        },
+        {
+          "name": "goods.2",
+          "at": [0.46, 0.0, 1.65],
+          "box": [0.88, 0.55, 0.48],
+          "turnDeg": 0,
+          "hold": "flat"
+        },
+        {
+          "name": "goods.3",
+          "at": [-0.46, 0.0, 1.0],
+          "box": [0.88, 0.55, 0.48],
+          "turnDeg": 0,
+          "hold": "flat"
+        },
+        {
+          "name": "goods.4",
+          "at": [0.46, 0.0, 1.0],
+          "box": [0.88, 0.55, 0.48],
+          "turnDeg": 0,
+          "hold": "flat"
+        },
+        {
+          "name": "goods.5",
+          "at": [-0.46, 0.0, 0.35],
+          "box": [0.88, 0.55, 0.48],
+          "turnDeg": 0,
+          "hold": "flat"
+        },
+        {
+          "name": "goods.6",
+          "at": [0.46, 0.0, 0.35],
+          "box": [0.88, 0.55, 0.48],
+          "turnDeg": 0,
+          "hold": "flat"
+        }
+      ],
+      "paint": "faction",
+      "lod0": { "triangles": 802, "vertices": 640, "draws": 1 },
+      "lod1": { "triangles": 210, "vertices": 402, "draws": 1 }
+    },
+    {
+      "id": "fill.coils",
+      "group": "showroom",
+      "note": "Copper windings, cable reels and a hose for one shelf board",
+      "size": [1.8, 0.42, 0.34],
+      "cells": [2, 1],
+      "bounds": [
+        [-0.874, -0.15, -0.002],
+        [0.87, 0.132, 0.32]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "trim", "metal", "dark", "emit_a"],
+      "pinned": ["cargo:white", "pack:a", "pack:b"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 1940, "vertices": 1665, "draws": 1 },
+      "lod1": { "triangles": 976, "vertices": 865, "draws": 1 }
+    },
+    {
+      "id": "fill.tubes",
+      "group": "showroom",
+      "note": "Pipes, seals, glass tubes and a valve for one shelf board",
+      "size": [1.8, 0.42, 0.34],
+      "cells": [2, 1],
+      "bounds": [
+        [-0.87, -0.15, -0.0],
+        [0.874, 0.15, 0.346]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "trim", "metal", "dark", "emit_a"],
+      "pinned": ["cargo:red", "pack:a", "pack:b"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 2136, "vertices": 1983, "draws": 1 },
+      "lod1": { "triangles": 1074, "vertices": 1039, "draws": 1 }
+    },
+    {
+      "id": "fill.pumps",
+      "group": "showroom",
+      "note": "Pump heads, filters, a motor and a meter for one shelf board",
+      "size": [1.8, 0.42, 0.34],
+      "cells": [2, 1],
+      "bounds": [
+        [-0.87, -0.19, 0.0],
+        [0.87, 0.13, 0.285]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "trim", "metal", "dark", "emit_a"],
+      "pinned": [
+        "cargo:amber",
+        "cargo:blue",
+        "cargo:red",
+        "cargo:white",
+        "pack:a",
+        "paper",
+        "safety",
+        "screen"
+      ],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 1662, "vertices": 1523, "draws": 1 },
+      "lod1": { "triangles": 598, "vertices": 638, "draws": 1 }
+    },
+    {
+      "id": "fill.fuses",
+      "group": "showroom",
+      "note": "Fuses, power cells and tool cases for one shelf board",
+      "size": [1.8, 0.42, 0.34],
+      "cells": [2, 1],
+      "bounds": [
+        [-0.872, -0.13, 0.0],
+        [0.87, 0.13, 0.322]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent", "metal", "dark", "emit_a"],
+      "pinned": [
+        "cargo:amber",
+        "cargo:red",
+        "cargo:white",
+        "pack:a",
+        "safety",
+        "signal"
+      ],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 1306, "vertices": 1100, "draws": 1 },
+      "lod1": { "triangles": 274, "vertices": 371, "draws": 1 }
     }
   ]
 }

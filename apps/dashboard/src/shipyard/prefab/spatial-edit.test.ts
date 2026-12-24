@@ -8,6 +8,7 @@ import { blankShipPrefab } from "@sidereal/content/ship-prefab";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import type { ToolState } from "./keymap";
 import { planHit, spatialEdit, workingHeight } from "./spatial-edit";
+import { every } from "@sidereal/content/test-every";
 
 const catalog = defaultPrefabComponentCatalog();
 const doc = blankShipPrefab("test.s.draft", "Draft");
@@ -44,9 +45,8 @@ it("maps the oblique camera ray through the selected ship-local height", () => {
     workingHeight(doc, tools, "deck"),
   );
 });
-it.each(SHAPE_TILE_IDS)(
-  "snaps each turn and reflection of %s with the exact authoring polygon",
-  (shape) => {
+it("snaps each turn and reflection of every tile with the exact authoring polygon", () =>
+  every(SHAPE_TILE_IDS, (shape) => {
     const empty = { ...doc, volumes: [{ ...doc.volumes[0], tiles: [] }] };
     for (const rot of [0, 1, 2, 3] as const)
       for (const reflected of [false, true]) {
@@ -62,8 +62,7 @@ it.each(SHAPE_TILE_IDS)(
         expect(tile).toEqual({ shape, rot, reflected, x: -3, y: 5 });
         expect(edit.paths[0].slice(0, -1)).toEqual(placedTilePolygon(tile));
       }
-  },
-);
+  }));
 it("rejects overlaps, disconnected islands and half-valid mirrored edits without changing the draft", () => {
   for (const x of [3.5, 10.5]) {
     const edit = spatialEdit(doc, catalog, tools, [x, 1.5])!;

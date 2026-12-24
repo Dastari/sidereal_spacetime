@@ -1,4 +1,4 @@
-import { chamfer, drawText, textWidth } from "./kit/display/text";
+import { chamfer, drawText, textWidth, nameText } from "./kit/display/text";
 import type { Rect } from "./layout";
 import { uiTheme } from "@sidereal/ui/theme";
 import { palette, rgba, type CanvasUI } from "./toolkit";
@@ -139,7 +139,7 @@ export function drawSpeechBubble(
     head = bubble.name ? NAME : 0;
   const w = Math.ceil(
       Math.max(
-        bubble.name ? textWidth(ui, bubble.name, NAME_SIZE) : 0,
+        bubble.name ? textWidth(ui, nameText(bubble.name), NAME_SIZE) : 0,
         ...lines.map((line) => textWidth(ui, line, SIZE)),
       ) +
         PAD_X * 2,
@@ -170,6 +170,7 @@ export function drawSpeechBubble(
   ctx.restore();
   if (bubble.name)
     drawText(ui, bubble.name, rect.x + PAD_X, rect.y + PAD_Y - 1, {
+      name: true,
       size: NAME_SIZE,
       color: palette.blue,
     });

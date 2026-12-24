@@ -2470,7 +2470,7 @@
       "highPack": true
     },
     "epic.bulkhead.helmet": {
-      "label": "Bulkhead helmet",
+      "label": "Gousset helmet",
       "family": "Bulkhead",
       "set": "epic.bulkhead",
       "quality": "epic",
@@ -2517,7 +2517,7 @@
       }
     },
     "epic.bulkhead.chest": {
-      "label": "Bulkhead chest",
+      "label": "Gousset chest",
       "family": "Bulkhead",
       "set": "epic.bulkhead",
       "quality": "epic",
@@ -2564,7 +2564,7 @@
       }
     },
     "epic.bulkhead.shoulders": {
-      "label": "Bulkhead shoulders",
+      "label": "Gousset shoulders",
       "family": "Bulkhead",
       "set": "epic.bulkhead",
       "quality": "epic",
@@ -2605,7 +2605,7 @@
       }
     },
     "epic.bulkhead.gloves": {
-      "label": "Bulkhead gloves",
+      "label": "Gousset gloves",
       "family": "Bulkhead",
       "set": "epic.bulkhead",
       "quality": "epic",
@@ -2646,7 +2646,7 @@
       }
     },
     "epic.bulkhead.belt": {
-      "label": "Bulkhead belt",
+      "label": "Gousset belt",
       "family": "Bulkhead",
       "set": "epic.bulkhead",
       "quality": "epic",
@@ -2687,7 +2687,7 @@
       }
     },
     "epic.bulkhead.legs": {
-      "label": "Bulkhead legs",
+      "label": "Gousset legs",
       "family": "Bulkhead",
       "set": "epic.bulkhead",
       "quality": "epic",
@@ -2734,7 +2734,7 @@
       }
     },
     "epic.bulkhead.boots": {
-      "label": "Bulkhead boots",
+      "label": "Gousset boots",
       "family": "Bulkhead",
       "set": "epic.bulkhead",
       "quality": "epic",
@@ -2775,7 +2775,7 @@
       }
     },
     "epic.bulkhead.back": {
-      "label": "Bulkhead pack",
+      "label": "Gousset pack",
       "family": "Bulkhead",
       "set": "epic.bulkhead",
       "quality": "epic",
@@ -4304,7 +4304,7 @@
       }
     },
     "legend.thunderhead.helmet": {
-      "label": "Thunderhead helmet",
+      "label": "Bayamo helmet",
       "family": "Thunderhead",
       "set": "legend.thunderhead",
       "quality": "legendary",
@@ -4351,7 +4351,7 @@
       }
     },
     "legend.thunderhead.chest": {
-      "label": "Thunderhead chest",
+      "label": "Bayamo chest",
       "family": "Thunderhead",
       "set": "legend.thunderhead",
       "quality": "legendary",
@@ -4398,7 +4398,7 @@
       }
     },
     "legend.thunderhead.shoulders": {
-      "label": "Thunderhead shoulders",
+      "label": "Bayamo shoulders",
       "family": "Thunderhead",
       "set": "legend.thunderhead",
       "quality": "legendary",
@@ -4439,7 +4439,7 @@
       }
     },
     "legend.thunderhead.gloves": {
-      "label": "Thunderhead gloves",
+      "label": "Bayamo gloves",
       "family": "Thunderhead",
       "set": "legend.thunderhead",
       "quality": "legendary",
@@ -4480,7 +4480,7 @@
       }
     },
     "legend.thunderhead.belt": {
-      "label": "Thunderhead belt",
+      "label": "Bayamo belt",
       "family": "Thunderhead",
       "set": "legend.thunderhead",
       "quality": "legendary",
@@ -4521,7 +4521,7 @@
       }
     },
     "legend.thunderhead.legs": {
-      "label": "Thunderhead legs",
+      "label": "Bayamo legs",
       "family": "Thunderhead",
       "set": "legend.thunderhead",
       "quality": "legendary",
@@ -4568,7 +4568,7 @@
       }
     },
     "legend.thunderhead.boots": {
-      "label": "Thunderhead boots",
+      "label": "Bayamo boots",
       "family": "Thunderhead",
       "set": "legend.thunderhead",
       "quality": "legendary",
@@ -6810,7 +6810,7 @@
       "highPack": true
     },
     "legend.longwatch.helmet": {
-      "label": "Longwatch helmet",
+      "label": "Rondel helmet",
       "family": "Longwatch",
       "set": "legend.longwatch",
       "quality": "legendary",
@@ -6857,7 +6857,7 @@
       }
     },
     "legend.longwatch.chest": {
-      "label": "Longwatch chest",
+      "label": "Rondel chest",
       "family": "Longwatch",
       "set": "legend.longwatch",
       "quality": "legendary",
@@ -6904,7 +6904,7 @@
       }
     },
     "legend.longwatch.shoulders": {
-      "label": "Longwatch shoulders",
+      "label": "Rondel shoulders",
       "family": "Longwatch",
       "set": "legend.longwatch",
       "quality": "legendary",
@@ -6945,7 +6945,7 @@
       }
     },
     "legend.longwatch.gloves": {
-      "label": "Longwatch gloves",
+      "label": "Rondel gloves",
       "family": "Longwatch",
       "set": "legend.longwatch",
       "quality": "legendary",
@@ -6986,7 +6986,7 @@
       }
     },
     "legend.longwatch.belt": {
-      "label": "Longwatch belt",
+      "label": "Rondel belt",
       "family": "Longwatch",
       "set": "legend.longwatch",
       "quality": "legendary",
@@ -7027,7 +7027,7 @@
       }
     },
     "legend.longwatch.legs": {
-      "label": "Longwatch legs",
+      "label": "Rondel legs",
       "family": "Longwatch",
       "set": "legend.longwatch",
       "quality": "legendary",
@@ -7074,7 +7074,7 @@
       }
     },
     "legend.longwatch.boots": {
-      "label": "Longwatch boots",
+      "label": "Rondel boots",
       "family": "Longwatch",
       "set": "legend.longwatch",
       "quality": "legendary",
