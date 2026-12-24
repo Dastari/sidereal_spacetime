@@ -8,7 +8,7 @@ import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import { GUN_ITEMS } from "@sidereal/content/gun-items";
 import { silencerFor } from "@sidereal/content/silencers";
-import type { PrefabBeamModel } from "@sidereal/sim/prefab-beam";
+import type { BeamObject, PrefabBeamModel } from "@sidereal/sim/prefab-beam";
 import {
   beamAround,
   CAMERA_HEALTH,
@@ -23,7 +23,11 @@ import {
   type CameraEye,
   type CameraWatch,
 } from "@sidereal/sim/station-cameras";
-import type { CompiledStation } from "@sidereal/sim/station-structure";
+import {
+  stationDeckId,
+  type CompiledStation,
+} from "@sidereal/sim/station-structure";
+import { factoryCover } from "./factory-floor-space";
 import { stationBeamModel } from "@sidereal/sim/station-walk";
 import {
   bestSighting,
@@ -255,8 +259,12 @@ export function forgetNotices(ctx: Context, characterId: string) {
 /** Walls near a camera. A door that moved makes a new model, so one set for each
  * state of the doors is kept, and only for the latest few. */
 const near = new WeakMap<PrefabBeamModel, Map<string, PrefabBeamModel>>();
-const decks = new Map<string, { key: string; beam: PrefabBeamModel }>();
-/** The beam model of a deck as its doors are now, kept while they stay so. */
+const decks = new Map<
+  string,
+  { key: string; lines: BeamObject[]; beam: PrefabBeamModel }
+>();
+/** The beam model of a deck as its doors and production lines are now, kept
+ * while they stay so. */
 export function deckBeam(
   ctx: Context,
   stationId: string,
@@ -266,11 +274,18 @@ export function deckBeam(
   const passages = stationPassages(ctx, stationId),
     key = `${station.plan.revision}:${[...passages.doors].sort().join()}`,
     id = `${stationId}/${deck}`,
+    lines = factoryCover(ctx, stationId, stationDeckId(stationId, deck)),
     old = decks.get(id);
-  if (old?.key === key) return old.beam;
-  const beam = stationBeamModel(station, deck, passages);
-  if (!beam) return undefined;
-  decks.set(id, { key, beam });
+  if (
+    old?.key === key &&
+    old.lines.length === lines.length &&
+    old.lines.every((part, i) => part === lines[i])
+  )
+    return old.beam;
+  const built = stationBeamModel(station, deck, passages);
+  if (!built) return undefined;
+  const beam = { ...built, objects: [...built.objects, ...lines] };
+  decks.set(id, { key, lines, beam });
   return beam;
 }
 export function eyeLine(beam: PrefabBeamModel) {

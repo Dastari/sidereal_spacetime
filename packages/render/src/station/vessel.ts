@@ -410,6 +410,10 @@ export function createStationVessel(
         drones,
         sections: state.stationWays?.sections,
         watch: state.watch,
+        lines:
+          deck === undefined
+            ? undefined
+            : covered?.get(stationDeckId(input.id, deck)),
         passages: () =>
           live
             ? ways.passages()

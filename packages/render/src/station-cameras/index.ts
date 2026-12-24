@@ -3,7 +3,7 @@
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import type { PrefabBeamModel } from "@sidereal/sim/prefab-beam";
+import type { BeamObject, PrefabBeamModel } from "@sidereal/sim/prefab-beam";
 import {
   CAMERA_LENS_M,
   cameraEyes,
@@ -84,6 +84,8 @@ export interface WatchFrame {
   sections?: readonly StationSectionState[];
   watch?: StationWatchState;
   passages: () => StationPassages;
+  /** Production lines on the deck. The same list until one changes. */
+  lines?: readonly BeamObject[];
   /** Where somebody is drawn, station frame. */
   person?: (characterId: string) => { x: number; y: number } | undefined;
   reducedMotion?: boolean;
@@ -157,12 +159,29 @@ export function attachStationCameras(
   const power = stationPowerAnswers(plan, (id) =>
     sections?.find((s) => s.sectionId === id),
   );
-  /** Walls of a deck as its doors stand, kept while they stay so. */
-  let walls: { key: string; beam?: PrefabBeamModel } = { key: "" };
-  const wallsOf = (deck: number, passages: StationPassages) => {
+  /** What hides on a deck as its doors and lines stand, kept while they stay so. */
+  let walls: {
+    key: string;
+    lines?: readonly BeamObject[];
+    beam?: PrefabBeamModel;
+  } = { key: "" };
+  const wallsOf = (
+    deck: number,
+    passages: StationPassages,
+    lines: WatchFrame["lines"],
+  ) => {
     const key = `${deck}:${[...passages.doors].sort().join()}`;
-    if (key !== walls.key)
-      walls = { key, beam: stationBeamModel(station, deck, passages) };
+    if (key !== walls.key || lines !== walls.lines) {
+      const beam = stationBeamModel(station, deck, passages);
+      walls = {
+        key,
+        lines,
+        beam: beam && {
+          ...beam,
+          objects: [...beam.objects, ...(lines ?? [])],
+        },
+      };
+    }
     return walls.beam;
   };
   return {
@@ -279,7 +298,7 @@ export function attachStationCameras(
         areas.update(
           shown,
           f.floorM,
-          shown.length ? wallsOf(f.deck!, f.passages()) : walls.beam,
+          shown.length ? wallsOf(f.deck!, f.passages(), f.lines) : walls.beam,
           (id) => {
             const eye = eyes.get(id);
             // While it follows somebody it turns further than it swings.

@@ -15,10 +15,14 @@ import { onStationLeave } from "./station-hooks";
 import { attackedPerson, shotAtCamera } from "./station-watch";
 import {
   cameraInShot,
+  deckBeam,
+  eyeLine,
   ownStationNotices,
   visibleBrokenCameras,
   visibleWatchingCameras,
 } from "./station-sight";
+import { LINE_DESIGNS } from "@sidereal/sim/factory-line-designs";
+import { CROUCHED_M } from "@sidereal/sim/watch-sight";
 import { cameraEyes } from "@sidereal/sim/station-cameras";
 import {
   stationDeckId,
@@ -338,6 +342,40 @@ describe("cameras (#728)", () => {
   });
 });
 
+test("a smelter hides who crouches behind it from a patrol and a camera, a plain belt does not", () => {
+  // In the hall, with nothing else between these places.
+  const [x, y] = [HALL[0] - 9.5, HALL[1] - 4.5];
+  const sees = (kind: "patrol" | "camera", eye: number[], person: number[]) =>
+    eyeLine(deckBeam(w.ctx, STATION, w.structure(), 2)!)(
+      { id: kind, kind, x: x + eye[0]!, y: y + eye[1]!, yaw: 0 },
+      { x: x + person[0]!, y: y + person[1]!, heightM: CROUCHED_M, shows: 1 },
+    );
+  const smelter: [number[], number[]] = [
+      [9.5, 8.5],
+      [9.5, 2.3],
+    ],
+    belt: [number[], number[]] = [
+      [14.5, 6.5],
+      [14.5, 1.5],
+    ];
+  expect(sees("patrol", ...smelter)).toBe(true);
+  w.db.factoryLine.insert({
+    id: "line",
+    instanceId: STATION,
+    deckId: stationDeckId(STATION, 2),
+    x,
+    y,
+    layoutJson: JSON.stringify(
+      LINE_DESIGNS.find(({ id }) => id === "keystone-iron")!.layout,
+    ),
+  });
+  for (const kind of ["patrol", "camera"] as const) {
+    expect(sees(kind, ...smelter)).toBe(false);
+    expect(sees(kind, ...belt)).toBe(true);
+  }
+  w.db.factoryLine.id.delete("line");
+  expect(sees("patrol", ...smelter)).toBe(true);
+});
 test("whoever leaves the station is forgotten, and an empty hall costs nothing", () => {
   shoot();
   onStationLeave(w.ctx, "c1", STATION);
