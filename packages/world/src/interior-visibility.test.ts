@@ -32,7 +32,6 @@ import {
 } from "@sidereal/sim/prefab-construction";
 import { bindConstructionLayout } from "@sidereal/sim/construction-layout";
 import { writeGroundPlacement } from "@sidereal/sim/ground-placement";
-import { createConveyorLane } from "@sidereal/sim/station-conveyor";
 import { GAME_OWNED_TEMPLATE_NAMESPACE } from "./game-ship-access-authority";
 import {
   clearInteriorVisibilityCache,
@@ -59,10 +58,6 @@ import {
   ownShipAtmosphere,
 } from "./compartment-pressure";
 import { ownShipCargoContainers } from "./cargo-containers";
-import {
-  ownStationConveyorLanes,
-  ownStationConveyorParcels,
-} from "./station-conveyor";
 
 type Row = Record<string, any>;
 
@@ -135,9 +130,6 @@ const TABLE_PK: Record<string, string> = {
   stationVisitorAdmission: "characterId",
   stationRoomPolicy: "id",
   stationContainerPolicy: "containerId",
-  stationConveyorLane: "id",
-  stationConveyorBinding: "laneKey",
-  stationConveyorParcelItem: "id",
   shipPower: "shipId",
   shipPowerDevice: "id",
   systemBody: "id",
@@ -1343,55 +1335,6 @@ describe("server-authoritative interior visibility scoping (#291)", () => {
       });
     }
 
-    // Conveyor lanes with parcels in concourse (x: 2..6) and backroom (x: 10..14)
-    for (const [laneId, accessX] of [
-      ["lane-concourse", 2],
-      ["lane-backroom", 10],
-    ] as const) {
-      const laneKey = `${stationInstanceId}:${deckId}:${laneId}`;
-      const baseState = createConveyorLane({ laneId, freightBays: 4 });
-      const laneState = {
-        ...baseState,
-        parcels: [
-          {
-            id: `parcel-${laneId}`,
-            definitionId: "cargo-box",
-            centerM: 1,
-            lengthM: 0.8,
-            moving: true,
-          },
-        ],
-      };
-      db.stationConveyorLane.insert({
-        id: laneKey,
-        instanceId: stationInstanceId,
-        deckId,
-        laneId,
-        freightBays: 4,
-        segmentCount: 4,
-        lengthM: 4,
-        speedMps: 1,
-        maxQueue: 4,
-        autoUnload: false,
-        accessX,
-        accessY: 2,
-        accessZ: 0,
-        enabled: true,
-        powered: true,
-        obstructed: false,
-        hasObstruction: false,
-        obstructionM: 0,
-        downstreamFull: false,
-        segmentsJson: "",
-        stateJson: JSON.stringify(laneState),
-        status: "running",
-        indicator: "green",
-        beltPhaseM: 0,
-        revision: 1n,
-        lastTickMicros: 1_000_000n,
-      });
-    }
-
     const visitorCtx = ctxFor(db, PASSENGER);
     const staffCtx = ctxFor(db, STAFF);
 
@@ -1413,26 +1356,8 @@ describe("server-authoritative interior visibility scoping (#291)", () => {
       "st-salvage-concourse",
     ]);
     expect(ownDoors(visitorCtx).map((d) => d.id)).toEqual(["door-backroom"]);
-    expect(ownStationConveyorLanes(visitorCtx).map((l) => l.laneId)).toEqual([
-      "lane-concourse",
-    ]);
-    expect(
-      ownStationConveyorParcels(visitorCtx).map((p) => p.parcelId),
-    ).toEqual(["parcel-lane-concourse"]);
 
-    // Station staff preserves full deck conveyor visibility
-    expect(
-      ownStationConveyorLanes(staffCtx)
-        .map((l) => l.laneId)
-        .sort(),
-    ).toEqual(["lane-backroom", "lane-concourse"]);
-    expect(
-      ownStationConveyorParcels(staffCtx)
-        .map((p) => p.parcelId)
-        .sort(),
-    ).toEqual(["parcel-lane-backroom", "parcel-lane-concourse"]);
-
-    // Open door-backroom -> visitor immediately sees backroom crew/items/salvage/conveyor/door-vault,
+    // Open door-backroom -> visitor immediately sees backroom crew/items/salvage/door-vault,
     // while vault remains strictly hidden!
     const dBack = db.constructionDoor.id.find("door-backroom");
     db.constructionDoor.id.update({
@@ -1462,16 +1387,6 @@ describe("server-authoritative interior visibility scoping (#291)", () => {
         .map((d) => d.id)
         .sort(),
     ).toEqual(["door-backroom", "door-vault"]);
-    expect(
-      ownStationConveyorLanes(visitorCtx)
-        .map((l) => l.laneId)
-        .sort(),
-    ).toEqual(["lane-backroom", "lane-concourse"]);
-    expect(
-      ownStationConveyorParcels(visitorCtx)
-        .map((p) => p.parcelId)
-        .sort(),
-    ).toEqual(["parcel-lane-backroom", "parcel-lane-concourse"]);
     // Guard in vault is STILL strictly hidden
     expect(
       currentInteriorCrew(visitorCtx).some((c) => c.characterId === "st-guard"),

@@ -96,6 +96,7 @@ export async function stationCargoSmoke(
         tables.visibleStationCargo,
         tables.visibleShipLogic,
         tables.ownConstructionLocation,
+        tables.ownCharacterVitals,
       ]);
     await wait(() => applied, "cargo rows");
     const shipId = p.actor().shipId,
@@ -206,6 +207,12 @@ export async function stationCargoSmoke(
     assert(seen.has("beam") && seen.has("landing"));
     assert(!added().length, "no longer aboard");
     const unloadMs = Date.now() - started;
+    // The open hold has no air, so the player without a suit dies there and comes back a little later.
+    // The dead give no orders.
+    await until(
+      () => [...c.db.ownCharacterVitals.iter()][0]?.state === "active",
+      "alive again",
+    );
     await release([ids[0]!], true);
     await until(() => added().length === 1, "one crate back aboard");
     assert.equal(added()[0]!.id, ids[0]);
