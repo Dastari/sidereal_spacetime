@@ -161,4 +161,22 @@ it("leaves no way to earn by making things from what shops sell", () => {
     if (d && !p.setAside && least.has(p.id) && p.id !== "patch-kit")
       expect(basePrice(d) * SHOP_PRICES.pay.empty, p.id).toBeLessThan(cost(p));
   }
+  // Single items and ship parts crafted from shop goods must also never turn a profit.
+  for (const d of definitions.values()) {
+    const p = productOf(d);
+    if (!p?.recipe || p.setAside) continue;
+    const makeCost = cost(p);
+    if (!Number.isFinite(makeCost)) continue;
+    const worth = resaleWorth(
+      d,
+      "crafted",
+      { quality: "legendary", itemLevel: 20 },
+      material(p),
+    );
+    if (worth)
+      expect(
+        Number(payPrice(worth, { quantity: 0, full: 1 })),
+        d.id,
+      ).toBeLessThan(makeCost);
+  }
 });
