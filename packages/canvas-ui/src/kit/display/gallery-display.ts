@@ -24,6 +24,7 @@ import {
 } from "./composed";
 import { drawFlowLine, type FlowLineState } from "./flow-line";
 import { componentImage, page } from "./gallery-samples";
+import { drawHitDirection } from "./hit-direction";
 import {
   drawKeyPrompt,
   drawKeyTile,
@@ -1123,6 +1124,36 @@ const hud = page("hud", "HUD instruments", (ui) => {
             drawKeyPrompt(ui, r.x, r.y, "B", "Cancel rescue beacon", {
               width: r.w,
             }),
+        },
+        {
+          label: "Where a hit came from: one, two at once, fading, on white",
+          height: 230,
+          draw: (r) => {
+            const step = Math.min(r.w / 4, 215);
+            for (const [i, hits] of (
+              [
+                [[-0.6, 0.2]],
+                [
+                  [2.4, 0.2],
+                  [0.3, 0.2],
+                ],
+                [[Math.PI, 0.78]],
+                [[-Math.PI / 2, 0.2]],
+              ] as const
+            ).entries()) {
+              const at = { x: r.x + step * (i + 0.5), y: r.y + 115 };
+              if (i === 3) {
+                ui.ctx.fillStyle = colors.text;
+                ui.ctx.fillRect(at.x - step / 2, r.y, step, 230);
+              }
+              ui.ctx.fillStyle = i === 3 ? colors.panel : colors.textSecondary;
+              ui.ctx.beginPath();
+              ui.ctx.arc(at.x, at.y, 9, 0, Math.PI * 2);
+              ui.ctx.fill();
+              for (const [angle, age] of hits)
+                drawHitDirection(ui, at, { angle, age });
+            }
+          },
         },
         {
           label: "Tag over a bright hull",

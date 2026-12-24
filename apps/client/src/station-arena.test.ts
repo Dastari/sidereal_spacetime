@@ -210,6 +210,7 @@ it("has every armoury entry in some case", () => {
 it("shows the warning of the Watch that a drone in sight carries", () => {
   expect(watchNotice([])).toBeUndefined();
   expect(watchNotice([{ notice: "" }])).toBeUndefined();
+  expect(watchNotice([{ notice: "wary" }])?.stage).toBe("wary");
   expect(watchNotice([{ notice: "" }, { notice: "warned" }])).toEqual({
     kind: "watch",
     stage: "warned",

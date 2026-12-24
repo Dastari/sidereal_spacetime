@@ -734,12 +734,21 @@ function wound(ctx: Context, rows: readonly DroneRow[], shot: DroneShot) {
     damage = Math.min(damage, health - 1);
     if (!(damage > 0)) return;
   }
+  const target = ctx.db.character.id.find(shot.targetId);
   const result = damageCharacter(
     ctx,
     shot.targetId,
     damage,
     { causationId: `drone:${shot.droneId}:${shot.sequence}` },
     {
+      // A drone warns before it fires and stands in the open: the side only.
+      strike: target
+        ? {
+            angle: Math.atan2(drone.x - target.localX, drone.y - target.localY),
+            space: false,
+            hidden: false,
+          }
+        : undefined,
       armorPenetration: calibreBallisticsForWeapon(
         DRONES[drone.droneType as DroneType].weaponId,
       )?.characterArmorPenetration,

@@ -9,6 +9,7 @@
  * stations. Direct subscriptions to the private base tables behind those views are rejected.
  */
 import assert from "node:assert/strict";
+import type { ownerSql } from "./lifecycle-smoke";
 import { DbConnection, tables } from "../packages/net/src/generated";
 import { prefabExteriorAssetId } from "../packages/sim/src/ship-exterior";
 import { STARTER_PREFAB, STARTER_CATALOG } from "./native-starter-smoke";
@@ -78,6 +79,7 @@ const PRIVATE_TABLES = [
   "ship_running",
   "ship_running_dark",
   "ship_cover",
+  "character_struck",
   "ship_charge",
   "ship_running_order",
   "construction_flight_fitting",
@@ -105,6 +107,7 @@ const ITEM_PIN_COLUMNS = [
   "weaponRevision",
 ];
 
+type Sql = ReturnType<typeof ownerSql>;
 type Db = Record<
   string,
   { iter(): Iterable<Record<string, unknown>> } | undefined
@@ -134,13 +137,15 @@ function ownIdentifiers(c: DbConnection): Set<string> {
 
 /**
  * X-2 `published_item_definitions` is public by design: exact columns, only published or retired
- * item/weapon revisions. `own_item_definition_pins` holds only the observer's own items and cargo
- * it can reach, never the owner's (or anyone else's) pins.
+ * item/weapon revisions. `own_item_definition_pins` holds only the observer's own items and what
+ * lies in the crates of its own ship, near or far, never the owner's (or anyone else's) pins. The
+ * tables say where an item lies, not another view.
  */
 function checkItemDefinitionViews(
   spy: DbConnection,
   observer: DbConnection,
   owner: DbConnection,
+  sql: Sql,
 ) {
   const published = [...spy.db.publishedItemDefinitions.iter()];
   for (const row of published) {
@@ -159,11 +164,19 @@ function checkItemDefinitionViews(
       `published_item_definitions: item and weapon definitions only (${row.definitionRef})`,
     );
   }
+  const observerShips = [...observer.db.ownShips.iter()].map((ship) => ship.id);
+  assert.equal(observerShips.length, 1, "the observer has one ship");
+  const observerRoots = new Set(
+    sql(
+      ["container_id"],
+      `inventory_container_scope WHERE instance_id = '${observerShips[0]}'`,
+    ).map((row) => String(row.container_id)),
+  );
   const observerItems = new Set([
     ...[...observer.db.ownInventoryItems.iter()].map((i) => i.id),
-    ...[...observer.db.ownReachableCargoItems.iter()].map(
-      (i) => (i as { id: string }).id,
-    ),
+    ...sql(["item_id", "root_container_id"], "inventory_item_membership")
+      .filter((row) => observerRoots.has(String(row.root_container_id)))
+      .map((row) => String(row.item_id)),
   ]);
   const ownerItems = new Set(
     [...owner.db.ownInventoryItems.iter()].map((i) => i.id),
@@ -194,6 +207,8 @@ export async function itemDefinitionLeakSmoke(options: {
   owner: DbConnection;
   observer: DbConnection;
   observerToken: string;
+  /** Reads any table, as the database owner. */
+  sql: Sql;
   wait: (fn: () => boolean, label: string) => Promise<void>;
 }) {
   let applied = false;
@@ -216,6 +231,7 @@ export async function itemDefinitionLeakSmoke(options: {
       spy,
       options.observer,
       options.owner,
+      options.sql,
     );
     assert(published.length > 0, "published item definitions are public");
     return {
@@ -235,6 +251,8 @@ export async function visibilityLeakSmoke(options: {
   /** The observer's own connection (B), used to exclude identifiers both legitimately share. */
   observer: DbConnection;
   observerToken: string;
+  /** Reads any table, as the database owner. */
+  sql: Sql;
   wait: (fn: () => boolean, label: string) => Promise<void>;
 }) {
   const { owner, observer, wait } = options;
@@ -378,7 +396,12 @@ export async function visibilityLeakSmoke(options: {
       "own_eva_suit: only the observer's own suit",
     );
     // X-2 pinned definitions: published content public, pins own-only.
-    const { published, pins } = checkItemDefinitionViews(spy, observer, owner);
+    const { published, pins } = checkItemDefinitionViews(
+      spy,
+      observer,
+      owner,
+      options.sql,
+    );
     // Private base tables stay unreachable.
     const rejected: string[] = [];
     for (const name of PRIVATE_TABLES) {

@@ -119,13 +119,16 @@ export const SHIP_LOGIC_DEVICES: Readonly<
     kind: "airlock-controller",
     name: "Airlock controller",
     description:
-      "Interlocks an inner and an outer door (never both open) and runs a timed pressurisation cycle between them.",
+      "Interlocks up to four inner doors with an outer door (never open together) and runs a timed pressurisation cycle between them.",
     placement: "virtual",
     ports: [
       port("cycle", "in", "pulse", "Cycle"),
       port("open_inner", "in", "pulse", "Open inner"),
       port("open_outer", "in", "pulse", "Open outer"),
       port("inner_state", "in", "door-state", "Inner door state"),
+      port("inner_state_2", "in", "door-state", "Second inner door state"),
+      port("inner_state_3", "in", "door-state", "Third inner door state"),
+      port("inner_state_4", "in", "door-state", "Fourth inner door state"),
       port("outer_state", "in", "door-state", "Outer door state"),
       port("inner", "out", "door-command", "Inner door"),
       port("outer", "out", "door-command", "Outer door"),
@@ -136,6 +139,14 @@ export const SHIP_LOGIC_DEVICES: Readonly<
     connectorFamily: "dat-std",
   },
 };
+
+/** Where an airlock controller hears its inner doors, one port each. */
+export const AIRLOCK_INNER_STATE_PORTS: readonly string[] = [
+  "inner_state",
+  "inner_state_2",
+  "inner_state_3",
+  "inner_state_4",
+];
 
 export const SHIP_LOGIC_LIMITS = {
   devices: 64,
@@ -413,6 +424,24 @@ export function validateLogicWiring(logic: PrefabLogic): ShipLogicIssue[] {
             "error",
             "logic.airlock.incomplete",
             `Airlock controller ${d.id} needs its ${p} wired to a door`,
+            ref,
+          );
+      // The hatch opens on what the inner doors report, so each one it moves must report.
+      for (const l of logic.links)
+        if (
+          l.from.device === d.id &&
+          l.from.port === "inner" &&
+          !logic.links.some(
+            (back) =>
+              back.from.device === l.to.device &&
+              back.to.device === d.id &&
+              AIRLOCK_INNER_STATE_PORTS.includes(back.to.port),
+          )
+        )
+          push(
+            "error",
+            "logic.airlock.unwatched",
+            `Airlock controller ${d.id} needs the state of its inner door ${l.to.device}`,
             ref,
           );
     }
