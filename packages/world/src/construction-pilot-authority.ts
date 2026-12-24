@@ -254,7 +254,13 @@ export function constructionPilotRepository(
         precomputed.shipId === id
       ) {
         if (!precomputed.corePowered) return false;
-      } else if (!prefabPowerReady(ctx, id, instanceOf(id))) {
+      } else if (
+        !prefabPowerReady(
+          ctx,
+          id,
+          precomputed?.shipId === id ? precomputed.instance : undefined,
+        )
+      ) {
         return false;
       }
       // Entry/input recording already checked current actor/deck permission. Compile this one
