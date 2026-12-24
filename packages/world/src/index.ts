@@ -14,7 +14,7 @@ import {
 } from "./ship-place-tables";
 import { shipRest } from "./ship-rest-tables";
 import { shipRestOf, wakeShip, wakeShipAir } from "./ship-rest";
-import { syncShipPlaces } from "./ship-place";
+import { syncShipPlacesWithMotions } from "./ship-place";
 import { syncOutlooks } from "./station-outlook";
 import {
   changeMarkKey,
@@ -1927,14 +1927,14 @@ function holdsWalk(
   command: WalkCommand | null | undefined,
 ): command is WalkCommand {
   return (
+    !!command &&
+    (command.dx !== 0 || command.dy !== 0) &&
     inputControl.consumeInputControl(ctx, actor.id) &&
     ctx.db.station.shipId.find(actor.shipId)?.occupantId !== actor.id &&
     !ctx.db.couchSeat.characterId.find(actor.id) &&
     !combatDamage.isDead(ctx, actor.id) &&
     // EVA bodies move in eva.stepEva.
-    !eva.isInEva(ctx.db, actor.id) &&
-    !!command &&
-    (command.dx !== 0 || command.dy !== 0)
+    !eva.isInEva(ctx.db, actor.id)
   );
 }
 /** Walks server-derived time in steps of at most 50 ms. Every step repeats the exit,
@@ -2130,6 +2130,10 @@ function driftWatch(
   for (const claim of db.stationBerthClaim.iter()) ids.add(claim.shipId);
   return { ids, points, everything: db.shipMissileFlight.count() > 0n };
 }
+/** Disconnected characters whose `input.walkOwedMicros` is already confirmed 0n (#361). */
+const DISCONNECTED_WALK_CLEARED = new Set<string>();
+const MAX_DISCONNECTED_WALK_CLEARED = 2048;
+
 function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
   const restoreCaller = actAsServer(ctx, time);
   try {
@@ -2377,15 +2381,29 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       string,
       Map<string, readonly [number, number]>
     >();
+    const second = (micros = 0n) => micros / 1_000_000n;
+    const secondChanged =
+      second(previous?.last) !== second(ctx.timestamp.microsSinceUnixEpoch);
     for (const actor of ctx.db.character.iter()) {
-      // Every write already did this; it also covers a row an operator changed with SQL.
-      if (actor.connected) {
-        syncPlace(ctx.db, actor);
-        checkSight(ctx.db, actor);
-        connected.push(actor);
+      if (!actor.connected) {
+        if (!DISCONNECTED_WALK_CLEARED.has(actor.id)) {
+          const stored = ctx.db.input.characterId.find(actor.id);
+          if (stored && stored.walkOwedMicros !== 0n)
+            ctx.db.input.characterId.update({ ...stored, walkOwedMicros: 0n });
+          if (DISCONNECTED_WALK_CLEARED.size >= MAX_DISCONNECTED_WALK_CLEARED)
+            DISCONNECTED_WALK_CLEARED.clear();
+          DISCONNECTED_WALK_CLEARED.add(actor.id);
+        }
+        if (actor.sprinting) saveCharacter(ctx, { ...actor, sprinting: false });
+        continue;
       }
+      DISCONNECTED_WALK_CLEARED.delete(actor.id);
+      // Every write already updated character_place; once a second covers operator SQL edits.
+      if (secondChanged) syncPlace(ctx.db, actor);
+      checkSight(ctx.db, actor);
+      connected.push(actor);
       const command = ctx.db.input.characterId.find(actor.id);
-      const admitted = actor.connected && auth.canConsume(ctx, actor.owner);
+      const admitted = auth.canConsume(ctx, actor.owner);
       if (
         admitted &&
         !combatDamage.isDead(ctx, actor.id) &&
@@ -2408,13 +2426,15 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
             fresh,
           )
         : { walk: 0n, owed: 0n };
-      // Read again: the checks above clear the input of a lost control lease.
-      const stored = ctx.db.input.characterId.find(actor.id);
-      if (stored && stored.walkOwedMicros !== pay.owed)
-        ctx.db.input.characterId.update({
-          ...stored,
-          walkOwedMicros: pay.owed,
-        });
+      // Read again only when `holdsWalk` may have touched input or `walkOwedMicros` differs.
+      if (held || (command && command.walkOwedMicros !== pay.owed)) {
+        const stored = held ? ctx.db.input.characterId.find(actor.id) : command;
+        if (stored && stored.walkOwedMicros !== pay.owed)
+          ctx.db.input.characterId.update({
+            ...stored,
+            walkOwedMicros: pay.owed,
+          });
+      }
       if (!held || !fresh) {
         if (actor.sprinting) saveCharacter(ctx, { ...actor, sprinting: false });
         continue;
@@ -2433,17 +2453,15 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stepShipSalvageDrones(ctx);
     salvage.expireSalvageContainers(ctx);
     // A position that an operator changed with SQL shows within a second.
-    const second = (micros = 0n) => micros / 1_000_000n;
-    if (
-      syncShipPlaces(
-        ctx.db,
-        connected,
-        syncOutlooks(ctx.db, connected) ||
-          physics.changedMotions > 0 ||
-          second(previous?.last) !== second(ctx.timestamp.microsSinceUnixEpoch),
-      )
-    )
-      shipMountActivations.syncScannerSight(ctx);
+    const placesResult = syncShipPlacesWithMotions(
+      ctx.db,
+      connected,
+      syncOutlooks(ctx.db, connected) ||
+        physics.changedMotions > 0 ||
+        secondChanged,
+    );
+    if (placesResult.changed)
+      shipMountActivations.syncScannerSight(ctx, placesResult.motionsById);
   } finally {
     restoreCaller();
   }

@@ -104,7 +104,7 @@ import {
   signatureInTheDark,
   weaponsAreCold,
 } from "./ship-running-dark";
-import { shipMotionOf, shipMotionsIn } from "./ship-motion";
+import { shipMotionOf, shipMotionsIn, type ShipMotionRow } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -1759,26 +1759,94 @@ export function ownScannerContacts(ctx: ReadContext) {
   });
 }
 
+/** Cached stock scanner arcs per active ship revision so `syncScannerSight` skips 30 KB
+ * `constructionInstance` ABI deserialization on every 50 ms step (#361). */
+const SCANNER_RIG_CACHE = new Map<
+  string,
+  {
+    instanceRevision: bigint;
+    definitionSha256: string;
+    doc: ReturnType<typeof readShipArmament> extends infer R
+      ? R extends { doc: infer D }
+        ? D
+        : never
+      : never;
+    scanners: ReturnType<typeof readShipArmament> extends infer R
+      ? R extends { arcs: infer A }
+        ? A
+        : never
+      : never;
+  }
+>();
+const MAX_SCANNER_RIG_CACHE = 512;
+
+function cachedScannersFor(
+  ctx: Pick<Context, "db">,
+  shipId: string,
+  hasMountSlots: boolean,
+) {
+  const bindingRow = !hasMountSlots
+    ? ctx.db.constructionFlightBinding?.shipId.find(shipId)
+    : undefined;
+  if (bindingRow && bindingRow.lifecycle === "active") {
+    const cached = SCANNER_RIG_CACHE.get(shipId);
+    if (
+      cached &&
+      cached.instanceRevision === bindingRow.instanceRevision &&
+      cached.definitionSha256 === bindingRow.definitionSha256
+    )
+      return cached;
+    const rig = readShipArmament(ctx, shipId);
+    if (!rig) return undefined;
+    const scanners = rig.arcs.filter(
+      (arc) => arc.rangeM > 0 && rig.installed(arc.mount)?.sensor,
+    );
+    if (SCANNER_RIG_CACHE.size >= MAX_SCANNER_RIG_CACHE)
+      SCANNER_RIG_CACHE.clear();
+    const entry = {
+      instanceRevision: bindingRow.instanceRevision,
+      definitionSha256: bindingRow.definitionSha256,
+      doc: rig.doc,
+      scanners,
+    };
+    SCANNER_RIG_CACHE.set(shipId, entry);
+    return entry;
+  }
+  const rig = readShipArmament(ctx, shipId);
+  if (!rig) return undefined;
+  const scanners = rig.arcs.filter(
+    (arc) => arc.rangeM > 0 && rig.installed(arc.mount)?.sensor,
+  );
+  return { doc: rig.doc, scanners };
+}
+
 /** World step, after the contacts were measured: what the scanners of ships with players aboard
  * have in sight. Ships that nobody else is near have none. */
-export function syncScannerSight(ctx: Pick<Context, "db">) {
+export function syncScannerSight(
+  ctx: Pick<Context, "db">,
+  motionsById?: ReadonlyMap<string, ShipMotionRow>,
+) {
   const { spaceContacts, scannerSight } = ctx.db;
   if (!spaceContacts || !scannerSight) return;
   const left = new Set([...scannerSight.iter()].map((row) => row.observerId));
+  const hasMountSlots = (ctx.db.shipMountSlot?.count() ?? 1n) > 0n;
+  const motionOf = (id: string): ShipMotionRow | undefined =>
+    motionsById ? motionsById.get(id) : shipMotionOf(ctx.db, id);
   for (const { observerId, shipsJson } of [...spaceContacts.iter()]) {
     const ids = JSON.parse(shipsJson) as string[];
     if (ids.length < 2) continue;
-    const source = shipMotionOf(ctx.db, observerId);
-    const rig = source && readShipArmament(ctx, observerId);
-    const scanners = rig?.arcs.filter(
-      (arc) => arc.rangeM > 0 && rig.installed(arc.mount)?.sensor,
-    );
-    if (!source || !rig || !scanners?.length) continue;
-    const others = ids.flatMap((id) => {
-      const row = id !== observerId && shipMotionOf(ctx.db, id);
-      return row ? [row] : [];
-    });
-    saveSight(ctx.db, source, others, rig.doc, scanners);
+    const source = motionOf(observerId);
+    if (!source) continue;
+    const entry = cachedScannersFor(ctx, observerId, hasMountSlots);
+    if (!entry || !entry.scanners.length) continue;
+    const others: ShipMotionRow[] = [];
+    for (let i = 0; i < ids.length; i++) {
+      const id = ids[i]!;
+      if (id === observerId) continue;
+      const row = motionOf(id);
+      if (row) others.push(row);
+    }
+    saveSight(ctx.db, source, others, entry.doc, entry.scanners);
     left.delete(observerId);
   }
   for (const id of left) scannerSight.observerId.delete(id);
