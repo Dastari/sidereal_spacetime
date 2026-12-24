@@ -698,12 +698,28 @@ export function hullSides(
       }
       return;
     }
-    if (curve)
-      curvedSide(pen, length, ends, curve, top, bays, heavy ? knee : undefined);
+    if (curve) {
+      const [low, high] = top;
+      // Glass and gold have smooth curves; a large round corner of any other ship
+      // is built as strongly as its straight sides.
+      if (heavy && !glass && !input.crystals && curve.plates > 3 && high > 30)
+        roundCorner(pen, length, ends, curve, [knee, high], own);
+      else
+        curvedSide(
+          pen,
+          length,
+          ends,
+          curve,
+          [low, high],
+          bays,
+          heavy ? knee : undefined,
+        );
+    }
     const bay = {
         z: [knee, full - 6.6] as Range,
         cut: open ? belt[1] : Infinity,
         own,
+        patched: input.patched,
       },
       /** Heavy blocks from one mount or corner to the next. */
       armour = (from: number, to: number) => {
@@ -989,6 +1005,125 @@ function curvedSide(
       [low + 4, low + 5.4],
       { skip: ">" },
     );
+}
+/** One short side of a large round corner: heavy plates at its ends, open machinery
+ * between them, and a dark column with a lamp where two of them meet. */
+function roundCorner(
+  pen: Pen,
+  length: number,
+  ends: Range,
+  { plate, plates, nth, first, last }: NonNullable<ReturnType<typeof curveAt>>,
+  [low, high]: Range,
+  own: number,
+) {
+  const spanOf = (gap: number): Range => [
+      first ? gap : 0,
+      last ? length - gap : length,
+    ],
+    span = spanOf(0.5),
+    meet: Range = [first ? 0 : ends[0], last ? 0 : ends[1]],
+    skip = `${first ? "" : "<"}${last ? "" : ">"}`,
+    band = (
+      part: string,
+      slot: StructureSlot,
+      out: number,
+      [a, b]: Range,
+      skin?: string,
+    ) =>
+      pen.strip(
+        part,
+        "plate",
+        slot,
+        [
+          [0, a],
+          [0, b],
+          [1.2 - out, b],
+          [-out, b - 1.2],
+          [-out, a + 1.2],
+          [1.2 - out, a],
+        ],
+        // What lies behind ends a hair earlier: no two ends share a plane.
+        part === "hull.deep" ? spanOf(0.9) : span,
+        meet,
+        { skip, hide: [0], ...(skin && { skin }) },
+      ),
+    line = (slot: "emit_a" | "emit_b", out: number, z: number) =>
+      pen.strip(
+        "hull.line",
+        "light",
+        slot,
+        rectangle([-out - 0.4, -out], [z, z + 1.3]),
+        span,
+        meet,
+        { hide: [1] },
+      ),
+    pipe = (slot: StructureSlot, r: number, z: number) =>
+      pen.strip(
+        "hull.pipe",
+        "service",
+        slot,
+        octagon([-4.5 - r, r - 4.5], [z - r, z + r], r * 0.6),
+        [0, length],
+        ends,
+      ),
+    box = (
+      part: string,
+      slot: StructureSlot,
+      out: number,
+      z: Range,
+      skin = "",
+    ) =>
+      pen.box(
+        part,
+        "service",
+        slot,
+        "across",
+        [0.6, length - 0.6],
+        [-out - own * 0.3, -4],
+        z,
+        { skip: ">", soft: HEAVY, ...(skin && { skin }) },
+      ),
+    solid = plate === 0 || plate === plates - 1;
+  band("hull.plate", "primary", 12, [low, low + 11], "rail");
+  band("hull.plate", "primary", 11, [high - 8, high], "rail");
+  band("hull.deep", "secondary", solid ? 5 : 2, [low + 10, high - 7]);
+  if (solid) {
+    line("emit_b", 5, low + 12.4);
+    band("hull.plate", "primary", 9.5, [low + 15, high - 11], "rail");
+    line("emit_a", 5, high - 10);
+    if (nth === 1)
+      box("hull.pod", "secondary", 11, [low + 18, high - 14], "louvre");
+  } else {
+    pipe("metal", 2.4, low + 15);
+    pipe("accent", 1.6, low + 21);
+    pipe("primary", 2.4, low + 27);
+    line("emit_a", 2, high - 9.6);
+    if (nth === 1)
+      box("hull.pod", "secondary", 9, [low + 12, high - 9], "vent");
+  }
+  if (last && plate < plates - 1) {
+    // A strong column over the seam.
+    pen.box(
+      "hull.post",
+      "service",
+      "secondary",
+      "across",
+      [length - 2.6, length + 2.6],
+      [-13.4 - own * 0.3, -1],
+      [low + 3, high - 3],
+      { skip: ">", soft: HEAVY, skin: "rail" },
+    );
+    pen.box(
+      "hull.line",
+      "light",
+      "emit_b",
+      "across",
+      [length - 1.1, length + 1.1],
+      [-13.8 - own * 0.3, -13.4 - own * 0.3],
+      [low + 15, low + 27],
+      { skip: ">" },
+    );
+  }
 }
 /** Frame and socket for a part on the side of the hull, flush with its tiles. */
 function mountFrame(pen: Pen, [a, b]: Range, z: Range, belt: Range) {
