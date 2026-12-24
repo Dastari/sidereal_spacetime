@@ -2528,6 +2528,7 @@ export function mountTileCapacityText(
   return `a size-${SIZE_NUMBER[size]} (${size}) ${kind} mount holds ${configs.join(" or ")}`;
 }
 
+const SIZE_FREE = new Set(["weapon", "sensor", "power", "thermal"]);
 /** Validate one roof mount tile and the items on it. */
 export function validateMountTile(
   doc: ShipPrefabDocumentV1,
@@ -2540,13 +2541,6 @@ export function validateMountTile(
   const push = (severity: "error" | "warning", code: string, message: string) =>
     issues.push({ severity, code, message, ref });
   const label = `${tile.size} ${tile.kind} mount`;
-  const size = G.blueprintSizeClasses[doc.sizeClass];
-  if (mountSizeRank(tile.size) > mountSizeRank(size.maxMount))
-    push(
-      "error",
-      "tile.size-class",
-      `A size-${doc.sizeClass} blueprint allows mounts up to ${size.maxMount}; this is ${tile.size}`,
-    );
   const tp = placeMountTile(tile, geoms);
   const roof = roofFootprintIssue(tp.rect, geoms);
   if (roof) push("error", `tile.${roof.code}`, `${label} ${roof.message}`);
@@ -2619,7 +2613,12 @@ export function validateMount(
     return issues;
   }
   const size = G.blueprintSizeClasses[doc.sizeClass];
-  if (mountSizeRank(spec.sizeClass) > mountSizeRank(size.maxMount))
+  // Guns, and what feeds and cools them, may be of any size: room, power, heat and mass decide
+  // (owner, 2026-12-24).
+  if (
+    !SIZE_FREE.has(spec.category) &&
+    mountSizeRank(spec.sizeClass) > mountSizeRank(size.maxMount)
+  )
     err(
       "mount.size-class",
       `${spec.label} is ${spec.sizeClass}; a size-${doc.sizeClass} blueprint allows up to ${size.maxMount}`,

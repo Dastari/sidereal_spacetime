@@ -54,7 +54,7 @@ export const JUMP_FLOW = 260;
 export const JUMP_CALM_FLOW = 14;
 
 /** Half the height of the picture, metres, while the mouth opens ahead of the ship. */
-export const JUMP_VIEW = { deck: 16, flight: 28 };
+export const JUMP_VIEW = { deck: 18, flight: 28 };
 /** The camera draws back while there is something to see ahead: the mouth, then the way out. */
 export function jumpDrawsBack({ phase, elapsed, length }: JumpMoment) {
   if (phase === "build-up") return elapsed >= length - JUMP_OPENING_S;
@@ -77,7 +77,7 @@ export function jumpLook(
 ): JumpLook {
   const p = clamp(elapsed / Math.max(0.001, length));
   const full = mouth?.radius ?? ship.width * 1.25;
-  const ahead = mouth?.ahead ?? ship.length + full * 1.45;
+  const ahead = mouth?.ahead ?? ship.length + full * 1.1;
   const look: JumpLook = {
     ahead,
     radius: 0,

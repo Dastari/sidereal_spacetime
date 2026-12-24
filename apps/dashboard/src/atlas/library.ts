@@ -77,6 +77,7 @@ const local: Entry[] = pins.pieces
       module: "Other components",
       battery: "Heavy mounts",
       thermal: "Heat exchangers",
+      reactor: "Power",
       munition: kind === "missile" ? "Missiles" : "Torpedoes",
       prop: kind.slice(6),
     }[type]!;
@@ -89,9 +90,14 @@ const local: Entry[] = pins.pieces
       kitId: p.id,
       materials: [],
       path: null,
-      group: ["drive", "module", "battery", "munition", "thermal"].includes(
-        type,
-      )
+      group: [
+        "drive",
+        "module",
+        "battery",
+        "munition",
+        "thermal",
+        "reactor",
+      ].includes(type)
         ? "Ship systems"
         : ["prop", "marking", "medical"].includes(type)
           ? "Interiors"

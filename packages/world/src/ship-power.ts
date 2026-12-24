@@ -684,13 +684,15 @@ export function stepShipPower(ctx: Context) {
         d.alive && prev?.deviceId === installedLaser.id
           ? Math.min(prev.energyJ, capacity)
           : 0;
+      // The mount follows the target all the time, also when the pulse is ready.
+      const heldW = d.idleW + (d.mountW ?? 0);
       d.demandW = Math.min(
         d.demandW,
-        d.idleW + (capacity - initial) / POWER_STEP_SECONDS,
+        heldW + (capacity - initial) / POWER_STEP_SECONDS,
       );
       chargeLasers.push((supply) => {
         const delivered = d.alive
-          ? Math.max(0, d.demandW * (supply[d.id] ?? 0) - d.idleW) *
+          ? Math.max(0, d.demandW * (supply[d.id] ?? 0) - heldW) *
             POWER_STEP_SECONDS
           : 0;
         const energyJ = Math.min(capacity, initial + delivered);

@@ -36,7 +36,7 @@ export function fleetAsset(name: string) {
   }
   const raw = fleet.get(name);
   // Parts with a new shape are files of their own.
-  if (!raw && name.startsWith("/assets/ship-components/look-"))
+  if (!raw && name.startsWith("/assets/ship-components/look-r001/"))
     return new Response(
       Uint8Array.from(readFileSync(join(runtime, name.slice(8)))),
     );
