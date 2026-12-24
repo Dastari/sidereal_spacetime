@@ -137,6 +137,7 @@ import OperatorInstallFactionFleetReducer from "./operator_install_faction_fleet
 import OperatorInstallSentinelReducer from "./operator_install_sentinel_reducer";
 import OperatorIssuePrefabShipReducer from "./operator_issue_prefab_ship_reducer";
 import OperatorIssueRolledItemReducer from "./operator_issue_rolled_item_reducer";
+import OperatorOpenStarSystemReducer from "./operator_open_star_system_reducer";
 import OperatorParkWatchShipReducer from "./operator_park_watch_ship_reducer";
 import OperatorPlaceCharacterReducer from "./operator_place_character_reducer";
 import OperatorPlaceFactoryLineReducer from "./operator_place_factory_line_reducer";
@@ -1878,6 +1879,7 @@ const reducersSchema = __reducers(
   __reducerSchema("operator_install_sentinel", OperatorInstallSentinelReducer),
   __reducerSchema("operator_issue_prefab_ship", OperatorIssuePrefabShipReducer),
   __reducerSchema("operator_issue_rolled_item", OperatorIssueRolledItemReducer),
+  __reducerSchema("operator_open_star_system", OperatorOpenStarSystemReducer),
   __reducerSchema("operator_park_watch_ship", OperatorParkWatchShipReducer),
   __reducerSchema("operator_place_character", OperatorPlaceCharacterReducer),
   __reducerSchema("operator_place_factory_line", OperatorPlaceFactoryLineReducer),

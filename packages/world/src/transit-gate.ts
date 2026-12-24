@@ -79,6 +79,7 @@ import type {
 } from "./transit-gate-tables";
 import { shipMotionOf, shipMotionsIn } from "./ship-motion";
 import { gateLook, type GateLook } from "@sidereal/content/jump-gates";
+import { SHARED_SYSTEM_MAX_SHIPS } from "@sidereal/content/shared-system";
 import {
   GATE_DURATIONS,
   gateAdvice,
@@ -238,8 +239,27 @@ function gateKnownTo(
 }
 
 /** Why the ship cannot go now, apart from its place before the gate. */
-function shipHeldBack(ctx: Context, shipId: string): string | undefined {
+function shipHeldBack(
+  ctx: Context,
+  shipId: string,
+  { systemId, destinationSystemId }: StructureRow,
+): string | undefined {
   const { db } = ctx;
+  if (destinationSystemId !== systemId) {
+    let ships = 0;
+    for (const _ of shipMotionsIn(db, destinationSystemId)) ships++;
+    if (ships >= SHARED_SYSTEM_MAX_SHIPS)
+      return "There is no room for another ship on the other side. Try again later";
+    // Their ship is their way off the station.
+    for (const { characterId, ...at } of db.worldAdmission.by_system.filter(
+      systemId,
+    ))
+      if (
+        at.shipId === shipId &&
+        db.stationVisit?.characterId.find(characterId)
+      )
+        return "Somebody of your crew is on a station. Wait until they are back aboard";
+  }
   if (db.shipTransit?.shipId.find(shipId)?.reason === "")
     return "Leave supercruise first";
   for (const actor of db.character.by_ship.filter(shipId))
@@ -1429,7 +1449,7 @@ export function requestShipTransit(
     if (!gateKnownTo(ctx.db, structure, look, ctx.sender))
       fail(`Transit gate not found: ${args.gateId}`);
     const wrong =
-      shipHeldBack(ctx, args.shipId) ??
+      shipHeldBack(ctx, args.shipId, structure) ??
       gateAdvice(structure, look, motion) ??
       (exitBlocked(ctx, structure, args.shipId)
         ? "The way out is not free. Wait a moment"
@@ -1698,7 +1718,7 @@ export function stepTransitGatesTick(ctx: Context): number {
         );
         shipPresent = dist <= maxEntryDistanceM + EPSILON;
         shipAligned = headingErr <= maxHeadingErrorRad + EPSILON;
-        if (look && shipHeldBack(ctx, stateRow.activeShipId))
+        if (look && shipHeldBack(ctx, stateRow.activeShipId, structure))
           shipPresent = false;
       }
     }
@@ -1807,9 +1827,17 @@ export function visibleTransitGates(ctx: ReadContext) {
     return [];
   }
 
-  const structures = [
+  const here = [
     ...ctx.db.transitGateStructure.by_system.filter(admission.systemId),
-  ].sort((a, b) => (a.gateId < b.gateId ? -1 : a.gateId > b.gateId ? 1 : 0));
+  ];
+  // The other gate of a pair says whether it is free and who is about to come out, also from another system.
+  const others = here.flatMap(({ destinationGateId }) => {
+    const other = ctx.db.transitGateStructure.gateId.find(destinationGateId);
+    return other && other.systemId !== admission.systemId ? [other] : [];
+  });
+  const structures = [...here, ...others].sort((a, b) =>
+    a.gateId < b.gateId ? -1 : a.gateId > b.gateId ? 1 : 0,
+  );
 
   const out = [];
   for (const structure of structures) {
@@ -1843,7 +1871,12 @@ export function visibleTransitGates(ctx: ReadContext) {
       phaseStartedAtMicros: state.phaseStartedAtMicros,
       phaseDurationMicros: state.phaseDurationMicros,
       sequenceId: state.sequenceId,
-      activeShipId: state.activeShipId,
+      // Which ship it is shows when it is there.
+      activeShipId:
+        structure.systemId === admission.systemId ||
+        state.activeShipId === admission.shipId
+          ? state.activeShipId
+          : "",
       energyChargedMJ: state.energyChargedMJ,
       energyRequiredMJ: state.energyRequiredMJ,
       powerAvailableMW: state.powerAvailableMW,

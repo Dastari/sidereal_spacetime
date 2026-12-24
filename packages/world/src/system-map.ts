@@ -193,6 +193,31 @@ export function admittedSystemScapes(ctx: ReadContext) {
   });
 }
 
+/** The rocks of all fields of this map, in place of those that were there. */
+export function writeMapFields(
+  ctx: Context,
+  doc: SystemMapDocument,
+  population = generateMapFields(doc),
+) {
+  for (const row of ctx.db.fieldAsteroid.by_system.filter(doc.id))
+    ctx.db.fieldAsteroid.id.delete(row.id);
+  for (const rock of population) {
+    const cell = spatialCell(rock);
+    ctx.db.fieldAsteroid.insert({
+      id: `${doc.id}:${rock.id}`,
+      systemId: doc.id,
+      fieldId: rock.fieldId,
+      x: rock.x,
+      y: rock.y,
+      height: rock.height,
+      radius: rock.radius,
+      seed: rock.seed,
+      resourcesJson: JSON.stringify(rock.resources),
+      cellX: BigInt(cell.cellX),
+      cellY: BigInt(cell.cellY),
+    });
+  }
+}
 export function applySystemMap(
   ctx: Context,
   args: {
@@ -309,24 +334,7 @@ export function applySystemMap(
     });
   }
   bodiesChanged(ctx.db);
-  for (const row of ctx.db.fieldAsteroid.by_system.filter(doc.id))
-    ctx.db.fieldAsteroid.id.delete(row.id);
-  for (const rock of population) {
-    const cell = spatialCell(rock);
-    ctx.db.fieldAsteroid.insert({
-      id: `${doc.id}:${rock.id}`,
-      systemId: doc.id,
-      fieldId: rock.fieldId,
-      x: rock.x,
-      y: rock.y,
-      height: rock.height,
-      radius: rock.radius,
-      seed: rock.seed,
-      resourcesJson: JSON.stringify(rock.resources),
-      cellX: BigInt(cell.cellX),
-      cellY: BigInt(cell.cellY),
-    });
-  }
+  writeMapFields(ctx, doc, population);
   const revision = (old?.revision ?? 0n) + 1n,
     row = { id: doc.id, revision, documentJson: JSON.stringify(doc) };
   if (old) ctx.db.systemMapDefinition.id.update(row);

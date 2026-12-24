@@ -10,7 +10,7 @@ import { INVENTORY_DEFINITIONS } from "./inventory";
 import { LEGENDARY_GUNS } from "./legendary-guns";
 import { MILITARY_GUNS } from "./military-guns";
 import { FED_SENTINEL, PREFAB_SHIPS, SHIP_PLANS, WATCH_SHIPS } from "./prefabs";
-import { SOLAR_SYSTEM } from "./solar-system";
+import { NAMED_BODIES } from "./star-systems";
 import { KEYSTONE_PLAN } from "./station-plan";
 
 export interface GameName {
@@ -41,7 +41,7 @@ export function namesInGame(): GameName[] {
     // Moons take the name of their planet and a number.
     ...of(
       "body",
-      SOLAR_SYSTEM.bodies.map(({ name }) => name.replace(/ [IVX]+$/, "")),
+      NAMED_BODIES.map(({ name }) => name.replace(/ [IVX]+$/, "")),
     ),
     ...of(
       "sky",

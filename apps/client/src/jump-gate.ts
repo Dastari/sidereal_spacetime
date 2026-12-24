@@ -87,15 +87,23 @@ export function jumpGateScene(
   const now = serverSeconds(
       rows.map(({ phaseStartedAtMicros }) => phaseStartedAtMicros),
     ),
-    aboard = activeCharacter(db)?.shipId;
+    aboard = activeCharacter(db)?.shipId,
+    systemId =
+      aboard &&
+      (
+        db.visibleShipMotion.shipId.find(aboard) ??
+        db.visibleStations.stationId.find(aboard)
+      )?.systemId;
   let jump: JumpMoment | undefined;
-  const gates = rows.map((gate) => {
+  const gates = rows.flatMap((gate) => {
     const from = rows.find(
         ({ destinationGateId }) => destinationGateId === gate.gateId,
       ),
       look = gateLook(gate.look);
     if (look && aboard && gate.activeShipId === aboard)
       jump = jumpOf(db, gate, look, now);
+    // The other gate of a pair may stand in another star system.
+    if (systemId && gate.systemId !== systemId) return [];
     return {
       id: gate.gateId,
       look: gate.look,
