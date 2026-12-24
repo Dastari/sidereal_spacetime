@@ -513,6 +513,9 @@
   "/assets/crew/field-items-r001/icons/part_flight_controller.png?v=4e007001": [
     4, 6, 92, 90
   ],
+  "/assets/crew/field-items-r001/icons/part_glass.png?v=256aec1e": [
+    4, 16, 92, 80
+  ],
   "/assets/crew/field-items-r001/icons/part_iron_ingot.png?v=04166878": [
     4, 13, 92, 83
   ],
@@ -530,6 +533,9 @@
   ],
   "/assets/crew/field-items-r001/icons/part_patch_kit.png?v=2a876de6": [
     4, 8, 92, 88
+  ],
+  "/assets/crew/field-items-r001/icons/part_polymer_resin.png?v=94283ab2": [
+    19, 4, 77, 92
   ],
   "/assets/crew/field-items-r001/icons/part_pressure_seal.png?v=4f6a2508": [
     4, 14, 92, 82
