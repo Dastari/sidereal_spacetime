@@ -34,6 +34,17 @@ export interface DesignerPlan {
   readonly solid: readonly DesignerBox["rect"][];
   readonly solidM: number;
 }
+export interface DesignerFiringArc {
+  readonly at: readonly [number, number];
+  readonly z: number;
+  readonly radiusM: number;
+  readonly arcDeg: number;
+  readonly freePercent: number;
+  readonly rays: readonly {
+    readonly angleRad: number;
+    readonly blockedAtM: number | null;
+  }[];
+}
 export interface DesignerWorldProps {
   readonly project: PlanProjection;
   /** The ground the hull plan gives, and the ship that stands on it. */
@@ -42,13 +53,15 @@ export interface DesignerWorldProps {
   readonly floors?: readonly DesignerBox["rect"][];
   readonly hovered?: DesignerBox;
   readonly selected?: DesignerBox;
+  /** Firing arc of a held or selected side gun (#1055). */
+  readonly firingArc?: DesignerFiringArc;
   /** What the hand holds now; `why` says what is in the way. */
   readonly held?: {
     readonly boxes: readonly DesignerBox[];
     readonly label: string;
     readonly why?: string;
   };
-  /** Pieces that the one in the hand can replace. */
+  /** Pieces that the one in the hand can replace, or free hull side slots. */
   readonly places?: readonly DesignerBox[];
   /** The ship shows the real thing in the hand, so its box stays empty. */
   readonly modelled?: boolean;
@@ -242,6 +255,85 @@ export function drawDesignerWorld(
   if (p.hovered) box(p.hovered, palette.text, 0.06);
   if (p.selected) box(p.selected, palette.blue, 0.2);
   for (const place of p.places ?? []) box(place, palette.green, 0.2);
+  if (p.firingArc && p.firingArc.rays.length >= 2) {
+    const arc = p.firingArc;
+    const origin = p.project(arc.at[0], arc.at[1], arc.z);
+    if (origin) {
+      const tipOf = (ray: (typeof arc.rays)[number]) => {
+        const dist =
+          ray.blockedAtM === null
+            ? arc.radiusM
+            : Math.min(arc.radiusM, ray.blockedAtM);
+        return p.project(
+          arc.at[0] + Math.cos(ray.angleRad) * dist,
+          arc.at[1] + Math.sin(ray.angleRad) * dist,
+          arc.z,
+        );
+      };
+      for (let i = 0; i < arc.rays.length - 1; i++) {
+        const r0 = arc.rays[i]!,
+          r1 = arc.rays[i + 1]!;
+        const p0 = tipOf(r0),
+          p1 = tipOf(r1);
+        if (!p0 || !p1) continue;
+        const blocked = r0.blockedAtM !== null || r1.blockedAtM !== null;
+        c.fillStyle = alpha(blocked ? palette.red : palette.green, 0.2);
+        c.beginPath();
+        c.moveTo(origin.x, origin.y);
+        c.lineTo(p0.x, p0.y);
+        c.lineTo(p1.x, p1.y);
+        c.closePath();
+        c.fill();
+      }
+      // Draw boundary edges and blocked ray ticks
+      const first = tipOf(arc.rays[0]!),
+        last = tipOf(arc.rays[arc.rays.length - 1]!);
+      c.lineWidth = 1.75;
+      c.strokeStyle = alpha(palette.green, 0.85);
+      if (first) {
+        c.beginPath();
+        c.moveTo(origin.x, origin.y);
+        c.lineTo(first.x, first.y);
+        c.stroke();
+      }
+      if (last) {
+        c.beginPath();
+        c.moveTo(origin.x, origin.y);
+        c.lineTo(last.x, last.y);
+        c.stroke();
+      }
+      const mid = arc.rays[Math.floor(arc.rays.length / 2)]!;
+      const midPt = tipOf(mid);
+      if (midPt) {
+        const half = Math.round(arc.arcDeg / 2);
+        const label = `Firing arc: ${arc.freePercent}% free (±${half}°)`;
+        const badgeColor =
+          arc.freePercent >= 95
+            ? palette.green
+            : arc.freePercent >= 50
+              ? palette.gold
+              : palette.red;
+        const size = 13,
+          w = Math.min(area.w - 16, textWidth(ui, label, size) + 20),
+          bx = Math.max(
+            area.x + 8,
+            Math.min(area.x + area.w - 8 - w, midPt.x - w / 2),
+          ),
+          by = Math.max(
+            area.y + 8,
+            Math.min(area.y + area.h - 44, midPt.y - 14),
+          );
+        c.fillStyle = alpha(uiTheme.surface.panelBottom, 0.92);
+        c.strokeStyle = badgeColor;
+        c.lineWidth = 1.25;
+        c.beginPath();
+        c.roundRect(bx, by, w, 26, 4);
+        c.fill();
+        c.stroke();
+        drawText(ui, label, bx + 10, by + 6, { size, color: badgeColor });
+      }
+    }
+  }
   const held = p.held;
   if (held?.boxes.length) {
     const color = toneColor(held.why ? "danger" : "success");

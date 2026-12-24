@@ -1,3 +1,4 @@
+import { isSideGun } from "@sidereal/content/ship-mount-tiles";
 import {
   deriveInterior,
   fixtureDesignTexels,
@@ -12,9 +13,13 @@ import {
   carriedPieces,
   editVessel,
   PLAYER_PROFILE,
+  sideGunArcClearance,
+  sideGunSlots,
   snapPiece,
+  snapSideGun,
   vesselPieceName,
   vesselPieces,
+  type SideGunSlot,
   type Turn,
   type VesselCommand,
   type VesselPiece,
@@ -64,8 +69,13 @@ export function createShipDesign(
     held: HeldPiece | undefined,
     swapping: { id: string; fits: readonly string[] } | undefined,
     fitting: { what: string; places: readonly string[] } | undefined,
+    sideSlots: readonly SideGunSlot[] = [],
     near: readonly [number, number] | undefined,
     serial = 0;
+  const sideGunSpec = (what: string) => {
+    const part = catalog.get(what);
+    return part && isSideGun(part) ? part : undefined;
+  };
   const name = (what: string) => vesselPieceName(what, catalog);
   // Walls and floors do not change in the first version.
   const floors = deriveInterior(original, 0, catalog).floors.map(
@@ -130,6 +140,17 @@ export function createShipDesign(
     held = undefined;
     swapping = undefined;
     fitting = undefined;
+    sideSlots = [];
+  };
+  const refreshSideSlots = () => {
+    sideSlots =
+      held && sideGunSpec(held.what)
+        ? sideGunSlots(ship, held.what, {
+            catalog,
+            profile,
+            ignoreId: held.from?.id,
+          })
+        : [];
   };
   const replace = (old: VesselPiece, what: string) => {
     const swap = replacing(old.id, what);
@@ -142,6 +163,10 @@ export function createShipDesign(
   const wanted = () => {
     if (!held || !near) return undefined;
     const { id, what, turn, from } = held;
+    if (sideGunSpec(what)) {
+      const snapped = snapSideGun(ship, what, near, { catalog });
+      return { id, what, turn: snapped.turn, at: snapped.at };
+    }
     return {
       id,
       what,
@@ -205,8 +230,22 @@ export function createShipDesign(
       const old = pieces.find((p) => p.id === swapping?.id);
       return old ? replace(old, what) : [];
     },
-    /** Whether something on the hull could make room for this part. */
-    hasPlace: (what: string) => pieces.some((p) => sameSocket(what, p.what)),
+    /** Whether something on the hull could make room for this part (or free side tiles for a side gun). */
+    hasPlace: (what: string) =>
+      sideGunSpec(what)
+        ? sideGunSlots(ship, what, { catalog, profile }).length > 0
+        : pieces.some((p) => sameSocket(what, p.what)),
+    /** Free port/starboard hull slots while holding a side gun (#1055). */
+    get sideSlots() {
+      return sideSlots;
+    },
+    /** Firing arc clearance of a placed side gun, or undefined for other pieces (#1055). */
+    arcFor(piece: VesselPiece | undefined) {
+      if (!piece || piece.kind !== "side" || !sideGunSpec(piece.what))
+        return undefined;
+      const mount = ship.mounts.find((m) => m.id === piece.id);
+      return mount ? sideGunArcClearance(ship, mount, catalog) : undefined;
+    },
     /** An outside part in the hand, and the pieces it can replace. */
     get fitting() {
       return (
@@ -232,9 +271,14 @@ export function createShipDesign(
         part = catalog.get(what);
       letGo();
       selected = undefined;
-      if (!part || part.attach.includes("interior"))
-        held = { id: freshId(what), what, turn };
-      else
+      if (!part || part.attach.includes("interior") || isSideGun(part)) {
+        held = {
+          id: freshId(what),
+          what,
+          turn: part && isSideGun(part) ? "port" : turn,
+        };
+        refreshSideSlots();
+      } else
         fitting = {
           what,
           places: pieces
@@ -244,13 +288,20 @@ export function createShipDesign(
     },
     lift(id: string) {
       const from = pieces.find((p) => p.id === id);
-      if (!from || (from.kind !== "part" && from.kind !== "furniture")) return;
+      if (
+        !from ||
+        (from.kind !== "part" &&
+          from.kind !== "furniture" &&
+          !(from.kind === "side" && sideGunSpec(from.what)))
+      )
+        return;
       letGo();
       held = { id, what: from.what, turn: from.turn ?? "fore", from };
       near = [
         (from.rect[0] + from.rect[2]) / 2,
         (from.rect[1] + from.rect[3]) / 2,
       ];
+      refreshSideSlots();
     },
     point(at: readonly [number, number] | undefined) {
       near = at;
@@ -270,8 +321,21 @@ export function createShipDesign(
       if (!at) return undefined;
       const boxes = carriedPieces(ship, at, { catalog });
       const problem = canPlace(ship, at, { catalog, profile })[0];
+      const isSide = !!sideGunSpec(at.what);
+      const previewMount = isSide
+        ? {
+            id: at.id,
+            component: at.what,
+            attach: "face" as const,
+            at: at.at,
+            normal: at.turn,
+          }
+        : undefined;
       return {
         ...{ why: problem?.text, code: problem?.code },
+        ...(previewMount
+          ? { firingArc: sideGunArcClearance(ship, previewMount, catalog) }
+          : {}),
         pieces: vesselPieces(
           {
             ...ship,
@@ -280,7 +344,9 @@ export function createShipDesign(
               .map((b) => ({
                 id: b.id,
                 component: b.what,
-                attach: "interior" as const,
+                attach: sideGunSpec(b.what)
+                  ? ("face" as const)
+                  : ("interior" as const),
                 at: b.at,
                 normal: b.turn,
               })),
@@ -312,8 +378,12 @@ export function createShipDesign(
       if (from) {
         selected = id;
         held = undefined;
+        sideSlots = [];
       } // One more of the same, as from a box of them.
-      else held = { ...held, id: freshId(what) };
+      else {
+        held = { ...held, id: freshId(what) };
+        refreshSideSlots();
+      }
       return [];
     },
     takeOut(id: string) {
