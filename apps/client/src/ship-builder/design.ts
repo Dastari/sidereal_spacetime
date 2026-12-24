@@ -11,14 +11,17 @@ import {
 } from "@sidereal/content/ship-prefab";
 import { cabinPiece } from "@sidereal/content/cabin-furniture";
 import { nameText } from "@sidereal/canvas-ui/kit";
-import { shipBuildProblems } from "@sidereal/sim/ship-build-check";
+import { fastShipBuildProblems } from "@sidereal/sim/ship-build-check";
 import {
   canPlace,
   carriedPieces,
   editVessel,
   engineSockets,
+  hasEngineSocket,
+  hasSideGunSlot,
   hullAddCandidates,
   hullRemoveCandidates,
+  hullTileReason,
   PLAYER_PROFILE,
   sideGunArcClearance,
   sideGunSlots,
@@ -89,6 +92,27 @@ export function createShipDesign(
     hullCells: readonly [number, number][] = [],
     near: readonly [number, number] | undefined,
     serial = 0;
+  let baseProblemsCache: ReadonlySet<string> | undefined;
+  const baseProblemsOf = () =>
+    (baseProblemsCache ??= new Set(
+      fastShipBuildProblems(original, catalog).map((p) => p.message),
+    ));
+  let hasPlaceDoc: ShipPrefabDocumentV1 | undefined;
+  const hasPlaceCache = new Map<string, boolean>();
+  let arcDoc: ShipPrefabDocumentV1 | undefined;
+  const arcCache = new Map<string, SideGunArcClearance | undefined>();
+  let previewCache:
+    | {
+        key: string;
+        ship: ShipPrefabDocumentV1;
+        value: {
+          why?: string;
+          code?: string;
+          firingArc?: SideGunArcClearance;
+          pieces: VesselPiece[];
+        };
+      }
+    | undefined;
   const sideGunSpec = (what: string) => {
     const part = catalog.get(what);
     return part && isSideGun(part) ? part : undefined;
@@ -130,10 +154,8 @@ export function createShipDesign(
     ship = edit.document;
     swapping = undefined;
     fitting = undefined;
-    const baseProblems = new Set(
-      shipBuildProblems(original, catalog).map((p) => p.message),
-    );
-    const buildRules = shipBuildProblems(ship, catalog)
+    const baseProblems = baseProblemsOf();
+    const buildRules = fastShipBuildProblems(ship, catalog)
       .filter((p) => !baseProblems.has(p.message))
       .map((p) => ({
         code: p.code,
@@ -308,18 +330,28 @@ export function createShipDesign(
       return old ? replace(old, what) : [];
     },
     /** Whether something on the hull could make room for this part (or free side/engine/roof/hull spots). */
-    hasPlace: (what: string) =>
-      what === HULL_ADD_TOOL
-        ? hullAddCandidates(ship, catalog, profile).length > 0
-        : what === HULL_REMOVE_TOOL
-          ? hullRemoveCandidates(ship, catalog, profile).length > 0
-          : sideGunSpec(what)
-            ? sideGunSlots(ship, what, { catalog, profile }).length > 0
-            : engineSpec(what)
-              ? engineSockets(ship, what, { catalog, profile }).length > 0
-              : openRoofSpec(what)
-                ? true
-                : pieces.some((p) => sameSocket(what, p.what)),
+    hasPlace(what: string) {
+      if (hasPlaceDoc !== ship) {
+        hasPlaceDoc = ship;
+        hasPlaceCache.clear();
+      }
+      const cached = hasPlaceCache.get(what);
+      if (cached !== undefined) return cached;
+      const result =
+        what === HULL_ADD_TOOL
+          ? hullAddCandidates(ship, catalog, profile).length > 0
+          : what === HULL_REMOVE_TOOL
+            ? hullRemoveCandidates(ship, catalog, profile).length > 0
+            : sideGunSpec(what)
+              ? hasSideGunSlot(ship, what, { catalog, profile })
+              : engineSpec(what)
+                ? hasEngineSocket(ship, what, { catalog, profile })
+                : openRoofSpec(what)
+                  ? true
+                  : pieces.some((p) => sameSocket(what, p.what));
+      hasPlaceCache.set(what, result);
+      return result;
+    },
     /** Free port/starboard hull slots while holding a side gun (#1055). */
     get sideSlots() {
       return sideSlots;
@@ -332,12 +364,19 @@ export function createShipDesign(
     get hullCells() {
       return hullCells;
     },
-    /** Firing arc clearance of a placed side gun, or undefined for other pieces (#1055). */
+    /** Firing arc clearance of a placed side gun, cached per design revision (#1055). */
     arcFor(piece: VesselPiece | undefined) {
       if (!piece || piece.kind !== "side" || !sideGunSpec(piece.what))
         return undefined;
+      if (arcDoc !== ship) {
+        arcDoc = ship;
+        arcCache.clear();
+      }
+      if (arcCache.has(piece.id)) return arcCache.get(piece.id);
       const mount = ship.mounts.find((m) => m.id === piece.id);
-      return mount ? sideGunArcClearance(ship, mount, catalog) : undefined;
+      const arc = mount ? sideGunArcClearance(ship, mount, catalog) : undefined;
+      arcCache.set(piece.id, arc);
+      return arc;
     },
     /** An outside part in the hand, and the pieces it can replace. */
     get fitting() {
@@ -422,19 +461,23 @@ export function createShipDesign(
     },
     /** Nothing in the hand any more; what is chosen stays chosen. */
     drop: letGo,
-    /** Everything the hand carries, and why it does not fit here. */
+    /** Everything the hand carries, and why it does not fit here (memoized per snapped position). */
     preview() {
       const at = wanted();
       if (!at) return undefined;
+      const key = `${at.id}|${at.what}|${at.turn}|${at.at[0]},${at.at[1]}`;
+      if (previewCache?.ship === ship && previewCache.key === key)
+        return previewCache.value;
       if (isHullTool(at.what)) {
         const cell: [number, number] = [at.at[0], at.at[1]];
-        const cmd: VesselCommand =
-          at.what === HULL_ADD_TOOL
-            ? { do: "hull-add", cell }
-            : { do: "hull-remove", cell };
-        const check = editVessel(ship, [cmd], { catalog, profile });
-        const problem = check.ok ? undefined : check.problems[0];
-        return {
+        const problem = hullTileReason(
+          ship,
+          at.what === HULL_ADD_TOOL ? "add" : "remove",
+          cell,
+          catalog,
+          profile,
+        );
+        const value = {
           ...{ why: problem?.text, code: problem?.code },
           firingArc: undefined as SideGunArcClearance | undefined,
           pieces: [
@@ -453,6 +496,8 @@ export function createShipDesign(
             },
           ],
         };
+        previewCache = { key, ship, value };
+        return value;
       }
       const boxes = carriedPieces(ship, at, { catalog });
       const problem = canPlace(ship, at, { catalog, profile })[0];
@@ -466,7 +511,7 @@ export function createShipDesign(
             normal: at.turn,
           }
         : undefined;
-      return {
+      const value = {
         ...{ why: problem?.text, code: problem?.code },
         ...(previewMount
           ? { firingArc: sideGunArcClearance(ship, previewMount, catalog) }
@@ -500,6 +545,8 @@ export function createShipDesign(
           catalog,
         ),
       };
+      previewCache = { key, ship, value };
+      return value;
     },
     /** Puts the held piece down where the pointer is. */
     place() {
@@ -574,31 +621,43 @@ export function createShipDesign(
 }
 export type ShipDesign = ReturnType<typeof createShipDesign>;
 
+const floorFitCache = new WeakMap<ShipPrefabDocumentV1, Map<string, boolean>>();
+
 /** Whether a machine of this size can stand in any room, with everything else out of the way. */
 export function hasFloorFor(
   design: ShipDesign,
   [w, d]: readonly [number, number],
 ) {
+  const [a, b] = [Math.ceil(w), Math.ceil(d)];
+  const key = a <= b ? `${a}x${b}` : `${b}x${a}`;
+  let byDoc = floorFitCache.get(design.ship);
+  if (!byDoc) {
+    byDoc = new Map();
+    floorFitCache.set(design.ship, byDoc);
+  }
+  const hit = byDoc.get(key);
+  if (hit !== undefined) return hit;
   const { rooms } = design.ship;
-  return rooms.some(({ rect: [x0, y0, x1, y1] }) => {
+  const fits = rooms.some(({ rect: [x0, y0, x1, y1] }) => {
     const inside = new Set(
       design.floors
         .filter((f) => f[0] >= x0 && f[1] >= y0 && f[2] <= x1 && f[3] <= y1)
         .filter((f) => f[2] - f[0] === 1 && f[3] - f[1] === 1)
         .map((f) => `${f[0]},${f[1]}`),
     );
-    const clear = (x: number, y: number, a: number, b: number) => {
-      for (let i = 0; i < a; i++)
-        for (let j = 0; j < b; j++)
+    const clear = (x: number, y: number, cw: number, ch: number) => {
+      for (let i = 0; i < cw; i++)
+        for (let j = 0; j < ch; j++)
           if (!inside.has(`${x + i},${y + j}`)) return false;
       return true;
     };
-    return [...inside].some((key) => {
-      const [x, y] = key.split(",").map(Number) as [number, number];
-      const [a, b] = [Math.ceil(w), Math.ceil(d)];
+    return [...inside].some((cellKey) => {
+      const [x, y] = cellKey.split(",").map(Number) as [number, number];
       return clear(x, y, a, b) || clear(x, y, b, a);
     });
   });
+  byDoc.set(key, fits);
+  return fits;
 }
 
 /** Metres from the deck to the top of a piece, for the box around it. */

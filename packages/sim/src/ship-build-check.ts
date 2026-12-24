@@ -11,6 +11,7 @@ import {
   type PrefabIssueRef,
   type PrefabMount,
   type ShipPrefabDocumentV1,
+  type VolumeGeometry,
 } from "@sidereal/content/ship-prefab";
 import {
   canOccupyDeck,
@@ -43,27 +44,32 @@ export function engineExhaustBlocked(
   ship: ShipPrefabDocumentV1,
   mount: PrefabMount,
   catalog: PrefabComponentCatalog,
+  precomputedGeoms?: readonly VolumeGeometry[],
 ): boolean {
   if (mount.attach !== "face") return false;
   const spec = catalog.get(mount.component);
   if (!spec || spec.category !== "propulsion") return false;
   const normal = mount.normal ?? "aft";
   const [nx, ny] = OUTWARD[normal];
-  const geoms = ship.volumes.map(volumeGeometry);
+  const geoms = precomputedGeoms ?? ship.volumes.map(volumeGeometry);
   const place = placeMount(mount, spec, geoms, ship);
   const half = Math.max(0.15, spec.cells[0] / 2 - 0.1);
   const plumeM = Math.max(4, spec.cells[0] * 3);
+  const activeVols = geoms.filter(
+    (g) => g.outline && g.z[0] < place.z[1] && place.z[0] < g.z[1],
+  );
   for (let dist = 0.4; dist <= plumeM; dist += 0.25) {
     for (const across of [-half, 0, half]) {
       const px = mount.at[0] + nx * dist - ny * across;
       const py = mount.at[1] + ny * dist + nx * across;
       if (
-        geoms.some(
+        activeVols.some(
           (g) =>
-            g.outline &&
-            g.z[0] < place.z[1] &&
-            place.z[0] < g.z[1] &&
-            insideOutline(g.outline, px, py),
+            px >= g.bounds[0] &&
+            px <= g.bounds[2] &&
+            py >= g.bounds[1] &&
+            py <= g.bounds[3] &&
+            insideOutline(g.outline!, px, py),
         )
       )
         return true;
@@ -113,27 +119,21 @@ export function walkFrom(frame: DeckCollisionFrame, start: Point) {
   return places.map(([i, j]): Point => [i * STEP_M, j * STEP_M]);
 }
 
-/** Why this design cannot be built yet, in words for whoever designs it; empty when it can. Asked
- * once, before a design becomes a ship: walking through it costs too much for every step of the
- * mouse. Never asked for a ship that exists. */
-export function shipBuildProblems(
+/** Fast structural/systems build checks without the 0.1 m deck walk (safe on every edit click). */
+export function fastShipBuildProblems(
   ship: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
 ): PrefabIssue[] {
-  const rules = validateShipPrefab(ship, catalog);
-  const errors = rules.filter((i) => i.severity === "error");
-  // Without a sound hull there is nothing to walk through.
-  if (errors.length) return errors;
-  const problems: PrefabIssue[] = rules
-    .filter((i) => STOPS.has(i.code))
-    .map((i) => ({ ...i, severity: "error" as const }));
+  const problems: PrefabIssue[] = [];
   const stop = (code: string, message: string, ref: PrefabIssueRef) =>
     problems.push({ severity: "error", code, message, ref });
+  const geoms = ship.volumes.map(volumeGeometry);
 
   // Closed hull check: every deck hull volume must stay a single closed shape with no holes.
-  for (const vol of ship.volumes) {
+  for (let i = 0; i < ship.volumes.length; i++) {
+    const vol = ship.volumes[i]!;
     if (vol.kind !== "hull") continue;
-    const geom = volumeGeometry(vol);
+    const geom = geoms[i]!;
     if (
       !geom.outline ||
       geom.outline.outer.length < 3 ||
@@ -148,7 +148,7 @@ export function shipBuildProblems(
 
   // Engines need free exhaust space behind their nozzles.
   for (const m of ship.mounts) {
-    if (!engineExhaustBlocked(ship, m, catalog)) continue;
+    if (!engineExhaustBlocked(ship, m, catalog, geoms)) continue;
     const label = catalog.get(m.component)?.label ?? m.component;
     stop("engine.exhaust-blocked", `${label} exhaust is blocked by the hull`, {
       kind: "mount",
@@ -180,6 +180,28 @@ export function shipBuildProblems(
       "Nobody can fly the ship without a computer core",
       { kind: "document" },
     );
+  return problems;
+}
+
+/** Why this design cannot be built yet, in words for whoever designs it; empty when it can. Asked
+ * once, before a design becomes a ship: walking through it costs too much for every step of the
+ * mouse. Never asked for a ship that exists. */
+export function shipBuildProblems(
+  ship: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+): PrefabIssue[] {
+  const rules = validateShipPrefab(ship, catalog);
+  const errors = rules.filter((i) => i.severity === "error");
+  // Without a sound hull there is nothing to walk through.
+  if (errors.length) return errors;
+  const problems: PrefabIssue[] = [
+    ...rules
+      .filter((i) => STOPS.has(i.code))
+      .map((i) => ({ ...i, severity: "error" as const })),
+    ...fastShipBuildProblems(ship, catalog),
+  ];
+  const stop = (code: string, message: string, ref: PrefabIssueRef) =>
+    problems.push({ severity: "error", code, message, ref });
   const interior = deriveInterior(ship, 0, catalog);
   const rooms = ship.rooms.filter((r) => (r.deck ?? 0) === 0);
   // A room of its own, or a hold that is wired as one.

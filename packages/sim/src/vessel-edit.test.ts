@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { SHIP_PLANS, SHUTTLE_PLAN, WREN_PLAN } from "@sidereal/content/prefabs";
+import {
+  prefabById,
+  SHIP_PLANS,
+  SHUTTLE_PLAN,
+  WREN_PLAN,
+} from "@sidereal/content/prefabs";
 import {
   readShipPrefab,
   validateShipPrefabDraft,
@@ -708,5 +713,45 @@ describe("changing the outside: hull tiles, sockets, plain-words rules, and dron
         /pilot chair standing right in front of it/i.test(p.message),
       ),
     ).toBe(true);
+  });
+
+  it("never offers hull tiles supporting a mount, door, or wall for removal and explains why in plain words (#940)", () => {
+    const heron = prefabById("fed.m.heron-plan")!;
+    const rem = hullRemoveCandidates(heron, catalog, PLAYER_PROFILE);
+    expect(rem.length).toBeGreaterThan(0);
+    // Every offered removal candidate must cleanly pass editVessel.
+    for (const cell of rem) {
+      expect(
+        editVessel(heron, [{ do: "hull-remove", cell }], {
+          catalog,
+          profile: PLAYER_PROFILE,
+        }).ok,
+      ).toBe(true);
+    }
+    // Tile behind rcs-b ([4, 8]) or behind cargo-outer ([7, -9]) must NEVER be offered and must give plain reason.
+    expect(rem.some(([x, y]) => x === 4 && y === 8)).toBe(false);
+    const engineWall = editVessel(
+      heron,
+      [{ do: "hull-remove", cell: [4, 8] }],
+      {
+        catalog,
+        profile: PLAYER_PROFILE,
+      },
+    );
+    expect(engineWall.ok).toBe(false);
+    if (!engineWall.ok)
+      expect(engineWall.problems[0]!.text).toMatch(
+        /stands on this hull wall|room/i,
+      );
+
+    const doorWall = editVessel(heron, [{ do: "hull-remove", cell: [7, -9] }], {
+      catalog,
+      profile: PLAYER_PROFILE,
+    });
+    expect(doorWall.ok).toBe(false);
+    if (!doorWall.ok)
+      expect(doorWall.problems[0]!.text).toMatch(
+        /stands on this hull wall|room/i,
+      );
   });
 });

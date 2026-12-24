@@ -153,9 +153,18 @@ export function shelfGroups(
   const { part: offers, furniture: furniturePrice } = shop ?? FREE,
     price = (n: number) => (shop ? credits(n) : "");
   const used = new Map<string, number>();
-  for (const { what } of shipOrder(design.original, design.ship, design.catalog)
-    .goesIn)
-    used.set(what, (used.get(what) ?? 0) + 1);
+  if (design.ship !== design.original) {
+    const origCount = new Map<string, number>();
+    for (const p of vesselPieces(design.original, design.catalog))
+      origCount.set(p.what, (origCount.get(p.what) ?? 0) + 1);
+    const nowCount = new Map<string, number>();
+    for (const p of design.pieces)
+      nowCount.set(p.what, (nowCount.get(p.what) ?? 0) + 1);
+    for (const [what, n] of nowCount) {
+      const diff = n - (origCount.get(what) ?? 0);
+      if (diff > 0) used.set(what, diff);
+    }
+  }
   const parts = (
     inside: boolean,
     room: (part: PrefabComponentSpec) => string,

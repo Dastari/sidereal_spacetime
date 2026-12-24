@@ -1,6 +1,7 @@
 import {
   FACE_NORMALS,
   insideOutline,
+  placedTileSize,
   type FaceNormal,
 } from "@sidereal/content/construction-grammar";
 import { cabinPiece } from "@sidereal/content/cabin-furniture";
@@ -24,6 +25,7 @@ import {
   mountClearanceRects,
   mountOccupiedRects,
   placeMount,
+  placeMountTile,
   prefabBounds,
   prefabPilotChair,
   planRectsOverlap,
@@ -40,6 +42,7 @@ import {
   type PrefabIssue,
   type PrefabMount,
   type ShipPrefabDocumentV1,
+  type VolumeGeometry,
 } from "@sidereal/content/ship-prefab";
 import { engineExhaustBlocked } from "./ship-build-check";
 import { outsidePlan, vesselPlan } from "./vessel-plan";
@@ -202,12 +205,27 @@ const fixtureRect = (f: PrefabFixture): Rect => {
   return [f.at[0], f.at[1], f.at[0] + w, f.at[1] + h];
 };
 
+const volGeomCache = new WeakMap<
+  ShipPrefabDocumentV1["volumes"][number],
+  VolumeGeometry
+>();
+function cachedVolumeGeoms(doc: ShipPrefabDocumentV1): VolumeGeometry[] {
+  return doc.volumes.map((v) => {
+    let g = volGeomCache.get(v);
+    if (!g) {
+      g = volumeGeometry(v);
+      volGeomCache.set(v, g);
+    }
+    return g;
+  });
+}
+
 /** Every piece of a design, for lists, for drawing and for picking. */
 export function vesselPieces(
   doc: ShipPrefabDocumentV1,
   catalog: Catalog,
 ): VesselPiece[] {
-  const geoms = doc.volumes.map(volumeGeometry);
+  const geoms = cachedVolumeGeoms(doc);
   return [
     ...doc.mounts.map((m): VesselPiece => {
       const placed = placeMount(m, catalog.get(m.component), geoms, doc);
@@ -238,6 +256,7 @@ export function vesselPieces(
 /** What stays the same while pieces of one design are tried at many places. */
 interface Bench {
   run: <T>(work: () => T) => T;
+  geoms: readonly VolumeGeometry[];
   interior: ReturnType<typeof deriveInterior>;
   taken: ReturnType<typeof storageExclusions>;
 }
@@ -250,9 +269,11 @@ function benchOf(doc: ShipPrefabDocumentV1, catalog: Catalog): Bench {
   if (known?.catalog === catalog) return known.bench;
   const run = keepDerived(doc);
   const bench = run(() => {
+    const geoms = cachedVolumeGeoms(doc);
     const interior = deriveInterior(doc, 0, catalog);
     return {
       run,
+      geoms,
       interior,
       taken: storageExclusions(doc, interior, 0, catalog),
     };
@@ -324,7 +345,7 @@ function issuesOf(
   catalog: Catalog,
   profile?: VesselProfile,
 ): VesselProblem[] {
-  const { run, interior, taken } = benchOf(doc, catalog);
+  const { run, geoms, interior, taken } = benchOf(doc, catalog);
   const ids = new Set(pieces.map(idOf));
   const mounts = doc.mounts.filter((m) => !ids.has(m.id));
   const fixtures = (doc.fixtures ?? []).filter((f) => !ids.has(f.id));
@@ -337,36 +358,42 @@ function issuesOf(
     mounts: [...mounts, ...newMounts],
     fixtures: [...fixtures, ...newFixtures],
   };
-  const bodies = newMounts
-    .filter((m) => m.attach === "interior" && catalog.get(m.component))
-    .flatMap((m) => {
-      const own = placeMount(m, catalog.get(m.component), [], doc);
-      return [...mountOccupiedRects(own), ...mountClearanceRects(own)].map(
-        (rect) => ({ id: m.id, rect }),
-      );
-    });
+  const touchesInterior =
+    newFixtures.length > 0 || newMounts.some((m) => m.attach === "interior");
+  const bodies = touchesInterior
+    ? newMounts
+        .filter((m) => m.attach === "interior" && catalog.get(m.component))
+        .flatMap((m) => {
+          const own = placeMount(m, catalog.get(m.component), [], doc);
+          return [...mountOccupiedRects(own), ...mountClearanceRects(own)].map(
+            (rect) => ({ id: m.id, rect }),
+          );
+        })
+    : [];
   // The floor in front of the helm and beside the bunk goes with them.
-  const chair = prefabPilotChair(all, catalog);
-  const helm = helmOf(all, catalog);
-  const own = [
-    ...(helm
-      ? deckApproachZones(
-          [],
-          chair?.at ?? placeMount(helm, catalog.get(helm.component), []).anchor,
-          () => false,
-        )
-      : []),
-    ...storageExclusions(
-      { ...all, logic: undefined },
-      { ...interior, doors: [], station: null },
-      0,
-      catalog,
-    ).zones,
-  ];
-  const zones = [
-    ...taken.zones.filter((z) => !own.some((o) => o.id === z.id)),
-    ...own,
-  ];
+  const chair = touchesInterior ? prefabPilotChair(all, catalog) : undefined;
+  const helm = touchesInterior ? helmOf(all, catalog) : undefined;
+  const own = touchesInterior
+    ? [
+        ...(helm
+          ? deckApproachZones(
+              [],
+              chair?.at ??
+                placeMount(helm, catalog.get(helm.component), []).anchor,
+              () => false,
+            )
+          : []),
+        ...storageExclusions(
+          { ...all, logic: undefined },
+          { ...interior, doors: [], station: null },
+          0,
+          catalog,
+        ).zones,
+      ]
+    : [];
+  const zones = touchesInterior
+    ? [...taken.zones.filter((z) => !own.some((o) => o.id === z.id)), ...own]
+    : [];
   const said = newFixtures.flatMap((f) =>
     fixtureIssues(
       doc,
@@ -388,9 +415,15 @@ function issuesOf(
   for (const m of newMounts) {
     const name = vesselPieceName(m.component, catalog);
     run(() => {
-      const geoms = doc.volumes.map(volumeGeometry);
       const tile = doc.mountTiles?.find((t) => t.id === m.tile);
-      const others = all.mounts.filter((x) => x.id !== m.id);
+      const kindOfAttach = (a: string) => (a === "edge" ? "face" : a);
+      const mk = kindOfAttach(m.attach);
+      const others = all.mounts.filter(
+        (x) =>
+          x.id !== m.id &&
+          x.tile === undefined &&
+          kindOfAttach(x.attach) === mk,
+      );
       for (const i of [
         ...validateMount(doc, m, catalog, geoms, others),
         ...(tile
@@ -400,13 +433,14 @@ function issuesOf(
           : []),
       ])
         said.push(say(all, i, m.id, name, catalog));
-      if (engineExhaustBlocked(all, m, catalog))
+      if (engineExhaustBlocked(all, m, catalog, geoms))
         said.push({
           code: "engine.exhaust-blocked",
           text: `${name} exhaust is blocked by the hull`,
           piece: m.id,
         });
     });
+    if (!touchesInterior) continue;
     const body = bodies.filter((b) => b.id === m.id);
     const add = (code: string, text: string) =>
       said.push({ code, text, piece: m.id });
@@ -1196,46 +1230,13 @@ function apply(w: Working, c: VesselCommand) {
     }
     case "hull-add": {
       const [x, y] = c.cell;
-      const hullIdx = w.doc.volumes.findIndex(
-        (v) => v.kind === "hull" && v.deck === 0,
-      );
-      if (hullIdx < 0)
-        throw new Refused("hull.missing", "This ship has no deck hull");
-      const plan = w.profile.withinPlan && vesselPlan(w.doc);
-      if (plan && outsidePlan(plan, [x, y, x + 1, y + 1]))
-        throw new Refused(
-          "plan.outside",
-          `Outside your plan of ${plan.length} × ${plan.width} m`,
-        );
-      const hull = w.doc.volumes[hullIdx]!;
-      const cellKey = (cx: number, cy: number) => `${cx},${cy}`;
-      const existingCells = new Set(hull.tiles.map((t) => cellKey(t.x, t.y)));
-      if (existingCells.has(cellKey(x, y)))
-        throw new Refused("hull.occupied", "A hull tile already stands here");
-      const otherHit = w.doc.volumes.some(
-        (v, idx) =>
-          idx !== hullIdx && v.tiles.some((t) => t.x === x && t.y === y),
-      );
-      if (otherHit)
-        throw new Refused(
-          "hull.occupied",
-          "Another part of the hull stands here",
-        );
-      const touches = [
-        [x + 1, y],
-        [x - 1, y],
-        [x, y + 1],
-        [x, y - 1],
-      ].some(([nx, ny]) => existingCells.has(cellKey(nx!, ny!)));
-      if (!touches)
-        throw new Refused(
-          "hull.disconnected",
-          "A hull tile must touch the rest of the hull",
-        );
+      const why = hullTileReason(w.doc, "add", [x, y], w.catalog, w.profile);
+      if (why) throw new Refused(why.code, why.text);
+      const { hullIdx, hull } = hullAnalysisOf(w.doc, w.catalog);
       const nextHull = {
-        ...hull,
+        ...hull!,
         tiles: [
-          ...hull.tiles,
+          ...hull!.tiles,
           {
             shape: "square" as const,
             x,
@@ -1245,12 +1246,6 @@ function apply(w: Working, c: VesselCommand) {
           },
         ],
       };
-      const geom = volumeGeometry(nextHull);
-      if (!geom.outline || geom.outline.holes.length > 0)
-        throw new Refused(
-          "hull.not-closed",
-          "The hull must stay one closed shape with no holes",
-        );
       w.doc = {
         ...w.doc,
         volumes: swapped(w.doc.volumes, hullIdx, 1, nextHull),
@@ -1260,63 +1255,14 @@ function apply(w: Working, c: VesselCommand) {
     }
     case "hull-remove": {
       const [x, y] = c.cell;
-      const hullIdx = w.doc.volumes.findIndex(
-        (v) => v.kind === "hull" && v.deck === 0,
-      );
-      if (hullIdx < 0)
-        throw new Refused("hull.missing", "This ship has no deck hull");
-      const hull = w.doc.volumes[hullIdx]!;
-      const tileIdx = hull.tiles.findIndex((t) => t.x === x && t.y === y);
-      if (tileIdx < 0)
-        throw new Refused("hull.empty", "There is no hull tile here to remove");
-      if (hull.tiles.length <= 1)
-        throw new Refused(
-          "hull.not-closed",
-          "The ship cannot lose its last hull tile",
-        );
-      const inRoom = w.doc.rooms.some(
-        (r) =>
-          (r.deck ?? 0) === 0 &&
-          x >= r.rect[0] &&
-          x < r.rect[2] &&
-          y >= r.rect[1] &&
-          y < r.rect[3],
-      );
-      if (inRoom) throw new Refused("hull.room", "A room stands on this tile");
-      const nextTiles = swapped(hull.tiles, tileIdx, 1);
-      // Verify remaining tiles stay 4-connected and closed with no holes.
-      const cellKey = (cx: number, cy: number) => `${cx},${cy}`;
-      const remaining = new Set(nextTiles.map((t) => cellKey(t.x, t.y)));
-      const seen = new Set<string>();
-      const queue: [number, number][] = [[nextTiles[0]!.x, nextTiles[0]!.y]];
-      seen.add(cellKey(queue[0]![0], queue[0]![1]));
-      while (queue.length) {
-        const [cx, cy] = queue.shift()!;
-        for (const [nx, ny] of [
-          [cx + 1, cy],
-          [cx - 1, cy],
-          [cx, cy + 1],
-          [cx, cy - 1],
-        ]) {
-          const k = cellKey(nx!, ny!);
-          if (remaining.has(k) && !seen.has(k)) {
-            seen.add(k);
-            queue.push([nx!, ny!]);
-          }
-        }
-      }
-      if (seen.size !== remaining.size)
-        throw new Refused(
-          "hull.not-closed",
-          "Removing this tile would split the hull",
-        );
-      const nextHull = { ...hull, tiles: nextTiles };
-      const geom = volumeGeometry(nextHull);
-      if (!geom.outline || geom.outline.holes.length > 0)
-        throw new Refused(
-          "hull.not-closed",
-          "The hull must stay one closed shape with no holes",
-        );
+      const why = hullTileReason(w.doc, "remove", [x, y], w.catalog, w.profile);
+      if (why) throw new Refused(why.code, why.text);
+      const { hullIdx, hull, hullTileAt } = hullAnalysisOf(w.doc, w.catalog);
+      const tileIdx = hullTileAt.get(`${x},${y}`)!;
+      const nextHull = {
+        ...hull!,
+        tiles: swapped(hull!.tiles, tileIdx, 1),
+      };
       w.doc = {
         ...w.doc,
         volumes: swapped(w.doc.volumes, hullIdx, 1, nextHull),
@@ -1449,7 +1395,7 @@ function sideGunCandidates(
   const spec = catalog.get(what);
   if (!spec || !isSideGun(spec)) return [];
   const span = spec.cells[0];
-  const geoms = doc.volumes.map(volumeGeometry);
+  const { geoms } = benchOf(doc, catalog);
   const seen = new Set<string>();
   const out: { at: [number, number]; turn: "port" | "starboard" }[] = [];
   for (const g of geoms) {
@@ -1488,6 +1434,37 @@ function sideGunCandidates(
   return out;
 }
 
+const sideGunSlotCache = new WeakMap<
+  ShipPrefabDocumentV1,
+  Map<string, readonly SideGunSlot[]>
+>();
+
+/** Fast check whether at least one valid free side-gun slot exists (stops at first hit). */
+export function hasSideGunSlot(
+  doc: ShipPrefabDocumentV1,
+  what: string,
+  {
+    catalog,
+    profile,
+    ignoreId,
+  }: { catalog: Catalog; profile?: VesselProfile; ignoreId?: string },
+): boolean {
+  const spec = catalog.get(what);
+  if (!spec || !isSideGun(spec)) return false;
+  const cacheKey = `${catalog.revision}|${profile?.withinPlan ? 1 : 0}|${what}|${ignoreId ?? ""}`;
+  const hit = sideGunSlotCache.get(doc)?.get(cacheKey);
+  if (hit) return hit.length > 0;
+  const probeId = ignoreId ?? "__side-gun-probe";
+  for (const { at, turn } of sideGunCandidates(doc, what, catalog)) {
+    if (
+      canPlace(doc, { id: probeId, what, at, turn }, { catalog, profile })
+        .length === 0
+    )
+      return true;
+  }
+  return false;
+}
+
 /** All valid free places for a side gun on the ship's port and starboard hull faces (#1055). */
 export function sideGunSlots(
   doc: ShipPrefabDocumentV1,
@@ -1500,7 +1477,15 @@ export function sideGunSlots(
 ): SideGunSlot[] {
   const spec = catalog.get(what);
   if (!spec || !isSideGun(spec)) return [];
-  const geoms = doc.volumes.map(volumeGeometry);
+  const cacheKey = `${catalog.revision}|${profile?.withinPlan ? 1 : 0}|${what}|${ignoreId ?? ""}`;
+  let byDoc = sideGunSlotCache.get(doc);
+  if (!byDoc) {
+    byDoc = new Map();
+    sideGunSlotCache.set(doc, byDoc);
+  }
+  const hit = byDoc.get(cacheKey);
+  if (hit) return [...hit];
+  const { geoms } = benchOf(doc, catalog);
   const probeId = ignoreId ?? "__side-gun-probe";
   const out: SideGunSlot[] = [];
   for (const { at, turn } of sideGunCandidates(doc, what, catalog)) {
@@ -1523,7 +1508,8 @@ export function sideGunSlots(
       z: [placedMount.z[0] / 16, placedMount.z[1] / 16],
     });
   }
-  return out;
+  byDoc.set(cacheKey, out);
+  return [...out];
 }
 
 /** Snaps a pointer position to the nearest straight port/starboard hull face spot for a side gun (#1055). */
@@ -1550,7 +1536,7 @@ export function snapSideGun(
     return best;
   }
   const span = spec?.cells[0] ?? 1;
-  const [, y0, , y1] = prefabBounds(doc.volumes.map(volumeGeometry));
+  const [, y0, , y1] = prefabBounds(benchOf(doc, catalog).geoms);
   const turn = near[1] >= (y0 + y1) / 2 ? "port" : "starboard";
   return {
     at: [Math.floor(near[0] - span / 2 + 0.5) + span / 2, round(near[1], 1)],
@@ -1570,7 +1556,7 @@ export function sideGunArcClearance(
 ): SideGunArcClearance | undefined {
   const spec = catalog.get(mount.component);
   if (!spec || !isSideGun(spec)) return undefined;
-  const geoms = doc.volumes.map(volumeGeometry);
+  const { geoms } = benchOf(doc, catalog);
   const arc = sideGunArc(
     doc.mountTiles ? doc : { ...doc, mountTiles: [] },
     mount,
@@ -1594,6 +1580,12 @@ export function sideGunArcClearance(
   const count = Math.max(3, sampleCount);
   const rays: { angleRad: number; blockedAtM: number | null }[] = [];
   let freeCount = 0;
+  const activeVols = geoms
+    .filter((g) => g.outline && g.z[0] < gunZ[1] && gunZ[0] < g.z[1])
+    .map((g) => ({ outline: g.outline!, bounds: g.bounds }));
+  const activeMounts = otherMounts.filter(
+    (o) => o.z[0] < gunZ[1] && gunZ[0] < o.z[1],
+  );
 
   for (let i = 0; i < count; i++) {
     const t = count === 1 ? 0 : (i / (count - 1)) * 2 - 1;
@@ -1604,19 +1596,26 @@ export function sideGunArcClearance(
     for (let dist = 0.35; dist <= maxDist; dist += 0.25) {
       const px = arc.at[0] + dx * dist,
         py = arc.at[1] + dy * dist;
-      const hitVol = geoms.some(
+      // Once the ray leaves the ship's bounding box moving outward, it can never hit the ship again.
+      if (
+        (px < bx0 - 2 && dx <= 0) ||
+        (px > bx1 + 2 && dx >= 0) ||
+        (py < by0 - 2 && dy <= 0) ||
+        (py > by1 + 2 && dy >= 0)
+      )
+        break;
+      const hitVol = activeVols.some(
         (g) =>
-          g.outline &&
-          g.z[0] < gunZ[1] &&
-          gunZ[0] < g.z[1] &&
+          px >= g.bounds[0] &&
+          px <= g.bounds[2] &&
+          py >= g.bounds[1] &&
+          py <= g.bounds[3] &&
           insideOutline(g.outline, px, py),
       );
       const hitMount =
         !hitVol &&
-        otherMounts.some(
+        activeMounts.some(
           (o) =>
-            o.z[0] < gunZ[1] &&
-            gunZ[0] < o.z[1] &&
             px >= o.rect[0] &&
             px <= o.rect[2] &&
             py >= o.rect[1] &&
@@ -1644,69 +1643,590 @@ export function sideGunArcClearance(
 
 // ---------------------------------------------------------------- exterior hull & sockets (#940)
 
+interface HullAnalysis {
+  readonly hullIdx: number;
+  readonly hull: ShipPrefabDocumentV1["volumes"][number] | undefined;
+  readonly hullGeom: VolumeGeometry | undefined;
+  /** Map of every occupied cell "x,y" on deck-0 hull -> index in `hull.tiles`. */
+  readonly hullTileAt: ReadonlyMap<string, number>;
+  /** Exact 1x1 square cells on deck-0 hull. */
+  readonly squareCells: ReadonlySet<string>;
+  /** Cells occupied by any non-hull volume (wings, plates, pods). */
+  readonly otherVolumeCells: ReadonlySet<string>;
+  /** Single-pass Tarjan articulation points on the 4-connected hull tile graph. */
+  readonly articulationPoints: ReadonlySet<string>;
+  /** Exterior air cells reachable from outside the hull bounding box. */
+  readonly outsideAir: ReadonlySet<string>;
+  /** Plain-words blockers preventing a hull tile from being removed (rooms, mounts, walls, plates). */
+  readonly removeBlockers: ReadonlyMap<string, VesselProblem>;
+  /** Plain-words blockers preventing a hull tile from being added (mounts, doors, exhaust). */
+  readonly addBlockers: ReadonlyMap<string, VesselProblem>;
+}
+
+const hullAnalyses = new WeakMap<
+  ShipPrefabDocumentV1,
+  { catalog: Catalog; analysis: HullAnalysis }
+>();
+
+const DIRS4: readonly (readonly [number, number])[] = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+];
+const RING8: readonly (readonly [number, number])[] = [
+  [-1, -1],
+  [0, -1],
+  [1, -1],
+  [1, 0],
+  [1, 1],
+  [0, 1],
+  [-1, 1],
+  [-1, 0],
+];
+
+const OUTWARD_FACE: Record<Turn, readonly [number, number]> = {
+  fore: [1, 0],
+  aft: [-1, 0],
+  port: [0, 1],
+  starboard: [0, -1],
+};
+
+function hullRunsInRing8(
+  hullCells: ReadonlyMap<string, number>,
+  x: number,
+  y: number,
+): number {
+  let runs = 0;
+  for (let i = 0; i < 8; i++) {
+    const [dx0, dy0] = RING8[i]!;
+    const [dx1, dy1] = RING8[(i + 1) % 8]!;
+    const a = hullCells.has(`${x + dx0},${y + dy0}`);
+    const b = hullCells.has(`${x + dx1},${y + dy1}`);
+    if (a && !b) runs++;
+  }
+  return runs;
+}
+
+/** Single-pass iterative Tarjan's algorithm for articulation points of a 4-connected tile grid. */
+function computeArticulationPoints(
+  cells: ReadonlyMap<string, number>,
+  coords: readonly (readonly [number, number])[],
+): Set<string> {
+  const art = new Set<string>();
+  if (coords.length <= 2) return art;
+  const disc = new Map<string, number>();
+  const low = new Map<string, number>();
+  const parent = new Map<string, string | null>();
+  let timer = 0;
+
+  for (const [sx, sy] of coords) {
+    const startKey = `${sx},${sy}`;
+    if (disc.has(startKey)) continue;
+    disc.set(startKey, ++timer);
+    low.set(startKey, timer);
+    parent.set(startKey, null);
+    let rootChildren = 0;
+    const stack: { key: string; x: number; y: number; dir: number }[] = [
+      { key: startKey, x: sx, y: sy, dir: 0 },
+    ];
+    while (stack.length) {
+      const top = stack[stack.length - 1]!;
+      if (top.dir < 4) {
+        const [dx, dy] = DIRS4[top.dir++]!;
+        const nx = top.x + dx;
+        const ny = top.y + dy;
+        const nKey = `${nx},${ny}`;
+        if (!cells.has(nKey)) continue;
+        if (!disc.has(nKey)) {
+          parent.set(nKey, top.key);
+          if (top.key === startKey) rootChildren++;
+          disc.set(nKey, ++timer);
+          low.set(nKey, timer);
+          stack.push({ key: nKey, x: nx, y: ny, dir: 0 });
+        } else if (nKey !== parent.get(top.key)) {
+          const d = disc.get(nKey)!;
+          if (d < low.get(top.key)!) low.set(top.key, d);
+        }
+      } else {
+        stack.pop();
+        const pKey = parent.get(top.key);
+        if (pKey !== null && pKey !== undefined) {
+          const childLow = low.get(top.key)!;
+          if (childLow < low.get(pKey)!) low.set(pKey, childLow);
+          if (pKey !== startKey && childLow >= disc.get(pKey)!) art.add(pKey);
+        }
+      }
+    }
+    if (rootChildren > 1) art.add(startKey);
+  }
+  return art;
+}
+
+function hullAnalysisOf(
+  doc: ShipPrefabDocumentV1,
+  catalog: Catalog,
+): HullAnalysis {
+  const cached = hullAnalyses.get(doc);
+  if (cached?.catalog === catalog) return cached.analysis;
+
+  const { geoms } = benchOf(doc, catalog);
+  const hullIdx = doc.volumes.findIndex(
+    (v) => v.kind === "hull" && v.deck === 0,
+  );
+  const hull = hullIdx >= 0 ? doc.volumes[hullIdx] : undefined;
+  const hullGeom = hullIdx >= 0 ? geoms[hullIdx] : undefined;
+  const hullTileAt = new Map<string, number>();
+  const squareCells = new Set<string>();
+  const hullCoords: [number, number][] = [];
+  const otherVolumeCells = new Set<string>();
+  const removeBlockers = new Map<string, VesselProblem>();
+  const addBlockers = new Map<string, VesselProblem>();
+
+  const blockRemove = (x: number, y: number, code: string, text: string) => {
+    const k = `${x},${y}`;
+    if (hullTileAt.has(k) && !removeBlockers.has(k))
+      removeBlockers.set(k, { code, text });
+  };
+  const blockAdd = (x: number, y: number, code: string, text: string) => {
+    const k = `${x},${y}`;
+    if (!hullTileAt.has(k) && !addBlockers.has(k))
+      addBlockers.set(k, { code, text });
+  };
+
+  let minX = Infinity,
+    minY = Infinity,
+    maxX = -Infinity,
+    maxY = -Infinity;
+  if (hull) {
+    for (let i = 0; i < hull.tiles.length; i++) {
+      const t = hull.tiles[i]!;
+      const [w, h] = placedTileSize(t);
+      for (let dx = 0; dx < w; dx++) {
+        for (let dy = 0; dy < h; dy++) {
+          const cx = t.x + dx;
+          const cy = t.y + dy;
+          const k = `${cx},${cy}`;
+          hullTileAt.set(k, i);
+          hullCoords.push([cx, cy]);
+          if (t.shape === "square" && w === 1 && h === 1) squareCells.add(k);
+          else
+            removeBlockers.set(k, {
+              code: "hull.shaped",
+              text: "Shaped bow and stern pieces cannot be removed one tile at a time",
+            });
+          if (cx < minX) minX = cx;
+          if (cy < minY) minY = cy;
+          if (cx > maxX) maxX = cx;
+          if (cy > maxY) maxY = cy;
+        }
+      }
+    }
+  }
+
+  for (let vIdx = 0; vIdx < doc.volumes.length; vIdx++) {
+    if (vIdx === hullIdx) continue;
+    const v = doc.volumes[vIdx]!;
+    const touchingHull = new Set<string>();
+    for (const t of v.tiles) {
+      const [w, h] = placedTileSize(t);
+      for (let dx = 0; dx < w; dx++) {
+        for (let dy = 0; dy < h; dy++) {
+          const cx = t.x + dx;
+          const cy = t.y + dy;
+          otherVolumeCells.add(`${cx},${cy}`);
+          for (const [ox, oy] of DIRS4) {
+            const nk = `${cx + ox},${cy + oy}`;
+            if (hullTileAt.has(nk)) touchingHull.add(nk);
+          }
+        }
+      }
+    }
+    // Any hull tile that is the sole attachment for a wing/plate must stay.
+    if (touchingHull.size === 1) {
+      const [only] = touchingHull;
+      const [hx, hy] = only!.split(",").map(Number) as [number, number];
+      blockRemove(
+        hx,
+        hy,
+        "hull.plate",
+        "A wing or hull plate attaches to this tile",
+      );
+    }
+  }
+
+  // 1. Rooms block removal of every underlying deck-0 hull tile.
+  for (const r of doc.rooms) {
+    if ((r.deck ?? 0) !== 0) continue;
+    for (let x = Math.floor(r.rect[0]); x < Math.ceil(r.rect[2]); x++)
+      for (let y = Math.floor(r.rect[1]); y < Math.ceil(r.rect[3]); y++)
+        blockRemove(x, y, "hull.room", "A room stands on this tile");
+  }
+
+  // 2. Exterior edges (doors, airlocks, canopies) block removing their wall tile or covering their opening.
+  for (const e of doc.edges) {
+    if ((e.deck ?? 0) !== 0) continue;
+    const isCanopy = e.type === "canopy";
+    const removeMsg = isCanopy
+      ? "A bridge window stands on this hull wall"
+      : "A door or airlock stands on this hull wall";
+    const addMsg = isCanopy
+      ? "A bridge window opens onto this tile"
+      : "A door or airlock opens onto this tile";
+    const { a, b } = e;
+    if (Math.abs(a[1] - b[1]) <= 1e-6) {
+      const y = Math.round(a[1]);
+      const x0 = Math.floor(Math.min(a[0], b[0]) + 1e-6);
+      const x1 = Math.ceil(Math.max(a[0], b[0]) - 1e-6);
+      for (let x = x0; x < x1; x++) {
+        blockRemove(x, y, "hull.wall", removeMsg);
+        blockRemove(x, y - 1, "hull.wall", removeMsg);
+        blockAdd(x, y, "hull.wall", addMsg);
+        blockAdd(x, y - 1, "hull.wall", addMsg);
+      }
+    } else if (Math.abs(a[0] - b[0]) <= 1e-6) {
+      const x = Math.round(a[0]);
+      const y0 = Math.floor(Math.min(a[1], b[1]) + 1e-6);
+      const y1 = Math.ceil(Math.max(a[1], b[1]) - 1e-6);
+      for (let y = y0; y < y1; y++) {
+        blockRemove(x, y, "hull.wall", removeMsg);
+        blockRemove(x - 1, y, "hull.wall", removeMsg);
+        blockAdd(x, y, "hull.wall", addMsg);
+        blockAdd(x - 1, y, "hull.wall", addMsg);
+      }
+    }
+  }
+
+  // 3. Roof mount tiles block removal of the hull tiles beneath them.
+  for (const mt of doc.mountTiles ?? []) {
+    const placed = placeMountTile(mt, geoms);
+    const [x0, y0, x1, y1] = placed.rect;
+    for (let x = Math.floor(x0 + 1e-6); x < Math.ceil(x1 - 1e-6); x++)
+      for (let y = Math.floor(y0 + 1e-6); y < Math.ceil(y1 - 1e-6); y++)
+        blockRemove(
+          x,
+          y,
+          "hull.mount",
+          "A roof mount stands on this hull tile",
+        );
+  }
+
+  // 4. Mounts block removing their supporting hull tiles and adding tiles onto face mounts/exhaust.
+  for (const m of doc.mounts) {
+    const spec = catalog.get(m.component);
+    const label = vesselPieceName(m.component, catalog);
+    const placed = placeMount(m, spec, geoms, doc);
+    if (m.attach === "face") {
+      const normal = m.normal ?? "aft";
+      const span = spec?.cells[0] ?? 1;
+      if (normal === "fore" || normal === "aft") {
+        const wallX =
+          normal === "fore" ? Math.round(m.at[0]) - 1 : Math.round(m.at[0]);
+        const y0 = Math.floor(m.at[1] - span / 2 + 1e-6);
+        const y1 = Math.ceil(m.at[1] + span / 2 - 1e-6);
+        for (let y = y0; y < y1; y++)
+          blockRemove(
+            wallX,
+            y,
+            "hull.mount",
+            `${label} stands on this hull wall`,
+          );
+      } else {
+        const wallY =
+          normal === "port" ? Math.round(m.at[1]) - 1 : Math.round(m.at[1]);
+        const x0 = Math.floor(m.at[0] - span / 2 + 1e-6);
+        const x1 = Math.ceil(m.at[0] + span / 2 - 1e-6);
+        for (let x = x0; x < x1; x++)
+          blockRemove(
+            x,
+            wallY,
+            "hull.mount",
+            `${label} stands on this hull wall`,
+          );
+      }
+      // Protruding body of face mount blocks adding a hull tile on top of it.
+      const [rx0, ry0, rx1, ry1] = placed.rect;
+      for (let x = Math.floor(rx0 + 1e-6); x < Math.ceil(rx1 - 1e-6); x++)
+        for (let y = Math.floor(ry0 + 1e-6); y < Math.ceil(ry1 - 1e-6); y++)
+          blockAdd(x, y, "hull.mount", `${label} sits on this hull wall`);
+      // Propulsion exhaust plume must stay clear.
+      if (spec?.category === "propulsion") {
+        const [nx, ny] = OUTWARD_FACE[normal];
+        const half = Math.max(0.15, spec.cells[0] / 2 - 0.1);
+        const plumeM = Math.max(4, spec.cells[0] * 3);
+        for (let dist = 0.5; dist <= plumeM; dist += 0.5) {
+          for (const across of [-half, 0, half]) {
+            const cx = Math.floor(m.at[0] + nx * dist - ny * across);
+            const cy = Math.floor(m.at[1] + ny * dist + nx * across);
+            blockAdd(
+              cx,
+              cy,
+              "engine.exhaust-blocked",
+              `${label} exhaust needs this space free`,
+            );
+          }
+        }
+      }
+    } else if (m.attach === "edge") {
+      const normal = m.normal ?? "aft";
+      const span = spec?.cells[0] ?? 1;
+      if (normal === "fore" || normal === "aft") {
+        const wallX =
+          normal === "fore" ? Math.round(m.at[0]) - 1 : Math.round(m.at[0]);
+        const outX = normal === "fore" ? wallX + 1 : wallX - 1;
+        const y0 = Math.floor(m.at[1] - span / 2 + 1e-6);
+        const y1 = Math.ceil(m.at[1] + span / 2 - 1e-6);
+        for (let y = y0; y < y1; y++) {
+          blockRemove(
+            wallX,
+            y,
+            "hull.mount",
+            `${label} stands on this hull wall`,
+          );
+          blockAdd(outX, y, "hull.mount", `${label} opens onto this tile`);
+        }
+      } else {
+        const wallY =
+          normal === "port" ? Math.round(m.at[1]) - 1 : Math.round(m.at[1]);
+        const outY = normal === "port" ? wallY + 1 : wallY - 1;
+        const x0 = Math.floor(m.at[0] - span / 2 + 1e-6);
+        const x1 = Math.ceil(m.at[0] + span / 2 - 1e-6);
+        for (let x = x0; x < x1; x++) {
+          blockRemove(
+            x,
+            wallY,
+            "hull.mount",
+            `${label} stands on this hull wall`,
+          );
+          blockAdd(x, outY, "hull.mount", `${label} opens onto this tile`);
+        }
+      }
+    } else {
+      const [rx0, ry0, rx1, ry1] = placed.rect;
+      for (let x = Math.floor(rx0 + 1e-6); x < Math.ceil(rx1 - 1e-6); x++)
+        for (let y = Math.floor(ry0 + 1e-6); y < Math.ceil(ry1 - 1e-6); y++)
+          blockRemove(x, y, "hull.mount", `${label} stands on this hull tile`);
+    }
+  }
+
+  // 5. Single-pass Tarjan articulation points on the hull tile graph.
+  const articulationPoints = computeArticulationPoints(hullTileAt, hullCoords);
+
+  // 6. Single-pass BFS flood fill of exterior air around the hull bounding box.
+  const outsideAir = new Set<string>();
+  if (Number.isFinite(minX)) {
+    const loX = minX - 1;
+    const hiX = maxX + 1;
+    const loY = minY - 1;
+    const hiY = maxY + 1;
+    const q: [number, number][] = [[loX, loY]];
+    outsideAir.add(`${loX},${loY}`);
+    for (let head = 0; head < q.length; head++) {
+      const [cx, cy] = q[head]!;
+      for (const [dx, dy] of DIRS4) {
+        const nx = cx + dx;
+        const ny = cy + dy;
+        if (nx < loX || nx > hiX || ny < loY || ny > hiY) continue;
+        const nk = `${nx},${ny}`;
+        if (hullTileAt.has(nk) || outsideAir.has(nk)) continue;
+        outsideAir.add(nk);
+        q.push([nx, ny]);
+      }
+    }
+  }
+
+  const analysis: HullAnalysis = {
+    hullIdx,
+    hull,
+    hullGeom,
+    hullTileAt,
+    squareCells,
+    otherVolumeCells,
+    articulationPoints,
+    outsideAir,
+    removeBlockers,
+    addBlockers,
+  };
+  hullAnalyses.set(doc, { catalog, analysis });
+  return analysis;
+}
+
+/** O(1) plain-words check for adding or removing a single 1 x 1 m hull tile (#940). */
+export function hullTileReason(
+  doc: ShipPrefabDocumentV1,
+  mode: "add" | "remove",
+  cell: readonly [number, number],
+  catalog: Catalog,
+  profile: VesselProfile = PLAYER_PROFILE,
+): VesselProblem | undefined {
+  const [x, y] = cell;
+  const a = hullAnalysisOf(doc, catalog);
+  if (a.hullIdx < 0 || !a.hull)
+    return { code: "hull.missing", text: "This ship has no deck hull" };
+  const key = `${x},${y}`;
+
+  if (mode === "add") {
+    const plan = profile.withinPlan && vesselPlan(doc);
+    if (plan && outsidePlan(plan, [x, y, x + 1, y + 1]))
+      return {
+        code: "plan.outside",
+        text: `Outside your plan of ${plan.length} × ${plan.width} m`,
+      };
+    if (a.hullTileAt.has(key))
+      return { code: "hull.occupied", text: "A hull tile already stands here" };
+    if (a.otherVolumeCells.has(key))
+      return {
+        code: "hull.occupied",
+        text: "Another part of the hull stands here",
+      };
+    const addBlock = a.addBlockers.get(key);
+    if (addBlock) return addBlock;
+    // Must touch an existing solid edge of the deck-0 hull outline (not just a diagonal slope corner).
+    const outline = a.hullGeom?.outline;
+    const touchesFullEdge = DIRS4.some(([dx, dy]) => {
+      if (!a.hullTileAt.has(`${x + dx},${y + dy}`)) return false;
+      if (!outline) return true;
+      const ex = x + 0.5 + dx * 0.55;
+      const ey = y + 0.5 + dy * 0.55;
+      return (
+        insideOutline(outline, ex, ey) &&
+        insideOutline(outline, ex - dy * 0.35, ey + dx * 0.35) &&
+        insideOutline(outline, ex + dy * 0.35, ey - dx * 0.35)
+      );
+    });
+    if (!touchesFullEdge)
+      return {
+        code: "hull.disconnected",
+        text: "A hull tile must touch a straight side of the hull",
+      };
+    // Only run volumeGeometry when adding this tile bridges two separate hull runs (potential hole).
+    if (hullRunsInRing8(a.hullTileAt, x, y) >= 2) {
+      const geom = volumeGeometry({
+        ...a.hull,
+        tiles: [
+          ...a.hull.tiles,
+          { shape: "square", x, y, rot: 0, reflected: false },
+        ],
+      });
+      if (!geom.outline || geom.outline.holes.length > 0)
+        return {
+          code: "hull.not-closed",
+          text: "The hull must stay one closed shape with no holes",
+        };
+    }
+    return undefined;
+  }
+
+  // mode === "remove"
+  const tileIdx = a.hullTileAt.get(key);
+  if (tileIdx === undefined)
+    return { code: "hull.empty", text: "There is no hull tile here to remove" };
+  if (a.hull.tiles.length <= 1)
+    return {
+      code: "hull.not-closed",
+      text: "The ship cannot lose its last hull tile",
+    };
+  const remBlock = a.removeBlockers.get(key);
+  if (remBlock) return remBlock;
+  if (a.articulationPoints.has(key))
+    return {
+      code: "hull.not-closed",
+      text: "Removing this tile would split the hull",
+    };
+  const touchesAir = DIRS4.some(([dx, dy]) =>
+    a.outsideAir.has(`${x + dx},${y + dy}`),
+  );
+  if (!touchesAir)
+    return {
+      code: "hull.not-closed",
+      text: "The hull must stay one closed shape with no holes",
+    };
+  const touchesShaped = RING8.some(([dx, dy]) => {
+    const nk = `${x + dx},${y + dy}`;
+    return a.hullTileAt.has(nk) && !a.squareCells.has(nk);
+  });
+  if (touchesShaped || hullRunsInRing8(a.hullTileAt, x, y) >= 2) {
+    const geom = volumeGeometry({
+      ...a.hull,
+      tiles: swapped(a.hull.tiles, tileIdx, 1),
+    });
+    if (!geom.outline || geom.outline.holes.length > 0)
+      return {
+        code: "hull.not-closed",
+        text: "The hull must stay one closed shape with no holes",
+      };
+  }
+  return undefined;
+}
+
+const hullCandidateCache = new WeakMap<
+  ShipPrefabDocumentV1,
+  Map<string, readonly [number, number][]>
+>();
+
 /** Valid adjacent 1 × 1 m cells inside the hull plan where a hull tile can be added (#940). */
 export function hullAddCandidates(
   doc: ShipPrefabDocumentV1,
   catalog: Catalog,
   profile: VesselProfile = PLAYER_PROFILE,
 ): [number, number][] {
-  const hull = doc.volumes.find((v) => v.kind === "hull" && v.deck === 0);
-  if (!hull) return [];
-  const plan = profile.withinPlan ? vesselPlan(doc) : undefined;
-  const occupied = new Set(
-    doc.volumes.flatMap((v) => v.tiles.map((t) => `${t.x},${t.y}`)),
-  );
+  const cacheKey = `add|${catalog.revision}|${profile.withinPlan ? 1 : 0}`;
+  let byDoc = hullCandidateCache.get(doc);
+  if (!byDoc) {
+    byDoc = new Map();
+    hullCandidateCache.set(doc, byDoc);
+  }
+  const hit = byDoc.get(cacheKey);
+  if (hit) return hit.map(([x, y]) => [x, y]);
+
+  const a = hullAnalysisOf(doc, catalog);
+  if (!a.hull) return [];
   const tried = new Set<string>();
   const out: [number, number][] = [];
-  for (const tile of hull.tiles) {
-    const [tx, ty] = [tile.x, tile.y];
-    for (const [nx, ny] of [
-      [tx + 1, ty],
-      [tx - 1, ty],
-      [tx, ty + 1],
-      [tx, ty - 1],
-    ]) {
-      const key = `${nx},${ny}`;
-      if (occupied.has(key) || tried.has(key)) continue;
-      tried.add(key);
-      if (plan && outsidePlan(plan, [nx!, ny!, nx! + 1, ny! + 1])) continue;
-      const test = editVessel(doc, [{ do: "hull-add", cell: [nx!, ny!] }], {
-        catalog,
-        profile,
-      });
-      if (test.ok) out.push([nx!, ny!]);
+  for (const key of a.hullTileAt.keys()) {
+    const [tx, ty] = key.split(",").map(Number) as [number, number];
+    for (const [dx, dy] of DIRS4) {
+      const nx = tx + dx;
+      const ny = ty + dy;
+      const nk = `${nx},${ny}`;
+      if (a.hullTileAt.has(nk) || a.otherVolumeCells.has(nk) || tried.has(nk))
+        continue;
+      tried.add(nk);
+      if (!hullTileReason(doc, "add", [nx, ny], catalog, profile))
+        out.push([nx, ny]);
     }
   }
-  return out.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  out.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  byDoc.set(cacheKey, out);
+  return out.map(([x, y]) => [x, y]);
 }
 
-/** Valid exterior 1 × 1 m hull cells outside rooms that can be removed cleanly (#940). */
+/** Valid exterior 1 × 1 m hull cells outside rooms, mounts, and walls that can be removed cleanly (#940). */
 export function hullRemoveCandidates(
   doc: ShipPrefabDocumentV1,
   catalog: Catalog,
   profile: VesselProfile = PLAYER_PROFILE,
 ): [number, number][] {
-  const hull = doc.volumes.find((v) => v.kind === "hull" && v.deck === 0);
-  if (!hull) return [];
-  const out: [number, number][] = [];
-  for (const tile of hull.tiles) {
-    const [x, y] = [tile.x, tile.y];
-    const inRoom = doc.rooms.some(
-      (r) =>
-        (r.deck ?? 0) === 0 &&
-        x >= r.rect[0] &&
-        x < r.rect[2] &&
-        y >= r.rect[1] &&
-        y < r.rect[3],
-    );
-    if (inRoom) continue;
-    const test = editVessel(doc, [{ do: "hull-remove", cell: [x, y] }], {
-      catalog,
-      profile,
-    });
-    if (test.ok) out.push([x, y]);
+  const cacheKey = `remove|${catalog.revision}|${profile.withinPlan ? 1 : 0}`;
+  let byDoc = hullCandidateCache.get(doc);
+  if (!byDoc) {
+    byDoc = new Map();
+    hullCandidateCache.set(doc, byDoc);
   }
-  return out.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const hit = byDoc.get(cacheKey);
+  if (hit) return hit.map(([x, y]) => [x, y]);
+
+  const a = hullAnalysisOf(doc, catalog);
+  if (!a.hull) return [];
+  const out: [number, number][] = [];
+  for (const key of a.squareCells) {
+    const [x, y] = key.split(",").map(Number) as [number, number];
+    if (!hullTileReason(doc, "remove", [x, y], catalog, profile))
+      out.push([x, y]);
+  }
+  out.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  byDoc.set(cacheKey, out);
+  return out.map(([x, y]) => [x, y]);
 }
 
 export interface EngineSocket {
@@ -1726,7 +2246,7 @@ function engineCandidates(
   const span = spec.cells[0];
   const allowsSide = spec.attach.includes("face");
   const allowsRear = spec.attach.includes("rear") || allowsSide;
-  const geoms = doc.volumes.map(volumeGeometry);
+  const { geoms } = benchOf(doc, catalog);
   const seen = new Set<string>();
   const out: { at: [number, number]; turn: Turn }[] = [];
   for (const g of geoms) {
@@ -1793,6 +2313,37 @@ function engineCandidates(
   return out;
 }
 
+const engineSocketCache = new WeakMap<
+  ShipPrefabDocumentV1,
+  Map<string, readonly EngineSocket[]>
+>();
+
+/** Fast check whether at least one valid free engine socket exists (stops at first hit). */
+export function hasEngineSocket(
+  doc: ShipPrefabDocumentV1,
+  what: string,
+  {
+    catalog,
+    profile,
+    ignoreId,
+  }: { catalog: Catalog; profile?: VesselProfile; ignoreId?: string },
+): boolean {
+  const spec = catalog.get(what);
+  if (!spec || spec.category !== "propulsion") return false;
+  const cacheKey = `${catalog.revision}|${profile?.withinPlan ? 1 : 0}|${what}|${ignoreId ?? ""}`;
+  const hit = engineSocketCache.get(doc)?.get(cacheKey);
+  if (hit) return hit.length > 0;
+  const probeId = ignoreId ?? "__engine-probe";
+  for (const { at, turn } of engineCandidates(doc, what, catalog)) {
+    if (
+      canPlace(doc, { id: probeId, what, at, turn }, { catalog, profile })
+        .length === 0
+    )
+      return true;
+  }
+  return false;
+}
+
 /** Valid hull face sockets for a propulsion engine/thruster (including free exhaust check, #940). */
 export function engineSockets(
   doc: ShipPrefabDocumentV1,
@@ -1805,7 +2356,15 @@ export function engineSockets(
 ): EngineSocket[] {
   const spec = catalog.get(what);
   if (!spec || spec.category !== "propulsion") return [];
-  const geoms = doc.volumes.map(volumeGeometry);
+  const cacheKey = `${catalog.revision}|${profile?.withinPlan ? 1 : 0}|${what}|${ignoreId ?? ""}`;
+  let byDoc = engineSocketCache.get(doc);
+  if (!byDoc) {
+    byDoc = new Map();
+    engineSocketCache.set(doc, byDoc);
+  }
+  const hit = byDoc.get(cacheKey);
+  if (hit) return [...hit];
+  const { geoms } = benchOf(doc, catalog);
   const probeId = ignoreId ?? "__engine-probe";
   const out: EngineSocket[] = [];
   for (const { at, turn } of engineCandidates(doc, what, catalog)) {
@@ -1823,7 +2382,8 @@ export function engineSockets(
     );
     out.push({ at, turn, rect: p.rect, z: [p.z[0] / 16, p.z[1] / 16] });
   }
-  return out;
+  byDoc.set(cacheKey, out);
+  return [...out];
 }
 
 /** Snaps pointer to the nearest hull socket for an engine/thruster (#940). */

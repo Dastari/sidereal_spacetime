@@ -59,6 +59,10 @@ export interface ShipBenchHost {
   readonly built: () => boolean;
   /** That has just changed: the scene has to be drawn anew. */
   readonly builtChanged: () => void;
+  /** Optional hook notified when the design changes (e.g. to rebuild 3D preview when hull tiles change). */
+  readonly onDesignChange?: (next: ShipPrefabDocumentV1) => void;
+  /** Document currently built into the 3D renderer (defaults to `design.original`). */
+  readonly builtDocument?: () => ShipPrefabDocumentV1;
   /** "Ship builder", and a line under it: "AT THE SHIP HALL". */
   readonly title: string;
   readonly place: () => string;
@@ -107,8 +111,12 @@ const around = ([x0, y0, x1, y1]: readonly number[]) =>
   ] as unknown as readonly [number, number, number, number];
 
 /** What the ship looks like with the design, for the renderer. */
-export function looseShow(design: ShipDesign, modelled = true): LooseShow {
-  const order = shipOrder(design.original, design.ship, design.catalog),
+export function looseShow(
+  design: ShipDesign,
+  modelled = true,
+  builtDoc: ShipPrefabDocumentV1 = design.original,
+): LooseShow {
+  const order = shipOrder(builtDoc, design.ship, design.catalog),
     preview = design.preview(),
     loosePiece = ({ kind, what }: VesselPiece) => {
       if (isHullTool(what)) return false;
@@ -222,10 +230,18 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
 
   // ---------------------------------------------------------------- design
   let shown = "";
+  let builtRef: ShipPrefabDocumentV1 =
+    host.builtDocument?.() ?? design.original;
   /** The renderer shows the ship with the design in it. */
   const show = () => {
+    const base = host.builtDocument?.() ?? design.original;
+    if (base !== builtRef) {
+      builtRef = base;
+      frame = planFrame(base, ship.pose);
+      shown = "";
+    }
     if (closed || !host.built()) return;
-    const next = looseShow(design),
+    const next = looseShow(design, true, base),
       key = JSON.stringify([
         next.pieces.map(({ piece, tint }) => [
           ...[piece.id, piece.what, piece.at, piece.turn],
@@ -239,6 +255,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
   };
   const changed = () => {
     hovered = undefined;
+    host.onDesignChange?.(design.ship);
     show();
     ui.invalidate();
   };
@@ -566,7 +583,8 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
     show(next: BenchShip) {
       ship = next;
       ({ design } = ship);
-      frame = planFrame(design.original, ship.pose);
+      frame = planFrame(host.builtDocument?.() ?? design.original, ship.pose);
+      builtRef = host.builtDocument?.() ?? design.original;
       before = statsOf(design, design.original);
       shelf = undefined;
       shown = "";
