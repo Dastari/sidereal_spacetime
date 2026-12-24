@@ -528,8 +528,8 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   ),
   planPin(
     "rj.s.shuttle-plan",
-    "8fc44df3f32aff7db48c649913bae885d1adf61489851a49dedfcae5e998bc0f",
-    "ebbe65b61621184531650ec099a15c089d655419dd6aec368c7581b788f1764b",
+    "1fdc53506bcaee6c4d39f8ea4330a135d7c80f2eb837bbde4b126917e041f976",
+    "dfdce8efd0cb44e7ed5781ddd7962525df14e5ebce224e394a190b2f8fc5f607",
     "Cloy (Riftjack shuttle, size S, plan r1)",
     "lock/shipyard.equipment.wall-locker",
   ),

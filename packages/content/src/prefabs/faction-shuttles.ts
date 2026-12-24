@@ -152,8 +152,8 @@ export const CLOY_PLAN = shuttle({
       "deck",
       polygonTiles([
         [0, 0],
-        [2, 0],
-        [3, -1],
+        [1, 0],
+        [2, -1],
         [5, -1],
         [6, 0],
         [7, 0],
@@ -189,7 +189,7 @@ export const CLOY_PLAN = shuttle({
     top("rad-b", "radiator.sm", [0, 2]),
     top("rad-c", "radiator.sm", [2, 2]),
     module("reactor", "reactor.sm", [0, 0], "fore"),
-    module("fuel", "fuel-tank.sm", [2, 0], "port"),
+    module("fuel", "fuel-tank.sm", [2, -1], "port"),
     module("coolant", "coolant-pump.sm", [1, 2], "fore"),
     module("ammo", "magazine.ballistic.sm", [3, 2], "starboard"),
     module("life", "life-support.sm", [5, 0], "port"),
@@ -200,7 +200,7 @@ export const CLOY_PLAN = shuttle({
   armed: [armed("gun", "fixed", "SM", [4, 0], "fore", "flak-cannon.sm")],
   fixtures: [suits(2.05), chair(1)],
   lock: {
-    hullButton: [1.5, 0],
+    hullButton: [2.5, -1],
     lockButton: [3, 0.5, "fore"],
     hallButton: [6.5, 0],
     hallNormal: "port",
