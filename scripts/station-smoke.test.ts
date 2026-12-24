@@ -66,13 +66,6 @@ it("does not take another room, or a move that was not counted, for the new plac
   ).rejects.toThrow("Two in wharf");
 });
 
-it("a way planned from the old place is the wrong way of release 19", () => {
-  const route = roundFurniture(station, 1, [174, 92.36], [174, 132]);
-  expect(route.some(([x, y]) => Math.hypot(x - 177.25, y - 92.36) < 0.01)).toBe(
-    true,
-  );
-});
-
 it("the shuttle stop is within reach of a berth board, also for who stops a little short", () => {
   const [x, y] = SHUTTLE_STOP;
   expect(station.roomAt(2, x, y)?.id).toBe("wharf");

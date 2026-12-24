@@ -25,7 +25,7 @@ export interface WalkPredictionInput {
   /** Speed the server would use for this command on this deck. */
   speedMps: number;
   frame: DeckCollisionFrame;
-  /** Real time since the last frame. A slow frame must not cost walking time. */
+  /** Real time since the last frame. A slow frame costs no walking time up to the server's lease. */
   seconds: number;
 }
 type Point = [number, number];
@@ -42,6 +42,9 @@ type Step = {
 
 const BODY_RADIUS_M = 0.3;
 const STEP_S = 0.05;
+/** The server walks a silent client no further than this (`WALK_FRESH_MICROS`), and a frame
+ * that takes longer sends nothing in between (#477). */
+const LEASE_S = 0.3;
 /** A dead connection slows the body after this much unconfirmed walking and
  * then stops it. Ordinary gaps, up to 800 ms plus the round trip, stay below. */
 const SLOW_AFTER_S = 1.15;
@@ -340,7 +343,7 @@ export function createWalkPrediction() {
       // Walk this frame first: a slow frame can also bring its own confirmation.
       const start = head();
       let at = start;
-      for (let left = seconds; left > 1e-9; left -= STEP_S) {
+      for (let left = Math.min(seconds, LEASE_S); left > 1e-9; left -= STEP_S) {
         const part = Math.min(left, STEP_S);
         const pace =
           command && refused === undefined
