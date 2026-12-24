@@ -35,7 +35,13 @@ import {
   SHIP_ROOM_STAMPS,
 } from "@sidereal/content/ship-room-stamps";
 import { inventoryDefinition } from "@sidereal/content/inventory";
-import { insideOutline } from "@sidereal/content/construction-grammar";
+import {
+  G,
+  insideOutline,
+  placedTilePolygon,
+  placedTileSize,
+  type ShapeTilePlacement,
+} from "@sidereal/content/construction-grammar";
 import { interiorArtQuarterTurns } from "@sidereal/content/ship-furniture";
 import { shipPartItemId } from "@sidereal/content/ship-part-items";
 import {
@@ -46,11 +52,19 @@ import type { ShipQuote } from "@sidereal/sim/ship-build-quote";
 import { pieceMaterialBill } from "@sidereal/sim/ship-build-queue";
 import { shipOrder, type ShipOrder } from "@sidereal/sim/ship-order";
 import type { VesselPlan } from "@sidereal/sim/vessel-plan";
-import { vesselPieces, type VesselPiece } from "@sidereal/sim/vessel-edit";
+import {
+  hullTileArea,
+  PLAYER_HULL_SHAPES,
+  vesselPieces,
+  type VesselPiece,
+} from "@sidereal/sim/vessel-edit";
 import {
   hasFloorFor,
   HULL_ADD_TOOL,
   HULL_REMOVE_TOOL,
+  hullShapeFromTool,
+  hullShapeToolId,
+  isHullAddTool,
   isHullTool,
   isRoomTool,
   pieceHeight,
@@ -312,10 +326,27 @@ export function shelfGroups(
             ? {}
             : { off: "No room left inside your hull plan" }),
         },
+        ...PLAYER_HULL_SHAPES.filter((s) => s !== "square").map((shape) => {
+          const toolId = hullShapeToolId(shape);
+          const spec = G.shapeTiles[shape];
+          const area = Math.max(0.5, hullTileArea(shape));
+          return {
+            id: toolId,
+            name: spec.label,
+            size: `${spec.size[0]} × ${spec.size[1]} tile${spec.size[0] * spec.size[1] === 1 ? "" : "s"}`,
+            price:
+              shop || queueMode
+                ? materialCostLabel(STRUCTURE_MATERIALS.roof(area))
+                : "",
+            ...(design.hasPlace(toolId)
+              ? {}
+              : { off: "No room left inside your hull plan" }),
+          };
+        }),
         {
           id: HULL_REMOVE_TOOL,
           name: "Remove hull tile",
-          size: "1 × 1 tile",
+          size: "Hull tile",
           price: shop || queueMode ? "100% back" : "",
           ...(design.hasPlace(HULL_REMOVE_TOOL)
             ? {}
@@ -494,10 +525,29 @@ export function orderView(
       price: credits(cost),
     });
   }
-  const hullCount = (doc: typeof design.original) =>
-    doc.volumes.find((v) => v.kind === "hull" && v.deck === 0)?.tiles.length ??
-    0;
-  const hullDelta = hullCount(design.ship) - hullCount(design.original);
+  const hullTilesOf = (doc: typeof design.original) =>
+    doc.volumes.find((v) => v.kind === "hull" && v.deck === 0)?.tiles ?? [];
+  const tileKey = (t: ShapeTilePlacement) =>
+    `${t.shape}:${t.x},${t.y},${t.rot},${t.reflected ? 1 : 0}`;
+  const origHullKeys = new Set(hullTilesOf(design.original).map(tileKey));
+  const nowHullKeys = new Set(hullTilesOf(design.ship).map(tileKey));
+  const addedHullTiles = hullTilesOf(design.ship).filter(
+    (t) => !origHullKeys.has(tileKey(t)),
+  );
+  const removedHullTiles = hullTilesOf(design.original).filter(
+    (t) => !nowHullKeys.has(tileKey(t)),
+  );
+  const hullAdded = addedHullTiles.length;
+  const hullRemoved = removedHullTiles.length;
+  const hullTileSummary = (tilesList: readonly ShapeTilePlacement[]) => {
+    if (tilesList.length === 1) {
+      const only = tilesList[0]!;
+      return only.shape === "square"
+        ? "HULL TILE"
+        : `${G.shapeTiles[only.shape].label.toUpperCase()} HULL TILE`;
+    }
+    return `${tilesList.length} HULL TILES`;
+  };
   const origRooms = new Map(
     design.original.rooms
       .filter((r) => (r.deck ?? 0) === 0)
@@ -518,14 +568,14 @@ export function orderView(
   if (material > 0)
     prices.push({
       label:
-        hullDelta > 0 || addedRooms.length > 0
+        hullAdded > 0 || addedRooms.length > 0
           ? "Hull, walls & build material"
           : "Material for furniture",
       price: credits(material),
     });
-  if (hullDelta < 0)
+  if (hullRemoved > 0)
     prices.push({
-      label: `${-hullDelta} hull tile${hullDelta === -1 ? "" : "s"} removed (100% back)`,
+      label: `${hullRemoved} hull tile${hullRemoved === 1 ? "" : "s"} removed (100% back)`,
       price: credits(0),
     });
   for (const r of removedRooms)
@@ -543,12 +593,12 @@ export function orderView(
   }
   const place = (p: VesselPiece) => roomAt(design, p) ?? "ON THE HULL";
   const changes: ChangeItem[] = [
-    ...(hullDelta > 0
+    ...(hullAdded > 0
       ? [
           {
             id: "hull-tiles-added",
             group: "Goes in",
-            label: hullDelta === 1 ? "HULL TILE" : `${hullDelta} HULL TILES`,
+            label: hullTileSummary(addedHullTiles),
             after: "HULL EXTERIOR",
           },
         ]
@@ -565,12 +615,12 @@ export function orderView(
       label: nameText(p.name),
       after: place(p),
     })),
-    ...(hullDelta < 0
+    ...(hullRemoved > 0
       ? [
           {
             id: "hull-tiles-removed",
             group: "Comes out",
-            label: hullDelta === -1 ? "HULL TILE" : `${-hullDelta} HULL TILES`,
+            label: hullTileSummary(removedHullTiles),
             before: "HULL EXTERIOR",
             after: `${returnedMaterialText(order.left)} (100%)`,
           },
@@ -678,24 +728,24 @@ const borders = new WeakMap<
   Omit<DesignerPlan, "crossed">
 >();
 /** The border with the tiles the hull stands on. */
-function borderOf({ original, catalog }: ShipDesign, border: VesselPlan) {
+function borderOf({ ship, catalog }: ShipDesign, border: VesselPlan) {
   const { size, length, width, rect } = border;
-  let plan = borders.get(original);
+  let plan = borders.get(ship);
   if (plan?.rect.join() !== rect.join()) {
-    const hulls = original.volumes.map((v) => volumeGeometry(v).outline),
+    const hulls = ship.volumes.map((v) => volumeGeometry(v).outline),
       solid: [number, number, number, number][] = [];
     for (let x = rect[0]; x < rect[2]; x++)
       for (let y = rect[1]; y < rect[3]; y++)
         if (hulls.some((o) => o && insideOutline(o, x + 0.5, y + 0.5)))
           solid.push([x, y, x + 1, y + 1]);
     // Engines and thrusters stick out, and stand on the line.
-    for (const p of vesselPieces(original, catalog))
+    for (const p of vesselPieces(ship, catalog))
       if (p.kind === "side") solid.push(p.rect);
     plan = {
       ...{ rect, solid, solidM: 2.2 },
       label: `PLAN ${size}: ${length} × ${width} m`,
     };
-    borders.set(original, plan);
+    borders.set(ship, plan);
   }
   return plan;
 }
@@ -719,6 +769,7 @@ export function worldView(
       sideSlots,
       engineSlots,
       hullCells,
+      hullRemoveTiles,
       roomCells,
     } = design,
     preview = design.preview(),
@@ -783,18 +834,33 @@ export function worldView(
               z: [0, 0.12] as const,
             })),
           }
-        : holdingHull && hullCells.length
+        : holdingHull &&
+            held?.what === HULL_REMOVE_TOOL &&
+            hullRemoveTiles.length
           ? {
-              places: hullCells.map(([x, y]) => ({
-                rect: [x, y, x + 1, y + 1] as const,
-                z: [0, 2.31] as const,
-              })),
+              places: hullRemoveTiles.map((tile) => {
+                const [tw, th] = placedTileSize(tile);
+                return {
+                  rect: [tile.x, tile.y, tile.x + tw, tile.y + th] as const,
+                  z: [0, 2.31] as const,
+                  ...(tile.shape !== "square"
+                    ? { polygon: placedTilePolygon(tile) }
+                    : {}),
+                };
+              }),
             }
-          : holdingSideGun && sideSlots.length
-            ? { places: sideSlots.map((s) => ({ rect: s.rect, z: s.z })) }
-            : holdingEngine && engineSlots.length
-              ? { places: engineSlots.map((s) => ({ rect: s.rect, z: s.z })) }
-              : {}),
+          : holdingHull && hullCells.length
+            ? {
+                places: hullCells.map(([x, y]) => ({
+                  rect: [x, y, x + 1, y + 1] as const,
+                  z: [0, held?.what === HULL_ADD_TOOL ? 2.31 : 0.14] as const,
+                })),
+              }
+            : holdingSideGun && sideSlots.length
+              ? { places: sideSlots.map((s) => ({ rect: s.rect, z: s.z })) }
+              : holdingEngine && engineSlots.length
+                ? { places: engineSlots.map((s) => ({ rect: s.rect, z: s.z })) }
+                : {}),
     ...(held && !holdingOutside ? { floors: design.floors } : {}),
     ...(hovered && hovered.id !== selected?.id && !held
       ? { hovered: box(hovered) }
@@ -816,6 +882,7 @@ export function worldView(
             boxes: [
               ...preview.pieces.map((p) => ({
                 ...box(p),
+                ...(preview.polygon ? { polygon: preview.polygon } : {}),
                 ...(p.kind === "side" || p.kind === "roof"
                   ? {}
                   : { front: frontOf(p) }),
@@ -825,13 +892,15 @@ export function worldView(
             label:
               held.what === HULL_ADD_TOOL
                 ? "Add 1 × 1 m hull tile here"
-                : held.what === HULL_REMOVE_TOOL
-                  ? "Remove hull tile (100% material back)"
-                  : holdingRoom
-                    ? `${nameText(held.roomFrom ? held.roomFrom.label : design.name(held.what))} fits here${preview.door ? ` · door to ${nameText(preview.door.neighborLabel)}` : ""}`
-                    : holdingSideGun && preview.firingArc
-                      ? `${nameText(design.name(held.what))} fits here · arc ${preview.firingArc.freePercent}% free`
-                      : `${nameText(design.name(held.what))} fits here`,
+                : isHullAddTool(held.what)
+                  ? `Add ${design.name(held.what)} hull tile here`
+                  : held.what === HULL_REMOVE_TOOL
+                    ? "Remove hull tile (100% material back)"
+                    : holdingRoom
+                      ? `${nameText(held.roomFrom ? held.roomFrom.label : design.name(held.what))} fits here${preview.door ? ` · door to ${nameText(preview.door.neighborLabel)}` : ""}`
+                      : holdingSideGun && preview.firingArc
+                        ? `${nameText(design.name(held.what))} fits here · arc ${preview.firingArc.freePercent}% free`
+                        : `${nameText(design.name(held.what))} fits here`,
             ...(preview.why
               ? {
                   why: said(
@@ -878,13 +947,17 @@ export function pieceView(
       ],
     };
   if (held) {
-    const hullTool = isHullTool(held.what);
+    const hullShape = hullShapeFromTool(held.what);
     const roomTool = !!held.roomFrom || isRoomTool(held.what);
     const isSide =
       !!design.catalog.get(held.what) &&
       isSideGun(design.catalog.get(held.what)!);
     const isEngine = design.catalog.get(held.what)?.category === "propulsion";
-    const noTurn = hullTool || isSide || isEngine;
+    const noTurn =
+      held.what === HULL_ADD_TOOL ||
+      held.what === HULL_REMOVE_TOOL ||
+      isSide ||
+      isEngine;
     return {
       name: held.roomFrom
         ? nameText(held.roomFrom.label)
@@ -892,21 +965,23 @@ export function pieceView(
       detail:
         held.what === HULL_ADD_TOOL
           ? "Click an adjacent 1 × 1 m tile inside your hull plan"
-          : held.what === HULL_REMOVE_TOOL
-            ? "Click an exterior hull tile outside rooms (100% material back)"
-            : roomTool
-              ? held.roomFrom
-                ? "Click free hull tiles next to another room (R turns). Door opens automatically"
-                : "Click free hull tiles next to another room (R turns). Door opens automatically"
-              : isEngine
-                ? "Click a hull socket with clear exhaust behind it"
-                : isSide
-                  ? held.from
-                    ? "Click a free port or starboard hull tile"
-                    : "Click a free port or starboard hull tile. The next click adds one more"
-                  : held.from
-                    ? "Click where it should stand"
-                    : "Click where it should stand. The next click adds one more",
+          : hullShape !== undefined
+            ? "Click along a straight hull edge inside your plan (R turns)"
+            : held.what === HULL_REMOVE_TOOL
+              ? "Click an exterior hull tile outside rooms (100% material back)"
+              : roomTool
+                ? held.roomFrom
+                  ? "Click free hull tiles next to another room (R turns). Door opens automatically"
+                  : "Click free hull tiles next to another room (R turns). Door opens automatically"
+                : isEngine
+                  ? "Click a hull socket with clear exhaust behind it"
+                  : isSide
+                    ? held.from
+                      ? "Click a free port or starboard hull tile"
+                      : "Click a free port or starboard hull tile. The next click adds one more"
+                    : held.from
+                      ? "Click where it should stand"
+                      : "Click where it should stand. The next click adds one more",
       held: true,
       actions: [
         ...(noTurn

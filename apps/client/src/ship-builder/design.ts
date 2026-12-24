@@ -1,4 +1,11 @@
 import {
+  G,
+  placedTilePolygon,
+  placedTileSize,
+  type ShapeTileId,
+  type ShapeTilePlacement,
+} from "@sidereal/content/construction-grammar";
+import {
   isSideGun,
   mountTileRequired,
 } from "@sidereal/content/ship-mount-tiles";
@@ -24,10 +31,14 @@ import {
   editVessel,
   engineSockets,
   hasEngineSocket,
+  hasHullAddSpot,
   hasRoomStampSpot,
   hasSideGunSlot,
   hullAddCandidates,
   hullRemoveCandidates,
+  hullRemoveCandidateTiles,
+  hullTileAtCell,
+  hullTileOrientations,
   hullTileReason,
   PLAYER_PROFILE,
   roomFreeHullCells,
@@ -42,6 +53,7 @@ import {
   vesselPieceName,
   vesselPieces,
   type EngineSocket,
+  type HullTileSpec,
   type RoomDoorChoice,
   type SideGunArcClearance,
   type SideGunSlot,
@@ -54,8 +66,21 @@ import {
 
 export const HULL_ADD_TOOL = "__hull-add__";
 export const HULL_REMOVE_TOOL = "__hull-remove__";
+export const HULL_SHAPE_PREFIX = "__hull-shape__:";
+export const hullShapeToolId = (shape: ShapeTileId) =>
+  shape === "square" ? HULL_ADD_TOOL : `${HULL_SHAPE_PREFIX}${shape}`;
+export const hullShapeFromTool = (what: string): ShapeTileId | undefined => {
+  if (what === HULL_ADD_TOOL) return "square";
+  if (what.startsWith(HULL_SHAPE_PREFIX)) {
+    const id = what.slice(HULL_SHAPE_PREFIX.length) as ShapeTileId;
+    return id in G.shapeTiles ? id : undefined;
+  }
+  return undefined;
+};
+export const isHullAddTool = (what: string) =>
+  hullShapeFromTool(what) !== undefined;
 export const isHullTool = (what: string) =>
-  what === HULL_ADD_TOOL || what === HULL_REMOVE_TOOL;
+  what === HULL_REMOVE_TOOL || isHullAddTool(what);
 
 export const ROOM_STAMP_PREFIX = "__room__:";
 export const roomStampToolId = (stampId: string) =>
@@ -87,6 +112,7 @@ export interface DesignPreview {
   readonly code?: string;
   readonly firingArc?: SideGunArcClearance;
   readonly door?: RoomDoorChoice;
+  readonly polygon?: readonly (readonly [number, number])[];
   readonly pieces: VesselPiece[];
 }
 
@@ -94,6 +120,8 @@ export interface HeldPiece {
   readonly id: string;
   readonly what: string;
   readonly turn: Turn;
+  /** Orientation index into `hullTileOrientations(shape)` while holding a slope/arc hull tile (#940). */
+  readonly hullOrient?: number;
   /** It stood in the ship before. */
   readonly from?: VesselPiece;
   /** Existing room being moved (#940). */
@@ -122,6 +150,7 @@ export function createShipDesign(
     sideSlots: readonly SideGunSlot[] = [],
     engineSlots: readonly EngineSocket[] = [],
     hullCells: readonly [number, number][] = [],
+    hullRemoveTiles: readonly ShapeTilePlacement[] = [],
     roomCells: readonly [number, number][] = [],
     near: readonly [number, number] | undefined,
     serial = 0;
@@ -165,9 +194,19 @@ export function createShipDesign(
   const name = (what: string) => {
     if (what === HULL_ADD_TOOL) return "Add hull tile";
     if (what === HULL_REMOVE_TOOL) return "Remove hull tile";
+    const shape = hullShapeFromTool(what);
+    if (shape) return G.shapeTiles[shape].label;
     const stampId = roomStampIdFromTool(what);
     if (stampId) return shipRoomStamp(stampId)?.name ?? stampId;
     return vesselPieceName(what, catalog);
+  };
+  const heldHullSpec = (h: HeldPiece | undefined): HullTileSpec | undefined => {
+    if (!h) return undefined;
+    const shape = hullShapeFromTool(h.what);
+    if (!shape) return undefined;
+    const orients = hullTileOrientations(shape);
+    const o = orients[(h.hullOrient ?? 0) % orients.length] ?? orients[0]!;
+    return { shape, rot: o.rot, reflected: o.reflected };
   };
   let floorsDoc: ShipPrefabDocumentV1 | undefined;
   let floorsCache: readonly (readonly [number, number, number, number])[] = [];
@@ -259,6 +298,7 @@ export function createShipDesign(
     sideSlots = [];
     engineSlots = [];
     hullCells = [];
+    hullRemoveTiles = [];
     roomCells = [];
   };
   const refreshExteriorGuides = () => {
@@ -278,12 +318,16 @@ export function createShipDesign(
             ignoreId: held.from?.id,
           })
         : [];
-    hullCells =
-      held?.what === HULL_ADD_TOOL
-        ? hullAddCandidates(ship, catalog, profile)
-        : held?.what === HULL_REMOVE_TOOL
-          ? hullRemoveCandidates(ship, catalog, profile)
-          : [];
+    const hullSpec = heldHullSpec(held);
+    hullCells = hullSpec
+      ? hullAddCandidates(ship, catalog, profile, hullSpec)
+      : held?.what === HULL_REMOVE_TOOL
+        ? hullRemoveCandidates(ship, catalog, profile)
+        : [];
+    hullRemoveTiles =
+      held?.what === HULL_REMOVE_TOOL
+        ? hullRemoveCandidateTiles(ship, catalog, profile)
+        : [];
     roomCells =
       held && (held.roomFrom || isRoomTool(held.what))
         ? roomFreeHullCells(ship, catalog, held.roomFrom?.id)
@@ -301,6 +345,18 @@ export function createShipDesign(
     if (!held || !near) return undefined;
     const { id, what, turn, from, roomFrom } = held;
     if (isHullTool(what)) {
+      const hullSpec = heldHullSpec(held);
+      if (hullSpec) {
+        const [tw, th] = placedTileSize({
+          shape: hullSpec.shape,
+          rot: hullSpec.rot,
+        });
+        const cell: [number, number] =
+          tw === 1 && th === 1
+            ? [Math.floor(near[0]), Math.floor(near[1])]
+            : [Math.round(near[0] - tw / 2), Math.round(near[1] - th / 2)];
+        return { id, what, turn: "fore" as Turn, at: cell };
+      }
       const cell: [number, number] = [Math.floor(near[0]), Math.floor(near[1])];
       return { id, what, turn: "fore" as Turn, at: cell };
     }
@@ -413,9 +469,10 @@ export function createShipDesign(
       const cached = hasPlaceCache.get(what);
       if (cached !== undefined) return cached;
       const stampId = roomStampIdFromTool(what);
+      const hullShape = hullShapeFromTool(what);
       const result =
-        what === HULL_ADD_TOOL
-          ? hullAddCandidates(ship, catalog, profile).length > 0
+        hullShape !== undefined
+          ? hasHullAddSpot(ship, hullShape, catalog, profile)
           : what === HULL_REMOVE_TOOL
             ? hullRemoveCandidates(ship, catalog, profile).length > 0
             : stampId
@@ -444,9 +501,13 @@ export function createShipDesign(
     get engineSlots() {
       return engineSlots;
     },
-    /** Valid 1 × 1 m hull cells while holding the add/remove hull tile tool (#940). */
+    /** Valid hull tile anchor cells while holding an add/remove hull tile tool (#940). */
     get hullCells() {
       return hullCells;
+    },
+    /** Removable exterior hull tiles (squares, slopes, arcs) while holding the remove hull tool (#940). */
+    get hullRemoveTiles() {
+      return hullRemoveTiles;
     },
     /** Free full deck-0 hull cells while holding or moving a room (#940). */
     get roomCells() {
@@ -533,7 +594,7 @@ export function createShipDesign(
       selected = undefined;
       selectedRoomId = undefined;
       if (isHullTool(what)) {
-        held = { id: what, what, turn: "fore" };
+        held = { id: what, what, turn: "fore", hullOrient: 0 };
         refreshExteriorGuides();
       } else if (isRoomTool(what)) {
         const stampId = roomStampIdFromTool(what)!;
@@ -586,11 +647,25 @@ export function createShipDesign(
       near = at;
     },
     turnHeld(steps = 1) {
-      if (held)
-        held = {
-          ...held,
-          turn: TURNS[(TURNS.indexOf(held.turn) + steps + 4) % 4]!,
-        };
+      if (!held) return;
+      const shape = hullShapeFromTool(held.what);
+      if (shape) {
+        const orients = hullTileOrientations(shape);
+        if (orients.length > 1) {
+          held = {
+            ...held,
+            hullOrient:
+              ((held.hullOrient ?? 0) + steps + orients.length) %
+              orients.length,
+          };
+          refreshExteriorGuides();
+        }
+        return;
+      }
+      held = {
+        ...held,
+        turn: TURNS[(TURNS.indexOf(held.turn) + steps + 4) % 4]!,
+      };
     },
     /** Nothing in the hand any more; what is chosen stays chosen. */
     drop: letGo,
@@ -598,7 +673,7 @@ export function createShipDesign(
     preview(): DesignPreview | undefined {
       const at = wanted();
       if (!at) return undefined;
-      const key = `${at.id}|${at.what}|${at.turn}|${at.at[0]},${at.at[1]}`;
+      const key = `${at.id}|${at.what}|${at.turn}|${held?.hullOrient ?? 0}|${at.at[0]},${at.at[1]}`;
       if (previewCache?.ship === ship && previewCache.key === key)
         return previewCache.value;
       if (held?.roomFrom || isRoomTool(at.what)) {
@@ -640,23 +715,71 @@ export function createShipDesign(
       }
       if (isHullTool(at.what)) {
         const cell: [number, number] = [at.at[0], at.at[1]];
-        const problem = hullTileReason(
-          ship,
-          at.what === HULL_ADD_TOOL ? "add" : "remove",
-          cell,
-          catalog,
-          profile,
-        );
+        const hullSpec = heldHullSpec(held);
+        if (hullSpec) {
+          const problem = hullTileReason(
+            ship,
+            "add",
+            cell,
+            catalog,
+            profile,
+            hullSpec,
+          );
+          const [tw, th] = placedTileSize({
+            shape: hullSpec.shape,
+            rot: hullSpec.rot,
+          });
+          const polygon =
+            hullSpec.shape !== "square"
+              ? placedTilePolygon({
+                  x: cell[0],
+                  y: cell[1],
+                  shape: hullSpec.shape,
+                  rot: hullSpec.rot,
+                  reflected: hullSpec.reflected,
+                })
+              : undefined;
+          const value: DesignPreview = {
+            ...{ why: problem?.text, code: problem?.code },
+            ...(polygon ? { polygon } : {}),
+            pieces: [
+              {
+                id: at.what,
+                kind: "side" as const,
+                what: at.what,
+                name: name(at.what),
+                at: cell,
+                rect: [cell[0], cell[1], cell[0] + tw, cell[1] + th] as [
+                  number,
+                  number,
+                  number,
+                  number,
+                ],
+              },
+            ],
+          };
+          previewCache = { key, ship, value };
+          return value;
+        }
+        const existing = hullTileAtCell(ship, cell, catalog);
+        const problem = hullTileReason(ship, "remove", cell, catalog, profile);
+        const [rx, ry] = existing ? [existing.x, existing.y] : cell;
+        const [rw, rh] = existing ? placedTileSize(existing) : [1, 1];
+        const polygon =
+          existing && existing.shape !== "square"
+            ? placedTilePolygon(existing)
+            : undefined;
         const value: DesignPreview = {
           ...{ why: problem?.text, code: problem?.code },
+          ...(polygon ? { polygon } : {}),
           pieces: [
             {
               id: at.what,
               kind: "side" as const,
               what: at.what,
               name: name(at.what),
-              at: cell,
-              rect: [cell[0], cell[1], cell[0] + 1, cell[1] + 1] as [
+              at: [rx, ry],
+              rect: [rx, ry, rx + rw, ry + rh] as [
                 number,
                 number,
                 number,
@@ -748,12 +871,28 @@ export function createShipDesign(
       }
       if (isHullTool(at.what)) {
         const cell: [number, number] = [at.at[0], at.at[1]];
-        const cmd: VesselCommand =
-          at.what === HULL_ADD_TOOL
-            ? { do: "hull-add", cell }
-            : { do: "hull-remove", cell };
+        const hullSpec = heldHullSpec(held);
+        const cmd: VesselCommand = hullSpec
+          ? {
+              do: "hull-add",
+              cell,
+              ...(hullSpec.shape !== "square" ||
+              hullSpec.rot !== 0 ||
+              hullSpec.reflected
+                ? {
+                    shape: hullSpec.shape,
+                    rot: hullSpec.rot,
+                    reflected: hullSpec.reflected,
+                  }
+                : {}),
+            }
+          : { do: "hull-remove", cell };
         const said = change(
-          at.what === HULL_ADD_TOOL ? "Add hull tile" : "Remove hull tile",
+          hullSpec
+            ? hullSpec.shape === "square"
+              ? "Add hull tile"
+              : `Add ${G.shapeTiles[hullSpec.shape].label}`
+            : "Remove hull tile",
           [cmd],
         );
         if (!said.length) refreshExteriorGuides();

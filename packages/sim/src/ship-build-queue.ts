@@ -7,6 +7,7 @@
  * - Station dock lends 4 small drones; away from a station the ship uses its own powered drone bay.
  * - Progress is derived from timestamps so the server writes only once per finished piece.
  */
+import { G, placedTileSize } from "@sidereal/content/construction-grammar";
 import type { Bill } from "@sidereal/content/industry-core";
 import {
   addBill,
@@ -346,7 +347,9 @@ export function buildQueueSteps(
       if (first.do === "hull-add")
         return stepCommands.length > 1
           ? `${stepCommands.length} hull tiles`
-          : "Hull tile";
+          : first.shape && first.shape !== "square"
+            ? `${G.shapeTiles[first.shape].label} hull tile`
+            : "Hull tile";
       if (first.do === "hull-remove")
         return stepCommands.length > 1
           ? `Remove ${stepCommands.length} hull tiles`
@@ -442,10 +445,34 @@ export function buildQueueSteps(
       if (units === 0) units = 1;
     }
 
-    const hullTarget: readonly [number, number] | undefined =
-      first.do === "hull-add" || first.do === "hull-remove"
-        ? [first.cell[0] + 0.5, first.cell[1] + 0.5]
-        : undefined;
+    const hullTarget: readonly [number, number] | undefined = (() => {
+      if (first.do === "hull-add") {
+        const [tw, th] = placedTileSize({
+          shape: first.shape ?? "square",
+          rot: first.rot ?? 0,
+        });
+        return [first.cell[0] + tw / 2, first.cell[1] + th / 2];
+      }
+      if (first.do === "hull-remove") {
+        const removedTile = currentDoc.volumes
+          .find((v) => v.kind === "hull" && v.deck === 0)
+          ?.tiles.find((t) => {
+            const [tw, th] = placedTileSize(t);
+            return (
+              first.cell[0] >= t.x &&
+              first.cell[0] < t.x + tw &&
+              first.cell[1] >= t.y &&
+              first.cell[1] < t.y + th
+            );
+          });
+        if (removedTile) {
+          const [tw, th] = placedTileSize(removedTile);
+          return [removedTile.x + tw / 2, removedTile.y + th / 2];
+        }
+        return [first.cell[0] + 0.5, first.cell[1] + 0.5];
+      }
+      return undefined;
+    })();
     const roomTarget: readonly [number, number] | undefined = (() => {
       if (first.do === "room-stamp" || first.do === "room-move") {
         const rm = nextDoc.rooms.find((r) => r.id === first.id);

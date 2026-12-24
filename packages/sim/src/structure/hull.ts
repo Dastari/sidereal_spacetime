@@ -517,8 +517,11 @@ export function hullSides(
       return;
     }
     // Beside a covered side a strip ends square, against the other part.
+    // Clamp acute wedge mitres so sharp slopes/arcs never shoot shards past the hull (#940).
     const ends = mitreOf(outline, i).map((by, k) =>
-        covered[(i + (k ? 1 : n - 1)) % n] ? 0 : by,
+        covered[(i + (k ? 1 : n - 1)) % n]
+          ? 0
+          : Math.max(-1.1, Math.min(1.1, by)),
       ) as Range,
       curve = curveAt(outline, i),
       /** Ends of a strip that covers part of this side. */

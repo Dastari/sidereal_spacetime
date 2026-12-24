@@ -22,6 +22,7 @@ import {
   type StructureInput,
 } from "./build";
 import { withCockpit } from "./cockpit";
+import { editVessel, PLAYER_PROFILE, type VesselCommand } from "../vessel-edit";
 import { structureOfShip } from "./from-ship";
 import { areaOf, holds, insetOutline, partsIn } from "./outline";
 import {
@@ -608,4 +609,100 @@ it("hangs no light in the air before the teeth when the deck is open", () => {
       .length;
   expect(count("horn.tooth", CUT)).toBe(count("horn.tooth"));
   expect(count("horn.line", CUT)).toBeLessThan(count("horn.line"));
+});
+
+it("keeps mitred hull strips non-inverted when slope and arc tiles are added", () => {
+  const catalog = defaultPrefabComponentCatalog();
+  const cases: { id: string; cmds: VesselCommand[] }[] = [
+    {
+      id: "fed.s.wren-plan",
+      cmds: [
+        {
+          do: "hull-add",
+          cell: [5, 4],
+          shape: "arc2",
+          rot: 1,
+          reflected: false,
+        },
+        {
+          do: "hull-add",
+          cell: [7, 4],
+          shape: "slope2",
+          rot: 0,
+          reflected: false,
+        },
+        {
+          do: "hull-add",
+          cell: [5, -6],
+          shape: "arc2",
+          rot: 2,
+          reflected: false,
+        },
+        {
+          do: "hull-add",
+          cell: [7, 5],
+          shape: "slope1",
+          rot: 0,
+          reflected: false,
+        },
+      ],
+    },
+    {
+      id: "ind.m.mule-plan",
+      cmds: [
+        {
+          do: "hull-add",
+          cell: [13, 5],
+          shape: "arc3",
+          rot: 0,
+          reflected: false,
+        },
+        {
+          do: "hull-add",
+          cell: [3, 8],
+          shape: "slope3",
+          rot: 0,
+          reflected: false,
+        },
+        {
+          do: "hull-add",
+          cell: [2, -8],
+          shape: "arc3",
+          rot: 2,
+          reflected: false,
+        },
+        {
+          do: "hull-add",
+          cell: [13, -6],
+          shape: "slope2",
+          rot: 2,
+          reflected: true,
+        },
+      ],
+    },
+  ];
+  for (const { id, cmds } of cases) {
+    let doc = prefabById(id)!;
+    for (const cmd of cmds) {
+      const res = editVessel(doc, [cmd], { catalog, profile: PLAYER_PROFILE });
+      expect(res.ok, `${id} ${JSON.stringify(cmd)}`).toBe(true);
+      if (!res.ok) throw new Error(`${id} failed`);
+      doc = res.document;
+    }
+    for (const cut of [undefined, CUT] as const) {
+      const built = buildStructure(structureOfShip(doc, catalog, 0, cut));
+      expect(layerErrors(built.layers), `${id} cut=${cut}`).toEqual([]);
+      for (const layer of built.layers) {
+        if (!layer.mitre) continue;
+        const [m0, m1] = layer.mitre;
+        const len = layer.to - layer.from;
+        for (const [across] of layer.points) {
+          expect(
+            across * (m0 - m1),
+            `${id} ${layer.part} len=${len}`,
+          ).toBeLessThanOrEqual(len + 1e-6);
+        }
+      }
+    }
+  }
 });

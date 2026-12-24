@@ -58,6 +58,14 @@ export function rimOf(
   { length, ends, top, tall, seed, curve, flat, own, small }: Rim,
 ) {
   const low = small ? 0.65 : 1;
+  const clampedEnds: Range = [
+    curve?.first && Math.abs(ends[0]) > 0.35
+      ? 0
+      : Math.max(-1.1, Math.min(1.1, ends[0])),
+    curve?.last && Math.abs(ends[1]) > 0.35
+      ? 0
+      : Math.max(-1.1, Math.min(1.1, ends[1])),
+  ];
   const strip = (
     part: string,
     slot: StructureSlot,
@@ -72,7 +80,10 @@ export function rimOf(
       slot,
       points,
       u,
-      [u[0] < 0.01 ? ends[0] : 0, u[1] > length - 0.01 ? ends[1] : 0],
+      [
+        u[0] < 0.01 ? clampedEnds[0] : 0,
+        u[1] > length - 0.01 ? clampedEnds[1] : 0,
+      ],
       { skip, shade, skin: "rail", hide: [0] },
     );
   if (flat) {
@@ -321,7 +332,15 @@ export function cutRim(
     closed: readonly Range[];
   },
 ) {
-  const strip = (
+  const clampedEnds: Range = [
+      curve?.first && Math.abs(ends[0]) > 0.35
+        ? 0
+        : Math.max(-1.1, Math.min(1.1, ends[0])),
+      curve?.last && Math.abs(ends[1]) > 0.35
+        ? 0
+        : Math.max(-1.1, Math.min(1.1, ends[1])),
+    ],
+    strip = (
       part: string,
       slot: StructureSlot,
       [out, foot, high]: [out: number, foot: number, high: number],
@@ -342,7 +361,7 @@ export function cutRim(
           [0.8 - out, top - foot],
         ],
         [u, v],
-        [u < 0.01 ? ends[0] : 0, v > length - 0.01 ? ends[1] : 0],
+        [u < 0.01 ? clampedEnds[0] : 0, v > length - 0.01 ? clampedEnds[1] : 0],
         { skip, shade, skin: "rail", hide: [0] },
       ),
     n = curve ? 1 : Math.max(1, Math.round(length / 44)),

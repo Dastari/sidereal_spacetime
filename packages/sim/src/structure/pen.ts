@@ -115,8 +115,31 @@ export class Pen {
       skip: "<>",
       ...look,
     });
-    if (ends[0] || ends[1])
-      this.out.layers.push({ ...this.out.layers.pop()!, mitre: ends });
+    if (ends[0] || ends[1]) {
+      const layer = this.out.layers.pop()!;
+      const len = layer.to - layer.from;
+      let [m0, m1] = ends;
+      if (len > 0) {
+        let maxPos = 0;
+        let minNeg = 0;
+        for (const [a] of layer.points) {
+          if (a > maxPos) maxPos = a;
+          if (a < minNeg) minNeg = a;
+        }
+        const diff = m0 - m1;
+        const limit = len * 0.98;
+        if (diff > 0 && maxPos * diff > limit) {
+          const s = limit / (maxPos * diff);
+          m0 *= s;
+          m1 *= s;
+        } else if (diff < 0 && minNeg * diff > limit) {
+          const s = limit / (minNeg * diff);
+          m0 *= s;
+          m1 *= s;
+        }
+      }
+      this.out.layers.push({ ...layer, mitre: [m0, m1] });
+    }
   }
   /** Screws in the corners of a plate. Paint, two triangles each. */
   screws(

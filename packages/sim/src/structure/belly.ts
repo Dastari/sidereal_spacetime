@@ -79,12 +79,15 @@ export function belly(
     under = top - 5 - own,
     // Round a tight curve the sides behind each other would cross.
     reach = curve ? 8 : 14,
+    clampMitre = (v: number, limit = 1.1) =>
+      Math.max(-limit, Math.min(limit, v)),
     strip = (
       part: string,
       slot: StructureSlot,
       points: Pt2[],
       [u, v]: Range,
       look: Look = {},
+      mitreEnds: Range = ends,
     ) =>
       pen.strip(
         part,
@@ -92,9 +95,24 @@ export function belly(
         slot,
         points,
         [u, v],
-        [u < 0.01 ? ends[0] : 0, v > length - 0.01 ? ends[1] : 0],
+        [
+          u < 0.01 ? clampMitre(mitreEnds[0]) : 0,
+          v > length - 0.01 ? clampMitre(mitreEnds[1]) : 0,
+        ],
         { skin: "rail", hide: [0], ...look },
       ),
+    /** Interior strips (throat/keel) must never mitre outward past concave corners (#940). */
+    innerEnds: Range = [
+      Math.max(0, clampMitre(ends[0])),
+      Math.min(0, clampMitre(ends[1])),
+    ],
+    /** On curved arcs, end square where a sharp corner meets the first/last short chord. */
+    flankEnds: Range = curve
+      ? [
+          curve.first && Math.abs(ends[0]) > 0.35 ? 0 : ends[0],
+          curve.last && Math.abs(ends[1]) > 0.35 ? 0 : ends[1],
+        ]
+      : ends,
     /** From the inside at the bottom, round over the top. Above the deck it stays
      * outside of the hull line. */
     flank = (
@@ -120,6 +138,7 @@ export function belly(
         ],
         u,
         look,
+        flankEnds,
       ),
     whole: Range = [0, length];
   // What one sees in the gaps, and the keel far inside.
@@ -135,6 +154,7 @@ export function belly(
     ],
     whole,
     { skip: "<>" },
+    innerEnds,
   );
   strip(
     "hull.keel",
@@ -148,6 +168,7 @@ export function belly(
     ],
     whole,
     { skip: "<>" },
+    innerEnds,
   );
   if (gilded && glazed)
     strip(
