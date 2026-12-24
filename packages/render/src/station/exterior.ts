@@ -784,6 +784,8 @@ export function createStationExteriors(
       /** False until the player has the first picture: until then no outside is
        * loaded or built, and after that it fades in. */
       opened = true,
+      /** During a jump nothing of ordinary space is in the picture. */
+      hidden = false,
     ) {
       let changed = false;
       const lean = viewLean(camera, scene.getEngine().getAspectRatio(camera));
@@ -802,9 +804,10 @@ export function createStationExteriors(
           known = !!own.built && !!own.shown;
         // Nobody sees it from inside, so there it may take its time.
         build(own, inside ? BUILD_SLICE_MS : Infinity);
-        const { root, built } = own;
-        if (root.isEnabled(false) === inside) {
-          root.setEnabled(!inside);
+        const { root, built } = own,
+          away = inside || hidden;
+        if (root.isEnabled(false) === away) {
+          root.setEnabled(!away);
           changed = true;
         }
         if (inside) own.fade?.(Infinity);

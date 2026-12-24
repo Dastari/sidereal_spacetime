@@ -5870,7 +5870,7 @@
     {
       "id": "torpedo-launcher.md",
       "revision": 1,
-      "status": "future",
+      "status": "proposed",
       "name": "Torpedo launcher MD",
       "family": "weapon",
       "kind": "torpedo-launcher",
@@ -5879,7 +5879,7 @@
       "sizeClass": "MD",
       "mount": {
         "frame": "face",
-        "sockets": ["face","top"],
+        "sockets": ["face"],
         "cells": [2,2],
         "envelopeM": [[-1,-4.3,-0.9],[1,0,0.9]],
         "clearance": {"kind":"fire-arc","lengthM":30,"arcDeg":60},
@@ -5978,7 +5978,7 @@
     {
       "id": "torpedo-launcher.lg",
       "revision": 1,
-      "status": "future",
+      "status": "proposed",
       "name": "Torpedo launcher LG",
       "family": "weapon",
       "kind": "torpedo-launcher",
@@ -5987,7 +5987,7 @@
       "sizeClass": "LG",
       "mount": {
         "frame": "face",
-        "sockets": ["face","top"],
+        "sockets": ["face"],
         "cells": [3,3],
         "envelopeM": [[-1.5,-6.449999999999999,-1.35],[1.5,0,1.35]],
         "clearance": {"kind":"fire-arc","lengthM":30,"arcDeg":60},
@@ -6648,7 +6648,7 @@
     {
       "id": "side-cannon.sm",
       "revision": 1,
-      "status": "future",
+      "status": "proposed",
       "name": "Side cannon sponson SM",
       "family": "weapon",
       "kind": "side-cannon",
@@ -6751,12 +6751,12 @@
         "glb": "assets/art-library/ship-components/r004/glb/side-cannon.sm.glb",
         "artLibraryDesignId": null
       },
-      "notes": "Hull-face broadside sponson with a limited 90 degree arc; LG has twin barrels."
+      "notes": "Hull-face broadside sponson with a limited 90 degree arc; LG fires one shot from each of its three barrels."
     },
     {
       "id": "side-cannon.md",
       "revision": 1,
-      "status": "future",
+      "status": "proposed",
       "name": "Side cannon sponson MD",
       "family": "weapon",
       "kind": "side-cannon",
@@ -6851,12 +6851,12 @@
         "glb": "assets/art-library/ship-components/r004/glb/side-cannon.md.glb",
         "artLibraryDesignId": null
       },
-      "notes": "Hull-face broadside sponson with a limited 90 degree arc; LG has twin barrels."
+      "notes": "Hull-face broadside sponson with a limited 90 degree arc; LG fires one shot from each of its three barrels."
     },
     {
       "id": "side-cannon.lg",
       "revision": 1,
-      "status": "future",
+      "status": "proposed",
       "name": "Side cannon sponson LG",
       "family": "weapon",
       "kind": "side-cannon",
@@ -6939,14 +6939,14 @@
       ],
       "propulsion": null,
       "weapon": {
-        "projectilesPerShot": 2,
-        "roundsPerShot": 2,
+        "projectilesPerShot": 3,
+        "roundsPerShot": 3,
         "areaRadiusM": 0,
         "capacitorKjPerShot": 0,
         "heatPerShotKj": 0,
         "class": "ballistic",
         "damageType": "kinetic",
-        "damagePerShot": 210,
+        "damagePerShot": 140,
         "shotsPerMinute": 50,
         "rangeM": 1500,
         "projectileSpeedMps": 1000,
@@ -6969,7 +6969,7 @@
         "glb": "assets/art-library/ship-components/r004/glb/side-cannon.lg.glb",
         "artLibraryDesignId": null
       },
-      "notes": "Hull-face broadside sponson with a limited 90 degree arc; LG has twin barrels."
+      "notes": "Hull-face broadside sponson with a limited 90 degree arc; LG fires one shot from each of its three barrels."
     },
     {
       "id": "magazine.ballistic.sm",
