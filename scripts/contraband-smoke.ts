@@ -13,6 +13,7 @@ import {
 } from "../packages/sim/src/station-structure";
 import { HIDDEN_CONTACTS } from "../packages/world/src/contraband-places";
 import {
+  leaveStationCleanly,
   placeKeystone,
   putAboard,
   shuttleHome,
@@ -210,6 +211,9 @@ export async function contrabandSmoke(
     await shuttleHome(operator, p, wait, ship.shipId);
     return { bought: 5, sold: 1, answers: ["hand-over", "pay", "wait"], fine };
   } finally {
-    for (const q of [p, other]) q.c.disconnect();
+    for (const q of [p, other]) {
+      await leaveStationCleanly(operator, q, wait);
+      q.c.disconnect();
+    }
   }
 }

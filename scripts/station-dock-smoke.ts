@@ -18,6 +18,7 @@ import {
 import { isStaleShipPowerError } from "./smoke-phase";
 import { prefabEvaModel } from "../packages/sim/src/eva";
 import {
+  leaveStationCleanly,
   placeKeystone,
   stationPlayer,
   type StationPlayer,
@@ -298,6 +299,10 @@ export async function stationDockSmoke(
     return collar;
   } finally {
     for (const p of players) {
+      await leaveStationCleanly(operator, p, wait);
+      await p.c.reducers
+        .leaveStationBerth({ operationId: operation() })
+        .catch(() => {});
       await p.c.reducers
         .cancelStationBerth({ operationId: operation() })
         .catch(() => {});
@@ -350,6 +355,10 @@ export async function stationHangarSmoke(
       clearM: 0,
     });
   } finally {
+    await leaveStationCleanly(operator, p, wait);
+    await p.c.reducers
+      .leaveStationBerth({ operationId: operation() })
+      .catch(() => {});
     await p.c.reducers
       .cancelStationBerth({ operationId: operation() })
       .catch(() => {});

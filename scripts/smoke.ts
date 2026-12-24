@@ -1240,7 +1240,6 @@ if (restore) {
       );
     });
 
-    // Its player stays aboard, so nobody can move the station after it.
     await runner.step("combat", "station-watch", async () => {
       summary.station_watch = await watchSmoke(
         client,

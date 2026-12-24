@@ -29,6 +29,7 @@ import { STARTER_CATALOG, STARTER_PREFAB_ID } from "./native-starter-smoke";
 import { operatorCall, operatorSql } from "./smoke-operator";
 import {
   SHUTTLE_STOP,
+  leaveStationCleanly,
   placeKeystone,
   putAboard,
   stationPlayer,
@@ -307,6 +308,7 @@ export async function droneSmoke(
       ),
     };
   } finally {
+    for (const p of players) await leaveStationCleanly(operator, p, wait);
     for (const p of players) p.c.disconnect();
   }
 }
@@ -487,6 +489,7 @@ export async function arenaSmoke(
     assert.equal(items().length, own, "own things stay");
     return { tookFrom: rack.id, dronesHit: true, copyStayed: false };
   } finally {
+    await leaveStationCleanly(operator, p, wait);
     p.c.disconnect();
   }
 }

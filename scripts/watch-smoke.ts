@@ -9,7 +9,12 @@ import { bearing } from "@sidereal/sim/station-arena";
 import { CAMERA_LENS_M, cameraEyes } from "@sidereal/sim/station-cameras";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { arm, subscribeArena } from "./drone-smoke";
-import { placeKeystone, putAboard, stationPlayer } from "./station-smoke";
+import {
+  leaveStationCleanly,
+  placeKeystone,
+  putAboard,
+  stationPlayer,
+} from "./station-smoke";
 import { talkSmoke } from "./talk-smoke";
 import { questSmoke } from "./quest-smoke";
 import { tables } from "../packages/net/src/generated";
@@ -120,7 +125,11 @@ export async function watchSmoke(
       health: health(),
       parked: await parkSmoke(p, wait, operator, stationId),
     };
+  } catch (error) {
+    second.c.disconnect();
+    throw error;
   } finally {
+    await leaveStationCleanly(operator, p, wait);
     p.c.disconnect();
   }
   return { ...patrol, camera: await cameraSmoke(second, wait, operator, put) };
@@ -241,6 +250,7 @@ async function cameraSmoke(
       quest,
     };
   } finally {
+    await leaveStationCleanly(operator, p, wait);
     p.c.disconnect();
   }
 }
