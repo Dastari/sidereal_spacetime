@@ -40,7 +40,7 @@ const TOURS: [ShipPrefabDocumentV1, Place[]][] = [
     [
       ["bunk", null],
       ["washroom", [10, 2.4]],
-      ["mess", [15.5, 2.6]],
+      ["mess", [16.5, 2.5]],
       ["captain's desk", [18.4, 2.6]],
       ["command seat", [21, 2]],
       ["helm", [23.4, 0]],
@@ -59,7 +59,7 @@ const TOURS: [ShipPrefabDocumentV1, Place[]][] = [
       ["bunk", null],
       ["washroom", [12, 3.4]],
       ["kitchen", [16, 4.6]],
-      ["mess", [19, 2]],
+      ["mess", [19, 2.5]],
       ["holding cell", [21.4, 2.6]],
       ["captain", [24.5, 2.2]],
       ["map table", [28.9, 1.4]],

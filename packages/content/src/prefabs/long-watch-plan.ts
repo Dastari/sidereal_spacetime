@@ -7,6 +7,7 @@ import type { Pt } from "../construction-grammar";
 import type { ShipPrefabDocumentV1 } from "../ship-prefab";
 import {
   armed,
+  commandPost,
   door,
   edge,
   face,
@@ -23,10 +24,7 @@ import {
 } from "./builders";
 
 const locker = "shipyard.equipment.wall-locker";
-const kitchen = "pale-studless.kitchen.standard";
-const table = "pale-studless.table.standard";
 const bed = "shipyard.equipment.medical-bed";
-const bench = "pale-studless.console.standard";
 
 const OUTLINE: Pt[] = [
   [0, -5],
@@ -109,9 +107,9 @@ export const LONG_WATCH_PLAN: ShipPrefabDocumentV1 = prefab({
     edge("g-mess-a", [11, 1], [13, 1], "wall.glazed"),
     door("d-mess", [13, 1], [15, 1], "door.sliding"),
     edge("canopy-bow", [20, -5], [20, 5], "canopy"),
-    door("d-med-cella", [8, -3], [8, -2], "door.blast"),
+    door("d-med-cella", [8, -2], [8, -1], "door.blast"),
     door("d-cella", [9, -1], [10, -1], "door.blast"),
-    door("d-cella-cellb", [10, -3], [10, -2], "door.blast"),
+    door("d-cella-cellb", [10, -2], [10, -1], "door.blast"),
     door("d-cellb-desk", [12, -3], [12, -2], "door.blast"),
     door("d-desk", [13, -1], [15, -1], "door.blast"),
     door("d-desk-lock", [16, -3], [16, -2], "door.airlock"),
@@ -154,25 +152,44 @@ export const LONG_WATCH_PLAN: ShipPrefabDocumentV1 = prefab({
     armed("sensor", "fixed", "MD", [9, -4], "fore", "sensor-dish.md"),
   ],
   fixtures: [
+    ...commandPost([24, -0.5]),
     fixture("sickbed-1", bed, [5.2, -4.8], "port"),
     fixture("cabinet-1", locker, [7.3, -3.65], "aft"),
-    fixture("suits-1", locker, [19.3, -4.05], "aft"),
-    fixture("suits-2", locker, [16.2, -4], "fore"),
     fixture("locker-1", locker, [7.65, 1.2], "port"),
-    fixture("table-1", table, [12.1, 2.25], "port"),
-    fixture("table-2", table, [13.6, 2.25], "port"),
-    fixture("kitchen-1", kitchen, [11.95, 4.05], "starboard"),
-    fixture("kitchen-2", kitchen, [12.7, 4.05], "starboard"),
-    fixture("kitchen-3", kitchen, [13.45, 4.05], "starboard"),
-    fixture("kitchen-4", kitchen, [14.2, 4.05], "starboard"),
-    fixture("kitchen-5", kitchen, [14.95, 4.05], "starboard"),
-    fixture("desk-1", bench, [13.15, -3.55], "port"),
-    fixture("cabinet-2", locker, [12.4, -4.8], "port"),
-    fixture("cabinet-3", locker, [13.15, -4.8], "port"),
-    fixture("cabinet-4", locker, [13.9, -4.8], "port"),
-    fixture("cabinet-5", locker, [14.65, -4.8], "port"),
-    fixture("arms-1", locker, [17.2, 3.25], "fore"),
-    fixture("arms-2", locker, [17.2, 1.2], "port"),
+    fixture(
+      "cabinet-2",
+      "shipyard.equipment.wall-locker",
+      [12.2, -4.8],
+      "port",
+    ),
+    fixture(
+      "cabinet-3",
+      "shipyard.equipment.wall-locker",
+      [15.05, -4.8],
+      "port",
+    ),
+    fixture(
+      "cabinet-4",
+      "shipyard.equipment.wall-locker",
+      [13.3, 4.3],
+      "starboard",
+    ),
+    fixture("suits-1", "cabin.locker.suit", [19.3, -4.75], "aft"),
+    fixture("suits-2", "cabin.locker.suit", [16.2, -4], "fore"),
+    fixture("shower", "cabin.shower", [9.2, 3.95], "starboard"),
+    fixture("toilet", "cabin.toilet", [10.1, 4.1], "starboard"),
+    fixture("basin", "cabin.basin", [9.2, 3.05], "fore"),
+    fixture("galley", "cabin.galley", [11.2, 4.15], "starboard"),
+    fixture("worktop", "cabin.worktop", [12.2, 4.15], "starboard"),
+    fixture("cold-store", "cabin.cold-store", [12.7, 4.15], "starboard"),
+    fixture("mess", "cabin.mess.3", [14.2, 1.75], "fore"),
+    fixture("cell-bed-a", "cabin.cell.bed", [8.2, -4.8], "port"),
+    fixture("cell-toilet-a", "cabin.cell.toilet", [9.05, -2.7], "aft"),
+    fixture("cell-bed-b", "cabin.cell.bed", [10.2, -4.8], "port"),
+    fixture("cell-toilet-b", "cabin.cell.toilet", [10.2, -2.75], "fore"),
+    fixture("custody", "cabin.desk.custody", [13, -3.85], "port"),
+    fixture("arms-1", "cabin.locker.gun", [17.2, 3.05], "fore"),
+    fixture("arms-2", "shipyard.equipment.wall-locker", [17.2, 1.2], "fore"),
     fixture("chair", "shipyard.equipment.pilot-seat", [23, -0.5], "fore"),
   ],
   wakeBeside: "bunk-a",
