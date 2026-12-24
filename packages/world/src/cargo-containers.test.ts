@@ -18,6 +18,22 @@ vi.mock("./auth", () => ({
 }));
 
 import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
+import { BASTION_REPAIR_FIT } from "@sidereal/content/prefabs";
+import { prefabOrigin } from "@sidereal/content/ship-prefab";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import {
+  CARGO_STANDING_OFFSET_M,
+  projectCargoFootprintToShipLocal,
+  validateCargoDeckPlacement,
+} from "@sidereal/sim/cargo-containers";
+import {
+  PREFAB_DECK_ID,
+  prefabConstructionDocument,
+} from "@sidereal/sim/prefab-construction";
+import {
+  constructionCollision,
+  constructionProtectedOpenings,
+} from "./construction-doors";
 import {
   moveCargoContainer,
   ownShipCargoContainers,
@@ -1023,5 +1039,150 @@ describe("multi-size ship cargo containers (#186)", () => {
     expect(movedBase.y).toBe(0);
     expect(movedBase.baseZM).toBe(0);
     expect(movedBase.quarterTurns).toBe(1);
+  });
+
+  it("caps prefab ship cargo stacks at the grammar wall clear height (2.3125 m) even when stored ceiling is 3.0 m (#736)", () => {
+    const f = makeFixture();
+    f.as(OWNER);
+    // Bind ship-owner as a prefab ship while keeping legacy stored deck.ceiling = 3.0.
+    const doc = prefabConstructionDocument(
+      BASTION_REPAIR_FIT,
+      defaultPrefabComponentCatalog(),
+    );
+    f.db.constructionDeck.id.update({
+      ...f.db.constructionDeck.id.find(f.deckId),
+      sourceDeckId: PREFAB_DECK_ID,
+      ceiling: 3.0,
+    });
+    f.db.constructionInstance.insert({
+      id: f.shipId,
+      kind: "ship",
+      owner: Identity.fromString(OWNER),
+      name: "Hauler One",
+      revision: 1n,
+      documentJson: JSON.stringify(doc),
+    });
+
+    // Find two non-overlapping clear 1 m x 1 m cargo spots on the prefab deck.
+    const instance = f.db.constructionInstance.id.find(f.shipId);
+    const frame = constructionCollision(f.ctx as any, instance, f.deckId)!;
+    const protectedSegments = constructionProtectedOpenings(instance, f.deckId);
+    const originM = prefabOrigin(BASTION_REPAIR_FIT);
+    const spots: { x: number; y: number }[] = [];
+    for (let y = 0; y <= 24 && spots.length < 2; y += 0.5) {
+      for (let x = 0; x <= 24 && spots.length < 2; x += 0.5) {
+        if (spots.some((s) => Math.abs(s.x - x) < 2 && Math.abs(s.y - y) < 2)) {
+          continue;
+        }
+        const projected = projectCargoFootprintToShipLocal({
+          x,
+          y,
+          width: 1,
+          height: 1,
+          quarterTurns: 0,
+          prefabOriginM: originM,
+        });
+        const check = validateCargoDeckPlacement({
+          ignoreObstacleIds: [],
+          cellPolygonM: projected.cellPolygonM,
+          polygonM: projected.polygonM,
+          approachesM: projected.approachesM,
+          frame,
+          supportHeightM: CARGO_STANDING_OFFSET_M,
+          crewPositionsM: [],
+          protectedSegments,
+        });
+        if (check.ok) spots.push({ x, y });
+      }
+    }
+    expect(spots.length).toBe(2);
+    const [spotA, spotB] = spots;
+
+    // Place a 1.5 m tall crate on the floor (baseZM = 0, top = 1.5 m).
+    placeCargoContainer(f.ctx, {
+      shipId: f.shipId,
+      deckId: f.deckId,
+      sizeClass: "cargo-crate-tall",
+      x: spotA.x,
+      y: spotA.y,
+      quarterTurns: 0,
+      label: "Tall Base",
+      expectedRevision: 1n,
+      operationId: "p736-base",
+    });
+
+    // Stacking a 1.0 m small crate atop it (top = 2.5 m > 2.3125 m) is rejected even though deck.ceiling is 3.0 m.
+    expect(() =>
+      placeCargoContainer(f.ctx, {
+        shipId: f.shipId,
+        deckId: f.deckId,
+        sizeClass: "cargo-crate-small",
+        x: spotA.x,
+        y: spotA.y,
+        quarterTurns: 0,
+        label: "Too High For Walls",
+        expectedRevision: 2n,
+        operationId: "p736-too-high",
+      }),
+    ).toThrow(/ceiling/);
+
+    // Stacking a 0.5 m flat crate atop it (top = 2.0 m <= 2.3125 m) succeeds!
+    placeCargoContainer(f.ctx, {
+      shipId: f.shipId,
+      deckId: f.deckId,
+      sizeClass: "cargo-crate-flat",
+      x: spotA.x,
+      y: spotA.y,
+      quarterTurns: 0,
+      label: "Fits Under Roof",
+      expectedRevision: 2n,
+      operationId: "p736-fits",
+    });
+    const placed = ownShipCargoContainers(f.ctx).find(
+      (c) => c.label === "Fits Under Roof",
+    )!;
+    expect(placed.baseZM).toBe(1.5);
+
+    // Pre-existing legacy stack above 2.3125 m can still be unstacked back onto the floor cleanly.
+    f.db.shipCargoContainer.insert({
+      id: "legacy-overhigh",
+      shipId: f.shipId,
+      deckId: f.deckId,
+      sizeClass: "cargo-crate-small",
+      x: spotA.x,
+      y: spotA.y,
+      baseZM: 2.0,
+      quarterTurns: 0,
+      label: "Legacy Top",
+      revision: 1n,
+      updatedMicros: 1n,
+    });
+    f.db.inventoryContainer.insert({
+      id: "legacy-overhigh",
+      characterId: "",
+      parentItemId: "",
+      kind: "grid",
+      name: "Legacy Top",
+      width: 4,
+      height: 4,
+      maxMassKg: 500,
+      capacityLitres: 0,
+      amountLitres: 0,
+      liquidType: "",
+      shipId: f.shipId,
+      localX: spotA.x,
+      localY: spotA.y,
+      carried: false,
+    });
+    moveCargoContainer(f.ctx, {
+      containerId: "legacy-overhigh",
+      deckId: f.deckId,
+      x: spotB.x,
+      y: spotB.y,
+      quarterTurns: 0,
+      expectedRevision: 1n,
+      operationId: "p736-unstack-legacy",
+    });
+    expect(f.db.shipCargoContainer.id.find("legacy-overhigh").baseZM).toBe(0);
   });
 });
