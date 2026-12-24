@@ -2594,6 +2594,8 @@ async function buildWorld(
       flightActiveSet.invalidate();
       fastSnapshot?.invalidate();
     }
+    const named = aboard && remoteShips?.ownName(aboard);
+    if (named !== undefined) prefabView?.setName?.(named);
     deckLight.dim(prefabView?.darkRooms?.() ?? 0);
     // Per-actuator exhaust from the achieved allocation (own ship; FLIGHT-IFCS).
     prefabView?.updateExhaust(

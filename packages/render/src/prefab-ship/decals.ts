@@ -86,6 +86,25 @@ export interface DecalHandle {
   texture: DynamicTexture;
 }
 
+/** Pad-printed ink: a mask of the letters over the plate beneath it. */
+export function decalMaterial(
+  name: string,
+  scene: Scene,
+  texture: DynamicTexture,
+): PBRMaterial {
+  const material = new PBRMaterial(name, scene);
+  material.albedoTexture = texture;
+  material.useAlphaFromAlbedoTexture = true;
+  material.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
+  // Pre-finish response (restored when the F3 debug window turns the plastic finish off).
+  material.metallic = 0;
+  material.roughness = 0.55;
+  // The same finish and grading as the plate beneath it.
+  applySurfaceFinish(material, "plastic-light");
+  material.zOffset = -2;
+  return material;
+}
+
 /** Build one quad per decal (parented to the prefab-frame node). */
 export function buildDecals(
   scene: Scene,
@@ -125,22 +144,17 @@ export function buildDecals(
     else if (text !== null) drawTextMask(ctx, tw, th, text);
     else drawEmblemMask(ctx, tw, th, dressed.markings.emblem);
     texture.update(true);
-    const material = new PBRMaterial(`prefab-decal-${dressed.id}-${i}`, scene);
-    material.albedoTexture = texture;
-    material.useAlphaFromAlbedoTexture = true;
-    material.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
-    // Pre-finish response (restored when the F3 debug window turns the plastic finish off).
-    material.metallic = 0;
-    material.roughness = 0.55;
-    // Pad-printed ink on the moulded panel: same finish and grading as the plate beneath it.
-    applySurfaceFinish(material, "plastic-light");
+    const material = decalMaterial(
+      `prefab-decal-${dressed.id}-${i}`,
+      scene,
+      texture,
+    );
     // The smooth wings end closer to a mark: its clear part must not shine beyond them.
     if (layered) {
       // Ink is matt: at a low angle it stays as dark as from above.
       material.metallicF0Factor = 0.15;
       material.useRadianceOverAlpha = material.useSpecularOverAlpha = false;
     }
-    material.zOffset = -2;
     const mesh = new Mesh(`prefab-decal-${dressed.id}-${d.kind}-${i}`, scene);
     const n = d.normal;
     const lift = (p: readonly number[]) => [
@@ -162,6 +176,7 @@ export function buildDecals(
     mesh.parent = parent;
     mesh.isPickable = false;
     setMeshRole(mesh, "hull");
+    if (d.kind === "name") mesh.metadata = { ...mesh.metadata, nameMark: true };
     const handle = { mesh, decal: d, authored, layered, material, texture };
     applyDecalTheme(handle, theme);
     out.push(handle);
@@ -173,6 +188,21 @@ export function applyDecalTheme(handle: DecalHandle, theme: ShipThemeId) {
   handle.material.albedoColor = new Color3(
     ...decalInk(theme, handle.decal, handle.authored, handle.layered),
   );
+}
+
+/** Draws another name on the marks that show one. */
+export function writeDecalName(handles: readonly DecalHandle[], name: string) {
+  for (const { decal, texture } of handles) {
+    if (decal.kind !== "name") continue;
+    const { width, height } = texture.getSize();
+    drawTextMask(
+      texture.getContext() as unknown as CanvasRenderingContext2D,
+      width,
+      height,
+      name,
+    );
+    texture.update(true);
+  }
 }
 
 export function disposeDecals(handles: readonly DecalHandle[]) {

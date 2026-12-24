@@ -103,6 +103,7 @@ import {
   applyDecalTheme,
   buildDecals,
   disposeDecals,
+  writeDecalName,
   type DecalHandle,
 } from "./decals";
 import {
@@ -305,6 +306,8 @@ export interface PrefabShipView {
     installations?: DeckInstallations,
   ): Promise<void>;
   setTheme(themeId: ShipThemeId): void;
+  /** The ship's own name on its hull; an empty one is the design's again. */
+  setName(name: string): void;
   dispose(): void;
   metrics(): PrefabShipMetrics;
   /** Meshes carrying emissive light (emit slots, plumes, light pools) for an optional glow layer. */
@@ -1872,6 +1875,10 @@ async function createPrefabShipViewImpl(
       if (built) apply(built);
     },
     update: (d, kit, installations) => rebuild(d, kit, installations),
+    setName(name) {
+      if (built)
+        writeDecalName(built.decals, name || shownMarkings(built.dressed).name);
+    },
     setTheme(t) {
       theme = t;
       if (!built) return;
