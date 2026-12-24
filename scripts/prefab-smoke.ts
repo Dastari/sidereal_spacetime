@@ -53,7 +53,7 @@ if (
 )
   throw Error("Reserved isolated prefab module bindings required");
 const { DbConnection, tables } = await import(pathToFileURL(bindings).href);
-const PREFAB = process.env.SIDEREAL_PREFAB_SMOKE_ID ?? "fed.s.wren";
+const PREFAB = process.env.SIDEREAL_PREFAB_SMOKE_ID ?? "fed.s.wren-plan";
 
 async function wait(fn: () => boolean, label: string, ms = 15000) {
   const end = Date.now() + ms;

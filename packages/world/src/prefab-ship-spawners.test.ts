@@ -232,6 +232,7 @@ test(
   HEAVY,
   () => {
     expect(REGISTERED_PREFAB_PINS.map((p) => p.prefabId)).toEqual([
+      "fed.s.wren-plan",
       "fed.s.wren",
       "fed.m.wayfarer",
       ...FEDERATION_FLEET_PINS.map((p) => p.prefabId),
@@ -241,6 +242,7 @@ test(
     ]);
     const nonLegacy = prefabShipSpawners().filter((s) => !s.legacy);
     expect(nonLegacy.map((s) => s.prefabId)).toEqual([
+      "fed.s.wren-plan",
       "fed.s.wren",
       "fed.m.wayfarer",
       ...FEDERATION_FLEET_PINS.map((p) => p.prefabId),

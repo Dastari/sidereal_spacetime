@@ -23,7 +23,7 @@ export function startPractice(parent: HTMLElement) {
   );
   async function start() {
     const doc = prefabConstructionDocument(
-      prefabById("fed.s.wren")!,
+      prefabById("fed.s.wren-plan")!,
       defaultPrefabComponentCatalog(),
     );
     const view = await createWorld(canvas, () => {}, {

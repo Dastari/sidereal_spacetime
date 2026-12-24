@@ -3,6 +3,7 @@ import {
   PREFAB_SHIPS,
   SHIP_PLANS,
   WAYFARER_PLAN,
+  prefabById,
 } from "@sidereal/content/prefabs";
 import { every } from "@sidereal/content/test-every";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -173,7 +174,12 @@ describe("prefab construction documents", () => {
 describe("prefab instances", () => {
   const uuid = (n: number) =>
     `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
-  for (const id of ["fed.s.wren", "rj.s.jackal", "au.s.lumen", "fed.m.crest"])
+  for (const id of [
+    "fed.s.wren-plan",
+    "rj.s.jackal",
+    "au.s.lumen",
+    "fed.m.crest",
+  ])
     it(`${id} spawns a walkable instance whose document still admits`, () => {
       const prefab = PREFAB_SHIPS.find((p) => p.id === id)!;
       const snapshot = compileConstruction(
@@ -249,9 +255,7 @@ describe("prefab instances", () => {
 });
 
 function makeTwoDeckShip(): ShipPrefabDocumentV1 {
-  const base = structuredClone(
-    PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!,
-  );
+  const base = structuredClone(prefabById("fed.s.wren")!);
   const deck0Hull = base.volumes.find(
     (v) => v.kind === "hull" && v.deck === 0,
   )!;
@@ -317,10 +321,7 @@ describe("multi-deck prefab ship validation and compilation (#188)", () => {
     );
     expect(draftErrors).toEqual([]);
 
-    const singleStats = prefabStats(
-      PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!,
-      catalog,
-    );
+    const singleStats = prefabStats(prefabById("fed.s.wren")!, catalog);
     const multiStats = prefabStats(multi, catalog);
     expect(multiStats.deckAreaM2).toBeGreaterThan(singleStats.deckAreaM2);
     expect(multiStats.structureMassKg).toBeGreaterThan(
@@ -368,9 +369,7 @@ describe("multi-deck prefab ship validation and compilation (#188)", () => {
     ).toContain("edge.deck");
 
     // Roof mount / mountTile / skylight clearance under upper deck is enforced.
-    const wren = structuredClone(
-      PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!,
-    );
+    const wren = structuredClone(prefabById("fed.s.wren")!);
     const roofBlocked = structuredClone(base);
     roofBlocked.mounts = wren.mounts;
     roofBlocked.mountTiles = wren.mountTiles;
@@ -444,7 +443,7 @@ describe("multi-deck prefab ship validation and compilation (#188)", () => {
 });
 
 it("lets one person through a single door", () => {
-  const wren = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+  const wren = prefabById("fed.s.wren")!;
   const doc: ShipPrefabDocumentV1 = {
     ...wren,
     edges: wren.edges.map((e) =>

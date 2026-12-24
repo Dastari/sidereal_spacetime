@@ -1,11 +1,11 @@
 import { expect, test } from "vitest";
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabFlightModel } from "@sidereal/sim/prefab-flight";
 import { engineNames } from "./engine-names";
 
 const catalog = defaultPrefabComponentCatalog();
-const wren = PREFAB_SHIPS.find((d) => d.id === "fed.s.wren")!;
+const wren = prefabById("fed.s.wren")!;
 const sources = (doc: (typeof PREFAB_SHIPS)[number]) =>
   prefabFlightModel(doc, catalog)
     .fittings.filter((f) => f.role === "actuator")

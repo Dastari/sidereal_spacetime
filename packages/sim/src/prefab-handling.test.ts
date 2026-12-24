@@ -60,7 +60,7 @@ describe("prefab handling envelope (catalog revision 4, proposed)", () => {
     });
 
   it("Wren, the starter, meets the envelope with margin", () => {
-    const h = handling.get("fed.s.wren")!;
+    const h = handling.get("fed.s.wren-plan")!;
     expect(h.envelope.forward).toBeGreaterThanOrEqual(6);
     expect(h.envelope.reverse).toBeGreaterThanOrEqual(4);
     expect(h.zeroToCruiseS).toBeLessThanOrEqual(4.5);

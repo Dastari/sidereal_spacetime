@@ -43,7 +43,7 @@ vi.mock("@sidereal/sim/construction-collision", () => ({
     ],
   }),
 }));
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { prefabById } from "@sidereal/content/prefabs";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
@@ -105,7 +105,7 @@ import {
 import WREN_R6 from "./fixtures/fed-s-wren-r6.prefab.json";
 
 const catalog = defaultPrefabComponentCatalog();
-const wren = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+const wren = prefabById("fed.s.wren")!;
 const model = prefabEvaModel(wren, catalog);
 const lock = model.entries[0];
 const logic = shipLogicModel(wren, catalog)!;

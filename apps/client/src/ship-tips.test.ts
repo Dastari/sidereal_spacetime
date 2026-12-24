@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PREFAB_SHIPS, SHIP_PLANS } from "@sidereal/content/prefabs";
+import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import type { InteractionRow } from "@sidereal/net";
 import type { BodyPose } from "@sidereal/sim/object-actions";
@@ -20,10 +20,7 @@ import {
 const catalog = defaultPrefabComponentCatalog(),
   ship = prefabShipOf(
     JSON.stringify(
-      prefabConstructionDocument(
-        PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!,
-        catalog,
-      ),
+      prefabConstructionDocument(prefabById("fed.s.wren")!, catalog),
     ),
   )!,
   logic = shipLogicModel(ship.doc, ship.catalog)!,
@@ -163,26 +160,9 @@ describe("seated and at the helm", () => {
   });
   it("offers the helm at the chair, when the ship has one before its console", () => {
     expect(helmObject(ship)).toBe(HELM_OBJECT);
-    const plan = SHIP_PLANS.find((p) => p.id === "fed.s.wren-plan")!;
-    const [x, y] = plan.mounts.find((m) => m.id === "helm")!.at;
+    const plan = prefabById("fed.s.wren-plan")!;
     const chaired = prefabShipOf(
-      JSON.stringify(
-        prefabConstructionDocument(
-          {
-            ...plan,
-            fixtures: [
-              ...plan.fixtures!,
-              {
-                id: "chair",
-                design: "shipyard.equipment.pilot-seat",
-                at: [x - 1, y],
-                facing: "fore",
-              },
-            ],
-          },
-          catalog,
-        ),
-      ),
+      JSON.stringify(prefabConstructionDocument(plan, catalog)),
     )!;
     const id = helmObject(chaired);
     expect(id).not.toBe(HELM_OBJECT);

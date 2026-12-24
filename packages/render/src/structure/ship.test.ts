@@ -55,12 +55,11 @@ const kinds = (meshes: readonly Mesh[]) =>
   Object.fromEntries(meshes.map((m) => [m.metadata.shipStructure, m]));
 
 describe("the switch for structure built from layers", () => {
-  it("is off for every ship until the owner says yes", () => {
+  it("is on only for the ships the owner has said yes to", () => {
     const scene = makeScene();
-    for (const doc of PREFAB_SHIPS) {
-      expect(shipWearsStructure(doc.id), doc.id).toBe(false);
-      expect(usesShipStructure(scene, doc), doc.id).toBe(false);
-    }
+    const worn = PREFAB_SHIPS.filter((doc) => usesShipStructure(scene, doc));
+    expect(worn.map((doc) => doc.id)).toEqual(["fed.s.wren-plan"]);
+    expect(worn.every((doc) => shipWearsStructure(doc.id))).toBe(true);
   });
   it("can be turned on for one scene, but never for the authored Wayfarer", () => {
     const [on, off] = [makeScene(), makeScene()];

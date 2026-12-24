@@ -123,10 +123,22 @@ export async function evaSmoke(
   const massAboard = [...s.db.ownAuthoredFlightPhysics.iter()].find(
     (p: any) => p.shipId === shipId,
   ) as any;
-  await wait(() => !!device("lock"), "ship logic visible", 5000);
-  assert.equal(device("lock").state, "pressurised");
-  assert.equal(device("door-outer").open, false, "hatch starts shut");
-  assert.equal(device("door-inner").open, true, "hold door starts open");
+  await wait(
+    () => !!device("personnel-controller"),
+    "ship logic visible",
+    5000,
+  );
+  assert.equal(device("personnel-controller").state, "pressurised");
+  assert.equal(
+    device("personnel-outer-actuator").open,
+    false,
+    "hatch starts shut",
+  );
+  assert.equal(
+    device("personnel-inner-actuator").open,
+    true,
+    "hold door starts open",
+  );
 
   // Equip the full EVA pressure suit (helmet, body, jetpack, mag boots) before entering vacuum.
   await s.reducers.wearPrefabSmokeEvaSuit({});
@@ -148,19 +160,35 @@ export async function evaSmoke(
     prefab,
     catalog,
     [actor().localX, actor().localY],
-    panel("btn-lock-in").front,
+    panel("personnel-inside").front,
   ))
     await walkNative(s, x, y);
   const started = Date.now();
-  await press("btn-lock-in");
-  await wait(() => device("lock")?.state === "depressurising", "cycling", 3000);
-  assert.equal(device("door-inner").open, false, "inner door sealed first");
-  assert.equal(device("door-outer").open, false, "interlock: outer still shut");
-  await wait(() => device("door-outer")?.open, "hatch open", 10000);
+  await press("personnel-inside");
+  await wait(
+    () => device("personnel-controller")?.state === "depressurising",
+    "cycling",
+    3000,
+  );
+  assert.equal(
+    device("personnel-inner-actuator").open,
+    false,
+    "inner door sealed first",
+  );
+  assert.equal(
+    device("personnel-outer-actuator").open,
+    false,
+    "interlock: outer still shut",
+  );
+  await wait(
+    () => device("personnel-outer-actuator")?.open,
+    "hatch open",
+    10000,
+  );
   const cycleMs = Date.now() - started;
   assert(cycleMs >= 2800, `the cycle takes about 3 s (${cycleMs} ms)`);
-  assert.equal(device("lock").state, "vacuum");
-  assert.equal(device("btn-lock-out").light, "red");
+  assert.equal(device("personnel-controller").state, "vacuum");
+  assert.equal(device("personnel-outside").light, "red");
 
   // 2. Walk out through the open hatch: the hand-off keeps the ship-local point.
   const inLane = plus(lock.hatch, lock.normal, -EVA.entryDepthM - 0.05);
@@ -248,26 +276,27 @@ export async function evaSmoke(
   );
 
   // 5. Seal the lock from outside, then call it back (the outside button cycles).
-  await flyTo(panel("btn-lock-out").front, "outside button");
-  await press("btn-lock-out");
+  await flyTo(panel("personnel-outside").front, "outside button");
+  await press("personnel-outside");
   await flyTo(
-    plus(panel("btn-lock-out").front, lock.normal, 1.2),
+    plus(panel("personnel-outside").front, lock.normal, 1.2),
     "clear the physical exterior door sweep",
   );
   await wait(
     () =>
-      device("btn-lock-out")?.light === "green" && !device("door-outer")?.open,
+      device("personnel-outside")?.light === "green" &&
+      !device("personnel-outer-actuator")?.open,
     "sealed behind me",
     10000,
   );
-  assert.equal(device("door-outer").open, false);
+  assert.equal(device("personnel-outer-actuator").open, false);
   assert.equal(
-    device("lock"),
+    device("personnel-controller"),
     undefined,
     "controller stays private while outside",
   );
   assert.equal(
-    device("door-inner"),
+    device("personnel-inner-actuator"),
     undefined,
     "inner door stays private while outside",
   );
@@ -276,9 +305,13 @@ export async function evaSmoke(
   await hold(1500, { dx: -lock.normal[0], dy: -lock.normal[1] });
   assert(body(), "still outside a shut hatch");
   assert(doorwayCoords(lock, localOf()).depth <= -EVA.bodyRadiusM + 0.05);
-  await flyTo(panel("btn-lock-out").front, "outside button again");
-  await press("btn-lock-out");
-  await wait(() => device("door-outer")?.open, "hatch called open", 10000);
+  await flyTo(panel("personnel-outside").front, "outside button again");
+  await press("personnel-outside");
+  await wait(
+    () => device("personnel-outer-actuator")?.open,
+    "hatch called open",
+    10000,
+  );
 
   // 6. Float back in through the hatch: aboard at the doorway, same point.
   await flyTo(plus(lock.hatch, lock.normal, 0.8), "in front of the hatch");
@@ -306,17 +339,17 @@ export async function evaSmoke(
     prefab,
     catalog,
     [actor().localX, actor().localY],
-    panel("btn-lock-in").front,
+    panel("personnel-inside").front,
   ))
     await walkNative(s, x, y);
-  await press("btn-lock-in");
+  await press("personnel-inside");
   await wait(
-    () => device("lock")?.state === "pressurised",
+    () => device("personnel-controller")?.state === "pressurised",
     "pressurised",
     10000,
   );
-  assert.equal(device("door-outer").open, false);
-  assert.equal(device("door-inner").open, true);
+  assert.equal(device("personnel-outer-actuator").open, false);
+  assert.equal(device("personnel-inner-actuator").open, true);
 
   // 8. Verify suit resource drain during EVA, service refill aboard, and zero-g maglock toggle.
   const suitAfterEva = suit();

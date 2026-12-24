@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import {
@@ -10,7 +10,7 @@ import {
 } from "./prefab-objects";
 
 const catalog = defaultPrefabComponentCatalog();
-const FED_WREN = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+const FED_WREN = prefabById("fed.s.wren")!;
 const stat = (s: ReturnType<typeof prefabObjectDetails>, label: string) =>
   s?.stats.find((row) => row.label === label)?.value;
 

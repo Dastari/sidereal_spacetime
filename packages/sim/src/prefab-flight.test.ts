@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { prefabStats } from "@sidereal/content/ship-prefab";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { buildShipComponentCatalog } from "@sidereal/content/ship-components-source";
@@ -122,7 +122,7 @@ describe("prefab flight balance (proposed, catalog revision 4)", () => {
   const components = new Map(
     buildShipComponentCatalog().components.map((c) => [c.id, c]),
   );
-  const byId = (id: string) => PREFAB_SHIPS.find((p) => p.id === id)!;
+  const byId = (id: string) => prefabById(id)!;
 
   for (const id of ["fed.s.wren", "rj.s.jackal"])
     it(`${id} (S starter) reaches 3.5-5 m/s^2 on its main drives with power, heat and fuel closing`, () => {

@@ -1,11 +1,11 @@
 import { test, expect } from "vitest";
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { systemsMap } from "./systems-map";
 const catalogRevision = defaultPrefabComponentCatalog().revision;
 const shipId = "mine",
   scope = { shipId, actorId: "crew" };
-const doc = PREFAB_SHIPS.find((d) => d.id === "fed.s.wren")!;
+const doc = prefabById("fed.s.wren")!;
 test("project each prefab's geometry, ratings and proposals in the installation frame", () => {
   for (const prefab of PREFAB_SHIPS) {
     const m = systemsMap({ doc: prefab, catalogRevision }, scope, [], []);

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabBedSeats } from "@sidereal/sim/prefab-seats";
 import { prefabSeatPresentation } from "./seated-presentation";
@@ -12,7 +12,7 @@ import {
 import { prefabFlightModel } from "@sidereal/sim/prefab-flight";
 
 test("current admitted bed geometry supplies all four yaws and bounded support; stale positions supply no pose", () => {
-  const source = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!,
+  const source = prefabById("fed.s.wren")!,
     catalog = defaultPrefabComponentCatalog();
   const mount = source.mounts.find((m) => m.component === "crew-bunk.sm")!;
   expect(mount).toBeDefined();

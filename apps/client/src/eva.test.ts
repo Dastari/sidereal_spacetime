@@ -1,6 +1,6 @@
 import { airlockReadout } from "./airlock-readout";
 import { describe, expect, it } from "vitest";
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { EVA, prefabEvaModel, shipToWorld } from "@sidereal/sim/eva";
 import { inDoorway, shipLogicModel } from "@sidereal/sim/ship-logic-model";
@@ -31,7 +31,7 @@ import {
 } from "./eva";
 
 const catalog = defaultPrefabComponentCatalog();
-const wren = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+const wren = prefabById("fed.s.wren")!;
 const model = prefabEvaModel(wren, catalog);
 const logic = shipLogicModel(wren, catalog)!;
 const lock = model.entries[0];
