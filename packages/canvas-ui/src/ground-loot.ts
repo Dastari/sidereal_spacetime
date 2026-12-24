@@ -11,7 +11,7 @@ import {
 import { drawItemActions, type ItemAction } from "./item-actions";
 import { drawGlassFocusRing } from "./glass-focus";
 import { drawSurface } from "./kit/display/card";
-import { alpha, drawText, textWidth } from "./kit/display/text";
+import { alpha, drawText, textWidth, nameText } from "./kit/display/text";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
 import { drawItemTooltip } from "./item-details";
@@ -90,7 +90,8 @@ export function drawGroundLoot(
         w: Math.min(
           240,
           ui.width - 16,
-          Math.ceil(textWidth(ui, d.name, touch ? 16 : 15)) + (touch ? 58 : 46),
+          Math.ceil(textWidth(ui, nameText(d.name), touch ? 16 : 15)) +
+            (touch ? 58 : 46),
         ),
       },
     ];
@@ -158,6 +159,7 @@ export function drawGroundLoot(
       plate.x + icon + 13,
       plate.y + (plate.h - size) / 2 - 0.5,
       {
+        name: true,
         size,
         color: ready ? palette.text : palette.muted,
         width: plate.w - icon - 21,

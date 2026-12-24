@@ -14,6 +14,7 @@ import { createCrewFigure } from "@sidereal/canvas-ui/crew-figure";
 import { itemCard } from "@sidereal/canvas-ui/item-details";
 import {
   iconPainter,
+  nameText,
   type KitIcon,
   type NavItem,
   type PaletteCommand,
@@ -585,7 +586,8 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
       ? (work.value as unknown as InventoryDefinition)
       : undefined;
   };
-  const drawModel = (r: Rect, d: InventoryDefinition) => {
+  /** False: there is no picture of it (yet). */
+  const paintModel = (r: Rect, d: InventoryDefinition) => {
     if (!preview) {
       if (!loadingPreview) {
         loadingPreview = true;
@@ -598,13 +600,22 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
           () => {},
         );
       }
-      return say(r, "Loading the model…");
+      return false;
     }
     preview.show(d);
     preview.render(r.w * 1.5, r.h * 1.5);
-    if (preview.status === "error") return say(r, "It has no model yet");
-    if (preview.status !== "ready") return say(r, "Loading the model…");
+    if (preview.status !== "ready") return false;
     ui.ctx.drawImage(preview.canvas, r.x, r.y, r.w, r.h);
+    return true;
+  };
+  const drawModel = (r: Rect, d: InventoryDefinition) => {
+    if (!paintModel(r, d))
+      return say(
+        r,
+        preview?.status === "error"
+          ? "It has no model yet"
+          : "Loading the model…",
+      );
     ui.drag("developer-item-turn", "Turn the model", r, (dx, dy) =>
       preview?.turn(dx * 0.012, dy * 0.012),
     );
@@ -666,7 +677,7 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
               d,
               w,
               {
-                icon: () => {},
+                icon: (_, item, box) => void paintModel(box, item),
                 weapon:
                   work?.kind === "weapon"
                     ? (work.value as unknown as WeaponDefinition)
@@ -753,7 +764,7 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
     };
     for (const i of issues) shown.set(i.path, (shown.get(i.path) ?? 0) + 1);
     return {
-      title: row ? lineOf(row).name : w.id,
+      title: nameText(row ? lineOf(row).name : w.id),
       detail: !row?.published
         ? "New, never published"
         : drafted

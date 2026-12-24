@@ -113,7 +113,7 @@ it("reads the same clock as the picture of the line, whatever that is", () => {
   ui.canvas.getContext("2d")!.fillText = (text) => void words.push(text);
   ui.draw = () => service.display.draw(ui);
   paint();
-  expect(words).toContain("Iron ore");
+  expect(words).toContain("IRON ORE");
   // By this computer's clock the ore would have run out years ago.
   expect(words).not.toContain("No iron ore is arriving");
 });

@@ -35,6 +35,7 @@ import {
   lifecycleTestTables,
   itemDefinitionTestTables,
 } from "./lifecycle-test-tables";
+import { every } from "@sidereal/content/test-every";
 
 function table(primary: string, indexes: Record<string, string> = {}) {
   const rows = new Map<string, any>();
@@ -391,111 +392,145 @@ test("a retry of the same accepted request starts nothing new", () => {
   expect(f.db.inventoryItem.id.find("kit2")).toBeDefined();
 });
 
-test.each<[string, string, (f: ReturnType<typeof fixture>) => void]>([
-  [
-    "firing",
-    "fired",
-    (f) =>
-      fireWithAim(f.ctx, {
-        itemId: "gun",
-        expectedRevision: 0n,
-        operationId: "shot",
-        aimAngle: 0,
-      }),
-  ],
-  [
-    "reloading",
-    "reloaded",
-    (f) => {
-      f.db.weaponEnergy.insert({
-        itemId: "gun",
-        energy: 1,
-        checkpointMicros: 100n * S,
-        lastShotMicros: 99n * S,
-        revision: 0n,
-        shotSequence: 1n,
-        lastShotAngle: 0,
-      });
-      reload(f.ctx, {
-        itemId: "gun",
-        expectedRevision: 0n,
-        operationId: "reload",
-      });
+test("every interruption stops the use, keeps the medkit and starts no wait", () =>
+  every(
+    [
+      [
+        "firing",
+        "fired",
+        (f: ReturnType<typeof fixture>) =>
+          fireWithAim(f.ctx, {
+            itemId: "gun",
+            expectedRevision: 0n,
+            operationId: "shot",
+            aimAngle: 0,
+          }),
+      ],
+      [
+        "reloading",
+        "reloaded",
+        (f: ReturnType<typeof fixture>) => {
+          f.db.weaponEnergy.insert({
+            itemId: "gun",
+            energy: 1,
+            checkpointMicros: 100n * S,
+            lastShotMicros: 99n * S,
+            revision: 0n,
+            shotSequence: 1n,
+            lastShotAngle: 0,
+          });
+          reload(f.ctx, {
+            itemId: "gun",
+            expectedRevision: 0n,
+            operationId: "reload",
+          });
+        },
+      ],
+      [
+        "cancelling",
+        "cancelled",
+        (f: ReturnType<typeof fixture>) => cancelMedkit(f.ctx),
+      ],
+      [
+        "sprinting",
+        "sprinted",
+        (f: ReturnType<typeof fixture>) =>
+          f.patch("character", { sprinting: true }),
+      ],
+      [
+        "dying",
+        "died",
+        (f: ReturnType<typeof fixture>) =>
+          f.patch("characterVitals", { state: "dead" }),
+      ],
+      [
+        "disconnecting",
+        "left",
+        (f: ReturnType<typeof fixture>) =>
+          f.patch("character", { connected: false }),
+      ],
+      [
+        "being stunned",
+        "stunned",
+        (f: ReturnType<typeof fixture>) =>
+          f.db.combatAction.insert({
+            characterId: "me",
+            stunnedUntilMicros: 103n * S,
+            reloadUntilMicros: 0n,
+            reloadItemId: "",
+          }),
+      ],
+      [
+        "sitting down",
+        "seat",
+        (f: ReturnType<typeof fixture>) =>
+          f.db.couchSeat.insert({ characterId: "me", objectId: "sofa" }),
+      ],
+      [
+        "taking the helm",
+        "seat",
+        (f: ReturnType<typeof fixture>) =>
+          f.db.station.insert({ shipId: "ship", occupantId: "me" }),
+      ],
+      [
+        "changing ship",
+        "seat",
+        (f: ReturnType<typeof fixture>) =>
+          f.patch("character", { shipId: "other" }),
+      ],
+      [
+        "cycling an airlock",
+        "airlock",
+        (f: ReturnType<typeof fixture>) =>
+          f.db.evaAirlockCycle.insert({ characterId: "me" }),
+      ],
+      [
+        "dropping the medkit",
+        "kit",
+        (f: ReturnType<typeof fixture>) =>
+          dropItem(f.ctx, { ...f.mutation(), itemId: "kit" }),
+      ],
+      [
+        "dropping the backpack it is in",
+        "kit",
+        (f: ReturnType<typeof fixture>) =>
+          dropItem(f.ctx, { ...f.mutation(), itemId: "pack" }),
+      ],
+      [
+        "moving the medkit",
+        "kit",
+        (f: ReturnType<typeof fixture>) =>
+          moveItem(f.ctx, {
+            ...f.mutation(),
+            itemId: "kit",
+            containerId: "pockets",
+            x: 4,
+            y: 0,
+            rotated: false,
+          }),
+      ],
+      [
+        "swapping weapons",
+        "hands",
+        (f: ReturnType<typeof fixture>) =>
+          equipItem(f.ctx, { ...f.mutation(), itemId: "sidearm" }),
+      ],
+    ],
+    (_, why, act) => {
+      const f = fixture();
+      f.use();
+      f.at(101n * S);
+      act(f);
+      f.tick(101n * S + 50_000n);
+      expect(f.outcome()).toBe(why);
+      expect(f.db.medkitUse.characterId.find("me")).toBeUndefined();
+      // Not even a finish in the same tick heals or spends anything.
+      f.tick(102n * S);
+      expect(f.health()).toBe(40);
+      expect(f.db.inventoryItem.id.find("kit")).toBeDefined();
+      expect(ownMedkitView(f.ctx)[0]!.readyMicros).toBe(0n);
     },
-  ],
-  ["cancelling", "cancelled", (f) => cancelMedkit(f.ctx)],
-  ["sprinting", "sprinted", (f) => f.patch("character", { sprinting: true })],
-  ["dying", "died", (f) => f.patch("characterVitals", { state: "dead" })],
-  ["disconnecting", "left", (f) => f.patch("character", { connected: false })],
-  [
-    "being stunned",
-    "stunned",
-    (f) =>
-      f.db.combatAction.insert({
-        characterId: "me",
-        stunnedUntilMicros: 103n * S,
-        reloadUntilMicros: 0n,
-        reloadItemId: "",
-      }),
-  ],
-  [
-    "sitting down",
-    "seat",
-    (f) => f.db.couchSeat.insert({ characterId: "me", objectId: "sofa" }),
-  ],
-  [
-    "taking the helm",
-    "seat",
-    (f) => f.db.station.insert({ shipId: "ship", occupantId: "me" }),
-  ],
-  ["changing ship", "seat", (f) => f.patch("character", { shipId: "other" })],
-  [
-    "cycling an airlock",
-    "airlock",
-    (f) => f.db.evaAirlockCycle.insert({ characterId: "me" }),
-  ],
-  [
-    "dropping the medkit",
-    "kit",
-    (f) => dropItem(f.ctx, { ...f.mutation(), itemId: "kit" }),
-  ],
-  [
-    "dropping the backpack it is in",
-    "kit",
-    (f) => dropItem(f.ctx, { ...f.mutation(), itemId: "pack" }),
-  ],
-  [
-    "moving the medkit",
-    "kit",
-    (f) =>
-      moveItem(f.ctx, {
-        ...f.mutation(),
-        itemId: "kit",
-        containerId: "pockets",
-        x: 4,
-        y: 0,
-        rotated: false,
-      }),
-  ],
-  [
-    "swapping weapons",
-    "hands",
-    (f) => equipItem(f.ctx, { ...f.mutation(), itemId: "sidearm" }),
-  ],
-])("%s stops the use, keeps the medkit and starts no wait", (_, why, act) => {
-  const f = fixture();
-  f.use();
-  f.at(101n * S);
-  act(f);
-  f.tick(101n * S + 50_000n);
-  expect(f.outcome()).toBe(why);
-  expect(f.db.medkitUse.characterId.find("me")).toBeUndefined();
-  // Not even a finish in the same tick heals or spends anything.
-  f.tick(102n * S);
-  expect(f.health()).toBe(40);
-  expect(f.db.inventoryItem.id.find("kit")).toBeDefined();
-  expect(ownMedkitView(f.ctx)[0]!.readyMicros).toBe(0n);
-});
+  ));
 
 test("dying on the finishing tick gives no heal", () => {
   const f = fixture();
@@ -557,45 +592,53 @@ test("health that fills by itself keeps the medkit", () => {
   expect(f.db.inventoryItem.id.find("kit")).toBeDefined();
 });
 
-test.each<[string, string, (f: ReturnType<typeof fixture>) => void]>([
-  [
-    "full health",
-    "Health is already full",
-    (f) => f.patch("characterVitals", { health: 100 }),
-  ],
-  [
-    "sprinting",
-    "Stop sprinting",
-    (f) => f.patch("character", { sprinting: true }),
-  ],
-  [
-    "an airlock cycle",
-    "Wait for the airlock",
-    (f) => f.db.evaAirlockCycle.insert({ characterId: "me" }),
-  ],
-  [
-    "a reload in progress",
-    "Finish reloading",
-    (f) =>
-      f.db.combatAction.insert({
-        characterId: "me",
-        stunnedUntilMicros: 0n,
-        reloadItemId: "gun",
-        reloadUntilMicros: 101n * S,
-      }),
-  ],
-  [
-    "death",
-    "You are dead",
-    (f) => f.patch("characterVitals", { state: "dead" }),
-  ],
-])("%s refuses the start and changes nothing", (_, message, act) => {
-  const f = fixture();
-  act(f);
-  expect(() => f.use()).toThrow(message);
-  expect(f.db.medkitUse.characterId.find("me")).toBeUndefined();
-  expect(f.db.inventoryItem.id.find("kit")).toBeDefined();
-});
+test("every unfit state refuses the start and changes nothing", () =>
+  every(
+    [
+      [
+        "full health",
+        "Health is already full",
+        (f: ReturnType<typeof fixture>) =>
+          f.patch("characterVitals", { health: 100 }),
+      ],
+      [
+        "sprinting",
+        "Stop sprinting",
+        (f: ReturnType<typeof fixture>) =>
+          f.patch("character", { sprinting: true }),
+      ],
+      [
+        "an airlock cycle",
+        "Wait for the airlock",
+        (f: ReturnType<typeof fixture>) =>
+          f.db.evaAirlockCycle.insert({ characterId: "me" }),
+      ],
+      [
+        "a reload in progress",
+        "Finish reloading",
+        (f: ReturnType<typeof fixture>) =>
+          f.db.combatAction.insert({
+            characterId: "me",
+            stunnedUntilMicros: 0n,
+            reloadItemId: "gun",
+            reloadUntilMicros: 101n * S,
+          }),
+      ],
+      [
+        "death",
+        "You are dead",
+        (f: ReturnType<typeof fixture>) =>
+          f.patch("characterVitals", { state: "dead" }),
+      ],
+    ],
+    (_, message, act) => {
+      const f = fixture();
+      act(f);
+      expect(() => f.use()).toThrow(message);
+      expect(f.db.medkitUse.characterId.find("me")).toBeUndefined();
+      expect(f.db.inventoryItem.id.find("kit")).toBeDefined();
+    },
+  ));
 
 test("the hotbar takes the medkit in hand rather than healing; using it from there still waits", () => {
   const f = fixture();

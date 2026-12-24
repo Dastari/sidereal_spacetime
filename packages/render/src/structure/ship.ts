@@ -42,8 +42,10 @@ import { roomLightingIndex } from "../prefab-ship/pressure-light";
 import { finishRow, ShipFinishes } from "../prefab-ship/ship-finishes";
 import { finishAlpha } from "../prefab-ship/ship-palette";
 import { drawLayers, type StructureHole } from "./draw";
-import { structureMarks } from "./marks";
-import { STRUCTURE_CUT } from "./switch";
+import { structureDecals } from "./marks";
+import { ShipSkin, shipSkinOptions } from "./skin";
+import { PLAIN_AT } from "./skin-map";
+import { STRUCTURE_CUT, structureCockpit } from "./switch";
 
 type Slot = StructureSlot;
 const FINISH: Record<Slot, SurfaceFamily> = {
@@ -71,6 +73,8 @@ interface Part {
   normals: number[];
   indices: number[];
   shades: number[];
+  /** Places in the detail maps. */
+  uvs: number[];
   spans: Span[];
   ranges: { object: string; role: string; from: number; inner: boolean }[];
 }
@@ -83,12 +87,21 @@ const ROLE: Record<Kind, MeshRole> = {
   glass: "hull",
 };
 
+/** Plants are green on every ship. */
+const LEAF: [number, number, number] = [0.05, 0.36, 0.035],
+  /** So are the marks on the floor amber. */
+  MARK: [number, number, number] = [0.6, 0.27, 0.02];
 const LAMP = 1.6,
   /** How much stronger the thin lamps are in the glow. */
   HALO = 4;
+/** The dark frame of the ship, that the armour is bolted to. */
+const BEAM =
+    /^(deck\.|nose\.(sill|rib|deck)|mount\.frame|roof\.(edge|clamp|bar)|hull\.(skirt|post|brow|bay|rail|ledge|clamp))/,
+  /** What lies behind the armour. */
+  DEEP = /^(hull\.(deep|core|keel|throat))/;
 /** Light of the lamps in a room, as the cool and the warm share of a vertex. */
 const REACH_M = 5,
-  LAMP_SHARE = 0.35,
+  LAMP_SHARE = 0.55,
   /** Of the light from the ceiling. */
   CEILING = { floor: 0.72, walls: 0.66 };
 function cabinWeights(
@@ -138,6 +151,8 @@ function cabinWeights(
 }
 
 export interface ShipStructureView {
+  /** Where its name, number and sign are. */
+  decals: readonly DecalPlacement[];
   /** All of them carry `metadata.shipStructure`. */
   meshes: readonly Mesh[];
   /** Their share that shines by itself. */
@@ -176,7 +191,7 @@ export function createShipStructure(
     ),
     built = buildStructure({
       ...input,
-      marks: structureMarks(options.decals ?? []),
+      cockpit: structureCockpit(scene) ?? input.cockpit,
     }),
     parts = new Map<Kind, Part>();
   let current: StructureLayer | undefined;
@@ -197,7 +212,7 @@ export function createShipStructure(
       if (layer.role === "leaf") return;
       current = layer;
       return {
-        mesh({ slot, positions, normals, shades, indices }) {
+        mesh({ slot, positions, normals, shades, uvs, indices }) {
           const kind = kindOf(current!, slot as Slot);
           let part = parts.get(kind);
           if (!part)
@@ -208,6 +223,7 @@ export function createShipStructure(
                 normals: [],
                 indices: [],
                 shades: [],
+                uvs: [],
                 spans: [],
                 ranges: [],
               }),
@@ -238,6 +254,8 @@ export function createShipStructure(
             );
             part.normals.push(-normals[i + 1]!, normals[i + 2]!, -normals[i]!);
             part.shades.push(shades?.[i / 3] ?? 1);
+            const j = (i / 3) * 2;
+            part.uvs.push(uvs?.[j] ?? PLAIN_AT[0], uvs?.[j + 1] ?? PLAIN_AT[1]);
           }
           for (let i = 0; i < indices.length; i++)
             part.indices.push(first + indices[i]!);
@@ -271,6 +289,7 @@ export function createShipStructure(
   const paint = material("structure", "plastic-light");
   paint.albedoColor.set(1, 1, 1);
   new ShipFinishes(paint);
+  const skin = shipSkinOptions(scene).off ? undefined : new ShipSkin(paint);
   const lampOf = (slot: "emit_a" | "emit_b") => {
       const m = material(slot, "emissive");
       m.albedoColor.set(0.01, 0.01, 0.01);
@@ -330,6 +349,8 @@ export function createShipStructure(
       mesh.material = glass;
     } else {
       mesh.material = paint;
+      if (skin)
+        mesh.setVerticesData("shipSkin", Float32Array.from(part.uvs), false, 2);
       if (register && kind !== "hull") {
         bindCabinBounce(mesh, paint, controls, [], []);
         mesh.setVerticesData(
@@ -348,11 +369,15 @@ export function createShipStructure(
     const {
         hull,
         rooms,
+        slate,
+        deep,
         floor,
         pane,
         parts: other,
       } = shipStructurePaint(theme),
       { emit_a, emit_b } = SHIP_THEMES[theme].slots;
+    skin?.dark.splice(0, 3, ...hull.dark.map((v) => v + 0.008));
+    skin?.second.splice(0, 3, ...hull.accent);
     tintCabinBounce(paint, emit_b.colour, emit_a.colour);
     for (const { mesh, kind, part } of made) {
       if (kind === "emit_a" || kind === "emit_b") {
@@ -367,6 +392,32 @@ export function createShipStructure(
         glass!.albedoColor.copyFromFloats(
           ...(inside ? pane.colour : hull.glass),
         );
+        if (!inside && (structureCockpit(scene) ?? input.cockpit)) {
+          // One sees the lamps and the desks behind it; higher up more of the sky.
+          const rgba = new Float32Array(part.shades.length * 4);
+          part.spans.forEach(({ start, layer }, i) => {
+            const end = part.spans[i + 1]?.start ?? part.shades.length,
+              streak = layer.part.startsWith("nose.glint");
+            for (let v = start; v < end; v++) {
+              const up = Math.min(
+                  1,
+                  Math.max(0, part.positions[v * 3 + 1]! / 1.6 - 0.7),
+                ),
+                light = streak ? 9 : 0.3 + 2.4 * up * up,
+                // The first two corners of its face lie at its start.
+                middle = (v - start) % 4 < 2 === layer.part.endsWith("out"),
+                alpha = streak
+                  ? middle
+                    ? 0.1 + 0.16 * up
+                    : 0
+                  : 0.12 + 0.4 * up * up;
+              rgba.set([light, light, light, alpha], v * 4);
+            }
+          });
+          mesh.setVerticesData("color", rgba);
+          mesh.hasVertexAlpha = true;
+          glass!.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
+        }
         if (inside) {
           glass!.emissiveColor.copyFromFloats(...pane.shine);
           glass!.alpha = pane.alpha;
@@ -382,7 +433,15 @@ export function createShipStructure(
           [r, g, b] =
             layer.part === "floor.field"
               ? floor
-              : (layer.zone === "outside" ? hull : rooms)[worn],
+              : layer.part === "floor.mark"
+                ? MARK
+                : layer.part === "wall.leaf"
+                  ? LEAF
+                  : !own && layer.zone === "outside" && BEAM.test(layer.part)
+                    ? slate
+                    : !own && layer.zone === "outside" && DEEP.test(layer.part)
+                      ? deep
+                      : (layer.zone === "outside" ? hull : rooms)[worn],
           alpha = finishAlpha(finishRow(FINISH[worn])),
           end = part.spans[i + 1]?.start ?? vertices;
         for (let v = start; v < end; v++) {
@@ -397,6 +456,7 @@ export function createShipStructure(
   }
   setTheme(theme);
   return {
+    decals: options.decals ? structureDecals(built) : [],
     meshes: made.map(({ mesh }) => mesh),
     lamps: made
       .filter(({ kind }) => kind === "emit_a" || kind === "emit_b")

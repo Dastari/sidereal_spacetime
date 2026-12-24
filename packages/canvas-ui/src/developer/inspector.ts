@@ -6,7 +6,7 @@ import { drawStatusMessage, type CollectionStatus } from "../kit/data/paint";
 import { drawBadge } from "../kit/display/badge";
 import type { KitIcon } from "../kit/display/icon";
 import type { KitTone } from "../kit/display/text";
-import { drawText } from "../kit/display/text";
+import { drawText, nameText } from "../kit/display/text";
 import { drawSearchBox } from "../kit/forms/text-fields";
 import { drawTabs, type NavItem } from "../kit/overlays/tabs";
 import { drawToolbar, type ToolbarItem } from "../kit/overlays/toolbar";
@@ -52,7 +52,7 @@ export function createDeveloperInspector(ui: CanvasUI, id: string) {
     },
     draw(r: Rect, p: DeveloperInspectorProps) {
       const body = drawDeveloperPanel(ui, id, r, {
-        title: p.subject.name,
+        title: nameText(p.subject.name),
         icon: p.subject.icon,
         close: p.close,
       });

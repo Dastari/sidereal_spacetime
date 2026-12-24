@@ -46,6 +46,7 @@ import { writeOperatorGrant } from "./operator-grants";
 import { itemDefinitions } from "./item-definitions";
 import { componentChangeBlocker } from "./component-catalog";
 import { REGISTERED_PREFAB_PINS } from "./prefab-ship-pins";
+import { linkIssues } from "./rules/definitions";
 
 /** Prefabs new ships are issued from; component changes must keep them valid. */
 const SPAWNABLE_PREFABS = REGISTERED_PREFAB_PINS.map((p) => p.prefabId);
@@ -362,6 +363,9 @@ export function publishDefinition(
     throw new SenderError(
       `Invalid ${kind} definition: ${formatIssues(checked.issues)}`,
     );
+  const missing = linkIssues(ctx, kind, checked.value);
+  if (missing.length)
+    throw new SenderError(`Publish first: ${formatIssues(missing)}`);
   const latest =
     head.latestRevision ||
     keepShippedAsFirst(ctx, kind, args.definitionId, args.operationId);

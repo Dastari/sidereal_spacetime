@@ -1,3 +1,4 @@
+import { GUN_PLATFORM_NAME } from "@sidereal/content/display-names";
 import { chartWells, orbits, drawOrbits, gridStroke } from "./chart-gravity";
 import {
   chartPortraits,
@@ -20,7 +21,7 @@ import { clamp } from "./kit/data/interaction";
 import { drawButton, drawIconButton } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
 import { drawIcon, iconPainter } from "./kit/display/icon";
-import { alpha, drawText, textWidth } from "./kit/display/text";
+import { alpha, drawText, textWidth, nameText } from "./kit/display/text";
 import {
   closeMenu,
   drawMenu,
@@ -248,7 +249,7 @@ export function drawStationBeacon(
   if (p.x < r.x || p.x > r.x + r.w || p.y < r.y || p.y > r.y + r.h) return;
   // Keep the callout clear of the helm and approach fix even when all three
   // project to one pixel on a regional chart.
-  const w = Math.min(182, r.w - 8),
+  const w = Math.min(212, r.w - 8),
     h = 48;
   const x = clamp(
     p.x + (p.x + w + 24 <= r.x + r.w ? 18 : -w - 18),
@@ -302,14 +303,22 @@ export function drawStationBeacon(
   });
   write(
     ui,
-    "Sentinel  ·  " + units(station.distanceM),
+    nameText(GUN_PLATFORM_NAME) + "  ·  " + units(station.distanceM),
     x + 31,
     y + 6,
     14,
     palette.text,
     w - 36,
   );
-  write(ui, faction.name + "  ·  " + status, x + 10, y + 26, 13, tone, w - 18);
+  write(
+    ui,
+    nameText(faction.name) + "  ·  " + status,
+    x + 10,
+    y + 26,
+    13,
+    tone,
+    w - 18,
+  );
   c.restore();
   return { x, y, w, h };
 }
@@ -396,7 +405,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     if (station && faction)
       targets.push({
         id: "station",
-        name: "Sentinel",
+        name: GUN_PLATFORM_NAME,
         point: station,
         pixel: project(station),
         radius: 19,
@@ -701,6 +710,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         (!docked && station && toRight(project(station))) ||
         (goal && toRight(project(goal))));
     drawText(ui, state.shipName, helm.x + (left ? -25 : 25), helm.y - 10, {
+      name: true,
       size: 15,
       color: sea,
       width: 142,
@@ -906,7 +916,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     );
     drawMenu(ui, MENU, entries, {
       title:
-        (target?.name ?? "This place") +
+        (target ? nameText(target.name) : "This place") +
         (id?.startsWith("body:") && gravity.has(id.slice(5))
           ? " · Gravity"
           : ""),
@@ -1080,7 +1090,11 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
               if (!label) continue;
               occupied.push(label);
               labels.set(target.id, label);
-              drawText(ui, q.name, label.x, label.y, { size: 14, width });
+              drawText(ui, q.name, label.x, label.y, {
+                name: true,
+                size: 14,
+                width,
+              });
               drawText(ui, standing(q), label.x, label.y + 18, {
                 size: 13,
                 color: contactTone(q),

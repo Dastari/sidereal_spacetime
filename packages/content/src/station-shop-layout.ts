@@ -5,6 +5,7 @@ import { crewWardrobeItem } from "./crew-wardrobe";
 import { inventoryDefinition } from "./inventory";
 import { provision } from "./provisions";
 import { shipPart } from "./ship-part-items";
+import { drawnSizeM } from "./ship-part-sizes";
 import {
   KIOSK_SLOTS,
   placedShopPieces,
@@ -36,6 +37,8 @@ export {
 export interface ShopDisplay extends Omit<ShopPlace, "kind"> {
   id: string;
   definitionId: string;
+  /** On a stand on the floor: when it is sold out, a sign takes its place. */
+  floor?: true;
   /** What else the figure wears that shows this good: the rest of its set. */
   outfit?: readonly string[];
 }
@@ -96,7 +99,7 @@ function showsIn(
   definitionId: string,
 ): "wall-case" | "island" | "plinth" | "shelf" {
   const d = inventoryDefinition(definitionId);
-  if (shipPart(definitionId)) return d.massKg >= 150 ? "plinth" : "shelf";
+  if (shipPart(definitionId)) return "plinth";
   if (d?.category === "weapon")
     return Math.max(d.width, d.height) >= 4 ? "wall-case" : "island";
   if (d?.equipSlot && d.equipSlot !== "hand") return "shelf";
@@ -107,9 +110,8 @@ const PLACES: Readonly<
 > = {
   "wall-case": ["wall-case", "rack", "shelf", "island"],
   island: ["island", "gondola", "shelf", "kiosk"],
-  // What finds no floor plate stands on a shelf as a small model.
-  plinth: ["plinth", "shelf"],
-  shelf: ["shelf", "gondola", "island", "plinth", "kiosk"],
+  plinth: ["plinth", "stand", "shelf"],
+  shelf: ["shelf", "gondola", "island", "kiosk"],
 };
 /** The other pieces of the same set: `t1-legs` and `t1-boots` with `t1-chest`. */
 function restOfSet(definitionId: string, offers: readonly ShopOffer[]) {
@@ -135,17 +137,15 @@ function restOfSet(definitionId: string, offers: readonly ShopOffer[]) {
     return [id];
   });
 }
-/** Whether a part keeps its real size here, and how much space is left over. */
-function plinthFit(definitionId: string, [w, h, d]: ShopPlace["box"]) {
-  const part = shipPart(definitionId);
-  if (!part) return 0;
-  const [low, high] = part.mount.envelopeM;
-  const scale = Math.min(
-    w / (high[0] - low[0]),
-    h / (high[2] - low[2]),
-    d / (high[1] - low[1]),
-  );
-  return scale < 1 ? scale : 1 + 1 / scale;
+/** A ship part is never shrunk (#917): it stands only where it has room at its
+ * real size, and the tightest place is the best one. Infinity: it does not fit. */
+function partRoom(definitionId: string, [along, up, out]: ShopPlace["box"]) {
+  const part = shipPart(definitionId),
+    size = part && drawnSizeM(part.id);
+  if (!size) return part ? Infinity : 0;
+  return size[0] <= along && size[1] <= up && size[2] <= out
+    ? along * out - size[0] * size[2]
+    : Infinity;
 }
 
 /** Give every good a place, then repeat goods until the furniture looks full. */
@@ -160,22 +160,19 @@ function shelve(
     kinds: readonly ShopPieceKind[],
   ) => {
     for (const kind of kinds) {
-      let i = free.findIndex((f) => f.kind === kind);
+      let i = -1,
+        room = Infinity;
+      free.forEach((f, j) => {
+        const left = f.kind === kind ? partRoom(definitionId, f.box) : Infinity;
+        if (left < room) [i, room] = [j, left];
+      });
       if (i < 0) continue;
-      if (kind === "plinth")
-        free.forEach((f, j) => {
-          if (
-            f.kind === kind &&
-            plinthFit(definitionId, f.box) >
-              plinthFit(definitionId, free[i]!.box) + 1e-6
-          )
-            i = j;
-        });
       const { kind: _, ...place } = free.splice(i, 1)[0]!;
       out.push({
         id: `${place.piece}/${place.slot}`,
         ...place,
         definitionId,
+        ...(kind === "plinth" ? { floor: true as const } : {}),
         ...(place.hold === "worn"
           ? { outfit: restOfSet(definitionId, offers) }
           : {}),
@@ -201,6 +198,12 @@ function shelve(
     })
     .sort((a, b) => a.n - b.n)
     .map(({ o }) => o);
+  // Ship parts first, the hardest to place before the others.
+  const choice = (o: ShopOffer) =>
+    places.filter((p) => partRoom(o.definitionId, p.box) < Infinity).length;
+  const parts = inTurn.filter((o) => shipPart(o.definitionId));
+  for (const o of [...parts].sort((a, b) => choice(a) - choice(b)))
+    put(o, wanted(o));
   // In the window: the first good of the first sections, besides its shelf.
   for (const o of inTurn.slice(0, new Set(offers.map((o) => o.section)).size))
     put(o, ["stand"]);

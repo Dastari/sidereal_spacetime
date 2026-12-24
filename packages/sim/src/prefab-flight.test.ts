@@ -13,6 +13,7 @@ import {
 } from "./prefab-flight";
 import { WAYFARER_ACCESS_SOURCE } from "@sidereal/content/wayfarer-access-profile";
 import { prefabWalkFrame } from "./prefab-construction";
+import { every } from "@sidereal/content/test-every";
 
 const catalog = defaultPrefabComponentCatalog();
 
@@ -37,8 +38,8 @@ function compiled(prefab: ShipPrefabDocumentV1) {
 }
 
 describe("prefab flight compile", () => {
-  for (const prefab of PREFAB_SHIPS)
-    it(`${prefab.id} compiles to a ready IFCS definition from component stats`, () => {
+  it("every ship compiles to a ready IFCS definition from component stats", () =>
+    every(PREFAB_SHIPS, (prefab) => {
       const model = prefabFlightModel(prefab, catalog);
       const identity = (s: string) => `${prefab.id}:${s}`;
       const fittings = model.fittings.map((f) => ({
@@ -75,7 +76,7 @@ describe("prefab flight compile", () => {
       // Pilot station sits fore of the centre of mass on the ship centre line (bridge at the bow).
       expect(model.station![1]).toBeGreaterThan(compiled.mass.centerY);
       expect(compiled.envelope).toBeTruthy();
-    });
+    }));
 
   it("is deterministic", () => {
     const a = JSON.stringify(prefabFlightModel(PREFAB_SHIPS[1], catalog));

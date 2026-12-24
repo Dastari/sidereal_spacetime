@@ -344,6 +344,32 @@
       "trades": ["ship"]
     },
     {
+      "id": "greet-hall-1",
+      "on": "greet",
+      "text": "Need a bigger one? Ship Hall, end of the row.",
+      "npcs": [
+        "keystone.engines",
+        "keystone.power",
+        "keystone.guns-and-shields"
+      ]
+    },
+    {
+      "id": "browse-hall-1",
+      "on": "browse",
+      "text": "The big ones are in the Ship Hall. They wouldn't fit my door.",
+      "npcs": [
+        "keystone.engines",
+        "keystone.power",
+        "keystone.guns-and-shields"
+      ]
+    },
+    {
+      "id": "browse-hall-2",
+      "on": "browse",
+      "text": "Go on, walk round it. That's its real size.",
+      "npcs": ["keystone.ship-hall"]
+    },
+    {
       "id": "browse-food-1",
       "on": "browse",
       "text": "The spicy one is honest about it.",

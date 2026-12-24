@@ -23,6 +23,7 @@ import {
   NATIVE_STAIR_ROOM_AUDIT_TEXT,
   NATIVE_STAIR_ROOM_DELIVERY,
 } from "@sidereal/content/construction-stairs-room";
+import { every } from "@sidereal/content/test-every";
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 test("exact dogleg document has36 floor modules,60 native placements and a physical4×4 m opening", () => {
@@ -63,53 +64,55 @@ test("exact dogleg document has36 floor modules,60 native placements and a physi
   );
 });
 
-test.each([
-  "pin",
-  "floor",
-  "roof",
-  "upper-roof",
-  "hole",
-  "datum",
-  "native-part",
-  "aperture",
-  "support",
-  "alias",
-  "mixed-kit",
-  "fitting",
-  "route",
-  "unknown-binding",
-  "duplicate-floor",
-  "oversize",
-] as const)(
-  "changed %s cannot borrow exact native stair qualification",
-  (kind) => {
-    const d = createNativeStairRoomDocument(),
-      r = d.stairRoom;
-    if (kind === "pin") r.pin.sha256 = "0".repeat(64);
-    if (kind === "floor") d.floors[0].origin[0]++;
-    if (kind === "roof") d.layout.decks[0].roof = false;
-    if (kind === "upper-roof") d.layout.decks[1].roof = true;
-    if (kind === "hole") d.layout.decks[1].holes = [];
-    if (kind === "datum") d.layout.decks[1].elevation++;
-    if (kind === "native-part")
-      r.parts[0].sourcePartId = r.parts[1].sourcePartId;
-    if (kind === "aperture") r.apertures.pop();
-    if (kind === "support")
-      r.supports[0].sourceSupportId = r.supports[1].sourceSupportId;
-    if (kind === "alias") r.supports[0].id = r.parts[0].id;
-    if (kind === "mixed-kit") d.pressureRoom = { ...r.pin };
-    if (kind === "fitting")
-      d.layout.fittings.push({ id: "unqualified" } as never);
-    if (kind === "route") d.layout.routes.push({ id: "unqualified" } as never);
-    if (kind === "unknown-binding")
-      Object.assign(r.supports[0], { positionM: [0, 0, 0] });
-    if (kind === "duplicate-floor") d.floors[1] = clone(d.floors[0]);
-    if (kind === "oversize") d.layout.name = "a".repeat(262144);
-    expect(() => validateNativeStairRoomDocument(d)).toThrow();
-    expect(() => nativeStairRoomInstallation(d, 1n, 1n)).toThrow();
-    expect(() => planNativeStairRoofs(d, r.lowerDeckId)).toThrow();
-  },
-);
+test("no changed fact can borrow exact native stair qualification", () =>
+  every(
+    [
+      "pin",
+      "floor",
+      "roof",
+      "upper-roof",
+      "hole",
+      "datum",
+      "native-part",
+      "aperture",
+      "support",
+      "alias",
+      "mixed-kit",
+      "fitting",
+      "route",
+      "unknown-binding",
+      "duplicate-floor",
+      "oversize",
+    ] as const,
+    (kind) => {
+      const d = createNativeStairRoomDocument(),
+        r = d.stairRoom;
+      if (kind === "pin") r.pin.sha256 = "0".repeat(64);
+      if (kind === "floor") d.floors[0].origin[0]++;
+      if (kind === "roof") d.layout.decks[0].roof = false;
+      if (kind === "upper-roof") d.layout.decks[1].roof = true;
+      if (kind === "hole") d.layout.decks[1].holes = [];
+      if (kind === "datum") d.layout.decks[1].elevation++;
+      if (kind === "native-part")
+        r.parts[0].sourcePartId = r.parts[1].sourcePartId;
+      if (kind === "aperture") r.apertures.pop();
+      if (kind === "support")
+        r.supports[0].sourceSupportId = r.supports[1].sourceSupportId;
+      if (kind === "alias") r.supports[0].id = r.parts[0].id;
+      if (kind === "mixed-kit") d.pressureRoom = { ...r.pin };
+      if (kind === "fitting")
+        d.layout.fittings.push({ id: "unqualified" } as never);
+      if (kind === "route")
+        d.layout.routes.push({ id: "unqualified" } as never);
+      if (kind === "unknown-binding")
+        Object.assign(r.supports[0], { positionM: [0, 0, 0] });
+      if (kind === "duplicate-floor") d.floors[1] = clone(d.floors[0]);
+      if (kind === "oversize") d.layout.name = "a".repeat(262144);
+      expect(() => validateNativeStairRoomDocument(d)).toThrow();
+      expect(() => nativeStairRoomInstallation(d, 1n, 1n)).toThrow();
+      expect(() => planNativeStairRoofs(d, r.lowerDeckId)).toThrow();
+    },
+  ));
 
 test("native source bytes and compact registry compile the identical immutable source installation", async () => {
   const sources = Object.fromEntries(

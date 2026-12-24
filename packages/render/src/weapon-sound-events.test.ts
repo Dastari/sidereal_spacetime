@@ -17,6 +17,7 @@ import {
   weaponProfileOf,
   weaponSoundProfile,
 } from "./weapon-sound-profiles";
+import { every } from "@sidereal/content/test-every";
 
 const bank: Record<string, { count: number }> = JSON.parse(
   readFileSync("apps/client/public/audio/weapons/r002/bank.json", "utf8"),
@@ -37,9 +38,8 @@ it("names a sound for every released weapon, and for nothing else", () => {
   );
 });
 
-it.each(Object.keys(LAB_WEAPONS))(
-  "%s fires, reloads, clicks empty and is handled with fitting recordings",
-  (id) => {
+it("fires, reloads, clicks empty and is handled with fitting recordings, for every weapon", () =>
+  every(Object.keys(LAB_WEAPONS), (id) => {
     const own = weaponSound(id);
     // No row would mean a guess from the name.
     expect(own, id).toBeTruthy();
@@ -76,26 +76,32 @@ it.each(Object.keys(LAB_WEAPONS))(
     }
     if (cylinder) expect(damage).toBe("ballistic");
     recorded(profile, id);
-  },
-);
+  }));
 
-it.each([
-  "pistol",
-  "heavy-pistol",
-  "smg",
-  "carbine",
-  "assault-rifle",
-  "sniper-rifle",
-  "shotgun",
-] as const)("a suppressed %s has its own quiet shot", (family) => {
-  const loud = soundProfile({ profile: `ballistic.${family}` });
-  const profile = soundProfile({
-    profile: `ballistic.${family}`,
-    suppressed: true,
-    cylinder: true,
-  });
-  expect(weaponSoundProfile(profile)).toMatchObject({ family, cylinder: true });
-  expect(weaponSoundProfile(profile).key).toMatch(/^quiet\./);
-  expect(weaponSoundProfile(loud).key).toBe(loud);
-  recorded(profile, family);
-});
+it("gives every suppressed weapon its own quiet shot", () =>
+  every(
+    [
+      "pistol",
+      "heavy-pistol",
+      "smg",
+      "carbine",
+      "assault-rifle",
+      "sniper-rifle",
+      "shotgun",
+    ] as const,
+    (family) => {
+      const loud = soundProfile({ profile: `ballistic.${family}` });
+      const profile = soundProfile({
+        profile: `ballistic.${family}`,
+        suppressed: true,
+        cylinder: true,
+      });
+      expect(weaponSoundProfile(profile)).toMatchObject({
+        family,
+        cylinder: true,
+      });
+      expect(weaponSoundProfile(profile).key).toMatch(/^quiet\./);
+      expect(weaponSoundProfile(loud).key).toBe(loud);
+      recorded(profile, family);
+    },
+  ));

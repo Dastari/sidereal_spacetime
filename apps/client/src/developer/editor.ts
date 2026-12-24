@@ -14,6 +14,7 @@ import {
 import {
   createToasts,
   iconPainter,
+  nameText,
   type PaletteCommand,
   type ToolbarItem,
 } from "@sidereal/canvas-ui/kit";
@@ -404,7 +405,7 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
           ([kind, group, icon]) =>
             known[kind].map((d) => ({
               id: `${kind}-${d.id}`,
-              ...{ label: d.name, detail: d.detail, group },
+              ...{ label: nameText(d.name), detail: d.detail, group },
               icon: iconPainter(icon),
               run: () => run(kind, d),
             })),

@@ -196,9 +196,9 @@ describe("item card", () => {
       return text.mock.calls.map(([line]) => String(line)).join("|");
     };
     expect(lines({ mark: 2, skin: "aurelian" })).toMatch(
-      /Mk 2.*Colours\|Aurelian Synod/,
+      /MK\s2.*Colours\|Hamal Synod/,
     );
-    expect(lines({ mark: 0, skin: "" })).not.toMatch(/Mk|Colours/);
+    expect(lines({ mark: 0, skin: "" })).not.toMatch(/MK|Colours/);
   });
   it("does not call a model standard issue: that means an item without a roll", () => {
     const rifle = inventoryDefinition("rifle");
@@ -241,7 +241,7 @@ describe("item card", () => {
           "+0.6 health",
           "8",
           "Made by",
-          "Kit",
+          "KIT",
           "Binds to you when you put it on",
         ]),
       );

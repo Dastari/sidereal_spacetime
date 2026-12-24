@@ -10,7 +10,12 @@ import type { TableColumn } from "../kit/data/table-model";
 import { drawSegmented } from "../kit/choices/toggles";
 import { drawButton } from "../kit/display/button";
 import type { KitIcon } from "../kit/display/icon";
-import { clampLines, drawSectionHeading, drawText } from "../kit/display/text";
+import {
+  clampLines,
+  drawSectionHeading,
+  drawText,
+  nameText,
+} from "../kit/display/text";
 import { drawTabs, type NavItem } from "../kit/overlays/tabs";
 import { drawToolbar, type ToolbarItem } from "../kit/overlays/toolbar";
 import type { Rect } from "../layout";
@@ -111,7 +116,7 @@ export function createDeveloperDefinitions(ui: CanvasUI, id: string) {
           id: "name",
           title: "Name",
           value: (d) => d.name,
-          cell: (d) => ({ text: d.name, icon: d.icon }),
+          cell: (d) => ({ text: nameText(d.name), icon: d.icon }),
           ...{ width: 200, grow: 1 },
         },
         ...columns.map((c): TableColumn<DefinitionLine> => ({

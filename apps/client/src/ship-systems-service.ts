@@ -1,3 +1,4 @@
+import { shipName } from "@sidereal/content/display-names";
 import { systemsMap } from "./systems-map";
 import { tables, type DbConnection } from "@sidereal/net";
 import {
@@ -215,7 +216,7 @@ export function openShipSystemsService(
     );
     state = {
       ready,
-      name: source?.doc.name ?? "Current ship",
+      name: source ? shipName(source.doc) : "Current ship",
       status: budget
         ? budgetStatus(budget)
         : "No compatible power installation",

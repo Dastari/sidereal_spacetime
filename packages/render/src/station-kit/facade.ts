@@ -14,7 +14,8 @@ export type FacadeBehind =
   | "plant" // machines
   | "freight"
   | "gate" // an airlock in the wall: nothing may stand here
-  | "mouth"; // a bay open to space: only the cornice crosses it
+  | "mouth" // a bay open to space: only the cornice crosses it
+  | "channel"; // the storey under a mouth whose floor has a channel: it stays below the hulls
 /** Part of one deck of a wall. */
 export interface FacadeStretch {
   from: number;
@@ -26,6 +27,8 @@ export interface FacadeStretch {
   tall?: boolean;
   /** Printed large on the plates of this stretch. */
   code?: string;
+  /** Of a mouth: a channel runs out here, so no sill stands in its way. */
+  channel?: true;
   /** Of a gate: metres to each side of its middle where nothing may stand out
    * from the wall: a collar slides here, or people step out. */
   clearM?: number;
@@ -55,7 +58,8 @@ export type FacadeKind =
   | "service"
   | "plate"
   | "cabins"
-  | "mouth";
+  | "mouth"
+  | "channel";
 export interface FacadeBlock {
   kind: FacadeKind;
   from: number;
@@ -117,7 +121,9 @@ function zones({ length, decks }: FacadeSpec): Zone[] {
       .filter((x, i, all) => i === 0 || !near(x, all[i - 1]!)),
     out: Zone[] = [];
   const look = (s: FacadeStretch | undefined) =>
-    s ? `${s.behind}|${!!s.glass}|${!!s.tall}|${s.code ?? ""}` : "";
+    s
+      ? `${s.behind}|${!!s.channel}|${!!s.glass}|${!!s.tall}|${s.code ?? ""}`
+      : "";
   for (let i = 0; i + 1 < cuts.length; i++) {
     const [from, to] = [cuts[i]!, cuts[i + 1]!],
       here = decks.map((deck) =>
@@ -129,8 +135,7 @@ function zones({ length, decks }: FacadeSpec): Zone[] {
     else out.push({ from, to, decks: here });
   }
   // A sliver joins the wider neighbour, unless something moves through it.
-  const fixed = ({ decks }: Zone) =>
-    decks.some((s) => s?.behind === "gate" || s?.behind === "mouth");
+  const fixed = ({ decks }: Zone) => decks.some(isWay);
   for (let i = 0; i < out.length;) {
     const zone = out[i]!,
       sides = [out[i - 1], out[i + 1]].filter(
@@ -175,11 +180,15 @@ export function facadeKeepOut({ length, decks }: FacadeSpec): Span[] {
     ] as const;
   });
 }
+/** Something passes through this stretch. */
+const isWay = (
+  s: FacadeStretch | undefined,
+): s is FacadeStretch & { behind: "gate" | "mouth" | "channel" } =>
+  s?.behind === "gate" || s?.behind === "mouth" || s?.behind === "channel";
 /** Cuts the walls beside gates off as stretches of their own. */
 function cutBeside(all: readonly Zone[], keep: readonly Span[]) {
   return all.flatMap((zone): (Zone & { beside?: true })[] => {
-    if (zone.decks.some((s) => s?.behind === "gate" || s?.behind === "mouth"))
-      return [zone];
+    if (zone.decks.some(isWay)) return [zone];
     const cuts = [zone.from, zone.to];
     for (const x of keep.flat())
       if (x > zone.from + PYLON - 0.01 && x < zone.to - PYLON + 0.01)
@@ -199,8 +208,7 @@ function cutBeside(all: readonly Zone[], keep: readonly Span[]) {
 /** Kinds that suit a stretch: the middle first, then what stands beside it. */
 function kinds(stretch: FacadeStretch | undefined): [FacadeKind, FacadeKind] {
   if (!stretch) return ["plate", "service"];
-  if (stretch.behind === "gate" || stretch.behind === "mouth")
-    return [stretch.behind, stretch.behind];
+  if (isWay(stretch)) return [stretch.behind, stretch.behind];
   if (stretch.glass) return ["atrium", "buttress"];
   return stretch.behind === "plant"
     ? ["service", "plate"]
@@ -292,7 +300,7 @@ export function composeFacade(spec: FacadeSpec): Facade {
   // Blocks: what they are and how wide.
   for (const zone of cutBeside(zones(spec), keep)) {
     const lead =
-        zone.decks.find((s) => s?.behind === "gate" || s?.behind === "mouth") ??
+        zone.decks.find(isWay) ??
         zone.decks.find(isGlass) ??
         zone.decks.find(Boolean),
       [middle, side] = kinds(lead),
@@ -345,7 +353,9 @@ export function composeFacade(spec: FacadeSpec): Facade {
         pylons.push(at);
     },
     open = (block: FacadeBlock) =>
-      block.kind === "gate" || block.kind === "mouth",
+      block.kind === "gate" ||
+      block.kind === "mouth" ||
+      block.kind === "channel",
     room = (block: FacadeBlock) => block.to - block.from;
   blocks.forEach((block, i) => {
     if (open(block) || block.kind === "beside") return;
@@ -390,6 +400,10 @@ export function composeFacade(spec: FacadeSpec): Facade {
       if (isGlass(above)) glazing(from, to - from, seed, 1, DECK, zone, block);
       else field(kinds(above)[0], from, to - from, seed, 1, DECK, above);
       lay("belt", from, to - from);
+      continue;
+    }
+    if (kind === "channel") {
+      lay("channel.wall", from, to - from, 1);
       continue;
     }
     const lit = shows(block);
@@ -601,7 +615,7 @@ export function composeFacade(spec: FacadeSpec): Facade {
       }
     };
     const width = to - from;
-    if (kind !== "mouth" && kind !== "gate")
+    if (kind !== "mouth" && kind !== "gate" && kind !== "channel")
       run(
         "base",
         width >= 24
@@ -612,12 +626,16 @@ export function composeFacade(spec: FacadeSpec): Facade {
         [from, stop],
       );
     else if (kind === "mouth") {
-      run("sill", [], [from, to], { decks: 1 });
+      const { channel } = zone.decks[0] ?? {},
+        // Over another storey its wall ends in the same threshold.
+        over = !spec.keel?.some(([a, b]) => a < to - 0.01 && b > from + 0.01);
+      if (!channel) run("sill", [], [from, to], { decks: 1 });
+      else if (!over) run("channel.sill", [], [from, to], { decks: 1 });
       run("bay", [], [from, to], { decks: 1, room });
     }
     // Over the mouth of a bay the frame is slim: ships pass below it.
     if (kind === "mouth" && tall === 1) run("mouth", [], roof);
-    else
+    else if (kind !== "channel")
       run(
         "cornice",
         width >= 24
