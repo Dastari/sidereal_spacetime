@@ -3,7 +3,7 @@ import {
   createFreightWindow,
   type FreightView,
 } from "@sidereal/canvas-ui/shop-freight";
-import { nameText } from "@sidereal/canvas-ui/kit";
+import { actionText, nameText } from "@sidereal/canvas-ui/kit";
 import { createKioskWindow } from "@sidereal/canvas-ui/shop-kiosk";
 import {
   shopIcon,
@@ -156,7 +156,7 @@ export function shopThings(
   return {
     counter: (shop) => ({
       panel: shopPanel(shop.id),
-      label: `Shop at ${shop.name}`,
+      label: actionText("Shop at", shop.name),
       refusal: read(shop).shut,
     }),
     ware(shop, definitionId) {
@@ -166,12 +166,14 @@ export function shopThings(
       const model = inventoryDefinition(definitionId)?.name,
         size = shipPartSize(definitionId);
       if (!ware.length || !model) return undefined;
-      const name = size ? `${model} (${size.tiles}, ${size.metres})` : model;
+      const buy =
+        actionText("Buy", model) +
+        (size ? ` (${size.tiles}, ${size.metres})` : "");
       return {
         panel: shopPanel(shop.id, definitionId),
         label: offer
-          ? `Buy ${name}, ${moneyText(shopCurrency(shop), askPrice({ shop, offer }, left(offer)))}`
-          : `Buy ${name}`,
+          ? `${buy}, ${moneyText(shopCurrency(shop), askPrice({ shop, offer }, left(offer)))}`
+          : buy,
         refusal:
           shut ??
           (offer

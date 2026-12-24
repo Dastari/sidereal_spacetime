@@ -3,6 +3,10 @@ import type { DbConnection } from "@sidereal/net";
 import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
 import { prefabById } from "@sidereal/content/prefabs";
 import { prefabExteriorAssetId } from "@sidereal/sim/ship-exterior";
+import {
+  deliveryBerth,
+  deliveryCrates,
+} from "@sidereal/sim/station-delivery-ship";
 import { stationDockDeck } from "@sidereal/sim/station-structure";
 import { publishedExteriorModels } from "./eva";
 import {
@@ -39,6 +43,7 @@ function world(options: {
   berths?: Record<string, unknown>[];
   visit?: boolean;
   crates?: Record<string, unknown>[];
+  deliveries?: Record<string, unknown>[];
   own?: Record<string, unknown>[];
   aboard?: Record<string, unknown>[];
   warnings?: Record<string, unknown>[];
@@ -93,6 +98,7 @@ function world(options: {
     ownStationBerth: table("shipId", options.claim ? [options.claim] : []),
     visibleStationBerths: table("key", options.berths),
     visibleStationHatches: table("key"),
+    visibleDeliveryShips: table("id", options.deliveries),
     visibleStationCargo: table("containerId", options.crates),
     ownStationCargo: table("containerId", options.own),
     ownStationWarnings: table("stationId", options.warnings),
@@ -205,6 +211,37 @@ describe("the cargo bay", () => {
     expect(cargo!.rows[0]!.markSeconds).toBe(5000);
     expect(cargo!.serverSeconds).toBeGreaterThanOrEqual(5000);
     expect([...cratesInBeams(db)]).toEqual(["a", "z"]);
+  });
+});
+
+describe("a ship that brings goods", () => {
+  it("has its crates in the beams when no player moves any", () => {
+    const berth = deliveryBerth(
+      plan,
+      "supply",
+      { closed: new Set(), taken: new Set() },
+      () => true,
+    )!;
+    const delivery = {
+      id: "supply",
+      stationId: "keystone",
+      route: "supply",
+      berthId: berth.berthId,
+      ...berth.pose,
+      collarM: 0,
+      shiftM: 0,
+      arrivesMicros: BigInt(Math.round((Date.now() - 9_000) * 1000)),
+      crates: JSON.stringify(deliveryCrates(plan, "supply", berth, [30], [])),
+      sentMicros: 0n,
+    };
+    const { cargo, ships } = stationDockingScene(
+      world({ deliveries: [delivery] }),
+      false,
+    )!;
+    expect(ships.map(({ phase }) => phase)).toEqual(["docked"]);
+    expect(cargo!.rows.map(({ place }) => place)).toEqual(["beam"]);
+    // No other crate, no clock: an endless one put this crate nowhere.
+    expect(cargo!.serverSeconds).toBe(0);
   });
 });
 

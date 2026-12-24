@@ -879,6 +879,24 @@ export function visibleStationBerths(ctx: ReadContext) {
         revision: claim.revision,
       });
     }
+    // The ship of a delivery: the berth is spoken for, and nobody can go aboard.
+    for (const row of ctx.db.stationDeliveryShip?.by_station.filter(
+      host.stationId,
+    ) ?? [])
+      if (row.berthId && !used.has(row.berthId)) {
+        used.add(row.berthId);
+        rows.push({
+          key: `${host.stationId}/${row.berthId}`,
+          stationId: host.stationId,
+          berthId: row.berthId,
+          state: "assigned",
+          shipId: "",
+          collarM: 0,
+          shiftM: 0,
+          phaseMicros: row.sentMicros,
+          revision: 1n,
+        });
+      }
     for (const row of ctx.db.stationBerthState.by_station.filter(
       host.stationId,
     ))

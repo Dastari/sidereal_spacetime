@@ -1,5 +1,7 @@
 import { expect, it } from "vitest";
 import { MATERIAL_MARKUP, shipPartPrice } from "./goods-prices";
+import { inventoryDefinition } from "./inventory";
+import { itemModel } from "./item-models";
 import { manufacturingCatalog } from "./manufacturing";
 import { module } from "./prefabs/builders";
 import { SHIP_PLANS, WREN_PLAN } from "./prefabs";
@@ -15,6 +17,13 @@ import { defaultPrefabComponentCatalog } from "./ship-prefab-catalog";
 
 const catalog = defaultPrefabComponentCatalog();
 
+it("knows only materials that are goods, so that they can be given back", () => {
+  for (const id of Object.keys(SHIP_MATERIAL_PRICE)) {
+    const item = inventoryDefinition(id);
+    expect(item?.massKg, id).toBe(1);
+    expect(itemModel(item!)?.icon, id).toBeTruthy();
+  }
+});
 it("asks more for a material than it takes to make it", () => {
   const goods = manufacturingCatalog();
   for (const [id, price] of Object.entries(SHIP_MATERIAL_PRICE))
