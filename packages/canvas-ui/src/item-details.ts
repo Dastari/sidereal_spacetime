@@ -473,7 +473,11 @@ export function itemCard(
       ? [{ label: "Equipment slot", value: d.equipSlot }]
       : []),
     { label: quantity > 1 ? "Stack mass" : "Mass", value: mass },
-    { label: "Size", value: `${d.width} × ${d.height}` },
+    // The real size of a ship part stands above; this is its place in a crate.
+    {
+      label: shipPartSize(d.id) ? "In a crate" : "Size",
+      value: `${d.width} × ${d.height}`,
+    },
     ...(quantity > 1 ? [{ label: "Quantity", value: String(quantity) }] : []),
     ...(own?.maker ? [{ label: "Made by", value: own.maker }] : []),
     ...(look.colours ? [{ label: "Colours", value: look.colours }] : []),

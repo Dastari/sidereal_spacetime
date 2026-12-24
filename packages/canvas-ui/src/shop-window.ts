@@ -70,6 +70,7 @@ const lowerIsBetter = new Set([
 const notASum = new Set([
   "Footprint",
   "Size",
+  "In a crate",
   "Covers",
   "Real size",
   "Real height",
