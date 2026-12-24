@@ -191,7 +191,7 @@ export const CATHEDRAL_PLAN: ShipPrefabDocumentV1 = prefab({
     ...[28, 32].map((x, i) =>
       module(`green-b${i}`, "hydroponics.sm", [x, -1], "port"),
     ),
-    module("helm", "console.navigation.sm", [39.5, -0.5]),
+    module("helm", "console.navigation.sm", [40, -0.5]),
     module("command", "console.command.sm", [39, 2.5]),
     module("fire", "console.fire-control.sm", [39, -3.5]),
     module("core", "computer-core.lg", [37, 4], "fore"),
@@ -207,7 +207,7 @@ export const CATHEDRAL_PLAN: ShipPrefabDocumentV1 = prefab({
     armed("pd-s", "turret", "MD", [21, -8], "fore", "point-defense.sm"),
   ],
   fixtures: [
-    ...commandPost([40.5, -1.5]),
+    ...commandPost([40, -0.5]),
     fixture("bench-1", bench, [8.5, -7.8], "port"),
     fixture("bench-2", bench, [10, -7.8], "port"),
     fixture("cabinet-1", locker, [8.2, -3.7], "fore"),

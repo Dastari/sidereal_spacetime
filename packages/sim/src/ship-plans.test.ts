@@ -95,10 +95,15 @@ describe("every ship plan", () => {
       (_, ship) => expect(shipBuildProblems(ship, catalog)).toEqual([]),
     ));
 
-  it("is flown from a chair before the console", () =>
+  it("is flown from a chair before the console, which one can walk to", () =>
     every(
       PLANS.map((ship) => [ship.id, ship] as const),
-      (_, ship) => expect(prefabPilotChair(ship, catalog)).toBeTruthy(),
+      (_, ship) => {
+        const chair = prefabPilotChair(ship, catalog)!;
+        expect(chair).toBeTruthy();
+        const bed = prefabWakePoint(ship, catalog);
+        if (bed) expect(walkPlan(ship, bed, chair.at)).toBeGreaterThan(0);
+      },
     ));
 
   it("has power, cooling and thrust to spare", () =>
@@ -286,7 +291,7 @@ const LEGS: [ShipPrefabDocumentV1, Leg[]][] = [
       ["port way to the mates", [22, 5], [24.2, 7.2]],
       ["port way to the captain", [22, 5], [28.8, 7.2]],
       ["captain to the command seat", [28.8, 7.2], [32.5, 7.5]],
-      ["lookout to the helm", [30, 4.4], [34.3, 6]],
+      ["lookout to the helm", [30, 4.4], [34.5, 6]],
     ],
   ],
 ];

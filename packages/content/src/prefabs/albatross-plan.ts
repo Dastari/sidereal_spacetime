@@ -151,7 +151,7 @@ export const ALBATROSS_PLAN: ShipPrefabDocumentV1 = prefab({
     module("bunk-c", "crew-bunk.sm", [35, -6], "port"),
     module("bunk-a", "crew-bunk.sm", [35, 5], "starboard"),
     module("bunk-b", "crew-bunk.sm", [37, 2.5], "aft"),
-    module("helm", "console.navigation.sm", [40.5, -0.5]),
+    module("helm", "console.navigation.sm", [41, -0.5]),
     module("sensors", "console.sensor.sm", [40.5, 1.5]),
     module("command", "console.command.sm", [40.5, -2.5]),
     module("core", "computer-core.md", [38, -4], "port"),
@@ -162,7 +162,7 @@ export const ALBATROSS_PLAN: ShipPrefabDocumentV1 = prefab({
     armed("sensor", "fixed", "MD", [36, -1], "fore", "sensor-dish.md"),
   ],
   fixtures: [
-    ...commandPost([41.5, -1.5]),
+    ...commandPost([41, -0.5]),
     fixture("bench", bench, [28.2, -6.8], "starboard"),
     fixture("papers", locker, [30.3, -5.2], "aft"),
     fixture("suits-a", locker, [34.3, -4.5], "aft"),
