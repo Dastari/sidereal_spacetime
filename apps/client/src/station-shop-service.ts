@@ -13,7 +13,6 @@ import { createShopWindow } from "@sidereal/canvas-ui/shop-window";
 import { LAW } from "@sidereal/content/contraband";
 import { CHIT_FACTIONS, moneyText } from "@sidereal/content/currencies";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
-import { npcService, shopNpc } from "@sidereal/content/npcs";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import type { ItemQuality } from "@sidereal/content/item-rolls";
@@ -104,8 +103,6 @@ function shutText(
 export interface ShopThing {
   panel: string;
   label: string;
-  /** With the name of who serves, where no title says it. */
-  brief?: string;
   refusal?: string;
 }
 export interface ShopThings {
@@ -146,7 +143,7 @@ export function shopThings(
   return {
     counter: (shop) => ({
       panel: shopPanel(shop.id),
-      ...asked(shop),
+      label: `Shop at ${shop.name}`,
       refusal: read(shop).shut,
     }),
     ware(shop, definitionId) {
@@ -170,14 +167,6 @@ export function shopThings(
       };
     },
   };
-}
-
-/** The person is asked, not the shop: they have a name (#915). */
-function asked(shop: StationShop) {
-  const npc = shopNpc(shop);
-  if (!npc) return { label: `Shop at ${shop.name}` };
-  const { label, by } = npcService(npc);
-  return { label, brief: `${label} ${by} ${npc.name}` };
 }
 
 /** What is left on the shelves that are not full, for the goods on show: every

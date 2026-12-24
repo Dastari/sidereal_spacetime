@@ -253,6 +253,16 @@ export function createStationInspector(
     return id;
   }
 
+  /** Person, counter and kiosk are one thing: who serves is meant, not the
+   * whole kiosk with its roof (#915). */
+  function servedAt(id: string | undefined) {
+    const vessel = sources.vessel(),
+      person = id && vessel?.staff.find(({ kiosk }) => kiosk === id);
+    if (!person) return id;
+    const staff = stationThingId("staff", person.id);
+    return sourceOf(staff) ? staff : id;
+  }
+
   /** What a station thing is made of now; the same object while it stays. */
   function sourceOf(id: string): unknown {
     const read = readStationThingId(id),
@@ -455,7 +465,7 @@ export function createStationInspector(
   canvas.addEventListener("pointercancel", leave);
   return {
     pick: (event: { clientX: number; clientY: number }) =>
-      pickAt(event.clientX, event.clientY),
+      servedAt(pickAt(event.clientX, event.clientY)),
     select(id: string | undefined) {
       selectedId = readStationThingId(id) && id;
     },
@@ -492,7 +502,11 @@ export function createStationInspector(
       ) {
         moved = false;
         asked = now;
-        hover(sources.blocked() ? undefined : pickAt(pointer.x, pointer.y));
+        hover(
+          sources.blocked()
+            ? undefined
+            : servedAt(pickAt(pointer.x, pointer.y)),
+        );
       }
       if (hoverId || selectedId || hovered || selected) drawn();
     },

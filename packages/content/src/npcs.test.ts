@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { STATION_SHOPS } from "./station-shops";
-import { NPC_MANNERS, npcProfile, npcService, npcsOf, shopNpc } from "./npcs";
+import { NPC_MANNERS, npcProfile, npcsOf, shopNpc } from "./npcs";
 import PEOPLE from "./people-names.json";
 import {
   NPC_OCCASIONS,
@@ -53,13 +53,6 @@ it("takes every name from the sourced lists, one from each of two countries", ()
     expect(new Set(everybody.map(({ name }) => name.split(" ")[i])).size).toBe(
       everybody.length,
     );
-});
-
-it("asks everybody for what they do", () => {
-  const asks = (id: string) => npcService(npcProfile(`keystone.${id}`)!).label;
-  expect(
-    ["weapons", "food-terrace", "zenith-bar", "freight"].map(asks),
-  ).toEqual(["Trade", "Order", "Order", "Collect freight"]);
 });
 
 it("has something to say for everybody on every occasion, and not only one thing", () => {

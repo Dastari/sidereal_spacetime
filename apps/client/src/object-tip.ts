@@ -35,9 +35,6 @@ export type TipCommand =
   | { kind: "airlock"; stationId: string }
   | { kind: "shuttle" };
 export interface TipOffer extends OfferedAction {
-  /** The whole of it in one line, where the title does not show: "Trade with
-   * Aisha Masuda". */
-  brief?: string;
   run: TipCommand;
 }
 /** x, y as on the deck, heights from its floor: from, to. */
@@ -149,11 +146,6 @@ export function readObjectTip(input: TipInput): ObjectTip | undefined {
         : (withStandUp(object.offers, actor) as readonly OfferedAction[]),
     actions = objectActions(offers, actor);
   if (!actions.length) return undefined;
-  const briefly = new Map(
-    choice.by === "near"
-      ? object.offers.map(({ id, brief }) => [id, brief])
-      : [],
-  );
   const runs = new Map<string, TipCommand>(
     object.offers.map(({ id, run }) => [id, run]),
   );
@@ -162,7 +154,7 @@ export function readObjectTip(input: TipInput): ObjectTip | undefined {
     by: choice.by,
     rows: actions.map(({ id, label, allowed, key, why }) => ({
       id,
-      label: briefly.get(id) ?? label,
+      label,
       allowed,
       ...(key && { key }),
       ...(why && { why }),

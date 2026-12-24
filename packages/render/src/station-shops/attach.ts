@@ -7,6 +7,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import type { StationView } from "../station/station-view";
 import { shopNpc } from "@sidereal/content/npcs";
+import { stationThingId } from "@sidereal/content/station-things";
 import {
   createStationPeople,
   type PeopleFrame,
@@ -143,6 +144,11 @@ export function attachStationShops(scene: Scene, view: StationView) {
         return {
           id: shop.id,
           npc: npc.id,
+          /** The kiosk around them, as a thing of the station. */
+          kiosk:
+            "fixture" in shop.place
+              ? stationThingId("fixture", shop.place.fixture)
+              : undefined,
           piece: piece.id,
           room,
           deck: layout.deck,

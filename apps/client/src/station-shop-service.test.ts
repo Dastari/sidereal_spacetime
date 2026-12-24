@@ -288,8 +288,7 @@ it("offers the counter, and each item on show in the quality that is left", () =
     );
   expect(things().counter(shop)).toEqual({
     panel: "shop:weapons",
-    label: "Trade",
-    brief: "Trade with Aisha Masuda",
+    label: "Shop at Weapons",
     refusal: undefined,
   });
   const { definitionId } = shopLayout(

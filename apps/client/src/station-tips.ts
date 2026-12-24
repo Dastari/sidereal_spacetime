@@ -59,6 +59,7 @@ import {
 import { machineTips } from "./station-factory";
 import { KIOSK_REACH_M } from "./station-map-service";
 import { seatLabel } from "./station-seat";
+import { talkWith } from "./npc-talk";
 import type { ShopThings } from "./station-shop-service";
 import type { StationWaysView } from "./station-ways";
 
@@ -269,8 +270,11 @@ function thingsOf(station: CompiledStation) {
         if (npc) made.note = `${npc.role}, ${shop.name}`;
       }
     for (const ware of layout.displays) {
-      const [x, y] = wingToStation(wing, ware.at);
-      add(ware.piece)?.shop!.wares.push({
+      const [x, y] = wingToStation(wing, ware.at),
+        thing = add(ware.piece);
+      // Where somebody serves one talks with them; what they have is in there.
+      if (thing?.shop!.desks.length) continue;
+      thing?.shop!.wares.push({
         definitionId: ware.definitionId,
         x,
         y,
@@ -349,18 +353,21 @@ export function stationTips(
     const outside = !at.rooms.includes(room ?? ""),
       offers: TipOffer[] = [];
     if (at.desks.length) {
-      const { panel, label, brief, refusal } = shops.counter(at.shop);
-      offers.push({
-        id: "shop",
-        verb: "screen",
-        label,
-        ...(brief && { brief }),
-        distanceM: Math.min(...at.desks.map(away)),
-        reachM: DESK_REACH_M,
-        blocked: outside,
-        refusal,
-        run: { kind: "panel", panel },
-      });
+      const npc = shopNpc(at.shop),
+        counter = shops.counter(at.shop),
+        { panel, label, refusal } = npc ? talkWith(npc, counter) : counter;
+      return [
+        {
+          id: npc ? "talk" : "shop",
+          verb: "screen",
+          label,
+          distanceM: Math.min(...at.desks.map(away)),
+          reachM: DESK_REACH_M,
+          blocked: outside,
+          refusal,
+          run: { kind: "panel", panel },
+        },
+      ];
     }
     const seen = new Set<string>();
     for (const ware of [...at.wares].sort((a, b) => away(a) - away(b))) {
@@ -597,9 +604,6 @@ export function stationTips(
             counter && {
               ...read(counter),
               id,
-              offers: shopOffers(counter).filter(
-                (offer) => offer.id === "shop",
-              ),
             }
           );
         }

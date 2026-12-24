@@ -129,13 +129,6 @@ const PROFILES: ReadonlyMap<string, NpcProfile> = new Map(
 export const npcProfile = (id: string) => PROFILES.get(id);
 export const npcsOf = (planId: string) =>
   [...PROFILES.values()].filter((npc) => npc.at.planId === planId);
-/** What a customer asks them for. */
-export const npcService = ({ trade }: Pick<NpcProfile, "trade">) =>
-  trade === "freight"
-    ? { label: "Collect freight", by: "from" }
-    : trade === "food" || trade === "bar" || trade === "coffee"
-      ? { label: "Order", by: "from" }
-      : { label: "Trade", by: "with" };
 /** Who serves in a shop. */
 export const shopNpc = (shop: Pick<StationShop, "id" | "planId">) =>
   PROFILES.get(npcId(shop.planId, shop.id));
