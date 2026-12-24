@@ -58,6 +58,7 @@ import {
   stationDeckId,
   wingToStation,
 } from "@sidereal/sim/station-structure";
+import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import { activeCharacterFor } from "./active-character";
 import { commitPin, itemDefinitions } from "./item-definitions";
 import { forgetRoll } from "./item-rolls";
@@ -182,6 +183,7 @@ function writeCrate(
   crate: Crate,
   before: Record<string, number>,
   after: Record<string, number>,
+  source?: string,
 ) {
   const { container, items, taken } = crate;
   const put = (item: Item, quantity: number) =>
@@ -210,7 +212,17 @@ function writeCrate(
     const { maxStack = 1 } = defs.preview(id);
     for (const item of mine) {
       const n = Math.min(change, maxStack - (item.quantity ?? 1));
-      if (n > 0) put(item, (item.quantity ?? 1) + n);
+      if (n > 0) {
+        put(item, (item.quantity ?? 1) + n);
+        if (source === CRAFTED_ITEM_SOURCE) {
+          const pin = ctx.db.inventoryItemPin.itemId.find(item.id);
+          if (pin && pin.source !== CRAFTED_ITEM_SOURCE)
+            ctx.db.inventoryItemPin.itemId.update({
+              ...pin,
+              source: CRAFTED_ITEM_SOURCE,
+            });
+        }
+      }
       change -= Math.max(0, n);
     }
     for (let y = 0; y < container.height && change; y++)
@@ -232,7 +244,7 @@ function writeCrate(
           rotated: false,
           quantity,
         });
-        commitPin(ctx, defs, itemId);
+        commitPin(ctx, defs, itemId, source);
         ctx.db.inventoryItemMembership.insert({
           itemId,
           revision: 1n,
@@ -262,12 +274,13 @@ export function addToCrate(
   containerId: string,
   id: string,
   quantity: number,
+  source?: string,
 ) {
   const defs = itemDefinitions(ctx);
   const crate = crateOf(ctx, defs, containerId);
   const { stock, capacity } = stockOf(crate, defs, [id]);
   const n = Math.min(quantity, capacity - (stock[id] ?? 0));
-  if (n > 0) writeCrate(ctx, defs, crate, { [id]: 0 }, { [id]: n });
+  if (n > 0) writeCrate(ctx, defs, crate, { [id]: 0 }, { [id]: n }, source);
   return Math.max(0, n);
 }
 
@@ -381,7 +394,14 @@ export function settleLine(
   }
   const { defs, floor, stock, crates } = open;
   for (const [id, crate] of crates)
-    writeCrate(ctx, defs, crate, stock[id]!.stock, floor.state.bins[id]!.stock);
+    writeCrate(
+      ctx,
+      defs,
+      crate,
+      stock[id]!.stock,
+      floor.state.bins[id]!.stock,
+      CRAFTED_ITEM_SOURCE,
+    );
   const { at, turns, finished, behind } = done;
   payOrders(ctx, lineId, finished);
   let turned = turns.length < run.turns.length;
@@ -411,6 +431,12 @@ export function settleLine(
 export function relayLine(ctx: Context, line: LineRow, layout: FactoryLayout) {
   const run = ctx.db.factoryRun.lineId.find(line.id)!;
   const { floor } = openLine(ctx, line, run);
+  const produced = new Set<string>();
+  for (const plant of Object.values(floor.state.plants)) {
+    if (plant.target) produced.add(plant.target);
+    if (plant.job?.product) produced.add(plant.job.product);
+    for (const id of Object.keys(plant.output)) produced.add(id);
+  }
   const goods: Bill = rebuildFloor(
     floor,
     layout,
@@ -428,7 +454,8 @@ export function relayLine(ctx: Context, line: LineRow, layout: FactoryLayout) {
   for (const { id } of [...ctx.db.factoryOrder.by_line.filter(line.id)])
     if (!floor.state.plants[id.slice(line.id.length + 1)])
       ctx.db.factoryOrder.id.delete(id);
-  return goods;
+  const crafted = new Set(Object.keys(goods).filter((id) => produced.has(id)));
+  return { goods, crafted };
 }
 
 // ------------------------------------------------------------------- the timer

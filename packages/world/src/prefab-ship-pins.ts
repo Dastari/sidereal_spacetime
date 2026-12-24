@@ -518,6 +518,42 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
     "Cathedral (Aurelian capital envoy, size L, plan r1)",
     "suit/cabin.locker.suit",
   ),
+  // The shuttles of the other factions (#1036).
+  planPin(
+    "au.s.shuttle-plan",
+    "2711f5b6a2905f5a5f7c2145965017fe0d1c3c44112295d1d945eed179d0bea0",
+    "0e5f1e1abe9d8ca03eac6da3c6b1099f75e6acb9e320f05a70370098b1636d3e",
+    "Ligong (Aurelian shuttle, size S, plan r1)",
+    "lock/shipyard.equipment.wall-locker",
+  ),
+  planPin(
+    "rj.s.shuttle-plan",
+    "2e9eff36068a1188e455597c6197e9553587605581adfc01c7a3da4a3d290c75",
+    "dfdce8efd0cb44e7ed5781ddd7962525df14e5ebce224e394a190b2f8fc5f607",
+    "Cloy (Riftjack shuttle, size S, plan r1)",
+    "lock/shipyard.equipment.wall-locker",
+  ),
+  planPin(
+    "cw.s.shuttle-plan",
+    "27fb86dcbe82d680e0dbc46dfe374f036d765fbfeb29b0c3c532a36d2322fc81",
+    "ac880c7c28d63df1923a16ceaba20a74c480818df7c7069c4ac62ec25bf96f81",
+    "Provost (Common Watch shuttle, size S, plan r1)",
+    "lock/shipyard.equipment.wall-locker",
+  ),
+  planPin(
+    "ind.s.shuttle-plan",
+    "0a6261f091569d697feca4c0936e7988ba82dd4c6c9d8767b52c2c698300089d",
+    "08212f447463f9464d3a78a51579ea27d77520e96d72441a80d407e0ebe4e11c",
+    "Telfer (Frontier Guilds shuttle, size S, plan r1)",
+    "lock/shipyard.equipment.wall-locker",
+  ),
+  planPin(
+    "cry.s.shuttle-plan",
+    "706db7714057389a7c42ffade27de38449707ff78c5805ebbad1630f75547408",
+    "75cd17010c79536daf64558ee40da849c2f03caf73299fb0f92ddc4917611b1f",
+    "Quint (Vitreous Choir shuttle, size S, plan r1)",
+    "lock/shipyard.equipment.wall-locker",
+  ),
 ];
 
 /** Explicit range refit only. Regular Bastion issue and upgrades still target r5. */

@@ -61,7 +61,12 @@ const solidsOf = (room: string, far: boolean) => [
     .flatMap((f) =>
       solid(f.id, (sink) =>
         (fixture[f.kind] ?? box)(
-          sink.at(f.at[0]!, f.at[1]!, 0, (f.rotationDeg * Math.PI) / 180),
+          sink.at(
+            f.at[0]!,
+            f.at[1]!,
+            f.raisedM ?? 0,
+            (f.rotationDeg * Math.PI) / 180,
+          ),
           { ...f, size: stationFixtureSize(f) ?? [1, 1, 1], far },
         ),
       ),

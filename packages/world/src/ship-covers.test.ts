@@ -114,6 +114,13 @@ test(
     s.fit("engines", false, off);
     expect(s.places(id)).toEqual(["bags"]);
     expect(() => s.fit("engines", false)).toThrow(/no such cover/);
+
+    // Fitting and removing a crafted cover preserves its "crafted" pin source.
+    const pin = s.db.inventoryItemPin.itemId.find(id)!;
+    s.db.inventoryItemPin.itemId.update({ ...pin, source: "crafted" });
+    s.fit("engines", true);
+    s.fit("engines", false);
+    expect(s.db.inventoryItemPin.itemId.find(id)?.source).toBe("crafted");
   },
 );
 

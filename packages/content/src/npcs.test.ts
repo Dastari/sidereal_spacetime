@@ -1,6 +1,14 @@
 import { expect, it } from "vitest";
 import { STATION_SHOPS } from "./station-shops";
-import { NPC_MANNERS, npcProfile, npcsOf, shopNpc } from "./npcs";
+import {
+  NPC_MANNERS,
+  npcProfile,
+  npcsOf,
+  postNpc,
+  servesShop,
+  shopNpc,
+} from "./npcs";
+import { STATION_POSTS } from "./station-posts";
 import PEOPLE from "./people-names.json";
 import {
   NPC_OCCASIONS,
@@ -10,7 +18,9 @@ import {
 } from "./npc-remarks";
 import { shopKeeperLook } from "./station-shop-keepers";
 
-const everybody = npcsOf("keystone");
+const all = npcsOf("keystone"),
+  everybody = all.filter(({ trade }) => servesShop(trade)),
+  posted = all.filter(({ trade }) => !servesShop(trade));
 
 it("gives every shop one person with a name of their own and the known look", () => {
   expect(everybody).toHaveLength(STATION_SHOPS.length);
@@ -40,9 +50,9 @@ it("takes every name from the sourced lists, one from each of two countries", ()
   const first = { male: PEOPLE.male, female: PEOPLE.female },
     lands: Record<string, string> = PEOPLE.last;
   expect(Object.keys(PEOPLE.posts).sort()).toEqual(
-    everybody.map(({ id }) => id).sort(),
+    all.map(({ id }) => id).sort(),
   );
-  for (const { name, look } of everybody) {
+  for (const { name, look } of all) {
     const [given, family] = name.split(" ") as [string, string],
       from = (first[look.bodyType] as Record<string, string>)[given];
     expect(from, name).toBeDefined();
@@ -50,8 +60,8 @@ it("takes every name from the sourced lists, one from each of two countries", ()
     expect(lands[family], name).not.toBe(from);
   }
   for (const i of [0, 1])
-    expect(new Set(everybody.map(({ name }) => name.split(" ")[i])).size).toBe(
-      everybody.length,
+    expect(new Set(all.map(({ name }) => name.split(" ")[i])).size).toBe(
+      all.length,
     );
 });
 
@@ -62,6 +72,30 @@ it("has something to say for everybody on every occasion, and not only one thing
       expect(first, `${npc.id} ${on}`).toBeDefined();
       expect(npcRemark(npc, on, 0, [first.id])!.id).not.toBe(first.id);
     }
+});
+
+it("asks nobody in where there is no room, and claims nothing about the player", () => {
+  const kiosk = {
+      ...everybody.find((n) => !n.indoors)!,
+      manner: "cheerful" as const,
+    },
+    said = (npc: typeof kiosk, on: "greet" | "leave") =>
+      new Set(
+        Array.from(
+          { length: 400 },
+          (_, i) => npcRemark(npc, on, i * 20_000)!.text,
+        ),
+      );
+  expect(said({ ...kiosk, indoors: true }, "greet")).toContain(
+    "Hello there! Come in, come in.",
+  );
+  expect([...said(kiosk, "greet")].join()).not.toMatch(/come in/i);
+  // What a passer-by cannot know: clothes, looks, weapons, the state of a suit.
+  for (const { id, on, text } of NPC_REMARKS)
+    if (on !== "buy")
+      expect(text, id).not.toMatch(
+        /you look|you have the|your (jacket|suit|weapon|gun)|you bought/i,
+      );
 });
 
 it("says the same to all who hear it at the same time", () => {
@@ -116,4 +150,31 @@ it("refuses a line that nobody could say, by name", () => {
   expect(() =>
     readNpcRemarks({ remarks: [NPC_REMARKS[0], NPC_REMARKS[0]] }),
   ).toThrow(/of its own/);
+});
+
+it("has somebody with a role, clothes and words of their own at every post", () => {
+  expect(posted).toHaveLength(STATION_POSTS.length);
+  expect(new Set(all.map(({ id }) => id)).size).toBe(all.length);
+  const generic = new Set(
+    NPC_REMARKS.filter((r) => !r.trades).map(({ id }) => id),
+  );
+  for (const post of STATION_POSTS) {
+    const npc = postNpc(post)!;
+    expect(npc).toMatchObject({ role: post.role, trade: post.trade });
+    expect(npc.look.bodyType).toBe(post.bodyType);
+    for (const on of ["greet", "browse", "leave", "idle"] as const)
+      for (let i = 0; i < 40; i++) {
+        const said = npcRemark(npc, on, i * 20_000)!;
+        // They sell nothing, so they do not talk like a shop.
+        expect(generic, said.id).not.toContain(said.id);
+      }
+    expect(npcRemark(npc, "buy", 0)).toBeUndefined();
+    if (post.mate) {
+      const mate = STATION_POSTS.find(
+        (p) => p.id === post.mate && p.planId === post.planId,
+      )!;
+      expect(mate.mate).toBe(post.id);
+      expect(mate.trade).toBe(post.trade);
+    }
+  }
 });

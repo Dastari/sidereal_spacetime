@@ -6,6 +6,7 @@
  * coordinates when they walk through a joint.
  */
 import { shopLayout } from "@sidereal/content/station-shop-layout";
+import { STATION_POSTS } from "@sidereal/content/station-posts";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
 import {
   KEYSTONE_PLAN,
@@ -99,7 +100,8 @@ export interface StationBlocker {
   room: string;
   kind: string;
   polygon: StationPoint[];
-  /** Height above the floor. Shots pass over it. 0 for a hole. */
+  /** Height above the floor. Shots pass over it. 0 for a hole, and for a person
+   * at a post: in the way of feet, but not of shots or eyes. */
   heightM: number;
   /** Not to be climbed over, whatever its size. */
   notOver?: true;
@@ -631,7 +633,7 @@ export function compileStation(
       deck: fixture.deck,
       room: fixture.room,
       kind: fixture.kind,
-      heightM,
+      heightM: heightM + (fixture.raisedM ?? 0),
       polygon: (fixture.kind === "tree"
         ? circle(w / 2)
         : corners([-w / 2, -d / 2, w / 2, d / 2])
@@ -712,6 +714,25 @@ export function compileStation(
             room.id.startsWith("joint:") && insideConvex([x, y], room.polygon),
         );
   };
+  // People at their posts (#877). Guards look like guards, but what a camera or
+  // drone sees past them must not depend on who stands there.
+  for (const { id, planId, place } of STATION_POSTS) {
+    if (planId !== plan.id || "seat" in place) continue;
+    const [x, y] = place.at,
+      room = roomAt(place.deck, x, y);
+    if (!room) continue;
+    decks.get(place.deck)!.blockers.push({
+      id: `post:${id}`,
+      deck: place.deck,
+      room: room.id,
+      kind: "post",
+      heightM: 0,
+      polygon: corners([-0.25, -0.25, 0.25, 0.25]).map(([u, v]) => [
+        x + u,
+        y + v,
+      ]),
+    });
+  }
   return { plan, furnish, decks, rooms, roomAt };
 }
 

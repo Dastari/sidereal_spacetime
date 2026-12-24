@@ -74,7 +74,8 @@ test("charged shield, local hull, breach, detached scrap, recycling, fabrication
       stock[id] = (stock[id] ?? 0) + n;
     fabricate(stock, product);
   }
-  expect(stock["raw-scrap"]).toBe(0);
+  // No recipe takes scrap yet (#1045, step 6).
+  expect(stock["raw-scrap"]).toBe(10);
   expect(stock["patch-kit"]).toBe(2);
   loadDrone(bay, stock);
   expect(stock["repair-drone"]).toBe(0);

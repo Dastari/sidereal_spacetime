@@ -443,6 +443,8 @@ export type GameUIActions = FireActions &
     /** Project tracked contacts and points with the displayed camera. */
     targetFrames?: ReadTargetFrames;
     hatchGuidance?: () => readonly HatchCue[];
+    /** Salvage that the beam of the suit reaches. */
+    salvageGuidance?: () => readonly HatchCue[];
     bodyCompass?: BodyCompass;
     /** The station nearby and the own berth, read each frame. */
     docking?: DockingPanelActions & {
@@ -1056,6 +1058,15 @@ export function createGameUI(
         ui.height,
       );
       if (way) markers.push({ kind: "airlock", label: "Hatch", ...way });
+    }
+    if (showHatches()) {
+      const way = hatchOffScreen(
+        actions.salvageGuidance?.() ?? [],
+        ui.scale,
+        ui.width,
+        ui.height,
+      );
+      if (way) markers.push({ kind: "salvage", label: "Salvage", ...way });
     }
     const { framed, edge } = resolveMarkers(
       markers,

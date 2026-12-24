@@ -389,9 +389,41 @@ test("the line an operator set up can be changed in the same way", () => {
 test("a piece snaps to the grid under the cursor", () => {
   expect(snapFixture("crate", 0, [2.2, 3.9])).toEqual([2, 4]);
   expect(snapFixture("smelter", 1, [1.4, 6.6])).toEqual([1.5, 6.5]);
+  for (const kind of ["smelter", "press", "refinery"] as const)
+    for (const turns of [0, 1, 2, 3] as const) {
+      const [x, y] = snapFixture(kind, turns, [2.3, 4.7]);
+      expect(
+        wing().draft([{ do: kind, x, y, turns }]).layout.machines,
+      ).toHaveLength(1);
+    }
   const { layout } = wing().draft(LINE);
   expect(pieceAt(layout, 1, 5)).toBe(layout.machines[0]!.id);
   expect(pieceAt(layout, 3, 5)).toBeUndefined();
+});
+
+test("press and refinery build on the grid, count toward the machine limit, and have runtime models", async () => {
+  const { existsSync } = await import("node:fs");
+  const { machineModelPath } = await import("@sidereal/content/factory");
+  for (const { facility, size } of Object.values(BUILD_MACHINES)) {
+    const file =
+      "assets/runtime/factory/" +
+      machineModelPath(facility, "federation", size);
+    expect(existsSync(file), file).toBe(true);
+  }
+  const site = wing();
+  const pressAt = snapFixture("press", 1, [1.5, 4]);
+  const refineryAt = snapFixture("refinery", 1, [1.5, 11.5]);
+  const both = site.draft([
+    { do: "press", x: pressAt[0], y: pressAt[1], turns: 1 },
+    { do: "refinery", x: refineryAt[0], y: refineryAt[1], turns: 1 },
+  ]);
+  expect(both.problem).toBeUndefined();
+  expect(both.added.map((a) => a.kind)).toEqual(["press", "refinery"]);
+  expect(both.cost).toEqual({ "iron-ingot": 57, "copper-cathode": 14 });
+  const capped = siteOf("fed.l.bastion", "cargo-s", {
+    elsewhere: { machines: 4, belts: 0 },
+  }).draft([{ do: "press", x: pressAt[0], y: pressAt[1], turns: 1 }]);
+  expect(capped.problem).toMatch("4 machines");
 });
 
 test("a request with anything else in it is refused", () => {

@@ -162,6 +162,7 @@ import {
   createSalvagePiles,
   type SalvagePileSceneState,
 } from "./salvage-piles";
+export type { SalvagePileSceneState } from "./salvage-piles";
 import { createDebugFeatures, type DebugFeature } from "./debug-features";
 import { createDebugCollisionSource } from "./debug-collision-source";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
@@ -375,6 +376,8 @@ export type SceneState = {
   stations?: readonly StationPose[];
   /** Shop shelves there that are not full. */
   shopStock?: readonly ShopStock[];
+  /** What the player bought last: whoever sold it says thanks. */
+  shopPurchase?: import("./station-shops/attach").ShopPurchase;
   /** Station staff: no words at all, or not while a window is open. */
   stationTalk?: { quiet?: boolean; busy?: boolean };
   /** Places in the racks where something else hangs than the station keeps. */
@@ -507,6 +510,8 @@ export type SceneState = {
   /** Accepted EVA links. Only visible and currently drawn endpoints can be joined. */
   evaTethers?: readonly EvaTetherSceneState[];
   salvagePiles?: readonly SalvagePileSceneState[];
+  /** How far the beam of the suit or of the flown ship reaches a pile. None: no beam. */
+  salvageReachM?: number;
   evaDocking?: {
     collars: readonly EvaCollarSceneState[];
     coupled: ReadonlyMap<string, { x: number; y: number; heading: number }>;
@@ -3144,8 +3149,21 @@ async function buildWorld(
   const evaTethers = createEvaTethers(scene, shipRoot, (id, out) =>
     id === state.selfCharacterId
       ? !!state.eva && evaTetherMount(crew?.socketNodes["socket.belt"], out)
-      : !!evaCrew?.tetherMount(id, out),
+      : !!evaCrew?.tetherMount(id, out) || salvagePiles.place(id, out),
   );
+  const pileAt = new Vector3(),
+    toShipRoot = new Matrix();
+  /** A pile as it is drawn, in the frame of the ship. */
+  const pileBounds = (id: string) => {
+    if (!salvagePiles.place(id, pileAt)) return undefined;
+    shipRoot.getWorldMatrix().invertToRef(toShipRoot);
+    const { x, y, z } = Vector3.TransformCoordinates(pileAt, toShipRoot);
+    return {
+      min: [-1.2, -0.7, -1.2],
+      max: [1.2, 0.7, 1.2],
+      at: [x, y, z],
+    } as const;
+  };
   const combatObserver = scene.onAfterAnimationsObservable.add(() => {
     evaTethers.update(state.evaTethers);
     combatAim.update(
@@ -4036,6 +4054,51 @@ async function buildWorld(
         return [{ x: p.x, y: p.y, dx, dy, status, distance }];
       });
     },
+    /** The pile under the pointer, for whoever flies a ship. */
+    salvageAtPointer() {
+      if (!pointerClient || !state.salvageReachM || focusedBodyId) return;
+      const rect = canvas.getBoundingClientRect(),
+        px = pointerClient.x - rect.left,
+        py = pointerClient.y - rect.top;
+      for (const id of salvagePiles.ids()) {
+        const bounds = pileBounds(id),
+          seen = bounds && screenBounds(bounds);
+        // From high up a pile is only a few pixels.
+        if (
+          seen &&
+          Math.abs(px - seen.x - seen.w / 2) <= Math.max(18, seen.w / 2) &&
+          Math.abs(py - seen.y - seen.h / 2) <= Math.max(18, seen.h / 2)
+        )
+          return `salvage:${id}`;
+      }
+      return;
+    },
+    /** What the beam reaches, on the screen or beyond its edge. */
+    salvageGuidance() {
+      const reachM = state.salvageReachM;
+      if (!reachM || focusedBodyId || state.dead || state.awaitingInterior)
+        return [];
+      const viewport = camera.viewport.toGlobal(
+        canvas.clientWidth,
+        canvas.clientHeight,
+      );
+      const body = (state.eva ? avatar : shipRoot).getAbsolutePosition(),
+        found = [];
+      for (const id of salvagePiles.ids()) {
+        if (!salvagePiles.place(id, pileAt)) continue;
+        const distance = Math.hypot(pileAt.x - body.x, pileAt.z - body.z);
+        if (distance > reachM) continue;
+        const { x, y } = Vector3.Project(
+          pileAt,
+          Matrix.IdentityReadOnly,
+          scene.getTransformMatrix(),
+          viewport,
+        );
+        if (Number.isFinite(x + y))
+          found.push({ x, y, dx: 0, dy: 0, status: "", distance });
+      }
+      return found;
+    },
     /** The own body on the screen, in HUD pixels, and where a metre along +X and +Y of the deck
      * (or of space) leads. */
     bodyCompass(space: boolean) {
@@ -4111,9 +4174,11 @@ async function buildWorld(
         { box } = object;
       const own = object.part
         ? undefined
-        : stationVessel
-          ? stationInspector.bounds(object.id)
-          : prefabPicker?.bounds(object.id);
+        : object.id.startsWith("salvage:")
+          ? pileBounds(object.id.slice("salvage:".length))
+          : stationVessel
+            ? stationInspector.bounds(object.id)
+            : prefabPicker?.bounds(object.id);
       return {
         object: screenBounds(
           own ?? {

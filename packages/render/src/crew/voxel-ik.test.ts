@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -80,4 +80,13 @@ test("ordinary animated elbow default is unchanged; invalid qualified poles cann
     expect(() => solveTwoBone(rig, target, true, pole)).toThrow();
     expect(Array.from(rig.upper.computeWorldMatrix(true).m)).toEqual(before);
   }
+});
+test("a solve works out the way up to the station only once before and once after", () => {
+  const rig = chain(),
+    station = new TransformNode("station", rig.root.getScene()),
+    up = vi.spyOn(station, "computeWorldMatrix");
+  rig.root.parent = station;
+  solveTwoBone(rig, Matrix.Translation(0.2, -0.4, 0.12));
+  // The place of the rig, the arm as it is, and the arm as it became.
+  expect(up.mock.calls.filter(([force]) => force).length).toBeLessThan(5);
 });

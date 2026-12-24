@@ -15,7 +15,12 @@ import { type ChitFaction, chitPrice, chitsOf, CREDITS } from "./currencies";
 import { type ItemQuality, QUALITY_PRICE, uniqueQuality } from "./item-rolls";
 import { rollModel } from "./roll-models";
 import { provision } from "./provisions";
-import { REPAIR_PART_PRICE, shipPartPrice } from "./goods-prices";
+import { isShipGoods, SHIP_GOODS } from "./factory-goods";
+import {
+  REPAIR_PART_PRICE,
+  SHIP_GOODS_PRICE,
+  shipPartPrice,
+} from "./goods-prices";
 import { SHIP_AMMO_DEFINITIONS, shipAmmoPrice } from "./ship-ammunition";
 import { isShipFitting, shipPart } from "./ship-part-items";
 import { needsShowroom } from "./ship-part-sizes";
@@ -158,7 +163,7 @@ export function shopGoods(d: InventoryDefinition): ShopGoods | undefined {
           : "armour";
   if (d.storage) return "bag";
   if (d.reservoir) return "canister";
-  if (SHOP_METALS.includes(d.id)) return "metal";
+  if (SHOP_METALS.includes(d.id) || isShipGoods(d.id)) return "metal";
   const part = shipPart(d.id);
   if (part && isShipFitting(part.id)) return "ship-fitting";
   if (part)
@@ -218,6 +223,7 @@ const FIXED_PRICE: Readonly<Record<string, number>> = {
   // Twice their value in the recipe list (#750), so making them is worth it.
   "iron-ingot": 4,
   "copper-cathode": 4,
+  ...SHIP_GOODS_PRICE,
 };
 const round = (value: number) =>
   Math.max(1, value < 100 ? Math.round(value) : Math.round(value / 10) * 10);
@@ -577,6 +583,7 @@ export const STATION_SHOPS: readonly StationShop[] = [
     place: { room: "paint" },
     sells: [
       { section: "Armour plate", goods: ["plate"] },
+      { section: "Ship building", ids: SHIP_GOODS },
       { section: "Repair stock", goods: ["repair"] },
     ],
     markup: 1,

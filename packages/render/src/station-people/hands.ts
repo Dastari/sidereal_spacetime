@@ -5,6 +5,7 @@
  */
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { seatMoves, type VoxelCrewUse } from "../crew/crew-use";
 
 export type Side = "R" | "L";
 export type Job =
@@ -58,8 +59,24 @@ export const STRETCH_S = 3.4;
 const COUNTER_JOBS: ReadonlySet<Job> = new Set(["lean", "type", "wipe"]);
 export const needsCounter = (job: Job) => COUNTER_JOBS.has(job);
 
-/** Where the hands are, `t` seconds into a job. */
-export function jobHands(job: Job, t: number, counter?: Counter): Hands {
+/** Where the hands are, `t` seconds into a job. Who sits does it lower down. */
+export function jobHands(
+  job: Job,
+  t: number,
+  counter?: Counter,
+  seat?: Extract<VoxelCrewUse, { kind: "bench" }>,
+): Hands {
+  const hands = standingHands(job, t, counter);
+  if (!seat) return hands;
+  const { up, back } = seatMoves(seat);
+  return Object.fromEntries(
+    Object.entries(hands).map(([side, hand]) => [
+      side,
+      { ...hand, at: [hand.at[0], hand.at[1] + up, hand.at[2] + back] },
+    ]),
+  );
+}
+function standingHands(job: Job, t: number, counter?: Counter): Hands {
   const top = (counter?.topM ?? 0.9) + PALM,
     edge = -(counter?.aheadM ?? AT_COUNTER_M);
   const resting = (side: 1 | -1): Hand => ({
