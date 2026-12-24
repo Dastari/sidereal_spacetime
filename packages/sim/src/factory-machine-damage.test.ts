@@ -4,6 +4,7 @@ import { emptyLayout } from "./factory-floor-demo";
 import {
   applyScheduledMachineRepairs,
   createFloor,
+  damagedMachinesInFloorState,
   damageMachineInFloor,
   MACHINE_DESTROY_DROP_SHARE,
   MACHINE_MAX_HP,
@@ -15,6 +16,8 @@ import {
 } from "./factory-floor";
 import {
   factoryMachineBeamId,
+  HULL_IMPACT_MACHINE_RADIUS_M,
+  hullImpactMachineHits,
   lineBeamObjects,
   parseFactoryMachineBeamId,
 } from "./factory-line-designs";
@@ -222,5 +225,115 @@ describe("factory machine shot damage and destruction (#700)", () => {
     expect(floor.state.health).toBeUndefined();
     expect(floor.state.repairAtMs).toBeUndefined();
     expect(nextScheduledRepairMicros(floor)).toBeUndefined();
+  });
+
+  it("maps penetrating hull impacts to nearby machines with distance falloff and ignores distant ones (#422)", () => {
+    const layout = {
+      machines: [
+        {
+          id: "near",
+          facility: "smelter" as const,
+          size: "sm" as const,
+          x: 1.5,
+          y: 2.5,
+          turns: 0 as const,
+        },
+        {
+          id: "far",
+          facility: "smelter" as const,
+          size: "sm" as const,
+          x: 12.5,
+          y: 2.5,
+          turns: 0 as const,
+        },
+      ],
+    };
+    const origin: [number, number] = [-10, -10];
+    // `smelter` sm at (1.5, 2.5) covers cells x=0..2 (west edge at layout x=0 -> ship x=-10).
+    // Impact 1.75 m west of the footprint edge -> 50% falloff at default 3.5 m radius.
+    const hits = hullImpactMachineHits(
+      layout,
+      origin,
+      [-10 - HULL_IMPACT_MACHINE_RADIUS_M / 2, -10 + 2.5],
+      100,
+    );
+    expect(hits).toHaveLength(1);
+    expect(hits[0]!.machineId).toBe("near");
+    expect(hits[0]!.distanceM).toBeCloseTo(HULL_IMPACT_MACHINE_RADIUS_M / 2, 5);
+    expect(hits[0]!.damage).toBe(50);
+
+    // Impact directly on the footprint -> full penetrating damage.
+    expect(hullImpactMachineHits(layout, origin, [-8.5, -7.5], 60)).toEqual([
+      { machineId: "near", distanceM: 0, damage: 60 },
+    ]);
+
+    // Beyond radius -> no hit.
+    expect(
+      hullImpactMachineHits(
+        layout,
+        origin,
+        [-10 - HULL_IMPACT_MACHINE_RADIUS_M - 0.1, -7.5],
+        200,
+      ),
+    ).toEqual([]);
+  });
+
+  it("lists damaged machines with layout centre and scaled patch-kit cost for repair drones (#422)", () => {
+    const catalog = manufacturingCatalog();
+    const layout = {
+      ...emptyLayout(10, 10),
+      machines: [
+        {
+          id: "sm-1",
+          facility: "smelter" as const,
+          size: "sm" as const,
+          x: 2,
+          y: 3,
+          turns: 0 as const,
+        },
+        {
+          id: "md-1",
+          facility: "smelter" as const,
+          size: "md" as const,
+          x: 6,
+          y: 3,
+          turns: 0 as const,
+        },
+      ],
+    };
+    const floor = createFloor(
+      catalog,
+      layout,
+      { "sm-1": "iron-ingot", "md-1": "iron-ingot" },
+      {},
+    );
+    expect(
+      damagedMachinesInFloorState(floor.state.layout, floor.state),
+    ).toEqual([]);
+
+    damageMachineInFloor(floor, "sm-1", 40);
+    damageMachineInFloor(floor, "md-1", 150);
+    expect(
+      damagedMachinesInFloorState(floor.state.layout, floor.state),
+    ).toEqual([
+      {
+        machineId: "md-1",
+        hp: 90,
+        maxHp: 240,
+        hpRatio: 90 / 240,
+        kits: 2,
+        x: 6.5,
+        y: 3.5,
+      },
+      {
+        machineId: "sm-1",
+        hp: 80,
+        maxHp: 120,
+        hpRatio: 80 / 120,
+        kits: 1,
+        x: 2.5,
+        y: 3.5,
+      },
+    ]);
   });
 });

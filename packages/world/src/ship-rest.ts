@@ -133,7 +133,7 @@ export function rememberFlightDefinition(
   },
 ) {
   if (!flightKey) return;
-  if (FLIGHT_DEF_CACHE.size >= 256) FLIGHT_DEF_CACHE.clear();
+  if (FLIGHT_DEF_CACHE.size >= 512) FLIGHT_DEF_CACHE.clear();
   FLIGHT_DEF_CACHE.set(
     shipId + "|" + flightKey,
     deepFreeze({

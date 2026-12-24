@@ -197,6 +197,7 @@ it.each(places)(
         .filter(
           (mesh) =>
             mesh.isEnabled() &&
+            mesh.isVisible &&
             mesh.getTotalVertices() &&
             !/surround|glow|furniture|room-fade/.test(mesh.name),
         )

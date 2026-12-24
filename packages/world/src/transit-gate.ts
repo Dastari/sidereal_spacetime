@@ -82,7 +82,7 @@ import type {
 import { shipMotionOf, shipMotionsIn } from "./ship-motion";
 import { CREDITS } from "@sidereal/content/currencies";
 import { gateLook, type GateLook } from "@sidereal/content/jump-gates";
-import { SHARED_SYSTEM_MAX_SHIPS } from "@sidereal/content/shared-system";
+import { SHARED_SYSTEM_MAX_TOTAL_SHIPS } from "@sidereal/content/shared-system";
 import {
   gateFare,
   gateDurations,
@@ -320,7 +320,7 @@ export function shipHeldBack(
         drive.shipId !== shipId
       )
         ships++;
-    if (ships >= SHARED_SYSTEM_MAX_SHIPS)
+    if (ships >= SHARED_SYSTEM_MAX_TOTAL_SHIPS)
       return "There is no room for another ship on the other side. Try again later";
     // Their ship is their way off the station.
     for (const { characterId, ...at } of db.worldAdmission.by_system.filter(

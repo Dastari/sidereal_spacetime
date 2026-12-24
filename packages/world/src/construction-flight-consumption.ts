@@ -2,7 +2,14 @@ import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
 import type { SystemActuatorConsumption } from "@sidereal/sim/system-space";
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
-import { SIDE, burnsOf, saveBurns } from "./ship-running";
+import {
+  SIDE,
+  burnsOf,
+  clearTransientBurns,
+  durableBurnTickOf,
+  saveBurns,
+  saveTransientBurns,
+} from "./ship-running";
 import { wakeShipPower } from "./ship-rest";
 
 type Context = Pick<ReducerCtx<InferSchema<typeof world>>, "db">;
@@ -48,6 +55,7 @@ export function recordFlightConsumption(
   ctx: Context,
   sampleTick: bigint,
   usage: readonly SystemActuatorConsumption[],
+  options?: { transient?: boolean },
 ) {
   if (usage.length > 64 || sampleTick < 0n)
     throw Error("Flight consumption budget");
@@ -98,7 +106,14 @@ export function recordFlightConsumption(
   }
   // Validate the whole bounded sample before any writes, even in test adapters.
   for (const { shipId, burns } of pending) {
-    saveBurns(ctx.db, shipId, sampleTick, burns);
+    // If an isolate handoff stamped a durable burnTick for this ship, stay on durable
+    // `saveBurns` so no ship can ever fly for free across isolates (#558).
+    if (options?.transient && durableBurnTickOf(ctx.db, shipId) === 0n) {
+      saveTransientBurns(shipId, sampleTick, burns);
+    } else {
+      clearTransientBurns(shipId);
+      saveBurns(ctx.db, shipId, sampleTick, burns);
+    }
     wakeShipPower(ctx.db, shipId);
     if (ctx.db.constructionFlightConsumption.shipId.find(shipId))
       ctx.db.constructionFlightConsumption.shipId.delete(shipId);

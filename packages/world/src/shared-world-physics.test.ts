@@ -11,11 +11,20 @@ vi.mock("spacetimedb/server", async () =>
 );
 import { joinSharedSystem, ensureCanonicalSystem } from "./shared-world";
 import {
+  clearPhysicsStepCursor,
   stepSharedWorld as stepCompiledSharedWorld,
   type SharedPhysicsContext,
 } from "./shared-world-physics";
 import { fixture, other, owner } from "./shared-world-test-fixture";
-import { SHARED_SYSTEM_SEED } from "@sidereal/content/shared-system";
+import {
+  clearRestCaches,
+  rememberFlightDefinition,
+  setShipRest,
+} from "./ship-rest";
+import {
+  SHARED_SYSTEM_MAX_TOTAL_SHIPS,
+  SHARED_SYSTEM_SEED,
+} from "@sidereal/content/shared-system";
 import {
   LAB_FLIGHT_ACTUATORS,
   LAB_FLIGHT_COMPUTER,
@@ -263,11 +272,12 @@ describe("authoritative once-per-system adapter", () => {
       serverTick: 2n,
     });
   });
-  it("halts the whole island on capacity overflow instead of stepping a subset", () => {
+  it("halts the whole island only past the total-system hard safety ceiling", () => {
+    clearPhysicsStepCursor();
     const f = setup();
     rest(f);
     const model = f.db.shipWorldMotion.shipId.find("ship1");
-    for (let i = 0; i < 59; i++)
+    for (let i = 0; i < SHARED_SYSTEM_MAX_TOTAL_SHIPS - 1; i++)
       f.db.shipWorldMotion.insert({
         ...model,
         shipId: `crowd${i}`,
@@ -279,6 +289,178 @@ describe("authoritative once-per-system adapter", () => {
       reason: "island-admission-budget",
     });
     expect(f.db.shipWorldMotion.writes).toBe(before);
+  });
+  it("resting ships do not count against the 60-ship active budget and wake on proximity (#361)", () => {
+    clearPhysicsStepCursor();
+    clearRestCaches();
+    const f = setup();
+    rest(f);
+    // Add shipRest table support to the mock fixture.
+    const restRows = new Map<string, any>();
+    (f.db as any).shipRest = {
+      iter: () => restRows.values(),
+      insert: (row: any) => restRows.set(row.shipId, row),
+      shipId: {
+        find: (id: string) => restRows.get(id),
+        update: (row: any) => restRows.set(row.shipId, row),
+        delete: (id: string) => restRows.delete(id),
+      },
+    };
+    const model = f.db.shipWorldMotion.shipId.find("ship1");
+    const cachedDef = {
+      status: "ready" as const,
+      reason: "",
+      kind: "construction" as const,
+      stationId: "",
+      deckId: "",
+      mass: LAB_FLIGHT_MASS,
+      profile: LAB_FLIGHT_PROFILE,
+      speed: LAB_FLIGHT_SPEED,
+      hull: {
+        ...LAB_HULL,
+        id: "test-hull",
+        revision: 1,
+        lateralOffset: 0,
+        authoredMidpointX: 0,
+        authoredMidpointY: LAB_HULL.longitudinalOffset,
+      },
+      computer: LAB_FLIGHT_COMPUTER,
+      envelope: deriveEnvelope(LAB_FLIGHT_ACTUATORS, LAB_FLIGHT_MASS),
+      actuators: LAB_FLIGHT_ACTUATORS.map((a) => ({
+        ...a,
+        sourceDeviceId: a.id,
+        placedObjectId: a.id,
+        definitionRevision: 1,
+        nozzleX: a.x,
+        nozzleY: a.y,
+        height: 0,
+        exhaustX: Math.sin(a.rotation),
+        exhaustY: -Math.cos(a.rotation),
+      })),
+    };
+    // Place 98 resting ships on a real 50 m berth grid (100 ships total in system), leaving ship1 & ship2 active.
+    for (let i = 0; i < 98; i++) {
+      const id = `rest-${i}`;
+      f.db.ship.insert({ id, owner });
+      f.db.shipWorldMotion.insert({
+        ...model,
+        shipId: id,
+        x: 50_000 + (i % 10) * 50,
+        y: 50_000 + Math.floor(i / 10) * 50,
+        vx: 0,
+        vy: 0,
+        omega: 0,
+      });
+      const key = `rest-key-${id}`;
+      setShipRest(f.db, id, { flight: true, flightKey: key, checkedTick: 1n });
+      rememberFlightDefinition(id, key, {
+        contentKey: key,
+        definition: cachedDef,
+        outline: undefined,
+      });
+    }
+    // ship1 flies actively while 98 resting ships sit idle.
+    f.db.shipWorldMotion.shipId.update({
+      ...model,
+      x: -5000,
+      y: -5000,
+      vx: 20,
+      vy: 0,
+    });
+    const r1 = stepSharedWorld(f.physics());
+    expect(r1.status).toBe("stepped");
+    // Only the 2 active ships + 4 asteroids (+ at most 1 staggered safety recheck) enter the solver.
+    expect(r1.bodyCount).toBeLessThanOrEqual(8);
+    expect(f.db.shipWorldMotion.shipId.find("ship1").x).toBeCloseTo(-4999, 6);
+
+    // Move ship1 right next to rest-0 heading into it: proximity wake pulls rest-0 in for
+    // deterministic impact WITHOUT domino-waking the other 97 berthed ships across 50 m aisles!
+    const target = f.db.shipWorldMotion.shipId.find("rest-0");
+    f.db.shipWorldMotion.shipId.update({
+      ...f.db.shipWorldMotion.shipId.find("ship1"),
+      x: target.x - (LAB_HULL.radius * 2 + 0.4),
+      y: target.y,
+      vx: 40,
+      vy: 0,
+    });
+    const r2 = stepSharedWorld({
+      ...f.physics(),
+      timestamp: { microsSinceUnixEpoch: 150_000n },
+    });
+    expect(r2.status).toBe("stepped");
+    expect(r2.impacts).toBeGreaterThan(0);
+    expect(r2.bodyCount).toBeLessThanOrEqual(16);
+    expect(f.db.shipWorldMotion.shipId.find("rest-0").vx).toBeGreaterThan(0);
+  });
+  it("steps >60 actively moving ships fairly in bounded slices without freezing (#361)", () => {
+    clearPhysicsStepCursor();
+    const f = setup();
+    rest(f);
+    const model = f.db.shipWorldMotion.shipId.find("ship1");
+    // 68 actively moving ships well separated (>60 active budget AND >1024 actuators if 18 each).
+    const allIds = ["ship1", "ship2"];
+    f.db.shipWorldMotion.shipId.update({
+      ...model,
+      shipId: "ship1",
+      x: 0,
+      y: 5000,
+      vx: 10,
+      vy: 0,
+    });
+    f.db.shipWorldMotion.shipId.update({
+      ...f.db.shipWorldMotion.shipId.find("ship2"),
+      x: 1000,
+      y: 5000,
+      vx: 10,
+      vy: 0,
+    });
+    for (let i = 0; i < 66; i++) {
+      const id = `mover-${String(i).padStart(2, "0")}`;
+      allIds.push(id);
+      f.db.ship.insert({ id, owner });
+      f.db.shipWorldMotion.insert({
+        ...model,
+        shipId: id,
+        x: (i + 2) * 1000,
+        y: 5000,
+        vx: 10,
+        vy: 0,
+      });
+    }
+    const startX = new Map(
+      allIds.map((id) => [id, f.db.shipWorldMotion.shipId.find(id).x]),
+    );
+    const stepsPerShip = new Map(allIds.map((id) => [id, 0]));
+    const prevX = new Map(startX);
+    // Run 10 ticks: every tick must succeed (never exhausted), stay <=64 bodies, and advance every ship fairly.
+    for (let t = 0; t < 10; t++) {
+      const rep = stepSharedWorld({
+        ...f.physics(),
+        timestamp: { microsSinceUnixEpoch: 100_000n + BigInt(t) * 50_000n },
+      });
+      expect(rep.status).toBe("stepped");
+      expect(rep.bodyCount).toBeLessThanOrEqual(64);
+      for (const id of allIds) {
+        const x = f.db.shipWorldMotion.shipId.find(id).x;
+        if (x > prevX.get(id)!) {
+          stepsPerShip.set(id, stepsPerShip.get(id)! + 1);
+          prevX.set(id, x);
+        }
+      }
+    }
+    const counts = [...stepsPerShip.values()];
+    const minSteps = Math.min(...counts);
+    const maxSteps = Math.max(...counts);
+    // 60/68 per tick over 10 ticks -> every ship advances 8 or 9 times (spread <= 1, zero starvation).
+    expect(minSteps).toBeGreaterThanOrEqual(8);
+    expect(maxSteps - minSteps).toBeLessThanOrEqual(1);
+    // Deferred ships coast-catch-up in clear space so every ship covers the exact full
+    // distance for the 10-tick window (10 * 0.5 m = 5.0 m) when stepped, with zero speed dip.
+    for (const id of allIds) {
+      const m = f.db.shipWorldMotion.shipId.find(id);
+      const elapsedTicks = Number(m.serverTick - 1n);
+      expect(m.x - startX.get(id)!).toBeCloseTo(elapsedTicks * 0.5, 6);
+    }
   });
   it("uses one active-system clock write and skips repeated samples without confusing a new admission stamp", () => {
     const f = setup();

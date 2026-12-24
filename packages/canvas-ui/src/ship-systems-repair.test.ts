@@ -126,3 +126,81 @@ test("Ship systems Hull tab repairs damaged spots in reach and Mounts tab fits/r
   ui.hits.find((h) => h.id === "mount-socket-aux-bat-1-item-ok")?.action?.();
   expect(socketPart).toHaveBeenCalledWith("aux-bat-1", "item-ok");
 });
+
+test("Ship systems Hull tab shows severed conduit cost, refusal, and splice action without raw IDs (#422)", () => {
+  const { ui } = kitFixture(1280, 800);
+  ui.width = 1280;
+  ui.height = 800;
+  const textSpy = vi.spyOn(ui, "text");
+  const repairRoute = vi.fn();
+
+  const state: ShipSystemsState = {
+    ready: true,
+    name: "Wren",
+    status: "Brownout",
+    error: "",
+    pending: "",
+    budget: [],
+    issues: [],
+    engines: [],
+    canInspect: false,
+    directoryKey: "k-route",
+    directory: [
+      {
+        id: "route:pwr-core",
+        group: "Hull",
+        name: "Severed power conduit",
+        status: "Severed",
+        details: [],
+        links: [],
+        ports: [],
+        routeRepair: {
+          routeId: "pwr-core",
+          networkLabel: "Power conduit",
+          materialNote: "1 PATCH KIT · YOU HAVE 2",
+        },
+      },
+    ],
+  };
+
+  const win = createShipSystemsWindow(
+    () => state,
+    { close: vi.fn(), inspect: vi.fn(), power: vi.fn(), repairRoute },
+    { initialGroup: "Hull" },
+  );
+  ui.hits = [];
+  textSpy.mockClear();
+  win.draw(ui);
+  const words = textSpy.mock.calls.map(([s]) => s);
+  expect(words.some((w) => w.includes("Power conduit"))).toBe(true);
+  expect(words.some((w) => w.includes("1 PATCH KIT"))).toBe(true);
+  expect(words.some((w) => w.includes("pwr-core"))).toBe(false);
+  const btn = ui.hits.find((h) => h.id === "route-repair-pwr-core");
+  expect(btn?.disabled).toBeFalsy();
+  btn?.action?.();
+  expect(repairRoute).toHaveBeenCalledWith("pwr-core");
+
+  // Missing patch kits shows plain-word refusal and disables splice button.
+  state.directory = [
+    {
+      ...state.directory![0]!,
+      routeRepair: {
+        routeId: "pwr-core",
+        networkLabel: "Power conduit",
+        materialNote: "1 PATCH KIT · YOU HAVE 0",
+        refusal: "No patch kit in your bag or aboard",
+      },
+    },
+  ];
+  ui.hits = [];
+  textSpy.mockClear();
+  win.draw(ui);
+  expect(
+    textSpy.mock.calls.some(([s]) =>
+      s.includes("No patch kit in your bag or aboard"),
+    ),
+  ).toBe(true);
+  expect(ui.hits.find((h) => h.id === "route-repair-pwr-core")?.disabled).toBe(
+    true,
+  );
+});

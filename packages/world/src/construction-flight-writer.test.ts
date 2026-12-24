@@ -150,9 +150,9 @@ test("storage failure propagates instead of claiming independent partial success
   // This lightweight table double has no rollback. Real SpacetimeDB must own the transaction.
 });
 
-test("trusted explicit-at flight installation cannot bypass the existing60ship admission capacity", () => {
+test("trusted explicit-at flight installation cannot bypass the total-system ship admission capacity", () => {
   const f = setup();
-  for (let i = 0; i < 60; i++)
+  for (let i = 0; i < 256; i++)
     f.rows.shipWorldMotion.push({
       shipId: `other-${i}`,
       systemId: f.plan.motion.systemId,

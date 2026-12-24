@@ -23,6 +23,7 @@ import {
   type StationFurniture,
   type StationFurnitureItem,
 } from "./furniture";
+import { createInsetNativeBatches } from "../inset-native-batches";
 import { setMeshRole, type MeshRole } from "../mesh-roles";
 import {
   createStationGeometry,
@@ -116,6 +117,8 @@ export interface StationRoomView {
   /** The same for everything that does not change with the camera. */
   glow: Float32Array;
   triangles: number;
+  /** Repacks per-room static batches after visibility, wall-cut, or furniture LOD changes. */
+  syncBatches(): void;
 }
 
 const wingOf = (plan: StationPlan, id: string) =>
@@ -626,7 +629,7 @@ export function* stationRoomSteps(
     yield node;
   }
   lampsOf(base);
-  finish(base, "floor", "floor");
+  const floorMeshes = finish(base, "floor", "floor");
   yield node;
   finish(curtains, "curtain", "effect", materials.clear);
   finish(glass, "furniture:glass", "effect", materials.clear);
@@ -644,6 +647,32 @@ export function* stationRoomSteps(
       lowGlow: cut?.glow ?? new Float32Array(),
     });
   }
+  const batchOpts = {
+    allowUnidentified: true,
+    namePrefix: `station-room-batch:${roomId}`,
+    manualUpdate: true,
+  } as const;
+  const wallBatch = fromSpace
+    ? undefined
+    : createInsetNativeBatches(
+        scene,
+        node,
+        sides.flatMap(({ full, low }) => [...full, ...low]),
+        batchOpts,
+      );
+  let floorGen = furnished.generation();
+  let floorBatch = fromSpace
+    ? undefined
+    : createInsetNativeBatches(
+        scene,
+        node,
+        [...floorMeshes, ...furnished.meshes()],
+        batchOpts,
+      );
+  node.onDisposeObservable.addOnce(() => {
+    wallBatch?.dispose();
+    floorBatch?.dispose();
+  });
   return {
     id: roomId,
     node,
@@ -651,6 +680,23 @@ export function* stationRoomSteps(
     sides,
     glow: glowOf(base),
     triangles,
+    syncBatches() {
+      if (fromSpace) return;
+      const gen = furnished.generation();
+      if (gen !== floorGen) {
+        floorGen = gen;
+        floorBatch?.dispose();
+        floorBatch = createInsetNativeBatches(
+          scene,
+          node,
+          [...floorMeshes, ...furnished.meshes()],
+          batchOpts,
+        );
+      } else {
+        floorBatch?.update();
+      }
+      wallBatch?.update();
+    },
   };
 }
 /** The middle of a room, station frame. */

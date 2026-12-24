@@ -4,7 +4,7 @@ import type { Identity } from "spacetimedb";
 import {
   SHARED_SYSTEM_SEED,
   SHARED_SYSTEM_SEED_SHA256,
-  SHARED_SYSTEM_MAX_SHIPS,
+  SHARED_SYSTEM_MAX_TOTAL_SHIPS,
   SOLAR_SYSTEM_BODY_LIMIT,
   solarBodyForLegacyKey,
 } from "@sidereal/content/shared-system";
@@ -300,7 +300,7 @@ export function reserveBerth(
   systemId: string,
   ownRadiusM?: number,
 ) {
-  if (shipPlacesIn(db, systemId) >= SHARED_SYSTEM_MAX_SHIPS)
+  if (shipPlacesIn(db, systemId) >= SHARED_SYSTEM_MAX_TOTAL_SHIPS)
     throw new SenderError("Shared contact island is full");
   const berth = freeBerth(db, systemId, ownRadiusM);
   if (!berth) throw new SenderError("No safe shared-system berth available");
@@ -314,7 +314,7 @@ export function freeBerth(
 ) {
   const ships = bounded(
     shipMotionsIn(db, systemId),
-    SHARED_SYSTEM_MAX_SHIPS,
+    SHARED_SYSTEM_MAX_TOTAL_SHIPS,
     "Shared ship",
   );
   const rockMotions = bounded(

@@ -20,6 +20,7 @@ import { updateShipWorldPose } from "./eva-docking";
 import { isWatchShip } from "./faction-relations";
 import { shipPrefabBinding } from "./ship-logic";
 import { settleShipMotion, shipMotionOf } from "./ship-motion";
+import { dropCompactShown, settleShip } from "./ship-running";
 import { WIPED_SHIP_TABLES } from "./ship-wipe";
 import { berthTraffic, shipDockingProfile } from "./station-berths";
 import { fitOf, freshClaim, obstructed, reserve } from "./station-docking";
@@ -132,7 +133,9 @@ export function removeWatchShip(
       .map(({ id }) => id),
   ]);
   own.delete(undefined);
-  // Its small motion row names no ship, so the search below would leave it.
+  // Its small motion and running rows name no ship, so the search below would leave them.
+  settleShip(db, shipId);
+  dropCompactShown(db, shipId);
   settleShipMotion(db, shipId);
   const seq = { next: 0 },
     deleted: Record<string, number> = {};

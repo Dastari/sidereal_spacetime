@@ -18,8 +18,13 @@ import type { DbConnection } from "@sidereal/net";
 import { worldToShip } from "@sidereal/sim/eva";
 import {
   REPAIR_PATCH_KIT_ITEM_ID,
+  SERVICE_ROUTE_REPAIR_PATCH_KITS,
   repairPatchKitsForIntegrity,
 } from "@sidereal/sim/repair-drones";
+import {
+  parseAndValidateRouteWaypoints,
+  routeIntersectsCircle,
+} from "@sidereal/sim/ship-service-routes";
 import {
   MOUNT_FRAME_SPECS,
   isValidMountFrameKind,
@@ -28,6 +33,8 @@ import {
 } from "@sidereal/sim/ship-mounts";
 import {
   VOXEL_REPAIR_REACH_M,
+  VOXEL_SIZE_M,
+  isVoxelBreached,
   voxelRepairDistanceM,
   voxelToMetresCenter,
 } from "@sidereal/sim/ship-voxel-damage";
@@ -271,6 +278,101 @@ export function hullDamageDirectoryEntries(
   });
 }
 
+const NETWORK_LABELS: Readonly<Record<string, string>> = {
+  power: "Power",
+  coolant: "Coolant",
+  data: "Data",
+  propellant: "Propellant",
+  atmosphere: "Atmosphere",
+};
+
+function networkLabelOf(kind: string): string {
+  return (
+    NETWORK_LABELS[kind] ??
+    (kind ? kind[0]!.toUpperCase() + kind.slice(1) : "Service")
+  );
+}
+
+/** Build `Hull` tab directory entries for severed under-floor service conduits on `shipId`. */
+export function severedRouteDirectoryEntries(
+  db: DbConnection["db"],
+  shipId: string,
+): ComponentDirectory {
+  const routes = [...(db.ownShipServiceRoutes?.iter() ?? [])].filter(
+    (r) => r.shipId === shipId && r.severed,
+  );
+  if (!routes.length) return [];
+  const kitsHave = availablePatchKits(db, shipId);
+  const kitsNeeded = SERVICE_ROUTE_REPAIR_PATCH_KITS;
+  const hasKits = kitsHave >= kitsNeeded;
+  const breaches = [...(db.ownShipVoxelDamage?.iter() ?? [])].filter(
+    (v) => v.shipId === shipId && isVoxelBreached(v.integrity),
+  );
+  const decks = [...(db.ownConstructionDecks?.iter() ?? [])].filter(
+    (d) => d.instanceId === shipId,
+  );
+  const sameDeck = (routeDeckId: string, breachDeckIndex: number) => {
+    const source = `deck-${breachDeckIndex}`;
+    if (routeDeckId === source) return true;
+    const deck = decks.find((d) => d.id === routeDeckId);
+    return deck?.sourceDeckId === source;
+  };
+  const blockedByBreach = (route: (typeof routes)[number]) => {
+    if (!breaches.length) return false;
+    let waypoints;
+    try {
+      waypoints = parseAndValidateRouteWaypoints(route.waypointsJson);
+    } catch {
+      return false;
+    }
+    return breaches.some((b) => {
+      if (!sameDeck(route.deckId, b.deckIndex)) return false;
+      const [cx, cy] = voxelToMetresCenter(b);
+      return routeIntersectsCircle(waypoints, cx, cy, VOXEL_SIZE_M);
+    });
+  };
+  const raw = routes
+    .slice()
+    .sort((a, b) => a.routeId.localeCompare(b.routeId))
+    .map((route) => {
+      const networkLabel = networkLabelOf(route.networkKind);
+      const baseName = `Severed ${networkLabel.toLowerCase()} conduit`;
+      const blocked = blockedByBreach(route);
+      return {
+        baseName,
+        entry: {
+          id: `route:${route.routeId}`,
+          group: "Hull" as const,
+          name: baseName,
+          status: "Severed",
+          details: [],
+          links: [],
+          ports: [],
+          routeRepair: {
+            routeId: route.routeId,
+            networkLabel: `${networkLabel} conduit`,
+            refusal: blocked
+              ? "Repair breached hull structure along this conduit first"
+              : !hasKits
+                ? "No patch kit in your bag or aboard"
+                : undefined,
+            materialNote: `${kitsNeeded} ${kitsNeeded === 1 ? "PATCH KIT" : "PATCH KITS"} · YOU HAVE ${kitsHave}`,
+          },
+        },
+      };
+    });
+  const counts = new Map<string, number>();
+  for (const item of raw)
+    counts.set(item.baseName, (counts.get(item.baseName) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  return raw.map(({ baseName, entry }) => {
+    if ((counts.get(baseName) ?? 0) <= 1) return entry;
+    const n = (seen.get(baseName) ?? 0) + 1;
+    seen.set(baseName, n);
+    return { ...entry, name: `${baseName} ${n}` };
+  });
+}
+
 function defaultFrameForMount(
   definitionId: string | undefined,
   catalog: ShipComponentCatalog,
@@ -415,6 +517,24 @@ export async function runRepairShipVoxel(
     vy: row.vy,
     vz: row.vz,
     amount: Math.min(1, Math.max(0.01, amount)),
+    expectedRevision: row.revision,
+    operationId: createOperationId(),
+  });
+}
+
+export async function runRepairShipServiceRoute(
+  c: DbConnection,
+  shipId: string,
+  routeId: string,
+) {
+  const row = [...(c.db.ownShipServiceRoutes?.iter() ?? [])].find(
+    (r) => r.shipId === shipId && r.routeId === routeId,
+  );
+  if (!row || !row.severed)
+    throw new Error("Service conduit is already intact.");
+  await c.reducers.repairShipServiceRoute({
+    shipId,
+    routeId,
     expectedRevision: row.revision,
     operationId: createOperationId(),
   });

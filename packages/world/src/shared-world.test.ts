@@ -10,6 +10,7 @@ import {
 } from "./shared-world";
 import {
   SHARED_SYSTEM_SEED,
+  SHARED_SYSTEM_MAX_TOTAL_SHIPS,
   SHARED_SYSTEM_SEED_SHA256,
 } from "@sidereal/content/shared-system";
 import { constructionHash } from "@sidereal/sim/construction-transactions";
@@ -153,7 +154,7 @@ describe("canonical shared-system seed and explicit admission", () => {
   it("refuses island overcapacity, invalid operation IDs and unsafe coordinates", () => {
     const { db, args, ctx } = fixture();
     ensureCanonicalSystem(db);
-    for (let i = 0; i < 60; i++)
+    for (let i = 0; i < SHARED_SYSTEM_MAX_TOTAL_SHIPS; i++)
       db.shipWorldMotion.insert({
         shipId: `crowd${i}`,
         systemId: SHARED_SYSTEM_SEED.systemId,

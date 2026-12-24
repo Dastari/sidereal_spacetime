@@ -77,6 +77,17 @@ import {
   UPGRADE_REFUSED_SHIP_TABLES,
   upgradePrefabShip,
 } from "./ship-upgrade";
+import { buildSuitLockerPolicy } from "@sidereal/sim/inventory-slot-policy";
+import {
+  cargoContainerSpec,
+  cargoFootprintForRotation,
+} from "@sidereal/sim/cargo-containers";
+import {
+  placeCargoContainer,
+  resolveShipLocalCargoPlacement,
+} from "./cargo-containers";
+import { itemDefinitions } from "./item-definitions";
+import { insertShipStock } from "./ship-cargo-operator";
 import { stepShipSystems } from "./ship-systems";
 
 const HEAVY = { timeout: 120_000 };
@@ -119,6 +130,7 @@ const PRIMARY: Record<string, string> = {
   input: "characterId",
   inventoryState: "characterId",
   inventoryContainerScope: "containerId",
+  inventoryContainerSlotPolicy: "containerId",
   inventoryItemMembership: "itemId",
   instanceInventoryBinding: "placedObjectId",
   constructionInteractionBinding: "objectId",
@@ -1849,5 +1861,418 @@ test(
       devices.find((d) => d.mountId === "mount:repair")?.definition,
     ).toContain("/drone-bay.lg@");
     expect(trustedPrefabTemplate(prefabId).prefab.revision).toBe(5);
+  },
+);
+
+/** Place a Bastion r5 with a floor crate, stacked crate, half-full propellant tank, and stocked suit locker (#432). */
+function bastionWithPlacedCargo(sequence = 175_000) {
+  clearConstructionCollisionCache();
+  const f = fixture(sequence);
+  f.as(OWNER);
+  const characterId = onboardNewCharacter(f.ctx, "Cargo upgrade trial");
+  f.as(SHIP_OPERATOR);
+  const prefabId = FED_BASTION_PIN.prefabId;
+  const { shipId, deckId } = installPrefabShip(
+    f.ctx,
+    f.db.character.id.find(characterId),
+    { prefabId, pose: { kind: "berth" } },
+  );
+  for (const c of f.db.inventoryContainer.rows)
+    if (c.characterId === characterId) c.shipId = shipId;
+  f.as(OWNER);
+  f.db.authSession.insert({
+    id: "owner-game",
+    owner: Identity.fromString(OWNER),
+    game: true,
+    expiresMicros: 10n ** 18n,
+  });
+  f.db.character.id.update({
+    ...f.db.character.id.find(characterId),
+    connected: true,
+  });
+  // 1. Floor crate + 2. Stacked crate directly on top on the starboard cargo grid.
+  placeCargoContainer(f.ctx, {
+    shipId,
+    deckId,
+    sizeClass: "cargo-crate-medium",
+    x: 8,
+    y: -3,
+    quarterTurns: 0,
+    label: "Base crate",
+    expectedRevision: f.db.ship.id.find(shipId).revision,
+    operationId: "base-crate-1",
+  });
+  placeCargoContainer(f.ctx, {
+    shipId,
+    deckId,
+    sizeClass: "cargo-crate-flat",
+    x: 8,
+    y: -3,
+    quarterTurns: 0,
+    label: "Stacked flat crate",
+    expectedRevision: f.db.ship.id.find(shipId).revision,
+    operationId: "stacked-crate-1",
+  });
+  const baseCrate = f.db.shipCargoContainer.rows.find(
+    (c: Row) => c.label === "Base crate",
+  );
+  const stackedCrate = f.db.shipCargoContainer.rows.find(
+    (c: Row) => c.label === "Stacked flat crate",
+  );
+  expect(baseCrate.baseZM).toBe(0);
+  expect(stackedCrate.baseZM).toBeGreaterThan(0);
+
+  // 3. Partially filled finite suit propellant tank in the airlock.
+  const tankId = f.ctx.newUuidV4().toString();
+  const tankSpec = cargoContainerSpec("suit-propellant-tank")!;
+  const tankSize = cargoFootprintForRotation(tankSpec, 1)!;
+  const tankPlaced = resolveShipLocalCargoPlacement(f.ctx, {
+    containerId: tankId,
+    shipId,
+    deckId,
+    x: 24,
+    y: 4,
+    width: tankSize.width,
+    height: tankSize.height,
+    baseZM: 0,
+    heightM: tankSpec.heightM,
+    quarterTurns: 1,
+    existingOnDeck: [...f.db.shipCargoContainer.by_ship.filter(shipId)],
+  });
+  f.db.shipCargoContainer.insert({
+    id: tankId,
+    shipId,
+    deckId,
+    sizeClass: "suit-propellant-tank",
+    x: 24,
+    y: 4,
+    baseZM: 0,
+    quarterTurns: 1,
+    label: "Suit propellant tank",
+    revision: 3n,
+    updatedMicros: 123000000n,
+  });
+  f.db.inventoryContainer.insert({
+    id: tankId,
+    characterId: "",
+    parentItemId: "",
+    kind: "liquid",
+    name: "Suit propellant tank",
+    width: tankSpec.gridWidth,
+    height: tankSpec.gridHeight,
+    maxMassKg: tankSpec.maxMassKg,
+    capacityLitres: tankSpec.reservoir!.capacityLitres,
+    amountLitres: 73.5,
+    liquidType: tankSpec.reservoir!.liquidType,
+    shipId,
+    localX: tankPlaced.centreM[0],
+    localY: tankPlaced.centreM[1],
+    carried: false,
+  });
+  f.db.inventoryContainerScope.insert({
+    containerId: tankId,
+    rootContainerId: tankId,
+    rootKind: "instance",
+    rootCharacterId: "",
+    instanceId: shipId,
+    deckId,
+    placedObjectId: `cargo:${tankId}`,
+    instanceRevision: 1n,
+    definitionRevision: "cargo-container:suit-propellant-tank",
+    accessX: tankPlaced.accessPointM[0],
+    accessY: tankPlaced.accessPointM[1],
+    accessZ: tankPlaced.accessPointM[2],
+    lifecycle: "active",
+    revision: 1n,
+  });
+
+  // 4. Stocked wall suit locker with slot policy along the airlock aft wall.
+  const lockerId = f.ctx.newUuidV4().toString();
+  const lockerSpec = cargoContainerSpec("suit-locker-wall")!;
+  const lockerSize = cargoFootprintForRotation(lockerSpec, 3)!;
+  const lockerPlaced = resolveShipLocalCargoPlacement(f.ctx, {
+    containerId: lockerId,
+    shipId,
+    deckId,
+    x: 21,
+    y: 3,
+    width: lockerSize.width,
+    height: lockerSize.height,
+    baseZM: 0,
+    heightM: lockerSpec.heightM,
+    quarterTurns: 3,
+    existingOnDeck: [...f.db.shipCargoContainer.by_ship.filter(shipId)],
+  });
+  f.db.shipCargoContainer.insert({
+    id: lockerId,
+    shipId,
+    deckId,
+    sizeClass: "suit-locker-wall",
+    x: 21,
+    y: 3,
+    baseZM: 0,
+    quarterTurns: 3,
+    label: "Suit locker 1",
+    revision: 2n,
+    updatedMicros: 123000000n,
+  });
+  const lockerContainer = {
+    id: lockerId,
+    characterId: "",
+    parentItemId: "",
+    kind: "grid",
+    name: "Suit locker 1",
+    width: lockerSpec.gridWidth,
+    height: lockerSpec.gridHeight,
+    maxMassKg: lockerSpec.maxMassKg,
+    capacityLitres: 0,
+    amountLitres: 0,
+    liquidType: "",
+    shipId,
+    localX: lockerPlaced.centreM[0],
+    localY: lockerPlaced.centreM[1],
+    carried: false,
+  };
+  const lockerScopeBase = {
+    rootKind: "instance",
+    rootCharacterId: "",
+    instanceId: shipId,
+    deckId,
+    placedObjectId: `cargo:${lockerId}`,
+    instanceRevision: 1n,
+    definitionRevision: "cargo-container:suit-locker-wall",
+    accessX: lockerPlaced.accessPointM[0],
+    accessY: lockerPlaced.accessPointM[1],
+    accessZ: lockerPlaced.accessPointM[2],
+    lifecycle: "active",
+  };
+  f.db.inventoryContainer.insert(lockerContainer);
+  f.db.inventoryContainerScope.insert({
+    ...lockerScopeBase,
+    containerId: lockerId,
+    rootContainerId: lockerId,
+    revision: 1n,
+  });
+  const policy = buildSuitLockerPolicy("suit-locker-glass");
+  f.db.inventoryContainerSlotPolicy.insert({
+    containerId: lockerId,
+    instanceId: shipId,
+    fixtureKind: policy.policy.fixtureKind,
+    policyJson: JSON.stringify(policy.policy),
+    revision: 1n,
+  });
+  const defs = itemDefinitions(f.ctx);
+  insertShipStock(f.ctx, defs, lockerContainer, lockerScopeBase, [
+    {
+      definitionId: CREW_WARDROBE_KITS["eva-suit"]![0]!,
+      x: 0,
+      y: 0,
+      rotated: false,
+      quantity: 1,
+    },
+  ]);
+  f.as(SHIP_OPERATOR);
+  return {
+    f,
+    shipId,
+    deckId,
+    prefabId,
+    baseCrateId: baseCrate.id as string,
+    stackedCrateId: stackedCrate.id as string,
+    tankId,
+    lockerId,
+  };
+}
+
+test(
+  "compatible prefab upgrade preserves placed crates, stacked supports, finite tank fluids, and locker slot policy (#432)",
+  HEAVY,
+  () => {
+    const {
+      f,
+      shipId,
+      deckId,
+      prefabId,
+      baseCrateId,
+      stackedCrateId,
+      tankId,
+      lockerId,
+    } = bastionWithPlacedCargo(175_000);
+    const cargoBefore = f.db.shipCargoContainer.rows.map((r: Row) => ({
+      ...r,
+    }));
+    const policyBefore = {
+      ...f.db.inventoryContainerSlotPolicy.containerId.find(lockerId),
+    };
+    const inventoryBefore = heldInventory(f, shipId);
+    const dryArgs = upgradeArgs(shipId, FED_BASTION_PIN, {
+      operationId: "cargo-upgrade-dry-1",
+      dryRun: true,
+      targetPrefabId: prefabId,
+      expectedTargetBlueprintSha256: FED_BASTION_REPAIR_PIN.blueprintSha256,
+    });
+    const beforeDry = f.snapshot(["shipOperatorOperation"]);
+    upgradePrefabShip(f.ctx, dryArgs);
+    expect(f.snapshot(["shipOperatorOperation"])).toBe(beforeDry);
+    const plan = JSON.parse(
+      f.db.shipOperatorOperation.operationId.find(dryArgs.operationId)
+        .summaryJson,
+    );
+    expect(plan.refusals).toEqual([]);
+    expect(plan.placedCargo).toHaveLength(4);
+    expect(
+      plan.placedCargo.find((c: Row) => c.containerId === stackedCrateId)
+        .supportingIds,
+    ).toEqual([baseCrateId]);
+    expect(
+      plan.placedCargo.find((c: Row) => c.containerId === lockerId)
+        .hasSlotPolicy,
+    ).toBe(true);
+
+    const applyArgs = {
+      ...dryArgs,
+      dryRun: false,
+      operationId: "cargo-upgrade-apply-1",
+      fromDryRunOperationId: dryArgs.operationId,
+    };
+    upgradePrefabShip(f.ctx, applyArgs);
+    const afterApply = f.snapshot();
+    // Idempotent replay is a strict no-op.
+    upgradePrefabShip(f.ctx, applyArgs);
+    expect(f.snapshot()).toBe(afterApply);
+
+    expect(f.db.constructionInstance.id.find(shipId)).toMatchObject({
+      revision: 2n,
+      blueprintSha256: FED_BASTION_REPAIR_PIN.blueprintSha256,
+    });
+    expect(f.db.shipCargoContainer.rows).toEqual(cargoBefore);
+    expect(heldInventory(f, shipId)).toEqual(inventoryBefore);
+    expect(f.db.inventoryContainer.id.find(tankId)).toMatchObject({
+      kind: "liquid",
+      amountLitres: 73.5,
+      liquidType: "suit-propellant",
+    });
+    expect(
+      f.db.inventoryContainerSlotPolicy.containerId.find(lockerId),
+    ).toEqual(policyBefore);
+    const frame = constructionCollision(
+      f.ctx,
+      f.db.constructionInstance.id.find(shipId),
+      deckId,
+    );
+    for (const id of [baseCrateId, stackedCrateId, tankId, lockerId]) {
+      const scope = f.db.inventoryContainerScope.containerId.find(id);
+      expect(scope).toMatchObject({
+        instanceId: shipId,
+        deckId,
+        placedObjectId: `cargo:${id}`,
+        instanceRevision: 2n,
+        lifecycle: "active",
+      });
+      expect(
+        canOccupyDeck(
+          frame,
+          { shipId, deckId, position: [scope.accessX, scope.accessY] },
+          0.3,
+        ),
+        id,
+      ).toBe(true);
+    }
+    // Flight compile remains ready and includes the preserved tank & cargo mass.
+    compileShipFlight(f.db as never, shipId, (id) =>
+      readConstructionFlightInput(f.ctx, id),
+    );
+    expect(f.db.constructionFlightCompiled.shipId.find(shipId)).toMatchObject({
+      status: "ready",
+      reason: "",
+    });
+  },
+);
+
+test(
+  "incompatible placed cargo, broken stacks, and post-dry-run fluid changes refuse atomically (#432)",
+  HEAVY,
+  () => {
+    const { f, shipId, prefabId, baseCrateId, stackedCrateId, tankId } =
+      bastionWithPlacedCargo(180_000);
+    // 1. Stale dry-run check when tank contents change between dry-run and apply.
+    const dryArgs = upgradeArgs(shipId, FED_BASTION_PIN, {
+      operationId: "cargo-stale-dry",
+      dryRun: true,
+      targetPrefabId: prefabId,
+      expectedTargetBlueprintSha256: FED_BASTION_REPAIR_PIN.blueprintSha256,
+    });
+    upgradePrefabShip(f.ctx, dryArgs);
+    f.db.inventoryContainer.id.update({
+      ...f.db.inventoryContainer.id.find(tankId),
+      amountLitres: 50,
+    });
+    const beforeStale = f.snapshot();
+    expect(() =>
+      upgradePrefabShip(f.ctx, {
+        ...dryArgs,
+        dryRun: false,
+        operationId: "cargo-stale-apply",
+        fromDryRunOperationId: dryArgs.operationId,
+      }),
+    ).toThrow("changed since the chosen dry-run");
+    expect(f.snapshot()).toBe(beforeStale);
+
+    // 2. Broken support stack (upper crate lifted with no support underneath) refuses in dry-run and apply.
+    const stacked = f.db.shipCargoContainer.id.find(stackedCrateId);
+    f.db.shipCargoContainer.id.update({ ...stacked, x: 10 });
+    const badStackDry = upgradeArgs(shipId, FED_BASTION_PIN, {
+      operationId: "cargo-bad-stack-dry",
+      dryRun: true,
+      targetPrefabId: prefabId,
+      expectedTargetBlueprintSha256: FED_BASTION_REPAIR_PIN.blueprintSha256,
+    });
+    upgradePrefabShip(f.ctx, badStackDry);
+    const stackPlan = JSON.parse(
+      f.db.shipOperatorOperation.operationId.find(badStackDry.operationId)
+        .summaryJson,
+    );
+    expect(
+      stackPlan.refusals.some((r: string) =>
+        r.includes("support stack is not preserved"),
+      ),
+    ).toBe(true);
+    const beforeStackApply = f.snapshot();
+    expect(() =>
+      upgradePrefabShip(f.ctx, {
+        ...badStackDry,
+        dryRun: false,
+        operationId: "cargo-bad-stack-apply",
+      }),
+    ).toThrow("support stack is not preserved");
+    expect(f.snapshot()).toBe(beforeStackApply);
+    f.db.shipCargoContainer.id.update(stacked);
+
+    // 3. Crate placed into a wall/void refuses with a plain conflict message and zero writes.
+    const base = f.db.shipCargoContainer.id.find(baseCrateId);
+    f.db.shipCargoContainer.id.update({ ...base, x: 0, y: 0 });
+    const wallDry = upgradeArgs(shipId, FED_BASTION_PIN, {
+      operationId: "cargo-wall-dry",
+      dryRun: true,
+      targetPrefabId: prefabId,
+      expectedTargetBlueprintSha256: FED_BASTION_REPAIR_PIN.blueprintSha256,
+    });
+    upgradePrefabShip(f.ctx, wallDry);
+    const wallPlan = JSON.parse(
+      f.db.shipOperatorOperation.operationId.find(wallDry.operationId)
+        .summaryJson,
+    );
+    expect(
+      wallPlan.refusals.some((r: string) => r.startsWith("placed cargo ")),
+    ).toBe(true);
+    const beforeWallApply = f.snapshot();
+    expect(() =>
+      upgradePrefabShip(f.ctx, {
+        ...wallDry,
+        dryRun: false,
+        operationId: "cargo-wall-apply",
+      }),
+    ).toThrow("placed cargo ");
+    expect(f.snapshot()).toBe(beforeWallApply);
   },
 );

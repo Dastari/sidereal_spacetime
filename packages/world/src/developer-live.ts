@@ -19,7 +19,7 @@ import { resolveItemDefinition } from "@sidereal/sim/pinned-definitions";
 import { prefabById, WATCH_SHIPS } from "@sidereal/content/prefabs";
 import {
   isBackdrop,
-  SHARED_SYSTEM_MAX_SHIPS,
+  SHARED_SYSTEM_MAX_TOTAL_SHIPS,
 } from "@sidereal/content/shared-system";
 import {
   readDeveloperChange,
@@ -439,9 +439,9 @@ function makeShip(
   const { ctx } = w,
     prefab = shipDesign(design);
   const ships = shipPlacesIn(ctx.db, to.systemId) + 1;
-  if (ships > SHARED_SYSTEM_MAX_SHIPS)
+  if (ships > SHARED_SYSTEM_MAX_TOTAL_SHIPS)
     fail(
-      `This star system has its ${SHARED_SYSTEM_MAX_SHIPS} ships already. Remove one first`,
+      `This star system has its ${SHARED_SYSTEM_MAX_TOTAL_SHIPS} ships already. Remove one first`,
     );
   const { shipId } = installPrefabShip(
     ctx,
@@ -457,9 +457,9 @@ function makeShip(
     `A new ship, ${name}, appears here: ${prefab.name}, size ${prefab.sizeClass}`,
     "It belongs to nobody, and nobody can board or fly it",
   );
-  if (ships > SHARED_SYSTEM_MAX_SHIPS - 6)
+  if (ships > SHARED_SYSTEM_MAX_TOTAL_SHIPS - 6)
     w.warnings.push(
-      `The star system then has ${ships} of at most ${SHARED_SYSTEM_MAX_SHIPS} ships. New players need a place too`,
+      `The star system then has ${ships} of at most ${SHARED_SYSTEM_MAX_TOTAL_SHIPS} ships. New players need a place too`,
     );
   w.basis.push(design);
   return { did: "made", kind: "ship", id: shipId };
@@ -585,6 +585,7 @@ function swapBack(w: Work, id: string, operationId: string): Effect {
     if (table === "constructionInstance") row.revision = revision;
     if (table === "ship") row.revision = shipRevision;
     if (table === "shipWorldMotion") row.motionId = 0;
+    if (table === "shipRunningOrder") row.runId = 0;
     if (table === "constructionLocation") {
       row.visitId = ctx.newUuidV4().toString();
       row.revision = (place?.revision ?? 0n) + 1n;

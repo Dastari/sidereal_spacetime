@@ -1,6 +1,8 @@
 /** Machines and belts of a station or a ship inside the game's scene (#565). The server
  * says what stands there and when it was in which state; this works out the
  * present moment by the same rules and draws it. */
+import type { Ray } from "@babylonjs/core/Culling/ray";
+import type { Matrix } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
@@ -16,6 +18,7 @@ import { loadPieceShapes, loadStock } from "../conveyor/assets";
 import { createFloorView } from "../conveyor/floor-view";
 import { createMachine } from "../conveyor/machines";
 import type { StationVessel } from "../station/vessel";
+import type { StationInspectModel } from "../station/inspect-model";
 import { createLinePlan, type LinePlan } from "./plan";
 
 const theme = "federation";
@@ -92,6 +95,25 @@ function createLine(
     machine: (id: string) =>
       root.isEnabled()
         ? machines[layout.machines.findIndex((m) => m.id === id)]?.meshes
+        : undefined,
+    pickBeltOrCrate: (ray: Ray, maxAt: number) =>
+      root.isEnabled() && view
+        ? view.pick(ray, root.computeWorldMatrix(true), maxAt)
+        : undefined,
+    beltOrCrateModel: (
+      sort: "belt" | "crate",
+      index: number,
+      product: string | undefined,
+      into: Matrix,
+    ): StationInspectModel | undefined =>
+      root.isEnabled() && view
+        ? view.inspectModel(
+            sort,
+            index,
+            product,
+            root.computeWorldMatrix(true),
+            into,
+          )
         : undefined,
     dispose() {
       gone = true;
@@ -240,6 +262,51 @@ export function createFactoryScene(
           return meshes ? [{ id: `${id}#${spot.id}`, meshes }] : [];
         }),
       ),
+    /** Pick a single belt piece or crate on a drawn production line (#742). */
+    pickBeltOrCrate(
+      ray: Ray,
+      maxAt: number,
+    ): { sort: "belt" | "crate"; id: string; at: number } | undefined {
+      let best: { sort: "belt" | "crate"; id: string; at: number } | undefined;
+      let limit = maxAt;
+      for (const [lineId, { line }] of lines) {
+        const hit = line.pickBeltOrCrate(ray, limit);
+        if (!hit) continue;
+        limit = hit.at;
+        best = {
+          sort: hit.sort,
+          id:
+            hit.sort === "crate"
+              ? `${lineId}#${hit.index}:${hit.product ?? ""}`
+              : `${lineId}#${hit.index}`,
+          at: hit.at,
+        };
+      }
+      return best;
+    },
+    /** Outline & portrait geometry for a picked belt piece or crate. */
+    beltOrCrateModel(
+      sort: "belt" | "crate",
+      id: string,
+      into: Matrix,
+    ): StationInspectModel | undefined {
+      const cut = id.lastIndexOf("#");
+      if (cut < 0) return undefined;
+      const lineId = id.slice(0, cut),
+        rest = id.slice(cut + 1),
+        known = lines.get(lineId);
+      if (!known) return undefined;
+      if (sort === "crate") {
+        const sep = rest.indexOf(":");
+        const index = Number(sep >= 0 ? rest.slice(0, sep) : rest),
+          product = sep >= 0 ? rest.slice(sep + 1) : undefined;
+        if (!Number.isInteger(index) || index < 0) return undefined;
+        return known.line.beltOrCrateModel("crate", index, product, into);
+      }
+      const index = Number(rest);
+      if (!Number.isInteger(index) || index < 0) return undefined;
+      return known.line.beltOrCrateModel("belt", index, undefined, into);
+    },
     dispose() {
       clear();
       planned.dispose();

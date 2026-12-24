@@ -6,7 +6,7 @@ import type {
   ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import {
-  SHARED_SYSTEM_MAX_SHIPS,
+  SHARED_SYSTEM_MAX_TOTAL_SHIPS,
   SOLAR_SYSTEM_BODY_LIMIT,
 } from "@sidereal/content/shared-system";
 import {
@@ -127,7 +127,7 @@ function fieldFor(ctx: Context, systemId: string) {
   const ships: Contact[] = [];
   let count = 0;
   for (const row of shipMotionsIn(ctx.db, systemId)) {
-    if (++count > SHARED_SYSTEM_MAX_SHIPS) return;
+    if (++count > SHARED_SYSTEM_MAX_TOTAL_SHIPS) return;
     const binding = shipPrefabBinding(ctx.db, row.shipId);
     if (binding && !isShipLockedInTransit(ctx.db, row.shipId))
       ships.push({ ...row, hull: binding.eva });

@@ -1,0 +1,168 @@
+import { describe, expect, it } from "vitest";
+import { STATION_SHOPS } from "@sidereal/content/station-shops";
+import { shopLayout } from "@sidereal/content/station-shop-layout";
+import { stationSigns } from "@sidereal/content/station-wayfinding";
+import { stationThingId } from "@sidereal/content/station-things";
+import { stationServicesOf } from "@sidereal/content/station-services";
+import { stationBatteries } from "@sidereal/sim/station-guns";
+import { stationRacks } from "@sidereal/sim/station-racks";
+import { hostedStation } from "@sidereal/sim/station-structure";
+import {
+  groundItemDetails,
+  stationObjectDetails,
+  stationOutsideDetails,
+} from "./station-objects";
+
+const STATION_ROW = {
+  stationId: "keystone-1",
+  name: "Keystone",
+  factionId: "federation",
+  planId: "keystone",
+  planRevision: 1,
+};
+
+describe("stationObjectDetails / groundItemDetails / stationOutsideDetails (#742)", () => {
+  const station = hostedStation(STATION_ROW)!;
+  const baseInput = {
+    spot: { deck: 2, x: 134, y: 117, station: STATION_ROW },
+    drones: [],
+    people: [],
+    doors: [],
+    lifts: [],
+    sections: [],
+    lines: [
+      {
+        id: "line-1",
+        instanceId: "keystone-1",
+        designId: "",
+        name: "",
+        deckId: "station:keystone-1:2",
+        x: 50,
+        y: 50,
+        layoutJson: JSON.stringify({
+          bounds: { x0: 0, y0: 0, x1: 6, y1: 4 },
+          machines: [],
+          pieces: [
+            { kind: "straight", x: 1, y: 1, level: 0, turns: 0 },
+            {
+              kind: "sorter",
+              x: 2,
+              y: 1,
+              level: 0,
+              turns: 0,
+              filter: ["iron-ore"],
+            },
+          ],
+          tanks: [],
+        }),
+        stateJson: "{}",
+        stockJson: "{}",
+        savedMicros: 0n,
+        cratesJson: "[]",
+        mayOrder: false,
+      },
+    ],
+  };
+
+  it("formats shop goods, armoury items, loose floor items, belts, crates, signs, and outside defences with public info and no buy actions", () => {
+    const kiosk = STATION_SHOPS.find((s) => s.id === "kiosk-4")!;
+    const layout = shopLayout(station, kiosk)!;
+    const display = layout.displays[0]!;
+    const shopGood = stationObjectDetails(
+      stationThingId("good", `shop:${kiosk.id}|${display.id}`),
+      baseInput,
+    );
+    expect(shopGood).toBeDefined();
+    expect(shopGood!.actions).toEqual([]);
+    expect(shopGood!.about).toContain("shopkeeper");
+    expect(shopGood!.stats.some((s) => s.label === "Shop")).toBe(true);
+
+    const [rack] = [...stationRacks(station).values()];
+    const [slot] = rack!.slots;
+    const armouryGood = stationObjectDetails(
+      stationThingId("good", `armoury:${rack!.id}|${slot!.spec.slotId}`),
+      baseInput,
+    );
+    expect(armouryGood).toBeDefined();
+    expect(armouryGood!.actions).toEqual([]);
+    // Emptied rack slot returns undefined (nothing there to inspect).
+    expect(
+      stationObjectDetails(
+        stationThingId("good", `armoury:${rack!.id}|${slot!.spec.slotId}`),
+        {
+          ...baseInput,
+          rackSlots: [
+            { rackId: rack!.id, slotId: slot!.spec.slotId, definitionId: "" },
+          ],
+        },
+      ),
+    ).toBeUndefined();
+
+    const belt = stationObjectDetails(
+      stationThingId("belt", "line-1#1"),
+      baseInput,
+    );
+    expect(belt?.name).toBe("Belt sorter");
+    expect(belt?.actions).toEqual([]);
+
+    const crate = stationObjectDetails(
+      stationThingId("crate", "line-1#0:iron-ore"),
+      baseInput,
+    );
+    expect(crate).toBeDefined();
+    expect(
+      crate!.stats.some(
+        (s) => s.label === "Carrying" && s.value === "IRON ORE",
+      ),
+    ).toBe(true);
+    expect(crate!.actions).toEqual([]);
+
+    const sign = stationSigns(station.plan)[0]!;
+    const signDetails = stationObjectDetails(
+      stationThingId("sign", sign.id),
+      baseInput,
+    );
+    expect(signDetails?.name).toBe("Overhead sign");
+    expect(signDetails!.stats.some((s) => s.label === "Shows")).toBe(true);
+
+    const ground = groundItemDetails(
+      "ground:drop-1",
+      {
+        id: "drop-1",
+        definitionId: "medkit",
+        quantity: 2,
+        localX: 134,
+        localY: 117,
+      },
+      { x: 134, y: 117 },
+      { spot: baseInput.spot, name: "Keystone", factionId: "federation" },
+    );
+    expect(ground.name).not.toBe("Ground item");
+    expect(ground.stats.some((s) => s.label === "Where")).toBe(true);
+    expect(
+      ground.stats.some((s) => s.label === "Quantity" && s.value === "2"),
+    ).toBe(true);
+
+    const services = stationServicesOf(station.plan.id, station.plan.revision)!;
+    const gun = stationBatteries(station.plan, services)[0]!.guns[0]!;
+    const outsideInput = {
+      stations: [{ ...STATION_ROW, x: 100, y: 200, heading: 0 }],
+      from: { x: 0, y: 0 },
+    };
+    const gunDetails = stationOutsideDetails(
+      stationThingId("gun", `${STATION_ROW.stationId}/${gun.mount}`),
+      outsideInput,
+    );
+    expect(gunDetails?.category).toBe("Defence");
+    expect(gunDetails?.actions).toEqual([]);
+    const pylon = station.plan.outside?.find((o) => o.kind === "shield-pylon");
+    if (pylon) {
+      const pylonDetails = stationOutsideDetails(
+        stationThingId("pylon", `${STATION_ROW.stationId}/${pylon.id}`),
+        outsideInput,
+      );
+      expect(pylonDetails?.name).toBe("SHIELD PYLON");
+      expect(pylonDetails?.actions).toEqual([]);
+    }
+  });
+});

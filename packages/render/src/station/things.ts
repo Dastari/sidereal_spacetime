@@ -14,6 +14,23 @@ import {
   stationThingId,
 } from "@sidereal/content/station-things";
 import {
+  stationDoorSigns,
+  stationSigns,
+} from "@sidereal/content/station-wayfinding";
+import { FACING_DIR } from "@sidereal/sim/station-floor-signs";
+import {
+  NEON_BOARD,
+  SIGN_BOTTOM_M,
+  SIGN_THICK_M,
+  STATION_CUT_WALL_M,
+  neonSize,
+  overheadBox,
+  signHalfDepth,
+  stationNeons,
+} from "@sidereal/sim/station-sign-shadow";
+import { neonBoardPlace } from "../station-signs/overhead";
+import { ROUTE_MAP } from "../station-signs/route-map";
+import {
   stationDeckElevation,
   stationFixtureSize,
   wingToStation,
@@ -44,7 +61,7 @@ const DECK_M = { from: -0.1, to: 3 };
 const LOOSE_M = 1.3;
 /** What is drawn there may stand this much out of the shape that is known here:
  * the face of a wall before its door, the glass of a lift, a lit sign. */
-const SLACK_M = { piece: 0.05, fixture: 0.15, door: 0.6, link: 0.3 };
+const SLACK_M = { piece: 0.05, fixture: 0.15, door: 0.6, link: 0.3, sign: 0.2 };
 /** Leaves are drawn in the middle of a wall this thick. */
 const DOOR_HALF_M = 0.15;
 
@@ -271,19 +288,36 @@ export function createStationThings(
       },
     );
   }
+  const allDoors = stationDoorSigns(plan),
+    allNeons = stationNeons(plan, allDoors),
+    allOverhead = stationSigns(plan);
+
   function fixtures(roomId: string, row: number): StationThing[] {
     return plan.fixtures.flatMap((fixture) => {
-      if (fixture.room !== roomId) return [];
+      // Neon boards hang in the room in front of their shop; handled in `signs`.
+      if (fixture.room !== roomId || fixture.kind === "neon") return [];
       const { id, kind, group, material } = fixture,
         wing = wingOf(fixture.wing),
         at = wingToStation(wing, fixture.at),
-        given = stationFixtureSize(fixture),
+        given =
+          stationFixtureSize(fixture) ??
+          (kind === "route-map"
+            ? (fixture.size ?? [5.8, 0.3, 4.4])
+            : undefined),
         size = given ?? [1, 1, 1],
         draw = pieces.fixture[kind] ?? pieces.box,
         shape = () =>
           shared(
             `fixture:${kind}:${size.join()}:${group ?? ""}:${material ?? ""}`,
             () => {
+              if (kind === "route-map")
+                return shapeOf((sink) =>
+                  sink.box(
+                    "metal",
+                    [-size[0] / 2, -size[1] / 2, ROUTE_MAP.foot],
+                    [size[0] / 2, size[1] / 2, size[2]],
+                  ),
+                );
               const spec = { id, kind, size, group, material, far: false },
                 own = shapeOf((sink) => draw(sink, spec));
               // Drawn by somebody else: its size is all that is known here.
@@ -306,6 +340,97 @@ export function createStationThings(
         },
       ];
     });
+  }
+  function signs(roomId: string, row: number): StationThing[] {
+    const planRoom = plan.rooms.find((r) => r.id === roomId);
+    if (!planRoom) return [];
+    const floorM = floorOf(planRoom.deck);
+    const out: StationThing[] = [];
+    for (const sign of allOverhead) {
+      if (sign.room !== roomId) continue;
+      for (const one of sign.second ? [sign, sign.second] : [sign]) {
+        const { at, width, height } = overheadBox(one, planRoom.rect),
+          [fx, fy] = FACING_DIR[one.across[0]],
+          halfW = width / 2,
+          halfD = signHalfDepth(height);
+        out.push({
+          id: stationThingId("sign", one.id),
+          sort: "sign",
+          floorM,
+          rooms: [roomId],
+          at: [at[0], at[1], SIGN_BOTTOM_M],
+          turn: Math.atan2(-fx, fy),
+          row,
+          shape: () =>
+            shared(
+              `sign:overhead:${width.toFixed(2)}:${height.toFixed(2)}`,
+              () =>
+                shapeOf((sink) =>
+                  sink.box(
+                    "metal",
+                    [-halfW, -halfD, 0],
+                    [halfW, halfD, height],
+                  ),
+                ),
+            ),
+        });
+      }
+    }
+    for (const { fixture, door } of allNeons) {
+      if (door.from !== roomId) continue;
+      const { width: neonW } = neonSize(fixture, door.name),
+        whole = neonBoardPlace(
+          door,
+          neonW,
+          planRoom.rect,
+          false,
+          STATION_CUT_WALL_M,
+        ),
+        cut = neonBoardPlace(
+          door,
+          neonW,
+          planRoom.rect,
+          true,
+          STATION_CUT_WALL_M,
+        ),
+        [fx, fy] = FACING_DIR[door.facing],
+        halfW = whole.width / 2,
+        halfD = SIGN_THICK_M / 2 + 0.04;
+      // Anchor at the whole board XY; when cut low, offset relative to whole.
+      const dx = cut.at[0] - whole.at[0],
+        dy = cut.at[1] - whole.at[1],
+        turn = Math.atan2(-fx, fy),
+        c = Math.cos(turn),
+        s = Math.sin(turn),
+        cutLocalX = dx * c + dy * s,
+        cutLocalY = -dx * s + dy * c;
+      out.push({
+        id: stationThingId("fixture", fixture.id),
+        sort: "fixture",
+        floorM,
+        rooms: [roomId],
+        at: [whole.at[0], whole.at[1], 0],
+        turn,
+        row,
+        wall: { at: door.at, normal: [-fx, -fy] },
+        shape: (low) =>
+          shared(
+            `fixture:neon:${whole.width.toFixed(2)}:${low ? `${cutLocalX.toFixed(2)},${cutLocalY.toFixed(2)}` : "whole"}`,
+            () =>
+              shapeOf((sink) => {
+                const bottom = low ? cut.bottom : whole.bottom,
+                  ox = low ? cutLocalX : 0,
+                  oy = low ? cutLocalY : 0;
+                sink.box(
+                  "metal",
+                  [ox - halfW, oy - halfD, bottom],
+                  [ox + halfW, oy + halfD, bottom + NEON_BOARD.height],
+                );
+              }),
+          ),
+      });
+    }
+    return out;
   }
   function doors(roomId: string, row: number): StationThing[] {
     const { deck } = station.rooms.get(roomId)!;
@@ -413,6 +538,7 @@ export function createStationThings(
         list = [
           ...furniture(roomId, row),
           ...fixtures(roomId, row),
+          ...signs(roomId, row),
           ...doors(roomId, row),
           ...ways(roomId, row),
         ];

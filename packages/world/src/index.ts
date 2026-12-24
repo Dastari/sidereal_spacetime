@@ -23,10 +23,13 @@ import {
 } from "./scanner-marks";
 import {
   scannerSight,
+  shipBurnerMeter,
   shipBurnerShown,
+  shipFuelMeter,
   shipFuelShown,
   shipEnginesShown,
   shipJetsShown,
+  shipPlumes,
   shipTanksShown,
 } from "./shown-figures-tables";
 import {
@@ -257,7 +260,11 @@ import {
   WALK_FRESH_MICROS,
   WALK_STEP_MICROS,
 } from "@sidereal/sim/walking-catch-up";
-import { stepSharedWorld } from "./shared-world-physics";
+import {
+  clearPhysicsStepCursor,
+  stepSharedWorld,
+} from "./shared-world-physics";
+import { SHARED_SYSTEM_MAX_TOTAL_SHIPS } from "@sidereal/content/shared-system";
 import * as stairs from "./construction-stairs-authority";
 import {
   createConstructionStairWorldHooks,
@@ -1058,10 +1065,13 @@ const db = schema(
     shipPowerLevel,
     shipRest,
     shipBurnerShown,
+    shipBurnerMeter,
     shipFuelShown,
+    shipFuelMeter,
     shipTanksShown,
     shipJetsShown,
     shipEnginesShown,
+    shipPlumes,
     scannerSight,
     activeCharacterSession,
     characterSelectionReceipt,
@@ -1359,6 +1369,9 @@ export const ownEditReceipts = db.view(
       : [...ctx.db.editReceipt.by_owner.filter(ctx.sender)],
 );
 export const init = db.init((ctx) => {
+  shipFigures.clearTransientBurns();
+  clearPhysicsStepCursor();
+  shipPower.clearPowerSolveCursor();
   validateShipOperatorConfig(ctx);
   ctx.db.movementTimer.insert({
     scheduledId: 0n,
@@ -2229,7 +2242,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
           ctx.db.defensePlatformBerth.shipId.find(shipId) ?? undefined,
         compileDirty: (systemId, shipIds) => {
           if (shipIds) {
-            if (shipIds.length > 60)
+            if (shipIds.length > SHARED_SYSTEM_MAX_TOTAL_SHIPS)
               throw Error("Flight migration admission budget");
             for (const shipId of shipIds) {
               if (shipRestOf(ctx.db, shipId)?.flight) continue;
@@ -2248,7 +2261,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
           } else {
             let count = 0;
             for (const ship of shipMotionsIn(ctx.db, systemId)) {
-              if (++count > 60)
+              if (++count > SHARED_SYSTEM_MAX_TOTAL_SHIPS)
                 throw Error("Flight migration admission budget");
               if (shipRestOf(ctx.db, ship.shipId)?.flight) continue;
               queueWayfarerFixedMainCorrection(
@@ -2269,7 +2282,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
           );
         },
         recordConsumption: (sampleTick, usage) =>
-          recordFlightConsumption(ctx, sampleTick, usage),
+          recordFlightConsumption(ctx, sampleTick, usage, { transient: true }),
         definitionForShip: (shipId) =>
           resolveShipFlightDefinition(
             {
@@ -2307,6 +2320,9 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       physics.changedMotions += changedMotions;
       physics.impacts += impacts;
     }
+    shipFigures.noteTransientStepTick(
+      ctx.timestamp.microsSinceUnixEpoch / STEP_MICROS,
+    );
     const { window, sample } = sampleSchedule(
       previous,
       ctx.timestamp.microsSinceUnixEpoch,

@@ -1,4 +1,4 @@
-import { SHARED_SYSTEM_MAX_SHIPS } from "@sidereal/content/shared-system";
+import { SHARED_SYSTEM_MAX_TOTAL_SHIPS } from "@sidereal/content/shared-system";
 import { addShipMotion } from "./ship-place";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import type { ConstructionFlightContext } from "./construction-flight-authority";
@@ -33,7 +33,9 @@ export function insertQualifiedFlightPlan(
     throw Error("Flight already installed");
   // Explicit-at trusted prefab placements must obey the same capacity as reserveBerth.
   // Every canonical motion insertion is either this writer or joinSharedSystem's berth path.
-  if (shipPlacesIn(ctx.db, plan.motion.systemId) >= SHARED_SYSTEM_MAX_SHIPS)
+  if (
+    shipPlacesIn(ctx.db, plan.motion.systemId) >= SHARED_SYSTEM_MAX_TOTAL_SHIPS
+  )
     throw Error("Shared contact island is full");
   const ids = [
     plan.station.id,

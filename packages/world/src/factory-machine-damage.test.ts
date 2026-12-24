@@ -15,6 +15,8 @@ import { resolveShotImpact } from "./combat-impact";
 import { damageFactoryMachineByShot, settleLine } from "./factory-lines";
 import { consumePatchKits, PATCH_KIT_DEFINITION_ID } from "./patch-kits";
 import { FED_BASTION_PIN } from "./prefab-ship-pins";
+import { wakeShipPower } from "./ship-rest";
+import { applyShipStrike } from "./ship-strike";
 import { createWorldTestContext } from "./module-test-harness";
 
 describe("factory machines damaged and destroyed by shots (#700)", () => {
@@ -439,6 +441,245 @@ describe("factory machines damaged and destroyed by shots (#700)", () => {
       expect(restoredState.broken).toBeUndefined();
       expect(restoredState.health).toBeUndefined();
       expect(restoredState.repairAtMs).toBeUndefined();
+    },
+  );
+
+  test(
+    "penetrating ship hull strikes damage and destroy nearby cargo-room factory machines while sparing shields and distant rooms (#422)",
+    { timeout: 30_000 },
+    () => {
+      const worldCtx = createWorldTestContext({ rngSeed: 70_003 });
+      const { harness } = worldCtx;
+      worldCtx.configureStarterPrefab(FED_BASTION_PIN);
+
+      const alice = worldCtx.connectDevPlayer("alice-hull-machine");
+      const { shipId: victimId } = worldCtx.enterPlayer(alice, "Alice");
+      const bob = worldCtx.connectDevPlayer("bob-hull-machine");
+      const { shipId: attackerId } = worldCtx.enterPlayer(bob, "Bob");
+      worldCtx.stepWorldTicks(20);
+
+      // Install the Bastion port cargo-wing iron line (`origin: [-10, -12]`, smelter at x≈-8.5, y≈-5.5).
+      const lineId = `${victimId}/bastion-iron`;
+      harness.withReducerTx(worldCtx.operatorAuth, (ctx) => {
+        worldModule.operatorPlaceFactoryLine(ctx, {
+          operationId: "hull-machine-place-1",
+          instanceId: victimId,
+          designId: "bastion-iron",
+        });
+      });
+      const readRun = () =>
+        JSON.parse(harness.db.factoryRun.lineId.find(lineId)!.stateJson);
+      expect(readRun().broken).toBeUndefined();
+      expect(
+        [...harness.db.shieldSector.by_ship.filter(victimId)].length,
+      ).toBeGreaterThan(0);
+
+      // 1. A shielded laser strike on the port cargo-wing hull leaves the hull and smelter untouched.
+      const portHullSpot: [number, number] = [-10.0, -5.5];
+      let shielded: ReturnType<typeof applyShipStrike> | undefined;
+      harness.withReducerTx(worldCtx.operatorAuth, (ctx) => {
+        for (const sector of [
+          ...ctx.db.shieldSector.by_ship.filter(victimId),
+        ]) {
+          ctx.db.shieldSector.key.update({
+            ...sector,
+            powered: true,
+            capacityHp: 500,
+            chargeHp: 500,
+          });
+        }
+        shielded = applyShipStrike(
+          ctx,
+          attackerId,
+          victimId,
+          portHullSpot,
+          80,
+          "laser",
+          "strike:shielded",
+        );
+      });
+      expect(typeof shielded === "object" && shielded.structural).toBe(0);
+      expect(readRun().broken).toBeUndefined();
+
+      // Drop shields for subsequent structural/penetrating hits.
+      harness.withReducerTx(worldCtx.operatorAuth, (ctx) => {
+        for (const sector of [
+          ...ctx.db.shieldSector.by_ship.filter(victimId),
+        ]) {
+          ctx.db.shieldSector.key.update({ ...sector, chargeHp: 0 });
+        }
+      });
+
+      // 2. A non-penetrating hull strike (absorbed by hull armour) still protects the smelter inside.
+      let absorbedByHull: ReturnType<typeof applyShipStrike> | undefined;
+      harness.withReducerTx(worldCtx.operatorAuth, (ctx) => {
+        absorbedByHull = applyShipStrike(
+          ctx,
+          attackerId,
+          victimId,
+          portHullSpot,
+          80,
+          "kinetic",
+          "strike:armour-holds",
+        );
+      });
+      expect(
+        typeof absorbedByHull === "object" && absorbedByHull.structural,
+      ).toBe(80);
+      expect(readRun().broken).toBeUndefined();
+
+      // 3. A penetrating strike on the opposite (starboard) hull spares the port smelter.
+      harness.withReducerTx(worldCtx.operatorAuth, (ctx) => {
+        applyShipStrike(
+          ctx,
+          attackerId,
+          victimId,
+          [10.0, -5.5],
+          260,
+          "kinetic",
+          "strike:starboard",
+        );
+      });
+      expect(readRun().broken).toBeUndefined();
+
+      // 4. A penetrating strike on the port cargo-wing hull breaches the weakened cell and damages/pauses the smelter.
+      harness.withReducerTx(worldCtx.operatorAuth, (ctx) => {
+        applyShipStrike(
+          ctx,
+          attackerId,
+          victimId,
+          portHullSpot,
+          180,
+          "kinetic",
+          "strike:port-1",
+        );
+      });
+      const damaged = readRun();
+      expect(damaged.broken).toContain("smelter");
+      expect(damaged.status.smelter).toBe("damaged");
+      expect(damaged.health.smelter).toBeGreaterThan(0);
+      expect(damaged.health.smelter).toBeLessThan(120);
+
+      // 5. Follow-up penetrating strike through the breached hull destroys the smelter and drops a deck wreck.
+      harness.withReducerTx(worldCtx.operatorAuth, (ctx) => {
+        applyShipStrike(
+          ctx,
+          attackerId,
+          victimId,
+          portHullSpot,
+          260,
+          "kinetic",
+          "strike:port-2",
+        );
+      });
+      const afterKill = readRun();
+      expect(afterKill.plants.smelter).toBeUndefined();
+      const updatedLine = harness.db.factoryLine.id.find(lineId);
+      expect(updatedLine).not.toBeNull();
+      expect(JSON.parse(updatedLine!.layoutJson).machines).toHaveLength(0);
+      const wreck = [...harness.db.salvageContainer.iter()].find(
+        (r) => r.sourceId === `${lineId}#smelter`,
+      );
+      expect(wreck).toBeDefined();
+      expect(wreck?.sourceName).toBe("Destroyed smelter");
+    },
+  );
+
+  test(
+    "ship repair drones autonomously mend damaged cargo-room factory machines using bay patch kits (#422)",
+    { timeout: 30_000 },
+    () => {
+      const worldCtx = createWorldTestContext({ rngSeed: 70_004 });
+      const { harness } = worldCtx;
+      worldCtx.configureStarterPrefab(FED_BASTION_PIN);
+
+      const alice = worldCtx.connectDevPlayer("alice-drone-machine-repair");
+      const { shipId } = worldCtx.enterPlayer(alice, "Alice");
+      worldCtx.stepWorldTicks(2);
+      const { repairBayDeviceId } = worldCtx.upgradeBastionToRepairBay(
+        alice,
+        shipId,
+        "drone-machine-refit",
+      );
+      worldCtx.stepWorldTicks(4);
+
+      const lineId = `${shipId}/bastion-iron`;
+      harness.withReducerTx(worldCtx.operatorAuth, (ctx) => {
+        worldModule.operatorPlaceFactoryLine(ctx, {
+          operationId: "drone-machine-place-1",
+          instanceId: shipId,
+          designId: "bastion-iron",
+        });
+      });
+
+      // Seed the repair bay with 1 docked repair drone and 0 patch kits.
+      const bayDevice = harness.db.shipPowerDevice.id.find(repairBayDeviceId)!;
+      const seedBay = (kits: number) => {
+        const existing =
+          harness.db.shipRepairBay.deviceId.find(repairBayDeviceId);
+        const state = existing
+          ? JSON.parse(existing.stateJson)
+          : {
+              stock: {},
+              bench: { facility: "fabricator_sm" },
+              bay: {
+                origin: [0, 0, 2],
+                rangeM: 3500,
+                slots: 4,
+                activeKw: 40,
+                drones: [
+                  {
+                    slot: 0,
+                    position: [0, 0, 2],
+                    phase: "docked",
+                    workMs: 0,
+                    carryingPatch: false,
+                  },
+                ],
+              },
+            };
+        state.stock = kits > 0 ? { "patch-kit": kits } : {};
+        const nextRow = {
+          deviceId: repairBayDeviceId,
+          shipId,
+          mountId: bayDevice.mountId,
+          enabled: true,
+          revision: (existing?.revision ?? 0n) + 1n,
+          stateJson: JSON.stringify(state),
+        };
+        if (existing) harness.db.shipRepairBay.deviceId.update(nextRow);
+        else harness.db.shipRepairBay.insert(nextRow);
+        wakeShipPower(harness.db, shipId);
+      };
+      seedBay(0);
+
+      // Damage the smelter (non-lethal).
+      harness.withReducerTx(worldCtx.operatorAuth, (ctx) => {
+        damageFactoryMachineByShot(ctx, lineId, "smelter", 50, {
+          causationId: "drone-machine-hit-1",
+        });
+      });
+      const readRun = () =>
+        JSON.parse(harness.db.factoryRun.lineId.find(lineId)!.stateJson);
+      expect(readRun().broken).toContain("smelter");
+      expect(readRun().status.smelter).toBe("damaged");
+
+      // With 0 patch kits in the bay, drones do not repair the smelter for free.
+      worldCtx.stepShipPowerTicks(40);
+      expect(readRun().broken).toContain("smelter");
+
+      // Load 1 patch kit -> drone launches, welds the smelter, consumes the kit, and restores it!
+      seedBay(1);
+      worldCtx.stepShipPowerTicks(300);
+      const after = readRun();
+      const bayAfter = JSON.parse(
+        harness.db.shipRepairBay.deviceId.find(repairBayDeviceId)!.stateJson,
+      );
+      expect(after.broken).toBeUndefined();
+      expect(after.health).toBeUndefined();
+      expect(after.status.smelter).not.toBe("damaged");
+      expect(bayAfter.stock["patch-kit"] ?? 0).toBe(0);
+      expect(bayAfter.bay.drones[0].phase).toBe("docked");
     },
   );
 });

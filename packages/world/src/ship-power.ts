@@ -10,7 +10,10 @@ import { laserPulseJ } from "@sidereal/sim/ship-defense";
 import { straightCruise } from "@sidereal/sim/ifcs";
 import { consumeInputControl } from "./input-control";
 /** S4-2: installed state owns joules; S4-1 compiles only topology and pinned rules. */
-import { SHARED_SYSTEM_MAX_SHIPS } from "@sidereal/content/shared-system";
+import {
+  SHARED_SYSTEM_MAX_SHIPS,
+  SHARED_SYSTEM_MAX_TOTAL_SHIPS,
+} from "@sidereal/content/shared-system";
 import { prefabPowerFactor as legacyPrefabPowerFactor } from "@sidereal/sim/combat-damage";
 import { recordLifecycleEvent } from "./lifecycle";
 import { t } from "spacetimedb/server";
@@ -65,6 +68,7 @@ import { shownFuel, shownTanks, syncFuel } from "./shown-figures";
 import {
   burnTickOf,
   devicesOf,
+  ensureDurableBurnsOnIsolateMiss,
   saveCharge,
   saveFigures,
   settleCharge,
@@ -86,6 +90,14 @@ type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 type Db = Context["db"];
 export const SHIP_POWER_SOLVES_PER_TICK = SHARED_SYSTEM_MAX_SHIPS;
+/** Module-local monotonic solve sequence for exact round-robin fairness when >60 ships are awake (#361). */
+const LAST_POWER_SOLVE_SEQ = new Map<string, bigint>();
+let nextPowerSolveSeq = 1n;
+const MAX_POWER_CURSOR_ENTRIES = 1024;
+export function clearPowerSolveCursor() {
+  LAST_POWER_SOLVE_SEQ.clear();
+  nextPowerSolveSeq = 1n;
+}
 type InstanceRow = NonNullable<
   ReturnType<Db["constructionInstance"]["id"]["find"]>
 >;
@@ -528,11 +540,12 @@ export function stepShipPower(ctx: Context) {
   const last = fleetSolve(ctx.db) ?? { tick: 0n, micros: 0n };
   const admitted: ShipMotionRow[] = [];
   let valid = true;
-  // Every star system has a limit of its own.
+  // Every star system has a total-ship safety limit; resting ships do not consume the
+  // per-tick active solve budget (#361).
   for (const systemId of systemsWithShips(ctx.db)) {
     let count = 0;
     for (const motion of shipMotionsIn(ctx.db, systemId)) {
-      if (++count > SHARED_SYSTEM_MAX_SHIPS) {
+      if (++count > SHARED_SYSTEM_MAX_TOTAL_SHIPS) {
         valid = false;
         break;
       }
@@ -596,25 +609,53 @@ export function stepShipPower(ctx: Context) {
     }
     awakeMotions.push(motion);
   }
-  const selected = awakeMotions
-    .flatMap((motion) => {
-      const instance = ctx.db.constructionInstance.id.find(motion.shipId);
-      const binding =
-        instance &&
-        ctx.db.ship.id.find(instance.id) &&
-        prefabBindingOf(instance);
-      return instance && binding ? [{ instance, binding, motion }] : [];
-    })
-    .sort((a, b) =>
+  const awakeCandidates = awakeMotions.flatMap((motion) => {
+    const instance = ctx.db.constructionInstance.id.find(motion.shipId);
+    const binding =
+      instance && ctx.db.ship.id.find(instance.id) && prefabBindingOf(instance);
+    return instance && binding ? [{ instance, binding, motion }] : [];
+  });
+  let selected: typeof awakeCandidates;
+  if (awakeCandidates.length > SHIP_POWER_SOLVES_PER_TICK) {
+    // Fair oldest-solved-first batching so >60 simultaneously awake ships keep advancing
+    // without overflowing the per-tick solve budget or shutting down the fleet (#361).
+    const ordered = awakeCandidates
+      .map((entry) => {
+        const id = entry.instance.id;
+        const lastSeq = LAST_POWER_SOLVE_SEQ.get(id) ?? 0n;
+        return { entry, lastSeq };
+      })
+      .sort((a, b) =>
+        a.lastSeq < b.lastSeq
+          ? -1
+          : a.lastSeq > b.lastSeq
+            ? 1
+            : a.entry.instance.id < b.entry.instance.id
+              ? -1
+              : a.entry.instance.id > b.entry.instance.id
+                ? 1
+                : 0,
+      );
+    selected = ordered.slice(0, SHIP_POWER_SOLVES_PER_TICK).map((x) => x.entry);
+    for (const deferred of ordered.slice(SHIP_POWER_SOLVES_PER_TICK))
+      current.add(deferred.entry.instance.id);
+  } else {
+    selected = awakeCandidates.sort((a, b) =>
       a.instance.id < b.instance.id
         ? -1
         : a.instance.id > b.instance.id
           ? 1
           : 0,
     );
+  }
+  if (LAST_POWER_SOLVE_SEQ.size >= MAX_POWER_CURSOR_ENTRIES)
+    LAST_POWER_SOLVE_SEQ.clear();
   for (const pinned of selected) {
     const { instance, binding, motion } = pinned;
     const shipId = instance.id;
+    LAST_POWER_SOLVE_SEQ.set(shipId, nextPowerSolveSeq++);
+    if (tick > last.tick)
+      ensureDurableBurnsOnIsolateMiss(ctx.db, shipId, last.tick);
     let marker = ctx.db.shipPowerInstallation.shipId.find(shipId);
     if (!marker) {
       const legacy =
