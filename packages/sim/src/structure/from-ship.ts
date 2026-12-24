@@ -11,6 +11,7 @@ import {
 } from "@sidereal/content/ship-prefab";
 import { CONSTRUCTION_GRAMMAR } from "@sidereal/content/construction-grammar";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
+import { shownMarkings } from "@sidereal/content/display-names";
 import { TEXELS, type Pt2 } from "./layers";
 import { blunt } from "./outline";
 import type { StructureInput, StructureMount } from "./build";
@@ -158,6 +159,8 @@ export function structureOfShip(
       .find(({ volume }) => volume.id === main)!
       .outline!.outer.map((p) => p[1]),
     small = Math.max(...ys) - Math.min(...ys) <= SMALL_BEAM,
+    // The boards are made for the name that players read, not for the one in the plan.
+    letters = shownMarkings(doc).name.length,
     // A wall or door of the authored Wayfarer can stand outside of every room.
     inside = ({ rooms }: { rooms: [string | null, string | null] }) =>
       rooms.some((room) => room !== null);
@@ -167,7 +170,7 @@ export function structureOfShip(
     front: true,
     belly: small ? SMALL_DEPTH : HULL_DEPTH,
     ...(small && { small }),
-    ...(doc.markings.name && { name: doc.markings.name.length }),
+    ...(letters && { name: letters }),
     ...(COCKPITS[doc.id] && { cockpit: COCKPITS[doc.id] }),
     ...(doc.theme === "aurelian" && { crystals: true }),
     ...(doc.theme === "riftjack" && { patched: true }),

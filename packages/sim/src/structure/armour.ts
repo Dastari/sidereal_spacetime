@@ -156,6 +156,9 @@ export function armourBay(
   const small = (u: Range, z: Range, out: number, key: string) => {
     if (u[1] - u[0] < 14 || z[1] > cut) return;
     const at = u[0] + 2.5 + hash01(seed, key) * (u[1] - u[0] - 13),
+      // Beside a hull the covers of a hangar leave 15.5 texels: on the proudest
+      // plates these small things sit a little into the plate.
+      sunk = Math.max(0, out + own * 0.3 + 1.7 - 15.3),
       thing = (
         slot: StructureSlot,
         along: Range,
@@ -168,7 +171,7 @@ export function armourBay(
           slot,
           "across",
           along,
-          [-out - own * 0.3 - front, -out - own * 0.3 - back],
+          [-out - own * 0.3 - front + sunk, -out - own * 0.3 - back + sunk],
           up,
           { skip: ">" },
         );

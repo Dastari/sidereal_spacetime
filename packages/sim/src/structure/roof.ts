@@ -859,7 +859,8 @@ function checks(
           "up",
           [at(k), at(end + 1)],
           [5, 5 + 2 * size],
-          [top, top + 2],
+          // The beam of the rim ends on it.
+          [top, top + 1.9],
           { skip: "<" },
         );
         for (let j = k; j <= end; j++) {
@@ -871,7 +872,7 @@ function checks(
             "up",
             [at(j), at(j + 1)],
             [row, row + size],
-            [top + 2, top + 2.06],
+            [top + 1.9, top + 2.06],
             { skip: "<|" },
           );
         }

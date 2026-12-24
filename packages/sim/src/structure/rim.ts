@@ -115,7 +115,7 @@ export function rimOf(
       tall ? "primary" : "secondary",
       rimBlock(
         top,
-        (tall ? 6.7 : 3.3) + own,
+        (tall ? 6.7 : 3.15) + own,
         (tall ? 8.2 : 3) + own,
         tall,
         own,
@@ -142,7 +142,7 @@ export function rimOf(
       strip(
         "roof.rim",
         "secondary",
-        rimBlock(top, 3.3 + own, 3 + own, false, own),
+        rimBlock(top, 3.15 + own, 3 + own, false, own),
         u,
         "",
         1,
@@ -229,7 +229,7 @@ export function rimOf(
       over(
         "roof.rim",
         "primary",
-        [a + 6, b - (k % 2 ? 17 : 6)],
+        [a + 6.15, b - (k % 2 ? 17.15 : 6.15)],
         [-10.6 - own, 5],
         [top - 3, top + 9.6 * low + own],
         "rail",
@@ -300,6 +300,7 @@ export function browOf(
       [-3.6 - own, top - 1.2],
     ],
     1,
+    0.2,
   );
 }
 /** The edge of a wall that is cut while walking. It has the plates of the rim of
@@ -386,7 +387,7 @@ export function cutRim(
           "frame",
           k % 2 ? "primary" : "secondary",
           "up",
-          [a - 3.5, a + 3.5],
+          [a - 3.65, a + 3.65],
           [-10.2, 1.6],
           [top - 5, top + 0.4],
           { skip: "<", soft: [0.8, 0.9], skin: "edge" },

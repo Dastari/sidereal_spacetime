@@ -175,8 +175,8 @@ function hatch(pen: Pen, [x, y, w, d]: Rect, top: number, middle: number) {
   }
 }
 
-/** Two rails along the hatches and a low bridge that rolls over the middle deck. It
- * passes under the beam of a hangar mouth. */
+/** Two rails along the hatches and a low bridge that rolls over the middle deck. All of
+ * it stays under the beam of a hangar mouth with 0.3 m of air, like the tanks. */
 function crane(
   pen: Pen,
   hatches: Rect[],
@@ -241,7 +241,7 @@ function crane(
       "dark",
       [from * 16, to * 16],
       [v - 1.4, v + 1.4],
-      [top + 10, top + 12],
+      [top + 10, top + 11],
     );
   const [a, b] = [at * 16, (at + wide) * 16];
   for (const v of [low, high])
@@ -250,7 +250,7 @@ function crane(
       "secondary",
       [a - 4, b + 4],
       [v - 5, v + 5],
-      [top + 12, top + 18],
+      [top + 11, top + 14],
       { soft: HEAVY, cut: 2 },
     );
   for (const [p, q] of [
@@ -262,7 +262,7 @@ function crane(
       "accent",
       [p, q],
       [low + 5, high - 5],
-      [top + 10, top + 17],
+      [top + 7.4, top + 13.4],
       {
         skin: "rail",
         soft: HEAVY,
@@ -275,7 +275,7 @@ function crane(
     "primary",
     [a + 2, b - 2],
     [m - 11, m + 11],
-    [top + 17, top + 19],
+    [top + 13.4, top + 14.4],
     {
       skin: "block",
       soft: HEAVY,
@@ -290,7 +290,7 @@ function crane(
     "up",
     [a + 7, b - 7],
     [m + 6, m + 9],
-    [top + 19, top + 19.4],
+    [top + 14.4, top + 14.8],
     { skip: "<" },
   );
 }
@@ -321,7 +321,7 @@ function tanks(pen: Pen, [x, y, w, d]: Rect, top: number, middle: number) {
       i % 2 ? "accent" : "primary",
       "up",
       round(m, r),
-      [top + 4, top + 17],
+      [top + 4, top + 13],
       { skip: "<", soft: HEAVY },
     );
     pen.prism(
@@ -330,7 +330,7 @@ function tanks(pen: Pen, [x, y, w, d]: Rect, top: number, middle: number) {
       "secondary",
       "up",
       round(m, r + 1.2),
-      [top + 8, top + 11],
+      [top + 7, top + 9.4],
       { soft: EDGE },
     );
     pen.prism(
@@ -339,7 +339,7 @@ function tanks(pen: Pen, [x, y, w, d]: Rect, top: number, middle: number) {
       "metal",
       "up",
       round(m, r * 0.5),
-      [top + 17, top + 19],
+      [top + 13, top + 14.4],
       { skip: "<", soft: EDGE },
     );
   });
