@@ -6,6 +6,13 @@ import { stationToWing, wingToStation } from "@sidereal/sim/station-structure";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import type { StationView } from "../station/station-view";
+import { shopNpc } from "@sidereal/content/npcs";
+import { stationThingId } from "@sidereal/content/station-things";
+import {
+  createStationPeople,
+  type PeopleFrame,
+} from "../station-people/people";
+import { NOTICE_ROOM_M } from "../station-people/mind";
 import { createShopGoods } from "./goods";
 
 /** What is left of a good that is not at a full shelf. */
@@ -90,29 +97,103 @@ export function attachStationShops(scene: Scene, view: StationView) {
         shown.get(shop.id)?.setWallLow([x, y], isLow);
     }),
   ];
+  const people = createStationPeople();
+  /** By person: where something was sold since the last frame. */
+  const sold = new Set<string>();
+  let known = false;
   /** Behind the counter of each shop, where people see them. */
   const staff = shops.flatMap(({ shop, layout, wing, room }) =>
     layout.pieces
       .filter((piece) => piece.kind === "keeper")
       .slice(0, 1)
       .map((piece) => {
-        const [x, y] = wingToStation(wing, piece.at);
-        return { id: shop.id, piece: piece.id, room, deck: layout.deck, x, y };
+        const at = wingToStation(wing, piece.at),
+          turn = (piece.rotationDeg * Math.PI) / 180,
+          front = wingToStation({ ...wing, origin: [0, 0] }, [
+            Math.sin(turn),
+            -Math.cos(turn),
+          ]),
+          npc = shopNpc(shop)!,
+          counter = layout.pieces.find(({ kind }) => kind === "counter");
+        stop.push(
+          people.add({
+            npc,
+            still: () => shown.get(shop.id)?.keeper(),
+            wake: (wanted) => goods.wake(shop.id, shop.fitout, wanted),
+            room,
+            noticeM: "room" in shop.place ? NOTICE_ROOM_M : undefined,
+            deck: layout.deck,
+            at,
+            front,
+            post: counter
+              ? {
+                  counter: {
+                    topM: counter.size[2],
+                    gapM:
+                      // Only the way ahead counts: they stand aside of stools.
+                      Math.abs(
+                        (counter.at[0] - piece.at[0]) * Math.sin(turn) -
+                          (counter.at[1] - piece.at[1]) * Math.cos(turn),
+                      ) -
+                      counter.size[1] / 2,
+                  },
+                }
+              : {},
+          }),
+        );
+        return {
+          id: shop.id,
+          npc: npc.id,
+          /** The kiosk around them, as a thing of the station. */
+          kiosk:
+            "fixture" in shop.place
+              ? stationThingId("fixture", shop.place.fixture)
+              : undefined,
+          piece: piece.id,
+          room,
+          deck: layout.deck,
+          get x() {
+            return people.place(npc.id)?.[0] ?? at[0];
+          },
+          get y() {
+            return people.place(npc.id)?.[1] ?? at[1];
+          },
+        };
       }),
   );
   return {
     staff,
-    /** Somebody behind a counter as drawn now, or undefined. */
+    /** Somebody behind a counter as drawn now, or undefined; `front` looks the
+     * way of its -Z. */
     person(shopId: string) {
-      const piece = staff.find(({ id }) => id === shopId)?.piece,
-        group = shown
-          .get(shopId)
-          ?.root.getChildTransformNodes(true)
-          .find(({ name }) => name === `shop-group:${piece}`);
-      return group
-        ?.getChildMeshes(false)
-        .filter((mesh): mesh is Mesh => mesh instanceof Mesh);
+      const npc = staff.find(({ id }) => id === shopId)?.npc,
+        alive = npc ? people.body(npc) : undefined,
+        still = shown.get(shopId)?.keeper();
+      if (alive)
+        return { meshes: alive.meshes, front: alive.crew.root, turned: false };
+      return (
+        still && {
+          meshes: still
+            .getChildMeshes(false)
+            .filter((mesh): mesh is Mesh => mesh instanceof Mesh),
+          front: still,
+          turned: true,
+        }
+      );
     },
+    /** After `look`: the people behind the counters go on with their day. */
+    live(frame: Omit<PeopleFrame, "visible" | "sold">) {
+      const changed = people.update({
+        ...frame,
+        visible: view.rooms.visible,
+        sold,
+      });
+      sold.clear();
+      return changed;
+    },
+    speech: people.speech,
+    faces: people.faces,
+    hold: people.hold,
     /** After the view's own `update`: where the player stands now. */
     look(deck: number, player: StationPoint) {
       // In a doorway somebody still belongs to the room they come from.
@@ -127,12 +208,24 @@ export function attachStationShops(scene: Scene, view: StationView) {
     /** Shelves that are not full, from the server's rows. */
     stock(rows: readonly ShopStock[]) {
       if (rows === stock) return;
+      // The first rows only tell how it is.
+      if (known)
+        for (const row of rows) {
+          const before = stock.find(
+            (r) =>
+              r.shopId === row.shopId && r.definitionId === row.definitionId,
+          );
+          const npc = staff.find(({ id }) => id === row.shopId)?.npc;
+          if (npc && row.left < (before?.left ?? Infinity)) sold.add(npc);
+        }
+      known = true;
       stock = rows;
       for (const [id, made] of shown) made.stock(leftIn(id));
     },
     ready: () => Promise.all([...shown.values()].map((s) => s.ready())),
     dispose() {
       for (const off of stop) off();
+      people.dispose();
       for (const made of [...shown.values()]) made.dispose();
       goods.dispose();
     },

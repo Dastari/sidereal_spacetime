@@ -1,0 +1,677 @@
+{
+  "schema": "npc-remarks.v1",
+  "remarks": [
+    {
+      "id": "greet-cheerful-1",
+      "on": "greet",
+      "text": "Hello there! Come in, come in.",
+      "manners": ["cheerful"]
+    },
+    {
+      "id": "greet-cheerful-2",
+      "on": "greet",
+      "text": "Oh good, a customer. Hello!",
+      "manners": ["cheerful"]
+    },
+    {
+      "id": "greet-cheerful-3",
+      "on": "greet",
+      "text": "Welcome! Have a look around.",
+      "manners": ["cheerful"]
+    },
+    {
+      "id": "greet-brisk-1",
+      "on": "greet",
+      "text": "Morning. Or whatever it is outside.",
+      "manners": ["brisk"]
+    },
+    {
+      "id": "greet-brisk-2",
+      "on": "greet",
+      "text": "Yes, hello. What do you need?",
+      "manners": ["brisk"]
+    },
+    {
+      "id": "greet-brisk-3",
+      "on": "greet",
+      "text": "Hello. Shelves are sorted. Keep them so.",
+      "manners": ["brisk"]
+    },
+    {
+      "id": "greet-gentle-1",
+      "on": "greet",
+      "text": "Hello, dear. Take your time.",
+      "manners": ["gentle"]
+    },
+    {
+      "id": "greet-gentle-2",
+      "on": "greet",
+      "text": "Welcome. No hurry at all in here.",
+      "manners": ["gentle"]
+    },
+    {
+      "id": "greet-dry-1",
+      "on": "greet",
+      "text": "Ah. A person. How unusual.",
+      "manners": ["dry"]
+    },
+    {
+      "id": "greet-dry-2",
+      "on": "greet",
+      "text": "Welcome. The exit is where you came in.",
+      "manners": ["dry"]
+    },
+    {
+      "id": "greet-dry-3",
+      "on": "greet",
+      "text": "Hello. Everything works. Mostly.",
+      "manners": ["dry"]
+    },
+    {
+      "id": "greet-bored-1",
+      "on": "greet",
+      "text": "Oh. Hi.",
+      "manners": ["bored"]
+    },
+    {
+      "id": "greet-bored-2",
+      "on": "greet",
+      "text": "Hey. Shout if you need me.",
+      "manners": ["bored"]
+    },
+    {
+      "id": "greet-bored-3",
+      "on": "greet",
+      "text": "Hm? Oh, hello.",
+      "manners": ["bored"]
+    },
+    {
+      "id": "greet-grumpy-1",
+      "on": "greet",
+      "text": "What.",
+      "manners": ["grumpy"]
+    },
+    {
+      "id": "greet-grumpy-2",
+      "on": "greet",
+      "text": "If you touch it, you hold it. If you drop it, it's yours.",
+      "manners": ["grumpy"]
+    },
+    {
+      "id": "greet-grumpy-3",
+      "on": "greet",
+      "text": "We're open. Sadly.",
+      "manners": ["grumpy"]
+    },
+    {
+      "id": "greet-guns-1",
+      "on": "greet",
+      "text": "In the market for something loud?",
+      "trades": ["guns"]
+    },
+    {
+      "id": "greet-guns-2",
+      "on": "greet",
+      "text": "Safety on, please. Yours, I mean.",
+      "trades": ["guns"]
+    },
+    {
+      "id": "greet-armour-1",
+      "on": "greet",
+      "text": "That jacket won't stop much, you know.",
+      "trades": ["armour"]
+    },
+    {
+      "id": "greet-armour-2",
+      "on": "greet",
+      "text": "Let me guess: medium. No? No.",
+      "trades": ["armour"]
+    },
+    {
+      "id": "greet-space-1",
+      "on": "greet",
+      "text": "Going outside? You'll want better boots.",
+      "trades": ["space"]
+    },
+    {
+      "id": "greet-space-2",
+      "on": "greet",
+      "text": "First walk, or did the last suit leak?",
+      "trades": ["space"]
+    },
+    {
+      "id": "greet-ship-1",
+      "on": "greet",
+      "text": "Flying in one piece today?",
+      "trades": ["ship"]
+    },
+    {
+      "id": "greet-ship-2",
+      "on": "greet",
+      "text": "Tell me what broke. I won't laugh.",
+      "trades": ["ship"]
+    },
+    {
+      "id": "greet-food-1",
+      "on": "greet",
+      "text": "Hungry? You look hungry.",
+      "trades": ["food"]
+    },
+    {
+      "id": "greet-food-2",
+      "on": "greet",
+      "text": "Sit anywhere. Not there.",
+      "trades": ["food"]
+    },
+    {
+      "id": "greet-bar-1",
+      "on": "greet",
+      "text": "Long shift? Sit down.",
+      "trades": ["bar"]
+    },
+    {
+      "id": "greet-bar-2",
+      "on": "greet",
+      "text": "What'll it be?",
+      "trades": ["bar"]
+    },
+    {
+      "id": "greet-coffee-1",
+      "on": "greet",
+      "text": "You have the look of someone before coffee.",
+      "trades": ["coffee"]
+    },
+    {
+      "id": "greet-coffee-2",
+      "on": "greet",
+      "text": "Hot, strong, or both?",
+      "trades": ["coffee"]
+    },
+    {
+      "id": "greet-supplies-1",
+      "on": "greet",
+      "text": "Forgot something? Everybody does.",
+      "trades": ["supplies"]
+    },
+    {
+      "id": "greet-supplies-2",
+      "on": "greet",
+      "text": "Leaving soon? Buy the medkit first.",
+      "trades": ["supplies"]
+    },
+    {
+      "id": "greet-freight-1",
+      "on": "greet",
+      "text": "Got something heavy? Good. Someone else's back.",
+      "trades": ["freight"]
+    },
+    {
+      "id": "greet-freight-2",
+      "on": "greet",
+      "text": "Collecting? Have your number ready.",
+      "trades": ["freight"]
+    },
+    {
+      "id": "greet-crest-1",
+      "on": "greet",
+      "text": "Boots off the counter, chits on it.",
+      "trades": ["crest"]
+    },
+    {
+      "id": "greet-crest-2",
+      "on": "greet",
+      "text": "The Crest thanks you for wiping your feet.",
+      "trades": ["crest"]
+    },
+    {
+      "id": "browse-cheerful-1",
+      "on": "browse",
+      "text": "Take your time! I love the company.",
+      "manners": ["cheerful"]
+    },
+    {
+      "id": "browse-cheerful-2",
+      "on": "browse",
+      "text": "That one's nice. They're all nice, really.",
+      "manners": ["cheerful"]
+    },
+    {
+      "id": "browse-brisk-1",
+      "on": "browse",
+      "text": "Buying, or admiring?",
+      "manners": ["brisk"]
+    },
+    {
+      "id": "browse-brisk-2",
+      "on": "browse",
+      "text": "Third shelf. Everybody wants the third shelf.",
+      "manners": ["brisk"]
+    },
+    {
+      "id": "browse-gentle-1",
+      "on": "browse",
+      "text": "Can I help you find something?",
+      "manners": ["gentle"]
+    },
+    {
+      "id": "browse-gentle-2",
+      "on": "browse",
+      "text": "No need to buy, you know. Looking is free.",
+      "manners": ["gentle"]
+    },
+    {
+      "id": "browse-dry-1",
+      "on": "browse",
+      "text": "They don't get cheaper if you stare.",
+      "manners": ["dry"]
+    },
+    {
+      "id": "browse-dry-2",
+      "on": "browse",
+      "text": "I've grown fond of you. Are you moving in?",
+      "manners": ["dry"]
+    },
+    {
+      "id": "browse-bored-1",
+      "on": "browse",
+      "text": "Still here? Me too.",
+      "manners": ["bored"]
+    },
+    {
+      "id": "browse-bored-2",
+      "on": "browse",
+      "text": "I counted those yesterday. All of them.",
+      "manners": ["bored"]
+    },
+    {
+      "id": "browse-grumpy-1",
+      "on": "browse",
+      "text": "This is a shop, not a museum.",
+      "manners": ["grumpy"]
+    },
+    {
+      "id": "browse-grumpy-2",
+      "on": "browse",
+      "text": "You're letting the warm air out.",
+      "manners": ["grumpy"]
+    },
+    {
+      "id": "browse-guns-1",
+      "on": "browse",
+      "text": "It kicks. You kick back. That's the whole manual.",
+      "trades": ["guns"]
+    },
+    {
+      "id": "browse-guns-2",
+      "on": "browse",
+      "text": "Point it away from me and we'll stay friends.",
+      "trades": ["guns"]
+    },
+    {
+      "id": "browse-armour-1",
+      "on": "browse",
+      "text": "It breathes. More than you can say for the rest.",
+      "trades": ["armour"]
+    },
+    {
+      "id": "browse-armour-2",
+      "on": "browse",
+      "text": "Heavier is safer. Lighter is faster. Pick one.",
+      "trades": ["armour"]
+    },
+    {
+      "id": "browse-space-1",
+      "on": "browse",
+      "text": "Every seal tested. By me. Outside.",
+      "trades": ["space"]
+    },
+    {
+      "id": "browse-space-2",
+      "on": "browse",
+      "text": "Check the gauge, then check it again.",
+      "trades": ["space"]
+    },
+    {
+      "id": "browse-ship-1",
+      "on": "browse",
+      "text": "It fits. If it doesn't fit, it was your ship.",
+      "trades": ["ship"]
+    },
+    {
+      "id": "browse-ship-2",
+      "on": "browse",
+      "text": "One owner, careful, mostly sober.",
+      "trades": ["ship"]
+    },
+    {
+      "id": "browse-food-1",
+      "on": "browse",
+      "text": "The spicy one is honest about it.",
+      "trades": ["food"]
+    },
+    {
+      "id": "browse-food-2",
+      "on": "browse",
+      "text": "Yes, it's real. Don't ask real what.",
+      "trades": ["food"]
+    },
+    {
+      "id": "browse-bar-1",
+      "on": "browse",
+      "text": "The clear one is water. The other clear one isn't.",
+      "trades": ["bar"]
+    },
+    {
+      "id": "browse-coffee-1",
+      "on": "browse",
+      "text": "We have two sizes: large and sorry.",
+      "trades": ["coffee"]
+    },
+    {
+      "id": "browse-supplies-1",
+      "on": "browse",
+      "text": "Nobody ever came back to say they took too many medkits.",
+      "trades": ["supplies"]
+    },
+    {
+      "id": "buy-cheerful-1",
+      "on": "buy",
+      "text": "Lovely! You'll be very happy together.",
+      "manners": ["cheerful"]
+    },
+    {
+      "id": "buy-cheerful-2",
+      "on": "buy",
+      "text": "Thank you! Come back and tell me how it went.",
+      "manners": ["cheerful"]
+    },
+    {
+      "id": "buy-brisk-1",
+      "on": "buy",
+      "text": "Done. Next.",
+      "manners": ["brisk"]
+    },
+    {
+      "id": "buy-brisk-2",
+      "on": "buy",
+      "text": "Good choice. Quick, too.",
+      "manners": ["brisk"]
+    },
+    {
+      "id": "buy-gentle-1",
+      "on": "buy",
+      "text": "Thank you, dear. Look after yourself.",
+      "manners": ["gentle"]
+    },
+    {
+      "id": "buy-gentle-2",
+      "on": "buy",
+      "text": "There you go. Take care out there.",
+      "manners": ["gentle"]
+    },
+    {
+      "id": "buy-dry-1",
+      "on": "buy",
+      "text": "Sold. No refunds, no regrets.",
+      "manners": ["dry"]
+    },
+    {
+      "id": "buy-dry-2",
+      "on": "buy",
+      "text": "A fine purchase. I'd say that anyway.",
+      "manners": ["dry"]
+    },
+    {
+      "id": "buy-bored-1",
+      "on": "buy",
+      "text": "Oh. You actually bought something.",
+      "manners": ["bored"]
+    },
+    {
+      "id": "buy-bored-2",
+      "on": "buy",
+      "text": "Thanks. That was the busy part of my day.",
+      "manners": ["bored"]
+    },
+    {
+      "id": "buy-grumpy-1",
+      "on": "buy",
+      "text": "Fine. Take it.",
+      "manners": ["grumpy"]
+    },
+    {
+      "id": "buy-grumpy-2",
+      "on": "buy",
+      "text": "Thanks. Don't make a habit of returning it.",
+      "manners": ["grumpy"]
+    },
+    {
+      "id": "buy-guns-1",
+      "on": "buy",
+      "text": "Read the label on the loud end.",
+      "trades": ["guns"]
+    },
+    {
+      "id": "buy-guns-2",
+      "on": "buy",
+      "text": "Try not to need it. But if you do, aim.",
+      "trades": ["guns"]
+    },
+    {
+      "id": "buy-armour-1",
+      "on": "buy",
+      "text": "Bring it back with holes in it. I like a challenge.",
+      "trades": ["armour"]
+    },
+    {
+      "id": "buy-space-1",
+      "on": "buy",
+      "text": "Air goes in, you stay in. Simple.",
+      "trades": ["space"]
+    },
+    {
+      "id": "buy-ship-1",
+      "on": "buy",
+      "text": "Tighten everything twice. Then once more.",
+      "trades": ["ship"]
+    },
+    {
+      "id": "buy-food-1",
+      "on": "buy",
+      "text": "Eat it while it still moves. That's a joke.",
+      "trades": ["food"]
+    },
+    {
+      "id": "buy-bar-1",
+      "on": "buy",
+      "text": "Drink slowly. The floor here is hard.",
+      "trades": ["bar"]
+    },
+    {
+      "id": "buy-coffee-1",
+      "on": "buy",
+      "text": "Careful. It's hotter than the engine room.",
+      "trades": ["coffee"]
+    },
+    {
+      "id": "leave-cheerful-1",
+      "on": "leave",
+      "text": "Bye! Fly safe!",
+      "manners": ["cheerful"]
+    },
+    {
+      "id": "leave-cheerful-2",
+      "on": "leave",
+      "text": "See you soon, I hope!",
+      "manners": ["cheerful"]
+    },
+    {
+      "id": "leave-brisk-1",
+      "on": "leave",
+      "text": "Right. Bye.",
+      "manners": ["brisk"]
+    },
+    {
+      "id": "leave-brisk-2",
+      "on": "leave",
+      "text": "Mind the door. It's faster than you.",
+      "manners": ["brisk"]
+    },
+    {
+      "id": "leave-gentle-1",
+      "on": "leave",
+      "text": "Safe travels, dear.",
+      "manners": ["gentle"]
+    },
+    {
+      "id": "leave-gentle-2",
+      "on": "leave",
+      "text": "Come back in one piece, please.",
+      "manners": ["gentle"]
+    },
+    {
+      "id": "leave-dry-1",
+      "on": "leave",
+      "text": "I'll remember you. For a minute.",
+      "manners": ["dry"]
+    },
+    {
+      "id": "leave-dry-2",
+      "on": "leave",
+      "text": "And then it was quiet again.",
+      "manners": ["dry"]
+    },
+    {
+      "id": "leave-bored-1",
+      "on": "leave",
+      "text": "Bye. Take me with you.",
+      "manners": ["bored"]
+    },
+    {
+      "id": "leave-bored-2",
+      "on": "leave",
+      "text": "And there goes my entertainment.",
+      "manners": ["bored"]
+    },
+    {
+      "id": "leave-grumpy-1",
+      "on": "leave",
+      "text": "Finally.",
+      "manners": ["grumpy"]
+    },
+    {
+      "id": "leave-grumpy-2",
+      "on": "leave",
+      "text": "Door. Behind you. Thank you.",
+      "manners": ["grumpy"]
+    },
+    {
+      "id": "idle-cheerful-1",
+      "on": "idle",
+      "text": "Such a nice day. I assume.",
+      "manners": ["cheerful"]
+    },
+    {
+      "id": "idle-cheerful-2",
+      "on": "idle",
+      "text": "I should put a plant there. Another one.",
+      "manners": ["cheerful"]
+    },
+    {
+      "id": "idle-brisk-1",
+      "on": "idle",
+      "text": "Twelve. Thirteen. Who took fourteen?",
+      "manners": ["brisk"]
+    },
+    {
+      "id": "idle-brisk-2",
+      "on": "idle",
+      "text": "Orders, orders, orders.",
+      "manners": ["brisk"]
+    },
+    {
+      "id": "idle-gentle-1",
+      "on": "idle",
+      "text": "Now, where did I put my glasses?",
+      "manners": ["gentle"]
+    },
+    {
+      "id": "idle-gentle-2",
+      "on": "idle",
+      "text": "There. All tidy.",
+      "manners": ["gentle"]
+    },
+    {
+      "id": "idle-dry-1",
+      "on": "idle",
+      "text": "Another day in the glamorous heart of space.",
+      "manners": ["dry"]
+    },
+    {
+      "id": "idle-dry-2",
+      "on": "idle",
+      "text": "I could have been a pilot. I get sick on lifts.",
+      "manners": ["dry"]
+    },
+    {
+      "id": "idle-bored-1",
+      "on": "idle",
+      "text": "Is it still today?",
+      "manners": ["bored"]
+    },
+    {
+      "id": "idle-bored-2",
+      "on": "idle",
+      "text": "If I stand very still, time stops completely.",
+      "manners": ["bored"]
+    },
+    {
+      "id": "idle-grumpy-1",
+      "on": "idle",
+      "text": "Who designed these shelves? A pilot, I bet.",
+      "manners": ["grumpy"]
+    },
+    {
+      "id": "idle-grumpy-2",
+      "on": "idle",
+      "text": "The hum changed again. Nobody believes me.",
+      "manners": ["grumpy"]
+    },
+    {
+      "id": "idle-guns-1",
+      "on": "idle",
+      "text": "Someone has cleaned this barrel. Badly.",
+      "trades": ["guns"]
+    },
+    {
+      "id": "idle-armour-1",
+      "on": "idle",
+      "text": "The mannequin has better posture than I do.",
+      "trades": ["armour"]
+    },
+    {
+      "id": "idle-food-1",
+      "on": "idle",
+      "text": "The noodles know what they did.",
+      "trades": ["food"]
+    },
+    {
+      "id": "idle-bar-1",
+      "on": "idle",
+      "text": "Somebody out in the dark pays double, they say. For what, they don't say.",
+      "trades": ["bar", "freight"]
+    },
+    {
+      "id": "idle-coffee-1",
+      "on": "idle",
+      "text": "If one more person calls it 'space coffee'.",
+      "trades": ["coffee"]
+    },
+    {
+      "id": "idle-supplies-1",
+      "on": "idle",
+      "text": "Lost property, day nine. Still a left boot.",
+      "trades": ["supplies", "goods"]
+    }
+  ]
+}

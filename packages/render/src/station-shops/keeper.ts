@@ -1,7 +1,8 @@
 /**
  * The person behind a shop's counter (#490): the crew body in work clothes, put
  * in one standing pose and baked, so that a shop's staff cost three draws and
- * no animation. A stand-in: no name, no talk, no routine.
+ * no animation. For a player close by, `wake` gives the same person a body that
+ * moves (#877).
  */
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -19,6 +20,7 @@ import {
 } from "@sidereal/content/station-shop-keepers";
 import { createVoxelCrewVisual } from "../crew/voxel-crew";
 import { createVoxelCrewOutfit } from "../crew/voxel-crew-outfit";
+import { type LivingBody, livingBody } from "../station-people/body";
 import { bake, dress, type Finishes, still } from "./bake";
 
 type Look = CrewAppearance & { figure?: true };
@@ -101,44 +103,88 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
   }
 
   // One body is dressed at a time: a shop full of figures must not stop a frame.
-  let line: Promise<unknown> = Promise.resolve();
-  const inLine = (
-    name: string,
+  const line: (() => Promise<void>)[] = [];
+  let busy = false;
+  async function serve() {
+    if (busy) return;
+    busy = true;
+    for (let next = line.shift(); next; next = line.shift()) await next();
+    busy = false;
+  }
+  /** `first`: before all who wait already. */
+  const inLine = <T>(work: () => Promise<T | undefined>, first = false) =>
+    new Promise<T | undefined>((resolve, reject) => {
+      // One that fails must not leave everybody after it undressed.
+      const turn = () =>
+        (disposed ? Promise.resolve(undefined) : work()).then(resolve, reject);
+      if (first) line.unshift(turn);
+      else line.push(turn);
+      void serve();
+    });
+  /** The crew body with these clothes on, not drawn yet. */
+  async function fit(stage: TransformNode, look: Look, mannequin: boolean) {
+    const crew = await createVoxelCrewVisual(scene, stage, undefined, {
+      shared: true,
+      mannequin,
+    });
+    const outfit = createVoxelCrewOutfit(scene, crew);
+    const leave = () => {
+      // A scene that went away took the body and its clothes with it.
+      if (scene.isDisposed) return;
+      outfit.dispose();
+      crew.dispose();
+    };
+    try {
+      crew.customize(look);
+      outfit.apply(look);
+      await dressed(stage, () => !outfit.pending && crew.face.ready);
+    } catch (error) {
+      leave();
+      throw error;
+    }
+    const body = crew.root
+      .getChildMeshes(false)
+      .filter(
+        (m): m is Mesh =>
+          m instanceof Mesh &&
+          m.isVisible &&
+          m.isEnabled() &&
+          m.getTotalVertices() > 0,
+      );
+    return { crew, body, leave };
+  }
+  async function awake(
     look: Look,
-  ): Promise<TransformNode | undefined> => {
-    const next = line.then(() => (disposed ? undefined : make(name, look)));
-    // One that fails must not leave everybody after it undressed.
-    line = next.catch(() => {});
-    return next;
-  };
+    wanted: () => boolean,
+  ): Promise<LivingBody | undefined> {
+    if (!wanted()) return undefined;
+    const stage = new TransformNode("station-person", scene);
+    try {
+      const fitted = await fit(stage, look, false);
+      if (disposed || scene.isDisposed || !wanted()) {
+        fitted.leave();
+        if (!scene.isDisposed) stage.dispose();
+        return undefined;
+      }
+      return livingBody(scene, stage, fitted, finishes);
+    } catch (error) {
+      // The still one stays where it is.
+      console.warn("station person stays still", error);
+      if (!scene.isDisposed) stage.dispose();
+      return undefined;
+    }
+  }
   async function make(
     name: string,
     look: Look,
   ): Promise<TransformNode | undefined> {
     const stage = new TransformNode("shop-keeper-fitting", scene);
-    let crew: Awaited<ReturnType<typeof createVoxelCrewVisual>> | undefined;
-    let outfit: ReturnType<typeof createVoxelCrewOutfit> | undefined;
+    let fitted: Awaited<ReturnType<typeof fit>> | undefined;
     try {
-      crew = await createVoxelCrewVisual(scene, stage, undefined, {
-        shared: true,
-        mannequin: true,
-      });
-      crew.customize(look);
-      outfit = createVoxelCrewOutfit(scene, crew);
-      outfit.apply(look);
-      const { face: features } = crew,
-        clothes = outfit;
-      await dressed(stage, () => !clothes.pending && features.ready);
+      fitted = await fit(stage, look, true);
       if (disposed || scene.isDisposed) return undefined;
-      const body = crew.root
-        .getChildMeshes(false)
-        .filter(
-          (m): m is Mesh =>
-            m instanceof Mesh &&
-            m.isVisible &&
-            m.isEnabled() &&
-            m.getTotalVertices() > 0,
-        );
+      const { body } = fitted,
+        features = fitted.crew.face;
       const node = new TransformNode(`${name}`, scene);
       const { parts } = bake(
         `${name}`,
@@ -160,22 +206,26 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
       console.warn("shopkeeper unavailable", error);
       return undefined;
     } finally {
-      // A scene that went away took the body and its clothes with it.
-      if (!scene.isDisposed) {
-        outfit?.dispose();
-        crew?.dispose();
-        stage.dispose();
-      }
+      fitted?.leave();
+      if (!scene.isDisposed) stage.dispose();
     }
   }
 
   return {
     /** Someone standing at the origin, facing the shop's front. */
     stand: (shopId: string, fitout: ShopFitout) =>
-      inLine(`shop-keeper:${shopId}`, shopKeeperLook(shopId, fitout)),
+      inLine(() =>
+        make(`shop-keeper:${shopId}`, shopKeeperLook(shopId, fitout)),
+      ),
+    /** The same person with a body that moves; undefined when that is not
+     * `wanted` any more by the time it is their turn. */
+    wake: (shopId: string, fitout: ShopFitout, wanted: () => boolean) =>
+      inLine(() => awake(shopKeeperLook(shopId, fitout), wanted), true),
     /** A shop figure in clothes that are for sale. */
     wear: (definitionIds: readonly string[]) =>
-      inLine(`shop-figure:${definitionIds[0]}`, shopFigureLook(definitionIds)),
+      inLine(() =>
+        make(`shop-figure:${definitionIds[0]}`, shopFigureLook(definitionIds)),
+      ),
     dispose() {
       disposed = true;
       for (const thing of owned) thing.dispose();

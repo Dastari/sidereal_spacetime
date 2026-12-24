@@ -197,6 +197,7 @@ export const WAYFARER_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("sickbed", "shipyard.equipment.medical-bed", [21.3, -3.8], "port"),
     fixture("arms", locker, [24.2, 3.75], "fore"),
   ],
+  wakeBeside: "bunk-b",
   logic: lockLogic({
     personnel: {
       inner: "personnel-inner",
