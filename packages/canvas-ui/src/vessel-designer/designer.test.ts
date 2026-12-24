@@ -1,0 +1,78 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { kitFixture } from "../kit/test-fixture";
+import { createShipDesigner, designerLayout, type ShipDesignerProps } from ".";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+function open(width: number, over: Partial<ShipDesignerProps> = {}) {
+  const f = kitFixture(width, 800),
+    screen = createShipDesigner(f.ui),
+    calls = { pick: vi.fn(), review: vi.fn(), undo: vi.fn(), out: vi.fn() };
+  const props: ShipDesignerProps = {
+    shipName: "Wren",
+    place: "Berth",
+    undo: { label: "Add Chair", run: calls.undo },
+    leave: () => {},
+    shelf: {
+      groups: [
+        {
+          id: "machines",
+          label: "Machines",
+          icon: "reactor",
+          parts: [{ id: "bunk", name: "Crew bunk", price: "600 cr" }],
+        },
+      ],
+      pick: calls.pick,
+    },
+    piece: {
+      name: "Table",
+      detail: "CABIN",
+      actions: [
+        { id: "out", label: "Take out", icon: "remove", run: calls.out },
+      ],
+    },
+    numbers: [],
+    problems: [],
+    prices: [{ label: "CREW BUNK", price: "600 cr" }],
+    total: "600 cr",
+    review: calls.review,
+    ...over,
+  };
+  f.ui.draw = () => void screen.draw(props);
+  f.ui.paint();
+  return { ...f, calls };
+}
+const press = (ui: ReturnType<typeof open>["ui"], id: string) => {
+  const hit = ui.hits.find((h) => h.id === id);
+  if (!hit) throw Error(`No ${id}`);
+  hit.action?.();
+};
+
+test("undo, the chosen piece and the check work on every width", () => {
+  for (const width of [1920, 1366, 900, 390]) {
+    const { ui, calls } = open(width);
+    press(ui, "designer-undo");
+    press(ui, "designer-piece-out");
+    expect(calls.undo).toHaveBeenCalledOnce();
+    expect(calls.out).toHaveBeenCalledOnce();
+    if (designerLayout(width, 800).ship) {
+      press(ui, "designer-review");
+      expect(calls.review).toHaveBeenCalledOnce();
+    }
+    ui.dispose();
+  }
+});
+test("nobody can pay for a design with a problem", () => {
+  const { ui } = open(1920, { problems: ["The ship has no bunk."] });
+  expect(ui.hits.find((h) => h.id === "designer-review")?.disabled).toBe(true);
+  ui.dispose();
+});
+test("the ship keeps an open middle between the panels", () => {
+  for (const width of [1920, 1366, 900, 390]) {
+    const { world } = designerLayout(width, 800);
+    expect(world.w).toBeGreaterThan(300);
+    expect(world.h).toBeGreaterThan(300);
+  }
+});

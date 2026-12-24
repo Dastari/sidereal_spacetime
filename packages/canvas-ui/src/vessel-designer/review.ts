@@ -1,4 +1,5 @@
 import { calloutHeight, drawCallout } from "../kit/display/card";
+import { iconPainter } from "../kit/display/icon";
 import { drawSeparator, drawText, textWidth } from "../kit/display/text";
 import { createChangeList, type ChangeItem } from "../kit/data/diff-view";
 import { createDialog } from "../kit/overlays/dialog";
@@ -42,7 +43,7 @@ export function createDesignerReview(ui: CanvasUI) {
       dialog.draw({
         title: "Rebuild your ship?",
         subtitle: "Nothing has changed yet. This is what the shipyard will do.",
-        icon: "wrench",
+        icon: iconPainter("wrench"),
         size: "xl",
         height: 640,
         initialFocus: id + "-cancel",
@@ -63,9 +64,7 @@ export function createDesignerReview(ui: CanvasUI) {
           const split = r.w >= 760,
             side = split ? 330 : r.w,
             x = split ? r.x + r.w - side : r.x,
-            listH = split
-              ? r.h
-              : Math.min(320, 60 + p.changes.length * 52);
+            listH = split ? r.h : Math.min(320, 60 + p.changes.length * 52);
           list.draw(
             { x: r.x, y: r.y, w: split ? r.w - side - 28 : r.w, h: listH },
             { changes: p.changes },
@@ -96,12 +95,7 @@ export function createDesignerReview(ui: CanvasUI) {
           y += 36;
           if (message) {
             const h = calloutHeight(ui, side, message);
-            drawCallout(
-              ui,
-              "designer-message",
-              { x, y, w: side, h },
-              message,
-            );
+            drawCallout(ui, "designer-message", { x, y, w: side, h }, message);
             y += h;
           }
           return split ? r.h : y - r.y;

@@ -25,7 +25,8 @@ export const credits = (n: number) => `${n.toLocaleString("en-US")} cr`;
 export type PartPrice = (componentId: string) => number | undefined;
 
 /** Pieces of prisons and hospitals are not for a small ship. */
-const NOT_ABOARD = /^cabin\.(cell|desk\.custody|table\.operating|stretcher|scanner)/;
+const NOT_ABOARD =
+  /^cabin\.(cell|desk\.custody|table\.operating|stretcher|scanner)/;
 const furniture = ({ id }: CabinPiece) => !NOT_ABOARD.test(id);
 
 /** Everything that goes into the ship, with its price. */
@@ -34,7 +35,7 @@ export function shelfGroups(
   price: PartPrice,
   furniturePrice: (id: string) => number,
 ): DesignerPartGroup[] {
-  const machines = design.catalog.components.flatMap((part) => {
+  const machines = design.catalog.list().flatMap((part) => {
     const cost = part.attach.includes("interior") ? price(part.id) : undefined;
     return cost === undefined
       ? []
@@ -80,8 +81,7 @@ export function numberGroups(
         ? {}
         : {
             tone: ((more === "better") === up ? "success" : "warning") as
-              | "success"
-              | "warning",
+              "success" | "warning",
           }),
     };
   };
@@ -143,13 +143,13 @@ const roomAt = (design: ShipDesign, p: VesselPiece) => {
     ({ rect: r }) => x >= r[0] && x < r[2] && y >= r[1] && y < r[3],
   )?.label;
 };
-/** "2 LOCKERS" would need every plural; "LOCKER × 2" does not. */
 const counted = (pieces: readonly VesselPiece[]) => {
-  const n = new Map<string, number>();
-  for (const { name } of pieces) n.set(name, (n.get(name) ?? 0) + 1);
-  return [...n].map(([name, count]) => ({
-    name: nameText(name) + (count > 1 ? ` × ${count}` : ""),
-    count,
+  const kinds = new Map<string, VesselPiece[]>();
+  for (const p of pieces) kinds.set(p.what, [...(kinds.get(p.what) ?? []), p]);
+  return [...kinds].map(([what, all]) => ({
+    what,
+    name: nameText(all[0]!.name) + (all.length > 1 ? ` × ${all.length}` : ""),
+    count: all.length,
   }));
 };
 
@@ -158,11 +158,8 @@ export function orderView(design: ShipDesign, price: PartPrice) {
   const isPart = (p: VesselPiece) => !!design.catalog.get(p.what);
   const prices: DesignerPriceLine[] = [];
   let total = 0;
-  const bought = order.goesIn.filter(isPart);
-  for (const { name } of counted(bought)) {
-    const cost = bought
-      .filter((p) => name.startsWith(nameText(p.name)))
-      .reduce((sum, p) => sum + (price(p.what) ?? 0), 0);
+  for (const { what, name, count } of counted(order.goesIn.filter(isPart))) {
+    const cost = (price(what) ?? 0) * count;
     total += cost;
     prices.push({ label: name, price: credits(cost) });
   }

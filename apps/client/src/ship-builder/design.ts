@@ -189,20 +189,18 @@ export function createShipDesign(
       const at = wanted();
       if (!at || !held) return [];
       const { from } = held;
-      const said = change(
-        `${from ? "Move" : "Add"} ${name(at.what)}`,
-        [{ do: from ? "move" : "place", ...at } as VesselCommand].map((c) => {
-          if (c.do !== "move") return c;
-          const { id, at, turn } = c;
-          return { do: "move", id, at, ...(turn ? { turn } : {}) };
-        }),
-      );
+      const { id, what, turn } = at;
+      const said = change(`${from ? "Move" : "Add"} ${name(what)}`, [
+        from
+          ? { do: "move", id, at: at.at, turn }
+          : { do: "place", id, what, at: at.at, turn },
+      ]);
       if (said.length) return said;
       if (from) {
-        selected = at.id;
+        selected = id;
         held = undefined;
       } // One more of the same, as from a box of them.
-      else held = { ...held, id: freshId(at.what) };
+      else held = { ...held, id: freshId(what) };
       return [];
     },
     takeOut(id: string) {

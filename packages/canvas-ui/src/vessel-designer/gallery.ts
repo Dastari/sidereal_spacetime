@@ -1,0 +1,113 @@
+/** The ship builder with a made-up ship. Nothing here reaches the game. */
+import type { KitPage } from "../kit/gallery-page";
+import { drawSpecimens } from "../kit/gallery-page";
+import { drawButton } from "../kit/display/button";
+import { drawDesignerPiece } from "./piece";
+import { drawDesignerWorld, type PlanProjection } from "./overlay";
+import { createDesignerReview } from "./review";
+
+const nothing = () => {};
+const builder: KitPage = {
+  id: "builder",
+  title: "Ship builder",
+  create(ui) {
+    const review = createDesignerReview(ui);
+    let blocked = false,
+      fits = true;
+    const button = (r: Parameters<typeof drawButton>[3]) =>
+      [
+        { label: "Check before paying", run: () => (blocked = false) },
+        { label: "The yard cannot start", run: () => (blocked = true) },
+      ].forEach(({ label, run }, i) =>
+        drawButton(
+          ui,
+          `sample-check-${i}`,
+          label,
+          { ...r, y: r.y + i * 44, w: Math.min(260, r.w), h: 36 },
+          () => {
+            run();
+            review.open();
+          },
+        ),
+      );
+    return ({ area }) => {
+      const used = drawSpecimens(
+        ui,
+        area,
+        [
+          {
+            label: "A piece in the hand",
+            height: 300,
+            wide: true,
+            draw: (r) => {
+              const project: PlanProjection = (x, y, z) => ({
+                x: r.x + r.w / 2 + (x - 3) * 46 - y * 14,
+                y: r.y + 210 - y * 34 - z * 38,
+              });
+              drawDesignerWorld(ui, r, {
+                project,
+                floors: [[0, 0, 6, 4]],
+                selected: { rect: [0, 2, 1, 4], z: [0, 1.4] },
+                from: { rect: [1, 0, 3, 1], z: [0, 1] },
+                held: {
+                  boxes: [{ rect: [4, 2, 6, 3], z: [0, 1.2] }],
+                  label: "CREW BUNK SM fits here",
+                  ...(fits ? {} : { why: "Crew bunk SM blocks a door" }),
+                },
+              });
+              drawDesignerPiece(ui, r, {
+                name: "Crew bunk SM",
+                detail: "Click where it should stand",
+                held: true,
+                actions: [
+                  {
+                    id: "turn",
+                    label: fits
+                      ? "Show one that does not fit"
+                      : "Show one that fits",
+                    icon: "rotate-cw",
+                    run: () => {
+                      fits = !fits;
+                      ui.invalidate();
+                    },
+                  },
+                ],
+              });
+            },
+          },
+          { label: "Before paying", height: 88, draw: button },
+        ],
+        360,
+      );
+      review.draw({
+        changes: [
+          {
+            id: "in",
+            group: "Goes in",
+            label: "CREW BUNK SM",
+            after: "CABIN",
+          },
+          {
+            id: "out",
+            group: "Comes out",
+            label: "WALL LOCKER",
+            before: "CABIN",
+            after: "Your storage",
+          },
+        ],
+        prices: [{ label: "CREW BUNK SM", price: "600 cr" }],
+        total: "600 cr",
+        purse: "12,450 cr",
+        note: {
+          title: "What comes out is still yours",
+          detail: "It waits in your storage.",
+        },
+        ...(blocked ? { blocked: "Somebody is aboard the ship." } : {}),
+        accept: review.close,
+        closed: nothing,
+      });
+      return used;
+    };
+  },
+};
+export const pages: readonly KitPage[] = [builder];

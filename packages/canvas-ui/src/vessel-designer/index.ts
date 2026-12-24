@@ -1,4 +1,5 @@
 export * from "./layout";
 export * from "./overlay";
+export * from "./piece";
 export * from "./review";
 export * from "./screen";

@@ -1,8 +1,4 @@
-import {
-  buttonWidth,
-  drawButton,
-  drawIconButton,
-} from "../kit/display/button";
+import { buttonWidth, drawButton, drawIconButton } from "../kit/display/button";
 import { calloutHeight, drawCallout } from "../kit/display/card";
 import { drawPlate } from "../kit/display/hud";
 import { drawIcon, iconPainter, type KitIcon } from "../kit/display/icon";
@@ -24,6 +20,7 @@ import { drawDeveloperPanel } from "../developer/panel";
 import type { Rect } from "../layout";
 import { CanvasUI, palette } from "../toolkit";
 import { designerLayout, type DesignerSide } from "./layout";
+import { drawDesignerPiece, type DesignerPieceProps } from "./piece";
 import { drawDesignerWorld, type DesignerWorldProps } from "./overlay";
 
 export interface DesignerStep {
@@ -59,22 +56,7 @@ export interface ShipDesignerProps {
     readonly pick: (id: string) => void;
   };
   /** The piece in the ship that is chosen, or the one in the hand. */
-  readonly piece?: {
-    readonly name: string;
-    readonly detail: string;
-    /** In the hand: it follows the pointer until it is placed. */
-    readonly held?: boolean;
-    readonly actions: readonly {
-      readonly id: string;
-      readonly label: string;
-      readonly icon: KitIcon;
-      readonly hint?: string;
-      readonly danger?: boolean;
-      /** Why it cannot be done. */
-      readonly blocked?: string;
-      readonly run: () => void;
-    }[];
-  };
+  readonly piece?: DesignerPieceProps;
   readonly numbers: readonly PropertyGroup[];
   /** What is wrong with the design as it stands. */
   readonly problems: readonly string[];
@@ -193,7 +175,12 @@ export function createShipDesigner(ui: CanvasUI) {
       foot = r.y + r.h - button,
       priceY = foot - 14 - priceH;
     grid.draw(
-      { x: r.x - 4, y: r.y, w: r.w + 8, h: Math.max(0, priceY - r.y - warn - 10) },
+      {
+        x: r.x - 4,
+        y: r.y,
+        w: r.w + 8,
+        h: Math.max(0, priceY - r.y - warn - 10),
+      },
       { groups: p.numbers },
     );
     if (problem)
@@ -265,7 +252,9 @@ export function createShipDesigner(ui: CanvasUI) {
       ["redo", "Do again", p.redo],
       ["undo", "Undo", p.undo],
     ] as const) {
-      const text = step ? `${name}: ${step.label}` : `Nothing to ${name.toLowerCase()}`,
+      const text = step
+          ? `${name}: ${step.label}`
+          : `Nothing to ${name.toLowerCase()}`,
         w =
           id === "undo" && step && r.w >= 1180
             ? Math.min(320, buttonWidth(ui, text, { icon: id, size: "md" }))
@@ -293,73 +282,16 @@ export function createShipDesigner(ui: CanvasUI) {
     });
   };
 
-  /** The chosen piece with what can be done to it, at the foot of the picture. */
-  const piece = (
-    area: Rect,
-    p: NonNullable<ShipDesignerProps["piece"]>,
-  ) => {
-    const h = 62,
-      icons = area.w < 720,
-      widths = p.actions.map((a) =>
-        icons
-          ? 44
-          : buttonWidth(ui, a.label, { icon: a.icon, hint: a.hint, size: "md" }),
-      ),
-      tools = widths.reduce((sum, w) => sum + w + 8, 0),
-      name = nameText(p.name),
-      w = Math.min(
-        area.w,
-        Math.max(textWidth(ui, name, 17), textWidth(ui, p.detail, 13)) +
-          tools +
-          44,
-      ),
-      r = {
-        x: area.x + (area.w - w) / 2,
-        y: area.y + area.h - h - 4,
-        w,
-        h,
-      };
-    drawPlate(ui, r, {
-      opacity: 0.96,
-      accent: p.held ? palette.gold : palette.blue,
-    });
-    const text = w - tools - 34;
-    drawText(ui, p.name, r.x + 16, r.y + 12, {
-      size: 17,
-      width: text,
-      name: true,
-    });
-    drawText(ui, p.detail, r.x + 16, r.y + 36, {
-      size: 13,
-      color: palette.muted,
-      width: text,
-    });
-    let x = r.x + w - 12 - tools + 8;
-    p.actions.forEach((a, i) => {
-      const at = { x, y: r.y + 12, w: widths[i]!, h: 38 },
-        id = "designer-piece-" + a.id;
-      if (icons)
-        drawIconButton(ui, id, a.icon, a.blocked ?? a.label, at, a.run, {
-          disabled: !!a.blocked,
-        });
-      else
-        drawButton(ui, id, a.label, at, a.run, {
-          icon: a.icon,
-          hint: a.hint,
-          disabled: !!a.blocked,
-          reason: a.blocked,
-          ...(a.danger ? { variant: "danger" as const } : {}),
-        });
-      x += widths[i]! + 8;
-    });
-  };
-
   return {
     draw(p: ShipDesignerProps) {
       const at = designerLayout(ui.width, ui.height);
       if (p.world)
-        drawDesignerWorld(ui, { x: 0, y: 0, w: ui.width, h: ui.height }, p.world);
-      if (p.piece) piece(at.world, p.piece);
+        drawDesignerWorld(
+          ui,
+          { x: 0, y: 0, w: ui.width, h: ui.height },
+          p.world,
+        );
+      if (p.piece) drawDesignerPiece(ui, at.world, p.piece);
       const shipPanel = {
         title: nameText(p.shipName),
         detail: p.prices.length ? "" : "as it is now",
