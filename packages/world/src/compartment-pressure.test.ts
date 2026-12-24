@@ -28,6 +28,7 @@ import {
 import {
   compartmentAtmosphereId,
   cycleShipVent,
+  invalidateShipVoxelBreaches,
   isCharacterInVacuumInterior,
   isCompartmentSealed,
   ownShipAtmosphere,
@@ -74,6 +75,7 @@ const CREW = "22".repeat(32);
 const STRANGER = "33".repeat(32);
 
 function makeFixture() {
+  invalidateShipVoxelBreaches();
   const tables = new Map<string, Row[]>();
   const key = (v: unknown) =>
     v && typeof (v as { toHexString?: () => string }).toHexString === "function"
@@ -1150,6 +1152,7 @@ describe("room-to-room air flow (#892)", () => {
       });
     }
     // 1 hour later, module is published (fresh memory state): first step must NOT charge idle time.
+    invalidateShipVoxelBreaches();
     advanceMicros(3_600_000_000n);
     solve(true);
     stepShipAtmospheres(ctx);
