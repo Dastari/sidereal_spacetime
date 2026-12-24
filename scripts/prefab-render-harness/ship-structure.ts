@@ -110,7 +110,6 @@ configureShipStructure(
     shipStructure: params.has("new") ? "new" : "old",
     shipCockpit: params.get("cockpit") ?? "",
     shipParts: params.get("parts") ?? "",
-    engineLight: params.get("light") ?? "",
   }),
 );
 // `skin=off`: plain paint, without the detail maps; `small`: maps of half the size.
@@ -308,7 +307,7 @@ async function alone(ids: string[]) {
       themed: true,
       reuseSources: true,
       paintKit: seen,
-      named: (piece, name) => componentWears(piece, name),
+      named: (piece, name) => componentWears(theme, piece, name),
       transformGeometry: (row, geometry, transform, material) => ({
         transform,
         geometry: geometry.uvs
@@ -482,7 +481,8 @@ void (async () => {
     }
   }
   // `burn`: what the flight computer fires. `ahead` or a number is the pilot's throttle from
-  // rest, `turn` a turn to port from rest, `stop` all keys released at full speed.
+  // rest, `turn` a turn to port from rest, `stop` all keys released at full speed. `hot`: the
+  // engines are overheated.
   const burn = params.get("burn"),
     actuators = burn ? firing(burn) : [];
   function firing(how: string) {
@@ -525,7 +525,7 @@ void (async () => {
     await scene.whenReadyAsync();
     // Only the last two pictures are drawn: a software picture is slow.
     for (let i = 0; burn && i < 30; i++)
-      shown.updateExhaust(actuators, (now += 50));
+      shown.updateExhaust(actuators, (now += 50), params.has("hot"));
     scene.render();
     scene.render();
     return counts();
