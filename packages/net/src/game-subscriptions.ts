@@ -100,6 +100,7 @@ export const GAME_VIEW_KEYS = [
   "visibleGroundItems",
   "visibleDrones",
   "ownStationNotices",
+  "ownReactions",
   "visibleBrokenCameras",
   "visibleFactoryLines",
   "arenaBoard",

@@ -224,7 +224,8 @@ export const droneProjection = t.row("VisibleDrone", {
   paint: t.string(),
   /** Its signal lamps: "" none, or off | patrol | alarm | aim. */
   signal: t.string(),
-  /** What the Watch tells the caller: "" nothing, or warned | answered. */
+  /** What the Watch tells the caller: "" nothing, or wary (their weapon is raised) |
+   * warned | answered. */
   notice: t.string(),
 });
 /**

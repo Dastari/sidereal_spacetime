@@ -48,6 +48,7 @@ import {
   type NoticeMeterState,
 } from "./notice-meter";
 export type { NoticeMeterState } from "./notice-meter";
+export type { WarningView } from "./talk";
 import { createContextNotice, type ContextNotice } from "./context-notice";
 export type { ContextNotice } from "./context-notice";
 import {
@@ -139,6 +140,13 @@ import {
   type CanvasUIPaintMetrics,
 } from "./toolkit";
 import { sceneSurface } from "./scene-surface";
+import {
+  drawWarning,
+  WARNING_H,
+  warningRect,
+  warningRevision,
+  type WarningView,
+} from "./talk";
 import {
   airlockCountdown,
   drawAirlockStatus,
@@ -398,6 +406,8 @@ export type GameUIActions = FireActions &
     };
     /** Whose attention is on the player on a station, read each frame. */
     noticed?: () => NoticeMeterState | undefined;
+    /** What somebody shouts at the player, with the time they give; read each frame. */
+    warning?: () => WarningView | undefined;
     audio?: (patch: Partial<AudioMix>) => void;
     sound?: (cue: "open" | "close" | "click" | "scan") => void;
     graphics?: (patch: Partial<GraphicsSettings>) => void;
@@ -1020,6 +1030,7 @@ export function createGameUI(
     const { framed, edge } = bearings();
     const cue =
       dockingRevision(dockingState()) +
+      warningRevision(warned()) +
       noticeMeterRevision(noticedState()) +
       ";" +
       reticleRevision(framed, ui.width, ui.height) +
@@ -1055,6 +1066,10 @@ export function createGameUI(
       cue + (helmAim ?? "") + overlayRevision(overlay, ui.width, ui.height)
     );
   };
+  const warned = () =>
+    state.hasActor && state.connected && !menu
+      ? actions.warning?.()
+      : undefined;
   const docking = createDockingPanel();
   const noticedState = () =>
     state.hasActor && state.connected && !menu && !inventory?.isOpen()
@@ -1663,7 +1678,19 @@ export function createGameUI(
       });
       hudReadings = readings;
       if (lock) drawAirlockStatus(ui, airlock, lock);
-      const { stationLift, stationNotice, stationStaff } = state;
+      const { stationLift, stationStaff } = state,
+        shout = warned(),
+        // The guard says it already.
+        stationNotice =
+          shout &&
+          state.stationNotice?.kind === "watch" &&
+          state.stationNotice.stage === "wary"
+            ? undefined
+            : state.stationNotice;
+      if (shout) {
+        const r = warningRect(ui);
+        drawWarning(ui, { ...r, y: Math.max(topHud.bottom + 6, r.y) }, shout);
+      }
       if (stationLift && state.connected) {
         const width = Math.min(230, w - 24),
           height = stationLiftPanelHeight(stationLift.stops.length);
@@ -1712,7 +1739,10 @@ export function createGameUI(
           ui,
           {
             x: (w - width) / 2,
-            y: Math.max(topHud.bottom + 6, h * 0.24) + (stationNotice ? 64 : 0),
+            y: Math.max(
+              topHud.bottom + 6 + (shout ? WARNING_H + 8 : 0),
+              h * 0.24 + (stationNotice ? 64 : 0),
+            ),
             w: width,
             h: NOTICE_METER_H,
           },

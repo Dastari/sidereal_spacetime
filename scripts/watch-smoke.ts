@@ -144,7 +144,11 @@ async function cameraSmoke(
     p.c
       .subscriptionBuilder()
       .onApplied(() => (ready = true))
-      .subscribe([tables.ownStationNotices, tables.visibleBrokenCameras]);
+      .subscribe([
+        tables.ownStationNotices,
+        tables.visibleBrokenCameras,
+        tables.ownReactions,
+      ]);
     await wait(() => ready, "notices read");
     const notices = () => [...p.c.db.ownStationNotices.iter()],
       broken = () =>
@@ -173,6 +177,19 @@ async function cameraSmoke(
     const [seen] = notices();
     assert.equal(seen!.group, "security");
     assert.equal(seen!.reason, "armed");
+    // A guard says so and gives eight seconds; lowered in time, that is all (#879).
+    const line = () => [...p.c.db.ownReactions.iter()][0],
+      told = Date.now() + 10_000;
+    while (line()?.tone !== "warning") {
+      assert(Date.now() < told, "a guard says something");
+      await p.c.reducers.setCombatAim({ active: true, angle: angle() });
+      await sleep(150);
+    }
+    const asked = line()!;
+    assert.equal(asked.untilMs - asked.lineMs, 8_000);
+    await p.c.reducers.setCombatAim({ active: false, angle: 0 });
+    await wait(() => line()?.tone === "calm", "the guard is content");
+    assert.equal(line()!.untilMs, 0);
     while (!broken().length) {
       assert(Date.now() < end + 20_000, "the camera breaks");
       const weapon = [...p.c.db.ownCombat.iter()][0]!;
@@ -190,7 +207,11 @@ async function cameraSmoke(
     }
     assert.deepEqual(broken(), [eye.id]);
     await p.c.reducers.setCombatAim({ active: false, angle: 0 });
-    return { noticedBy: seen!.watcherKind, broken: broken() };
+    return {
+      noticedBy: seen!.watcherKind,
+      asked: asked.text,
+      broken: broken(),
+    };
   } finally {
     p.c.disconnect();
   }

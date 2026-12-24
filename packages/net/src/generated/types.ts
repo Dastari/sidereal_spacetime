@@ -49,6 +49,9 @@ export const ActuatorOutput = __t.object("ActuatorOutput", {
 });
 export type ActuatorOutput = __Infer<typeof ActuatorOutput>;
 
+export const AdminAuthoredRules = __t.object("AdminAuthoredRules", {});
+export type AdminAuthoredRules = __Infer<typeof AdminAuthoredRules>;
+
 export const AdminContentDefinitionHeads = __t.object("AdminContentDefinitionHeads", {});
 export type AdminContentDefinitionHeads = __Infer<typeof AdminContentDefinitionHeads>;
 
@@ -57,6 +60,12 @@ export type AdminContentDefinitionUsage = __Infer<typeof AdminContentDefinitionU
 
 export const AdminContentDefinitions = __t.object("AdminContentDefinitions", {});
 export type AdminContentDefinitions = __Infer<typeof AdminContentDefinitions>;
+
+export const AdminRuleHealth = __t.object("AdminRuleHealth", {});
+export type AdminRuleHealth = __Infer<typeof AdminRuleHealth>;
+
+export const AdminRuleTraces = __t.object("AdminRuleTraces", {});
+export type AdminRuleTraces = __Infer<typeof AdminRuleTraces>;
 
 export const AdmittedSystemScapes = __t.object("AdmittedSystemScapes", {});
 export type AdmittedSystemScapes = __Infer<typeof AdmittedSystemScapes>;
@@ -200,6 +209,13 @@ export const AuthoredFlightStatus = __t.object("AuthoredFlightStatus", {
   seatRevision: __t.u64(),
 });
 export type AuthoredFlightStatus = __Infer<typeof AuthoredFlightStatus>;
+
+export const AuthoredRule = __t.object("AuthoredRule", {
+  id: __t.string(),
+  kind: __t.string(),
+  payloadJson: __t.string(),
+});
+export type AuthoredRule = __Infer<typeof AuthoredRule>;
 
 export const BodyWorldMotion = __t.object("BodyWorldMotion", {
   bodyId: __t.string(),
@@ -2758,6 +2774,20 @@ export type OwnReachableCargoItems = __Infer<typeof OwnReachableCargoItems>;
 export const OwnReachableCargoSlotPolicies = __t.object("OwnReachableCargoSlotPolicies", {});
 export type OwnReachableCargoSlotPolicies = __Infer<typeof OwnReachableCargoSlotPolicies>;
 
+export const OwnReaction = __t.object("OwnReaction", {
+  id: __t.string(),
+  speakerKind: __t.string(),
+  speakerId: __t.string(),
+  text: __t.string(),
+  tone: __t.string(),
+  lineMs: __t.f64(),
+  untilMs: __t.f64(),
+});
+export type OwnReaction = __Infer<typeof OwnReaction>;
+
+export const OwnReactions = __t.object("OwnReactions", {});
+export type OwnReactions = __Infer<typeof OwnReactions>;
+
 export const OwnRearmStation = __t.object("OwnRearmStation", {});
 export type OwnRearmStation = __Infer<typeof OwnRearmStation>;
 
@@ -3066,6 +3096,16 @@ export const PassengerVisitStatus = __t.object("PassengerVisitStatus", {
 });
 export type PassengerVisitStatus = __Infer<typeof PassengerVisitStatus>;
 
+export const PersonNote = __t.object("PersonNote", {
+  id: __t.string(),
+  personId: __t.string(),
+  characterId: __t.string(),
+  key: __t.string(),
+  value: __t.f64(),
+  atMs: __t.f64(),
+});
+export type PersonNote = __Infer<typeof PersonNote>;
+
 export const PersonalStarterReceipt = __t.object("PersonalStarterReceipt", {
   owner: __t.identity(),
   entitlement: __t.string(),
@@ -3152,6 +3192,47 @@ export const RosterEquipment = __t.object("RosterEquipment", {
   equipmentJson: __t.string(),
 });
 export type RosterEquipment = __Infer<typeof RosterEquipment>;
+
+export const RuleHealth = __t.object("RuleHealth", {
+  definition: __t.string(),
+  ref: __t.string(),
+  failures: __t.u32(),
+  stopped: __t.bool(),
+  error: __t.string(),
+  atMicros: __t.u64(),
+});
+export type RuleHealth = __Infer<typeof RuleHealth>;
+
+export const RuleState = __t.object("RuleState", {
+  id: __t.string(),
+  behaviourId: __t.string(),
+  ref: __t.string(),
+  characterId: __t.string(),
+  owner: __t.identity(),
+  stationId: __t.string(),
+  state: __t.string(),
+  sinceMs: __t.f64(),
+  speakerKind: __t.string(),
+  speakerId: __t.string(),
+  text: __t.string(),
+  tone: __t.string(),
+  lineMs: __t.f64(),
+  untilMs: __t.f64(),
+});
+export type RuleState = __Infer<typeof RuleState>;
+
+export const RuleTrace = __t.object("RuleTrace", {
+  seq: __t.u64(),
+  atMicros: __t.u64(),
+  kind: __t.string(),
+  ref: __t.string(),
+  characterId: __t.string(),
+  stationId: __t.string(),
+  state: __t.string(),
+  next: __t.string(),
+  text: __t.string(),
+});
+export type RuleTrace = __Infer<typeof RuleTrace>;
 
 export const RunningDarkReading = __t.object("RunningDarkReading", {
   shipId: __t.string(),

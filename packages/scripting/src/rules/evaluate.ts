@@ -1,0 +1,117 @@
+/** Answers conditions, and says why (#879). Pure: the server hands in what is true. */
+import type { Condition } from "./vocabulary";
+
+/** What is known about one player at this moment. Each is asked only when a condition needs it. */
+export interface Facts {
+  weaponRaised(): boolean;
+  room(): string | undefined;
+  wanted(): boolean;
+  itemCount(definitionId: string): number;
+  money(currency: string): number;
+  level(): number;
+  /** Chits earned from a faction in all. */
+  earned(factionId: string): number;
+  atWar(factionId: string): boolean;
+  /** A note of the person this is about. */
+  note(key: string): { value: number; ageMs: number } | undefined;
+}
+
+export interface Answer {
+  readonly ok: boolean;
+  /** In plain words, with the value that was found. */
+  readonly why: string;
+  readonly parts?: readonly Answer[];
+}
+
+/** Does it hold? No text is made, so that the world step can ask often. */
+export function holds(condition: Condition | undefined, facts: Facts): boolean {
+  if (!condition) return true;
+  if ("all" in condition) return condition.all.every((c) => holds(c, facts));
+  if ("any" in condition) return condition.any.some((c) => holds(c, facts));
+  if ("not" in condition) return !holds(condition.not, facts);
+  switch (condition.is) {
+    case "weapon-raised":
+      return facts.weaponRaised();
+    case "in-room":
+      return condition.rooms.includes(facts.room() ?? "");
+    case "wanted":
+      return facts.wanted();
+    case "has-item":
+      return facts.itemCount(condition.item) >= (condition.count ?? 1);
+    case "has-money":
+      return facts.money(condition.currency) >= condition.atLeast;
+    case "level":
+      return facts.level() >= condition.atLeast;
+    case "standing":
+      return facts.earned(condition.faction) >= condition.atLeast;
+    case "at-war":
+      return facts.atWar(condition.faction);
+    case "remembers": {
+      const note = facts.note(condition.key);
+      return (
+        !!note &&
+        note.value >= (condition.atLeast ?? 1) &&
+        note.ageMs <= (condition.withinMinutes ?? Infinity) * 60_000
+      );
+    }
+  }
+}
+
+/** The same answer as `holds`, with the reason for every part. */
+export function explain(
+  condition: Condition | undefined,
+  facts: Facts,
+): Answer {
+  if (!condition) return { ok: true, why: "No condition" };
+  const ok = holds(condition, facts);
+  if ("all" in condition || "any" in condition) {
+    const all = "all" in condition,
+      parts = (all ? condition.all : condition.any).map((c) =>
+        explain(c, facts),
+      ),
+      met = parts.filter((p) => p.ok).length;
+    return {
+      ok,
+      why: `${met} of ${parts.length} hold, needs ${all ? "all" : "one"}`,
+      parts,
+    };
+  }
+  if ("not" in condition)
+    return { ok, why: "Must not hold", parts: [explain(condition.not, facts)] };
+  return { ok, why: wordsFor(condition, facts) };
+}
+type Leaf = Extract<Condition, { is: string }>;
+function wordsFor(c: Leaf, facts: Facts): string {
+  switch (c.is) {
+    case "weapon-raised":
+      return facts.weaponRaised()
+        ? "A weapon is raised"
+        : "No weapon is raised";
+    case "in-room":
+      return `Room is ${facts.room() ?? "none"}, needs ${c.rooms.join(" or ")}`;
+    case "wanted":
+      return facts.wanted() ? "Is wanted here" : "Is not wanted here";
+    case "has-item":
+      return `Carries ${facts.itemCount(c.item)} of ${c.item}, needs ${c.count ?? 1}`;
+    case "has-money":
+      return `Has ${facts.money(c.currency)} ${c.currency}, needs ${c.atLeast}`;
+    case "level":
+      return `Level is ${facts.level()}, needs ${c.atLeast}`;
+    case "standing":
+      return `Earned ${facts.earned(c.faction)} with ${c.faction}, needs ${c.atLeast}`;
+    case "at-war":
+      return `${facts.atWar(c.faction) ? "At war" : "At peace"} with ${c.faction}`;
+    case "remembers": {
+      const note = facts.note(c.key),
+        needs = `needs ${c.atLeast ?? 1}${c.withinMinutes ? ` within ${c.withinMinutes} min` : ""}`;
+      return note
+        ? `Note ${c.key} is ${note.value}, ${Math.round(note.ageMs / 60_000)} min old, ${needs}`
+        : `No note ${c.key}, ${needs}`;
+    }
+  }
+}
+/** An explanation as indented lines, for a log or an editor. */
+export const explanationLines = (a: Answer, depth = 0): string[] => [
+  `${"  ".repeat(depth)}${a.ok ? "yes" : "no"}: ${a.why}`,
+  ...(a.parts ?? []).flatMap((p) => explanationLines(p, depth + 1)),
+];

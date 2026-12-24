@@ -18,6 +18,7 @@
     "./station-plan": "./src/station-plan.ts",
     "./station-cameras": "./src/station-cameras.ts",
     "./station-watch": "./src/station-watch.ts",
+    "./stories/reactions": "./src/stories/reactions.ts",
     "./station-services": "./src/station-services.ts",
     "./currencies": "./src/currencies.ts",
     "./station-jobs": "./src/station-jobs.ts",
@@ -173,5 +174,7 @@
     "./hull-access-profile": "./src/hull-access-profile.ts",
     "./wayfarer-service-routes": "./src/wayfarer-service-routes.v1.json"
   },
-  "dependencies": {}
+  "dependencies": {
+    "@sidereal/scripting": "0.1.0"
+  }
 }

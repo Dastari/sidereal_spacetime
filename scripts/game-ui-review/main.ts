@@ -4,7 +4,11 @@
  *   /index.html?state=helm&scale=1
  *
  * `window.review` drives the page through the real canvas listeners. */
-import { createGameUI, type GameUIState } from "../../packages/canvas-ui/src";
+import {
+  createGameUI,
+  type GameUIState,
+  type WarningView,
+} from "../../packages/canvas-ui/src";
 import { CanvasUI } from "../../packages/canvas-ui/src/toolkit";
 import { fixtureActions, states, vistas } from "./fixtures";
 
@@ -32,6 +36,8 @@ const actions = fixtureActions(
   (patch) => apply(patch),
   (name, value) => calls.push([name, value]),
 );
+let warning: WarningView | undefined;
+actions.warning = () => warning;
 // No scene: the interface paints straight onto this canvas.
 const game = createGameUI(canvas, undefined as never, state, actions, vistas);
 const apply = (patch: Partial<GameUIState>) =>
@@ -67,6 +73,11 @@ const centre = (name: string) => {
 };
 const review = {
   calls,
+  /** What a guard says to the player. */
+  warn(next?: WarningView) {
+    warning = next;
+    ui.invalidate();
+  },
   settle,
   ready: () => !!ui && document.fonts.status === "loaded",
   hits: () => ui.hits.map((h) => ({ id: h.id, ...h.rect, off: !!h.disabled })),

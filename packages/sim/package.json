@@ -155,6 +155,7 @@
     "./watch-sight": "./src/watch-sight.ts",
     "./station-cameras": "./src/station-cameras.ts",
     "./station-watch": "./src/station-watch.ts",
+    "./rule-definitions": "./src/rule-definitions.ts",
     "./drones": "./src/drones.ts",
     "./station-door": "./src/station-door.ts",
     "./station-lift": "./src/station-lift.ts",
