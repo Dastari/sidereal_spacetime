@@ -343,12 +343,14 @@ export function createShopGoods(scene: Scene) {
       node.setEnabled(near.has(display.id));
       drawn.set(display.id, { count: spots.length, node });
     }
+    let keeper: TransformNode | undefined;
     async function staff(piece: ShopPiece, shop: StationShop) {
       const person = await keepers.stand(shop.id, shop.fitout);
       if (!person) return;
       if (gone) return person.dispose();
       person.parent = groups.get(piece.id)!.node;
       seatNode(person, piece.at, piece.rotationDeg);
+      keeper = person;
     }
     let work: Promise<unknown> = Promise.resolve();
     const staffed = Promise.all(
@@ -358,6 +360,8 @@ export function createShopGoods(scene: Scene) {
     );
     return {
       root,
+      /** Who stands behind the counter, once dressed. */
+      keeper: () => (keeper?.isDisposed() ? undefined : keeper),
       /** Resolves when everything asked for so far stands in its place. */
       ready: () => Promise.all([work, staffed]).then(() => {}),
       /** Where the player stands, in the wing's frame, and whether that is in
@@ -418,6 +422,8 @@ export function createShopGoods(scene: Scene) {
   }
   return {
     show,
+    /** A moving body for somebody behind a counter. */
+    wake: keepers.wake,
     dispose() {
       disposed = true;
       for (const loading of models.values())

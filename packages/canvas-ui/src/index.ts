@@ -48,6 +48,14 @@ import {
   type NoticeMeterState,
 } from "./notice-meter";
 export type { NoticeMeterState } from "./notice-meter";
+import {
+  drawSpeechBubble,
+  speechRevision,
+  speechRoom,
+  type FaceOnScreen,
+  type SpeechBubble,
+} from "./speech-bubble";
+export type { SpeechBubble } from "./speech-bubble";
 export type { WarningView } from "./talk";
 import { createContextNotice, type ContextNotice } from "./context-notice";
 export type { ContextNotice } from "./context-notice";
@@ -382,6 +390,8 @@ export type GameUIState = {
   reducedMotion: boolean;
   /** Signal lights hold still and gunfire is dimmer. */
   reducedFlash: boolean;
+  /** People on stations make short remarks. */
+  chatter?: boolean;
   destinations: {
     appearance?: string;
     id: string;
@@ -395,6 +405,8 @@ export type GameUIState = {
  * CSS pixels. */
 export interface ObjectTipState {
   name: string;
+  /** Under the name, when it was asked for. */
+  note?: string;
   rows: readonly ActionTipRow[];
   /** Nobody asked for it: only what the key does. */
   brief: boolean;
@@ -430,6 +442,12 @@ export type GameUIActions = FireActions &
     };
     /** Whose attention is on the player on a station, read each frame. */
     noticed?: () => NoticeMeterState | undefined;
+    /** What people near by say now, above their heads. */
+    speech?: () => readonly SpeechBubble[];
+    /** Heads of who may speak: the tooltip beside an object keeps off them. */
+    faces?: () => readonly FaceOnScreen[];
+    /** Their short remarks, on or off. */
+    chatter?: (on: boolean) => void;
     /** What somebody shouts at the player, with the time they give; read each frame. */
     warning?: () => WarningView | undefined;
     audio?: (patch: Partial<AudioMix>) => void;
@@ -1056,6 +1074,7 @@ export function createGameUI(
       dockingRevision(dockingState()) +
       warningRevision(warned()) +
       noticeMeterRevision(noticedState()) +
+      speechRevision(speechNow()) +
       ";" +
       reticleRevision(framed, ui.width, ui.height) +
       ";" +
@@ -1100,6 +1119,19 @@ export function createGameUI(
     state.hasActor && state.connected && !menu && !inventory?.isOpen()
       ? actions.noticed?.()
       : undefined;
+  const speechNow = (): readonly SpeechBubble[] =>
+    state.hasActor &&
+    state.connected &&
+    !menu &&
+    !inventory?.isOpen() &&
+    !warned() &&
+    !actions.readService?.()
+      ? (actions.speech?.() ?? []).map((said) => ({
+          ...said,
+          x: said.x / ui.scale,
+          y: said.y / ui.scale,
+        }))
+      : [];
   const dockingState = () =>
     state.hasActor &&
     state.connected &&
@@ -1234,6 +1266,8 @@ export function createGameUI(
         motion: actions.motion,
         reducedFlash: state.reducedFlash,
         flash: actions.flash,
+        chatter: state.chatter,
+        setChatter: actions.chatter,
         vistas,
         vista: state.vistaId,
         setVista: actions.vista,
@@ -1776,6 +1810,8 @@ export function createGameUI(
         );
       }
       const tip = tipNow();
+      const details = objectDetails?.bounds();
+      let tipAt: Rect | undefined;
       let vault = interaction;
       if (tip) {
         const narrow = interaction.w < 100,
@@ -1785,14 +1821,16 @@ export function createGameUI(
                   row.allowed ? { ...row, label: "Exit" } : row,
                 )
               : tip.rows,
-          size = actionTipSize(ui, { ...tip, rows }),
-          details = objectDetails?.bounds();
+          size = actionTipSize(ui, { ...tip, rows });
         const at = drawActionTip(ui, "object-tip", {
           ...tip,
           rows,
           anchor: tip.anchor && onUi(tip.anchor),
           avoid: [
             ...(tip.avoid ?? []).map(onUi),
+            ...(actions.faces?.() ?? []).flatMap(({ x, y, h }) =>
+              speechRoom({ x: x / ui.scale, y: y / ui.scale, h: h / ui.scale }),
+            ),
             status,
             bar,
             ...(showCombat ? [weapon] : []),
@@ -1808,6 +1846,7 @@ export function createGameUI(
           passive: !!state.combat?.enabled && state.interior && !state.seated,
           choose: (id) => currentActions.objectAction?.(id),
         });
+        tipAt = at;
         if (
           at &&
           at.y < vault.y + vault.h + 6 &&
@@ -1835,6 +1874,17 @@ export function createGameUI(
           },
         );
       }
+      // The tooltip beside the object and the bars come first: a remark gives
+      // way to them.
+      for (const bubble of speechNow())
+        drawSpeechBubble(ui, bubble, {
+          bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
+          avoid: [
+            ...(tipAt ? [tipAt] : []),
+            ...(vaulting ? [vault] : []),
+            ...(details ? [details] : []),
+          ],
+        });
     }
     if (medkit)
       drawMedkitHud(ui, weapon, state.inventory?.medkit, {

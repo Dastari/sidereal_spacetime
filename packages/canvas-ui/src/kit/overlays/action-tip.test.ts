@@ -134,3 +134,19 @@ test("without its object in the picture it stands where it is told to", () => {
   // Beside its object it does not need the other place.
   expect(tip({ dock, brief: true }).covered()!.x).toBeLessThan(600);
 });
+test("who one deals with stands under the name, only when asked", () => {
+  const note = "Cook, Food terrace",
+    said = (props: Partial<ActionTipProps>) => {
+      const f = tip({ name: "Delfina Nyman", ...props });
+      return {
+        h: f.covered()!.h,
+        words: f.text.mock.calls.map(([words]) => words),
+      };
+    };
+  const asked = said({ note });
+  expect(asked.words).toContain(note);
+  expect(asked.h).toBeGreaterThan(said({}).h);
+  const close = said({ note, brief: true });
+  expect(close.words).not.toContain(note);
+  expect(close.h).toBe(said({ brief: true }).h);
+});

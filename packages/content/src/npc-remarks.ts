@@ -1,0 +1,97 @@
+/**
+ * What station people say in passing (#877): one short line at a time, as data.
+ * Conversations and quests are something else (#879).
+ */
+import file from "./npc-remarks.v1.json";
+import { NPC_MANNERS, NPC_TRADES, type NpcManner, type NpcTrade } from "./npcs";
+
+export const NPC_OCCASIONS = [
+  "greet",
+  "browse",
+  "buy",
+  "leave",
+  "idle",
+] as const;
+/** `idle` is said to nobody in particular. */
+export type NpcOccasion = (typeof NPC_OCCASIONS)[number];
+
+export interface NpcRemark {
+  id: string;
+  on: NpcOccasion;
+  text: string;
+  /** Who would say it; everybody when left out. */
+  manners?: readonly NpcManner[];
+  trades?: readonly NpcTrade[];
+  /** Reserved for the conditions of #879. Until they exist such a line stays unsaid. */
+  when?: unknown;
+}
+/** What fits in a bubble of two lines or three short ones. */
+export const NPC_REMARK_MAX = 80;
+
+/** Throws with the name of the line that is wrong. */
+export function readNpcRemarks(data: unknown): readonly NpcRemark[] {
+  const rows = (data as { remarks?: unknown }).remarks;
+  if (!Array.isArray(rows)) throw new Error("npc remarks: no list");
+  const ids = new Set<string>();
+  const only = (id: string, given: unknown, known: readonly string[]) => {
+    if (given === undefined) return;
+    if (
+      !Array.isArray(given) ||
+      !given.length ||
+      given.some((one) => !known.includes(one))
+    )
+      throw new Error(`npc remark ${id}: ${JSON.stringify(given)} is unknown`);
+  };
+  for (const row of rows as NpcRemark[]) {
+    if (!row.id || ids.has(row.id))
+      throw new Error(`npc remark ${row.id}: needs an id of its own`);
+    ids.add(row.id);
+    if (!NPC_OCCASIONS.includes(row.on))
+      throw new Error(`npc remark ${row.id}: unknown occasion ${row.on}`);
+    if (!row.text?.trim() || row.text.length > NPC_REMARK_MAX)
+      throw new Error(
+        `npc remark ${row.id}: 1 to ${NPC_REMARK_MAX} letters, please`,
+      );
+    only(row.id, row.manners, NPC_MANNERS);
+    only(row.id, row.trades, NPC_TRADES);
+  }
+  return rows as NpcRemark[];
+}
+export const NPC_REMARKS = readNpcRemarks(file);
+
+const mix = (text: string) => {
+  let n = 0x811c9dc5;
+  for (const letter of text)
+    n = Math.imul(n ^ letter.charCodeAt(0), 0x01000193);
+  n = Math.imul(n ^ (n >>> 15), 0x2c1b3c6d);
+  return (n ^ (n >>> 13)) >>> 0;
+};
+/** Everybody who asks within the same time gets the same answer, seconds. */
+const SLOT_S = 20;
+
+/**
+ * What somebody says now. It comes from the clock that all players share, so
+ * two of them in one shop read the same words without a message between them.
+ * `heard` holds the ids of the last lines; those come again only when there is
+ * nothing else.
+ */
+export function npcRemark(
+  npc: { id: string; manner: NpcManner; trade: NpcTrade },
+  on: NpcOccasion,
+  sharedMs: number,
+  heard: readonly string[] = [],
+  remarks: readonly NpcRemark[] = NPC_REMARKS,
+): NpcRemark | undefined {
+  const fits = remarks.filter(
+    (r) =>
+      r.on === on &&
+      r.when === undefined &&
+      (!r.manners || r.manners.includes(npc.manner)) &&
+      (!r.trades || r.trades.includes(npc.trade)),
+  );
+  const fresh = fits.filter((r) => !heard.includes(r.id)),
+    from = fresh.length ? fresh : fits;
+  return from[
+    mix(`${npc.id}:${on}:${Math.floor(sharedMs / 1000 / SLOT_S)}`) % from.length
+  ];
+}

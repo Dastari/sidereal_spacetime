@@ -5,6 +5,9 @@ import * as shipHud from "./ship-hud";
 import * as fireControl from "./fire-control";
 import * as hudKit from "./kit/display/hud";
 import type { DockingPanelState } from "./docking-panel";
+import type { CanvasServiceView } from "./ship-systems";
+import type { SpeechBubble } from "./speech-bubble";
+import type { WarningView } from "./talk";
 import { shipActionRects } from "./ship-hud";
 import { actionBarRect, playerStatusRect } from "./action-bar";
 import type { Rect } from "./layout";
@@ -148,6 +151,10 @@ function hud(
     vista: vi.fn(),
     motion: vi.fn(),
     flash: vi.fn(),
+    chatter: vi.fn(),
+    speech: vi.fn((): SpeechBubble[] => []),
+    warning: vi.fn((): WarningView | undefined => undefined),
+    readService: vi.fn((): CanvasServiceView | undefined => undefined),
     camera: vi.fn(),
     focusDestination: vi.fn(),
     crew: vi.fn(),
@@ -252,6 +259,79 @@ test("Display has a Reduced flashing switch of its own", () => {
   draw();
   ui.hits.find((hit) => hit.id === "flash")!.action!();
   expect(actions.flash).toHaveBeenLastCalledWith(false);
+});
+
+test("Display lets the player silence the people on stations", () => {
+  const { ui, game, draw, actions, state } = hud();
+  ui.escape();
+  draw();
+  ui.hits.find((hit) => hit.id === "tab-Display")!.action!();
+  draw();
+  ui.hits.find((hit) => hit.id === "chatter")!.action!();
+  expect(actions.chatter).toHaveBeenCalledWith(false);
+  game.update({ ...state, chatter: false });
+  draw();
+  ui.hits.find((hit) => hit.id === "chatter")!.action!();
+  expect(actions.chatter).toHaveBeenLastCalledWith(true);
+});
+
+test("nobody chats while a guard warns the player", () => {
+  const { ui, actions, draw } = hud();
+  actions.speech.mockReturnValue([
+    { id: "a", text: "Fly safe!", shown: 99, x: 480, y: 300 },
+  ]);
+  const words = vi.spyOn(ui, "text");
+  const said = (line: string) => words.mock.calls.some(([t]) => t === line);
+  draw();
+  expect(said("Fly safe!")).toBe(true);
+  words.mockClear();
+  actions.warning.mockReturnValue({
+    who: "Common Watch",
+    text: "Put it away, please.",
+    tone: "warning",
+    leftMs: 5000,
+    ofMs: 8000,
+  });
+  draw();
+  expect(said("Put it away, please.")).toBe(true);
+  expect(said("Fly safe!")).toBe(false);
+});
+
+test("remarks stay above the head at every size of the interface", () => {
+  const { ui, actions, draw } = hud();
+  actions.speech.mockReturnValue([
+    { id: "a", text: "Hello there.", shown: 99, x: 480, y: 300 },
+  ]);
+  const words = vi.spyOn(ui, "text");
+  const place = () => {
+    words.mockClear();
+    draw();
+    const [, x, y] = words.mock.calls.find(([t]) => t === "Hello there.")!;
+    return { x: x * ui.scale, y: y * ui.scale };
+  };
+  const plain = place();
+  ui.scale = 1.25;
+  const large = place();
+  // The same head: larger letters, so they begin a little further out.
+  expect(large.y).toBeLessThan(300);
+  expect(Math.abs(large.x - plain.x)).toBeLessThan(30);
+  expect(Math.abs(large.y - plain.y)).toBeLessThan(30);
+});
+
+test("remarks above heads take no clicks and hide behind a window", () => {
+  const said = [{ id: "a", text: "Hello there.", shown: 99, x: 480, y: 300 }];
+  const { ui, actions, draw } = hud();
+  actions.speech.mockReturnValue(said);
+  const words = vi.spyOn(ui, "text");
+  const spoken = () => words.mock.calls.some(([t]) => t === "Hello there.");
+  expect(draw()).not.toContain("a");
+  expect(spoken()).toBe(true);
+  words.mockClear();
+  actions.readService.mockReturnValue({
+    draw: vi.fn(),
+  } as unknown as CanvasServiceView);
+  draw();
+  expect(spoken()).toBe(false);
 });
 
 test("Account lives in the menu: sign out and character transfer", () => {
@@ -911,6 +991,36 @@ test("the tooltip stands beside its object, with the default action alone until 
   tip = undefined;
   draw();
   expect(rows()).toEqual([]);
+});
+
+test("the tooltip keeps off the face and the words of who stands behind the counter", () => {
+  const counter = { x: 430, y: 300, w: 100, h: 40 },
+    face = { x: 480, y: 262, h: 24 };
+  const { ui, draw, actions } = hud(
+    {},
+    {
+      objectTip: () => bunk({ anchor: counter }),
+      // Nothing is free but the place above the counter, over the face.
+      faces: vi.fn(() => [face]),
+    },
+  );
+  actions.speech.mockReturnValue([
+    { id: "a", text: "Hello there.", shown: 99, x: face.x, y: face.y },
+  ]);
+  const words = vi.spyOn(ui, "text");
+  draw();
+  const { rect } = ui.hits.find((h) => h.id === "object-tip-lie")!;
+  const [, x, y] = words.mock.calls.find(([t]) => t === "Hello there.")!;
+  for (const [px, py] of [
+    [face.x, face.y + face.h / 2],
+    [x, y],
+  ])
+    expect(
+      px! > rect.x &&
+        px! < rect.x + rect.w &&
+        py! > rect.y &&
+        py! < rect.y + rect.h,
+    ).toBe(false);
 });
 
 test("what is asked for but not in the picture has no tooltip, the own seat keeps its place below", () => {
