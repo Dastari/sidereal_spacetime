@@ -50,9 +50,9 @@ it("takes every name from the sourced lists, one from each of two countries", ()
   const first = { male: PEOPLE.male, female: PEOPLE.female },
     lands: Record<string, string> = PEOPLE.last;
   expect(Object.keys(PEOPLE.posts).sort()).toEqual(
-    everybody.map(({ id }) => id).sort(),
+    all.map(({ id }) => id).sort(),
   );
-  for (const { name, look } of everybody) {
+  for (const { name, look } of all) {
     const [given, family] = name.split(" ") as [string, string],
       from = (first[look.bodyType] as Record<string, string>)[given];
     expect(from, name).toBeDefined();
@@ -60,8 +60,8 @@ it("takes every name from the sourced lists, one from each of two countries", ()
     expect(lands[family], name).not.toBe(from);
   }
   for (const i of [0, 1])
-    expect(new Set(everybody.map(({ name }) => name.split(" ")[i])).size).toBe(
-      everybody.length,
+    expect(new Set(all.map(({ name }) => name.split(" ")[i])).size).toBe(
+      all.length,
     );
 });
 
