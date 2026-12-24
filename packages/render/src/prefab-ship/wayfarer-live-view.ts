@@ -612,6 +612,8 @@ export async function createWayfarerLiveView(
     setView(options.view);
     return {
       root,
+      // Its lettering is part of the model.
+      setName: () => {},
       mapExhaust: mountExhaust(doc, options.catalog, mounted),
       // Authored geometry is already dressed. No procedural dressing is admitted to this view.
       dressed: {

@@ -78,6 +78,7 @@ import { archiveJson, archiveRow, requireOperationId } from "./ship-operator";
 import {
   applyPrefabReplacement,
   planPrefabReplacement,
+  replacedShipName,
   type ReplacePrefabShipArgs,
 } from "./ship-replace";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
@@ -484,7 +485,7 @@ function changeShipDesign(w: Work, id: string, design: string): Effect {
       undefined,
       {
         prefabId: design,
-        name: ship.name,
+        name: replacedShipName(db, ship, design),
         pose: { kind: "at", ...poseOfShip(motion) },
       },
       {

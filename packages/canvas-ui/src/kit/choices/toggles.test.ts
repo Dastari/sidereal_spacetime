@@ -70,6 +70,24 @@ describe("checkbox and switch", () => {
     f.key("Enter");
     expect(on).toBe(false);
   });
+  it("shows its word only while it is off", () => {
+    let on = true;
+    const words: string[] = [];
+    const f = mount((ui) => (r) => {
+      const text = vi.spyOn(ui, "text");
+      drawSwitch(ui, "drive", r, {
+        label: "Drive",
+        offText: "Off",
+        on,
+        change: (v) => (on = v),
+      });
+      words.splice(0, 99, ...text.mock.calls.map((c) => String(c[0])));
+      text.mockRestore();
+    });
+    expect(words).not.toContain("Off");
+    f.click("drive");
+    expect(words).toContain("Off");
+  });
   it("gives touch a 44 px row", () => {
     const f = mount((ui) => (r) => {
       drawSwitch(ui, "assist", r, { label: "A", on: false, change: () => {} });
