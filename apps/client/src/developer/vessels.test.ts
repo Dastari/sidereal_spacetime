@@ -453,12 +453,12 @@ describe("createVesselsRoom", () => {
                   ...(published
                     ? [
                         {
-                          id: "bp:ks-rev-2",
-                          name: "Keystone (rev 2)",
-                          detail: "Published rev 2",
+                          id: "bp:ks-rev-1",
+                          name: "Keystone (Published 1)",
+                          detail: "Published 1",
                           plan: false,
                           published: true,
-                          revision: 2,
+                          revision: 1_000_001,
                           designId: "keystone",
                         },
                       ]
@@ -540,9 +540,12 @@ describe("createVesselsRoom", () => {
     ]);
     expect(room.state().stationDraftDetail?.revision).toBe("2");
 
-    // Draw room and verify diff + enabled Publish rev 2 button
+    // Draw room and verify interactive stationMap, plain-word room label, diff, and enabled Publish button
     room.draw({ x: 12, y: 52, w: 1416, h: 800 });
-    expect(ui.view.inspector?.primary?.label).toBe("Publish rev 2…");
+    expect(ui.view.stage.stationMap?.plan.id).toBe("keystone");
+    expect(ui.view.inspector?.groups[0]?.title).toMatch(/^Room · /);
+    expect(ui.view.inspector?.groups[0]?.title).not.toContain("ID locked");
+    expect(ui.view.inspector?.primary?.label).toBe("Publish Dev rev 1…");
     expect(ui.view.inspector?.primary?.disabled).toBe(false);
     expect(
       ui.view.inspector?.changes.some((c) => c.id === "room-mod:wharf"),

@@ -47,6 +47,9 @@ import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { shipOrder } from "@sidereal/sim/ship-order";
 import {
   canonicalStationPlanJson,
+  DEVELOPER_STATION_REVISION_BASE,
+  editStation,
+  formatStationRevision,
   isServiceFixture,
   parseStationPlanJson,
   stationComparison,
@@ -81,7 +84,7 @@ import {
 import {
   checksForStation,
   stationPropertyGroups,
-  statsCardsForStation,
+  stationSummaryText,
   type StationSelection,
 } from "./vessels-station";
 
@@ -373,6 +376,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     stationDesignDetail: StationDraftDetail | undefined,
     stationBaselineDoc: StationPlan | undefined,
     stationPick: StationSelection | undefined,
+    stationDragRefusal: string | undefined,
     busy = false,
     publishing = false,
     renaming = "";
@@ -462,8 +466,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     const maxPub = designs
       .filter((d) => d.published && d.designId === designKey)
       .reduce((best, d) => Math.max(best, d.revision ?? 0), 0);
-    const baseRev = Math.max(detail.document.revision ?? 1, maxPub);
-    return baseRev + 1;
+    return Math.max(DEVELOPER_STATION_REVISION_BASE, maxPub) + 1;
   };
 
   const loadBaseline = async (
@@ -502,6 +505,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     stationDesignDetail = undefined;
     stationBaselineDoc = undefined;
     stationPick = undefined;
+    stationDragRefusal = undefined;
   };
 
   const ensureStationPick = (plan: StationPlan) => {
@@ -884,6 +888,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     const errors = checks.filter((c) => c.severity === "error");
     const diff = stationComparison(stationBaselineDoc, plan);
     const nextRev = nextStationRevisionFor(detail);
+    const nextLabel = formatStationRevision(nextRev);
     let blocked: string | undefined;
     if (!host.calls()) blocked = "The connection is down";
     else if (detail.dropped)
@@ -891,9 +896,9 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     else if (errors.length)
       blocked = `${errors.length} error${errors.length === 1 ? "" : "s"} must be fixed: ${errors[0]!.text}`;
     else if (diff.totalDiffs === 0)
-      blocked = `No changes since revision ${stationBaselineDoc?.revision ?? 1}`;
+      blocked = `No changes since ${formatStationRevision(stationBaselineDoc?.revision ?? 1)}`;
     const lines = [
-      `Writes immutable revision ${nextRev} of ${nameText(plan.name)} to published station plans`,
+      `Writes immutable ${nextLabel} of ${nameText(plan.name)} to published station plans`,
       "Live stations in the world are NOT changed (applying a revision stays a separate World action)",
       ...diff.lines.slice(0, 8),
       ...(diff.lines.length > 8
@@ -924,7 +929,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
       publishReview.close();
       await refresh(`station-draft:${current.id}`);
       say(
-        `Published revision ${nextRev} of ${nameText(current.document.name)}`,
+        `Saved ${formatStationRevision(nextRev)} of ${nameText(current.document.name)}`,
         undefined,
         "success",
       );
@@ -987,7 +992,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
       benchReview?.close();
       await refresh(`draft:${current.id}`);
       say(
-        `Published revision ${nextRev} of ${nameText(current.document.name)}`,
+        `Saved ${formatStationRevision(nextRev)} of ${nameText(current.document.name)}`,
         undefined,
         "success",
       );
@@ -1278,7 +1283,12 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
         label: d.name,
         icon: iconPainter("station"),
         detail: d.detail,
-        badge: { label: `Rev ${d.revision ?? 2}`, tone: "success" as const },
+        badge: {
+          label: formatStationRevision(
+            d.revision ?? DEVELOPER_STATION_REVISION_BASE + 1,
+          ),
+          tone: "success" as const,
+        },
       })),
       ...publishedShips.map((d) => ({
         id: `design:${d.id}`,
@@ -1688,34 +1698,55 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
                   }
               : selectedStationDesign?.published
                 ? {
-                    label: `Published rev ${selectedStationDesign.revision ?? plan.revision}`,
+                    label: formatStationRevision(
+                      selectedStationDesign.revision ?? plan.revision,
+                    ),
                     tone: "success",
                   }
                 : { label: "Authored station plan", tone: "accent" },
             tools,
-            launch: isStationDraft
-              ? {
-                  label: "Pick room to edit",
-                  detail: stationDraftDetail!.dropped
-                    ? "Bring this draft back before editing rooms, doors, or fixtures."
-                    : `Editing ${stationPick ? `${stationPick.kind} "${stationPick.id}"` : "station plan"} in the right inspector. Protected live IDs cannot be renamed or removed.`,
-                  disabled: stationDraftDetail!.dropped || busy,
-                  run: pickStationRoom,
-                }
-              : selectedStationDesign
-                ? {
-                    label: "Open as draft",
-                    detail:
-                      "Create an isolated station draft to edit room details, glass, non-service fixtures, and passable rooms/doors, then publish a new revision.",
-                    disabled: busy,
-                    run: () =>
-                      void openStationDraftFromDesign(selectedStationDesign),
-                  }
-                : undefined,
-            stats: statsCardsForStation(
+            stats: [],
+            stationMap: {
               plan,
-              isStationDraft ? stationBaselineDoc : undefined,
-            ),
+              selected: stationPick,
+              editable: isStationDraft && !stationDraftDetail!.dropped && !busy,
+              summary: stationSummaryText(plan),
+              refusal: stationDragRefusal,
+              onClearRefusal: () => {
+                stationDragRefusal = undefined;
+                ui.invalidate();
+              },
+              onSelect: (pick) => {
+                stationPick = pick;
+                stationDragRefusal = undefined;
+                ui.invalidate();
+              },
+              checkResize: (roomId, rect) => {
+                const res = editStation(
+                  plan,
+                  [{ do: "set-room", id: roomId, patch: { rect } }],
+                  { baseline: stationBaselineDoc ?? plan },
+                );
+                return res.ok ? undefined : res.problems[0]?.text;
+              },
+              onResizeRoom: (roomId, rect) => {
+                const res = editStation(
+                  plan,
+                  [{ do: "set-room", id: roomId, patch: { rect } }],
+                  { baseline: stationBaselineDoc ?? plan },
+                );
+                if (!res.ok) {
+                  stationDragRefusal =
+                    res.problems[0]?.text ?? "That edge cannot move there";
+                  ui.invalidate();
+                  return;
+                }
+                stationDragRefusal = undefined;
+                void commitStationCommands([
+                  { do: "set-room", id: roomId, patch: { rect } },
+                ]);
+              },
+            },
             checks,
             note: "Publishing saves a new station revision only; live stations are never changed here.",
           },
@@ -1725,15 +1756,18 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
             ).toUpperCase(),
             detail: isStationDraft
               ? `Station draft · rev ${stationDraftDetail!.revision}`
-              : selectedStationDesign?.published
-                ? `Published rev ${selectedStationDesign.revision ?? plan.revision}`
-                : `Authored rev ${plan.revision}`,
+              : formatStationRevision(
+                  selectedStationDesign?.revision ?? plan.revision,
+                ),
             groups: stationPropertyGroups(
               plan,
               activeStation,
               isStationDraft && !stationDraftDetail!.dropped,
               stationPick,
-              (cmds) => void commitStationCommands(cmds),
+              (cmds) => {
+                stationDragRefusal = undefined;
+                void commitStationCommands(cmds);
+              },
               busy || publishing,
               stationBaselineDoc,
             ),
@@ -1744,7 +1778,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
                     kind: "empty",
                     title: "Matches published plan",
                     detail:
-                      "Edit a room, door, or prop to prepare a new revision.",
+                      "Click a room, door, or prop on the map to edit it.",
                   }
                 : undefined
               : {
@@ -1755,7 +1789,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
             blocker: isStationDraft ? pubInfo?.blocked : undefined,
             primary: isStationDraft
               ? {
-                  label: `Publish rev ${pubInfo?.nextRev ?? 2}…`,
+                  label: `Publish ${formatStationRevision(pubInfo?.nextRev ?? DEVELOPER_STATION_REVISION_BASE + 1)}…`,
                   disabled: !!pubInfo?.blocked || busy || publishing,
                   pending: publishing,
                   run: () => {
@@ -1792,7 +1826,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
           publishReview.draw({
             title: `Publish ${nameText(stationDraftDetail.document.name)}`,
             plan: pubInfo.plan,
-            acceptLabel: `Publish rev ${pubInfo.nextRev}`,
+            acceptLabel: `Publish ${formatStationRevision(pubInfo.nextRev)}`,
             pending: publishing,
             accept: () => void executePublishStation(),
             again: () =>

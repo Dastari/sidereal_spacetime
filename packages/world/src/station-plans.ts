@@ -13,6 +13,7 @@ import {
 } from "@sidereal/sim/station-structure";
 import {
   DEVELOPER_STATION_WORKSPACE,
+  isDeveloperStationRevision,
   parseStationPlanBlueprint,
 } from "@sidereal/sim/station-draft";
 
@@ -28,11 +29,15 @@ interface BlueprintLookupDb {
   };
 }
 
-/** Undefined: use the plan that ships with the game. */
+/** Undefined: use the plan that ships with the game.
+ * Only revisions in the developer range (`>= DEVELOPER_STATION_REVISION_BASE`)
+ * consult `developer:station`, so a future shipped authored revision can never
+ * collide with or be shadowed by a developer-published revision. */
 const planDocument = (
   db: unknown,
   ref: StationPlanRef,
 ): StationPlanDocument | undefined => {
+  if (!isDeveloperStationRevision(ref.planRevision)) return undefined;
   const byWs = (db as BlueprintLookupDb | undefined)?.constructionBlueprint
     ?.by_workspace;
   if (!byWs) return undefined;

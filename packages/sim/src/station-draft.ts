@@ -30,6 +30,105 @@ import { stableStringify } from "./layout-geometry";
 
 export const DEVELOPER_STATION_WORKSPACE = "developer:station";
 export const STATION_BLUEPRINT_SCHEMA = "sidereal.station-plan-blueprint.v1";
+/**
+ * Revision namespace boundary separating shipped authored station plans
+ * (`1 .. 999_999`) from developer-published revisions (`1_000_001+`, still well
+ * inside `u32`). This makes a collision impossible when the game later ships a
+ * higher authored revision number.
+ */
+export const DEVELOPER_STATION_REVISION_BASE = 1_000_000;
+
+export const isDeveloperStationRevision = (revision: number): boolean =>
+  revision >= DEVELOPER_STATION_REVISION_BASE;
+
+export function formatStationRevision(revision: number): string {
+  if (revision >= DEVELOPER_STATION_REVISION_BASE) {
+    return `Dev rev ${revision - DEVELOPER_STATION_REVISION_BASE}`;
+  }
+  return `Shipped rev ${revision}`;
+}
+
+export function stationFixtureKindLabel(kind: string): string {
+  if (kind === "power-console") return "Power console";
+  if (kind.startsWith("equipment:")) {
+    const rest = kind.slice("equipment:".length).replace(/[-_]+/g, " ").trim();
+    return rest ? rest[0]!.toUpperCase() + rest.slice(1) : "Station equipment";
+  }
+  const clean = kind.replace(/[-_]+/g, " ").trim();
+  return clean ? clean[0]!.toUpperCase() + clean.slice(1) : "Prop";
+}
+
+export function stationDoorName(plan: StationPlan, door: StationDoor): string {
+  const a = plan.rooms.find((r) => r.id === door.a)?.name ?? door.a;
+  const b = plan.rooms.find((r) => r.id === door.b)?.name ?? door.b;
+  return `${a} ↔ ${b}`;
+}
+
+/** Turns low-level `stationPlanErrors` messages into plain words using room names. */
+export function plainStationPlanError(plan: StationPlan, raw: string): string {
+  const rooms = new Map(plan.rooms.map((r) => [r.id, r]));
+  const doors = new Map(plan.doors.map((d) => [d.id, d]));
+  const fixtures = new Map(plan.fixtures.map((f) => [f.id, f]));
+  const links = new Map(plan.links.map((l) => [l.id, l]));
+  const roomText = (id: string) => {
+    const r = rooms.get(id);
+    return r ? `Room "${r.name}"` : `Room "${id}"`;
+  };
+  const doorText = (id: string) => {
+    const d = doors.get(id);
+    return d ? `Door between ${stationDoorName(plan, d)}` : `Door "${id}"`;
+  };
+  const fixText = (id: string) => {
+    const f = fixtures.get(id);
+    if (!f) return `Prop "${id}"`;
+    const kind = stationFixtureKindLabel(f.kind);
+    return f.text ? `${kind} "${f.text}"` : kind;
+  };
+  const linkText = (id: string) => {
+    const l = links.get(id);
+    return l ? (l.kind === "stair" ? "Stairs" : "Lift") : `Link "${id}"`;
+  };
+
+  let m = /^(\S+) overlaps (\S+)$/.exec(raw);
+  if (m) return `${roomText(m[1]!)} overlaps ${roomText(m[2]!)}`;
+
+  m = /^(\S+) is off the 1 m grid$/.exec(raw);
+  if (m) return `${roomText(m[1]!)} must stay on the 1 m grid`;
+
+  m = /^(\S+) has a glass roof under another room$/.exec(raw);
+  if (m)
+    return `${roomText(m[1]!)} cannot have a glass roof under an upper room`;
+
+  m = /^(\S+) has glass on side ([nesw]) without space there$/.exec(raw);
+  if (m) {
+    const side =
+      { n: "north", e: "east", s: "south", w: "west" }[m[2]!] ?? m[2]!;
+    return `${roomText(m[1]!)} has glass on its ${side} wall where another room sits`;
+  }
+
+  m = /^(\S+) is not on the wall its rooms share$/.exec(raw);
+  if (m)
+    return `${doorText(m[1]!)} no longer sits on the wall between its two rooms`;
+
+  m = /^(\S+) joins rooms that are not on its deck$/.exec(raw);
+  if (m) return `${doorText(m[1]!)} must join two rooms on the same deck`;
+
+  m = /^(\S+) is outside (\S+)$/.exec(raw);
+  if (m) return `${fixText(m[1]!)} would fall outside ${roomText(m[2]!)}`;
+
+  m = /^(\S+) opens onto no floor at deck (\d+)$/.exec(raw);
+  if (m)
+    return `${linkText(m[1]!)} would open onto empty space on deck ${m[2]!}`;
+
+  m = /^(\S+) has no way on or off at deck (\d+)$/.exec(raw);
+  if (m)
+    return `${linkText(m[1]!)} needs room to step on and off on deck ${m[2]!}`;
+
+  m = /^(\S+) is in a missing room$/.exec(raw);
+  if (m) return `${fixText(m[1]!)} has no room under it`;
+
+  return raw;
+}
 
 export function parseStationPlanBlueprint(canonical: string): StationPlan {
   const parsed = JSON.parse(canonical) as {
@@ -237,9 +336,9 @@ export function validateStationDraft(
   plan: StationPlan,
   baseline?: StationPlan,
 ): DraftProblem[] {
-  const out: DraftProblem[] = stationPlanErrors(plan).map((text, idx) => ({
+  const out: DraftProblem[] = stationPlanErrors(plan).map((raw, idx) => ({
     code: `station-plan-${idx}`,
-    text,
+    text: plainStationPlanError(plan, raw),
     severity: "error",
   }));
   if (baseline) {
@@ -723,6 +822,39 @@ export function editStation(
         if (idx === -1)
           return reject(`Room "${cmd.id}" does not exist`, cmd.id);
         const old = rooms[idx]!;
+        if (cmd.patch.rect) {
+          const [x0, y0, x1, y1] = cmd.patch.rect;
+          if (
+            !Number.isInteger(x0) ||
+            !Number.isInteger(y0) ||
+            !Number.isInteger(x1) ||
+            !Number.isInteger(y1)
+          ) {
+            return reject(
+              `Room "${old.name}" edges must stay on the 1 m grid`,
+              cmd.id,
+            );
+          }
+          if (x1 - x0 < 2 || y1 - y0 < 2) {
+            return reject(
+              `Room "${old.name}" must be at least 2 × 2 m`,
+              cmd.id,
+            );
+          }
+          const wing = before.wings.find((w) => w.id === old.wing);
+          if (
+            wing &&
+            (x0 < wing.bounds[0] ||
+              y0 < wing.bounds[1] ||
+              x1 > wing.bounds[2] ||
+              y1 > wing.bounds[3])
+          ) {
+            return reject(
+              `Room "${old.name}" cannot extend outside wing bounds`,
+              cmd.id,
+            );
+          }
+        }
         if (
           cmd.patch.district &&
           !before.districts.some((d) => d.id === cmd.patch.district)

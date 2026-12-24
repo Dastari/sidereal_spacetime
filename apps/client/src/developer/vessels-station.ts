@@ -14,7 +14,10 @@ import type {
   StationPlan,
 } from "@sidereal/content/station-plan";
 import {
+  formatStationRevision,
   isServiceFixture,
+  stationDoorName,
+  stationFixtureKindLabel,
   stationProtectedIds,
   validateStationDraft,
   type StationCommand,
@@ -49,6 +52,11 @@ export function checksForStation(
     text: p.text,
     piece: p.piece,
   }));
+}
+
+export function stationSummaryText(plan: StationPlan): string {
+  const nonService = plan.fixtures.filter((f) => !isServiceFixture(f)).length;
+  return `${plan.rooms.length} rooms · ${plan.doors.length} doors · ${nonService} props · ${plan.berths.length} berths`;
 }
 
 export function statsCardsForStation(
@@ -117,9 +125,11 @@ export function stationPropertyGroups(
     const room = plan.rooms.find((r) => r.id === selection.id);
     if (room) {
       const guarded = prot.rooms.has(room.id);
+      const widthM = room.rect[2] - room.rect[0];
+      const depthM = room.rect[3] - room.rect[1];
       groups.push({
         id: "station-room",
-        title: `Room · ${room.id}${guarded ? " (ID locked)" : ""}`,
+        title: `Room · ${room.name}`,
         fields: isDraft
           ? [
               {
@@ -209,6 +219,18 @@ export function stationPropertyGroups(
                     },
                   ]),
               },
+              {
+                id: "room-size",
+                label: "Size",
+                kind: "fact",
+                value: `${widthM} × ${depthM} m · Deck ${room.deck}`,
+              },
+              {
+                id: "room-id",
+                label: "Plan ID",
+                kind: "fact",
+                value: guarded ? `${room.id} · kept for live station` : room.id,
+              },
             ]
           : [
               {
@@ -227,13 +249,19 @@ export function stationPropertyGroups(
                 id: "room-access",
                 label: "Access",
                 kind: "fact",
-                value: room.access,
+                value: room.access === "public" ? "Public" : "Staff",
               },
               {
-                id: "room-deck",
-                label: "Deck",
+                id: "room-size",
+                label: "Size",
                 kind: "fact",
-                value: `Deck ${room.deck}`,
+                value: `${widthM} × ${depthM} m · Deck ${room.deck}`,
+              },
+              {
+                id: "room-id",
+                label: "Plan ID",
+                kind: "fact",
+                value: room.id,
               },
             ],
       });
@@ -241,9 +269,11 @@ export function stationPropertyGroups(
   } else if (selection?.kind === "door") {
     const door = plan.doors.find((d) => d.id === selection.id);
     if (door) {
+      const joinsLabel = stationDoorName(plan, door);
+      const guarded = prot.doors.has(door.id);
       groups.push({
         id: "station-door",
-        title: `Door · ${door.id}${prot.doors.has(door.id) ? " (ID locked)" : ""}`,
+        title: `Door · ${joinsLabel}`,
         fields: isDraft
           ? [
               {
@@ -286,13 +316,21 @@ export function stationPropertyGroups(
                 onChange: (width) =>
                   commit([{ do: "set-door", id: door.id, patch: { width } }]),
               },
+              {
+                id: "door-id",
+                label: "Plan ID",
+                kind: "fact",
+                value: guarded ? `${door.id} · kept for live doors` : door.id,
+              },
             ]
           : [
               {
                 id: "door-kind",
                 label: "Kind",
                 kind: "fact",
-                value: door.kind,
+                value:
+                  DOOR_KIND_OPTIONS.find((o) => o.value === door.kind)?.label ??
+                  door.kind,
               },
               {
                 id: "door-width",
@@ -304,7 +342,13 @@ export function stationPropertyGroups(
                 id: "door-rooms",
                 label: "Joins",
                 kind: "fact",
-                value: `${door.a} ↔ ${door.b}`,
+                value: joinsLabel,
+              },
+              {
+                id: "door-id",
+                label: "Plan ID",
+                kind: "fact",
+                value: door.id,
               },
             ],
       });
@@ -313,9 +357,12 @@ export function stationPropertyGroups(
     const fix = plan.fixtures.find((f) => f.id === selection.id);
     if (fix) {
       const locked = prot.fixtures.has(fix.id) || isServiceFixture(fix);
+      const kindLabel = stationFixtureKindLabel(fix.kind);
+      const roomName =
+        plan.rooms.find((r) => r.id === fix.room)?.name ?? fix.room;
       groups.push({
         id: "station-fixture",
-        title: `Fixture · ${fix.id}${locked ? " (service-owned)" : ""}`,
+        title: fix.text ? `${kindLabel} · ${fix.text}` : kindLabel,
         fields:
           isDraft && !locked
             ? [
@@ -388,25 +435,53 @@ export function stationPropertyGroups(
                       },
                     ]),
                 },
+                {
+                  id: "fix-room",
+                  label: "Room",
+                  kind: "fact",
+                  value: roomName,
+                },
+                {
+                  id: "fix-id",
+                  label: "Plan ID",
+                  kind: "fact",
+                  value: fix.id,
+                },
               ]
             : [
                 {
                   id: "fix-kind",
                   label: "Kind",
                   kind: "fact",
-                  value: fix.kind,
+                  value: kindLabel,
                 },
                 {
                   id: "fix-room",
                   label: "Room",
                   kind: "fact",
-                  value: fix.room,
+                  value: roomName,
                 },
                 {
                   id: "fix-pos",
-                  label: "At",
+                  label: "Position",
                   kind: "fact",
-                  value: `(${fix.at[0].toFixed(1)}, ${fix.at[1].toFixed(1)})`,
+                  value: `${fix.at[0].toFixed(1)}, ${fix.at[1].toFixed(1)} m`,
+                },
+                ...(locked
+                  ? [
+                      {
+                        id: "fix-owner",
+                        label: "Managed by",
+                        kind: "fact" as const,
+                        value: "Station services (read-only here)",
+                      },
+                    ]
+                  : []),
+                {
+                  id: "fix-id",
+                  label: "Plan ID",
+                  kind: "fact",
+                  value: fix.id,
                 },
               ],
       });
@@ -420,13 +495,13 @@ export function stationPropertyGroups(
       { id: "plan-id", label: "Plan ID", kind: "fact", value: plan.id },
       {
         id: "plan-rev",
-        label: "Plan rev",
+        label: "Revision",
         kind: "fact",
-        value: `rev ${plan.revision}`,
+        value: formatStationRevision(plan.revision),
       },
       {
         id: "plan-prot",
-        label: "Protected IDs",
+        label: "Live links",
         kind: "fact",
         value: `${prot.rooms.size} rooms · ${prot.doors.size} doors`,
       },
