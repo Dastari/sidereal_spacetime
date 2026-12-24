@@ -537,6 +537,14 @@ import * as stationHosting from "./station-hosting";
 import * as stationShops from "./station-shops";
 import { stepStationEconomy } from "./station-economy";
 import {
+  stepDeliveryShips,
+  visibleDeliveryShips as visibleDeliveryShipRows,
+} from "./station-delivery-ship";
+import {
+  stationDeliveryShip,
+  visibleDeliveryShipProjection,
+} from "./station-delivery-ship-tables";
+import {
   stationDelivery,
   stationEconomy,
   stationStockChange,
@@ -1076,6 +1084,7 @@ const db = schema(
     stationShopState,
     stationEconomy,
     stationDelivery,
+    stationDeliveryShip,
     stationStockChange,
     stationFreight,
     substanceState: contrabandTables.substanceState,
@@ -2019,6 +2028,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     runningDark.stepRunningDark(ctx, shipDocked);
     shipPower.stepShipPower(ctx);
     stepStationEconomy(ctx, previous?.last);
+    stepDeliveryShips(ctx, previous?.last);
     // The canonical contact island advances once for all admitted ships/bodies,
     // never inside the legacy per-owner loop below.
     const physics = stepSharedWorld(ctx, undefined, {
@@ -4820,6 +4830,11 @@ export const visibleStationDeliveries = db.view(
   { name: "visible_station_deliveries", public: true },
   t.array(visibleStationDeliveryProjection),
   auth.gameView(stationShops.visibleStationDeliveries),
+);
+export const visibleDeliveryShips = db.view(
+  { name: "visible_delivery_ships", public: true },
+  t.array(visibleDeliveryShipProjection),
+  auth.gameView(visibleDeliveryShipRows),
 );
 export const ownStationFreight = db.view(
   { name: "own_station_freight", public: true },

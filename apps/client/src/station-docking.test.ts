@@ -93,6 +93,7 @@ function world(options: {
     ownStationBerth: table("shipId", options.claim ? [options.claim] : []),
     visibleStationBerths: table("key", options.berths),
     visibleStationHatches: table("key"),
+    visibleDeliveryShips: table("id"),
     visibleStationCargo: table("containerId", options.crates),
     ownStationCargo: table("containerId", options.own),
     ownStationWarnings: table("stationId", options.warnings),

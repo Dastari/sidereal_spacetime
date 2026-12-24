@@ -17,6 +17,7 @@
     "./station-jobs": "./src/station-jobs.ts",
     "./station-shops": "./src/station-shops.ts",
     "./station-economy": "./src/station-economy.ts",
+    "./station-delivery-ship": "./src/station-delivery-ship.ts",
     "./contraband": "./src/contraband.ts",
     "./supercruise": "./src/supercruise.ts",
     "./station-seats": "./src/station-seats.ts",

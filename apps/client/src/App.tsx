@@ -83,6 +83,7 @@ import {
 import { evaSuitCheck, isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
 import { useSharedWorldEntry } from "./use-shared-world-entry";
 import { remoteExhaustByShip } from "./remote-exhaust";
+import { createDeliveryShips } from "./delivery-ships";
 import {
   buildConstructionDoors,
   createModulePreloader,
@@ -513,6 +514,9 @@ export default function App({
   const [modelStatus, setModelStatus] = useState("Loading vessel"),
     [pending, setPending] = useState(false);
   const connection = useRef<DbConnection | null>(null);
+  const [deliveryShips] = useState(() =>
+    createDeliveryShips(sharedStore, () => connection.current),
+  );
   const connectionEpoch = useRef(0);
   const combatInputRef = useRef<ReturnType<typeof createCombatInput> | null>(
     null,
@@ -3652,7 +3656,7 @@ export default function App({
                       : undefined,
                   // Other players' ships: exterior only, from the accepted visible_ship_* views.
                   ships: {
-                    store: sharedPresentation.store,
+                    store: deliveryShips.store,
                     localShipId: () =>
                       developerOpen.current
                         ? developerBuilt.current()
@@ -3660,9 +3664,11 @@ export default function App({
                     warmShipId: () => live.current.ship?.id,
                     exhaust: () => {
                       const conn = connection.current;
-                      return remoteExhaustCache.get(
-                        conn,
-                        getDomainRevisions(conn).exhaust,
+                      return deliveryShips.exhaust(
+                        remoteExhaustCache.get(
+                          conn,
+                          getDomainRevisions(conn).exhaust,
+                        ),
                       );
                     },
                     runningDark: () => {

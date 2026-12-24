@@ -17,6 +17,7 @@ import {
   SUPPLY_FILL,
   SUPPLY_LINES,
 } from "@sidereal/content/shop-economy";
+import { METAL_A_DAY } from "@sidereal/content/shop-metal";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import {
   shopOffers,
@@ -142,7 +143,8 @@ export function openingAmount(stationId: string, shelf: Shelf): number {
     );
   if (shelf.kind === "basic") return full;
   if (shelf.kind === "scarce") return Math.round(chance("fill") * full);
-  if (chance("empty") < SHOP_STOCK.emptyShare) return 0;
+  if (shelf.kind === "ordinary" && chance("empty") < SHOP_STOCK.emptyShare)
+    return 0;
   const { leastShare } = SHOP_STOCK;
   return Math.max(
     1,
@@ -256,6 +258,15 @@ export function loadDelivery(
   if (route === "parts") {
     load(below(0.5, "scarce"), PARTS_PIECES.scarce, 0.6, () => 1);
     load(below(0.5, "issue"), PARTS_PIECES.issue, 0.6, () => 1);
+    return lines;
+  }
+  if (route === "metal") {
+    load(
+      shelves.filter(({ kind }) => kind === "metal"),
+      Infinity,
+      0,
+      ({ offer }) => METAL_A_DAY[offer.definitionId] ?? 0,
+    );
     return lines;
   }
   const ordinary = shelves.filter(({ kind }) => kind === "ordinary");

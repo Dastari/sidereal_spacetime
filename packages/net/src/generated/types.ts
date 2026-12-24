@@ -1559,6 +1559,22 @@ export const DefensePlatformBerth = __t.object("DefensePlatformBerth", {
 });
 export type DefensePlatformBerth = __Infer<typeof DefensePlatformBerth>;
 
+export const DeliveryShipStatus = __t.object("DeliveryShipStatus", {
+  id: __t.string(),
+  stationId: __t.string(),
+  route: __t.string(),
+  berthId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  heading: __t.f64(),
+  collarM: __t.f64(),
+  shiftM: __t.f64(),
+  arrivesMicros: __t.i64(),
+  crates: __t.string(),
+  sentMicros: __t.i64(),
+});
+export type DeliveryShipStatus = __Infer<typeof DeliveryShipStatus>;
+
 export const DeveloperSession = __t.object("DeveloperSession", {
   characterId: __t.string(),
   owner: __t.identity(),
@@ -5146,6 +5162,22 @@ export const StationDelivery = __t.object("StationDelivery", {
 });
 export type StationDelivery = __Infer<typeof StationDelivery>;
 
+export const StationDeliveryShip = __t.object("StationDeliveryShip", {
+  id: __t.string(),
+  stationId: __t.string(),
+  route: __t.string(),
+  berthId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  heading: __t.f64(),
+  collarM: __t.f64(),
+  shiftM: __t.f64(),
+  arrivesMicros: __t.i64(),
+  crates: __t.string(),
+  sentMicros: __t.i64(),
+});
+export type StationDeliveryShip = __Infer<typeof StationDeliveryShip>;
+
 export const StationDoorInView = __t.object("StationDoorInView", {
   id: __t.string(),
   stationId: __t.string(),
@@ -5215,6 +5247,7 @@ export const StationEconomy = __t.object("StationEconomy", {
   purse: __t.u64(),
   purseMicros: __t.i64(),
   movements: __t.u64(),
+  goodsKey: __t.string(),
 });
 export type StationEconomy = __Infer<typeof StationEconomy>;
 
@@ -5906,6 +5939,9 @@ export type VisibleCrewPresentation = __Infer<typeof VisibleCrewPresentation>;
 
 export const VisibleCrewStance = __t.object("VisibleCrewStance", {});
 export type VisibleCrewStance = __Infer<typeof VisibleCrewStance>;
+
+export const VisibleDeliveryShips = __t.object("VisibleDeliveryShips", {});
+export type VisibleDeliveryShips = __Infer<typeof VisibleDeliveryShips>;
 
 export const VisibleDrone = __t.object("VisibleDrone", {
   id: __t.string(),
