@@ -297,6 +297,27 @@ test("nobody chats while a guard warns the player", () => {
   expect(said("Fly safe!")).toBe(false);
 });
 
+test("remarks stay above the head at every size of the interface", () => {
+  const { ui, actions, draw } = hud();
+  actions.speech.mockReturnValue([
+    { id: "a", text: "Hello there.", shown: 99, x: 480, y: 300 },
+  ]);
+  const words = vi.spyOn(ui, "text");
+  const place = () => {
+    words.mockClear();
+    draw();
+    const [, x, y] = words.mock.calls.find(([t]) => t === "Hello there.")!;
+    return { x: x * ui.scale, y: y * ui.scale };
+  };
+  const plain = place();
+  ui.scale = 1.25;
+  const large = place();
+  // The same head: larger letters, so they begin a little further out.
+  expect(large.y).toBeLessThan(300);
+  expect(Math.abs(large.x - plain.x)).toBeLessThan(30);
+  expect(Math.abs(large.y - plain.y)).toBeLessThan(30);
+});
+
 test("remarks above heads take no clicks and hide behind a window", () => {
   const said = [{ id: "a", text: "Hello there.", shown: 99, x: 480, y: 300 }];
   const { ui, actions, draw } = hud();

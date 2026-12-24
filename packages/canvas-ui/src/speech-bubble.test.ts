@@ -50,8 +50,17 @@ it("stands above the head and gives way to what the player works with", () => {
   const tip = { x: 520, y: 200, w: 200, h: 120 };
   const left = placeSpeech(head, size, bounds, [tip])!;
   expect(left.x + left.w).toBeLessThanOrEqual(tip.x);
+  // The whole place is taken: it goes above that, still over the head.
+  const wide = { x: 300, y: 226, w: 400, h: 60 },
+    raised = placeSpeech(head, size, bounds, [wide])!;
+  expect(raised.y + raised.h).toBeLessThan(wide.y);
+  expect(raised.x + raised.w / 2).toBeCloseTo(head.x, 0);
+  // Not so high that nobody knows whose words they are, and not off the screen.
   expect(
-    placeSpeech(head, size, bounds, [{ x: 300, y: 200, w: 400, h: 120 }]),
+    placeSpeech(head, size, bounds, [{ ...wide, y: 100, h: 200 }]),
+  ).toBeUndefined();
+  expect(
+    placeSpeech({ x: 480, y: 110 }, size, bounds, [{ ...wide, y: 50 }]),
   ).toBeUndefined();
 });
 

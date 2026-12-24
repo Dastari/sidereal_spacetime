@@ -1113,14 +1113,18 @@ export function createGameUI(
     state.hasActor && state.connected && !menu && !inventory?.isOpen()
       ? actions.noticed?.()
       : undefined;
-  const speechNow = () =>
+  const speechNow = (): readonly SpeechBubble[] =>
     state.hasActor &&
     state.connected &&
     !menu &&
     !inventory?.isOpen() &&
     !warned() &&
     !actions.readService?.()
-      ? (actions.speech?.() ?? [])
+      ? (actions.speech?.() ?? []).map((said) => ({
+          ...said,
+          x: said.x / ui.scale,
+          y: said.y / ui.scale,
+        }))
       : [];
   const dockingState = () =>
     state.hasActor &&

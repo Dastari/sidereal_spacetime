@@ -21,6 +21,8 @@ const SIZE = 15,
   /** Three short lines at most; the longest remark has 80 letters. */
   WIDEST = 216,
   MARGIN = 8,
+  /** So far above the head it still belongs to it. */
+  RAISE = 120,
   /** It moves in steps of this many pixels, so that a player who walks does not
    * paint the whole screen again for less than one can see. */
   STEP = 2;
@@ -48,8 +50,9 @@ export const speechRevision = (all: readonly SpeechBubble[]) =>
     )
     .join("|");
 
-/** Above the head, or a little to a side of it; nothing where it would cover
- * what the player works with, or when the head is out of the picture. */
+/** Above the head, a little to a side of it, or higher, above what the player
+ * works with. Nothing without room for it, or when the head is out of the
+ * picture. */
 export function placeSpeech(
   head: { x: number; y: number },
   size: { w: number; h: number },
@@ -65,26 +68,35 @@ export function placeSpeech(
     y > bounds.y + bounds.h
   )
     return undefined;
-  for (const lean of [0, -0.36, 0.36]) {
-    const rect = {
-      x: Math.round(
-        inside(
-          step(x) - size.w / 2 + lean * size.w,
-          bounds.x + MARGIN,
-          bounds.x + bounds.w - MARGIN - size.w,
+  const low = Math.round(step(y) - TAIL - size.h),
+    heights = [
+      low,
+      ...avoid
+        .map((other) => Math.floor(other.y - TAIL - size.h))
+        .filter((top) => top < low && top >= low - RAISE)
+        .sort((a, b) => b - a),
+    ];
+  for (const top of heights)
+    for (const lean of [0, -0.36, 0.36]) {
+      const rect = {
+        x: Math.round(
+          inside(
+            step(x) - size.w / 2 + lean * size.w,
+            bounds.x + MARGIN,
+            bounds.x + bounds.w - MARGIN - size.w,
+          ),
         ),
-      ),
-      y: Math.round(step(y) - TAIL - size.h),
-      ...size,
-    };
-    if (
-      rect.y >= bounds.y + MARGIN &&
-      x > rect.x + 10 &&
-      x < rect.x + rect.w - 10 &&
-      !avoid.some((other) => meet(rect, other))
-    )
-      return rect;
-  }
+        y: top,
+        ...size,
+      };
+      if (
+        rect.y >= bounds.y + MARGIN &&
+        x > rect.x + 10 &&
+        x < rect.x + rect.w - 10 &&
+        !avoid.some((other) => meet(rect, other))
+      )
+        return rect;
+    }
   return undefined;
 }
 
