@@ -12,6 +12,8 @@ import {
   spaceContacts,
   systemPlace,
 } from "./ship-place-tables";
+import { shipRest } from "./ship-rest-tables";
+import { shipRestOf, wakeShip, wakeShipAir } from "./ship-rest";
 import { syncShipPlaces } from "./ship-place";
 import { syncOutlooks } from "./station-outlook";
 import {
@@ -1053,6 +1055,7 @@ const db = schema(
     spaceContacts,
     scannerMarkKey,
     shipPowerLevel,
+    shipRest,
     shipBurnerShown,
     shipFuelShown,
     shipTanksShown,
@@ -1451,6 +1454,7 @@ export const setSupercruise = db.reducer(
     if (!enabled) {
       if (current) {
         ctx.db.shipTransit.shipId.delete(shipId);
+        wakeShip(ctx.db, shipId);
         const prior = ctx.db.input.characterId.find(actor.id);
         if (prior)
           ctx.db.input.characterId.update({
@@ -1517,6 +1521,7 @@ export const setSupercruise = db.reducer(
     };
     if (current) ctx.db.shipTransit.shipId.update(row);
     else ctx.db.shipTransit.insert(row);
+    wakeShip(ctx.db, shipId);
     shields.suspendShipShields(ctx, shipId);
     const input = ctx.db.input.characterId.find(actor.id);
     if (!input) throw new SenderError("No helm input");
@@ -1945,6 +1950,9 @@ function walkFor(
   ) {
     syncSight(ctx.db, after);
     const afterVisit = ctx.db.stationVisit.characterId.find(characterId);
+    if (!afterVisit && after.shipId && shipRestOf(ctx.db, after.shipId)?.air) {
+      wakeShipAir(ctx.db, after.shipId);
+    }
     if (
       before &&
       beforeVisit &&
@@ -2218,21 +2226,42 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
           shipLogic.shipPrefabBinding(ctx.db, shipId)?.eva,
         stationKeeping: (shipId) =>
           ctx.db.defensePlatformBerth.shipId.find(shipId) ?? undefined,
-        compileDirty: (systemId) => {
-          let count = 0;
-          for (const ship of shipMotionsIn(ctx.db, systemId)) {
-            if (++count > 60) throw Error("Flight migration admission budget");
-            queueWayfarerFixedMainCorrection(
-              ctx.db,
-              ship.shipId,
-              ctx.timestamp.microsSinceUnixEpoch,
-            );
-            if (!ctx.db.constructionFlightCompiled.shipId.find(ship.shipId))
-              markFlightDirty(
+        compileDirty: (systemId, shipIds) => {
+          if (shipIds) {
+            if (shipIds.length > 60)
+              throw Error("Flight migration admission budget");
+            for (const shipId of shipIds) {
+              if (shipRestOf(ctx.db, shipId)?.flight) continue;
+              queueWayfarerFixedMainCorrection(
+                ctx.db,
+                shipId,
+                ctx.timestamp.microsSinceUnixEpoch,
+              );
+              if (!ctx.db.constructionFlightCompiled.shipId.find(shipId))
+                markFlightDirty(
+                  ctx.db,
+                  shipId,
+                  ctx.timestamp.microsSinceUnixEpoch,
+                );
+            }
+          } else {
+            let count = 0;
+            for (const ship of shipMotionsIn(ctx.db, systemId)) {
+              if (++count > 60)
+                throw Error("Flight migration admission budget");
+              if (shipRestOf(ctx.db, ship.shipId)?.flight) continue;
+              queueWayfarerFixedMainCorrection(
                 ctx.db,
                 ship.shipId,
                 ctx.timestamp.microsSinceUnixEpoch,
               );
+              if (!ctx.db.constructionFlightCompiled.shipId.find(ship.shipId))
+                markFlightDirty(
+                  ctx.db,
+                  ship.shipId,
+                  ctx.timestamp.microsSinceUnixEpoch,
+                );
+            }
           }
           compileDirtyFlights(ctx.db, (shipId) =>
             readConstructionFlightInput(ctx, shipId),

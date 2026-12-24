@@ -47,6 +47,7 @@ import { editVessel, PLAYER_PROFILE } from "@sidereal/sim/vessel-edit";
 import { activeCharacterFor } from "./active-character";
 import { connectedActor } from "./cargo-containers";
 import { markShipFlightDirty } from "./construction-flight-dirty";
+import { wakeShip } from "./ship-rest";
 import { assertShipSizeAllowed } from "./hull-plans";
 import { commitPin, itemDefinitions } from "./item-definitions";
 import {
@@ -904,6 +905,7 @@ export function startShipBuildQueue(
     revision: 1n,
   });
   scheduleQueueWake(ctx, shipId, firstEnd);
+  wakeShip(ctx.db, shipId);
   writeStationReceipt(ctx, {
     id: receipt.id,
     actorId: actor.id,

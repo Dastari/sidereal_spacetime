@@ -6,6 +6,7 @@ import { castEvaHullBeam } from "@sidereal/sim/eva";
 import { weaponCycle } from "@sidereal/sim/ship-defense";
 import type world from "./index";
 import { shipPrefabBinding } from "./ship-logic";
+import { wakeShipPower } from "./ship-rest";
 import { resolveShipStrike } from "./ship-shields";
 import {
   archiveJson,
@@ -136,7 +137,10 @@ export function shieldRangePulse(
       hullOverflow: strike.physical,
     };
   });
-  if (compare) db.shieldSector.key.update(start);
+  if (compare) {
+    db.shieldSector.key.update(start);
+    wakeShipPower(db, shipId);
+  }
   db.shipOperatorOperation.insert({
     operationId,
     principal: ctx.sender,

@@ -65,6 +65,17 @@ import type {
   BodyMotionRow,
 } from "./shared-world";
 import { shipMotionOf, shipMotionsIn, writeShipMotion } from "./ship-motion";
+import {
+  cachedFlightDefinition,
+  flightKeyDigest,
+  noteSafetyChecked,
+  rememberFlightDefinition,
+  safetyCheckDue,
+  setShipRest,
+  shipRestOf,
+  wakeShipFlight,
+  warnUnwokenDrift,
+} from "./ship-rest";
 interface Actor {
   id: string;
   owner: Identity;
@@ -158,6 +169,122 @@ function elsewhere(db: SharedWorldDatabase, id: string, systemId: string) {
   const at = shipMotionOf(db, id) ?? db.bodyWorldMotion.bodyId.find(id);
   return !!at && at.systemId !== systemId;
 }
+/** Full authoritative content digest of a ship's flight definition and contact outline.
+ * Because this hashes every committed field that feeds `resolveShipFlightDefinition` and
+ * `contactOutline`, a rolled-back reducer's cache entry can never match a different committed row. */
+function computeFlightKey(
+  db: object,
+  shipId: string,
+  outline: ReturnType<typeof contactOutline> | undefined,
+): { flightKey: string; contentKey: string } | undefined {
+  const ext = db as {
+    constructionInstance?: {
+      id: { find(id: string): { revision: bigint } | null | undefined };
+    };
+    constructionFlightBinding?: {
+      shipId: {
+        find(id: string):
+          | {
+              shipId: string;
+              instanceId: string;
+              instanceRevision: bigint;
+              definitionId: string;
+              definitionSha256: string;
+              lifecycle: string;
+              stationId: string;
+              deckId: string;
+              revision: bigint;
+            }
+          | null
+          | undefined;
+      };
+    };
+    constructionFlightCompiled?: {
+      shipId: {
+        find(id: string):
+          | {
+              revision: bigint;
+              status: string;
+              reason: string;
+              inputHash: string;
+              definitionHash: string;
+              massKg: number;
+              centerX: number;
+              centerY: number;
+              inertiaKgM2: number;
+              hullJson: string;
+              actuatorsJson: string;
+              computersJson: string;
+              envelopeJson: string;
+            }
+          | null
+          | undefined;
+      };
+    };
+    constructionFlightFitting?: {
+      by_ship: {
+        filter(shipId: string): Iterable<{
+          id: string;
+          placedObjectId: string;
+          sourceDeviceId: string;
+          definitionId: string;
+          definitionRevision: number;
+          installed: boolean;
+          powered: boolean;
+          availability: number;
+          revision: bigint;
+        }>;
+      };
+    };
+  };
+  const b = ext.constructionFlightBinding?.shipId.find(shipId);
+  const c = ext.constructionFlightCompiled?.shipId.find(shipId);
+  if (!b || !c) return undefined;
+  const instRev = ext.constructionInstance?.id.find(shipId)?.revision;
+  const fittings = ext.constructionFlightFitting
+    ? [...ext.constructionFlightFitting.by_ship.filter(shipId)]
+        .map((f) => [
+          f.id,
+          f.placedObjectId,
+          f.sourceDeviceId,
+          f.definitionId,
+          f.definitionRevision,
+          f.installed,
+          f.powered,
+          f.availability,
+          f.revision.toString(),
+        ])
+        .sort((a, z) => (a[0]! < z[0]! ? -1 : a[0]! > z[0]! ? 1 : 0))
+    : [];
+  const contentKey = JSON.stringify([
+    instRev?.toString() ?? "",
+    b.shipId,
+    b.instanceId,
+    b.instanceRevision.toString(),
+    b.definitionId,
+    b.definitionSha256,
+    b.lifecycle,
+    b.stationId,
+    b.deckId,
+    b.revision.toString(),
+    c.revision.toString(),
+    c.status,
+    c.reason,
+    c.inputHash,
+    c.definitionHash,
+    c.massKg,
+    c.centerX,
+    c.centerY,
+    c.inertiaKgM2,
+    c.hullJson,
+    c.actuatorsJson,
+    c.computersJson,
+    c.envelopeJson,
+    fittings,
+    outline ?? null,
+  ]);
+  return { flightKey: flightKeyDigest(contentKey), contentKey };
+}
 /** One invocation per fixed world tick/system, never once per observer or ship.
  * All ship inertia, hull offsets and control inputs come from compiled authority.
  * Persisted motion retains the authored origin while contacts advance the COM.
@@ -170,7 +297,7 @@ export function stepSharedWorld(
     afterburner?: AfterburnerHooks;
     /** The ship runs dark: no burner, and its main engines at a low limit. */
     runningDark?(shipId: string): boolean;
-    compileDirty(systemId: string): void;
+    compileDirty(systemId: string, shipIds?: readonly string[]): void;
     hullForShip?(shipId: string): EvaShipModel | undefined;
     /** A jump gate has it in its light: it meets nothing. */
     untouchable?(shipId: string): boolean;
@@ -239,13 +366,22 @@ export function stepSharedWorld(
         lastTick === sampleTick ? "sample-already-applied" : "sample-regressed",
     };
   }
-  hooks.compileDirty(systemId);
   const storedShips = limited(shipMotionsIn(ctx.db, systemId), 60);
+  if (!storedShips)
+    return {
+      ...report,
+      status: "exhausted",
+      reason: "island-admission-budget",
+    };
+  hooks.compileDirty(
+    systemId,
+    storedShips.map((s) => s.shipId),
+  );
   const descriptions = limited(
     ctx.db.systemBody.by_system.filter(systemId),
     SOLAR_SYSTEM_BODY_LIMIT,
   );
-  if (!storedShips || !descriptions)
+  if (!descriptions)
     return {
       ...report,
       status: "exhausted",
@@ -272,6 +408,7 @@ export function stepSharedWorld(
         report.changedOutputs++;
       }
       if (outputs.length) dropJets(ctx.db, ship.shipId);
+      wakeShipFlight(ctx.db, ship.shipId);
     }
     return { ...report, status: "exhausted", reason };
   };
@@ -287,12 +424,45 @@ export function stepSharedWorld(
     rockRows = new Map<string, BodyMotionRow>(),
     masses = new Map<string, MassProperties>(),
     stored = new Map<string, { row: Motion; tick: bigint; behind: number }>();
+  const flightRest = new Set<string>();
+  const flightSafetyRecheck = new Map<string, string>();
+  const canSettleFlight = new Map<
+    string,
+    {
+      definition: ReturnType<typeof resolveShipFlightDefinition>;
+      outline: ReturnType<typeof contactOutline> | undefined;
+    }
+  >();
   for (const [index, storedShip] of storedShips.entries()) {
     let ship = storedShip;
     if (ship.systemId !== systemId || !ctx.db.ship.id.find(ship.shipId))
       return rejectIsland("invalid-system-ship");
-    const definition = hooks.definitionForShip(ship.shipId);
-    if (definition.status === "invalid") return rejectIsland(definition.reason);
+    const rest = shipRestOf(ctx.db, ship.shipId);
+    const flightDirty = Boolean(
+      (
+        ctx.db as {
+          constructionFlightDirty?: { shipId: { find(id: string): unknown } };
+        }
+      ).constructionFlightDirty?.shipId.find(ship.shipId),
+    );
+    const safetyDue = Boolean(
+      rest?.flight &&
+      !flightDirty &&
+      safetyCheckDue(ship.shipId, "flight", sampleTick),
+    );
+    const cached =
+      rest?.flight && !flightDirty && !safetyDue
+        ? cachedFlightDefinition(ship.shipId, rest.flightKey)
+        : undefined;
+    if (safetyDue && rest) flightSafetyRecheck.set(ship.shipId, rest.flightKey);
+    const definition = cached
+      ? cached.definition
+      : hooks.definitionForShip(ship.shipId);
+    if (definition.status === "invalid") {
+      if (flightSafetyRecheck.has(ship.shipId))
+        warnUnwokenDrift(ship.shipId, "flight");
+      return rejectIsland(definition.reason);
+    }
     const mass = definition.mass;
     const behind = drift?.behind(ship.shipId, ship.serverTick) ?? 0;
     let motion = toCenterOfMassMotion(ship, mass);
@@ -306,12 +476,18 @@ export function stepSharedWorld(
     }
     shipRows.set(ship.shipId, ship);
     masses.set(ship.shipId, mass);
-    const model = hooks.hullForShip?.(ship.shipId);
+    const outline = cached
+      ? cached.outline
+      : (() => {
+          const model = hooks.hullForShip?.(ship.shipId);
+          return model ? contactOutline(model) : undefined;
+        })();
+    if (cached) flightRest.add(ship.shipId);
     const berth = hooks.stationKeeping?.(ship.shipId);
     bodies.push({
       ...motion,
       ...definition.hull,
-      outline: model ? contactOutline(model) : undefined,
+      outline,
       id: ship.shipId,
       massKg: mass.massKg,
       inertia: mass.inertiaKgM2,
@@ -324,10 +500,12 @@ export function stepSharedWorld(
       // is bounded by the allocator, availability already carries power and
       // propellant supply, and accepted impulse is debited like a pilot's burn.
       // Without a ready, installed and powered computer the hull simply coasts.
-      if (definition.status === "ready")
+      if (definition.status === "ready") {
+        const berthEnabled =
+          definition.computer.installed && definition.computer.powered;
         controls.push({
           bodyId: ship.shipId,
-          enabled: definition.computer.installed && definition.computer.powered,
+          enabled: berthEnabled,
           intent: { throttle: 0, turn: 0 },
           desired: stationKeepingDesired(
             motion,
@@ -340,6 +518,9 @@ export function stepSharedWorld(
           maxForwardSpeed: definition.speed.forward,
           maxReverseSpeed: definition.speed.reverse,
         });
+        if (!cached && !flightDirty && !berthEnabled)
+          canSettleFlight.set(ship.shipId, { definition, outline });
+      }
       continue;
     }
     const station = ctx.db.station.shipId.find(ship.shipId);
@@ -406,26 +587,44 @@ export function stepSharedWorld(
         overdriven.set(ship.shipId, { mode: "", mains: ids(isMainDrive) });
         controls.push(control);
       } else if (hooks.afterburner) {
-        const drive = applyOverdrive(
-          control,
-          ship,
-          definition.speed.forward,
-          definition.speed.forward * AFTERBURNER.speed,
-          { sprint: inField || !!input?.sprint },
-          {
-            characterId: actor?.id ?? "",
-            connectionId: actor
-              ? ctx.db.inputControl.characterId.find(actor.id)?.connectionId
-              : undefined,
-          },
-          hooks.afterburner,
-        );
-        overdriven.set(ship.shipId, {
-          ...drive.overdriven,
-          mode: inField ? "" : drive.overdriven.mode,
-        });
-        controls.push(inField ? control : drive.control);
+        const restingPassive =
+          flightRest.has(ship.shipId) && !enabled && !inField;
+        if (restingPassive) {
+          controls.push(control);
+        } else {
+          const drive = applyOverdrive(
+            control,
+            ship,
+            definition.speed.forward,
+            definition.speed.forward * AFTERBURNER.speed,
+            { sprint: inField || !!input?.sprint },
+            {
+              characterId: actor?.id ?? "",
+              connectionId: actor
+                ? ctx.db.inputControl.characterId.find(actor.id)?.connectionId
+                : undefined,
+            },
+            hooks.afterburner,
+          );
+          overdriven.set(ship.shipId, {
+            ...drive.overdriven,
+            mode: inField ? "" : drive.overdriven.mode,
+          });
+          controls.push(inField ? control : drive.control);
+        }
       } else controls.push(control);
+      if (
+        !cached &&
+        !flightDirty &&
+        !enabled &&
+        !inField &&
+        !dark &&
+        definition.status === "ready"
+      ) {
+        const burner = hooks.afterburner?.read(ship.shipId);
+        if (!burner || (!burner.heat && !burner.mode && !burner.requested))
+          canSettleFlight.set(ship.shipId, { definition, outline });
+      }
     }
     if (transit && inField) {
       const ceiling =
@@ -563,8 +762,21 @@ export function stepSharedWorld(
     throw error;
   }
   for (const row of updates) hooks.transit!.write(row);
-  if (hooks.afterburner)
-    recordEngineHeat(ships, overdriven, result.commands, hooks.afterburner);
+  if (hooks.afterburner) {
+    const heatShips =
+      flightRest.size > 0
+        ? ships.filter(
+            (s) => !flightRest.has(s.shipId) || overdriven.has(s.shipId),
+          )
+        : ships;
+    if (heatShips.length)
+      recordEngineHeat(
+        heatShips,
+        overdriven,
+        result.commands,
+        hooks.afterburner,
+      );
+  }
   hooks.recordConsumption(sampleTick, result.consumption);
   const changed = new Set(result.changedBodyIds);
   for (const { id } of fixed) changed.delete(id);
@@ -610,6 +822,16 @@ export function stepSharedWorld(
     for (const id of drift.ids())
       // What waits in another star system is stepped there.
       if (!stored.has(id) && !elsewhere(ctx.db, id, systemId)) drift.settle(id);
+  const commandByShip = new Map(
+    result.commands.map((command) => [command.bodyId, command]),
+  );
+  const skipOutputShips = new Set<string>();
+  for (const shipId of flightRest) {
+    const cmd = commandByShip.get(shipId);
+    if (cmd && cmd.actuators.every((a) => a.throttle === 0))
+      skipOutputShips.add(shipId);
+    else wakeShipFlight(ctx.db, shipId);
+  }
   const outputs = new Map(
     result.commands.map((command) => [
       command.bodyId,
@@ -619,6 +841,7 @@ export function stepSharedWorld(
   // Which engines a ship has. What they do is in `ship_running` and the shown rows.
   const listed = new Set<string>();
   for (const ship of ships) {
+    if (skipOutputShips.has(ship.shipId)) continue;
     const current = outputs.get(ship.shipId);
     const oldOutputs = limited(
       ctx.db.actuatorOutput.by_ship.filter(ship.shipId),
@@ -638,6 +861,7 @@ export function stepSharedWorld(
     if (!current) dropJets(ctx.db, ship.shipId);
   }
   for (const command of result.commands) {
+    if (skipOutputShips.has(command.bodyId)) continue;
     for (const actuator of command.actuators) {
       const id = `${command.bodyId}:${actuator.id}`,
         motion = shipRows.get(command.bodyId)!;
@@ -666,6 +890,35 @@ export function stepSharedWorld(
       command.actuators,
       inCruise || inOverload,
     );
+    const settle = canSettleFlight.get(command.bodyId);
+    const prevKey = flightSafetyRecheck.get(command.bodyId);
+    if (
+      settle &&
+      !result.exhausted &&
+      command.actuators.every((a) => a.throttle === 0)
+    ) {
+      const keyed = computeFlightKey(ctx.db, command.bodyId, settle.outline);
+      if (keyed) {
+        if (prevKey !== undefined && prevKey !== keyed.flightKey)
+          warnUnwokenDrift(command.bodyId, "flight");
+        rememberFlightDefinition(command.bodyId, keyed.flightKey, {
+          contentKey: keyed.contentKey,
+          definition: settle.definition,
+          outline: settle.outline,
+        });
+        noteSafetyChecked(command.bodyId, "flight", sampleTick);
+        const curRest = shipRestOf(ctx.db, command.bodyId);
+        if (!curRest?.flight || curRest.flightKey !== keyed.flightKey)
+          setShipRest(ctx.db, command.bodyId, {
+            flight: true,
+            flightKey: keyed.flightKey,
+            checkedTick: sampleTick,
+          });
+      }
+    } else if (prevKey !== undefined) {
+      warnUnwokenDrift(command.bodyId, "flight");
+      wakeShipFlight(ctx.db, command.bodyId);
+    }
   }
   // The step clock already says this sample ran. Without one, write one small clock
   // per active sample. Admission motion stamps are not proof that physics has run.

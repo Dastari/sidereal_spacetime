@@ -33,6 +33,7 @@ import { prefabOrigin } from "@sidereal/content/ship-prefab";
 import { metresToVoxel } from "@sidereal/sim/ship-voxel-damage";
 import { stepDamage } from "./combat-damage";
 import { evaSetHelmetSeal } from "./eva";
+import { wakeShipAir, wakeShipPower } from "./ship-rest";
 
 type Row = Record<string, any>;
 
@@ -47,6 +48,7 @@ const PRIMARY: Record<string, string> = {
   shipSystemsState: "shipId",
   shipPowerInstallation: "shipId",
   shipPowerState: "shipId",
+  shipRest: "shipId",
   shipComponentDamage: "id",
   shipVoxelRepairReceipt: "operationId",
   objectLifecycle: "objectId",
@@ -692,13 +694,21 @@ describe("room-to-room air flow (#892)", () => {
         admissionValid: true,
         lastTick: tick,
       });
+      const prev = f.db.shipPowerState.shipId.find(f.shipId);
+      const nextSupplyJson = JSON.stringify(supply);
       f.db.shipPowerState.shipId.update({
         ...compiled,
         tick,
         solvedMicros,
         corePowered,
-        supplyJson: JSON.stringify(supply),
+        supplyJson: nextSupplyJson,
       });
+      if (
+        !prev ||
+        prev.corePowered !== corePowered ||
+        prev.supplyJson !== nextSupplyJson
+      )
+        wakeShipPower(f.db, f.shipId);
     };
     solve(true, {});
     const setLogicDoor = (deviceId: string, open: boolean) => {
@@ -715,6 +725,7 @@ describe("room-to-room air flow (#892)", () => {
       if (f.db.shipLogicState.key.find(key))
         f.db.shipLogicState.key.update(row);
       else f.db.shipLogicState.insert(row);
+      wakeShipAir(f.db, f.shipId);
     };
     const [ox, oy] = prefabOrigin(doc);
     for (const cid of ["char-owner", "char-crew"]) {

@@ -216,7 +216,8 @@ export function stepSystemSpace(
   }
   let bodies = input.map((body) => ({ ...body })).sort(compareIds);
   let impacts = 0,
-    completedSubsteps = 0;
+    completedSubsteps = 0,
+    acceptedSubsteps = 0;
   let reason: SystemSpaceStep["reason"];
   let commandMap = new Map<string, { id: string; throttle: number }[]>();
   const consumption = new Map<string, Map<string, number>>();
@@ -227,6 +228,10 @@ export function stepSystemSpace(
     const kicked = bodies.map((body) => {
       const control = controlMap.get(body.id);
       if (!control) return { ...body };
+      if (!control.enabled) {
+        // Validated once above; disabled control produces zero wrench, zero consumption and zero throttle.
+        return { ...body };
+      }
       const flight = solveFlight(
         body,
         {
@@ -336,6 +341,7 @@ export function stepSystemSpace(
     bodies = result.bodies;
     // Coordinate rollback discards the attempted kick. Contact exhaustion keeps
     // its accepted velocity kick, even if no complete drift substep is counted.
+    acceptedSubsteps++;
     for (const [bodyId, values] of attemptedConsumption) {
       let total = consumption.get(bodyId);
       if (!total) consumption.set(bodyId, (total = new Map()));
@@ -348,6 +354,23 @@ export function stepSystemSpace(
       break;
     }
     completedSubsteps++;
+  }
+  if (acceptedSubsteps > 0) {
+    for (const control of controls) {
+      if (control.enabled) continue;
+      if (!commandMap.has(control.bodyId))
+        commandMap.set(
+          control.bodyId,
+          control.actuators
+            .map((a) => ({ id: a.id, throttle: 0 }))
+            .sort(compareIds),
+        );
+      if (!consumption.has(control.bodyId))
+        consumption.set(
+          control.bodyId,
+          new Map(control.actuators.map((a) => [a.id, 0])),
+        );
+    }
   }
   return {
     trace,

@@ -46,6 +46,7 @@ import {
 import { queueFlightDamage } from "./construction-flight-availability";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { markShipFlightDirty } from "./construction-flight-dirty";
+import { wakeShipPower } from "./ship-rest";
 import { releaseForDeath, vitalsOf } from "./character-death";
 import { effectsOf, payShipDestroyed } from "./progression";
 import { wornFigures } from "./item-gear";
@@ -538,6 +539,7 @@ export function damageComponent(
     };
     if (row) ctx.db.shipComponentDamage.id.update(next);
     else ctx.db.shipComponentDamage.insert(next);
+    wakeShipPower(ctx.db, shipId);
     recordLifecycleEvent(
       ctx,
       {

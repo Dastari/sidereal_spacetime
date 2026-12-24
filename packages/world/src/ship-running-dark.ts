@@ -23,6 +23,7 @@ import { ownWorldAdmission, visibleShipIds } from "./shared-world-views";
 import { isShipLockedInTransit } from "./transit-gate";
 import { currentShipPower } from "./ship-power";
 import { pilot } from "./ship-mount-activation";
+import { wakeShipFlight, wakeShipPower } from "./ship-rest";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -58,6 +59,8 @@ export function leaveDark(ctx: Context, shipId: string, reason: string) {
     heat: darkHeat(row, now),
     ended: reason,
   });
+  wakeShipPower(ctx.db, shipId);
+  wakeShipFlight(ctx.db, shipId);
   return true;
 }
 
@@ -113,6 +116,8 @@ export function setRunningDark(
   };
   if (row) ctx.db.shipRunningDark.shipId.update(next);
   else ctx.db.shipRunningDark.insert(next);
+  wakeShipPower(ctx.db, shipId);
+  wakeShipFlight(ctx.db, shipId);
 }
 
 /** Every world step, before power and flight: ends it as soon as something no longer holds. */

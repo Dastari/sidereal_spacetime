@@ -98,6 +98,7 @@ import { shipBuildId } from "./ship-feature-qualification";
 import { settleShipMotion, shipMotionOf } from "./ship-motion";
 import { updateShipWorldPose } from "./eva-docking";
 import { stationStructureFor } from "./station-plans";
+import { wakeShip } from "./ship-rest";
 import { roundsIn } from "./ship-rearm";
 import { devicesOf, settleShip, tanksOf } from "./ship-running";
 import {
@@ -562,6 +563,7 @@ export function rebuild(
   // Charge, fuel and place go back into the wide rows before the small ones are dropped.
   settleShip(db, S);
   settleShipMotion(db, S);
+  wakeShip(db, S);
   const motion = shipMotionOf(db, S);
   if (!motion) return fail("This ship cannot be changed here");
   const identities = new Map(

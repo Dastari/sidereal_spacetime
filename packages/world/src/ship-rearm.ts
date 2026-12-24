@@ -3,6 +3,7 @@ import { markShipFlightDirty } from "./construction-flight-dirty";
 import { touchShipAtmosphere } from "./airlock-field";
 import { invalidateShipVoxelBreaches } from "./compartment-pressure";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
+import { wakeShip } from "./ship-rest";
 import { activeCharacterListFor } from "./active-character";
 import {
   SenderError,
@@ -427,6 +428,7 @@ export function restoreHull(ctx: Context, shipId: string, rig: Layout) {
     markShipFlightDirty(ctx, shipId);
   }
   markShipSystemsDirty(ctx, shipId, "damage");
+  wakeShip(db, shipId);
 
   let restoredGrams = 0n;
   let capacity = 0;

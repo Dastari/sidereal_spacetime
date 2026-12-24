@@ -117,6 +117,7 @@ import {
   stepEvaTethers,
 } from "./eva-tether";
 import { shipMotionOf, shipMotionsAt, type ShipMotionRow } from "./ship-motion";
+import { wakeShipAir } from "./ship-rest";
 import { followShip, harbourOf } from "./star-system";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -1398,6 +1399,7 @@ export function commitAboard(
     (row) => saveCharacter(ctx, row),
   );
   markShipFlightDirty(ctx, shipId);
+  wakeShipAir(ctx.db, shipId);
 }
 
 /** Board a rescued EVA character directly onto a qualified ship deck (used by tethered rescue). */

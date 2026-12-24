@@ -32,6 +32,7 @@ import {
 } from "spacetimedb/server";
 import { systemTick } from "./world-clock";
 import { saveShipMotion } from "./ship-place";
+import { wakeShip } from "./ship-rest";
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
 import {
@@ -809,6 +810,7 @@ export function relocateShip(
       }
     }
   }
+  wakeShip(ctx.db, shipId);
   return aboardIds;
 }
 
