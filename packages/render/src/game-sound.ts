@@ -1,6 +1,6 @@
 import { createBeds } from "./game-sound-bed";
 import { CLEAR, muffled } from "./muffle";
-import type { ShipCue as SoundCue } from "./ship-sound-catalogue";
+import { cueBytes, type ShipCue as SoundCue } from "./ship-sound-catalogue";
 import {
   createWeaponSound,
   type WeaponCue,
@@ -46,15 +46,22 @@ type Buses = {
   effects: AudioNode;
   ui: AudioNode;
 };
-const uiCues = new Set<SoundCue>([
+const menuCues: SoundCue[] = [
   "click",
   "open",
   "close",
   "confirm",
   "error",
   "notify",
-]);
+];
+const uiCues = new Set<SoundCue>([...menuCues, "buy", "sell", "snap"]);
 const critical = new Set<SoundCue>([
+  "alarm-air",
+  "alarm-magazine",
+  "alarm-detected",
+  "field-low",
+  "shield-down",
+  "shield-up",
   "critical",
   "incoming",
   "reactor-alarm",
@@ -145,12 +152,31 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
     damp.connect(delay).connect(pan).connect(buses.effects);
   }
   const samples = shipSamples(ctx);
+  // Reuse the old 21-clip scene allowance across *all* places visited
+  // in the first minute. Count a pending file once, whichever codec wins.
+  const admitted = new Set<SoundCue>();
+  let opusLeft = 715_103,
+    mp3Left = 867_780;
+  const start = ctx.currentTime;
+  function prepare(...cues: SoundCue[]) {
+    for (const cue of cues) {
+      if (disposed || samples.ready(cue)) continue;
+      if (ctx.currentTime - start < 60 && !admitted.has(cue)) {
+        const [opus, mp3] = cueBytes[cue];
+        if (opus > opusLeft || mp3 > mp3Left) continue;
+        opusLeft -= opus;
+        mp3Left -= mp3;
+        admitted.add(cue);
+      }
+      void samples.prepare(cue);
+    }
+  }
   const ship = shipBeds(ctx, buses.ambience, play);
   const rounds = createRoundAudio(ctx, filter, samples);
   // Personal weapons carry their own acoustics, so they bypass the scene filter and echo.
   const weapons = createWeaponSound(ctx, buses.effects);
   // Interface clips are a few kilobytes each and must answer at once.
-  for (const cue of uiCues) void samples.prepare(cue);
+  for (const cue of menuCues) void samples.prepare(cue);
   const mountAudio: MountAudio = (x, y, camera) => {
     if (disposed) return;
     ship.listener(camera);
@@ -163,7 +189,7 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
 
   const held = new Map<AudioBufferSourceNode, () => void>();
   const volumes = new WeakMap<AudioBufferSourceNode, GainNode>();
-  const loading = new Set<SoundCue>();
+
   /** `rate` fits a clip to a longer or shorter movement of the same kind. */
   function play(
     cue: SoundCue,
@@ -173,6 +199,7 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
     rate = 1,
     from?: SoundFrom,
   ) {
+    if (cue === "jump-enter") level *= 0.95;
     const { gain, cutoff } = muffled(from?.muffle);
     if (disposed || !(level * gain > 0.002) || !Number.isFinite(level)) return;
     const once = from?.who ? `${cue}:${from.who}` : cue;
@@ -183,31 +210,7 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
     let count = 0;
     for (const other of playing.values()) if (other === cue) count++;
     if (count >= 4) return;
-    // A cold cache may join a current event. Never replay a backlog or an
-    // event from a previous scene after network and decoder latency.
-    if (!samples.ready(cue)) {
-      if (loading.has(cue)) return;
-      loading.add(cue);
-      const requestedIn = scene;
-      void samples.prepare(cue).then(() => {
-        loading.delete(cue);
-        if (
-          !disposed &&
-          requestedIn === scene &&
-          ctx.currentTime - now < 0.18 &&
-          samples.ready(cue)
-        )
-          play(
-            cue,
-            level,
-            pan,
-            Math.max(0, delay - (ctx.currentTime - now)),
-            rate,
-            from,
-          );
-      });
-      return;
-    }
+    // A cold effect primes the next occurrence. Never replay the missed edge.
     const take = samples.sample(cue);
     if (!take) return;
     last.delete(once);
@@ -288,43 +291,20 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
       if (disposed) return;
       if (scene !== state.scene) {
         scene = state.scene;
-        if (scene !== "menu") {
-          for (const key of [
-            "warning",
-            "oxygen",
-            "magboot",
-            "puff",
-            "step",
-            "door-open",
-            "door-close",
-            "airlock",
-            "repressurize",
-            "power-up",
-            "power-down",
-            "ignite",
-            "shutdown",
-            "seat",
-            "pdc",
-            "flyby",
-            "flak",
-            "cannon",
-            "railgun",
-            "shield",
-            "explosion",
-          ] as const)
-            void samples.prepare(key);
-        }
+        // Reserve the gesture queue for menu sounds. Location-specific
+        // telemetry supplies the rest once the player reaches that place.
+        if (scene === "training") prepare("step");
         if (scene === "menu" || scene === "training") rounds.clear();
         weapons.space(spaces[scene]);
         const [cutoff, echo] = acoustic[scene];
         filter.frequency.setTargetAtTime(cutoff, ctx.currentTime, 0.17);
         room.gain.setTargetAtTime(echo, ctx.currentTime, 0.11);
       }
-      for (const cue of state.soon ?? [])
-        if (!samples.ready(cue)) void samples.prepare(cue);
       beds.update(state);
       ship.update(state);
+      if (state.soon) prepare(...state.soon);
     },
+    prepare,
     play,
     stop,
     dispose() {

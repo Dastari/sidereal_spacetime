@@ -158,6 +158,9 @@ export function createGameAudio() {
       if (patch.muted === false) play("confirm");
     },
     play,
+    prepare(...cues: SoundCue[]) {
+      audible()?.prepare(...cues);
+    },
     /** Fades a long clip out whose cause is gone. */
     stop(cue: SoundCue) {
       graph?.sound.stop(cue);

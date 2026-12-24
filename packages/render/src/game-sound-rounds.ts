@@ -110,7 +110,9 @@ export function createRoundAudio(
       pan: 0,
       gain: 0,
       path: { ...path },
-      level: (travel || local ? 1 : 0.72) / Math.sqrt(1 + bank.size * 0.13),
+      level:
+        ((cue === "cannon" ? 0.8 : 1) * (travel || local ? 1 : 0.72)) /
+        Math.sqrt(1 + bank.size * 0.13),
     };
     position(voice, true);
     source.connect(volume).connect(stereo).connect(output);
