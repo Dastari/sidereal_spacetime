@@ -5,17 +5,12 @@ import {
 import { createChangeList, type ChangeItem } from "../kit/data/diff-view";
 import { createDataTable } from "../kit/data/data-table";
 import { drawStatusMessage, type CollectionStatus } from "../kit/data/paint";
-import type { DataIcon } from "../kit/data/paint";
+import type { DataIcon, DataTone } from "../kit/data/paint";
 import type { TableColumn } from "../kit/data/table-model";
 import { drawSegmented } from "../kit/choices/toggles";
 import { drawButton } from "../kit/display/button";
 import type { KitIcon } from "../kit/display/icon";
-import {
-  clampLines,
-  drawSectionHeading,
-  drawText,
-  type KitTone,
-} from "../kit/display/text";
+import { clampLines, drawSectionHeading, drawText } from "../kit/display/text";
 import { drawTabs, type NavItem } from "../kit/overlays/tabs";
 import { drawToolbar, type ToolbarItem } from "../kit/overlays/toolbar";
 import type { Rect } from "../layout";
@@ -26,7 +21,7 @@ export interface DefinitionLine {
   readonly id: string;
   readonly name: string;
   readonly icon?: DataIcon;
-  readonly state: { readonly label: string; readonly tone: KitTone };
+  readonly state: { readonly label: string; readonly tone: DataTone };
   /** What the columns of this kind show. */
   readonly values: Readonly<Record<string, string | number | undefined>>;
 }

@@ -102,7 +102,9 @@ export function definitionGroups(p: {
     switch (spec.type) {
       case "boolean":
         return {
-          ...{ ...base, kind: "toggle", value: v === true },
+          ...base,
+          kind: "toggle",
+          value: v === true,
           // What was never said stays unsaid.
           onChange: (next) =>
             put(next || needed || at(p.base, path) !== undefined ? next : none),
@@ -110,14 +112,18 @@ export function definitionGroups(p: {
       case "number":
         return needed
           ? {
-              ...{ ...base, kind: "number", unit: spec.unit },
+              ...base,
+              kind: "number",
+              unit: spec.unit,
               ...{ min: spec.min, max: spec.max },
               step: spec.integer ? 1 : undefined,
               value: typeof v === "number" ? v : NaN,
               onChange: put,
             }
           : {
-              ...{ ...base, kind: "text", max: 14 },
+              ...base,
+              kind: "text",
+              max: 14,
               label: spec.unit ? `${label} (${spec.unit})` : label,
               value: typeof v === "number" ? String(v) : "",
               onChange: (typed) => {
@@ -130,7 +136,8 @@ export function definitionGroups(p: {
       case "string":
         return spec.options
           ? {
-              ...{ ...base, kind: "choice" },
+              ...base,
+              kind: "choice",
               value: typeof v === "string" ? v : NONE,
               options: [
                 ...(needed ? [] : [{ value: NONE, label: "None" }]),
@@ -139,14 +146,18 @@ export function definitionGroups(p: {
               onChange: (next) => put(next === NONE && !needed ? none : next),
             }
           : {
-              ...{ ...base, kind: "text", max: spec.maxLength },
+              ...base,
+              kind: "text",
+              max: spec.maxLength,
               value: typeof v === "string" ? v : "",
               onChange: (next) => put(next || needed ? next : none),
             };
       default:
         // Anything without a shape of its own is edited as it is stored.
         return {
-          ...{ ...base, kind: "text", max: 4000 },
+          ...base,
+          kind: "text",
+          max: 4000,
           value: v === undefined || v === null ? "" : JSON.stringify(v),
           onChange: (typed) => {
             try {
@@ -192,7 +203,8 @@ export function definitionGroups(p: {
         optional
           ? {
               ...common(spec, path, "Has one"),
-              ...{ kind: "toggle", value: there },
+              kind: "toggle",
+              value: there,
               onChange: (next) =>
                 set(
                   path,
@@ -220,7 +232,8 @@ export function definitionGroups(p: {
       ? undefined
       : {
           ...common(spec, path, "How many"),
-          ...{ kind: "number", min: spec.minItems, max: spec.maxItems },
+          kind: "number",
+          ...{ min: spec.minItems, max: spec.maxItems },
           ...{ step: 1, value: list.length },
           onChange: (n) =>
             set(

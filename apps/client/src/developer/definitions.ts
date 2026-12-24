@@ -891,7 +891,7 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
               detail: trouble,
             }
           : !all
-            ? { kind: "loading", title: "Reading the definitions" }
+            ? { kind: "loading", label: "Reading the definitions" }
             : undefined,
         add: may("definition.write")
           ? { label: "Make a new one", run: () => makeNew() }
