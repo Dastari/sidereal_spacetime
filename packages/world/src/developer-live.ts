@@ -136,7 +136,7 @@ interface Work {
 
 const far = (m: number) =>
   m < 1000
-    ? `${m < 10 ? m.toFixed(1) : Math.round(m)} m`
+    ? `${m < 10 && m % 1 ? m.toFixed(1) : Math.round(m)} m`
     : `${(m / 1000).toFixed(m < 100_000 ? 1 : 0)} km`;
 const counted = (n: number, one: string, more = one + "s") =>
   n === 1 ? `1 ${one}` : `${n} ${more}`;
@@ -172,7 +172,14 @@ function stationReachM({ plan }: CompiledStation) {
 }
 const shipRadiusM = (db: Db, id: string) =>
   shipPrefabBinding(db, id)?.eva.radiusM ?? 10;
-/** Nothing solid stands within `awayM` of a thing, measured by the thing itself. */
+/** Refuses a place that is nearer to something than `needM`, and says how much is missing. */
+function requireGap(name: string, distanceM: number, needM: number) {
+  if (distanceM < needM)
+    fail(
+      `${name} is in the way. ${far(Math.max(1, Math.ceil(needM - distanceM)))} more room is needed`,
+    );
+}
+/** Nothing solid stands too near to a thing, measured by the thing itself. */
 function requireRoom(
   { ctx: { db } }: Work,
   systemId: string,
@@ -181,11 +188,12 @@ function requireRoom(
 ) {
   if (!db.worldSystem.id.find(systemId)) fail("There is no such star system");
   for (const other of shipMotionsIn<ShipMotionRow>(db, systemId))
-    if (
-      other.shipId !== self &&
-      distance(other) < shipRadiusM(db, other.shipId) + GAP_M
-    )
-      fail(`${shipName(db, other.shipId)} is in the way`);
+    if (other.shipId !== self)
+      requireGap(
+        shipName(db, other.shipId),
+        distance(other),
+        shipRadiusM(db, other.shipId) + GAP_M,
+      );
   for (const body of db.systemBody.by_system.filter(systemId)) {
     const at =
       !isBackdrop(body.kind) && db.bodyWorldMotion.bodyId.find(body.id);
@@ -215,11 +223,12 @@ function requireRoomForShip(
     (p) => Math.hypot(p.x - to.x, p.y - to.y) - radius,
   );
   for (const host of db.stationPlanHost.by_system.filter(to.systemId))
-    if (
-      host.stage !== "off" &&
-      stationDistanceM(host, to, stationStructureFor(db, host)) < radius + GAP_M
-    )
-      fail(`${host.name} is in the way`);
+    if (host.stage !== "off")
+      requireGap(
+        host.name,
+        stationDistanceM(host, to, stationStructureFor(db, host)),
+        radius + GAP_M,
+      );
 }
 function requireRoomForStation(w: Work, host: Omit<Host, "updatedMicros">) {
   const { db } = w.ctx,
@@ -233,12 +242,12 @@ function requireRoomForStation(w: Work, host: Omit<Host, "updatedMicros">) {
   for (const other of db.stationPlanHost.by_system.filter(host.systemId)) {
     const its =
       other.stationId !== host.stationId && stationStructureFor(db, other);
-    if (
-      its &&
-      Math.hypot(other.x - host.x, other.y - host.y) <
-        reach + stationReachM(its)
-    )
-      fail(`${other.name} is in the way`);
+    if (its)
+      requireGap(
+        other.name,
+        Math.hypot(other.x - host.x, other.y - host.y),
+        reach + stationReachM(its),
+      );
   }
 }
 

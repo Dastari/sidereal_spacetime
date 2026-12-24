@@ -191,6 +191,8 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
     title: string,
     accept: string,
     always = false,
+    /** Shows a refusal in another way than as a list. */
+    refused?: (why: string) => void,
   ) => {
     if (looking) return;
     const mine: Looking = { title, accept, change };
@@ -202,6 +204,11 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
       if (!always && !plan.blocked && !plan.warnings.length) {
         await perform(change, plan);
         looking = undefined;
+        return;
+      }
+      if (plan.blocked && refused) {
+        looking = undefined;
+        refused(plan.blocked);
         return;
       }
       mine.plan = plan;
@@ -288,8 +295,18 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
       c.kind === "person"
         ? c.change(at)
         : c.change({ ...at, systemId: c.systemId });
+    const held = c,
+      where = pointer;
     drop();
-    if (change) void begin(change, `${c.title}?`, "Put it there");
+    if (change)
+      void begin(change, `${c.title}?`, "Put it there", false, (why) => {
+        // Still in the hand, so the next click can be a better place.
+        if (!carried) {
+          carry(held);
+          pointer = where;
+        }
+        failed("It does not fit there", why);
+      });
     else
       failed(
         "There is no floor there",

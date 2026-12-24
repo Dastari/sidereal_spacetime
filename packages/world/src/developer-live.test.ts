@@ -232,11 +232,11 @@ describe("ships", () => {
         ...{ do: "make", kind: "ship", design: "fed.s.wren", name: "Second" },
         to: at(3005, 0),
       }),
-    ).toBe("Target is in the way");
+    ).toMatch(/^Target is in the way\. \d+ m more room is needed$/);
     makeStation();
     expect(
       refused({ do: "move", kind: "ship", id: admin.shipId, to: at(9000, 0) }),
-    ).toBe("Test post is in the way");
+    ).toMatch(/^Test post is in the way\. \d+ m more/);
   });
   test("a removed ship comes back exactly as it was", () => {
     const { id } = makeShip(),
