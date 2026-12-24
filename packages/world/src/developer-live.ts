@@ -60,6 +60,7 @@ import {
   takeRows,
   type SchemaTables,
 } from "./developer-rows";
+import { takeLeftCharactersAlong } from "./developer-safety";
 import {
   shipsDockedTo,
   updateShipWorldPose,
@@ -1056,7 +1057,8 @@ export function developerChange(
       return;
     fail("This operation ID belongs to another change");
   }
-  const w = workOf(ctx, schema, args.operationId, false);
+  const w = workOf(ctx, schema, args.operationId, false),
+    settle = takeLeftCharactersAlong(ctx);
   let effect: Effect;
   try {
     effect = perform(w, change);
@@ -1065,6 +1067,7 @@ export function developerChange(
   }
   if (basisOf(change, w) !== args.basis)
     fail("Something has changed since you looked. Look at it again");
+  settle();
   const receipt: Receipt = {
     ...{ lines: w.lines, effect },
     undoes: change.do === "undo" ? change.operationId : undefined,
